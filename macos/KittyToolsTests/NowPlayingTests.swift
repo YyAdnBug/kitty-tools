@@ -241,21 +241,76 @@ struct NowPlayingTests {
     #expect(sent == [.next, .next])
   }
 
-  /// 换歌的一瞥：原来有一首、现在在播、歌名或艺人变了才算；岛上只在它露在耳朵上、没别的东西时出，不进最近的提示，
+  /// 岛上依次换成这几份（隔 1 秒一份，第一份在 1030）：垂下了哪几次歌名
+  private func glances(_ snapshots: [NowPlayingSnapshot?]) -> [String] {
+    var track: NowPlaying.Track?
+    var shown: NowPlayingSnapshot?
+    var titles: [String] = []
+    for (index, next) in snapshots.enumerated() {
+      let now = Date(timeIntervalSince1970: 1030 + Double(index))
+      let nextTrack = next.map { NowPlaying.track(after: track, from: shown, to: $0, now: now) }
+      if NowPlaying.changedTrack(
+        from: track, to: nextTrack, isPlaying: next?.isPlaying ?? false)
+      {
+        titles.append(next?.title ?? "")
+      }
+      (track, shown) = (nextTrack, next)
+    }
+    return titles
+  }
+
+  /// 歌词逐句写进歌名的播放器（对标排查，lyrimuse #17）：一句一换不算换歌；真的换歌照样算，网页播放器分几步报的也不漏
+  @Test func lyricsInTitleAreNotNewTracks() {
+    func step(
+      _ title: String, elapsed: Double? = 10, at timestamp: Double = 1000, duration: Double? = 240
+    ) -> NowPlayingSnapshot {
+      var step = snapshot(
+        elapsed: elapsed, timestamp: Date(timeIntervalSince1970: timestamp), duration: duration)
+      step.title = title
+      return step
+    }
+    // 进度没重报（照旧往前走）、重报了（差一点）都接着算那一首；中间自己跳了一下（歌名和上一份一样）也是
+    #expect(glances([step("歌"), step("第一句"), step("第二句", elapsed: 42.3, at: 1032)]) == [])
+    #expect(
+      glances([
+        step("歌"), step("一"), step("一", elapsed: 200, at: 1032), step("二", elapsed: 201, at: 1033),
+      ]) == [])
+    // 唱着唱着真的换了：时长不一样；时长碰巧一样、进度回到头上
+    #expect(
+      glances([step("一"), step("二"), step("新歌", elapsed: 0, at: 1032, duration: 180)]) == ["新歌"])
+    #expect(glances([step("一"), step("二"), step("新歌", elapsed: 0, at: 1032)]) == ["新歌"])
+    // 分两步报的换歌：先换歌名、后换时长；先换时长和进度、后换歌名
+    #expect(
+      glances([step("歌"), step("新歌"), step("新歌", elapsed: 0, at: 1032, duration: 180)])
+        == ["新歌"])
+    #expect(
+      glances([
+        step("歌"), step("歌", elapsed: 0, at: 1031, duration: 180),
+        step("新歌", elapsed: 1, at: 1032, duration: 180),
+      ]) == ["新歌"])
+    // 没有时长的电台、没有进度的、换了个 App：照旧看歌名
+    #expect(glances([step("台", duration: nil), step("下一段", duration: nil)]) == ["下一段"])
+    #expect(glances([step("歌", elapsed: nil), step("新歌", elapsed: nil)]) == ["新歌"])
+    var other = step("新歌")
+    other.bundleID = "com.example.player"
+    #expect(glances([step("歌"), other]) == ["新歌"])
+  }
+
+  /// 换歌的一瞥：原来有一首、现在在播、换了一首才算；岛上只在它露在耳朵上、没别的东西时出，不进最近的提示，
   /// 点它展开成播放卡片
   @Test func glanceOnTrackChange() {
-    var next = snapshot()
+    var next = snapshot(elapsed: 0, duration: 200)
     next.title = "下一首"
-    #expect(NowPlaying.changedTrack(from: snapshot(), to: next))
-    #expect(!NowPlaying.changedTrack(from: nil, to: next))
-    #expect(!NowPlaying.changedTrack(from: snapshot(), to: nil))
-    #expect(!NowPlaying.changedTrack(from: snapshot(), to: snapshot(elapsed: 99)))
+    #expect(glances([snapshot(), next]) == ["下一首"])
+    #expect(glances([nil, next]) == [])
+    #expect(glances([snapshot(), nil]) == [])
+    #expect(glances([snapshot(), snapshot(elapsed: 99)]) == [])
     var paused = next
     paused.isPlaying = false
-    #expect(!NowPlaying.changedTrack(from: snapshot(), to: paused))
-    var cover = snapshot()
+    #expect(glances([snapshot(), paused]) == [])
+    var cover = snapshot(elapsed: 0, duration: 200)
     cover.artist = "另一个人"
-    #expect(NowPlaying.changedTrack(from: snapshot(), to: cover))
+    #expect(glances([snapshot(), cover]) == ["歌"])
 
     let media = Island.Activity(
       id: NowPlaying.activityID, kind: .media, title: "歌", symbol: "music.note",

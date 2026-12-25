@@ -399,6 +399,28 @@ import Testing
       !IslandFullScreen.isFullScreen([Self.menu, full], screen: Self.screen, top: 38, front: 7))
   }
 
+  /// 两个 App 分屏全屏（对标排查，2026-12-25）：没有一扇和屏一样宽，横着拼起来铺满就算；窗口位置按常理推的，真机没量过
+  @Test func splitViewIsFullScreen() {
+    func isFull(_ windows: [IslandFullScreen.Window], front: pid_t = 99) -> Bool {
+      IslandFullScreen.isFullScreen(
+        [Self.menu] + windows, screen: Self.screen, top: 38, front: front)
+    }
+    let left = Self.window(CGRect(x: 0, y: 38, width: 850, height: 1074))
+    let right = Self.window(CGRect(x: 860, y: 38, width: 850, height: 1074), pid: 7)
+    // 前台是哪一边都算；列表的先后不管；同一个 App 的两扇也算
+    #expect(isFull([left, right]) && isFull([right, left], front: 7))
+    #expect(isFull([left, Self.window(right.frame)]))
+    // 前台两边都不是、程序坞在、只有半边、中间空一大块、够不到屏幕底：不算
+    #expect(!isFull([left, right], front: 5))
+    #expect(!isFull([Self.dock, left, right]))
+    #expect(!isFull([left]) && !isFull([right], front: 7))
+    #expect(!isFull([left, Self.window(CGRect(x: 1000, y: 38, width: 710, height: 1074))]))
+    #expect(!isFull([left, Self.window(CGRect(x: 860, y: 38, width: 850, height: 900))]))
+    // 别的 App 铺满整屏、前台只有一扇细长的：照旧不算
+    let full = Self.window(CGRect(x: 0, y: 38, width: 1710, height: 1074), pid: 7)
+    #expect(!isFull([left, full]))
+  }
+
   @Test func maximizedOrNormalWindowIsNotFullScreen() {
     // 放大：一样宽、到程序坞上沿为止，程序坞在
     let zoomed = Self.window(CGRect(x: 0, y: 38, width: 1710, height: 991))

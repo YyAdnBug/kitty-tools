@@ -201,9 +201,9 @@ import SwiftUI
   }
   /// 拖放的监听（只在插件添加着、「文件暂存」开着时装，Island+Shelf.rewatchShelf）
   @ObservationIgnored var shelfMonitors: [Any] = []
-  /// 这一下按住时拖放剪贴板的 changeCount（松开清掉）；这一下拖的是不是文件（问过才有，松开清掉）、上一次问的时刻
+  /// 这一下按住时拖放剪贴板的 changeCount（松开清掉）；这一下拖的是文件（认出来了才是 true，松开清掉）、上一次问的时刻
   @ObservationIgnored var dragBaseline: Int?
-  @ObservationIgnored var dragHasFiles: Bool?
+  @ObservationIgnored var dragHasFiles = false
   @ObservationIgnored var dragCheckedAt: CFTimeInterval = 0
   /// 松开后等一拍还没放进来就收（Island+Shelf）
   @ObservationIgnored var shelfEnd: Task<Void, Never>?

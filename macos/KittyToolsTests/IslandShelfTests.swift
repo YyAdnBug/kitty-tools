@@ -8,6 +8,28 @@ import Testing
 @testable import KittyTools
 
 @MainActor struct IslandShelfTests {
+  /// 来源 App 先清空拖放剪贴板、后写文件：清空那一下问到的是「还没有」，写进去了（计数不再变）再问就有；网页链接、文字不算。
+  /// 用自己起名的剪贴板，不碰拖放和系统剪贴板
+  @Test func fileDragIsSeenAfterLateWrite() {
+    let pasteboard = NSPasteboard(name: .init("kitty-shelf-test-\(UUID().uuidString)"))
+    defer { pasteboard.releaseGlobally() }
+    let baseline = pasteboard.changeCount
+    #expect(!Island.hasFiles(pasteboard, since: baseline))
+    pasteboard.clearContents()
+    let cleared = pasteboard.changeCount
+    #expect(cleared != baseline && !Island.hasFiles(pasteboard, since: baseline))
+    pasteboard.setString("a.txt", forType: .string)
+    #expect(!Island.hasFiles(pasteboard, since: baseline))
+    pasteboard.addTypes([.fileURL], owner: nil)
+    pasteboard.setString("file:///tmp/a.txt", forType: .fileURL)
+    #expect(pasteboard.changeCount == cleared && Island.hasFiles(pasteboard, since: baseline))
+    // 这一下按住之前就有的文件不算
+    #expect(!Island.hasFiles(pasteboard, since: cleared))
+    pasteboard.clearContents()
+    pasteboard.writeObjects([URL(string: "https://example.com")! as NSURL])
+    #expect(!Island.hasFiles(pasteboard, since: baseline))
+  }
+
   /// 新的一批排最前、照拖进来的先后；已经在架子上的挪到最前、只留一份；超过上限挤掉最旧的
   @Test func addingKeepsNewestFirstWithoutDuplicates() {
     #expect(IslandShelf.adding(["c", "d"], to: ["a", "b"], limit: 30) == ["c", "d", "a", "b"])

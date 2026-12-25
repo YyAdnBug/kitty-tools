@@ -787,7 +787,7 @@ struct IslandScrubber: View {
     return HStack(spacing: 8) {
       time(IslandMediaCard.clock(position))
       IslandTrack(fraction: fraction, lifted: lifted, tint: media.tint, push: push, lift: lift)
-        // 接鼠标的那一条比细条高（18 pt），好点；画在细条上面、不占行高。按歌名认：拖到一半换了歌，这一条换成新的、
+        // 接鼠标的那一条比细条高（18 pt），好点；画在细条上面、不占行高。按第几首认：拖到一半换了歌，这一条换成新的、
         // 手势当场作废——不然松手会按新歌的时长把新歌跳到中间（评审 4）
         .overlay {
           if seekable {
@@ -796,7 +796,7 @@ struct IslandScrubber: View {
                 .gesture(drag(width: proxy.size.width, duration: duration))
             }
             .frame(height: 18)
-            .id(snapshot.title)
+            .id(media.track)
           }
         }
       time(Self.remaining(position, of: duration))
