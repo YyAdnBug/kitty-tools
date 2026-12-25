@@ -753,26 +753,30 @@ nonisolated enum MenuBarItems {
     warp(to: point)
   }
 
-  /// 借用指针点、拖菜单栏图标：全程藏着，做完放回原处再露出来。settling：最后一个事件发出去以后等多久再放回去。
+  /// 借用指针 ⌘-拖菜单栏图标（要几百毫秒，点图标不走这里）：全程藏着，做完放回原处再露出来。
   /// Kitty 多半不在最前面，这时系统不理它藏光标、还照样回成功（2026-12-25 本机 27.3 截图核对：光标还在）：指针飞上去、飞回来
-  /// 全看得见。藏着的这一会儿让它算数（同钉图换光标；Ice、Thaw 是一启动就开着）
-  @MainActor static func borrowingPointer<T>(
-    settling: Duration, _ body: () async -> T
-  ) async -> T {
+  /// 全看得见。藏着的这一会儿让它算数（同钉图换光标；Ice、Thaw 是一启动就开着）。
+  /// 手正动着的不放回去：真的鼠标从它自己原来的位置接着走，不从发事件的地方走，这时指针已经在用户手里，再放就是拽回来
+  @MainActor static func borrowingPointer<T>(_ body: () async -> T) async -> T {
     let pointer = CGEvent(source: nil)?.location
     WindowServer.setsCursorInBackground(true)
     let hidden = CGDisplayHideCursor(CGMainDisplayID()) == .success
     let result = await body()
-    await pause(settling)
-    let away = CGEvent(source: nil)?.location
-    if let pointer { movePointer(to: pointer) }
-    // 放回去的那一下也要等系统收到，早露出来会看到它跳
+    // 等最后一个事件过完：先放回去的话又被它带走
     await pause(.milliseconds(20))
+    let away = CGEvent(source: nil)?.location
+    let held = MenuBarSections.isHand(at: away, screens: MenuBarMover.displays)
+    if let pointer, !held {
+      movePointer(to: pointer)
+      // 放回去的那一下也要等系统收到，早露出来会看到它跳
+      await pause(.milliseconds(20))
+    }
     if hidden { CGDisplayShowCursor(CGMainDisplayID()) }
     WindowServer.setsCursorInBackground(false)
     let back = CGEvent(source: nil)?.location
     Log.menuBarTidy.info(
-      "借用指针：原来在 \(pointer ?? .zero)，去了 \(away ?? .zero)，放回后在 \(back ?? .zero)")
+      "借用指针：原来在 \(pointer ?? .zero)，去了 \(away ?? .zero)，\(held ? "手在动，没放回" : "放回后在 \(back ?? .zero)")"
+    )
     return result
   }
 
@@ -836,21 +840,35 @@ nonisolated enum MenuBarItems {
   /// 让 MenuBarReveal 忽略自己投递的点击和借位拖动。
   static let eventMark = Int64.random(in: 1...Int64.max)
 
-  /// #97 只发一对按下、抬起。先建好整组，指针在事件送出后归位。
+  /// #97 只发一对按下、抬起，发完当场把指针放回去、不藏它：点哪里照事件里写的位置算，不看指针那时在哪（2026-12-25 本机 27.3 拿
+  /// 自己的图标量的：12 次都收到，录屏里指针多半一帧都没离开原处）。原来藏着等 80 ms 再放回：光标空了 7 帧，看着是闪一下；手正动着的
+  /// 又被拽回原处，像动不了。ponytail: 照当前指针（不照图标）摆弹窗的 App 会开在指针那边；真有人报再按 App 等一等
   @MainActor static func click(at point: CGPoint, right: Bool) async -> Bool {
+    // 手还按着：混在一起会成了拖（调用的地方先等它松开）
     guard NSEvent.pressedMouseButtons == 0 else { return false }
     let types: [CGEventType] =
-      right
-      ? [.mouseMoved, .rightMouseDown, .rightMouseUp] : [.mouseMoved, .leftMouseDown, .leftMouseUp]
+      right ? [.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp]
     let events = types.compactMap { mouseEvent($0, at: point, button: right ? .right : .left) }
     guard events.count == types.count else { return false }
-    // MenuBarAgent 转交后，App 可能再读当前指针定位弹窗。20 ms 时接收端还没收到事件，指针就已经归位了。
-    await borrowingPointer(settling: .milliseconds(80)) {
-      for event in events {
-        if event.type != .mouseMoved { event.setIntegerValueField(.mouseEventClickState, value: 1) }
-        event.post(tap: .cghidEventTap)
-      }
+    let pointer = CGEvent(source: nil)?.location
+    for event in events {
+      event.setIntegerValueField(.mouseEventClickState, value: 1)
+      event.post(tap: .cghidEventTap)
     }
+    guard let pointer else { return true }
+    movePointer(to: pointer)
+    // 系统忙的时候点击送得慢，会把放回去的指针又带到图标上：这一会儿还停在那一点的再放一次，手挪开了的不碰
+    var again = 0
+    for _ in 0..<5 {
+      await pause(.milliseconds(20))
+      guard let now = CGEvent(source: nil)?.location, hypot(now.x - point.x, now.y - point.y) < 1,
+        hypot(pointer.x - point.x, pointer.y - point.y) >= 1
+      else { continue }
+      movePointer(to: pointer)
+      again += 1
+    }
+    let back = CGEvent(source: nil)?.location
+    Log.menuBarTidy.info("点图标 \(point)：指针原来在 \(pointer)，现在 \(back ?? .zero)，又放了 \(again) 次")
     return true
   }
 

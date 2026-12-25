@@ -129,7 +129,7 @@ import AppKit
     for attempt in 0..<tries where attempt == 0 || ContinuousClock.now < deadline {
       guard inputReleased, !Task.isCancelled, current(item) != nil else { return false }
       // 发完马上放回原处、露出来：看落点还要等到一秒，那时候用户可能已经在动鼠标了，再放回去就是抢
-      let sent = await MenuBarItems.borrowingPointer(settling: .milliseconds(20)) {
+      let sent = await MenuBarItems.borrowingPointer {
         guard inputReleased, !Task.isCancelled, let current = current(neighbor) else {
           return false
         }
@@ -158,7 +158,7 @@ import AppKit
   }
 
   /// 每块屏的框，左上角为原点（窗口列表的坐标）
-  private static var displays: [CGRect] {
+  static var displays: [CGRect] {
     let top = NSScreen.screens.first?.frame.maxY ?? 0
     return NSScreen.screens.map { MenuBarSections.topLeft($0.frame, top: top) }
   }

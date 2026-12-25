@@ -1257,6 +1257,53 @@ nonisolated enum MenuBarSections {
     overrides.contains(bundle) ? .accessibility : .click
   }
 
+  /// 15–26「只借一个」这次运行里成没成过，按 App 记：一个 App 拖不动（它忙着、不接这一下）不等于别的也不行。原来记成一个总的
+  /// 开关，有一个没借成，以后点谁都整段展开（2026-12-25）。两个都没成、又一个都没成过的，当这台上借不了，不再每个 App 先白等一两秒
+  struct Borrowing {
+    private var failed: Set<String> = []
+    private var works = false
+
+    func skips(_ bundle: String) -> Bool { failed.contains(bundle) || !works && failed.count > 1 }
+
+    mutating func note(_ bundle: String, worked: Bool) {
+      if worked {
+        works = true
+        failed.remove(bundle)
+      } else {
+        failed.insert(bundle)
+      }
+    }
+  }
+
+  /// 27 收着时为一个刚打开的 App 整排放开一下（MenuBarTidy.letBuild）：wait 是 noticeLaunch 这一次等了几秒，轮不到放的 nil，
+  /// 给出来的记下、同样的不再放。名单里的按这一次打开（进程）记：按 App 记的话，有一次图标出得晚、两次都没等到，后来重开它也不再试。
+  /// 没见过的一个 App 只放一次
+  static func buildAttempt(_ bundle: String, pid: Int32, wait: Int, known: Bool) -> String? {
+    if known { return wait == 4 || wait == 8 ? "\(bundle)#\(pid)#\(wait)" : nil }
+    return wait == 4 ? bundle : nil
+  }
+
+  /// 面板上那一格（扫描时它那个 App 有 count 个图标、它是第 index 个、叫 extra）现在是第几个：个数和名字都没变就还是它；变了的
+  /// 按名字找，同名的不止一个、没有名字的认不准 nil
+  static func iconIndex<Name: Equatable>(
+    _ index: Int, of count: Int, extra: Name?, now: Int, extras: [Int: Name]
+  ) -> Int? {
+    if now == count, extras[index] == extra { return index }
+    guard let extra else { return nil }
+    let same = extras.filter { $0.value == extra }
+    return same.count == 1 ? same.first?.key : nil
+  }
+
+  /// 借用指针之后，它此刻是不是在用户手里（手动过，不再放回原处）。自己发的事件只会把它留在菜单栏那一条里、或者夹在屏幕左右两边；
+  /// 在别处就是手挪的。拿不准的算没动：多放一次只是跳一下，不放的话指针就丢在菜单栏上了。坐标都以左上角为原点
+  static func isHand(at pointer: CGPoint?, screens: [CGRect]) -> Bool {
+    guard let pointer, let screen = screens.first(where: { $0.contains(pointer) }) else {
+      return false
+    }
+    return pointer.y > screen.minY + 50 && pointer.x > screen.minX + 2
+      && pointer.x < screen.maxX - 2
+  }
+
   /// 15–26：这个图标此刻真的露在菜单栏上——正中落在画着菜单栏的那一条里、不在刘海后面。展开了也放不下的（刘海屏上
   /// 收起的一多就挤到刘海后面、屏幕外）不算：对着它按，它的菜单、弹出框开到屏幕左下角去（2026-12-13 用户 15.7.3 报）
   static func isShown(_ frame: CGRect, strips: [CGRect], notches: [CGRect]) -> Bool {
