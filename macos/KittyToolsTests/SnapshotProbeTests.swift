@@ -922,6 +922,15 @@ struct SnapshotProbeTests {
         )
       }
     }
+    // 辅助功能那一行「只勾了几个 App」（27.3 起，2026-12-25）：两行说明放得下、不挤按钮
+    for dark in [false, true] {
+      try snapshot(
+        Form {
+          PermissionRow.accessibility(granted: false, short: true, limited: true)
+          PermissionRow.accessibility(granted: false, short: true, limited: false)
+        }.formStyle(.grouped), size: NSSize(width: 480, height: 200), dark: dark,
+        to: "\(out)/permission-limited\(dark ? "-dark" : "").png")
+    }
     try renderTransfer(out)
     // 菜单栏上的两种图标（浅色 / 深色菜单栏各一张，下面放大 5 倍）；彩色图的 @2x 位图另存原图
     for dark in [false, true] {

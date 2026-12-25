@@ -417,6 +417,11 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 没有屏幕录制授权时退成图标 + 标题，不反复弹授权（DockDoor #893）：`WindowSwitcher.swift`
 - DockDoor #1655 / #1589（点击全部失灵）：起因是它一直开着会吞点击的事件拦截，更新后系统不认它的授权。这一族没有事件拦截。**但 Kitty 别处有**（平滑滚动、音量键、鼠标按键……），同一个原因值得那几族看一眼
 
+**2026-12-25 修的**
+
+- DockDoor #625 / #363、alt-tab #5346：切换器回到的不是刚才那扇 → `WindowRecency` 一扇扇窗口记先后，不看屏上谁压着谁
+- alt-tab #6020：微信 ⌘H 后切换器里没有它 → `DockWindows.merge` 从窗口服务器全表里认，切过去走 `DockWindows.unhide`
+
 ## `input`
 
 还没修的：排查报告 `input.md` 的 A、B 节。已经挡住的：
@@ -467,6 +472,10 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - #40 #28 #46、PR #4 #49 拔插、醒来后失灵 → `Shell/Touchpad.swift` 听设备进出和醒来，整份重新列。
 - PR #50 没碰到的手指被算进去 → 只认按着的状态。#31 PR #33 点按和手势各来一下 → `ClickCapture`。
 - #20 PR #22 界面冻住 → 拦截在自己的线程上，接点按的那个平时关着。#99 设置和识别抢同一份数据 → 识别器只读不可变的一份。
+
+**2026-12-25 修的**
+
+- VoiceInk #1089、linearmouse #1571、Rectangle #1974、Mos #1107：27.3 只勾几个 App 时 AXIsProcessTrusted 照样答有、拦截收不到事件 → `Permissions.isAccessibilityTrusted`（全部）/ `canControl`（某一个）
 
 ## `awake`
 

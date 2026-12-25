@@ -17,7 +17,10 @@ struct PluginPermissionRow: View {
       VStack(alignment: .leading, spacing: 1) {
         Text(plain: permission.kind.name)
         // 11 pt：和系统画的行副标题同一个字号
-        Text(plain: permission.reason).font(.subheadline).foregroundStyle(.secondary)
+        Text(
+          plain: permission.kind == .accessibility && granted == false
+            ? Permissions.lacking(permission.reason) : permission.reason
+        ).font(.subheadline).foregroundStyle(.secondary)
       }
       Spacer(minLength: 8)
       if let granted, granted || grant != nil {

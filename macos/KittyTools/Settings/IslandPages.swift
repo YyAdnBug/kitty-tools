@@ -485,7 +485,7 @@ struct IslandLevelsPage: View {
               Permissions.Kind.accessibility.openSettings()
             }
           } label: {
-            Text("没有「辅助功能」授权，接不住这几个键").foregroundStyle(.orange)
+            Text(plain: Permissions.lacking("没有「辅助功能」授权，接不住这几个键")).foregroundStyle(.orange)
           }
           .id(accessChecks)
         }

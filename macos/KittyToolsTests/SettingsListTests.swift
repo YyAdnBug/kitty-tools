@@ -418,6 +418,34 @@ struct SettingsListTests {
     #expect(change(true, true, false, .enabled) == nil)
   }
 
+  /// 只勾了几个 App 的辅助功能（27.3 起）：对着谁能做事（对标排查 launcher-A1）
+  @Test func chosenAppsOnlyAllowThemselves() {
+    func can(_ id: String?, allowed: Set<String>) -> Bool {
+      Permissions.canControl(id, own: "me", isAllowed: allowed.contains)
+    }
+    // 全部 App（含更早的系统：没有「选取App」，问什么都答有）
+    #expect(can("com.apple.Safari", allowed: ["*"]) && can(nil, allowed: ["*"]))
+    // 只勾了 Safari：别的、没有 bundle id 的都不行，本 App 自己行
+    #expect(can("com.apple.Safari", allowed: ["com.apple.Safari"]))
+    #expect(!can("com.apple.finder", allowed: ["com.apple.Safari"]))
+    #expect(!can(nil, allowed: ["com.apple.Safari"]) && can("me", allowed: ["com.apple.Safari"]))
+  }
+
+  /// 直接问 AXIsProcessTrusted() 的只有 Permissions：它在只勾了几个 App 时也答有，别处问它又会显示成已授权（mac-native §3）
+  @Test func onlyPermissionsAsksTheSystemDirectly() throws {
+    let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .appending(path: "KittyTools")
+    let files = try #require(
+      FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
+    )
+    .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+    #expect(files.count > 100)
+    for file in files where file.lastPathComponent != "Permissions.swift" {
+      let source = try String(contentsOf: file, encoding: .utf8)
+      #expect(!source.contains("AXIsProcessTrusted("), "\(file.lastPathComponent)")
+    }
+  }
+
   /// 从 0.7.1 之前升上来的：「请求过」的标记补成 true（系统框多半早弹过，不补的话第一次点「去授权」什么都不出，U10）；
   /// 写过的不动；新装的（上次看过的已经是有标记的版本）不补——它们第一次点该弹系统框
   @Test func upgradesAdoptPermissionRequestFlags() throws {

@@ -464,7 +464,8 @@ final class ScrollCapture {
     guard Permissions.isAccessibilityTrusted else {
       Permissions.requestAccessibility()
       notice = Status(
-        text: String(localized: "自动滚动需要「辅助功能」授权，授权后点 ▶ 开始"), tone: .warning)
+        text: String(localized: Permissions.lacking("自动滚动需要「辅助功能」授权，授权后点 ▶ 开始")),
+        tone: .warning)
       return updateStatus()
     }
     direction = stitcher.isGrowingUp ? -1 : 1

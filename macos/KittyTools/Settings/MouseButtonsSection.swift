@@ -125,7 +125,7 @@ struct MouseButtonsSection: View {
   static func warning(status: MouseButtons.Status, others: [String], bound: Bool) -> String? {
     var lines: [String] = []
     if bound, status == .needsPermission {
-      lines.append(String(localized: "鼠标按键要「辅助功能」授权"))
+      lines.append(String(localized: Permissions.lacking("鼠标按键要「辅助功能」授权")))
     }
     if status == .failed {
       lines.append(

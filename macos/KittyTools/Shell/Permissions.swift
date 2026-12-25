@@ -87,7 +87,58 @@ enum Permissions {
       "\(privacyPane) › \(String(localized: "辅助功能"))"
     }
 
-  static var isAccessibilityTrusted: Bool { AXIsProcessTrusted() }
+  // MARK: 辅助功能给了哪些 App（2026-12-25，对标排查 launcher-A1 / recording-A2 / island-A1 / input-A1）
+  // 27.3 起用户能只勾几个 App 给辅助功能（系统设置里的「选取App」）。这时 AXIsProcessTrusted 照样答有，可是没勾的 App 一个都
+  // 控制不了，发出去的键被系统丢掉，会话级的事件拦截、全局监听一个事件也收不到——原来各处都显示「已授权」，按了没反应、也不说为什么。
+  // 分两种问法：靠拦截、监听、要读所有 App 的问 isAccessibilityTrusted（全部 App 都给了才算；设置里的状态也是它）；只对着某一个
+  // App 做事的（粘贴、划词、摆窗口、读菜单）问 canControl——勾了的那几个 App 里照常能用。
+  // ponytail: 会话级拦截收不到时能改成给勾了的 App 各建一个（Rectangle 这样做），六处拦截都要改写；现在只把话说清楚
+
+  /// 给了辅助功能，而且是全部 App
+  nonisolated static var isAccessibilityTrusted: Bool { AXIsProcessTrusted() && controls("*") }
+
+  /// 给了，但只勾了几个 App
+  static var isLimitedToChosenApps: Bool { AXIsProcessTrusted() && !controls("*") }
+
+  /// 能不能控制这个 App
+  static func canControl(_ app: NSRunningApplication?) -> Bool {
+    AXIsProcessTrusted()
+      && canControl(
+        app?.bundleIdentifier, own: Bundle.main.bundleIdentifier, isAllowed: controls)
+  }
+
+  /// 能不能控制前台那个 App（本 App 的浮层不激活，前台一直是要对着做事的那个）
+  static var canControlFrontmost: Bool { canControl(NSWorkspace.shared.frontmostApplication) }
+
+  /// 纯函数，配单测。没有 bundle id 的 App 在系统设置里勾不了，只有「全部」管得到它；本 App 自己不用问
+  nonisolated static func canControl(
+    _ id: String?, own: String?, isAllowed: (String) -> Bool
+  ) -> Bool {
+    if isAllowed("*") { return true }
+    guard let id else { return false }
+    return id == own || isAllowed(id)
+  }
+
+  /// 问系统（一次约 2 微秒，答的是此刻的）："*" 是全部 App。用字面量：装的 SDK（27.0）里还没有这两个常量，值是从 27.3 的
+  /// HIServices 里读出来核对过的；更早的系统没有「选取App」，给了就是全部
+  nonisolated private static func controls(_ target: String) -> Bool {
+    guard #available(macOS 27.3, *) else { return true }
+    return AXIsProcessTrustedWithOptions(
+      ["AXTrustedCheckOptionTargetBundleIdentifier": target] as CFDictionary)
+  }
+
+  /// 说「没有授权」的那一句；只勾了几个 App 时换成怎么改（系统设置里看着是打开的，照说「没有授权」用户找不到哪不对）
+  static func lacking(_ text: LocalizedStringResource) -> LocalizedStringResource {
+    isLimitedToChosenApps ? limitedHint : text
+  }
+
+  /// 「控制整台Mac和所有App」是系统设置里那个开关的原名（扩展的 Localizable.loctable，ACCESSIBILITY_DESTINATIONS_GLOBAL_SWITCH）
+  static let limitedHint: LocalizedStringResource =
+    "只允许控制选中的几个 App：在系统设置里点 Kitty Tools 旁边的 ⓘ，打开「控制整台Mac和所有App」"
+
+  /// 剪贴板面板上一行放得下的那种说法（完整的 limitedHint 放悬停提示里）
+  static let limitedPasteHint: LocalizedStringResource =
+    "打开「控制整台Mac和所有App」后才能粘贴到这个 App"
 
   /// 未授权时弹系统授权框。系统只弹一次，之后要去系统设置里手动打开（记下「请求过」，「去授权」据此不再弹框，U10）
   static func requestAccessibility() {
@@ -105,7 +156,7 @@ enum Permissions {
       let prompt = NSRunningApplication.runningApplications(
         withBundleIdentifier: "com.apple.accessibility.universalAccessAuthWarn")
       if MenuBarItems.windows(of: Set(prompt.map(\.processIdentifier))).isEmpty,
-        !isAccessibilityTrusted
+        !AXIsProcessTrusted()
       {
         openAccessibilitySettings()
       }
@@ -138,12 +189,13 @@ enum Permissions {
 
   /// 「去授权」（设置 › 通用、欢迎引导第二屏、设置 › 程序坞预览、程序坞预览面板底下那行；第四轮体检 U10）：没请求过时只弹
   /// 系统授权框（框上有「打开系统设置」）；请求过了（系统不会再弹）才直接打开系统设置那一页。原来两样一起来，系统框和
-  /// 系统设置叠着出两个窗。别的授权一律打开系统设置
+  /// 系统设置叠着出两个窗。别的授权一律打开系统设置；只勾了几个 App 的（系统当成给过了，不弹框）也打开系统设置
   static func grant(_ kind: Kind) {
     let defaults = UserDefaults.standard
     Log.app.info("要授权：\(kind)")
     switch kind {
-    case .accessibility where !defaults.bool(forKey: Prefs.accessibilityRequested):
+    case .accessibility
+    where !isLimitedToChosenApps && !defaults.bool(forKey: Prefs.accessibilityRequested):
       requestAccessibility()
     case .screenRecording where !defaults.bool(forKey: Prefs.screenRecordingRequested):
       requestScreenRecording()

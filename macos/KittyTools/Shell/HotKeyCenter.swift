@@ -1956,7 +1956,9 @@ extension UserDefaults {
       modifiers & UInt32(cmdKey | controlKey) == 0 && modifiers & UInt32(optionKey) != 0
     // 15.0–15.1 上只带 ⌥（或 ⌥⇧）的组合返回 -9868（eventInternalErr，M1 实测；以前按 eventHotKeyInvalidErr
     // -9879 判断，从来没对上过），两个都认，但只在组合确实只带 ⌥ 时才这么说
-    if status == needsAccessibility { return String(localized: "连按两下要「辅助功能」授权") }
+    if status == needsAccessibility {
+      return String(localized: Permissions.lacking("连按两下要「辅助功能」授权"))
+    }
     return switch Int(status) {
     case eventInternalErr where optionOnly, eventHotKeyInvalidErr where optionOnly:
       String(localized: "macOS 15.0 / 15.1 不支持只带 ⌥ 的组合，加上 ⌘ 或 ⌃ 再录一次")

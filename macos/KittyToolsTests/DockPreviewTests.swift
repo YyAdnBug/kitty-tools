@@ -55,6 +55,39 @@ struct DockPreviewTests {
     #expect(windows.map(\.state) == [.hidden, .minimized])
   }
 
+  /// 微信 ⌘H 之后（2026-12-25 本机 27.3 量的）：辅助功能一扇都不报，主窗口在全表里、算当前桌面、不在屏上，另有一扇同名的小窗口。
+  /// 列主窗口那一扇（对标排查 dock-A2）；App 没隐藏、辅助功能报了窗口、关掉留着的（哪个桌面都不在）都不从全表里补
+  @Test func mergeFindsWindowsOfHiddenAppsThatReportNone() {
+    func left(_ id: CGWindowID, _ width: CGFloat, _ height: CGFloat, title: String = "微信")
+      -> DockWindows.ServerEntry
+    {
+      .init(
+        id: id, title: title, layer: 0, alpha: 1,
+        frame: CGRect(x: 0, y: 0, width: width, height: height), place: .current)
+    }
+    var closed = left(9, 700, 500, title: "聊天")
+    closed.place = .nowhere
+    let server = [
+      left(20466, 280, 380), left(20470, 1710, 38, title: ""), left(20488, 876, 640), closed,
+    ]
+    let windows = DockWindows.merge(ax: [], server: server, appHidden: true)
+    #expect(windows.map(\.id) == [20488] && windows.map(\.state) == [.hidden])
+    #expect(windows.first?.size == CGSize(width: 876, height: 640))
+    #expect(DockWindows.merge(ax: [], server: server, appHidden: false).isEmpty)
+    #expect(DockWindows.merge(ax: [ax(1)], server: server, appHidden: true).map(\.id) == [1])
+    // 没标题的大窗口（本机好几个 App 常年留着、也算当前桌面）不要；没有屏幕录制授权时标题都是空的，只留最大那扇
+    let ghosts = [left(5, 900, 700, title: ""), left(6, 1278, 178, title: "")]
+    #expect(DockWindows.merge(ax: [], server: ghosts, appHidden: true).isEmpty)
+    #expect(
+      DockWindows.merge(ax: [], server: ghosts, appHidden: true, readsTitles: false).map(\.id)
+        == [5])
+    // 主窗口在别的桌面：只列它
+    var away = left(7, 1200, 800, title: "文稿")
+    away.place = .other
+    #expect(
+      DockWindows.merge(ax: [], server: ghosts + [away], appHidden: true).map(\.id) == [7])
+  }
+
   @Test func mergeAddsOnlyWindowsOnOtherDesktops() {
     let windows = DockWindows.merge(
       ax: [ax(5)],

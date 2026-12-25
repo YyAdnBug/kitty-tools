@@ -35,7 +35,7 @@ enum Diagnostics {
       "#\(index)\(index == 0 ? " main" : "") \(Int(screen.frame.width))×\(Int(screen.frame.height)) @\(Int(screen.backingScaleFactor))x"
     }
     let permissions = [
-      "accessibility: \(Permissions.isAccessibilityTrusted ? "yes" : "no")",
+      "accessibility: \(Permissions.isAccessibilityTrusted ? "yes" : Permissions.isLimitedToChosenApps ? "chosen apps only" : "no")",
       "screen recording: \(Permissions.isScreenRecordingAllowed ? "yes" : "no")",
       "microphone: \(AppDelegate.microphoneState(Permissions.microphoneStatus))",
     ]
