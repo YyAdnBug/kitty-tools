@@ -3020,6 +3020,18 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
   四个新偏好注册了默认值（跟着导出、同步，旧版本透传）、四行进设置搜索（`smoothScroll.acceleration` / `horizontal` / `optionKey` /
   `controlKey`）。真机项在 HANDTEST「平滑滚动对标优化」。
 
+- **对标排查后修的三条**（2026-12-25，0.12.0；用户「平滑滚动也去寻找 github 热门高星项目……对比代码」之后「先改这三条」；对照 Mos、
+  Mac Mouse Fix、LinearMouse 的 issue、PR 和源码，只借思路不拷代码）：
+  ① **自带的停用名单补四家远程桌面控制端**（`builtInExcluded`：RustDesk、ToDesk、向日葵、UU 远程；RustDesk 在 mac 上每收到一个滚动事件
+  就让对面滚一整格，一格变二三十格；「鼠标按键」用同一份名单，在它们里也让出中键、侧键），被控端的 `remoteControlNames` 补 CrossDesk。
+  ② **换轴时扔掉另一个轴没滚完的**（`Motion.add`：来的只有一个轴才扔；原来往下拨几格再改拨左右，十几帧里两个方向一起动）。
+  ③ **帧上的数**：整数行数攒够 10 个像素才写一行（原来每帧至少 1，一格加起来二十到三十几行；现在和定点那份一样是 4 行），没公开的
+  175–178 换成这一帧的像素（原来每帧都带着原滚轮的整整一格、反向也没翻）。
+  没做、等定方案或真机看的：每个事件至少算一行的程序（Java 界面、开着鼠标的 iTerm2、下拉菜单）一格滚几十行；滑着时移动鼠标，用帧上坐标的
+  App（Zed 这类）悬停高亮可能来回跳（帧带着拨那一格时的位置，issue #50 的做法）；别的截图工具自动滚动时发的滚轮也被平滑、反向。
+  单测 `motionDropsOtherAxis`、`linesAddUp`、`remoteControlSenders`，`frameFollowsLastWheel`、`excludedApps` 各补几句。真机项在
+  HANDTEST「平滑滚动对标排查后修的三条」。
+
 ### WebDAV 同步（issue #18，2026-11-13，0.9.0）
 
 - 外部 issue #18：Mac 和 Windows 不在一个网络里，想不装网盘客户端、直接用 WebDAV（NAS、网盘的 WebDAV）同步。评估时推荐做成插件，

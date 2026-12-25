@@ -481,7 +481,7 @@ nonisolated final class ScrollTap: NSObject {
       lastTick = now
       if step.dx != 0 || step.dy != 0,
         let frame = Self.frame(
-          from: template, dx: step.dx, dy: step.dy, inverted: inverted,
+          from: template, dx: step.dx, dy: step.dy, lines: step.lines, inverted: inverted,
           marker: probe ? Self.probeFrameMarker : Self.ownMarker, source: source)
       {
         // 探针的帧要回到拦截里吞掉：照旧发到会话层
@@ -494,10 +494,11 @@ nonisolated final class ScrollTap: NSObject {
 
   /// 一帧：最近那一格滚轮（template）的拷贝，换上 source（记号写在它上面，见文件头），距离照新建的像素滚动写（行 → 像素 →
   /// 定点：写行数时系统重算另外两个，同 negate），时刻换成现在、滚动次数清零（新建的是 0）；没有那一格或 source 时就是新建的
-  /// 那个。单测锁住和新建的一样、位置跟着那一格、事件源上是记号
+  /// 那个。只有整数行数不照新建的（那里不到一行也写 1）：写 lines（Motion.step 攒的）。拷贝上留着原滚轮的 175–178（整整一格、
+  /// 也没跟着反向）：换成这一帧的像素，读它们的地方才不会一帧滚一格。单测锁住和新建的一样、位置跟着那一格、事件源上是记号
   static func frame(
-    from template: CGEvent?, dx: Int, dy: Int, inverted: Int64, marker: Int64,
-    source: CGEventSource?
+    from template: CGEvent?, dx: Int, dy: Int, lines: (x: Int, y: Int), inverted: Int64,
+    marker: Int64, source: CGEventSource?
   ) -> CGEvent? {
     guard
       let fresh = CGEvent(
@@ -512,22 +513,27 @@ nonisolated final class ScrollTap: NSObject {
       event = copy
       // 先标成连续再写距离（行数按连续的算，和新建的一样）
       event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-      for (line, point, fixed) in [
-        (
-          CGEventField.scrollWheelEventDeltaAxis1, CGEventField.scrollWheelEventPointDeltaAxis1,
-          CGEventField.scrollWheelEventFixedPtDeltaAxis1
-        ),
-        (
-          .scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis2,
-          .scrollWheelEventFixedPtDeltaAxis2
-        ),
-      ] {
-        event.setIntegerValueField(line, value: fresh.getIntegerValueField(line))
-        event.setIntegerValueField(point, value: fresh.getIntegerValueField(point))
-        event.setDoubleValueField(fixed, value: fresh.getDoubleValueField(fixed))
-      }
       event.setIntegerValueField(.scrollWheelEventScrollCount, value: 0)
       event.timestamp = DispatchTime.now().uptimeNanoseconds
+    }
+    for (line, point, fixed, count, raws, pixels) in [
+      (
+        CGEventField.scrollWheelEventDeltaAxis1, CGEventField.scrollWheelEventPointDeltaAxis1,
+        CGEventField.scrollWheelEventFixedPtDeltaAxis1, lines.y, rawFields.vertical, dy
+      ),
+      (
+        .scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis2,
+        .scrollWheelEventFixedPtDeltaAxis2, lines.x, rawFields.horizontal, dx
+      ),
+    ] {
+      // 先读出来再写：event 可能就是 fresh
+      let (points, fixedPoints) = (
+        fresh.getIntegerValueField(point), fresh.getDoubleValueField(fixed)
+      )
+      event.setIntegerValueField(line, value: Int64(count))
+      event.setIntegerValueField(point, value: points)
+      event.setDoubleValueField(fixed, value: fixedPoints)
+      for raw in raws { event.setDoubleValueField(raw, value: Double(pixels)) }
     }
     event.flags = fresh.flags.intersection(.maskNonCoalesced)
     if let field = invertedField { event.setIntegerValueField(field, value: inverted) }

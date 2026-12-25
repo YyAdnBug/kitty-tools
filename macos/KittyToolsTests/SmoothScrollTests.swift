@@ -690,10 +690,56 @@ struct SmoothScrollTests {
     var sent = 0
     while !motion.isIdle { sent += motion.step(dt: 1.0 / 60, tau: 0.12).dy }
     #expect(sent == -40)
-    // 两个轴各管各的
+    // 两个轴都有的一格：各管各的，反了的那个轴才扔
     motion.add(dx: 30, dy: -10)
-    motion.add(dx: -5, dy: 0)
-    #expect(motion.remainingX == -5 && motion.remainingY == -10)
+    motion.add(dx: -5, dy: -10)
+    #expect(motion.remainingX == -5 && motion.remainingY == -20)
+  }
+
+  /// 上下滑到一半改拨左右（横着的滚轮、按下 ⇧）：剩下的那截扔掉，之后只往左右走，不斜着滑；反过来也一样
+  @Test func motionDropsOtherAxis() {
+    let tau = S.Settings().tau
+    var motion = S.Motion()
+    for _ in 0..<5 { motion.add(dx: 0, dy: -40) }
+    for _ in 0..<6 { _ = motion.step(dt: 1.0 / 60, tau: tau) }
+    #expect(motion.remainingY < -40)
+    motion.add(dx: 40, dy: 0)
+    #expect(motion.remainingX == 40 && motion.remainingY == 0)
+    var sent = 0
+    for _ in 0..<3 {
+      let step = motion.step(dt: 1.0 / 60, tau: tau)
+      #expect(step.dy == 0 && step.lines.y == 0)
+      sent += step.dx
+    }
+    #expect(sent > 0 && motion.remainingX > 0)
+    motion.add(dx: 0, dy: 40)
+    #expect(motion.remainingX == 0 && motion.remainingY == 40)
+  }
+
+  /// 帧上的整数行数攒够 10 个像素才算一行（不够写 0）：一格拆成多少帧，加起来都是定点那份的行数；和像素同向；接着拨接着攒，
+  /// 往回拨从头攒
+  @Test(arguments: [60.0, 120, 144]) func linesAddUp(hz: Double) {
+    let tau = S.Settings().tau
+    for (distance, expected) in [(40.0, 4), (-40, -4), (120, 12), (20, 2), (5, 1), (3, 0)] {
+      var motion = S.Motion()
+      motion.add(dx: distance, dy: distance)
+      var sent = (x: 0, y: 0)
+      while !motion.isIdle {
+        let step = motion.step(dt: 1 / hz, tau: tau)
+        #expect(step.lines.y == 0 || (step.lines.y > 0) == (step.dy > 0))
+        // 没有像素的帧不发：行数不能落在它上面
+        #expect(step.dy != 0 || step.lines.y == 0)
+        sent = (sent.x + step.lines.x, sent.y + step.lines.y)
+      }
+      #expect(sent.x == expected && sent.y == expected, "\(distance)")
+    }
+    var motion = S.Motion()
+    motion.add(dx: 0, dy: 40)
+    var lines = 0
+    for _ in 0..<4 { lines += motion.step(dt: 1 / hz, tau: tau).lines.y }
+    motion.add(dx: 0, dy: 40)
+    while !motion.isIdle { lines += motion.step(dt: 1 / hz, tau: tau).lines.y }
+    #expect(lines == 8)
   }
 
   /// 再拨一格换了地方（issue #50）：原来没滚完的扔掉、新地方只滚新拨的这一格；同一个地方（手晃几个点）接着叠、跟着最近那一格。
@@ -726,8 +772,8 @@ struct SmoothScrollTests {
     #expect(ScrollTap.mask(ScrollTap.listenedTypes) == clicks)
   }
 
-  /// 帧是最近那一格滚轮的拷贝（issue #50）：位置和系统记的目标都跟着那一格——滑着时鼠标挪走，帧还投到原处；距离、连续、
-  /// 修饰键清空、「方向已经翻过」和新建的像素滚动一样；时刻是现在；记号写在帧的事件源上（拷贝带着原滚轮的事件源，发出去时
+  /// 帧是最近那一格滚轮的拷贝（issue #50）：位置和系统记的目标都跟着那一格——滑着时鼠标挪走，帧还投到原处；整数行数是给它的
+  /// 那个；没公开的 175–178（加速过的、原始的 X / Y）是这一帧的像素，不留着原来那一整格；别的距离、连续、修饰键清空、「方向已经翻过」和新建的像素滚动一样；时刻是现在；记号写在帧的事件源上（拷贝带着原滚轮的事件源，发出去时
   /// 按事件源上的记号算，字段上写的留不住：liveProbe 实测，这里只能看事件源）。目标从那一格上读。只建事件、不发
   @Test func frameFollowsLastWheel() throws {
     let wheel = try #require(
@@ -738,6 +784,8 @@ struct SmoothScrollTests {
     wheel.flags = .maskShift
     wheel.setIntegerValueField(.eventTargetUnixProcessID, value: 4242)
     wheel.setIntegerValueField(.scrollWheelEventScrollCount, value: 5)
+    let raws = try (175...178).map { try #require(CGEventField(rawValue: $0)) }
+    for (raw, value) in zip(raws, [0, -3.5, 0, -1]) { wheel.setDoubleValueField(raw, value: value) }
     #expect(ScrollTap.target(wheel) == S.Target(pid: 4242, location: CGPoint(x: 123, y: 456)))
     let source = try #require(CGEventSource(stateID: .privateState))
     let ints: [CGEventField] = [
@@ -748,13 +796,26 @@ struct SmoothScrollTests {
     let doubles: [CGEventField] = [
       .scrollWheelEventFixedPtDeltaAxis1, .scrollWheelEventFixedPtDeltaAxis2,
     ]
-    for (dx, dy) in [(0, 7), (0, -7), (5, 0), (-33, 120), (0, 1)] {
+    let steps: [(Int, Int, lines: (x: Int, y: Int))] = [
+      (0, 7, (0, 1)), (0, -7, (0, 0)), (5, 0, (1, 0)), (-33, 120, (-3, 12)), (0, 1, (0, 0)),
+    ]
+    for (dx, dy, lines) in steps {
       let frame = try #require(
         ScrollTap.frame(
-          from: wheel, dx: dx, dy: dy, inverted: 1, marker: ScrollTap.ownMarker, source: source))
+          from: wheel, dx: dx, dy: dy, lines: lines, inverted: 1, marker: ScrollTap.ownMarker,
+          source: source))
       let fresh = try #require(
         ScrollTap.frame(
-          from: nil, dx: dx, dy: dy, inverted: 1, marker: ScrollTap.ownMarker, source: source))
+          from: nil, dx: dx, dy: dy, lines: lines, inverted: 1, marker: ScrollTap.ownMarker,
+          source: source))
+      #expect(frame.getIntegerValueField(.scrollWheelEventDeltaAxis1) == Int64(lines.y))
+      #expect(frame.getIntegerValueField(.scrollWheelEventDeltaAxis2) == Int64(lines.x))
+      #expect(frame.getIntegerValueField(.scrollWheelEventPointDeltaAxis1) == Int64(dy))
+      #expect(frame.getIntegerValueField(.scrollWheelEventPointDeltaAxis2) == Int64(dx))
+      // 系统给像素滚动算的定点行数：S.Motion.pixelsPerLine 照它
+      let fixed = frame.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
+      #expect(abs(fixed - Double(dy) / S.Motion.pixelsPerLine) < 0.001)
+      #expect(raws.map { frame.getDoubleValueField($0) } == [dx, dy, dx, dy].map(Double.init))
       #expect(frame !== wheel)
       #expect(frame.location == wheel.location)
       #expect(ScrollTap.target(frame) == ScrollTap.target(wheel))
@@ -779,12 +840,14 @@ struct SmoothScrollTests {
     foreign.setIntegerValueField(.eventSourceUserData, value: 0x0BAD)
     let relabeled = try #require(
       ScrollTap.frame(
-        from: foreign, dx: 0, dy: 7, inverted: 0, marker: ScrollTap.ownMarker, source: source))
+        from: foreign, dx: 0, dy: 7, lines: (0, 1), inverted: 0, marker: ScrollTap.ownMarker,
+        source: source))
     #expect(CGEventSource(event: relabeled)?.userData == ScrollTap.ownMarker)
     // 没有事件源时退回新建的（位置是现在的光标）
     let bare = try #require(
       ScrollTap.frame(
-        from: wheel, dx: 0, dy: 7, inverted: 0, marker: ScrollTap.ownMarker, source: nil))
+        from: wheel, dx: 0, dy: 7, lines: (0, 1), inverted: 0, marker: ScrollTap.ownMarker,
+        source: nil))
     #expect(bare.getIntegerValueField(.scrollWheelEventScrollCount) == 0)
   }
 
@@ -868,10 +931,24 @@ struct SmoothScrollTests {
     #expect(!S.isGame(category: "games") && !S.isGame(category: nil))
     #expect(S.isExcluded(app: "com.example.a", category: nil, list: ["com.example.a"]))
     #expect(S.isExcluded(app: "com.vmware.fusion", category: nil, list: []))
+    // 远程桌面的控制端（2026-12-25 补）
+    for app in [
+      "com.carriez.rustdesk", "com.youqu.todesk.mac", "com.oray.sunlogin.macclient",
+      "com.netease.uuremote",
+    ] {
+      #expect(S.isExcluded(app: app, category: nil, list: []), "\(app)")
+    }
     #expect(S.isExcluded(app: nil, category: "public.app-category.action-games", list: []))
     #expect(
       !S.isExcluded(app: "com.apple.Safari", category: "public.app-category.productivity", list: [])
     )
+  }
+
+  /// 远程控制软件被控那一端：按可执行文件的路径认，不分大小写
+  @Test func remoteControlSenders() {
+    #expect(S.isRemoteControl(executable: "/Applications/CrossDesk.app/Contents/MacOS/CrossDesk"))
+    #expect(S.isRemoteControl(executable: "/Applications/RustDesk.app/Contents/MacOS/RustDesk"))
+    #expect(!S.isRemoteControl(executable: "/Applications/Safari.app/Contents/MacOS/Safari"))
   }
 
   @Test func otherToolsAreNamed() {
