@@ -28724,6 +28724,16 @@
         }
       }
     },
+    "它可能正忙，再点一次试试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It may be busy. Try clicking again."
+          }
+        }
+      }
+    },
     "它可能被删掉或挪走了" : {
       "localizations" : {
         "en" : {
@@ -47455,6 +47465,16 @@
         }
       }
     },
+    "正在打开「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening “%@”"
+          }
+        }
+      }
+    },
     "正在打码，稍等再出图" : {
       "localizations" : {
         "en" : {
@@ -50880,6 +50900,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Without an exit passcode, anyone can follow the notice to exit, and even with one it can’t stop the power button, Touch ID button or closing the lid. To keep others off your Mac, lock the screen after entering (press the Touch ID button): your Mac stays awake and the status ends when you unlock. That’s also the way out if you forget the passcode."
+          }
+        }
+      }
+    },
+    "没读到「%@」的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t find the icon for “%@”"
           }
         }
       }

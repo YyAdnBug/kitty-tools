@@ -6,7 +6,7 @@ Dock Preview；开源的 DockDoor、AltTab 是 GPL，**只借做法、一行代�
 `Settings/DockPreviewTab.swift`；长相和动效见 `mac-whisker/dock-preview.md`；本机实测和每批的做法在 PLAN §10「程序坞预览」。
 
 ## 1. 私有接口（`WindowServer.swift`，全仓库只有它碰）
-- 用户拍板的五个 + 两个配套（2026-12-14 窗口切换器又加一个 `CGSSetSymbolicHotKeyEnabled`，拍板 B3，§5⅞；2026-12-25 另加 `CGSSetConnectionProperty`，只给钉图边上换光标（mac-overlay-panel §9）和菜单栏收纳点、拖图标时藏光标用）：`_AXUIElementGetWindow`、`CGSHWCaptureWindowList`、`CGSCopySpacesForWindows`、
+- 用户拍板的五个 + 两个配套（2026-12-14 窗口切换器又加一个 `CGSSetSymbolicHotKeyEnabled`，拍板 B3，§5⅞；2026-12-25 另加 `CGSSetConnectionProperty`，只给钉图边上换光标（mac-overlay-panel §9）和菜单栏收纳 15–26 上拖图标时藏光标用）：`_AXUIElementGetWindow`、`CGSHWCaptureWindowList`、`CGSCopySpacesForWindows`、
   `_SLPSSetFrontProcessWithOptions` + `SLPSPostEventRecordTo`，配套 `CGSMainConnectionID`、`GetProcessForPID`（废弃的公开函数）。
   一律跑起来时 `dlopen` / `dlsym`，**取不到就退回公开做法**（按标题 + 位置配编号、ScreenCaptureKit 截当前桌面的、不列别的
   桌面的、`NSRunningApplication.activate`），不崩、不弹框；设置页用大白话说缺了会怎样（`WindowServer.consequences`）。

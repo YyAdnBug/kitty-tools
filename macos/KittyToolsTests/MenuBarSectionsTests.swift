@@ -1890,6 +1890,71 @@ struct MenuBarSectionsTests {
     #expect((0...10).map { _ in gone.read(nil, .leftOf, of: line(138)) }.last == false)
   }
 
+  /// 借不成按 App 记：一个拖不动不连累别的；两个都不成、一个都没成过的才当这台上借不了
+  @Test func borrowingIsRememberedPerApp() {
+    var borrowing = MenuBarSections.Borrowing()
+    borrowing.note("a", worked: false)
+    #expect(borrowing.skips("a") && !borrowing.skips("b"))
+    borrowing.note("b", worked: false)
+    #expect(borrowing.skips("c"))
+    borrowing.note("c", worked: true)
+    #expect(borrowing.skips("a") && !borrowing.skips("c") && !borrowing.skips("d"))
+    borrowing.note("a", worked: true)
+    #expect(!borrowing.skips("a"))
+  }
+
+  /// 图标出得晚、放开两次都没等到的：重开那个 App 还要再试；没见过的只放一次，不能每开一个 App 都闪
+  @Test func everyLaunchGetsItsOwnBuildAttempts() {
+    func attempt(_ pid: Int32, _ wait: Int, known: Bool = true) -> String? {
+      MenuBarSections.buildAttempt("a", pid: pid, wait: wait, known: known)
+    }
+    #expect(attempt(1, 4) != nil && attempt(1, 8) != nil && attempt(1, 4) != attempt(1, 8))
+    #expect(attempt(1, 4) != attempt(2, 4))
+    #expect(attempt(1, 2) == nil && attempt(1, 30) == nil && attempt(1, 120) == nil)
+    #expect(attempt(1, 4, known: false) == attempt(2, 4, known: false))
+    #expect(attempt(1, 8, known: false) == nil)
+  }
+
+  /// 点之前重读一遍：个数、名字没变还是它；多了少了的按名字找，认不准就不点（点错一个比没点着糟）
+  @Test func iconIndexFollowsTheName() {
+    func index(_ index: Int, of count: Int, _ extra: String?, _ now: [String?]) -> Int? {
+      let extras = now.enumerated().reduce(into: [Int: String]()) { $0[$1.offset] = $1.element }
+      return MenuBarSections.iconIndex(
+        index, of: count, extra: extra, now: now.count, extras: extras)
+    }
+    #expect(index(1, of: 2, nil, [nil, nil]) == 1)
+    #expect(index(1, of: 2, "电池", ["蓝牙", "Wi‑Fi", "电池"]) == 2)
+    #expect(index(0, of: 2, "电池", ["Wi‑Fi", "电池"]) == 1)
+    #expect(index(0, of: 1, nil, [nil, nil]) == nil)
+    #expect(index(0, of: 2, "电池", ["蓝牙", "电池", "电池"]) == nil)
+  }
+
+  /// 拖完图标，指针在菜单栏上、夹在屏幕边上的是自己发的事件留下的，要放回去；在别处的是手挪的（2026-12-25 用户 27：真的鼠标从
+  /// 自己原来的位置接着走，放回去就是把它拽回来，像动不了）
+  @Test func pointerInTheHandIsLeftAlone() {
+    let screens = [
+      CGRect(x: 0, y: 0, width: 1512, height: 982),
+      CGRect(x: 1512, y: 0, width: 1920, height: 1080),
+    ]
+    func hand(_ x: CGFloat, _ y: CGFloat) -> Bool {
+      MenuBarSections.isHand(at: CGPoint(x: x, y: y), screens: screens)
+    }
+    #expect(hand(956, 489) && hand(1246, 66) && hand(2000, 600))
+    #expect(!hand(1246, 19) && !hand(0, 16) && !hand(1511, 491) && !hand(3431, 540))
+    #expect(!hand(-50, 400) && !MenuBarSections.isHand(at: nil, screens: screens))
+  }
+
+  /// 点图标不藏光标、不等：藏着等 80 ms 看着是闪一下，还把正在动的手拽回去（2026-12-25 用户 27）
+  @Test func clickingAnIconNeverHidesTheCursor() throws {
+    let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .appending(path: "KittyTools/MenuBarTidy/MenuBarItems.swift")
+    let source = try String(contentsOf: file, encoding: .utf8)
+    let click = try #require(
+      source.components(separatedBy: "static func click(at").last?
+        .components(separatedBy: "\n  }\n").first)
+    #expect(click.contains("movePointer(to: pointer)") && !click.contains("borrowingPointer"))
+  }
+
   /// 藏光标只走 MenuBarItems.borrowingPointer：Kitty 不在最前面时要先让它算数，直接调系统照样回成功、光标却还在
   /// （2026-12-25 本机 27.3 截图核对），从面板点开时指针飞上去、飞回来全看得见
   @Test func pointerIsHiddenInOnePlace() throws {
