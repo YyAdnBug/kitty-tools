@@ -464,6 +464,37 @@ struct ScreenshotBatch7Tests {
     Issue.record("指针一直在动，没量成")
   }
 
+  // 拖着边时指针跑到图外（拖右边时上下偏出去就是）：拖着时报的离开不换光标，松手要补上，不然改大小的光标一直留着
+  @Test func pinResizeCursorGoesAwayWhenReleasedOutside() throws {
+    let board = PinBoard()
+    board.pin(Self.image, frame: CGRect(x: 0, y: -20000, width: 400, height: 300))
+    defer { board.closeAll() }
+    let panel = try #require(board.panels.first)
+    panel.finishPopIn()
+    let view = try #require(panel.contentView)
+    func event(_ type: NSEvent.EventType) throws -> NSEvent {
+      try #require(
+        NSEvent.mouseEvent(
+          with: type, location: CGPoint(x: 397, y: 150), modifierFlags: [], timestamp: 0,
+          windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+          pressure: 1))
+    }
+    let exited = try #require(
+      NSEvent.enterExitEvent(
+        with: .mouseExited, location: CGPoint(x: 397, y: 400), modifierFlags: [], timestamp: 0,
+        windowNumber: panel.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0,
+        userData: nil))
+    // 测试宿主在后台，NSCursor.current 不跟着变：看钉图自己记的「换过、还没还」
+    func shown() -> Bool? { Mirror(reflecting: view).descendant("resizeCursorShown") as? Bool }
+    view.mouseMoved(with: try event(.mouseMoved))
+    #expect(shown() == true, "在边上")
+    view.mouseDown(with: try event(.leftMouseDown))
+    view.mouseExited(with: exited)
+    #expect(shown() == true, "还拖着")
+    view.mouseUp(with: try event(.leftMouseUp))
+    #expect(shown() == false, "松手时已经在图外")
+  }
+
   // 真的滚动事件和按键走到钉图上：⌘ + 滚轮调透明度（10–100%、旁白值跟着变）；触控板两指滑（带阶段、有发送设备）大小不动；
   // 鼠标工具拿滚轮换出来的（带阶段、没有发送设备，2026-12-24 用户反馈）照滚轮缩放，一行 40 点和一格一样大；
   // ⌘= / ⌘⇧=（打出 +）/ 小键盘 + 放大 1.25 倍、⌘- 缩小，都以钉图中心

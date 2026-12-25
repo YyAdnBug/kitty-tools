@@ -827,7 +827,10 @@ private final class PinView: NSView {
     window.performDrag(with: window.frame == press.frame ? press.event : event)
   }
 
-  override func mouseUp(with event: NSEvent) { (press, grip, pull) = (nil, nil, nil) }
+  override func mouseUp(with event: NSEvent) {
+    (press, grip, pull) = (nil, nil, nil)
+    if !hovering { showResizeCursor(nil) }  // 拖着时已经离开了：那时没还（mouseExited），这里补上
+  }
 
   /// 这一下手势开始时按没按 ⌘：同一下的变化和惯性都照它（妙控鼠标按着 ⌘ 滑完马上松开，惯性不会接着缩放）
   private var gestureCommand = false
