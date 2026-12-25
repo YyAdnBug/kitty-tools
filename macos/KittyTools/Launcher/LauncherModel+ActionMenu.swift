@@ -152,6 +152,12 @@ extension LauncherModel {
     if isCommon(item) {
       add("从常用中移除", "clock.badge.xmark", "⌘⌫", section: 4) { [unowned self] in forget(item) }
     }
+    // 设置快捷键（2026-12-24）：右边写现在的键
+    if hotKeys != nil, let target = hotKeyTarget(of: item) {
+      add(
+        "设置快捷键…", "command.square", detail: target.current.map { "\($0.display)" }, section: 4
+      ) { [unowned self] in editHotKey(item, target) }
+    }
     // 放到主界面（issue #60 第 3 批）：「命令和别名」表里的命令（脚本、系统命令、关键词命令的提示行）
     if let command = commandID(of: item) {
       let pinned = Home.pinnedCommands().contains(command)
@@ -225,7 +231,8 @@ extension LauncherModel {
   /// ⌘K / 底栏「动作」：没有选中项时不打开。⌘Y 预览开着时先缩回它：菜单画在被预览盖住的启动器里，
   /// 不然搜索框悄悄变成过滤动作、↑↓ 改的是看不见的菜单
   func toggleActions() {
-    guard showsActions || selectedItem != nil, review == nil, output == nil else { return }
+    guard showsActions || selectedItem != nil, review == nil, output == nil, hotKeyEdit == nil
+    else { return }
     if isQuickLooking { toggleQuickLook() }
     showsActions.toggle()
   }

@@ -184,6 +184,7 @@ extension LauncherModel {
     error = nil
     armed = nil
     review = nil
+    closeHotKeyEdit()
     if let output {
       self.output = nil
       if output.isRunning { detach(output.script) }
@@ -495,6 +496,7 @@ extension LauncherModel {
       menuRows = (pid, .now, rows)
       guard isShown, menuTarget?.processIdentifier == pid, armed == nil, fileRequest == nil,
         commandRequest == nil, pathRequest == nil, review == nil, output == nil,
+        hotKeyEdit == nil,
         LauncherMatch.isLongEnough(query)
       else { return }
       let kept = selectedItem?.id
@@ -540,7 +542,7 @@ extension LauncherModel {
       windowRows = listWindows()
       windowTask = nil
       guard armed == nil, fileRequest == nil, commandRequest == nil, pathRequest == nil,
-        review == nil, output == nil, LauncherMatch.isLongEnough(query)
+        review == nil, output == nil, hotKeyEdit == nil, LauncherMatch.isLongEnough(query)
       else { return }
       let kept = selectedItem?.id
       let moved = userMovedSelection

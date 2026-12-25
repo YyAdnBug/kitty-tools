@@ -281,7 +281,7 @@ struct LauncherBatch5Tests {
         "translate-input",
         "translateReplace",
         "translate-screenshot", "copyToTranslate", "screenshot", "screenshotLastRegion",
-        "delayedScreenshot", "ocr",
+        "delayedScreenshot", "scrollScreenshot", "ocr", "pickColor",
         "screenRecord", "audioRecord", "pinClipboard", "shotHistory", "clothesline", "noteCapture",
         "noteNew",
         "noteAll", "noteDeck", "noteFromSelection", "reminderNew", "launchpad", "keepAwake",
@@ -324,9 +324,10 @@ struct LauncherBatch5Tests {
     #expect(busy.map(\.title).contains("显示全部钉图") && busy.last?.target == "quit")
     // 钉住剪贴板里的图（第二轮体检 F1）和截图历史（2026-10-26）在截图节末尾，有钉图时紧接着是钉图的两项
     #expect(
-      Array(busy.map(\.target)[11...18])
+      Array(busy.map(\.target)[11...20])
         == [
-          "ocr", "screenRecord", "audioRecord", "pinClipboard", "shotHistory", "clothesline",
+          "scrollScreenshot", "ocr", "pickColor", "screenRecord", "audioRecord", "pinClipboard",
+          "shotHistory", "clothesline",
           "pins-toggle", "pins-close",
         ])
     // 搜用户的说法找得到「关闭全部钉图」
