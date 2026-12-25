@@ -1264,7 +1264,7 @@ struct TranslateBatch4Tests {
         == StreamDelta(text: "", isThinking: true))
     #expect(
       AIService.openAIDelta(["choices": [["delta": [String: Any](), "finish_reason": "length"]]])
-        == StreamDelta(isTruncated: true))
+        == StreamDelta(ending: .truncated))
     #expect(
       AIService.openAIDelta(["choices": [["delta": [String: Any](), "finish_reason": "stop"]]])
         == StreamDelta())
@@ -1278,10 +1278,37 @@ struct TranslateBatch4Tests {
       ]) == StreamDelta(isThinking: true))
     #expect(
       AIService.anthropicDelta(["type": "message_delta", "delta": ["stop_reason": "max_tokens"]])
-        == StreamDelta(isTruncated: true))
+        == StreamDelta(ending: .truncated))
     #expect(
       AIService.anthropicDelta(["type": "message_delta", "delta": ["stop_reason": "end_turn"]])
         == StreamDelta())
+  }
+
+  /// 结束原因（对标排查 translate-A1）：审核拦下、推理出错这类是中途停下；网关发的非标准值当翻完了（不然每次都不进历史）
+  @Test func finishReasonsThatMeanUnfinished() {
+    for reason in ["length", "max_tokens", "model_context_window_exceeded", "model_length"] {
+      #expect(AIService.ending(reason) == .truncated, "\(reason)")
+    }
+    for reason in [
+      "sensitive", "network_error", "insufficient_system_resource", "refusal", "error",
+      "content_filter",
+      "content_filter: PROHIBITED_CONTENT",
+    ] {
+      #expect(AIService.ending(reason) == .stopped, "\(reason)")
+    }
+    for reason in ["stop", "STOP", "end_turn", "stop_sequence", "tool_calls", "eos", "null", ""] {
+      #expect(AIService.ending(reason) == nil, "\(reason)")
+    }
+    #expect(AIService.ending(nil) == nil && AIService.ending(NSNull()) == nil)
+    #expect(
+      AIService.anthropicDelta(["type": "message_delta", "delta": ["stop_reason": "refusal"]])
+        == StreamDelta(ending: .stopped))
+    // 半截照常显示、说的是另一句；一个字都没有就是错误
+    #expect(
+      TranslateCoordinator.state(after: TranslateError.stopped, latest: "前半截")
+        == .truncated("前半截", reason: .stopped))
+    #expect(
+      TranslateCoordinator.state(after: TranslateError.stopped, latest: "") == .failed(.stopped))
   }
 
   /// 开头的 <think> 段里是「在思考」（开标签还没凑齐也算），闭合后、或正文不是这样开头的都不算
@@ -1993,6 +2020,11 @@ struct Checkup4TranslateTests {
     outcomes = [a: .failure(.truncated), b: .success("你好")]
     await #expect(throws: TranslateError.truncated) { try await coordinator.translateOnce("Hello") }
     #expect(tried == [a])
+    // 中途停下的（内容审核、服务出错）换一家再试
+    tried = []
+    outcomes = [a: .failure(.stopped), b: .success("你好")]
+    #expect(try await coordinator.translateOnce("Hello") == "你好")
+    #expect(tried == [a, b])
   }
 
   /// 第五轮体检 U8：只启用了词典类服务（有道词典）时翻一句话，一张卡都不开、结果区说「启用的服务只能查单词」，

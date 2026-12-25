@@ -411,7 +411,7 @@ import Observation
       tone: .progress, symbol: Self.symbol, fraction: 0,
       actions: [Island.Action("取消") { [weak self] in self?.cancelFromIsland() }])
     do {
-      let transcript = try await Transcriber.transcribe(
+      var transcript = try await Transcriber.transcribe(
         document.media, locale: locale, track: document.track,
         progress: { [weak self] fraction in
           document.state = .running(fraction)
@@ -421,6 +421,14 @@ import Observation
             fraction: fraction)
         },
         segment: { document.partial.append($0) })
+      // 用户加的行接过来：先看盘上那份（窗口开着时在编辑器里刚加的，内存里没有），读不出来用内存里的
+      var old = previous
+      if let saved = document.saved,
+        let onDisk = await TranscriptFiles.reload(saved, for: document.media)
+      {
+        old = onDisk
+      }
+      if let old { transcript.keepNotes(of: old) }
       document.transcript = transcript
       document.originals = [:]
       document.partial = []
@@ -428,10 +436,10 @@ import Observation
       document.suggestion = Transcript.suggestedLocale(
         for: transcript.segments, current: locale,
         candidates: await Transcriber.installedLanguages())
-      await save(document)
+      let told = await save(document)
       if batch?.members.contains(document.media) == true, let saved = document.saved {
         batch?.saved.append(saved)
-      } else if batch == nil {
+      } else if batch == nil, !told {
         island?.show(
           "已转成文字", detail: "\(name)", symbol: Self.symbol,
           actions: windows[document.media] == nil
@@ -464,30 +472,54 @@ import Observation
   }
 
   /// 存进录音旁边的 .md（重新转、纠错、加了总结时原地覆盖上次那份）。同一份文字稿的几次存一个接一个（先开始的先写完：
-  /// 纠错刚存完马上撤回，不能让前一次后落盘）；写的语言名按文字稿自己的（换语言没转成时 document.locale 是新的那种）
-  func save(_ document: TranscriptDocument) async {
+  /// 纠错刚存完马上撤回，不能让前一次后落盘）；写的语言名按文字稿自己的（换语言没转成时 document.locale 是新的那种）。
+  /// 返回岛上说过话没有（没存上、原来那份在别处改过）：别的提示别马上盖掉它
+  @discardableResult func save(_ document: TranscriptDocument) async -> Bool {
     let previous = document.saving
     let task = Task {
-      await previous?.value
-      await write(document)
+      _ = await previous?.value
+      return await write(document)
     }
     document.saving = task
-    await task.value
+    return await task.value
   }
 
-  private func write(_ document: TranscriptDocument) async {
-    guard let transcript = document.transcriptToSave else { return }
+  private func write(_ document: TranscriptDocument) async -> Bool {
+    guard let transcript = document.transcriptToSave else { return false }
     let language = Self.languageName(Locale(identifier: transcript.locale))
+    let previous = document.saved
+    // 上次读写之后别处又存过、没来得及读回来的那份：不盖掉（对标排查 dictation-A2）
+    var (trashed, avoiding): (Bool, URL?) = (false, nil)
+    if let previous,
+      TranscriptFiles.editedElsewhere(
+        modified: await TranscriptFiles.modified(previous), known: document.savedModified)
+    {
+      let moved = await TranscriptFiles.setAside(previous, for: document.media)
+      trashed = moved == true
+      if moved == false { avoiding = previous }
+    }
     do {
       let url = try await TranscriptFiles.write(
         transcript.markdown(title: document.title, language: language), for: document.media,
-        dataDirectory: dataDirectory, replacing: document.saved)
+        dataDirectory: dataDirectory, replacing: previous, avoiding: avoiding)
       document.saved = url
       document.savedModified = await TranscriptFiles.modified(url)
+      if trashed {
+        island?.show(
+          "文字稿在别处改过", detail: "改过的那份移到了废纸篓，这里存的是新的", tone: .info,
+          symbol: Self.symbol, actions: [.reveal(url)])
+      } else if let previous, url != previous {
+        island?.show(
+          "原来那份文字稿没有动", detail: "它在别处改过或者写不进，新的另存了一份", tone: .info,
+          symbol: Self.symbol, actions: [.reveal(url)])
+      } else {
+        return false
+      }
     } catch {
       Log.transcribe.error("文字稿没存上：\(Log.reason(error))")
       island?.show("文字稿没存上", detail: "\(error.localizedDescription)", tone: .warning)
     }
+    return true
   }
 
   /// 一批都转完了（没在转、没排着这一批的）：岛上说一声，「在访达中显示」选中存好的那几份；没开窗口的放掉

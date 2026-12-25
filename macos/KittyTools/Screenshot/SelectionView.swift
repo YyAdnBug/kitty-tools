@@ -208,6 +208,9 @@ final class SelectionView: NSView, NSTextViewDelegate {
     case moveToolbar(start: CGPoint, origin: CGPoint)
     /// 按住译文卡片的边距、标题拖：挪开卡片；origin 是按下时卡片的左下角
     case moveCard(start: CGPoint, origin: CGPoint)
+    /// 连击的第二下按着：松手时没拖开才算双击（做 click），拖开了就是 then 那种拖。触控板的拖移样式选了「轻点两下、第二下
+    /// 按住拖」时，每次拖都是这样按下的——按下就当双击，框、选区、标注、栏都拖不动（2026-12-25，对标排查 screenshot-A2）
+    indirect case doublePress(start: CGPoint, click: () -> Void, then: Drag)
   }
 
   var annotationCanvas: AnnotationCanvas?
@@ -312,6 +315,8 @@ final class SelectionView: NSView, NSTextViewDelegate {
   /// 待选时单击选中了窗口 / 整屏、栏又正好长在按下的地方（整屏、贴着屏幕底的窗口）：双击间隔内的第二下归自己（hitTest），
   /// 算双击拷贝，不落到刚长出来的栏上
   var clickSelected: (time: TimeInterval, point: CGPoint)?
+  /// 选区是上一下单击选中的（窗口 / 整屏）：紧跟的第二下要是拖开了，是从那里重新框，不是挪它。每次按下都先取出清掉
+  var clickPicked = false
   /// 上一下按在了哪条箭头 / 直线的弯曲手柄上：双击要两下都按在弯曲手柄上才拉直（第一下点弧线选中它、第二下正好落在刚出现的
   /// 弯曲手柄上不算）。每次按下都先取出清掉
   var bendPressed: UUID?

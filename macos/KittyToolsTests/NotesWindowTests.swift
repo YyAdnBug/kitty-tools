@@ -1066,6 +1066,10 @@ struct NotesWindowTests {
     for (index, item) in menu.items.prefix(Note.colorCount).enumerated() {
       #expect(item.image != nil && item.image?.isTemplate == false, "\(item.title)")
       #expect(item.image?.size == NSSize(width: 16, height: 16), "\(item.title)")
+      // 27 起菜单项的图要说明白才画（对标排查 os27-A1）
+      #if compiler(>=6.4)
+        if #available(macOS 27, *) { #expect(item.preferredImageVisibility == .visible) }
+      #endif
       #expect(item.state == (index == current ? .on : .off), "\(item.title)")
       #expect(item.isEnabled && item.action != nil && item.submenu == nil, "\(item.title)")
     }

@@ -3,7 +3,7 @@
 // 思考参数被拒降一档、max_tokens 被拒去掉它），成功的带法按「地址 + 模型」记在内存里，下次直接从它开始。
 // 按地址认厂商的表（AIVendor）也在这里，服务 logo 共用。
 // 流里的约定：每次给出到目前为止的整段译文；空串 = 模型在思考、还没有正文（reasoning 字段或开头的 <think> 段，
-// 卡片显示「思考中」）；输出到上限（finish_reason = length / stop_reason = max_tokens）时先给出半截、再抛 TranslateError.truncated。
+// 卡片显示「思考中」）；没翻完（输出到上限，或服务中途停下，ending）时先给出半截、再抛 TranslateError.truncated。
 
 import Foundation
 import Synchronization
@@ -182,7 +182,7 @@ nonisolated enum AIService {
                 requests[attempt.dropsMaxTokens ? 1 : 0][attempt.tier])
               workingAttempt.withLock { $0[cacheKey] = attempt }
               var text = StreamingText()
-              var truncated = false
+              var ending: StreamDelta.Ending?
               for try await payload in events {
                 guard
                   let object = (try? JSONSerialization.jsonObject(with: Data(payload.utf8)))
@@ -193,7 +193,7 @@ nonisolated enum AIService {
                 }
                 let piece = delta(object)
                 if let content = piece.text { text.append(content) }
-                truncated = truncated || piece.isTruncated
+                ending = ending ?? piece.ending
                 // 空串只在思考时发（开头 role 那一段的空 content 不算）；内容没变不重复发
                 let visible = text.visible
                 if !visible.isEmpty || piece.isThinking || text.isThinking, visible != shown {
@@ -201,9 +201,15 @@ nonisolated enum AIService {
                   continuation.yield(visible)
                 }
               }
-              guard !text.final.isEmpty else { throw TranslateError.emptyResult }
+              guard !text.final.isEmpty else {
+                throw ending == .stopped ? TranslateError.refused : .emptyResult
+              }
               continuation.yield(text.final)
-              continuation.finish(throwing: truncated ? TranslateError.truncated : nil)
+              switch ending {
+              case .truncated: continuation.finish(throwing: TranslateError.truncated)
+              case .stopped: continuation.finish(throwing: TranslateError.stopped)
+              case nil: continuation.finish()
+              }
               return
             } catch let error as TranslateError {
               guard (shown ?? "").isEmpty,
@@ -338,7 +344,7 @@ nonisolated enum AIService {
   }
 
   /// OpenAI 兼容：choices[0].delta.content；reasoning_content / reasoning 只用来标「在思考」，不显示；
-  /// finish_reason = length 是输出到上限被截断（智谱同）
+  /// finish_reason 看是不是没翻完（ending）
   @Sendable static func openAIDelta(_ object: [String: Any]) -> StreamDelta {
     let choice = (object["choices"] as? [[String: Any]])?.first
     let delta = choice?["delta"] as? [String: Any]
@@ -347,11 +353,11 @@ nonisolated enum AIService {
     }
     return StreamDelta(
       text: delta?["content"] as? String, isThinking: reasoning,
-      isTruncated: choice?["finish_reason"] as? String == "length")
+      ending: ending(choice?["finish_reason"]))
   }
 
   /// Anthropic：content_block_delta 里的 text_delta；thinking_delta 只标「在思考」；
-  /// message_delta 的 stop_reason = max_tokens 是截断
+  /// message_delta 的 stop_reason 看是不是没翻完（ending）
   @Sendable static func anthropicDelta(_ object: [String: Any]) -> StreamDelta {
     let delta = object["delta"] as? [String: Any]
     switch object["type"] as? String {
@@ -362,9 +368,28 @@ nonisolated enum AIService {
       default: return StreamDelta()
       }
     case "message_delta":
-      return StreamDelta(isTruncated: delta?["stop_reason"] as? String == "max_tokens")
+      return StreamDelta(ending: ending(delta?["stop_reason"]))
     default:
       return StreamDelta()
+    }
+  }
+
+  /// 服务给的结束原因 → 是不是没翻完（nil = 翻完了、或者还没到结尾）。**只认下面点名的**（各家文档里的值），不认识的当翻完：
+  /// 有的网关发「eos」「STOP」、字符串「null」这类非标准的值，当没翻完的话每次都不进历史、不给复制和替换
+  static func ending(_ reason: Any?) -> StreamDelta.Ending? {
+    guard let reason = (reason as? String)?.lowercased(), !reason.isEmpty else { return nil }
+    switch reason {
+    // model_length 是 Mistral 的
+    case "length", "max_tokens", "model_context_window_exceeded", "model_length": return .truncated
+    // 智谱 sensitive / network_error，DeepSeek insufficient_system_resource，Anthropic refusal，OpenRouter / Mistral error
+    case "sensitive", "network_error", "insufficient_system_resource", "refusal", "error":
+      return .stopped
+    case "stop", "end_turn", "stop_sequence", "tool_calls", "null": return nil
+    default:
+      // Gemini 的兼容接口在后面跟着细分的原因（「content_filter: …」）
+      if reason.hasPrefix("content_filter") { return .stopped }
+      Log.translate.info("没见过的结束原因：\(reason.prefix(40))")
+      return nil
     }
   }
 }
@@ -456,11 +481,18 @@ nonisolated enum AIVendor: String, CaseIterable, Sendable {
   }
 }
 
-/// 一段 SSE 增量里有用的东西：正文增量、是不是在思考、是不是说输出到上限了
+/// 一段 SSE 增量里有用的东西：正文增量、是不是在思考、是不是说没翻完就结束了
 nonisolated struct StreamDelta: Equatable, Sendable {
   var text: String?
   var isThinking = false
-  var isTruncated = false
+  var ending: Ending?
+
+  enum Ending: Equatable, Sendable {
+    /// 输出到上限
+    case truncated
+    /// 服务中途停下：内容审核、推理出错、资源不足
+    case stopped
+  }
 }
 
 /// 一次翻译请求：from 为 nil 表示交给服务自动识别

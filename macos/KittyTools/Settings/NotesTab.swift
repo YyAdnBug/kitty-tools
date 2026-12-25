@@ -216,20 +216,24 @@ struct NotesTab: View {
     }
   }
 
-  /// 「导入…」：可以选文件夹（读第一层的 .md / .markdown）也可以多选文件；读文件、存图片在后台，合并回主线程
-  private func importMarkdown() {
-    guard let store = notes(), !isTransferring else { return }
+  /// 「导入…」的打开面板。**先设类型、再开「能选文件夹」**：27 上设 allowedContentTypes 会把 canChooseDirectories 改回
+  /// false（2026-12-25 实测，对标排查 os27-A2），反过来写就只能选文件
+  static func importPanel() -> NSOpenPanel {
     let panel = NSOpenPanel()
+    panel.allowedContentTypes =
+      [.plainText] + ["md", "markdown"].compactMap { UTType(filenameExtension: $0) }
     panel.canChooseDirectories = true
     panel.canChooseFiles = true
     panel.allowsMultipleSelection = true
     panel.prompt = String(localized: "导入")
     panel.message = String(localized: "选一个文件夹，或者多选 .md / .markdown / .txt 文件")
-    panel.allowedContentTypes =
-      [.plainText]
-      + ["md", "markdown"].compactMap {
-        UTType(filenameExtension: $0)
-      }
+    return panel
+  }
+
+  /// 「导入…」：可以选文件夹（读第一层的 .md / .markdown）也可以多选文件；读文件、存图片在后台，合并回主线程
+  private func importMarkdown() {
+    guard let store = notes(), !isTransferring else { return }
+    let panel = Self.importPanel()
     isTransferring = true
     panel.begin { response in
       guard response == .OK else {

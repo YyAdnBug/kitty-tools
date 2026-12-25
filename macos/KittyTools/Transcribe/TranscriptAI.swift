@@ -309,9 +309,10 @@ extension TranscribeCenter {
           {
             reply = text
           }
-        } catch let error as TranslateError where error == .truncated {
-          // 输出到上限：最后一行多半只出了一半，不要它；前面完整的几行照样收
+        } catch let error as TranslateError where error == .truncated || error.isRefusal {
+          // 输出到上限、这一组被审核拦下：最后一行多半只出了一半，不要它；前面完整的几行照样收，接着做后面的组
           reply = String(reply[..<(reply.lastIndex(where: \.isNewline) ?? reply.startIndex)])
+          if error.isRefusal { failure = error.localizedDescription }
         } catch {
           failure = error.localizedDescription
           break
@@ -372,8 +373,9 @@ extension TranscribeCenter {
           {
             reply = text
           }
-        } catch let error as TranslateError where error == .truncated {
+        } catch let error as TranslateError where error == .truncated || error.isRefusal {
           reply = String(reply[..<(reply.lastIndex(where: \.isNewline) ?? reply.startIndex)])
+          if error.isRefusal { failure = error.localizedDescription }
         } catch {
           failure = error.localizedDescription
           break

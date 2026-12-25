@@ -131,6 +131,7 @@ extension SelectionView {
     guard adjusts, window?.isKeyWindow == true else {
       return super.performKeyEquivalent(with: event)
     }
+    if event.isStrayCopy { return true }
     // 等着新的快捷键：带 ⌘ ⌃ 的组合也先到这里
     if let key = rebinding {
       rebind(key, with: event)

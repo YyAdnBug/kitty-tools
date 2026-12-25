@@ -6,6 +6,7 @@
 
 import AVFoundation
 import Foundation
+import Speech
 import Testing
 
 @testable import KittyTools
@@ -698,6 +699,178 @@ struct TranscriptTests {
         bufferList: pcm.audioBufferList) == noErr
     else { return nil }
     return sample
+  }
+
+  /// 一块声音都没来过就收尾：补一块静音（什么都不喂的话系统识别器的结果流永远不结束，收尾一直等，对标排查 dictation-A1）；
+  /// 来过的不补
+  @Test func silenceStandsInWhenNothingCame() async {
+    guard #available(macOS 26, *) else { return }
+    func lengths(_ chunks: [LiveChunk]) async -> [UInt32] {
+      let (stream, feed) = AsyncStream.makeStream(of: LiveChunk.self)
+      chunks.forEach { feed.yield($0) }
+      feed.finish()
+      var out: [UInt32] = []
+      for await input in LiveInputs(chunks: stream, origin: 0) {
+        out.append(input.buffer.frameLength)
+      }
+      return out
+    }
+    #expect(await lengths([]) == [160])
+    #expect(await lengths([LiveChunk(samples: .init(repeating: 1, count: 300), start: 0)]) == [300])
+  }
+
+  // MARK: - 用户在 .md 里加的行（对标排查 dictation-A2）
+
+  /// 笔记、参会人、改过的标题、拆成两行的段：读回来再存（总结、纠错、翻译都走这一趟）一行不少，存几遍都一样
+  @Test func linesAddedElsewhereSurvive() throws {
+    var first = chinese("第一段。")
+    first.original = "第一断。"
+    first.translation = "First."
+    let t = Transcript(
+      locale: "zh_CN", segments: [first, chinese("第二段。", from: 5)], duration: 9, created: .now,
+      summary: "要点", media: "会议.m4a")
+    let clean = t.markdown(title: "会议", language: "中文（普通话）")
+    #expect(try #require(Transcript(markdown: clean)).notes == nil)
+    #expect(try #require(Transcript(markdown: clean)).segments.allSatisfy { $0.notes == nil })
+    var edited = clean.replacing("# 会议\n", with: "# 周会（改过的标题）\n\n参会：张三、李四\n")
+    edited = edited.replacing("> First.\n", with: "> First.\n\n补充：预算下周定\n\n- [ ] 找王五\n")
+    edited = edited.replacing("第二段。", with: "第二\n段。")
+    edited += "\n### 我的笔记\n> 引用一句\n"
+    var back = try #require(Transcript(markdown: edited))
+    #expect(back.heading == "周会（改过的标题）" && back.notes == "参会：张三、李四")
+    #expect(back.segments.map(\.text) == ["第一段。", "第二"])
+    #expect(back.segments[0].notes == "补充：预算下周定\n\n- [ ] 找王五")
+    #expect(back.segments[1].notes == "段。\n\n### 我的笔记\n> 引用一句")
+    #expect(back.segments[0].original == "第一断。" && back.segments[0].translation == "First.")
+    back.summary = "换过的总结"
+    let saved = back.markdown(title: "会议", language: "English")  // 换了界面语言再存
+    for line in ["参会：张三、李四", "补充：预算下周定", "- [ ] 找王五", "### 我的笔记", "> 引用一句", "# 周会（改过的标题）"] {
+      #expect(saved.contains(line), "\(line)")
+    }
+    let again = try #require(Transcript(markdown: saved))
+    #expect(again == back)
+    // 英文界面写的小节名、说明在中文界面里读，不当成用户加的
+    let english = clean.replacing("## 总结", with: "## Summary")
+      .replacing("## 文字稿", with: "## Transcript")
+      .replacing(
+        "> 转文字：中文（普通话） · 本机识别 · 0:09", with: "> Transcribed: Chinese · On this Mac · 0:09")
+    #expect(english != clean && Transcript(markdown: english)?.notes == nil)
+    // 窗口换上它、存出去，也带着
+    let doc = TranscriptDocument(media: URL(fileURLWithPath: "/tmp/会议.m4a"))
+    doc.adopt(back)
+    #expect(doc.transcriptToSave == back)
+  }
+
+  /// 长得像 Kitty 自己写的行（对标排查 dictation-A2 评审）：自己写的「## 总结」、插在段和看不见的「纠错前」之间的字、
+  /// 没翻译过时段下面的「> 批注」
+  @Test func addedLinesThatLookLikeOurs() throws {
+    var first = chinese("第一段。")
+    first.original = "第一断。"
+    var t = Transcript(
+      locale: "zh_CN", segments: [first, chinese("第二段。", from: 5)], duration: 9, created: .now,
+      summary: "要点", media: "会议.m4a")
+    func read(_ text: String) throws -> Transcript { try #require(Transcript(markdown: text)) }
+    let md = t.markdown(title: "会议", language: "中文")
+    var back = try read(
+      md.replacing("第二段。\n", with: "第二段。\n> 这句要核实\n") + "\n## 总结\n- 我的结论\n\n## Summary\n")
+    #expect(back.segments[1].translation == nil)
+    #expect(back.segments[1].notes == "> 这句要核实\n\n## 总结\n- 我的结论\n\n## Summary")
+    #expect(back.summary == "要点" && back.notes == nil)
+    #expect(try read(back.markdown(title: "会议", language: "中文")) == back)
+    back = try read(md.replacing("第一段。\n", with: "第一\n段。\n"))
+    #expect(back.segments[0].text == "第一" && back.segments[0].notes == "段。")
+    #expect(back.segments[0].original == "第一断。")  // 还能撤回纠错
+    // 没用过 AI 总结、在文字稿前面写自己的「## 总结」
+    t.summary = nil
+    back = try read(
+      t.markdown(title: "会议", language: "中文").replacing("## 文字稿", with: "## 总结\n- 甲\n\n## 文字稿"))
+    #expect(back.notes == "## 总结\n- 甲" && back.summary == nil)
+    // 0.11 及以前写的没有记翻没翻译过：段下面的「> …」照旧当译文
+    t.segments[1].translation = "Second."
+    let old = t.markdown(title: "会议", language: "中文").replacing("translated=1 ", with: "")
+    #expect(try read(old).segments[1].translation == "Second.")
+  }
+
+  /// 旁边那份和数据目录里那份都在：取改得更晚的（旁边的移不走、写不进时，新的在数据目录里）
+  @Test func existingPicksTheNewerCopy() async throws {
+    let root = URL.temporaryDirectory.appending(path: "transcript-newer-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let (data, media) = (root.appending(path: "data"), root.appending(path: "a.m4a"))
+    try Data().write(to: media)
+    let md = Transcript(
+      locale: "zh_CN", segments: [chinese("你好。")], duration: 1, created: .now, summary: nil,
+      media: "a.m4a"
+    ).markdown(title: "a", language: "中文")
+    let beside = try await TranscriptFiles.write(md, for: media, dataDirectory: data)
+    let stored = try await TranscriptFiles.write(
+      md, for: media, dataDirectory: data, avoiding: beside)
+    func age(_ url: URL, _ seconds: TimeInterval) throws {
+      try FileManager.default.setAttributes(
+        [.modificationDate: Date(timeIntervalSince1970: 1_000 + seconds)], ofItemAtPath: url.path)
+    }
+    for (older, newer) in [(beside, stored), (stored, beside)] {
+      try age(older, 0)
+      try age(newer, 60)
+      #expect(await TranscriptFiles.existing(for: media, dataDirectory: data)?.0 == newer)
+    }
+  }
+
+  /// 重新转：段都换了，加的行按时刻挂到那时候的一段后面，没有那么早的段就归开头
+  @Test func retranscribingKeepsAddedLines() {
+    var old = Transcript(
+      locale: "zh_CN",
+      segments: [chinese("一。", from: 2), chinese("二。", from: 9), chinese("三。", from: 30)],
+      duration: 40, created: .now, summary: nil)
+    old.heading = "周会"
+    old.notes = "参会：张三"
+    old.segments[0].notes = "甲"
+    old.segments[1].notes = "乙"
+    old.segments[2].notes = "丙"
+    var new = Transcript(
+      locale: "zh_CN", segments: [chinese("新一。", from: 8.8), chinese("新二。", from: 33)],
+      duration: 40, created: .now, summary: nil)
+    new.keepNotes(of: old)
+    #expect(new.heading == "周会" && new.notes == "参会：张三\n\n甲")
+    #expect(new.segments.map(\.notes) == ["乙\n\n丙", nil])
+  }
+
+  /// 标记被删了（认不出是自己的）：另写一份，不盖用户那份
+  @Test func neverOverwritesAFileWithoutTheMarker() async throws {
+    let root = URL.temporaryDirectory.appending(path: "transcript-marker-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let (data, media) = (root.appending(path: "data"), root.appending(path: "a.m4a"))
+    try Data().write(to: media)
+    let md = Transcript(
+      locale: "zh_CN", segments: [chinese("你好。")], duration: 1, created: .now, summary: nil,
+      media: "a.m4a"
+    ).markdown(title: "a", language: "中文")
+    let first = try await TranscriptFiles.write(md, for: media, dataDirectory: data)
+    // 一直是自己的：原地覆盖
+    #expect(
+      try await TranscriptFiles.write(md, for: media, dataDirectory: data, replacing: first)
+        == first)
+    try "我重写过的一整篇".write(to: first, atomically: true, encoding: .utf8)
+    #expect(await TranscriptFiles.setAside(first, for: media) == nil)  // 认不出是自己的：不动它
+    let second = try await TranscriptFiles.write(
+      md, for: media, dataDirectory: data, replacing: first)
+    #expect(second == TranscriptFiles.fallback(for: media, in: data))
+    #expect(try String(contentsOf: first, encoding: .utf8) == "我重写过的一整篇")
+    // 移不进废纸篓的那一处不写
+    try md.write(to: first, atomically: true, encoding: .utf8)
+    #expect(
+      try await TranscriptFiles.write(
+        md, for: media, dataDirectory: data, replacing: first, avoiding: first) == second)
+  }
+
+  @Test func editedElsewhereNeedsARealGap() {
+    let known = Date(timeIntervalSince1970: 1_000)
+    #expect(!TranscriptFiles.editedElsewhere(modified: nil, known: known))
+    #expect(!TranscriptFiles.editedElsewhere(modified: known, known: known))
+    #expect(!TranscriptFiles.editedElsewhere(modified: known + 1.9, known: known))  // 盘上取整
+    #expect(TranscriptFiles.editedElsewhere(modified: known + 60, known: known))
+    #expect(TranscriptFiles.editedElsewhere(modified: known, known: nil))
   }
 
   // MARK: - 翻译（第 6 批）

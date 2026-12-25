@@ -1886,6 +1886,68 @@ struct SelectionInteractionTests {
     #expect(capture.action == .copy)
   }
 
+  // 触控板「轻点两下拖移」（对标排查 screenshot-A2）：每次拖按下时就是连击的第二下。待选时轻点先选中了整屏，第二下拖开是从
+  // 那里重新框；有选区时是挪选区、拖边；没拖开（手抖不到 3 点）松手才算双击
+  @Test func doubleTapDragMovesInsteadOfConfirming() async throws {
+    let h = Harness()
+    let start = CGPoint(x: 300, y: 200)
+    func tapDrag(_ from: CGPoint, _ to: CGPoint) {
+      h.click(from)
+      h.down(from, clicks: 2)
+      h.view.mouseDragged(with: h.event(.leftMouseDragged, to))
+      h.release(to)
+    }
+    let outcome = await h.outcome {
+      tapDrag(start, CGPoint(x: 700, y: 500))
+      #expect(h.view.selection == Self.initial && h.view.isAdjusting)
+      tapDrag(CGPoint(x: 500, y: 350), CGPoint(x: 550, y: 380))
+      #expect(h.view.selection == Self.initial.offsetBy(dx: 50, dy: 30))
+      tapDrag(CGPoint(x: 750, y: 530), CGPoint(x: 800, y: 600))  // 右上角
+      #expect(h.view.selection == CGRect(x: 350, y: 230, width: 450, height: 370))
+    }
+    guard case .color("没交回结果")? = outcome else {
+      Issue.record("拖着就出图了：\(String(describing: outcome))")
+      return
+    }
+    // 工具栏的空白处同样：拖开是挪它
+    let toolbar = try #require(h.toolbar)
+    let origin = toolbar.frame.origin
+    try Self.forwardDrag(
+      h, from: try Self.gripCenter(h), by: CGVector(dx: 40, dy: -30), clicks: 2)
+    #expect(h.view.toolbarOrigin == CGPoint(x: origin.x + 40, y: origin.y - 30))
+    // 没拖开的照旧是双击：拷贝
+    let copied = await h.outcome {
+      h.click(CGPoint(x: 500, y: 350))
+      h.down(CGPoint(x: 500, y: 350), clicks: 2)
+      h.view.mouseDragged(with: h.event(.leftMouseDragged, CGPoint(x: 501, y: 351)))
+      h.release(CGPoint(x: 501, y: 351))
+    }
+    guard case .capture(let capture)? = copied else {
+      Issue.record("双击没有拷贝：\(String(describing: copied))")
+      return
+    }
+    #expect(capture.action == .copy)
+  }
+
+  // 划词软件拖完就替用户发的 ⌘C（对标排查 screenshot-A1）：别的进程四分之一秒内的不理；真键盘（来源 0）只挡 0.15 秒；自己发的不算
+  @Test func strayCopiesAreTheOnesRightAfterRelease() async {
+    func stray(_ after: TimeInterval, _ source: pid_t) -> Bool {
+      NSEvent.isStrayCopy(after: after, source: source, own: 7)
+    }
+    #expect(stray(0.104, 4242) && stray(0.24, 4242) && !stray(0.3, 4242))
+    #expect(stray(0.1, 0) && !stray(0.2, 0))
+    #expect(!stray(0.05, 7) && !stray(-1, 4242))
+    // 普通的 ⌘C 照旧拷贝（合成事件的时刻是 0，离松手是负的）
+    let h = Harness()
+    h.makeSelection()
+    let outcome = await h.outcome { h.keyEquivalent(kVK_ANSI_C, "c", flags: .command) }
+    guard case .capture(let capture)? = outcome else {
+      Issue.record("⌘C 没有拷贝：\(String(describing: outcome))")
+      return
+    }
+    #expect(capture.action == .copy)
+  }
+
   // 输入文字时 ⌘Z / ⇧⌘Z 撤的是框里打的字（第三轮体检：原来发 undo: / redo: 动作，窗口接走、字不变），
   // 输入框还开着、之前画的标注不动
   @Test func typingUndoStaysInTheField() throws {

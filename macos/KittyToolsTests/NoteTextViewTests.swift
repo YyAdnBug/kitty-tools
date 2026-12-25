@@ -2023,6 +2023,9 @@ struct NoteTextViewTests {
       colors.items.map(\.title) == ["红", "橙", "绿", "蓝", "紫", "灰", "", "默认颜色"])
     #expect(colors.items[6].isSeparatorItem)
     #expect(colors.items[0].image != nil && colors.items[7].image == nil)
+    #if compiler(>=6.4)  // 27 起菜单项的图要说明白才画（对标排查 os27-A1）
+      if #available(macOS 27, *) { #expect(colors.items[0].preferredImageVisibility == .visible) }
+    #endif
     #expect(colors.items[7].state == .on)
     // 选了红色：文字变成 [周报]{red}；再看菜单那一项打勾；撤销一步回去
     _ = colors.items[0].target?.perform(colors.items[0].action, with: colors.items[0])

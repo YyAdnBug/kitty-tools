@@ -121,4 +121,29 @@ struct TranscribeLiveTests {
     // 每段平均至少 4 个字：块和块之间留了缝时一句被切成几十毫秒一截，出来的全是单字
     #expect(segments.reduce(0) { $0 + $1.text.count } >= segments.count * 4)
   }
+
+  /// 一块声音都没来、两路里有一路没来：收尾都要马上回来（对标排查 dictation-A1：原来永远不回来）。不开麦、不读文件
+  @Test func finishReturnsWithoutSound() async throws {
+    guard #available(macOS 26, *), Transcriber.isAvailable else { return }
+    let locale = try #require(await Transcriber.locale(for: Locale(identifier: liveLocale)))
+    guard await Transcriber.isReady(locale) else { return }
+    let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
+    for (sources, feeds) in [([.microphone], false), ([.microphone, .system], true)]
+      as [(Set<LiveTranscriber.Source>, Bool)]
+    {
+      let live = LiveTranscriber(sources: sources)
+      try await live.start(locale: locale)
+      if feeds {
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024))
+        buffer.frameLength = 1024
+        live.hooks.listen(
+          try #require(TranscriptTests.sampleBuffer(buffer, at: LiveTimeline.now)), true)
+      }
+      let started = ContinuousClock.now
+      _ = await live.finish()
+      let took = ContinuousClock.now - started
+      print("transcribe-live: \(sources.count) 路、没来声音，收尾用了 \(took)")
+      #expect(took < .seconds(5))
+    }
+  }
 }

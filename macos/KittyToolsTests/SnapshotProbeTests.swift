@@ -4485,6 +4485,7 @@ struct SnapshotProbeTests {
           c.cards = [
             .init(service: zhipu, state: .running("")),
             .init(service: gpt, state: .truncated("进程是操作系统分配资源的基本单位，线程是 CPU 调度的基本单位。一个进程可以包含多个线程")),
+            .init(service: .builtin(.microsoft), state: .truncated("进程是操作系统", reason: .stopped)),
             .init(
               service: claude, state: .failed(.config(String(localized: Self.key("App ID 或密钥不对"))))),
             .init(

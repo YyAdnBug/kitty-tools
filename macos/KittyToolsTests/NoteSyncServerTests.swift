@@ -163,6 +163,36 @@ struct NoteSyncServerTests {
     #expect(FakeDAV.log(host).filter { $0 == "GET /同步/images/\(name)" }.count == 1)
   }
 
+  /// 前面有反向代理的服务器核对不上 Destination，改名（MOVE）回 400 / 502（对标排查 notes-A1）：图片改成直接传、不留临时文件，
+  /// 排在后面的 device.json 照样传上去；一轮里只试一次改名
+  @Test(arguments: [400, 403, 502]) func imagesArriveWithoutMove(_ status: Int) async throws {
+    let host = try makeServer()
+    defer { cleanUp(host) }
+    FakeDAV.set(host) { $0.moveStatus = status }
+    let session = FakeDAV.session()
+    let a = try Mac(host: "a", root: root, session: session)
+    let b = try Mac(host: "b", root: root, session: session)
+    var names: [String] = []
+    for width in [40, 50] {
+      let stored = try await NoteImageStore.store(
+        data: NoteImageFixture.data(type: .png, width: width, height: 30),
+        in: try #require(a.store.images).directory
+      ).get()
+      a.store.create(body: "图 \(NoteImages.token(stored.image))", now: .now)
+      names.append("\(stored.image.id.uuidString).png")
+    }
+    #expect(await a.syncer.enable(server: account(host)) == nil)
+    await a.syncer.round()
+    #expect(a.syncer.status == .idle && a.syncer.uploading == 0)
+    let images = try FileManager.default.contentsOfDirectory(
+      atPath: shared.appending(path: "images").path)
+    #expect(images.sorted() == names.sorted())
+    #expect(FakeDAV.log(host).filter { $0.hasPrefix("MOVE ") }.count == 1)
+    #expect(await b.syncer.enable(server: account(host)) == nil)
+    await settle([a, b])
+    #expect(b.store.images?.fileNames().sorted() == names.sorted())
+  }
+
   /// 永久删掉的：服务器上自己子文件夹里那个文件也删掉，另一台跟着删
   @Test func erasedNotesLeaveTheServer() async throws {
     let host = try makeServer()
@@ -655,6 +685,8 @@ nonisolated final class FakeDAV: URLProtocol {
     var busy = false
     var down = false
     var password = FakeDAV.password
+    /// MOVE 一律回这个状态码（前面有反向代理的服务器核对不上 Destination）
+    var moveStatus: Int?
     var delay: TimeInterval = 0
   }
 
@@ -710,7 +742,9 @@ nonisolated final class FakeDAV: URLProtocol {
     let (status, headers, body) =
       host.busy
       ? (503, ["Retry-After": "120"], Data())
-      : respond(method, path: path, root: host.root, url: url, password: host.password)
+      : method == "MOVE" && host.moveStatus != nil
+        ? (host.moveStatus!, [:], Data())
+        : respond(method, path: path, root: host.root, url: url, password: host.password)
     let response = HTTPURLResponse(
       url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
