@@ -61,7 +61,6 @@ import SwiftUI
   private var waitingShots: Set<CGWindowID> = []
   /// 等缩略图的那一下（面板还没出来）：这时也算开着——再按快捷键照样往后挑、松开修饰键照样切
   private var pending: Task<Void, Never>?
-  private var activation: NSObjectProtocol?
   /// 这一次列出来的 App（切过去、关窗口要用）
   private var apps: [pid_t: NSRunningApplication] = [:]
   /// 要一直按着的修饰键：松开就切过去。空 = 一直开着（手势、鼠标键打开的，或者快捷键是连按两下修饰键）
@@ -87,8 +86,8 @@ import SwiftUI
   /// 搜着时面板至少多宽（搜索框）、一个都没对上时那一行多高
   static let searchWidth: CGFloat = 360
   static let emptyHeight: CGFloat = 28
-  /// App 最近被激活的先后（最近的在前）：不在屏上的窗口（别的桌面、最小化、隐藏的）按它排
-  private var recent: [pid_t] = []
+  /// 一扇扇窗口（和 App）最近用过的先后：开着功能时一直记
+  private let recency = WindowRecency()
   /// 读辅助功能慢的 App → 到这一刻之前不列
   private var slow: [pid_t: TimeInterval] = [:]
   static let slowRead: TimeInterval = 0.25
@@ -120,27 +119,15 @@ import SwiftUI
     }
   }
 
-  /// 起：开始记 App 被激活的先后（功能打开时）
+  /// 起：开始记窗口、App 用过的先后（功能打开时）
   func start() {
-    guard activation == nil else { return }
     WindowServer.prepare()
-    if let front = NSWorkspace.shared.frontmostApplication {
-      recent = [front.processIdentifier]
-    }
-    activation = NSWorkspace.shared.notificationCenter.addObserver(
-      forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-    ) { [weak self] note in
-      let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-      guard let pid = app?.processIdentifier else { return }
-      MainActor.assumeIsolated { self?.activated(pid) }
-    }
+    recency.start()
   }
 
   /// 停：关掉功能（收起、缓存和面板都放掉）
   func stop() {
-    if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
-    activation = nil
-    recent = []
+    recency.stop()
     shut()
     reclaim()
   }
@@ -154,12 +141,6 @@ import SwiftUI
     model.images = [:]
     model.icons = [:]
     panel = nil
-  }
-
-  private func activated(_ pid: pid_t) {
-    recent.removeAll { $0 == pid }
-    recent.insert(pid, at: 0)
-    if recent.count > 64 { recent.removeLast() }
   }
 
   // MARK: 打开、挑、切
@@ -253,8 +234,10 @@ import SwiftUI
     }
     // 列空了不动上一次的（调用方响一声就走）
     if !entries.isEmpty { apps = found }
+    recency.refresh()
     return Self.ordered(
-      entries, zOrder: listing.zOrder, recent: recent, tuckedLast: options.tucked == .last)
+      entries, used: recency.windows, zOrder: listing.zOrder, recent: recency.apps,
+      tuckedLast: options.tucked == .last)
   }
 
   /// 面板出在哪块屏：鼠标所在的、前台窗口所在的（前台 App 在屏上没有窗口就退回鼠标所在的）、主屏（有菜单栏的那块）
@@ -514,7 +497,12 @@ import SwiftUI
       let entry = list.entries.first(where: { $0.id == id }), let app = list.apps[entry.pid],
       !app.isTerminated, lister.exists(entry.window, of: app)
     else { return NSSound.beep() }
-    lister.focus(entry.window, of: app)
+    focus(entry.window, of: app)
+  }
+
+  private func focus(_ window: DockWindow, of app: NSRunningApplication) {
+    lister.focus(window, of: app)
+    recency.used(window.id)
   }
 
   private func listForLauncher(at now: TimeInterval) {
@@ -533,7 +521,11 @@ import SwiftUI
         .init(window: $0, pid: app.processIdentifier, appName: app.localizedName ?? "")
       }
     }
-    launcherList = (Self.ordered(entries, zOrder: listing.zOrder, recent: recent), apps)
+    recency.refresh()
+    launcherList = (
+      Self.ordered(
+        entries, used: recency.windows, zOrder: listing.zOrder, recent: recency.apps), apps
+    )
   }
 
   /// 启动器那一行的副标题：App 名，最小化、隐藏、在别的桌面的再带上（「Safari · 已最小化」）；窗口没标题时标题已经是 App 名
@@ -632,17 +624,8 @@ import SwiftUI
     let entry = model.selectedEntry
     shut()
     guard let entry, let app = apps[entry.pid] else { return }
-    if entry.window.state == .windowless { return Self.open(app) }
-    lister.focus(entry.window, of: app)
-  }
-
-  /// 打开没有窗口的 App：同点它的程序坞图标（系统给它「重新打开」，多数 App 会开一扇新窗口）；没有 App 包的退回 activate
-  private static func open(_ app: NSRunningApplication) {
-    guard let url = app.bundleURL else {
-      app.activate()
-      return
-    }
-    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    if entry.window.state == .windowless { return DockWindows.reopen(app) }
+    focus(entry.window, of: app)
   }
 
   private func cancel() { panel?.dismiss() }
@@ -696,7 +679,7 @@ import SwiftUI
     let hiding = !app.isHidden
     // 藏本 App 会连这块面板一起藏掉
     if hiding, pid == getpid() { return NSSound.beep() }
-    if hiding { DockWindows.hide(app) } else { app.unhide() }
+    if hiding { DockWindows.hide(app) } else { DockWindows.unhide(app) }
     func flipped(_ entry: WindowSwitcherModel.Entry) -> WindowSwitcherModel.Entry {
       let window = entry.window
       let state: DockWindow.State =
@@ -952,12 +935,11 @@ import SwiftUI
     flags.intersection([.command, .option, .control]).isSuperset(of: holding)
   }
 
-  /// 排：在当前桌面上露着的按前后（窗口服务器的在屏顺序就是最近用过的先后），别的（别的桌面、最小化、隐藏的）跟在后面，
-  /// 按 App 最近被激活的先后，同一个 App 的保持 DockWindows 给的顺序。再分几档：tuckedLast 时最小化和隐藏的挪到最后，
+  /// 排：按最近用过的先后（recentFirst；最小化、隐藏的至少排在露着的后面）。再分几档：tuckedLast 时最小化和隐藏的挪到最后，
   /// 没有窗口的 App 总在最后；byApp：按 App 分组（App 按它头一张的位置排，组里保持上面的先后）
   static func ordered(
-    _ entries: [WindowSwitcherModel.Entry], zOrder: [CGWindowID: Int], recent: [pid_t],
-    tuckedLast: Bool = false, byApp: Bool = false
+    _ entries: [WindowSwitcherModel.Entry], used: [CGWindowID] = [], zOrder: [CGWindowID: Int],
+    recent: [pid_t], tuckedLast: Bool = false, byApp: Bool = false
   ) -> [WindowSwitcherModel.Entry] {
     func tier(_ entry: WindowSwitcherModel.Entry) -> Int {
       switch entry.window.state {
@@ -966,7 +948,7 @@ import SwiftUI
       case .shown, .elsewhere: 0
       }
     }
-    let tiered = recentFirst(entries, zOrder: zOrder, recent: recent).enumerated()
+    let tiered = recentFirst(entries, used: used, zOrder: zOrder, recent: recent).enumerated()
       .sorted { (tier($0.element), $0.offset) < (tier($1.element), $1.offset) }.map(\.element)
     return byApp ? grouped(tiered) : tiered
   }
@@ -982,22 +964,33 @@ import SwiftUI
     return apps.flatMap { groups[$0] ?? [] }
   }
 
+  /// 记着的（used，WindowRecency）按记着的先后——在哪个桌面都一样，从全屏、别的桌面回去也是刚才那扇；没记到的排在后面：在屏上的
+  /// 按窗口服务器的前后，不在屏上的按 App 最近被激活的先后、同一个 App 的保持 DockWindows 给的顺序。
+  /// 最小化、隐藏的排在屏上露着的、别的桌面上用过的后面：刚收起来的那扇不该是「上一扇」
   private static func recentFirst(
-    _ entries: [WindowSwitcherModel.Entry], zOrder: [CGWindowID: Int], recent: [pid_t]
+    _ entries: [WindowSwitcherModel.Entry], used: [CGWindowID], zOrder: [CGWindowID: Int],
+    recent: [pid_t]
   ) -> [WindowSwitcherModel.Entry] {
-    let rank = Dictionary(
-      recent.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-    return entries.enumerated().sorted { left, right in
-      switch (zOrder[left.element.id], zOrder[right.element.id]) {
-      case (let a?, let b?): return a < b
-      case (.some, nil): return true
-      case (nil, .some): return false
-      case (nil, nil):
-        let a = rank[left.element.pid] ?? .max
-        let b = rank[right.element.pid] ?? .max
-        return a != b ? a < b : left.offset < right.offset
-      }
-    }.map(\.element)
+    func ranks<T: Hashable>(_ list: [T]) -> [T: Int] {
+      Dictionary(list.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+    let (byUse, byApp) = (ranks(used), ranks(recent))
+    func key(_ entry: WindowSwitcherModel.Entry) -> (Int, Int) {
+      if let rank = byUse[entry.id] { return (0, rank) }
+      if let rank = zOrder[entry.id] { return (1, rank) }
+      return (2, byApp[entry.pid] ?? .max)
+    }
+    let sorted = entries.enumerated().map { (key: key($1), offset: $0, entry: $1) }
+      .sorted { ($0.key.0, $0.key.1, $0.offset) < ($1.key.0, $1.key.1, $1.offset) }.map(\.entry)
+    guard
+      let last = sorted.lastIndex(where: {
+        zOrder[$0.id] != nil || ($0.window.state == .elsewhere && byUse[$0.id] != nil)
+      })
+    else { return sorted }
+    let head = sorted[...last]
+    let tucked = head.filter { [.minimized, .hidden].contains($0.window.state) }
+    return head.filter { ![.minimized, .hidden].contains($0.window.state) } + tucked
+      + sorted[(last + 1)...]
   }
 
   /// 列不列这一扇（设置里的筛选）：别的桌面上的、最小化和隐藏的看开关；别的屏幕上的 = 窗口中心落在另一块屏上（screen、screens

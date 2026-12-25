@@ -108,7 +108,7 @@ enum SystemControl {
     // 退路：系统的锁屏快捷键 ⌃⌘Q。远程桌面 / 虚拟机在前台时会被它们收走，改过这个快捷键也会失效
     guard Permissions.isAccessibilityTrusted else {
       island?.show(
-        "没能锁定屏幕", detail: "授权辅助功能后再试", tone: .warning,
+        "没能锁定屏幕", detail: Permissions.lacking("授权辅助功能后再试"), tone: .warning,
         actions: [.settings(for: .accessibility)])
       return Permissions.requestAccessibility()
     }

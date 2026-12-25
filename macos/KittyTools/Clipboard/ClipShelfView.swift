@@ -12,7 +12,7 @@ import SwiftUI
 
 struct ClipShelfView: View {
   @Bindable var model: ClipboardPanelModel
-  @State private var trusted = Permissions.isAccessibilityTrusted
+  @State private var trusted = Permissions.canControlFrontmost
   /// 这次呼出的时刻：卡上「多久前」按它刷新（同列表）
   @State private var shownAt = Date.now
   @State private var heldKeys: EventModifiers = []
@@ -109,7 +109,7 @@ struct ClipShelfView: View {
       panelWidth = $0
     }
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
-      trusted = Permissions.isAccessibilityTrusted
+      trusted = Permissions.canControlFrontmost
       shownAt = .now
     }
   }
@@ -294,7 +294,12 @@ struct ClipShelfView: View {
   private var permissionNote: some View {
     HStack(spacing: 6) {
       Image(systemName: "lock.shield").foregroundStyle(Color(nsColor: .systemOrange))
-      Text("授权「辅助功能」后才能直接粘贴").lineLimit(1)
+      Text(
+        plain: Permissions.isLimitedToChosenApps
+          ? Permissions.limitedPasteHint : "授权「辅助功能」后才能直接粘贴"
+      )
+      .lineLimit(1)
+      .help(Permissions.isLimitedToChosenApps ? Text(plain: Permissions.limitedHint) : Text(""))
       Button("去授权") { Permissions.grant(.accessibility) }
         .foregroundStyle(Style.brandInk)
         .pointerStyle(.link)

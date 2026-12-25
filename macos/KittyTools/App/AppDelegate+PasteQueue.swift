@@ -131,7 +131,11 @@ extension AppDelegate {
       } else if Permissions.isAccessibilityTrusted {
         hint = "现在听不到 ⌘V，用「粘贴下一条」换下一条"
       } else {
-        hint = "授权辅助功能后每次 ⌘V 自动换下一条；现在用「粘贴下一条」换"
+        if Permissions.isLimitedToChosenApps {
+          hint = "用「粘贴下一条」换；要按 ⌘V 自动换，在系统设置里打开「控制整台Mac和所有App」"
+        } else {
+          hint = "授权辅助功能后每次 ⌘V 自动换下一条；现在用「粘贴下一条」换"
+        }
         actions.append(.settings(for: .accessibility))
       }
     }

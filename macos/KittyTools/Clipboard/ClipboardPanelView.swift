@@ -27,7 +27,7 @@ struct ClipboardPanelView: View {
   @AppStorage(Prefs.clipboardImageRows) private var imageRows = true
   /// 拖下边定的最多几行（W2，0 = 默认）
   @AppStorage(Prefs.clipboardPanelRows) private var maxRows = 0.0
-  @State private var trusted = Permissions.isAccessibilityTrusted
+  @State private var trusted = Permissions.canControlFrontmost
   /// 这次呼出的时刻（面板当 key 时记）：分组标题「今天 / 昨天」按它算，传给列表和行当刷新的由头——收起再呼出时可见的行重画一次，
   /// 「多久前」、透镜的「今天 14:02」都是新的（行按值比较，不传的话条目没变就一直是上次画的字）
   @State private var shownAt = Date.now
@@ -169,7 +169,7 @@ struct ClipboardPanelView: View {
     }
     .coordinateSpace(.named(Self.space))
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
-      trusted = Permissions.isAccessibilityTrusted
+      trusted = Permissions.canControlFrontmost
       shownAt = .now
     }
   }
@@ -217,7 +217,7 @@ struct ClipboardPanelView: View {
   static func height(
     for model: ClipboardPanelModel,
     showsLens: Bool = UserDefaults.standard.bool(forKey: Prefs.clipboardShowPreview),
-    banner: Bool = !Permissions.isAccessibilityTrusted,
+    banner: Bool = !Permissions.canControlFrontmost,
     maxRows: Double = UserDefaults.standard.double(forKey: Prefs.clipboardPanelRows),
     imageRows: Bool = UserDefaults.standard.bool(forKey: Prefs.clipboardImageRows)
   ) -> CGFloat {
@@ -313,7 +313,11 @@ struct ClipboardPanelView: View {
   private var permissionBanner: some View {
     HStack(spacing: 8) {
       Image(systemName: "lock.shield").foregroundStyle(Color(nsColor: .systemOrange))
-      Text("授权「辅助功能」后才能直接粘贴回原 App，现在只会写进剪贴板")
+      Text(
+        plain: Permissions.isLimitedToChosenApps
+          ? Permissions.limitedPasteHint : "授权「辅助功能」后才能直接粘贴回原 App，现在只会写进剪贴板"
+      )
+      .help(Permissions.isLimitedToChosenApps ? Text(plain: Permissions.limitedHint) : Text(""))
       Spacer()
       // 没问过只弹系统框、问过了才打开系统设置（第五轮体检 U11：原来两样一起来）
       Button("去授权") { Permissions.grant(.accessibility) }

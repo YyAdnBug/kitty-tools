@@ -94,9 +94,9 @@ extension AppDelegate {
     let noteFocused = NSApp.keyWindow?.firstResponder is NoteTextView
     if let note { return recordAsNote(note.plain) }
     if noteFocused { return island.show("没有选中文字", tone: .warning) }
-    guard Permissions.isAccessibilityTrusted else {
+    guard Permissions.canControlFrontmost else {
       island.show(
-        "需要「辅助功能」授权", detail: "记下选中的字要用", tone: .warning,
+        "需要「辅助功能」授权", detail: Permissions.lacking("记下选中的字要用"), tone: .warning,
         actions: [.settings(for: .accessibility)])
       return Permissions.requestAccessibility()
     }

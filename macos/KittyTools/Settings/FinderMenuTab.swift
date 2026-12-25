@@ -373,9 +373,9 @@ struct FinderMenuTab: View {
           } label: {
             // 授权显示有、拦截建不起来（系统记的那份是旧的、被别的软件拦了）：同 设置 › 刘海岛「音量和亮度」那句
             Text(
-              trusted
+              plain: trusted
                 ? "授权显示给了，却接不住这两个键：在系统设置里把 Kitty Tools 的「辅助功能」关掉再打开"
-                : "没有「辅助功能」授权，接不住这两个键"
+                : Permissions.lacking("没有「辅助功能」授权，接不住这两个键")
             )
             .foregroundStyle(.orange)
           }

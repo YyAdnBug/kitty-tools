@@ -750,7 +750,7 @@ struct MenuBarTidyTab: View {
     let items = layoutItems
     return Section {
       if usesDividers && tidy.apps.isEmpty && !(trusted ?? Permissions.isAccessibilityTrusted) {
-        Text("给 Kitty 辅助功能授权后，才读得到菜单栏上的图标、在这里拖")
+        Text(plain: Permissions.lacking("给 Kitty 辅助功能授权后，才读得到菜单栏上的图标、在这里拖"))
           .foregroundStyle(.orange)
       } else if items.isEmpty {
         Text(tidy.isScanning ? "正在读菜单栏…" : "还没读到菜单栏上的图标")

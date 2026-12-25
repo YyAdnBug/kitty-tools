@@ -213,7 +213,8 @@ nonisolated enum NewFile {
         != FileMoves.plainPath(desktop.resolvingSymlinksInPath())
     else { return }
     NSWorkspace.shared.activateFileViewerSelecting([url])
-    guard Permissions.isAccessibilityTrusted else { return }
+    let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder")
+    guard Permissions.canControl(finder.first) else { return }
     let frontFinder = {
       NSWorkspace.shared.frontmostApplication.flatMap {
         $0.bundleIdentifier == "com.apple.finder" ? $0.processIdentifier : nil

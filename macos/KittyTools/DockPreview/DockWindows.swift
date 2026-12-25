@@ -3,6 +3,7 @@
 // AltTab 的 README 讲过；要知道在哪个桌面，WindowServer.place）。只要普通窗口：标准窗口和对话框、宽高都不小于 100 点；
 // 调色板、浮动工具条、关掉却还留着的（哪个桌面都不在）不要。排序按打开先后（窗口编号随创建递增），最小化的排最后（拍板 C3）。
 // 窗口编号靠私有的 _AXUIElementGetWindow；接口不在时按「标题 + 位置大小」去窗口服务器的表里配，配不上唯一一扇的不列。
+// 隐藏着（⌘H）却向辅助功能一扇都不报的 App（微信）：从全表里认出它留着的窗口（merge）；切过去时像点程序坞图标那样再打开（focus）。
 // 切：最小化的先还原、隐藏的 App 先显示，再按编号拿到最前（WindowServer.bringToFront，不成就 activate），最后让它当主窗口、抬到前面。
 // 关：按那扇窗口的关闭钮（别的桌面上的拿不到辅助功能对象，关不了，界面不给 ✕，拍板 C4）。
 // 点图标收起（issue #75，DockClick）：此刻在屏上有几扇普通窗口、最前面那扇露没露着（窗口服务器的在屏列表）、当前窗口全不全屏、隐藏整个 App、
@@ -133,7 +134,9 @@ struct DockWindow: Identifiable, Equatable {
       if let id = ids[index] { elements[id] = window }
     }
     for index in axEntries.indices { axEntries[index].id = ids[index] }
-    return Self.merge(ax: axEntries, server: server, appHidden: app.isHidden)
+    return Self.merge(
+      ax: axEntries, server: server, appHidden: app.isHidden,
+      readsTitles: Permissions.isScreenRecordingAllowed)
   }
 
   /// 本 App 开着的普通窗口（设置、全部便签、截图历史……，NSWindow.isOpenOrdinary）
@@ -159,7 +162,7 @@ struct DockWindow: Identifiable, Equatable {
   func focus(_ window: DockWindow, of app: NSRunningApplication) {
     if let own = Self.own(window) { return NSApp.bringForward(own) }
     let element = elements[window.id]
-    if app.isHidden { app.unhide() }
+    if app.isHidden, Self.unhide(app, thenFocus: window.id) { return }
     if window.state == .minimized, let element {
       AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
     }
@@ -170,6 +173,37 @@ struct DockWindow: Identifiable, Equatable {
       AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
       AXUIElementPerformAction(element, kAXRaiseAction as CFString)
     }
+  }
+
+  /// 让隐藏着的 App 回来。隐藏时向辅助功能一扇都不报的（微信）光取消隐藏，它不把窗口摆回来，得像点程序坞图标那样再打开一次
+  /// （2026-12-25 本机 27.3 实测）：这时返回 true。给了 id 的打开后切到那一扇（它自己摆出来的不一定是选中的那扇），没给的不抢前台
+  @discardableResult static func unhide(
+    _ app: NSRunningApplication, thenFocus id: CGWindowID? = nil
+  ) -> Bool {
+    let reopens = reportsNoWindows(app)
+    app.unhide()
+    guard reopens, let url = app.bundleURL else { return false }
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.activates = id != nil
+    Task {
+      _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+      if let id { _ = WindowServer.bringToFront(pid: app.processIdentifier, window: id) }
+    }
+    return true
+  }
+
+  private static func reportsNoWindows(_ app: NSRunningApplication) -> Bool {
+    let element = AXUIElementCreateApplication(app.processIdentifier)
+    return (DockWatcher.value(element, kAXWindowsAttribute) as? [AXUIElement])?.isEmpty == true
+  }
+
+  /// 同点它的程序坞图标（系统给它「重新打开」，没有窗口的多数会开一扇新窗口）；没有 App 包的退回 activate
+  static func reopen(_ app: NSRunningApplication) {
+    guard let url = app.bundleURL else {
+      app.activate()
+      return
+    }
+    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
   }
 
   /// 能不能关（拿得到它的关闭钮）
@@ -274,6 +308,11 @@ struct DockWindow: Identifiable, Equatable {
     screenWindows().first {
       $0.pid == pid && $0.layer == 0 && $0.alpha > 0 && isBigEnough($0.frame.size)
     }?.frame
+  }
+
+  /// 在屏上的普通窗口（第 0 层、看得见、不太小），从最前到最后
+  static func normalScreenWindows() -> [ScreenWindow] {
+    screenWindows().filter { $0.layer == 0 && $0.alpha > 0 && isBigEnough($0.frame.size) }
   }
 
   /// 窗口服务器的在屏列表（从最前到最后）
@@ -429,9 +468,15 @@ struct DockWindow: Identifiable, Equatable {
   /// 2026-11-06 用户报别的桌面上全屏的 Chrome 多出两张扁扁的「Google Chrome」卡片——除了 1760 × 868 的主窗口，全表里
   /// 还有 1508 × 178、1760 × 166 两扇没标题的，伸出主窗口上沿、只和它部分重叠，原来只认「整个套在里面」的漏掉了
   /// （是 Chrome 的哪个控件分不清，按形状认）。
+  /// App 隐藏着、辅助功能一扇都不报时（微信 ⌘H 之后：主窗口在全表里还在、算当前桌面、不在屏上；对标排查 dock-A2，2026-12-25 本机
+  /// 27.3 实测）从全表里认：够大、不在屏上、在当前桌面、有标题的，同名的只留最大那扇（微信另有一扇 280 × 380 的同名小窗口一直留着）。
+  /// 没标题的不要：不少 App 常年留着几扇没标题、看不见、也算当前桌面的大窗口（本机的 900 × 700、1278 × 178）。没有屏幕录制授权时
+  /// 全表里的标题都是空的（readsTitles 为假），分不出来，只留最大那扇。
   /// ponytail: 表单是按「没标题 + 套在别的窗口里」猜的，别的桌面上没标题的小窗口恰好套在大窗口里会被漏掉；
   /// 要准得拿到它的辅助功能对象（AltTab 用 _AXUIElementCreateWithRemoteToken 逐个试），手测看了再说（HANDTEST「程序坞预览手测」3）。
-  static func merge(ax: [AXEntry], server: [ServerEntry], appHidden: Bool) -> [DockWindow] {
+  static func merge(ax: [AXEntry], server: [ServerEntry], appHidden: Bool, readsTitles: Bool = true)
+    -> [DockWindow]
+  {
     let normal: Set<String> = [kAXStandardWindowSubrole, kAXDialogSubrole]
     var result: [DockWindow] = []
     var seen = Set<CGWindowID>()
@@ -444,6 +489,23 @@ struct DockWindow: Identifiable, Equatable {
       result.append(
         DockWindow(
           id: id, title: entry.title, state: state, size: entry.frame.size, frame: entry.frame))
+    }
+    if appHidden, ax.isEmpty {
+      let left = server.filter {
+        $0.layer == 0 && $0.alpha > 0 && !$0.onScreen && $0.place == .current
+          && isBigEnough($0.frame.size) && !(readsTitles && $0.title.isEmpty)
+      }
+      for entries in Dictionary(grouping: left, by: \.title).values {
+        guard
+          let entry = entries.max(by: {
+            $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height
+          }), seen.insert(entry.id).inserted
+        else { continue }
+        result.append(
+          DockWindow(
+            id: entry.id, title: entry.title, state: .hidden, size: entry.frame.size,
+            frame: entry.frame))
+      }
     }
     let elsewhere = server.filter {
       $0.layer == 0 && $0.alpha > 0 && $0.place == .other && isBigEnough($0.frame.size)

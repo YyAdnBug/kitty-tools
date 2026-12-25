@@ -486,7 +486,8 @@ private struct GeneralPermissionsPage: View {
       } footer: {
         // 系统不会再弹框了、这里还是没授权：系统设置里那一项可能是旧的（显示开着却不算数）、或者第一次的框被别的软件拦了、
         // 列表里根本没有（issue #54 同一类）。说怎么从那一页重新加一遍
-        if (!trusted && Self.asked(Prefs.accessibilityRequested))
+        if (!trusted && !Permissions.isLimitedToChosenApps
+          && Self.asked(Prefs.accessibilityRequested))
           || (!screenRecording && Self.asked(Prefs.screenRecordingRequested))
         {
           SectionFootnote(
@@ -611,11 +612,15 @@ extension PermissionRow {
   /// 辅助功能、屏幕录制这两行：通用 › 权限和欢迎引导的「授权」一屏共用，用途只写这一处。
   /// 「去授权」只弹一个窗（U10）：没请求过弹系统授权框，请求过了才打开系统设置
   /// short：设置 › 通用 › 权限 里的写法（一句 + 行尾 ⓘ 里的完整清单，设置改版 S5）；引导里照旧写全
-  static func accessibility(granted: Bool, short: Bool = false) -> PermissionRow {
+  /// limited：只勾了几个 App（27.3 起）——用途换成怎么改
+  static func accessibility(
+    granted: Bool, short: Bool = false, limited: Bool = Permissions.isLimitedToChosenApps
+  ) -> PermissionRow {
     let full: LocalizedStringResource =
       "粘贴回原 App、划词翻译、截图识别窗口里的元素、长截图自动滚动、录屏显示按键、状态屏拦住键鼠、程序坞预览、平滑滚动"
     return PermissionRow(
-      title: "辅助功能", detail: short ? "粘贴回原 App、划词翻译这些要它" : full,
+      title: "辅助功能",
+      detail: limited ? Permissions.limitedHint : short ? "粘贴回原 App、划词翻译这些要它" : full,
       symbol: "hand.raised.fill", color: Style.Family.command, granted: granted,
       info: short
         ? "粘贴回原 App、划词翻译、截图识别窗口里的元素、长截图自动滚动、录屏显示按键、状态屏拦住键鼠、程序坞预览、平滑滚动都要它。"

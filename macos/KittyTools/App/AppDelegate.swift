@@ -176,7 +176,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let layout = WindowLayout()
     layout.onNeedsAccess = { [unowned self] in
       island.show(
-        "需要「辅助功能」授权", detail: "摆窗口要用", tone: .warning, actions: [.settings(for: .accessibility)])
+        "需要「辅助功能」授权", detail: Permissions.lacking("摆窗口要用"), tone: .warning,
+        actions: [.settings(for: .accessibility)])
       Permissions.requestAccessibility()
     }
     return layout
@@ -416,7 +417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     switcher.onHide = { [unowned self] in idleReclaim.schedule() }
     switcher.onNeedsAccess = { [unowned self] in
       island.show(
-        "需要「辅助功能」授权", detail: "切换窗口要用", tone: .warning,
+        "需要「辅助功能」授权", detail: Permissions.lacking("切换窗口要用"), tone: .warning,
         actions: [.settings(for: .accessibility)])
       Permissions.requestAccessibility()
     }
@@ -919,7 +920,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     // 搜前台 App 的菜单项（第五轮体检 N3）：归 App 快捷键插件、要辅助功能授权；前台是本 App 时不读（主线程问自己会卡到超时）
     model.menuApp = {
-      guard Feature.appShortcuts.isOn, Permissions.isAccessibilityTrusted,
+      guard Feature.appShortcuts.isOn, Permissions.canControlFrontmost,
         let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid()
       else { return nil }
       return app
@@ -1036,11 +1037,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       width: Style.listPanelWidths.upperBound, height: .greatestFiniteMagnitude)
     panel.widthKey = Prefs.clipboardPanelWidth
     panel.heightRange = {
-      ClipboardPanelView.heightRange(banner: !Permissions.isAccessibilityTrusted)
+      ClipboardPanelView.heightRange(banner: !Permissions.canControlFrontmost)
     }
     panel.heightDragged = { height in
       UserDefaults.standard.set(
-        ClipboardPanelView.rows(forHeight: height, banner: !Permissions.isAccessibilityTrusted),
+        ClipboardPanelView.rows(forHeight: height, banner: !Permissions.canControlFrontmost),
         forKey: Prefs.clipboardPanelRows)
     }
     wireClipboardModel()
@@ -1423,7 +1424,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func enterStatus(forReminder id: String) -> (reason: String, grants: Bool)? {
     guard Feature.statusScreen.isOn else { return (String(localized: "状态屏插件没添加"), false) }
     guard Permissions.isAccessibilityTrusted else {
-      return (String(localized: "还没给辅助功能授权，进不了状态屏"), true)
+      return (
+        String(localized: Permissions.lacking("还没给辅助功能授权，进不了状态屏")), true
+      )
     }
     if let blocked = statusScreen.blocker() {
       return (String(localized: "\(blocked.title)，没进状态屏"), false)

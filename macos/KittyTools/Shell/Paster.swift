@@ -147,7 +147,7 @@ enum Paster {
   /// 向前台 App 按一下某个键，修饰键只带 flags（热键里还按着的 ⌥ / ⇧ 不混进来）。未授权返回 false。
   /// 访达右键新建文件后按回车进入改名（NewFile.revealForRename）、「切换隐藏文件」按 ⇧⌘.（FileFlags）用
   @discardableResult static func press(_ key: Int, flags: CGEventFlags = []) -> Bool {
-    guard Permissions.isAccessibilityTrusted else { return false }
+    guard Permissions.canControlFrontmost else { return false }
     let source = CGEventSource(stateID: .combinedSessionState)
     OwnKeys.sent()
     for keyDown in [true, false] {
@@ -162,8 +162,8 @@ enum Paster {
   /// movingLeft：片段 {cursor}，⌘V 之后等 50 ms 按这么多次 ←，把光标挪回占位符处（超过 maxCaretMoves 不挪）。
   /// 未授权返回 false，内容仍留在剪贴板里
   static func pasteToFrontmost(movingLeft moves: Int = 0) -> Bool {
-    guard Permissions.isAccessibilityTrusted else {
-      Log.app.warning("粘贴：没有辅助功能授权，没发 ⌘V（内容留在剪贴板里）")
+    guard Permissions.canControlFrontmost else {
+      Log.app.warning("粘贴：没有辅助功能授权（或者只给了几个别的 App），没发 ⌘V（内容留在剪贴板里）")
       return false
     }
     Log.app.info(

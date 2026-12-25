@@ -14,7 +14,7 @@ extension AppDelegate {
     )
     logScreens()
     Log.app.info(
-      "授权：辅助功能 \(Permissions.isAccessibilityTrusted ? "有" : "没有") · 屏幕录制 \(Permissions.isScreenRecordingAllowed ? "有" : "没有") · 麦克风 \(Self.microphoneState(Permissions.microphoneStatus))"
+      "授权：辅助功能 \(Permissions.isAccessibilityTrusted ? "有" : Permissions.isLimitedToChosenApps ? "只给了几个 App" : "没有") · 屏幕录制 \(Permissions.isScreenRecordingAllowed ? "有" : "没有") · 麦克风 \(Self.microphoneState(Permissions.microphoneStatus))"
     )
     loggedSettings = Self.settingValues()
 

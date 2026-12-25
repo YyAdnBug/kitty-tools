@@ -140,7 +140,10 @@
       { "type": "fix", "scope": "翻译", "text": "大模型翻到一半被内容审核拦下、或者服务出错停下时，不再当成翻完了：已经出来的照常显示并说明原因，不进历史、不自动复制、不替换原文", "textEn": "When an AI service stops partway because of content moderation or an error, the result is no longer treated as complete: what arrived is shown with the reason, and it isn’t saved to history, copied or used to replace the original" },
       { "type": "fix", "scope": "截图", "text": "开着「拖一下鼠标就自动复制」的划词软件时，框完选区不再自己拷贝、收起", "textEn": "Screenshots no longer copy and close by themselves right after you select an area while another app that copies on every drag is running" },
       { "type": "fix", "scope": "截图", "text": "触控板用「轻点两下、第二下按住」来拖移时，能拖框、挪选区、挪标注、挪钉图了", "textEn": "If your trackpad drags with a double tap and hold, you can now draw and move the selection, annotations and pinned images" },
-      { "type": "fix", "scope": "便签", "text": "连 WebDAV 服务器同步时，前面有反向代理的服务器也传得上图片了，不再留下一堆临时文件、卡住后面要传的", "textEn": "Notes sync over WebDAV can now upload images to servers behind a reverse proxy, without leaving temporary files behind or blocking everything after them" }
+      { "type": "fix", "scope": "便签", "text": "连 WebDAV 服务器同步时，前面有反向代理的服务器也传得上图片了，不再留下一堆临时文件、卡住后面要传的", "textEn": "Notes sync over WebDAV can now upload images to servers behind a reverse proxy, without leaving temporary files behind or blocking everything after them" },
+      { "type": "fix", "scope": "程序坞预览", "text": "切换窗口：从全屏 App、别的桌面按一下 ⌥Tab（或换掉后的 ⌘Tab），回到的就是刚才用的那扇窗口；点程序坞图标带上来的其他窗口也不再插队", "textEn": "Window switcher: pressing ⌥Tab (or the replaced ⌘Tab) from a full-screen app or another desktop now returns to the exact window you were just using, and other windows raised by clicking a Dock icon no longer jump ahead" },
+      { "type": "fix", "scope": "程序坞预览", "text": "微信按 ⌘H 隐藏以后，切换窗口和程序坞预览里还找得到它，选中就回来", "textEn": "WeChat hidden with ⌘H still appears in the window switcher and Dock Preview, and choosing it brings it back" },
+      { "type": "fix", "scope": "通用", "text": "macOS 27.3 上只给几个 App 开了辅助功能时，不再显示成已授权：设置里、粘贴划词没反应时都会说清楚怎么改；勾上的那几个 App 里照常能粘贴、划词、摆窗口", "textEn": "On macOS 27.3, when Kitty Tools may control only the apps you chose, it no longer shows as fully authorized: Settings and any paste or selection that can’t work explain what to change, while pasting, reading selections and window layout keep working in the apps you allowed" }
     ]
   },
   {

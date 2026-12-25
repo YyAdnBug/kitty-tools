@@ -180,7 +180,7 @@ struct TrackpadGesturesTab: View {
               Text(plain: Permissions.Kind.accessibility.grantTitle)
             }
           } label: {
-            Text("没有「辅助功能」授权，滑边缘没反应").foregroundStyle(.orange)
+            Text(plain: Permissions.lacking("没有「辅助功能」授权，滑边缘没反应")).foregroundStyle(.orange)
           }
         } else if fixed?.edgesFailed ?? gestures?.edgesFailed ?? false {
           Text("授权显示给了，却留不住指针：在系统设置里把 Kitty Tools 的「辅助功能」关掉再打开")

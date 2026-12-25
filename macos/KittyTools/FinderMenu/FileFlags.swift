@@ -15,9 +15,10 @@ import Carbon.HIToolbox
 
 @MainActor enum FileFlags {
   static func toggleHiddenFiles(island: Island?) {
-    guard Permissions.isAccessibilityTrusted else {
+    let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder")
+    guard Permissions.canControl(finder.first) else {
       island?.show(
-        "要「辅助功能」授权", detail: "授权后才能替你在访达里按 ⇧⌘.", tone: .warning,
+        "要「辅助功能」授权", detail: Permissions.lacking("授权后才能替你在访达里按 ⇧⌘."), tone: .warning,
         actions: [Island.Action("去授权", opens: true) { Permissions.openAccessibilitySettings() }])
       return
     }

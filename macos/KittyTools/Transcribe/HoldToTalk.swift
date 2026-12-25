@@ -670,10 +670,10 @@ final class HoldToTalk {
       Paster.restore(original)
       return
     }
-    guard Permissions.isAccessibilityTrusted else {
+    guard Permissions.canControlFrontmost else {
       Paster.write(string: text, record: true)
       island?.show(
-        "已复制到剪贴板", detail: "授权辅助功能后才能直接粘贴", tone: .warning,
+        "已复制到剪贴板", detail: Permissions.lacking("授权辅助功能后才能直接粘贴"), tone: .warning,
         actions: [.settings(for: .accessibility)])
       return
     }

@@ -241,7 +241,9 @@ nonisolated enum MenuBarItems {
   @concurrent static func read(_ candidates: [Candidate]) async -> (
     found: [App], silent: Set<pid_t>, empty: [Candidate]
   ) {
-    guard AXIsProcessTrusted() else { return ([], Set(candidates.map(\.pid)), []) }
+    guard Permissions.isAccessibilityTrusted else {
+      return ([], Set(candidates.map(\.pid)), [])
+    }
     let deadline = Date.now.addingTimeInterval(3)
     var found: [App] = []
     var silent: Set<pid_t> = []
@@ -913,7 +915,7 @@ nonisolated enum MenuBarItems {
       return check.only
     }
     // 没授权就分不出来：当成横幅。15–26 不授权也能收，「提醒」样式的通知挂着时一直收不回去（Hidden Bar #580）
-    var only = !AXIsProcessTrusted()
+    var only = !Permissions.isAccessibilityTrusted
     if !only {
       var budget = 60
       let deadline = Date.now.addingTimeInterval(0.3)

@@ -8115,16 +8115,16 @@
     "search.hotkeys.custom" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "自定义快捷键,打开App的快捷键,给App设快捷键,启动App,应用快捷键,命令快捷键,脚本快捷键,网页搜索快捷键"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "custom shortcut,app shortcut,launch app shortcut,open app shortcut,command shortcut,script shortcut,web search shortcut"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "自定义快捷键,打开App的快捷键,给App设快捷键,启动App,应用快捷键,命令快捷键,脚本快捷键,网页搜索快捷键"
           }
         }
       }
@@ -23261,6 +23261,16 @@
         }
       }
     },
+    "只允许控制选中的几个 App：在系统设置里点 Kitty Tools 旁边的 ⓘ，打开「控制整台Mac和所有App」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limited to the apps you chose: in System Settings, click ⓘ next to Kitty Tools and turn on “Control Your Entire Mac and All Apps”"
+          }
+        }
+      }
+    },
     "只写「*」会把文件夹里的东西全跳过" : {
       "localizations" : {
         "en" : {
@@ -36803,6 +36813,16 @@
         }
       }
     },
+    "打开「控制整台Mac和所有App」后才能粘贴到这个 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on “Control Your Entire Mac and All Apps” to paste into this app"
+          }
+        }
+      }
+    },
     "打开「词典」" : {
       "localizations" : {
         "en" : {
@@ -44123,6 +44143,16 @@
         }
       }
     },
+    "显示或收起菜单栏图标（⌥ 点：查看始终隐藏的图标）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or Hide Menu Bar Icons (Option-click for Always Hidden)"
+          }
+        }
+      }
+    },
     "显示按键时" : {
       "localizations" : {
         "en" : {
@@ -44179,16 +44209,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show Hidden Icons (Option-click for Always Hidden)"
-          }
-        }
-      }
-    },
-    "显示或收起菜单栏图标（⌥ 点：查看始终隐藏的图标）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show or Hide Menu Bar Icons (Option-click for Always Hidden)"
           }
         }
       }
@@ -45703,6 +45723,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Services, order, and settings; keys aren’t synced"
+          }
+        }
+      }
+    },
+    "服务中途停下了，后面的没出来（内容审核或服务出错）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The service stopped partway, so the rest is missing (content moderation or a service error)"
           }
         }
       }
@@ -53065,6 +53095,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Translates “Hello, world” from English to Chinese once."
+          }
+        }
+      }
+    },
+    "用「粘贴下一条」换；要按 ⌘V 自动换，在系统设置里打开「控制整台Mac和所有App」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use “Paste Next” for now; to move on with ⌘V, turn on “Control Your Entire Mac and All Apps” in System Settings"
           }
         }
       }
@@ -67164,16 +67204,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "服务中途停下了，后面的没出来（内容审核或服务出错）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The service stopped partway, so the rest is missing (content moderation or a service error)"
           }
         }
       }

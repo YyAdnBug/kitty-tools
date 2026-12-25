@@ -307,7 +307,7 @@ final class AppShortcuts {
       && spaceChanges == hold.spaces && NSApp.keyWindow == nil
       && HotKeyBlock.rule(for: hold.app.bundleIdentifier, in: HotKeyBlock.stored)?.blocks(
         .appShortcuts) != true
-      && Permissions.isAccessibilityTrusted && !IsSecureEventInputEnabled() && !isSuppressed()
+      && Permissions.canControl(hold.app) && !IsSecureEventInputEnabled() && !isSuppressed()
   }
 
   /// 装上读到的，在屏外排好（建 SwiftUI 的树、排一遍版，不显示）。
@@ -347,7 +347,7 @@ final class AppShortcuts {
       self.opening = nil
       return
     }
-    guard Permissions.isAccessibilityTrusted else { return Permissions.grant(.accessibility) }
+    guard Permissions.canControlFrontmost else { return Permissions.grant(.accessibility) }
     guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid()
     else {
       announce?("先切到要看的 App，再打开 App 快捷键")
