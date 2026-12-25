@@ -122,6 +122,31 @@ nonisolated enum NewFile {
     // 真碰上再改成 O_NOFOLLOW_ANY 打开再写、文件夹放到主线程外
     return place(created, in: folder, island: island) {
       try FileManager.default.copyItem(at: source, to: $0)
+      clean($0)
+    }
+  }
+
+  /// 拷出来的去掉模板带来的「已锁定」和「网上下载的」标记（文件夹模板连里面的）：锁着的新文件改不了名、存不了；从 DMG 装的
+  /// App 包里每个文件都带着下载标记，自带的模板建出来也算下载来的。先解锁——锁着的去不掉标记。
+  /// 下载标记只给看得出是文稿的去掉：能运行的（脚本、App、带可执行位的）和认不出类型的留着，系统照旧拦一下
+  static func clean(_ url: URL) {
+    let inside = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil)
+    for var item in [url] + (inside?.compactMap { $0 as? URL } ?? []) {
+      let keys: Set<URLResourceKey> = [
+        .isSymbolicLinkKey, .isUserImmutableKey, .quarantinePropertiesKey, .contentTypeKey,
+        .isRegularFileKey, .isExecutableKey,
+      ]
+      guard let now = try? item.resourceValues(forKeys: keys), now.isSymbolicLink != true else {
+        continue
+      }
+      if now.isUserImmutable == true { FileMoves.setImmutable(item, false) }
+      let runs = now.isRegularFile == true && now.isExecutable == true
+      guard now.quarantineProperties != nil, !runs, !FinderLink.runs(now.contentType),
+        now.contentType?.conforms(to: .content) == true
+      else { continue }
+      var values = URLResourceValues()
+      values.quarantineProperties = nil
+      try? item.setResourceValues(values)
     }
   }
 

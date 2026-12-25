@@ -113,6 +113,9 @@ import Testing
     try write("中", to: folder.appending(path: "子/说明.txt"))
     try write("x", to: folder.appending(path: ".DS_Store"))
     try write("x", to: folder.appending(path: "._说明.txt"))
+    // 换过图标的文件夹里访达放的 Icon\r 不进包；真叫 Icon 的文件照带
+    try write("", to: folder.appending(path: "子/Icon\r"))
+    try write("i", to: folder.appending(path: "子/Icon"))
     let packed = await Archives.pack(
       [folder], format: .zip, to: root.appending(path: "资料.zip"))
     let archive = try #require(packed.url)
@@ -122,6 +125,10 @@ import Testing
     let inside = entries.map { String(decoding: $0.name, as: UTF8.self) }
     #expect(inside.contains("资料/子/说明.txt"))
     #expect(!inside.contains { $0.contains(".DS_Store") || $0.contains("._") })
+    #expect(inside.contains("资料/子/Icon") && !inside.contains { $0.contains("\r") })
+    #expect(
+      !Archives.extractArguments(archive, into: root, gbk: false, password: nil)
+        .contains("Icon\r"))
 
     let unpacked = await Archives.unpack(archive, password: nil, gbk: false)
     let placed = try #require(unpacked.url)

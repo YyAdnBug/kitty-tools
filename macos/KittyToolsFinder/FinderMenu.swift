@@ -12,7 +12,7 @@
 //   「从剪贴板新建」（剪贴板里的图存成 PNG、文字存成 .txt，App 看剪贴板）；剪切过、剪贴板还没换过时多一项「粘贴 N 项」
 //   （选中的是一个文件夹时右键它也有「粘贴 N 项到这个文件夹」），然后「拷贝路径」「在“X”中打开」「切换隐藏文件」，对着的是这个文件夹；
 //   「吸附到网格并整理」（2026-12-18，按住 ⌥ 是按修改日期）：访达不告诉扩展窗口是什么视图，列表 / 分栏 / 画廊视图里也出，App 那边说；
-//   侧边栏右键不出。右键那一刻的鼠标位置一起交过去（App 认是桌面还是哪一扇窗口，见 App 的 IconCleanup）。
+//   侧边栏右键不出。别的 App 的「打开」「存储」面板里也出这份菜单，那里不出「新建文件」「切换隐藏文件」和这一项（inPanel）。右键那一刻的鼠标位置一起交过去（App 认是桌面还是哪一扇窗口，见 App 的 IconCleanup）。
 // 每一项放哪由设置定（2026-12-09「访达右键下一版」A1–A4；App 的 FinderMenuItem）：第一层 / 收进最后一项「Kitty Tools ▸」/ 不显示。
 // 默认第一层是按类型才出的那一项（排最前）和新建文件、拷贝路径、移动到、压缩为，其余收进去；「Kitty Tools ▸」末尾「自定菜单…」打开设置。
 // - 访达工具栏按钮「Kitty Tools」（2026-11-17 拍板 A1；用户在 访达 › 显示 › 自定工具栏… 里拖上去，系统不让替他放）：有选中的
@@ -33,7 +33,7 @@
 // 符号字体、App 的位置这些第一次要几十毫秒的先备好。我们自己的每一项都是彩色方块里一个白色符号（tile，
 // 2026-11-08 用户在三种样子里选的；颜色按类分，见 Tint），「在“X”中打开」、常用文件夹、新建文件的类型用它们自己的图标。
 // 拷贝路径、新建文件的符号是自己画的（icons/finder/，swift icons/build-icons.swift finder 生成到本 target 的 Assets.xcassets）。
-// 看所有位置（directoryURLs 是根目录和 /Volumes，见 watchVolumes）；拿不到对着什么、废纸篓的空白处不出菜单；iCloud 云盘、网盘这类文件提供程序管的文件夹里系统不给扩展菜单。
+// 看所有位置（directoryURLs 是根目录和每个挂着的卷，见 watchVolumes）；拿不到对着什么、废纸篓的空白处不出菜单；iCloud 云盘、网盘这类文件提供程序管的文件夹里系统不给扩展菜单。
 // 要用户在 系统设置 › 通用 › 登录项与扩展 里打开它（App 设置 › 访达右键 有「去打开…」）。
 // 菜单文字（多语言第 8b 批）：本 target 自己一份 String Catalog（Localizable.xcstrings），跟 App 的界面语言——App 在
 // 设置 › 通用「语言」里选了的就用它（读 App 偏好里的 AppleLanguages，只读），没选跟系统；只有简体中文和英文两份字（text）。
@@ -169,7 +169,7 @@ final class FinderMenu: FIFinderSync {
     return (favorites + recent).map { URL(filePath: $0, directoryHint: .isDirectory) }
   }
 
-  /// 插着的 U 盘、外接盘（2026-12-09「访达右键下一版」D1，接在「移动到」「复制到」的常用文件夹后面）：挂上、推出时
+  /// 插着的 U 盘、外接盘（2026-12-09「访达右键下一版」D1，接在「移动到」「复制到」的常用文件夹后面）：挂上、推出、改名时
   /// 跟着换（watchVolumes），不在右键时现查（卡住的网络盘不拖慢右键）
   private static var externalVolumes: [URL] = []
 
@@ -202,6 +202,30 @@ final class FinderMenu: FIFinderSync {
   /// 右键那一刻鼠标在哪（屏幕坐标，主屏左上角是原点、往下是正，同访达脚本里窗口的 bounds）：「吸附到网格并整理」交给 App
   /// 认是桌面还是哪一扇窗口。点菜单项时鼠标在菜单上，所以搭菜单时记
   private static var clickPoint: CGPoint?
+
+  /// 这份菜单是别的 App 的「打开」「存储」面板里弹的（系统在那里也出访达扩展的菜单）：「新建文件」「切换隐藏文件」「吸附到
+  /// 网格并整理」不出——做完要把访达叫到前面，面板里看着「桌面」时整理的是真的桌面（App 只认访达的窗口）
+  private static var inPanel = false
+
+  /// 指针点得到的那扇窗口是不是别的 App 的。windowNumber 自己跳过点得穿的窗口（程序坞那扇盖满全屏的）；桌面、菜单栏、
+  /// 程序坞不在普通窗口的层级里，都当访达。只读窗口是谁的、在哪一层，沙盒里能用、不要授权（27.3 实测约 0.2 ms）。
+  /// 用键盘叫出来的菜单（⌃↩）指针不在菜单对着的地方，当访达
+  private static func isInPanel() -> Bool {
+    let ago = {
+      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0)
+    }
+    guard min(ago(.rightMouseDown), ago(.leftMouseDown)) <= ago(.keyDown) else { return false }
+    let number = NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
+    guard number > 0,
+      let window =
+        (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number))
+        as? [[String: Any]])?.first,
+      let layer = window[kCGWindowLayer as String] as? Int,
+      (NSWindow.Level.normal.rawValue...NSWindow.Level.modalPanel.rawValue).contains(layer),
+      let owner = window[kCGWindowOwnerPID as String] as? pid_t
+    else { return false }
+    return NSRunningApplication(processIdentifier: owner)?.bundleIdentifier != "com.apple.finder"
+  }
 
   /// 记下右键那一刻的鼠标位置（见 clickPoint）
   private static func noteClickPoint() {
@@ -313,17 +337,18 @@ final class FinderMenu: FIFinderSync {
 
   private static var watching = false
 
-  /// 看的位置：根目录和 /Volumes（只给根目录的话，U 盘、磁盘映像、网络盘上可能没有菜单）。不把每个卷的根放进去：
-  /// 访达把扩展看着的根文件夹在侧边栏里画成扩展所属 App 的图标，挂着的 DMG、U 盘在侧边栏全成了 Kitty 的图标
-  /// （2026-12-21 用户截图；被看着的文件夹里面的子文件夹不换，所以看 /Volumes）。外接盘列表挂上、推出时跟着换
+  /// 看的位置：根目录和每个挂着的卷的根，挂上、推出时跟着换。只看 / 和 /Volumes 不行：访达不跨卷往下认，U 盘、磁盘映像、
+  /// 网络盘上就没有菜单（2026-12-21 改成那样，12-25 改回来）。被看着的根在侧边栏里画的是扩展所属 App 的图标，所以 App 的
+  /// Info.plist 里另给了外接盘的符号（CFBundleSymbolName）。
+  /// 推出的那块从通知里认、主动去掉：那一刻系统可能还列着它，照着再交一遍等于没变，访达自己已经不看它了，再插回来就没有菜单。
+  /// 改名时不重新交：访达自己跟着改名的卷走，那一刻系统列的还是旧名字，交过去反而丢菜单；只把「移动到」里那块换成新名字
   private static func watchVolumes() {
-    FIFinderSyncController.default().directoryURLs = [
-      URL(filePath: "/"), URL(filePath: "/Volumes"),
-    ]
-    let update = {
+    let update = { (ejected: URL?) in
       let volumes =
-        FileManager.default.mountedVolumeURLs(
-          includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? []
+        (FileManager.default.mountedVolumeURLs(
+          includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? [])
+        .filter { volume in ejected.map { plain($0) != plain(volume) } ?? true }
+      FIFinderSyncController.default().directoryURLs = Set([URL(filePath: "/")] + volumes)
       // 外接盘：只问本地的卷（网络盘服务器卡住时去问它会一直等，扩展跟着起不来、右键出不来），条件同 App 的
       // FileMoves.isExternalVolume：不是启动盘、能推出、本地、写得了、访达里看得见，而且答得上来是不是内置的（磁盘映像答不上来）
       let local = localMountPoints()
@@ -339,13 +364,23 @@ final class FinderMenu: FIFinderSync {
           && v?.volumeIsReadOnly != true && v?.volumeIsBrowsable == true
       }
     }
-    update()
+    update(nil)
     guard !watching else { return }
     watching = true
-    for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
-      NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) {
-        _ in update()
-      }
+    let center = NSWorkspace.shared.notificationCenter
+    center.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main) { _ in
+      update(nil)
+    }
+    center.addObserver(forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main) {
+      update($0.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL)
+    }
+    center.addObserver(
+      forName: NSWorkspace.didRenameVolumeNotification, object: nil, queue: .main
+    ) {
+      guard let old = $0.userInfo?[NSWorkspace.oldVolumeURLUserInfoKey] as? URL,
+        let new = $0.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL
+      else { return }
+      externalVolumes = externalVolumes.map { plain($0) == plain(old) ? new : $0 }
     }
   }
 
@@ -413,6 +448,7 @@ final class FinderMenu: FIFinderSync {
     locale = preferredLocale
     blind = false
     sidebar = false
+    inPanel = false
     noteClickPoint()
     guard key != nil else {
       let menu = NSMenu()
@@ -449,6 +485,7 @@ final class FinderMenu: FIFinderSync {
     Self.sidebar = menuKind == .contextualMenuForSidebar
     Self.noteClickPoint()
     guard Self.key != nil else { return nil }
+    Self.inPanel = Self.isInPanel()
     // 空白处右键对着的是这个文件夹：记在每一项的 tag 里（菜单项要跨进程交给访达，只有 tag 带得回来）。
     // 不能点的时候再看「有没有选中的」：窗口里选着文件、却在空白处右键时，选中的那几样还在
     let container: Int
@@ -552,10 +589,12 @@ final class FinderMenu: FIFinderSync {
     let blind = Self.blind
     let cutSlot = slot("finderMenuCut", default: true, "finderMenuTopCut", default: false)
     if !items || blind {
-      let new = NSMenuItem(title: text("新建文件"), action: nil, keyEquivalent: "")
-      new.submenu = Self.newFileMenu()
-      new.image = Self.tile("kitty.finder.new.file", custom: true, color: Tint.create)
-      put(new, slot("finderMenuNewFile", default: true, "finderMenuTopNewFile", default: true))
+      if !inPanel {
+        let new = NSMenuItem(title: text("新建文件"), action: nil, keyEquivalent: "")
+        new.submenu = Self.newFileMenu()
+        new.image = Self.tile("kitty.finder.new.file", custom: true, color: Tint.create)
+        put(new, slot("finderMenuNewFile", default: true, "finderMenuTopNewFile", default: true))
+      }
       // 剪切过才有，有就放第一层（剪切本身收在哪都一样：接着要做的就是粘贴）
       if cutSlot != nil, Self.cutCount > 0 {
         put(
@@ -647,7 +686,7 @@ final class FinderMenu: FIFinderSync {
       formats.addItem(withTitle: "TAR.GZ", action: #selector(compressTarGz(_:)), keyEquivalent: "")
       // 少见的格式和选项收进 App 的面板（2026-11-25 格式扩充拍板 U1）；不加分隔线（macOS 26 上会画成空白行）
       formats.addItem(
-        withTitle: String(localized: "其他格式和选项…"), action: #selector(compressMore(_:)),
+        withTitle: text("其他格式和选项…"), action: #selector(compressMore(_:)),
         keyEquivalent: "")
       // 「压缩为」：访达自己的「压缩“X”」在同一个菜单里，两项都叫压缩分不开
       let compress = make("压缩为", nil, symbol: "doc.zipper", color: Tint.archive)
@@ -698,7 +737,7 @@ final class FinderMenu: FIFinderSync {
         make("发送替身到桌面", #selector(alias(_:)), symbol: "link", color: Tint.alias),
         slot("finderMenuDeskAlias", default: false, "finderMenuTopDeskAlias", default: false))
     }
-    if !items || blind {
+    if (!items || blind) && !inPanel {
       let toggle = make(
         "切换隐藏文件", #selector(toggleHidden(_:)), symbol: "eye.fill", color: Tint.hide)
       toggle.tag = container
@@ -706,8 +745,8 @@ final class FinderMenu: FIFinderSync {
         toggle,
         slot("finderMenuShowHidden", default: false, "finderMenuTopShowHidden", default: false))
     }
-    // 吸附到网格并整理（2026-12-18）：空白处才有，侧边栏不出；按住 ⌥ 是按修改日期（最新的在前）
-    if (!items || blind) && !sidebar {
+    // 吸附到网格并整理（2026-12-18）：空白处才有，侧边栏、别的 App 的面板里不出；按住 ⌥ 是按修改日期（最新的在前）
+    if (!items || blind) && !sidebar && !inPanel {
       put(
         make(
           option ? "吸附到网格并按修改日期整理" : "吸附到网格并整理",
