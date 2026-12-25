@@ -5380,6 +5380,8 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
 **2026-12-24：对标同类高星开源项目的全局排查**（用户要的；只查没改产品代码）：每一族对着同类项目的 issue、合并的修复 PR 和源码过了一遍，
 发现、确认到哪一步、反驳之后的修法、要真机看的、要用户定的都在 `docs/oss-benchmark-2026-12-24/README.md`（各族细节在同目录）；
 别人踩过、我们已经挡住的坑进了技能 `mac-oss-check`（`pitfalls.md`），以后加功能、修 bug 动手前后各查一遍。
+12-25 在工作树 `kitty-tools-oss-benchmark`（分支 `claude/oss-benchmark`）修了第一批十条（那份 README §1 标「✓ 已修」的），待手测 HANDTEST「对标开源
+项目第一批修的 10 条」1–16；没 push、没并。下一步：27.3 部分授权、切换器记窗口先后、微信 ⌘H，先真机看外接盘右键（misc-B1）。
 
 **2026-12-08：可发现性——已有的功能找得到**（#74 等 15 条 issue 要的是已经做了的功能；拍板页 2oueUG15JYV1ZL24Eg2nnC「全部按推荐」）：
 工作树 `.claude/worktrees/discoverability-e09af7`（分支 `claude/discoverability-e09af7`，从本地 macos `834b2e99`），五个提交：设置搜索 + 截图翻译

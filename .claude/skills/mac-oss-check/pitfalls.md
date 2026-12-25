@@ -71,6 +71,10 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 | Easydict PR #1395：阿拉伯文加了字距变形 | 译文没有加字距 |
 | Bob #191、Easydict #61：PDF 换行 | `OCR.swift`（开关） |
 
+**2026-12-25 修的**
+
+- Easydict #1446：大模型被审核拦下、出错停下时半截当翻完了 → `AIService.ending` 只认点名的结束原因，不认识的照常当翻完（网关会发非标准值）
+
 ## `screenshot`
 
 还没修的：排查报告 `screenshot.md` 的 A、B 节。已经挡住的：
@@ -113,6 +117,11 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - macshot #344（同名覆盖）：`ScreenshotOutput.swift`。
 - Snapzy PR #486（佛历、和历的年份进文件名）：公历，`ScreenshotOutput.swift`。
 - Snapzy PR #491 #811（S3 自定义端口、对象名编码）：`Screenshot/ShotUpload.swift`；#719（对象名撞）：时间 + 随机。
+
+**2026-12-25 修的**
+
+- macshot #477：划词软件拖完就替用户发 ⌘C，截图自己拷贝收起 → `NSEvent.isStrayCopy`（按来源进程和离松手多久分，手快的人不受影响）
+- 触控板「轻点两下拖移」拖不动选区、钉图一拖就关 → 双击等松手、没拖开才算（`Drag.doublePress`、`PinView.mouseUp`、`ScrollCanvas.doubleClick`）
 
 ## `recording`
 
@@ -193,6 +202,12 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 屏保、熄屏打断长录音：FluidVoice #1392 → 只有系统睡眠才停，录音时防系统闲置睡眠（`AudioRecorder.swift`）。
 - 事件拦截残留卡死键盘：Handy #1281、OSW #232 → 只听不拦。
 - 录音中闪退 m4a 打不开：已知并接受（归档 HANDTEST 第 43 条），闪退后岛上说、给路径。
+
+**2026-12-25 修的**
+
+- 外接盘的「能腾出来的空间」一律报 0，录 5 秒就误停 → `ScreenRecorder.isLowOnDisk` 两种剩余空间取大的
+- Handy #2089 / #1228：一块声音都没来就收尾，系统识别器的结果流永远不结束 → `LiveInputs` 补 10 ms 静音，收尾另看「多久没动静」（`giveUpWhenStalled`）
+- 文字稿 .md 里用户自己加的行再存时丢 → `Transcript` 把没被认走的行挂在前一段后面、照写回去；别处改过的那份先进废纸篓
 
 ## `launcher`
 
@@ -289,6 +304,10 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 删没删成都从列表里拿掉（Pearcleaner #48、#91、#179）→ 成了才改布局，`Launchpad.swift` 的 `delete`
 - 系统 App 也能点删（Pearcleaner #37）→ `LaunchpadCatalog.swift`
 - 撤销时盖掉同名的（Pearcleaner PR #634）→ `FileMoves.rename`，原处有同名就报错
+
+**2026-12-25 修的**
+
+- 一行很长的输出里有回车符时卡住几秒（正则按行长平方涨）→ `ScriptCommand.carriageReturns` 按字节扫
 
 ## `island`
 
@@ -634,6 +653,10 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - href 写成 CDATA：回环实测能解
 - 同步时正在打字：`NoteSyncer.swift` 正在编辑的先不换
 
+**2026-12-25 修的**
+
+- 反向代理卸掉 https 时 MOVE 被拒（nginx 400、Apache 502），图片一直传不上、临时文件越攒越多 → `NoteSyncServer.upload` 删掉临时的、直接 PUT，临时名定死
+
 ## `os27`
 
 还没修的：排查报告 `os27.md` 的 A、B 节。已经挡住的：
@@ -679,3 +702,8 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 **发布说明里对过、没用到的**：文件承诺接收（176048351）、手势识别器（173551081）、`NSAlert` 按钮颜色（132024038，我们用 `hasDestructiveAction`）。27.3 起发合成输入的 App 会有「正在控制」的系统指示（192728601、192585326），用户问起时知道是它。macOS 28 不再支持 Intel App。
 
 **没有根因 / 无关**：alt-tab #6183、DockDoor #1637、linearmouse #1580（指针加速）、Karabiner #4617、Mos #1099（快滚回弹，维护者在要数据）、Mos #1110（几小时闪退，没结论）、EcoPaste #1438（网页壳的点击判定，2.0 换原生修好）、CotEditor #2169（听写重复，没复现）。
+
+**2026-12-25 修的**
+
+- Clipy PR #797、Snapzy PR #773、macshot #313：27 上菜单项的图默认不画 → `NSMenuItem.showsImage()`；SwiftUI 菜单加 `.labelStyle(.titleAndIcon)`
+- 27 上先开 `canChooseDirectories`、后设 `allowedContentTypes` 会被改回去 → `NotesTab.importPanel` 的先后
