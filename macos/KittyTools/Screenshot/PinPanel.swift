@@ -505,7 +505,7 @@ final class PinPanel: NSPanel {
   }
 
   /// 正在关（淡出中）：放回来以后，那次淡出收尾不再收窗口
-  private var isClosing = false
+  fileprivate private(set) var isClosing = false
 
   /// 关掉以后又放回来（PinBoard.restore）：收拾掉关闭动画、长截图让开的样子，淡入
   func reappear() {
@@ -703,6 +703,7 @@ private final class PinView: NSView {
   /// 当成鼠标离开了：窗口收走时系统不一定报离开（按快捷键时指针可能正停在上面），不退订的话触控板捏合还在缩放一张看不见的钉图
   func endHover() {
     hovering = false
+    showResizeCursor(nil)
     board?.pinch.leave(self)
     controls.alphaValue = 0
     controls.isHidden = true
@@ -711,6 +712,7 @@ private final class PinView: NSView {
   /// 要关了（圆钮留着，跟着整张一起淡）
   func willClose() {
     stopText()
+    showResizeCursor(nil)
     board?.pinch.leave(self)
   }
 
@@ -786,17 +788,20 @@ private final class PinView: NSView {
   }
 
   override func mouseMoved(with event: NSEvent) {
+    guard panel?.isClosing != true else { return }  // 淡出的那一会儿不再换：窗口收走时不一定报离开，光标没人还
     showResizeCursor(resizeHandle(at: event.locationInWindow, event.modifierFlags))
   }
 
-  /// 边上、角上换成改大小的光标；离开时只还自己换过的（字上的归选字层）。
-  /// ponytail: 别的 App 在前台、钉图还没点过时系统不理后台 App 换光标，照样是箭头（屏上探针 2026-12-25），点过才换；拖不受影响。
-  /// 要没点过也换，得用窗口服务器的私有属性 SetsCursorInBackground（同日试过管用）
+  /// 边上、角上换成改大小的光标；离开时只还自己换过的（字上的归选字层）。钉图多半没点过、别的 App 在前台，这时系统不理
+  /// 后台 App 换光标：指针在边上的这一会儿让它算数（2026-12-25 用户同意用私有接口）
   private func showResizeCursor(_ handle: RegionSelector.Handle?) {
     if let handle {
+      // 每次都设：挨着的两张钉图，后一张先报进入、前一张才报离开（那时关掉了）
+      WindowServer.setsCursorInBackground(true)
       NSCursor.frameResize(position: SelectionView.position(of: handle), directions: .all).set()
     } else if resizeCursorShown {
       NSCursor.arrow.set()
+      WindowServer.setsCursorInBackground(false)
     }
     resizeCursorShown = handle != nil
   }

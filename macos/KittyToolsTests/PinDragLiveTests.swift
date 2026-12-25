@@ -3,9 +3,13 @@
 // 要测试宿主有「辅助功能」授权。TEST_RUNNER_KITTY_LIVE_PIN_DRAG=1（或只跑哪几个场景）
 // -only-testing:'KittyToolsTests/PinDragLiveTests/dragAndZoom()'，结果 grep「pin-drag」。
 // 拖动由系统接管（performDrag），屏外、只喂 NSEvent 的单测走不到那一段，只能这样看。
+// 边上的光标另有一条 cursorInBackground()：TEST_RUNNER_KITTY_LIVE_PIN_CURSOR=<目录>，约 6 秒，要「屏幕录制」授权；别的 App 在前台、
+// 钉图没点过时，把指针依次停在右边、右下角、中间、图外，再停回边上关掉钉图，各拍一张只有钉图和光标的图（看完删）。
+// 换光标靠窗口服务器的私有属性，每个 macOS 大版本跑一遍。
 // 合成事件从单独的线程发：万一拖动把主线程卡在跟踪循环里，鼠标键照样会抬起来。
 
 import AppKit
+import ScreenCaptureKit
 import Testing
 import VisionKit
 
@@ -89,6 +93,70 @@ struct PinDragLiveTests {
     event?.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: Double(points) / 10)
     event?.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
     return event
+  }
+
+  // 放在 dragAndZoom 前面：那一条会点钉图，点过之后本 App 就不算后台了
+  nonisolated private static let cursorShots =
+    ProcessInfo.processInfo.environment["KITTY_LIVE_PIN_CURSOR"]
+
+  @Test(.enabled(if: cursorShots != nil)) func cursorInBackground() async throws {
+    try #require(Permissions.isAccessibilityTrusted, "测试宿主没有「辅助功能」授权")
+    try #require(Permissions.isScreenRecordingAllowed, "测试宿主没有「屏幕录制」授权")
+    let folder = URL(filePath: try #require(Self.cursorShots))
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let screen = try #require(NSScreen.screens.first)
+    let home = NSEvent.mouseLocation
+    func flip(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x, y: screen.frame.maxY - point.y) }
+    defer { CGWarpMouseCursorPosition(flip(home)) }
+
+    let start = CGRect(
+      x: screen.visibleFrame.midX - 210, y: screen.visibleFrame.midY - 60, width: 420, height: 120)
+    let board = PinBoard()
+    board.pin(PinTextTests.image, frame: start)
+    defer { board.closeAll() }
+    let panel = try #require(board.panels.first)
+    let center = flip(CGPoint(x: start.midX + 40, y: start.midY))
+    let edge = CGPoint(x: 166, y: 0)
+
+    func shoot(_ name: String) async throws {
+      let content = try await SCShareableContent.excludingDesktopWindows(
+        true, onScreenWindowsOnly: true)
+      let display = try #require(content.displays.first { $0.displayID == CGMainDisplayID() })
+      let configuration = SCStreamConfiguration()
+      let area = start.insetBy(dx: -40, dy: -10)
+      configuration.sourceRect = CGRect(
+        origin: flip(CGPoint(x: area.minX, y: area.maxY)), size: area.size)
+      (configuration.width, configuration.height) = (Int(area.width) * 2, Int(area.height) * 2)
+      configuration.showsCursor = true
+      let shot = try await SCScreenshotManager.captureImage(
+        contentFilter: SCContentFilter(
+          display: display,
+          including: content.windows.filter { $0.windowID == CGWindowID(panel.windowNumber) }),
+        configuration: configuration)
+      try NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:])?.write(
+        to: folder.appending(path: "\(name).png"))
+      print("pin-cursor \(name) key=\(panel.isKeyWindow) active=\(NSApp.isActive)")
+    }
+    /// 从中间走过去停住
+    func rest(at spot: CGPoint) async {
+      await Self.post(
+        (0...10).map { .move(spot.x * CGFloat($0) / 10, spot.y * CGFloat($0) / 10) }
+          + [.wait(300)], from: center)
+    }
+    await rest(at: .zero)
+    try await Task.sleep(for: .milliseconds(500))
+    await rest(at: edge)
+    try await shoot("1-右边")
+    await rest(at: CGPoint(x: 162, y: 54))
+    try await shoot("2-右下角")
+    await rest(at: .zero)
+    try await shoot("3-回到中间")
+    await rest(at: CGPoint(x: 195, y: 0))
+    try await shoot("4-移到图外")
+    await rest(at: edge)
+    board.closeAll()
+    try await Task.sleep(for: .milliseconds(400))
+    try await shoot("5-停在边上时关掉")
   }
 
   @Test(.enabled(if: live)) func dragAndZoom() async throws {

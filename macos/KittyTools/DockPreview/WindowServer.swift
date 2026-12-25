@@ -9,6 +9,8 @@
 //   CGSSetSymbolicHotKeyEnabled      关掉 / 还回系统的 ⌘Tab、⇧⌘Tab（窗口切换器「换掉系统的 ⌘Tab」，2026-12-14 用户拍板 B3
 //                                    同意加；同 AltTab 的做法：系统的切换器在窗口服务器里先收走这两个键，热键拿不到；会话层的
 //                                    事件拦截看得到，但拦截只许状态屏建）
+//   CGSSetConnectionProperty         只用来设 SetsCursorInBackground：别的 App 在前台时也能换光标（钉图边上改大小的箭头，
+//                                    2026-12-25 用户同意加；不设的话系统不理后台 App 换光标）
 //   _SLPSSetFrontProcessWithOptions  按编号把那扇窗口的 App 拿到最前（在别的桌面就切过去），再用
 //   + SLPSPostEventRecordTo          一条「当 key」的事件让那扇窗口当 key；本 App 从不激活，公开的 activate 受 macOS 14 起的
 //                                    协作式激活限制，常被驳回
@@ -119,6 +121,15 @@ nonisolated enum WindowServer {
   /// 换得掉系统的 ⌘Tab（接口在）
   static var canReplaceCommandTab: Bool { symbols.setSymbolicHotKey != nil }
 
+  /// 别的 App 在前台时，本 App 换光标算不算数（系统默认不算）。只在真要换的那一会儿开着，用完就关；接口不在就什么都不做，
+  /// 光标照旧是箭头
+  static func setsCursorInBackground(_ allowed: Bool) {
+    guard let connection = symbols.connection, let set = symbols.setProperty else { return }
+    _ = set(
+      connection, connection, "SetsCursorInBackground" as CFString,
+      allowed ? kCFBooleanTrue : kCFBooleanFalse)
+  }
+
   /// 这几个接口在不在（设置页、探针看；哪个不在就退回哪条公开做法）
   static var missing: [String] {
     let all: [(String, Bool)] = [
@@ -170,6 +181,7 @@ nonisolated enum WindowServer {
       UnsafeMutablePointer<ProcessSerialNumber>, CGWindowID, UInt32
     ) -> CGError
   private typealias SetSymbolicHotKey = @convention(c) (Int32, Bool) -> CGError
+  private typealias SetProperty = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> CGError
   private typealias PostEvent =
     @convention(c) (
       UnsafeMutablePointer<ProcessSerialNumber>, UnsafeMutablePointer<UInt8>
@@ -185,6 +197,7 @@ nonisolated enum WindowServer {
     let setFront: SetFront?
     let post: PostEvent?
     let setSymbolicHotKey: SetSymbolicHotKey?
+    let setProperty: SetProperty?
   }
 
   /// 第一次用时取一次（静态常量的初始化本身线程安全）；框架句柄不关，进程里本来就加载着
@@ -207,6 +220,7 @@ nonisolated enum WindowServer {
       setFront: load(skyLight, "_SLPSSetFrontProcessWithOptions", as: SetFront.self),
       post: load(skyLight, "SLPSPostEventRecordTo", as: PostEvent.self),
       setSymbolicHotKey: load(skyLight, "CGSSetSymbolicHotKeyEnabled", as: SetSymbolicHotKey.self)
-        ?? load(graphics, "CGSSetSymbolicHotKeyEnabled", as: SetSymbolicHotKey.self))
+        ?? load(graphics, "CGSSetSymbolicHotKeyEnabled", as: SetSymbolicHotKey.self),
+      setProperty: load(graphics, "CGSSetConnectionProperty", as: SetProperty.self))
   }()
 }

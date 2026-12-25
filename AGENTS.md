@@ -307,6 +307,10 @@ TEST_RUNNER_KITTY_TRANSLATE_HOTKEY_PROBE=1 xcodebuild -project macos/KittyTools.
 # 值换成场景名里的字（逗号隔开，如「改大小」）只跑那几个。改了 PinPanel 的拖动、缩放、选字层后跑
 TEST_RUNNER_KITTY_LIVE_PIN_DRAG=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/PinDragLiveTests/dragAndZoom()'
+# 钉图边上换光标的屏上探针（按需，约 6 秒，另要「屏幕录制」授权；同样**先问用户**）：别的 App 在前台、钉图没点过时指针停在边上、角上、
+# 中间、图外，和停在边上时关掉钉图，各拍一张只有钉图和光标的图放进 <目录>。靠私有属性，每个 macOS 大版本跑一遍
+TEST_RUNNER_KITTY_LIVE_PIN_CURSOR=/tmp/kitty-pin-cursor xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/PinDragLiveTests/cursorInBackground()'
 
 # 长截图对着真 App 录帧再离线回放（按需，issue #57；要「屏幕录制」授权）：record() 用那个 App（默认 WPS，另加
 # TEST_RUNNER_KITTY_LIVE_SCROLL_APP_BUNDLE=<bundle id>）打开自己生成的测试文档和表格，**会把光标挪到它的窗口中间、发合成滚轮约 2 分钟，
