@@ -33985,6 +33985,16 @@
         }
       }
     },
+    "开着，现在没有图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running, no icon right now"
+          }
+        }
+      }
+    },
     "开着：%@；另外 %lld 个关着" : {
       "localizations" : {
         "en" : {
@@ -43888,6 +43898,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show Hidden Icons (Option-click for Always Hidden)"
+          }
+        }
+      }
+    },
+    "显示或收起菜单栏图标（⌥ 点：查看始终隐藏的图标）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or Hide Menu Bar Icons (Option-click for Always Hidden)"
           }
         }
       }

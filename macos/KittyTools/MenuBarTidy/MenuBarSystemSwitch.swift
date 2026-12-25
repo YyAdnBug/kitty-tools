@@ -110,6 +110,23 @@ nonisolated enum MenuBarSystemSwitch {
     decode(data)?.allowed
   }
 
+  /// 至少有一条记着「开」的。同一个 App 记了一条开、一条关时图标照样露着（同类工具 27.3 上遇到过）：要不要关看这个，
+  /// 不看 allowed——当它已经关着就再也收不掉了
+  static func open(in data: Data) -> Set<String> {
+    guard let items = decode(data)?.items else { return [] }
+    return Set(
+      stride(from: 0, to: items.count - 1, by: 2).compactMap { index in
+        (items[index + 1] as? [String: Any])?["isAllowed"] as? Bool == true
+          ? bundle(of: items[index]) : nil
+      })
+  }
+
+  /// 系统设置里关着它（一条开着的都没有）；读不到、系统没记过它 false
+  static func isOff(_ bundle: String) -> Bool {
+    guard let data = read() else { return false }
+    return allowed(in: data)?[bundle] == false && !open(in: data).contains(bundle)
+  }
+
   /// 把这几个 App 的开关拨成给的样子，别的原样；有一个都没变 / 解不出来 nil
   static func setting(_ changes: [String: Bool], in data: Data) -> Data? {
     guard var items = decode(data)?.items else { return nil }
@@ -127,13 +144,14 @@ nonisolated enum MenuBarSystemSwitch {
   }
 
   /// 这一次该关哪些、该开哪些（纯函数）。hide：此刻该藏的；switchedOff：账上 Kitty 关着的；allowed：系统里现在的开关。
-  /// 关：该藏、现在开着的（用户自己关掉的不算 Kitty 关的）；开：账上的、不该藏了的。返回要写的变化和新的账
-  static func plan(hide: Set<String>, switchedOff: Set<String>, allowed: [String: Bool]) -> (
-    changes: [String: Bool], switchedOff: Set<String>
-  ) {
+  /// 关：该藏、现在开着的（用户自己关掉的不算 Kitty 关的）；开：账上的、不该藏了的。open：至少有一条开着的（open(in:)）。
+  /// 返回要写的变化和新的账
+  static func plan(
+    hide: Set<String>, switchedOff: Set<String>, allowed: [String: Bool], open: Set<String> = []
+  ) -> (changes: [String: Bool], switchedOff: Set<String>) {
     var changes: [String: Bool] = [:]
     var ledger = switchedOff
-    for bundle in hide where allowed[bundle] == true {
+    for bundle in hide where allowed[bundle] == true || open.contains(bundle) {
       changes[bundle] = false
       ledger.insert(bundle)
     }
@@ -145,11 +163,14 @@ nonisolated enum MenuBarSystemSwitch {
   }
 
   /// 该藏的这些 App 要拨哪几条开关：一般就是它自己那条。装在别的 App 里的小助手没有自己的一条，系统把它记在外层 App 那条的
-  /// menuItemLocations 里（同类工具的记录）：拨外层的——那条管着的（外层自己、别的小助手）有要露着的（shown）、不止一条列着它的不动
+  /// menuItemLocations 里（同类工具的记录）：拨外层的——那条管着的（外层自己、别的小助手）有要露着的（shown）、不止一条列着它的不动。
+  /// 要藏的是外层自己、里面的小助手要露着时也不拨：一关两个都没了（Thaw #1991）
   static func switches(for hide: Set<String>, shown: Set<String>, in data: Data) -> Set<String> {
     guard let (items, allowed) = decode(data) else { return hide }
     var owners: [String: Set<String>] = [:]
     var covers: [String: Set<String>] = [:]
+    /// 外层那条连带管着的小助手（没有自己一条的）
+    var wards: [String: Set<String>] = [:]
     for index in stride(from: 0, to: items.count, by: 2) {
       guard let owner = bundle(of: items[index]),
         let places = (items[index + 1] as? [String: Any])?["menuItemLocations"] as? [Any]
@@ -157,10 +178,12 @@ nonisolated enum MenuBarSystemSwitch {
       covers[owner, default: [owner]].formUnion(places.compactMap(bundle(of:)))
       for helper in places.compactMap(bundle(of:)) where allowed[helper] == nil {
         owners[helper, default: []].insert(owner)
+        wards[owner, default: []].insert(helper)
       }
     }
     return Set(
-      hide.map { app in
+      hide.compactMap { app in
+        guard wards[app]?.isDisjoint(with: shown) != false else { return nil }
         guard let owner = owners[app], owner.count == 1, let outer = owner.first,
           covers[outer]?.isDisjoint(with: shown) == true
         else { return app }

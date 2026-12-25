@@ -236,12 +236,12 @@ nonisolated enum MenuBarItems {
     await read(candidates).found
   }
 
-  /// silent：没答上来的（忙着、到点了还没问到）——和「没有图标」不是一回事，不能当它的图标没了。empty：答了、说没有图标的
-  /// （27 上不一定真没有，见 recover）
+  /// silent：没答上来的（忙着、到点了还没问到、没授权）——和「没有图标」不是一回事，不能当它的图标没了。empty：答了、说没有图标的，
+  /// 报别的错的也算（27 上都不一定真没有，见 recover；Thaw #1494）
   @concurrent static func read(_ candidates: [Candidate]) async -> (
     found: [App], silent: Set<pid_t>, empty: [Candidate]
   ) {
-    guard AXIsProcessTrusted() else { return ([], [], []) }
+    guard AXIsProcessTrusted() else { return ([], Set(candidates.map(\.pid)), []) }
     let deadline = Date.now.addingTimeInterval(3)
     var found: [App] = []
     var silent: Set<pid_t> = []
@@ -252,9 +252,12 @@ nonisolated enum MenuBarItems {
         break
       }
       let (raw, failure) = copy(AXUIElementCreateApplication(candidate.pid), "AXExtrasMenuBar")
-      if failure == .cannotComplete { silent.insert(candidate.pid) }
       guard let raw, CFGetTypeID(raw) == AXUIElementGetTypeID() else {
-        if failure == .noValue { empty.append(candidate) }
+        if failure == .cannotComplete {
+          silent.insert(candidate.pid)
+        } else {
+          empty.append(candidate)
+        }
         continue
       }
       let (slots, trouble) = copy(raw as! AXUIElement, kAXChildrenAttribute)
@@ -311,15 +314,15 @@ nonisolated enum MenuBarItems {
   /// 正被 Kitty 收着）都照上一次的留着；没见过、却画着一格的补一条。
   /// 收着时才打开的、从没露过面的（parked：名单里记着收起、此刻又没放行它），系统不建它的图标，要等放行一次才有（2026-12-24 用户
   /// 「有些图标在收起里不展示，过一会儿才展示，比如 cc-switch、magpie」；27.3 实测一直答没有，露过面的收着也答得上来）：
-  /// 照名单补一条，点它时放出来，系统这时才建。
+  /// 照名单补一条，点它时放出来，系统这时才建。一直没答上来、又没见过的（silent）也一样补：画着它，或者名单里收着它。
   /// ponytail: 补的那条只当它有一个图标（27 上本来就一个 App 一格），下一次答得上来就对了
   static func recover(
-    _ empty: [Candidate], known: Set<pid_t>, drawn: [Drawn], barShown: Bool,
-    concealed: (String) -> Bool, parked: (Candidate) -> Bool
+    _ empty: [Candidate], silent busy: [Candidate] = [], known: Set<pid_t>, drawn: [Drawn],
+    barShown: Bool, concealed: (String) -> Bool, parked: (Candidate) -> Bool
   ) -> (found: [App], silent: Set<pid_t>) {
     var found: [App] = []
     var silent: Set<pid_t> = []
-    for app in empty {
+    for app in empty + busy.filter({ !known.contains($0.pid) }) {
       let slot = drawn.first { $0.pid == app.pid }
       if known.contains(app.pid) {
         if slot != nil || !barShown || concealed(app.bundleID) { silent.insert(app.pid) }
@@ -390,12 +393,14 @@ nonisolated enum MenuBarItems {
 
   /// 有刘海的屏上刘海那一块，换成辅助功能的坐标（左上角为原点，以主屏的顶边为 0）
   /// 给了 island：换成它在每块屏上占着的那一块（画出来的刘海、挂着活动时的耳朵、提示，Island.occupiedZone）
-  @MainActor static func notchesInAXSpace(island: Island? = nil) -> [CGRect] {
+  /// toEdge：连刘海左边到屏幕边的那一截（15–26：图标多到整扇挤过了刘海，系统一样不画，那里是 App 的菜单；Hidden Bar #626）
+  @MainActor static func notchesInAXSpace(island: Island? = nil, toEdge: Bool = false) -> [CGRect] {
     guard let top = NSScreen.screens.first?.frame.maxY else { return [] }
-    return NSScreen.screens.compactMap {
-      island?.occupiedZone(on: $0) ?? Island.notchRect(of: $0)
-    }.map {
-      CGRect(x: $0.minX, y: top - $0.maxY, width: $0.width, height: $0.height)
+    return NSScreen.screens.compactMap { screen in
+      (island?.occupiedZone(on: screen) ?? Island.notchRect(of: screen)).map {
+        let left = toEdge ? screen.frame.minX : $0.minX
+        return CGRect(x: left, y: top - $0.maxY, width: $0.maxX - left, height: $0.height)
+      }
     }
   }
 
@@ -898,7 +903,7 @@ nonisolated enum MenuBarItems {
   /// 上一次认的结果（同一组窗口 1 秒内不再读：自动收回、D5 每 0.3–1 秒问一次）
   @MainActor private static var bannerCheck: (windows: [CGWindowID], only: Bool, at: Date)?
 
-  /// 通知中心那几扇整屏的窗口里只有横幅。辅助功能读不到（没授权、读不全、超时）就当通知中心开着：宁可多等，不在用户点开
+  /// 通知中心那几扇整屏的窗口里只有横幅。辅助功能读不到（读不全、超时）就当通知中心开着：宁可多等，不在用户点开
   /// 通知中心时收起。ponytail: 在主线程读（menuIsOpen 是同步的；只在有一扇整屏的通知中心窗口时读，最多 60 个元素、0.3 s
   /// 封顶，结果留 1 秒）；通知中心进程卡住时每秒卡主线程约半秒，碰上了改成后台读、主线程用上一次的结果
   @MainActor private static func bannersOnly(_ pid: pid_t, windows: [CGWindowID], tall: CGFloat)
@@ -907,8 +912,9 @@ nonisolated enum MenuBarItems {
     if let check = bannerCheck, check.windows == windows, Date.now.timeIntervalSince(check.at) < 1 {
       return check.only
     }
-    var only = false
-    if AXIsProcessTrusted() {
+    // 没授权就分不出来：当成横幅。15–26 不授权也能收，「提醒」样式的通知挂着时一直收不回去（Hidden Bar #580）
+    var only = !AXIsProcessTrusted()
+    if !only {
       var budget = 60
       let deadline = Date.now.addingTimeInterval(0.3)
       let read = children(AXUIElementCreateApplication(pid), kAXWindowsAttribute)
