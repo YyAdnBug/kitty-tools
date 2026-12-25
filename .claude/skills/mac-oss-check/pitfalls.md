@@ -464,9 +464,10 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - ⌘ / ⌃ 滚轮缩放（MMF #235 #397、linearmouse #684）：⌘ 交给 App，⌃ 默认原样。
 - 按住 ⌘Tab 时滚不动切换器（Mos #1033）：按着 ⌘ 一律放过。
 - 上下滑到一半改拨左右、按下 ⇧，画面斜着走（Mos PR #1112）：只拨了一个轴就把另一个轴剩下的扔掉（`ScrollSmoothing.swift` `Motion.add`）。
-- 一格拆成几十帧，读整数行数的程序滚几十行：行数攒够 10 个像素才写一行（`Motion.step` 的 `lines`）。每个事件至少算一行的程序（Java、开着鼠标的终端、下拉菜单）不看它，还没修。
+- 一格拆成几十帧，读整数行数的程序滚几十行：行数攒够 10 个像素才写一行（`Motion.step` 的 `lines`）。每个事件至少算一行的程序不看它：下拉菜单开着时不平滑（`SmoothScroll.menuBegan`），iTerm2 的帧定点也写整行（`wantsWholeLines`）；Java 的界面还没修。
 - 帧是原滚轮的拷贝，没公开的 175–178 留着整整一格：每帧换成这一帧的像素（`ScrollTap.swift` `frame`；LinearMouse、Mos 发帧时也重写它们）。
 - 远程桌面控制端每收到一个滚动事件就让对面滚一整格（RustDesk 的源码）：自带的停用名单（`ScrollSmoothing.swift` `builtInExcluded`）。
+- 截图工具自动滚动、键盘滚动发的滚轮又被平滑、反向一遍，长图拼错：按发送进程认，整个放过（`ScrollSmoothing.swift` `scrollSenderNames`、`ScrollTap.swift` `sender(of:in:)`）。
 - 按 App 停用（MMF #933 #973 #1084）：有名单，按指针下面的 App 判。
 
 **手势、键**

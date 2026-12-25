@@ -14,6 +14,7 @@
 //   反向照旧：框选换层按物理方向算、不跟着反，见 ScrollTap 的字段 137；启动台翻页跟着反）：
 //   这两块面板不激活本 App，前台还是别的 App。15 及以前的系统启动台（程序坞画的）不在这里认：滚动线程按每格的目标进程认
 //   （ScrollTap，issue #72）
+// - 别的 App 的菜单开着时（网页的下拉框、弹出按钮、右键菜单：收到几个滚动就走几项）也不平滑：听系统的菜单开合通知（menuBegan）
 
 import AppKit
 import Synchronization
@@ -74,6 +75,29 @@ import Synchronization
     DistributedNotificationCenter.default().addObserver(
       self, selector: #selector(accessibilityChanged), name: .init("com.apple.accessibility.api"),
       object: nil, suspensionBehavior: .deliverImmediately)
+    for (name, selector) in [
+      ("beginMenuTrackingNotification", #selector(menuBegan)),
+      ("endMenuTrackingNotification", #selector(menuEnded)),
+    ] {
+      DistributedNotificationCenter.default().addObserver(
+        self, selector: selector, name: .init("com.apple.HIToolbox." + name), object: nil,
+        suspensionBehavior: .deliverImmediately)
+    }
+  }
+
+  /// 哪个 App 开了菜单（下拉框、弹出按钮、右键菜单）/ 合上了：开着时不平滑（ScrollShared.State.menuSeen）
+  @objc func menuBegan() {
+    shared.state.withLock { $0.menuSeen = ProcessInfo.processInfo.systemUptime }
+  }
+  @objc func menuEnded() { shared.state.withLock { $0.menuSeen = nil } }
+
+  /// 滚动线程请主线程看一眼菜单是不是真的还开着（合上的那一声漏了的话，不然一直不平滑）
+  static func recheckMenu(shared: ScrollShared, isOpen: Bool = MenuBarItems.menuIsOpen()) {
+    shared.state.withLock {
+      // 问的时候开着、这会儿已经收到合上了：不再记成开着
+      guard $0.menuSeen != nil else { return }
+      $0.menuSeen = isOpen ? ProcessInfo.processInfo.systemUptime : nil
+    }
   }
 
   /// App 退出：从目标表里去掉它（编号可能被新进程用上）

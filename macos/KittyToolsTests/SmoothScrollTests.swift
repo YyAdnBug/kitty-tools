@@ -951,6 +951,72 @@ struct SmoothScrollTests {
     #expect(!S.isRemoteControl(executable: "/Applications/Safari.app/Contents/MacOS/Safari"))
   }
 
+  /// 替用户发滚轮的程序整个放过（截图工具自动滚动、键盘滚动），远程控制的照旧只反向，别的照常平滑
+  @Test(arguments: [
+    ("/Applications/CleanShot X.app/Contents/MacOS/CleanShot X", S.Sender.scroller),
+    ("/Applications/Shottr.app/Contents/MacOS/Shottr", .scroller),
+    ("/Applications/Homerow.app/Contents/MacOS/Homerow", .scroller),
+    ("/Applications/RustDesk.app/Contents/MacOS/RustDesk", .remoteControl),
+    ("/Applications/Safari.app/Contents/MacOS/Safari", nil),
+    // 只认 .app 的名字，不认路径里碰巧有的字
+    ("/Users/homerow/bin/tool", nil),
+  ]) func senders(path: String, expected: S.Sender?) {
+    #expect(S.sender(executable: path) == expected)
+  }
+
+  /// 按整行滚的终端（iTerm2 默认把 deltaY 往外取整）：帧上的定点只在攒够一行的那几帧才有数，一格一共四行；像素一点不少
+  @Test(arguments: [60.0, 120]) func wholeLinesForTerminals(hz: Double) throws {
+    #expect(S.wantsWholeLines(executable: "/Applications/iTerm.app/Contents/MacOS/iTerm2"))
+    #expect(!S.wantsWholeLines(executable: "/Applications/Safari.app/Contents/MacOS/Safari"))
+    let wheel = try #require(
+      CGEvent(
+        scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: 1, wheel2: 0, wheel3: 0))
+    let source = try #require(CGEventSource(stateID: .privateState))
+    func roll(wholeLines: Bool) throws -> (rows: Double, pixels: Double) {
+      var motion = S.Motion()
+      motion.add(dx: 0, dy: 40)
+      var (rows, pixels) = (0.0, 0.0)
+      while !motion.isIdle {
+        let step = motion.step(dt: 1 / hz, tau: S.Settings().tau)
+        guard step.dy != 0 else { continue }
+        let frame = try #require(
+          ScrollTap.frame(
+            from: wheel, dx: 0, dy: step.dy, lines: step.lines, wholeLines: wholeLines, inverted: 0,
+            marker: ScrollTap.ownMarker, source: source))
+        let event = try #require(NSEvent(cgEvent: frame))
+        rows += event.deltaY.rounded(.awayFromZero)
+        pixels += event.scrollingDeltaY
+      }
+      return (rows, pixels)
+    }
+    let whole = try roll(wholeLines: true)
+    #expect(whole.rows == 4)
+    #expect(whole.pixels == 40)
+    // 不这么写就是一帧一行
+    #expect(try roll(wholeLines: false).rows >= 20)
+  }
+
+  /// 菜单开着时记下时刻、合上清掉；合上的那一声漏了，再看一眼没开着就清掉；已经合上的不会被晚到的「还开着」记回去
+  @Test func menusPauseSmoothing() throws {
+    let suite = "smooth-scroll-menu-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let scroll = SmoothScroll(defaults: defaults, observes: false)
+    func seen() -> TimeInterval? { scroll.shared.state.withLock(\.menuSeen) }
+    #expect(seen() == nil)
+    scroll.menuBegan()
+    let began = try #require(seen())
+    SmoothScroll.recheckMenu(shared: scroll.shared, isOpen: true)
+    #expect(try #require(seen()) >= began)
+    SmoothScroll.recheckMenu(shared: scroll.shared, isOpen: false)
+    #expect(seen() == nil)
+    SmoothScroll.recheckMenu(shared: scroll.shared, isOpen: true)
+    #expect(seen() == nil)
+    scroll.menuBegan()
+    scroll.menuEnded()
+    #expect(seen() == nil)
+  }
+
   @Test func otherToolsAreNamed() {
     #expect(
       S.runningOtherTools([
