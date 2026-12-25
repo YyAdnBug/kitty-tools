@@ -15,6 +15,9 @@
 // 也录触控板手势「发送快捷键」发出去的那个组合（2026-11-30，KeyTarget.gesture）：是发给前台 App 的、不注册，什么键都行、不查重，
 // 不认连按；清除 = 还没录（那一种仍是「发送快捷键」）。快捷键页「鼠标按键」一颗键发的组合同样（2026-12-18，KeyTarget.mouseKeys）。
 // 也录转文字「按住说话」按住的那个组合（2026-12-19，KeyTarget.holdToTalk）：规矩同全局动作，不认连按；和全局动作、命令两边一起查重。
+// 撞了键（2026-12-24 用户「按推荐做」，PLAN §10「自己设快捷键」）：说清和谁重复，另给「改给这个」（录着时按 ↩ 也行）——清掉对方的、存成
+// 这一个的（HotKeyNote.reassign）。启动器自己的键不给换：换走了就没有键能打开它。
+// 启动器里就地录（同日，LauncherHotKeyPage 给 onEscape）：一出来就开始录，录着时按 Esc 直接回结果列表。
 
 import AppKit
 import Carbon.HIToolbox
@@ -68,11 +71,35 @@ enum KeyTarget: Hashable {
   }
 }
 
+/// 录制框交给那一行写在下面的话；和别的快捷键撞了时带着「改给这个」要做的事
+struct HotKeyNote {
+  let text: String
+  var reassign: (() -> Void)?
+}
+
+/// 那句话（橙字）和「改给这个」：设置里各处的录制框都用它
+struct HotKeyNoteText: View {
+  let note: HotKeyNote
+
+  var body: some View {
+    Text(note.text)
+      .foregroundStyle(Color(nsColor: .systemOrange))
+      .fixedSize(horizontal: false, vertical: true)
+    if let reassign = note.reassign {
+      Button("改给这个", action: reassign)
+        .buttonStyle(.plain)
+        .foregroundStyle(Style.brandInk)
+        .pointerStyle(.link)
+        .help("清掉原来的，把这个组合设给这一个（↩）")
+    }
+  }
+}
+
 struct HotKeyRecorder: View {
   let target: KeyTarget
   let center: HotKeyCenter
   /// 录制时的提示，显示在那一行下面
-  @Binding var message: String?
+  @Binding var message: HotKeyNote?
   /// 设好的组合（UserDefaults 不可观察：这里记一份，save 时改；同步、导入改了偏好后热键中心会 reload，跟着重读）
   @State private var current: HotKey?
   @Environment(SettingsPageSession.self) private var session: SettingsPageSession?
@@ -85,14 +112,18 @@ struct HotKeyRecorder: View {
 
   /// 框的宽（「命令和别名」的表里窄一些）
   var width: CGFloat = 164
+  /// 启动器里就地录：一出来就开始录，录着时按 Esc 停下并回去；nil = 设置里的样子（点一下才录，Esc 只取消）
+  var onEscape: (() -> Void)?
   static let height: CGFloat = 26
 
   init(
-    target: KeyTarget, center: HotKeyCenter, message: Binding<String?>, width: CGFloat = 164
+    target: KeyTarget, center: HotKeyCenter, message: Binding<HotKeyNote?>, width: CGFloat = 164,
+    onEscape: (() -> Void)? = nil
   ) {
     self.target = target
     self.center = center
     self.width = width
+    self.onEscape = onEscape
     _message = message
     _current = State(initialValue: target.current)
   }
@@ -156,16 +187,18 @@ struct HotKeyRecorder: View {
     // 设置窗失去键盘（切到别的 App、点了钉图、关窗）就停：不然全局热键一直停着。只看设置窗自己（普通 NSWindow；
     // 浮层、截图遮罩、钉图都是 NSPanel，它们失去 key 不相干）。录制中从菜单栏开截图、key 让给遮罩也不停：
     // 停了会重新注册热键，框选中按别的热键会弹出浮层抢走遮罩的 key；框选完 frozenSelection 把 key 还给设置窗，接着录
+    // 启动器里就地录的（onEscape）在 NSPanel 上：固定着的启动器让出 key 时不收起，也要停
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) {
       note in
-      guard monitor != nil, isRecording, !(note.object is NSPanel),
+      guard monitor != nil, isRecording, onEscape != nil || !(note.object is NSPanel),
         !OverlayPanel.isSelectingRegion(in: NSApp.windows)
       else { return }
       stop()
     }
+    .onAppear { if onEscape != nil { start() } }
     .onDisappear { if monitor != nil { stop() } }
     // 录制被拒（缺修饰键、通用编辑键、重复）只在行下改橙字，VoiceOver 看不到：主动播报
-    .onChange(of: message) { _, text in
+    .onChange(of: message?.text) { _, text in
       if let text { AccessibilityNotification.Announcement(text).post() }
     }
   }
@@ -194,7 +227,7 @@ struct HotKeyRecorder: View {
     let flags = event.modifierFlags.intersection([.control, .option, .shift, .command])
     if event.type == .flagsChanged {
       held = Self.symbols(flags)
-      if case .global = target,
+      if allowsDoubleTap,
         let tap = taps.handle(flags: event.modifierFlags, at: event.timestamp)
       {
         save(HotKey(doubleTap: tap.key))
@@ -202,9 +235,14 @@ struct HotKeyRecorder: View {
       return
     }
     taps = ModifierTaps()  // 按了别的键：前面按过的修饰键不算连按的第一下
+    // 按住不放的自动连发不算新按的一下（启动器里用 ↩ 打开录制页，那一下连发过来不该报「要带 ⌘」）
+    guard !event.isARepeat else { return }
     switch Int(event.keyCode) {
     case kVK_Escape where flags.isEmpty:
       stop()
+      onEscape?()
+    case kVK_Return where flags.isEmpty && message?.reassign != nil:
+      message?.reassign?()
     case kVK_Delete where flags.isEmpty, kVK_ForwardDelete where flags.isEmpty:
       save(nil)
     default:
@@ -217,7 +255,11 @@ struct HotKeyRecorder: View {
       if let hotKey = HotKey(event: event) {
         save(hotKey)
       } else {
-        message = String(localized: "要带 ⌘、⌃ 或 ⌥（F1–F20 可以单独用），或者连按两下一个修饰键")
+        // 连按两下只有全局动作认
+        message = HotKeyNote(
+          text: allowsDoubleTap
+            ? String(localized: "要带 ⌘、⌃ 或 ⌥（F1–F20 可以单独用），或者连按两下一个修饰键")
+            : String(localized: "要带 ⌘、⌃ 或 ⌥（F1–F20 可以单独用）"))
       }
     }
   }
@@ -237,151 +279,106 @@ struct HotKeyRecorder: View {
     center.reload()
   }
 
+  /// 存下（nil = 清除）并重新注册；存不了的说一句、接着录
   private func save(_ hotKey: HotKey?) {
-    if case .command(let id, _) = target { return saveCommand(hotKey, id: id) }
-    if case .holdToTalk = target { return saveHoldToTalk(hotKey) }
-    if case .gesture(let gesture, _) = target {
-      TrackpadGestureBindings.change(gesture, to: .keys(hotKey))
-      current = hotKey
-      message = nil
-      if isRecording { stop() } else { center.reloadUnlessSuspended() }
+    if let hotKey, let problem = problem(with: hotKey) {
+      message = problem
       return
     }
-    if case .mouseKeys(let button, _) = target {
-      MouseButtonBindings.change(button, to: .keys(hotKey))
-      current = hotKey
-      message = nil
-      if isRecording { stop() } else { center.reloadUnlessSuspended() }
-      return
+    switch target {
+    case .global(let action): action.hotKey = hotKey
+    case .shot(let key): key.set(hotKey)
+    case .command(let id, _): LauncherModel.setCommandHotKey(hotKey, for: id)
+    case .gesture(let gesture, _): TrackpadGestureBindings.change(gesture, to: .keys(hotKey))
+    case .mouseKeys(let button, _): MouseButtonBindings.change(button, to: .keys(hotKey))
+    case .holdToTalk: HoldToTalk.setShortcut(hotKey)
+    case .mouse: break
     }
-    guard case .global(let action) = target else {
-      if case .shot(let key) = target {
-        if let hotKey, let problem = ShotKey.problem(with: hotKey, for: key) {
-          message = problem
-          return
-        }
-        key.set(hotKey)
-      }
-      current = hotKey
-      message = nil
-      if isRecording { stop() } else { center.reloadUnlessSuspended() }
-      return
-    }
-    // ⌘C、⌘V 这类各 App 通用的键设成全局热键，会在所有 App 里被吞掉：拒绝，继续录
-    if let hotKey, hotKey.isReservedEditKey {
-      message = String(localized: "这是各 App 通用的快捷键，设成全局会让它在所有 App 里失效")
-      return
-    }
-    if let hotKey, hotKey.isSystemSwitcherKey {
-      message = String(localized: "这是系统切换 App 的快捷键；要让它打开切换窗口，在 设置 › 程序坞预览 里打开「换掉系统的 ⌘Tab」")
-      return
-    }
-    // 关着的功能的键也算（不是 isActive）：不然它重新打开时两个动作抢同一个组合，后注册的那个失败。没添加的插件没存过的默认键
-    // 不算（checkedForDuplicates）：看不见也清不掉，添加时默认键让给这里存下的
-    if let hotKey,
-      let other = HotKeyAction.allCases.first(where: {
-        $0 != action && $0.checkedForDuplicates() && $0.hotKey == hotKey
-      })
-    {
-      let feature = other.feature?.title ?? String(localized: "它", comment: "快捷键重复：那个动作所属的功能")
-      message =
-        other.isActive
-        ? String(localized: "和「\(other.title)」重复")
-        : String(localized: "和「\(other.title)」重复（\(feature)已关闭）")
-      return
-    }
-    // 和「命令和别名」里某条命令的快捷键重复（第三轮 D1）
-    if let hotKey, let other = commandOwner(of: hotKey, except: nil) {
-      message = String(localized: "和启动器命令「\(other)」重复")
-      return
-    }
-    if let hotKey, hotKey == HoldToTalk.claimedShortcut() {
-      message = String(localized: "和转文字的「按住说话」重复")
-      return
-    }
-    action.hotKey = hotKey
     current = hotKey
     message = nil
     // 别的行正在录（点了这一行的 ⓧ 或右键菜单）：热键先别恢复，等那一行录完 stop 时一起重新注册
     if isRecording { stop() } else { center.reloadUnlessSuspended() }
-    // 提示只给一句：连按两下的撞键 > 会吞字母 > 在密码框里会失效
-    if let key = hotKey?.doubleTap {
-      message = key.hint
-    } else {
-      message =
-        hotKey?.swallowHint
+    message = hint(for: hotKey).map { HotKeyNote(text: $0) }
+  }
+
+  /// 录上以后的一句提醒，只给一句：连按两下的撞键 > 会吞字母 > 在密码框里会失效
+  private func hint(for hotKey: HotKey?) -> String? {
+    switch target {
+    case .global, .command:
+      hotKey?.doubleTap?.hint ?? hotKey?.swallowHint
         ?? hotKey?.secureInputHint(fallback: HotKeyCenter.secureInputFallbackIsOn)
-    }
-  }
-
-  /// 命令的快捷键：同全局动作的规矩，和全局动作、别的命令查重；存进「命令和别名」的那段 JSON
-  private func saveCommand(_ hotKey: HotKey?, id: String) {
-    if let hotKey, hotKey.isReservedEditKey {
-      message = String(localized: "这是各 App 通用的快捷键，设成全局会让它在所有 App 里失效")
-      return
-    }
-    if let hotKey, hotKey.isSystemSwitcherKey {
-      message = String(localized: "这是系统切换 App 的快捷键；要让它打开切换窗口，在 设置 › 程序坞预览 里打开「换掉系统的 ⌘Tab」")
-      return
-    }
-    if let hotKey,
-      let other = HotKeyAction.allCases.first(where: {
-        $0.checkedForDuplicates() && $0.hotKey == hotKey
-      })
-    {
-      message = String(localized: "和「\(other.title)」重复")
-      return
-    }
-    if let hotKey, let other = commandOwner(of: hotKey, except: id) {
-      message = String(localized: "和「\(other)」重复")
-      return
-    }
-    if let hotKey, hotKey == HoldToTalk.claimedShortcut() {
-      message = String(localized: "和转文字的「按住说话」重复")
-      return
-    }
-    LauncherModel.setCommandHotKey(hotKey, for: id)
-    current = hotKey
-    message = nil
-    if isRecording { stop() } else { center.reloadUnlessSuspended() }
-    message =
-      hotKey?.swallowHint
-      ?? hotKey?.secureInputHint(fallback: HotKeyCenter.secureInputFallbackIsOn)
-  }
-
-  /// 按住说话的组合：同全局动作的规矩（要带修饰键、不收通用编辑键、不收系统切 App 的键），和全局动作、命令查重
-  private func saveHoldToTalk(_ hotKey: HotKey?) {
-    if let hotKey, hotKey.isReservedEditKey {
-      message = String(localized: "这是各 App 通用的快捷键，设成全局会让它在所有 App 里失效")
-      return
-    }
-    if let hotKey, hotKey.isSystemSwitcherKey {
-      message = String(localized: "这是系统切换 App 的快捷键；要让它打开切换窗口，在 设置 › 程序坞预览 里打开「换掉系统的 ⌘Tab」")
-      return
-    }
-    if let hotKey,
-      let other = HotKeyAction.allCases.first(where: { $0.isAvailable && $0.hotKey == hotKey })
-    {
-      message = String(localized: "和「\(other.title)」重复")
-      return
-    }
-    if let hotKey, let other = commandOwner(of: hotKey, except: nil) {
-      message = String(localized: "和启动器命令「\(other)」重复")
-      return
-    }
-    HoldToTalk.setShortcut(hotKey)
-    current = hotKey
-    message = nil
-    if isRecording { stop() } else { center.reloadUnlessSuspended() }
     // 输密码时它本来就不响应（按住说话在安全输入开着时不工作），不说「加按 ⌃」那句
-    message = hotKey?.swallowHint
+    case .holdToTalk: hotKey?.swallowHint
+    case .shot, .gesture, .mouse, .mouseKeys: nil
+    }
   }
 
-  /// 哪条命令用了这个组合（名字）：这台 Mac 上没有的那条不算（第 4 批评审：没有那一行、清不掉，会一直挡着）
-  private func commandOwner(of hotKey: HotKey, except id: String?) -> String? {
-    LauncherModel.savedCommandHotKeys()
-      .first { $0.key != id && $0.value == hotKey && center.knowsCommand($0.key) }
-      .map { LauncherModel.commandTitle($0.key) }
+  /// 这个组合为什么不能设给它（nil = 能设）。发给前台 App 的（手势、鼠标键）什么都行；截图时的键规矩在 ShotKey.problem；
+  /// 不是 private 只为单测；全局动作、命令、按住说话同一套：各 App 通用的编辑键、系统切 App 的键不收，和这三种里别的一起查重
+  func problem(with hotKey: HotKey) -> HotKeyNote? {
+    switch target {
+    case .gesture, .mouse, .mouseKeys: return nil
+    case .shot(let key):
+      return ShotKey.problem(with: hotKey, for: key).map { text in
+        guard let owner = ShotKey.owner(of: hotKey, besides: key) else {
+          return HotKeyNote(text: text)
+        }
+        return taken(hotKey, text) { owner.set(nil) }
+      }
+    case .global, .command, .holdToTalk: break
+    }
+    // ⌘C、⌘V 这类各 App 通用的键设成全局热键，会在所有 App 里被吞掉：拒绝，继续录
+    if hotKey.isReservedEditKey {
+      return HotKeyNote(text: String(localized: "这是各 App 通用的快捷键，设成全局会让它在所有 App 里失效"))
+    }
+    if hotKey.isSystemSwitcherKey {
+      return HotKeyNote(
+        text: String(localized: "这是系统切换 App 的快捷键；要让它打开切换窗口，在 设置 › 程序坞预览 里打开「换掉系统的 ⌘Tab」"))
+    }
+    // 关着的功能的键也算（不是 isActive）：不然它重新打开时两个动作抢同一个组合，后注册的那个失败。没添加的插件没存过的默认键
+    // 不算（checkedForDuplicates）：看不见也清不掉，添加时默认键让给这里存下的
+    if let other = HotKeyAction.allCases.first(where: {
+      .global($0) != target && $0.checkedForDuplicates() && $0.hotKey == hotKey
+    }) {
+      let feature = other.feature?.title ?? String(localized: "它", comment: "快捷键重复：那个动作所属的功能")
+      let text =
+        other.isActive
+        ? String(localized: "和「\(other.title)」重复")
+        : String(localized: "和「\(other.title)」重复（\(feature)已关闭）")
+      // 启动器的键换走了就没有键能打开它
+      guard other != .launcher else { return HotKeyNote(text: text) }
+      return taken(hotKey, text) { other.hotKey = nil }
+    }
+    // 和启动器里设过键的命令、App 这些重复（第三轮 D1）
+    if let id = commandOwner(of: hotKey) {
+      return taken(hotKey, String(localized: "和启动器里的「\(LauncherModel.commandTitle(id))」重复")) {
+        LauncherModel.setCommandHotKey(nil, for: id)
+      }
+    }
+    if hotKey == HoldToTalk.claimedShortcut(), !isHoldToTalk {
+      return taken(hotKey, String(localized: "和转文字的「按住说话」重复")) { HoldToTalk.setShortcut(nil) }
+    }
+    return nil
+  }
+
+  private var allowsDoubleTap: Bool { if case .global = target { true } else { false } }
+
+  private var isHoldToTalk: Bool { if case .holdToTalk = target { true } else { false } }
+
+  /// 撞了键的那句话，带上「改给这个」：清掉对方的，再照常存（还有别的撞着就接着说下一个）
+  private func taken(_ hotKey: HotKey, _ text: String, clear: @escaping () -> Void) -> HotKeyNote {
+    HotKeyNote(text: text) {
+      clear()
+      save(hotKey)
+    }
+  }
+
+  /// 启动器里哪一条用了这个组合（编号）：这台 Mac 上没有的那条不算（第 4 批评审：没有那一行、清不掉，会一直挡着）
+  private func commandOwner(of hotKey: HotKey) -> String? {
+    var own: String?
+    if case .command(let id, _) = target { own = id }
+    return LauncherModel.savedCommandHotKeys()
+      .first { $0.key != own && $0.value == hotKey && center.knowsCommand($0.key) }?.key
   }
 
   /// 修饰键按系统菜单的顺序：⌃⌥⇧⌘

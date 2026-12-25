@@ -301,6 +301,17 @@ TEST_RUNNER_KITTY_TRANSLATE_PROBE=1 xcodebuild -project macos/KittyTools.xcodepr
 TEST_RUNNER_KITTY_TRANSLATE_HOTKEY_PROBE=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test SWIFT_OPTIMIZATION_LEVEL=-O -only-testing:'KittyToolsTests/TranslateHotkeyProbeTests/measure()'
 
+# 钉图边拖边缩放、拖边拖角改大小的屏上探针（按需，约 30 秒，要测试宿主有「辅助功能」授权；**跑之前先问用户**、手离开鼠标）：真的钉图依次摆在主屏中间，
+# 从单独的线程发合成的按下 / 拖动 / 滚轮 / 抬起（光标会跟着走，跑完放回原处）：只拨、拖完再拨、边拖边拨、按住不动拨、带手势阶段的滚轮
+# （鼠标工具的写法）、改大小（拖边、拖角、拖过头、按着 ⌥、带阴影的窗口截图）、有字的钉图空白处 / 字上 / 按着 ⌥ 拖；grep「pin-drag」。
+# 值换成场景名里的字（逗号隔开，如「改大小」）只跑那几个。改了 PinPanel 的拖动、缩放、选字层后跑
+TEST_RUNNER_KITTY_LIVE_PIN_DRAG=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/PinDragLiveTests/dragAndZoom()'
+# 钉图边上换光标的屏上探针（按需，约 6 秒，另要「屏幕录制」授权；同样**先问用户**）：别的 App 在前台、钉图没点过时指针停在边上、角上、
+# 中间、图外，和停在边上时关掉钉图，各拍一张只有钉图和光标的图放进 <目录>。靠私有属性，每个 macOS 大版本跑一遍
+TEST_RUNNER_KITTY_LIVE_PIN_CURSOR=/tmp/kitty-pin-cursor xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/PinDragLiveTests/cursorInBackground()'
+
 # 长截图对着真 App 录帧再离线回放（按需，issue #57；要「屏幕录制」授权）：record() 用那个 App（默认 WPS，另加
 # TEST_RUNNER_KITTY_LIVE_SCROLL_APP_BUNDLE=<bundle id>）打开自己生成的测试文档和表格，**会把光标挪到它的窗口中间、发合成滚轮约 2 分钟，
 # 跑之前先问用户、手离开键鼠**；用户的聊天、文档一律不拍。帧是裸 BGRA（几 GB），看完删目录。replay() 用当前的 ScrollStitcher

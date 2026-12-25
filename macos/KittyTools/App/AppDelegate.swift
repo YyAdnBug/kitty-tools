@@ -295,6 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     tidy.openSettings = { [unowned self] in showSettings(page: .menuBarTidy) }
     // 小箭头画在 Kitty 自己的图标左边（照 Ice，2026-12-12）：状态栏项启动后才建，用时现取
     tidy.setArrow = { [unowned self] in statusItem?.arrow = $0 }
+    tidy.setPresentingMark = { [unowned self] in statusItem?.presenting = $0 }
     tidy.arrowFrame = { [unowned self] in statusItem?.arrowFrame }
     tidy.popArrowMenu = { [unowned self] in statusItem?.popArrowMenu($0) }
     tidy.kittyFrame = { [unowned self] in statusItem?.iconFrame }
@@ -576,7 +577,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   var annotateOverlay: AnnotateOverlay?
   /// 截图历史窗口（菜单栏 / 启动器打开，关掉就放掉）
   var shotHistoryWindow: ShotHistoryWindow?
-  /// 钉图（菜单栏显示「隐藏 / 关闭全部钉图」）
+  /// 钉图（「隐藏 / 关闭全部钉图」在 AppDelegate+Entry）
   lazy var pins: PinBoard = {
     let board = PinBoard()
     // 钉图不变、不飞卡片：拷贝、存好了都用刘海说（体检 C9：⌘S 快速保存，同截图；识字 / 翻译同截图工具栏，D17）
@@ -942,6 +943,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
     model.boundHotKey = { [unowned self] in hotKeys.bindings[$0] }
+    model.hotKeys = hotKeys
     model.requestFolderAccess = { [unowned self] in requestFolderAccess() }
     model.perform = { [unowned self] in SystemControl.perform($0, island: island) }
     model.island = island

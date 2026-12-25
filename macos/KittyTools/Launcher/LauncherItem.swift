@@ -123,20 +123,24 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     var pasteQueue: String?
     var features = Set(Feature.allCases.filter(\.isAvailable))
 
-    /// 这一项正在进行（标题换成「停止…」）：录屏 / 录音在录、保持唤醒手动开着；暂停 / 继续录制是「暂停着」（叫「继续录制」）
+    /// 这一项正在进行（标题换成「停止…」）：录屏 / 录音在录、保持唤醒手动开着；暂停 / 继续录制是「暂停着」（叫「继续录制」），
+    /// 隐藏 / 显示全部钉图是「藏着」（叫「显示全部钉图」）
     func isRunning(_ action: HotKeyAction) -> Bool {
       if action == .recordPause { return recordPaused }
+      if action == .pinsToggle { return pinsHidden == true }
       return recording == action || (action == .keepAwake && awake)
         || (action == .menuBarTidy && menuBarExpanded)
     }
 
-    /// 菜单栏、启动器、主界面列不列这一项：暂停 / 继续录制只在录屏 / 录音录着时列，粘贴下一条只在排着粘贴队列时列；
+    /// 菜单栏、启动器、主界面列不列这一项：暂停 / 继续录制只在录屏 / 录音录着时列，粘贴下一条只在排着粘贴队列时列，
+    /// 隐藏 / 关闭全部钉图只在有钉图时列；
     /// 窗口切换器（2026-12-14）一直不列：按住修饰键连按、松开就切的东西，从菜单里点开没有可松的键
     /// （快捷键页、速查表照常列：那里是设键的地方）
     func lists(_ action: HotKeyAction) -> Bool {
       switch action {
       case .recordPause: recording != nil
       case .pasteNext: pasteQueue != nil
+      case .pinsToggle, .pinsClose: pinsHidden != nil
       case .windowSwitcher, .windowSwitcherApp: false
       default: true
       }
@@ -144,7 +148,7 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
   }
 
   /// 内置动作（体检 A26）：和菜单栏同名同序——按 HotKeyAction.sections（只列开着的功能，启动器自己除外），每节末尾接上那一节的
-  /// MenuExtra（暂停记录剪贴板、复制即译、有钉图时的两项），最后设置、快捷键速查表、关于、检查更新（正式版）、
+  /// MenuExtra（暂停记录剪贴板、复制即译），最后设置、快捷键速查表、关于、检查更新（正式版）、
   /// 退出 Kitty Tools（菜单栏图标隐藏时只剩这里能退出，第 9 批 M1）。状态屏那一节不是一条「状态屏」，而是每个状态一条（Z10）。
   /// 老的 6 个 id 保留（使用记录按 id 累计），新加的用 HotKeyAction.rawValue / MenuExtra.rawValue。
   /// 按状态缓存：每敲一个字都要列一遍，拼音转写不便宜
@@ -186,8 +190,7 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
       default: "Kitty Tools"
       }
     return action(
-      extra.rawValue, extra.titleResource(pinsHidden: state.pinsHidden == true), extra.alias,
-      subtitle: subtitle, trimsEllipsis: true)
+      extra.rawValue, extra.titleResource, extra.alias, subtitle: subtitle, trimsEllipsis: true)
   }
 
   private static var actionCache: (state: ActionState, items: [LauncherItem])?
@@ -212,7 +215,7 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     return item
   }
 
-  /// 对得上全局热键的内置动作的 id：老的 5 个沿用旧名（使用记录按 id 累计，改名会丢），新加的用 rawValue
+  /// 对得上全局热键的内置动作的 id：老的 5 个和钉图两项沿用旧名（使用记录按 id 累计，改名会丢），新加的用 rawValue
   static func actionID(_ action: HotKeyAction) -> String {
     switch action {
     case .clipboard: "clipboard"
@@ -220,6 +223,8 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     case .screenshot: "screenshot"
     case .screenshotTranslate: "translate-screenshot"
     case .recognizeText: "ocr"
+    case .pinsToggle: "pins-toggle"
+    case .pinsClose: "pins-close"
     default: action.rawValue
     }
   }
@@ -242,12 +247,16 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     .screenshotLastRegion: "Capture Last Region",
     .delayedScreenshot: "Delayed Screenshot Timer Self-timer 延时 定时 倒计时",
     .recognizeText: "OCR Recognize Text QR",
+    .scrollScreenshot: "Scrolling Screenshot Long Full Page 滚动截图 滚动截屏 整页截图 长图",
+    .pickColor: "Color Picker Eyedropper Hex 取色器 吸管 拾色 颜色 色值",
     .screenRecord: "Screen Recording Record Video",
     .audioRecord: "Audio Recording Record Voice Microphone",
     .recordPause: "Pause Resume Recording 暂停录屏 继续录屏 暂停录音 继续录音",
     // 「钉图」：标题是「钉住剪贴板内容」，不放进来搜「钉图」找不到它（菜单里的另两项都叫「…钉图」）；剪贴板里的文字也能钉（issue #4），
     // 别家叫「贴图」
     .pinClipboard: "Pin Clipboard Image Text 钉图 贴图",
+    .pinsToggle: "Show Hide Pins 隐藏钉图 显示钉图 贴图",
+    .pinsClose: "Close Unpin Dismiss Pins 关闭钉图 取消钉图 取消所有钉图 一键关闭钉图 贴图",
     // 「便签」：标题是「快速记一条」，不放进来搜「便签」找不到它（另两项标题里就有）
     .noteCapture: "Quick Note Capture 便签", .noteNew: "New Note", .noteAll: "All Notes",
     .noteDeck: "Notes on Screen Edge 便签 侧边",

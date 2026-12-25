@@ -570,15 +570,19 @@ struct HistoryStoreTests {
     // 屏幕边缘的便签（第四轮体检 X16，不设默认键）接在后面，延时截图（第五轮体检 N2，不设默认键）接在后面，
     // 暂停 / 继续录制（issue #48，不设默认键）接在后面，记下选中的字（产品体检 C7，不设默认键）接在后面，
     // 片段（2026-12-05，不设默认键）、转文字接在后面，菜单栏收纳的五项（2026-12-09，不设默认键）、粘贴下一条（第七轮体检 N9，
-    // 不设默认键），窗口切换器的两项（2026-12-14，默认 ⌥Tab、⌥`），窗口布局的十九个（2026-12-19，一整套 ⌃⌥）接在最后
+    // 不设默认键），窗口切换器的两项（2026-12-14，默认 ⌥Tab、⌥`），窗口布局的十九个（2026-12-19，一整套 ⌃⌥），
+    // 隐藏 / 关闭全部钉图（2026-12-24，不设默认键）接在最后
     #expect(
-      Array(HotKeyAction.allCases.dropLast(HotKeyAction.windowLayoutActions.count).suffix(30)) == [
-        .translateReplace, .screenRecord, .audioRecord, .pinClipboard, .statusScreen, .noteCapture,
-        .noteNew, .noteAll, .launchpad, .shotHistory, .island, .clothesline, .home, .reminderNew,
-        .keepAwake, .appShortcuts, .noteDeck, .delayedScreenshot, .recordPause, .noteFromSelection,
-        .snippets, .transcribe, .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel,
-        .menuBarTidyProfile, .menuBarTidyPresent, .pasteNext, .windowSwitcher, .windowSwitcherApp,
-      ])
+      Array(HotKeyAction.allCases.dropLast(HotKeyAction.windowLayoutActions.count + 4).suffix(30))
+        == [
+          .translateReplace, .screenRecord, .audioRecord, .pinClipboard, .statusScreen,
+          .noteCapture,
+          .noteNew, .noteAll, .launchpad, .shotHistory, .island, .clothesline, .home, .reminderNew,
+          .keepAwake, .appShortcuts, .noteDeck, .delayedScreenshot, .recordPause,
+          .noteFromSelection,
+          .snippets, .transcribe, .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel,
+          .menuBarTidyProfile, .menuBarTidyPresent, .pasteNext, .windowSwitcher, .windowSwitcherApp,
+        ])
     #expect(HotKeyAction.snippets.defaultHotKey == nil)
     #expect(HotKeyAction.noteFromSelection.defaultHotKey == nil)
     #expect(HotKeyAction.delayedScreenshot.defaultHotKey == nil)
@@ -586,6 +590,10 @@ struct HistoryStoreTests {
     #expect(HotKeyAction.home.defaultHotKey == nil)
     #expect(HotKeyAction.audioRecord.defaultHotKey == nil)
     #expect(HotKeyAction.pinClipboard.defaultHotKey == nil)
+    #expect(HotKeyAction.pinsToggle.defaultHotKey == nil)
+    #expect(HotKeyAction.pinsClose.defaultHotKey == nil)
+    #expect(HotKeyAction.scrollScreenshot.defaultHotKey == nil)
+    #expect(HotKeyAction.pickColor.defaultHotKey == nil)
   }
 
   /// 「翻译 ↩」胶囊（N5）：原文非空、且和上次翻译的原文（去首尾空白）不同才出现

@@ -18,6 +18,24 @@ nonisolated enum MenuBarSections {
     case alwaysHidden
   }
 
+  /// 15–26：App 重开以后图标跑到左边那几段去了（有的不让系统记位置，重开一律排到最左），该挪回哪段；往右跑的是系统照记着的
+  /// 位置摆的，不管。was：原来在哪段（没记过 nil），now：重开后在哪段（没量到 nil）
+  static func strayed(was: Section?, now: Section?) -> Section? {
+    guard let was, let now, let before = Section.allCases.firstIndex(of: was),
+      let after = Section.allCases.firstIndex(of: now), after > before
+    else { return nil }
+    return was
+  }
+
+  /// 15–26：一个图标记着的段这一次怎么改。没记过的记现在的；全部重记时（learning：用户刚 ⌘ 拖过）照现在的，跑了位、等着挪回去、
+  /// 还落在那儿的（strayedTo）除外——那不是用户放的
+  static func remembered(
+    _ was: Section?, now: Section, learning: Bool, strayedTo: Section?
+  ) -> Section {
+    guard let was else { return now }
+    return learning && strayedTo != now ? now : was
+  }
+
   /// 设置和面板共用的归类动作。
   static func moveTitle(_ section: Section, always: Bool) -> LocalizedStringResource {
     switch section {
@@ -32,6 +50,20 @@ nonisolated enum MenuBarSections {
   static func loanAction(borrowed: String?, moving key: String) -> LoanAction {
     guard let borrowed else { return .none }
     return borrowed == key ? .reclassify : .restore
+  }
+
+  /// 从 15–26 升到 27：那边分段只体现在位置上，27 的名单是空的，照记着的（places：iconKey 或系统图标的标识 → 段）写一份，不然
+  /// 收起的全露出来（Ice #1006）。一个 App 的几个图标取露得最多的那一段；系统菜单栏进程名下认不出是谁的不管
+  static func list(from places: [String: Section]) -> [String: Section] {
+    var list: [String: Section] = [:]
+    for (key, section) in places {
+      guard let bundle = iconKey(key)?.bundle ?? extraKey(key).map(systemBundle),
+        isBundleID(bundle), !systemHosts.contains(bundle),
+        extraKey(bundle) == nil || systemNumber(bundle: bundle) != nil
+      else { continue }
+      list[bundle] = strayed(was: section, now: list[bundle]) ?? list[bundle] ?? section
+    }
+    return list
   }
 
   /// 新出现的 App（第一次见到它在菜单栏上有图标）归哪段（设置「新出现的图标」）
@@ -116,10 +148,11 @@ nonisolated enum MenuBarSections {
 
   /// 这一刻的放行名单。running：在跑的 App 的 bundle id；own：Kitty 自己（小箭头和 Kitty 的图标一直在）；
   /// revealing：从面板里点开、临时放出来的、条件满足的、刚打开先露一下的那几个（收着时也放行）；
-  /// hiding：演示模式时的敏感 App（第 5 批 D11）——什么状态都藏，revealing 也放不出来
+  /// hiding：演示模式时的敏感 App（第 5 批 D11）——什么状态都藏，revealing 也放不出来；ahead：名单里一直显示、此刻不一定在跑的，也先放行——
+  /// 图标在它放行之前就建好的话，系统不摆出来（别家 27 上实测），等我们看见它启动再放行就晚了
   static func plan(
     running: some Sequence<String>, sections: [String: Section], state: State, own: String,
-    revealing: Set<String> = [], hiding: Set<String> = []
+    revealing: Set<String> = [], hiding: Set<String> = [], ahead: Set<String> = []
   ) -> Plan {
     let hides: Set<Section> =
       switch state {
@@ -140,7 +173,17 @@ nonisolated enum MenuBarSections {
     }
     guard hidesSomething else { return .none }
     allowed.insert(own)
+    allowed.formUnion(ahead.subtracting(hiding))
     return Plan(holds: true, allowed: allowed.sorted())
+  }
+
+  /// 手上这份名单（old）换成 next 有没有必要：只是有 App 退了的话不用，多放着它没关系。反复重启的小助手会让系统菜单栏进程一直忙着
+  /// 换名单，别家在 27 上见过点图标都没反应
+  static func covers(_ old: Plan, _ next: Plan, running: some Sequence<String>) -> Bool {
+    guard old.holds, next.holds else { return false }
+    let have = Set(old.allowed)
+    return have.isSuperset(of: next.allowed)
+      && have.subtracting(next.allowed).isDisjoint(with: running)
   }
 
   /// 小箭头点一下之后到哪一步：收着 → 露出「收起」的；露着 → 收起。⌥ 点：收着 → 全部露出来
@@ -239,19 +282,64 @@ nonisolated enum MenuBarSections {
   /// 15–26：自家图标（画着的小箭头）落在了某条分隔线左边——这时撑开那条线会把它一起推出屏幕、再也点不开
   /// （2026-12-17 用户在 26 上报的）。同 Ice 的 enforceControlItemOrder、Thaw 2 的 storedHiddenPositionIsOrdered：系统自己会存出
   /// 颠倒的顺序。线和图标不在同一条菜单栏上（换屏的那一下）、量不到都算没有
-  static func controlBehind(lines: [CGRect], control: CGRect?) -> Bool {
+  static func controlBehind(lines: [CGRect], control: CGRect?, screens: [CGRect] = []) -> Bool {
     guard let control, control.width > 0 else { return false }
     return lines.contains {
       $0.width > 0 && abs($0.midY - control.midY) < 30 && control.minX < $0.maxX - 1
+        && !isElsewhere(control, from: [$0], screens: screens)
     }
+  }
+
+  /// 连着看到自家图标挡在线左边几秒了。线缩回以后才看出它报的是别的屏上的位置（elsewhere）时先停在原数：清零的话马上又收起，线一撑开
+  /// 又看着像挡着，几秒闪一轮
+  static func behindTicks(_ ticks: Int, behind: Bool, elsewhere: Bool) -> Int {
+    behind ? ticks + 1 : elsewhere && ticks >= 2 ? ticks : 0
+  }
+
+  /// 几块屏左右并排时，这个框和这几条线不在同一块屏上：点进另一块屏、睡醒后的一两秒，同一排的状态栏项会报着不同屏上的位置（别家 26 上的
+  /// 日志），横坐标比不出谁左谁右。有线撑开着时，被推出去的图标本来就会落进左边那块屏的坐标里，那时只认在线右边那块屏上的。
+  /// 只看横坐标：辅助功能和屏幕的纵坐标不是一个原点
+  static func isElsewhere(_ frame: CGRect, from lines: [CGRect], screens: [CGRect]) -> Bool {
+    func on(_ screen: CGRect, _ frame: CGRect) -> Bool {
+      screen.minX < frame.maxX && frame.maxX <= screen.maxX
+    }
+    let here = screens.filter { screen in lines.contains { on(screen, $0) } }
+    guard let edge = lines.map(\.maxX).max(), !here.isEmpty,
+      screens.contains(where: { on($0, frame) }), !here.contains(where: { on($0, frame) })
+    else { return false }
+    return lines.allSatisfy { $0.width < 100 } || frame.midX > edge
+  }
+
+  /// 15–26：两条线此刻实际在系统记位置那根轴上的哪儿（右沿离屏幕右边多远 + 1，越大越靠左；同系统自己记的写法）。系统只在用户拖它自己时
+  /// 才更新存的值，别的图标挪进挪出后旧值就不对了（别家 26.5 实测存着 524、实际 616），照旧值重建，一直显示的会落到线左边、重启后就
+  /// 收起来了。thin：竖线不撑开时多宽——撑开着时双线被多推走了一截，要扣掉。量不准（竖线右沿不在屏上）nil；只有双线量不准（报着别的
+  /// 屏上的、不在竖线左边）的，双线那个 nil
+  static func linePositions(
+    hidden: CGRect, always: CGRect?, thin: CGFloat, screens: [CGRect]
+  ) -> (hidden: Double, always: Double?)? {
+    guard hidden.width > 0,
+      let right = screens.first(where: {
+        $0.contains(CGPoint(x: hidden.maxX - 1, y: hidden.midY))
+      })?.maxX,
+      // 最右边总有时钟：贴着屏幕右边的是还没摆好
+      right - hidden.maxX > 20
+    else { return nil }
+    let line = Double(right - hidden.maxX) + 1
+    guard let always, always.width > 0, abs(always.midY - hidden.midY) < 30 else {
+      return (line, nil)
+    }
+    let edge = always.maxX + max(0, hidden.width - thin)
+    let isBeside = edge < hidden.maxX && screens.contains { $0.maxX == right && $0.minX < edge }
+    return (line, isBeside ? Double(right - edge) + 1 : nil)
   }
 
   /// 15–26：两条线左右反了（‖ 整条在 | 右边）。系统自己会恢复出颠倒的顺序，竖线撑开着时新建双线也可能落到它右边；这时「收起」那一段
   /// 不存在，往里挪什么都报「挪不动」，收起时「始终隐藏」的反而露着（2026-12-22 用户 26.7.4 的录屏）。撑开的那条照样比得出
   /// （它的右沿不动）；量不到、不在同一条菜单栏上都不算
-  static func linesCrossed(hidden: CGRect?, always: CGRect?) -> Bool {
+  static func linesCrossed(hidden: CGRect?, always: CGRect?, screens: [CGRect] = []) -> Bool {
     guard let hidden, let always, hidden.width > 0, always.width > 0 else { return false }
     return abs(hidden.midY - always.midY) < 30 && always.minX >= hidden.maxX - 1
+      && (always.width >= 100 || !isElsewhere(always, from: [hidden], screens: screens))
   }
 
   /// 两条线记下的位置（离屏幕右边多远，越大越靠左）按先后排好再写回：双线的一定更大；缺一个的照旧
@@ -390,7 +478,10 @@ nonisolated enum MenuBarSections {
     screen: CGRect?
   ) -> PanelSpot {
     switch (opener, place) {
-    case (.arrow, _), (.elsewhere, .chevron): return icon.map(PanelSpot.below) ?? .top
+    case (.arrow, _), (.elsewhere, .chevron):
+      // 27 上每块屏各画一份小箭头，量得到的只有一块屏上的：点的是别的屏上那份就开在手边（dimble #26）
+      if opener == .arrow, let icon, let screen, !screen.intersects(icon) { return .near(pointer) }
+      return icon.map(PanelSpot.below) ?? .top
     case (.menuBar, .chevron):
       guard let icon, screen?.intersects(icon) == true else { return .near(pointer) }
       return .below(icon)
@@ -782,8 +873,9 @@ nonisolated enum MenuBarSections {
     return trimmed.isEmpty ? nil : String(trimmed.prefix(40))
   }
 
-  /// 展开后过多久自己收回（设置的档；0 = 不自动收回）
-  static let rehideChoices = [5, 10, 30, 0]
+  /// 展开后过多久自己收回（设置的档；rehideOnClick = 点别处时，0 = 不自动收回）
+  static let rehideChoices = [5, 10, 30, rehideOnClick, 0]
+  static let rehideOnClick = -1
 
   /// 悬停多久展开（秒，设置的档；Ice 0.10.4 起能调）
   static let hoverChoices = [0.2, 0.4, 0.7, 1.0, 1.5]
@@ -1193,6 +1285,25 @@ nonisolated enum MenuBarSections {
     return hits.count == 1 && isShown(slot, strips: [strip], notches: notches) ? slot : nil
   }
 
+  /// 27：菜单栏放不下、被系统收进「«」的是哪几个进程：它们报的都是「«」的框，叠在一起
+  static func overflowed(in drawn: [(pid: Int32, frame: CGRect)], strip: CGRect) -> Set<Int32> {
+    let slots = drawn.filter { strip.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+    return Set(
+      slots.filter { slot in
+        slots.count { $0.frame.intersection(slot.frame).width > slot.frame.width / 2 } > 1
+      }.map(\.pid))
+  }
+
+  /// 27 刘海屏：最左边那一格顶到刘海边上，菜单栏满了。27.2 上再放不下的整个不见，辅助功能答没有、也没有「«」（Hidden Bar #645）：
+  /// 这时没画着的不能当它没有图标
+  static func isFull(_ drawn: [CGRect], strip: CGRect, notches: [CGRect]) -> Bool {
+    let slots = drawn.filter { strip.contains(CGPoint(x: $0.midX, y: $0.midY)) }
+    guard let edge = notches.filter({ $0.intersects(strip) }).map(\.maxX).max(),
+      let first = slots.map(\.minX).min()
+    else { return false }
+    return first - edge < 40
+  }
+
   /// 位置停了：读到了，而且和上一次读到的一样。
   static func settled(_ previous: CGRect?, _ current: CGRect?) -> Bool {
     current != nil && current == previous
@@ -1262,17 +1373,23 @@ nonisolated enum MenuBarSections {
     }
   }
 
-  /// 辅助功能报的是按钮，窗口还含两边留白。中心要对得上，同一进程有两扇都对得上的不猜。
+  /// 辅助功能报的是按钮，窗口还含两边留白。中心要对得上，同一进程有两扇都对得上的不猜；一扇都没有时放宽到偏 10 点
+  /// （26 上有的窗口两边留白不一样宽，中心差到约 8 点，Thaw #672），中心要在那一扇里。
   /// 26 起菜单栏图标的窗口都记在控制中心名下（Thaw 的注释；2026-12-21 用户 26.7.4 的诊断包里挪图标全是「没找到窗口或分隔线」）：
   /// 进程对得上的一扇都没有时只按位置认，同样恰好一扇才算
   static func statusWindow(of pid: Int32, near frame: CGRect, in windows: [StatusWindow])
     -> StatusWindow?
   {
     guard !frame.isEmpty else { return nil }
-    let near = windows.filter {
-      abs($0.frame.midX - frame.midX) <= 4 && abs($0.frame.midY - frame.midY) <= 4
-        && abs($0.frame.width - frame.width) <= 32
+    func within(_ distance: CGFloat) -> [StatusWindow] {
+      windows.filter {
+        abs($0.frame.midX - frame.midX) <= distance && abs($0.frame.midY - frame.midY) <= 4
+          && abs($0.frame.width - frame.width) <= 32
+          && $0.frame.minX <= frame.midX && frame.midX <= $0.frame.maxX
+      }
     }
+    let close = within(4)
+    let near = close.isEmpty ? within(10) : close
     let mine = near.filter { $0.pid == pid }
     let matches = mine.isEmpty ? near : mine
     return matches.count == 1 ? matches.first : nil

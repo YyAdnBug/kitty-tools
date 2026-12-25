@@ -248,6 +248,27 @@ struct MenuBarSectionsTests {
     #expect(plan == .init(holds: true, allowed: [own]))
   }
 
+  /// 27：一直显示的没在跑也先放行（演示模式要藏的除外）；只是有 App 退了，手上那份照样管用，不换
+  @Test func planAllowsShownAppsAhead() {
+    typealias S = MenuBarSections
+    let map: [String: S.Section] = ["a.hidden": .hidden, "b.shown": .shown, "c.shown": .shown]
+    func plan(_ running: [String], hiding: Set<String> = []) -> S.Plan {
+      S.plan(
+        running: running, sections: map, state: .collapsed, own: own, hiding: hiding,
+        ahead: ["b.shown", "c.shown"])
+    }
+    let first = plan(["a.hidden", "d.new", own])
+    #expect(first.allowed == ["b.shown", "c.shown", own, "d.new"].sorted())
+    #expect(plan(["a.hidden", own], hiding: ["c.shown"]).allowed == ["b.shown", own].sorted())
+    #expect(plan(["d.new", own]) == .none)
+    // d.new 退了、b.shown 打开：不用换；又来一个没见过的、d.new 该收了：换
+    #expect(S.covers(first, plan(["a.hidden", "b.shown", own]), running: ["a.hidden", "b.shown"]))
+    let more = ["a.hidden", "d.new", "e.new", own]
+    #expect(!S.covers(first, plan(more), running: more))
+    #expect(!S.covers(first, plan(["a.hidden", own]), running: ["a.hidden", "d.new", own]))
+    #expect(!S.covers(.none, first, running: more) && !S.covers(first, .none, running: more))
+  }
+
   @Test func toggling() {
     #expect(MenuBarSections.toggled(.collapsed, all: false) == .expanded)
     #expect(MenuBarSections.toggled(.collapsed, all: true) == .expandedAll)
@@ -321,14 +342,15 @@ struct MenuBarSectionsTests {
       spots(.chevron, arrow: nil, pointer: onMain, screen: main) == [.top, .near(onMain), .top])
     #expect(
       spots(.chevron, arrow: arrow, pointer: onLeft, screen: left) == [
-        .below(arrow), .near(onLeft), .below(arrow),
+        // 点的是另一块屏上画的那份小箭头：开在手边
+        .near(onLeft), .near(onLeft), .below(arrow),
       ])
     // 屏幕上方（2026-12-24 用户：小箭头关着、点空白处，选了屏幕上方还是开在指针那里）
     #expect(
       spots(.top, arrow: arrow, pointer: onMain, screen: main) == [.below(arrow), .top, .top])
     #expect(spots(.top, arrow: nil, pointer: onMain, screen: main) == [.top, .top, .top])
     #expect(
-      spots(.top, arrow: arrow, pointer: onLeft, screen: left) == [.below(arrow), .top, .top])
+      spots(.top, arrow: arrow, pointer: onLeft, screen: left) == [.near(onLeft), .top, .top])
     // 指针旁边
     #expect(
       spots(.pointer, arrow: arrow, pointer: onMain, screen: main) == [
@@ -340,7 +362,7 @@ struct MenuBarSectionsTests {
       ])
     #expect(
       spots(.pointer, arrow: arrow, pointer: onLeft, screen: left) == [
-        .below(arrow), .near(onLeft), .near(onLeft),
+        .near(onLeft), .near(onLeft), .near(onLeft),
       ])
     // 拔屏的那一瞬指针哪块屏都不在
     #expect(spots(.chevron, arrow: arrow, pointer: onMain, screen: nil)[1] == .near(onMain))
@@ -542,6 +564,64 @@ struct MenuBarSectionsTests {
     #expect(!MenuBarSections.controlBehind(lines: [], control: kitty))
   }
 
+  /// 三块屏并排：同一排的两样报着不同屏上的位置时比不出先后，不当成跑到了线左边；线撑开着、图标真的被推进左边那块屏的坐标里照样算
+  @Test func sideBySideScreens() {
+    typealias S = MenuBarSections
+    let screens = [-1920.0, 0, 1710].map { CGRect(x: $0, y: 0, width: 1710, height: 1000) }
+    func item(_ x: CGFloat, _ width: CGFloat = 24) -> CGRect {
+      CGRect(x: x, y: 976, width: width, height: 24)
+    }
+    let line = item(1300, 7)
+    #expect(!S.controlBehind(lines: [line], control: item(-600), screens: screens))
+    #expect(S.controlBehind(lines: [line], control: item(1200), screens: screens))
+    // 收起：竖线往左撑开三千多点，Kitty 图标跟着被推走
+    let wide = item(-2000, 3307)
+    #expect(S.controlBehind(lines: [wide], control: item(-2030), screens: screens))
+    #expect(S.controlBehind(lines: [wide], control: item(-600), screens: screens))
+    #expect(S.isElsewhere(item(2500), from: [wide], screens: screens))
+    #expect(!S.isElsewhere(item(1400), from: [wide], screens: screens))
+    // 上面 −600 那种，线一缩回就看出是报错了屏：先一直露着，等它报对了再收，不来回闪；没连着看到两秒的不算
+    #expect(S.behindTicks(1, behind: true, elsewhere: false) == 2)
+    #expect(S.behindTicks(2, behind: false, elsewhere: true) == 2)
+    #expect(S.behindTicks(2, behind: false, elsewhere: false) == 0)
+    #expect(S.behindTicks(1, behind: false, elsewhere: true) == 0)
+    // 展开：双线撑开，始终隐藏的被推进左边那块屏，不算在别处
+    #expect(!S.isElsewhere(item(-600), from: [line, item(-1800, 3000)], screens: screens))
+    #expect(S.isElsewhere(item(-600), from: [line, item(1200, 9)], screens: screens))
+    // 两条线各报各的屏：不当成左右反了；真反了的照旧
+    #expect(!S.linesCrossed(hidden: line, always: item(2500, 9), screens: screens))
+    #expect(S.linesCrossed(hidden: line, always: item(1400, 9), screens: screens))
+    #expect(S.linesCrossed(hidden: item(-1700, 7), always: item(-1693, 3000), screens: screens))
+  }
+
+  /// 退出时照两条线实际在哪写回：双线扣掉竖线撑开时把它推走的那一截；没摆好、先后不对、不在屏上的不写
+  @Test func linePositionsFromTheScreen() throws {
+    typealias S = MenuBarSections
+    let screens = [CGRect(x: 0, y: 0, width: 1710, height: 1000)]
+    func item(_ maxX: CGFloat, _ width: CGFloat) -> CGRect {
+      CGRect(x: maxX - width, y: 976, width: width, height: 24)
+    }
+    let open = try #require(
+      S.linePositions(hidden: item(1110, 7), always: item(1000, 9), thin: 7, screens: screens))
+    #expect(open.hidden == 601 && open.always == 711)
+    // 收着：竖线撑到 3007 宽，双线被多推走 3000
+    let shut = try #require(
+      S.linePositions(hidden: item(1110, 3007), always: item(-2000, 9), thin: 7, screens: screens))
+    #expect(shut.hidden == 601 && shut.always == 711)
+    let single = S.linePositions(hidden: item(1110, 7), always: nil, thin: 7, screens: screens)
+    #expect(single?.hidden == 601 && single?.always == nil)
+    for hidden in [item(1710, 7), item(-50, 7), item(1110, 0)] {
+      #expect(
+        S.linePositions(hidden: hidden, always: item(1000, 9), thin: 7, screens: screens) == nil)
+    }
+    // 双线在竖线右边、报着左边那块屏上的：只记竖线
+    let two = screens + [CGRect(x: -1920, y: 0, width: 1920, height: 1000)]
+    for always in [item(1200, 9), item(-600, 9)] {
+      let only = S.linePositions(hidden: item(1110, 7), always: always, thin: 7, screens: two)
+      #expect(only?.hidden == 601 && only?.always == nil)
+    }
+  }
+
   /// 设置页三排（A2）：27 一个 App 一格、按名单分，名单里没在跑的接在后面；15–26 一个图标一格、按扫到的位置分，
   /// 没读到位置的不列；「始终隐藏」关着时那一段并进收起
   @Test func layoutTiles() {
@@ -614,29 +694,36 @@ struct MenuBarSectionsTests {
   }
 
   /// 27 上答「没有图标」的：画着一格的（收进「«」）、菜单栏没露着、正被收着的照上一次的留着；菜单栏露着却没画它的才是真没了；
-  /// 没见过、却画着一格的补一条
+  /// 没见过、却画着一格的补一条；收着时才打开、从没露过面的照名单补一条，还不知道它在哪
   @Test func recoversIconsThatOnlyLookGone() {
     func candidate(_ bundle: String, _ pid: pid_t) -> MenuBarItems.Candidate {
       .init(bundleID: bundle, name: bundle, pid: pid, path: "/Applications/\(bundle).app")
     }
     let empty = [
       candidate("folded", 1), candidate("gone", 2), candidate("hidden", 3), candidate("new", 4),
-      candidate("none", 5), candidate("com.apple.MenuBarAgent", 6),
+      candidate("none", 5), candidate("com.apple.MenuBarAgent", 6), candidate("parked", 7),
     ]
     let frame = CGRect(x: 900, y: 0, width: 40, height: 30)
     let drawn = [1, 4, 6].map { MenuBarItems.Drawn(pid: $0, frame: frame, system: false) }
     func recover(barShown: Bool) -> (found: [MenuBarItems.App], silent: Set<pid_t>) {
       MenuBarItems.recover(
         empty, known: [1, 2, 3], drawn: barShown ? drawn : [], barShown: barShown,
-        concealed: { $0 == "hidden" })
+        concealed: { $0 == "hidden" }, parked: { $0.bundleID == "parked" })
     }
     let shown = recover(barShown: true)
     #expect(shown.silent == [1, 3])
-    #expect(shown.found.map(\.bundleID) == ["new"])
-    #expect(shown.found.first?.frames == [frame])
+    #expect(shown.found.map(\.bundleID) == ["new", "parked"])
+    #expect(shown.found.map(\.frames) == [[frame], []])
+    #expect(shown.found.map(\.count) == [1, 1])
     let away = recover(barShown: false)
     #expect(away.silent == [1, 2, 3])
-    #expect(away.found.isEmpty)
+    #expect(away.found.map(\.bundleID) == ["parked"])
+    // 忙着没答上来的：见过的不动（照上一次的留着），没见过的画着它、或名单里收着它也补
+    let busy = MenuBarItems.recover(
+      [], silent: [candidate("gone", 2), candidate("new", 4), candidate("parked", 7)], known: [2],
+      drawn: drawn, barShown: true, concealed: { _ in false }, parked: { $0.bundleID == "parked" })
+    #expect(busy.found.map(\.bundleID) == ["new", "parked"])
+    #expect(busy.silent.isEmpty)
   }
 
   /// 26 起两种按法都试过还停在原处就不再试；挪动过的、读不到框的、头两趟照旧重来
@@ -1299,6 +1386,9 @@ struct MenuBarSectionsTests {
     // 一条开关管着两个小助手：另一个要露着就不动它
     #expect(switches(["one"], shown: ["two"]) == ["one"])
     #expect(switches(["one", "two"]) == ["pair"])
+    // 要藏的是外层自己、里面的小助手要露着：一关两个都没了，不动
+    #expect(switches(["outer"]) == ["outer"])
+    #expect(switches(["outer"], shown: ["helper"]).isEmpty)
     // 复查菜单栏认没认时也按那条开关算，不然小助手的图标谁也不看
     let shut = try #require(
       MenuBarSystemSwitch.setting(["outer": false, "own": false, "pair": false], in: data))
@@ -1414,6 +1504,19 @@ struct MenuBarSectionsTests {
     // 系统没记过的 App 拨不了
     #expect(
       MenuBarSystemSwitch.plan(hide: ["z.z"], switchedOff: [], allowed: allowed).changes.isEmpty)
+  }
+
+  /// 同一个 App 记了一条开、一条关：图标还露着，照样要关；两条都关着的是用户自己关的，不碰
+  @Test func systemSwitchWithTwoEntries() throws {
+    let data = try tracked([("a.b", true), ("a.b", false), ("c.d", false), ("c.d", false)])
+    let allowed = try #require(MenuBarSystemSwitch.allowed(in: data))
+    let open = MenuBarSystemSwitch.open(in: data)
+    #expect(allowed["a.b"] == false && open == ["a.b"])
+    let plan = MenuBarSystemSwitch.plan(
+      hide: ["a.b", "c.d"], switchedOff: [], allowed: allowed, open: open)
+    #expect(plan.changes == ["a.b": false] && plan.switchedOff == ["a.b"])
+    let shut = try #require(MenuBarSystemSwitch.setting(plan.changes, in: data))
+    #expect(MenuBarSystemSwitch.open(in: shut).isEmpty)
   }
 
   /// 名单几段 JSON 按长字走导出（4096 字的上限装不下几套配置档）
@@ -1585,6 +1688,76 @@ struct MenuBarSectionsTests {
   @Test func rehideChoices() {
     #expect(MenuBarSections.rehideChoices.contains(0))
     #expect(MenuBarSections.rehideChoices.contains(10))
+    // 每一档有自己的名字（「点别处时」存成 -1，不能写成「-1 秒」）
+    let titles = MenuBarSections.rehideChoices.map(MenuBarTidyTab.rehideTitle)
+    #expect(Set(titles).count == titles.count)
+    #expect(!titles.contains { $0.contains("-") })
+  }
+
+  /// 15–26：重开后只有跑到左边去的才挪回原来那段；没记过、没量到、往右的都不动
+  @Test func strayedOnlyMovesBackRight() {
+    typealias S = MenuBarSections
+    #expect(S.strayed(was: .shown, now: .hidden) == .shown)
+    #expect(S.strayed(was: .shown, now: .alwaysHidden) == .shown)
+    #expect(S.strayed(was: .hidden, now: .alwaysHidden) == .hidden)
+    #expect(S.strayed(was: .hidden, now: .shown) == nil)
+    #expect(S.strayed(was: .hidden, now: .hidden) == nil)
+    #expect(S.strayed(was: nil, now: .alwaysHidden) == nil)
+    #expect(S.strayed(was: .shown, now: nil) == nil)
+  }
+
+  /// 15–26 记着的段：没记过的记下来，用户拖过才改；跑了位、还落在那儿的不算用户放的，他自己又挪到别处的照新的
+  @Test func placesOnlyChangeWhenTheUserMovedThem() {
+    typealias S = MenuBarSections
+    #expect(S.remembered(nil, now: .hidden, learning: false, strayedTo: nil) == .hidden)
+    #expect(S.remembered(.shown, now: .hidden, learning: false, strayedTo: nil) == .shown)
+    #expect(S.remembered(.shown, now: .hidden, learning: true, strayedTo: nil) == .hidden)
+    #expect(S.remembered(.shown, now: .hidden, learning: true, strayedTo: .hidden) == .shown)
+    #expect(
+      S.remembered(.shown, now: .hidden, learning: true, strayedTo: .alwaysHidden) == .hidden)
+  }
+
+  /// 从 15–26 升到 27：照那边记的位置写名单，几个图标取露得最多的那一段；认不出是谁的系统图标不管
+  @Test func placesBecomeTheListAfterUpgrading() {
+    let list = MenuBarSections.list(from: [
+      "com.tencent.xinWeChat#0": .hidden, "io.clash#0": .alwaysHidden,
+      "eu.exelban.Stats#0": .hidden, "eu.exelban.Stats#1": .shown,
+      "com.apple.menuextra.wifi": .hidden, "com.apple.menuextra.nowplaying": .hidden,
+      "com.apple.controlcenter#3": .hidden, "bad id/": .hidden,
+    ])
+    #expect(
+      list == [
+        "com.tencent.xinWeChat": .hidden, "io.clash": .alwaysHidden, "eu.exelban.Stats": .shown,
+        "com.apple.menuextra.wifi": .hidden,
+      ])
+  }
+
+  /// 27.2 刘海屏：图标顶到刘海边上就是满了，放不下的整个不见；别的屏上的、没有刘海的不算
+  @Test func fullWhenIconsReachTheNotch() {
+    let strip = CGRect(x: 0, y: 0, width: 1512, height: 38)
+    let notch = CGRect(x: 656, y: 0, width: 200, height: 38)
+    func icon(_ x: CGFloat, y: CGFloat = 7) -> CGRect {
+      CGRect(x: x, y: y, width: 30, height: 24)
+    }
+    #expect(MenuBarSections.isFull([icon(870), icon(900)], strip: strip, notches: [notch]))
+    #expect(!MenuBarSections.isFull([icon(960), icon(990)], strip: strip, notches: [notch]))
+    #expect(!MenuBarSections.isFull([icon(870, y: 907)], strip: strip, notches: [notch]))
+    #expect(!MenuBarSections.isFull([icon(870)], strip: strip, notches: []))
+    #expect(!MenuBarSections.isFull([], strip: strip, notches: [notch]))
+  }
+
+  /// 27：被系统收进「«」的都报「«」的框，叠在一起的才算；挨着的、别的屏上的不算
+  @Test func overflowedIconsShareTheIndicatorFrame() {
+    let strip = CGRect(x: 0, y: 0, width: 1000, height: 24)
+    let more = CGRect(x: 600, y: 0, width: 20, height: 24)
+    let drawn: [(pid: Int32, frame: CGRect)] = [
+      (1, more), (2, more), (3, more),
+      (4, CGRect(x: 620, y: 0, width: 30, height: 24)),
+      (5, CGRect(x: 649, y: 0, width: 30, height: 24)),
+      (6, more.offsetBy(dx: 1000, dy: 0)), (7, more.offsetBy(dx: 1000, dy: 0)),
+    ]
+    #expect(MenuBarSections.overflowed(in: drawn, strip: strip) == [1, 2, 3])
+    #expect(MenuBarSections.overflowed(in: Array(drawn[3...]), strip: strip).isEmpty)
   }
 
   // MARK: - 面板点开一个图标（2026-12-12）
@@ -1634,6 +1807,13 @@ struct MenuBarSectionsTests {
       MenuBarSections.statusWindow(
         of: 10, near: CGRect(x: 138, y: 0, width: 24, height: 37), in: windows)?.id == 2)
     #expect(MenuBarSections.statusWindow(of: 30, near: .zero, in: windows) == nil)
+    // 26 上窗口两边留白不一样宽，中心差到 8 点：只有一扇对得上时认；两扇都在附近的不猜
+    let icon = CGRect(x: 100, y: 0, width: 24, height: 37)
+    let wide = window(4, 10, x: 96, width: 48)
+    #expect(MenuBarSections.statusWindow(of: 10, near: icon, in: [wide]) == wide)
+    #expect(
+      MenuBarSections.statusWindow(of: 10, near: icon, in: [wide, window(5, 10, x: 80, width: 48)])
+        == nil)
   }
 
   @Test func dropsLeftOfTheLeftmostSpotThatClearsTheNotch() {

@@ -239,67 +239,78 @@ nonisolated enum InputDevice {
   }
 }
 
+/// CoreAudio 的一条属性监听，回调在主线程。用 C 函数那一组：闭包那一组（AudioObjectAddPropertyListenerBlock）从 Swift 摘不掉——
+/// 每次传进去都包成新的 block，系统对不上，返回成功、监听还在（2026-12-24 实测），进程列表每变一次就多挂一轮。系统在自己的线程上叫，
+/// 只带一个编号过去，回主线程再找：摘掉以后才到的那一下找不到人，不会碰到放掉的东西
+@MainActor final class AudioPropertyListener {
+  private static var live: [Int: () -> Void] = [:]
+  private static var last = 0
+  private nonisolated static let proc: AudioObjectPropertyListenerProc = { _, _, _, client in
+    let id = Int(bitPattern: client)
+    Task { @MainActor in live[id]?() }
+    return noErr
+  }
+
+  private let id: Int
+  private let object: AudioObjectID
+  private var address: AudioObjectPropertyAddress
+
+  init?(
+    _ object: AudioObjectID, _ address: AudioObjectPropertyAddress, changed: @escaping () -> Void
+  ) {
+    Self.last += 1
+    id = Self.last
+    self.object = object
+    self.address = address
+    guard
+      AudioObjectAddPropertyListener(
+        object, &self.address, Self.proc, UnsafeMutableRawPointer(bitPattern: id)) == noErr
+    else { return nil }
+    Self.live[id] = changed
+  }
+
+  func stop() {
+    Self.live[id] = nil
+    AudioObjectRemovePropertyListener(
+      object, &address, Self.proc, UnsafeMutableRawPointer(bitPattern: id))
+  }
+}
+
 /// 盯着「有没有进程开着输入」（ReminderFocus 起停，用得上时才建）：系统对象的进程列表变了、列表里哪个进程开 / 关了输入，都回调。
-/// 监听都投在主队列（回调就在主线程，同 SystemNotices 的默认输出设备）；进程列表一变，旧的那些进程上的监听摘干净、按新列表
-/// 重挂（同一个 block 挂在每个进程上）。空闲时 0 CPU，不轮询。用完要 stop()
+/// 进程列表一变，旧的那些进程上的监听摘干净、按新列表重挂。空闲时 0 CPU，不轮询。用完要 stop()
 @MainActor final class InputWatch {
   private let changed: () -> Void
-  private var listListener: AudioObjectPropertyListenerBlock?
-  private var processListener: AudioObjectPropertyListenerBlock?
-  /// processListener 现在挂在哪几个进程对象上
-  private var watched: [AudioObjectID] = []
+  private var list: AudioPropertyListener?
+  /// 现在挂着的每个进程一条
+  private var watched: [AudioPropertyListener] = []
 
   init(changed: @escaping () -> Void) {
     self.changed = changed
-    processListener = { [weak self] _, _ in
-      // 投在主队列上：回调就在主线程
-      MainActor.assumeIsolated { self?.changed() }
-    }
-    let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-      MainActor.assumeIsolated {
-        self?.follow()
-        self?.changed()
-      }
-    }
-    var address = InputDevice.processListAddress
-    if AudioObjectAddPropertyListenerBlock(
-      AudioObjectID(kAudioObjectSystemObject), &address, .main, listener) == noErr
-    {
-      listListener = listener
+    list = AudioPropertyListener(
+      AudioObjectID(kAudioObjectSystemObject), InputDevice.processListAddress
+    ) { [weak self] in
+      self?.follow()
+      self?.changed()
     }
     follow()
   }
 
   func stop() {
-    if let listListener {
-      var address = InputDevice.processListAddress
-      AudioObjectRemovePropertyListenerBlock(
-        AudioObjectID(kAudioObjectSystemObject), &address, .main, listListener)
-    }
-    listListener = nil
+    list?.stop()
+    list = nil
     detach()
-    processListener = nil
   }
 
   /// 按现在的进程列表重挂
   private func follow() {
     detach()
-    guard let processListener else { return }
-    for process in InputDevice.processes() {
-      var address = InputDevice.runningInputAddress
-      if AudioObjectAddPropertyListenerBlock(process, &address, .main, processListener) == noErr {
-        watched.append(process)
-      }
+    watched = InputDevice.processes().compactMap {
+      AudioPropertyListener($0, InputDevice.runningInputAddress) { [weak self] in self?.changed() }
     }
   }
 
   private func detach() {
-    if let processListener {
-      for process in watched {
-        var address = InputDevice.runningInputAddress
-        AudioObjectRemovePropertyListenerBlock(process, &address, .main, processListener)
-      }
-    }
+    for listener in watched { listener.stop() }
     watched = []
   }
 }

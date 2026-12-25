@@ -379,7 +379,124 @@ struct ScreenshotBatch7Tests {
       "妙控鼠标的惯性照旧缩放")
   }
 
-  // 真的滚动事件和按键走到钉图上：⌘ + 滚轮调透明度（10–100%、旁白值跟着变）；触控板两指滑（带阶段）大小不动；
+  // 拖着拨滚轮（2026-12-24）：拖动中窗口报的位置慢约 0.1 秒，缩放按指针算钉图此刻在哪；没拖着照窗口报的
+  @Test func pinFrameFollowsPointerWhileDragging() {
+    let stale = CGRect(x: 100, y: 100, width: 300, height: 200)
+    let mouse = CGPoint(x: 400, y: 260)
+    #expect(
+      PinPanel.dragged(stale, grip: CGPoint(x: 150, y: 90), mouse: mouse)
+        == CGRect(x: 250, y: 170, width: 300, height: 200))
+    #expect(PinPanel.dragged(stale, grip: nil, mouse: mouse) == stale)
+  }
+
+  // 拖边、拖角改大小（2026-12-24）：哪里算边、哪里算角，中间照旧是挪；很小的钉图中间一半还能挪
+  @Test func pinResizeHandles() {
+    let rect = CGRect(x: 0, y: 0, width: 300, height: 200)
+    func handle(_ x: CGFloat, _ y: CGFloat, in rect: CGRect = rect) -> RegionSelector.Handle? {
+      PinPanel.resizeHandle(at: CGPoint(x: x, y: y), in: rect)
+    }
+    #expect(handle(3, 100) == .left && handle(297, 100) == .right)
+    #expect(handle(150, 3) == .bottom && handle(150, 197) == .top)
+    #expect(handle(10, 10) == .bottomLeft && handle(290, 10) == .bottomRight)
+    #expect(handle(10, 190) == .topLeft && handle(290, 190) == .topRight)
+    #expect(handle(3, 20) == .left, "离角远了是边")
+    #expect(handle(9, 100) == nil && handle(150, 100) == nil && handle(15, 15) == nil)
+    let tiny = CGRect(x: 0, y: 0, width: 24, height: 24)
+    #expect(handle(12, 12, in: tiny) == nil && handle(7, 17, in: tiny) == nil)
+    #expect(handle(5, 5, in: tiny) == .bottomLeft && handle(23, 12, in: tiny) == .right)
+  }
+
+  // 拖边：对边的中点不动，倍数看拖了多远；拖角：对角不动，取对角线上离指针最近的一点；拖过了头是很小的正数
+  @Test func pinResizeKeepsTheOppositeSide() {
+    let rect = CGRect(x: 100, y: 100, width: 300, height: 200)
+    var (factor, anchor) = PinPanel.resize(.right, of: rect, to: CGPoint(x: 550, y: 999))
+    #expect(factor == 1.5 && anchor == CGPoint(x: 100, y: 200))
+    (factor, anchor) = PinPanel.resize(.bottom, of: rect, to: CGPoint(x: 0, y: 200))
+    #expect(factor == 0.5 && anchor == CGPoint(x: 250, y: 300))
+    (factor, anchor) = PinPanel.resize(.topRight, of: rect, to: CGPoint(x: 700, y: 500))
+    #expect(factor == 2 && anchor == CGPoint(x: 100, y: 100))
+    (factor, anchor) = PinPanel.resize(.bottomLeft, of: rect, to: CGPoint(x: 100, y: 100))
+    #expect(factor == 1 && anchor == CGPoint(x: 400, y: 300))
+    (factor, _) = PinPanel.resize(.topRight, of: rect, to: CGPoint(x: 0, y: 0))
+    #expect(factor > 0 && factor < 0.01)
+  }
+
+  // 真的走一遍按下 / 拖动：右边跟到指针下面、左边和宽高比不动，松手后再动不变；带阴影的窗口截图拖的是图自己的右边。
+  // 拖动时读的是真的指针：钉图横着对准它、竖着放到屏外，右边只看横坐标；指针在这一下里动了就重来
+  @Test(arguments: [false, true]) func pinResizesByDraggingAnEdge(shadowed: Bool) throws {
+    let margins = shadowed ? WindowShot.margins : NSEdgeInsets()
+    for _ in 0..<20 {
+      let mouse = NSEvent.mouseLocation
+      let board = PinBoard()
+      let edge = (mouse.x - 40).rounded()  // 图自己的右边，指针在它右边约 40 点
+      board.pin(
+        Self.image,
+        frame: CGRect(x: edge + margins.right - 400, y: -20000, width: 400, height: 300),
+        window: shadowed)
+      defer { board.closeAll() }
+      let panel = try #require(board.panels.first)
+      panel.finishPopIn()
+      let view = try #require(panel.contentView)
+      let start = panel.frame
+      func event(_ type: NSEvent.EventType) throws -> NSEvent {
+        try #require(
+          NSEvent.mouseEvent(
+            with: type, location: CGPoint(x: edge - 3 - start.minX, y: 170), modifierFlags: [],
+            timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 0,
+            clickCount: 1, pressure: 1))
+      }
+      view.mouseDown(with: try event(.leftMouseDown))
+      #expect(panel.frame == start, "按下还没动")
+      view.mouseDragged(with: try event(.leftMouseDragged))
+      let end = panel.frame
+      view.mouseUp(with: try event(.leftMouseUp))
+      guard NSEvent.mouseLocation == mouse else { continue }
+      let zoom = end.width / start.width
+      #expect(zoom > 1.05)
+      #expect(abs(end.maxX - margins.right * zoom - (mouse.x + 3)) <= 1.5, "右边跟着指针")
+      #expect(
+        abs(end.minX + margins.left * zoom - (start.minX + margins.left)) <= 1.5, "左边不动")
+      #expect(abs(end.height - start.height * zoom) <= 1.5, "不变形")
+      view.mouseDragged(with: try event(.leftMouseDragged))
+      #expect(panel.frame == end, "松手后不再跟")
+      return
+    }
+    Issue.record("指针一直在动，没量成")
+  }
+
+  // 拖着边时指针跑到图外（拖右边时上下偏出去就是）：拖着时报的离开不换光标，松手要补上，不然改大小的光标一直留着
+  @Test func pinResizeCursorGoesAwayWhenReleasedOutside() throws {
+    let board = PinBoard()
+    board.pin(Self.image, frame: CGRect(x: 0, y: -20000, width: 400, height: 300))
+    defer { board.closeAll() }
+    let panel = try #require(board.panels.first)
+    panel.finishPopIn()
+    let view = try #require(panel.contentView)
+    func event(_ type: NSEvent.EventType) throws -> NSEvent {
+      try #require(
+        NSEvent.mouseEvent(
+          with: type, location: CGPoint(x: 397, y: 150), modifierFlags: [], timestamp: 0,
+          windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+          pressure: 1))
+    }
+    let exited = try #require(
+      NSEvent.enterExitEvent(
+        with: .mouseExited, location: CGPoint(x: 397, y: 400), modifierFlags: [], timestamp: 0,
+        windowNumber: panel.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0,
+        userData: nil))
+    // 测试宿主在后台，NSCursor.current 不跟着变：看钉图自己记的「换过、还没还」
+    func shown() -> Bool? { Mirror(reflecting: view).descendant("resizeCursorShown") as? Bool }
+    view.mouseMoved(with: try event(.mouseMoved))
+    #expect(shown() == true, "在边上")
+    view.mouseDown(with: try event(.leftMouseDown))
+    view.mouseExited(with: exited)
+    #expect(shown() == true, "还拖着")
+    view.mouseUp(with: try event(.leftMouseUp))
+    #expect(shown() == false, "松手时已经在图外")
+  }
+
+  // 真的滚动事件和按键走到钉图上：⌘ + 滚轮调透明度（10–100%、旁白值跟着变）；触控板两指滑（带阶段、有发送设备）大小不动；
+  // 鼠标工具拿滚轮换出来的（带阶段、没有发送设备，2026-12-24 用户反馈）照滚轮缩放，一行 40 点和一格一样大；
   // ⌘= / ⌘⇧=（打出 +）/ 小键盘 + 放大 1.25 倍、⌘- 缩小，都以钉图中心
   @Test func pinScrollAndZoomKeys() throws {
     let board = PinBoard()
@@ -389,7 +506,10 @@ struct ScreenshotBatch7Tests {
     panel.finishPopIn()
     settle()
     let view = try #require(panel.contentView)
-    func scroll(lines: Int32 = 0, points: Int32 = 0, phase: Int64 = 0, command: Bool = false)
+    func scroll(
+      lines: Int32 = 0, points: Int32 = 0, phase: Int64 = 0, sender: Int64 = 1,
+      command: Bool = false
+    )
       throws
     {
       let event = try #require(
@@ -399,6 +519,8 @@ struct ScreenshotBatch7Tests {
       if phase != 0 {
         event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
         event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+        // 发送设备的编号（没公开的字段 87）：随便一个认不出的，不是 0 就是真的设备发的
+        event.setIntegerValueField(try #require(ScrollTap.senderField), value: sender)
       }
       if command { event.flags = .maskCommand }
       view.scrollWheel(with: try #require(NSEvent(cgEvent: event)))
@@ -418,8 +540,13 @@ struct ScreenshotBatch7Tests {
     try scroll(points: 30, phase: 1)
     try scroll(points: 30, phase: 2)
     #expect(panel.frame == start && abs(panel.opacity - 0.8) < 0.001, "触控板两指滑不缩放")
+    try scroll(points: 0, phase: 1, sender: 0)
+    try scroll(points: 40, phase: 2, sender: 0)
+    let smoothed = panel.frame.width
+    #expect(abs(smoothed - start.width * exp(0.08)) <= 1.5, "鼠标工具带阶段的滚轮照样缩放")
+    #expect(abs(panel.opacity - 0.8) < 0.001)
     try scroll(lines: 1)
-    #expect(panel.frame.width > start.width, "滚轮照旧缩放")
+    #expect(panel.frame.width > smoothed, "滚轮照旧缩放")
 
     func press(_ keyCode: Int, _ key: String, _ flags: NSEvent.ModifierFlags) throws {
       view.keyDown(

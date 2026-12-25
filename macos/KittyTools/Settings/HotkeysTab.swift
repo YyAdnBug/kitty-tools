@@ -15,6 +15,8 @@
 // 和侧栏同一套分组，一节归它原本打头那一项的功能在侧栏的组（HotKeyAction.sectionLead：片段是插件，它那一项在「剪贴板与启动器」
 // 节里，归文字与搜索）；不归哪个功能的（打开主界面）和整页的设置（输密码时加 ⌃、面板里的按键和
 // 「全部恢复默认」、鼠标按键、停用的 App）在「通用」。空了的一类不出；换一类滚回顶上。搜索、「快捷键 ›」直达时先换到那一类。
+// 「自己加的」（2026-12-24 用户「按推荐做」，PLAN §10「自己设快捷键」）：在启动器里用 ⌘K「设置快捷键…」给 App、命令、脚本、网页搜索、
+// 状态设的键，只列设过的（没设的不摆出来，免得又是一长串），能改能清；东西不在了的橙字标出来。「全部恢复默认」不清它们。
 
 import SwiftUI
 
@@ -69,8 +71,9 @@ struct HotkeysTab: View {
     /// 这一页的设置项在哪一类（搜索直达时先换过去）；不是这一页的 nil
     init?(_ item: SettingsItem) {
       switch item {
-      case .hotkeysShotTools, .hotkeysShotOutput: self = .capture
-      case .hotkeysPanels, .hotkeysBlocked, .hotkeysSecureInput, .hotkeysMouse: self = .general
+      case .hotkeysPinsClose, .hotkeysShotTools, .hotkeysShotOutput: self = .capture
+      case .hotkeysCustom, .hotkeysPanels, .hotkeysBlocked, .hotkeysSecureInput, .hotkeysMouse:
+        self = .general
       default: return nil
       }
     }
@@ -170,7 +173,9 @@ struct HotkeysTab: View {
   private func globalSection(_ section: HotKeyAction.Section) -> some View {
     Section {
       ForEach(section.actions, id: \.self) { action in
-        HotKeyRow(target: .global(action), center: center, withheld: withheld)
+        let row = HotKeyRow(target: .global(action), center: center, withheld: withheld)
+        // 用户会按自己的说法搜的动作（「取消所有钉图」）：直接落到这一行
+        if action == .pinsClose { row.settingsAnchor(.hotkeysPinsClose) } else { row }
       }
     } header: {
       Text(section.title)
@@ -208,9 +213,33 @@ struct HotkeysTab: View {
     }
   }
 
-  /// 通用那一类在打开主界面下面的几组：输密码时加 ⌃、速查表和「全部恢复默认」、鼠标按键、停用的 App
+  /// 自己加的：启动器关着时这些键都不响应，整组不列
+  @ViewBuilder private var customSection: some View {
+    if Feature.launcher.isOn {
+      // 键存在偏好里、不可观察：录上、清掉、同步落下后热键中心 reload 会把 generation 加一，跟着重列
+      let _ = center.generation
+      let rows = LauncherModel.savedCommandHotKeys().keys
+        .map { (id: $0, title: LauncherModel.commandTitle($0)) }
+        .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+      Section {
+        if rows.isEmpty {
+          Text("还没有自己加的快捷键").foregroundStyle(.secondary)
+        }
+        ForEach(rows, id: \.id) {
+          HotKeyRow(target: .command(id: $0.id, title: $0.title), center: center)
+        }
+      } header: {
+        Text("自己加的").settingsAnchor(.hotkeysCustom)
+      } footer: {
+        SectionFootnote("在启动器里选中 App、命令、网页搜索这些，按 ⌘K 选「设置快捷键…」，就会列在这里。")
+      }
+    }
+  }
+
+  /// 通用那一类在打开主界面下面的几组：自己加的、输密码时加 ⌃、速查表和「全部恢复默认」、鼠标按键、停用的 App
   private var generalSections: some View {
     LaterSections(2) {
+      customSection
       Section {
         SettingRow(
           title: "输密码时加按 ⌃", subtitle: "别的 App 在输密码时，只带 ⌥ 的快捷键加按 ⌃ 照样能用",
@@ -298,7 +327,7 @@ struct HotKeyRow: View {
   let center: HotKeyCenter
   var withheld: (HotKeyAction) -> String? = { $0.withheldNote }
   var label: LocalizedStringResource? = nil
-  @State private var message: String?
+  @State private var message: HotKeyNote?
   /// 刚按下这一行的键：底下亮一块强调色，1.2 s 淡掉（设置焕新 A7）
   @Environment(SettingsPageSession.self) private var session: SettingsPageSession?
   @State private var flashed = false
@@ -332,7 +361,8 @@ struct HotKeyRow: View {
       // 右键「在主界面显示」（issue #60；#59 以后的「拷贝网址」到时候并排放在这里）：主界面里列的动作才有。录制框自己的右键菜单
       // （恢复默认、清除）照旧，点在录制框上出它的
       .contextMenu {
-        if case .command(let id, _) = target {
+        // App、网页搜索这些不是命令，主界面放不下它们（Home.pinnedCommands）
+        if case .command(let id, _) = target, LauncherHotKeyItem(id) == nil {
           Toggle(
             "在主界面显示",
             isOn: Binding {
@@ -340,7 +370,9 @@ struct HotKeyRow: View {
             } set: {
               Home.setPinned(id, $0)
             })
-        } else if case .global(let action) = target, !Home.unlisted.contains(action) {
+        } else if case .global(let action) = target, !Home.unlisted.contains(action),
+          !Home.fixed.contains(action)
+        {
           Toggle(
             "在主界面显示",
             isOn: Binding {
@@ -357,7 +389,10 @@ struct HotKeyRow: View {
 
   private var row: some View {
     HStack(spacing: 10) {
-      if label == nil {
+      if let appIcon {
+        Image(nsImage: appIcon).resizable().frame(width: 20, height: 20)
+          .accessibilityHidden(true)
+      } else if label == nil {
         KindTile(symbol: symbol, color: color, size: 20)
           .accessibilityHidden(true)
       }
@@ -371,12 +406,7 @@ struct HotKeyRow: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         // 录制时的提示和注册不上的原因都写（录上连按两下时两样可能同时有：提醒 + 缺授权）
-        ForEach(problems, id: \.self) { problem in
-          Text(problem)
-            .font(.subheadline)
-            .foregroundStyle(Color(nsColor: .systemOrange))
-            .fixedSize(horizontal: false, vertical: true)
-        }
+        ForEach(problems, id: \.text) { HotKeyNoteText(note: $0).font(.subheadline) }
         // 连按两下缺辅助功能授权（拍板 B1）：给了之后热键中心自己重新注册，这一行跟着变
         if case .global(let action) = target, center.needsAccessibility(action) {
           Button("去授权") { Permissions.grant(.accessibility) }
@@ -401,8 +431,18 @@ struct HotKeyRow: View {
     }
   }
 
+  /// 打开 App 的那几行画它自己的图标
+  private var appIcon: NSImage? {
+    guard case .command(let id, _) = target, case .app(let bundleID)? = LauncherHotKeyItem(id)
+    else { return nil }
+    return LauncherHotKeyItem.appURL(bundleID).flatMap { LauncherIcons.icon(for: $0.path) }
+  }
+
   private var symbol: String {
-    switch target {
+    if case .command(let id, _) = target, let item = LauncherHotKeyItem(id) {
+      return item.tile.symbol
+    }
+    return switch target {
     case .global(let action): action.symbol
     case .shot(let key): key.symbol
     case .command, .gesture: "terminal.fill"
@@ -412,7 +452,10 @@ struct HotKeyRow: View {
   }
 
   private var color: Color {
-    switch target {
+    if case .command(let id, _) = target, let item = LauncherHotKeyItem(id) {
+      return item.tile.color
+    }
+    return switch target {
     case .global(let action): action.color
     case .shot: Style.Family.screenshot
     case .command, .gesture: Style.Family.command
@@ -421,17 +464,22 @@ struct HotKeyRow: View {
     }
   }
 
-  /// 先录制时的提示、再注册不上的原因、再为什么默认没占（E9），一样的只写一次
-  private var problems: [String] {
-    var failure: String?
-    var withheld: String?
-    if case .global(let action) = target {
-      failure = center.failureMessage(for: action)
-      // 键存在偏好里、不可观察：录上、清掉、导入后热键中心 reload 会把 generation 加一，跟着重算
-      _ = center.generation
-      withheld = self.withheld(action)
+  /// 先录制时的提示、再注册不上的原因、再为什么默认没占（E9）/ 东西不在了，一样的只写一次
+  private var problems: [HotKeyNote] {
+    // 键存在偏好里、不可观察：录上、清掉、导入后热键中心 reload 会把 generation 加一，跟着重算
+    _ = center.generation
+    var reasons: [String?] = []
+    switch target {
+    case .global(let action): reasons = [center.failureMessage(for: action), withheld(action)]
+    case .command(let id, _):
+      reasons = [
+        center.failureMessage(forCommand: id),
+        center.knowsCommand(id) ? nil : String(localized: "这台 Mac 上找不到它了，按了没反应，可以清掉"),
+      ]
+    default: break
     }
     var seen = Set<String>()
-    return [message, failure, withheld].compactMap(\.self).filter { seen.insert($0).inserted }
+    return ([message] + reasons.map { $0.map { HotKeyNote(text: $0) } })
+      .compactMap(\.self).filter { seen.insert($0.text).inserted }
   }
 }

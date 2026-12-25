@@ -751,6 +751,27 @@ struct SelectionInteractionTests {
     }
   }
 
+  // 「长截图」的快捷键（2026-12-24）：框完松手、单击选中就转长截图，不用再按 S；太矮的留在调整里提示
+  @Test func autoScrollStartsWhenTheRegionIsPicked() async {
+    let window = CGRect(x: 100, y: 100, width: 600, height: 500)
+    let session = SelectionSession(mode: .capture)
+    session.autoScrolls = true
+    var h = Harness(windows: [window], session: session)
+    #expect(h.view.accessibilityHelp()?.contains("拖动框选要滚动截取的区域") == true)
+    let outcome = await h.outcome { h.click(CGPoint(x: 200, y: 312)) }
+    guard case .scroll(let region)? = outcome else {
+      Issue.record("没有转长截图：\(String(describing: outcome))")
+      return
+    }
+    #expect(region.size == window.size)
+
+    let short = SelectionSession(mode: .capture)
+    short.autoScrolls = true
+    h = Harness(windows: [window], session: short)
+    h.drag(CGPoint(x: 150, y: 200), CGPoint(x: 400, y: 220))
+    #expect(h.view.selection?.height == 20 && h.view.isAdjusting)
+  }
+
   // 问超时的 App 这次框选不再问、只认窗口；本 App 自己的窗口不问；不认元素时提示照旧
   @Test func silentAppsAndOwnWindowsStayWindowOnly() {
     let window = CGRect(x: 100, y: 100, width: 600, height: 500)

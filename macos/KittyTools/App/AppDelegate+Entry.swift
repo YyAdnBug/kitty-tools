@@ -233,9 +233,9 @@ extension AppDelegate {
     run(MenuExtra(rawValue: id) ?? .settings)
   }
 
-  /// 菜单栏里不对应全局热键的项：菜单栏、启动器、主界面（钉图两项、设置、退出）、主菜单（设置…、快捷键速查表）同一个分发
+  /// 菜单栏里不对应全局热键的项：菜单栏、启动器、主界面（设置、退出）、主菜单（设置…、快捷键速查表）同一个分发
   func run(_ extra: MenuExtra) {
-    // 归关着的功能的那几项（暂停记录、复制即译、钉图）：同 run(action) 的兜底
+    // 归关着的功能的那几项（暂停记录、复制即译）：同 run(action) 的兜底
     if let feature = extra.section?.feature, !feature.isOn { return }
     Log.app.info("菜单 \(extra.rawValue)")
     switch extra {
@@ -243,8 +243,6 @@ extension AppDelegate {
     case .skipNextCopy: toggleSkipNextCopy()
     case .copyToTranslate: toggleCopyToTranslate()
     case .stopPasteQueue: stopPasteQueue(.stopped)
-    case .pinsToggle: pins.toggleHidden()
-    case .pinsClose: closeAllPins()
     case .settings: showSettings()
     case .shortcuts:
       showSettings()
@@ -311,11 +309,15 @@ extension AppDelegate {
     case .screenshot: screenshot()
     case .screenshotLastRegion: screenshot(repeatingLastRegion: true)
     case .delayedScreenshot: delayedScreenshot()
+    case .scrollScreenshot: scrollScreenshot()
     case .recognizeText: recognizeText()
+    case .pickColor: pickColor()
     case .screenRecord: screenRecord()
     case .audioRecord: audioRecord()
     case .recordPause: toggleRecordingPause()
     case .pinClipboard: pinClipboard()
+    case .pinsToggle: togglePins()
+    case .pinsClose: closeAllPins()
     case .shotHistory: showShotHistory()
     case .clothesline: toggleClothesline()
     case .statusScreen: pickStatus()
@@ -523,11 +525,27 @@ extension AppDelegate {
       actions: [.init("撤销") { [unowned self] in toggleCopyToTranslate() }])
   }
 
-  /// 关闭全部钉图（菜单栏、启动器）：关了就回不来，隐藏着时屏幕上什么也看不到，用刘海说
+  /// 关闭全部钉图（快捷键、菜单栏、启动器、主界面）：岛上说一声、带「撤销」原样放回（按错了的，截的图可能哪儿都没存）
   private func closeAllPins() {
-    let count = pins.panels.count
-    pins.closeAll()
-    island.show("已关闭全部钉图", detail: "\(count) 张", tone: .info, symbol: "pin.slash")
+    if pins.panels.isEmpty { showNoPins() } else { showClosedPins(pins.closeAll()) }
+  }
+
+  /// 隐藏 / 显示全部钉图：看得见变化，不弹岛
+  private func togglePins() {
+    if pins.panels.isEmpty { showNoPins() } else { pins.toggleHidden() }
+  }
+
+  private func showClosedPins(_ closed: PinBoard.Closed) {
+    island.show(
+      "已关闭全部钉图", detail: "\(closed.panels.count) 张", tone: .info, symbol: "pin.slash",
+      actions: [.init("撤销") { [unowned self] in pins.restore(closed) }])
+  }
+
+  /// 一张钉图都没有时按了快捷键：说一声，不然像没反应。刚关掉、还能撤销的（连按了两下），把那条提示再给一遍
+  private func showNoPins() {
+    if let closed = pins.closed { return showClosedPins(closed) }
+    island.show(
+      "屏幕上没有钉图", detail: "截图时点工具栏上的「钉到屏幕」", tone: .info, symbol: "info.circle.fill")
   }
 
   /// 钉住剪贴板里的图（第二轮体检 F1；快捷键默认不设、菜单栏、启动器）：剪贴板面板「钉到屏幕」的一步版，钉在鼠标所在屏

@@ -10,6 +10,7 @@ extension LauncherModel {
   func handleCommand(_ selector: Selector) -> Bool {
     if showsActions { return handleMenuCommand(selector) }
     if review != nil { return handleReviewCommand(selector) }
+    if hotKeyEdit != nil { return handleHotKeyCommand(selector) }
     if output != nil { return handleOutputCommand(selector) }
     switch selector {
     case #selector(NSResponder.moveUp(_:)): move(by: -1)
@@ -93,6 +94,21 @@ extension LauncherModel {
     return true
   }
 
+  /// 录快捷键那一页（正录着时按键都归录制框，到不了这里）：Esc、↩ 回结果列表，打字照常（同样会回到结果）
+  private func handleHotKeyCommand(_ selector: Selector) -> Bool {
+    switch selector {
+    case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.cancelOperation(_:)):
+      if !Style.isKeyRepeat { closeHotKeyEdit() }
+    case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)),
+      #selector(NSResponder.insertTab(_:)),
+      #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)),
+      #selector(NSResponder.insertLineBreak(_:)):
+      break
+    default: return false
+    }
+    return true
+  }
+
   /// 全文输出那一页：↩ 粘贴、Esc 返回（还在跑就停掉），↑↓ / PageUp / PageDown 滚正文，打字照常（会回到结果）
   private func handleOutputCommand(_ selector: Selector) -> Bool {
     switch selector {
@@ -146,8 +162,8 @@ extension LauncherModel {
     let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
     // 字母、标点按打出来的字认（E2）
     let key = event.typedKeyCode
-    // 看脚本全文那一页：⌘1–9、⌘Y、⌘D 这些对着藏在后面的行的键都不做，编辑搜索框的（剪切、复制、粘贴、全选、撤销）照常
-    if review != nil {
+    // 看脚本全文、录快捷键那一页：⌘1–9、⌘Y、⌘D 这些对着藏在后面的行的键都不做，编辑搜索框的（剪切、复制、粘贴、全选、撤销）照常
+    if review != nil || hotKeyEdit != nil {
       let editing = [kVK_ANSI_X, kVK_ANSI_C, kVK_ANSI_V, kVK_ANSI_A, kVK_ANSI_Z]
       return !(modifiers == .command && editing.contains(key))
         && !(modifiers == [.command, .shift] && key == kVK_ANSI_Z)

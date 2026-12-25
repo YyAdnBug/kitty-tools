@@ -54,7 +54,7 @@
 | Security `SecItem*` | — | API Key 存钥匙串 |
 | Foundation `URLSession.download`、`Process`（调系统的 `/usr/bin/ditto`、`/usr/bin/codesign`、`/bin/chmod`；启动器 kill / port 列进程的 `/bin/ps`、`/usr/sbin/lsof`；浏览历史 / Firefox 书签的 `/usr/bin/sqlite3 -readonly -json -init /dev/null`；共用 `Shell/Subprocess.swift`，要的输出写临时文件） | — | 应用内更新：下载更新包、解包、验签（D8）；kill 列后台进程和监听端口（体检 D12）、port 列在监听的端口和进程的工作目录（2026-10-08）；导出各家浏览器的浏览历史和 Firefox 书签（体检 D8、第 12 批） |
 | 启动台触控板捏合（第八族，2026-10-18）：运行时 `dlopen` / `dlsym` 系统私有 `MultitouchSupport.framework`（不链接、不写进工程设置；找不到符号 / 设备就退回，别的入口照常），只用 `MTDeviceCreateList` / `MTRegisterContactFrameCallback` / `MTUnregisterContactFrameCallback` / `MTDeviceStart` / `MTDeviceStop` / `MTDeviceGetSensorSurfaceDimensions`（没有就不按尺寸筛），插拔听 IOKit 的 `AppleMultitouchDevice` 服务通知（2026-11-28 起在 `Shell/Touchpad.swift`）；触控板手势边缘滑动的「强劲」触感另取 `MTDeviceGetDeviceID` / `MTActuatorCreateFromDeviceID` / `MTActuatorOpen` / `MTActuatorClose` / `MTActuatorActuate`（2026-11-30，用户同意；缺一个就退回系统的触感）；**不是依赖**，跑起来才加载 | 10.x | 触控板捏合打开 / 收起启动台；触控板手势的强触感 |
-| 程序坞预览（第九族，2026-10-22，§10「程序坞预览」）：运行时 `dlopen` / `dlsym` 系统私有 `SkyLight.framework` 的 `_SLPSSetFrontProcessWithOptions` / `SLPSPostEventRecordTo`、CoreGraphics 没公开的 `CGSMainConnectionID` / `CGSHWCaptureWindowList` / `CGSCopySpacesForWindows`、ApplicationServices 的 `_AXUIElementGetWindow` 和已废弃的 `GetProcessForPID`、SkyLight 的 `CGSSetSymbolicHotKeyEnabled`（窗口切换器换掉系统 ⌘Tab，2026-12-14）（不链接、不写进工程设置；取不到就退回公开做法，全在 `DockPreview/WindowServer.swift`）；**不是依赖**，跑起来才加载 | 10.x | 窗口编号、截别的桌面上的窗口、查窗口在哪个桌面、按编号切窗口并当 key |
+| 程序坞预览（第九族，2026-10-22，§10「程序坞预览」）：运行时 `dlopen` / `dlsym` 系统私有 `SkyLight.framework` 的 `_SLPSSetFrontProcessWithOptions` / `SLPSPostEventRecordTo`、CoreGraphics 没公开的 `CGSMainConnectionID` / `CGSHWCaptureWindowList` / `CGSCopySpacesForWindows`、ApplicationServices 的 `_AXUIElementGetWindow` 和已废弃的 `GetProcessForPID`、SkyLight 的 `CGSSetSymbolicHotKeyEnabled`（窗口切换器换掉系统 ⌘Tab，2026-12-14）、CoreGraphics 的 `CGSSetConnectionProperty`（钉图边上换光标，2026-12-25）（不链接、不写进工程设置；取不到就退回公开做法，全在 `DockPreview/WindowServer.swift`）；**不是依赖**，跑起来才加载 | 10.x | 窗口编号、截别的桌面上的窗口、查窗口在哪个桌面、按编号切窗口并当 key |
 | 睡眠关蓝牙（插件，2026-11-17，§10「睡眠关蓝牙」，只在 `BluetoothSnooze/BluetoothSnooze.swift`）：运行时 `dlopen` / `dlsym` 系统私有 `IOBluetooth.framework` 的 `IOBluetoothPreferenceGetControllerPowerState` / `IOBluetoothPreferenceSetControllerPowerState`（Bluesnooze、blueutil 用的同一对；不链接，取不到就没有这个插件）；公开的 IOBluetooth `IOBluetoothDevice.pairedDevices()` / `isConnected()` / `openConnection(_:)`（醒来把睡前连着的设备连回来，2026-12-17 C2；要先有蓝牙授权）；CoreBluetooth `CBManager.authorization`、`CBCentralManager`（只为看 / 弹蓝牙授权，不扫设备）；IOKit `IORegistryEntryCreateCFProperty`（IOPMrootDomain 的 `AppleClamshellState`）；CoreGraphics `CGGetOnlineDisplayList` / `CGDisplayIsBuiltin` | 10.x / 10.15 / 10.x / 10.x | 睡眠时关蓝牙、醒来打开；有没有盖子、合没合、接没接外接显示器 |
 | FinderSync：`FIFinderSync`、`FIFinderSyncController`（访达扩展 target `KittyToolsFinder`；App 里只用 `isExtensionEnabled` / `showExtensionManagementInterface()`） | 10.10 / 10.14 | 访达右键（第十一族，2026-11-08，§10「访达右键」）：访达右键菜单第一层的「新建文件」「拷贝路径」「在“X”中打开」 |
 | 启动器「ip」（2026-10-28）：Darwin `getifaddrs`；SystemConfiguration `SCDynamicStoreCopyValue`（`State:/Network/Global/IPv4` 的 PrimaryInterface）、`SCNetworkInterfaceCopyAll` / `SCNetworkInterfaceGetLocalizedDisplayName`；`URLSession` 问两家外网地址查询服务（`myip.ipip.net/s`、`api.ipify.org`，只在输了 ip 停 0.3 s 后问） | 10.x | 本机的局域网 / 内网地址和网卡名，外网地址（开着代理时国内、国外看到的常不一样，两家都问） |
@@ -5033,7 +5033,7 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
     **没真机验**（开发机是 27，分隔线在 27 上不生效），HANDTEST 6f′。（同日下午用户录屏：四次换排都一趟挪成。）
     ⑪‴ **换排时菜单栏不抖**（同日用户录屏「拖动图标上面会抖几下」「主要是状态栏那个区域」）：逐帧看不是来回重试，是每次必经的三步——
     线缩回（收着的整段一帧里露出来，左边的全往左跳）、⌘-拖（旁边的滑着让位约半秒）、线撑开（又一帧跳回来），约 0.7 秒。
-    挪之前截下菜单栏这一条原样盖住（`MenuBarCurtain.swift`），全在底下做完再淡到新样子；挪的办法一点没动。本机 27 实测截图加盖上 45 ms，
+    挪之前截下菜单栏这一条原样盖住（`MenuBarCurtain.swift`），全在底下做完再换成新样子；挪的办法一点没动。（2026-12-24 起收着时根本不展开，盖住只剩没挪成时的退路，⑮。）本机 27 实测截图加盖上 45 ms，
     底下放一块红的看不见，没多出录屏标记（26 上会不会没验）。没有「屏幕录制」授权、截不到时不盖，照旧看得见；最多盖 3 秒；只有
     收着时换排才盖。没选「收着不露、直接往屏幕外拖」：26 上从屏幕外拖出来的（面板点开）还没一次验成，不拿已经好使的去换。
     录屏的点按圈不画 `MenuBarItems.eventMark` 的点击（自己发的，不是用户按的）。HANDTEST 6f″。
@@ -5150,8 +5150,73 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
         音量亮度键那两条原来没听授权变化，补上（同 SmoothScroll：分布式通知、等一秒重建）；别的几条本来就听着。
       - 说明文字：27 上不能单独收的系统图标其实收着时会一起藏（原来写「一直显示」）；白名单下快捷键打不开通知中心 / 控制中心、iPhone 来电可能只响铃（Thaw #1987）；
         27.3 起那一栏叫「系统与App保护覆盖」（`Permissions.accessibilityPath`）。
-      - **没做、等用户定**：Docker、1Password 这类不记位置的 App 重开后跑到最左边（Ice #344，15–26；有了 ⑬ 之后仍只是照位置认段）；展开后「点别处时收回」；接着外接屏时不收；
-        27 上标出哪些图标放不下；悬停展开的离开一秒就收。**验不了**：27.3 的「有限授权」查询（本机不管问谁都答有）。
+      - 当时等用户定的几条在 ⑮ 做了。**验不了**：27.3 的「有限授权」查询（本机不管问谁都答有）。
+    ⑮ **换排不再展开 + 六个同类工具全量过一遍 + 八条对标建议**（2026-12-24，`claude/menubar-benchmark`；用户两段录屏「拖动 WiFi、电池、输入法的时候，
+      顶部的状态栏会闪几下」、刘海屏上从「始终隐藏」拖到「收起」报「挪不动」，「我一测试就会出现一些问题，希望你多看一下他们的 PR」「对标建议全部按推荐做」）：
+      - **闪的来由**：盖上去的那张图用 ScreenCaptureKit 截的，不带下面窗口的阴影，26 / 27 的透明菜单栏盖上、撤掉各亮暗一次（本机量：真的 63–66、
+        截的 194；`SCScreenshotManager.captureImage(in:)` 带阴影，逐像素一样，32 ms，要 15.2）；拖着的图标比盖子高一层，露一帧；淡出时新旧叠着。
+        三处都改了，但**根子是不该展开**：
+      - **刘海屏挪不动的来由**：全露出来以后图标太多，两条线挤到刘海后面，落点在刘海里系统不认；指针一次次伸进刘海，音乐岛跟着弹；没挪成的那次
+        松手落在图标上成了点它一下，App 自己的窗口就开了（Thaw #1074、#1035、#1102）。
+      - **改成就着收着的样子挪**（`relocate`，照 Thaw #1162 的结论：别为了挪它展开，趁它停在屏幕外时挪，落点在按下之前就定好）：收着时两条线和收起的
+        图标都在屏幕外，在那边拖完，菜单栏上只有它一个动。露着、线又在刘海后面的先收起再挪。没挪成才退回老办法（盖住、全露出来再挪）。竖线自己
+        挤到刘海后面、要拖进「一直显示」时，落在刘海右边放得下的第一个图标左边；没有这样的地方就说「菜单栏放不下了」，不试。26 起不再先 ⌘-点叫醒，
+        没成的松手点挪到图标右沿外一点。
+      - **读了什么**：Thaw 1906 条（1118 个 PR）、Ice 954、Hidden Bar 642、Dozer 208、dimble 204、CapyBar 18，去掉翻译 / 构建 / 文档约 3280 条。没有一家有
+        「在设置里换排时菜单栏闪」这条。每条都对着自家代码核过，查实的修了：
+        - CoreAudio 的闭包监听从 Swift 摘不掉（返回成功、照样来，独立小程序实测），进程列表每变一次多挂一轮：换成 C 函数那一组（`AudioPropertyListener`）。
+        - 录制的停止项、没刘海时的活动是另起的状态栏项，15–26 上新建的排最左、收着时跟着没了：同小箭头，先写好最右的位置（`rightmostItem`）。
+        - 新 App 的图标落在「始终隐藏」里时没露过一下；一分钟里重启到第四次的、又多起一个进程的小助手，不再为它露（dimble #12）。
+        - 调度中心里指针推到顶上不算悬停（只认得出 27 的）；熄屏回来系统开关重拨一次（dimble #212）；15–26 收着时时钟不显示日期，说明里写怎么设（Hidden Bar #207）。
+      - **八条建议**：① 15–26 重开后跑到左边那几段的挪回原来那段（`menuBarTidyPlaces` 记每个图标原来在哪段：第一次见到、用户自己换了段才写；
+        `returnStrays` 等手停 2 秒、菜单栏上什么都没开着再挪，挪不成不说、下次再试；Kitty 没开时跑位的分不清，不管）；② 「点别处时」收回
+        （`rehideOnClick` = −1，露着时才挂只听的鼠标监听）；③ 「接着外接屏时不收起」（默认关，本机不同步；自己收起的照收，到下次接上为止）；④ 27 上列出
+        被系统收进「«」的（图标报的都是「«」的框，叠在一起的就是，`overflowed`）；⑤ 悬停露出来的离开满 1 秒就收（滚动露出来的照旧）；⑥ 没有收起的
+        图标时点小箭头说一声、给「去设置」（15–26 照窗口判断，辅助功能读不到的也算）；⑦ 演示模式没挑 App 时藏全部第三方（15–26 是收起的都不露；截图、
+        投屏自动开的不算，不然每次截图菜单栏空一下），自己打开时 Kitty 图标右下角一个小圆点；⑧ 27 上 ⌘ 拖换了段，岛上能撤销。
+      - 先后顺序：外接屏、点别处、悬停三样加进 ⑬ 那种模型重跑（15–26 的点小箭头、菜单、悬停、⌘ 拖、条件、外接屏、演示模式、切 App、刚打开的 App、
+        挪图标分两步，三种自动收回各走完，约六千三百个状态）：挑出「条件撑着时拔掉外接屏连条件要的也收了」「接着外接屏 ⌘ 拖完停在收起」「点别处收回时赶上刚
+        ⌘ 拖过就停在展开」三种，修完没有停错的。切换 App、点别处、拔掉外接屏都走 `collapseSoon`。脚本仍没进仓库。
+      - **没真机验**（开发机是 27.3，15–26 那条路在这里跑不起来）：换排、刘海屏、跑位挪回、外接屏都要在 26 那台走，HANDTEST「换排不再展开」。
+      - **没做**（同类工具里要得多的，等用户定）：15–26 新图标放哪段；放不下时用收起的换掉露着的；单个图标的快捷键；图标变了时露一下；菜单栏上的间隔和分组。
+
+    ⑯ **收起里有的图标要过一会儿才出现**（2026-12-24 用户转的反馈，「比如 cc-switch、magpie」；同一个分支）：
+      - **来由（27）**：收着时才打开的 App，这次开机以后图标从没露过面，系统就不建它，辅助功能一直答「没有图标」（27.3 用小程序实测；露过一次的
+        收着也答得上来，微信、UU 远程就是；dimble #190、Hidden Bar #618 同一件事）。「收起」的打开时露 8 秒，碰巧就建好了；「始终隐藏」的、Kitty
+        刚起来半分钟里的、关了「刚打开的 App 先露 8 秒」的从不放行，要等哪天全露出来一次才读得到。
+      - **改法**：`MenuBarItems.recover` 加 `parked`：名单里记着收起、此刻没放行、又没读到过的，照名单补一格；点它时本来就先放出来，系统这时才建。
+        不为了让系统建它而先露一下（「始终隐藏」的不该闪）。放出来等了两秒还是没有的，是它自己关了图标：拿掉、岛上说一声（`iconless`，记到那个进程退出）。
+      - 忙着没答上来、上一次又没有它的，原来要等下次开面板才重读：`askAgain` 单独再问（同刚打开的 App 那几次）。15–26 上还没摆上菜单栏的，先照记住的
+        那一段列着（`places`）。
+      - 没真机走：补的那一格点开（HANDTEST 第 16、17 步）；15–26 的两条。
+
+    ⑰ **又查了一遍**（2026-12-24 夜到 12-25，同一个分支；用户「你再检查一下有没有其他的 issues、PR 的 bug」「仔细一点，多检查，多找，多对比」）：
+      - **读了什么**：前面六家近期的和没细看的约 1400 条，加上新找到的 12 个项目 517 条（SaneBar 181、Icey 127、pelmet 56、disbar 50、Cabinet 31、
+        SmartHiddenBar 24、YoungBar 11、BarBar 11、ellipsis 9、ShelterBar 7、NoahSmo HiddenBar 7、HiddenBarIcons 3），每条都给了结论。改完由没参与的
+        分两次通读改动挑错，成立的都改了。
+      - **15–26 重开后一直显示的跑进收起**（Icey #20、Ice #769 / #702 / #732）：系统只在用户拖分隔线自己时才更新替它存的位置，别的图标挪进挪出之后
+        旧值就不对了（别家 26.5 上存着 524、实际 616），我们退出时又把旧值原样写回。改成写**实际在哪**：`MenuBarDividers.measure` 每次重读、每半分钟、
+        退出时各量一次（`MenuBarSections.linePositions`，双线扣掉被竖线推走的那一截），`remove()` 写回，Kitty 图标一起写。注销时 App 一个个退、图标都在往右挪：
+        刚有 App 退出的十秒里不量，用之前量的。退出时日志写「停下：」一行，实际和存着的都有。
+      - **跑位**：登录时比 Kitty 先起来的、没重开只拆了重建图标的也挪回（`noticeStrays`，窗口编号是新的、又比记着的靠左才算；一次超过三个不动）；
+        用户正 ⌘ 拖着、刚松手还没重记的不算跑位（`dragging`）；按在自家分隔线、小箭头上的 ⌘ 拖也认得出松手（`MenuBarReveal.followRelease`）。
+        系统图标的位置按辅助功能标识记，不按第几个；同名的不记。
+      - **Kitty 图标藏起来再露出来**（SaneBar #12）：系统把它的位置也删了，露出来排到最左、竖线跟着它跑。`StatusItem.applyPrefs` 藏之前记下、藏完写回。
+      - **几块屏并排**（SaneBar #11、#18、#136）：刚睡醒、刚点进另一块屏时同一排的两样会报着不同屏上的位置，比横坐标会以为线跑到了小箭头右边。
+        `MenuBarSections.isElsewhere`：不同屏的不比，线撑开着、被推进左边那块屏坐标里的照样算——线一缩回看出是报错了屏的，先一直露着等它报对
+        （`behindTicks`），不然撑开又像挡着，几秒闪一轮。线真跑到右边也等满 8 秒才重摆。
+      - **26 升 27**（Ice #1006）：名单是空的，照 15–26 记着的段写一份（`MenuBarSections.list`），没记过的再按 Kitty 图标左右排一次。
+      - **27 收着时打开常显的 App 没图标**：两家说法不一样——dimble #190 / #204 要整个放开一下，SmartHiddenBar #15 / #22 说先放行就行。两样都做：白名单里
+        带上名单中常显、没在跑的（`plan` 的 `ahead`）；6 秒后还没有的整个放开一下（`letBuild`，6 秒、14 秒各一次，放开了也没有的这次运行里不再试）。
+        只是有 App 退了就不换名单（`covers`；ellipsis #8 换得太勤时点图标没反应）。
+      - **系统开关**：同一个 App 一条开、一条关时图标还露着，也要关（disbar #47）；解锁后系统自己摆回来的那几个单独打开再关一次（disbar #39、#41）；
+        刚登录两分钟里系统不认先不换方式（disbar #5）；重新打开的 5 秒后再看一遍（CapyBar #23）。
+      - 小的：27 睡醒后同一下点击送来两次只认一次（ellipsis #3、#6）；27 的提示文字不随收起展开变（变了会粘在屏幕上，SmartHiddenBar #19）；悬停刚展开 0.4 秒内的
+        点击不收回（YoungBar #6）；图标上盖着别的窗口时改用辅助功能按（pelmet #43）；没刘海的屏满了、展开没地方画时改开面板（SaneBar #103）；
+        自动隐藏的菜单栏，指针停在顶上等它滑出来（Thaw #1673）；27 上点另一块屏那份图标，菜单和面板开在那块屏（Thaw #1137）；锁屏时不拖着还图标。
+      - **没做**：桌面空间多、每个空间一条菜单栏时窗口列表要合起来看（Thaw #1931、#1949）；同一个 bundle 两个进程都有图标（Thaw #1994）；从右往左的语言；
+        26 上藏了「声音」后调音量的浮层不出来（Ice #701、#719，系统自己的）。
+      - **没真机验**：上面 15–26 的全部、27 的睡醒和解锁。HANDTEST「又对着 18 个同类工具查了一遍」，第 1 步最要紧。
 
 ### 截图里的图上选字和翻译方式（2026-12-16，下一版）
 
@@ -5317,6 +5382,41 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
 - **单独**：C1 启动器直接搜到「你抓住过的」（剪贴板 / 截图里的字 / 便签，最多三条、
   满两字才出、能关），单独立项，先出样子和速度实测。
 - 不动：弹簧动效、截图飞入、晾衣绳、刘海岛、截图工具栏的分组。不做：主题皮肤、更多动效、新插件。
+
+### 关闭全部钉图的快捷键（2026-12-24，0.12.0，分支 `pins-close-hotkey-wip`）
+
+用户「一键快捷键取消所有钉图，加一下这个功能」。原来「关闭全部钉图」「隐藏 / 显示全部钉图」只是菜单项（菜单栏、启动器、主界面），没有快捷键。
+
+- 两项都改成全局动作（`HotKeyAction.pinsClose` / `pinsToggle`，追加在枚举末尾，归截图），快捷键页、速查表、触控板手势、鼠标按键、
+  「在这些 App 里停用」、导出和同步跟着都有。启动器里的 id 沿用 `pins-toggle` / `pins-close`（使用记录不丢）。
+- **默认不设键**：低频、会关东西，老用户也不该突然多一个这样的键（同钉住剪贴板内容、录音、晾衣绳）。
+- **关闭全部能撤销**：岛上「已关闭全部钉图 · N 张」带「撤销」（6 秒，指针停在上面不走表），放回来的是原来那几扇窗口，位置、大小、透明度、
+  认出来的字、谁压着谁都在。图只多留到提示收起，峰值不涨。单独关一张（双击、Esc、×）照旧不带撤销。
+- 一张都没有：岛上「屏幕上没有钉图」；刚关掉、还能撤销时再按一下，给的还是带「撤销」的那条。藏着时按关闭：照样关，撤销后露出来。
+- 设置里搜「取消钉图」「取消所有钉图」「关闭钉图」「一键关闭钉图」直接落到快捷键页那一行（`SettingsItem.hotkeysPinsClose`）。
+
+### 自己设快捷键（2026-12-24，分支 `pins-close-hotkey-wip`）
+
+用户「还有一些其他的操作，可能用户也想设快捷键，但是现在我们没有给入口」「能不能把这个选择权交给用户……放得太开的话，好像又不太好」；调研后
+给的推荐范围，用户「按推荐做」。
+
+**一句话**：启动器里搜得到的固定东西都能就地设一个键；默认一个都不带，设过的才列出来。
+
+- 调研（高星开源应用的实现和 issue / PR）：Vicinae 每条命令可设键、后来又在根搜索里加了就地设键（PR #1762）；ShareX 约 85 种动作，默认只带 5 个键；
+  Rectangle、AltTab 的作者有意收着。踩过的坑：列表一长就乱（OBS #2133）、撞键不说和谁撞（PowerToys #44416）、目标没了还占着键又不能覆盖
+  （Vicinae #2129）。Raycast 撞键可以「覆盖」，主热键除外。
+- **就地设**：启动器里选中一项，⌘K 或右键「设置快捷键…」，列表换成那一行 + 录制框，一出来就开始录（`LauncherHotKeyPage`）。能设的
+  （`LauncherModel.hotKeyTarget`）：App、命令、脚本、快捷指令、网页搜索和快捷链接、内置动作、状态屏的一个状态。有全局动作的
+  （截图、翻译…）设的就是那个全局快捷键，别的存进原来「命令和别名」那段 JSON（`Prefs.launcherCommandHotKeys`），编号多四种前缀
+  `app:` `web:` `action:` `shortcut:`（`LauncherHotKeyItem`，**发布后别改**）。旧版本读到不认识的前缀不注册、原样留着；导出、同步不用另外接。
+- **按下**：App、快捷链接直接打开；网页搜索打开启动器、填好「关键词 空格」；内置动作、状态、快捷指令直接做。功能关着、东西不在了的不注册。
+- **补的动作**：长截图、取色（`HotKeyAction.scrollScreenshot` / `pickColor`，追加在枚举末尾，默认不设键，主界面不列）。长截图和截图同一个框选，
+  框完松手或单击选中就转过去；太矮的照旧提示、留在调整里。取色用系统的 `NSColorSampler`，不要屏幕录制授权。暂停记录剪贴板、忽略下一次复制、
+  复制即译本来就搜得到，不另加动作。
+- **快捷键页「自己加的」**（通用那一类最上面）：只列设过的，能改能清；东西不在了的橙字标出来。「全部恢复默认」不清它们。
+- **撞键能换**（`HotKeyNote.reassign`）：说清和谁重复，给「改给这个」（录着时按 ↩ 也行）：清掉对方的、存成这一个的，设置里各处的录制框都有。
+  启动器自己的键不给换：换走了就没有键能打开它。各 App 通用的编辑键照旧拒。
+- **不做**：会消失的东西（一条剪贴板记录、一个文件、一扇窗口）、书签、面板和工具栏里的小按钮。
 
 ## 11½. Whisker 设计语言改造（2026-09-25 起）
 

@@ -39,6 +39,8 @@ struct FeatureTests {
     }
     #expect(HotKeyAction.screenshotTranslate.feature == .translate)
     #expect(HotKeyAction.pinClipboard.feature == .screenshot)
+    #expect(HotKeyAction.pinsClose.feature == .screenshot)
+    #expect(HotKeyAction.pinsToggle.feature == .screenshot)
     #expect(HotKeyAction.audioRecord.feature == .record)
     #expect(HotKeyAction.island.feature == .island)
     #expect(HotKeyAction.reminderNew.feature == .reminders)
@@ -46,7 +48,6 @@ struct FeatureTests {
     // 菜单栏的非热键项跟着它那一节的动作走
     #expect(MenuExtra.pauseClipboard.section?.feature == .clipboard)
     #expect(MenuExtra.copyToTranslate.section?.feature == .translate)
-    #expect(MenuExtra.pinsClose.section?.feature == .screenshot)
     #expect(MenuExtra.quit.section == nil)
   }
 

@@ -427,7 +427,11 @@ enum HotKeyAction: String, CaseIterable {
     layoutLeftHalf, layoutRightHalf, layoutTopHalf, layoutBottomHalf, layoutTopLeft,
     layoutTopRight, layoutBottomLeft, layoutBottomRight, layoutFirstThird, layoutCenterThird,
     layoutLastThird, layoutFirstTwoThirds, layoutLastTwoThirds, layoutMaximize,
-    layoutAlmostMaximize, layoutCenter, layoutRestore, layoutPreviousDisplay, layoutNextDisplay
+    layoutAlmostMaximize, layoutCenter, layoutRestore, layoutPreviousDisplay, layoutNextDisplay,
+    // 钉图两项（2026-12-24 用户：一键快捷键取消所有钉图；原来只是菜单项 MenuExtra）
+    pinsToggle, pinsClose,
+    // 长截图、取色（2026-12-24「自己设快捷键」）：原来只能进了截图再按 S / C
+    scrollScreenshot, pickColor
 
   var title: String { String(localized: titleResource) }
 
@@ -452,6 +456,10 @@ enum HotKeyAction: String, CaseIterable {
     case .audioRecord: "录音"
     case .recordPause: "暂停 / 继续录制"
     case .pinClipboard: "钉住剪贴板内容"
+    case .pinsToggle: "隐藏 / 显示全部钉图"
+    case .pinsClose: "关闭全部钉图"
+    case .scrollScreenshot: "长截图"
+    case .pickColor: "取色"
     case .shotHistory: "截图历史"
     case .clothesline: "晾衣绳"
     case .statusScreen: "状态屏"
@@ -508,11 +516,13 @@ enum HotKeyAction: String, CaseIterable {
 
   /// 菜单栏、启动器里的标题：recording 是这一项正在录（录屏 / 录音录着时叫「停止录屏」/「停止录音」，再按一次快捷键也是停止；
   /// 录音控制条待录时不算在录，仍叫「录音」，点它 / 再按一次是开始）。保持唤醒手动开着一段时也算（再按一次是停止）。
-  /// 暂停 / 继续录制（issue #48，只在录着时列）：recording 是那一段暂停着——叫「继续录制」，否则「暂停录制」
+  /// 暂停 / 继续录制（issue #48，只在录着时列）：recording 是那一段暂停着——叫「继续录制」，否则「暂停录制」。
+  /// 隐藏 / 显示全部钉图（只在有钉图时列）：recording 是藏着——叫「显示全部钉图」，否则「隐藏全部钉图」
   func title(recording: Bool) -> String { String(localized: titleResource(recording: recording)) }
 
   func titleResource(recording: Bool) -> LocalizedStringResource {
     if self == .recordPause { return recording ? "继续录制" : "暂停录制" }
+    if self == .pinsToggle { return recording ? "显示全部钉图" : "隐藏全部钉图" }
     guard recording else { return titleResource }
     return switch self {
     case .screenRecord: "停止录屏"
@@ -567,6 +577,10 @@ enum HotKeyAction: String, CaseIterable {
     case .recordPause: nil
     // 同上（第二轮体检 F1）
     case .pinClipboard: nil
+    // 钉图两项（2026-12-24）不设默认键：「关闭全部」会关东西，老用户也不该突然多一个这样的键；要的人自己设
+    case .pinsToggle, .pinsClose: nil
+    // 长截图、取色（2026-12-24）不设默认键：截图里按 S / C 就有，常用的人自己设
+    case .scrollScreenshot, .pickColor: nil
     // 截图历史（2026-10-26 拍板 C2）：不占默认键，要的人自己设
     case .shotHistory: nil
     // 晾衣绳（第十族，2026-10-26 拍板 C1）：主入口是鼠标停到菜单栏那一条上，键给要的人自己设
@@ -780,7 +794,7 @@ enum HotKeyAction: String, CaseIterable {
     case .launcher: .launcher
     case .selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate: .translate
     case .screenshot, .screenshotLastRegion, .delayedScreenshot, .recognizeText, .pinClipboard,
-      .shotHistory, .clothesline:
+      .shotHistory, .clothesline, .pinsToggle, .pinsClose, .scrollScreenshot, .pickColor:
       .screenshot
     case .screenRecord, .audioRecord, .recordPause: .record
     case .noteCapture, .noteNew, .noteAll, .noteDeck, .noteFromSelection: .notes
@@ -813,8 +827,10 @@ enum HotKeyAction: String, CaseIterable {
 
   /// 按下先冻结屏幕的（截图家族、录屏框选）：本 App 的菜单开着时不先收菜单，冻结帧要拍到它（HotKeyCenter.watch）
   var freezesScreen: Bool {
-    [.screenshot, .screenshotLastRegion, .screenshotTranslate, .recognizeText, .screenRecord]
-      .contains(self)
+    [
+      .screenshot, .screenshotLastRegion, .screenshotTranslate, .recognizeText, .screenRecord,
+      .scrollScreenshot,
+    ].contains(self)
   }
 
   /// 这台系统上有没有这一项（启动台只在 macOS 26 起有）：没有的不注册、不参与查重
@@ -856,12 +872,13 @@ enum HotKeyAction: String, CaseIterable {
     // 粘贴下一条（第七轮体检 N9）紧跟剪贴板：菜单栏、启动器里只在排着粘贴队列时列（ActionState.lists）
     ("剪贴板与启动器", [.clipboard, .pasteNext, .snippets, .launcher]),
     ("翻译", [.selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate]),
-    // 钉住剪贴板里的图排在最后：菜单栏、启动器里有钉图时紧接着是「隐藏 / 关闭全部钉图」（MenuExtra），钉图的几项挨在一起
+    // 隐藏 / 关闭全部钉图排在最后：菜单栏、启动器、主界面里只在有钉图时列（ActionState.lists）
     (
       "截图与录制",
       [
-        .screenshot, .screenshotLastRegion, .delayedScreenshot, .recognizeText, .screenRecord,
-        .audioRecord, .recordPause, .pinClipboard, .shotHistory, .clothesline,
+        .screenshot, .screenshotLastRegion, .delayedScreenshot, .scrollScreenshot, .recognizeText,
+        .pickColor, .screenRecord, .audioRecord, .recordPause, .pinClipboard, .shotHistory,
+        .clothesline, .pinsToggle, .pinsClose,
       ]
     ),
     // 便签（PLAN §10「便签」F②）：菜单栏、启动器、快捷键页、速查表各一节，三项同名同序
@@ -949,8 +966,13 @@ enum HotKeyAction: String, CaseIterable {
     case .audioRecord: "kitty.record.audio"
     // 自画的那套里没有暂停：用 SF 的
     case .recordPause: "pause.circle"
-    // 同速查表的「钉图」组；菜单里紧挨着的「隐藏全部钉图」是 SF 的 pin
+    // 同速查表的「钉图」组；「隐藏 / 关闭全部钉图」是 SF 的 pin
     case .pinClipboard: "kitty.pin"
+    case .pinsToggle: "pin"
+    case .pinsClose: "pin.slash"
+    // 同截图工具栏的长截图钮；取色是系统通用的吸管
+    case .scrollScreenshot: "rectangle.expand.vertical"
+    case .pickColor: "eyedropper"
     case .shotHistory: "kitty.screenshot.history"
     case .clothesline: "kitty.clothesline"
     case .statusScreen: "kitty.status.screen"
@@ -1014,7 +1036,8 @@ enum HotKeyAction: String, CaseIterable {
     case .selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate:
       Style.Family.translate
     case .screenshot, .screenshotLastRegion, .delayedScreenshot, .recognizeText, .screenRecord,
-      .audioRecord, .recordPause, .pinClipboard, .shotHistory, .clothesline:
+      .audioRecord, .recordPause, .pinClipboard, .shotHistory, .clothesline, .pinsToggle,
+      .pinsClose, .scrollScreenshot, .pickColor:
       Style.Family.screenshot
     case .statusScreen: Style.Family.statusScreen
     case .noteCapture, .noteNew, .noteAll, .noteDeck, .noteFromSelection: Style.Family.notes

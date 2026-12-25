@@ -147,16 +147,21 @@ enum WebSearch {
     engines.first { $0.enabled && !$0.isQuicklink } ?? engines.first { !$0.isQuicklink }
   }
 
+  /// 快捷链接打开的是什么：/ 或 ~ 开头的是路径，别的是网址
+  static func quicklinkTarget(_ engine: SearchEngine) -> (kind: LauncherItem.Kind, target: String) {
+    let target = engine.urlTemplate.trimmingCharacters(in: .whitespaces)
+    guard target.hasPrefix("/") || target.hasPrefix("~") else { return (.url, target) }
+    return (.path, (target as NSString).expandingTildeInPath)
+  }
+
   /// 快捷链接：和 App、书签一起参与匹配排序（↩ 打开）
   static func quicklinkItems(engines: [SearchEngine] = engines) -> [LauncherItem] {
     engines.filter(\.isQuicklink).map { engine in
       let pinyin = Self.pinyin(engine.name)
       let target = engine.urlTemplate.trimmingCharacters(in: .whitespaces)
-      let isPath = target.hasPrefix("/") || target.hasPrefix("~")
+      let opens = quicklinkTarget(engine)
       return LauncherItem(
-        kind: isPath ? .path : .url,
-        target: isPath ? (target as NSString).expandingTildeInPath : target,
-        title: engine.displayName,
+        kind: opens.kind, target: opens.target, title: engine.displayName,
         subtitle: engine.keyword.isEmpty ? target : "\(engine.keyword) · \(target)",
         // 显示的名字也进来（预设改成快捷链接时英文界面打 Baidu 也找得到）
         names: engine.searchNames

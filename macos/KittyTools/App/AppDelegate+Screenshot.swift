@@ -45,6 +45,27 @@ extension AppDelegate {
       feature: "截图", hidingPanels: false, repeatingLastRegion: repeatingLastRegion)
   }
 
+  /// 长截图（2026-12-24）：和截图同一个框选，框完松手（或单击选中）直接转长截图，不用再按 S
+  func scrollScreenshot() {
+    captureShots(feature: "长截图", hidingPanels: false, autoScroll: true)
+  }
+
+  /// 取色（2026-12-24）：系统的取色放大镜（不要屏幕录制授权），点一下复制色值，Esc 取消
+  func pickColor() {
+    Task {
+      guard let color = await NSColorSampler().sample()?.usingColorSpace(.sRGB) else { return }
+      copyColor(Self.hex(color))
+    }
+  }
+
+  /// sRGB 的「#RRGGBB」（广色域屏上取到的分量会出 0–1，夹住）
+  static func hex(_ color: NSColor) -> String {
+    let parts = [color.redComponent, color.greenComponent, color.blueComponent]
+    return "#"
+      + parts.map { String(format: "%02X", Int((min(max($0, 0), 1) * 255).rounded())) }
+      .joined()
+  }
+
   /// 延时截图（第五轮体检 N2）：倒数 5 / 10 秒（ShotCountdown，录屏倒数的那一套）再走截图；倒数中再按一次 = 取消。
   /// 授权先查（不然数完才说没授权）。录屏倒数、录音待录条正挂着临时 Esc 时照样开始：Esc 叠成一摞，倒数在上面先收，
   /// 数完下面那个接着收（第七轮体检 E14；原来全 App 只有一个，这时只能响一声不开始）。
@@ -72,10 +93,10 @@ extension AppDelegate {
   }
 
   /// 截图家族共用的后半段（截图、截图翻译）：冻结各屏 → 框选 → 按交回的动作出图。
-  /// autoTranslate = 框完松手、单击选中就自动翻译（⌥S）
+  /// autoTranslate = 框完松手、单击选中就自动翻译（⌥S）；autoScroll = 同样的时候转长截图
   private func captureShots(
     feature: LocalizedStringResource, hidingPanels: Bool, repeatingLastRegion: Bool = false,
-    autoTranslate: Bool = false
+    autoTranslate: Bool = false, autoScroll: Bool = false
   ) {
     // 工具栏「翻译」就地盖回截图上，还是交出去走翻译浮窗：点的那一刻看 设置 › 翻译「截图翻译」（截图途中能在翻译旁的 ▾ 里换，
     // 2026-12-16），所以就地翻的能力总交给遮罩
@@ -95,7 +116,7 @@ extension AppDelegate {
           {
             await RegionSelector.capture(
               $0, lastRegion: lastRegion, preselect: repeatingLastRegion,
-              autoTranslate: autoTranslate,
+              autoTranslate: autoTranslate, autoScroll: autoScroll,
               recordingBlocker: { [weak self] in self?.recordingBlocker(.screen) },
               translate: translate, camera: recordCamera)
           })
@@ -251,7 +272,7 @@ extension AppDelegate {
     uploadShot(png, preview: image, auto: true)
   }
 
-  /// 框选时按 C：复制放大镜中心的色值（截图、录屏的框选）
+  /// 复制色值：框选时按 C（放大镜中心的，截图、录屏的框选），和「取色」
   func copyColor(_ hex: String) {
     Log.screenshot.info("拷贝色值")
     Paster.write(string: hex, record: true)
