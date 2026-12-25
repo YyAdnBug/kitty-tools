@@ -1833,6 +1833,16 @@ struct MenuBarSectionsTests {
         == nil)
   }
 
+  @Test func returnSkipsOverlappingOffscreenWindows() {
+    let source = window(1, 10, x: -4121, width: 44)
+    let overlap = window(2, 20, x: -4096, width: 23)
+    let right = window(3, 30, x: -4077, width: 34)
+    let left = window(4, 40, x: -4155, width: 34)
+    #expect(MenuBarSections.returnSpot(for: 1, in: [source, overlap, right])! == (3, .leftOf))
+    #expect(MenuBarSections.returnSpot(for: 1, in: [left, source, overlap])! == (4, .rightOf))
+    #expect(MenuBarSections.returnSpot(for: 1, in: [source, overlap]) == nil)
+  }
+
   @Test func returnsNextToTheOriginalNeighbor() {
     let windows = [window(1, 10, x: 100), window(2, 20, x: 130), window(3, 30, x: 160)]
     #expect(MenuBarSections.returnSpot(for: 2, in: windows)! == (3, .leftOf))

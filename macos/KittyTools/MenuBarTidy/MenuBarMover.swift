@@ -116,7 +116,7 @@ import AppKit
   /// 把 item 挪到 neighbor 的左边 / 右边；挪成了 true（落在了那一边）
   static func move(
     _ item: MenuBarSections.StatusWindow, to side: MenuBarSections.Side,
-    of neighbor: MenuBarSections.StatusWindow
+    of neighbor: MenuBarSections.StatusWindow, stopRetrying: () -> Bool = { false }
   ) async -> Bool {
     // 用户还按着修饰键、鼠标键时不动（会混进这一拖），最多等 3 秒：可能正在设置里拖下一格
     for _ in 0..<60 {
@@ -143,6 +143,8 @@ import AppKit
       guard sent else { return false }
       // 不管看没看到它动都认一次落点：已经放对了的再拖一次反而拖走
       if await landed(item, side, of: neighbor) { return true }
+      // 归还时窗口可能已经回到原段，邻居却没贴齐。交给调用方确认，不再发下一轮事件。
+      if stopRetrying() { return false }
       if #available(macOS 26, *),
         MenuBarSections.refuses(attempt: attempt, start: start, now: frame(of: item.id))
       {
@@ -248,9 +250,12 @@ import AppKit
 
   /// 挪不动时对它 ⌘-点一下（按下、抬起都在它自己那儿，不挪），有的 App 这样才接后面的拖（Ice 的 wakeUpItem）
   private static func wake(_ item: MenuBarSections.StatusWindow) async {
-    guard let source = CGEventSource(stateID: .hidSystemState), let here = frame(of: item.id)
-    else { return }
+    // 屏外坐标可作拖动的落点，不能发 ⌘ 点击。系统可能把它夹到左上角的苹果菜单。
+    guard let here = current(item) else { return }
     let point = CGPoint(x: here.midX, y: here.midY)
+    guard isOnScreen(point), windowInfo(item.id)?[kCGWindowIsOnscreen as String] as? Bool == true,
+      let source = CGEventSource(stateID: .hidSystemState)
+    else { return }
     for (type, command) in [(CGEventType.leftMouseDown, true), (.leftMouseUp, false)] {
       guard
         let event = event(

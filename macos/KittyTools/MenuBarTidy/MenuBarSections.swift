@@ -1471,8 +1471,14 @@ nonisolated enum MenuBarSections {
   )? {
     let sorted = windows.sorted { $0.frame.minX < $1.frame.minX }
     guard let index = sorted.firstIndex(where: { $0.id == id }) else { return nil }
-    if sorted.indices.contains(index + 1) { return (sorted[index + 1].id, .leftOf) }
-    if sorted.indices.contains(index - 1) { return (sorted[index - 1].id, .rightOf) }
+    // 屏外可能有窗口压在图标中间。它的边不是原来的缝，照它还会落到另一格、反复重拖。
+    let frame = sorted[index].frame
+    if let right = sorted.dropFirst(index + 1).first(where: { $0.frame.minX >= frame.maxX - 2 }) {
+      return (right.id, .leftOf)
+    }
+    if let left = sorted.prefix(index).last(where: { $0.frame.maxX <= frame.minX + 2 }) {
+      return (left.id, .rightOf)
+    }
     return nil
   }
 
