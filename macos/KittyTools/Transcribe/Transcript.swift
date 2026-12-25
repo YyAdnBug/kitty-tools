@@ -4,6 +4,9 @@
 // - 清理（T6 / 不用拍板的细节）：中文标点前多出来的空格、段首的标点去掉；数字写法照识别器原样。
 // - 字幕（E1）：照 Netflix 字幕规范，一条最长 7 秒，中文最多两行、一行 16 个字，英文一行 42 个字符；优先在句号逗号处断，
 //   不切开一个词（中文按系统分词的边界）；中文字幕末尾的逗号句号去掉。
+// - 用户在别的编辑器里往 .md 加的行（笔记、参会人、把一段拆成两行）原样带着走：读的时候没被认走的行挂在前一段后面
+//   （第一段之前的归开头），写的时候照写回去——原来读回来就没了，再点一次总结、纠错、翻译，盘上的也跟着没了
+//   （2026-12-25，对标排查 dictation-A2）。窗口里不显示，导出 Markdown 带着。
 // - 重新打开的 .md 没有逐字时间：导出字幕时一段里按字数均分时间。
 //   ponytail: 均分会差一两秒；要准就重新转一遍（50 倍速），或者把逐字时间另存一份
 // - 「听起来是英文」（T3）：转出来的前 30 秒交给系统的语言识别，像另一种装好的语言就提示换；只认得出「中文转了英文录音」
@@ -35,6 +38,8 @@ nonisolated struct Transcript: Equatable, Sendable {
     var original: String?
     /// 译文（第 6 批「翻译」，X1）：窗口里每段下面对照，.md 里那段后面一行「> 译文」，能导出双语字幕
     var translation: String?
+    /// 用户在别的编辑器里加在这一段后面的行（原样，可能好几行）：Kitty 不认识，存的时候照写回去
+    var notes: String?
   }
 
   /// 识别用的语言（Locale.identifier，如 zh_CN）
@@ -48,6 +53,9 @@ nonisolated struct Transcript: Equatable, Sendable {
   var summary: String?
   /// 转的是哪个文件（文件名）：录音旁边的 .md 认它，a.mp4 和 a.m4a 不会互相当成自己的；读回来没有这一项是空的
   var media = ""
+  /// 用户改过的标题（和录音的名字不一样时才有）、加在第一段之前的行：同 Segment.notes，照写回去
+  var heading: String?
+  var notes: String?
 
   /// 全文（段与段空一行；分了说话人的段前面带「我：」），拷贝全文、纯文本导出用
   var plainText: String {
@@ -133,6 +141,15 @@ nonisolated extension Transcript {
   private static let originalPrefix = "<!-- kitty-original "
   private static let summaryStart = "<!-- kitty-summary -->"
   private static let summaryEnd = "<!-- /kitty-summary -->"
+  /// Kitty 自己写的小节名（中英都认：换了界面语言再读，旧的那行不能当成用户加的）
+  private static let summaryTitles: Set<String> = {
+    let title: LocalizedStringResource = "## 总结"
+    return [title.chinese, title.english]
+  }()
+  private static let transcriptTitles: Set<String> = {
+    let title: LocalizedStringResource = "## 文字稿"
+    return [title.chinese, title.english]
+  }()
 
   /// 标记里的文件名：百分号编码（空格、中文都编掉，标记一行里按空格分字段）
   static func encode(_ name: String) -> String {
@@ -145,12 +162,15 @@ nonisolated extension Transcript {
   func markdown(title: String, language: String) -> String {
     var lines = [
       "\(Self.marker) locale=\(locale) duration=\(String(format: "%.1f", duration)) "
-        + "created=\(Int(created.timeIntervalSince1970)) media=\(Self.encode(media)) -->",
-      "# \(title)",
+        + "created=\(Int(created.timeIntervalSince1970)) "
+        + "translated=\(segments.contains { $0.translation?.isEmpty == false } ? 1 : 0) "
+        + "media=\(Self.encode(media)) -->",
+      "# \(heading ?? title)",
       "",
       String(localized: "> 转文字：\(language) · 本机识别 · \(Self.stamp(duration))"),
       "",
     ]
+    if let notes { lines += [notes, ""] }
     if let summary, !summary.isEmpty {
       lines += [
         String(localized: "## 总结"), Self.summaryStart, summary, Self.summaryEnd, "",
@@ -170,6 +190,7 @@ nonisolated extension Transcript {
         lines.append("> \(translation)")
       }
       lines.append("")
+      if let notes = segment.notes { lines += [notes, ""] }
     }
     return lines.joined(separator: "\n")
   }
@@ -206,22 +227,58 @@ nonisolated extension Transcript {
       summaryLines = a..<(b + 1)
     }
     var segments: [Segment] = []
-    // 是不是还紧跟在刚读出来的段后面（「纠错前」「> 译文」只认段后面挨着的几行、空行之前，别处的不挂到不相干的段上）
+    // 没被认走的行：攒着，碰到下一段（或者到头了）挂到前一段后面；还没有段的归开头
+    var loose: [String] = []
+    var opening: String?
+    func keepLoose() {
+      let text = loose.joined(separator: "\n").trimmingCharacters(in: .newlines)
+      loose = []
+      guard text.contains(where: { !$0.isWhitespace }) else { return }
+      if segments.isEmpty { opening = text } else { segments[segments.count - 1].notes = text }
+    }
+    // 标题、「> 转文字：…」、「## 文字稿」各只有一行，都在第一段之前
+    var (titleRead, infoRead, sectionRead) = (false, false, false)
+    // 没翻译过的稿子里，段下面的「> …」是用户写的批注，不是译文（写的时候在标记里记着；0.11 及以前写的没记，照旧当译文）
+    let hasTranslations = field("translated") != "0"
+    // 是不是还在刚读出来的段那几行里（空行之前）：「纠错前」「> 译文」只认这里的，别处的不挂到不相干的段上
     var afterSegment = false
-    for (i, line) in lines.enumerated() where !summaryLines.contains(i) {
+    for (i, line) in lines.enumerated().dropFirst() where !summaryLines.contains(i) {
       if afterSegment, line.hasPrefix(Self.originalPrefix), line.hasSuffix(" -->") {
         let encoded = line.dropFirst(Self.originalPrefix.count).dropLast(4)
         segments[segments.count - 1].original = String(encoded).removingPercentEncoding
         continue
       }
-      if afterSegment, line.hasPrefix("> ") {
+      if afterSegment, hasTranslations, line.hasPrefix("> "),
+        segments[segments.count - 1].translation == nil
+      {
         segments[segments.count - 1].translation = String(line.dropFirst(2))
         continue
       }
-      afterSegment = false
       guard let match = line.firstMatch(of: /^\*\*\[([0-9:]+)\](?: ([^*]{1,40}))?\*\* (.*)$/),
         let start = Self.seconds(fromStamp: match.output.1)
-      else { continue }
+      else {
+        if line.isEmpty { afterSegment = false }
+        // Kitty 自己的行（标题、说明、小节名、落了单的看不见的标记）不算用户加的：除了标记都只认第一段之前的那一处，
+        // 「## 总结」还得下面就是总结——用户自己也会写「## 总结」。空行只留在加的几行中间
+        if line == Self.summaryStart || line == Self.summaryEnd
+          || line.hasPrefix(Self.originalPrefix)
+          || (Self.summaryTitles.contains(line) && summaryLines.contains(i + 1))
+        {
+          continue
+        } else if segments.isEmpty, !sectionRead, Self.transcriptTitles.contains(line) {
+          sectionRead = true
+        } else if segments.isEmpty, !titleRead, line.hasPrefix("# ") {
+          titleRead = true
+          let title = String(line.dropFirst(2))
+          if !media.isEmpty, title != (media as NSString).deletingPathExtension { heading = title }
+        } else if segments.isEmpty, !infoRead, line.wholeMatch(of: /> .+ · [0-9:]+/) != nil {
+          infoRead = true
+        } else if !loose.isEmpty || !line.isEmpty {
+          loose.append(line)
+        }
+        continue
+      }
+      keepLoose()
       if !segments.isEmpty { segments[segments.count - 1].end = start }
       segments.append(
         Segment(
@@ -229,8 +286,26 @@ nonisolated extension Transcript {
           speaker: match.output.2.map(String.init)))
       afterSegment = true
     }
+    keepLoose()
     if !segments.isEmpty { segments[segments.count - 1].end = max(segments.last!.start, duration) }
     self.segments = segments
+    notes = opening
+  }
+
+  /// 重新转之后把上一份里用户加的行接过来：各段后面的按时刻挂到新稿子里那时候的一段后面，标题、开头的照旧
+  mutating func keepNotes(of old: Transcript) {
+    heading = old.heading
+    var opening = [old.notes]
+    for segment in old.segments {
+      guard let added = segment.notes else { continue }
+      if let i = segments.lastIndex(where: { $0.start <= segment.start + 0.5 }) {
+        segments[i].notes = [segments[i].notes, added].compactMap { $0 }.joined(separator: "\n\n")
+      } else {
+        opening.append(added)
+      }
+    }
+    let kept = opening.compactMap { $0 }
+    notes = kept.isEmpty ? nil : kept.joined(separator: "\n\n")
   }
 }
 

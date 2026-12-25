@@ -585,6 +585,8 @@ struct TranslateTab: View {
     } label: {
       Image(systemName: "plus")
     }
+    // 27 起菜单里 Label 的图默认不画：各家的图标是内容，说明白要画
+    .labelStyle(.titleAndIcon)
     .menuStyle(.borderlessButton)
     .menuIndicator(.hidden)
     .accessibilityLabel("添加翻译服务")

@@ -714,7 +714,6 @@ private final class PinView: NSView {
   private var scale: CGFloat { CGFloat(image.width) / originalSize.width }
 
   override func mouseDown(with event: NSEvent) {
-    if event.clickCount == 2 { return close() }
     panel?.finishPopIn()
     window?.makeKey()  // 点过之后 Esc、⌘C 才归它
     press = window.map { (event, $0.frame) }
@@ -729,12 +728,23 @@ private final class PinView: NSView {
 
   override func mouseDragged(with event: NSEvent) {
     guard let window, let press else { return }
+    // 连击的第二下手抖一点还算双击；拖开了就是挪（mouseUp）
+    let start = press.event.locationInWindow
+    let moved = hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y)
+    if press.event.clickCount == 2, moved < 3 { return }
     self.press = nil
     // 没缩放过就从按下的那一点拖（先动的那几点也跟上）；缩放过的从现在这一点
     window.performDrag(with: window.frame == press.frame ? press.event : event)
   }
 
-  override func mouseUp(with event: NSEvent) { (press, grip) = (nil, nil) }
+  /// 双击关掉：等松手、没拖开才算——触控板的拖移样式选了「轻点两下、第二下按住拖」时，拖的那一下按下就是连击的第二下，
+  /// 按下就当双击的话钉图一挪就关了（2026-12-25，对标排查 screenshot-A2）
+  override func mouseUp(with event: NSEvent) {
+    // 看按下时是第几下：按得久一点再松手，系统给这一下的连击数是 0
+    let clicked = press?.event.clickCount == 2
+    (press, grip) = (nil, nil)
+    if clicked { close() }
+  }
 
   /// 这一下手势开始时按没按 ⌘：同一下的变化和惯性都照它（妙控鼠标按着 ⌘ 滑完马上松开，惯性不会接着缩放）
   private var gestureCommand = false
@@ -903,7 +913,7 @@ private final class PinView: NSView {
 
   /// 钉图是 key 时 ⌘ 组合键先到这里（体检 C9：⌘S 快速保存、⇧⌘S 另存为，同截图出图）
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    guard window?.isKeyWindow == true, perform(event) else {
+    guard window?.isKeyWindow == true, event.isStrayCopy || perform(event) else {
       return super.performKeyEquivalent(with: event)
     }
     return true

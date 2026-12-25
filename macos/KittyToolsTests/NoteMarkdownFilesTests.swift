@@ -472,4 +472,11 @@ struct NoteMarkdownFilesTests {
       imageDirectory: imageDirectory)
     #expect(second.notes.first?.body.contains("kitty-note-image://\(image.id.uuidString).") == true)
   }
+
+  /// 「导入…」的打开面板选得了文件夹（27 上先开目录、后设类型会被系统改回去，对标排查 os27-A2）。只建、不弹出
+  @Test func importPanelPicksFolders() {
+    let panel = NotesTab.importPanel()
+    #expect(panel.canChooseDirectories && panel.canChooseFiles && panel.allowsMultipleSelection)
+    #expect(panel.allowedContentTypes.contains(.plainText))
+  }
 }

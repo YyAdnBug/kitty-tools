@@ -1356,8 +1356,21 @@ struct SubprocessStopTests {
     // \r 后面只跟着颜色码、或者 \r\e[K 清行再写：前者不盖、后者盖
     #expect(ScriptCommand.clean("go\n50%\r\u{1B}[0m") == "go\n50%")
     #expect(ScriptCommand.clean("go\n50%\r\u{1B}[K100%\n") == "go\n100%\n")
+    // 中间隔着一段只有颜色码的，后写的照样盖掉前面全部；连着几个 \r、\r\r\n 同一个
+    #expect(ScriptCommand.clean("go\n50%\r\u{1B}[0m\r100%\n") == "go\n100%\n")
+    #expect(ScriptCommand.carriageReturns("go\n50%\r\r中文\r\r\nb") == "go\n中文\nb")
+    #expect(ScriptCommand.carriageReturns("\r\n\r\n") == "\n\n")
     // 子参数写法的颜色码整个去掉，不留半截
     #expect(ScriptCommand.clean("\u{1B}[38:2::255:0:0mx") == "x")
+  }
+
+  /// 很长的一行不按长度的平方涨（对标排查 scripts-A1：`curl -i` 拿一行 1 万字的网页卡 2.6 秒）：20 万字几毫秒，给到 2 秒
+  @Test func longLinesStayLinear() {
+    let page = String(repeating: "<p>字</p>", count: 25_000)
+    let started = ContinuousClock.now
+    let text = ScriptCommand.clean("HTTP/2 200\r\nserver: x\r\n\r\n50%\r100%\n\(page)\n")
+    #expect(text == "HTTP/2 200\nserver: x\n\n100%\n\(page)\n")
+    #expect(ContinuousClock.now - started < .seconds(2))
   }
 
   @Test func colorsBoldAndReset() {

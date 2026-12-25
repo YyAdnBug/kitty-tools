@@ -88,6 +88,8 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
   private var isSpaceDown = false
   /// 按下时压在弯曲手柄上的那条：双击拉直要两下都按在它上面
   private var bendPressed: UUID?
+  /// 连击的第二下按着：松手时没拖开才做（拉直、改字）
+  private var doubleClick: (start: CGPoint, action: () -> Void)?
 
   private struct Editor {
     let field: EditorField
@@ -676,6 +678,7 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
     window?.makeFirstResponder(self)
     let pressedBend = bendPressed
     bendPressed = nil
+    doubleClick = nil
     // 空格 + 拖动：平移画布（同框选里按空格平移选区）
     if isSpaceDown {
       NSCursor.closedHand.set()
@@ -709,13 +712,18 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
     if endEditing() { return }
     // 双击箭头 / 直线的弯曲手柄：拉直（第一下也得按在它上面）
     let grip = annotationHandle(at: point)
-    if event.clickCount == 2, let grip, grip.handle == .bend, grip.annotation.id == pressedBend {
-      let straight = grip.annotation.straightened
-      return commit(annotations.map { $0.id == straight.id ? straight : $0 })
-    }
     let hit = annotation(at: point)
-    if event.clickCount == 2, let hit, case .text(_, let origin) = hit.shape {
-      return beginEditing(at: origin, existing: hit)
+    // 连击的第二下：松手时没拖开才算双击（同截图框选的 Drag.doublePress）
+    if event.clickCount == 2 {
+      if let grip, grip.handle == .bend, grip.annotation.id == pressedBend {
+        let straight = grip.annotation.straightened
+        doubleClick = (
+          point,
+          { [unowned self] in commit(annotations.map { $0.id == straight.id ? straight : $0 }) }
+        )
+      } else if let hit, case .text(_, let origin) = hit.shape {
+        doubleClick = (point, { [unowned self] in beginEditing(at: origin, existing: hit) })
+      }
     }
     // 优先级：选中标注的手柄 → 标注本体 → 工具作画 → 空白（取消选中）
     if let grip {
@@ -730,7 +738,8 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
     if let hit {
       // ⌥：先复制一份（序号换下一个号）放在最上面，拖的是副本，光标带 +
       let before = annotations
-      let target = modifiers.contains(.option) ? duplicate(hit, offset: .zero) : hit
+      let copies = modifiers.contains(.option) && doubleClick == nil
+      let target = copies ? duplicate(hit, offset: .zero) : hit
       if target.id != hit.id { annotations.append(target) }
       selectedAnnotation = target.id
       (target.id == hit.id ? NSCursor.closedHand : .dragCopy).set()
@@ -789,6 +798,10 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
       return
     }
     guard isDraggingAnnotation else { return }
+    if let start = doubleClick?.start {
+      guard hypot(point.x - start.x, point.y - start.y) * zoom >= 3 else { return }
+      doubleClick = nil
+    }
     // 画到窗口边上时跟着滚（拍板 B3）。ponytail: 用系统的自动滚动（拖出可见区才滚），没有自己做提前量
     autoscroll(with: event)
     dragAnnotation(to: point)
@@ -836,6 +849,11 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
     let finished = drag
     dragPoint = nil
     drag = nil
+    if let doubleClick {
+      self.doubleClick = nil
+      doubleClick.action()
+      return refreshCursor()
+    }
     switch finished {
     case .annotate?:
       let drawn = draft

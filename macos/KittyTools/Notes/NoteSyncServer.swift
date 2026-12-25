@@ -321,6 +321,8 @@ nonisolated enum NoteSyncServer {
       return true
     }
 
+    /// 服务器认不认 MOVE（upload）：这一轮里试过一次不认，后面的图直接传
+    var moves = true
     // 排好的先后走，哪一步没钱了、出错了就停：device.json 排在最后，到得了它就是前面的都传完了
     for (index, item) in steps.enumerated() {
       let parts = item.path.split(separator: "/").map(String.init)
@@ -344,7 +346,7 @@ nonisolated enum NoteSyncServer {
           ledger.files[item.path] = nil
         case .upload:
           let sent = local(url)
-          try await upload(url, to: parts, dav: dav)
+          moves = try await upload(url, to: parts, dav: dav, device: me, moves: moves)
           ledger.files[item.path] = Entry(size: sent?.size ?? 0, local: sent)
           touched.insert(NoteSyncFolder.imagesName)
         }
@@ -374,22 +376,38 @@ nonisolated enum NoteSyncServer {
     return result
   }
 
-  /// 传一张图：先传成点开头的临时名，再 MOVE 成正式的名字、不覆盖（已经有了：同名就是同一张，删掉临时的）。
-  /// ponytail: 服务器不支持 MOVE 时直接 PUT 正式的名字（传到一半断了会留下半张，别的电脑当它是好的）；传了临时名后整个
-  /// App 退了，临时文件（点开头，没人认）留在 images/ 里
-  private static func upload(_ url: URL, to parts: [String], dav: WebDAV)
-    async throws(WebDAV.Failure)
-  {
-    let temporary = Array(parts.dropLast()) + [".kitty-\(UUID().uuidString).partial"]
-    try await dav.put(file: url, to: temporary)
-    do {
-      try await dav.move(temporary, to: parts)
-    } catch .exists {
-      try await dav.delete(temporary)
-    } catch .status(let code) where code == 405 || code == 501 {
-      try await dav.delete(temporary)
-      do { try await dav.put(file: url, to: parts, ifAbsent: true) } catch .exists {}
+  /// 传一张图：先传成点开头的临时名，再 MOVE 成正式的名字、不覆盖（已经有了：同名就是同一张，删掉临时的）。服务器不认这个
+  /// MOVE 时删掉临时的、直接 PUT 正式的名字。返回服务器认不认 MOVE（moves 是 false 时不再试）。
+  /// 不认的不只 405 / 501：前面有反向代理卸掉 https 时，后面那台按 http 核对 Destination，nginx 回 400、Apache 回 502
+  /// （2026-12-25 查过两边的源码，对标排查 notes-A1）——原来这些都抛出去，临时文件每分钟多留一个，排在后面的设置、片段和
+  /// device.json 一直传不上。
+  /// 临时名按「这台电脑 + 这张图」定死：传完没来得及改名就断了的，下一轮盖着写，不会越攒越多。
+  /// ponytail: 直接 PUT 的传到一半断了会留下半张，别的电脑当它是好的；传了临时名后就不再同步的，临时文件（点开头，没人认）
+  /// 留在 images/ 里
+  private static func upload(
+    _ url: URL, to parts: [String], dav: WebDAV, device: String, moves: Bool
+  ) async throws(WebDAV.Failure) -> Bool {
+    if moves {
+      let temporary = Array(parts.dropLast()) + [".kitty-\(device)-\(parts.last ?? "").partial"]
+      try await dav.put(file: url, to: temporary)
+      do {
+        try await dav.move(temporary, to: parts)
+        return true
+      } catch {
+        switch error {
+        case .exists:
+          try await dav.delete(temporary)
+          return true
+        case .status, .forbidden, .notFound, .invalid:
+          Log.notes.info("WebDAV：服务器不认 MOVE（\(Log.caseName(error))），图片改成直接传")
+          try? await dav.delete(temporary)
+        case .offline, .unauthorized, .busy, .full:
+          throw error
+        }
+      }
     }
+    do { try await dav.put(file: url, to: parts, ifAbsent: true) } catch .exists {}
+    return false
   }
 
   // MARK: 开同步时

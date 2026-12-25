@@ -219,8 +219,10 @@ extension AppDelegate {
     for (batch, output) in zip(batches, outputs) {
       for (index, text) in zip(batch, output.texts) { results[index] = text }
     }
+    guard outputs.contains(where: { $0.service != nil }) else { throw TranslateError.refused }
     // 历史里记的服务和方向：按段的顺序第一个用上的那个（同原来串行时）
-    if let used = outputs.first?.service, let target = batches.first.flatMap({ requests[$0[0]] }),
+    if let used = outputs.firstNonNil(\.service),
+      let target = batches.first.flatMap({ requests[$0[0]] }),
       defaults.bool(forKey: Prefs.translateHistoryEnabled)
     {
       // 和浮窗那条一样记一份翻译历史（整段原文 + 整段译文），不然截图翻译在翻译历史里会凭空消失
@@ -286,10 +288,11 @@ extension AppDelegate {
   }
 
   /// 一批：几段按行拼成一个请求，交回的行数对得上就按行分回去；对不上（或这批只有一段）就在这一批里逐段翻，
-  /// 不另开并发。请求本身出错直接往外抛（retriesSegments）；取消照样往外抛
+  /// 不另开并发。请求本身出错直接往外抛（retriesSegments）；取消照样往外抛。逐段翻时被服务的审核拦下的那一段交回空串
+  /// （图上留原文），别的段照翻；一段都没翻成时 service 是 nil
   nonisolated static func translateBatch(
     _ requests: [TranslateRequest], services: [TranslateService]
-  ) async throws -> (texts: [String], service: TranslateService) {
+  ) async throws -> (texts: [String], service: TranslateService?) {
     if requests.count > 1, let first = requests.first {
       let joined = requests.map { $0.text.replacingOccurrences(of: "\n", with: " ") }
         .joined(separator: "\n")
@@ -310,18 +313,23 @@ extension AppDelegate {
     var texts: [String] = []
     var used: TranslateService?
     for request in requests {
-      let output = try await translateSegment(request, services: services)
-      texts.append(output.text)
-      used = used ?? output.service
+      do {
+        let output = try await translateSegment(request, services: services)
+        texts.append(output.text)
+        used = used ?? output.service
+      } catch let error as TranslateError where error.isRefusal {
+        texts.append("")
+      }
     }
-    return (texts, used ?? services[0])
+    return (texts, used)
   }
 
   /// 合批请求出错后要不要逐段再请求一遍（第七轮体检 E18，纯函数配单测）：failures 是这一批试过的每个服务各自的错，
-  /// 有一家是被截断（.truncated：批太长，逐段更短、补得回来）就逐段补——按顺序试服务时截断的那家不一定是最后一家。
+  /// 有一家是被截断（.truncated：批太长，逐段更短、补得回来）或者被审核拦下（多半只是其中一段）就逐段补——按顺序试服务时
+  /// 截断的那家不一定是最后一家。
   /// 别的错（断网、密钥不对、服务报错、没有译文）逐段再来一遍也一样错，原来要白等两倍时间才报
   nonisolated static func retriesSegments(after failures: [Error]) -> Bool {
-    failures.contains { ($0 as? TranslateError) == .truncated }
+    failures.contains { ($0 as? TranslateError).map { $0 == .truncated || $0.isRefusal } ?? false }
   }
 
   /// 合批的译文按行分回去：去掉空行和首尾空白后正好 count 行才算对得上

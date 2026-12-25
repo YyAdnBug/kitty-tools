@@ -130,7 +130,11 @@ nonisolated struct LiveInputs: AsyncSequence, Sendable {
         end = start + Int64(samples.count)
         if let input = LiveAudio.input(samples, at: start) { return input }
       }
-      return nil
+      // 一块都没来过就收尾（按住说话按一下就松、录制时有一路始终没出过声音）：补 10 ms 静音再结束。什么都不喂的话分析器
+      // 照常收尾、结果流却永远不结束，finish 就一直等下去（2026-12-25 对标排查 dictation-A1，27.3 实测；喂过一块就好）
+      guard end == nil else { return nil }
+      end = 160
+      return LiveAudio.input([Int16](repeating: 0, count: 160), at: 0)
     }
   }
 
@@ -253,6 +257,14 @@ struct LiveHooks {
   @ObservationIgnored private var analyzers: [SpeechAnalyzer] = []
   @ObservationIgnored private var readers: [Task<Void, Never>] = []
   @ObservationIgnored private var cancelled = false
+  /// 出过几次结果（定稿、草稿都算）：收尾时靠它看识别器还在不在动
+  @ObservationIgnored private var results = 0
+  /// 等着收尾的 finish：都定稿了、或者识别器半天没动静了，谁先到谁放行
+  @ObservationIgnored private var draining: CheckedContinuation<Void, Never>?
+  @ObservationIgnored private var stallWatch: Task<Void, Never>?
+  /// 收尾时连着这么久没有新结果就不等了。看的是「多久没动静」，不是一共多久：积压得多的慢机器上结果一直在出
+  /// （实测积压 95 秒的声音 2.2 秒收完，两次结果最长隔 0.2 秒）
+  static let stallLimit = Duration.seconds(10)
   /// 用完之后语言模型留不留一会儿（按住说话：一次几秒、接着又按，别每次都重新载入）
   @ObservationIgnored private let retention: SpeechAnalyzer.Options.ModelRetention
 
@@ -341,6 +353,7 @@ struct LiveHooks {
           do {
             for try await result in module.results {
               guard let self else { return }
+              results += 1
               if result.isFinal {
                 var segment = Transcriber.segment(from: result)
                 segment.speaker = speaker
@@ -399,14 +412,13 @@ struct LiveHooks {
   func finish() async -> [Transcript.Segment] {
     guard !cancelled else { return [] }
     for pipe in pipes.values { pipe.continuation.finish() }
-    for analyzer in analyzers {
-      do {
-        try await analyzer.finalizeAndFinishThroughEndOfInput()
-      } catch {
-        Log.transcribe.error("边录边转收尾出错：\(Log.reason(error))")
+    if !analyzers.isEmpty {
+      await withCheckedContinuation { continuation in
+        draining = continuation
+        Task { await drain() }
+        stallWatch = Task { await giveUpWhenStalled() }
       }
     }
-    for reader in readers { await reader.value }
     drafts = [:]
     // 边录边改还没改完的：最多再等 15 s（一句一般一两秒），到点停掉，没改的照原样存
     if let correcting {
@@ -418,6 +430,39 @@ struct LiveHooks {
       timeout.cancel()
     }
     return finals.map(timeline.mapped)
+  }
+
+  private func drain() async {
+    for analyzer in analyzers {
+      do {
+        try await analyzer.finalizeAndFinishThroughEndOfInput()
+      } catch {
+        Log.transcribe.error("边录边转收尾出错：\(Log.reason(error))")
+      }
+    }
+    for reader in readers { await reader.value }
+    release()
+  }
+
+  /// 识别服务卡住时别让后面的都跟着等（下一句粘不出来、别的文字稿存不上）：停掉识别器，拿已经定稿的往下走。
+  /// 钟用睡着不走的：合着盖子的时间不算没动静
+  private func giveUpWhenStalled() async {
+    while draining != nil {
+      let before = results
+      try? await Task.sleep(for: Self.stallLimit, clock: .suspending)
+      guard draining != nil, results == before else { continue }
+      Log.transcribe.error("边录边转：收尾时识别器没有动静，不等了")
+      for reader in readers { reader.cancel() }
+      for analyzer in analyzers { Task { await analyzer.cancelAndFinishNow() } }
+      release()
+    }
+  }
+
+  private func release() {
+    draining?.resume()
+    draining = nil
+    stallWatch?.cancel()
+    stallWatch = nil
   }
 
   // MARK: - 录着时让大模型跟着改（A1）
@@ -456,8 +501,8 @@ struct LiveHooks {
         {
           reply = text
         }
-      } catch let error as TranslateError where error == .truncated {
-        continue
+      } catch let error as TranslateError where error == .truncated || error.isRefusal {
+        continue  // 这一句没改成（太长、被审核拦下）：照原样，接着改下一句
       } catch {
         self.correction = nil
         queue = []

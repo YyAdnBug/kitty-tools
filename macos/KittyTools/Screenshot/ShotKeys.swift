@@ -9,6 +9,33 @@
 import AppKit
 import Carbon.HIToolbox
 
+extension NSEvent {
+  /// 划词软件替用户发的 ⌘C（2026-12-25，对标排查 screenshot-A1）：有的软件看到鼠标拖了一下就发一次 ⌘C 去取选中的字，截图时
+  /// 框完一松手、画完一笔、挪完钉图，这一下落到我们头上，当真了截图就自己拷贝、收起。截图框选、标注遮罩、钉图都先问它
+  var isStrayCopy: Bool {
+    guard type == .keyDown, typedKeyCode == kVK_ANSI_C,
+      modifierFlags.intersection([.command, .control, .option, .shift]) == .command
+    else { return false }
+    // 从「上一次松开左键」算：钉图是系统拖的，收不到自己的 mouseUp
+    let released =
+      ProcessInfo.processInfo.systemUptime
+      - CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseUp)
+    let source = pid_t(clamping: cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) ?? 0)
+    let stray = Self.isStrayCopy(after: timestamp - released, source: source)
+    if stray { Log.screenshot.info("松开鼠标就来的 ⌘C 没理（来源进程 \(source)）") }
+    return stray
+  }
+
+  /// 纯函数，配单测。after：离松开左键多少秒；source：发它的进程（真的键盘是 0）。别的进程发的给四分之一秒（对方实测
+  /// 104 毫秒）；来源是 0 的可能真是手快的人按的，只给 0.15 秒；自己发的不算。
+  /// ponytail: 别家驱动把鼠标侧键换成 ⌘C 的，松开左键不到四分之一秒就按侧键也会被当成划词软件吞掉（再按一次就好，日志里有）
+  nonisolated static func isStrayCopy(
+    after: TimeInterval, source: pid_t, own: pid_t = ProcessInfo.processInfo.processIdentifier
+  ) -> Bool {
+    after >= 0 && source != own && after < (source == 0 ? 0.15 : 0.25)
+  }
+}
+
 enum ShotKey: String, CaseIterable {
   case rectangle, ellipse, arrow, line, pen, highlighter, text, counter, mosaic, spotlight
   case copy, save, saveAs, pin, recognize, scroll, record, undo, redo, lastRegion, pickColor

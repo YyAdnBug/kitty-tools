@@ -51,12 +51,16 @@ extension SelectionView {
     // 单击选中后紧跟的第二下（双击）：直接拷贝 / 开始录（见 clickSelected）
     let armed = clickSelected
     clickSelected = nil
+    let picked = clickPicked
+    clickPicked = false
     let pressedBend = bendPressed
     bendPressed = nil
     if let armed, event.clickCount == 2, event.timestamp - armed.time < NSEvent.doubleClickInterval,
       isAdjusting, tool == nil, !pickingText, selection?.contains(point) == true
     {
-      return confirm()
+      drag = .doublePress(
+        start: point, click: { [unowned self] in confirm() }, then: .pending(point))
+      return
     }
     // 开着 HUD 菜单时点外面：只收菜单；输入着尺寸时点别处：按输入的改选区，这一下不做别的
     if let hudMenu { return hudMenu.dismiss() }
@@ -74,22 +78,27 @@ extension SelectionView {
     if let bar = [toolbar as PopView?, recordBar].compactMap({ $0 }).first(where: {
       $0.isShown && $0.frame.contains(point)
     }) {
-      if event.clickCount == 2 {
-        toolbarOrigin = nil
-        return
-      }
       NSCursor.closedHand.set()
-      drag = .moveToolbar(start: point, origin: bar.frame.origin)
+      let move = Drag.moveToolbar(start: point, origin: bar.frame.origin)
+      drag =
+        event.clickCount == 2
+        ? .doublePress(
+          start: point, click: { [unowned self] in toolbarOrigin = nil }, then: move) : move
       return
     }
     // 译文卡片的边距、标题（按钮、字、滚动条自己接）：同工具栏，按住拖挪开，双击回到贴着选区
     if let card = translationCard, card.frame.contains(point), let selection {
-      if event.clickCount == 2 {
-        card.setFrameOrigin(cardHome(size: card.frame.size, selection: selection).origin)
-        return refresh()
-      }
       NSCursor.closedHand.set()
-      drag = .moveCard(start: point, origin: card.frame.origin)
+      let move = Drag.moveCard(start: point, origin: card.frame.origin)
+      guard event.clickCount == 2 else {
+        drag = move
+        return
+      }
+      let home = { [unowned self] in
+        card.setFrameOrigin(cardHome(size: card.frame.size, selection: selection).origin)
+        refresh()
+      }
+      drag = .doublePress(start: point, click: home, then: move)
       return
     }
     // 别的栏（样式托盘、菜单）的间隙、边距同样落到这里：当作点在栏上，什么也不做
@@ -105,42 +114,52 @@ extension SelectionView {
     if isAdjusting, let selection {
       // 双击箭头 / 直线的弯曲手柄：拉直（记一步撤销，本来就直的不记）。第一下也得按在它上面（见 bendPressed）
       let grip = annotationHandle(at: point)
-      if event.clickCount == 2, let grip, grip.handle == .bend, grip.annotation.id == pressedBend {
-        let straight = grip.annotation.straightened
-        return commit(annotations.map { $0.id == straight.id ? straight : $0 })
-      }
       let hit = annotation(at: point)
-      if event.clickCount == 2, let hit, case .text(_, let origin) = hit.shape {
-        return beginEditing(at: origin, existing: hit)
+      // 连击的第二下按在能双击的地方：先记着，松手时没拖开才做（.doublePress）
+      var twice: (() -> Void)?
+      if event.clickCount == 2 {
+        if let grip, grip.handle == .bend, grip.annotation.id == pressedBend {
+          let straight = grip.annotation.straightened
+          twice = { [unowned self] in
+            commit(annotations.map { $0.id == straight.id ? straight : $0 })
+          }
+        } else if let hit, case .text(_, let origin) = hit.shape {
+          twice = { [unowned self] in beginEditing(at: origin, existing: hit) }
+        } else if tool == nil, hit == nil, selection.contains(point) {
+          twice = { [unowned self] in confirm() }
+        }
       }
-      if event.clickCount == 2, tool == nil, hit == nil, selection.contains(point) {
-        return confirm()
+      func begin(_ then: Drag) {
+        drag = twice.map { .doublePress(start: point, click: $0, then: then) } ?? then
       }
+      // 刚单击选中的窗口 / 整屏：第二下拖开了是从这里重新框
+      if picked, twice != nil { return begin(.pending(point)) }
       // 优先级：选中标注的手柄 → 选区边 → 标注本体 → 工具作画 / 平移选区 → 选区外
       if let grip {
         if grip.handle == .bend { bendPressed = grip.annotation.id }
         // 线类两端、弯曲手柄记住按下时离手柄多远（直箭头的弯曲手柄压在杆上，按偏几点一拖就弯出几点）；矩形类的角照旧对到光标上
         let segment = [Annotation.Handle.start, .end, .bend].contains(grip.handle)
-        drag = .resizeAnnotation(
-          grip.annotation, grip.handle, before: annotations,
-          offset: segment
-            ? CGVector(dx: grip.point.x - point.x, dy: grip.point.y - point.y) : .zero)
-        return
+        return begin(
+          .resizeAnnotation(
+            grip.annotation, grip.handle, before: annotations,
+            offset: segment
+              ? CGVector(dx: grip.point.x - point.x, dy: grip.point.y - point.y) : .zero))
       }
       if let handle = Self.handle(at: point, in: selection) {
-        drag = .resize(handle, original: selection)
-        return
+        return begin(.resize(handle, original: selection))
       }
       if let hit {
         // ⌥：先复制一份（序号换下一个号）放在最上面，拖的是副本，光标带 +
         let before = annotations
-        let target = modifiers.contains(.option) ? duplicate(hit, offset: .zero) : hit
+        // ponytail: 双击文字标注改字那一下不复制，所以用「轻点两下拖移」的人 ⌥ 拖文字标注是挪不是复制（⌘D 能复制）
+        let copies = modifiers.contains(.option) && twice == nil
+        let target = copies ? duplicate(hit, offset: .zero) : hit
         if target.id != hit.id { annotations.append(target) }
         selectedAnnotation = target.id
         (target.id == hit.id ? NSCursor.closedHand : .dragCopy).set()
-        drag = .moveAnnotation(
-          target, start: point, before: before, copyOf: target.id == hit.id ? nil : hit.id)
-        return
+        return begin(
+          .moveAnnotation(
+            target, start: point, before: before, copyOf: target.id == hit.id ? nil : hit.id))
       }
       selectedAnnotation = nil
       if let tool, selection.contains(point) {
@@ -162,8 +181,7 @@ extension SelectionView {
       }
       if selection.contains(point) {
         NSCursor.closedHand.set()
-        drag = .move(start: point, original: selection)
-        return
+        return begin(.move(start: point, original: selection))
       }
     }
     drag = .pending(point)
@@ -182,6 +200,10 @@ extension SelectionView {
     }
     dragPoint = point
     if !session.hasSelection(besides: self) { mouse = point }
+    if case .doublePress(let start, _, let then)? = drag {
+      guard hypot(point.x - start.x, point.y - start.y) >= 3 else { return }
+      drag = then
+    }
     switch drag {
     case .pending(let start)?:
       guard hypot(point.x - start.x, point.y - start.y) >= 3 else { return }
@@ -217,6 +239,7 @@ extension SelectionView {
       refresh()  // 尺寸胶囊让着卡片
     case nil:
       break
+    case .doublePress?: break  // 上面换掉了
     }
   }
 
@@ -375,6 +398,7 @@ extension SelectionView {
           clickedWindow = (id, picked, index)
         }
         select(picked)
+        clickPicked = true
         if isOverBars(point) { clickSelected = (event.timestamp, point) }
         // ⌥S：单击选中的那一块（元素、窗口、整屏）同框完松手，直接翻
         if autoTranslates { translateInPlace() }
@@ -421,6 +445,10 @@ extension SelectionView {
         replace(original)
       }
       recordUndo(from: before)
+    case .doublePress(_, let click, _)?:
+      // 光标先摆好再做：双击出图时遮罩当场就收，之后不能再动光标
+      refreshCursor()
+      return click()
     case .move?, .resize?, .moveToolbar?, .moveCard?, nil:
       break
     }

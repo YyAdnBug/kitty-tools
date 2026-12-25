@@ -99,6 +99,36 @@ struct PinLayoutTests {
     expectPlaced("原始大小", hudShown: true)
   }
 
+  /// 双击关掉：第二下松手、没拖开才算（对标排查 screenshot-A2：触控板「轻点两下拖移」挪钉图，按下时就是连击的第二下）
+  @Test func doubleClickClosesOnlyWithoutADrag() throws {
+    let board = PinBoard()
+    board.pin(Self.image, frame: CGRect(x: -20000, y: -20000, width: 400, height: 200))
+    defer { board.closeAll() }
+    let view = try #require(board.panels.first?.contentView)
+    // 按得久一点再松手，松手那一下的连击数是 0：看按下时的
+    func send(_ type: NSEvent.EventType, _ x: CGFloat) throws {
+      let event = try #require(
+        NSEvent.mouseEvent(
+          with: type, location: CGPoint(x: x, y: 50), modifierFlags: [], timestamp: 0,
+          windowNumber: 0, context: nil, eventNumber: 0, clickCount: type == .leftMouseUp ? 0 : 2,
+          pressure: 1))
+      switch type {
+      case .leftMouseDown: view.mouseDown(with: event)
+      case .leftMouseDragged: view.mouseDragged(with: event)
+      default: view.mouseUp(with: event)
+      }
+    }
+    try send(.leftMouseDown, 50)
+    #expect(board.panels.count == 1, "按下还不关")
+    try send(.leftMouseDragged, 70)  // 拖开了：交给系统挪（屏外、没有真的按着，不会动）
+    try send(.leftMouseUp, 70)
+    #expect(board.panels.count == 1, "拖开了不算双击")
+    try send(.leftMouseDown, 50)
+    try send(.leftMouseDragged, 51)
+    try send(.leftMouseUp, 51)
+    #expect(board.panels.isEmpty, "没拖开：关掉")
+  }
+
   /// 带阴影的窗口截图（N1）按 ⌘+ / ⌘0 缩放走 settle（5b C12）：弹簧走完圆钮还在窗口本体的右上角（让出按新倍数缩放的
   /// 阴影留边、再让 6）。原来按缩放前的倍数算留边：放大后落进阴影里，缩回原大时缩进图里（2026-12-10）。
   /// 按键才走弹簧（keyAnimates 看 NSApp.currentEvent）：往本 App 自己的队列里放一个 ⌘= 再取出来，不分发给任何窗口

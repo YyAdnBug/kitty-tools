@@ -23,14 +23,14 @@ import Observation
     /// 生成中：到目前为止的译文；空串 = 模型在思考、还没有正文（卡片显示「思考中」，mac-whisker S3）
     case running(String)
     case done(String)
-    /// 输出到服务的单次上限被截断（体检 B19）：已出来的部分照常显示 + 一行说明；不算完成
-    /// （不写历史、不自动复制、primaryResult 不认它，不给收藏和替换原文）
-    case truncated(String)
+    /// 没翻完：输出到服务的单次上限（体检 B19），或者服务中途停下了（reason 是 .stopped）。已出来的部分照常显示 + 一行
+    /// 说明；不算完成（不写历史、不自动复制、primaryResult 不认它，不给收藏和替换原文）
+    case truncated(String, reason: TranslateError = .truncated)
     case failed(TranslateError)
 
     var text: String? {
       switch self {
-      case .running(let text), .done(let text), .truncated(let text): text
+      case .running(let text), .done(let text), .truncated(let text, _): text
       default: nil
       }
     }
@@ -500,7 +500,7 @@ import Observation
   }
 
   /// 静默替换：不开浮窗、不动当前会话，按列表顺序用启用的服务（没折叠的先试）、等完整结果；记历史（开着的话）。
-  /// 一个服务失败就试下一个（第四轮体检 U14），都失败才抛最后一个的错误；被取消、输出被截断的不往下试（截断换一家多半也一样长）。
+  /// 一个服务失败就试下一个（第四轮体检 U14），都失败才抛最后一个的错误；被取消、输出被截断的不往下试（截断换一家多半也一样长；中途停下的往下试，换一家审核、负载都不一样）。
   /// 不套「把换行合成一段」：要替换回去的文字，段落得保住；也不用单词模式（替换回去的要是译文，不是释义）
   func translateOnce(_ source: String) async throws -> String {
     let text = source.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -659,9 +659,9 @@ import Observation
         guard current(), !(error is CancellationError) else { return }
         let failure = error as? TranslateError
         Log.translate.warning(
-          "\(service.kind)：没成 \(failure.map { "\($0.kind) \($0.status.map { "\($0)" } ?? "-")\($0 == .truncated ? " 截断" : "")" } ?? Log.reason(error))"
+          "\(service.kind)：没成 \(failure.map { "\($0.kind) \($0.status.map { "\($0)" } ?? "-")\($0 == .truncated ? " 截断" : $0 == .stopped ? " 中途停下" : "")" } ?? Log.reason(error))"
         )
-        // 截断：半截照常显示、另写一行说明；不写历史、不自动复制（primaryResult 不认它）
+        // 截断、中途停下：半截照常显示、另写一行说明；不写历史、不自动复制（primaryResult 不认它）
         update(service.id, Self.state(after: error, latest: latest))
       }
       // 这一张成了、或者没成让后面已经出来的那张轮上：都在这里定主结果
@@ -670,11 +670,12 @@ import Observation
     tasks[service.id] = (run, task)
   }
 
-  /// 流抛错后卡片的状态（纯函数，配单测）：输出到上限被截断、且已经出来了字的是 .truncated（半截照常显示），
+  /// 流抛错后卡片的状态（纯函数，配单测）：输出到上限被截断、服务中途停下，且已经出来了字的是 .truncated（半截照常显示），
   /// 其余是 .failed（不是 TranslateError 的包成服务类错误）
   static func state(after error: Error, latest: String) -> CardState {
     let error = error as? TranslateError ?? TranslateError(message: error.localizedDescription)
-    return error == .truncated && !latest.isEmpty ? .truncated(latest) : .failed(error)
+    return [.truncated, .stopped].contains(error) && !latest.isEmpty
+      ? .truncated(latest, reason: error) : .failed(error)
   }
 
   private func update(_ id: String, _ state: CardState) {

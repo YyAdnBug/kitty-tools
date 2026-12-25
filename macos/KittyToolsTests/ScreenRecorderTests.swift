@@ -18,6 +18,17 @@ import Testing
 @testable import KittyTools
 
 struct ScreenRecorderTests {
+  /// 剩余空间（对标排查 recording-A1）：外接盘、磁盘映像的「能腾出来的」一律报 0，看另一个；两个都是 0 当不知道
+  @Test func lowDiskLooksAtBothNumbers() async {
+    let gb: Int64 = 1_000_000_000
+    #expect(!ScreenRecorder.isLowOnDisk(important: 0, plain: 200 * gb))  // 外接盘
+    #expect(!ScreenRecorder.isLowOnDisk(important: 60 * gb, plain: gb / 2))  // 启动盘有能腾出来的
+    #expect(ScreenRecorder.isLowOnDisk(important: 0, plain: gb / 2))
+    #expect(ScreenRecorder.isLowOnDisk(important: gb / 2, plain: gb / 3))
+    #expect(!ScreenRecorder.isLowOnDisk(important: 0, plain: 0))
+    #expect(!ScreenRecorder.isLowOnDisk(important: nil, plain: nil))
+  }
+
   /// 原生像素 = 点 × 每点像素；宽或高超过 4096 等比缩到都不超过（第 0 批实测 H.264 硬件编码卡边长）；取偶数、至少 2
   @Test func outputSizeCapsLongestSideAndStaysEven() {
     let size = { (width: CGFloat, height: CGFloat, scale: CGFloat) in
