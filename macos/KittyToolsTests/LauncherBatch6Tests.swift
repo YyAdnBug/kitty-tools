@@ -340,7 +340,7 @@ struct LauncherBatch6Tests {
     #expect(model.alternateSubtitle(for: other) == "再按 ⌘↩ 强制结束「node」，没存的内容会丢失")
     model.commandReturn(other)
     #expect(performed.last == .signal(pid: 4321, name: "node", force: true))
-    // 程序坞里的 App：↩ 正常退出（有没存的它会先问），⌘↩ 强制退出要上膛
+    // 程序坞里的 App：↩ 正常退出（有没存的它会先问），⌘↩ 强制退出要上膛；都带进程号，开着两份时只关这一份
     #expect(titles("port 14013") == [":14013"])
     let wechat = try #require(model.selectedItem)
     #expect(String(localized: model.primaryAction(for: wechat).title) == "退出")
@@ -351,9 +351,9 @@ struct LauncherBatch6Tests {
     #expect(performed.count == 2)
     #expect(model.alternateSubtitle(for: wechat) == "再按 ⌘↩ 强制退出「微信」，没存的内容会丢失")
     model.commandReturn(wechat)
-    #expect(performed.last == .forceQuit("/Applications/WeChat.app"))
+    #expect(performed.last == .forceQuit("/Applications/WeChat.app", pid: 900))
     model.execute(wechat)
-    #expect(performed.last == .quit("/Applications/WeChat.app") && performed.count == 4)
+    #expect(performed.last == .quit("/Applications/WeChat.app", pid: 900) && performed.count == 4)
     // 改成 kill：各列各的（kill 不列程序坞里的 App）
     model.query = "kill "
     await model.processLookup()
