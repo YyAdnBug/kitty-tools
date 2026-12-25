@@ -1139,15 +1139,7 @@ struct ShelfCardView: View {
   var body: some View {
     let hidden = card.popsIn && !popped
     let shape = RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
-    // 图放在 overlay 里铺满：fill 的图不参与布局，比例和卡片不一样时也不会把卡片撑大
-    Color.clear
-      .overlay {
-        if let shown = card.shown {
-          Image(decorative: shown, scale: 1).resizable().aspectRatio(contentMode: .fill)
-        } else {
-          Color(nsColor: Style.HUD.solidFill)  // 录屏没取到最后一帧：只剩播放符号和时长
-        }
-      }
+    picture
       // 录屏：播放符号和时长（录音是左上角的 waveform 标记和时长；和飞行卡片落地时同一个）；悬停时让给操作按钮
       // （左上角是关闭，左下角是「在访达中显示」）
       .overlay {
@@ -1191,7 +1183,13 @@ struct ShelfCardView: View {
         guard card.popsIn else { return }
         withAnimation(Style.Motion.pop.animation(reduced: reduceMotion)) { popped = true }
       }
-      .onDrag { card.dragItem() }
+      .onDrag {
+        card.dragItem()
+      } preview: {
+        // 跟着指针的那张只画图，**别省掉 preview**：省掉时 SwiftUI 把整张卡片连悬停的玻璃按钮用软件画成拖拽图，
+        // 系统软件画玻璃时（RenderBox 的 apply_custom_blend）会读到位图外面去，拖一下就可能闪退（2026-12-25 崩溃报告）
+        picture.frame(width: card.rect.width, height: card.rect.height).clipShape(shape)
+      }
       .onTapGesture(count: 2) { card.open() }
       // 右键菜单：小卡片上放不下按钮时也能操作；VoiceOver 的自定义动作是同一份
       .contextMenu {
@@ -1210,6 +1208,18 @@ struct ShelfCardView: View {
       .accessibilityActions {
         ForEach(card.menu.flatMap { $0 }, id: \.self) { command in
           Button(command.title) { card.perform(command) }
+        }
+      }
+  }
+
+  /// 卡片上的图。放在 overlay 里铺满：fill 的图不参与布局，比例和卡片不一样时也不会把卡片撑大
+  private var picture: some View {
+    Color.clear
+      .overlay {
+        if let shown = card.shown {
+          Image(decorative: shown, scale: 1).resizable().aspectRatio(contentMode: .fill)
+        } else {
+          Color(nsColor: Style.HUD.solidFill)  // 录屏没取到最后一帧：只剩播放符号和时长
         }
       }
   }
