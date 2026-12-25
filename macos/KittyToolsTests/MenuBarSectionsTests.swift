@@ -1890,6 +1890,34 @@ struct MenuBarSectionsTests {
     #expect((0...10).map { _ in gone.read(nil, .leftOf, of: line(138)) }.last == false)
   }
 
+  /// 藏光标只走 MenuBarItems.borrowingPointer：Kitty 不在最前面时要先让它算数，直接调系统照样回成功、光标却还在
+  /// （2026-12-25 本机 27.3 截图核对），从面板点开时指针飞上去、飞回来全看得见
+  @Test func pointerIsHiddenInOnePlace() throws {
+    let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .appending(path: "KittyTools")
+    let files = try #require(
+      FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+    var callers: [String] = []
+    for case let file as URL in files where file.pathExtension == "swift" {
+      let source = try String(contentsOf: file, encoding: .utf8)
+      let calls = source.components(separatedBy: "CGDisplayHideCursor(").count - 1
+      callers += Array(repeating: file.lastPathComponent, count: calls)
+    }
+    #expect(callers == ["MenuBarItems.swift"])
+  }
+
+  /// 自己发的鼠标事件：认得出是自己的、不带用户正按着的修饰键、发完不压住用户真的鼠标。只建不发
+  @Test func syntheticMouseEventsAreMarkedAndDoNotBlockTheHand() throws {
+    let point = CGPoint(x: 700, y: 12)
+    for type: CGEventType in [.mouseMoved, .leftMouseDown] {
+      let event = try #require(MenuBarItems.mouseEvent(type, at: point))
+      #expect(event.type == type && event.location == point && event.flags.isEmpty)
+      #expect(event.getIntegerValueField(.eventSourceUserData) == MenuBarItems.eventMark)
+      let source = try #require(CGEventSource(event: event))
+      #expect(source.localEventsSuppressionInterval == 0)
+    }
+  }
+
   /// 往屏幕外拖、刚松手时窗口报的是指针被夹住的那一点（屏幕左沿，2026-12-25 用户 15 上的录屏）：一直等，等到真的位置才下结论。
   /// 原来停够 200 ms 就当没成，再去点它一下，点中的是苹果菜单
   @Test func landingWaitsWhileTheIconIsStuckAtTheLeftEdge() {
