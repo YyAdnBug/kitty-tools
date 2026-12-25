@@ -63,6 +63,10 @@ nonisolated final class ScrollShared: NSObject, Sendable {
     var excluded = false
     /// Kitty 自己要一格一格滚轮的面板当 key（启动台、截图框选）：一律当停用
     var paused = false
+    /// 有 App 开着菜单（下拉框、弹出按钮、右键菜单）：上一次看见它开着的时刻，没开着是 nil。菜单收到几个滚动就走几项，一格拆成
+    /// 几十帧会跳过几十项，所以开着时一律当停用。主线程听系统的开合通知写（SmoothScroll.menuBegan）；合上那一声可能漏掉（那个
+    /// App 崩了），隔了 menuRecheck 秒还拨就请主线程再看一眼
+    var menuSeen: TimeInterval?
     /// 用户的「在这些 App 里停用」（bundle id）：主线程按它给每个目标进程算停没停用
     var excludedList: Set<String> = []
     /// 目标进程（pid）→ 那个 App 停没停用：主线程按系统认的 bundle id 和分类算好写进来（SmoothScroll.resolveTarget），滚动线程
@@ -107,6 +111,8 @@ nonisolated final class ScrollTap: NSObject {
   /// 探针打进来的「滚轮」的记号（'KTSP'）、探针模式下放出去的帧的记号（'KTSF'）
   static let probeMarker: Int64 = 0x4B54_5350
   static let probeFrameMarker: Int64 = 0x4B54_5346
+  /// 菜单说是开着、却隔了这么久（秒）没再核过：拨一格就请主线程看一眼（ScrollShared.State.menuSeen）
+  static let menuRecheck = 1.0
   /// 「方向已经按自然滚动翻过」（没公开的字段 137：NSEvent.isDirectionInvertedFromDevice 读的就是它，2026-11-17 只建不发的
   /// 小程序逐个字段试出来的）。只在滚轮事件之间照抄、翻转，不拿它判断别的
   static let invertedField = CGEventField(rawValue: 137)
@@ -130,8 +136,10 @@ nonisolated final class ScrollTap: NSObject {
   private let source = CGEventSource(stateID: .privateState)
   /// 问过主线程的目标进程和问的时刻（表里一直没有就隔一秒再问：App 退出后编号被新进程用了、名单变了都会清表）
   private var asked: [Int32: TimeInterval] = [:]
-  /// 发出滚轮的进程的可执行文件 → 是不是远程控制软件
-  private var remoteSenders: [String: Bool] = [:]
+  /// 发出滚轮的进程的可执行文件 → 要不要另外对待（不用的记 nil）
+  private var senders: [String: ScrollSmoothing.Sender?] = [:]
+  /// 正在滑的那一段投给按整行滚的终端（ScrollSmoothing.wantsWholeLines）
+  private var wholeLines = false
 
   private init(shared: ScrollShared) { self.shared = shared }
 
@@ -220,12 +228,13 @@ nonisolated final class ScrollTap: NSObject {
     }
     let marker = event.getIntegerValueField(.eventSourceUserData)
     if marker == Self.ownMarker { return false }
-    let (settings, frontExcluded, paused, targets, probe, edges, displays) = shared.state.withLock {
-      (
-        $0.settings, $0.excluded, $0.paused, $0.targets, $0.probe,
-        $0.edgesAllowed ? $0.edges : [], $0.displays
-      )
-    }
+    let (settings, frontExcluded, paused, menuSeen, targets, probe, edges, displays) =
+      shared.state.withLock {
+        (
+          $0.settings, $0.excluded, $0.paused, $0.menuSeen, $0.targets, $0.probe,
+          $0.edgesAllowed ? $0.edges : [], $0.displays
+        )
+      }
     if marker == Self.probeFrameMarker {
       guard probe else { return false }
       let frame = ScrollShared.ProbeFrame(event)
@@ -241,9 +250,20 @@ nonisolated final class ScrollTap: NSObject {
     // 这一格去的那个 App 停没停用（一格一格的滚轮才查：别的不看停用）；表里还没有、认不出（不在 App 包里的进程，如 Wine 包着的
     // 游戏、Java 游戏）就照前台 App
     let targetExcluded = checks ? exclusion(of: target.pid, in: targets) : nil
-    // 远程控制软件在这台 Mac 上注入的滚轮（被别人控制时）：对面已经平滑过一遍，这边再平滑会「一滚就飞」，只反向（B7）
-    let remote = checks && isRemoteControl(event)
-    let excluded = paused || remote || (targetExcluded ?? frontExcluded)
+    // 远程控制软件在这台 Mac 上注入的滚轮（被别人控制时）：对面已经平滑过一遍，这边再平滑会「一滚就飞」，只反向（B7）。
+    // 截图工具自动滚动这类自己定好滚多远的：整个放过，也不在屏幕边上换成调音量
+    let sender = checks ? sender(of: event, in: targets) : nil
+    if sender == .scroller {
+      halt()
+      return false
+    }
+    // 有菜单开着：一格原样给它
+    if let menuSeen, ProcessInfo.processInfo.systemUptime - menuSeen > Self.menuRecheck {
+      let shared = shared
+      Task { @MainActor in SmoothScroll.recheckMenu(shared: shared) }
+    }
+    let excluded =
+      paused || menuSeen != nil || sender == .remoteControl || (targetExcluded ?? frontExcluded)
     // 顶在设了动作的边上：这一格换成调一档，投回主线程发键（issue #71）
     if !probe, !edges.isEmpty,
       let step = ScrollSmoothing.edgeStep(wheel, inverted: inverted, excluded: excluded),
@@ -252,11 +272,9 @@ nonisolated final class ScrollTap: NSObject {
       Task { @MainActor in SmoothScroll.edgeScrolled(edge, step: step) }
       return true
     }
-    // 一格一页的系统界面（issue #72）：只在鼠标滚轮上查
-    let paged =
-      checks
-      && Self.executablePath(pid: target.pid).map { ScrollSmoothing.pagedProcesses.contains($0) }
-        ?? false
+    // 一格一页的系统界面（issue #72）、按整行滚的终端：只在鼠标滚轮上查
+    let path = checks ? Self.executablePath(pid: target.pid) : nil
+    let paged = path.map { ScrollSmoothing.pagedProcesses.contains($0) } ?? false
     let decision = ScrollSmoothing.decide(
       wheel, settings: settings, excluded: excluded && !probe, paged: paged)
     if ScrollSmoothing.halts(wheel, decision: decision) { halt() }
@@ -275,6 +293,7 @@ nonisolated final class ScrollTap: NSObject {
       self.inverted = inverted != flipped ? 1 : 0
       motion.add(dx: dx, dy: dy, to: target)
       template = event.copy()
+      wholeLines = path.map { ScrollSmoothing.wantsWholeLines(executable: $0) } ?? false
       if timer == nil { begin() }
       return true
     }
@@ -334,14 +353,21 @@ nonisolated final class ScrollTap: NSObject {
     case wheelMouse
   }
 
-  /// 这一格是不是远程控制软件发的（按发出这一格的进程的可执行文件认，同一个文件只认一次）。硬件的滚轮没有发送进程（0）
-  private func isRemoteControl(_ event: CGEvent) -> Bool {
+  /// 这一格是不是要另外对待的程序发的：先按发出这一格的进程的可执行文件认（同一个文件只认一次），再看它在不在停用名单里（用户
+  /// 自己加的；同一张目标表，第一次碰到时表里还没有，那一格照旧）。硬件的滚轮没有发送进程（0）
+  private func sender(
+    of event: CGEvent, in targets: [Int32: ScrollSmoothing.TargetExclusion]
+  ) -> ScrollSmoothing.Sender? {
     let pid = Int32(clamping: event.getIntegerValueField(.eventSourceUnixProcessID))
-    guard pid > 0, pid != getpid(), let path = Self.executablePath(pid: pid) else { return false }
-    if let known = remoteSenders[path] { return known }
-    let remote = ScrollSmoothing.isRemoteControl(executable: path)
-    remoteSenders[path] = remote
-    return remote
+    guard pid > 0, pid != getpid(), let path = Self.executablePath(pid: pid) else { return nil }
+    let known: ScrollSmoothing.Sender?
+    if let cached = senders[path] {
+      known = cached
+    } else {
+      known = ScrollSmoothing.sender(executable: path)
+      senders.updateValue(known, forKey: path)
+    }
+    return known ?? (exclusion(of: pid, in: targets) == true ? .scroller : nil)
   }
 
   /// 这一格的目标 App 停没停用：查主线程写好的表（targets）；没有就请主线程去认、这一格先当认不出（照前台）。
@@ -476,13 +502,18 @@ nonisolated final class ScrollTap: NSObject {
   @objc private func tick() {
     autoreleasepool {
       let now = ProcessInfo.processInfo.systemUptime
-      let (tau, probe) = shared.state.withLock { ($0.settings.tau, $0.probe) }
+      let (tau, probe, menu) = shared.state.withLock {
+        ($0.settings.tau, $0.probe, $0.menuSeen != nil)
+      }
+      // 滑着时菜单开了（用键盘打开的；点开的那一下按下鼠标已经停了）：剩下那截不滚进菜单里
+      if menu, !probe { return halt() }
       let step = motion.step(dt: now - lastTick, tau: tau)
       lastTick = now
       if step.dx != 0 || step.dy != 0,
         let frame = Self.frame(
-          from: template, dx: step.dx, dy: step.dy, lines: step.lines, inverted: inverted,
-          marker: probe ? Self.probeFrameMarker : Self.ownMarker, source: source)
+          from: template, dx: step.dx, dy: step.dy, lines: step.lines, wholeLines: wholeLines,
+          inverted: inverted, marker: probe ? Self.probeFrameMarker : Self.ownMarker,
+          source: source)
       {
         // 探针的帧要回到拦截里吞掉：照旧发到会话层
         let pid = motion.target.pid
@@ -495,10 +526,11 @@ nonisolated final class ScrollTap: NSObject {
   /// 一帧：最近那一格滚轮（template）的拷贝，换上 source（记号写在它上面，见文件头），距离照新建的像素滚动写（行 → 像素 →
   /// 定点：写行数时系统重算另外两个，同 negate），时刻换成现在、滚动次数清零（新建的是 0）；没有那一格或 source 时就是新建的
   /// 那个。只有整数行数不照新建的（那里不到一行也写 1）：写 lines（Motion.step 攒的）。拷贝上留着原滚轮的 175–178（整整一格、
-  /// 也没跟着反向）：换成这一帧的像素，读它们的地方才不会一帧滚一格。单测锁住和新建的一样、位置跟着那一格、事件源上是记号
+  /// 也没跟着反向）：换成这一帧的像素，读它们的地方才不会一帧滚一格。wholeLines：定点那份也写成 lines（按整行滚的终端，
+  /// ScrollSmoothing.wantsWholeLines）。单测锁住和新建的一样、位置跟着那一格、事件源上是记号
   static func frame(
-    from template: CGEvent?, dx: Int, dy: Int, lines: (x: Int, y: Int), inverted: Int64,
-    marker: Int64, source: CGEventSource?
+    from template: CGEvent?, dx: Int, dy: Int, lines: (x: Int, y: Int), wholeLines: Bool = false,
+    inverted: Int64, marker: Int64, source: CGEventSource?
   ) -> CGEvent? {
     guard
       let fresh = CGEvent(
@@ -532,7 +564,7 @@ nonisolated final class ScrollTap: NSObject {
       )
       event.setIntegerValueField(line, value: Int64(count))
       event.setIntegerValueField(point, value: points)
-      event.setDoubleValueField(fixed, value: fixedPoints)
+      event.setDoubleValueField(fixed, value: wholeLines ? Double(count) : fixedPoints)
       for raw in raws { event.setDoubleValueField(raw, value: Double(pixels)) }
     }
     event.flags = fresh.flags.intersection(.maskNonCoalesced)

@@ -246,6 +246,16 @@ nonisolated enum ScrollSmoothing {
     "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock"
   ]
 
+  // MARK: 按行滚的终端
+
+  /// 帧上的定点行数要写成整行的 App（可执行文件的路径结尾）：iTerm2 默认设置下把 deltaY（就是定点行数）往外取整，一帧零点几行
+  /// 也算一行，一格拆成二三十帧就滚二三十行（翻屏、开着鼠标的 vim / tmux 都是，它 3.7 的源码；加滚动阶段也没用）。写成 Motion
+  /// 攒够的整行后，没攒够的帧它收到 0 行、不动。它本来就一行一行地滚，不会变得不平滑。
+  /// ponytail: 一格默认四行（10 像素一行）；嫌多嫌少再按它的行高换算
+  static func wantsWholeLines(executable path: String) -> Bool {
+    path.hasSuffix("/Contents/MacOS/iTerm2")
+  }
+
   // MARK: 停用的 App
 
   /// 自己管滚轮、不该平滑的：虚拟机、远程桌面（一格变成几十个小滚动传过去；反向照旧，issue #89）。游戏另按 App 的分类认（isGame）。
@@ -276,6 +286,25 @@ nonisolated enum ScrollSmoothing {
   static func isRemoteControl(executable path: String) -> Bool {
     let lower = path.lowercased()
     return remoteControlNames.contains { lower.contains($0) }
+  }
+
+  /// 替用户发滚轮的程序：截图工具的自动滚动、拿键盘滚动的工具。滚多远、往哪滚它们自己算好了，再平滑、反向一遍长图就拼错、方向
+  /// 就反（同类工具的 issue 区）：它们发的整个放过，反向也不做。按发出这一格的进程的可执行文件认（.app 的名字，不分大小写）。
+  /// 别的工具用户加进「在这些 App 里停用」也一样放过（ScrollTap.sender）
+  static let scrollSenderNames = ["/cleanshot x.app/", "/shottr.app/", "/homerow.app/"]
+
+  /// 发出一格滚轮的程序里要另外对待的
+  enum Sender: Sendable, Equatable {
+    /// 远程控制软件：对面平滑过了，只反向（B7）
+    case remoteControl
+    /// 自己定好滚多远的：整个放过
+    case scroller
+  }
+
+  static func sender(executable path: String) -> Sender? {
+    if isRemoteControl(executable: path) { return .remoteControl }
+    let lower = path.lowercased()
+    return scrollSenderNames.contains { lower.contains($0) } ? .scroller : nil
   }
 
   /// App 自己在 Info.plist 里写的分类（LSApplicationCategoryType）是游戏：「游戏」和它下面的各类（…-games）
