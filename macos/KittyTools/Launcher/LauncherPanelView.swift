@@ -17,6 +17,8 @@
 // 从网上下载的脚本第一次跑之前，列表换成它的全文（ScriptReviewView：等宽字、能滚，上面一句写明以用户的身份运行、
 // 能用本 App 已有的授权），底栏「运行 ↩」「返回 Esc」；全文输出的脚本跑起来后列表换成输出那一页（同一个 ScriptPageView），
 // 底栏「粘贴 ↩」「复制 ⌘C」「重跑 ⌘R」「返回 Esc」（还在跑时只有「停止 Esc」；第三轮：边跑边显示、认终端颜色）。列表脚本的结果行同脚本的图标、右侧「脚本」；
+// 就地设快捷键（2026-12-24，LauncherHotKeyPage）：⌘K「设置快捷键…」把列表换成那一行 + 录制框，一出来就开始录；底栏「返回 Esc」，
+// 撞了键时多一个「改给这个 ↩」。
 // 第三轮：结果写了 url / path 的右侧「网址」「文件」，自己写了图标的用它，文件没写图标的用它在访达里的图标。
 
 import AppKit
@@ -54,9 +56,13 @@ struct LauncherPanelView: View {
   static let rowRange = 6.5...14.5
   /// 看脚本全文那一页的高度（不含搜索栏和底栏）
   static let reviewHeight: CGFloat = 320
+  /// 录快捷键那一页的高度：四周内缩 + 那一行 + 录制框那一行（下面的提示最多两行）
+  static let hotKeyHeight: CGFloat = 104
 
-  /// 现在是哪一页：结果列表、脚本确认页、脚本输出页
-  private var pagePhase: Int { model.review != nil ? 1 : model.output != nil ? 2 : 0 }
+  /// 现在是哪一页：结果列表、脚本确认页、脚本输出页、录快捷键
+  private var pagePhase: Int {
+    model.review != nil ? 1 : model.output != nil ? 2 : model.hotKeyEdit != nil ? 3 : 0
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -97,6 +103,11 @@ struct LauncherPanelView: View {
           label: String(localized: "脚本输出"), scroll: model.pageScroll, follows: true
         )
         .frame(height: Self.reviewHeight)
+      } else if let edit = model.hotKeyEdit, let hotKeys = model.hotKeys {
+        LauncherHotKeyPage(
+          edit: edit, center: hotKeys, note: $model.hotKeyNote, onBack: model.closeHotKeyEdit
+        )
+        .frame(height: Self.hotKeyHeight)
       } else if showsNoResults {
         Text(model.emptyText)
           .font(.system(size: 13))
@@ -151,6 +162,7 @@ struct LauncherPanelView: View {
   static func isBare(_ model: LauncherModel, update: Bool) -> Bool {
     model.isShowingRecent && model.results.isEmpty && model.error == nil && model.notice == nil
       && !model.showsActions && !update && model.review == nil && model.output == nil
+      && model.hotKeyEdit == nil
   }
 
   /// 行高：高亮的位置和面板高度都按它的前缀和算
@@ -215,6 +227,9 @@ struct LauncherPanelView: View {
     if isBare(model, update: update) { return searchHeight }
     if model.review != nil || model.output != nil {
       return searchHeight + 0.5 + reviewHeight + barHeight
+    }
+    if model.hotKeyEdit != nil {
+      return searchHeight + 0.5 + (model.error != nil ? 28 : 0) + hotKeyHeight + barHeight
     }
     var height = searchHeight + 0.5 + barHeight
     if model.error != nil { height += 28 }
@@ -432,6 +447,8 @@ struct LauncherPanelView: View {
         reviewBar
       } else if let output = model.output {
         outputBar(output)
+      } else if model.hotKeyEdit != nil {
+        hotKeyBar
       } else {
         resultBar
       }
@@ -528,6 +545,33 @@ struct LauncherPanelView: View {
       }
       .accessibilityLabel("返回")
     }
+  }
+
+  /// 录快捷键那一页的底栏：撞了键时「改给这个 ↩」，「返回 Esc」
+  @ViewBuilder private var hotKeyBar: some View {
+    HStack(spacing: 10) {
+      KindTile(symbol: "keyboard", color: Style.Family.keyboard, size: 16)
+        .frame(width: 24)
+      Text("设置快捷键").foregroundStyle(.secondary)
+    }
+    .accessibilityElement(children: .combine)
+    Spacer(minLength: 8)
+    if let reassign = model.hotKeyNote?.reassign {
+      Button(action: reassign) {
+        HStack(spacing: 6) {
+          Text("改给这个")
+          KeyCap("↩", primary: true).accessibilityHidden(true)
+        }
+      }
+      .accessibilityLabel("改给这个")
+    }
+    Button(action: model.closeHotKeyEdit) {
+      HStack(spacing: 6) {
+        Text("返回")
+        KeyCap("Esc")
+      }
+    }
+    .accessibilityLabel("返回")
   }
 
   @ViewBuilder private var resultBar: some View {
@@ -738,6 +782,50 @@ struct LauncherQuickLookView: View {
         .font(.system(size: 13))
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+}
+
+/// 就地设快捷键那一页：那一行原样（不能点），下面一句话 + 录制框。按键都归录制框；离开这一页由模型停掉它（HotKeyEdit.session）
+private struct LauncherHotKeyPage: View {
+  let edit: LauncherModel.HotKeyEdit
+  let center: HotKeyCenter
+  @Binding var note: HotKeyNote?
+  let onBack: () -> Void
+
+  var body: some View {
+    VStack(spacing: 0) {
+      LauncherRow(
+        item: edit.item, number: 0, showsShortcut: false, isSelected: true, isArmed: false,
+        alternate: nil, hotKey: nil, hoverReset: 0
+      )
+      .frame(height: LauncherPanelView.rowHeight)
+      HStack(spacing: 12) {
+        // 「改给这个」在底栏（键盘按 ↩），这里只写和谁撞了
+        Text(problem ?? String(localized: "在哪个 App 里按下它都管用"))
+          .font(.system(size: 12))
+          .foregroundStyle(
+            problem == nil
+              ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color(nsColor: .systemOrange))
+          )
+          .lineLimit(3)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        HotKeyRecorder(target: edit.target, center: center, message: $note, onEscape: onBack)
+          .environment(edit.session)
+      }
+      .padding(.horizontal, 10)
+      .frame(maxHeight: .infinity)
+    }
+    .padding(LauncherPanelView.inset)
+  }
+
+  /// 录制时的提示，再是录上了却没注册上的原因
+  private var problem: String? {
+    if let note { return note.text }
+    return switch edit.target {
+    case .global(let action): center.failureMessage(for: action)
+    case .command(let id, _): center.failureMessage(forCommand: id)
+    default: nil
     }
   }
 }

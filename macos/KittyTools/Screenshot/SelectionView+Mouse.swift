@@ -376,8 +376,8 @@ extension SelectionView {
         }
         select(picked)
         if isOverBars(point) { clickSelected = (event.timestamp, point) }
-        // ⌥S：单击选中的那一块（元素、窗口、整屏）同框完松手，直接翻
-        if autoTranslates { translateInPlace() }
+        // ⌥S、长截图：单击选中的那一块（元素、窗口、整屏）同框完松手，直接翻 / 直接滚
+        autoStart()
       }
     case .draw(_, _, let restore)?:
       guard let selection, min(selection.width, selection.height) >= RegionSelector.minimumSide
@@ -396,8 +396,8 @@ extension SelectionView {
         output(.copy)
       } else {
         isAdjusting = true
-        // ⌥S：框完自动翻，省掉再点一下工具栏
-        if autoTranslates { translateInPlace() }
+        // ⌥S、长截图：框完自动翻 / 自动开始，省掉再点一下工具栏
+        autoStart()
       }
     case .annotate?:
       let drawn = draft
@@ -425,6 +425,12 @@ extension SelectionView {
       break
     }
     if adjusts { refreshCursor() }
+  }
+
+  /// 选区定下来就接着做的（⌥S 翻译、「长截图」的快捷键）
+  private func autoStart() {
+    if autoTranslates { translateInPlace() }
+    if session.autoScrolls { startScroll() }
   }
 
   override func rightMouseDown(with event: NSEvent) {

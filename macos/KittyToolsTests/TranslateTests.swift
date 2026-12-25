@@ -573,7 +573,7 @@ struct HistoryStoreTests {
     // 不设默认键），窗口切换器的两项（2026-12-14，默认 ⌥Tab、⌥`），窗口布局的十九个（2026-12-19，一整套 ⌃⌥），
     // 隐藏 / 关闭全部钉图（2026-12-24，不设默认键）接在最后
     #expect(
-      Array(HotKeyAction.allCases.dropLast(HotKeyAction.windowLayoutActions.count + 2).suffix(30))
+      Array(HotKeyAction.allCases.dropLast(HotKeyAction.windowLayoutActions.count + 4).suffix(30))
         == [
           .translateReplace, .screenRecord, .audioRecord, .pinClipboard, .statusScreen,
           .noteCapture,
@@ -592,6 +592,8 @@ struct HistoryStoreTests {
     #expect(HotKeyAction.pinClipboard.defaultHotKey == nil)
     #expect(HotKeyAction.pinsToggle.defaultHotKey == nil)
     #expect(HotKeyAction.pinsClose.defaultHotKey == nil)
+    #expect(HotKeyAction.scrollScreenshot.defaultHotKey == nil)
+    #expect(HotKeyAction.pickColor.defaultHotKey == nil)
   }
 
   /// 「翻译 ↩」胶囊（N5）：原文非空、且和上次翻译的原文（去首尾空白）不同才出现

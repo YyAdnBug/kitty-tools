@@ -2137,4 +2137,175 @@ struct SubprocessStopTests {
     await model.scriptRun(slow.path)
     #expect(model.lastOutput?.page.text == "慢的")
   }
+
+  // MARK: 命令以外的（2026-12-24「自己设快捷键」）
+
+  private static let calculator = "/System/Applications/Calculator.app"
+
+  /// 编号是存进偏好、跟着导出和同步走的：来回换一遍不变，前缀不能改；空的、不认识的不算
+  @Test func itemIDsRoundTrip() {
+    let ids = [
+      "app:com.apple.calculator", "web:google", "action:pause-clipboard",
+      "action:statusScreen:export", "shortcut:打卡: 上班",
+    ]
+    for id in ids { #expect(LauncherHotKeyItem(id)?.id == id, "\(id)") }
+    #expect(LauncherHotKeyItem("action:statusScreen:export") == .action("statusScreen:export"))
+    for id in ["app:", "app", "", "script:~/a.sh", "builtin:ip", "system:lock"] {
+      #expect(LauncherHotKeyItem(id) == nil, "\(id)")
+    }
+    #expect(LauncherModel.commandTitle("action:about") == "关于 Kitty Tools")
+    // 东西不在了：App 写 bundle id，别的说删掉了
+    #expect(LauncherModel.commandTitle("app:com.example.gone") == "com.example.gone")
+    #expect(LauncherModel.commandTitle("web:没有这个") == "删掉的网页搜索")
+    #expect(LauncherModel.commandTitle("action:statusScreen:没有这个") == "删掉的状态")
+  }
+
+  /// 哪些行有「设置快捷键…」、录的是哪一个：有全局动作的设全局的，会消失的不给
+  @Test func whatCanHaveAHotKey() throws {
+    let model = try model([])
+    let search = SearchEngine(
+      id: "wiki", name: "百科", keyword: "w", urlTemplate: "https://a.example/?q={query}",
+      enabled: true)
+    let link = SearchEngine(
+      id: "todo", name: "待办", keyword: "", urlTemplate: "https://b.example/todo", enabled: true)
+    model.engines = { [search, link] }
+    let id = { (item: LauncherItem) in
+      model.hotKeyTarget(of: item).map { target in
+        switch target {
+        case .command(let id, let title): "\(id)|\(title)"
+        case .global(let action): "global|\(action.rawValue)"
+        default: "?"
+        }
+      }
+    }
+    let app = AppCatalog.item(path: Self.calculator)
+    #expect(id(app) == "app:com.apple.calculator|\(app.title)")
+    let actions = LauncherItem.actions(.init(statusPresets: StatusPreset.builtIn), caching: false)
+    let action = { (target: String) in actions.first { $0.target == target }.flatMap(id) }
+    #expect(action("screenshot") == "global|screenshot")
+    #expect(action("pause-clipboard")?.hasPrefix("action:pause-clipboard|") == true)
+    let presets = actions.filter(\.isStatusPreset)
+    let preset = try #require(presets.first)
+    #expect(id(preset) == "action:\(preset.target)|\(preset.title)")
+    let prompt = WebSearch.promptItems(for: "w", engines: [search]).exact.first
+    #expect(prompt.flatMap(id) == "web:wiki|百科")
+    #expect(WebSearch.quicklinkItems(engines: [link]).first.flatMap(id) == "web:todo|待办")
+    #expect(id(SystemShortcuts.item("打卡")) == "shortcut:打卡|打卡")
+    #expect(SystemCommands.items.first.flatMap(id)?.hasPrefix("system:") == true)
+    // 书签（同样是网址，不在网页搜索的列表里）、文件：不给
+    #expect(
+      id(LauncherItem(kind: .url, target: "https://c.example", title: "书签", subtitle: "")) == nil)
+    #expect(
+      id(LauncherItem(kind: .path, target: "/tmp/a.txt", title: "a.txt", subtitle: "")) == nil)
+    // quit 模式里列的 App：↩ 是退出它，不给
+    model.commandRequest = .init(verb: .quit, terms: [])
+    #expect(id(app) == nil)
+  }
+
+  /// 东西还在、功能开着才注册；网页搜索清空了关键词就打不出它
+  @Test func onlyWhatWorksRegisters() throws {
+    let model = try model([])
+    var engine = SearchEngine(
+      id: "wiki", name: "百科", keyword: "w", urlTemplate: "https://a.example/?q={query}",
+      enabled: true)
+    model.engines = { [engine] }
+    var state = LauncherItem.ActionState(statusPresets: StatusPreset.builtIn)
+    model.actionState = { state }
+    let preset = "action:" + LauncherItem.statusPresetPrefix + StatusPreset.builtIn[0].id
+    for id in ["app:com.apple.calculator", "web:wiki", "action:pause-clipboard", preset] {
+      #expect(model.canRunHotKey(id), "\(id)")
+    }
+    for id in ["app:com.example.gone", "web:gone", "action:gone", "action:statusScreen:gone"] {
+      #expect(!model.hasCommand(id) && !model.canRunHotKey(id), "\(id)")
+    }
+    engine.keyword = ""
+    state.features = [.launcher]
+    for id in ["web:wiki", "action:pause-clipboard", preset] {
+      #expect(model.hasCommand(id) && !model.canRunHotKey(id), "\(id)")
+    }
+  }
+
+  /// 按下：网页搜索打开启动器、填好关键词；内置动作直接做，这会儿没有的那一项不做
+  @Test func pressingRunsItems() throws {
+    let model = try model([])
+    model.engines = {
+      [
+        SearchEngine(
+          id: "wiki", name: "百科", keyword: "w", urlTemplate: "https://a.example/?q={query}",
+          enabled: true)
+      ]
+    }
+    var shown = 0
+    model.showPanel = {
+      shown += 1
+      return true
+    }
+    var ran: [String] = []
+    model.runAction = { ran.append($0) }
+    model.runHotKey("web:wiki")
+    #expect(shown == 1 && model.query == "w ")
+    model.runHotKey("action:pause-clipboard")
+    #expect(ran == ["pause-clipboard"] && shown == 1)
+    // 没在排队：「停止粘贴队列」启动器里不列，按了也不做
+    model.runHotKey("action:stop-paste-queue")
+    #expect(ran == ["pause-clipboard"])
+  }
+
+  /// 录制页：⌘K 进来、打字和 Esc 离开；期间 ⌘K、⌘1–9 不对着藏起来的行
+  @Test func editingPageOpensAndCloses() throws {
+    let model = try model([])
+    let app = AppCatalog.item(path: Self.calculator)
+    model.results = [app]
+    let titles = { model.actions(for: app).map(\.title) }
+    #expect(!titles().contains("设置快捷键…"))
+    model.hotKeys = HotKeyCenter()
+    #expect(titles().contains("设置快捷键…"))
+    let target = try #require(model.hotKeyTarget(of: app))
+    model.editHotKey(app, target)
+    #expect(model.hotKeyEdit?.target == target)
+    model.toggleActions()
+    #expect(!model.showsActions)
+    #expect(model.handleCommand(#selector(NSResponder.cancelOperation(_:))))
+    #expect(model.hotKeyEdit == nil)
+    model.editHotKey(app, target)
+    model.hotKeyNote = HotKeyNote(text: "重复")
+    model.query = "a"
+    #expect(model.hotKeyEdit == nil && model.hotKeyNote == nil)
+  }
+
+  /// 撞了键：说清和谁重复，能「改给这个」；启动器自己的键不给换。参数域覆盖，不写真实偏好；也不真的换（那会写）
+  @Test func conflictsOfferToReassign() throws {
+    let saved = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+    var domain = saved
+    let key = { (code: Int) in HotKey(keyCode: code, modifiers: cmdKey | optionKey | controlKey) }
+    for action in HotKeyAction.allCases { domain["hotkey." + action.rawValue] = Data() }
+    domain["hotkey.screenshot"] = try JSONEncoder().encode(key(kVK_F16))
+    domain["hotkey.launcher"] = try JSONEncoder().encode(key(kVK_F17))
+    domain[Prefs.launcherCommandHotKeys] = LauncherModel.text(of: [
+      "app:com.apple.calculator": key(kVK_F18), "app:com.example.gone": key(kVK_F19),
+    ])
+    UserDefaults.standard.setVolatileDomain(domain, forName: UserDefaults.argumentDomain)
+    defer { UserDefaults.standard.setVolatileDomain(saved, forName: UserDefaults.argumentDomain) }
+    let center = HotKeyCenter()
+    center.knowsCommand = { $0 != "app:com.example.gone" }
+    let recorder = { (target: KeyTarget) in
+      HotKeyRecorder(target: target, center: center, message: .constant(nil))
+    }
+    let web = recorder(.command(id: "web:wiki", title: "百科"))
+    #expect(web.problem(with: key(kVK_F16))?.text == "和「截图」重复")
+    #expect(web.problem(with: key(kVK_F16))?.reassign != nil)
+    let launcher = web.problem(with: key(kVK_F17))
+    #expect(launcher?.text == "和「启动器」重复" && launcher?.reassign == nil)
+    let name = LauncherModel.commandTitle("app:com.apple.calculator")
+    let command = recorder(.global(.pickColor)).problem(with: key(kVK_F18))
+    #expect(command?.text == "和启动器里的「\(name)」重复" && command?.reassign != nil)
+    // 自己的键、不在了的那个 App 占着的键：都能用
+    #expect(
+      recorder(.command(id: "app:com.apple.calculator", title: name))
+        .problem(with: key(kVK_F18)) == nil)
+    #expect(web.problem(with: key(kVK_F19)) == nil)
+    // 各 App 通用的键照旧拒，没有「改给这个」
+    let copy = web.problem(with: HotKey(keyCode: kVK_ANSI_C, modifiers: cmdKey))
+    #expect(copy != nil && copy?.reassign == nil)
+  }
 }

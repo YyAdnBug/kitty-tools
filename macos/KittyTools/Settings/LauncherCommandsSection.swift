@@ -478,7 +478,7 @@ private struct CommandRow: View {
   /// 复制、移到废纸篓之后重读脚本库
   var refresh: () -> Void = {}
   /// 录快捷键时的提示（缺修饰键、重复）
-  @State private var message: String?
+  @State private var message: HotKeyNote?
   @Environment(Island.self) private var island: Island?
 
   var body: some View {
@@ -490,18 +490,17 @@ private struct CommandRow: View {
         line
       }
       if let problem {
-        Text(problem)
+        HStack(alignment: .firstTextBaseline, spacing: 8) { HotKeyNoteText(note: problem) }
           .font(.system(size: 11))
-          .foregroundStyle(Color(nsColor: .systemOrange))
-          .fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity, alignment: .trailing)
       }
     }
   }
 
   /// 先录制时的提示、再注册不上的原因（开着的才看）
-  private var problem: String? {
-    message ?? (isOn ? center?.failureMessage(forCommand: row.id) : nil)
+  private var problem: HotKeyNote? {
+    message
+      ?? (isOn ? center?.failureMessage(forCommand: row.id).map { HotKeyNote(text: $0) } : nil)
   }
 
   private var line: some View {

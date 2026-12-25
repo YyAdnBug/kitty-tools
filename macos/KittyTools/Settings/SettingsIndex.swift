@@ -342,6 +342,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case hotkeysPinsClose = "hotkeys.pinsClose"
   case hotkeysShotTools = "hotkeys.shotTools"
   case hotkeysShotOutput = "hotkeys.shotOutput"
+  case hotkeysCustom = "hotkeys.custom"
   case hotkeysPanels = "hotkeys.panels"
   case hotkeysBlocked = "hotkeys.blocked"
   case hotkeysSecureInput = "hotkeys.secureInput"
@@ -1980,6 +1981,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .hotkeys, "截图时：出图和操作",
         LocalizedStringResource("search.hotkeys.shotOutput", defaultValue: "截图,钉图,长截图,识字"))
+    case .hotkeysCustom:
+      Self.row(
+        .hotkeys, "自己加的",
+        LocalizedStringResource(
+          "search.hotkeys.custom",
+          defaultValue: "自定义快捷键,打开App的快捷键,给App设快捷键,启动App,应用快捷键,命令快捷键,脚本快捷键,网页搜索快捷键"),
+        keys: [Prefs.launcherCommandHotKeys])
     case .hotkeysPanels:
       Self.row(
         .hotkeys, "面板里的按键",
@@ -2075,6 +2083,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       if #available(macOS 15.4, *) { true } else { false }
     case .notesDeckDisplay: NSScreen.screens.count > 1
     case .hotkeysPinsClose, .hotkeysShotTools, .hotkeysShotOutput: Feature.screenshot.isOn
+    case .hotkeysCustom: Feature.launcher.isOn
     // 菜单栏收纳：15–26 上图标归哪段看它在哪条线左边，没有「新出现的图标」；分隔线不藏麦克风提示（第 2 批）
     case .menuBarTidyNewApps, .menuBarTidyCaptureExpands, .menuBarTidySystemRelease,
       .menuBarTidyProfiles, .menuBarTidyEngine:
