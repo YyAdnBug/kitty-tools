@@ -22388,12 +22388,12 @@
         }
       }
     },
-    "原始大小（滚轮、捏合缩放）" : {
+    "原始大小（滚轮、捏合、拖边拖角缩放）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actual size (scroll or pinch to zoom)"
+            "value" : "Actual size (scroll, pinch, or drag an edge or corner to zoom)"
           }
         }
       }

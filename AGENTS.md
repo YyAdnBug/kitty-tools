@@ -301,9 +301,10 @@ TEST_RUNNER_KITTY_TRANSLATE_PROBE=1 xcodebuild -project macos/KittyTools.xcodepr
 TEST_RUNNER_KITTY_TRANSLATE_HOTKEY_PROBE=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test SWIFT_OPTIMIZATION_LEVEL=-O -only-testing:'KittyToolsTests/TranslateHotkeyProbeTests/measure()'
 
-# 钉图边拖边缩放的屏上探针（按需，约 25 秒，要测试宿主有「辅助功能」授权；**跑之前先问用户**、手离开鼠标）：真的钉图依次摆在主屏中间，
+# 钉图边拖边缩放、拖边拖角改大小的屏上探针（按需，约 30 秒，要测试宿主有「辅助功能」授权；**跑之前先问用户**、手离开鼠标）：真的钉图依次摆在主屏中间，
 # 从单独的线程发合成的按下 / 拖动 / 滚轮 / 抬起（光标会跟着走，跑完放回原处）：只拨、拖完再拨、边拖边拨、按住不动拨、带手势阶段的滚轮
-# （鼠标工具的写法）、从边上拖、有字的钉图空白处 / 字上 / 按着 ⌥ 拖；grep「pin-drag」。改了 PinPanel 的拖动、缩放、选字层后跑
+# （鼠标工具的写法）、改大小（拖边、拖角、拖过头、按着 ⌥、带阴影的窗口截图）、有字的钉图空白处 / 字上 / 按着 ⌥ 拖；grep「pin-drag」。
+# 值换成场景名里的字（逗号隔开，如「改大小」）只跑那几个。改了 PinPanel 的拖动、缩放、选字层后跑
 TEST_RUNNER_KITTY_LIVE_PIN_DRAG=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/PinDragLiveTests/dragAndZoom()'
 

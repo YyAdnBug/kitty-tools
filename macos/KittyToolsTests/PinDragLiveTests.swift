@@ -1,4 +1,4 @@
-// 拖着钉图、拖完之后还缩不缩放的屏上探针（按需，约 25 秒；2026-12-24 用户反馈「鼠标移动钉图不能缩放」）。
+// 拖着钉图、拖完之后还缩不缩放，拖边 / 拖角改大小的屏上探针（按需，约 30 秒；2026-12-24 用户反馈「鼠标移动钉图不能缩放」）。
 // **跑之前先问用户、手离开鼠标**：真的钉图摆在主屏中间，发合成的鼠标按下 / 拖动 / 滚轮 / 抬起（真的光标会跟着走，跑完放回原处）。
 // 要测试宿主有「辅助功能」授权。TEST_RUNNER_KITTY_LIVE_PIN_DRAG=1（或只跑哪几个场景）
 // -only-testing:'KittyToolsTests/PinDragLiveTests/dragAndZoom()'，结果 grep「pin-drag」。
@@ -40,7 +40,8 @@ struct PinDragLiveTests {
             mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: type,
             mouseCursorPosition: point, mouseButton: .left)
           event?.setIntegerValueField(.mouseEventClickState, value: 1)
-          if option { event?.flags = .maskAlternate }
+          // 不按着时也写明：带过 ⌥ 的事件会让系统一直当它按着，后面的场景（和用户自己的点按）都成了 ⌥ 点
+          event?.flags = option ? .maskAlternate : []
           event?.post(tap: .cghidEventTap)
         }
         for step in steps {
@@ -67,6 +68,11 @@ struct PinDragLiveTests {
           usleep(16_000)
         }
         if held { mouse(.leftMouseUp) }
+        if option {
+          usleep(300_000)
+          option = false
+          mouse(.mouseMoved)
+        }
         done.resume()
       }
       thread.start()
@@ -120,12 +126,13 @@ struct PinDragLiveTests {
     let only = (ProcessInfo.processInfo.environment["KITTY_LIVE_PIN_DRAG"] ?? "1")
       .split(separator: ",").map(String.init).filter { $0 != "1" }
     func scenario(
-      _ name: String, _ steps: [Step], from offset: CGPoint = .zero, text hasText: Bool = false
+      _ name: String, _ steps: [Step], from offset: CGPoint = .zero, text hasText: Bool = false,
+      shadowed: Bool = false
     ) async throws {
       guard only.isEmpty || only.contains(where: name.contains) else { return }
       let board = PinBoard()
       let start = hasText ? words : start
-      board.pin(hasText ? PinTextTests.image : image, frame: start)
+      board.pin(hasText ? PinTextTests.image : image, frame: start, window: shadowed)
       defer { board.closeAll() }
       let panel = try #require(board.panels.first)
       let view = try #require(panel.contentView)
@@ -168,7 +175,8 @@ struct PinDragLiveTests {
             .replacingOccurrences(of: "\n", with: ""))
       }
       let origin = flip(CGPoint(x: start.midX + offset.x, y: start.midY + offset.y))
-      await Self.post([.move(0, 0), .wait(600)], from: origin)
+      await Self.post(
+        [.move(-2, 0), .wait(50), .move(-1, 0), .wait(50), .move(0, 0), .wait(600)], from: origin)
       if hasText {
         // 停上来才认字，认完选字层才挂上
         for _ in 0..<40 where !view.subviews.contains(where: { $0 is ImageAnalysisOverlayView }) {
@@ -202,8 +210,21 @@ struct PinDragLiveTests {
     try await scenario("按住不拖就拨滚轮", [.down, .wait(100)] + wheel + [.up])
     try await scenario(
       "带阶段的滚轮", [.phased(1, 20), .phased(2, 40), .phased(2, 40), .phased(4, 0)])
+    try await scenario("改大小：拖右边", [.down] + drag + [.up], from: CGPoint(x: 147, y: 0))
+    try await scenario("改大小：拖右下角", [.down] + drag + [.up], from: CGPoint(x: 145, y: -95))
     try await scenario(
-      "从边上拖", [.down] + drag + [.up], from: CGPoint(x: 149, y: 0))
+      "改大小：左上角往里拖过头（停在最小），再拖出来",
+      [.down] + (1...20).map { .move(CGFloat($0) * 20, CGFloat($0) * 14) } + [.wait(100)]
+        + (1...10).map { .move(400 - CGFloat($0) * 45, 280 - CGFloat($0) * 31) } + [.up],
+      from: CGPoint(x: -145, y: 95))
+    try await scenario(
+      "改大小：拖着右边拨滚轮", [.down] + drag.flatMap { [$0, .wheel(1)] } + [.up],
+      from: CGPoint(x: 147, y: 0))
+    try await scenario(
+      "改大小：带阴影的窗口截图，拖图的右边", [.down] + drag + [.up], from: CGPoint(x: 100, y: 17),
+      shadowed: true)
+    try await scenario(
+      "改大小：有字的钉图，拖右边", [.down] + drag + [.up], from: CGPoint(x: 207, y: 0), text: true)
     try await scenario(
       "有字的钉图，空白处边拖边拨，抬起再拨",
       [.down] + drag.flatMap { [$0, .wheel(1)] } + [.up, .wait(200)] + wheel,
@@ -215,5 +236,7 @@ struct PinDragLiveTests {
     try await scenario(
       "有字的钉图，按着 ⌥ 在字上拖（挪）", [.option, .down] + drag + [.up], from: CGPoint(x: -150, y: 24),
       text: true)
+    try await scenario(
+      "改大小：按着 ⌥ 从边上拖（挪）", [.option, .down] + drag + [.up], from: CGPoint(x: 147, y: 0))
   }
 }
