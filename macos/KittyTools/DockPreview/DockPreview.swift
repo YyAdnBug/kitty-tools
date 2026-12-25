@@ -51,7 +51,7 @@ import SwiftUI
   let model = DockPreviewModel()
   private var panel: NSPanel?
   private var host: PreviewHost?
-  /// 正在预览的：哪个 App、哪个图标（位置是弹出那一刻重读过的）、哪块屏（nil = 收着）
+  /// 正在预览的：哪个 App、哪个图标（位置是程序坞停稳之后的）、哪块屏（nil = 收着）
   private var shown: (app: NSRunningApplication, item: DockWatcher.Item, screen: NSScreen)?
   /// 等着出现 / 换过去的那一下（新的到来就作废旧的）
   private var pendingShow: Task<Void, Never>?
@@ -88,19 +88,25 @@ import SwiftUI
   /// 两次换 App 隔得比这短就不做交叉淡变（Whisker §1：连发瞬时），不然几段淡变叠在一起
   static let crossfadeGap: TimeInterval = 0.3
   static let watchInterval: TimeInterval = 0.1
+  /// 等程序坞滑完时多久看一次图标的位置（读一次约 0.03 毫秒，2026-12-25 本机），和到点前多早开始看
+  static let settleStep: TimeInterval = 0.016
+  static let settleLead: TimeInterval = 0.04
+  /// 到点以后最多再等程序坞滑这么久（正常约 0.3 秒滑完，用 defaults 调慢了的也够）
+  static let settleLimit: TimeInterval = 1.5
 
   /// 列好、排好、等着弹的一份：收着时停稳一半就备好、开始截图，到点弹出来时图多半已经截到了
   private struct Prepared {
     let token: Int
     let target: NSRunningApplication
-    var item: DockWatcher.Item
+    let item: DockWatcher.Item
     let screen: NSScreen
     let edge: DockPreviewLayout.Edge
     let showsThumbnails: Bool
     let plan: DockPreviewLayout.Plan
-    var frame: NSRect
-    /// 列出来的（多到排不下的已经去掉，和 plan.thumbs 一一对应）
-    let windows: [DockWindow]
+    let frame: NSRect
+    /// 列出来的全部；windows 是排得下的那几扇（和 plan.thumbs 一一对应）
+    let listed: [DockWindow]
+    var windows: [DockWindow] { Array(listed.prefix(plan.thumbs.count)) }
   }
 
   init() {
@@ -179,6 +185,7 @@ import SwiftUI
     let clicked = {
       NSEvent.pressedMouseButtons != 0 || Self.secondsSinceClick() < CACurrentMediaTime() - start
     }
+    let due = start + (opening ? delay : Self.switchDelay) / .seconds(1)
     pendingShow = Task { [weak self] in
       var prepared: Prepared?
       if opening {
@@ -192,21 +199,9 @@ import SwiftUI
         }
         prepared = self.prepare(item)
         if let prepared, prepared.showsThumbnails { self.capture(prepared) }
-        try? await Task.sleep(for: delay / 2)
-      } else {
-        try? await Task.sleep(for: Self.switchDelay)
-        guard !Task.isCancelled, let self else { return }
-        // 到点时鼠标不在待换的那个图标上（或者已经在面板里）就不换（E22③）：从图标往上挪进面板时，程序坞的选中可能
-        // 顺路落到旁边的图标上，80 毫秒后整块换成了别的 App。图标的位置现读（放大的动画可能还在走）
-        let frame = DockWatcher.currentFrame(of: item) ?? item.frame
-        if let panel = self.panel,
-          !DockPreviewLayout.switches(
-            mouse: NSEvent.mouseLocation, pending: frame, panel: panel.frame)
-        {
-          self.pendingItem = nil
-          return
-        }
       }
+      // 停够了，还要等程序坞滑完（自动隐藏、全屏 App 里推出来的）：滑到一半的位置不能用
+      let rest = await self?.settled(item, since: start, due: due)
       guard !Task.isCancelled, let self else { return }
       self.pendingItem = nil
       if clicked() {
@@ -214,11 +209,72 @@ import SwiftUI
         self.dismissed = item.identity
         return
       }
+      guard let (frame, screen) = rest,
+        self.stays(on: frame, screen: screen.frame, opening: opening)
+      else {
+        if self.shown == nil { self.capturing?.cancel() }
+        return
+      }
+      var item = item
+      item.frame = frame
       guard let prepared = opening ? prepared : self.prepare(item) else {
         return self.hide(animated: true)
       }
-      self.present(prepared)
+      self.present(self.placed(prepared, at: item, on: screen))
     }
+  }
+
+  /// 到点时鼠标还停在图标上才弹、才换。收着时是等的这段时间里挪走了，自动隐藏的程序坞正往回滑；弹着时是从图标往上挪进
+  /// 面板，程序坞的选中顺路落到了旁边的图标上（E22③）。收着时放宽到 8 点：停在图标外面那圈程序坞的底上也算
+  private func stays(on frame: CGRect, screen: CGRect, opening: Bool) -> Bool {
+    let (mouse, edge) = (NSEvent.mouseLocation, Self.dockEdge())
+    guard !opening, let panel else {
+      return DockPreviewLayout.hovers(mouse, over: frame, edge: edge, screen: screen, slack: 8)
+    }
+    return DockPreviewLayout.switches(
+      mouse: mouse, pending: frame, panel: panel.frame, edge: edge, screen: screen)
+  }
+
+  /// 等到 due，而且程序坞滑完了（DockPreviewLayout.Settling），返回图标停稳后的框和它在哪块屏。程序坞本来就停着时正好在 due
+  /// 返回，不多等。取消了、鼠标挪进弹着的面板了、程序坞又缩回去了（一直没露出来）是 nil。面板的位置只从这里给的框算
+  private func settled(_ item: DockWatcher.Item, since start: TimeInterval, due: TimeInterval) async
+    -> (CGRect, NSScreen)?
+  {
+    let edge = Self.dockEdge()
+    guard let first = Self.mouseScreen() else { return nil }
+    var settling = DockPreviewLayout.Settling(
+      reveal: DockPreviewLayout.reveal(of: item.frame, edge: edge, screen: first.frame), now: start)
+    let wait = due - Self.settleLead - CACurrentMediaTime()
+    if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+    while !Task.isCancelled, let screen = Self.mouseScreen() {
+      if shown != nil, let panel, panel.frame.contains(NSEvent.mouseLocation) { return nil }
+      let frame = Self.live(item)
+      let now = CACurrentMediaTime()
+      let isShown = DockPreviewLayout.isShown(frame, edge: edge, screen: screen.frame)
+      let still = settling.update(
+        reveal: DockPreviewLayout.reveal(of: frame, edge: edge, screen: screen.frame),
+        isShown: isShown, now: now)
+      if now >= due + Self.settleLimit { return isShown ? (frame, screen) : nil }
+      if now >= due, still { return (frame, screen) }
+      try? await Task.sleep(
+        for: .seconds(now < due ? min(Self.settleStep, due - now) : Self.settleStep))
+    }
+    return nil
+  }
+
+  /// 图标现在的框（读不到时用收到通知那一刻的）
+  private static func live(_ item: DockWatcher.Item) -> CGRect {
+    DockWatcher.currentFrame(of: item) ?? item.frame
+  }
+
+  /// 鼠标所在的屏 = 停着的程序坞图标所在的屏。不按图标的框认：还没滑出来时它在屏幕外，上下叠着的屏会认成下面那块
+  private static func mouseScreen() -> NSScreen? {
+    screen(for: CGRect(origin: NSEvent.mouseLocation, size: .zero))
+  }
+
+  private static func screen(for frame: CGRect) -> NSScreen? {
+    let screens = NSScreen.screens
+    return DockPreviewLayout.screenIndex(for: frame, in: screens.map(\.frame)).map { screens[$0] }
   }
 
   /// ⌘Tab 切换器选中的 App 变了（nil = 切换器收起）：停稳 switchDelay 就在切换器上方弹 / 换（拍板 C3），
@@ -237,7 +293,7 @@ import SwiftUI
       if fromSwitcher { hide(animated: true) }
       return
     }
-    // 不带辅助功能对象：位置就是切换器那一排（prepare / present 不重读）
+    // 不带辅助功能对象：位置就是切换器那一排，它出来就停在那儿、不滑（不用等 settled）
     let item = DockWatcher.Item(
       title: "", bundleURL: selection.bundleURL,
       frame: DockPreviewLayout.switcherAnchor(selection.listFrame), element: nil)
@@ -333,25 +389,33 @@ import SwiftUI
     only: CGWindowID? = nil
   ) -> Prepared? {
     guard !isSuppressed() else { return nil }
-    // 停稳了，放大、自动隐藏滑出的动画大多走完了：图标的位置重读一次
-    var item = item
-    if let frame = DockWatcher.currentFrame(of: item) { item.frame = frame }
     var windows = lister.list(target)
     if let only { windows = windows.filter { $0.id == only && $0.state == .minimized } }
-    let screens = NSScreen.screens
     guard !windows.isEmpty,
-      let index = DockPreviewLayout.screenIndex(for: item.frame, in: screens.map(\.frame))
+      let screen = item.element == nil ? Self.screen(for: item.frame) : Self.mouseScreen()
     else { return nil }
-    let screen = screens[index]
-    let edge = edge ?? DockPreviewLayout.Edge(orientation: Self.dockOrientation())
+    let edge = edge ?? Self.dockEdge()
     let showsThumbnails = Permissions.isScreenRecordingAllowed
     let (plan, frame) = layout(
       windows, item: item, edge: edge, screen: screen, compact: !showsThumbnails)
     preparations += 1
     return Prepared(
       token: preparations, target: target, item: item, screen: screen, edge: edge,
-      showsThumbnails: showsThumbnails, plan: plan, frame: frame,
-      windows: Array(windows.prefix(plan.thumbs.count)))
+      showsThumbnails: showsThumbnails, plan: plan, frame: frame, listed: windows)
+  }
+
+  /// 备好的那份按图标停稳后的框重新排、摆（不重列）：收着时是停稳一半就备的，那时程序坞可能还在滑
+  private func placed(_ prepared: Prepared, at item: DockWatcher.Item, on screen: NSScreen)
+    -> Prepared
+  {
+    guard item.frame != prepared.item.frame || screen != prepared.screen else { return prepared }
+    let (plan, frame) = layout(
+      prepared.listed, item: item, edge: prepared.edge, screen: screen,
+      compact: !prepared.showsThumbnails)
+    return Prepared(
+      token: prepared.token, target: prepared.target, item: item, screen: screen,
+      edge: prepared.edge, showsThumbnails: prepared.showsThumbnails, plan: plan, frame: frame,
+      listed: prepared.listed)
   }
 
   private func present(_ prepared: Prepared) {
@@ -359,14 +423,6 @@ import SwiftUI
     Log.dockPreview.info(
       "弹出：\(prepared.target.bundleIdentifier ?? "-") · \(prepared.plan.thumbs.count) 扇\(prepared.showsThumbnails ? "" : " · 不画缩略图")"
     )
-    var prepared = prepared
-    // 收着时是停稳一半时排的，这期间放大、自动隐藏滑出的动画可能还没走完：弹之前按图标现在的位置再摆一次（尺寸不变、不重列）
-    if let current = DockWatcher.currentFrame(of: prepared.item), current != prepared.item.frame {
-      prepared.item.frame = current
-      prepared.frame.origin = DockPreviewLayout.origin(
-        panel: prepared.plan.panel, item: current, edge: prepared.edge,
-        screen: prepared.screen.frame, visible: prepared.screen.visibleFrame)
-    }
     let target = prepared.target
     let (plan, frame, edge) = (prepared.plan, prepared.frame, prepared.edge)
     let listed = prepared.windows
@@ -559,8 +615,8 @@ import SwiftUI
     // 跟着 ⌘Tab 切换器的：切换器开着就留着，收起由 switcherChanged(nil) 管
     if fromSwitcher { return }
     let inside = DockPreviewLayout.keepsOpen(
-      mouse: NSEvent.mouseLocation, panel: panel.frame, item: shown.item.frame, edge: model.edge,
-      pending: pendingItem?.frame)
+      mouse: NSEvent.mouseLocation, panel: panel.frame, item: Self.live(shown.item),
+      edge: model.edge, screen: shown.screen.frame, pending: pendingItem.map(Self.live))
     if linger.update(inside: inside, now: CACurrentMediaTime()) { hide(animated: true) }
   }
 
@@ -656,8 +712,10 @@ import SwiftUI
   }
 
   /// 程序坞在哪一边（系统设置 › 桌面与程序坞「在屏幕上的位置」，存在 com.apple.dock 的 orientation）
-  private static func dockOrientation() -> String? {
-    UserDefaults.standard.persistentDomain(forName: DockWatcher.bundleID)?["orientation"] as? String
+  private static func dockEdge() -> DockPreviewLayout.Edge {
+    DockPreviewLayout.Edge(
+      orientation: UserDefaults.standard.persistentDomain(forName: DockWatcher.bundleID)?[
+        "orientation"] as? String)
   }
 }
 

@@ -18,7 +18,7 @@ import ApplicationServices
     /// 图标指向的 App（程序坞给的 AXURL）；拿它找开着的进程
     let bundleURL: URL?
     /// 图标在屏幕上的位置（AppKit 全局坐标，原点在主屏左下）；开着放大时是放大后的。收到通知那一刻读的：
-    /// 放大、自动隐藏滑出的动画可能还没走完，真用之前拿 currentFrame 重读一次
+    /// 放大、自动隐藏滑出的动画可能还没走完，摆面板用 DockPreview.settled 等停稳后给的
     var frame: CGRect
     /// 图标的辅助功能对象（重读位置用；不参与相等）
     let element: AXUIElement?

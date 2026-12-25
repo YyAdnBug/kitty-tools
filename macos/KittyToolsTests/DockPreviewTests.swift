@@ -553,9 +553,10 @@ struct DockPreviewTests {
   @Test func keepsOpenOverPanelIconAndTheGapBetween() {
     let panel = CGRect(x: 530, y: 90, width: 400, height: 200)
     let item = CGRect(x: 700, y: 4, width: 60, height: 60)
+    let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
     func keeps(_ x: CGFloat, _ y: CGFloat) -> Bool {
       DockPreviewLayout.keepsOpen(
-        mouse: CGPoint(x: x, y: y), panel: panel, item: item, edge: .bottom)
+        mouse: CGPoint(x: x, y: y), panel: panel, item: item, edge: .bottom, screen: screen)
     }
     #expect(keeps(600, 150), "面板上")
     #expect(keeps(730, 30), "图标上")
@@ -566,18 +567,21 @@ struct DockPreviewTests {
     let next = CGRect(x: 770, y: 4, width: 60, height: 60)
     #expect(
       DockPreviewLayout.keepsOpen(
-        mouse: CGPoint(x: 800, y: 30), panel: panel, item: item, edge: .bottom, pending: next))
+        mouse: CGPoint(x: 800, y: 30), panel: panel, item: item, edge: .bottom, screen: screen,
+        pending: next))
     #expect(
       !DockPreviewLayout.keepsOpen(
-        mouse: CGPoint(x: 800, y: 30), panel: panel, item: item, edge: .bottom))
+        mouse: CGPoint(x: 800, y: 30), panel: panel, item: item, edge: .bottom, screen: screen))
     let sidePanel = CGRect(x: 90, y: 300, width: 300, height: 400)
     let sideItem = CGRect(x: 0, y: 450, width: 60, height: 60)
     #expect(
       DockPreviewLayout.keepsOpen(
-        mouse: CGPoint(x: 75, y: 480), panel: sidePanel, item: sideItem, edge: .left))
+        mouse: CGPoint(x: 75, y: 480), panel: sidePanel, item: sideItem, edge: .left,
+        screen: screen))
     #expect(
       !DockPreviewLayout.keepsOpen(
-        mouse: CGPoint(x: 75, y: 300), panel: sidePanel, item: sideItem, edge: .left))
+        mouse: CGPoint(x: 75, y: 300), panel: sidePanel, item: sideItem, edge: .left,
+        screen: screen))
   }
 
   /// 换图标的计时到点时：鼠标真在待换的图标上才换；已经挪进面板（程序坞的选中顺路落到了旁边的图标上）、离开了那个图标
@@ -585,8 +589,10 @@ struct DockPreviewTests {
   @Test func switchesOnlyWhileTheMouseIsOnTheNextIcon() {
     let panel = CGRect(x: 530, y: 90, width: 400, height: 200)
     let next = CGRect(x: 770, y: 4, width: 60, height: 60)
+    let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
     func switches(_ x: CGFloat, _ y: CGFloat) -> Bool {
-      DockPreviewLayout.switches(mouse: CGPoint(x: x, y: y), pending: next, panel: panel)
+      DockPreviewLayout.switches(
+        mouse: CGPoint(x: x, y: y), pending: next, panel: panel, edge: .bottom, screen: screen)
     }
     #expect(switches(800, 30), "停在旁边那个图标上")
     #expect(switches(771, 63), "图标边上（外扩 2 点）")
@@ -595,7 +601,143 @@ struct DockPreviewTests {
     // 图标的框伸进了面板（放大时）：鼠标在两者重叠的地方算在面板里
     let tall = CGRect(x: 770, y: 4, width: 60, height: 100)
     #expect(
-      !DockPreviewLayout.switches(mouse: CGPoint(x: 800, y: 95), pending: tall, panel: panel))
+      !DockPreviewLayout.switches(
+        mouse: CGPoint(x: 800, y: 95), pending: tall, panel: panel, edge: .bottom, screen: screen))
+    #expect(switches(800, 0), "顶在屏幕最底边上（图标的框离屏幕边还有几点）")
+  }
+
+  // MARK: 程序坞滑出、滑回（自动隐藏；2026-12-25 用户报「唤起和隐藏的过程中会有点问题」）
+
+  /// 本机 27.3 停着时的样子（2026-12-25 量的）：图标框 67 × 83、离屏幕边 5 点；藏着时整个在屏幕外。offset = 离停稳还差多少
+  private func dockIcon(_ edge: DockPreviewLayout.Edge, offset: CGFloat, in screen: CGRect)
+    -> CGRect
+  {
+    switch edge {
+    case .bottom: CGRect(x: 700, y: screen.minY + 5 - offset, width: 67, height: 83)
+    case .left: CGRect(x: screen.minX + 5 - offset, y: 500, width: 83, height: 67)
+    case .right: CGRect(x: screen.maxX - 5 - 83 + offset, y: 500, width: 83, height: 67)
+    }
+  }
+
+  /// 照 60 帧喂一串「离停稳还差多少」，第一帧是收到通知那一刻；返回第几帧算停稳（nil = 一直没停稳）
+  private func settles(
+    _ offsets: [CGFloat], edge: DockPreviewLayout.Edge = .bottom, grow: CGFloat = 0
+  ) -> Int? {
+    let screen = CGRect(x: 0, y: 0, width: 1710, height: 1112)
+    func icon(_ index: Int) -> CGRect {
+      var frame = dockIcon(edge, offset: offsets[index], in: screen)
+      // 开着放大：图标往屏幕里长
+      let extra = grow * CGFloat(index)
+      if edge == .right { frame.origin.x -= extra }
+      if edge.isHorizontal { frame.size.height += extra } else { frame.size.width += extra }
+      return frame
+    }
+    var settling = DockPreviewLayout.Settling(
+      reveal: DockPreviewLayout.reveal(of: icon(0), edge: edge, screen: screen), now: 0)
+    return offsets.indices.dropFirst().first { index in
+      settling.update(
+        reveal: DockPreviewLayout.reveal(of: icon(index), edge: edge, screen: screen),
+        isShown: DockPreviewLayout.isShown(icon(index), edge: edge, screen: screen),
+        now: Double(index) / 60)
+    }
+  }
+
+  @Test(arguments: [DockPreviewLayout.Edge.bottom, .left, .right])
+  func dockSettlesOnlyAfterTheSlide(edge: DockPreviewLayout.Edge) {
+    // 滑出：约 0.3 秒，先快后慢，第 18 帧到位
+    let slide = (0...18).map { (94 * pow(1 - CGFloat($0) / 18, 3)).rounded() }
+    let rest = Array(repeating: CGFloat(0), count: 10)
+    let done = settles(slide + rest, edge: edge)
+    #expect(done != nil && (slide + rest)[done!] == 0, "停稳那一刻的位置就是最后的位置")
+    #expect(done! <= 21, "到位后只多等两三帧")
+    // 开着放大：滑的同时、停下之后图标还在往屏幕里长，不影响
+    #expect(settles(slide + rest, edge: edge, grow: 2) == done)
+  }
+
+  @Test func dockAtRestSettlesAtOnce() {
+    #expect(settles([0, 0, 0]) == 2, "只差一个 quiet")
+    var settling = DockPreviewLayout.Settling(reveal: 5, now: 10)
+    let atDue = settling.update(reveal: 5, isShown: true, now: 10.2)
+    #expect(atDue, "程序坞本来就停着：到点第一次读就算停稳，不多等")
+  }
+
+  @Test func dockHiddenOrTurningBackNeverSettles() {
+    // 藏在屏幕外一动不动（还没到系统自己的延迟）不算停稳，滑出来停下才算
+    #expect(settles(Array(repeating: 94, count: 30)) == nil)
+    let late = Array(repeating: CGFloat(94), count: 12) + [60, 30, 10, 0, 0, 0, 0]
+    #expect(settles(late).map { late[$0] } == 0)
+    // 滑到一半鼠标走了：折返、缩回屏幕外
+    #expect(settles([94, 70, 45, 30, 28, 30, 45, 70, 94, 94, 94, 94, 94]) == nil)
+    // 折返到一半又推回来：等最后停下
+    let again: [CGFloat] = [94, 60, 30, 40, 55, 40, 20, 5, 0, 0, 0, 0]
+    #expect(settles(again).map { again[$0] } == 0)
+    // 滑到一半卡了一帧不动：不当成停稳
+    let stalled: [CGFloat] = [94, 60, 30, 30, 15, 5, 0, 0, 0, 0]
+    #expect(settles(stalled).map { stalled[$0] } == 0)
+  }
+
+  /// 滑到一半的框摆出来的面板偏低（用户截图那样）；停稳后底边只压进图标框 6 点。三边一样
+  @Test(arguments: [DockPreviewLayout.Edge.bottom, .left, .right])
+  func panelFromTheSettledIconClearsIt(edge: DockPreviewLayout.Edge) {
+    let screen = CGRect(x: 0, y: 0, width: 1710, height: 1112)
+    let panel = CGSize(width: 228, height: 217)
+    func overlap(_ offset: CGFloat) -> CGFloat {
+      let frame = CGRect(
+        origin: DockPreviewLayout.origin(
+          panel: panel, item: dockIcon(edge, offset: offset, in: screen), edge: edge,
+          screen: screen, visible: screen), size: panel)
+      let rest = dockIcon(edge, offset: 0, in: screen).intersection(frame)
+      return edge.isHorizontal ? rest.height : rest.width
+    }
+    #expect(overlap(0) == 6)
+    #expect(overlap(58) == 64, "早读 58 点就多压 58 点")
+  }
+
+  /// 鼠标顶在屏幕最边上叫出程序坞：图标的框离屏幕边还有 5 点，也算在图标上（原来弹出 0.3 秒就收）
+  @Test(arguments: [DockPreviewLayout.Edge.bottom, .left, .right])
+  func screenEdgeCountsAsTheIcon(edge: DockPreviewLayout.Edge) {
+    let screen = CGRect(x: 0, y: 0, width: 1710, height: 1112)
+    let icon = dockIcon(edge, offset: 0, in: screen)
+    let panel = CGRect(
+      origin: DockPreviewLayout.origin(
+        panel: CGSize(width: 300, height: 200), item: icon, edge: edge, screen: screen,
+        visible: screen), size: CGSize(width: 300, height: 200))
+    let rim =
+      switch edge {
+      case .bottom: CGPoint(x: 730, y: 0)
+      case .left: CGPoint(x: 0, y: 530)
+      case .right: CGPoint(x: 1709.9, y: 530)
+      }
+    #expect(DockPreviewLayout.hovers(rim, over: icon, edge: edge, screen: screen))
+    let along = edge.isHorizontal ? CGPoint(x: 900, y: 0) : CGPoint(x: rim.x, y: 300)
+    #expect(!DockPreviewLayout.hovers(along, over: icon, edge: edge, screen: screen), "别的图标那儿")
+    let hidden = dockIcon(edge, offset: 94, in: screen)
+    func keeps(_ mouse: CGPoint, _ item: CGRect) -> Bool {
+      DockPreviewLayout.keepsOpen(
+        mouse: mouse, panel: panel, item: item, edge: edge, screen: screen)
+    }
+    #expect(keeps(rim, icon))
+    #expect(keeps(rim, hidden), "程序坞缩回去了，又推到边上叫它回来：先不收")
+    let middle = CGPoint(x: icon.midX, y: icon.midY)
+    #expect(keeps(middle, icon))
+    #expect(!keeps(middle, hidden), "程序坞已经滑走，图标原来那块空地不算")
+    #expect(keeps(CGPoint(x: panel.midX, y: panel.midY), hidden), "在面板上就留着，不管程序坞在不在")
+  }
+
+  @Test func clickFindsTheIconReadBeforeTheDockSlidOut() {
+    let screens = [
+      CGRect(x: 0, y: 0, width: 1710, height: 1112),
+      CGRect(x: 1710, y: 0, width: 1920, height: 1080),
+    ]
+    let hidden = CGRect(x: 700, y: -110, width: 67, height: 83)
+    let top = CGPoint(x: 730, y: 70)
+    #expect(!DockClick.onIcon(top, frame: hidden), "照藏着时的框认，点图标上半截会漏掉")
+    let pulled = DockPreviewLayout.pulledIn(hidden, screens: screens)
+    #expect(pulled == CGRect(x: 700, y: 0, width: 67, height: 83))
+    #expect(DockClick.onIcon(top, frame: pulled))
+    let resting = CGRect(x: 700, y: 5, width: 67, height: 83)
+    #expect(DockPreviewLayout.pulledIn(resting, screens: screens) == resting, "停着的不动")
+    #expect(DockPreviewLayout.pulledIn(resting, screens: []) == resting)
   }
 
   @Test func lingerHidesOnlyAfterStayingAway() {
