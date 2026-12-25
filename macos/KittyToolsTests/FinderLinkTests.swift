@@ -610,6 +610,16 @@ import UniformTypeIdentifiers
     for name in sources { #expect(source.contains("\"\(name)\""), "\(name)") }
   }
 
+  /// 扩展看着每个卷的根，访达在侧边栏里画的是所属 App 的图标：Info.plist 里的外接盘符号不能丢（测试宿主就是 App），
+  /// App 自己的图标照旧
+  @Test func sidebarVolumesDrawDriveSymbol() throws {
+    let info = try #require(Bundle.main.infoDictionary)
+    let icons = info["CFBundleIcons"] as? [String: Any]
+    let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
+    #expect(primary?["CFBundleSymbolName"] as? String == "externaldrive")
+    #expect(info["CFBundleIconName"] as? String == "AppIcon")
+  }
+
   /// 扩展那边抄的字面量（键名、默认 App、网址的写法）真的在它的源码里：扩展没有单测，读源文件比对
   @Test func extensionSourceUsesTheSameNames() throws {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -639,6 +649,8 @@ import UniformTypeIdentifiers
       names + Prefs.finderOpenWithDefault + Prefs.finderTransferDefault + NewFile.builtIn
       + [FinderLink.host, "templates"] + words
     #expect(source.contains("/\(NewFile.folderName)\""))
+    // 菜单上的字都走 text（跟 App 里选的语言）：直接取的只有 text 自己那一处
+    #expect(source.components(separatedBy: "String(localized:").count == 2)
     for literal in literals {
       #expect(source.contains("\"\(literal)\""), "\(literal)")
     }

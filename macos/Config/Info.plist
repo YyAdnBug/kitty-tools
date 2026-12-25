@@ -9,9 +9,20 @@
      NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac（issue #36）：macOS 26 起系统给所有 App 的所有输入框弹「填充验证码」
      菜单（信息 / 邮件里三分钟内收到的验证码），挂在启动器、剪贴板搜索这类不激活本 App 的面板上会占着回车、Esc；设成 true 只给
      contentType = .oneTimeCode 的框弹，Kitty 没有这种框（读它的是 SafariPlatformSupport，macOS 27 反汇编核对过）
+     CFBundleIcons › CFBundlePrimaryIcon › CFBundleSymbolName：访达扩展看着的卷（FinderMenu.watchVolumes），访达在侧边栏里画的是
+     所属 App 的图标，挂着的 DMG、U 盘会全变成 Kitty；写了符号就画这个外接盘。要套在这两层里（只写顶层的 CFBundleSymbolName
+     不管用），App 自己的图标照旧是 CFBundleIconName
      KittyUpdateChannel：测试版是 beta（build-beta.sh 打包时给 KITTY_UPDATE_CHANNEL），正式版、开发版是空的；关于页读它（AboutTab.isBeta） -->
 <plist version="1.0">
 <dict>
+	<key>CFBundleIcons</key>
+	<dict>
+		<key>CFBundlePrimaryIcon</key>
+		<dict>
+			<key>CFBundleSymbolName</key>
+			<string>externaldrive</string>
+		</dict>
+	</dict>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

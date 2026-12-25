@@ -447,7 +447,9 @@ import AppKit
     // 几个选项只能写成一个 --options、逗号隔开（实测）
     if !options.isEmpty { arguments += ["--options", options.joined(separator: ",")] }
     arguments += ["--no-mac-metadata", "-s", "|^\\./||S"]
-    arguments += junk.flatMap { ["--exclude", $0] }
+    // Icon\r：给文件夹换过图标时访达放在里面的隐藏文件，图标在资源叉里，这几种包都不带，压进去只剩一个 0 字节的怪名字。
+    // 解压时不跳：别家的包可能带着资源叉，解出来图标还在
+    arguments += (junk + ["Icon\r"]).flatMap { ["--exclude", $0] }
     if let excludes { arguments += ["-X", excludes.path(percentEncoded: false)] }
     var folder: String?
     for item in items {

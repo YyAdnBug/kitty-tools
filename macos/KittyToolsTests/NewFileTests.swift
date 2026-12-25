@@ -104,6 +104,40 @@ struct NewFileTests {
       NewFile.templatesFolder(in: URL(filePath: "/d")).path(percentEncoded: false) == "/d/新建文件模板/")
   }
 
+  /// 拷出来的新文件：解锁、去掉「网上下载的」标记（文件夹模板连里面的）；能运行的、认不出类型的留着标记
+  @Test func createdFilesAreUnlockedAndNotMarkedDownloaded() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "kitty-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(
+      at: root.appending(path: "项目"), withIntermediateDirectories: true)
+    let marked = { (url: URL) in
+      (try? URL(filePath: url.path).resourceValues(forKeys: [.quarantinePropertiesKey]))?
+        .quarantineProperties != nil
+    }
+    let make = { (name: String, mode: Int) throws -> URL in
+      var url = root.appending(path: name)
+      try Data("x".utf8).write(to: url)
+      try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
+      var values = URLResourceValues()
+      values.quarantineProperties = [kLSQuarantineAgentNameKey as String: "Kitty Tests"]
+      try url.setResourceValues(values)
+      #expect(marked(url), "\(name)")
+      FileMoves.setImmutable(url, true)
+      return url
+    }
+    let documents = try ["a.txt", "b.docx", "项目/c.md"].map { try make($0, 0o644) }
+    let kept = [
+      try make("d.command", 0o644), try make("e.txt", 0o755), try make("f.docm", 0o644),
+      try make("g.kittyunknown", 0o644),
+    ]
+    NewFile.clean(root)
+    for url in documents + kept {
+      #expect(!FileMoves.immutable(URL(filePath: url.path)), "\(url.lastPathComponent)")
+    }
+    for url in documents { #expect(!marked(url), "\(url.lastPathComponent)") }
+    for url in kept { #expect(marked(url), "\(url.lastPathComponent)") }
+  }
+
   /// 自带模板内部认 id（多语言第 8b 批），建出来的文件名跟界面语言：单测宿主是中文，和 0.9.0 建出来的一样；
   /// 0.9.0 的扩展交的中文文件名照认成 id
   @Test func builtInNamesFollowInterfaceLanguage() {
