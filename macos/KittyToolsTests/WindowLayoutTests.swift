@@ -140,6 +140,47 @@ struct WindowLayoutTests {
         == nil)
   }
 
+  /// 跨着上下两块屏：看标题栏在哪块，不看哪块盖得多（Rectangle #2005）；标题栏哪块都不在才看面积
+  @Test func screenFollowsTitleBar() {
+    let frames = [
+      CGRect(x: 0, y: 0, width: 1440, height: 900),
+      CGRect(x: 0, y: 900, width: 1440, height: 900),
+    ]
+    // 标题栏在上面那块里露出 100 点，身子 500 点在下面那块
+    let straddling = CGRect(x: 100, y: 400, width: 800, height: 600)
+    #expect(WindowPlacement.screen(containing: straddling, in: frames) == 1)
+    // 标题栏在最上面那块的上边外面：按面积
+    let above = CGRect(x: 100, y: 1300, width: 800, height: 600)
+    #expect(WindowPlacement.screen(containing: above, in: frames) == 1)
+    #expect(WindowPlacement.screen(containing: above, in: [frames[0]]) == nil)
+  }
+
+  /// 还原：原来的地方还够得着就原样回去，那块屏拔掉了就在现在这块屏里居中（不然窗口只剩一条边露在屏上）
+  @Test func restoreWhenTheDisplayIsGone() {
+    let laptop = CGRect(x: 0, y: 0, width: 1440, height: 900)
+    let monitor = CGRect(x: 1440, y: 0, width: 1920, height: 1080)
+    let restored = { (before: CGRect, frames: [CGRect]) in
+      WindowPlacement.restored(before, in: frames, visible: self.visible)
+    }
+    let onMonitor = CGRect(x: 1800, y: 300, width: 600, height: 400)
+    #expect(restored(onMonitor, [laptop, monitor]) == onMonitor)
+    let centered = CGRect(x: 420, y: 275, width: 600, height: 400)
+    #expect(restored(onMonitor, [laptop]) == centered)
+    // 比剩下这块屏还大的：收进可用区域
+    #expect(restored(monitor, [laptop]) == visible)
+    // 原来在左边、上边（标题栏刚好压着这块屏的上沿也不算露着）、下边那块屏
+    #expect(restored(CGRect(x: -1500, y: 300, width: 600, height: 400), [laptop]) == centered)
+    #expect(restored(CGRect(x: 100, y: 528, width: 600, height: 400), [laptop]) == centered)
+    #expect(restored(CGRect(x: 100, y: -600, width: 600, height: 400), [laptop]) == centered)
+    // 跨着两块屏、这边只露 10 点的也够不着；自己拖到屏幕边、还露着 100 点标题栏的原样回去
+    #expect(restored(CGRect(x: 1430, y: 300, width: 600, height: 400), [laptop]) == centered)
+    let halfOut = CGRect(x: 1340, y: 300, width: 600, height: 400)
+    #expect(restored(halfOut, [laptop]) == halfOut)
+    // 本来就比 40 点窄的小窗口，整个露着就行
+    let tiny = CGRect(x: 10, y: 300, width: 30, height: 30)
+    #expect(restored(tiny, [laptop]) == tiny)
+  }
+
   /// 屏的先后：上面一排在前、每排从左到右；错落着摆的也排得出；只有一块屏没有上一块 / 下一块
   @Test func displayOrder() {
     let main = CGRect(x: 0, y: 0, width: 1440, height: 900)
@@ -297,7 +338,7 @@ struct WindowLayoutReviewTests {
     #expect(!WindowLayout.otherManagerRunning(in: ["com.apple.finder", nil]))
   }
 
-  /// 还原的记账：没动过接着用最早那一次之前的框、手动挪过重记、还原后忘掉、App 退了扔掉、最多 64 扇
+  /// 还原的记账：没动过接着用最早那一次之前的框、手动挪过重记、还原成了才忘掉、App 退了扔掉、最多 64 扇
   @Test func restoreBookkeeping() {
     var restores = WindowRestores<Int>()
     let original = CGRect(x: 100, y: 100, width: 600, height: 400)
@@ -305,29 +346,43 @@ struct WindowLayoutReviewTests {
     let right = CGRect(x: 720, y: 25, width: 720, height: 800)
     // 第一次摆：之前的框就是现在的
     #expect(restores.before(1, current: original) == original)
-    restores.record(1, owner: 10, before: original, placed: left)
+    restores.record(1, owner: 10, before: original, placed: left, asked: left.size)
     // 没动过再摆：接着用最早那一次之前的
     #expect(restores.before(1, current: left) == original)
-    restores.record(1, owner: 10, before: original, placed: right)
+    restores.record(1, owner: 10, before: original, placed: right, asked: right.size)
     #expect(restores.entries.count == 1)
     // 手动挪过：从现在重记
     let dragged = CGRect(x: 300, y: 300, width: 720, height: 800)
     #expect(restores.before(1, current: dragged) == dragged)
-    // 还原一次就忘
-    #expect(restores.restore(1) == original)
-    #expect(restores.restore(1) == nil)
+    // 大小写不写：一样大不写；上次要的也是这么大、系统只少给 1 点的不写；要的换了（哪怕只差 1 点）、差得多的照写
+    let short = CGRect(x: 0, y: 25, width: 720, height: 799)
+    restores.record(1, owner: 10, before: original, placed: short, asked: left.size)
+    #expect(!restores.needsResize(1, current: left, wanted: right))
+    #expect(!restores.needsResize(1, current: short, wanted: right))
+    #expect(
+      restores.needsResize(
+        1, current: short, wanted: CGRect(x: 720, y: 25, width: 721, height: 800)))
+    #expect(restores.needsResize(2, current: short, wanted: right))
+    let refused = CGRect(x: 0, y: 25, width: 900, height: 800)
+    restores.record(1, owner: 10, before: original, placed: refused, asked: left.size)
+    #expect(restores.needsResize(1, current: refused, wanted: right))
+    // 只问不忘（没写成时能再按一次），成了才忘
+    #expect(restores.saved(1) == original)
+    #expect(restores.saved(1) == original)
+    restores.forget(1)
+    #expect(restores.saved(1) == nil)
     // App 退了的扔掉，别的留着
-    restores.record(1, owner: 10, before: original, placed: left)
-    restores.record(2, owner: 20, before: original, placed: right)
+    restores.record(1, owner: 10, before: original, placed: left, asked: left.size)
+    restores.record(2, owner: 20, before: original, placed: right, asked: right.size)
     restores.forget { $0 == 10 }
     #expect(restores.entries.map(\.window) == [2])
     // 上限：扔最早摆的；又摆一次的挪到最后
     restores.forgetAll()
     for window in 0..<WindowRestores<Int>.limit {
-      restores.record(window, owner: 1, before: original, placed: left)
+      restores.record(window, owner: 1, before: original, placed: left, asked: left.size)
     }
-    restores.record(0, owner: 1, before: original, placed: right)
-    restores.record(1000, owner: 1, before: original, placed: right)
+    restores.record(0, owner: 1, before: original, placed: right, asked: right.size)
+    restores.record(1000, owner: 1, before: original, placed: right, asked: right.size)
     #expect(restores.entries.count == WindowRestores<Int>.limit)
     #expect(restores.entries.first?.window == 2 && restores.entries.last?.window == 1000)
     #expect(

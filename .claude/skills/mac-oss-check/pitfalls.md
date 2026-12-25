@@ -243,7 +243,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 **窗口布局**
 
 - Rectangle #1852 / #1853 差一点点就反复重摆 → 允许差 1 点，`WindowPlacement.swift`
-- Rectangle #1821 / #1064 换屏后大小没对上 → 马上再摆一遍，`WindowLayout.swift`
+- Rectangle #1821 / #1064、Loop #1148 换屏后大小没对上（刚挪过去系统还按旧屏限制大小）→ 马上再摆一遍，25 ms 后再核一次，`WindowLayout.recheck`
 - Rectangle #1778 / #1789 最小尺寸的窗口伸出屏幕 → 照贴边对齐再挪回屏里，`WindowPlacement.swift`
 - Rectangle #1961 三分之一取整留缝 → 往下取整前加 0.0001（PLAN E3），单测锁住
 - Rectangle #1272 / #1583 / #1960 / #192 屏幕先后不对 → 按上下分排、每排从左到右，单测锁住
@@ -251,6 +251,12 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - Rectangle #1988 目标 App 卡住拖住自己 → 每次读写都设超时，写超时就停，`WindowLayout.swift` 一带
 - Rectangle #54 / #1080 / #1264 压菜单栏、程序坞 → 用 `visibleFrame`
 - Rectangle 全屏窗口被乱动 → 直接不摆，`WindowLayout.swift`
+- 屏拔掉后「还原」：照旧坐标写，系统把窗口拦在屏幕边只露 40 点、还返回成功（27.3 实测，Rectangle 自己也没挡）→ 标题栏够不着就在当前屏居中，写成了才忘掉记账，`WindowPlacement.restored`
+- Rectangle #120 / #255 换到正开着全屏 App 的屏，窗口落在后面的桌面上像是不见了 → 换屏后拿到最前，`WindowLayout.bringForward`
+- Rectangle #1739 / #1935 调度中心开着时摆到后面的窗口 → `LaunchpadMissionControl.isActive`（只认 27）
+- Rectangle #2005 窗口跨着两块屏时算错屏 → 先看标题栏在哪块，再看面积，`WindowPlacement.screen(containing:)`
+- Rectangle #1899 / #2019 大小没变也写，多闪一下 → 按上次要的大小认，不能只看差不多大（会留缝），`WindowRestores.needsResize`
+- Rectangle #1922 程序坞自动隐藏时底下留空 → **别照 #1823 校正**：旧的可用区域连 App 的大小一起限制，校正后空隙变成上下两条
 - Loop #349 / #292 换屏后再摆又跳回主屏 → 每次现读窗口在哪块屏，不缓存目标屏
 - Loop #1131 / PR #1132、AltTab 782f1fe 让窗口当 key 的合成事件坐标是非数字，网页 App 直接退出 → 坐标写有限值、缓冲区开大，`DockPreview/WindowServer.swift`
 - Loop PR #1240 27.3 上查桌面的桥接调用被拒 → 我们用的是普通的 `CGSCopySpacesForWindows`，不是那一个，`WindowServer.swift`
