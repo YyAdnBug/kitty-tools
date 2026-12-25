@@ -194,6 +194,8 @@ extension Island {
     /// 换随机 / 循环的档（快照里那一样不是 nil 才画按钮）
     var setShuffle: (Int) -> Void = { _ in }
     var setRepeat: (Int) -> Void = { _ in }
+    /// 第几首（NowPlaying.Track.number）：换了歌才变，歌词逐句写进歌名时不变
+    var track = 0
     var open: () -> Void
   }
 }

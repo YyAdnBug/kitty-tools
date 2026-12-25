@@ -9,7 +9,7 @@
 // - 拦截在**单独的线程**上，音量和亮度**就在那条线程上改**：主线程卡住时这几个键照样管用，只是岛上不画
 // - 拦截线程上**不碰 AppKit**：不转 NSEvent（中英文切换的事件转换时进 HIToolbox、断言主队列闪退，PR #22），subtype / data1
 //   直接读 CGEvent 的字段（decode(event:)），开拦截前 fieldsReadable 现场核对字段编号
-// - 这几种时候不吞、原样交回系统：按着 ⌥ ⇧ ⌃ 任一个（系统原来的打开设置、细调、反转提示音、调外接屏）；锁屏着 / 切到
+// - 这几种时候不吞、原样交回系统：按着 ⌥ ⇧ ⌃ ⌘ 任一个（系统原来的打开设置、细调、反转提示音、调外接屏、开关镜像显示）；锁屏着 / 切到
 //   别的用户（岛看不见）；这个输出设备调不了音量、没有内建屏；读不到现在的值；**写不进去**（设备正在切换）
 // - 按下和抬起成对：按下时吞了的，它的连发和抬起也吞；按下时放行的，连发和抬起也放行（不把半截交给系统）
 // - 被系统停掉（回调慢了）就重新打开；醒来、本 App 回到前台时整条重建（停用的通知可能没到）。**状态屏开着时不重建**：
@@ -383,10 +383,11 @@ import Synchronization
     return (key, state == 0xA, data1 & 1 == 1)
   }
 
-  /// 这一下（第一下按下）接不接：锁屏着（岛看不见）、按着 ⌥ ⇧ ⌃ 任一个交回系统——⌥ 是打开设置、⌥⇧ 是细调、
-  /// ⇧ 是反转调音量的提示音、⌃ 加亮度键是调外接屏，都是系统自己的活
+  /// 这一下（第一下按下）接不接：锁屏着（岛看不见）、按着 ⌥ ⇧ ⌃ ⌘ 任一个交回系统——⌥ 是打开设置、⌥⇧ 是细调、
+  /// ⇧ 是反转调音量的提示音、⌃ 加亮度键是调外接屏、⌘ 加亮度减是开关镜像显示（Apple 支持文档 102650；
+  /// DynamicNotch #219 同样漏过），都是系统自己的活
   nonisolated static func takes(flags: CGEventFlags, locked: Bool) -> Bool {
-    !locked && flags.intersection([.maskAlternate, .maskShift, .maskControl]).isEmpty
+    !locked && flags.intersection([.maskAlternate, .maskShift, .maskControl, .maskCommand]).isEmpty
   }
 
   /// 一条事件怎么办。held = 这个键按下时被我们吞了、还没抬起；takes = 按现在的修饰键和锁屏状态接不接。

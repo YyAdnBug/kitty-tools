@@ -71,12 +71,15 @@ struct MediaKeysTests {
     return MediaKeys.decode(event: event)
   }
 
-  /// 哪些时候接这个键：平时接；按着 ⌥（打开设置）、⇧（反转提示音）、⌃（调外接屏）任一个、锁屏着（岛看不见）交回系统
+  /// 哪些时候接这个键：平时接；按着 ⌥（打开设置）、⇧（反转提示音）、⌃（调外接屏）、⌘（加亮度减是开关镜像显示）任一个、
+  /// 锁屏着（岛看不见）交回系统
   @Test func leavesModifiersAndLockScreenToSystem() {
     #expect(MediaKeys.takes(flags: [], locked: false))
-    // 探针里实体键带的那一位（0x100）、⌘、fn 不算
+    // 探针里实体键带的那一位（0x100）、fn 不算
     #expect(MediaKeys.takes(flags: CGEventFlags(rawValue: 0x100), locked: false))
-    #expect(MediaKeys.takes(flags: [.maskCommand, .maskSecondaryFn], locked: false))
+    #expect(MediaKeys.takes(flags: [.maskSecondaryFn], locked: false))
+    #expect(!MediaKeys.takes(flags: [.maskCommand], locked: false))
+    #expect(!MediaKeys.takes(flags: [.maskCommand, .maskSecondaryFn], locked: false))
     #expect(!MediaKeys.takes(flags: [.maskAlternate], locked: false))
     #expect(!MediaKeys.takes(flags: [.maskShift], locked: false))
     #expect(!MediaKeys.takes(flags: [.maskControl], locked: false))

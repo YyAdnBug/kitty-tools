@@ -27,6 +27,8 @@ import OSLog
   private var isOn = false
   /// 岛上用的那一份：服务推来的，或者退路里挑的
   private var snapshot: NowPlayingSnapshot?
+  /// 岛上这一首（snapshot 是哪一首；没有在播的是 nil）
+  private var track: Track?
   /// 服务推来的最近一份（nil = 它说没有在播的）
   private var served: NowPlayingSnapshot?
   /// 服务里取不取得到 MediaRemote（订阅的回话；还没回是 nil）
@@ -209,6 +211,7 @@ import OSLog
   /// 清掉服务那一份和岛上的（断开、服务崩了）；退路的通知留着（播放器那边没变）
   private func clear() {
     snapshot = nil
+    track = nil
     served = nil
     pausedSince = nil
     linger?.cancel()
@@ -334,7 +337,10 @@ import OSLog
 
   private func show(_ next: NowPlayingSnapshot?) {
     let wasPlaying = snapshot?.isPlaying ?? false
-    let changedTrack = Self.changedTrack(from: snapshot, to: next)
+    let nextTrack = next.map { Self.track(after: track, from: snapshot, to: $0, now: .now) }
+    let changedTrack = Self.changedTrack(
+      from: track, to: nextTrack, isPlaying: next?.isPlaying ?? false)
+    track = nextTrack
     snapshot = next
     if let next, !next.isPlaying, wasPlaying {
       pausedSince = .now
@@ -392,6 +398,7 @@ import OSLog
           send: { [weak self] in self?.send($0) }, seek: { [weak self] in self?.seek(to: $0) },
           setShuffle: { [weak self] in self?.proxy()?.setShuffle($0) },
           setRepeat: { [weak self] in self?.proxy()?.setRepeat($0) },
+          track: track?.number ?? 0,
           open: { [weak self] in self?.openApp() }),
         onWings: Self.showsOnWings(
           isPlaying: snapshot.isPlaying, pausedFor: pausedSince.map { .now - $0 })
@@ -499,10 +506,49 @@ import OSLog
     return usesFallback ? NowPlayingFallback.pick(notices) : nil
   }
 
-  /// 算不算换了歌（要不要垂下歌名）：原来就有一首、现在在播、歌名或者艺人不一样。刚开始放（原来没有）、暂停着换的不算
-  static func changedTrack(from old: NowPlayingSnapshot?, to new: NowPlayingSnapshot?) -> Bool {
-    guard let old, let new, new.isPlaying else { return false }
-    return old.title != new.title || old.artist != new.artist
+  /// 岛上的这一首：认出它那一刻的歌名、艺人、时长；number 每换一首加一（进度条按它认）
+  struct Track: Equatable {
+    var number = 0
+    var bundleID: String
+    var title: String
+    var artist: String?
+    var duration: Double?
+  }
+
+  /// new 还是不是 track 那一首（old 是岛上的上一份）：是就还给它，不是就编一个新号。
+  /// 光看歌名、艺人不行：有的播放器（飞牛音乐这类开了「歌词写进标题」的）把歌词逐句写进歌名，一句一换（lyrimuse #17）——
+  /// 同一个 App、时长没变、进度接着走（或者歌名和上一份一样：自己跳了一下）就还是那一首。
+  /// 时长和认出它那一刻的比，不和上一份比：网页播放器换歌分几步报，先换时长后换歌名时，上一份已经是新时长了。
+  /// 没有时长的（电台）照旧看歌名
+  static func track(
+    after track: Track?, from old: NowPlayingSnapshot?, to new: NowPlayingSnapshot, now: Date
+  ) -> Track {
+    guard var track, let old else {
+      return Track(
+        bundleID: new.bundleID, title: new.title, artist: new.artist, duration: new.duration)
+    }
+    if new.title == track.title, new.artist == track.artist {
+      // 时长晚到的补上
+      track.duration = track.duration ?? new.duration
+      return track
+    }
+    if new.bundleID == track.bundleID, let duration = new.duration, duration == track.duration {
+      if new.title == old.title, new.artist == old.artist { return track }
+      if let was = position(old, at: now), let here = position(new, at: now),
+        abs(was - here) <= holdTolerance
+      {
+        return track
+      }
+    }
+    return Track(
+      number: track.number + 1, bundleID: new.bundleID, title: new.title, artist: new.artist,
+      duration: new.duration)
+  }
+
+  /// 算不算换了歌（要不要垂下歌名）：原来就有一首、现在在播、不是那一首了。刚开始放（原来没有）、暂停着换的不算
+  static func changedTrack(from old: Track?, to new: Track?, isPlaying: Bool) -> Bool {
+    guard let old, let new, isPlaying else { return false }
+    return old.number != new.number
   }
 
   /// 点一下随机：关着（1）→ 按歌曲随机（3）；开着（按专辑 2、按歌曲 3）→ 关

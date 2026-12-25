@@ -324,6 +324,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 一格一格不匀（MonitorControl #1898）→ `Shell/MediaKeys.swift`
 - 系统提示和自己的一起出（Atoll #87 / #419 / #668 / #908）→ 只吞键，不去停系统的提示进程
 - 自动亮度后数不对（Atoll #852）→ `Shell/DisplayBrightness.swift` 每次现读
+- ⌘ + 亮度减是系统开关镜像显示的键，被吞（DynamicNotch #219）→ `Shell/MediaKeys.swift` `takes`，带 ⌥ ⇧ ⌃ ⌘ 的都交回系统
 
 **正在播放**
 
@@ -334,14 +335,17 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 随机 / 循环按钮不跟手（boring.notch #1807）→ 换档 300 ms 后再读
 - 封面太大（Atoll #866）→ 缩到 256 的 JPEG
 - 没封面时空着（boring.notch #1404）→ 用 App 图标
+- 播放器把歌词逐句写进歌名，一句当一首新歌（lyrimuse #17）→ `NowPlaying.track(after:…)`；时长要和认出这一首时的比，网页播放器换歌分几步报，和上一份比会漏
+- 服务连着崩就再也不连（cyclop #127）→ 还没修：一分钟 3 次后要关掉再打开，可以在醒来时再试一次
 
 **岛的位置和窗口**
 
 - 接拔屏、改分辨率、合盖、唤醒后跑位或不见（boring.notch #336 / #370 / #352 / #283 / #219 / #174 / #456 / #363，Atoll #327 / #836 / #696）→ `Shell/Island+Notch.swift`
-- 全屏时认错（boring.notch #706 / #1630 / #1763，Atoll #757 / #531）→ `Shell/Island.swift`
+- 全屏时认错（boring.notch #706 / #1630 / #1763，Atoll #757 / #531）→ `Shell/Island.swift`；分屏全屏没有一扇和屏一样宽的窗口 → `IslandFullScreen.isFullScreen` 看拼起来铺没铺满
 - 挡住菜单栏点击（boring.notch #1788 / #926）→ `Shell/Island.swift`
 - 换内容时约束绕圈崩（Atoll #1003）→ `Shell/Island.swift`
 - 拖标签页误开、占位卡住、临时文件不清（boring.notch #875 / #1530 / #1127 / #1744，Atoll #682）→ `Shell/Island+Shelf.swift`
+- 来源 App 先清空拖放剪贴板、后写文件，中间问到的是空（Sapphire #278）→ `Island.hasFiles`：只记「是文件」，不记「不是」
 - 清掉旧活动误伤新的（Atoll #644 / #584）→ 活动按编号、任务可取消
 - 倒数在合盖时停住（Atoll #271 / #381）→ 按绝对时刻算
 - 空转耗电（boring.notch #1260 / #1607，Atoll #641 / #853）→ 图层动画，锁屏熄屏停（`ScreenWake`）

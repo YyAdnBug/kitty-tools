@@ -43,14 +43,14 @@ extension Island {
     switch type {
     case .leftMouseDown:
       dragBaseline = NSPasteboard(name: .drag).changeCount
-      dragHasFiles = nil
+      dragHasFiles = false
       // 兜底：往外拖的那一次收不到结束回调（拖着时那一张被音量提示换掉、窗口换了一扇），别让之后拖进来全失效
       shelfDraggingOut = false
     case .leftMouseDragged:
       followFileDrag()
     case .leftMouseUp:
       dragBaseline = nil
-      dragHasFiles = nil
+      dragHasFiles = false
       guard shelfReceiving else { return }
       // 放进来的那一下（performDragOperation）和这一下松开谁先到说不准：等一拍，还没放进来才收
       shelfEnd?.cancel()
@@ -80,19 +80,24 @@ extension Island {
     }
     // 那一张在拖着的时候收了（指针离开了 1.5 秒）：再靠近就重新开
     if shelfReceiving { disarmShelf() }
-    guard dragHasFiles != false, isNearShelf(point), takesShelfDrop else { return }
-    if dragHasFiles == nil {
+    guard isNearShelf(point), takesShelfDrop else { return }
+    if !dragHasFiles {
       let now = CACurrentMediaTime()
       guard now - dragCheckedAt >= Self.dragRecheck else { return }
       dragCheckedAt = now
-      let pasteboard = NSPasteboard(name: .drag)
-      // changeCount 没变：这一下按住还没起拖放（或者根本不是拖放，比如拖窗口），下次再问
-      guard pasteboard.changeCount != baseline else { return }
-      dragHasFiles = pasteboard.canReadObject(
-        forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+      dragHasFiles = Self.hasFiles(NSPasteboard(name: .drag), since: baseline)
     }
-    guard dragHasFiles == true else { return }
+    guard dragHasFiles else { return }
     armShelf()
+  }
+
+  /// 按下（changeCount 是 baseline）之后，拖放剪贴板上有没有文件。false 只是「这会儿还没有」，隔 dragRecheck 再问，
+  /// 别记成「这次拖的不是文件」：还没起拖放时计数没变；来源 App 先清空、后写入，清空那一下计数就变了，写进去时不再变
+  /// （Sapphire #278）。问一次约 12 微秒
+  static func hasFiles(_ pasteboard: NSPasteboard, since baseline: Int) -> Bool {
+    pasteboard.changeCount != baseline
+      && pasteboard.canReadObject(
+        forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
   }
 
   /// 接着的时候指针动了：在形体上接鼠标（hover）。开出来的那一格（shelfOnly）：指针离开形体又不在刘海附近 leaveDelay
