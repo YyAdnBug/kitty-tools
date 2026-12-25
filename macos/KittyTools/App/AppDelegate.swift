@@ -638,13 +638,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   lazy var clipboardModel = ClipboardPanelModel(store: clipboardStore)
   lazy var launcherModel = LauncherModel(usage: launcherUsage)
-  /// 启动器的脚本命令（2026-11-07）：每次呼出启动器在主线程外重读一遍，换上了新的就让启动器重搜
+  /// 启动器的脚本命令（2026-11-07）：启动后闲下来读一遍（prewarmPanels），以后每次呼出启动器在主线程外重读，换上了新的就让
+  /// 启动器重搜
   lazy var scriptLibrary: ScriptLibrary = {
     let library = ScriptLibrary()
     library.onChange = { [unowned self] in
       launcherModel.scriptsChanged()
       // 脚本加了 / 删了：给它们设的快捷键跟着注册 / 注销（第三轮 D1）
       hotKeys.reloadCommandsIfChanged()
+      // 主界面开着：放在上面的脚本格子补上 / 去掉
+      if builtHomePanel?.isVisible == true { refreshHome(appearing: false) }
     }
     return library
   }()
@@ -720,6 +723,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       launcherModel.search()
       panel.prewarm()
     }
+    // 脚本先读一遍（在主线程外）：放在主界面上的脚本第一次打开就在，手势、鼠标键第一下就不用等
+    if Feature.launcher.isOn, Self.scriptsOn { scriptLibrary.loadIfNeeded() }
     // 剪贴板关着、片段开着时面板照样要（只剩片段）
     if !Feature.enabled.isDisjoint(with: [.clipboard, .snippets]), builtClipboardPanel == nil {
       clipboardPanel.prewarm()
@@ -950,6 +955,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.island = island
     model.scripts = { [unowned self] in Self.scriptsOn ? scriptLibrary.scripts : [] }
     model.scriptsOn = { Self.scriptsOn }
+    model.scriptsLoaded = { [unowned self] in scriptLibrary.isLoaded }
+    // 5 秒：本机的几个文件读一遍几毫秒，等到这时是文件夹在断开的网络盘上
+    model.rereadScripts = { [unowned self] in await scriptLibrary.refresh(within: .seconds(5)) }
     model.approveScript = { [unowned self] in await approveDownloadedScript($0) }
     model.editScript = { ScriptLibrary.edit($0.path) }
     model.openCommandSettings = { [unowned self] in openCommandSettings($0) }

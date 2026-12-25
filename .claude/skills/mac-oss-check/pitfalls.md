@@ -284,6 +284,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 文件夹、说明文件被当成脚本跑（xbar #189、#651，SwiftBar #115、#141）→ `ScriptLibrary.swift`
 - 相对路径找不到旁边的文件（SwiftBar #378、xbar #280）→ 工作目录是脚本所在文件夹，`ScriptRunner.swift`
 - 同一个脚本连按跑好几份（xbar #456）→ `LauncherModel+Scripts.swift`
+- 重新打开（更新）后手势、鼠标键跑不了脚本，开一次设置才好（自家用户 2026-12-25）→ 列表里没有就先读再跑，`LauncherModel.runHotKey`；**呼出面板时才读的东西，不经过面板的入口也要想到**
 - 跑完结果一闪就没（SuperCmd #436）→ 岛上带「看输出」，`LauncherModel+Scripts.swift` 的 `deliver`
 - 脚本往自己的窗口里发键（SuperCmd PR #450）→ 先收起再跑，`LauncherModel+Scripts.swift`
 

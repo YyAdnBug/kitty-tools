@@ -4,6 +4,8 @@
 // 自己的排在自带的前面：同一个关键词时用自己的。
 // 每次呼出启动器在主线程外重读一遍（几个小文件的开头，几毫秒；另加的文件夹可能在网络盘、同步盘上，碰它的都不在主线程，
 // mac-native §3），读完换上、通知启动器按新的重搜；读的时候再要不重复起。读不成的记下原因（设置页列出来）。
+// 不经过启动器就跑脚本的（手势、鼠标键、命令快捷键、主界面格子）：App 重新打开以后这里是空的，都由 LauncherModel.runHotKey
+// 等 refresh(within:) 读完再跑（2026-12-25 用户：每次更新后脚本命令失效，点开插件页才好）。
 // ponytail: 每次呼出都整个重读，不比修改时间；脚本多到几百个、或文件夹在很慢的网络盘上时，改成按文件夹修改时间 + 文件修改时间认。
 
 import AppKit
@@ -24,8 +26,12 @@ import UniformTypeIdentifiers
   private(set) var problems: [Problem] = []
   /// 读过一遍了（设置页在第一遍读完之前不说「没有脚本」）
   private(set) var isLoaded = false
-  /// 换上新读的之后（启动器开着时重搜）
+  /// 换上新读的之后（启动器开着时重搜）；第一遍读完总要叫一次：没读过时先注册着的脚本快捷键要按真有的收一遍
   @ObservationIgnored var onChange: () -> Void = {}
+  /// 读几个文件夹（单测换成不碰磁盘的、卡住的）
+  @ObservationIgnored var read: ([URL], [URL]) async -> Scan = {
+    await ScriptLibrary.scan($0, bundled: $1)
+  }
   @ObservationIgnored private var task: Task<Void, Never>?
   /// 读的时候又要读（刚添加了文件夹、导入、确认过）：这一遍读完再读一遍
   @ObservationIgnored private var needsAnother = false
@@ -74,7 +80,7 @@ import UniformTypeIdentifiers
       return
     }
     task = Task {
-      let scan = await Self.scan(folders, bundled: bundled)
+      let scan = await read(folders, bundled)
       task = nil
       defer {
         if needsAnother {
@@ -82,12 +88,32 @@ import UniformTypeIdentifiers
           refresh()
         }
       }
-      let changed = scan.scripts != scripts || scan.problems != problems
+      let changed = !isLoaded || scan.scripts != scripts || scan.problems != problems
       scripts = scan.scripts
       problems = scan.problems
       isLoaded = true
       if changed { onChange() }
     }
+  }
+
+  /// 还没读过、也没在读才读
+  func loadIfNeeded() {
+    if !isLoaded, task == nil { refresh() }
+  }
+
+  /// 重读（正在读就等那一遍）、等它读完，最多等 limit；false = 到点还没读完（文件夹在断开的网络盘上），那一遍接着读。
+  /// 按醒着的时间算（.suspending）：等的时候合了盖，醒来不该马上当成没反应
+  func refresh(within limit: Duration) async -> Bool {
+    if task == nil { refresh() }
+    guard let reading = task else { return true }
+    let timer = Task { try await Task.sleep(for: limit, clock: .suspending) }
+    Task {
+      await reading.value
+      timer.cancel()
+    }
+    try? await timer.value
+    // 看那一遍换上了没有，不看计时器是不是到点的：主线程忙时两个会一起到
+    return task != reading
   }
 
   /// 等这一遍读完（单测）

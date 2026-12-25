@@ -121,7 +121,7 @@ struct TrackpadGesturesTab: View {
     .settingsScrollTarget()
     .onAppear {
       system = .current()
-      if scriptsOn, library?.isLoaded == false { library?.refresh() }
+      if scriptsOn { library?.loadIfNeeded() }
     }
     .onSettingsBecameKey {
       system = .current()

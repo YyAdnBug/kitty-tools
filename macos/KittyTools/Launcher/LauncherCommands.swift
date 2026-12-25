@@ -59,6 +59,11 @@ nonisolated enum LauncherCommands {
       : "script:" + (script.path as NSString).abbreviatingWithTildeInPath
   }
 
+  /// 是不是脚本的编号（脚本此刻在不在另说）
+  static func isScriptID(_ id: String) -> Bool {
+    id.hasPrefix("script:") || id.hasPrefix("bundled:")
+  }
+
   /// 用户改过的：别名（"" = 不要别名）和关掉的
   struct Settings: Equatable, Sendable {
     var aliases: [String: String] = [:]

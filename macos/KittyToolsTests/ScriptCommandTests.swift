@@ -2151,6 +2151,175 @@ struct SubprocessStopTests {
     #expect(model.lastOutput?.page.text == "慢的")
   }
 
+  // MARK: App 重新打开后脚本还没读过（2026-12-25 用户：每次更新后脚本命令失效，点开插件页才好）
+
+  /// 接着一个还没读过的脚本库的模型（同 AppDelegate 的接法）；调用方把 library.read 换成假的，不碰 Dev 版的脚本文件夹。
+  /// 上限给得长：全量跑时别的测试会占着主线程几秒
+  private func model(
+    reading library: ScriptLibrary, within limit: Duration = .seconds(60), ran: @escaping () -> Void
+  ) throws -> LauncherModel {
+    let model = try model([])
+    model.scripts = { library.scripts }
+    model.scriptsLoaded = { library.isLoaded }
+    model.rereadScripts = { await library.refresh(within: limit) }
+    model.runScript = { _, _, _ in
+      ran()
+      return .init(end: .finished(0))
+    }
+    return model
+  }
+
+  private static let own = ScriptCommand(
+    path: NSHomeDirectory() + "/s/own.sh", title: "自己的", interpreter: ["/bin/sh"])
+
+  /// 等按下去的那一次做完（读脚本、跑）
+  private func settle(_ model: LauncherModel, _ script: ScriptCommand = own) async {
+    await model.awaitingScripts[LauncherCommands.scriptID(script)]?.value
+    await model.scriptRun(script.path)
+  }
+
+  /// 手势、鼠标键、命令快捷键存着的编号：第一下就跑，只跑一次；读过以后再按直接跑、不重读
+  @Test(arguments: ["手势", "鼠标键", "快捷键"])
+  func firstPressAfterRelaunchRuns(entry: String) async throws {
+    let stored = LauncherCommands.scriptID(Self.own)
+    #expect(stored == "script:~/s/own.sh")
+    let target: TrackpadGestureTarget? =
+      switch entry {
+      case "手势": TrackpadGestureBindings(text: "4.tap=command:\(stored)").targets.values.first
+      case "鼠标键": MouseButtonBindings(text: "4=command:\(stored)").targets.values.first
+      default:
+        LauncherModel.commandHotKeys(
+          fromText: LauncherModel.text(of: [
+            stored: HotKey(keyCode: kVK_ANSI_K, modifiers: cmdKey | optionKey)
+          ])
+        ).keys.first.map { .command($0) }
+      }
+    guard case .command(let id)? = target else {
+      Issue.record("没认出绑的命令")
+      return
+    }
+    let library = ScriptLibrary()
+    var reads = 0
+    library.read = { _, _ in
+      reads += 1
+      return .init(scripts: [Self.own])
+    }
+    var runs = 0
+    let model = try model(reading: library) { runs += 1 }
+    model.runHotKey(id)
+    await settle(model)
+    #expect(runs == 1 && reads == 1)
+    model.runHotKey(id)
+    await settle(model)
+    #expect(runs == 2 && reads == 1)
+  }
+
+  /// 读到一半又按（连按两下、别处已经在读）：都等同一遍，只跑一次；另一条命令各跑各的
+  @Test func pressingWhileReadingRunsOnce() async throws {
+    let other = ScriptCommand(
+      path: NSHomeDirectory() + "/s/other.sh", title: "另一条", interpreter: ["/bin/sh"])
+    let library = ScriptLibrary()
+    var hold: CheckedContinuation<Void, Never>?
+    var reads = 0
+    library.read = { _, _ in
+      reads += 1
+      await withCheckedContinuation { hold = $0 }
+      return .init(scripts: [Self.own, other])
+    }
+    var runs = 0
+    let model = try model(reading: library) { runs += 1 }
+    library.loadIfNeeded()
+    library.loadIfNeeded()
+    let id = LauncherCommands.scriptID(Self.own)
+    model.runHotKey(id)
+    model.runHotKey(id)
+    model.runHotKey(LauncherCommands.scriptID(other))
+    while hold == nil { await Task.yield() }
+    model.runHotKey(id)
+    #expect(runs == 0)
+    hold?.resume()
+    await settle(model)
+    await settle(model, other)
+    #expect(runs == 2 && reads == 1)
+  }
+
+  /// 脚本真的不在了：读完不跑、不卡着；放回来（那块盘接上了）再按就跑，不用先开启动器
+  @Test func missingScriptIsReadAgain() async throws {
+    let library = ScriptLibrary()
+    var found: [ScriptCommand] = []
+    library.read = { _, _ in .init(scripts: found) }
+    var runs = 0
+    let model = try model(reading: library) { runs += 1 }
+    let id = LauncherCommands.scriptID(Self.own)
+    model.runHotKey(id)
+    await settle(model)
+    #expect(runs == 0 && library.isLoaded && model.awaitingScripts.isEmpty)
+    found = [Self.own]
+    model.runHotKey(id)
+    await settle(model)
+    #expect(runs == 1)
+    // 关掉的那条、整个脚本命令关着：不读也不跑
+    var settings = LauncherCommands.Settings()
+    settings.set(false, for: id)
+    model.commandSettings = { settings }
+    model.runHotKey(id)
+    #expect(model.awaitingScripts.isEmpty)
+    model.commandSettings = { .init() }
+    model.scripts = { [] }
+    model.scriptsOn = { false }
+    model.runHotKey(id)
+    #expect(model.awaitingScripts.isEmpty && runs == 1)
+  }
+
+  /// 文件夹卡住（断开的网络盘）：到点就不等了、这次不跑；后来读完了也不会突然跑起来，再按才跑
+  @Test func stuckFolderGivesUp() async throws {
+    let library = ScriptLibrary()
+    var hold: CheckedContinuation<Void, Never>?
+    library.read = { _, _ in
+      await withCheckedContinuation { hold = $0 }
+      return .init(scripts: [Self.own])
+    }
+    var runs = 0
+    let model = try model(reading: library, within: .milliseconds(50)) { runs += 1 }
+    let id = LauncherCommands.scriptID(Self.own)
+    model.runHotKey(id)
+    await settle(model)
+    #expect(runs == 0 && !library.isLoaded && model.awaitingScripts.isEmpty)
+    #expect(await !library.refresh(within: .milliseconds(10)))
+    hold?.resume()
+    await library.loading()
+    #expect(library.isLoaded && runs == 0)
+    model.runHotKey(id)
+    await settle(model)
+    #expect(runs == 1)
+  }
+
+  /// 命令快捷键：没读过时脚本的先都注册着（不然刚重新打开按了没反应），读完一遍只留真有的，第一遍读完总会通知一次
+  @Test func scriptHotKeysHeldUntilRead() async throws {
+    let library = ScriptLibrary()
+    library.read = { _, _ in .init(scripts: [Self.own]) }
+    var changes = 0
+    library.onChange = { changes += 1 }
+    let model = try model(reading: library) {}
+    let id = LauncherCommands.scriptID(Self.own)
+    #expect(model.holdsHotKey(id) && model.holdsHotKey("script:~/s/gone.sh"))
+    #expect(model.holdsHotKey("bundled:script-gone.sh") && !model.holdsHotKey("system:nothing"))
+    #expect(!model.canRunHotKey(id))
+    library.loadIfNeeded()
+    await library.loading()
+    #expect(changes == 1)
+    #expect(model.holdsHotKey(id) && !model.holdsHotKey("script:~/s/gone.sh"))
+    // 一个都没读到也通知
+    let empty = ScriptLibrary()
+    empty.read = { _, _ in .init() }
+    empty.onChange = { changes += 1 }
+    empty.loadIfNeeded()
+    await empty.loading()
+    #expect(changes == 2)
+    // 自带脚本不在了：给人看的名字不带编号的前缀
+    #expect(LauncherModel.commandTitle("bundled:script-gone.sh") == "script-gone.sh")
+  }
+
   // MARK: 命令以外的（2026-12-24「自己设快捷键」）
 
   private static let calculator = "/System/Applications/Calculator.app"
