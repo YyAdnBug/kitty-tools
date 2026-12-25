@@ -669,7 +669,9 @@ struct LocalizationTests {
     ("KittyTools/Shell/Island+Notch.swift", ["系统灵动岛", "胶囊", "刘海"], false, "写进日志的屏幕类型"),
     (
       "KittyTools/WindowLayout/WindowLayout.swift",
-      ["前台没有别的 App", "读不到前台窗口", "全屏的窗口", "这扇窗口没摆过", "只有一块屏", "不是窗口布局的动作"], false,
+      [
+        "调度中心开着", "前台没有别的 App", "读不到前台窗口", "全屏的窗口", "这扇窗口没摆过", "只有一块屏", "不是窗口布局的动作",
+      ], false,
       "只进日志的没摆的原因（界面上只响一声）"
     ),
     (
