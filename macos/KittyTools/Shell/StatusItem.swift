@@ -856,7 +856,7 @@ extension NSMenu {
   /// 用一份动作表（面板里的 ⌘K 菜单、右键菜单用的同一份 ActionMenu.Item）建系统菜单：分节变了加分隔线、子列表是子菜单、
   /// 能勾选的打勾，不写键位。条目自己带的图**原样画（非模板）**——便签的纸色圆点靠的就是它：SwiftUI 的 Menu、
   /// contextMenu 桥成系统菜单时不带 Label 的图（2026-10-13 真机：工具栏的颜色下拉里没有色点；屏外实测右键菜单也没有），
-  /// 自己建的系统菜单 image 是确定有的
+  /// 自己建的系统菜单 image 画得出来（27 上要 showsImage）
   static func of(_ items: [ActionMenu.Item]) -> NSMenu {
     let menu = NSMenu()
     menu.autoenablesItems = false
@@ -866,6 +866,7 @@ extension NSMenu {
       if let image = item.image {
         image.isTemplate = false
         entry.image = image
+        entry.showsImage()
       }
       if let checked = item.isChecked { entry.state = checked ? .on : .off }
       if let submenu = item.submenu {
@@ -885,6 +886,16 @@ extension NSMenu {
   /// 把那个按钮换成自己的 NSView（NSViewRepresentable 包一个 NSButton，`popUp(positioning:at:in:)` 给它自己）
   func popUpAtPointer() {
     popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+  }
+}
+
+extension NSMenuItem {
+  /// 它的图是内容（便签的纸色圆点、状态屏的表情）、一定要画。macOS 27 起，用 27 SDK 编的 App 菜单项的图默认不画，要逐项说；
+  /// 菜单栏菜单那一列符号是装饰，照系统的（2026-12-25，对标排查 os27-A1）
+  func showsImage() {
+    #if compiler(>=6.4)
+      if #available(macOS 27, *) { preferredImageVisibility = .visible }
+    #endif
   }
 }
 

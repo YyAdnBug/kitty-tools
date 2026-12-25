@@ -593,14 +593,42 @@ nonisolated struct ScriptCommand: Hashable, Sendable {
   /// 只留最后一帧；第三轮 A1），后面只跟着颜色码、或者在行尾的 \r 不算
   static func carriageReturns(_ text: String) -> String {
     guard text.utf8.contains(0x0D) else { return text }
-    let unified = text.replacing("\r\n", with: "\n")
-    var body = unified[...]
-    while body.last == "\n" { body = body.dropLast() }
-    guard body.contains("\n") else { return unified.replacing("\r", with: "\n") }
-    return
-      unified
-      .replacing(/[^\n\r]*\r+(?=(?:\u{1B}\[[0-9;:?]*[ -\/]*[@-~])*[^\n\r\u{1B}])/, with: "")
-      .replacing("\r", with: "")
+    // 按字节扫一遍（\r、\n、ESC 都是 ASCII，切不开一个字）：原来用正则，每个字都往后找一遍 \r，一行很长时按长度的平方涨——
+    // `curl -i` 拿一行 1 万字的网页就在主线程上卡 2.6 秒（2026-12-25 对标排查 scripts-A1；现在 100 万字几毫秒）
+    let (cr, lf, esc) = (UInt8(ascii: "\r"), UInt8(ascii: "\n"), UInt8(0x1B))
+    var bytes: [UInt8] = []
+    bytes.reserveCapacity(text.utf8.count)
+    for byte in text.utf8 {
+      if byte == lf { while bytes.last == cr { bytes.removeLast() } }
+      bytes.append(byte)
+    }
+    guard let last = bytes.lastIndex(where: { $0 != lf }), bytes[..<last].contains(lf) else {
+      return String(decoding: bytes.map { $0 == cr ? lf : $0 }, as: UTF8.self)
+    }
+    /// 从 start 起跳过颜色码，后面还有字要写
+    func writes(from start: Int) -> Bool {
+      var i = start
+      while i + 1 < bytes.count, bytes[i] == esc, bytes[i + 1] == UInt8(ascii: "[") {
+        i += 2
+        while i < bytes.count, (0x30...0x3B).contains(bytes[i]) || bytes[i] == 0x3F { i += 1 }
+        while i < bytes.count, (0x20...0x2F).contains(bytes[i]) { i += 1 }
+        guard i < bytes.count, (0x40...0x7E).contains(bytes[i]) else { return false }
+        i += 1
+      }
+      return i < bytes.count && bytes[i] != cr && bytes[i] != lf && bytes[i] != esc
+    }
+    var out: [UInt8] = []
+    out.reserveCapacity(bytes.count)
+    var line = 0  // 这一行从 out 的哪里开始
+    for (i, byte) in bytes.enumerated() {
+      if byte == cr {
+        if writes(from: i + 1) { out.removeSubrange(line...) }
+      } else {
+        out.append(byte)
+        if byte == lf { line = out.count }
+      }
+    }
+    return String(decoding: out, as: UTF8.self)
   }
 
   /// 看全文时要标出来的字：显示出来看不见、或者让看到的和真会跑的不一样（第三轮评审 + 复查）。block 的有就不放行：

@@ -746,7 +746,7 @@ private final class PinView: NSView {
   private var scale: CGFloat { CGFloat(image.width) / originalSize.width }
 
   override func mouseDown(with event: NSEvent) {
-    if event.clickCount == 2 { return close() }
+    second = event.clickCount == 2 ? event.locationInWindow : nil
     // 按下的那一点（全局）：不读 NSEvent.mouseLocation——那是此刻的指针，有选字层时按下送到得晚，指针已经走了一截，
     // 拖出来的边就一直差这一截（屏上探针 2026-12-25）
     let pressed = window?.convertPoint(toScreen: event.locationInWindow)
@@ -813,7 +813,17 @@ private final class PinView: NSView {
   /// 按着时指针离钉图左下角多远（PinPanel.dragged）
   private var grip: CGPoint?
 
+  /// 双击关掉：等松手、没拖开 3 点才算，这里记着第二下按在哪——触控板的拖移样式选了「轻点两下、第二下按住拖」时，拖的那一下
+  /// 按下就是连击的第二下，按下就当双击的话钉图一挪、一拖边就关了（2026-12-25，对标排查 screenshot-A2）。
+  /// 看按下时是第几下：按得久一点再松手，系统给松手那一下的连击数是 0
+  private var second: CGPoint?
+
   override func mouseDragged(with event: NSEvent) {
+    if let start = second {
+      let point = event.locationInWindow
+      guard hypot(point.x - start.x, point.y - start.y) >= 3 else { return }
+      second = nil
+    }
     if let pull, let window {
       let mouse = NSEvent.mouseLocation
       let (factor, anchor) = PinPanel.resize(
@@ -828,8 +838,10 @@ private final class PinView: NSView {
   }
 
   override func mouseUp(with event: NSEvent) {
-    (press, grip, pull) = (nil, nil, nil)
+    let clicked = second != nil
+    (press, grip, pull, second) = (nil, nil, nil, nil)
     if !hovering { showResizeCursor(nil) }  // 拖着时已经离开了：那时没还（mouseExited），这里补上
+    if clicked { close() }
   }
 
   /// 这一下手势开始时按没按 ⌘：同一下的变化和惯性都照它（妙控鼠标按着 ⌘ 滑完马上松开，惯性不会接着缩放）
@@ -999,7 +1011,7 @@ private final class PinView: NSView {
 
   /// 钉图是 key 时 ⌘ 组合键先到这里（体检 C9：⌘S 快速保存、⇧⌘S 另存为，同截图出图）
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    guard window?.isKeyWindow == true, perform(event) else {
+    guard window?.isKeyWindow == true, event.isStrayCopy || perform(event) else {
       return super.performKeyEquivalent(with: event)
     }
     return true

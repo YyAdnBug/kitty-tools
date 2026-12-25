@@ -1306,11 +1306,21 @@ final class ScreenRecorder: NSObject {
   /// 不在同一个卷时临时文件就在保存目录里，可能是卡住的网络盘，mac-native §3）
   @concurrent nonisolated static func isLowOnDisk(_ file: URL) async -> Bool {
     guard
-      let free = try? file.deletingLastPathComponent().resourceValues(forKeys: [
-        .volumeAvailableCapacityForImportantUsageKey
-      ]).volumeAvailableCapacityForImportantUsage
+      let values = try? file.deletingLastPathComponent().resourceValues(forKeys: [
+        .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey,
+      ])
     else { return false }
-    return free < minimumFreeBytes
+    return isLowOnDisk(
+      important: values.volumeAvailableCapacityForImportantUsage,
+      plain: values.volumeAvailableCapacity.map(Int64.init))
+  }
+
+  /// 两种剩余空间取大的（纯函数，配单测）：important（算上系统能腾出来的）只有启动盘给得出数，外接盘、网络盘、磁盘映像一律
+  /// 报 0——原来只看它，存到外接盘的一录 5 秒就说磁盘快满、自己停了（2026-12-25 实测，对标排查 recording-A1）。两个都是 0
+  /// 当不知道（有的网络盘两个都不报）：真满了写入会出错，录制自己会停
+  nonisolated static func isLowOnDisk(important: Int64?, plain: Int64?) -> Bool {
+    let free = max(important ?? 0, plain ?? 0)
+    return free > 0 && free < minimumFreeBytes
   }
 
   /// 锁屏、睡眠、显示器睡眠、被录的屏变了：停止并保存（不自动续录）；倒数中就是取消

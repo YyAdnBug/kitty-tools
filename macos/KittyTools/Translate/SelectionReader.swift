@@ -64,7 +64,7 @@ enum SelectionReader {
   /// ⌘C 兜底。期间暂停剪贴板采集（这次复制和还原都不是用户的复制）；原剪贴板内容按 item 逐项还原。
   /// ponytail: 只能还原当时已提供的数据，「延迟提供」的类型（promised data）还原不全
   private static func copySelection(pausing watcher: ClipboardWatcher) async -> String? {
-    guard Permissions.isAccessibilityTrusted else { return nil }
+    guard Permissions.canControlFrontmost else { return nil }
     let pasteboard = NSPasteboard.general
     watcher.pause()
     defer { watcher.resume() }

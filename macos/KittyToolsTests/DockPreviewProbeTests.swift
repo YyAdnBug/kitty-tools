@@ -272,7 +272,8 @@ struct DockPreviewProbeTests {
       let total = (CACurrentMediaTime() - start) * 1000
       let windows = listing.groups.map(\.windows.count).reduce(0, +)
       say(
-        "switcher 第 \(round) 遍 \(String(format: "%.1f", total)) ms：\(apps.count) 个 App、\(windows) 扇、在屏 \(listing.zOrder.count)、慢 \(listing.slow.count)")
+        "switcher 第 \(round) 遍 \(String(format: "%.1f", total)) ms：\(apps.count) 个 App、\(windows) 扇、在屏 \(listing.zOrder.count)、慢 \(listing.slow.count)"
+      )
     }
     var each: [(String, Double)] = []
     for app in apps {
@@ -283,6 +284,25 @@ struct DockPreviewProbeTests {
     for (name, ms) in each.sorted(by: { $0.1 > $1.1 }).prefix(3) {
       say("switcher 单个 \(name) \(String(format: "%.1f", ms)) ms")
     }
+  }
+
+  /// 窗口切换器的「最近用过」（WindowRecency）：对一遍要多久、排第一的是不是前台 App 屏上的窗口。只读
+  @Test(.enabled(if: DockPreviewProbeTests.isEnabled)) func recency() {
+    let recency = WindowRecency()
+    recency.start()
+    defer { recency.stop() }
+    for round in 1...5 {
+      let start = CACurrentMediaTime()
+      recency.refresh()
+      say(
+        "recency 第 \(round) 遍 \(String(format: "%.1f", (CACurrentMediaTime() - start) * 1000)) ms：\(recency.windows.count) 扇"
+      )
+    }
+    let screen = DockWindows.normalScreenWindows()
+    let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+    let first = screen.first { $0.id == recency.windows.first }
+    say("recency 排第一的是前台 App 的：\(first?.pid == front)；屏上 \(screen.count) 扇")
+    #expect(Set(screen.map(\.id)).isSubset(of: recency.windows))
   }
 
   @Test(.enabled(if: DockPreviewProbeTests.isEnabled)) func measure() async throws {

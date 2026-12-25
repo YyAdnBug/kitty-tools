@@ -20,12 +20,15 @@ nonisolated enum TranscriptFiles {
       .appending(path: "\(media.deletingPathExtension().lastPathComponent)-\(tag).md")
   }
 
-  /// 已经转过的那份（旁边的优先，再看数据目录）：读得出来、是 Kitty 为这个文件写的才算
+  /// 已经转过的那份（旁边的、数据目录里的，都有时取改得更晚的——旁边那份动不了时新的存在数据目录里，一样晚取旁边的）：
+  /// 读得出来、是 Kitty 为这个文件写的才算
   @concurrent static func existing(for media: URL, dataDirectory: URL) async -> (URL, Transcript)? {
-    for url in [sidecar(for: media), fallback(for: media, in: dataDirectory)] {
-      if let transcript = ours(at: url, for: media) { return (url, transcript) }
+    let found = [sidecar(for: media), fallback(for: media, in: dataDirectory)].compactMap { url in
+      ours(at: url, for: media).map { (url, $0) }
     }
-    return nil
+    guard found.count > 1 else { return found.first }
+    let dates = [await modified(found[0].0), await modified(found[1].0)].map { $0 ?? .distantPast }
+    return dates[1] > dates[0] ? found[1] : found[0]
   }
 
   /// 这个位置上是不是 Kitty 为这个文件写的文字稿（标记里的文件名对得上；没记文件名的老格式也算）
@@ -37,10 +40,12 @@ nonisolated enum TranscriptFiles {
     return transcript
   }
 
-  /// 写到旁边，写不进就写到数据目录；返回实际写到的地方。replacing：上次写的那份（重新转、加了总结时原地覆盖）。
+  /// 写到旁边，写不进就写到数据目录；返回实际写到的地方。replacing：上次写的那份（重新转、加了总结时原地覆盖）；
+  /// 用户把第一行的标记删了、另存成别的编码了，就认不出是自己的，同样不覆盖。avoiding：这一处不碰（setAside 没移走的）。
   /// 录音 / 视频已经不在了（移到废纸篓、删了）不写：不在空了的地方留一份没有主人的 .md
   @concurrent static func write(
-    _ markdown: String, for media: URL, dataDirectory: URL, replacing: URL? = nil
+    _ markdown: String, for media: URL, dataDirectory: URL, replacing: URL? = nil,
+    avoiding: URL? = nil
   )
     async throws -> URL
   {
@@ -53,8 +58,8 @@ nonisolated enum TranscriptFiles {
     var lastError: Error?
     for url in targets {
       // 那里已经有别的文件（用户自己的同名笔记，或者 a.mp4 的文字稿占着 a.m4a 的位置）：不覆盖，换下一个地方
-      if url != replacing, FileManager.default.fileExists(atPath: url.path),
-        ours(at: url, for: media) == nil
+      if url == avoiding
+        || (FileManager.default.fileExists(atPath: url.path) && ours(at: url, for: media) == nil)
       {
         continue
       }
@@ -73,6 +78,20 @@ nonisolated enum TranscriptFiles {
   /// 文件的修改时间（不在了是 nil）
   @concurrent static func modified(_ url: URL) async -> Date? {
     (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+  }
+
+  /// 那份 .md 在上次读写之后又被别处存过（纯函数，配单测）。差不到两秒的不算：有的盘（exFAT、网络盘）记的时刻是取整的
+  static func editedElsewhere(modified: Date?, known: Date?) -> Bool {
+    guard let modified else { return false }  // 不在了
+    guard let known else { return true }
+    return abs(modified.timeIntervalSince(known)) >= 2
+  }
+
+  /// 大模型跑着的几分钟里（或者重新转之前）那份又在别处存过：不盖它，移到废纸篓。返回移走没有——
+  /// 移不走（网络盘没有废纸篓）是 false，那里不能写；认不出是自己的是 nil：不用移，write 本来就不碰它
+  @concurrent static func setAside(_ url: URL, for media: URL) async -> Bool? {
+    guard ours(at: url, for: media) != nil else { return nil }
+    return (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil
   }
 
   /// 重新读那一份（别处改过时）：还是 Kitty 为这个文件写的文字稿才算

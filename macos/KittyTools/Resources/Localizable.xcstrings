@@ -8115,16 +8115,16 @@
     "search.hotkeys.custom" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "自定义快捷键,打开App的快捷键,给App设快捷键,启动App,应用快捷键,命令快捷键,脚本快捷键,网页搜索快捷键"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "custom shortcut,app shortcut,launch app shortcut,open app shortcut,command shortcut,script shortcut,web search shortcut"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "自定义快捷键,打开App的快捷键,给App设快捷键,启动App,应用快捷键,命令快捷键,脚本快捷键,网页搜索快捷键"
           }
         }
       }
@@ -8166,16 +8166,16 @@
     "search.hotkeys.pinsClose" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "取消钉图,取消全部钉图,取消所有钉图,关闭钉图,关闭所有钉图,一键关闭钉图,一键取消钉图,隐藏钉图,显示钉图"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "unpin all,close pins,close all pins,dismiss pins,remove pins,clear pins,hide pins,show pins"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "取消钉图,取消全部钉图,取消所有钉图,关闭钉图,关闭所有钉图,一键关闭钉图,一键取消钉图,隐藏钉图,显示钉图"
           }
         }
       }
@@ -9928,6 +9928,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "间距,图标挤,紧凑,图标太多,刘海"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.staysOpen" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "External Display,Monitor,Stay Open,Keep Shown"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "外接屏,显示器,一直露着,不收起"
           }
         }
       }
@@ -17585,6 +17602,16 @@
         }
       }
     },
+    "停一下就露出来，离开就收回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause there to show them; move away to hide them"
+          }
+        }
+      }
+    },
     "停下了，或者里面有没有权限删的；已经删掉的找不回来" : {
       "localizations" : {
         "en" : {
@@ -19454,6 +19481,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Press again to discard these annotations"
+          }
+        }
+      }
+    },
+    "再按住说一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold and speak again"
           }
         }
       }
@@ -22570,6 +22607,16 @@
         }
       }
     },
+    "原来那份文字稿没有动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The existing transcript wasn’t changed"
+          }
+        }
+      }
+    },
     "原比例" : {
       "localizations" : {
         "en" : {
@@ -22636,6 +22683,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clean Up Whitespace"
+          }
+        }
+      }
+    },
+    "去设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
           }
         }
       }
@@ -23200,6 +23257,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "只允许控制选中的几个 App：在系统设置里点 Kitty Tools 旁边的 ⓘ，打开「控制整台Mac和所有App」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limited to the apps you chose: in System Settings, click ⓘ next to Kitty Tools and turn on “Control Your Entire Mac and All Apps”"
           }
         }
       }
@@ -27076,6 +27143,16 @@
         }
       }
     },
+    "在设置里把图标拖到「收起」那一排" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Settings, drag icons to the Hidden row"
+          }
+        }
+      }
+    },
     "在设置里挑要收起的 App…" : {
       "localizations" : {
         "en" : {
@@ -28643,6 +28720,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "It may have been deleted or moved"
+          }
+        }
+      }
+    },
+    "它在别处改过或者写不进，新的另存了一份" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It was edited elsewhere or can’t be written, so a new copy was saved"
           }
         }
       }
@@ -36726,6 +36813,16 @@
         }
       }
     },
+    "打开「控制整台Mac和所有App」后才能粘贴到这个 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on “Control Your Entire Mac and All Apps” to paste into this app"
+          }
+        }
+      }
+    },
     "打开「词典」" : {
       "localizations" : {
         "en" : {
@@ -37500,6 +37597,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose a folder for the archive"
+          }
+        }
+      }
+    },
+    "把图标拖到另一排，Kitty 就在菜单栏上替你按住 ⌘ 把它拖过去，指针会跟着动一下。也可以自己按住 ⌘ 在菜单栏上拖：Kitty 图标左边那条竖线（|）左边是收起；打开「始终隐藏」后再往左多一条双线（‖），双线左边是始终隐藏。图标在哪段系统按位置记着，重启后照样。收起后时钟不显示日期了，就在系统设置的时钟选项里把「显示日期」改成「始终」。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag an icon to another row and Kitty holds ⌘ and drags it there in the menu bar for you; the pointer moves for a moment. You can also hold ⌘ and drag in the menu bar yourself: icons left of the line (|) next to the Kitty icon are hidden; with Always Hidden on, a double line (‖) sits further left, and icons left of it are always hidden. macOS remembers where each icon sits, so it holds after a restart. If the clock drops the date while icons are hidden, set Show Date to Always in the clock options in System Settings."
           }
         }
       }
@@ -38582,6 +38689,16 @@
         }
       }
     },
+    "指针在菜单栏的空白处停一下，就露出收起的图标，离开菜单栏一秒就收回去。和点小箭头一样：用面板时打开面板，指针离开菜单栏和面板一秒就收。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rest the pointer on an empty spot in the menu bar for a moment to show hidden icons; they hide again a second after it leaves the menu bar. Like clicking the arrow, it opens the panel if the arrow does, and the panel closes a second after the pointer leaves the menu bar and the panel."
+          }
+        }
+      }
+    },
     "指针在那一段上停住一会儿，绳子就从菜单栏后面滑下来；停多久在「高级…」里改。在菜单栏里点了菜单或图标、菜单开着时不出来，刘海和两边的活动归刘海岛。也能在快捷键页设一个快捷键，或者从主界面叫出来。" : {
       "localizations" : {
         "en" : {
@@ -38868,6 +38985,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "While Holding ⌥"
+          }
+        }
+      }
+    },
+    "按住 ⌥ 点，看始终隐藏的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌥-click to see always-hidden icons"
           }
         }
       }
@@ -40126,6 +40253,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Receive notices from other apps"
+          }
+        }
+      }
+    },
+    "接着外接屏时不收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep icons shown with an external display"
+          }
+        }
+      }
+    },
+    "接着外接屏时，收起的图标一直露着，拔掉再收回去。自己点小箭头收起的照收，到下次接上为止。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While an external display is connected, hidden icons stay shown; they hide again when you disconnect it. Clicking the arrow still hides them until the next time you connect one."
           }
         }
       }
@@ -41922,6 +42069,16 @@
         }
       }
     },
+    "改过的那份移到了废纸篓，这里存的是新的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your edited version is in the Trash; the new one was saved here"
+          }
+        }
+      }
+    },
     "改这个序号的编号" : {
       "localizations" : {
         "en" : {
@@ -41938,6 +42095,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A heart on the card while Music plays"
+          }
+        }
+      }
+    },
+    "放不下、被系统收进「«」的：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No room, moved into « by macOS: %@"
           }
         }
       }
@@ -42844,6 +43011,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The transcript is sent to “%@”; the recording isn’t uploaded"
+          }
+        }
+      }
+    },
+    "文字稿在别处改过" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcript edited elsewhere"
           }
         }
       }
@@ -43966,6 +44143,16 @@
         }
       }
     },
+    "显示或收起菜单栏图标（⌥ 点：查看始终隐藏的图标）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or Hide Menu Bar Icons (Option-click for Always Hidden)"
+          }
+        }
+      }
+    },
     "显示按键时" : {
       "localizations" : {
         "en" : {
@@ -44022,16 +44209,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show Hidden Icons (Option-click for Always Hidden)"
-          }
-        }
-      }
-    },
-    "显示或收起菜单栏图标（⌥ 点：查看始终隐藏的图标）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show or Hide Menu Bar Icons (Option-click for Always Hidden)"
           }
         }
       }
@@ -45550,6 +45727,16 @@
         }
       }
     },
+    "服务中途停下了，后面的没出来（内容审核或服务出错）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The service stopped partway, so the rest is missing (content moderation or a service error)"
+          }
+        }
+      }
+    },
     "服务器" : {
       "localizations" : {
         "en" : {
@@ -45842,6 +46029,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Service temporarily unavailable (%@)"
+          }
+        }
+      }
+    },
+    "服务没有给译文（内容审核或服务出错）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The service returned no translation (content moderation or a service error)"
           }
         }
       }
@@ -48639,6 +48836,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t find this folder’s window"
+          }
+        }
+      }
+    },
+    "没挑要藏的 App，收起的图标都不露出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No apps chosen, so hidden icons stay hidden"
+          }
+        }
+      }
+    },
+    "没挑要藏的 App，第三方图标都藏起来了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No apps chosen, so all third-party icons are hidden"
+          }
+        }
+      }
+    },
+    "没挑：收起的都不露。点布局里的图标来挑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None chosen: hidden icons stay hidden. Click an icon in the layout to choose"
+          }
+        }
+      }
+    },
+    "没挑：第三方的全藏。点布局里的图标来挑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None chosen: all third-party icons hide. Click an icon in the layout to choose"
           }
         }
       }
@@ -51903,6 +52140,16 @@
         }
       }
     },
+    "点别处时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When I click elsewhere"
+          }
+        }
+      }
+    },
     "点图标收起前台 App" : {
       "localizations" : {
         "en" : {
@@ -52848,6 +53095,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Translates “Hello, world” from English to Chinese once."
+          }
+        }
+      }
+    },
+    "用「粘贴下一条」换；要按 ⌘V 自动换，在系统设置里打开「控制整台Mac和所有App」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use “Paste Next” for now; to move on with ⌘V, turn on “Control Your Entire Mac and All Apps” in System Settings"
           }
         }
       }
@@ -55527,6 +55784,16 @@
         }
       }
     },
+    "系统与App保护覆盖" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System & App Protection Override"
+          }
+        }
+      }
+    },
     "系统也用三指的时候（触控板设置里「查询与数据检测器」选了三指轻点，或者在 辅助功能 › 指针控制 › 触控板选项 里打开了三指拖移），那几行下面会写出来；照样能设，只是系统也会响应。" : {
       "localizations" : {
         "en" : {
@@ -55587,16 +55854,6 @@
         }
       }
     },
-    "系统与App保护覆盖" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "System & App Protection Override"
-          }
-        }
-      }
-    },
     "系统固定的，挪不了" : {
       "localizations" : {
         "en" : {
@@ -55607,22 +55864,22 @@
         }
       }
     },
-    "系统图标，收着时系统会一起藏" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "System icon, macOS hides it with the rest"
-          }
-        }
-      }
-    },
     "系统图标，一直显示" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "System icon, always shown"
+          }
+        }
+      }
+    },
+    "系统图标，收着时系统会一起藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System icon, macOS hides it with the rest"
           }
         }
       }
@@ -55975,16 +56232,6 @@
         }
       }
     },
-    "系统设置里没有它的开关，收不掉" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No switch for it in System Settings, so it can’t be hidden"
-          }
-        }
-      }
-    },
     "系统设置 › 触控板 › 更多手势 里的「App」或「显示桌面」开着时（两行共用系统的这一个捏合手势），捏合交给系统，启动台不响应；两行都关掉之后马上由 Kitty 自己读触控板来认。" : {
       "localizations" : {
         "en" : {
@@ -56031,6 +56278,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "If System Settings shows it as on but it still isn’t granted here, or Kitty Tools isn’t in that list: select Kitty Tools there and click “−” to remove it, then click “+” to add it back and turn it on. After changing Screen Recording, reopen this app."
+          }
+        }
+      }
+    },
+    "系统设置里没有它的开关，收不掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No switch for it in System Settings, so it can’t be hidden"
           }
         }
       }
@@ -66519,6 +66776,16 @@
         }
       }
     },
+    "麦克风还没准备好" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone wasn’t ready yet"
+          }
+        }
+      }
+    },
     "麦克风：关" : {
       "localizations" : {
         "en" : {
@@ -66937,163 +67204,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "把图标拖到另一排，Kitty 就在菜单栏上替你按住 ⌘ 把它拖过去，指针会跟着动一下。也可以自己按住 ⌘ 在菜单栏上拖：Kitty 图标左边那条竖线（|）左边是收起；打开「始终隐藏」后再往左多一条双线（‖），双线左边是始终隐藏。图标在哪段系统按位置记着，重启后照样。收起后时钟不显示日期了，就在系统设置的时钟选项里把「显示日期」改成「始终」。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drag an icon to another row and Kitty holds ⌘ and drags it there in the menu bar for you; the pointer moves for a moment. You can also hold ⌘ and drag in the menu bar yourself: icons left of the line (|) next to the Kitty icon are hidden; with Always Hidden on, a double line (‖) sits further left, and icons left of it are always hidden. macOS remembers where each icon sits, so it holds after a restart. If the clock drops the date while icons are hidden, set Show Date to Always in the clock options in System Settings."
-          }
-        }
-      }
-    },
-    "指针在菜单栏的空白处停一下，就露出收起的图标，离开菜单栏一秒就收回去。和点小箭头一样：用面板时打开面板，指针离开菜单栏和面板一秒就收。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rest the pointer on an empty spot in the menu bar for a moment to show hidden icons; they hide again a second after it leaves the menu bar. Like clicking the arrow, it opens the panel if the arrow does, and the panel closes a second after the pointer leaves the menu bar and the panel."
-          }
-        }
-      }
-    },
-    "停一下就露出来，离开就收回" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pause there to show them; move away to hide them"
-          }
-        }
-      }
-    },
-    "接着外接屏时不收起" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keep icons shown with an external display"
-          }
-        }
-      }
-    },
-    "接着外接屏时，收起的图标一直露着，拔掉再收回去。自己点小箭头收起的照收，到下次接上为止。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "While an external display is connected, hidden icons stay shown; they hide again when you disconnect it. Clicking the arrow still hides them until the next time you connect one."
-          }
-        }
-      }
-    },
-    "点别处时" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "When I click elsewhere"
-          }
-        }
-      }
-    },
-    "没挑：收起的都不露。点布局里的图标来挑" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "None chosen: hidden icons stay hidden. Click an icon in the layout to choose"
-          }
-        }
-      }
-    },
-    "没挑：第三方的全藏。点布局里的图标来挑" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "None chosen: all third-party icons hide. Click an icon in the layout to choose"
-          }
-        }
-      }
-    },
-    "放不下、被系统收进「«」的：%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No room, moved into « by macOS: %@"
-          }
-        }
-      }
-    },
-    "没挑要藏的 App，收起的图标都不露出来" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No apps chosen, so hidden icons stay hidden"
-          }
-        }
-      }
-    },
-    "没挑要藏的 App，第三方图标都藏起来了" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No apps chosen, so all third-party icons are hidden"
-          }
-        }
-      }
-    },
-    "在设置里把图标拖到「收起」那一排" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In Settings, drag icons to the Hidden row"
-          }
-        }
-      }
-    },
-    "按住 ⌥ 点，看始终隐藏的图标" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌥-click to see always-hidden icons"
-          }
-        }
-      }
-    },
-    "去设置" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Settings"
-          }
-        }
-      }
-    },
-    "search.menuBarTidy.staysOpen" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "External Display,Monitor,Stay Open,Keep Shown"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "外接屏,显示器,一直露着,不收起"
           }
         }
       }

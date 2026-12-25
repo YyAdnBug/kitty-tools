@@ -305,7 +305,7 @@ struct ProviderCardView: View {
     case .running(let text) where !text.isEmpty: (shown(text), true)
     case .done(let text) where !(card.service.isStreaming && Self.rendered(shown(text)) != nil):
       (shown(text), false)
-    case .truncated(let text): (shown(text), false)
+    case .truncated(let text, _): (shown(text), false)
     default: nil
     }
   }
@@ -351,13 +351,13 @@ struct ProviderCardView: View {
         ResultText(text: plain.text, isStreaming: plain.isStreaming, fontSize: 15 * fontScale)
           .textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .leading)
-        if case .truncated = state {
-          // 截断不是配置问题，用 secondary 小字说明（不用橙色）。图标放进和服务色块同宽的格子，字对上服务名（同错误行）
+        if case .truncated(_, let reason) = state {
+          // 没翻完不是配置问题，用 secondary 小字说明（不用橙色）。图标放进和服务色块同宽的格子，字对上服务名（同错误行）
           HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "exclamationmark.triangle")
               .frame(width: Self.iconSlot)
               .accessibilityHidden(true)
-            Text("只翻了前一部分：超出这个服务单次输出上限")
+            Text(reason.message)
           }
           .font(.system(size: 11))
           .foregroundStyle(.secondary)

@@ -651,7 +651,8 @@ extension SelectionView {
   private var magnifierMoment: Bool {
     guard let mouse, !isOverBars(mouse) else { return false }
     switch drag {
-    case .move?, .annotate?, .moveAnnotation?, .resizeAnnotation?, .moveToolbar?, .moveCard?:
+    case .move?, .annotate?, .moveAnnotation?, .resizeAnnotation?, .moveToolbar?, .moveCard?,
+      .doublePress?:
       return false
     case .pending?, .draw?, .resize?: return true
     case nil: return !isAdjusting || pickingColor

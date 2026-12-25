@@ -434,6 +434,7 @@ import Carbon.HIToolbox
 
   /// 窗口里的按键（内容视图收，第 2 批标注的键也走这里）
   private func key(_ event: NSEvent) -> Bool {
+    if event.isStrayCopy { return true }
     let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
     if panel.firstResponder is EditorField { return typing(event, flags: flags) }
     // 识字、拷贝、存储、另存为照截图时的快捷键（ShotKeys，能改）；工具、撤销归画布（ScrollCanvas）

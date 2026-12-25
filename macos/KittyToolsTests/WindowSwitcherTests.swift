@@ -29,6 +29,65 @@ struct WindowSwitcherTests {
     #expect(ordered.map(\.id) == [3, 2, 4, 7, 1, 5, 6])
   }
 
+  /// 记着一扇扇窗口的先后（对标排查 dock-A1）：从全屏、别的桌面按一下切回去的是刚才用的那扇，不看窗口编号、不看屏上还露着谁
+  @Test func orderedByLastUsedAcrossDesktops() {
+    func previous(
+      _ entries: [WindowSwitcherModel.Entry], used: [CGWindowID], z: [CGWindowID: Int],
+      recent: [pid_t]
+    ) -> CGWindowID {
+      let ordered = WindowSwitcher.ordered(entries, used: used, zOrder: z, recent: recent)
+      return ordered[WindowSwitcher.initialSelection(ordered, front: recent[0])].id
+    }
+    // 桌面 1 开着 VS Code 两扇（先开的 1、后开的 2，一直在用 2），切到全屏的 Chrome（3）
+    let code = [
+      entry(1, pid: 10, state: .elsewhere), entry(2, pid: 10, state: .elsewhere), entry(3, pid: 20),
+    ]
+    #expect(previous(code, used: [3, 2, 1], z: [3: 0], recent: [20, 10]) == 2)
+    // 桌面 1 是 VS Code（1）和 Chrome 甲（2），从 VS Code 切到桌面 2 的 Chrome 乙（3）；桌面 2 上还露着没用过的 4
+    let chrome = [
+      entry(1, pid: 10, state: .elsewhere), entry(2, pid: 20, state: .elsewhere),
+      entry(3, pid: 20), entry(4, pid: 30),
+    ]
+    #expect(previous(chrome, used: [3, 1, 2, 4], z: [3: 0, 4: 1], recent: [20, 10, 30]) == 1)
+    // 桌面 1 上刚收起 1、露着 2，再划到全屏的 3：上一扇是 2，不是收起来的 1
+    let away = [
+      entry(1, pid: 10, state: .minimized), entry(2, pid: 20, state: .elsewhere), entry(3, pid: 30),
+    ]
+    #expect(previous(away, used: [3, 1, 2], z: [3: 0], recent: [30, 10, 20]) == 2)
+    // 刚最小化的（1）不当上一扇：排在露着的后面；没记到的（5）最后
+    let tucked = [
+      entry(1, pid: 10, state: .minimized), entry(2, pid: 20), entry(3, pid: 30),
+      entry(5, pid: 40, state: .elsewhere),
+    ]
+    #expect(
+      WindowSwitcher.ordered(
+        tucked, used: [2, 1, 3], zOrder: [2: 0, 3: 1], recent: [20, 10, 30, 40]
+      ).map(\.id) == [2, 3, 1, 5])
+  }
+
+  /// 窗口先后的名单怎么跟上（WindowRecency.updated）
+  @Test func recencyFollowsWhatWasUsed() {
+    func updated(
+      _ used: [CGWindowID], _ screen: [(id: CGWindowID, pid: pid_t)], front: CGWindowID?
+    ) -> [CGWindowID] { WindowRecency.updated(used, screen: screen, front: front) }
+    // 刚开始记：屏上的从前到后
+    #expect(updated([], [(3, 30), (1, 10), (2, 20)], front: 3) == [3, 1, 2])
+    // 点程序坞图标，那个 App 的两扇（1、2）全抬上来：只有正在用的 1 算刚用过，原来的 3 还是上一扇
+    #expect(updated([3, 1, 2], [(1, 10), (2, 10), (3, 30)], front: 1) == [1, 3, 2])
+    // 同一个 App 里换过窗口却没听到（名单上 1 在 2 前，屏上 2 压着 1）：按屏上的对齐，别的 App 的位置不动
+    #expect(updated([5, 1, 3, 2], [(3, 30), (2, 10), (1, 10)], front: 3) == [3, 5, 2, 1])
+    // 切到别的桌面：原来那边的留着，这边没记过的补在最后
+    #expect(updated([1, 2], [(8, 80), (9, 90)], front: 8) == [8, 1, 2, 9])
+    #expect(updated([1, 2], [], front: nil) == [1, 2])
+    #expect(WindowRecency.moved(2, toFrontOf: [1, 2, 3], limit: 2) == [2, 1])
+    // 正在用的是哪扇：切桌面的动画里焦点窗口（3，刚从切换器切过去、记过）还不在屏上，不能认成同一个 App 露着的 2
+    #expect(WindowRecency.current(focused: 3, onScreen: [2], known: [3, 1, 2]) == 3)
+    #expect(WindowRecency.current(focused: 2, onScreen: [4, 2], known: []) == 2)
+    // 面板当着焦点（9）、问不到：屏上最前面那扇
+    #expect(WindowRecency.current(focused: 9, onScreen: [4, 2], known: [2]) == 4)
+    #expect(WindowRecency.current(focused: nil, onScreen: [], known: [2]) == nil)
+  }
+
   /// 最小化和隐藏的排在最后（tuckedLast）、按 App 分组（byApp）；没有窗口的 App 不管怎么排都在最后
   @Test func orderedTiersAndGroups() {
     let entries = [

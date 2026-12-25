@@ -45,7 +45,7 @@ import ApplicationServices
   }
 
   func perform(_ action: HotKeyAction) {
-    guard Permissions.isAccessibilityTrusted else { return onNeedsAccess() }
+    guard Permissions.canControlFrontmost else { return onNeedsAccess() }
     let screens = NSScreen.screens
     guard let primary = screens.first, let app = NSWorkspace.shared.frontmostApplication,
       app.processIdentifier != ProcessInfo.processInfo.processIdentifier

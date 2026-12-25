@@ -69,7 +69,7 @@ struct SnippetExpandSection: View {
             Button("去授权") { Permissions.grant(.accessibility) }
           } label: {
             Text("没有辅助功能授权")
-            Text("给了才能认出打的关键词、换成片段")
+            Text(plain: Permissions.lacking("给了才能认出打的关键词、换成片段"))
           }
         }
         // 点一行：在剪贴板面板里编辑这条（不是推进设置里的页，所以不画 ›）

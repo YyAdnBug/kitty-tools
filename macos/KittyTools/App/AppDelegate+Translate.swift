@@ -131,9 +131,10 @@ extension AppDelegate {
         reading = ProcessInfo.processInfo.systemUptime - start
         if let text {
           coordinator.translate(text, selectedIn: sourceApp)
-        } else if !Permissions.isAccessibilityTrusted {
+        } else if !Permissions.canControlFrontmost {
           coordinator.showNotice(
-            String(localized: "划词翻译需要「辅助功能」授权"), permission: .accessibility)
+            String(localized: Permissions.lacking("划词翻译需要「辅助功能」授权")),
+            permission: .accessibility)
           Permissions.requestAccessibility()
         } else {
           // 没有选中文字：当输入翻译用，占位说清楚是没取到（体检 A16），VoiceOver 同一句
@@ -184,10 +185,10 @@ extension AppDelegate {
       return island.show(
         "已复制译文", detail: "前台已不是取词的 App，没有替换", tone: .info, symbol: "doc.on.doc")
     }
-    guard Permissions.isAccessibilityTrusted else {
+    guard Permissions.canControlFrontmost else {
       Paster.write(string: text, record: true)
       island.show(
-        "已复制译文", detail: "授权辅助功能后才能直接替换", tone: .warning,
+        "已复制译文", detail: Permissions.lacking("授权辅助功能后才能直接替换"), tone: .warning,
         actions: [.settings(for: .accessibility)])
       return Permissions.requestAccessibility()
     }
@@ -215,9 +216,9 @@ extension AppDelegate {
     if note == nil, noteFocused {
       return island.show("没有选中文字", tone: .warning)
     }
-    guard note != nil || Permissions.isAccessibilityTrusted else {
+    guard note != nil || Permissions.canControlFrontmost else {
       island.show(
-        "需要「辅助功能」授权", detail: "划词翻译并替换要用", tone: .warning,
+        "需要「辅助功能」授权", detail: Permissions.lacking("划词翻译并替换要用"), tone: .warning,
         actions: [.settings(for: .accessibility)])
       return Permissions.requestAccessibility()
     }

@@ -1780,6 +1780,7 @@ final class NoteTextView: NSTextView, NSTextStorageDelegate, NSLayoutManagerDele
       row.target = self
       row.tag = option.rawValue
       row.image = option.swatch(side: 16)
+      row.showsImage()
       row.state = !current.mixed && current.color == option ? .on : .off
       menu.addItem(row)
     }

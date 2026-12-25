@@ -34,7 +34,7 @@ import Observation
   /// 那份 .md 上次读进来 / 写出去时的修改时间：大模型那几步开始前比一下，别处改过就先读回来（不拿旧的盖掉）
   @ObservationIgnored var savedModified: Date?
   /// 正在存的那一次（几次存一个接一个）
-  @ObservationIgnored var saving: Task<Void, Never>?
+  @ObservationIgnored var saving: Task<Bool, Never>?
   /// 识别用的语言
   var locale: Locale?
   /// 文件里有几条音轨、这次读哪条

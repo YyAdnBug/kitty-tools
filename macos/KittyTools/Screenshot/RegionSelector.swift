@@ -465,10 +465,10 @@ final class SelectionSession {
     hits.entries[pid] = nil
   }
 
-  /// 设置 › 截图开着、且有辅助功能授权（没授权照旧只认窗口，不弹框、不催：拍板 D2）
+  /// 设置 › 截图开着、且有辅助功能授权（没授权照旧只认窗口，不弹框、不催：拍板 D2；只给了几个 App 的，在那几个里照认）
   static var elementsAllowed: Bool {
     UserDefaults.standard.bool(forKey: Prefs.screenshotFindsElements)
-      && Permissions.isAccessibilityTrusted
+      && (Permissions.isAccessibilityTrusted || Permissions.isLimitedToChosenApps)
   }
 
   /// 设置 › 截图「也认网页里的元素」开着（总开关和授权看 elementsAllowed）

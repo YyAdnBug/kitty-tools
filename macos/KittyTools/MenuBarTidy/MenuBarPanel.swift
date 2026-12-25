@@ -291,7 +291,7 @@ struct MenuBarPanelView: View {
         ProgressView().controlSize(.mini)
         Text("正在读菜单栏…").foregroundStyle(.secondary)
       case .needsAccess:
-        Text("授权辅助功能后再试").foregroundStyle(.secondary)
+        Text(plain: Permissions.lacking("授权辅助功能后再试")).foregroundStyle(.secondary)
         link("打开辅助功能设置")
       case .noItems:
         Text(model.scope == .alwaysHidden ? "没有始终隐藏的图标" : "没有收起的图标")
@@ -454,7 +454,9 @@ struct MenuBarPanelView: View {
       case .needsAccess:
         Image(systemName: "accessibility").font(.system(size: 22, weight: .medium)).foregroundStyle(
           .secondary)
-        Text("授权辅助功能后再试").font(.system(size: 13, weight: .medium))
+        Text(plain: Permissions.lacking("授权辅助功能后再试")).font(
+          .system(size: 13, weight: .medium)
+        ).multilineTextAlignment(.center)
         // 文字按钮：不用 .buttonStyle(.link)（系统链接蓝、不跟强调色），mac-whisker §3「颜色」
         Button("打开辅助功能设置") { model.onSettings() }
           .buttonStyle(.plain)

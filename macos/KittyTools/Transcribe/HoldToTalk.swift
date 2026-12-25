@@ -135,6 +135,8 @@ final class HoldToTalk {
     var cancel: () -> Void
     /// 此刻的字（定稿 + 草稿，拼好的）
     var text: () -> String
+    /// 来过声音没有（蓝牙耳机切到通话模式要一两秒，松开得早一块都还没来）
+    var hasSound: () -> Bool = { true }
   }
 
   /// 往哪粘：松开时记下，粘之前再看一遍
@@ -575,7 +577,11 @@ final class HoldToTalk {
     let heard = HoldToTalkGesture.join(await listening.finish())
     guard isRunning else { return dismissProgress() }
     guard !heard.isEmpty else {
-      island?.show("没听清", detail: "按住键说话，说完再松开", tone: .info, symbol: Self.symbol)
+      if listening.hasSound() {
+        island?.show("没听清", detail: "按住键说话，说完再松开", tone: .info, symbol: Self.symbol)
+      } else {
+        island?.show("麦克风还没准备好", detail: "再按住说一次", tone: .info, symbol: Self.symbol)
+      }
       return
     }
     var text = heard
@@ -664,10 +670,10 @@ final class HoldToTalk {
       Paster.restore(original)
       return
     }
-    guard Permissions.isAccessibilityTrusted else {
+    guard Permissions.canControlFrontmost else {
       Paster.write(string: text, record: true)
       island?.show(
-        "已复制到剪贴板", detail: "授权辅助功能后才能直接粘贴", tone: .warning,
+        "已复制到剪贴板", detail: Permissions.lacking("授权辅助功能后才能直接粘贴"), tone: .warning,
         actions: [.settings(for: .accessibility)])
       return
     }
@@ -753,8 +759,10 @@ extension HoldToTalk {
       feed.finish()
       return nil
     }
+    let sound = Sound()
     Task {
       for await time in first {
+        sound.came = true
         Log.transcribe.info("按住说话：按下到第一块声音 \(Int((time - since) * 1000)) ms")
         break
       }
@@ -771,8 +779,12 @@ extension HoldToTalk {
       text: { [weak live] in
         guard let live else { return "" }
         return HoldToTalkGesture.join(live.finals.map(\.text) + [live.drafts[.microphone] ?? ""])
-      })
+      },
+      hasSound: { sound.came })
   }
+
+  /// 来过声音没有（openMicrophone 的两个闭包共用）
+  private final class Sound { var came = false }
 
   /// 识别出字了就调 onChange（一直跟到 live 放掉）。只弱引用 live：观察登记在它自己身上，强引用就成了环——cancel 不改
   /// finals / drafts，环断不了，每按一次漏一个识别器（审查复现过）

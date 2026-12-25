@@ -308,6 +308,8 @@ extension AppDelegate {
     submenu.addAction(
       "管理状态…", symbol: MenuExtra.settings.symbol, color: NSColor(MenuExtra.settings.color)
     ) { [unowned self] in showSettings(page: .statusScreen) }
+    // 表情是内容，27 上也要画；这一层整个都画，不然「选择状态…」「管理状态…」和状态那几行错开一截
+    for entry in submenu.items { entry.showsImage() }
     item.submenu = submenu
   }
 

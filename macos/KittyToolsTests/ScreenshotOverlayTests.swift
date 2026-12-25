@@ -793,6 +793,9 @@ struct ScreenshotOverlayTests {
     #expect(AppDelegate.retriesSegments(after: [TranslateError.truncated]))
     #expect(AppDelegate.retriesSegments(after: [TranslateError.truncated, TranslateError.offline]))
     #expect(AppDelegate.retriesSegments(after: [URLError(.timedOut), TranslateError.truncated]))
+    // 被审核拦下的多半只是其中一段
+    #expect(AppDelegate.retriesSegments(after: [TranslateError.stopped]))
+    #expect(AppDelegate.retriesSegments(after: [TranslateError.offline, TranslateError.refused]))
     #expect(!AppDelegate.retriesSegments(after: []))
     #expect(!AppDelegate.retriesSegments(after: [TranslateError.offline]))
     #expect(

@@ -319,7 +319,7 @@ struct ScreenshotTab: View {
         .settingsAnchor(.screenshotElements)
         if findsElements, !trusted {
           PermissionRow(
-            title: "辅助功能", detail: "识别窗口里的元素要它；没授权时只认窗口",
+            title: "辅助功能", detail: Permissions.lacking("识别窗口里的元素要它；没授权时只认窗口"),
             symbol: "hand.raised.fill", color: Style.Family.command, granted: trusted
           ) { Permissions.grant(.accessibility) }
         }

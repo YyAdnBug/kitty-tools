@@ -29,6 +29,14 @@ nonisolated struct TranslateError: LocalizedError, Sendable, Equatable {
   /// 流正常结束但服务说输出到上限了（OpenAI 兼容 / 智谱 finish_reason = length，Anthropic stop_reason = max_tokens）：
   /// 已出来的半截照常显示，但不算完成（不写历史、不自动复制、不给替换原文；体检 B19）
   static let truncated = TranslateError(message: String(localized: "只翻了前一部分：超出这个服务单次输出上限"))
+  /// 流正常结束但服务说是中途停下的（内容审核拦了、推理出错、资源不足）：和截断一样，半截照常显示、不算完成
+  /// （2026-12-25，对标排查 translate-A1：原来只认截断，这些都当翻完了，「替换原文」把半截写回去）
+  static let stopped = TranslateError(
+    message: String(localized: "服务中途停下了，后面的没出来（内容审核或服务出错）"))
+  /// 同上，一个字都没出
+  static let refused = TranslateError(message: String(localized: "服务没有给译文（内容审核或服务出错）"))
+  /// 这一段被服务拦下了（stopped / refused）：和断网、密钥不对不同，别的段照样翻得了
+  var isRefusal: Bool { self == .stopped || self == .refused }
   /// 浮窗收起、换了新会话时没出完的卡片（点重试、或再按输入翻译热键重新打开时自动重跑）
   static let interrupted = TranslateError(message: String(localized: "已中断，点重试重新翻译"))
   /// 这台 Mac 断网了（不是哪一家连不上）：换一家也没用，错误卡不给「换一个免费服务」（产品体检 D2）

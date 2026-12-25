@@ -56,7 +56,9 @@ extension SelectionView {
   /// 正拖着标注（画、挪、改大小）：撤销 / 重做 / 删除 / 复制 / 方向键挪标注都不响应。松手时要按按下前的样子记一步撤销，
   /// 中途改了标注列表，撤销栈和松手时的那一步就对不上了
   var isDraggingAnnotation: Bool {
-    switch drag {
+    // 连击的第二下按着：看拖开了是哪种
+    let current = if case .doublePress(_, _, let then)? = drag { Drag?.some(then) } else { drag }
+    return switch current {
     case .annotate?, .moveAnnotation?, .resizeAnnotation?: true
     default: false
     }
