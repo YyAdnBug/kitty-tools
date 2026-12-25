@@ -87,6 +87,7 @@ extension NameRepair {
       if let target = FileMoves.land(
         file, at: folder.appending(path: FileMoves.freeName(fixed, in: folder, used: [])))
       {
+        FileMoves.recompose(FileMoves.plainPath(target))
         renamed.append((file, target))
       }
     }

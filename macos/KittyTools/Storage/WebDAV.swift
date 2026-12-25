@@ -48,6 +48,8 @@ nonisolated struct WebDAV: Sendable {
     case full
     case status(Int)
     case invalid
+    /// 文件夹里的东西太多，服务器没列全
+    case incomplete
 
     /// 设置页、状态行上的一句话
     var message: String {
@@ -62,6 +64,7 @@ nonisolated struct WebDAV: Sendable {
       case .full: String(localized: "服务器上的空间满了")
       case .status(let code): String(localized: "服务器出错（HTTP \(String(code))）")
       case .invalid: String(localized: "服务器回的东西看不懂，可能不是 WebDAV 地址")
+      case .incomplete: String(localized: "文件太多，服务器没有全部列出来，先不同步")
       }
     }
   }
@@ -131,16 +134,57 @@ nonisolated struct WebDAV: Sendable {
 
   // MARK: 请求
 
-  /// 列一层：不在是 nil（文件夹本身不算在里面）
+  /// 列一层：不在是 nil（文件夹本身不算在里面）。东西多时服务器分页给（坚果云一页 750 个，https://help.jianguoyun.com/?p=2064，
+  /// 响应头 `Link: <网址>; rel="next"`），接着取完再返回；列不全就报错——调用方把没列出来的当成服务器上没了（对标排查 misc-A3）。
+  /// 没有 `Link` 就是列完了（坚果云官方插件也这么认）：正好满一页时不能当没列全，停下来的话那个数不会再变、永远停着
   func list(_ path: [String]) async throws(Failure) -> [Item]? {
     let target = url(path, folder: true)
-    let (data, response) = try await send(
-      "PROPFIND", target, body: Self.propfind,
-      headers: ["Depth": "1", "Content-Type": "application/xml; charset=utf-8"])
-    if response.statusCode == 404 || response.statusCode == 410 { return nil }
-    guard response.statusCode == 207 else { throw Self.failure(response) }
-    guard let items = Self.parseListing(data, of: target) else { throw .invalid }
-    return items
+    var items: [Item] = []
+    var page = target
+    // 最多 100 页（七万多个）：防服务器一直给下一页
+    for _ in 0..<100 {
+      let (data, response) = try await send(
+        "PROPFIND", page, body: Self.propfind,
+        headers: ["Depth": "1", "Content-Type": "application/xml; charset=utf-8"])
+      if page == target, response.statusCode == 404 || response.statusCode == 410 { return nil }
+      guard response.statusCode == 207 else { throw Self.failure(response) }
+      guard let found = Self.parseListing(data, of: target) else { throw .invalid }
+      items += found
+      guard let link = Self.nextLink(response.value(forHTTPHeaderField: "Link")) else {
+        return items
+      }
+      guard let next = Self.nextPage(link, after: page), next != page else { throw .incomplete }
+      page = next
+    }
+    throw .incomplete
+  }
+
+  /// `Link` 响应头里 rel 是 next 的那个网址（RFC 8288：几条用逗号隔开，网址在尖括号里）
+  static func nextLink(_ header: String?) -> String? {
+    guard let header else { return nil }
+    for match in header.matches(of: /<([^>]*)>([^<]*)/) {
+      let parameters = match.2.lowercased().filter { $0 != "\"" && $0 != " " }
+      if parameters.split(whereSeparator: { $0 == ";" || $0 == "," }).contains("rel=next") {
+        return String(match.1)
+      }
+    }
+    return nil
+  }
+
+  /// 下一页的网址：主机得和这一页一样（请求上带着密码），协议、端口也照这一页的（反向代理后面的服务器写的可能是里面那层的）。
+  /// 路径还是这个文件夹的就用这一页的写法：坚果云给的可能多编码了一层（它官方的插件拿到先解一次），照着请求会找不到
+  static func nextPage(_ link: String, after page: URL) -> URL? {
+    guard let url = URL(string: link, relativeTo: page)?.absoluteURL,
+      url.host()?.lowercased() == page.host()?.lowercased(),
+      var components = URLComponents(url: page, resolvingAgainstBaseURL: false)
+    else { return nil }
+    func trimmed(_ path: String) -> String { path.hasSuffix("/") ? String(path.dropLast()) : path }
+    let given = trimmed(url.path(percentEncoded: false))
+    if ![given, given.removingPercentEncoding].contains(trimmed(page.path(percentEncoded: false))) {
+      components.percentEncodedPath = url.path(percentEncoded: true)
+    }
+    components.percentEncodedQuery = url.query(percentEncoded: true)
+    return components.url
   }
 
   /// 读一个文件：不在是 nil

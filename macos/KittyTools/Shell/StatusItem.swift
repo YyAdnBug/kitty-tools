@@ -251,7 +251,9 @@ final class StatusItem: NSObject, NSMenuDelegate {
     else { return false }
     let inWindow: NSPoint
     let shift = Self.shift(from: window)
-    if let event, event.window === window, shift == .zero,
+    // 27 上菜单栏在进程外：送来的鼠标事件窗口对得上，位置却一律是图标正中（右键箭头总算在猫上，对标排查 os27-A4），只能看指针。
+    // 15–26 照旧看事件：26 起每块屏的菜单栏各有一份图标、窗口只报得出一块屏上的，按指针算在别的屏上会认不出
+    if #unavailable(macOS 27), let event, event.window === window, shift == .zero,
       [.leftMouseUp, .leftMouseDown, .rightMouseUp, .rightMouseDown].contains(event.type)
     {
       inWindow = event.locationInWindow

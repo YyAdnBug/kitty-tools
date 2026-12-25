@@ -81,10 +81,11 @@ final class NoteFloat: NSObject, NSWindowDelegate {
     var anchor: Anchor?
   }
 
-  /// 人放下它的地方：位置和那块屏的名字（E15）
+  /// 人放下它的地方：位置和那块屏的名字（E15）、那块屏当时的原点（notes-windows-A1）
   private struct Anchor {
     var frame: CGRect
     var display: String?
+    var origin: CGPoint?
   }
 
   /// 替身四周给阴影留多少
@@ -242,7 +243,7 @@ final class NoteFloat: NSObject, NSWindowDelegate {
     guard model.state.noteID == nil else { return }
     arrival = Arrival(
       frame: frame, edge: edge(near: frame), takesKey: false,
-      anchor: place.map { Anchor(frame: $0.frame, display: $0.display) })
+      anchor: place.map { Anchor(frame: $0.frame, display: $0.display, origin: $0.origin) })
     model.send(.float(id))
   }
 
@@ -280,11 +281,14 @@ final class NoteFloat: NSObject, NSWindowDelegate {
     if model.edgeShown != edgeShown { model.edgeShown = edgeShown }
     guard let panel, !model.state.isDragging, !isMoving, !panel.inLiveResize else { return }
     face(edge(near: rest))
-    // 按人放下它的地方摆（E15）：那块屏不在就挤到别的屏（只挪窗口、anchor 不改），回来了放回原处
+    // 按人放下它的地方摆（E15）：那块屏不在就挤到别的屏（只挪窗口、anchor 不改），回来了放回原处；那块屏的原点变了跟着平移
+    // （同样不改 anchor）
     let screens = screens()
     let target =
-      anchor.map { NoteFloatLayout.placed(frame: $0.frame, display: $0.display, in: screens) }
-      ?? NoteFloatLayout.settled(rest, in: screens)
+      anchor.map {
+        NoteFloatLayout.placed(
+          frame: $0.frame, display: $0.display, origin: $0.origin, in: screens)
+      } ?? NoteFloatLayout.settled(rest, in: screens)
     if target != rest {
       setFrame(target)
       onPersist()
@@ -501,13 +505,14 @@ final class NoteFloat: NSObject, NSWindowDelegate {
   var place: NoteFloatLayout.Place? {
     NoteFloatLayout.place(
       id: panel == nil ? nil : model.state.noteID, isDragging: model.state.isDragging,
-      note: model.current, frame: anchor?.frame ?? rest, display: anchor?.display)
+      note: model.current, frame: anchor?.frame ?? rest, display: anchor?.display,
+      origin: anchor?.origin)
   }
 
   /// 人把它放在了现在这里（落下、挪完、拉完）：记下位置和它在哪块屏上（pointer：松手的地方，算哪块屏按它）
   private func remember(pointer: CGPoint? = nil) {
-    anchor = Anchor(
-      frame: rest, display: NoteFloatLayout.display(of: rest, pointer: pointer, in: screens()))
+    let screen = NoteFloatLayout.screen(of: rest, pointer: pointer, in: screens())
+    anchor = Anchor(frame: rest, display: screen?.name, origin: screen?.frame.origin)
   }
 
   /// 把面板摆到 frame，并记成它该在的位置。不做动画（motion 为 nil）也走零时长的 animator：直接 setFrame 盖不掉正在跑的

@@ -186,6 +186,9 @@ struct NoteBatch8bTests {
       toggle(.bold, "a2b3c", NSRange(location: 1, length: 3))
         == Edit("a**2b3**c", selection: NSRange(location: 3, length: 3)))
     #expect(toggle(.bold, "a b c", NSRange(location: 2, length: 1))?.text == "a **b** c")
+    // 别处手写着的、包着行内代码的删除线不能悄悄没了
+    let struck = toggle(.bold, "~~`x`~~ *己庚辛好*", NSRange(location: 11, length: 2))
+    #expect(struck.map { $0.text.contains("~~`x`~~") } ?? true)
   }
 
   // MARK: R6 块格式
@@ -272,6 +275,83 @@ struct NoteBatch8bTests {
     #expect(cleared("# **标题**", NSRange(location: 0, length: 10))?.text == "# 标题")
     #expect(cleared("[红]{red}色", NSRange(location: 0, length: 9))?.text == "红色")
     #expect(cleared("没有格式", NSRange(location: 0, length: 4)) == nil)
+    // 对标排查 notes-A3：一段格式里有空格、只清一个词；粗体套着删除线、套着颜色；同一行别处有套着的
+    #expect(cleared("**hello world**", NSRange(location: 8, length: 5))?.text == "**hello** world")
+    #expect(cleared("**周报 第三版**", NSRange(location: 5, length: 3))?.text == "**周报** 第三版")
+    #expect(cleared("*hello world*", NSRange(location: 1, length: 5))?.text == "hello *world*")
+    #expect(cleared("**~~甲乙~~**", NSRange(location: 4, length: 1))?.text == "甲~~**乙**~~")
+    #expect(cleared("**[甲乙]{red}**", NSRange(location: 3, length: 1))?.text == "甲[**乙**]{red}")
+    #expect(
+      cleared("**~~甲~~** 普通 **丙丁**", NSRange(location: 15, length: 2))?.text
+        == "~~**甲**~~ 普通 丙丁")
+    // 选中的本来就没有格式：不动，也不把同一行别处的改写法
+    #expect(cleared("**~~甲~~** 普通", NSRange(location: 10, length: 2)) == nil)
+  }
+
+  /// 斜体里选后半截、中间加粗，粗体里加斜体，又粗又斜的去掉一半（对标排查 notes-A4）：都加得上，原来就行的写法不变
+  @Test func emphasisInsideEmphasis() {
+    #expect(toggle(.bold, "*己庚辛好*", NSRange(location: 3, length: 2))?.text == "*己庚****辛好***")
+    #expect(toggle(.bold, "*己庚辛好*", NSRange(location: 2, length: 2))?.text == "*己****庚辛****好*")
+    #expect(toggle(.italic, "**己庚辛好**", NSRange(location: 4, length: 2))?.text == "**己庚*****辛好***")
+    #expect(toggle(.bold, "***己庚辛好***", NSRange(location: 3, length: 2))?.text == "*己庚****辛好***")
+  }
+
+  /// 随机给几个字加减格式、清除格式：有能加的字就一定做得成（不会只响一声），看得见的字一个不变，做完那一段真的是 / 不是
+  /// 那种格式（对标排查 notes-A3 / A4；种子写死）
+  @Test func randomFormattingNeverFails() throws {
+    struct Seeded: RandomNumberGenerator {
+      var state: UInt64
+      mutating func next() -> UInt64 {
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        return state ^ (state >> 29)
+      }
+    }
+    var random = Seeded(state: 20_261_225)
+    let inks: [NoteColor?] = [.red, .blue, nil]
+    for start in ["己庚辛好", "ab cd ef", "- 买 菜，(顺路) 取件", "字`码`字 [链](https://a.b) 尾"] {
+      for _ in 0..<60 {
+        var text = start
+        for _ in 0..<12 {
+          let count = (text as NSString).length
+          // 只选中行首的「-」没有字可改
+          let lower = Int.random(in: (start.hasPrefix("- ") ? 2 : 0)..<count, using: &random)
+          let selection = NSRange(
+            location: lower, length: Int.random(in: 1...(count - lower), using: &random))
+          let choice = Int.random(in: 0..<5, using: &random)
+          if choice == 4 {
+            let ink = inks.randomElement(using: &random) ?? nil
+            text = colored(ink, text, selection)?.text ?? text
+            continue
+          }
+          let wraps: [NoteMarkdown.Wrap] = [.bold, .italic, .strike]
+          if choice == 3 {
+            let formatted = wraps.map {
+              NoteMarkdown.isFormatted($0, in: text, selection: selection)
+            }
+            let edit = cleared(text, selection)
+            guard formatted.contains(true) || edit != nil else { continue }
+            let after = try #require(edit, "清不掉：\(text) \(selection)")
+            for wrap in wraps {
+              #expect(
+                NoteMarkdown.isFormatted(wrap, in: after.text, selection: after.selection) != true,
+                "\(text) \(selection) → \(after.text)")
+            }
+            text = after.text
+            continue
+          }
+          let wrap = wraps[choice]
+          guard let before = NoteMarkdown.isFormatted(wrap, in: text, selection: selection) else {
+            continue
+          }
+          let after = try #require(
+            toggle(wrap, text, selection), "加不上：\(wrap) \(text) \(selection)")
+          #expect(
+            NoteMarkdown.isFormatted(wrap, in: after.text, selection: after.selection) == !before,
+            "\(wrap) \(text) \(selection) → \(after.text)")
+          text = after.text
+        }
+      }
+    }
   }
 
   // MARK: R4 菜单打勾要问的

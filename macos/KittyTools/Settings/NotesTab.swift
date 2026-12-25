@@ -256,7 +256,7 @@ struct NotesTab: View {
           ? NoteStore.Adoption() : store.adopt(entries, contentOnly: result.editedElsewhere)
         // 岛上按新增 / 更新写，都没有说「没有变化」，一条都没读出来写清为什么（第四轮体检 E18）
         let message = NoteMarkdownFiles.importMessage(
-          files: sources.count, result: result, added: adoption.added, updated: adoption.updated)
+          files: sources.count, result: result, adoption: adoption)
         if !adoption.saved {
           island?.show("便签没存上", detail: "导入的内容在内存里，稍后会自动再试", tone: .warning)
         } else if message.warning {

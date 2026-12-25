@@ -55,6 +55,13 @@ struct NoteMarkdownFilesTests {
     #expect(
       NoteMarkdownFiles.fileNames(for: notes)
         == ["Report", "report 2", "REPORT 3", "Report 4"])
+    // 盘上按完整的大小写折叠算同名的（对标排查 notes-windows-A2：后一个会盖掉前一个）；İ 和 i 在盘上是两个名字
+    #expect(
+      NoteMarkdownFiles.fileNames(
+        for: ["Straße", "STRASSE", "\u{B5}s", "\u{3BC}s", "\u{FB01}le", "file", "İ", "i"].map {
+          note(title: $0, body: "")
+        })
+        == ["Straße", "STRASSE 2", "\u{B5}s", "\u{3BC}s 2", "\u{FB01}le", "file 2", "İ", "i"])
     // 截断之后加序号也不超过 80 个字
     let long = String(repeating: "字", count: 100)
     let names = NoteMarkdownFiles.fileNames(for: [
@@ -170,6 +177,21 @@ struct NoteMarkdownFilesTests {
     let link = folder.appending(path: "link.png")
     try manager.createSymbolicLink(at: link, withDestinationURL: URL(fileURLWithPath: "/etc/hosts"))
     #expect(NoteMarkdownFiles.imageURL(path: "link.png", in: folder) == nil)
+    // 标准 Markdown 的写法：带标题、尖括号、反斜杠转义，Windows 写的路径；名字里真带反斜杠的先按原样找（notes-windows-A5）
+    try manager.createDirectory(
+      at: folder.appending(path: "images"), withIntermediateDirectories: true)
+    for name in ["b c.png", "images/w.png", "_d.png", "a\\_b.png"] {
+      try Data("x".utf8).write(to: folder.appending(path: name))
+    }
+    func found(_ path: String) -> String? {
+      NoteMarkdownFiles.imageFile(path: path, in: folder)?.lastPathComponent
+    }
+    #expect(found("a.png \"说明\"") == "a.png" && found("a.png '说明'") == "a.png")
+    #expect(found("<b c.png>") == "b c.png" && found("<b c.png> \"说明\"") == "b c.png")
+    #expect(found("b\\ c.png") == "b c.png" && found("b%20c.png") == "b c.png")
+    #expect(found("\\_d.png") == "_d.png" && found("a\\_b.png") == "a\\_b.png")
+    #expect(found("images\\w.png") == "w.png")
+    #expect(found("没有.png \"说明\"") == nil && found("<../a.png>") == nil)
   }
 
   // MARK: 导出 / 导入
@@ -413,7 +435,12 @@ struct NoteMarkdownFilesTests {
     let skipped = await NoteMarkdownFiles.importNotes(sources: sources, imageDirectory: nil)
     #expect(skipped.notes.isEmpty && skipped.skipped == 2)
     #expect(skipped.reasons == [.tooLarge: 1, .notText: 1])
-    let message = NoteMarkdownFiles.importMessage
+    func message(
+      _ files: Int, _ result: NoteMarkdownFiles.ImportResult, _ added: Int, _ updated: Int
+    ) -> (title: String, detail: String?, warning: Bool) {
+      NoteMarkdownFiles.importMessage(
+        files: files, result: result, adoption: .init(added: added, updated: updated))
+    }
     let allSkipped = message(2, skipped, 0, 0)
     #expect(allSkipped.title == "没有导入" && allSkipped.warning)
     #expect(allSkipped.detail == "全部跳过了：1 个太大（超过 4 MB）、1 个不是 UTF-8 文本")
@@ -423,6 +450,11 @@ struct NoteMarkdownFilesTests {
     #expect(message(3, read, 0, 0) == ("没有变化", "3 条和现在的一样", false))
     #expect(message(3, read, 3, 0).title == "已导入 3 条新便签")
     #expect(message(3, read, 0, 1) == ("已更新 1 条便签", "2 条和现在的一样", false))
+    // 没动的写清为什么（对标排查 notes-windows-A4）
+    #expect(
+      NoteMarkdownFiles.importMessage(
+        files: 3, result: read, adoption: .init(older: 1, ahead: 1, trashed: 1))
+        == ("没有变化", "1 条不比现在的新，没动 · 1 条写着以后的时间，没动 · 1 条在「最近删除」里，没动", false))
     read.skip(.tooLarge)
     read.missingImages = 2
     #expect(

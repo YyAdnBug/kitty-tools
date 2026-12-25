@@ -116,11 +116,18 @@ nonisolated enum Youdao {
     }
   }
 
-  /// v3：sha256(应用ID + input + salt + curtime + 应用密钥)；input 超过 20 字取「前 10 字 + 字数 + 后 10 字」
+  /// v3：sha256(应用ID + input + salt + curtime + 应用密钥)；input 超过 20 字取「前 10 字 + 字数 + 后 10 字」。
+  /// 按 UTF-16 数（官方 JS 示例的 length）：按 Swift 的字数的话，\r\n、印地文、带组合符号的字母个数对不上，签名必错
+  /// （对标排查 translate-A6）
   static func sign(appKey: String, text: String, salt: String, time: String, secret: String)
     -> String
   {
-    let input = text.count <= 20 ? text : "\(text.prefix(10))\(text.count)\(text.suffix(10))"
+    let units = Array(text.utf16)
+    let input =
+      units.count <= 20
+      ? text
+      : String(decoding: units.prefix(10), as: UTF16.self) + "\(units.count)"
+        + String(decoding: units.suffix(10), as: UTF16.self)
     return Signing.sha256(Data((appKey + input + salt + time + secret).utf8))
   }
 
@@ -258,7 +265,7 @@ nonisolated enum Microsoft {
         try await HTTP.session(for: urlRequest.url!).data(for: urlRequest)
       }
       let object = try? JSONSerialization.jsonObject(with: data)
-      try HTTP.check(response, object as? [String: Any] ?? [:])
+      try HTTP.check(response, object)
       let first = (object as? [[String: Any]])?.first
       return ((first?["translations"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
     }

@@ -52,6 +52,13 @@ import EventKit
     var notes: String?
     /// 它所在日历的颜色（设置 › 刘海岛「用日历的颜色」打开时画）
     var color: CGColor?
+
+    /// 开始以后挂到什么时候：开始后 grace，先结束的到结束。结束不晚于开始的（提醒式的零长日程、订阅日历里写错的）按 grace 算，
+    /// 不然开始的那一刻就算结束了，不响也不挂（对标排查 island-A4）
+    var heldUntil: Date {
+      let until = start.addingTimeInterval(NextEvent.grace)
+      return end > start ? min(until, end) : until
+    }
   }
 
   /// 设置里列的一个日历（选哪些日历）
@@ -243,10 +250,11 @@ import EventKit
       if defaults.bool(forKey: Prefs.islandEventChime) { Chime.play(.event) }
     }
     let chosen = calendars(in: store)
-    let predicate = store.predicateForEvents(
-      withStart: now, end: now.addingTimeInterval(Self.window), calendars: chosen)
-    // 先按便宜的几样筛掉（全天的、开始超过 grace 的），剩下的才取参会人、备注（EventKit 用到才去读）；日历都关掉了就不读
+    // 先按便宜的几样筛掉（全天的、开始超过 grace 的），剩下的才取参会人、备注（EventKit 用到才去读）；日历都关掉了就不读。
+    // 从 grace 之前查起：从现在查的话，刚开始的零长日程已经不在这一段里
     let since = now.addingTimeInterval(-Self.grace)
+    let predicate = store.predicateForEvents(
+      withStart: since, end: now.addingTimeInterval(Self.window), calendars: chosen)
     let upcoming =
       chosen?.isEmpty == true
       ? [] : store.events(matching: predicate).filter { !$0.isAllDay && $0.startDate > since }
@@ -355,7 +363,7 @@ import EventKit
     let detail = Self.detail(entry)
     alerting = Self.occurrence(entry)
     alertLink = link
-    alertEnds = min(entry.start.addingTimeInterval(Self.grace), entry.end)
+    alertEnds = entry.heldUntil
     if mode == .full {
       screen.show(
         .init(title: title, detail: detail, symbol: "", seconds: 0, snoozes: [], joins: link != nil)
@@ -516,8 +524,7 @@ import EventKit
   ) -> Entry? {
     // 已经结束的不算（不到 5 分钟就结束的短日程，结束后不再挂着「已开始」，评审）
     let valid = entries.filter {
-      !$0.isAllDay && (declined || !$0.declined) && $0.start > now.addingTimeInterval(-grace)
-        && $0.end > now
+      !$0.isAllDay && (declined || !$0.declined) && $0.heldUntil > now
     }
     let upcoming = valid.filter { $0.start > now }.min {
       ($0.start, $0.title) < ($1.start, $1.title)
@@ -538,7 +545,7 @@ import EventKit
   ) -> (shows: Bool, next: Date) {
     let later = now.addingTimeInterval(recheck)
     guard let next else { return (false, later) }
-    if next.start <= now { return (true, min(next.start.addingTimeInterval(grace), next.end)) }
+    if next.start <= now { return (true, next.heldUntil) }
     let from = next.start.addingTimeInterval(-lead)
     return now >= from ? (true, next.start) : (false, min(from, later))
   }
@@ -577,8 +584,16 @@ import EventKit
     "meeting.dingtalk.com", "whereby.com", "meet.jit.si", "facetime.apple.com",
   ]
 
+  /// 会议服务自己的网址里不是用来进会的：录像、帮助中心、频道页（邀请信里常排在进会的那条前面）
+  private static func isNotJoining(_ url: URL) -> Bool {
+    let host = url.host()?.lowercased() ?? ""
+    return host.hasPrefix("support.") || host.hasPrefix("help.")
+      || ["/rec/", "/hc/", "/l/channel/"].contains { url.path().lowercased().hasPrefix($0) }
+  }
+
   /// 日程里的会议链接：先看日程自己的网址，再从地点、备注里找；主机要是认得的那几家，开的一律是 https（文字里不带
-  /// 协议的「zoom.us/j/…」会被认成 http：主机认得就换成 https；别的协议不要）。没有是 nil
+  /// 协议的「zoom.us/j/…」会被认成 http：主机认得就换成 https；别的协议不要）。看得出不是进会的先跳过，都是这种才用第一个
+  /// （对标排查 island-A3）。没有是 nil
   static func meetingURL(_ entry: Entry) -> URL? {
     var candidates = [entry.url].compactMap { $0 }
     let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
@@ -591,16 +606,16 @@ import EventKit
         candidates += detector?.matches(in: part, range: range).compactMap(\.url) ?? []
       }
     }
-    for url in candidates {
+    let links = candidates.compactMap { url -> URL? in
       guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
         let host = url.host()?.lowercased(),
         meetingHosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }),
         var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
-      else { continue }
+      else { return nil }
       parts.scheme = "https"
-      if let secure = parts.url { return secure }
+      return parts.url
     }
-    return nil
+    return links.first { !isNotJoining($0) } ?? links.first
   }
 
   /// 挂在岛上的样子：类别是日程（比保持唤醒、提醒的倒数要紧，让给录制和长任务），左耳日历、右耳倒数到开始；卡片上「加入会议」（有链接时）和「打开日历」。

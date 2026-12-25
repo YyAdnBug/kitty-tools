@@ -71,11 +71,28 @@ enum Calculator {
   }
 
   /// 中文输入法打出来的算式（体检 B32）：全角括号 / 数字 / ＋－＊／％ 转半角（和 Search.options 同一个口径），
-  /// × ✕ 换成 *、÷ 换成 /，去掉数字之间的千分位逗号（1,299 → 1299）
-  static func normalize(_ query: String) -> String {
-    query.folding(options: .widthInsensitive, locale: nil)
+  /// × ✕ 换成 *、÷ 换成 /，去掉数字之间的千分位逗号（1,299 → 1299）。decimalComma：这台 Mac 的地区用逗号当小数点（德、法、
+  /// 西……），1,5 是一点五（对标排查 launcher-A4）
+  static func normalize(
+    _ query: String, decimalComma: Bool = Locale.current.decimalSeparator == ","
+  ) -> String {
+    let text = query.folding(options: .widthInsensitive, locale: nil)
       .replacing(/[×✕]/, with: "*").replacing("÷", with: "/")
-      .replacing(/(\d)[,，](?=\d)/) { String($0.1) }
+    guard decimalComma else { return text.replacing(/(\d)[,，](?=\d)/) { String($0.1) } }
+    return text.replacing(/\d[\d.,，]*\d/) { decimalPoint(String($0.output)) }
+  }
+
+  /// 逗号当小数点的一个数 → 用点的：1,5 → 1.5，1.234,5 → 1234.5。不止一个逗号、逗号后面还有点的照英文的千分位；点只在后面跟着
+  /// 逗号、又三位一组时才当千分位——单独的 1.5 照旧是一点五（计算器自己复制出去的结果就用点）
+  private static func decimalPoint(_ number: String) -> String {
+    let number = number.replacing("，", with: ",")
+    let parts = number.split(separator: ",", omittingEmptySubsequences: false)
+    guard parts.count == 2, !parts[1].contains(".") else { return number.replacing(",", with: "") }
+    let groups = parts[0].split(separator: ".", omittingEmptySubsequences: false)
+    let grouped =
+      (1...3).contains(groups[0].count) && groups.dropFirst().allSatisfy { $0.count == 3 }
+    let whole = String(parts[0])
+    return (grouped ? whole.replacing(".", with: "") : whole) + "." + String(parts[1])
   }
 
   static func looksLikeMath(_ query: String) -> Bool {

@@ -12,6 +12,107 @@ import Testing
 
 @testable import KittyTools
 
+/// 采集的时机（对标排查，2026-12-25）：在一块自己起名的剪贴板上，不碰系统剪贴板
+@MainActor struct ClipboardWatcherTests {
+  private func make() throws -> (ClipboardWatcher, ClipboardStore, NSPasteboard) {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let store = try ClipboardStore(
+      db: Database(path: ":memory:"), images: ImageStore(directory: directory))
+    store.historyOn = { true }
+    let pasteboard = NSPasteboard.withUniqueName()
+    pasteboard.clearContents()
+    return (ClipboardWatcher(store: store, pasteboard: pasteboard), store, pasteboard)
+  }
+
+  /// 别的 App 先清空、过一会儿才写：changeCount 只在清空那一下加，读到空的那一轮不能认账（clipboard-A3）
+  @Test func clearedThenWrittenIsNotLost() throws {
+    let (watcher, store, pasteboard) = try make()
+    defer { pasteboard.releaseGlobally() }
+    var changes = 0
+    watcher.onChange = { _ in changes += 1 }
+    pasteboard.clearContents()
+    let cleared = pasteboard.changeCount
+    watcher.poll()
+    #expect(store.items.isEmpty)
+    pasteboard.setString("慢慢写进来的", forType: .string)
+    #expect(pasteboard.changeCount == cleared)
+    watcher.poll()
+    watcher.poll()
+    #expect(store.items.map(\.text) == ["慢慢写进来的"])
+    #expect(changes == 1)
+  }
+
+  /// 真的只是清空：看三轮就认账，之后写进来的（计数会变）照常
+  @Test func reallyClearedStopsAsking() throws {
+    let (watcher, store, pasteboard) = try make()
+    defer { pasteboard.releaseGlobally() }
+    pasteboard.clearContents()
+    for _ in 0..<3 { watcher.poll() }
+    pasteboard.setString("太晚了", forType: .string)
+    watcher.poll()
+    #expect(store.items.isEmpty)
+    pasteboard.clearContents()
+    pasteboard.setString("新的", forType: .string)
+    watcher.poll()
+    #expect(store.items.map(\.text) == ["新的"])
+  }
+
+  /// 刚 ⌘C 完马上划词：停之前补记那一次，但不触发复制即译（clipboard-A5）
+  @Test func pauseCatchesTheLastCopy() throws {
+    let (watcher, store, pasteboard) = try make()
+    defer { pasteboard.releaseGlobally() }
+    var translated: [String] = []
+    watcher.onText = { text, _ in translated.append(text) }
+    watcher.start()
+    defer { watcher.stop() }
+    pasteboard.clearContents()
+    pasteboard.setString("刚复制的", forType: .string)
+    watcher.pause()
+    pasteboard.clearContents()
+    pasteboard.setString("取词那一下", forType: .string)
+    watcher.resume()
+    watcher.poll()
+    #expect(store.items.map(\.text) == ["刚复制的"])
+    #expect(translated.isEmpty)
+  }
+
+  /// 文件地址只是陪衬时记正文 / 图（clipboard-A2）
+  @Test func contentBeatsFileAddress() {
+    let png = URL(filePath: "/tmp/shot.png")
+    let doc = URL(filePath: "/tmp/报告.docx")
+    func content(_ files: [URL], _ text: String?, image: Bool = false, remote: Bool = false) -> Bool
+    {
+      ClipboardWatcher.prefersContent(files: files, text: text, hasImage: image, remote: remote)
+    }
+    #expect(content([URL(filePath: "/tmp/x.webarchive")], "网页里的一段字", remote: true))
+    #expect(!content([doc], "报告.docx", remote: true))  // 另一台 Mac 访达里复制的
+    #expect(!content([doc, png], "报告\rshot.png", remote: true))
+    #expect(!content([doc], "正文", remote: false))
+    #expect(content([png], nil, image: true))  // 截图工具：图 + 文件
+    #expect(!content([png], "shot.png", image: true))  // 访达复制图片文件
+    #expect(!content([URL(filePath: "/tmp/a.gif")], nil, image: true))
+    #expect(!content([png, png], nil, image: true))
+    #expect(!content([png], nil))
+  }
+
+  /// 借剪贴板时不去要 Word 的链接（要了就在用户的文档里加书签），别的私有类型照拷（clipboard-A1）
+  @Test func borrowSkipsWordLinks() {
+    func kept(_ names: [String]) -> [String] {
+      Paster.borrowable(names.map { NSPasteboard.PasteboardType($0) }).map(\.rawValue)
+    }
+    let word = ["public.rtf", "com.microsoft.Link-Source", "com.microsoft.ObjectLink"]
+    #expect(kept(word) == ["public.rtf"])
+    #expect(kept(["com.microsoft.ObjectLink", "public.rtf"]).count == 2)
+    #expect(kept(["com.microsoft.ole.source.doc", "dyn.ah62d4", "public.png"]).count == 2)
+  }
+
+  /// 搜索框里只有一个组合符号时不死循环（clipboard-A6）
+  @Test func highlightStopsOnEmptyMatch() {
+    #expect(ReadOnlyTextView.ranges(of: "\u{0902}", in: "हिंदी" as NSString).isEmpty)
+    #expect(ReadOnlyTextView.ranges(of: "a", in: "AbA" as NSString).map(\.location) == [0, 2])
+  }
+}
+
 struct ClipboardStoreTests {
   let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
 

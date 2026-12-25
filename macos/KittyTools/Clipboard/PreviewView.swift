@@ -634,7 +634,7 @@ enum SyntaxHighlight {
 
 /// 只读长文本（NSTextView）：可选中、可滚动，高亮搜索词；代码 / JSON 着色（只给 ⌘Y 大卡：
 /// 透镜里不用它，免得滚轮被它吃掉、点一下抢走搜索框的焦点）。⌘C 交给 onCopy 只拷纯文本（体检 B11）
-private struct ReadOnlyTextView: NSViewRepresentable {
+struct ReadOnlyTextView: NSViewRepresentable {
   let text: String
   let style: SyntaxHighlight.Language
   let highlights: [String]
@@ -698,19 +698,28 @@ private struct ReadOnlyTextView: NSViewRepresentable {
     paragraph.lineSpacing = style == .plain ? 3 : 2
     attributed.addAttribute(
       .paragraphStyle, value: paragraph, range: NSRange(location: 0, length: attributed.length))
-    let nsText = text as NSString
-    for token in highlights where !token.isEmpty {
-      var range = NSRange(location: 0, length: nsText.length)
-      while true {
-        let found = nsText.range(of: token, options: Search.options, range: range)
-        guard found.location != NSNotFound else { break }
-        attributed.addAttribute(
-          .backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.35), range: found)
-        range = NSRange(location: NSMaxRange(found), length: nsText.length - NSMaxRange(found))
-      }
+    for found in highlights.flatMap({ Self.ranges(of: $0, in: text as NSString) }) {
+      attributed.addAttribute(
+        .backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.35), range: found)
     }
     textView.textStorage?.setAttributedString(attributed)
     if previous?.text != text { textView.scrollToBeginningOfDocument(nil) }
+  }
+
+  /// 搜索词在正文里的每一处。只有一个组合符号（印地语的 ं）时系统说「找到了」、长度却是 0：不停就原地打转，整个 App 卡死
+  /// （对标排查 clipboard-A6）
+  static func ranges(of token: String, in text: NSString) -> [NSRange] {
+    guard !token.isEmpty else { return [] }
+    var out: [NSRange] = []
+    var start = 0
+    while true {
+      let found = text.range(
+        of: token, options: Search.options,
+        range: NSRange(location: start, length: text.length - start))
+      guard found.location != NSNotFound, found.length > 0 else { return out }
+      out.append(found)
+      start = NSMaxRange(found)
+    }
   }
 }
 

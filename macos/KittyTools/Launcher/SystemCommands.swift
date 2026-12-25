@@ -265,15 +265,15 @@ enum SystemCommands {
 
   /// 这个路径上的 App 正在运行时（启动器 App 那一行的 ⌘K，产品体检 C1）：它自己报的包路径（退出、隐藏按这个找它；Safari 这类
   /// 经符号链接装的，报的可能是解开链接后的那个）和能做的几样——和带对象模式同一套 lists（不含本 App、菜单栏 App，访达只能隐藏），
-  /// 已经隐藏着的不再给「隐藏」。不读 App 包：路径是 App 目录里扫出来的
+  /// 已经隐藏着的不再给「隐藏」。不读 App 包：路径是 App 目录里扫出来的。同一个 App 开着几份时不给：分不清说的是哪一份，
+  /// 去 quit / forcequit 里挑（那里一份一行）
   static func running(at path: String) -> (path: String, verbs: [Verb])? {
     let paths = [path, URL(filePath: path).resolvingSymlinksInPath().path]
     let current = ProcessInfo.processInfo.processIdentifier
-    guard
-      let app = NSWorkspace.shared.runningApplications.first(where: {
-        $0.bundleURL.map { paths.contains($0.path) } == true && $0.processIdentifier != current
-      }), let url = app.bundleURL
-    else { return nil }
+    let apps = NSWorkspace.shared.runningApplications.filter {
+      $0.bundleURL.map { paths.contains($0.path) } == true && $0.processIdentifier != current
+    }
+    guard apps.count == 1, let app = apps.first, let url = app.bundleURL else { return nil }
     let verbs = [Verb.quit, .hide, .forcequit].filter {
       lists(bundleID: app.bundleIdentifier, policy: app.activationPolicy, isCurrent: false, for: $0)
         && !($0 == .hide && app.isHidden)
@@ -283,15 +283,19 @@ enum SystemCommands {
 
   /// 正在运行的 App 那一行：名字（LaunchServices 给的，已是中文名）、图标都从 NSRunningApplication 来，
   /// 不读 App 包里的文件——桌面 / 文稿 / 下载里跑着的 App（本地编译、解压出来的）读一下就会弹文件夹授权框
-  static func appItem(name: String, path: String) -> LauncherItem {
+  /// pid：同一个 App 开着几份时才给，副标题写进程号
+  static func appItem(name: String, path: String, pid: Int32? = nil) -> LauncherItem {
     let fileName = URL(filePath: path).deletingPathExtension().lastPathComponent
     let pinyin = AppCatalog.pinyin(name)
     let names = [name, fileName, pinyin?.full].compactMap { $0.map(LauncherMatch.fold) }
-    return LauncherItem(
+    var item = LauncherItem(
       kind: .app, target: path, title: name,
-      subtitle: fileName != name ? fileName : AppCatalog.location(of: path),
+      subtitle: pid.map { "PID \($0)" }
+        ?? (fileName != name ? fileName : AppCatalog.location(of: path)),
       names: names.reduce(into: []) { if !$0.contains($1) { $0.append($1) } },
       initials: [LauncherMatch.initials(fileName), pinyin?.initials].compactMap { $0 })
+    item.pid = pid
+    return item
   }
 
   /// 能推出的宗卷：不是启动宗卷、访达里看得见，并且可推出、可移除或不在本机（网络宗卷）
@@ -349,7 +353,10 @@ enum SystemCommands {
       }
     } else {
       let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-      items = runningApps(for: verb)
+      let apps = runningApps(for: verb)
+      let copies = Dictionary(grouping: apps) { $0.bundleURL?.path }.mapValues(\.count)
+      items =
+        apps
         .sorted { a, b in
           let (aFront, bFront) = (a.processIdentifier == front, b.processIdentifier == front)
           if aFront != bFront { return aFront }
@@ -360,8 +367,8 @@ enum SystemCommands {
           guard let url = app.bundleURL else { return nil }
           if let icon = app.icon { LauncherIcons.remember(icon, for: url.path) }
           return appItem(
-            name: app.localizedName ?? url.deletingPathExtension().lastPathComponent, path: url.path
-          )
+            name: app.localizedName ?? url.deletingPathExtension().lastPathComponent,
+            path: url.path, pid: copies[url.path, default: 1] > 1 ? app.processIdentifier : nil)
         }
     }
     var seen = Set<String>()

@@ -52,7 +52,7 @@ enum ScriptRunner {
       language: ScriptCommand.language(.current))
     let tool = script.interpreter[0]
     let limit = script.limit
-    let started = ContinuousClock.now
+    let started = SuspendingClock.now  // 合着盖子的那段不算（Subprocess 的 timeout 同一个钟）
     do {
       let result = try await Subprocess.run(
         tool, Array(script.interpreter.dropFirst()) + [script.path] + script.passed(arguments),
@@ -68,7 +68,7 @@ enum ScriptRunner {
       }
       // 被信号结束、而且已经到点：是超时停掉的（脚本自己被别人杀了的算出错）
       if result.signaled, limit > 0,
-        ContinuousClock.now - started >= .seconds(limit) - .milliseconds(200)
+        SuspendingClock.now - started >= .seconds(limit) - .milliseconds(200)
       {
         return Outcome(end: .timedOut, output: result.output, error: result.error)
       }

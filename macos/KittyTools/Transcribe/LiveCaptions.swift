@@ -100,13 +100,30 @@ final class LiveCaptions {
     }
   }
 
-  /// 录完：等识别收尾，文字稿存成文件旁边的 .md。没录下东西（取消、放弃）就不存
-  func finish(file: URL?, duration: Double, dataDirectory: URL) async {
+  /// 录完：等识别收尾，文字稿存成文件旁边的 .md。没录下东西（取消、放弃）就不存。识别中途断了的照存、岛上说到哪为止，
+  /// retranscribe：点了「重新转」（对标排查 dictation-A4）
+  func finish(
+    file: URL?, duration: Double, dataDirectory: URL, retranscribe: @escaping (URL) -> Void
+  ) async {
     close()
     guard #available(macOS 26, *), let live = transcriber as? LiveTranscriber else { return }
     await starting?.value
     guard let file else { return live.cancel() }
     let segments = await live.finish()
+    defer {
+      if let reason = live.failure {
+        let again = Island.Action("重新转") { retranscribe(file) }
+        if segments.isEmpty {
+          island?.show(
+            "这次没能边录边出字", detail: "\(reason)", tone: .warning, symbol: TranscribeCenter.symbol,
+            actions: [again])
+        } else {
+          island?.show(
+            "文字稿只到 \(Transcript.stamp(min(live.reach, duration)))，后面的没转出来", detail: "\(reason)",
+            tone: .warning, symbol: TranscribeCenter.symbol, actions: [again])
+        }
+      }
+    }
     guard !segments.isEmpty, let locale = live.locale else { return }
     let transcript = Transcript(
       locale: locale.identifier,

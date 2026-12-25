@@ -455,6 +455,34 @@ struct ScriptRunTests {
     #expect(model.results.first?.subtitle == "不是 Base64" && model.results.first?.payload == nil)
   }
 
+  /// 列表脚本还在跑、已经按了 ↩：这时后台读完了菜单，不重搜——↩ 留着、脚本只跑一次（对标排查 scripts-A8）
+  @Test func loadingMenusKeepsThePendingReturn() async throws {
+    let model = try model([script("天气", "tq", mode: .list)])
+    var (runs, listed, read) = (0, false, false)
+    model.menuApp = { .current }
+    model.readMenu = { _, _, _ in
+      while !read { try? await Task.sleep(for: .milliseconds(5)) }
+      return []
+    }
+    model.runScript = { _, _, _ in
+      runs += 1
+      while !listed { try? await Task.sleep(for: .milliseconds(5)) }
+      return .init(end: .finished(0), output: "晴\n")
+    }
+    model.prepareForShow()
+    model.query = "tq 北京"
+    for _ in 0..<400 where runs == 0 { try await Task.sleep(for: .milliseconds(5)) }
+    model.execute(try #require(model.results.first))
+    #expect(model.runsWhenListed && runs == 1)
+    read = true
+    await model.menuLookup()
+    #expect(model.runsWhenListed && runs == 1)
+    model.runsWhenListed = false  // 到这儿就够了：别真的粘贴出去
+    listed = true
+    await model.listRun()
+    #expect(model.results.first?.title == "晴" && runs == 1)
+  }
+
   @Test func fullOutputPage() async throws {
     let json = script(
       "JSON 格式化", "json", mode: .full, arguments: [.init(placeholder: "JSON", isOptional: true)])
@@ -849,6 +877,38 @@ struct SubprocessStopTests {
       at: folder.appending(path: "link.sh"), withDestinationURL: other.appending(path: "real.sh"))
     let scan = await ScriptLibrary.scan([folder])
     #expect(scan.scripts.map(\.title) == ["链接来的"])
+    // 两个文件夹分开读、合起来时同一个文件照旧只算一次，留靠前的
+    let library = ScriptLibrary()
+    library.refresh(folders: [folder, other], bundled: [])
+    await library.loading()
+    #expect(library.scripts.map(\.path) == scan.scripts.map(\.path))
+  }
+
+  /// 断了的网络盘上那个文件夹一直不回来：别的照样读到；它回来过的话留着上一次的（对标排查 scripts-A7）
+  @Test func stuckFolderHoldsNobodyUp() async throws {
+    let (mine, share) = (URL(filePath: "/tmp/kitty-mine"), URL(filePath: "/tmp/kitty-share"))
+    func scan(_ title: String) -> ScriptLibrary.Scan {
+      .init(scripts: [
+        ScriptCommand(path: "/s/\(title).sh", title: title, interpreter: ["/bin/sh"])
+      ])
+    }
+    let library = ScriptLibrary()
+    library.read = { folders, _ in
+      folders.first == mine ? scan("自己的") : folders.first == share ? scan("网盘的") : scan("自带的")
+    }
+    library.refresh(folders: [mine, share], bundled: [])
+    await library.loading()
+    #expect(library.scripts.map(\.title) == ["自己的", "网盘的", "自带的"])
+    let (gate, open) = AsyncStream<Void>.makeStream()
+    library.read = { folders, _ in
+      if folders.first == share { for await _ in gate {} }
+      return folders.first == mine ? scan("新写的") : scan("自带的")
+    }
+    library.refresh(folders: [mine, share], bundled: [])
+    while library.scripts.first?.title != "新写的" { await Task.yield() }
+    #expect(library.scripts.map(\.title) == ["新写的", "网盘的", "自带的"] && library.isLoaded)
+    open.finish()
+    await library.loading()
   }
 }
 
@@ -1350,6 +1410,14 @@ struct SubprocessStopTests {
     #expect(ScriptCommand.clean("10%\r50%\r100%\ndone\n") == "100%\ndone\n")
     #expect(ScriptCommand.clean("a\r\nb\r") == "a\nb")
     #expect(ScriptCommand.clean("go\n\u{1B}[32m1/3\r\u{1B}[32m3/3\u{1B}[0m") == "go\n3/3")
+    // tput sgr0 收颜色写的是 ESC ( B ESC [ m（对标排查 scripts-A11）
+    #expect(ScriptCommand.clean("\u{1B}[1mTitle\u{1B}(B\u{1B}[m ok") == "Title ok")
+    #expect(ScriptCommand.clean("go\n1/3\r\u{1B}(B\u{1B}[m3/3\u{1B}7") == "go\n3/3")
+    #expect(ScriptCommand.clean("go\n50%\r\u{1B}(B") == "go\n50%")
+    #expect(
+      String(ScriptTerminal.styled("\u{1B}[1mTitle\u{1B}(B\u{1B}[m ok").characters) == "Title ok")
+    #expect(ScriptTerminal.droppingPartialEscape("a\u{1B}(") == "a")
+    #expect(ScriptTerminal.droppingPartialEscape("a\u{1B}(B") == "a\u{1B}(B")
     // 第 1 批评审：只拿 \r 分行的（AppleScript 的 return、这样分行的 JSON）是换行，不是重画
     #expect(ScriptCommand.clean("a\rb\rc\n") == "a\nb\nc\n")
     #expect(ScriptCommand.lines("{\r\"items\": [{\"title\": \"x\"}]\r}").map(\.title) == ["x"])

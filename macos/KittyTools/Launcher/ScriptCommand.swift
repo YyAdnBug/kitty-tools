@@ -585,7 +585,8 @@ nonisolated struct ScriptCommand: Hashable, Sendable {
       carriageReturns(output)
       .replacing(/\u{1B}\][^\u{07}\u{1B}]*(\u{07}|\u{1B}\\)?/, with: "")
       .replacing(/\u{1B}\[[0-9;:?]*[ -\/]*[@-~]/, with: "")
-      .replacing(/\u{1B}[@-_]/, with: "")
+      // 两字节的，和中间多带一个字节的（tput sgr0 的「ESC ( B」；对标排查 scripts-A11）
+      .replacing(/\u{1B}[ -\/]*[0-~]/, with: "")
   }
 
   /// 回车：\r\n 是换行。只有 \r 当换行、没有别的换行（末尾的不算）的是老式 Mac 的换行（AppleScript 的 return、
@@ -608,11 +609,17 @@ nonisolated struct ScriptCommand: Hashable, Sendable {
     /// 从 start 起跳过颜色码，后面还有字要写
     func writes(from start: Int) -> Bool {
       var i = start
-      while i + 1 < bytes.count, bytes[i] == esc, bytes[i + 1] == UInt8(ascii: "[") {
-        i += 2
-        while i < bytes.count, (0x30...0x3B).contains(bytes[i]) || bytes[i] == 0x3F { i += 1 }
+      while i + 1 < bytes.count, bytes[i] == esc, bytes[i + 1] != UInt8(ascii: "]") {
+        i += 1
+        let isCSI = bytes[i] == UInt8(ascii: "[")
+        if isCSI {
+          i += 1
+          while i < bytes.count, (0x30...0x3B).contains(bytes[i]) || bytes[i] == 0x3F { i += 1 }
+        }
         while i < bytes.count, (0x20...0x2F).contains(bytes[i]) { i += 1 }
-        guard i < bytes.count, (0x40...0x7E).contains(bytes[i]) else { return false }
+        guard i < bytes.count, ((isCSI ? 0x40 : 0x30)...0x7E).contains(bytes[i]) else {
+          return false
+        }
         i += 1
       }
       return i < bytes.count && bytes[i] != cr && bytes[i] != lf && bytes[i] != esc
@@ -723,7 +730,7 @@ nonisolated struct ScriptCommand: Hashable, Sendable {
 
   /// 给脚本的环境（B3）：只从本进程的环境里挑这几样，不把 Kitty 自己的整个传下去（测试宿主里还有注入的库）；
   /// 再加 PATH 和几个 KITTY_ 开头的
-  static let inheritedKeys = ["HOME", "USER", "LOGNAME", "SHELL", "TMPDIR"]
+  static let inheritedKeys = ["HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "SSH_AUTH_SOCK"]
 
   /// KITTY_LANGUAGE：本 App 界面的语言（zh-Hans / en），自带脚本按它挑输出的话（LANG 跟着地区走，中文界面在没有
   /// zh_<地区> 的地方会退成 en_US，不能拿来认）

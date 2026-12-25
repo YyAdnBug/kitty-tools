@@ -15,6 +15,9 @@ struct SystemNoticesTests {
     #expect(SystemNotices.lowBattery(percent: 9, plugged: false, warned: [20]) == 10)
     #expect(SystemNotices.lowBattery(percent: 8, plugged: false, warned: []) == 10)
     #expect(SystemNotices.lowBattery(percent: 8, plugged: false, warned: [10, 20]) == nil)
+    // 直接从 10 说起的那一轮：不再补说 20（电量又回到 12 也不说）
+    #expect(SystemNotices.lowBattery(percent: 7, plugged: false, warned: [10]) == nil)
+    #expect(SystemNotices.lowBattery(percent: 12, plugged: false, warned: [10]) == nil)
     #expect(SystemNotices.lowBattery(percent: 5, plugged: true, warned: []) == nil)
   }
 

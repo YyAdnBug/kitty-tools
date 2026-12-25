@@ -95,7 +95,10 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
   /// 菜单项（.menuItem）：哪个 App 的哪一项、路径的搜索名；别的结果是 nil
   var menuItem: MenuSearch.Entry?
 
-  var id: String { kind.rawValue + "\n" + target }
+  /// 同一个 App 开着几份时（open -n、多开工具），带对象模式里一份一行，靠它分清（对标排查 scripts-A10）；只有一份的是 nil
+  var pid: Int32?
+
+  var id: String { kind.rawValue + "\n" + target + (pid.map { "\n\($0)" } ?? "") }
 
   /// 内置动作此刻的状态（AppDelegate 在每次搜索时给）：暂停记录剪贴板了没有、复制即译开没开、钉图（nil = 没有钉图，
   /// true = 藏着）、能不能检查更新（正式版）、正在录的是录屏还是录音（录着时那一项是「停止录屏」/「停止录音」；nil = 没在录）、

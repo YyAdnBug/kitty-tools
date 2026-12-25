@@ -326,8 +326,8 @@ nonisolated enum NoteImageThumbnails {
     /// LRU：最近用过的在最后
     var order: [String] = []
     var cost = 0
-    /// 正在解
-    var pending: Set<String> = []
+    /// 正在解，和在等它的（同一张图用在两条便签里、两扇窗口同时画：解好了都要叫到，对标排查 notes-A7）
+    var pending: [String: [@Sendable (CGImage?) -> Void]] = [:]
     /// 解不出来的（负缓存；discard 时清）：不然「解 → 失败 → 失效重画 → 再解」一直占 CPU
     var failed: Set<String> = []
   }
@@ -358,7 +358,7 @@ nonisolated enum NoteImageThumbnails {
   static func key(_ id: UUID, pixel: Int) -> String { "\(id.uuidString)#\(pixel)" }
 
   /// 解好的缩略图；没有就起一次解码（在 @concurrent 里），解好回主线程调 ready 让那张图重画。
-  /// 已经在解、或者上次解不出来：给 nil（调用方画纸色 / 占位框），**不再起解码**。
+  /// 已经在解的排队等那一次（解好同样调 ready）、上次解不出来的：给 nil（调用方画纸色 / 占位框），**不再起解码**。
   /// 同一个编号已经有别的档的缩略图时，先拿那一张（缩放着画，不闪纸色）
   static func image(
     for url: URL, id: UUID, maxPixel: Int, ready: @escaping @MainActor @Sendable () -> Void
@@ -369,6 +369,9 @@ nonisolated enum NoteImageThumbnails {
     case .hit(let image):
       return image
     case .decoding:
+      wait(for: key) { decoded in
+        if decoded != nil { Task { @MainActor in ready() } }
+      }
       return fallback(id: id, pixel: pixel)
     case .miss:
       let decode = decoder.withLock { $0 }
@@ -389,10 +392,22 @@ nonisolated enum NoteImageThumbnails {
         touch(&state, key)
         return .hit(cached)
       }
-      if state.pending.contains(key) || state.failed.contains(key) { return .decoding }
-      state.pending.insert(key)
+      if state.pending[key] != nil || state.failed.contains(key) { return .decoding }
+      state.pending[key] = []
       return .miss
     }
+  }
+
+  /// 等正在解的那一次；已经不在解了（刚解好、解不出来）当场给
+  private static func wait(for key: String, _ done: @escaping @Sendable (CGImage?) -> Void) {
+    let settled = store.withLock { state -> CGImage?? in
+      guard state.pending[key] == nil else {
+        state.pending[key]?.append(done)
+        return .none
+      }
+      return .some(state.images[key])
+    }
+    if let settled { done(settled) }
   }
 
   /// 同一个编号别的档的缩略图（换宽度时先拿它缩放着画）
@@ -433,7 +448,10 @@ nonisolated enum NoteImageThumbnails {
     case .hit(let image):
       return image
     case .decoding:
-      return fallback(id: id, pixel: pixel)
+      let decoded = await withCheckedContinuation { continuation in
+        wait(for: key) { continuation.resume(returning: $0) }
+      }
+      return decoded ?? fallback(id: id, pixel: pixel)
     case .miss:
       let decode = decoder.withLock { $0 }
       let decoded = await decode(url, pixel)
@@ -442,22 +460,19 @@ nonisolated enum NoteImageThumbnails {
     }
   }
 
-  /// 解完了（nil = 失败，记负缓存）
+  /// 解完了（nil = 失败，记负缓存）：在等的都叫到
   private static func finish(_ image: CGImage?, key: String) {
-    if let image {
-      insert(image, key: key)
-      return
+    if let image { insert(image, key: key) }
+    let waiting = store.withLock { state in
+      if image == nil { state.failed.insert(key) }
+      return state.pending.removeValue(forKey: key) ?? []
     }
-    store.withLock { state in
-      state.pending.remove(key)
-      state.failed.insert(key)
-    }
+    for done in waiting { done(image) }
   }
 
   /// 放进缓存、按像素数淘汰（LRU，丢最久没用的；**刚放进去的这张不淘汰**）
   private static func insert(_ image: CGImage, key: String) {
     store.withLock { state in
-      state.pending.remove(key)
       state.failed.remove(key)
       guard state.images[key] == nil else { return }
       state.images[key] = image
@@ -491,7 +506,7 @@ nonisolated enum NoteImageThumbnails {
         }
         return true
       }
-      state.pending.removeAll()
+      // 正在解的不动：有人在等，解完照常放进来
       state.failed.removeAll()
     }
   }

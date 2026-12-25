@@ -14,6 +14,7 @@
 // （Catch.offset），交接那一帧位置对得上。
 
 import AppKit
+import AudioToolbox
 import SwiftUI
 
 enum FlyCard {
@@ -115,7 +116,8 @@ enum FlyCard {
   /// 每次新建会越攒越多。close 会销毁窗口服务器那边的缓冲区，清掉 contentView 会放掉视图和截图
   private static var idle: [NSPanel] = []
   /// 正在放的快门声（NSSound 放完之前要有人持有）
-  private static var shutter: NSSound?
+  /// 快门声登记在系统的提示音服务里（第一次响时登记）
+  private static var shutter: SystemSoundID?
 
   /// 落地时缩到这个框里（不放大）；离可见区域右下角的距离
   private static let maxSize = CGSize(width: 200, height: 140)
@@ -313,19 +315,26 @@ enum FlyCard {
     return panel
   }
 
-  /// 系统截屏的快门声。跟随系统「播放用户界面音效」（没设过 = 开）；声音文件在系统私有路径，找不到就不响
+  /// 系统截屏的快门声。跟随系统「播放用户界面音效」（没设过 = 开）；声音文件在系统私有路径，找不到就不响。交给系统的提示音服务
+  /// 放：NSSound.play 要在主线程上等声音设备起来，休眠的蓝牙耳机能让整个 App 停好几秒（对标排查 screenshot-A4）；
+  /// 响度因此跟着系统的提示音量
   static func playShutter() {
     guard UserDefaults.standard.bool(forKey: Prefs.screenshotShutterSound),
       UserDefaults(suiteName: "com.apple.systemsound")?
         .object(forKey: "com.apple.sound.uiaudio.enabled") as? Bool ?? true
     else { return }
-    let url = URL(
-      fileURLWithPath:
-        "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif"
-    )
-    guard FileManager.default.fileExists(atPath: url.path) else { return }
-    shutter = NSSound(contentsOf: url, byReference: true)
-    shutter?.play()
+    if shutter == nil {
+      let url = URL(
+        fileURLWithPath:
+          "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif"
+      )
+      var id: SystemSoundID = 0
+      guard AudioServicesCreateSystemSoundID(url as CFURL, &id) == kAudioServicesNoError else {
+        return
+      }
+      shutter = id
+    }
+    if let shutter { AudioServicesPlaySystemSound(shutter) }
   }
 }
 

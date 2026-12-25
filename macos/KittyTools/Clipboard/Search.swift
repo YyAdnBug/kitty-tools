@@ -22,7 +22,8 @@ nonisolated enum Search {
   ]
 
   static func fold(_ text: String) -> [UInt8] {
-    Array(text.folding(options: options, locale: nil).utf8)
+    Array(
+      text.precomposedStringWithCanonicalMapping.folding(options: options, locale: nil).utf8)
   }
 
   static func key(for item: ClipItem) -> Key {

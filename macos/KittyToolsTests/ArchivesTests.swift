@@ -359,6 +359,75 @@ import Testing
     #expect(Archives.packFailure("tar: 别的", format: .zip) == "有文件读不到（被移走、改名了，或者没有权限）")
   }
 
+  /// 一个文件夹里盘上记着的名字（字节，十六进制）：字符串比较不分「é」的两种写法，看不出来
+  private func rawNames(_ folder: URL) throws -> Set<[UInt8]> {
+    Set(
+      try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))
+        .filter { !$0.hasPrefix(".") }.map { Array($0.utf8) })
+  }
+
+  /// zip 里合着写的韩文、日文、法文名字解出来还是合着的（系统 tar 会拆开）：里面的、最外面那一个、包名起的文件夹；文件夹的
+  /// 修改时间不变；本来就拆开的不动；压缩出来的包、移动过去的也合着（对标排查 plugins-A2 / A4）
+  @Test func namesKeepTheirForm() async throws {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let base = root.path(percentEncoded: false)
+    let (korean, french) = ("한글", "Résumé.txt".precomposedStringWithCanonicalMapping)
+    let apart = "が.txt".decomposedStringWithCanonicalMapping
+    // 用字符串路径建：经过 URL 名字就拆开了
+    #expect(mkdir(base + "/" + korean, 0o755) == 0)
+    for name in [french, apart] {
+      let file = open(base + "/" + korean + "/" + name, O_CREAT | O_WRONLY, 0o644)
+      #expect(file >= 0)
+      close(file)
+    }
+    let source = root.appending(path: korean)
+    #expect(FileMoves.nameOnDisk(source).map { Array($0.utf8) } == Array(korean.utf8))
+    // 名字里有换行、回车的 tar 的名单写不了：照旧走参数
+    #expect(Archives.nameList([source], names: [korean]) != nil)
+    #expect(Archives.nameList([source], names: [korean + "\r"]) == nil)
+    try write("跳过", to: source.appending(path: "node_modules/a.txt"))
+    let old = Date(timeIntervalSince1970: 1_600_000_000)
+    try FileManager.default.setAttributes(
+      [.modificationDate: old], ofItemAtPath: base + "/" + korean)
+    let packed = await Archives.pack(
+      [source], format: .zip, to: root.appending(path: korean + ".zip"), skip: ["node_modules"])
+    guard case .done(let archive, _, _) = packed else {
+      Issue.record("没压好：\(packed)")
+      return
+    }
+    #expect(FileMoves.nameOnDisk(archive).map { Array($0.utf8) } == Array("한글.zip".utf8))
+    // 包里也是合着的，跳过的没进去
+    let bytes = try Data(contentsOf: archive)
+    #expect(bytes.range(of: Data(korean.utf8)) != nil)
+    #expect(bytes.range(of: Data(korean.decomposedStringWithCanonicalMapping.utf8)) == nil)
+    #expect(bytes.range(of: Data("node_modules".utf8)) == nil)
+    let out = root.appending(path: "out", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    let unpacked = await Archives.unpack(archive, password: nil, gbk: false, into: out)
+    guard case .done(let placed, _, 0) = unpacked else {
+      Issue.record("没解开：\(unpacked)")
+      return
+    }
+    #expect(try rawNames(out) == [Array(korean.utf8)])
+    #expect(try rawNames(placed) == [Array(french.utf8), Array(apart.utf8)])
+    let modified =
+      try FileManager.default.attributesOfItem(atPath: placed.path(percentEncoded: false))[
+        .modificationDate] as? Date
+    #expect(modified.map { abs($0.timeIntervalSince(old)) < 3 } == true)
+    // 同一个卷上移动
+    let there = root.appending(path: "there", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: there, withIntermediateDirectories: true)
+    _ = await FileMoves.move(placed, into: there, named: korean, copy: false)
+    #expect(try rawNames(there) == [Array(korean.utf8)])
+    _ = await FileMoves.move(there.appending(path: korean), into: out, named: korean, copy: true)
+    #expect(try rawNames(out) == [Array(korean.utf8)])
+    // 同一个名字的两种写法：盘上只剩一个，数得出来；文件夹、访达的杂文件、写法一样又来一次的不算
+    let cut = french.decomposedStringWithCanonicalMapping
+    #expect(Archives.formClashes([french, cut, "a.txt", "a.txt"]) == 1)
+    #expect(Archives.formClashes(["é/", "é/", french, french, "__MACOSX/._" + cut]) == 0)
+  }
+
   /// 包里有只差大小写的两个文件：两个都留，被盖掉的那个名字加「 2」；压缩时有文件读不到，说出是哪个；写不了的文件夹先认出来
   @Test func clashKeepsBothAndUnreadableIsNamed() async throws {
     let root = try makeRoot()

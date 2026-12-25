@@ -10,6 +10,9 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
   SettingsArchive 的「设置」一类据此知道它是字符串，用户存过才跟着导出；空串 = 还没存过）。
 - **不变式**（`LaunchpadFuzzTests` 随机操作锁住）：每个本机 App（去掉设置里隐藏的，见 §2）恰好出现一次；没有空页（整份为空除外）、空文件夹、
   只剩一个 App 的文件夹；顺序稳定。加新 App 追加到最后一页末尾；卸掉的拿掉；文件夹剩一个当场解散、空了消失。
+  **拿掉过 App 时另存一份拿掉之前的整个布局**（`LaunchpadLayout.Recall`、`Prefs.launchpadRecall`，这台电脑自己的状态、不注册默认值；
+  2026-12-25 对标排查 misc-A2）：正在换新版、外接盘没插的那个 7 天内回来，就从那份重新合一遍、放回原处（解散了的文件夹连名字一起回来）；
+  用户动过布局、过了期就不管，照旧追加到末尾。
 - 挪格子、建 / 加 / 拖出 / 解散文件夹、改名、按行列数重新分页、默认排法、合并本机 App 全在 `LaunchpadLayout` 的纯函数里，
   界面和总控不许自己拼页数组。拖动传的是**格子的 id**（`LaunchpadTile.id`，`app\n<id>` / `folder\n<uuid>`）。
 - 行列数改了（设置里，`Launchpad.reflow(from:)`）**页边界保住**（第四轮体检 E12，`LaunchpadLayout.tidied`）：容量变大什么都不动（页本来就可以不满，同系统启动台），变小只把每页挤出来的顺到下一页开头（日常编辑的 `pushed`），**不从头紧排**（`repaginated` 只给导入时每页比容量多的库、默认排法用）；真挪了图标才存盘、留撤销点（连同改之前的行列数 `Prefs.launchpadUndoGrid`，撤销时一起换回去——只换布局的话下次打开又按现在的容量挤一遍），岛上带「撤销」。启动台没开着也生效；打开时（`openingPlan`）同样走 `tidied`。

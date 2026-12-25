@@ -12,9 +12,12 @@
 //   NSAccessibilityTextInputMarkedRangeAttribute，系统文本框、网页输入框实测都有），问不到再看输入法的候选窗在不在屏上；
 //   都看不出来就照常展开（实测照常删再填结果也是对的：退格先删组字里的字母）
 // - 填进去（Q6）：按关键词的字数发 ⌫（带记号，拦截不看）→ 展开好的内容带 transient 写进剪贴板（不进历史，别的剪贴板工具也不记）
-//   → ⌘V（Paster.pasteToFrontmost，{cursor} 在它里面等 50 ms 再按 ←）→ 300 ms 后剪贴板没被别人动过就把原来的放回去（同样带
-//   transient）。0 ms 就还原的话目标 App 读到的是原来的内容（探针实测），50 ms 实测就够，300 ms 留余量。300 ms 里又展开一次：
-//   沿用头一次存下的那份，不把中间那份当成原来的
+//   → ⌘V（Paster.pasteToFrontmost，{cursor} 在它里面等 50 ms 再按 ←）→ 1 秒后剪贴板没被别人动过就把原来的放回去（同样带
+//   transient）。0 ms 就还原的话目标 App 读到的是原来的内容（探针实测），50 ms 实测就够，1 秒是给慢的 App 留的余量
+//   （Paster.restoreDelay）。这期间又展开一次：沿用头一次存下的那份，不把中间那份当成原来的（Paster.borrow）
+// - **开着输入法、关键词是「字母 + 符号」**（cap/，对标排查 clipboard-A4）：那个符号会让组着的字上屏，屏幕上的字和按的键个数
+//   对不上（拼音、韩文），照键数删会吃掉前面的字。先用辅助功能读插入点前面那几个字，正好是关键词才展开；读不到的 App
+//   （不少网页内核的）里不展开。全是符号的、以字母结尾的（;sig 这种，还在组字、上面那条已经挡住）不用
 // - 带 {input} 的片段：删掉关键词后交给剪贴板面板问（fill，AppDelegate 接：打开面板、选中这条、走面板现成的填空，填完粘回去）
 // - 便签的正文（NoteTextView）里：不发合成按键，等打的最后一个字落进正文（键先过拦截、后到本 App 的主线程，最多等 0.3 s），
 //   直接把那段关键词换成内容（insertText(_:replacementRange:)，能 ⌘Z），不借剪贴板；{cursor} 照样挪光标
@@ -49,10 +52,6 @@ import Synchronization
   @ObservationIgnored private var thread: Thread?
   /// 授权有、拦截却没建起来过：不每次偏好变化都重试（回到前台、醒来时再试）
   @ObservationIgnored private var gaveUp = false
-  /// 借用剪贴板之前存下的原内容、借用时写进去后的 changeCount、等着还原的那一下（300 ms 里又展开一次、剪贴板还是我们写的那份时
-  /// 沿用这份）
-  @ObservationIgnored private var pendingRestore:
-    (items: [NSPasteboardItem], written: Int, task: Task<Void, Never>)?
   /// 起过第几条线程：建不起来的回调晚到时（这期间已经重建过）认得出不是现在这条
   @ObservationIgnored private var generation = 0
   /// AppDelegate 接：Kitty 此刻在忙（状态屏里键盘被拦着、录快捷键）就不展开（截图框选、自家面板的键给的是本 App，另外不展开）
@@ -210,7 +209,8 @@ import Synchronization
   // MARK: 展开
 
   /// 拦截认出了一个关键词：看能不能展开，能就删掉它、填进片段
-  private func expand(_ match: KeywordTap.Match) {
+  /// landed：开着输入法时已经读过插入点前面正好是这个关键词
+  private func expand(_ match: KeywordTap.Match, landed: Bool = false) {
     // 这期间又打了别的键（主线程慢了一拍）：不动，不然删掉的是后打的字
     guard shared.sequence.load(ordering: .relaxed) == match.sequence else {
       return skip("关键词之后又打了字")
@@ -236,6 +236,15 @@ import Synchronization
       return skip("名单里的 App")
     }
     guard !Self.isComposing(pid: match.pid) else { return skip("输入法正在组字") }
+    if !landed, Self.mayCommitEarly(match.keyword), InputMethod.current != nil {
+      Task {
+        guard await Self.waitTyped(match.keyword, pid: match.pid) else {
+          return skip("开着输入法，读不到或对不上屏幕上的字")
+        }
+        expand(match, landed: true)
+      }
+      return
+    }
     if !Snippet.inputs(in: text).isEmpty {
       guard let fill else { return skip("带填空") }
       // 查组字要跨进程问，这期间又打了字就不删
@@ -247,14 +256,8 @@ import Synchronization
       fill(snippet)
       return
     }
-    // 原来的剪贴板：300 ms 里又展开一次、剪贴板里还是上一段片段（我们写的那份）时，用头一次存下的那份（{clipboard} 也读它）；
-    // 这期间有人复制过别的，就存那个新的
-    let reusing = pendingRestore.flatMap {
-      NSPasteboard.general.changeCount == $0.written ? $0.items : nil
-    }
-    let original = reusing ?? Paster.snapshot()
-    pendingRestore?.task.cancel()
-    pendingRestore = nil
+    // 原来的剪贴板（{clipboard} 也读它）：上一段片段还没放回时又展开一次，拿到的是用户原来那份
+    let original = Paster.borrow()
     // 查组字、存剪贴板（别的 App 承诺的数据要现给）都可能慢：这期间又打了字就不删，不然删掉的是后打的字
     guard shared.sequence.load(ordering: .relaxed) == match.sequence else {
       return skip("关键词之后又打了字")
@@ -265,7 +268,6 @@ import Synchronization
     let content = NSPasteboardItem()
     content.setString(expanded.text, forType: .string)
     Paster.write([content], transient: true)
-    let written = NSPasteboard.general.changeCount
     guard Paster.pasteToFrontmost(movingLeft: expanded.charactersAfterCursor) else {
       Paster.restore(original)
       return skip("没有辅助功能授权")
@@ -275,14 +277,7 @@ import Synchronization
     Log.snippets.info(
       "展开片段 → \(NSRunningApplication(processIdentifier: match.pid)?.bundleIdentifier ?? "-")\(expanded.charactersAfterCursor > 0 ? " · 有 {cursor}" : "")"
     )
-    let task = Task { [weak self] in
-      try? await Task.sleep(for: .milliseconds(300))
-      guard !Task.isCancelled else { return }
-      // 这 300 ms 里有人（用户、别的 App）写过剪贴板：留着他们的，不还原
-      if NSPasteboard.general.changeCount == written { Paster.restore(original) }
-      self?.pendingRestore = nil
-    }
-    pendingRestore = (original, written, task)
+    Paster.restoreLater(original)
   }
 
   /// 便签正文里展开：等那段关键词落进正文（最多 0.3 s），换成内容；带 {input} 的先删掉关键词、交给面板问（面板记着这扇窗口，
@@ -362,8 +357,45 @@ import Synchronization
     }
   }
 
-  /// 收键的那个元素正在组的字有多长（问不到 nil）：辅助功能的 AXTextInputMarkedRange，0.1 s 超时
-  static func markedLength(pid: Int32) -> Int? {
+  /// 关键词里有字母、又不是字母结尾：输入法里最后那个符号会让前面组着的字上屏
+  nonisolated static func mayCommitEarly(_ keyword: String) -> Bool {
+    keyword.contains(where: \.isLetter) && keyword.last?.isLetter == false
+  }
+
+  /// 等插入点前面变成这个关键词（键先过拦截、后到那个 App，同便签那边最多等 0.3 s）；读不到那几个字马上是 false
+  static func waitTyped(_ keyword: String, pid: Int32) async -> Bool {
+    for _ in 0..<16 {
+      guard let typed = textBeforeCaret(pid: pid, length: keyword.utf16.count) else { return false }
+      if typed == keyword { return true }
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    return false
+  }
+
+  /// 收键的那个元素插入点前面 length 个字（UTF-16；选中了一段、读不到是 nil，前面还没有这么多字是空的：最后那个键可能还没到）
+  static func textBeforeCaret(pid: Int32, length: Int) -> String? {
+    guard let focused = focusedElement(pid: pid) else { return nil }
+    var value: CFTypeRef?
+    var range = CFRange()
+    guard
+      AXUIElementCopyAttributeValue(
+        focused, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
+      let value, CFGetTypeID(value) == AXValueGetTypeID(),
+      AXValueGetValue(value as! AXValue, .cfRange, &range),
+      range.length == 0
+    else { return nil }
+    guard range.location >= length else { return "" }
+    var before = CFRange(location: range.location - length, length: length)
+    var text: CFTypeRef?
+    guard let argument = AXValueCreate(.cfRange, &before),
+      AXUIElementCopyParameterizedAttributeValue(
+        focused, kAXStringForRangeParameterizedAttribute as CFString, argument, &text) == .success
+    else { return nil }
+    return text as? String
+  }
+
+  /// 收键的那个 App 里有焦点的元素（0.1 s 超时；超时是按对象设的，元素上再设一次）
+  private static func focusedElement(pid: Int32) -> AXUIElement? {
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, 0.1)
     var focused: CFTypeRef?
@@ -371,14 +403,20 @@ import Synchronization
       AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused)
         == .success, let focused, CFGetTypeID(focused) == AXUIElementGetTypeID()
     else { return nil }
-    // 超时是按对象设的：问焦点元素也要 0.1 s 封顶
-    AXUIElementSetMessagingTimeout(focused as! AXUIElement, 0.1)
+    let element = focused as! AXUIElement
+    AXUIElementSetMessagingTimeout(element, 0.1)
+    return element
+  }
+
+  /// 收键的那个元素正在组的字有多长（问不到 nil）：辅助功能的 AXTextInputMarkedRange，0.1 s 超时
+  static func markedLength(pid: Int32) -> Int? {
+    guard let focused = focusedElement(pid: pid) else { return nil }
     var value: CFTypeRef?
     // 上面认过类型
     guard
       AXUIElementCopyAttributeValue(
         // AppKit 的 NSAccessibilityTextInputMarkedRangeAttribute（Swift 里没有对应的常量）
-        focused as! AXUIElement, "AXTextInputMarkedRange" as CFString, &value) == .success,
+        focused, "AXTextInputMarkedRange" as CFString, &value) == .success,
       let value, CFGetTypeID(value) == AXValueGetTypeID()
     else { return nil }
     var range = CFRange()

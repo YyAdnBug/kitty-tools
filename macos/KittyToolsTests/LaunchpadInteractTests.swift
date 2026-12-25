@@ -361,6 +361,26 @@ struct LaunchpadInteractTests {
     #expect(model.openFolderID == folder.id)
   }
 
+  /// 自由滚轮、别的平滑滚动工具在文件夹里滚（精确、没有阶段）：停下来自己收尾，不卡在半页（对标排查 misc-A1）
+  @Test func phaselessScrollInAFolderSettles() async {
+    let refs = (0..<37).map { ref("f\($0)") }
+    let folder = LaunchpadFolder(name: "多", pages: [Array(refs[0..<35]), Array(refs[35...])])
+    let model = model(LaunchpadLayout(pages: [[.folder(folder)] + apps(["x"])]))
+    model.openFolder(folder.id)
+    for step in 0..<4 {
+      model.scroll(
+        deltaX: 0, deltaY: -20, precise: true, phase: [], momentum: [], time: Double(step) * 0.016)
+    }
+    #expect(model.folderPageOffset != 0)
+    await waitUntil { model.folderPageOffset == 0 }
+    #expect(model.folderPageOffset == 0 && (0...1).contains(model.folderPage))
+    // 收尾之前关掉文件夹：什么都不翻
+    model.scroll(deltaX: 0, deltaY: -20, precise: true, phase: [], momentum: [], time: 1)
+    model.closeFolder()
+    try? await Task.sleep(for: .milliseconds(300))
+    #expect(model.folderPage == 0 && model.folderPageOffset == 0 && model.openFolderID == nil)
+  }
+
   /// 三根手指搭着、另一根按下去点图标（没挪）：照样打开；抖动时三指拖图标照旧是挪图标
   @Test func threeFingerClickOpensAndJiggleStillDragsIcons() {
     let model = model(LaunchpadLayout(pages: [apps(["a", "b"]), apps(["c"])]))

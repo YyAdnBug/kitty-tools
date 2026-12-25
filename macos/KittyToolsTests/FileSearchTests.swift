@@ -300,6 +300,42 @@ struct FileSearchTests {
     #expect(model.query.isEmpty)
   }
 
+  /// 换了词、新的还没查到就按 ↩：不打开上一个词的文件，查到了再执行第一条（对标排查 scripts-A9）。真的打开文件的不在这里跑：
+  /// 新的第一条用整句对上的内置动作
+  @Test func returnWaitsForNewFiles() throws {
+    let model = LauncherModel(
+      usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
+    var (ran, hides): ([String], Int) = ([], 0)
+    model.runAction = { ran.append($0) }
+    model.hidePanel = { hides += 1 }
+    model.query = "open report"
+    model.showFiles([hit("/Desktop/report-a.md")], for: try #require(model.fileRequest))
+    model.query = "open hidden"
+    let stale = try #require(model.selectedItem)
+    #expect(stale.kind == .path)
+    model.execute(stale)
+    #expect(hides == 0 && model.runsWhenListed)
+    // 按了又接着打字：作罢
+    model.query = "open hidden i"
+    #expect(!model.runsWhenListed)
+    model.execute(try #require(model.selectedItem))
+    model.showFiles([], for: try #require(model.fileRequest))
+    #expect(hides == 1 && ran.count == 1 && !model.runsWhenListed)
+    // 收起再呼出、结果没变的：↩ 不再等
+    model.didHide()
+    model.prepareForShow()
+    model.query = "open report"
+    let request = try #require(model.fileRequest)
+    model.showFiles([hit("/Desktop/report-a.md")], for: request)
+    model.didHide()
+    model.prepareForShow()
+    #expect(model.fileRequest == request && model.listedFileRequest == request)
+    // 中间换成普通搜索又打回来：眼前的不是文件搜索的
+    model.query = "open"
+    model.query = "open report"
+    #expect(model.listedFileRequest == nil)
+  }
+
   /// 拍板 3A：文件行多选——⇧↓ 从选中行扩选（不能勾的 App 行跳过）、⌘K 勾了两个以上只给批量动作（find 模式第一项是
   /// 「在访达中显示 N 个」）、Esc 先取消多选（查询还在）、⌘ 点按加减（没在多选时连选中的一起勾）、⇧ 点按选一段、
   /// 不按 ⇧ 移动取消、结果换了看不见的勾去掉

@@ -625,7 +625,8 @@ struct MenuBarTidyTab: View {
     if NextEvent.isAuthorized { return action() }
     guard NextEvent.canAsk else {
       tidy.island?.show(
-        "没有日历的授权", detail: "在 系统设置 › 隐私与安全性 › 日历 里打开 Kitty Tools", tone: .warning,
+        "没有日历的授权",
+        detail: "在 系统设置 › \(Permissions.privacyPane) › 日历 里打开 Kitty Tools", tone: .warning,
         symbol: "calendar")
       return
     }

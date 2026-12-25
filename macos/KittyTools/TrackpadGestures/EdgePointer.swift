@@ -7,7 +7,9 @@
 // 绑了轻点或双击（在前台这个 App 里做）时，把这次点按的按下、拖动、抬起都吞掉，抬起时交一次轻点（ClickCapture；识别器那一下
 // 记成用掉了，抬手时不再重复算）。角落不接（照旧让给系统的点按）。
 // **全仓库第六处事件拦截**（mac-overlay-panel §11）。红线：
-// - 钉指针的那个只收「指针移动」（mouseMoved，有边设了动作时），只在钉着时吞。滚轮、按键一概不收。会话层、头插、会吞事件
+// - 钉指针的那个只收「指针移动」（mouseMoved，有边设了动作时），只在钉着时吞，**平时也关着**（2026-12-25 对标排查 input-A2：开着
+//   就要全系统的每一次指针移动都等这条线程回话）：手指落在设了动作的边上（记下指针在哪）才打开，松开就关（settlePin，框架线程每帧；
+//   「很久没来帧」那条路在拦截线程上关）。滚轮、按键一概不收。会话层、头插、会吞事件
 // - 接点按的是同一条线程上另一个拦截，收左右键的按下、拖动、抬起，**平时关着**（2026-12-13：会吞事件的拦截收着鼠标键，就算原样
 //   放行，每一下点击也要等这条线程回话——企业微信点卡片卡顿那次，§11「会吞事件的拦截都不收鼠标按下 / 抬起」）：识别器看到哪个
 //   触控板上搭着三到五根没挪过、这种手指数在前台这个 App 里要接的手指（能认领）才打开，吞着一次点按时开到它的抬起，别的时候关上
@@ -18,8 +20,8 @@
 //   Atomic 的「拦截建着」），接点按时另调识别器（GestureTracker 的 claimClick / deliverTap，它自己的锁；轻点经它投回主线程）
 // - 钉没钉、钉在哪由框架线程（识别器，GestureTracker）写：读指针位置（CGEvent(source: nil).location）、认出滑动那一刻挪回去
 //   （CGWarpMouseCursorPosition）都在那条线程上；拦截没建起来时不钉（光挪不吞，指针会一跳一跳）
-// - 被系统停掉（回调超时、用户输入）当场重新打开，同时松开（他的做法：停的那一阵钉不住，别留着半截）；回到前台、醒来、辅助功能的
-//   名单变了时整条重建（TrackpadGestures.refresh）；建不起来、端口失效记成 failed（设置页说一句），等下一次重建
+// - 被系统停掉（回调超时、用户输入）：钉指针的松开、当成关着，下一帧还在滑就重新钉上、打开；接点按的该开着才重新打开。回到前台、
+//   醒来、辅助功能的名单变了时整条重建（TrackpadGestures.refresh）；建不起来、端口失效记成 failed（设置页说一句），等下一次重建
 // - 停：主线程 cancel 线程、往它上面排一个 wake 把 run loop 转停，这边停用并作废拦截、松开，线程退出（同 ScrollTap）
 // ponytail: 锁屏时滑边缘照样钉住指针（发键在主线程挡住了）；真有人在登录窗口上碰到再给拦截线程加一个锁屏标记（同 MediaKeys.Shared.locked）
 
@@ -71,14 +73,14 @@ nonisolated struct PointerPin: Equatable, Sendable {
   }
 
   /// 拦截线程上来了一次指针移动（他的 mouseEvent 里 mouseMoved 那一段）：钉着就返回挪回哪（吞掉这一下）；没钉、还没认出是滑动、
-  /// 很久没来帧（顺手松开）是 nil（放行）
+  /// 很久没来帧（顺手松开；还没认出是滑动的也松，不然触控板断开后拦截一直开着）是 nil（放行）
   mutating func moved(at now: Double) -> CGPoint? {
-    guard let current = pin, current.active else { return nil }
+    guard let current = pin else { return nil }
     guard now - current.lastFrame <= Self.stale else {
       pin = nil
       return nil
     }
-    return current.origin
+    return current.active ? current.origin : nil
   }
 
   /// 松开（挪不回去、拦截被系统停了一下、换了识别器）
@@ -133,27 +135,24 @@ nonisolated final class PointerPinShared: NSObject, Sendable {
   let clicks = Mutex(ClickCapture())
   let listening = Atomic<Int>(0)
 
-  /// 接点按的那个拦截（现在那条拦截线程上的：建好放进来、退出时拿走）、开着没有
-  nonisolated private struct ClickTap {
-    var port: ClickTapPort?
-    var armed = false
+  /// 两个拦截的开关（都平时关着）
+  fileprivate let clickGate = TapGate()
+  fileprivate let pinGate = TapGate()
+
+  /// 接点按的、钉指针的拦截现在开着没有（单测、实机核对看）
+  var clicksArmed: Bool { clickGate.isArmed }
+  var pinArmed: Bool { pinGate.isArmed }
+
+  /// 接点按的拦截开不开：能认领（claimable：三到五根没挪过的手指搭着、这种手指数在前台这个 App 里要接）或者正吞着一次 = 开，别的关。
+  /// 框架线程每帧、拦截线程吞完一次之后（回调返回以后，不在它自己的回调里关它）、主线程换识别器时调。锁的先后：开关 → 识别器 /
+  /// clicks，反过来的没有
+  func settleClicks(claimable: () -> Bool) {
+    clickGate.settle { claimable() || clicks.withLock { $0.held != nil } }
   }
 
-  private let clickTap = Mutex(ClickTap())
-
-  /// 接点按的拦截现在开着没有（单测、实机核对看）
-  var clicksArmed: Bool { clickTap.withLock { $0.armed } }
-
-  /// 接点按的拦截开不开：能认领（claimable：三到五根没挪过的手指搭着、这种手指数在前台这个 App 里要接）或者正吞着一次 = 开，别的关；
-  /// 变了才动拦截。框架线程每帧、拦截线程吞完一次之后（回调返回以后，不在它自己的回调里关它）、主线程换识别器时调；整个在锁里，几处
-  /// 一起调时后开关的那个看的是最新的状态。锁的先后：这个 → 识别器 / clicks，反过来的没有
-  func settleClicks(claimable: () -> Bool) {
-    clickTap.withLock { tap in
-      let wanted = claimable() || clicks.withLock { $0.held != nil }
-      guard wanted != tap.armed else { return }
-      tap.armed = wanted
-      tap.port?.enable(wanted)
-    }
+  /// 钉指针的拦截开不开：记着指针在哪（手指在设了动作的边上）= 开。框架线程每帧、拦截线程松开之后（同上，回调返回以后）调
+  func settlePin() {
+    pinGate.settle { pin.withLock { $0.pin != nil } }
   }
 
   /// 换接点按的识别器（主线程：订、换识别器、退订）：吞着的那次作废，拦截先关上，等新识别器的帧
@@ -162,26 +161,10 @@ nonisolated final class PointerPinShared: NSObject, Sendable {
     settleClicks { false }
   }
 
-  /// 拦截线程上：接点按的拦截建好了，照现在该不该开着开关
-  fileprivate func publishClickPort(_ port: ClickTapPort) {
-    clickTap.withLock {
-      $0.port = port
-      port.enable($0.armed)
-    }
-  }
-
-  /// 拦截线程退出前：拿走自己那个（重建时旧线程退得晚，别拿走新线程的）
-  fileprivate func withdrawClickPort(_ port: ClickTapPort) {
-    clickTap.withLock { if $0.port === port { $0.port = nil } }
-  }
-
-  /// 接点按的拦截被系统停了一下：该开着才重新打开（自己关上的别打开）
-  fileprivate func reenableClicks() {
-    clickTap.withLock { if $0.armed { $0.port?.enable(true) } }
-  }
-
-  /// 框架线程上，一个设备的一帧识别完之后：照这个设备上滑动走到哪了钉 / 松，认出滑动的那一刻把指针挪回去。拦截没建着时不钉
+  /// 框架线程上，一个设备的一帧识别完之后：照这个设备上滑动走到哪了钉 / 松（拦截跟着开 / 关），认出滑动的那一刻把指针挪回去。
+  /// 拦截没建着时不钉
   func frame(device: UInt, phase: FingerGesture.SlidePhase) {
+    defer { settlePin() }
     guard listening.load(ordering: .relaxed) > 0 else {
       pin.withLock { $0.release() }
       return
@@ -199,23 +182,70 @@ nonisolated final class PointerPinShared: NSObject, Sendable {
   @objc func wake() { CFRunLoopStop(CFRunLoopGetCurrent()) }
 }
 
-/// 接点按的那个拦截的端口（一条拦截线程一个）。CFMachPort 不是 Sendable，框架线程、拦截线程都要开关它：端口只在这个锁里建、碰
-nonisolated final class ClickTapPort: Sendable {
+/// 一个平时关着的拦截的开关：端口（现在那条拦截线程上的：建好放进来、退出时拿走）、开着没有
+nonisolated private final class TapGate: Sendable {
+  private struct State {
+    var port: GatedTapPort?
+    var armed = false
+  }
+
+  private let state = Mutex(State())
+
+  var isArmed: Bool { state.withLock { $0.armed } }
+
+  /// 该开就开、该关就关，变了才动拦截。wanted 在锁里算：几处一起调时后开关的那个看的是最新的状态
+  func settle(_ wanted: () -> Bool) {
+    state.withLock {
+      let on = wanted()
+      guard on != $0.armed else { return }
+      $0.armed = on
+      $0.port?.enable(on)
+    }
+  }
+
+  /// 拦截线程上：拦截建好了，照现在该不该开着开关
+  func publish(_ port: GatedTapPort) {
+    state.withLock {
+      $0.port = port
+      port.enable($0.armed)
+    }
+  }
+
+  /// 拦截线程退出前：拿走自己那个（重建时旧线程退得晚，别拿走新线程的）
+  func withdraw(_ port: GatedTapPort) {
+    state.withLock { if $0.port === port { $0.port = nil } }
+  }
+
+  /// 被系统停了一下：该开着才重新打开（自己关上的别打开）
+  func reenable() {
+    state.withLock { if $0.armed { $0.port?.enable(true) } }
+  }
+
+  /// 被系统停了一下、不急着开：当成关着，下一次 settle 该开再开。停用的通知可能晚到（中间又开过了），顺手真的关一下，记的和实际对得上
+  func markOff() {
+    state.withLock {
+      $0.armed = false
+      $0.port?.enable(false)
+    }
+  }
+}
+
+/// 平时关着的那两个拦截的端口（一条拦截线程各一个）。CFMachPort 不是 Sendable，框架线程、拦截线程都要开关它：端口只在这个锁里建、碰
+nonisolated private final class GatedTapPort: Sendable {
+  typealias Callback =
+    @convention(c) @Sendable (
+      CGEventTapProxy, CGEventType, CGEvent, UnsafeMutableRawPointer?
+    ) -> Unmanaged<CGEvent>?
+
   private let port = Mutex<CFMachPort?>(nil)
 
-  /// 拦截线程上：建出来（回调拿共用的那一份）、当场关上（平时关着）、挂上这条线程的运行环；建不起来是 nil
-  init?(shared: PointerPinShared) {
+  /// 拦截线程上：建出来（callback 拿到的是 shared）、当场关上（平时关着）、挂上这条线程的运行环；建不起来是 nil
+  init?(_ types: [CGEventType], shared: PointerPinShared, callback: @escaping Callback) {
     let built = port.withLock { slot in
       slot = CGEvent.tapCreate(
         tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-        eventsOfInterest: EdgePointer.mask(EdgePointer.clickTypes),
-        callback: { _, type, event, refcon in
-          guard let refcon else { return Unmanaged.passUnretained(event) }
-          let shared = Unmanaged<PointerPinShared>.fromOpaque(refcon).takeUnretainedValue()
-          // 这条线程只转 CFRunLoop：自动释放的东西要自己清（同 MediaKeys）
-          let swallow = autoreleasepool { EdgePointer.handleClick(shared, type) }
-          return swallow ? nil : Unmanaged.passUnretained(event)
-        }, userInfo: Unmanaged.passUnretained(shared).toOpaque())
+        eventsOfInterest: EdgePointer.mask(types), callback: callback,
+        userInfo: Unmanaged.passUnretained(shared).toOpaque())
       guard let tap = slot else { return false }
       CGEvent.tapEnable(tap: tap, enable: false)
       CFRunLoopAddSource(
@@ -225,7 +255,7 @@ nonisolated final class ClickTapPort: Sendable {
     guard built else { return nil }
   }
 
-  /// 开 / 关（变了才调，PointerPinShared 看）
+  /// 开 / 关（变了才调，TapGate 看）
   func enable(_ on: Bool) {
     port.withLock { if let tap = $0 { CGEvent.tapEnable(tap: tap, enable: on) } }
   }
@@ -273,7 +303,7 @@ nonisolated final class ClickTapPort: Sendable {
     }
   }
 
-  /// 钉指针的拦截收的：只有指针移动（有边设了动作就一直开着）。**不许有鼠标键**（单测锁住）
+  /// 钉指针的拦截收的：只有指针移动——平时关着，手指在设了动作的边上时才开（PointerPinShared.settlePin）。**不许有鼠标键**（单测锁住）
   nonisolated static let pinTypes: [CGEventType] = [.mouseMoved]
   /// 接点按的拦截收的：左右键的按下、拖动、抬起——平时关着，能认领、吞着一次时才开（PointerPinShared.settleClicks）
   nonisolated static let clickTypes: [CGEventType] = [
@@ -306,14 +336,6 @@ nonisolated final class ClickTapPort: Sendable {
 
   // MARK: 拦截线程上
 
-  /// 只在拦截线程上用：钉指针那个拦截的端口（被系统停掉时要拿它重新打开；接点按的那个是 ClickTapPort，开关跟着 shared）
-  nonisolated private final class Box {
-    let shared: PointerPinShared
-    var pinPort: CFMachPort?
-
-    init(shared: PointerPinShared) { self.shared = shared }
-  }
-
   /// 起一条拦截线程：建拦截、转 run loop，直到 stop。建不起来、端口自己失效了（不是 stop 停的）时调 failed（在那条线程上调）
   nonisolated private static func start(
     shared: PointerPinShared, pin: Bool, clicks: Bool, failed: @escaping @Sendable () -> Void
@@ -329,70 +351,74 @@ nonisolated final class ClickTapPort: Sendable {
 
   /// 线程的全部；false = 拦截没建起来，或者没让它停它自己停了
   nonisolated private static func run(shared: PointerPinShared, pin: Bool, clicks: Bool) -> Bool {
-    let box = Box(shared: shared)
-    if pin {
-      box.pinPort = CGEvent.tapCreate(
-        tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-        eventsOfInterest: mask(pinTypes),
-        callback: { _, type, event, refcon in
-          guard let refcon else { return Unmanaged.passUnretained(event) }
-          let box = Unmanaged<Box>.fromOpaque(refcon).takeUnretainedValue()
-          // 这条线程只转 CFRunLoop：自动释放的东西要自己清（同 MediaKeys）
-          let swallow = autoreleasepool { EdgePointer.handlePin(box, type) }
-          return swallow ? nil : Unmanaged.passUnretained(event)
-        }, userInfo: Unmanaged.passUnretained(box).toOpaque())
-      guard let port = box.pinPort else { return false }
-      CFRunLoopAddSource(
-        CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
-      CGEvent.tapEnable(tap: port, enable: true)
-    }
-    let clickPort = clicks ? ClickTapPort(shared: shared) : nil
+    // 回调在这条线程上调；它只转 CFRunLoop，自动释放的东西要自己清（同 MediaKeys）
+    let pinPort =
+      pin
+      ? GatedTapPort(pinTypes, shared: shared) { _, type, event, refcon in
+        guard let refcon else { return Unmanaged.passUnretained(event) }
+        let shared = Unmanaged<PointerPinShared>.fromOpaque(refcon).takeUnretainedValue()
+        let swallow = autoreleasepool { EdgePointer.handlePin(shared, type) }
+        return swallow ? nil : Unmanaged.passUnretained(event)
+      } : nil
+    guard pinPort != nil || !pin else { return false }
+    let clickPort =
+      clicks
+      ? GatedTapPort(clickTypes, shared: shared) { _, type, event, refcon in
+        guard let refcon else { return Unmanaged.passUnretained(event) }
+        let shared = Unmanaged<PointerPinShared>.fromOpaque(refcon).takeUnretainedValue()
+        let swallow = autoreleasepool { EdgePointer.handleClick(shared, type) }
+        return swallow ? nil : Unmanaged.passUnretained(event)
+      } : nil
     guard clickPort != nil || !clicks else {
-      if let port = box.pinPort { CFMachPortInvalidate(port) }
+      pinPort?.close()
       return false
     }
-    // 接点按的建出来就关着：照现在该不该开着开关
-    if let clickPort { shared.publishClickPort(clickPort) }
+    // 两个都是建出来就关着：照现在该不该开着开关
+    if let pinPort { shared.pinGate.publish(pinPort) }
+    if let clickPort { shared.clickGate.publish(clickPort) }
     shared.listening.add(1, ordering: .relaxed)
     // 一直转到 stop（cancel + 排一个 wake 把这一轮转停）。端口失效了就退出、不空转：两个拦截时一个失效了，运行环不会因为没有源了
     // 自己停，所以每处理一个事件回来看一眼（同 ScrollTap）
-    while !Thread.current.isCancelled, box.pinPort.map({ CFMachPortIsValid($0) }) ?? true,
-      clickPort?.isValid ?? true
-    {
+    while !Thread.current.isCancelled, pinPort?.isValid ?? true, clickPort?.isValid ?? true {
       _ = CFRunLoopRunInMode(.defaultMode, 3600, true)
     }
     shared.listening.subtract(1, ordering: .relaxed)
     shared.pin.withLock { $0.release() }
+    shared.settlePin()
     // 吞着的那次点按不在这里作废：重建时旧线程退出得晚，会清掉新拦截刚吞下的按下（那次抬起就漏给 App、轻点丢了）；
     // 留着由新的拦截接住抬起，换识别器、退订时 TrackpadGestures 整份换掉
     if let clickPort {
-      shared.withdrawClickPort(clickPort)
+      shared.clickGate.withdraw(clickPort)
       clickPort.close()
     }
-    if let port = box.pinPort {
-      CGEvent.tapEnable(tap: port, enable: false)
-      CFMachPortInvalidate(port)
+    if let pinPort {
+      shared.pinGate.withdraw(pinPort)
+      pinPort.close()
     }
-    withExtendedLifetime(box) {}
     return Thread.current.isCancelled
   }
 
-  /// 钉指针的拦截来了一条事件：吞不吞（true = 吞掉）。只在拦截线程上调，不碰 AppKit
-  nonisolated private static func handlePin(_ box: Box, _ type: CGEventType) -> Bool {
+  /// 钉指针的拦截来了一条事件（它开着才来）：吞不吞（true = 吞掉）。只在拦截线程上调，不碰 AppKit
+  nonisolated private static func handlePin(_ shared: PointerPinShared, _ type: CGEventType) -> Bool
+  {
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
-      // 先判这个（这时 event 里是什么没有保证），当场重新打开、松开
-      if let port = box.pinPort { CGEvent.tapEnable(tap: port, enable: true) }
-      box.shared.pin.withLock { $0.release() }
+      // 先判这个（这时 event 里是什么没有保证）：松开、当成关着，下一帧还在滑就重新钉上、打开
+      shared.pin.withLock { $0.release() }
+      shared.pinGate.markOff()
       return false
     case .mouseMoved:
       let now = ProcessInfo.processInfo.systemUptime
-      guard let origin = box.shared.pin.withLock({ $0.moved(at: now) }) else { return false }
-      guard CGWarpMouseCursorPosition(origin) == .success else {
-        box.shared.pin.withLock { $0.release() }
-        return false
+      let (origin, pinned) = shared.pin.withLock { ($0.moved(at: now), $0.pin != nil) }
+      if let origin, CGWarpMouseCursorPosition(origin) == .success { return true }
+      if origin != nil { shared.pin.withLock { $0.release() } }
+      // 松开了（很久没来帧、挪不回去）：不会再有帧来关它，自己关——回调返回以后，不在它自己的回调里关
+      if origin != nil || !pinned {
+        CFRunLoopPerformBlock(CFRunLoopGetCurrent(), CFRunLoopMode.defaultMode.rawValue) {
+          shared.settlePin()
+        }
       }
-      return true
+      return false
     default:
       return false
     }
@@ -405,7 +431,7 @@ nonisolated final class ClickTapPort: Sendable {
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
       // 先判这个：该开着才重新打开，吞着的那次作废（抬起照常放行，他的做法）
-      shared.reenableClicks()
+      shared.clickGate.reenable()
       shared.clicks.withLock { $0.reset() }
       return false
     case .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp,

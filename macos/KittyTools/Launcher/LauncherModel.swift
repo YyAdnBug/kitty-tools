@@ -254,6 +254,8 @@ import UniformTypeIdentifiers
   @ObservationIgnored let files = FileSearch()
   /// 这次文件搜索已经显示过一批：后面的批次到了保持选中项，不跳回第一行
   @ObservationIgnored var shownFileRequest: FileSearch.Request?
+  /// 眼前这些行是哪一次文件搜索的（nil = 不是文件搜索的）。不同于上面那个：重搜、收起再呼出不清
+  @ObservationIgnored var listedFileRequest: FileSearch.Request?
   // 以下由 AppDelegate 接上
   @ObservationIgnored var hidePanel: () -> Void = {}
   /// 第 8 批：呼出启动器前焦点在自家哪个能编辑的文本视图里（便签正文、标题框的字段编辑器）。有就直接粘进去，
@@ -392,7 +394,7 @@ import UniformTypeIdentifiers
       guard let names, names != shortcutNames else { return }
       shortcutNames = names
       shortcutItems = names.map(SystemShortcuts.item)
-      if isShown, !query.isEmpty { search() }
+      if !query.isEmpty { searchAfterLoading() }
     }
   }
 
@@ -427,7 +429,7 @@ import UniformTypeIdentifiers
       $0.map { item.target.hasPrefix($0 + "\n") } ?? false
     }
   }
-  /// 列表结果到之前按了 ↩：到了就执行第一条（打字、收起就作罢）
+  /// 列表脚本 / 文件搜索的结果到之前按了 ↩：到了就执行第一条（打字、收起就作罢）
   @ObservationIgnored var runsWhenListed = false
   static let listDelay = Duration.milliseconds(150)
   /// 列表脚本每跑一次最多等这么久（打字时一直在重跑，慢的不能挂着）
@@ -507,6 +509,8 @@ import UniformTypeIdentifiers
   }
   /// 这次打开露过那一行：这次里一直留着（打字时不忽隐忽现），收起时记下、以后不再出
   @ObservationIgnored var showsSafariHint = false
+  /// 呼出时在主线程外重读书签（文件变了才读；返回换没换上新的）；单测、截图自检里什么都不做
+  @ObservationIgnored var refreshBookmarks: () async -> Bool = { await Bookmarks.refresh() }
   /// 呼出时读 / 重读浏览历史和 Firefox 书签（进程外，读完才返回；返回换没换上新的）；单测、截图自检里什么都不做
   @ObservationIgnored var refreshHistory: () async -> Bool = {
     await BrowserHistory.shared.refresh()
@@ -604,6 +608,7 @@ import UniformTypeIdentifiers
       bookmarkItems = { [] }
       safariStatus = { nil }
       markSafariHinted = {}
+      refreshBookmarks = { false }
       refreshHistory = { false }
       fetchRates = { nil }
       showsFrequent = { true }

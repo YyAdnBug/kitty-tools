@@ -172,6 +172,14 @@ struct SystemCommandsTests {
     model.query = "hide "
     model.execute(try #require(model.results.first))
     #expect(performed.last == .hide(safari.target) && listed == [.quit, .hide])
+    // 同一个 App 开着两份：各一行，动的是选中的那一份（对标排查 scripts-A10）
+    let copies = [41, 42].map {
+      SystemCommands.appItem(name: "备忘录", path: "/A/Notes.app", pid: $0)
+    }
+    #expect(copies[0].id != copies[1].id && copies[1].subtitle == "PID 42")
+    model.commandRequest = SystemCommands.request(for: "quit ")
+    model.runTarget(copies[1], .quit)
+    #expect(performed.last == .quit("/A/Notes.app", pid: 42))
     model.query = "eject "
     #expect(model.groupTitle == "可推出的磁盘" && listed.last == .eject)
   }

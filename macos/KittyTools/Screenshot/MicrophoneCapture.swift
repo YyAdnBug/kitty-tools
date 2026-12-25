@@ -219,8 +219,10 @@ final class MicrophoneCapture {
       finished = true
       finishDeadline?.cancel()
       events.feed.finish()
-      samples?.setSampleBufferDelegate(nil, queue: nil)
+      // 先停会话、再摘委托：反过来的话，已经采到、还在路上的那一块就丢了，按住说话少最后 0.1 秒（对标排查 recording-B1，
+      // 合成音实测 5 句里 2 句丢末字）
       session.stopRunning()
+      samples?.setSampleBufferDelegate(nil, queue: nil)
     }
     onEvent(event)
   }

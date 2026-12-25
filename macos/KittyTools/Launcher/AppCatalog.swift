@@ -1,4 +1,4 @@
-// 启动器的 App 目录：扫各应用程序目录下的 .app（含一层子文件夹）。名字取显示名、文件名、中文本地化名，
+// 启动器的 App 目录：扫各应用程序目录下的 .app（含两层子文件夹）。名字取显示名、文件名、中文本地化名，
 // 中文名再转拼音全拼 + 首字母，让「活动监视器」「huodong」「hdjsq」都能搜到（修旧版只认文件名，§11 #26）；
 // 中文名直接写在主 Info.plist 里的（企业微信）也转（第三轮体检 B2）；在 Mac 上装的 iPhone / iPad App 进里面那层包读中文名
 // （美区小红书叫 rednote，2026-11-10）。
@@ -66,7 +66,8 @@ enum AppCatalog {
         }
       }
     }
-    for directory in directories { visit(directory, depth: 1) }
+    // 两层：厂商目录里再分产品的（/Applications/<厂商>/<产品>/、实用工具里的 Creative Cloud；对标排查 launcher-A6）
+    for directory in directories { visit(directory, depth: 2) }
     extraApps.forEach(add)
     return items + panes()
   }

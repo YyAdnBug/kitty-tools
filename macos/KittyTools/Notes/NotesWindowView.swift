@@ -183,34 +183,47 @@ struct NotesWindowView: View {
     } else {
       // 系统的多选：⌘点按 / ⇧点按 / ⌘A（X6，NotesWindowModel.setListSelection）
       let marked = model.isMarking ? Set(model.markedVisible) : []
-      List(
-        selection: Binding {
-          model.listSelection
-        } set: {
-          model.setListSelection($0)
-        }
-      ) {
-        ForEach(notes) { note in
-          NoteRow(
-            note: note, store: store,
-            isSelected: note.id == selection || marked.contains(note.id)
-          )
-          .tag(note.id)
-          // 系统菜单，不用 .contextMenu：SwiftUI 桥出来的右键菜单不带「颜色」每一项前面的纸色圆点。
-          // 多选时点在勾上的那几条之一上：整批的那几项
-          .overlay {
-            ActionSystemMenu {
-              marked.contains(note.id) ? model.batchItems() : model.rowItems(note)
+      ScrollViewReader { proxy in
+        List(
+          selection: Binding {
+            model.listSelection
+          } set: {
+            model.setListSelection($0)
+          }
+        ) {
+          ForEach(notes) { note in
+            NoteRow(
+              note: note, store: store,
+              isSelected: note.id == selection || marked.contains(note.id)
+            )
+            .tag(note.id)
+            // 系统菜单，不用 .contextMenu：SwiftUI 桥出来的右键菜单不带「颜色」每一项前面的纸色圆点。
+            // 多选时点在勾上的那几条之一上：整批的那几项
+            .overlay {
+              ActionSystemMenu {
+                marked.contains(note.id) ? model.batchItems() : model.rowItems(note)
+              }
             }
           }
+          // 多选时不拖动排序：onMove 只挪得了一行（评审 A6）
+          .onMove(
+            perform: model.canReorder && !model.isMarking ? { model.move(from: $0, to: $1) } : nil)
         }
-        // 多选时不拖动排序：onMove 只挪得了一行（评审 A6）
-        .onMove(
-          perform: model.canReorder && !model.isMarking ? { model.move(from: $0, to: $1) } : nil)
+        // 焦点在列表上时 ⌫ 也是删除（⌘⌫ 由窗口按键码认，NotesWindow.handlesKeyDown）
+        .onDeleteCommand { model.deleteTargets() }
+        .onExitCommand { model.clearMarks() }
+        // 系统的 List 不跟着程序改的选中滚：新建、从边缘那叠「在全部便签里打开」、按最近修改排时改了它（挪到最前）都滚到
+        // 看得见；已经看得见的不动。只是位置变了（同步来了一条插在前面）不滚：人可能正看着别处（对标排查 notes-windows-A3）
+        .onChange(
+          of: [
+            selection,
+            model.sort == .modified
+              ? notes.first { $0.id == selection }.map { "\($0.modifiedAt)" } : nil,
+          ], initial: true
+        ) {
+          if let selection { proxy.scrollTo(selection) }
+        }
       }
-      // 焦点在列表上时 ⌫ 也是删除（⌘⌫ 由窗口按键码认，NotesWindow.handlesKeyDown）
-      .onDeleteCommand { model.deleteTargets() }
-      .onExitCommand { model.clearMarks() }
     }
   }
 

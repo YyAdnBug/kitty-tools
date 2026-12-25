@@ -1,10 +1,11 @@
 // 剪贴板采集：系统没有剪贴板变化通知，只能轮询 changeCount（0.3s），变了才读内容。
 // 读取顺序：隐私标记（跨设备同步过来的不看「临时」「自动生成」，isPrivate）→ 来源（别的设备 / 写入方的来源标记 / 本 App 自己的窗口 /
-// 前台 App）→ 排除的来源 App → 文件 →
+// 前台 App）→ 排除的来源 App → 文件（同时带着正文或图、文件只是陪衬的除外，content）→
 // 文本（总是附带格式）→ 图片。在自家浮层里 ⌘C（翻译原文 / 译文、剪贴板备注等，走 NSText.copy 不经 Paster，
 // 复制那一刻记下 Paster.panelCopyChangeCount）来源记成本 App（没有来源）、不触发复制即译（体检 B20）；
 // 通用剪贴板过来的照常记、也不触发复制即译（第四轮体检 E17）。
 // 启动时直接对齐当前 changeCount，不把启动前就在剪贴板里的内容记一遍。
+// 什么都没读到时先不认账、再看两轮（empties）：有的 App 先清空、过一会儿才写，changeCount 只在清空那一下加（对标排查 clipboard-A3）。
 // 两种暂停互不相干：pause() / resume() 给划词取词用；isUserPaused 是菜单栏「暂停记录剪贴板」（不存盘，重启自动恢复）。
 // 剪贴板这个功能关着（Feature）时 records 是 false：还在跑只为复制即译——过滤照旧（隐私标记、排除的 App、疑似密钥），
 // 只把新文字交给 onText、不入库；复制即译也用不上时 AppDelegate 直接 stop()。
@@ -12,6 +13,7 @@
 // 不看是哪个键），判定是不是连按了两下，随新文字一起交给 onText。
 
 import AppKit
+import UniformTypeIdentifiers
 
 final class ClipboardWatcher {
   /// 不进历史的标记：nspasteboard.org 约定的三种（密码管理器等），加上常见工具自己的（体检 B4）：
@@ -132,18 +134,24 @@ final class ClipboardWatcher {
   /// 粘贴队列看它停下（第七轮体检 N9：不是队列自己写的那一份，就是用户复制了别的、或者从面板粘了别的，下一次 ⌘V 不能冲掉）
   var onChange: ((Int) -> Void)?
   private let store: ClipboardStore
+  private let pasteboard: NSPasteboard
   private var timer: Timer?
-  private var lastChangeCount = NSPasteboard.general.changeCount
+  private var lastChangeCount: Int
   private var isPaused = false
+  /// 同一个 changeCount 上连着几轮什么都没读到
+  private var empties: (changeCount: Int, rounds: Int) = (-1, 0)
 
-  init(store: ClipboardStore) {
+  /// pasteboard：单测换成一块自己起名的
+  init(store: ClipboardStore, pasteboard: NSPasteboard = .general) {
     self.store = store
+    self.pasteboard = pasteboard
+    lastChangeCount = pasteboard.changeCount
   }
 
   /// 开始轮询（已在跑就不动）：先对齐当前 changeCount，停着那段时间里复制的不补记
   func start() {
     guard timer == nil else { return }
-    lastChangeCount = NSPasteboard.general.changeCount
+    lastChangeCount = pasteboard.changeCount
     lastKeyDowns = Self.keyDowns
     timer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.poll() }
@@ -159,11 +167,15 @@ final class ClipboardWatcher {
 
   var isRunning: Bool { timer != nil }
 
-  /// 划词取词期间暂停：那次 ⌘C 和还原都不是用户的复制
-  func pause() { isPaused = true }
+  /// 划词取词期间暂停：那次 ⌘C 和还原都不是用户的复制。停之前先看一眼——刚按完 ⌘C 马上划词，那次复制还没轮到
+  /// （对标排查 clipboard-A5）；只记历史、不触发复制即译：取词还没完就弹出浮窗，会取消原 App 的选区
+  func pause() {
+    if isRunning { poll(translates: false) }
+    isPaused = true
+  }
 
   func resume() {
-    lastChangeCount = NSPasteboard.general.changeCount
+    lastChangeCount = pasteboard.changeCount
     isPaused = false
   }
 
@@ -188,8 +200,33 @@ final class ClipboardWatcher {
     !remote && !(ownWindow && source.name == nil && source.bundleID == nil)
   }
 
-  private func poll() {
-    let pasteboard = NSPasteboard.general
+  /// 剪贴板里同时有文件地址和正文 / 图时，文件是不是只是陪衬（对标排查 clipboard-A2；原来有文件就只记路径，临时文件一清、
+  /// 正文和图就都没了）：
+  /// - 别的设备过来的、带着正文：记正文。另一台 Mac 访达里复制的文件也带着文字，但那段字就是文件名，照旧记文件
+  /// - 只有一个图片文件、又带着图、没有文字（截图工具、聊天软件这么放）：记图。访达复制的文件一定带着文件名那段字；
+  ///   gif 不算，图里只有一帧
+  nonisolated static func prefersContent(
+    files: [URL], text: String?, hasImage: Bool, remote: Bool
+  ) -> Bool {
+    if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      guard remote else { return false }
+      let names = Set(
+        files.flatMap {
+          [$0.lastPathComponent, $0.deletingPathExtension().lastPathComponent, $0.path]
+        })
+      return !text.split(whereSeparator: \.isNewline).allSatisfy {
+        names.contains($0.trimmingCharacters(in: .whitespaces))
+      }
+    }
+    let stills: [UTType] = [.png, .jpeg, .tiff, .heic, .bmp]
+    guard hasImage, files.count == 1,
+      let type = UTType(filenameExtension: files[0].pathExtension)
+    else { return false }
+    return stills.contains(type)
+  }
+
+  /// 看一眼剪贴板换没换。translates：新文字交不交给复制即译（划词取词之前补看的那一次不交）
+  func poll(translates: Bool = true) {
     let changeCount = pasteboard.changeCount
     // 这一轮里按了几个键（不分哪个键；修饰键是 flagsChanged、不算，自动连发不算）：约 20 µs 一次，只在判连按时读
     var presses = 0
@@ -199,14 +236,23 @@ final class ClipboardWatcher {
       lastKeyDowns = keyDowns
     }
     guard !isPaused, changeCount != lastChangeCount else { return }
-    let changes = changeCount - lastChangeCount
+    let previous = lastChangeCount
+    let changes = changeCount - previous
     lastChangeCount = changeCount
-    onChange?(changeCount)
-    guard !isUserPaused, changeCount != Paster.ownChangeCount, let types = pasteboard.types
-    else { return }
+    if empties.changeCount != changeCount {
+      empties = (changeCount, 0)
+      onChange?(changeCount)
+    }
+    guard !isUserPaused, changeCount != Paster.ownChangeCount else { return }
+    /// 什么都没读到：退回上一个计数，下一轮再看；看了三轮还是空的就是真的清空了
+    func nothing() {
+      empties.rounds += 1
+      if empties.rounds < 3 { lastChangeCount = previous }
+    }
+    guard let types = pasteboard.types, !types.isEmpty else { return nothing() }
     // 「忽略下一次复制」在隐私标记之前看：点了它再去密码管理器里复制密码（正是要用它的时候），这一次算用掉；
-    // 别的程序清空剪贴板（没有类型）不算一次复制
-    if skipsNextCopy, !types.isEmpty {
+    // 别的程序清空剪贴板（没有类型）不算一次复制（上面已经回去了）
+    if skipsNextCopy {
       Log.clipboard.info("跳过：忽略下一次复制")
       skipsNextCopy = false
       onSkippedNext?()
@@ -235,16 +281,26 @@ final class ClipboardWatcher {
     var item = ClipItem(kind: .text, sourceName: source.name, sourceBundleID: source.bundleID)
 
     let fileOptions: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
-    if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: fileOptions) as? [URL],
-      !urls.isEmpty
+    let string =
+      Paster.isImageWithAddress(pasteboard) ? nil : pasteboard.string(forType: .string)
+    // 看隐私标记到读出正文这中间又换了内容（来源给得慢时会拖长）：不拿旧的标记放行新的内容，下一轮从头看
+    guard pasteboard.changeCount == changeCount else { return }
+    let urls =
+      pasteboard.readObjects(forClasses: [NSURL.self], options: fileOptions) as? [URL] ?? []
+    // 记成文件的那条；文件只是陪衬、可里面的图存不下时也退回它，不能两头都没记
+    var file = item
+    file.kind = .file
+    file.filePaths = urls.map(\.path)
+    if !urls.isEmpty,
+      !Self.prefersContent(
+        files: urls, text: string, hasImage: types.contains(.png) || types.contains(.tiff),
+        remote: remote)
     {
-      item.kind = .file
-      item.filePaths = urls.map(\.path)
-      if records { store.record(item) }
+      if records { store.record(file) }
       return
     }
 
-    if let text = pasteboard.string(forType: .string) {
+    if let text = string, !text.isEmpty {
       guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
       guard text.utf8.count <= Self.maxTextBytes else {
         // 日志可记：只有大小
@@ -267,7 +323,9 @@ final class ClipboardWatcher {
         item.richType = format.type
         store.record(item, rich: format.rich)
       }
-      if Self.triggersCopyToTranslate(ownWindow: ownWindow, remote: remote, source: source) {
+      if translates,
+        Self.triggersCopyToTranslate(ownWindow: ownWindow, remote: remote, source: source)
+      {
         let twice =
           watchesCopyTwice
           && copyTwice.observe(
@@ -278,14 +336,15 @@ final class ClipboardWatcher {
       return
     }
 
-    guard records else { return }
     for (type, isPNG) in [(NSPasteboard.PasteboardType.png, true), (.tiff, false)] {
       guard let data = pasteboard.data(forType: type) else { continue }
+      guard records else { return }
       item.kind = .image
       let images = store.images
-      Task { [item] in
+      Task { [item, file] in
         guard let info = await images.save(data, isPNG: isPNG, id: item.id) else {
           Log.clipboard.warning("图片没存成（\(data.count >> 10) KB）")
+          guard urls.isEmpty else { return store.record(file) }
           skipped.images += 1
           return
         }
@@ -295,6 +354,11 @@ final class ClipboardWatcher {
       }
       return
     }
+    guard urls.isEmpty else {
+      if records { store.record(file) }
+      return
+    }
+    nothing()
   }
 }
 

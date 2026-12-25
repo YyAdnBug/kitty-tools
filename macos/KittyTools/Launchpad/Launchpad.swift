@@ -136,8 +136,9 @@ final class Launchpad {
     let stored = LaunchpadLayout.stored(in: .standard)
     let plan = LaunchpadLayout.openingPlan(
       stored: stored, apps: layoutApps.map(\.ref), defaults: Self.defaultApps(layoutApps),
-      capacity: capacity)
+      capacity: capacity, recall: recall)
     let layout = plan.layout
+    recall = plan.recall
     var notice: (title: LocalizedStringResource, detail: LocalizedStringResource?, symbol: String)?
     if case .unreadable(let text) = stored {
       // 存过、读不出来：原文另存一份，这次只在内存里用默认排法，**不写盘**（用户第一次改动才写，F27）
@@ -561,7 +562,10 @@ final class Launchpad {
       return
     }
     mergePending = false
-    let updated = model.layout.merged(apps: layoutApps.map(\.ref), capacity: Self.capacity)
+    let merged = model.layout.merged(
+      apps: layoutApps.map(\.ref), capacity: Self.capacity, recall: recall)
+    recall = merged.recall
+    let updated = merged.layout
     guard updated != model.layout else { return }
     model.replace(layout: updated)
     save(updated)
@@ -728,6 +732,19 @@ final class Launchpad {
   /// 存盘；和存着的已经一样就不写（打开一次不重写、也不把「读不出来」的原文顶掉，F27）
   private func save(_ layout: LaunchpadLayout) {
     LaunchpadLayout.save(layout, to: .standard)
+  }
+
+  /// 拿掉过 App 之前的布局（LaunchpadLayout.Recall），和存着的一样就不写
+  private var recall: LaunchpadLayout.Recall? {
+    get {
+      UserDefaults.standard.data(forKey: Prefs.launchpadRecall)
+        .flatMap { try? JSONDecoder().decode(LaunchpadLayout.Recall.self, from: $0) }
+    }
+    set {
+      guard newValue != recall else { return }
+      UserDefaults.standard.set(
+        newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Prefs.launchpadRecall)
+    }
   }
 
   // MARK: 捏合和触发角（R7 / R8）

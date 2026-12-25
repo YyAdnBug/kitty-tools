@@ -209,11 +209,17 @@ struct HoldToTalkTests {
     var started = 0
     var cancelled = 0
     var words = ["你好"]
+    /// 收尾要多久（改错字慢、识别慢）
+    var slow = Duration.zero
 
     func listening() -> HoldToTalk.Listening {
       opened += 1
       return HoldToTalk.Listening(
-        close: { self.closed += 1 }, start: { self.started += 1 }, finish: { self.words },
+        close: { self.closed += 1 }, start: { self.started += 1 },
+        finish: { [words, slow] in
+          try? await Task.sleep(for: slow)
+          return words
+        },
         cancel: { self.cancelled += 1 }, text: { self.words.joined() })
     }
   }
@@ -227,7 +233,7 @@ struct HoldToTalkTests {
   private func make(_ mic: FakeMic, _ pasted: Pasted) -> HoldToTalk {
     let talk = HoldToTalk()
     talk.open = { _, _ in mic.listening() }
-    talk.quiet = { _ in true }
+    talk.quiet = { _, _ in true }
     talk.heldFlags = { Self.rightCommand }
     talk.pointer = { (.zero, 0) }
     talk.blocker = { nil }
@@ -334,7 +340,7 @@ struct HoldToTalkTests {
     }
     // 松开时：按过别的键（被全局热键吃掉、监听收不到的）、鼠标键按着
     for (name, change) in [
-      ("不安静", { (talk: HoldToTalk) in talk.quiet = { _ in false } }),
+      ("不安静", { (talk: HoldToTalk) in talk.quiet = { _, _ in false } }),
       ("鼠标键按着", { (talk: HoldToTalk) in talk.pointer = { (.zero, 1) } }),
     ] {
       let (mic, pasted) = (FakeMic(), Pasted())
@@ -347,6 +353,52 @@ struct HoldToTalkTests {
       #expect(mic.closed == 1, "\(name)")
       #expect(pasted.items.isEmpty, "\(name)")
     }
+  }
+
+  /// 连说两句，先说的那句出字慢：照样先粘先说的（对标排查 recording-A6）
+  @Test func pastesInSpokenOrder() async {
+    let (mic, pasted) = (FakeMic(), Pasted())
+    let talk = make(mic, pasted)
+    (mic.words, mic.slow) = (["一"], .milliseconds(600))
+    talk.flagsChanged(Self.rightCommand, at: now - 1)
+    await eventually { mic.started == 1 }
+    talk.flagsChanged(0, at: now)
+    (mic.words, mic.slow) = (["二"], .zero)
+    talk.flagsChanged(Self.rightCommand, at: now - 1)
+    await eventually { mic.started == 2 }
+    talk.flagsChanged(0, at: now)
+    await eventually { pasted.items.count == 2 }
+    #expect(pasted.items.map(\.0) == ["一", "二"])
+  }
+
+  /// 触控板的惯性还在滚：不作废，之后问系统「上次滚轮多久前」时也不看滚轮；真的滚一下照样作废（对标排查 dictation-A5）
+  @Test func momentumDoesNotBreak() async throws {
+    func scroll(momentum: Int64) throws -> NSEvent {
+      let event = try #require(
+        CGEvent(
+          scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 5, wheel2: 0,
+          wheel3: 0))
+      event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+      event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
+      return try #require(NSEvent(cgEvent: event))
+    }
+    let (mic, pasted) = (FakeMic(), Pasted())
+    let talk = make(mic, pasted)
+    var asked: [Bool] = []
+    talk.quiet = { _, coasting in
+      asked.append(coasting)
+      return true
+    }
+    talk.flagsChanged(Self.rightCommand, at: now - 1)
+    let coasting = try scroll(momentum: 2)
+    #expect(!coasting.momentumPhase.isEmpty)
+    talk.broke(coasting)
+    await eventually { mic.started == 1 }
+    #expect(!asked.isEmpty && asked.allSatisfy { $0 })
+    talk.broke(try scroll(momentum: 0))
+    talk.flagsChanged(0, at: now)
+    try? await Task.sleep(for: .milliseconds(100))
+    #expect(mic.closed == 1 && pasted.items.isEmpty)
   }
 
   /// 松开的事件漏了：看门狗看到键已经松了，按松开算、照常出字

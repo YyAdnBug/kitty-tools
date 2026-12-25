@@ -9,8 +9,8 @@
 //   上的（NoteSyncDisk「刚改过 2 秒内不算数」和「其他电脑上次有改动」按它算）。
 // - **这一轮没拿下来的**（超了每轮的请求数）：镜像里有旧的一版就留着（同步盘慢了一样，合并本来就经得起旧的），没有的放一个
 //   旧式的 iCloud 占位文件（`.名字.icloud`）——NoteSyncDisk 当成「还没下载」：那一版这一轮不算、状态行说还有几个在下载；
-//   有没拿下来的，NoteSyncer 这一轮整个当成没读清楚（不跳过、不清共用图片）。比上限还大的放一个同样大小的空洞文件（不占
-//   地方，读的那层当成太大）。
+//   有没拿下来的，NoteSyncer 这一轮整个当成没读清楚（不跳过、不清共用图片）。拿到的大小和列出来的对不上（服务器用 200 回了
+//   一张错误页、只回了一半）也算没拿下来。比上限还大的放一个同样大小的空洞文件（不占地方，读的那层当成太大）。
 // - **只写自己的**：自己子文件夹里本机改过的（文件号、改动时间、大小和账上记的不一样）PUT，账上有、镜像里没了的 DELETE；
 //   共用 images/ 里镜像有、账上没有的上传（先传成点开头的临时名再 MOVE 成正式的，不覆盖：同名就是同一张），账上有、镜像
 //   里没了的删（NoteSyncFolder.imagePurge 定的）。先后同 NoteSyncDisk.write：便签、墓碑、图片、一类一类的，**device.json
@@ -231,7 +231,7 @@ nonisolated enum NoteSyncServer {
     for (index, want) in wanted.enumerated() {
       let url = mirror.appending(path: want.path)
       guard result.left > 0 else {
-        result.waiting = wanted.count - index
+        result.waiting += wanted.count - index
         for rest in wanted[index...] {
           let url = mirror.appending(path: rest.path)
           if !FileManager.default.fileExists(atPath: url.path) { mark(url) }
@@ -243,13 +243,19 @@ nonisolated enum NoteSyncServer {
         // 列完到拿之间被删了：下一轮再说
         guard let data = try await dav.get(want.path.split(separator: "/").map(String.init))
         else { continue }
+        // 大小对不上：存下来还记上列出来的 ETag 的话，坏的那份再也不会重拿（对标排查 notes-A2）。服务器没给大小（0）的不比
+        guard want.item.size == 0 || data.count == want.item.size else {
+          result.waiting += 1
+          if !FileManager.default.fileExists(atPath: url.path) { mark(url) }
+          continue
+        }
         try save(data, to: url, modified: want.item.modified)
         try? FileManager.default.removeItem(at: placeholder(url))
         ledger.files[want.path] = Entry(
           etag: want.item.etag, modified: want.item.modified, size: data.count, local: local(url))
       } catch let failure as WebDAV.Failure {
         result.failure = failure
-        result.waiting = wanted.count - index
+        result.waiting += wanted.count - index
         break
       } catch {
         // 镜像写不进去（盘满了）：当这一轮没连上一样停，说原因
@@ -401,7 +407,7 @@ nonisolated enum NoteSyncServer {
         case .status, .forbidden, .notFound, .invalid:
           Log.notes.info("WebDAV：服务器不认 MOVE（\(Log.caseName(error))），图片改成直接传")
           try? await dav.delete(temporary)
-        case .offline, .unauthorized, .busy, .full:
+        case .offline, .unauthorized, .busy, .full, .incomplete:
           throw error
         }
       }

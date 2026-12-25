@@ -260,6 +260,71 @@ struct NoteSyncServerTests {
     #expect(b.syncer.status == .idle)
   }
 
+  /// 服务器分页列目录（坚果云一页 750 个）：接着取完，别的电脑后面几页的便签也拿得到，镜像里的不当成没了；下一页的网址只认同一台主机
+  @Test func pagedListingIsReadToTheEnd() async throws {
+    let host = try makeServer()
+    defer { cleanUp(host) }
+    FakeDAV.set(host) { $0.page = 3 }
+    let session = FakeDAV.session()
+    let a = try Mac(host: "a", root: root, session: session)
+    let b = try Mac(host: "b", root: root, session: session)
+    for index in 0..<8 { a.store.create(body: "第 \(index) 条", now: .now) }
+    for mac in [a, b] { #expect(await mac.syncer.enable(server: account(host)) == nil) }
+    await settle([a, b], times: 3)
+    #expect(b.store.notes.count == 8 && b.syncer.status == .idle)
+    #expect(
+      FakeDAV.log(host).contains { $0.hasPrefix("PROPFIND") && $0.hasSuffix("/notes/?from=3") })
+    // 都稳了以后只有列目录：没有因为少列而重传
+    await settle([a, b], times: 2)
+    FakeDAV.clearLog(host)
+    await settle([a, b])
+    #expect(FakeDAV.log(host).allSatisfy { $0.hasPrefix("PROPFIND") })
+
+    let page = try #require(URL(string: "https://dav.example.com/a/"))
+    #expect(WebDAV.nextLink("</b?x=1>; rel=\"prev\", </a/?from=2>; rel=\"next\"") == "/a/?from=2")
+    #expect(WebDAV.nextLink("</a>; rel=prev") == nil && WebDAV.nextLink(nil) == nil)
+    #expect(
+      WebDAV.nextPage("http://dav.example.com:8080/a/?from=2", after: page)?.absoluteString
+        == "https://dav.example.com/a/?from=2")
+    #expect(WebDAV.nextPage("https://evil.example/a/?from=2", after: page) == nil)
+    // 带中文的文件夹：下一页的路径多编码了一层也认得是同一个文件夹
+    let named = try #require(URL(string: "https://dav.example.com/dav/%E5%90%8C%20a/"))
+    for path in ["%E5%90%8C%20a", "%25E5%2590%258C%2520a/"] {
+      #expect(
+        WebDAV.nextPage("https://dav.example.com/dav/\(path)?m=1", after: named)?.absoluteString
+          == "https://dav.example.com/dav/%E5%90%8C%20a/?m=1")
+    }
+  }
+
+  /// 服务器用 200 回了一张错误页：不当成拿好了，算「还在下载」，下一轮再拿（对标排查 notes-A2）
+  @Test func garbledDownloadIsFetchedAgain() async throws {
+    let host = try makeServer()
+    defer { cleanUp(host) }
+    let session = FakeDAV.session()
+    let a = try Mac(host: "a", root: root, session: session)
+    let b = try Mac(host: "b", root: root, session: session)
+    a.store.create(body: "正文", now: .now)
+    #expect(await a.syncer.enable(server: account(host)) == nil)
+    await a.syncer.round()
+    #expect(await b.syncer.enable(server: account(host)) == nil)
+    FakeDAV.set(host) { $0.garbles = true }
+    await b.syncer.round()
+    #expect(b.store.notes.isEmpty && b.syncer.status != .idle)
+    FakeDAV.set(host) { $0.garbles = false }
+    await b.syncer.round()
+    #expect(b.store.notes.map(\.body) == ["正文"] && b.syncer.status == .idle)
+  }
+
+  /// 几台都空闲着连同一个账号，每半小时列目录的次数不超过坚果云免费版的 600（对标排查 misc-A4）
+  @Test func idleRoundsStayUnderTheLimit() {
+    for devices in 1...10 {
+      let rounds = 1800 / NoteSyncer.serverInterval(devices: devices)
+      #expect(Double(devices * (3 + 2 * devices)) * rounds < 600, "\(devices) 台")
+    }
+    #expect(NoteSyncer.serverInterval(devices: 1) == 60)
+    #expect(NoteSyncer.serverInterval(devices: 2) == 60)
+  }
+
   // MARK: 出错
 
   /// 服务器说请求太多：停在「请求太多」，到点之前一轮都不发请求；过了时间、服务器好了接着同步
@@ -688,6 +753,10 @@ nonisolated final class FakeDAV: URLProtocol {
     /// MOVE 一律回这个状态码（前面有反向代理的服务器核对不上 Destination）
     var moveStatus: Int?
     var delay: TimeInterval = 0
+    /// 列目录一页几个（连文件夹自己）：后面的在 Link 响应头给的下一页（?from=N）里
+    var page: Int?
+    /// GET 一律用 200 回一张错误页
+    var garbles = false
   }
 
   private static let hosts = Mutex<[String: Host]>([:])
@@ -737,14 +806,19 @@ nonisolated final class FakeDAV: URLProtocol {
     }
     let method = request.httpMethod ?? "GET"
     let path = Self.relative(url)
-    Self.set(name) { $0.log.append("\(method) \(path ?? "?")") }
+    Self.set(name) {
+      $0.log.append("\(method) \(path ?? "?")\(url.query().map { "?" + $0 } ?? "")")
+    }
     if host.delay > 0 { Thread.sleep(forTimeInterval: host.delay) }
     let (status, headers, body) =
       host.busy
       ? (503, ["Retry-After": "120"], Data())
       : method == "MOVE" && host.moveStatus != nil
         ? (host.moveStatus!, [:], Data())
-        : respond(method, path: path, root: host.root, url: url, password: host.password)
+        : method == "GET" && host.garbles
+          ? (200, ["Content-Type": "text/html"], Data("<html>服务暂时不可用</html>".utf8))
+          : respond(
+            method, path: path, root: host.root, url: url, password: host.password, page: host.page)
     let response = HTTPURLResponse(
       url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -760,9 +834,9 @@ nonisolated final class FakeDAV: URLProtocol {
     return rest.isEmpty ? "/" : rest
   }
 
-  private func respond(_ method: String, path: String?, root: URL, url: URL, password: String)
-    -> (Int, [String: String], Data)
-  {
+  private func respond(
+    _ method: String, path: String?, root: URL, url: URL, password: String, page: Int?
+  ) -> (Int, [String: String], Data) {
     let expected =
       "Basic " + Data("\(Self.user):\(password)".utf8).base64EncodedString()
     guard request.value(forHTTPHeaderField: "Authorization") == expected else {
@@ -783,7 +857,15 @@ nonisolated final class FakeDAV: URLProtocol {
           target.appending(path: $0)
         }
       }
-      return (207, ["Content-Type": "application/xml"], Self.multistatus(entries, root: root))
+      var headers = ["Content-Type": "application/xml"]
+      if let page {
+        let from = url.query()?.split(separator: "=").last.flatMap { Int($0) } ?? 0
+        if from + page < entries.count {
+          headers["Link"] = "<\(url.path())?from=\(from + page)>; rel=\"next\""
+        }
+        entries = Array(entries.dropFirst(from).prefix(page))
+      }
+      return (207, headers, Self.multistatus(entries, root: root))
     case "GET":
       guard exists, !isFolder.boolValue, let data = try? Data(contentsOf: target) else {
         return (404, [:], Data())

@@ -28,7 +28,8 @@ extension AppDelegate {
 
   /// 拦截认出了一次发给别的 App 的 ⌘V（或「粘贴下一条」刚发了 ⌘V）：等目标 App 读完剪贴板再换下一条
   func pasteQueuePasted() {
-    guard var queue = pasteQueue, queue.paste() else { return }
+    // 片段展开刚借走剪贴板、还没放回：这一下粘的是片段，不算队列的
+    guard !Paster.isBorrowing, var queue = pasteQueue, queue.paste() else { return }
     pasteQueue = queue
     let id = queue.id
     Task {
@@ -40,6 +41,7 @@ extension AppDelegate {
   /// 等完了：剪贴板还是队列写的那一份就换下一条；粘完最后一条、被别人换了就停
   private func settlePasteQueue(_ id: UUID) {
     guard var queue = pasteQueue, queue.id == id else { return }
+    Paster.returnBorrowed()
     let changeCount = NSPasteboard.general.changeCount
     queue.adopt(restored: Paster.restored, changeCount: changeCount)
     switch queue.settle(changeCount: changeCount) {
@@ -65,7 +67,8 @@ extension AppDelegate {
     }
     // 上一下还在等目标 App 读：这一下不发 ⌘V（发了粘的还是这一条）
     guard !queue.isSettling else { return }
-    // 用户这期间自己复制了别的：不粘、不换，停
+    // 用户这期间自己复制了别的：不粘、不换，停。片段展开借着的先放回来
+    Paster.returnBorrowed()
     queue.adopt(restored: Paster.restored, changeCount: NSPasteboard.general.changeCount)
     guard NSPasteboard.general.changeCount == queue.written else {
       return stopPasteQueue(.replaced)

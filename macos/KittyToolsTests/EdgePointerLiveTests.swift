@@ -1,8 +1,8 @@
 // 触控板手势第六处事件拦截的实机只读核对（按需，2026-12-13）：默认跳过，命令行 `TEST_RUNNER_KITTY_LIVE_EDGE_POINTER=1` 才跑，
 // 要测试宿主（= Dev 版）有「辅助功能」授权，约 1 秒。**不发合成事件、不碰触控板、不挪指针**：真的建 EdgePointer 的两个拦截，
-// 只读系统的拦截列表（CGGetEventTapList）核对——一直开着的那个里没有鼠标键（mac-overlay-panel §11），接点按的那个平时关着、
-// 开关跟着 settleClicks 走，撤掉以后本进程一个都不剩。开着的那一刻没有接点按的识别器，真的点击原样放过。改了 EdgePointer 的
-// 起停、开关后跑。
+// 只读系统的拦截列表（CGGetEventTapList）核对——两个都平时关着（mac-overlay-panel §11），接点按的开关跟着 settleClicks 走、钉指针的
+// 跟着「手指在不在边上」走，撤掉以后本进程一个都不剩。开着的那一刻没有接点按的识别器、没认出滑动，真的点击和移动原样放过。改了
+// EdgePointer 的起停、开关后跑。
 
 import CoreGraphics
 import Foundation
@@ -35,15 +35,18 @@ struct EdgePointerLiveTests {
         .joined(separator: "、"))
     #expect(taps.count == 2)
     #expect(taps.allSatisfy { !$0.listen })
-    // 开着的里一个鼠标键都没有
-    #expect(taps.filter(\.enabled).allSatisfy { $0.mask & clickMask == 0 })
-    #expect(taps.contains { $0.mask == pinMask && $0.enabled })
+    #expect(taps.contains { $0.mask == pinMask && !$0.enabled })
     #expect(taps.contains { $0.mask == clickMask && !$0.enabled })
 
     pointer.shared.settleClicks { true }
-    #expect(try await Self.clickTap(clickMask, among: added, enabled: true))
+    #expect(try await Self.tap(clickMask, among: added, enabled: true))
     pointer.shared.settleClicks { false }
-    #expect(try await Self.clickTap(clickMask, among: added, enabled: false))
+    #expect(try await Self.tap(clickMask, among: added, enabled: false))
+    // 落在边上、还没认出是滑动：只读指针在哪、不挪
+    pointer.shared.frame(device: 1, phase: .pending)
+    #expect(try await Self.tap(pinMask, among: added, enabled: true))
+    pointer.shared.frame(device: 1, phase: .none)
+    #expect(try await Self.tap(pinMask, among: added, enabled: false))
 
     pointer.apply(pin: false, clicks: false)
     for _ in 0..<40 where pointer.shared.listening.load(ordering: .relaxed) > 0 {
@@ -52,8 +55,8 @@ struct EdgePointerLiveTests {
     #expect(added().isEmpty)
   }
 
-  /// 接点按的那个拦截变成 enabled 了没有（系统的列表可能晚一点跟上，最多等半秒）
-  private static func clickTap(
+  /// 收 mask 的那个拦截变成 enabled 了没有（系统的列表可能晚一点跟上，最多等半秒）
+  private static func tap(
     _ mask: CGEventMask, among taps: () -> [Tap], enabled: Bool
   ) async throws -> Bool {
     for _ in 0..<20 {

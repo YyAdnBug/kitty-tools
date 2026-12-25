@@ -598,8 +598,13 @@ extension NoteTextView {
     if pasteboard.string(forType: Self.noteTextType) != nil { return true }
     if !Self.imageFileURLs(in: pasteboard).isEmpty { return true }
     // 有非空的纯文字：照现在的路走（父类那边本来就可用）
-    if !(pasteboard.string(forType: .string) ?? "").isEmpty { return false }
+    if Self.hasText(in: pasteboard) { return false }
     return Self.firstImageData(in: pasteboard) != nil
+  }
+
+  /// 剪贴板里有没有要当字粘的纯文字（「拷贝图像」顺带的那个网址不算）
+  static func hasText(in pasteboard: NSPasteboard) -> Bool {
+    !(pasteboard.string(forType: .string) ?? "").isEmpty && !Paster.isImageWithAddress(pasteboard)
   }
 
   /// 粘贴 / 拖进：读剪贴板的顺序见 paste(_:)。处理了返回 true
@@ -618,7 +623,7 @@ extension NoteTextView {
       return true
     }
     // ③ 有非空的纯文字：照现在走（粘成链接 / 照常粘贴纯文本）
-    if !(pasteboard.string(forType: .string) ?? "").isEmpty { return false }
+    if Self.hasText(in: pasteboard) { return false }
     // ④ 只有图片数据（截图、浏览器里「拷贝图像」）
     if let data = Self.firstImageData(in: pasteboard) {
       storeAndInsert(data: data, at: selectedRange())
@@ -651,7 +656,7 @@ extension NoteTextView {
       storeAndInsert(files: urls, at: selectedRange())
       return true
     }
-    if !(pboard.string(forType: .string) ?? "").isEmpty { return false }
+    if Self.hasText(in: pboard) { return false }
     if type == .fileURL { return false }
     guard UTType(type.rawValue)?.conforms(to: .image) == true,
       let data = pboard.data(forType: type), !data.isEmpty

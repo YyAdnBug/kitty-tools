@@ -264,7 +264,8 @@ nonisolated enum Recovery {
 
   /// 把出问题的库（连 -wal、-shm）挪进 damaged-…/，名字不变。图片：everything（重新开始）时图片目录和备份目录整个挪进去；
   /// 不是（用备份）时图片留在原地——恢复出来的收藏 / 片段还要用——另拷一份进去：恢复之后启动时的孤儿清理会把普通图片的文件
-  /// 删掉，挪开的坏库里那些条目不能成空壳。拷不成不算失败（记日志）。
+  /// 删掉，挪开的坏库里那些条目不能成空壳。拷不成不算失败（记日志）。截图历史的原图（shots/）两种都整个挪进去：备份里没有截图
+  /// 历史的记录，新库也没有，留在原地就没人认、被启动时的清理删掉（ShotHistory.removeOrphans）。
   /// 只挪不删；没有东西可留就不建文件夹。返回放到了哪（没有是 nil）。
   /// 先挪 -shm、-wal 再挪库：挪到一半出错时，留在原地的不能是「没有库、只剩 -wal」（sqlite 新建空库时会把旁边的 -wal 删掉）。
   /// ponytail: 拷图片靠 APFS 克隆（FileManager.copyItem 实测 300 个文件 600 MB 用 24 ms、多占 0.1 MB）；
@@ -276,7 +277,7 @@ nonisolated enum Recovery {
     let manager = FileManager.default
     let images = directory.appending(path: "images")
     let names =
-      ["-shm", "-wal", ""].map { Backup.databaseName + $0 }
+      ["-shm", "-wal", ""].map { Backup.databaseName + $0 } + ["shots"]
       + (everything
         ? [images.lastPathComponent, Backup.folder(in: directory).lastPathComponent] : [])
     let present = names.filter { manager.fileExists(atPath: directory.appending(path: $0).path) }

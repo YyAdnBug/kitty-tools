@@ -46,6 +46,29 @@ struct ScreenRecorderTests {
 
   /// 清晰度和编码怎么落到输出像素（第二轮体检 R1）：标准按每点 1 像素（Retina 屏上宽高各减半，1x 的屏上和原始一样）；
   /// 等比缩的上限跟着编码走——H.264 4096、HEVC 8192（硬件编码卡的边长）
+  /// 录的那一块和输出一一对上：奇数像素的裁掉一个（对标排查 recording-A3）
+  @Test func oddSourceIsTrimmedToOutput() {
+    func trimmed(_ size: CGSize, _ scale: CGFloat, _ sharpness: ScreenRecorder.Sharpness)
+      -> CGRect
+    {
+      ScreenRecorder.evenSource(
+        CGRect(origin: CGPoint(x: 10, y: 20), size: size), scale: scale, sharpness: sharpness)
+    }
+    #expect(
+      trimmed(CGSize(width: 801, height: 600), 1, .original)
+        == CGRect(x: 10, y: 20, width: 800, height: 600))
+    #expect(trimmed(CGSize(width: 400.5, height: 299.5), 2, .original).size.width == 400)
+    #expect(trimmed(CGSize(width: 401, height: 300), 2, .original).size.width == 401)
+    #expect(trimmed(CGSize(width: 401, height: 300), 2, .standard).size.width == 400)
+    for side in [CGFloat(801), 1023, 640.5] {
+      for scale in [CGFloat(1), 2] {
+        let area = trimmed(CGSize(width: side, height: side), scale, .original)
+        let size = ScreenRecorder.outputSize(points: area.size, scale: scale)
+        #expect(CGFloat(size.width) == (area.width * scale).rounded())
+      }
+    }
+  }
+
   @Test func outputSizeFollowsSharpnessAndCodec() {
     let size = {
       (

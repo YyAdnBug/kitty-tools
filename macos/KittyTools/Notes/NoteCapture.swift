@@ -291,7 +291,7 @@ import os
     let files = NoteTextView.imageFileURLs(in: pasteboard)
     let data = files.isEmpty ? NoteTextView.firstImageData(in: pasteboard) : nil
     guard !files.isEmpty || data != nil else { return false }
-    if files.isEmpty, !(pasteboard.string(forType: .string) ?? "").isEmpty { return false }
+    if files.isEmpty, NoteTextView.hasText(in: pasteboard) { return false }
     guard let imageStore = store.images else {
       NSSound.beep()
       notice = .warning("\(NoteImageStore.Rejection.unreadable.noticeTitle)")

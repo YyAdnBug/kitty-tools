@@ -171,10 +171,13 @@ import Network
     return max(Int((seconds / 60).rounded()), 1)
   }
 
-  /// 该提醒低电量的门槛（纯函数）：没接电源、电量到了 20 / 10 以下、这一轮放电里还没提醒过；两个都到了只说低的那个
+  /// 该提醒低电量的门槛（纯函数）：没接电源、电量到了 20 / 10 以下、这一轮放电里还没提醒过；两个都到了只说低的那个，
+  /// 说过低的就不再补说高的（一开机就是 8%：说完 10% 那一次，电量变成 7% 时又会说一遍「20%」；对标排查 island-A2）
   static func lowBattery(percent: Int, plugged: Bool, warned: Set<Int>) -> Int? {
-    guard !plugged else { return nil }
-    return [10, 20].first { percent <= $0 && !warned.contains($0) }
+    guard !plugged, let threshold = [10, 20].first(where: { percent <= $0 }),
+      !warned.contains(where: { $0 <= threshold })
+    else { return nil }
+    return threshold
   }
 
   /// 内建电池（没有电池的 Mac 是 nil）：接没接电源、电量百分比

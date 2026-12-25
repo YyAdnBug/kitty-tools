@@ -340,21 +340,24 @@ struct DockPreviewTests {
   }
 
   @Test func keyWindowEventLayout() {
-    let event = WindowServer.keyWindowEvent(0x0102_0304)
+    let event = WindowServer.keyWindowEvent(0x0102_0304, down: true, holding: false)
     #expect(event.count == 0x100, "缓冲区比记录多出一截、全清零：系统编码时会读过记录末尾")
     #expect(event[0x04] == 0xf8)
-    #expect(event[0x08] == 0x01, "只发按下：一对按下 + 松开会在目标 App 里点出一次真的点击")
-    let point = event[0x20..<0x30].withUnsafeBytes {
-      (
-        $0.loadUnaligned(fromByteOffset: 0, as: Double.self),
-        $0.loadUnaligned(fromByteOffset: 8, as: Double.self)
-      )
+    #expect(event[0x08] == 0x01)
+    for offset in [0x10, 0x18, 0x20, 0x28] {
+      let value = event[offset..<offset + 8].withUnsafeBytes { $0.loadUnaligned(as: Double.self) }
+      #expect(value == 300_000, "两处坐标都在窗口右下方很远：不填 NaN，不贴着窗口边，也不留 (0, 0)")
     }
-    #expect(point == (300_000, 300_000), "点在窗口右下方很远：不填 NaN，也不贴着窗口边")
     #expect(event[0x3a] == 0x10)
     #expect(Array(event[0x3c..<0x40]) == [0x04, 0x03, 0x02, 0x01])
-    let set: Set<Int> = Set([0x04, 0x08, 0x3a]).union(0x20..<0x30).union(0x3c..<0x40)
+    let set: Set<Int> = Set([0x04, 0x08, 0x3a]).union(0x10..<0x30).union(0x3c..<0x40)
     #expect(event.indices.filter { !set.contains($0) }.allSatisfy { event[$0] == 0 })
+    // 松开那条只差类型；左键正按着时写明还按着
+    var up = event
+    up[0x08] = 0x02
+    #expect(WindowServer.keyWindowEvent(0x0102_0304, down: false, holding: false) == up)
+    up[0xc4] = 1
+    #expect(WindowServer.keyWindowEvent(0x0102_0304, down: false, holding: true) == up)
   }
 
   @Test func placeFromSpaceCounts() {
@@ -376,6 +379,33 @@ struct DockPreviewTests {
       appHidden: false)
     #expect(windows.map(\.id) == [4, 20, 22, 23])
     #expect(windows.first?.title == "一")
+  }
+
+  /// 对标排查 dock-A5–A7：子角色不认识但真是窗口的列；全透明的、浮在最上层又不是主窗口的不列；没标题的用全表里的名字
+  @Test func mergeJudgesOddTransparentAndRaisedWindows() {
+    var steam = ax(1, "Steam", subrole: "AXUnknown")
+    steam.isOddWindow = true
+    var untitled = ax(2, "", subrole: "AXUnknown")
+    untitled.isOddWindow = true
+    let menu = ax(3, "菜单", subrole: "AXUnknown")  // 角色不是窗口
+    var oddRaised = ax(4, "浮着的", subrole: "AXUnknown")
+    oddRaised.isOddWindow = true
+    var pinnedMain = ax(7, "置顶的主窗口")
+    pinnedMain.isMainOrFullScreen = true
+    let windows = DockWindows.merge(
+      ax: [
+        steam, untitled, menu, oddRaised, ax(5, "看不见的"), ax(6, "小条"), pinnedMain, ax(8, ""),
+        ax(9, "全表里没有"),
+      ],
+      server: [
+        server(1, place: .current), server(2, "", place: .current), server(3, place: .current),
+        server(4, layer: 3, place: .current), server(5, alpha: 0, place: .current),
+        server(6, layer: 25, place: .current), server(7, layer: 3, place: .current),
+        server(8, "全表里的名字", place: .current),
+      ],
+      appHidden: false)
+    #expect(windows.map(\.id) == [1, 7, 8, 9])
+    #expect(windows.map(\.title) == ["Steam", "置顶的主窗口", "全表里的名字", "全表里没有"])
   }
 
   @Test func mergeDropsFlatStripsAttachedToATallerWindowElsewhere() {

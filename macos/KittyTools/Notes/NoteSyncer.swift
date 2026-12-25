@@ -49,7 +49,7 @@
 // notesSyncFolder 指着它），服务器网址、用户名在偏好里（syncServer / syncServerUser），密码在钥匙串（passwordKey）。一轮在
 // flush 之后先 pull（NoteSyncServer：服务器上变了的拿进镜像），照常读镜像、合、写镜像，最后 push（本机写进镜像的送上去，
 // 写镜像出了错也照送：写成了的那几个先送上去）；pull 有没拿下来的（超了每轮的请求数），这一轮整个当成没读清楚（不跳过、
-// 不清共用图片）。一分钟一轮（serverInterval：按次数限流的服务器，空闲一轮也要列 3 + 2 × 电脑数次目录）。服务器说请求
+// 不清共用图片）。一分钟一轮，三台起放慢（serverInterval：按次数限流的服务器，空闲一轮也要列 3 + 2 × 电脑数次目录）。服务器说请求
 // 太多就退避（5、10、20、30 分钟，服务器说了等多久至少等它说的），这期间的一轮直接停在「请求太多」；连不上照常停在那一轮、
 // 下一轮再试。**服务器不认密码（401）、不让读写（403）就不再自动重试**（第五轮体检 E1：每一轮都是一两次登录失败，NAS 数够了
 // 会封这台电脑的 IP、连同一个出口的别的设备一起拦）：定时、醒来这些自动的轮停在「密码不对」不发请求，设置里「立即同步」
@@ -116,9 +116,20 @@ import Observation
     }
   }
 
-  /// 一轮隔多久：同步文件夹 20 秒，连服务器 60 秒（文件头）
+  /// 一轮隔多久：同步文件夹 20 秒，连服务器 60 秒、三台起放慢（文件头）
   static let interval: TimeInterval = 20
-  static let serverInterval: TimeInterval = 60
+
+  /// 连服务器时一轮隔多久。几台都空闲着，每台每轮也要列 3 + 2 × 台数次目录；坚果云免费版每 30 分钟 600 次
+  /// （https://help.jianguoyun.com/?p=2064），按合起来不超过 450 次算（对标排查 misc-A4）
+  static func serverInterval(devices: Int) -> TimeInterval {
+    max(60, Double(devices * (3 + 2 * devices)) / 450 * 1800)
+  }
+
+  /// 这会儿一轮隔多久（peers 是别的电脑，另加自己）
+  private var roundInterval: TimeInterval {
+    server == nil ? Self.interval : Self.serverInterval(devices: peers.count + 1)
+  }
+
   /// 多半自己会好的那几种停了多久才在刘海岛说（U1）
   static let quietSpan: TimeInterval = 30 * 60
   /// 服务器的密码在钥匙串里的名字
@@ -484,9 +495,14 @@ import Observation
   func start() {
     guard isEnabled else { return }
     timer?.invalidate()
-    let interval = server == nil ? Self.interval : Self.serverInterval
+    let interval = roundInterval
     let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-      MainActor.assumeIsolated { self?.syncNow() }
+      MainActor.assumeIsolated {
+        guard let self else { return }
+        self.syncNow()
+        // 连服务器的，电脑多了就隔久一点
+        if self.server != nil { self.timer?.fireDate = .now.addingTimeInterval(self.roundInterval) }
+      }
     }
     // 晚几秒没关系（同步盘本来就是几秒到几分钟的延迟）：让系统把这次唤醒和别的计时器并在一起
     timer.tolerance = interval / 4

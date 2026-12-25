@@ -20,6 +20,16 @@ struct BluetoothSnoozeTests {
     #expect(!check(false, true, false, false))
   }
 
+  /// 醒来叫它打开、还没开起来就又睡了：照样再关；接着外接屏、盖子开着的不关，只留着那一笔（对标排查 input-A3）
+  @Test func sleepAgainBeforeItReopens() {
+    let step = BluetoothSnooze.sleepStep
+    #expect(step(true, true, true, false, false) == .turnOff)
+    #expect(step(true, true, true, true, false) == .remember)
+    #expect(step(true, true, false, false, true) == .remember)
+    #expect(step(false, true, true, false, false) == .nothing)
+    #expect(step(false, true, true, false, true) == .turnOff)
+  }
+
   /// 「上次」那一行：没关过 / 还关着 / 关了没记到开 / 同一天只写开的时刻
   @Test func history() {
     let off = Date(timeIntervalSince1970: 1_800_000_000)

@@ -309,7 +309,7 @@ import AppKit
   nonisolated static func clash(in items: [URL]) -> String? {
     var seen = Set<String>()
     return items.first {
-      !seen.insert($0.lastPathComponent.precomposedStringWithCanonicalMapping.lowercased()).inserted
+      !seen.insert(FileMoves.nameKey($0.lastPathComponent)).inserted
     }?.lastPathComponent
   }
 
@@ -403,10 +403,11 @@ import AppKit
 
   /// 压缩用 tar 的参数：按所在的文件夹分组，每组先「-C 文件夹」，再跟「./名字」（./ 开头的名字不会被当成选项，-s 再把它去掉；
   /// S：符号链接指向哪里不改）
-  /// excludes：要跳的确切路径写成的文件（tar -X，见 skipped）；volume：ISO 的卷名（volumeName）。DMG 不走 tar（imageArguments）
+  /// excludes：要跳的确切路径写成的文件（tar -X，见 skipped）；list：「-C 文件夹」「./名字」改从这个文件读（tar -T，见 nameList）；
+  /// volume：ISO 的卷名（volumeName）。DMG 不走 tar（imageArguments）
   nonisolated static func compressArguments(
-    _ items: [URL], format: Format, to archive: URL, excludes: URL? = nil, level: Level = .normal,
-    volume: String = "ISO", password: String? = nil
+    _ items: [URL], format: Format, to archive: URL, excludes: URL? = nil, list: URL? = nil,
+    level: Level = .normal, volume: String = "ISO", password: String? = nil
   ) -> [String] {
     var arguments = ["-c", "-v", "-f", archive.path(percentEncoded: false)]
     let level = format.levels.contains(level) ? level : .normal
@@ -449,6 +450,7 @@ import AppKit
     arguments += ["--no-mac-metadata", "-s", "|^\\./||S"]
     arguments += junk.flatMap { ["--exclude", $0] }
     if let excludes { arguments += ["-X", excludes.path(percentEncoded: false)] }
+    if let list { return arguments + ["-T", list.path(percentEncoded: false)] }
     var folder: String?
     for item in items {
       let parent = (FileMoves.plainPath(item) as NSString).deletingLastPathComponent
@@ -459,6 +461,28 @@ import AppKit
       arguments.append("./" + item.lastPathComponent)
     }
     return arguments
+  }
+
+  /// 要压的几样写成 tar -T 的一份名单（一行一个，「-C」下一行是文件夹）。命令行参数会被 Process 拆开写法（27.3 实测），选中的
+  /// 「한글」打进包里就是拆开的，发给 Windows 散架；名单里是盘上的字节。盘上合着、又拆得开的才用；名字、路径里带换行的写不成
+  /// 一行，照旧走参数。names：各自在盘上的名字
+  nonisolated static func nameList(_ items: [URL], names: [String]) -> String? {
+    guard names.contains(where: FileMoves.isComposed) else { return nil }
+    var lines: [String] = []
+    var folder: String?
+    for (item, name) in zip(items, names) {
+      let parent = (FileMoves.plainPath(item) as NSString).deletingLastPathComponent
+      if parent != folder {
+        lines += ["-C", parent]
+        folder = parent
+      }
+      lines.append("./" + name)
+    }
+    // 回车符 tar 也当换行（自定义图标的那个隐藏文件就叫「Icon\r」，2026-12-25 实测）
+    guard !lines.contains(where: { $0.utf8.contains { $0 == 0x0A || $0 == 0x0D } }) else {
+      return nil
+    }
+    return lines.joined(separator: "\n") + "\n"
   }
 
   /// 解压用 tar 的参数。没有密码也给一个：不给的话碰到加了密的条目，tar 从标准输入问、读到空的也一遍遍问
@@ -500,7 +524,7 @@ import AppKit
     for entry in entries {
       let name = entry.hasSuffix("/") ? String(entry.dropLast()) : entry
       let folder = entry.hasSuffix("/") || parents.contains(name)
-      let key = name.precomposedStringWithCanonicalMapping.lowercased()
+      let key = FileMoves.nameKey(name)
       if let current = occupant[key], current.name != name, !current.folder,
         !lost.contains(current.name)
       {
@@ -516,11 +540,61 @@ import AppKit
     return lost
   }
 
+  /// 包里同一个名字的两种写法（「é」一个字符，或者 e 加一个重音符：Linux 上打的包、两边同步过来的文件夹会有）：Mac 的盘认成
+  /// 同一个，后一个盖掉前一个。tar 报清单时把两种都打成拆开的，看不出来，得看 zip 中央目录里的名字。给回被盖掉的有几个
+  /// （对标排查 plugins-A2）。ponytail: 只数出来照实说、不扔原包，不另存（tar 按名字只取得到其中一个）；tar 包分不清是两种
+  /// 写法还是后来追加的更新，不管
+  nonisolated static func formClashes(_ names: [String]) -> Int {
+    var forms: [String: Set<[UInt8]>] = [:]  // 键按字符串比：本来就不分两种写法
+    for name in names where !name.hasSuffix("/") && !name.utf8.allSatisfy({ $0 < 0x80 }) {
+      let skipped = name.split(separator: "/").contains {
+        $0 == "__MACOSX" || $0 == ".DS_Store" || $0.hasPrefix("._")
+      }
+      if !skipped { forms[name, default: []].insert(Array(name.utf8)) }
+    }
+    return forms.values.reduce(0) { $0 + $1.count - 1 }
+  }
+
+  /// 解好的名字合回原来的写法（对标排查 plugins-A4）：系统 tar 解出来的韩文、日文浊音、法文德文字母一律是拆开的，再发给 Windows
+  /// 就散架。只改 zip 里原本就合着的那些名字；最外面那一层（跟着包的名字起的）看包自己的名字。从里往外改，所在的文件夹改完
+  /// 把写权限、修改时间放回去（包里带的）。返回被另一种写法的同名文件盖掉的有几个（formClashes）
+  @concurrent nonisolated static func recomposeNames(in placed: URL, from archive: URL, gbk: Bool)
+    async -> Int
+  {
+    let entries = ZipNames.isZip(archive) ? ZipNames.entries(of: archive) ?? [] : []
+    let names = entries.map { ZipNames.name(of: $0, charset: gbk ? .gb18030 : .utf8) }
+    let composed = Set(
+      names.flatMap { $0.split(separator: "/").map(String.init) }.filter(FileMoves.isComposed))
+    let root = FileMoves.plainPath(placed)
+    let manager = FileManager.default
+    // 解出来的就是一个替身链接：不顺着它走进别的文件夹
+    if !composed.isEmpty, (try? manager.destinationOfSymbolicLink(atPath: root)) == nil {
+      let inside = manager.enumerator(atPath: root)?.allObjects as? [String] ?? []
+      for path in inside.reversed() {
+        let name = (path as NSString).lastPathComponent
+        guard composed.contains(name), !FileMoves.isComposed(name) else { continue }
+        let item = root + "/" + path
+        let folder = (item as NSString).deletingLastPathComponent
+        guard let old = try? manager.attributesOfItem(atPath: folder),
+          let mode = old[.posixPermissions] as? Int, let modified = old[.modificationDate]
+        else { continue }
+        try? manager.setAttributes([.posixPermissions: mode | 0o200], ofItemAtPath: folder)
+        FileMoves.recompose(item)
+        try? manager.setAttributes(
+          [.posixPermissions: mode, .modificationDate: modified], ofItemAtPath: folder)
+      }
+    }
+    if !composed.isEmpty || FileMoves.nameOnDisk(archive).map(FileMoves.isComposed) == true {
+      FileMoves.recompose(root)
+    }
+    return formClashes(names)
+  }
+
   /// 被顶掉的几个分成几轮：同一轮里没有两个对得上，也没有一个在另一个「里面」（丢的文件 a 和丢的 A/b 一起解，
   /// A/b 会因为 a 是文件建不了文件夹，评审实测）。一般只有一轮
   nonisolated static func rounds(_ lost: [String]) -> [[String]] {
     var rounds: [[String]] = []
-    let key = { (entry: String) in entry.precomposedStringWithCanonicalMapping.lowercased() }
+    let key = { (entry: String) in FileMoves.nameKey(entry) }
     let clash = { (a: String, b: String) in a == b || a.hasPrefix(b + "/") || b.hasPrefix(a + "/") }
     for entry in lost {
       let mine = key(entry)
@@ -741,9 +815,23 @@ import AppKit
       excluded.isEmpty
       ? nil
       : FileManager.default.temporaryDirectory.appending(path: "kitty-skip-\(UUID().uuidString)")
+    // 名字照盘上的写法交给 tar（见 nameList）；跳过的那几条开头也得是同一种写法，tar 按字节比
+    let roots =
+      package || image ? [] : items.map { FileMoves.nameOnDisk($0) ?? $0.lastPathComponent }
+    let list = nameList(items, names: roots).map { text in
+      let url = FileManager.default.temporaryDirectory.appending(
+        path: "kitty-names-\(UUID().uuidString)")
+      try? Data(text.utf8).write(to: url)
+      return url
+    }
+    defer { if let list { try? FileManager.default.removeItem(at: list) } }
     if let excludes {
-      try? Data(excluded.map { escapedForTar($0.relative) + "\n" }.joined().utf8).write(
-        to: excludes)
+      let lines = excluded.map { path in
+        guard list != nil, let root = roots.first(where: { path.relative.hasPrefix("./\($0)/") })
+        else { return escapedForTar(path.relative) + "\n" }
+        return escapedForTar("./\(root)/" + path.relative.dropFirst(root.count + 3)) + "\n"
+      }
+      try? Data(lines.joined().utf8).write(to: excludes)
     }
     defer { if let excludes { try? FileManager.default.removeItem(at: excludes) } }
     let total = await ByteMeter.sizes(of: items).reduce(0, +)
@@ -783,8 +871,8 @@ import AppKit
         try? await Subprocess.run(
           "/usr/bin/tar",
           compressArguments(
-            items, format: format, to: temporary, excludes: excludes, level: level, volume: volume,
-            password: password),
+            items, format: format, to: temporary, excludes: excludes, list: list, level: level,
+            volume: volume, password: password),
           captures: true,
           environment: ByteMeter.utf8Environment, quality: .userInitiated, stopsOnCancel: true,
           watch: watch)
@@ -801,6 +889,9 @@ import AppKit
       failure = .failed(String(localized: "有文件太大，这种格式放不下"))
     } else if let placed = FileMoves.land(output, at: archive) {
       if image { await FileMoves.discard(temporary) } else { FileMoves.release(temporary) }
+      // 包的名字跟着原件起：原件的名字是合着的，它也合着（FileMoves.recompose）
+      FileMoves.recompose(
+        FileMoves.plainPath(placed), like: items.first.flatMap(FileMoves.nameOnDisk))
       return .done(placed)
     } else {
       failure = .failed(String(localized: "没能放到旁边"))
@@ -1178,6 +1269,7 @@ import AppKit
       failure = .failed(String(localized: "系统的工具没能运行"))
     } else if let placed = settle(work, stem: stem(of: archive), in: parent) {
       FileMoves.release(work)
+      unsaved += await recomposeNames(in: placed, from: archive, gbk: gbk)
       return .done(placed, renamed: renamed, unsaved: unsaved)
     } else {
       failure = .failed(String(localized: "没能放到压缩包旁边"))
@@ -1668,9 +1760,9 @@ import AppKit
         }
       }
       if unsaved > 0 {
-        // 只差大小写、没能另存的：照实说（盘上只留下了一个）
+        // 只差大小写、或者同一个名字两种写法，没能另存的：照实说（盘上只留下了一个）
         island?.show(
-          "已解压「\(url.lastPathComponent)」", detail: "有 \(unsaved) 个文件和别的只差大小写，这块盘上只留下了一个",
+          "已解压「\(url.lastPathComponent)」", detail: "有 \(unsaved) 个文件在这块盘上和别的重名，只留下了一个",
           tone: .warning, actions: [reveal] + (putBack.map { [$0] } ?? []))
       } else if renamed.isEmpty, let putBack {
         island?.show(

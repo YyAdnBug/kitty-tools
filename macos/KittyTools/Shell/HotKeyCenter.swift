@@ -173,7 +173,22 @@ struct HotKey: Codable, Hashable {
 
   private var keyName: String {
     if let name = Self.specialKeys[Int(keyCode)] ?? Self.functionKeys[Int(keyCode)] { return name }
-    return Self.character(for: UInt16(keyCode))?.uppercased() ?? "#\(keyCode)"
+    return Self.currentLayout().flatMap {
+      Self.printedKey(UInt16(keyCode), command: modifiers & UInt32(cmdKey) != 0, in: $0)
+    } ?? "#\(keyCode)"
+  }
+
+  /// 键帽上写的字（纯函数，对标排查 plugins-A3）：组合里有 ⌘ 的先取按着 ⌘ 的那一层（Dvorak - QWERTY ⌘、越南语数字行这类布局
+  /// 按着 ⌘ 是另一个字），那一层没有的再取平时那层；取出来是控制字符的不算。大写会变长的（ß → SS）用原字
+  nonisolated static func printedKey(_ keyCode: UInt16, command: Bool, in layout: Data) -> String? {
+    let layers = command ? [UInt32(cmdKey), 0] : [0]
+    return layers.firstNonNil { layer in
+      guard let text = character(for: keyCode, modifiers: layer, in: layout),
+        !text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
+      else { return nil }
+      let upper = text.uppercased()
+      return upper.count == text.count ? upper : text
+    }
   }
 
   /// 当前键盘布局下这个键打出的字符（中文输入法下用它背后的 ASCII 布局）。modifiers：同时按着的 Carbon 修饰键位
@@ -226,6 +241,8 @@ struct HotKey: Codable, Hashable {
     kVK_Home: "↖", kVK_End: "↘", kVK_PageUp: "⇞", kVK_PageDown: "⇟",
     // 小键盘的 Enter / Clear 按布局取出来是控制字符（画不出来）
     kVK_ANSI_KeypadEnter: "⌤", kVK_ANSI_KeypadClear: "⌧",
+    // 同上：PC 键盘的 Insert（老苹果键盘的 Help）、菜单键（110），日文键盘空格两边的英数、かな（照键帽上印的写，不翻）
+    kVK_Help: "Insert", 110: "☰", kVK_JIS_Eisu: "英数", kVK_JIS_Kana: "かな",
   ]
 
   nonisolated static let functionKeys: [Int: String] = [

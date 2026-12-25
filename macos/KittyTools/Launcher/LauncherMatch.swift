@@ -9,8 +9,9 @@
 import Foundation
 
 nonisolated enum LauncherMatch {
+  /// 先合成再折叠：韩文、日文假名有「合成」「拆开」两种写法，字一样、字节不一样（对标排查 launcher-A5；Search.fold 同样）
   static func fold(_ text: String) -> String {
-    text.folding(options: Search.options, locale: nil)
+    text.precomposedStringWithCanonicalMapping.folding(options: Search.options, locale: nil)
   }
 
   /// 折叠过的字里有没有这一段：按 UTF-8 字节找（memmem）。两边都过同一个 fold，字一样字节就一样，结果和 Foundation 的

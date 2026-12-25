@@ -70,14 +70,54 @@ nonisolated enum HTTP {
     return request
   }
 
-  /// 一次性请求，返回解析好的 JSON
-  static func send(_ request: URLRequest) async throws -> [String: Any] {
+  /// 一次性请求，返回解析好的 JSON。failure：这家自己的错误写法，先于状态码认
+  static func send(
+    _ request: URLRequest, failure: ([String: Any]) -> TranslateError? = { _ in nil }
+  ) async throws -> [String: Any] {
     let (data, response) = try await perform {
       try await session(for: request.url!).data(for: request)
     }
-    let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-    try check(response, object)
+    let json = try? JSONSerialization.jsonObject(with: data)
+    let object = json as? [String: Any] ?? [:]
+    if let error = failure(object) { throw error }
+    try check(response, json)
     return object
+  }
+
+  /// 按字节切行：只认 \n（行尾的 \r 去掉）。`AsyncBytes.lines` 把 U+2028、U+2029、U+0085 也当换行，译文里带着它们时
+  /// 那一条 JSON 会被切成两半、解不开就丢了一截（对标排查 translate-B7）
+  struct Lines {
+    private var line: [UInt8] = []
+
+    /// 凑齐一行时给出来
+    mutating func append(_ byte: UInt8) -> String? {
+      guard byte == UInt8(ascii: "\n") else {
+        line.append(byte)
+        return nil
+      }
+      return rest()
+    }
+
+    /// 最后没有换行的那半行
+    mutating func rest() -> String {
+      defer { line.removeAll(keepingCapacity: true) }
+      if line.last == UInt8(ascii: "\r") { line.removeLast() }
+      return String(decoding: line, as: UTF8.self)
+    }
+  }
+
+  /// 整条流一行 `data:` 都没有时回来的是什么（对标排查 translate-A4）：错误就照它说的报；网关不理 stream、整个回了一份 JSON
+  /// 就把它当一段交出去；网页说地址不对。不看响应的类型：有的网关类型写成 JSON、正文照样是 `data:` 流
+  static func whole(_ body: String) throws -> String? {
+    let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+    if text.hasPrefix("<") {
+      throw TranslateError.config(String(localized: "这个地址回的是网页，不是翻译结果：检查服务地址"))
+    }
+    guard let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) else { return nil }
+    if let said = message(in: json, failed: (json as? [String: Any])?["choices"] == nil) {
+      throw TranslateError(message: said, serverMessage: said)
+    }
+    return text
   }
 
   /// SSE：逐行给出 `data:` 之后的内容（遇到 [DONE] 结束）
@@ -87,18 +127,37 @@ nonisolated enum HTTP {
     }
     if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
       var body = Data()
-      for try await byte in bytes.prefix(64 * 1024) { body.append(byte) }
-      try check(response, (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:])
+      for try await byte in bytes.prefix(maxWhole) { body.append(byte) }
+      try check(response, try? JSONSerialization.jsonObject(with: body))
     }
     return AsyncThrowingStream { continuation in
       let task = Task {
         do {
-          for try await line in bytes.lines {
-            guard line.hasPrefix("data:") else { continue }
+          var lines = Lines()
+          var other = ""  // 还没见过 data: 时攒着的别的行
+          var isStream = false
+          /// 返回 false：到 [DONE] 了
+          func take(_ line: String) -> Bool {
+            guard line.hasPrefix("data:") else {
+              if !isStream, other.utf8.count < maxWhole { other += line + "\n" }
+              return true
+            }
+            isStream = true
             let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
-            if payload == "[DONE]" { break }
+            if payload == "[DONE]" { return false }
             continuation.yield(payload)
+            return true
           }
+          var ended = false
+          for try await byte in bytes {
+            guard let line = lines.append(byte) else { continue }
+            if !take(line) {
+              ended = true
+              break
+            }
+          }
+          if !ended { _ = take(lines.rest()) }
+          if !isStream, let payload = try whole(other) { continuation.yield(payload) }
           continuation.finish()
         } catch {
           continuation.finish(throwing: userFacing(error))
@@ -108,25 +167,38 @@ nonisolated enum HTTP {
     }
   }
 
+  /// 不是流的回应最多看这么多
+  private static let maxWhole = 1 << 20
+
   /// 2xx 也可能在 JSON 里带 error 字段
-  static func check(_ response: URLResponse, _ object: [String: Any]) throws {
+  static func check(_ response: URLResponse, _ json: Any?) throws {
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-    let serverMessage = message(in: object)
-    guard (200..<300).contains(status), serverMessage == nil else {
+    let succeeded = (200..<300).contains(status)
+    let serverMessage = message(in: json, failed: !succeeded)
+    guard succeeded, serverMessage == nil else {
       throw TranslateError(
         message: describe(status: status, serverMessage: serverMessage), status: status,
         kind: [401, 403, 404].contains(status) ? .config : .service, serverMessage: serverMessage)
     }
   }
 
-  /// 错误 JSON 里的说明：error.message → 字符串 error → 顶层 message
-  static func message(in object: [String: Any]) -> String? {
+  /// 错误 JSON 里的说明：error.message → 字符串 error → 顶层 message；最外层是数组的（Gemini 的兼容接口）看第一个。
+  /// failed：已经知道这一次没成（状态码不对、流里一行都没有），另认没有 error 的几种写法：DeepL、硅基流动的顶层 message，
+  /// FastAPI 的 detail（一句话，或者一串 {msg}）。成了的只认 error，免得把正常内容里的 message 当错误
+  static func message(in json: Any?, failed: Bool = false) -> String? {
+    if let list = json as? [Any] { return message(in: list.first, failed: failed) }
+    guard let object = json as? [String: Any] else { return nil }
     if let error = object["error"] as? [String: Any], let message = error["message"] as? String {
       return message
     }
     if let error = object["error"] as? String, !error.isEmpty { return error }
     if object["error"] != nil, let message = object["message"] as? String { return message }
-    return nil
+    guard failed else { return nil }
+    for key in ["message", "detail", "msg"] {
+      if let said = object[key] as? String, !said.isEmpty { return said }
+    }
+    let details = (object["detail"] as? [[String: Any]] ?? []).compactMap { $0["msg"] as? String }
+    return details.isEmpty ? nil : details.joined(separator: "; ")
   }
 
   private static func describe(status: Int, serverMessage: String?) -> String {
@@ -135,6 +207,7 @@ nonisolated enum HTTP {
       case 401, 403: String(localized: "密钥无效或没有权限")
       case 404: String(localized: "服务地址或模型不存在")
       case 429: String(localized: "请求太频繁或额度已用完")
+      case 456: String(localized: "额度已用完")  // DeepL
       // 状态码不是数量：插成字符串，免得加千分位
       case 500...: String(localized: "服务暂时不可用（\(String(status))）")
       default: String(localized: "请求失败（\(String(status))）")

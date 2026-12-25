@@ -2169,6 +2169,16 @@
         }
       }
     },
+    "%lld 条不比现在的新，没动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld not newer, left as is"
+          }
+        }
+      }
+    },
     "%lld 条会删掉，收藏和片段保留；清空后不能撤销" : {
       "localizations" : {
         "en" : {
@@ -2209,6 +2219,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld 条写着以后的时间，没动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld dated in the future, left as is"
           }
         }
       }
@@ -2285,6 +2305,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld unchanged"
+          }
+        }
+      }
+    },
+    "%lld 条在「最近删除」里，没动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld in Recently Deleted, left as is"
           }
         }
       }
@@ -13974,6 +14004,16 @@
         }
       }
     },
+    "「辅助功能」授权被关掉了，键盘鼠标拦不住" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibility access was turned off, so the keyboard and mouse can’t be blocked"
+          }
+        }
+      }
+    },
     "一个 App" : {
       "localizations" : {
         "en" : {
@@ -21779,12 +21819,12 @@
         }
       }
     },
-    "勾上的几类在几台电脑之间保持一样，取消一类只是不再同步它。每台电脑只往自己的那份里写、读所有电脑的，改动一般几十秒到几分钟传过去（看同步盘多快；连服务器时大约一分钟一轮）。两台都改了同一条时，后改的留下（便签的另一版放进「最近删除」）；别处删掉的片段、收藏和生词，这台 Mac 上只是不再收藏；一轮要删的太多会先停下来问。停止同步后，文件夹里的东西留着，这台 Mac 上的也不动。" : {
+    "勾上的几类在几台电脑之间保持一样，取消一类只是不再同步它。每台电脑只往自己的那份里写、读所有电脑的，改动一般几十秒到几分钟传过去（看同步盘多快；连服务器时大约一分钟一轮，三台起慢一些）。两台都改了同一条时，后改的留下（便签的另一版放进「最近删除」）；别处删掉的片段、收藏和生词，这台 Mac 上只是不再收藏；一轮要删的太多会先停下来问。停止同步后，文件夹里的东西留着，这台 Mac 上的也不动。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The selected categories stay the same across your computers; deselecting one just stops syncing it. Each computer writes only to its own part and reads everyone’s; changes usually arrive within seconds to a few minutes (depending on the sync service; about once a minute with a server). When two computers change the same item, the later change wins (the other version of a note goes to Recently Deleted); snippets, favorites, and words deleted elsewhere are just no longer favorites on this Mac; if a round would delete too much, syncing pauses to ask first. After you stop syncing, the folder’s contents stay, and nothing on this Mac changes."
+            "value" : "The selected categories stay the same across your computers; deselecting one just stops syncing it. Each computer writes only to its own part and reads everyone’s; changes usually arrive within seconds to a few minutes (depending on the sync service; about once a minute with a server, less often with three or more computers). When two computers change the same item, the later change wins (the other version of a note goes to Recently Deleted); snippets, favorites, and words deleted elsewhere are just no longer favorites on this Mac; if a round would delete too much, syncing pauses to ask first. After you stop syncing, the folder’s contents stay, and nothing on this Mac changes."
           }
         }
       }
@@ -26229,6 +26269,16 @@
         }
       }
     },
+    "在 系统设置 › %@ › 日历 里打开 Kitty Tools" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Kitty Tools in System Settings › %@ › Calendars"
+          }
+        }
+      }
+    },
     "在 系统设置 › %@ › 自动化 里打开" : {
       "localizations" : {
         "en" : {
@@ -26245,16 +26295,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Download them in System Settings › General › Language & Region › Translation Languages"
-          }
-        }
-      }
-    },
-    "在 系统设置 › 隐私与安全性 › 日历 里打开 Kitty Tools" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn on Kitty Tools in System Settings › Privacy & Security › Calendars"
           }
         }
       }
@@ -26507,16 +26547,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sync between computers"
-          }
-        }
-      }
-    },
-    "在列表里点 +，选中 Kitty Tools" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Click + in the list and choose Kitty Tools"
           }
         }
       }
@@ -42725,6 +42755,16 @@
         }
       }
     },
+    "文件太多，服务器没有全部列出来，先不同步" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many files: the server didn’t list them all, so syncing is on hold"
+          }
+        }
+      }
+    },
     "文件太大，服务器不收" : {
       "localizations" : {
         "en" : {
@@ -43011,6 +43051,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The transcript is sent to “%@”; the recording isn’t uploaded"
+          }
+        }
+      }
+    },
+    "文字稿只到 %@，后面的没转出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The transcript stops at %@; the rest wasn’t transcribed"
           }
         }
       }
@@ -45191,7 +45241,7 @@
         }
       }
     },
-    "有 %lld 个文件和别的只差大小写，这块盘上只留下了一个" : {
+    "有 %lld 个文件在这块盘上和别的重名，只留下了一个" : {
       "localizations" : {
         "en" : {
           "variations" : {
@@ -45199,13 +45249,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld file differed from another only in letter case; this disk could keep only one of them"
+                  "value" : "%lld file had the same name as another on this disk; only one of them was kept"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld files differed from others only in letter case; this disk could keep only one of each"
+                  "value" : "%lld files had the same names as others on this disk; only one of each was kept"
                 }
               }
             }
@@ -56232,6 +56282,16 @@
         }
       }
     },
+    "系统设置 › %@ › 完全磁盘访问权限，点 +，选中 Kitty Tools" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Settings › %@ › Full Disk Access: click +, then choose Kitty Tools"
+          }
+        }
+      }
+    },
     "系统设置 › 触控板 › 更多手势 里的「App」或「显示桌面」开着时（两行共用系统的这一个捏合手势），捏合交给系统，启动台不响应；两行都关掉之后马上由 Kitty 自己读触控板来认。" : {
       "localizations" : {
         "en" : {
@@ -59859,6 +59919,16 @@
         }
       }
     },
+    "识别中途断了，粘的字可能不全" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognition stopped midway, so the pasted text may be incomplete"
+          }
+        }
+      }
+    },
     "识别二维码" : {
       "localizations" : {
         "en" : {
@@ -59895,6 +59965,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recognized Text"
+          }
+        }
+      }
+    },
+    "识别器没有动静了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The recognizer stopped responding"
           }
         }
       }
@@ -62486,6 +62566,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This archive is password-protected; only zip and dmg passwords are supported here"
+          }
+        }
+      }
+    },
+    "这个地址回的是网页，不是翻译结果：检查服务地址" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This address returned a web page, not a translation. Check the service address"
           }
         }
       }
@@ -66592,6 +66682,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Color"
+          }
+        }
+      }
+    },
+    "额度已用完" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The quota is used up"
           }
         }
       }

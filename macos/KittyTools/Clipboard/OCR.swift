@@ -501,7 +501,9 @@ nonisolated enum OCR {
   /// 纯文本的「把同一段里的换行接起来」（翻译前的预处理）：空行分段（段间换成 paragraphSeparator），
   /// 段内的行按 joinLine 接起来。纯函数，配单测
   static func joiningLines(_ text: String, paragraphSeparator: String = "\n") -> String {
-    text.split(separator: /\n[ \t\r]*\n\s*/)
+    // 先统一换行：Swift 的正则把 \r\n 当一个字，认不出 \r\n\r\n、\r\r 是空行，几段会并成一段（对标排查 translate-A7）
+    text.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
+      .split(separator: /\n[ \t]*\n\s*/)
       .map { joinLine($0.split(whereSeparator: \.isNewline)) }
       .filter { !$0.isEmpty }
       .joined(separator: paragraphSeparator)

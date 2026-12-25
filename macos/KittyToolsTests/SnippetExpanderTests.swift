@@ -8,6 +8,14 @@ import Testing
 
 @testable import KittyTools
 
+/// 开着输入法时，「字母 + 符号」的关键词要先核对屏幕上的字（对标排查 clipboard-A4）
+struct SnippetCommitTests {
+  @Test func lettersThenSymbolNeedChecking() {
+    #expect(SnippetExpander.mayCommitEarly("cap/") && SnippetExpander.mayCommitEarly(":mail:"))
+    #expect(!SnippetExpander.mayCommitEarly(";sig") && !SnippetExpander.mayCommitEarly(";;"))
+  }
+}
+
 struct SnippetExpanderTests {
   private func type(_ text: String, into buffer: inout KeyBuffer, keywords: Set<String>) -> [String]
   {

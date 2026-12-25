@@ -2,10 +2,12 @@
 // 链接、粗体、斜体、删除线、行内代码、标题、列表、代码块留着。只在设置里的 Markdown 开着、光标不在代码块里时这么粘
 // （NoteTextView.paste）；转出来和纯文本一样（没有任何格式）就照旧粘纯文本。⌥⇧⌘V「粘贴为纯文本」总是粘纯文本。
 // 转换是纯函数（markdown(from:)，配单测）：按段落走，标题看整段字号比正文大多少（HTML 的 h1–h3 进来是放大的粗体），
-// 列表看段落样式里的 NSTextList（系统把列表符号「\t•\t」写进了字里，去掉、换成「- 」/「1. 」，嵌套的每层缩两格），
+// 列表看段落样式里的 NSTextList（系统把列表符号「\t•\t」写进了字里，去掉、换成「- 」/「1. 」「2. 」…——每层自己数，从那个
+// 列表的起始编号起，字母、罗马数字的也写成数字；嵌套的每层缩两格），
 // 整段都是等宽字体的连着几段包成代码块，行内按「粗 / 斜 / 删除线 / 等宽 / 链接」把一样的连成一段再包标记（标记里不夹首尾空白）。
 // 评审之后（2026-11-18）：只有一行的等宽字是行内代码（不出围栏）、几行等宽字中间的空行留在块里；不间断空格、全角空格不吞；
-// <br> 进来的 U+2028 / U+2029 换成换行；一个标记都没转出来就当没有格式（照常粘纯文本，不悄悄改空行）；HTML 先去掉
+// <br> 进来的 U+2028 / U+2029 换成换行（一段粗体里有它时，两边各包一次标记：标记不跨行）；一个标记都没转出来就当没有格式
+// （照常粘纯文本，不悄悄改空行）；HTML 先去掉
 // img / link / script / style / iframe 这类会去外面取东西的标签再交给系统解析；链接地址里的括号、空格转义。
 // ponytail: 字里本来就有的 * _ ` [ 不转义（便签的 Markdown 不认反斜杠转义以外的写法，转了反而多出反斜杠）——碰巧凑成标记的会变样；
 // 表格、引用、图片不转（表格按系统给的制表符原样，图片的占位字符去掉）；整段放大的引言（pull quote）会被当成标题；一个链接里一半粗体
@@ -65,6 +67,8 @@ enum NoteRichPaste {
     let string = text.string as NSString
     let body = bodySize(of: text)
     var lines: [Line] = []
+    // 正数着的几层列表：哪个列表、数到几。回到外面一层接着数，里面的换一个列表从头数
+    var counters: [(list: NSTextList, number: Int)] = []
     var location = 0
     while location < string.length {
       var end = 0
@@ -82,13 +86,18 @@ enum NoteRichPaste {
         lines.append(.blank)
         continue
       }
-      // 整段等宽：代码（原样，不加行内标记；一行的是行内代码、几行连着的是代码块，见下面）
-      if range.length > 0, isMonospaced(text, in: range) {
+      // 整段等宽：代码（原样，不加行内标记；一行的是行内代码、几行连着的是代码块，见下面）。列表里整项是代码的那一项照样是一项
+      let isItem = style?.textLists.isEmpty == false && dropListMarker(range, in: string) != range
+      if range.length > 0, !isItem, isMonospaced(text, in: range) {
         lines.append(.code(raw))
         continue
       }
       if let lists = style?.textLists, let list = lists.last {
-        let marker = list.markerFormat.rawValue.contains("decimal") ? "1. " : "- "
+        let kept = zip(counters, lists).prefix { $0.list === $1 }.count
+        counters.removeSubrange(kept...)
+        counters += lists[kept...].map { ($0, $0.startingItemNumber - 1) }
+        counters[lists.count - 1].number += 1
+        let marker = list.isOrdered ? "\(max(counters[lists.count - 1].number, 0)). " : "- "
         let indent = String(repeating: "  ", count: max(0, lists.count - 1))
         let content = inline(text, in: dropListMarker(range, in: string), heading: false)
         lines.append(.text(indent + marker + content.text, marked: true))
@@ -257,23 +266,23 @@ enum NoteRichPaste {
       }
     }
     var marked = false
-    let text = runs.map { run in
+    func wrap(_ piece: String, _ look: Look) -> String {
       // 标记包住中间的字，首尾的空白留在外面（`** 粗 **` 不算粗体）；不间断空格、全角空格同样留着（评审 B4）
-      let isSpace: (Character) -> Bool = { $0.isWhitespace && !$0.isNewline }
-      let lead = String(run.text.prefix(while: isSpace))
-      let rest = run.text.dropFirst(lead.count)
+      let isSpace: (Character) -> Bool = { $0.isWhitespace }
+      let lead = String(piece.prefix(while: isSpace))
+      let rest = piece.dropFirst(lead.count)
       let trail = String(rest.reversed().prefix(while: isSpace).reversed())
       let core = String(rest.dropLast(trail.count))
-      guard !core.isEmpty else { return run.text }
+      guard !core.isEmpty else { return piece }
       var wrapped = core
-      if run.look.code {
+      if look.code {
         wrapped = inlineCode(wrapped)
       } else {
-        if run.look.strike { wrapped = "~~" + wrapped + "~~" }
-        if run.look.italic { wrapped = "*" + wrapped + "*" }
-        if run.look.bold { wrapped = "**" + wrapped + "**" }
+        if look.strike { wrapped = "~~" + wrapped + "~~" }
+        if look.italic { wrapped = "*" + wrapped + "*" }
+        if look.bold { wrapped = "**" + wrapped + "**" }
       }
-      if let link = run.look.link, let url = URL(string: link), url.scheme != nil {
+      if let link = look.link, let url = URL(string: link), url.scheme != nil {
         // 地址里的括号、空白转义：不然 `)` 把链接截断
         let address = link.replacingOccurrences(of: "(", with: "%28")
           .replacingOccurrences(of: ")", with: "%29")
@@ -282,6 +291,10 @@ enum NoteRichPaste {
       }
       if wrapped != core { marked = true }
       return lead + wrapped + trail
+    }
+    let text = runs.map { run in
+      run.text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        .map { wrap(String($0), run.look) }.joined(separator: "\n")
     }.joined()
     return (text, marked)
   }

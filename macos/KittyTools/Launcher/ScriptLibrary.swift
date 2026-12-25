@@ -4,6 +4,7 @@
 // 自己的排在自带的前面：同一个关键词时用自己的。
 // 每次呼出启动器在主线程外重读一遍（几个小文件的开头，几毫秒；另加的文件夹可能在网络盘、同步盘上，碰它的都不在主线程，
 // mac-native §3），读完换上、通知启动器按新的重搜；读的时候再要不重复起。读不成的记下原因（设置页列出来）。
+// 几个文件夹各读各的，读完一个换上一个：断了的网络盘上那个一直不回来，别的照样更新（对标排查 scripts-A7），它那几条留着上一次的。
 // ponytail: 每次呼出都整个重读，不比修改时间；脚本多到几百个、或文件夹在很慢的网络盘上时，改成按文件夹修改时间 + 文件修改时间认。
 
 import AppKit
@@ -18,6 +19,8 @@ import UniformTypeIdentifiers
   nonisolated struct Scan: Sendable {
     var scripts: [ScriptCommand] = []
     var problems: [Problem] = []
+    /// 各文件（上面两样的 path）解开链接之后在哪：几个文件夹合起来时按它去重
+    var targets: [String: String] = [:]
   }
 
   private(set) var scripts: [ScriptCommand] = []
@@ -26,9 +29,19 @@ import UniformTypeIdentifiers
   private(set) var isLoaded = false
   /// 换上新读的之后（启动器开着时重搜）
   @ObservationIgnored var onChange: () -> Void = {}
-  @ObservationIgnored private var task: Task<Void, Never>?
-  /// 读的时候又要读（刚添加了文件夹、导入、确认过）：这一遍读完再读一遍
-  @ObservationIgnored private var needsAnother = false
+  /// 要读哪几个（最近一次 refresh 给的）；下面几样的键是文件夹，nil = 自带的
+  @ObservationIgnored private var folders: [URL] = []
+  @ObservationIgnored private var bundled: [URL] = []
+  /// 各自上一次读到的
+  @ObservationIgnored private var scans: [URL?: Scan] = [:]
+  /// 正在读的
+  @ObservationIgnored private var reads: [URL?: Task<Void, Never>] = [:]
+  /// 读的时候又要读的（刚添加了文件夹、导入、确认过）：这一遍读完再读一遍
+  @ObservationIgnored private var again: Set<URL?> = []
+  /// 读一份（单测换成一个不回来的）
+  @ObservationIgnored var read: ([URL], [URL]) async -> Scan = {
+    await ScriptLibrary.scan($0, bundled: $1)
+  }
 
   init() {}
 
@@ -66,32 +79,56 @@ import UniformTypeIdentifiers
       .map { resources.appending(path: $0) }
   }()
 
-  /// 重读（在主线程外）；正在读就不重复起
+  /// 重读（在主线程外）；哪个文件夹正在读，它就不重复起
   func refresh(folders: [URL] = ScriptLibrary.folders, bundled: [URL] = ScriptLibrary.bundledFiles)
   {
-    guard task == nil else {
-      needsAnother = true
+    self.folders = folders
+    self.bundled = bundled
+    for folder in folders { load(folder) }
+    load(nil)
+  }
+
+  private func load(_ folder: URL?) {
+    guard reads[folder] == nil else {
+      again.insert(folder)
       return
     }
-    task = Task {
-      let scan = await Self.scan(folders, bundled: bundled)
-      task = nil
-      defer {
-        if needsAnother {
-          needsAnother = false
-          refresh()
-        }
-      }
-      let changed = scan.scripts != scripts || scan.problems != problems
-      scripts = scan.scripts
-      problems = scan.problems
-      isLoaded = true
-      if changed { onChange() }
+    let bundled = folder == nil ? bundled : []
+    reads[folder] = Task {
+      let scan = await read(folder.map { [$0] } ?? [], bundled)
+      reads[folder] = nil
+      scans[folder] = scan
+      publish()
+      if again.remove(folder) != nil { load(folder) }
     }
   }
 
-  /// 等这一遍读完（单测）
-  func loading() async { await task?.value }
+  /// 把现有的几份合起来换上：默认文件夹、自己添加的按顺序、自带的（自己的排在自带的前面）
+  private func publish() {
+    let order: [URL?] = folders + [nil]
+    let scan = Self.merged(order.compactMap { scans[$0] })
+    let changed = scan.scripts != scripts || scan.problems != problems
+    scripts = scan.scripts
+    problems = scan.problems
+    // 默认文件夹和自带的都读过才算：另外添加的可能一直不回来
+    if [folders.first, nil].allSatisfy({ scans[$0] != nil }) { isLoaded = true }
+    if changed { onChange() }
+  }
+
+  /// 几份合成一份：同一个文件（添加了两次、符号链接）只留靠前的那条
+  private static func merged(_ scans: [Scan]) -> Scan {
+    var result = Scan()
+    var seen = Set<String>()
+    for scan in scans {
+      let isNew = { (path: String) in seen.insert(scan.targets[path] ?? path).inserted }
+      result.scripts += scan.scripts.filter { isNew($0.path) }
+      result.problems += scan.problems.filter { isNew($0.path) }
+    }
+    return result
+  }
+
+  /// 等都读完（单测）
+  func loading() async { while let read = reads.values.first { await read.value } }
 
   /// 读几个文件夹：每个文件只读开头（ScriptCommand.headerBytes），不进子文件夹；同一个文件出现两次（添加了默认文件夹
   /// 自己、符号链接）只算一次。按文件名排
@@ -112,6 +149,7 @@ import UniformTypeIdentifiers
         else { continue }
         let path = target.path
         guard seen.insert(path).inserted else { continue }
+        scan.targets[file.path] = path
         guard let head = readHead(file) else {
           scan.problems.append(Problem(path: file.path, problem: .unreadable))
           continue

@@ -138,6 +138,13 @@ struct KeyboardChecksTests {
     #expect(HotKey.keyCode(typing: "c", command: false, in: dvorak) == kVK_ANSI_I)
     // 打不出来的字给 nil（调用方退回美式的位置）
     #expect(HotKey.keyCode(typing: "ж", command: false, in: us) == nil)
+    // 显示的键名（对标排查 plugins-A3）：带 ⌘ 的按 ⌘ 那一层写；ß 不写成 SS；取出来是控制字符的不写成一段空白
+    #expect(HotKey.printedKey(UInt16(kVK_ANSI_C), command: true, in: dvorak) == "C")
+    #expect(HotKey.printedKey(UInt16(kVK_ANSI_C), command: false, in: dvorak) == "J")
+    let german = try #require(layout("com.apple.keylayout.German"))
+    #expect(HotKey.printedKey(UInt16(kVK_ANSI_Minus), command: true, in: german) == "ß")
+    #expect(HotKey.printedKey(UInt16(kVK_Help), command: false, in: us) == nil)
+    #expect(HotKey(keyCode: kVK_Help, modifiers: cmdKey).display == "⌘Insert")
   }
 
   /// 会吞掉的字母（E9）：⌥ + 键打出的是非 ASCII 的字母、语言里又要用到才算；中文、英文系统的 ⌥C = ç 不算，

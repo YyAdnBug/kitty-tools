@@ -139,6 +139,8 @@ nonisolated extension Transcript {
   /// 第一行看不见的标记：读回来靠它认出是 Kitty 写的文字稿、拿到语言和时长（标题、小节名会翻译，不拿来认）
   static let marker = "<!-- kitty-transcript v1"
   private static let originalPrefix = "<!-- kitty-original "
+  /// 这一段精确的起止（毫秒）：看得见的时间只到秒，按它导字幕会有一闪都不闪的（对标排查 dictation-A3）
+  private static let timePrefix = "<!-- kitty-time "
   private static let summaryStart = "<!-- kitty-summary -->"
   private static let summaryEnd = "<!-- /kitty-summary -->"
   /// Kitty 自己写的小节名（中英都认：换了界面语言再读，旧的那行不能当成用户加的）
@@ -189,10 +191,30 @@ nonisolated extension Transcript {
       {
         lines.append("> \(translation)")
       }
+      // 写在这一段的最后：0.11 读到不认识的行，就不再认它后面的「纠错前」「译文」
+      lines.append("\(Self.timePrefix)\(Self.exact(segment)) -->")
       lines.append("")
       if let notes = segment.notes { lines += [notes, ""] }
     }
     return lines.joined(separator: "\n")
+  }
+
+  /// 「20120 23040」：起止各多少毫秒
+  private static func exact(_ segment: Segment) -> String {
+    [segment.start, segment.end].map {
+      String($0.isFinite ? Int((min(max(0, $0), 1e9) * 1000).rounded()) : 0)
+    }.joined(separator: " ")
+  }
+
+  /// 读回 exact；和看得见的时间对不上的（用户手改过时间）不要
+  private static func exact(_ line: String, near start: Double) -> (start: Double, end: Double)? {
+    let numbers = line.dropFirst(timePrefix.count).dropLast(4).split(separator: " ").map {
+      $0.count <= 12 ? Int($0) : nil
+    }
+    guard numbers.count == 2, let from = numbers[0], let to = numbers[1], from >= 0, to >= from,
+      abs((Double(from) / 1000).rounded(.down) - start) <= 1
+    else { return nil }
+    return (Double(from) / 1000, Double(to) / 1000)
   }
 
   /// 说话人写进粗体里：去掉会把格式弄断的 * 和换行，最多 40 个字
@@ -201,7 +223,8 @@ nonisolated extension Transcript {
       name.filter { $0 != "*" && !$0.isNewline }.trimmingCharacters(in: .whitespaces).prefix(40))
   }
 
-  /// 读回 markdown(title:language:) 写的 .md；不是 Kitty 写的（第一行没有标记）返回 nil。段的结束时间取下一段的开始
+  /// 读回 markdown(title:language:) 写的 .md；不是 Kitty 写的（第一行没有标记）返回 nil。段的起止读 kitty-time 那一行，
+  /// 没有的（0.11 及以前写的）结束时间取下一段的开始
   init?(markdown text: String) {
     // 别的编辑器存过的可能是 \r\n（一个字符）：按换行拆
     let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(
@@ -242,6 +265,7 @@ nonisolated extension Transcript {
     let hasTranslations = field("translated") != "0"
     // 是不是还在刚读出来的段那几行里（空行之前）：「纠错前」「> 译文」只认这里的，别处的不挂到不相干的段上
     var afterSegment = false
+    var hasExactEnd = false
     for (i, line) in lines.enumerated().dropFirst() where !summaryLines.contains(i) {
       if afterSegment, line.hasPrefix(Self.originalPrefix), line.hasSuffix(" -->") {
         let encoded = line.dropFirst(Self.originalPrefix.count).dropLast(4)
@@ -252,6 +276,14 @@ nonisolated extension Transcript {
         segments[segments.count - 1].translation == nil
       {
         segments[segments.count - 1].translation = String(line.dropFirst(2))
+        continue
+      }
+      if line.hasPrefix(Self.timePrefix), line.hasSuffix(" -->") {
+        if afterSegment, let time = Self.exact(line, near: segments[segments.count - 1].start) {
+          segments[segments.count - 1].start = time.start
+          segments[segments.count - 1].end = time.end
+          hasExactEnd = true
+        }
         continue
       }
       guard let match = line.firstMatch(of: /^\*\*\[([0-9:]+)\](?: ([^*]{1,40}))?\*\* (.*)$/),
@@ -279,7 +311,10 @@ nonisolated extension Transcript {
         continue
       }
       keepLoose()
-      if !segments.isEmpty { segments[segments.count - 1].end = start }
+      if !segments.isEmpty, !hasExactEnd {
+        segments[segments.count - 1].end = max(segments[segments.count - 1].start, start)
+      }
+      hasExactEnd = false
       segments.append(
         Segment(
           start: start, end: start, text: String(match.output.3),
@@ -287,7 +322,9 @@ nonisolated extension Transcript {
       afterSegment = true
     }
     keepLoose()
-    if !segments.isEmpty { segments[segments.count - 1].end = max(segments.last!.start, duration) }
+    if !segments.isEmpty, !hasExactEnd {
+      segments[segments.count - 1].end = max(segments.last!.start, duration)
+    }
     self.segments = segments
     notes = opening
   }
@@ -330,7 +367,7 @@ nonisolated extension Transcript {
   }
 
   func cues(_ text: SubtitleText) -> [Cue] {
-    segments.flatMap { segment -> [Cue] in
+    spread.flatMap { segment -> [Cue] in
       let cues = Self.cues(for: segment)
       guard text != .original, let translation = segment.translation, !translation.isEmpty else {
         return cues
@@ -375,7 +412,34 @@ nonisolated extension Transcript {
   /// 切字幕：每段先拿到一串「词」（有逐字时间就把相邻的字按系统分词并成词，没有就按字数均分这段的时间），
   /// 攒到放不下（两行）、超过 7 秒、碰到句末、停顿超过 0.6 秒，或者攒够半条又碰到逗号就出一条
   func cues() -> [Cue] {
-    segments.flatMap { Self.cues(for: $0) }
+    spread.flatMap { Self.cues(for: $0) }
+  }
+
+  /// 导字幕用的段：没有精确起止的老文字稿里，同一秒开始的几段前面的都没有时长——按字数分到下一个不同的时刻为止
+  /// （每段至少半秒；对标排查 dictation-A3）
+  private var spread: [Segment] {
+    var out = segments
+    var i = 0
+    while i < out.count {
+      let start = out[i].start
+      guard out[i].end <= start else {
+        i += 1
+        continue
+      }
+      var last = i
+      while last + 1 < out.count, out[last].end <= start, out[last + 1].start == start { last += 1 }
+      let length = max(out[last].end - start, 0.5 * Double(last - i + 1))
+      let total = Double(max(1, out[i...last].reduce(0) { $0 + $1.text.count }))
+      var from = start
+      for k in i...last {
+        out[k].start = from
+        from += length * Double(max(1, out[k].text.count)) / max(total, Double(last - i + 1))
+        out[k].end = from
+        out[k].words = []
+      }
+      i = last + 1
+    }
+    return out
   }
 
   static func cues(for segment: Segment) -> [Cue] {

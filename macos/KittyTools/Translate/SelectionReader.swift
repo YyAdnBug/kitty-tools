@@ -12,6 +12,8 @@ enum SelectionReader {
   enum Outcome: Equatable {
     /// 读到了选中的字
     case text(String)
+    /// 网页里选中的字（焦点是网页区域、不止一个词、里面没有换行）：先 ⌘C，拿不到再用它
+    case web(String)
     /// 焦点在原生输入框里、AX 说选中的是空的：确定没选中，不用 ⌘C 兜底
     case empty
     /// AX 读不到（Chromium / Electron 系常见）、或者不是输入框：交给 ⌘C 兜底
@@ -24,16 +26,31 @@ enum SelectionReader {
     kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole,
   ]
 
-  /// 纯函数配单测：role 是焦点元素的 AXRole，selected 是 AXSelectedText 读成功时的值（读失败 nil）
+  /// 纯函数配单测：role 是焦点元素的 AXRole，selected 是 AXSelectedText 读成功时的值（读失败 nil）。
+  /// 辅助功能树开着的 Chromium 系浏览器给的字把跨着的几段接在一起（「dawn.At sunrise」），⌘C 拿到的才有空行（对标排查 translate-A2）。
+  /// 网页里的编辑框角色是 AXTextArea，和原生的分不开，那里跨段选还是会接在一起
   nonisolated static func outcome(role: String?, selected: String?) -> Outcome {
     guard let selected else { return .unknown }
-    if !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .text(selected) }
+    let trimmed = selected.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !trimmed.isEmpty {
+      let single = !trimmed.contains(where: \.isWhitespace) && trimmed.count <= 12
+      return role == "AXWebArea" && !single && !trimmed.contains(where: \.isNewline)
+        ? .web(selected) : .text(selected)
+    }
     return role.map(trustedEmptyRoles.contains) == true ? .empty : .unknown
   }
 
   static func read(pausing watcher: ClipboardWatcher) async -> String? {
     switch await accessibilitySelection() {
     case .text(let text): text
+    case .web(let text):
+      // 苹果自己的（Safari、邮件）照旧直接用
+      if NSWorkspace.shared.frontmostApplication?.bundleIdentifier?.hasPrefix("com.apple.") == true
+      {
+        text
+      } else {
+        await copySelection(pausing: watcher) ?? text
+      }
     case .empty: nil
     case .unknown: await copySelection(pausing: watcher)
     }
@@ -55,7 +72,6 @@ enum SelectionReader {
       AXUIElementCopyAttributeValue(element, "AXSelectedText" as CFString, &selected) == .success,
       let text = selected as? String
     else { return .unknown }
-    if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .text(text) }
     var role: CFTypeRef?
     _ = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
     return outcome(role: role as? String, selected: text)
@@ -68,7 +84,7 @@ enum SelectionReader {
     let pasteboard = NSPasteboard.general
     watcher.pause()
     defer { watcher.resume() }
-    let backup = Paster.snapshot()
+    let backup = Paster.borrow()
     pasteboard.clearContents()
     let cleared = pasteboard.changeCount
     let source = CGEventSource(stateID: .combinedSessionState)
@@ -76,13 +92,20 @@ enum SelectionReader {
     for keyDown in [true, false] {
       let event = CGEvent(
         keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: keyDown)
-      event?.flags = .maskCommand  // 热键里还按着的 ⌥ / ⇧ 不能混进来
+      event?.flags = Paster.leftCommand  // 热键里还按着的 ⌥ / ⇧ 不能混进来
       event?.post(tap: .cgSessionEventTap)
     }
-    for _ in 0..<40 where pasteboard.changeCount == cleared {
+    // 有的 App 先清空、再写入：变了却还没有字的，再看两回（拷的真是图片时多等 24 ms；对标排查 translate-A5）
+    var text: String?
+    var looks = 0
+    for _ in 0..<40 {
+      if pasteboard.changeCount != cleared {
+        text = pasteboard.string(forType: .string)
+        looks += 1
+        if text != nil || looks == 3 { break }
+      }
       try? await Task.sleep(for: .milliseconds(12))
     }
-    let text = pasteboard.changeCount == cleared ? nil : pasteboard.string(forType: .string)
     Paster.restore(backup)
     return text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
   }

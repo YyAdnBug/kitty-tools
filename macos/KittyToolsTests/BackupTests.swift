@@ -412,6 +412,7 @@ struct BackupTests {
     try put("kitty.sqlite3-wal", "日志")
     try put("kitty.sqlite3-shm", "索引")
     try put("images/a.png", "图")
+    try put("shots/b.png", "截图")
     try put("backups/kitty-2026-10-01.sqlite3", "备份")
     let now = at(10, 2, 21, 30, 45)
 
@@ -424,6 +425,7 @@ struct BackupTests {
         "damaged-20261002-213045/kitty.sqlite3-wal": Data("日志".utf8),
         "damaged-20261002-213045/kitty.sqlite3-shm": Data("索引".utf8),
         "damaged-20261002-213045/images/a.png": Data("图".utf8),
+        "damaged-20261002-213045/shots/b.png": Data("截图".utf8),
         "images/a.png": Data("图".utf8),
         "backups/kitty-2026-10-01.sqlite3": Data("备份".utf8),
       ])
@@ -439,6 +441,7 @@ struct BackupTests {
         "damaged-20261002-213045/kitty.sqlite3-wal": Data("日志".utf8),
         "damaged-20261002-213045/kitty.sqlite3-shm": Data("索引".utf8),
         "damaged-20261002-213045/images/a.png": Data("图".utf8),
+        "damaged-20261002-213045/shots/b.png": Data("截图".utf8),
         "damaged-20261002-213045-2/kitty.sqlite3": Data("第二个库".utf8),
         "damaged-20261002-213045-2/images/a.png": Data("图".utf8),
         "damaged-20261002-213045-2/backups/kitty-2026-10-01.sqlite3": Data("备份".utf8),

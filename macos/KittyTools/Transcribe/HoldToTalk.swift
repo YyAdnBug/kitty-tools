@@ -23,7 +23,7 @@
 //   松开后「正在出字…」等识别收尾，开着「让大模型改错字」就先改一遍（10 秒没回、出错都粘原文，岛上说一声），再粘、收岛。
 // - 粘（V3）：松开那一刻记下往哪粘（前台 App、本 App 当 key 的那扇窗口），粘之前对不上（中途切走了）就只复制、岛上说回去 ⌘V；
 //   输入法正在组字时同样只复制。粘法同片段展开——先存下剪贴板，写进去（记进剪贴板历史，Paster.write(string:record: true)，
-//   找得回来），⌘V，300 ms 后剪贴板没被别人动过就放回原来的；光标在本 App 自己的输入框里时直接粘进去、当场放回原来的剪贴板
+//   找得回来），⌘V，1 秒后剪贴板没被别人动过就放回原来的；光标在本 App 自己的输入框里时直接粘进去、当场放回原来的剪贴板
 //   （Paster.pasteTarget）；没有辅助功能授权时留在剪贴板里、岛上说（mac-overlay-panel §5）。
 // - App 快捷键默认也认按住 ⌘（不分左右）：按住说话正按着时它不弹（AppDelegate 给它的 isSuppressed 看 isHolding）。
 // - 碰系统的几样（开麦、读按键和指针、往哪粘、粘）是可以换掉的闭包：单测换成假的，锁住「作废的不粘、每条路都关麦」（HoldToTalkTests）。
@@ -64,11 +64,11 @@ final class HoldToTalk {
     since, onText in
     HoldToTalk.openMicrophone(since: since, onText: onText)
   }
-  /// 从这一刻（开机以来的秒数）起没按过键盘、鼠标键、滚轮（本 App 自己发的键不算）
-  var quiet: (TimeInterval) -> Bool = { since in
+  /// 从这一刻（开机以来的秒数）起没按过键盘、鼠标键、滚轮（本 App 自己发的键不算）。第二个参数：触控板的惯性还在滚，滚轮不看
+  var quiet: (TimeInterval, Bool) -> Bool = { since, coasting in
     HotKeyCenter.quiet(
-      since: since, now: ProcessInfo.processInfo.systemUptime, types: HoldToTalk.breaking,
-      ignoringOwnKeys: true)
+      since: since, now: ProcessInfo.processInfo.systemUptime,
+      types: HoldToTalk.breaking.filter { !coasting || $0 != .scrollWheel }, ignoringOwnKeys: true)
   }
   /// 此刻按着的修饰键（带分左右的设备位）：看门狗
   var heldFlags: () -> UInt = { HotKeyCenter.heldFlags }
@@ -113,10 +113,14 @@ final class HoldToTalk {
   private var interruptions: [(NotificationCenter, Any)] = []
   /// 正按着的那一次
   private var take: Take?
+  /// 岛归哪一句：最后出「正在听…」的那一次，到它粘完为止。上一句还没出完字时，它进行中的、「没听清」不再出岛（不然把这一句的
+  /// 实时字盖掉），要紧的（字在哪）放进 waiting、等这一句收尾再出（对标排查 dictation-A6）
+  private var front: Take?
+  private var waiting: (() -> Void)?
+  /// 上一句的出字：粘要按说的先后来，改错字慢的那句先说也先粘（对标排查 recording-A6）
+  private var delivering: Task<Void, Never>?
   /// 登记过的语言（Locale.identifier）：换了语言再登记一次
   private var prepared: String?
-  /// 借用剪贴板之前存下的原内容、写进去后的 changeCount、等着还原的那一下（同片段展开）
-  private var pendingRestore: (items: [NSPasteboardItem], written: Int, task: Task<Void, Never>)?
 
   /// 作废那一下看哪几种事件（按键、鼠标键、滚轮）
   static let breaking: [CGEventType] = [
@@ -137,6 +141,8 @@ final class HoldToTalk {
     var text: () -> String
     /// 来过声音没有（蓝牙耳机切到通话模式要一两秒，松开得早一块都还没来）
     var hasSound: () -> Bool = { true }
+    /// 收尾之后：识别中途断了的原因（字可能不全）
+    var failure: () -> String? = { nil }
   }
 
   /// 往哪粘：松开时记下，粘之前再看一遍
@@ -171,6 +177,8 @@ final class HoldToTalk {
     var islandShown = false
     /// 原因已经在岛上说过了（开识别没成、岛正出着时当场说）
     var reported = false
+    /// 按着时收到过触控板的惯性滚动（手指早离开了）
+    var coasting = false
     private var closed = false
 
     init(since: TimeInterval, mouse: NSPoint) {
@@ -390,8 +398,14 @@ final class HoldToTalk {
     breakMonitors = [global, local].compactMap { $0 }
   }
 
-  private func broke(_ event: NSEvent) {
+  func broke(_ event: NSEvent) {
     if event.type == .keyDown, Self.isOwnKey(at: event.timestamp) { return }
+    // 甩了一下网页、手指离开后惯性还在滚：不是此刻的动作。手指重新滑的头一个事件带 phase、惯性是空的，照样作废（对标排查
+    // dictation-A5）
+    if event.type == .scrollWheel, !event.momentumPhase.isEmpty {
+      take?.coasting = true
+      return
+    }
     brokeIn()
   }
 
@@ -410,7 +424,7 @@ final class HoldToTalk {
     let pointer = pointer()
     return pointer.buttons == 0
       && !(drift && AppShortcuts.drifted(from: take.mouse, to: pointer.location))
-      && (key == .shortcut || quiet(take.since))
+      && (key == .shortcut || quiet(take.since, take.coasting))
   }
 
   // MARK: - 一次
@@ -447,6 +461,7 @@ final class HoldToTalk {
         }
       }
       take.islandShown = true
+      front = take
       var content = Island.Content(
         title: Self.listening, detail: liveText(take).map { "\($0)" }, tone: .progress,
         symbol: Self.symbol, leading: .tone)
@@ -529,6 +544,26 @@ final class HoldToTalk {
     take.starting?.cancel()
     take.listening?.cancel()
     if take.islandShown, !take.reported { island?.dismiss(ifShowing: Self.listening) }
+    settle(take)
+  }
+
+  /// 这一句说完了（粘了、作废了）：岛还给上一句，它压着的那条要紧的这时说
+  private func settle(_ take: Take) {
+    guard front === take else { return }
+    front = nil
+    waiting?()
+    waiting = nil
+  }
+
+  /// 出字这一段的岛：岛归后面那句时，不要紧的不出、要紧的等它收尾。
+  /// ponytail: 只留一条，这一句自己也有要紧的话就不要上一句的了；两句的字都在剪贴板历史里
+  private func say(_ take: Take, important: Bool = false, _ show: @escaping () -> Void) {
+    if let front, front !== take {
+      if important { waiting = show }
+      return
+    }
+    if important { waiting = nil }
+    show()
   }
 
   /// 按够了、松开了：关麦；还干净（没按成组合键、鼠标键没按着）就出字，往松开这一刻的地方粘
@@ -546,16 +581,25 @@ final class HoldToTalk {
     self.take = nil
     take.watch?.cancel()
     take.closeMicrophone()
-    Task { await deliver(take, to: target) }
+    let previous = delivering
+    delivering = Task {
+      await deliver(take, to: target, after: previous)
+      await previous?.value  // 这一句没字、出错先回来了：后面那句照样要等前面那句粘完
+      settle(take)
+    }
   }
 
-  /// 等识别收尾 → 改错字（开着的话）→ 粘
-  private func deliver(_ take: Take, to target: PasteTarget) async {
+  /// 等识别收尾 → 改错字（开着的话）→ 等上一句粘完 → 粘
+  private func deliver(_ take: Take, to target: PasteTarget, after previous: Task<Void, Never>?)
+    async
+  {
     guard let listening = take.listening else { return }
     if take.islandShown {
-      island?.show(
-        Self.finishing, detail: liveText(take).map { "\($0)" }, tone: .progress,
-        symbol: Self.symbol)
+      say(take) { [self] in
+        island?.show(
+          Self.finishing, detail: liveText(take).map { "\($0)" }, tone: .progress,
+          symbol: Self.symbol)
+      }
     }
     if let starting = take.starting {
       await starting.value
@@ -571,25 +615,34 @@ final class HoldToTalk {
     }
     // 松开之后才知道开识别没成
     if case .failed(let reason) = take.problem {
-      if !take.reported { report(.failed(reason)) }
+      if !take.reported { say(take, important: true) { [self] in report(.failed(reason)) } }
       return
     }
     let heard = HoldToTalkGesture.join(await listening.finish())
-    guard isRunning else { return dismissProgress() }
+    guard isRunning else { return dismissProgress(take) }
+    let broken = listening.failure()
     guard !heard.isEmpty else {
-      if listening.hasSound() {
-        island?.show("没听清", detail: "按住键说话，说完再松开", tone: .info, symbol: Self.symbol)
+      if let broken {
+        say(take, important: true) { [self] in report(.failed(broken)) }
+      } else if listening.hasSound() {
+        say(take) { [self] in
+          island?.show("没听清", detail: "按住键说话，说完再松开", tone: .info, symbol: Self.symbol)
+        }
       } else {
-        island?.show("麦克风还没准备好", detail: "再按住说一次", tone: .info, symbol: Self.symbol)
+        say(take) { [self] in
+          island?.show("麦克风还没准备好", detail: "再按住说一次", tone: .info, symbol: Self.symbol)
+        }
       }
       return
     }
     var text = heard
     var failure: String?
     if correctsErrors() {
-      island?.show(
-        Self.correcting, detail: "\(HoldToTalkGesture.tail(heard))", tone: .progress,
-        symbol: Self.symbol)
+      say(take) { [self] in
+        island?.show(
+          Self.correcting, detail: "\(HoldToTalkGesture.tail(heard))", tone: .progress,
+          symbol: Self.symbol)
+      }
       let defaults = UserDefaults.standard
       let service = TranscriptAI.services(translateServices())[0]
       let glossary = TranscriptAI.glossary(defaults.string(forKey: Prefs.transcribeGlossary) ?? "")
@@ -599,15 +652,19 @@ final class HoldToTalk {
           conversation: [["role": "user", "content": TranscriptAI.correctionInput([heard])]],
           service: service)
       }
-      guard isRunning else { return dismissProgress() }
     }
+    await previous?.value
+    guard isRunning else { return dismissProgress(take) }
     let same = self.target() == target
     if let pasteHook { return pasteHook(text, same) }
-    paste(text, sameTarget: same, failure: failure)
+    let sent = paste(text, take: take, sameTarget: same, failure: failure, broken: broken)
+    // ⌘V 发出去了、那个 App 还没读剪贴板：后面那句紧跟着写的话，它读到的是后面那句（粘两遍、这一句丢了）。等它读完再算这句完
+    if sent { try? await Task.sleep(for: PasteQueue.readDelay) }
   }
 
-  /// 出字途中关掉了：进行中的那两条收掉
-  private func dismissProgress() {
+  /// 粘好了、出字途中关掉了：进行中的那两条收掉（岛已经归后面那句时别动，那是它的）
+  private func dismissProgress(_ take: Take) {
+    guard front == nil || front === take else { return }
     island?.dismiss(ifShowing: Self.finishing)
     island?.dismiss(ifShowing: Self.correcting)
   }
@@ -647,65 +704,71 @@ final class HoldToTalk {
     }
   }
 
-  /// 粘进光标所在的地方（同片段展开的借剪贴板）。sameTarget：还是松开时那个地方，不是就只复制
-  private func paste(_ text: String, sameTarget: Bool, failure: String?) {
+  /// 粘进光标所在的地方（同片段展开的借剪贴板）。sameTarget：还是松开时那个地方，不是就只复制；failure：改错字没成的原因；
+  /// broken：识别中途断了的原因。返回发没发 ⌘V
+  private func paste(
+    _ text: String, take: Take, sameTarget: Bool, failure: String?, broken: String?
+  ) -> Bool {
     guard sameTarget else {
       Paster.write(string: text, record: true)
-      island?.show(
-        "已复制，回到原处按 ⌘V 粘贴", detail: "松开之后换了地方", tone: .warning, symbol: Self.symbol)
-      return
-    }
-    defer {
-      if let failure {
+      say(take, important: true) { [self] in
         island?.show(
-          "没能改错字，粘的是原文", detail: "\(failure)", tone: .warning, symbol: Self.symbol)
+          "已复制，回到原处按 ⌘V 粘贴", detail: "松开之后换了地方", tone: .warning, symbol: Self.symbol)
+      }
+      return false
+    }
+    /// 粘好了：有要说的说，没有就把进行中的收掉
+    func pasted() {
+      if let broken {
+        say(take, important: true) { [self] in
+          island?.show(
+            "识别中途断了，粘的字可能不全", detail: "\(broken)", tone: .warning, symbol: Self.symbol)
+        }
+      } else if let failure {
+        say(take, important: true) { [self] in
+          island?.show(
+            "没能改错字，粘的是原文", detail: "\(failure)", tone: .warning, symbol: Self.symbol)
+        }
       } else {
-        dismissProgress()
+        dismissProgress(take)
       }
     }
     // 光标在本 App 自己的输入框里（便签、启动器、设置）：直接粘进去，不发合成按键，粘完当场放回原来的剪贴板
     if let view = Paster.pasteTarget(in: NSApp.keyWindow) {
-      let original = Paster.snapshot()
+      let original = Paster.borrow()
       Paster.paste(into: view) { Paster.write(string: text, record: true) }
       Paster.restore(original)
-      return
+      pasted()
+      return false
     }
     guard Permissions.canControlFrontmost else {
       Paster.write(string: text, record: true)
-      island?.show(
-        "已复制到剪贴板", detail: Permissions.lacking("授权辅助功能后才能直接粘贴"), tone: .warning,
-        actions: [.settings(for: .accessibility)])
-      return
+      say(take, important: true) { [self] in
+        island?.show(
+          "已复制到剪贴板", detail: Permissions.lacking("授权辅助功能后才能直接粘贴"), tone: .warning,
+          actions: [.settings(for: .accessibility)])
+      }
+      return false
     }
     // 输入法正在组字：⌘V 会和没打完的拼音搅在一起，只复制
     if let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
       SnippetExpander.isComposing(pid: pid)
     {
       Paster.write(string: text, record: true)
-      island?.show(
-        "输入法正在打字，已复制", detail: "打完那几个字再按 ⌘V 粘贴", tone: .info, symbol: Self.symbol)
-      return
+      say(take, important: true) { [self] in
+        island?.show(
+          "输入法正在打字，已复制", detail: "打完那几个字再按 ⌘V 粘贴", tone: .info, symbol: Self.symbol)
+      }
+      return false
     }
-    // 300 ms 里又粘一次、剪贴板还是上一次写的：用头一次存下的那份
-    let reusing = pendingRestore.flatMap {
-      NSPasteboard.general.changeCount == $0.written ? $0.items : nil
-    }
-    let original = reusing ?? Paster.snapshot()
-    pendingRestore?.task.cancel()
-    pendingRestore = nil
+    let original = Paster.borrow()
     Paster.write(string: text, record: true)
-    let written = NSPasteboard.general.changeCount
-    guard Paster.pasteToFrontmost() else { return }
+    defer { pasted() }
+    guard Paster.pasteToFrontmost() else { return false }
     Log.transcribe.info(
       "按住说话：粘进 \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-")")
-    let task = Task { [weak self] in
-      try? await Task.sleep(for: .milliseconds(300))
-      guard !Task.isCancelled else { return }
-      // 这 300 ms 里有人写过剪贴板：留着他们的，不还原
-      if NSPasteboard.general.changeCount == written { Paster.restore(original) }
-      self?.pendingRestore = nil
-    }
-    pendingRestore = (original, written, task)
+    Paster.restoreLater(original)
+    return true
   }
 
   /// 出不了字的原因说出来
@@ -780,7 +843,7 @@ extension HoldToTalk {
         guard let live else { return "" }
         return HoldToTalkGesture.join(live.finals.map(\.text) + [live.drafts[.microphone] ?? ""])
       },
-      hasSound: { sound.came })
+      hasSound: { sound.came }, failure: { live.failure })
   }
 
   /// 来过声音没有（openMicrophone 的两个闭包共用）

@@ -22,6 +22,23 @@ struct ProviderSigningTests {
         == "460d2560f033e6e5421c6dac276a5eedff8ff116a18054c0a1fb7c0caddde8ab")
   }
 
+  /// 长度按 UTF-16 数（对标排查 translate-A6）：\r\n 是 2 个，不是 1 个
+  @Test func youdaoCountsUTF16() {
+    let text = "0123456789\r\nabcdefghij"
+    #expect(
+      Youdao.sign(appKey: "k", text: text, salt: "s", time: "1", secret: "x")
+        == Signing.sha256(Data("k012345678922abcdefghijs1x".utf8)))
+    // 17 个字、但 21 个单元：也要截
+    let hindi = String(repeating: "हिं", count: 7)
+    #expect(hindi.count == 7 && hindi.utf16.count == 21)
+    let input =
+      String(decoding: Array(hindi.utf16).prefix(10), as: UTF16.self) + "21"
+      + String(decoding: Array(hindi.utf16).suffix(10), as: UTF16.self)
+    #expect(
+      Youdao.sign(appKey: "k", text: hindi, salt: "s", time: "1", secret: "x")
+        == Signing.sha256(Data("k\(input)s1x".utf8)))
+  }
+
   @Test func volcengineSignature() {
     let headers = Volcengine.headers(
       accessKey: "AKLTexample", secretKey: "secretExample==",

@@ -1115,6 +1115,24 @@ struct NoteTextViewImageTests {
     onlyImage.releaseGlobally()
   }
 
+  /// 旧 Safari「拷贝图像」：图 + 这张图的网址，进来的是图；字不是那个网址的照旧先认字（对标排查 notes-A6）
+  @Test func copiedImageWithItsAddressIsAnImage() async throws {
+    let rig = try Rig()
+    rig.load("")
+    let board = rig.pasteboardNamed("kitty-notes-paste-\(UUID().uuidString)")
+    defer { board.releaseGlobally() }
+    board.setData(NoteImageFixture.data(type: .tiff, width: 20, height: 20), forType: .tiff)
+    board.setString("https://a.b/logo.png", forType: .URL)
+    board.setString("https://a.b/logo.png", forType: .string)
+    #expect(Paster.isImageWithAddress(board) && rig.editor.canPasteImages(from: board))
+    rig.editor.pasteboard = board
+    rig.step { rig.editor.paste(nil) }
+    await rig.waitForImages(1)
+    #expect(rig.images.count == 1 && !rig.stored.contains("https://a.b"))
+    board.setString("一段字", forType: .string)
+    #expect(!Paster.isImageWithAddress(board) && !rig.editor.canPasteImages(from: board))
+  }
+
   /// F14：剪贴板里的图片数据先取 PNG（原图、体积小），没有再取 TIFF（预览、浏览器常常先给未压缩的 TIFF）
   // MARK: 裁切（便签未来计划 D1 / D2；几何、存新图、裁切层的按键鼠标在 NoteImageCropTests）
 

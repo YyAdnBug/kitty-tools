@@ -63,7 +63,10 @@ extension LauncherModel {
     if isShown, !userMovedSelection, armed == nil, review == nil, fileRequest == nil,
       commandRequest == nil
     {
+      // 重搜会把在跑的列表脚本撤了重跑：按过的 ↩ 接着等它
+      let runs = runsWhenListed
       search()
+      runsWhenListed = runs && listTask != nil
     }
   }
   /// 开着的功能（Feature）：cb 那一行要剪贴板开着、fy 那一行要翻译开着
@@ -84,12 +87,25 @@ extension LauncherModel {
       appsSignature = signature
       appsScannedAt = .now
       // 空搜索框还一行都没有（新装第一次呼出时还没扫完）也重排：系统记的常用 App 要等扫完才有（A2）
-      if isShown, !userMovedSelection, armed == nil, fileRequest == nil, commandRequest == nil,
-        !query.trimmingCharacters(in: .whitespaces).isEmpty || results.isEmpty
-      {
-        search()
+      if !query.trimmingCharacters(in: .whitespaces).isEmpty || results.isEmpty {
+        searchAfterLoading()
       }
     }
+  }
+
+  /// 后台读完一样东西（App 目录、书签、浏览历史、快捷指令）之后按现在的字重搜：面板开着、没挪过选中、没在等确认才搜。
+  /// 正在用列表脚本时也不搜——会把没跑完的撤掉重来，按过的 ↩ 跟着丢了（对标排查 scripts-A8）
+  func searchAfterLoading() {
+    guard isShown, !userMovedSelection, armed == nil, review == nil, fileRequest == nil,
+      commandRequest == nil, !usesListScript
+    else { return }
+    search()
+  }
+
+  /// 现在打的是在用一条列表脚本
+  private var usesListScript: Bool {
+    ScriptCommand.invocation(for: query, in: activeScripts, alias: scriptAlias)?.script.mode
+      == .list
   }
 
   /// 呼出前：应用程序目录变了就重扫（后台扫，扫完刚装的 App 就搜得到）；90 秒内留着查询收起的，接着上次的查询和选中项。
@@ -117,8 +133,10 @@ extension LauncherModel {
     if !isFixture { checkPresence() }
     let keeps = keptAt.map { now.timeIntervalSince($0) <= Self.keepQueryInterval } ?? false
     keptAt = nil
-    let kept = keeps ? selectedItem?.id : nil
-    resumingFiles = keeps && fileRequest != nil
+    // 收起时新的词还没查到、眼前还是上一个词的文件：不接着用它们
+    let isStale = fileRequest != nil && listedFileRequest != fileRequest
+    let kept = keeps && !isStale ? selectedItem?.id : nil
+    resumingFiles = keeps && fileRequest != nil && !isStale
     resumedSelection = keeps && pathRequest != nil ? kept : nil
     if keeps || query.isEmpty { search() } else { query = "" }
     if let kept { reselect(kept) }
@@ -126,17 +144,19 @@ extension LauncherModel {
     loadHistory()
   }
 
-  /// 浏览历史、Firefox 书签该重读就在进程外读（开关关着时清掉）；换上了新读的、正在搜、用户还没挑过选中项，就按新的历史重搜一次
+  /// 书签（主线程外）、浏览历史（进程外）该重读就读（开关关着时清掉）；换上了新读的、正在搜、用户还没挑过选中项，就按新的重搜一次。
+  /// Firefox 的书签跟着浏览历史一起读出来，历史换了再合一遍书签
   private func loadHistory() {
     guard historyTask == nil else { return }
     historyTask = Task {
-      let reloaded = await refreshHistory()
-      historyTask = nil
-      if reloaded, !userMovedSelection, armed == nil, fileRequest == nil, commandRequest == nil,
-        LauncherMatch.isLongEnough(query)
-      {
-        search()
+      // 首页的「常用」里有从书签打开过的：空着也重排
+      if await refreshBookmarks(), query.isEmpty || LauncherMatch.isLongEnough(query) {
+        searchAfterLoading()
       }
+      let reloaded = await refreshHistory()
+      if reloaded { _ = await refreshBookmarks() }
+      historyTask = nil
+      if reloaded, LauncherMatch.isLongEnough(query) { searchAfterLoading() }
     }
   }
 
@@ -275,6 +295,7 @@ extension LauncherModel {
       return
     }
     files.stop()
+    listedFileRequest = nil
     if let commandRequest {
       showTargets(commandRequest)
       return
@@ -496,7 +517,7 @@ extension LauncherModel {
       menuRows = (pid, .now, rows)
       guard isShown, menuTarget?.processIdentifier == pid, armed == nil, fileRequest == nil,
         commandRequest == nil, pathRequest == nil, review == nil, output == nil,
-        hotKeyEdit == nil,
+        hotKeyEdit == nil, !usesListScript,
         LauncherMatch.isLongEnough(query)
       else { return }
       let kept = selectedItem?.id
@@ -542,7 +563,8 @@ extension LauncherModel {
       windowRows = listWindows()
       windowTask = nil
       guard armed == nil, fileRequest == nil, commandRequest == nil, pathRequest == nil,
-        review == nil, output == nil, hotKeyEdit == nil, LauncherMatch.isLongEnough(query)
+        review == nil, output == nil, hotKeyEdit == nil, !usesListScript,
+        LauncherMatch.isLongEnough(query)
       else { return }
       let kept = selectedItem?.id
       let moved = userMovedSelection
@@ -878,6 +900,7 @@ extension LauncherModel {
   private func searchFiles(_ request: FileSearch.Request) {
     guard !request.isTooShort else {
       files.stop()
+      listedFileRequest = nil
       results = []
       emptyText = String(localized: "再输入一个字母")
       return
@@ -911,7 +934,10 @@ extension LauncherModel {
     // 收起前 Spotlight 还没回来）才换
     if resumingFiles {
       let shown = Set(results.lazy.filter { $0.kind == .path }.map(\.target))
-      if !shown.isEmpty, Set(found.map(\.target)).isSubset(of: shown) { return }
+      if !shown.isEmpty, Set(found.map(\.target)).isSubset(of: shown) {
+        listedFileRequest = request
+        return runFirstIfWaiting()
+      }
       resumingFiles = false
     }
     let whole = query.trimmingCharacters(in: .whitespaces)
@@ -935,6 +961,15 @@ extension LauncherModel {
       request == shownFileRequest && userMovedSelection
       ? selected.flatMap { id in results.firstIndex { $0.id == id } } ?? 0 : 0
     shownFileRequest = request
+    listedFileRequest = request
+    runFirstIfWaiting()
+  }
+
+  /// 查到之前按过 ↩：执行这次的第一条（只有提示行时接着等下一批）
+  private func runFirstIfWaiting() {
+    guard runsWhenListed, let first = results.first, first.kind != .prompt else { return }
+    runsWhenListed = false
+    execute(first)
   }
 
   /// 「cb」或「cb 关键词」（不分大小写：「CB 会议」也算）

@@ -723,6 +723,38 @@ import UniformTypeIdentifiers
     onRemoved(ids)
   }
 
+  /// 目录里有、库里没有的原图和缩略图删掉：删到一半退出、写好图还没入库就闪退留下的，界面里看不到、也不算进上限（对标排查
+  /// screenshot-A3）。启动时做一次，只删 cutoff 之前就有的。直接问库里有哪些编号，不看 items：它不含这一版不认识的种类
+  /// （更新版本写的），照它删会把那几张的图删掉。一条记录都没有时不清：库丢了、重建成空的也是这样，图还能自己捡回来
+  func removeOrphans(createdBefore cutoff: Date) {
+    guard let ids = try? db.query("SELECT id FROM shots", row: { $0.text(0) }), !ids.isEmpty
+    else { return }
+    let directory = directory
+    Task {
+      await Self.removeOrphans(
+        in: directory, keeping: Set(ids.compactMap { $0?.uppercased() }), createdBefore: cutoff)
+    }
+  }
+
+  @concurrent nonisolated static func removeOrphans(
+    in directory: URL, keeping ids: Set<String>, createdBefore cutoff: Date
+  ) async {
+    let files =
+      (try? FileManager.default.contentsOfDirectory(
+        at: directory, includingPropertiesForKeys: [.creationDateKey])) ?? []
+    var removed = 0
+    for file in files where file.pathExtension == "png" {
+      var name = file.deletingPathExtension().lastPathComponent
+      if name.hasSuffix("-t") { name.removeLast(2) }
+      guard UUID(uuidString: name) != nil, !ids.contains(name.uppercased()),
+        let created = try? file.resourceValues(forKeys: [.creationDateKey]).creationDate,
+        created < cutoff, (try? FileManager.default.removeItem(at: file)) != nil
+      else { continue }
+      removed += 1
+    }
+    if removed > 0 { Log.screenshot.info("截图历史：清掉没有记录的图 \(removed) 个") }
+  }
+
   /// 删掉了几条（晾衣绳把挂着的这几条取下，R10）
   @ObservationIgnored var onRemoved: ([UUID]) -> Void = { _ in }
 

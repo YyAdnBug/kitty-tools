@@ -82,29 +82,35 @@ nonisolated enum WindowServer {
     guard processForPID(pid, &process) == noErr else { return false }
     // 0x200：当成用户自己点的（kCPSUserGenerated），系统照常切桌面、播切换动画
     guard setFront(&process, id, 0x200) == .success else { return false }
-    var event = keyWindowEvent(id)
-    _ = post(&process, &event)
+    // 左键正按着（拖着文件切窗口）：松开那条也写明还按着，不然收到它的 App 当成放下了
+    let holding = CGEventSource.buttonState(.combinedSessionState, button: .left)
+    for down in [true, false] {
+      var event = keyWindowEvent(id, down: down, holding: holding)
+      _ = post(&process, &event)
+    }
     return true
   }
 
   /// 「让这扇窗口当 key」的事件记录。格式是 Hammerspoon issue #370 里公开的逆向结果（yabai 的写法），按 AltTab 后来踩过的坑改了
   /// 三处：① 缓冲区开 0x100、全部清零（记录本身 0xf8，macOS 14.7.4 起系统编码时会读过记录末尾，读到堆上的垃圾就闪退，
-  /// paneru #123）；② 只发「按下」不发「松开」（一对才算一次点击：有的 App 把坐标纠成 (0, 0)，就点到了左上角的按钮，
-  /// AltTab #5381；只按下照样能当 key，AltTab 在 macOS 26.5 实测）；③ 点的位置在窗口右下方很远处（不填 NaN；离窗口边一两点
-  /// 会落进拉伸区，macOS 27 上窗口被拉大，AltTab #5900）。事件按窗口编号投递，不看坐标。
-  /// 0x04 记录长度 0xf8、0x08 事件类型 1（左键按下）、0x20 起 16 字节窗口内坐标（两个 Double）、0x3a 是 0x10、
-  /// 0x3c 起 4 字节窗口编号（小端）。纯函数，配单测
-  static func keyWindowEvent(_ id: CGWindowID) -> [UInt8] {
+  /// paneru #123）；② 「按下」「松开」成对发（2026-12-25 对标排查 dock-A3：原来只发按下，抓鼠标的游戏一直以为左键按着、
+  /// 切回来鼠标锁不回去）；③ 点的位置在窗口右下方很远处，屏幕坐标（0x10）、窗口内坐标（0x20）两处都写——只写窗口内那处时有的 App
+  /// 拿到的是 (0, 0)，成对的一下就点到了左上角的按钮（AltTab #5381；不填 NaN；离窗口边一两点会落进拉伸区，macOS 27 上窗口被拉大，
+  /// AltTab #5900）。事件按窗口编号投递，不看坐标。
+  /// 0x04 记录长度 0xf8、0x08 事件类型（1 左键按下、2 松开）、0x10 和 0x20 起各 16 字节坐标（两个 Double）、0x3a 是 0x10、
+  /// 0x3c 起 4 字节窗口编号（小端）、0xc4 此刻按着的鼠标键（真的左键正按着时是 1，AltTab #6214）。纯函数，配单测
+  static func keyWindowEvent(_ id: CGWindowID, down: Bool, holding: Bool) -> [UInt8] {
     var bytes = [UInt8](repeating: 0, count: 0x100)
     bytes[0x04] = 0xf8
-    bytes[0x08] = 0x01
-    for (offset, value) in [(0x20, 300_000.0), (0x28, 300_000.0)] {
-      withUnsafeBytes(of: value.bitPattern.littleEndian) {
+    bytes[0x08] = down ? 0x01 : 0x02
+    for offset in [0x10, 0x18, 0x20, 0x28] {
+      withUnsafeBytes(of: 300_000.0.bitPattern.littleEndian) {
         bytes.replaceSubrange(offset..<offset + 8, with: $0)
       }
     }
     bytes[0x3a] = 0x10
     withUnsafeBytes(of: id.littleEndian) { bytes.replaceSubrange(0x3c..<0x40, with: $0) }
+    bytes[0xc4] = holding ? 1 : 0
     return bytes
   }
 
