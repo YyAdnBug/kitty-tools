@@ -2,7 +2,7 @@
   "entries": [
     {
       "version": "0.7.0",
-      "date": "2026-12-24",
+      "date": "2026-12-25",
       "summary": "两个新插件：「窗口布局」用一套 Ctrl+Alt 快捷键把窗口摆到半屏、四个角、三分之一、最大化或另一块屏，「窗口切换器」按住 Alt 连按 ` 看到所有窗口的活缩略图、松开就切过去，也能换掉系统的 Alt+Tab。截图能上传到 S3 兼容存储或 WebDAV 并拷贝链接，能在图上直接选字，打码多了「涂黑」，单击先选中窗口、双击直接拷贝；录屏能叠加一个能拖的圆形摄像头小窗；长截图更少对不上、两头都能接。顶部胶囊能暂存文件；鼠标中键、侧键能设动作或发快捷键；保持唤醒锁屏、电量低时自动停；平滑滚动支持高分辨率滚轮；翻译能加阿里云翻译，启动器文件搜索能加外接盘和网络盘。设置窗点侧栏立刻跟手，去掉了演示，快捷键分成四类；片段挪进了插件。设置 › 关于能查看日志、导出诊断包，「抢先体验」改成测试版。",
       "summaryEn": "Two new plugins: Window Layout moves the current window to a half, corner, third, full size, or another display with a set of Ctrl+Alt shortcuts, and Window Switcher shows live thumbnails of every window while you hold Alt and press `, and can replace the system Alt+Tab. Screenshots can be uploaded to S3-compatible storage or WebDAV with the link copied, you can select text right in the image, Blur adds Black Out, and a click selects a window while a double-click copies it. Screen recordings can include a draggable round camera bubble, and Scrolling Capture loses its place less often and can grow both ways. The top capsule can hold files, the middle and side mouse buttons can run actions or send shortcuts, Keep Awake stops when you lock the PC or the battery runs low, Smooth Scrolling supports high-resolution wheels, Translate adds Alibaba Cloud, and file search can cover external and network drives. Settings responds to the sidebar right away, drops the demos, and splits Shortcuts into four groups; Snippets is now a plugin. Settings › About can show logs and export diagnostics, and Early Access now delivers betas.",
       "items": [
