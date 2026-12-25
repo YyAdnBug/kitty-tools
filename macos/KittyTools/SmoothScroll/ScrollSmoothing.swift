@@ -248,24 +248,29 @@ nonisolated enum ScrollSmoothing {
 
   // MARK: 停用的 App
 
-  /// 自己管滚轮、不该平滑的：虚拟机、远程桌面（一格变成几十个小滚动传过去；反向照旧，issue #89）。游戏另按 App 的分类认（isGame）
+  /// 自己管滚轮、不该平滑的：虚拟机、远程桌面（一格变成几十个小滚动传过去；反向照旧，issue #89）。游戏另按 App 的分类认（isGame）。
+  /// 快捷键页「鼠标按键」也照这份让出中键、侧键（MouseButtons.yields）
   static let builtInExcluded: Set<String> = [
     "com.parallels.desktop.console", "com.vmware.fusion", "com.utmapp.UTM",
     "org.virtualbox.app.VirtualBox", "org.virtualbox.app.VirtualBoxVM",
     "com.microsoft.rdc.macos", "com.apple.ScreenSharing", "com.teamviewer.TeamViewer",
     "com.philandro.anydesk", "com.realvnc.vncviewer", "tv.parsec.www",
     "com.moonlight-stream.Moonlight", "com.citrix.receiver.icaviewer.mac",
+    // 2026-12-25 补的控制端：RustDesk 在 mac 上每收到一个滚动事件就让对面滚一整格（它的源码），一格会变成二三十格；
+    // ToDesk、向日葵、UU 远程不开源、没核过，按同一类先停
+    "com.carriez.rustdesk", "com.youqu.todesk.mac", "com.oray.sunlogin.macclient",
+    "com.netease.uuremote",
     // iPhone 镜像：一格一格的滚轮平滑过去，手机上一格滑太远（同类工具 issue 区约 11 条，B5）；只反向
     "com.apple.ScreenContinuity",
   ]
 
   /// 远程控制软件被控那一端的进程（可执行文件的路径里有这些名字，不分大小写）：它们把对面的滚轮注入到这台 Mac，对面已经平滑过（B7）。
   /// ponytail: 按名字认的这几家（系统屏幕共享（screensharingd / ScreensharingAgent，哪个发事件没在真机核过）、TeamViewer、AnyDesk、ToDesk、向日葵、UU 远程、RustDesk、Parsec、Splashtop、
-  /// Chrome 远程桌面）；认不出的照常平滑，有人报了再加
+  /// Chrome 远程桌面、CrossDesk）；认不出的照常平滑，有人报了再加
   static let remoteControlNames = [
     "screensharingd", "screensharingagent", "teamviewer", "anydesk", "todesk", "sunlogin",
     "uuremote", "rustdesk",
-    "parsec", "splashtop", "remoting_me2me_host",
+    "parsec", "splashtop", "remoting_me2me_host", "crossdesk",
   ]
 
   static func isRemoteControl(executable path: String) -> Bool {
@@ -350,17 +355,19 @@ nonisolated enum ScrollSmoothing {
   /// 正在滑的那一段：还没放出去的距离、整数像素的零头、投给谁。两级：拨下去的先进 pending，每帧按 τ 放一份进 staged，staged 再按
   /// easeIn 放出去发掉——两级低通，起步是软的（第一帧不是最大的那一步），之后照 τ 先快后慢
   struct Motion: Equatable, Sendable {
-    /// 一个轴：还在第一级的、第二级里的、整数像素的零头
+    /// 一个轴：还在第一级的、第二级里的、整数像素的零头、这一段一共发了多少像素（整数行数按它攒）
     private struct Axis: Equatable, Sendable {
       var pending = 0.0
       var staged = 0.0
       var carry = 0.0
+      var sent = 0
 
       var remaining: Double { pending + staged }
 
-      /// 放一帧：第一级放 share 进第二级，第二级放 ease 出去；剩不到一个点就一次放完。返回这一帧发出去的整数像素
-      mutating func step(share: Double, ease: Double) -> Int {
-        guard remaining != 0 else { return 0 }
+      /// 放一帧：第一级放 share 进第二级，第二级放 ease 出去；剩不到一个点就一次放完。返回这一帧发出去的整数像素，和
+      /// 该写的整数行数（攒够一行才写，不够写 0：新建的像素滚动不到一行也写 1，一格拆成几十帧加起来就是几十行）
+      mutating func step(share: Double, ease: Double) -> (pixels: Int, lines: Int) {
+        guard remaining != 0 else { return (0, 0) }
         if abs(pending) < 1 {
           staged += pending
           pending = 0
@@ -377,7 +384,10 @@ nonisolated enum ScrollSmoothing {
           out = staged * ease
           staged -= out
         }
-        return Motion.whole(out, carry: &carry, last: remaining == 0)
+        let pixels = Motion.whole(out, carry: &carry, last: remaining == 0)
+        let before = Motion.lines(sent)
+        sent += pixels
+        return (pixels, Motion.lines(sent) - before)
       }
     }
 
@@ -390,6 +400,8 @@ nonisolated enum ScrollSmoothing {
     static let maxStep = 0.05
     /// 第二级的时间常数（秒）：约一帧半，起步多大约一帧的延迟（不超过 τ：平滑程度很轻时不拖）
     static let easeIn = 0.012
+    /// 帧上几个像素算一行：和系统给像素滚动算的定点行数一样
+    static let pixelsPerLine = 10.0
 
     /// 还没发出去的（两级加起来）
     var remainingX: Double { x.remaining }
@@ -397,23 +409,34 @@ nonisolated enum ScrollSmoothing {
     var isIdle: Bool { remainingX == 0 && remainingY == 0 }
 
     /// 再滚了一格：换了地方（Target.isSamePlace）先把没滚完的扔掉——原来那截不跟着鼠标过去、新地方只滚新拨的这一格；
-    /// 方向反了的话也先扔掉（往下滑着时往上拨一格，马上往上走，不先把下面那截滚完）。帧投到最近这一格（同一个地方里手晃的
-    /// 那几个点跟着走）
+    /// 方向反了的话也先扔掉（往下滑着时往上拨一格，马上往上走，不先把下面那截滚完）；换了轴的也是（上下滑到一半改拨左右、
+    /// 按下 ⇧：只拨了一个轴，另一个轴剩下的不接着滚，不然画面斜着走；两个轴都有的一格各管各的）。帧投到最近这一格（同一个
+    /// 地方里手晃的那几个点跟着走）
     mutating func add(dx: Double, dy: Double, to target: Target = .init()) {
       if !target.isSamePlace(as: self.target) { self = Motion() }
       self.target = target
+      if dx == 0 { x = Axis() }
+      if dy == 0 { y = Axis() }
       if dy != 0, y.remaining != 0, (dy > 0) != (y.remaining > 0) { y = Axis() }
       if dx != 0, x.remaining != 0, (dx > 0) != (x.remaining > 0) { x = Axis() }
       x.pending += dx
       y.pending += dy
     }
 
-    /// 放一帧：dt 是离上一帧多久（秒），返回这一帧发出去的整数像素（左右、上下）；都是 0 时这一帧不用发。τ 是 0 时一帧放完
-    mutating func step(dt: Double, tau: Double) -> (dx: Int, dy: Int) {
+    /// 放一帧：dt 是离上一帧多久（秒），返回这一帧发出去的整数像素（左右、上下）和帧上该写的整数行数；像素都是 0 时这一帧
+    /// 不用发（行数也都是 0）。τ 是 0 时一帧放完
+    mutating func step(dt: Double, tau: Double) -> (dx: Int, dy: Int, lines: (x: Int, y: Int)) {
       let elapsed = min(max(dt, 0), Self.maxStep)
       let share = tau > 0 ? 1 - exp(-elapsed / tau) : 1
       let ease = min(Self.easeIn, tau) > 0 ? 1 - exp(-elapsed / min(Self.easeIn, tau)) : 1
-      return (x.step(share: share, ease: ease), y.step(share: share, ease: ease))
+      let across = x.step(share: share, ease: ease)
+      let down = y.step(share: share, ease: ease)
+      return (across.pixels, down.pixels, (across.lines, down.lines))
+    }
+
+    /// 发了这么多像素一共算几行（四舍五入：半格也写得出一行）
+    fileprivate static func lines(_ pixels: Int) -> Int {
+      Int((Double(pixels) / pixelsPerLine).rounded())
     }
 
     /// 小数像素攒着：发整数的那部分，零头记下（下一帧补）；这一段放完了（last）就把零头四舍五入一起发掉
