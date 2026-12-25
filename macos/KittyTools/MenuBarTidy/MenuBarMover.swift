@@ -128,7 +128,8 @@ import AppKit
     let start = frame(of: item.id)
     for attempt in 0..<tries where attempt == 0 || ContinuousClock.now < deadline {
       guard inputReleased, !Task.isCancelled, current(item) != nil else { return false }
-      let sent = await hidingPointer {
+      // 发完马上放回原处、露出来：看落点还要等到一秒，那时候用户可能已经在动鼠标了，再放回去就是抢
+      let sent = await MenuBarItems.borrowingPointer(settling: .milliseconds(20)) {
         guard inputReleased, !Task.isCancelled, let current = current(neighbor) else {
           return false
         }
@@ -165,20 +166,6 @@ import AppKit
   /// 报的是指针被夹住的那一点（MenuBarSections.isAtLeftEdge）
   static func isAtLeftEdge(_ frame: CGRect?) -> Bool {
     frame.map { MenuBarSections.isAtLeftEdge($0, screens: displays) } ?? false
-  }
-
-  /// 藏着指针发事件，发完马上放回原处、露出来：看落点还要等到一秒，那时候用户可能已经在动鼠标了，再放回去就是抢
-  private static func hidingPointer(_ post: () async -> Bool) async -> Bool {
-    let pointer = CGEvent(source: nil)?.location
-    CGDisplayHideCursor(CGMainDisplayID())
-    defer {
-      if let pointer { MenuBarItems.warp(to: pointer) }
-      CGDisplayShowCursor(CGMainDisplayID())
-    }
-    let sent = await post()
-    // 事件是排着队送的：指针先放回去的话，最后一个到了又把它带走，留在屏幕边上。另起一个 Task：挪到一半被取消了也要等
-    await Task { try? await Task.sleep(for: .milliseconds(20)) }.value
-    return sent
   }
 
   private static func landed(
@@ -291,17 +278,19 @@ import AppKit
   }
 
   /// 合成的事件之后别压着用户真的键盘鼠标（同 Ice）
-  private static func permitRealInput() {
-    guard let session = CGEventSource(stateID: .combinedSessionState) else { return }
+  static func permitRealInput(
+    after source: CGEventSource? = CGEventSource(stateID: .combinedSessionState)
+  ) {
+    guard let source else { return }
     for state in [
       CGEventSuppressionState.eventSuppressionStateRemoteMouseDrag,
       .eventSuppressionStateSuppressionInterval,
     ] {
-      session.setLocalEventsFilterDuringSuppressionState(
+      source.setLocalEventsFilterDuringSuppressionState(
         [.permitLocalMouseEvents, .permitLocalKeyboardEvents, .permitSystemDefinedEvents],
         state: state)
     }
-    session.localEventsSuppressionInterval = 0
+    source.localEventsSuppressionInterval = 0
   }
 
   /// 一个送给某个图标窗口的鼠标事件：带它的窗口编号（三个字段）、进程、一个认得出自己的记号

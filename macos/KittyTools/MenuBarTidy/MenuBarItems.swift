@@ -712,8 +712,7 @@ nonisolated enum MenuBarItems {
     // 「显示器具有单独的空间」关着时只有主屏有菜单栏
     guard NSEvent.pressedMouseButtons == 0, let from = CGEvent(source: nil)?.location,
       let main = NSScreen.screens.first,
-      let screen = NSScreen.screensHaveSeparateSpaces ? NSScreen.containing(point) : main,
-      let source = CGEventSource(stateID: .hidSystemState)
+      let screen = NSScreen.screensHaveSeparateSpaces ? NSScreen.containing(point) : main
     else { return (false, nil) }
     // 让开屏幕的角：触发角、苹果菜单
     let nudge = Nudge(
@@ -721,13 +720,7 @@ nonisolated enum MenuBarItems {
       to: CGPoint(
         x: min(max(from.x, screen.frame.minX + 60), screen.frame.maxX - 60),
         y: main.frame.maxY - screen.frame.maxY))
-    warp(to: nudge.to)
-    source.userData = eventMark
-    let moved = CGEvent(
-      mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: nudge.to,
-      mouseButton: .left)
-    moved?.setIntegerValueField(.eventSourceUserData, value: eventMark)
-    moved?.post(tap: .cghidEventTap)
+    movePointer(to: nudge.to)
     for _ in 0..<30 {
       try? await Task.sleep(for: .milliseconds(50))
       guard strip(at: point) != nil else { continue }
@@ -744,13 +737,62 @@ nonisolated enum MenuBarItems {
     guard let nudge, let now = CGEvent(source: nil)?.location,
       hypot(now.x - nudge.to.x, now.y - nudge.to.y) < 3
     else { return }
-    warp(to: nudge.from)
+    movePointer(to: nudge.from)
   }
 
-  /// 挪指针。挪完系统有 0.25 秒不理真的鼠标，手正动着的话像卡了一下：重新接上就没有这一段
+  /// 只挪指针，不发事件。挪完系统有 0.25 秒不理真的鼠标，手正动着的话像卡了一下：重新接上就没有这一段
   @MainActor static func warp(to point: CGPoint) {
     CGWarpMouseCursorPosition(point)
     CGAssociateMouseAndMouseCursorPosition(1)
+  }
+
+  /// 挪指针，也发一个「移动」：它排在前面发的点按后面，送得再慢最后也停在这里（只挪的话先到，后面那几个又把指针带走）；
+  /// 指针离开的那个图标也才知道它走了，不然提示条一直挂着（Thaw #1994）
+  @MainActor private static func movePointer(to point: CGPoint) {
+    mouseEvent(.mouseMoved, at: point)?.post(tap: .cghidEventTap)
+    warp(to: point)
+  }
+
+  /// 借用指针点、拖菜单栏图标：全程藏着，做完放回原处再露出来。settling：最后一个事件发出去以后等多久再放回去。
+  /// Kitty 多半不在最前面，这时系统不理它藏光标、还照样回成功（2026-12-25 本机 27.3 截图核对：光标还在）：指针飞上去、飞回来
+  /// 全看得见。藏着的这一会儿让它算数（同钉图换光标；Ice、Thaw 是一启动就开着）
+  @MainActor static func borrowingPointer<T>(
+    settling: Duration, _ body: () async -> T
+  ) async -> T {
+    let pointer = CGEvent(source: nil)?.location
+    WindowServer.setsCursorInBackground(true)
+    let hidden = CGDisplayHideCursor(CGMainDisplayID()) == .success
+    let result = await body()
+    await pause(settling)
+    let away = CGEvent(source: nil)?.location
+    if let pointer { movePointer(to: pointer) }
+    // 放回去的那一下也要等系统收到，早露出来会看到它跳
+    await pause(.milliseconds(20))
+    if hidden { CGDisplayShowCursor(CGMainDisplayID()) }
+    WindowServer.setsCursorInBackground(false)
+    let back = CGEvent(source: nil)?.location
+    Log.menuBarTidy.info(
+      "借用指针：原来在 \(pointer ?? .zero)，去了 \(away ?? .zero)，放回后在 \(back ?? .zero)")
+    return result
+  }
+
+  /// 等一会儿；外面取消了也等完：指针正借着，半路放回去的话后到的事件又把它带走
+  private static func pause(_ duration: Duration) async {
+    await Task { try? await Task.sleep(for: duration) }.value
+  }
+
+  /// 一个自己发的鼠标事件：带记号，不带用户正按着的修饰键，发完不压住用户真的鼠标（系统默认压 0.25 秒，手正动着像卡了一下）
+  @MainActor static func mouseEvent(
+    _ type: CGEventType, at point: CGPoint, button: CGMouseButton = .left
+  ) -> CGEvent? {
+    guard let source = CGEventSource(stateID: .hidSystemState) else { return nil }
+    source.userData = eventMark
+    MenuBarMover.permitRealInput(after: source)
+    let event = CGEvent(
+      mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button)
+    event?.flags = []
+    event?.setIntegerValueField(.eventSourceUserData, value: eventMark)
+    return event
   }
 
   /// 菜单栏这一点上盖着别的东西（别家的刘海面板、截图的遮罩）：点的是它，不是菜单栏。和图标同一层的宽面板也算（statusWindows 不列）
@@ -796,33 +838,19 @@ nonisolated enum MenuBarItems {
 
   /// #97 只发一对按下、抬起。先建好整组，指针在事件送出后归位。
   @MainActor static func click(at point: CGPoint, right: Bool) async -> Bool {
-    guard let pointer = CGEvent(source: nil)?.location, NSEvent.pressedMouseButtons == 0,
-      let source = CGEventSource(stateID: .hidSystemState)
-    else { return false }
-    source.userData = eventMark
+    guard NSEvent.pressedMouseButtons == 0 else { return false }
     let types: [CGEventType] =
       right
       ? [.mouseMoved, .rightMouseDown, .rightMouseUp] : [.mouseMoved, .leftMouseDown, .leftMouseUp]
-    let events = types.compactMap { type in
-      CGEvent(
-        mouseEventSource: source, mouseType: type, mouseCursorPosition: point,
-        mouseButton: right ? .right : .left)
-    }
+    let events = types.compactMap { mouseEvent($0, at: point, button: right ? .right : .left) }
     guard events.count == types.count else { return false }
-    let display = CGMainDisplayID()
-    let hidden = CGDisplayHideCursor(display) == .success
-    defer {
-      warp(to: pointer)
-      if hidden { CGDisplayShowCursor(display) }
-    }
-    for event in events {
-      event.flags = []
-      event.setIntegerValueField(.eventSourceUserData, value: eventMark)
-      if event.type != .mouseMoved { event.setIntegerValueField(.mouseEventClickState, value: 1) }
-      event.post(tap: .cghidEventTap)
-    }
     // MenuBarAgent 转交后，App 可能再读当前指针定位弹窗。20 ms 时接收端还没收到事件，指针就已经归位了。
-    try? await Task.sleep(for: .milliseconds(80))
+    await borrowingPointer(settling: .milliseconds(80)) {
+      for event in events {
+        if event.type != .mouseMoved { event.setIntegerValueField(.mouseEventClickState, value: 1) }
+        event.post(tap: .cghidEventTap)
+      }
+    }
     return true
   }
 
