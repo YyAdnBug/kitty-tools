@@ -721,7 +721,7 @@ nonisolated enum MenuBarItems {
       to: CGPoint(
         x: min(max(from.x, screen.frame.minX + 60), screen.frame.maxX - 60),
         y: main.frame.maxY - screen.frame.maxY))
-    CGWarpMouseCursorPosition(nudge.to)
+    warp(to: nudge.to)
     source.userData = eventMark
     let moved = CGEvent(
       mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: nudge.to,
@@ -744,7 +744,13 @@ nonisolated enum MenuBarItems {
     guard let nudge, let now = CGEvent(source: nil)?.location,
       hypot(now.x - nudge.to.x, now.y - nudge.to.y) < 3
     else { return }
-    CGWarpMouseCursorPosition(nudge.from)
+    warp(to: nudge.from)
+  }
+
+  /// 挪指针。挪完系统有 0.25 秒不理真的鼠标，手正动着的话像卡了一下：重新接上就没有这一段
+  @MainActor static func warp(to point: CGPoint) {
+    CGWarpMouseCursorPosition(point)
+    CGAssociateMouseAndMouseCursorPosition(1)
   }
 
   /// 菜单栏这一点上盖着别的东西（别家的刘海面板、截图的遮罩）：点的是它，不是菜单栏。和图标同一层的宽面板也算（statusWindows 不列）
@@ -806,7 +812,7 @@ nonisolated enum MenuBarItems {
     let display = CGMainDisplayID()
     let hidden = CGDisplayHideCursor(display) == .success
     defer {
-      CGWarpMouseCursorPosition(pointer)
+      warp(to: pointer)
       if hidden { CGDisplayShowCursor(display) }
     }
     for event in events {

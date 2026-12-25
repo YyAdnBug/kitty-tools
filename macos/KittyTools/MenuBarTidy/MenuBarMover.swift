@@ -12,9 +12,13 @@
 //   15 只用屏幕外。
 // - 按下、抬起各等它的窗口挪一下（26 上隔着控制中心，50 ms 不够；头一趟最多 250 ms，忙着的 App 答得慢，一趟比一趟多等，最多
 //   700 ms；动了就走），松手后等邻居滑完再认落没落对（MenuBarSections.Landing）：26 上让位要滑约半秒，原来 200 ms 就认，放对了也
-//   当没成、又拖走，来回五趟最后报「挪不动」（2026-12-22 用户 26.7.4 的录屏逐帧量的）。不成重来，最多 5 次、4 秒，15 上中间对它
-//   ⌘-点一下叫醒（照 Ice）。26 上试了三趟它一步都没动过的就停（系统不让挪的，再试只是多藏几秒指针；Thaw #1312、#1313 同样早停）。
+//   当没成、又拖走，来回五趟最后报「挪不动」（2026-12-22 用户 26.7.4 的录屏逐帧量的）。不成重来，最多 5 次（15 上 3 次）、4 秒，试了三趟它一步
+//   都没动过的就停（系统不让挪的，再试只是多藏几秒指针；Thaw #1312、#1313 同样早停；它在 15 上量过，第一趟超时的后面也没成过，#1187）。
 //   挪之前等修饰键、鼠标键松开，发事件的时候藏指针、发完放回原处。要辅助功能授权（插件本来就要）。
+// - **往屏幕外发的点按，系统夹到屏幕左上角，那里是苹果菜单**（2026-12-25 用户 15 上的录屏：从面板点开、用完收回去时苹果菜单自己开了
+//   八次；PR #116 在 15.7 上量的）。第一趟其实已经放回收起的那一段，只是没贴齐邻居，原来当成没挪成，每趟重来之前还 ⌘-点它「叫醒」
+//   （Ice 的 wakeUpItem，Ice #642、Icey #122 都是它），点中的就是苹果菜单。所以：已经在要去的那一段就不再拖（isThere）；不叫醒；
+//   还报着屏幕左沿的接着等（MenuBarSections.isAtLeftEdge）；指针等最后一个事件过完再放回去。
 
 import AppKit
 
@@ -30,11 +34,7 @@ import AppKit
         as? [[String: Any]]
     else { return [] }
     let level = Int(CGWindowLevelForKey(.statusWindow))
-    let top = NSScreen.screens.first?.frame.maxY ?? 0
-    let displays = NSScreen.screens.map {
-      CGRect(
-        x: $0.frame.minX, y: top - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height)
-    }
+    let displays = displays
     let notches = includingOffscreen ? MenuBarItems.notchesInAXSpace() : []
     return list.compactMap { info -> MenuBarSections.StatusWindow? in
       // 截图、录屏时窗口服务器会临时冒出图标的影子窗口（Thaw #662 记的「System Status Item Clone」）：同一个位置两扇，就认不准了
@@ -113,10 +113,11 @@ import AppKit
     return rect
   }
 
-  /// 把 item 挪到 neighbor 的左边 / 右边；挪成了 true（落在了那一边）
+  /// 把 item 挪到 neighbor 的左边 / 右边；挪成了 true（落在了那一边）。isThere：没贴着邻居、但已经在要去的那一段了，不用再拖
+  /// （结果还是 false，由调用方认）
   static func move(
     _ item: MenuBarSections.StatusWindow, to side: MenuBarSections.Side,
-    of neighbor: MenuBarSections.StatusWindow, stopRetrying: () -> Bool = { false }
+    of neighbor: MenuBarSections.StatusWindow, isThere: () -> Bool = { false }
   ) async -> Bool {
     // 用户还按着修饰键、鼠标键时不动（会混进这一拖），最多等 3 秒：可能正在设置里拖下一格
     for _ in 0..<60 {
@@ -125,28 +126,24 @@ import AppKit
     }
     let deadline = ContinuousClock.now + .seconds(4)
     let start = frame(of: item.id)
-    for attempt in 0..<5 where attempt == 0 || ContinuousClock.now < deadline {
+    for attempt in 0..<tries where attempt == 0 || ContinuousClock.now < deadline {
       guard inputReleased, !Task.isCancelled, current(item) != nil else { return false }
       let sent = await hidingPointer {
-        // 26 起窗口归控制中心，叫不着那个 App：这一下 ⌘-点会被当成真的点开它（2026-12-24 用户录屏，挪不动时弹窗自己开了又关）
-        if attempt > 0, #unavailable(macOS 26) { await wake(item) }
         guard inputReleased, !Task.isCancelled, let current = current(neighbor) else {
           return false
         }
         let target = MenuBarSections.StatusWindow(
           id: neighbor.id, pid: neighbor.pid, frame: current)
         await moveOnce(
-          item, to: side, of: target, pressing: pressing(attempt),
+          item, to: side, of: target, pressing: pressing(attempt, item.id),
           patience: .milliseconds(min(250 + 150 * attempt, 700)))
         return true
       }
       guard sent else { return false }
       // 不管看没看到它动都认一次落点：已经放对了的再拖一次反而拖走
       if await landed(item, side, of: neighbor) { return true }
-      // 归还时窗口可能已经回到原段，邻居却没贴齐。交给调用方确认，不再发下一轮事件。
-      if stopRetrying() { return false }
-      if #available(macOS 26, *),
-        MenuBarSections.refuses(attempt: attempt, start: start, now: frame(of: item.id))
+      if isThere()
+        || MenuBarSections.refuses(attempt: attempt, start: start, now: frame(of: item.id))
       {
         return false
       }
@@ -154,27 +151,46 @@ import AppKit
     return false
   }
 
+  /// 最多拖几趟：15 只有一种按法，头一趟没成的后面也少有成的（Thaw #1187 量过），多拖只是多占几次指针
+  private static var tries: Int {
+    if #available(macOS 26, *) { 5 } else { 3 }
+  }
+
+  /// 每块屏的框，左上角为原点（窗口列表的坐标）
+  private static var displays: [CGRect] {
+    let top = NSScreen.screens.first?.frame.maxY ?? 0
+    return NSScreen.screens.map { MenuBarSections.topLeft($0.frame, top: top) }
+  }
+
+  /// 报的是指针被夹住的那一点（MenuBarSections.isAtLeftEdge）
+  static func isAtLeftEdge(_ frame: CGRect?) -> Bool {
+    frame.map { MenuBarSections.isAtLeftEdge($0, screens: displays) } ?? false
+  }
+
   /// 藏着指针发事件，发完马上放回原处、露出来：看落点还要等到一秒，那时候用户可能已经在动鼠标了，再放回去就是抢
   private static func hidingPointer(_ post: () async -> Bool) async -> Bool {
     let pointer = CGEvent(source: nil)?.location
     CGDisplayHideCursor(CGMainDisplayID())
     defer {
-      if let pointer { CGWarpMouseCursorPosition(pointer) }
+      if let pointer { MenuBarItems.warp(to: pointer) }
       CGDisplayShowCursor(CGMainDisplayID())
     }
-    return await post()
+    let sent = await post()
+    // 事件是排着队送的：指针先放回去的话，最后一个到了又把它带走，留在屏幕边上。另起一个 Task：挪到一半被取消了也要等
+    await Task { try? await Task.sleep(for: .milliseconds(20)) }.value
+    return sent
   }
 
   private static func landed(
     _ item: MenuBarSections.StatusWindow, _ side: MenuBarSections.Side,
     of neighbor: MenuBarSections.StatusWindow
   ) async -> Bool {
-    var landing = MenuBarSections.Landing()
-    // 最多约 1 秒
-    for _ in 0..<50 {
-      if let result = landing.read(frame(of: item.id), side, of: frame(of: neighbor.id)) {
-        return result
-      }
+    var landing = MenuBarSections.Landing(screens: displays)
+    // 最多约 1 秒；还报着屏幕左沿的多等 1 秒（指针早放回去了，等着不碍事）
+    for read in 0..<100 {
+      let now = frame(of: item.id)
+      if let result = landing.read(now, side, of: frame(of: neighbor.id)) { return result }
+      if read >= 50, !isAtLeftEdge(now) { return false }
       try? await Task.sleep(for: .milliseconds(20))
     }
     return false
@@ -188,8 +204,10 @@ import AppKit
   /// 按下的位置（文件头「26 起按下的位置要紧」）：屏幕外、落点、图标自己身上
   private enum Press { case offscreen, target, item }
 
-  private static func pressing(_ attempt: Int) -> Press {
-    if #available(macOS 26, *) { attempt.isMultiple(of: 2) ? .target : .item } else { .offscreen }
+  private static func pressing(_ attempt: Int, _ item: CGWindowID) -> Press {
+    guard #available(macOS 26, *) else { return .offscreen }
+    // 它报着屏幕左沿的时候按在它身上，按的是苹果菜单
+    return attempt.isMultiple(of: 2) || isAtLeftEdge(frame(of: item)) ? .target : .item
   }
 
   private static func isOnScreen(_ point: CGPoint) -> Bool {
@@ -218,7 +236,7 @@ import AppKit
       }
     // 按在屏幕外时不挪指针：系统会把它夹到苹果菜单下面
     if isOnScreen(press) {
-      CGWarpMouseCursorPosition(press)
+      MenuBarItems.warp(to: press)
       try? await Task.sleep(for: .milliseconds(20))
     }
     guard
@@ -246,23 +264,6 @@ import AppKit
     event(
       .leftMouseUp, at: CGPoint(x: start.maxX + 1, y: start.midY), window: item.id, pid: item.pid,
       command: false, source: source)?.post(tap: .cgSessionEventTap)
-  }
-
-  /// 挪不动时对它 ⌘-点一下（按下、抬起都在它自己那儿，不挪），有的 App 这样才接后面的拖（Ice 的 wakeUpItem）
-  private static func wake(_ item: MenuBarSections.StatusWindow) async {
-    // 屏外坐标可作拖动的落点，不能发 ⌘ 点击。系统可能把它夹到左上角的苹果菜单。
-    guard let here = current(item) else { return }
-    let point = CGPoint(x: here.midX, y: here.midY)
-    guard isOnScreen(point), windowInfo(item.id)?[kCGWindowIsOnscreen as String] as? Bool == true,
-      let source = CGEventSource(stateID: .hidSystemState)
-    else { return }
-    for (type, command) in [(CGEventType.leftMouseDown, true), (.leftMouseUp, false)] {
-      guard
-        let event = event(
-          type, at: point, window: item.id, pid: item.pid, command: command, source: source)
-      else { return }
-      _ = await deliver(event, to: item.pid, within: .milliseconds(250))
-    }
   }
 
   /// 拖着时它浮到哪一层记一笔（帘子要比它高，MenuBarCurtain；本机 27 上量不了）

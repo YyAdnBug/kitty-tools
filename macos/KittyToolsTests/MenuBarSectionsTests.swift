@@ -1833,6 +1833,7 @@ struct MenuBarSectionsTests {
         == nil)
   }
 
+  /// 15.7 上实测的坐标（PR #116）：压着它的那扇不能当邻居
   @Test func returnSkipsOverlappingOffscreenWindows() {
     let source = window(1, 10, x: -4121, width: 44)
     let overlap = window(2, 20, x: -4096, width: 23)
@@ -1887,6 +1888,31 @@ struct MenuBarSectionsTests {
     #expect((0...10).map { _ in near.read(icon, .leftOf, of: line(144)) }.last == true)
     var gone = MenuBarSections.Landing()
     #expect((0...10).map { _ in gone.read(nil, .leftOf, of: line(138)) }.last == false)
+  }
+
+  /// 往屏幕外拖、刚松手时窗口报的是指针被夹住的那一点（屏幕左沿，2026-12-25 用户 15 上的录屏）：一直等，等到真的位置才下结论。
+  /// 原来停够 200 ms 就当没成，再去点它一下，点中的是苹果菜单
+  @Test func landingWaitsWhileTheIconIsStuckAtTheLeftEdge() {
+    let screens = [
+      CGRect(x: 0, y: 0, width: 1512, height: 982),
+      CGRect(x: -1920, y: 0, width: 1920, height: 1080),
+    ]
+    func icon(_ x: CGFloat) -> CGRect { CGRect(x: x, y: 0, width: 32, height: 37) }
+    let neighbor = icon(-3000)
+    var landing = MenuBarSections.Landing(screens: screens)
+    let held = (0..<40).map { _ in landing.read(icon(0), .leftOf, of: neighbor) }
+    #expect(held.allSatisfy { $0 == nil })
+    #expect(landing.read(icon(-3032), .leftOf, of: neighbor) == true)
+    // 26 上报过 (3, 22)；抓着图标中间拖的会有一半在外面；左边那块屏的左沿一样。屏幕外的、菜单栏右边的真图标不算
+    for x: CGFloat in [0, 3, -16, -1920] {
+      #expect(MenuBarSections.isAtLeftEdge(icon(x), screens: screens))
+    }
+    for x: CGFloat in [-3032, -32, 40, 1170] {
+      #expect(!MenuBarSections.isAtLeftEdge(icon(x), screens: screens))
+    }
+    // 外接屏叠在上面、左沿错开 1000：主屏菜单栏上正好在 1000 的是真图标
+    let stacked = [screens[0], CGRect(x: 1000, y: -1080, width: 1920, height: 1080)]
+    #expect(!MenuBarSections.isAtLeftEdge(icon(1000), screens: stacked))
   }
 
   /// 落在自家的线旁边时往那一侧让 1 点，别的邻居正好按边

@@ -1946,10 +1946,19 @@ import os
           else { return .noRoom }
           (neighbor, side) = (room, .leftOf)
         }
-        let moved = await MenuBarMover.move(source, to: side, of: neighbor)
         // 算不算成看它落在哪一段，不看贴没贴着线
+        let moved = await MenuBarMover.move(source, to: side, of: neighbor) {
+          isPut(MenuBarMover.frame(of: source.id), in: section)
+        }
         let frame = MenuBarMover.frame(of: source.id)
-        if dividers.section(of: frame) == section { return .done }
+        if isPut(frame, in: section) {
+          // 系统还没报它在哪的，紧接着的扫描量不出来、会照记着的：记着的先换成新的，不然又记回老的那一段，App 重开后被挪回去
+          if tellable(app).contains(index) {
+            places[placeKey(app, index)] = section
+            defaults.set(places.mapValues(\.rawValue), forKey: Prefs.menuBarTidyPlaces)
+          }
+          return .done
+        }
         Log.menuBarTidy.warning(
           "挪不动 \(key) 到 \(section)（\(stage)）：\(line) 线的 \(side) 没落对（\(moved ? "贴着" : "没贴着")），图标 \(frame ?? .null)，邻居 \(MenuBarMover.frame(of: neighbor.id) ?? .null)，两条线 \(dividers.lineFrames)"
         )
@@ -3657,6 +3666,18 @@ import os
     return remains ? nil : MenuBarItems.strip(at: anchorPoint)
   }
 
+  /// 刚拖完，算不算落在那一段了。那一段此刻收在屏幕外、它等满两秒还报着屏幕左沿的（MenuBarSections.isAtLeftEdge）也算：它已经不在
+  /// 菜单栏上，再拖一次只会让指针多跑一趟。ponytail: 这时分不出「收起」还是「始终隐藏」，真落错了要用户自己再拖；要更准得等系统报出真的位置
+  private func isPut(_ frame: CGRect?, in section: MenuBarSections.Section) -> Bool {
+    if dividers.section(of: frame) == section { return true }
+    guard
+      state == .collapsed && section != .shown || state == .expanded && section == .alwaysHidden,
+      MenuBarMover.isAtLeftEdge(frame)
+    else { return false }
+    Log.menuBarTidy.info("拖到 \(section) 后还报着屏幕左沿，当它落对了")
+    return true
+  }
+
   /// 挪回原来的邻居旁边；邻居不在了、挪不成就挪到它那一段的边上：留在常显里的话，收着时它一直露着
   private func moveBack(_ borrowed: Lent) async -> Bool {
     // 没挪动过的不用还；App 退出了也没什么可还的
@@ -3684,9 +3705,10 @@ import os
     let section = borrowed.section
     func isHome(_ moved: Bool) -> Bool {
       section == .shown
-        ? moved : dividers.section(of: MenuBarMover.frame(of: window.id)) == section
+        ? moved : isPut(MenuBarMover.frame(of: window.id), in: section)
     }
-    if isHome(false) { return true }
+    // 还没拖：只认真量出来的
+    if section != .shown, dividers.section(of: window.frame) == section { return true }
     var spots: [(neighbor: Window, side: MenuBarSections.Side)] = []
     if let neighbor = all.first(where: { $0.matches(previous) }) {
       spots.append((neighbor, borrowed.side))
@@ -3704,11 +3726,12 @@ import os
       }
     }
     for (neighbor, side) in spots {
-      let moved = await MenuBarMover.move(window, to: side, of: neighbor) {
-        isHome(false)
-      }
+      let moved = await MenuBarMover.move(window, to: side, of: neighbor) { isHome(false) }
       // 挪到一半插件停了：线已经拿掉，看不出、也用不着再管它在哪一段
       if !isRunning || isHome(moved) { return true }
+      Log.menuBarTidy.warning(
+        "没挪回 \(borrowed.key)（\(section)，\(state)）：图标 \(MenuBarMover.frame(of: window.id) ?? .null)，邻居 \(MenuBarMover.frame(of: neighbor.id) ?? .null) 的 \(side)，两条线 \(dividers.lineFrames)"
+      )
     }
     return sayNotReturned(borrowed)
   }
@@ -3726,7 +3749,6 @@ import os
     lentWait?.cancel()
     lentWait = Task { [weak self] in
       var concealed = false
-      var busy = 0
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(1))
         guard !Task.isCancelled, let self, isRunning, let borrowed = lent else { return }
@@ -3743,11 +3765,8 @@ import os
           continue
         }
         if !concealed, Self.pointerInMenuBar() { continue }
-        // 挪的时候要借用指针：手正动着鼠标、打着字先等一等（最多半分钟）
-        if moves, busy < 30, Self.sinceInput() < 0.7 {
-          busy += 1
-          continue
-        }
+        // 挪的时候要借用指针：手正动着鼠标、打着字就一直等，图标多露一会儿没关系，抢鼠标不行
+        if moves, Self.sinceInput() < 0.7 { continue }
         await returnLent()
         return
       }

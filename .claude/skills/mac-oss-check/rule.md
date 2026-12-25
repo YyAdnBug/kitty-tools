@@ -68,7 +68,7 @@
 | `input` | SmoothScroll、TrackpadGestures、Shell/MouseButtons、KeyRemapping、各处事件拦截 | `Caldis/Mos` `linearmouse/linearmouse` `noah-nuebling/mac-mouse-fix` `artginzburg/MiddleClick` `JitouchApp/Jitouch` `pqrs-org/Karabiner-Elements` | event tap disabled、continuous、scrollPhase、dropdown、远程、iPhone Mirroring、fast user switching、after sleep、lag after days、ISO、reconnect、revoke accessibility |
 | `awake` | KeepAwake、BluetoothSnooze | `newmarcel/KeepingYouAwake` `odlp/bluesnooze` | lid closed、plugged in、external display、low power mode、negative duration、wake、Bluetooth off |
 | `keys` | AppShortcuts、录屏的按键显示 | `keycastr/keycastr` `Anze/KeyCluCask` | keyboard layout、secure input、modifier、permission、menu、repeat |
-| `menubar` | MenuBarTidy、StatusItem | `jordanbaird/Ice` `stonerl/Thaw` `consolelabs/hidden` | notch、disappear、external display、after restart、click、order、sleep、CPU |
+| `menubar` | MenuBarTidy、StatusItem | `jordanbaird/Ice` `thaw-app/Thaw` `consolelabs/hidden` | notch、disappear、external display、after restart、click、order、sleep、CPU |
 | `launchpad` | Launchpad | `RoversX/LaunchNext` `alienator88/Pearcleaner` | folder disappear、after update、external drive、wheel、hot corner、new app not showing、search escape、protected、running |
 | `finder` | FinderMenu、KittyToolsFinder | `wflixu/RClick` `aonez/Keka` | 外接、iCloud、OneDrive、侧边栏、不显示、新建文件、encoding、symlink、password、quarantine |
 | `notes` | Notes（编辑器、边缘那叠、浮动便签） | `glushchenko/fsnotes` `tw93/MiaoYan` `coteditor/CotEditor` `aimen08/noty` | IME、composition、undo、list indent、renumber、paste、image、line ending、cursor jump、lag |

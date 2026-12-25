@@ -1465,13 +1465,13 @@ nonisolated enum MenuBarSections {
     .min { $0.frame.minX < $1.frame.minX }
   }
 
-  /// 挪回哪：挪之前它右边紧挨着的那扇（落回它左边）；它在最右边就左边那扇（落回它右边）
+  /// 挪回哪：挪之前它右边紧挨着的那扇（落回它左边）；它在最右边就左边那扇（落回它右边）。屏幕外的窗口会互相压着（15.7 上量到
+  /// 压住 19 点，PR #116）：压在它身上的不算邻居，照那条边放回去贴不齐，会当成没挪成、一趟趟重拖
   static func returnSpot(for id: UInt32, in windows: [StatusWindow]) -> (
     neighbor: UInt32, side: Side
   )? {
     let sorted = windows.sorted { $0.frame.minX < $1.frame.minX }
     guard let index = sorted.firstIndex(where: { $0.id == id }) else { return nil }
-    // 屏外可能有窗口压在图标中间。它的边不是原来的缝，照它还会落到另一格、反复重拖。
     let frame = sorted[index].frame
     if let right = sorted.dropFirst(index + 1).first(where: { $0.frame.minX >= frame.maxX - 2 }) {
       return (right.id, .leftOf)
@@ -1495,12 +1495,17 @@ nonisolated enum MenuBarSections {
   /// 松手以后一次次读到的两个框（图标、邻居），这一趟落没落对；nil = 还在滑，再等。26 上控制中心让邻居滑着让位，约半秒（用户录屏
   /// 逐帧量的，Thaw 的注释也这么写）：贴上了当场算成；没贴上的要等两个都停住（连着 stillReads 次没变）再下结论
   struct Landing {
+    private let screens: [CGRect]
     private var last: [CGRect?] = []
     private var still = 0
     static let stillReads = 10
 
+    init(screens: [CGRect] = []) { self.screens = screens }
+
     mutating func read(_ frame: CGRect?, _ side: Side, of neighbor: CGRect?) -> Bool? {
       if let frame, let neighbor, landed(frame, side, of: neighbor) { return true }
+      // 报的还是指针被夹住的那一点：没摆好，不算停住
+      if let frame, isAtLeftEdge(frame, screens: screens) { return nil }
       still = last == [frame, neighbor] ? still + 1 : 0
       last = [frame, neighbor]
       guard still >= Self.stillReads else { return nil }
@@ -1510,7 +1515,16 @@ nonisolated enum MenuBarSections {
     }
   }
 
-  /// 26 起两种按法都试过、第一种又重来了一趟，它还停在原处：系统不让挪，不再试（藏指针、发事件都白搭）。
+  /// 压在一块屏左上角：那里是苹果菜单，不会真有图标。往屏幕外拖的时候系统把指针夹在这里，图标的窗口跟着报这一点，松手后还要
+  /// 等一阵才报真的位置（别家的日志：26 上 (0, 16)、(3, 22)，15 上往右拖是右沿 1511）。screens 和 frame 都是左上角为原点的坐标：
+  /// 上下叠着的屏，一块的左沿会落在另一块的图标那一截里，要连着看是不是这块屏的菜单栏
+  static func isAtLeftEdge(_ frame: CGRect, screens: [CGRect]) -> Bool {
+    screens.contains {
+      frame.minX < $0.minX + 8 && frame.maxX > $0.minX && (0..<50).contains(frame.midY - $0.minY)
+    }
+  }
+
+  /// 26 起两种按法都试过、第一种又重来了一趟（15 只有一种，也给三趟），它还停在原处：系统不让挪，不再试（藏指针、发事件都白搭）。
   /// 挪动过又落错地方的不算，照旧重来
   static func refuses(attempt: Int, start: CGRect?, now: CGRect?) -> Bool {
     guard attempt >= 2, let start, let now else { return false }
