@@ -136,12 +136,12 @@ extension AppDelegate {
 
   /// 放到主界面的启动器命令（issue #60 第 3 批）的格子：这一刻能做事的才有（启动器开着、那条开着、脚本这台 Mac 上有，
   /// LauncherModel.canRunHotKey）；名字、符号同 设置 › 启动器 › 命令和别名 那张表，色块是命令的家族色，快捷键是给它设的那个。
-  /// 放了命令才建启动器的模型（同命令的快捷键）；脚本还没读过的先读，读完下次打开主界面就有
+  /// 放了命令才建启动器的模型（同命令的快捷键）；脚本还没读过的先读，读完开着的主界面补上这几格（scriptLibrary.onChange）
   func homeCommandTiles() -> [Home.Tile] {
     let ids = Home.pinnedCommands()
     guard Feature.launcher.isOn, !ids.isEmpty else { return [] }
     _ = launcherPanel
-    if Self.scriptsOn, !scriptLibrary.isLoaded { scriptLibrary.refresh() }
+    if Self.scriptsOn { scriptLibrary.loadIfNeeded() }
     let rows = Dictionary(
       LauncherCommandsSection.rows(scripts: Self.scriptsOn ? scriptLibrary.scripts : []).map {
         ($0.id, $0)

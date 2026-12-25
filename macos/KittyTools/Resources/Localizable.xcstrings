@@ -24093,6 +24093,16 @@
         }
       }
     },
+    "可能在断开的网络盘上，「%@」这次没有运行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It may be on a disconnected network drive. “%@” didn’t run this time"
+          }
+        }
+      }
+    },
     "可能是没有权限，或者那里放不下" : {
       "localizations" : {
         "en" : {
@@ -47805,6 +47815,16 @@
         }
       }
     },
+    "正在读取脚本…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading scripts…"
+          }
+        }
+      }
+    },
     "正在读取进程…" : {
       "localizations" : {
         "en" : {
@@ -57653,6 +57673,16 @@
         }
       }
     },
+    "脚本文件夹没有反应" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The script folder isn’t responding"
+          }
+        }
+      }
+    },
     "脚本文件夹里多一个照模板写好的脚本，用编辑器打开" : {
       "localizations" : {
         "en" : {
@@ -57679,6 +57709,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The script was deleted, turned off, or replaced"
+          }
+        }
+      }
+    },
+    "脚本被删掉、改了名，或者那块盘没接上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The script was deleted or renamed, or its disk isn’t connected"
           }
         }
       }

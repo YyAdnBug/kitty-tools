@@ -2,6 +2,7 @@
 // 2026-12-24 起不只是命令（用户「按推荐做」，PLAN §10「自己设快捷键」）：启动器里搜得到的固定东西——App、网页搜索和快捷链接、没有全局动作的
 // 内置动作（暂停记录、状态屏的一个状态…）、快捷指令——选中按 ⌘K「设置快捷键…」就地录（LauncherHotKeyPage），存在同一段 JSON 里，
 // 编号的前缀不同（LauncherHotKeyItem）。旧版本读到不认识的前缀不注册、原样留着。
+// 手势、鼠标键、命令快捷键、主界面格子（以后新加的也一样）跑命令都走 runHotKey：脚本还没读过时它先读、读完接着跑，各入口不用自己管。
 
 import AppKit
 import SwiftUI
@@ -121,7 +122,8 @@ extension LauncherModel {
     {
       return command.title
     }
-    return (id as NSString).lastPathComponent
+    return ((id.hasPrefix("bundled:") ? String(id.dropFirst("bundled:".count)) : id) as NSString)
+      .lastPathComponent
   }
 
   /// 偏好里存着的（录制框、热键中心读）
@@ -161,7 +163,7 @@ extension LauncherModel {
   }
 
   /// 这条命令此刻按快捷键能不能做事：开着；脚本在（这台 Mac 上有、脚本命令开着）；关键词命令的功能开着、还有别名（别名清空了
-  /// 打不出它）；系统命令都在。热键中心只注册这些
+  /// 打不出它）；系统命令都在
   func canRunHotKey(_ id: String) -> Bool {
     switch LauncherHotKeyItem(id) {
     case .app: return hasCommand(id)
@@ -179,6 +181,19 @@ extension LauncherModel {
     case nil: break
     }
     return Self.canRun(id, settings: commandSettings(), scripts: scripts(), features: features)
+  }
+
+  /// 编号是脚本、开着，这一刻的列表里却没有它：App 重新打开后还没读过，或者读的时候那块盘没接上，也可能真的删了——
+  /// 再读一遍才知道
+  private func lacksScript(_ id: String) -> Bool {
+    LauncherCommands.isScriptID(id) && scriptsOn() && commandSettings().isOn(id)
+      && !canRunHotKey(id)
+  }
+
+  /// 热键中心注册哪些：此刻能做事的；脚本还没读过时，给脚本设的先都注册着（按了先读再跑，文件夹卡住时也有话说），
+  /// 读完一遍再把不在的收掉（ScriptLibrary.onChange）
+  func holdsHotKey(_ id: String) -> Bool {
+    canRunHotKey(id) || (!scriptsLoaded() && lacksScript(id))
   }
 
   /// canRunHotKey 的本体（纯的：设置 › 触控板手势列能选的命令时不用建启动器面板）。scripts 是这台有的脚本（脚本命令关着时是空的）
@@ -209,8 +224,10 @@ extension LauncherModel {
   /// 别的直接跑（粘贴的粘进眼前的 App）。关键词命令打开启动器、填好「关键词 空格」。系统命令要确认的同脚本，别的直接做。
   /// 使用只记总数，不记在当时搜索框里的字上
   func runHotKey(_ id: String) {
-    // 注册着、东西却刚没了（卸掉的 App）：响一声，别按了没反应
-    guard canRunHotKey(id) else { return NSSound.beep() }
+    guard canRunHotKey(id) else {
+      // 列表里没有这条脚本：先读一遍再说。别的是注册着、东西却刚没了（卸掉的 App）：响一声，别按了没反应
+      return lacksScript(id) ? runAfterReading(id) : NSSound.beep()
+    }
     if let item = LauncherHotKeyItem(id) { return runItem(item) }
     let settings = commandSettings()
     if let script = activeScripts.first(where: { LauncherCommands.scriptID($0) == id }) {
@@ -255,6 +272,32 @@ extension LauncherModel {
     runWithoutPanel {
       close()
       perform(.command(command))
+    }
+  }
+
+  /// 先读脚本，读完接着跑一次。等着时再按同一条不算；超过 1 秒岛上说在读。到点还没读完（rereadScripts 的上限）就说清楚、这次
+  /// 不跑了——过了很久才突然跑起来更吓人；读完了还是没有，说它不在了
+  private func runAfterReading(_ id: String) {
+    guard awaitingScripts[id] == nil else { return }
+    let progress: LocalizedStringResource = "正在读取脚本…"
+    awaitingScripts[id] = Task { [weak self] in
+      guard let self else { return }
+      let isRead = await Island.whenSlow(after: .seconds(1)) { [weak self] in
+        self?.island?.show(progress, tone: .progress, symbol: "terminal.fill")
+      } work: {
+        await self.rereadScripts()
+      }
+      awaitingScripts[id] = nil
+      island?.dismiss(ifShowing: progress)
+      if canRunHotKey(id) { return runHotKey(id) }
+      NSSound.beep()
+      let title = Self.commandTitle(id)
+      if isRead {
+        island?.show("「\(title)」不在了", detail: "脚本被删掉、改了名，或者那块盘没接上", tone: .warning)
+      } else {
+        island?.show(
+          "脚本文件夹没有反应", detail: "可能在断开的网络盘上，「\(title)」这次没有运行", tone: .error)
+      }
     }
   }
 

@@ -97,7 +97,7 @@ struct MouseButtonsSection: View {
       guard session?.active != false else { return }
       running = MouseButtons.runningOtherTools()
       // 脚本库还没读过的话菜单里没有脚本命令、绑着的显示「现在用不了」（同触控板手势页）
-      if scriptsOn, library?.isLoaded == false { library?.refresh() }
+      if scriptsOn { library?.loadIfNeeded() }
     }
     .onSettingsBecameKey { running = MouseButtons.runningOtherTools() }
     // 设置窗失去键盘（切到别的 App、关窗）就停：不然全局热键一直停着（同录制框；录的时候从菜单栏开截图、key 让给遮罩不停，

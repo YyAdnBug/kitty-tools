@@ -328,6 +328,10 @@ import UniformTypeIdentifiers
   @ObservationIgnored var scripts: () -> [ScriptCommand] = { [] }
   /// 设置 › 启动器「脚本命令」开着：「新建脚本」「复制脚本写法说明」两条内置动作跟着它
   @ObservationIgnored var scriptsOn: () -> Bool = { true }
+  /// 脚本读过一遍了（App 刚重新打开时还没有）
+  @ObservationIgnored var scriptsLoaded: () -> Bool = { true }
+  /// 重读脚本、等它读完；false = 到点还没读完（文件夹卡住了）。AppDelegate 接 ScriptLibrary.refresh(within:)
+  @ObservationIgnored var rereadScripts: () async -> Bool = { true }
   /// 跑一条脚本（单测换成假的）；第三个是边跑边交输出的（全文输出，别的模式是 nil）
   @ObservationIgnored var runScript:
     @MainActor (ScriptCommand, [String], ((String) -> Void)?) async -> ScriptRunner.Outcome = {
@@ -452,6 +456,8 @@ import UniformTypeIdentifiers
   @ObservationIgnored var approvedScripts: Set<String> = []
   /// 正在跑的脚本（按路径）：「停止」按钮取消它；同一个还在跑时再按 ↩ 不重复起
   @ObservationIgnored var runningScripts: [String: Task<Void, Never>] = [:]
+  /// 按了快捷键、手势，正在等脚本读完再跑的（按命令的编号）：等着时再按不多跑一次
+  @ObservationIgnored var awaitingScripts: [String: Task<Void, Never>] = [:]
   /// 脚本行的缓存：每敲一个字都要列一遍，拼音转写不便宜（同内置动作）
   @ObservationIgnored var scriptCache:
     (scripts: [ScriptCommand], settings: LauncherCommands.Settings, items: [LauncherItem])?

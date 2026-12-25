@@ -124,13 +124,14 @@ extension AppDelegate {
       }
     }
     // 启动器「命令和别名」里每条命令的快捷键（脚本命令第三轮 D1）：只注册此刻能做事的（启动器开着、那条开着、脚本这台 Mac
-    // 上有）。启动器的模型在建面板时接好，设了命令快捷键才提前建；脚本还没读过的先读一遍，读完 onChange 再注册
+    // 上有）。启动器的模型在建面板时接好，设了命令快捷键才提前建；脚本还没读过的先读一遍，读完前脚本的先都注册着，
+    // 读完 onChange 收掉不在的
     hotKeys.commandHotKeys = { [unowned self] in
       let saved = LauncherModel.savedCommandHotKeys()
       guard Feature.launcher.isOn, !saved.isEmpty else { return [] }
       _ = launcherPanel
-      if Self.scriptsOn, !scriptLibrary.isLoaded { scriptLibrary.refresh() }
-      return saved.filter { launcherModel.canRunHotKey($0.key) }.sorted { $0.key < $1.key }
+      if Self.scriptsOn { scriptLibrary.loadIfNeeded() }
+      return saved.filter { launcherModel.holdsHotKey($0.key) }.sorted { $0.key < $1.key }
         .map { ($0.key, $0.value) }
     }
     hotKeys.onCommand = { [unowned self] id in
