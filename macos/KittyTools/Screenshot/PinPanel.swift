@@ -1,6 +1,8 @@
 // 钉图：把截图钉在原位置当参考。不激活本 App、出现时不抢键盘（修旧版钉图抢焦点，§11 #48）；
 // 拖动移动，双击或 Esc 关闭（Esc、按键要先点一下钉图）。缩放（2026-11-24 拍板，按系统手势规范）：触控板捏合、鼠标滚轮以鼠标为锚点；
 // 触控板两指滑不缩放（系统里它是滚动），妙控鼠标没有捏合、滑动照旧缩放；按住 ⌘ 滚动 / 两指滑是调透明度（scrollUse）。
+// 拖边、拖角也是缩放（2026-12-24 用户要的）：对边 / 对角不动、保持宽高比；自己做，不给窗口 .resizable——带上它，拖到屏幕顶上
+// 松手系统的窗口平铺会把钉图撑满，带阴影的窗口截图的边也不在窗口的边上。
 // 按键和截图出图一致（体检 C9 D17）：⌘C 拷贝、O 识字并拷贝、⌘S 存储到快速保存的文件夹、⇧⌘S 另存为…、⌘+ / ⌘- 放大 / 缩小（以钉图中心）、
 // ⌘0 原始大小、⌘W 关闭；右键菜单：拷贝 / 识字并拷贝 / 翻译 / 存储到「桌面」/ 另存为… / 共享…（产品体检 C5）｜ 透明度 / 放大 / 缩小 /
 // 原始大小 ｜ 关闭，
@@ -345,6 +347,31 @@ final class PinPanel: NSPanel {
     return phased && !magicMouse ? .none : .zoom(delta)
   }
 
+  /// 指针按在哪条边（离边 6 点以内）、哪个角（两条边都在 12 点以内：圆角让角上空了一块，要大一点才抓得住），都不在是 nil
+  /// = 挪动。很小的钉图各边最多占四分之一，中间一半总留给挪动（纯函数）
+  static func resizeHandle(at point: CGPoint, in rect: CGRect) -> RegionSelector.Handle? {
+    let most = min(rect.width, rect.height) / 4
+    func handle(_ inner: CGFloat) -> RegionSelector.Handle? {
+      RegionSelector.handle(at: point, in: rect, tolerance: 4, inner: min(inner, most))
+    }
+    if let near = handle(12), [.bottomLeft, .bottomRight, .topRight, .topLeft].contains(near) {
+      return near
+    }
+    return handle(6)
+  }
+
+  /// 把 handle 那条边 / 那个角拖到 point：缩放几倍、哪一点不动（对边的中点 / 对角）。拖角取对角线上离指针最近的那一点；
+  /// 拖过了头（越过不动的那一点）给很小的正数，由缩放夹到最小（纯函数）
+  static func resize(_ handle: RegionSelector.Handle, of rect: CGRect, to point: CGPoint)
+    -> (factor: CGFloat, anchor: CGPoint)
+  {
+    let held = handle.point(in: rect)
+    let anchor = CGPoint(x: 2 * rect.midX - held.x, y: 2 * rect.midY - held.y)
+    let (dx, dy) = (held.x - anchor.x, held.y - anchor.y)
+    let along = (point.x - anchor.x) * dx + (point.y - anchor.y) * dy
+    return (max(along / (dx * dx + dy * dy), 0.001), anchor)
+  }
+
   /// 拖着时钉图此刻在哪（纯函数）：拖动是窗口服务器挪的窗口，这期间 window.frame 约 0.1 秒才跟上一次（2026-12-24 屏上探针），
   /// 照它缩放钉图会跳回老地方。grip = 指针离钉图左下角多远，nil = 没拖着、frame 就是准的
   static func dragged(_ frame: CGRect, grip: CGPoint?, mouse: CGPoint) -> CGRect {
@@ -478,7 +505,7 @@ final class PinPanel: NSPanel {
   }
 
   /// 正在关（淡出中）：放回来以后，那次淡出收尾不再收窗口
-  private var isClosing = false
+  fileprivate private(set) var isClosing = false
 
   /// 关掉以后又放回来（PinBoard.restore）：收拾掉关闭动画、长截图让开的样子，淡入
   func reappear() {
@@ -622,7 +649,8 @@ private final class PinView: NSView {
     addSubview(zoomHUD)
     addTrackingArea(
       NSTrackingArea(
-        rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+        owner: self))
   }
 
   /// 22 pt HUD 圆钮（按钮边长 22 − 2 × HUDBar.materialInset：15 的材质内缩 0.5 → 21，26 的玻璃铺满 → 22）
@@ -639,6 +667,7 @@ private final class PinView: NSView {
 
   override func mouseEntered(with event: NSEvent) {
     hovering = true
+    showResizeCursor(resizeHandle(at: event.locationInWindow, event.modifierFlags))
     board?.pinch.hover(self) { [weak self] factor in self?.touchpadPinch(factor) }
     Task { [weak self] in
       try? await Task.sleep(for: .seconds(0.3))
@@ -661,6 +690,7 @@ private final class PinView: NSView {
       return
     }
     hovering = false
+    if pull == nil { showResizeCursor(nil) }
     board?.pinch.leave(self)
     fade(controls, in: false)
     Task { [weak self] in
@@ -673,6 +703,7 @@ private final class PinView: NSView {
   /// 当成鼠标离开了：窗口收走时系统不一定报离开（按快捷键时指针可能正停在上面），不退订的话触控板捏合还在缩放一张看不见的钉图
   func endHover() {
     hovering = false
+    showResizeCursor(nil)
     board?.pinch.leave(self)
     controls.alphaValue = 0
     controls.isHidden = true
@@ -681,6 +712,7 @@ private final class PinView: NSView {
   /// 要关了（圆钮留着，跟着整张一起淡）
   func willClose() {
     stopText()
+    showResizeCursor(nil)
     board?.pinch.leave(self)
   }
 
@@ -715,11 +747,65 @@ private final class PinView: NSView {
 
   override func mouseDown(with event: NSEvent) {
     if event.clickCount == 2 { return close() }
+    // 按下的那一点（全局）：不读 NSEvent.mouseLocation——那是此刻的指针，有选字层时按下送到得晚，指针已经走了一截，
+    // 拖出来的边就一直差这一截（屏上探针 2026-12-25）
+    let pressed = window?.convertPoint(toScreen: event.locationInWindow)
     panel?.finishPopIn()
     window?.makeKey()  // 点过之后 Esc、⌘C 才归它
+    (press, grip, pull) = (nil, nil, nil)
+    if let window, let pressed,
+      let handle = resizeHandle(at: window.convertPoint(fromScreen: pressed), event.modifierFlags)
+    {
+      let held = handle.point(in: body(in: exactFrame(of: window)))
+      pull = (handle, CGSize(width: held.x - pressed.x, height: held.y - pressed.y))
+      return
+    }
     press = window.map { (event, $0.frame) }
     grip = event.locationInWindow
   }
+
+  /// 正拖着哪条边 / 哪个角，和按下时它离指针多远（按在边里面几点，拖起来不跳）
+  private var pull: (handle: RegionSelector.Handle, offset: CGSize)?
+
+  /// 图自己那一块（rect 是整扇窗口）：带阴影的窗口截图要去掉四周的阴影
+  private func body(in rect: CGRect) -> CGRect {
+    guard shaped else { return rect }
+    let (margins, zoom) = (WindowShot.margins, rect.width / originalSize.width)
+    return CGRect(
+      x: rect.minX + margins.left * zoom, y: rect.minY + margins.bottom * zoom,
+      width: rect.width - (margins.left + margins.right) * zoom,
+      height: rect.height - (margins.top + margins.bottom) * zoom)
+  }
+
+  /// 这一点（窗口坐标）按下是改大小吗：圆钮上不是；按住 ⌥ 在哪拖都是挪
+  private func resizeHandle(at point: CGPoint, _ modifiers: NSEvent.ModifierFlags)
+    -> RegionSelector.Handle?
+  {
+    guard !modifiers.contains(.option), controls.isHidden || !controls.frame.contains(point) else {
+      return nil
+    }
+    return PinPanel.resizeHandle(at: point, in: body(in: bounds))
+  }
+
+  override func mouseMoved(with event: NSEvent) {
+    guard panel?.isClosing != true else { return }  // 淡出的那一会儿不再换：窗口收走时不一定报离开，光标没人还
+    showResizeCursor(resizeHandle(at: event.locationInWindow, event.modifierFlags))
+  }
+
+  /// 边上、角上换成改大小的光标；离开时只还自己换过的（字上的归选字层）。钉图多半没点过、别的 App 在前台，这时系统不理
+  /// 后台 App 换光标：指针在边上的这一会儿让它算数（2026-12-25 用户同意用私有接口）
+  private func showResizeCursor(_ handle: RegionSelector.Handle?) {
+    if let handle {
+      // 每次都设：挨着的两张钉图，后一张先报进入、前一张才报离开（那时关掉了）
+      WindowServer.setsCursorInBackground(true)
+      NSCursor.frameResize(position: SelectionView.position(of: handle), directions: .all).set()
+    } else if resizeCursorShown {
+      NSCursor.arrow.set()
+      WindowServer.setsCursorInBackground(false)
+    }
+    resizeCursorShown = handle != nil
+  }
+  private var resizeCursorShown = false
 
   /// 按下还没动的那一下和当时的帧：动了才交给系统拖——按下就交的话，按着不动拨滚轮缩放过的钉图一松手就跳回按下时的位置
   /// （窗口服务器按按下那一刻的偏移摆，2026-12-24 屏上探针）
@@ -728,13 +814,20 @@ private final class PinView: NSView {
   private var grip: CGPoint?
 
   override func mouseDragged(with event: NSEvent) {
+    if let pull, let window {
+      let mouse = NSEvent.mouseLocation
+      let (factor, anchor) = PinPanel.resize(
+        pull.handle, of: body(in: exactFrame(of: window)),
+        to: CGPoint(x: mouse.x + pull.offset.width, y: mouse.y + pull.offset.height))
+      return zoom(by: factor, at: anchor)
+    }
     guard let window, let press else { return }
     self.press = nil
     // 没缩放过就从按下的那一点拖（先动的那几点也跟上）；缩放过的从现在这一点
     window.performDrag(with: window.frame == press.frame ? press.event : event)
   }
 
-  override func mouseUp(with event: NSEvent) { (press, grip) = (nil, nil) }
+  override func mouseUp(with event: NSEvent) { (press, grip, pull) = (nil, nil, nil) }
 
   /// 这一下手势开始时按没按 ⌘：同一下的变化和惯性都照它（妙控鼠标按着 ⌘ 滑完马上松开，惯性不会接着缩放）
   private var gestureCommand = false
@@ -1244,16 +1337,16 @@ extension PinView: ImageAnalysisOverlayViewDelegate {
     textLayer = layer
   }
 
-  /// 按在字上才归选字层；按住 ⌥ 是挪钉图。空白处的拖动、双击、滚轮选字层本来就不接（实测），照旧落到 mouseDown 这些里
+  /// 按在字上才归选字层；按住 ⌥ 是挪钉图，按在边上、角上是改大小。空白处的拖动、双击、滚轮选字层本来就不接（实测），照旧落到 mouseDown 这些里
   func overlayView(
     _ overlayView: ImageAnalysisOverlayView, shouldBeginAt point: CGPoint,
     forAnalysisType analysisType: ImageAnalysisOverlayView.InteractionTypes
   ) -> Bool {
     let modifiers = NSApp.currentEvent?.modifierFlags ?? []
     // 设置刚关掉、还没停上来摘掉选字层的这一会儿也不选
-    guard Self.selectsText, overlayView.hasText(at: point), !modifiers.contains(.option) else {
-      return false
-    }
+    guard Self.selectsText, overlayView.hasText(at: point), !modifiers.contains(.option),
+      resizeHandle(at: convert(point, from: overlayView), modifiers) == nil
+    else { return false }
     panel?.finishPopIn()
     window?.makeKey()  // 选完 ⌘C、Esc 才归它
     return true

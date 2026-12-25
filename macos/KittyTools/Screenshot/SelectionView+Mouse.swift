@@ -494,7 +494,8 @@ extension SelectionView {
     handle.box.map { .frameResize(position: position(of: $0), directions: .all) } ?? .pointingHand
   }
 
-  private static func position(of handle: RegionSelector.Handle) -> NSCursor.FrameResizePosition {
+  /// 钉图拖边、拖角（PinView）也用它
+  static func position(of handle: RegionSelector.Handle) -> NSCursor.FrameResizePosition {
     switch handle {
     case .bottomLeft: .bottomLeft
     case .bottom: .bottom
