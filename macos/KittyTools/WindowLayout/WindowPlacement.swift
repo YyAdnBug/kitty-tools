@@ -202,15 +202,44 @@ enum WindowPlacement {
 
   // MARK: 几块屏
 
-  /// 窗口算在哪块屏上（frames 是各屏的整块 frame）：整个装得下的那块；都装不下就取盖住窗口面积最多的那块；一块都不沾是 nil
+  /// 窗口算在哪块屏上（frames 是各屏的整块 frame）：整个装得下的那块；跨着几块的看标题栏在哪块（Rectangle #2005：上下摆的
+  /// 两块屏，标题栏在上面那块、身子大半在下面那块时，人觉得它在上面），标题栏哪块都不在才看盖住窗口面积最多的那块；
+  /// 一块都不沾是 nil
   static func screen(containing window: CGRect, in frames: [CGRect]) -> Int? {
     if let whole = frames.firstIndex(where: { $0.contains(window) }) { return whole }
-    let area = { (rect: CGRect) in rect.isNull ? 0 : rect.width * rect.height }
-    let shares = frames.map { area($0.intersection(window)) }
+    return largestShare(of: titleStrip(window), in: frames) ?? largestShare(of: window, in: frames)
+  }
+
+  /// 盖住 rect 面积最多的那块屏；一块都不沾是 nil
+  private static func largestShare(of rect: CGRect, in frames: [CGRect]) -> Int? {
+    let shares = frames.map { frame in
+      let shared = frame.intersection(rect)
+      return shared.isNull ? 0 : shared.width * shared.height
+    }
     guard let best = shares.indices.max(by: { shares[$0] < shares[$1] }), shares[best] > 0 else {
       return nil
     }
     return best
+  }
+
+  /// 窗口最上面那一条，当标题栏用（系统的标题栏 28 点高；没有标题栏、工具栏更高的窗口也按这么高看）
+  private static func titleStrip(_ window: CGRect) -> CGRect {
+    let height = min(28, window.height)
+    return CGRect(x: window.minX, y: window.maxY - height, width: window.width, height: height)
+  }
+
+  /// 标题栏至少露出这么宽才算够得着（点）。系统自己也留 40：往屏外写位置时它把窗口拦在边上，只露 40 点（27.3 实测）
+  private static let reachableWidth: CGFloat = 40
+
+  /// 「还原」该摆到哪：before 是摆之前的框。它的标题栏在现在的哪块屏上够得着，就原样回去；够不着（那块屏拔掉了、屏的摆法
+  /// 换了）就大小照旧、在 visible（窗口现在所在屏的可用区域）里居中——照旧坐标写的话，窗口会被拦在屏幕边上只露一条
+  static func restored(_ before: CGRect, in frames: [CGRect], visible: CGRect) -> CGRect {
+    let strip = titleStrip(before)
+    let reachable = frames.contains { frame in
+      let shared = frame.intersection(strip)
+      return shared.height > 0 && shared.width >= min(reachableWidth, strip.width)
+    }
+    return reachable ? before : centered(before, in: visible)
   }
 
   /// 「上一块 / 下一块屏」的先后：按上下分成几排（竖直方向上有重叠的算一排），上面那排在前，每排从左到右
@@ -295,7 +324,7 @@ enum WindowPlacement {
 
 /// 「还原窗口」的记账（纯的，单测；Window 正式用辅助功能对象、单测用数字）：每扇窗口记摆之前的框和上次摆完读回来的框，
 /// 都是辅助功能坐标。左半屏再右半屏、中间没动过：还原回到两次之前；手动挪过（现在的框 ≠ 上次摆完的）就从现在重记；
-/// 还原一次就忘掉；App 退了的扔掉；最多 limit 扇，多了扔最早摆的
+/// 还原成了就忘掉（没成的留着，能再按一次）；App 退了的扔掉；最多 limit 扇，多了扔最早摆的
 struct WindowRestores<Window: Equatable> {
   struct Entry {
     let window: Window
@@ -303,6 +332,8 @@ struct WindowRestores<Window: Equatable> {
     let owner: Int32
     let before: CGRect
     let placed: CGRect
+    /// 上次要的大小（placed 是真给的）
+    let asked: CGSize
   }
 
   /// 按摆的先后，最近的在后面
@@ -317,18 +348,34 @@ struct WindowRestores<Window: Equatable> {
     return entry.before
   }
 
+  /// 这次用不用写大小（同一块屏里）：已经是这么大就不写；上次要的也是这么大、系统只差一点没给足的（贴着程序坞那边少给
+  /// 1 点）也不写。差的不止一点（最小尺寸、App 当时太忙）照写，再按一次能补上；不能光看「差不多大」：
+  /// 中间三分之一比两边宽一点，不写就留一条缝
+  func needsResize(_ window: Window, current: CGRect, wanted: CGRect) -> Bool {
+    guard current.size != wanted.size else { return false }
+    return !entries.contains {
+      $0.window == window && $0.placed == current && $0.asked == wanted.size
+        && WindowPlacement.sizeMatches(current, wanted)
+    }
+  }
+
   /// 摆完：记下（挪到最后），超过上限扔最早的
-  mutating func record(_ window: Window, owner: Int32, before: CGRect, placed: CGRect) {
+  mutating func record(
+    _ window: Window, owner: Int32, before: CGRect, placed: CGRect, asked: CGSize
+  ) {
     entries.removeAll { $0.window == window }
-    entries.append(Entry(window: window, owner: owner, before: before, placed: placed))
+    entries.append(
+      Entry(window: window, owner: owner, before: before, placed: placed, asked: asked))
     if entries.count > Self.limit { entries.removeFirst(entries.count - Self.limit) }
   }
 
-  /// 还原：交回摆之前的框并忘掉这扇；没摆过是 nil
-  mutating func restore(_ window: Window) -> CGRect? {
-    guard let index = entries.lastIndex(where: { $0.window == window }) else { return nil }
-    return entries.remove(at: index).before
+  /// 「还原」要的摆之前的框；没摆过是 nil。只看不忘：写成了再 forget
+  func saved(_ window: Window) -> CGRect? {
+    entries.last { $0.window == window }?.before
   }
+
+  /// 还原成了，忘掉这扇
+  mutating func forget(_ window: Window) { entries.removeAll { $0.window == window } }
 
   /// 扔掉已经退出的 App 的
   mutating func forget(where gone: (Int32) -> Bool) {

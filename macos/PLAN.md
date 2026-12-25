@@ -5357,13 +5357,26 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   这一处是我们自己的写法）。都在 `WindowPlacement`，纯函数、Cocoa 坐标，单测 `WindowLayoutTests`。**没搬**：它的偏好（几乎最大化的比例、分屏比例）、
   重复按切换尺寸 / 换屏（subsequent execution）、间隙、台前调度避让、动画、`DockUtil.correctedVisibleFrame`（程序坞跟着鼠标换屏的那一刻 visibleFrame
   可能还是旧的，按下那一刻读；真遇到摆进程序坞底下再补，ponytail 在 `WindowLayout.swift`）。
-- **执行**（`WindowLayout.perform`，主线程、按下才做）：前台 App 的焦点窗口（没有取第一扇；表单不摆），窗口算在面积最多的那块屏、用那块屏的 visibleFrame；
+- **执行**（`WindowLayout.perform`，主线程、按下才做）：前台 App 的焦点窗口（没有取第一扇；表单不摆），窗口跨着两块屏时看标题栏在哪块（没有再看面积）、用那块屏的 visibleFrame；
   辅助功能坐标原点在主屏左上，和 Cocoa 的互换只用主屏的高（`NSScreen.screens[0]`，上下错落摆的屏也对）。摆法照 Rectangle：大小 → 位置 → 再大小；
-  App 开着 `AXEnhancedUserInterface` 时先关、摆完打开回来；换屏后大小没对上再摆一遍；读回来大小还不对就照贴边对齐、挪回屏里。读复用
+  App 开着 `AXEnhancedUserInterface` 时先关、摆完打开回来；换屏后大小没对上再摆一遍、25 ms 后再核一次；读回来大小还不对就照贴边对齐、挪回屏里。读复用
   `DockWatcher.value / point / size`（读窗口 0.3 s，写和摆完读回来 1 s，见上）。**还原**按窗口记（辅助功能对象 CFEqual，`WindowRestores`）：第一次摆之前的框；窗口被手动挪过（现在的框 ≠ 上次摆完读回来的）
-  就重记；还原一次就忘。App 退了的下次摆时扔掉，最多 64 扇，插件移除时全忘。ponytail：关掉的窗口那一条留到 App 退出或被挤掉；本 App 自己在前台
+  就重记；还原成了才忘。App 退了的下次摆时扔掉，最多 64 扇，插件移除时全忘。ponytail：关掉的窗口那一条留到 App 退出或被挤掉；本 App 自己在前台
   （设置窗、全部便签）时只响一声（主线程用辅助功能问自己要等到超时）。
-- 手测 HANDTEST「窗口布局」。
+- **又对着同类工具查了一遍、修的 6 条**（2026-12-25，用户「窗口布局也去寻找 github 热门高星项目」「一起修掉」；看了 Rectangle、Loop、AeroSpace、yabai、
+  Amethyst、Hammerspoon 的代码，前五个连 issue / PR，OmniWM、MacsyZones、Spectacle 只搜了 issue / PR）：
+  ① **那块屏拔掉后还原**：原来照旧坐标写，27.3 实测窗口被系统拦在屏幕边上、只露 40 点一条，还返回成功，记账又先删了、再按只响一声。现在旧框的标题栏在现在的
+  屏上露不出 40 点就大小照旧、在当前屏居中（`WindowPlacement.restored`），还原走和别的动作一样的 `place`，写成了才忘掉记账。
+  ② **换屏后拿到最前**（`bringForward`，同切窗口的 `WindowServer.bringToFront`）：那块屏正开着全屏 App 时窗口落在它后面的桌面上，像是不见了（Rectangle #120 / #255）。
+  ③ **调度中心开着不摆**（`LaunchpadMissionControl.isActive`，只认 27），响一声。
+  ④ **换屏后 25 ms 再核一次大小**（`recheck`，Rectangle、Loop 都这么做）：系统按窗口当时算在的那块屏限制大小（27.3 实测），刚挪过去时可能还按旧屏算。没对上先只写大小，
+  写得进去才重摆——最小尺寸的窗口不会挪出去又挪回来。25 ms 里又按了别的动作，上一次就不再核。
+  ⑤ **跨着两块屏看标题栏**（Rectangle #2005）。
+  ⑥ **大小没变只写位置**（Rectangle #1899，少闪一下）：贴着程序坞时系统少给 1 点高，所以按「上次要的多大」认（`WindowRestores.needsResize`），不能只看差不多大——
+  中间三分之一比两边宽 1 点，不写就留缝。
+  **先不做**：前台 App 进程号是 -1（27.0.x，本机 27.3 上 117 个进程一个都没有；牵涉切换器、App 快捷键等好几处，单独做）；程序坞自动隐藏时底下留空**别照 Rectangle 校正**
+  （#1922 有人在 27.2.1 量过：旧的可用区域连 App 的大小一起限制，校正后空隙变成上下各 44 点）；没有焦点窗口时取第一扇（可能是访达后面的某扇，没证实）。
+- 手测 HANDTEST「窗口布局」和「窗口布局：对着同类工具查完修的 6 条」。
 
 ### 截图上传（2026-12-19 拍板 U1–U3「全部按推荐」，0.12.0，分支 `claude/n3-shot-upload`）
 
