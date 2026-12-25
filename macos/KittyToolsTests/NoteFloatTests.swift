@@ -307,9 +307,9 @@ struct NoteFloatTests {
     let external = Self.screen("副屏", x: 1440)
     let both = [laptop, external]
     let spot = CGRect(x: 2000, y: 300, width: 460, height: 380)
-    #expect(Layout.display(of: spot, in: both) == "副屏")
-    #expect(Layout.display(of: spot, pointer: CGPoint(x: 10, y: 10), in: both) == "主屏")
-    #expect(Layout.display(of: spot, in: []) == nil)
+    #expect(Layout.screen(of: spot, in: both) == external)
+    #expect(Layout.screen(of: spot, pointer: CGPoint(x: 10, y: 10), in: both) == laptop)
+    #expect(Layout.screen(of: spot, in: []) == nil)
     // 两块都在：就在原处
     #expect(Layout.placed(frame: spot, display: "副屏", in: both) == spot)
     // 拔了：挤进主屏的可见区
@@ -337,6 +337,29 @@ struct NoteFloatTests {
     #expect(Place(stored: ["id": "甲", "frame": NSStringFromRect(spot)])?.display == nil)
     #expect(Layout.placed(frame: spot, display: nil, in: [laptop]) == squeezed)
     #expect(Layout.placed(frame: spot, display: "早就没了的屏", in: both) == spot)
+  }
+
+  /// 全局坐标的原点跟着主显示器走：插上外接屏当主显示器、拔掉、把主显示器改成另一块、把屏幕挪个位置，便签在它那块屏上
+  /// 的位置都不变；没记原点的（旧记录）照旧夹进去；同一种布局怎么算都不动（对标排查 notes-windows-A1）
+  @Test func floatKeepsItsSpotWhenTheMainDisplayChanges() {
+    let size = CGSize(width: 460, height: 380)
+    let laptop = Self.screen("内建", width: 1512, height: 982)
+    let spot = CGRect(origin: CGPoint(x: 512, y: 300), size: size)
+    let place = Place(id: "甲", frame: spot, display: "内建", origin: laptop.frame.origin)
+    #expect(Place(stored: place.stored) == place)
+    #expect(Place(stored: place.stored.merging(["origin": "乱写"]) { $1 })?.origin == .zero)
+    func placed(_ screens: [NoteDeckScreen], origin: CGPoint? = .zero) -> CGRect {
+      Layout.placed(frame: spot, display: "内建", origin: origin, in: screens)
+    }
+    #expect(placed([laptop]) == spot)
+    // 外接是主显示器，内建在它左边 / 正下方
+    let external = Self.screen("外接", width: 2560, height: 1440)
+    let left = Self.screen("内建", x: -1512, y: 100, width: 1512, height: 982)
+    #expect(placed([external, left]) == spot.offsetBy(dx: -1512, dy: 100))
+    let below = Self.screen("内建", x: 524, y: -982, width: 1512, height: 982)
+    #expect(placed([external, below]) == spot.offsetBy(dx: 524, dy: -982))
+    // 没记原点的：夹到边上（以前的样子）
+    #expect(placed([external, left], origin: nil).maxX == 0)
   }
 
   /// 记着的大小、固定着的那一张在哪是这台电脑自己的状态：不注册默认值、不跟着导出走
@@ -833,7 +856,8 @@ struct NoteFloatTests {
     #expect(float.panel?.level == .floating)
     #expect(
       float.place
-        == Place(id: ids[0], frame: expected, display: Self.far.name))
+        == Place(
+          id: ids[0], frame: expected, display: Self.far.name, origin: Self.far.frame.origin))
     store.setPinned(false, of: ids[0])
     float.storeChanged()
     #expect(
@@ -946,7 +970,7 @@ struct NoteFloatTests {
     #expect(float.panel?.level == .floating)
     #expect(
       float.place
-        == Place(id: ids[1], frame: sheet, display: Self.far.name))
+        == Place(id: ids[1], frame: sheet, display: Self.far.name, origin: Self.far.frame.origin))
   }
 
   /// 按着把手挪：面板跟着鼠标走，松手夹进可见区、固定着的把新位置记下来
@@ -972,7 +996,9 @@ struct NoteFloatTests {
     #expect(float.panel === panel && panel.frame == frame.offsetBy(dx: 120, dy: -60))
     #expect(
       float.place
-        == Place(id: ids[0], frame: frame.offsetBy(dx: 120, dy: -60), display: Self.far.name))
+        == Place(
+          id: ids[0], frame: frame.offsetBy(dx: 120, dy: -60), display: Self.far.name,
+          origin: Self.far.frame.origin))
     // 挪出那块屏的右边：松手夹回来
     float.model.gripChanged(at: start)
     float.model.gripChanged(at: CGPoint(x: start.x + 5000, y: start.y))

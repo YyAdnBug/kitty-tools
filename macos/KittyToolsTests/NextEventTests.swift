@@ -88,6 +88,14 @@ struct NextEventTests {
       id: "短会", title: "短会", start: now.addingTimeInterval(-60), end: now.addingTimeInterval(60))
     #expect(NextEvent.plan(short, now: now).next == short.end)
     #expect(NextEvent.pick([short], now: now.addingTimeInterval(61)) == nil)
+    // 零长的、结束写得比开始还早的：同样挂 5 分钟（对标排查 island-A4）
+    for length in [0.0, -600] {
+      let point = NextEvent.Entry(
+        id: "吃药", title: "吃药", start: now, end: now.addingTimeInterval(length))
+      #expect(NextEvent.pick([point], now: now.addingTimeInterval(1)) == point)
+      #expect(NextEvent.plan(point, now: now).next == now.addingTimeInterval(NextEvent.grace))
+      #expect(NextEvent.pick([point], now: now.addingTimeInterval(NextEvent.grace)) == nil)
+    }
     // 导入的文件里不在几档的夹到最近的一档（一样近取小的）
     #expect(NextEvent.snappedLead(7) == 5 && NextEvent.snappedLead(8) == 10)
     #expect(NextEvent.snappedLead(0) == 1 && NextEvent.snappedLead(60) == 15)
@@ -123,6 +131,16 @@ struct NextEventTests {
     // 很长的邀请信：入会的那一段在信尾也找得到
     let letter = String(repeating: "客套话。", count: 3000) + "\nhttps://teams.microsoft.com/l/x"
     #expect(NextEvent.meetingURL(entry("会", in: 5, notes: letter))?.host() == "teams.microsoft.com")
+    // 录像、帮助页、频道页排在前面：跳过，取进会的那条；只有这种时照旧给第一个
+    let recap =
+      "上次的录像 https://us02web.zoom.us/rec/share/abc 帮助 https://support.zoom.us/hc/x "
+      + "入会 https://us02web.zoom.us/j/42"
+    #expect(
+      NextEvent.meetingURL(entry("会", in: 5, notes: recap))?.absoluteString
+        == "https://us02web.zoom.us/j/42")
+    #expect(
+      NextEvent.meetingURL(entry("会", in: 5, notes: "https://zoom.us/rec/share/abc"))?.path()
+        == "/rec/share/abc")
     // 不认得的主机、长得像的主机、带用户名骗人的、别的协议：不给「加入会议」
     for text in [
       "https://example.com/meeting", "https://notzoom.us/j/1", "https://zoom.us.evil.example/j/1",

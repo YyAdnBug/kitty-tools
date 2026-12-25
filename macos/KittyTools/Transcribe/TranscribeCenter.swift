@@ -66,6 +66,17 @@ import Observation
     load(document)
   }
 
+  /// 岛上的「重新转」（边录边转中途断了，文字稿只有前半份）：开窗口、读好现有的那份，再照窗口里的「重新转」走（会丢东西先问）
+  func openAndRetranscribe(_ media: URL) {
+    let (document, isNew) = makeDocument(media)
+    showWindow(for: document)
+    let loading = isNew ? load(document) : nil
+    Task {
+      await loading?.value
+      if document.state == .ready { confirmRetranscribe(document) }
+    }
+  }
+
   /// 一次好几个：一个就开窗口；多个不开窗口，转过的跳过，排队转完各自存好，最后岛上说一声
   func open(_ media: [URL]) {
     let media = media.filter(Self.canOpen)
@@ -82,7 +93,7 @@ import Observation
   }
 
   /// 新开的文字稿：先看旁边有没有转过的（有就直接用），没有且还要（窗口开着或在这一批里、插件添加着）就排进队
-  private func load(_ document: TranscriptDocument) {
+  @discardableResult private func load(_ document: TranscriptDocument) -> Task<Void, Never> {
     Task {
       if let (url, transcript) = await TranscriptFiles.existing(
         for: document.media, dataDirectory: dataDirectory)

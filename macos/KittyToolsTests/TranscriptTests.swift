@@ -64,7 +64,7 @@ struct TranscriptTests {
     #expect(back.summary == nil)
     #expect(back.segments.map(\.text) == t.segments.map(\.text))
     #expect(back.segments.map(\.start) == [0, 21])
-    #expect(back.segments.map(\.end) == [21, 166])  // 结束取下一段的开始，最后一段到结尾
+    #expect(back.segments.map(\.end) == t.segments.map(\.end))  // 起止精确到毫秒，跟着存（dictation-A3）
     // 加了总结再存一遍，总结原样读回来
     t.summary = "**一句话**\n\n要点：\n- 第一条"
     back = try #require(Transcript(markdown: t.markdown(title: "x", language: "y")))
@@ -255,6 +255,54 @@ struct TranscriptTests {
     let back = try #require(Transcript(markdown: crlf))
     #expect(back.segments.map(\.text) == ["第一段。", "第二段。"])
     #expect(back.summary == "要点")
+  }
+
+  /// 精确的起止存在看不见的一行里：重新打开后导字幕不走样；手改过时间的、别处拷来的不认（对标排查 dictation-A3）
+  @Test func exactTimesSurviveReopening() throws {
+    var t = Transcript(
+      locale: "zh_CN",
+      segments: [
+        .init(
+          start: 10.2, end: 18, text: "那我们下周三再对一次进度。", original: "那我们下周三再对一次进度",
+          translation: "Next Wed"),
+        .init(start: 12.4, end: 12.9, text: "嗯嗯", speaker: "对方"),
+        .init(start: 12.95, end: 13.5, text: "好的。"),
+      ], duration: 20, created: .now, summary: nil, media: "a.m4a")
+    let md = t.markdown(title: "a", language: "中文")
+    let back = try #require(Transcript(markdown: md))
+    #expect(back.segments == t.segments)
+    #expect(back.markdown(title: "a", language: "中文") == md)
+    #expect(back.cues().allSatisfy { $0.end > $0.start })
+    // 看不见的那行写在译文后面：0.11 照样认得译文和纠错前的字
+    let lines = md.split(separator: "\n").map(String.init)
+    let time = try #require(lines.firstIndex { $0.hasPrefix("<!-- kitty-time 10200 18000 ") })
+    #expect(lines[time - 1] == "> Next Wed")
+    // 手改过看得见的时间：按看得见的
+    let edited = try #require(Transcript(markdown: md.replacing("[0:10]", with: "[0:05]")))
+    #expect(edited.segments[0].start == 5 && edited.segments[0].end == 12)
+    // 落了单的那一行不当成用户加的
+    let stray = md.replacing("嗯嗯", with: "嗯嗯\n\n")
+    #expect(try #require(Transcript(markdown: stray)).segments.allSatisfy { $0.notes == nil })
+    t.segments = []
+    #expect(t.cues().isEmpty)
+  }
+
+  /// 没有精确起止的老文字稿：同一秒开始的几段按字数分到下一个时刻，每条至少有半秒
+  @Test func oldFilesHaveNoZeroLengthCues() throws {
+    let old = """
+      <!-- kitty-transcript v1 locale=zh_CN duration=30.0 created=0 media=a.m4a -->
+      **[0:20]** 那我们下周三再对一次
+
+      **[0:20]** 嗯嗯
+
+      **[0:30]** 好
+
+      """
+    let cues = try #require(Transcript(markdown: old)).cues()
+    // 第一段分到 8 秒多，一条字幕最长 7 秒，切成两条
+    #expect(cues.map(\.text) == ["那我们下周三再对", "一次", "嗯嗯", "好"])
+    #expect(cues.allSatisfy { $0.end - $0.start >= 0.49 })
+    #expect(zip(cues, cues.dropFirst()).allSatisfy { $0.end <= $1.start + 0.001 })
   }
 
   @Test func untrustedNumbersDoNotCrash() throws {
@@ -707,7 +755,7 @@ struct TranscriptTests {
     guard #available(macOS 26, *) else { return }
     func lengths(_ chunks: [LiveChunk]) async -> [UInt32] {
       let (stream, feed) = AsyncStream.makeStream(of: LiveChunk.self)
-      chunks.forEach { feed.yield($0) }
+      for chunk in chunks { feed.yield(chunk) }
       feed.finish()
       var out: [UInt32] = []
       for await input in LiveInputs(chunks: stream, origin: 0) {

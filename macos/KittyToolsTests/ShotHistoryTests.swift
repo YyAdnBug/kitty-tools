@@ -153,6 +153,25 @@ struct ShotHistoryTests {
     #expect(gone(a) && gone(b))
   }
 
+  /// 目录里没有记录的图启动时清掉；有记录的、刚写的、别的名字的不动（对标排查 screenshot-A3）
+  @Test func orphanFilesAreRemoved() async throws {
+    let folder = URL.temporaryDirectory.appending(path: "shots-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (kept, lost, fresh) = (UUID().uuidString, UUID().uuidString, UUID().uuidString)
+    let old = [FileAttributeKey.creationDate: Date.now.addingTimeInterval(-3600)]
+    for name in ["\(kept).png", "\(kept)-t.png", "\(lost).png", "\(lost)-t.png", "笔记.png"] {
+      let path = folder.appending(path: name).path
+      FileManager.default.createFile(atPath: path, contents: Data([1]), attributes: old)
+    }
+    try Data([1]).write(to: folder.appending(path: "\(fresh).png"))
+    await ShotHistory.removeOrphans(
+      in: folder, keeping: [kept], createdBefore: Date.now.addingTimeInterval(-60))
+    #expect(
+      try Set(FileManager.default.contentsOfDirectory(atPath: folder.path))
+        == ["\(kept).png", "\(kept)-t.png", "\(fresh).png", "笔记.png"])
+  }
+
   /// 删了的重开库也不回来（一次删几条）
   @Test func removalSurvivesReopen() async throws {
     let (history, root) = try makeHistory()

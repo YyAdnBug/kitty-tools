@@ -455,6 +455,34 @@ struct ScriptRunTests {
     #expect(model.results.first?.subtitle == "不是 Base64" && model.results.first?.payload == nil)
   }
 
+  /// 列表脚本还在跑、已经按了 ↩：这时后台读完了菜单，不重搜——↩ 留着、脚本只跑一次（对标排查 scripts-A8）
+  @Test func loadingMenusKeepsThePendingReturn() async throws {
+    let model = try model([script("天气", "tq", mode: .list)])
+    var (runs, listed, read) = (0, false, false)
+    model.menuApp = { .current }
+    model.readMenu = { _, _, _ in
+      while !read { try? await Task.sleep(for: .milliseconds(5)) }
+      return []
+    }
+    model.runScript = { _, _, _ in
+      runs += 1
+      while !listed { try? await Task.sleep(for: .milliseconds(5)) }
+      return .init(end: .finished(0), output: "晴\n")
+    }
+    model.prepareForShow()
+    model.query = "tq 北京"
+    for _ in 0..<400 where runs == 0 { try await Task.sleep(for: .milliseconds(5)) }
+    model.execute(try #require(model.results.first))
+    #expect(model.runsWhenListed && runs == 1)
+    read = true
+    await model.menuLookup()
+    #expect(model.runsWhenListed && runs == 1)
+    model.runsWhenListed = false  // 到这儿就够了：别真的粘贴出去
+    listed = true
+    await model.listRun()
+    #expect(model.results.first?.title == "晴" && runs == 1)
+  }
+
   @Test func fullOutputPage() async throws {
     let json = script(
       "JSON 格式化", "json", mode: .full, arguments: [.init(placeholder: "JSON", isOptional: true)])
@@ -849,6 +877,38 @@ struct SubprocessStopTests {
       at: folder.appending(path: "link.sh"), withDestinationURL: other.appending(path: "real.sh"))
     let scan = await ScriptLibrary.scan([folder])
     #expect(scan.scripts.map(\.title) == ["链接来的"])
+    // 两个文件夹分开读、合起来时同一个文件照旧只算一次，留靠前的
+    let library = ScriptLibrary()
+    library.refresh(folders: [folder, other], bundled: [])
+    await library.loading()
+    #expect(library.scripts.map(\.path) == scan.scripts.map(\.path))
+  }
+
+  /// 断了的网络盘上那个文件夹一直不回来：别的照样读到；它回来过的话留着上一次的（对标排查 scripts-A7）
+  @Test func stuckFolderHoldsNobodyUp() async throws {
+    let (mine, share) = (URL(filePath: "/tmp/kitty-mine"), URL(filePath: "/tmp/kitty-share"))
+    func scan(_ title: String) -> ScriptLibrary.Scan {
+      .init(scripts: [
+        ScriptCommand(path: "/s/\(title).sh", title: title, interpreter: ["/bin/sh"])
+      ])
+    }
+    let library = ScriptLibrary()
+    library.read = { folders, _ in
+      folders.first == mine ? scan("自己的") : folders.first == share ? scan("网盘的") : scan("自带的")
+    }
+    library.refresh(folders: [mine, share], bundled: [])
+    await library.loading()
+    #expect(library.scripts.map(\.title) == ["自己的", "网盘的", "自带的"])
+    let (gate, open) = AsyncStream<Void>.makeStream()
+    library.read = { folders, _ in
+      if folders.first == share { for await _ in gate {} }
+      return folders.first == mine ? scan("新写的") : scan("自带的")
+    }
+    library.refresh(folders: [mine, share], bundled: [])
+    while library.scripts.first?.title != "新写的" { await Task.yield() }
+    #expect(library.scripts.map(\.title) == ["新写的", "网盘的", "自带的"] && library.isLoaded)
+    open.finish()
+    await library.loading()
   }
 }
 
@@ -1350,6 +1410,14 @@ struct SubprocessStopTests {
     #expect(ScriptCommand.clean("10%\r50%\r100%\ndone\n") == "100%\ndone\n")
     #expect(ScriptCommand.clean("a\r\nb\r") == "a\nb")
     #expect(ScriptCommand.clean("go\n\u{1B}[32m1/3\r\u{1B}[32m3/3\u{1B}[0m") == "go\n3/3")
+    // tput sgr0 收颜色写的是 ESC ( B ESC [ m（对标排查 scripts-A11）
+    #expect(ScriptCommand.clean("\u{1B}[1mTitle\u{1B}(B\u{1B}[m ok") == "Title ok")
+    #expect(ScriptCommand.clean("go\n1/3\r\u{1B}(B\u{1B}[m3/3\u{1B}7") == "go\n3/3")
+    #expect(ScriptCommand.clean("go\n50%\r\u{1B}(B") == "go\n50%")
+    #expect(
+      String(ScriptTerminal.styled("\u{1B}[1mTitle\u{1B}(B\u{1B}[m ok").characters) == "Title ok")
+    #expect(ScriptTerminal.droppingPartialEscape("a\u{1B}(") == "a")
+    #expect(ScriptTerminal.droppingPartialEscape("a\u{1B}(B") == "a\u{1B}(B")
     // 第 1 批评审：只拿 \r 分行的（AppleScript 的 return、这样分行的 JSON）是换行，不是重画
     #expect(ScriptCommand.clean("a\rb\rc\n") == "a\nb\nc\n")
     #expect(ScriptCommand.lines("{\r\"items\": [{\"title\": \"x\"}]\r}").map(\.title) == ["x"])
@@ -2153,15 +2221,16 @@ struct SubprocessStopTests {
 
   // MARK: App 重新打开后脚本还没读过（2026-12-25 用户：每次更新后脚本命令失效，点开插件页才好）
 
-  /// 接着一个还没读过的脚本库的模型（同 AppDelegate 的接法）；调用方把 library.read 换成假的，不碰 Dev 版的脚本文件夹。
+  /// 接着一个还没读过的脚本库的模型（同 AppDelegate 的接法）；调用方把 library.read 换成假的，不碰 Dev 版的脚本文件夹
+  /// （每个文件夹各读一次、自带的再读一次：folders 是空的那次是自带的）。
   /// 上限给得长：全量跑时别的测试会占着主线程几秒
   private func model(
     reading library: ScriptLibrary, within limit: Duration = .seconds(60), ran: @escaping () -> Void
   ) throws -> LauncherModel {
     let model = try model([])
     model.scripts = { library.scripts }
-    model.scriptsLoaded = { library.isLoaded }
-    model.rereadScripts = { await library.refresh(within: limit) }
+    model.scriptsLoaded = { library.isComplete }
+    model.rereadScripts = { await library.refresh(within: limit, until: $0) }
     model.runScript = { _, _, _ in
       ran()
       return .init(end: .finished(0))
@@ -2200,7 +2269,8 @@ struct SubprocessStopTests {
     }
     let library = ScriptLibrary()
     var reads = 0
-    library.read = { _, _ in
+    library.read = { folders, _ in
+      guard folders.isEmpty else { return .init() }
       reads += 1
       return .init(scripts: [Self.own])
     }
@@ -2221,7 +2291,8 @@ struct SubprocessStopTests {
     let library = ScriptLibrary()
     var hold: CheckedContinuation<Void, Never>?
     var reads = 0
-    library.read = { _, _ in
+    library.read = { folders, _ in
+      guard folders.isEmpty else { return .init() }
       reads += 1
       await withCheckedContinuation { hold = $0 }
       return .init(scripts: [Self.own, other])
@@ -2275,7 +2346,8 @@ struct SubprocessStopTests {
   @Test func stuckFolderGivesUp() async throws {
     let library = ScriptLibrary()
     var hold: CheckedContinuation<Void, Never>?
-    library.read = { _, _ in
+    library.read = { folders, _ in
+      guard folders.isEmpty else { return .init() }
       await withCheckedContinuation { hold = $0 }
       return .init(scripts: [Self.own])
     }
@@ -2285,7 +2357,7 @@ struct SubprocessStopTests {
     model.runHotKey(id)
     await settle(model)
     #expect(runs == 0 && !library.isLoaded && model.awaitingScripts.isEmpty)
-    #expect(await !library.refresh(within: .milliseconds(10)))
+    #expect(await !library.refresh(within: .milliseconds(10)) { false })
     hold?.resume()
     await library.loading()
     #expect(library.isLoaded && runs == 0)
@@ -2294,10 +2366,31 @@ struct SubprocessStopTests {
     #expect(runs == 1)
   }
 
+  /// 一个文件夹卡住，要的那条在别处：读到它就跑，不等卡住的；给卡住的那个文件夹里的脚本设的快捷键还注册着
+  @Test func stuckFolderDoesNotDelayOthers() async throws {
+    let library = ScriptLibrary()
+    let (gate, open) = AsyncStream<Void>.makeStream()
+    library.read = { folders, _ in
+      guard folders.isEmpty else {
+        for await _ in gate {}
+        return .init()
+      }
+      return .init(scripts: [Self.own])
+    }
+    var runs = 0
+    let model = try model(reading: library) { runs += 1 }
+    model.runHotKey(LauncherCommands.scriptID(Self.own))
+    await settle(model)
+    #expect(runs == 1 && !library.isComplete && model.holdsHotKey("script:~/s/share.sh"))
+    open.finish()
+    await library.loading()
+    #expect(library.isComplete && !model.holdsHotKey("script:~/s/share.sh"))
+  }
+
   /// 命令快捷键：没读过时脚本的先都注册着（不然刚重新打开按了没反应），读完一遍只留真有的，第一遍读完总会通知一次
   @Test func scriptHotKeysHeldUntilRead() async throws {
     let library = ScriptLibrary()
-    library.read = { _, _ in .init(scripts: [Self.own]) }
+    library.read = { folders, _ in .init(scripts: folders.isEmpty ? [Self.own] : []) }
     var changes = 0
     library.onChange = { changes += 1 }
     let model = try model(reading: library) {}
@@ -2307,15 +2400,16 @@ struct SubprocessStopTests {
     #expect(!model.canRunHotKey(id))
     library.loadIfNeeded()
     await library.loading()
-    #expect(changes == 1)
+    #expect(changes > 0)
     #expect(model.holdsHotKey(id) && !model.holdsHotKey("script:~/s/gone.sh"))
     // 一个都没读到也通知
+    changes = 0
     let empty = ScriptLibrary()
     empty.read = { _, _ in .init() }
     empty.onChange = { changes += 1 }
     empty.loadIfNeeded()
     await empty.loading()
-    #expect(changes == 2)
+    #expect(changes == 1)
     // 自带脚本不在了：给人看的名字不带编号的前缀
     #expect(LauncherModel.commandTitle("bundled:script-gone.sh") == "script-gone.sh")
   }

@@ -52,6 +52,10 @@ struct DockWindow: Identifiable, Equatable {
     var minimized: Bool
     /// 窗口服务器的坐标（原点主屏左上、y 向下），和 ServerEntry.frame 同一套
     var frame: CGRect
+    /// 子角色不认识、角色却是窗口（只对不认识的子角色读）：Steam、安卓模拟器、部分 Adobe 的主窗口
+    var isOddWindow = false
+    /// 是主窗口或者全屏着（只对不在普通层级的读）
+    var isMainOrFullScreen = false
   }
 
   /// 窗口服务器全表里的一扇（纯数据）
@@ -121,19 +125,32 @@ struct DockWindow: Identifiable, Equatable {
     for window in windows {
       let origin = DockWatcher.point(window, kAXPositionAttribute) ?? .zero
       let size = DockWatcher.size(window, kAXSizeAttribute) ?? .zero
+      let subrole = DockWatcher.value(window, kAXSubroleAttribute) as? String ?? ""
       axEntries.append(
         AXEntry(
           id: WindowServer.windowID(of: window),
           title: DockWatcher.value(window, kAXTitleAttribute) as? String ?? "",
-          subrole: DockWatcher.value(window, kAXSubroleAttribute) as? String ?? "",
+          subrole: subrole,
           minimized: DockWatcher.value(window, kAXMinimizedAttribute) as? Bool ?? false,
-          frame: CGRect(origin: origin, size: size)))
+          frame: CGRect(origin: origin, size: size),
+          isOddWindow: !Self.knownSubroles.contains(subrole)
+            && DockWatcher.value(window, kAXRoleAttribute) as? String == kAXWindowRole))
     }
     let ids = Self.resolveIDs(axEntries, server: server)
+    let raised = Set(server.lazy.filter { $0.layer != 0 }.map(\.id))
+    // 不在前台的 App，窗口自己不一定还报是主窗口：再和 App 的主窗口比一下
+    let main = raised.isEmpty ? nil : DockWatcher.value(appElement, kAXMainWindowAttribute)
     for (index, window) in windows.enumerated() {
-      if let id = ids[index] { elements[id] = window }
+      guard let id = ids[index] else { continue }
+      elements[id] = window
+      axEntries[index].id = id
+      if raised.contains(id) {
+        axEntries[index].isMainOrFullScreen =
+          main.map { CFEqual(window, $0) } ?? false
+          || DockWatcher.value(window, kAXMainAttribute) as? Bool == true
+          || DockWatcher.value(window, "AXFullScreen") as? Bool == true
+      }
     }
-    for index in axEntries.indices { axEntries[index].id = ids[index] }
     return Self.merge(
       ax: axEntries, server: server, appHidden: app.isHidden,
       readsTitles: Permissions.isScreenRecordingAllowed)
@@ -374,12 +391,18 @@ struct DockWindow: Identifiable, Equatable {
     !visibleWindows(AXUIElementCreateApplication(app.processIdentifier)).isEmpty
   }
 
-  /// 当前桌面上没最小化的普通窗口（标准窗口、对话框，不太小），辅助功能 kAXWindows 的顺序
+  /// 当前桌面上没最小化的普通窗口（标准窗口、对话框，和子角色不认识、有标题的窗口——Steam 这类，同 lists；不太小），辅助功能
+  /// kAXWindows 的顺序
   private static func visibleWindows(_ element: AXUIElement) -> [AXUIElement] {
     let windows = DockWatcher.value(element, kAXWindowsAttribute) as? [AXUIElement] ?? []
-    let normal: Set<String> = [kAXStandardWindowSubrole, kAXDialogSubrole]
+    func isOrdinary(_ window: AXUIElement) -> Bool {
+      let subrole = DockWatcher.value(window, kAXSubroleAttribute) as? String ?? ""
+      if knownSubroles.contains(subrole) { return normalSubroles.contains(subrole) }
+      return DockWatcher.value(window, kAXRoleAttribute) as? String == kAXWindowRole
+        && (DockWatcher.value(window, kAXTitleAttribute) as? String)?.isEmpty == false
+    }
     return windows.filter { window in
-      normal.contains(DockWatcher.value(window, kAXSubroleAttribute) as? String ?? "")
+      isOrdinary(window)
         && DockWatcher.value(window, kAXMinimizedAttribute) as? Bool != true
         && isBigEnough(DockWatcher.size(window, kAXSizeAttribute) ?? .zero)
     }
@@ -443,6 +466,24 @@ struct DockWindow: Identifiable, Equatable {
 
   // MARK: 纯函数
 
+  /// 算普通窗口的子角色
+  static let normalSubroles: Set<String> = [kAXStandardWindowSubrole, kAXDialogSubrole]
+  /// 认识的子角色：普通窗口和各种浮着的小窗口（调色板、系统对话框）；别的要再看角色
+  static let knownSubroles = normalSubroles.union([
+    kAXFloatingWindowSubrole, kAXSystemDialogSubrole, kAXSystemFloatingWindowSubrole,
+  ])
+
+  /// 辅助功能里的这一扇列不列（对标排查 dock-A5 / A6，规则同 AltTab）。server 是全表里同编号的那条，查不到是 nil。
+  /// 子角色不认识的：角色是窗口、有标题、在普通层级才列。全透明的不列；不在普通层级的（浮在最上层的小条）只在它是主窗口或者
+  /// 全屏时列——代价：用户自己置顶的那扇，不是主窗口时列不到
+  private static func lists(_ entry: AXEntry, title: String, server: ServerEntry?) -> Bool {
+    if let server, server.alpha == 0 || (server.layer != 0 && !entry.isMainOrFullScreen) {
+      return false
+    }
+    return normalSubroles.contains(entry.subrole)
+      || (entry.isOddWindow && !title.isEmpty && server?.layer == 0)
+  }
+
   /// 每扇辅助功能里的窗口的编号：有私有接口给的就用；没有的按「标题 + 位置大小」在全表里找唯一一扇（同样标题同样位置的
   /// 两扇都不认），已经被别的认走的不再认
   static func resolveIDs(_ ax: [AXEntry], server: [ServerEntry]) -> [CGWindowID?] {
@@ -477,18 +518,21 @@ struct DockWindow: Identifiable, Equatable {
   static func merge(ax: [AXEntry], server: [ServerEntry], appHidden: Bool, readsTitles: Bool = true)
     -> [DockWindow]
   {
-    let normal: Set<String> = [kAXStandardWindowSubrole, kAXDialogSubrole]
+    let byID = Dictionary(server.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     var result: [DockWindow] = []
     var seen = Set<CGWindowID>()
     for entry in ax {
-      guard let id = entry.id, normal.contains(entry.subrole), isBigEnough(entry.frame.size),
+      guard let id = entry.id else { continue }
+      // 有的 App 辅助功能里标题是空的、全表里有（dock-A7）
+      let title = entry.title.isEmpty ? byID[id]?.title ?? "" : entry.title
+      guard lists(entry, title: title, server: byID[id]), isBigEnough(entry.frame.size),
         seen.insert(id).inserted
       else { continue }
       let state: DockWindow.State =
         entry.minimized ? .minimized : appHidden ? .hidden : .shown
       result.append(
         DockWindow(
-          id: id, title: entry.title, state: state, size: entry.frame.size, frame: entry.frame))
+          id: id, title: title, state: state, size: entry.frame.size, frame: entry.frame))
     }
     if appHidden, ax.isEmpty {
       let left = server.filter {

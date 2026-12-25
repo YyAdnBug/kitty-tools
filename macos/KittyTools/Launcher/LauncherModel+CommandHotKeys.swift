@@ -285,7 +285,7 @@ extension LauncherModel {
       let isRead = await Island.whenSlow(after: .seconds(1)) { [weak self] in
         self?.island?.show(progress, tone: .progress, symbol: "terminal.fill")
       } work: {
-        await self.rereadScripts()
+        await self.rereadScripts { self.canRunHotKey(id) }
       }
       awaitingScripts[id] = nil
       island?.dismiss(ifShowing: progress)

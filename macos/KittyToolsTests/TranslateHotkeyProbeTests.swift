@@ -50,6 +50,7 @@ struct TranslateHotkeyProbeTests {
       let label =
         switch outcome {
         case .text: "读到"
+        case .web: "网页里读到"
         case .empty: "输入框里没选中"
         case .unknown: "没读到"
         }

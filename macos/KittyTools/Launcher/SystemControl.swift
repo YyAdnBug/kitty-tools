@@ -16,10 +16,10 @@ import Carbon.HIToolbox
 enum SystemControl {
   enum Action: Equatable {
     case command(SystemCommand)
-    // 下面四个的对象是 App 的路径（bundleURL）或宗卷的路径
-    case quit(String)
-    case forceQuit(String)
-    case hide(String)
+    // 下面四个的对象是 App 的路径（bundleURL）或宗卷的路径；同一个 App 开着几份时另带是哪一个进程
+    case quit(String, pid: Int32? = nil)
+    case forceQuit(String, pid: Int32? = nil)
+    case hide(String, pid: Int32? = nil)
     case eject(String)
     /// 后台进程：SIGTERM，force 时 SIGKILL
     case signal(pid: Int32, name: String, force: Bool)
@@ -28,12 +28,12 @@ enum SystemControl {
   static func perform(_ action: Action, island: Island?) {
     switch action {
     case .command(let command): run(command, island: island)
-    case .quit(let path):
-      control(path, island: island, failure: { "没能退出「\($0)」" }, { $0.terminate() })
-    case .forceQuit(let path):
-      control(path, island: island, failure: { "没能强制退出「\($0)」" }, { $0.forceTerminate() })
-    case .hide(let path):
-      control(path, island: island, failure: { "没能隐藏「\($0)」" }, { $0.hide() })
+    case .quit(let path, let pid):
+      control(path, pid, island: island, failure: { "没能退出「\($0)」" }, { $0.terminate() })
+    case .forceQuit(let path, let pid):
+      control(path, pid, island: island, failure: { "没能强制退出「\($0)」" }, { $0.forceTerminate() })
+    case .hide(let path, let pid):
+      control(path, pid, island: island, failure: { "没能隐藏「\($0)」" }, { $0.hide() })
     case .eject(let path): Task { await eject([URL(filePath: path)], island: island) }
     case .signal(let pid, let name, let force):
       signal(pid, name: name, force: force, island: island)
@@ -123,16 +123,17 @@ enum SystemControl {
 
   // MARK: App
 
-  /// 按路径找正在运行的 App 再做（退出 / 强制退出 / 隐藏只是发出请求：有没存的文稿时 App 会先问）
+  /// 按路径找正在运行的 App 再做（退出 / 强制退出 / 隐藏只是发出请求：有没存的文稿时 App 会先问）。给了进程号的只认那一个
   /// failure：没做成时岛上那一句（插 App 的名字）
   private static func control(
-    _ path: String, island: Island?, failure: (String) -> LocalizedStringResource,
+    _ path: String, _ pid: Int32?, island: Island?, failure: (String) -> LocalizedStringResource,
     _ act: (NSRunningApplication) -> Bool
   ) {
     let current = ProcessInfo.processInfo.processIdentifier
     guard
       let app = NSWorkspace.shared.runningApplications.first(where: {
         $0.bundleURL?.path == path && $0.processIdentifier != current
+          && (pid == nil || $0.processIdentifier == pid)
       })
     else {
       let name = URL(filePath: path).deletingPathExtension().lastPathComponent  // 不读 App 包

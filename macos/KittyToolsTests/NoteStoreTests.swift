@@ -713,7 +713,8 @@ struct NoteStoreTests {
     // 再导一遍：没有新的、没有更新的，也不再多出「被换掉的」
     let settled = sorted(store)
     let again = store.adopt(entries, now: Self.at(240))
-    #expect(again == NoteStore.Adoption())
+    // 没动的说得出为什么：两条不比本机的新，一条在「最近删除」里
+    #expect(again == NoteStore.Adoption(older: 2, trashed: 1))
     #expect(sorted(store) == settled)
     #expect(store.adopt([], now: Self.at(240)) == NoteStore.Adoption())
   }
@@ -782,7 +783,7 @@ struct NoteStoreTests {
     // 再导一遍、过一阵再导一遍：都不变（不会每导一次赢一次），也不往「最近删除」里塞东西
     let settled = sorted(store)
     for later in [importedAt, Self.at(3_600), Self.at(7_200)] {
-      #expect(store.adopt(entries, now: later) == NoteStore.Adoption())
+      #expect(store.adopt(entries, now: later) == NoteStore.Adoption(ahead: 1))
       #expect(sorted(store) == settled)
     }
     #expect(store.trashed.isEmpty)
@@ -1079,8 +1080,15 @@ struct NoteStoreTests {
     // 内容一样、状态不一样：整条不动
     let same = entry(
       note.id, "新的一份", modified: base + 5_000, archived: true, pinned: false, order: 3)
-    #expect(store.adopt([same], now: Self.at(60)).updated == 0)
+    #expect(store.adopt([same], now: Self.at(60)) == NoteStore.Adoption())
     #expect(store.note(note.id) == after)
+    // 没动的分清为什么：内容不一样、比本机旧；写着以后的时间；本机那条在「最近删除」里（对标排查 notes-windows-A4）
+    let older = entry(note.id, "更早导出的", modified: base - 1_000)
+    #expect(store.adopt([older], now: Self.at(60)) == NoteStore.Adoption(older: 1))
+    let ahead = entry(note.id, "钟快的", modified: Note.milliseconds(Self.at(6_000)))
+    #expect(store.adopt([ahead], now: Self.at(60)) == NoteStore.Adoption(ahead: 1))
+    store.updateAll([note.id], now: Self.at(70)) { $0.deletedAt = Self.at(70) }
+    #expect(store.adopt([same], now: Self.at(80)) == NoteStore.Adoption(trashed: 1))
   }
 
   /// 「新建便签」复用任意一条空白、没归档的（不只是最前面那条），复用的挪到最前；归档的空白不用

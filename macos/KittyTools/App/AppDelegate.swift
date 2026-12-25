@@ -955,9 +955,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.island = island
     model.scripts = { [unowned self] in Self.scriptsOn ? scriptLibrary.scripts : [] }
     model.scriptsOn = { Self.scriptsOn }
-    model.scriptsLoaded = { [unowned self] in scriptLibrary.isLoaded }
+    model.scriptsLoaded = { [unowned self] in scriptLibrary.isComplete }
     // 5 秒：本机的几个文件读一遍几毫秒，等到这时是文件夹在断开的网络盘上
-    model.rereadScripts = { [unowned self] in await scriptLibrary.refresh(within: .seconds(5)) }
+    model.rereadScripts = { [unowned self] in
+      await scriptLibrary.refresh(within: .seconds(5), until: $0)
+    }
     model.approveScript = { [unowned self] in await approveDownloadedScript($0) }
     model.editScript = { ScriptLibrary.edit($0.path) }
     model.openCommandSettings = { [unowned self] in openCommandSettings($0) }

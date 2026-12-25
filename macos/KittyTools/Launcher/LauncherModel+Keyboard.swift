@@ -280,6 +280,8 @@ extension LauncherModel {
     }
     switch item.kind {
     case .app, .path:
+      // ponytail: 新词还没查到时只响一声，不像 ↩ 那样记下来等（记的那一下不分是 ↩ 还是 ⌘↩）
+      if isStaleFile(item) { return NSSound.beep() }
       if revealsOnReturn(item) { return open(URL(filePath: item.target), item) }
       lastRun = item
       close()

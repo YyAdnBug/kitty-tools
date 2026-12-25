@@ -119,7 +119,16 @@ import SwiftUI
       hide(animated: true)
     }
     click.hovered = { [unowned self] in watcher.current }
-    click.app = { [unowned self] in runningApp(at: $0) }
+    click.app = { [unowned self] url in
+      // 同一个 App 开着几份（open -n）：分不清点的图标是哪一份的，收起不管、照系统原样（对标排查 dock-A4）。
+      // ponytail: 悬停的卡片仍只列第一份的窗口；要都列得让预览同时挂几个进程
+      runningApp(at: url).flatMap { app in
+        let copies = NSWorkspace.shared.runningApplications.filter {
+          $0.activationPolicy == .regular && $0.bundleURL == app.bundleURL
+        }
+        return copies.count > 1 ? nil : app
+      }
+    }
   }
 
   /// 起：挂上程序坞。没有辅助功能授权时这一下挂不上，之后程序坞那边每 5 秒体检时接着试（授权了就挂上）

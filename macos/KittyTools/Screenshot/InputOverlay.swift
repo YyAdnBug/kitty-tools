@@ -15,7 +15,7 @@
 // local 监听，只收按下、当成一次轻点（press 紧跟 release）——控件的跟踪循环会吞掉松开，local 监听收不到，圈会留在屏幕上；
 // 而且只在会录进画面的自家窗口（录屏的白名单）上画，录不进去的（录制 HUD、常驻缩略图、长截图面板…）上不画。
 // 窗口是普通 NSPanel 实例（mac-overlay-panel §1 不子类化）：无边框、不激活本 App、不接鼠标、永不当 key、无阴影、不进旁白，
-// 所有桌面和全屏 App 上都在；层级 popUpMenu + 2：高过菜单和本 App 的截图遮罩（popUpMenu + 1），点菜单项时圈也在上面。
+// 所有桌面和全屏 App 上都在；层级在截图遮罩之上一层（ScreenCapture.coverLevel + 1，平时是 popUpMenu + 2），点菜单项时圈也在上面。
 // 层级在状态栏以上，所以截图冻结帧（ScreenCapture.keptOwnWindows）按层级自动不收它，录屏的白名单
 // （recordedOwnWindows）也不列它——它的窗口号由 ScreenRecorder 自己并进过滤器的例外（exceptedOwnWindows）才录得进画面。
 // 按键（手测反馈第 2 批，用户：「按了哪些按键的话能提示出来，跟显示点按一样加个开关」）：被录区域底部居中的一颗深色胶囊
@@ -133,7 +133,7 @@ final class InputOverlay {
     panel = NSPanel(
       contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
       defer: false)
-    panel.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 2)
+    panel.level = NSWindow.Level(rawValue: ScreenCapture.coverLevel().rawValue + 1)
     panel.collectionBehavior = [
       .canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle,
     ]

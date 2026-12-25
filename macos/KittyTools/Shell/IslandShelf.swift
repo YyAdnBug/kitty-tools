@@ -15,6 +15,9 @@ import UniformTypeIdentifiers
 @Observable final class IslandShelf {
   private(set) var items: [URL]
   @ObservationIgnored private let defaults: UserDefaults?
+  /// 外接盘、网络盘里的，放进来时那块盘的 UUID（两块盘都叫「NO NAME」时认得出不是同一块，对标排查 plugins-A5）。没有 UUID 的
+  /// 盘（网络盘、序列号是 0 的 FAT32）、以前放进来的不在里面。拿掉的留到退出：撤销清空要放回去
+  @ObservationIgnored private var volumes: [String: String] = [:]
   /// 文件图标（访达的那一个；文件不在了按扩展名取）：架子上的东西不多，取过的留着，拿掉时一起丢
   @ObservationIgnored private var icons: [String: NSImage] = [:]
 
@@ -28,16 +31,21 @@ import UniformTypeIdentifiers
   init(defaults: UserDefaults) {
     self.defaults = defaults
     items = (defaults.stringArray(forKey: Prefs.islandShelfItems) ?? []).map { URL(filePath: $0) }
+    volumes = defaults.dictionary(forKey: Prefs.islandShelfVolumes) as? [String: String] ?? [:]
   }
 
   // ponytail: 最多 30 个，再放挤掉最旧的；那一排一次露 5 个，多的横着滚。真要放成百上千个得换成能翻页、能搜的列表
   static let limit = 30
 
   /// 放进来：这一批排最前（照拖进来的先后），同一个文件只留一份、挪到最前，超过上限挤掉最旧的。返回新加了几个
-  @discardableResult func add(_ urls: [URL]) -> Int {
+  @discardableResult func add(
+    _ urls: [URL], uuid: (String) -> String? = { IslandShelf.mounted($0) ?? nil }
+  ) -> Int {
     let before = Set(items.map(Self.key))
     let merged = Self.adding(urls.map(Self.key), to: items.map(Self.key), limit: Self.limit)
+    for path in urls.map(Self.key) { volumes[path] = Self.volume(of: path).flatMap(uuid) }
     set(merged.map { URL(filePath: $0) })
+    saveVolumes()
     return merged.filter { !before.contains($0) }.count
   }
 
@@ -63,11 +71,11 @@ import UniformTypeIdentifiers
   // 真碰到再把核对挪到主线程外（要先在 mac-native §3 的 @concurrent 名单里加一类）
   @discardableResult func prune(
     checksProtected: Bool = true, exists: (URL) -> Bool = IslandShelf.exists,
-    mounted: (String) -> Bool = IslandShelf.isMounted, home: String = NSHomeDirectory()
+    mounted: (String, String?) -> Bool = IslandShelf.isMounted, home: String = NSHomeDirectory()
   ) -> [URL] {
     let kept = items.filter { url in
       let path = Self.key(url)
-      if let volume = Self.volume(of: path), !mounted(volume) { return true }
+      if let volume = Self.volume(of: path), !mounted(volume, volumes[path]) { return true }
       if !checksProtected, Self.isProtected(path, home: home) { return true }
       return exists(url)
     }
@@ -81,7 +89,8 @@ import UniformTypeIdentifiers
 
   /// 现在用得了：所在的盘接着（外接盘、网络盘推出了是暂时用不了，画淡、留着）
   func isAvailable(_ url: URL) -> Bool {
-    Self.volume(of: Self.key(url)).map(Self.isMounted) ?? true
+    let path = Self.key(url)
+    return Self.volume(of: path).map { Self.isMounted($0, volumes[path]) } ?? true
   }
 
   /// 文件还在不在原处：只有系统明说「没有这个文件」才算不在。桌面、文稿、下载这些受保护的文件夹没给授权时看不了，
@@ -97,9 +106,21 @@ import UniformTypeIdentifiers
     }
   }
 
-  /// 外接盘、网络盘的挂载点还在不在（推出了 /Volumes 下那个文件夹就没了）
-  nonisolated static func isMounted(_ volume: String) -> Bool {
-    FileManager.default.fileExists(atPath: volume)
+  /// 外接盘、网络盘接着没有，是不是放进来时的那一块（uuid 是 nil：没记下，只看有没有盘挂在那儿）。插着的是另一块同名的盘、
+  /// 没正常推出留下一个空文件夹，都算没接上
+  nonisolated static func isMounted(_ volume: String, _ uuid: String?) -> Bool {
+    guard let current = mounted(volume) else { return false }
+    return uuid == nil || uuid == current
+  }
+
+  /// 挂在 volume 上的那块盘的 UUID（盘没有 UUID 是 .some(nil)；没有盘挂在那儿是 nil——空文件夹属于它外面的那块盘）。
+  /// /Volumes 下启动盘的那个是符号链接
+  nonisolated static func mounted(_ volume: String) -> String?? {
+    let point = URL(filePath: volume, directoryHint: .isDirectory).resolvingSymlinksInPath()
+    guard let values = try? point.resourceValues(forKeys: [.volumeURLKey, .volumeUUIDStringKey]),
+      let root = values.volume, key(root) == key(point)
+    else { return nil }
+    return .some(values.volumeUUIDString)
   }
 
   /// 文件在哪块外接盘 / 网络盘上（纯函数）：/Volumes/<名>/… 给 /Volumes/<名>，别处是 nil
@@ -155,6 +176,19 @@ import UniformTypeIdentifiers
       defaults.removeObject(forKey: Prefs.islandShelfItems)
     } else {
       defaults.set(next.map(Self.key), forKey: Prefs.islandShelfItems)
+    }
+    saveVolumes()
+  }
+
+  /// 只存还在架子上的
+  private func saveVolumes() {
+    guard let defaults else { return }
+    let kept = Set(items.map(Self.key))
+    let known = volumes.filter { kept.contains($0.key) }
+    if known.isEmpty {
+      defaults.removeObject(forKey: Prefs.islandShelfVolumes)
+    } else {
+      defaults.set(known, forKey: Prefs.islandShelfVolumes)
     }
   }
 

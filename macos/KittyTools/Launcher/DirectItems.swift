@@ -59,9 +59,10 @@ enum DirectItems {
     return URL(string: scheme + text)
   }
 
-  /// 记使用、「常用」里显示的标题：去掉协议，保留端口，路径不显示百分号编码
+  /// 记使用、「常用」里显示的标题：去掉协议，保留端口，路径和中文域名不显示百分号编码（host() 默认给编码后的，
+  /// percentEncoded: false 给的又是 xn--）
   static func displayName(of url: URL) -> String {
-    guard let host = url.host() else { return url.absoluteString }
+    guard let host = url.host()?.removingPercentEncoding else { return url.absoluteString }
     let port = url.port.map { ":\($0)" } ?? ""
     let path = url.path(percentEncoded: false)
     return host + port + (path == "/" ? "" : path)

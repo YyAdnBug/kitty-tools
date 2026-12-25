@@ -31,7 +31,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - Clipy #636、#223、#321：库坏了打不开 → 每日备份 + 恢复弹框（`Storage/Backup.swift`）。
 - Clipy #748、espanso #930 / #950：借用剪贴板的内容被别的工具记下来 → 写入和还原都带临时标记（`Paster.write(_:transient:)`）。
 - espanso #1288、#532、#746、#2763、#2833、#2886：粘贴变成一个「v」 → ⌘ 写在 V 自己的事件上（`Paster.swift`），本机 App 不会中；远程桌面里另说（报告 clipboard B2）。
-- espanso #1527、#2700：还原太快，粘出原来的内容 → 等 300 ms、还没被别人动过才还原（`SnippetExpander.swift`）。
+- espanso #1527、#2700：还原太快，粘出原来的内容 → 等 1 秒（`Paster.restoreDelay`；300 ms 时慢的 App 仍会粘出旧的）、还没被别人动过才还原。
 - espanso #612、#469：安全输入开着时乱删 → 先查再动。
 - espanso #138、#674、#696：睡眠醒来后不再认关键词 → 醒来、回前台、授权变化都重建拦截。
 - espanso #1394：靠坐标认自己发的键，开缩放后认错 → 用事件上的记号（`KeywordTap.swift`）。
@@ -185,8 +185,8 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 锁屏、睡眠还开着麦：FluidVoice #884 / #937 → 当场作废（`HoldToTalk.swift`）。
 - 合成 ⌘V 混进按着的 ⌥⇧：Handy #2051 / #595 / #2519、FluidVoice #1212 / #1231、OSW #120 → 显式设 flags、发在会话层（`Paster.swift`）。
 - 粘出一个「v」：FluidVoice #1168 / #1219 → ⌘ 写在 V 自己的事件上；虚拟机、远程桌面会成 v 是 PLAN 已接受的（OSW #141）。
-- 300 ms 内连粘两次把说的话当原剪贴板放回：Handy paste_tx → 用头一次存下的（`HoldToTalk.swift`）。
-- 还原时丢图片、富文本：Handy #2651 / #1231、Hex #20 → 每种表示都存（`Paster.snapshot`）。
+- 300 ms 内连粘两次把说的话当原剪贴板放回：Handy paste_tx → 用头一次存下的（`Paster.borrow`，划词、片段展开、按住说话共用）。
+- 还原时丢图片、富文本：Handy #2651 / #1231、Hex #20 → 每种表示都存（`Paster.snapshot`，Word 的链接类型除外）。
 - 还原盖掉用户刚复制的 → 比 changeCount（`HoldToTalk.swift`）。
 - 松开后切走了还粘 → 只复制、岛上说（`HoldToTalk.swift`）；输入法组字同样。
 - 取消以后还粘出来（四家都有专门的取消检查）→ `cancelTake` 不走 `deliver`，出字中关掉也查 `isRunning`。
@@ -733,3 +733,11 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 
 - Clipy PR #797、Snapzy PR #773、macshot #313：27 上菜单项的图默认不画 → `NSMenuItem.showsImage()`；SwiftUI 菜单加 `.labelStyle(.titleAndIcon)`
 - 27 上先开 `canChooseDirectories`、后设 `allowedContentTypes` 会被改回去 → `NotesTab.importPanel` 的先后
+
+**2026-12-25 第三批修的时候自己踩的**（修法照抄同类项目时容易漏的那一半）
+
+- 借剪贴板发 ⌘V：发完不等对方读就写下一份，对方读到的是下一份 → `Paster.restoreDelay`、`PasteQueue.readDelay`；连着粘、粘贴队列、退出 App 三处都要想
+- 「停下来等人」的保护要想那个条件自己会不会变：坚果云列目录正好满一页就停，不同步个数就不变，永远停着
+- 停掉一个定时器之前看它还管着什么：状态屏锁屏时停了自动结束，防睡眠也跟着没人放
+- 清「没有记录的文件」前先问库是不是空的：库丢了重建成空的，也是「全都没有记录」→ `ShotHistory.removeOrphans`
+- `Process` 的参数会把文件名拆成分解写法（合着的「한글」进了 zip 就散架），`tar -T` 的名单文件不会；名单里回车符也算换行

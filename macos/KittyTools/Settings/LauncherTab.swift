@@ -322,7 +322,10 @@ struct LauncherTab: View {
                 status, read: { "已读到 \($0) 条书签" }, empty: "书签文件里一条书签都没有",
                 missing: "没找到书签文件")
             }
-            if status == .needsAccess { Text("在列表里点 +，选中 Kitty Tools") }
+            // 写全在哪一页：27.3 起系统不再支持直接跳到「完全磁盘访问权限」（os27-A3），「去授权」可能只打开系统设置
+            if status == .needsAccess {
+              Text("系统设置 › \(Permissions.privacyPane) › 完全磁盘访问权限，点 +，选中 Kitty Tools")
+            }
           }
           .font(.subheadline)
           .foregroundStyle(.secondary)

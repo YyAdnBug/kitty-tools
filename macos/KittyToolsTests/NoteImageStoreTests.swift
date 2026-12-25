@@ -406,6 +406,42 @@ struct NoteImageThumbnailTests {
     #expect(NoteImageThumbnails.pixel(for: .zero, scale: 2) == 256)
   }
 
+  /// 同一张图两处同时要（两条便签引用同一张、两扇窗口）：只解一次，两边都拿到、都被叫去重画（对标排查 notes-A7）
+  @Test func everyoneWaitingForADecodeGetsIt() async throws {
+    NoteImageThumbnails.discard()
+    let decodes = Mutex(0)
+    let readies = Mutex(0)
+    let picture = try #require(
+      CGImageSourceCreateWithData(
+        NoteImageFixture.data(type: .png, width: 8, height: 8) as CFData, nil
+      ).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+    NoteImageThumbnails.setDecoder { _, _ in
+      decodes.withLock { $0 += 1 }
+      try? await Task.sleep(for: .milliseconds(100))
+      return picture
+    }
+    defer {
+      NoteImageThumbnails.resetDecoder()
+      NoteImageThumbnails.discard()
+    }
+    let id = UUID()
+    let url = directory.appending(path: "\(id.uuidString).png")
+    async let first = NoteImageThumbnails.load(for: url, id: id, maxPixel: 256)
+    async let second = NoteImageThumbnails.load(for: url, id: id, maxPixel: 256)
+    let both = await [first, second]
+    #expect(both.allSatisfy { $0 != nil } && decodes.withLock { $0 } == 1)
+    let other = UUID()
+    for _ in 0..<2 {
+      _ = NoteImageThumbnails.image(for: url, id: other, maxPixel: 256) {
+        readies.withLock { $0 += 1 }
+      }
+    }
+    for _ in 0..<200 where readies.withLock({ $0 }) < 2 {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(readies.withLock { $0 } == 2 && decodes.withLock { $0 } == 2)
+  }
+
   /// 解不出来的（文件坏了 / 被删了）：不调 ready（不失效重画，不然「重画 → 再解 → 再失败」一直占 CPU）、
   /// 第二次取不再起解码（负缓存）
   @Test func failedDecodesAreNotRetriedAndDoNotInvalidate() async throws {

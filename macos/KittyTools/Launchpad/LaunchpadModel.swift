@@ -1462,7 +1462,10 @@ final class LaunchpadModel {
     time: TimeInterval
   ) {
     guard folderPageCount > 1 else { return }
-    if phase == .began { folderPager.reset() }
+    if phase == .began {
+      folderPager.reset()
+      scrollTask?.cancel()
+    }
     if momentum != [] { return }
     if phase == .ended || phase == .cancelled {
       finishFolderScroll(time: time)
@@ -1474,6 +1477,17 @@ final class LaunchpadModel {
       canBack: folderPage > 0, canForward: folderPage < folderPageCount - 1)
     withAnimation(Style.Motion.instant.animation()) {
       folderPageOffset = Style.reduceMotion ? 0 : offset
+    }
+    // 没有阶段的精确滚动（自由滚轮、别的平滑滚动工具）没有「松手」：同主网格，停下 180 ms 就收尾，不然卡在半页（对标排查 misc-A1）
+    if phase == [] {
+      scrollTask?.cancel()
+      scrollTask = Task { [weak self] in
+        try? await Task.sleep(for: .milliseconds(180))
+        guard !Task.isCancelled, let self else { return }
+        // 这期间文件夹关了、只剩一页了：没有页可翻
+        guard openFolderID != nil, folderPageCount > 1 else { return folderPager.reset() }
+        finishFolderScroll(time: ProcessInfo.processInfo.systemUptime)
+      }
     }
   }
 

@@ -498,7 +498,11 @@ final class SelectionSession {
     views = overlays.map(\.selectionView)
     for view in views { view.translateHandler = translate }
     guard !overlays.isEmpty else { return finish(nil) }
-    for overlay in overlays { overlay.orderFrontRegardless() }
+    let level = ScreenCapture.coverLevel()
+    for overlay in overlays {
+      overlay.level = level
+      overlay.orderFrontRegardless()
+    }
     // 鼠标不动时收不到 mouseMoved：先设一次十字光标
     NSCursor.crosshair.set()
     // 鼠标所在屏的遮罩接收按键；其它屏的遮罩靠 acceptsFirstMouse 直接响应拖动。
@@ -643,7 +647,7 @@ final class SelectionOverlay: NSPanel {
     super.init(
       contentRect: shot.screen.frame, styleMask: [.borderless, .nonactivatingPanel],
       backing: .buffered, defer: false)
-    // 盖住菜单栏、程序坞和其它 App 开着的弹出菜单
+    // 盖住菜单栏、程序坞和其它 App 开着的弹出菜单；屏上有层级更高的小窗时 SelectionSession.start 再往上抬（coverLevel）
     level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
     hidesOnDeactivate = false

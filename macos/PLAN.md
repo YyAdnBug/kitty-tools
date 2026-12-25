@@ -2119,7 +2119,7 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   （fullOutput 是全文，compact / silent / inline 都当岛上一行），注释 `#` `//` `--` 都行；第一行 #! 决定解释器，Kitty 自己
   调（不要可执行权限）；`.template.` 不列，扩展名像脚本却没有 #! 的记原因。默认文件夹在数据目录 `scripts/`，另加的文件夹
   只读、不扫子文件夹（`Prefs.scriptFolders`，不注册默认值）；每次呼出启动器在主线程外重读（ponytail：几百个脚本时改按修改时间）。
-- 运行（B3 B4）：工作目录是脚本所在文件夹，标准输入是空的，环境只给 HOME / USER / LOGNAME / SHELL / TMPDIR / LANG + PATH +
+- 运行（B3 B4）：工作目录是脚本所在文件夹，标准输入是空的，环境只给 HOME / USER / LOGNAME / SHELL / TMPDIR / LANG / SSH_AUTH_SOCK（2026-12-25：没有它 git、ssh 用不了钥匙）+ PATH +
   KITTY_SCRIPT_DIR / KITTY_DATA_DIR / KITTY_VERSION；PATH 第一次用时 `$SHELL -l -i` 读一遍记进偏好（`Prefs.scriptShellPath`，
   不注册默认值），3 秒没读到用 /opt/homebrew/bin:/usr/local/bin + 系统目录、这次运行不再试；默认 60 秒超时、岛上「停止」
   （`Subprocess` 的 stopsOnCancel，只停脚本本身，ponytail：它起的子进程可能留着）；输出去颜色码、最多读 1 MB。
@@ -2471,7 +2471,7 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   B4 移动后撤销）、加 1（C1 拷贝图中文字），不做 8（图片转换、更多 tar 格式、带密码的压缩、默认收进子菜单、拖动排序、右键跑脚本、
   文件夹图标 / 二维码 / 谁在占用 / SHA-512 / 管理描述文件拦扩展的提示）。分 4 批，在 `tar-wip` 上提交。
   - 第 1 批（A2 A3 B1，`Archives`）：解压加 -v、跑在 UTF-8 的 locale 里（GBK zip、RAR、7z 照过），`caseClashes` 找出被盖掉的
-    （路径不分大小写、不分合成形式对得上、写法不一样；最后解的留下），每个单独再解到旁边的临时文件夹（tar 的匹配分大小写，
+    （路径不分大小写、不分合成形式对得上、写法不一样；最后解的留下；2026-12-25：只差合成形式的在普通 APFS 上本来就是同一个名字，另记进「在这块盘上重名」、不扔原包、不再单独解一份），每个单独再解到旁边的临时文件夹（tar 的匹配分大小写，
     `--` 后面跟转义过的写法），名字加「 2」放回原来那一层；出错原因先去掉 -v 报的名字（`extractErrors`）。压缩失败按 tar 的
     「Can't open `x'」「x: Couldn't visit directory」「x: Cannot stat」点名（`unreadable` / `packFailure`），写不了包本身时 tar 只说
     「Failed to open」。动手前 `unwritable` 看文件夹写不写得了（只读的卷 / 没权限），刘海岛带「放到下载」「选择位置…」再做一遍
@@ -3104,7 +3104,7 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
   停得下来，停下来后看到文件夹换了就收手），等它走完再删；留哪个**删的时候再看**（停止后马上又连上，新镜像不能删）；只删
   `sync-server/` 下名字是 UUID 的子文件夹；上次没删完就退了的，启动时清掉（`NoteSyncer.removeStaleMirrors`，没连服务器时全清）。
 - **请求数**：每轮最多 40 个 GET / PUT / DELETE / MKCOL / MOVE（`NoteSyncServer.budget`），列目录每轮 3 + 2 × 电脑数个
-  PROPFIND（Depth 1：有的服务只认 1）；连服务器时一分钟一轮（`NoteSyncer.serverInterval`）；429 / 503 退避 5、10、20、30 分钟
+  PROPFIND（Depth 1：有的服务只认 1）；连服务器时最快一分钟一轮、电脑多了按台数拉长（`NoteSyncer.serverInterval(devices:)`，2026-12-25：max(1, 台数 × (3 + 2 × 台数) ÷ 15) 分钟，每半小时不超过 450 次）；429 / 503 退避 5、10、20、30 分钟
   （Retry-After 更长按它），这期间的一轮直接停在「请求太多」。坚果云的限额不公开（网上说每半小时 600–1500 次），两台空闲时每半小时
   约 210 次 PROPFIND。
 - **认证与密码**：每个请求先带 Basic，Digest 走 URLSession 的认证回调；密码只在钥匙串（`NoteSyncer.passwordKey`），偏好里只有网址和
@@ -3551,7 +3551,7 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
   （层级 20）。用户自己用微信输入法：「中文输入法就不展开」对他等于不能用。没测：Chrome、VS Code、终端、微信这些别的 App。
 - 拍板（全部按推荐，Q1 后来改了，见下）：插件「片段展开」放「键盘与鼠标」组，默认不添加、添加状态不同步，家族色剪贴板，自画图标 `kitty.snippet.expand`；
   关键词是片段上单独一个字段（不拿名称当），可见 ASCII 2–32 个字、大小写严格、不强制前缀（全是字母的提示建议 ; 开头）；
-  打完最后一个字立刻展开、只在词首、取最长；删关键词 + 粘贴，剪贴板借用时带 transient、300 ms 后没被动过才放回；正在组字不展开；
+  打完最后一个字立刻展开、只在词首、取最长；删关键词 + 粘贴，剪贴板借用时带 transient、1 秒后没被动过才放回（2026-12-25 从 300 ms 放长）；正在组字不展开；
   自己一张「不展开」名单（默认同剪贴板「不记录」的密码管理器和钥匙串访问、「密码」）；Kitty 自己的窗口只在便签正文里展开（就地换，
   不借剪贴板）；占位符沿用整套，带 {input} 的删掉关键词后交给剪贴板面板问；不另做撤回；只要辅助功能（先建只听的拦截，建不起来换
   不吞键的）；重名不让存、撞前缀只提醒；导出、备份、同步都带关键词；剪贴板面板 {cursor} 的 ← 顺手改成等 50 ms；Windows 等 mac 手测后跟。
@@ -3571,7 +3571,7 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
   - 拦截与展开见 `SnippetExpand/` 文件头和 mac-overlay-panel §11 第五处。认出关键词之后主线程慢了、用户又打了别的键（拦截上的
     第几个键对不上）就不动，免得删错字。日志只记没展开的原因。
   - 剪贴板面板：新建片段多一行关键词（`CommandTextField` 的对话框框给了 focusRequest 时不再抢初始焦点），已有片段 ⌘K / 右键「关键词…」。
-  - 已知取舍（ponytail）：用户在主线程处理前紧接着打的字会让这次不展开；借用剪贴板的 300 ms 里自己按 ⌘V 会粘出片段；
+  - 已知取舍（ponytail）：用户在主线程处理前紧接着打的字会让这次不展开；借用剪贴板的 1 秒里自己按 ⌘V 会粘出片段；
     候选窗认法的层级 20 是 macOS 27 上量的；便签的标题框里不展开（只认正文 `NoteTextView`）。
 
 - 2026-11-27 产品体检 B4：设置 › 剪贴板「片段」一节最后一行「新建片段…」（没有片段设关键词时同一行左边写「还没有片段设关键词」），设了关键词的那几行点了能编辑——都是呼出剪贴板面板、切到片段、弹出面板里现成的编辑框（新建片段 / 编辑内容，`AppDelegate.editSnippet`），不在设置窗里另写一个编辑器；改关键词照旧在面板 ⌘K「关键词…」。
@@ -4344,7 +4344,7 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   松开「正在出字…」等识别收尾；开着「说完让大模型改错字」（`Prefs.transcribeLiveCorrect`，原来只管边录边改，这次从「边录边转」挪进
   「大模型」那一组，边录边出字、按住说话任一开着才能开）就整段交给纠错的大模型改一遍（同 `TranscriptAI` 的纠错：只认改得不多的），
   10 秒没回、出错都粘原文、岛上说一声。粘：光标在本 App 自己的输入框里直接粘（`Paster.pasteTarget`）；不然同片段展开——存下剪贴板、
-  `Paster.write(string:record: true)`（记进历史）、⌘V、300 ms 后剪贴板没被别人动过就放回原来的；没有辅助功能授权时留在剪贴板里、岛上说。
+  `Paster.write(string:record: true)`（记进历史）、⌘V、1 秒后剪贴板没被别人动过就放回原来的；没有辅助功能授权时留在剪贴板里、岛上说。
 - **设置**：设置 › 转文字「按住说话」一节（`Prefs.holdToTalk` 默认关、`holdToTalkKey`、`holdToTalkShortcut`；三个都注册默认值、跟着
   导出导入，**不同步**——要这台的麦克风和辅助功能授权、接的键盘各台不同）：打开时麦克风没问过当场问、不给就弹回去，拒绝过的弹回去并
   打开系统设置那一页（照录制条的麦克风开关）；打开着缺授权时那两行授权挂在下面（插件声明里两项都带 `option: Prefs.holdToTalk`）。
@@ -5560,7 +5560,9 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
 别人踩过、我们已经挡住的坑进了技能 `mac-oss-check`（`pitfalls.md`），以后加功能、修 bug 动手前后各查一遍。
 12-25 在工作树 `kitty-tools-oss-benchmark`（分支 `claude/oss-benchmark`）修了第一批十条（那份 README §1 标「✓ 已修」的），待手测 HANDTEST「对标开源
 项目第一批修的 10 条」1–16；没 push。当天并进 v0120，接着修了第二批三条（27.3 部分授权、切换器记窗口先后、微信 ⌘H），待手测 HANDTEST「第二批修的 3 条」1–12。
-下一步：先真机看外接盘右键（misc-B1），再是那份 README §2 的 P2。
+同日第三批：那份 README §2 剩下的 P2 修了 68 条（标「✓」的；另 7 条里 3 条别的会话修了、1 条归菜单栏收纳、1 条等真机、2 条要用户定），
+借剪贴板再放回收到 `Paster` 一处、放长到 1 秒，触控板钉指针和鼠标键拖动的拦截平时关着，落下来的文件名合回去；待手测 HANDTEST「第三批修的」1–44。
+下一步：先真机看外接盘右键（misc-B1）；README §4 的四件等用户定。
 
 **2026-12-08：可发现性——已有的功能找得到**（#74 等 15 条 issue 要的是已经做了的功能；拍板页 2oueUG15JYV1ZL24Eg2nnC「全部按推荐」）：
 工作树 `.claude/worktrees/discoverability-e09af7`（分支 `claude/discoverability-e09af7`，从本地 macos `834b2e99`），五个提交：设置搜索 + 截图翻译

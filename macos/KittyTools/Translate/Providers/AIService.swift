@@ -133,8 +133,9 @@ nonisolated enum AIService {
     let (data, response) = try await HTTP.perform { [request] in
       try await HTTP.session(for: listURL).data(for: request)
     }
-    let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-    try HTTP.check(response, object)
+    let json = try? JSONSerialization.jsonObject(with: data)
+    try HTTP.check(response, json)
+    let object = json as? [String: Any] ?? [:]
     let entries = (object["data"] ?? object["models"]) as? [[String: Any]] ?? []
     return Array(Set(entries.compactMap { ($0["id"] ?? $0["name"]) as? String })).sorted()
   }
@@ -159,6 +160,8 @@ nonisolated enum AIService {
     let cacheKey = "\(url.absoluteString)\n\(model)"
     let headers = headers.merging(openCodeHeaders(url)) { $1 }
     let canDrop = !keepsMaxTokens && body["max_tokens"] != nil
+    // 要翻的那段（最后一条消息）：清洗译文时看引号、</think> 是不是原文带来的
+    let source = (body["messages"] as? [[String: String]])?.last?["content"] ?? ""
     let tierCount = tiers.count  // tiers 不是 Sendable，任务里只用档数
     // 请求体不是 Sendable：每种带法先编好（[带着 max_tokens, 去掉了]，不能去的两份一样）
     let requests = [false, true].map { drops in
@@ -181,17 +184,21 @@ nonisolated enum AIService {
               let events = try await HTTP.events(
                 requests[attempt.dropsMaxTokens ? 1 : 0][attempt.tier])
               workingAttempt.withLock { $0[cacheKey] = attempt }
-              var text = StreamingText()
+              var text = StreamingText(source: source)
               var ending: StreamDelta.Ending?
               for try await payload in events {
                 guard
                   let object = (try? JSONSerialization.jsonObject(with: Data(payload.utf8)))
                     as? [String: Any]
-                else { continue }
+                else {
+                  Log.translate.warning("流里有一段解不开（\(payload.utf8.count) 字节），跳过")
+                  continue
+                }
                 if let message = HTTP.message(in: object) {
                   throw TranslateError(message: message, serverMessage: message)
                 }
                 let piece = delta(object)
+                if piece.isWhole { text = StreamingText(source: source) }
                 if let content = piece.text { text.append(content) }
                 ending = ending ?? piece.ending
                 // 空串只在思考时发（开头 role 那一段的空 content 不算）；内容没变不重复发
@@ -347,13 +354,15 @@ nonisolated enum AIService {
   /// finish_reason 看是不是没翻完（ending）
   @Sendable static func openAIDelta(_ object: [String: Any]) -> StreamDelta {
     let choice = (object["choices"] as? [[String: Any]])?.first
-    let delta = choice?["delta"] as? [String: Any]
+    // 网关不理 stream、整个回来的那种写在 message 里；有的网关逐段给完，最后一帧再在 message 里给一遍全文：换掉、不接在后面
+    let delta = (choice?["delta"] ?? choice?["message"]) as? [String: Any]
+    let content = delta?["content"] as? String
     let reasoning = ["reasoning_content", "reasoning"].contains {
       !((delta?[$0] as? String) ?? "").isEmpty
     }
     return StreamDelta(
-      text: delta?["content"] as? String, isThinking: reasoning,
-      ending: ending(choice?["finish_reason"]))
+      text: content, isWhole: choice?["delta"] == nil && content?.isEmpty == false,
+      isThinking: reasoning, ending: ending(choice?["finish_reason"]))
   }
 
   /// Anthropic：content_block_delta 里的 text_delta；thinking_delta 只标「在思考」；
@@ -484,6 +493,8 @@ nonisolated enum AIVendor: String, CaseIterable, Sendable {
 /// 一段 SSE 增量里有用的东西：正文增量、是不是在思考、是不是说没翻完就结束了
 nonisolated struct StreamDelta: Equatable, Sendable {
   var text: String?
+  /// text 是整篇，不是接下去的一段
+  var isWhole = false
   var isThinking = false
   var ending: Ending?
 

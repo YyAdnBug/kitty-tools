@@ -86,6 +86,39 @@ struct ScreenshotTests {
     #expect(frames.first { $0.contains(CGPoint(x: 150, y: 850)) } == frames[0])
   }
 
+  /// 遮罩抬到别家最高的窗口之上：光标、全透明的、自家的不算（对标排查 screenshot-A6）
+  @Test func coverGoesAboveHighestWindow() {
+    func window(_ layer: Int, pid: Int32 = 7, alpha: Double = 1, owner: String = "App")
+      -> [String: Any]
+    {
+      [
+        kCGWindowLayer as String: layer, kCGWindowOwnerPID as String: pid,
+        kCGWindowAlpha as String: alpha, kCGWindowOwnerName as String: owner,
+      ]
+    }
+    let cursor = Int(CGWindowLevelForKey(.cursorWindow))
+    let ordinary = [
+      window(0), window(25), window(cursor, owner: "Window Server"),
+      window(5000, owner: "Window Server"), window(3000, alpha: 0), window(4000, pid: 42),
+    ]
+    #expect(ScreenCapture.coverLevel(ordinary, ownPID: 42) == 102)
+    #expect(ScreenCapture.coverLevel(ordinary + [window(99999)], ownPID: 42) == 100_000)
+    #expect(ScreenCapture.coverLevel([window(cursor - 1)], ownPID: 42) == cursor - 2)
+  }
+
+  /// 铺满整块屏的别家窗口才单独截一小张认是不是透明的（对标排查 screenshot-A5）
+  @Test func onlyScreenCoversAreChecked() {
+    let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    let windows = [
+      ScreenCapture.Window(frame: screen, pids: [7], id: 1),
+      ScreenCapture.Window(frame: screen.insetBy(dx: 0, dy: 20), pids: [7], id: 2),
+      ScreenCapture.Window(frame: screen, pids: [42], id: 3),
+      ScreenCapture.Window(frame: screen.insetBy(dx: -5, dy: -5), pids: [8], id: 4),
+      ScreenCapture.Window(frame: screen, pids: [9]),
+    ]
+    #expect(ScreenCapture.screenCovers(windows, screens: [screen], ownPID: 42) == [1, 4])
+  }
+
   // 2026-11-08 用户：程序坞和菜单栏截不到。菜单栏那条（主菜单层级）进悬停列表、问前台 App 和控制中心；程序坞那一条
   // 插在比它层级低的第一扇窗口前面
   @Test func hoverWindowsAddMenuBarAndDock() {
@@ -1090,6 +1123,9 @@ struct ScreenshotTests {
   @Test func joiningLinesKeepsCJKTight() {
     #expect(OCR.joiningLines("第一行文字\n接着第二行") == "第一行文字接着第二行")
     #expect(OCR.joiningLines("hello\nworld") == "hello world")
+    // Windows 换行的空行也分段（对标排查 translate-A7）
+    #expect(OCR.joiningLines("a\r\n\r\nb", paragraphSeparator: "\n\n") == "a\n\nb")
+    #expect(OCR.joiningLines("a\r\rb") == "a\nb")
     #expect(OCR.joiningLines("an exam-\nple") == "an example")
     #expect(OCR.joiningLines("中文\nEnglish") == "中文English")
     #expect(OCR.joiningLines("한국어\n텍스트") == "한국어 텍스트")

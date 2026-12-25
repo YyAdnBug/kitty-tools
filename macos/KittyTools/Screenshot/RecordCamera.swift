@@ -60,8 +60,10 @@ final class RecordCamera {
   nonisolated static let margin: CGFloat = 24
   /// 悬停控件离小窗多远
   nonisolated static let controlsGap: CGFloat = 8
-  /// 窗口层级：同点按圈，高过截图遮罩（popUpMenu + 1）和录制边框、HUD
-  static let level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 2)
+  /// 窗口层级：同点按圈，高过截图遮罩（ScreenCapture.coverLevel，平时是 popUpMenu + 1）和录制边框、HUD
+  static var level: NSWindow.Level {
+    NSWindow.Level(rawValue: ScreenCapture.coverLevel().rawValue + 1)
+  }
 
   /// 录制条上开着摄像头
   static func isOn(_ defaults: UserDefaults) -> Bool {

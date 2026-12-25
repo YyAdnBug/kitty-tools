@@ -5,7 +5,8 @@
 // 每次呼出启动器在主线程外重读一遍（几个小文件的开头，几毫秒；另加的文件夹可能在网络盘、同步盘上，碰它的都不在主线程，
 // mac-native §3），读完换上、通知启动器按新的重搜；读的时候再要不重复起。读不成的记下原因（设置页列出来）。
 // 不经过启动器就跑脚本的（手势、鼠标键、命令快捷键、主界面格子）：App 重新打开以后这里是空的，都由 LauncherModel.runHotKey
-// 等 refresh(within:) 读完再跑（2026-12-25 用户：每次更新后脚本命令失效，点开插件页才好）。
+// 等 refresh(within:until:) 读到那条再跑（2026-12-25 用户：每次更新后脚本命令失效，点开插件页才好）。
+// 几个文件夹各读各的，读完一个换上一个：断了的网络盘上那个一直不回来，别的照样更新（对标排查 scripts-A7），它那几条留着上一次的。
 // ponytail: 每次呼出都整个重读，不比修改时间；脚本多到几百个、或文件夹在很慢的网络盘上时，改成按文件夹修改时间 + 文件修改时间认。
 
 import AppKit
@@ -20,21 +21,31 @@ import UniformTypeIdentifiers
   nonisolated struct Scan: Sendable {
     var scripts: [ScriptCommand] = []
     var problems: [Problem] = []
+    /// 各文件（上面两样的 path）解开链接之后在哪：几个文件夹合起来时按它去重
+    var targets: [String: String] = [:]
   }
 
   private(set) var scripts: [ScriptCommand] = []
   private(set) var problems: [Problem] = []
   /// 读过一遍了（设置页在第一遍读完之前不说「没有脚本」）
   private(set) var isLoaded = false
-  /// 换上新读的之后（启动器开着时重搜）；第一遍读完总要叫一次：没读过时先注册着的脚本快捷键要按真有的收一遍
+  /// 另外添加的文件夹也都读过了：有一个卡着（断开的网络盘）就一直不是，给脚本设的快捷键先都注册着
+  @ObservationIgnored private(set) var isComplete = false
+  /// 换上新读的之后（启动器开着时重搜）；几个文件夹第一遍都读完时总要叫一次：没读过时先注册着的脚本快捷键要按真有的收一遍
   @ObservationIgnored var onChange: () -> Void = {}
-  /// 读几个文件夹（单测换成不碰磁盘的、卡住的）
+  /// 要读哪几个（最近一次 refresh 给的）；下面几样的键是文件夹，nil = 自带的
+  @ObservationIgnored private var folders: [URL] = []
+  @ObservationIgnored private var bundled: [URL] = []
+  /// 各自上一次读到的
+  @ObservationIgnored private var scans: [URL?: Scan] = [:]
+  /// 正在读的
+  @ObservationIgnored private var reads: [URL?: Task<Void, Never>] = [:]
+  /// 读的时候又要读的（刚添加了文件夹、导入、确认过）：这一遍读完再读一遍
+  @ObservationIgnored private var again: Set<URL?> = []
+  /// 读一份（单测换成一个不回来的）
   @ObservationIgnored var read: ([URL], [URL]) async -> Scan = {
     await ScriptLibrary.scan($0, bundled: $1)
   }
-  @ObservationIgnored private var task: Task<Void, Never>?
-  /// 读的时候又要读（刚添加了文件夹、导入、确认过）：这一遍读完再读一遍
-  @ObservationIgnored private var needsAnother = false
 
   init() {}
 
@@ -43,6 +54,7 @@ import UniformTypeIdentifiers
     self.scripts = scripts
     self.problems = problems
     isLoaded = true
+    isComplete = true
   }
 
   /// 默认文件夹：数据目录里的 scripts（不弹文件夹授权框；设置页给「在访达中打开」）
@@ -72,52 +84,84 @@ import UniformTypeIdentifiers
       .map { resources.appending(path: $0) }
   }()
 
-  /// 重读（在主线程外）；正在读就不重复起
+  /// 重读（在主线程外）；哪个文件夹正在读，它就不重复起
   func refresh(folders: [URL] = ScriptLibrary.folders, bundled: [URL] = ScriptLibrary.bundledFiles)
   {
-    guard task == nil else {
-      needsAnother = true
+    self.folders = folders
+    self.bundled = bundled
+    for folder in folders { load(folder) }
+    load(nil)
+  }
+
+  private func load(_ folder: URL?) {
+    guard reads[folder] == nil else {
+      again.insert(folder)
       return
     }
-    task = Task {
-      let scan = await read(folders, bundled)
-      task = nil
-      defer {
-        if needsAnother {
-          needsAnother = false
-          refresh()
-        }
-      }
-      let changed = !isLoaded || scan.scripts != scripts || scan.problems != problems
-      scripts = scan.scripts
-      problems = scan.problems
-      isLoaded = true
-      if changed { onChange() }
+    let bundled = folder == nil ? bundled : []
+    reads[folder] = Task {
+      let scan = await read(folder.map { [$0] } ?? [], bundled)
+      reads[folder] = nil
+      scans[folder] = scan
+      publish()
+      if again.remove(folder) != nil { load(folder) }
     }
+  }
+
+  /// 把现有的几份合起来换上：默认文件夹、自己添加的按顺序、自带的（自己的排在自带的前面）
+  private func publish() {
+    let order: [URL?] = folders + [nil]
+    let scan = Self.merged(order.compactMap { scans[$0] })
+    let changed = scan.scripts != scripts || scan.problems != problems
+    scripts = scan.scripts
+    problems = scan.problems
+    // 默认文件夹和自带的都读过才算：另外添加的可能一直不回来
+    if [folders.first, nil].allSatisfy({ scans[$0] != nil }) { isLoaded = true }
+    let wasComplete = isComplete
+    isComplete = order.allSatisfy { scans[$0] != nil }
+    if changed || isComplete != wasComplete { onChange() }
   }
 
   /// 还没读过、也没在读才读
   func loadIfNeeded() {
-    if !isLoaded, task == nil { refresh() }
+    if !isLoaded, reads.isEmpty { refresh() }
   }
 
-  /// 重读（正在读就等那一遍）、等它读完，最多等 limit；false = 到点还没读完（文件夹在断开的网络盘上），那一遍接着读。
-  /// 按醒着的时间算（.suspending）：等的时候合了盖，醒来不该马上当成没反应
-  func refresh(within limit: Duration) async -> Bool {
-    if task == nil { refresh() }
-    guard let reading = task else { return true }
+  /// 重读（正在读的那几个文件夹就等那一遍）、等读完，最多等 limit；要的已经读到了（isReady）就不等别的文件夹。
+  /// false = 到点还有没读完的（在断开的网络盘上），那一遍接着读。按醒着的时间算（.suspending）：等的时候合了盖，
+  /// 醒来不该马上当成没反应
+  func refresh(within limit: Duration, until isReady: @escaping () -> Bool) async -> Bool {
+    folders = Self.folders
+    bundled = Self.bundledFiles
+    let all: [URL?] = folders + [nil]
+    for folder in all where reads[folder] == nil { load(folder) }
+    let isDone = { all.allSatisfy { self.reads[$0] == nil } }
     let timer = Task { try await Task.sleep(for: limit, clock: .suspending) }
-    Task {
-      await reading.value
-      timer.cancel()
+    for folder in all {
+      Task {
+        while let read = reads[folder] { await read.value }
+        if isDone() || isReady() { timer.cancel() }
+      }
     }
     try? await timer.value
-    // 看那一遍换上了没有，不看计时器是不是到点的：主线程忙时两个会一起到
-    return task != reading
+    // 看读完了没有，不看计时器是不是到点的：主线程忙时两个会一起到
+    return isDone()
   }
 
-  /// 等这一遍读完（单测）
-  func loading() async { await task?.value }
+  /// 几份合成一份：同一个文件（添加了两次、符号链接）只留靠前的那条
+  private static func merged(_ scans: [Scan]) -> Scan {
+    var result = Scan()
+    var seen = Set<String>()
+    for scan in scans {
+      let isNew = { (path: String) in seen.insert(scan.targets[path] ?? path).inserted }
+      result.scripts += scan.scripts.filter { isNew($0.path) }
+      result.problems += scan.problems.filter { isNew($0.path) }
+    }
+    return result
+  }
+
+  /// 等都读完（单测）
+  func loading() async { while let read = reads.values.first { await read.value } }
 
   /// 读几个文件夹：每个文件只读开头（ScriptCommand.headerBytes），不进子文件夹；同一个文件出现两次（添加了默认文件夹
   /// 自己、符号链接）只算一次。按文件名排
@@ -138,6 +182,7 @@ import UniformTypeIdentifiers
         else { continue }
         let path = target.path
         guard seen.insert(path).inserted else { continue }
+        scan.targets[file.path] = path
         guard let head = readHead(file) else {
           scan.problems.append(Problem(path: file.path, problem: .unreadable))
           continue

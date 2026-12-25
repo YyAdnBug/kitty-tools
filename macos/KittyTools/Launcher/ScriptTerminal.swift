@@ -26,7 +26,8 @@ nonisolated enum ScriptTerminal {
     var start = text.startIndex
     // CSI（ESC [ 参数 中间字节 结尾字节）、OSC（ESC ] … BEL / ESC \）、别的两字节转义
     for match in text.matches(
-      of: /\u{1B}(?:\[([0-9;:?]*)[ -\/]*([@-~])|\][^\u{07}\u{1B}]*(?:\u{07}|\u{1B}\\)?|[@-_])/)
+      of:
+        /\u{1B}(?:\[([0-9;:?]*)[ -\/]*([@-~])|\][^\u{07}\u{1B}]*(?:\u{07}|\u{1B}\\)?|[ -\/]*[0-~])/)
     {
       append(text[start..<match.range.lowerBound], pen, to: &result)
       start = match.range.upperBound
@@ -52,6 +53,8 @@ nonisolated enum ScriptTerminal {
         }
       // OSC：BEL 或 ESC \ 结尾
       case "]": rest.contains("\u{07}")
+      // 「ESC ( B」这种还差最后一个字节的
+      case .some(" "..."/"): rest.dropFirst().contains { !(" "..."/").contains($0) }
       default: true
       }
     return complete ? text : String(text[..<escape])

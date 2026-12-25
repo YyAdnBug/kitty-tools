@@ -1053,6 +1053,10 @@ struct StatusScreenTests {
     #expect(StatusScreen.reading(elapsed: 28, autoEndMinutes: 5) == 272)
     #expect(StatusScreen.reading(elapsed: 400, autoEndMinutes: 5) == 0)
     #expect(StatusScreen.reading(elapsed: 400, autoEndMinutes: 0) == 400)
+    // 睡过了点：醒来按墙上的时间看（对标排查 plugins-A1）；没定的永远不到
+    #expect(!StatusScreen.isOver(elapsed: 299, autoEndMinutes: 5))
+    #expect(StatusScreen.isOver(elapsed: 300, autoEndMinutes: 5))
+    #expect(!StatusScreen.isOver(elapsed: 40_000, autoEndMinutes: 0))
     #expect(StatusScreen.exitWording(passcode: false) == "按住 Esc 两秒退出")
     #expect(StatusScreen.exitWording(passcode: true) == "按住 Esc 两秒，再输入密码退出")
     #expect(

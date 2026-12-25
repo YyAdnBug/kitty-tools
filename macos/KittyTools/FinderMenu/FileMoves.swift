@@ -24,6 +24,12 @@
 import AppKit
 
 @MainActor enum FileMoves {
+  /// 两个文件名在不分大小写的盘上算不算同一个，按它比（Swift 的字符串比较本来就不分合成形式）：APFS 按完整的大小写折叠
+  /// 比，`Straße` 和 `STRASSE`、`µs` 和 `μs`、`ﬁle` 和 `file` 都是同一个名字，`lowercased()` 认不出（对标排查 notes-windows-A2）
+  nonisolated static func nameKey(_ name: String) -> String {
+    name.folding(options: .caseInsensitive, locale: nil)
+  }
+
   /// 比路径用的写法：标准化、去掉结尾的「/」（文件夹的 URL 带不带它都是同一个）
   nonisolated static func plainPath(_ url: URL) -> String {
     var path = url.standardizedFileURL.path(percentEncoded: false)
@@ -91,16 +97,49 @@ import AppKit
   /// 实测；网络盘、第三方文件系统多半一样）：退回「先看在不在、再普通改名」。
   /// ponytail: 退回的那条路看完到改名之间有极短的空当，别人恰好落下同名的会被盖掉；这些盘上没有别的原子做法
   nonisolated static func rename(_ from: URL, to: URL) -> Int32 {
-    from.withUnsafeFileSystemRepresentation { source in
+    let name = nameOnDisk(from)
+    return from.withUnsafeFileSystemRepresentation { source in
       to.withUnsafeFileSystemRepresentation { destination in
         guard let source, let destination else { return EINVAL }
-        if renamex_np(source, destination, UInt32(RENAME_EXCL)) == 0 { return 0 }
+        if renamex_np(source, destination, UInt32(RENAME_EXCL)) == 0 {
+          recompose(plainPath(to), like: name)
+          return 0
+        }
         let error = errno
         guard error == ENOTSUP || error == EINVAL else { return error }
         if occupied(to) { return EEXIST }
         return Darwin.rename(source, destination) == 0 ? 0 : errno
       }
     }
+  }
+
+  // MARK: 名字的写法（对标排查 plugins-A4）
+
+  /// 盘上记着的名字，一个字节不差。别从 URL 的路径取：URL 一律把「é」「が」「한」拆成几个字符（27.3 实测）
+  nonisolated static func nameOnDisk(_ url: URL) -> String? {
+    try? URL(filePath: plainPath(url)).resourceValues(forKeys: [.nameKey]).name
+  }
+
+  /// 是「合起来」的写法，而且拆得开（纯中文、纯英文的名字没有两种写法，不算）
+  nonisolated static func isComposed(_ name: String) -> Bool {
+    name.utf8.elementsEqual(name.precomposedStringWithCanonicalMapping.utf8)
+      && !name.utf8.elementsEqual(name.decomposedStringWithCanonicalMapping.utf8)
+  }
+
+  /// 落下来的名字合回去：改名、拷贝的目标都是 URL 给的路径，系统把韩文、日文浊音、法文德文的字母拆开了，本机看着一样，发给
+  /// Windows、放进 git 就散架。name 是它原来在盘上的名字，本来就合着的才改（nil：不看）。用字符串路径直接改，不覆盖：普通
+  /// APFS 上一步就成；分大小写的 APFS 报「已存在」，经一个临时名改两步（不记账：中间断电只留下一个改了名的，不能让下次启动删掉）。
+  /// HFS+、exFAT 上名字永远是拆开的，改了没变化也没坏处
+  nonisolated static func recompose(_ path: String, like name: String? = nil) {
+    guard name.map(isComposed) ?? true else { return }
+    let folder = (path as NSString).deletingLastPathComponent
+    let target =
+      (folder as NSString).appendingPathComponent(
+        (path as NSString).lastPathComponent.precomposedStringWithCanonicalMapping)
+    let move = { (from: String, to: String) in renamex_np(from, to, UInt32(RENAME_EXCL)) }
+    guard move(path, target) != 0, errno == EEXIST else { return }
+    let temporary = (folder as NSString).appendingPathComponent(".kitty-\(UUID().uuidString)")
+    if move(path, temporary) == 0, move(temporary, target) != 0 { _ = move(temporary, path) }
   }
 
   // MARK: 临时名
@@ -259,6 +298,7 @@ import AppKit
       return Moved(problem: problem)
     }
     release(temporary)
+    recompose(plainPath(placed), like: nameOnDisk(file))
     if locked { setImmutable(placed, true) }
     // 跨卷移动：新的已经完整落下，这时才删原件；删不掉的（只读的盘、上了锁、没有权限）照旧留着，照实说
     guard !copy else { return Moved(url: placed) }
@@ -307,7 +347,7 @@ import AppKit
   nonisolated static func caseClash(_ paths: [String]) -> (String, String)? {
     var seen: [String: String] = [:]
     for path in paths {
-      let key = path.precomposedStringWithCanonicalMapping.lowercased()
+      let key = nameKey(path)
       // 按字节比（Swift 的 == 认为 NFC、NFD 两种写法相等，网络盘上它们是两个文件）
       if let other = seen[key], !other.unicodeScalars.elementsEqual(path.unicodeScalars) {
         return ((other as NSString).lastPathComponent, (path as NSString).lastPathComponent)

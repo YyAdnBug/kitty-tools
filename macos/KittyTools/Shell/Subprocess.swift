@@ -85,7 +85,8 @@ enum Subprocess {
     if let directory { process.currentDirectoryURL = directory }
     let watchdog = timeout.map { limit in
       Task {
-        try? await Task.sleep(for: limit)
+        // 睡着的时候不走的钟：合上盖子再打开，还在跑的不会一醒就被当成超时停掉（对标排查 scripts-A5）
+        try? await Task.sleep(for: limit, clock: .suspending)
         if !Task.isCancelled { stop(process) }
       }
     }

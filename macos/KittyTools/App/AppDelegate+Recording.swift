@@ -170,7 +170,9 @@ extension AppDelegate {
       let data = dataDirectory
       liveFinishing = Task {
         await previous?.value
-        await live.finish(file: file, duration: duration, dataDirectory: data)
+        await live.finish(file: file, duration: duration, dataDirectory: data) { [weak self] in
+          self?.transcribeCenter.openAndRetranscribe($0)
+        }
       }
     }
     // 关掉待录的录音控制条也走到这里（按取消收尾）：另一种在录时不替它放开更新

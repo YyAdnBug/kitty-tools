@@ -62,6 +62,31 @@ struct NoteBacklogTests {
         """)
   }
 
+  /// 网页里的有序列表：每层自己数、从起始编号起，字母的也写成数字；一段粗体里有 <br> 时两边各包一次（对标排查 notes-A5）
+  @Test func orderedListsKeepNumbersAndBreaksSplitMarks() throws {
+    func markdown(_ html: String) throws -> String {
+      NoteRichPaste.markdown(
+        from: try #require(
+          NSAttributedString(
+            html: Data(html.utf8), options: [.characterEncoding: String.Encoding.utf8.rawValue],
+            documentAttributes: nil)))
+    }
+    #expect(
+      try markdown("<ol><li>买菜</li><li>洗菜</li><li>做饭</li></ol>") == "1. 买菜\n2. 洗菜\n3. 做饭")
+    #expect(try markdown("<ol start=5><li>五</li><li>六</li></ol>") == "5. 五\n6. 六")
+    // 整项是代码的照样数进去
+    #expect(
+      try markdown("<ol><li>安装</li><li><code>npm i</code></li><li>启动</li></ol>")
+        == "1. 安装\n2. `npm i`\n3. 启动")
+    #expect(
+      try markdown(
+        "<ol><li>一<ol type=a><li>甲</li><li>乙</li></ol></li><li>二<ol><li>丙</li></ol></li></ol>"
+          + "<ol><li>另一个</li></ol>")
+        == "1. 一\n  1. 甲\n  2. 乙\n2. 二\n  1. 丙\n1. 另一个")
+    #expect(try markdown("<ul><li>点</li></ul>") == "- 点")
+    #expect(try markdown("<b>第一行<br>第二行</b>") == "**第一行**\n**第二行**")
+  }
+
   /// 剪贴板里只有纯文本、或者带格式却转不出东西来：不走 Markdown（nil，照常粘纯文本）
   @Test func plainPasteboardStaysPlain() throws {
     let board = NSPasteboard(name: .init("kitty-test-\(UUID().uuidString)"))

@@ -47,10 +47,15 @@ import Observation
   }
 
   /// 导入（adopt）做了什么
-  struct Adoption: Equatable {
+  nonisolated struct Adoption: Equatable {
     /// 加进来的、换成文件里那一版的
     var added = 0
     var updated = 0
+    /// 内容和本机的不一样、又没动的，为什么：不比本机的新、文件里写着以后的时间、本机那条在「最近删除」里
+    /// （一样不一样都算）。对标排查 notes-windows-A4：原来都说成「和现在的一样」
+    var older = 0
+    var ahead = 0
+    var trashed = 0
     /// 新加进来的那几条（导入后岛上「撤回导入」整批放进最近删除，第四轮体检 X6）
     var addedIDs: [String] = []
     /// 落没落下去：没落下去的还在内存里、留着重试（saveProblem），但这时不能说「导入好了」
@@ -1001,9 +1006,20 @@ import Observation
         continue
       }
       let old = notes[offset]
-      guard old.deletedAt == nil, !isAhead, modified > old.modifiedAt else { continue }
+      guard old.deletedAt == nil else {
+        result.trashed += 1
+        continue
+      }
       // 标题、正文、颜色和本机的一模一样（只是「改于」晚：拷来拷去、被别的程序碰过的文件，E18）：整条不动
       guard (title, body, color) != (old.title, old.body, old.color) else { continue }
+      guard !isAhead else {
+        result.ahead += 1
+        continue
+      }
+      guard modified > old.modifiedAt else {
+        result.older += 1
+        continue
+      }
       var note = old
       note.title = title
       note.body = body

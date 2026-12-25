@@ -25,20 +25,23 @@ nonisolated enum Volcengine {
       {
         urlRequest.setValue(value, forHTTPHeaderField: name)
       }
-      let object = try await HTTP.send(urlRequest)
-      if let error = (object["ResponseMetadata"] as? [String: Any])?["Error"] as? [String: Any],
-        let message = error["Message"] as? String
-      {
-        // 签名、Access Key 类是配置错误（橙色、去设置）
-        let code = error["Code"] as? String ?? ""
-        let isKey = ["Signature", "AccessKey", "Auth"].contains { code.contains($0) }
-        throw TranslateError(
-          message: String(localized: "火山翻译错误：\(String(message.prefix(160)))"),
-          kind: isKey ? .config : .service)
-      }
+      let object = try await HTTP.send(urlRequest, failure: failure)
       let list = object["TranslationList"] as? [[String: Any]]
       return list?.first?["Translation"] as? String ?? ""
     }
+  }
+
+  /// 火山把错误写在 ResponseMetadata.Error 里，签名不对这类回的是 400：先认它、再看状态码（对标排查 translate-A4）
+  static func failure(_ object: [String: Any]) -> TranslateError? {
+    guard let error = (object["ResponseMetadata"] as? [String: Any])?["Error"] as? [String: Any],
+      let message = error["Message"] as? String
+    else { return nil }
+    // 签名、Access Key 类是配置错误（橙色、去设置）
+    let code = error["Code"] as? String ?? ""
+    let isKey = ["Signature", "AccessKey", "Auth"].contains { code.contains($0) }
+    return TranslateError(
+      message: String(localized: "火山翻译错误：\(String(message.prefix(160)))"),
+      kind: isKey ? .config : .service)
   }
 
   /// 签名：规范请求（4 个头）→ 待签字符串 → 用 Secret Key 逐级派生（日期 → 区域 → 服务 → request）

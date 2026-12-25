@@ -53,16 +53,16 @@ nonisolated enum NoteMarkdownFiles {
 
   /// 几条便签的文件名：重名（不分大小写、Unicode 规范化后比）加「 2」「 3」。taken 里是已经用掉的（不带 .md）
   static func fileNames(for notes: [Note], taken: Set<String> = []) -> [String] {
-    var used = Set(taken.map(normalized))
+    var used = Set(taken.map(FileMoves.nameKey))
     return notes.map { note in
       let base = fileName(for: note)
       var candidate = base
       var counter = 2
-      while used.contains(normalized(candidate)) {
+      while used.contains(FileMoves.nameKey(candidate)) {
         candidate = numbered(base, counter)
         counter += 1
       }
-      used.insert(normalized(candidate))
+      used.insert(FileMoves.nameKey(candidate))
       return candidate
     }
   }
@@ -73,11 +73,6 @@ nonisolated enum NoteMarkdownFiles {
     let room = max(maxNameLength - suffix.count, 0)
     let head = truncate(base, characters: room, bytes: maxNameBytes - suffix.utf8.count)
     return head + suffix
-  }
-
-  /// 名字比较用的规范形：Unicode 规范化 + 小写（不分大小写）
-  private static func normalized(_ name: String) -> String {
-    name.precomposedStringWithCanonicalMapping.lowercased()
   }
 
   /// 截到这么多个字、UTF-8 不超过这么多字节
@@ -409,6 +404,22 @@ nonisolated enum NoteMarkdownFiles {
     return url
   }
 
+  /// 图片指的那个文件：先拿写着的原样去找（名字里真带尖括号、反斜杠的），找不到再照标准 Markdown 剥一遍——外面的尖括号、
+  /// 末尾的标题（`a.png "说明"`）、反斜杠转义；还没有就当 Windows 写的路径，`\` 换成 `/`（对标排查 notes-windows-A5）。
+  /// 都不在是 nil
+  static func imageFile(path: String, in root: URL) -> URL? {
+    var bare = path.trimmingCharacters(in: .whitespaces)
+    if bare.hasPrefix("<"), let end = bare.firstIndex(of: ">") {
+      bare = String(bare[bare.index(after: bare.startIndex)..<end])
+    } else if let title = bare.firstMatch(of: /\s+(?:"[^"]*"|'[^']*'|\([^()]*\))$/) {
+      bare = String(bare[..<title.range.lowerBound])
+    }
+    let unescaped = bare.replacing(/\\([!-\/:-@\[-`{-~ ])/) { String($0.output.1) }
+    return [path, unescaped, bare.replacingOccurrences(of: "\\", with: "/")].firstNonNil {
+      imageURL(path: $0, in: root).flatMap { isRegularFile($0) ? $0 : nil }
+    }
+  }
+
   /// 文件大小（读不到属性给 nil）
   private static func fileSize(_ url: URL) -> Int? {
     (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int
@@ -694,11 +705,12 @@ nonisolated enum NoteMarkdownFiles {
   /// 没有哈希的旧文件，文件时间比文件头晚多少才算在别处改过：有的盘、拷来拷去时刻只精确到 1–2 秒
   static let editedSlack: TimeInterval = 2
 
-  /// 导入完岛上怎么说（纯函数，E18）：files 是选中的地方里有几个能导的文件；added / updated 是 adopt 的结果；
-  /// 标题按新增 / 更新写，都是 0 说「没有变化」；一条都没读出来时写清为什么（没有 .md、全都被跳过了及原因）
+  /// 导入完岛上怎么说（纯函数，E18）：files 是选中的地方里有几个能导的文件；adoption 是 adopt 的结果；
+  /// 标题按新增 / 更新写，都是 0 说「没有变化」，没动的写清为什么没动；一条都没读出来时写清为什么（没有 .md、全都被跳过了及原因）
   static func importMessage(
-    files: Int, result: ImportResult, added: Int, updated: Int
+    files: Int, result: ImportResult, adoption: NoteStore.Adoption
   ) -> (title: String, detail: String?, warning: Bool) {
+    let (added, updated) = (adoption.added, adoption.updated)
     var parts: [String] = []
     let none = String(localized: "没有导入")
     guard files > 0 else { return (none, String(localized: "选的地方没有 .md 文件"), true) }
@@ -712,8 +724,18 @@ nonisolated enum NoteMarkdownFiles {
     case (0, _): title = String(localized: "已更新 \(updated) 条便签")
     default: title = String(localized: "已导入：新增 \(added) 条，更新 \(updated) 条")
     }
-    let same = result.notes.count - added - updated
+    let same =
+      result.notes.count - added - updated - adoption.older - adoption.ahead - adoption.trashed
     if same > 0 { parts.append(String(localized: "\(same) 条和现在的一样")) }
+    if adoption.older > 0 {
+      parts.append(String(localized: "\(adoption.older) 条不比现在的新，没动"))
+    }
+    if adoption.ahead > 0 {
+      parts.append(String(localized: "\(adoption.ahead) 条写着以后的时间，没动"))
+    }
+    if adoption.trashed > 0 {
+      parts.append(String(localized: "\(adoption.trashed) 条在「最近删除」里，没动"))
+    }
     // 超过 2000 个：只说「只导了前 2000 个」那一句，不再算进跳过
     let skipped = reasons(result, excluding: result.limitHit ? .overLimit : nil)
     if !skipped.isEmpty { parts.append(String(localized: "跳过 \(skipped.joinedAsList())")) }
@@ -856,7 +878,7 @@ nonisolated enum NoteMarkdownFiles {
         if !images.isEmpty {
           let mutable = NSMutableString(string: line)
           for image in images.reversed() {
-            guard let url = imageURL(path: image.path, in: root), isRegularFile(url) else {
+            guard let url = imageFile(path: image.path, in: root) else {
               failures += 1
               continue
             }

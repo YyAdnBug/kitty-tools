@@ -41,6 +41,23 @@ import Synchronization
     bluetoothOn && !externalDisplay && (!lidOnly || lidClosed)
   }
 
+  /// 睡下去的那一刻做什么（纯函数，单测）：什么都不做、只把还没连回的设备记下、记下并关掉
+  enum SleepStep { case nothing, remember, turnOff }
+
+  /// held：上次醒来叫它打开、还没看到开起来就又睡了（合盖马上又开、又合）——读到的「关着」不算数，照样再关一次；这一次不用关的
+  /// （接着外接屏、盖子开着）那一笔留着，醒来接着等它开起来（对标排查 input-A3）
+  nonisolated static func sleepStep(
+    held: Bool, lidOnly: Bool, lidClosed: Bool, externalDisplay: Bool, bluetoothOn: Bool
+  ) -> SleepStep {
+    if shouldTurnOff(
+      lidOnly: lidOnly, lidClosed: lidClosed, externalDisplay: externalDisplay,
+      bluetoothOn: bluetoothOn || held)
+    {
+      return .turnOff
+    }
+    return held ? .remember : .nothing
+  }
+
   /// 岛上说一声（AppDelegate 接刘海岛）
   var announce: (LocalizedStringResource) -> Void = { _ in }
   private var observers: [NSObjectProtocol] = []
@@ -85,18 +102,19 @@ import Synchronization
 
   private func willSleep() {
     check?.cancel()
-    guard Self.isAuthorized, let isOn = Bluetooth.isOn,
-      Self.shouldTurnOff(
-        lidOnly: UserDefaults.standard.bool(forKey: Prefs.bluetoothSnoozeLidOnly),
-        lidClosed: Machine.lidClosed,
-        externalDisplay: Machine.hasExternalDisplay, bluetoothOn: isOn)
-    else { return }
+    guard Self.isAuthorized, let isOn = Bluetooth.isOn else { return }
     let defaults = UserDefaults.standard
+    let step = Self.sleepStep(
+      held: defaults.bool(forKey: Prefs.bluetoothSnoozeHeld),
+      lidOnly: defaults.bool(forKey: Prefs.bluetoothSnoozeLidOnly), lidClosed: Machine.lidClosed,
+      externalDisplay: Machine.hasExternalDisplay, bluetoothOn: isOn)
+    guard step != .nothing else { return }
     // 连着的外设也先记下（C2）：醒来逐个连回。醒来连到一半又合上的，还没轮到的也算上
     defaults.set(
       Self.toRemember(connected: Bluetooth.connectedPeripherals(), pending: pending),
       forKey: Prefs.bluetoothSnoozeDevices)
     pending = []
+    guard step == .turnOff else { return }
     defaults.set(true, forKey: Prefs.bluetoothSnoozeHeld)  // 先记再关：关了没记上 = 醒来不开
     defaults.set(Date.now.timeIntervalSince1970, forKey: Prefs.bluetoothSnoozeOffAt)
     Log.bluetoothSnooze.info("睡前关蓝牙")
@@ -106,18 +124,20 @@ import Synchronization
   private func restore() {
     let defaults = UserDefaults.standard
     guard defaults.bool(forKey: Prefs.bluetoothSnoozeHeld), Self.isAuthorized else { return }
-    defaults.removeObject(forKey: Prefs.bluetoothSnoozeHeld)
-    let devices = defaults.stringArray(forKey: Prefs.bluetoothSnoozeDevices) ?? []
-    defaults.removeObject(forKey: Prefs.bluetoothSnoozeDevices)
     // 关了「醒来时重新打开」：这一笔清掉就完了，蓝牙一直关着等你自己开
     guard defaults.bool(forKey: Prefs.bluetoothSnoozeReopen) else {
+      Self.settle()
       return Log.bluetoothSnooze.info("醒来：蓝牙留着关（没开「醒来时重新打开」）")
     }
+    // 这一笔（held、记下的设备）看到蓝牙真开起来了才清（settle）：这之前又睡下去，willSleep 照它再关一次、设备也不丢
+    let devices = defaults.stringArray(forKey: Prefs.bluetoothSnoozeDevices) ?? []
+    pending = devices
     Log.bluetoothSnooze.info("醒来：打开蓝牙")
     defaults.set(Date.now.timeIntervalSince1970, forKey: Prefs.bluetoothSnoozeOnAt)
     check?.cancel()
     // 用户在这之前自己打开了：只把设备连回来
     guard Bluetooth.isOn == false else {
+      Self.settle()
       check = Task { [weak self] in await self?.reconnect(devices) }
       return
     }
@@ -129,6 +149,7 @@ import Synchronization
           try? await Task.sleep(for: .milliseconds(500))
           guard !Task.isCancelled else { return }
           if Bluetooth.isOn == true {
+            Self.settle()
             await self?.reconnect(devices)
             return
           }
@@ -136,17 +157,31 @@ import Synchronization
         if attempt == 0 {
           Bluetooth.setOn(true)
         } else {
+          // 说过了就交给用户：留着这一笔的话，用户后来自己关着蓝牙、睡一觉又被打开
+          Self.settle()
+          self?.pending = []
           self?.announce("蓝牙没能重新打开，请在控制中心里打开")
         }
       }
     }
   }
 
+  /// 我们关掉的那一笔了结了：清掉它和记下的设备
+  private static func settle() {
+    UserDefaults.standard.removeObject(forKey: Prefs.bluetoothSnoozeHeld)
+    UserDefaults.standard.removeObject(forKey: Prefs.bluetoothSnoozeDevices)
+  }
+
   /// 睡前连着、现在还没连上的设备一个个连回去（C2）：先等 2 秒让会自己回来的回来；每个最多等 connectTimeout，连不上的不再试
   private func reconnect(_ saved: [String]) async {
     guard !saved.isEmpty else { return }
     try? await Task.sleep(for: .seconds(2))
-    guard !Task.isCancelled, Bluetooth.isOn == true else { return }
+    guard !Task.isCancelled else { return }
+    // 这两秒里用户自己又关了蓝牙：不连了，也别留给下一次睡眠当成「还没连上的」
+    guard Bluetooth.isOn == true else {
+      pending = []
+      return
+    }
     let addresses = Self.toReconnect(
       saved: saved, connected: Set(Bluetooth.connectedPeripherals()))
     // 被取消（又睡下去了）时不碰它：willSleep 已经把还没轮到的记下了

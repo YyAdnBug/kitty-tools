@@ -149,8 +149,11 @@ struct MouseButtonsTests {
 
   /// 会吞事件的拦截只收中键和侧键（企业微信卡顿之后的规矩：普通点击、拖动、指针移动、滚轮都不经过它）
   @Test func tapOnlySeesOtherButtons() {
+    // 拖动在另一个平时关着的拦截里（对标排查 input-A2）
+    #expect(MouseButtons.dragMask == 1 << CGEventMask(CGEventType.otherMouseDragged.rawValue))
     let mask = MouseButtons.mask
-    for type: CGEventType in [.otherMouseDown, .otherMouseDragged, .otherMouseUp] {
+    #expect(mask & MouseButtons.dragMask == 0)
+    for type: CGEventType in [.otherMouseDown, .otherMouseUp] {
       #expect(mask & (1 << CGEventMask(type.rawValue)) != 0)
     }
     for type: CGEventType in [

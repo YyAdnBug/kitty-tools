@@ -546,6 +546,8 @@ enum Prefs {
   nonisolated static let launchpadLayout = "launchpadLayout"
   /// 存过但读不出来的布局的原文（另存一份，出问题时还能捞回来；不注册默认值、不跟着导出）
   nonisolated static let launchpadLayoutUnreadable = "launchpadLayoutUnreadable"
+  /// 拿掉过 App 之前的布局（LaunchpadLayout.Recall 的 JSON，记 7 天；不注册默认值、不跟着导出）
+  nonisolated static let launchpadRecall = "launchpadRecall"
   /// 上一次导入 / 恢复默认 / 改行列数之前的布局（设置页和岛上的「撤销」用；不注册默认值、不跟着导出）
   nonisolated static let launchpadUndoLayout = "launchpadUndoLayout"
   /// 撤销点是改行列数留的时候，改之前的 [列, 行]（第四轮体检 E12；撤销时一起换回去）。不注册默认值
@@ -836,6 +838,9 @@ enum Prefs {
   static let islandShelf = "islandShelf"
   /// 架子上的文件（路径数组，新放的在前；IslandShelf 存取）。这台 Mac 自己的东西：**不注册默认值**——不导出、不同步
   static let islandShelfItems = "islandShelfItems"
+  /// 架子上外接盘、网络盘里的文件，放进来时那块盘的 UUID（路径 → UUID；另起一个键，旧版本照样读得懂上面那个数组）。
+  /// 同上，不注册默认值
+  static let islandShelfVolumes = "islandShelfVolumes"
   /// 那一张上显示月历（默认关；2026-11-14，Shell/IslandCalendar.swift）。日期网格不要授权，所以它照常导出、同步；
   /// 旁边今天的日程看这台 Mac 给没给「日历」授权
   static let islandCalendar = "islandCalendar"

@@ -574,6 +574,9 @@ nonisolated enum NoteMarkdown {
       case .code: 0x0400
       }
     }
+
+    /// 粗体、斜体、删除线那三位
+    static let emphasis: UInt16 = 0x0380
   }
 
   /// 一行开头的块标记（标题的 #、引用的 >、列表的符号和任务的方框，连后面的空白）到哪为止：加标记从这后面算起，
@@ -1045,7 +1048,23 @@ nonisolated enum NoteMarkdown {
       return LineOutcome(first: first, last: last)
     }
     guard formatMatches(old: analyzed, new: newUnits, desired: desired, wrap: wrap) else {
-      return nil
+      // 就地加读不回来（斜体的后半截加粗写成 `*己庚**辛好***`，就近配对配错了）：这一行的强调换统一的写法重写一遍
+      let deletions = styleMarkers(in: spans)
+      let whole = line(units, transparent: Set(deletions))
+      let tints = colors(at: units, spans: spans)
+      // 行内代码、图片外面手写着强调 / 颜色的：重写时加不回去，会悄悄没了，不改
+      let loses = units.indices.contains {
+        whole.blocked[$0] && (whole.flags[$0] & Wrap.emphasis != 0 || tints[$0] != nil)
+      }
+      guard !loses else { return nil }
+      var flags = whole.flags
+      for index in start..<end where !whole.hidden[index] && !whole.blocked[index] {
+        flags[index] = want ? flags[index] | wrap.flag : flags[index] & ~wrap.flag
+      }
+      return rewritten(
+        whole, deletions: deletions, blocked: whole.blocked, flags: flags, tints: tints,
+        links: whole.links
+      ).map { LineOutcome(change: $0, first: first, last: last) }
     }
     return LineOutcome(change: lineChange, first: first, last: last)
   }
@@ -1395,8 +1414,8 @@ nonisolated enum NoteMarkdown {
       selection: NSRange(location: mappedStart, length: mappedEnd - mappedStart))
   }
 
-  /// 一行里清除格式（R6/R3）：删掉这一行三种强调和颜色的全部标记、碰到（和选区有交集）的行内代码 / 链接的标记，
-  /// 按「选区里的字去掉、选区外照旧」一串串重新加；拼完认一遍
+  /// 一行里清除格式（R6/R3）：选区里的强调和颜色去掉、碰到（和选区有交集）的行内代码 / 链接整段去掉标记，选区外照旧；
+  /// 这一行的强调和颜色重写一遍（rewritten）
   private static func clearLine(
     units: [UInt16], section: Range<Int>
   ) -> (change: NoteTasks.Change, first: Int, last: Int)? {
@@ -1408,196 +1427,136 @@ nonisolated enum NoteMarkdown {
     guard start < end else { return nil }
     let spans = inline(units, in: content..<units.count)
     let markerRanges = spans.filter { $0.kind == .marker }.map(\.range)
-    let sectionRange = NSRange(location: start, length: end - start)
-    let emphasis =
-      (markers(of: .bold, in: spans) + markers(of: .italic, in: spans)
-      + markers(of: .strike, in: spans))
-      .sorted { $0.location < $1.location }
-    let colorSegments = colorRuns(in: spans)
-    let colorMarkers = colorSegments.flatMap { [$0.open, $0.close] }.sorted {
-      $0.location < $1.location
-    }
     // 碰到的行内代码、链接：整段去掉标记
-    func pair(_ span: Span) -> (open: NSRange, close: NSRange)? {
-      guard
-        let open = markerRanges.first(where: { NSMaxRange($0) == span.range.location }),
-        let close = markerRanges.first(where: { $0.location == NSMaxRange(span.range) })
-      else { return nil }
-      return (open, close)
-    }
-    var codeRanges: [NSRange] = []
-    var linkRanges: [NSRange] = []
+    var touched: [Span] = []
     var syntax: [NSRange] = []
-    for span in spans {
-      let touchedHere = NSIntersectionRange(span.range, sectionRange).length > 0
-      guard touchedHere else { continue }
+    for span in spans
+    where NSIntersectionRange(span.range, NSRange(location: start, length: end - start)).length > 0
+    {
       switch span.kind {
-      case .code:
-        codeRanges.append(span.range)
-        if let found = pair(span) { syntax += [found.open, found.close] }
-      case .link:
-        linkRanges.append(span.range)
-        if let found = pair(span) { syntax += [found.open, found.close] }
-      default: break
+      case .code, .link: touched.append(span)
+      default: continue
+      }
+      if let open = markerRanges.first(where: { NSMaxRange($0) == span.range.location }),
+        let close = markerRanges.first(where: { $0.location == NSMaxRange(span.range) })
+      {
+        syntax += [open, close]
       }
     }
-    let deletions = (emphasis + colorMarkers + syntax).sorted { $0.location < $1.location }
-    let transparent = Set(deletions)
-    let analyzed = line(units, transparent: transparent)
-    var blocked = analyzed.blocked
-    var codeFlag = [Bool](repeating: false, count: units.count)
-    for range in codeRanges {
-      for index in range.location..<NSMaxRange(range) where index < units.count {
-        blocked[index] = false
-        codeFlag[index] = true
+    let deletions = (styleMarkers(in: spans) + syntax).sorted { $0.location < $1.location }
+    let analyzed = line(units, transparent: Set(deletions))
+    var (blocked, flags, links) = (analyzed.blocked, analyzed.flags, analyzed.links)
+    for span in touched {
+      for index in span.range.location..<NSMaxRange(span.range) where index < units.count {
+        if span.kind == .code {
+          blocked[index] = false
+          flags[index] &= ~Wrap.code.flag
+        } else {
+          links[index] = nil
+        }
       }
     }
-    // 要哪种格式：选区里去掉、选区外照旧
-    var bold = analyzed.flags.map { $0 & Wrap.bold.flag != 0 }
-    var italic = analyzed.flags.map { $0 & Wrap.italic.flag != 0 }
-    var strike = analyzed.flags.map { $0 & Wrap.strike.flag != 0 }
-    var desiredColors = [NoteColor?](repeating: nil, count: units.count)
-    for run in colorSegments {
-      for index in run.range.location..<NSMaxRange(run.range) where index < units.count {
-        desiredColors[index] = run.color
-      }
-    }
+    // 选区里去掉、选区外照旧
+    var tints = colors(at: units, spans: spans)
+    var changes = !syntax.isEmpty
     var first = Int.max
     var last = 0
-    for index in start..<end
-    where !analyzed.hidden[index] && !blocked[index] && !isBlank(units[index]) {
-      first = min(first, index)
-      last = max(last, index + 1)
-    }
-    guard first != .max else { return nil }
     for index in start..<end where !analyzed.hidden[index] && !blocked[index] {
-      bold[index] = false
-      italic[index] = false
-      strike[index] = false
-      desiredColors[index] = nil
+      if !isBlank(units[index]) {
+        first = min(first, index)
+        last = max(last, index + 1)
+        changes = changes || flags[index] & Wrap.emphasis != 0 || tints[index] != nil
+      }
+      flags[index] &= ~Wrap.emphasis
+      tints[index] = nil
     }
-    var insertions: [(location: Int, text: String)] = []
-    for (wrap, desired) in [
-      (Wrap.bold, bold), (.italic, italic), (.strike, strike),
-    ] {
-      for run in flaggedRuns(desired, units: units, blocked: blocked, hidden: analyzed.hidden) {
-        insertions.append((run.lowerBound, wrap.marker))
-        insertions.append((run.upperBound, wrap.marker))
+    guard changes, first != .max,
+      let change = rewritten(
+        analyzed, deletions: deletions, blocked: blocked, flags: flags, tints: tints, links: links)
+    else { return nil }
+    return (change, first, last)
+  }
+
+  /// 一行里粗体、斜体、删除线、颜色的全部标记，从前到后
+  private static func styleMarkers(in spans: [Span]) -> [NSRange] {
+    (markers(of: .bold, in: spans) + markers(of: .italic, in: spans)
+      + markers(of: .strike, in: spans) + colorRuns(in: spans).flatMap { [$0.open, $0.close] })
+      .sorted { $0.location < $1.location }
+  }
+
+  /// 一行的强调和颜色重写一遍（清除格式；就地加减读不回来时。对标排查 notes-A3 / A4）：去掉 deletions（old 扫的时候当透明的
+  /// 那些标记），按每个字要成的样子（flags、tints、links，位置是 old 的）重新包。写法只有一种——颜色包最外面，删除线在中间，
+  /// 粗斜按「粗斜一样的一小段」各包各的（`*己庚****辛好***`），两头的空白留在标记外面：一层套一层、不交叉，就近配对读得回来。
+  /// 拼完还是用扫描器认一遍，认不对给 nil
+  private static func rewritten(
+    _ old: Line, deletions: [NSRange], blocked: [Bool], flags: [UInt16], tints: [NoteColor?],
+    links: [String?]
+  ) -> NoteTasks.Change? {
+    let units = old.units
+    // 连着的、value 一样的字一串串：两头的空白不算在里面，不能加格式的字断开，要去掉的旧标记跨过去
+    func runs<Value: Equatable>(
+      in range: Range<Int>, _ value: (Int) -> Value
+    ) -> [(range: Range<Int>, value: Value)] {
+      var found: [(range: Range<Int>, value: Value)] = []
+      var isOpen = false
+      for index in range {
+        guard !blocked[index] else {
+          isOpen = false
+          continue
+        }
+        guard !old.hidden[index] else { continue }
+        let current = value(index)
+        if isOpen, let last = found.last, last.value == current {
+          found[found.count - 1].range = last.range.lowerBound..<(index + 1)
+        } else {
+          found.append((index..<(index + 1), current))
+          isOpen = true
+        }
+      }
+      return found.compactMap { run in
+        let solid = run.range.filter { !old.hidden[$0] && !isBlank(units[$0]) }
+        guard let lower = solid.first, let upper = solid.last else { return nil }
+        return (lower..<(upper + 1), run.value)
       }
     }
-    for run in tintedRuns(
-      desiredColors, units: units, blocked: blocked, hidden: analyzed.hidden)
-    {
-      insertions.append((run.range.lowerBound, "["))
-      insertions.append((run.range.upperBound, "]{\(run.color.name)}"))
+    var insertions: [(Int, String)] = []
+    func wrap(_ range: Range<Int>, _ open: String, _ close: String, _ content: () -> Void) {
+      if !open.isEmpty { insertions.append((range.lowerBound, open)) }
+      content()
+      if !close.isEmpty { insertions.append((range.upperBound, close)) }
     }
-    let ordered = insertions.enumerated().sorted {
-      $0.element.location != $1.element.location
-        ? $0.element.location < $1.element.location : $0.offset < $1.offset
-    }.map { $0.element }
-    let (lineChange, newUnits) = edits(
-      units: units, deletions: deletions, insertions: ordered)
-    guard newUnits != units, !lineChange.replacements.isEmpty else { return nil }
-    // 认一遍：看得见的字一样、别的格式一样、链接该没的没了、这种格式每个能加的字都对、颜色也对
+    for tint in runs(in: units.indices, { tints[$0] }) {
+      wrap(tint.range, tint.value == nil ? "" : "[", tint.value.map { "]{\($0.name)}" } ?? "") {
+        for strike in runs(in: tint.range, { flags[$0] & Wrap.strike.flag != 0 }) {
+          let marker = strike.value ? Wrap.strike.marker : ""
+          wrap(strike.range, marker, marker) {
+            for run in runs(in: strike.range, { flags[$0] & Wrap.emphasis & ~Wrap.strike.flag }) {
+              let marker =
+                (run.value & Wrap.bold.flag != 0 ? Wrap.bold.marker : "")
+                + (run.value & Wrap.italic.flag != 0 ? Wrap.italic.marker : "")
+              wrap(run.range, marker, marker) {}
+            }
+          }
+        }
+      }
+    }
+    let (change, newUnits) = edits(units: units, deletions: deletions, insertions: insertions)
+    guard newUnits != units, !change.replacements.isEmpty else { return nil }
+    // 认一遍：看得见的字、链接、样子、颜色都是要的（空白带不带强调看不出来，行内代码、图片上加不了：不比）
     let newSpans = inline(newUnits, in: contentStart(of: newUnits)..<newUnits.count)
     let shown = visible(newUnits, spans: newSpans)
-    guard analyzed.shown == shown.units else { return nil }
+    guard old.shown == shown.units else { return nil }
     let shapes = shapes(of: newUnits, spans: newSpans)
-    let newColors = colors(at: newUnits, spans: newSpans)
-    let formatMask = Wrap.bold.flag | Wrap.italic.flag | Wrap.strike.flag
-    for (offset, oldIndex) in analyzed.visible.enumerated() {
-      let newIndex = shown.indices[offset]
-      var expected = analyzed.flags[oldIndex] & ~formatMask
-      if codeFlag[oldIndex] { expected &= ~Wrap.code.flag }
-      guard expected == (shapes.flags[newIndex] & ~formatMask) else { return nil }
-      let gone = linkRanges.contains { NSLocationInRange(oldIndex, $0) }
-      guard (gone ? nil : analyzed.links[oldIndex]) == shapes.links[newIndex] else {
-        return nil
-      }
-      guard !analyzed.hidden[oldIndex], !blocked[oldIndex] else { continue }
-      guard (shapes.flags[newIndex] & Wrap.bold.flag != 0) == bold[oldIndex],
-        (shapes.flags[newIndex] & Wrap.italic.flag != 0) == italic[oldIndex],
-        (shapes.flags[newIndex] & Wrap.strike.flag != 0) == strike[oldIndex],
-        newColors[newIndex] == desiredColors[oldIndex]
+    let newTints = colors(at: newUnits, spans: newSpans)
+    for (offset, index) in old.visible.enumerated() {
+      let now = shown.indices[offset]
+      let loose = blocked[index] || isBlank(units[index])
+      let mask = loose ? ~Wrap.emphasis : UInt16.max
+      guard links[index] == shapes.links[now], flags[index] & mask == shapes.flags[now] & mask,
+        loose || tints[index] == newTints[now]
       else { return nil }
     }
-    for index in newUnits.indices where newUnits[index] == 0xFFFC {
-      guard newColors[index] == nil else { return nil }
-    }
-    return (lineChange, first, last)
-  }
-
-  /// 一种格式（或者颜色去了）要加的地方：连着的、要它的字一串串，两头不能是空白；别的标记 / 代码 / 图片断开，
-  /// 透明的旧标记（hidden 但没 blocked）跨过去
-  private static func flaggedRuns(
-    _ desired: [Bool], units: [UInt16], blocked: [Bool], hidden: [Bool]
-  ) -> [Range<Int>] {
-    var runs: [Range<Int>] = []
-    var index = 0
-    while index < units.count {
-      if hidden[index], !blocked[index] {
-        index += 1
-        continue
-      }
-      guard !hidden[index], !blocked[index], desired[index] else {
-        index += 1
-        continue
-      }
-      var tail = index + 1
-      var lastDesired = index
-      while tail < units.count {
-        if hidden[tail], !blocked[tail] {
-          tail += 1
-          continue
-        }
-        guard !hidden[tail], !blocked[tail], desired[tail] else { break }
-        lastDesired = tail
-        tail += 1
-      }
-      var lower = index
-      while lower <= lastDesired, isBlank(units[lower]) { lower += 1 }
-      var upper = lastDesired
-      while upper >= lower, isBlank(units[upper]) { upper -= 1 }
-      if lower <= upper { runs.append(lower..<(upper + 1)) }
-      index = lastDesired + 1
-    }
-    return runs
-  }
-
-  /// 颜色要加的地方（同 flaggedRuns，一串同一种颜色）
-  private static func tintedRuns(
-    _ desired: [NoteColor?], units: [UInt16], blocked: [Bool], hidden: [Bool]
-  ) -> [(range: Range<Int>, color: NoteColor)] {
-    var runs: [(range: Range<Int>, color: NoteColor)] = []
-    var index = 0
-    while index < units.count {
-      if hidden[index], !blocked[index] {
-        index += 1
-        continue
-      }
-      guard !hidden[index], !blocked[index], let ink = desired[index] else {
-        index += 1
-        continue
-      }
-      var tail = index + 1
-      var lastDesired = index
-      while tail < units.count {
-        if hidden[tail], !blocked[tail] {
-          tail += 1
-          continue
-        }
-        guard !hidden[tail], !blocked[tail], desired[tail] == ink else { break }
-        lastDesired = tail
-        tail += 1
-      }
-      var lower = index
-      while lower <= lastDesired, isBlank(units[lower]) { lower += 1 }
-      var upper = lastDesired
-      while upper >= lower, isBlank(units[upper]) { upper -= 1 }
-      if lower <= upper { runs.append((lower..<(upper + 1), ink)) }
-      index = lastDesired + 1
-    }
-    return runs
+    return change
   }
 
   // MARK: 代码块（右键「格式」的「代码块」那一项，R6）

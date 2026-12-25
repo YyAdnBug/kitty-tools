@@ -259,6 +259,12 @@ struct LiveHooks {
   @ObservationIgnored private var cancelled = false
   /// 出过几次结果（定稿、草稿都算）：收尾时靠它看识别器还在不在动
   @ObservationIgnored private var results = 0
+  /// 每一路正在出的那句草稿（带时刻）：识别器断了、没动静了，屏上已经有的这句也留下来（对标排查 dictation-A4）
+  @ObservationIgnored private var unsettled: [Source: Transcript.Segment] = [:]
+  /// 好好收完的那几路；没收完的 finish 之后看 failure、reach
+  @ObservationIgnored private var settled: Set<Source> = []
+  /// 中途断了的原因（第一次的；字可能不全）
+  @ObservationIgnored private(set) var failure: String?
   /// 等着收尾的 finish：都定稿了、或者识别器半天没动静了，谁先到谁放行
   @ObservationIgnored private var draining: CheckedContinuation<Void, Never>?
   @ObservationIgnored private var stallWatch: Task<Void, Never>?
@@ -361,16 +367,34 @@ struct LiveHooks {
                   for piece in Transcript.split(segment) { insert(piece, from: source) }
                 }
                 drafts[source] = nil
+                unsettled[source] = nil
               } else {
-                let text = Transcript.clean(String(result.text.characters))
-                drafts[source] = text.isEmpty ? nil : text
+                var draft = Transcriber.segment(from: result)
+                draft.speaker = speaker
+                drafts[source] = draft.text.isEmpty ? nil : draft.text
+                unsettled[source] = draft.text.isEmpty ? nil : draft
               }
             }
+            if !Task.isCancelled { self?.settled.insert(source) }
           } catch {
             Log.transcribe.error("边录边转出错：\(Log.reason(error))")
+            self?.broke(error.localizedDescription)
           }
         })
     }
+  }
+
+  /// 识别中途断了：记第一次的原因（放弃的那次不算）
+  func broke(_ reason: String) {
+    if !cancelled, failure == nil { failure = reason }
+  }
+
+  /// 断了的话认到哪了（文件里的秒数）：没收完的那几路里最早停下的那一句的结尾。一句都没出过的那路（一直没说话）不算
+  var reach: Double {
+    let ends = pipes.keys.filter { !settled.contains($0) }.compactMap { source in
+      finals.last { !labels || $0.speaker == Self.speaker(source) }?.end
+    }
+    return timeline.fileTime(ends.min() ?? 0)
   }
 
   /// 定稿按开始时刻插进去（两路交错着来；截图自检也用它）。两路都录时去掉回声：「我」那句像「对方」的就不要
@@ -420,6 +444,8 @@ struct LiveHooks {
       }
     }
     drafts = [:]
+    for (source, segment) in unsettled { insert(segment, from: source) }
+    unsettled = [:]
     // 边录边改还没改完的：最多再等 15 s（一句一般一两秒），到点停掉，没改的照原样存
     if let correcting {
       let timeout = Task {
@@ -452,6 +478,7 @@ struct LiveHooks {
       try? await Task.sleep(for: Self.stallLimit, clock: .suspending)
       guard draining != nil, results == before else { continue }
       Log.transcribe.error("边录边转：收尾时识别器没有动静，不等了")
+      broke(String(localized: "识别器没有动静了"))
       for reader in readers { reader.cancel() }
       for analyzer in analyzers { Task { await analyzer.cancelAndFinishNow() } }
       release()

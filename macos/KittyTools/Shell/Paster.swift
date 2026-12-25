@@ -1,6 +1,8 @@
 // 自家写剪贴板与模拟粘贴的唯一出口（mac-native §5）。写入后记下 changeCount 让 watcher 跳过；
 // 划词取词后还原剪贴板时加 nspasteboard.org 的 TransientType（transient），别的剪贴板工具不会把还原记成新条目。
-// 片段展开借用剪贴板（2026-11-22）也加：写进去的片段内容、过后还原的原内容都带它（snapshot / restore）。
+// 片段展开借用剪贴板（2026-11-22）也加：写进去的片段内容、过后还原的原内容都带它。
+// 借剪贴板的三处（划词 ⌘C 兜底、片段展开、按住说话）都走 borrow → 写 → restoreLater / restore，原内容只在这里存一份：
+// 上一次借的还没放回时又借，拿到的是用户原来那份，不是我们自己写进去的（对标排查 recording-B2）。
 // 用户主动的复制不加，照常进别的剪贴板工具。
 // 本 App 生成的新文字（译文、原文、计算结果、路径 / 网址、替换原文、识字、取色…）用 write(string:record: true)
 // 写并同时记进剪贴板历史（recordText）；从历史取出的已有条目、划词还原、剪贴板面板里的色值块不记。
@@ -72,21 +74,82 @@ enum Paster {
   }
   private static var promised: (any NSPasteboardItemDataProvider)?
 
-  /// 剪贴板此刻的全部内容（每个 item 的每种表示拷一份）：片段展开借用剪贴板之前存下，粘完再 restore。
+  /// 粘贴之后多久把原来的内容放回去。慢的 App 300 ms 里还没读剪贴板，会粘出放回来的旧内容；同类几家都是 0.5–1.5 秒
+  static let restoreDelay = Duration.seconds(1)
+  /// 借出去还没放回的那一次：原内容、借用时写进去后的 changeCount、等着放回的那一下
+  private static var borrowed: (items: [NSPasteboardItem], written: Int, task: Task<Void, Never>)?
+  /// 此刻剪贴板里是我们借着写的那份：这时按的 ⌘V 粘的是它，不是用户原来的
+  static var isBorrowing: Bool {
+    borrowed.map { NSPasteboard.general.changeCount == $0.written } ?? false
+  }
+
+  /// 借用剪贴板之前存下原内容，粘完交给 restoreLater / restore。上一次借的还没放回、剪贴板里还是我们写的那份时，给头一次存下的
+  static func borrow() -> [NSPasteboardItem] {
+    if let borrowed, isBorrowing { return borrowed.items }
+    return snapshot()
+  }
+
+  /// 借来的写进去、⌘V 也发了：过 restoreDelay 放回去。这期间有人（用户、别的 App）写过剪贴板就留着他们的，不放回
+  static func restoreLater(_ items: [NSPasteboardItem]) {
+    let written = NSPasteboard.general.changeCount
+    borrowed?.task.cancel()
+    borrowed = (
+      items, written,
+      Task {
+        try? await Task.sleep(for: restoreDelay)
+        guard !Task.isCancelled else { return }
+        if NSPasteboard.general.changeCount == written { restore(items) } else { borrowed = nil }
+      }
+    )
+  }
+
+  /// 借着的（还是我们写的那份）现在就放回，不等 restoreDelay：退出 App 前，和粘贴队列要看剪贴板是不是还是它那一条时
+  static func returnBorrowed() {
+    if let borrowed, isBorrowing { restore(borrowed.items) }
+  }
+
+  /// 存原内容时不去要的类型：Word 的两种链接有人来要才现场建一个书签，用户那份文档就成了「已修改」、标题的交叉引用会坏
+  /// （对标排查 clipboard-A1）；两种都在时才是它。「dyn.」开头的照拷：没登记过的私有类型全是这个样子，不拷就放不回去
+  nonisolated static func borrowable(
+    _ types: [NSPasteboard.PasteboardType]
+  ) -> [NSPasteboard.PasteboardType] {
+    let links: Set = ["com.microsoft.Link-Source", "com.microsoft.ObjectLink"]
+    let linked = links.isSubset(of: types.map(\.rawValue))
+    return types.filter {
+      !$0.rawValue.hasPrefix("com.microsoft.ole.source.")
+        && !(linked && links.contains($0.rawValue))
+    }
+  }
+
+  /// 「拷贝图像」：剪贴板里有图，带的那段字只是这张图的网址（Safari 26.2 前后和更早的这么放）——是图，不是文字
+  /// （对标排查 notes-A6）
+  static func isImageWithAddress(_ pasteboard: NSPasteboard) -> Bool {
+    let types = pasteboard.types ?? []
+    guard types.contains(.tiff) || types.contains(.png),
+      let address = pasteboard.string(forType: .URL), !address.isEmpty,
+      let text = pasteboard.string(forType: .string)?.trimmingCharacters(
+        in: .whitespacesAndNewlines)
+    else { return false }
+    return text == address || text.removingPercentEncoding == address.removingPercentEncoding
+  }
+
+  /// 剪贴板此刻的内容（每个 item 的每种表示拷一份）。
   /// ponytail: 别的 App 承诺了、还没给的数据（文件承诺这类）这一下会去要；读得慢的 App 会让展开慢一点，真碰到再只存常见的几种
-  static func snapshot() -> [NSPasteboardItem] {
+  private static func snapshot() -> [NSPasteboardItem] {
     snapshotChangeCount = NSPasteboard.general.changeCount
     return (NSPasteboard.general.pasteboardItems ?? []).map { item in
       let copy = NSPasteboardItem()
-      for type in item.types {
+      for type in borrowable(item.types) {
         if let data = item.data(forType: type) { copy.setData(data, forType: type) }
       }
       return copy
     }
   }
 
-  /// 把 snapshot 存下的放回去（带 transient：别的剪贴板工具不把还原记成新的一条）；存下时是空的就清空
+  /// 把 borrow 存下的马上放回去（带 transient：别的剪贴板工具不把还原记成新的一条）；存下时是空的就清空
   static func restore(_ items: [NSPasteboardItem]) {
+    borrowed?.task.cancel()
+    borrowed = nil
     if items.isEmpty {
       NSPasteboard.general.clearContents()
       ownChangeCount = NSPasteboard.general.changeCount
@@ -158,6 +221,10 @@ enum Paster {
     return true
   }
 
+  /// 合成 ⌘C / ⌘V 用的修饰键：带上「左边那个 ⌘」的设备位（IOLLEvent.h 的 NX_DEVICELCMDKEYMASK），同真键盘。微软的远程桌面这类 App
+  /// 看的是设备位，没有它对面只打出一个 v（对标排查 clipboard-B2）
+  static let leftCommand = CGEventFlags(rawValue: CGEventFlags.maskCommand.rawValue | 0x8)
+
   /// 向前台 App 发 ⌘V。浮层不激活本 App，前台一直是原 App，所以不用等待、不用切前台。
   /// movingLeft：片段 {cursor}，⌘V 之后等 50 ms 按这么多次 ←，把光标挪回占位符处（超过 maxCaretMoves 不挪）。
   /// 未授权返回 false，内容仍留在剪贴板里
@@ -176,7 +243,7 @@ enum Paster {
       let event = CGEvent(
         keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: keyDown)
       // 显式设 flags：热键里还按着的 ⌥ / ⇧ 不会混进来变成 ⌥⌘V / ⌘⇧V
-      event?.flags = .maskCommand
+      event?.flags = leftCommand
       event?.post(tap: .cgSessionEventTap)
     }
     // 同一个事件源、flags 清空（不然成了 ⌘← 跳到行首）。等粘贴落地再按：网页引擎（WKWebView，Safari、邮件这类；推断

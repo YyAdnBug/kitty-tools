@@ -615,6 +615,10 @@ struct TrackpadEdgeTests {
     // 帧停了 0.35 s 以上：松开
     #expect(pin.moved(at: 1.5) == nil)
     #expect(pin.pin == nil)
+    // 还没认出是滑动时帧停了：同样松开（不然拦截一直开着）
+    #expect(frame(1, .pending, 1.6) == nil)
+    #expect(pin.moved(at: 1.7) == nil && pin.pin != nil)
+    #expect(pin.moved(at: 2) == nil && pin.pin == nil)
     // 滑动停了：松开
     #expect(frame(1, .pending, 2) == nil)
     #expect(frame(1, .sliding, 2.1) == origin)
@@ -638,6 +642,15 @@ struct TrackpadEdgeTests {
     let shared = PointerPinShared()
     shared.frame(device: 1, phase: .sliding)
     #expect(shared.pin.withLock { $0.pin } == nil)
+    #expect(!shared.pinArmed)
+    // 建着时：手指落在边上才开（全系统的指针移动平时不经过它），离开就关（对标排查 input-A2）
+    shared.listening.add(1, ordering: .relaxed)
+    shared.frame(device: 1, phase: .pending)
+    #expect(shared.pinArmed)
+    shared.frame(device: 2, phase: .none)
+    #expect(shared.pinArmed)
+    shared.frame(device: 1, phase: .none)
+    #expect(!shared.pinArmed)
   }
 
   /// 偏好：没存过全关、每步跟着动作（0.055）、触感层次、细调关；存着的每步夹进 0.01…0.2，0 / 不是有限数用默认；认不出的动作、触感当默认

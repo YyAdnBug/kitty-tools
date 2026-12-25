@@ -384,7 +384,7 @@ struct BrowsersTests {
 
   /// Safari 没授权时（stat 能过、open 被拒，同完全磁盘访问：只把文件本身设成不可读，修改时间不变）搜不到它的书签；
   /// 授权后文件没变也要重建，不能一直用没授权时缓存的那份
-  @Test func safariBookmarksAfterGrant() throws {
+  @Test func safariBookmarksAfterGrant() async throws {
     let root = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: root) }
     let file = root.appending(path: "safari/Bookmarks.plist")
@@ -403,10 +403,21 @@ struct BrowsersTests {
       .write(to: file)
     try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
     let safari = try browser("safari")
-    let items = { Bookmarks.items(from: [safari], root: { root.appending(path: $0.id) }) }
-    #expect(items().isEmpty)
+    let refresh = {
+      await Bookmarks.refresh(from: [safari], root: { root.appending(path: $0.id) })
+    }
+    _ = await refresh()
+    #expect(Bookmarks.items().isEmpty)
     try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
-    #expect(items().map(\.title) == ["授权后"])
+    #expect(await refresh())
+    #expect(Bookmarks.items().map(\.title) == ["授权后"])
+    // 没变的不重做
+    #expect(await refresh() == false)
+    // 中文域名（对标排查 scripts-A12）
+    let row = Bookmarks.item(("", "https://中文.com/a"), browser: "Safari")
+    #expect(row.title == "中文.com" && row.subtitle.hasSuffix("中文.com"))
+    #expect(
+      DirectItems.displayName(of: try #require(URL(string: "https://中文.com/a"))) == "中文.com/a")
   }
 
   /// 浏览器开着时新的改动只在 -wal 里、主文件不变：满 60 秒再 refresh 也要读到

@@ -115,6 +115,44 @@ struct LaunchpadTests {
     #expect(merged.tiles[0].app?.id == a.id)
   }
 
+  /// 一时不在的 App 回来：放回原来的文件夹、原来的位置，解散了的文件夹带着名字重建；期间装了新的不影响；动过布局、过了 7 天、
+  /// 目录还没扫出来的照旧（对标排查 misc-A2）
+  @Test func returningAppsGoBackWhereTheyWere() throws {
+    let refs = Dictionary(uniqueKeysWithValues: ["A", "B", "C", "D", "N"].map { ($0, ref($0)) })
+    func apps(_ names: String) throws -> [LaunchpadAppRef] {
+      try names.map { try #require(refs[String($0)]) }
+    }
+    let folder = LaunchpadFolder(name: "工作", pages: [try apps("AB")])
+    let layout = LaunchpadLayout(pages: [
+      [.folder(folder), .app(try #require(refs["C"]))], [.app(try #require(refs["D"]))],
+    ])
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let gone = layout.merged(apps: try apps("ACD"), capacity: 35, recall: nil, now: now)
+    #expect(gone.layout.tiles.count == 3 && gone.recall?.before == layout)
+    // 存一遍再读回来（偏好里就是这样）
+    let recall = try JSONDecoder().decode(
+      LaunchpadLayout.Recall.self, from: JSONEncoder().encode(try #require(gone.recall)))
+    let back = gone.layout.merged(apps: try apps("ABCD"), capacity: 35, recall: recall, now: now)
+    #expect(back.layout == layout && back.recall == nil)
+    // 期间装了新的：接在最后，回来的照样回原处
+    let installed = gone.layout.merged(
+      apps: try apps("ACDN"), capacity: 35, recall: recall, now: now)
+    let both = installed.layout.merged(
+      apps: try apps("ABCDN"), capacity: 35, recall: installed.recall, now: now)
+    #expect(both.layout.pages.first == layout.pages.first && both.layout.apps.last == refs["N"])
+    // 用户动过布局、过了 7 天：接在最后
+    let moved = LaunchpadLayout(pages: [gone.layout.pages.flatMap { $0 }])
+    #expect(
+      moved.merged(apps: try apps("ABCD"), capacity: 35, recall: recall, now: now).layout.apps.last
+        == refs["B"])
+    #expect(
+      gone.layout.merged(
+        apps: try apps("ABCD"), capacity: 35, recall: recall, now: now.addingTimeInterval(8 * 86400)
+      ).layout.apps.last == refs["B"])
+    let unknown = gone.layout.merged(apps: [], capacity: 35, recall: recall, now: now)
+    #expect(unknown.layout == gone.layout && unknown.recall == recall)
+  }
+
   // MARK: 挪格子
 
   @Test func movingWithinPageAndAcrossPages() {

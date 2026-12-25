@@ -174,12 +174,33 @@ import Testing
     let away = URL(filePath: "/Volumes/Backup/a.pdf")
     let gone = URL(filePath: "/Users/me/gone.pdf")
     let shelf = IslandShelf(items: [away, gone])
-    let kept = shelf.prune(exists: { _ in false }, mounted: { _ in false })
+    let kept = shelf.prune(exists: { _ in false }, mounted: { _, _ in false })
     #expect(kept == [away] && shelf.items == [away])
     // 盘接上了、文件确实没了：拿掉
-    #expect(shelf.prune(exists: { _ in false }, mounted: { _ in true }).isEmpty)
+    #expect(shelf.prune(exists: { _ in false }, mounted: { _, _ in true }).isEmpty)
     #expect(!IslandShelf(items: [away]).isAvailable(URL(filePath: "/Volumes/kitty-no-such-disk/a")))
     #expect(IslandShelf().isAvailable(URL(filePath: "/Users/me/a.pdf")))
+  }
+
+  /// 插着的是另一块同名的盘：当成没接上、留着；放进来时那块盘的 UUID 重启后还在，清空再撤销也还在；没有盘挂着的空文件夹
+  /// 不算接上（对标排查 plugins-A5）
+  @Test func anotherDiskWithTheSameNameIsNotTheOne() throws {
+    let name = "kitty-shelf-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let file = URL(filePath: "/Volumes/NO NAME/a.pdf")
+    let other = { (_: String, uuid: String?) in uuid == "B" }
+    let shelf = IslandShelf(defaults: defaults)
+    shelf.add([file], uuid: { _ in "A" })
+    #expect(shelf.prune(exists: { _ in false }, mounted: other) == [file])
+    shelf.clear()
+    #expect(defaults.object(forKey: Prefs.islandShelfVolumes) == nil)
+    shelf.restore([file])
+    let reread = IslandShelf(defaults: defaults)
+    #expect(reread.prune(exists: { _ in false }, mounted: other) == [file])
+    #expect(reread.prune(exists: { _ in false }, mounted: { $1 == "A" }).isEmpty)
+    #expect(IslandShelf.isMounted("/", nil) && !IslandShelf.isMounted("/", "另一块"))
+    #expect(!IslandShelf.isMounted(NSTemporaryDirectory(), nil))
   }
 
   /// 还没问过文件夹授权时：桌面、文稿、下载、iCloud 云盘里的不碰（一碰就弹授权框），照旧留着；别处照常核

@@ -58,6 +58,7 @@ extension AppDelegate {
     clipboardStore.enforceLimits()
     clipboardStore.images.removeOrphans(
       keeping: Set(clipboardStore.items.map(\.id)), createdBefore: launchedAt)
+    shotHistory.removeOrphans(createdBefore: launchedAt)
     watcher.onText = { [unowned self] text, twice in copyToTranslate(text, twice: twice) }
     watcher.onSkippedNext = { [unowned self] in
       island.show(
@@ -505,7 +506,10 @@ extension AppDelegate {
     // 截图历史里还没识过字的（旧的、上次没识完的）：闲下来时一条一条补（第七轮体检 N2）
     if turnedOn.contains(.screenshot) { shotTextReader.schedule() }
     // 启动器：约 65ms，放在启动时，第一次呼出就不用等；运行中打开的，第一次呼出时 prepareForShow 自己扫
-    if launching, turnedOn.contains(.launcher) { launcherModel.rescanApps() }
+    if launching, turnedOn.contains(.launcher) {
+      launcherModel.rescanApps()
+      Task { _ = await launcherModel.refreshBookmarks() }
+    }
     // 启动台的本机 App 目录也在启动时扫一遍（约 130ms Debug，见 PLAN §10「启动台」的量）：扫在启动时、不在打开时，
     // 打开到第一帧才稳在 100ms 以内（R11）；捏合、触发角按偏好起停（系统的捏合还开着时不注册回调）
     if turnedOn.contains(.launchpad) {
@@ -867,6 +871,7 @@ extension AppDelegate {
     Log.app.info("退出")
     ocrMarkerWatcher?.stop()
     ocrMarkerWatcher = nil
+    Paster.returnBorrowed()  // 刚展开片段、按住说话粘完就退出：剪贴板里用户原来的内容放回去
     if Feature.keyRemapping.isOn { keyRemapping.stop() }
     if Feature.menuBarTidy.isOn { menuBarTidy.stop() }  // 进程退出系统也会撤（1.5 s 内），这里先撤不等它
     // 系统的 ⌘Tab 还回去（窗口切换器换掉过的话）：先置上「正在退出」，偏好监听重入时也不再关回去

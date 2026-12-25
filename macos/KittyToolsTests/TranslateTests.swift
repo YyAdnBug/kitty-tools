@@ -2267,6 +2267,86 @@ struct SelectionReaderTests {
   @Test func selectedTextIsUsedAsIs() {
     #expect(SelectionReader.outcome(role: "AXWebArea", selected: " hello ") == .text(" hello "))
     #expect(SelectionReader.outcome(role: nil, selected: "你好") == .text("你好"))
+    #expect(SelectionReader.outcome(role: "AXTextArea", selected: "a b") == .text("a b"))
+  }
+
+  /// 网页里不止一个词的选区先 ⌘C（Chromium 的辅助功能把几段接在一起）；已经带着换行的就是没丢段落（对标排查 translate-A2）
+  @Test func webSelectionPrefersCopy() {
+    #expect(
+      SelectionReader.outcome(role: "AXWebArea", selected: "dawn.At sunrise")
+        == .web("dawn.At sunrise"))
+    #expect(SelectionReader.outcome(role: "AXWebArea", selected: "a\nb c") == .text("a\nb c"))
+  }
+}
+
+/// 对标排查（2026-12-25）：流里的行、错误说明、只有 </think> 的输出、原文自带的引号
+struct TranslateReplyTests {
+  @Test func linesSplitOnNewlineOnly() {
+    var lines = HTTP.Lines()
+    var out = Array("data: a\u{2028}b\u{85}c\r\n\ndata: d".utf8).compactMap { lines.append($0) }
+    out.append(lines.rest())
+    #expect(out == ["data: a\u{2028}b\u{85}c", "", "data: d"])
+  }
+
+  @Test func errorBodiesAreReadable() throws {
+    func said(_ json: String, failed: Bool = true) -> String? {
+      HTTP.message(
+        in: try? JSONSerialization.jsonObject(with: Data(json.utf8)), failed: failed)
+    }
+    #expect(said(#"{"message":"Quota exceeded"}"#) == "Quota exceeded")
+    #expect(said(#"{"code":20012,"message":"no model","data":null}"#) == "no model")
+    #expect(said(#"[{"error":{"code":400,"message":"bad key"}}]"#, failed: false) == "bad key")
+    #expect(said(#"{"detail":"nope"}"#) == "nope")
+    #expect(said(#"{"detail":[{"loc":["body"],"msg":"field required"}]}"#) == "field required")
+    // 成了的只认 error：正常内容里也会有 message
+    #expect(said(#"{"message":"ok"}"#, failed: false) == nil)
+  }
+
+  /// 整条流一行 data: 都没有：错误照它说的报，整个回来的译文照用，网页说地址不对
+  @Test func wholeRepliesInsteadOfStream() throws {
+    #expect(throws: TranslateError.self) { try HTTP.whole(#"{"code":1,"message":"no"}"#) }
+    #expect {
+      try HTTP.whole("<!DOCTYPE html><html></html>")
+    } throws: {
+      ($0 as? TranslateError)?.kind == .config
+    }
+    let reply = #"{"choices":[{"message":{"content":"你好"},"finish_reason":"stop"}]}"#
+    let payload = try #require(try HTTP.whole(reply))
+    let object = try #require(
+      try JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any])
+    #expect(AIService.openAIDelta(object) == StreamDelta(text: "你好", isWhole: true))
+    // 逐段给的不是整篇；最后一帧带着空的 message 也不拿它换掉前面的
+    #expect(!AIService.openAIDelta(["choices": [["message": ["content": ""]]]]).isWhole)
+    #expect(try HTTP.whole(": keep-alive\n") == nil)
+  }
+
+  @Test func volcengineSignatureErrorIsConfig() {
+    let error = Volcengine.failure([
+      "ResponseMetadata": ["Error": ["Code": "SignatureDoesNotMatch", "Message": "bad"]]
+    ])
+    #expect(error?.kind == .config)
+    #expect(Volcengine.failure(["TranslationList": []]) == nil)
+  }
+
+  @Test func closingThinkTagAlone() {
+    var text = StreamingText(source: "Hello")
+    text.append("先想一想，Hello 是")
+    #expect(text.visible == "先想一想，Hello 是")
+    text.append("问候</think>\n你好")
+    #expect(text.visible == "你好" && text.final == "你好")
+    // 原文里本来就有
+    var quoted = StreamingText(source: "The </think> tag")
+    quoted.append("</think> 这个标签")
+    #expect(quoted.final == "</think> 这个标签")
+  }
+
+  @Test func quotesFromSourceAreKept() {
+    var text = StreamingText(source: "<原文>\"Hello, world.\"</原文>")
+    text.append("“你好，世界。”")
+    #expect(text.final == "“你好，世界。”")
+    var plain = StreamingText(source: "Hello, world.")
+    plain.append("“你好，世界。”")
+    #expect(plain.final == "你好，世界。")
   }
 }
 

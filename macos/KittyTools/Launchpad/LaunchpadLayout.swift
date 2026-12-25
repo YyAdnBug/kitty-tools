@@ -349,6 +349,34 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
     return LaunchpadLayout(pages: pages)
   }
 
+  /// 拿掉过 App 之前的布局：一时不在的（正在换新版、先删旧版再拖新版、外接盘没插）回来时放回原处、解散了的文件夹带着名字重建
+  /// （对标排查 misc-A2；LaunchNext #226 #265）。卸掉的照样当场消失
+  struct Recall: Codable, Equatable, Sendable {
+    /// 记多久
+    static let span: TimeInterval = 7 * 86400
+    var before: LaunchpadLayout
+    /// 拿掉之后的：现在的布局还是它 = 用户没动过
+    var after: LaunchpadLayout
+    var date: Date
+  }
+
+  /// merged + tidied，另照 recall 把回来的放回原处：记着的那份还没过期、用户没动过布局，就从拿掉之前的那份重新合一遍。
+  /// 返回合好的和接着要记的（拿掉之前的那些都在 = nil）
+  func merged(apps: [LaunchpadAppRef], capacity: Int, recall: Recall?, now: Date = .now)
+    -> (layout: LaunchpadLayout, recall: Recall?)
+  {
+    guard !apps.isEmpty else { return (self, recall) }
+    let usable = recall.flatMap {
+      $0.after == self && now.timeIntervalSince($0.date) < Recall.span ? $0 : nil
+    }
+    let before = usable?.before ?? self
+    let layout = before.merged(apps: apps, capacity: capacity).tidied(capacity: capacity)
+    let complete = Set(before.apps.map(\.id)).isSubset(of: apps.map(\.id))
+    return (
+      layout, complete ? nil : Recall(before: before, after: layout, date: usable?.date ?? now)
+    )
+  }
+
   // MARK: 默认排法（SPEC §3.6）
 
   /// 第一次打开、又没有系统旧启动台可导入时：先系统 App（按显示名），`/System/Applications/Utilities` 的放进一个
@@ -681,16 +709,15 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
   /// - 存过但读不出来 → 这次只在内存里用默认排法，**不写盘**（原文留着，用户第一次改动才覆盖）
   /// - 读出来了 → 合并本机目录、只在有一页超过容量时整理；和存的一样就不重写
   nonisolated static func openingPlan(
-    stored: Stored, apps: [LaunchpadAppRef], defaults: [DefaultApp], capacity: Int
-  ) -> (layout: LaunchpadLayout, shouldSave: Bool) {
+    stored: Stored, apps: [LaunchpadAppRef], defaults: [DefaultApp], capacity: Int,
+    recall: Recall? = nil
+  ) -> (layout: LaunchpadLayout, shouldSave: Bool, recall: Recall?) {
     switch stored {
-    case .unreadable:
-      return (defaultLayout(defaults, capacity: capacity), false)
-    case .missing:
-      return (defaultLayout(defaults, capacity: capacity), false)
+    case .unreadable, .missing:
+      return (defaultLayout(defaults, capacity: capacity), false, recall)
     case .loaded(let loaded):
-      let merged = loaded.merged(apps: apps, capacity: capacity).tidied(capacity: capacity)
-      return (merged, merged != loaded)
+      let merged = loaded.merged(apps: apps, capacity: capacity, recall: recall)
+      return (merged.layout, merged.layout != loaded, merged.recall)
     }
   }
 

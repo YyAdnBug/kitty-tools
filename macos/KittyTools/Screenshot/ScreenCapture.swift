@@ -142,17 +142,77 @@ enum ScreenCapture {
       }
     }
     defer { for task in tasks { task.cancel() } }
+    // 铺满整块屏的窗口一起单独截一小张：几乎全透明的（语音输入、自动化工具每块屏铺一扇）不进悬停列表，不然单击只选得中整块屏
+    // （对标排查 screenshot-A5）。只看大小不行：第二块屏上全屏的播放器、放映也铺满
+    let covers = screenCovers(windows, screens: NSScreen.screens.map(\.frame), ownPID: getpid())
+    let suspects = content.windows.filter { covers.contains($0.windowID) }
+    let looks = Filters(suspects.map { SCContentFilter(desktopIndependentWindow: $0) })
+    let peeks = suspects.indices.map { index in Task { await peek(looks.items[index]) } }
     var images: [CGImage] = []
     for task in tasks { images.append(try await task.value) }
+    var clear = Set<CGWindowID>()
+    for (window, peek) in zip(suspects, peeks) {
+      if let image = await peek.value, !WindowShot.fits(image) { clear.insert(window.windowID) }
+    }
+    if !clear.isEmpty { Log.screenshot.info("冻结：\(clear.count) 扇铺满屏幕的透明窗口不进悬停列表") }
     return zip(jobs, images).map { job, image in
       let screen = job.0
       let origin = screen.frame.origin
-      let here = windows.filter { $0.frame.intersects(screen.frame) }
+      let here = windows.filter {
+        $0.frame.intersects(screen.frame) && $0.id.map(clear.contains) != true
+      }
       return Shot(
         screen: screen, image: image,
         windows: here.map { $0.frame.offsetBy(dx: -origin.x, dy: -origin.y) },
         owners: here.map(\.pids), windowIDs: here.map(\.id))
     }
+  }
+
+  /// 盖住整块屏的别家窗口（freeze 里单独截一小张看是不是透明的）。纯函数，配单测
+  static func screenCovers(_ windows: [Window], screens: [CGRect], ownPID: pid_t) -> Set<CGWindowID>
+  {
+    Set(
+      windows.filter { window in
+        !window.pids.contains(ownPID) && screens.contains { window.frame.contains($0) }
+      }.compactMap(\.id))
+  }
+
+  /// 单独截一扇窗口的一小张（只看有没有东西）；半秒没回就不等了（nil = 当它有东西）
+  private static func peek(_ filter: SCContentFilter) async -> CGImage? {
+    let shot = try? await within(.milliseconds(500)) { () async throws -> CGImage? in
+      let configuration = SCStreamConfiguration()
+      configuration.width = 64
+      configuration.height = 64
+      configuration.scalesToFit = true
+      configuration.preservesAspectRatio = false
+      configuration.showsCursor = false
+      configuration.ignoreShadowsSingleWindow = true
+      configuration.shouldBeOpaque = false
+      return try await SCScreenshotManager.captureImage(
+        contentFilter: filter, configuration: configuration)
+    }
+    return shot ?? nil
+  }
+
+  /// 截图遮罩的层级：盖住菜单栏、程序坞和开着的弹出菜单（popUpMenu + 1）；屏上有别家的窗口更高（置顶小窗实测有 99999 的）就抬到
+  /// 它上面，不然那一块不压暗、也没法从那里起框（对标排查 screenshot-A6）。录屏的点按圈、摄像头小窗在它上面一层
+  static func coverLevel() -> NSWindow.Level {
+    let info =
+      CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+      as? [[String: Any]] ?? []
+    return NSWindow.Level(rawValue: coverLevel(info, ownPID: getpid()))
+  }
+
+  /// 纯函数，配单测：全透明的、自家的、归 WindowServer 的（光标、屏幕边上的指示灯）不算，封顶在光标下面
+  static func coverLevel(_ info: [[String: Any]], ownPID: pid_t) -> Int {
+    let cursor = Int(CGWindowLevelForKey(.cursorWindow))
+    let highest =
+      info.filter {
+        $0[kCGWindowOwnerPID as String] as? Int32 != ownPID
+          && $0[kCGWindowOwnerName as String] as? String != "Window Server"
+          && ($0[kCGWindowAlpha as String] as? Double ?? 1) > 0
+      }.compactMap { $0[kCGWindowLayer as String] as? Int }.filter { $0 < cursor }.max() ?? 0
+    return min(max(NSWindow.Level.popUpMenu.rawValue, highest) + 1, cursor - 2)
   }
 
   /// 设置 › 截图「只冻结鼠标所在的屏幕」开着时只冻哪块屏（freeze 的 only）；关着、只有一块屏、哪块都对不上时 nil = 每块屏。

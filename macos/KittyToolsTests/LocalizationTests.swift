@@ -682,9 +682,10 @@ struct LocalizationTests {
       "KittyTools/SnippetExpand/SnippetExpander.swift",
       [
         "关键词之后又打了字", "Kitty 在忙", "安全输入开着", "Kitty 自己的窗口", "名单里的 App", "输入法正在组字", "带填空",
-        "没有辅助功能授权", "便签里没等到关键词", "不知道收键的进程",
+        "没有辅助功能授权", "便签里没等到关键词", "不知道收键的进程", "开着输入法，读不到或对不上屏幕上的字",
       ], false, "写进日志的没展开的原因"
     ),
+    ("KittyTools/Shell/HotKeyCenter.swift", ["英数"], false, "日文键盘的键名，照键帽上印的写"),
     (
       "KittyTools/Translate/Providers/AIService.swift",
       ["硅基", "深度求索", "月之暗面", "通义", "千问", "百炼", "豆包", "火山方舟", "海螺", "智谱"],

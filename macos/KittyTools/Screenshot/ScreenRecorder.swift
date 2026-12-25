@@ -820,7 +820,8 @@ final class ScreenRecorder: NSObject {
     let feed = delegate.feed
     startDeadline?.cancel()
     startDeadline = Task {
-      try? await Task.sleep(for: .seconds(5))
+      // 钟用睡着不走的：这几秒里合了盖，醒来不该马上算超时（对标排查 recording-A5；下面等写完那一处同样）
+      try? await Task.sleep(for: .seconds(5), clock: .suspending)
       // 取消了也会马上醒（try? 吞了取消）：别把取消当成超时投出去
       guard !Task.isCancelled else { return }
       feed.yield(.startTimedOut)
@@ -926,16 +927,18 @@ final class ScreenRecorder: NSObject {
     let (filter, excepted) = makeFilter(display: display, content: content)
     exceptedWindows = excepted
     let configuration = SCStreamConfiguration()
+    let area = Self.evenSource(
+      source, scale: CGFloat(filter.pointPixelScale), sharpness: sharpness)
     // 只录声音：画面只是那一小块，按 1x / 2x 屏都出 128 × 128
     let size =
       medium == .audio
       ? (width: Self.audioOnlyPixels, height: Self.audioOnlyPixels)
       : Self.outputSize(
-        points: isFullScreen ? filter.contentRect.size : source.size,
+        points: isFullScreen ? filter.contentRect.size : area.size,
         scale: CGFloat(filter.pointPixelScale), sharpness: sharpness, codec: codec)
     configuration.width = size.width
     configuration.height = size.height
-    if !isFullScreen { configuration.sourceRect = source }
+    if !isFullScreen { configuration.sourceRect = medium == .audio ? source : area }
     configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(frameRate))
     configuration.showsCursor = showsCursor
     // 第 0 批实测：不设时 P3 屏色相明显偏；设 sRGB 色相对，中间调仍偏亮约 4%（itur_709 更差）
@@ -1090,7 +1093,7 @@ final class ScreenRecorder: NSObject {
     let feed = delegate.feed
     finishDeadline?.cancel()
     finishDeadline = Task {
-      try? await Task.sleep(for: wait)
+      try? await Task.sleep(for: wait, clock: .suspending)
       // 取消了也会马上醒（try? 吞了取消）：别把取消当成超时投出去（暂停时这一段写完就取消它）
       guard !Task.isCancelled else { return }
       feed.yield(.finishTimedOut)
@@ -2048,6 +2051,20 @@ final class ScreenRecorder: NSObject {
     }
     let even = { (value: CGFloat) in max(2, Int(value.rounded()) / 2 * 2) }
     return (even(width), even(height))
+  }
+
+  /// 录的那一块的右边、下边裁到输出像素的偶数（左上角不动）：输出只能是偶数，源多出来的那一个像素会让整个画面重新采样、
+  /// 字边发虚（对标排查 recording-A3）
+  nonisolated static func evenSource(_ source: CGRect, scale: CGFloat, sharpness: Sharpness)
+    -> CGRect
+  {
+    let scale = sharpness == .standard ? 1 : scale
+    let even = { (points: CGFloat) -> CGFloat in
+      let pixels = (points * scale).rounded()
+      return pixels > 2 && Int(pixels) % 2 == 1 ? (pixels - 1) / scale : points
+    }
+    return CGRect(
+      x: source.minX, y: source.minY, width: even(source.width), height: even(source.height))
   }
 
   /// 只录声音时录的那一小块（点，AppKit 全局坐标）：那块屏左上角 64 × 64（sourceRect 是屏内的 (0, 0, 64, 64)）

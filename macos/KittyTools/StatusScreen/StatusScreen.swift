@@ -18,7 +18,7 @@ import AppKit
 import Observation
 
 @Observable final class StatusScreen {
-  enum ExitReason: Equatable { case held, autoEnd, unlocked, quit }
+  enum ExitReason: Equatable { case held, autoEnd, unlocked, revoked, quit }
 
   // MARK: 给画面读的
 
@@ -226,6 +226,11 @@ import Observation
     autoEndMinutes > 0 ? max(0, autoEndMinutes * 60 - elapsed) : elapsed
   }
 
+  /// 定了自动结束的、按墙上的时间到点了没有：睡着时定时器不走，醒来那一下和每秒那一下都看它（对标排查 plugins-A1）
+  static func isOver(elapsed: Int, autoEndMinutes: Int) -> Bool {
+    autoEndMinutes > 0 && elapsed >= autoEndMinutes * 60
+  }
+
   /// 画面上那行小字（started 是格式化好的时间）：「14:02 开始 · 已 1 小时 23 分 05 秒」；
   /// 定了自动结束的倒数：「14:02 开始 · 还剩 4 分 32 秒」
   static func footer(started: String, seconds: Int, autoEndMinutes: Int = 0) -> String {
@@ -248,6 +253,7 @@ import Observation
   static func summary(_ reason: ExitReason, seconds: Int, touches: Int, autoEndMinutes: Int)
     -> String
   {
+    if reason == .revoked { return String(localized: "「辅助功能」授权被关掉了，键盘鼠标拦不住") }
     let duration = span(reason == .autoEnd ? autoEndMinutes * 60 : seconds)
     let lasted =
       reason == .autoEnd
@@ -478,7 +484,11 @@ import Observation
       let end = startedAt + TimeInterval(preset.autoEndMinutes * 60)
       autoEndTimer = schedule(
         Timer(fire: end, interval: 0, repeats: false) { [weak self] _ in
-          MainActor.assumeIsolated { self?.exit(.autoEnd) }
+          MainActor.assumeIsolated {
+            guard let self else { return }
+            // 锁着屏到点：结束留给解锁（锁着时结束，「状态屏已结束」没人看到），但别再拦着电脑睡觉
+            if self.isLocked { self.setActivity(.normal) } else { self.exit(.autoEnd) }
+          }
         })
     }
     scheduleIdlePeek()
@@ -790,11 +800,32 @@ import Observation
   /// （系统停用它的通知万一没来）。定时器到点可能早到一丝，四舍五入到整秒
   private func tick() {
     let seconds = Int(Date.now.timeIntervalSince(startedAt).rounded())
+    if let preset, Self.isOver(elapsed: seconds, autoEndMinutes: preset.autoEndMinutes) {
+      return exit(.autoEnd)
+    }
     let minuteChanged = seconds / 60 != elapsed / 60
     elapsed = seconds
     guard minuteChanged else { return }
     drift = Self.drift(minute: seconds / 60)
     block?.ensureEnabled()
+  }
+
+  /// 电脑醒了：睡过了点就结束。醒来是锁着的不管（锁屏那条通知可能还没到），解锁就结束
+  fileprivate func woke() {
+    guard isActive, !isLocked, !InputBlock.isSessionAway else { return }
+    tick()
+  }
+
+  /// 系统设置里改了辅助功能的名单：这一刻读授权可能还是旧的，隔一秒看一次、看三次。被关掉了马上退出、当场作废拦截——系统不要
+  /// 它交回的事件了，键盘鼠标可能整个没反应（对标排查 plugins-B1；能吞事件的拦截都听这个通知，原来只有状态屏没听）
+  fileprivate func accessibilityChanged() {
+    Task {
+      for _ in 0..<3 {
+        try? await Task.sleep(for: .seconds(1))
+        guard isActive else { return }
+        if !Permissions.isAccessibilityTrusted { return exit(.revoked) }
+      }
+    }
   }
 
   private func schedule(_ timer: Timer) -> Timer {
@@ -818,7 +849,8 @@ import Observation
     // 解锁就结束了，不用再排
     peekTimer?.invalidate()
     peekTimer = nil
-    // 每秒那一下（小字的时间、防残影挪位）也停：面板收掉了、看不见，解锁就退出（2026-12-09 设置焕新 5b E4）
+    // 每秒那一下（小字的时间、防残影挪位）也停：面板收掉了、看不见，解锁就退出（2026-12-09 设置焕新 5b E4）。
+    // 到点自动结束的那个留着：锁着时到点只放掉防睡眠，结束留给解锁
     tickTimer?.invalidate()
     tickTimer = nil
     closePrompt()
@@ -872,7 +904,7 @@ import Observation
     // 按着的键（按住退出的 esc / 左键）还没松：拦截留到松开，最多 lingerLimit 秒；App 要退出、没有键按着就当场作废
     // 鼠标没拦着时用鼠标按住胶囊退出的：面板收掉了、拦截又不收鼠标，那一下松开谁都收不到，不等它
     if preset.stopsPointer == false { _ = hold.handle(.leftUp, at: .now) }
-    if reason == .quit || !hold.isAnythingDown(at: .now) {
+    if reason == .quit || reason == .revoked || !hold.isAnythingDown(at: .now) {
       endLinger()
     } else {
       lingerTimer = schedule(
@@ -886,7 +918,7 @@ import Observation
       reason, seconds: seconds, touches: touches, autoEndMinutes: preset.autoEndMinutes)
     island?.show(
       "状态屏已结束", detail: "\(summary)",
-      tone: .info, symbol: HotKeyAction.statusScreen.symbol)
+      tone: reason == .revoked ? .warning : .info, symbol: HotKeyAction.statusScreen.symbol)
   }
 
   /// 作废拦截（退出后等到按键松开、等满了、App 退出、又要进入时）
@@ -898,8 +930,9 @@ import Observation
   }
 }
 
-/// 锁屏 / 解锁 / 屏幕参数变化的通知接收者（selector 形式，同 HotKeyCenter 的 MenuTracking：@objc 方法按默认的 MainActor 隔离）。
-/// 锁屏那两条是分布式通知：本 App 从不激活，AppKit 会把不要求立即送达的分布式通知攒着，所以注册成 deliverImmediately
+/// 锁屏 / 解锁 / 醒来 / 改了辅助功能授权 / 屏幕参数变化的通知接收者（selector 形式，同 HotKeyCenter 的 MenuTracking：@objc 方法
+/// 按默认的 MainActor 隔离）。锁屏、授权那几条是分布式通知：本 App 从不激活，AppKit 会把不要求立即送达的分布式通知攒着，
+/// 所以注册成 deliverImmediately
 private final class Watcher: NSObject {
   weak var screen: StatusScreen?
 
@@ -913,7 +946,12 @@ private final class Watcher: NSObject {
     distributed.addObserver(
       self, selector: #selector(unlocked), name: .init("com.apple.screenIsUnlocked"), object: nil,
       suspensionBehavior: .deliverImmediately)
+    distributed.addObserver(
+      self, selector: #selector(accessibilityChanged), name: .init("com.apple.accessibility.api"),
+      object: nil, suspensionBehavior: .deliverImmediately)
     let workspace = NSWorkspace.shared.notificationCenter
+    workspace.addObserver(
+      self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
     workspace.addObserver(
       self, selector: #selector(locked), name: NSWorkspace.sessionDidResignActiveNotification,
       object: nil)
@@ -933,5 +971,7 @@ private final class Watcher: NSObject {
 
   @objc private func locked(_ note: Notification) { screen?.locked() }
   @objc private func unlocked(_ note: Notification) { screen?.unlocked() }
+  @objc private func woke(_ note: Notification) { screen?.woke() }
+  @objc private func accessibilityChanged(_ note: Notification) { screen?.accessibilityChanged() }
   @objc private func screensChanged(_ note: Notification) { screen?.arrangePanels() }
 }

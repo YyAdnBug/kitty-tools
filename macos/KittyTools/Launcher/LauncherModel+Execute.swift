@@ -7,12 +7,23 @@ import UniformTypeIdentifiers
 extension LauncherModel {
   // MARK: 执行
 
+  /// 眼前的第一条还是上一个词的文件：新的还没查到（对标排查 scripts-A9）。自己挪过选中的是看着它按的，不算
+  func isStaleFile(_ item: LauncherItem) -> Bool {
+    fileRequest != nil && listedFileRequest != fileRequest && !userMovedSelection
+      && item.id == results.first?.id
+  }
+
   func execute(_ item: LauncherItem) {
     // 日志可记：只有字数和第几条
     Log.launcher.info(
       "执行：\(item.kind) · 第 \(selection + 1) / \(results.count) 条 · 搜了 \(query.count) 个字\(commandRequest != nil ? " · 带命令" : "")"
     )
     if pathPending { return NSSound.beep() }
+    // 先记下这一下，查到了执行第一条（同列表脚本）
+    if isStaleFile(item) {
+      runsWhenListed = true
+      return
+    }
     if let request = commandRequest, [.app, .path, .process].contains(item.kind) {
       return runTarget(item, rowVerb(item, in: request))
     }
@@ -52,6 +63,11 @@ extension LauncherModel {
     case .prompt where item.target == Self.safariAccessTarget:
       close()
       Permissions.Kind.fullDiskAccess.openSettings()
+      // 27.3 起系统不再支持直接跳到那一页（os27-A3）：在岛上写明去哪、怎么加
+      island?.show(
+        "允许读取 Safari 书签",
+        detail: "系统设置 › \(Permissions.privacyPane) › 完全磁盘访问权限，点 +，选中 Kitty Tools",
+        tone: .info)
     case .prompt where item.target == FileSearch.spotlightTarget:
       close()
       NSWorkspace.shared.open(FileSearch.spotlightSettings)
@@ -466,18 +482,20 @@ extension LauncherModel {
     }
     // port 列的程序坞 App：目标是「PID:端口」，包路径在 process 里
     let path = item.process?.app?.path ?? item.target
+    // 同一个 App 开着几份时只动这一行的那一份
+    let pid = item.pid ?? item.process?.pid
     let action: SystemControl.Action
     if verb == .kill {
       guard let process = item.process else { return }
       action = .signal(pid: process.pid, name: process.name, force: force)
     } else if force {
-      action = .forceQuit(path)
+      action = .forceQuit(path, pid: pid)
     } else {
       action =
         switch verb {
         case .eject: .eject(item.target)
-        case .hide: .hide(item.target)
-        default: .quit(path)
+        case .hide: .hide(item.target, pid: pid)
+        default: .quit(path, pid: pid)
         }
     }
     close()

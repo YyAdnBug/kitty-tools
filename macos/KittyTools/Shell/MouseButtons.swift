@@ -427,20 +427,20 @@ nonisolated final class MouseShared: NSObject, Sendable {
 
   // MARK: 拦截线程上
 
-  /// 收哪些：中键、侧键的按下、拖动、抬起（单测锁住：没有左右键、指针移动、滚轮）
-  nonisolated static let types: [CGEventType] = [
-    .otherMouseDown, .otherMouseDragged, .otherMouseUp,
-  ]
+  /// 收哪些：中键、侧键的按下、抬起（单测锁住：没有左右键、指针移动、滚轮）
+  nonisolated static let mask =
+    CGEventMask(1) << CGEventMask(CGEventType.otherMouseDown.rawValue)
+    | CGEventMask(1) << CGEventMask(CGEventType.otherMouseUp.rawValue)
+  /// 拖动另放一个拦截，吞着某一颗时才开：一直开着的话，在建模、绘图软件里按着中键拖每一下都要等这条线程回话（对标排查 input-A2）
+  nonisolated static let dragMask =
+    CGEventMask(1) << CGEventMask(CGEventType.otherMouseDragged.rawValue)
 
-  nonisolated static var mask: CGEventMask {
-    types.reduce(CGEventMask(0)) { $0 | CGEventMask(1) << CGEventMask($1.rawValue) }
-  }
-
-  /// 只在拦截线程上用的：端口（被系统停掉时要拿它重新打开）、投回主线程的回调
+  /// 只在拦截线程上用的：两个端口（被系统停掉时要拿它重新打开）、投回主线程的回调
   nonisolated private final class Box {
     let shared: MouseShared
     let report: @Sendable (MouseButton) -> Void
     var port: CFMachPort?
+    var dragPort: CFMachPort?
 
     init(shared: MouseShared, report: @escaping @Sendable (MouseButton) -> Void) {
       self.shared = shared
@@ -453,8 +453,8 @@ nonisolated final class MouseShared: NSObject, Sendable {
     shared: MouseShared, report: @escaping @Sendable (MouseButton) -> Void
   ) -> Bool {
     let box = Box(shared: shared, report: report)
-    guard
-      let port = CGEvent.tapCreate(
+    let create = { (mask: CGEventMask) in
+      CGEvent.tapCreate(
         tap: .cgAnnotatedSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
         eventsOfInterest: mask,
         callback: { _, type, event, refcon in
@@ -464,17 +464,29 @@ nonisolated final class MouseShared: NSObject, Sendable {
           let swallow = autoreleasepool { MouseButtons.handle(box, type, event) }
           return swallow ? nil : Unmanaged.passUnretained(event)
         }, userInfo: Unmanaged.passUnretained(box).toOpaque())
-    else { return false }
+    }
+    guard let port = create(mask) else { return false }
+    guard let dragPort = create(dragMask) else {
+      CFMachPortInvalidate(port)
+      return false
+    }
     box.port = port
-    CFRunLoopAddSource(
-      CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
+    box.dragPort = dragPort
+    // 重建时上一条线程可能正吞着一颗：拖动那个照它开关
+    CGEvent.tapEnable(tap: dragPort, enable: shared.capture.withLock { !$0.held.isEmpty })
+    for port in [port, dragPort] {
+      CFRunLoopAddSource(
+        CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
+    }
     CGEvent.tapEnable(tap: port, enable: true)
     // 一直转到 stop（cancel + 排一个 wake 把这一轮转停）。端口失效了（.finished：没有源了）就退出，不空转
     while !Thread.current.isCancelled {
       if CFRunLoopRunInMode(.defaultMode, 3600, false) == .finished { break }
     }
-    CGEvent.tapEnable(tap: port, enable: false)
-    CFMachPortInvalidate(port)
+    for port in [port, dragPort] {
+      CGEvent.tapEnable(tap: port, enable: false)
+      CFMachPortInvalidate(port)
+    }
     withExtendedLifetime(box) {}
     return Thread.current.isCancelled
   }
@@ -487,6 +499,7 @@ nonisolated final class MouseShared: NSObject, Sendable {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
       // 先判这个（这时 event 里是什么没有保证），当场重新打开。吞着的那几颗不清：抬起来了照样吞（不给 App 一个没头的抬起）
       if let port = box.port { CGEvent.tapEnable(tap: port, enable: true) }
+      settleDrag(box)
       return false
     case .otherMouseDown: phase = .down
     case .otherMouseDragged: phase = .drag
@@ -507,6 +520,14 @@ nonisolated final class MouseShared: NSObject, Sendable {
       $0.event(phase, button: number, takes: pressed != nil)
     }
     if swallow, let pressed { box.report(pressed) }
+    if phase != .drag { settleDrag(box) }
     return swallow
+  }
+
+  /// 拖动那个拦截：吞着哪一颗就开着，都抬起来了关上（按下、抬起时调，不在它自己的回调里关）
+  nonisolated private static func settleDrag(_ box: Box) {
+    guard let port = box.dragPort else { return }
+    let wanted = box.shared.capture.withLock { !$0.held.isEmpty }
+    if CGEvent.tapIsEnabled(tap: port) != wanted { CGEvent.tapEnable(tap: port, enable: wanted) }
   }
 }

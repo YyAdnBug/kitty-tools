@@ -333,6 +333,19 @@ struct LauncherTests {
     // 中文输入法打出来的（体检 B32）：全角括号 / 数字、× ÷、千分位逗号；算式那一栏照常是原文
     #expect(value("（1+2）×3") == 9)
     #expect(value("1,299*3") == 3897)
+    // 逗号当小数点的地区（对标排查 launcher-A4）；单独的点照旧是小数点
+    let german = { (text: String) in Calculator.normalize(text, decimalComma: true) }
+    #expect(german("1,5*2") == "1.5*2" && german("1.234,5+1") == "1234.5+1")
+    #expect(german("3.14*2") == "3.14*2" && german("1.500*2") == "1.500*2")
+    #expect(german("1,234,567+1") == "1234567+1" && german("1,299.5*2") == "1299.5*2")
+    #expect(german("1.2,5+1") == "1.2.5+1")  // 不成数：算不出，不给错的
+    #expect(Calculator.normalize("1,299*2", decimalComma: false) == "1299*2")
+    // 同一个字的两种写法（对标排查 launcher-A5）
+    for word in ["캘린더", "が"] {
+      let apart = word.decomposedStringWithCanonicalMapping
+      #expect(LauncherMatch.fold(apart).utf8.elementsEqual(LauncherMatch.fold(word).utf8))
+      #expect(Search.fold(apart) == Search.fold(word))
+    }
     #expect(value("１＋２") == 3)
     #expect(value("9÷3") == 3)
     #expect(Calculator.item(for: "（1+2）×3")?.target == "（1+2）×3")
