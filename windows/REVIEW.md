@@ -8,13 +8,39 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
+## 0.7.0 发布（2026-12-25，Claude 在 Windows 上；用户「没问题就发布0.7.0吧」）
+
+- **发布前补的检查**（都在最终的包上，或只差更新日志日期的那一份上）：
+  - `--update-live=0.6.0` ok（54 173 299 字节、sha256 对得上）；`tools/update-e2e.ps1` 四条全过；`tools/setup-e2e.ps1` 18 项全过。
+  - **0.6.0 真的升到 0.7.0**：0.6.0 正式版在测试档里起，假发布列表指到本地的包，在 设置 › 关于 点「更新并重新打开」→ `update.installed files=167` → 重开成 `0.7.0+20261225.0559`。
+    0.6.0 退出途中记了一条 `crash.recorded xaml COMException`（设置窗已经关了还在改标题，`UpdateNavSelection`），不影响升级；0.7.0 开着设置退出没有这条。
+    新旧交接那一两秒的 `instance.server-failed 0x800700E7` 是老现象，自己会好。注意 `--quit` 按设计不装下好的更新（给安装程序用的），演练要走按钮或托盘退出。
+  - 单测 1878 条全过；x64 `--smoke` 退出 0。
+- **更新日志日期**改成发布这天（`6bd179e4`），所以重打了一次包：两个架构零警告、各 4 个 PRI、内置智谱 key 都在、构建号 `20261225.0559`，产物在 `windows/build/release/0.7.0-6bd179e4/`。
+- **tag** `windows-v0.7.0` → `6bd179e4`（附注 tag，只推了这一个）。
+- **release**：https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.7.0 ，「Kitty Tools for Windows 0.7.0」。先建草稿、传 8 个文件（大小、sha256 逐个对上）、再发布；
+  不是预发布、没标 latest（发布后 `releases/latest` 仍是 `macos-v0.11.0`）。
+
+| 文件 | 字节 | sha256 |
+|---|---|---|
+| KittyTools-0.7.0-windows-x64-setup.exe | 43 459 133 | `b1eea9de44c93f11f62c8e3d0ebed0418e18458b090bda9f2f4a92f3a7572b0f` |
+| KittyTools-0.7.0-windows-x64.zip | 55 679 543 | `670fb8f12f3e7d6cb8ae9cef51431990be416827fc2c1a9a56fe3630bb19d483` |
+| KittyTools-0.7.0-windows-arm64-setup.exe | 42 891 636 | `399f77d9617acd856eb37305a0666e2e73a22fa9cd8c06d6de1fb931205f0cdf` |
+| KittyTools-0.7.0-windows-arm64.zip | 54 251 008 | `37d604ac147a115423dc6db0e75dc209c3bb21a6d52f45e55c43cfd123854579` |
+
+- **更新清单**：预发布 `windows-update` 上的 `windows-update.json` 换成 0.7.0 的，固定地址取回来是新的；两个 zip 的地址 200。
+- **线上真检查**：`--update-live=0.7.0` ok；0.6.0 正式版照常起（两个站一起问）`update.check newer=True version=0.7.0 source=manifest gitcode=False` → 从 GitHub 下完 → `update.installed files=167` → `update.relaunched version=0.7.0`。
+- **还没做**：GitCode 镜像要在 Mac 上跑 `macos/publish-gitcode.sh windows-v0.7.0`（清单要用 Mac 上的私钥签名），**用户 / 审查方做**。那边的清单现在还停在 **0.5.0**（0.6.0 也没搬过去）：
+  0.5.0 的检查是谁先回听谁，GitCode 先回的 0.5.0 收不到新版；打不开 GitHub 的电脑也收不到。
+- **知情照发的**：要真键盘鼠标、两块屏、真账号、真摄像头、讲述人的手测都没走（HANDTEST 3460–4187 里标「没测」的）；ARM64 只编过、没有机器跑；修剪窗口关掉后留一截内存、设置窗反复开关内存仍涨（STATUS）。
+
 ## PLAN-v47（跟上 mac 0.12.0，做成 0.7.0）核验总顺序（2026-12-24，审查方）
 
 ### Windows 上的核验结果（2026-12-24 至 25）
 
 **编译、单测、AOT**：Debug x64 0 错 0 警告；单测 **1878 条全过**（比交过来的多一条：Windows 自己加的译文字号那条）；Release AOT x64 / ARM64 零 trim / AOT 警告（都在 `0d5a6d94`，程序代码的最后一个提交）。标「期望值照 mac」的断言一条没改；`f6010f97` 改过一条单测**怎么查**（同步键少写了 `pref:` 前缀），断言没动。
 
-**打包**：`build-release.ps1` 在 `0d5a6d94` 上跑完，产物在 `windows/build/release/0.7.0-0d5a6d94/`，构建号 `20261225.0046`；x64 zip sha256 `4b63189ff037…`、安装包 `c5eafe86f56f…`，arm64 `ebcce1e1aeef…`、`2aeaea9f2c5f…`；`.sha256` 都对得上，两个架构各 4 个 PRI、内置智谱 key 都在，解出来的 x64 `--smoke` 退出 0。安装程序编出来了，**没装过**（`setup-e2e.ps1` 没跑）；ARM64 只编过、没有机器跑；`--update-live` 没跑。`0.7.0/` 是 10-26 的旧产物，没动；`0.7.0-4e97dbaf/`、`0.7.0-37526ae8/`、`0.7.0-b92e7df4/` 是少了后面几处修改的，别发。**没发布、没打 tag**。
+**打包**：`build-release.ps1` 在 `0d5a6d94` 上跑完，产物在 `windows/build/release/0.7.0-0d5a6d94/`，构建号 `20261225.0046`；x64 zip sha256 `4b63189ff037…`、安装包 `c5eafe86f56f…`，arm64 `ebcce1e1aeef…`、`2aeaea9f2c5f…`；`.sha256` 都对得上，两个架构各 4 个 PRI、内置智谱 key 都在，解出来的 x64 `--smoke` 退出 0。ARM64 只编过、没有机器跑。`0.7.0/` 是 10-26 的旧产物，没动；`0.7.0-4e97dbaf/`、`0.7.0-37526ae8/`、`0.7.0-b92e7df4/` 是少了后面几处修改的。发布的是之后重打的 `0.7.0-6bd179e4/`，见上面「0.7.0 发布」。
 
 **内存**（发布版 x64，和 0.6.0 同一天、同一台机器、同一个探针）：在 `b92e7df4` 的代码上重量过，没有一项比 0.6.0 多 5 MB（多得最多的是截图第二次 91.8 对 88.1；只有托盘 54.7 对 52.6），设置开五次之后的几项比 0.6.0 少。逐项在 `STATUS.md` §2。设置窗单独说，见下面第 4 条第 4 项。
 
