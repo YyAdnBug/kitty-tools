@@ -389,6 +389,7 @@ defaults delete com.yy.kitty-tools.native.dev folderAccessRequested
 | `mac-clipboard` | 技能 | 已有（M3） | `Clipboard/**`、`Storage/Database.swift`、`Storage/Backup.swift`（每日备份、打不开时的恢复）、`Notes/NotesBackup.swift`（便签库平行的那一份，2026-10-12） |
 | `mac-translate` | 技能 | 已有（M4） | `Translate/**` |
 | `mac-whisker` | 技能 | 已有（2026-09-25；2026-10-03 拆成核心 + 5 个界面文件，2026-10-10 加状态屏一个，2026-10-12 加便签一个，2026-10-18 加启动台一个，2026-10-23 加程序坞预览一个，2026-11-04 加提醒一个） | 任何界面、动效、图标改动：先读核心 `rule.md`（三种皮肤、刻度、七条弹簧曲线、五个招牌时刻、无障碍、验收），再读那个界面的文件（`launcher` / `clipboard` / `translate` / `capture` / `settings` / `status-screen` / `notes` / `launchpad` / `dock-preview` / `reminders`.md）；**用户要求以后都按它执行**；提醒的执行层、面板规矩在 mac-overlay-panel §1（全屏面板）和 PLAN §10「提醒」 |
+| `mac-oss-check` | 技能 | 已有（2026-12-24） | 加功能、改行为、修 bug 的动手前和做完后：查同类高星开源项目里用户报过的 bug、要过的功能和修法，对照自己的改动；有项目表、搜索脚本 `issues.sh` 和查清的坑 `pitfalls.md` |
 
 - 规则正文都在 `.claude/`：常驻的 `mac-native` 是 `.claude/rules/mac-native.md`（Claude 每次会话自动加载，`CLAUDE.md` 不用再导入）；其余每个规则一个技能目录 `.claude/skills/mac-<name>/`，`SKILL.md` 只写触发描述和红线速查，正文在同目录 `rule.md`；mac-whisker 按界面拆出的 `<界面>.md` 也在它的技能目录里。2026-11-04 起不再用 Cursor，原来的 `.cursor/rules/mac-*.mdc` 原样搬到这里（`mac-<name>.mdc` → `mac-<name>/rule.md`，`mac-whisker-<界面>.mdc` → `mac-whisker/<界面>.md`，去掉了 Cursor 的文件头），归档文档里的旧路径照这个找。
 - 动手前先读对应技能的 `rule.md` 全文。没有对应技能的地方按 `mac-native.md` 和 `mac-whisker` 执行，文件归属看 PLAN §4。
