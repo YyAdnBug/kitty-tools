@@ -605,7 +605,7 @@ struct ShortcutsSheet: View {
       // 不设默认键，没设时那一行写「未设置」
       Group(
         title: "钉图", symbol: HotKeyAction.pinClipboard.symbol, color: Style.Family.screenshot,
-        globals: [.pinClipboard],
+        globals: [.pinClipboard, .pinsToggle, .pinsClose],
         entries: [
           Entry("⌘C", text: "拷贝"),
           Entry("O", text: "识字并拷贝（翻译在右键菜单里）"),

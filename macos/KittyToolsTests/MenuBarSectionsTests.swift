@@ -614,29 +614,30 @@ struct MenuBarSectionsTests {
   }
 
   /// 27 上答「没有图标」的：画着一格的（收进「«」）、菜单栏没露着、正被收着的照上一次的留着；菜单栏露着却没画它的才是真没了；
-  /// 没见过、却画着一格的补一条
+  /// 没见过、却画着一格的补一条；收着时才打开、从没露过面的照名单补一条，还不知道它在哪
   @Test func recoversIconsThatOnlyLookGone() {
     func candidate(_ bundle: String, _ pid: pid_t) -> MenuBarItems.Candidate {
       .init(bundleID: bundle, name: bundle, pid: pid, path: "/Applications/\(bundle).app")
     }
     let empty = [
       candidate("folded", 1), candidate("gone", 2), candidate("hidden", 3), candidate("new", 4),
-      candidate("none", 5), candidate("com.apple.MenuBarAgent", 6),
+      candidate("none", 5), candidate("com.apple.MenuBarAgent", 6), candidate("parked", 7),
     ]
     let frame = CGRect(x: 900, y: 0, width: 40, height: 30)
     let drawn = [1, 4, 6].map { MenuBarItems.Drawn(pid: $0, frame: frame, system: false) }
     func recover(barShown: Bool) -> (found: [MenuBarItems.App], silent: Set<pid_t>) {
       MenuBarItems.recover(
         empty, known: [1, 2, 3], drawn: barShown ? drawn : [], barShown: barShown,
-        concealed: { $0 == "hidden" })
+        concealed: { $0 == "hidden" }, parked: { $0.bundleID == "parked" })
     }
     let shown = recover(barShown: true)
     #expect(shown.silent == [1, 3])
-    #expect(shown.found.map(\.bundleID) == ["new"])
-    #expect(shown.found.first?.frames == [frame])
+    #expect(shown.found.map(\.bundleID) == ["new", "parked"])
+    #expect(shown.found.map(\.frames) == [[frame], []])
+    #expect(shown.found.map(\.count) == [1, 1])
     let away = recover(barShown: false)
     #expect(away.silent == [1, 2, 3])
-    #expect(away.found.isEmpty)
+    #expect(away.found.map(\.bundleID) == ["parked"])
   }
 
   /// 26 起两种按法都试过还停在原处就不再试；挪动过的、读不到框的、头两趟照旧重来
@@ -1585,6 +1586,36 @@ struct MenuBarSectionsTests {
   @Test func rehideChoices() {
     #expect(MenuBarSections.rehideChoices.contains(0))
     #expect(MenuBarSections.rehideChoices.contains(10))
+    // 每一档有自己的名字（「点别处时」存成 -1，不能写成「-1 秒」）
+    let titles = MenuBarSections.rehideChoices.map(MenuBarTidyTab.rehideTitle)
+    #expect(Set(titles).count == titles.count)
+    #expect(!titles.contains { $0.contains("-") })
+  }
+
+  /// 15–26：重开后只有跑到左边去的才挪回原来那段；没记过、没量到、往右的都不动
+  @Test func strayedOnlyMovesBackRight() {
+    typealias S = MenuBarSections
+    #expect(S.strayed(was: .shown, now: .hidden) == .shown)
+    #expect(S.strayed(was: .shown, now: .alwaysHidden) == .shown)
+    #expect(S.strayed(was: .hidden, now: .alwaysHidden) == .hidden)
+    #expect(S.strayed(was: .hidden, now: .shown) == nil)
+    #expect(S.strayed(was: .hidden, now: .hidden) == nil)
+    #expect(S.strayed(was: nil, now: .alwaysHidden) == nil)
+    #expect(S.strayed(was: .shown, now: nil) == nil)
+  }
+
+  /// 27：被系统收进「«」的都报「«」的框，叠在一起的才算；挨着的、别的屏上的不算
+  @Test func overflowedIconsShareTheIndicatorFrame() {
+    let strip = CGRect(x: 0, y: 0, width: 1000, height: 24)
+    let more = CGRect(x: 600, y: 0, width: 20, height: 24)
+    let drawn: [(pid: Int32, frame: CGRect)] = [
+      (1, more), (2, more), (3, more),
+      (4, CGRect(x: 620, y: 0, width: 30, height: 24)),
+      (5, CGRect(x: 649, y: 0, width: 30, height: 24)),
+      (6, more.offsetBy(dx: 1000, dy: 0)), (7, more.offsetBy(dx: 1000, dy: 0)),
+    ]
+    #expect(MenuBarSections.overflowed(in: drawn, strip: strip) == [1, 2, 3])
+    #expect(MenuBarSections.overflowed(in: Array(drawn[3...]), strip: strip).isEmpty)
   }
 
   // MARK: - 面板点开一个图标（2026-12-12）

@@ -1,6 +1,6 @@
 // 主界面（2026-10-29 拍板「全部按推荐」，拍板页 macos/build/research/home-panel-2026-10-29/decisions.html）：一眼看到全部功能、
 // 点一下就用的那块面板。分节和快捷键页同一份——HotKeyAction.sections 分节、同名同序（关着的功能不出现），每节末尾接上那一节
-// 的 MenuExtra 里是动作的（有钉图时的两项）；有关着的功能时最下面一行「N 个功能关着 · 管理…」；别的 App 开着安全输入、
+// 的 MenuExtra 里是动作的（排着粘贴队列时的「停止粘贴队列」）；有关着的功能时最下面一行「N 个功能关着 · 管理…」；别的 App 开着安全输入、
 // 只带 ⌥ 的快捷键收不到时（issue #27，HotKeyCenter.secureInputBlock）再上面一行橙字说是哪个 App；底栏左边有新版本
 // 时是「更新到 x」（UpdateBarHint），右边「设置 ⌘,」「退出 ⌘Q」。一格 = 30 pt 家族色块 + 名字 + 一行小字快捷键，一行 5 格；
 // 功能各一节（只剩一格的不画标题、连着的并成一行），添加了的插件全收进最后一节「插件」（同设置侧栏的分组，2026-11-13）。
@@ -66,6 +66,15 @@ enum Home {
     /// 格子里写的名字放不下全称时的短说法（Home.shortTitle）；悬停提示、读屏照旧用 title
     var shortTitle: String? = nil
 
+    /// 右键里有没有「从主界面隐藏」
+    var canHide: Bool {
+      switch target {
+      case .action(let action): !Home.fixed.contains(action)
+      case .command: true
+      case .extra: false
+      }
+    }
+
     /// 格子里写的名字
     var label: String { shortTitle ?? title }
 
@@ -98,6 +107,9 @@ enum Home {
       .menuBarTidyPanel, .menuBarTidyProfile, .menuBarTidyPresent, .pasteNext, .windowSwitcher,
       .windowSwitcherApp,
     ] + HotKeyAction.windowLayoutActions)
+
+  /// 不让藏、不让排的：钉图那两项只在有钉图时才出现（设置里的列表、快捷键页右键「在主界面显示」都不列）
+  static let fixed: Set<HotKeyAction> = [.pinsToggle, .pinsClose]
 
   /// 插件那一节的标题（同设置侧栏那一组的名字）
   static var pluginsTitle: String { String(localized: "插件") }
@@ -212,8 +224,8 @@ enum Home {
       for extra in extras where section.actions.contains(where: { $0 == extra.section }) {
         tiles.append(
           Tile(
-            target: .extra(extra), title: extra.title(pinsHidden: state.pinsHidden == true),
-            symbol: extra.symbol, color: extra.color, key: nil))
+            target: .extra(extra), title: extra.title, symbol: extra.symbol, color: extra.color,
+            key: nil))
       }
       guard !tiles.isEmpty else { continue }
       if section.actions.first?.sectionLead?.isPlugin == true {
@@ -297,7 +309,8 @@ enum Home {
     var groups: [Group] = []
     var plugins: [Tile] = []
     for section in HotKeyAction.visibleSections(enabled: available) {
-      let tiles = section.actions.filter { !unlisted.contains($0) }.map { action in
+      let tiles = section.actions.filter { !unlisted.contains($0) && !fixed.contains($0) }.map {
+        action in
         Tile(
           target: .action(action), title: action.title, symbol: action.symbol,
           color: action.color, key: nil)
@@ -840,11 +853,9 @@ private struct HomeTile: View {
     // 右键（拍板 A1 A2 A8）：只放藏这一格和去设置排，不放「关掉这个功能」——藏 = 少一个入口，关 = 快捷键也停，两件事不挨着。
     // 钉图那两项（有钉图时才出现）不让藏
     .contextMenu {
-      switch tile.target {
-      case .action, .command:
+      if tile.canHide {
         Button("从主界面隐藏") { model.hideTile(tile.id) }
         Divider()
-      case .extra: EmptyView()
       }
       Button("编辑主界面…") { model.editLayout() }
     }

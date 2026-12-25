@@ -651,13 +651,15 @@ enum Prefs {
   nonisolated static let appShortcutsHoldKey = "appShortcutsHoldKey"
   /// 菜单栏收纳（插件，2026-12-09，PLAN §10「菜单栏收纳」）：三段名单（{bundle id: shown / hidden / alwaysHidden} 的 JSON，
   /// MenuBarSections.decode / encode；没写进去的 App 算常显）、新出现的图标归哪段（MenuBarSections.NewApps，默认常显）、
-  /// 展开后几秒收回（MenuBarSections.rehideChoices，0 = 不自动，默认 10）、切换 App 时收回（默认关）、菜单栏上放小箭头（默认开）、
+  /// 展开后几秒收回（MenuBarSections.rehideChoices，-1 = 点别处时，0 = 不自动，默认 10）、切换 App 时收回（默认关）、菜单栏上放小箭头（默认开）、
   /// 麦克风 / 摄像头开始用时展开（默认开）。都跟着导出；名单跟着这台装的 App 和屏幕，先留在本机不同步（SettingsSync.localKeys，
   /// 拍板 D15：跨 Mac 同步默认关、第 6 批做成能勾）
   nonisolated static let menuBarTidySections = "menuBarTidySections"
   nonisolated static let menuBarTidyNewApps = "menuBarTidyNewApps"
   nonisolated static let menuBarTidyRehide = "menuBarTidyRehide"
   nonisolated static let menuBarTidyCollapseOnSwitch = "menuBarTidyCollapseOnSwitch"
+  /// 接着外接屏时不收起（2026-12-24，默认关；跟着导出，留在本机不同步：跟着这台接的屏）
+  nonisolated static let menuBarTidyStaysOpen = "menuBarTidyStaysOpen"
   nonisolated static let menuBarTidyChevron = "menuBarTidyChevron"
   nonisolated static let menuBarTidyCaptureExpands = "menuBarTidyCaptureExpands"
   /// 菜单栏收纳第 3 批：点小箭头做什么（MenuBarSections.Click，默认 auto = 有刘海的屏上开面板）、面板开在哪
@@ -707,6 +709,8 @@ enum Prefs {
   nonisolated static let menuBarTidyIntroduced = "menuBarTidyIntroduced"
   /// 上一次按条件自动挑的配置档（空 = 默认）：重启后还分得清此刻这一套是自动换上的还是用户自己挑的。这台 Mac 自己的，不注册默认值
   nonisolated static let menuBarTidyAutoProfile = "menuBarTidyAutoProfile"
+  /// 15–26：每个图标原来在哪段（{「bundle id#第几个」: 段}），App 重开后跑了位的照它挪回去。这台 Mac 自己的，不注册默认值
+  nonisolated static let menuBarTidyPlaces = "menuBarTidyPlaces"
   /// 设置 › 刘海岛「列出收起的菜单栏图标」（菜单栏收纳插件添加了才有那一排，默认开；跟着导出、同步）
   nonisolated static let islandMenuBarIcons = "islandMenuBarIcons"
   /// 键位映射插件（PR #43）：每把键盘的规则（KeyRemapping.Profile 数组的 JSON，键盘按「厂商:产品:连接方式:序列号」认）。
@@ -1041,6 +1045,7 @@ enum Prefs {
       menuBarTidyNewApps: MenuBarSections.NewApps.shown.rawValue,
       menuBarTidyRehide: 10,
       menuBarTidyCollapseOnSwitch: false,
+      menuBarTidyStaysOpen: false,
       menuBarTidyChevron: true,
       menuBarTidyCaptureExpands: true,
       menuBarTidyClick: MenuBarSections.Click.auto.rawValue,

@@ -264,6 +264,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case menuBarTidyNewApps = "menuBarTidy.newApps"
   case menuBarTidyRehide = "menuBarTidy.rehide"
   case menuBarTidyCollapseOnSwitch = "menuBarTidy.collapseOnSwitch"
+  case menuBarTidyStaysOpen = "menuBarTidy.staysOpen"
   case menuBarTidyChevron = "menuBarTidy.chevron"
   case menuBarTidyCaptureExpands = "menuBarTidy.captureExpands"
   case menuBarTidyReset = "menuBarTidy.reset"
@@ -338,6 +339,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case islandNoticeNetwork = "island.noticeNetwork"
   case islandNoticeLowPower = "island.noticeLowPower"
   // 快捷键、关于
+  case hotkeysPinsClose = "hotkeys.pinsClose"
   case hotkeysShotTools = "hotkeys.shotTools"
   case hotkeysShotOutput = "hotkeys.shotOutput"
   case hotkeysPanels = "hotkeys.panels"
@@ -1654,13 +1656,19 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .menuBarTidyRehide:
       Self.row(
         .menuBarTidy, "展开后自动收回",
-        LocalizedStringResource("search.menuBarTidy.rehide", defaultValue: "自动收回,自动隐藏,秒"),
+        LocalizedStringResource("search.menuBarTidy.rehide", defaultValue: "自动收回,自动隐藏,秒,点别处"),
         keys: [Prefs.menuBarTidyRehide])
     case .menuBarTidyCollapseOnSwitch:
       Self.row(
         .menuBarTidy, "切换 App 时收回",
         LocalizedStringResource("search.menuBarTidy.collapseOnSwitch", defaultValue: "切换,收回"),
         keys: [Prefs.menuBarTidyCollapseOnSwitch], place: .advanced)
+    case .menuBarTidyStaysOpen:
+      Self.row(
+        .menuBarTidy, "接着外接屏时不收起",
+        LocalizedStringResource(
+          "search.menuBarTidy.staysOpen", defaultValue: "外接屏,显示器,一直露着,不收起"),
+        keys: [Prefs.menuBarTidyStaysOpen], place: .advanced)
     case .menuBarTidyChevron:
       Self.row(
         .menuBarTidy, "在 Kitty 图标左边显示小箭头",
@@ -1958,6 +1966,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .island, "低电量模式打开、关掉",
         LocalizedStringResource("search.island.noticeLowPower", defaultValue: "低电量模式"),
         keys: [Prefs.islandNoticeLowPower], place: .subpage(.islandNotices))
+    case .hotkeysPinsClose:
+      Self.row(
+        .hotkeys, HotKeyAction.pinsClose.titleResource,
+        LocalizedStringResource(
+          "search.hotkeys.pinsClose",
+          defaultValue: "取消钉图,取消全部钉图,取消所有钉图,关闭钉图,关闭所有钉图,一键关闭钉图,一键取消钉图,隐藏钉图,显示钉图"))
     case .hotkeysShotTools:
       Self.row(
         .hotkeys, "截图时：标注工具",
@@ -2060,7 +2074,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .generalClipboardAccess:
       if #available(macOS 15.4, *) { true } else { false }
     case .notesDeckDisplay: NSScreen.screens.count > 1
-    case .hotkeysShotTools, .hotkeysShotOutput: Feature.screenshot.isOn
+    case .hotkeysPinsClose, .hotkeysShotTools, .hotkeysShotOutput: Feature.screenshot.isOn
     // 菜单栏收纳：15–26 上图标归哪段看它在哪条线左边，没有「新出现的图标」；分隔线不藏麦克风提示（第 2 批）
     case .menuBarTidyNewApps, .menuBarTidyCaptureExpands, .menuBarTidySystemRelease,
       .menuBarTidyProfiles, .menuBarTidyEngine:

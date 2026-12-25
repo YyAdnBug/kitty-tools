@@ -101,7 +101,7 @@ struct PasteQueueTests {
     #expect(!paste(target: own))
   }
 
-  /// 菜单栏右下角同时只露一个：小锁 > 状态屏 > 粘贴队列 > 暂停
+  /// 菜单栏右下角同时只露一个：小锁 > 状态屏 > 演示模式 > 粘贴队列 > 暂停
   @Test func cornerBadgePriority() {
     #expect(StatusItem.corner(lock: false, statusScreen: false, queue: false, paused: false) == nil)
     #expect(
@@ -112,14 +112,18 @@ struct PasteQueueTests {
       StatusItem.corner(lock: false, statusScreen: true, queue: true, paused: true) == .statusScreen
     )
     #expect(StatusItem.corner(lock: true, statusScreen: true, queue: true, paused: true) == .lock)
+    #expect(
+      StatusItem.corner(
+        lock: false, statusScreen: false, presenting: true, queue: true, paused: true)
+        == .presenting)
   }
 
   /// 「粘贴下一条」归剪贴板、不设默认键、追加在枚举末尾（注册 id 是下标；2026-12-14 窗口切换器的两项又接在它后面），快捷键页
   /// 紧跟剪贴板；菜单栏、启动器只在排着时列，主界面不摆
   @Test func pasteNextAction() throws {
-    // 2026-12-19 窗口布局的十九个又接在最后
+    // 2026-12-19 窗口布局的十九个、2026-12-24 钉图的两项又接在最后
     #expect(
-      HotKeyAction.allCases.dropLast(HotKeyAction.windowLayoutActions.count).suffix(3).first
+      HotKeyAction.allCases.dropLast(HotKeyAction.windowLayoutActions.count + 2).suffix(3).first
         == .pasteNext)
     #expect(
       HotKeyAction.pasteNext.feature == .clipboard && HotKeyAction.pasteNext.defaultHotKey == nil)

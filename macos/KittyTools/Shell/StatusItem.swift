@@ -11,7 +11,7 @@
 // 减弱动态效果时都不动。刘海岛出「进行中」就呼吸、出「成功」就弹（Island.onToneChange），截图飞行卡片落地也弹。
 // 菜单每次打开前重建（快捷键、钉图状态会变），用 sectionHeader 分 剪贴板与启动器 / 翻译 / 截图与录制 三节（N15，AppDelegate 按
 // HotKeyAction.sections 填，和快捷键页同名同序），菜单项左侧是家族色符号，没设快捷键的右边留空。
-// 不对应全局热键的项（暂停记录、复制即译、钉图、设置、关于、检查更新、退出）是 MenuExtra，启动器的内置动作读同一份。
+// 不对应全局热键的项（暂停记录、复制即译、设置、关于、检查更新、退出）是 MenuExtra，启动器的内置动作读同一份。
 // 图标默认是角色「探头」的剪影（资源 StatusIcon，22 × 16 pt 模板图，由 macos/brand-icons.swift 生成）；设置 › 通用 › 菜单栏可换成
 // 彩色（App 图标的主体 ColorIcon16）或隐藏（第 9 批 M1 M2；2026-12-08 删过单色、只留彩色，没发布，12-12 用户「默认还是灰色，
 // 有的用户不习惯彩色」恢复），偏好一变立刻跟着变。隐藏只是 isVisible = false，动效照常调、看不见而已；
@@ -65,6 +65,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
   private let lockBadge = BadgeDot(.lock)
   private let statusBadge = BadgeDot(.statusScreen)
   private let queueBadge = BadgeDot(.queue)
+  private let presentBadge = BadgeDot(.presenting)
   /// 有新版本（Updater.available 的版本号，AppDelegate 给）：图标右上角出小圆点、悬停提示写版本号；nil = 没有
   var updateVersion: String? {
     didSet { if updateVersion != oldValue { applyBadge() } }
@@ -83,6 +84,10 @@ final class StatusItem: NSObject, NSMenuDelegate {
     didSet { if statusScreenExit != oldValue { applyBadge() } }
   }
   private var statusScreenOn: Bool { statusScreenExit != nil }
+  /// 自己打开了菜单栏收纳的演示模式（截图、投屏时自动开的不算，不然截图里就有它）：右下角小圆点，悬停说一声
+  var presenting = false {
+    didSet { if presenting != oldValue { applyBadge() } }
+  }
   /// 排着粘贴队列（AppDelegate+PasteQueue 设）：「2 / 5」写进悬停提示、剩几条（含剪贴板里这一条）画在角标上；nil = 没在排队
   var pasteQueue: (position: String, remaining: Int)? {
     didSet {
@@ -322,6 +327,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
       pasteQueue.map { String(localized: "粘贴队列 \($0.position)") },
       clipboardPaused ? String(localized: "已暂停记录剪贴板") : nil,
       statusScreenExit,
+      presenting ? String(localized: "演示模式开着") : nil,
       arrow.map {
         $0.collapsed
           ? String(localized: "‹ 显示收起的图标（⌥ 点：查看始终隐藏的图标）") : String(localized: "› 收起菜单栏图标")
@@ -331,13 +337,14 @@ final class StatusItem: NSObject, NSMenuDelegate {
     let icon = (style ?? .template).image.size as NSSize?
     let area = iconArea(button)
     let corner = Self.corner(
-      lock: secureInput != nil, statusScreen: statusScreenOn, queue: pasteQueue != nil,
-      paused: clipboardPaused)
+      lock: secureInput != nil, statusScreen: statusScreenOn, presenting: presenting,
+      queue: pasteQueue != nil, paused: clipboardPaused)
     for (view, shown, frame) in [
       (badge, updateVersion != nil, Self.badgeFrame),
       (pauseBadge, corner == .paused, Self.pauseFrame),
       (queueBadge, corner == .queue, Self.pauseFrame),
       (statusBadge, corner == .statusScreen, Self.pauseFrame),
+      (presentBadge, corner == .presenting, Self.pauseFrame),
       (lockBadge, corner == .lock, Self.pauseFrame),
     ] {
       guard shown, let icon else {
@@ -350,8 +357,13 @@ final class StatusItem: NSObject, NSMenuDelegate {
   }
 
   /// 右下角露哪一个（纯函数，单测；先后见文件头）：nil = 都不露
-  static func corner(lock: Bool, statusScreen: Bool, queue: Bool, paused: Bool) -> BadgeDot.Kind? {
-    lock ? .lock : statusScreen ? .statusScreen : queue ? .queue : paused ? .paused : nil
+  static func corner(
+    lock: Bool, statusScreen: Bool, presenting: Bool = false, queue: Bool, paused: Bool
+  ) -> BadgeDot.Kind? {
+    lock
+      ? .lock
+      : statusScreen
+        ? .statusScreen : presenting ? .presenting : queue ? .queue : paused ? .paused : nil
   }
 
   /// 圆点的位置（纯函数，单测）：直径 6，圆心压在居中的图标的右上角往里 1 pt，不出按钮
@@ -590,6 +602,8 @@ final class BadgeDot: NSView {
     case lock
     /// 在状态屏里：状态屏家族色（棕）底白色举手
     case statusScreen
+    /// 自己打开了演示模式：菜单栏收纳家族色底白色划掉的眼睛
+    case presenting
     /// 排着粘贴队列：剪贴板家族色（蓝）底白色数字，剩几条（第七轮体检 N9）
     case queue
   }
@@ -613,27 +627,30 @@ final class BadgeDot: NSView {
     case .update:
       NSColor(Style.brand).setFill()
       NSBezierPath(ovalIn: bounds).fill()
-    case .lock, .statusScreen:
-      (kind == .lock ? NSColor.systemOrange : NSColor(Style.Family.statusScreen)).setFill()
-      NSBezierPath(ovalIn: bounds).fill()
-      let config = NSImage.SymbolConfiguration(pointSize: bounds.height * 0.55, weight: .bold)
-        .applying(.init(paletteColors: [.white]))
-      guard
-        let lock = NSImage(
-          systemSymbolName: kind == .lock ? "lock.fill" : "hand.raised.fill",
-          accessibilityDescription: nil)?
-          .withSymbolConfiguration(config)
-      else { return }
-      let size = lock.size
-      lock.draw(
-        in: NSRect(
-          x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width,
-          height: size.height))
+    case .lock: drawSymbol("lock.fill", on: .systemOrange)
+    case .statusScreen: drawSymbol("hand.raised.fill", on: NSColor(Style.Family.statusScreen))
+    case .presenting: drawSymbol("eye.slash.fill", on: NSColor(Style.Family.menuBarTidy))
     case .paused:
       drawPause()
     case .queue:
       drawCount()
     }
+  }
+
+  private func drawSymbol(_ name: String, on color: NSColor) {
+    color.setFill()
+    NSBezierPath(ovalIn: bounds).fill()
+    let config = NSImage.SymbolConfiguration(pointSize: bounds.height * 0.55, weight: .bold)
+      .applying(.init(paletteColors: [.white]))
+    guard
+      let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+        .withSymbolConfiguration(config)
+    else { return }
+    let size = symbol.size
+    symbol.draw(
+      in: NSRect(
+        x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width,
+        height: size.height))
   }
 
   /// 剩几条：一位数 7 pt 粗体，两位数缩小到放得进 9 pt 的圆；超过 99 写 99（几乎不会排这么多）
@@ -679,8 +696,6 @@ enum MenuExtra: String, CaseIterable {
   /// 第七轮体检 U6：下一次复制不记
   case skipNextCopy = "skip-next-copy"
   case copyToTranslate
-  case pinsToggle = "pins-toggle"
-  case pinsClose = "pins-close"
   /// 第七轮体检 N9：排着粘贴队列时
   case stopPasteQueue = "stop-paste-queue"
   /// 日志两项（2026-12-14 日志方案 C1）：只在启动器里（菜单栏菜单不加：右键菜单瘦身），设置 › 关于 也有；
@@ -692,23 +707,18 @@ enum MenuExtra: String, CaseIterable {
     switch self {
     case .pauseClipboard, .skipNextCopy, .stopPasteQueue: .clipboard
     case .copyToTranslate: .selectionTranslate
-    case .pinsToggle, .pinsClose: .screenshot
     case .settings, .shortcuts, .about, .updates, .quit, .logs, .diagnostics: nil
     }
   }
 
-  /// 菜单里的标题（打开窗口的按菜单习惯带「…」，启动器里去掉）；pinsHidden：钉图藏着时写「显示全部钉图」
-  func title(pinsHidden: Bool = false) -> String {
-    String(localized: titleResource(pinsHidden: pinsHidden))
-  }
+  /// 菜单里的标题（打开窗口的按菜单习惯带「…」，启动器里去掉）
+  var title: String { String(localized: titleResource) }
 
-  func titleResource(pinsHidden: Bool = false) -> LocalizedStringResource {
+  var titleResource: LocalizedStringResource {
     switch self {
     case .pauseClipboard: "暂停记录剪贴板"
     case .skipNextCopy: "忽略下一次复制"
     case .copyToTranslate: "复制即译"
-    case .pinsToggle: pinsHidden ? "显示全部钉图" : "隐藏全部钉图"
-    case .pinsClose: "关闭全部钉图"
     case .stopPasteQueue: "停止粘贴队列"
     case .settings: "设置…"
     case .shortcuts: "快捷键速查表"
@@ -726,8 +736,6 @@ enum MenuExtra: String, CaseIterable {
     case .pauseClipboard: "Pause Clipboard Recording"
     case .skipNextCopy: "Ignore Next Copy Skip"
     case .copyToTranslate: "Copy to Translate"
-    case .pinsToggle: "Show Hide Pins"
-    case .pinsClose: "Close Pins"
     case .stopPasteQueue: "Stop Paste Queue"
     case .settings: "Settings Preferences"
     case .shortcuts: "Keyboard Shortcuts"
@@ -744,8 +752,6 @@ enum MenuExtra: String, CaseIterable {
     case .pauseClipboard: "pause.circle"
     case .skipNextCopy: "eye.slash"
     case .copyToTranslate: "doc.on.doc"
-    case .pinsToggle: "pin"
-    case .pinsClose: "pin.slash"
     case .stopPasteQueue: "stop.circle"
     case .settings: "gearshape"
     case .shortcuts: "keyboard"
@@ -757,13 +763,12 @@ enum MenuExtra: String, CaseIterable {
     }
   }
 
-  /// 家族色跟着所在那一节（暂停记录算剪贴板、复制即译算翻译、钉图算截图），最后一节是通用灰
+  /// 家族色跟着所在那一节（暂停记录算剪贴板、复制即译算翻译），最后一节是通用灰
   var color: Color { section?.color ?? Style.Family.general }
 
-  /// 这时候有没有这一项：钉图两项要有钉图，检查更新要正式版，「忽略下一次复制」在暂停着时没有意义，「停止粘贴队列」要排着
+  /// 这时候有没有这一项：检查更新要正式版，「忽略下一次复制」在暂停着时没有意义，「停止粘贴队列」要排着
   func isAvailable(_ state: LauncherItem.ActionState) -> Bool {
     switch self {
-    case .pinsToggle, .pinsClose: state.pinsHidden != nil
     case .stopPasteQueue: state.pasteQueue != nil
     case .skipNextCopy: !state.recordingPaused
     case .updates: state.checksUpdates

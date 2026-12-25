@@ -17,8 +17,8 @@
 import AppKit
 
 @MainActor final class MenuBarReveal {
-  /// 悬停在空白处够久、往下拉：展开
-  var onExpand: () -> Void = {}
+  /// 悬停在空白处够久（true）、往下拉（false）：展开
+  var onExpand: (_ hovering: Bool) -> Void = { _ in }
   /// 往上推：收起
   var onCollapse: () -> Void = {}
   /// 点空白处（点在哪、屏幕坐标；点下去的时刻 CACurrentMediaTime）：做什么由 MenuBarSections.emptyClick 定
@@ -228,7 +228,7 @@ import AppKit
       switch MenuBarSections.scroll(
         &scrollState, deltaY: input.deltaY, natural: input.natural, at: input.time)
       {
-      case .expand?: onExpand()
+      case .expand?: onExpand(false)
       case .collapse?: onCollapse()
       case nil: break
       }
@@ -271,9 +271,11 @@ import AppKit
       let now = Self.pointer()
       // 菜单开着时指针划回来的不算：展开会在菜单底下挪图标
       guard !Task.isCancelled, hover, abs(now.x - point.x) < 6, abs(now.y - point.y) < 6,
-        isCollapsed(), !MenuBarItems.menuIsOpen(), !MenuBarItems.isCovered(NSEvent.mouseLocation)
+        isCollapsed(), !MenuBarItems.menuIsOpen(), !MenuBarItems.isCovered(NSEvent.mouseLocation),
+        // 指针推到顶上是去点调度中心的那排桌面
+        !LaunchpadMissionControl.isActive()
       else { return }
-      if MenuBarSections.isEmpty(now, strip: strip, occupied: taken) { onExpand() }
+      if MenuBarSections.isEmpty(now, strip: strip, occupied: taken) { onExpand(true) }
     }
   }
 

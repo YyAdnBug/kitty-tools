@@ -40,6 +40,8 @@ import os
   @ObservationIgnored var openSettings: () -> Void = {}
   /// Kitty 图标上的小箭头（AppDelegate 接到 StatusItem）：画哪个方向 / 不画、在屏幕上哪、从它下面弹菜单
   @ObservationIgnored var setArrow: (StatusItem.Arrow?) -> Void = { _ in }
+  /// 自己打开了演示模式：Kitty 图标上画个记号（AppDelegate 接 StatusItem.presenting）
+  @ObservationIgnored var setPresentingMark: (Bool) -> Void = { _ in }
   @ObservationIgnored var arrowFrame: () -> NSRect? = { nil }
   @ObservationIgnored var popArrowMenu: (NSMenu) -> Void = { _ in }
   /// Kitty 图标在屏幕上的位置（藏着时 nil）、系统给它记位置用的名字（15–26 读它的位置摆竖线）
@@ -263,7 +265,7 @@ import os
   private(set) var profiles: [MenuBarSections.Profile] = []
   private(set) var profile = ""
   /// 演示模式（第 5 批 D11）：手动开着的；isPresenting = 手动或者自动（Kitty 截图 / 录屏、投屏）
-  private(set) var presenting = false
+  private(set) var presenting = false { didSet { setPresentingMark(presenting) } }
   private(set) var isPresenting = false
   /// 演示模式时藏起来的敏感 App（Prefs.menuBarTidySensitive）
   private(set) var sensitive: Set<String> = []
@@ -283,6 +285,20 @@ import os
   @ObservationIgnored private var conditionOpened = false
   /// 全部露着，条件也还要撑着「展开」：收的时候回到那一步
   @ObservationIgnored private var heldBelow = false
+  /// 「接着外接屏时不收起」：开着它、接着外接屏（上一次看到的）；此刻由它撑着露出来（自己点了收起就放手，到下次接上为止）
+  @ObservationIgnored private var external = false
+  @ObservationIgnored private var staysOpen = false
+  /// 「点别处时」收回：露着时才挂的鼠标监听
+  @ObservationIgnored private var clickMonitors: [Any] = []
+  /// 每个 App 最近一分钟里哪几次打开的：反复重启的小助手不为它露、不替它挪
+  @ObservationIgnored private var launches: [String: [Date]] = [:]
+  /// 15–26：每个图标原来在哪段（iconKey → 段，Prefs.menuBarTidyPlaces）。只在第一次见到、用户自己换了段时记，别的扫描不改它：
+  /// 重开后跑了位的照它挪回去（returnStrays）
+  @ObservationIgnored private var places: [String: MenuBarSections.Section] = [:]
+  /// 下一次扫描读到的都记进 places（刚启动、刚摆好线、用户刚 ⌘ 拖过、挪过）
+  @ObservationIgnored private var learnsPlaces = true
+  /// 27：菜单栏放不下、被系统收进「«」的 App（设置页说一声）
+  private(set) var overflowed: Set<String> = []
   /// Kitty 正在截图 / 录屏框选的有几次（prepareForCapture 到 captureEnded；两次截图会叠着：出图在框选标记外面做）
   @ObservationIgnored private var capturing = 0
   /// 上一次自动挑的配置档（只在它变了时换：手动换过的不被每秒拉回去）
@@ -309,6 +325,9 @@ import os
     state = .collapsed
     sections = MenuBarSections.decode(defaults.string(forKey: Prefs.menuBarTidySections) ?? "")
     menus = MenuBarSections.decodeMenus(defaults.string(forKey: Prefs.menuBarTidyMenus) ?? "")
+    places = (defaults.dictionary(forKey: Prefs.menuBarTidyPlaces) as? [String: String] ?? [:])
+      .compactMapValues(MenuBarSections.Section.init(rawValue:))
+    learnsPlaces = true
     applyMenuPrivacy(force: true)
     loadRules()
     // 在监听偏好前迁移，避免触发第二轮 apply。不能验证旧账时只提示核对，不尝试改写。
@@ -341,19 +360,18 @@ import os
     observe(workspace, NSWorkspace.didWakeNotification) { [weak self] in
       self?.layoutChanged(force: true)
     }
+    // 锁屏、熄屏回来：系统会把开关关着的图标摆回来，开关读着还是关的，要重拨（别家在 27.4 上见过）
+    observe(workspace, NSWorkspace.screensDidWakeNotification) { [weak self] in
+      guard let self, usesSystemSwitch else { return }
+      apply(force: true)
+    }
     observe(NotificationCenter.default, NSApplication.didChangeScreenParametersNotification) {
       [weak self] in
       self?.layoutChanged(force: false)
     }
     observe(workspace, NSWorkspace.didActivateApplicationNotification) { [weak self] in
-      guard let self, defaults.bool(forKey: Prefs.menuBarTidyCollapseOnSwitch),
-        state != .collapsed
-      else { return }
-      // 收到底；条件撑着的那一步还得留着，等条件不满足了再收
-      conditionOpened = true
-      guard !conditionHeld else { return }
-      if returnsTo?.held != true { returnsTo = nil }
-      collapseWhenIdle(after: 0)
+      guard let self, defaults.bool(forKey: Prefs.menuBarTidyCollapseOnSwitch) else { return }
+      collapseSoon()
     }
     observe(NotificationCenter.default, UserDefaults.didChangeNotification) { [weak self] in
       self?.prefsChanged()
@@ -377,12 +395,17 @@ import os
       installDividers()
     }
     // 悬停、往下拉：同点小箭头，该用面板时开面板（照 Ice / Thaw，2026-12-19 用户「都按推荐」）——不抢键盘，指针离开就收
-    reveal.onExpand = { [weak self] in
+    reveal.onExpand = { [weak self] hovering in
       guard let self, isRunning, block == nil, state == .collapsed, panel.panel?.isVisible != true
       else { return }
       let location = NSEvent.mouseLocation
       guard !clickShowsPanel(at: location) else { return openPanel(at: location, makingKey: false) }
-      move(to: .expanded, announce: false)
+      // 悬停露出来的：指针离开菜单栏满 1 秒就收，不等「展开后自动收回」那么久（同面板；选了不自动收回的照旧一直露着）
+      if move(to: .expanded, announce: false), hovering,
+        defaults.integer(forKey: Prefs.menuBarTidyRehide) != 0
+      {
+        collapseWhenIdle(after: 0, settling: 4)
+      }
     }
     reveal.onCollapse = { [weak self] in
       guard let self, isRunning else { return }
@@ -464,6 +487,7 @@ import os
     scannedSections = [:]
     tileSections = [:]
     placing = [:]
+    iconless = []
     asked = []
     menuSeen = [:]
     menuExclusions = nil
@@ -480,6 +504,11 @@ import os
     conditionOpened = false
     capturing = 0
     heldBelow = false
+    external = false
+    staysOpen = false
+    watchClicks(false)
+    launches = [:]
+    overflowed = []
     lastMet = []
     presenting = false
     isPresenting = false
@@ -543,8 +572,16 @@ import os
     }
     apply()
     for app in launched {
-      noticeLaunch(of: app)
-      revealBriefly(app.bundleID, known: true)
+      // 隔几秒就重启一次的小助手（一分钟里第四次起）、已经开着又多起一个进程的：不为它露，不然收起的图标一直在菜单栏上进进出出
+      let recent = launches[app.bundleID, default: []].filter {
+        Date.now.timeIntervalSince($0) < 60
+      }
+      launches[app.bundleID] = recent + [.now]
+      let again =
+        recent.count >= 3
+        || candidates.contains { $0.bundleID == app.bundleID && $0.pid != app.pid }
+      noticeLaunch(of: app, again: again)
+      if !again { revealBriefly(app.bundleID, known: true) }
     }
   }
 
@@ -623,10 +660,16 @@ import os
         symbol: "mic.slash.fill")
       captureDismissed = true
     }
+    if next == .collapsed, !temporary, !isPresenting { staysOpen = false }
     state = next
     apply()
     applyChevron()
-    if state == .collapsed { rehide?.cancel() } else { scheduleRehide() }
+    if state == .collapsed {
+      rehide?.cancel()
+      watchClicks(false)
+    } else {
+      scheduleRehide()
+    }
     // 15–26：图标都挪了地方，重读一遍（面板、条件、演示模式按位置认哪段；scan 自己等它们停稳）
     if Self.usesDividers { scan() }
     return true
@@ -646,13 +689,13 @@ import os
     scheduleRehide()
   }
 
-  /// 回到原来那一步；条件撑着的，条件这时还满足才接着撑。早该收了的，没有条件撑着就直接收
+  /// 回到原来那一步；条件撑着的，条件这时还满足才接着撑。早该收了的，没有条件撑着就直接收；接着外接屏的留在「展开」
   private func back(to step: Step) {
     let holds = step.held && !lastMet.isEmpty
     let opened = conditionOpened
-    guard
-      move(to: opened && !holds ? .collapsed : step.state, announce: false), holds
-    else { return }
+    var next = opened && !holds ? .collapsed : step.state
+    if staysOpen, next == .collapsed { next = .expanded }
+    guard move(to: next, announce: false), holds else { return }
     conditionHeld = true
     conditionOpened = opened
     rehide?.cancel()
@@ -666,7 +709,44 @@ import os
     } else {
       rehide?.cancel()
     }
+    watchClicks(seconds == MenuBarSections.rehideOnClick)
     rehideSetting = seconds
+  }
+
+  /// 「点别处时」收回：露着时听鼠标松开（只听、不拦），松在菜单栏外面就收。点在图标的弹窗里的，等弹窗关了再收（canCollapse）
+  private func watchClicks(_ on: Bool) {
+    guard on == clickMonitors.isEmpty else { return }
+    for monitor in clickMonitors { NSEvent.removeMonitor(monitor) }
+    clickMonitors = []
+    guard on else { return }
+    let clicked: @MainActor () -> Void = { [weak self] in
+      guard let self, isRunning, !Self.pointerInMenuBar() else { return }
+      collapseSoon()
+    }
+    let mask: NSEvent.EventTypeMask = [.leftMouseUp, .rightMouseUp]
+    clickMonitors = [
+      NSEvent.addGlobalMonitorForEvents(matching: mask) { _ in MainActor.assumeIsolated(clicked) },
+      // 点 Kitty 自己的窗口
+      NSEvent.addLocalMonitorForEvents(matching: mask) { event in
+        MainActor.assumeIsolated(clicked)
+        return event
+      },
+    ].compactMap(\.self)
+  }
+
+  /// 「接着外接屏时不收起」：接上（或刚打开开关）就露出来、不自动收，拔掉收回；自己收起的照收，到下次接上为止。每秒看一次
+  private func holdForDisplay() {
+    let wants =
+      defaults.bool(forKey: Prefs.menuBarTidyStaysOpen) && MenuBarSignals.hasExternalDisplay()
+    if wants != external {
+      external = wants
+      staysOpen = wants
+      if !wants { collapseSoon() }
+    }
+    guard staysOpen, state == .collapsed, block == nil, !movingIcon, lent == nil, returning == nil,
+      panel.panel?.isVisible != true
+    else { return }
+    if move(to: .expanded, announce: false) { conditionOpened = true }
   }
 
   /// 点了菜单栏空白处（location 屏幕坐标，moment 点下去的时刻）：跟着「点小箭头」那一项，有刘海的屏上开面板（开在哪照
@@ -756,21 +836,37 @@ import os
     return false
   }
 
+  /// 切换 App、点了别处、拔掉外接屏：收到底。条件撑着的那一步还得留着，等条件不满足了再收
+  private func collapseSoon() {
+    guard state != .collapsed else { return }
+    conditionOpened = true
+    guard !conditionHeld else { return }
+    if returnsTo?.held != true { returnsTo = nil }
+    collapseWhenIdle(after: 0)
+  }
+
   /// 过一会儿收起；指针还在菜单栏上、有菜单开着（多半是刚露出来的那个图标的菜单、弹窗）时再等一秒。
   /// 自动收回和「切换 App 时收回」都走这里：点开一个图标的弹窗常会把它的 App 切到前台，不能当场收（评审 4）
-  private func collapseWhenIdle(after seconds: Int) {
+  /// settling：连着这么多次（隔 0.25 秒）都收得了才收，0 = 当场收（悬停露出来的：指针在菜单栏边上晃一下不算离开）
+  private func collapseWhenIdle(after seconds: Int, settling: Int = 0) {
     rehide?.cancel()
     rehideSetting = nil
     rehide = Task { [weak self] in
       if seconds > 0 { try? await Task.sleep(for: .seconds(seconds)) }
+      var quiet = 0
       while !Task.isCancelled {
         guard let self, state != .collapsed else { return }
-        if canCollapse {
-          if heldBelow { return back(to: Step(state: .expanded, held: true)) }
+        quiet = canCollapse ? quiet + 1 : 0
+        if quiet > settling {
+          if heldBelow || (staysOpen && state == .expandedAll) {
+            return back(to: Step(state: .expanded, held: true))
+          }
           if let returnsTo { return back(to: returnsTo) }
-          return collapse()
+          // 接着外接屏：留在「展开」
+          if !staysOpen { collapse() }
+          return
         }
-        try? await Task.sleep(for: .seconds(1))
+        try? await Task.sleep(for: settling > 0 ? .milliseconds(250) : .seconds(1))
       }
     }
   }
@@ -858,7 +954,7 @@ import os
           running: running, sections: effectiveSections, state: state, own: ownBundle,
           revealing: revealing.union(
             MenuBarSections.automatic(conditional.union(briefly.keys), in: effectiveSections)),
-          hiding: isPresenting ? sensitive : [])
+          hiding: concealed(apps.map(\.bundleID)))
         : .none
       // Kitty 自己的两个版本（正式版、Dev 版）都不碰
       let hide: Set<String> =
@@ -874,7 +970,8 @@ import os
     let presentingOnly =
       isPresenting
       ? MenuBarSections.plan(
-        running: present, sections: [:], state: .expandedAll, own: ownBundle, hiding: sensitive)
+        running: present, sections: [:], state: .expandedAll, own: ownBundle,
+        hiding: concealed(present))
       : .none
     var plan =
       block != nil
@@ -885,7 +982,7 @@ import os
           running: present, sections: effectiveSections, state: state, own: ownBundle,
           revealing: revealing.union(
             MenuBarSections.automatic(conditional.union(briefly.keys), in: effectiveSections)),
-          hiding: isPresenting ? sensitive : [])
+          hiding: concealed(present))
     // 要藏东西了、指针却已经停在系统图标那一段上（停在时钟上时用滚动 / 快捷键收起、插件刚开）：先放开，离开了再收（D5）
     if !suspended, !isRevealing, plan.holds, reveal.inSystemZone,
       defaults.bool(forKey: Prefs.menuBarTidySystemRelease)
@@ -1404,10 +1501,6 @@ import os
       }
       // 菜单栏没画着（自动隐藏、全屏）时拖不动：先放下来
       let bar = await MenuBarItems.showBar(at: anchorPoint)
-      // 收着时换排要先整段露出来、挪完再收回：盖住菜单栏，只看得见挪好的样子。已经全露着的只有旁边的让位，不用盖
-      if bar.shown, state != .expandedAll {
-        await curtain.cover { [island] in island?.occupiedZone(on: $0) }
-      }
       // 放不下来就不动：借着的也先留着，等它出来再还
       let success =
         bar.shown ? await moveIcon(app, index: index, to: section, valid: valid) : false
@@ -1442,9 +1535,10 @@ import os
   }
 
   /// 挪成了没有；nil = 没法挪，为什么岛上已经说过（演示模式不让全露出来、菜单栏放不下）
+  /// quietly：Kitty 自己要挪的（returnStrays）——不为它把整段露出来，挪不成也不说
   private func moveIcon(
     _ app: MenuBarItems.App, index: Int, to section: MenuBarSections.Section,
-    valid: () -> Bool
+    quietly: Bool = false, valid: () -> Bool
   ) async -> Bool? {
     let key = MenuBarSections.iconKey(app.bundleID, index)
     let loan: Lent?
@@ -1477,6 +1571,8 @@ import os
         } else {
           draggedLoan = nil
         }
+        // 为了挪它收起的（两条线在刘海后面），再露出来
+        if state == .collapsed, original.state != .collapsed, changes == mark { back(to: original) }
         // 为了挪它全露出来的，回到原来那一步；原来就全露着的，挪的时候停下的自动收回接着走（中间又排上了的听新的）
         if state == .expandedAll, changes == mark {
           if original.state != .expandedAll {
@@ -1490,6 +1586,7 @@ import os
         if success {
           // 下一次扫描结束前先撤下旧序号，不能让刚移入始终隐藏的图标继续出现在启动器。
           for i in 0..<app.count { scannedSections[MenuBarSections.iconKey(app.bundleID, i)] = nil }
+          if !quietly { learnsPlaces = true }
         }
         scan()
       }
@@ -1503,12 +1600,83 @@ import os
       Log.menuBarTidy.warning("挪不动 \(key)：找不到它的进程或菜单栏")
       return false
     }
-    guard move(to: .expandedAll, temporary: true) else { return nil }
-    rehide?.cancel()
-    if section == .alwaysHidden && !alwaysHiddenOn {
-      defaults.set(true, forKey: Prefs.menuBarTidyAlwaysHidden)
-      if !dividers.hasAlways { installDividers() }
+    // 先就着现在的样子挪。收着时两条线、藏着的图标都在屏幕外，直接在那边拖过去，菜单栏上只有它一个动（同借出来的还回去，
+    // moveBack；2026-12-24 用户两段录屏：原来先整段露出来再挪，菜单栏跟着闪；刘海屏图标一多，露出来以后两条线挤到刘海后面，
+    // 落点系统不认，指针一次次伸进刘海、音乐岛跟着弹，最后报「挪不动」）。露着、线又在刘海后面的先收起
+    func isBehindNotch(_ x: CGFloat) -> Bool {
+      MenuBarItems.notchesInAXSpace().contains {
+        $0.intersects(strip) && $0.minX <= x && x <= $0.maxX
+      }
     }
+    var place = Place.unknown
+    let isReady = (section != .alwaysHidden || dividers.hasAlways) && !dividers.isCrossed
+    if isReady {
+      if state != .collapsed, dividers.lineFrames.contains(where: { isBehindNotch($0.maxX) }) {
+        move(to: .collapsed, announce: false, temporary: true)
+      }
+      place = await relocate(
+        app, index: index, to: section, loan: loan, candidate: candidate, strip: strip,
+        isBehindNotch: isBehindNotch, valid: valid)
+      if place != .done { guard !quietly, changes == mark, valid() else { return false } }
+    }
+    if place == .missed || place == .unknown, !isReady || state != .expandedAll {
+      guard !quietly else { return false }
+      // 没挪成：整段露出来再挪。菜单栏先盖住，只看得见挪好的样子；已经全露着的只有旁边的让位，不用盖
+      if state != .expandedAll {
+        await curtain.cover { [island] in island?.occupiedZone(on: $0) }
+      }
+      guard move(to: .expandedAll, temporary: true) else { return nil }
+      rehide?.cancel()
+      if section == .alwaysHidden && !alwaysHiddenOn {
+        defaults.set(true, forKey: Prefs.menuBarTidyAlwaysHidden)
+        if !dividers.hasAlways { installDividers() }
+      }
+      place = await relocate(
+        app, index: index, to: section, loan: loan, candidate: candidate, strip: strip,
+        isBehindNotch: isBehindNotch, valid: valid)
+    }
+    switch place {
+    case .done:
+      success = true
+      // 菜单项按从左到右的序号记。永久换序后不能让旧菜单项跑到同 App 的另一个图标下面。
+      if app.count > 1 {
+        for i in 0..<app.count {
+          let old = MenuBarSections.iconKey(app.bundleID, i)
+          menus[old] = nil
+          menuSeen[old] = nil
+        }
+        defaults.set(MenuBarSections.encodeMenus(menus), forKey: Prefs.menuBarTidyMenus)
+      }
+      return true
+    case .missed: return false
+    case .unknown:
+      let line = section == .alwaysHidden ? dividers.alwaysFrame : dividers.hiddenFrame
+      let placed = NSScreen.screens.contains { line.map($0.frame.intersects) ?? false }
+      Log.menuBarTidy.warning(
+        "挪不动 \(key)：展开后 1 秒内没找到稳定的图标窗口或分隔线\(placed ? "" : "（线没摆上菜单栏）")")
+      // 菜单栏整条缩回去了（自动隐藏）：不是放不下，classify 会说
+      guard !placed, MenuBarItems.strip(at: anchorPoint) != nil else { return false }
+    case .noRoom: Log.menuBarTidy.warning("挪不动 \(key) 到 \(section)：刘海右边放不下")
+    }
+    // 双线排在最左：图标太多时第一个被挤出去的就是它
+    island?.show(
+      "菜单栏放不下了，挪不动「\(app.extras[index]?.name ?? MenuBarTidyTab.displayName(app))」",
+      detail: "先退出几个菜单栏上的 App 再挪",
+      tone: .warning, symbol: Self.symbol)
+    return nil
+  }
+
+  /// relocate 的结果：挪过去了 / 没挪成 / 1 秒内没找到稳定的图标窗口或分隔线 / 落点在刘海后面，没试
+  private enum Place { case done, missed, unknown, noRoom }
+
+  /// 就着现在这一步（收着：在屏幕外挪；露着：在菜单栏上挪）把它拖到 section 那段
+  private func relocate(
+    _ app: MenuBarItems.App, index: Int, to section: MenuBarSections.Section, loan: Lent?,
+    candidate: MenuBarItems.Candidate, strip: CGRect, isBehindNotch: (CGFloat) -> Bool,
+    valid: () -> Bool
+  ) async -> Place {
+    let key = MenuBarSections.iconKey(app.bundleID, index)
+    let stage = state
     // 等两条线缩回、摆上（26 上刚建好的要一两秒，图标还要滑半秒：没动身之前连着读两次也一样，会按老地方认错段）
     await settled()
     // 再核对窗口和序号。借位后序号可能变，只认原来那一扇。
@@ -1516,7 +1684,7 @@ import os
     var crossed = false
     for _ in 0..<20 {
       try? await Task.sleep(for: .milliseconds(50))
-      guard valid(), state == .expandedAll, block == nil else { return false }
+      guard valid(), state == stage, block == nil else { return .missed }
       // 忙着、没答上来：再问一次
       guard let fresh = await MenuBarItems.scan([candidate]).first else {
         last = nil
@@ -1529,8 +1697,8 @@ import os
         loan != nil || fresh.extras[place] == app.extras[index],
         let frame = fresh.frames[safe: place]
       else {
-        Log.menuBarTidy.warning("挪不动 \(key)：展开后它的图标个数或名字变了")
-        return false
+        Log.menuBarTidy.warning("挪不动 \(key)：它的图标个数或名字变了")
+        return .missed
       }
       // 两条线反着时没有「收起」那一段，挪到哪都不对：先对调再读。刚缩回的那一下位置没跟上，连着两轮看到才算
       if dividers.isCrossed {
@@ -1548,67 +1716,51 @@ import os
         borrowed.map { window in all.first { $0.matches(window) } }
         ?? MenuBarSections.statusWindow(of: app.pid, near: frame, in: all)
       let targetFrame = section == .alwaysHidden ? dividers.alwaysFrame : dividers.hiddenFrame
+      // 全露着时线要已经缩回去了
       guard let source, let target = ownWindow(id: targetID, frame: targetFrame, in: all),
-        target.frame.width < 80, valid(), state == .expandedAll
+        stage != .expandedAll || target.frame.width < 80, valid(), state == stage
       else { continue }
       guard last == source else {
         last = source
         continue
       }
       let from = dividers.section(of: source.frame)
-      if from == section && loan == nil { return true }
-      if from != section {
-        var landed = false
-        for (line, side) in MenuBarSections.boundaries(to: section, from: from) {
-          guard valid(), state == .expandedAll,
-            let neighbor = ownWindow(
-              id: line == .always ? dividers.alwaysID : dividers.hiddenID,
-              frame: line == .always ? dividers.alwaysFrame : dividers.hiddenFrame,
-              in: windows(strip, all: true))
-          else { continue }
-          let moved = await MenuBarMover.move(source, to: side, of: neighbor)
-          // 算不算成看它落在哪一段，不看贴没贴着线
-          let frame = MenuBarMover.frame(of: source.id)
-          if dividers.section(of: frame) == section {
-            landed = true
-            break
-          }
-          Log.menuBarTidy.warning(
-            "挪不动 \(key) 到 \(section)：\(line) 线的 \(side) 没落对（\(moved ? "贴着线" : "没贴着线")），图标 \(frame ?? .null)，线 \(MenuBarMover.frame(of: neighbor.id) ?? .null)，两条线 \(dividers.lineFrames)"
-          )
-          // 线还在、它一步都没动过：换一条线也一样
-          if let frame, MenuBarMover.frame(of: neighbor.id) != nil,
-            abs(frame.midX - source.frame.midX) <= 1
-          {
-            break
-          }
+      if from == section { return .done }
+      for (line, side) in MenuBarSections.boundaries(to: section, from: from) {
+        guard valid(), state == stage,
+          let edge = ownWindow(
+            id: line == .always ? dividers.alwaysID : dividers.hiddenID,
+            frame: line == .always ? dividers.alwaysFrame : dividers.hiddenFrame,
+            in: windows(strip, all: true))
+        else { continue }
+        var (neighbor, side) = (edge, side)
+        if isBehindNotch(MenuBarSections.dropX(side, of: edge.frame, inset: 0)) {
+          // 一直显示的排满了、竖线挤到刘海后面：落在刘海右边放得下的第一个图标左边。别的段在刘海后面没有地方可落
+          guard section == .shown,
+            let room = MenuBarSections.dropTarget(
+              width: source.frame.width, in: windows(strip), rightOf: edge.frame.maxX,
+              clearOf: MenuBarItems.notchesInAXSpace().filter { $0.intersects(strip) }
+                .map(\.maxX).max() ?? strip.minX, excluding: source.id)
+          else { return .noRoom }
+          (neighbor, side) = (room, .leftOf)
         }
-        guard landed else { return false }
-      }
-      success = true
-      // 菜单项按从左到右的序号记。永久换序后不能让旧菜单项跑到同 App 的另一个图标下面。
-      if app.count > 1 {
-        for i in 0..<app.count {
-          let old = MenuBarSections.iconKey(app.bundleID, i)
-          menus[old] = nil
-          menuSeen[old] = nil
+        let moved = await MenuBarMover.move(source, to: side, of: neighbor)
+        // 算不算成看它落在哪一段，不看贴没贴着线
+        let frame = MenuBarMover.frame(of: source.id)
+        if dividers.section(of: frame) == section { return .done }
+        Log.menuBarTidy.warning(
+          "挪不动 \(key) 到 \(section)（\(stage)）：\(line) 线的 \(side) 没落对（\(moved ? "贴着" : "没贴着")），图标 \(frame ?? .null)，邻居 \(MenuBarMover.frame(of: neighbor.id) ?? .null)，两条线 \(dividers.lineFrames)"
+        )
+        // 线还在、它一步都没动过：换一条线也一样
+        if let frame, MenuBarMover.frame(of: neighbor.id) != nil,
+          abs(frame.midX - source.frame.midX) <= 1
+        {
+          break
         }
-        defaults.set(MenuBarSections.encodeMenus(menus), forKey: Prefs.menuBarTidyMenus)
       }
-      return true
+      return .missed
     }
-    let line = section == .alwaysHidden ? dividers.alwaysFrame : dividers.hiddenFrame
-    let placed = NSScreen.screens.contains { line.map($0.frame.intersects) ?? false }
-    Log.menuBarTidy.warning(
-      "挪不动 \(key)：展开后 1 秒内没找到稳定的图标窗口或分隔线\(placed ? "" : "（线没摆上菜单栏）")")
-    // 菜单栏整条缩回去了（自动隐藏）：不是放不下，classify 会说
-    guard !placed, MenuBarItems.strip(at: anchorPoint) != nil else { return false }
-    // 双线排在最左：图标太多时第一个被挤出去的就是它
-    island?.show(
-      "菜单栏放不下了，挪不动「\(app.extras[index]?.name ?? MenuBarTidyTab.displayName(app))」",
-      detail: "先退出几个菜单栏上的 App 再挪",
-      tone: .warning, symbol: Self.symbol)
-    return nil
+    return .unknown
   }
 
   /// 一键还原（用户 2026-12-10「防止用户误操作」）：这个插件对菜单栏和系统改过的全部撤回——系统开关里 Kitty 关掉的按账打开、
@@ -1816,15 +1968,20 @@ import os
       guard !Self.usesDividers, !Task.isCancelled else { return (reading.found, reading.silent) }
       // 27：说没有图标的，看系统菜单栏此刻画着谁再定
       let drawn = await drawnItems()
+      func concealed(_ bundle: String) -> Bool {
+        switch MenuBarSections.section(of: bundle, in: effectiveSections) {
+        case .shown: false
+        case .hidden: state == .collapsed
+        case .alwaysHidden: state != .expandedAll
+        }
+      }
+      let seen = Set((reading.found + apps).map(\.bundleID))
       let more = MenuBarItems.recover(
         reading.empty, known: Set(apps.map(\.pid)), drawn: drawn,
-        barShown: MenuBarItems.strip(at: anchorPoint) != nil,
-        concealed: { bundle in
-          switch MenuBarSections.section(of: bundle, in: effectiveSections) {
-          case .shown: false
-          case .hidden: state == .collapsed
-          case .alwaysHidden: state != .expandedAll
-          }
+        barShown: MenuBarItems.strip(at: anchorPoint) != nil, concealed: concealed,
+        // 同一个 App 的别的进程有图标的，不替这一个补
+        parked: { [iconless] app in
+          concealed(app.bundleID) && !seen.contains(app.bundleID) && !iconless.contains(app.pid)
         })
       noticeBackground(drawn)
       return (reading.found + more.found, reading.silent.union(more.silent))
@@ -1865,13 +2022,102 @@ import os
           })
         scannedSections = scannedSections.filter { keys.contains($0.key) }
         recordPositions(reading.found)
+        rememberPlaces()
       }
       adopt(found)
       // 第一次添加、Kitty 的图标还量不到位置：先不往名单里写（不然一律记成常显，就再也不会照位置收起了）
       if layOutFirstTime(found) { place(found, firstScan: sections.isEmpty) }
+      askAgain(candidates, silent: reading.silent)
       // 面板开着：照新读到的再填一次
       refreshPanel()
+      guard !Self.usesDividers, let strip = MenuBarItems.strip(at: anchorPoint) else { return }
+      let drawn = await drawnItems()
+      guard !Task.isCancelled, isRunning else { return }
+      let crowded = MenuBarSections.overflowed(
+        in: drawn.map { (pid: $0.pid, frame: $0.frame) }, strip: strip)
+      // 收起的这会儿露着、也放不下的不算
+      overflowed = Set(
+        apps.filter {
+          crowded.contains($0.pid)
+            && MenuBarSections.section(of: $0.bundleID, in: effectiveSections) == .shown
+        }.map(\.bundleID))
     }
+  }
+
+  /// 这一轮忙着没答上来、上一次又没有它的（登录时一堆 App 一起起来），15–26 上还没摆上菜单栏的：单独再问几次。原来要等下次
+  /// 开面板、开设置才重读，这中间收起里就没有它（2026-12-24 用户，见 MenuBarItems.recover）
+  private func askAgain(_ candidates: [MenuBarItems.Candidate], silent: Set<pid_t>) {
+    for candidate in candidates where launchTasks[candidate.pid] == nil {
+      let app = apps.first { $0.pid == candidate.pid }
+      let key = MenuBarSections.iconKey(candidate.bundleID, 0)
+      let missed =
+        silent.contains(candidate.pid)
+        && (app == nil || Self.usesDividers && scannedSections[key] == nil)
+      let unplaced =
+        Self.usesDividers
+        && app.map { !$0.frames.contains(where: MenuBarSections.isPlaced) } == true
+      if missed || unplaced { noticeLaunch(of: candidate, again: true) }
+    }
+  }
+
+  /// 15–26：没记过的图标记下它在哪段；learnsPlaces 时全部照这一次读到的记。线没摆好时认的段不作数。同一个 App 有几个图标、又没名字的
+  /// 认不准是哪一个，不记
+  private func rememberPlaces() {
+    guard dividers.isPlaced, !dividers.isCrossed else { return }
+    var next = places
+    for app in apps {
+      for index in 0..<app.count where app.count == 1 || app.extras[index] != nil {
+        let key = MenuBarSections.iconKey(app.bundleID, index)
+        if let section = scannedSections[key], learnsPlaces || next[key] == nil {
+          next[key] = section
+        }
+      }
+    }
+    learnsPlaces = false
+    guard next != places else { return }
+    places = next
+    defaults.set(next.mapValues(\.rawValue), forKey: Prefs.menuBarTidyPlaces)
+  }
+
+  /// 15–26：重开以后跑到左边去的图标挪回原来那段（Ice #344：不让系统记位置的 App，重开一律排到最左）。指针会跟着动一下，所以等到
+  /// 没人动鼠标、键盘，菜单栏上什么都没开着时再挪；一刻钟都等不到、挪不成就算了，下次重开再说。有要挪的 true（不用再露一下给人看）。
+  /// ponytail: 只管 Kitty 开着时重开的；登录时比 Kitty 先起来的，分不清是跑了位还是 Kitty 没开时用户自己拖的，照现在的位置重记
+  private func returnStrays(of app: MenuBarItems.App) async -> Bool {
+    func strays() -> [(index: Int, section: MenuBarSections.Section)] {
+      let pinned = MenuBarSections.pinned(app)
+      return (0..<app.count).compactMap { index in
+        let key = MenuBarSections.iconKey(app.bundleID, index)
+        guard !pinned.contains(index) else { return nil }
+        return MenuBarSections.strayed(was: places[key], now: scannedSections[key]).map {
+          (index, $0)
+        }
+      }
+    }
+    guard !strays().isEmpty else { return false }
+    for _ in 0..<900 {
+      try? await Task.sleep(for: .seconds(1))
+      guard !Task.isCancelled, isRunning, apps.contains(where: { $0.pid == app.pid }) else {
+        return true
+      }
+      guard Self.sinceInput() >= 2, operation == nil, !isPresenting,
+        panel.panel?.isVisible != true, canCollapse, MenuBarItems.strip(at: anchorPoint) != nil
+      else { continue }
+      // 等着的时候用户可能自己挪过：照这时的再算
+      for (index, section) in strays() {
+        enqueue(keeps: true) { [weak self] _ in
+          guard let self else { return }
+          let moved = await moveIcon(
+            app, index: index, to: section, quietly: true,
+            valid: { [self] in
+              isRunning && !Task.isCancelled && NSEvent.pressedMouseButtons == 0
+            })
+          Log.menuBarTidy.info(
+            "\(app.bundleID) 重开后跑了位，挪回 \(section)：\(moved == true ? "成了" : "没成")")
+        }
+      }
+      return true
+    }
+    return true
   }
 
   /// 换上新读到的。系统开关要拨哪几条还看谁有图标（装在别的 App 里的小助手拨外层的）：谁有图标变了就重算。刚读到图标、开关早就
@@ -1942,6 +2188,7 @@ import os
       introduceLater()
     }
     dividers.install(always: alwaysHiddenOn)
+    learnsPlaces = true
     _ = curtain
     applyDividers()
   }
@@ -2178,6 +2425,7 @@ import os
           dividers.restoreRemoved()
           settleDividers()
         }
+        learnsPlaces = true
         return scan()
       }
       guard let (bundle, wasLeft) = dragged else { return }
@@ -2194,6 +2442,7 @@ import os
           wasLeft: wasLeft, isLeft: isLeft,
           current: MenuBarSections.section(of: bundle, in: sections))
       else { return }
+      let previous = MenuBarSections.section(of: bundle, in: sections)
       setSection(next, for: bundle)
       let name = apps.first { $0.bundleID == bundle }.map(MenuBarTidyTab.displayName) ?? bundle
       // 先给不可选的值：三目直接写进可选参数只抽得到第一个分支（TRANSLATION.md）
@@ -2201,12 +2450,16 @@ import os
         next == .shown ? "拖到 Kitty 图标左边就收起" : "点 Kitty 图标左边的小箭头露出来；拖回右边一直显示"
       island?.show(
         next == .shown ? "「\(name)」一直显示" : "「\(name)」收起来了", detail: detail, tone: .info,
-        symbol: Self.symbol)
+        symbol: Self.symbol,
+        actions: [
+          Island.Action("撤销") { [weak self] in self?.setSection(previous, for: bundle) }
+        ])
     }
   }
 
   /// 新启动的 App 过一会儿（图标要等它建好）看它有没有图标
-  private func noticeLaunch(of candidate: MenuBarItems.Candidate) {
+  /// again：刚刚才开过、又重启的，或者多起了一个进程：不为它露、不替它挪
+  private func noticeLaunch(of candidate: MenuBarItems.Candidate, again: Bool) {
     let bundle = candidate.bundleID
     guard bundle != ownBundle else { return }
     let known = sections[bundle] != nil
@@ -2242,6 +2495,8 @@ import os
       if Self.usesDividers || defaults.bool(forKey: Prefs.menuBarTidyLaidOut) {
         place(found, firstScan: sections.isEmpty)
       }
+      guard !again else { return }
+      if Self.usesDividers, await returnStrays(of: app) { return }
       // 15–26 只能整段露：过了这么久才出来的不为它展开
       if Self.usesDividers ? !late : !known { revealBriefly(bundle, known: false, found: found) }
     }
@@ -2396,6 +2651,8 @@ import os
   /// 原来那排、消失一下再过来。截图自检直接摆
   var tileSections: [String: MenuBarSections.Section] = [:]
   @ObservationIgnored private var placing: [String: MenuBarSections.Section] = [:]
+  /// 27：放出来也没有图标的进程（在它自己的设置里关掉了）：不再照名单补一格（MenuBarItems.recover）
+  @ObservationIgnored private var iconless: Set<pid_t> = []
   /// 上一次读的时候线还没摆上菜单栏：那时认的段不作数，摆上了重读（watchTick）
   @ObservationIgnored private var readEarly = false
 
@@ -2407,7 +2664,9 @@ import os
       for (index, frame) in app.frames.enumerated() {
         let key = MenuBarSections.iconKey(app.bundleID, index)
         scannedSections[key] =
-          unlined && MenuBarSections.isPlaced(frame) ? .shown : dividers.section(of: frame)
+          unlined && MenuBarSections.isPlaced(frame)
+          // 还没摆上菜单栏、量不出在哪段的：先照记住的那一段列着，别从面板里没了
+          ? .shown : dividers.section(of: frame) ?? places[key]
       }
     }
     tileSections = scannedSections.merging(placing) { $1 }
@@ -2430,7 +2689,7 @@ import os
     let notches = Self.usesDividers ? MenuBarItems.notchesInAXSpace() : []
     var icons: [Icon] = []
     for app in listed
-    where app.bundleID != ownBundle && !(isPresenting && sensitive.contains(app.bundleID)) {
+    where app.bundleID != ownBundle && !conceals(app.bundleID) {
       for index in 0..<app.count {
         let id = MenuBarSections.iconKey(app.bundleID, index)
         let section =
@@ -2632,6 +2891,8 @@ import os
       }
       guard let spot, current(id), permits(icon, scope) else {
         if lent != nil { await returnLent() }
+        // 照名单补的那一格，放出来等了这么久还是没有：它没有图标，拿掉
+        let bare = await hasNoIcon(icon)
         // 等「«」那一下插件停了：也要点回去（apply 自己看在不在跑）
         if isRevealing {
           clearReveal()
@@ -2648,6 +2909,10 @@ import os
           exposesSensitive(MenuBarSections.revealing(icon.section, from: state))
         {
           sayPresenting()
+        } else if bare {
+          iconless.insert(pid)
+          apps.removeAll { $0.pid == pid }
+          island?.show("「\(item.name)」现在没有菜单栏图标", tone: .info, symbol: Self.symbol)
         } else {
           sayNoRoom()
         }
@@ -2686,6 +2951,16 @@ import os
       await afterPress(
         moved, pid: pid, path: path, valid: { self.current(id) && self.permits(icon, scope) })
     }
+  }
+
+  /// 27：照名单补的那一格（没读到过位置），它自己答没有图标、菜单栏上也没画着它
+  private func hasNoIcon(_ icon: Icon) async -> Bool {
+    guard !Self.usesDividers, apps.first(where: { $0.pid == icon.pid })?.frames.isEmpty == true,
+      let candidate = MenuBarItems.candidates().first(where: { $0.pid == icon.pid })
+    else { return false }
+    let answered = await MenuBarItems.read([candidate]).empty
+    let drawn = await drawnItems()
+    return !answered.isEmpty && !drawn.contains { $0.pid == icon.pid }
   }
 
   private typealias Window = MenuBarSections.StatusWindow
@@ -3277,6 +3552,7 @@ import os
       changed = true
     }
     if changed { apply() }
+    holdForDisplay()
   }
 
   /// 15–26：条件新满足的 App 在收起那段里就整段展开（始终隐藏的不动），满足过的都不满足了收回——只收自己展开的，
@@ -3324,12 +3600,15 @@ import os
   private func revealBriefly(_ bundle: String, known: Bool, found: [MenuBarItems.App] = []) {
     guard isRunning, block == nil, defaults.bool(forKey: Prefs.menuBarTidyShowNewApps),
       Date.now.timeIntervalSince(startedAt) > 30, state == .collapsed,
-      !(isPresenting && sensitive.contains(bundle))
+      !conceals(bundle)
     else { return }
     if Self.usesDividers {
       guard !known, lent == nil, returning == nil, !movingIcon else { return }
       let sections = found.flatMap(\.frames).compactMap { dividers.section(of: $0) }
-      guard sections.contains(.hidden), move(to: .expanded, announce: false) else { return }
+      // 新装的 App 图标排在最左，开着「始终隐藏」时一出来就在那一段里：也要露一下，不然不知道它有图标
+      guard sections.contains(where: { $0 != .shown }),
+        move(to: sections.contains(.hidden) ? .expanded : .expandedAll, announce: false)
+      else { return }
       conditionOpened = true
       collapseWhenIdle(after: 8)
     } else {
@@ -3339,6 +3618,15 @@ import os
       apply()
     }
   }
+
+  /// 演示模式此刻藏不藏它：挑了的那几个；一个都没挑、自己打开的，第三方的都藏（自动开的不算：不然每次截图菜单栏都空一下）
+  private func conceals(_ bundle: String) -> Bool {
+    guard isPresenting else { return false }
+    guard sensitive.isEmpty else { return sensitive.contains(bundle) }
+    return presenting && bundle != ownBundle && !bundle.hasPrefix("com.apple.")
+  }
+
+  private func concealed(_ bundles: [String]) -> Set<String> { Set(bundles.filter(conceals)) }
 
   /// 演示模式换了：返回变没变
   @discardableResult private func setPresenting(_ next: Bool, announce: Bool) -> Bool {
@@ -3354,9 +3642,14 @@ import os
     // 面板开着：照新的样子再填一次（不收起：截图要能截到本 App 开着的浮层）
     refreshPanel()
     if announce {
+      // 先给不可选的值：三目直接写进可选参数只抽得到第一个分支（TRANSLATION.md）
+      let detail: LocalizedStringResource =
+        sensitive.isEmpty
+        ? Self.usesDividers ? "没挑要藏的 App，收起的图标都不露出来" : "没挑要藏的 App，第三方图标都藏起来了"
+        : "要藏的 App 连面板里都不出"
       island?.show(
         next ? "演示模式开着" : "演示模式关了",
-        detail: next ? "要藏的 App 连面板里都不出" : nil, tone: .info, symbol: Self.presentSymbol)
+        detail: next ? detail : nil, tone: .info, symbol: Self.presentSymbol)
     }
     return true
   }
@@ -3371,12 +3664,9 @@ import os
     // 收不起来时什么都藏不住，不能说「开着」
     if !presenting, !explainBlock() { return }
     presenting.toggle()
-    if setPresenting(presenting || isAutoPresenting(), announce: true) { apply() }
-    if presenting, sensitive.isEmpty {
-      island?.show(
-        "还没挑要藏的 App", detail: "在 设置 › 菜单栏收纳 里点一个图标，勾「演示时藏起来」", tone: .info,
-        symbol: Self.presentSymbol)
-    }
+    // 自己关了、自动的还开着：藏哪些也会变，一律重算
+    setPresenting(presenting || isAutoPresenting(), announce: true)
+    apply()
   }
 
   private func isAutoPresenting() -> Bool {
@@ -3386,9 +3676,12 @@ import os
 
   /// 15–26：露到 state 时有没有敏感 App 跟着露出来
   private func exposesSensitive(_ state: MenuBarSections.State) -> Bool {
-    guard state != .collapsed, !sensitive.isEmpty else { return false }
+    // 还没开（prepareForCapture 先问一句）：按挑了的那几个算
+    guard state != .collapsed, isPresenting || !sensitive.isEmpty else { return false }
     return apps.contains { app in
-      guard sensitive.contains(app.bundleID) else { return false }
+      guard isPresenting ? conceals(app.bundleID) : sensitive.contains(app.bundleID) else {
+        return false
+      }
       return (0..<app.count).contains { index in
         // 扫描后分隔线可能已经移动。分段还没量到时先不放开。
         switch scannedSections[MenuBarSections.iconKey(app.bundleID, index)] {
@@ -3583,15 +3876,8 @@ import os
       return
     }
     if chevron == nil {
-      // 照 Ice / Thaw 把自家图标摆在最右（位置 0）：不写的话系统把新建的项放最左，15–26 上正好落在竖线左边、一收起就被推出屏幕（A1；
-      // 27 上新建的一律排最左，写了也不碍事）
-      let key = Self.positionKey(Self.chevronName)
-      if UserDefaults.standard.object(forKey: key) == nil {
-        UserDefaults.standard.set(0, forKey: key)
-      }
-      let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+      let item = Self.rightmostItem(named: Self.chevronName)
       chevron = item
-      item.autosaveName = Self.chevronName
       item.button?.target = self
       item.button?.action = #selector(chevronClicked)
       item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -3617,6 +3903,40 @@ import os
       ? String(localized: "显示收起的图标（⌥ 点：查看始终隐藏的图标）") : String(localized: "收起菜单栏图标")
   }
 
+  /// 建一个自家的状态栏项，照 Ice / Thaw 摆在最右（位置 0）：不写的话系统把新建的项放最左，15–26 上正好落在竖线左边、一收起就被
+  /// 推出屏幕（A1）——小箭头、录制的「■」、没刘海时的活动都点不到了。27 上新建的一律排最左，写了也不碍事
+  static func rightmostItem(named name: String) -> NSStatusItem {
+    seatRightmost(name)
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    item.autosaveName = name
+    // 26 起能被 ⌘ 拖出菜单栏，系统按名字记着「不显示」
+    if !item.isVisible { item.isVisible = true }
+    return item
+  }
+
+  /// 系统没记着它的位置时写成最右（用户拖过的照用户的）
+  static func seatRightmost(_ name: String) {
+    let key = positionKey(name)
+    if UserDefaults.standard.object(forKey: key) == nil {
+      UserDefaults.standard.set(0, forKey: key)
+    }
+  }
+
+  /// 收起、始终隐藏哪一段里有图标。15–26 照窗口看：有的 App 辅助功能读不到，它的图标也算
+  private func concealedSections() -> Set<MenuBarSections.Section> {
+    var found = icons().map(\.section)
+    if Self.usesDividers {
+      guard let strip = MenuBarItems.strip(at: anchorPoint),
+        let top = NSScreen.screens.first?.frame.maxY
+      else { return [.hidden, .alwaysHidden] }
+      let lines = dividers.lineFrames.map { MenuBarSections.topLeft($0, top: top) }
+      found += windows(strip, all: true).filter {
+        !MenuBarSections.isLine($0.frame, lines: lines)
+      }.compactMap { dividers.section(of: $0.frame) }
+    }
+    return Set(found).subtracting([.shown])
+  }
+
   /// 单独的小箭头被点了：右键、⌃点是它的菜单，别的同点 Kitty 图标上的小箭头
   @objc private func chevronClicked() {
     let event = NSApp.currentEvent
@@ -3636,6 +3956,18 @@ import os
     if clickShowsPanel(), state == .collapsed {
       if CACurrentMediaTime() - panelClosedAt < 0.4 { return }
       return togglePanel(by: .arrow, scope: option && alwaysHiddenOn ? .alwaysHidden : .normal)
+    }
+    if state == .collapsed, !apps.isEmpty, !isScanning, block == nil, !isPresenting {
+      // 没有可露的：说一声，不然点了像坏了。读不到图标的（没授权）照旧展开
+      let hidden = concealedSections()
+      if hidden.isEmpty || (!option && !hidden.contains(.hidden)) {
+        let detail: LocalizedStringResource =
+          hidden.isEmpty ? "在设置里把图标拖到「收起」那一排" : "按住 ⌥ 点，看始终隐藏的图标"
+        island?.show(
+          "没有收起的图标", detail: detail, tone: .info, symbol: Self.symbol,
+          actions: [Island.Action("去设置", opens: true) { [weak self] in self?.openSettings() }])
+        return
+      }
     }
     toggle(all: option)
   }

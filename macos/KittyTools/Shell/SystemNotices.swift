@@ -19,7 +19,7 @@ import Network
   private var lastPower: (plugged: Bool, percent: Int)?
   /// 这一轮放电里已经提醒过的门槛（接上电源清掉）
   private var warned: Set<Int> = []
-  private var audioListener: AudioObjectPropertyListenerBlock?
+  private var audioListener: AudioPropertyListener?
   private var lastOutput: AudioObjectID?
   /// 正在读刚连上的那副耳机的电量
   private var batteryRead: Task<Void, Never>?
@@ -205,24 +205,13 @@ import Network
 
   private func startAudio() {
     lastOutput = Self.defaultOutput()
-    let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-      // 投在主队列上：回调就在主线程
-      MainActor.assumeIsolated { self?.outputChanged() }
-    }
-    var address = Self.defaultOutputAddress
-    guard
-      AudioObjectAddPropertyListenerBlock(
-        AudioObjectID(kAudioObjectSystemObject), &address, .main, listener) == noErr
-    else { return }
-    audioListener = listener
+    audioListener = AudioPropertyListener(
+      AudioObjectID(kAudioObjectSystemObject), Self.defaultOutputAddress
+    ) { [weak self] in self?.outputChanged() }
   }
 
   private func stopAudio() {
-    if let audioListener {
-      var address = Self.defaultOutputAddress
-      AudioObjectRemovePropertyListenerBlock(
-        AudioObjectID(kAudioObjectSystemObject), &address, .main, audioListener)
-    }
+    audioListener?.stop()
     audioListener = nil
     lastOutput = nil
     batteryRead?.cancel()

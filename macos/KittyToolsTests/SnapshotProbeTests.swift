@@ -6713,11 +6713,12 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 1100), dark: dark,
         to: "\(out)/menubar-tidy-settings\(dark ? "-dark" : "").png")
     }
-    // 「始终隐藏」开着：三排
+    // 「始终隐藏」开着：三排；有一个放不下、被系统收进「«」
     prefs.set(true, forKey: Prefs.menuBarTidyAlwaysHidden)
     for dark in [false, true] {
       try snapshot(
-        MenuBarTidyTab(tidy: tidy, trusted: true).settingsDefaults(prefs),
+        MenuBarTidyTab(tidy: tidy, trusted: true, overflowed: ["eu.exelban.Stats"])
+          .settingsDefaults(prefs),
         size: NSSize(width: 640, height: 1100), dark: dark,
         to: "\(out)/menubar-tidy-settings-always\(dark ? "-dark" : "").png")
     }
