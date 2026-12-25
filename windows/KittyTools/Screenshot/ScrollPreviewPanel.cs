@@ -276,7 +276,8 @@ internal sealed partial class ScrollPreviewPanel
             display.Work.Left, display.Work.Top, display.Work.Right, display.Work.Bottom,
             width, gap, _scale);
         _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, new RectInt32(x, y, width, height)));
-        _window.AppWindow.Show(false);
+        // 画好了再露面、直接出现（mac orderFront，没有入场动画）：直接 Show 时先淡进来一块黑
+        WindowReveal.WhenDrawn(_window, () => _window.AppWindow.Show(false));
         if (Environment.GetEnvironmentVariable("KITTY_HUD_CAPTURE") != "1")
         {
             SetWindowDisplayAffinity(WinRT.Interop.WindowNative.GetWindowHandle(_window), 0x11 /* WDA_EXCLUDEFROMCAPTURE */);
@@ -498,6 +499,8 @@ internal sealed partial class ScrollPreviewPanel
         }
 
         _instance = null;
+        // 趁内容还在先藏起来：先拆画布再关，会露出一整块窗口底色（浅色白、深色黑）再缩掉
+        WindowReveal.HideNow(panel._window);
         panel.StopTicking();
         panel.DisposeBrushes();
         panel._canvas = null;

@@ -8,7 +8,8 @@
 // card 截完的角落卡（出现 → 悬停 → 叠第二张 → 滑走）、video 录完的视频卡（KITTY_OVERLAY_VIDEO=<mp4>，没给就跳过）、pin 钉图（钉上 → 关；
 // 图应正好盖在钉的位置，量图那一块的范围）、delayed 延时截图倒数（底部的进度提示）、shot 截图遮罩（冻结帧就是底板的绿：遮罩出现、两段式工具栏、
 // 放大镜、关掉）、status 状态屏「不遮屏」（自检模式进：只吞带标记的注入事件，真的键盘鼠标照常放行）、deck 便签屏幕边缘那叠、float 浮动便签、
-// capture 快速记一条 → 纸条飞进药丸（NoteFly 的透明舞台）、translate 翻译浮窗、home 主界面、appshortcuts App 快捷键面板。
+// capture 快速记一条 → 纸条飞进药丸（NoteFly 的透明舞台）、translate 翻译浮窗、home 主界面、appshortcuts App 快捷键面板、
+// scroll 长截图的预览条（出现 → 第一张 → 拼上一段 → 关掉，再来一遍）。
 // KITTY_APP_THEME=dark|light 换深浅；挡截图的几扇（录制条、角落卡、胶囊）靠 KITTY_HUD_CAPTURE=1 放开（这里自己设），真挡着时的样子只能用眼睛看。
 // 底板被别的窗口盖住时抓到的就是别的程序：那几张只在本机看，不推。跑完就退。
 using System.Runtime.InteropServices;
@@ -77,7 +78,7 @@ internal static partial class OverlayScreenProbe
             {
                 ("audio", AudioAsync), ("record", RecordAsync), ("card", CardAsync), ("video", VideoAsync), ("pin", PinAsync),
                 ("delayed", DelayedAsync), ("shot", ShotAsync), ("status", StatusAsync), ("deck", DeckAsync), ("float", FloatAsync),
-                ("capture", CaptureAsync), ("translate", TranslateAsync), ("home", HomeAsync), ("appshortcuts", AppShortcutsAsync), ("shotloop", ShotLoopAsync),
+                ("capture", CaptureAsync), ("translate", TranslateAsync), ("home", HomeAsync), ("appshortcuts", AppShortcutsAsync), ("scroll", ScrollAsync), ("shotloop", ShotLoopAsync),
             };
             foreach (var (name, run) in sections.Where(section => Wanted(section.Name)))
             {
@@ -227,6 +228,52 @@ internal static partial class OverlayScreenProbe
             var closing = take.Events[^1].At;
             var steady = frames.LastOrDefault(frame => frame.Ms < closing) ?? frames[^1];
             return $"- 图那一块：{InkBox(steady.Pixels, area.Width, area.Height, PinInk)}，期望 {margin},{margin},{margin + imageWidth - 1},{margin + imageHeight - 1}\n";
+        });
+    }
+
+    /// <summary>长截图的预览条：出现、关掉那几帧黑不黑、白不白。喂进去的图是一整块蓝，和黑白都分得开。</summary>
+    private static async Task ScrollAsync()
+    {
+        const int frameWidth = 800;
+        const int frameHeight = 600;
+        var (work, scale) = Screen();
+        // 选区摆在正中，预览条在它右边（离 10、宽 216、和选区一样高）；底板只比预览条大一圈
+        var (regionWidth, regionHeight) = ((int)(600 * scale), (int)(560 * scale));
+        var region = new PixelBounds(work.Left + (work.Width - regionWidth) / 2, work.Top + (work.Height - regionHeight) / 2,
+            work.Left + (work.Width + regionWidth) / 2, work.Top + (work.Height + regionHeight) / 2);
+        var area = new RectInt32(region.Right, region.Top - (int)(10 * scale), (int)(236 * scale), regionHeight + (int)(20 * scale));
+
+        // 往下滚：每一行颜色差一点点，接得上
+        ScrollFrame FrameAt(int top)
+        {
+            var pixels = new int[frameWidth * frameHeight];
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                var y = top + i / frameWidth;
+                pixels[i] = unchecked((int)0xFF000000) | (60 << 16) | ((90 + y * 7 % 40) << 8) | 220;
+            }
+
+            return new ScrollFrame(frameWidth, frameHeight, pixels);
+        }
+
+        await RecordAsync("scroll", "长截图的预览条", area, async take =>
+        {
+            for (var round = 1; round <= 2; round++)
+            {
+                var canvas = new ScrollCanvas(FrameAt(0));
+                await take.Step($"{round}a-出现", () =>
+                {
+                    ScrollPreviewPanel.Show(region, ScrollSpeed.Normal);
+                    ScrollPreviewPanel.ShowStatus(ScrollStatus.Of(armed: false, null, full: false, lost: false, auto: false, browsing: false), announce: false);
+                }, 1000);
+                await take.Step($"{round}b-第一张", () => ScrollPreviewPanel.Update(canvas), 700);
+                await take.Step($"{round}c-拼上一段", () =>
+                {
+                    canvas.Append(FrameAt(300));
+                    ScrollPreviewPanel.Update(canvas);
+                }, 900);
+                await take.Step($"{round}d-关掉", ScrollPreviewPanel.Hide, 800);
+            }
         });
     }
 

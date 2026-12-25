@@ -456,6 +456,13 @@
         },
         {
           "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "长截图旁边的预览条出现时不再先黑一下，收起时不再整块白一下（深色下是黑）再缩掉",
+          "textEn": "The preview beside a scrolling capture no longer flashes black when it appears, or white (black in dark mode) when it closes"
+        },
+        {
+          "type": "fix",
           "scope": "设置",
           "scopeEn": "Settings",
           "text": "连不上服务器时说得更准：没联网、连接中途断了、证书过期、证书不受信任分开说；填地址和密码的表单重新排过，密码不再限 256 个字",
