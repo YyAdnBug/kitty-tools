@@ -143,7 +143,7 @@ struct LauncherCommandsSection: View {
         .textFieldStyle(.roundedBorder)
         .labelsHidden()
       HStack {
-        Picker("显示", selection: showingAll($scope)) {
+        Picker("显示", selection: showingAll($scope).nextFrame) {
           ForEach(Scope.allCases, id: \.self) { Text($0.title).tag($0) }
         }
         .accentSegmented()

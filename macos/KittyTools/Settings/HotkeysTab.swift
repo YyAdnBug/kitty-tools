@@ -102,6 +102,7 @@ struct HotkeysTab: View {
         } set: {
           picked = $0
         }
+        .nextFrame
       ) {
         ForEach(kinds, id: \.self) { Text($0.title).tag($0) }
       }

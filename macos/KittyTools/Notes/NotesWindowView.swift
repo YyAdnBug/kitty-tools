@@ -106,7 +106,7 @@ struct NotesWindowView: View {
 
   /// 系统分段「全部 N / 归档 N / 最近删除 N」（0 条不写数）：列表的左栏、便签墙顶上那一条同一个
   private var scopePicker: some View {
-    Picker("视图", selection: $model.scope) {
+    Picker("视图", selection: $model.scope.nextFrame) {
       ForEach(Model.Scope.allCases) { scope in
         let count = model.list(scope).count
         Text(count > 0 ? "\(scope.segmentTitle) \(count)" : scope.segmentTitle).tag(scope)
@@ -340,6 +340,7 @@ private struct NotesToolbar: View, Equatable {
           } set: {
             model.layout = $0
           }
+          .nextFrame
         ) {
           ForEach(Model.Layout.allCases) { layout in
             Label(layout.title, systemImage: layout.symbol).tag(layout)
