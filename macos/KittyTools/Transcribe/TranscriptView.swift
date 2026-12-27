@@ -35,7 +35,7 @@ struct TranscriptView: View {
     .toolbar {
       if document.transcript != nil {
         ToolbarItem(placement: .principal) {
-          Picker("显示", selection: $document.page) {
+          Picker("显示", selection: $document.page.nextFrame) {
             Text("文字稿").tag(TranscriptDocument.Page.transcript)
             Text("总结").tag(TranscriptDocument.Page.summary)
           }

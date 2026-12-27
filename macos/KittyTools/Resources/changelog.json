@@ -180,7 +180,9 @@
       { "type": "fix", "scope": "便签", "text": "导出时标题只差大小写特殊写法的两条不再少一个文件；导入带标题、带空格的图片链接找得到图；没导入的会说清楚是更旧，还是在「最近删除」里", "textEn": "Exporting notes whose titles differ only by special letter case no longer drops a file; images with a title or spaces in their link are found on import; notes that weren’t imported say whether they are older or in Recently Deleted" },
       { "type": "fix", "scope": "状态屏", "text": "定了自动结束，中途合过盖的，打开后到点照样结束；「辅助功能」授权被关掉时马上退出并说明原因，不再留着拦不住键盘的一屏", "textEn": "If the Mac slept while Status Screen was on, it still ends at the time you set; if Accessibility access is turned off, it exits right away and says why instead of staying up without blocking the keyboard" },
       { "type": "fix", "scope": "访达右键", "text": "解压、移动、复制后，韩文、日文、带重音的文件名保持原样，发给 Windows 不再散架；压缩包里有两个看着一样的名字时会说清楚，不把原包扔进废纸篓", "textEn": "Korean, Japanese and accented file names keep their form after extracting, moving or copying, so they no longer fall apart on Windows; when an archive holds two names that look the same, Kitty Tools says so and keeps the archive" },
-      { "type": "fix", "scope": "快捷键", "text": "Dvorak - QWERTY ⌘ 布局下快捷键显示的字母对了；Insert、英数、かな 这几颗键显示得出名字", "textEn": "Shortcuts show the right letters with the Dvorak - QWERTY ⌘ layout; the Insert, 英数 and かな keys now have names" }
+      { "type": "fix", "scope": "快捷键", "text": "Dvorak - QWERTY ⌘ 布局下快捷键显示的字母对了；Insert、英数、かな 这几颗键显示得出名字", "textEn": "Shortcuts show the right letters with the Dvorak - QWERTY ⌘ layout; the Insert, 英数 and かな keys now have names" },
+      { "type": "fix", "scope": "设置", "text": "设置 › 快捷键、全部便签这些地方换一段时，选中的颜色马上跟上，旁边不再留一块灰", "textEn": "Switching tabs in Settings › Shortcuts, All Notes and similar places now highlights the new tab right away instead of leaving a gray block next to it" },
+      { "type": "fix", "scope": "启动器", "text": "启动器、便签墙收起再打开，不再留着上次鼠标停过的那一行的底色", "textEn": "Reopening the launcher or the notes wall no longer keeps the highlight on the item the pointer was over last time" }
     ]
   },
   {

@@ -196,6 +196,24 @@ extension View {
   func accentSegmented() -> some View { pickerStyle(.segmented).modifier(SegmentedTint()) }
 }
 
+extension Binding where Value: Sendable {
+  /// 换一段要重建一大块界面的分段选择器用（`selection: $kind.nextFrame`）：选中的那段先画出来，下一帧再换内容。
+  /// 26 起按着的那一段是一块深灰底，放开后要等这一轮重画才换成强调色：换的内容和它挤在同一帧时，灰底就一直留到内容建完
+  /// （用户 2026-12-27「蓝块旁边一块灰」；27.3 屏外、Debug：快捷键页 77–167 ms，便签窗口、访达右键、命令表 50–190 ms）。
+  /// 分段控件自己记着新选中的那段，不用另存一份
+  // ponytail: 等一帧（16 ms），同 SettingsNavigation.pick：万一内容抢在提交前面，也只是退回原来「一起出来」
+  var nextFrame: Binding {
+    Binding {
+      wrappedValue
+    } set: { value in
+      Task {
+        try? await Task.sleep(for: .milliseconds(16))
+        wrappedValue = value
+      }
+    }
+  }
+}
+
 private struct SegmentedTint: ViewModifier {
   func body(content: Content) -> some View {
     if #available(macOS 26, *) {

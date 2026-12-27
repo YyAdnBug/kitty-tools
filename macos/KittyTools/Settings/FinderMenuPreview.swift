@@ -26,7 +26,7 @@ struct FinderMenuPreview: View {
       // 下面每一项那一行也跟着它变（这种右键里没有的变灰）
       HStack(spacing: 8) {
         Text(LocalizedStringResource("finderMenu.preview.lead", defaultValue: "右键"))
-        Picker("右键的是", selection: $target) {
+        Picker("右键的是", selection: $target.nextFrame) {
           Text("文件").tag(FinderMenuItem.Target.file)
           Text("图片").tag(FinderMenuItem.Target.image)
           Text("压缩包").tag(FinderMenuItem.Target.archive)
