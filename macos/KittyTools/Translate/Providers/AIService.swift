@@ -113,12 +113,7 @@ nonisolated enum AIService {
     guard let chat = endpoint(baseURL, aiProtocol) else {
       throw TranslateError(message: String(localized: "服务地址不正确"))
     }
-    let listURL =
-      aiProtocol == .anthropic
-      ? chat.deletingLastPathComponent().appending(path: "models").appending(queryItems: [
-        URLQueryItem(name: "limit", value: "1000")
-      ])
-      : chat.deletingLastPathComponent().deletingLastPathComponent().appending(path: "models")
+    let listURL = modelsURL(chat, aiProtocol)
     var request = URLRequest(url: listURL)
     request.timeoutInterval = 15
     switch aiProtocol {
@@ -130,6 +125,9 @@ nonisolated enum AIService {
       request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
     default: break
     }
+    for (field, value) in trustedRouterHeaders(listURL) {
+      request.setValue(value, forHTTPHeaderField: field)
+    }
     let (data, response) = try await HTTP.perform { [request] in
       try await HTTP.session(for: listURL).data(for: request)
     }
@@ -138,6 +136,19 @@ nonisolated enum AIService {
     let object = json as? [String: Any] ?? [:]
     let entries = (object["data"] ?? object["models"]) as? [[String: Any]] ?? []
     return Array(Set(entries.compactMap { ($0["id"] ?? $0["name"]) as? String })).sorted()
+  }
+
+  /// 模型列表的地址，由翻译的地址推出来。TrustedRouter 的列表默认连图片、视频、语音、向量模型也在内，
+  /// 只要能出文字的（OpenRouter 默认就只给这些）
+  static func modelsURL(_ chat: URL, _ aiProtocol: AIProtocolAlias) -> URL {
+    if aiProtocol == .anthropic {
+      return chat.deletingLastPathComponent().appending(path: "models").appending(queryItems: [
+        URLQueryItem(name: "limit", value: "1000")
+      ])
+    }
+    let url = chat.deletingLastPathComponent().deletingLastPathComponent().appending(path: "models")
+    guard AIVendor(url: url) == .trustedrouter else { return url }
+    return url.appending(queryItems: [URLQueryItem(name: "output_modalities", value: "text")])
   }
 
   typealias AIProtocolAlias = TranslateService.AIProtocol
@@ -159,6 +170,7 @@ nonisolated enum AIService {
   ) -> AsyncThrowingStream<String, Error> {
     let cacheKey = "\(url.absoluteString)\n\(model)"
     let headers = headers.merging(openCodeHeaders(url)) { $1 }
+      .merging(trustedRouterHeaders(url)) { $1 }
     let canDrop = !keepsMaxTokens && body["max_tokens"] != nil
     // 要翻的那段（最后一条消息）：清洗译文时看引号、</think> 是不是原文带来的
     let source = (body["messages"] as? [[String: String]])?.last?["content"] ?? ""
@@ -312,6 +324,11 @@ nonisolated enum AIService {
     return ["x-opencode-session": openCodeSession, "User-Agent": userAgent]
   }
 
+  /// TrustedRouter 按 `X-Title` 里的 App 名统计用量；别的地址什么都不加
+  static func trustedRouterHeaders(_ url: URL) -> [String: String] {
+    AIVendor(url: url) == .trustedrouter ? ["X-Title": "Kitty Tools"] : [:]
+  }
+
   /// 随机生成，不含任何用户信息
   private static let openCodeSession = UUID().uuidString
   private static let userAgent: String = {
@@ -339,6 +356,7 @@ nonisolated enum AIService {
       case .qwen, .siliconflow: return [["enable_thinking": false], [:]]
       case .openrouter:
         return [["reasoning": ["effort": "none"]], ["reasoning": ["effort": "low"]], [:]]
+      case .trustedrouter: return [effort("none"), effort("low"), [:]]
       case .gemini: return [effort("none"), effort("minimal"), effort("low"), [:]]
       case .openai:
         let model = model.lowercased()
@@ -408,13 +426,14 @@ nonisolated enum AIService {
 /// （取自各家官网自己发布的图标，来源和日期见 PLAN「翻译服务 logo（第 13 批）」）。
 /// 顺序 = 按名字认时的先后：聚合平台在前（「硅基流动 DeepSeek」是硅基流动），「gpt」这种宽的关键词在最后
 nonisolated enum AIVendor: String, CaseIterable, Sendable {
-  case openrouter, siliconflow, deepseek, kimi, qwen, doubao, ollama, mistral, grok, minimax
-  case zhipu, gemini, anthropic, openai
+  case openrouter, trustedrouter, siliconflow, deepseek, kimi, qwen, doubao, ollama, mistral, grok
+  case minimax, zhipu, gemini, anthropic, openai
 
   /// 地址的 host 等于其中一个、或以「.它」结尾就是这家
   var domains: [String] {
     switch self {
     case .openrouter: ["openrouter.ai"]
+    case .trustedrouter: ["trustedrouter.com"]
     case .siliconflow: ["siliconflow.cn", "siliconflow.com"]
     case .deepseek: ["deepseek.com"]
     case .kimi: ["moonshot.cn", "moonshot.ai"]
@@ -435,6 +454,7 @@ nonisolated enum AIVendor: String, CaseIterable, Sendable {
   var keywords: [String] {
     switch self {
     case .openrouter: ["openrouter"]
+    case .trustedrouter: ["trustedrouter"]
     case .siliconflow: ["siliconflow", "硅基"]
     case .deepseek: ["deepseek", "深度求索"]
     case .kimi: ["kimi", "moonshot", "月之暗面"]

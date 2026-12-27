@@ -184,6 +184,8 @@ nonisolated struct TranslateService: Codable, Identifiable, Hashable, Sendable {
       baseURL: "https://api.siliconflow.cn/v1"),
     AIPreset(name: "OpenRouter", aiProtocol: .openai, baseURL: "https://openrouter.ai/api/v1"),
     AIPreset(
+      name: "TrustedRouter", aiProtocol: .openai, baseURL: "https://api.trustedrouter.com/v1"),
+    AIPreset(
       name: "Gemini", aiProtocol: .openai,
       baseURL: "https://generativelanguage.googleapis.com/v1beta/openai"),
     AIPreset(name: "Anthropic", aiProtocol: .anthropic, baseURL: ""),

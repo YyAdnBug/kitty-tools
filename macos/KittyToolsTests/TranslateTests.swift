@@ -407,6 +407,37 @@ struct AIServiceTests {
     }
   }
 
+  /// 模型列表的地址：TrustedRouter 只要能出文字的模型，别家不带参数，Anthropic 照旧一次取满
+  @Test func modelsURL() throws {
+    for (base, aiProtocol, expected) in [
+      (
+        "https://api.trustedrouter.com/v1", TranslateService.AIProtocol.openai,
+        "https://api.trustedrouter.com/v1/models?output_modalities=text"
+      ),
+      ("https://openrouter.ai/api/v1", .openai, "https://openrouter.ai/api/v1/models"),
+      ("http://127.0.0.1:11434/v1", .openai, "http://127.0.0.1:11434/v1/models"),
+      ("https://api.anthropic.com", .anthropic, "https://api.anthropic.com/v1/models?limit=1000"),
+    ] {
+      let chat = try #require(AIService.endpoint(base, aiProtocol))
+      #expect(AIService.modelsURL(chat, aiProtocol).absoluteString == expected)
+    }
+  }
+
+  /// TrustedRouter：`X-Title` 只给它加；关思考用顶层的 reasoning_effort，最后一档什么都不带
+  @Test func trustedRouterRequests() {
+    let url = URL(string: "https://api.trustedrouter.com/v1/chat/completions")!
+    #expect(AIService.trustedRouterHeaders(url) == ["X-Title": "Kitty Tools"])
+    for other in [
+      "https://openrouter.ai/api/v1/chat/completions", "https://nottrustedrouter.com/v1",
+      "https://trustedrouter.com.example.com/v1", "http://127.0.0.1:8000/v1",
+    ] {
+      #expect(AIService.trustedRouterHeaders(URL(string: other)!).isEmpty, "\(other)")
+    }
+    let tiers = AIService.tiers(url, .openai, "openai/gpt-6-luna")
+    #expect(tiers.map { $0["reasoning_effort"] as? String } == ["none", "low", nil])
+    #expect(tiers.last?.isEmpty == true)
+  }
+
   @Test func localNetwork() {
     for host in [
       "http://localhost:1234", "http://127.0.0.1", "http://10.0.0.2", "http://172.20.1.1",
@@ -818,6 +849,7 @@ struct ServiceLogoTests {
       ("https://api.siliconflow.cn/v1", .siliconflow),
       ("https://api.siliconflow.com/v1", .siliconflow),
       ("https://openrouter.ai/api/v1", .openrouter), ("http://localhost:11434/v1", .ollama),
+      ("https://api.trustedrouter.com/v1", .trustedrouter),
       ("http://127.0.0.1:11434/v1", .ollama), ("http://192.168.1.8:11434", .ollama),
       ("https://ollama.com/api", .ollama), ("https://api.mistral.ai/v1", .mistral),
       ("https://api.x.ai/v1", .grok), ("https://api.minimaxi.com/v1", .minimax),
@@ -837,7 +869,8 @@ struct ServiceLogoTests {
     // 厂商预设各认到自己
     #expect(
       TranslateService.aiPresets.map { AIVendor(service: $0.make()) } == [
-        .openai, .deepseek, .qwen, .kimi, .siliconflow, .openrouter, .gemini, .anthropic, .ollama,
+        .openai, .deepseek, .qwen, .kimi, .siliconflow, .openrouter, .trustedrouter, .gemini,
+        .anthropic, .ollama,
       ])
   }
 
