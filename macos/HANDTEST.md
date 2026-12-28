@@ -5121,3 +5121,144 @@ macOS 27.3，插件开着。
 - [ ] 10. 挑了桌面 2 的窗口后马上（半秒内）又挑桌面 1 的另一扇 → 停在后挑的那扇，不会又滑回桌面 2。
 - [ ] 11. （愿意才做）终端运行 `defaults write com.apple.dock workspaces-auto-swoosh -bool NO; killall Dock` → 重做第 2 条 → 切不过去，刘海岛说「切不到那扇窗口所在的桌面」，点「拷贝命令」、粘到终端运行 → 恢复，再试能切。
 - [ ] 12. 设置 › 关于「查看日志」→ 每切一次有一行「切到 … 的窗口 #…」，没切成的有一行「没切到窗口 #…」，都不带窗口标题。
+
+## 脚本发来的提示能打开 App 自己的链接（issue #113；0.12.1，2026-12-24，`claude/issues-112-113-cddea2`，PLAN §10「外部推送上岛」）
+
+自动测到的：`NotifyLinkTests`（哪些链接给按钮，快捷指令、终端、拨号这些系统的一律不给）。下面用 Dev 版，设置 › 通用 › 其他 App 发来的提示 打开、「命令行」允许着；命令整行拷进「终端」回车。下面用 Claude 桌面版当例子，没装就把 `claude` 换成别的装着的 App 的协议名（Kettu 是 `kettu`）。
+
+- [ ] 1. 先切到别的 App，跑下面这条 → 岛上「等你确认」，行尾按钮「打开「Claude」」；点它 → Claude 到前面。不点的话几秒后自己收起，Claude 不动。
+
+```bash
+open -g "kittytools-dev://notify?title=%E7%AD%89%E4%BD%A0%E7%A1%AE%E8%AE%A4&level=warning&duration=20&openUrl=claude%3A%2F%2F"
+```
+
+- [ ] 2. 同时写 bundleId 指到同一个 App → 还是只有一个按钮。
+
+```bash
+open -g "kittytools-dev://notify?title=one+button&duration=20&openUrl=claude%3A%2F%2F&bundleId=com.anthropic.claudefordesktop"
+```
+
+- [ ] 3. 快捷指令、终端、没有 App 认领的，三条各跑一次 → 提示照出，都没有按钮，点岛本身什么也不发生。
+
+```bash
+open -g "kittytools-dev://notify?title=shortcuts&openUrl=shortcuts%3A%2F%2Frun-shortcut%3Fname%3Dx"
+```
+
+```bash
+open -g "kittytools-dev://notify?title=ssh&openUrl=ssh%3A%2F%2Flocalhost"
+```
+
+```bash
+open -g "kittytools-dev://notify?title=nobody&openUrl=kitty-no-such-app%3A%2F%2Fx"
+```
+
+- [ ] 4. 网页照旧：`openUrl=https%3A%2F%2Fgithub.com` 的按钮是「打开 github.com」，点了用默认浏览器打开。
+
+## 脚本把进行中的事挂上刘海岛（issue #112；0.12.1，2026-12-24，`claude/issues-112-113-cddea2`，PLAN §10「外部的实时活动」）
+
+自动测到的：`ActivityLinkTests`（字段写错时怎么办、同一个 id 更新、来源隔离、上限、过期、撤权、移除、只问一次、排在内置活动后面），屏外截图 `external-activity-*`。下面用 Dev 版：设置 › 通用 › 其他 App 发来的提示 打开、「命令行」允许着；设置 › 插件 里「刘海岛」添加着；专注模式关着。命令整块拷进「终端」回车。
+
+- [ ] 1. 开始：跑下面这条 → 刘海左边一圈进度、右边「20%」。点左边那一圈 → 展开成卡片：终端图标、「Backup」、20% 和细条，下面「1 / 5」，最下面「来自命令行」「不再接收」，按钮「移除」。
+
+```bash
+open -g "kittytools-dev://activity?id=t1&title=Backup&body=1%20/%205&progress=0.2"
+```
+
+- [ ] 2. 更新：卡片开着时（指针停在上面不会收）跑下面这条 → 数字和细条原地走到 60%，说明换成「3 / 5」，卡片不闪、不重新出来。
+
+```bash
+open -g "kittytools-dev://activity?id=t1&title=Backup&body=3%20/%205&progress=0.6"
+```
+
+- [ ] 3. 完成：→ 刘海两边的收掉，出一条「Backup」、终端图标角上一个绿色对勾，几秒后收起。
+
+```bash
+open -g "kittytools-dev://activity?id=t1&state=done"
+```
+
+- [ ] 4. 一口气跑完：→ 进度一格一格走（不闪），约 8 秒后变成完成的提示，**刘海两边不再留着东西**（等 5 秒再看一眼）。
+
+```bash
+for i in 1 2 3 4 5 6 7 8 9; do open -g "kittytools-dev://activity?id=t2&title=Loop&progress=0.$i"; sleep 0.8; done; open -g "kittytools-dev://activity?id=t2&title=Loop&state=done"
+```
+
+- [ ] 5. 发得很密：→ 数字最多一秒跳一次，最后照样收掉、出完成的提示，没有「发得太频繁」。
+
+```bash
+for i in $(seq 10 99); do open -g "kittytools-dev://activity?id=t3&title=Fast&progress=0.$i"; done; open -g "kittytools-dev://activity?id=t3&title=Fast&state=done"
+```
+
+- [ ] 6. 失败、静默收掉、说不出进度：第一条 → 刘海左边是进行中的小圆点符号、右边空着；第二条 → 收掉，什么都不出；第三条 → 出一条「Deploy」带红色叹号、岛抖一下（没有开始过也照样出）。
+
+```bash
+open -g "kittytools-dev://activity?id=t4&title=Deploy"
+```
+
+```bash
+open -g "kittytools-dev://activity?id=t4&state=end"
+```
+
+```bash
+open -g "kittytools-dev://activity?id=t4&title=Deploy&body=exit%201&state=failed"
+```
+
+- [ ] 7. 移除：跑第 1 条，点开卡片，点「移除」→ 收掉；再跑第 2 条 → 不再挂上来；再跑第 3 条 → 完成的提示照样出。
+- [ ] 8. 不挤内置的：跑第 1 条挂着，录一小段屏 → 刘海两边换成录制的计时；停止录制 → 换回「20%」。再跑第 1 条，在剪贴板面板里删一条 → 「已删除 1 条」「撤销」照常。跑一次第 3 条收掉。
+- [ ] 9. 好几件：跑下面这条 → 刘海两边露最后开始的那个（C）；点开后在卡片上往下滑，轮到 B、A。第四个 D 没挂上。最后把它们收掉：把 `title=$i` 换成 `state=end` 再跑一次。
+
+```bash
+for i in A B C D; do open -g "kittytools-dev://activity?id=m$i&title=$i"; sleep 1.2; done
+```
+
+- [ ] 10. 撤权：跑第 1 条挂着，设置 › 通用 › 其他 App 发来的提示 里关掉「命令行」那一行 → 刘海两边当场收。打开，再跑第 1 条 → 又挂上；点卡片上「不再接收」→ 收掉，设置里那一行变成关。改回打开。总开关关掉同样当场收。
+- [ ] 11. 重开：跑第 1 条挂着，退出 Kitty Tools Dev 再打开 → 刘海两边没有它；跑第 2 条 → 挂上「60%」。跑第 3 条收掉。
+- [ ] 12. 第一次问：设置里右键「命令行」选「移除」，跑第 4 条那一整段 → 问「命令行程序想显示提示」；点「允许」→ 当时的进度挂上去，跑完收掉。再移除一次、再跑一遍，这回问的那条一出来就点 × → 跑的过程中不再冒出来；跑完那一下（完成）会再问一次，点「允许」出「Loop」。
+- [ ] 13. 没有刘海的屏（合上盖子、只用外接屏）：跑第 1 条 → 菜单栏右边一项「20%」，点它展开成同样的卡片。
+- [ ] 14. 设置 › 插件 里移除「刘海岛」：跑第 1 条 → 什么都不显示；跑第 3 条 → 完成的提示照出。跑第 1 条后把插件添加回来 → 当场挂上。跑第 3 条收掉。
+- [ ] 15. 设置 › 通用 › 其他 App 发来的提示 ›「更多例子」→ 第二段「带进度的任务」，「拷贝」后粘进终端回车 → 进度走四格、变成完成的提示。
+
+## 别的程序带按钮问你（issue #113 第二步；0.12.1，2026-12-28，`claude/issues-112-113-cddea2`，PLAN §10「外部的提问」）
+
+自动测到的：`AskWireTests`、`AskTests`、`AskSocketTests`，`AskToolTests` 真的起包里的小工具看输出和退出码，屏外截图 `external-question-*`。下面用 Dev 版：设置 › 通用 › 其他 App 发来的提示 打开，专注模式关着。先在「终端」里跑一次下面这条（开着 Dev 版时），打出来的应该是 `…/Kitty Tools Dev.app/Contents/Helpers/kittytools`；后面的命令都在同一个终端窗口里跑。
+
+```bash
+KT="$(ps -Axo comm | grep '/MacOS/Kitty Tools Dev$' | head -1 | sed 's|MacOS/Kitty Tools Dev$|Helpers/kittytools|')"; echo "$KT"
+```
+
+- [ ] 1. 第一次：跑下面这条 → 岛上问「「终端」想用按钮问你」，图标是 Kitty 的、不是终端的。点「允许」→ 换成「「终端」在问你」那张：第二行起是「Push to main?」「git push origin main」，下面一行灰按钮「No」「Later」「Yes」（Yes 在最右），最下面「Kitty 只把你点的告诉「终端」」「不再接收」。
+
+```bash
+"$KT" ask --title "Push to main?" --body "git push origin main" --button yes=Yes --button later=Later --button no=No; echo "exit $?"
+```
+
+- [ ] 2. 点「Yes」→ 卡片收起，终端里打出 `yes` 和 `exit 0`。再跑两次，分别点「No」「Later」→ `no` / `later` 和 `exit 1`。
+- [ ] 3. 误点：再跑第 1 条，卡片一出来立刻点「Yes」（1 秒内，按钮还是淡的）→ 没反应，终端还在等；点卡片上写字的地方 → 也没反应。点 × → 终端打出 `closed` 和 `exit 3`，没有编号。
+- [ ] 4. 双击：再跑第 1 条，等按钮变亮，快速双击「Yes」→ 只收一次，`yes` / `exit 0`；岛后面的窗口没有被点到什么。
+- [ ] 5. 键盘：再跑第 1 条，按「打开刘海岛」的快捷键 → 哪个按钮都没有圈；直接按 ↩ → 没反应；按 ← 或 → 出现圈，按 ↩ → 执行圈着的那个。再来一次，按 Esc → `closed`。
+- [ ] 6. 到点：下面这条不点 → 5 秒后卡片自己收，`timeout` / `exit 3`。
+
+```bash
+"$KT" ask --title "Too slow" --button ok=OK --timeout 5; echo "exit $?"
+```
+
+- [ ] 7. 不等了：跑第 1 条，在终端里按 ⌃C → 卡片当场收。
+- [ ] 8. 撤权：跑第 1 条，点「不再接收」→ `blocked` / `exit 3`；再跑 → 当场 `blocked`，岛上什么都没有。设置里把「终端」打开 → 它下面多一行「能带按钮问你」，关掉它再跑 → `blocked`；打开再跑 → 又能问。跑着的时候关总开关 → 当场收。
+- [ ] 9. 让着别的：跑第 1 条，等按钮变亮，在剪贴板面板里拷一条 → 「已拷贝」先出，收起后卡片回来、按钮又先淡 1 秒。设一个 1 分钟后的提醒，跑下面这条等着 → 提醒到点时提醒先出，处理完它，卡片回来。
+
+```bash
+"$KT" ask --title "Still here?" --button ok=OK --timeout 180; echo "exit $?"
+```
+
+- [ ] 10. 专注模式：打开「勿扰」，跑第 1 条 → 岛上什么都不出，`unavailable` / `exit 3`；点刘海打开那一张，最近的提示里有「Push to main?」「没有选择」。关掉勿扰。锁屏（⌃⌘Q）前跑第 1 条、锁上再解开 → `unavailable`。
+- [ ] 11. 排队：开三个终端标签各跑一次第 1 条（每个标签先跑一次开头那条）→ 一次一张，点完一张出下一张。
+- [ ] 12. 从别的 App 里跑：在 VS Code 或 Claude 的终端里跑（同样先跑开头那条）→ 问的是那个 App 的名字和图标，单独再允许一次。
+- [ ] 13. 长的：跑下面这条 → 三个长按钮一个一行，字没有被截掉，卡片没有顶出屏幕。
+
+```bash
+"$KT" ask --title "Run this command in the production database?" --body "$(printf 'line %s with some more words to make it long\n' 1 2 3 4 5 6)" --button a="Allow it 1x" --button b="允许这一次运行这条命令" --button c="拒绝，我自己来改一改"; echo "exit $?"
+```
+
+- [ ] 14. 设置 › 通用 › 其他 App 发来的提示 ›「更多例子」→「等你点一下」那段「拷贝」。把最后一行的 `git push origin main` 换成 `echo pushed` 再跑 → 点「Allow」打出 `pushed`，点「Deny」、关掉都不打。
+- [ ] 15. 退出 Kitty Tools Dev 后跑第 1 条 → 马上 `unavailable` / `exit 3`，Kitty 不会被打开。
+- [ ] 16. 没有刘海的屏（合上盖子、只用外接屏）：跑第 1 条 → 顶上的胶囊展开成同样的卡片。
+- [ ] 17. 下载安装的正式包：第一次「仍要打开」放行之后，直接在终端里跑包里的小工具 → 能用，没有再弹框。

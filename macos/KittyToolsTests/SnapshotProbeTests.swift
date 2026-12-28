@@ -9847,7 +9847,9 @@ extension SnapshotProbeTests {
   /// 别的程序推上岛的提示（issue #78，Shell/PublicLinks.swift）。单独一个测试函数，几秒，图以 external- 开头：
   ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/externalNotices()'
   /// 出：命令行发来的成功（收着）、某个 App 发来的警告（悬停展开：说明、「打开 github.com」、最下面「来自「终端」」+「不再接收」）、
-  /// 第一次问「允许 / 不允许」（两个按钮一开始就露着）、没有刘海的屏上展开的出错（深色）；设置 › 通用 › 其他 App 发来的提示
+  /// 第一次问「允许 / 不允许」（两个按钮一开始就露着）、没有刘海的屏上展开的出错（深色）；等着你点的提问（external-question-）；
+  /// 挂着的活动（external-activity-）；
+  /// 设置 › 通用 › 其他 App 发来的提示
   /// （关着空名单、开着两个来源，浅 / 深色）和通用页「提示」那一组里的推进行
   @Test(.enabled(if: directory != nil)) func externalNotices() throws {
     let out = try #require(Self.directory)
@@ -9866,8 +9868,12 @@ extension SnapshotProbeTests {
     }
     var ask = Island.Content(
       title: Self.key("「终端」想显示提示"), tone: .info, symbol: "bell.badge.fill",
-      leading: .source(terminal))
+      leading: .source(NSApp.applicationIconImage))
     ask.isPinned = true
+    var askButtons = Island.Content(
+      title: "「\("终端")」想用按钮问你", tone: .info, symbol: "bell.badge.fill",
+      leading: .source(NSApp.applicationIconImage))
+    askButtons.isPinned = true
     let states: [(String, Island.Content, Island.Geometry, [String], Bool, Bool)] = [
       (
         "external-cli", content("构建完成", "frontend 编译耗时 12 s", .success, icon: nil, origin: nil),
@@ -9880,6 +9886,7 @@ extension SnapshotProbeTests {
           origin: "终端"), notch, ["打开 github.com"], true, false
       ),
       ("external-ask", ask, notch, ["允许", "不允许"], false, false),
+      ("external-ask-buttons", askButtons, notch, ["允许", "不允许"], false, false),
       (
         "external-short",
         content(
@@ -9900,6 +9907,74 @@ extension SnapshotProbeTests {
       try snapshot(
         IslandView(island: island), size: geometry.windowSize, dark: dark, to: "\(out)/\(name).png")
     }
+    // 等着你点的提问（issue #113）：一行按钮、长按钮一个一行、说明最长的（80 字标题 + 300 字）、命令行来的、没有刘海的屏
+    func question(_ title: String, _ body: String?, app: String?) -> Island.Content {
+      var content = Island.Content(
+        title: app.map { "「\($0)」在问你" } ?? "命令行程序在问你", tone: .info,
+        symbol: "questionmark.bubble.fill", leading: .source(app == nil ? nil : terminal))
+      content.question = Island.Question(id: UUID(), title: title, body: body)
+      content.origin = Island.Origin(name: app, key: "k")
+      content.isPinned = true
+      return content
+    }
+    let push = question("运行这条命令？", "git push --force origin main", app: "终端")
+    let longest = question(
+      String(repeating: "这一问的标题写得很长", count: 8),
+      "一\n二\n三\n四\n五\n" + String(repeating: "说明也写到了上限，", count: 32) + "完。",
+      app: "终端")
+    for (name, shown, titles, geometry, dark) in [
+      ("external-question", push, ["允许一次", "这次会话都允许", "拒绝"], notch, false),
+      (
+        "external-question-column", push,
+        ["允许运行这一条命令一次", "这次会话里都允许它", "拒绝，我自己来改一改"], notch, false
+      ),
+      (
+        "external-question-longest", longest,
+        ["允许运行这一条命令一次", "这次会话里都允许它", "拒绝，我自己来改一改"], notch, false
+      ),
+      (
+        "external-question-longest-capsule", longest,
+        ["允许运行这一条命令一次", "这次会话里都允许它", "拒绝，我自己来改一改"], .capsule(menuBar: 24), false
+      ),
+      (
+        "external-question-cli", question("Deploy to production?", nil, app: nil), ["Yes", "No"],
+        notch, false
+      ),
+      ("external-question-capsule-dark", push, ["允许", "拒绝"], .capsule(menuBar: 24), true),
+    ] as [(String, Island.Content, [String], Island.Geometry, Bool)] {
+      let island = Island(
+        showing: shown, geometry: geometry, actions: titles.map { Island.Action("\($0)") {} },
+        expanded: true)
+      try snapshot(
+        IslandView(island: island), size: geometry.windowSize, dark: dark, to: "\(out)/\(name).png")
+    }
+    // 挂着的活动（issue #112）：刘海两边、展开的卡片（带进度 + App 图标 + 打开；命令行说不出进度的）、没有刘海的屏
+    func running(_ title: String, _ detail: String?, _ progress: Double?, app: String?)
+      -> Island.Activity
+    {
+      var activity = Island.Activity(
+        id: "external", kind: .external, title: title, detail: detail,
+        symbol: Island.symbol(for: .progress), trailing: progress.map { .fraction($0) } ?? .none,
+        actions: (app == nil ? [] : [Island.Action(Self.key("打开「终端」"), opens: true) {}])
+          + [Island.Action("移除") {}])
+      activity.origin = Island.Origin(name: app, key: "k")
+      activity.icon = app == nil ? nil : terminal
+      return activity
+    }
+    let task = running("正在部署", "第 3 步，共 5 步：上传静态文件", 0.62, app: "终端")
+    let plain = running("Backup", nil, nil, app: nil)
+    for (name, activity, geometry, opens, dark) in [
+      ("external-activity-wings", task, notch, false, false),
+      ("external-activity-wings-plain", plain, notch, false, false),
+      ("external-activity-card", task, notch, true, false),
+      ("external-activity-card-plain", plain, notch, true, false),
+      ("external-activity-capsule-dark", task, .capsule(menuBar: 24), true, true),
+    ] as [(String, Island.Activity, Island.Geometry, Bool, Bool)] {
+      let island = Island(showing: nil, geometry: geometry, activities: [activity])
+      if opens { island.expand(activity.id) }
+      try snapshot(
+        IslandView(island: island), size: geometry.windowSize, dark: dark, to: "\(out)/\(name).png")
+    }
     let suite = TestDefaults.name("kitty-snapshot")
     let prefs = try #require(UserDefaults(suiteName: suite))
     defer { TestDefaults.remove(suite) }
@@ -9910,7 +9985,8 @@ extension SnapshotProbeTests {
     prefs.set(
       PublicLinks.encode([
         .init(
-          key: "cli", name: nil, path: nil, allowed: true, lastSeen: .now.addingTimeInterval(-180)),
+          key: "cli", name: nil, path: nil, allowed: true, asks: true,
+          lastSeen: .now.addingTimeInterval(-180)),
         .init(
           key: "team:X:com.apple.Terminal", name: "终端",
           path: "/System/Applications/Utilities/Terminal.app", allowed: false,
@@ -9929,7 +10005,7 @@ extension SnapshotProbeTests {
     for dark in [false, true] {
       try snapshot(
         NavigationStack { ExternalNoticesPage(showsExamples: true) }.settingsDefaults(prefs),
-        size: NSSize(width: 640, height: 1280), dark: dark,
+        size: NSSize(width: 640, height: 1780), dark: dark,
         to: "\(out)/external-settings-examples\(dark ? "-dark" : "").png")
     }
     try snapshot(

@@ -345,21 +345,9 @@ nonisolated struct FinderLink: Equatable {
     return signed(auditToken: token, as: id + ".finder")
   }
 
-  /// 这个审计令牌对应的进程是本团队签名、id 是 identifier 的（同 Updater.requirement 的写法）
+  /// 这个审计令牌对应的进程是本团队签名、id 是 identifier 的
   static func signed(auditToken: Data, as identifier: String) -> Bool {
-    var code: SecCode?
-    guard
-      SecCodeCopyGuestWithAttributes(
-        nil, [kSecGuestAttributeAudit: auditToken] as CFDictionary, [], &code) == errSecSuccess,
-      let code
-    else { return false }
-    var requirement: SecRequirement?
-    let text =
-      "identifier \"\(identifier)\" and anchor apple generic and certificate leaf[subject.OU] = \"HTX9F4KG39\""
-    guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess,
-      let requirement
-    else { return false }
-    return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
+    LocalPeer.signed(auditToken: auditToken, as: identifier)
   }
 
   // MARK: 弹框

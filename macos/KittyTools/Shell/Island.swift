@@ -70,6 +70,8 @@ import SwiftUI
     var dwell: Double?
     /// 别的程序推来的：谁发的（卡片最下面那一行）
     var origin: Origin?
+    /// 别的程序带按钮问的那一句（IslandQuestion，issue #113）：整张卡换一种画法，按钮头 1 秒点了不算
+    var question: Question?
     /// 进行中的这一条挂满 3 秒也不缩进耳朵（按住说话的「正在听…」：按着键时实时的字要一直看得见）
     var keepsOpen = false
 
@@ -709,7 +711,10 @@ import SwiftUI
   /// 挂着的提醒、那一张开着——外来的换上来会把它们收掉（进行中跟着结束、按钮没了）。这时外来的排着，空了再出
   var holdsOutside: Bool {
     if isBoardOpen || activities.contains(where: { $0.kind == .progress }) { return true }
-    guard let content, content.origin == nil else { return false }
+    // 外来的提示换得掉；外来的活动的卡片（你自己点开的）、外来的提问不行：正要点的按钮别被换走
+    guard let content,
+      content.origin == nil || content.question != nil || expandedActivity != nil
+    else { return false }
     return content.tone == .progress || !actions.isEmpty || content.isPinned
   }
 
@@ -941,15 +946,22 @@ import SwiftUI
   var isShowingPinned: Bool { pinned != nil && content == pinned?.content }
 
   /// 内容刚换过 / 刚展开（按钮挪了位置）的那一下不算点击
-  private var isSettled: Bool {
+  private var isSettled: Bool { isSettled(for: Self.clickGuard) }
+
+  private func isSettled(for time: Duration) -> Bool {
     guard let changedAt else { return true }
-    return ContinuousClock.now - changedAt >= Self.clickGuard
+    return ContinuousClock.now - changedAt >= time
   }
 
   /// 点岛上的按钮：先收起再跑（跑之前岛已经不在，动作里弹面板不会和岛抢）。排着的那条让给按钮自己的结果：
-  /// 按钮没出新提示就换上它，出了就等那条收起再出。checked = false：键盘按的 ↩（不怕「按钮刚挪了位置」那一下）
+  /// 按钮没出新提示就换上它，出了就等那条收起再出。checked = false：键盘按的 ↩（不怕「按钮刚挪了位置」那一下）；
+  /// 别的程序问的（question）更严：刚出来 1 秒之内点的、按的都不算
   func perform(_ action: Action, checked: Bool = true) {
-    guard !checked || isSettled else { return }
+    if content?.question != nil {
+      guard isSettled(for: Self.questionGuard) else { return }
+    } else {
+      guard !checked || isSettled else { return }
+    }
     // 点的是挂着那条的按钮：它就处理完了（按钮自己告诉调用方），不再换回来
     if isShowingPinned { pinned = nil }
     let queued = pending
@@ -1098,9 +1110,18 @@ import SwiftUI
     _ title: String, detail: String?, symbol: String, actions: [Action], owner: String,
     onDisplaced: (() -> Void)? = nil, onClose: @escaping () -> Void
   ) {
-    var next = Content(
-      title: "\(title)", detail: detail.map { "\($0)" }, tone: .info, symbol: symbol,
-      leading: .tone)
+    pin(
+      Content(
+        title: "\(title)", detail: detail.map { "\($0)" }, tone: .info, symbol: symbol,
+        leading: .tone), actions: actions, owner: owner, onDisplaced: onDisplaced, onClose: onClose)
+  }
+
+  /// 挂上一条已经拼好的内容（别的程序问的那种，PublicLinks+Ask）
+  func pin(
+    _ new: Content, actions: [Action], owner: String, onDisplaced: (() -> Void)? = nil,
+    onClose: @escaping () -> Void
+  ) {
+    var next = new
     next.isPinned = true
     let wasShowing = isShowingPinned
     let same = pinned?.content == next && pinned?.owner == owner
@@ -1115,7 +1136,8 @@ import SwiftUI
       }
       return
     }
-    remember(next, actions: actions)
+    // 别的程序问的：完了才记（连点了哪个一起，PublicLinks+Ask）
+    if next.question == nil { remember(next, actions: actions) }
     if isBoardOpen || ((isHovered || holdsKeyboard) && content != nil && !wasShowing) { return }
     apply(next, actions: actions)
   }
@@ -1482,11 +1504,13 @@ import SwiftUI
   /// IslandView 看着它，它一变就调 syncBackdrop——形体的大小碰巧没变（没有刘海的屏上收起再开同一张、减弱动态效果时
   /// 形体一直是开着的大小）时 shapeFrame 不报，光靠它会漏（评审 B）
   var wantsBackdrop: Bool {
-    isOpen && (content != nil || isBoardOpen)
-      && (isExpanded || isBoardOpen || cardActivity != nil) && !levelShaped
+    isOpen && (content != nil || isBoardOpen) && (isLarge || cardActivity != nil) && !levelShaped
       // 推着的时候不要：形体每一帧都在变，模糊那一圈会跟着藏、停一下又长出来（松手弹回来再出）
       && !isPulling
   }
+
+  /// 开着的是大面：展开的卡片、那一张、别的程序问的那张（一出来就是整张）
+  var isLarge: Bool { isExpanded || isBoardOpen || content?.question != nil }
 
   /// 现在四周有渐进模糊（这时阴影换成又宽又淡的一圈，见 islandShadow）
   var blursNow: Bool {

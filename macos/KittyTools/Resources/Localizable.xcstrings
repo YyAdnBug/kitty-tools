@@ -7733,13 +7733,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "URL,format,example,notify,url scheme,open,Claude Code,Codex,hooks,Shortcuts,script"
+            "value" : "URL,format,example,notify,activity,url scheme,open,Claude Code,Codex,hooks,Shortcuts,script,progress,live activity,buttons,ask,wait,confirm,approve"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "网址,格式,例子,notify,url scheme,open,Claude Code,Codex,hooks,快捷指令,脚本"
+            "value" : "网址,格式,例子,notify,activity,url scheme,open,Claude Code,Codex,hooks,快捷指令,脚本,进度,实时活动,按钮,等待,问我,确认,批准"
           }
         }
       }
@@ -12502,12 +12502,12 @@
         }
       }
     },
-    "title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页）、bundleId（点一下切到的 App）" : {
+    "title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页，或已安装 App 自己的链接）、bundleId（点一下切到的 App）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "title is required. Optional: body, level (info / success / warning / error), duration (2–30 seconds), sound (1 plays the sound chosen above, or give a sound’s name), openUrl (a web page to open on click), bundleId (an app to switch to on click)"
+            "value" : "title is required. Optional: body, level (info / success / warning / error), duration (2–30 seconds), sound (1 plays the sound chosen above, or give a sound’s name), openUrl (a web page or an installed app’s own link to open on click), bundleId (an app to switch to on click)"
           }
         }
       }
@@ -33638,6 +33638,16 @@
         }
       }
     },
+    "带进度的任务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasks with Progress"
+          }
+        }
+      }
+    },
     "带透明边和阴影，四角照窗口自己的" : {
       "localizations" : {
         "en" : {
@@ -38799,6 +38809,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove This Image"
+          }
+        }
+      }
+    },
+    "挂在刘海两边，要先添加「刘海岛」插件。同一个 id 再发就是更新；progress 写 0–1，不写只显示进行中；state 写 done、failed 换成一条提示，写 end 直接收掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stays on both sides of the notch; add the Notch plugin first. Send the same id again to update it. progress is 0–1; leave it out to just show it’s running. state=done or failed replaces it with a notice; end just removes it"
           }
         }
       }
@@ -67638,6 +67658,126 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "等你点一下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wait for a Click"
+          }
+        }
+      }
+    },
+    "脚本停在这里，等你在岛上点了再往下走；编号由你起，没点、关掉、到点都是空的。第一次会单独问你一次；开着专注模式、锁着屏幕时不弹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The script waits here until you click a button on the island. You choose the IDs; the result is empty if you don’t click, close it, or time runs out. The first time, you’re asked separately. It doesn’t appear during a Focus or while the screen is locked"
+          }
+        }
+      }
+    },
+    "能带按钮问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can ask with buttons"
+          }
+        }
+      }
+    },
+    "%@，左右键选按钮，回车执行，Esc 关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Use the Left and Right Arrow keys to choose a button, Return to press it, Esc to close"
+          }
+        }
+      }
+    },
+    "Kitty 只把你点的告诉「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitty only tells “%@” which button you click"
+          }
+        }
+      }
+    },
+    "Kitty 只把你点的告诉这个命令行程序" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitty only tells this command-line tool which button you click"
+          }
+        }
+      }
+    },
+    "「%@」在问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is asking you"
+          }
+        }
+      }
+    },
+    "命令行程序在问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A command-line tool is asking you"
+          }
+        }
+      }
+    },
+    "「%@」想用按钮问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” wants to show buttons"
+          }
+        }
+      }
+    },
+    "命令行程序想用按钮问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command-line tools want to show buttons"
+          }
+        }
+      }
+    },
+    "点了「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clicked “%@”"
+          }
+        }
+      }
+    },
+    "没有选择" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No choice made"
           }
         }
       }

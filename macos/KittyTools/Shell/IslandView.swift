@@ -89,7 +89,7 @@ struct IslandView: View {
       let idle = island.isShowingIdleNotch && island.placedAtHome && !island.isOpen
       let open = island.isOpen || (reduceMotion && !island.isPeeking && !wings && !idle)
       let peek = island.isPeeking && !island.isOpen
-      let large = island.isExpanded || island.isBoardOpen || island.cardActivity != nil
+      let large = island.isLarge || island.cardActivity != nil
       // 捏回刘海（换内容的中间那一下）：每侧只多 4；音量 / 亮度的提示：只在刘海两边各伸出一截、和刘海一样高
       // （IslandLevelWings）；坐在刘海里（Island.seated）：收着那么窄、刘海那么高
       if island.pinched || island.levelShaped || island.isSeated {
@@ -181,14 +181,13 @@ struct IslandView: View {
     if island.isOpen, let settling = island.settling { return settling.animation() }
     if island.isOpen {
       // 大面（卡片、那一张）冲过头一点再落回；一行的提示、一瞥不过冲那么多
-      return island.isExpanded || island.isBoardOpen
-        ? Island.bloom : Island.grow
+      return island.isLarge ? Island.bloom : Island.grow
     }
     return island.isPeeking ? Style.Motion.pop.animation() : Style.Motion.retract.animation()
   }
 
   /// 形体这一刻要长成大面（卡片、那一张）：curve 走 bloom 的那个条件
-  private var blooming: Bool { island.isOpen && (island.isExpanded || island.isBoardOpen) }
+  private var blooming: Bool { island.isOpen && island.isLarge }
 
   /// 在不在展开前那 85 ms 里：刚要长成大面、还没放行，而且展开前的形体露在刘海外面（缩在刘海里的、没刘海的屏不等）。
   /// 往下推着开、点刘海开（落到开着的样子）不缩：那一缩只留给停在上面自动展开（2026-12-10）
@@ -268,7 +267,9 @@ struct IslandView: View {
           .transition(appear)
       } else if let content = island.content {
         Group {
-          if content.isPinned {
+          if let question = content.question {
+            questionCard(content, question).measured { report($0) }
+          } else if content.isPinned {
             // 收着、展开是同一个视图（不交叉淡入淡出）：第一行一直不动，展开只往下长
             pinnedCard(content).measured { report($0) }
           } else if island.isExpanded {
@@ -277,8 +278,15 @@ struct IslandView: View {
             row(content).measured { report($0) }.transition(.opacity)
           }
         }
-        // 进行中的岛只按标题认：详情里的百分比一直在变，不能每变一次就整行重新出场
-        .id(content.tone == .progress ? content.title : content.title + (content.detail ?? ""))
+        // 进行中的岛只按标题认：详情里的百分比一直在变，不能每变一次就整行重新出场；别的程序挂上来的活动连标题都会一直
+        // 换（每秒最多一次），按是哪一个活动认
+        .id(
+          island.cardActivity?.kind == .external
+            ? island.cardActivity?.id
+            : content.question?.id.uuidString
+              ?? (content.tone == .progress
+                ? content.title : content.title + (content.detail ?? ""))
+        )
         .transition(appear)
       }
     }
@@ -456,45 +464,72 @@ struct IslandView: View {
         Spacer(minLength: 12)
         HStack(spacing: 8) {
           actionButtons
-          Button {
-            island.close()
-          } label: {
-            Image(systemName: "xmark")
-              .font(.system(size: 9, weight: .bold))
-              .foregroundStyle(.white.opacity(0.8))
-              .frame(width: 20, height: 20)
-              .background(Circle().fill(.white.opacity(0.16)))
-          }
-          .buttonStyle(IslandButtonStyle())
-          .accessibilityLabel("关闭")
+          closeButton
         }
       }
       .frame(height: Island.chin)
       if let detail = content.detail { foldedDetail(detail, content) }
-      if let origin = content.origin { originRow(origin) }
+      if let origin = content.origin {
+        originRow(origin.name.map { "来自「\($0)」" } ?? "来自命令行")
+      }
+    }
+    .padding(.horizontal, 18)
+  }
+
+  private var closeButton: some View {
+    Button {
+      island.close()
+    } label: {
+      Image(systemName: "xmark")
+        .font(.system(size: 9, weight: .bold))
+        .foregroundStyle(.white.opacity(0.8))
+        .frame(width: 20, height: 20)
+        .background(Circle().fill(.white.opacity(0.16)))
+    }
+    .buttonStyle(IslandButtonStyle())
+    .accessibilityLabel("关闭")
+  }
+
+  /// 别的程序带按钮问的那张（issue #113，IslandQuestion）：第一行只有 Kitty 写的「「X」在问你」和 ×，按钮不在这一行
+  private func questionCard(_ content: Island.Content, _ question: Island.Question) -> some View {
+    CardLayout(minWidth: 300, maxWidth: Island.maxWidth - 36) {
+      HStack(spacing: 10) {
+        IslandLeading(content: content)
+        Text(content.title)
+          .font(.system(size: 12, weight: .medium))
+          .foregroundStyle(.white.opacity(0.55))
+          .lineLimit(1)
+          .truncationMode(.middle)
+        Spacer(minLength: 12)
+        closeButton
+      }
+      .frame(height: Island.chin)
+      IslandQuestion(island: island, question: question)
+      if let origin = content.origin {
+        originRow(
+          origin.name.map { "Kitty 只把你点的告诉「\($0)」" } ?? "Kitty 只把你点的告诉这个命令行程序")
+      }
     }
     .padding(.horizontal, 18)
   }
 
   /// 别的程序推来的提示（issue #78）：卡片最下面一行「来自「X」」和「不再接收」，上面一条细线隔开、左右撑满。来源是
   /// PublicLinks 认出来的，不是网址里写的——标题、说明里写什么都冒充不了这一行和前面的图标
-  private func originRow(_ origin: Island.Origin) -> some View {
+  private func originRow(_ text: LocalizedStringKey) -> some View {
     VStack(spacing: 10) {
       IslandRule()
-      originLabels(origin)
+      originLabels(text)
     }
     .padding(.bottom, 12)
   }
 
-  private func originLabels(_ origin: Island.Origin) -> some View {
+  private func originLabels(_ text: LocalizedStringKey) -> some View {
     HStack(spacing: 12) {
-      Group {
-        if let name = origin.name { Text("来自「\(name)」") } else { Text("来自命令行") }
-      }
-      .font(.system(size: 11))
-      .foregroundStyle(.white.opacity(0.45))
-      .lineLimit(1)
-      .truncationMode(.middle)
+      Text(text)
+        .font(.system(size: 11))
+        .foregroundStyle(.white.opacity(0.45))
+        .lineLimit(1)
+        .truncationMode(.middle)
       Spacer(minLength: 0)
       Button("不再接收") { island.muteOrigin() }
         .buttonStyle(IslandButtonStyle())
