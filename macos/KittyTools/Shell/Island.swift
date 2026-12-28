@@ -404,7 +404,7 @@ import SwiftUI
   @ObservationIgnored var hidesFromCapture = false {
     didSet { window?.sharingType = hidesFromCapture ? .none : .readOnly }
   }
-  /// 岛所在的那块屏上前台 App 全屏时藏起来（设置 › 通用「提示」，默认关；2026-11-18 照 Alcove，IslandFullScreen）：窗口全透明、
+  /// 岛所在的那块屏全屏时藏起来（设置 › 通用「提示」，默认关；2026-11-18 照 Alcove，IslandFullScreen）：窗口全透明、
   /// 不接鼠标（AppDelegate 的 isSuppressed 也看刘海屏上的）；跟着指针摆到没全屏的屏上的提示、快捷键叫出来的那一张、
   /// 音量 / 亮度的提示照常（评审：原来整扇窗口透明，那一张看不见却拿着键盘）。换桌面、换前台 App 时看一眼，全屏的动画要约
   /// 0.7 秒，再看两次。2026-11-27 产品体检 D4：挪到通用页、谁都看得到这一行，原来只认刘海屏，没刘海的 Mac 上开了等于没开——
@@ -412,7 +412,7 @@ import SwiftUI
   @ObservationIgnored var hidesInFullScreen = false {
     didSet { if oldValue != hidesInFullScreen { watchFullScreen() } }
   }
-  /// 前台 App 正全屏的那几块屏（frame）
+  /// 正全屏的那几块屏（frame）
   /// 「全屏时藏起来」开着、或者家要看主显示器全屏没有（watchesMainFullScreen）时才算，否则一直是空的
   @ObservationIgnored private(set) var fullScreens: [CGRect] = [] {
     didSet {
@@ -434,7 +434,7 @@ import SwiftUI
       level: level != nil, pinned: pinned != nil)
   }
 
-  /// 全屏时藏不藏（纯函数）：岛的窗口摆在前台正全屏的那块屏上才藏；那一张（快捷键叫出来的拿着键盘）、音量 / 亮度提示照常，
+  /// 全屏时藏不藏（纯函数）：岛的窗口摆在正全屏的那块屏上才藏；那一张（快捷键叫出来的拿着键盘）、音量 / 亮度提示照常，
   /// 挂着提醒时整座岛都不藏（issue #51：边框亮在每块屏上，能关掉它的只有岛上那张卡，藏起来就再也关不掉）
   static func hides(
     screen: CGRect?, fullScreens: [CGRect], board: Bool, level: Bool, pinned: Bool

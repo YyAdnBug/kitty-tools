@@ -54,7 +54,7 @@
 | Security `SecItem*` | — | API Key 存钥匙串 |
 | Foundation `URLSession.download`、`Process`（调系统的 `/usr/bin/ditto`、`/usr/bin/codesign`、`/bin/chmod`；启动器 kill / port 列进程的 `/bin/ps`、`/usr/sbin/lsof`；浏览历史 / Firefox 书签的 `/usr/bin/sqlite3 -readonly -json -init /dev/null`；共用 `Shell/Subprocess.swift`，要的输出写临时文件） | — | 应用内更新：下载更新包、解包、验签（D8）；kill 列后台进程和监听端口（体检 D12）、port 列在监听的端口和进程的工作目录（2026-10-08）；导出各家浏览器的浏览历史和 Firefox 书签（体检 D8、第 12 批） |
 | 启动台触控板捏合（第八族，2026-10-18）：运行时 `dlopen` / `dlsym` 系统私有 `MultitouchSupport.framework`（不链接、不写进工程设置；找不到符号 / 设备就退回，别的入口照常），只用 `MTDeviceCreateList` / `MTRegisterContactFrameCallback` / `MTUnregisterContactFrameCallback` / `MTDeviceStart` / `MTDeviceStop` / `MTDeviceGetSensorSurfaceDimensions`（没有就不按尺寸筛），插拔听 IOKit 的 `AppleMultitouchDevice` 服务通知（2026-11-28 起在 `Shell/Touchpad.swift`）；触控板手势边缘滑动的「强劲」触感另取 `MTDeviceGetDeviceID` / `MTActuatorCreateFromDeviceID` / `MTActuatorOpen` / `MTActuatorClose` / `MTActuatorActuate`（2026-11-30，用户同意；缺一个就退回系统的触感）；**不是依赖**，跑起来才加载 | 10.x | 触控板捏合打开 / 收起启动台；触控板手势的强触感 |
-| 程序坞预览（第九族，2026-10-22，§10「程序坞预览」）：运行时 `dlopen` / `dlsym` 系统私有 `SkyLight.framework` 的 `_SLPSSetFrontProcessWithOptions` / `SLPSPostEventRecordTo`、CoreGraphics 没公开的 `CGSMainConnectionID` / `CGSHWCaptureWindowList` / `CGSCopySpacesForWindows`、ApplicationServices 的 `_AXUIElementGetWindow` 和已废弃的 `GetProcessForPID`、SkyLight 的 `CGSSetSymbolicHotKeyEnabled`（窗口切换器换掉系统 ⌘Tab，2026-12-14）、CoreGraphics 的 `CGSSetConnectionProperty`（钉图边上换光标，2026-12-25）（不链接、不写进工程设置；取不到就退回公开做法，全在 `DockPreview/WindowServer.swift`）；**不是依赖**，跑起来才加载 | 10.x | 窗口编号、截别的桌面上的窗口、查窗口在哪个桌面、按编号切窗口并当 key |
+| 程序坞预览（第九族，2026-10-22，§10「程序坞预览」）：运行时 `dlopen` / `dlsym` 系统私有 `SkyLight.framework` 的 `_SLPSSetFrontProcessWithOptions` / `SLPSPostEventRecordTo`、CoreGraphics 没公开的 `CGSMainConnectionID` / `CGSHWCaptureWindowList` / `CGSCopySpacesForWindows`、ApplicationServices 的 `_AXUIElementGetWindow` 和已废弃的 `GetProcessForPID`、SkyLight 的 `CGSSetSymbolicHotKeyEnabled`（窗口切换器换掉系统 ⌘Tab，2026-12-14）、CoreGraphics 的 `CGSSetConnectionProperty`（钉图边上换光标，2026-12-25）、`CGSCopyManagedDisplaySpaces`（认全屏，2026-12-28，issue #120）（不链接、不写进工程设置；取不到就退回公开做法，全在 `DockPreview/WindowServer.swift`）；**不是依赖**，跑起来才加载 | 10.x | 窗口编号、截别的桌面上的窗口、查窗口在哪个桌面、按编号切窗口并当 key |
 | 睡眠关蓝牙（插件，2026-11-17，§10「睡眠关蓝牙」，只在 `BluetoothSnooze/BluetoothSnooze.swift`）：运行时 `dlopen` / `dlsym` 系统私有 `IOBluetooth.framework` 的 `IOBluetoothPreferenceGetControllerPowerState` / `IOBluetoothPreferenceSetControllerPowerState`（Bluesnooze、blueutil 用的同一对；不链接，取不到就没有这个插件）；公开的 IOBluetooth `IOBluetoothDevice.pairedDevices()` / `isConnected()` / `openConnection(_:)`（醒来把睡前连着的设备连回来，2026-12-17 C2；要先有蓝牙授权）；CoreBluetooth `CBManager.authorization`、`CBCentralManager`（只为看 / 弹蓝牙授权，不扫设备）；IOKit `IORegistryEntryCreateCFProperty`（IOPMrootDomain 的 `AppleClamshellState`）；CoreGraphics `CGGetOnlineDisplayList` / `CGDisplayIsBuiltin` | 10.x / 10.15 / 10.x / 10.x | 睡眠时关蓝牙、醒来打开；有没有盖子、合没合、接没接外接显示器 |
 | FinderSync：`FIFinderSync`、`FIFinderSyncController`（访达扩展 target `KittyToolsFinder`；App 里只用 `isExtensionEnabled` / `showExtensionManagementInterface()`） | 10.10 / 10.14 | 访达右键（第十一族，2026-11-08，§10「访达右键」）：访达右键菜单第一层的「新建文件」「拷贝路径」「在“X”中打开」 |
 | 启动器「ip」（2026-10-28）：Darwin `getifaddrs`；SystemConfiguration `SCDynamicStoreCopyValue`（`State:/Network/Global/IPv4` 的 PrimaryInterface）、`SCNetworkInterfaceCopyAll` / `SCNetworkInterfaceGetLocalizedDisplayName`；`URLSession` 问两家外网地址查询服务（`myip.ipip.net/s`、`api.ipify.org`，只在输了 ip 停 0.3 s 后问） | 10.x | 本机的局域网 / 内网地址和网卡名，外网地址（开着代理时国内、国外看到的常不一样，两家都问） |
@@ -1672,9 +1672,17 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   简体中文「程序坞」，阿拉伯语、希伯来语也不是 `Dock`，别的语言都是），「程序坞在就不算全屏」整条失效。改成按 `com.apple.dock`
   此刻的进程号认，每次现查，一个都查不到（正在重新打开）不算全屏；从窗口列表原样到判定抽成纯函数 `isFullScreen(info:dock:…)`，
   单测 `dockIsKnownByProcessNotName` 用报告人的数。便签窗口、菜单栏收纳那张静止图用同一个函数，一起变对。
-  ② **还没修**：程序坞自动隐藏、这会儿藏着时，它那扇窗口不在屏上的列表里（报告人的另一次采样；苹果开发者论坛 860305 也有人这么说，只看到搜索摘要），
-  放大到底的窗口和全屏一个样子，照旧算全屏。Apple 没有公开接口（论坛 792917 里苹果的人说只能按位置估）；同类的 DynamicNotch 用私有的
-  `CGSCopyManagedDisplaySpaces` 看这块屏此刻的桌面是不是全屏那一种（只读、不要授权，27.3 本机普通桌面读到 0），加不加等用户拍板。
+  ② 程序坞自动隐藏、这会儿藏着时，它那扇窗口不在屏上的列表里（报告人的另一次采样；苹果开发者论坛 860305 也有人这么说，只看到搜索摘要），
+  放大到底的窗口和全屏一个样子。Apple 没有公开接口认别的 App 全屏没有（论坛 792917 里苹果的人说只能按位置估）。用户 2026-12-28 同意加
+  私有的 `CGSCopyManagedDisplaySpaces`（只读、不要授权，DynamicNotch 同一个做法；`WindowServer.isFullScreenDesktop`），`IslandFullScreen` 改成：
+  - 这块屏是全屏的桌面（type 4，一个 App 全屏、左右分屏都是）→ 就是全屏，不看窗口。程序坞在别的屏上、前台 App 在另一块屏上时也认得了
+    （原来都不算）：外接屏放着全屏视频、人在笔记本屏上干活，外接屏上的提示照样藏。
+  - 普通桌面（type 0）→ App 自己铺满整块屏、不进系统全屏的（一部分游戏、播放器）仍按窗口认，但要连菜单栏 / 刘海那一条也盖住。
+    让开刘海那一条的认不出，和放大到底的窗口一个样子。
+  - 认不出（接口没了、格式变了、找不到这块屏；「显示器具有单独的空间」关着时几块屏共用一项「Main」、又是全屏的，说不出是哪一块）→ 退回只看窗口。
+  - 切桌面过渡中：照旧换桌面时看一次、0.8 / 2.4 秒后再各看一次，以最后一次为准。
+  - 便签窗口（叠在那块屏的全屏上还是自己能全屏）跟着「那块屏」走，前台在另一块屏上也不会把人切出全屏；菜单栏收纳的静止图本来就要菜单栏露着才盖。
+  单测 `desktopKindDecidesFirst`、`managedDesktopsAreReadDefensively`。
   同类写法查过：`Window Server`（没有 App 包，不翻译）、`WindowManager`（各语言的译名都是它自己）按名字认没问题。
 - **第 2 批到最后一批的独立评审（2026-11-18）**，修了：全屏时藏起原来整扇窗口透明——摆到外接屏上的提示、快捷键叫出来的那一张（看不见却拿着键盘）、
   音量 / 亮度提示都看不见了：改成只在窗口摆在刘海屏上、不是那一张、不是音量 / 亮度提示时才透明（`Island.hidesNow` / `syncFullScreenAlpha`），

@@ -12,6 +12,8 @@
 //   CGSSetConnectionProperty         只用来设 SetsCursorInBackground：别的 App 在前台时也能换光标（钉图边上改大小的箭头，
 //                                    2026-12-25 用户同意加；不设的话系统不理后台 App 换光标），和菜单栏收纳 15–26 上拖图标时
 //                                    藏光标（MenuBarItems.borrowingPointer；不设的话藏不住，还照样回成功）
+//   CGSCopyManagedDisplaySpaces      每块屏此刻是哪一种桌面，只用来认全屏（issue #120，2026-12-28 用户同意加，只读；DynamicNotch 同一个
+//                                    做法）：别的 App 全屏没有，Apple 没有公开接口。用它的是 Shell/IslandFullScreen.swift
 //   _SLPSSetFrontProcessWithOptions  按编号把那扇窗口的 App 拿到最前（光靠它不一定切桌面，见 WindowFollow），再用
 //   + SLPSPostEventRecordTo          一条「当 key」的事件让那扇窗口当 key；本 App 从不激活，公开的 activate 受 macOS 14 起的
 //                                    协作式激活限制，常被驳回
@@ -58,6 +60,37 @@ nonisolated enum WindowServer {
   /// 两次问到的桌面个数 → 在哪。纯函数，配单测
   static func place(current: Int, all: Int) -> Place {
     current > 0 ? .current : all > 0 ? .other : .nowhere
+  }
+
+  /// 这块屏此刻是不是全屏的桌面（一个 App 全屏、两个左右分屏都是；issue #120）。screens：一共几块屏。认不出时 nil（接口不在、
+  /// 给的东西不认得、没有这块屏），调用方退回看窗口
+  static func isFullScreenDesktop(display: CGDirectDisplayID, screens: Int) -> Bool? {
+    guard let connection = symbols.connection, let copyDesktops = symbols.copyDesktops,
+      let uuid = CGDisplayCreateUUIDFromDisplayID(display)?.takeRetainedValue(),
+      let name = CFUUIDCreateString(nil, uuid)
+    else { return nil }
+    return isFullScreenDesktop(
+      copyDesktops(connection)?.takeRetainedValue(), display: name as String, screens: screens)
+  }
+
+  /// 同上，从接口给的东西到结论（纯函数，配单测）：一块屏一项，「Display Identifier」是屏的 UUID，「Current Space」的 type 是
+  /// 0 普通桌面、4 全屏的。没有公开的格式，一层一层认，不认得的当没有。
+  /// 「显示器具有单独的空间」关着时几块屏共用一项，名字是「Main」（DynamicNotch PR #316）：普通桌面就都不是全屏；是全屏的时，
+  /// 只有一块屏就是它，有几块就说不出是哪一块，nil
+  static func isFullScreenDesktop(_ list: Any?, display: String, screens: Int) -> Bool? {
+    let entries = (list as? [Any] ?? []).compactMap { $0 as? [String: Any] }
+    func entry(_ name: String) -> [String: Any]? {
+      entries.first {
+        ($0["Display Identifier"] as? String)?.caseInsensitiveCompare(name) == .orderedSame
+      }
+    }
+    let own = entry(display)
+    let current = (own ?? entry("Main"))?["Current Space"] as? [String: Any]
+    switch current?["type"] as? Int {
+    case 0: return false
+    case 4: return own != nil || screens == 1 ? true : nil
+    default: return nil
+    }
   }
 
   /// 整扇窗口的图，一点一像素（不带阴影；fullResolution：按屏幕的真实像素，Retina 上是两倍——窗口切换器「预览所选窗口」盖在
@@ -179,6 +212,7 @@ nonisolated enum WindowServer {
       Int32, UnsafeMutablePointer<CGWindowID>, Int32, UInt32
     ) -> Unmanaged<CFArray>?
   private typealias CopySpaces = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+  private typealias CopyDesktops = @convention(c) (Int32) -> Unmanaged<CFTypeRef>?
   private typealias ProcessForPID =
     @convention(c) (
       pid_t, UnsafeMutablePointer<ProcessSerialNumber>
@@ -200,6 +234,7 @@ nonisolated enum WindowServer {
     let connection: Int32?
     let capture: CaptureList?
     let copySpaces: CopySpaces?
+    let copyDesktops: CopyDesktops?
     let processForPID: ProcessForPID?
     let setFront: SetFront?
     let post: PostEvent?
@@ -223,6 +258,7 @@ nonisolated enum WindowServer {
       connection: load(graphics, "CGSMainConnectionID", as: MainConnection.self).map { $0() },
       capture: load(graphics, "CGSHWCaptureWindowList", as: CaptureList.self),
       copySpaces: load(graphics, "CGSCopySpacesForWindows", as: CopySpaces.self),
+      copyDesktops: load(graphics, "CGSCopyManagedDisplaySpaces", as: CopyDesktops.self),
       processForPID: load(services, "GetProcessForPID", as: ProcessForPID.self),
       setFront: load(skyLight, "_SLPSSetFrontProcessWithOptions", as: SetFront.self),
       post: load(skyLight, "SLPSPostEventRecordTo", as: PostEvent.self),
