@@ -1727,7 +1727,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .menuBarTidy, MenuBarTidyTab.engineTitle,
         LocalizedStringResource(
-          "search.menuBarTidy.engine", defaultValue: "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放"),
+          "search.menuBarTidy.engine", defaultValue: "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放,拒绝收起,收不起来"),
         place: .advanced)
     case .menuBarTidySpacing:
       Self.row(

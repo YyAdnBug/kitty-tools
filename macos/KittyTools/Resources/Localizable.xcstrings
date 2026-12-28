@@ -3645,6 +3645,16 @@
         }
       }
     },
+    "Kitty Tools 还认不出这一版 macOS 的菜单栏开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitty Tools doesn’t recognize the menu bar switches in this version of macOS yet"
+          }
+        }
+      }
+    },
     "Kitty 只拨自己关掉的，退出时打开回来" : {
       "localizations" : {
         "en" : {
@@ -9713,13 +9723,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow List,System Switch,Allow in the Menu Bar,Clock Not Responding,Now Playing"
+            "value" : "Allow List,System Switch,Allow in the Menu Bar,Clock Not Responding,Now Playing,Refused to Hide,Icons Won’t Hide"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放"
+            "value" : "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放,拒绝收起,收不起来"
           }
         }
       }
@@ -26007,6 +26017,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The icon isn’t an image"
+          }
+        }
+      }
+    },
+    "图标先都露着，可以再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons stay visible for now; you can try again"
+          }
+        }
+      }
+    },
+    "图标先都露着，可以改用系统开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons stay visible for now; you can use System Switch instead"
+          }
+        }
+      }
+    },
+    "图标先都露着，每分钟会再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons stay visible for now; trying again every minute"
           }
         }
       }
@@ -56120,6 +56160,16 @@
         }
       }
     },
+    "系统没让读菜单栏的开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS didn’t let Kitty Tools read the menu bar switches"
+          }
+        }
+      }
+    },
     "系统的三指拖移开着" : {
       "localizations" : {
         "en" : {
@@ -56176,6 +56226,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The system pinch gesture is still on"
+          }
+        }
+      }
+    },
+    "系统的菜单栏没有回应" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The macOS menu bar isn’t responding"
+          }
+        }
+      }
+    },
+    "系统的菜单栏没有回应：图标先都露着，每分钟会再试一次，也可以改用「系统开关」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The macOS menu bar isn’t responding: all icons stay visible for now, and Kitty Tools tries again every minute. You can also use System Switch"
           }
         }
       }
@@ -60641,6 +60711,26 @@
         }
       }
     },
+    "读不了或改不了系统开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t read or change the menu bar switches"
+          }
+        }
+      }
+    },
+    "读不了或改不了系统开关，「白名单」也被这一版 macOS 拒绝了：再试一次，要选文件时选中「group.com.apple.controlcenter.plist」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitty Tools can’t read or change the menu bar switches, and this version of macOS also refused Allow List. Try again, and if asked for a file, choose “group.com.apple.controlcenter.plist”"
+          }
+        }
+      }
+    },
     "读不了或者还没从 iCloud 下载；一次最多钉 %lld 张，后面的也没钉" : {
       "localizations" : {
         "en" : {
@@ -62428,6 +62518,16 @@
         }
       }
     },
+    "这一版 macOS 不让用「白名单」收起图标：先都露着，可以改用「系统开关」，第一次要选一个系统文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This version of macOS doesn’t let Allow List hide icons, so they all stay visible for now. You can use System Switch instead; the first time, you’ll choose a system file"
+          }
+        }
+      }
+    },
     "这一版 macOS 拒绝了收起菜单栏图标的请求：图标先都露着，醒来或重开插件时再试" : {
       "localizations" : {
         "en" : {
@@ -63162,6 +63262,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Menu bar icons can’t be hidden on this Mac"
+          }
+        }
+      }
+    },
+    "这台 Mac 上收不了菜单栏图标：「白名单」被系统拒绝，「系统开关」拨了也没变化。醒来或重开插件时再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu bar icons can’t be hidden on this Mac: macOS refused Allow List, and System Switch had no effect. Kitty Tools tries again after your Mac wakes or the plugin is turned back on"
           }
         }
       }

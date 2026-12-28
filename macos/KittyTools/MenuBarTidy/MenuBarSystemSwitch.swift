@@ -81,12 +81,18 @@ nonisolated enum MenuBarSystemSwitch {
     return .written
   }
 
-  enum Access { case granted, cancelled, denied }
+  /// denied：文件选对了系统还是不给读；unsupported：读得到、解不开（系统换了写法），或者这台系统上没有这种方式
+  enum Access { case granted, cancelled, denied, unsupported }
 
-  /// 文件选对了仍可能读不到系统开关，这时再选文件也没用。
-  @MainActor static func requestAccess() -> Access {
-    guard isAvailable else { return .denied }
-    if read().flatMap(allowed(in:)) != nil { return .granted }
+  /// 正开着的那个选文件的窗口：设置页和刘海岛上各有一个按钮，再点一下拿到最前，不叠第二个
+  @MainActor private static weak var picking: NSOpenPanel?
+
+  /// 读得到就直接交回结果，读不到先让用户选那份文件。文件选对了仍可能读不到，这时再选也没用。
+  /// 窗口走 FilePanel：从刘海岛上点时 Kitty 不在前台，自己 activate + runModal 在 27 上会开在别的窗口后面
+  @MainActor static func requestAccess(_ done: @escaping (Access) -> Void) {
+    guard isAvailable else { return done(.unsupported) }
+    if let data = read() { return done(allowed(in: data) != nil ? .granted : .unsupported) }
+    if let picking, picking.isVisible { return picking.makeKeyAndOrderFront(nil) }
     let panel = NSOpenPanel()
     panel.message = String(
       localized: "请选中「group.com.apple.controlcenter.plist」，让 Kitty Tools 能拨系统设置里菜单栏的开关")
@@ -95,12 +101,15 @@ nonisolated enum MenuBarSystemSwitch {
     panel.directoryURL = fileURL.deletingLastPathComponent()
     panel.canChooseDirectories = false
     panel.allowsMultipleSelection = false
-    NSApp.activate()
-    guard panel.runModal() == .OK, let url = panel.url,
-      url.standardizedFileURL.path == fileURL.standardizedFileURL.path
-    else { return .cancelled }
-    _ = url.startAccessingSecurityScopedResource()
-    return read().flatMap(allowed(in:)) != nil ? .granted : .denied
+    picking = panel
+    FilePanel.begin(panel) { response in
+      guard response == .OK, let url = panel.url,
+        url.standardizedFileURL.path == fileURL.standardizedFileURL.path
+      else { return done(.cancelled) }
+      _ = url.startAccessingSecurityScopedResource()
+      guard let data = read() else { return done(.denied) }
+      done(allowed(in: data) != nil ? .granted : .unsupported)
+    }
   }
 
   // MARK: - 纯函数（单测锁住）
