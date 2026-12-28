@@ -67377,6 +67377,46 @@
           }
         }
       }
+    },
+    "切不到那扇窗口所在的桌面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t switch to that window’s desktop"
+          }
+        }
+      }
+    },
+    "程序坞的自动切换桌面被终端命令关掉了，拷贝命令恢复它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Terminal command turned off the Dock’s automatic desktop switching. Copy the command to turn it back on"
+          }
+        }
+      }
+    },
+    "在 桌面与程序坞 › 调度中心 里打开「切换到某个应用程序时…」那一项再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on “When switching to an application…” in Desktop & Dock › Mission Control, then try again"
+          }
+        }
+      }
+    },
+    "已拷贝命令" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command copied"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

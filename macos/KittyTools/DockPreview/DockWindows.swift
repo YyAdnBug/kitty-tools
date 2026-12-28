@@ -4,7 +4,8 @@
 // 调色板、浮动工具条、关掉却还留着的（哪个桌面都不在）不要。排序按打开先后（窗口编号随创建递增），最小化的排最后（拍板 C3）。
 // 窗口编号靠私有的 _AXUIElementGetWindow；接口不在时按「标题 + 位置大小」去窗口服务器的表里配，配不上唯一一扇的不列。
 // 隐藏着（⌘H）却向辅助功能一扇都不报的 App（微信）：从全表里认出它留着的窗口（merge）；切过去时像点程序坞图标那样再打开（focus）。
-// 切：最小化的先还原、隐藏的 App 先显示，再按编号拿到最前（WindowServer.bringToFront，不成就 activate），最后让它当主窗口、抬到前面。
+// 切：最小化的先还原、隐藏的 App 先显示，再按编号拿到最前（WindowServer.bringToFront，不成就 activate），最后让它当主窗口、抬到前面；
+// 在别的桌面上的再跟过去（WindowFollow，2026-12-28）。
 // 关：按那扇窗口的关闭钮（别的桌面上的拿不到辅助功能对象，关不了，界面不给 ✕，拍板 C4）。
 // 点图标收起（issue #75，DockClick）：此刻在屏上有几扇普通窗口、最前面那扇露没露着（窗口服务器的在屏列表）、当前窗口全不全屏、隐藏整个 App、
 // 最小化当前桌面上看得见的那几扇和还原它们、收完把前台交给下一扇。
@@ -175,8 +176,14 @@ struct DockWindow: Identifiable, Equatable {
     NSApp.window(withWindowNumber: Int(window.id))
   }
 
-  /// 切到那扇窗口
+  /// 切到那扇窗口；它在别的桌面上就跟过去（WindowFollow）
   func focus(_ window: DockWindow, of app: NSRunningApplication) {
+    Log.dockPreview.info("切到 \(app.bundleIdentifier ?? "?") 的窗口 #\(window.id)（\(window.state)）")
+    bringForward(window, of: app)
+    WindowFollow.start(window.id, of: app.processIdentifier, own: Self.own(window))
+  }
+
+  private func bringForward(_ window: DockWindow, of app: NSRunningApplication) {
     if let own = Self.own(window) { return NSApp.bringForward(own) }
     let element = elements[window.id]
     if app.isHidden, Self.unhide(app, thenFocus: window.id) { return }
@@ -326,6 +333,9 @@ struct DockWindow: Identifiable, Equatable {
       $0.pid == pid && $0.layer == 0 && $0.alpha > 0 && isBigEnough($0.frame.size)
     }?.frame
   }
+
+  /// 这扇窗口此刻画在屏上没有（几块屏的当前桌面都算；最小化、隐藏的、别的桌面上的不算）
+  static func isOnScreen(_ id: CGWindowID) -> Bool { screenWindows().contains { $0.id == id } }
 
   /// 在屏上的普通窗口（第 0 层、看得见、不太小），从最前到最后
   static func normalScreenWindows() -> [ScreenWindow] {

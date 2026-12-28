@@ -12,7 +12,7 @@
 //   CGSSetConnectionProperty         只用来设 SetsCursorInBackground：别的 App 在前台时也能换光标（钉图边上改大小的箭头，
 //                                    2026-12-25 用户同意加；不设的话系统不理后台 App 换光标），和菜单栏收纳 15–26 上拖图标时
 //                                    藏光标（MenuBarItems.borrowingPointer；不设的话藏不住，还照样回成功）
-//   _SLPSSetFrontProcessWithOptions  按编号把那扇窗口的 App 拿到最前（在别的桌面就切过去），再用
+//   _SLPSSetFrontProcessWithOptions  按编号把那扇窗口的 App 拿到最前（光靠它不一定切桌面，见 WindowFollow），再用
 //   + SLPSPostEventRecordTo          一条「当 key」的事件让那扇窗口当 key；本 App 从不激活，公开的 activate 受 macOS 14 起的
 //                                    协作式激活限制，常被驳回
 // 第一次用到时才取符号（CGSMainConnectionID 要在 NSApplication 起来之后调，不然断言崩溃）：用的地方先在主线程调一次
