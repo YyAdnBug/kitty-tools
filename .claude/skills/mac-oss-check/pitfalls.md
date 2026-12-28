@@ -437,6 +437,11 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - DockDoor #625 / #363、alt-tab #5346：切换器回到的不是刚才那扇 → `WindowRecency` 一扇扇窗口记先后，不看屏上谁压着谁
 - alt-tab #6020：微信 ⌘H 后切换器里没有它 → `DockWindows.merge` 从窗口服务器全表里认，切过去走 `DockWindows.unhide`
 
+**2026-12-28 修的**（收 PR #119：切换器按 App 记着上次读到的窗口）
+
+- alt-tab #6164（跑一阵后几扇窗口只列一扇，电脑忙时更容易）、#6031（睡醒后挂监听被拒、一直没恢复）、#3589、DockDoor #1054 / #1736（关掉的窗口还列着）：都是记下来的和真的对不上 → 不靠监听，每次拿窗口服务器的全表核对，没读全的、和屏上对不上的不存：`SwitcherWindowCache`
+- DockDoor #1638（一个 App 回话慢，整个切换器卡住）：记着上次的、没变就不问它；要问的照旧在主线程等
+
 ## `input`
 
 还没修的：排查报告 `input.md` 的 A、B 节。已经挡住的：

@@ -78,13 +78,14 @@ import ApplicationServices
   }
 
   /// 照此刻的样子对一遍：前台 App 正在用的那扇挪到最前，屏上还没记过的补在后面。换 App / 桌面 / 窗口之后、切换器列窗口之前调
-  func refresh() {
+  /// （screen：调用方刚读过在屏列表就给，少读一遍）
+  func refresh(screen snapshot: [DockWindows.ScreenWindow]? = nil) {
     guard !observers.isEmpty else { return }
     settling?.cancel()
     settling = nil
     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
     if focus?.pid != front { watch(front) }
-    let screen = DockWindows.normalScreenWindows()
+    let screen = snapshot ?? DockWindows.normalScreenWindows()
     let candidates = screen.filter { $0.pid == front }.map(\.id)
     let current = Self.current(
       focused: front.flatMap(Self.focusedWindow), onScreen: candidates, known: windows)

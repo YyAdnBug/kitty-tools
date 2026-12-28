@@ -187,6 +187,9 @@ import ApplicationServices
   /// 读别的进程的辅助功能最多等多久（秒）
   static let messagingTimeout: Float = 0.3
 
+  /// 有没有哪次读，对方没回话（超时、窗口刚没了、系统这会儿不让问）。读一个 App 之前清掉、读完看：是真的就说明这一遍不完整
+  static var missedReply = false
+
   /// 读一个属性。先给这个对象设超时：超时只管设了的那一个对象（取回来的子对象照样默认等 6 秒），所以每次读都设，
   /// 卡住的程序坞 / App 最多把主线程拖住这么久（timeout：窗口布局摆完读回来时放宽，见 WindowLayout）
   static func value(
@@ -194,8 +197,11 @@ import ApplicationServices
   ) -> AnyObject? {
     AXUIElementSetMessagingTimeout(element, timeout)
     var value: AnyObject?
-    return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
-      ? value : nil
+    let error = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+    if error == .cannotComplete || error == .invalidUIElement || error == .apiDisabled {
+      missedReply = true
+    }
+    return error == .success ? value : nil
   }
 
   static func point(
