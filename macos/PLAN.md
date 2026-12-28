@@ -4164,6 +4164,7 @@ P8、V8 以后。材料（追问稿、实测报告、sample、对标、图标样
 ### GitCode 国内分发（2026-11-25）
 
 用户：国内打不开 GitHub，代码已经由 GitCode 镜像 https://gitcode.com/yyandbug/kitty-tools 自动同步，要让国内用户也能下载、App 内更新。
+（2026-12-28 起镜像关了，代码改成推送时先 GitHub、后 GitCode，`publish-gitcode.sh` 发版时再补推一遍；mac-native §7。）
 拍板页 https://claude.ai/artifact/FHmjtbwYMqFtW6dpoj5Whh（A–E），用户「按照推荐的来」。
 
 查到的（别重查；接口文档 https://atomgit-api-doc.atomgit.com/ 的 14.release，帮助中心的「发行版」「仓库镜像」）：
