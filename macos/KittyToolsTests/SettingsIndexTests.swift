@@ -87,10 +87,15 @@ struct SettingsIndexTests {
     // 2026-12-19 用户：主界面格子全关了左键还开空面板，要「一键关闭」
     #expect(hits("一键关闭").first == .generalHomeClick)
     #expect(hits("左键菜单").first == .generalHomeClick)
+    // 2026-12-28 用户截图：「这一版 macOS 拒绝了收起菜单栏图标的请求」是什么原因
+    #expect(hits("拒绝收起").first == .menuBarTidyEngine)
     // 2026-12-18 用户：装了平滑滚动想「按键映射」给侧键设动作，找到键位映射那边要填 HID 编号
     #expect(hits("按键映射").first == .hotkeysMouse)
     #expect(hits("鼠标侧键").first == .hotkeysMouse)
     #expect(hits("侧键映射").first == .hotkeysMouse)
+    // 2026-12-28 用户：只开着 Chrome 时书签读不到，不知道去哪打开「磁盘权限」
+    #expect(hits("没找到书签").first == .launcherBrowsers)
+    #expect(hits("磁盘权限").contains(.launcherBrowsers))
     // #107：资料在外接盘上，open / find 搜不到（用户说的是「外接盘」「/Volumes」「自定义目录」）
     #expect(hits("外接盘").first == .launcherFileFolders)
     #expect(hits("/Volumes").first == .launcherFileFolders)
@@ -149,8 +154,15 @@ struct SettingsIndexTests {
     // #93：从启动台的原话找到入口、平滑翻页和已有的滚轮反向。
     #expect(hits("添加到程序坞").contains(.launchpadDock))
     #expect(hits("平滑翻页").contains(.launchpadSmoothPaging))
+    // #93 第二条回复：只想改启动台的翻页方向，别的 App 不动
+    #expect(hits("翻页方向").first == .launchpadWheelDirection)
+    #expect(hits("启动台 滚轮方向").contains(.launchpadWheelDirection))
     #expect(hits("滚轮反向").contains(.smoothReverseVertical))
     #expect(hits("拖放位置").contains(.launchpadKeys))
+    // #76 要的就是留空位：原话「不自动排列」「留空」「自定义排列」都落到开关上
+    #expect(hits("不自动排列").first == .launchpadGaps)
+    #expect(hits("留空").contains(.launchpadGaps))
+    #expect(hits("自定义排列").contains(.launchpadGaps))
     #expect(hits("启动台 拖动").first == .launchpadKeys)
     // 放宽的两档排在原来三档后面：标题里就有「截图翻译」的排在只是拼音对上的前面
     let shot = hits("截图翻译")

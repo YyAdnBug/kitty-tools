@@ -191,7 +191,8 @@ struct BrowsersTests {
         && Browsers.root(of: firefox).path.hasSuffix("/Library/Application Support/Firefox"))
   }
 
-  /// 读失败分两种：没权限（设置里「需要完全磁盘访问权限」）、没有文件；克隆失败不留临时文件夹
+  /// 读失败分三种：系统不让（EPERM，设置里「去授权」）、文件夹自己的权限不让读（EACCES，系统设置里没有开关管它）、没有文件；
+  /// 克隆失败不留临时文件夹
   @Test func readFailures() throws {
     let root = try temporaryDirectory()
     let locked = root.appending(path: "Safari")
@@ -205,16 +206,47 @@ struct BrowsersTests {
     let denied = #expect(throws: (any Error).self) {
       try Data(contentsOf: locked.appending(path: "Bookmarks.plist"))
     }
-    #expect(denied.flatMap { Browsers.failure($0) } == .needsAccess)
+    #expect(denied.flatMap { Browsers.failure($0) } == .unreadable)
     let cloneDenied = #expect(throws: (any Error).self) {
       try Browsers.clone(locked.appending(path: "Bookmarks.plist"))
     }
-    #expect(cloneDenied.flatMap { Browsers.failure($0) } == .needsAccess)
+    #expect(cloneDenied.flatMap { Browsers.failure($0) } == .unreadable)
     let missing = #expect(throws: (any Error).self) {
       try Browsers.clone(root.appending(path: "History.db"))
     }
     #expect(missing.flatMap { Browsers.failure($0) } == .noFile)
     #expect(Browsers.failure(CocoaError(.fileReadCorruptFile)) == nil)
+    // 系统不让读时的错误，照 27.3 上沙盒里实测的样子拼：读、列目录是 257，拷贝是 513，底下都是 EPERM
+    for code in [CocoaError.fileReadNoPermission, .fileWriteNoPermission] {
+      let blocked = CocoaError(
+        code,
+        userInfo: [
+          NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(EPERM))
+        ])
+      #expect(Browsers.failure(blocked) == .needsAccess)
+    }
+    // 一个文件都没找到：数据目录列不了的不说「没找到」；目录在、不在都是没找到
+    let (chrome, firefox) = try (browser("chrome"), browser("firefox"))
+    #expect(Browsers.files(named: ["Bookmarks"], of: chrome, in: locked).isEmpty)
+    #expect(Browsers.missing(chrome, in: locked) == .unreadable)
+    #expect(Browsers.missing(firefox, in: locked) == .unreadable)
+    #expect(Browsers.missing(chrome, in: root) == .noFile)
+    #expect(Browsers.missing(firefox, in: root) == .noFile)
+    #expect(Browsers.missing(chrome, in: root.appending(path: "gone")) == .noFile)
+  }
+
+  /// 去哪授权：Safari 是完全磁盘访问权限；别家在「文件与文件夹」里打开那一家，开关写的是 App 的全名
+  @Test func accessPaths() throws {
+    let safari = try browser("safari")
+    #expect(safari.access == .fullDiskAccess)
+    #expect(String(localized: safari.accessPath).contains("完全磁盘访问权限"))
+    for browser in Browsers.all where browser.format != .safari {
+      #expect(browser.access == .filesAndFolders)
+      let path = String(localized: browser.accessPath)
+      #expect(path.contains("文件与文件夹") && !path.contains("完全磁盘"))
+      let app = Browsers.locate(browser)?.deletingPathExtension().lastPathComponent
+      #expect(path.contains("「\(app ?? browser.name)」"))
+    }
   }
 
   // MARK: Safari
@@ -306,54 +338,72 @@ struct BrowsersTests {
 
   // MARK: 整条读法（注入数据目录和要读的几份，不碰全局）
 
-  /// Safari 没授权：needsAccess、不缓存，授权后再 refresh 就读到；没有文件是 noFile；Firefox 书签不进历史行；
-  /// 关掉的立刻扔掉
+  /// 读不了的（Safari 的文件、Edge 的数据目录列不了）、没有文件的（Chrome）：各说各的、不缓存，能读了、有文件了再 refresh
+  /// 马上读到；Firefox 书签不进历史行；关掉的立刻扔掉
   @Test func refreshReadsEachSource() async throws {
     let root = try temporaryDirectory()
     let safariDirectory = root.appending(path: "safari")
     let profile = root.appending(path: "firefox/Profiles/x.default-release")
-    for directory in [safariDirectory, profile, root.appending(path: "chrome")] {
+    let edgeDirectory = root.appending(path: "edge")
+    let chromeProfile = root.appending(path: "chrome/Default")
+    for directory in [
+      safariDirectory, profile, chromeProfile, edgeDirectory.appending(path: "Default"),
+    ] {
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
+    let locked = [safariDirectory, edgeDirectory]
+    func setLocked(_ isLocked: Bool) throws {
+      for directory in locked {
+        try FileManager.default.setAttributes(
+          [.posixPermissions: isLocked ? 0 : 0o755], ofItemAtPath: directory.path)
+      }
+    }
     defer {
-      try? FileManager.default.setAttributes(
-        [.posixPermissions: 0o755], ofItemAtPath: safariDirectory.path)
+      try? setLocked(false)
       try? FileManager.default.removeItem(at: root)
     }
     try Self.makeSafariHistory(Database(path: safariDirectory.appending(path: "History.db").path))
     try Self.makeFirefoxPlaces(Database(path: profile.appending(path: "places.sqlite").path))
+    try Self.makeChromiumHistory(edgeDirectory.appending(path: "Default/History"), host: "edge")
     let (safari, firefox, chrome) = try (browser("safari"), browser("firefox"), browser("chrome"))
     let sources: [BrowserHistory.Source] = [
       .init(browser: safari, kind: .history), .init(browser: firefox, kind: .history),
       .init(browser: firefox, kind: .firefoxBookmarks), .init(browser: chrome, kind: .history),
+      .init(browser: try browser("edge"), kind: .history),
     ]
     let history = BrowserHistory()
     history.root = { root.appending(path: $0.id) }
     var enabled = sources
     history.sources = { enabled }
-    try FileManager.default.setAttributes(
-      [.posixPermissions: 0], ofItemAtPath: safariDirectory.path)
+    try setLocked(true)
     let now = Date.now
     #expect(await history.refresh(now: now))
-    #expect(history.status(sources[0]) == .needsAccess)
+    #expect(history.status(sources[0]) == .unreadable)
     #expect(history.status(sources[1]) == .read(2))
     #expect(history.status(sources[2]) == .read(2))
     #expect(history.status(sources[3]) == .noFile)
+    #expect(history.status(sources[4]) == .unreadable)
     #expect(history.pages(sources[2]).count == 2)
     #expect(
       history.items.map(\.target) == ["https://typed.example/", "https://www.mozilla.org/"])
-    // 授权了（同一时刻再读，没授权的没缓存，不等 60 秒）
-    try FileManager.default.setAttributes(
-      [.posixPermissions: 0o755], ofItemAtPath: safariDirectory.path)
+    // 能读了、第一次打开了 Chrome（同一时刻再读，没读成的没缓存，不等 60 秒）
+    try setLocked(false)
+    try Self.makeChromiumHistory(chromeProfile.appending(path: "History"), host: "chrome")
     #expect(await history.refresh(now: now))
     #expect(history.status(sources[0]) == .read(2))
-    #expect(history.items.count == 4)
+    #expect(history.status(sources[3]) == .read(1))
+    #expect(history.status(sources[4]) == .read(1))
+    #expect(history.items.count == 6)
     #expect(!(await history.refresh(now: now)))  // 都读过、没变：不重读
     // 关掉 Firefox：它的历史和书签立刻扔掉
     enabled = [sources[0]]
     #expect(await history.refresh(now: now))
     #expect(history.items.map(\.target) == ["https://www.apple.com/", "https://swift.org/"])
     #expect(history.pages(sources[2]).isEmpty && history.status(sources[2]) == .reading)
+    // 读到过、后来又不让读了：旧的也扔掉，和设置里写的一致
+    try setLocked(true)
+    #expect(await history.refresh(now: now.addingTimeInterval(BrowserHistory.rereadInterval)))
+    #expect(history.status(sources[0]) == .unreadable && history.items.isEmpty)
   }
 
   /// 读的时候又打开了一家（连着打开两家的开关）：后来的 refresh 等前一批读完，再补读新打开的，不停在「正在读取…」
@@ -382,9 +432,10 @@ struct BrowsersTests {
     _ = await first.value
   }
 
-  /// Safari 没授权时（stat 能过、open 被拒，同完全磁盘访问：只把文件本身设成不可读，修改时间不变）搜不到它的书签；
-  /// 授权后文件没变也要重建，不能一直用没授权时缓存的那份
-  @Test func safariBookmarksAfterGrant() async throws {
+  /// 读不了时（stat 能过、open 被拒，同完全磁盘访问：只把文件本身设成不可读，修改时间不变）搜不到它的书签；
+  /// 能读了以后文件没变也要重建，不能一直用没读到时缓存的那份。Safari、Chrome 一样；Chrome 另有整个数据目录列不了的、
+  /// 没有书签文件的，和有一个配置读不了、别的照常（和 Bookmarks 的缓存有关的都在这一个函数里：它是全局的，不并行）
+  @Test func bookmarksAfterGrant() async throws {
     let root = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: root) }
     let file = root.appending(path: "safari/Bookmarks.plist")
@@ -413,6 +464,41 @@ struct BrowsersTests {
     #expect(Bookmarks.items().map(\.title) == ["授权后"])
     // 没变的不重做
     #expect(await refresh() == false)
+    // Chrome
+    let chrome = try browser("chrome")
+    let directory = root.appending(path: "chrome")
+    let manager = FileManager.default
+    defer { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path) }
+    let refreshChrome = {
+      await Bookmarks.refresh(from: [chrome], root: { root.appending(path: $0.id) })
+    }
+    func status() -> Browsers.Status { Bookmarks.status(of: chrome, root: directory) }
+    #expect(status() == .noFile)  // 没打开过：数据目录都没有
+    try manager.createDirectory(
+      at: directory.appending(path: "Default"), withIntermediateDirectories: true)
+    #expect(status() == .noFile)  // 打开过、还没存过书签
+    let bookmarks = directory.appending(path: "Default/Bookmarks")
+    try Data(
+      #"{"roots": {"other": {"children": [{"type": "url", "name": "甲", "url": "https://a.example/"}]}}}"#
+        .utf8
+    ).write(to: bookmarks)
+    for locked in [bookmarks, directory] {
+      try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+      #expect(status() == .unreadable)
+      _ = await refreshChrome()
+      #expect(Bookmarks.items().isEmpty)
+      try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+      #expect(await refreshChrome())
+      #expect(Bookmarks.items().map(\.title) == ["甲"])
+      #expect(status() == .read(1))
+    }
+    let other = directory.appending(path: "Profile 1/Bookmarks")
+    try manager.createDirectory(
+      at: other.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("{}".utf8).write(to: other)
+    try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: other.path)
+    #expect(status() == .read(1))
+    #expect(Bookmarks.denied.isEmpty)  // 权限位不够的不提示去系统设置
     // 中文域名（对标排查 scripts-A12）
     let row = Bookmarks.item(("", "https://中文.com/a"), browser: "Safari")
     #expect(row.title == "中文.com" && row.subtitle.hasSuffix("中文.com"))
@@ -468,6 +554,16 @@ struct BrowsersTests {
     #expect(result.status == 0, "\(result.error)")
     return BrowserHistory.merge(
       BrowserHistory.parse(Data(result.output.utf8), format: source.browser.format))
+  }
+
+  /// Chromium 系的 History（只建用到的列）：这个主机的一页，访问 2 次
+  static func makeChromiumHistory(_ file: URL, host: String) throws {
+    let database = try Database(path: file.path)
+    try database.execute(
+      "CREATE TABLE urls(url LONGVARCHAR, title LONGVARCHAR, visit_count INTEGER, typed_count INTEGER, last_visit_time INTEGER, hidden INTEGER)"
+    )
+    try database.execute(
+      "INSERT INTO urls VALUES (?, 'x', 2, 0, 13435000000000000, 0)", ["https://\(host).example/"])
   }
 
   /// Safari History.db 的两张表（只建用到的列）：apple 访问 3 次（最近一次标题「Apple」）、swift 2 次、once 1 次

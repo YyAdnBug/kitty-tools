@@ -60,14 +60,14 @@ extension LauncherModel {
     case .prompt where item.target == FileSearch.accessTarget:
       close()
       requestFolderAccess()
-    case .prompt where item.target == Self.safariAccessTarget:
+    case .prompt where item.target.hasPrefix(Self.browserAccessPrefix):
+      let id = item.target.dropFirst(Self.browserAccessPrefix.count)
+      guard let browser = Browsers.all.first(where: { $0.id == id }) else { return NSSound.beep() }
       close()
-      Permissions.Kind.fullDiskAccess.openSettings()
-      // 27.3 起系统不再支持直接跳到那一页（os27-A3）：在岛上写明去哪、怎么加
+      browser.access.openSettings()
+      // 系统设置里还要自己找到那一行：在岛上写明去哪、怎么开
       island?.show(
-        "允许读取 Safari 书签",
-        detail: "系统设置 › \(Permissions.privacyPane) › 完全磁盘访问权限，点 +，选中 Kitty Tools",
-        tone: .info)
+        "允许读取 \(browser.name) 书签", detail: browser.accessPath, tone: .info)
     case .prompt where item.target == FileSearch.spotlightTarget:
       close()
       NSWorkspace.shared.open(FileSearch.spotlightSettings)

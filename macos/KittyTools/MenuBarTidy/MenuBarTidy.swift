@@ -21,7 +21,11 @@ import os
 @MainActor @Observable final class MenuBarTidy {
   /// 为什么现在收不起来
   enum Block: Equatable {
-    case unavailable, outsideApplications, rival, refused
+    case unavailable, outsideApplications, rival
+    /// 白名单连着三次回话说不行（27.4 起）；没回话凑满三次（系统菜单栏进程卡着，不能说成被拒）
+    case refused, unanswered
+    /// 白名单被拒过、换到系统开关以后：开关读不了 / 写不进；开关拨了、菜单栏不认（两种都收不了）
+    case switchFailed, ignored
   }
 
   private(set) var state: MenuBarSections.State = .collapsed
@@ -57,7 +61,7 @@ import os
   @ObservationIgnored private var wanted = MenuBarSections.Plan.none
   /// 上一次没开成：下一次 apply 不按「名单一样就跳过」算，watch 每 10 秒重试一次（评审 3）
   @ObservationIgnored private var needsRetry = false
-  /// 白名单连着没开成几次：到 refusalLimit 就算系统不让收（Block.refused），不再每 10 秒空试；开成了、醒来、系统菜单栏进程重启过、
+  /// 白名单连着没开成几次：到 refusalLimit 就算系统不让收（failure 分是哪一种），不再每 10 秒空试；开成了、醒来、系统菜单栏进程重启过、
   /// 插件重开时清零
   @ObservationIgnored private var refusals = 0
   /// 其中最近连着几次是系统回话说不行的：没回话的不算（系统菜单栏进程卡着，它被重启的那一下也会回一个错），满 refusalLimit 才算拒绝
@@ -952,22 +956,35 @@ import os
       island?.show(
         "另一个收纳菜单栏图标的 App 正在运行", detail: "两个一起用会互相顶掉，先不收起", tone: .warning,
         symbol: Self.symbol)
+    case .refused where MenuBarSystemSwitch.isAvailable:
+      announceFailure(block, "系统不让收起菜单栏图标", detail: "图标先都露着，可以改用系统开关")
     case .refused:
-      // 系统开关能用（27）就给一个按钮换过去：读不到那份偏好时要用户在打开面板里选一次，不替用户弹
-      let actions =
-        MenuBarSystemSwitch.isAvailable && !switchIgnored
-        ? [Island.Action("改用系统开关", opens: true) { [weak self] in self?.useSystemSwitch() }] : []
-      // 读不了系统开关了：Kitty 关掉的还藏着，不能说「都露着」，说是哪几个、去哪开
-      let off = MenuBarSystemSwitch.isAvailable ? MenuBarSystemSwitch.stillOff(defaults) : []
-      if !off.isEmpty {
-        Self.announceStillOff(off.sorted(), island: island, actions: actions)
-      } else {
-        island?.show(
-          "系统不让收起菜单栏图标", detail: "图标先都露着，醒来或重开插件时再试", tone: .warning, symbol: Self.symbol,
-          actions: actions)
-      }
+      announceFailure(block, "系统不让收起菜单栏图标", detail: "图标先都露着，醒来或重开插件时再试")
+    case .unanswered:
+      announceFailure(block, "系统的菜单栏没有回应", detail: "图标先都露着，每分钟会再试一次")
+    case .switchFailed:
+      announceFailure(block, "读不了或改不了系统开关", detail: "图标先都露着，可以再试一次")
+    case .ignored:
+      announceFailure(block, "这台 Mac 上收不了菜单栏图标", detail: "图标先都露着，醒来或重开插件时再试")
     }
     return false
+  }
+
+  /// 收不成时岛上那一句，带设置页上同一个按钮（换到系统开关；要用户在打开面板里选文件，不替用户弹）
+  private func announceFailure(
+    _ block: Block, _ title: LocalizedStringResource, detail: LocalizedStringResource
+  ) {
+    var actions: [Island.Action] = []
+    if let button = MenuBarTidyTab.blockButton(block) {
+      actions = [Island.Action(button, opens: true) { [weak self] in self?.useSystemSwitch() }]
+    }
+    // 读不了系统开关了：Kitty 关掉的还藏着，不能说「都露着」，说是哪几个、去哪开
+    let off = MenuBarSystemSwitch.isAvailable ? MenuBarSystemSwitch.stillOff(defaults) : []
+    if !off.isEmpty {
+      Self.announceStillOff(off.sorted(), island: island, actions: actions)
+    } else {
+      island?.show(title, detail: detail, tone: .warning, symbol: Self.symbol, actions: actions)
+    }
   }
 
   /// 切换 App、点了别处、拔掉外接屏：收到底。条件撑着的那一步还得留着，等条件不满足了再收
@@ -1412,7 +1429,12 @@ import os
 
   /// 选对文件也不代表系统允许访问。确认能同步、能解出开关才切换。
   func useSystemSwitch() {
-    switch MenuBarSystemSwitch.requestAccess() {
+    MenuBarSystemSwitch.requestAccess { [weak self] in self?.switchAnswered($0) }
+  }
+
+  private func switchAnswered(_ access: MenuBarSystemSwitch.Access) {
+    Log.menuBarTidy.info("menubar-tidy: 要改用系统开关：\(access)")
+    switch access {
     case .granted:
       defaults.set("systemSwitch", forKey: Prefs.menuBarTidyEngine)
       // 本来就用着、中间读不到了的：重新选过文件，马上再试
@@ -1422,8 +1444,18 @@ import os
         "没换成系统开关", detail: "要在打开面板里选中「group.com.apple.controlcenter.plist」", tone: .warning,
         symbol: Self.symbol)
     case .denied:
+      // 选对了文件系统还是不让读（27.4 上同类工具遇到过，给了完全磁盘访问、重开才行）：再选一次也没用
       island?.show(
-        "没换成系统开关", detail: "无法确认系统是否应用了菜单栏图标的更改", tone: .warning, symbol: Self.symbol)
+        "系统没让读菜单栏的开关",
+        detail: "系统设置 › \(Permissions.privacyPane) › 完全磁盘访问权限，点 +，选中 Kitty Tools",
+        tone: .warning, symbol: Self.symbol,
+        actions: [
+          Island.Action("去授权", opens: true) { Permissions.Kind.fullDiskAccess.openSettings() }
+        ])
+    case .unsupported:
+      island?.show(
+        "没换成系统开关", detail: "Kitty Tools 还认不出这一版 macOS 的菜单栏开关", tone: .warning,
+        symbol: Self.symbol)
     }
   }
 
@@ -1488,9 +1520,12 @@ import os
 
   private func currentBlock() -> Block? {
     if !Self.usesDividers, !usesSystemSwitch, !MenuBarAllowList.isAvailable { return .unavailable }
-    if !Self.usesDividers, !usesSystemSwitch, refusals >= Self.refusalLimit { return .refused }
-    if usesSystemSwitch, allowListRefused, switchIgnored || switchMisses >= Self.refusalLimit {
-      return .refused
+    if !Self.usesDividers,
+      let failure = Self.failure(
+        usesSwitch: usesSystemSwitch, refusals: refusals, answered: answeredRefusals,
+        allowListRefused: allowListRefused, misses: switchMisses, ignored: switchIgnored)
+    {
+      return failure
     }
     // 不在「应用程序」里只碍着 27 的白名单（系统不认放行）；15–26 的分隔线不管 App 在哪
     if !Self.usesDividers, !usesSystemSwitch,
@@ -1501,6 +1536,20 @@ import os
     let running = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
     if running.contains(where: MenuBarSections.isRival) { return .rival }
     return nil
+  }
+
+  /// 连着没收成时算哪一种（纯函数）；还没凑满三次、系统开关不行但白名单还能换回去的 nil
+  static func failure(
+    usesSwitch: Bool, refusals: Int, answered: Int, allowListRefused: Bool, misses: Int,
+    ignored: Bool
+  ) -> Block? {
+    guard usesSwitch else {
+      guard refusals >= refusalLimit else { return nil }
+      return answered >= refusalLimit ? .refused : .unanswered
+    }
+    guard allowListRefused else { return nil }
+    if ignored { return .ignored }
+    return misses >= refusalLimit ? .switchFailed : nil
   }
 
   private static func agentPID() -> pid_t? {
@@ -1546,7 +1595,7 @@ import os
     }
     if needsRetry, tick % 10 == 0 { apply() }
     // 白名单不是被拒、是中间没回话才停的：每分钟再试一次
-    if block == .refused, !usesSystemSwitch, answeredRefusals < Self.refusalLimit, tick % 60 == 0 {
+    if block == .unanswered, tick % 60 == 0 {
       refusals = Self.refusalLimit - 1
       apply()
     }

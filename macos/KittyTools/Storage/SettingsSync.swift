@@ -29,7 +29,8 @@ import Foundation
   static let localKeys = Set([
     Prefs.launchpadColumns, Prefs.launchpadRows, Prefs.launchpadPinchGesture,
     Prefs.launchpadPinchSense, Prefs.launchpadCorner, Prefs.launchpadHiddenApps,
-    Prefs.launchpadFrequentRow, Prefs.launchpadSmoothPaging,
+    Prefs.launchpadFrequentRow, Prefs.launchpadSmoothPaging, Prefs.launchpadWheelReversed,
+    Prefs.launchpadKeepsGaps,
     Prefs.screenRecordMicrophone, Prefs.audioRecordSource, Prefs.screenRecordShowsKeys,
     Prefs.screenRecordCamera,
     Prefs.notesDeckDisplay,

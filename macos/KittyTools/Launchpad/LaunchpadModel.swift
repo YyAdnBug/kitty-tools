@@ -37,6 +37,9 @@ final class LaunchpadModel {
   let columns: Int
   let rows: Int
   let screenSize: CGSize
+  /// 允许留空位（设置 › 启动台，默认关，issue #76）：拖到哪一格就留在哪一格，拿走的地方空着、别的图标不往前补。
+  /// 落点按**第几格**算（手里那个原来的格子当空格），画的预览和松手后存的都走 `LaunchpadLayout.filled`
+  @ObservationIgnored var keepsGaps = false
 
   var query = "" {
     didSet {
@@ -252,21 +255,37 @@ final class LaunchpadModel {
     return pages.indices.contains(page) ? pages[page] : []
   }
 
-  /// 这一页给界面画的格子：拖动时把被拖的那一格拿掉、落点处插一个空位（别的图标让位）。
-  /// 目标页不管是不是源页都插空位（F18）；拖到空白处时空位画在末尾。搜索时不许拖。
-  func previewTiles(page pageIndex: Int) -> [LaunchpadTile?] {
+  /// 这一页给界面画的格子（nil = 空着）和手里那个的落点在第几格（没在拖、不是正看着的这一页 = nil）。
+  /// 拖动时把被拖的那一格拿掉、落点处空出来（别的图标让位）：目标页不管是不是源页都空（F18）；拖到空白处时空在末尾。
+  /// 留空位时拿走的地方也空着，怎么让位见 `LaunchpadLayout.filled`。搜索时不许拖。
+  func preview(page pageIndex: Int, drag: LaunchpadDrag?) -> (tiles: [LaunchpadTile?], hole: Int?) {
     let pages = displayPages
-    guard pages.indices.contains(pageIndex) else { return [] }
-    var tiles: [LaunchpadTile?] = pages[pageIndex]
-    guard let drag, drag.isDragging, !isSearching, !gestureCancelled else { return tiles }
-    if let from = tiles.firstIndex(where: { $0?.id == drag.tileID }) {
-      tiles.remove(at: from)
+    guard pages.indices.contains(pageIndex) else { return ([], nil) }
+    var page = pages[pageIndex]
+    func drawn(_ page: [LaunchpadTile]) -> [LaunchpadTile?] { page.map { $0.isGap ? nil : $0 } }
+    guard let drag, drag.isDragging, !isSearching, !gestureCancelled else {
+      return (drawn(page), nil)
     }
-    if pageIndex == page {
-      let target = drag.targetIndex ?? tiles.count
-      tiles.insert(nil, at: min(max(target, 0), tiles.count))
+    let source = page.firstIndex { $0.id == drag.tileID }
+    if keepsGaps {
+      if let source { page[source] = .gap }
+      guard pageIndex == self.page, let held = ghostTile(drag) else { return (drawn(page), nil) }
+      let filled = LaunchpadLayout.filled(
+        page, with: held, at: drag.targetIndex, capacity: capacity)
+      var tiles = drawn(filled.tiles)
+      tiles[filled.index] = nil
+      return (tiles, filled.index)
     }
-    return tiles
+    if let source { page.remove(at: source) }
+    var tiles = drawn(page)
+    guard pageIndex == self.page else { return (tiles, nil) }
+    let hole = min(max(drag.targetIndex ?? tiles.count, 0), tiles.count)
+    tiles.insert(nil, at: hole)
+    return (tiles, hole)
+  }
+
+  func previewTiles(page pageIndex: Int) -> [LaunchpadTile?] {
+    preview(page: pageIndex, drag: drag).tiles
   }
 
   /// 打开的文件夹这一页给界面画的格子：拖动时把手里的那个拿掉、落点处插一个空位（文件夹里也让位）
@@ -279,14 +298,8 @@ final class LaunchpadModel {
     return apps
   }
 
-  /// 空位画在第几格（界面里 `previewTiles` 的 nil 已经在，这里给位置校验用）
-  func gapIndex(page pageIndex: Int) -> Int? {
-    guard let drag, drag.isDragging, !isSearching, !gestureCancelled, pageIndex == page else {
-      return nil
-    }
-    let tiles = previewTiles(page: pageIndex)
-    return tiles.firstIndex { $0 == nil }
-  }
+  /// 手里那个的落点画在第几格（单测校验位置用）
+  func gapIndex(page pageIndex: Int) -> Int? { preview(page: pageIndex, drag: drag).hole }
 
   /// 目录扫完 / 删掉一个 App 之后接上（F31：面板先出，扫完再把新目录喂进来）
   func adopt(catalog apps: [LaunchpadProjectApp]) {
@@ -318,6 +331,7 @@ final class LaunchpadModel {
     case .app(let ref):
       return app(ref)?.name ?? URL(filePath: ref.path).deletingPathExtension().lastPathComponent
     case .folder(let folder): return folder.name
+    case .gap: return ""
     }
   }
 
@@ -363,73 +377,74 @@ final class LaunchpadModel {
       navigateFolder(direction)
       return
     }
-    guard !currentTiles.isEmpty else { return }
-    if selected == nil {
-      withAnimation(Style.Motion.snap.animation()) { selected = 0 }
+    let tiles = currentTiles
+    guard let first = tiles.firstIndex(where: { !$0.isGap }) else { return }
+    guard let selected else {
+      withAnimation(Style.Motion.snap.animation()) { self.selected = first }
       return
     }
-    let count = currentTiles.count
-    let index = selected ?? 0
-    let (page, tiles) = (self.page, displayPages)
+    if let next = Self.neighbor(of: selected, direction, in: tiles, columns: columns) {
+      withAnimation(Style.Motion.snap.animation()) { self.selected = next }
+      return
+    }
+    // 这一页那边没有了：翻页
+    let forward = direction == .right || direction == .down
+    let target = forward ? page + 1 : page - 1
+    let pages = displayPages
+    guard pages.indices.contains(target) else {
+      NSSound.beep()
+      return
+    }
+    let landing =
+      switch direction {
+      case .left: max(pages[target].count - 1, 0)
+      case .right: Self.entry(column: 0, in: pages[target], columns: columns)
+      case .up, .down: Self.entry(column: selected % columns, in: pages[target], columns: columns)
+      }
+    withAnimation(pageMotion) { page = target }
+    withAnimation(Style.Motion.snap.animation()) { self.selected = landing }
+  }
+
+  /// 一页里从第 `index` 格往一个方向的下一个**有图标的**格子（空格跳过，issue #76）；这一页那边没有了 = nil（该翻页了）。
+  /// ← → 只在这一行里找（同 macOS 15：行尾再往右是翻页，不是下一行）；↑ ↓ 找最近的一行有图标的，列对不上就取最近的一列
+  /// （最后一行不满时落在最后一个，F37）
+  nonisolated static func neighbor(
+    of index: Int, _ direction: LaunchpadDirection, in tiles: [LaunchpadTile], columns: Int
+  ) -> Int? {
+    let columns = max(columns, 1)
+    let row = index / columns
     switch direction {
     case .left:
-      if index % columns == 0 {
-        guard page > 0 else {
-          NSSound.beep()
-          return
-        }
-        withAnimation(pageMotion) { self.page = page - 1 }
-        withAnimation(Style.Motion.snap.animation()) {
-          selected = max((tiles[page - 1].count) - 1, 0)
-        }
-      } else {
-        withAnimation(Style.Motion.snap.animation()) { selected = index - 1 }
-      }
+      return (row * columns..<index).last { tiles[safe: $0]?.isGap == false }
     case .right:
-      if index % columns == columns - 1 || index == count - 1 {
-        guard page < pageCount - 1 else {
-          NSSound.beep()
-          return
-        }
-        withAnimation(pageMotion) { self.page = page + 1 }
-        withAnimation(Style.Motion.snap.animation()) { selected = 0 }
-      } else {
-        withAnimation(Style.Motion.snap.animation()) { selected = index + 1 }
-      }
+      return (index + 1..<(row + 1) * columns).first { tiles[safe: $0]?.isGap == false }
     case .up:
-      if index / columns == 0 {
-        guard page > 0 else {
-          NSSound.beep()
-          return
-        }
-        withAnimation(pageMotion) { self.page = page - 1 }
-        withAnimation(Style.Motion.snap.animation()) {
-          selected = Self.columnClamped(index % columns, in: tiles[page - 1].count)
-        }
-      } else {
-        withAnimation(Style.Motion.snap.animation()) { selected = index - columns }
+      return (0..<row).reversed().firstNonNil {
+        nearest(to: index % columns, row: $0, in: tiles, columns: columns)
       }
     case .down:
-      if index / columns >= (count - 1) / columns {
-        guard page < pageCount - 1 else {
-          NSSound.beep()
-          return
-        }
-        withAnimation(pageMotion) { self.page = page + 1 }
-        withAnimation(Style.Motion.snap.animation()) {
-          selected = Self.columnClamped(index % columns, in: tiles[page + 1].count)
-        }
-      } else {
-        // 最后一行不满时别越过 count（F37：原来选中框会消失、回车没反应）
-        withAnimation(Style.Motion.snap.animation()) { selected = min(index + columns, count - 1) }
+      let rows = (tiles.count + columns - 1) / columns
+      guard row + 1 < rows else { return nil }
+      return (row + 1..<rows).firstNonNil {
+        nearest(to: index % columns, row: $0, in: tiles, columns: columns)
       }
     }
   }
 
-  /// 目标页同一列的第一个格子（目标页短、没有这一列时用最后一个）
-  nonisolated static func columnClamped(_ column: Int, in count: Int) -> Int {
-    guard count > 0 else { return 0 }
-    return min(column, count - 1)
+  /// 翻到这一页时落在哪：从上往下第一行有图标的，离 `column` 最近的那个
+  nonisolated static func entry(column: Int, in tiles: [LaunchpadTile], columns: Int) -> Int {
+    let columns = max(columns, 1)
+    return (0..<(tiles.count + columns - 1) / columns).firstNonNil {
+      nearest(to: column, row: $0, in: tiles, columns: columns)
+    } ?? 0
+  }
+
+  /// 第 `row` 行里离 `column` 最近的有图标的格子（一样近取左边的）；这一行全空 = nil
+  private nonisolated static func nearest(
+    to column: Int, row: Int, in tiles: [LaunchpadTile], columns: Int
+  ) -> Int? {
+    (row * columns..<(row + 1) * columns).filter { tiles[safe: $0]?.isGap == false }
+      .min { abs($0 % columns - column) < abs($1 % columns - column) }
   }
 
   // MARK: 搜索框
@@ -584,6 +599,8 @@ final class LaunchpadModel {
       open(app: ref)
     case .folder(let folder):
       openFolder(folder.id)
+    case .gap:
+      break
     }
   }
 
@@ -933,7 +950,7 @@ final class LaunchpadModel {
     let hit = dropHit(at: location, drag: drag)
     updateCombine(&drag, candidate: hit.combine)
     self.drag = drag
-    scheduleReflow(hit.target, folder: false)
+    scheduleReflow(hit.target, folder: false, now: hit.isEmpty)
     updateEdge(location, pageWidth: pageWidth, delay: dragTiming.edgeDwell)
   }
 
@@ -990,16 +1007,19 @@ final class LaunchpadModel {
   }
 
   /// 让位：落点要变时先等 `dragTiming.reflow`，指针在这期间又挪到别处就重新等；挪回空位上 / 停到中心区就不变了
-  private func scheduleReflow(_ target: Int?, folder: Bool) {
+  /// `now`：不等（留空位时指针在空格上：没有图标要让，等的话快快地拖过去松手会落回原处，而空格上看不出落点还没换）
+  private func scheduleReflow(_ target: Int?, folder: Bool, now: Bool = false) {
     let current = folder ? drag?.folderTarget : drag?.targetIndex
     guard let target, target != current else {
       cancelReflow()
       return
     }
-    if let pendingTarget, pendingTarget.folder == folder, pendingTarget.index == target { return }
+    if !now, let pendingTarget, pendingTarget.folder == folder, pendingTarget.index == target {
+      return
+    }
     pendingTarget = (folder, target)
     reflowTask?.cancel()
-    guard dragTiming.reflow > .zero else {
+    guard !now, dragTiming.reflow > .zero else {
       applyReflow()
       return
     }
@@ -1051,9 +1071,10 @@ final class LaunchpadModel {
     guard var drag else { return }
     drag.folderTarget = nil
     drag.enteredFolder = false
-    let removed = currentTiles.filter { $0.id != drag.tileID }
-    drag.targetIndex = removed.count
-    drag.targetIndex = dropHit(at: location, drag: drag).target ?? removed.count
+    // 先当在末尾（留空位时 nil 就是末尾）
+    let end = keepsGaps ? nil : currentTiles.filter { $0.id != drag.tileID }.count
+    drag.targetIndex = end
+    drag.targetIndex = dropHit(at: location, drag: drag).target ?? end
     self.drag = drag
   }
 
@@ -1077,20 +1098,35 @@ final class LaunchpadModel {
     setSearchFocus(false)
   }
 
-  /// 指针落在网格的哪儿（G3 的判定，纯逻辑在 `dropTarget`）：返回新的落点（nil = 不变）和合成候选（格子的 id）
+  /// 指针落在网格的哪儿（G3 的判定，纯逻辑在 `dropTarget`）：返回新的落点（nil = 不变）、合成候选（格子的 id），
+  /// 和指针下面是不是空格（只有留空位时才算：放下去不用别的图标让）
   private func dropHit(at location: CGPoint, drag: LaunchpadDrag) -> (
-    target: Int?, combine: String?
+    target: Int?, combine: String?, isEmpty: Bool
   ) {
     guard let frame = gridFrames[page],
       let cell = Self.cellIndex(at: location, in: frame, metrics: metrics)
-    else { return (nil, nil) }
-    let removed = currentTiles.filter { $0.id != drag.tileID }
-    let gap = min(max(drag.targetIndex ?? removed.count, 0), removed.count)
+    else { return (nil, nil, false) }
     // 只有拖的是 App 才能合成（G11：拖文件夹停在别的图标上照常挪）；从文件夹里拖出来的也行（对标 2026-12-28）
     let canCombine = drag.appID != nil
     let zone = Self.zone(of: location, cell: cell, in: frame, metrics: metrics, center: canCombine)
+    if keepsGaps {
+      // 按**画出来的**认指针下面是谁，落点换回它在这一页里的格子号。让位只挪落点和被补掉的那个空格之间的图标，
+      // 画着空的那几格原来就是空的，格子号一样；图标自己不会从指针下面跑掉（同 G3）
+      let (tiles, hole) = preview(page: page, drag: drag)
+      if cell == hole { return (nil, nil, false) }
+      guard let tile = tiles[safe: cell] ?? nil,
+        let index = currentTiles.firstIndex(where: { $0.id == tile.id })
+      else { return (cell, nil, true) }
+      switch zone {
+      case .center: return (nil, tile.id, false)
+      case .before: return (index, nil, false)
+      case .after: return (index + 1, nil, false)
+      }
+    }
+    let removed = currentTiles.filter { $0.id != drag.tileID }
+    let gap = min(max(drag.targetIndex ?? removed.count, 0), removed.count)
     let result = Self.dropTarget(cell: cell, zone: zone, gap: gap, count: removed.count)
-    return (result.target, result.combine.flatMap { removed[safe: $0]?.id })
+    return (result.target, result.combine.flatMap { removed[safe: $0]?.id }, false)
   }
 
   /// 松手：执行**屏上正显示的**排法（落点、合成底板都是停够了才换上去的，不按松手那一刻的指针重算，LaunchNext 的做法）。
@@ -1147,6 +1183,13 @@ final class LaunchpadModel {
     let capacity = capacity
     let ghost = ghostCenter(drag)
     let tile = ghostTile(drag)
+    // 手里那个是前面某一页的最后一个图标：拿走以后那一页就没了，后面的页号都少一个，看着的还得是现在这一页
+    // （原来页号不变，屏上跳到再后面的一页、刚放下的不见了；2026-12-28 评审）
+    let sourceGoes =
+      layout.locate(drag.tileID).map { source in
+        source.page < page && layout.pages[source.page].filter { !$0.isGap }.count == 1
+      } ?? false
+    let shownPage = page
     if let folderID = openFolderID {
       let inside = folderPanelRect.insetBy(dx: -Self.folderHandoff, dy: -Self.folderHandoff)
         .contains(lastDragLocation)
@@ -1154,7 +1197,8 @@ final class LaunchpadModel {
         let index = drag.folderTarget ?? folderApps.filter { $0.id != appID }.count
         commit(
           layout.placing(
-            appID, inFolder: folderID, page: folderPage, index: index, capacity: capacity))
+            appID, inFolder: folderID, page: folderPage, index: index, capacity: capacity,
+            keepsGaps: keepsGaps), sourcePageGoes: sourceGoes)
         let final = folderApps.firstIndex { $0.id == appID }
         land(tile, from: ghost, to: final.map { folderCellCenter($0) })
         return
@@ -1162,9 +1206,9 @@ final class LaunchpadModel {
       // 停在文件夹上打开了、没进面板就松手：关上文件夹，按主网格上原来的落点放
       closeFolder()
     }
-    // 从文件夹里拖出来的：先拿出来（放在文件夹后面），再按主网格的落点挪
+    // 从文件夹里拖出来的：先拿出来（放在文件夹后面），再按主网格的落点挪（留空位时 `putting` 一步放到位）
     var base = layout
-    if let appID = drag.appID, drag.sourceFolder != nil,
+    if !keepsGaps, let appID = drag.appID, drag.sourceFolder != nil,
       let source = layout.locateAnyApp(appID)?.folder
     {
       base = layout.draggingOut(appID, from: source, capacity: capacity)
@@ -1177,36 +1221,51 @@ final class LaunchpadModel {
         cellCenter(page: page, index: $0)
       }
       if let folder = targetTile.folder {
-        commit(layout.adding(appID, to: folder.id, capacity: capacity))
+        commit(
+          layout.adding(appID, to: folder.id, capacity: capacity, keepsGaps: keepsGaps),
+          sourcePageGoes: sourceGoes)
         land(tile, from: ghost, to: into, shrink: true)
         return
       }
       if targetTile.app != nil {
         commit(
-          base.folding(
+          layout.folding(
             drag.tileID, onto: combine, name: folderNameFor(app(id: appID), target: targetTile),
-            capacity: capacity))
+            capacity: capacity, keepsGaps: keepsGaps), sourcePageGoes: sourceGoes)
         land(tile, from: ghost, to: into, shrink: true)
         return
       }
     }
     // 在最后一页的右边缘停够了：新开一页放它（G10）
     if drag.appendsPage {
-      commit(base.moving(drag.tileID, toPage: base.pageCount, slot: 0, capacity: capacity))
+      commit(
+        keepsGaps
+          ? layout.putting(drag.tileID, toPage: layout.pageCount, slot: 0, capacity: capacity)
+          : base.moving(drag.tileID, toPage: base.pageCount, slot: 0, capacity: capacity),
+        sourcePageGoes: sourceGoes)
       landing = nil
       return
     }
-    let slot: Int
-    if let target = drag.targetIndex {
-      slot = target
+    if keepsGaps {
+      commit(
+        layout.putting(drag.tileID, toPage: page, slot: drag.targetIndex, capacity: capacity),
+        sourcePageGoes: sourceGoes)
     } else {
-      slot = currentTiles.count - (currentTiles.contains { $0.id == drag.tileID } ? 1 : 0)
+      let slot: Int
+      if let target = drag.targetIndex {
+        slot = target
+      } else {
+        slot = currentTiles.count - (currentTiles.contains { $0.id == drag.tileID } ? 1 : 0)
+      }
+      commit(
+        base.moving(drag.tileID, toPage: page, slot: slot, capacity: capacity),
+        sourcePageGoes: sourceGoes)
     }
-    commit(base.moving(drag.tileID, toPage: page, slot: slot, capacity: capacity))
     let final = layout.locate(drag.tileID)
     land(
       tile, from: ghost,
-      to: final.flatMap { $0.page == page ? cellCenter(page: page, index: $0.index) : nil })
+      // 位置按松手前这一页的框算：页号少了一个的话，新页号那个框还是它在屏幕左边外面时量的
+      to: final.flatMap { $0.page == page ? cellCenter(page: shownPage, index: $0.index) : nil })
   }
 
   /// Esc / 点空白取消：跟手的那一份滑回原位（还在原来那一页的话）
@@ -1376,8 +1435,9 @@ final class LaunchpadModel {
     onLayoutChange(layout)
   }
 
-  /// 布局变了（拖格子、建文件夹）：马上交给总控存盘（R5）
-  func commit(_ layout: LaunchpadLayout) {
+  /// 布局变了（拖格子、建文件夹）：马上交给总控存盘（R5）。`sourcePageGoes`：正看着的这一页前面少了一页（拖空了），页号跟着减
+  func commit(_ layout: LaunchpadLayout, sourcePageGoes: Bool = false) {
+    if sourcePageGoes, layout != self.layout { page = max(page - 1, 0) }
     self.layout = layout
     clampPage()
     selected = nil
@@ -1387,6 +1447,8 @@ final class LaunchpadModel {
   // MARK: 翻页手势
 
   @ObservationIgnored var smoothPaging = false
+  /// 上下拨鼠标滚轮翻页的方向和别的 App 相反（#93，设置 › 启动台「滚轮翻页方向」）
+  @ObservationIgnored var reversesWheel = false
 
   private func pageAnimation(wheel: Bool, velocity: CGFloat, distance: CGFloat) -> Animation? {
     guard !Style.reduceMotion else { return nil }
@@ -1401,7 +1463,7 @@ final class LaunchpadModel {
   func scroll(
     deltaX: CGFloat, deltaY: CGFloat, precise: Bool, phase: NSEvent.Phase,
     momentum: NSEvent.Phase, time: TimeInterval = ProcessInfo.processInfo.systemUptime,
-    inverted: Bool = false
+    inverted: Bool = false, shift: Bool = false
   ) {
     guard drag == nil else { return }
     // `scrollingDeltaY` 已经按系统「自然滚动」翻好了；`inverted` 只留作事件口径，不再翻一次（F44）
@@ -1410,7 +1472,9 @@ final class LaunchpadModel {
     // #93：ScrollTap 已按「鼠标上下反向」换过方向。一次只改一页的目标，不拆成像素事件，
     // 也不等上一段动画结束。触控板和惯性事件仍走下面的跟手逻辑。
     if phase.isEmpty, momentum.isEmpty {
-      let delta = horizontal ? deltaX : deltaY
+      var delta = horizontal ? deltaX : deltaY
+      // 「滚轮翻页方向」选了相反：只反上下那个滚轮，按着 ⇧ 拨的还是它（系统换到了横着那一轴）；横着的滚轮照旧往右 = 下一页
+      if reversesWheel, !horizontal || shift { delta = -delta }
       let step: Int
       if precise {
         step = smoothWheel.feed(delta, time: time)

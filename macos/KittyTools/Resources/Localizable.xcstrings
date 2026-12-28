@@ -3645,6 +3645,16 @@
         }
       }
     },
+    "Kitty Tools 还认不出这一版 macOS 的菜单栏开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitty Tools doesn’t recognize the menu bar switches in this version of macOS yet"
+          }
+        }
+      }
+    },
     "Kitty 只拨自己关掉的，退出时打开回来" : {
       "localizations" : {
         "en" : {
@@ -9049,13 +9059,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bookmarks,Browsing History,Browser,Safari,Chrome,Edge,Arc,Brave,Firefox,Full Disk Access"
+            "value" : "Bookmarks,Browsing History,Browser,Safari,Chrome,Edge,Arc,Brave,Firefox,Full Disk Access,Disk Access,Bookmarks not found"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "书签,浏览历史,浏览器,Safari,Chrome,Edge,Arc,Brave,Firefox,完全磁盘访问"
+            "value" : "书签,浏览历史,浏览器,Safari,Chrome,Edge,Arc,Brave,Firefox,完全磁盘访问,磁盘权限,没找到书签"
           }
         }
       }
@@ -9451,6 +9461,23 @@
         }
       }
     },
+    "search.launchpad.gaps" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "留空,空格,空位,自由摆放,自由排列,自定义排列,自定义位置,不自动排列,自动排列,拖放位置,拖动位置"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "empty,gaps,blank,free placement,arrange freely,custom position,auto arrange,drag anywhere"
+          }
+        }
+      }
+    },
     "search.launchpad.hidden" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -9566,6 +9593,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "鼠标,滚轮,平滑滚动,连续翻页,一格一页"
+          }
+        }
+      }
+    },
+    "search.launchpad.wheelDirection" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "鼠标,滚轮方向,滚轮反向,启动台滚轮方向,单独反向,反过来,上一页,下一页"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mouse,wheel direction,scroll direction,reverse wheel,Launchpad scroll direction,separate,opposite,previous page,next page"
           }
         }
       }
@@ -9713,13 +9757,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow List,System Switch,Allow in the Menu Bar,Clock Not Responding,Now Playing"
+            "value" : "Allow List,System Switch,Allow in the Menu Bar,Clock Not Responding,Now Playing,Refused to Hide,Icons Won’t Hide"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放"
+            "value" : "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放,拒绝收起,收不起来"
           }
         }
       }
@@ -12984,6 +13028,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "↩ opens %@ › Full Disk Access"
+          }
+        }
+      }
+    },
+    "↩ 打开系统设置 › %@ › 文件与文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "↩ opens %@ › Files & Folders"
           }
         }
       }
@@ -18035,6 +18089,16 @@
         }
       }
     },
+    "允许留空位" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Empty Spaces"
+          }
+        }
+      }
+    },
     "允许访问日历" : {
       "localizations" : {
         "en" : {
@@ -18055,12 +18119,12 @@
         }
       }
     },
-    "允许读取 Safari 书签" : {
+    "允许读取 %@ 书签" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow reading Safari bookmarks"
+            "value" : "Allow reading %@ bookmarks"
           }
         }
       }
@@ -23913,6 +23977,16 @@
         }
       }
     },
+    "只管上下拨鼠标滚轮，触控板不变" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only for the vertical mouse wheel, not the trackpad"
+          }
+        }
+      }
+    },
     "只给文件算 SHA-256、MD5 或 SHA-1，拷进剪贴板；剪贴板里原来有校验值就顺带比一下。" : {
       "localizations" : {
         "en" : {
@@ -25521,6 +25595,26 @@
         }
       }
     },
+    "和别的 App 一样" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as Other Apps"
+          }
+        }
+      }
+    },
+    "和别的 App 相反" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opposite of Other Apps"
+          }
+        }
+      }
+    },
     "和别的窗口一样按顺序列" : {
       "localizations" : {
         "en" : {
@@ -26011,6 +26105,36 @@
         }
       }
     },
+    "图标先都露着，可以再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons stay visible for now; you can try again"
+          }
+        }
+      }
+    },
+    "图标先都露着，可以改用系统开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons stay visible for now; you can use System Switch instead"
+          }
+        }
+      }
+    },
+    "图标先都露着，每分钟会再试一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons stay visible for now; trying again every minute"
+          }
+        }
+      }
+    },
     "图标先都露着，醒来或重开插件时再试" : {
       "localizations" : {
         "en" : {
@@ -26047,6 +26171,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Icon not found: %@"
+          }
+        }
+      }
+    },
+    "图标拖到哪一格就留在哪一格，别的不往前补" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons stay where you drop them, and the others don’t move up to fill in"
           }
         }
       }
@@ -39803,12 +39937,12 @@
         }
       }
     },
-    "换回导入、恢复默认或改行列数之前的样子，只能用一次" : {
+    "换回导入、恢复默认、改行列数或关掉留空位之前的样子，只能用一次" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Goes back to before the last import, restore or grid change. Works once."
+            "value" : "Goes back to before the last import, restore, grid change or closing of empty spaces. Works once."
           }
         }
       }
@@ -48405,6 +48539,16 @@
         }
       }
     },
+    "每页的图标往前挨着排" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons on each page moved up"
+          }
+        }
+      }
+    },
     "比 TAR.GZ 小一点、慢一点" : {
       "localizations" : {
         "en" : {
@@ -48860,22 +49004,22 @@
         }
       }
     },
-    "没找到书签文件" : {
+    "没找到书签文件：先在 %@ 里存一个书签" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No bookmarks file found"
+            "value" : "No bookmarks file yet: save a bookmark in %@ first"
           }
         }
       }
     },
-    "没找到浏览历史文件" : {
+    "没找到浏览历史文件：先打开一次 %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No browsing history file found"
+            "value" : "No browsing history file yet: open %@ once first"
           }
         }
       }
@@ -51866,6 +52010,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Smooth Paging with the Scroll Wheel"
+          }
+        }
+      }
+    },
+    "滚轮翻页方向" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll Wheel Paging Direction"
           }
         }
       }
@@ -55083,6 +55237,16 @@
         }
       }
     },
+    "空位都补上了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empty spaces closed"
+          }
+        }
+      }
+    },
     "空心" : {
       "localizations" : {
         "en" : {
@@ -56120,6 +56284,26 @@
         }
       }
     },
+    "系统没允许读取 %@ 的数据" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS isn’t allowing access to %@ data"
+          }
+        }
+      }
+    },
+    "系统没让读菜单栏的开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS didn’t let Kitty Tools read the menu bar switches"
+          }
+        }
+      }
+    },
     "系统的三指拖移开着" : {
       "localizations" : {
         "en" : {
@@ -56176,6 +56360,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The system pinch gesture is still on"
+          }
+        }
+      }
+    },
+    "系统的菜单栏没有回应" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The macOS menu bar isn’t responding"
+          }
+        }
+      }
+    },
+    "系统的菜单栏没有回应：图标先都露着，每分钟会再试一次，也可以改用「系统开关」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The macOS menu bar isn’t responding: all icons stay visible for now, and Kitty Tools tries again every minute. You can also use System Switch"
           }
         }
       }
@@ -56338,6 +56542,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "System Settings › %@ › Full Disk Access: click +, then choose Kitty Tools"
+          }
+        }
+      }
+    },
+    "系统设置 › %@ › 文件与文件夹，展开 Kitty Tools，打开「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Settings › %1$@ › Files & Folders: expand Kitty Tools, then turn on “%2$@”"
           }
         }
       }
@@ -60641,6 +60855,36 @@
         }
       }
     },
+    "读不了它的数据，检查文件夹的读取权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t read its data: check the folder’s read permissions"
+          }
+        }
+      }
+    },
+    "读不了或改不了系统开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t read or change the menu bar switches"
+          }
+        }
+      }
+    },
+    "读不了或改不了系统开关，「白名单」也被这一版 macOS 拒绝了：再试一次，要选文件时选中「group.com.apple.controlcenter.plist」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitty Tools can’t read or change the menu bar switches, and this version of macOS also refused Allow List. Try again, and if asked for a file, choose “group.com.apple.controlcenter.plist”"
+          }
+        }
+      }
+    },
     "读不了或者还没从 iCloud 下载；一次最多钉 %lld 张，后面的也没钉" : {
       "localizations" : {
         "en" : {
@@ -62428,6 +62672,16 @@
         }
       }
     },
+    "这一版 macOS 不让用「白名单」收起图标：先都露着，可以改用「系统开关」，第一次要选一个系统文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This version of macOS doesn’t let Allow List hide icons, so they all stay visible for now. You can use System Switch instead; the first time, you’ll choose a system file"
+          }
+        }
+      }
+    },
     "这一版 macOS 拒绝了收起菜单栏图标的请求：图标先都露着，醒来或重开插件时再试" : {
       "localizations" : {
         "en" : {
@@ -63162,6 +63416,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Menu bar icons can’t be hidden on this Mac"
+          }
+        }
+      }
+    },
+    "这台 Mac 上收不了菜单栏图标：「白名单」被系统拒绝，「系统开关」拨了也没变化。醒来或重开插件时再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu bar icons can’t be hidden on this Mac: macOS refused Allow List, and System Switch had no effect. Kitty Tools tries again after your Mac wakes or the plugin is turned back on"
           }
         }
       }

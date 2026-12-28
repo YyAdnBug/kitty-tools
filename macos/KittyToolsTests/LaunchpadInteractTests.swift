@@ -241,8 +241,8 @@ struct LaunchpadInteractTests {
   }
 
   /// 从文件夹里拖出来、不松手停在别的图标上：直接合进那个文件夹 / 和那个 App 建新文件夹（对标 2026-12-28）；
-  /// 停在自己原来的文件夹上松手 = 没动
-  @Test func draggingOutOfAFolderCanCombine() throws {
+  /// 停在自己原来的文件夹上松手 = 没动。「允许留空位」开着时走另一条路（不先拿出来放在文件夹后面），结果一样、不多出空格
+  @Test(arguments: [false, true]) func draggingOutOfAFolderCanCombine(keepsGaps: Bool) throws {
     let source = LaunchpadFolder(name: "X", pages: [[ref("x"), ref("y")]])
     let other = LaunchpadFolder(name: "Y", pages: [[ref("p"), ref("q")]])
     let layout = LaunchpadLayout(pages: [[.folder(source), .folder(other), .app(ref("c"))]])
@@ -250,6 +250,7 @@ struct LaunchpadInteractTests {
     func drop(on index: Int) throws -> LaunchpadLayout {
       let target = layout.pages[0][index].id
       let model = model(layout)
+      model.keepsGaps = keepsGaps
       model.openFolder(source.id)
       let start = model.folderCellCenter(1)
       model.beginDrag(

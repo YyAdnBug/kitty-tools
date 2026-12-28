@@ -36,12 +36,16 @@ enum Prefs {
   static let launcherBrowserBookmarks = "launcherBrowserBookmarks"
   /// 书签开着的浏览器里，哪些也搜浏览历史（同上，默认都关；书签开关关着的不算，体检 D8）
   static let launcherBrowserHistory = "launcherBrowserHistory"
-  /// 书签默认只开 Chrome（Chromium 系的书签不要额外授权，网址是启动器里用得最多的）；Safari 要完全磁盘访问权限，默认关。
+  /// 书签默认只开 Chrome（网址是启动器里用得最多的；macOS 27 之前 Chromium 系的书签不要授权，27 起要，见 Browsers）；
+  /// Safari 要完全磁盘访问权限，默认关。
   /// 新装时再加上系统默认浏览器那一家（seedNewInstall，产品体检 C2），注册的默认值不动
   static let defaultBookmarkIDs = "chrome"
-  /// 启动器里提示过一次「允许读取 Safari 书签」了（产品体检 C2：书签开着 Safari、没给完全磁盘访问权限时，搜索结果的第 2 行；
-  /// 露过一次就不再出）。这台电脑自己的状态，不注册默认值（不跟着导出、同步走）
-  static let launcherSafariAccessHinted = "launcherSafariAccessHinted"
+  /// 启动器里提示过一次「允许读取 X 书签」了（产品体检 C2：书签开着、系统不让读时，搜索结果的第 2 行；露过一次就不再出）。
+  /// 按要去的那一项记：Safari（完全磁盘访问权限）一个，别家（文件与文件夹）合用一个。这台电脑自己的状态，
+  /// 不注册默认值（不跟着导出、同步走）
+  static func launcherAccessHinted(_ access: Permissions.Kind) -> String {
+    access == .fullDiskAccess ? "launcherSafariAccessHinted" : "launcherBrowserAccessHinted"
+  }
   /// 旧键（第 12 批前每家一个开关，id、键名、当时的默认值）：migrate 里搬到上面两个列表
   static let launcherBookmarksLegacy = [
     ("chrome", "launcherBookmarksChrome", true), ("edge", "launcherBookmarksEdge", false),
@@ -548,7 +552,7 @@ enum Prefs {
   nonisolated static let launchpadLayoutUnreadable = "launchpadLayoutUnreadable"
   /// 拿掉过 App 之前的布局（LaunchpadLayout.Recall 的 JSON，记 7 天；不注册默认值、不跟着导出）
   nonisolated static let launchpadRecall = "launchpadRecall"
-  /// 上一次导入 / 恢复默认 / 改行列数之前的布局（设置页和岛上的「撤销」用；不注册默认值、不跟着导出）
+  /// 上一次导入 / 恢复默认 / 改行列数 / 关掉留空位之前的布局（设置页和岛上的「撤销」用；不注册默认值、不跟着导出）
   nonisolated static let launchpadUndoLayout = "launchpadUndoLayout"
   /// 撤销点是改行列数留的时候，改之前的 [列, 行]（第四轮体检 E12；撤销时一起换回去）。不注册默认值
   nonisolated static let launchpadUndoGrid = "launchpadUndoGrid"
@@ -559,8 +563,12 @@ enum Prefs {
   nonisolated static let launchpadHiddenApps = "launchpadHiddenApps"
   /// 网格上面多一排常用的 App（issue #44，默认关 = 照 macOS 15 原样）：按系统记的使用（Spotlight 按天）+ 在 Kitty 里打开的次数排
   nonisolated static let launchpadFrequentRow = "launchpadFrequentRow"
+  /// 允许留空位（issue #76，默认关 = 照 macOS 15，每页从前往后挨着排）：拖到哪一格就留在哪一格，拿走的地方空着
+  nonisolated static let launchpadKeepsGaps = "launchpadKeepsGaps"
   /// 连拨滚轮时接着上一格的速度滑向新的一页（#93），不改变一格一页。
   nonisolated static let launchpadSmoothPaging = "launchpadSmoothPaging"
+  /// 上下拨鼠标滚轮翻页的方向和别的 App 相反（#93）；在「鼠标上下反向」之后再反一次，只管启动台，触控板不变
+  nonisolated static let launchpadWheelReversed = "launchpadWheelReversed"
   nonisolated static let launchpadColumnChoices = 5...10
   nonisolated static let launchpadRowChoices = 4...8
   /// 触控板手势（PinchFingers 的 rawValue：off / four / five，默认四指；系统的捏合还开着时我们认到也不打开，
@@ -953,7 +961,7 @@ enum Prefs {
   /// - 剪贴板普通历史留 30 天（注册的 7 天是迁移期沿用的一周；「上周复制的那段找不到了」是剪贴板工具最常见的失望）；
   /// - 书签开 Chrome + 系统默认浏览器那一家（defaultBrowser：Browsers.all 里的 id；认不出、就是 Chrome 的不写）。Chrome 留着：
   ///   Arc 的 Bookmarks 常常是空的（Browsers.all 的 ponytail），只开它会什么都搜不到；这台先开同步、老 Mac 后加入时也不会把
-  ///   老 Mac 的 Chrome 书签关掉。Safari 要完全磁盘访问权限，没给时启动器里提示一次（LauncherModel.safariAccessItem）。
+  ///   老 Mac 的 Chrome 书签关掉。Safari 要完全磁盘访问权限，没给时启动器里提示一次（LauncherModel.accessItem）。
   ///   只在新装时问一次默认浏览器；
   /// - 截图翻译盖回原图（2026-12-16 拍板 1：#74 要的就是这个；注册的 false 不动，升级上来没拨过的照旧在浮窗里看）
   static func seedNewInstall(
@@ -1006,7 +1014,9 @@ enum Prefs {
       launchpadLayout: "",
       launchpadHiddenApps: "",
       launchpadFrequentRow: false,
+      launchpadKeepsGaps: false,
       launchpadSmoothPaging: false,
+      launchpadWheelReversed: false,
       launchpadPinchGesture: PinchFingers.four.rawValue,
       launchpadPinchSense: PinchRecognizer.Sensitivity.standard.rawValue,
       launchpadCorner: LaunchpadCornerOption.off.rawValue,

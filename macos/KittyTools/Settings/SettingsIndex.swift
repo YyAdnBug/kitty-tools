@@ -184,10 +184,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case statusExitHint = "statusScreen.exitHint"
   // 启动台
   case launchpadDock = "launchpad.dock"
+  case launchpadWheelDirection = "launchpad.wheelDirection"
   case launchpadSmoothPaging = "launchpad.smoothPaging"
   case launchpadKeys = "launchpad.keys"
   case launchpadColumns = "launchpad.columns"
   case launchpadRows = "launchpad.rows"
+  case launchpadGaps = "launchpad.gaps"
   case launchpadFrequent = "launchpad.frequent"
   case launchpadHidden = "launchpad.hidden"
   case launchpadCorner = "launchpad.corner"
@@ -697,7 +699,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .launcher, "浏览器书签与历史",
         LocalizedStringResource(
           "search.launcher.browsers",
-          defaultValue: "书签,浏览历史,浏览器,Safari,Chrome,Edge,Arc,Brave,Firefox,完全磁盘访问"),
+          defaultValue:
+            "书签,浏览历史,浏览器,Safari,Chrome,Edge,Arc,Brave,Firefox,完全磁盘访问,磁盘权限,没找到书签"),
         keys: [Prefs.launcherBrowserBookmarks, Prefs.launcherBrowserHistory])
     case .launcherWebSearch:
       Self.row(
@@ -1215,6 +1218,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .launchpad, "启动台图标",
         LocalizedStringResource("search.launchpad.dock", defaultValue: "添加到程序坞,独立图标,程序坞图标,Dock"))
+    case .launchpadWheelDirection:
+      Self.row(
+        .launchpad, "滚轮翻页方向",
+        LocalizedStringResource(
+          "search.launchpad.wheelDirection",
+          defaultValue: "鼠标,滚轮方向,滚轮反向,启动台滚轮方向,单独反向,反过来,上一页,下一页"),
+        keys: [Prefs.launchpadWheelReversed])
     case .launchpadSmoothPaging:
       Self.row(
         .launchpad, "滚轮平滑翻页",
@@ -1236,6 +1246,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .launchpad, "一页几行", LocalizedStringResource("search.launchpad.rows", defaultValue: "行,排列"),
         keys: [Prefs.launchpadRows])
+    case .launchpadGaps:
+      Self.row(
+        .launchpad, "允许留空位",
+        LocalizedStringResource(
+          "search.launchpad.gaps",
+          defaultValue: "留空,空格,空位,自由摆放,自由排列,自定义排列,自定义位置,不自动排列,自动排列,拖放位置,拖动位置"),
+        keys: [Prefs.launchpadKeepsGaps])
     case .launchpadFrequent:
       Self.row(
         .launchpad, "顶上一排常用的 App",
@@ -1727,7 +1744,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .menuBarTidy, MenuBarTidyTab.engineTitle,
         LocalizedStringResource(
-          "search.menuBarTidy.engine", defaultValue: "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放"),
+          "search.menuBarTidy.engine", defaultValue: "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放,拒绝收起,收不起来"),
         place: .advanced)
     case .menuBarTidySpacing:
       Self.row(

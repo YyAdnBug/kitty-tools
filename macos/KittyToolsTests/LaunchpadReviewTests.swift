@@ -756,6 +756,45 @@ struct LaunchpadReviewTests {
     }
   }
 
+  /// #93：启动台单独选的方向只反上下那个滚轮（一格一格的、高分辨率滚轮连续的、按着 ⇧ 拨的），文件夹里也一样；
+  /// 触控板、横着的滚轮不变
+  @Test(arguments: [false, true])
+  func wheelDirectionForLaunchpadOnly(reversed: Bool) {
+    let folder = LaunchpadFolder(name: "X", pages: [[ref("a"), ref("b")], [ref("c")], [ref("d")]])
+    let layout = LaunchpadLayout(pages: [[.folder(folder)], [.app(ref("e"))], [.app(ref("f"))]])
+    for inFolder in [false, true] {
+      /// 从中间一页滚一下：翻到了哪页、页面跟着手指挪了多少
+      func scroll(
+        x: CGFloat = 0, y: CGFloat = 0, precise: Bool = false, phase: NSEvent.Phase = [],
+        shift: Bool = false, reversed: Bool = reversed
+      ) -> (page: Int, offset: CGFloat) {
+        let model = model(layout, startPage: inFolder ? 0 : 1)
+        model.reversesWheel = reversed
+        if inFolder {
+          model.openFolder(folder.id)
+          model.goToFolderPage(1)
+        }
+        model.scroll(
+          deltaX: x, deltaY: y, precise: precise, phase: phase, momentum: [], time: 1, shift: shift)
+        return inFolder
+          ? (model.folderPage, model.folderPageOffset) : (model.page, model.pageOffset)
+      }
+      for precise in [false, true] {
+        #expect(scroll(y: -40, precise: precise).page == (reversed ? 0 : 2))
+        #expect(scroll(y: 40, precise: precise).page == (reversed ? 2 : 0))
+        #expect(scroll(x: -40, precise: precise, shift: true).page == (reversed ? 0 : 2))
+        #expect(scroll(x: -40, precise: precise).page == 2, "横着的滚轮往右总是下一页")
+      }
+      // 触控板带阶段：上下、左右都照手指走，和没选「相反」时一样
+      for (x, y) in [(0.0, -40.0), (40.0, 0.0)] {
+        let moved = scroll(x: x, y: y, precise: true, phase: .began)
+        #expect(moved.page == 1 && moved.offset != 0)
+        #expect(
+          moved.offset == scroll(x: x, y: y, precise: true, phase: .began, reversed: false).offset)
+      }
+    }
+  }
+
   @Test(arguments: [false, true])
   func consecutiveWheelNotchesAndTrackpad(smooth: Bool) {
     let folder = LaunchpadFolder(name: "X", pages: [[ref("a"), ref("b")], [ref("c")], [ref("d")]])

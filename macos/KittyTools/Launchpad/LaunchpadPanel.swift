@@ -90,7 +90,8 @@ final class LaunchpadPanel: NSPanel {
         deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY,
         precise: event.hasPreciseScrollingDeltas, phase: event.phase,
         momentum: event.momentumPhase, time: event.timestamp,
-        inverted: event.isDirectionInvertedFromDevice)
+        inverted: event.isDirectionInvertedFromDevice,
+        shift: event.modifierFlags.contains(.shift))
       return
     }
     if event.type == .leftMouseDown, hitsSearchField(event.locationInWindow) { onSearchClick?() }

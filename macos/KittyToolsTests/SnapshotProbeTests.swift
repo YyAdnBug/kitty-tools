@@ -50,8 +50,6 @@ struct SnapshotProbeTests {
     let savedLocate = Browsers.locate
     let fakeHome = try Self.fakeBrowserHome()
     defer {
-      try? FileManager.default.setAttributes(
-        [.posixPermissions: 0o755], ofItemAtPath: fakeHome.appending(path: "Library/Safari").path)
       try? FileManager.default.removeItem(at: fakeHome)
       Browsers.home = URL.homeDirectory
       Browsers.locate = savedLocate
@@ -72,20 +70,16 @@ struct SnapshotProbeTests {
     ServiceIcons.shared.directory = FileManager.default.temporaryDirectory.appending(
       path: UUID().uuidString)
     ServiceIcons.shared.fetch = { _ in nil }
-    let (safari, chrome, firefox) = try (
-      #require(Browsers.all.first { $0.id == "safari" }),
-      #require(Browsers.all.first { $0.id == "chrome" }),
-      #require(Browsers.all.first { $0.id == "firefox" })
+    let browser = { id in try #require(Browsers.all.first { $0.id == id }) }
+    let (safari, chrome, edge, firefox) = try (
+      browser("safari"), browser("chrome"), browser("edge"), browser("firefox")
     )
     BrowserHistory.shared.sources = {
       [
         .init(browser: safari, kind: .history), .init(browser: chrome, kind: .history),
-        .init(browser: firefox, kind: .firefoxBookmarks),
+        .init(browser: edge, kind: .history), .init(browser: firefox, kind: .firefoxBookmarks),
       ]
     }
-    // Safari 先当没授权（数据目录读不了）：书签、历史都是「需要完全磁盘访问权限」
-    try FileManager.default.setAttributes(
-      [.posixPermissions: 0], ofItemAtPath: fakeHome.appending(path: "Library/Safari").path)
     await BrowserHistory.shared.refresh()
     for (host, letter, color) in [
       ("linux.do", "L", NSColor.systemYellow), ("github.com", "G", .black),
@@ -1167,23 +1161,28 @@ struct SnapshotProbeTests {
         size: NSSize(width: 590, height: 1720), dark: dark,
         to: "\(out)/settings-translate-logos\(dark ? "-dark" : "").png")
     }
-    // 设置 › 启动器「浏览器书签与历史」（第 12 批）：只列装了的五家；Safari 没授权（橙字 + 去授权 + 说明）、
-    // Chrome 书签和历史都读到、Edge 关着、Arc 没有书签文件（橙字）、Firefox 书签读到（历史关着写它搜什么）。
-    // 再给 Safari 授权（数据目录能读了）看「已读到 N 条」
+    // 设置 › 启动器「浏览器书签与历史」（第 12 批）：只列装了的五家；Safari、Chrome 系统不让读（橙字 + 去授权 + 各自的路径，
+    // 书签、历史两行都写）、Edge 没有文件（两行都写怎么才有）、Arc 读不了（权限位）、Firefox 书签读到（历史关着写它搜什么）。
+    // 再看都读得到的「已读到 N 条」。系统不让读的错误造不出来，状态是摆的
     let browserSuite = TestDefaults.name("kitty-snapshot")
     let browserPrefs = try #require(UserDefaults(suiteName: browserSuite))
     defer { TestDefaults.remove(browserSuite) }
-    browserPrefs.set("safari\nchrome\narc\nfirefox", forKey: Prefs.launcherBrowserBookmarks)
-    browserPrefs.set("safari\nchrome", forKey: Prefs.launcherBrowserHistory)
+    browserPrefs.set("safari\nchrome\nedge\narc\nfirefox", forKey: Prefs.launcherBrowserBookmarks)
+    browserPrefs.set("safari\nchrome\nedge", forKey: Prefs.launcherBrowserHistory)
+    let staged: [String: Browsers.Status] = [
+      "safari": .needsAccess, "chrome": .needsAccess, "arc": .unreadable,
+    ]
+    let denied = LauncherTab(
+      bookmarkStatus: { staged[$0.id] ?? Bookmarks.status(of: $0) },
+      historyStatus: {
+        staged[$0.id] ?? BrowserHistory.shared.status(.init(browser: $0, kind: .history))
+      })
     for dark in [false, true] {
       try snapshot(
-        LauncherTab().settingsDefaults(browserPrefs).environment(navigation),
-        size: NSSize(width: 590, height: 900), dark: dark,
+        denied.settingsDefaults(browserPrefs).environment(navigation),
+        size: NSSize(width: 590, height: 1000), dark: dark,
         to: "\(out)/settings-launcher-browsers\(dark ? "-dark" : "").png")
     }
-    try FileManager.default.setAttributes(
-      [.posixPermissions: 0o755], ofItemAtPath: fakeHome.appending(path: "Library/Safari").path)
-    await BrowserHistory.shared.refresh()
     try snapshot(
       LauncherTab().settingsDefaults(browserPrefs).environment(navigation),
       size: NSSize(width: 590, height: 900), dark: false,
@@ -5101,7 +5100,7 @@ struct SnapshotProbeTests {
 
   /// 启动器：空查询的收藏 + 常用（底栏种类 + 主动作 ↩ + 操作 ⌘K）、⌘K 动作菜单（App、网址）、搜索结果（中文名 / 拼音）、
   /// 没有结果、cb / fy 那一行、选中的内置动作带全局快捷键键帽、中文输入法打的算式、底栏「已从常用中移除 · 撤销」、
-  /// Safari 书签没授权时第 2 行的授权提示（launcher-safari-access，产品体检 C2）；
+  /// 书签没授权时第 2 行的授权提示（launcher-browser-access，产品体检 C2）；
   /// 文件搜索（结果、最近的文件、find 按住 ⌘、只输 1 个字母、文件的 ⌘K，结果是假的、不查 Spotlight）；深浅色
   private func renderLauncher(_ out: String) async throws {
     let usage = try LauncherUsage(db: Database(path: ":memory:"))
@@ -5167,16 +5166,16 @@ struct SnapshotProbeTests {
         size: NSSize(width: 720, height: LauncherPanelView.height(for: model)), dark: dark,
         to: "\(out)/launcher-notice-undo\(dark ? "-dark" : "").png")
       model.undoForget()
-      // 书签开着 Safari、没给完全磁盘访问权限（产品体检 C2）：结果第 2 行「允许读取 Safari 书签」，选中它看底栏的「授权」
-      model.safariStatus = { .needsAccess }
+      // 书签开着 Chrome、系统不让读（产品体检 C2）：结果第 2 行「允许读取 Chrome 书签」，选中它看底栏的「授权」
+      model.deniedBrowser = { Browsers.all.first { $0.id == "chrome" } }
       model.query = "linux"
       model.selection = 1
       try snapshot(
         LauncherPanelView(model: model),
         size: NSSize(width: 720, height: LauncherPanelView.height(for: model)), dark: dark,
-        to: "\(out)/launcher-safari-access\(dark ? "-dark" : "").png")
-      model.safariStatus = { nil }
-      model.showsSafariHint = false
+        to: "\(out)/launcher-browser-access\(dark ? "-dark" : "").png")
+      model.deniedBrowser = { nil }
+      model.accessHint = nil
       // 在运行的 App 那一行的 ⌘K：退出、隐藏、强制退出（红）；按了强制退出之后上膛（副标题、底栏「确认强制退出」，产品体检 C1）
       model.runningApp = { (path: $0, verbs: [.quit, .hide, .forcequit]) }
       model.query = "huo"
@@ -6417,6 +6416,16 @@ struct SnapshotProbeTests {
           LaunchpadView(model: frequent), size: size, dark: dark,
           to: "\(out)/launchpad-frequent-search.png")
       }
+      if !dark {
+        // 留空位（issue #76）：第一排拿走一个放到第三排最右边，再一个放到第二排中间；原来的地方空着，别的不动
+        let gaps = board()
+        gaps.keepsGaps = true
+        gaps.commit(
+          layout.putting(tiles[1].id, toPage: 0, slot: 20, capacity: 35)
+            .putting(tiles[4].id, toPage: 0, slot: 10, capacity: 35))
+        try snapshot(
+          LaunchpadView(model: gaps), size: size, dark: dark, to: "\(out)/launchpad-gaps.png")
+      }
       let drag = board()
       drag.beginDrag(
         tile: .app(apps[1].ref), appID: apps[1].ref.id, folder: nil,
@@ -6933,12 +6942,14 @@ struct SnapshotProbeTests {
     try snapshot(
       MenuBarPanelView(model: blank), size: blank.size, dark: false,
       to: "\(out)/menubar-tidy-search-wifi.png")
-    for block in [MenuBarTidy.Block.outsideApplications, .rival] {
+    for block in [
+      MenuBarTidy.Block.outsideApplications, .rival, .refused, .unanswered, .switchFailed, .ignored,
+    ] {
       tidy.block = block
       try snapshot(
         MenuBarTidyTab(tidy: tidy, trusted: false).settingsDefaults(prefs),
         size: NSSize(width: 640, height: 560), dark: false,
-        to: "\(out)/menubar-tidy-blocked-\(block == .rival ? "rival" : "outside").png")
+        to: "\(out)/menubar-tidy-blocked-\(block).png")
     }
   }
 

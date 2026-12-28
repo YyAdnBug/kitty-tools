@@ -1,5 +1,5 @@
 // 设置 › 启动台（第八族，SPEC R10；2026-10-18）。四组：
-// 「启动台」——怎么打开它：快捷键（没有默认键）、独立程序坞图标、滚轮平滑翻页、触发角（选一个屏幕角，鼠标推到那里停一下打开，默认关），再一行按键速查
+// 「启动台」——怎么打开它：快捷键（没有默认键）、独立程序坞图标、触发角（选一个屏幕角，鼠标推到那里停一下打开，默认关）、滚轮翻页方向、滚轮平滑翻页，再一行按键速查
 //   （产品体检 A4，2026-11-27：添加插件后落到这一页，第一组就是入口；触发角原来单独一组）；
 // 「排列」——一页几列几行（变少时挤不下的顺到下一页开头、页边界不动，岛上能撤销；E12）、顶上一排常用的 App（默认关）、
 //   推进去的「隐藏的 App」（LaunchpadHiddenPage，issue #44）；
@@ -21,6 +21,8 @@ struct LaunchpadTab: View {
   var canUndo: () -> Bool = { false }
   /// 行列数变了（参数是改之前的）：变少时把挤不下的顺到下一页开头并存盘
   var reflow: (LaunchpadGrid) -> Void = { _ in }
+  /// 关掉了「允许留空位」：把已有的空格补上
+  var closeGaps: () -> Void = {}
   /// 从系统旧启动台重新导入（这里二次确认后调它）
   var importSystem: () -> Void = {}
   /// 捏合开关 / 灵敏度变了、触发角变了：重新起停监听
@@ -48,6 +50,8 @@ struct LaunchpadTab: View {
   @AppStorage(Prefs.launchpadUndoLayout) private var undoLayout: String?
   @State private var systemPinch = false
   @AppStorage(Prefs.launchpadSmoothPaging) private var smoothPaging = false
+  @AppStorage(Prefs.launchpadWheelReversed) private var wheelReversed = false
+  @AppStorage(Prefs.launchpadKeepsGaps) private var keepsGaps = false
   @AppStorage(Prefs.launchpadFrequentRow) private var frequentRow = false
   @AppStorage(Prefs.launchpadHiddenApps) private var hiddenText = ""
   /// 推进去的「隐藏的 App」在 navigation.path（主菜单「返回」也要读写它）
@@ -96,6 +100,14 @@ struct LaunchpadTab: View {
           }
           LaunchpadDockRow()
           cornerRows
+          Picker(selection: $wheelReversed) {
+            Text("和别的 App 一样").tag(false)
+            Text("和别的 App 相反").tag(true)
+          } label: {
+            Text("滚轮翻页方向")
+            Text("只管上下拨鼠标滚轮，触控板不变")
+          }
+          .settingsAnchor(.launchpadWheelDirection)
           Toggle(isOn: $smoothPaging) {
             Text("滚轮平滑翻页")
             Text("连续滚动时平滑过渡，仍然一格一页")
@@ -141,6 +153,11 @@ struct LaunchpadTab: View {
             Text("大屏可以多放几行")
           }
           .settingsAnchor(.launchpadRows)
+          Toggle(isOn: $keepsGaps) {
+            Text("允许留空位")
+            Text("图标拖到哪一格就留在哪一格，别的不往前补")
+          }
+          .settingsAnchor(.launchpadGaps)
           Toggle(isOn: $frequentRow) {
             Text("顶上一排常用的 App")
             Text("按这段时间用得多的排，网格往下让一排")
@@ -197,7 +214,7 @@ struct LaunchpadTab: View {
           .disabled(undoLayout == nil || !canUndo())
         } label: {
           Text("撤销上一次导入或恢复默认")
-          Text("换回导入、恢复默认或改行列数之前的样子，只能用一次")
+          Text("换回导入、恢复默认、改行列数或关掉留空位之前的样子，只能用一次")
         }
       } header: {
         Text("排列数据")
@@ -221,6 +238,9 @@ struct LaunchpadTab: View {
     }
     .onChange(of: rows) { old, _ in
       reflow(LaunchpadGrid(columns: columns, rows: old))
+    }
+    .onChange(of: keepsGaps) {
+      if !keepsGaps { closeGaps() }
     }
     .onChange(of: enabled) { pinchChanged() }
     .onChange(of: gesture) {

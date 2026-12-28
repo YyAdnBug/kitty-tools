@@ -301,8 +301,7 @@ struct LaunchpadView: View {
   /// 换行的那个斜着滑过去（照 macOS 15；原来格子按位置建、只是换了格子里画的图标，看不到滑动，2026-10-18 真机反馈）。空位就是空着。
   /// 按住挂在每个图标上（只管按下）；挪和松手由最外层那份收——拖动一激活手里那个就从这一页拿掉了，它身上的手势会被取消（G30）
   private func pageGrid(_ pageIndex: Int, metrics: LaunchpadMetrics) -> some View {
-    let slots = model.previewTiles(page: pageIndex)
-    let gap = model.gapIndex(page: pageIndex)
+    let (slots, gap) = model.preview(page: pageIndex, drag: model.drag)
     let columns = max(model.columns, 1)
     let placed = slots.enumerated().compactMap { index, tile in
       tile.flatMap { index < model.capacity ? PlacedTile(index: index, tile: $0) : nil }
@@ -494,6 +493,9 @@ struct LaunchpadView: View {
     case .folder(let folder):
       // 文件夹方块比 App 图标小一圈：App 图标那张图自己带留白（F34）
       FolderGlyph(folder: folder, model: model, size: size * 0.8, phase: phase, jiggles: jiggles)
+    case .gap:
+      // 空格不进 `placed`，画不到这里
+      EmptyView()
     }
   }
 
