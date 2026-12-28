@@ -11,7 +11,7 @@
 ## 0.7.1 发布（2026-12-28，Claude 在 Windows 上；用户「发布 0.7.1」）
 
 - **内容**：只有一处修复——设置里「高级…」和欢迎引导的表单点不动（下面一条，`76477291`）。
-- **检查**（都在最终的包上）：单测 1878 条全过；x64 `--smoke` 退出 0；`--settings-probe` 角色 s 全过；`tools/setup-e2e.ps1` 18 项、`tools/update-e2e.ps1` 四条全过；
+- **检查**：单测 1878 条、`tools/update-e2e.ps1` 四条全过（这两样用 Debug 构建，后一样是改版本号之前编的）；最终的包上 x64 `--smoke` 退出 0、`--settings-probe` 角色 s 全过、`tools/setup-e2e.ps1` 18 项全过；
   `--update-live=0.7.0` ok；**0.6.0、0.7.0 的正式版各真升了一次**（本地的包，在 设置 › 关于 点「更新并重新打开」）→ 都重开成 `0.7.1+20261228.0727`。
 - **包**：`e7b2fcbe` 上打的，两个架构零警告、各 4 个 PRI、内置智谱 key 都在，产物在 `windows/build/release/0.7.1/`。ARM64 只编过、没有机器跑。
 - **tag** `windows-v0.7.1` → `e7b2fcbe`；**release** https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.7.1 ，不是预发布、没标 latest（`releases/latest` 是 `macos-v0.12.0`）。
