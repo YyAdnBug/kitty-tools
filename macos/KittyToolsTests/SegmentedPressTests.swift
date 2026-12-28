@@ -17,17 +17,14 @@ struct SegmentedPressTests {
     let model = Model()
     let window = Self.window(Tabs(model: model))
     defer { window.orderOut(nil) }
-    try await Task.sleep(for: .milliseconds(200))
-    let host = try #require(window.contentView)
-    let control = try #require(Self.first(NSSegmentedControl.self, in: host))
+    let control = try #require(Self.laidOut(NSSegmentedControl.self, in: window))
+    let idle = try #require(try Self.settled(control))
     let frame = control.convert(control.bounds, to: nil)
     let last = NSPoint(x: frame.maxX - frame.width / 8, y: frame.midY)
 
-    let idle = try Self.pixels(control)
+    // 按着、看样子、松开之间不 await：按着时别的测试发的按下可能不算数（见 send）
     try Self.send(.leftMouseDown, at: last, to: window)
-    try await Task.sleep(for: .milliseconds(100))
-    let pressed = try Self.pixels(control)
-    #expect(pressed != idle)
+    let pressed = try #require(try Self.settled(control, after: idle), "按下去样子没变")
 
     var atChange: Data?
     model.changed = { atChange = try? Self.pixels(control) }
@@ -43,9 +40,7 @@ struct SegmentedPressTests {
     var reports: [Bool] = []
     let window = Self.window(Color.clear.background { HoverTracker { reports.append($0) } })
     defer { window.orderOut(nil) }
-    RunLoop.main.run(until: .now + 0.1)
-    let host = try #require(window.contentView)
-    let tracker = try #require(Self.first(HoverTracker.TrackingView.self, in: host))
+    let tracker = try #require(Self.laidOut(HoverTracker.TrackingView.self, in: window))
     tracker.mouseEntered(with: try Self.event(.mouseMoved, at: .zero, in: window))
     #expect(reports == [true])
     window.orderOut(nil)
@@ -105,6 +100,33 @@ struct SegmentedPressTests {
     return view.subviews.firstNonNil { first(type, in: $0) }
   }
 
+  // 下面两个转事件循环等，不 await（别的测试插不进来）；上限按轮数算，一轮至少 10 ms：机器忙时一轮能很久，按钟点会误判
+
+  /// 等到那个视图排好版
+  private static func laidOut<Found: NSView>(_ type: Found.Type, in window: NSWindow) -> Found? {
+    for _ in 0..<500 {
+      if let found = window.contentView.flatMap({ first(type, in: $0) }), !found.bounds.isEmpty {
+        return found
+      }
+      RunLoop.main.run(until: .now + 0.01)
+    }
+    return nil
+  }
+
+  /// 等到画出来的样子和 `old` 不一样、并且连着 10 轮没再变（动画走完了）；一直没有给 nil
+  private static func settled(_ view: NSView, after old: Data? = nil) throws -> Data? {
+    var last = try pixels(view)
+    var steady = 0
+    for _ in 0..<500 {
+      RunLoop.main.run(until: .now + 0.01)
+      let now = try pixels(view)
+      steady = now == last ? steady + 1 : 0
+      last = now
+      if steady >= 10, now != old, now.contains(where: { $0 != 0 }) { return now }
+    }
+    return nil
+  }
+
   private static func event(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow)
     throws -> NSEvent
   {
@@ -115,9 +137,13 @@ struct SegmentedPressTests {
         context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
   }
 
+  /// 先变成 `NSApp.currentEvent` 再投，同 RowPressTests：本进程别的窗口上有一下按着没松时，直接投的按下整个不算数
+  /// （27.3 实测，取过一次事件就又算数）——全量里别的测试按着时会让出主线程，这边正好插进去
   private static func send(_ type: NSEvent.EventType, at point: NSPoint, to window: NSWindow) throws
   {
-    window.sendEvent(try event(type, at: point, in: window))
+    let event = try event(type, at: point, in: window)
+    try makeCurrent(event) { $0.type == type && $0.windowNumber == window.windowNumber }
+    window.sendEvent(event)
   }
 
   /// 图层里已经提交的样子：不触发重画
