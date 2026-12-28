@@ -240,6 +240,42 @@ struct LaunchpadInteractTests {
     #expect(model.layout.tiles[0].folder?.apps.map(\.id) == [ref("x").id, ref("z").id])
   }
 
+  /// 从文件夹里拖出来、不松手停在别的图标上：直接合进那个文件夹 / 和那个 App 建新文件夹（对标 2026-12-28）；
+  /// 停在自己原来的文件夹上松手 = 没动。「允许留空位」开着时走另一条路（不先拿出来放在文件夹后面），结果一样、不多出空格
+  @Test(arguments: [false, true]) func draggingOutOfAFolderCanCombine(keepsGaps: Bool) throws {
+    let source = LaunchpadFolder(name: "X", pages: [[ref("x"), ref("y")]])
+    let other = LaunchpadFolder(name: "Y", pages: [[ref("p"), ref("q")]])
+    let layout = LaunchpadLayout(pages: [[.folder(source), .folder(other), .app(ref("c"))]])
+    /// 把 y 拖出来、停在原来第 index 个图标（别的让位之后画着的地方）上松手
+    func drop(on index: Int) throws -> LaunchpadLayout {
+      let target = layout.pages[0][index].id
+      let model = model(layout)
+      model.keepsGaps = keepsGaps
+      model.openFolder(source.id)
+      let start = model.folderCellCenter(1)
+      model.beginDrag(
+        tile: .app(ref("y")), appID: ref("y").id, folder: source.id, at: start, origin: start)
+      let panel = model.folderPanelRect
+      model.updateDrag(location: CGPoint(x: panel.midX, y: panel.minY - 30), pageWidth: 900)
+      #expect(model.openFolderID == nil)
+      let drawn = try #require(model.previewTiles(page: 0).firstIndex { $0?.id == target })
+      model.updateDrag(location: center(drawn, of: model), pageWidth: 900)
+      model.armCombineForTesting()
+      #expect(model.drag?.combineTileID == target)
+      model.endDrag()
+      return model.layout
+    }
+    // 进别的文件夹：原来的只剩 x，解散
+    let into = try drop(on: 1)
+    #expect(into.tiles.map { $0.app?.id } == [ref("x").id, nil, ref("c").id])
+    #expect(into.tiles[1].folder?.apps.map(\.id) == [ref("p").id, ref("q").id, ref("y").id])
+    // 和顶层的 App 建新文件夹
+    let made = try drop(on: 2)
+    #expect(made.tiles.map { $0.app?.id } == [ref("x").id, nil, nil])
+    #expect(made.tiles[2].folder?.apps.map(\.id) == [ref("c").id, ref("y").id])
+    #expect(try drop(on: 0) == layout)
+  }
+
   /// 放进文件夹的任意一格（纯函数）：顶层的、别的文件夹的（只剩一个就解散）、同一个文件夹里挪；满了顺到下一页
   @Test func placingIntoAFolder() {
     let one = LaunchpadFolder(name: "一", pages: [[ref("x"), ref("y")]])
@@ -361,24 +397,22 @@ struct LaunchpadInteractTests {
     #expect(model.openFolderID == folder.id)
   }
 
-  /// 自由滚轮、别的平滑滚动工具在文件夹里滚（精确、没有阶段）：停下来自己收尾，不卡在半页（对标排查 misc-A1）
-  @Test func phaselessScrollInAFolderSettles() async {
+  /// 自由滚轮、别的平滑滚动工具在文件夹里滚（精确、没有阶段）：同主网格一格一页，不跟手、不卡在半页（对标排查 misc-A1）
+  @Test func phaselessScrollInAFolderTurnsItsPage() {
     let refs = (0..<37).map { ref("f\($0)") }
     let folder = LaunchpadFolder(name: "多", pages: [Array(refs[0..<35]), Array(refs[35...])])
     let model = model(LaunchpadLayout(pages: [[.folder(folder)] + apps(["x"])]))
     model.openFolder(folder.id)
     for step in 0..<4 {
       model.scroll(
-        deltaX: 0, deltaY: -20, precise: true, phase: [], momentum: [], time: Double(step) * 0.016)
+        deltaX: 0, deltaY: -20, precise: true, phase: [], momentum: [],
+        time: 1 + Double(step) * 0.016)
+      #expect(model.folderPageOffset == 0)
     }
-    #expect(model.folderPageOffset != 0)
-    await waitUntil { model.folderPageOffset == 0 }
-    #expect(model.folderPageOffset == 0 && (0...1).contains(model.folderPage))
-    // 收尾之前关掉文件夹：什么都不翻
-    model.scroll(deltaX: 0, deltaY: -20, precise: true, phase: [], momentum: [], time: 1)
-    model.closeFolder()
-    try? await Task.sleep(for: .milliseconds(300))
-    #expect(model.folderPage == 0 && model.folderPageOffset == 0 && model.openFolderID == nil)
+    #expect(model.folderPage == 1 && model.page == 0)
+    // 反着拨一格：翻回来
+    model.scroll(deltaX: 0, deltaY: 20, precise: true, phase: [], momentum: [], time: 2)
+    #expect(model.folderPage == 0 && model.openFolderID == folder.id)
   }
 
   /// 三根手指搭着、另一根按下去点图标（没挪）：照样打开；抖动时三指拖图标照旧是挪图标

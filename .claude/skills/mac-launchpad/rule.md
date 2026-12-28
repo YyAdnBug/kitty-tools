@@ -8,19 +8,36 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 - `LaunchpadLayout`：页数组 → 格子数组 → App（`bundleID` 优先，没有就按解开链接后的路径）或文件夹（名字 + 内部的页）。
   文件夹内部固定 7 × 5 = 35 个一页（`folderColumns = 7`，`folderCapacity = 35`），不跟顶层行列数走。`Codable`，整份 JSON 存进 `Prefs.launchpadLayout`（注册空串默认值：
   SettingsArchive 的「设置」一类据此知道它是字符串，用户存过才跟着导出；空串 = 还没存过）。
-- **不变式**（`LaunchpadFuzzTests` 随机操作锁住）：每个本机 App（去掉设置里隐藏的，见 §2）恰好出现一次；没有空页（整份为空除外）、空文件夹、
+- **不变式**（`LaunchpadFuzzTests` 随机操作锁住）：每个本机 App（去掉设置里隐藏的，见 §2）恰好出现一次；没有空页（整份为空除外；只剩空格的也算空页）、页尾没有空格、没有空文件夹、
   只剩一个 App 的文件夹；顺序稳定。加新 App 追加到最后一页末尾；卸掉的拿掉；文件夹剩一个当场解散、空了消失。
   **拿掉过 App 时另存一份拿掉之前的整个布局**（`LaunchpadLayout.Recall`、`Prefs.launchpadRecall`，这台电脑自己的状态、不注册默认值；
   2026-12-25 对标排查 misc-A2）：正在换新版、外接盘没插的那个 7 天内回来，就从那份重新合一遍、放回原处（解散了的文件夹连名字一起回来）；
   用户动过布局、过了期就不管，照旧追加到末尾。
+  **同一个路径上换了 bundle id 的是同一个 App**（2026-12-28 对标，`rekeyed`，合并前先做、那份「拿掉之前的」也过一遍）：原地换身份，
+  不当成「卸一个、装一个」——不然它掉到最后一页，两个 App 的文件夹还被解散。隐藏名单记的是旧 id，换了会重新出现。
 - 挪格子、建 / 加 / 拖出 / 解散文件夹、改名、按行列数重新分页、默认排法、合并本机 App 全在 `LaunchpadLayout` 的纯函数里，
   界面和总控不许自己拼页数组。拖动传的是**格子的 id**（`LaunchpadTile.id`，`app\n<id>` / `folder\n<uuid>`）。
+- 把一页的最后一个图标拖到后面的页，那一页就没了、后面的页号都少一个：`commit(_:sourcePageGoes:)` 跟着减页号，屏上还是放下去的那一页
+  （2026-12-28；原来跳到再后面一页，刚放下的不见了）。
 - 行列数改了（设置里，`Launchpad.reflow(from:)`）**页边界保住**（第四轮体检 E12，`LaunchpadLayout.tidied`）：容量变大什么都不动（页本来就可以不满，同系统启动台），变小只把每页挤出来的顺到下一页开头（日常编辑的 `pushed`），**不从头紧排**（`repaginated` 只给导入时每页比容量多的库、默认排法用）；真挪了图标才存盘、留撤销点（连同改之前的行列数 `Prefs.launchpadUndoGrid`，撤销时一起换回去——只换布局的话下次打开又按现在的容量挤一遍），岛上带「撤销」。启动台没开着也生效；打开时（`openingPlan`）同样走 `tidied`。
+- **留空位**（`Prefs.launchpadKeepsGaps`，设置 › 启动台「允许留空位」，**默认关** = 照 macOS 15；issue #76，2026-12-28）：页里可以有空格
+  `LaunchpadTile.gap`（存成 `{"kind":"gap"}`，**格式号不升**：0.12.0 及以前按「不认识的格子」跳过 = 自动挤紧，App 不丢）。
+  - 开关只管一件事：拿走一格（挪走、建 / 加进文件夹、卸掉、隐藏、文件夹空了）以后那里**留成空格还是后面的往前补**（各纯函数的 `keepsGaps`）。
+    怎么挤是同一套规则、不看开关（`filled`、`pushed`）：插进去的往后挤到第一个空格为止，放不下先补掉这一页的空格，一个都没有了才顺到下一页开头，
+    下一页也只挤到它的第一个空格；没有空格时算出来就是原来的样子。
+  - 开着时挪格子走 `putting`（目标是**第几格**，手里那个原来的格子当空格；文件夹里拖出来的一步放到位，**别先 `draggingOut` 再挪**，
+    会多挤一次、多留一个空格）；关着时照旧 `moving`（插入位置）。拖动时画的（`LaunchpadModel.preview`）和松手后存的都走 `filled`，所见即所得。
+  - 指针在空格上落点马上换、不等让位那 0.15 s（没有图标要让；等的话快快地拖过去松手会落回原处，而空格上看不出落点还没换）。
+  - 新装的、再显示的照旧接在最后一页末尾，不填中间的空格。关掉开关当场挤紧（`Launchpad.closeGaps`，页边界不动）、留撤销点；
+    撤销换回来的布局里有空格就把开关一起打开（同行列数那一条的道理）。开关跟着别的路关上的（导入设置），打开启动台时挤紧。
+  - 记着「拿掉之前那份」（Recall）的合并，开着时只有这次真有回来的才从那份重新合（不然开关关着时卸掉、隐藏的，一打开开关就都冒出空格）；
+    关掉开关挤紧不算用户动过布局（`Recall.following`）。
+  - `tiles` / `apps` 不含空格，`pages`、`currentTiles`、`locate` 含（下标 = 第几格）；方向键只停在有图标的格子上（`neighbor` / `entry`）。
 - **合并本机 App 时空列表 = 还不知道**（App 刚启动、后台扫目录还没回来）：`merged(apps: [])` 原样返回，打开时不合并、不存盘，
   扫完再接（G2：当成「全卸了」会把用户的布局清空并存盘）。恢复默认排列在目录为空时不做。
 - 拖动的落点（G3，纯函数 `LaunchpadModel.dropTarget`）：拿起时空位留在原处；指针在某个**画出来的**图标的左 / 右半 = 插到它前 / 后，
-  在它的中心区（内缩 20%）= 合成候选、空位不动，在空位上什么都不变。合成候选永远是指针下面画着的那个，不按原布局的下标取；
-  只有拖 App 才合成（拖文件夹照常挪，G11）。最后一页的右边缘停够 = 松手新开一页（G10）。
+  在它的中心区（内缩 20%）= 合成候选、空位不动，在空位上什么都不变（留空位开着时：放到那一格，见上）。合成候选永远是指针下面画着的那个，不按原布局的下标取；
+  只有拖 App 才合成（拖文件夹照常挪，G11；从文件夹里拖出来的 App 也能直接合进别的文件夹、别的 App，2026-12-28：`folding` / `adding` 直接从文件夹里拿、不先 `draggingOut`，不然满页时会先挤走一个）。最后一页的右边缘停够 = 松手新开一页（G10）。
 - 2026-10-18 交互对齐（方案 `build/research/launchpad/INTERACT.md`、调研 `github-survey.md`；时长都在 `LaunchpadDragTiming`，单测用 `.immediate`
   让位不等）：落点要变时等 0.15 s 才换（`scheduleReflow`），**松手执行屏上正显示的**落点 / 合成，不按松手那一刻的指针重算；
   停在文件夹上（合成底板出来后再 0.6 s）它自己打开，能放进任意一格、文件夹里也能挪（`LaunchpadLayout.placing`，满了顺到下一页）；
@@ -44,6 +61,11 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
   系统的启动台不列；`LaunchpadCatalog.shows`：`/System/Library/CoreServices/` 下的一律不要，第四轮体检 E9）。`LaunchpadCatalog.load()` 顺带读 bundle id、`LSApplicationCategoryType`（本地化名给文件夹起名）、
   `Contents/_MASReceipt/receipt`（只有 App Store 装的才给删）。目录修改时间（`AppCatalog.signature`）变了、或者离上次扫超过 5 分钟（`LauncherModel.rescanInterval`，
   第三轮体检 U4：装进 /Applications 子文件夹里的、子文件夹里升级的，顶层目录的修改时间不变）才重扫，都在打开时后台扫、不挡打开。
+- **访达的替身也列**（2026-12-28 对标，`AppCatalog.aliasTarget`，启动器同一份）：替身是普通文件、名字多半不带 `.app`，按它指的那个 App 列
+  （和本体去重）；指的在外接盘、网络盘、桌面 / 文稿 / 下载 / iCloud 云盘里的（`readingAsks`）不去读里面（会弹授权框），按替身自己的路径、
+  名字、图标列，打开时系统自己跟到目标（2026-12-28 实测）。解替身一律 `.withoutUI, .withoutMounting`。
+- **没有 `Info.plist` 的「.app」文件夹不列**（同日，`LaunchpadCatalog.isBareFolder`；命令行工具安装包带进来的，点了没反应）：只在启动台挡，
+  启动器照旧搜得到——自己写的脚本 App 可以没有 Info.plist，打得开。
 - 图标 `NSWorkspace.shared.icon(forFile:)`（文档写明任何线程能调），**在后台画成一张位图、常驻**在 `LaunchpadIcons`
   （2026-10-18 真机反馈「第一次打开卡一阵」后改的，用户定常驻：本机 111 个、185 px 见方约 15 MB）。系统图标是多尺寸的，交给界面
   每画一次都重渲染（111 个第一次 1.8 s、之后每遍 0.25 s，全在主线程），所以界面只拿位图。目录扫完就预热；边长 = 所有屏里最大的图标 × 缩放倍数，
@@ -73,8 +95,9 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 - **永远不调 `NSApp.activate`**：`orderFrontRegardless()` + `makeKey()` 只把键盘拿过来。打开 App 时那个 App 自己激活，
   面板先收起（不留动画）。
 - 键盘：搜索框（`CommandTextField`）挂进窗口时登记成 `initialFirstResponder`，一打开就能打字；方向键 / ↩ / Esc 走
-  `doCommandBy`（组字期间归输入法，不抢）；⌘← / ⌘→ / ⌘W 走面板的 `performKeyEquivalent`；焦点不在搜索框时走面板 `keyDown`。
-  **不装全局按键监听**。两指滑 / 滚轮从面板的 `sendEvent` 进（`.scrollWheel`），别处不许装事件监听。
+  `doCommandBy`（组字期间归输入法，不抢）；⌘← / ⌘→ / ⌘W 走面板的 `performKeyEquivalent`（**只比 ⌘⌃⌥⇧ 四个修饰键**：真的方向键带 `.numericPad` `.function`、大写锁定带
+  `.capsLock`，整个 `modifierFlags` 比永远对不上；单测造事件要带上这几个标志，2026-12-28）；焦点不在搜索框时走面板 `keyDown`。
+  **不装全局按键监听**。两指滑 / 滚轮从面板的 `sendEvent` 进（`.scrollWheel`），别处不许装事件监听。滚轮单独反向（`Prefs.launchpadWheelReversed`，#93）只在 `LaunchpadModel.scroll` 没有阶段的那一支里做一次：上下拨的和按着 ⇧ 拨的反，横着的滚轮不反。
 - **触控板上拖着翻页**（2026-12-11，用户反馈「三指滑会卡住，松手才按距离翻」，又要求「其他手势也考虑到」）：三指拖移、单指轻点两下拖移
   对 App 来说就是按住拖，空白处起手本来就翻页；补齐两处——① 按下时触控板上有三根以上手指（`LaunchpadModel.fingersOnTrackpad`）、
   起手在图标上、不在抖动：这一下是翻页（`swipe`；文件夹开着翻文件夹的页），不拿起图标；没挪够 5 pt 就抬手 = 点了这个图标
@@ -86,7 +109,10 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
   拖着翻页的时间一律用挂钟（`Date()`），不用 DragGesture 值里的时间：和抬手那一下的时间混用，松手算出的停顿不对、速度变 0。
   手指数来自 `LaunchpadFingers`（`TouchpadWatcher.swift`）：启动台开着时在 `Shell/Touchpad` 上另订一份（key `launchpad.fingers`），
   框架线程上只数手指、全抬起来那一下才派回主线程；收起时退订。
-  别的手势：两指滑、鼠标滚轮（含横向、⇧ 滚轮）、妙控鼠标单指左右扫都是滚动事件，走上面那条 `.scrollWheel`。四指左右扫（切桌面）、
+  别的手势：两指滑、鼠标滚轮（含横向、⇧ 滚轮）、妙控鼠标单指左右扫都是滚动事件，走上面那条 `.scrollWheel`。
+  **没有阶段的都当滚轮、不跟手**（2026-12-28 对标）：一格一格的一格一页；精确的（高分辨率滚轮、别的平滑滚动工具发的）走 `LaunchpadWheel`——
+  连着的一串攒够 12 点翻一页，之后每 240 点再翻一页，停过 0.15 秒或反向重新攒（两个数没在真的高分辨率滚轮上试过，手感不对调它们）。
+  往下、往右拨 = 下一页，横竖一样。四指左右扫（切桌面）、
   四指上推 / 下推、两指从右边缘滑、查询、智能缩放是系统的，App 收不到；它们出来时启动台靠丢 key 收起（F23）。**没另接换桌面的通知**：
   多块屏各有各的桌面时焦点换屏也报换桌面、捏合松手那一刻才拿键盘也会碰上，误收；真机看到切了桌面启动台还盖着再说
   （HANDTEST「启动台里三指拖移翻页、各种手势」第 9、10 条）。
@@ -117,7 +143,7 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
   设置 › 快捷键 里录）、触控板捏合（§6，主入口）、触发角（§7，默认关）。
 - 和别的浮层互斥：打开启动台前先收主界面（第四轮体检 E24⑦）、剪贴板面板、启动器、选状态面板、快速记一条、翻译浮窗（`Launchpad.willOpen`）；
   按别的功能键、开设置窗 / 全部便签、进状态屏、开始截图 / 录屏时先收起启动台（`hidePanels` / `beginCapture` / `run`）。
-- 截图框选、长截图、录屏选区 / 倒数、状态屏、正在录快捷键、读选中文字时**不响应**（`Launchpad.canOpen`，同便签边缘的 `canFan` 路数）。
+- 截图框选、长截图、录屏选区 / 倒数、状态屏、正在录快捷键、读选中文字、**锁着屏 / 切到别的用户时**（`InputBlock.isSessionAway`：触控板的帧那时照样收得到，2026-12-28）**不响应**（`Launchpad.canOpen`，同便签边缘的 `canFan` 路数）。
 - **调度中心开着时打开 = 先让调度中心退掉**（2026-10-19 真机反馈：调度中心给窗口画的 ✕ 盖在启动台上、还点得到；它不是普通窗口，调高层级也盖不住）。
   `LaunchpadMissionControl`：认法只认 macOS 27 起 WindowManager 那块整屏大小的 19 层窗口（纯函数单测）；退法是打开系统的「调度中心」App
   （开着时再打开 = 退出，`activates = false`）。启动台照常马上出来（捏合照样跟手），但**等它退干净（那块 19 层窗口没了）才收鼠标、makeKey**
@@ -136,7 +162,7 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 ## 5. 删 App
 - 抖动模式里只有 **App Store 装的**（有 `_MASReceipt/receipt`、路径不在 `/System` 下）显示 ✕；点了先确认（破坏性按钮，
   说清会进废纸篓），确认后 `NSWorkspace.shared.recycle`（异步回调；成了才改布局和目录，失败岛带「在访达中显示」，
-  `LaunchpadRecycle` 的回收器可注入，单测不真删）；系统 App 和别的 App 不给删。
+  `LaunchpadRecycle` 的回收器可注入，单测不真删；**等回收的这会儿启动台可能已经收起、模型放掉了**：结果照样在岛上说，布局下次打开时合，2026-12-28）；系统 App 和别的 App 不给删。
 
 ## 6. 触控板捏合（第 3 批）
 - 私有 `MultitouchSupport.framework` 只许**运行时 `dlopen` / `dlsym`**，不链接、不写进工程设置；找不到符号 / 设备就退回，

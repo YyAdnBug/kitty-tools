@@ -69,7 +69,7 @@
 | `awake` | KeepAwake、BluetoothSnooze | `newmarcel/KeepingYouAwake` `odlp/bluesnooze` | lid closed、plugged in、external display、low power mode、negative duration、wake、Bluetooth off |
 | `keys` | AppShortcuts、录屏的按键显示 | `keycastr/keycastr` `Anze/KeyCluCask` | keyboard layout、secure input、modifier、permission、menu、repeat |
 | `menubar` | MenuBarTidy、StatusItem | `jordanbaird/Ice` `thaw-app/Thaw` `consolelabs/hidden` | notch、disappear、external display、after restart、click、order、sleep、CPU |
-| `launchpad` | Launchpad | `RoversX/LaunchNext` `alienator88/Pearcleaner` | folder disappear、after update、external drive、wheel、hot corner、new app not showing、search escape、protected、running |
+| `launchpad` | Launchpad | `RoversX/LaunchNext` `AndreaKevinGuo/LaunchNow` `Punshnut/macos-launchy` `firstfu/Liftoff` `alienator88/Pearcleaner` | alias、bundle id、info.plist、high resolution wheel、folder disappear、after update、external drive、wheel、hot corner、new app not showing、search escape、protected、running |
 | `finder` | FinderMenu、KittyToolsFinder | `wflixu/RClick` `aonez/Keka` | 外接、iCloud、OneDrive、侧边栏、不显示、新建文件、encoding、symlink、password、quarantine |
 | `notes` | Notes（编辑器、边缘那叠、浮动便签） | `glushchenko/fsnotes` `tw93/MiaoYan` `coteditor/CotEditor` `aimen08/noty` | IME、composition、undo、list indent、renumber、paste、image、line ending、cursor jump、lag |
 | `sync` | Notes/NoteSync*、Storage 的同步 | `laurent22/joplin` `remotely-save/remotely-save` | webdav 429、坚果云、conflict、sync target empty、clock、etag、redirect、locked、encoding |

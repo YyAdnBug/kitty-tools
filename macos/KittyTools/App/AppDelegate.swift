@@ -350,6 +350,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       !isCapturing && !isReadingSelection && recorder == nil && audioRecorder == nil
         && !statusScreen.isActive && !OverlayPanel.isSelectingRegion(in: NSApp.windows)
         && hotKeys.recording == nil
+        // 锁着屏、切到别的用户时触控板的帧照样收得到：捏合会在锁屏后面打开它、解锁后盖着整块屏
+        && !InputBlock.isSessionAway
     }
     board.openTrackpadSettings = { [unowned self] in openTrackpadSettings() }
     board.willOpen = { [unowned self] in
@@ -1340,6 +1342,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             undo: { [unowned self] in launchpad.undoLastLayoutChange() },
             canUndo: { [unowned self] in launchpad.canUndoLayout },
             reflow: { [unowned self] in launchpad.reflow(from: $0) },
+            closeGaps: { [unowned self] in launchpad.closeGaps() },
             importSystem: { [unowned self] in launchpad.importFromSystem() },
             pinchChanged: { [unowned self] in launchpad.applySettings() },
             cornerChanged: { [unowned self] in launchpad.applySettings() },

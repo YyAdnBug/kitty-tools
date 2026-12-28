@@ -6416,6 +6416,16 @@ struct SnapshotProbeTests {
           LaunchpadView(model: frequent), size: size, dark: dark,
           to: "\(out)/launchpad-frequent-search.png")
       }
+      if !dark {
+        // 留空位（issue #76）：第一排拿走一个放到第三排最右边，再一个放到第二排中间；原来的地方空着，别的不动
+        let gaps = board()
+        gaps.keepsGaps = true
+        gaps.commit(
+          layout.putting(tiles[1].id, toPage: 0, slot: 20, capacity: 35)
+            .putting(tiles[4].id, toPage: 0, slot: 10, capacity: 35))
+        try snapshot(
+          LaunchpadView(model: gaps), size: size, dark: dark, to: "\(out)/launchpad-gaps.png")
+      }
       let drag = board()
       drag.beginDrag(
         tile: .app(apps[1].ref), appID: apps[1].ref.id, folder: nil,

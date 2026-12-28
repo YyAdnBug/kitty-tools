@@ -74,6 +74,7 @@ struct LaunchpadTests {
       switch tile {
       case .app(let ref): ref.bundleID ?? ref.path
       case .folder(let folder): "folder:" + folder.name
+      case .gap: "gap"
       }
     }
     // 系统 App 按显示名（本地化顺序；单测宿主固定简体中文，中文的排法汉字在拉丁字母前）：活动监视器、Safari →
@@ -103,6 +104,34 @@ struct LaunchpadTests {
     #expect(merged.apps.map(\.id) == [a.id, c.id])
     // 没有变化时原样返回（导入的多页布局不被重排）
     #expect(merged.merged(apps: [a, c], capacity: 4) == merged)
+  }
+
+  /// App 更新后换了 bundle id、位置没变：原地换身份，文件夹不解散；先删旧版、过一会儿才拖进新版的也认（对标 2026-12-28）
+  @Test func mergeKeepsThePlaceWhenTheBundleIDChanges() throws {
+    let old = ref("A")
+    let new = LaunchpadAppRef(bundleID: "org.example.renamed", path: old.path)
+    let (b, c, d) = (ref("B"), ref("C"), ref("D"))
+    let folder = LaunchpadFolder(name: "办公", pages: [[old, b]])
+    let layout = LaunchpadLayout(pages: [[.folder(folder), .app(c)], [.app(d)]])
+    let merged = layout.merged(apps: [d, c, b, new], capacity: 4)
+    #expect(merged.pages.map(\.count) == [2, 1])
+    #expect(merged.tiles[0].folder?.id == folder.id)
+    #expect(merged.tiles[0].folder?.apps == [new, b])
+    // 顶层的也一样；同一趟里真的新装的照旧接在最后
+    let top = LaunchpadLayout(pages: [[.app(old), .app(b)]])
+      .merged(apps: [b, new, c], capacity: 4)
+    #expect(top.apps == [new, b, c])
+    // 旧的先没了一阵，回来时已经是新 id
+    let gone = layout.merged(apps: [b, c, d], capacity: 4, recall: nil)
+    let back = gone.layout.merged(
+      apps: [b, c, d, new], capacity: 4, recall: try #require(gone.recall))
+    #expect(back.layout == merged && back.recall == nil)
+    // 位置不同就是两个 App；新 id 布局里已经有了也不换
+    let elsewhere = LaunchpadAppRef(bundleID: "org.example.renamed", path: "/Applications/Z.app")
+    let before = LaunchpadLayout(pages: [[.app(old), .app(b), .app(c)]])
+    #expect(before.merged(apps: [b, c, elsewhere], capacity: 4).apps == [b, c, elsewhere])
+    let both = LaunchpadLayout(pages: [[.app(old), .app(b), .app(new)]])
+    #expect(both.merged(apps: [b, new], capacity: 4).apps == [b, new])
   }
 
   @Test func mergeDissolvesFolderThatLostApps() {

@@ -9461,6 +9461,23 @@
         }
       }
     },
+    "search.launchpad.gaps" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "留空,空格,空位,自由摆放,自由排列,自定义排列,自定义位置,不自动排列,自动排列,拖放位置,拖动位置"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "empty,gaps,blank,free placement,arrange freely,custom position,auto arrange,drag anywhere"
+          }
+        }
+      }
+    },
     "search.launchpad.hidden" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -9576,6 +9593,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "鼠标,滚轮,平滑滚动,连续翻页,一格一页"
+          }
+        }
+      }
+    },
+    "search.launchpad.wheelDirection" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "鼠标,滚轮方向,滚轮反向,启动台滚轮方向,单独反向,反过来,上一页,下一页"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mouse,wheel direction,scroll direction,reverse wheel,Launchpad scroll direction,separate,opposite,previous page,next page"
           }
         }
       }
@@ -18055,6 +18089,16 @@
         }
       }
     },
+    "允许留空位" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Empty Spaces"
+          }
+        }
+      }
+    },
     "允许访问日历" : {
       "localizations" : {
         "en" : {
@@ -23933,6 +23977,16 @@
         }
       }
     },
+    "只管上下拨鼠标滚轮，触控板不变" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only for the vertical mouse wheel, not the trackpad"
+          }
+        }
+      }
+    },
     "只给文件算 SHA-256、MD5 或 SHA-1，拷进剪贴板；剪贴板里原来有校验值就顺带比一下。" : {
       "localizations" : {
         "en" : {
@@ -25541,6 +25595,26 @@
         }
       }
     },
+    "和别的 App 一样" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as Other Apps"
+          }
+        }
+      }
+    },
+    "和别的 App 相反" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opposite of Other Apps"
+          }
+        }
+      }
+    },
     "和别的窗口一样按顺序列" : {
       "localizations" : {
         "en" : {
@@ -26097,6 +26171,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Icon not found: %@"
+          }
+        }
+      }
+    },
+    "图标拖到哪一格就留在哪一格，别的不往前补" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons stay where you drop them, and the others don’t move up to fill in"
           }
         }
       }
@@ -39853,12 +39937,12 @@
         }
       }
     },
-    "换回导入、恢复默认或改行列数之前的样子，只能用一次" : {
+    "换回导入、恢复默认、改行列数或关掉留空位之前的样子，只能用一次" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Goes back to before the last import, restore or grid change. Works once."
+            "value" : "Goes back to before the last import, restore, grid change or closing of empty spaces. Works once."
           }
         }
       }
@@ -48455,6 +48539,16 @@
         }
       }
     },
+    "每页的图标往前挨着排" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons on each page moved up"
+          }
+        }
+      }
+    },
     "比 TAR.GZ 小一点、慢一点" : {
       "localizations" : {
         "en" : {
@@ -51920,6 +52014,16 @@
         }
       }
     },
+    "滚轮翻页方向" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll Wheel Paging Direction"
+          }
+        }
+      }
+    },
     "演示时藏起来" : {
       "localizations" : {
         "en" : {
@@ -55129,6 +55233,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "空位都补上了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empty spaces closed"
           }
         }
       }

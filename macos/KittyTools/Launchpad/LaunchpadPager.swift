@@ -5,6 +5,36 @@ import CoreGraphics
 import Foundation
 import SwiftUI
 
+/// 没有阶段的精确滚动（别的平滑滚动工具改写过的滚轮、高分辨率 / 自由滚轮；对标 2026-12-28）按格翻页：一格被拆成一串小位移，
+/// 没有「松手」，当成手指拖着页面的话一格远远不到翻页的距离、每次都弹回去。同一串攒够一点就翻一页，连着拨很远再接着翻。
+/// ponytail: 两个距离按常见工具一格 40–120 点定的，没拿每种鼠标量过；一格翻两页就把 again 调大，连拨不跟就调小
+nonisolated struct LaunchpadWheel: Equatable {
+  /// 隔了多久没动静就算另一串（秒）
+  static let pause: TimeInterval = 0.15
+  /// 一串里头一页要滚多少点、之后每一页再滚多少点
+  static let first: CGFloat = 12
+  static let again: CGFloat = 240
+
+  private var travel: CGFloat = 0
+  private var lastTime: TimeInterval = 0
+  private var needed = first
+
+  /// 喂这一帧的位移（负 = 往下 / 往右看后面的）；返回要翻的页：+1 下一页 / -1 上一页 / 0 还不够
+  mutating func feed(_ delta: CGFloat, time: TimeInterval) -> Int {
+    guard delta != 0 else { return 0 }
+    // 停过、反着拨：重新攒
+    if time - lastTime > Self.pause || (delta < 0) != (travel < 0) {
+      travel = 0
+      needed = Self.first
+    }
+    lastTime = time
+    travel += delta
+    guard abs(travel) >= needed else { return 0 }
+    needed = abs(travel) + Self.again
+    return delta < 0 ? 1 : -1
+  }
+}
+
 /// 翻页的纯状态机（F17）：跟手 1:1、两头橡皮筋，松手按位移（页宽的 `flipFraction`）或最后几帧的速度决定。
 /// `travel` 向右为正（看上一页），向左为负（看下一页）；和页面的 `pageOffset` 同一个方向。
 nonisolated struct LaunchpadPager: Equatable {
