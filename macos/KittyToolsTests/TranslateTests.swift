@@ -850,6 +850,7 @@ struct ServiceLogoTests {
       ("https://api.siliconflow.com/v1", .siliconflow),
       ("https://openrouter.ai/api/v1", .openrouter), ("http://localhost:11434/v1", .ollama),
       ("https://api.trustedrouter.com/v1", .trustedrouter),
+      ("https://api.martllm.com/v1", .martllm),
       ("http://127.0.0.1:11434/v1", .ollama), ("http://192.168.1.8:11434", .ollama),
       ("https://ollama.com/api", .ollama), ("https://api.mistral.ai/v1", .mistral),
       ("https://api.x.ai/v1", .grok), ("https://api.minimaxi.com/v1", .minimax),
@@ -869,8 +870,8 @@ struct ServiceLogoTests {
     // 厂商预设各认到自己
     #expect(
       TranslateService.aiPresets.map { AIVendor(service: $0.make()) } == [
-        .openai, .deepseek, .qwen, .kimi, .siliconflow, .openrouter, .trustedrouter, .gemini,
-        .anthropic, .ollama,
+        .openai, .deepseek, .qwen, .kimi, .siliconflow, .openrouter, .trustedrouter, .martllm,
+        .gemini, .anthropic, .ollama,
       ])
   }
 

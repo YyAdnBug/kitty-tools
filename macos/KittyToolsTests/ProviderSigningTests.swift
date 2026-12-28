@@ -206,6 +206,7 @@ struct ProviderSigningTests {
         "https://api.siliconflow.cn/v1/chat/completions",
         "https://openrouter.ai/api/v1/chat/completions",
         "https://api.trustedrouter.com/v1/chat/completions",
+        "https://api.martllm.com/v1/chat/completions",
         "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
         "https://api.anthropic.com/v1/messages", "http://127.0.0.1:11434/v1/chat/completions",
       ])

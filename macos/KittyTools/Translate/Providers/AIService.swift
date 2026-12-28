@@ -426,14 +426,15 @@ nonisolated enum AIService {
 /// （取自各家官网自己发布的图标，来源和日期见 PLAN「翻译服务 logo（第 13 批）」）。
 /// 顺序 = 按名字认时的先后：聚合平台在前（「硅基流动 DeepSeek」是硅基流动），「gpt」这种宽的关键词在最后
 nonisolated enum AIVendor: String, CaseIterable, Sendable {
-  case openrouter, trustedrouter, siliconflow, deepseek, kimi, qwen, doubao, ollama, mistral, grok
-  case minimax, zhipu, gemini, anthropic, openai
+  case openrouter, trustedrouter, martllm, siliconflow, deepseek, kimi, qwen, doubao, ollama
+  case mistral, grok, minimax, zhipu, gemini, anthropic, openai
 
   /// 地址的 host 等于其中一个、或以「.它」结尾就是这家
   var domains: [String] {
     switch self {
     case .openrouter: ["openrouter.ai"]
     case .trustedrouter: ["trustedrouter.com"]
+    case .martllm: ["martllm.com"]
     case .siliconflow: ["siliconflow.cn", "siliconflow.com"]
     case .deepseek: ["deepseek.com"]
     case .kimi: ["moonshot.cn", "moonshot.ai"]
@@ -455,6 +456,7 @@ nonisolated enum AIVendor: String, CaseIterable, Sendable {
     switch self {
     case .openrouter: ["openrouter"]
     case .trustedrouter: ["trustedrouter"]
+    case .martllm: ["martllm"]
     case .siliconflow: ["siliconflow", "硅基"]
     case .deepseek: ["deepseek", "深度求索"]
     case .kimi: ["kimi", "moonshot", "月之暗面"]
