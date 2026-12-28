@@ -29,6 +29,7 @@ jobs:
           dotnet publish windows/KittyTools/KittyTools.csproj `
             -c Release -r win-x64 -p:Platform=x64 -p:PlatformTarget=x64 `
             -o $stage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           # Clean PDBs, non-zh/en MUI folders, and unused WebView2 DLLs
           Get-ChildItem $stage -Filter '*.pdb' -File | Remove-Item -Force

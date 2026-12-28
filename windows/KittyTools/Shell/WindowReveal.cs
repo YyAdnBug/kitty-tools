@@ -110,6 +110,30 @@ internal static class WindowReveal
         }
     }
 
+    /// <summary>先隐身再置顶显示，画上几帧后显形（供长图标注这类全屏窗口使用）。</summary>
+    public static void RevealTopmostWhenDrawn(Window window, IntPtr hwnd, bool activate, Func<bool> closed)
+    {
+        WhenDrawn(window, () =>
+        {
+            if (closed())
+            {
+                return;
+            }
+
+            window.AppWindow.Show(activate);
+            if (activate)
+            {
+                Foreground.Restore(new HWND(hwnd));
+            }
+
+            PInvoke.SetWindowPos(
+                new HWND(hwnd),
+                new HWND(new IntPtr(-1)),
+                0, 0, 0, 0,
+                SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+        });
+    }
+
     /// <summary>藏起来 / 露出来，不动它的前台和大小（窗口切换器收起时先藏、把前台交出去再隐藏）。</summary>
     internal static unsafe void SetCloaked(HWND hwnd, bool cloaked)
     {

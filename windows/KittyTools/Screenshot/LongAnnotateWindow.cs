@@ -351,7 +351,7 @@ internal sealed partial class LongAnnotateWindow
             var opened = new LongAnnotateWindow(bgra, width, height, scale, annotations, historyId, png, fromHistory);
             _instance = opened;
             // 先隐身、画上几帧再显形：整块屏的窗口一露面会先白一下
-            StatusScreenPanel.RevealWhenDrawn(opened._window, opened._hwnd, activate: true, () => opened._closed);
+            WindowReveal.RevealTopmostWhenDrawn(opened._window, opened._hwnd, activate: true, () => opened._closed);
             Log.Info($"screenshot.long-annotate {width}x{height}");
         }
         catch (Exception ex)
