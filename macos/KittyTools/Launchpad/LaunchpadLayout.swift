@@ -307,16 +307,45 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
 
   // MARK: 合并本机 App
 
-  /// App 目录变了：拿掉布局里本机已经没有的、把新装的追加到最后一页末尾，然后整理（解散只剩一个的文件夹、去空页）。
+  /// 同一个位置上的 App 换了 bundle id（更新时开发者改了 id，或者从没有 id 变成有）：原地换成新的身份。
+  /// 不换的话是「卸了旧的、又装了新的」：掉到最后一页末尾，和它在一起的两个 App 的文件夹还被解散（对标 2026-12-28）
+  private func rekeyed(apps: [LaunchpadAppRef]) -> LaunchpadLayout {
+    var present = Set(self.apps.map(\.id))
+    let gone = present.subtracting(apps.map(\.id))
+    let fresh = Dictionary(
+      apps.filter { !present.contains($0.id) }.map { ($0.path, $0) },
+      uniquingKeysWith: { a, _ in a })
+    guard !gone.isEmpty, !fresh.isEmpty else { return self }
+    func renewed(_ ref: LaunchpadAppRef) -> LaunchpadAppRef {
+      guard gone.contains(ref.id), let new = fresh[ref.path], present.insert(new.id).inserted
+      else { return ref }
+      return new
+    }
+    var result = self
+    result.pages = pages.map { page in
+      page.map { tile in
+        switch tile {
+        case .app(let app): return .app(renewed(app))
+        case .folder(var folder):
+          folder.pages = folder.pages.map { $0.map(renewed) }
+          return .folder(folder)
+        }
+      }
+    }
+    return result
+  }
+
+  /// App 目录变了：先认出原地换了 bundle id 的（`rekeyed`），再拿掉布局里本机已经没有的、把新装的追加到最后一页末尾，然后整理（解散只剩一个的文件夹、去空页）。
   /// **页边界保住**：卸掉的只让它所在页变短，不从后面往前补；新装的接在最后一页末尾，最后一页满了才另起一页。
   /// 没有变化时原样返回（导入的多页布局不被无谓重排）。
   /// **空列表 = 还不知道**（App 刚启动、后台扫目录还没回来），原样返回——当成「全卸了」会把用户的布局清空并存盘（G2）。
   func merged(apps: [LaunchpadAppRef], capacity: Int) -> LaunchpadLayout {
     guard !apps.isEmpty else { return self }
     let wanted = Set(apps.map(\.id))
-    guard wanted != Set(self.apps.map(\.id)) else { return self }
+    let current = rekeyed(apps: apps)
+    guard wanted != Set(current.apps.map(\.id)) else { return current }
     var pages: [[LaunchpadTile]] = []
-    for page in self.pages {
+    for page in current.pages {
       var tiles: [LaunchpadTile] = []
       for tile in page {
         switch tile {
@@ -369,7 +398,7 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
     let usable = recall.flatMap {
       $0.after == self && now.timeIntervalSince($0.date) < Recall.span ? $0 : nil
     }
-    let before = usable?.before ?? self
+    let before = (usable?.before ?? self).rekeyed(apps: apps)
     let layout = before.merged(apps: apps, capacity: capacity).tidied(capacity: capacity)
     let complete = Set(before.apps.map(\.id)).isSubset(of: apps.map(\.id))
     return (

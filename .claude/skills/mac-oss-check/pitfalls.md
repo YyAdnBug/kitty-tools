@@ -107,6 +107,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - macshot #305（文字标注后 ⌘Z 闪退）：每个输入框自己的撤销栈，`SelectionView+Text.swift`。
 - macshot #214 #322（别的键盘布局下快捷键错位）：按打出来的字认，`Shell/HotKeyCenter.swift`。
 - macshot #218（小键盘 Enter 不认）：`SelectionView+Keyboard.swift`、`AnnotateOverlay.swift`。
+- macshot #212（工具拖出选区）、flameshot（整屏随便画、框外只压暗）、Snapzy（指针夹在画布里）：画面裁到选区、画到边停住、手柄不裁，`Screenshot/Annotation.swift`「待在框里」一节。没做：macshot #267、Snapzy #492 要的「画到框外就自动扩大选区」。
 - macshot #333（长截图按了 Esc 还是存了）：Esc 两下就是放弃、不出图，`ScrollCapture.swift`。
 
 **出图**
@@ -541,6 +542,11 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - #267 #280 触发角反复触发：`LaunchpadCorner.swift`
 - #277 和系统的启动台一起出：`PinchRecognizer.swift`
 - #181 #220 空文件夹、剩一个的文件夹：`LaunchpadLayout.swift`
+- #282 PR #283、Liftoff #11、PR #249 没有阶段的**精确**滚轮（高分辨率滚轮、平滑滚动工具）翻不了页：`LaunchpadPager.swift` 的 `LaunchpadWheel` 按格翻，不跟手
+- PR #273 方向键带「小键盘」「功能键」标志，⌘← ⌘→ 比不上：`LaunchpadPanel.swift` 只比 ⌘⌃⌥⇧
+- #293 更新后换了 bundle id 就丢位置：`LaunchpadLayout.swift` 的 `rekeyed` 按路径认
+- #15 「应用程序」里的访达替身不列：`AppCatalog.swift` 的 `aliasTarget`
+- #297 不是 App 的「.app」文件夹也列：`LaunchpadCatalog.swift` 的 `isBareFolder`
 - #123 卸掉一个后面整页往前补：`merged` 保住页边界
 - #87 #246 新装的不出现：`Launchpad.swift` 目录签名 + 5 分钟重扫
 - #188 第一次打开慢：`LaunchpadCatalog.swift` 提前画图标

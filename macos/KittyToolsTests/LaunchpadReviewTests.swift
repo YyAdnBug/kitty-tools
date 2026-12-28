@@ -390,9 +390,12 @@ struct LaunchpadReviewTests {
         context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false,
         keyCode: code)!
     }
-    #expect(panel.performKeyEquivalent(with: key(123, .command)))
-    #expect(panel.performKeyEquivalent(with: key(124, .command)))
-    #expect(panel.performKeyEquivalent(with: key(13, .command, "w")))
+    // 真键盘的方向键自带 fn 和小键盘两个标志；大写锁定开着时每个键都多一个（对标 2026-12-28：原来造的事件没带，一直测不出来）
+    let arrow: NSEvent.ModifierFlags = [.command, .numericPad, .function]
+    #expect(panel.performKeyEquivalent(with: key(123, arrow)))
+    #expect(panel.performKeyEquivalent(with: key(124, arrow.union(.capsLock))))
+    #expect(panel.performKeyEquivalent(with: key(13, [.command, .capsLock], "w")))
+    #expect(!panel.performKeyEquivalent(with: key(123, arrow.union(.shift))))
     panel.keyDown(with: key(125))
     panel.keyDown(with: key(36, [], "\r"))
     panel.keyDown(with: key(53))
@@ -679,6 +682,39 @@ struct LaunchpadReviewTests {
     #expect(model.page == 0)
   }
 
+  /// 横着拨（⇧ + 滚轮、横向滚轮）和竖着拨同一个口径：往右 = 下一页
+  @Test func horizontalNotchTurnsTheSameWay() {
+    let model = model(LaunchpadLayout(pages: ["a", "b"].map { [.app(ref($0))] }))
+    model.scroll(deltaX: -1, deltaY: 0, precise: false, phase: [], momentum: [], time: 1)
+    #expect(model.page == 1)
+    model.scroll(deltaX: 1, deltaY: 0, precise: false, phase: [], momentum: [], time: 2)
+    #expect(model.page == 0)
+  }
+
+  /// 没有阶段的精确滚动（别的平滑滚动工具、高分辨率滚轮）：一格一页、不跟手，连着拨很远接着翻，停过 / 反着拨重新攒
+  @Test func smoothedWheelTurnsPages() {
+    /// 一串 `count` 帧、每帧 `delta` 点（60 Hz），返回翻了几页
+    func turns(_ wheel: inout LaunchpadWheel, _ delta: CGFloat, _ count: Int, from start: Double)
+      -> Int
+    { (0..<count).reduce(0) { $0 + wheel.feed(delta, time: start + Double($1) / 60) } }
+    var wheel = LaunchpadWheel()
+    #expect(turns(&wheel, -5, 12, from: 10) == 1)  // 一格 60 点
+    #expect(turns(&wheel, -10, 12, from: 11) == 1)  // 一格 120 点
+    #expect(turns(&wheel, -10, 36, from: 12) == 2)  // 连着三格 360 点
+    #expect(turns(&wheel, 5, 12, from: 13) == -1)
+    #expect(turns(&wheel, -5, 12, from: 13.21) == 1)  // 没停就反着拨
+    #expect(turns(&wheel, -1, 6, from: 20) == 0)  // 碰了一下
+    #expect(wheel.feed(0, time: 21) == 0)
+
+    let model = model(LaunchpadLayout(pages: ["a", "b", "c"].map { [.app(ref($0))] }))
+    for frame in 0..<12 {
+      model.scroll(
+        deltaX: 0, deltaY: -5, precise: true, phase: [], momentum: [], time: 1 + Double(frame) / 60)
+      #expect(model.pageOffset == 0)
+    }
+    #expect(model.page == 1)
+  }
+
   /// 从程序坞打开时图标仍能点，常规入口仍盖满整块屏幕。
   @Test func dockEntryLeavesDockClickable() {
     let model = model(LaunchpadLayout(pages: [[.app(ref("a"))]]))
@@ -720,16 +756,17 @@ struct LaunchpadReviewTests {
     }
   }
 
-  /// #93：启动台单独选的方向只反上下拨的鼠标滚轮（一格一格的、高分辨率滚轮连续的），文件夹里也一样；
-  /// 触控板、横着的滚轮不变。和「鼠标上下反向」一起开就反两次，回到原来的方向
+  /// #93：启动台单独选的方向只反上下那个滚轮（一格一格的、高分辨率滚轮连续的、按着 ⇧ 拨的），文件夹里也一样；
+  /// 触控板、横着的滚轮不变
   @Test(arguments: [false, true])
   func wheelDirectionForLaunchpadOnly(reversed: Bool) {
     let folder = LaunchpadFolder(name: "X", pages: [[ref("a"), ref("b")], [ref("c")], [ref("d")]])
     let layout = LaunchpadLayout(pages: [[.folder(folder)], [.app(ref("e"))], [.app(ref("f"))]])
     for inFolder in [false, true] {
-      /// 从中间一页滚一下：翻到了哪页；连续的滚动还没松手，看页面往哪边走（负 = 往下一页）
+      /// 从中间一页滚一下：翻到了哪页、页面跟着手指挪了多少
       func scroll(
-        x: CGFloat = 0, y: CGFloat = 0, precise: Bool = false, phase: NSEvent.Phase = []
+        x: CGFloat = 0, y: CGFloat = 0, precise: Bool = false, phase: NSEvent.Phase = [],
+        shift: Bool = false, reversed: Bool = reversed
       ) -> (page: Int, offset: CGFloat) {
         let model = model(layout, startPage: inFolder ? 0 : 1)
         model.reversesWheel = reversed
@@ -737,21 +774,24 @@ struct LaunchpadReviewTests {
           model.openFolder(folder.id)
           model.goToFolderPage(1)
         }
-        model.scroll(deltaX: x, deltaY: y, precise: precise, phase: phase, momentum: [], time: 1)
+        model.scroll(
+          deltaX: x, deltaY: y, precise: precise, phase: phase, momentum: [], time: 1, shift: shift)
         return inFolder
           ? (model.folderPage, model.folderPageOffset) : (model.page, model.pageOffset)
       }
-      let next = scroll(x: 1)
-      #expect(next.page == 2, "横着的滚轮不反")
-      #expect(scroll(y: -1).page == (reversed ? 0 : 2))
-      #expect(scroll(y: 1).page == (reversed ? 2 : 0))
-      // 触控板带阶段：上下、左右都照手指走
-      let trackpad = scroll(y: -40, precise: true, phase: .began)
-      #expect(trackpad.offset != 0)
-      let wheel = scroll(y: -40, precise: true)
-      #expect(wheel.offset == (reversed ? -trackpad.offset : trackpad.offset))
-      #expect(
-        scroll(x: 40, precise: true).offset == scroll(x: 40, precise: true, phase: .began).offset)
+      for precise in [false, true] {
+        #expect(scroll(y: -40, precise: precise).page == (reversed ? 0 : 2))
+        #expect(scroll(y: 40, precise: precise).page == (reversed ? 2 : 0))
+        #expect(scroll(x: -40, precise: precise, shift: true).page == (reversed ? 0 : 2))
+        #expect(scroll(x: -40, precise: precise).page == 2, "横着的滚轮往右总是下一页")
+      }
+      // 触控板带阶段：上下、左右都照手指走，和没选「相反」时一样
+      for (x, y) in [(0.0, -40.0), (40.0, 0.0)] {
+        let moved = scroll(x: x, y: y, precise: true, phase: .began)
+        #expect(moved.page == 1 && moved.offset != 0)
+        #expect(
+          moved.offset == scroll(x: x, y: y, precise: true, phase: .began, reversed: false).offset)
+      }
     }
   }
 

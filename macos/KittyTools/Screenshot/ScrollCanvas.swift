@@ -207,8 +207,11 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
     selectedAnnotation.flatMap { id in annotations.first { $0.id == id } }
   }
 
+  /// 标注待在哪里面：裁剪框，没裁就是整张图（同截图遮罩的选区：外面不画，画到边停住）
+  private var area: CGRect { crop ?? bounds }
+
   private func annotation(at point: CGPoint) -> Annotation? {
-    Annotation.topmost(in: annotations, at: point)
+    Annotation.hit(in: annotations, at: point, area: area, selected: selectedAnnotation)
   }
 
   /// 按在选中标注的哪个手柄上（半径 7 内最近的；缩小看时按屏幕上的距离算，不然缩到一半手柄就点不中了）
@@ -401,7 +404,7 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
   /// ⌘D：选中的标注复制一份，往右下偏 12（原点左下，y 是 −12），选中副本
   private func duplicateSelected() {
     guard !isDraggingAnnotation, let selected else { return }
-    let copy = duplicate(selected, offset: CGSize(width: 12, height: -12))
+    let copy = duplicate(selected, offset: CGSize(width: 12, height: -12)).kept(in: area)
     commit(annotations + [copy])
     selectedAnnotation = copy.id
   }
@@ -410,7 +413,7 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
   private func nudge(_ dx: CGFloat, _ dy: CGFloat) {
     guard !isDraggingAnnotation, let selected else { return NSSound.beep() }
     let before = annotations
-    replace(selected.offset(by: CGSize(width: dx, height: dy)))
+    replace(selected.offset(by: CGSize(width: dx, height: dy)).kept(in: area))
     recordUndo(from: before)
   }
 
@@ -497,6 +500,8 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
   }
 
   private func syncCrop() {
+    // 框外的标注不画；正调着框时照旧全画（压暗着，好对着它们挑范围），拖一步也不用重画标注
+    overlay.selection = isCropping ? nil : crop
     cropLayer.crop = crop
     cropLayer.isActive = isCropping
     cropLayer.zoom = zoom
@@ -748,15 +753,14 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
       return
     }
     selectedAnnotation = nil
-    guard let tool else { return }
+    guard let tool, area.contains(point) else { return }
     switch tool {
     case .text:
       beginEditing(at: point)
     case .counter:
       // 单击放一个序号（编号自动 +1）并选中；按着拖就是挪它，松手一共记一步撤销
       let before = annotations
-      let counter = Annotation(
-        shape: .counter(Annotation.nextCounter(in: annotations), center: point), style: style)
+      let counter = Annotation.counter(at: point, style: style, in: annotations, area: area)
       annotations.append(counter)
       selectedAnnotation = counter.id
       drag = .moveAnnotation(counter, start: point, before: before, copyOf: nil)
@@ -808,7 +812,7 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
   }
 
   /// 画标注、拖标注、拖手柄跟到 point。⇧：正方形 / 正圆 / 45° 线，拖矩形类的角时保持原比例，拖本体时锁轴；
-  /// ⌥：矩形类从中心画 / 改大小
+  /// ⌥：矩形类从中心画 / 改大小。到裁剪框 / 图的边就停住，同截图遮罩
   private func dragAnnotation(to point: CGPoint) {
     let constrained = modifiers.contains(.shift)
     switch drag {
@@ -818,7 +822,8 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
         guard
           let shape = Annotation.shape(
             for: tool, from: start, to: point, constrained: constrained,
-            fromCenter: modifiers.contains(.option))
+            fromCenter: modifiers.contains(.option),
+            within: Annotation.room(for: tool, style: style, in: area))
         else { return }
         draft = Annotation(id: draft?.id ?? UUID(), shape: shape, style: style)
         return
@@ -834,12 +839,13 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
       if constrained {
         if abs(delta.width) > abs(delta.height) { delta.height = 0 } else { delta.width = 0 }
       }
-      replace(original.offset(by: delta))
+      replace(original.offset(by: delta).kept(in: area))
     case .resizeAnnotation(let original, let handle, _, let offset)?:
       let target = CGPoint(x: point.x + offset.dx, y: point.y + offset.dy)
       replace(
         original.resized(
-          handle, to: target, constrained: constrained, fromCenter: modifiers.contains(.option)))
+          handle, to: target, constrained: constrained, fromCenter: modifiers.contains(.option),
+          within: area))
     default:
       break
     }

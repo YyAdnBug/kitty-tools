@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.12.1",
+    "date": "2026-12-28",
+    "summary": "修了截图时标注伸到选框外面的问题，和启动台的一批小毛病：滚轮翻页、⌘← ⌘→、更新后位置丢失。",
+    "summaryEn": "Fixes annotations spilling outside the selection when taking a screenshot, plus a batch of Launchpad issues: mouse wheel paging, ⌘← and ⌘→, and apps losing their place after an update.",
+    "changes": [
+      { "type": "fix", "scope": "截图", "text": "截图时标注不再伸到选框外面：画到框边就停住，看到的和拷贝出来的一样；把选区拖小再拖大，原来的标注还在", "textEn": "Annotations no longer spill outside the selection. Shapes stop at its edge, so what you see matches what you copy, and shrinking then enlarging the selection keeps your existing annotations" },
+      { "type": "fix", "scope": "启动台", "text": "高分辨率滚轮的鼠标、开着平滑滚动的鼠标，拨一格就翻一页，不再挪一下又弹回去；横向滚轮和按住 ⇧ 拨滚轮的翻页方向改成和上下拨一致", "textEn": "Mice with high-resolution wheels or smooth scrolling now turn a page with one notch instead of nudging it and springing back. Horizontal wheels and ⇧-scrolling now page in the same direction as vertical scrolling" },
+      { "type": "fix", "scope": "启动台", "text": "⌘← / ⌘→ 能跳到第一页和最后一页了；大写锁定开着时 ⌘W 也能收起", "textEn": "⌘← and ⌘→ now jump to the first and last page, and ⌘W closes Launchpad even when Caps Lock is on" },
+      { "type": "fix", "scope": "启动台", "text": "App 更新后内部标识变了，也留在原来的位置和文件夹里，不再跑到最后一页", "textEn": "Apps whose internal identifier changes in an update keep their place and folder instead of moving to the last page" },
+      { "type": "fix", "scope": "启动台", "text": "「应用程序」文件夹里的替身也会列出来，启动器里也搜得到；不是真 App 的「.app」文件夹不再出现", "textEn": "Aliases in the Applications folder now appear, and you can find them in the launcher too. Folders that end in .app but aren’t apps no longer show up" },
+      { "type": "fix", "scope": "启动台", "text": "从文件夹里拖出来的 App，可以直接放进另一个文件夹，或叠到别的 App 上建新文件夹", "textEn": "Apps dragged out of a folder can go straight into another folder or onto another app to make a new one" },
+      { "type": "fix", "scope": "启动台", "text": "删除 App 时启动台先收起了，也会告诉你已移到废纸篓；锁屏时捏触控板不再打开启动台", "textEn": "You’re now told when an app has moved to the Trash even if Launchpad closed first, and pinching the trackpad on the lock screen no longer opens Launchpad" }
+    ]
+  },
+  {
     "version": "0.12.0",
     "date": "2026-12-28",
     "summary": "新插件「窗口布局」：按 ⌃⌥ 一套快捷键把当前窗口摆到半屏、四个角、三分之一或另一块屏。程序坞预览加了窗口切换器：按 ⌥Tab 一次看到所有窗口的缩略图，也能换掉系统的 ⌘Tab。截图能上传到 S3 兼容存储或 WebDAV 并拷贝链接，还能在图上直接选字；录屏能叠加圆形的摄像头小窗；转文字加了按住说话（macOS 26 起）；刘海岛能暂存文件。启动台能放进程序坞；启动器搜得到开着的窗口，搜到的文件能直接拖出去；翻译服务能加阿里云翻译；访达右键能一键吸附到网格并整理图标。菜单栏收纳的设置页换成三排拖动，在 macOS 15、26、27 上修了一大轮；平滑滚动支持罗技 MX Master 这类高分辨率滚轮。设置窗切页更快，片段挪进了插件。「抢先体验」改成测试版，一天可能有好几版。",

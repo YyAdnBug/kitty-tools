@@ -50,7 +50,6 @@ final class LaunchpadModel {
       page = wasSearching && !nowSearching ? min(pageBeforeSearch ?? 0, pageCount - 1) : 0
       pageOffset = 0
       pager.reset()
-      scroll = 0
       searchCache = nil
       // 搜索期间扫完的新目录压着没并进布局：清空搜索时接上（G14）
       if wasSearching, !nowSearching { onSettled() }
@@ -139,8 +138,7 @@ final class LaunchpadModel {
 
   /// 正在拖时总控送来的布局（导入、恢复默认、撤销、改行列数）：松手再换（G26），见 replaceWhenIdle
   @ObservationIgnored private var heldLayout: LaunchpadLayout?
-  @ObservationIgnored private var scroll: CGFloat = 0
-  @ObservationIgnored private var scrollTask: Task<Void, Never>?
+  @ObservationIgnored private var smoothWheel = LaunchpadWheel()
   @ObservationIgnored private var pager = LaunchpadPager()
   @ObservationIgnored private var folderPager = LaunchpadPager()
   @ObservationIgnored private var searchCache:
@@ -512,7 +510,6 @@ final class LaunchpadModel {
       backgroundTravel = 0
       liftEnds = fingersOnTrackpad() > 0
       if folder { folderPager.reset() } else { pager.reset() }
-      scrollTask?.cancel()
     }
     let delta = translation.width - (backgroundTravel ?? 0)
     backgroundTravel = translation.width
@@ -1089,8 +1086,8 @@ final class LaunchpadModel {
     else { return (nil, nil) }
     let removed = currentTiles.filter { $0.id != drag.tileID }
     let gap = min(max(drag.targetIndex ?? removed.count, 0), removed.count)
-    // 只有拖的是 App 才能合成（G11：拖文件夹停在别的图标上照常挪）
-    let canCombine = drag.appID != nil && drag.sourceFolder == nil
+    // 只有拖的是 App 才能合成（G11：拖文件夹停在别的图标上照常挪）；从文件夹里拖出来的也行（对标 2026-12-28）
+    let canCombine = drag.appID != nil
     let zone = Self.zone(of: location, cell: cell, in: frame, metrics: metrics, center: canCombine)
     let result = Self.dropTarget(cell: cell, zone: zone, gap: gap, count: removed.count)
     return (result.target, result.combine.flatMap { removed[safe: $0]?.id })
@@ -1187,7 +1184,7 @@ final class LaunchpadModel {
       if targetTile.app != nil {
         commit(
           base.folding(
-            drag.tileID, onto: combine, name: folderNameFor(drag.tileID, target: targetTile),
+            drag.tileID, onto: combine, name: folderNameFor(app(id: appID), target: targetTile),
             capacity: capacity))
         land(tile, from: ghost, to: into, shrink: true)
         return
@@ -1345,8 +1342,7 @@ final class LaunchpadModel {
   }
 
   /// 建文件夹时的名字：两个 App 的分类（SPEC R4；第一个没分类时用目标那个的，F32）
-  private func folderNameFor(_ tileID: String, target: LaunchpadTile?) -> String {
-    let source = layout.tiles.first { $0.id == tileID }?.app.flatMap { app($0) }
+  private func folderNameFor(_ source: LaunchpadProjectApp?, target: LaunchpadTile?) -> String {
     let targetApp = target?.app.flatMap { app($0) }
     guard let first = source ?? targetApp else { return LaunchpadLayout.untitledFolder }
     return folderName(first, targetApp ?? first)
@@ -1407,22 +1403,25 @@ final class LaunchpadModel {
   func scroll(
     deltaX: CGFloat, deltaY: CGFloat, precise: Bool, phase: NSEvent.Phase,
     momentum: NSEvent.Phase, time: TimeInterval = ProcessInfo.processInfo.systemUptime,
-    inverted: Bool = false
+    inverted: Bool = false, shift: Bool = false
   ) {
     guard drag == nil else { return }
     // `scrollingDeltaY` 已经按系统「自然滚动」翻好了；`inverted` 只留作事件口径，不再翻一次（F44）
-    // 触控板横向为主时按横向，鼠标滚轮按纵向
-    var primary = abs(deltaX) >= abs(deltaY) ? deltaX : -deltaY
-    // 只反上下拨的鼠标滚轮：一格一格的、高分辨率滚轮连续的都不带阶段；触控板、妙控鼠标带阶段，照手指走。
-    // 横着的滚轮、按着 ⇧ 拨的本来就是左右，也照旧
-    if reversesWheel, phase.isEmpty, momentum.isEmpty, abs(deltaY) > abs(deltaX) {
-      primary = -primary
-    }
+    let horizontal = abs(deltaX) >= abs(deltaY)
+    // 滚轮（没有阶段）：往下、往右拨 = 下一页，横竖同一个口径。
     // #93：ScrollTap 已按「鼠标上下反向」换过方向。一次只改一页的目标，不拆成像素事件，
     // 也不等上一段动画结束。触控板和惯性事件仍走下面的跟手逻辑。
-    if !precise, phase.isEmpty, momentum.isEmpty {
-      guard abs(primary) >= 0.5 else { return }
-      let step = primary > 0 ? 1 : -1
+    if phase.isEmpty, momentum.isEmpty {
+      var delta = horizontal ? deltaX : deltaY
+      // 「滚轮翻页方向」选了相反：只反上下那个滚轮，按着 ⇧ 拨的还是它（系统换到了横着那一轴）；横着的滚轮照旧往右 = 下一页
+      if reversesWheel, !horizontal || shift { delta = -delta }
+      let step: Int
+      if precise {
+        step = smoothWheel.feed(delta, time: time)
+      } else {
+        step = abs(delta) < 0.5 ? 0 : (delta < 0 ? 1 : -1)
+      }
+      guard step != 0 else { return }
       if openFolderID != nil {
         guard folderPageCount > 1 else { return }
         goToFolderPage(folderPage + step, wheel: true)
@@ -1431,36 +1430,25 @@ final class LaunchpadModel {
       }
       return
     }
+    // 触控板横向为主时按横向，不然按纵向
+    let primary = horizontal ? deltaX : -deltaY
     if openFolderID != nil {
       scrollFolder(primary: primary, phase: phase, momentum: momentum, time: time)
       return
     }
     guard !displayPages.isEmpty, pageCount > 1 else { return }
-    if phase == .began {
-      scroll = 0
-      pager.reset()
-      scrollTask?.cancel()
-    }
+    if phase == .began { pager.reset() }
     // 惯性阶段不再跟手（松手那次已经决定了），只让它自然停
     if momentum != [] { return }
     if phase == .ended || phase == .cancelled {
       finishScroll(time: time)
       return
     }
-    scroll += primary
     let offset = pager.feed(
       delta: primary, time: time, pageWidth: metrics.size.width,
       canBack: page > 0, canForward: page < pageCount - 1)
     withAnimation(Style.Motion.instant.animation()) {
       pageOffset = Style.reduceMotion ? 0 : offset
-    }
-    if phase == [] {
-      scrollTask?.cancel()
-      scrollTask = Task { [weak self] in
-        try? await Task.sleep(for: .milliseconds(180))
-        guard !Task.isCancelled else { return }
-        self?.finishScroll(time: ProcessInfo.processInfo.systemUptime)
-      }
     }
   }
 
@@ -1469,10 +1457,7 @@ final class LaunchpadModel {
     time: TimeInterval
   ) {
     guard folderPageCount > 1 else { return }
-    if phase == .began {
-      folderPager.reset()
-      scrollTask?.cancel()
-    }
+    if phase == .began { folderPager.reset() }
     if momentum != [] { return }
     if phase == .ended || phase == .cancelled {
       finishFolderScroll(time: time)
@@ -1484,17 +1469,6 @@ final class LaunchpadModel {
       canBack: folderPage > 0, canForward: folderPage < folderPageCount - 1)
     withAnimation(Style.Motion.instant.animation()) {
       folderPageOffset = Style.reduceMotion ? 0 : offset
-    }
-    // 没有阶段的精确滚动（自由滚轮、别的平滑滚动工具）没有「松手」：同主网格，停下 180 ms 就收尾，不然卡在半页（对标排查 misc-A1）
-    if phase == [] {
-      scrollTask?.cancel()
-      scrollTask = Task { [weak self] in
-        try? await Task.sleep(for: .milliseconds(180))
-        guard !Task.isCancelled, let self else { return }
-        // 这期间文件夹关了、只剩一页了：没有页可翻
-        guard openFolderID != nil, folderPageCount > 1 else { return folderPager.reset() }
-        finishFolderScroll(time: ProcessInfo.processInfo.systemUptime)
-      }
     }
   }
 
@@ -1514,7 +1488,6 @@ final class LaunchpadModel {
       canBack: page > 0, canForward: page < pageCount - 1, pageWidth: metrics.size.width,
       time: time)
     turn(step, velocity: velocity)
-    scroll = 0
   }
 
   /// 翻 `direction` 页（0 = 弹回这一页）；`velocity` 是松手时手指的速度（点 / 秒，和 pageOffset 同向），滚轮、键盘给 0

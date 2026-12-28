@@ -60,7 +60,7 @@ extension SelectionView: ImageAnalysisOverlayViewDelegate {
   }
 
   private func attachText(_ analysis: ImageAnalysis) {
-    guard let selection, let annotationCanvas else { return }
+    guard let selection else { return }
     let layer = ImageAnalysisOverlayView()
     // 和裁出来认字的那张像素对齐（pixelRect 取整到像素）
     layer.frame = pixelAligned(selection)
@@ -70,7 +70,7 @@ extension SelectionView: ImageAnalysisOverlayViewDelegate {
     layer.analysis = analysis
     layer.selectableItemsHighlighted = true  // 认出的字标出来
     // 在标注上面（字标在最上头）、选区描边和提示下面；不接事件的那几层（Canvas）不挡它
-    addSubview(layer, positioned: .above, relativeTo: annotationCanvas)
+    addSubview(layer, positioned: .above, relativeTo: annotationClip)
     textLayer = layer
     refresh()
     refreshCursor()

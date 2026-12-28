@@ -719,11 +719,13 @@ final class Launchpad {
         return
       }
       self.catalog.removeAll { $0.id == app.id }
-      guard let model = self.model else { return }
-      let updated = model.layout.removing(app.id, capacity: Self.capacity)
-      self.save(updated)
-      model.adopt(catalog: self.catalog)
-      model.replace(layout: updated)
+      // 等的这会儿启动台可能已经收起了（模型放掉了）：布局下次打开时照目录合，结果照样要说
+      if let model = self.model {
+        let updated = model.layout.removing(app.id, capacity: Self.capacity)
+        self.save(updated)
+        model.adopt(catalog: self.catalog)
+        model.replace(layout: updated)
+      }
       self.island?.show("已移到废纸篓", detail: "\(app.name)", symbol: "trash")
     }
   }
