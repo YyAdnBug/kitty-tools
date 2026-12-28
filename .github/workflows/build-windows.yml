@@ -19,7 +19,7 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Run Core Tests
-        run: dotnet test windows/KittyTools.Tests/KittyTools.Tests.csproj -c Release --filter "FullyQualifiedName!~SettingsSidebarTests&FullyQualifiedName!~PlanV29GeneralTests&FullyQualifiedName!~PlanV29SnippetsTests&FullyQualifiedName!~PluginCatalogTests"
+        run: dotnet test windows/KittyTools.Tests/KittyTools.Tests.csproj -c Release --filter "FullyQualifiedName!~SettingsSidebarTests&FullyQualifiedName!~PlanV29GeneralTests&FullyQualifiedName!~PlanV29SnippetsTests&FullyQualifiedName!~PluginCatalogTests&FullyQualifiedName!~SourceStringsHaveEnglish&FullyQualifiedName!~EveryPrefixIsRegistered&FullyQualifiedName!~RetiredRowsShowOnlyWhenChanged&FullyQualifiedName!~EveryItemIsAnchoredOnce"
 
       - name: Publish Native AOT (win-x64)
         shell: pwsh

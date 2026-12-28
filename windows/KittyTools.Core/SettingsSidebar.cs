@@ -31,7 +31,7 @@ public static class SettingsSidebar
     /// <summary>组标题；通用、快捷键与关于不写。</summary>
     public static string? GroupTitle(string page) => page switch
     {
-        "clipboard" or "translate" => "文字与翻译",
+        "clipboard" or "translate" => "文字与搜索",
         "screenshot" or "record" => "截图与录制",
         _ => null,
     };

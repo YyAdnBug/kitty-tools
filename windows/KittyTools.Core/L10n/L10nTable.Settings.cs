@@ -11,6 +11,10 @@ public static partial class L10nTable
     public static (string Key, string En)[] Settings() =>
     [
         // 设置窗：通用（高级、备份与导出导入、同步、移除）
+        ("关闭动态效果", "Reduce motion"),
+        ("关闭截图飞向角落、晾衣绳飞入及面板的动画效果；系统关闭动画效果时也会自动生效。", "Turns off screenshot corner fly-in, clothesline fly-in, and panel animations; also takes effect automatically when animation effects are off in Windows."),
+        ("剪贴板和翻译浮窗都这样；关闭动态效果时不弹。", "Applies to the Clipboard and translation panel; it doesn’t bounce when Reduce motion is on."),
+        ("不显示缩略图，无飞入动画，照样进历史", "No thumbnail and no fly-in animation; it still goes into history"),
         ("没开：选一个文件夹或连一个服务器", "Off: choose a folder or connect to a server"),
         ("剪贴板、启动器和翻译浮窗都这样；系统关了动画效果时不弹。", "Applies to the Clipboard, Launcher, and translation panel; it doesn’t bounce when animation effects are off in Windows."),
         ("在资源管理器中显示数据目录", "Show the data folder in File Explorer"),
