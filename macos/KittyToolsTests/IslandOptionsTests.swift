@@ -448,6 +448,54 @@ import Testing
         [Self.menu, elsewhere, filled], screen: Self.screen, top: 38, front: 99))
   }
 
+  /// issue #120：从窗口列表原样到判定。数是报告人的：1512 × 982 的刘海屏，安全区 32，放大的窗口从 33 到屏幕底，
+  /// 简体中文系统上程序坞那扇窗口的名字是「程序坞」
+  @Test func dockIsKnownByProcessNotName() {
+    let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    func raw(_ frame: CGRect, layer: Int = 0, pid: pid_t = 99, name: String? = "Kettu")
+      -> [String: Any]
+    {
+      var info: [String: Any] = [
+        kCGWindowBounds as String: frame.dictionaryRepresentation,
+        kCGWindowLayer as String: layer, kCGWindowOwnerPID as String: pid,
+      ]
+      info[kCGWindowOwnerName as String] = name
+      return info
+    }
+    func isFull(_ windows: [[String: Any]], dock: Set<pid_t> = [500]) -> Bool {
+      let menu = raw(
+        CGRect(x: 0, y: 0, width: 1512, height: 33), layer: 24, pid: 400, name: "Window Server")
+      return IslandFullScreen.isFullScreen(
+        info: [menu] + windows, dock: dock, screen: screen, top: 32, front: 99)
+    }
+    let filled = raw(CGRect(x: 0, y: 33, width: 1512, height: 949))
+    // 程序坞在屏上：叫什么名字、有没有名字都认得，放大到底的不算全屏；它在别的屏上也一样
+    for name in ["程序坞", "Dock", nil] {
+      #expect(!isFull([raw(screen, layer: 20, pid: 500, name: name), filled]), "\(name ?? "nil")")
+    }
+    let elsewhere = CGRect(x: 1512, y: 0, width: 2560, height: 1440)
+    #expect(!isFull([raw(elsewhere, layer: 20, pid: 500, name: "程序坞"), filled]))
+    // 真全屏：程序坞不在屏上
+    #expect(isFull([filled]))
+    // 名字一样、不是它的进程；是它的进程、不是程序坞那一层（墙纸这类）：都不当成程序坞在
+    #expect(isFull([raw(screen, layer: 20, pid: 7, name: "Dock"), filled]))
+    #expect(isFull([raw(screen, layer: -2_147_483_624, pid: 500, name: "程序坞"), filled]))
+    // 程序坞重新打开、换了进程号：按新的认
+    let reopened = raw(screen, layer: 20, pid: 501, name: "程序坞")
+    #expect(!isFull([reopened, filled], dock: [501]))
+    // 问不到程序坞的进程（正在重新打开）：不算全屏
+    #expect(!isFull([filled], dock: []))
+    // 左右分屏全屏照样算；程序坞在的时候（两扇各半铺在桌面上）不算
+    let halves = [
+      raw(CGRect(x: 0, y: 33, width: 750, height: 949)),
+      raw(CGRect(x: 762, y: 33, width: 750, height: 949), pid: 7),
+    ]
+    #expect(isFull(halves))
+    #expect(!isFull([raw(screen, layer: 20, pid: 500, name: "程序坞")] + halves))
+    // 离屏幕底还有一截的普通窗口：不算
+    #expect(!isFull([raw(CGRect(x: 0, y: 33, width: 1512, height: 900))]))
+  }
+
   @Test func pinnedReminderNeverHidesInFullScreen() {
     let notch = CGRect(x: 0, y: 0, width: 1710, height: 1112)
     let external = CGRect(x: 1710, y: 0, width: 2560, height: 1440)

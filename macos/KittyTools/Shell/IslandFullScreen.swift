@@ -7,10 +7,14 @@
 // 系统的展示选项（currentSystemPresentationOptions）只管本 App，也认不了。
 // 两个 App 分屏全屏（Split View）时没有哪扇窗口和屏一样宽：几扇顶天立地的横着拼起来铺满就算（2026-12-25 对标排查；
 // ponytail: 分屏的窗口位置按常理推的，没在真机上量过，中间那条黑缝放宽到 splitGap）。
+// 程序坞那扇窗口按 com.apple.dock 此刻的进程号认，不看名字（issue #120）：窗口列表里的名字跟系统语言走，简体中文是「程序坞」、
+// 阿拉伯语、希伯来语也不是「Dock」，原来按名字认就漏了，放大到底的窗口被当成全屏、点刘海没反应。
 // 程序坞那扇窗口在别的屏上时认不了——这块屏上铺满的窗口和全屏一个样子——一律不算全屏（评审）；只有一块屏、或者全屏的
 // 正是程序坞所在的那块时认得出。
-// ponytail: 程序坞设成「自动隐藏」时，放大到屏幕底的窗口（和左右各半、拼满整屏的两扇）可能也被当成全屏（自动隐藏时程序坞那扇窗口还在不在没实测）；
-// 程序坞在别的屏上时这一项等于不起作用。要准就用辅助功能读前台窗口的 AXFullScreen（要授权）。
+// ponytail: 程序坞设成「自动隐藏」、这会儿藏着时，它那扇窗口不在屏上的列表里（issue #120 报告人的采样），放大到屏幕底的窗口（和左右
+// 各半、拼满整屏的两扇）和全屏分不出来，照旧算全屏；程序坞在别的屏上时这一项等于不起作用。Apple 没有公开接口认别的 App 全屏没有；
+// 要准得问窗口服务器这块屏此刻的桌面是哪一种（私有的 CGSCopyManagedDisplaySpaces，只读、不要授权，加之前要用户点头），
+// 或者用辅助功能读前台窗口的 AXFullScreen（要授权）。
 // 另一件也读同一份窗口列表：岛的窗口这会儿到底在不在当前桌面上（isOnScreen，issue #55，用法见 Island+Notch 的 verifyOnScreen）、
 // 窗口服务器把它摆在哪（serverFrame，issue #84，用法见 Island+Notch 的 settleAfterScreenChange）。
 
@@ -56,7 +60,25 @@ enum IslandFullScreen {
     return right >= screen.maxX - 1
   }
 
-  /// 现在这块屏上前台是不是全屏（读一次窗口列表，主线程，约 1 ms）
+  /// 同上，从窗口列表原样（CGWindowListCopyWindowInfo 的结果）开始（纯函数，issue #120）。dock：程序坞此刻的进程号；一个都没有
+  /// （正在重新打开）时没法认，不算全屏
+  static func isFullScreen(
+    info: [[String: Any]], dock: Set<pid_t>, screen: CGRect, top: CGFloat, front: pid_t
+  ) -> Bool {
+    guard !dock.isEmpty else { return false }
+    let windows = info.compactMap { window -> Window? in
+      guard let bounds = window[kCGWindowBounds as String] as? NSDictionary,
+        let rect = CGRect(dictionaryRepresentation: bounds),
+        let pid = window[kCGWindowOwnerPID as String] as? pid_t
+      else { return nil }
+      return Window(
+        pid: pid, layer: window[kCGWindowLayer as String] as? Int ?? 0, frame: rect,
+        isDock: dock.contains(pid))
+    }
+    return isFullScreen(windows, screen: screen, top: top, front: front)
+  }
+
+  /// 现在这块屏上前台是不是全屏（读一次窗口列表，主线程，约 1 ms）。程序坞的进程号每次现查：它重新打开就换了
   static func isFullScreen(on screen: NSScreen) -> Bool {
     guard let front = NSWorkspace.shared.frontmostApplication?.processIdentifier,
       let main = NSScreen.screens.first,
@@ -66,17 +88,10 @@ enum IslandFullScreen {
     let frame = CGRect(
       x: screen.frame.minX, y: main.frame.maxY - screen.frame.maxY, width: screen.frame.width,
       height: screen.frame.height)
-    let windows = list.compactMap { info -> Window? in
-      guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-        let rect = CGRect(dictionaryRepresentation: bounds),
-        let pid = info[kCGWindowOwnerPID as String] as? pid_t
-      else { return nil }
-      return Window(
-        pid: pid, layer: info[kCGWindowLayer as String] as? Int ?? 0, frame: rect,
-        isDock: info[kCGWindowOwnerName as String] as? String == "Dock")
-    }
+    let dock = NSRunningApplication.runningApplications(withBundleIdentifier: DockWatcher.bundleID)
     return isFullScreen(
-      windows, screen: frame, top: max(screen.safeAreaInsets.top, 24), front: front)
+      info: list, dock: Set(dock.map(\.processIdentifier)), screen: frame,
+      top: max(screen.safeAreaInsets.top, 24), front: front)
   }
 
   /// 窗口服务器说这扇窗口在不在当前桌面的在屏列表里（主线程，一次约 0.7 ms）；问不到是 nil。窗口自己的
