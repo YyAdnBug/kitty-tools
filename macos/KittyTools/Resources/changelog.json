@@ -2,8 +2,8 @@
   {
     "version": "0.12.1",
     "date": "2026-12-28",
-    "summary": "启动台能留空位、能单独选滚轮翻页方向，还修了一批小毛病；截图标注不再伸到选框外面；书签读不到、菜单栏图标收不起来时说清原因。",
-    "summaryEn": "Launchpad can keep empty spaces and page the other way with the mouse wheel, plus a batch of fixes. Screenshot annotations stay inside the selection, and Kitty Tools now explains why bookmarks can’t be read or menu bar icons won’t hide.",
+    "summary": "启动台能留空位、能单独选滚轮翻页方向，还修了一批小毛病；切换窗口能跳到别的桌面；截图标注不再伸到选框外面；书签读不到、菜单栏图标收不起来时说清原因。",
+    "summaryEn": "Launchpad can keep empty spaces and page the other way with the mouse wheel, plus a batch of fixes. Switching windows now takes you to other desktops, screenshot annotations stay inside the selection, and Kitty Tools explains why bookmarks can’t be read or menu bar icons won’t hide.",
     "changes": [
       { "type": "feat", "scope": "启动台", "text": "设置 › 启动台 多了「允许留空位」（默认关）：打开后图标拖到哪一格就留在哪一格，中间可以空着，别的图标不会往前补", "textEn": "Settings › Launchpad has a new “Allow Empty Spaces” switch (off by default): icons stay in the cell you drop them in, and the others no longer move up to fill the gap" },
       { "type": "feat", "scope": "启动台", "text": "设置 › 启动台 能单独选「滚轮翻页方向」：和别的 App 一样，或者相反；只管鼠标滚轮，触控板和别的 App 都不变", "textEn": "Settings › Launchpad adds Scroll Wheel Paging Direction: same as other apps, or the opposite. It only affects the mouse wheel in Launchpad; the trackpad and other apps stay the same" },
@@ -16,7 +16,8 @@
       { "type": "fix", "scope": "启动台", "text": "删除 App 时启动台先收起了，也会告诉你已移到废纸篓；锁屏时捏触控板不再打开启动台", "textEn": "You’re now told when an app has moved to the Trash even if Launchpad closed first, and pinching the trackpad on the lock screen no longer opens Launchpad" },
       { "type": "fix", "scope": "菜单栏收纳", "text": "系统不让收起图标时说清原因，设置页上能直接点「改用系统开关」", "textEn": "When macOS won’t let icons be hidden, Settings now explains why and offers a Use System Switch button" },
       { "type": "fix", "scope": "启动台", "text": "把一页里的最后一个图标拖到另一页，松手后不再跳到别的页", "textEn": "Dragging the last icon off a page no longer jumps to a different page" },
-      { "type": "fix", "scope": "启动器", "text": "系统没允许读取 Chrome、Edge、Brave 或 Firefox 的书签时直接说出来，写明去系统设置哪里打开，旁边有「去授权」；不再说成「没找到书签文件」", "textEn": "When macOS blocks access to Chrome, Edge, Brave, or Firefox bookmarks, Settings now says so, shows where to allow it, and offers a Grant Access button, instead of saying no bookmarks file was found" }
+      { "type": "fix", "scope": "启动器", "text": "系统没允许读取 Chrome、Edge、Brave 或 Firefox 的书签时直接说出来，写明去系统设置哪里打开，旁边有「去授权」；不再说成「没找到书签文件」", "textEn": "When macOS blocks access to Chrome, Edge, Brave, or Firefox bookmarks, Settings now says so, shows where to allow it, and offers a Grant Access button, instead of saying no bookmarks file was found" },
+      { "type": "fix", "scope": "程序坞预览", "text": "切换窗口时，选中的窗口在别的桌面也会跟着切过去；那个 App 在当前桌面也有窗口，或者本来就在前台时也一样", "textEn": "Switching to a window on another desktop now takes you there, even when that app also has a window on the current desktop or is already in front" }
     ]
   },
   {

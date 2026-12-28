@@ -423,6 +423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         actions: [.settings(for: .accessibility)])
       Permissions.requestAccessibility()
     }
+    WindowFollow.island = island
     builtWindowSwitcher = switcher
     switcher.start()
     return switcher
