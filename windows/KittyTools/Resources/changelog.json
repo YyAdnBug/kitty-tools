@@ -1,6 +1,35 @@
 {
   "entries": [
     {
+      "version": "0.7.2",
+      "date": "2026-12-28",
+      "summary": "翻译多了两样：「增量翻译」点亮后，再划词、复制或截图翻译，新的一段接在后面，只翻新加的；AI 翻译服务能填「附加请求参数」，比如 temperature。译文出得快时，结果卡也会一直跟到最后一行。",
+      "summaryEn": "Two additions to Translate. Turn on Keep Adding Text, and whatever you select, copy, or capture next is added below, with only the new part translated. AI translation services also take Extra Request Parameters such as temperature. And when a translation comes in quickly, the result card now follows it to the last line.",
+      "items": [
+        {
+          "type": "feat",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "翻译浮窗多了「增量翻译」：点亮后，再划词、复制或截图翻译，新的一段接在原文后面，只翻新加的，译文也接在后面；按 Esc 关掉浮窗就结束",
+          "textEn": "The Translate panel has a new Keep Adding Text button: while it’s on, text you select, copy, or capture next is added after what’s already there, and only the new part is translated and added below. Closing the panel with Esc ends it"
+        },
+        {
+          "type": "feat",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "AI 翻译服务能填「附加请求参数」，比如 temperature：写一段 JSON，翻译和「测试连接」都会带上，写错了当场告诉你错在哪",
+          "textEn": "AI translation services now take Extra Request Parameters such as temperature: write a bit of JSON and it’s sent with every translation and with Test Connection, with mistakes pointed out as you type"
+        },
+        {
+          "type": "fix",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "译文出得快时，结果卡会一直跟到最后一行，「只翻了前一部分」的说明也不会停在外面看不见",
+          "textEn": "When a translation comes in quickly, the result card now follows it to the last line, and the note about a partial translation is no longer left out of view"
+        }
+      ]
+    },
+    {
       "version": "0.7.1",
       "date": "2026-12-28",
       "summary": "修好设置里点开「高级…」以后像卡死了一样的问题：表单照常显示，但点哪都没反应，后面的页面也点不动，只能退出重开。第一次打开时的欢迎引导也是同样的毛病，一起修好了。",
