@@ -36,12 +36,16 @@ enum Prefs {
   static let launcherBrowserBookmarks = "launcherBrowserBookmarks"
   /// 书签开着的浏览器里，哪些也搜浏览历史（同上，默认都关；书签开关关着的不算，体检 D8）
   static let launcherBrowserHistory = "launcherBrowserHistory"
-  /// 书签默认只开 Chrome（Chromium 系的书签不要额外授权，网址是启动器里用得最多的）；Safari 要完全磁盘访问权限，默认关。
+  /// 书签默认只开 Chrome（网址是启动器里用得最多的；macOS 27 之前 Chromium 系的书签不要授权，27 起要，见 Browsers）；
+  /// Safari 要完全磁盘访问权限，默认关。
   /// 新装时再加上系统默认浏览器那一家（seedNewInstall，产品体检 C2），注册的默认值不动
   static let defaultBookmarkIDs = "chrome"
-  /// 启动器里提示过一次「允许读取 Safari 书签」了（产品体检 C2：书签开着 Safari、没给完全磁盘访问权限时，搜索结果的第 2 行；
-  /// 露过一次就不再出）。这台电脑自己的状态，不注册默认值（不跟着导出、同步走）
-  static let launcherSafariAccessHinted = "launcherSafariAccessHinted"
+  /// 启动器里提示过一次「允许读取 X 书签」了（产品体检 C2：书签开着、系统不让读时，搜索结果的第 2 行；露过一次就不再出）。
+  /// 按要去的那一项记：Safari（完全磁盘访问权限）一个，别家（文件与文件夹）合用一个。这台电脑自己的状态，
+  /// 不注册默认值（不跟着导出、同步走）
+  static func launcherAccessHinted(_ access: Permissions.Kind) -> String {
+    access == .fullDiskAccess ? "launcherSafariAccessHinted" : "launcherBrowserAccessHinted"
+  }
   /// 旧键（第 12 批前每家一个开关，id、键名、当时的默认值）：migrate 里搬到上面两个列表
   static let launcherBookmarksLegacy = [
     ("chrome", "launcherBookmarksChrome", true), ("edge", "launcherBookmarksEdge", false),
@@ -953,7 +957,7 @@ enum Prefs {
   /// - 剪贴板普通历史留 30 天（注册的 7 天是迁移期沿用的一周；「上周复制的那段找不到了」是剪贴板工具最常见的失望）；
   /// - 书签开 Chrome + 系统默认浏览器那一家（defaultBrowser：Browsers.all 里的 id；认不出、就是 Chrome 的不写）。Chrome 留着：
   ///   Arc 的 Bookmarks 常常是空的（Browsers.all 的 ponytail），只开它会什么都搜不到；这台先开同步、老 Mac 后加入时也不会把
-  ///   老 Mac 的 Chrome 书签关掉。Safari 要完全磁盘访问权限，没给时启动器里提示一次（LauncherModel.safariAccessItem）。
+  ///   老 Mac 的 Chrome 书签关掉。Safari 要完全磁盘访问权限，没给时启动器里提示一次（LauncherModel.accessItem）。
   ///   只在新装时问一次默认浏览器；
   /// - 截图翻译盖回原图（2026-12-16 拍板 1：#74 要的就是这个；注册的 false 不动，升级上来没拨过的照旧在浮窗里看）
   static func seedNewInstall(

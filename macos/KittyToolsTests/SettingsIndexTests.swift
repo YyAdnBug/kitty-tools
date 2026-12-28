@@ -91,6 +91,9 @@ struct SettingsIndexTests {
     #expect(hits("按键映射").first == .hotkeysMouse)
     #expect(hits("鼠标侧键").first == .hotkeysMouse)
     #expect(hits("侧键映射").first == .hotkeysMouse)
+    // 2026-12-28 用户：只开着 Chrome 时书签读不到，不知道去哪打开「磁盘权限」
+    #expect(hits("没找到书签").first == .launcherBrowsers)
+    #expect(hits("磁盘权限").contains(.launcherBrowsers))
     // #107：资料在外接盘上，open / find 搜不到（用户说的是「外接盘」「/Volumes」「自定义目录」）
     #expect(hits("外接盘").first == .launcherFileFolders)
     #expect(hits("/Volumes").first == .launcherFileFolders)

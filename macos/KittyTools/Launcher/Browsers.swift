@@ -3,6 +3,9 @@
 // 设置 › 启动器「浏览器书签与历史」只列装了的（表的顺序 = 常用程度），启动器也只读装了且开着的——卸载后留下的数据不算。
 // 三种格式：Chromium 系（书签 JSON、History / Favicons 库，多配置）、Safari（~/Library/Safari 的 Bookmarks.plist、
 // History.db，受「完全磁盘访问权限」保护）、Firefox（每个配置一个 places.sqlite）。
+// macOS 27 起 Chrome、Edge、Brave、Firefox 的数据目录也默认不让别的 App 读，不弹框、错误同样是 EPERM（2026-12-28 用户反馈：
+// 只开着 Chrome 时设置里说「没找到书签文件」）；要在 文件与文件夹 里给 Kitty Tools 打开那一家。名单跟着系统的安全数据更新，
+// 所以不按浏览器写死，哪家读的时候被拒就说哪家。
 // 书签在 Bookmarks，浏览历史（和 Firefox 的书签，都是 SQLite 库）在 BrowserHistory，网站图标在 SiteIcons。
 
 import AppKit
@@ -18,6 +21,19 @@ enum Browsers {
     let format: Format
     /// 主目录下的数据目录
     let directory: String
+
+    /// 系统不让读它的数据时要的那一项：Safari 是完全磁盘访问权限，别家在「文件与文件夹」里一家一个开关（不用给完全磁盘访问权限）
+    var access: Permissions.Kind { format == .safari ? .fullDiskAccess : .filesAndFolders }
+
+    /// 那一项在系统设置里怎么走。27.3 起系统不再支持直接跳到「完全磁盘访问权限」（os27-A3），路径要写全；「文件与文件夹」里的
+    /// 开关写的是 App 的全名（Google Chrome），被拒过一次才列出来——看到这句话时已经被拒过了
+    var accessPath: LocalizedStringResource {
+      guard format != .safari else {
+        return "系统设置 › \(Permissions.privacyPane) › 完全磁盘访问权限，点 +，选中 Kitty Tools"
+      }
+      let app = Browsers.locate(self)?.deletingPathExtension().lastPathComponent ?? name
+      return "系统设置 › \(Permissions.privacyPane) › 文件与文件夹，展开 Kitty Tools，打开「\(app)」"
+    }
   }
 
   /// 顺序 = 设置里的顺序（按常用程度：Safari、Chrome、Edge、Arc、Brave、Firefox，其余在后）。
@@ -64,8 +80,10 @@ enum Browsers {
     /// 进程外还没读完（浏览历史、Firefox 书签）
     case reading
     case noFile
-    /// 读的时候被拒：Safari 没给完全磁盘访问权限
+    /// 系统不让读，要去系统设置里允许（哪一项看 Browser.access）
     case needsAccess
+    /// 文件夹、文件自己的权限位不让读，或者读坏了：系统设置里没有开关管它
+    case unreadable
     case read(Int)
   }
 
@@ -167,6 +185,19 @@ enum Browsers {
       .filter { FileManager.default.fileExists(atPath: $0.path) }
   }
 
+  /// `files` 一个都没找到时分清是真没有，还是系统不让列它的数据目录（那时也找不到，别说成「没找到」）。
+  /// 用带 URL 的列法：只有它在连 stat 都被拒时仍报「没权限」，按路径列的那个报「没有这个文件夹」（27.3 沙盒里实测）
+  static func missing(_ browser: Browser, in root: URL) -> Status {
+    let directory = browser.format == .firefox ? root.appending(path: "Profiles") : root
+    do {
+      _ = try FileManager.default.contentsOfDirectory(
+        at: directory, includingPropertiesForKeys: nil)
+      return .noFile
+    } catch {
+      return failure(error) ?? .unreadable
+    }
+  }
+
   /// 文件的修改时间（只 stat）：库变没变
   static func modified(_ file: URL) -> Date? {
     (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
@@ -199,16 +230,17 @@ enum Browsers {
     try? FileManager.default.removeItem(at: copy.deletingLastPathComponent())
   }
 
-  /// 读别人的文件失败的原因：没权限（完全磁盘访问被拒是 EPERM、权限位不够是 EACCES，Foundation 都报
-  /// fileReadNoPermission）→ needsAccess，没有文件 → noFile，别的（读到一半）→ nil。读本身不弹系统框：
-  /// 完全磁盘访问权限没有请求授权的 API，TCC 只拒绝（Safari 那一行在设置里给「去授权」）
+  /// 读别人的文件失败的原因：系统不让（EPERM）→ needsAccess，权限位不够（EACCES）→ unreadable——Foundation 两种都报
+  /// fileReadNoPermission，得看底下的 POSIX 错误：后一种让用户去系统设置里开什么都没用；没有文件 → noFile，
+  /// 别的（读到一半）→ nil。读本身不弹系统框，这几项也没有请求授权的 API，只能带去系统设置
   nonisolated static func failure(_ error: any Error) -> Status? {
     let error = error as NSError
     let posix = (error.userInfo[NSUnderlyingErrorKey] as? NSError).flatMap {
       $0.domain == NSPOSIXErrorDomain ? Int32($0.code) : nil
     }
+    if posix == EACCES { return .unreadable }
     if error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoPermissionError
-      || posix == EPERM || posix == EACCES
+      || posix == EPERM
     {
       return .needsAccess
     }
