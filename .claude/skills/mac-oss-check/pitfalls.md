@@ -752,3 +752,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 停掉一个定时器之前看它还管着什么：状态屏锁屏时停了自动结束，防睡眠也跟着没人放
 - 清「没有记录的文件」前先问库是不是空的：库丢了重建成空的，也是「全都没有记录」→ `ShotHistory.removeOrphans`
 - `Process` 的参数会把文件名拆成分解写法（合着的「한글」进了 zip 就散架），`tar -T` 的名单文件不会；名单里回车符也算换行
+
+**2026-12-28 自己踩的**
+
+- 自画的 SF 符号只放了中号：SwiftUI 按名字取时小号、大号什么都不画，26 起窗口工具栏给的是大号，按钮成了空圆 → `icons/build-icons.swift` 三档都出，`SymbolImageTests.drawsAtEveryScale`。`NSImage` 会退回中号，拿它验看不出来

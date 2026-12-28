@@ -17,7 +17,8 @@
       { "type": "fix", "scope": "菜单栏收纳", "text": "系统不让收起图标时说清原因，设置页上能直接点「改用系统开关」", "textEn": "When macOS won’t let icons be hidden, Settings now explains why and offers a Use System Switch button" },
       { "type": "fix", "scope": "启动台", "text": "把一页里的最后一个图标拖到另一页，松手后不再跳到别的页", "textEn": "Dragging the last icon off a page no longer jumps to a different page" },
       { "type": "fix", "scope": "启动器", "text": "系统没允许读取 Chrome、Edge、Brave 或 Firefox 的书签时直接说出来，写明去系统设置哪里打开，旁边有「去授权」；不再说成「没找到书签文件」", "textEn": "When macOS blocks access to Chrome, Edge, Brave, or Firefox bookmarks, Settings now says so, shows where to allow it, and offers a Grant Access button, instead of saying no bookmarks file was found" },
-      { "type": "fix", "scope": "程序坞预览", "text": "切换窗口时，选中的窗口在别的桌面也会跟着切过去；那个 App 在当前桌面也有窗口，或者本来就在前台时也一样", "textEn": "Switching to a window on another desktop now takes you there, even when that app also has a window on the current desktop or is already in front" }
+      { "type": "fix", "scope": "程序坞预览", "text": "切换窗口时，选中的窗口在别的桌面也会跟着切过去；那个 App 在当前桌面也有窗口，或者本来就在前台时也一样", "textEn": "Switching to a window on another desktop now takes you there, even when that app also has a window on the current desktop or is already in front" },
+      { "type": "fix", "scope": "便签", "text": "全部便签窗口右上角的「新建便签」按钮不再是空白的", "textEn": "The New Note button at the top right of the All Notes window is no longer blank" }
     ]
   },
   {

@@ -1,6 +1,6 @@
 // 功能图标的生成脚本（2026-10-30 拍板 D1）：icons/feature/kitty.*.svg 是 mac 和 Windows 共用的唯一来源，
 // 这里把每个图标里的填充、线条和虚线都描成面、合成一条路径，再出两边要的格式：
-//   mac      → macos/KittyTools/Resources/Assets.xcassets/FeatureIcons/<名字>.symbolset（自定义符号模板，只放 Regular-M）
+//   mac      → macos/KittyTools/Resources/Assets.xcassets/FeatureIcons/<名字>.symbolset（自定义符号模板，常规粗细的小、中、大三档）
 //   windows  → windows/KittyTools/Shell/FeatureIcons.cs（24 格坐标的路径数据）
 //   finder   → icons/finder/*.svg（访达右键菜单里的图标，2026-11-08；线宽照 SF Symbols 常规粗细画，比功能图标细）
 //              → macos/KittyToolsFinder/Assets.xcassets/FinderIcons/<名字>.symbolset（扩展自己的资源目录）
@@ -401,12 +401,34 @@ func pathData(_ path: CGPath, map: (CGPoint) -> CGPoint = { $0 }) -> String {
 }
 
 /// 自定义符号模板（Template v.3.0）：中号的基线在 1126、大写高 70.46；24 格放大 5 倍成 120 宽，
-/// 格子中心对着大写高的中线（同 SF Symbols 的垂直居中）。左右边距就是格子两边，所有图标一样宽
+/// 格子中心对着大写高的中线（同 SF Symbols 的垂直居中）。左右边距就是格子两边，所有图标一样宽。
+/// 小、中、大三档都要有：缺了的那档 SwiftUI 的 Image("kitty.…") 什么都不画（AppKit 会退回中号），
+/// macOS 26 起窗口工具栏给的就是大号（2026-12-28，全部便签窗口的「新建便签」是空的）。比例照系统的实心符号量的
 func symbolTemplate(_ path: CGPath, source: String = "icons/feature/", target: String = "mac") -> String {
   let left = 1440.0
-  let data = pathData(path) { CGPoint(x: $0.x * 5, y: $0.y * 5 - 95.23) }
+  let scales: [(name: String, factor: CGFloat, baseline: CGFloat)] = [
+    ("S", 0.79, 696), ("M", 1, 1126), ("L", 1.28, 1556),
+  ]
   let guide = "style=\"fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;\" x1=\"263\" x2=\"3036\""
-  let margin = "style=\"fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;\" y1=\"1030.79\" y2=\"1150.12\""
+  let margins = scales.map { scale in
+    let style = "style=\"fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;\""
+    let (top, bottom) = (format(scale.baseline - 95.21), format(scale.baseline + 24.12))
+    let right = format(left + 120 * scale.factor)
+    return """
+        <line id="left-margin-Regular-\(scale.name)" \(style) y1="\(top)" y2="\(bottom)" x1="\(format(left))" x2="\(format(left))"/>
+        <line id="right-margin-Regular-\(scale.name)" \(style) y1="\(top)" y2="\(bottom)" x1="\(right)" x2="\(right)"/>
+      """
+  }.joined(separator: "\n")
+  let symbols = scales.map { scale in
+    let data = pathData(path) {
+      CGPoint(x: $0.x * 5 * scale.factor, y: ($0.y - 12) * 5 * scale.factor - 35.23)
+    }
+    return """
+        <g id="Regular-\(scale.name)" transform="matrix(1 0 0 1 \(format(left)) \(format(scale.baseline)))">
+         <path d="\(data)"/>
+        </g>
+      """
+  }.joined(separator: "\n")
   return """
     <?xml version="1.0" encoding="UTF-8"?>
     <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
@@ -423,13 +445,10 @@ func symbolTemplate(_ path: CGPath, source: String = "icons/feature/", target: S
       <line id="Capline-M" \(guide) y1="1055.54" y2="1055.54"/>
       <line id="Baseline-L" \(guide) y1="1556" y2="1556"/>
       <line id="Capline-L" \(guide) y1="1485.54" y2="1485.54"/>
-      <line id="left-margin-Regular-M" \(margin) x1="\(format(left))" x2="\(format(left))"/>
-      <line id="right-margin-Regular-M" \(margin) x1="\(format(left + 120))" x2="\(format(left + 120))"/>
+    \(margins)
      </g>
      <g id="Symbols">
-      <g id="Regular-M" transform="matrix(1 0 0 1 \(format(left)) 1126)">
-       <path d="\(data)"/>
-      </g>
+    \(symbols)
      </g>
     </svg>
 

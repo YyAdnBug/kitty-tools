@@ -1405,11 +1405,13 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   D4 mac 进 0.7.0，Windows 在 0.1.0 发布后换（PLAN-v10 §6）；D5 Windows 长截图的预览面板（PLAN-v9 S11）提前做——
   其实 10-29 已经在 windows-next 上做完了（6026ed60，连同 S12 长图标注）；用户 10-30 定 Windows 不分 0.2.0，windows-next 并进 windows、随 windows-v0.1.0 发布，分支已删。
 - 做法：源 `icons/feature/kitty.*.svg`（26 个），`icons/build-icons.swift` 把填充、线条、虚线都描成面并合成一条路径（CGPath 的并集），
-  出 mac 的自定义符号模板（Template v.3.0，只放 Regular-M，24 格 × 5 = 120 宽，格子中心对着大写高的中线）和 Windows 的
+  出 mac 的自定义符号模板（Template v.3.0，常规粗细的小、中、大三档，中号 24 格 × 5 = 120 宽，格子中心对着大写高的中线）和 Windows 的
   `FeatureIcons.cs`（24 格坐标的 XAML 路径数据）。App 里 `HotKeyAction.symbol`、`SettingsPage.symbol` 改成 `kitty.*`，
   符号名照旧一路是字符串，`Shell/SymbolImage.swift` 一个入口按前缀取。`SymbolImageTests` 守着源文件 / 资源目录 / 代码三边对得上。
-- **坑**：设置侧栏的 `List` 里按名字取的资源符号（`Image("kitty.…")`）什么都不画（macOS 27 屏外实测，同一个 List 里系统符号和
-  `Image(nsImage:)` 都正常），所以 `KindTile` 画自画符号走配好字号的 NSImage（`SymbolImage.sized`）。
+- **坑**：模板里缺了哪一档，SwiftUI 按名字取的（`Image("kitty.…")`）在那一档就什么都不画（AppKit 会退回中号，菜单里看不出来）。
+  原来只放了中号：设置侧栏的 `List` 给图标配大号，画不出来（2026-10-30 当时没找到原因，`KindTile` 改走配好字号的 NSImage
+  `SymbolImage.sized`，大小不跟着外面走，照旧这样画）；macOS 26 起窗口工具栏也是大号，全部便签窗口的「新建便签」一直是空的
+  （2026-12-28 补齐小、中、大三档，`SymbolImageTests.drawsAtEveryScale` 守着）。
 - 手测 `HANDTEST.md`「功能图标手测」。
 
 ### 提醒（2026-11-04 立项）
