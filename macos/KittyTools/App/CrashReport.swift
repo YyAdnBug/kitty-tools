@@ -3,18 +3,21 @@
 // （AboutTab.feedbackURL），同时在访达里选中那份报告，附不附用户自己定；更新走 GitCode 的按钮换成「拷贝崩溃信息」（同一段写进
 // 剪贴板，AboutTab.crashText），岛上挂着带按钮的提示时等它走了再问（第七轮体检 U5）。**不自动上传、不读别的 App 的报告**：只看名字是
 // 「<本进程名>-….ips」的，再核报告头里的 bundle id（Release 和 Dev 进程名、bundle id 都不同，各认各的）、是不是崩溃（bug_type 309），
-// 剪贴板后台识字的子进程（同一个可执行文件、父进程是本 App）闪退的不算「意外退出」。
+// 剪贴板后台识字的子进程（同一个可执行文件、父进程是本 App）闪退的不算「意外退出」；单测宿主（Dev 版带着 XCTest 跑）崩的也不算——
+// 2026-12-28 一份诊断包里四条全是单测崩的，Dev 版跟着误报「上次意外退出了」。
 // 「新」= 比上次看的时刻（Prefs.crashReportsCheckedAt，这台电脑自己的）晚；第一次只记时间不问。报告的头一行是一段 JSON（头），
 // 后面是正文 JSON（exception、faultingThread、threads[].frames、usedImages）；解析是纯函数（parse），单测用裁剪过的样本。
 
 import Foundation
 
 enum CrashReport {
-  /// 预填进反馈页的那几样：异常（类型 + 信号）、闪退的那一版、崩溃线程的前几帧（一帧一行：镜像名 + 符号或偏移）
+  /// 预填进反馈页的那几样：异常（类型 + 信号）、闪退的那一版、崩溃线程的前几帧（一帧一行：镜像名 + 符号或偏移）；
+  /// time 是闪退的时刻（这台 Mac 的时间，和日志一个写法，对着日志看用；没有是空的），只写进诊断包
   struct Summary: Equatable {
     let exception: String
     let version: String
     let frames: [String]
+    var time = ""
   }
 
   struct Found: Equatable {
@@ -80,7 +83,7 @@ enum CrashReport {
     return found
   }
 
-  /// 一份 .ips → 摘要；不是 bundleID 的、不是崩溃（bug_type 309）、是识字子进程的、解不开的都是 nil
+  /// 一份 .ips → 摘要；不是 bundleID 的、不是崩溃（bug_type 309）、是识字子进程的、是单测宿主的、解不开的都是 nil
   static func parse(_ data: Data, bundleID: String) -> Summary? {
     guard let newline = data.firstIndex(of: UInt8(ascii: "\n")),
       let header = try? JSONSerialization.jsonObject(with: data[..<newline]) as? [String: Any],
@@ -92,6 +95,9 @@ enum CrashReport {
     if let parent = body["parentProc"] as? String, parent == body["procName"] as? String {
       return nil
     }
+    // 单测宿主：同一个 App、同一个 bundle id，多载了 XCTest
+    let images = body["usedImages"] as? [[String: Any]] ?? []
+    if images.contains(where: { $0["name"] as? String == "XCTestCore" }) { return nil }
     let exception = body["exception"] as? [String: Any]
     let type = exception?["type"] as? String
     let signal = exception?["signal"] as? String
@@ -105,22 +111,35 @@ enum CrashReport {
       }
     var version = header["app_version"] as? String ?? "?"
     if let build = header["build_version"] as? String, !build.isEmpty { version += " (\(build))" }
-    return Summary(exception: name, version: version, frames: frames(of: body))
+    // 「2026-12-28 12:56:35.0482 +0900」→ 到秒
+    let time = (body["captureTime"] as? String ?? "").prefix(19)
+    return Summary(
+      exception: name, version: version, frames: frames(of: body, images: images),
+      time: String(time))
   }
 
   /// 崩溃线程（faultingThread，没有就找 triggered 的）的前 maxFrames 帧：「序号  镜像名  符号 + 偏移」，没符号的写镜像里的偏移。
-  /// 只用镜像的名字，不用路径
-  private static func frames(of body: [String: Any]) -> [String] {
+  /// 只用镜像的名字，不用路径。前几帧全是系统的（递归、系统回调里崩的），再补上往下第一处本 App 的帧：是谁走到那里的
+  private static func frames(of body: [String: Any], images: [[String: Any]]) -> [String] {
     let threads = body["threads"] as? [[String: Any]] ?? []
-    let images = body["usedImages"] as? [[String: Any]] ?? []
     let index =
       (body["faultingThread"] as? Int).flatMap { threads.indices.contains($0) ? $0 : nil }
       ?? threads.firstIndex { $0["triggered"] as? Bool == true }
     guard let index, let frames = threads[index]["frames"] as? [[String: Any]] else { return [] }
-    return frames.prefix(maxFrames).enumerated().map { number, frame in
-      let image = (frame["imageIndex"] as? Int).flatMap {
+    func image(of frame: [String: Any]) -> String? {
+      (frame["imageIndex"] as? Int).flatMap {
         images.indices.contains($0) ? images[$0]["name"] as? String : nil
       }
+    }
+    // 本 App 的镜像：可执行文件（Debug 的代码在「<名字>.debug.dylib」里）
+    let process = body["procName"] as? String ?? ""
+    let own = frames.firstIndex {
+      !process.isEmpty && image(of: $0)?.hasPrefix(process) == true
+    }
+    var shown = Array(frames.enumerated().prefix(maxFrames))
+    if let own, own >= maxFrames { shown.append((own, frames[own])) }
+    return shown.map { number, frame in
+      let image = image(of: frame)
       let place: String
       if let symbol = frame["symbol"] as? String {
         place = symbol + ((frame["symbolLocation"] as? Int).map { " + \($0)" } ?? "")
