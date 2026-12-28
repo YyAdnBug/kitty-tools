@@ -1,6 +1,7 @@
 // 启动台布局的随机操作测试（SPEC §5.1 / §10.2 的不变式；每次全量都跑，按需加大步数）。
 // 种子固定（KITTY_LAUNCHPAD_FUZZ_SEED 换一批、KITTY_LAUNCHPAD_FUZZ 改进步数；xcodebuild 去掉 TEST_RUNNER_ 前缀），
-// 每一步随机做：挪格子、建文件夹、改名、拖出、加进文件夹、卸载、新装、改行列数（保住页边界，E12）、重排、删 App；之后检查：
+// 每一步随机做：挪格子、建文件夹、改名、拖出、加进文件夹、卸载、新装、改行列数（保住页边界，E12）、重排、删 App、
+// 原地换 bundle id；之后检查：
 // 池子里的 App 每个恰好出现一次；没有空页、空文件夹、只剩一个 App 的文件夹；页内格子不超过容量；
 // 新装的接在最后、原来的页和顺序不变（F7 / F11）。出问题时报种子和步号。
 
@@ -75,7 +76,7 @@ struct LaunchpadFuzzTests {
     for step in 1...max(steps, 1) {
       do {
         autoreleasepool {
-          let operation = random.next(11)
+          let operation = random.next(12)
           let tileIDs = layout.tiles.map(\.id)
           let appIDs = layout.apps.map(\.id)
           switch operation {
@@ -173,6 +174,21 @@ struct LaunchpadFuzzTests {
                 index: random.next(LaunchpadLayout.folderCapacity + 2), capacity: capacity)
               #expect(layout.apps.count == before, "种子 \(seed) 第 \(step) 步：放进文件夹丢了 App")
             }
+          case 10 where !installed.isEmpty:
+            // 更新后换了 bundle id、位置没变：只有那一个的身份变了，页、文件夹、先后都不动
+            let index = random.next(installed.count)
+            let old = installed[index]
+            installed[index] = LaunchpadAppRef(
+              bundleID: "com.example.renamed\(step)", path: old.path)
+            installedIDs.remove(old.id)
+            installedIDs.insert(installed[index].id)
+            let before = layout
+            layout = layout.merged(apps: installed, capacity: capacity)
+            #expect(
+              layout.apps.map(\.id)
+                == before.apps.map { $0.id == old.id ? installed[index].id : $0.id },
+              "种子 \(seed) 第 \(step) 步：换 bundle id 挪了位置")
+            #expect(layout.pages.map(\.count) == before.pages.map(\.count))
           default:
             layout = layout.tidied(capacity: capacity)
           }

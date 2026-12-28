@@ -110,7 +110,8 @@ final class LaunchpadPanel: NSPanel {
   /// ⌘← / ⌘→ 第一页 / 最后一页（焦点在搜索框里也先到这里）；⌘W 收起
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     guard event.type == .keyDown else { return super.performKeyEquivalent(with: event) }
-    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    // 只看 ⌘⌃⌥⇧：真键盘的方向键自带 fn 和小键盘两个标志，大写锁定开着时每个键都多一个，一起比的话 ⌘← / ⌘→ 从来不成立
+    let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
     if flags == .command, event.keyCode == 123 {
       onFirstPage?()
       return true
