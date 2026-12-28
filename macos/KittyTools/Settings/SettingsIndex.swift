@@ -189,6 +189,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case launchpadKeys = "launchpad.keys"
   case launchpadColumns = "launchpad.columns"
   case launchpadRows = "launchpad.rows"
+  case launchpadGaps = "launchpad.gaps"
   case launchpadFrequent = "launchpad.frequent"
   case launchpadHidden = "launchpad.hidden"
   case launchpadCorner = "launchpad.corner"
@@ -1244,6 +1245,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .launchpad, "一页几行", LocalizedStringResource("search.launchpad.rows", defaultValue: "行,排列"),
         keys: [Prefs.launchpadRows])
+    case .launchpadGaps:
+      Self.row(
+        .launchpad, "允许留空位",
+        LocalizedStringResource(
+          "search.launchpad.gaps",
+          defaultValue: "留空,空格,空位,自由摆放,自由排列,自定义排列,自定义位置,不自动排列,自动排列,拖放位置,拖动位置"),
+        keys: [Prefs.launchpadKeepsGaps])
     case .launchpadFrequent:
       Self.row(
         .launchpad, "顶上一排常用的 App",

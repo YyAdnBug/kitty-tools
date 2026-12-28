@@ -9451,6 +9451,23 @@
         }
       }
     },
+    "search.launchpad.gaps" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "留空,空格,空位,自由摆放,自由排列,自定义排列,自定义位置,不自动排列,自动排列,拖放位置,拖动位置"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "empty,gaps,blank,free placement,arrange freely,custom position,auto arrange,drag anywhere"
+          }
+        }
+      }
+    },
     "search.launchpad.hidden" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -18052,6 +18069,16 @@
         }
       }
     },
+    "允许留空位" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Empty Spaces"
+          }
+        }
+      }
+    },
     "允许访问日历" : {
       "localizations" : {
         "en" : {
@@ -26094,6 +26121,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Icon not found: %@"
+          }
+        }
+      }
+    },
+    "图标拖到哪一格就留在哪一格，别的不往前补" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons stay where you drop them, and the others don’t move up to fill in"
           }
         }
       }
@@ -39850,12 +39887,12 @@
         }
       }
     },
-    "换回导入、恢复默认或改行列数之前的样子，只能用一次" : {
+    "换回导入、恢复默认、改行列数或关掉留空位之前的样子，只能用一次" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Goes back to before the last import, restore or grid change. Works once."
+            "value" : "Goes back to before the last import, restore, grid change or closing of empty spaces. Works once."
           }
         }
       }
@@ -48452,6 +48489,16 @@
         }
       }
     },
+    "每页的图标往前挨着排" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons on each page moved up"
+          }
+        }
+      }
+    },
     "比 TAR.GZ 小一点、慢一点" : {
       "localizations" : {
         "en" : {
@@ -55136,6 +55183,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "空位都补上了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empty spaces closed"
           }
         }
       }

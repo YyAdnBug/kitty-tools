@@ -548,7 +548,7 @@ enum Prefs {
   nonisolated static let launchpadLayoutUnreadable = "launchpadLayoutUnreadable"
   /// 拿掉过 App 之前的布局（LaunchpadLayout.Recall 的 JSON，记 7 天；不注册默认值、不跟着导出）
   nonisolated static let launchpadRecall = "launchpadRecall"
-  /// 上一次导入 / 恢复默认 / 改行列数之前的布局（设置页和岛上的「撤销」用；不注册默认值、不跟着导出）
+  /// 上一次导入 / 恢复默认 / 改行列数 / 关掉留空位之前的布局（设置页和岛上的「撤销」用；不注册默认值、不跟着导出）
   nonisolated static let launchpadUndoLayout = "launchpadUndoLayout"
   /// 撤销点是改行列数留的时候，改之前的 [列, 行]（第四轮体检 E12；撤销时一起换回去）。不注册默认值
   nonisolated static let launchpadUndoGrid = "launchpadUndoGrid"
@@ -559,6 +559,8 @@ enum Prefs {
   nonisolated static let launchpadHiddenApps = "launchpadHiddenApps"
   /// 网格上面多一排常用的 App（issue #44，默认关 = 照 macOS 15 原样）：按系统记的使用（Spotlight 按天）+ 在 Kitty 里打开的次数排
   nonisolated static let launchpadFrequentRow = "launchpadFrequentRow"
+  /// 允许留空位（issue #76，默认关 = 照 macOS 15，每页从前往后挨着排）：拖到哪一格就留在哪一格，拿走的地方空着
+  nonisolated static let launchpadKeepsGaps = "launchpadKeepsGaps"
   /// 连拨滚轮时接着上一格的速度滑向新的一页（#93），不改变一格一页。
   nonisolated static let launchpadSmoothPaging = "launchpadSmoothPaging"
   /// 上下拨鼠标滚轮翻页的方向和别的 App 相反（#93）；在「鼠标上下反向」之后再反一次，只管启动台，触控板不变
@@ -1008,6 +1010,7 @@ enum Prefs {
       launchpadLayout: "",
       launchpadHiddenApps: "",
       launchpadFrequentRow: false,
+      launchpadKeepsGaps: false,
       launchpadSmoothPaging: false,
       launchpadWheelReversed: false,
       launchpadPinchGesture: PinchFingers.four.rawValue,

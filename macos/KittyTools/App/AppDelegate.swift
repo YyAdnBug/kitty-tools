@@ -1342,6 +1342,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             undo: { [unowned self] in launchpad.undoLastLayoutChange() },
             canUndo: { [unowned self] in launchpad.canUndoLayout },
             reflow: { [unowned self] in launchpad.reflow(from: $0) },
+            closeGaps: { [unowned self] in launchpad.closeGaps() },
             importSystem: { [unowned self] in launchpad.importFromSystem() },
             pinchChanged: { [unowned self] in launchpad.applySettings() },
             cornerChanged: { [unowned self] in launchpad.applySettings() },
