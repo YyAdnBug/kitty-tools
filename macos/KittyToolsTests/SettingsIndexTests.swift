@@ -151,6 +151,10 @@ struct SettingsIndexTests {
     #expect(hits("平滑翻页").contains(.launchpadSmoothPaging))
     #expect(hits("滚轮反向").contains(.smoothReverseVertical))
     #expect(hits("拖放位置").contains(.launchpadKeys))
+    // #76 要的就是留空位：原话「不自动排列」「留空」「自定义排列」都落到开关上
+    #expect(hits("不自动排列").first == .launchpadGaps)
+    #expect(hits("留空").contains(.launchpadGaps))
+    #expect(hits("自定义排列").contains(.launchpadGaps))
     #expect(hits("启动台 拖动").first == .launchpadKeys)
     // 放宽的两档排在原来三档后面：标题里就有「截图翻译」的排在只是拼音对上的前面
     let shot = hits("截图翻译")

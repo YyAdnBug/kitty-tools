@@ -136,7 +136,7 @@ final class Launchpad {
     let stored = LaunchpadLayout.stored(in: .standard)
     let plan = LaunchpadLayout.openingPlan(
       stored: stored, apps: layoutApps.map(\.ref), defaults: Self.defaultApps(layoutApps),
-      capacity: capacity, recall: recall)
+      capacity: capacity, recall: recall, keepsGaps: Self.keepsGaps)
     let layout = plan.layout
     recall = plan.recall
     var notice: (title: LocalizedStringResource, detail: LocalizedStringResource?, symbol: String)?
@@ -170,6 +170,7 @@ final class Launchpad {
       self?.usage?.boost(for: item, query: query) ?? (0, 0)
     }
     model.frequent = frequentApps(limit: Self.columns)
+    model.keepsGaps = Self.keepsGaps
     model.smoothPaging = UserDefaults.standard.bool(forKey: Prefs.launchpadSmoothPaging)
     model.onLayoutChange = { [weak self] layout in self?.save(layout) }
     model.appAliasesText = { UserDefaults.standard.string(forKey: Prefs.launcherAppAliases) ?? "" }
@@ -563,7 +564,8 @@ final class Launchpad {
     }
     mergePending = false
     let merged = model.layout.merged(
-      apps: layoutApps.map(\.ref), capacity: Self.capacity, recall: recall)
+      apps: layoutApps.map(\.ref), capacity: Self.capacity, recall: recall,
+      keepsGaps: Self.keepsGaps)
     recall = merged.recall
     let updated = merged.layout
     guard updated != model.layout else { return }
@@ -719,7 +721,8 @@ final class Launchpad {
       }
       self.catalog.removeAll { $0.id == app.id }
       guard let model = self.model else { return }
-      let updated = model.layout.removing(app.id, capacity: Self.capacity)
+      let updated = model.layout.removing(
+        app.id, capacity: Self.capacity, keepsGaps: Self.keepsGaps)
       self.save(updated)
       model.adopt(catalog: self.catalog)
       model.replace(layout: updated)
@@ -847,6 +850,21 @@ final class Launchpad {
       symbol: "square.grid.3x3", actions: undoAction(after: layout))
   }
 
+  /// 设置里关掉了「允许留空位」（issue #76）：当场把空格都补上（页边界不动），真有空格才存盘、留撤销点，岛上带「撤销」
+  /// （撤销时连开关一起打开）。启动台没开着也生效
+  func closeGaps() {
+    model?.keepsGaps = false
+    guard let layout = LaunchpadLayout.load(from: .standard), layout.hasGaps else { return }
+    let updated = layout.compacted()
+    recall = recall?.following(from: layout, to: updated)
+    setUndoLayout(layout)
+    save(updated)
+    replaceOpenLayout(updated)
+    island?.show(
+      "空位都补上了", detail: "每页的图标往前挨着排", symbol: "square.grid.3x3",
+      actions: undoAction(after: layout))
+  }
+
   /// 设置 › 启动台「恢复默认排列」（二次确认在设置页里）
   func resetToDefault() {
     prepare()
@@ -872,8 +890,8 @@ final class Launchpad {
       symbol: "arrow.uturn.backward", actions: undoAction(after: old))
   }
 
-  /// 撤销上一次导入 / 恢复默认 / 改行列数（只留一份；存在偏好里，重启后还能用一次，F41）。改行列数的那一份连行列数一起换回去
-  /// （E12：只换布局的话下次打开又按现在的容量挤一遍，等于没撤）
+  /// 撤销上一次导入 / 恢复默认 / 改行列数 / 关掉留空位（只留一份；存在偏好里，重启后还能用一次，F41）。改行列数的那一份连行列数一起换回去
+  /// （E12：只换布局的话下次打开又按现在的容量挤一遍，等于没撤）；换回来的有空格就把「允许留空位」也打开，同一个道理
   func undoLastLayoutChange() {
     guard let undoLayout else { return }
     let grid = LaunchpadUndo.grid(from: .standard)
@@ -881,6 +899,10 @@ final class Launchpad {
     if let grid {
       UserDefaults.standard.set(grid.columns, forKey: Prefs.launchpadColumns)
       UserDefaults.standard.set(grid.rows, forKey: Prefs.launchpadRows)
+    }
+    if undoLayout.hasGaps {
+      UserDefaults.standard.set(true, forKey: Prefs.launchpadKeepsGaps)
+      model?.keepsGaps = true
     }
     save(undoLayout)
     replaceOpenLayout(undoLayout)
@@ -904,6 +926,9 @@ final class Launchpad {
   // MARK: 偏好
 
   static var capacity: Int { columns * rows }
+
+  /// 允许留空位（issue #76）
+  static var keepsGaps: Bool { UserDefaults.standard.bool(forKey: Prefs.launchpadKeepsGaps) }
 
   /// 图标位图的边长（像素）：所有屏里最大的那个图标 × 缩放倍数（换了更大的屏，下次扫完目录重画）
   static var iconPixelSize: Int {

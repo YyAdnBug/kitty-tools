@@ -74,6 +74,7 @@ struct LaunchpadTests {
       switch tile {
       case .app(let ref): ref.bundleID ?? ref.path
       case .folder(let folder): "folder:" + folder.name
+      case .gap: "gap"
       }
     }
     // 系统 App 按显示名（本地化顺序；单测宿主固定简体中文，中文的排法汉字在拉丁字母前）：活动监视器、Safari →

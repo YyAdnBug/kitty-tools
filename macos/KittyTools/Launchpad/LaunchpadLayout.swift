@@ -2,7 +2,10 @@
 // 解开链接后的路径）或文件夹（名字 + 内部的页）。Codable，整份存进偏好（Prefs.launchpadLayout，JSON 字符串）。
 // 这里不碰窗口、不读文件、不读偏好：合并本机 App、默认排法、旧库导入后的整理、挪格子、建 / 加 / 拖出文件夹、按行列数
 // 重新分页、搜索排序都在这里，单测直接喂值。不变式（随机操作测试锁住）：每个本机 App 恰好出现一次；没有空页（整份为空
-// 时除外）、没有空文件夹、没有只剩一个 App 的文件夹；顺序稳定。
+// 时除外；只剩空格的页也算空页）、页尾没有空格、没有空文件夹、没有只剩一个 App 的文件夹；顺序稳定。
+// 留空位（设置 › 启动台「允许留空位」，默认关，issue #76）：页里可以有空格 `.gap`。认空格的规则只有一套（`filled` / `pushed`：
+// 往后挤到第一个空格为止，放不下先补掉这一页的空格，再顺到下一页），没有空格时算出来就是原来的样子；
+// 开关只管一件事——拿走一格以后那里留成空格（`keepsGaps`）还是后面的往前补。
 // 坐标口径：页是顶层分页，一格一个 LaunchpadTile；文件夹内部的页固定 7 × 5 = 35 个 App（同 macOS 15），不跟顶层的行列数走。
 
 import Foundation
@@ -37,17 +40,23 @@ nonisolated struct LaunchpadFolder: Codable, Hashable, Sendable, Identifiable {
   var apps: [LaunchpadAppRef] { pages.flatMap { $0 } }
 }
 
-/// 顶层的一格：一个 App 或一个文件夹。
+/// 顶层的一格：一个 App、一个文件夹，或者用户留的一个空格（只在「允许留空位」开着时有，issue #76）。
+/// 空格存成 `{"kind":"gap"}`，格式号没升：0.12.0 及以前读到不认识的格子会跳过（LossyTile），等于自动挤紧、App 一个不丢。
 nonisolated enum LaunchpadTile: Codable, Hashable, Sendable, Identifiable {
   case app(LaunchpadAppRef)
   case folder(LaunchpadFolder)
+  case gap
 
   var id: String {
     switch self {
     case .app(let app): "app\n" + app.id
     case .folder(let folder): "folder\n" + folder.id.uuidString
+    // 空格不用认是哪一个（界面不画它、拖不起来），id 都一样
+    case .gap: "gap"
     }
   }
+
+  var isGap: Bool { self == .gap }
 
   var app: LaunchpadAppRef? {
     if case .app(let app) = self { return app }
@@ -64,6 +73,7 @@ nonisolated enum LaunchpadTile: Codable, Hashable, Sendable, Identifiable {
     switch self {
     case .app(let app): [app.id]
     case .folder(let folder): folder.apps.map(\.id)
+    case .gap: []
     }
   }
 
@@ -76,6 +86,7 @@ nonisolated enum LaunchpadTile: Codable, Hashable, Sendable, Identifiable {
     switch try container.decode(String.self, forKey: .kind) {
     case "app": self = .app(try container.decode(LaunchpadAppRef.self, forKey: .app))
     case "folder": self = .folder(try container.decode(LaunchpadFolder.self, forKey: .folder))
+    case "gap": self = .gap
     case let other:
       throw DecodingError.dataCorruptedError(
         forKey: .kind, in: container, debugDescription: "不认识的格子类型：\(other)")
@@ -91,6 +102,8 @@ nonisolated enum LaunchpadTile: Codable, Hashable, Sendable, Identifiable {
     case .folder(let folder):
       try container.encode("folder", forKey: .kind)
       try container.encode(folder, forKey: .folder)
+    case .gap:
+      try container.encode("gap", forKey: .kind)
     }
   }
 }
@@ -143,15 +156,18 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
 
   // MARK: 读
 
-  /// 所有顶层格子（按页、页内顺序）
-  var tiles: [LaunchpadTile] { pages.flatMap { $0 } }
+  /// 所有顶层格子（按页、页内顺序；空格不算）
+  var tiles: [LaunchpadTile] { pages.flatMap { $0 }.filter { !$0.isGap } }
+
+  var hasGaps: Bool { pages.contains { $0.contains(where: \.isGap) } }
 
   /// 布局里的所有 App（文件夹里的也算），按出现顺序
   var apps: [LaunchpadAppRef] {
-    tiles.flatMap { tile in
+    tiles.flatMap { tile -> [LaunchpadAppRef] in
       switch tile {
       case .app(let app): [app]
       case .folder(let folder): folder.apps
+      case .gap: []
       }
     }
   }
@@ -229,6 +245,8 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
         case .app(let app):
           guard seenApps.insert(app.id).inserted else { continue }
           tiles.append(.app(app))
+        case .gap:
+          tiles.append(.gap)
         case .folder(let folder):
           guard seenFolders.insert(folder.id).inserted else { continue }
           var inner: [[LaunchpadAppRef]] = []
@@ -250,9 +268,16 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
           }
         }
       }
-      if !tiles.isEmpty { result.append(tiles) }
+      result.append(tiles)
     }
-    return result
+    return trimmed(result)
+  }
+
+  /// 去掉页尾的空格和空页（只剩空格的也算）：页尾的空格不用存，本来就是空的
+  static func trimmed(_ pages: [[LaunchpadTile]]) -> [[LaunchpadTile]] {
+    pages.compactMap { page in
+      page.lastIndex { !$0.isGap }.map { Array(page[...$0]) }
+    }
   }
 
   /// 按一页能放几个（列 × 行）重新分页：文件夹内部的页按 35 个一页，顶层的按容量。
@@ -275,7 +300,9 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
   /// 顶层按容量从头紧排（导入的库每页比现在的容量多时、默认排法用；改行列数、打开、日常编辑不许调它，页边界要保住，
   /// 见 `tidied` / `pushed`）
   func repaginated(capacity: Int) -> LaunchpadLayout {
-    LaunchpadLayout(pages: Self.paginate(Self.sanitized(pages).flatMap { $0 }, capacity: capacity))
+    LaunchpadLayout(
+      pages: Self.paginate(
+        LaunchpadLayout(pages: Self.sanitized(pages)).tiles, capacity: capacity))
   }
 
   /// 改行列数之后、打开时用（第四轮体检 E12）：**页边界保住**——容量变大什么都不动（页本来就可以不满，同系统启动台），
@@ -285,24 +312,46 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
   }
 
   /// 编辑之后：哪一页超过容量，就把多出来的从前端推到下一页开头，逐页往后；空页去掉。
-  /// **从不往前补**（macOS 15：页可以不满，只有挤出来的那个顺到下一页开头）
+  /// **从不往前补**（macOS 15：页可以不满，只有挤出来的那个顺到下一页开头）。
+  /// 有空格的页（issue #76）放不下时先从后往前补掉空格，补完还放不下才顺到下一页；下一页的图标往后挤到第一个空格为止
   static func pushed(_ pages: [[LaunchpadTile]], capacity: Int) -> [[LaunchpadTile]] {
     let capacity = max(capacity, 1)
     var result = pages
     var index = 0
     while index < result.count {
+      result[index] = squeezed(result[index], to: capacity)
       if result[index].count > capacity {
         let overflow = Array(result[index][capacity...])
         result[index] = Array(result[index][..<capacity])
         if index + 1 < result.count {
-          result[index + 1].insert(contentsOf: overflow, at: 0)
+          var next = result[index + 1]
+          for _ in overflow {
+            if let gap = next.firstIndex(where: \.isGap) { next.remove(at: gap) }
+          }
+          result[index + 1] = overflow + next
         } else {
           result.append(overflow)
         }
       }
       index += 1
     }
-    return result.filter { !$0.isEmpty }
+    return trimmed(result)
+  }
+
+  /// 一页放不下时补掉空格（从最后一个往前，补到放得下为止），图标的先后不变
+  private static func squeezed(_ page: [LaunchpadTile], to capacity: Int) -> [LaunchpadTile] {
+    var excess = page.count - capacity
+    guard excess > 0 else { return page }
+    return page.reversed().filter { tile in
+      guard excess > 0, tile.isGap else { return true }
+      excess -= 1
+      return false
+    }.reversed()
+  }
+
+  /// 去掉全部空格，页边界不动（关掉「允许留空位」时；issue #76）
+  func compacted() -> LaunchpadLayout {
+    LaunchpadLayout(pages: pages.map { $0.filter { !$0.isGap } }.filter { !$0.isEmpty })
   }
 
   // MARK: 合并本机 App
@@ -311,7 +360,8 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
   /// **页边界保住**：卸掉的只让它所在页变短，不从后面往前补；新装的接在最后一页末尾，最后一页满了才另起一页。
   /// 没有变化时原样返回（导入的多页布局不被无谓重排）。
   /// **空列表 = 还不知道**（App 刚启动、后台扫目录还没回来），原样返回——当成「全卸了」会把用户的布局清空并存盘（G2）。
-  func merged(apps: [LaunchpadAppRef], capacity: Int) -> LaunchpadLayout {
+  /// `keepsGaps`（留空位开着）：拿掉的那一格留成空格；新装的照旧接在末尾，不填中间的空格
+  func merged(apps: [LaunchpadAppRef], capacity: Int, keepsGaps: Bool = false) -> LaunchpadLayout {
     guard !apps.isEmpty else { return self }
     let wanted = Set(apps.map(\.id))
     guard wanted != Set(self.apps.map(\.id)) else { return self }
@@ -320,8 +370,14 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
       var tiles: [LaunchpadTile] = []
       for tile in page {
         switch tile {
+        case .gap:
+          tiles.append(.gap)
         case .app(let app):
-          if wanted.contains(app.id) { tiles.append(.app(app)) }
+          if wanted.contains(app.id) {
+            tiles.append(.app(app))
+          } else if keepsGaps {
+            tiles.append(.gap)
+          }
         case .folder(let folder):
           let kept = folder.pages.map { $0.filter { wanted.contains($0.id) } }
             .filter { !$0.isEmpty }
@@ -333,11 +389,14 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
                   id: folder.id, name: folder.name, pages: Self.paginateFolder(all))))
           } else if let only = all.first {
             tiles.append(.app(only))
+          } else if keepsGaps {
+            tiles.append(.gap)
           }
         }
       }
-      if !tiles.isEmpty { pages.append(tiles) }
+      pages.append(tiles)
     }
+    pages = Self.trimmed(pages)
     var present = Set(pages.flatMap { $0 }.flatMap(\.appIDs))
     let capacity = max(capacity, 1)
     for app in apps where !present.contains(app.id) {
@@ -358,19 +417,35 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
     /// 拿掉之后的：现在的布局还是它 = 用户没动过
     var after: LaunchpadLayout
     var date: Date
+
+    /// 不是用户动的布局变化（关掉「允许留空位」挤紧）：接着算「没动过」，7 天内回来的还放回原处
+    func following(from old: LaunchpadLayout, to new: LaunchpadLayout) -> Recall {
+      after == old ? Recall(before: before, after: new, date: date) : self
+    }
   }
 
   /// merged + tidied，另照 recall 把回来的放回原处：记着的那份还没过期、用户没动过布局，就从拿掉之前的那份重新合一遍。
-  /// 返回合好的和接着要记的（拿掉之前的那些都在 = nil）
-  func merged(apps: [LaunchpadAppRef], capacity: Int, recall: Recall?, now: Date = .now)
-    -> (layout: LaunchpadLayout, recall: Recall?)
-  {
-    guard !apps.isEmpty else { return (self, recall) }
+  /// 返回合好的和接着要记的（拿掉之前的那些都在 = nil）。留空位关着时（`keepsGaps` false）布局里还有空格就挤紧
+  /// （开关是跟着别的路关上的：导入设置）
+  func merged(
+    apps: [LaunchpadAppRef], capacity: Int, recall: Recall?, keepsGaps: Bool = false,
+    now: Date = .now
+  ) -> (layout: LaunchpadLayout, recall: Recall?) {
+    guard !apps.isEmpty else { return (keepsGaps ? self : compacted(), recall) }
     let usable = recall.flatMap {
       $0.after == self && now.timeIntervalSince($0.date) < Recall.span ? $0 : nil
     }
     let before = usable?.before ?? self
-    let layout = before.merged(apps: apps, capacity: capacity).tidied(capacity: capacity)
+    let base: LaunchpadLayout
+    if keepsGaps {
+      // 记着的那些这次有回来的才从拿掉之前重新合；没有就从现在的合——不然开关关着时卸掉、隐藏的，一打开开关就都变成空格
+      let gone = Set(before.apps.map(\.id)).subtracting(self.apps.map(\.id))
+      base = apps.contains { gone.contains($0.id) } ? before : self
+    } else {
+      base = before.compacted()
+    }
+    let layout = base.merged(apps: apps, capacity: capacity, keepsGaps: keepsGaps)
+      .tidied(capacity: capacity)
     let complete = Set(before.apps.map(\.id)).isSubset(of: apps.map(\.id))
     return (
       layout, complete ? nil : Recall(before: before, after: layout, date: usable?.date ?? now)
@@ -440,6 +515,57 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
     return LaunchpadLayout(pages: Self.pushed(pages, capacity: capacity))
   }
 
+  /// 留空位时挪一格（`moving` 的另一种，issue #76）：拿走的地方留成空格、别的图标不往前补；`slot` 是目标页里的**第几格**
+  /// （手里那个原来的格子当空格算；nil = 这一页末尾），怎么放见 `filled`。手里那个也可以在文件夹里（拖出来的：文件夹只剩一个时
+  /// 就地换成那个 App）——不能先 `draggingOut` 再挪，那样会多挤一次、还多留一个空格。`targetPage >= 页数` = 新开一页
+  func putting(_ tileID: String, toPage targetPage: Int, slot: Int?, capacity: Int)
+    -> LaunchpadLayout
+  {
+    var pages = pages
+    let tile: LaunchpadTile
+    if let source = locate(tileID) {
+      tile = pages[source.page][source.index]
+      pages[source.page][source.index] = .gap
+    } else if let ref = apps.first(where: { LaunchpadTile.app($0).id == tileID }) {
+      tile = .app(ref)
+      removeAppFromPages(ref.id, pages: &pages, keepsGaps: true)
+    } else {
+      return self
+    }
+    if targetPage >= pages.count { pages.append([]) }
+    let page = min(max(targetPage, 0), pages.count - 1)
+    pages[page] = Self.filled(pages[page], with: tile, at: slot, capacity: capacity).tiles
+    return LaunchpadLayout(pages: Self.pushed(pages, capacity: capacity))
+  }
+
+  /// 留空位时把一格放进一页的第 `slot` 格（nil = 末尾）。拖动时画的预览和松手后存的都走它，所见即所得：
+  /// - 那里是空的（页尾后面也算）→ 就放在那一格，别的都不动；
+  /// - 有图标 → 插在它前面，后面的往后挤到第一个空格为止；后面没有空格、又放不下时往前挤，补掉前面最近的那个空格；
+  /// - 一个空格都没有 → 这一页多出一个，归 `pushed` 顺到下一页开头；
+  /// - 没说第几格、最后一格又占着 → 放进最后一个空格，不去挤别的图标。
+  /// 返回放好的这一页和它落在第几格
+  static func filled(
+    _ page: [LaunchpadTile], with tile: LaunchpadTile, at slot: Int?, capacity: Int
+  ) -> (tiles: [LaunchpadTile], index: Int) {
+    var tiles = page.lastIndex { !$0.isGap }.map { Array(page[...$0]) } ?? []
+    var end = tiles.count
+    if end >= capacity, let gap = tiles.lastIndex(where: \.isGap) { end = gap }
+    var index = min(max(slot ?? end, 0), max(capacity, 1))
+    if index < tiles.count, tiles[index].isGap {
+      tiles[index] = tile
+      return (tiles, index)
+    }
+    tiles += Array(repeating: .gap, count: max(index - tiles.count, 0))
+    tiles.insert(tile, at: index)
+    if let gap = tiles[(index + 1)...].firstIndex(where: \.isGap) {
+      tiles.remove(at: gap)
+    } else if tiles.count > capacity, let gap = tiles[..<index].lastIndex(where: \.isGap) {
+      tiles.remove(at: gap)
+      index -= 1
+    }
+    return (tiles, index)
+  }
+
   /// 按整份展开后的下标挪（拖动时界面按格算位置更方便，测试用这个）
   func moving(_ tileID: String, toFlatIndex index: Int, capacity: Int) -> LaunchpadLayout {
     guard let flat = tiles.firstIndex(where: { $0.id == tileID }) else { return self }
@@ -454,9 +580,10 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
 
   /// 把一个 App 那一格拖到另一个 App 那一格上：建成一个文件夹放在目标那一格，两个都进去（目标在前）。
   /// 拖到文件夹上就是加进那个文件夹。两个参数都是**格子的 id**（LaunchpadTile.id），拖动时手里拿的就是它。
-  func folding(_ sourceID: String, onto targetID: String, name: String, capacity: Int)
-    -> LaunchpadLayout
-  {
+  func folding(
+    _ sourceID: String, onto targetID: String, name: String, capacity: Int,
+    keepsGaps: Bool = false
+  ) -> LaunchpadLayout {
     guard sourceID != targetID, let target = locate(targetID),
       let targetTile = pages.indices.contains(target.page)
         ? pages[target.page][safe: target.index] : nil,
@@ -464,17 +591,21 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
     else { return self }
     let appID = sourceApp.id
     if case .folder(let folder) = targetTile {
-      return adding(appID, to: folder.id, capacity: capacity)
+      return adding(appID, to: folder.id, capacity: capacity, keepsGaps: keepsGaps)
     }
     guard case .app(let targetApp) = targetTile else { return self }
     var pages = pages
-    pages[source.page].remove(at: source.index)
     var page = target.page
     var index = target.index
-    if source.page == target.page, source.index < target.index { index -= 1 }
-    if pages[source.page].isEmpty, pages.count > 1 {
-      pages.remove(at: source.page)
-      if target.page > source.page { page -= 1 }
+    if keepsGaps {
+      pages[source.page][source.index] = .gap
+    } else {
+      pages[source.page].remove(at: source.index)
+      if source.page == target.page, source.index < target.index { index -= 1 }
+      if pages[source.page].isEmpty, pages.count > 1 {
+        pages.remove(at: source.page)
+        if target.page > source.page { page -= 1 }
+      }
     }
     guard pages.indices.contains(page), pages[page].indices.contains(index) else { return self }
     let folder = LaunchpadFolder(
@@ -484,13 +615,15 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
   }
 
   /// 把一个 App 加进已有的文件夹（拖到文件夹上）：加在最后一页末尾，满了另起一页。
-  func adding(_ appID: String, to folderID: UUID, capacity: Int) -> LaunchpadLayout {
+  func adding(_ appID: String, to folderID: UUID, capacity: Int, keepsGaps: Bool = false)
+    -> LaunchpadLayout
+  {
     guard let source = locateAnyApp(appID), source.folder != folderID,
       let sourceRef = appRef(appID)
     else { return self }
     var pages = pages
     // 先把 App 从原处拿掉（可能在另一页、另一个文件夹里），再按 id 找回文件夹（位置可能挪了）
-    removeAppFromPages(appID, pages: &pages)
+    removeAppFromPages(appID, pages: &pages, keepsGaps: keepsGaps)
     pages.removeAll { $0.isEmpty }
     guard let folderLocation = tileLocation(ofFolder: folderID, in: pages),
       case .folder(var folder) = pages[folderLocation.page][folderLocation.index]
@@ -502,9 +635,10 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
 
   /// 把一个 App 放进文件夹第 `page` 页的第 `index` 格（2026-10-18 交互对齐：拖着停在文件夹上它会打开，放进里面任意位置；
   /// 在文件夹里挪也走这里）。App 可以在顶层、别的文件夹或就在这个文件夹里；这一页满了，挤出来的顺到下一页开头。
-  func placing(_ appID: String, inFolder folderID: UUID, page: Int, index: Int, capacity: Int)
-    -> LaunchpadLayout
-  {
+  func placing(
+    _ appID: String, inFolder folderID: UUID, page: Int, index: Int, capacity: Int,
+    keepsGaps: Bool = false
+  ) -> LaunchpadLayout {
     guard let source = locateAnyApp(appID), let ref = appRef(appID),
       tileLocation(ofFolder: folderID) != nil
     else { return self }
@@ -518,7 +652,7 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
       pages[source.page][source.tile] = .folder(folder)
       return LaunchpadLayout(pages: Self.pushed(pages, capacity: capacity))
     }
-    removeAppFromPages(appID, pages: &pages)
+    removeAppFromPages(appID, pages: &pages, keepsGaps: keepsGaps)
     pages.removeAll { $0.isEmpty }
     guard let at = tileLocation(ofFolder: folderID, in: pages),
       case .folder(var folder) = pages[at.page][at.index]
@@ -587,11 +721,10 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
   }
 
   /// 从布局里拿掉一个 App（卸载了、删掉了）：顶层和文件夹里都找，整理后按容量重排。
-  func removing(_ appID: String, capacity: Int) -> LaunchpadLayout {
+  func removing(_ appID: String, capacity: Int, keepsGaps: Bool = false) -> LaunchpadLayout {
     var pages = pages
-    removeAppFromPages(appID, pages: &pages)
-    pages.removeAll { $0.isEmpty }
-    return LaunchpadLayout(pages: pages)
+    removeAppFromPages(appID, pages: &pages, keepsGaps: keepsGaps)
+    return LaunchpadLayout(pages: Self.trimmed(pages))
   }
 
   /// 删掉整个文件夹（App 回到顶层原处；文件夹里的 App 一个不少）
@@ -618,17 +751,23 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
     return nil
   }
 
-  private func removeAppFromPages(_ appID: String, pages: inout [[LaunchpadTile]]) {
+  /// `keepsGaps`：它（或者跟着空了的文件夹）原来那一格留成空格
+  private func removeAppFromPages(
+    _ appID: String, pages: inout [[LaunchpadTile]], keepsGaps: Bool
+  ) {
+    let left: LaunchpadTile? = keepsGaps ? .gap : nil
     for pageIndex in pages.indices {
       pages[pageIndex] = pages[pageIndex].compactMap { tile in
         switch tile {
+        case .gap:
+          return tile
         case .app(let app):
-          return app.id == appID ? nil : tile
+          return app.id == appID ? left : tile
         case .folder(var folder):
           folder.pages = folder.pages.map { $0.filter { $0.id != appID } }
             .filter { !$0.isEmpty }
           switch folder.apps.count {
-          case 0: return nil
+          case 0: return left
           case 1: return folder.apps.first.map(LaunchpadTile.app)
           default: return .folder(folder)
           }
@@ -647,6 +786,7 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
         page.map {
           switch $0 {
           case .app(let app): "app\n" + app.id
+          case .gap: "gap"
           case .folder(let folder):
             "folder\n\(folder.name)\n"
               + folder.pages.map { $0.map(\.id).joined(separator: "\n") }
@@ -710,13 +850,14 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
   /// - 读出来了 → 合并本机目录、只在有一页超过容量时整理；和存的一样就不重写
   nonisolated static func openingPlan(
     stored: Stored, apps: [LaunchpadAppRef], defaults: [DefaultApp], capacity: Int,
-    recall: Recall? = nil
+    recall: Recall? = nil, keepsGaps: Bool = false
   ) -> (layout: LaunchpadLayout, shouldSave: Bool, recall: Recall?) {
     switch stored {
     case .unreadable, .missing:
       return (defaultLayout(defaults, capacity: capacity), false, recall)
     case .loaded(let loaded):
-      let merged = loaded.merged(apps: apps, capacity: capacity, recall: recall)
+      let merged = loaded.merged(
+        apps: apps, capacity: capacity, recall: recall, keepsGaps: keepsGaps)
       return (merged.layout, merged.layout != loaded, merged.recall)
     }
   }

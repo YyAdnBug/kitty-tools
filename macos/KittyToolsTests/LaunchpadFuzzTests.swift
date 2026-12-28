@@ -3,6 +3,8 @@
 // 每一步随机做：挪格子、建文件夹、改名、拖出、加进文件夹、卸载、新装、改行列数（保住页边界，E12）、重排、删 App；之后检查：
 // 池子里的 App 每个恰好出现一次；没有空页、空文件夹、只剩一个 App 的文件夹；页内格子不超过容量；
 // 新装的接在最后、原来的页和顺序不变（F7 / F11）。出问题时报种子和步号。
+// 两个都有「允许留空位」的一份（issue #76，…WithGaps）：另查空格只在图标之间（页尾没有）、拖到空格上别的一格都不动、
+// 松手后存的就是屏上画的、指针不动落点就不变。
 
 import AppKit
 import CoreGraphics
@@ -26,14 +28,18 @@ struct LaunchpadFuzzTests {
   }
 
   private func check(
-    _ layout: LaunchpadLayout, pool: Set<String>, capacity: Int, step: Int, seed: UInt64
+    _ layout: LaunchpadLayout, pool: Set<String>, capacity: Int, step: Int, seed: UInt64,
+    keepsGaps: Bool = false
   ) {
     var seen: [String] = []
     for page in layout.pages {
       #expect(!page.isEmpty, "种子 \(seed) 第 \(step) 步：空页")
       #expect(page.count <= capacity, "种子 \(seed) 第 \(step) 步：一页超过容量")
+      #expect(page.last?.isGap != true, "种子 \(seed) 第 \(step) 步：页尾留着空格")
       for tile in page {
         switch tile {
+        case .gap:
+          #expect(keepsGaps, "种子 \(seed) 第 \(step) 步：没开留空位却有空格")
         case .app(let app):
           seen.append(app.id)
         case .folder(let folder):
@@ -53,12 +59,15 @@ struct LaunchpadFuzzTests {
     #expect(Set(seen) == pool, "种子 \(seed) 第 \(step) 步：App 少了 / 多了")
   }
 
-  @Test func randomOperationsKeepInvariants() {
+  @Test func randomOperationsKeepInvariants() { layoutOperations(keepsGaps: false) }
+  @Test func randomOperationsKeepInvariantsWithGaps() { layoutOperations(keepsGaps: true) }
+
+  private func layoutOperations(keepsGaps: Bool) {
     let environment = ProcessInfo.processInfo.environment
     let seed = UInt64(environment["KITTY_LAUNCHPAD_FUZZ_SEED"] ?? "") ?? 0x5EED_1018
     // 按需开：KITTY_LAUNCHPAD_FUZZ=<步数>（默认 1500；几万步也只要几秒）
     let steps = Int(environment["KITTY_LAUNCHPAD_FUZZ"] ?? "") ?? 1500
-    print("launchpad-fuzz seed=\(seed) steps=\(max(steps, 1))")
+    print("launchpad-fuzz seed=\(seed) steps=\(max(steps, 1)) gaps=\(keepsGaps)")
     var random = Seeded(state: seed)
     let all = (0..<40).map(ref)
     var installed = Array(all.prefix(26))
@@ -84,8 +93,15 @@ struct LaunchpadFuzzTests {
             let target = random.next(layout.pageCount + 1)
             let before = layout
             let source = before.locate(tileID)?.page ?? 0
-            layout = layout.moving(
-              tileID, toPage: target, slot: random.next(capacity + 2), capacity: capacity)
+            let slot = random.next(capacity + 2)
+            if keepsGaps {
+              layout = layout.putting(tileID, toPage: target, slot: slot, capacity: capacity)
+              checkPutting(
+                tileID, before: before, after: layout, page: target, slot: slot,
+                capacity: capacity, note: "种子 \(seed) 第 \(step) 步")
+              return
+            }
+            layout = layout.moving(tileID, toPage: target, slot: slot, capacity: capacity)
             // 页边界（F7 / G19）：源页和目标页之间的那几页一格都不动——整份重排会让它们都往前串一格
             if before.pages[source].count > 1, target > source + 1, target < before.pages.count {
               for page in (source + 1)..<target {
@@ -99,7 +115,8 @@ struct LaunchpadFuzzTests {
             let source = layout.tiles.first { $0.app?.id == appID }?.id
             let target = tileIDs[random.next(tileIDs.count)]
             if let source, source != target {
-              layout = layout.folding(source, onto: target, name: "文件夹", capacity: capacity)
+              layout = layout.folding(
+                source, onto: target, name: "文件夹", capacity: capacity, keepsGaps: keepsGaps)
             }
           case 2:
             let folders = layout.tiles.compactMap(\.folder)
@@ -109,29 +126,34 @@ struct LaunchpadFuzzTests {
           case 3:
             let folders = layout.tiles.compactMap(\.folder)
             if let folder = folders[safe: random.next(folders.count)], folder.apps.count > 1 {
-              layout = layout.draggingOut(
-                folder.apps[random.next(folder.apps.count)].id, from: folder.id,
-                capacity: capacity)
+              let app = folder.apps[random.next(folder.apps.count)]
+              layout =
+                keepsGaps
+                ? layout.putting(
+                  LaunchpadTile.app(app).id, toPage: random.next(layout.pageCount + 1),
+                  slot: random.next(capacity + 2), capacity: capacity)
+                : layout.draggingOut(app.id, from: folder.id, capacity: capacity)
             }
           case 4:
             let folders = layout.tiles.compactMap(\.folder)
             if let folder = folders[safe: random.next(folders.count)],
               let appID = appIDs[safe: random.next(appIDs.count)]
             {
-              layout = layout.adding(appID, to: folder.id, capacity: capacity)
+              layout = layout.adding(
+                appID, to: folder.id, capacity: capacity, keepsGaps: keepsGaps)
             }
           case 5 where installed.count > 2:
             let app = installed[random.next(installed.count)]
             installed.removeAll { $0.id == app.id }
             installedIDs.remove(app.id)
-            layout = layout.removing(app.id, capacity: capacity)
+            layout = layout.removing(app.id, capacity: capacity, keepsGaps: keepsGaps)
           case 6 where installed.count < all.count:
             // 新装的插在目录任意位置，布局里都只能接在最后
             let fresh = all.first { !installedIDs.contains($0.id) }!
             let before = layout
             installed.insert(fresh, at: random.next(installed.count + 1))
             installedIDs.insert(fresh.id)
-            layout = layout.merged(apps: installed, capacity: capacity)
+            layout = layout.merged(apps: installed, capacity: capacity, keepsGaps: keepsGaps)
             // 原来每一页、每个 App 的相对顺序都不动；新 App 在最后
             let oldTiles = before.tiles.map(\.id)
             let newTiles = layout.tiles.map(\.id)
@@ -170,7 +192,8 @@ struct LaunchpadFuzzTests {
               let before = layout.apps.count
               layout = layout.placing(
                 appID, inFolder: folder.id, page: random.next(folder.pages.count + 1),
-                index: random.next(LaunchpadLayout.folderCapacity + 2), capacity: capacity)
+                index: random.next(LaunchpadLayout.folderCapacity + 2), capacity: capacity,
+                keepsGaps: keepsGaps)
               #expect(layout.apps.count == before, "种子 \(seed) 第 \(step) 步：放进文件夹丢了 App")
             }
           default:
@@ -178,16 +201,39 @@ struct LaunchpadFuzzTests {
           }
         }
       }
-      check(layout, pool: installedIDs, capacity: capacity, step: step, seed: seed)
+      check(
+        layout, pool: installedIDs, capacity: capacity, step: step, seed: seed,
+        keepsGaps: keepsGaps)
     }
   }
+
+  /// 留空位时挪一格：手里那个原来的格子当空格算，目标那一格是空的就只动这两格，别的（每一页每一格）都不许变
+  private func checkPutting(
+    _ tileID: String, before: LaunchpadLayout, after: LaunchpadLayout, page: Int, slot: Int,
+    capacity: Int, note: String
+  ) {
+    guard let source = before.locate(tileID), before.pages.indices.contains(page),
+      slot < capacity
+    else { return }
+    var expected = before.pages
+    let tile = expected[source.page][source.index]
+    expected[source.page][source.index] = .gap
+    guard expected[page][safe: slot]?.isGap ?? true else { return }
+    expected[page] += Array(repeating: .gap, count: max(slot + 1 - expected[page].count, 0))
+    expected[page][slot] = tile
+    #expect(after.pages == LaunchpadLayout.trimmed(expected), "\(note)：放到空格上动了别的图标")
+  }
+
   /// 过一遍 model 的随机操作（F11 第二层）：翻页、搜索、抖动、按住 / 拖 / 松手、取消、开关文件夹、滚轮。
   /// 不做界面，只碰状态机；每一步后检查同一组不变式。定时器（1 秒抖动 / 0.4 秒停留）不等它响，结束前统一收掉。
-  @Test func modelOperationsKeepInvariants() {
+  @Test func modelOperationsKeepInvariants() { modelOperations(keepsGaps: false) }
+  @Test func modelOperationsKeepInvariantsWithGaps() { modelOperations(keepsGaps: true) }
+
+  private func modelOperations(keepsGaps: Bool) {
     let environment = ProcessInfo.processInfo.environment
     let seed = UInt64(environment["KITTY_LAUNCHPAD_FUZZ_SEED"] ?? "") ?? 0x5EED_1018
     let steps = min(Int(environment["KITTY_LAUNCHPAD_FUZZ"] ?? "") ?? 800, 4000)
-    print("launchpad-model-fuzz seed=\(seed) steps=\(max(steps, 1))")
+    print("launchpad-model-fuzz seed=\(seed) steps=\(max(steps, 1)) gaps=\(keepsGaps)")
     var random = Seeded(state: seed &+ 0x9E37)
     let pool = (0..<18).map(ref)
     let layout = LaunchpadLayout.defaultLayout(
@@ -206,6 +252,7 @@ struct LaunchpadFuzzTests {
           category: nil)
       }, icons: LaunchpadIcons(), columns: 3, rows: 2, screenSize: CGSize(width: 900, height: 600),
       dragTiming: .immediate)
+    model.keepsGaps = keepsGaps
     let frame = CGRect(
       x: model.metrics.side, y: 0, width: model.metrics.gridWidth, height: model.metrics.gridHeight)
     for page in 0..<model.pageCount { model.gridFrames[page] = frame }
@@ -232,18 +279,42 @@ struct LaunchpadFuzzTests {
           if model.jiggling { model.exitJiggle() } else { model.enterJiggle() }
         case 4:
           let tiles = model.currentTiles
-          if let tile = tiles[safe: random.next(tiles.count)] {
+          if let tile = tiles[safe: random.next(tiles.count)], !tile.isGap {
             model.beginDrag(
               tile: tile, appID: tile.app?.id, folder: nil as UUID?, at: point())
             model.updateDrag(location: point(), pageWidth: 900)
-            model.updateDrag(location: point(), pageWidth: 900)
+            let last = point()
+            model.updateDrag(location: last, pageWidth: 900)
+            if keepsGaps {
+              // 指针不动，落点就不变（图标不会从指针下面跑掉，让位也不来回跳）
+              let shown = model.preview(page: model.page, drag: model.drag)
+              model.updateDrag(location: last, pageWidth: 900)
+              let again = model.preview(page: model.page, drag: model.drag)
+              #expect(
+                again.tiles == shown.tiles && again.hole == shown.hole,
+                "种子 \(seed) 第 \(step) 步：指针没动，落点却变了")
+            }
             // 一半的时候当成在图标中心停够了：走合成那一支（计时器 0.4 秒，这里不等，G19）
             if random.next(2) == 0 { model.armCombineForTesting() }
+            let shown = model.preview(page: model.page, drag: model.drag)
+            // 文件夹开着时是放进文件夹，不和主网格比
+            let plain =
+              model.drag?.isDragging == true && model.drag?.combineTileID == nil
+              && model.openFolderID == nil
             model.endDrag()
+            if keepsGaps, plain, let hole = shown.hole, shown.tiles.count <= 6 {
+              // 松手后存的就是屏上画的那样，手里那个在空出来的那一格
+              var expected = shown.tiles.map { $0 ?? .gap }
+              expected[hole] = tile
+              #expect(
+                model.layout.pages[safe: model.page]
+                  == LaunchpadLayout.trimmed([expected]).first,
+                "种子 \(seed) 第 \(step) 步：存的和画的不一样")
+            }
           }
         case 5:
           let tiles = model.currentTiles
-          if let tile = tiles[safe: random.next(tiles.count)] {
+          if let tile = tiles[safe: random.next(tiles.count)], !tile.isGap {
             model.beginDrag(
               tile: tile, appID: tile.app?.id, folder: nil as UUID?, at: point())
             model.updateDrag(location: point(), pageWidth: 900)
@@ -292,7 +363,7 @@ struct LaunchpadFuzzTests {
           model.closeFolder()
         }
         check(
-          model.layout, pool: idSet, capacity: 6, step: step, seed: seed)
+          model.layout, pool: idSet, capacity: 6, step: step, seed: seed, keepsGaps: keepsGaps)
         #expect(model.page >= 0 && model.page < max(model.displayPages.count, 1))
       }
     }
@@ -300,7 +371,8 @@ struct LaunchpadFuzzTests {
     model.cancel()
     model.endDrag()
     model.query = ""
-    check(model.layout, pool: idSet, capacity: 6, step: steps, seed: seed)
+    check(
+      model.layout, pool: idSet, capacity: 6, step: steps, seed: seed, keepsGaps: keepsGaps)
   }
 
 }
