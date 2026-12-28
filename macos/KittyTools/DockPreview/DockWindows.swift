@@ -44,6 +44,16 @@ struct DockWindow: Identifiable, Equatable {
   /// 最近一次列出来的窗口的辅助功能对象（切过去、关掉要用；别的桌面上的没有）
   private var elements: [CGWindowID: AXUIElement] = [:]
 
+  private(set) var readFailed = false
+
+  func readSnapshot(_ app: NSRunningApplication, server: [ServerEntry])
+    -> SwitcherWindowCache.Snapshot
+  {
+    let list = windows(of: app, server: server)
+    return .init(
+      windows: list, elements: elements, closable: Set(list.filter { self.canClose($0) }.map(\.id)))
+  }
+
   /// 辅助功能表里的一扇（纯数据，给 merge 用）
   struct AXEntry: Equatable {
     var id: CGWindowID?
@@ -85,6 +95,8 @@ struct DockWindow: Identifiable, Equatable {
   /// 窗口切换器一次列的结果：每个 App 的窗口（顺序同传进来的 App）、在屏上的窗口从前到后的名次、读辅助功能慢的 App
   struct Listing {
     var groups: [(app: NSRunningApplication, windows: [DockWindow])] = []
+    var closable: Set<CGWindowID> = []
+    var visible: [ScreenWindow] = []
     var zOrder: [CGWindowID: Int] = [:]
     var slow: [pid_t] = []
     /// 屏上露着普通窗口的 App（「没有窗口的 App」那一格不给它们：辅助功能读失败读出来的空表不算没有窗口）
@@ -94,7 +106,9 @@ struct DockWindow: Identifiable, Equatable {
   /// 窗口切换器（2026-12-14）：一次列好几个 App，全表只读一次。zOrder：在屏上的普通窗口的前后（另读一次在屏列表——它才是从前
   /// 到后排的、就是最近用过的先后；全表 optionAll 大体按窗口编号排，评审时本机实测对不上）。读一个 App 的辅助功能超过 slowAfter
   /// 秒的记进 slow（调用方过一阵再列它）
-  func list(_ apps: [NSRunningApplication], slowAfter: TimeInterval) -> Listing {
+  func list(
+    _ apps: [NSRunningApplication], slowAfter: TimeInterval, cache: SwitcherWindowCache? = nil
+  ) -> Listing {
     elements = [:]
     guard Permissions.isAccessibilityTrusted else { return Listing() }
     let server = Self.serverEntries(pid: nil)
@@ -103,12 +117,25 @@ struct DockWindow: Identifiable, Equatable {
       listing.zOrder[window.id] = index
       if window.alpha > 0, Self.isBigEnough(window.frame.size) {
         listing.onScreen.insert(window.pid)
+        listing.visible.append(window)
       }
     }
     let byPID = Dictionary(grouping: server, by: \.pid)
     for app in apps {
       let start = CACurrentMediaTime()
-      let windows = windows(of: app, server: byPID[app.processIdentifier] ?? [])
+      let server = byPID[app.processIdentifier] ?? []
+      let windows: [DockWindow]
+      if let cache, cache.isRunning, app.processIdentifier != getpid() {
+        let group = cache.snapshot(app, server: server)
+        windows = group.windows
+        elements.merge(group.elements) { _, latest in latest }
+        listing.closable.formUnion(group.closable)
+      } else {
+        windows = self.windows(of: app, server: server)
+        if cache != nil {
+          listing.closable.formUnion(windows.filter { self.canClose($0) }.map(\.id))
+        }
+      }
       if CACurrentMediaTime() - start > slowAfter { listing.slow.append(app.processIdentifier) }
       listing.groups.append((app, windows))
     }
@@ -120,7 +147,9 @@ struct DockWindow: Identifiable, Equatable {
     let pid = app.processIdentifier
     if pid == getpid() { return Self.own(NSApp.windows, appHidden: NSApp.isHidden) }
     let appElement = AXUIElementCreateApplication(pid)
-    let windows = DockWatcher.value(appElement, kAXWindowsAttribute) as? [AXUIElement] ?? []
+    let result = DockWatcher.value(appElement, kAXWindowsAttribute) as? [AXUIElement]
+    readFailed = result == nil
+    let windows = result ?? []
     var axEntries: [AXEntry] = []
     for window in windows {
       let origin = DockWatcher.point(window, kAXPositionAttribute) ?? .zero
@@ -441,7 +470,7 @@ struct DockWindow: Identifiable, Equatable {
   }
 
   /// 窗口服务器全表里的窗口（含别的桌面上的、最小化的、关掉却留着的）：pid 给了只要这个 App 的，titled 给了只要叫这个名字的
-  private static func serverEntries(pid: pid_t?, titled title: String? = nil) -> [ServerEntry] {
+  static func serverEntries(pid: pid_t?, titled title: String? = nil) -> [ServerEntry] {
     let info =
       CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
       as? [[String: Any]] ?? []
