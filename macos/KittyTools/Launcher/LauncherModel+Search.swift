@@ -170,9 +170,9 @@ extension LauncherModel {
   /// App 目录超过 5 分钟就趁没人看时重扫（接住子文件夹里的升级、改名）
   func didHide(now: Date = .now) {
     isShown = false
-    if showsSafariHint {
-      showsSafariHint = false
-      markSafariHinted()
+    if let accessHint {
+      markAccessHinted(accessHint)
+      self.accessHint = nil
     }
     // 在文件搜索 / 路径模式里对着一个文件、文件夹做了事（打开、在访达中显示、在终端中打开、复制、拷贝，不管从哪个入口）：
     // 同一次搜索常要连开几个。⌥↩ 在访达里搜、⌃↩ 网页搜索、⌘, 这些不对着文件的照旧清空
@@ -468,11 +468,11 @@ extension LauncherModel {
       ? strong + tail + weak + menus + menuBar : head + windows + menus + menuBar + tail).filter {
         seen.insert($0.id).inserted
       }
-    // 书签开着 Safari、没给完全磁盘访问权限：插在第 2 行提示一次去授权（产品体检 C2；↩ 按不到它、又一定看得见）。
-    // 别的结果一行都没有时不加：不然它被默认选中，↩ 直接打开系统设置
-    if longEnough, !rows.isEmpty, showsSafariHint || safariWantsHint() {
-      showsSafariHint = true
-      rows.insert(Self.safariAccessItem, at: 1)
+    // 书签开着、系统却不让读（Safari、macOS 27 起的 Chrome 这几家）：插在第 2 行提示一次去授权（产品体检 C2；↩ 按不到它、
+    // 又一定看得见）。别的结果一行都没有时不加：不然它被默认选中，↩ 直接打开系统设置
+    if longEnough, !rows.isEmpty, let browser = accessHint ?? deniedBrowser() {
+      accessHint = browser
+      rows.insert(Self.accessItem(browser), at: 1)
     }
     results = rows
     if let invocation { startList(invocation) }
@@ -838,26 +838,20 @@ extension LauncherModel {
   /// 路径模式里「在访达中打开」的行（目标是这个前缀 + 目录）、「允许读取外接盘」那一行
   static let pathOpenPrefix = "path-open:"
   static let pathVolumes = "path-volumes"
-  /// Safari 书签读不了、还没提示过（产品体检 C2）；读得到了（已经有权限）顺手记成提示过，以后每打一个字不再查
-  private func safariWantsHint() -> Bool {
-    switch safariStatus() {
-    case .needsAccess: return true
-    case .read:
-      markSafariHinted()
-      return false
-    default: return false
-    }
-  }
 
-  /// 「允许读取 Safari 书签」那一行（产品体检 C2）：↩ 打开系统设置的完全磁盘访问权限
-  static let safariAccessTarget = "safari-access"
-  static var safariAccessItem: LauncherItem {
+  /// 「允许读取 X 书签」那一行（产品体检 C2）：↩ 打开系统设置里要的那一项（目标是这个前缀 + 浏览器 id）
+  static let browserAccessPrefix = "browser-access:"
+  static func accessItem(_ browser: Browsers.Browser) -> LauncherItem {
     LauncherItem(
-      kind: .prompt, target: safariAccessTarget, title: String(localized: "允许读取 Safari 书签"),
-      subtitle: String(localized: "↩ 打开系统设置 › \(Permissions.privacyPane) › 完全磁盘访问权限"))
+      kind: .prompt, target: browserAccessPrefix + browser.id,
+      title: String(localized: "允许读取 \(browser.name) 书签"),
+      subtitle: browser.access == .fullDiskAccess
+        ? String(localized: "↩ 打开系统设置 › \(Permissions.privacyPane) › 完全磁盘访问权限")
+        : String(localized: "↩ 打开系统设置 › \(Permissions.privacyPane) › 文件与文件夹"))
   }
   /// 授权提示的几行（橙色锁、行尾「授权」）
-  static let accessTargets: Set<String> = [FileSearch.accessTarget, safariAccessTarget]
+  static let accessTargets = Set(
+    [FileSearch.accessTarget] + Browsers.all.map { browserAccessPrefix + $0.id })
 
   /// ⇧Tab：路径模式里回到上一级
   func goUpPath() {

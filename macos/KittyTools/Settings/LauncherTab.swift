@@ -1,5 +1,5 @@
 // 设置 › 启动器（2026-11-18 设置改版 S4）：外面是搜索（空搜索框里列出常用，issue #2；搜索快捷指令，X10）、浏览器书签与历史
-// （第 12 批：只列本机装了的，每家一行 16 pt App 图标 + 名字 + 书签开关，写读到了几条 / 没找到书签文件 / 需要完全磁盘访问权限
+// （第 12 批：只列本机装了的，每家一行 16 pt App 图标 + 名字 + 书签开关，写读到了几条 / 没找到书签文件 / 要哪一项授权
 // （体检 B39）；开着时下面缩进一行「也搜浏览历史」，默认关，体检 D8）、文件搜索的文件夹授权和「搜索范围 ›」（子页 FileScopePage，
 // issue #107），四个推进行：「应用别名 ›」
 // 「网页搜索与快捷链接 ›」（WebSearchPage）「脚本命令 ›」（子页，里面是 ScriptsSection；「怎么写脚本」再推一层 ScriptGuidePage）
@@ -17,6 +17,11 @@ struct LauncherTab: View {
   var clearUsage: () -> Void = {}
   /// 截图自检直接画「高级…」表单（sheet 画不进屏外截图）
   var drawsAdvanced = false
+  /// 一家的书签、浏览历史读成什么样；截图自检换成固定的（系统不让读的样子造不出来）
+  var bookmarkStatus: (Browsers.Browser) -> Browsers.Status = { Bookmarks.status(of: $0) }
+  var historyStatus: (Browsers.Browser) -> Browsers.Status = {
+    BrowserHistory.shared.status(.init(browser: $0, kind: .history))
+  }
   @AppStorage(Prefs.launcherRomanInput) private var romanInput = false
   @AppStorage(Prefs.launcherShortcuts) private var searchesShortcuts = true
   @AppStorage(Prefs.launcherPanelPosition) private var panelPosition = "top"
@@ -38,7 +43,7 @@ struct LauncherTab: View {
   @State private var deniedFolders: [String]?
   /// 本机装了的浏览器和它的 App 位置（出现、设置窗变成 key 时重查；不写成初始值，同上）
   @State private var browsers: [(browser: Browsers.Browser, app: URL)] = []
-  /// 设置窗变成 key 时加一：页面重画（书签条数重读）、浏览历史重读一次（去系统设置给了完全磁盘访问权限回来就能看到）
+  /// 设置窗变成 key 时加一：页面重画（书签条数重读）、浏览历史重读一次（去系统设置给了授权回来就能看到）
   @State private var checks = 0
 
   /// 「应用别名」那一行的小字（先算成不可选的：可选参数里直接写三元式，抽字时第二个分支会漏掉）
@@ -300,12 +305,12 @@ struct LauncherTab: View {
   }
 
   /// 一家浏览器：图标 + 名字 + 书签开关，开着时下面写读到了几条，没读到（没有书签文件、文件里一条都没有、没授权）
-  /// 橙字（配置问题的语义色）；Safari 没授权时右边「去授权」，下面一行说明怎么加。条数和启动器搜的是同一份缓存，
-  /// 文件没变不重读；关着的不读文件。书签开着时下面缩进一行「也搜浏览历史」（体检 D8，默认关）
+  /// 橙字（配置问题的语义色）；系统不让读时右边「去授权」，下面一行说明去哪开（Browser.accessPath：Safari 和别家不是一项）。
+  /// 条数和启动器搜的是同一份缓存，文件没变不重读；关着的不读文件。书签开着时下面缩进一行「也搜浏览历史」（体检 D8，默认关）
   @ViewBuilder
   private func browserRows(_ browser: Browsers.Browser, app: URL) -> some View {
     let bookmarks = binding(for: browser, in: $bookmarkIDs)
-    let status = bookmarks.wrappedValue ? Bookmarks.status(of: browser) : nil
+    let status = bookmarks.wrappedValue ? bookmarkStatus(browser) : nil
     Toggle(isOn: bookmarks) {
       // 图标、「去授权」都对着名字那一行（开关也是）；图标 16 + 间距 8 = 下面「也搜浏览历史」缩进的 24
       HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -319,27 +324,24 @@ struct LauncherTab: View {
           Group {
             if let status {
               statusText(
-                status, read: { "已读到 \($0) 条书签" }, empty: "书签文件里一条书签都没有",
-                missing: "没找到书签文件")
+                status, of: browser, read: { "已读到 \($0) 条书签" }, empty: "书签文件里一条书签都没有",
+                missing: "没找到书签文件：先在 \(browser.name) 里存一个书签")
             }
-            // 写全在哪一页：27.3 起系统不再支持直接跳到「完全磁盘访问权限」（os27-A3），「去授权」可能只打开系统设置
-            if status == .needsAccess {
-              Text("系统设置 › \(Permissions.privacyPane) › 完全磁盘访问权限，点 +，选中 Kitty Tools")
-            }
+            if status == .needsAccess { Text(browser.accessPath) }
           }
           .font(.subheadline)
           .foregroundStyle(.secondary)
         }
         if status == .needsAccess {
           Spacer(minLength: 8)
-          Button("去授权", action: Permissions.Kind.fullDiskAccess.openSettings)
+          Button("去授权", action: browser.access.openSettings)
         }
       }
     }
     // 读屏在开关上也能直接去授权（按钮在开关的标签里）
     .accessibilityActions {
       if status == .needsAccess {
-        Button("去授权", action: Permissions.Kind.fullDiskAccess.openSettings)
+        Button("去授权", action: browser.access.openSettings)
       }
     }
     if bookmarks.wrappedValue {
@@ -349,8 +351,8 @@ struct LauncherTab: View {
         Text("也搜浏览历史").accessibilityLabel("也搜 \(browser.name) 的浏览历史")
         if history.wrappedValue {
           statusText(
-            BrowserHistory.shared.status(.init(browser: browser, kind: .history)),
-            read: { "已读到 \($0) 条历史" }, empty: "浏览历史里还没有常去的网页", missing: "没找到浏览历史文件")
+            historyStatus(browser), of: browser, read: { "已读到 \($0) 条历史" },
+            empty: "浏览历史里还没有常去的网页", missing: "没找到浏览历史文件：先打开一次 \(browser.name)")
         } else {
           // Safari 的库没有「手输过」这一项，只按访问次数
           Text(
@@ -374,15 +376,18 @@ struct LauncherTab: View {
   /// 开关下的一行：「已读到 N 条书签」；没读到、没授权是橙字
   @ViewBuilder
   private func statusText(
-    _ status: Browsers.Status, read: (Int) -> LocalizedStringResource,
-    empty: LocalizedStringResource, missing: LocalizedStringResource
+    _ status: Browsers.Status, of browser: Browsers.Browser,
+    read: (Int) -> LocalizedStringResource, empty: LocalizedStringResource,
+    missing: LocalizedStringResource
   ) -> some View {
     switch status {
     case .reading: Text("正在读取…")
     case .read(let count) where count > 0: Text(read(count))
     case .read: problem(empty)
     case .noFile: problem(missing)
-    case .needsAccess: problem("需要完全磁盘访问权限")
+    case .needsAccess where browser.format == .safari: problem("需要完全磁盘访问权限")
+    case .needsAccess: problem("系统没允许读取 \(browser.name) 的数据")
+    case .unreadable: problem("读不了它的数据，检查文件夹的读取权限")
     }
   }
 

@@ -3,10 +3,12 @@
 // 常去的页面，按最后访问时间取最近 3000 条；筛选规则各家对齐 Chrome：
 // - Chromium 系 History：urls 表没隐藏，且访问过至少 2 次或在地址栏手输过；时间是 1601 起的微秒。
 // - Safari History.db：history_items.visit_count ≥ 2，标题和时间取最近一次 history_visits；时间是 2001 起的秒数。
-//   要完全磁盘访问权限，没授权时克隆就失败（不弹框），状态 needsAccess、不缓存，授权后下次就读得到。
+//   要完全磁盘访问权限。
 // - Firefox places.sqlite：moz_places 没隐藏，且访问过至少 2 次或手输过；时间是 1970 起的微秒。书签 = moz_bookmarks
 //   type 1 join moz_places（去掉标签文件夹里的）。
-// 每一份（某家的历史 / Firefox 书签）单独缓存：库（连 -wal）的修改时间变了、且距上次读满 60 秒才重读；开关关掉、卸载了立刻扔掉。
+// 系统不让读的（Safari；macOS 27 起还有 Chrome 这几家）列目录、克隆就失败，不弹框，状态 needsAccess。
+// 每一份（某家的历史 / Firefox 书签）单独缓存：库（连 -wal）的修改时间变了、且距上次读满 60 秒才重读；没读成的不缓存，授权后、
+// 第一次打开那家浏览器后下次就读得到；开关关掉、卸载了立刻扔掉。
 // 启动器里至少 2 个字才搜，只比标题和去掉协议的网址（不算拼音省开销），排在书签后面、和书签 / 用过的网址不重复，
 // 副标题「历史 · 主机 · 3 天前」。
 // 读库在进程外：刚克隆的库是冷缓存，本机 57 MB 的 History 在进程里读要约 140 ms，所以交给 sqlite3（Subprocess）导出
@@ -113,14 +115,17 @@ import Observation
       defer { loading = nil }
       var changed = false
       for (source, files, signature) in due {
-        guard let outcome = await Self.read(source, files: files),
+        guard let outcome = await Self.read(source, files: files, root: root(source.browser)),
           self.sources().contains(source)  // 读的时候开关被关掉了：不要了
         else { continue }
         statuses[source] = outcome.status
-        // 没授权：不缓存，授权后（设置窗重新变 key、再呼出启动器）就读得到
-        guard outcome.status != .needsAccess else { continue }
-        caches[source] = (signature, now, outcome.pages)
-        changed = true
+        // 没读成（没授权、没有文件）：不缓存，授权后（设置窗重新变 key、再呼出启动器）不等 60 秒就读得到
+        if case .read = outcome.status {
+          caches[source] = (signature, now, outcome.pages)
+          changed = true
+        } else if caches.removeValue(forKey: source) != nil {
+          changed = true
+        }
       }
       if changed { rebuild() }
       return changed
@@ -129,11 +134,12 @@ import Observation
     return await task.value || !dropped.isEmpty
   }
 
-  /// 读一份：各配置克隆后交给 sqlite3。有一个没权限 → needsAccess；没有文件 → noFile；有文件却一个都没读成
+  /// 读一份：各配置克隆后交给 sqlite3。有一个没权限 → needsAccess / unreadable；没有文件 → noFile；有文件却一个都没读成
   /// （库正被写坏了一半这类）→ nil，留着上次的，下次再试
-  private static func read(_ source: Source, files: [URL]) async
+  private static func read(_ source: Source, files: [URL], root: URL) async
     -> (pages: [Page], status: Browsers.Status)?
   {
+    guard !files.isEmpty else { return ([], Browsers.missing(source.browser, in: root)) }
     var pages: [Page] = []
     var read = 0
     var missing = 0
@@ -143,9 +149,9 @@ import Observation
         copy = try Browsers.clone(file)
       } catch {
         switch Browsers.failure(error) {
-        case .needsAccess: return ([], .needsAccess)
         case .noFile: missing += 1
-        default: break
+        case let denied?: return ([], denied)
+        case nil: break
         }
         continue
       }
