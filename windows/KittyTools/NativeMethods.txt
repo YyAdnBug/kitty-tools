@@ -246,3 +246,7 @@ IUIAutomationInvokePattern
 IUIAutomationSelectionItemPattern
 IUIAutomationTogglePattern
 UIA_CONTROLTYPE_ID
+IDXGIAdapter
+IDXGIFactory2
+IDXGISwapChain1
+DXGI_USAGE

@@ -68,6 +68,66 @@
 - **R340（P2）字表的两个坑**：有一个全角空格 U+3000（读字表别 Trim、别跳过空白行），有 904 个两个 UTF-16 字符的 emoji（解码时字中心跟着追加两次）（§3.1 第 3 条）。
 - **R341（P2）日志不带识出来的字**：只记引擎、耗时、行数（红线）；`--ocr-probe` 的 `report.md` 写字没关系（测试档、测试图）。
 
+## R344 第三方壁纸拍不拍得到的自检（issue #121，2026-12-28，审查方在 Mac 上写；**同日在 Windows 上编过、跑过**，方案等用户定）
+
+- **编号**：分支上写的是 R337、手测 4191–4193，和 PLAN-v59、PLAN-v60 撞了，2026-12-28 并进 `windows` 时改成 R344、4215–4217；issue 回复里给的步骤指着原来的分支，**先别删那个分支**。
+- **反馈**：装了第三方壁纸软件（DozeWall，静态图）的 Win11 26H2 上，截桌面拍到的是系统原来的壁纸，Win + Shift + S 拍得对。0.5.0 报的，0.7.1 抓屏还是同一行。
+- **用户定的**：先只加自检，量完再定怎么改。**这一条没改截图的行为**，别顺手把 `CAPTUREBLT` 加上：公开资料对「开着桌面合成时，不带它拍不拍得到分层窗口」说法不一，新系统的桌面图标自己也是分层子窗口。
+- **改了什么**：新 `App/CaptureProbe.Wallpaper.cs`（`--capture-probe=wallpaper|blink`）；`ScreenCapture.Capture` 的光栅码变成参数，默认值还是 `SRCCOPY`，另开一个 `CaptureForProbe`；
+  `NativeMethods.txt` 多四个 DXGI 的名字（自检里那块「动态壁纸」用交换链画）。
+
+**怎么跑**（真机，Win11 24H2 以后的先跑；有 Win10 虚拟机再跑一次）：
+
+1. 编译、单测（`LogContentTests`、`L10nTests` 会扫到新文件）。编不过最可能在 `VideoPatch`：CsWin32 生成的 DXGI 方法签名。
+2. Debug 版跑 `KittyTools.exe --capture-probe=wallpaper`，**5 秒内按 Win + D** 露出桌面，手离开键鼠约 15 秒，自己退出；屏幕中间会出现四块色块，结束就没了。grep `capture-probe`。
+3. `KittyTools.exe --capture-probe=blink`，眼睛盯着鼠标指针：前 10 次带 `CAPTUREBLT`，后 10 次不带，记下前一段闪不闪。两块屏、箭头和文字输入的指针都看一眼。
+4. 机器上装着第三方壁纸软件的话，开着它再跑一次第 2 步，看 `real` 那几行。没有就不用装。
+
+**怎么看**：
+
+| `verdict` 里的 `static=` | 意思 | 接下来 |
+|---|---|---|
+| `captureblt` | 多带一个标志就拍得到 | 方案 A：只在截图冻结那一次带上，长截图、GDI 录屏不带 |
+| `wgc` | 只有抓整块屏拍得到 | 方案 B：冻结帧走 WGC，只在桌面上有第三方壁纸时用，超时退回现在的抓法 |
+| `srccopy` | 现在就拍得到 | 根因不在抓屏函数，回头查按键到抓屏之间，先别改 |
+| `none` / `invalid` / `no-desktop` | 都拍不到 / 这一轮不算数 / 桌面没露出来 | 后两个重跑；`none` 把整段日志报回来 |
+
+- `dynamic=` 是动态壁纸，`pin=` 是调淡的钉图（顺带答了 PLAN-v50 R269 第 2 条：调淡的钉图进不进截图）。
+- `ms=中位/最大`：`wgc` 比 `srccopy` 多出来的，就是走方案 B 时按下截图键要多等的。
+- `real` 那行：装着第三方壁纸时 `srccopy-vs-wgc` 很大、`captureblt-vs-wgc` 接近 0，同样说明方案 A 就够。
+
+**留意**：
+
+- 自检会给资源管理器发一条壁纸软件都用的消息（`0x052C`），桌面图标和壁纸从此分两层画，到资源管理器重启为止，看不出区别。小窗挂在资源管理器下面，所以有 60 秒总时限（退出码 8）。
+- 色块没了以后壁纸上要是还留着印子（老系统可能），刷新一下桌面，并报回来。
+
+**报回来**：第 2 步的全部 `capture-probe` 行、第 3 步闪不闪、系统版本号。方案 A / B 由用户看了结果再定，**别接着改**。
+
+### Windows 上的核验结果（2026-12-28）
+
+- **结论**：`verdict` 三样都是 `srccopy`——在这台机器上，现在的抓法就拍得到模拟的第三方壁纸，照上面的表，根因不在抓屏函数，方案 A、B 目前都没有依据。
+  **没重现 issue #121**：这台是 25H2，没装 DozeWall；反馈的是 26H2 加 DozeWall，那边是不是也这样不知道。
+- **编译、单测**：Debug x64 一次编过，0 警告 0 错误，**代码一行没改**；单测 1878 条全过。Release 没编。
+- **机器**：Windows 11 专业版 25H2（26200.7840），一块 2560×1440 的屏，没装第三方壁纸软件（`foreign=0`）。
+- **第 2 步**（`wallpaper`，桌面从头到尾露着的那一轮）：
+
+  ```
+  capture-probe wallpaper os=26200 raised=True layer=True foreign=0 foreignLayered=0 screens=1
+  capture-probe wallpaper real screen=0 srccopy-vs-wgc=0.0% captureblt-vs-wgc=0.0% srccopy-vs-captureblt=0.0%
+  capture-probe wallpaper patches=4/4 swapchain=True
+  capture-probe wallpaper method=srccopy screen=0 size=2560x1440 failed=0 ms=34/42 control=yes static=yes dynamic=yes pin=yes
+  capture-probe wallpaper method=captureblt screen=0 size=2560x1440 failed=0 ms=36/42 control=yes static=yes dynamic=yes pin=yes
+  capture-probe wallpaper method=wgc screen=0 size=2560x1440 failed=0 ms=70/138 control=yes static=yes dynamic=yes pin=yes
+  capture-probe wallpaper verdict=static=srccopy dynamic=srccopy pin=srccopy
+  ```
+
+  另有两轮桌面没露着，最后一行是 `verdict=no-desktop`，不算数（前两行和上面一样）。色块没了以后壁纸上没留印子（用户看的）。
+- `wgc` 比 `srccopy` 中位多 36 ms、最慢一次 138 ms：真走方案 B 的话，按下截图键要多等这么多。
+- `pin=srccopy`：调淡的钉图进截图（PLAN-v50 R269 第 2 条在这台机器上的答案）。
+- **第 3 步**（`blink`，用户盯着看）：箭头、文字输入的指针各一轮，带 `CAPTUREBLT` 的 10 次和不带的 10 次**都没闪**。
+- **没测**：26H2、Win10、装着真的第三方壁纸软件的机器（第 4 步）、两块屏、普通截图照旧（手测 4217）。
+- **下一步**：最有用的是在 26H2 加 DozeWall 上跑一次 `wallpaper`，看 `real` 那行。
+
 ## 0.7.1 发布（2026-12-28，Claude 在 Windows 上；用户「发布 0.7.1」）
 
 - **内容**：只有一处修复——设置里「高级…」和欢迎引导的表单点不动（下面一条，`76477291`）。
