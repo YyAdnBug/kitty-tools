@@ -19,14 +19,17 @@ extension Island {
   /// 不激活本 App；读屏念标题和选中的按钮。没有带按钮的东西（音量提示、一瞥、播放卡片、空着）返回 false
   private func focusButtons() -> Bool {
     guard hasButtonsToFocus, let content, let window else { return false }
-    if !isExpanded {
+    if !isExpanded, content.question == nil {
       changedAt = .now
       withAnimation(Self.bloom) { isExpanded = true }
     }
-    buttonSelection = 0
+    // 别的程序问的：一开始哪个都不选中，顺手按的 ↩ 不会替你答应
+    buttonSelection = content.question == nil ? 0 : nil
     takeKeyboard(window)
     armKeyboard()
-    if actions.count == 1 {
+    if content.question != nil {
+      Self.announce("\(content.title)，左右键选按钮，回车执行，Esc 关闭")
+    } else if actions.count == 1 {
       Self.announce("\(content.title)，回车「\(actions[0].title)」，Esc 关闭")
     } else {
       Self.announce("\(content.title)，左右键选按钮，回车执行，Esc 关闭；现在是「\(actions[0].title)」")
@@ -213,7 +216,7 @@ extension Island {
 
   /// 提示 / 卡片上的按钮拿着键盘时的按键（A2）：Esc 收（同 ×）、←→ 换按钮、↩ 执行选中的；别的键吞掉、不响
   private func buttonKey(_ event: NSEvent) {
-    guard let selection = buttonSelection, content != nil else { return }
+    guard content != nil else { return }
     armKeyboard()
     switch Int(event.keyCode) {
     case 53:
@@ -221,12 +224,14 @@ extension Island {
     case 123, 124:
       guard
         let next = Self.moved(
-          selection, by: Self.buttonStep(left: event.keyCode == 123), count: actions.count)
+          buttonSelection, by: Self.buttonStep(left: event.keyCode == 123), count: actions.count)
       else { return }
       buttonSelection = next
       Self.post(actions[next].title)
     case 36, 76:
-      if actions.indices.contains(selection) { perform(actions[selection], checked: false) }
+      if let selection = buttonSelection, actions.indices.contains(selection) {
+        perform(actions[selection], checked: false)
+      }
     default:
       break
     }

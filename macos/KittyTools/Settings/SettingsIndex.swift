@@ -498,7 +498,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.general.externalFormat",
           defaultValue:
-            "网址,格式,例子,notify,activity,url scheme,open,Claude Code,Codex,hooks,快捷指令,脚本,进度,实时活动"),
+            "网址,格式,例子,notify,activity,url scheme,open,Claude Code,Codex,hooks,快捷指令,脚本,进度,实时活动,按钮,等待,问我,确认,批准"
+        ),
         place: .subpage(.generalExternal))
     case .generalAccessibility:
       Self.row(

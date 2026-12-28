@@ -346,7 +346,9 @@ import EventKit
       || ReminderFocus.shared.inCall
     let mode = Self.startAlert(
       StartAlert(defaults), quiet: quiet,
-      pinnedByOther: island?.pinOwner.map { $0 != Self.pinOwner } ?? false)
+      // 别的程序问的（PublicLinks+Ask）不算：自己的日程先出，它等着
+      pinnedByOther: island?.pinOwner.map { $0 != Self.pinOwner && $0 != PublicLinks.pinOwner }
+        ?? false)
     guard mode != .normal else { return }
     dismissAlert()
     let group = Self.startingTogether(entry, in: entries)

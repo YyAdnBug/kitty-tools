@@ -7693,13 +7693,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "URL,format,example,notify,activity,url scheme,open,Claude Code,Codex,hooks,Shortcuts,script,progress,live activity"
+            "value" : "URL,format,example,notify,activity,url scheme,open,Claude Code,Codex,hooks,Shortcuts,script,progress,live activity,buttons,ask,wait,confirm,approve"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "网址,格式,例子,notify,activity,url scheme,open,Claude Code,Codex,hooks,快捷指令,脚本,进度,实时活动"
+            "value" : "网址,格式,例子,notify,activity,url scheme,open,Claude Code,Codex,hooks,快捷指令,脚本,进度,实时活动,按钮,等待,问我,确认,批准"
           }
         }
       }
@@ -66671,6 +66671,126 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "等你点一下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wait for a Click"
+          }
+        }
+      }
+    },
+    "脚本停在这里，等你在岛上点了再往下走；编号由你起，没点、关掉、到点都是空的。第一次会单独问你一次；开着专注模式、锁着屏幕时不弹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The script waits here until you click a button on the island. You choose the IDs; the result is empty if you don’t click, close it, or time runs out. The first time, you’re asked separately. It doesn’t appear during a Focus or while the screen is locked"
+          }
+        }
+      }
+    },
+    "能带按钮问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can ask with buttons"
+          }
+        }
+      }
+    },
+    "%@，左右键选按钮，回车执行，Esc 关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Use the Left and Right Arrow keys to choose a button, Return to press it, Esc to close"
+          }
+        }
+      }
+    },
+    "Kitty 只把你点的告诉「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitty only tells “%@” which button you click"
+          }
+        }
+      }
+    },
+    "Kitty 只把你点的告诉这个命令行程序" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitty only tells this command-line tool which button you click"
+          }
+        }
+      }
+    },
+    "「%@」在问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is asking you"
+          }
+        }
+      }
+    },
+    "命令行程序在问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A command-line tool is asking you"
+          }
+        }
+      }
+    },
+    "「%@」想用按钮问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” wants to show buttons"
+          }
+        }
+      }
+    },
+    "命令行程序想用按钮问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command-line tools want to show buttons"
+          }
+        }
+      }
+    },
+    "点了「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clicked “%@”"
+          }
+        }
+      }
+    },
+    "没有选择" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No choice made"
           }
         }
       }

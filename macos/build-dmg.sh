@@ -75,7 +75,7 @@ ENT=$(codesign -d --entitlements - "$APP" 2>&1 || true)
 [[ "$ENT" != *get-task-allow* ]] || { echo "get-task-allow 混入发布包"; exit 1; }
 # ARCHS 跟着构建机走（PR #21）：发出去的每个可执行文件都要正好是 $ARCH，不然 _arm64 的包里装着别的架构
 for BIN in "$APP/Contents/MacOS/$NAME" "$APP/Contents/PlugIns/KittyToolsFinder.appex/Contents/MacOS/KittyToolsFinder" \
-  "$APP/Contents/Helpers/Kitty Launchpad.app/Contents/MacOS/Kitty Launchpad" \
+  "$APP/Contents/Helpers/Kitty Launchpad.app/Contents/MacOS/Kitty Launchpad" "$APP/Contents/Helpers/kittytools" \
   "$APP/Contents/XPCServices/KittyToolsNowPlaying.xpc/Contents/MacOS/KittyToolsNowPlaying"; do
   [[ "$(lipo -archs "$BIN")" == "$ARCH" ]] || { echo "$(basename "$BIN") 不是只有 $ARCH：$(lipo -archs "$BIN")"; exit 1; }
 done
@@ -86,6 +86,14 @@ codesign --verify --strict \
   "$LP"
 LPENT=$(codesign -d --entitlements - "$LP" 2>&1 || true)
 [[ "$LPENT" != *get-task-allow* ]] || { echo "get-task-allow 混入启动台入口"; exit 1; }
+# 命令行小工具（issue #113，外部的提问）：主程序只收这个签名连上来的；别的程序会运行它，自己不能带任何权利
+ASK="$APP/Contents/Helpers/kittytools"
+codesign --verify --strict \
+  -R '=identifier "com.yy.kitty-tools.native.ask" and anchor apple generic and certificate leaf[subject.OU] = "HTX9F4KG39"' \
+  "$ASK"
+ASKSIGN=$(codesign -dv --entitlements - "$ASK" 2>&1 || true)
+[[ "$ASKSIGN" == *"(runtime)"* ]] || { echo "命令行小工具没开强化运行时"; exit 1; }
+[[ "$ASKSIGN" != *com.apple.* ]] || { echo "命令行小工具带了权利"; exit 1; }
 # 访达扩展（第十一族「访达右键」，mac-native §6）：在包里、本团队签名、开着沙盒、没有 get-task-allow
 FX="$APP/Contents/PlugIns/KittyToolsFinder.appex"
 codesign --verify --strict \

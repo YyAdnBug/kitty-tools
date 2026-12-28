@@ -255,7 +255,7 @@ struct NotifyLinkTests {
   /// 设置页「更多例子」：每一段里的网址都拆得开（$m 换成 jq 编出来的样子），Claude Code 那段是能并进设置的 JSON
   @Test func settingsExamplesWork() throws {
     let examples = ExternalNoticesPage.examples(scheme: "kittytools")
-    #expect(examples.map(\.id) == ["shell", "activity", "claude", "codex", "url"])
+    #expect(examples.map(\.id) == ["shell", "activity", "ask", "claude", "codex", "url"])
     var count = 0
     for example in examples {
       let code = example.code.replacingOccurrences(of: "$m", with: "%E9%9C%80%20ok")

@@ -369,8 +369,9 @@ extension AppDelegate {
       pendingLaunchpad = false
       toggleLaunchpadFromDock()
     }
-    // 冷启动时别的程序推来的提示（公开网址）：岛和偏好都起来了再过一遍
+    // 冷启动时别的程序推来的提示（公开网址）：岛和偏好都起来了再过一遍；带按钮的提问从这里开始收
     publicLinks.ready()
+    publicLinks.listen()
     // 闲下来以后在屏外预排启动器和剪贴板面板（P7）
     panelPrewarm.schedule()
   }

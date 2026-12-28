@@ -1,0 +1,17 @@
+// 命令行小工具 kittytools（issue #113，外部的提问）：嵌在 App 的 Contents/Helpers/ 里，别的程序运行它、等一个回答。
+// bundle id = App 的加 .ask，发布后不改（App 按它认小工具，AskSocket）；命令行工具没有包，id 靠嵌进二进制的 Info.plist
+PRODUCT_NAME = kittytools
+PRODUCT_MODULE_NAME = KittyToolsAsk
+PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_ID)$(BUNDLE_ID_SUFFIX).ask
+INFOPLIST_FILE =
+CREATE_INFOPLIST_SECTION_IN_BINARY = YES
+INFOPLIST_KEY_LSUIElement =
+INFOPLIST_KEY_LSApplicationCategoryType =
+ASSETCATALOG_COMPILER_APPICON_NAME =
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME =
+CODE_SIGN_ENTITLEMENTS =
+// 命令行工具默认会被塞进一条 application-identifier 权利（27 的 SDK）：小工具不带任何权利，build-dmg.sh 会查
+ENTITLEMENTS_REQUIRED = NO
+ENABLE_PREVIEWS = NO
+SWIFT_EMIT_LOC_STRINGS = NO
+SKIP_INSTALL = YES

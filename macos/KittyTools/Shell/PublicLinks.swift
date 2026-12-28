@@ -54,6 +54,8 @@ import Security
     /// .app 的位置（画图标）；nil = 命令行
     var path: String?
     var allowed: Bool
+    /// 能不能带按钮问你（PublicLinks+Ask，issue #113）：单独问过才有，nil = 还没问过。allowed 关着时不算数
+    var asks: Bool?
     /// 上次发来（问过、允许过、显示过、被挡下）的时刻
     var lastSeen: Date
     var id: String { key }
@@ -91,15 +93,17 @@ import Security
   static let syncGap = 1.0
 
   /// 认得出的一条网址
-  private enum Link {
+  enum Link {
     case notice(NotifyLink)
     case activity(ActivityLink)
   }
 
-  private weak var island: Island?
+  private(set) weak var island: Island?
   private let defaults: UserDefaults
   /// 系统专注模式开着（单测给定死的）
-  private let isFocused: () -> Bool
+  let isFocused: () -> Bool
+  /// 屏幕亮着、没锁、没切到别的用户（单测给定死的）
+  let isAwake: () -> Bool
   /// 按审计令牌认发送方；nil = 还认不出（单测给定死的）
   private let identify: (Data) -> Sender?
   private var throttle = NotifyLink.Throttle()
@@ -109,8 +113,10 @@ import Security
   /// 冷启动时先到的（岛、偏好都起来之前）：发送方当场认好（苹果事件只在这一刻有），起来后照常过一遍
   private var queued: [(url: URL, sender: Sender)] = []
   private var isReady = false
-  /// 正在问的那一个来源：等着的那条（问着时又来的换掉它；nil = 又收掉了）、岛上那条问的内容（还在排着时是 nil）、什么时候问的
-  private var prompt: (sender: Sender, waiting: Link?, shown: Island.Content?, at: Date)?
+  /// 正在问的那一个来源：等着的那条（问着时又来的换掉它；nil = 又收掉了）、岛上那条问的内容（还在排着时是 nil）、什么时候问的、
+  /// 问的是不是「能不能带按钮」（PublicLinks+Ask）
+  private(set) var prompt:
+    (sender: Sender, waiting: Link?, shown: Island.Content?, at: Date, forButtons: Bool)?
   /// 为哪几件事问过（来源 + id）：活动的更新不再问第二次
   private var asked: Set<String> = []
   /// 挂着的活动；上次放上岛是什么时候、排着的下一次、看过期的
@@ -128,15 +134,22 @@ import Security
   private var icons: [String: NSImage] = [:]
   private var lastSound = Date.distantPast
   private var playing: NSSound?
+  /// 带按钮的提问（PublicLinks+Ask）：听着的套接字、正显示和排着的（最前面那个是正显示的）、每半秒看一遍的、限频（和提示分开数）
+  var socket: AskSocket?
+  var questions: [Question] = []
+  var tending: Task<Void, Never>?
+  var askThrottle = NotifyLink.Throttle()
 
   init(
     island: Island, defaults: UserDefaults = .standard,
     isFocused: @escaping () -> Bool = { SystemFocus.shared.current != nil },
+    isAwake: @escaping () -> Bool = { ScreenWake.shared.isAwake },
     identify: @escaping (Data) -> Sender? = { PublicLinks.identify(auditToken: $0) }
   ) {
     self.island = island
     self.defaults = defaults
     self.isFocused = isFocused
+    self.isAwake = isAwake
     self.identify = identify
     island.onMuteOrigin = { [weak self] key in self?.setAllowed(key, false) }
     NSWorkspace.shared.notificationCenter.addObserver(
@@ -148,7 +161,7 @@ import Security
     }
   }
 
-  private var isOn: Bool { defaults.bool(forKey: Prefs.externalNotices) }
+  var isOn: Bool { defaults.bool(forKey: Prefs.externalNotices) }
 
   /// AppDelegate.application(_:open:) 交过来的（scheme 已经是 PublicLinks.scheme）；event 是这一刻的苹果事件
   func receive(_ urls: [URL], event: NSAppleEventDescriptor?) {
@@ -239,9 +252,8 @@ import Security
       activity.notice.title = title
       link = .activity(activity)
     }
-    if seen.count > 64 { seen.removeAll() }
-    seen[sender.key] = sender
-    switch Self.sources(in: defaults).first(where: { $0.key == sender.key })?.allowed {
+    note(sender)
+    switch source(sender.key)?.allowed {
     case false?:
       // 被挡下的也刷新「上次发来」：不让它被新来的挤出名单、又问一遍
       touch(sender)
@@ -249,6 +261,12 @@ import Security
     case true?: open(link, from: sender)
     case nil: ask(sender, link)
     }
+  }
+
+  /// 记下最近发来过的（「不再接收」时要照它补进名单）
+  func note(_ sender: Sender) {
+    if seen.count > 64 { seen.removeAll() }
+    seen[sender.key] = sender
   }
 
   private func open(_ link: Link, from sender: Sender) {
@@ -300,19 +318,9 @@ import Security
       if asked.count > 64 { asked.removeAll() }
       guard asked.insert(sender.key + "\n" + activity.id).inserted else { return }
     }
-    prompt = (sender, link, nil, now)
-    let title: LocalizedStringResource
-    if let name = sender.name {
-      title = "「\(name)」想显示提示"
-    } else {
-      title = "命令行程序想显示提示"
-    }
-    // 不带说明：两个按钮占了地方，标题要放得下（说明会先把标题挤成「…」）
-    var content = Island.Content(
-      title: title, tone: .info, symbol: "bell.badge.fill", leading: .source(icon(of: sender)))
-    // 两个按钮一开始就露着（同挂着的提醒的排法），照常到点收
-    content.isPinned = true
-    content.dwell = Self.askTime
+    prompt = (sender, link, nil, now, false)
+    let content = promptContent(
+      sender.name.map { "「\($0)」想显示提示" } ?? "命令行程序想显示提示", dwell: Self.askTime)
     let actions = [
       Island.Action("允许") { [weak self] in self?.answer(sender, allowed: true) },
       Island.Action("不允许") { [weak self] in self?.answer(sender, allowed: false) },
@@ -326,13 +334,49 @@ import Security
     }
   }
 
-  private func answer(_ sender: Sender, allowed: Bool) {
-    record(sender, allowed: allowed)
+  /// Kitty 自己问「允许 / 不允许」的那条。图标是 Kitty 的：外面来的提示、提问前面永远是它们自己的图标，冒充不了这一句
+  func promptContent(_ title: LocalizedStringResource, dwell: Double) -> Island.Content {
+    // 不带说明：两个按钮占了地方，标题要放得下（说明会先把标题挤成「…」）
+    var content = Island.Content(
+      title: title, tone: .info, symbol: "bell.badge.fill",
+      leading: .source(NSApp.applicationIconImage))
+    // 两个按钮一开始就露着（同挂着的提醒的排法），照常到点收
+    content.isPinned = true
+    content.dwell = dwell
+    return content
+  }
+
+  /// 岛上换成问「能不能带按钮」的那条（PublicLinks+Ask）
+  func promptForButtons(_ sender: Sender, _ content: Island.Content) {
+    prompt = (sender, nil, content, .now, true)
+    island?.show(
+      content,
+      actions: [
+        Island.Action("允许") { [weak self] in self?.answer(sender, allowed: true, buttons: true) },
+        Island.Action("不允许") { [weak self] in self?.answer(sender, allowed: false, buttons: true) },
+      ])
+    Log.links.info("问 \(sender.key) 能不能带按钮")
+  }
+
+  /// 问「能不能带按钮」的那条没等到回答就没了
+  func dropPrompt() { prompt = nil }
+
+  /// buttons：答的是「能不能带按钮」。以前允许过显示提示的，只记这一样；头一次来的，允许就两样都允许、不允许就都不允许
+  private func answer(_ sender: Sender, allowed: Bool, buttons: Bool = false) {
+    // 先取下来再记：一记名单，偏好的通知当场就回到 defaultsChanged，可能马上接着问下一样
+    let open = prompt?.sender.key == sender.key ? prompt : nil
+    if open != nil { prompt = nil }
+    if buttons {
+      record(sender, allowed: source(sender.key)?.allowed ?? allowed, asks: allowed)
+    } else {
+      record(sender, allowed: allowed)
+    }
     // 答过了：以后在设置里移除它，正在跑的那件事也要能再问
     asked = asked.filter { !$0.hasPrefix(sender.key + "\n") }
-    guard let open = prompt, open.sender.key == sender.key else { return }
-    prompt = nil
-    if allowed, isOn, let waiting = open.waiting { self.open(waiting, from: open.sender) }
+    if allowed, isOn, let open, let waiting = open.waiting {
+      self.open(waiting, from: open.sender)
+    }
+    tend()
   }
 
   private func show(_ notice: NotifyLink, from sender: Sender) {
@@ -474,16 +518,19 @@ import Security
     }
   }
 
-  /// 偏好变了（AppDelegate）：总开关关了、来源被关掉 / 移除了，它挂着的当场收；刘海岛插件刚添加就把还在跑的补上去
+  /// 偏好变了（AppDelegate）：总开关关了、来源被关掉 / 移除了，它挂着的、问着的当场收；刘海岛插件刚添加就把还在跑的补上去
   func defaultsChanged() {
+    if !questions.isEmpty { tend() }
+    if isOn { socket?.start() } else { socket?.stop() }
     guard !ledger.entries.isEmpty else { return }
     let allowed = isOn ? Self.sources(in: defaults).filter(\.allowed).map(\.key) : []
     takeDown(ledger.remove { !allowed.contains($0.sender.key) }, "revoked")
     sync()
   }
 
-  /// 某个 App 退出了（path：解开替身以后的位置；不是 private：单测直接喂）：它挂着的当场收，没人会来结束了
+  /// 某个 App 退出了（path：解开替身以后的位置；不是 private：单测直接喂）：它挂着的、问着的当场收，没人会来结束了
   func senderQuit(_ path: String) {
+    withdraw { $0.app.map(NotifyLink.realPath) == path }
     takeDown(ledger.remove { $0.sender.app.map(NotifyLink.realPath) == path }, "quit")
   }
 
@@ -593,7 +640,7 @@ import Security
   }
 
   /// 来源的图标（同一个 App 只读一次）；命令行 nil
-  private func icon(of sender: Sender) -> NSImage? {
+  func icon(of sender: Sender) -> NSImage? {
     guard let app = sender.app else { return nil }
     if let icon = icons[app.path] { return icon }
     if icons.count > 64 { icons.removeAll() }
@@ -625,19 +672,24 @@ import Security
 
   // MARK: 名单
 
+  /// 名单里的这一个；没有是 nil
+  func source(_ key: String) -> Source? {
+    Self.sources(in: defaults).first { $0.key == key }
+  }
+
   /// 问过以后记下允许 / 不允许
-  private func record(_ sender: Sender, allowed: Bool) {
+  private func record(_ sender: Sender, allowed: Bool, asks: Bool? = nil) {
     var sources = Self.sources(in: defaults)
     sources.removeAll { $0.key == sender.key }
     sources.append(
       Source(
-        key: sender.key, name: sender.name, path: sender.app?.path, allowed: allowed,
+        key: sender.key, name: sender.name, path: sender.app?.path, allowed: allowed, asks: asks,
         lastSeen: .now))
     Self.save(sources, in: defaults)
   }
 
   /// 发来了一条：更新上次发来的时刻（一分钟内只写一次，免得每条都写偏好）、名字和位置
-  private func touch(_ sender: Sender) {
+  func touch(_ sender: Sender) {
     var sources = Self.sources(in: defaults)
     guard let index = sources.firstIndex(where: { $0.key == sender.key }),
       Date.now.timeIntervalSince(sources[index].lastSeen) > 60
@@ -685,11 +737,17 @@ import Security
   /// ponytail: 团队取自发网址的那段代码（可能是 .app 里的辅助程序），bundle id 取最外层的 .app：把别家签名的辅助程序塞进
   /// 自己做的同名 .app 里能借到它的团队；要更严就再核最外层 .app 的签名（大包整个验一遍要几百毫秒）
   nonisolated static func sender(auditToken: Data) -> Sender? {
+    sender([kSecGuestAttributeAudit: auditToken] as CFDictionary)
+  }
+
+  /// 按进程号认（AskSocket 沿父进程往上找到的那个 App；它的子进程正连着，这会儿还开着）
+  nonisolated static func sender(pid: pid_t) -> Sender? {
+    sender([kSecGuestAttributePid: pid] as CFDictionary)
+  }
+
+  nonisolated private static func sender(_ guest: CFDictionary) -> Sender? {
     var code: SecCode?
-    guard
-      SecCodeCopyGuestWithAttributes(
-        nil, [kSecGuestAttributeAudit: auditToken] as CFDictionary, [], &code) == errSecSuccess,
-      let code
+    guard SecCodeCopyGuestWithAttributes(nil, guest, [], &code) == errSecSuccess, let code
     else { return nil }
     var staticCode: SecStaticCode?
     var location: CFURL?
