@@ -8,9 +8,32 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
+## 0.7.2 发布（2026-12-28，Claude 在 Windows 上；用户「发布0.7.2.注意合并当前Windows，修改所有的代码，再发布0.7.2」）
+
+- **内容**：`windows` 上 0.7.1 之后的全部——PLAN-v60（增量翻译、附加请求参数、结果卡跟到最后一行），和这次并进来的壁纸自检（R344，只在测试档，截图行为没变，更新日志没写）。PLAN-v59 只有文档和原型，识字没换。
+- **没并进来的**：HDR 屏截图过曝的修复 `765c84e2`（本机分支 `claude/hdr-screenshot`，2026-12-08，没推过）。落后 `windows` 433 个提交，四个文件有冲突（`ScreenCapture`、`ScreenshotSession`、`ScrollingCapture`、`HANDTEST`），
+  合完要开着 HDR 重新核；录屏那一半在 `claude/hdr-recording` 的工作树里，没提交、没做完。**要不要接着做等用户定。**
+- **检查**：单测 1890 条、`tools/update-e2e.ps1` 四条全过（这两样用 Debug 构建）；最终的包上 x64 `--translate-append-probe` 61 项、`--settings-probe` 角色 s、`--smoke`、`tools/setup-e2e.ps1` 18 项全过，`--update-live=0.7.1` ok；
+  **0.6.0、0.7.0、0.7.1 的正式版各真升了一次**（本地的包）→ 都重开成 `0.7.2+20261228.1359`。前两个是脚本在 设置 › 关于 点的「更新并重新打开」；0.7.1 两次都没走到那一页（主界面露出来不到 1 秒就收了），第二次是有人点了提示里的更新按钮升上去的。
+  0.6.0 退出时自己记了一条 `crash.recorded xaml COMException`（旧版关设置窗那一下），没拦住更新，新版起来正常。
+- **包**：`7d38ec68` 上打的，两个架构零警告、各 4 个 PRI、内置智谱 key 都在，产物在 `windows/build/release/0.7.2/`。ARM64 只编过、没有机器跑。
+- **tag** `windows-v0.7.2` → `7d38ec68`；**release** https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.7.2 ，不是预发布、没标 latest（`releases/latest` 是 `macos-v0.12.0`）。
+
+| 文件 | 字节 | sha256 |
+|---|---|---|
+| KittyTools-0.7.2-windows-x64-setup.exe | 43 528 253 | `6006e25257e1c7a9e769418a80e6c9e815af007af9a2edaa8d434ed87d4d36cc` |
+| KittyTools-0.7.2-windows-x64.zip | 55 787 000 | `7363096a377feee0d5871e7f6a6330c352ddea082c488305427b544576605702` |
+| KittyTools-0.7.2-windows-arm64-setup.exe | 42 962 088 | `72a14d47de6b25345dd7f7f68c9f1dc7cb874a11150d17efb8df522ab28e707a` |
+| KittyTools-0.7.2-windows-arm64.zip | 54 367 115 | `3923a78f951afa4408e9c497732e768b82cc5a8bda1af41b850da0589ef4df5b` |
+
+- **更新清单**换成 0.7.2，取回来和本地的一样。线上真检查：`--update-live=0.7.2` ok；0.6.0、0.7.0、0.7.1 只问 GitHub → 都拿到 0.7.2、下完。
+- **还没做，要紧**：GitCode 镜像停在 **0.7.0**（0.7.1 也没搬），要在 Mac 上跑 `macos/publish-gitcode.sh windows-v0.7.2`（**用户 / 审查方做**）。照常两个站一起问时，0.7.0、0.7.1 这次都用了 GitCode 的旧清单、说没有新版本：
+  GitHub 超过 2 秒没回就只剩 GitCode 那份。搬之前，连 GitHub 慢的电脑收不到 0.7.2。
+- **知情照发的**：真服务商和真密钥、Azure、真键盘真鼠标、和真的 mac 同步没走（HANDTEST 4191–4214 里标「没测」的），普通截图照旧（4217）也没走。
+
 ## PLAN-v60（增量翻译、附加请求参数，2026-12-28 用户提的，同日「全部按推荐」）
 
-方案、规则、和 mac 怎么对齐在 `PLAN-v60.md`。Claude 在 Windows 上写的，**编过、单测全过、在真的浮窗和设置页上自检过**；没改版本号、没发布。手测 4191–4214。
+方案、规则、和 mac 怎么对齐在 `PLAN-v60.md`。Claude 在 Windows 上写的，**编过、单测全过、在真的浮窗和设置页上自检过**；0.7.2 发了。手测 4191–4214。
 
 **做了什么**
 
@@ -42,7 +65,7 @@
   可用户没见过它、又说了现在的样子很好，问过以后定了先不打开；`TranslateCardView.Update` 里的 `previous` 就是它（滚动改用了新的 `_shownState`），**别顺手改对**，要打开先问用户。
 - **R343（P2，等 mac）**：附加请求参数要进同步，必须 mac 和 Windows 同一版一起加，不然旧的那台「翻译服务」整类停下来（PLAN-v60 §3）。
 
-**更新日志（下一版写进 `changelog.json`）**
+**更新日志（已写进 0.7.2）**
 
 | type | scope / scopeEn | text | textEn |
 |---|---|---|---|
