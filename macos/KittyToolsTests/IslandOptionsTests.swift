@@ -448,6 +448,153 @@ import Testing
         [Self.menu, elsewhere, filled], screen: Self.screen, top: 38, front: 99))
   }
 
+  /// issue #120 报告人的机器：1512 × 982 的刘海屏，安全区 32
+  static let reported = CGRect(x: 0, y: 0, width: 1512, height: 982)
+
+  /// 窗口列表里原样的一扇
+  static func raw(_ frame: CGRect, layer: Int = 0, pid: pid_t = 99, name: String? = "Kettu")
+    -> [String: Any]
+  {
+    var info: [String: Any] = [
+      kCGWindowBounds as String: frame.dictionaryRepresentation,
+      kCGWindowLayer as String: layer, kCGWindowOwnerPID as String: pid,
+    ]
+    info[kCGWindowOwnerName as String] = name
+    return info
+  }
+
+  /// 从系统给的原样到结论，前台是 99，程序坞的进程是 500
+  static func isFull(
+    _ windows: [[String: Any]], desktop: Bool? = nil, dock: Set<pid_t> = [500], front: pid_t? = 99
+  ) -> Bool {
+    let menu = raw(
+      CGRect(x: 0, y: 0, width: 1512, height: 33), layer: 24, pid: 400, name: "Window Server")
+    return IslandFullScreen.isFullScreen(
+      desktop: desktop, info: [menu] + windows, dock: dock, screen: reported, top: 32, front: front)
+  }
+
+  /// issue #120：问不到桌面、只看窗口时，程序坞按进程号认。放大的窗口从 33 到屏幕底，简体中文系统上程序坞那扇窗口的
+  /// 名字是「程序坞」
+  @Test func dockIsKnownByProcessNotName() {
+    let screen = Self.reported
+    func isFull(_ windows: [[String: Any]], dock: Set<pid_t> = [500]) -> Bool {
+      Self.isFull(windows, dock: dock)
+    }
+    let filled = Self.raw(CGRect(x: 0, y: 33, width: 1512, height: 949))
+    // 程序坞在屏上：叫什么名字、有没有名字都认得，放大到底的不算全屏；它在别的屏上也一样
+    for name in ["程序坞", "Dock", nil] {
+      #expect(
+        !isFull([Self.raw(screen, layer: 20, pid: 500, name: name), filled]), "\(name ?? "nil")")
+    }
+    let elsewhere = CGRect(x: 1512, y: 0, width: 2560, height: 1440)
+    #expect(!isFull([Self.raw(elsewhere, layer: 20, pid: 500, name: "程序坞"), filled]))
+    // 真全屏：程序坞不在屏上
+    #expect(isFull([filled]))
+    // 名字一样、不是它的进程；是它的进程、不是程序坞那一层（墙纸这类）：都不当成程序坞在
+    #expect(isFull([Self.raw(screen, layer: 20, pid: 7, name: "Dock"), filled]))
+    #expect(isFull([Self.raw(screen, layer: -2_147_483_624, pid: 500, name: "程序坞"), filled]))
+    // 程序坞重新打开、换了进程号：按新的认
+    let reopened = Self.raw(screen, layer: 20, pid: 501, name: "程序坞")
+    #expect(!isFull([reopened, filled], dock: [501]))
+    // 问不到程序坞的进程（正在重新打开）：不算全屏
+    #expect(!isFull([filled], dock: []))
+    // 左右分屏全屏照样算；程序坞在的时候（两扇各半铺在桌面上）不算
+    let halves = [
+      Self.raw(CGRect(x: 0, y: 33, width: 750, height: 949)),
+      Self.raw(CGRect(x: 762, y: 33, width: 750, height: 949), pid: 7),
+    ]
+    #expect(isFull(halves))
+    #expect(!isFull([Self.raw(screen, layer: 20, pid: 500, name: "程序坞")] + halves))
+    // 离屏幕底还有一截的普通窗口：不算
+    #expect(!isFull([Self.raw(CGRect(x: 0, y: 33, width: 1512, height: 900))]))
+  }
+
+  /// issue #120 的另一半：先信桌面是哪一种，窗口只在普通桌面上认「自己铺满整块屏」的
+  @Test func desktopKindDecidesFirst() {
+    let dock = Self.raw(Self.reported, layer: 20, pid: 500, name: "程序坞")
+    // 程序坞自动隐藏（不在屏上），窗口放大到底：普通桌面上不算全屏；左右各半铺到底的也不算
+    let filled = Self.raw(CGRect(x: 0, y: 33, width: 1512, height: 949))
+    let halves = [
+      Self.raw(CGRect(x: 0, y: 33, width: 756, height: 949)),
+      Self.raw(CGRect(x: 756, y: 33, width: 756, height: 949), pid: 7),
+    ]
+    #expect(!Self.isFull([filled], desktop: false))
+    #expect(!Self.isFull(halves, desktop: false))
+    // 全屏的桌面：窗口长什么样、程序坞在不在（推到屏幕边叫出来、在别的屏上）、前台是谁都不管
+    #expect(Self.isFull([filled], desktop: true))
+    #expect(Self.isFull([dock], desktop: true, front: 7))
+    #expect(Self.isFull([], desktop: true, dock: [], front: nil))
+    // 普通桌面上自己铺满整块屏的（游戏、播放器），刘海那一条也盖住了：算；程序坞还在、前台不是它：不算
+    let game = Self.raw(Self.reported)
+    #expect(Self.isFull([game], desktop: false))
+    #expect(!Self.isFull([dock, game], desktop: false))
+    #expect(!Self.isFull([game], desktop: false, front: 7))
+    // 认不出桌面：退回只看窗口，和原来一样
+    #expect(Self.isFull([filled], desktop: nil) && !Self.isFull([dock, filled], desktop: nil))
+    #expect(!Self.isFull([filled], desktop: nil, front: nil))
+  }
+
+  /// 进出一次全屏的五帧（2026-12-28 本机 27.3 量的，1710 × 1112）：进去时系统先报普通桌面、窗口已经盖满整屏，出来时全屏的桌面多留
+  /// 约半秒、程序坞已经在了。中间只翻一次，不来回闪
+  @Test func enteringAndLeavingFullScreenFlipsOnce() {
+    let dock = Self.raw(Self.screen, layer: 20, pid: 500, name: "Dock")
+    let below = Self.raw(CGRect(x: 0, y: 38, width: 1710, height: 1074))
+    let whole = Self.raw(Self.screen)
+    let plain: [String: Any] = ["ManagedSpaceID": 1, "id64": 1, "type": 0, "uuid": ""]
+    // 全屏的桌面比普通的多几个键
+    let full: [String: Any] = [
+      "ManagedSpaceID": 9, "id64": 9, "type": 4, "uuid": "A", "pid": 99, "fs_wid": 7,
+      "TileLayoutManager": ["TileSpaces": [["type": 6]]], "WallSpace": ["type": 6],
+    ]
+    let frames: [([String: Any], [[String: Any]])] = [
+      (plain, [dock]), (plain, [below, whole]), (full, [below]), (full, [dock, whole]),
+      (plain, [dock]),
+    ]
+    let result = frames.map { current, windows in
+      IslandFullScreen.isFullScreen(
+        desktop: WindowServer.isFullScreenDesktop(
+          [["Display Identifier": "37D8", "Current Space": current]], display: "37D8", screens: 1),
+        info: windows, dock: [500], screen: Self.screen, top: 37.5, front: 99)
+    }
+    #expect(result == [false, true, true, true, false])
+  }
+
+  /// 接口给的东西 → 这块屏是不是全屏的桌面（issue #120）
+  @Test func managedDesktopsAreReadDefensively() {
+    let own = "37D8832A-2D66-02CA-B9F7-8F30A301B230"
+    let other = "0F0E0D0C-0000-0000-0000-000000000001"
+    func entry(_ name: String, _ type: Any?) -> [String: Any] {
+      var current: [String: Any] = ["ManagedSpaceID": 3]
+      current["type"] = type
+      return ["Display Identifier": name, "Current Space": current, "Spaces": [current]]
+    }
+    func read(_ list: Any?, screens: Int = 1) -> Bool? {
+      WindowServer.isFullScreenDesktop(list, display: own, screens: screens)
+    }
+    // 普通桌面、全屏的桌面（NSNumber 和 Int 都认），编号大小写不管
+    #expect(read([entry(own, 0)]) == false)
+    #expect(read([entry(own, NSNumber(value: 4))]) == true)
+    #expect(read([entry(own.lowercased(), 4)]) == true)
+    // 多屏：只看这一块的
+    #expect(read([entry(other, 4), entry(own, 0)], screens: 2) == false)
+    #expect(read([entry(other, 0), entry(own, 4)], screens: 2) == true)
+    #expect(read([entry(other, 4)], screens: 2) == nil)
+    // 「显示器具有单独的空间」关着：几块屏共用「Main」。全屏的说不出是哪一块，退回看窗口
+    #expect(read([entry("Main", 0)], screens: 2) == false)
+    #expect(read([entry("Main", 4)], screens: 1) == true)
+    #expect(read([entry("Main", 4)], screens: 2) == nil)
+    // 不认得的种类、缺字段、类型不对、什么都没给：认不出，不崩
+    #expect(read([entry(own, 2)]) == nil && read([entry(own, "4")]) == nil)
+    #expect(read([entry(own, nil)]) == nil && read([["Display Identifier": own]]) == nil)
+    #expect(read([["Display Identifier": own, "Current Space": "x"]]) == nil)
+    #expect(read([["Display Identifier": 7, "Current Space": ["type": 4]]]) == nil)
+    #expect(read(nil) == nil && read([Any]()) == nil && read("x") == nil && read([1, "x"]) == nil)
+    // 坏的一项不连累好的
+    #expect(read([1, entry(own, 4)]) == true)
+    // 自己那一项坏了，不拿「Main」凑数
+    #expect(read([entry(own, nil), entry("Main", 4)]) == nil)
+  }
+
   @Test func pinnedReminderNeverHidesInFullScreen() {
     let notch = CGRect(x: 0, y: 0, width: 1710, height: 1112)
     let external = CGRect(x: 1710, y: 0, width: 2560, height: 1440)

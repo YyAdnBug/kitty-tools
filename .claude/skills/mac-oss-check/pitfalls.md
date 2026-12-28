@@ -351,6 +351,8 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 
 - 接拔屏、改分辨率、合盖、唤醒后跑位或不见（boring.notch #336 / #370 / #352 / #283 / #219 / #174 / #456 / #363，Atoll #327 / #836 / #696）→ `Shell/Island+Notch.swift`
 - 全屏时认错（boring.notch #706 / #1630 / #1763，Atoll #757 / #531）→ `Shell/Island.swift`；分屏全屏没有一扇和屏一样宽的窗口 → `IslandFullScreen.isFullScreen` 看拼起来铺没铺满
+- 窗口列表里的 owner 名是本地化名字，简体中文上程序坞叫「程序坞」（我们的 issue #120）→ 认系统的 App 一律按 bundle id 查进程号，不比名字；`Window Server`、`WindowManager` 不翻译，可以比
+- 程序坞自动隐藏时放大到底的窗口被当成全屏（issue #120）→ 先问桌面是哪一种（`WindowServer.isFullScreenDesktop`）；「显示器具有单独的空间」关着时几块屏共用一项「Main」（DynamicNotch PR #316 / #317），全屏的说不出是哪一块，退回看窗口
 - 挡住菜单栏点击（boring.notch #1788 / #926）→ `Shell/Island.swift`
 - 换内容时约束绕圈崩（Atoll #1003）→ `Shell/Island.swift`
 - 拖标签页误开、占位卡住、临时文件不清（boring.notch #875 / #1530 / #1127 / #1744，Atoll #682）→ `Shell/Island+Shelf.swift`
