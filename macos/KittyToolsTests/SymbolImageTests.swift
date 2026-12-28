@@ -2,6 +2,7 @@
 // （跟着字号缩放、模板图能上色）。改了 icons/feature/ 忘了跑 swift icons/build-icons.swift mac 时这里先挂
 
 import AppKit
+import SwiftUI
 import Testing
 
 @testable import KittyTools
@@ -35,6 +36,21 @@ struct SymbolImageTests {
       let small = try #require(image.withSymbolConfiguration(config(10)))
       let large = try #require(image.withSymbolConfiguration(config(20)))
       #expect(large.size.width > small.size.width * 1.6, "\(name) \(small.size) \(large.size)")
+    }
+  }
+
+  /// 小、中、大三档都画得出来：缺了哪一档，SwiftUI 按名字取的就是空的（AppKit 会退回中号，上面那条看不出来）。
+  /// macOS 26 起窗口工具栏给的是大号：全部便签窗口的「新建便签」空过（2026-12-28）
+  @Test func drawsAtEveryScale() throws {
+    let assets = "macos/KittyTools/Resources/Assets.xcassets/"
+    let names = try Self.names(in: assets + "FeatureIcons", suffix: ".symbolset")
+      .union(Self.names(in: assets + "FinderIcons", suffix: ".symbolset"))
+    for name in names {
+      for scale in [Image.Scale.small, .medium, .large] {
+        let renderer = ImageRenderer(
+          content: Image(symbol: name).font(.system(size: 20)).imageScale(scale))
+        #expect(renderer.cgImage != nil, "\(name) \(scale)")
+      }
     }
   }
 

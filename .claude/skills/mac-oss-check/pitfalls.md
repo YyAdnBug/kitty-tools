@@ -427,6 +427,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 自动隐藏的程序坞还在滑就摆了面板，偏低、压住图标（DockDoor #483、#506、PR #1765）：等图标停稳再摆，`DockPreviewLayout.Settling`
 - 往预览上挪时程序坞收走、预览跟着没了或挂在空地上（DockDoor #200、#348、#364）：按图标现在的位置判断，`DockPreviewLayout.keepsOpen`。DockDoor #354 那种「预览开着就不让程序坞收走」没做，要多一处拦截
 - 退出后系统 ⌘Tab 没还回来、还了又被重入关上：`AppDelegate.swift`
+- 切到别的桌面上的窗口没跟过去（alt-tab #265、#2435、#3223、#3715、#6064，DockDoor PR #1658）：「App 到前台 + 当 key」不切桌面，要让那扇排到最前（AXRaise），没到再排一次：`WindowFollow.swift`。有人用终端命令关了程序坞的 `workspaces-auto-swoosh` 时谁都切不动，说一声、给恢复命令。没照搬的：alt-tab #5985（26.6.2 上切过去那扇没当上 key，27 上复现不出）、#4507（原来那个桌面记住的前台 App 被换掉）、用私有的 `_AXUIElementCreateWithRemoteToken` 找别的桌面上的窗口（新私有接口，没问过用户）
 - 安全输入时修饰键松开收不到（alt-tab #157、#3117）：2026-12-17 查过，结论在 mac-dock-preview 规则里
 - 没有屏幕录制授权时退成图标 + 标题，不反复弹授权（DockDoor #893）：`WindowSwitcher.swift`
 - DockDoor #1655 / #1589（点击全部失灵）：起因是它一直开着会吞点击的事件拦截，更新后系统不认它的授权。这一族没有事件拦截。**但 Kitty 别处有**（平滑滚动、音量键、鼠标按键……），同一个原因值得那几族看一眼
@@ -756,3 +757,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 停掉一个定时器之前看它还管着什么：状态屏锁屏时停了自动结束，防睡眠也跟着没人放
 - 清「没有记录的文件」前先问库是不是空的：库丢了重建成空的，也是「全都没有记录」→ `ShotHistory.removeOrphans`
 - `Process` 的参数会把文件名拆成分解写法（合着的「한글」进了 zip 就散架），`tar -T` 的名单文件不会；名单里回车符也算换行
+
+**2026-12-28 自己踩的**
+
+- 自画的 SF 符号只放了中号：SwiftUI 按名字取时小号、大号什么都不画，26 起窗口工具栏给的是大号，按钮成了空圆 → `icons/build-icons.swift` 三档都出，`SymbolImageTests.drawsAtEveryScale`。`NSImage` 会退回中号，拿它验看不出来

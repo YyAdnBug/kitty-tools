@@ -47,12 +47,13 @@ enum Diagnostics {
     ].joined(separator: "\n") + "\n"
   }
 
-  /// crashes.txt 的正文：一次闪退一段（异常、那一版、前几帧）
+  /// crashes.txt 的正文：一次闪退一段（异常、那一版、时刻、前几帧）
   static func crashText(_ found: [CrashReport.Found]) -> String {
     guard !found.isEmpty else { return "No crashes in the last 7 days.\n" }
     return found.map { crash in
       ([
-        "\(crash.summary.exception) · \(crash.summary.version)"
+        [crash.summary.exception, crash.summary.version, crash.summary.time]
+          .filter { !$0.isEmpty }.joined(separator: " · ")
       ] + crash.summary.frames).joined(separator: "\n")
     }.joined(separator: "\n\n") + "\n"
   }

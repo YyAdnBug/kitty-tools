@@ -283,9 +283,10 @@ struct WindowSwitcherTests {
   /// 启动器里选了一扇窗口、切过去之前的核对：最小化着、不在屏上的也认得，关掉的不认（2026-12-24：原来按窗口号问窗口服务器，
   /// 它只回在屏上的，最小化的窗口按 ↩ 只响一声）
   @Test func knowsMinimizedWindowsStillExist() throws {
-    // 真的最小化要往程序坞飞一趟，这里只让它自己说「最小化着」、窗口真的不在屏上
+    // 真的最小化要往程序坞飞一趟，这里只让它自己说「最小化着」、窗口真的不在屏上。放上屏幕之后才能说：orderFront 时说「最小化着」，
+    // AppKit 会去等程序坞把它放回来，放回来了又问、又去等，一直套到事件循环套得太深闪退（2026-12-28 诊断包）
     final class Minimized: NSWindow {
-      var minimized = true
+      var minimized = false
       override var isMiniaturized: Bool { minimized }
     }
     let window = Minimized(
@@ -296,6 +297,7 @@ struct WindowSwitcherTests {
     window.orderFrontRegardless()
     defer { window.close() }
     window.orderOut(nil)
+    window.minimized = true
     let listed = try #require(DockWindows.own([window], appHidden: false).first)
     #expect(listed.state == .minimized && !window.isVisible)
 
