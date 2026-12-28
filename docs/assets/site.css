@@ -41,6 +41,7 @@
   --plum: #944d99;
   --olive: #6b9429;
   --orange: #ff9500;
+  --terracotta: #c26142;
 
   --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI",
     "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
@@ -96,6 +97,7 @@
   --plum: #c785d1;
   --olive: #99c752;
   --orange: #ff9f0a;
+  --terracotta: #eb8f6e;
     color-scheme: dark;
   }
 }
@@ -133,6 +135,7 @@
   --plum: #c785d1;
   --olive: #99c752;
   --orange: #ff9f0a;
+  --terracotta: #eb8f6e;
   color-scheme: dark;
 }
 
@@ -819,6 +822,12 @@ body::before {
 }
 .i-menubar-tidy {
   --i: url("icons/kitty.menubar.tidy.svg");
+}
+.i-window-layout {
+  --i: url("icons/kitty.window.layout.svg");
+}
+.i-record-audio {
+  --i: url("icons/kitty.record.audio.svg");
 }
 .i-snippets {
   --i: url("icons/kitty.snippets.svg");

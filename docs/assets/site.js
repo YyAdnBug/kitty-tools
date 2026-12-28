@@ -312,7 +312,7 @@
       ["fix", EN ? "Fixes" : "修复"],
     ];
     // 英文页：两个平台的日志每版有 summaryEn、每条有 textEn（缺了退回中文）；Mac 条目的功能名（scope）的英文在 App 的
-    // Localizable.xcstrings 里，不在 changelog.json，这里抄一份（新加功能名时补一行，没有的照原样显示）。Windows 的条目没有 scope
+    // Localizable.xcstrings 里，不在 changelog.json，这里抄一份（新加功能名时补一行，没有的照原样显示）；Windows 0.7.0 起的条目自己带 scopeEn
     var SCOPES = {
       截图: "Screenshot", 翻译: "Translate", 启动器: "Launcher", 剪贴板: "Clipboard", 便签: "Notes",
       全局: "Global", 启动台: "Launchpad", 设置: "Settings", 录屏: "Record Screen", 刘海岛: "Notch",
@@ -320,7 +320,9 @@
       提醒: "Reminders", 快捷键: "Shortcuts", 录音: "Record Audio", 主界面: "Home", 更新: "Update",
       外观: "Appearance", 隐私: "Privacy", 插件: "Plugins", 长截图: "Scrolling Capture", 界面: "UI",
       截图与录制: "Screenshot & Recording",
-      关于: "About", 录制: "Recording", 片段: "Snippets",
+      关于: "About", 录制: "Recording", 片段: "Snippets", 窗口布局: "Window Layout", 菜单栏收纳: "Menu Bar Tidy",
+      平滑滚动: "Smooth Scrolling", 保持唤醒: "Keep Awake", 睡眠关蓝牙: "Bluetooth Sleep", 键位映射: "Key Remapping",
+      转文字: "Transcribe", 菜单栏: "Menu Bar", 面板: "Panel",
     };
     function english(zh, en) {
       return EN && en ? en : zh;
@@ -376,7 +378,7 @@
           var ul = el("ul");
           items.forEach(function (c) {
             var li = el("li");
-            if (c.scope) li.appendChild(el("span", "scope", english(c.scope, SCOPES[c.scope])));
+            if (c.scope) li.appendChild(el("span", "scope", english(c.scope, c.scopeEn || SCOPES[c.scope])));
             li.appendChild(document.createTextNode(english(c.text, c.textEn)));
             ul.appendChild(li);
           });

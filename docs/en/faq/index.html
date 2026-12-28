@@ -65,11 +65,11 @@
       <p>If you’re not sure which you have, choose Apple menu › About This Mac: a Chip line starting with Apple M means Apple silicon, and a Processor line mentioning Intel means Intel.</p>
     </div></details>
     <details class="qa" id="macos"><summary>Which versions of macOS are supported?</summary><div>
-      <p>macOS 15 and later. Launchpad only appears on macOS 26 and later; on macOS 15, use the system’s own.</p>
+      <p>macOS 15 and later. Launchpad only appears on macOS 26 and later; on macOS 15, use the system’s own. Transcribe and Hold to Talk need macOS 26 or later and Apple silicon.</p>
       <p>macOS 15.0 and 15.1 don’t allow shortcuts with only ⌥. On those versions, change them in Settings › Shortcuts to combinations with ⌘ or ⌃; that page tells you.</p>
     </div></details>
     <details class="qa" id="slow"><summary>The download is slow or won’t finish?</summary><div>
-      <p>The installer is hosted on GitHub, which can be slow in some regions. The Mac DMG is only about a dozen megabytes, so trying again or switching networks usually gets it through. From 0.10.4 on, the Mac version’s in-app updates check GitHub and a mirror in China at the same time and use whichever answers first, so updating works where GitHub is blocked.</p>
+      <p>The installer is hosted on GitHub, which can be slow in some regions. The Mac DMG is only about 15 megabytes, so trying again or switching networks usually gets it through. From 0.10.4 on, the Mac version’s in-app updates check GitHub and a mirror in China at the same time, so updating works where GitHub is blocked.</p>
     </div></details>
     <details class="qa" id="free"><summary>Does it cost anything? Where’s the code?</summary><div>
       <p>It’s free, with no ads and no in-app purchases. The code is on <a href="https://github.com/YyAdnBug/kitty-tools">GitHub</a>: the Mac version on the <code>macos</code> branch and the Windows version on the <code>windows</code> branch.</p>
@@ -79,7 +79,7 @@
   <section aria-labelledby="g-use">
     <h2 id="g-use">Using it</h2>
     <details class="qa" id="permissions"><summary>Why does it need Accessibility and Screen Recording access?</summary><div>
-      <p>Accessibility is used to paste what you picked back into your app, for Translate Selection, replacing the original text, auto-scrolling in Scrolling Capture, showing keys while recording, and Dock Preview. Screen Recording is used for screenshots, Capture Text, Translate Screenshot, Record Screen and Dock Preview thumbnails. Everything else works without them. <a href="../download/#permissions">What each permission is for</a></p>
+      <p>Accessibility is used to paste what you picked back into your app, for Translate Selection, replacing the original text, auto-scrolling in Scrolling Capture, showing keys while recording, Dock Preview, switching windows and Window Layout. Screen Recording is used for screenshots, Capture Text, Translate Screenshot, Record Screen and Dock Preview thumbnails. Everything else works without them. <a href="../download/#permissions">What each permission is for</a></p>
     </div></details>
     <details class="qa" id="hotkeys"><summary>A shortcut does nothing, or clashes with another app?</summary><div>
       <p>First check Settings › Shortcuts: shortcuts that couldn’t be registered are marked there, and choosing another combination fixes it. Then check Settings › General › Features to see whether that feature is turned off. Pasting back into your app needs Accessibility access; if you just granted it and it isn’t working yet, reopen the app.</p>
@@ -90,7 +90,7 @@
     </div></details>
     <details class="qa" id="features-off"><summary>Can I turn off features I don’t use?</summary><div>
       <p>Yes. Settings › General › Features has a switch for each feature. Turning one off stops its entry points, shortcuts and background work together while keeping its data and settings, and turning it back on brings everything back right away.</p>
-      <p>On the Mac, Notes, Reminders, Transcribe, Status Screen, Launchpad, Dock Preview, Finder Menu, the Notch, Menu Bar Tidy, Keep Awake, Bluetooth Sleep, Smooth Scrolling, App Shortcuts, Key Remapping and Trackpad Gestures are plugins: add them in Settings › Plugins, and until then they don’t appear or run. New installs start with none added; Macs updating from an earlier version keep the ones that were on. On Windows, Explorer Menu, Keep Awake, Bluetooth Sleep, Smooth Scrolling and App Shortcuts are plugins, also added in Settings › Plugins.</p>
+      <p>On the Mac, Snippets, Notes, Reminders, Transcribe, Status Screen, Launchpad, Window Layout, Dock Preview (which includes the window switcher), Finder Menu, the Notch, Menu Bar Tidy, Keep Awake, Bluetooth Sleep, Smooth Scrolling, App Shortcuts, Key Remapping and Trackpad Gestures are plugins: add them in Settings › Plugins, and until then they don’t appear or run. New installs start with none added; Macs updating from an earlier version keep the ones that were on. On Windows, Snippets, Notes, Reminders, Status Screen, Window Layout, Window Switcher, Explorer Menu, Keep Awake, Bluetooth Sleep, Smooth Scrolling and App Shortcuts are plugins, also added in Settings › Plugins.</p>
     </div></details>
     <details class="qa" id="language"><summary>Is the interface available in English?</summary><div>
       <p>Yes, and on Windows too from version 0.5.0. Choose System Language, <span lang="zh-CN">简体中文</span> or English in Settings › General › Language; the change takes effect after the app relaunches. New installs follow the system language, and updates from an earlier version stay in Chinese. Search in the Launcher and in Settings understands both languages.</p>
@@ -99,16 +99,16 @@
       <p>Yes. In Settings › General › Sync, choose a folder on a synced drive (iCloud Drive, for example) or connect straight to a WebDAV server (from a cloud storage provider, or your own NAS), and settings and shortcuts, snippets and favorites, the Word List, web searches, translation services, notes and more sync between computers, each kind with its own switch. Snippets, favorites, the Word List, web searches, translation services, Status Screen statuses, notes and reminders also sync between Mac and Windows. Keys don’t sync.</p>
     </div></details>
     <details class="qa" id="update"><summary>How do I update?</summary><div>
-      <p>When a new version is out, the menu bar (the notification area menu on Windows) shows “Update to x.y.z…”, or click “Update and Relaunch” in Settings › About. It updates in one click. New versions download in the background and install when you quit (you can turn this off in Settings › About), you can skip a version you don’t want, and updates come from a mirror in China when GitHub can’t be reached.</p>
+      <p>When a new version is out, the menu bar (the notification area menu on Windows) shows “Update to x.y.z…”, or click “Update and Relaunch” in Settings › About. It updates in one click. New versions download in the background and install when you quit (you can turn this off in Settings › About), you can skip a version you don’t want, Early Access gets you beta builds first (possibly several a day), and updates come from a mirror in China when GitHub can’t be reached.</p>
     </div></details>
     <details class="qa" id="uninstall"><summary>How do I uninstall it and remove its data?</summary><div>
       <p>Quit the app and drag Kitty Tools from Applications to the Trash. To remove its data too, delete <code>~/Library/Application Support/com.yy.kitty-tools.native</code> and <code>~/Library/Preferences/com.yy.kitty-tools.native.plist</code>; translation service keys are in Keychain Access under the name <code>com.yy.kitty-tools.native</code>. On Windows, uninstall it from Settings › Apps.</p>
     </div></details>
     <details class="qa" id="windows"><summary>How is the Windows version different from the Mac version?</summary><div>
-      <p>The Windows version has Clipboard History and Snippets, Translate, Launcher, Screenshot (with Scrolling Capture, Screenshot History and the Clothesline), screen and audio recording, Notes, Reminders, Status Screen and Home, with the Keep Awake, Smooth Scrolling, App Shortcuts, Bluetooth Sleep and Explorer Menu (its Finder Menu) plugins, and an English interface; notices can appear in a capsule at the top of the screen, which also holds recording timers, reminder countdowns and Now Playing. Transcribe, Launchpad, Dock Preview, the Notch, Menu Bar Tidy, Key Remapping and Trackpad Gestures are Mac only for now. The two are released separately and look and work as much alike as they can, with the same default shortcuts (⌥ on the Mac is Alt on Windows); see the <a href="../features/#shortcuts">shortcut table on the Features page</a>.</p>
+      <p>The Windows version has Clipboard History, Translate, Launcher, Screenshot (with Scrolling Capture, Screenshot History and the Clothesline), screen and audio recording, and Home, with the Snippets, Notes, Reminders, Status Screen, Window Layout, Window Switcher, Explorer Menu (its Finder Menu), Keep Awake, Smooth Scrolling, App Shortcuts and Bluetooth Sleep plugins, and an English interface; by default notices appear in a capsule at the top of the screen, which also holds recording timers, reminder countdowns, Now Playing and files you’ve put there. On the Mac, the window switcher is part of Dock Preview. Transcribe, Launchpad, Dock Preview, the Notch, Menu Bar Tidy, Key Remapping and Trackpad Gestures are Mac only for now. The two are released separately and look and work as much alike as they can, with the same default shortcuts (⌥ on the Mac is Alt on Windows); see the <a href="../features/#shortcuts">shortcut table on the Features page</a>.</p>
     </div></details>
     <details class="qa" id="feedback"><summary>How do I report a problem or suggest something?</summary><div>
-      <p>Open a new issue on <a href="https://github.com/YyAdnBug/kitty-tools/issues/new">GitHub</a> (you’ll need a GitHub account). Include the version (Settings › About), your system version and how to reproduce it, ideally with a screenshot. Writing in English is fine. On the Mac, “Report a Problem” in Settings › About opens the page with the version and system version already filled in.</p>
+      <p>Open a new issue on <a href="https://github.com/YyAdnBug/kitty-tools/issues/new">GitHub</a> (you’ll need a GitHub account). Include the version (Settings › About), your system version and how to reproduce it, ideally with a screenshot. Writing in English is fine. “Report a Problem” in Settings › About first exports diagnostics (what was done, by day and feature, never the content), then opens the page with the version and system version already filled in; the diagnostics aren’t uploaded automatically, so it’s up to you whether to attach them.</p>
     </div></details>
   </section>
 
@@ -122,13 +122,16 @@
         <li>Recognizing text in images, detecting languages and detecting sensitive content all happen on your device, using what the system provides.</li>
         <li>Translation service keys are stored in the system keychain.</li>
         <li>What’s playing and your next calendar event are read for the Notch and shown only on your Mac.</li>
+        <li>Logs record each step by day and feature, never the content, and stay on your computer; exporting diagnostics and who gets them is up to you.</li>
       </ul>
       <h3>What goes online, and only when you use it</h3>
       <ul>
-        <li>Translation: the text you translate is sent to the service you chose (the built-in one by default), and each service handles it under its own privacy policy.</li>
+        <li>Translation: the text you translate is sent to the service you chose (the built-in one by default), and each service handles it under its own privacy policy. If you turn on AI corrections or summaries for Transcribe or Hold to Talk, that text goes to the language model service you chose too.</li>
+        <li>Uploading screenshots: only to the S3-compatible storage or WebDAV server you entered, and not at all until you do; Upload After Capture is off by default.</li>
         <li>Links on the clipboard: when you preview one in the panel, the page’s title and image are fetched.</li>
-        <li>Checking for and downloading updates: the list of releases is read from GitHub, and updates are downloaded from GitHub.</li>
-        <li>The Launcher’s <code>ip</code> command asks a public service for your public address; web searches and bookmarks open in your browser.</li>
+        <li>Checking for and downloading updates: the list of releases is read from GitHub and GitCode, a mirror in China, and updates are downloaded from one of them.</li>
+        <li>The Launcher’s <code>ip</code> command asks a public service for your public address; web searches and bookmarks open in your browser; currency conversions fetch the day’s rates.</li>
+        <li>Animated emoji in Status Screen and Reminders are downloaded the first time you use them; you can turn automatic downloads off.</li>
         <li>To show a translation service’s icon in Settings, the icon is fetched once from its website.</li>
       </ul>
       <h3>Sync</h3>

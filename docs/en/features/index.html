@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Features: clipboard, screenshots, translation, launcher, recording · Kitty Tools</title>
-<meta name="description" content="Everything Kitty Tools does: Clipboard History, Launcher, Translate, screenshots and Scrolling Capture, screen and audio recording, Notes, Launchpad, Status Screen, Dock Preview, the Notch, Menu Bar Tidy, Trackpad Gestures, and the default shortcuts.">
+<meta name="description" content="Everything Kitty Tools does: Clipboard History, Launcher, Translate, screenshots and Scrolling Capture, screen and audio recording, Notes, Launchpad, Status Screen, Dock Preview, the Notch, Menu Bar Tidy, Window Layout, Window Switcher, Trackpad Gestures, and the default shortcuts.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Kitty Tools">
 <meta property="og:image" content="https://yyadnbug.github.io/kitty-tools/assets/og.png">
 <meta property="og:title" content="Features: clipboard, screenshots, translation, launcher, recording · Kitty Tools">
-<meta property="og:description" content="Everything Kitty Tools does: Clipboard History, Launcher, Translate, screenshots and Scrolling Capture, screen and audio recording, Notes, Launchpad, Status Screen, Dock Preview, the Notch, Menu Bar Tidy, Trackpad Gestures, and the default shortcuts.">
+<meta property="og:description" content="Everything Kitty Tools does: Clipboard History, Launcher, Translate, screenshots and Scrolling Capture, screen and audio recording, Notes, Launchpad, Status Screen, Dock Preview, the Notch, Menu Bar Tidy, Window Layout, Window Switcher, Trackpad Gestures, and the default shortcuts.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141012" media="(prefers-color-scheme: dark)">
@@ -50,7 +50,7 @@
 
 <nav class="subnav" aria-label="Features">
   <div class="wrap subnav-in">
-    <a href="#home">Home</a><a href="#clipboard">Clipboard</a><a href="#launcher">Launcher</a><a href="#translate">Translate</a><a href="#screenshot">Screenshot</a><a href="#record">Recording</a><a href="#notes">Notes</a><a href="#reminders">Reminders</a><a href="#transcribe">Transcribe</a><a href="#launchpad">Launchpad</a><a href="#status-screen">Status Screen</a><a href="#dock-preview">Dock Preview</a><a href="#finder-menu">Finder / Explorer Menu</a><a href="#island">Notch</a><a href="#top-capsule">Top Capsule</a><a href="#menubar-tidy">Menu Bar Tidy</a><a href="#keep-awake">Keep Awake</a><a href="#smooth-scroll">Smooth Scrolling</a><a href="#app-shortcuts">App Shortcuts</a><a href="#key-remapping">Key Remapping</a><a href="#trackpad-gestures">Trackpad Gestures</a><a href="#bluetooth-snooze">Bluetooth Sleep</a><a href="#settings">Settings &amp; Sync</a><a href="#shortcuts">Shortcuts</a>
+    <a href="#home">Home</a><a href="#clipboard">Clipboard</a><a href="#launcher">Launcher</a><a href="#translate">Translate</a><a href="#screenshot">Screenshot</a><a href="#record">Recording</a><a href="#notes">Notes</a><a href="#reminders">Reminders</a><a href="#transcribe">Transcribe</a><a href="#launchpad">Launchpad</a><a href="#status-screen">Status Screen</a><a href="#window-layout">Window Layout</a><a href="#window-switcher">Window Switcher</a><a href="#dock-preview">Dock Preview</a><a href="#finder-menu">Finder / Explorer Menu</a><a href="#island">Notch</a><a href="#top-capsule">Top Capsule</a><a href="#menubar-tidy">Menu Bar Tidy</a><a href="#keep-awake">Keep Awake</a><a href="#smooth-scroll">Smooth Scrolling</a><a href="#app-shortcuts">App Shortcuts</a><a href="#key-remapping">Key Remapping</a><a href="#trackpad-gestures">Trackpad Gestures</a><a href="#bluetooth-snooze">Bluetooth Sleep</a><a href="#settings">Settings &amp; Sync</a><a href="#shortcuts">Shortcuts</a>
   </div>
 </nav>
 
@@ -61,7 +61,7 @@
     <div class="fsec-head"><span class="ico lg i-home" style="--c:var(--brand)"></span><div><h2>Home and the menu bar</h2><p class="plat"><span>Mac</span><span>Windows</span></p></div></div>
     <p class="fsec-lead">Click the cat in the menu bar (the notification area icon on Windows) and every feature is laid out in tiles, one click each.</p>
     <ul class="points">
-      <li>Left-click for Home, right-click for the menu</li>
+      <li>Left-click for Home, right-click for the menu; the left click can show the menu instead if you prefer</li>
       <li>Home holds one-click actions; plugins you’ve added get their own section at the end, and if some features are off, the bottom row takes you to manage them</li>
       <li>The menu bar icon can be shown in color or hidden entirely; shortcuts keep working</li>
       <li>Just start typing on Home to search in the Launcher</li>
@@ -80,20 +80,20 @@
       <li><span class="only">Mac only</span>Text mixed with images pastes back with its images, and text synced over by remote-control tools or input methods is recorded too</li>
       <li>↩ pastes back into your app, ⌥↩ pastes plain text, ⌘1–9 pastes the Nth item; select several to paste them together; ⌘Z brings back deletions one after another</li>
       <li>The selected item expands in place: code and JSON with line numbers and coloring, colors in HEX / RGB / HSL, links with a title and image; ⌘Y for a closer look</li>
-      <li>Image items show as small pictures, so you can see the top of long or phone screenshots; on the Mac they grow in place when selected, and Space opens the large preview while the search field is empty</li>
+      <li>Image items show as small pictures, so you can see the top of long or phone screenshots; they grow in place when selected, and Space opens the large preview while the search field is empty</li>
       <li>Search text, text inside images (recognized on your device, no network), file paths, labels and source apps; press Tab to filter by type, kind of content, source app or collection</li>
-      <li>Favorites can go into several collections and any item can have a label; favorites and snippets are never cleaned up automatically</li>
-      <li><span class="only">Mac only</span>Pin to Top: choose Pin to Top from ⌘K or the right-click menu, and pinned items stay at the top</li>
-      <li><span class="only">Mac only</span>Paste Queue: select several items and choose ⌘K › Queue for Pasting, then each ⌘V in another app pastes the next one; the Notch and the menu bar icon show where you are, and you can stop at any time</li>
-      <li><span class="only">Mac only</span>Transform: ⌘K › Transform changes case, cleans up whitespace, joins lines, converts between Traditional and Simplified Chinese, encodes or decodes URL and Base64, and pretty-prints or minifies JSON; only the ones that apply are listed, and the result is pasted and saved to history</li>
-      <li>Snippets can include placeholders for the date (shifted by a few days if you like), the time, where the cursor goes or earlier clipboard items, and can ask you to fill in a blank before pasting; on the Mac, dates and times can be custom formatted (like “{date-1w:yyyy/MM/dd}”), and there’s a UUID too</li>
+      <li>Favorites can go into several collections and any item can have a label; favorites and snippets are never cleaned up automatically; a row of tabs next to the search field (All, Favorites, each collection and Snippets) switches between them in one click (off by default)</li>
+      <li>Pin to Top: choose Pin to Top from ⌘K or the right-click menu, and pinned items stay at the top</li>
+      <li>Paste Queue: select several items and choose ⌘K › Queue for Pasting, then each ⌘V in another app pastes the next one; the Notch (the notice at the top on Windows) and the menu bar icon show where you are, and you can stop at any time</li>
+      <li>Transform: ⌘K › Transform changes case, cleans up whitespace, joins lines, converts between Traditional and Simplified Chinese, encodes or decodes URL and Base64, and pretty-prints or minifies JSON; only the ones that apply are listed, and the result is pasted and saved to history</li>
+      <li>Snippets can include placeholders for the date (shifted by a few days if you like), the time, where the cursor goes or earlier clipboard items, and can ask you to fill in a blank before pasting; dates and times can be custom formatted (like “{date-1w:yyyy/MM/dd}”), and there’s a UUID too</li>
       <li>Snippets can have keywords: type one (such as “;addr”) in any app and it’s replaced with the snippet; turn it off in Settings if you don’t want it (on the Mac it needs Accessibility access)</li>
-      <li>Snippets is a feature of its own with its own settings page for creating and editing them: with Clipboard turned off, snippets and keyword expansion keep working and the panel shows only snippets; the global action Snippets opens straight to them, as does typing “sn” in the Launcher</li>
+      <li>Snippets is a plugin that new installs don’t have at first; add it from the Plugins page or by typing “snippets” in the Launcher. It has its own settings page for creating and editing them, and with Clipboard turned off, snippets and keyword expansion keep working; the global action Snippets opens straight to them, as does typing “sn” in the Launcher</li>
       <li>⌘O opens a file and ⌘R shows it in Finder, ⌘T translates the item; images and text can be pinned to the screen, and items drag straight into other apps; the last item in ⌘K clears regular history in one go (favorites and snippets stay)</li>
       <li>The panel appears at the top of the screen, at the pointer, or where you last left it; drag its left, right or bottom edge to resize</li>
-      <li><span class="only">Mac only</span>Cards style: choose Cards under Settings › Clipboard › Panel Style to show the panel as a row of cards along the bottom of the screen, with the keyboard, multiple selection, ⌘K and the large preview working as usual</li>
+      <li>Cards style: choose Cards under Settings › Clipboard › Panel Style to show the panel as a row of cards along the bottom of the screen, with the keyboard, multiple selection, ⌘K and the large preview working as usual</li>
       <li>Privacy: skips password managers and content marked private, and blocks sensitive text such as API keys, bearer tokens and bank card numbers; exclude apps; keep regular history from 1 day to forever, cap image storage, and clear it when you quit or lock the screen</li>
-      <li>Pause recording for a moment; on the Mac, skip just the next copy or pause for a while such as 15 minutes and resume on its own, with a pause badge on the menu bar icon</li>
+      <li>Pause recording for a moment: skip just the next copy, or pause for a while such as 15 minutes and resume on its own, with a pause badge on the menu bar icon</li>
     </ul>
     <p><a class="arrow-link" href="clipboard/">How it works</a></p>
   </div>
@@ -106,17 +106,19 @@
     <p class="fsec-lead">One search field to open apps, find files, do math and search the web.</p>
     <ul class="points cols">
       <li>Find apps by English name, Chinese name, full pinyin or initials, ranked by how often you use them, with ⌘D favorites first; pick an app once for what you typed and it comes first next time, and English and Chinese names both work whichever language the interface is in; for a running app, ⌘K offers Quit, Hide (Minimize on Windows) and Force Quit; on the Mac, iPad apps are found too</li>
-      <li>Find files: “open name” opens a file and “find name” selects it in Finder, with Chinese and pinyin understood; ⌘Y for Quick Look, ⌘K to open it with another app or move it to the Trash; select several (⇧↑↓, ⌘-click) to open them or show them in Finder together, and come back within 90 seconds to find the same search and row; on Windows it searches every location Windows Search indexes, using Everything when it’s installed and running</li>
+      <li>Find files: “open name” opens a file and “find name” selects it in Finder, with Chinese and pinyin understood; ⌘Y for Quick Look, ⌘K to open it with another app or move it to the Trash; select several (⇧↑↓, ⌘-click) to open them or show them in Finder together, and come back within 90 seconds to find the same search and row; add external drives and other folders under Search Scope; on Windows it searches every location Windows Search indexes, using Everything when it’s installed and running</li>
+      <li><span class="only">Mac only</span>Drag files and folders it finds straight out: press a row and drop it into a chat, Finder or an email, and if several are checked, they go together; it’s always a copy, so the originals stay put</li>
+      <li>Open windows: search by window title or app name and press ↩ to switch to one; needs the Dock Preview plugin and Accessibility access on the Mac, and the Window Switcher plugin on Windows</li>
       <li>Browse folders: type a path to list what’s in the folder (starting with / or ~ on the Mac, like C:\ or ~\ on Windows), filtered by what you’ve typed so far, with Tab to go in and ⇧Tab to go up a level; a file’s ⌘K menu can also open it in Terminal, copy the file or copy its path in terminal form</li>
       <li>Math and conversions: arithmetic, percentages, powers and functions; “10 km to mi”, “30 c to f”, “255 in hex”, and currency like “100 usd” (fetched online, using the last saved rates when offline); ↩ pastes the result</li>
-      <li><span class="only">Mac only</span>Time zones and dates: “Tokyo time”, “3pm London in Beijing”, “today + 30 days”, “days until 2027-01-01” or “what day is Dec 25”, in English or Chinese</li>
+      <li>Time zones and dates: “Tokyo time”, “3pm London in Beijing”, “today + 30 days”, “days until 2027-01-01” or “what day is Dec 25”, in English or Chinese</li>
       <li>Script Commands: every script in your scripts folder is a command, with optional arguments (pop-up choices, passwords); results can be copied, pasted, shown in full or listed as rows that open links and files. Output shows live with terminal colors, and eight come built in (Unix timestamps, Base64, URL encoding, JSON formatting, number bases, regex testing, UUIDs, toggling Dark Mode); copy a script an AI wrote and click “New from Clipboard” to use it</li>
-      <li>Commands & Aliases: change the keyword for any built-in command or script, turn off the ones you don’t use, and give each command its own shortcut; apps can have aliases too</li>
-      <li>System commands: lock, sleep, restart, empty the Trash, mute; quit, hide or force quit apps, eject disks; “kill” ends processes or finds them by port (“kill :3000”), “port 3000” shows what’s using a port, and “ip” lists your local and public addresses</li>
-      <li>Settings: search “Bluetooth”, “Displays” or “Privacy & Security” to jump to that page of System Settings; on the Mac, every row of Kitty Tools’ own Settings can be found too, and ↩ opens Settings right at that row</li>
+      <li>Commands & Aliases: change the keyword for any built-in command or script, turn off the ones you don’t use, and give each command its own shortcut; apps can have aliases too; on the Mac, select an app, web search or shortcut, press ⌘K and choose “Set Shortcut…” to give it a global shortcut as well</li>
+      <li>System commands: lock, sleep, restart, empty the Trash, mute; quit, hide or force quit apps, eject disks; “kill” ends processes or finds them by port (“kill :3000”), “port 3000” shows what’s using a port (with its project folder on Windows), and “ip” lists your local and public addresses</li>
+      <li>Settings: search “Bluetooth”, “Displays” or “Privacy & Security” to jump to that page of System Settings; every row of Kitty Tools’ own Settings can be found too, and ↩ opens Settings right at that row</li>
       <li>Web Search: keywords like “g swift” and “gh swift” go straight to a site, with a dozen popular sites preset and room for your own searches and Quicklinks</li>
       <li>Bookmarks and history from the browsers installed on your computer, with site icons; type a URL to open it directly</li>
-      <li>One-liners: “fy text” translates right away and “remind me in 10 min to stretch” creates a reminder; on the Mac, “cb keyword” jumps to Clipboard History search; ⌘K or → opens the actions menu</li>
+      <li>One-liners: “fy text” translates right away and “remind me in 10 min to stretch” creates a reminder; “cb keyword” jumps to Clipboard History search; ⌘K or → opens the actions menu</li>
       <li>With the App Shortcuts plugin added, search the frontmost app’s menu items (including ones without a shortcut) and press ↩ to switch back and run one; when nothing local matches, a Search Files row appears</li>
       <li><span class="only">Mac only</span>Run shortcuts from the Shortcuts app</li>
     </ul>
@@ -132,11 +134,11 @@
     <ul class="points cols">
       <li>Translate Selection: select text in any app and press the shortcut; the panel appears centered at the top of the screen (or at the pointer). If the selection can’t be read directly, it copies it and restores your clipboard afterwards</li>
       <li>Type to Translate and Translate on Copy: Translate on Copy can translate every copy, or wait for <span class="for-mac">⌘C</span><span class="for-win">Ctrl+C</span> pressed twice quickly</li>
-      <li>Translate Screenshot: select part of the screen, recognize the text on your device and translate it; translations can go right back on the screenshot, with paragraphs that don’t fit moved to a card beside it. On the Mac, choose In the Panel or On the Image in Settings › Translate, and when viewing in the panel, one click puts the translation back on the image and pins it where you selected</li>
-      <li>The built-in service works out of the box, and Apple Translation, Youdao Dictionary and Bilibili Index need no key; Baidu, Youdao, Google, DeepL, Microsoft, Volcengine, Tencent and language models work once you add a key (on the Mac, DeepSeek, Kimi, Qwen, SiliconFlow, OpenRouter, Gemini, Ollama and others come preset)</li>
+      <li>Translate Screenshot: select part of the screen, recognize the text on your device and translate it; new installs put the translation right on the screenshot, with paragraphs that don’t fit moved to a card beside it. Choose In the Panel in Settings › Translate if you prefer, or switch between the two in one click; a single word opens in the panel with its dictionary definition</li>
+      <li>The built-in service works out of the box, and Youdao Dictionary and Bilibili Index need no key, nor does Apple Translation on the Mac; Baidu, Youdao, Google, DeepL, Microsoft, Volcengine, Tencent, Alibaba Cloud and language models work once you add a key (DeepSeek, Kimi, Qwen, SiliconFlow, OpenRouter, Gemini, Ollama and others come preset)</li>
       <li>Several services answer at once, and language models stream as they go; free services are marked in Settings, and collapsed services translate only when you expand them, so they use no quota; if your only service can’t be reached, the error card switches you to a free one in one click</li>
       <li>Sentence explanations: turn on “Explain foreign sentences” for a language model service, and when one foreign sentence is translated into your first language you also get three to five key words and the sentence pattern—handy for learning a language; each language model service can take extra instructions (such as “keep technical terms in English”)</li>
-      <li>Dictionary lookups: a single word gets a card from the system dictionary, arranged by part of speech, sense and example, with real-voice pronunciation for English words; language models answer in the same dictionary format</li>
+      <li>Dictionary lookups: a single word gets a dictionary card (from the system dictionary on the Mac, Youdao Dictionary on Windows), arranged by part of speech, sense and example, with real-voice pronunciation for English words; language models answer in the same dictionary format</li>
       <li>Replace the original: swap the selected text in your app for the translation, or set a shortcut that does it in one press</li>
       <li>Translation history and the Word List: searchable, with favorites, and exportable as a spreadsheet or flashcards</li>
       <li>30 languages (including Vietnamese, Thai, Indonesian, Arabic, Turkish, Dutch, Polish and Ukrainian); with the target set to Auto it translates between your first and second languages; very long texts are translated by paragraph and sentence so they don’t stop halfway</li>
@@ -155,19 +157,22 @@
       <li>The screen freezes before you select; hovering detects windows, and the selection snaps to window and screen edges; type an exact size or lock the ratio, or keep the screen at its normal colors instead of dimming it</li>
       <li>It can also pick out buttons, text fields, sidebars, file names and links inside windows, with the scroll wheel moving in and out, and elements in web pages too (off by default, turn it on in Settings); on the Mac, the Dock and menu bar can be captured by hovering as well</li>
       <li>A magnifier color picker: press C to copy the color under the pointer; the hints and magnifier can be turned off while selecting</li>
-      <li>Ten annotation tools: rectangle, ellipse, arrow (curved or double-headed), line, pen, highlighter, text (adjustable size), counter, blur and spotlight, switched with the number keys 1–0; everything stays editable—move, resize by corners and edges, duplicate—with undo and redo, and an eyedropper picks colors from the screenshot; <span class="for-mac">⇧</span><span class="for-win">Shift</span> keeps proportions, <span class="for-mac">⌥</span><span class="for-win">Alt</span> resizes from the center, and you can crop</li>
-      <li>Blur is a real Gaussian blur that keeps text unreadable even at the light setting, or pixelate instead; “Auto” covers phone numbers, email addresses, bank card numbers and ID numbers in one go</li>
+      <li>Ten annotation tools: rectangle and ellipse (outline, filled or opaque), arrow (curved or double-headed), line, pen, highlighter, text (adjustable size), counter, blur and spotlight, switched with the number keys 1–0; everything stays editable—move, resize by corners and edges, duplicate—with undo and redo, and an eyedropper picks colors from the screenshot; <span class="for-mac">⇧</span><span class="for-win">Shift</span> keeps proportions, <span class="for-mac">⌥</span><span class="for-win">Alt</span> resizes from the center, and you can crop</li>
+      <li>Blur is a real Gaussian blur that keeps text unreadable even at the light setting, or pixelate instead, or use Black Out for solid black that can’t be recovered from the exported image; “Auto” covers phone numbers, email addresses, bank card numbers and ID numbers in one go</li>
       <li>↩ copies, ⌘S saves, Share… in the right-click menu, and it can save as JPG; recognize text (QR codes too) or send it to Translate; copying can produce a PNG file (which gets through clipboards shared between computers), and high-resolution screenshots can be saved at 1x</li>
-      <li>Pin it to the screen for reference: select and copy text right on a pin, or right-click to translate, search or look it up; scroll with <span class="for-mac">⌘</span><span class="for-win">Alt</span> held to change opacity, and <span class="for-mac">⌘+ / ⌘-</span><span class="for-win">Ctrl+= / Ctrl+-</span> zoom in and out; on the Mac, pinch to zoom (even when Kitty isn’t frontmost) and use the zoom buttons that appear at the top right on hover</li>
-      <li>Right-click a toolbar button to change the key used while capturing; hold the grip at the toolbar’s left end to drag it away (for this selection only), and press H to hide the toolbar, style tray and size for a moment; on the Mac, the size, the Translate Screenshot card and the recording bar can be dragged away too</li>
+      <li>Select Text in Image: choose it from the ▾ next to Capture Text, and recognized text is marked right on the screenshot; drag to select the lines you want and press ⌘C or ↩ to copy</li>
+      <li>Upload and Copy Link: from the right-click menu of the thumbnail, Screenshot History or a pin, send an image to your own S3-compatible storage (AWS S3, Cloudflare R2, Alibaba Cloud OSS, Tencent Cloud COS, Qiniu, MinIO) or WebDAV and get the link as a URL, Markdown or HTML; keys stay in the keychain (Credential Manager on Windows) and are never exported; Upload After Capture is off by default</li>
+      <li>Pin it to the screen for reference: select and copy text right on a pin, or right-click to translate, search or look it up; scroll with <span class="for-mac">⌘</span><span class="for-win">Alt</span> held to change opacity, and <span class="for-mac">⌘+ / ⌘-</span><span class="for-win">Ctrl+= / Ctrl+-</span> zoom in and out; on the Mac, pinch to zoom (even when Kitty isn’t frontmost), drag an edge or corner to resize, and set shortcuts for closing or hiding all pins</li>
+      <li>Right-click a toolbar button to change the key used while capturing; hold the grip at the toolbar’s left end to drag it away (for this selection only), and press H to hide the toolbar, style tray and size for a moment; the size, the Translate Screenshot card and the recording bar can be dragged away too</li>
       <li>Timed Screenshot counts down 5 or 10 seconds before you select, so you can capture tooltips and pop-ups that vanish at a keypress</li>
       <li>Screenshots can have rounded corners (adjustable in Settings, all the way left for square); clicking a whole window captures it with its own rounded corners and shadow, and parts covered by other windows come out as the window’s own content</li>
       <li>Scrolling Capture: after selecting, press S and scroll inside the selection to stitch it together, or press Space to scroll automatically (speed adjustable); annotate the result afterwards with the same ten tools</li>
-      <li>Screenshot History: screenshots, scrolling captures, pinned images, recordings and GIFs all in one place, sorted by date, searchable and filterable; double-click one to keep annotating on the original, copy it again or pin it back where it was, and clear it all from the bottom of the window; on the Mac, text inside images is searchable too (read on your device while it’s idle, older ones included, with a snippet under matching cards)</li>
+      <li>Screenshot History: screenshots, scrolling captures, pinned images, recordings and GIFs all in one place, sorted by date, searchable and filterable; double-click one to keep annotating on the original, copy it again or pin it back where it was, and clear it all from the bottom of the window; text inside images is searchable too (read on your device while it’s idle, older ones included, with a snippet under matching cards)</li>
       <li>After capturing, a thumbnail waits in a corner of the screen or hangs on the Clothesline at the top (click to copy; right-click to save, share or pin); drag it out as a file or keep editing its annotations</li>
-      <li><span class="only">Mac only</span>Cards on the Clothesline swing from their pegs: you can Pin a card, and dragging one into a folder takes it off; while hovering, press Space for a large preview, ⌫ to take it off and ⌘Z to hang it back; cards stay after you reopen or update the app</li>
+      <li>Cards on the Clothesline swing from their pegs: you can Pin a card, and dragging one into a folder takes it off; while hovering, press Space for a large preview, ⌫ to take it off and ⌘Z to hang it back; cards stay after you reopen or update the app</li>
       <li>Screenshots can include the pointer, and desktop icons can be hidden in screenshots and recordings; on the Mac, results like recognized text and picked colors pop out of the notch</li>
       <li><span class="only">Windows only</span>A selection can span two screens: drag from one screen onto another, and copy, save, pin, recognize text and translate work on one combined image</li>
+      <li><span class="only">Windows only</span>A click selects the window under the pointer so you can adjust it first, and a double-click copies it right away; you can also freeze only the display the pointer is on while the others keep running</li>
     </ul>
     <p><a class="arrow-link" href="screenshot/">How it works</a></p>
   </div>
@@ -184,13 +189,14 @@
     <p class="fsec-lead">Select an area or a whole screen just like a screenshot and press ↩; recording starts after a 3-second countdown.</p>
     <ul class="points">
       <li>Select an area or a whole screen just like a screenshot and press ↩; recording starts after a 3-second countdown. A timer runs in the menu bar; press the shortcut again to stop and save</li>
-      <li>Records system audio and the microphone, and can show clicks and the keys you press; choose the microphone, and if it isn’t connected the system input is used; on the Mac the choice is shared by screen and audio recording (Settings › Recording › Microphone), and the timer shows which one is in use</li>
+      <li>Records system audio and the microphone, and can show clicks and the keys you press; choose the microphone (Settings › Recording › Microphone, shared by screen and audio recording), and if it isn’t connected the system input is used; you can see which one is in use while recording</li>
+      <li>Camera bubble: click the camera button on the recording bar to show yourself in a round bubble (small, medium or large, flipped like a mirror) that you can drag anywhere; it’s recorded along with the screen and can be turned on or off while recording. Needs camera access</li>
       <li>Screen and audio recordings can be paused and resumed: nothing is recorded or timed and the microphone is released while paused, and stopping joins everything into one file; Pause / Resume Recording can have its own shortcut</li>
       <li>Record Audio starts with a control bar: choose the source (microphone, system audio or both), watch the levels, and save as m4a</li>
       <li>The finished video card waits in a corner of the screen: copy it, drag it away, convert it to GIF, compress it or share it</li>
-      <li><span class="only">Mac only</span>Record as GIF: a GIF switch at the start of the recording bar; with it on there’s no sound and recording stops at 1 minute, then it turns into a GIF automatically and only the GIF is kept</li>
-      <li><span class="only">Mac only</span>Trim: choose Trim… on a video card, the Clothesline or in Screenshot History; the trimmed copy is saved next to the original, which stays untouched</li>
-      <li>Frame rate, quality and format are all in Settings</li>
+      <li>Record as GIF: a GIF switch at the start of the recording bar; with it on there’s no sound and recording stops at 1 minute, then it turns into a GIF automatically and only the GIF is kept</li>
+      <li>Trim: choose Trim… on a video card, the Clothesline or in Screenshot History; the trimmed copy is saved next to the original, which stays untouched</li>
+      <li>Frame rate and quality are in Settings, along with H.264 or HEVC on the Mac</li>
     </ul>
     <p><a class="arrow-link" href="record/">How it works</a></p>
   </div>
@@ -199,14 +205,14 @@
 
 <section class="fsec wide" id="notes">
   <div class="fsec-copy">
-    <div class="fsec-head"><span class="ico lg yellow i-notes" style="--c:var(--yellow)"></span><div><h2>Notes <kbd class="for-mac">⌥N</kbd><kbd class="for-win">Alt+N</kbd></h2><p class="plat"><span>Mac · Plugin</span><span>Windows</span></p></div></div>
+    <div class="fsec-head"><span class="ico lg yellow i-notes" style="--c:var(--yellow)"></span><div><h2>Notes <kbd class="for-mac">⌥N</kbd><kbd class="for-win">Alt+N</kbd></h2><p class="plat"><span>Mac · Plugin</span><span>Windows · Plugin</span></p></div></div>
     <p class="fsec-lead">Notes on the edge of your screen, for whatever comes to mind.</p>
     <ul class="points cols">
       <li>Quick Note: press <span class="for-mac">⌥N</span><span class="for-win">Alt+N</span> in any app for a small box, and save it as a new note or add it to the end of another</li>
       <li>The stack on the screen edge: a pill on the edge of the screen fans out into tabs when the pointer comes near; click one to write, and you’re back in your app when you’re done</li>
       <li>All Notes: a Note Wall or a list; search, archive and pin; deleted notes stay for 30 days and can be put back</li>
       <li>Floating notes: drag a note out onto the desktop, and it comes back to the same place after a restart</li>
-      <li>Plain text with Markdown styling: headings, lists, quotes, code blocks, links; five task states, text colors, inline images, find and undo</li>
+      <li>Plain text with Markdown styling: headings, lists, quotes, code blocks, links; five task states, text colors, inline images, find and undo; numbered lists renumber themselves when you insert or delete a line</li>
       <li>Export everything or a single note as Markdown and import it again; works with Clipboard History, the Launcher and Translate Selection; syncs between computers, Mac and Windows included</li>
       <li>Select several notes to delete, archive or recolor them at once (undone in one step), sort by Recently Modified, keep links, bold, headings, lists and code when pasting from the web, paste images into Quick Note, and call up the stack on the screen edge with a shortcut; Note Selected Text saves text selected in any app as a note</li>
     </ul>
@@ -219,8 +225,8 @@
 
 <section class="fsec wide" id="reminders">
   <div class="fsec-copy">
-    <div class="fsec-head"><span class="ico lg i-reminders" style="--c:var(--amber)"></span><div><h2>Reminders</h2><p class="plat"><span>Mac · Plugin</span><span>Windows</span></p></div></div>
-    <p class="fsec-lead">Set a time, and when it’s due the reminder appears on the Notch: click “Got It” or “Snooze”.</p>
+    <div class="fsec-head"><span class="ico lg i-reminders" style="--c:var(--amber)"></span><div><h2>Reminders</h2><p class="plat"><span>Mac · Plugin</span><span>Windows · Plugin</span></p></div></div>
+    <p class="fsec-lead">Set a time, and when it’s due the reminder appears on the Notch (the capsule at the top of the screen on Windows): click “Got It” or “Snooze”.</p>
     <ul class="points cols">
       <li>Ring once, or repeat every day, every weekday, every week, every month or at an interval</li>
       <li>Each one can go full screen, flash the screen border or be read aloud, or switch straight to the Status Screen</li>
@@ -229,7 +235,7 @@
       <li>Alert sounds can be system sounds, sounds you’ve added or any audio file</li>
       <li>“New Reminder” is in the menu bar and on Home, and can have a shortcut; reminders sync when sync is on</li>
       <li><span class="only">Mac only</span>Focus aware: during any Focus (Do Not Disturb, Sleep, Work or ones you made), a due reminder only shows an icon on the Notch, without popping up or making a sound, and they all come up when it ends (without the Notch plugin they still pop up, just silently); have them wait until it ends or ring as usual instead, choose per Focus with a Focus filter in System Settings, and set an important one to ring as usual</li>
-      <li><span class="only">Mac only</span>Calls and meetings count as a Focus too (Settings › Reminders › Treat Calls as Focus, on by default), and the hourly chime and event sounds stay quiet</li>
+      <li>During calls and meetings, due reminders hold back: on the Mac they count as a Focus (Settings › Reminders › Treat Calls as Focus, on by default), and the hourly chime and event sounds stay quiet; on Windows they can just sit on the top capsule or wait until the call ends</li>
     </ul>
   </div>
 </section>
@@ -243,6 +249,7 @@
       <li>Timestamped paragraphs: click a time to play from there, and search; export TXT, Markdown, SRT or VTT; an hour of audio takes about a minute</li>
       <li>An AI service can correct it (changes are marked and can be undone), summarize it, translate it paragraph by paragraph and make bilingual subtitles</li>
       <li>See text live while you record the screen or audio, with the microphone marked “Me” and system audio “Them”; the transcript is ready next to the recording when you stop, and an AI service can tidy it as you go</li>
+      <li>Hold to Talk (off by default): hold the right ⌘ and speak while the text appears on the Notch, then release to paste it into the field with the cursor; it’s saved to clipboard history too, and an AI service can fix errors first. The key can be the right ⌥, ⌃ or ⇧ or a shortcut you record, and the microphone is on only while you hold it</li>
     </ul>
   </div>
 </section>
@@ -254,7 +261,8 @@
     <ul class="points">
       <li>Page through it, and just start typing to search (Chinese names, pinyin and initials work too)</li>
       <li>Drag to rearrange, drop icons onto each other to make folders, and hold an icon to jiggle and delete apps installed from the App Store</li>
-      <li>Pinch with four or five fingers on the trackpad to open it, with the grid and the background blur following your fingers; a hot corner opens it after a short pause; a three-finger drag turns the page as soon as you lift your fingers</li>
+      <li>Pinch with four or five fingers on the trackpad to open it, with the grid and the background blur following your fingers; a hot corner opens it after a short pause; a three-finger drag turns the page as soon as you lift your fingers; a mouse wheel turns one page per notch, or glides between pages if you prefer</li>
+      <li>Put it in the Dock with Add to Dock… in Settings › Launchpad: click the icon to open it and click again to close it</li>
       <li>Hide apps you don’t want to see (they still show up in search), and add a row of frequently used apps at the top, ordered by how often you open them (off by default)</li>
       <li>The first time it opens, pages and folders match the system Launchpad you had; on macOS 15 it doesn’t appear (use the system’s own)</li>
     </ul>
@@ -264,7 +272,7 @@
 
 <section class="fsec" id="status-screen">
   <div class="fsec-copy">
-    <div class="fsec-head"><span class="ico lg i-status-screen" style="--c:var(--brown)"></span><div><h2>Status Screen</h2><p class="plat"><span>Mac · Plugin</span><span>Windows</span></p></div></div>
+    <div class="fsec-head"><span class="ico lg i-status-screen" style="--c:var(--brown)"></span><div><h2>Status Screen</h2><p class="plat"><span>Mac · Plugin</span><span>Windows · Plugin</span></p></div></div>
     <p class="fsec-lead">One press covers every screen with a notice and blocks the keyboard and mouse: for wiping the screen, keeping hands off a computer that’s running a job, or stepping away from your desk.</p>
     <ul class="points">
       <li>“Clean Screen”, “Do Not Touch” and “Be Right Back” come built in</li>
@@ -277,6 +285,35 @@
   <div class="stage feature-stage full"><img class="screen" src="../../assets/shots/en/status-screen.jpg" width="1600" height="1000" alt="Status Screen: “Be Right Back” across the screen" loading="lazy"></div>
 </section>
 
+<section class="fsec wide" id="window-layout">
+  <div class="fsec-copy">
+    <div class="fsec-head"><span class="ico lg i-window-layout" style="--c:var(--terracotta)"></span><div><h2>Window Layout</h2><p class="plat"><span>Mac · Plugin</span><span>Windows · Plugin</span></p></div></div>
+    <p class="fsec-lead">One shortcut puts the current window in a half, a corner or a third of the screen.</p>
+    <ul class="points cols">
+      <li>Left, right, top and bottom halves, four corners, left, center and right thirds, left and right two-thirds, maximize, almost maximize and center, plus restore and move to another display</li>
+      <li>It comes with a set of shortcuts: hold <span class="for-mac">⌃⌥</span><span class="for-win">Ctrl+Alt</span> and press an arrow key for halves, <span class="for-mac">↩</span><span class="for-win">Enter</span> to maximize, C to center, U I J K for corners, D F G for thirds, E T for two-thirds and <span class="for-mac">⌫</span><span class="for-win">Backspace</span> to restore; <span class="for-mac">⌃⌥⌘←</span><span class="for-win">Ctrl+Alt+Shift+←</span> / → changes displays. Change them all in Settings › Shortcuts</li>
+      <li>Works from the menu bar (the tray menu on Windows), the Launcher (type “left half” or “maximize”) and mouse buttons too, and from trackpad gestures on the Mac</li>
+      <li>The shortcuts step aside for VoiceOver on the Mac and for Magnifier on Windows, and the settings page warns you when another window tool is running</li>
+      <li>On the Mac it needs Accessibility access</li>
+    </ul>
+  </div>
+</section>
+
+<section class="fsec wide" id="window-switcher">
+  <div class="fsec-copy">
+    <div class="fsec-head"><span class="ico lg i-dock-preview" style="--c:var(--cyan)"></span><div><h2>Window Switcher <kbd class="for-mac">⌥Tab</kbd><kbd class="for-win">Alt+`</kbd></h2><p class="plat"><span>Mac · Dock Preview plugin</span><span>Windows · Plugin</span></p></div></div>
+    <p class="fsec-lead">Thumbnails of every window in the middle of the screen; pick one to switch to it.</p>
+    <ul class="points cols">
+      <li>Minimized windows and ones on other desktops are included, most recently used first; hold <span class="for-mac">⌥</span><span class="for-win">Alt</span> and press <span class="for-mac">Tab</span><span class="for-win">`</span> to move forward, add <span class="for-mac">⇧</span><span class="for-win">Shift</span> to go back, and release to switch, or tap once to return to the previous window</li>
+      <li><span class="for-mac">⌥`</span><span class="for-win">Ctrl+Alt+`</span> shows only the current app’s windows</li>
+      <li>In the switcher, W closes, M minimizes, Q quits, H hides, F <span class="for-mac">toggles full screen</span><span class="for-win">maximizes</span>, 1–9 switch directly, / searches as you type, and Esc cancels</li>
+      <li>Appearance &amp; Windows switches to App Icons or a Title List, and sets the size, which screen it shows on, whether it stays open after you release, grouping by app, previewing the selected window and which windows to leave out</li>
+      <li>It can replace the system <span class="for-mac">⌘Tab</span><span class="for-win">Alt+Tab</span> (off by default), and gives it back when you turn that off, remove the plugin or quit Kitty Tools</li>
+      <li>Open windows can be found by title or app name in the Launcher too; press ↩ to switch</li>
+    </ul>
+  </div>
+</section>
+
 <section class="fsec" id="dock-preview">
   <div class="fsec-copy">
     <div class="fsec-head"><span class="ico lg i-dock-preview" style="--c:var(--cyan)"></span><div><h2>Dock Preview</h2><p class="plat"><span>Mac only</span><span>Plugin</span></p></div></div>
@@ -284,7 +321,7 @@
     <ul class="points">
       <li>Minimized and hidden windows, and windows on other desktops, are included; hovering a minimized window on the right side of the Dock previews just that window</li>
       <li>Click one to switch to it; hover and click ✕ to close that window</li>
-      <li>Previews also appear while switching apps with ⌘Tab; the hover delay is adjustable (0.4 seconds by default)</li>
+      <li>Previews also appear while switching apps with ⌘Tab; the hover delay is adjustable (0.4 seconds by default); turn off Show When Hovering Icons to use only the window switcher</li>
       <li>Click Icon to Collapse Frontmost App (off by default): click the frontmost app’s icon to put it away and click again to bring it back; collapse by hiding or minimizing, and with several windows collapse all, only the front one (double-click for all) or none</li>
       <li>Needs Accessibility access; thumbnails need Screen Recording access</li>
     </ul>
@@ -297,17 +334,17 @@
     <div class="fsec-head"><span class="ico lg i-finder-menu" style="--c:var(--slate)"></span><div><h2>Finder Menu / Explorer Menu</h2><p class="plat"><span>Mac · Plugin</span><span>Windows · Plugin</span></p></div></div>
     <p class="fsec-lead">Right-click in Finder (File Explorer on Windows) for everyday file tasks in one step.</p>
     <ul class="points cols">
-      <li>Copy paths and names, create a text file, and right-click images to Copy Text from Image</li>
-      <li>Move or copy to another folder, with undo</li>
+      <li>Copy paths and names, create a text file, and right-click images to Copy Text from Image, Translate Text in Image or Pin to Screen</li>
+      <li>Move or copy to another folder or a connected USB or external drive, with undo</li>
       <li>Compress to ZIP or TAR.GZ and Extract Here; skip folders like node_modules, move the originals to the Trash (the Recycle Bin on Windows) afterwards, and follow the progress and stop it. Windows 11 can also compress to 7Z and more</li>
-      <li>On Windows, right-clicking adds a “Kitty Tools” item with everything inside; on Windows 11 it’s under “Show more options”</li>
+      <li>Put each item at the top level, inside “Kitty Tools”, or hide it, with a preview of the menu in Settings, and turn off the icons if you like; on the Mac only the common ones are at the top level by default, and on Windows 11 they’re under “Show more options”</li>
       <li><span class="only">Mac only</span>Open with a chosen app; create Markdown, document, spreadsheet or presentation files, or a new file from the text or image on the clipboard</li>
-      <li><span class="only">Mac only</span>Move or copy to connected USB and external drives, cut and paste, make aliases</li>
-      <li><span class="only">Mac only</span>Put each item at the top level, inside a Kitty Tools ▸ submenu at the end, or hide it, with only the common ones at the top level by default; Settings › Finder Menu shows a preview of the menu with one row per item, and icons can be turned off so our items line up with Finder’s own</li>
+      <li><span class="only">Mac only</span>Cut and paste, make aliases</li>
+      <li><span class="only">Mac only</span>Snap to Grid and Clean Up: right-click empty space in a folder window or on the desktop to snap icons to the grid and fill them in by name (hold ⌥ to sort by date modified), with Undo on the Notch</li>
       <li><span class="only">Mac only</span>Cut files with ⌘X and move them with ⌘V right in Finder (off by default, needs Accessibility access); when nothing is cut, ⌘V pastes as usual</li>
       <li><span class="only">Mac only</span>Compress to 7z as well (TAR.GZ opens on Linux and Windows 11 without extra software), or TAR.BZ2, TAR.XZ, TAR, DMG and ISO from Other Formats and Options…, with a choice of compression level; ZIP and DMG can have a password, and when skipping things like node_modules, .git and *.log, each common one has its own switch</li>
       <li><span class="only">Mac only</span>Extract zip, 7z, rar, tar, gz, bz2, xz, cpio, iso, dmg and more, asking for passwords when needed; hold ⌥ to choose where, or move the archive to the Trash afterwards; follow the progress on the Notch and stop it there</li>
-      <li><span class="only">Mac only</span>Copy Text from Image also copies the contents of a QR code and works on several images at once, and images can Translate Text in Image or Pin to Screen</li>
+      <li><span class="only">Mac only</span>Copy Text from Image also copies the contents of a QR code and works on several images at once; a separate Scan QR Code item can be added (hidden by default)</li>
       <li><span class="only">Mac only</span>Undo moving, copying or cut and paste from the Notch; when there’s no room next to the file (a read-only disk), put the result in Downloads or choose another place</li>
       <li><span class="only">Mac only</span>Put a “Kitty Tools” button on the Finder toolbar: in iCloud Drive and cloud storage folders, where the system leaves these items out of the context menu, it still works</li>
       <li><span class="only">Mac only</span>Fix garbled file names copied from other computers, copy SHA-256, MD5 or SHA-1 checksums (compared with one on the clipboard if there is one), toggle hidden files and extensions, delete immediately</li>
@@ -321,11 +358,12 @@
     <div class="fsec-head"><span class="ico lg i-island" style="--c:var(--gray)"></span><div><h2>Notch</h2><p class="plat"><span>Mac only</span><span>Plugin</span></p></div></div>
     <p class="fsec-lead">Copied, saved, something went wrong: notices grow out of the notch, and hovering expands them to show the full text and buttons. Other apps and scripts can push notices too: turn on Settings › General › Notices from Other Apps (off by default) and open a link such as <code>kittytools://notify?title=…&amp;body=…</code> to show one with a title, details and an optional sound; that page has copyable examples for Terminal, Shortcuts and more, the Notch says who sent each one, and Stop Receiving blocks a sender. That part is always there; the Notch plugin adds:</p>
     <ul class="points cols">
-      <li>Show on the main display: choose Main Display under Settings › Notch › Show On, and external or notch-less screens get a drawn notch in the middle of the menu bar with the same notices, side activities and cards; with a full-screen app or an auto-hiding menu bar, activities go back to the menu bar</li>
+      <li>Show on the main display: choose Main Display under Settings › Notch › Show On, and external or notch-less screens get a drawn notch in the middle of the menu bar with the same notices, side activities and cards, and Show When Idle keeps it there all the time; with a full-screen app or an auto-hiding menu bar, activities go back to the menu bar</li>
+      <li>File Shelf: drag files near the notch and let go to drop them in, then open the notch card to open, drag out, share (including AirDrop), remove or clear them (with Undo); only the file locations are kept, not copies; on displays without a notch, drop on the middle of the menu bar</li>
       <li>Focus: when a Focus turns on, off or changes, the notch shows its icon and name (in its own color) with On or Off for 2 seconds, and its icon stays beside the notch while it’s on; click it to open Focus settings. Focuses you made yourself work too, with no permission needed; optionally play a sound when Sleep turns on, and hold back system notices during a Focus</li>
       <li>Activities beside the notch: timers while recording (click to stop), countdowns for reminders due within the hour (finish early or snooze 5 minutes), and progress for tasks longer than 3 seconds like compressing, copying and extracting; on displays without a notch they sit in the menu bar</li>
       <li>Now Playing (off by default): artwork and a level meter beside the notch; open it to scrub, play/pause, change tracks, set shuffle and repeat and adjust the output volume, or swipe left or right with two fingers to change tracks; tint it with the artwork, your accent color or white, favorite the song while Music is playing, and the sides fold away while you’re in the app that’s playing</li>
-      <li>Next Event (off by default, needs Calendars access): a countdown starting 10 minutes before an event, with the time and place and one-click joining for video meetings; use calendar colors, choose which calendars to read, and see days with events on the month calendar; when an event starts, play a sound or have it start like a reminder, with a glowing border or full screen and Join and Got It on the card</li>
+      <li>Next Event (off by default, needs Calendars access): a countdown starting 10 minutes before an event, with the time and place and one-click joining for video meetings; events use their calendar’s color, you can choose which calendars to read, and days with events are marked on the month calendar; when an event starts, play a sound or have it start like a reminder, with a glowing border or full screen and Join and Got It on the card</li>
       <li>System Notices (off by default): plugging in or unplugging power, a low battery or connecting headphones pops up with the battery level, and network drops and returns get a notice; the volume and brightness indicators can move to the notch; Low Power Mode turning on or off gets a notice, and a low battery shows how long it has left</li>
       <li>Click the notch, or swipe down with two fingers on it, for a row of quick actions (Take Screenshot, Capture Text, Translate Screenshot, Record Screen, Record Audio, Quick Note) you can rearrange or turn off, plus recent notices and this month’s calendar if you want them; swipe up with two fingers to tuck it away; on displays without a notch, use the shortcut</li>
       <li>More options, all off by default: an hourly chime and an outline around the Notch; how soon it expands and the look of the volume and brightness row are adjustable. Notice duration, hiding in full screen and hiding in screenshots and recordings are under Notices in Settings › General and work without the Notch plugin</li>
@@ -340,11 +378,12 @@
 <section class="fsec wide" id="top-capsule">
   <div class="fsec-copy">
     <div class="fsec-head"><span class="ico lg i-island" style="--c:var(--gray)"></span><div><h2>Top Capsule</h2><p class="plat"><span>Windows only</span></p></div></div>
-    <p class="fsec-lead">Notices can appear at the top of the screen: a black capsule that expands downward to show the full text and buttons when you hover over it (Settings › General › Notices). Between notices, the capsule holds what’s in progress; click to expand:</p>
+    <p class="fsec-lead">By default, notices appear at the top of the screen: a black capsule that expands downward to show the full text and buttons when you hover over it (you can move them to the bottom in Settings › General › Notices). Other apps and scripts can push notices with <code>kittytools://notify</code> links too (off by default). Between notices, the capsule holds what’s in progress; click to expand:</p>
     <ul class="points cols">
       <li>Timers while recording the screen or audio, with stop and pause</li>
       <li>Countdowns for reminders due within the hour: finish early or push back 5 minutes</li>
       <li>Now Playing (off by default): artwork and a bouncing bar; pause, skip or scrub</li>
+      <li>File shelf: drag files to the top middle of the screen and let go to drop them in, then click the capsule to open, drag out, share, remove or clear them (with Undo); only the file locations are kept, not copies</li>
       <li>When several are going, scroll to switch; each has a switch in Settings › General › Top Capsule</li>
     </ul>
   </div>
@@ -355,12 +394,12 @@
     <div class="fsec-head"><span class="ico lg i-menubar-tidy" style="--c:var(--plum)"></span><div><h2>Menu Bar Tidy</h2><p class="plat"><span>Mac only</span><span>Plugin</span></p></div></div>
     <p class="fsec-lead">Too many menu bar icons, or some hidden behind the notch? Tuck away the ones you rarely use and bring them back when you need them.</p>
     <ul class="points cols">
-      <li>Hold ⌘ and drag an icon left of the Kitty icon to hide it, or right of it to keep it visible; new icons can be hidden automatically or ask you first</li>
-      <li>Click the arrow next to the Kitty icon, hover, scroll on the menu bar or press a shortcut to show them, and they tuck away again after a while; ⌥-click shows the always-hidden ones too</li>
-      <li>Hidden icons can be opened and searched from a panel below the menu bar, the Notch and the Launcher, including items in menus you’ve opened</li>
+      <li>Settings shows three rows of icons, Shown, Hidden and Always Hidden, and dragging an icon to a row moves it; or hold ⌘ and drag right in the menu bar, left of the Kitty icon to hide or right of it to keep visible; new icons can be hidden automatically or ask you first</li>
+      <li>Click the arrow next to the Kitty icon, hover, scroll on the menu bar or press a shortcut to show them, and they tuck away again after a while or when you click elsewhere; ⌥-click shows the always-hidden ones too</li>
+      <li>Hidden icons can be opened and searched from a panel below the menu bar (a strip or a five-column grid), the Notch and the Launcher, including items in menus you’ve opened</li>
       <li>Show an app on conditions: when it’s frontmost, the battery is low, it’s charging, you’re offline, in a Focus, in a meeting or with an external display connected; icons show up by themselves when the microphone or camera starts</li>
       <li>Group setups into profiles, and use Presentation Mode to keep apps out of sight; it remembers everything after a restart or a display change</li>
-      <li>On macOS 27 choose an allow list or flip the switches in System Settings; on 15–26 it uses dividers. Restore Everything on its settings page undoes it all</li>
+      <li>On macOS 27 choose an allow list or flip the switches in System Settings, and system icons such as Wi‑Fi, Battery, Control Center and the clock can be hidden too; on 15–26 it uses dividers. Restore Everything on its settings page undoes it all</li>
       <li>Needs Accessibility access to list other apps’ icons</li>
     </ul>
   </div>
@@ -374,7 +413,9 @@
       <li>Indefinitely, for a few hours or until a set time; turn it on from the menu bar, Home, a shortcut or the Launcher (“awake 2h”)</li>
       <li>Keep the display on too, or only prevent system sleep and let the display turn off as usual</li>
       <li>Turn it on automatically on a schedule, like weekdays 9:00–18:00</li>
-      <li><span class="only">Mac only</span>Add apps to stay awake while any of them is open, stopping when they’re all closed; while you’ve turned it on, it sits beside the notch, and a click stops it</li>
+      <li>Add apps to stay awake while any of them is open, stopping when they’re all closed</li>
+      <li>Auto Stop: it stops and tells you why when you lock the screen (with the display kept on), when Low Power Mode (energy saver on Windows) is on while running on battery, or when the battery drops below a set level (20% by default); each can be turned off</li>
+      <li><span class="only">Mac only</span>While you’ve turned it on, it sits beside the notch, and a click stops it</li>
     </ul>
   </div>
 </section>
@@ -384,9 +425,9 @@
     <div class="fsec-head"><span class="ico lg i-smooth-scroll" style="--c:var(--olive)"></span><div><h2>Smooth Scrolling</h2><p class="plat"><span>Mac · Plugin</span><span>Windows · Plugin</span></p></div></div>
     <p class="fsec-lead">A regular mouse wheel glides like a trackpad.</p>
     <ul class="points cols">
-      <li>Adjust how long it glides and how far each notch scrolls</li>
+      <li>Adjust how long it glides and how far each notch scrolls, or turn off scrolling farther when you spin fast; high-resolution wheels work too</li>
       <li>Reverse the mouse on its own, leaving the trackpad as it is; on the Mac this works for the Magic Mouse too, and the reversal still applies in apps where smoothing is off</li>
-      <li>Hold <span class="for-mac">⌥</span><span class="for-win">Alt</span> to scroll without smoothing for a moment; on the Mac, hold ⇧ to scroll sideways</li>
+      <li>Hold <span class="for-mac">⌥</span><span class="for-win">Alt</span> to scroll without smoothing for a moment, or set <span class="for-mac">⌥ or ⌃</span><span class="for-win">Alt or Win</span> to scroll 4× faster or slower; on the Mac, hold ⇧ to scroll sideways</li>
       <li>With the pointer pushed against a screen edge, each notch of the wheel changes brightness or volume, rolling it away from you turns it up; choose for each edge, all off by default</li>
       <li>Games, virtual machines and remote desktops are left alone automatically, and you can add other apps; on the Mac it needs Accessibility access</li>
     </ul>
@@ -414,7 +455,7 @@
     <p class="fsec-lead">Remap keys on one specific keyboard. The system does the mapping, so your keystrokes aren’t watched.</p>
     <ul class="points cols">
       <li>F1–F24, Caps Lock, the left and right modifier keys, letters and numbers, arrow keys, the keypad and media keys can all be remapped</li>
-      <li>Map a key to 🌐 Globe / Fn to give an external keyboard a Fn key</li>
+      <li>Map a key to 🌐 Globe / Fn to give an external keyboard a Fn key, or to Mission Control, Spotlight, Dictation or Do Not Disturb</li>
       <li>Mappings come back after the keyboard reconnects or your Mac wakes; removing the plugin undoes the rules it wrote</li>
       <li>Remapping letters, numbers and similar keys needs Input Monitoring access</li>
     </ul>
@@ -439,7 +480,7 @@
     <div class="fsec-head"><span class="ico lg i-bluetooth-snooze" style="--c:var(--navy)"></span><div><h2>Bluetooth Sleep</h2><p class="plat"><span>Mac · Plugin</span><span>Windows · Plugin</span><span>Laptops</span></p></div></div>
     <p class="fsec-lead">Bluetooth turns off when you close the lid and your computer sleeps, so a Bluetooth mouse or keyboard won’t wake it in your bag.</p>
     <ul class="points cols">
-      <li>On waking, only the Bluetooth it turned off comes back on</li>
+      <li>On waking, only the Bluetooth it turned off comes back on; on the Mac, the keyboards, mice and trackpads that were connected reconnect one by one</li>
       <li>It stays on while an external display is connected, or you can have it turn off every time</li>
       <li>On the Mac, the system asks for Bluetooth access when you add it; on Windows, apps must be allowed to control radios</li>
     </ul>
@@ -452,15 +493,15 @@
     <p class="fsec-lead">Appearance, shortcuts and every feature’s details are in the Settings window, whose sidebar can search for any setting.</p>
     <ul class="points cols">
       <li>Appearance follows the system or stays Light or Dark, with an accent color of your choice; on the Mac from macOS 26, the app icon follows the system icon style (Dark, Tinted, Clear)</li>
-      <li>Feature switches: turn off a feature you don’t use and its entry points, shortcuts and background work stop together, coming back right away when you turn it on; Smooth Scrolling, App Shortcuts and others are plugins you add in Settings › Plugins (on the Mac, so are Notes, Reminders, the Notch and Menu Bar Tidy), where you can see what each does and what it needs before adding it</li>
+      <li>Feature switches: turn off a feature you don’t use and its entry points, shortcuts and background work stop together, coming back right away when you turn it on; Snippets, Notes, Reminders, Window Layout and others are plugins you add in Settings › Plugins, where you can see what each does and what it needs before adding it</li>
       <li>The interface is in English and Simplified Chinese; choose in Settings › General › Language, following the system by default</li>
-      <li>Each settings page shows what you use most, groups open on their own page, and rarely changed options are under Advanced…, and details sit behind the ⓘ at the end of each row; search in the sidebar takes you straight to a setting, and understands everyday wording, pinyin and initials</li>
-      <li><span class="only">Mac only</span>Feature pages have a main switch in the header, several show a live preview, and options are picked from thumbnails; the settings for Trackpad Gestures, Smooth Scrolling, App Shortcuts, Key Remapping, Menu Bar Tidy and others play a demo of how they work when you open them</li>
-      <li>Every global shortcut can be changed, including to a double press of a modifier key, and the shortcut list is grouped by feature and searchable; shortcuts can be turned off in specific apps, handing the keys to them; on the Mac, the middle and side mouse buttons can be shortcuts too (optionally with modifiers; needs Accessibility access)</li>
+      <li>Each settings page shows what you use most, groups open on their own page, and rarely changed options are under Advanced…, and details sit behind the ⓘ that appears when you point at a row; search in the sidebar takes you straight to a setting, and understands everyday wording, pinyin and initials</li>
+      <li>Feature pages have a main switch in the header, and styles are picked from small pictures</li>
+      <li>Every global shortcut can be changed, including to a double press of a modifier key, and the shortcut list is grouped by feature and searchable; shortcuts can be turned off in specific apps, handing the keys to them; the middle and side mouse buttons can be shortcuts too (optionally with modifiers; needs Accessibility access on the Mac), and can send a shortcut or do a system action such as mute or full screen</li>
       <li>Sync: choose a folder on a synced drive (iCloud Drive, for example) or connect straight to a WebDAV server (from a cloud storage provider or your own NAS), and settings and shortcuts, snippets and favorites, the Word List, web searches, translation services, Status Screen statuses, Launcher Favorites, notes and reminders sync between computers, with a switch for each kind; keys don’t sync. Snippets, favorites, the Word List, web searches, translation services, Status Screen statuses, notes and reminders also sync between Mac and Windows</li>
       <li>A backup is made every day (the latest 7 are kept, and a copy can go to another folder); settings and data can be exported to one file and imported again, with keys included and encrypted if you like, and exports from the Mac and Windows versions import into each other</li>
-      <li>New versions show up in the menu bar (the notification area on Windows) and install in one click; they download in the background and install when you quit, you can skip a version or turn on Early Access to get test versions first, and updates come from a mirror in China when GitHub can’t be reached; on the Mac they come with a short summary of what’s new</li>
-      <li>After an unexpected quit, the next launch asks whether to report it; Report a Problem on the About page opens a new GitHub issue with the version and system filled in, and Copy System Info copies the version, system and the features you use—nothing is uploaded automatically</li>
+      <li>New versions show up in the menu bar (the notification area on Windows) and install in one click; they download in the background and install when you quit, you can skip a version or turn on Early Access to get beta builds first (possibly several a day), and updates come from a mirror in China when GitHub can’t be reached; each comes with a short summary of what’s new</li>
+      <li>After an unexpected quit, the next launch asks whether to report it; the About page can show logs and export diagnostics (each step by day and feature, never the content); Report a Problem exports the diagnostics first, then opens a new GitHub issue with the version and system filled in, and Copy System Info copies the version, system and the features you use—nothing is uploaded automatically</li>
     </ul>
   </div>
   <div class="stage feature-stage"><picture><source srcset="../../assets/shots/en/settings-dark.avif" media="(prefers-color-scheme: dark)" type="image/avif"><source srcset="../../assets/shots/en/settings-light.avif" type="image/avif"><img class="shot" src="../../assets/shots/en/settings-light.png" width="780" height="640" alt="The General page of Settings: appearance and accent color" loading="lazy"></picture></div>
@@ -469,7 +510,7 @@
 <section class="fsec-table" id="shortcuts">
   <div class="section-head">
     <h2>Default shortcuts</h2>
-    <p class="muted">Change any of them in Settings › Shortcuts. The ones not listed (Record Audio, Pause / Resume Recording, Screenshot History, Clothesline, Translate and Replace Selection, Snippets, Transcribe, New Note, New Reminder, Launchpad, Status Screen, Paste Next, Menu Bar Tidy…) have no shortcut by default; record one when you need it. On the Mac, the middle and side mouse buttons can run an action or Launcher command too. A shortcut doesn’t work while its feature is off or its plugin isn’t added; new Mac installs turn on Clipboard, Snippets, Launcher, Translate, Screenshot and Recording, with no plugins added.</p>
+    <p class="muted">Change any of them in Settings › Shortcuts. The ones not listed (Record Audio, Pause / Resume Recording, Screenshot History, Clothesline, Translate and Replace Selection, Snippets, Transcribe, New Note, New Reminder, Launchpad, Status Screen, Paste Next, Menu Bar Tidy…) have no shortcut by default; record one when you need it. The middle and side mouse buttons can run an action or Launcher command too. A shortcut doesn’t work while its feature is off or its plugin isn’t added; new installs turn on Clipboard, Launcher, Translate, Screenshot and Recording, so add the plugin first for Notes, the window switcher and Window Layout.</p>
   </div>
   <div class="table-scroll">
     <table class="keys">
@@ -485,6 +526,9 @@
         <tr><th scope="row">Capture Text</th><td><kbd>⌥O</kbd></td><td><kbd>Alt+O</kbd></td></tr>
         <tr><th scope="row">Record Screen (press again to stop)</th><td><kbd>⌥R</kbd></td><td><kbd>Alt+R</kbd></td></tr>
         <tr><th scope="row">Quick Note (Notes)</th><td><kbd>⌥N</kbd></td><td><kbd>Alt+N</kbd></td></tr>
+        <tr><th scope="row">Switch windows (Window Switcher)</th><td><kbd>⌥Tab</kbd></td><td><kbd>Alt+`</kbd></td></tr>
+        <tr><th scope="row">Left half (Window Layout)</th><td><kbd>⌃⌥←</kbd></td><td><kbd>Ctrl+Alt+←</kbd></td></tr>
+        <tr><th scope="row">Maximize (Window Layout)</th><td><kbd>⌃⌥↩</kbd></td><td><kbd>Ctrl+Alt+Enter</kbd></td></tr>
       </tbody>
     </table>
   </div>

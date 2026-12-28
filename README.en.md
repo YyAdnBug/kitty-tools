@@ -49,15 +49,24 @@ Both versions keep their features, look and defaults as close as they can. Snipp
 
 ## Windows version
 
-It lives in the notification area, comes up with global shortcuts and follows the look of Windows 11 (acrylic, Segoe), with an English or Simplified Chinese interface (Settings › General › Language). Its features match the Mac version: Clipboard History (collections, pasting several items, dragging out) and Snippets (with keyword expansion, working even with Clipboard turned off), Translate (several services at once, including the free Bilibili Index; 30 languages, streaming, Translate Selection / Type to Translate / Translate on Copy, sentence explanations, history and Word List), Launcher (apps, settings pages, system commands, calculator, file search that uses Everything when it’s installed, folder listing, browser bookmarks, kill / port, daily and weekly reminders from one line), Screenshot (annotation, text recognition, pinning, Translate Screenshot, Scrolling Capture, Timed Screenshot, Screenshot History, the Clothesline along the top of the screen, and selections that span two screens), screen and audio recording (with pause), Notes, Reminders and Status Screen (including the Clear style, which blocks only the keyboard), plus the Keep Awake, Smooth Scrolling, Bluetooth Sleep, App Shortcuts and Explorer Menu plugins. Notices can appear in a black capsule at the top of the screen, which also holds recording timers, countdowns for reminders due within the hour, and Now Playing; Home tiles can be hidden and reordered, and Launcher commands can go on Home. The default shortcuts are the same as on the Mac, screenshots can pick out elements like buttons and sidebars inside windows, sync can connect to a WebDAV server, and exported settings can be imported into the macOS version and vice versa; updates come from GitCode when GitHub can’t be reached, and Early Access on the About page gets test versions first.
+It lives in the notification area, comes up with global shortcuts and follows the look of Windows 11 (acrylic, Segoe), with an English or Simplified Chinese interface (Settings › General › Language). Its features match the Mac version, and so do its default shortcuts:
+
+- **Clipboard History**: collections, pinned items, pasting several items, Paste Queue, Transform and dragging out, as a list or a row of cards along the bottom of the screen
+- **Launcher**: apps, settings pages, system commands, calculator and conversions, time zones and dates, file search (using Everything when it’s installed, with external drives and other folders if you add them), folder listing, browser bookmarks, open windows, kill / port, and daily and weekly reminders from one line
+- **Translate**: several services at once (including the free Bilibili Index), 30 languages, streaming, Translate Selection / Type to Translate / Translate on Copy / Translate Screenshot, sentence explanations, history and Word List
+- **Screenshot**: annotation, Blur (blur, pixelate or Black Out), text recognition, Select Text in Image, pinning, Scrolling Capture, Timed Screenshot, Screenshot History and the Clothesline along the top of the screen; it can pick out elements like buttons and sidebars inside windows, select across two screens, and upload to your own storage with the link copied
+- **Screen and audio recording**: pause, record as GIF, trim the start and end, and add a round camera bubble to screen recordings
+- **Plugins**: Snippets (expanded by keyword, working even with Clipboard turned off), Notes, Reminders, Status Screen (including the Clear style, which blocks only the keyboard), Window Layout, Window Switcher, Explorer Menu, Keep Awake, Smooth Scrolling, Bluetooth Sleep and App Shortcuts
+
+By default, notices appear in a black capsule at the top of the screen, which also holds recording timers, countdowns for reminders due within the hour, Now Playing, and files you drag to it for later. Home tiles can be hidden and reordered, Launcher commands can go on Home, and the middle and side mouse buttons can be shortcuts. Sync can connect to a WebDAV server, and exported settings can be imported into the macOS version and vice versa; updates come from GitCode when GitHub can’t be reached, and Early Access on the About page gets beta builds first.
 
 In [Releases](https://github.com/YyAdnBug/kitty-tools/releases), find a version starting with `windows-v`, download `KittyTools-x.y.z-windows-x64-setup.exe` (the arm64 one for ARM PCs) and run it; after that it updates itself. The code, conventions and plans are under `windows/` on the [`windows`](https://github.com/YyAdnBug/kitty-tools/tree/windows/windows) branch, starting with `windows/AGENTS.md`.
 
 ## macOS features
 
-Clipboard History, Snippets, Launcher, Translate, Screenshot and Screen and Audio Recording are the features. Each can be turned off entirely in Settings › General › Features: its entry points, shortcuts and background work stop together, and its data and settings are kept.
+Clipboard History, Launcher, Translate, Screenshot, and Screen and Audio Recording are the five features. Each can be turned off entirely in Settings › General › Features: its entry points, shortcuts and background work stop together, and its data and settings are kept.
 
-### 📋 Clipboard History and Snippets
+### 📋 Clipboard History
 
 <p align="center">
   <img src="docs/images/en/clipboard.png" width="720" alt="The Clipboard History panel">
@@ -69,9 +78,7 @@ Clipboard History, Snippets, Launcher, Translate, Screenshot and Screen and Audi
 - **Images you can see**: image items show as small pictures (you can see the top of long or phone screenshots) and grow in place when selected; turn this off in Settings if you prefer
 - **Search**: text, text inside images (recognized on your Mac, no network), file paths, labels and source apps are all searchable; press Tab to filter by type, kind of content, source app or collection
 - **Pin to Top**: choose Pin to Top from ⌘K or the right-click menu, and pinned items stay at the top
-- **Collections, snippets and labels**: favorites can go into several collections and any item can have a label; snippets support placeholders such as `{date}`, `{time}`, `{uuid}`, `{clipboard:N}` and `{cursor}`, dates and times can be offset and formatted (`{date+1d}`, `{date-1w:yyyy/MM/dd}`), and `{input:Name}` asks you to fill in a blank before pasting; favorites and snippets are never cleaned up automatically
-- **Expand snippets by keyword**: give a snippet a keyword and typing it in any app replaces it with the snippet (`{cursor}` and `{input}` still work, and it works in Notes too); set it when creating a snippet, or choose Keyword… from ⌘K for an existing one; Settings › Snippets can create and edit them too. Needs Accessibility access; turn off “Expand snippets by keyword” in Settings › Snippets if you don’t want it
-- **Snippets on their own**: Snippets is a feature of its own with its own page, Settings › Snippets; with Clipboard turned off, snippets and keyword expansion keep working and the panel shows only snippets; the global action Snippets (no default shortcut) opens straight to them, as does typing `sn` in the Launcher
+- **Collections and labels**: favorites can go into several collections, any item can have a label, and favorites are never cleaned up automatically; turn on “Show favorites and collections next to search” in Settings › Clipboard (off by default) for a row of tabs next to the search field—All, Favorites, each collection and Snippets—and click one or press ⌘← ⌘→ to switch
 - **Paste Queue**: select several items and choose ⌘K › Queue for Pasting, then each ⌘V in another app pastes the next one; the Notch and the menu bar icon show where you are, and you can stop at any time (moving on by itself needs Accessibility access; without it, use the Paste Next action)
 - **Transform**: ⌘K › Transform changes text to uppercase, lowercase or capitalized words, cleans up whitespace, joins lines, converts between Traditional and Simplified Chinese, encodes or decodes URL and Base64, and pretty-prints or minifies JSON; only the ones that apply are listed, and the result is pasted and saved to history
 - **Handy actions**: ⌘O opens a file and ⌘R shows it in Finder, ⌘T translates the selected item, images and text can be pinned to the screen, and items can be dragged straight into other apps; the last item in ⌘K, Clear History…, clears everything at once (favorites and snippets stay)
@@ -89,12 +96,14 @@ Clipboard History, Snippets, Launcher, Translate, Screenshot and Screen and Audi
 </p>
 
 - **Find apps**: by English name, Chinese name, full pinyin or initials, ranked by how you use them (pick an app once for what you typed and it comes first next time); iPad apps are found too, and English and Chinese names both work whichever language the interface is in; ⌘D adds favorites, which come first when the field is empty; for a running app, ⌘K offers Quit, Hide and Force Quit
-- **File search**: `open name` opens a file and `find name` selects it in Finder; ⌘Y for Quick Look, ⌘K to open it with another app or move it to the Trash; select several with ⇧↑↓ or ⌘-click (also when browsing folders), then press ↩ to open them all or ⌘↩ to show them in Finder; bring the Launcher back within 90 seconds of opening a file and you’re back at the same search and row; when nothing local matches, a Search Files row appears under web search
+- **File search**: `open name` opens a file and `find name` selects it in Finder; ⌘Y for Quick Look, ⌘K to open it with another app or move it to the Trash; select several with ⇧↑↓ or ⌘-click (also when browsing folders), then press ↩ to open them all or ⌘↩ to show them in Finder; bring the Launcher back within 90 seconds of opening a file and you’re back at the same search and row; when nothing local matches, a Search Files row appears under web search. Only Home is searched by default; add external drives and other folders in Settings › Launcher › Search Scope
+- **Drag files out**: press a file or folder’s row and drop it into a chat, Finder or an email; if several are checked, they go together. It’s always a copy, so the originals stay put
+- **Open windows**: search by window title or app name and press ↩ to switch to one (needs the Dock Preview plugin and Accessibility access)
 - **Browse folders**: type a path starting with `/` or `~` to list what’s in the folder, filtered by what you’ve typed so far; Tab goes into a folder, ⇧Tab goes up a level, ↩ opens. A file’s ⌘K menu can also open it in Terminal, copy the file, or copy its path in terminal form
 - **Calculator and conversions**: arithmetic, percentages, powers and functions; units (`10 km to mi`, `30 c to f`), number bases (`255 in hex`) and currency (`100 usd`, fetched online, using the last saved rates when offline); ↩ pastes the result
 - **Time zones and dates**: “Tokyo time”, “3pm London in Beijing”, “today + 30 days”, “days until 2027-01-01” or “what day is Dec 25”, in English or Chinese
 - **Script Commands**: every script in your scripts folder is a command, with optional arguments (pop-up choices, passwords); results can be copied, pasted, shown in full (live as the script runs, with terminal colors) or listed as rows that open links and files. 8 come built in (Unix timestamps, Base64, URL encoding, JSON formatting, number bases, regex testing, UUIDs, toggling Dark Mode). Copy a script an AI wrote for you and click “New from Clipboard” to use it
-- **Commands & Aliases**: change the keyword for any built-in command or script, turn off the ones you don’t use, and give each command its own shortcut; apps can have aliases too
+- **Commands & Aliases**: change the keyword for any built-in command or script, and turn off the ones you don’t use; apps can have aliases too. Select an app, command, web search, shortcut or status, press ⌘K and choose “Set Shortcut…” to give it a global shortcut of its own
 - **System commands**: `lock`, `sleep`, `restart`, `emptytrash`, `mute` and more; `quit` / `hide` / `forcequit` manage running apps, `eject` ejects disks, `kill` ends processes or finds them by port (`kill :3000`), `port` shows which ports are in use and by whom (`port 3000`), and `ip` lists your local and public addresses
 - **Shortcuts**: type the name of a shortcut from the Shortcuts app to run it
 - **Search menu items**: with the App Shortcuts plugin added, search the frontmost app’s menu items (including ones without a shortcut) and press ↩ to switch back and run one
@@ -108,8 +117,8 @@ Clipboard History, Snippets, Launcher, Translate, Screenshot and Screen and Audi
 <img src="docs/images/en/translate.png" width="360" align="right" alt="The translation panel: a Chinese paragraph translated into English by two services">
 
 - **Translate Selection**: select text in any app and press the shortcut; the panel appears centered at the top of the screen (or at the pointer if you prefer). When the selection can’t be read directly it copies it with ⌘C and restores your clipboard afterwards
-- **Type to Translate, Translate on Copy and Translate Screenshot**: Translate on Copy can translate every copy, or only when you press ⌘C twice quickly; for a screenshot, select text on the screen, recognize it on your Mac and translate it. Choose In the Panel or On the Image in Settings › Translate: on the image, paragraphs that don’t fit go to a card beside it; in the panel, one click puts the translation back on the image and pins it where you selected
-- **Several services at once**: Zhipu GLM (built in, ready to use), Apple Translation, Youdao Dictionary and Bilibili Index (no key needed), Baidu, Youdao, Google, DeepL / DeepLX, Microsoft (works without a key), Volcengine, Tencent, and large language models using the OpenAI, Azure OpenAI or Anthropic protocols; presets for DeepSeek, Kimi, Qwen, SiliconFlow, OpenRouter, Gemini, Ollama and others work once you add a key. Language model translations stream in as they’re generated. Free services are marked in Settings, and services you collapse translate only when you expand them, so they use no quota; if your only service can’t be reached, the error card switches you to a free one in one click
+- **Type to Translate, Translate on Copy and Translate Screenshot**: Translate on Copy can translate every copy, or only when you press ⌘C twice quickly; for a screenshot, select text on the screen and it’s recognized on your Mac and translated. New installs put the translation on the image, with paragraphs that don’t fit on a card beside it; choose In the Panel in Settings › Translate if you prefer, or switch between the two in one click. A single word opens in the panel with its dictionary definition
+- **Several services at once**: Zhipu GLM (built in, ready to use), Apple Translation, Youdao Dictionary and Bilibili Index (no key needed), Baidu, Youdao, Google, DeepL / DeepLX, Microsoft (works without a key), Volcengine, Tencent, Alibaba Cloud, and large language models using the OpenAI, Azure OpenAI or Anthropic protocols; presets for DeepSeek, Kimi, Qwen, SiliconFlow, OpenRouter, Gemini, Ollama and others work once you add a key. Language model translations stream in as they’re generated. Free services are marked in Settings, and services you collapse translate only when you expand them, so they use no quota; if your only service can’t be reached, the error card switches you to a free one in one click
 - **Sentence explanations**: turn on “Explain foreign sentences” for a language model service, and when one foreign sentence is translated into your first language you get three to five key words and the sentence pattern along with the translation—handy for learning a language. Each language model service can also take extra instructions (such as “keep technical terms in English”)
 - **Dictionary lookups**: a single word shows a dictionary card from the system dictionary, arranged by part of speech, sense and example, with real-voice pronunciation for English words; language models answer in the same dictionary format
 - **Replace the original**: replace the selected text in the original app with the translation, or set a silent shortcut that replaces it in one press
@@ -129,9 +138,11 @@ Clipboard History, Snippets, Launcher, Translate, Screenshot and Screen and Audi
 - **Rounded corners and shadows**: the selection frame and the captured image have rounded, transparent corners (adjust them in Settings › Screenshot › Corner radius, or drag all the way left for square corners); clicking a whole window captures it with the window’s own rounded corners and shadow, and parts covered by other windows come out as the window’s own content
 - **Detect elements in windows** (off by default): hovering picks out buttons, text fields, sidebars, file names and links, and the scroll wheel moves in and out of them; the Dock and menu bar can be captured by hovering too. Turn on “Also detect elements in web pages” to outline parts of pages in browsers
 - **Magnifier color picker**: press C to copy the `#RRGGBB` under the pointer; the hints and the magnifier shown while selecting can be turned off
-- **10 annotation tools**: rectangle, ellipse, arrow (bend it into an arc, or make it double-headed), line, pen, highlighter, text (adjustable font size), counter, blur and spotlight, switched with the number keys 1–0. Annotations stay editable—move them, drag corners and edges to resize (⇧ keeps proportions, ⌥ resizes from the center), duplicate them—with undo and redo; an eyedropper picks colors from the screenshot; crop too, trimming a scrolling capture or an older screenshot
-- **Blur**: a real Gaussian blur that keeps text unreadable even at the light setting, or pixelate instead; “Auto” covers phone numbers, email addresses, bank card numbers and ID numbers in one go
-- **Output**: ↩ copies (or copies a PNG file, which gets through clipboards shared between computers), ⌘S saves a PNG, T pins it to the screen for reference (drag to select text right on a pin, ⌘C to copy, or right-click to translate, search or look it up; pinch to zoom, scroll with ⌘ held to change opacity), O captures text (QR codes included), and one click sends it to Translate; Share… in the right-click menu sends it by AirDrop, Messages or Mail, and it can save as JPG or at 1x on Retina displays (Settings › Screenshot › Advanced)
+- **10 annotation tools**: rectangle and ellipse (outline, filled or opaque), arrow (bend it into an arc, or make it double-headed), line, pen, highlighter, text (adjustable font size), counter, blur and spotlight, switched with the number keys 1–0. Annotations stay editable—move them, drag corners and edges to resize (⇧ keeps proportions, ⌥ resizes from the center), duplicate them—with undo and redo; an eyedropper picks colors from the screenshot; crop too, trimming a scrolling capture or an older screenshot
+- **Blur**: a real Gaussian blur that keeps text unreadable even at the light setting, or pixelate instead, or use Black Out for solid black that can’t be recovered from the exported image; “Auto” covers phone numbers, email addresses, bank card numbers and ID numbers in one go
+- **Output**: ↩ copies (or copies a PNG file, which gets through clipboards shared between computers), ⌘S saves a PNG, T pins it to the screen for reference (drag to select text right on a pin, ⌘C to copy, or right-click to translate, search or look it up; drag an edge or corner or pinch to resize, scroll with ⌘ held to change opacity), O captures text (QR codes included), and one click sends it to Translate; Share… in the right-click menu sends it by AirDrop, Messages or Mail, and it can save as JPG or at 1x on Retina displays (Settings › Screenshot › Advanced)
+- **Select Text in Image**: choose it from the ▾ next to Capture Text, and recognized text is marked right on the screenshot; drag to select the lines you want and press ⌘C or ↩ to copy
+- **Upload and Copy Link**: from the right-click menu of the thumbnail, Screenshot History or a pin, send an image to your own S3-compatible storage (AWS S3, Cloudflare R2, Alibaba Cloud OSS, Tencent Cloud COS, Qiniu, MinIO) or WebDAV and get the link as a URL, Markdown or HTML. Set it up in Settings › Screenshot › Upload; keys stay in the keychain, and Upload After Capture is there if you want it (off by default)
 - **Toolbar**: change the keys used while capturing by right-clicking any button on the toolbar (23 in all; Settings › Shortcuts has them too); the toolbar sits to the right of the selection by default, or centered if you prefer; hold the grip at its left end to drag it away (for this selection only; the size, the Translate Screenshot card and the recording bar can be dragged away too), and press H to hide the toolbar, style tray and size for a moment, then again to bring them back; for selections spanning the full height of the screen, the toolbar sits beside them
 - **Scrolling Capture**: after selecting, press S and scroll inside the selection to stitch it together, or press Space to scroll automatically (at a speed you choose); annotate the result afterwards with the same ten tools; Kitty Tools’ own Settings and All Notes windows can be captured too
 - **Timed Screenshot**: counts down 5 or 10 seconds before you select, so you can capture tooltips and pop-ups that disappear at a keypress
@@ -148,6 +159,7 @@ Clipboard History, Snippets, Launcher, Translate, Screenshot and Screen and Audi
 - **Record as GIF**: a GIF switch at the start of the recording bar; with it on there’s no sound and recording stops at 1 minute, then it turns into a GIF automatically and only the GIF is kept
 - **Record Audio**: a control bar comes up first so you can choose the source (microphone, system audio or both) before starting, with live levels; saved as m4a
 - **Choose the microphone**: Settings › Recording › Microphone is shared by screen and audio recording, and the timer shows which microphone is in use; if the chosen one isn’t connected, the system input is used and you’re told
+- **Camera bubble**: click the camera button on the recording bar to show yourself in a round bubble (small, medium or large) that you can drag anywhere; it’s recorded along with the screen and can be turned on or off while recording. Needs camera access the first time
 - **Pause and resume**: screen and audio recordings can both be paused; while paused nothing is recorded and the microphone is released, the timer doesn’t count the pause, and stopping joins everything into one file. Pause / Resume Recording can be given a shortcut in Settings › Shortcuts
 - The finished video card waits in a corner of the screen: copy it, drag it away, **convert it to GIF** or compress it; frame rate, quality and H.264 / HEVC are in Settings › Recording
 
@@ -157,18 +169,24 @@ Clipboard History, Snippets, Launcher, Translate, Screenshot and Screen and Audi
   <img src="docs/images/en/settings.png" width="720" alt="Settings: the sidebar grouped by feature, with appearance, accent color and features on the General page">
 </p>
 
-Appearance (Auto / Light / Dark), 8 accent colors, launch at login, permission status and recording global shortcuts are all in the Settings window, whose sidebar is grouped by feature: each page shows what you use most, groups open on their own page, rarely changed options are under Advanced…, and details are behind the ⓘ at the end of each row. Search in the sidebar takes you straight to a setting (everyday wording, pinyin and initials work too). Feature pages have a main switch in the header, several show a live preview, and options are picked from thumbnails; some plugin pages (Trackpad Gestures, Smooth Scrolling, App Shortcuts, Key Remapping, Menu Bar Tidy and more) play a demo of how they work when you open them. A shortcut can also be a double press of ⌘, ⌥, ⌃ or ⇧, or the middle or side mouse button (optionally with modifiers, in Settings › Shortcuts › Mouse Buttons; needs Accessibility access), and shortcuts can be turned off in specific apps, handing the keys to them. Home tiles can be hidden, reordered and shown as monochrome icons, and the right-click menu lists only the essentials, all in Settings › General › Menu Bar; the menu bar icon can be shown in color or hidden entirely (shortcuts keep working).
+Appearance (Auto / Light / Dark), 8 accent colors, launch at login, permission status and recording global shortcuts are all in the Settings window, whose sidebar is grouped by feature: each page shows what you use most, groups open on their own page, rarely changed options are under Advanced…, and details are behind the ⓘ that appears when you point at a row. Search in the sidebar takes you straight to a setting (everyday wording, pinyin and initials work too). Feature pages have a main switch in the header, and styles are picked from small pictures. A shortcut can also be a double press of ⌘, ⌥, ⌃ or ⇧, or the middle or side mouse button (optionally with modifiers, in Settings › Shortcuts › Mouse Buttons; needs Accessibility access), and shortcuts can be turned off in specific apps, handing the keys to them. Mouse buttons can also send a shortcut (such as ⌘[ to go back) or do a system action such as Mission Control, Toggle Full Screen or Mute. Home tiles can be hidden, reordered and shown as monochrome icons, clicking the menu bar icon can open Home or show the menu, and the right-click menu lists only the essentials, all in Settings › General › Menu Bar; the menu bar icon can be shown in color or hidden entirely (shortcuts keep working).
 
 - **Features and Plugins**: Settings › General › Features has a switch for each feature; turning one off stops its entry points, shortcuts and background work, and turning it back on brings them back right away. Plugins live on the Plugins page in the sidebar, with the ones you’ve added at the top and the rest grouped by what they’re for; open one you haven’t added to see what it does and what it needs before adding it. First-run setup takes you through both
 - **Language**: choose System Language, 简体中文 or English in Settings › General › Language. New installs follow the system; Macs updating from an earlier version stay in Chinese
 - **Sync**: choose a folder (iCloud Drive, for example) or connect straight to a WebDAV server (WebDAV from a cloud storage provider, or your own NAS), and settings and shortcuts, snippets and favorites, the Word List, web searches, translation services, Status Screen statuses, Launcher Favorites, notes and reminders sync between Macs, with a switch for each kind; keys don’t sync
 - **Backup and export**: a backup is made every day (the latest 7 are kept, and a copy can also go to another folder); settings and data can be exported to a single file and imported again (keys can be included, encrypted)
 - **Keyboard Shortcuts**: “Show All Shortcuts…” on each settings page lists them by feature, searchable, opening at the feature you came from
-- **Updates and feedback**: the menu bar, the Notch and the About page tell you about new versions with a short summary of what’s new; they download in the background and install when you quit, and you can skip a version; turn on Early Access to get pre-release versions first. After an unexpected quit, the next launch asks whether to report it; “Report a Problem” on the About page opens a new GitHub issue with the version and system filled in, and “Copy System Info” copies the version, system and the features you use. Nothing is uploaded automatically
+- **Updates and feedback**: the menu bar, the Notch and the About page tell you about new versions with a short summary of what’s new; they download in the background and install when you quit, and you can skip a version; turn on Early Access to get beta builds first, possibly several a day. After an unexpected quit, the next launch asks whether to report it; the About page has View Logs and Export Diagnostics…, which log each step by day and feature, never the content, and save it to the Desktop as a zip. “Report a Problem” exports the diagnostics first, then opens a new GitHub issue with the version and system filled in, and “Copy System Info” copies the version, system and the features you use. Nothing is uploaded automatically
 
 ## macOS plugins
 
 These are plugins: add them in Settings › Plugins. A plugin you haven’t added doesn’t appear or run; once added it has entry points, shortcuts and a settings page just like a feature. New installs start with none added; Macs updating from an earlier version keep the ones that were on.
+
+### 🔖 Snippets
+
+- Keep text you use often as snippets and open them from the clipboard panel, the Launcher (type `sn`) or the global action Snippets (no default shortcut), then pick one to paste. Placeholders such as `{date}`, `{time}`, `{uuid}`, `{clipboard:N}` and `{cursor}` are supported, dates and times can be offset and formatted (`{date+1d}`, `{date-1w:yyyy/MM/dd}`), and `{input:Name}` asks you to fill in a blank before pasting
+- **Expand by keyword**: give a snippet a keyword and typing it in any app replaces it with the snippet (`{cursor}` and `{input}` still work, and it works in Notes too). Needs Accessibility access; turn off “Expand snippets by keyword” in Settings › Snippets if you don’t want it
+- With Clipboard turned off, snippets and keyword expansion keep working and the panel shows only snippets; snippets are never cleaned up automatically
 
 ### 🗒️ Notes
 
@@ -180,7 +198,7 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 - **The stack on the screen edge**: a pill sits on the edge of the screen; move the pointer to it and the tabs fan out, click one to write, and you’re back in your app when you’re done; a shortcut can call up the stack too, then ↑↓ to choose and ↩ to open
 - **All Notes**: the Note Wall (a masonry of cards) or a list; search, archive and pin, and sort by Recently Modified; select several (⌘A for all) to delete, archive, pin or recolor them at once, undone in one step; deleted notes stay in Recently Deleted for 30 days
 - **Floating Notes**: drag a note out and leave it on the desktop; pinned, it stays above other windows and comes back to the same place after a restart
-- **Text**: plain text with Markdown styling (headings, lists, quotes, code blocks, links), five task states, text colors, inline images (crop them, choose a width), find within a note, undo and redo; pasting from the web or documents keeps links, bold, headings, lists and code (as Markdown), and ⌥⇧⌘V pastes plain text
+- **Text**: plain text with Markdown styling (headings, lists, quotes, code blocks, links), five task states, text colors, inline images (crop them, choose a width), find within a note, undo and redo, and numbered lists that renumber themselves when you insert or delete a line; pasting from the web or documents keeps links, bold, headings, lists and code (as Markdown), and ⌥⇧⌘V pastes plain text
 - Export everything or a single note as Markdown and import it again; works with Clipboard History, the Launcher and Translate Selection; its own database and daily backups
 
 ### 🔔 Reminders
@@ -202,11 +220,13 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 - An AI service can correct it (changes are marked and can be undone), summarize it, translate it paragraph by paragraph and make bilingual subtitles
 - **Live while you record**: see text as you record the screen or audio, with the microphone marked “Me” and system audio “Them”; the transcript is ready next to the recording when you stop, and an AI service can tidy it as you go
 
+- **Hold to Talk** (off by default): turn it on in Settings › Transcribe, then hold the right ⌘ and speak while the text appears on the Notch, and release to paste it into the field with the cursor; it’s saved to clipboard history too. An AI service can fix errors before it’s pasted, and the key can be the right ⌥, ⌃ or ⇧ or a shortcut you record. The microphone is on only while you hold the key
+
 ### 🔲 Launchpad (macOS 26 and later)
 
 - A full-screen grid of app icons over a blurred version of your wallpaper: page through it, and just start typing to search
 - Drag to rearrange, drop icons onto each other to make folders, and hold an icon to jiggle and delete apps installed from the App Store
-- Opens with a four- or five-finger pinch on the trackpad, following your fingers; a hot corner works too
+- Opens with a four- or five-finger pinch on the trackpad, following your fingers; a hot corner works too, and Add to Dock… in Settings › Launchpad puts an icon in the Dock that opens it and closes it again
 - Hide apps you don’t want to see in Settings › Launchpad › Hidden Apps (they still show up in search), and add a row of frequently used apps at the top, ordered by how often you open them (off by default)
 - The first time it opens, pages and folders are arranged the way the system Launchpad had them; it doesn’t appear on macOS 15 (use the system’s own)
 
@@ -222,14 +242,23 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 - The Clear style keeps the screen visible and blocks only the keyboard (optionally the mouse and trackpad too), with a small capsule at the top that says how to exit; the built-in Clean Keyboard status ends after 5 minutes
 - Each status can turn off Show Time, so the notice doesn’t say how long it’s been
 
-### 🪟 Dock Preview
+### 📐 Window Layout
+
+- One shortcut moves the front window to a half, a corner, a third or two-thirds of the screen, maximizes, almost maximizes or centers it, restores it, or moves it to another display
+- Comes with a set of shortcuts: `⌃⌥` with the arrow keys for halves, `↩` to maximize, `C` to center, `U` `I` `J` `K` for corners, `D` `F` `G` for thirds, `E` `T` for two-thirds and `⌫` to restore, plus `⌃⌥⌘←` / `→` to change displays; change them all in Settings › Shortcuts
+- Works from the menu bar, the Launcher (type “left half” or “maximize”), trackpad gestures and mouse buttons too; with VoiceOver on, the ⌃⌥ shortcuts step aside for it
+- Needs Accessibility access
+
+### 🪟 Dock Preview and window switcher
 
 <p align="center">
   <img src="docs/images/en/dock-preview.png" width="560" alt="Dock Preview: all of an app’s windows">
 </p>
 
 - Hover over an app in the Dock to see thumbnails of all its windows (including minimized, hidden and ones on other desktops); click one to switch to it, or hover and click ✕ to close it
-- Hovering a minimized window on the right side of the Dock shows a preview of just that window; previews also appear while switching apps with ⌘Tab; how long to wait before showing them is adjustable (0.4 seconds by default)
+- **Window switcher** (`⌥Tab`): thumbnails of every app’s windows in the middle of the screen, most recently used first. Hold ⌥ and press Tab to move forward, add ⇧ to go back, and release to switch; tap once to return to the previous window. ``⌥` `` shows only the current app’s windows
+- In the switcher, W closes, M minimizes, Q quits, H hides, F toggles full screen, 1–9 switch directly and / searches as you type. Appearance & Windows switches to App Icons or a Title List and sets the size, which screen it shows on, grouping by app and apps to leave out; it can also replace the system ⌘Tab (off by default)
+- Hovering a minimized window on the right side of the Dock shows a preview of just that window; previews also appear while switching apps with ⌘Tab; how long to wait before showing them is adjustable (0.4 seconds by default); turn off Show When Hovering Icons to use only the switcher
 - **Click Icon to Collapse Frontmost App** (off by default): click the frontmost app’s Dock icon to put it away and click again to bring it back; collapse by hiding or minimizing, and with several windows collapse all, only the front one (double-click for all) or none
 - Needs Accessibility access; thumbnails need Screen Recording access
 
@@ -239,7 +268,8 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 - **You choose where items go**: put each item at the top level, inside a Kitty Tools ▸ submenu at the end, or hide it, with only the common ones at the top level by default; Settings › Finder Menu shows a preview of the menu with one row per item, and Show Icons in the Menu can be turned off so our items line up with Finder’s own
 - **Cut with ⌘X, move with ⌘V** (off by default, needs Accessibility access): cut and move files in Finder with the keyboard; when nothing is cut, ⌘V pastes as usual
 - Compress to zip / 7z / TAR.GZ (TAR.GZ opens on Linux and Windows 11 without extra software; skip things like node_modules, .git and *.log, each common one with its own switch), or TAR.BZ2, TAR.XZ, TAR, DMG and ISO from Other Formats and Options… with a choice of compression level; ZIP and DMG can have a password, and the originals can go to the Trash afterwards. Extract Here (zip, 7z, rar, tar, gz, bz2, xz, cpio, iso, dmg and more, asking for passwords when needed; hold ⌥ for “Extract To…” to choose where; optionally move the archive to the Trash afterwards), with a progress bar on the Notch that can be stopped
-- **Copy Text from Image**: right-click images to copy the text in them, or the contents of a QR code; several at once. Images also get Translate Text in Image and Pin to Screen
+- **Copy Text from Image**: right-click images to copy the text in them, or the contents of a QR code; several at once. Images also get Translate Text in Image and Pin to Screen, and a separate Scan QR Code item if you want it (hidden by default)
+- **Snap to Grid and Clean Up**: right-click empty space in a folder window or on the desktop to snap icons to the grid and fill them in by name (hold ⌥ to sort by date modified), with Undo on the Notch; the first time, the system asks whether to allow controlling Finder
 - Undo “Move To”, “Copy To” and cut and paste from the Notch; when there’s no room next to the file (a read-only disk), put the result in Downloads or choose another place
 - Put a “Kitty Tools” button on the Finder toolbar for the same items: in iCloud Drive (including Desktop and Documents synced to iCloud) and cloud storage folders, where the system leaves them out of the context menu, it still works
 - Fix garbled file names copied from other computers, copy SHA-256 / MD5 / SHA-1 (compared with a checksum on the clipboard if there is one), toggle hidden files and extensions, delete immediately
@@ -249,35 +279,35 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 
 Copied, saved, something went wrong—notices grow out of the notch, and hovering over one expands it to show the full text and buttons (“Show in Finder”, “Undo”, “Retry”…). Other apps and scripts can push notices too: turn on Settings › General › Notices from Other Apps (off by default) and open a link such as `kittytools://notify?title=…&body=…` to show one with a title, details and an optional sound; that page has copyable examples for Terminal, Shortcuts and more, the Notch says who sent each one, and Stop Receiving blocks a sender. That part is always there and doesn’t need the plugin. The Notch plugin adds:
 
-- **Show on the main display**: choose Main Display under Settings › Notch › Show On, and external or notch-less screens get a drawn notch in the middle of the menu bar with the same notices, side activities and cards; with a full-screen app or an auto-hiding menu bar, activities go back to the menu bar
-
+- **Show on the main display**: choose Main Display under Settings › Notch › Show On, and external or notch-less screens get a drawn notch in the middle of the menu bar with the same notices, side activities and cards, and Show When Idle keeps it there all the time; with a full-screen app or an auto-hiding menu bar, activities go back to the menu bar
+- **File Shelf**: drag files near the notch and let go to drop them in, then open the notch card to open, drag out, share (including AirDrop), remove or clear them (with Undo). Only the file locations are kept, not copies; on displays without a notch, drop on the middle of the menu bar. Turn it off in Settings › Notch › File Shelf
 - **Focus**: when a Focus turns on, off or changes, the notch widens for 2 seconds with the Focus’s icon and name on the left (in its own color) and On or Off on the right; while it’s on, its icon stays on the left of the notch, and clicking it opens Focus settings. Focuses you made yourself work too, with no permission needed; optionally play a sound when Sleep turns on, and hold back system notices during a Focus
 - **Activities beside the notch**: a timer while recording the screen or audio (click to stop); reminders due within an hour count down, and you can finish them early or snooze them for 5 minutes; compressing, copying, extracting and other tasks longer than 3 seconds shrink to the sides with their progress. On displays without a notch they sit in the menu bar
 - **Now Playing** (off by default): artwork and a bouncing level meter beside the notch while music or video plays; open it to drag the progress bar, play/pause, change tracks, set shuffle and repeat and adjust the output volume, all tinted to match the artwork (or your accent color, or white). While Music is playing, click a heart to favorite the song. Swipe left or right with two fingers on the notch to change tracks; while you’re in the app that’s playing, the sides fold away
-- **Next Event** (off by default, needs Calendars access): starting 10 minutes before an event, a countdown sits beside the notch; open it for the time and location, and join video meetings in one click; use calendar colors, choose which calendars to read, mark days with events on the month calendar, and play a sound when an event starts—or have it start like a reminder, with a glowing border or full screen and Join and Got It on the card
+- **Next Event** (off by default, needs Calendars access): starting 10 minutes before an event, a countdown sits beside the notch; open it for the time and location, and join video meetings in one click; events use their calendar’s color, days with events are marked on the month calendar, and you can choose which calendars to read and play a sound when an event starts—or have it start like a reminder, with a glowing border or full screen and Join and Got It on the card
 - **System Notices** (off by default): when you plug in or unplug power, the battery runs low or headphones connect, the notch widens for a few seconds with the battery level; it also pops up when the network drops and comes back. The volume and brightness indicators can move to the notch too; Low Power Mode turning on or off gets a notice, and a low battery shows how long it has left
 - **The card that opens from the notch**: a row of quick actions (Take Screenshot, Capture Text, Translate Screenshot, Record Screen, Record Audio, Quick Note) that you can turn off and drag to reorder, plus recent notices and this month’s calendar if you want them. With the pointer on the notch, two fingers down open it too and two fingers up tuck it away; on displays without a notch, use the shortcut
 - **More options** (all off by default): an hourly chime and an outline around the Notch; how soon it expands when you hover and the look of the volume and brightness row are adjustable. Notice duration, hiding in full screen and hiding in screenshots and recordings are under Notices in Settings › General and work without the Notch plugin
 
 ### 🧹 Menu Bar Tidy
 
-- Hides other apps’ menu bar icons: hold ⌘ and drag an icon left of the Kitty icon to hide it, or right of it to keep it visible; new icons can be hidden automatically or ask you first
-- Click the arrow next to the Kitty icon, hover, scroll on the menu bar or press a shortcut to show them, and they tuck away again after a while; ⌥-click shows the always-hidden ones too
-- Hidden icons can be opened and searched from a panel below the menu bar, the Notch and the Launcher (including items in menus you’ve opened)
+- Hides other apps’ menu bar icons: its settings page shows three rows of icons (Shown, Hidden and Always Hidden), and dragging an icon to a row moves it; or hold ⌘ and drag right in the menu bar, left of the Kitty icon to hide or right of it to keep visible. New icons can be hidden automatically or ask you first
+- Click the arrow next to the Kitty icon, hover, scroll on the menu bar or press a shortcut to show them, and they tuck away again after a while or when you click elsewhere; ⌥-click shows the always-hidden ones too
+- Hidden icons can be opened and searched from a panel below the menu bar (a strip or a five-column grid), the Notch and the Launcher (including items in menus you’ve opened)
 - Show an app on conditions (when it’s frontmost, the battery is low, charging, offline, in a Focus, in a meeting or with an external display connected), and icons show up by themselves when the microphone or camera starts; group setups into profiles, and use Presentation Mode to keep apps out of sight
-- On macOS 27 choose an allow list or flip the switches in System Settings; on 15–26 it uses dividers. Restore Everything on its settings page undoes it all
+- On macOS 27 choose an allow list or flip the switches in System Settings, and system icons such as Wi‑Fi, Battery, Control Center and the clock can be hidden too; on 15–26 it uses dividers. Restore Everything on its settings page undoes it all
 - Needs Accessibility access to list other apps’ icons
 
 ### ☕ Keep Awake
 
 - Keeps your Mac awake indefinitely, for a few hours or until a set time; turn it on from the menu bar, Home, a shortcut or the Launcher (`awake 2h`)
 - Keep the display on too, or only prevent system sleep and let the display turn off; or turn it on automatically on a schedule (weekdays 9:00–18:00, for example) or while apps you choose are open
-- While you’ve turned it on, it sits beside the notch; click to stop it
+- While you’ve turned it on, it sits beside the notch; click to stop it. It also stops when you lock the screen, when Low Power Mode is on while running on battery, or when the battery drops below a set level (20% by default); turn this off under Auto Stop
 
 ### 🖱️ Smooth Scrolling
 
-- A regular mouse wheel glides like a trackpad, with adjustable glide time and distance per notch; reverse the mouse on its own (the Magic Mouse too) while the trackpad stays the same
-- Hold ⌥ to scroll without smoothing for a moment, or ⇧ to scroll sideways; games, virtual machines and remote desktops are left alone automatically, and you can add other apps
+- A regular mouse wheel glides like a trackpad, with adjustable glide time and distance per notch, and high-resolution wheels glide even when spinning freely; reverse the mouse on its own (the Magic Mouse too) while the trackpad stays the same
+- Hold ⌥ to scroll without smoothing for a moment, or ⇧ to scroll sideways, or set ⌥ or ⌃ to scroll 4× faster or slower; games, virtual machines and remote desktops are left alone automatically, and you can add other apps
 - **Scroll wheel at screen edges**: with the pointer pushed against a screen edge, each notch of the wheel changes brightness or volume, and rolling it away from you turns it up; choose for each edge in Settings › Smooth Scrolling › Scroll Wheel at Screen Edges (all off by default)
 - Needs Accessibility access
 
@@ -290,7 +320,7 @@ Copied, saved, something went wrong—notices grow out of the notch, and hoverin
 
 ### 🔀 Key Remapping
 
-- Set system-level key mappings for one specific keyboard: F1–F24, Caps Lock, the left and right modifier keys, letters and numbers, arrow keys, the keypad and media keys can all be remapped, including to 🌐 Globe / Fn (say, to give an external keyboard a Fn key)
+- Set system-level key mappings for one specific keyboard: F1–F24, Caps Lock, the left and right modifier keys, letters and numbers, arrow keys, the keypad and media keys can all be remapped, including to 🌐 Globe / Fn (say, to give an external keyboard a Fn key), Mission Control, Spotlight, Dictation and Do Not Disturb
 - The system does the mapping, so your keystrokes aren’t watched; mappings come back after the keyboard reconnects or your Mac wakes, and removing the plugin undoes the rules it wrote
 - Remapping letters, numbers and similar keys needs Input Monitoring access (the system requires it)
 
@@ -302,7 +332,7 @@ Copied, saved, something went wrong—notices grow out of the notch, and hoverin
 
 ### 🌙 Bluetooth Sleep (MacBook)
 
-- Turns Bluetooth off when you close the lid and your Mac sleeps, so a Bluetooth mouse or keyboard won’t wake it in your bag; on waking, only the Bluetooth it turned off comes back on
+- Turns Bluetooth off when you close the lid and your Mac sleeps, so a Bluetooth mouse or keyboard won’t wake it in your bag; on waking, only the Bluetooth it turned off comes back on, and the keyboards, mice and trackpads that were connected reconnect one by one
 - Stays on while an external display is connected, or turns off every time if you prefer; the system asks for Bluetooth access when you add it
 
 ## Default macOS shortcuts
@@ -319,8 +349,10 @@ Copied, saved, something went wrong—notices grow out of the notch, and hoverin
 | Capture Text (OCR / QR codes) | `⌥O` |
 | Record Screen | `⌥R` |
 | Quick Note (Notes) | `⌥N` |
+| Switch windows (Dock Preview) | `⌥Tab` |
+| Move windows (Window Layout) | `⌃⌥` with the arrow keys, `↩`, `C` and more |
 
-Translate and Replace Selection, Record Audio, Pause / Resume Recording, Screenshot History, Clothesline, Pin Clipboard Content, Snippets, Transcribe, New Note, All Notes, New Reminder, Launchpad, Status Screen, Open Notch, Open Home, Keep Awake, App Shortcuts, the notes stack on the screen edge, Paste Next and the Menu Bar Tidy actions (Show Hidden Icons, Switch Menu Bar Profile, Menu Bar Presentation Mode and more) have no shortcut by default—record one in Settings › Shortcuts when you need it. Every shortcut can be changed there, including to a double press of a modifier key, and the middle and side mouse buttons can run an action or Launcher command too (under Mouse Buttons). Shortcuts don’t work while their feature is off or their plugin isn’t added: new installs turn on Clipboard, Snippets, Launcher, Translate, Screenshot and Recording with no plugins added, so add the Notes plugin for Quick Note. macOS 15.0 and 15.1 don’t allow shortcuts with only ⌥; on those versions, use a combination with ⌘ or ⌃ (the Shortcuts page tells you).
+Translate and Replace Selection, Record Audio, Pause / Resume Recording, Screenshot History, Clothesline, Pin Clipboard Content, Snippets, Transcribe, New Note, All Notes, New Reminder, Launchpad, Status Screen, Open Notch, Open Home, Keep Awake, App Shortcuts, the notes stack on the screen edge, Paste Next, Scrolling Capture, Pick Color, Close All Pins, Hide / Show All Pins and the Menu Bar Tidy actions (Show Hidden Icons, Switch Menu Bar Profile, Menu Bar Presentation Mode and more) have no shortcut by default—record one in Settings › Shortcuts when you need it. Every shortcut can be changed there, including to a double press of a modifier key, and the middle and side mouse buttons can run an action or Launcher command too (under Mouse Buttons). Shortcuts don’t work while their feature is off or their plugin isn’t added: new installs turn on Clipboard, Launcher, Translate, Screenshot and Recording with no plugins added, so add the matching plugin first for Quick Note, switching windows and moving windows. macOS 15.0 and 15.1 don’t allow shortcuts with only ⌥; on those versions, use a combination with ⌘ or ⌃ (the Shortcuts page tells you).
 
 While another app is taking a password (macOS has Secure Input on), shortcuts that use only ⌥ with a letter, number or symbol can’t fire—macOS doesn’t allow it. They still work if you add ⌃ (press ⌃⌥C for ⌥C); Add ⌃ While Typing a Password in Settings › Shortcuts is on by default. The menu bar icon shows a small orange lock; hover over it to see which app has Secure Input on and what to press. When a browser or password manager leaves it on, click “Turn It Off” in the menu or on the Notch to get ⌥ shortcuts back right away. You can also give a shortcut ⌃ or ⌘, or make it a double press of a modifier (⌥Space isn’t affected).
 
@@ -343,14 +375,16 @@ Continue with step 3 below. The Homebrew version is also not notarized. To updat
    xattr -dr com.apple.quarantine "/Applications/Kitty Tools.app"
    ```
 4. Follow first-run setup to grant permissions (it only asks for what the features you picked need):
-   - **Accessibility**: pasting back into the app you were using, Translate Selection, replacing the original text, auto-scrolling in Scrolling Capture, showing keys while recording, Dock Preview, detecting elements while capturing, double-pressing modifier keys, mouse button shortcuts, expanding snippets by keyword, moving through the Paste Queue with ⌘V, showing volume and brightness on the notch, Smooth Scrolling, App Shortcuts, Menu Bar Tidy
+   - **Accessibility**: pasting back into the app you were using, Translate Selection, replacing the original text, auto-scrolling in Scrolling Capture, showing keys while recording, Dock Preview, detecting elements while capturing, double-pressing modifier keys, mouse button shortcuts, expanding snippets by keyword, moving through the Paste Queue with ⌘V, showing volume and brightness on the notch, Smooth Scrolling, App Shortcuts, Menu Bar Tidy, Window Layout, switching windows, Hold to Talk
    - **Screen Recording**: Screenshot, Translate Screenshot, Capture Text, Scrolling Capture, Record Screen, recording system audio, Dock Preview thumbnails (you may need to reopen the app after granting it)
-   - **Microphone**: recording your voice with Record Screen and Record Audio, asked the first time it’s needed
+   - **Microphone**: recording your voice with Record Screen and Record Audio, and Hold to Talk, asked the first time it’s needed
+   - **Camera** (optional): asked only when you add the camera to a screen recording
    - **Files and Folders**: requested only when the Launcher searches files
    - **Full Disk Access** (optional): only needed to search Safari bookmarks and history
    - **Calendars** (optional): asked only when you turn on Next Event for the Notch or a meeting condition in Menu Bar Tidy
    - **Bluetooth** (optional): asked only when you add Bluetooth Sleep
    - **Input Monitoring** (optional): only when Key Remapping remaps letters, numbers and similar keys
+   - **Automation** (optional): asked the first time you use Snap to Grid and Clean Up in Finder Menu, which controls Finder
    - **Finder extension** (for Finder Menu): after adding the plugin, click “Turn On…” in Settings › Finder Menu and turn it on once in System Settings
 
 You only need to allow it the first time. After that, when a new version is out, the menu bar shows “Update to x.y.z…” and it updates in one click, with no need to allow it again.
@@ -387,8 +421,9 @@ On the `macos` branch:
 
 ```
 macos/
-├── KittyTools/          # App/ Shell/ Storage/ Clipboard/ SnippetExpand/ Launcher/ Launchpad/ Translate/ Screenshot/ StatusScreen/ Notes/ Reminders/ DockPreview/ FinderMenu/ KeepAwake/ SmoothScroll/ AppShortcuts/ KeyRemapping/ TrackpadGestures/ BluetoothSnooze/ Transcribe/ MenuBarTidy/ Settings/ Resources/
+├── KittyTools/          # App/ Shell/ Storage/ Clipboard/ SnippetExpand/ Launcher/ Launchpad/ Translate/ Screenshot/ StatusScreen/ Notes/ Reminders/ DockPreview/ FinderMenu/ KeepAwake/ SmoothScroll/ AppShortcuts/ KeyRemapping/ TrackpadGestures/ BluetoothSnooze/ Transcribe/ MenuBarTidy/ WindowLayout/ Settings/ Resources/
 ├── KittyToolsFinder/    # Finder extension: only draws the context menu and hands clicks to the app
+├── KittyToolsLaunchpad/ # Launchpad’s Dock icon: clicking it asks the app to open Launchpad
 ├── KittyToolsNowPlaying/ # XPC service for the Notch’s Now Playing: reads what’s playing and sends playback commands for the app
 ├── KittyToolsTests/     # Unit tests and UI snapshots (Swift Testing)
 ├── Config/              # xcconfig build settings, Info.plist
@@ -405,6 +440,7 @@ The interface text is in `macos/KittyTools/Resources/Localizable.xcstrings` (the
 - The interaction and measurements of Notes draw on [Noty](https://github.com/aimen08/noty) (MIT); all the code was rewritten
 - Status Screen’s animated emoji come from [Microsoft Fluent Emoji Animated](https://github.com/microsoft/fluentui-emoji-animated) (MIT)
 - Trackpad gesture recognition is adapted from [Trackpad Edges](https://github.com/Jiao77/trackpad-edges) (MIT)
+- Window Layout’s placement math is adapted from [Rectangle](https://github.com/rxhanson/Rectangle) (MIT)
 
 ## Friends
 
