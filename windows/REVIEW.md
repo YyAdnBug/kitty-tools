@@ -8,6 +8,48 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
+## PLAN-v60（增量翻译、附加请求参数，2026-12-28 用户提的，同日「全部按推荐」）
+
+方案、规则、和 mac 怎么对齐在 `PLAN-v60.md`。Claude 在 Windows 上写的，**编过、单测全过、在真的浮窗和设置页上自检过**；没改版本号、没发布。手测 4191–4214。
+
+**做了什么**
+
+- 翻译浮窗原文那一排「清空」右边多一个「增量翻译」：亮着时新来的文字接在原文后面，每家服务只收到新的那一段，译文接在自己那张卡后面。Core `TranslateAppend`，会话在 `TranslateCoordinator`（`Append`、`AlignCards`、`RunAsync` 里的循环）。
+- AI 服务详情「测试连接」上面多一格「附加请求参数」（JSON 对象）。Core `ExtraBody`，并进请求只有 `AiStreamRunner` 一处。不进同步，导出文件带上（键 `extraBody`）。
+- 顺带修的（0.7.1 也有的毛病）：
+  - 结果卡翻完那一下没有滚到最后：卡片对象是原地改的，拿它比「上一次的状态」永远一样。截断说明因此常停在外面看不见。
+  - 字来得快时卡片会停住不跟着往下走（滚动不是当场生效，被当成用户往上翻过）。
+  - 英文的截断说明太长被切掉，现在折行。
+
+**怎么验的**
+
+- 单测 **1890 条全过**（新加 12 条）。Debug x64、Release AOT x64 / ARM64 零警告，两个架构各 4 个 PRI；发布目录 126 / 132 MB（`du` 的口径，不含 pdb）。
+- `--translate-append-probe=<目录>`（只在测试档）配 `tools/fake-ai-server.py`：真的浮窗、真的设置页、假的大模型服务，不发按键、不点鼠标。Release x64 上 61 项全过；Debug 上浅色、深色、中文、英文都走过，截图看过。
+  它查：每家只收到新的那段；翻着又接；断在一段只重试那段；截断；收着时翻完只写历史；历史只有整篇一条、收藏跟着；三张卡都停在最后一行、往上翻过的不拽回去；请求体里的参数（OpenAI 兼容、Anthropic）；撞了听用户的；服务商不认时的原话；设置页写错的不存；导出导入。
+- 同步：同一个自检的 `KITTY_APPEND_ROLE=sync-a / sync-b / sync-a2`，两个测试档、一个临时文件夹来回合：文件夹里没有附加参数，对面改了模型，本机写的参数还在。
+- 回归：`--smoke` 退出 0（Release）；`--settings-probe` 角色 e（导出文件按 mac 的必填字段查）过；`--ui-snapshots` 翻译那一组看了普通翻译、讲解、截断三张，看着只多了一个按钮（没和 0.7.1 逐像素比）。
+- 日志翻过一遍：只有第几步、字数、状态码，没有原文、译文、参数、地址。
+- 内存（发布版 x64，口径同 STATUS §2）：只有托盘 54.8、5000 条数据 / 面板 59.5 / 60.0、启动器 62.9、翻译窗 62.9、截图一次 / 两次 / 五次后 83.2 / 87.5 / 91.2、设置开五次 103.3、钉图 103.8、设置窗 108.7 MB，都没比 0.7.0 高过 1 MB。录屏后那两步没量到（量的脚本先收了；录屏没动过）。
+- 空闲 CPU：和 0.7.1 正式包同时量，30 秒里都是 0–16 ms（最多一格计时），不是这次带来的。
+- 自检有一次在发布版上红了 1 项：当时 ARM64 正在编、CPU 占满，假服务的连接队列只有 5 个，有一次没连上。队列放大到 64 后没再出现。
+
+**没测的**：真服务商和真密钥；Azure 协议（和 OpenAI 兼容是同一段代码）；真键盘真鼠标（划词、复制即译、截图翻译、Esc、失焦、滚轮）；讲述人；高对比度；ARM64 只编过；和真的 mac 同步。
+4191–4214 里逐条标了。截图没推到 `windows-shots`。
+
+**留给下一步的**
+
+- **R342（P3，没动，要用户定）**：结果卡「翻完时描边闪一圈」和「出错时图标晃一下」写在代码里，但因为上面那个「比上一次状态」的毛病**从来没出现过**。改一个变量就会出现，
+  可用户没见过它、又说了现在的样子很好，所以没顺手打开；`TranslateCardView.Update` 里的 `previous` 就是它（滚动改用了新的 `_shownState`）。
+- **R343（P2，等 mac）**：附加请求参数要进同步，必须 mac 和 Windows 同一版一起加，不然旧的那台「翻译服务」整类停下来（PLAN-v60 §3）。
+
+**更新日志（下一版写进 `changelog.json`）**
+
+| type | scope / scopeEn | text | textEn |
+|---|---|---|---|
+| feat | 翻译 / Translate | 翻译浮窗多了「增量翻译」：点亮后，再划词、复制或截图翻译，新的一段接在原文后面，只翻新加的，译文也接在后面；按 Esc 关掉浮窗就结束 | The Translate panel has a new Keep Adding Text button: while it’s on, text you select, copy, or capture next is added after what’s already there, and only the new part is translated and added below. Closing the panel with Esc ends it |
+| feat | 翻译 / Translate | AI 翻译服务能填「附加请求参数」，比如 temperature：写一段 JSON，翻译和「测试连接」都会带上，写错了当场告诉你错在哪 | AI translation services now take Extra Request Parameters such as temperature: write a bit of JSON and it’s sent with every translation and with Test Connection, with mistakes pointed out as you type |
+| fix | 翻译 / Translate | 译文出得快时，结果卡会一直跟到最后一行，「只翻了前一部分」的说明也不会停在外面看不见 | When a translation comes in quickly, the result card now follows it to the last line, and the note about a partial translation is no longer left out of view |
+
 ## PLAN-v59（识字换成随包的 PP-OCRv6，2026-12-19 用户「写接入方案」，2026-12-28 跟到 0.7.1）
 
 方案在 `PLAN-v59.md`，原型和对比试验在 `reference/ppocr/`（**审查方在这台 Windows 上编过、跑过、AOT 发布过**，不是没编译的代码；README 先读）。
