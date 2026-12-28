@@ -1,0 +1,7 @@
+# 模型照 README 自己下（按固定版本号、核 SHA-256），不进仓库；对比程序的输出也不进
+harness/models/*.onnx
+results/
+images/
+images-extra/
+gen/html/
+edge-profile/
