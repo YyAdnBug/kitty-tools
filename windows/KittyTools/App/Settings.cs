@@ -334,8 +334,11 @@ internal sealed partial class Settings
 
     public int ScreenshotLastHeight { get; set; }
 
-    /// <summary>呼出面板时挤压弹开（剪贴板、启动器、翻译浮窗共用，同 mac panelSqueezeEntrance，默认关）。</summary>
+    /// <summary>呼出面板时挤压弹开（剪贴板、翻译浮窗共用，默认关）。</summary>
     public bool PanelSqueezeEntrance { get; set; }
+
+    /// <summary>关闭应用内动态效果（关闭截图飞向右下角、晾衣绳飞入和面板动画，默认关；系统关闭动画效果时自动生效）。</summary>
+    public bool ReduceMotion { get; set; }
 
     /// <summary>每天自动备份设置与数据（PLAN-v9 G2，默认开，同 mac）。这台电脑自己的状态，不跟着导出导入走。</summary>
     public bool DailyBackup { get; set; } = true;
@@ -1109,9 +1112,6 @@ internal static class SettingsService
             settings.TranslateFirstLanguage = languages.First;
             settings.TranslateSecondLanguage = languages.Second;
         }
-
-        settings.LauncherBookmarkBrowsers = Core.NewInstallDefaults.BookmarkBrowsers(
-            KittyTools.Browsers.DefaultId(), KittyTools.Browsers.All.Select(browser => browser.Id).ToList(), KittyTools.Browsers.DefaultBookmarkIds);
     }
 
     /// <summary>系统的语言列表（设置 › 时间和语言 › 语言里的先后，「zh-Hans-CN」这种）；读不出来用界面语言那一个。</summary>

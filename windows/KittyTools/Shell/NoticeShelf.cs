@@ -70,7 +70,7 @@ internal sealed partial class NoticeHost
     /// <summary>拖着文件的指针到了 (x, y)：胶囊这会儿让不让那一格顶上来（mac takesShelfDrop，IslandShelf.Takes）。</summary>
     internal static bool TakesShelf(int x, int y)
     {
-        var suppressed = ScreenshotSession.IsActive || ScrollingCapture.Active || StatusScreenHost.Active || RecordingCountdown.Active ||
+        var suppressed = ScreenshotSession.IsActive || ScrollingCapture.Active || RecordingCountdown.Active ||
             NoticeRules.HidesInFullScreen(SettingsService.Current.NoticeHidesInFullScreen, ForegroundBounds(), Displays.MonitorBoundsAt(x, y), pinned: false);
         return _current is { _visible: true } host
             ? IslandShelf.Takes(suppressed, host._cardId == ShelfId, host._actions.Count > 0, host._showingPin, host._cardId is not null,

@@ -43,10 +43,7 @@ internal static class Diagnostics
     {
         var now = DateTime.Now;
         var name = DiagnosticsPackage.BaseName(now);
-        var more = state
-            .Append($"windows-search={SearchIndexStatus.Get().Service}")
-            .ToList();
-        var environment = DiagnosticsPackage.Environment(info, screens, more, settings);
+        var environment = DiagnosticsPackage.Environment(info, screens, state, settings);
         var crashes = DiagnosticsPackage.Crashes(Recorded(now), FromWindows());
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         if (desktop.Length > 0)

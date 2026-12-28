@@ -790,11 +790,6 @@ internal static class Thumbnails
         {
             // 不遮屏：顶边正中一颗胶囊
             var words = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 * unit, VerticalAlignment = VerticalAlignment.Center };
-            if (symbol.Length > 0)
-            {
-                words.Children.Add(StatusEmoji.Still(symbol, 10 * unit, dark: true));
-            }
-
             words.Children.Add(Line(width * 0.16, 2.5, White(0.9)));
             var capsule = new Border
             {
@@ -820,11 +815,6 @@ internal static class Thumbnails
         }
 
         var column = new StackPanel { Spacing = 5 * unit, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        if (symbol.Length > 0)
-        {
-            column.Children.Add(StatusEmoji.Still(symbol, 30 * unit, dark: true));
-        }
-
         column.Children.Add(Line(width * 0.34, 6 * unit, White(0.92)));
         if (hasDetail)
         {
@@ -962,7 +952,7 @@ internal static class Thumbnails
 
         static FrameworkElement ReminderIcon(string symbol, double size)
         {
-            var icon = symbol.Length > 0 ? StatusEmoji.Still(symbol, size, dark: true) : KindTile.Create("reminders", FeatureIcons.Reminders, size);
+            var icon = KindTile.Create("reminders", FeatureIcons.Reminders, size);
             icon.VerticalAlignment = VerticalAlignment.Center;
             icon.HorizontalAlignment = HorizontalAlignment.Center;
             return icon;

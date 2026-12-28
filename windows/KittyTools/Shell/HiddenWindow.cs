@@ -127,12 +127,6 @@ internal static unsafe class HiddenWindow
                 Tray.ReAdd();
             }
 
-            // Everything 的回包（PLAN-v25 第 3 批）：是正在等的那次就收下、答 TRUE；别的 WM_COPYDATA 照旧交给 DefWindowProc
-            if (msg == EverythingSearch.WmCopyData && EverythingSearch.OnCopyData(wParam.Value, lParam.Value))
-            {
-                return new LRESULT(1);
-            }
-
             Message?.Invoke(msg, wParam, lParam);
         }
         catch (Exception ex)

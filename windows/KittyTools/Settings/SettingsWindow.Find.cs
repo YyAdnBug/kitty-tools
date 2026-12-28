@@ -152,10 +152,7 @@ internal sealed partial class SettingsWindow
         }
 
         _serviceDetail = null;
-        FlushDetail();
-        _detail = null;
         SetSubpage(item.Page, item.Sub);
-        _commandFilter = string.Empty;
         if (item.Page == "hotkeys")
         {
             // 快捷键页先换到那一行在的那一类

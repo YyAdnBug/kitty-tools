@@ -283,49 +283,5 @@ internal sealed partial class SettingsWindow
     /// WinUI 的 MenuFlyout 没有分节标题，用一行不能点的小字代替，同翻译服务的「+」菜单），已经放了的不列；选了接在「命令」那一节最后。
     /// </summary>
     private FrameworkElement AddCommandButton(IReadOnlySet<string> pinned)
-    {
-        var add = new DropDownButton { Content = T("添加命令…") };
-        var flyout = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
-        var groups = new (string Title, IEnumerable<LauncherBuiltIn> Rows)[]
-        {
-            (T("我的脚本"), LauncherCommandKeys.ScriptRows),
-            (T("自带脚本"), LauncherCommandKeys.BundledRows),
-            (T("关键词命令"), LauncherCommandTable.BuiltIns),
-            (T("系统命令"), SystemCommands.Rows()),
-        };
-        foreach (var (title, rows) in groups)
-        {
-            // 每组按名字排，和命令表一样
-            var members = rows.Where(row => !pinned.Contains(row.Id)).OrderBy(CommandTitle, StringComparer.CurrentCulture).ToList();
-            if (members.Count == 0)
-            {
-                continue;
-            }
-
-            if (flyout.Items.Count > 0)
-            {
-                flyout.Items.Add(new MenuFlyoutSeparator());
-            }
-
-            flyout.Items.Add(new MenuFlyoutItem { Text = title, IsEnabled = false, FontSize = 12 });
-            foreach (var row in members)
-            {
-                var item = new MenuFlyoutItem { Text = CommandTitle(row) }; // 关键词 / 系统命令显示时翻，脚本原样（PLAN-v37）
-                item.Click += (_, _) =>
-                {
-                    var settings = SettingsService.Current;
-                    settings.HomeCommands = HomeLayout.SetPinned(settings.HomeCommands, row.Id, true);
-                    SettingsService.Save();
-                    RebuildIfShowing("general", "home");
-                };
-                flyout.Items.Add(item);
-            }
-        }
-
-        add.Flyout = flyout;
-        add.IsEnabled = flyout.Items.Count > 0;
-        AutomationProperties.SetHelpText(add, T("启动器里的命令放到主界面，点格子就在启动器里执行它；「查看端口占用」「IP 地址」在主界面里原地展开"));
-        add.HorizontalAlignment = HorizontalAlignment.Left;
-        return add;
-    }
+        => new StackPanel { Visibility = Visibility.Collapsed };
 }

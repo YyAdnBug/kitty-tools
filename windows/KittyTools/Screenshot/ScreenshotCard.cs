@@ -369,12 +369,13 @@ internal sealed partial class ScreenshotCard : Window
             return Clothesline.PegFile(path, from, poster, id);
         }
 
-        var brief = placement is "none" or "clothesline";
-        var flies = from is not null && poster is not null && !Motion.Reduced;
-        if (brief && !flies)
+        if (placement is "none" or "clothesline")
         {
             return false;
         }
+
+        var flies = from is not null && poster is not null && !Motion.Reduced;
+        var brief = false;
 
         try
         {

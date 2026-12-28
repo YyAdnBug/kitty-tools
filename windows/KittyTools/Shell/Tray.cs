@@ -48,27 +48,20 @@ internal static unsafe partial class Tray
         var color = SettingsService.Current.StatusItemStyle == "color";
         return new Look(
             badge, badge == TrayBadge.Queue ? PasteQueueHost.Remaining : 0, color, color ? default : TrayGlyph.Ink,
-            UpdateService.OfferedVersion is null ? null : Theme.AccentColor, Tip(badge));
+            null, Tip(badge));
     }
 
-    /// <summary>右下角露哪一个：录制优先，状态屏压过粘贴队列和暂停记录（剪贴板功能开着时才算暂停）。</summary>
     private static TrayBadge CurrentBadge()
         => RecordingHost.IsRecording || AudioHost.IsRecording
             ? TrayBadge.Recording
-            : StatusScreenHost.Active
-                ? TrayBadge.StatusScreen
-                : PasteQueueHost.IsActive
-                    ? TrayBadge.Queue
-                    : ClipboardPaused
-                        ? TrayBadge.Paused
-                        : TrayBadge.None;
+            : PasteQueueHost.IsActive
+                ? TrayBadge.Queue
+                : ClipboardPaused
+                    ? TrayBadge.Paused
+                    : TrayBadge.None;
 
     private static bool ClipboardPaused => ShellRuntime.Instance?.Clipboard?.Paused == true && Features.IsOn(Feature.Clipboard);
 
-    /// <summary>
-    /// 悬停提示：状态那一句（没什么可说时是产品名；排着队时角标让给了队列，暂停着的话照样写）；录着 / 在状态屏里又暂停着记录、
-    /// 排着粘贴队列、有新版本时各再加一行（mac 悬停提示几样都写）。
-    /// </summary>
     private static string Tip(TrayBadge badge)
     {
         var lines = new List<string>
@@ -76,12 +69,11 @@ internal static unsafe partial class Tray
             badge switch
             {
                 TrayBadge.Recording => T("{0} · 正在录制", Paths.ProductName),
-                TrayBadge.StatusScreen => T("{0} · 在状态屏里：点图标退出", Paths.ProductName),
                 _ when ClipboardPaused => T("{0} · 已暂停记录剪贴板", Paths.ProductName),
                 _ => Paths.ProductName,
             },
         };
-        if (badge is TrayBadge.Recording or TrayBadge.StatusScreen && ClipboardPaused)
+        if (badge == TrayBadge.Recording && ClipboardPaused)
         {
             lines.Add(T("已暂停记录剪贴板"));
         }
@@ -89,11 +81,6 @@ internal static unsafe partial class Tray
         if (PasteQueueHost.Position is { } position)
         {
             lines.Add(T("粘贴队列 {0}", position));
-        }
-
-        if (UpdateService.OfferedVersion is { } version)
-        {
-            lines.Add(T("有新版本 {0}", version));
         }
 
         return string.Join("\n", lines);
@@ -325,12 +312,6 @@ internal static unsafe partial class Tray
     {
         // v4：lParam 低字是鼠标消息，wParam 是图标中心 / 鼠标位置。
         var mouseMessage = (uint)(lParam.Value & 0xFFFF);
-        // 在状态屏里：点图标（左键、右键、键盘选中）就是退出，不弹主界面、不弹菜单（完整菜单里的截图这些在键盘被拦着时用不了）
-        if (StatusScreenHost.Active && mouseMessage is WmContextMenu or NinContextMenu or NinSelect or NinKeySelect)
-        {
-            StatusScreenHost.RequestExit();
-            return;
-        }
 
         switch (mouseMessage)
         {

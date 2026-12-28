@@ -114,12 +114,6 @@ internal static unsafe partial class MenuBitmaps
                 case TrayBadge.Paused:
                     IconRaster.Over(pixels, IconRaster.Placed(PathOf(PauseBars), size, left, left, diameter / 100.0), 255, 255, 255, premultiplied: false);
                     break;
-                case TrayBadge.StatusScreen:
-                    // 举手占圆底的七成多，摆在正中
-                    var hand = diameter * 0.76;
-                    var inset = left + (diameter - hand) / 2;
-                    IconRaster.Over(pixels, IconRaster.Placed(PathOf(StatusScreenView.RaisedHand), size, inset, inset, hand / 24), 255, 255, 255, premultiplied: false);
-                    break;
             }
         }
 

@@ -210,16 +210,7 @@ internal static class RecordingHost
     }
 
     /// <summary>正在装更新（装好会自己重新打开，录到一半会被收掉）：说一声、交回 true。反过来录着时点更新，由 AutoUpdater 挡。</summary>
-    internal static bool RefusesWhileUpdating(string detail)
-    {
-        if (!AutoUpdater.IsBusy)
-        {
-            return false;
-        }
-
-        NoticeHost.Show(T("正在更新"), detail, NoticeTone.Warning);
-        return true;
-    }
+    internal static bool RefusesWhileUpdating(string detail) => false;
 
     /// <summary>选区确认、倒数结束后真正开始录。</summary>
     public static void StartRegion(PixelBounds region) => Start(region, IntPtr.Zero);
@@ -419,7 +410,7 @@ internal static class RecordingHost
     /// </summary>
     private static async Task<bool> PasswordFocusedAsync()
     {
-        var ask = Task.Run(SnippetTyping.FocusIsPassword);
+        var ask = Task.Run(FocusCheck.FocusIsPassword);
         return await Task.WhenAny(ask, Task.Delay(300)) != ask || await ask;
     }
 

@@ -159,75 +159,11 @@ internal sealed partial class SettingsWindow
         => SettingsIndex.In(page, sub).Any(item => WhatsNew.Marks(item.Title, page, _whatsNewShown)) ||
            (SettingsIndex.Subpage(page, sub) is { } subpage && WhatsNew.Marks(subpage.Title, page, _whatsNewShown));
 
-    /// <summary>这一处的「恢复默认」管的、能写回默认值的设置（没接上读写的不算）。</summary>
-    private static List<string> ResettableKeys(string page, string? sub)
-        => SettingsIndex.ResetKeys(page, sub).Where(key => SettingsSyncFields.DefaultField(key) is not null).ToList();
+    private static List<string> ResettableKeys(string page, string? sub) => new();
 
-    /// <summary>子页最后一行右对齐「恢复默认」（mac SubpageForm 最后一组页脚右边）；「高级…」的在表单底栏左边（ShowAdvancedSheet）。</summary>
-    private void AddResetRow()
-    {
-        if (_subpage is not { } sub || sub == SettingsIndex.Advanced || _serviceDetail is not null || _detail is not null)
-        {
-            return;
-        }
+    private void AddResetRow() { }
 
-        if (ResetButton(_currentPage, sub) is { } button)
-        {
-            _content.Children.Add(button);
-        }
-    }
-
-    /// <summary>
-    /// 「恢复默认」（mac ResetDefaultsButton）：一个都没改过时灰着，这一页里拨了什么当场跟着亮、灰；点了把改过的写回默认，
-    /// 底部提示「已恢复默认 · 截图 · 高级改回了 3 项」带「撤销」（写回那几项里还是默认值的：恢复之后又改过的不盖）。
-    /// 这一处没登记能恢复的设置时是 null（不放：放了永远是灰的）。
-    /// </summary>
-    private Button? ResetButton(string page, string sub)
-    {
-        var keys = ResettableKeys(page, sub);
-        if (keys.Count == 0)
-        {
-            return null;
-        }
-
-        var settings = SettingsService.Current;
-        List<(string Key, SettingValue Value)> Changed()
-            => SettingsReset.Changed(keys, key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField);
-        var button = new Button { Content = L10n.Id("settings.restoreDefaults", "恢复默认"), IsEnabled = Changed().Count > 0, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
-        AutomationProperties.SetName(button, T("恢复默认（{0}）", SettingsIndex.Location(page, sub)));
-        _page.Status += () => button.IsEnabled = Changed().Count > 0;
-        button.Click += (_, _) =>
-        {
-            var before = Changed();
-            if (before.Count == 0)
-            {
-                return;
-            }
-
-            foreach (var (key, _) in before)
-            {
-                SettingsSyncFields.WriteField(settings, key, null);
-            }
-
-            SettingsService.Save();
-            Log.Info($"settings.reset {page}.{sub} keys={before.Count}");
-            RebuildIfShowing(page, sub);
-            NoticeHost.Show(T("已恢复默认"), T("{0}改回了 {1} 项", SettingsIndex.Location(page, sub), before.Count), NoticeTone.Normal,
-                new NoticeAction(T("撤销"), () =>
-                {
-                    var back = SettingsReset.Undoable(before, key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField);
-                    foreach (var (key, value) in back)
-                    {
-                        SettingsSyncFields.WriteField(settings, key, value);
-                    }
-
-                    SettingsService.Save();
-                    Log.Info($"settings.reset-undo {page}.{sub} keys={back.Count}");
-                    RebuildIfShowing(page, sub);
-                }));
-        };
-        return button;
-    }
+    private Button? ResetButton(string page, string sub) => null;
 
     /// <summary>页头（一句 + 行尾的控件，SettingsUi.PageLine）钉在表单上面（mac 的页头在表单外面，表单在它下面滚）。null = 这一页没有页头；建「高级…」表单时不画。</summary>
     private void AddHeader(UIElement? header)

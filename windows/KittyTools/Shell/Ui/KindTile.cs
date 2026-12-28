@@ -195,58 +195,7 @@ internal static class KindTile
         _ => Glyphs.App,
     };
 
-    /// <summary>按目标细分：内置动作用它自己的、系统命令各有各的符号、补全提示看是哪一种（文件 / 系统命令 / fy / 网页搜索）。</summary>
-    public static string FamilyOf(LauncherKind kind, string target) => kind switch
-    {
-        LauncherKind.Action => LauncherActions.FamilyOf(target),
-        LauncherKind.Prompt when target.StartsWith("file-", StringComparison.Ordinal) => "general",
-        LauncherKind.Prompt when target.StartsWith("system-", StringComparison.Ordinal) => "command",
-        LauncherKind.Prompt when target.StartsWith("script-option:", StringComparison.Ordinal) => "command",
-        LauncherKind.Prompt when target == "translate-fy" => "translate",
-        // 「提醒 …」认不出时间的提示、单输「提醒」的补全提示、「新建提醒：…」（重复的，PLAN-v29 E1）：提醒的琥珀（PLAN-v12 N6）。
-        LauncherKind.Prompt when target is ReminderLauncher.HintTarget or ReminderLauncher.KeywordTarget or ReminderLauncher.RepeatTarget => "reminders",
-        // 汇率的用法提示、货币候选：同计算卡的橙（mac）。
-        LauncherKind.Prompt when target.StartsWith(ExchangeRates.PromptTarget, StringComparison.Ordinal) => "calculator",
-        // 「添加…插件」：那个插件的家族色（插件的键就是家族名，PLAN-v31）；「awake …」那几行：保持唤醒的靛紫（PLAN-v20 K1 K2）
-        LauncherKind.Prompt when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => target[PluginOffers.Prefix.Length..],
-        // 设置项那一行（PLAN-v41 R209）：那一页的家族色（同设置窗侧栏的搜索结果）
-        LauncherKind.Prompt when SettingsIndex.FromLauncher(target) is { } setting => SettingsWindow.FamilyForPage(setting.Page),
-        LauncherKind.Prompt when KeepAwakeLauncher.IsKeepAwake(target) => "keepAwake",
-        _ => FamilyOf(kind),
-    };
+    public static string FamilyOf(LauncherKind kind, string target) => FamilyOf(kind);
 
-    public static string GlyphOf(LauncherKind kind, string target) => kind switch
-    {
-        LauncherKind.Action => LauncherActions.GlyphOf(target),
-        LauncherKind.Command => SystemCommands.GlyphOf(target),
-        LauncherKind.Path when target.EndsWith('\\') => Glyphs.Folder,
-        // ip：外网是地球、VPN 是锁、局域网是网络（mac globe / lock.shield / network）。
-        LauncherKind.Ip when target.StartsWith("public", StringComparison.Ordinal) => Glyphs.Globe,
-        LauncherKind.Ip when target.StartsWith("vpn:", StringComparison.Ordinal) => Glyphs.Lock,
-        LauncherKind.Prompt => target switch
-        {
-            "file-open" or "file-find" => Glyphs.Search,
-            // 「在文件里搜「x」」（PLAN-v41 复查 A4，mac doc.text.magnifyingglass；Segoe 没有带放大镜的文档，用文档）
-            FileSearchHints.FallbackTarget => Glyphs.File,
-            // 「打开 Windows 搜索设置」（mac gearshape.fill）
-            FileSearchHints.SettingsTarget => Glyphs.Settings,
-            "system-quit" => Glyphs.Close,
-            "system-hide" => Glyphs.Minimize,
-            "system-forcequit" => Glyphs.Error,
-            "system-kill" => Glyphs.Stop,
-            "system-port" => Glyphs.Port,
-            "translate-fy" => FeatureIcons.Translate,
-            ReminderLauncher.HintTarget or ReminderLauncher.KeywordTarget or ReminderLauncher.RepeatTarget => FeatureIcons.Reminders,
-            // 汇率的用法提示同计算行；货币候选 mac 是钞票，Segoe 没有，用计算器
-            ExchangeRates.PromptTarget => Glyphs.EqualTo,
-            _ when target.StartsWith(ExchangeRates.SuggestionPrefix, StringComparison.Ordinal) => Glyphs.Calculator,
-            _ when KeepAwakeLauncher.IsKeepAwake(target) => FeatureIcons.KeepAwake,
-            // 「添加…插件」：那个插件自己的图标（同 LauncherActions 那一张，PLAN-v31 / v32）
-            _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => LauncherActions.GlyphOf(target),
-            // 设置项那一行：那一页的图标
-            _ when SettingsIndex.FromLauncher(target) is { } setting => SettingsWindow.PageGlyph(setting.Page),
-            _ => Glyphs.Search,
-        },
-        _ => GlyphOf(kind),
-    };
+    public static string GlyphOf(LauncherKind kind, string target) => GlyphOf(kind);
 }

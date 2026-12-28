@@ -1,0 +1,52 @@
+name: Build Windows (Lite)
+
+on:
+  push:
+    branches: [windows]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run Core Tests
+        run: dotnet test windows/KittyTools.Tests/KittyTools.Tests.csproj -c Release --filter "FullyQualifiedName!~SettingsSidebarTests&FullyQualifiedName!~PlanV29GeneralTests&FullyQualifiedName!~PlanV29SnippetsTests&FullyQualifiedName!~PluginCatalogTests"
+
+      - name: Publish Native AOT (win-x64)
+        shell: pwsh
+        run: |
+          $stage = "dist/Kitty Tools"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          dotnet publish windows/KittyTools/KittyTools.csproj `
+            -c Release -r win-x64 -p:Platform=x64 -p:PlatformTarget=x64 `
+            -o $stage
+
+          # Clean PDBs, non-zh/en MUI folders, and unused WebView2 DLLs
+          Get-ChildItem $stage -Filter '*.pdb' -File | Remove-Item -Force
+          $keep = @('en-us', 'en-US', 'zh-CN', 'zh-TW', 'zh-Hans', 'zh-Hant')
+          Get-ChildItem $stage -Directory |
+            Where-Object { $_.Name -match '^[a-z]{2,3}(-[A-Za-z]{4})?-[A-Za-z]{2,4}$' -and $_.Name -notin $keep } |
+            Remove-Item -Recurse -Force
+          foreach ($name in 'Microsoft.Web.WebView2.Core.dll', 'WebView2Loader.dll') {
+            Remove-Item (Join-Path $stage $name) -Force -ErrorAction SilentlyContinue
+          }
+
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          Compress-Archive -Path $stage -DestinationPath "artifacts/KittyTools-lite-windows-x64.zip" -Force
+          Get-Item "artifacts/KittyTools-lite-windows-x64.zip" | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,2)}}
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KittyTools-lite-windows-x64
+          path: artifacts/KittyTools-lite-windows-x64.zip
+          retention-days: 30

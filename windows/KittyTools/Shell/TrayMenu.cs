@@ -232,9 +232,7 @@ internal static partial class TrayMenu
         }
 
         var size = Math.Max(16, GetSystemMetrics(SmCxSmIcon));
-        var bitmap = item.Emoji is { } emoji && StatusEmoji.MenuPixels(emoji, size, Theme.EffectiveTheme == Microsoft.UI.Xaml.ElementTheme.Dark) is { } pixels
-            ? MenuBitmaps.Picture(pixels, size)
-            : MenuBitmaps.Symbol(glyph, item.Tint ?? Theme.Family.For("general"), size);
+        var bitmap = MenuBitmaps.Symbol(glyph, item.Tint ?? Theme.Family.For("general"), size);
         if (bitmap == IntPtr.Zero)
         {
             return;
@@ -366,34 +364,6 @@ internal static partial class TrayMenu
             Pins = PinHost.Count > 0,
             PasteQueue = PasteQueueHost.IsActive,
         };
-        // 有新版本时最上面一项就是更新（mac buildStatusMenu：现在该操作的东西）；下载中是「正在下载 37% · 取消」
-        if (AutoUpdater.ProgressMenuText is { } progress)
-        {
-            menu.Add(new Item(T("{0} · 取消", progress), null, AutoUpdater.Cancel, Glyph: Glyphs.Download, Tint: Theme.AccentColor));
-            menu.Add(new Item(null, null, static () => { }));
-        }
-        else if (UpdateService.OfferedVersion is { } available)
-        {
-            if (AutoUpdater.Obstacle is not null)
-            {
-                // 原地换不了（装在写不进去的地方）：改成去发布页，下面一行灰字写短的原因（PLAN-v54，mac obstacle.summary）；
-                // 整句（Obstacle）在主界面底栏的悬停提示和关于页——菜单会被它撑宽
-                menu.Add(new Item(T("到发布页下载 {0}", available), null, UpdateService.OpenAvailable, Glyph: Glyphs.Download, Tint: Theme.AccentColor));
-                menu.Add(new Item(Core.UpdateFailure.Message(Core.UpdateFailure.Kind.Permission).Title, null, static () => { }, Enabled: false));
-            }
-            else
-            {
-                menu.Add(new Item(T("更新到 {0}…", available), null, () => _ = AutoUpdater.StartAsync(), Glyph: Glyphs.Download, Tint: Theme.AccentColor));
-                // 下面一行灰字：这一版改了什么（PLAN-v45 复查，mac 这一项的 subtitle）
-                if (UpdateNotesItem() is { } notes)
-                {
-                    menu.Add(notes);
-                }
-            }
-
-            menu.Add(new Item(null, null, static () => { }));
-        }
-
         foreach (var entry in Core.TrayMenuLayout.Entries(state))
         {
             switch (entry.Kind)
@@ -402,24 +372,21 @@ internal static partial class TrayMenu
                     menu.Add(ActionItem(entry.Id));
                     break;
                 case Core.TrayEntryKind.Extra:
-                    menu.Add(ExtraItem(entry.Id));
+                    if (entry.Id != Core.TrayMenuLayout.Updates)
+                    {
+                        menu.Add(ExtraItem(entry.Id));
+                    }
+
                     break;
                 case Core.TrayEntryKind.Submenu:
                     var actions = entry.Actions ?? Array.Empty<string>();
                     var children = actions.Select(ActionItem).Concat((entry.Extras ?? Array.Empty<string>()).Select(ExtraItem)).ToList();
-                    // 子菜单的名字是 ActionSections.Visible 给的节名（已经跟着界面语言）
-                    // 父项的符号、颜色用这一节的第一项（mac 同快捷键页那一节的色块）
                     var parent = new Item(entry.Id, null, static () => { }, Children: children, IsNew: actions.Any(IsNew));
                     menu.Add(actions.Count > 0 ? Sym(parent, SettingsWindow.HotKeyGlyph(actions[0]), SettingsWindow.HotKeyFamily(actions[0])) : parent);
                     break;
                 case Core.TrayEntryKind.Reminders:
-                    menu.Add(ReminderMenu());
-                    break;
                 case Core.TrayEntryKind.StatusScreen:
-                    menu.Add(StatusScreenMenu());
-                    break;
                 case Core.TrayEntryKind.KeepAwake:
-                    menu.Add(KeepAwakeMenu());
                     break;
                 case Core.TrayEntryKind.HotKeyBlock:
                     if (HotKeyBlockItem() is { } block)
@@ -454,12 +421,8 @@ internal static partial class TrayMenu
                 enabled: runtime?.Clipboard is not null),
             HotKeyActions.Record when RecordingHost.IsRecording => Make(T("停止录屏 {0}", RecordingHost.Elapsed), action, RecordingHost.Stop),
             HotKeyActions.Audio when AudioHost.IsRecording => Make(T("停止录音 {0}", AudioHost.Elapsed), action, AudioHost.Stop),
-            // 录屏、录音同一个名字（mac recordPause.title(recording:)）
             HotKeyActions.RecordPause => Make(
                 (RecordingHost.IsRecording ? RecordingHost.IsPaused : AudioHost.IsPaused) ? T("继续录制") : T("暂停录制"), action, RecordingHost.TogglePauseAny),
-            // 片段（PLAN-v29 C1）：剪贴板关着照样在；剪贴板库打不开时灰着
-            HotKeyActions.Snippets => Make(Core.L10n.Id("settings.page.snippets", "片段"), action, () => OverlayHost.ShowSnippets(null), enabled: runtime?.Clipboard is not null),
-            // 动作名是快捷键表里的中文（HotKeyDefaults，同时是快捷键页的行名），显示时 T；同字不同义的「截图」用 mac 的显式键（Take Screenshot）
             _ => Make(action == HotKeyActions.Screenshot ? Core.L10n.Id("action.screenshot", "截图") : T(SettingsDefaults.Find(action)?.DisplayName ?? action),
                 action, () => runtime?.RunAction(action)),
         };
@@ -496,7 +459,6 @@ internal static partial class TrayMenu
             Core.TrayMenuLayout.Settings => Sym(new Item(T("设置…"), "Ctrl+,", () => runtime?.ShowSettings(welcome: false),
                 IsNew: Core.WhatsNew.InSettingsOnly(_fresh)), Glyphs.Settings, "general"),
             Core.TrayMenuLayout.About => Sym(new Item(T("关于 Kitty Tools"), null, () => runtime?.ShowSettings(welcome: false, "about")), Glyphs.Info, "general"),
-            Core.TrayMenuLayout.Updates => UpdateItem(),
             _ => Sym(new Item(T("退出 Kitty Tools"), "Ctrl+Q", () => runtime?.Exit(installUpdate: true)), Glyphs.Shutdown, "general"),
         };
         return item with
@@ -531,185 +493,6 @@ internal static partial class TrayMenu
             Sym(new(T("直到我恢复"), null, () => runtime?.PauseClipboard(null)), Glyphs.Pause, "clipboard"),
         };
         return Sym(new Item(T("暂停记录剪贴板"), null, static () => { }, Children: children), Glyphs.Pause, "clipboard");
-    }
-
-    /// <summary>检查更新…（mac MenuExtra.updates）：有新版本、下载中的那一行在菜单最上面（Build）；这里是再查一次，正在更新时把进度再亮一次。</summary>
-    private static Item UpdateItem()
-        => Sym(new(T("检查更新…"), null, () => _ = AutoUpdater.IsBusy
-            ? AutoUpdater.StartAsync()
-            : UpdateService.CheckAsync(userInitiated: true)), Glyphs.Update, "general");
-
-    /// <summary>
-    /// 「更新到 x」下面那行灰字（PLAN-v45 复查，mac StatusMenu 的 subtitle，75fdf28e N4）：这一版摘要截到 40 个半角宽（mac menuColumns，
-    /// 菜单不被撑宽）；正在下载、没有摘要时不画。ponytail: Win32 菜单项画不了小一号的副标题、也没有逐项的悬停提示——灰着的一项
-    /// 同字号，全句在 设置 › 关于；要做得换成自绘菜单（丢掉系统的深色、读屏、键盘）。
-    /// </summary>
-    private static Item? UpdateNotesItem()
-        => AutoUpdater.ProgressMenuText is null && UpdateService.OfferedVersion is not null && UpdateService.AvailableNotes is { } notes
-            ? new Item(Core.UpdateNotes.Brief(notes, 40), null, static () => { }, Enabled: false)
-            : null;
-
-    /// <summary>
-    /// 提醒（PLAN-v12 N6，mac addReminderMenu；便签 → 提醒 → 状态屏，REVIEW R90）：一项「提醒」带子菜单——新建提醒…（快捷键）、下一个、
-    /// 几分钟后提醒我、暂停全部 / 恢复、管理提醒…。
-    /// </summary>
-    private static Item ReminderMenu()
-    {
-        var runtime = ShellRuntime.Instance;
-        var children = new List<Item>();
-        // 挂着的那条提醒（PLAN-v29 E3，mac f6c01fe2 issue #51）：边框亮着、底部提示看不见时总还有一条路关掉。
-        // 全屏方式挡着托盘点不到，它自己有按钮和 Enter / Esc
-        if (ReminderCenter.CurrentNotice is { } notice)
-        {
-            children.Add(Sym(new Item(notice.Title, null, static () => { }, Enabled: false), FeatureIcons.Reminders, "reminders"));
-            children.Add(Sym(new Item(T("知道了"), null, ReminderCenter.Acknowledge), Glyphs.Check, "reminders"));
-            if (notice.Snoozes)
-            {
-                children.Add(Sym(new Item(T("稍后 {0} 分钟", ReminderCenter.SnoozeMinutes), null, () => ReminderCenter.Snooze(null)), Glyphs.Clock, "reminders"));
-            }
-
-            children.Add(new Item(null, null, static () => { }));
-        }
-
-        children.Add(Sym(Make(T("新建提醒…"), HotKeyActions.ReminderNew, () => runtime?.NewReminder()), Glyphs.Add, "reminders"));
-        if (ReminderCenter.NextUp() is { } next)
-        {
-            var when = Core.Reminders.ScheduleSummary(
-                new Core.ReminderSchedule { Kind = Core.ReminderSchedule.Once, Date = Core.ReminderTime.FromUtc(next.At) },
-                DateTime.UtcNow, TimeZoneInfo.Local);
-            children.Add(Sym(new Item(T("下一个：{0}（{1}）", Core.Reminders.DisplayTitle(next.Reminder), when), null, () => runtime?.OpenReminder(next.Reminder.Id)),
-                Glyphs.Clock, "reminders"));
-        }
-
-        children.Add(new Item(null, null, static () => { }));
-        foreach (var minutes in new[] { 5, 10, 25, 60 })
-        {
-            children.Add(Sym(new Item(minutes == 60 ? T("1 小时后提醒我") : T("{0} 分钟后提醒我", minutes), null, () =>
-            {
-                // 子菜单里的快捷提醒也算用过提醒（新功能标记，同 mac）
-                WhatsNewHost.Touch(HotKeyActions.ReminderNew);
-                ReminderCenter.AddAndAnnounce(new Core.Reminder
-                {
-                    Id = Guid.NewGuid().ToString().ToUpperInvariant(),
-                    Title = Core.ReminderPhrase.DefaultTitle,
-                    Schedule = new Core.ReminderSchedule
-                    {
-                        Kind = Core.ReminderSchedule.Once, Date = Core.ReminderTime.FromUtc(DateTime.UtcNow.AddMinutes(minutes)),
-                    },
-                });
-            }), Glyphs.Clock, "reminders"));
-        }
-
-        children.Add(new Item(null, null, static () => { }));
-        if (ReminderCenter.PausedUntil is { } until)
-        {
-            // 到明天的带上「明天」（PLAN-v40 R204，同 mac：今天之内只写钟点）
-            var resumeTitle = until.ToLocalTime().Date == DateTime.Today
-                ? T("恢复提醒（暂停到 {0:H:mm}）", until.ToLocalTime())
-                : T("恢复提醒（暂停到明天 {0:H:mm}）", until.ToLocalTime());
-            children.Add(Sym(new Item(resumeTitle, null, () =>
-            {
-                ReminderCenter.Pause(null);
-                NoticeHost.Show(T("提醒恢复了"), string.Empty, NoticeTone.Normal);
-            }), Glyphs.Play, "reminders"));
-        }
-        else
-        {
-            // 「暂停到明天」到明天第一个时段开始（没设时段的到 8:00；凌晨点的是今天的），菜单上写到几点（PLAN-v26 E1）
-            var tomorrow = ReminderCenter.PauseUntilTomorrow();
-            var tomorrowTitle = tomorrow.ToLocalTime().Date == DateTime.Today
-                ? T("暂停到 {0:H:mm}", tomorrow.ToLocalTime())
-                : T("暂停到明天 {0:H:mm}", tomorrow.ToLocalTime());
-            foreach (var (title, pauseUntil) in new[] { (T("暂停全部提醒 1 小时"), DateTime.UtcNow.AddHours(1)), (tomorrowTitle, tomorrow) })
-            {
-                children.Add(Sym(new Item(title, null, () =>
-                {
-                    ReminderCenter.Pause(pauseUntil);
-                    // 到明天的说「明天」（PLAN-v40 R204，同 mac：「提醒暂停到明天 8:00」）
-                    var local = pauseUntil.ToLocalTime();
-                    NoticeHost.Show(local.Date == DateTime.Today ? T("提醒暂停到 {0:H:mm}", local) : T("提醒暂停到明天 {0:H:mm}", local),
-                        T("这期间到点的，之后合成一条告诉你"), NoticeTone.Normal);
-                }), Glyphs.Pause, "reminders"));
-            }
-        }
-
-        children.Add(new Item(null, null, static () => { }));
-        children.Add(Sym(new Item(T("管理提醒…"), null, () => runtime?.ShowSettings(welcome: false, "reminders")), Glyphs.Settings, "general"));
-        return Sym(new Item(T("提醒"), null, static () => { }, Children: children, IsNew: IsNew(HotKeyActions.ReminderNew)), FeatureIcons.Reminders, "reminders");
-    }
-
-    /// <summary>
-    /// 状态屏（PLAN-v12 N5，mac buildStatusMenu）：一项「状态屏」带子菜单——「选择状态…」（全局快捷键，打开选状态的面板；
-    /// 设置里开了「直接进入」时没有它，键位写在第一个状态右边）、每个状态一行（点了直接进入）、「管理状态…」。
-    /// </summary>
-    private static Item StatusScreenMenu()
-    {
-        var runtime = ShellRuntime.Instance;
-        var shortcut = runtime?.HotKeys.ShortcutFor(HotKeyActions.StatusScreen);
-        var entersFirst = SettingsService.Current.StatusScreenHotKeyEntersFirst;
-        var children = new List<Item>();
-        if (!entersFirst)
-        {
-            // mac square.grid.2x2.fill：Segoe 的 GridView
-            children.Add(Sym(Make(T("选择状态…"), HotKeyActions.StatusScreen, StatusPicker.ToggleOrEnterFirst), "\uE80A", "statusScreen"));
-            children.Add(new Item(null, null, static () => { }));
-        }
-
-        var presets = StatusScreenHost.Presets;
-        for (var index = 0; index < presets.Count; index++)
-        {
-            var preset = presets[index];
-            // 自带的状态没改过时显示翻过的名字（StatusPresets.DisplayTitle 按 id 认，mac「自带的东西存中文、显示时翻」）；用户写的原样。
-            // 前面是它的表情（mac menuImage），画不出是状态屏的符号
-            children.Add(Sym(new Item(Core.StatusPresets.DisplayTitle(preset), entersFirst && index == 0 ? shortcut : null, () =>
-            {
-                WhatsNewHost.Touch(HotKeyActions.StatusScreen);
-                StatusScreenHost.Enter(preset);
-            }, Emoji: preset.Symbol), FeatureIcons.StatusScreen, "statusScreen"));
-        }
-
-        children.Add(new Item(null, null, static () => { }));
-        children.Add(Sym(new Item(T("管理状态…"), null, () => runtime?.ShowSettings(welcome: false, "statusScreen")), Glyphs.Settings, "general"));
-        return Sym(new Item(T("状态屏"), null, static () => { }, Children: children, IsNew: IsNew(HotKeyActions.StatusScreen)), FeatureIcons.StatusScreen, "statusScreen");
-    }
-
-    /// <summary>
-    /// 保持唤醒（插件，PLAN-v20 K1，mac addKeepAwakeMenu）：一项「保持唤醒」带子菜单——开着时项名后写还剩多久、「停止保持唤醒」；
-    /// 没开时「开始（无限期）」和几档；定时的时段里一行说明；「保持唤醒设置…」。
-    /// </summary>
-    private static Item KeepAwakeMenu()
-    {
-        var runtime = ShellRuntime.Instance;
-        var shortcut = runtime?.HotKeys.ShortcutFor(HotKeyActions.KeepAwake);
-        var children = new List<Item>();
-        if (KeepAwakeHost.HasSession)
-        {
-            children.Add(Sym(new Item(T("停止保持唤醒"), shortcut, KeepAwakeHost.End), Glyphs.Stop, "keepAwake"));
-        }
-        else
-        {
-            // 定时的时段里、或者名单里的程序开着（PLAN-v45 R242，mac inSchedule || byApp）：最上面一行灰字写到几点 /「X」开着
-            // （只是说明，点不了；PLAN-v40 R204 同 mac addKeepAwakeMenu，原来在下面、点了去设置；符号定时是时钟、程序开着是程序）
-            if (KeepAwakeHost.InSchedule || KeepAwakeHost.ByApp is not null)
-            {
-                children.Add(Sym(new Item(KeepAwakeHost.Status(), null, static () => { }, Enabled: false),
-                    KeepAwakeHost.InSchedule ? Glyphs.Clock : Glyphs.App, "keepAwake"));
-                children.Add(new Item(null, null, static () => { }));
-            }
-
-            foreach (var (title, minutes) in Core.KeepAwakePlan.Presets)
-            {
-                // 几档的名字在 Core KeepAwakePlan.Presets（中文，也是开始时提示里的字）：显示时 T
-                children.Add(Sym(new Item(minutes is null ? T("开始（无限期）") : T(title), minutes is null ? shortcut : null,
-                    () => KeepAwakeHost.Begin(minutes is { } value ? DateTime.UtcNow.AddMinutes(value) : null, T(title))), Glyphs.Clock, "keepAwake"));
-            }
-        }
-
-        children.Add(new Item(null, null, static () => { }));
-        children.Add(Sym(new Item(T("保持唤醒设置…"), null, () => runtime?.ShowSettings(welcome: false, "keepAwake")), Glyphs.Settings, "general"));
-        // 开着时项名后面写还剩多久（mac「保持唤醒 · 还剩 1 小时」）
-        var name = KeepAwakeHost.IsActive ? T("保持唤醒 · {0}", KeepAwakeHost.Status()) : T("保持唤醒");
-        return Sym(new Item(name, null, static () => { }, Children: children, IsNew: IsNew(HotKeyActions.KeepAwake)), FeatureIcons.KeepAwake, "keepAwake");
     }
 
     /// <summary>按应用停用快捷键（PLAN-v17 H6）：点托盘时前台已经是任务栏，用最后一个外部应用；资源管理器、我们自己、关掉了的不出。</summary>

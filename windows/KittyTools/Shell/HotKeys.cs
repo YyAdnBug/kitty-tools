@@ -100,22 +100,11 @@ internal sealed class HotKeyManager
 
         _suspended = false;
         var started = Stopwatch.GetTimestamp();
-        // 窗口布局的 Ctrl+Alt 一套要不要让给放大镜、AltGr（PLAN-v55）：注册之前看一眼
-        if (Features.IsOn(Feature.WindowLayout))
-        {
-            WindowLayoutHost.RefreshYields();
-        }
 
         var id = 1;
         foreach (var definition in SettingsDefaults.DefaultHotKeys)
         {
             RegisterOne(id++, definition.Action, settings);
-        }
-
-        _commandKeys = CommandKeys();
-        foreach (var (command, binding) in LauncherCommandKeys.Bindings())
-        {
-            RegisterBinding(CommandHotKeyId(command), CommandPrefix + command, binding, _rule?.BlocksCommands == true);
         }
 
         SyncListeners();
@@ -136,8 +125,7 @@ internal sealed class HotKeyManager
     /// <summary>上次注册的命令快捷键（编号 + 组合）。</summary>
     private string _commandKeys = string.Empty;
 
-    private static string CommandKeys()
-        => string.Join('|', LauncherCommandKeys.Bindings().Select(item => $"{item.Id}={item.Binding.VirtualKey}:{item.Binding.Modifiers}"));
+    private static string CommandKeys() => string.Empty;
 
     /// <summary>
     /// 脚本读完一遍（mac reloadCommandsIfChanged）：脚本来了（网络盘后来才连上）、走了（删了文件），要注册的和上次不一样才重新注册。
@@ -215,24 +203,6 @@ internal sealed class HotKeyManager
             id++;
         }
 
-        // 命令的快捷键只跟着「全部」
-        foreach (var (command, binding) in LauncherCommandKeys.Bindings())
-        {
-            var action = CommandPrefix + command;
-            var hotKeyId = CommandHotKeyId(command);
-            var blocks = rule?.BlocksCommands == true;
-            if (blocks && _registered.Remove(action))
-            {
-                PInvoke.UnregisterHotKey(HiddenWindow.Hwnd, hotKeyId);
-                _idToAction.Remove(hotKeyId);
-                _blocked.Add(action);
-            }
-            else if (!blocks && _blocked.Remove(action))
-            {
-                RegisterBinding(hotKeyId, action, binding, blocked: false);
-            }
-        }
-
         SyncListeners();
         LastApplyMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         Log.Info($"hotkey.block-applied rule={(rule is null ? "none" : rule.AllActions ? "all" : rule.Only.Count.ToString())} ms={LastApplyMilliseconds:F2}");
@@ -249,13 +219,6 @@ internal sealed class HotKeyManager
         var binding = SettingsDefaults.EffectiveBinding(settings, action);
         if (binding.VirtualKey == 0)
         {
-            return;
-        }
-
-        // 窗口布局的 Ctrl+Alt 一套：让给放大镜、AltGr 打字的不注册，原因写在那一行下面（PLAN-v55，同 mac 让给旁白）
-        if (WindowLayoutActions.Contains(action) && WindowLayoutHost.YieldReason(binding) is { } reason)
-        {
-            _failures[action] = reason;
             return;
         }
 
@@ -325,11 +288,7 @@ internal sealed class HotKeyManager
             SettingsService.Current.ClipboardWinV && !_suspended && Features.IsOnFor(HotKeyActions.Clipboard) &&
                 _rule?.Blocks(HotKeyActions.Clipboard) != true,
             () => Fire(HotKeyActions.Clipboard));
-        // 换掉系统的 Alt+Tab（插件「窗口切换器」，PLAN-v55）：同样的几条才算开，停着、让出去的时候 Alt+Tab 当场还给系统
-        SwitcherHook.Replace(
-            SettingsService.Current.SwitcherReplacesAltTab && !_suspended && Features.IsOnFor(HotKeyActions.WindowSwitcher) &&
-                _rule?.Blocks(HotKeyActions.WindowSwitcher) != true);
-        // 鼠标按键（PLAN-v56）：热键停着时（截图框选、录快捷键、状态屏）整个放过去；停用名单它自己按指针下面的程序看
+        // 鼠标按键（PLAN-v56）：热键停着时（截图框选、录快捷键）整个放过去；停用名单它自己按指针下面的程序看
         MouseButtonsHost.SetPaused(_suspended);
     }
 

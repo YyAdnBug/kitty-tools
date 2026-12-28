@@ -662,16 +662,9 @@ internal sealed unsafe partial class NoticeHost
         }
         else
         {
-            // 设了图标的提醒：左边画它的表情（静止的那一帧，mac 拍板 C5）；没设是 Glyph（闹钟）
-            var emoji = activity.Emoji is { Length: > 0 } symbol ? symbol : null;
-            if (emoji is not null && emoji != _wingEmojiSymbol)
-            {
-                _wingEmoji.Child = StatusEmoji.Still(emoji, 15, dark: true);
-            }
-
-            _wingEmojiSymbol = emoji;
-            _wingEmoji.Visibility = emoji is null ? Visibility.Collapsed : Visibility.Visible;
-            _wingGlyph.Visibility = emoji is null ? Visibility.Visible : Visibility.Collapsed;
+            _wingEmojiSymbol = null;
+            _wingEmoji.Visibility = Visibility.Collapsed;
+            _wingGlyph.Visibility = Visibility.Visible;
             _wingGlyph.Glyph = activity.Glyph;
             _wingGlyph.Foreground = new SolidColorBrush(tint);
             _wingCover.Visibility = Visibility.Collapsed;

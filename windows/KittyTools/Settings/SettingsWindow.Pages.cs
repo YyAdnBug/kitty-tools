@@ -85,7 +85,6 @@ internal sealed partial class SettingsWindow
     /// <summary>推进了几层：子页（怎么写脚本是两层）、详情、翻译服务详情各算一层；「高级…」是表单，不算；插件的页是换页。</summary>
     private int RouteDepth()
         => (_subpage is { } sub && sub != SettingsIndex.Advanced ? SettingsIndex.Parent(_currentPage, sub) is null ? 1 : 2 : 0)
-           + (_detail is not null ? 1 : 0)
            + (_serviceDetail is not null ? 1 : 0);
 
     // ---- 侧栏点了一页
@@ -129,7 +128,7 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        if (tag == _builtPage && !_stale && _subpage is null && _detail is null && _serviceDetail is null)
+        if (tag == _builtPage && !_stale && _subpage is null && _serviceDetail is null)
         {
             UpdateNavSelection();
             return;
@@ -137,8 +136,6 @@ internal sealed partial class SettingsWindow
 
         _serviceDetail = null;
         _subpage = null;
-        FlushDetail();
-        _detail = null;
         BuildPage(tag);
     }
 
@@ -152,14 +149,7 @@ internal sealed partial class SettingsWindow
     {
         _pickTimer?.Stop();
         var watch = Stopwatch.StartNew();
-        // 详情页改的先写掉；换到别的页，详情收起（PLAN-v23 E1）
-        FlushDetail();
         StopPreviews();
-        if (_detail is { } open && open.Page != (page == "launcher" && _launcherSubpage == "web" ? "launcher-web" : page))
-        {
-            _detail = null;
-        }
-
         if (page != "translate")
         {
             _serviceDetail = null;
@@ -190,7 +180,7 @@ internal sealed partial class SettingsWindow
         StopPageTimers();
         _backAction = null;
         _titleOverride = null;
-        if (parked is not null && _subpage is null && _detail is null && _serviceDetail is null)
+        if (parked is not null && _subpage is null && _serviceDetail is null)
         {
             RestorePage(parked);
             Log.Info($"settings.restore {page}");
@@ -529,6 +519,5 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>这一项设置和默认值不一样（没接上读写的不算改过）。</summary>
-    internal static bool IsChanged(string key)
-        => SettingsSyncFields.ReadField(SettingsService.Current, key) is { } value && !value.Equals(SettingsSyncFields.DefaultField(key));
+    internal static bool IsChanged(string key) => false;
 }

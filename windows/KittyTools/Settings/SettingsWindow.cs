@@ -104,28 +104,9 @@ internal sealed partial class SettingsWindow : Window
     {
         ("general", "通用", FeatureIcons.General),
         ("clipboard", "剪贴板", FeatureIcons.Clipboard),
-        ("launcher", "启动器", FeatureIcons.Launcher),
         ("translate", "翻译", FeatureIcons.Translate),
         ("screenshot", "截图", FeatureIcons.Screenshot),
         ("record", "录制", FeatureIcons.Record),
-        // 插件（PLAN-v28 D2，同 mac 0.10.3）：侧栏只留一行「插件」，点进去是全部插件；便签、提醒、状态屏、保持唤醒这些插件的页从那里推进去
-        ("plugins", "插件", "\uEA86"),
-        // 片段（PLAN-v29 C1，mac SnippetsTab；PLAN-v48 起是插件，同 mac 排在插件最前面）
-        ("snippets", "片段", FeatureIcons.Snippets),
-        ("notes", "便签", FeatureIcons.Notes),
-        ("reminders", "提醒", FeatureIcons.Reminders),
-        ("statusScreen", "状态屏", FeatureIcons.StatusScreen),
-        // 窗口切换器、窗口布局（插件，PLAN-v55）：也从全部插件推进去
-        ("windowSwitcher", "窗口切换器", FeatureIcons.DockPreview),
-        ("windowLayout", "窗口布局", WindowLayoutGlyphs.Plugin),
-        ("keepAwake", "保持唤醒", FeatureIcons.KeepAwake),
-        // PLAN-v31 插件（同 mac 排在保持唤醒后面）：也从全部插件推进去
-        ("bluetoothSnooze", "睡眠关蓝牙", FeatureIcons.BluetoothSnooze),
-        ("smoothScroll", "平滑滚动", FeatureIcons.SmoothScroll),
-        // App 快捷键（插件，PLAN-v32）：同保持唤醒，从全部插件推进去
-        ("appShortcuts", "App 快捷键", FeatureIcons.AppShortcuts),
-        // PLAN-v33 插件（mac 访达右键）：也从全部插件推进去
-        ("finderMenu", "资源管理器右键", FeatureIcons.FinderMenu),
         ("hotkeys", "快捷键", FeatureIcons.Hotkeys),
         ("about", "关于", FeatureIcons.About),
     };
@@ -335,31 +316,8 @@ internal sealed partial class SettingsWindow : Window
         AppWindow.SetIcon(Paths.AppIconFile);
         Theme.ApplyTitleBar(AppWindow);
 
-        // 上次停在的那一页（PLAN-v23 W1，同 mac SettingsNavigation.init）：没有这一页、或者是没添加的插件的页就回通用
         var last = SettingsService.Current.SettingsLastPage;
         BuildPage(last is not null && Pages.Any(page => page.Tag == last) && !AbsentPlugins().Contains(last) ? last : "general");
-        if (Syncer.Instance is { } syncer)
-        {
-            syncer.Changed += OnSyncChanged;
-            _releases.Add(() => syncer.Changed -= OnSyncChanged);
-        }
-
-        // 从轻提示 / 托盘点了「更新」、或者下载结束：开着的关于页那一行跟着换（以前停在「更新并重新打开」，PLAN-v11 825 手测）。
-        // 关掉只是藏起来，空闲回收时才真的关（Release）：挂在静态事件上的都进收尾表退掉，不然关掉的那扇连同整棵页面一直放不掉
-        UpdateService.Changed += RefreshUpdateRow;
-        _releases.Add(() => UpdateService.Changed -= RefreshUpdateRow);
-        BluetoothSnoozeHost.Changed += RefreshRadioPage;
-        _releases.Add(() => BluetoothSnoozeHost.Changed -= RefreshRadioPage);
-        // 录着时「更新并重新打开」是灰的（mac blocker），开始、录完都要跟上
-        void UpdateRowLater() => DispatcherQueue.TryEnqueue(RefreshUpdateRow);
-        RecordingHost.Changed += UpdateRowLater;
-        AudioHost.Changed += UpdateRowLater;
-        _releases.Add(() =>
-        {
-            RecordingHost.Changed -= UpdateRowLater;
-            AudioHost.Changed -= UpdateRowLater;
-        });
-        // 探头猫只在设置窗在前台、显示着、没锁屏时动（mac appearsActive、ScreenWake）
         PeekingCat.Active = () => _active && AppWindow.IsVisible && SessionLock.IsLocked() != true;
         // 快捷键页：按下哪个全局快捷键，那一行亮一下（设置焕新 A7）
         if (ShellRuntime.Instance?.HotKeys is { } hotKeys)
@@ -436,13 +394,12 @@ internal sealed partial class SettingsWindow : Window
 
         _releases.Clear();
         // 计时器是系统的对象，Tick 里抓着这扇窗口，窗口又拿着它：停了还不够，要放手（下面同理）
-        foreach (var timer in new[] { _pickTimer, _laterTimer, _parkTimer, _detailTimer, _ringTimer, _updateTicker })
+        foreach (var timer in new[] { _pickTimer, _laterTimer, _parkTimer, _ringTimer })
         {
             timer?.Stop();
         }
 
-        (_pickTimer, _laterTimer, _parkTimer) = (null, null, null);
-        (_detailTimer, _ringTimer, _updateTicker) = (null, null, null);
+        (_pickTimer, _laterTimer, _parkTimer, _ringTimer) = (null, null, null, null);
         // 挂在窗口自己的 Activated、Closed 上的必须摘掉：Window 是原生对象，处理函数抓着这扇窗口就成了 .NET 认不出的环，
         // 关掉的窗口一扇都放不掉（2026-12-25 用空窗口逐项试出来的；开关 8 轮少占约 20 MB，量法看 KITTY_MEMORY_PROBE_CYCLES）
         Activated -= OnWindowActivated;
@@ -578,54 +535,7 @@ internal sealed partial class SettingsWindow : Window
                 ? Theme.Argb(255, 32, 32, 32)
                 : Theme.Argb(255, 243, 243, 243));
 
-    /// <summary>建页时网页搜索 / 翻译服务的那一份：同步落下来会换成新的一份，比引用就知道页面旧了（第四轮体检 E19）。</summary>
-    private List<KittyTools.Core.SearchEngine>? _shownEngines;
-
     private List<TranslateServiceConfig>? _shownServices;
-
-    /// <summary>状态屏页、提醒页建页时设置里的那两张列表（同步换了就重建，PLAN-v12 第 7 批）。</summary>
-    private List<KittyTools.Core.StatusPreset>? _shownStatuses;
-
-    private List<KittyTools.Core.Reminder>? _shownReminders;
-
-    /// <summary>
-    /// 一轮同步结束：开着的那一页上的列表、程序名单被同步换了，就重建这一页（第四轮体检 E19，mac 设置页跟着偏好走）。
-    /// 窗口在后台时照旧等切回来；开着对话框 / 下拉框、正在录快捷键时先不动——改完存的时候 Save 会发现列表换过了。
-    /// </summary>
-    private void OnSyncChanged() => DispatcherQueue.TryEnqueue(() =>
-    {
-        if (IsClosed || _recordingAction is not null)
-        {
-            return;
-        }
-
-        var replaced = _currentPage switch
-        {
-            "launcher" => !ReferenceEquals(SettingsService.Current.LauncherSearchEngines, _shownEngines),
-            "translate" => TranslateServiceStore.Instance is { } store && !ReferenceEquals(store.Services, _shownServices),
-            "statusScreen" => !ReferenceEquals(SettingsService.Current.StatusScreenPresets, _shownStatuses),
-            "reminders" => !ReferenceEquals(SettingsService.Current.Reminders, _shownReminders),
-            _ => _page.ListReplaced?.Invoke() == true,
-        };
-        if (!replaced)
-        {
-            return;
-        }
-
-        if (!_active)
-        {
-            _stale = true;
-            return;
-        }
-
-        if (_content.XamlRoot is { } root && VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Count > 0)
-        {
-            return;
-        }
-
-        Log.Info($"settings.sync-refresh {_currentPage}");
-        BuildPage(_currentPage);
-    });
 
     /// <summary>设置在别处被存了（不是外观 / 强调色 / 功能开关变了）：窗口不在前台时记一下，切回来再重建。</summary>
     public void MarkStale()
@@ -660,72 +570,22 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>建一页的内容（各页的 Build…；子页、「高级」由它们自己看 _subpage）。</summary>
     private void BuildBody(string page)
     {
-        // 插件没添加（移除了、从搜索 / 上次停的页过来、这台电脑上没有）：回到插件页（同 mac，插件的页只在添加了时进得来）
-        if (Features.ForPage(page) is { } plugin && Features.IsPlugin(plugin) && !Features.IsOn(plugin))
-        {
-            _currentPage = "plugins";
-            _detail = null;
-            BuildPluginsPage();
-            return;
-        }
-
         switch (page)
         {
             case "hotkeys":
                 BuildHotKeys();
-                FollowYields();
-                _page.Returns.Add(FollowYields);
                 break;
             case "clipboard":
                 BuildClipboard();
                 break;
-            case "snippets":
-                BuildSnippets();
-                break;
             case "translate":
                 BuildTranslate();
-                break;
-            case "launcher":
-                BuildLauncher();
                 break;
             case "screenshot":
                 BuildScreenshot();
                 break;
             case "record":
                 BuildRecord();
-                break;
-            case "statusScreen":
-                BuildStatusScreen();
-                break;
-            case "notes":
-                BuildNotes();
-                break;
-            case "reminders":
-                BuildReminders();
-                break;
-            case "keepAwake":
-                BuildKeepAwake();
-                break;
-            case "bluetoothSnooze":
-                BuildBluetoothSnooze();
-                break;
-            case "smoothScroll":
-                BuildSmoothScroll();
-                break;
-            case "appShortcuts":
-                BuildAppShortcuts();
-                break;
-            case "finderMenu":
-                BuildExplorerMenu();
-                break;
-            case "windowSwitcher":
-                BuildWindowSwitcher();
-                break;
-            case "windowLayout":
-                BuildWindowLayout();
-                break;
-            case "plugins":
-                BuildPluginsPage();
                 break;
             case "about":
                 BuildAbout();
@@ -778,23 +638,13 @@ internal sealed partial class SettingsWindow : Window
             return false;
         }
 
-        if (_detail is not null)
-        {
-            CloseDetail();
-        }
-        else if (_currentPage == "translate" && _serviceDetail is not null)
+        if (_currentPage == "translate" && _serviceDetail is not null)
         {
             CloseServiceDetail();
         }
         else if (_subpage is { } sub)
         {
-            // 怎么写脚本 → 脚本命令；别的子页、「高级」回到页本身（PLAN-v28 X2）
             OpenSubpage(_currentPage, SettingsIndex.Parent(_currentPage, sub));
-        }
-        else if (_currentPage != "plugins" && SettingsSidebar.PluginPages.Contains(_currentPage))
-        {
-            // 插件的页 → 全部插件（PLAN-v28 D2）
-            BuildPage("plugins");
         }
         else
         {
@@ -847,21 +697,8 @@ internal sealed partial class SettingsWindow : Window
         if (target != _currentPage)
         {
             _serviceDetail = null;
-            _launcherSubpage = null;
             _featuresPage = false;
             BuildPage(target);
-        }
-
-        // 落到（或本来就在）插件页、对上了一个没添加的插件：退回列表、描出那一行（mac hiddenPlugin / focusedPlugin，插件页改版 A4）
-        if (target == "plugins" && SettingsSearch.HiddenMatch(SearchPages(), query, AbsentPlugins()) is { } plugin)
-        {
-            if (_detail is not null)
-            {
-                _detail = null;
-                BuildPage(target);
-            }
-
-            RingPlugin(plugin);
         }
     }
 
@@ -931,8 +768,6 @@ internal sealed partial class SettingsWindow : Window
     private static string? PrimaryHotKey(Feature feature) => feature switch
     {
         Feature.Clipboard => HotKeyActions.Clipboard,
-        Feature.Snippets => HotKeyActions.Snippets,
-        Feature.Launcher => HotKeyActions.Launcher,
         Feature.Translate => HotKeyActions.SelectionTranslate,
         Feature.Screenshot => HotKeyActions.Screenshot,
         Feature.Recording => HotKeyActions.Record,
@@ -1089,9 +924,6 @@ internal sealed partial class SettingsWindow : Window
             case "permissions":
                 BuildGeneralPermissions();
                 return;
-            case "sync":
-                BuildGeneralSync();
-                return;
             case "backup":
                 BuildGeneralBackup();
                 return;
@@ -1125,11 +957,6 @@ internal sealed partial class SettingsWindow : Window
         // 功能（PLAN-v18 L4：收成一行「功能 ›」，写开着几个、关着哪几个，开关在子页里）
         Anchor("general.features", AddSubpageRow(T("功能"), SettingsSummary.Features(Features.Listed.Select(feature => (Features.Title(feature), Features.IsOn(feature))).ToList()),
             () => OpenFeaturesPage(true)));
-        // 插件 ›（PLAN-v28 D2）：推进全部插件那一页
-        var addedPlugins = Features.Plugins.Where(Features.IsOn).Select(Features.Title).ToList();
-        // 小字写添加了几个（mac GeneralTab：「添加了 N 个」/「还没添加；…都在里面」，行尾不写）
-        Anchor("general.plugins", AddSubpageRow(T("插件"), addedPlugins.Count == 0 ? T("还没添加；便签、提醒、保持唤醒这些都在里面") : T("添加了 {0} 个", addedPlugins.Count),
-            () => BuildPage("plugins"), look: ("general", "\uEA86")));
         AddHomeRow(); // 主界面 ›（PLAN-v29 M1，SettingsWindow.Home.cs）
         BuildGeneralRest(missing);
     }
@@ -1250,7 +1077,6 @@ internal sealed partial class SettingsWindow : Window
     {
         AddSubpageRow(T("权限"), string.Empty, () => OpenSubpage("general", "permissions"),
             new SettingsSummary.RowValue(PermissionsValue(missing), missing > 0));
-        AddSubpageRow(T("同步"), string.Empty, () => OpenSubpage("general", "sync"), SyncValue());
         AddSubpageRow(T("备份与导出导入"), string.Empty, () => OpenSubpage("general", "backup"), BackupValue());
     }
 
@@ -1419,14 +1245,6 @@ internal sealed partial class SettingsWindow : Window
         BuildShelfRow();
     }
 
-    /// <summary>通用 › 同步 那一行的行尾（mac SyncSection 的口径）。</summary>
-    private static SettingsSummary.RowValue SyncValue()
-    {
-        var settings = SettingsService.Current;
-        var status = Syncer.Instance?.Status;
-        return SettingsSummary.Sync(settings.SyncEnabled && !string.IsNullOrEmpty(settings.SyncFolder), status?.State, status?.LastSync ?? 0, DateTimeOffset.Now);
-    }
-
     /// <summary>通用 › 备份与导出导入 那一行的行尾：最近一份每日备份的时刻。</summary>
     private static SettingsSummary.RowValue BackupValue()
     {
@@ -1435,14 +1253,6 @@ internal sealed partial class SettingsWindow : Window
             .Max();
         return SettingsSummary.Backup(SettingsService.Current.DailyBackup, latest,
             ArchiveService.DailyProblem is not null || ArchiveService.CopyProblem is not null, DateTime.Now);
-    }
-
-    /// <summary>设置 › 通用 › 同步（PLAN-v28 X2）：页头一句现在的状态，下面是原来那一节（对话框、按钮都照旧）。</summary>
-    private void BuildGeneralSync()
-    {
-        // 页头一句同推进行行尾（mac SubpageForm status：关 / x 分钟前 / 停了 …），细的状态在下面那一行
-        AddSubpageHeader("general", "sync", SyncValue);
-        BuildSyncSection();
     }
 
     /// <summary>设置 › 通用 › 备份与导出导入（PLAN-v28 X2）：导出 / 导入那一行、每天自动备份、已有的备份、另存一份到。</summary>
@@ -1471,13 +1281,20 @@ internal sealed partial class SettingsWindow : Window
     private void BuildGeneralAdvanced()
     {
         AddAdvancedHeader("general");
+        Anchor("general.reduceMotion", AddToggle(T("关闭动态效果"), string.Empty,
+            SettingsService.Current.ReduceMotion,
+            isOn =>
+            {
+                SettingsService.Current.ReduceMotion = isOn;
+                SettingsService.Save();
+            }, T("关闭截图飞向角落、晾衣绳飞入及面板的动画效果；系统关闭动画效果时也会自动生效。")));
         Anchor("general.squeeze", AddToggle(T("呼出面板时挤压弹开"), string.Empty,
             SettingsService.Current.PanelSqueezeEntrance,
             isOn =>
             {
                 SettingsService.Current.PanelSqueezeEntrance = isOn;
                 SettingsService.Save();
-            }, T("剪贴板、启动器和翻译浮窗都这样；系统关了动画效果时不弹。")));
+            }, T("剪贴板和翻译浮窗都这样；关闭动态效果时不弹。")));
         var reveal = new Button { Content = T("在资源管理器中显示") };
         AutomationProperties.SetName(reveal, T("在资源管理器中显示数据目录"));
         reveal.Click += (_, _) => OpenDataDirectory();
@@ -1656,7 +1473,7 @@ internal sealed partial class SettingsWindow : Window
     {
         ArchiveSection.Clips => (archive.Clips?.Count ?? 0) == 0 && (archive.ClipGroups?.Count ?? 0) == 0,
         ArchiveSection.Vocabulary => (archive.Vocabulary?.Count ?? 0) == 0,
-        ArchiveSection.Notes => NoteStore.Instance is not { } notes || notes.Book.Exportable.Count == 0,
+        ArchiveSection.Notes => true,
         _ => false,
     };
 
@@ -1706,13 +1523,7 @@ internal sealed partial class SettingsWindow : Window
                 return count == 0 ? T("还没有收藏的翻译") : T("{0} 条收藏的翻译，原样写进文件（不加密）", count);
             }
             default:
-                if (NoteStore.Instance is not { } store)
-                {
-                    return T("便签这次用不了，不带这一类");
-                }
-
-                var notes = store.Book.Exportable.Count;
-                return notes == 0 ? T("还没有便签") : T("{0} 条便签的文字，原样写进文件（不加密）；图片和「最近删除」里的不带", notes);
+                return string.Empty;
         }
     }
 
@@ -1844,10 +1655,6 @@ internal sealed partial class SettingsWindow : Window
         Offer(ArchiveSection.Clips, archive.Clips is { Count: > 0 },
             T("{0} 条文字：同样的文字不重复加，只补上收藏、片段和收藏夹；现在的不会删", archive.Clips?.Count ?? 0));
         Offer(ArchiveSection.Vocabulary, archive.Vocabulary is { Count: > 0 }, T("{0} 条：已有的不重复加；现在的不会删", archive.Vocabulary?.Count ?? 0));
-        Offer(ArchiveSection.Notes, archive.Notes is { Count: > 0 },
-            NoteStore.Instance is null
-                ? T("便签这次用不了，这一类会跳过")
-                : T("{0} 条：没有的加上；两边都有的留改得晚的，换下来的那一版进「最近删除」", archive.Notes?.Count ?? 0));
         if (checks.Count == 0)
         {
             NoticeHost.Show(T("这个文件里没有能导入的"), T("Mac 导出的文件里的设置和快捷键不导（两边的含义不一样）"), NoticeTone.Warning);
@@ -2187,408 +1994,6 @@ internal sealed partial class SettingsWindow : Window
     /// SettingsWindow.SyncServer.cs）+「选择文件夹…」；开着时文件夹或服务器 +「停止同步」+
     /// 「立即同步」（等确认时换成「继续同步」），说明是状态，出了问题橙字；下面各类（PLAN-v12 加了状态屏的状态和提醒，六类）各一个开关，跟着的功能关着时说一声；最后是其他电脑。
     /// mac 另外能同步设置、便签和启动器收藏，Windows 这一版只有这六类（MAC-DIFF.md）。
-    /// </summary>
-    private void BuildSyncSection()
-    {
-        // 没开时是「在几台电脑之间同步」那一行，开着时是文件夹 / 服务器那一行：同一个登记项
-        const string SyncRow = "general.sync";
-        var settings = SettingsService.Current;
-        // 组标题的 ⓘ 照 mac SyncSection 原句（密钥不同步写在「翻译服务」那一行）
-        _content.Children.Add(SettingsUi.Section(T("同步"), null,
-            T("勾上的几类在几台电脑之间保持一样，取消一类只是不再同步它。每台电脑只往自己的那份里写、读所有电脑的，改动一般几十秒到几分钟传过去（看同步盘多快；连服务器时大约一分钟一轮）。两台都改了同一条时，后改的留下（便签的另一版放进「最近删除」）；别处删掉的片段、收藏和生词，这台电脑上只是不再收藏；一轮要删的太多会先停下来问。停止同步后，文件夹里的东西留着，这台电脑上的也不动。")));
-        var status = Syncer.Instance?.Status;
-        if (!settings.SyncEnabled || string.IsNullOrEmpty(settings.SyncFolder))
-        {
-            // 选了文件夹、正在看里面有什么时两个按钮灰着（mac isBusy）
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-            var connect = new Button { Content = T("连接服务器…"), IsEnabled = !_syncLooking };
-            connect.Click += (_, _) =>
-            {
-                WhatsNewHost.TouchSection("general", "同步");
-                _ = ConnectSyncServerAsync();
-            };
-            buttons.Children.Add(connect);
-            var choose = new Button { Content = T("选择文件夹…"), IsEnabled = !_syncLooking };
-            choose.Click += (_, _) => _ = PickSyncFolderAsync();
-            buttons.Children.Add(choose);
-            // 照 mac offRow：长副标题、没有 ⓘ；看文件夹那一会儿换成「正在看这个文件夹…」
-            _content.Children.Add(Anchor(SyncRow, SettingsUi.Card(
-                T("在几台电脑之间同步"),
-                _syncLooking
-                    ? T("正在看这个文件夹…")
-                    : T("选一个几台电脑都看得到的空文件夹（比如在 OneDrive 里新建一个），或者连一个 WebDAV 服务器；每台选同一个"),
-                buttons)));
-        }
-        else
-        {
-            var folder = settings.SyncFolder ?? string.Empty;
-            var server = Syncer.IsServer ? settings.SyncServer : null;
-            var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-            var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-            name.Children.Add(new FontIcon
-            {
-                Glyph = server is null ? Glyphs.Folder : Glyphs.Server,
-                FontSize = 14,
-                Foreground = Theme.SecondaryText(),
-            });
-            name.Children.Add(new TextBlock
-            {
-                Text = server is null ? ShellIcons.DisplayName(folder) : SyncServerName(server),
-                MaxWidth = 180,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Foreground = Theme.SecondaryText(),
-            });
-            // 服务器那一行悬停看整个网址和用户名（同 mac）
-            ToolTipService.SetToolTip(name, server is null ? folder : T("{0}（{1}）", server, settings.SyncServerUser));
-            controls.Children.Add(name);
-            if (server is not null && server.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
-            {
-                // 没加密的连接（mac 0.10.1 U2）：密码和同步的内容在网上都是明文。带开锁的符号（mac lock.open）：别和旁边能点的「停止同步…」看成一样的文字按钮
-                var plain = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-                plain.Children.Add(new FontIcon { Glyph = "\uE785", FontSize = 12, Foreground = Theme.Caution() });
-                plain.Children.Add(new TextBlock { Text = T("未加密"), FontSize = 12, Foreground = Theme.Caution() });
-                ToolTipService.SetToolTip(plain, T("这个服务器的地址是 http，密码和同步的内容在网上都是明文的"));
-                AutomationProperties.SetName(plain, T("未加密"));
-                controls.Children.Add(plain);
-            }
-
-            var stop = new HyperlinkButton { Content = server is null ? T("停止同步") : T("停止同步…") };
-            ToolTipService.SetToolTip(
-                stop, server is null ? T("文件夹里的东西留着，这台电脑上的也不动") : T("服务器上的东西留着，这台电脑上的也不动；凭据管理器里的密码和这台电脑上的副本会删掉"));
-            stop.Click += async (_, _) =>
-            {
-                // 连服务器时先确认（mac 0.10.1 U2）：停了要重新填密码、整份重新下载镜像
-                if (server is not null && !await ConfirmStopServerAsync())
-                {
-                    return;
-                }
-
-                Syncer.Instance?.ForgetServer();
-                settings.SyncEnabled = false;
-                SettingsService.Save();
-                BuildPage("general");
-            };
-            controls.Children.Add(stop);
-            if (server is not null && status?.NeedsPassword == true)
-            {
-                var update = new Button { Content = T("更新密码…") };
-                update.Click += (_, _) => _ = UpdateSyncPasswordAsync();
-                controls.Children.Add(update);
-            }
-            if (status?.State == "confirm")
-            {
-                // 刹车停下的那一类：用户看过要删几条之后放行这一轮。
-                var resume = new Button { Content = T("继续同步") };
-                resume.Click += (_, _) =>
-                {
-                    Syncer.Instance?.ConfirmDeletions();
-                    BuildPage("general");
-                };
-                controls.Children.Add(resume);
-            }
-            else
-            {
-                var now = new Button { Content = T("立即同步") };
-                now.Click += (_, _) => _ = Syncer.Instance?.RoundAsync(manual: true);
-                controls.Children.Add(now);
-            }
-
-            var message = status?.Message;
-            var trouble = status?.State switch
-            {
-                "confirm" => string.IsNullOrEmpty(message) ? T("这一轮要删的太多，先停下来等你确认") : message,
-                "stopped" => string.IsNullOrEmpty(message) ? T("上一轮没同步成") : message,
-                "busy" => message,
-                _ => null,
-            };
-            // 状态一行，出问题时另起一行橙字（两行都在，mac folderRow）
-            var folderCard = SettingsUi.Card(server is null ? T("同步文件夹") : T("同步服务器"), SyncStatusLine(status), controls);
-            if (trouble is not null)
-            {
-                AddProblemLine(folderCard, trouble);
-            }
-
-            _content.Children.Add(Anchor(SyncRow, folderCard));
-
-            var others = status?.Devices.Count ?? 0;
-            // 先后照 mac SyncSection：设置与快捷键排第一，再便签、片段和收藏、生词本、网页搜索、翻译服务、状态屏的状态、提醒、启动器收藏
-            AddSyncSettingsPart(others);
-            // 便签（PLAN-v13）：没有账本，第一次合在选文件夹时已经问过，勾上不再问
-            AddSyncPart(Core.Notes.NoteSyncFolder.NotesPart, T("便签"), T("连同正文里的图片"), Feature.Notes,
-                settings.SyncNotes, value => settings.SyncNotes = value, 0);
-            // 剪贴板开着、片段插件添加着，哪个都同步（PLAN-v29 C1、PLAN-v48，mac clipsDetail）
-            AddSyncPart(Core.Sync.ClipSync.Kind, T("片段和收藏"), T("文字的片段、收藏和收藏夹；图片和文件的收藏不同步"), Feature.Clipboard,
-                settings.SyncClips, value => settings.SyncClips = value, others, also: Feature.Snippets);
-            AddSyncPart(Core.Sync.VocabularySync.Kind, T("生词本"), T("翻译里收藏的词句"), Feature.Translate,
-                settings.SyncVocabulary, value => settings.SyncVocabulary = value, others);
-            AddSyncPart(Core.Sync.EngineSync.Kind, T("网页搜索与快捷链接"), T("启动器里的网页搜索和快捷链接"), Feature.Launcher,
-                settings.SyncEngines, value => settings.SyncEngines = value, others);
-            // 设置、翻译服务、提醒、启动器收藏四行是「短副标题 + ⓘ」（mac SyncSection.part 的 info）
-            AddSyncPart(Core.Sync.ServiceSync.Kind, T("翻译服务"), T("服务、顺序和设置，密钥不同步"), Feature.Translate,
-                settings.SyncServices, value => settings.SyncServices = value, others, info: T("别的电脑上要自己填一次密钥。"));
-            AddSyncPart(Core.Sync.StatusPresetSync.Kind, T("状态屏的状态"), T("状态屏里自己写的那几个状态"), Feature.StatusScreen,
-                settings.SyncStatuses, value => settings.SyncStatuses = value, others);
-            AddSyncPart(Core.Sync.ReminderSync.Kind, T("提醒"), T("提醒和各自的时间，几台都会响"), Feature.Reminders,
-                settings.SyncReminders, value => settings.SyncReminders = value, others,
-                info: T("有哪些提醒、各自的时间和方式都同步；几台都开着时几台都响。"));
-            AddSyncPart(Core.Sync.LauncherFavoriteSync.Kind, T("启动器收藏"), T("空搜索框里收藏的那几个"), Feature.Launcher,
-                settings.SyncLauncher == true, value => settings.SyncLauncher = value, others,
-                info: T("这台没装的应用不显示，装上就回来。只在 Windows 电脑之间同步。"));
-
-            // 其他电脑：名字（多久之前有改动）（mac peersLine；时刻是那台子文件夹里最后一次有文件变的时候）
-            var peers = status is { Peers.Count: > 0 }
-                ? L10n.List(status.Peers.Select(peer => peer.Seen > 0
-                    ? T("{0}（{1}有改动）", peer.Name, SyncAgo(DateTimeOffset.FromUnixTimeMilliseconds(peer.Seen).ToLocalTime()))
-                    : peer.Name))
-                : status is { LastSync: > 0 }
-                    ? server is null
-                        ? T("还没有——在另一台电脑的 设置 › 通用 › 同步 里选同一个文件夹")
-                        : T("还没有——在另一台电脑的 设置 › 通用 › 同步 里连同一个服务器上的同一个文件夹")
-                    : T("同步一轮之后列在这里");
-            _content.Children.Add(Anchor("general.syncPeers", SettingsUi.Card(T("其他电脑"), peers)));
-        }
-
-        // 页脚只留「文件不加密」这一句（PLAN-v28 X6：页脚只留三种）
-        _content.Children.Add(SettingsUi.Footnote(T("同步文件夹（连服务器时是服务器上那个文件夹）里是不加密的文本文件和图片，能打开它的人都看得到。")));
-    }
-
-    /// <summary>同步的一类：勾上才同步；它跟着的功能关着时说一声（勾着也先不同步，Syncer 里同样这么判断）。</summary>
-    /// <summary>
-    /// 勾上一类会是它第一次合、文件夹里又已经有别的电脑时，先问「合在一起？」（同 mac SyncSection.part）；不合就把开关拨回去。
-    /// </summary>
-    /// <remarks>also：这一类还跟着的另一个功能（片段与收藏跟着剪贴板、片段，PLAN-v29 C1）：哪个开着都同步，都关着才说先不同步。</remarks>
-    private void AddSyncPart(string kind, string title, string detail, Feature feature, bool value, Action<bool> set, int others, Feature? also = null,
-        string? info = null)
-        => AddToggle(title,
-            SyncPartDetail(detail, feature, also),
-            value,
-            async isOn =>
-            {
-                if (isOn && others > 0 && Syncer.Instance?.Joins(kind) == true &&
-                    !await ConfirmJoinAsync(T("「{0}」和已经在同步的电脑合在一起？", title), null))
-                {
-                    BuildPage("general");
-                    return;
-                }
-
-                set(isOn);
-                SettingsService.Save();
-                if (isOn)
-                {
-                    _ = Syncer.Instance?.RoundAsync();
-                }
-            }, info);
-
-    /// <summary>同步一类的那一句：跟着的功能都关着时说先不同步、去哪打开（mac SyncSection.partDetail / clipsDetail）。</summary>
-    private static string SyncPartDetail(string detail, Feature feature, Feature? also)
-    {
-        if (Features.IsOn(feature) || (also is { } other && Features.IsOn(other)))
-        {
-            return detail;
-        }
-
-        return also is not null
-            // 跟着两个的只有「片段和收藏」：剪贴板是功能、片段是插件（PLAN-v48，mac clipsDetail）
-            ? T("剪贴板关着、片段插件没添加，先不同步；打开剪贴板或添加片段插件就接着同步")
-            : Features.IsPlugin(feature)
-                // 便签、提醒、状态屏是插件（PLAN-v44 复查，mac partDetail 插件那句）
-                ? T("{0}插件没添加，先不同步；到 设置 › 插件 里添加就接着同步", Features.Title(feature))
-                : T("{0}关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步", Features.Title(feature));
-    }
-
-    /// <summary>
-    /// 「设置与快捷键」（PLAN-v21）：settings 和 windows-settings 两类一个开关，不跟着哪个功能。勾上时还没合过、文件夹里又有别的电脑，
-    /// 先问：第一次合是整个跟着别的电脑（D7，同 mac）。升级上来、已经开着同步的人这一行先不勾（SyncSettings 是 null），说一句是新的。
-    /// </summary>
-    private void AddSyncSettingsPart(int others)
-    {
-        var settings = SettingsService.Current;
-        // 短副标题 + ⓘ（mac：「各页的设置、快捷键和功能开关」，ⓘ 写跟着这台电脑的不同步）
-        var detail = settings.SyncSettings is null
-            ? T("新：这一版起能同步各页的设置、快捷键和功能开关了。已经开着同步的先不勾，勾上时先问一句")
-            : T("各页的设置、快捷键和功能开关");
-        Anchor("general.syncSettings", AddToggle(T("设置与快捷键"), detail, settings.SyncSettings == true, async isOn =>
-        {
-            if (isOn && others > 0 && Syncer.Instance?.Joins(Core.Sync.SettingsSync.WindowsKind) == true &&
-                !await ConfirmJoinAsync(SettingsJoinTitle, null, SettingsJoinNote))
-            {
-                BuildPage("general");
-                return;
-            }
-
-            settings.SyncSettings = isOn;
-            SettingsService.Save();
-            if (isOn)
-            {
-                _ = Syncer.Instance?.RoundAsync();
-            }
-        }, T("开机启动、窗口位置、文件夹、麦克风这些跟着这台电脑的不同步。和 Mac 只同步两边都有的设置，快捷键只在 Windows 电脑之间同步。")));
-    }
-
-    /// <summary>「合在一起后……」：第一次选文件夹时、勾上还没合过的一类时共用（mac SyncSection.joinNote，去掉 Windows 不同步的几类）。</summary>
-    private static string JoinNote =>
-        T("合在一起后，这台电脑上的便签、片段、收藏、生词、网页搜索、翻译服务、状态屏的状态、提醒和启动器收藏会和它们的一起出现在每台电脑上（同样的不重复）；设置、快捷键、功能开关换成已经在同步的那几台的——剪贴板的保留天数、「不记录」的应用也跟着换，超出新保留天数的历史会清掉。之后同一条两边都改过的，后改的留下。");
-
-    private static string SettingsJoinTitle => T("「设置与快捷键」和已经在同步的电脑合在一起？");
-
-    /// <summary>勾上「设置与快捷键」时那一句（mac joinNote 里设置那半句，加上 Windows 才有的：关掉的功能会打开）。</summary>
-    private static string SettingsJoinNote =>
-        T("合在一起后，这台电脑的设置、快捷键、功能开关换成已经在同步的那几台的——剪贴板的保留天数、「不记录」的应用也跟着换，超出新保留天数的历史会清掉；这台关掉、它们没动过的功能会重新打开。之后同一项两边都改过的，后改的留下。");
-
-    private Task<bool> ConfirmJoinAsync(string title, string? lead) => ConfirmJoinAsync(title, lead, JoinNote);
-
-    private async Task<bool> ConfirmJoinAsync(string title, string? lead, string note)
-        => await JoinDialog(title, lead, note).ShowAsync() == ContentDialogResult.Primary;
-
-    private ContentDialog JoinDialog(string title, string? lead, string note) => new()
-    {
-        RequestedTheme = Theme.ElementTheme,
-        Title = title,
-        Content = new TextBlock { Text = (lead ?? string.Empty) + note, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 },
-        PrimaryButtonText = T("合在一起"),
-        CloseButtonText = T("取消"),
-        DefaultButton = ContentDialogButton.Primary,
-        XamlRoot = _shell.XamlRoot,
-    };
-
-    /// <summary>自检用（PLAN-v21 第 4 批截图）：打开勾上「设置与快捷键」时那一问，截完调用方 Hide。</summary>
-    internal ContentDialog ShowSettingsJoinForProbe()
-    {
-        var dialog = JoinDialog(SettingsJoinTitle, null, SettingsJoinNote);
-        _ = dialog.ShowAsync();
-        return dialog;
-    }
-
-    /// <summary>「刚刚」「3 分钟前」「今天 09:12」「12 月 3 日 09:12」：上次同步、其他电脑上次有改动共用（mac SyncSection.ago）。</summary>
-    private static string SyncAgo(DateTimeOffset at)
-    {
-        var minutes = (DateTimeOffset.Now - at).TotalMinutes;
-        return minutes < 1 ? T("刚刚")
-            : minutes < 60 ? T("{0} 分钟前", (int)minutes)
-            : at.Date == DateTime.Today ? T("今天 {0:HH:mm}", at)
-            : T("{0:M 月 d 日 HH:mm}", at);
-    }
-
-    /// <summary>状态：上次同步的时刻（第一轮还没完时说正在同步）。</summary>
-    private static string SyncStatusLine(SyncStatus? status)
-    {
-        var clauses = new List<string>();
-        if (status is { LastSync: > 0 })
-        {
-            clauses.Add(T("上次同步：{0}", SyncAgo(DateTimeOffset.FromUnixTimeMilliseconds(status.LastSync).ToLocalTime())));
-        }
-        else
-        {
-            clauses.Add(status?.State == "syncing" ? T("正在同步…") : T("还没同步过"));
-        }
-
-        // 连服务器时（PLAN-v19）：还有几个没拿下来、没传上去（几句用 L10n.Clauses 接：中文「；」，英文「; 」）
-        if (status is { Downloading: > 0 })
-        {
-            clauses.Add(T("还有 {0} 个文件没从服务器拿下来", status.Downloading));
-        }
-
-        if (status is { Uploading: > 0 })
-        {
-            clauses.Add(T("还有 {0} 个等着传上去", status.Uploading));
-        }
-
-        return L10n.Clauses(clauses);
-    }
-
-    /// <summary>服务器那一行：文件夹的名字（同文件夹那一行；整个网址和用户名悬停看），地址就是根的时候是主机名（同 mac SyncSection.shown）。</summary>
-    private static string SyncServerName(string server)
-    {
-        if (!Uri.TryCreate(server, UriKind.Absolute, out var url))
-        {
-            return server;
-        }
-
-        var name = Uri.UnescapeDataString(url.AbsolutePath.TrimEnd('/').Split('/').Last());
-        return name.Length == 0 ? url.Host : name;
-    }
-
-    /// <summary>选了同步文件夹、正在主线程外看里面有什么（mac SyncSection.looking）。</summary>
-    private bool _syncLooking;
-
-    private async Task PickSyncFolderAsync()
-    {
-        try
-        {
-            var picker = new FolderPicker(AppWindow.Id);
-            var folder = await picker.PickSingleFolderAsync();
-            if (folder is null || string.IsNullOrEmpty(folder.Path))
-            {
-                return;
-            }
-
-            // 空文件夹才开（或者已经有我们的标记）；否则提示。在后台看：可能是卡住的网络盘（同 mac「这一节不去碰那个文件夹」）。
-            // 看的这一会儿那一行写「正在看这个文件夹…」、两个按钮灰着（mac looking / isBusy）
-            var disk = new Core.Sync.SyncDisk(folder.Path);
-            var own = SyncDevice.Instance?.Id;
-            _syncLooking = true;
-            RebuildIfShowing("general", "sync");
-            (string? Marker, bool Foreign, int Others) seen;
-            try
-            {
-                seen = await Task.Run(() =>
-                {
-                    var found = disk.Marker();
-                    return (found, found is null && disk.LooksForeign(), disk.DeviceIds().Count(id => id != own));
-                });
-            }
-            finally
-            {
-                _syncLooking = false;
-                RebuildIfShowing("general", "sync");
-            }
-
-            var (marker, foreign, others) = seen;
-            if (marker is null && foreign)
-            {
-                NoticeHost.Show(T("这个文件夹里已经有别的东西了"), T("请新建一个空文件夹来同步"), NoticeTone.Warning);
-                return;
-            }
-
-            // 已经有别的电脑在用这个文件夹：先问合不合在一起（同 mac）。
-            if (marker is not null && others > 0 &&
-                !await ConfirmJoinAsync(T("和这个文件夹里的合在一起？"), T("这个文件夹里已经有 {0} 台电脑在同步。", others)))
-            {
-                return;
-            }
-
-            // 以前连过服务器（PLAN-v19）：密码、镜像清掉再换成文件夹
-            Syncer.Instance?.ForgetServer();
-            SettingsService.Current.SyncFolder = folder.Path;
-            SettingsService.Current.SyncEnabled = true;
-            // PLAN-v21：第一次开同步的人设置与快捷键、启动器收藏也勾上（升级上来已经开着的才先不勾）
-            SettingsService.Current.SyncSettings ??= true;
-            SettingsService.Current.SyncLauncher ??= true;
-            SettingsService.Save();
-            _ = Syncer.Instance?.RoundAsync();
-            BuildPage("general");
-        }
-        catch (Exception ex)
-        {
-            Log.Error("settings.sync-folder-failed", ex);
-        }
-    }
-
-    private static string SectionTitle(ArchiveSection section) => section switch
-    {
-        ArchiveSection.Preferences => T("设置"),
-        ArchiveSection.Hotkeys => T("快捷键"),
-        ArchiveSection.Services => T("翻译服务"),
-        ArchiveSection.Engines => T("网页搜索与快捷链接"),
-        ArchiveSection.Clips => T("片段与收藏"),
-        ArchiveSection.Notes => T("便签"),
-        _ => T("生词本"),
-    };
-
-    /// <summary>
-    /// 设置 › 剪贴板（照 mac ClipboardTab）：快捷键 ›、Win+V、面板的样子（样式、位置、原地展开、列表里的图、链接预览）｜ 历史 ｜ 粘贴 ｜
-    /// 隐私（自动清空是一个下拉）｜ 不记录这些应用 ｜ 高级…（面板大小、识字）。「暂停记录」只在托盘菜单里（D7）。
-    /// 第一屏是第一组和「历史」，往下的分两批晚一拍建（Later，同 mac buildsLaterSections(batches: 2)）。
     /// </summary>
     private void BuildClipboard()
     {
@@ -3079,1016 +2484,6 @@ internal sealed partial class SettingsWindow : Window
     /// 每条一个兜底开关、能新建和编辑、拖动排序，有问题的橙字写出来；下面是「有本地结果时也显示兜底搜索」。
     /// 整页就是一张列表：「+」在页头右边（PLAN-v53），点一行推进详情，没有「−」（删除在详情页底部、右键、Delete）。
     /// </summary>
-    private void BuildWebSearchPage()
-    {
-        // 详情页（PLAN-v23 E1）：那一条还在就推进它，不在了回列表
-        if (_detail is { Page: "launcher-web" } open)
-        {
-            var current = SettingsService.Current.LauncherSearchEngines ?? WebSearch.Defaults();
-            if (current.FirstOrDefault(item => item.Id == open.Id) is { } shown)
-            {
-                BuildEngineDetail(shown);
-                return;
-            }
-
-            _detail = null;
-        }
-
-        var settings = SettingsService.Current;
-        var engines = (settings.LauncherSearchEngines ?? WebSearch.Defaults()).Select(Copy).ToList();
-        _shownEngines = settings.LauncherSearchEngines;
-
-        void Save()
-        {
-            // 页面开着时同步换了列表（第四轮体检 E19）：别拿建页时那份把别的电脑刚改的盖掉，换成新的再让用户改。
-            if (!ReferenceEquals(settings.LauncherSearchEngines, _shownEngines))
-            {
-                NoticeHost.Show(T("网页搜索刚从别的电脑同步过来"), T("这一页换成了最新的，再改一次"), NoticeTone.Warning);
-                BuildPage("launcher");
-                return;
-            }
-
-            settings.LauncherSearchEngines = engines;
-            _shownEngines = engines;
-            SettingsService.Save();
-        }
-
-        // 增删、挪位置、改名要重画这一节；只拨兜底开关的不重画（Save），免得整页的开关都闪一下。
-        void Persist()
-        {
-            Save();
-            BuildPage("launcher");
-        }
-
-        var add = new Button();
-        AutomationProperties.SetName(add, T("添加搜索或快捷链接"));
-        ToolTipService.SetToolTip(add, T("添加搜索或快捷链接"));
-        var addMenu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
-        foreach (var preset in WebSearch.Presets.Where(preset => engines.All(engine => engine.Id != preset.Id)))
-        {
-            var item = new MenuFlyoutItem { Text = T("{0}（{1}）", WebSearch.Title(preset), preset.Keyword) };
-            item.Click += (_, _) =>
-            {
-                engines.Add(Copy(preset));
-                Persist();
-            };
-            addMenu.Items.Add(item);
-        }
-
-        if (addMenu.Items.Count > 0)
-        {
-            addMenu.Items.Add(new MenuFlyoutSeparator());
-        }
-
-        // 页头那一句是现状（mac WebSearchPage：摘要，空着时「还没有」）；「+」空着时也在（mac 拍板 5），启动器关着时停用
-        add.Flyout = addMenu;
-        add.IsEnabled = Features.IsOn(Feature.Launcher);
-        AddSubpageHeader("launcher", "web", engines.Count == 0 ? T("还没有") : WebSearch.Summary(engines),
-            trailing: ListEditBar(T("网页搜索与快捷链接（拖动排序）"), add));
-
-        var custom = new MenuFlyoutItem { Text = T("自定义搜索或快捷链接…") };
-        custom.Click += (_, _) =>
-        {
-            // 新建 = 先加进列表、再推进它的详情（同 mac）
-            var engine = new KittyTools.Core.SearchEngine
-            {
-                Id = "custom-" + Guid.NewGuid().ToString("N")[..8],
-                Name = string.Empty,
-                Keyword = string.Empty,
-                UrlTemplate = "https://",
-                Fallback = false,
-            };
-            engines.Add(engine);
-            _detail = ("launcher-web", engine.Id);
-            Persist();
-        };
-        addMenu.Items.Add(custom);
-
-        // 「有本地结果时也显示兜底搜索」和列表在同一个框里（mac WebSearchPage 同一个 Section；复查启动器 7、L506）
-        var fallbackRow = SettingsUi.Card(T("有本地结果时也显示兜底搜索"), string.Empty, SettingsUi.Toggle(settings.LauncherFallbackAlways, isOn =>
-        {
-            settings.LauncherFallbackAlways = isOn;
-            SettingsService.Save();
-        }, T("有本地结果时也显示兜底搜索")), info: T("没有本地结果时，列表里开着兜底的搜索接着用你打的字搜；打开这一项，有本地结果时它们也列在最后。"));
-        if (engines.Count == 0)
-        {
-            // 整个列表空着：探头猫 + 正中一颗「添加…」（设置焕新 A6，mac WebSearchPage 的 EmptyIllustration）
-            var first = SettingsUi.TintButton(T("添加…"));
-            first.Flyout = addMenu;
-            // 这一页上面没有组标题：给猫冒出框沿的那一截让出地方
-            _content.Children.Add(new Border { Height = 28 });
-            _content.Children.Add(SettingsUi.EmptyList(T("还没有网页搜索"), T("加一个网址，在启动器里输关键词就能直接搜"), fallbackRow, [first]));
-        }
-        else
-        {
-            var engineRows = engines.Select((_, index) => EngineRow(engines, index, Persist, Save)).ToList();
-            var list = ReorderableList(engineRows, T("网页搜索与快捷链接（拖动排序）"), order =>
-            {
-                var reordered = order.Select(index => engines[index]).ToList();
-                engines.Clear();
-                engines.AddRange(reordered);
-                Persist();
-            });
-            _content.Children.Add(ListInBox(list, engineRows, fallbackRow));
-        }
-
-        // 右键能上移、下移、删除那句在每一行的读屏提示里（EngineRow），页脚照 mac 原句（复查 L942）
-        _content.Children.Add(SettingsUi.Footnote(
-            T("网址里有 {query} 的是搜索（「关键词 空格 内容」直达，开关 = 没有本地结果时兜底），没有的是快捷链接。拖动调整顺序，搜索的关键词重复时用靠前的；点一行编辑。")));
-    }
-
-    /// <summary>
-    /// 有序列表和跟在它下面的几行放进同一个分组框（mac 分组表单里一个 Section：List、Toggle 各是一行，行间细线）：
-    /// 列表的行去掉自己的外框（框由这里画），部件之间隔一条发丝线。
-    /// </summary>
-    private static Border ListInBox(ListView list, IReadOnlyList<Border> rows, params Border[] after)
-    {
-        foreach (var row in rows)
-        {
-            // 框线由外面画；第一行的上圆角留着（底色别盖住框的圆角），下面不圆
-            row.BorderThickness = new Thickness(0);
-            row.CornerRadius = new CornerRadius(row.CornerRadius.TopLeft, row.CornerRadius.TopRight, 0, 0);
-        }
-
-        var hairline = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0));
-        var column = new StackPanel();
-        column.Children.Add(list);
-        foreach (var row in after)
-        {
-            row.BorderThickness = new Thickness(0);
-            row.CornerRadius = new CornerRadius(0);
-            row.Background = null;
-            column.Children.Add(new Border { Height = 1, Margin = new Thickness(12, 0, 12, 0), Background = hairline });
-            column.Children.Add(row);
-        }
-
-        return new Border
-        {
-            Background = SettingsUi.BoxBackground(),
-            BorderBrush = hairline,
-            BorderThickness = new Thickness(1),
-            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
-            Child = column,
-        };
-    }
-
-    /// <summary>
-    /// 设置 › 启动器（PLAN-v28 §1.6，照 mac LauncherTab）：快捷键 ›、面板位置 ｜ 空搜索框里列出常用 ｜ 浏览器书签与历史 ｜ 文件搜索 ｜
-    /// 应用 ›、网页搜索与快捷链接 ›、脚本命令 ›、命令和别名 › ｜ 按键 ｜ 高级…（英文输入法、面板大小、清空使用记录）。
-    /// </summary>
-    private void BuildLauncher()
-    {
-        // 点进去的子页（PLAN-v18 L2 L4、PLAN-v28）
-        switch (_subpage)
-        {
-            case "commands":
-                BuildLauncherCommands();
-                return;
-            case "web":
-                BuildWebSearchPage();
-                return;
-            case "apps":
-                BuildLauncherApps();
-                return;
-            case "scripts":
-                BuildLauncherScripts();
-                return;
-            case "script-guide":
-                BuildScriptGuide();
-                return;
-            case FileScopeSub:
-                BuildFileScope();
-                return;
-            case SettingsIndex.Advanced:
-                BuildLauncherAdvanced();
-                return;
-        }
-
-        AddHeader(PageHeader("launcher"));
-        AddFeatureToggle(Feature.Launcher);
-        var settings = SettingsService.Current;
-        // 面板位置（PLAN-v44，同 mac 777a276e：挪出「高级」，放在第一组）
-        Anchor("launcher.panelPosition", AddPanelPositionRow(T("面板位置"), settings.LauncherPanelPosition, value => settings.LauncherPanelPosition = value));
-
-        // 空搜索框里列出常用（PLAN-v16 L1，mac adc47977）：挪到启用下面
-        _content.Children.Add(SettingsUi.Section(T("搜索")));  // mac LauncherTab 这一组有组标题
-        Anchor("launcher.frequent", AddToggle(T("空搜索框里列出常用"), string.Empty,
-            settings.LauncherShowsFrequent, isOn =>
-            {
-                settings.LauncherShowsFrequent = isOn;
-                SettingsService.Save();
-            }, T("启动器按用过的次数和时间排序，空搜索框里先列收藏（Ctrl+D 加入），再列「常用」。在「常用」里选中一项按 Ctrl+Delete 可以单独移除，Ctrl+Z 撤销。关掉后排序照样按用过的学。")));
-
-        // 浏览器书签与历史
-        _content.Children.Add(Anchor("launcher.browsers", (FrameworkElement)SettingsUi.Section(T("浏览器书签与历史"), null, T("只列这台电脑上装了的浏览器。"))));
-        var installed = Browsers.Installed();
-        if (installed.Count == 0)
-        {
-            _content.Children.Add(SettingsUi.Card(T("没有找到浏览器"), T("装了 Edge、Chrome、Firefox 这些之后会列在这里")));
-        }
-
-        foreach (var browser in installed)
-        {
-            AddBrowserRows(settings, browser);
-        }
-
-        // 后台读浏览器数据，读完原地改各行的条数（不重建整页：以前读完整页重画，开关全闪一下、滚动跳回顶部）。
-        _ = RefreshBrowsersAsync(settings);
-
-        // 文件搜索（PLAN-v25：索引的状态写在第一行的说明里；装了 Everything 并且它在运行时用它）
-        _content.Children.Add(SettingsUi.Section(T("文件搜索"), null,
-            T("「open 文件名」搜文件并打开，「find 文件名」在资源管理器中显示，空格开头同 open；没有匹配的结果时，最后也有一行「在文件里搜」。搜的是 Windows 搜索建了索引的所有位置（不含系统文件夹和 node_modules 这类），点「建了索引的位置」可以选「增强」或加位置；外接盘、网络盘和别的文件夹在「搜索范围」里另加；搜索服务没开时只找桌面、文档这几个文件夹。装了 Everything 并且它在运行时改用它搜：所有本地硬盘、更快。文件名要用汉字搜，拼音搜不到。")));
-        var indexCard = SettingsUi.Card(
-            T("建了索引的位置"), T("正在读取 Windows 搜索的状态…"), null,
-            () => LauncherOpeners.Start("ms-settings:cortana-windowssearch"));
-        _content.Children.Add(Anchor("launcher.fileSearch", indexCard));
-        var everythingCard = Anchor("launcher.everything", AddToggle(T("装了 Everything 并且它在运行时用它搜"), T("正在查找 Everything…"),
-            settings.LauncherUseEverything,
-            isOn =>
-            {
-                settings.LauncherUseEverything = isOn;
-                SettingsService.Save();
-            }));
-        AddFileScopeRow();
-        _ = FillFileSearchStatusAsync(indexCard, everythingCard);
-
-        // 应用、网页搜索与快捷链接、脚本命令、命令和别名：四行推进连在一组（PLAN-v28 §1.6）
-        _content.Children.Add(new Border { Height = 8 });
-        // 别名数写在小字里、行尾不再重复（复查启动器 5）
-        Anchor("launcher.apps", AddSubpageRow(SettingsIndex.SubpageTitle("launcher", "apps"), AppsSummary(settings), () => OpenLauncherSubpage("apps")));
-        Anchor("launcher.webSearch", AddSubpageRow(T("网页搜索与快捷链接"), WebSearch.Summary(settings.LauncherSearchEngines ?? WebSearch.Defaults()),
-            () => OpenLauncherSubpage("web")));
-        AddScriptsRow();
-        AddCommandsRow();
-
-        _content.Children.Add(new Border { Height = 8 });
-        Anchor("launcher.keys", AddShortcutsRow("launcher", T("启动器里的按键"), T("Enter 打开，Ctrl+K 看全部操作"),
-            T("能搜应用、Windows 设置、文件、书签、网址、路径、算式（也能换算单位和进制）和系统命令（lock、quit、kill 这些）。")));
-        AddAdvancedRow("launcher");
-    }
-
-    /// <summary>设置 › 启动器 › 高级：呼出时切到英文输入法、面板大小、清空使用记录（管数据，功能关着也能清）。面板位置 PLAN-v44 挪到页上第一组。</summary>
-    private void BuildLauncherAdvanced()
-    {
-        AddAdvancedHeader("launcher");
-        var settings = SettingsService.Current;
-        Anchor("launcher.romanInput", AddToggle(T("呼出时切到英文输入法"), T("只在搜索框里，离开后恢复"),
-            settings.LauncherRomanInput,
-            isOn =>
-            {
-                settings.LauncherRomanInput = isOn;
-                SettingsService.Save();
-            }, T("要搜中文时先关掉。")));
-        Anchor("launcher.panelSize", AddPanelSizeCard(
-            () => settings.LauncherPanelWidth is not null || settings.LauncherPanelRows is not null,
-            () =>
-            {
-                settings.LauncherPanelWidth = null;
-                settings.LauncherPanelRows = null;
-            }));
-        var clear = new Button { Content = T("清空使用记录…"), Foreground = Theme.Critical() };
-        clear.Click += async (_, _) =>
-        {
-            var dialog = new ContentDialog
-            {
-                RequestedTheme = Theme.ElementTheme,
-                Title = T("清空启动器的使用记录？"),
-                Content = T("「常用」和按使用习惯的排序会从头开始学，收藏不动。"),
-                PrimaryButtonText = T("清空"),
-                CloseButtonText = T("取消"),
-                DefaultButton = ContentDialogButton.Close,
-                XamlRoot = _content.XamlRoot,
-            };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
-            {
-                return;
-            }
-
-            LauncherUsageStore.Instance?.Clear();
-            NoticeHost.Show(T("已清空"), T("「常用」从头开始学"), NoticeTone.Normal);
-        };
-        // 「使用记录」单独一组：危险色的「清空使用记录…」、行尾 ⓘ + 页脚（mac LauncherTab advanced，复查启动器 8、L917）；管数据，功能关着也能清
-        _content.Children.Add(Ungated(SettingsUi.Section(T("使用记录"))));
-        _content.Children.Add(Ungated(Anchor("launcher.clearUsage", SettingsUi.ActionRow(clear, T("清掉的是每样东西用过几次、什么时候用的；收藏和别名不动。")))));
-        _content.Children.Add(Ungated(SettingsUi.Footnote(T("「常用」和按使用习惯的排序会从头开始学，收藏不动。"))));
-    }
-
-    /// <summary>
-    /// 能拖动排序的一列卡（mac 有序列表的 .onMove，N12：翻译服务、网页搜索）：有几行就多高、跟着页面滚，不在列表里滚；
-    /// 拖完按新顺序回调（旧的下标，按新的先后排）。右键菜单里的上移 / 下移照旧。
-    /// 容器自己建成 ListViewItem（不用 Style：少一处 AOT 下的类型名转换），去掉内边距、两张卡之间空 8 同页面别的卡。
-    /// </summary>
-    /// <summary>
-    /// 有序列表（翻译服务、网页搜索、状态、提醒；mac orderedList）：拖动排序；键盘（PLAN-v23 L1）Enter 打开、Delete 删（自己加的先确认，
-    /// 同右键菜单）、Alt + ↑ / ↓ 上移下移，挪完 / 删完焦点留在列表里那个位置上。
-    /// moved 是 null：没有先后的名单（mac 不记录 / 不展开 / 停用快捷键的程序：List(selection:) 不排序），不能拖。
-    /// </summary>
-    private ListView ReorderableList(IReadOnlyList<Border> rows, string name, Action<IReadOnlyList<int>>? moved)
-    {
-        var list = new ListView
-        {
-            SelectionMode = ListViewSelectionMode.None,
-            CanDragItems = moved is not null,
-            CanReorderItems = moved is not null,
-            AllowDrop = moved is not null,
-            Padding = new Thickness(0),
-        };
-        ScrollViewer.SetVerticalScrollMode(list, ScrollMode.Disabled);
-        ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
-        // 行是自己画的卡（框、行间线）：ListViewItem 指上去、按下去、选中时系统那层底色清掉（轻量样式的键，PLAN-v44 复查 B8，Windows 上核对）；
-        // 键盘焦点框照旧是系统的
-        var clear = new SolidColorBrush(Colors.Transparent);
-        foreach (var key in new[]
-                 {
-                     "ListViewItemBackgroundPointerOver", "ListViewItemBackgroundPressed", "ListViewItemBackgroundSelected",
-                     "ListViewItemBackgroundSelectedPointerOver", "ListViewItemBackgroundSelectedPressed",
-                 })
-        {
-            list.Resources[key] = clear;
-        }
-
-        AutomationProperties.SetName(list, name);
-        var focus = _listFocus is { } wanted && wanted.Name == name ? Math.Clamp(wanted.Index, 0, Math.Max(0, rows.Count - 1)) : -1;
-        if (focus >= 0)
-        {
-            _listFocus = null;
-        }
-
-        for (var index = 0; index < rows.Count; index++)
-        {
-            var row = rows[index];
-            var position = index;
-            // 行连成一个框（PLAN-v44，mac 分组表单里的 List）：行和行之间不空，JoinRows 画框和行间细线
-            var item = new ListViewItem
-            {
-                Content = row,
-                Tag = index,
-                Padding = new Thickness(0),
-                MinHeight = 0,
-                CornerRadius = new CornerRadius(0),
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            };
-            // 「−」删的是最后选到的那一行（键盘焦点落在它上面、或者右键点过它）
-            item.GotFocus += (_, _) => PickListRow(name, row);
-            item.RightTapped += (_, _) => PickListRow(name, row);
-            // 读屏落在这一项上时读卡的名字（卡自己的名字 + 说明）
-            AutomationProperties.SetName(item, AutomationProperties.GetName(row));
-            item.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
-            {
-                if (ReferenceEquals(e.OriginalSource, item) && _recordingAction is null &&
-                    ListKey(e.Key, IsDown(VirtualKey.Menu), row, name, position))
-                {
-                    e.Handled = true;
-                }
-            }), handledEventsToo: true);
-            if (index == focus)
-            {
-                void Focus(object sender, RoutedEventArgs args)
-                {
-                    item.Loaded -= Focus;
-                    item.Focus(FocusState.Keyboard);
-                }
-
-                item.Loaded += Focus;
-            }
-
-            list.Items.Add(item);
-        }
-
-
-        SettingsUi.JoinRows(rows);
-        list.DragItemsCompleted += (_, _) =>
-        {
-            var order = list.Items.OfType<ListViewItem>().Select(item => item.Tag is int index ? index : -1).ToList();
-            if (moved is not null && order.All(index => index >= 0) && !order.SequenceEqual(Enumerable.Range(0, order.Count)))
-            {
-                moved(order);
-            }
-        };
-        return list;
-    }
-
-    /// <summary>每张列表最后选到的那一行（「−」删它）和它的「−」按钮（跟着这一页走）。</summary>
-    private Dictionary<string, Border> _listPicked => _page.ListPicked;
-
-    private Dictionary<string, Button> _listRemove => _page.ListRemove;
-
-    private void PickListRow(string name, Border row)
-    {
-        // 程序名单的行带一块选中底（AppListRow）：点了 / 键盘落上去的那一行铺上，原来那一行撤掉（mac List 的选中）；别的列表没有这块，不变
-        if (_listPicked.TryGetValue(name, out var old))
-        {
-            ShowPicked(old, false);
-        }
-
-        _listPicked[name] = row;
-        ShowPicked(row, true);
-        if (_listRemove.TryGetValue(name, out var minus))
-        {
-            minus.IsEnabled = true;
-        }
-    }
-
-    private const string PickedMarkName = "KittyListPicked";
-
-    /// <summary>名单的一行垫一块藏着的选中底（四边各缩 4、圆角 5，mac List 选中的样子）：「−」删的是哪一行看得见。</summary>
-    private static void AddPickedMark(Border row)
-    {
-        if (row.Child is Grid grid)
-        {
-            grid.Children.Insert(0, new Border
-            {
-                Name = PickedMarkName,
-                // 列表的行左右 12、上下 4（JoinRows）
-                Margin = new Thickness(-8, 0, -8, 0),
-                CornerRadius = new CornerRadius(5),
-                Background = Theme.Brush("Kitty.Accent", Theme.AccentColor),
-                Opacity = 0.2,
-                IsHitTestVisible = false,
-                Visibility = Visibility.Collapsed,
-            });
-        }
-    }
-
-    private static void ShowPicked(Border row, bool picked)
-    {
-        if (row.Child is Grid grid && grid.Children.OfType<Border>().FirstOrDefault(child => child.Name == PickedMarkName) is { } mark)
-        {
-            mark.Visibility = picked ? Visibility.Visible : Visibility.Collapsed;
-        }
-    }
-
-    /// <summary>
-    /// 列表的「+ −」（mac ListEditBar，PLAN-v53）：放进组标题右边（SettingsUi.Section 的 trailing），整页就是一张列表的放进页头行尾。每格 24 × 20、
-    /// 中间一道 14 高的竖线、没有底（mac .borderless：指上去不变）。「+」是这张列表的添加按钮 / 菜单；「−」删最后选到的那一行，没选过时灰着。
-    /// removeTitle 不给 = 没有「−」：点一行就推进详情页的列表（提醒、翻译服务、网页搜索、状态）鼠标点不出选中，「−」会一直灰着——删除在详情页底部、
-    /// 右键、键盘落到那一行按 Delete。list 是 ReorderableList 的名字。
-    /// </summary>
-    private FrameworkElement ListEditBar(string list, Button add, string? removeTitle = null)
-    {
-        _listPicked.Remove(list);
-        _listRemove.Remove(list);
-        var bar = new StackPanel { Orientation = Orientation.Horizontal };
-        Cell(add, Glyphs.Add);
-        bar.Children.Add(add);
-        if (removeTitle is null)
-        {
-            return bar;
-        }
-
-        var minus = new Button { IsEnabled = false };
-        Cell(minus, Glyphs.Remove);
-        AutomationProperties.SetName(minus, removeTitle);
-        ToolTipService.SetToolTip(minus, removeTitle);
-        minus.Click += (_, _) =>
-        {
-            if (_listPicked.TryGetValue(list, out var row))
-            {
-                SettingsUi.RunAction(row, T("删除"));
-            }
-        };
-        _listRemove[list] = minus;
-        bar.Children.Add(new Border { Width = 1, Height = 14, VerticalAlignment = VerticalAlignment.Center,
-            Background = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)) });
-        bar.Children.Add(minus);
-        return bar;
-
-        static void Cell(Button button, string glyph)
-        {
-            button.Content = new FontIcon { Glyph = glyph, FontSize = 12 };
-            button.Width = 24;
-            button.Height = 20;
-            button.MinWidth = 0;
-            button.MinHeight = 0;
-            button.Padding = new Thickness(0);
-            button.BorderThickness = new Thickness(0);
-            button.CornerRadius = new CornerRadius(4);
-            button.VerticalAlignment = VerticalAlignment.Center;
-            SettingsUi.Plain(button);
-        }
-    }
-
-    /// <summary>键盘挪 / 删了一行：重建出来的同名列表把焦点放到这个位置（PLAN-v23 L1）。</summary>
-    private (string Name, int Index)? _listFocus;
-
-    /// <summary>有序列表里的一行按了键：Enter 打开、Delete 删、Alt + ↑ / ↓ 挪；动了的话记下重建后焦点放哪（SettingsProbe 也从这里走）。</summary>
-    private bool ListKey(VirtualKey key, bool alt, Border row, string name, int position)
-    {
-        bool Remember(int index)
-        {
-            _listFocus = (name, index);
-            return true;
-        }
-
-        return key switch
-        {
-            VirtualKey.Enter when !alt => SettingsUi.Open(row),
-            VirtualKey.Delete when !alt => Remember(position) && SettingsUi.RunAction(row, T("删除")),
-            VirtualKey.Up when alt => Remember(position - 1) && SettingsUi.RunAction(row, T("上移")),
-            VirtualKey.Down when alt => Remember(position + 1) && SettingsUi.RunAction(row, T("下移")),
-            _ => false,
-        };
-    }
-
-    /// <summary>这一页浏览器各行「读到几条」的原地刷新（BuildPage 换页时清空）。</summary>
-    private List<Action> _browserRefreshers => _page.BrowserRefreshers;
-
-    private static KittyTools.Core.SearchEngine Copy(KittyTools.Core.SearchEngine engine) => new()
-    {
-        Id = engine.Id,
-        Name = engine.Name,
-        Keyword = engine.Keyword,
-        UrlTemplate = engine.UrlTemplate,
-        Fallback = engine.Fallback,
-    };
-
-    /// <summary>
-    /// 一家浏览器（mac browserRows）：书签开关，开着时下面写读到了几条（没读到是橙字）；书签开着时下面缩进一行「也搜浏览历史」（默认关）。
-    /// </summary>
-    private void AddBrowserRows(Settings settings, BrowserInfo browser)
-    {
-        // 开关一变只原地改这两行（说明文字、历史那一行露不露），不重建整页（2026-10-29 用户反馈：别的开关跟着闪）。
-        // 行首 16 的浏览器图标（mac browserRows，复查启动器 6、L908）：图标 16 + 间距 8 = 下面「也搜浏览历史」缩进的 24
-        var browserIcon = new Image { Width = 16, Height = 16, Stretch = Stretch.Uniform };
-        AutomationProperties.SetAccessibilityView(browserIcon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        _ = LoadBrowserIconAsync(browserIcon, browser);
-        var bookmarkCard = SettingsUi.Card(
-            browser.Name,
-            string.Empty,
-            leading: browserIcon,
-            control: SettingsUi.Toggle(Browsers.BookmarkIds(settings).Contains(browser.Id), isOn =>
-            {
-                var ids = Browsers.BookmarkIds(settings).Where(id => id != browser.Id).ToList();
-                if (isOn)
-                {
-                    ids.Add(browser.Id);
-                }
-
-                settings.LauncherBookmarkBrowsers = ids;
-                SettingsService.Save();
-                RefreshAllBrowserRows();
-                _ = RefreshBrowsersAsync(settings);
-            }, T("读 {0} 的书签", browser.Name)));
-        if (bookmarkCard.Child is Grid bookmarkGrid)
-        {
-            bookmarkGrid.ColumnSpacing = 8;
-        }
-
-        var historyCard = SettingsUi.Card(
-            T("也搜浏览历史"),
-            string.Empty,
-            SettingsUi.Toggle((settings.LauncherHistoryBrowsers ?? new List<string>()).Contains(browser.Id), isOn =>
-            {
-                var ids = (settings.LauncherHistoryBrowsers ?? new List<string>()).Where(id => id != browser.Id).ToList();
-                if (isOn)
-                {
-                    ids.Add(browser.Id);
-                }
-
-                settings.LauncherHistoryBrowsers = ids;
-                SettingsService.Save();
-                RefreshAllBrowserRows();
-                _ = RefreshBrowsersAsync(settings);
-            }, T("也搜 {0} 的浏览历史", browser.Name)));
-        SettingsUi.MarkChild(historyCard);
-        _content.Children.Add(bookmarkCard);
-        _content.Children.Add(historyCard);
-
-        // 读到几条写在名字下面（mac browserRows）；书签关着时只有名字、历史那一行不露。
-        void Refresh()
-        {
-            var bookmarksOn = Browsers.BookmarkIds(settings).Contains(browser.Id);
-            var (bookmarkText, bookmarkProblem) = bookmarksOn
-                ? StatusText(BrowserIndex.Status(browser.Id, history: false), false, T("书签文件里一条书签都没有"), T("没找到书签文件"))
-                : (string.Empty, false);
-            SettingsUi.SetDescription(bookmarkCard, bookmarkText, bookmarkProblem);
-            historyCard.Visibility = bookmarksOn ? Visibility.Visible : Visibility.Collapsed;
-            var historyOn = (settings.LauncherHistoryBrowsers ?? new List<string>()).Contains(browser.Id);
-            var (historyText, historyProblem) = historyOn
-                ? StatusText(BrowserIndex.Status(browser.Id, history: true), true, T("浏览历史里还没有常去的网页"), T("没找到浏览历史文件"))
-                : (T("去过两次以上或手输过的网页，排在书签后面"), false);
-            SettingsUi.SetDescription(historyCard, historyText, historyProblem);
-        }
-
-        _browserRefreshers.Add(Refresh);
-        Refresh();
-    }
-
-    /// <summary>
-    /// 浏览器的图标（mac NSWorkspace.icon(forFile:)）：exe 照系统 App Paths 里登记的找（Edge msedge.exe、Chrome chrome.exe……），
-    /// 在线程池里读注册表、取图标。ponytail：只认 App Paths，没登记的（绿色版）不画图标，要更全再查 StartMenuInternet。
-    /// </summary>
-    private static async Task LoadBrowserIconAsync(Image image, BrowserInfo browser)
-    {
-        var exe = browser.Id switch
-        {
-            "edge" => "msedge.exe",
-            "chrome" => "chrome.exe",
-            "firefox" => "firefox.exe",
-            "brave" => "brave.exe",
-            "vivaldi" => "vivaldi.exe",
-            "opera" => "opera.exe",
-            _ => null,
-        };
-        if (exe is null)
-        {
-            return;
-        }
-
-        var pixels = MonitorLayout.Pixels(16, Math.Max(1.0, PInvoke.GetDpiForSystem() / 96.0));
-        var png = await Task.Run(() =>
-        {
-            try
-            {
-                foreach (var hive in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
-                {
-                    using var key = hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + exe);
-                    if (key?.GetValue(null) is string path && path.Trim('"') is var file && File.Exists(file))
-                    {
-                        return ShellIcons.LoadPngFromIconFile(file, 0, pixels);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warn($"settings.browser-icon {ex.GetType().Name}");
-            }
-
-            return null;
-        });
-        if (png is { Length: > 0 })
-        {
-            image.Source = IconSource(png);
-        }
-    }
-
-    private void RefreshAllBrowserRows()
-    {
-        foreach (var refresh in _browserRefreshers.ToArray())
-        {
-            refresh();
-        }
-    }
-
-    /// <summary>开关下的说明：「已读到 N 条书签」；没读到是问题（橙字）；还没读完写「正在读取…」。</summary>
-    private static (string Text, bool Problem) StatusText(BrowserStatus? status, bool history, string empty, string missing)
-        => status switch
-        {
-            null or { State: BrowserReadState.Reading } => (T("正在读取…"), false),
-            { State: BrowserReadState.Read, Count: > 0 } read => (history ? T("已读到 {0} 条历史", read.Count) : T("已读到 {0} 条书签", read.Count), false),
-            { State: BrowserReadState.Read } => (empty, true),
-            _ => (missing, true),
-        };
-
-    /// <summary>开关变了、进这一页时：浏览器数据该重读就在后台读，读完还停在这一页就原地改各行的条数。</summary>
-    private async Task RefreshBrowsersAsync(Settings settings)
-    {
-        if (await BrowserIndex.RefreshAsync(Browsers.BookmarkIds(settings), Browsers.HistoryIds(settings), force: true) &&
-            _currentPage == "launcher" && !IsClosed)
-        {
-            RefreshAllBrowserRows();
-        }
-    }
-
-    /// <summary>
-    /// 一条搜索 / 快捷链接（mac EngineListRow）：名称 + 种类或橙色的问题、关键词键帽、兜底开关（快捷链接没有）；
-    /// 点一行编辑，右键 编辑… / 上移 / 下移 / 删除（同 mac：行里不放 ↑↓ 按钮，排序靠拖动）。
-    /// </summary>
-    private Border EngineRow(List<KittyTools.Core.SearchEngine> engines, int index, Action persist, Action save)
-    {
-        var engine = engines[index];
-        var problem = WebSearch.Problem(engine, engines);
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-        if (engine.Keyword.Length > 0)
-        {
-            var keyCap = KeyCap.Create(engine.Keyword);
-            keyCap.VerticalAlignment = VerticalAlignment.Center;
-            AutomationProperties.SetName(keyCap, T("关键词 {0}", engine.Keyword));
-            controls.Children.Add(keyCap);
-        }
-
-        // 快捷链接不参与兜底：开关藏起来但留位置，键帽和别的行上下对齐（mac EngineListRow）
-        var fallback = SettingsUi.Toggle(engine.Fallback, isOn =>
-        {
-            engine.Fallback = isOn;
-            save();
-        }, T("「{0}」没有本地结果时兜底", WebSearch.Title(engine)));
-        ToolTipService.SetToolTip(fallback, T("没有本地结果时用它搜索"));
-        if (engine.IsQuicklink)
-        {
-            fallback.Opacity = 0;
-            fallback.IsEnabled = false;
-            fallback.IsHitTestVisible = false;
-            AutomationProperties.SetAccessibilityView(fallback, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        }
-
-        controls.Children.Add(fallback);
-        controls.Children.Add(SettingsUi.Chevron());
-
-        void EditAsync() => OpenDetail("launcher-web", engine.Id);
-
-        async Task RemoveAsync()
-        {
-            // 预置的直接删（「+」里能加回来），自定义的先确认。
-            if (!WebSearch.IsPreset(engine.Id))
-            {
-                var dialog = new ContentDialog
-                {
-                    RequestedTheme = Theme.ElementTheme,
-                    Title = T("删除「{0}」？", WebSearch.Title(engine)),
-                    Content = T("自定义的名称、关键词和网址删掉就找不回来了。"),
-                    PrimaryButtonText = T("删除"),
-                    CloseButtonText = T("取消"),
-                    DefaultButton = ContentDialogButton.Close,
-                    XamlRoot = _content.XamlRoot,
-                };
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary)
-                {
-                    return;
-                }
-            }
-
-            engines.Remove(engine);
-            persist();
-        }
-
-        // 行首 24 的网站图标或种类色块（mac EngineListRow，复查 L939）
-        var card = SettingsUi.Card(
-            WebSearch.Title(engine),
-            problem ?? WebSearch.KindTitle(engine),
-            controls,
-            EditAsync,
-            leading: EngineTile(engine, 24),
-            problem: problem is not null);
-        // 没填名称时「未命名」用次要字色（mac EngineListRow）
-        if (engine.Name.Trim().Length == 0 && card.Child is Grid cells &&
-            cells.Children.OfType<StackPanel>().FirstOrDefault()?.Children.FirstOrDefault() is TextBlock heading)
-        {
-            heading.Foreground = Theme.SecondaryText();
-        }
-
-        AutomationProperties.SetHelpText(card, T("点一下或按 Enter 编辑；拖动或 Alt + 上下箭头排序；Delete 删除；右键有上移、下移和删除"));
-
-        var menu = new MenuFlyout();
-        void Add(string text, bool enabled, Action action, bool danger = false)
-            => SettingsUi.AddRowAction(menu, card, text, enabled, action, danger);
-
-        Add(T("编辑…"), true, EditAsync);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        Add(T("上移"), index > 0, () =>
-        {
-            (engines[index - 1], engines[index]) = (engines[index], engines[index - 1]);
-            persist();
-        });
-        Add(T("下移"), index < engines.Count - 1, () =>
-        {
-            (engines[index + 1], engines[index]) = (engines[index], engines[index + 1]);
-            persist();
-        });
-        menu.Items.Add(new MenuFlyoutSeparator());
-        Add(WebSearch.IsPreset(engine.Id) ? T("删除") : T("删除…"), true, () => _ = RemoveAsync(), danger: true);
-        card.ContextFlyout = menu;
-        return card;
-    }
-
-    /// <summary>
-    /// 一条搜索 / 快捷链接的图标（mac SearchEngineDetail.tile）：网址的网站图标（本机浏览器的图标库、剪贴板链接预览取到的，不联网，同启动器的 SiteIcons），
-    /// 没有就是种类色块——搜索是网页搜索色的放大镜，文件夹路径是通用灰的文件夹，网址快捷链接是网址青的链接。
-    /// </summary>
-    private static FrameworkElement EngineTile(KittyTools.Core.SearchEngine engine, double size)
-    {
-        var target = engine.UrlTemplate.Trim();
-        var fallback = !engine.IsQuicklink ? KindTile.Create("search", Glyphs.Search, size)
-            : WebSearch.IsPathLink(target) ? KindTile.Create("general", Glyphs.Folder, size)
-            : KindTile.Create("url", Glyphs.Link, size);
-        if (LauncherText.Host(target.Replace("{query}", "q", StringComparison.Ordinal)) is not { } host)
-        {
-            return fallback;
-        }
-
-        var slot = new Grid { Width = size, Height = size };
-        slot.Children.Add(fallback);
-        void Show()
-        {
-            if (SiteIcons.Peek(host, out _) is { Length: > 0 } bytes)
-            {
-                slot.Children.Clear();
-                slot.Children.Add(new Image { Width = size, Height = size, Stretch = Stretch.Uniform, Source = IconSource(bytes) });
-            }
-        }
-
-        Show();
-        // 还没查过本机浏览器的图标库：后台查，查到了换上
-        SiteIcons.Load([host], Show);
-        return slot;
-    }
-
-    /// <summary>
-    /// 一条网页搜索 / 快捷链接的详情页（PLAN-v23 E1，mac SearchEngineDetail）：页头 40 网站图标 / 种类色块 + 名称（空着写「未命名」）+ 状态
-    /// （有问题橙字，没问题是种类）；一组 名称、关键词、网址、「没有本地结果时用它兜底」（只有搜索有），页脚按种类换 ｜ 删除（自定义的先确认）。
-    /// 改了就存；名称空着时存的留原来的。
-    /// </summary>
-    private void BuildEngineDetail(KittyTools.Core.SearchEngine engine)
-    {
-        var draft = Copy(engine);
-        var ready = false;
-        var lastName = engine.Name;
-        var shownName = WebSearch.DisplayName(engine);
-        var icon = new ContentControl { Content = EngineTile(engine, 40), IsTabStop = false };
-        var iconKey = EngineTileKey(engine);
-        var (rename, hint) = AddDetailHeader(T("网页搜索与快捷链接"), WebSearch.Title(engine), icon);
-        // 名称框：没改过名字的预设显示翻好的（D6：存的是中文，只翻显示），不动它就照存的留着（mac name(of:)）
-        var name = new TextBox { Text = shownName, PlaceholderText = T("如 GitHub"), Width = 280 };
-        var keyword = new TextBox { Text = draft.Keyword, PlaceholderText = T("可不填"), Width = 280 };
-        var url = new TextBox { Text = draft.UrlTemplate, PlaceholderText = "https://example.com/search?q={query}", Width = 280 };
-        AutomationProperties.SetName(name, T("名称"));
-        AutomationProperties.SetName(keyword, T("关键词"));
-        AutomationProperties.SetName(url, T("网址"));
-        _content.Children.Add(SettingsUi.Card(T("名称"), string.Empty, name));
-        _content.Children.Add(SettingsUi.Card(T("关键词"), string.Empty, keyword));
-        _content.Children.Add(SettingsUi.Card(T("网址"), string.Empty, url));
-        var fallback = SettingsUi.Toggle(draft.Fallback, _ => { }, T("没有本地结果时用它兜底"));
-        var fallbackRow = SettingsUi.Card(T("没有本地结果时用它兜底"), string.Empty, fallback, info: T("启动器里搜不到本地的东西时，用这个网站搜你打的字。"));
-        _content.Children.Add(fallbackRow);
-        var footnote = (TextBlock)SettingsUi.Footnote(string.Empty);
-        _content.Children.Add(footnote);
-        fallback.Toggled += (_, _) =>
-        {
-            draft.Fallback = fallback.IsOn;
-            Validate();
-        };
-        AddDetailDelete(T("删除"), !WebSearch.IsPreset(engine.Id), T("删除「{0}」？", WebSearch.Title(engine)), T("自定义的名称、关键词和网址删掉就找不回来了。"), () =>
-        {
-            var settings = SettingsService.Current;
-            settings.LauncherSearchEngines = (settings.LauncherSearchEngines ?? WebSearch.Defaults()).Where(item => item.Id != engine.Id).Select(Copy).ToList();
-            _shownEngines = settings.LauncherSearchEngines;
-            SaveOwn();
-            BuildPage("launcher");
-        });
-
-        void Validate()
-        {
-            draft.Name = name.Text == shownName ? engine.Name : name.Text;
-            draft.Keyword = keyword.Text.Trim();
-            draft.UrlTemplate = url.Text.Trim();
-            // 改了就存（E1）：名称空着时存的留原来的；别的问题照存、页头橙字（mac 同样不拦）
-            var saving = Copy(draft);
-            if (draft.Name.Trim().Length > 0)
-            {
-                lastName = draft.Name.Trim();
-            }
-
-            saving.Name = lastName;
-            var list = SettingsService.Current.LauncherSearchEngines ?? WebSearch.Defaults();
-            var others = list.Select(item => item.Id == engine.Id ? draft : item).ToList();
-            var problem = WebSearch.Problem(draft, others);
-            rename(WebSearch.Title(draft));
-            hint.Text = problem ?? WebSearch.KindTitle(draft);
-            hint.Foreground = problem is null ? Theme.SecondaryText() : Theme.Caution();
-            // 只有搜索有兜底；页脚按种类换（mac SearchEngineDetail）
-            fallbackRow.Visibility = draft.IsQuicklink ? Visibility.Collapsed : Visibility.Visible;
-            footnote.Text = draft.IsQuicklink
-                ? T("网址里没有 {query}：快捷链接，搜名字或关键词直接打开这个网址（也可以填 C:\\ 这类文件夹路径）。")
-                : T("网址里有 {query}：搜索，输入「关键词 空格 内容」时内容替换进 {query}。");
-            if (EngineTileKey(draft) != iconKey)
-            {
-                iconKey = EngineTileKey(draft);
-                icon.Content = EngineTile(draft, 40);
-            }
-
-            if (!ready)
-            {
-                return;
-            }
-
-            SaveDetailSoon(() =>
-            {
-                var settings = SettingsService.Current;
-                var current = (settings.LauncherSearchEngines ?? WebSearch.Defaults()).Select(Copy).ToList();
-                var index = current.FindIndex(item => item.Id == saving.Id);
-                if (index < 0)
-                {
-                    return;
-                }
-
-                current[index] = saving;
-                settings.LauncherSearchEngines = current;
-                _shownEngines = current;
-                SaveOwn();
-            });
-        }
-
-        name.TextChanged += (_, _) => Validate();
-        keyword.TextChanged += (_, _) => Validate();
-        url.TextChanged += (_, _) => Validate();
-        Validate();
-        ready = true;
-    }
-
-    /// <summary>详情页页头的图标画的是什么（网站的主机 / 种类）：变了才换一个（打字时不每个字重建）。</summary>
-    private static string EngineTileKey(KittyTools.Core.SearchEngine engine)
-    {
-        var target = engine.UrlTemplate.Trim();
-        return LauncherText.Host(target.Replace("{query}", "q", StringComparison.Ordinal)) is { } host ? "site:" + host
-            : !engine.IsQuicklink ? "search" : WebSearch.IsPathLink(target) ? "path" : "link";
-    }
-
-    /// <summary>
-    /// 用哪个麦克风（PLAN-v11 F12，mac X18；PLAN-v43 R226 起录屏、录音共用，mac 第七轮体检 N8；PLAN-v44 同 mac 44d44fe1 摆在录屏、录音两节下面、「保存到」后面）：
-    /// 先只有「跟随系统」（和选过、现在没连着的那个），设备列出来再补上；选了存 WASAPI 的端点 Id。
-    /// </summary>
-    private void AddMicrophoneDeviceRow()
-    {
-        var saved = SettingsService.Current.RecordMicrophoneDevice;
-        var ids = new List<string?> { null };
-        var names = new List<string> { T("跟随系统输入") };
-        if (!string.IsNullOrEmpty(saved))
-        {
-            ids.Add(saved);
-            names.Add(T("选过的麦克风（没接着）"));
-        }
-
-        var combo = SettingsUi.Combo(names.ToArray(), ids.Count - 1, _ => { }, T("录屏和录音用的麦克风"));
-        var filling = true;
-        combo.SelectionChanged += (_, _) =>
-        {
-            if (filling || combo.SelectedIndex < 0 || combo.SelectedIndex >= ids.Count)
-            {
-                return;
-            }
-
-            SettingsService.Current.RecordMicrophoneDevice = ids[combo.SelectedIndex];
-            SettingsService.Save();
-        };
-        _content.Children.Add(Anchor("record.microphoneDevice", SettingsUi.Card(T("录哪个麦克风"), T("录屏和录音共用"), combo,
-            info: T("选的那个没接着时，这次用系统默认的输入，开录时会提示一句。录音时控制条上写着用的是哪一个。"))));
-        _ = FillAsync();
-
-        // 插拔麦克风时列表马上跟上（PLAN-v26 V3，同 mac 0.10.3）：这一页开着的时候看着录音设备，换页、关窗就停。
-        // 事件在后台线程来、插一个设备会连来几下：回界面线程、攒 300 ms 再重列一次。
-        var queue = DispatcherQueue;
-        var refill = queue.CreateTimer();
-        refill.Interval = TimeSpan.FromMilliseconds(300);
-        refill.IsRepeating = false;
-        void Refill(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args) => _ = FillAsync();
-        refill.Tick += Refill;
-        var watcher = AudioDevices.Watch(() => queue.TryEnqueue(() =>
-        {
-            refill.Stop();
-            refill.Start();
-        }));
-        _pageStops.Add(() =>
-        {
-            refill.Stop();
-            refill.Tick -= Refill;
-            AudioDevices.StopWatching(watcher);
-        });
-
-        async Task FillAsync()
-        {
-            filling = true;
-            saved = SettingsService.Current.RecordMicrophoneDevice;
-            var devices = await AudioDevices.MicrophonesAsync();
-            ids.RemoveRange(1, ids.Count - 1);
-            names.RemoveRange(1, names.Count - 1);
-            foreach (var (id, name) in devices)
-            {
-                ids.Add(id);
-                names.Add(name);
-            }
-
-            if (!string.IsNullOrEmpty(saved) && !AudioEndpoints.IsPresent(saved, devices.Select(device => device.Id)))
-            {
-                ids.Add(saved);
-                names.Add(T("选过的麦克风（没接着）"));
-            }
-
-            combo.Items.Clear();
-            foreach (var name in names)
-            {
-                combo.Items.Add(name);
-            }
-
-            combo.SelectedIndex = Math.Max(0, ids.FindIndex(id => string.Equals(id, saved, StringComparison.OrdinalIgnoreCase)));
-            filling = false;
-        }
-    }
-
-    /// <summary>截图、录屏时隐藏桌面图标（PLAN-v11 F6）：截图页和录制页各一行，改的是同一个设置。</summary>
-    private Border AddHideDesktopIconsToggle(string id)
-        => Anchor(id, AddToggle(T("截图、录屏时隐藏桌面图标"), string.Empty,
-            SettingsService.Current.CaptureHideDesktopIcons,
-            value =>
-            {
-                SettingsService.Current.CaptureHideDesktopIcons = value;
-                SettingsService.Save();
-            }, T("截的那一下、录的整段藏起桌面上的图标，完了自己显示回来；桌面本身照常。截图的「框选与截取」和录制的「高级」里是同一个开关。")));
-
-    /// <summary>
-    /// 设置 › 截图（PLAN-v53，照 mac ScreenshotTab 0.12.0 的四组）：快捷键 ›、截完图放哪 ｜ 拷贝与保存（截图拷贝为、快速保存到、快门声）｜
-    /// 框选与截取 ›、截图历史 › ｜ 按键（速查表和改键一行两个入口）｜ 高级…。框的时候看到什么、截下来的图长什么样在「框选与截取」里，
-    /// 一年改一次的在「高级…」里（存出去的文件、计时、识字与钉图）。
-    /// </summary>
     private void BuildScreenshot()
     {
         switch (_subpage)
@@ -4156,7 +2551,7 @@ internal sealed partial class SettingsWindow : Window
 
         static string PlacementNote(string placement) => placement switch
         {
-            "none" => T("只在右下角闪一下，照样进历史"),
+            "none" => T("不显示缩略图，无飞入动画，照样进历史"),
             "clothesline" => T("挂到屏幕顶上的绳子上，最多 8 张"),
             _ => T("角落留一张缩略图"),
         };
@@ -4995,9 +3390,7 @@ internal sealed partial class SettingsWindow : Window
     {
         var sections = new List<(string Title, List<string> Actions)>
         {
-            // 片段（PLAN-v29 C1）跟剪贴板挨着；三个都开着时节名照旧
-            // 粘贴下一条（PLAN-v40 R201）紧跟剪贴板
-            (T("剪贴板与启动器"), new List<string> { HotKeyActions.Clipboard, HotKeyActions.PasteNext, HotKeyActions.Snippets, HotKeyActions.Launcher }),
+            (T("剪贴板"), new List<string> { HotKeyActions.Clipboard, HotKeyActions.PasteNext }),
             (T("翻译"), new List<string>
             {
                 HotKeyActions.SelectionTranslate, HotKeyActions.InputTranslate, HotKeyActions.TranslateReplace,
@@ -5009,23 +3402,6 @@ internal sealed partial class SettingsWindow : Window
                 HotKeyActions.Audio, HotKeyActions.RecordPause, HotKeyActions.PinClipboard, HotKeyActions.ShotHistory,
                 HotKeyActions.Clothesline,
             }),
-            // 便签（PLAN-v13）：三项同名同序（同 mac 那一节、托盘、速查表）。
-            (T("便签"), new List<string>
-            {
-                HotKeyActions.NoteCapture, HotKeyActions.NoteNew, HotKeyActions.NoteAll, HotKeyActions.NoteDeck,
-                HotKeyActions.NoteFromSelection,
-            }),
-            // 提醒、状态屏各一节（同 mac，原来掉进兜底、追加在截图与录制最后，REVIEW R90）
-            (T("提醒"), new List<string> { HotKeyActions.ReminderNew }),
-            (T("状态屏"), new List<string> { HotKeyActions.StatusScreen }),
-            // 窗口切换器、窗口布局（插件，PLAN-v55）：添加了才出
-            (T("窗口切换器"), new List<string> { HotKeyActions.WindowSwitcher, HotKeyActions.WindowSwitcherApp }),
-            // 保持唤醒（插件，PLAN-v20 K1）：添加了才出（Features.IsOnFor）
-            (T("保持唤醒"), new List<string> { HotKeyActions.KeepAwake }),
-            // App 快捷键（插件，PLAN-v32）：添加了才出
-            (T("App 快捷键"), new List<string> { HotKeyActions.AppShortcuts }),
-            (T("窗口布局"), WindowLayoutActions.Ids.ToList()),
-            // 主界面（PLAN-v10 §5）：不归哪个功能、一直在（同 mac 那一节）。
             (T("主界面"), new List<string> { HotKeyActions.Home }),
         };
         var known = sections.SelectMany(section => section.Actions).ToHashSet();
@@ -5152,13 +3528,10 @@ internal sealed partial class SettingsWindow : Window
         // 鼠标键发送的快捷键（PLAN-v56）
         (string Name, string Shortcut)? mouse = IsMouse(action) ? MouseKeys(action) : null;
         var shot = IsShot(action) ? ShotKeys.Find(ShotId(action)) : null;
-        var command = IsCommand(action) ? LauncherCommandKeys.Rows.FirstOrDefault(row => row.Id == CommandId(action)) : null;
-        var name = mouse?.Name ?? (shot is null ? null : T(shot.Title)) ?? (command is null ? null : CommandTitle(command)) ?? SettingsDefaults.RowTitleShown(action);
+        var name = mouse?.Name ?? (shot is null ? null : T(shot.Title)) ?? SettingsDefaults.RowTitleShown(action);
         var shortcut = mouse?.Shortcut ?? (shot is not null
             ? ShotKeys.Current(shot.Id, SettingsService.Current.ScreenshotKeys)?.Display ?? "未设置"
-            : command is not null
-                ? CommandHotKey(command.Id) ?? "未设置"
-                : HotKeyManager.FormatFor(action));
+            : HotKeyManager.FormatFor(action));
         var recording = _recordingAction == action;
         // ⓧ：录着时 = 取消录制，有键时 = 清除，都不是时不出（PLAN-v23 H6，mac 录制框右边那颗）
         if (_hotKeyClears.TryGetValue(action, out var clear))
@@ -5277,13 +3650,6 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>那一行下面的橙字：录制时的提示、这个组合不能用；null = 回到注册失败的原因（没有就收起）。</summary>
     private void SetHotKeyMessage(string action, string? message)
     {
-        // 命令那一行的橙字另写在行下面（PLAN-v18 L3，.LauncherCommands.cs）
-        if (IsCommand(action))
-        {
-            SetCommandMessage(action, message);
-            return;
-        }
-
         if (!_hotKeyCards.TryGetValue(action, out var card))
         {
             return;
@@ -5355,7 +3721,7 @@ internal sealed partial class SettingsWindow : Window
         if (HotKeyRules.IsModifierKey(key))
         {
             // 全局动作还能连按两下 Ctrl / Alt / Shift（PLAN-v18 L9，松开时在 OnRecordKeyUp 里认）
-            if (!IsShot(action) && !IsCommand(action))
+            if (!IsShot(action))
             {
                 FeedRecordTaps(action);
             }
@@ -5372,13 +3738,6 @@ internal sealed partial class SettingsWindow : Window
         if (IsShot(action))
         {
             RecordShotKey(action, key, modifiers);
-            return;
-        }
-
-        // 启动器命令的快捷键（PLAN-v18 L3）：规矩同全局，另外查和全局、别的命令重复
-        if (IsCommand(action))
-        {
-            RecordCommandKey(action, key, modifiers);
             return;
         }
 
@@ -5422,17 +3781,7 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>启动器各条命令此刻的键（这台电脑上没有那一条的不算：没有那一行、清不掉，会一直挡着，同 mac knowsCommand）。</summary>
-    private static IEnumerable<CommandKeyOwner> CommandOwners()
-    {
-        var rows = LauncherCommandKeys.Rows.ToDictionary(row => row.Id, CommandTitle); // 撞键的橙字里显示，按界面语言
-        foreach (var (id, text) in SettingsService.Current.LauncherCommandHotKeys ?? new Dictionary<string, string>())
-        {
-            if (rows.TryGetValue(id, out var title) && HotKeyRules.TryParse(text, out var virtualKey, out var modifiers))
-            {
-                yield return new CommandKeyOwner(id, title, virtualKey, modifiers);
-            }
-        }
-    }
+    private static IEnumerable<CommandKeyOwner> CommandOwners() => Array.Empty<CommandKeyOwner>();
 
     /// <summary>录制框里认连按两下（同一份 Core 状态机，按下 / 松开修饰键各喂一次）。</summary>
     private readonly ModifierTaps _recordTaps = new();
@@ -5442,7 +3791,7 @@ internal sealed partial class SettingsWindow : Window
         if (_recordingAction is { } action && HotKeyRules.IsModifierKey((uint)e.Key))
         {
             e.Handled = true;
-            if (!IsShot(action) && !IsCommand(action) && !IsMouse(action))
+            if (!IsShot(action) && !IsMouse(action))
             {
                 FeedRecordTaps(action);
             }
@@ -5482,12 +3831,6 @@ internal sealed partial class SettingsWindow : Window
         if (IsMouse(action))
         {
             StoreMouseKeys(action, MouseTarget.Unrecorded);
-            return;
-        }
-
-        if (IsCommand(action))
-        {
-            ClearCommandKey(action);
             return;
         }
 
@@ -5534,27 +3877,6 @@ internal sealed partial class SettingsWindow : Window
     private static bool IsDown(VirtualKey key)
         => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
-    /// <summary>关于页那一行更新状态（原地换，不重画整页）。</summary>
-    private Border? _updateRow;
-
-    /// <summary>那一行画的是哪种状态：换了一种才淡入（mac .animation(value: updater.state)），录制开始 / 结束这类原样重画的不闪。</summary>
-    private (bool Updating, UpdateService.CheckState State, string? Available, string? Offered) _updateRowState;
-
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _updateTicker;
-
-    /// <summary>下载中那一行的进度条和文字：计时器原地改它们，不重建整行（重建会让进度条动画每半秒从头来）。</summary>
-    private ProgressBar? _updateBar;
-
-    private TextBlock? _updateProgressText;
-
-    /// <summary>那一行的「取消」：下完了在装的那一两秒不能停，收起来。</summary>
-    private HyperlinkButton? _updateCancel;
-
-    /// <summary>
-    /// 设置 › 关于（照 mac AboutTab 的品牌页，没有页头）：128 的 App 图标 + 字标 + 强调色版本胶囊 + 更新状态一行 +「自动检查更新」+
-    /// 「打开发布页」，下面是更新日志时间线（当前版本强调色圆点）。在这里点的检查结果、更新进度写在页上（同 mac）。
-    /// 没有 mac 的「未来计划」（PLAN-v9 G4 定了不做，MAC-DIFF.md）。
-    /// </summary>
     private void BuildAbout()
     {
         var version = typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "0.1.0";
@@ -5575,99 +3897,21 @@ internal sealed partial class SettingsWindow : Window
         {
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(10, 4, 10, 4),
-            // 跟着强调色（mac Style.brand 12% 底 + brandInk 字）
             Background = new SolidColorBrush(Color.FromArgb(31, Theme.AccentColor.R, Theme.AccentColor.G, Theme.AccentColor.B)),
             HorizontalAlignment = HorizontalAlignment.Center,
             Child = new TextBlock
             {
-                // 测试版带着构建号（PLAN-v58；更新日志那条时间线照旧按三段的版本号认「这一版」）
-                Text = T("版本 {0}", UpdateService.CurrentVersion()),
+                Text = T("版本 {0}", version),
                 FontSize = 12,
                 FontWeight = Microsoft.UI.Text.FontWeights.Medium,
                 Foreground = new SolidColorBrush(Theme.AccentTextColor),
                 IsTextSelectionEnabled = true,
             },
         });
-        _updateRow = new Border { HorizontalAlignment = HorizontalAlignment.Center, MinHeight = 24, Child = UpdateRow() };  // mac AboutTab 定高 24
-        // 更新那一行（连摘要、原因）和三个勾选框一组，中间隔 8（mac updateRow）
-        var updates = new StackPanel { Spacing = 8, Children = { _updateRow } };
-        hero.Children.Add(updates);
-        var autoCheck = new CheckBox
-        {
-            Content = T("自动检查更新"),
-            IsChecked = SettingsService.Current.AutoCheckUpdates,
-            Foreground = Theme.SecondaryText(),
-        };
-        // PLAN-v11 F7（mac X11）：有新版本时在后台下好，点「退出」时装上；照 mac 不跟着「自动检查」变灰（手动查到的也照它下）
-        var installOnQuit = new CheckBox
-        {
-            Content = T("在后台下载新版本，退出时安装"),
-            IsChecked = SettingsService.Current.UpdateInstallOnQuit,
-            Foreground = Theme.SecondaryText(),
-        };
-        installOnQuit.Click += (_, _) =>
-        {
-            SettingsService.Current.UpdateInstallOnQuit = installOnQuit.IsChecked == true;
-            SettingsService.Save();
-            if (installOnQuit.IsChecked == true)
-            {
-                _ = AutoUpdater.PrepareInBackgroundAsync();
-            }
-            else
-            {
-                AutoUpdater.StopPreparing();
-                RefreshUpdateRow();
-            }
-        };
-        autoCheck.Click += (_, _) =>
-        {
-            SettingsService.Current.AutoCheckUpdates = autoCheck.IsChecked == true;
-            SettingsService.Save();
-        };
-        // 三个勾选框一列左对齐、整列居中（mac AboutTab）
-        var checksColumn = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        updates.Children.Add(checksColumn);
-        checksColumn.Children.Add(Anchor("about.autoCheck", autoCheck));
-        checksColumn.Children.Add(Anchor("about.installOnQuit", installOnQuit));
-        // 抢先体验 = 测试版频道（PLAN-v58，mac 4c62bfb9）：也收测试版。拨了之后的收起、重查在 UpdateService.EarlyAccessChanged
-        // （ShellRuntime 存设置后看到它变了才调，同步、导入改的也走那里）。副标题同 mac：标题下面一行小一档、淡一档的字
-        var earlyLabel = new StackPanel();
-        earlyLabel.Children.Add(new TextBlock { Text = T("抢先体验") });
-        earlyLabel.Children.Add(new TextBlock
-        {
-            Text = T("先收到测试版，一天可能有好几版"),
-            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-            Foreground = Theme.TertiaryText(),
-        });
-        var earlyAccess = new CheckBox
-        {
-            Content = earlyLabel,
-            IsChecked = SettingsService.Current.UpdateEarlyAccess,
-            Foreground = Theme.SecondaryText(),
-        };
-        AutomationProperties.SetName(earlyAccess, T("抢先体验"));
-        AutomationProperties.SetHelpText(earlyAccess, T("先收到测试版，一天可能有好几版"));
-        earlyAccess.Click += (_, _) =>
-        {
-            SettingsService.Current.UpdateEarlyAccess = earlyAccess.IsChecked == true;
-            SettingsService.Save();
-        };
-        checksColumn.Children.Add(Anchor("about.earlyAccess", earlyAccess));
         var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, HorizontalAlignment = HorizontalAlignment.Center };
-        var releases = new HyperlinkButton { Content = T("打开发布页") };
-        releases.Click += (_, _) => UpdateService.OpenReleasesPage();
-        links.Children.Add(releases);
-        // PLAN-v9 G4：重看欢迎引导（从第一屏开始，「登录时自动打开」跟着现在的状态）。
         var welcome = new HyperlinkButton { Content = T("重看欢迎引导") };
         welcome.Click += (_, _) => _ = ShowOnboardingAsync(firstRun: false);
         links.Children.Add(welcome);
-        // PLAN-v11 F10（mac X14）：新建问题的页面，预填环境信息（PLAN-v29 G7：版本、系统、语言、开着的功能和插件），不带用户数据。
-        // PLAN-v58：先把诊断包导到桌面，再开新建问题的页面（mac 4329292c 日志方案 D2）
-        var feedback = new HyperlinkButton { Content = T("反馈问题") };
-        ToolTipService.SetToolTip(feedback, T("把诊断包导出到桌面，再在 GitHub 上新建一个问题"));
-        feedback.Click += (_, _) => _ = Diagnostics.ExportAsync(exported => LauncherOpeners.Start(FeedbackInfo.IssueUrl(exported)));
-        links.Children.Add(feedback);
-        // PLAN-v29 G7（mac e772f475 产品体检 P3）：打不开 GitHub、没有账号的，拷下来贴到哪里都行；同 mac 记进剪贴板历史
         var copyEnvironment = new HyperlinkButton { Content = T("拷贝环境信息") };
         ToolTipService.SetToolTip(copyEnvironment, T("版本、芯片、系统、语言和开着的功能"));
         copyEnvironment.Click += (_, _) =>
@@ -5686,7 +3930,6 @@ internal sealed partial class SettingsWindow : Window
         hero.Children.Add(links);
         hero.Children.Add(LogLinks());
 
-        // 顶上一层奶油色淡下去的底（PLAN-v44 照 mac：Style.brandCream 渐到透明；原来是品牌粉淡下去）。
         var cream = dark ? Color.FromArgb(255, 42, 29, 34) : Color.FromArgb(255, 255, 245, 240);
         var wash = new LinearGradientBrush
         {
@@ -5697,50 +3940,6 @@ internal sealed partial class SettingsWindow : Window
         wash.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0, cream.R, cream.G, cream.B), Offset = 1 });
         _content.Children.Add(new Border { CornerRadius = new CornerRadius(8), Background = wash, Child = hero });
         _content.Children.Add(ChangelogBlock(version));
-
-        // 素材出处（mac emojiCredit）：MIT 许可要求随包带着许可全文，点「许可」用记事本打开随包那份。
-        var credit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 12, 0, 0) };
-        credit.Children.Add(new TextBlock
-        {
-            Text = T("状态屏的动画表情来自 Microsoft Fluent Emoji（MIT 许可）"),
-            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-            Foreground = Theme.SecondaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        var license = new HyperlinkButton { Content = T("许可全文"), Padding = new Thickness(4, 0, 4, 0) };
-        license.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "StatusEmoji", "LICENSE.txt"));
-        credit.Children.Add(license);
-        _content.Children.Add(credit);
-
-        // 便签参考了 Noty（MIT，同 mac AboutTab.noteCredit，REVIEW R95）：同一个写法，点「许可」用记事本打开随包那份
-        var noteCredit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        noteCredit.Children.Add(new TextBlock
-        {
-            Text = T("便签的交互参考了 Noty（MIT 许可）"),
-            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-            Foreground = Theme.SecondaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        var noteLicense = new HyperlinkButton { Content = T("许可全文"), Padding = new Thickness(4, 0, 4, 0) };
-        AutomationProperties.SetName(noteLicense, T("便签参考的 Noty 的许可全文"));
-        noteLicense.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "notes-LICENSE.txt"));
-        noteCredit.Children.Add(noteLicense);
-        _content.Children.Add(noteCredit);
-
-        // 窗口布局的公式改写自 Rectangle（MIT，PLAN-v55，同 mac AboutTab）：同一个写法
-        var layoutCredit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        layoutCredit.Children.Add(new TextBlock
-        {
-            Text = T("窗口布局的位置算法改写自 Rectangle（MIT 许可）"),
-            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-            Foreground = Theme.SecondaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        var layoutLicense = new HyperlinkButton { Content = T("许可全文"), Padding = new Thickness(4, 0, 4, 0) };
-        AutomationProperties.SetName(layoutLicense, T("窗口布局改写自的 Rectangle 的许可全文"));
-        layoutLicense.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "rectangle-LICENSE.txt"));
-        layoutCredit.Children.Add(layoutLicense);
-        _content.Children.Add(layoutCredit);
     }
 
     /// <summary>
@@ -5818,250 +4017,6 @@ internal sealed partial class SettingsWindow : Window
         return holder;
     }
 
-    /// <summary>
-    /// 版本胶囊下面那一行（mac updateRow）：强调色只给现在该点的「更新并重新打开」，其余是文字链接。画的是全 App 那一份状态
-    /// （UpdateService.State、AutoUpdater）：托盘点的、定时查的也算，变了 UpdateService.Changed 叫这里重画。
-    /// </summary>
-    private FrameworkElement UpdateRow()
-    {
-        _updateRowState = (AutoUpdater.IsBusy, UpdateService.State, UpdateService.AvailableVersion, UpdateService.OfferedVersion);
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        TextBlock Text(string text, Brush? brush = null) => new()
-        {
-            Text = text,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = brush ?? Theme.SecondaryText(),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxWidth = 420,
-        };
-        HyperlinkButton Link(string text, Action click)
-        {
-            var link = new HyperlinkButton { Content = text, Padding = new Thickness(2, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center };
-            link.Click += (_, _) => click();
-            return link;
-        }
-
-        // 结果写在页上，不弹提示（同 mac 关于页）
-        static void Check() => _ = UpdateService.CheckAsync(userInitiated: false, fromPage: true);
-
-        _updateBar = null;
-        _updateProgressText = null;
-        _updateCancel = null;
-        if (AutoUpdater.IsBusy)
-        {
-            _updateBar = new ProgressBar { Width = 140, Maximum = 100, VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(_updateBar, T("更新进度"));
-            _updateProgressText = Text("");
-            // 等宽数字：百分比一跳一跳时后面的字不跟着晃（mac monospacedDigit）
-            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(_updateProgressText, FontNumeralAlignment.Tabular);
-            _updateCancel = Link(T("取消"), AutoUpdater.Cancel);
-            UpdateProgressInPlace();
-            row.Children.Add(_updateBar);
-            row.Children.Add(_updateProgressText);
-            row.Children.Add(_updateCancel);
-            StartUpdateTicker();
-        }
-        else if (UpdateService.State == UpdateService.CheckState.Checking)
-        {
-            row.Children.Add(new ProgressRing { Width = 16, Height = 16, IsActive = true, VerticalAlignment = VerticalAlignment.Center });
-            row.Children.Add(Text(T("正在检查更新…")));
-        }
-        else if (UpdateService.AvailableVersion is { } available &&
-                 available == SettingsService.Current.UpdateSkippedVersion)
-        {
-            // 跳过了这一版（mac X11）：别处都不提了，这里写着、能取消跳过；没有更新按钮
-            row.Children.Add(Text(T("已跳过新版本 {0}", available)));
-            row.Children.Add(Link(T("取消跳过"), UpdateService.UnskipAvailable));
-            row.Children.Add(Link(T("更新内容"), UpdateService.OpenAvailable));
-        }
-        else if (UpdateService.AvailableVersion is { } version)
-        {
-            // 后台已经下好（PLAN-v11 F7）写「新版本 x 已下载好」，按钮照 mac 都是「更新并重新打开」（下好的不再下，直接装上重开）。
-            // 原地换不了（装在 Program Files 这种写不进的地方，mac obstacle）：只给「到发布页下载」，原因写在下面一行
-            var ready = AutoUpdater.Ready?.Found.Name == version;
-            var obstacle = AutoUpdater.Obstacle;
-            var blocked = obstacle is null && AutoUpdater.Blocked;
-            row.Children.Add(Text(ready ? T("新版本 {0} 已下载好", version) : T("有新版本 {0}", version), Theme.PrimaryText()));
-            var install = new Button
-            {
-                Content = obstacle is null ? T("更新并重新打开") : T("到发布页下载"),
-                Style = Theme.Style("AccentButtonStyle"),
-                IsEnabled = !blocked,
-            };
-            install.Click += (_, _) =>
-            {
-                if (obstacle is null)
-                {
-                    _ = AutoUpdater.StartAsync(fromPage: true);
-                }
-                else
-                {
-                    UpdateService.OpenAvailable();
-                }
-            };
-            row.Children.Add(install);
-            if (blocked)
-            {
-                row.Children.Add(Text(T("录制结束后再更新")));
-            }
-            else if (obstacle is null)
-            {
-                row.Children.Add(Link(T("更新内容"), UpdateService.OpenAvailable));
-            }
-
-            row.Children.Add(Link(T("跳过这个版本"), UpdateService.SkipAvailable));
-            // 下面另起几行（mac AboutTab 的顺序）：先是这一版改了什么（PLAN-v45 R243：清单里有摘要时，最多两行，放不下时悬停看全句），
-            // 再是原地换不了的原因（次要色）、或者上次没装上的原因（红字），多行写全
-            var notes = UpdateService.AvailableNotes;
-            var reason = obstacle ?? AutoUpdater.LastFailure;
-            if (reason is not null || notes is not null)
-            {
-                var lines = new StackPanel { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
-                lines.Children.Add(row);
-                if (notes is not null)
-                {
-                    var summary = new TextBlock
-                    {
-                        Text = notes,
-                        TextWrapping = TextWrapping.Wrap,
-                        MaxLines = 2,
-                        TextTrimming = TextTrimming.CharacterEllipsis,
-                        TextAlignment = TextAlignment.Center,
-                        MaxWidth = 520,
-                        Foreground = Theme.SecondaryText(),
-                        FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-                    };
-                    ToolTipService.SetToolTip(summary, notes);
-                    lines.Children.Add(summary);
-                }
-
-                if (reason is not null)
-                {
-                    lines.Children.Add(new TextBlock
-                    {
-                        Text = reason,
-                        Foreground = obstacle is null ? Theme.Critical() : Theme.SecondaryText(),
-                        TextWrapping = TextWrapping.Wrap,
-                        TextAlignment = TextAlignment.Center,
-                        MaxWidth = 420,
-                    });
-                }
-
-                return lines;
-            }
-        }
-        else if (UpdateService.State == UpdateService.CheckState.UpToDate)
-        {
-            row.Children.Add(new FontIcon
-            {
-                Glyph = Glyphs.CheckCircle, FontSize = 14, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center,
-            });
-            row.Children.Add(Text(T("已是最新版本")));
-            row.Children.Add(Link(T("再查一次"), Check));
-        }
-        else if (UpdateService.State == UpdateService.CheckState.Failed)
-        {
-            // 话长（限流那句）就折行写全，悬停也看得到；两边留出页边（只给这一种，别的状态那一行不挤）
-            row.Margin = new Thickness(28, 0, 28, 0);
-            var failure = Text(T("检查更新失败：{0}", UpdateService.LastCheckError), Theme.Critical());
-            failure.TextWrapping = TextWrapping.Wrap;
-            failure.TextTrimming = TextTrimming.None;
-            failure.TextAlignment = TextAlignment.Center;
-            ToolTipService.SetToolTip(failure, failure.Text);
-            row.Children.Add(failure);
-            row.Children.Add(Link(T("重试"), Check));
-        }
-        else
-        {
-            row.Children.Add(Link(T("检查更新"), Check));
-        }
-
-        return row;
-    }
-
-    private void RefreshUpdateRow()
-    {
-        if (IsClosed || _currentPage != "about" || _updateRow is null)
-        {
-            return;
-        }
-
-        var before = _updateRowState;
-        var row = UpdateRow();
-        _updateRow.Child = row;
-        if (_updateRowState != before && !Motion.Reduced)
-        {
-            Motion.FadeIn(row, 0.18);
-        }
-    }
-
-    /// <summary>正在下载更新时每半秒换一次那一行的百分比；离开关于页、下载完就停。</summary>
-    private void StartUpdateTicker()
-    {
-        if (_updateTicker is not null)
-        {
-            return;
-        }
-
-        _updateTicker = DispatcherQueue.CreateTimer();
-        _updateTicker.Interval = TimeSpan.FromMilliseconds(500);
-        _updateTicker.IsRepeating = true;
-        _updateTicker.Tick += (_, _) =>
-        {
-            if (_currentPage != "about" || !AutoUpdater.IsBusy)
-            {
-                _updateTicker?.Stop();
-                _updateTicker = null;
-                RefreshUpdateRow();
-                return;
-            }
-
-            if (_updateBar is null)
-            {
-                RefreshUpdateRow();
-                return;
-            }
-
-            UpdateProgressInPlace();
-        };
-        _updateTicker.Start();
-    }
-
-    /// <summary>
-    /// 知道总大小就按百分比走（确定进度条）；还不知道才用来回走的那种。
-    /// 只在状态变了时改属性：IsIndeterminate 反复置同一个值也会让动画重来。
-    /// </summary>
-    private void UpdateProgressInPlace()
-    {
-        if (_updateBar is null || _updateProgressText is null)
-        {
-            return;
-        }
-
-        var percent = AutoUpdater.ProgressPercent;
-        var indeterminate = percent < 0;
-        if (_updateBar.IsIndeterminate != indeterminate)
-        {
-            _updateBar.IsIndeterminate = indeterminate;
-        }
-
-        if (!indeterminate && _updateBar.Value != percent)
-        {
-            _updateBar.Value = percent;
-        }
-
-        _updateProgressText.Text = AutoUpdater.ProgressText;
-        if (_updateCancel is not null)
-        {
-            _updateCancel.Visibility = percent < 100 ? Visibility.Visible : Visibility.Collapsed;
-        }
-    }
-
-    /// <summary>
-    /// 更新日志时间线（mac ReleaseView）：左边竖线 + 圆点（当前版本强调色），右边一行标题（版本号、「当前版本」、日期、展开三角，整行能点）。
-    /// PLAN-v16 G1（mac 02e74ee1）：只展开当前版本（changelog 里没有当前版本号就展开最新那条），别的折叠成一行——摘要截成一行夹在版本号和
-    /// 日期中间，条目不排，点开才排；再点收起。读屏念「已展开 / 已折叠」。减弱动态效果时只换不淡。
-    /// </summary>
     private static UIElement ChangelogBlock(string currentVersion)
     {
         try
@@ -6360,8 +4315,6 @@ internal sealed partial class SettingsWindow : Window
 
         StartMenuShortcut.Remove();
         Autostart.Set(false);
-        // 资源管理器右键（PLAN-v33）：菜单一起删；公开网址的登记也删（PLAN-v45）
-        ExplorerMenuHost.Remove();
         PublicLinks.Remove();
         var deleted = Credentials.DeleteAll();
         var removeData = result == ContentDialogResult.Secondary;
@@ -6454,12 +4407,10 @@ internal sealed partial class SettingsWindow : Window
     internal static string HotKeyGlyph(string action) => action switch
         {
             HotKeyActions.Clipboard => FeatureIcons.Clipboard,
-            HotKeyActions.Launcher => FeatureIcons.Launcher,
             HotKeyActions.SelectionTranslate => FeatureIcons.TranslateSelection,
             HotKeyActions.InputTranslate => FeatureIcons.TranslateInput,
             HotKeyActions.ScreenshotTranslate => FeatureIcons.TranslateScreenshot,
             HotKeyActions.ScreenshotLast => FeatureIcons.ScreenshotLast,
-            // 共用的那套功能图标里没有计时、暂停、侧栏（mac 同，用 SF 的 timer、pause.circle、sidebar.right）
             HotKeyActions.DelayedScreenshot => Glyphs.Clock,
             HotKeyActions.Ocr => FeatureIcons.ScreenshotText,
             HotKeyActions.Record => FeatureIcons.Record,
@@ -6470,22 +4421,7 @@ internal sealed partial class SettingsWindow : Window
             HotKeyActions.RecordPause => Glyphs.Pause,
             HotKeyActions.PinClipboard => FeatureIcons.Pin,
             HotKeyActions.Home => FeatureIcons.Home,
-            HotKeyActions.StatusScreen => FeatureIcons.StatusScreen,
-            HotKeyActions.ReminderNew => FeatureIcons.Reminders,
-            HotKeyActions.NoteCapture => FeatureIcons.NotesCapture,
-            HotKeyActions.NoteNew => FeatureIcons.NotesNew,
-            HotKeyActions.NoteAll => FeatureIcons.Notes,
-            HotKeyActions.NoteDeck => Glyphs.DockRight,
-            HotKeyActions.KeepAwake => FeatureIcons.KeepAwake,
-            HotKeyActions.AppShortcuts => FeatureIcons.AppShortcuts,
-            HotKeyActions.Snippets => FeatureIcons.Snippets,
-            HotKeyActions.NoteFromSelection => Glyphs.NoteFromSelection,
-            // 共用的那套功能图标里没有队列（mac 同，用 SF 的 list.number）
             HotKeyActions.PasteNext => Glyphs.Queue,
-            // 窗口切换器用程序坞预览那个图标（mac 的「切换窗口」就是它），只看当前程序的是一叠窗口；窗口布局每个动作自己画（PLAN-v55）
-            HotKeyActions.WindowSwitcher => FeatureIcons.DockPreview,
-            HotKeyActions.WindowSwitcherApp => Glyphs.WindowStack,
-            _ when WindowLayoutActions.Contains(action) => WindowLayoutGlyphs.For(action),
             _ => FeatureIcons.Screenshot,
         };
 
@@ -6540,70 +4476,6 @@ internal sealed partial class SettingsWindow : Window
         _scroll.ChangeView(null, _scroll.ScrollableHeight, null, disableAnimation: true);
     }
 
-    /// <summary>
-    /// UI 截图自检（PLAN-v16 E1 / E2）：弹状态或提醒的编辑框（不等它关；图标是一个系统表情，提醒的提示音是这台没有的文件、催促是自定义的 7 分钟），
-    /// 滚到底用 ScrollDialogForProbe，关它用 CloseDialogsForProbe。
-    /// </summary>
-    internal void OpenEditorForProbe(bool reminder)
-    {
-        if (reminder)
-        {
-            var draft = Reminders.Examples()[0].Copy();
-            draft.Symbol = "🍵";
-            draft.Sound = Reminder.SoundChime;
-            draft.Chime = Reminders.ChimeFilePrefix + "下课铃.mp3";
-            draft.NagMinutes = 7;
-            // 详情页（PLAN-v23 E1）：先放进这个测试档的列表，再推进它
-            var settings = SettingsService.Current;
-            var list = Reminders.Load(settings.Reminders);
-            settings.Reminders = list.Any(item => item.Id == draft.Id) ? Reminders.Updating(list, draft) : Reminders.Adding(draft, list);
-            SaveOwn();
-            OpenDetail("reminders", draft.Id);
-        }
-        else
-        {
-            var draft = StatusPresets.BuiltIn()[2].Copy();
-            draft.Symbol = "🍵";
-            var settings = SettingsService.Current;
-            var list = StatusScreenHost.Presets;
-            settings.StatusScreenPresets = list.Any(item => item.Id == draft.Id) ? StatusPresets.Updating(list, draft) : StatusPresets.Adding(draft, list);
-            SaveOwn();
-            OpenDetail("statusScreen", draft.Id);
-        }
-    }
-
-    /// <summary>UI 截图自检：开着的编辑框（详情页）里滚到底。</summary>
-    internal void ScrollDialogForProbe()
-    {
-        _scroll.UpdateLayout();
-        _scroll.ChangeView(null, _scroll.ScrollableHeight, null, disableAnimation: true);
-        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(_content.XamlRoot))
-        {
-            if (popup.Child is ContentDialog { Content: ScrollViewer scroll })
-            {
-                scroll.UpdateLayout();
-                scroll.ChangeView(null, scroll.ScrollableHeight, null, disableAnimation: true);
-            }
-        }
-    }
-
-    internal void CloseDialogsForProbe()
-    {
-        if (_detail is not null)
-        {
-            CloseDetail();
-        }
-
-        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(_content.XamlRoot))
-        {
-            if (popup.Child is ContentDialog dialog)
-            {
-                dialog.Hide();
-            }
-        }
-    }
-
-    /// <summary>启动器的「快捷键速查表」：设置窗排好版之后弹（ContentDialog 要 XamlRoot）。</summary>
     public void ShowShortcutsSheet()
     {
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
@@ -6824,83 +4696,6 @@ internal sealed partial class SettingsWindow : Window
         => AddCard(SettingsUi.Card(title, subtitle, SettingsUi.Toggle(value, changed, title), info: info));
 
     /// <summary>设置 › 启动器「文件搜索」两行的说明（PLAN-v25 第 2、3 批）：索引的状态、找没找到正在运行的 Everything。线程池里读，回来再填。</summary>
-    private static async Task FillFileSearchStatusAsync(Border indexCard, Border everythingCard)
-    {
-        SearchIndexStatus.Forget();
-        var (status, version) = await Task.Run(() => (SearchIndexStatus.Get(), EverythingSearch.RunningVersion()));
-        var (text, problem) = FileSearchHints.Status(status);
-        SettingsUi.SetDescription(indexCard, text, problem);
-        SettingsUi.SetDescription(everythingCard, version is null ? T("没找到正在运行的 Everything：用 Windows 搜索") : T("找到了 Everything {0}", version));
-    }
-
-    /// <summary>
-    /// 剪贴板、启动器的「面板位置」、翻译的「浮窗位置」（mac PanelPositionRow，设置焕新 A5：三张缩略图，屏幕上方 / 跟随鼠标 / 上次位置，
-    /// 值 top / mouse / last，认不出的按屏幕上方）：左边那句随选项换；下次打开面板时生效。
-    /// </summary>
-    private Border AddPanelPositionRow(string title, string current, Action<string> store, string? info = null)
-    {
-        var positions = new[] { "top", "mouse", "last" };
-        var captions = new[] { T("每次都在屏幕上方正中"), T("出现在指针旁边"), T("拖到哪，下次还在哪") };
-        return AddCard(Thumbnails.Row(title, index => captions[index],
-            info ?? T("屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。"),
-            new[] { T("屏幕上方"), T("跟随鼠标"), T("上次位置") },
-            index => Thumbnails.PanelPosition(positions[index]),
-            Math.Max(0, Array.IndexOf(positions, current)),
-            index =>
-            {
-                store(positions[index]);
-                SettingsService.Save();
-            }));
-    }
-
-    /// <summary>
-    /// 「面板大小」一行（PLAN-v14 V12，mac W3）：右边「恢复默认大小」——宽写回默认、行数和最高多高清成 null，没拖过时是灰的。
-    /// 下次呼出生效（开着的那块不跟着动）。
-    /// </summary>
-    private Border AddPanelSizeCard(Func<bool> customized, Action reset, string? subtitle = null, string? info = null)
-    {
-        // 参数默认值只能是常量：没传时在这里取当前语言的字（PLAN-v37 §3）
-        subtitle ??= T("拖面板的边改大小");
-        info ??= T("拖左右两边改宽度，拖下边改最多显示几行。");
-        var button = new Button { Content = T("恢复默认大小"), IsEnabled = customized() };
-        AutomationProperties.SetName(button, T("恢复默认大小"));
-        button.Click += (_, _) =>
-        {
-            reset();
-            SettingsService.Save();
-            button.IsEnabled = false;
-        };
-        return AddCard(SettingsUi.Card(T("面板大小"), subtitle, button, info: info));
-    }
-
-    private Border AddCombo(
-        string title, string subtitle, string[] items, int selected, Action<int> changed, string? info = null)
-        => AddCard(SettingsUi.Card(title, subtitle, SettingsUi.Combo(items, selected, changed, title), info: info));
-
-    /// <summary>右边一组分段按钮（mac .segmented 的那几项，2–3 个短选项）。</summary>
-    private Border AddSegmented(
-        string title, string subtitle, string[] items, int selected, Action<int> changed, string? info = null)
-        => AddCard(SettingsUi.Card(title, subtitle, SettingsUi.Segmented(items, selected, changed, title), info: info));
-
-    /// <summary>右边一行横排单选（mac radios，3–5 个选项）。</summary>
-    private Border AddRadios(
-        string title, string subtitle, string[] items, int selected, Action<int> changed, string? info = null)
-        => AddCard(SettingsUi.Card(title, subtitle, SettingsUi.Radios(items, selected, changed, title), info: info));
-
-    private Border AddCard(Border card)
-    {
-        _content.Children.Add(card);
-        return card;
-    }
-
-    /// <summary>把 PNG 字节变成一个 ImageSource（应用图标用）。</summary>
-    private static ImageSource IconSource(byte[] bytes)
-    {
-        var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
-        _ = SetImageAsync(image, bytes);
-        return image;
-    }
-
     private static async Task SetImageAsync(Microsoft.UI.Xaml.Media.Imaging.BitmapImage image, byte[] bytes)
     {
         try

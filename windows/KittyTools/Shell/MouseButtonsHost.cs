@@ -70,13 +70,6 @@ internal static unsafe partial class MouseButtonsHost
             CheckGame();
         }
 
-        // 设了自己的脚本、脚本还没读过（启动器还没打开过）：在后台读，不然按了找不到它（同主界面的命令格子）
-        if (!ScriptLibrary.IsLoaded &&
-            active.Values.Any(target => target.Kind == MouseTargetKind.Command && target.Id.StartsWith("script:", StringComparison.Ordinal)))
-        {
-            ScriptLibrary.Refresh();
-        }
-
         _state = new State(active, SettingsService.Current.HotKeyBlockedApps.ToArray(), Actions);
         Set(MouseHook.Want(MouseHook.Needs.Buttons, true) ? HookStatus.Running : HookStatus.Failed);
     }
@@ -84,11 +77,10 @@ internal static unsafe partial class MouseButtonsHost
     /// <summary>热键停了 / 恢复了（HotKeyManager.SyncListeners）：停着时鼠标键整个放过去。</summary>
     public static void SetPaused(bool paused) => _paused = paused;
 
-    /// <summary>这个目标此刻用得上：动作的功能开着，命令的启动器开着（脚本命令要等读完才列得出来，真按的时候 Run 自己再看）。</summary>
     private static bool IsOn(MouseTarget target) => target.Kind switch
     {
         MouseTargetKind.Action => Features.IsOnFor(target.Id),
-        MouseTargetKind.Command => Features.IsOn(Feature.Launcher),
+        MouseTargetKind.Command => false,
         _ => true,
     };
 
@@ -159,7 +151,7 @@ internal static unsafe partial class MouseButtonsHost
     /// <summary>吞下的那一下：投过来这一会儿里停了、改了、进了状态屏就不做（已经吞了，只能丢掉）。</summary>
     private static void Fired(MouseButton button, MouseTarget target, bool front)
     {
-        if (_paused || StatusScreenHost.Active || _state is not { } state || !state.Active.TryGetValue(button, out var current) || current != target)
+        if (_paused || _state is not { } state || !state.Active.TryGetValue(button, out var current) || current != target)
         {
             return;
         }
@@ -200,11 +192,6 @@ internal static unsafe partial class MouseButtonsHost
         {
             case MouseTargetKind.Action:
                 ShellRuntime.Instance?.RunAction(target.Id);
-                break;
-            case MouseTargetKind.Command:
-                // 同命令的快捷键（ShellRuntime 接 HotKeys.CommandPressed 那一处）：切换器开着先收
-                WindowSwitcherHost.Close();
-                LauncherCommandKeys.Run(target.Id);
                 break;
             case MouseTargetKind.System:
                 // 没有组合的只有「打开系统的截图工具」：Windows 11 是应用商店那个的别名，Windows 10 在 System32

@@ -1233,13 +1233,6 @@ internal sealed partial class PinWindow : Window
                 Add(menu, T("翻译「{0}」", excerpt), () => TranslateHost.ShowRecognized(selected));
             }
 
-            if (Features.IsOn(Feature.Launcher) &&
-                WebSearch.Primary(SettingsService.Current.LauncherSearchEngines ?? WebSearch.Defaults()) is { } engine)
-            {
-                Add(menu, T("用 {0} 搜索", WebSearch.Title(engine)),
-                    () => LauncherOpeners.Start(WebSearch.OpenUrl(WebSearch.Url(engine, selected))));
-            }
-
             // 查询：Windows 查的是翻译浮窗的查词（mac 是系统词典）
             if (Features.IsOn(Feature.Translate) && WordLookup.IsWord(selected))
             {

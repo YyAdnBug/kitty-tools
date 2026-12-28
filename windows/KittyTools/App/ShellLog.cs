@@ -21,16 +21,6 @@ internal static class ShellLog
         new("DailyBackup", s => SettingValue.Of(s.DailyBackup)),
         new("ClipboardWinV", s => SettingValue.Of(s.ClipboardWinV)),
         new("ExternalNotices", s => SettingValue.Of(s.ExternalNotices)),
-        new("SyncEnabled", s => SettingValue.Of(s.SyncEnabled)),
-        new("SyncNotes", s => SettingValue.Of(s.SyncNotes)),
-        new("SyncClips", s => SettingValue.Of(s.SyncClips)),
-        new("SyncVocabulary", s => SettingValue.Of(s.SyncVocabulary)),
-        new("SyncEngines", s => SettingValue.Of(s.SyncEngines)),
-        new("SyncServices", s => SettingValue.Of(s.SyncServices)),
-        new("SyncStatuses", s => SettingValue.Of(s.SyncStatuses)),
-        new("SyncReminders", s => SettingValue.Of(s.SyncReminders)),
-        new("SyncSettings", s => s.SyncSettings is { } on ? SettingValue.Of(on) : null),
-        new("SyncLauncher", s => s.SyncLauncher is { } on ? SettingValue.Of(on) : null),
         new("RecordKeys", s => SettingValue.Of(s.RecordKeys)),
         new("RecordMicrophone", s => SettingValue.Of(s.RecordMicrophone)),
         new("RecordMicrophoneDevice", s => SettingValue.Of(s.RecordMicrophoneDevice ?? string.Empty)),
@@ -38,26 +28,10 @@ internal static class ShellLog
         new("ScreenshotCornerRadius", s => SettingValue.Of(s.ScreenshotCornerRadius)),
         new("ShotUploadAuto", s => SettingValue.Of(s.ShotUploadAuto)),
         new("ShotUploadService", s => SettingValue.Of(s.ShotUploadService ?? string.Empty)),
-        new("LauncherUseEverything", s => SettingValue.Of(s.LauncherUseEverything)),
-        // 是路径：只记加了几个
-        new("LauncherFileFolders", s => SettingValue.Of(s.LauncherFileFolders?.Count ?? 0)),
-        new("NotesDeckDisplay", s => SettingValue.Of(s.NotesDeckDisplay)),
-        new("KeepAwakeSchedule", s => SettingValue.Of(s.KeepAwakeSchedule ?? string.Empty)),
-        new("KeepAwakeApps", s => SettingValue.Of(s.KeepAwakeApps)),
         new("MouseButtonBindings", s => SettingValue.Of(s.MouseButtonBindings)),
-        new("SmoothScrollReverseVertical", s => SettingValue.Of(s.SmoothScrollReverseVertical)),
-        new("SmoothScrollReverseHorizontal", s => SettingValue.Of(s.SmoothScrollReverseHorizontal)),
-        new("SmoothScrollEdgeLeft", s => SettingValue.Of(s.SmoothScrollEdgeLeft)),
-        new("SmoothScrollEdgeRight", s => SettingValue.Of(s.SmoothScrollEdgeRight)),
-        new("SmoothScrollEdgeTop", s => SettingValue.Of(s.SmoothScrollEdgeTop)),
-        new("SmoothScrollEdgeBottom", s => SettingValue.Of(s.SmoothScrollEdgeBottom)),
     };
 
-    /// <summary>记哪些设置：同步表里的全部，加上 Local。</summary>
-    private static readonly Tracked[] All = SettingsSyncFields.WindowsKeys
-        .Select(key => new Tracked(SettingLog.Name(key), settings => SettingsSyncFields.Read(settings, key)))
-        .Concat(Local)
-        .ToArray();
+    private static readonly Tracked[] All = Local;
 
     private static readonly Dictionary<string, SettingValue?> Defaults = Snapshot(FreshSettings());
 

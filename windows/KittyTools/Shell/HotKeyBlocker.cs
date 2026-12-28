@@ -182,7 +182,7 @@ internal static partial class HotKeyBlocker
         var text = new System.Text.StringBuilder();
         var ok = true;
         var manager = ShellRuntime.Instance!.HotKeys;
-        var probed = new[] { HotKeyActions.Clipboard, HotKeyActions.Launcher, HotKeyActions.Screenshot, HotKeyActions.Ocr };
+        var probed = new[] { HotKeyActions.Clipboard, HotKeyActions.SelectionTranslate, HotKeyActions.Screenshot, HotKeyActions.Ocr };
         void Check(string step, params string[] expected)
         {
             var registered = probed.Where(manager.IsRegistered).ToArray();
@@ -197,23 +197,23 @@ internal static partial class HotKeyBlocker
             settings.HotKeyBlockFullscreen = false;
             settings.HotKeyBlockedApps = new List<string> { "probe-all.exe", "probe-some.exe|clipboard,screenshot" };
             SettingsDefaults.SetBinding(settings, HotKeyActions.Clipboard, new HotKeyBinding(0x7C, HotKeyModifiers.Control | HotKeyModifiers.Alt | HotKeyModifiers.Shift));
-            SettingsDefaults.SetBinding(settings, HotKeyActions.Launcher, new HotKeyBinding(0x11, HotKeyModifiers.None));
+            SettingsDefaults.SetBinding(settings, HotKeyActions.SelectionTranslate, new HotKeyBinding(0x11, HotKeyModifiers.None));
             SettingsDefaults.SetBinding(settings, HotKeyActions.Screenshot, new HotKeyBinding(0x7D, HotKeyModifiers.Control | HotKeyModifiers.Alt | HotKeyModifiers.Shift));
             SettingsDefaults.SetBinding(settings, HotKeyActions.Ocr, new HotKeyBinding(0x7E, HotKeyModifiers.Control | HotKeyModifiers.Alt | HotKeyModifiers.Shift));
             _frontExe = "other.exe";
             manager.Apply(null);
             manager.RegisterAll(settings);
             Check("名单外", probed);
-            text.Append($"连按两下 Ctrl 的监听：{(manager.IsRegistered(HotKeyActions.Launcher) ? "开着" : "没开")}\n");
+            text.Append($"连按两下 Ctrl 的监听：{(manager.IsRegistered(HotKeyActions.SelectionTranslate) ? "开着" : "没开")}\n");
             _frontExe = "probe-all.exe";
             Refresh();
             Check("全部停用");
             _frontExe = "PROBE-SOME.EXE";
             Refresh();
-            Check("只停剪贴板和截图", HotKeyActions.Launcher, HotKeyActions.Ocr);
+            Check("只停剪贴板和截图", HotKeyActions.SelectionTranslate, HotKeyActions.Ocr);
             // 前台换成我们自己：沿用上一个外部前台的规则（L10 ①）
             Changed(HiddenWindow.Hwnd);
-            Check("前台是我们自己", HotKeyActions.Launcher, HotKeyActions.Ocr);
+            Check("前台是我们自己", HotKeyActions.SelectionTranslate, HotKeyActions.Ocr);
             // 截图停着期间前台变了：只记规则，注册回来时按那时的前台（H4）
             manager.UnregisterAll();
             _frontExe = "probe-all.exe";

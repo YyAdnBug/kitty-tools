@@ -265,9 +265,8 @@ internal sealed partial class TranslateWindow : Window
         };
         _copySource = IconButton(new FontIcon { Glyph = Glyphs.Copy, FontSize = 13 }, T("复制原文"));
         _copySource.Click += (_, _) => CopySource();
-        // 记成便签（PLAN-v29 N1，mac 原文那一排）：把原文记成一条新便签；跟着便签的开关（RefreshSourceArea）
         _noteSource = IconButton(new FontIcon { Glyph = Glyphs.NoteFromSelection, FontSize = 13 }, T("记成便签"));
-        _noteSource.Click += (_, _) => NotesHost.RecordAsNote(_coordinator.SourceText);
+        _noteSource.Visibility = Visibility.Collapsed;
         _clearSource = IconButton(new FontIcon { Glyph = Glyphs.ClearInput, FontSize = 13 }, T("清空"));
         _clearSource.Click += (_, _) =>
         {
@@ -1195,7 +1194,7 @@ internal sealed partial class TranslateWindow : Window
 
         var hasSource = _coordinator.SourceText.Length > 0;
         _speakSource.IsEnabled = _copySource.IsEnabled = _noteSource.IsEnabled = _clearSource.IsEnabled = hasSource;
-        _noteSource.Visibility = Features.IsOn(Feature.Notes) ? Visibility.Visible : Visibility.Collapsed;
+        _noteSource.Visibility = Visibility.Collapsed;
         var voiced = Speech.HasVoice(_coordinator.SourceLanguage?.Code());
         _speakSource.IsEnabled = hasSource && voiced;
         ToolTipService.SetToolTip(_speakSource, voiced ? T("朗读原文") : Speech.NoVoiceHint(_coordinator.SourceLanguage));

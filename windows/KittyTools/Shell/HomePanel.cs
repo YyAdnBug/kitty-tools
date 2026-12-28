@@ -116,12 +116,9 @@ internal sealed partial class HomePanel : Window
             RequestedTheme = Theme.ElementTheme,
         };
         _keys.KeyDown += OnKeyDown;
-        _keys.CharacterReceived += OnCharacterReceived;
         RecordingHost.Changed += OnRecordingChanged;
         AudioHost.Changed += OnRecordingChanged;
         PinHost.Changed += OnRecordingChanged;
-        KeepAwakeHost.Changed += OnRecordingChanged;
-        // 粘贴队列开始 / 停了：剪贴板那一节末尾「停止粘贴队列」那一格跟着出现 / 收起（PLAN-v40 C7）
         PasteQueueHost.Changed += OnRecordingChanged;
         AutomationProperties.SetName(_keys, T("主界面"));
         Content = _keys;
@@ -290,9 +287,8 @@ internal sealed partial class HomePanel : Window
         return taskbar;
     }
 
-    /// <summary>此刻该多高（DIP）：展开着是那一页的高，不然是格子那一块的。</summary>
     private double PanelHeight()
-        => _detail is { } kind ? HomeDetail.Height(kind, DetailRowCount) : HomeLayout.Height(_sections, _offCount, _emptied, _tileHeight);
+        => HomeLayout.Height(_sections, _offCount, _emptied, _tileHeight);
 
     /// <summary>
     /// 开着时格子多了少了、展开 / 收回：照同样的贴法改高，不回弹的弹簧（变高 0.18 s、变矮 0.14 s，mac panelTaller / panelShorter，同 OverlayWindow）；
@@ -365,8 +361,6 @@ internal sealed partial class HomePanel : Window
         {
             _visible = false;
             _hiddenAt = Environment.TickCount64;
-            // 展开着的端口 / IP 那一页：停掉刷新，下次打开是格子（mac 面板收起时 closeDetail）
-            StopDetail();
             _heightTimer.Stop();
             AppWindow.Hide();
             // 换面换到一半就收起的：垫在底下的那一面拿掉，下次打开不带着它
@@ -435,13 +429,6 @@ internal sealed partial class HomePanel : Window
         _content.Children.Clear();
         _tileViews.Clear();
         _hoverFills.Clear();
-        // 展开着端口 / IP 那一页（录屏开始停止、钉图变了也会走到这里重排）：画那一页，不画格子
-        if (_detail is { } kind)
-        {
-            _highlight = null;
-            RenderDetail(kind);
-            return;
-        }
 
         var grid = new StackPanel
         {
@@ -785,53 +772,10 @@ internal sealed partial class HomePanel : Window
         };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        if (UpdateService.OfferedVersion is { } available && !AutoUpdater.IsBusy)
-        {
-            // 下载符号 + 强调色字；原地换不了的（装在写不进去的地方）改成去发布页、悬停写原因（mac UpdateBarHint）
-            var obstacle = AutoUpdater.Obstacle;
-            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            content.Children.Add(new FontIcon { Glyph = Glyphs.Download, FontSize = 12 });
-            content.Children.Add(new TextBlock
-            {
-                Text = obstacle is null ? T("更新到 {0}", available) : T("到发布页下载 {0}", available),
-                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
-            });
-            var update = new HyperlinkButton
-            {
-                Content = content,
-                Padding = new Thickness(0),
-                VerticalAlignment = VerticalAlignment.Center,
-                IsTabStop = false,
-            };
-            AutomationProperties.SetName(update, obstacle is null ? T("更新到 {0}", available) : T("到发布页下载 {0}", available));
-            ToolTipService.SetToolTip(update, obstacle ?? T("有新版本：下载并安装 {0}，装好自动重新打开", available));
-            update.Click += (_, _) =>
-            {
-                HideSelf(restoreForeground: false);
-                if (obstacle is null)
-                {
-                    _ = AutoUpdater.StartAsync();
-                }
-                else
-                {
-                    UpdateService.OpenAvailable();
-                }
-            };
-            bar.Children.Add(update);
-        }
-
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        // 同步停了、该让人知道了（PLAN-v26 I4，同 mac 0.10.1 U1）：「设置」挂一个小橙点，好了自己收；不然设置里有新的（只在那里才有入口的）
-        // 挂强调色小圆点（mac barButton 的 isNew）
-        var attention = Syncer.Instance?.Status.NeedsAttention == true;
-        var spoken = attention ? T("{0}，{1}", T("设置"), T("同步停了")) : T("设置");
-        var settings = BarButton(T("设置"), "Ctrl+,", _settingsIsNew ? T("{0}，{1}", spoken, Core.WhatsNew.Spoken) : spoken,
+        var settings = BarButton(T("设置"), "Ctrl+,", _settingsIsNew ? T("{0}，{1}", T("设置"), Core.WhatsNew.Spoken) : T("设置"),
             () => ShellRuntime.Instance?.ShowSettings(welcome: false),
-            attention ? AttentionDot() : _settingsIsNew ? NewMark.Dot() : null);
-        if (attention)
-        {
-            ToolTipService.SetToolTip(settings, T("同步停了：到 设置 › 通用 › 同步 里看为什么"));
-        }
+            _settingsIsNew ? NewMark.Dot() : null);
 
         actions.Children.Add(settings);
         actions.Children.Add(BarButton(T("退出"), "Ctrl+Q", T("退出 Kitty Tools"), Quit));
@@ -992,13 +936,6 @@ internal sealed partial class HomePanel : Window
             return;
         }
 
-        // 端口 / IP 那一页：↑↓ 选行、Enter 拷贝、Delete 结束、Esc / ← 回到格子；别的键不管（不转去启动器）
-        if (_detail is not null)
-        {
-            e.Handled = DetailKey(e);
-            return;
-        }
-
         HomeMove? move = e.Key switch
         {
             VirtualKey.Left => HomeMove.Left,
@@ -1037,73 +974,6 @@ internal sealed partial class HomePanel : Window
         }
     }
 
-    /// <summary>
-    /// 主界面里直接打字（PLAN-v11 F8，mac X12：以前按字母键什么都不发生）：可打印字符 → 收起、把前台还回去，
-    /// 再打开启动器、这一下键交给它（之后接着在启动器里打）。空格留给「执行」；启动器关着时响一声（mac NSSound.beep）。
-    /// </summary>
-    private void OnCharacterReceived(UIElement sender, CharacterReceivedRoutedEventArgs e)
-    {
-        var character = e.Character;
-        if (_detail is not null || char.IsControl(character) || char.IsWhiteSpace(character) || IsDown(VirtualKey.Control) ||
-            IsDown(VirtualKey.Menu))
-        {
-            return;
-        }
-
-        e.Handled = true;
-        if (!Features.IsOn(Feature.Launcher))
-        {
-            SystemSound.Beep();
-            return;
-        }
-
-        // 大写字母、按着 Shift 打的符号输入法也是直接上屏：不用再按一遍（到那时 Shift 多半已经松开，按出来的不是这个字）
-        var scanCode = char.IsAscii(character) && !char.IsUpper(character) && !IsDown(VirtualKey.Shift) && !e.KeyStatus.IsExtendedKey
-            ? e.KeyStatus.ScanCode
-            : 0;
-        Log.Info("home.type-to-launcher");
-        HideSelf(restoreForeground: true);
-        OverlayHost.Show(OverlayKind.Launcher);
-        // 排在启动器自己拿焦点的那一下后面
-        DispatcherQueue.TryEnqueue(() => TypeIntoLauncher(scanCode, character));
-    }
-
-    /// <summary>
-    /// 刚才那一下键在启动器的搜索框里再按一遍，换掉框里原有的字：主界面收到的字母没经过输入法，直接填进去的话开着拼音打「weixin」，w 落成英文、
-    /// 后面的才进组字（mac 把按键事件原样交给输入框）。只在搜索框真的拿着焦点、浮层是前台时发，不然会打进别的程序；等不到就直接填这个字。
-    /// </summary>
-    private static async void TypeIntoLauncher(uint scanCode, char character)
-    {
-        for (var until = Environment.TickCount64 + 500; scanCode != 0 && Environment.TickCount64 < until; await Task.Delay(10))
-        {
-            if (OverlayHost.VisibleLauncher is not { } launcher)
-            {
-                return;
-            }
-
-            if (Pointer(Foreground.Get()) == OverlayHost.HandleForProbe && launcher.XamlRoot is { } root &&
-                FocusManager.GetFocusedElement(root) is TextBox search)
-            {
-                search.SelectAll();
-                if (Keyboard.SendScanCode(scanCode))
-                {
-                    return;
-                }
-
-                break;
-            }
-        }
-
-        if (OverlayHost.VisibleLauncher is not null)
-        {
-            OverlayHost.SetLauncherQuery(character.ToString());
-        }
-    }
-
-    /// <summary>
-    /// 点了 / 按了第 index 格：先收起、还前台，再做（要拍屏幕、要读那扇窗口的再等一下，ShellRuntime.Settled）。端口、IP 两格原地展开、不收；
-    /// 放上来的别的命令同按它的快捷键（LauncherCommandKeys.Run：不用输东西的直接做，要参数 / 确认的打开启动器填好）。
-    /// </summary>
     private void Run(int index)
     {
         if (index < 0 || index >= _tiles.Count)
@@ -1112,24 +982,8 @@ internal sealed partial class HomePanel : Window
         }
 
         var tile = _tiles[index];
-        // 放上来的命令：编号是命令表的（builtin: / system: / script:），和动作名不会撞
-        var command = HomeLayout.PinnedCommands(SettingsService.Current.HomeCommands).Contains(tile.Id);
-        if (command && HomeDetail.KindOf(tile.Id) is { } kind)
-        {
-            OpenDetail(kind);
-            return;
-        }
-
         var runtime = ShellRuntime.Instance;
         HideSelf(restoreForeground: true);
-        if (command)
-        {
-            // 日志里不写脚本的路径（AGENTS 红线）
-            Log.Info($"home.run-command {(tile.Id.StartsWith("script:", StringComparison.Ordinal) ? "script" : tile.Id)}");
-            LauncherCommandKeys.Run(tile.Id);
-            return;
-        }
-
         Log.Info($"home.run {tile.Id}");
         switch (tile.Id)
         {

@@ -26,7 +26,6 @@ namespace KittyTools;
 internal enum OverlayKind
 {
     Clipboard,
-    Launcher,
 }
 
 internal sealed unsafe class OverlayWindow : Window
@@ -39,7 +38,6 @@ internal sealed unsafe class OverlayWindow : Window
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _heightTimer;
 
     private ClipboardPanel? _clipboard;
-    private LauncherPanel? _launcher;
     private OverlayKind _kind;
     private HWND _hwnd;
     private HWND _previousForeground;
@@ -126,12 +124,6 @@ internal sealed unsafe class OverlayWindow : Window
 
     public HWND PasteTarget => _previousForeground;
 
-    /// <summary>给启动器带一个查询（调试 / 从剪贴板等入口打开用）。</summary>
-    public void SetLauncherQueryInner(string query) => _launcher?.SetQuery(query);
-
-    /// <summary>自检档的操作脚本用（LauncherProbe）。</summary>
-    internal LauncherPanel? Launcher => _launcher;
-
     internal ClipboardPanel? Clipboard => _clipboard;
 
     /// <summary>Ctrl+P / 底栏图钉：固定后点别处不收起（Esc 照样收）。记进设置，下次呼出照旧固定着。</summary>
@@ -184,7 +176,7 @@ internal sealed unsafe class OverlayWindow : Window
     public void TakeKeyboard()
     {
         var current = Foreground.Get();
-        if (current != default && (!Foreground.IsOurs(current) || NoteEditing.Focused() is not null))
+        if (current != default && !Foreground.IsOurs(current))
         {
             _previousForeground = current;
         }
@@ -234,7 +226,7 @@ internal sealed unsafe class OverlayWindow : Window
         var before = Foreground.Get();
         // 便签的正文拿着焦点（全部便签窗口、那叠里打开的、浮动便签）：粘进那条便签（PLAN-v13 第 8 批，同 mac「从剪贴板 / 启动器粘贴落进便签」；
         // 还前台 + Ctrl+V，正文自己的粘贴接住：纯文本、图片照常）
-        if (before != default && (!Foreground.IsOurs(before) || NoteEditing.Focused() is not null))
+        if (before != default && !Foreground.IsOurs(before))
         {
             _previousForeground = before;
         }
@@ -248,34 +240,15 @@ internal sealed unsafe class OverlayWindow : Window
         // 收起前改高度的弹簧可能还没走完（变高 0.18 s）：停掉它，不然露出来以后被拖回上一次要的高度（PLAN-v41 R214，mac b8668fe0 / 3bc57bae）
         _heightTimer.Stop();
         _host.Children.Clear();
-        if (kind == OverlayKind.Clipboard && ClipboardService.Instance is not null)
+        if (ClipboardService.Instance is null)
         {
-            _clipboard ??= CreateClipboardPanel();
-            _host.Children.Add(_clipboard);
-        }
-        else
-        {
-            _launcher ??= CreateLauncherPanel();
-            _host.Children.Add(_launcher);
+            return;
         }
 
-        // 先把内容填好，再按内容算第一次高度（PLAN-v2 §3.5：高度随内容）。
-        if (kind == OverlayKind.Clipboard && _clipboard is not null)
-        {
-            _clipboard.OnShown();
-            _heightDip = _clipboard.ContentHeightDip;
-        }
-        else if (_launcher is not null)
-        {
-            _launcher.OnShown();
-            _heightDip = _launcher.ContentHeightDip;
-            if (OverlayHost.PendingLauncherQuery is { } pending)
-            {
-                OverlayHost.PendingLauncherQuery = null;
-                _launcher.SetQuery(pending);
-                _heightDip = _launcher.ContentHeightDip;
-            }
-        }
+        _clipboard ??= CreateClipboardPanel();
+        _host.Children.Add(_clipboard);
+        _clipboard.OnShown();
+        _heightDip = _clipboard.ContentHeightDip;
 
         Log.Info($"overlay.content kind={kind} height={_heightDip:F0}");
         _resize.Enabled = !Cards;
@@ -290,7 +263,7 @@ internal sealed unsafe class OverlayWindow : Window
 
         _visible = true;
         FollowForeground();
-        var panel = kind == OverlayKind.Clipboard ? (FrameworkElement)_clipboard! : _launcher!;
+        var panel = (FrameworkElement)_clipboard;
         if (shown)
         {
             Activate();
@@ -317,14 +290,7 @@ internal sealed unsafe class OverlayWindow : Window
             });
         }
 
-        if (kind == OverlayKind.Clipboard)
-        {
-            DispatcherQueue.TryEnqueue(() => _clipboard?.FocusSearch());
-        }
-        else
-        {
-            DispatcherQueue.TryEnqueue(() => _launcher?.FocusSearch());
-        }
+        DispatcherQueue.TryEnqueue(() => _clipboard?.FocusSearch());
 
         Log.Info($"overlay.show kind={kind} height={_heightDip:F0}");
     }
@@ -366,7 +332,6 @@ internal sealed unsafe class OverlayWindow : Window
             _launchSteal = null;
             _foregroundTimer?.Stop();
             _clipboard?.OnHidden();
-            _launcher?.OnHidden();
             AppWindow.Hide();
             // 所有面板都收起两分钟后回收可以重建的缓存（第二版 §4.2）。
             IdleReclaimer.Schedule();
@@ -382,11 +347,9 @@ internal sealed unsafe class OverlayWindow : Window
         }
     }
 
-    /// <summary>预建两块面板（不显示），第一次打开就不用再建 XAML 树。</summary>
     public void PrewarmPanels()
     {
         _clipboard ??= CreateClipboardPanel();
-        _launcher ??= CreateLauncherPanel();
         Log.Info("overlay.prewarmed");
     }
 
@@ -395,11 +358,6 @@ internal sealed unsafe class OverlayWindow : Window
         if (_clipboard is not null)
         {
             AccessibilityAudit.Run(_clipboard, "clipboard");
-        }
-
-        if (_launcher is not null)
-        {
-            AccessibilityAudit.Run(_launcher, "launcher");
         }
     }
 
@@ -417,20 +375,6 @@ internal sealed unsafe class OverlayWindow : Window
         panel.HeightRequested += RequestHeight;
         // 底栏图钉 / Ctrl+P（以前这条事件没人接，点了没反应）。
         panel.PinRequested += TogglePin;
-        return panel;
-    }
-
-    private LauncherPanel CreateLauncherPanel()
-    {
-        var panel = new LauncherPanel();
-        panel.CloseRequested += () => HideOverlay(restoreForeground: true);
-        panel.SettingsRequested += () =>
-        {
-            HideOverlay(restoreForeground: false);
-            // PLAN-v28 X9：落到「空搜索框里列出常用」
-            ShellRuntime.Instance?.ShowSettingsItem("launcher.frequent");
-        };
-        panel.HeightRequested += RequestHeight;
         return panel;
     }
 
@@ -504,12 +448,9 @@ internal sealed unsafe class OverlayWindow : Window
         AppWindow.MoveAndResize(new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
     }
 
-    /// <summary>拖边的范围：宽 560–1200；高是列表 6.5 到 14.5 行（启动器按这次的分组数算）。</summary>
     private PanelSizeLimits SizeLimits()
     {
-        var (min, max) = _kind == OverlayKind.Clipboard
-            ? PanelMetrics.ClipboardHeightRange()
-            : LauncherListLayout.HeightRange(_launcher?.GroupCount ?? 0);
+        var (min, max) = PanelMetrics.ClipboardHeightRange();
         return new PanelSizeLimits(PanelMetrics.MinPanelWidth, PanelMetrics.MaxPanelWidth, min, max);
     }
 
@@ -538,14 +479,7 @@ internal sealed unsafe class OverlayWindow : Window
         if (heightChanged)
         {
             var heightDip = size.Height / _scale;
-            if (clipboard)
-            {
-                settings.ClipboardPanelRows = PanelMetrics.ClipboardRowsFor(heightDip);
-            }
-            else
-            {
-                settings.LauncherPanelRows = LauncherListLayout.RowsFor(heightDip, _launcher?.GroupCount ?? 0);
-            }
+            settings.ClipboardPanelRows = PanelMetrics.ClipboardRowsFor(heightDip);
         }
 
         if (widthChanged || heightChanged)
@@ -576,7 +510,7 @@ internal sealed unsafe class OverlayWindow : Window
 
         // 松手后回到内容要的高度（拖得比内容高、或者拖的时候内容变了）
         _heightDip = size.Height / _scale;
-        var wanted = clipboard ? _clipboard?.ContentHeightDip : _launcher?.ContentHeightDip;
+        var wanted = _clipboard?.ContentHeightDip;
         if (wanted is { } dip && (heightChanged || _heightRequestedWhileSizing))
         {
             RequestHeight(dip, animated: true);
@@ -628,14 +562,7 @@ internal sealed unsafe class OverlayWindow : Window
 
         if (args.WindowActivationState == WindowActivationState.CodeActivated && _visible)
         {
-            if (_kind == OverlayKind.Clipboard)
-            {
-                DispatcherQueue.TryEnqueue(() => _clipboard?.FocusSearch());
-            }
-            else
-            {
-                DispatcherQueue.TryEnqueue(() => _launcher?.FocusSearch());
-            }
+            DispatcherQueue.TryEnqueue(() => _clipboard?.FocusSearch());
         }
     }
 
@@ -822,9 +749,8 @@ internal static class OverlayHost
 
     public static HWND PasteTarget => _window?.PasteTarget ?? default;
 
-    /// <summary>剪贴板面板能不能出（PLAN-v29 C1）：剪贴板、片段有一个开着就行（剪贴板关着时面板里只剩片段）。</summary>
     private static bool Allowed(OverlayKind kind)
-        => kind != OverlayKind.Clipboard || Features.IsOn(Feature.Clipboard) || Features.IsOn(Feature.Snippets);
+        => Features.IsOn(Feature.Clipboard);
 
     public static void Toggle(OverlayKind kind)
     {
@@ -866,8 +792,6 @@ internal static class OverlayHost
         }
 
         TranslateHost.Hide(restoreForeground: false);
-        // 快速记一条（PLAN-v13）和剪贴板面板、启动器同位置，三块只开一个。
-        NoteCaptureWindow.HideIfOpen();
         _window ??= new OverlayWindow();
         _window.ShowOverlay(kind);
     }
@@ -903,66 +827,11 @@ internal static class OverlayHost
 
     public static void SetClipboardQuery(string query) => _window?.SetClipboardQuery(query);
 
-    /// <summary>
-    /// 呼出剪贴板面板停在片段（PLAN-v29 C1：启动器 sn、托盘「片段」、设置 › 片段）：开着就原地切到片段，没开（或开的是启动器）先开；
-    /// query 不是 null 时填进搜索框。片段关着时什么都不做（入口本来也不出）。
-    /// </summary>
-    public static void ShowSnippets(string? query)
-    {
-        if (!Features.IsOn(Feature.Snippets))
-        {
-            return;
-        }
-
-        if (VisibleClipboard is null)
-        {
-            Show(OverlayKind.Clipboard);
-        }
-        else if (_window is { HasKeyboard: false } window)
-        {
-            window.TakeKeyboard();
-        }
-
-        VisibleClipboard?.ShowSnippets(query);
-    }
-
-    /// <summary>全局动作「片段」（PLAN-v29 C1，mac toggleSnippets）：面板开着、键盘在它那里、停在片段时收起；别的同 ShowSnippets。</summary>
-    public static void ToggleSnippets()
-    {
-        if (VisibleClipboard is { Scope: ClipScope.Snippets } && _window is { HasKeyboard: true })
-        {
-            Hide(restoreForeground: true);
-            return;
-        }
-
-        ShowSnippets(null);
-    }
-
-    public static void SetLauncherQuery(string query)
-    {
-        if (_window is { IsVisible: true } window)
-        {
-            window.SetLauncherQueryInner(query);
-            return;
-        }
-
-        PendingLauncherQuery = query;
-    }
-
-    internal static string? PendingLauncherQuery;
-
-    /// <summary>开着的剪贴板面板（打关键词展开带 {input} 的片段时在它里面填空）；没开、开的是启动器时是 null。</summary>
     internal static ClipboardPanel? VisibleClipboard
         => _window is { IsVisible: true, Kind: OverlayKind.Clipboard } window ? window.Clipboard : null;
 
-    /// <summary>开着的启动器面板（自检档的操作脚本用；没开、开的是剪贴板时是 null）。</summary>
-    internal static LauncherPanel? VisibleLauncher
-        => _window is { IsVisible: true, Kind: OverlayKind.Launcher } window ? window.Launcher : null;
-
-    /// <summary>浮层窗口的 HWND（自检档截图用，没建过是 0）。</summary>
     internal static IntPtr HandleForProbe => _window is null ? IntPtr.Zero : WinRT.Interop.WindowNative.GetWindowHandle(_window);
 
-    /// <summary>屏上逐帧自检（MotionScreenProbe）：失去激活也不收起（别的程序抢走前台时后面几段照样录得到；不像固定那样在底栏出提示）。</summary>
     internal static bool KeepOpenForProbe { get; set; }
 
     /// <summary>启动 3 秒后预建浮层和两块面板（第二版 §4.2：第一次按热键 115–256 ms → 十几毫秒）。</summary>

@@ -100,13 +100,8 @@ internal static class HomeTiles
         {
             HotKeyActions.Record when live && RecordingHost.IsRecording => T("停止录屏"),
             HotKeyActions.Audio when live && AudioHost.IsRecording => T("停止录音"),
-            HotKeyActions.KeepAwake => live && KeepAwakeHost.HasSession ? T("停止保持唤醒") : T("保持唤醒"),
-            // 录着时跟着暂停没暂停换名字（同启动器那一行）
             HotKeyActions.RecordPause when live => (RecordingHost.IsRecording ? RecordingHost.IsPaused : AudioHost.IsPaused) ? T("继续录制") : T("暂停录制"),
-            // 动作名存中文（快捷键页、托盘同一份），显示时翻（同 A 的托盘菜单）；「截图」用 mac 的显式键 Take Screenshot
             HotKeyActions.Screenshot => L10n.Id("action.screenshot", SettingsDefaults.Find(action)?.DisplayName ?? "截图"),
-            // 「片段」这个种类的英文是单数，这一格是功能名（同托盘）
-            HotKeyActions.Snippets => L10n.Id("settings.page.snippets", "片段"),
             _ => T(SettingsDefaults.Find(action)?.DisplayName ?? action),
         };
         var key = live && ShellRuntime.Instance?.HotKeys.ShortcutFor(action) is { Length: > 0 } shortcut ? shortcut : null;
@@ -122,60 +117,5 @@ internal static class HomeTiles
     /// 快捷键是给它设的那个。runnableOnly：只要这一刻按得动的（启动器开着、那条开着、脚本这台电脑上有，LauncherCommandKeys.CanRun）——
     /// 删了的、关了的命令格子自己不出现。
     /// </summary>
-    public static List<HomeTile> CommandTiles(bool runnableOnly)
-    {
-        var ids = HomeLayout.PinnedCommands(SettingsService.Current.HomeCommands);
-        if (ids.Count == 0 || (runnableOnly && !Features.IsOn(Feature.Launcher)))
-        {
-            return new List<HomeTile>();
-        }
-
-        // 放了自己的脚本、脚本还没读过（启动器还没打开过）：在后台读，读完下次打开主界面就有（同 mac）
-        if (!ScriptLibrary.IsLoaded && ids.Any(id => id.StartsWith("script:", StringComparison.Ordinal)))
-        {
-            ScriptLibrary.Refresh();
-        }
-
-        var rows = new Dictionary<string, LauncherBuiltIn>(StringComparer.Ordinal);
-        foreach (var row in LauncherCommandKeys.Rows)
-        {
-            rows.TryAdd(row.Id, row);
-        }
-
-        var keys = SettingsService.Current.LauncherCommandHotKeys;
-        var tiles = new List<HomeTile>();
-        foreach (var id in ids)
-        {
-            if (!rows.TryGetValue(id, out var row) || (runnableOnly && !LauncherCommandKeys.CanRun(id)))
-            {
-                continue;
-            }
-
-            var key = runnableOnly && keys is not null && keys.TryGetValue(id, out var text) && text.Length > 0 ? text : null;
-            // 关键词命令、系统命令的名字存中文、显示时翻；脚本的标题是脚本自己的（自带的已经按界面语言给了），原样
-            var title = id.StartsWith("script:", StringComparison.Ordinal) ? row.Title : T(row.Title);
-            tiles.Add(new HomeTile(id, title, CommandGlyph(row), "command", key));
-        }
-
-        return tiles;
-    }
-
-    /// <summary>命令格子的符号：表里自己带的（系统命令、脚本）；关键词命令在表里没有，用启动器里它那一行的符号。</summary>
-    private static string CommandGlyph(LauncherBuiltIn row) => row.Glyph.Length > 0
-        ? row.Glyph
-        : row.Id switch
-        {
-            "builtin:port" => Glyphs.Port,
-            "builtin:ip" => Glyphs.Globe,
-            "builtin:kill" => Glyphs.Stop,
-            "builtin:quit" => Glyphs.Close,
-            "builtin:hide" => Glyphs.Minimize,
-            "builtin:forcequit" => Glyphs.Error,
-            "builtin:open" or "builtin:find" => Glyphs.Search,
-            "builtin:cb" => FeatureIcons.Clipboard,
-            "builtin:fy" => FeatureIcons.Translate,
-            "builtin:reminder" => FeatureIcons.Reminders,
-            "builtin:currency" => Glyphs.Calculator,
-            _ => Glyphs.Command,
-        };
+    public static List<HomeTile> CommandTiles(bool runnableOnly) => new();
 }

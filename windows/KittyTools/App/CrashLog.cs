@@ -120,27 +120,20 @@ internal static class CrashLog
     /// </summary>
     private static void Offer(FeedbackLink.Crash? crash)
     {
-        var action = UpdateService.FromGitCode
-            ? new NoticeAction(T("拷贝崩溃信息"), () => _ = Diagnostics.ExportAsync(exported =>
+        var action = new NoticeAction(T("拷贝崩溃信息"), () => _ = Diagnostics.ExportAsync(exported =>
+        {
+            var text = FeedbackInfo.CrashText(exported, crash);
+            if (!ClipboardWriter.WriteText(text))
             {
-                var text = FeedbackInfo.CrashText(exported, crash);
-                if (!ClipboardWriter.WriteText(text))
-                {
-                    NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
-                    return;
-                }
+                NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
+                return;
+            }
 
-                // 本 App 给出的新文字：同时记进剪贴板历史（mac Paster.write(record: true)）
-                ClipboardService.Instance?.MarkOwnWrite();
-                ClipboardService.Instance?.Store.RecordOwnText(text);
-                NoticeHost.Show(T("已拷贝崩溃信息"), exported ? T("诊断包在资源管理器里选中了") : string.Empty, NoticeTone.Normal);
-                Log.Info($"crash.copied frames={crash?.Frames.Count ?? 0}");
-            }))
-            : new NoticeAction(T("反馈"), () => _ = Diagnostics.ExportAsync(exported =>
-            {
-                LauncherOpeners.Start(FeedbackInfo.IssueUrl(exported, crash));
-                Log.Info($"crash.feedback frames={crash?.Frames.Count ?? 0}");
-            }), Opens: true);
+            ClipboardService.Instance?.MarkOwnWrite();
+            ClipboardService.Instance?.Store.RecordOwnText(text);
+            NoticeHost.Show(T("已拷贝崩溃信息"), exported ? T("诊断包在资源管理器里选中了") : string.Empty, NoticeTone.Normal);
+            Log.Info($"crash.copied frames={crash?.Frames.Count ?? 0}");
+        }));
         NoticeHost.Show(T("上次意外退出了"), string.Empty, NoticeTone.Warning, action);
     }
 }

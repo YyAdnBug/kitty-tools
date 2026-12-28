@@ -50,7 +50,6 @@ internal sealed partial class SettingsWindow
             // 钩子装没装上、从别处切回来时别的工具开没开：橙字跟上，不重建页；脚本在后台读完了，设成脚本命令的那几行名字跟上
             _mouseButtonsHooked = true;
             MouseButtonsHost.Changed += RefreshMouseWarning;
-            ScriptLibrary.Changed += LabelMousePickers;
             void Came(object sender, WindowActivatedEventArgs args)
             {
                 if (args.WindowActivationState != WindowActivationState.Deactivated)
@@ -63,7 +62,6 @@ internal sealed partial class SettingsWindow
             _releases.Add(() =>
             {
                 MouseButtonsHost.Changed -= RefreshMouseWarning;
-                ScriptLibrary.Changed -= LabelMousePickers;
                 Activated -= Came;
             });
         }
@@ -83,11 +81,6 @@ internal sealed partial class SettingsWindow
         }
 
         _content.Children.Add(MouseAddRow());
-        if (Features.IsOn(Feature.Launcher) && !ScriptLibrary.IsLoaded)
-        {
-            // 启动器还没打开过、脚本还没读过：菜单里没有脚本命令、设着的显示「现在用不了」（同 mac）
-            ScriptLibrary.Refresh();
-        }
     }
 
     private void LabelMousePickers()
@@ -113,7 +106,7 @@ internal sealed partial class SettingsWindow
         }
 
         var text = MouseButtonRules.Warning(MouseButtonsHost.Status == MouseButtonsHost.HookStatus.Failed,
-            SmoothScrollHost.RunningOtherTools(MouseButtonRules.OtherTools), MouseButtonsHost.Bindings.Buttons.Count > 0);
+            Array.Empty<string>(), MouseButtonsHost.Bindings.Buttons.Count > 0);
         label.Text = text ?? string.Empty;
         row.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -214,53 +207,21 @@ internal sealed partial class SettingsWindow
         {
             Add(MouseSystemActions.Title(id), MouseTarget.ForSystem(id));
         }
-
-        if (!Features.IsOn(Feature.Launcher))
-        {
-            return;
-        }
-
-        var settings = LauncherCommandKeys.Settings;
-        foreach (var (title, rows) in new (string Title, IEnumerable<LauncherBuiltIn> Rows)[]
-                 {
-                     (T("我的脚本"), LauncherCommandKeys.ScriptRows),
-                     (T("自带脚本"), LauncherCommandKeys.BundledRows),
-                     (T("关键词命令"), LauncherCommandTable.BuiltIns),
-                     (T("系统命令"), SystemCommands.Rows()),
-                 })
-        {
-            var usable = rows.Where(row => settings.IsOn(row.Id)).OrderBy(CommandTitle, StringComparer.CurrentCulture).ToList();
-            if (usable.Count == 0)
-            {
-                continue;
-            }
-
-            Group(title);
-            foreach (var row in usable)
-            {
-                Add(CommandTitle(row), MouseTarget.ForCommand(row.Id));
-            }
-        }
     }
 
-    /// <summary>菜单里此刻列得出来（功能开着、命令开着、脚本这台电脑上有）。</summary>
     private static bool MouseOffers(MouseTarget target) => target.Kind switch
     {
         MouseTargetKind.Action => VisibleHotKeySections().Any(section => section.Actions.Contains(target.Id)),
-        MouseTargetKind.Command => LauncherCommandKeys.CanRun(target.Id),
+        MouseTargetKind.Command => false,
         _ => true,
     };
 
-    /// <summary>按钮上写的：做什么的名字；此刻用不了的后面注一句。</summary>
     private static string MouseTargetText(MouseTarget target)
     {
         var name = target.Kind switch
         {
             MouseTargetKind.Action => SettingsDefaults.RowTitleShown(target.Id),
-            // 这台电脑上没有的脚本：编号里是路径，写它的文件名（mac commandTitle）
-            MouseTargetKind.Command => LauncherCommandKeys.Rows.FirstOrDefault(row => row.Id == target.Id) is { } row
-                ? CommandTitle(row)
-                : Path.GetFileName(target.Id),
+            MouseTargetKind.Command => Path.GetFileName(target.Id),
             MouseTargetKind.Keys => T("发送快捷键"),
             _ => MouseSystemActions.Title(target.Id),
         };

@@ -1042,7 +1042,7 @@ internal static partial class Clothesline
     /// 或者别的程序全屏占着这块屏（mac D3：不盖在全屏程序上）。
     /// </summary>
     private static bool Suppressed(WorkArea monitor)
-        => ScreenshotSession.IsActive || ScrollingCapture.Active || StatusScreenHost.Active || LongAnnotateWindow.IsOpen ||
+        => ScreenshotSession.IsActive || ScrollingCapture.Active || LongAnnotateWindow.IsOpen ||
            NoticeRules.HidesInFullScreen(true, NoticeHost.ForegroundBounds(), monitor, pinned: false);
 
     // ---- 逐帧（弹簧、坠下、收起；全静下来就停，Whisker §8）

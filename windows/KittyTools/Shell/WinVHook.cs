@@ -66,7 +66,7 @@ internal static unsafe class WinVHook
     {
         // 状态屏开着时不换：热键这期间不注销、钩子还装着，换了就排到状态屏的拦截（InputBlock）前面去了——全 App 只该它吞键盘。
         // 它比我们后装、每分钟自己换一次，一直在最前面；Win 按下那条路同样不换（KeyboardProc）
-        if (_running && _threadId != 0 && !StatusScreenHost.Active)
+        if (_running && _threadId != 0)
         {
             PostThreadMessageW(_threadId, WmRefresh, IntPtr.Zero, IntPtr.Zero);
         }
@@ -163,11 +163,7 @@ internal static unsafe class WinVHook
             // 回调时这一下的键的异步状态还没更新：按下时它还是「没按着」= 刚按下，不是按住的自动重复
             if (code >= 0 && _running && down && key is VkLeftWin or VkRightWin && !IsDown((int)key))
             {
-                // 状态屏开着时不换（同 Refresh；这里只读一个布尔，晚一点看到也无妨）
-                if (!StatusScreenHost.Active)
-                {
-                    PostThreadMessageW(_threadId, WmRefresh, IntPtr.Zero, IntPtr.Zero);
-                }
+                PostThreadMessageW(_threadId, WmRefresh, IntPtr.Zero, IntPtr.Zero);
             }
             else if (code >= 0 && _running && key == WinVKey.VkV && (down || message is WmKeyUp or WmSysKeyUp))
             {

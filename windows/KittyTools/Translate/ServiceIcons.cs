@@ -27,7 +27,7 @@ internal static class ServiceIcons
     private static readonly Dictionary<string, Task<Icon?>> Reads = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Task<bool>> Loads = new(StringComparer.Ordinal);
     private static readonly HttpClient Http = CreateClient();
-    private static readonly bool Offline = UiSnapshotProbe.IsRequested(Environment.GetCommandLineArgs());
+    private static readonly bool Offline = false;
 
     public static string Folder => Path.Combine(Paths.DataDirectory, "ServiceIcons");
 

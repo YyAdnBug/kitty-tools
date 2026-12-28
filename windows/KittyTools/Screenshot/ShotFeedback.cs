@@ -50,14 +50,13 @@ internal static partial class ShotFeedback
             return !Motion.Reduced && !Clothesline.CoveredAt(origin);
         }
 
-        var brief = placement is "none" or "clothesline";
-        if (brief && Motion.Reduced)
+        if (placement is "none" or "clothesline")
         {
-            // 「都不要」又关了动画效果：不出卡片，只有提示（mac）
+            // 「都不要」（或晾衣绳因历史关闭回退时）：不出右下角卡片、不播放飞向右下角动画，仅显示轻量提示
             return false;
         }
 
-        ScreenshotCard.Show(png, origin, savedPath, brief);
+        ScreenshotCard.Show(png, origin, savedPath, brief: false);
         return !Motion.Reduced;
     }
 

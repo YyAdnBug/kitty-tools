@@ -15,9 +15,8 @@ public static class SettingsSidebar
     public static readonly IReadOnlyList<IReadOnlyList<string>> Groups = new IReadOnlyList<string>[]
     {
         new[] { "general" },
-        new[] { "clipboard", "launcher", "translate" },
+        new[] { "clipboard", "translate" },
         new[] { "screenshot", "record" },
-        new[] { "plugins" },
         new[] { "hotkeys", "about" },
     };
 
@@ -32,7 +31,7 @@ public static class SettingsSidebar
     /// <summary>组标题；通用、快捷键与关于不写。</summary>
     public static string? GroupTitle(string page) => page switch
     {
-        "clipboard" or "launcher" or "translate" => "文字与搜索",
+        "clipboard" or "translate" => "文字与翻译",
         "screenshot" or "record" => "截图与录制",
         _ => null,
     };
@@ -71,7 +70,7 @@ public static class SettingsSidebar
     /// 新装默认开着的（mac Feature.core，PLAN-v16 §3 V4）：剪贴板、启动器、翻译、截图，PLAN-v29 G4 加了录制（mac 0.10.5 ed4e96ca
     /// 产品体检 A5：关着时截图工具栏没有录屏钮、像是不能录屏）。片段 PLAN-v48 起是插件，新装没添加。功能键名。
     /// </summary>
-    public static readonly IReadOnlySet<string> CoreFeatures = new HashSet<string> { "clipboard", "launcher", "translate", "screenshot", "recording" };
+    public static readonly IReadOnlySet<string> CoreFeatures = new HashSet<string> { "clipboard", "translate", "screenshot", "recording" };
 
     /// <summary>
     /// 新装第一次启动把每个功能的开关明写进设置：CoreFeatures 开、别的关；已经写了的不动（mac seedNewInstall）。

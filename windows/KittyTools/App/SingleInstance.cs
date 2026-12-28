@@ -72,7 +72,7 @@ internal static partial class SingleInstance
     {
         var dispatcher = DispatcherQueue.GetForCurrentThread();
         Action quit = () => dispatcher?.TryEnqueue(() => ShellRuntime.Instance?.Exit());
-        Action<KittyTools.Core.ExplorerRequest> explorer = request => dispatcher?.TryEnqueue(() => ExplorerMenuHost.Receive(request));
+        Action<KittyTools.Core.ExplorerRequest> explorer = _ => { };
         Action<string, LinkSender> link = (url, sender) => dispatcher?.TryEnqueue(() => PublicLinks.Receive(url, sender));
         var thread = new Thread(() => ServerLoop(showSettings, quit, explorer, link))
         {

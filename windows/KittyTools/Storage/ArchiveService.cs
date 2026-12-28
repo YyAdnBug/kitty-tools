@@ -133,21 +133,7 @@ internal static class ArchiveService
     };
 
     /// <summary>手动导出前先看能不能带便签（mac exportProblem 的便签那两句）；null = 没问题。</summary>
-    public static string? ExportProblem(IReadOnlyCollection<ArchiveSection> sections)
-    {
-        if (!sections.Contains(ArchiveSection.Notes) || NoteStore.Instance is not { } notes)
-        {
-            return null;
-        }
-
-        var entries = notes.Book.Exportable.Select(NoteEntry.From).OfType<NoteEntry>().ToList();
-        if (entries.Count > NoteEntry.MaxNotes)
-        {
-            return T("便签超过 {0} 条，先取消勾选「便签」", NoteEntry.MaxNotes);
-        }
-
-        return NoteEntry.Fit(entries) ? null : T("有便签的正文超过 1 MB，先取消勾选「便签」");
-    }
+    public static string? ExportProblem(IReadOnlyCollection<ArchiveSection> sections) => null;
 
     /// <summary>写成文件的文字（Core SettingsArchive.Write：mac 读得了的写法，中文不转义）。</summary>
     public static string Encode(SettingsArchive archive) => SettingsArchive.Write(archive);
@@ -257,21 +243,6 @@ internal static class ArchiveService
                 .ToList();
         }
 
-        // 便签（PLAN-v13）：这次用不了（库没开成）就不带这一类（null），不能写一份空的；条数、单条正文超了上限也不带
-        // （手动导出时 ExportProblem 先拦下来说清楚）。
-        if (sections.Contains(ArchiveSection.Notes) && NoteStore.Instance is { } notes)
-        {
-            var entries = notes.Book.Exportable.Select(NoteEntry.From).OfType<NoteEntry>().ToList();
-            if (NoteEntry.Fit(entries))
-            {
-                archive.Notes = entries.Select(entry =>
-                {
-                    using var document = JsonDocument.Parse(entry.Json());
-                    return document.RootElement.Clone();
-                }).ToList();
-            }
-        }
-
         if (!string.IsNullOrEmpty(password) && archive.TranslateServices is { } services)
         {
             var secrets = SecretsOf(services);
@@ -355,22 +326,6 @@ internal static class ArchiveService
             if (archive.Vocabulary is { Count: > 0 } words && TranslationHistory.Instance is { } vocabulary)
             {
                 outcome.WordsAdded = vocabulary.AdoptFavorites(words);
-            }
-
-            // 便签：按编号并进便签库（mac NoteStore.adopt）；便签这次用不了时跳过、在结果里说。
-            if (archive.Notes is { Count: > 0 } rawNotes)
-            {
-                if (NoteStore.Instance is { } noteStore)
-                {
-                    var adopted = noteStore.Adopt(NoteEntry.Sanitized(rawNotes));
-                    outcome.NotesAdded = adopted.Added;
-                    outcome.NotesUpdated = adopted.Updated;
-                    outcome.NotesUnsaved = !adopted.Saved;
-                }
-                else
-                {
-                    outcome.NotesSkipped = true;
-                }
             }
 
             if (secrets is not null && archive.TranslateServices is { Count: > 0 } secretServices)
@@ -668,66 +623,6 @@ internal static class ArchiveService
             writer.WriteString("smoothScrollOptionAction", ScrollSmoothing.ModifierValue(ScrollSmoothing.ParseModifier(settings.SmoothScrollOptionAction)));
             writer.WriteString("smoothScrollControlAction", ScrollSmoothing.ModifierValue(ScrollSmoothing.ParseModifier(settings.SmoothScrollControlAction)));
             writer.WriteString("mouseButtonWinBindings", settings.MouseButtonBindings);
-            writer.WriteBoolean("smoothScrollReverseVertical", settings.SmoothScrollReverseVertical);
-            writer.WriteBoolean("smoothScrollReverseHorizontal", settings.SmoothScrollReverseHorizontal);
-            foreach (var edge in Enum.GetValues<ScreenEdge>())
-            {
-                writer.WriteString("smoothScrollEdge" + edge, ScrollSmoothing.EffectValue(ScrollSmoothing.ParseEffect(SmoothScrollHost.EdgeValue(settings, edge))));
-            }
-
-            writer.WriteStartArray("smoothScrollExcludedExes");
-            foreach (var app in settings.SmoothScrollExcludedApps.Take(200))
-            {
-                writer.WriteStringValue(app);
-            }
-
-            writer.WriteEndArray();
-            writer.WriteBoolean("bluetoothSnoozeLidOnly", settings.BluetoothSnoozeLidOnly);
-            writer.WriteBoolean("bluetoothSnoozeReopen", settings.BluetoothSnoozeReopen);
-            // PLAN-v32 App 快捷键：按不按住、按多久键名同 mac；按哪个键两边的键不一样，用 Windows 自己的键名（mac 读到不认识的键丢掉）
-            writer.WriteBoolean("appShortcutsHold", settings.AppShortcutsHold);
-            writer.WriteNumber("appShortcutsDelay", HoldKeys.Delay(settings.AppShortcutsDelay));
-            writer.WriteString("appShortcutsWinHoldKey", HoldKeys.Key(HoldKeys.Parse(settings.AppShortcutsHoldKey)));
-            // PLAN-v33 资源管理器右键：键名和取值同 mac（finderMenu<名字>、finderCompressSkip、finderTrashAfterExtract；mac 注册了默认值，会导出）
-            foreach (var item in Enum.GetValues<ExplorerItem>())
-            {
-                writer.WriteBoolean(ExplorerMenuRules.MacKey(item), ExplorerMenuHost.IsOn(settings, item));
-                // PLAN-v45：放不放第一层（mac finderMenuTop<名字>）
-                writer.WriteBoolean(ExplorerMenuRules.TopKey(item), ExplorerMenuHost.IsTop(settings, item));
-            }
-
-            writer.WriteBoolean("finderMenuIcons", settings.FinderMenuIcons);
-
-            writer.WriteString("finderCompressSkip", settings.FinderCompressSkip);
-            writer.WriteBoolean("finderTrashAfterExtract", settings.FinderTrashAfterExtract);
-            if (settings.StatusScreenPresets is { } presets)
-            {
-                writer.WriteStartArray("statusScreenPresets");
-                foreach (var preset in StatusPresets.Sanitized(presets))
-                {
-                    StatusPresets.Write(writer, preset);
-                }
-
-                writer.WriteEndArray();
-            }
-
-            // PLAN-v12 N6 提醒：同 mac Prefs.reminders（时刻写 ISO 8601，同 mac 导出的 .iso8601）、remindersSnoozeMinutes。
-            // 处理到哪一刻、推到几点（RemindersState）是这台电脑自己的，不导出。
-            writer.WriteNumber("remindersSnoozeMinutes", settings.RemindersSnoozeMinutes);
-            // 开会、通话时那一档（PLAN-v45 块 7 复查，键名同 mac）
-            writer.WriteString("remindersDuringFocus", settings.RemindersDuringFocus);
-            writer.WriteBoolean("remindersDuringCalls", settings.RemindersDuringCalls);
-            if (settings.Reminders is { } reminders)
-            {
-                writer.WriteStartArray("reminders");
-                foreach (var reminder in Reminders.Sanitized(reminders))
-                {
-                    Reminders.WriteArchive(writer, reminder);
-                }
-
-                writer.WriteEndArray();
-            }
-
             writer.WriteEndObject();
         }
 
@@ -735,32 +630,10 @@ internal static class ArchiveService
         var preferences = document.RootElement.EnumerateObject()
             .ToDictionary(property => property.Name, property => property.Value.Clone());
 
-        // REVIEW R84：同步那张表（PLAN-v21，A、B、C 组）里的每一项都带上，以后新加的设置只登记一处。键是同步的编号（pref:… / win:…），
-        // 值是同步记录里那一段的原文（写成字符串，读回来一字不差；换算和范围检查走同步同一条路）。上面那些旧键名照留（旧版本、旧单测认）。
-        foreach (var key in SettingsSyncMap.Shared.Concat(SettingsSyncMap.WindowsOnly))
-        {
-            if (SettingsSyncFields.Read(settings, key) is { } value && key.Outgoing(value) is { } wire)
-            {
-                preferences[key.Id] = JsonSerializer.SerializeToElement(wire, ArchiveStringContext.Default.String);
-            }
-        }
-
         return preferences;
     }
 
-    /// <summary>导入时同步表里的那几项（R84）：文件里有哪项落哪项，过同步的换算和范围检查；落不下的跳过。</summary>
-    private static void ApplySyncPreferences(Dictionary<string, JsonElement> preferences, Settings settings)
-    {
-        foreach (var (id, element) in preferences)
-        {
-            if (element.ValueKind == JsonValueKind.String &&
-                (SettingsSyncMap.FindShared(id) ?? SettingsSyncMap.FindWindows(id)) is { } key &&
-                key.Incoming(element.GetString()!) is { } value && SettingsSyncFields.Accept(key, value))
-            {
-                SettingsSyncFields.Write(settings, key, value);
-            }
-        }
-    }
+    private static void ApplySyncPreferences(Dictionary<string, JsonElement> preferences, Settings settings) { }
 
     private static void ApplyPreferences(Dictionary<string, JsonElement>? preferences)
     {
@@ -984,58 +857,6 @@ internal static class ArchiveService
                     break;
                 case "smoothScrollReverseHorizontal" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.SmoothScrollReverseHorizontal = value.GetBoolean();
-                    break;
-                case "smoothScrollEdgeLeft" or "smoothScrollEdgeRight" or "smoothScrollEdgeTop" or "smoothScrollEdgeBottom"
-                    when value.ValueKind == JsonValueKind.String && Enum.TryParse<ScreenEdge>(key["smoothScrollEdge".Length..], out var edge):
-                    // 只认关 / 亮度 / 音量（mac 触控板手势那几种当关）
-                    SmoothScrollHost.SetEdge(settings, edge, ScrollSmoothing.ParseEffect(value.GetString()));
-                    break;
-                case "smoothScrollExcludedExes" when value.ValueKind == JsonValueKind.Array:
-                    settings.SmoothScrollExcludedApps = value.EnumerateArray()
-                        .Where(item => item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 and <= 260 } exe &&
-                                       exe.IndexOfAny(new[] { '\\', '/' }) < 0)
-                        .Select(item => item.GetString()!)
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                        .Take(200)
-                        .ToList();
-                    break;
-                case "bluetoothSnoozeLidOnly" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
-                    settings.BluetoothSnoozeLidOnly = value.GetBoolean();
-                    break;
-                case "bluetoothSnoozeReopen" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
-                    settings.BluetoothSnoozeReopen = value.GetBoolean();
-                    break;
-                case "appShortcutsHold" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
-                    settings.AppShortcutsHold = value.GetBoolean();
-                    break;
-                case "appShortcutsDelay" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var holdDelay) &&
-                                              HoldKeys.DelayChoices.Contains(holdDelay):
-                    settings.AppShortcutsDelay = holdDelay;
-                    break;
-                case "appShortcutsWinHoldKey" when value.ValueKind == JsonValueKind.String:
-                    // 认不出的按 Ctrl（读一遍再存规范的写法）
-                    settings.AppShortcutsHoldKey = HoldKeys.Key(HoldKeys.Parse(value.GetString()));
-                    break;
-                // PLAN-v33 资源管理器右键：mac 那几项里 Windows 有的才认（隐藏、哈希、彻底删除、替身、剪切、乱码文件名这些 Windows 没有，忽略）
-                case "finderMenuNewFile" or "finderMenuCopyPath" or "finderMenuCopyName" or "finderMenuCopyText" or "finderMenuTransfer"
-                    or "finderMenuCompress" or "finderMenuExtract" or "finderMenuCopyTo" or "finderMenuTranslateText" or "finderMenuPin"
-                    when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
-                    ExplorerMenuHost.Put(settings, Enum.GetValues<ExplorerItem>().First(item => ExplorerMenuRules.MacKey(item) == key), value.GetBoolean());
-                    break;
-                // PLAN-v45：放不放第一层（mac 那几项里 Windows 没有的忽略）、菜单图标
-                case { } top when top.StartsWith("finderMenuTop", StringComparison.Ordinal) &&
-                                  value.ValueKind is JsonValueKind.True or JsonValueKind.False &&
-                                  Enum.GetValues<ExplorerItem>().Any(item => ExplorerMenuRules.TopKey(item) == top):
-                    ExplorerMenuHost.PutTop(settings, Enum.GetValues<ExplorerItem>().First(item => ExplorerMenuRules.TopKey(item) == top), value.GetBoolean());
-                    break;
-                case "finderMenuIcons" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
-                    settings.FinderMenuIcons = value.GetBoolean();
-                    break;
-                case "finderCompressSkip" when value.ValueKind == JsonValueKind.String && value.GetString() is { Length: <= 4096 } skip:
-                    settings.FinderCompressSkip = skip;
-                    break;
-                case "finderTrashAfterExtract" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
-                    settings.FinderTrashAfterExtract = value.GetBoolean();
                     break;
                 case "keepAwakeWinApps" when value.ValueKind == JsonValueKind.Array:
                     // exe 名：只收一段文件名、最多 100 个（按不可信输入收拾）

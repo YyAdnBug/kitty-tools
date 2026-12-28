@@ -280,7 +280,7 @@ public sealed partial class ClipboardPanel : UserControl
         _footerActions = string.Empty;
         Footer.HideNotice();
         _browsing = false;
-        _mode = new ClipPanelMode(Features.IsOn(Feature.Clipboard), Features.IsOn(Feature.Snippets));
+        _mode = new ClipPanelMode(Features.IsOn(Feature.Clipboard), false);
         // 面板样式（PLAN-v39，设置 › 剪贴板）每次呼出时按设置定
         ApplyStyle(SettingsService.Current.ClipboardStyle == "cards");
         // 列表样式的搜索线右边那一排范围标签（PLAN-v48，设置 › 剪贴板，默认关）
@@ -810,13 +810,10 @@ public sealed partial class ClipboardPanel : UserControl
         FadeFooterLeft(held);
         Footer.Status = status;
         paused = paused && held.Length == 0;
-        var update = held.Length == 0 ? UpdateService.OfferedVersion : null;
-        SetFooterActions($"single:{hasItems}:{_pinned}:{held}:{DefaultPlain}:{update}:{paused}", () =>
+        SetFooterActions($"single:{hasItems}:{_pinned}:{held}:{DefaultPlain}:{paused}", () =>
         {
             Footer.SetLeading(paused ? PausedMark() : null);
-            // 有新版本：条数后面常驻一枚强调色的「⬇ 更新到 x」（mac UpdateBarHint，只在左边是条数时露；就地提示出来时让开）。
-            // 点了先收起面板再装。放在块 3 的 Footer.SetExtra 里（启动器同一个位置）
-            Footer.SetExtra(update is null ? null : UpdateHint(update));
+            Footer.SetExtra(null);
 
             if (held == "shift")
             {
@@ -877,37 +874,6 @@ public sealed partial class ClipboardPanel : UserControl
                 Motion.FadeIn(Footer.Left, MotionCurves.FadeInSeconds);
             }
         }
-    }
-
-    /// <summary>「更新到 x」；这份程序原地换不了时是「到发布页下载 x」、悬停写原因（同启动器底栏 LauncherActions）。</summary>
-    private Button UpdateHint(string version)
-    {
-        var title = LauncherActions.UpdateTitle(version);
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        content.Children.Add(new FontIcon { Glyph = Glyphs.Download, FontSize = 12, Foreground = new SolidColorBrush(Theme.AccentTextColor) });
-        content.Children.Add(new TextBlock
-        {
-            Text = title,
-            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
-            Foreground = new SolidColorBrush(Theme.AccentTextColor),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        var button = new Button
-        {
-            Content = content,
-            Padding = new Thickness(4, 2, 4, 2),
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            BorderThickness = new Thickness(0),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, title);
-        ToolTipService.SetToolTip(button, AutoUpdater.Obstacle ?? T("有新版本：下载并安装 {0}，装好自动重新打开", version));
-        button.Click += (_, _) =>
-        {
-            CloseRequested?.Invoke();
-            LauncherActions.RunUpdate();
-        };
-        return button;
     }
 
     /// <summary>底栏左边只提示、不能点的字（mac：secondary，「·」tertiary）；放进 Footer 左边那一组，跟着 ClearActions 一起清掉。</summary>
@@ -3813,7 +3779,7 @@ public sealed partial class ClipboardPanel : UserControl
     }
 
     /// <summary>打关键词展开片段开着（mac SnippetExpander.isOn）：新建片段问不问关键词、Ctrl+K 有没有「关键词…」。</summary>
-    private static bool KeywordsOn => SettingsService.Current.ClipboardSnippetExpand && Features.IsOn(Feature.Snippets);
+    private static bool KeywordsOn => false;
 
     /// <summary>新建片段（Ctrl+N）：名称（可选，存成备注）+ 正文；被当前范围 / 筛选 / 搜索挡住看不见时（像没存上）才说一声「已存为片段」（mac saveSnippet）。</summary>
     private void ShowNewSnippet()

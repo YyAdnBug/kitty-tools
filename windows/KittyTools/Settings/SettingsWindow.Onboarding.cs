@@ -29,8 +29,8 @@ internal sealed partial class SettingsWindow
     /// <summary>第三屏列的快捷键（同 mac TryScreen.shown：剪贴板、启动器、划词翻译、截图、截图翻译、录屏、快速记一条，REVIEW R94）。</summary>
     private static readonly string[] OnboardingHotKeys =
     {
-        HotKeyActions.Clipboard, HotKeyActions.Launcher, HotKeyActions.SelectionTranslate,
-        HotKeyActions.Screenshot, HotKeyActions.ScreenshotTranslate, HotKeyActions.Record, HotKeyActions.NoteCapture,
+        HotKeyActions.Clipboard, HotKeyActions.SelectionTranslate,
+        HotKeyActions.Screenshot, HotKeyActions.ScreenshotTranslate, HotKeyActions.Record,
     };
 
     /// <summary>引导多宽、内容两边留多少（mac 580、36）。</summary>

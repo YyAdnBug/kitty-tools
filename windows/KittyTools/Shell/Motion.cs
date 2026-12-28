@@ -25,20 +25,21 @@ namespace KittyTools;
 
 internal static class Motion
 {
-    private static bool? _animationsEnabled;
-
-    /// <summary>系统「动画效果」开关（辅助功能 › 视觉效果）。</summary>
+    /// <summary>系统「动画效果」开关或应用内「关闭动态效果」开关；实时读取，不缓存过期值。</summary>
     public static bool Reduced
     {
         get
         {
-            _animationsEnabled ??= ReadAnimationsEnabled();
-            return _animationsEnabled == false;
+            if (SettingsService.Current.ReduceMotion)
+            {
+                return true;
+            }
+
+            return !ReadAnimationsEnabled();
         }
     }
 
-    /// <summary>系统设置改了之后重新读一次（设置窗打开时顺手调）。</summary>
-    public static void Refresh() => _animationsEnabled = ReadAnimationsEnabled();
+    public static void Refresh() { }
 
     private static bool ReadAnimationsEnabled()
     {
