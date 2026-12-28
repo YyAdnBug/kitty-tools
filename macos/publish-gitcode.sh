@@ -6,8 +6,10 @@
 # 什么时候跑：GitHub 上的 release 发完、build-dmg.sh / build-release.ps1 头部那两条 curl 核过之后（mac-native §7）。重跑同一条
 #   命令就是补发：已经在 GitCode 上、大小对得上的附件跳过。
 # 做的事：
-#   1. 每个 tag：读 GitHub 上那个 release（标题、说明、附件）。GitCode 上还没有这个标签就跳过它——镜像（项目设置 › 仓库镜像，
-#      只同步分支、标签、提交，不带 release；隔几个小时才自己拉一次、没有触发同步的接口）还没同步过来：先去点「同步」再重跑；不在 GitCode 上自己建标签（两边会不一样）。
+#   0. 代码：GitHub 上有、GitCode 上还没有的分支和标签补推过去（sync_code）。平时 git push 已经先 GitHub、后 GitCode（origin 有两个
+#      推送地址，mac-native §7），这里补的是不经过本机 git push 的：网页上合并的 PR、别的电脑推的、gh release create 建的标签。
+#      2026-12-28 起不再用 GitCode 自带的仓库镜像（开着时它拒绝一切推送，又隔几个小时才拉一次）。
+#   1. 每个 tag：读 GitHub 上那个 release（标题、说明、附件）。GitCode 上没有这个标签就跳过它（上一步没推成），不在 GitCode 上另建标签。
 #      建 / 改同名 release（标题、说明照搬；GitHub 上的 latest 那个标 latest，*-update 标 pre），附件用 gh 拉下来原样传上去，
 #      文件名照 GitHub 上的（空格已经是「.」），所以两边的下载地址只差 https://github.com/YyAdnBug/ ↔ https://gitcode.com/yyandbug/
 #      （Updater / Windows 的 UpdateManifest 靠这一点换站）。传完匿名下载核一遍大小。
@@ -150,7 +152,7 @@ publish_tag() {
   local tag=$1 info status existing name size line
   info=$(gh release view "$tag" -R "$GH_REPO" --json name,body,assets) || { fail "GitHub 上没有 release $tag" && return; }
   grep -qxF "$tag" <<<"$GC_TAGS" || {
-    fail "GitCode 上还没有标签 $tag：镜像还没同步过来，到 GitCode 项目设置 › 仓库镜像 点「同步」后重跑"
+    fail "GitCode 上还没有标签 $tag：代码没推过去，看上面「代码」那一步的报错，修好后重跑"
     return
   }
   status=""
@@ -193,7 +195,7 @@ refresh_channel() {
       { fail "$file 指的 ${url##*/} 在 GitCode 上还下不到：先搬那一版（publish-gitcode.sh <那一版的 tag>）" && return; }
   done < <(jq -r '.. | objects | .url? // empty' "$TMP/$file")
   grep -qxF "$tag" <<<"$GC_TAGS" || {
-    fail "GitCode 上还没有标签 $tag：先在 GitHub 推这个标签（git tag $tag && git push origin $tag），到 GitCode 项目设置 › 仓库镜像 点「同步」后重跑"
+    fail "GitCode 上还没有标签 $tag：先在 GitHub 推这个标签（git tag $tag && git push origin $tag）再重跑"
     return
   }
   # Windows 的要带签名（W1：Windows 包没有代码签名，Windows 版只认签名对得上的 GitCode 清单）：钥匙串里有钥匙才签
@@ -232,6 +234,20 @@ replace_asset() {
   upload "$tag" "$path" "$name" && verify_size "$tag" "$name" "$(stat -f%z "$path")" || { fail "$tag/$name：没传上去" && return 1; }
 }
 
+# GitHub 上的分支和标签原样补推到 GitCode。先取到单独的 refs/github/ 下再推：只推 GitHub 上真有的，不带本机没推过的分支和标签。
+# 不强推：GitCode 上分叉了的那一条推不上去、报出来，不覆盖。ponytail: GitHub 上删掉的分支不跟着删，要删自己删。
+sync_code() {
+  local repo
+  repo=$(cd "$(dirname "$0")" && pwd)
+  echo "→ 代码"
+  [[ "$DRY" != 1 ]] || { echo "  （试跑）把 GitHub 上的分支和标签补推到 GitCode" && return; }
+  git -C "$repo" fetch -q --prune --no-tags "$GH_WEB.git" \
+    '+refs/heads/*:refs/github/heads/*' '+refs/tags/*:refs/github/tags/*' || { fail "读不到 GitHub 上的代码" && return; }
+  GIT_TERMINAL_PROMPT=0 git -C "$repo" push "$GC_WEB.git" \
+    'refs/github/heads/*:refs/heads/*' 'refs/github/tags/*:refs/tags/*' || fail "代码没全推到 GitCode"
+}
+
+sync_code
 GC_TAGS=$(gc_tags) || { echo "读不到 GitCode 上的标签（网络？）"; exit 1; }
 LATEST=$(gh release view -R "$GH_REPO" --json tagName -q .tagName)
 for tag in "$@"; do publish_tag "$tag"; done
