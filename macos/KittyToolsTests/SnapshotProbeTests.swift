@@ -6943,12 +6943,14 @@ struct SnapshotProbeTests {
     try snapshot(
       MenuBarPanelView(model: blank), size: blank.size, dark: false,
       to: "\(out)/menubar-tidy-search-wifi.png")
-    for block in [MenuBarTidy.Block.outsideApplications, .rival] {
+    for block in [
+      MenuBarTidy.Block.outsideApplications, .rival, .refused, .unanswered, .switchFailed, .ignored,
+    ] {
       tidy.block = block
       try snapshot(
         MenuBarTidyTab(tidy: tidy, trusted: false).settingsDefaults(prefs),
         size: NSSize(width: 640, height: 560), dark: false,
-        to: "\(out)/menubar-tidy-blocked-\(block == .rival ? "rival" : "outside").png")
+        to: "\(out)/menubar-tidy-blocked-\(block).png")
     }
   }
 
