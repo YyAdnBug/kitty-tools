@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mac 剪贴板历史工具：搜索、预览、一键粘回 · Kitty Tools</title>
+<meta name="description" content="免费的 Mac 剪贴板管理工具：复制过的文字、图片和文件都留着，按 ⌥C 搜索、预览、粘回原来的 App。图片里的字也能搜，支持片段、收藏夹和粘贴队列，数据存在本机。也有 Windows 版。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Kitty Tools">
+<meta property="og:image" content="https://yyadnbug.github.io/kitty-tools/assets/og.png">
+<meta property="og:title" content="Mac 剪贴板历史工具：搜索、预览、一键粘回 · Kitty Tools">
+<meta property="og:description" content="免费的 Mac 剪贴板管理工具：复制过的文字、图片和文件都留着，按 ⌥C 搜索、预览、粘回原来的 App。图片里的字也能搜，支持片段、收藏夹和粘贴队列，数据存在本机。也有 Windows 版。">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141012" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://yyadnbug.github.io/kitty-tools/features/clipboard/">
+<link rel="alternate" hreflang="zh-CN" href="https://yyadnbug.github.io/kitty-tools/features/clipboard/">
+<link rel="alternate" hreflang="en" href="https://yyadnbug.github.io/kitty-tools/en/features/clipboard/">
+<link rel="alternate" hreflang="x-default" href="https://yyadnbug.github.io/kitty-tools/features/clipboard/">
+<link rel="icon" href="../../assets/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../assets/site.css">
+<script src="../../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="../../"><img src="../../assets/icon-64.png" width="30" height="30" alt=""><span>Kitty Tools</span></a>
+    <nav class="nav" aria-label="主导航">
+      <a href="../../features/" aria-current="true">功能</a>
+      <a href="../../download/">下载</a>
+      <a href="../../changelog/">更新日志</a>
+      <a href="../../faq/">常见问题</a>
+    </nav>
+    <div class="top-actions">
+      <a class="lang-link" href="../../en/features/clipboard/" hreflang="en" lang="en">English</a>
+      <a class="icon-link" href="https://github.com/YyAdnBug/kitty-tools" aria-label="GitHub 上的代码"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+      <a class="btn sm" href="../../download/">下载</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap page-head">
+  <span class="eyebrow"><span class="ico sm i-clipboard" style="--c:var(--blue)"></span>剪贴板历史</span>
+  <h1><span class="nw">Mac 剪贴板历史，</span><span class="nw">复制过的都找得回</span></h1>
+  <p class="lead">复制过的文字、图片和文件都留着，按 <kbd class="for-mac">⌥C</kbd><kbd class="for-win">Alt+C</kbd> 就能搜到、预览、粘回原来的 App。免费，数据存在你自己的电脑上。</p>
+  <div class="btn-row"><a class="btn" href="https://github.com/YyAdnBug/kitty-tools/releases/latest" data-dl="mac" data-auto><span data-label>下载 Mac 版</span></a><a class="btn quiet" href="../">全部功能</a></div>
+  <p class="dl-meta" data-auto-meta><span>Apple 芯片 · <a href="../../download/#mac">Intel 版</a></span><span>macOS 15 起</span><span>免费</span></p>
+  <p class="dl-meta" data-auto-meta-win hidden><span>Windows 10（2004 起）和 11</span><span>x64 和 ARM64</span><span>免费</span></p>
+</div>
+
+<div class="wrap">
+  <div class="stage feature-stage"><picture><source srcset="../../assets/shots/clipboard-dark.avif" media="(prefers-color-scheme: dark)" type="image/avif"><source srcset="../../assets/shots/clipboard-light.avif" type="image/avif"><img class="shot" src="../../assets/shots/clipboard-light.png" width="720" height="520" alt="剪贴板历史面板：选中的一段文字原地展开，下面是链接、图片、颜色值和代码"></picture></div>
+</div>
+
+<section class="band">
+  <div class="wrap">
+    <div class="section-head"><h2>怎么用</h2></div>
+    <ol class="steps row">
+      <li class="step"><div class="step-copy"><h3>照常复制</h3><p class="muted">在任何 App 里照常按 <span class="for-mac">⌘C</span><span class="for-win">Ctrl+C</span>，文字（带格式）、图片和文件都会自动记下来，重复的只挪到最前面。</p></div></li>
+      <li class="step"><div class="step-copy"><h3>按 <span class="for-mac">⌥C</span><span class="for-win">Alt+C</span> 打开</h3><p class="muted">面板弹出时不抢你正在用的 App。直接打字就是搜索，按 Tab 能按类型、来源 App、收藏夹筛选。</p></div></li>
+      <li class="step"><div class="step-copy"><h3>按 ↩ 粘回去</h3><p class="muted">↩ 粘回原来的 App，<span class="for-mac">⌥↩</span><span class="for-win">Shift+Enter</span> 粘成纯文本，<span class="for-mac">⌘1–9</span><span class="for-win">Ctrl+1–9</span> 直接粘第几条。<span class="for-mac">第一次用要在系统设置里给「辅助功能」权限。</span></p></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="band cream">
+  <div class="wrap">
+    <div class="section-head"><h2>不只是一张列表</h2></div>
+    <div class="why">
+      <div><h3>图片里的字也能搜</h3><p>截图、照片里的文字在本机识别，不联网。正文、文件路径、备注和来源 App 也都搜得到。</p></div>
+      <div><h3>常用的话存成片段</h3><p>地址、邮件开头、代码模板存成片段，能带日期、光标位置这类占位符；设一个关键词，在任何 App 里打出来就换成整段。</p></div>
+      <div><h3>一条接一条地粘</h3><p>粘贴队列：勾几条排成队列，之后每粘一次自动换下一条，填表不用来回切。</p></div>
+      <div><h3>不该记的不记</h3><p>密码管理器里复制的内容会跳过，API Key、银行卡号这类敏感文本会拦下。能排除指定的 App，也能临时暂停记录。</p></div>
+    </div>
+    <p style="margin-top:40px"><a class="arrow-link" href="../#clipboard">这个功能的全部细节</a></p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap faq" style="padding-bottom:0">
+    <section aria-labelledby="qa">
+      <h2 id="qa">常见问题</h2>
+      <details class="qa" open><summary>剪贴板历史能保留多久？</summary><div><p>1 天到永久，自己选；还能限制图片占用多少空间，或者设成退出、锁屏时清空。收藏和片段不会被自动清理。</p></div></details>
+      <details class="qa"><summary>复制过的内容会上传吗？</summary><div><p>历史存在你自己的电脑上，不会上传。打开同步后，只有片段和收藏会写进你自己选的同步文件夹或 WebDAV 服务器。在面板里预览链接时，会去取那个网页的标题和头图。</p></div></details>
+      <details class="qa"><summary>Windows 上能用吗？</summary><div><p>能，支持 Windows 10（2004 起）和 Windows 11，按 Alt+C 打开。片段和收藏能在 Mac 和 Windows 之间同步。</p></div></details>
+    </section>
+    <p class="muted">Kitty Tools 还能做这些：<a href="../screenshot/">截图</a>、<a href="../translate/">翻译</a>、<a href="../launcher/">启动器</a>、<a href="../record/">录屏与录音</a>。</p>
+  </div>
+</section>
+
+<section class="band cream tight">
+  <div class="wrap split">
+    <div class="section-head" style="margin:0"><h2>想试试？</h2><p class="muted">免费下载。Mac 版支持 macOS 15 及以上，Apple 芯片和 Intel 都行；Windows 版支持 Windows 10（2004 起）和 Windows 11。</p></div>
+    <div class="btn-row"><a class="btn" href="https://github.com/YyAdnBug/kitty-tools/releases/latest" data-dl="mac" data-auto><span data-label>下载 Mac 版</span></a><a class="btn quiet" href="../../download/">下载页</a></div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <a class="brand" href="../../"><img src="../../assets/icon-64.png" width="30" height="30" alt=""><span>Kitty Tools</span></a>
+        <p>Mac 上的小事，交给一只猫。</p>
+      </div>
+      <div><h2>产品</h2><ul><li><a href="../../features/">功能</a></li><li><a href="../../download/">下载</a></li><li><a href="../../changelog/">更新日志</a></li></ul></div>
+      <div><h2>帮助</h2><ul><li><a href="../../faq/">常见问题</a></li><li><a href="../../download/#install">安装说明</a></li><li><a href="../../faq/#privacy">隐私</a></li><li><a href="https://github.com/YyAdnBug/kitty-tools/issues/new">反馈问题</a></li></ul></div>
+      <div><h2>开发</h2><ul><li><a href="https://github.com/YyAdnBug/kitty-tools">GitHub</a></li><li><a href="https://github.com/YyAdnBug/kitty-tools/tree/macos">Mac 版源码</a></li><li><a href="https://github.com/YyAdnBug/kitty-tools/tree/windows">Windows 版源码</a></li></ul></div>
+      <div><h2>致谢</h2><ul><li><a href="https://github.com/aimen08/noty">Noty</a>：便签的交互参考</li><li><a href="https://github.com/microsoft/fluentui-emoji-animated">Fluent Emoji</a>：状态屏的动画表情</li><li><a href="https://github.com/Jiao77/trackpad-edges">Trackpad Edges</a>：触控板手势的识别</li></ul></div>
+    </div>
+    <div class="foot-base">
+      <span>© 2026 Kitty Tools · 代码公开在 GitHub</span>
+      <span>本站不用 Cookie，也不统计访问</span>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

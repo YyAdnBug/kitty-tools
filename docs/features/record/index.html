@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mac 录屏、录音工具：录系统声音、转 GIF · Kitty Tools</title>
+<meta name="description" content="免费的 Mac 录屏工具：按 ⌥R 框一块区域或整屏录制，系统声音和麦克风一起录，能暂停、显示点按和按键，录完转 GIF、压缩、修剪。也能只录声音存成 m4a。也有 Windows 版。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Kitty Tools">
+<meta property="og:image" content="https://yyadnbug.github.io/kitty-tools/assets/og.png">
+<meta property="og:title" content="Mac 录屏、录音工具：录系统声音、转 GIF · Kitty Tools">
+<meta property="og:description" content="免费的 Mac 录屏工具：按 ⌥R 框一块区域或整屏录制，系统声音和麦克风一起录，能暂停、显示点按和按键，录完转 GIF、压缩、修剪。也能只录声音存成 m4a。也有 Windows 版。">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141012" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://yyadnbug.github.io/kitty-tools/features/record/">
+<link rel="alternate" hreflang="zh-CN" href="https://yyadnbug.github.io/kitty-tools/features/record/">
+<link rel="alternate" hreflang="en" href="https://yyadnbug.github.io/kitty-tools/en/features/record/">
+<link rel="alternate" hreflang="x-default" href="https://yyadnbug.github.io/kitty-tools/features/record/">
+<link rel="icon" href="../../assets/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../assets/site.css">
+<script src="../../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="../../"><img src="../../assets/icon-64.png" width="30" height="30" alt=""><span>Kitty Tools</span></a>
+    <nav class="nav" aria-label="主导航">
+      <a href="../../features/" aria-current="true">功能</a>
+      <a href="../../download/">下载</a>
+      <a href="../../changelog/">更新日志</a>
+      <a href="../../faq/">常见问题</a>
+    </nav>
+    <div class="top-actions">
+      <a class="lang-link" href="../../en/features/record/" hreflang="en" lang="en">English</a>
+      <a class="icon-link" href="https://github.com/YyAdnBug/kitty-tools" aria-label="GitHub 上的代码"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+      <a class="btn sm" href="../../download/">下载</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap page-head">
+  <span class="eyebrow"><span class="ico sm i-record" style="--c:var(--pink)"></span>录屏与录音</span>
+  <h1><span class="nw">Mac 录屏，</span><span class="nw">系统声音</span><span class="nw">和麦克风一起录</span></h1>
+  <p class="lead">按 <kbd class="for-mac">⌥R</kbd><kbd class="for-win">Alt+R</kbd> 框一块区域或整块屏幕就能录，中途能暂停，录完转 GIF、压缩或修剪。也能只录声音。免费。</p>
+  <div class="btn-row"><a class="btn" href="https://github.com/YyAdnBug/kitty-tools/releases/latest" data-dl="mac" data-auto><span data-label>下载 Mac 版</span></a><a class="btn quiet" href="../">全部功能</a></div>
+  <p class="dl-meta" data-auto-meta><span>Apple 芯片 · <a href="../../download/#mac">Intel 版</a></span><span>macOS 15 起</span><span>免费</span></p>
+  <p class="dl-meta" data-auto-meta-win hidden><span>Windows 10（2004 起）和 11</span><span>x64 和 ARM64</span><span>免费</span></p>
+</div>
+
+<div class="wrap">
+  <div class="stage feature-stage"><picture><source srcset="../../assets/shots/record-hud-dark.avif" media="(prefers-color-scheme: dark)" type="image/avif"><source srcset="../../assets/shots/record-hud-light.avif" type="image/avif"><img class="shot" src="../../assets/shots/record-hud-light.png" width="194" height="40" alt="录屏时的录制条：计时、麦克风和停止按钮"></picture></div>
+</div>
+
+<section class="band">
+  <div class="wrap">
+    <div class="section-head"><h2>怎么用</h2></div>
+    <ol class="steps row">
+      <li class="step"><div class="step-copy"><h3>按 <span class="for-mac">⌥R</span><span class="for-win">Alt+R</span> 框选</h3><p class="muted">和截图一样框一块区域，或者选整块屏幕。系统声音和麦克风<span class="for-mac">在录制条上各有一颗开关</span><span class="for-win">能分别打开</span>。</p></div></li>
+      <li class="step"><div class="step-copy"><h3>按 ↩ 开始</h3><p class="muted">默认倒数 3 秒。<span class="for-mac">菜单栏</span><span class="for-win">托盘</span>里计时，中途能暂停、继续。</p></div></li>
+      <li class="step"><div class="step-copy"><h3>再按 <span class="for-mac">⌥R</span><span class="for-win">Alt+R</span> 停止</h3><p class="muted">录好的视频停在屏幕角落：拷贝、直接拖走、转成 GIF、压缩或共享。</p></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="band cream">
+  <div class="wrap">
+    <div class="section-head"><h2>录教程、录会议都合适</h2></div>
+    <div class="why">
+      <div><h3>显示点按和按键</h3><p>鼠标点在哪、按了什么键都显示在画面上，录操作教程不用再配字幕解释。</p></div>
+      <div><h3>直接录成 GIF</h3><p>打开录制条上的「GIF」开关，停下就是一张 GIF，最长 1 分钟。</p></div>
+      <div><h3>修剪首尾</h3><p>多录的开头和结尾在 App 里剪掉，存成旁边的一份新文件，原文件不动。</p></div>
+      <div><h3>只录声音</h3><p>麦克风、系统声音或两者一起，录的时候看得到电平，存成 m4a。</p></div>
+    </div>
+    <p style="margin-top:40px"><a class="arrow-link" href="../#record">这个功能的全部细节</a></p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap faq" style="padding-bottom:0">
+    <section aria-labelledby="qa">
+      <h2 id="qa">常见问题</h2>
+      <details class="qa" open><summary>录屏怎么录到电脑里的声音？</summary><div><p>Mac 上在录制条上打开「系统声音」就行，不用另装声卡驱动。要连自己说的话一起录，再打开麦克风。</p></div></details>
+      <details class="qa"><summary>要给什么权限？</summary><div><p>Mac 上要「屏幕录制」权限；录麦克风时另要「麦克风」权限，第一次用时会问。</p></div></details>
+      <details class="qa"><summary>能调清晰度和帧率吗？</summary><div><p>能，帧率、清晰度和编码格式都在 设置 › 录制 里选。</p></div></details>
+      <details class="qa"><summary>Windows 上能用吗？</summary><div><p>能，按 Alt+R，支持 Windows 10（2004 起）和 Windows 11。</p></div></details>
+    </section>
+    <p class="muted">Kitty Tools 还能做这些：<a href="../clipboard/">剪贴板历史</a>、<a href="../screenshot/">截图</a>、<a href="../translate/">翻译</a>、<a href="../launcher/">启动器</a>。</p>
+  </div>
+</section>
+
+<section class="band cream tight">
+  <div class="wrap split">
+    <div class="section-head" style="margin:0"><h2>想试试？</h2><p class="muted">免费下载。Mac 版支持 macOS 15 及以上，Apple 芯片和 Intel 都行；Windows 版支持 Windows 10（2004 起）和 Windows 11。</p></div>
+    <div class="btn-row"><a class="btn" href="https://github.com/YyAdnBug/kitty-tools/releases/latest" data-dl="mac" data-auto><span data-label>下载 Mac 版</span></a><a class="btn quiet" href="../../download/">下载页</a></div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <a class="brand" href="../../"><img src="../../assets/icon-64.png" width="30" height="30" alt=""><span>Kitty Tools</span></a>
+        <p>Mac 上的小事，交给一只猫。</p>
+      </div>
+      <div><h2>产品</h2><ul><li><a href="../../features/">功能</a></li><li><a href="../../download/">下载</a></li><li><a href="../../changelog/">更新日志</a></li></ul></div>
+      <div><h2>帮助</h2><ul><li><a href="../../faq/">常见问题</a></li><li><a href="../../download/#install">安装说明</a></li><li><a href="../../faq/#privacy">隐私</a></li><li><a href="https://github.com/YyAdnBug/kitty-tools/issues/new">反馈问题</a></li></ul></div>
+      <div><h2>开发</h2><ul><li><a href="https://github.com/YyAdnBug/kitty-tools">GitHub</a></li><li><a href="https://github.com/YyAdnBug/kitty-tools/tree/macos">Mac 版源码</a></li><li><a href="https://github.com/YyAdnBug/kitty-tools/tree/windows">Windows 版源码</a></li></ul></div>
+      <div><h2>致谢</h2><ul><li><a href="https://github.com/aimen08/noty">Noty</a>：便签的交互参考</li><li><a href="https://github.com/microsoft/fluentui-emoji-animated">Fluent Emoji</a>：状态屏的动画表情</li><li><a href="https://github.com/Jiao77/trackpad-edges">Trackpad Edges</a>：触控板手势的识别</li></ul></div>
+    </div>
+    <div class="foot-base">
+      <span>© 2026 Kitty Tools · 代码公开在 GitHub</span>
+      <span>本站不用 Cookie，也不统计访问</span>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
