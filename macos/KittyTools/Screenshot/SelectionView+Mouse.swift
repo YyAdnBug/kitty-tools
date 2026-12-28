@@ -169,8 +169,8 @@ extension SelectionView {
         case .counter:
           // 单击放一个序号（编号自动 +1）并选中；按着拖就是挪它，松手一共记一步撤销
           let before = annotations
-          let counter = Annotation(
-            shape: .counter(Annotation.nextCounter(in: annotations), center: point), style: style)
+          let counter = Annotation.counter(
+            at: point, style: style, in: annotations, area: selection)
           annotations.append(counter)
           selectedAnnotation = counter.id
           drag = .moveAnnotation(counter, start: point, before: before, copyOf: nil)
@@ -244,8 +244,10 @@ extension SelectionView {
   }
 
   /// 画标注、拖标注、拖标注的手柄跟到 point。⇧（取自 modifiers，拖动中按下 / 松开时 flagsChanged 也走这里重算）：
-  /// 正方形 / 正圆 / 45° 线，拖矩形类的角时保持原比例，拖本体时锁在移动多的那个方向上；⌥：矩形类从中心画 / 改大小
+  /// 正方形 / 正圆 / 45° 线，拖矩形类的角时保持原比例，拖本体时锁在移动多的那个方向上；⌥：矩形类从中心画 / 改大小。
+  /// 画、改大小到选区边就停住（画笔照手走，出去的那截只是不画），挪动至少留一截在选区里
   func dragAnnotation(to point: CGPoint) {
+    let area = selection ?? bounds
     let constrained = modifiers.contains(.shift)
     switch drag {
     case .annotate(let start)?:
@@ -254,7 +256,8 @@ extension SelectionView {
         guard
           let shape = Annotation.shape(
             for: tool, from: start, to: point, constrained: constrained,
-            fromCenter: modifiers.contains(.option))
+            fromCenter: modifiers.contains(.option),
+            within: Annotation.room(for: tool, style: style, in: area))
         else { return }
         draft = Annotation(id: draft?.id ?? UUID(), shape: shape, style: style)
         return
@@ -270,12 +273,13 @@ extension SelectionView {
       if constrained {
         if abs(delta.width) > abs(delta.height) { delta.height = 0 } else { delta.width = 0 }
       }
-      replace(original.offset(by: delta))
+      replace(original.offset(by: delta).kept(in: area))
     case .resizeAnnotation(let original, let handle, _, let offset)?:
       let target = CGPoint(x: point.x + offset.dx, y: point.y + offset.dy)
       replace(
         original.resized(
-          handle, to: target, constrained: constrained, fromCenter: modifiers.contains(.option)))
+          handle, to: target, constrained: constrained, fromCenter: modifiers.contains(.option),
+          within: area))
     default:
       break
     }

@@ -447,6 +447,54 @@ struct ScreenshotSnapshotTests {
 
   // 尺寸胶囊放哪（2026-12-11 用户拍板「先下面再里面」，ShotChromeTests.sizeFieldOrigin）：一律贴着选区左边那条线，
   // 平常左上角外；贴顶去左下角外，下面被工具栏占着进选区左上角；整屏进选区；又高又窄才去右侧（和上边对齐）
+  /// 标注伸出选区（2026-12-28 用户「超出框选容器」）：框外只剩选中的那条的虚线框和手柄，画面都裁在选区里。
+  /// 只出 shot-annot-edge- 开头的几张：-only-testing:'KittyToolsTests/ScreenshotSnapshotTests/renderAnnotationsAtTheEdge()'
+  @Test(.enabled(if: directory != nil)) func renderAnnotationsAtTheEdge() throws {
+    let desktop = try Self.desktop()
+    let selection = CGRect(x: 300, y: 260, width: 500, height: 300)
+    let red = Annotation.Style(color: .red, weight: .medium)
+    let box = Annotation(
+      shape: .rectangle(CGRect(x: 230, y: 400, width: 220, height: 90)), style: red)
+    let others = [
+      Annotation(
+        shape: .pen([
+          CGPoint(x: 640, y: 300), CGPoint(x: 760, y: 280), CGPoint(x: 860, y: 330),
+          CGPoint(x: 850, y: 420), CGPoint(x: 740, y: 440),
+        ]), style: Annotation.Style(color: .blue, weight: .large)),
+      Annotation(shape: .text("打字打到了框外面", origin: CGPoint(x: 660, y: 520)), style: red),
+      Annotation(
+        shape: .highlighter(from: CGPoint(x: 480, y: 270), to: CGPoint(x: 600, y: 240)),
+        style: Annotation.Style(color: .yellow, weight: .medium)),
+      Annotation(shape: .counter(1, center: CGPoint(x: 520, y: 556)), style: red),
+    ]
+    func scene(keepsColors: Bool = false, radius: Double = 0, selected: Annotation?) -> Harness {
+      let h = Harness(windows: Self.windows, image: desktop, keepsColors: keepsColors)
+      h.styles.set(radius, forKey: Prefs.screenshotCornerRadius)
+      h.view.select(selection)
+      h.view.annotations = [box] + others
+      h.view.selectedAnnotation = selected?.id
+      return h
+    }
+    let crop = CGRect(x: 180, y: 180, width: 740, height: 440)
+    for dark in [false, true] {
+      try shoot(scene(selected: box).window, "annot-edge-box", dark: dark, crop: crop)
+    }
+    try shoot(scene(selected: others[0]).window, "annot-edge-pen", crop: crop)
+    try shoot(scene(selected: others[1]).window, "annot-edge-text", crop: crop)
+    try shoot(
+      scene(keepsColors: true, selected: nil).window, "annot-edge-original-colors", crop: crop)
+    try shoot(scene(radius: 24, selected: nil).window, "annot-edge-rounded", crop: crop)
+    // 从框里往外拖出来的：矩形、箭头贴着边停住
+    for tool in [Annotation.Tool.rectangle, .arrow, .spotlight] {
+      let h = Harness(windows: Self.windows, image: desktop)
+      h.view.select(selection)
+      h.view.tool = tool
+      h.view.style = red
+      h.drag(CGPoint(x: 560, y: 420), CGPoint(x: 200, y: 200))
+      try shoot(h.window, "annot-edge-drawn-\(tool)", crop: crop)
+    }
+  }
+
   @Test(.enabled(if: directory != nil)) func renderSizeFieldPlacement() throws {
     let desktop = try Self.desktop()
     let cases: [(String, CGRect)] = [

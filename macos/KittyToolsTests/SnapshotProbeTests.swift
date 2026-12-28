@@ -1260,7 +1260,6 @@ struct SnapshotProbeTests {
         dark: false, to: "\(out)/\(name).png")
     }
     try renderScrollCapture(out)
-    try renderAnnotateOverlay(out)
     try renderShotHistory(out)
     try await renderLauncher(out)
     // 刘海岛：刘海屏的下巴（成功 / 进行中）、无刘海屏的胶囊（取色色块 / 错误）
@@ -5879,10 +5878,14 @@ struct SnapshotProbeTests {
       to: "\(out)/shot-history-nothing.png")
   }
 
-  private func renderAnnotateOverlay(_ out: String) throws {
+  /// 长图 / 历史的标注窗口里的画布（几秒，图以 scroll-editor- 开头）：标注、正调着裁剪框、裁好了
+  @Test(.enabled(if: directory != nil)) func annotateOverlay() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     let page = try ScreenshotTests.render([
       "The quick brown fox jumps over the lazy dog", "敏捷的棕色狐狸跳过了懒狗", "日本語のテキスト",
-      "한국어 텍스트", "Привет мир", "Hello World", "第七行", "第八行",
+      "한국어 텍스트", "Привет мир", "Hello World", "第七行", "第八行", "第九行", "第十行", "第十一行",
+      "第十二行", "第十三行", "第十四行",
     ])
     let long = try #require(page.cropping(to: CGRect(x: 0, y: 0, width: 1200, height: 1600)))
     let canvas = ScrollCanvas(image: long, scale: 2)
@@ -5913,6 +5916,13 @@ struct SnapshotProbeTests {
     canvas.cacheDisplay(in: shown, to: cropped)
     try #require(cropped.representation(using: .png, properties: [:]))
       .write(to: URL(filePath: "\(out)/scroll-editor-crop.png"))
+    // 裁好了：框外的标注不画（1 号、箭头被裁掉一截），选中的那条的手柄还在外面
+    canvas.finishCropping(apply: true)
+    canvas.selectedAnnotation = rectangle.id
+    let clipped = try #require(canvas.bitmapImageRepForCachingDisplay(in: shown))
+    canvas.cacheDisplay(in: shown, to: clipped)
+    try #require(clipped.representation(using: .png, properties: [:]))
+      .write(to: URL(filePath: "\(out)/scroll-editor-cropped.png"))
   }
 
   private func renderScrollCapture(_ out: String) throws {
