@@ -1,6 +1,7 @@
 // 冻结帧：按下热键先把每块显示器 BitBlt 成 32 位 BGRA（物理像素、自上而下），
 // 之后框选、裁剪、放大镜都只读这一帧，不会出现「框完再截」时画面已经变了。
-// 受保护内容（DRM）截出来是黑的；HDR 按 SDR，见 PLAN §9.1 的 ponytail。
+// 受保护内容（DRM）截出来是黑的。开着 HDR 的屏不用 BitBlt（它把按 HDR 画的内容——HDR 视频、浏览器里的 HDR 图、游戏——
+// 不除 SDR 白直接截断，一片过曝，2026-12-08 用户反馈）：走 HdrCapture（WGC 抓浮点帧、按那块屏的 SDR 白换回 sRGB），抓不到才退回 BitBlt。
 // 带上鼠标指针（PLAN-v11 F5，mac X8，设置 › 截图，默认关）：按快捷键那一刻的指针，BitBlt 完画进鼠标所在那块屏的冻结帧
 // （GetCursorInfo + DrawIconEx，指针藏着时不画）。
 using System.Runtime.InteropServices;
@@ -85,7 +86,11 @@ internal static unsafe partial class ScreenCapture
     /// 认不出鼠标在哪块屏（刚拔屏）时照旧截每块。
     /// </param>
     /// <param name="recording">GDI 那条退路的录屏一帧帧来拿：盖在屏上的摄像头小窗、点按圈、按键胶囊要录进去，不让开（PLAN-v52）。</param>
-    public static List<FrozenScreen> CaptureAll(bool withCursor = false, bool pointerScreenOnly = false, bool recording = false)
+    /// <param name="hdr">
+    /// 开着 HDR 的屏走 HdrCapture（截图用；每块 HDR 屏要开一路 WGC，约 100 ms，所以每 33 ms 抓一次的 GDI 录屏不开它）；没开 HDR 的屏照旧。
+    /// </param>
+    public static List<FrozenScreen> CaptureAll(
+        bool withCursor = false, bool pointerScreenOnly = false, bool recording = false, bool hdr = false)
     {
         // 晾衣绳的绳子那一层不进截图（卡片小窗本来就不进，绳子是分层窗口、设不了「不进截图」）：拍之前藏起来
         ClotheslineLayer.HideForCapture();
@@ -133,7 +138,8 @@ internal static unsafe partial class ScreenCapture
                 CaptureCover.Hide(bounds);
             }
 
-            var bgra = Capture(bounds, cursor);
+            // 让开之后才开 HDR 那一路：它的第一帧就是让开以后合成的
+            var bgra = (hdr ? CaptureHdr(monitor, bounds, withCursor) : null) ?? Capture(bounds, cursor);
             if (bgra is null)
             {
                 continue;
@@ -157,6 +163,22 @@ internal static unsafe partial class ScreenCapture
     }
 
     private static List<IntPtr>? _collected;
+
+    /// <summary>
+    /// 开着 HDR 的屏（HdrCapture）：指针由 WGC 自己画（withCursor）。没开 HDR、抓不到返回 null。
+    /// 关那一路（放帧池、D3D 设备）要十几毫秒，放到线程池上做，不挡着遮罩出来。
+    /// </summary>
+    private static byte[]? CaptureHdr(IntPtr monitor, PixelBounds bounds, bool withCursor)
+    {
+        if (HdrCapture.Open(monitor, bounds, withCursor) is not { } hdr)
+        {
+            return null;
+        }
+
+        var pixels = hdr.Read(bounds);
+        _ = Task.Run(hdr.Dispose);
+        return pixels;
+    }
 
     /// <summary>每块显示器的整块范围（物理像素，含任务栏）和缩放，按左上排（状态屏每屏一张面板）。不抓屏。</summary>
     public static List<(PixelBounds Bounds, double Scale)> Monitors()
@@ -248,14 +270,20 @@ internal static unsafe partial class ScreenCapture
         return 1;
     }
 
-    /// <summary>截屏幕上一块（物理像素）；给高度动画探针逐帧看窗口边缘用。</summary>
+    /// <summary>截屏幕上一块（物理像素）；给高度动画探针逐帧看窗口边缘用。开着 HDR 的屏上按 HDR 画的内容会过曝（长截图走 HdrCapture）。</summary>
     internal static byte[]? CaptureRegion(PixelBounds bounds)
+    {
+        MakeWay(bounds);
+        return Capture(bounds);
+    }
+
+    /// <summary>拍 bounds 这一块之前，设不了「不进截图」的那几样让开（长截图读 HdrCapture 时自己调）。</summary>
+    internal static void MakeWay(PixelBounds bounds)
     {
         ClotheslineLayer.HideForCapture();
         ShotToss.HideForCapture();
         // 长截图一帧接一帧地拍：录屏时盖在屏上的那几样一直让开，停拍一会儿自己露回来
         CaptureCover.Hide(bounds);
-        return Capture(bounds);
     }
 
     /// <summary>此刻的指针：句柄、热点对准的屏幕位置（物理像素）和热点偏移；指针藏着（打字时、触屏）返回 null。</summary>

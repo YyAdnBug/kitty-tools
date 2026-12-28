@@ -2,7 +2,8 @@
 // 还没画标注时，出图不从冻结帧里裁，而是用 Windows.Graphics.Capture 单独抓那一扇窗口——被别的窗口挡住的地方也是它自己的内容；
 // 四角按窗口自己的圆角挖透明（Windows 11 默认 8 DIP，DWMWA_WINDOW_CORNER_PREFERENCE 说不要圆角的、最大化的、Windows 10 是直角，小圆角 4），
 // 四周用 Win2D 的 ShadowEffect 画一圈阴影（参数接近系统窗口的阴影：往下 6、模糊 12、0.4 黑）。抓不到（最小化、WGC 建不起来、3 秒没帧）返回 null，
-// 调用方照旧按矩形从冻结帧裁。
+// 调用方照旧按矩形从冻结帧裁。窗口所在的屏开着 HDR 时抓 16 位浮点帧、按那块屏的 SDR 白换回 sRGB（HdrCapture；8 位抓 HDR 内容
+// 同样过曝，2026-12-08 用户反馈）。
 // ponytail: 画了标注的不走这里（标注的坐标是冻结帧的，挪到带阴影的图上要整体平移，先不做）；抓的是这一刻的窗口，和冻结的那一帧可能差一点。
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -32,6 +33,21 @@ internal static partial class WindowShadowShot
         if (hwnd == IntPtr.Zero || IsIconic(hwnd))
         {
             return null;
+        }
+
+        // 窗口所在的屏开着 HDR：只走浮点那条，抓不到就返回 null 让调用方从冻结帧裁（冻结帧已经换算过；8 位抓 HDR 内容是过曝的）。
+        if (HdrCapture.OpenWindow(hwnd, out var hdrWidth, out var hdrHeight) is { } hdr)
+        {
+            try
+            {
+                using var bitmap = await ReadHdrAsync(hdr, hdrWidth, hdrHeight);
+                return bitmap is null ? null : await ComposeAsync(bitmap, (float)scale, CornerRadius(hwnd));
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"screenshot.window-shadow hdr-failed {ex.GetType().Name} 0x{ex.HResult:X8}");
+                return null;
+            }
         }
 
         D3DContext? context = null;
@@ -96,6 +112,26 @@ internal static partial class WindowShadowShot
         {
             context?.Dispose();
         }
+    }
+
+    /// <summary>HDR 那一路的第一帧（不阻塞 UI 线程地等，最多 3 秒）换成 BGRA 位图；用完就关这一路。抓不到返回 null。</summary>
+    private static async Task<SoftwareBitmap?> ReadHdrAsync(HdrCapture hdr, int width, int height)
+    {
+        byte[]? pixels;
+        using (hdr)
+        {
+            if (await Task.WhenAny(hdr.FirstFrame, Task.Delay(3000)) != hdr.FirstFrame)
+            {
+                Log.Warn("screenshot.window-shadow hdr-timeout");
+                return null;
+            }
+
+            pixels = hdr.Read(new PixelBounds(0, 0, width, height), 0);
+        }
+
+        return pixels is null
+            ? null
+            : SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(), BitmapPixelFormat.Bgra8, width, height, BitmapAlphaMode.Premultiplied);
     }
 
     private static async Task<byte[]> ComposeAsync(SoftwareBitmap window, float scale, float cornerDip)

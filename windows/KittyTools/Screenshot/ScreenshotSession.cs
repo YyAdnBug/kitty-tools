@@ -159,7 +159,7 @@ internal sealed partial class ScreenshotSession
             {
                 // 「只冻结鼠标所在的屏幕」开着时只有一块屏：别的屏照常显示，选区也跨不出这块屏（ScreenSpan 只认这一块）
                 screens = ScreenCapture.CaptureAll(
-                    SettingsService.Current.ScreenshotCursor, SettingsService.Current.CaptureFreezesPointerScreen);
+                    SettingsService.Current.ScreenshotCursor, SettingsService.Current.CaptureFreezesPointerScreen, hdr: true);
             }
         }
         catch (Exception ex)
@@ -874,7 +874,7 @@ internal sealed partial class ScreenshotSession
             // 露着的提示、活动照样拍进去（PLAN-v50，mac 57c22b2d；「截图、录屏时藏起来」开着的不进）
             using (DesktopIcons.HideIfEnabled())
             {
-                screens = ScreenCapture.CaptureAll(SettingsService.Current.ScreenshotCursor);
+                screens = ScreenCapture.CaptureAll(SettingsService.Current.ScreenshotCursor, hdr: true);
             }
         }
         catch (Exception ex)

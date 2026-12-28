@@ -8,11 +8,40 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
+## R345 HDR 屏上截图过曝（2026-12-08 用户报，分支上修的；2026-12-29 用户「合并并验证 HDR」→ 并进 `windows`，真开 HDR 核过，**没发布**）
+
+- **怎么回事**：开着 HDR 时，按 HDR 画的窗口（HDR 视频、游戏，**浏览器里只要页面上有一张 HDR 图，整页都算，连普通文字和底色**）用旧读法（BitBlt、WGC 8 位）截出来
+  不除「SDR 内容亮度」、直接截断，一片发白。别的普通窗口本来就对。
+- **怎么修**：开着 HDR 的屏改走 `Screenshot/HdrCapture.cs`（WGC 抓 16 位浮点帧，Core `HdrToneMap` 按这块屏的 SDR 白换回 sRGB）：冻结帧（框选、识字、截图翻译、截上次区域）、长截图、
+  窗口截图带阴影。抓不到才退回 BitBlt；没开 HDR 的屏一步都不变。
+- **合并**：`claude/hdr-screenshot`（`765c84e2`）落后 433 个提交，五个文件有冲突。和分支上不一样的：
+  - `CaptureAll` 的 `hdr` 和后来加的 `pointerScreenOnly`、`recording` 并在一起；GDI 录屏那条不开它；
+  - **先让开、再开那一路**：长截图原来一开头就开 `HdrCapture`，那时遮罩、自家浮层还没收，挪到两次 `DwmFlush` 之后；每拍前同样叫晾衣绳、飞行卡片、录屏浮层让开（抽成 `ScreenCapture.MakeWay`）；
+  - 长截图收尾关那一路放到线程池（十几到三十毫秒，不挡着出图）；日志前缀 `hdr` 登记进 `LogAreas`（归「截图」）；手测 2770–2779 撞号，改成 4218–4227。
+- **自检多了两样**：`--capture-probe=hdr-content` 加了「录屏浮层压着时截图里有没有它」和整屏冻结帧那一列；`--capture-probe=hdr-at:x,y;…` 报屏上几个点两种读法各是什么颜色（拿真的 HDR 内容核）。
+- **验证**（2560 × 1440、25H2，SDR 白 3.5 倍；Release AOT x64 的 exe；核完 HDR 关回去了）：
+  - 单测 1895 条全过；Release AOT x64、ARM64 零警告（ARM64 没机器跑）；
+  - 六块已知亮度的色块：新读法、冻结帧、窗口截图带阴影全对，旧读法中灰 128 → 225、暗橙 243,149,89 → 255,255,160；
+  - **真浏览器**（Edge，一页里上排 CSS 颜色、下排 HDR PNG）：上排冻结帧和 CSS 写的逐个一样（`#808080`、`#404040`、`#F39559`、`#3C82C8`），旧读法是 `#E1E1E1`、`#757575`、`#FFFF9F`、`#6FE5FF`；
+  - 普通桌面三种读法平均亮度一样；录屏浮层五次都没进冻结帧和长截图；`--scroll-band-probe` 全过（2033 像素高、0 次对不上、没退回 BitBlt）；带指针那张指针在；
+  - 冻结一帧 71–82 ms（BitBlt 29 ms）；连截 90 次，私有内存 185 → 最高 363 → 221 MB；
+  - **没开 HDR**：不走新路，和 BitBlt 差的比例等于两次 BitBlt 之间自己的差（0.01%）。
+- **没测**：HDR 视频和游戏、别的「SDR 内容亮度」、两块屏（一块开一块没开）、自动滚的长截图、Windows 10、自动颜色管理；快捷键按下去的全流程没真按。
+- **R346（P2，本来就有）**：系统里把鼠标指针调大过（设置 › 辅助功能 › 鼠标指针）时，「截图带上鼠标指针」在没开 HDR 的屏上画的是原始大小（`GetCursorInfo` 的句柄不带放大；这台 1.5 倍，截出来 12 × 18，屏上是 18 × 27）。
+  HDR 那条由系统画，是对的。没改。
+- **R347（没做完）**：录屏碰到 HDR 内容同样过曝。做了一半，在 `claude/hdr-recording` 的工作树里，**没提交**（着色器换算 + 自检）；接着做先跟到这一次合并。
+
+**更新日志（下一版写进 `changelog.json`）**
+
+| type | scope / scopeEn | text | textEn |
+|---|---|---|---|
+| fix | 截图 / Screenshots | 开着 HDR 的屏上，截 HDR 视频、游戏和带 HDR 图片的网页不再发白，颜色和屏幕上看到的一样 | On displays with HDR turned on, screenshots of HDR video, games, and web pages with HDR images no longer come out washed out; colors match what you see |
+
 ## 0.7.2 发布（2026-12-28，Claude 在 Windows 上；用户「发布0.7.2.注意合并当前Windows，修改所有的代码，再发布0.7.2」）
 
 - **内容**：`windows` 上 0.7.1 之后的全部——PLAN-v60（增量翻译、附加请求参数、结果卡跟到最后一行），和这次并进来的壁纸自检（R344，只在测试档，截图行为没变，更新日志没写）。PLAN-v59 只有文档和原型，识字没换。
 - **没并进来的**：HDR 屏截图过曝的修复 `765c84e2`（本机分支 `claude/hdr-screenshot`，2026-12-08，没推过）。落后 `windows` 433 个提交，四个文件有冲突（`ScreenCapture`、`ScreenshotSession`、`ScrollingCapture`、`HANDTEST`），
-  合完要开着 HDR 重新核；录屏那一半在 `claude/hdr-recording` 的工作树里，没提交、没做完。**要不要接着做等用户定。**
+  合完要开着 HDR 重新核；录屏那一半在 `claude/hdr-recording` 的工作树里，没提交、没做完。截图那一半 2026-12-29 并进来了（R345）；录屏那一半见 R347。
 - **检查**：单测 1890 条、`tools/update-e2e.ps1` 四条全过（这两样用 Debug 构建）；最终的包上 x64 `--translate-append-probe` 61 项、`--settings-probe` 角色 s、`--smoke`、`tools/setup-e2e.ps1` 18 项全过，`--update-live=0.7.1` ok；
   **0.6.0、0.7.0、0.7.1 的正式版各真升了一次**（本地的包）→ 都重开成 `0.7.2+20261228.1359`。前两个是脚本在 设置 › 关于 点的「更新并重新打开」；0.7.1 两次都没走到那一页（主界面露出来不到 1 秒就收了），第二次是有人点了提示里的更新按钮升上去的。
   0.6.0 退出时自己记了一条 `crash.recorded xaml COMException`（旧版关设置窗那一下），没拦住更新，新版起来正常。

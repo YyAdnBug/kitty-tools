@@ -26,7 +26,7 @@ public static class LogAreas
         ("snippets", "snippet-typing"),
         ("launcher", "launcher files everything script"),
         ("translate", "translate selection lang speech serviceicon"),
-        ("screenshot", "screenshot shots shot pin scroll clothesline long-annotate share desktop-icons ocr shot-toss upload"),
+        ("screenshot", "screenshot shots shot pin scroll clothesline long-annotate share desktop-icons ocr shot-toss upload hdr"),
         ("record", "record audio wgc d3d mp4 video video-frames camera"),
         ("notes", "notes"),
         ("reminders", "reminder"),
