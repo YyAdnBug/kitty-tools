@@ -1,6 +1,8 @@
 // 划词取词：先用辅助功能（AX）直接读前台 App 的选中文本；读不到再「备份剪贴板 → 清空 → 发 ⌘C →
 // 等剪贴板变化（最多约 500ms）→ 读文本 → 还原剪贴板」。和 C API 打交道的代码只在这里。
 // AX 明确说「焦点在输入框里、选中的是空的」时就是没选中，不发 ⌘C 白等（issue #81：剪贴板一直不变时要等 0.5–0.7 s）。
+// 键盘在本 App 自己的窗口里（设置窗、便签的搜索框和标题）时不走 AX，在主线程直接读第一响应者的选区：同一个进程的 AX 请求不走
+// 进程间，在调用的那条线程上当场由 AppKit 答，主线程外问就碰了视图（同 MenuBarItems 文件头；2026-12-28 诊断包 + 探针证实）。
 // 调用方保证：取词完成前不显示翻译浮窗（先显示会取消原 App 的选区，⌘C 拿到空内容）。
 
 import AppKit
@@ -40,8 +42,26 @@ enum SelectionReader {
     return role.map(trustedEmptyRoles.contains) == true ? .empty : .unknown
   }
 
+  /// 键盘在不在本 App 自己的窗口里：有 key 窗口（不激活的面板当 key 时前台还是别的 App），或者前台就是本 App
+  private static var isKeyboardOurs: Bool {
+    NSApp.keyWindow != nil || NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid()
+  }
+
+  /// 本 App 自己窗口里的选区：第一响应者是文本视图（输入框打着字时是它的字段编辑器）就直接读；密码框的字段编辑器读得到明文，
+  /// 当没选中；别的（能选的说明文字……）交给 ⌘C 兜底
+  static func ownSelection(in responder: NSResponder?) -> Outcome {
+    guard let view = responder as? NSTextView else { return .unknown }
+    if view.delegate is NSSecureTextField { return .empty }
+    return outcome(
+      role: kAXTextAreaRole,
+      selected: (view.string as NSString).substring(with: view.selectedRange()))
+  }
+
   static func read(pausing watcher: ClipboardWatcher) async -> String? {
-    switch await accessibilitySelection() {
+    let outcome =
+      isKeyboardOurs
+      ? ownSelection(in: NSApp.keyWindow?.firstResponder) : await accessibilitySelection()
+    return switch outcome {
     case .text(let text): text
     case .web(let text):
       // 苹果自己的（Safari、邮件）照旧直接用
@@ -56,7 +76,7 @@ enum SelectionReader {
     }
   }
 
-  /// AX 直接读：不碰剪贴板。Chromium / Electron 系的 App 常常读不到，才需要 ⌘C 兜底
+  /// AX 直接读别的 App 的（键盘在本 App 里时别调，见文件头）：不碰剪贴板。Chromium / Electron 系的 App 常常读不到，才需要 ⌘C 兜底
   @concurrent nonisolated static func accessibilitySelection() async -> Outcome {
     let system = AXUIElementCreateSystemWide()
     // 目标 App 卡住时 AX 调用会一直等：限 0.5 秒（设在全系统元素上 = 这个进程里所有元素的超时）

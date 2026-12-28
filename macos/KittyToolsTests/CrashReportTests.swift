@@ -59,6 +59,45 @@ struct CrashReportTests {
     #expect(CrashReport.parse(Data(), bundleID: Self.bundleID) == nil)
   }
 
+  /// 单测宿主崩的（同一个 bundle id、多载了 XCTest）不认：2026-12-28 诊断包里四条全是它，Dev 版跟着误报「上次意外退出了」
+  @Test func ignoresTestHost() throws {
+    let text = try #require(String(data: Self.sample(), encoding: .utf8))
+    let host = text.replacingOccurrences(
+      of: "\"usedImages\" : [", with: "\"usedImages\" : [{\"name\":\"XCTestCore\"},")
+    #expect(host != text)
+    #expect(CrashReport.parse(Data(host.utf8), bundleID: Self.bundleID) == nil)
+  }
+
+  /// 前 10 帧全是系统的：往下第一处本 App 的帧（Debug 版在 .debug.dylib 里）带着原来的序号补在后面；前 10 帧里已经有就不补。
+  /// 时刻到秒，没有这一项时是空的
+  @Test func deepStackKeepsFirstOwnFrame() throws {
+    func summary(ownAt own: [Int], image: String) throws -> CrashReport.Summary {
+      let frames = (0..<40).map { index -> [String: Any] in
+        [
+          "imageIndex": own.contains(index) ? 1 : 0, "symbol": "f\(index)", "symbolLocation": 4,
+        ]
+      }
+      let body: [String: Any] = [
+        "procName": "Kitty Tools", "parentProc": "launchd", "faultingThread": 0,
+        "captureTime": "2026-12-28 12:56:35.0482 +0900",
+        "exception": ["type": "EXC_BREAKPOINT", "signal": "SIGTRAP"],
+        "threads": [["frames": frames]], "usedImages": [["name": "AppKit"], ["name": image]],
+      ]
+      let header = #"{"app_version":"0.12.1","bundleID":"\#(Self.bundleID)","bug_type":"309"}"#
+      let data = Data((header + "\n").utf8) + (try JSONSerialization.data(withJSONObject: body))
+      return try #require(CrashReport.parse(data, bundleID: Self.bundleID))
+    }
+    let deep = try summary(ownAt: [25, 39], image: "Kitty Tools.debug.dylib")
+    #expect(deep.frames.count == CrashReport.maxFrames + 1)
+    #expect(deep.frames[9] == "9  AppKit  f9 + 4")
+    #expect(deep.frames.last == "25  Kitty Tools.debug.dylib  f25 + 4")
+    #expect(deep.time == "2026-12-28 12:56:35")
+    #expect(
+      try summary(ownAt: [3, 39], image: "Kitty Tools").frames.count == CrashReport.maxFrames)
+    #expect(try summary(ownAt: [], image: "Kitty Tools").frames.count == CrashReport.maxFrames)
+    #expect(try #require(CrashReport.parse(Self.sample(), bundleID: Self.bundleID)).time.isEmpty)
+  }
+
   /// 很长的符号（Swift 泛型特化）截到 maxFrameLength
   @Test func longSymbolsAreCut() throws {
     let long = String(repeating: "Generic<", count: 80)

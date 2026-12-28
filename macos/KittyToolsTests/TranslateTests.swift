@@ -2310,6 +2310,45 @@ struct SelectionReaderTests {
         == .web("dawn.At sunrise"))
     #expect(SelectionReader.outcome(role: "AXWebArea", selected: "a\nb c") == .text("a\nb c"))
   }
+
+  /// 键盘在本 App 自己的窗口里：直接读第一响应者，不走 AX（2026-12-28：同一个进程的 AX 在主线程外当场执行，碰了视图）
+  @MainActor @Test func ownWindowReadsResponder() {
+    let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
+    view.string = "你好 world"
+    view.setSelectedRange(NSRange(location: 3, length: 5))
+    #expect(SelectionReader.ownSelection(in: view) == .text("world"))
+    view.setSelectedRange(NSRange(location: 3, length: 0))
+    #expect(SelectionReader.ownSelection(in: view) == .empty)
+    // 不是文本视图（列表、按钮、能选的说明文字）：交给 ⌘C
+    #expect(SelectionReader.ownSelection(in: NSButton()) == .unknown)
+    #expect(SelectionReader.ownSelection(in: nil) == .unknown)
+  }
+
+  /// 设置里的输入框和密码框（真的 SwiftUI 控件，屏外、不当 key）：输入框的字读得到，密码框的字段编辑器里是明文，绝不给出来
+  @MainActor @Test func ownPasswordFieldIsNeverRead() throws {
+    func outcome(_ field: some View) throws -> (SelectionReader.Outcome, String) {
+      let window = NSWindow(
+        contentRect: NSRect(x: -20000, y: -20000, width: 200, height: 60), styleMask: [.titled],
+        backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      defer { window.close() }
+      let host = NSHostingView(rootView: field.frame(width: 160))
+      window.contentView = host
+      host.layoutSubtreeIfNeeded()
+      func find(_ view: NSView) -> NSTextField? {
+        (view as? NSTextField) ?? view.subviews.lazy.firstNonNil(find)
+      }
+      let input = try #require(find(host))
+      #expect(window.makeFirstResponder(input))
+      let editor = try #require(window.firstResponder as? NSTextView)
+      editor.selectAll(nil)
+      return (SelectionReader.ownSelection(in: editor), editor.string)
+    }
+    let (plain, _) = try outcome(TextField("", text: .constant("visible")))
+    #expect(plain == .text("visible"))
+    let (secret, _) = try outcome(SecureField("", text: .constant("not-a-real-secret")))
+    #expect(secret == .empty)
+  }
 }
 
 /// 对标排查（2026-12-25）：流里的行、错误说明、只有 </think> 的输出、原文自带的引号

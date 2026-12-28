@@ -119,6 +119,11 @@ struct LogTests {
     #expect(
       Diagnostics.crashText([crash, crash])
         == "EXC_BAD_ACCESS · 0.10.5\nKittyTools  foo\n\nEXC_BAD_ACCESS · 0.10.5\nKittyTools  foo\n")
+    // 带时刻的（对着日志看）
+    let timed = CrashReport.Found(
+      url: crash.url,
+      summary: .init(exception: "E", version: "1", frames: [], time: "2026-12-28 12:56:35"))
+    #expect(Diagnostics.crashText([timed]) == "E · 1 · 2026-12-28 12:56:35\n")
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = .current
     let date = calendar.date(
