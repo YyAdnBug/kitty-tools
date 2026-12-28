@@ -44,14 +44,20 @@ struct DockWindow: Identifiable, Equatable {
   /// 最近一次列出来的窗口的辅助功能对象（切过去、关掉要用；别的桌面上的没有）
   private var elements: [CGWindowID: AXUIElement] = [:]
 
-  private(set) var readFailed = false
+  /// 上一次 readSnapshot 读到的只能用这一次、不能存：App 有哪句没回话（丢掉的那扇下次就读得到），或者它有不在普通层级的窗口
+  /// （只在是主窗口时才列，换主窗口在窗口服务器的表里看不出来）
+  private(set) var isPartial = false
 
+  /// 窗口切换器的缓存用：一个 App 的窗口，连同辅助功能对象和关不关得掉（一个 DockWindows 只读一次）
   func readSnapshot(_ app: NSRunningApplication, server: [ServerEntry])
     -> SwitcherWindowCache.Snapshot
   {
+    DockWatcher.missedReply = false
     let list = windows(of: app, server: server)
-    return .init(
-      windows: list, elements: elements, closable: Set(list.filter { self.canClose($0) }.map(\.id)))
+    let closable = Set(list.filter { self.canClose($0) }.map(\.id))
+    let hasRaised = server.contains { $0.layer != 0 && elements[$0.id] != nil }
+    isPartial = DockWatcher.missedReply || hasRaised
+    return .init(windows: list, elements: elements, closable: closable)
   }
 
   /// 辅助功能表里的一扇（纯数据，给 merge 用）
@@ -95,7 +101,9 @@ struct DockWindow: Identifiable, Equatable {
   /// 窗口切换器一次列的结果：每个 App 的窗口（顺序同传进来的 App）、在屏上的窗口从前到后的名次、读辅助功能慢的 App
   struct Listing {
     var groups: [(app: NSRunningApplication, windows: [DockWindow])] = []
+    /// 关得掉的（给了 cache 才填）
     var closable: Set<CGWindowID> = []
+    /// 在屏上的普通窗口（同 normalScreenWindows）
     var visible: [ScreenWindow] = []
     var zOrder: [CGWindowID: Int] = [:]
     var slow: [pid_t] = []
@@ -105,7 +113,7 @@ struct DockWindow: Identifiable, Equatable {
 
   /// 窗口切换器（2026-12-14）：一次列好几个 App，全表只读一次。zOrder：在屏上的普通窗口的前后（另读一次在屏列表——它才是从前
   /// 到后排的、就是最近用过的先后；全表 optionAll 大体按窗口编号排，评审时本机实测对不上）。读一个 App 的辅助功能超过 slowAfter
-  /// 秒的记进 slow（调用方过一阵再列它）
+  /// 秒的记进 slow（调用方过一阵再列它）。给了 cache：窗口服务器的表里没变的 App 用上次的
   func list(
     _ apps: [NSRunningApplication], slowAfter: TimeInterval, cache: SwitcherWindowCache? = nil
   ) -> Listing {
@@ -123,20 +131,19 @@ struct DockWindow: Identifiable, Equatable {
     let byPID = Dictionary(grouping: server, by: \.pid)
     for app in apps {
       let start = CACurrentMediaTime()
-      let server = byPID[app.processIdentifier] ?? []
+      let pid = app.processIdentifier
+      let server = byPID[pid] ?? []
       let windows: [DockWindow]
-      if let cache, cache.isRunning, app.processIdentifier != getpid() {
-        let group = cache.snapshot(app, server: server)
-        windows = group.windows
-        elements.merge(group.elements) { _, latest in latest }
-        listing.closable.formUnion(group.closable)
+      if let cache, pid != getpid() {
+        let snapshot = cache.snapshot(app, server: server)
+        windows = snapshot.windows
+        elements.merge(snapshot.elements) { _, latest in latest }
+        listing.closable.formUnion(snapshot.closable)
       } else {
         windows = self.windows(of: app, server: server)
-        if cache != nil {
-          listing.closable.formUnion(windows.filter { self.canClose($0) }.map(\.id))
-        }
+        if cache != nil { listing.closable.formUnion(windows.filter(canClose).map(\.id)) }
       }
-      if CACurrentMediaTime() - start > slowAfter { listing.slow.append(app.processIdentifier) }
+      if CACurrentMediaTime() - start > slowAfter { listing.slow.append(pid) }
       listing.groups.append((app, windows))
     }
     return listing
@@ -147,9 +154,9 @@ struct DockWindow: Identifiable, Equatable {
     let pid = app.processIdentifier
     if pid == getpid() { return Self.own(NSApp.windows, appHidden: NSApp.isHidden) }
     let appElement = AXUIElementCreateApplication(pid)
-    let result = DockWatcher.value(appElement, kAXWindowsAttribute) as? [AXUIElement]
-    readFailed = result == nil
-    let windows = result ?? []
+    let table = DockWatcher.value(appElement, kAXWindowsAttribute) as? [AXUIElement]
+    if table == nil { DockWatcher.missedReply = true }
+    let windows = table ?? []
     var axEntries: [AXEntry] = []
     for window in windows {
       let origin = DockWatcher.point(window, kAXPositionAttribute) ?? .zero
@@ -641,7 +648,7 @@ struct DockWindow: Identifiable, Equatable {
   /// 又扁又宽的条（工具栏、标签栏这类附属窗口的形状）
   private static func isStrip(_ size: CGSize) -> Bool { size.width >= size.height * 4 }
 
-  private static func isBigEnough(_ size: CGSize) -> Bool {
+  static func isBigEnough(_ size: CGSize) -> Bool {
     size.width >= minimumSide && size.height >= minimumSide
   }
 }

@@ -61,16 +61,15 @@ struct SwitcherWindowCacheTests {
     #expect(reader.count == 8)
   }
 
-  @Test func invalidateOnlyChangedApp() {
+  @Test func readsOnlyChangedApp() {
     let reader = Reader()
-    func lookup(_ pid: pid_t) -> Set<CGWindowID> {
-      cache.resolve(.current, pid: pid, hidden: false, server: []) { reader.read() }.closable
+    func lookup(_ pid: pid_t, _ entries: [Entry] = []) -> Set<CGWindowID> {
+      cache.resolve(.current, pid: pid, hidden: false, server: entries) { reader.read() }.closable
     }
     #expect(lookup(1) == [1])
     #expect(lookup(2) == [2])
-    cache.invalidate(1, warm: false)
+    #expect(lookup(1, [window(1)]) == [3])
     #expect(lookup(2) == [2])
-    #expect(lookup(1) == [3])
   }
 
   @Test func failedReadIsRetried() {
@@ -81,11 +80,50 @@ struct SwitcherWindowCacheTests {
     #expect(reader.count == 2)
   }
 
-  @Test func stopDropsSnapshots() {
+  /// 读到一半没回话的那一遍不能顶替、也不能留着：之后全表再不变，缓过来了照样要重读
+  @Test func partialReadIsNotKept() {
+    let reader = Reader()
+    func lookup(_ entries: [Entry], failed: Bool = false) {
+      _ = cache.resolve(.current, pid: 1, hidden: false, server: entries) {
+        reader.read(failed: failed)
+      }
+    }
+    lookup([window(1)])
+    #expect(cache.holds(1))
+    lookup([window(1), window(2)], failed: true)
+    #expect(!cache.holds(1))
+    lookup([window(1), window(2)])
+    lookup([window(1), window(2)])
+    #expect(reader.count == 3)
+  }
+
+  /// 列出来的和屏上的对不上时不存：窗口刚开（全表有、列表还没有）、刚关（反过来）
+  @Test func keepsOnlySettledReads() {
+    func listed(_ id: CGWindowID, _ state: DockWindow.State = .shown) -> DockWindow {
+      DockWindow(id: id, title: "窗口", state: state, size: CGSize(width: 400, height: 300))
+    }
+    var away = window(3)
+    away.onScreen = false
+    var tiny = window(4)
+    tiny.frame.size = CGSize(width: 40, height: 20)
+    let server = [window(1), window(2), away, tiny, window(5, layer: 25)]
+    func settled(_ windows: [DockWindow]) -> Bool {
+      SwitcherWindowCache.settled(windows, server: server)
+    }
+    #expect(settled([listed(1), listed(2)]))
+    // 最小化、别的桌面上的不在屏上，不影响
+    #expect(settled([listed(1), listed(2), listed(3, .minimized)]))
+    #expect(settled([listed(1), listed(2), listed(3, .elsewhere)]))
+    #expect(!settled([listed(1)]))
+    #expect(!settled([listed(1), listed(2), listed(3)]))
+    #expect(SwitcherWindowCache.settled([listed(3, .hidden)], server: [away]))
+  }
+
+  @Test func clearDropsSnapshots() {
     let reader = Reader()
     _ = cache.resolve(.current, pid: 1, hidden: false, server: []) { reader.read() }
-    cache.stop()
-    cache.stop()
+    cache.clear()
+    cache.clear()
     _ = cache.resolve(.current, pid: 1, hidden: false, server: []) { reader.read() }
     #expect(reader.count == 2)
   }

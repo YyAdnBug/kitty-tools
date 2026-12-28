@@ -19,7 +19,8 @@
 // 第 3 批：预览所选窗口（WindowPreviewOverlay，默认关）、按 / 打字搜索（标题、App 名，中文认拼音和首字母；搜着时松开修饰键不切）、
 // 缩略图样式下选中那张每 0.5 秒重截一次（只这一张，省电）。
 // 第 4 批：启动器里搜窗口（launcherMatches / focusLauncherWindow，结果种类 LauncherItem.Kind.window）。
-// 按 App 缓存窗口。呼出时核对窗口服务器和最近使用顺序，只重读有变化的 App 的辅助功能。
+// 列窗口：每个 App 上次读到的记着，窗口服务器的表里没变就不再问它（SwitcherWindowCache，PR #119）；要读的照旧在主线程读，
+// 没回话的（一次超过 slowRead、又没读全）slowFor 之内不列。
 
 import AppKit
 import Carbon.HIToolbox
@@ -56,9 +57,9 @@ import SwiftUI
   private var shownMouse: NSPoint?
   /// 几路截缩略图（captureLanes 路同时截）
   private var capturing: [Task<Void, Never>] = []
-  private let cache = SwitcherWindowCache()
-  private var closable: Set<CGWindowID> = []
-  /// 用户设置的出现延迟。等待期间照常接收连按和松键。
+  /// 第一屏还没截到的：面板出来前等它们（最多 waitForShots）
+  private var waitingShots: Set<CGWindowID> = []
+  /// 等缩略图的那一下（面板还没出来）：这时也算开着——再按快捷键照样往后挑、松开修饰键照样切
   private var pending: Task<Void, Never>?
   /// 这一次列出来的 App（切过去、关窗口要用）
   private var apps: [pid_t: NSRunningApplication] = [:]
@@ -87,12 +88,18 @@ import SwiftUI
   static let emptyHeight: CGFloat = 28
   /// 一扇扇窗口（和 App）最近用过的先后：开着功能时一直记
   private let recency = WindowRecency()
-  /// 读辅助功能慢的 App → 到这一刻之前不列
+  private let cache = SwitcherWindowCache()
+  /// 这一次列出来的里面关得掉的
+  private var closable: Set<CGWindowID> = []
+  /// 读辅助功能卡住的 App → 到这一刻之前不列
   private var slow: [pid_t: TimeInterval] = [:]
   static let slowRead: TimeInterval = 0.25
   static let slowFor: TimeInterval = 30
 
   var isOpen: Bool { pending != nil || panel?.isVisible == true }
+  /// 面板出来前最多等缩略图多久、同时截几路（2026-12-15 用户报打开时一道白光从左扫到右：原来先出面板、缩略图一张张淡入，
+  /// 闲两分钟缓存清掉后每次都这样。现在第一屏多半在面板出来前就到齐，晚到的直接换上、不淡入）
+  static let waitForShots: Duration = .milliseconds(80)
   static let captureLanes = 3
 
   init() {
@@ -119,12 +126,11 @@ import SwiftUI
   func start() {
     WindowServer.prepare()
     recency.start()
-    cache.start()
   }
 
   /// 停：关掉功能（收起、缓存和面板都放掉）
   func stop() {
-    cache.stop()
+    cache.clear()
     recency.stop()
     shut()
     reclaim()
@@ -158,11 +164,7 @@ import SwiftUI
       shut()
     }
     guard !isSuppressed() else { return }
-    guard Permissions.isAccessibilityTrusted else {
-      cache.stop()
-      return onNeedsAccess()
-    }
-    cache.start()
+    guard Permissions.isAccessibilityTrusted else { return onNeedsAccess() }
     options = .current
     guard let screen = targetScreen() else { return }
     let recency = list(scope, on: screen)
@@ -207,10 +209,12 @@ import SwiftUI
         && !options.excluded.contains($0.bundleIdentifier ?? "")
     }
     cache.reconcile(candidates)
-    let selected = scope == .all ? candidates : candidates.filter { $0.processIdentifier == front }
-    let listing = lister.list(selected, slowAfter: Self.slowRead, cache: cache)
+    // 只列前台 App 时，别的 App 记着的也留着
+    let listing = lister.list(
+      scope == .all ? candidates : candidates.filter { $0.processIdentifier == front },
+      slowAfter: Self.slowRead, cache: cache)
+    for pid in listing.slow where !cache.holds(pid) { slow[pid] = now + Self.slowFor }
     closable = listing.closable
-    for pid in listing.slow { slow[pid] = now + Self.slowFor }
     let screens = NSScreen.screens.map { Self.serverRect($0.frame) }
     let target = Self.serverRect(screen.frame)
     var found: [pid_t: NSRunningApplication] = [:]
@@ -239,6 +243,9 @@ import SwiftUI
     // 列空了不动上一次的（调用方响一声就走）
     if !entries.isEmpty { apps = found }
     recency.refresh(screen: listing.visible)
+    Log.dockPreview.info(
+      "切换窗口：列出 \(entries.count) 格，\(Int((CACurrentMediaTime() - now) * 1000)) ms，现读 \(cache.reads) 个 App"
+    )
     return Self.ordered(
       entries, used: recency.windows, zOrder: listing.zOrder, recent: recency.apps,
       tuckedLast: options.tucked == .last)
@@ -283,19 +290,25 @@ import SwiftUI
     let panel = self.panel ?? makePanel()
     panel.setContentSize(plan.panel)
     watchKeys()
-    // 首帧用缓存或图标，缩略图到齐前也能选。只保留用户主动设置的延时。
+    capture(screen: screen)
+    // 先等第一屏的缩略图（最多 waitForShots），到齐了或到点了再出面板：不然先出一排图标、再一张张换成截图。
+    // 「出现前等多久」再至少等那么久：这期间松开修饰键就直接切过去，面板不闪出来。
+    // ponytail: 等的这一下面板还没当 key，除了快捷键（Tab、⌥`）和修饰键，别的键落到前台 App（选 0.2 秒时按 ⌥Tab 马上按 W，
+    // 前台文稿里会打出一个字）；要严就先摆一块透明、当 key 的面板收键，再在到点时显出来
     pending?.cancel()
-    if options.delay > 0 {
-      let delay = options.delay
-      pending = Task { [weak self] in
-        try? await Task.sleep(for: .milliseconds(delay))
-        guard !Task.isCancelled else { return }
-        self?.reveal()
+    let start = ContinuousClock.now
+    let earliest = start + .milliseconds(options.delay)
+    pending = Task { [weak self] in
+      let deadline = start + Self.waitForShots
+      while let self, !Task.isCancelled,
+        ContinuousClock.now < earliest
+          || (!self.waitingShots.isEmpty && ContinuousClock.now < deadline)
+      {
+        try? await Task.sleep(for: .milliseconds(10))
       }
-    } else {
-      reveal()
+      guard let self, !Task.isCancelled else { return }
+      self.reveal()
     }
-    if isOpen { capture(screen: screen) }
   }
 
   /// 排：按这一次的大小档位，最多占这块屏可见区的 widthShare 宽、heightShare 高
@@ -326,11 +339,11 @@ import SwiftUI
       height: size.height)
   }
 
-  /// 出面板
+  /// 出面板（等完缩略图）
   private func reveal() {
     pending = nil
     guard let panel else { return }
-    panel.present(instant: true)
+    panel.present()
     // 面板自己按鼠标所在屏摆；选了别的屏就挪过去（move 定的位置面板不会当成被别人改了再对回去）。还没上屏、同一帧里挪，不闪
     if let screen { panel.move(to: Self.centered(panel.frame.size, on: screen), animated: false) }
     selectionChanged()
@@ -339,7 +352,7 @@ import SwiftUI
     if !holding.isEmpty, !Self.isHolding(holding, NSEvent.modifierFlags) { commit() }
   }
 
-  /// 收起、不切：面板开着就收（onHide → hidden），还在等用户设置的延时就直接收拾
+  /// 收起、不切：面板开着就收（onHide → hidden），还在等缩略图就直接收拾
   private func shut() {
     if let pending {
       pending.cancel()
@@ -364,6 +377,7 @@ import SwiftUI
     monitors = []
     for task in capturing { task.cancel() }
     capturing = []
+    waitingShots = []
     holding = []
     shownMouse = nil
     members = [:]
@@ -374,6 +388,7 @@ import SwiftUI
     model.query = nil
     searchBase = []
     searchTerms = [:]
+    cache.recheckSoon()
     onHide()
   }
 
@@ -382,6 +397,7 @@ import SwiftUI
   private func capture(screen: NSScreen) {
     for task in capturing { task.cancel() }
     capturing = []
+    waitingShots = []
     guard model.showsThumbnails else { return }
     let scale = screen.backingScaleFactor
     let shown = Array(zip(model.entries, model.plan.thumbs))
@@ -391,6 +407,7 @@ import SwiftUI
       (shown.indices.contains(first)
       ? [shown[first]] + shown.enumerated().filter { $0.offset != first }.map(\.element) : shown)
       .filter { $0.0.window.state != .windowless }
+    waitingShots = Set(order.map(\.0.id).filter { model.images[$0] == nil })
     let lanes = (0..<Self.captureLanes).map { lane in
       order.enumerated().filter { $0.offset % Self.captureLanes == lane }.map(\.element)
     }
@@ -401,6 +418,7 @@ import SwiftUI
           let box = CGSize(width: thumb.width * scale, height: thumb.height * scale)
           let image = await self.shots.shoot(entry.window, maxPixels: box)
           guard !Task.isCancelled else { return }
+          self.waitingShots.remove(entry.id)
           if let image, self.model.images[entry.id] !== image {
             self.model.images[entry.id] = image
           }
@@ -503,8 +521,8 @@ import SwiftUI
       $0.activationPolicy == .regular && !$0.isTerminated
         && (slow[$0.processIdentifier] ?? 0) <= now && !excluded.contains($0.bundleIdentifier ?? "")
     }
-    let listing = lister.list(candidates, slowAfter: Self.slowRead)
-    for pid in listing.slow { slow[pid] = now + Self.slowFor }
+    let listing = lister.list(candidates, slowAfter: Self.slowRead, cache: cache)
+    for pid in listing.slow where !cache.holds(pid) { slow[pid] = now + Self.slowFor }
     var apps: [pid_t: NSRunningApplication] = [:]
     var entries: [WindowSwitcherModel.Entry] = []
     for (app, windows) in listing.groups where !windows.isEmpty {
@@ -615,6 +633,8 @@ import SwiftUI
     lastCommit = ProcessInfo.processInfo.systemUptime
     let entry = model.selectedEntry
     shut()
+    // 按一下就松开的没出过面板，收起那一步不会走到
+    cache.recheckSoon()
     guard let entry, let app = apps[entry.pid] else { return }
     if entry.window.state == .windowless { return DockWindows.reopen(app) }
     focus(entry.window, of: app)

@@ -1,7 +1,11 @@
-// 窗口切换器专用。记录每个进程最近一次成功的辅助功能读取，按事件失效。
-// 每次呼出仍与窗口服务器核对，应用不发通知时也能认出增删、跨桌面和最小化。
+// 窗口切换器的窗口缓存（PR #119，Pinocchiocc；2026-12-28 合进来时改过）：记着每个 App 上次读到的窗口，每次打开拿窗口服务器的
+// 全表核对，没变的不再问辅助功能。
+// 慢的不是 App 多，是个别 App 不回话：开着没用的「系统设置」被系统压着打盹，读一次要 32–1324 毫秒，整个切换器跟着等，超过 0.25 秒还会
+// 30 秒不列（本机 27.3，量的数在 PLAN §10「窗口切换器」）。
+// 不挂常驻监听：开关窗口、改标题、移动、最小化、换桌面，窗口服务器的全表里都看得出来，和听通知一样快；监听挂不上就一直旧着
+// （AltTab #6031 同类），还得每换一次桌面把所有 App 重读一遍。看不出来的（关闭钮、App 只改了辅助功能里的标题）靠收起后复核（recheckSoon）。
+// 只存靠得住的：读的时候 App 没回话的、和屏上对不上的、有置顶窗口的都不存（isPartial、settled），不然少一扇会一直少（AltTab #6164 同类）。
 import AppKit
-import ApplicationServices
 
 @MainActor final class SwitcherWindowCache {
   struct Snapshot {
@@ -16,252 +20,125 @@ import ApplicationServices
     let server: [DockWindows.ServerEntry]
     let snapshot: Snapshot
     let readAt: TimeInterval
-  }
-
-  private struct Watch {
-    let app: NSRunningApplication
-    let observer: AXObserver?
+    /// 读这一遍花了多久（秒）
+    let cost: TimeInterval
   }
 
   private var records: [pid_t: Record] = [:]
-  private var watches: [pid_t: Watch] = [:]
-  private var workspace: [NSObjectProtocol] = []
-  private var pending: Set<pid_t> = []
-  private var warming: Task<Void, Never>?
-  private var readsTitles = false
-  var isRunning: Bool { !workspace.isEmpty }
+  private var rechecking: Task<Void, Never>?
+  /// 这一次打开当场重读了几个 App（记日志用，reconcile 清零）
+  private(set) var reads = 0
 
-  isolated deinit { stop() }
+  /// 收起过多久再复核：别跟切窗口抢主线程
+  static let recheckDelay: Duration = .seconds(1)
+  /// 放了这么久（秒）的，全表里没变也再读一遍
+  static let maxAge: TimeInterval = 60
 
-  func start() {
-    guard !isRunning else { return }
-    let center = NSWorkspace.shared.notificationCenter
-    for name in [
-      NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
-      NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification,
-      NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didWakeNotification,
-    ] {
-      workspace.append(
-        center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-          let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?
-            .processIdentifier
-          let event = note.name
-          MainActor.assumeIsolated {
-            guard let self, self.isRunning else { return }
-            if let pid {
-              if event == NSWorkspace.didTerminateApplicationNotification {
-                self.remove(pid)
-              } else {
-                self.invalidate(pid, warm: true)
-              }
-            } else {
-              self.reload()
-            }
-          }
-        })
-    }
-    reload()
-  }
-
-  func stop() {
-    for token in workspace { NSWorkspace.shared.notificationCenter.removeObserver(token) }
-    workspace.removeAll()
-    reset()
-  }
-
-  private func reset() {
-    warming?.cancel()
-    warming = nil
-    pending.removeAll()
-    for pid in Array(watches.keys) { remove(pid) }
-    records.removeAll()
-  }
-
-  private func remove(_ pid: pid_t) {
-    if let observer = watches.removeValue(forKey: pid)?.observer {
-      CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
-    }
-    records[pid] = nil
-    pending.remove(pid)
-  }
-
-  private func reload() {
-    guard Permissions.isAccessibilityTrusted else {
-      reset()
-      return
-    }
-    let apps = eligible()
-    reconcile(apps)
-    records.removeAll()
-    pending = Set(apps.map(\.processIdentifier))
-    schedule()
-  }
-
-  private func eligible() -> [NSRunningApplication] {
-    let excluded = SwitcherOptions.current.excluded
-    return NSWorkspace.shared.runningApplications.filter {
-      $0.activationPolicy == .regular && !$0.isTerminated && $0.processIdentifier != getpid()
-        && !excluded.contains($0.bundleIdentifier ?? "")
-    }
-  }
-
-  // 前台 App 范围的切换也保留其他 App 的缓存。
+  /// 每次打开先叫：正在复核的停下，退出了的、设成不列的 App 忘掉
   func reconcile(_ apps: [NSRunningApplication]) {
-    guard isRunning else { return }
+    rechecking?.cancel()
+    reads = 0
     let allowed = Set(apps.map(\.processIdentifier))
     records = records.filter { allowed.contains($0.key) && !$0.value.app.isTerminated }
-    let titles = Permissions.isScreenRecordingAllowed
-    if readsTitles != titles {
-      records.removeAll()
-      readsTitles = titles
-    }
-    for (pid, watch) in watches where watch.app.isTerminated || !allowed.contains(pid) {
-      remove(pid)
-    }
-    for app in apps where app.processIdentifier != getpid() && watches[app.processIdentifier] == nil
-    {
-      pending.insert(app.processIdentifier)
-    }
-    schedule()
   }
 
-  func invalidate(_ pid: pid_t, warm: Bool) {
-    records[pid] = nil
-    if warm {
-      pending.insert(pid)
-      schedule()
-    }
+  func clear() {
+    rechecking?.cancel()
+    rechecking = nil
+    records.removeAll()
   }
 
-  // 启动、增删、最小化等合并成一批，逐个 App 让出主线程。移动和改标题只记失效，
-  // 拖动窗口或播放视频不会不断在后台扫窗口。没有定时轮询。
-  private func schedule() {
-    guard isRunning, !pending.isEmpty, warming == nil else { return }
-    warming = Task { [weak self] in
-      try? await Task.sleep(for: .milliseconds(120))
-      guard !Task.isCancelled, let self else { return }
-      await self.warmBatch()
-    }
-  }
-
-  private func warmBatch() async {
-    guard Permissions.isAccessibilityTrusted else {
-      reset()
-      return
-    }
-    let batch = pending
-    pending.removeAll()
-    let apps = eligible().filter { batch.contains($0.processIdentifier) }
-    let groups = Dictionary(grouping: DockWindows.serverEntries(pid: nil), by: \.pid)
-    for app in apps {
-      try? await Task.sleep(for: .milliseconds(12))
-      guard !Task.isCancelled, isRunning else { return }
-      let pid = app.processIdentifier
-      guard !app.isTerminated, !pending.contains(pid) else { continue }
-      if watches[pid] == nil { watch(app) }
-      if let existing = records[pid],
-        ProcessInfo.processInfo.systemUptime - existing.readAt
-          > (watches[pid]?.observer == nil ? 5 : 60)
-      {
-        records[pid] = nil
-      }
-      if records[pid] == nil {
-        _ = snapshot(app, server: groups[pid] ?? [])
-      }
-    }
-    guard !Task.isCancelled else { return }
-    warming = nil
-    schedule()
-  }
+  /// 这个 App 上次读到的记着没有：记着的读得再慢也不用 30 秒不列，没变就不会再问它
+  func holds(_ pid: pid_t) -> Bool { records[pid] != nil }
 
   func snapshot(_ app: NSRunningApplication, server: [DockWindows.ServerEntry]) -> Snapshot {
-    let pid = app.processIdentifier
-    if records[pid]?.app.isTerminated == true { records[pid] = nil }
-    return resolve(app, pid: pid, hidden: app.isHidden, server: server) {
-      let reader = DockWindows()
-      let snapshot = reader.readSnapshot(app, server: server)
-      return (snapshot, reader.readFailed)
-    }
+    // 没有屏幕录制授权时全表里没有标题，改了名看不出来：照旧每次现读
+    guard Permissions.isScreenRecordingAllowed else { return read(app, server).0 }
+    return resolve(
+      app, pid: app.processIdentifier, hidden: app.isHidden, server: server
+    ) { read(app, server) }
   }
 
-  /// 命中时不访问辅助功能。读取失败时只用本次结果，下一次继续尝试。
+  private func read(_ app: NSRunningApplication, _ server: [DockWindows.ServerEntry])
+    -> (Snapshot, Bool)
+  {
+    reads += 1
+    let reader = DockWindows()
+    let snapshot = reader.readSnapshot(app, server: server)
+    return (snapshot, reader.isPartial || !Self.settled(snapshot.windows, server: server))
+  }
+
+  /// 没变就用上次的，不碰辅助功能。读得不完整（read 的第二个值）的只用这一次，下次接着读
   func resolve(
     _ app: NSRunningApplication, pid: pid_t, hidden: Bool, server: [DockWindows.ServerEntry],
     read: () -> (Snapshot, Bool)
   ) -> Snapshot {
-    // 排序变化交给实时的 zOrder。忽略菜单、气泡等临时窗口，保留已识别的非普通层窗口。
-    let previous = records[pid]
-    let normal = server.filter { $0.layer == 0 || previous?.snapshot.elements[$0.id] != nil }
-      .sorted { $0.id < $1.id }
-    let now = ProcessInfo.processInfo.systemUptime
-    if let previous, previous.app.isEqual(app),
-      previous.hidden == hidden, normal == previous.server
+    let normal = Self.normal(server)
+    if let previous = records[pid], previous.app.isEqual(app), previous.hidden == hidden,
+      previous.server == normal
     {
-      // 无通知支持的 App 更早复核。到期时先用刚核对过的列表，稍后分批校准。
-      if now - previous.readAt > (watches[pid]?.observer == nil ? 5 : 60) {
-        pending.insert(pid)
-        schedule()
-      }
       return previous.snapshot
     }
-    let (snapshot, failed) = read()
-    if failed {
-      records[pid] = nil
-    } else {
-      let ids = snapshot.elements
-      records[pid] = Record(
-        app: app, hidden: hidden,
-        server: server.filter { $0.layer == 0 || ids[$0.id] != nil }.sorted { $0.id < $1.id },
-        snapshot: snapshot, readAt: now)
-    }
+    return store(app, pid: pid, hidden: hidden, normal: normal, read: read)
+  }
+
+  @discardableResult private func store(
+    _ app: NSRunningApplication, pid: pid_t, hidden: Bool, normal: [DockWindows.ServerEntry],
+    read: () -> (Snapshot, Bool)
+  ) -> Snapshot {
+    let start = ProcessInfo.processInfo.systemUptime
+    let (snapshot, partial) = read()
+    let now = ProcessInfo.processInfo.systemUptime
+    records[pid] =
+      partial
+      ? nil
+      : Record(
+        app: app, hidden: hidden, server: normal, snapshot: snapshot, readAt: now, cost: now - start
+      )
     return snapshot
   }
 
-  private func watch(_ app: NSRunningApplication) {
-    let pid = app.processIdentifier
-    watches[pid] = Watch(app: app, observer: nil)
-    var observer: AXObserver?
-    guard AXObserverCreate(pid, switcherWindowChanged, &observer) == .success, let observer else {
-      return
+  /// 切换器收起后复核：全表里变了的（刚切过去的那扇还原了、换了桌面）、放久了的再读一遍，读一个 App 让一次主线程。上次读得慢的不读：
+  /// 不值得在背后把主线程拖住一秒，等下次打开、全表里真变了再说
+  func recheckSoon() {
+    rechecking?.cancel()
+    guard !records.isEmpty else { return }
+    rechecking = Task { [weak self] in
+      try? await Task.sleep(for: Self.recheckDelay)
+      guard !Task.isCancelled, let self, Permissions.isAccessibilityTrusted,
+        Permissions.isScreenRecordingAllowed
+      else { return }
+      let groups = Dictionary(grouping: DockWindows.serverEntries(pid: nil), by: \.pid)
+      for (pid, record) in records {
+        let server = groups[pid] ?? []
+        let hidden = record.app.isHidden
+        let normal = Self.normal(server)
+        let age = ProcessInfo.processInfo.systemUptime - record.readAt
+        guard !record.app.isTerminated, record.cost < WindowSwitcher.slowRead,
+          age > Self.maxAge || record.hidden != hidden || record.server != normal
+        else { continue }
+        store(record.app, pid: pid, hidden: hidden, normal: normal) {
+          read(record.app, server)
+        }
+        try? await Task.sleep(for: .milliseconds(12))
+        guard !Task.isCancelled else { return }
+      }
     }
-    let root = AXUIElementCreateApplication(pid)
-    AXUIElementSetMessagingTimeout(root, 0.1)
-    var listening = false
-    for name in [
-      kAXWindowCreatedNotification, kAXUIElementDestroyedNotification,
-      kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification,
-      kAXMovedNotification, kAXResizedNotification, kAXTitleChangedNotification,
-    ] {
-      let result = AXObserverAddNotification(
-        observer, root, name as CFString,
-        Unmanaged.passUnretained(self).toOpaque())
-      if result == .cannotComplete { break }
-      if result == .success { listening = true }
-    }
-    guard listening else { return }
-    watches[pid] = Watch(app: app, observer: observer)
-    CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
   }
 
-  fileprivate func received(_ observer: ObjectIdentifier, name: String) {
-    guard
-      let pid = watches.first(where: { $0.value.observer.map(ObjectIdentifier.init) == observer })?
-        .key
-    else { return }
-    let warm =
-      name == kAXWindowCreatedNotification || name == kAXWindowMiniaturizedNotification
-      || name == kAXWindowDeminiaturizedNotification
-    invalidate(pid, warm: warm)
-  }
-}
+  // MARK: 纯函数
 
-nonisolated private func switcherWindowChanged(
-  _ observer: AXObserver, _ element: AXUIElement, _ notification: CFString,
-  _ context: UnsafeMutableRawPointer?
-) {
-  guard let context else { return }
-  let cache = Unmanaged<SwitcherWindowCache>.fromOpaque(context).takeUnretainedValue()
-  let identifier = ObjectIdentifier(observer)
-  let name = notification as String
-  MainActor.assumeIsolated { cache.received(identifier, name: name) }
+  /// 全表里拿来核对的：普通窗口，按编号排（前后顺序每次现读，换了不算变；菜单、气泡不在第 0 层）
+  static func normal(_ server: [DockWindows.ServerEntry]) -> [DockWindows.ServerEntry] {
+    server.filter { $0.layer == 0 }.sorted { $0.id < $1.id }
+  }
+
+  /// 列出来露着的几扇，正好就是全表里此刻画在屏上的几扇。窗口刚开、刚关的那一下两边有先后（App 忙时更久），那时读到的存下来，
+  /// 全表之后不再变，就会一直少一扇或者多一扇
+  static func settled(_ windows: [DockWindow], server: [DockWindows.ServerEntry]) -> Bool {
+    let onScreen = server.filter {
+      $0.layer == 0 && $0.onScreen && $0.alpha > 0 && DockWindows.isBigEnough($0.frame.size)
+    }
+    return Set(windows.lazy.filter { $0.state == .shown }.map(\.id)) == Set(onScreen.map(\.id))
+  }
 }
