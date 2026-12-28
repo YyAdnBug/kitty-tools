@@ -9570,6 +9570,23 @@
         }
       }
     },
+    "search.launchpad.wheelDirection" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "鼠标,滚轮方向,滚轮反向,启动台滚轮方向,单独反向,反过来,上一页,下一页"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mouse,wheel direction,scroll direction,reverse wheel,Launchpad scroll direction,separate,opposite,previous page,next page"
+          }
+        }
+      }
+    },
     "search.maps" : {
       "comment" : "网页搜索的预设：地图",
       "extractionState" : "extracted_with_value",
@@ -23913,6 +23930,16 @@
         }
       }
     },
+    "只管上下拨鼠标滚轮，触控板不变" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only for the vertical mouse wheel, not the trackpad"
+          }
+        }
+      }
+    },
     "只给文件算 SHA-256、MD5 或 SHA-1，拷进剪贴板；剪贴板里原来有校验值就顺带比一下。" : {
       "localizations" : {
         "en" : {
@@ -25517,6 +25544,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Same as the global shortcut “%@”"
+          }
+        }
+      }
+    },
+    "和别的 App 一样" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as Other Apps"
+          }
+        }
+      }
+    },
+    "和别的 App 相反" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opposite of Other Apps"
           }
         }
       }
@@ -51866,6 +51913,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Smooth Paging with the Scroll Wheel"
+          }
+        }
+      }
+    },
+    "滚轮翻页方向" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll Wheel Paging Direction"
           }
         }
       }

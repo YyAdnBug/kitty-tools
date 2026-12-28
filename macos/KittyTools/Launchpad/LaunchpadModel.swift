@@ -1391,6 +1391,8 @@ final class LaunchpadModel {
   // MARK: 翻页手势
 
   @ObservationIgnored var smoothPaging = false
+  /// 上下拨鼠标滚轮翻页的方向和别的 App 相反（#93，设置 › 启动台「滚轮翻页方向」）
+  @ObservationIgnored var reversesWheel = false
 
   private func pageAnimation(wheel: Bool, velocity: CGFloat, distance: CGFloat) -> Animation? {
     guard !Style.reduceMotion else { return nil }
@@ -1410,7 +1412,12 @@ final class LaunchpadModel {
     guard drag == nil else { return }
     // `scrollingDeltaY` 已经按系统「自然滚动」翻好了；`inverted` 只留作事件口径，不再翻一次（F44）
     // 触控板横向为主时按横向，鼠标滚轮按纵向
-    let primary = abs(deltaX) >= abs(deltaY) ? deltaX : -deltaY
+    var primary = abs(deltaX) >= abs(deltaY) ? deltaX : -deltaY
+    // 只反上下拨的鼠标滚轮：一格一格的、高分辨率滚轮连续的都不带阶段；触控板、妙控鼠标带阶段，照手指走。
+    // 横着的滚轮、按着 ⇧ 拨的本来就是左右，也照旧
+    if reversesWheel, phase.isEmpty, momentum.isEmpty, abs(deltaY) > abs(deltaX) {
+      primary = -primary
+    }
     // #93：ScrollTap 已按「鼠标上下反向」换过方向。一次只改一页的目标，不拆成像素事件，
     // 也不等上一段动画结束。触控板和惯性事件仍走下面的跟手逻辑。
     if !precise, phase.isEmpty, momentum.isEmpty {

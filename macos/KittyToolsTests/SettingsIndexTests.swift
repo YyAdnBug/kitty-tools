@@ -149,6 +149,9 @@ struct SettingsIndexTests {
     // #93：从启动台的原话找到入口、平滑翻页和已有的滚轮反向。
     #expect(hits("添加到程序坞").contains(.launchpadDock))
     #expect(hits("平滑翻页").contains(.launchpadSmoothPaging))
+    // #93 第二条回复：只想改启动台的翻页方向，别的 App 不动
+    #expect(hits("翻页方向").first == .launchpadWheelDirection)
+    #expect(hits("启动台 滚轮方向").contains(.launchpadWheelDirection))
     #expect(hits("滚轮反向").contains(.smoothReverseVertical))
     #expect(hits("拖放位置").contains(.launchpadKeys))
     #expect(hits("启动台 拖动").first == .launchpadKeys)

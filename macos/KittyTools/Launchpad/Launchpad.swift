@@ -171,6 +171,7 @@ final class Launchpad {
     }
     model.frequent = frequentApps(limit: Self.columns)
     model.smoothPaging = UserDefaults.standard.bool(forKey: Prefs.launchpadSmoothPaging)
+    model.reversesWheel = UserDefaults.standard.bool(forKey: Prefs.launchpadWheelReversed)
     model.onLayoutChange = { [weak self] layout in self?.save(layout) }
     model.appAliasesText = { UserDefaults.standard.string(forKey: Prefs.launcherAppAliases) ?? "" }
     model.onDeleteApp = { [weak self] app in self?.delete(app) }

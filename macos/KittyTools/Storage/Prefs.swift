@@ -561,6 +561,8 @@ enum Prefs {
   nonisolated static let launchpadFrequentRow = "launchpadFrequentRow"
   /// 连拨滚轮时接着上一格的速度滑向新的一页（#93），不改变一格一页。
   nonisolated static let launchpadSmoothPaging = "launchpadSmoothPaging"
+  /// 上下拨鼠标滚轮翻页的方向和别的 App 相反（#93）；在「鼠标上下反向」之后再反一次，只管启动台，触控板不变
+  nonisolated static let launchpadWheelReversed = "launchpadWheelReversed"
   nonisolated static let launchpadColumnChoices = 5...10
   nonisolated static let launchpadRowChoices = 4...8
   /// 触控板手势（PinchFingers 的 rawValue：off / four / five，默认四指；系统的捏合还开着时我们认到也不打开，
@@ -1007,6 +1009,7 @@ enum Prefs {
       launchpadHiddenApps: "",
       launchpadFrequentRow: false,
       launchpadSmoothPaging: false,
+      launchpadWheelReversed: false,
       launchpadPinchGesture: PinchFingers.four.rawValue,
       launchpadPinchSense: PinchRecognizer.Sensitivity.standard.rawValue,
       launchpadCorner: LaunchpadCornerOption.off.rawValue,

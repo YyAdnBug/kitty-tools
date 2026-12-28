@@ -720,6 +720,41 @@ struct LaunchpadReviewTests {
     }
   }
 
+  /// #93：启动台单独选的方向只反上下拨的鼠标滚轮（一格一格的、高分辨率滚轮连续的），文件夹里也一样；
+  /// 触控板、横着的滚轮不变。和「鼠标上下反向」一起开就反两次，回到原来的方向
+  @Test(arguments: [false, true])
+  func wheelDirectionForLaunchpadOnly(reversed: Bool) {
+    let folder = LaunchpadFolder(name: "X", pages: [[ref("a"), ref("b")], [ref("c")], [ref("d")]])
+    let layout = LaunchpadLayout(pages: [[.folder(folder)], [.app(ref("e"))], [.app(ref("f"))]])
+    for inFolder in [false, true] {
+      /// 从中间一页滚一下：翻到了哪页；连续的滚动还没松手，看页面往哪边走（负 = 往下一页）
+      func scroll(
+        x: CGFloat = 0, y: CGFloat = 0, precise: Bool = false, phase: NSEvent.Phase = []
+      ) -> (page: Int, offset: CGFloat) {
+        let model = model(layout, startPage: inFolder ? 0 : 1)
+        model.reversesWheel = reversed
+        if inFolder {
+          model.openFolder(folder.id)
+          model.goToFolderPage(1)
+        }
+        model.scroll(deltaX: x, deltaY: y, precise: precise, phase: phase, momentum: [], time: 1)
+        return inFolder
+          ? (model.folderPage, model.folderPageOffset) : (model.page, model.pageOffset)
+      }
+      let next = scroll(x: 1)
+      #expect(next.page == 2, "横着的滚轮不反")
+      #expect(scroll(y: -1).page == (reversed ? 0 : 2))
+      #expect(scroll(y: 1).page == (reversed ? 2 : 0))
+      // 触控板带阶段：上下、左右都照手指走
+      let trackpad = scroll(y: -40, precise: true, phase: .began)
+      #expect(trackpad.offset != 0)
+      let wheel = scroll(y: -40, precise: true)
+      #expect(wheel.offset == (reversed ? -trackpad.offset : trackpad.offset))
+      #expect(
+        scroll(x: 40, precise: true).offset == scroll(x: 40, precise: true, phase: .began).offset)
+    }
+  }
+
   @Test(arguments: [false, true])
   func consecutiveWheelNotchesAndTrackpad(smooth: Bool) {
     let folder = LaunchpadFolder(name: "X", pages: [[ref("a"), ref("b")], [ref("c")], [ref("d")]])

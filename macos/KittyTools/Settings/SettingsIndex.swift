@@ -184,6 +184,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case statusExitHint = "statusScreen.exitHint"
   // 启动台
   case launchpadDock = "launchpad.dock"
+  case launchpadWheelDirection = "launchpad.wheelDirection"
   case launchpadSmoothPaging = "launchpad.smoothPaging"
   case launchpadKeys = "launchpad.keys"
   case launchpadColumns = "launchpad.columns"
@@ -1215,6 +1216,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .launchpad, "启动台图标",
         LocalizedStringResource("search.launchpad.dock", defaultValue: "添加到程序坞,独立图标,程序坞图标,Dock"))
+    case .launchpadWheelDirection:
+      Self.row(
+        .launchpad, "滚轮翻页方向",
+        LocalizedStringResource(
+          "search.launchpad.wheelDirection",
+          defaultValue: "鼠标,滚轮方向,滚轮反向,启动台滚轮方向,单独反向,反过来,上一页,下一页"),
+        keys: [Prefs.launchpadWheelReversed])
     case .launchpadSmoothPaging:
       Self.row(
         .launchpad, "滚轮平滑翻页",

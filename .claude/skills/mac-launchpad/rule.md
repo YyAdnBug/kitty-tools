@@ -74,7 +74,7 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
   面板先收起（不留动画）。
 - 键盘：搜索框（`CommandTextField`）挂进窗口时登记成 `initialFirstResponder`，一打开就能打字；方向键 / ↩ / Esc 走
   `doCommandBy`（组字期间归输入法，不抢）；⌘← / ⌘→ / ⌘W 走面板的 `performKeyEquivalent`；焦点不在搜索框时走面板 `keyDown`。
-  **不装全局按键监听**。两指滑 / 滚轮从面板的 `sendEvent` 进（`.scrollWheel`），别处不许装事件监听。
+  **不装全局按键监听**。两指滑 / 滚轮从面板的 `sendEvent` 进（`.scrollWheel`），别处不许装事件监听。滚轮单独反向（`Prefs.launchpadWheelReversed`，#93）只在 `LaunchpadModel.scroll` 里做一次，按「不带阶段、上下为主」认滚轮。
 - **触控板上拖着翻页**（2026-12-11，用户反馈「三指滑会卡住，松手才按距离翻」，又要求「其他手势也考虑到」）：三指拖移、单指轻点两下拖移
   对 App 来说就是按住拖，空白处起手本来就翻页；补齐两处——① 按下时触控板上有三根以上手指（`LaunchpadModel.fingersOnTrackpad`）、
   起手在图标上、不在抖动：这一下是翻页（`swipe`；文件夹开着翻文件夹的页），不拿起图标；没挪够 5 pt 就抬手 = 点了这个图标

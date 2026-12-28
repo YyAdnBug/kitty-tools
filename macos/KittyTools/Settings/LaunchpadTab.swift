@@ -1,5 +1,5 @@
 // 设置 › 启动台（第八族，SPEC R10；2026-10-18）。四组：
-// 「启动台」——怎么打开它：快捷键（没有默认键）、独立程序坞图标、滚轮平滑翻页、触发角（选一个屏幕角，鼠标推到那里停一下打开，默认关），再一行按键速查
+// 「启动台」——怎么打开它：快捷键（没有默认键）、独立程序坞图标、触发角（选一个屏幕角，鼠标推到那里停一下打开，默认关）、滚轮翻页方向、滚轮平滑翻页，再一行按键速查
 //   （产品体检 A4，2026-11-27：添加插件后落到这一页，第一组就是入口；触发角原来单独一组）；
 // 「排列」——一页几列几行（变少时挤不下的顺到下一页开头、页边界不动，岛上能撤销；E12）、顶上一排常用的 App（默认关）、
 //   推进去的「隐藏的 App」（LaunchpadHiddenPage，issue #44）；
@@ -48,6 +48,7 @@ struct LaunchpadTab: View {
   @AppStorage(Prefs.launchpadUndoLayout) private var undoLayout: String?
   @State private var systemPinch = false
   @AppStorage(Prefs.launchpadSmoothPaging) private var smoothPaging = false
+  @AppStorage(Prefs.launchpadWheelReversed) private var wheelReversed = false
   @AppStorage(Prefs.launchpadFrequentRow) private var frequentRow = false
   @AppStorage(Prefs.launchpadHiddenApps) private var hiddenText = ""
   /// 推进去的「隐藏的 App」在 navigation.path（主菜单「返回」也要读写它）
@@ -96,6 +97,14 @@ struct LaunchpadTab: View {
           }
           LaunchpadDockRow()
           cornerRows
+          Picker(selection: $wheelReversed) {
+            Text("和别的 App 一样").tag(false)
+            Text("和别的 App 相反").tag(true)
+          } label: {
+            Text("滚轮翻页方向")
+            Text("只管上下拨鼠标滚轮，触控板不变")
+          }
+          .settingsAnchor(.launchpadWheelDirection)
           Toggle(isOn: $smoothPaging) {
             Text("滚轮平滑翻页")
             Text("连续滚动时平滑过渡，仍然一格一页")
