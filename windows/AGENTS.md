@@ -97,7 +97,7 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
     **2026-12-25 在 Windows 上编过、单测全过、逐块核过**，包打好了，结果和没测的在 `REVIEW.md` 顶上「Windows 上的核验结果」。
 42. `PLAN-v59.md`（识字换成随包的 PP-OCRv6 + ONNX Runtime，Windows 识字留作退路；2026-12-19 用户「写接入方案」，起因是真机反馈识字不好用）：
     **你们自己写、自己编译、自己验**，三批；原型和对比试验在 `reference/ppocr/`（审查方在这台 Windows 上编过、跑过、AOT 发布过）。
-    Q1–Q4 没回之前照推荐做（从 `windows` 切 `windows-ocr`，核完再并回、单独做一版，打好包就停、**不发布**）。交接在 `REVIEW.md`「PLAN-v59」（R337–R341），手测接着 `HANDTEST.md` 末尾编。
+    Q1–Q4 用户 2026-12-28「全部按推荐」（从 `windows` 切 `windows-ocr`，核完再并回、单独做一版，打好包就停、**不发布**）。交接在 `REVIEW.md`「PLAN-v59」（R337–R341），手测接着 `HANDTEST.md` 末尾编。
 
 `PLAN.md` 是第一版的规格，后面几版没提到的地方照它。
 
