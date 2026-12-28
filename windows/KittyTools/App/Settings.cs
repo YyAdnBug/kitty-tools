@@ -890,6 +890,12 @@ internal sealed class TranslateServiceConfig
 
     /// <summary>附加要求（ExtraPrompt.Stored 过的；空着是 null）。</summary>
     public string? ExtraPrompt { get; set; }
+
+    /// <summary>
+    /// 附加请求参数（PLAN-v60 §2，只有自建的 AI 服务有）：用户写的 JSON 原文，写对了才存（ExtraBody）；空着是 null。
+    /// 只留在这台电脑：不进同步（SyncFolder.FromSync 按编号带过来），导出文件里带。
+    /// </summary>
+    public string? ExtraBody { get; set; }
 }
 
 internal sealed class HotKeySetting

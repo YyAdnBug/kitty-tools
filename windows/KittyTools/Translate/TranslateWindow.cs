@@ -2,7 +2,7 @@
 // 顶栏：两个 28 高的语言胶囊（显示实际语言，自动时带「自动」标签）+ 圆形互换钮（转半圈、两个胶囊滑着换位），右边是复制即译开着时的
 // 状态胶囊（点一下关掉）、图钉、「⋯」菜单（翻译历史 Ctrl+H、清空历史…、导出、条数、复制即译、设置… Ctrl+,）；
 // 原文框（高 76，Enter 翻译，Shift+Enter / Ctrl+Enter 换行；只在出乎所选时写一行方向说明）+ 框内一行操作（朗读原文、复制原文、
-// 记成便签（PLAN-v29 N1，便签开着时）、清空 ｜
+// 记成便签（PLAN-v29 N1，便签开着时）、清空、增量翻译（PLAN-v60 §1，亮着时新来的文字接在后面、只翻新的）｜
 // 收藏 Ctrl+D、划词来的「替换原文」），原文改过还没重译时右下角才出「翻译 ↩」；下面是各服务的结果卡（TranslateCardView，折叠按服务记住）。
 // 翻译历史（TranslateHistoryView）整块替换结果区，原文区不动。宽 420 起（只能往宽里拖，记住），高度随内容（TranslateSession.PanelHeight：
 // 最矮 220，结果卡不超过三张时全放下、多于三张时至少放下前三张）。字号可调（Ctrl+= / Ctrl+- / Ctrl+0）。
@@ -75,6 +75,8 @@ internal sealed partial class TranslateWindow : Window
     private readonly Button _copySource;
     private readonly Button _noteSource;
     private readonly Button _clearSource;
+    private readonly Button _append;
+    private readonly FontIcon _appendIcon;
     private readonly Button _star;
     private readonly FontIcon _starIcon;
     private readonly Button _replace;
@@ -275,6 +277,9 @@ internal sealed partial class TranslateWindow : Window
             SetSourceQuietly(string.Empty);
             FocusSource();
         };
+        _appendIcon = new FontIcon { Glyph = Glyphs.AddTo, FontSize = 13 };
+        _append = IconButton(_appendIcon, T("增量翻译"));
+        _append.Click += (_, _) => SetIncremental(!_coordinator.Incremental);
         _starIcon = new FontIcon { Glyph = Glyphs.Star, FontSize = 13 };
         _star = IconButton(_starIcon, T("收藏这次翻译（Ctrl+D），在历史里可以只看收藏"));
         _star.Click += (_, _) => _coordinator.ToggleFavorite();
@@ -303,6 +308,7 @@ internal sealed partial class TranslateWindow : Window
         leftActions.Children.Add(_copySource);
         leftActions.Children.Add(_noteSource);
         leftActions.Children.Add(_clearSource);
+        leftActions.Children.Add(_append);
         // 图标一排、「翻译 ↩」单独叠在右边：它弹出来、缩回去时图标同时滑开、滑回来（ShowTranslateCapsule）
         _sourceIcons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
         _sourceIcons.Children.Add(_star);
@@ -391,7 +397,7 @@ internal sealed partial class TranslateWindow : Window
         AppWindow.Closing += (_, args) =>
         {
             args.Cancel = true;
-            Hide(restoreForeground: true);
+            Hide(restoreForeground: true, ends: true);
         };
 
         _hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -434,8 +440,21 @@ internal sealed partial class TranslateWindow : Window
 
     public bool IsVisible => _visible;
 
-    /// <summary>最近一次翻译的原文（复制即译拿它去重）。</summary>
-    public string? TranslatedSource => _coordinator.TranslatedSource;
+    public bool IsIncremental => _coordinator.Incremental;
+
+    /// <summary>自检用（TranslateAppendProbe）；正常入口不碰。</summary>
+    internal TranslateCoordinator CoordinatorForProbe => _coordinator;
+
+    internal Button AppendButtonForProbe => _append;
+
+    internal string SourceForProbe => _source.Text;
+
+    internal TranslateCardView CardViewForProbe(string serviceId) => _cardViews[serviceId];
+
+    /// <summary>复制即译拿它去重：最近一次翻译的原文；增量翻译开着时原文是好几段，比的是最后接上的那一段。</summary>
+    public string? LastSource(string text) => !_coordinator.Incremental
+        ? _coordinator.TranslatedSource
+        : TranslateAppend.Repeats(_coordinator.SourceText, text) ? text.Trim() : null;
 
     public void MarkLanguagesChanged()
     {
@@ -456,12 +475,63 @@ internal sealed partial class TranslateWindow : Window
 
     // ---- 入口
 
-    /// <summary>输入翻译：保留上次的原文和结果、原文全选（直接打字就替换），上次收起时中断的卡重跑；总在上次的位置。划词没取到字时清空。</summary>
+    /// <summary>
+    /// 带文字进来的入口都走这里：平时整个换掉；增量翻译亮着时接在后面（PLAN-v60 §1）。
+    /// </summary>
+    private void Bring(string text, ReplaceTarget? replace = null, bool fromCopy = false)
+    {
+        _coordinator.Hidden = false;
+        if (!_coordinator.Incremental)
+        {
+            SetSourceQuietly(text);
+            _coordinator.Translate(text, replace, fromCopy);
+            return;
+        }
+
+        var step = _coordinator.Append(text, fromCopy);
+        SetSourceQuietly(_coordinator.SourceText);
+        // 刚接上的在末尾：滚过去露出来（框里没有焦点时，光标放到末尾不会带着滚）。等新的字排好版
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (FindScroller(_source) is { } scroller)
+            {
+                scroller.UpdateLayout();
+                scroller.ChangeView(null, scroller.ScrollableHeight, null, disableAnimation: true);
+            }
+        });
+        if (step == AppendStep.TooLong)
+        {
+            NoticeHost.Show(T("这一段没接上"), T("接上就超过 32 KB 上限了；先清空，再从头接"), NoticeTone.Warning);
+        }
+    }
+
+    /// <summary>
+    /// 开 / 关增量翻译：只改以后新来的文字怎么放，眼下的原文和译文不动。
+    /// </summary>
+    private void SetIncremental(bool on)
+    {
+        _coordinator.Incremental = on;
+        Log.Info($"translate.incremental on={on}");
+        Announce(on ? T("增量翻译已打开") : T("增量翻译已关闭"));
+        RefreshSourceArea();
+    }
+
+    /// <summary>
+    /// 输入翻译：保留上次的原文和结果、原文全选（直接打字就替换），上次收起时中断的卡重跑；总在上次的位置。划词没取到字时清空。
+    /// 增量翻译亮着：不全选（一打字就把接好的全换掉了）、光标放在末尾；划词没取到字也不清空，只说一声。
+    /// </summary>
     public void ShowInput(bool missedSelection)
     {
         _noActivate = false;
         RemoveNoActivateStyle();
-        if (missedSelection)
+        _coordinator.Hidden = false;
+        var keeps = _coordinator.Incremental && _coordinator.SourceText.Trim().Length > 0;
+        if (missedSelection && keeps)
+        {
+            NoticeHost.Show(T("没取到选中的文字"), T("前面接好的都还在"), NoticeTone.Warning);
+        }
+
+        if (missedSelection && !keeps)
         {
             _coordinator.BeginInput(missedSelection: true);
         }
@@ -474,15 +544,17 @@ internal sealed partial class TranslateWindow : Window
         ShowCore(activate: true, Placement.Last);
         ActivateWindow();
         FocusSource();
-        _source.SelectAll();
+        if (!keeps)
+        {
+            _source.SelectAll();
+        }
     }
 
     public void ShowSelection(string text, ReplaceTarget? replace)
     {
         _noActivate = false;
         RemoveNoActivateStyle();
-        SetSourceQuietly(text);
-        _coordinator.Translate(text, replace);
+        Bring(text, replace);
         ShowCore(activate: true, ConfiguredPlacement);
         ActivateWindow();
         FocusSource();
@@ -491,8 +563,7 @@ internal sealed partial class TranslateWindow : Window
     public void ShowText(string text, bool fromCopy)
     {
         _noActivate = fromCopy;
-        SetSourceQuietly(text);
-        _coordinator.Translate(text, fromCopy: fromCopy);
+        Bring(text, fromCopy: fromCopy);
         if (fromCopy)
         {
             ApplyNoActivateStyle();
@@ -514,8 +585,7 @@ internal sealed partial class TranslateWindow : Window
     {
         _noActivate = true;
         ApplyNoActivateStyle();
-        SetSourceQuietly(text);
-        _coordinator.Translate(text);
+        Bring(text);
         ShowCore(activate: false, ConfiguredPlacement);
         PInvoke.ShowWindow(_hwnd, (SHOW_WINDOW_CMD)4); // SW_SHOWNOACTIVATE
         OutsideClickHook.Install(_hwnd, OnOutsideClick);
@@ -534,6 +604,7 @@ internal sealed partial class TranslateWindow : Window
         }
 
         _noActivate = true;
+        _coordinator.Hidden = false;
         ShowCore(activate: false, Placement.Last);
         OutsideClickHook.Install(_hwnd, OnOutsideClick);
         ResizeToContent();
@@ -552,15 +623,30 @@ internal sealed partial class TranslateWindow : Window
     {
         if (_visible && !_noActivate)
         {
-            Hide(restoreForeground: true);
+            Hide(restoreForeground: true, ends: true);
             return;
         }
 
         ShowInput(missedSelection: false);
     }
 
-    public void Hide(bool restoreForeground)
+    /// <param name="ends">
+    /// 用户特意关的（Esc、Ctrl+W、Alt+F4、再按一次输入翻译的快捷键）：增量翻译到此为止、按钮灭掉。点到别处收起、划下一段之前先让开、
+    /// 别的面板打开都不算——接着划就接着接，翻着的也不停。
+    /// </param>
+    public void Hide(bool restoreForeground, bool ends = false)
     {
+        // 收着时也能结束（翻译这个功能关掉了）
+        if (ends && _coordinator.Incremental)
+        {
+            _coordinator.Incremental = false;
+            Log.Info("translate.incremental on=False");
+            if (!_visible)
+            {
+                _coordinator.Cancel();
+            }
+        }
+
         if (!_visible)
         {
             return;
@@ -584,7 +670,12 @@ internal sealed partial class TranslateWindow : Window
 
             _heightTimer?.Stop();
             SaveGeometry();
-            _coordinator.Cancel();
+            _coordinator.Hidden = true;
+            if (!_coordinator.Incremental)
+            {
+                _coordinator.Cancel();
+            }
+
             // 截图翻译交过来的那块图不留着（点了「盖回原图」的那一次自己拿着它，PLAN-v41 R210）
             _coordinator.OverlayShot = null;
             // 收起前整块先透明（PLAN-v41 复查 C2，mac a9426e4b）：上面 Cancel 把卡片标成「已中断」，不透明的话 DWM 留着的最后一帧就是红字，
@@ -839,7 +930,7 @@ internal sealed partial class TranslateWindow : Window
         switch (e.Key)
         {
             case VirtualKey.Escape:
-                Hide(restoreForeground: true);
+                Hide(restoreForeground: true, ends: true);
                 break;
             case VirtualKey.H when control:
                 ShowHistory(!_historyVisible);
@@ -870,7 +961,7 @@ internal sealed partial class TranslateWindow : Window
                 TogglePin();
                 break;
             case VirtualKey.W when control:
-                Hide(restoreForeground: true);
+                Hide(restoreForeground: true, ends: true);
                 break;
             case OemPlus or VirtualKey.Add when control: // Ctrl+= / 小键盘 +
                 SetFontScale(SettingsService.Current.TranslateFontScale + 0.1);
@@ -1181,6 +1272,21 @@ internal sealed partial class TranslateWindow : Window
         _quietSource = false;
     }
 
+    /// <summary>输入框模板里的滚动区。</summary>
+    private static ScrollViewer? FindScroller(DependencyObject root)
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if ((child as ScrollViewer ?? FindScroller(child)) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
     private void RefreshSourceArea()
     {
         _source.PlaceholderText = _coordinator.MissedSelection ? MissedPlaceholder : SourcePlaceholder;
@@ -1196,6 +1302,12 @@ internal sealed partial class TranslateWindow : Window
         var hasSource = _coordinator.SourceText.Length > 0;
         _speakSource.IsEnabled = _copySource.IsEnabled = _noteSource.IsEnabled = _clearSource.IsEnabled = hasSource;
         _noteSource.Visibility = Features.IsOn(Feature.Notes) ? Visibility.Visible : Visibility.Collapsed;
+        var incremental = _coordinator.Incremental;
+        _appendIcon.Foreground = incremental ? new SolidColorBrush(Theme.AccentColor) : Theme.SecondaryText();
+        ToolTipService.SetToolTip(_append, incremental
+            ? T("增量翻译已打开：新划词、复制、截图的文字接在后面，只翻新的。点一下关闭，按 Esc 关掉浮窗也会关")
+            : T("增量翻译：打开后，新划词、复制、截图的文字接在后面，只翻新的"));
+        AutomationProperties.SetItemStatus(_append, incremental ? T("已开启") : T("已关闭"));
         var voiced = Speech.HasVoice(_coordinator.SourceLanguage?.Code());
         _speakSource.IsEnabled = hasSource && voiced;
         ToolTipService.SetToolTip(_speakSource, voiced ? T("朗读原文") : Speech.NoVoiceHint(_coordinator.SourceLanguage));
@@ -1210,11 +1322,11 @@ internal sealed partial class TranslateWindow : Window
         Motion.SwapGlyph(_starIcon, favorite ? Glyphs.StarFilled : Glyphs.Star);
         _starIcon.Foreground = favorite ? Theme.Brush("Kitty.Favorite", Theme.Argb(255, 0xFF, 0xCC, 0x00)) : Theme.SecondaryText();
         AutomationProperties.SetName(_star, favorite ? T("取消收藏") : T("收藏"));
-        // 查单个词时结果是一段释义，不能拿去替换。
-        _replace.Visibility = _coordinator.Replace is not null && !_coordinator.IsWordLookup ? Visibility.Visible : Visibility.Collapsed;
+        // 查单个词时结果是一段释义，不能拿去替换。增量翻译亮着时原文是几处接起来的，替换、盖回都对不上，不给。
+        _replace.Visibility = _coordinator.Replace is not null && !_coordinator.IsWordLookup && !incremental ? Visibility.Visible : Visibility.Collapsed;
         _replace.IsEnabled = _coordinator.CanReplace;
         // 钉图归截图这个功能：截图关着时不给（mac 同）
-        _overlay.Visibility = _coordinator.OverlayShot is not null && Features.IsOn(Feature.Screenshot) ? Visibility.Visible : Visibility.Collapsed;
+        _overlay.Visibility = _coordinator.OverlayShot is not null && !incremental && Features.IsOn(Feature.Screenshot) ? Visibility.Visible : Visibility.Collapsed;
         ShowTranslateCapsule(_coordinator.NeedsTranslate);
     }
 

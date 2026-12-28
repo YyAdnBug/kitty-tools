@@ -21,6 +21,9 @@ internal static class TranslateHost
 
     public static bool IsVisible => _window?.IsVisible == true;
 
+    /// <summary>浮窗上的「增量翻译」亮着（PLAN-v60 §1）。</summary>
+    public static bool IsIncremental => _window?.IsIncremental == true;
+
     /// <summary>UI 截图自检用；正常入口不碰。</summary>
     public static Microsoft.UI.Xaml.Window? WindowForProbe => _window;
 
@@ -185,8 +188,8 @@ internal static class TranslateHost
         ClipboardService.Instance?.Store.RecordOwnText(text);
         _window ??= new TranslateWindow();
         _window.ShowText(text, fromCopy: false);
-        // 钉图归截图这个功能：截图关着时不给（mac translateInPanel）
-        if (shot is not null && Features.IsOn(Feature.Screenshot))
+        // 钉图归截图这个功能：截图关着时不给（mac translateInPanel）；增量翻译接起来的不止这一张图，也不给
+        if (shot is not null && !_window.IsIncremental && Features.IsOn(Feature.Screenshot))
         {
             _window.SetOverlayShot(shot);
         }
@@ -297,7 +300,8 @@ internal static class TranslateHost
         }
     }
 
-    public static void Hide(bool restoreForeground = false) => _window?.Hide(restoreForeground);
+    /// <param name="ends">用户特意关的（见 TranslateWindow.Hide）；别的面板打开、开始截图这些让它让路的不算。</param>
+    public static void Hide(bool restoreForeground = false, bool ends = false) => _window?.Hide(restoreForeground, ends);
 
     /// <summary>长截图开始：固定着、压在选区上的浮窗先藏起来，拍完放回（CoveringWindows）；正在翻译的照常翻完。</summary>
     public static void StepAside(PixelBounds rect)
@@ -490,7 +494,7 @@ internal static class TranslateHost
         // 去重跟最近一次翻译的原文比，不管它是从哪个入口来的（F18，mac worthTranslating 的 translated）。
         // 连按两下 Ctrl+C 是用户特意要的：刚翻过的同一段也照翻（网址、路径、纯数字照旧不翻，PLAN-v29 T3 同 mac）。
         var (first, second) = TranslateServiceStore.Instance?.Languages ?? (Lang.ZhHans, Lang.En);
-        if (!CopyTranslateRules.WorthTranslating(text, everyCopy ? _window?.TranslatedSource : null, first, second))
+        if (!CopyTranslateRules.WorthTranslating(text, everyCopy ? _window?.LastSource(text) : null, first, second))
         {
             return;
         }

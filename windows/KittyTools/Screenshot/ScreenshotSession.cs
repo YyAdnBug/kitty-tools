@@ -182,7 +182,8 @@ internal sealed partial class ScreenshotSession
         var windows = WindowList.Capture();
         // 悬停识别元素（PLAN-v20 E1）：每次框选重新问（窗口里的东西会变）
         ElementFinder.Reset();
-        var overlays = mode == ScreenshotMode.Translate && SettingsService.Current.TranslateScreenshotOverlay;
+        // 增量翻译亮着：截图翻译也接进浮窗，不盖回原图（PLAN-v60 §1）
+        var overlays = mode == ScreenshotMode.Translate && SettingsService.Current.TranslateScreenshotOverlay && !TranslateHost.IsIncremental;
         var session = new ScreenshotSession(overlays ? ScreenshotMode.Capture : mode, screens, windows)
         {
             _sourceName = source,

@@ -68,7 +68,16 @@ internal sealed partial class TranslateCardView
     private readonly Border _cursor;
     private readonly StackPanel _textPanel;
     private readonly StackPanel _phonetics;
-    private readonly StackPanel _truncated;
+    private readonly Grid _truncated;
+    private readonly TextBlock _truncatedText;
+
+    /// <summary>正文跟着末尾走（ScrollToEnd）；用户自己往上翻就不跟（NoteScrolled）。</summary>
+    private bool _following;
+    private bool _settling;
+    private double _lastOffset;
+
+    /// <summary>上一次画的是哪种状态。卡是原地改的（TranslateCard.State 可写），从 _last 里读到的已经是新状态，所以另记一份。</summary>
+    private CardState? _shownState;
     private readonly Grid _failure;
     private readonly StackPanel _skeleton;
     private readonly TextBlock _thinking;
@@ -225,15 +234,19 @@ internal sealed partial class TranslateCardView
         var textLayer = new Grid();
         textLayer.Children.Add(_text);
         textLayer.Children.Add(_cursor);
-        _truncated = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
+        // 两列而不是横排的 StackPanel：那里面的字不会折行，英文的说明会被切掉
+        _truncated = new Grid { ColumnSpacing = 8, Visibility = Visibility.Collapsed };
+        _truncated.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _truncated.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _truncated.Children.Add(new FontIcon { Glyph = Glyphs.Warning, FontSize = 11, Width = IconSlot, Foreground = Theme.SecondaryText() });
-        _truncated.Children.Add(new TextBlock
+        _truncatedText = new TextBlock
         {
-            Text = T("只翻了前一部分：超出这个服务单次输出上限"),
             FontSize = 11,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
-        });
+        };
+        Grid.SetColumn(_truncatedText, 1);
+        _truncated.Children.Add(_truncatedText);
         _textPanel = new StackPanel { Spacing = 6, Padding = new Thickness(SideInset, 0, SideInset, 0) };
         _phonetics = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Visibility = Visibility.Collapsed };
         _textPanel.Children.Add(_phonetics);
@@ -249,7 +262,11 @@ internal sealed partial class TranslateCardView
         };
         // 超过 8 行时上下渐隐（PLAN-v41 复查 T7，mac scroller 的 mask）：是透明度遮罩、不配颜色（2026-10-29 用户反馈过以前盖在两头的
         // 卡底色渐变在半透明的窗口上对不上色）。WinUI 3 没有 OpacityMask：把滚动区渲成合成表面、套 CompositionMaskBrush，见 UpdateFade
-        _scroll.ViewChanged += (_, _) => UpdateFade();
+        _scroll.ViewChanged += (_, _) =>
+        {
+            NoteScrolled();
+            UpdateFade();
+        };
         _scroll.SizeChanged += (_, _) => UpdateFade();
         _textPanel.SizeChanged += (_, _) => UpdateFade();
 
@@ -288,7 +305,11 @@ internal sealed partial class TranslateCardView
             Visibility = Visibility.Collapsed,
         };
 
+        // 平时露着其中一块；增量翻译断在某一段时前面翻好的和错误行一起露着，错误行在下面一行（PLAN-v60 §1）
         _body = new Grid();
+        _body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(_failure, 1);
         _body.Children.Add(_scroll);
         _body.Children.Add(_failure);
         _body.Children.Add(_skeleton);
@@ -396,15 +417,21 @@ internal sealed partial class TranslateCardView
             CardState.Done => markdown ? 2 : 1,
             CardState.Truncated => 1,
             CardState.Idle => 4,
-            _ => 3,
+            // 前面几段翻好了、断在后面的：正文照摆，错误行在它下面
+            _ => hasText ? 1 : 3,
         };
+        var failed = card.State == CardState.Failed;
 
-        var follow = IsNearBottom();
+        var follow = _following || IsNearBottom();
         _scroll.Visibility = phase is 1 or 2 ? Visibility.Visible : Visibility.Collapsed;
         _skeleton.Visibility = phase == 0 ? Visibility.Visible : Visibility.Collapsed;
-        _failure.Visibility = phase == 3 ? Visibility.Visible : Visibility.Collapsed;
+        _failure.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
+        _failure.Margin = new Thickness(0, hasText ? 6 : 0, 0, 0);
         _idleHint.Visibility = phase == 4 ? Visibility.Visible : Visibility.Collapsed;
         _truncated.Visibility = card.State == CardState.Truncated ? Visibility.Visible : Visibility.Collapsed;
+        _truncatedText.Text = card.Joined
+            ? T("有一段只翻了前一部分：超出这个服务单次输出上限")
+            : T("只翻了前一部分：超出这个服务单次输出上限");
         _thinkingHost.Visibility = card.Thinking ? Visibility.Visible : Visibility.Collapsed;
         // 读音行：流式中第一行没出完照原样
         var phonetic = pronounce is not null && phase is 1 or 2 ? SpeechText.PhoneticLine(card.Text) : null;
@@ -414,14 +441,18 @@ internal sealed partial class TranslateCardView
         {
             SetText(phonetic?.Body ?? card.Text, markdown);
             // 只有大模型的跟着末尾走（分段出来的长文从头看）；最后一段和「完成」常在同一次更新里到，那一次也滚到底（mac follow）
-            if (follow && IsStreaming && (card.State == CardState.Running || previous == CardState.Running))
+            // 接着翻后面一段（增量翻译）：开始时先滚到底，新的译文从那里出来；这时别的服务也跟着（译文是一整段接上来的）
+            var wasRunning = _shownState == CardState.Running;
+            var appending = card.State == CardState.Running ? card.Settled.Length > 0 : card.Joined && wasRunning;
+            var begins = appending && card.State == CardState.Running && !wasRunning;
+            if (begins || (follow && (appending || (IsStreaming && (card.State == CardState.Running || wasRunning)))))
             {
-                _scroll.UpdateLayout();
-                _scroll.ChangeView(null, _scroll.ScrollableHeight, null, disableAnimation: true);
+                ScrollToEnd();
             }
         }
 
-        if (phase == 3 && card.Error is { } error)
+        _shownState = card.State;
+        if (failed && card.Error is { } error)
         {
             BuildFailure(error, appeared: previous != CardState.Failed);
         }
@@ -775,6 +806,54 @@ internal sealed partial class TranslateCardView
             }
         }
     }
+
+    /// <summary>
+    /// 滚到底并接着跟（PLAN-v60 §1）。ChangeView 不是当场生效的：字来得快时，下一次更新看到的还是旧位置，会当成用户往上翻过、从此不跟；
+    /// 连着叫几次时偶尔还会丢掉一次。所以另记着「在跟」，排好版再看一眼，没到底就补一次。
+    /// </summary>
+    private void ScrollToEnd()
+    {
+        _following = true;
+        _scroll.UpdateLayout();
+        _scroll.ChangeView(null, _scroll.ScrollableHeight, null, disableAnimation: true);
+        if (_settling)
+        {
+            return;
+        }
+
+        _settling = true;
+        _scroll.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            _settling = false;
+            if (_following && _scroll.Visibility == Visibility.Visible && !IsNearBottom())
+            {
+                _scroll.UpdateLayout();
+                _scroll.ChangeView(null, _scroll.ScrollableHeight, null, disableAnimation: true);
+            }
+        });
+    }
+
+    /// <summary>往上走了、又不是因为内容变短：是用户翻的，不再跟；翻回底下接着跟。</summary>
+    private void NoteScrolled()
+    {
+        var offset = _scroll.VerticalOffset;
+        if (IsNearBottom())
+        {
+            _following = true;
+        }
+        else if (offset < _lastOffset - 1)
+        {
+            _following = false;
+        }
+
+        _lastOffset = offset;
+    }
+
+    /// <summary>自检用（TranslateAppendProbe）：离底下还有多远。</summary>
+    internal double BelowForProbe => _scroll.Visibility == Visibility.Visible ? _scroll.ScrollableHeight - _scroll.VerticalOffset : 0;
+
+    /// <summary>自检用：像用户那样往上翻到顶。</summary>
+    internal void ScrollToTopForProbe() => _scroll.ChangeView(null, 0, null, disableAnimation: true);
 
     private bool IsNearBottom()
     {

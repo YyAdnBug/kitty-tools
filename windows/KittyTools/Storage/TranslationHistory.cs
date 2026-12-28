@@ -48,19 +48,41 @@ internal sealed class TranslationHistory
 
     public bool CanUndo => _deleted.Count > 0;
 
-    /// <summary>记一条；同样的原文 + 目标语言覆盖成最新的一条（收藏标记保留）。</summary>
-    public void Add(string source, string? sourceLang, string targetLang, string result, string service, int limit)
+    /// <summary>
+    /// 记一条；同样的原文 + 目标语言覆盖成最新的一条（收藏标记保留）。
+    /// continues（增量翻译，PLAN-v60 §1）：这次会话之前写的那一条——原文又接长了，把它换成整篇，编号和收藏都不变（生词本按编号同步）；
+    /// 它已经被删了、目标语言换了、原文不是从它接长的（中间改过）就照常另记。返回这次会话自己的那一条的编号；会话之前就有的（只更新了译文）返回 null，之后不许换掉它。
+    /// </summary>
+    public string? Add(
+        string source, string? sourceLang, string targetLang, string result, string service, int limit, string? continues = null)
     {
         source = Stored(source);
         result = result.Trim();
         if (source.Length == 0 || result.Length == 0 || targetLang.Length == 0)
         {
-            return;
+            return continues;
         }
 
+        string? own;
         var existing = Find(source, targetLang);
-        if (existing is not null)
+        var previous = continues is null ? null : ById(continues);
+        if (previous is not null && previous.TargetLang == targetLang && source.StartsWith(previous.Source, StringComparison.Ordinal) &&
+            (existing is null || existing.Id == previous.Id))
         {
+            using var update = _database.Connection.Prepare(
+                "UPDATE translations SET source = $source, result = $result, service = $service, created_at = $created " +
+                "WHERE id = $id;");
+            update.BindText(1, source);
+            update.BindText(2, result);
+            update.BindText(3, service);
+            update.BindInt64(4, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            update.BindText(5, previous.Id);
+            update.Step();
+            own = previous.Id;
+        }
+        else if (existing is not null)
+        {
+            own = null;
             using var update = _database.Connection.Prepare(
                 "UPDATE translations SET result = $result, service = $service, created_at = $created " +
                 "WHERE id = $id;");
@@ -72,14 +94,15 @@ internal sealed class TranslationHistory
         }
         else
         {
-            Insert(Guid.NewGuid().ToString("D").ToUpperInvariant(), source, sourceLang, targetLang, result, service,
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), favorite: false);
+            own = Guid.NewGuid().ToString("D").ToUpperInvariant();
+            Insert(own, source, sourceLang, targetLang, result, service, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), favorite: false);
         }
 
         Enforce(limit);
         // 不记 service：那是用户给服务起的名字（公司名、客户名）；用的哪一种服务，翻译那几行日志里有
         Log.Info($"translate.history target={targetLang}");
         Changed?.Invoke();
+        return own;
     }
 
     /// <summary>原文或译文包含关键词（不区分大小写），新→旧；0 = 不限（导出用）。offset：分页（历史列表一页 500，滚到底取下一页）。</summary>
@@ -145,6 +168,8 @@ internal sealed class TranslationHistory
         return statement.Step();
     }
 
+    public bool IsFavorite(string id) => ById(id)?.Favorite == true;
+
     public void SetFavorite(string id, bool favorite)
     {
         using var statement = _database.Connection.Prepare(
@@ -155,27 +180,26 @@ internal sealed class TranslationHistory
         Changed?.Invoke();
     }
 
-    /// <summary>按原文 + 目标语言收藏 / 取消收藏（浮窗顶栏和卡片上的按钮用）。</summary>
-    public void SetFavorite(string source, string? sourceLang, string targetLang, string result, string service, bool favorite)
+    /// <summary>按原文 + 目标语言收藏 / 取消收藏（浮窗顶栏和卡片上的按钮用）；历史里没有、新写进去的返回它的编号。</summary>
+    public string? SetFavorite(string source, string? sourceLang, string targetLang, string result, string service, bool favorite)
     {
         var existing = Find(source, targetLang);
         if (existing is null)
         {
             if (!favorite)
             {
-                return;
+                return null;
             }
 
-            Insert(Guid.NewGuid().ToString("D").ToUpperInvariant(), Stored(source), sourceLang, targetLang,
+            var id = Guid.NewGuid().ToString("D").ToUpperInvariant();
+            Insert(id, Stored(source), sourceLang, targetLang,
                 result.Trim(), service, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), favorite: true);
-        }
-        else
-        {
-            SetFavorite(existing.Id, favorite);
-            return;
+            Changed?.Invoke();
+            return id;
         }
 
-        Changed?.Invoke();
+        SetFavorite(existing.Id, favorite);
+        return null;
     }
 
     public void Delete(string id)

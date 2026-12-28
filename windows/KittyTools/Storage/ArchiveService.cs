@@ -201,6 +201,7 @@ internal static class ArchiveService
                 UsesDeepLX = service.UsesDeepLX,
                 ExplainsSentences = service.ExplainsSentences == true ? true : null,
                 ExtraPrompt = ExtraPrompt.Cleaned(service.ExtraPrompt),
+                ExtraBody = service.Kind == TranslateKinds.Ai ? ExtraBody.Cleaned(service.ExtraBody) : null,
             }).ToList();
         }
 
@@ -326,6 +327,11 @@ internal static class ArchiveService
                     // 讲解照文件（没写 = 关，同 mac 整条换成文件的）；附加要求文件里没有时留本机写的（mac mergeServices：旧版本导出的文件不带它）
                     service.ExplainsSentences = entry.ExplainsSentences == true ? true : null;
                     service.ExtraPrompt = ExtraPrompt.Cleaned(entry.ExtraPrompt) ?? service.ExtraPrompt;
+                    // 附加请求参数同样（mac、旧版本导出的文件不带它）；文件里写错的（不是 JSON 对象、写了 model 这些）当没写
+                    if (service.Kind == TranslateKinds.Ai)
+                    {
+                        service.ExtraBody = ExtraBody.Cleaned(entry.ExtraBody) ?? service.ExtraBody;
+                    }
                 }
 
                 store.Save();

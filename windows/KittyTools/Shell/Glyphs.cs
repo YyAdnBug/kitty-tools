@@ -214,6 +214,9 @@ internal static class Glyphs
     /// <summary>清空输入（圆里一个叉）。</summary>
     public const string ClearInput = "\uE894";
 
+    /// <summary>增量翻译：新文字接在后面（PLAN-v60 §1，Segoe 的 AddTo；以后 mac 用 text.append）。</summary>
+    public const string AddTo = "\uECC8";
+
     /// <summary>已固定（实心图钉）。</summary>
     public const string Pinned = "\uE840";
 

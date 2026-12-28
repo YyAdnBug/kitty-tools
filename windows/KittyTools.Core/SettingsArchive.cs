@@ -165,6 +165,10 @@ public sealed class SettingsArchive
         [JsonPropertyName("extraPrompt")]
         public string? ExtraPrompt { get; set; }
 
+        /// <summary>附加请求参数（PLAN-v60 §2，JSON 原文）：mac 和旧版本不认识这个键，读的时候跳过，不用升格式号。</summary>
+        [JsonPropertyName("extraBody")]
+        public string? ExtraBody { get; set; }
+
         /// <summary>文件里写的开关（isEnabled，没有退回 enabled；都没有 = null）。</summary>
         [JsonIgnore]
         public bool? On => IsEnabled ?? Enabled;

@@ -1,5 +1,6 @@
 // 大模型翻译（用户自建 AI 实例：OpenAI 兼容 / Azure OpenAI / Anthropic），SSE 流式输出。
 // 地址补全、max_tokens、关思考分档、参数被拒时怎么重发都是 Core 的纯函数（AiEndpoint）。
+// 附加请求参数（PLAN-v60 §2，Core ExtraBody）：翻译浮窗、划词替换、截图盖回、测试连接都带；和程序写的撞了听用户的。
 using System.Text.Json.Nodes;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -27,6 +28,12 @@ internal static class AiServiceProvider
         {
             throw TranslateError.Config(T("请先在设置里填写 API Key"));
         }
+
+        // 写错的存不进来（设置页、导入都先查过）；设置文件被手改坏了就当没写
+        var extra = ExtraBody.Read(service.ExtraBody).Fields;
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> tiers = ExtraBody.OwnsThinking(extra)
+            ? new[] { new Dictionary<string, object?>() }
+            : AiEndpoint.Tiers(url, protocol, model);
 
         var target = request.To.EnglishName();
         var from = request.From is { } source ? $" from {source.EnglishName()}" : string.Empty;
@@ -76,8 +83,8 @@ internal static class AiServiceProvider
                 };
                 // max_tokens 是 Anthropic 协议必填的：被拒也不去掉（PLAN-v41 R213）
                 await foreach (var piece in AiStreamRunner.RunAsync(
-                                   url, headers, body, AiEndpoint.Tiers(url, protocol, model), model,
-                                   AiStreamRunner.AnthropicDelta, cancellationToken, keepsMaxTokens: true))
+                                   url, headers, body, tiers, model,
+                                   AiStreamRunner.AnthropicDelta, cancellationToken, keepsMaxTokens: true, extra))
                 {
                     yield return piece;
                 }
@@ -95,7 +102,7 @@ internal static class AiServiceProvider
                     ["messages"] = Conversation(),
                 };
                 ((JsonArray)body["messages"]!).Insert(0, new JsonObject { ["role"] = "system", ["content"] = system });
-                if (AiEndpoint.MaxTokens(url, protocol) is { } maxTokens)
+                if (AiEndpoint.MaxTokens(url, protocol) is { } maxTokens && !ExtraBody.OwnsOutputLimit(extra, protocol))
                 {
                     body["max_tokens"] = maxTokens;
                 }
@@ -111,8 +118,8 @@ internal static class AiServiceProvider
                 }
 
                 await foreach (var piece in AiStreamRunner.RunAsync(
-                                   url, headers, body, AiEndpoint.Tiers(url, protocol, model), model,
-                                   AiStreamRunner.OpenAiDelta, cancellationToken))
+                                   url, headers, body, tiers, model,
+                                   AiStreamRunner.OpenAiDelta, cancellationToken, extra: extra))
                 {
                     yield return piece;
                 }

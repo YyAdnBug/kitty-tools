@@ -587,7 +587,7 @@ public static class SettingsIndex
         Row("translate.first", null, "第一语言", "语言", "TranslateFirstLanguage");
         Row("translate.second", null, "第二语言", "语言", "TranslateSecondLanguage");
         // 整张列表在「翻译服务 ›」里（PLAN-v53，mac 2026-12-16 拍板 4）；锚点在那张列表的组标题「已添加的服务」上
-        Row("translate.services", "services", "翻译服务", "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,哔哩哔哩,Index,阿里云,阿里翻译,机器翻译,AccessKey,AI,模型");
+        Row("translate.services", "services", "翻译服务", "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,哔哩哔哩,Index,阿里云,阿里翻译,机器翻译,AccessKey,AI,模型,附加请求参数,请求参数,温度,temperature,max_tokens");
         Row("translate.copyToTranslate", null, "复制即译", "复制,连按两下,Ctrl+C,两次复制", "CopyTranslate", "TranslateCopyTwice");
         Row("translate.autoCopy", null, "自动复制译文", "自动复制", "TranslateAutoCopy");
         Row("translate.panelPosition", null, "浮窗位置", "位置,鼠标,跟随鼠标,屏幕上方", "TranslateWindowPosition");

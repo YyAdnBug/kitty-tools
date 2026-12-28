@@ -121,11 +121,14 @@ public static class TranslateSession
     public static bool AutoCopies(bool enabled, bool isWord, string? copied, string? translated)
         => enabled && !isWord && (copied is null || copied != translated);
 
-    /// <summary>原文改过、还没重新翻译（原文框右下角出「翻译 ↩」）：非空、且和最近一次翻译的原文（去首尾空白）不同。</summary>
+    /// <summary>
+    /// 原文改过、还没重新翻译（原文框右下角出「翻译 ↩」）：非空、且和最近一次翻译的原文（去首尾空白）不同。换行只是写法不同的不算：
+    /// 原文框会把带进来的 \r\n、\n 都换成 \r 再交回来（PLAN-v60）。
+    /// </summary>
     public static bool IsEdited(string source, string? translated)
     {
-        var text = source.Trim();
-        return text.Length > 0 && text != translated;
+        var text = source.ReplaceLineEndings("\n").Trim();
+        return text.Length > 0 && text != translated?.ReplaceLineEndings("\n");
     }
 
     /// <summary>轻提示里的摘录（mac Island.excerpt）：去首尾空白后的第一行，最多 24 个字，截了加「…」。</summary>

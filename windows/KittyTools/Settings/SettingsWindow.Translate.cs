@@ -4,7 +4,7 @@
 // 「翻译服务」子页：整张列表（一行一个，点一行再推进到详情，右键上移下移删除），标题右边的「+」：没加的内置服务、「AI 服务」子菜单里 9 家预设 +
 // 自定义 / Azure，加完直接进详情。
 // 服务详情（D3）从列表里再推进一层（「‹ 翻译服务」回列表），改了就存，没有「保存」：启用、各服务自己的选项、密钥（预先填好，改了就存）、
-// 模型列表（地址和 Key 齐了自动取 /models，打字时下拉匹配的，↻ 重取）、测试连接（「Hello, world」英译中，成功自动启用）、删除自建 AI 服务。
+// 模型列表（地址和 Key 齐了自动取 /models，打字时下拉匹配的，↻ 重取）、AI 服务的附加请求参数（PLAN-v60 §2，写错的不存、红字说哪里错）、测试连接（「Hello, world」英译中，成功自动启用）、删除自建 AI 服务。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -915,6 +915,15 @@ internal sealed partial class SettingsWindow
             _content.Children.Add(SettingsUi.Footnote(T("只存在这台电脑的凭据管理器里。")));
         }
 
+        // ---- 附加请求参数（PLAN-v60 §2）：自建的 AI 服务才有，免费的内置服务不给
+        if (service.Kind == TranslateKinds.Ai)
+        {
+            _content.Children.Add(SettingsUi.Section(T("附加请求参数")));
+            _content.Children.Add(ExtraBodyRow(service, Save));
+            _content.Children.Add(SettingsUi.Footnote(
+                T("翻译浮窗、划词翻译并替换、截图翻译和「测试连接」都带上，只留在这台电脑、不跟着同步。内容明文存在设置和导出的文件里，别把密钥写在这里。")));
+        }
+
         // ---- 测试连接：没有组标题的一组（mac Section + 页脚）；前面是一张卡时（有道词典只有「启用」）隔开，别连进上一组的框
         if (_content.Children.LastOrDefault() is not TextBlock)
         {
@@ -1048,6 +1057,100 @@ internal sealed partial class SettingsWindow
             DispatcherQueue.TryEnqueue(() => focus.Focus(FocusState.Programmatic));
         }
     }
+
+    /// <summary>
+    /// 附加请求参数那一行：一句说明 + ⓘ、整行宽的多行框、框下的红字。边写边查：写对了当场存；写错的不存（沿用上一次写对的），
+    /// 停手 0.6 秒或离开输入框才出红字——写到一半的 JSON 总是错的，每个字都跳红字没法写。
+    /// </summary>
+    private static Border ExtraBodyRow(TranslateServiceConfig service, Action save)
+    {
+        var box = new TextBox
+        {
+            Text = service.ExtraBody ?? string.Empty,
+            PlaceholderText = "{\"temperature\": 0.3}",
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            IsSpellCheckEnabled = false,
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontSize = 13,
+            MaxLength = ExtraBody.MaxLength,
+            MinHeight = 64,
+            MaxHeight = 190,
+        };
+        AutomationProperties.SetName(box, T("附加请求参数"));
+        var problem = new TextBlock
+        {
+            FontSize = 12,
+            Foreground = Theme.Critical(),
+            TextWrapping = TextWrapping.Wrap,
+            Visibility = Visibility.Collapsed,
+        };
+        AutomationProperties.SetLiveSetting(problem, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+
+        void ShowProblem()
+        {
+            var wrong = ExtraBody.Read(box.Text).Problem;
+            problem.Text = wrong is null
+                ? string.Empty
+                : service.ExtraBody is null
+                    ? T("{0}改好之前不带附加参数。", ExtraBodyProblemText(wrong))
+                    : T("{0}改好之前沿用上一次写对的。", ExtraBodyProblemText(wrong));
+            problem.Visibility = wrong is null ? Visibility.Collapsed : Visibility.Visible;
+            AutomationProperties.SetHelpText(box, problem.Text);
+        }
+
+        var timer = new DispatcherQueueTimerHolder(box.DispatcherQueue, TimeSpan.FromSeconds(0.6), ShowProblem);
+        box.TextChanged += (_, _) =>
+        {
+            if (ExtraBody.Read(box.Text).Problem is not null)
+            {
+                timer.Restart();
+                return;
+            }
+
+            timer.Stop();
+            ShowProblem();
+            var stored = ExtraBody.Stored(box.Text);
+            if (stored != service.ExtraBody)
+            {
+                service.ExtraBody = stored;
+                save();
+            }
+        };
+        box.LostFocus += (_, _) => ShowProblem();
+        box.Unloaded += (_, _) => timer.Stop();
+
+        var note = new TextBlock
+        {
+            Text = T("一个 JSON 对象，逐项加进请求里；和程序自己带的参数同名时用你写的"),
+            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+            Foreground = Theme.SecondaryText(),
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var info = SettingsUi.InfoButton(T("附加请求参数"),
+            T("比如调温度、限制输出长度、开关思考，字段名照服务商的文档写。写了思考相关的参数，就不再自动关思考；写了 max_tokens，就不用程序的上限。model、messages、stream、system 由程序填，不能写。只加进请求的内容，不改请求头。"));
+        info.VerticalAlignment = VerticalAlignment.Top;
+        var head = new Grid { ColumnSpacing = 8 };
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        head.Children.Add(note);
+        Grid.SetColumn(info, 1);
+        head.Children.Add(info);
+        var row = SettingsUi.Row(new StackPanel { Spacing = 6, Children = { head, box, problem } });
+        SettingsUi.RevealsInfo(row, info);
+        return row;
+    }
+
+    /// <summary>附加请求参数错在哪（ExtraBody.Read），一整句。</summary>
+    private static string ExtraBodyProblemText(ExtraBodyProblem problem) => problem.Kind switch
+    {
+        ExtraBodyProblemKind.Syntax => T("第 {0} 行第 {1} 个字附近写错了，不是正确的 JSON。", problem.Line, problem.Column),
+        ExtraBodyProblemKind.NotObject => T("要写成花括号括起来的一个 JSON 对象。"),
+        ExtraBodyProblemKind.Reserved => T("「{0}」由程序填，不能写在这里。", problem.Field),
+        ExtraBodyProblemKind.Duplicate => T("「{0}」写了两遍。", problem.Field),
+        _ => T("太长了，最多 {0} 个字。", ExtraBody.MaxLength),
+    };
 
     /// <summary>设置页里的一行输入框：改了就存（每个字都存，没有「保存」）。</summary>
     private static TextBox Field(string text, string placeholder, Action<string> changed)

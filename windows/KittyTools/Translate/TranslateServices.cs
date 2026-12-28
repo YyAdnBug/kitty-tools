@@ -335,12 +335,11 @@ internal sealed class TranslateServiceStore
                 return BiliIndexProvider.MaxTokens;
             case TranslateKinds.Ai:
                 var protocol = AiEndpoint.ParseProtocol(service.Protocol);
-                if (protocol == AiProtocol.Anthropic)
-                {
-                    return 4096;
-                }
-
-                return AiEndpoint.Resolve(service.BaseUrl, protocol) is { } url ? AiEndpoint.MaxTokens(url, protocol) : null;
+                int? standard = protocol == AiProtocol.Anthropic
+                    ? 4096
+                    : AiEndpoint.Resolve(service.BaseUrl, protocol) is { } url ? AiEndpoint.MaxTokens(url, protocol) : null;
+                // 附加请求参数里自己写了上限的照它切（PLAN-v60 §2）
+                return ExtraBody.OutputTokens(ExtraBody.Read(service.ExtraBody).Fields, protocol, standard);
             default:
                 return null;
         }

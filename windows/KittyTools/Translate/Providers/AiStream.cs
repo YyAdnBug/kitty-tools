@@ -1,6 +1,7 @@
 // 大模型流式请求的公共部分：按「关闭思考」分档发请求；服务不认我们多带的参数时换一种带法重发（PLAN-v41 R213，mac e2f6c06b：
 // 思考参数被拒降一档、max_tokens 被拒去掉它，判断在 Core AiEndpoint.Retry；正文已经露出来以后不重发）。
-// 成功的带法按「地址 + 模型」记在内存里，下次直接从它开始。
+// 成功的带法按「地址 + 模型 + 附加请求参数」记在内存里，下次直接从它开始。
+// 附加请求参数（PLAN-v60 §2）最后并进去：重发时去掉的只是程序自己带的，用户写的一直在；服务端不认就照原话报。
 // 输出到上限（finish_reason = length / stop_reason = max_tokens）时先给半截、再抛 Truncated。
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -14,6 +15,7 @@ internal static class AiStreamRunner
     private static readonly object Gate = new();
 
     /// <param name="keepsMaxTokens">max_tokens 是必填的（Anthropic 协议），被拒也不去掉。</param>
+    /// <param name="extra">用户写的附加请求参数；和程序写的撞了哪些不发，调用方已经定好（tiers、body 里的 max_tokens）。</param>
     public static async IAsyncEnumerable<string> RunAsync(
         Uri url,
         IReadOnlyDictionary<string, string> headers,
@@ -22,9 +24,10 @@ internal static class AiStreamRunner
         string model,
         Func<JsonElement, StreamDelta> delta,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken,
-        bool keepsMaxTokens = false)
+        bool keepsMaxTokens = false,
+        JsonObject? extra = null)
     {
-        var cacheKey = url + "\n" + model;
+        var cacheKey = url + "\n" + model + "\n" + extra?.ToJsonString();
         var canDrop = !keepsMaxTokens && body.ContainsKey("max_tokens");
         AiAttempt attempt;
         lock (Gate)
@@ -43,6 +46,7 @@ internal static class AiStreamRunner
                 request.Remove("max_tokens");
             }
 
+            ExtraBody.Merge(request, extra);
             var text = new StreamingText();
             var truncated = false;
             var changed = false;

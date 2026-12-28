@@ -185,6 +185,13 @@ public partial class App : Application
                 return;
             }
 
+            if (TranslateAppendProbe.DirectoryFrom(commandLine) is { } appendProbe)
+            {
+                // PLAN-v60：增量翻译、附加请求参数的自检（只在测试档，要先起本机的假服务），跑完就退。
+                _ = TranslateAppendProbe.RunAsync(appendProbe);
+                return;
+            }
+
             if (OverlayTranslateProbe.IsRequested(commandLine) && OverlayTranslateProbe.DirectoryFrom(commandLine) is { } overlayProbe)
             {
                 // PLAN-v16 第 2 批：截图翻译原位覆盖、文字钉图的自检（只在测试档），跑完就退。

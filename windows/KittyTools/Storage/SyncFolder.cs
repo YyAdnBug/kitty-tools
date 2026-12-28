@@ -967,7 +967,8 @@ internal sealed partial class Syncer
                 return failure;
             }
 
-            var services = plan.Services.Select(FromSync).ToList();
+            // 附加请求参数不进同步（PLAN-v60 §2：多一个字段，mac 0.12.0 和旧版本这一类就读不懂、停下来），按编号留本机写的
+            var services = plan.Services.Select(service => FromSync(service, store.Find(service.Id)?.ExtraBody)).ToList();
             // 第一次合时被去重掉的本机自建 AI 服务：密钥搬给留下的那个（它在本机还没有密钥时，PLAN-v5 §4.2）。
             // 别处删了的只拿出列表，凭据管理器里的密钥不删。
             foreach (var move in plan.SecretMoves)
@@ -987,6 +988,8 @@ internal sealed partial class Syncer
                     }
                 }
 
+                // 去重掉的那个写的附加请求参数也搬过去（留下的那个在本机还没写过时，同密钥）
+                to.ExtraBody ??= from.ExtraBody;
                 Log.Info("sync.service-dedupe");
             }
 
@@ -999,7 +1002,7 @@ internal sealed partial class Syncer
             => new(service.Id, service.Kind, service.Name, service.Enabled, service.Model, service.BaseUrl,
                 service.Protocol, service.Region, service.UsesDeepLX, service.ExplainsSentences, service.ExtraPrompt);
 
-        private static TranslateServiceConfig FromSync(SyncService service) => new()
+        private static TranslateServiceConfig FromSync(SyncService service, string? extraBody) => new()
         {
             Id = service.Id,
             Kind = service.Kind,
@@ -1013,6 +1016,7 @@ internal sealed partial class Syncer
             UsesDeepLX = service.UsesDeepLX,
             ExplainsSentences = service.ExplainsSentences,
             ExtraPrompt = service.ExtraPrompt,
+            ExtraBody = extraBody,
         };
     }
 }

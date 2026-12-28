@@ -1577,7 +1577,7 @@ internal sealed class ShellRuntime
 
         if (!Features.IsOn(Feature.Translate))
         {
-            TranslateHost.Hide(restoreForeground: false);
+            TranslateHost.Hide(restoreForeground: false, ends: true);
         }
 
         if (Features.IsOn(Feature.Reminders))

@@ -554,6 +554,7 @@ public sealed class L10nTests
         ("KittyTools/App/SettingsProbe.cs", "--settings-probe"),
         ("KittyTools/App/SettingsSyncProbe.cs", "--sync-settings-probe"),
         ("KittyTools/App/SyncServerProbe.cs", "--sync-server-probe"),
+        ("KittyTools/App/TranslateAppendProbe.cs", "--translate-append-probe（增量翻译、附加请求参数，配本机假服务）"),
         ("KittyTools/App/TranslateLiveProbe.cs", "--translate-live-probe"),
         ("KittyTools/App/UiSnapshotProbe.Shot.cs", "--ui-snapshots（截图那几张摆的样例）"),
         ("KittyTools/App/UiSnapshotProbe.Windows.cs", "--ui-snapshots（截图自检摆的样例：窗口切换器那几张）"),
