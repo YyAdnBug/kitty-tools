@@ -87,6 +87,8 @@ struct SettingsIndexTests {
     // 2026-12-19 用户：主界面格子全关了左键还开空面板，要「一键关闭」
     #expect(hits("一键关闭").first == .generalHomeClick)
     #expect(hits("左键菜单").first == .generalHomeClick)
+    // 2026-12-28 用户截图：「这一版 macOS 拒绝了收起菜单栏图标的请求」是什么原因
+    #expect(hits("拒绝收起").first == .menuBarTidyEngine)
     // 2026-12-18 用户：装了平滑滚动想「按键映射」给侧键设动作，找到键位映射那边要填 HID 编号
     #expect(hits("按键映射").first == .hotkeysMouse)
     #expect(hits("鼠标侧键").first == .hotkeysMouse)

@@ -94,12 +94,20 @@ struct MenuBarTidyTab: View {
     Form {
       if let block = tidy.block {
         Section {
-          Label {
-            Text(plain: Self.blockWording(block))
-          } icon: {
-            Image(systemName: "exclamationmark.triangle.fill")
+          HStack {
+            Label {
+              Text(plain: Self.blockWording(block))
+                .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+              Image(systemName: "exclamationmark.triangle.fill")
+            }
+            .foregroundStyle(.orange)
+            if let title = Self.blockButton(block) {
+              Spacer(minLength: 8)
+              Button(title) { tidy.useSystemSwitch() }
+                .fixedSize()
+            }
           }
-          .foregroundStyle(.orange)
         }
       }
       if !usesDividers { reviewSection }
@@ -1063,9 +1071,28 @@ struct MenuBarTidyTab: View {
     case .outsideApplications:
       "把 Kitty Tools 挪进「应用程序」文件夹才能收起：放在别处时系统会把它自己的图标也一起藏掉"
     case .rival: "另一个收纳菜单栏图标的 App 正在运行：两个一起用会互相顶掉，先不收起"
+    case .refused where MenuBarSystemSwitch.isAvailable:
+      "这一版 macOS 不让用「白名单」收起图标：先都露着，可以改用「系统开关」，第一次要选一个系统文件"
     case .refused: "这一版 macOS 拒绝了收起菜单栏图标的请求：图标先都露着，醒来或重开插件时再试"
+    case .unanswered: "系统的菜单栏没有回应：图标先都露着，每分钟会再试一次，也可以改用「系统开关」"
+    case .switchFailed:
+      "读不了或改不了系统开关，「白名单」也被这一版 macOS 拒绝了：再试一次，要选文件时选中「group.com.apple.controlcenter.plist」"
+    case .ignored:
+      "这台 Mac 上收不了菜单栏图标：「白名单」被系统拒绝，「系统开关」拨了也没变化。醒来或重开插件时再试"
     }
   }
+
+  /// 收不成时能做的那一下（设置页顶上和刘海岛上同一个，都走 useSystemSwitch）；没有别的办法时 nil
+  static func blockButton(_ block: MenuBarTidy.Block) -> LocalizedStringResource? {
+    switch block {
+    case .refused, .unanswered: MenuBarSystemSwitch.isAvailable ? switchButton : nil
+    case .switchFailed: retryButton
+    case .unavailable, .outsideApplications, .rival, .ignored: nil
+    }
+  }
+
+  private static let switchButton: LocalizedStringResource = "改用系统开关"
+  private static let retryButton: LocalizedStringResource = "再试一次"
 
   static func rehideTitle(_ seconds: Int) -> String {
     switch seconds {

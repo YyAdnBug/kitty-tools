@@ -1475,6 +1475,34 @@ struct MenuBarSectionsTests {
     #expect(apps.contains { $0.count > 0 && $0.extras.count == $0.count })
   }
 
+  /// 没收成时说哪一种（2026-12-28 用户截图：原来四种都说「系统拒绝了」）
+  @Test @MainActor func failureKinds() {
+    func kind(
+      usesSwitch: Bool = false, refusals: Int = 0, answered: Int = 0, refused: Bool = false,
+      misses: Int = 0, ignored: Bool = false
+    ) -> MenuBarTidy.Block? {
+      MenuBarTidy.failure(
+        usesSwitch: usesSwitch, refusals: refusals, answered: answered, allowListRefused: refused,
+        misses: misses, ignored: ignored)
+    }
+    #expect(kind(refusals: 2, answered: 2) == nil)
+    #expect(kind(refusals: 3, answered: 3) == .refused)
+    // 中间有一次没回话：不能说成被拒
+    #expect(kind(refusals: 3, answered: 2) == .unanswered)
+    #expect(kind(refusals: 3, answered: 0) == .unanswered)
+    // 系统开关不行、白名单没被拒过：换回白名单（fallBackToAllowList），不算收不了
+    #expect(kind(usesSwitch: true, refusals: 3, answered: 3, misses: 3, ignored: true) == nil)
+    #expect(kind(usesSwitch: true, refused: true, misses: 2) == nil)
+    #expect(kind(usesSwitch: true, refused: true, misses: 3) == .switchFailed)
+    #expect(kind(usesSwitch: true, refused: true, misses: 3, ignored: true) == .ignored)
+    // 每一种都有自己的话；有办法的才给按钮
+    let kinds: [MenuBarTidy.Block] = [.refused, .unanswered, .switchFailed, .ignored]
+    #expect(Set(kinds.map { String(localized: MenuBarTidyTab.blockWording($0)) }).count == 4)
+    #expect((MenuBarTidyTab.blockButton(.refused) != nil) == MenuBarSystemSwitch.isAvailable)
+    #expect(MenuBarTidyTab.blockButton(.switchFailed) != nil)
+    #expect(MenuBarTidyTab.blockButton(.ignored) == nil)
+  }
+
   @Test func systemSwitchData() throws {
     let data = try tracked([("a.b", true), ("c.d", false), ("e.f", true)])
     #expect(MenuBarSystemSwitch.allowed(in: data) == ["a.b": true, "c.d": false, "e.f": true])
