@@ -692,9 +692,7 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   做的时候补定的三条：① 落在图标上、后面没有空格又放不下时，往前补掉最近的空格（满页里换个位置不会把最后一个挤到下一页）；② 改行列数放不下时先补掉这一页的空格，补完还放不下才顺到下一页；③ 指针在空格上落点马上换、不等让位的 0.15 s。规矩在 `mac-launchpad` §1「留空位」，单测 `LaunchpadGapTests` + `LaunchpadFuzzTests` 的 …WithGaps，手测 `HANDTEST.md`「启动台留空位」。
   没做：旁白本来就不能挪图标，放进孤立的空格也一样没有。
   顺带修了原来就有的：把一页的最后一个图标拖到后面的页，松手后屏上跳到再后面一页、刚放下的不见了（留空位开着、关着都一样）。
-  - 下一版更新日志（启动台）：设置 › 启动台 多了「允许留空位」（默认关）：打开后图标拖到哪一格就留在哪一格，中间可以空着，别的图标不会往前补。 /
-    Settings › Launchpad has a new “Allow Empty Spaces” switch (off by default): icons stay in the cell you drop them in, and the others no longer move up to fill the gap.
-    修复（启动台）：把一页里的最后一个图标拖到另一页，松手后不再跳到别的页。 / Dragging the last icon off a page no longer jumps to a different page.
+  更新日志在 0.12.1。
 - 四批进度、两轮评审（FIXES F1–F46、FIXES-2 G1–G29）、七轮真机反馈、捏合跟手、调度中心里打开、四指捏合两处修复和 R11 量出来的数已归档到 `docs/archive/PLAN-batches-2026-10.md`（§10「启动台」）；规矩在 `mac-launchpad` + `mac-whisker/launchpad.md`，手测 `HANDTEST.md`「启动台手测」。
 - 还没做 / 没量的（原文在归档各轮里）：系统手势开着也能用（B）等用户在场时跑探针（`build/research/launchpad/probe/`），过了做第 2 批；没做「系统手势开着时拦下系统的捏合给自己用」（要事件拦截 + 私有事件类型，另议）；PR #1（2026-11-06）只收了 macOS 26 读 `showSpotlightGestureEnabled` 和「复制命令」，没收的两块：26 上「显示桌面」和四指张开 / 捏合撞车（作者的会话层吞事件拦截 + AX 观察程序坞；用户 2026-11-06 定先不做）；26 上关掉设置窗后启动台没法打字：2026-11-12 收了作者后推的 fc87e37c（26 上从启动起 `.regular`、程序坞图标常驻、运行中不降策略），按外部 PR 的规矩做成设置 › 通用「在程序坞显示图标」（只在 26 上出现、默认开，`NSApplication.keepsDockIcon`）；开发机是 27，没在 26 真机上验；没做：面板常驻（A8 的 ②，开头那约 0.1 s 真机觉得慢再做）；逐渐加模糊 2026-12-08 做了（不走 A6 说的私有模糊半径：多做一张轻糊的壁纸垫底、全糊的跟着开 / 收进度淡上来，`LaunchpadBlurFade`，分支 `alcove-blur-wip`；下一版更新日志（启动台）：捏合打开 / 张开收起时背景渐渐糊上去，不再是清楚和糊的两层叠在一起。 / The Launchpad background now blurs in gradually as you pinch it open or closed, instead of a sharp and a blurred layer crossfading）；拖动 / 跟手的每帧时间、真机第一帧、静置 CPU **都还没量**（单测里不注册触控板回调，HANDTEST 10 / 16）；Release 单测构建在这个仓库里本来就编不过（和这一族无关），量的是 Debug / `-O` 覆盖。
 

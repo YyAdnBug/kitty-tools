@@ -1229,7 +1229,7 @@ final class LaunchpadModel {
       }
       if targetTile.app != nil {
         commit(
-          base.folding(
+          layout.folding(
             drag.tileID, onto: combine, name: folderNameFor(app(id: appID), target: targetTile),
             capacity: capacity, keepsGaps: keepsGaps), sourcePageGoes: sourceGoes)
         land(tile, from: ghost, to: into, shrink: true)

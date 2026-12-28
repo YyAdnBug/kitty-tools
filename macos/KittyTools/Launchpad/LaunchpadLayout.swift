@@ -469,7 +469,7 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
     let base: LaunchpadLayout
     if keepsGaps {
       // 记着的那些这次有回来的才从拿掉之前重新合；没有就从现在的合——不然开关关着时卸掉、隐藏的，一打开开关就都变成空格。
-      // 现在的也先认出换了 bundle id 的：不认的话新 id 会被当成「回来的」
+      // 两边都先认原地换身份的：只换了 bundle id 的不算回来
       let current = rekeyed(apps: apps)
       let gone = Set(before.apps.map(\.id)).subtracting(current.apps.map(\.id))
       base = apps.contains { gone.contains($0.id) } ? before : current
@@ -611,19 +611,32 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
   // MARK: 文件夹
 
   /// 把一个 App 那一格拖到另一个 App 那一格上：建成一个文件夹放在目标那一格，两个都进去（目标在前）。
-  /// 拖到文件夹上就是加进那个文件夹。两个参数都是**格子的 id**（LaunchpadTile.id），拖动时手里拿的就是它。
-  /// 留空位时手里那个也可以还在文件夹里（同 `putting`，不先 `draggingOut`）：拿出来不多占格子，目标那一格的位置不变
+  /// 拖到文件夹上就是加进那个文件夹。两个参数都是**格子的 id**（LaunchpadTile.id），拖动时手里拿的就是它；手里那个可以还在文件夹里。
   func folding(
     _ sourceID: String, onto targetID: String, name: String, capacity: Int,
     keepsGaps: Bool = false
   ) -> LaunchpadLayout {
     guard sourceID != targetID, let target = locate(targetID),
       let targetTile = pages.indices.contains(target.page)
-        ? pages[target.page][safe: target.index] : nil,
-      let sourceApp = apps.first(where: { LaunchpadTile.app($0).id == sourceID })
+        ? pages[target.page][safe: target.index] : nil
     else { return self }
-    let source = locate(sourceID)
-    guard source != nil || keepsGaps else { return self }
+    guard let source = locate(sourceID) else {
+      // 手里那个还在文件夹里（拖出来直接叠上去）：那个文件夹至少剩一个、就地换成它，别的格子都不动
+      guard let ref = apps.first(where: { LaunchpadTile.app($0).id == sourceID }) else {
+        return self
+      }
+      guard let targetApp = targetTile.app else {
+        return targetTile.folder.map {
+          adding(ref.id, to: $0.id, capacity: capacity, keepsGaps: keepsGaps)
+        } ?? self
+      }
+      var pages = pages
+      removeAppFromPages(ref.id, pages: &pages, keepsGaps: keepsGaps)
+      pages[target.page][target.index] = .folder(
+        LaunchpadFolder(name: name, pages: Self.paginateFolder([targetApp, ref])))
+      return LaunchpadLayout(pages: pages)
+    }
+    guard let sourceApp = pages[source.page][safe: source.index]?.app else { return self }
     let appID = sourceApp.id
     if case .folder(let folder) = targetTile {
       return adding(appID, to: folder.id, capacity: capacity, keepsGaps: keepsGaps)
@@ -633,8 +646,8 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
     var page = target.page
     var index = target.index
     if keepsGaps {
-      removeAppFromPages(appID, pages: &pages, keepsGaps: true)
-    } else if let source {
+      pages[source.page][source.index] = .gap
+    } else {
       pages[source.page].remove(at: source.index)
       if source.page == target.page, source.index < target.index { index -= 1 }
       if pages[source.page].isEmpty, pages.count > 1 {

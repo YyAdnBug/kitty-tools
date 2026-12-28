@@ -153,15 +153,21 @@ struct LaunchpadGapTests {
     #expect(text(back.layout) == "abc")
   }
 
-  /// 开关关着时卸了 b，打开开关后 c 更新换了 bundle id：原地换身份，不当成「回来了一个」把 b 那一格变成空格
-  @Test func renamedAppsDoNotInventGaps() {
+  /// 更新后换了 bundle id（同一个路径）：留着空格也是原地换身份；它不算「回来了」，不会翻出以前拿掉的
+  @Test func renamedAppsKeepTheirCell() {
+    let renamed = LaunchpadAppRef(bundleID: "n", path: ref("c").path)
+    let before = layout("a.c..(de)")
+    let apps = [ref("a"), renamed, ref("d"), ref("e")]
+    #expect(text(before.merged(apps: apps, capacity: 6, keepsGaps: true)) == "a.n..(de)")
+    // 开关关着时卸了 b；打开开关以后 c 更新换了 id：b 那一格不冒出空格
     let gone = layout("abc").merged(apps: "ac".map(ref), capacity: 6, recall: nil)
-    let renamed = LaunchpadAppRef(bundleID: "z", path: ref("c").path)
     let on = gone.layout.merged(
       apps: [ref("a"), renamed], capacity: 6, recall: gone.recall, keepsGaps: true)
-    #expect(text(on.layout) == "az")
-    #expect(
-      text(layout("a.c").merged(apps: [ref("a"), renamed], capacity: 6, keepsGaps: true)) == "a.z")
+    #expect(text(on.layout) == "an")
+    // b 再装回来：回到原处，c 还是新的身份
+    let back = on.layout.merged(
+      apps: [ref("a"), ref("b"), renamed], capacity: 6, recall: on.recall, keepsGaps: true)
+    #expect(text(back.layout) == "abn")
   }
 
   /// 留空位时隐藏了一个、再关掉开关挤紧：7 天内再显示它，还回原处
@@ -334,6 +340,33 @@ struct LaunchpadGapTests {
     other.updateDrag(location: point(4, of: other), pageWidth: 900)
     other.cancelDrag()
     #expect(text(other.layout) == "a.b")
+  }
+
+  /// 从文件夹里拖出来、直接叠到别的图标或别的文件夹上：开着、关着都行，别的格子不动
+  @Test(arguments: [true, false]) func draggingOutOfAFolderCombines(keepsGaps: Bool) {
+    func drop(on cell: Int, in text: String) -> String {
+      let board = model(text)
+      board.keepsGaps = keepsGaps
+      let folder = board.layout.pages[0][0].folder!.id
+      let target = board.layout.pages[0][cell].id
+      board.openFolder(folder)
+      let start = board.folderCellCenter(0)
+      board.beginDrag(
+        tile: .app(ref("x")), appID: "x", folder: folder, at: start, origin: start)
+      let panel = board.folderPanelRect
+      board.updateDrag(location: CGPoint(x: panel.midX, y: panel.minY - 30), pageWidth: 900)
+      let drawn = board.previewTiles(page: 0).firstIndex { $0?.id == target }!
+      board.updateDrag(location: point(drawn, of: board), pageWidth: 900)
+      board.armCombineForTesting()
+      #expect(board.drag?.combineTileID == target)
+      board.endDrag()
+      return self.text(board.layout)
+    }
+    #expect(drop(on: 2, in: "(xy)ab") == "ya(bx)")
+    #expect(drop(on: 2, in: "(xyz)a(pq)") == "(yz)a(pqx)")
+    // 满页也只动这两格：不会先拿出来、把最后一个挤到下一页
+    #expect(drop(on: 5, in: "(xyz)abcde|f") == "(yz)abcd(ex)|f")
+    if keepsGaps { #expect(drop(on: 3, in: "(xy)a.b.c") == "ya.(bx).c") }
   }
 
   /// 从文件夹里拖出来放到空格上：只多一个图标，别的不动（不会先插在文件夹后面再挪走、多留一个空格）

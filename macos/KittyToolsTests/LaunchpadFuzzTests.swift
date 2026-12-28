@@ -113,9 +113,19 @@ struct LaunchpadFuzzTests {
             }
           case 1 where appIDs.count > 1:
             let appID = appIDs[random.next(appIDs.count)]
-            let source = layout.tiles.first { $0.app?.id == appID }?.id
+            // 手里那个在顶层，或者还在文件夹里（拖出来直接叠上去）
+            let source = layout.appRef(appID).map { LaunchpadTile.app($0).id }
             let target = tileIDs[random.next(tileIDs.count)]
             if let source, source != target {
+              let inFolder = layout.locate(source) == nil
+              let cells = layout.pages.map(\.count)
+              defer {
+                if inFolder {
+                  #expect(
+                    layout.pages.map(\.count) == cells,
+                    "种子 \(seed) 第 \(step) 步：从文件夹里拿出来合，别的格子挪了")
+                }
+              }
               layout = layout.folding(
                 source, onto: target, name: "文件夹", capacity: capacity, keepsGaps: keepsGaps)
             }
@@ -206,7 +216,7 @@ struct LaunchpadFuzzTests {
             installedIDs.remove(old.id)
             installedIDs.insert(installed[index].id)
             let before = layout
-            layout = layout.merged(apps: installed, capacity: capacity)
+            layout = layout.merged(apps: installed, capacity: capacity, keepsGaps: keepsGaps)
             #expect(
               layout.apps.map(\.id)
                 == before.apps.map { $0.id == old.id ? installed[index].id : $0.id },
