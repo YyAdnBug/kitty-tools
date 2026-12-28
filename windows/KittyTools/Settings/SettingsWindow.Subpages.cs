@@ -37,8 +37,6 @@ internal sealed partial class SettingsWindow
     private void OpenSubpage(string page, string? sub)
     {
         SetSubpage(page, sub);
-        _commandFilter = string.Empty;
-        _commandOnly = null;
         // 删掉了的选项改回默认以后，换一层回来就没有了（mac RetiredRows 跟着视图重建）
         _retiredShown.Clear();
         BuildPage(page);
@@ -131,8 +129,6 @@ internal sealed partial class SettingsWindow
         ("launcher", "scripts") => Glyphs.CommandPrompt,
         ("launcher", "script-guide") => "\uE736",
         ("launcher", "commands") => Glyphs.Keyboard,
-        // 搜索范围（mac externaldrive.fill）
-        ("launcher", FileScopeSub) => Glyphs.Drive,
         ("notes", "deck") => Glyphs.DockRight,
         ("finderMenu", "skip") => "\uF012",
         // 外观与窗口（mac rectangle.on.rectangle）：Segoe 的一叠窗口

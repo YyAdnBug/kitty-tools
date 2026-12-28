@@ -54,7 +54,6 @@ internal static unsafe partial class MouseHook
 
     private const int WhMouseLowLevel = 14;
     private const uint WmQuit = 0x0012;
-    private const uint WmInput = 0x00FF;
     private const uint WmTimer = 0x0113;
     private const uint WmMouseMove = 0x0200;
     private const uint WmLButtonDown = 0x0201;
@@ -208,11 +207,6 @@ internal static unsafe partial class MouseHook
                     ListenTouchpad((_needs & Needs.Wheel) != 0);
                     break;
                 default:
-                    if (message.Message == WmInput)
-                    {
-                        ScrollHook.Touched(message.Time);
-                    }
-
                     // WM_INPUT 也要交给窗口过程，系统在那里收拾它
                     DispatchMessageW(in message);
                     break;
@@ -285,20 +279,17 @@ internal static unsafe partial class MouseHook
                 return false;
             case WmMouseWheel:
             case WmMouseHWheel:
-                return !taken && (_needs & Needs.Wheel) != 0 && ScrollHook.Swallows(message == WmMouseHWheel, info);
+                return false;
             case WmLButtonDown:
                 _leftDown = true;
-                ScrollHook.Pressed();
                 return false;
             case WmLButtonUp:
                 _leftDown = false;
                 return false;
             case WmRButtonDown:
-                ScrollHook.Pressed();
                 return false;
             case WmMButtonDown:
             case WmXButtonDown:
-                ScrollHook.Pressed();
                 return MouseButtonsHost.Pressed(Number(message, info), info, taken);
             case WmMButtonUp:
             case WmXButtonUp:

@@ -113,9 +113,8 @@ internal sealed unsafe partial class NoticeHost
     private Border _wingCover = null!;
     private Grid _wingRight = null!;
 
-    /// <summary>胶囊左边的表情（Emoji）和现在画的是哪个（换了才重建）。</summary>
+    /// <summary>胶囊左边的表情（Emoji）。</summary>
     private Border _wingEmoji = null!;
-    private string? _wingEmojiSymbol;
     /// <summary>
     /// 胶囊右边的读数（mac 耳朵上的倒数 / 计时：数字等宽、变的那几位滚，reminders.md「耳朵上的倒数」）：TickerText，数在变大的往上滚、倒数往下滚。
     /// 字色换了（最后 1 分钟换成活动的颜色）整个换一个新的（TickerText 的字色建的时候定、已经画好的位图不跟着变）。
@@ -662,7 +661,6 @@ internal sealed unsafe partial class NoticeHost
         }
         else
         {
-            _wingEmojiSymbol = null;
             _wingEmoji.Visibility = Visibility.Collapsed;
             _wingGlyph.Visibility = Visibility.Visible;
             _wingGlyph.Glyph = activity.Glyph;

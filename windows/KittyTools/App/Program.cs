@@ -18,7 +18,7 @@ public static partial class Program
             return Link(args);
         }
 
-        if (args.Contains("--quit", StringComparer.OrdinalIgnoreCase))
+        if (Array.Exists(args, arg => arg.Equals("--quit", StringComparison.OrdinalIgnoreCase)))
         {
             SingleInstance.SendQuit();
             return 0;
@@ -36,7 +36,7 @@ public static partial class Program
             return 1;
         }
 
-        var restarted = args.Contains("--restarted", StringComparison.OrdinalIgnoreCase);
+        var restarted = Array.Exists(args, arg => arg.Equals("--restarted", StringComparison.OrdinalIgnoreCase));
         if (!SingleInstance.TryStart(restarted ? 8000 : 0, null))
         {
             return 0;

@@ -374,11 +374,6 @@ internal sealed partial class SettingsWindow : Window
         {
             BuildPage(_currentPage);
         }
-
-        if (_active)
-        {
-            RecheckRadio();
-        }
     }
 
     private void OnWindowClosed(object sender, WindowEventArgs args)

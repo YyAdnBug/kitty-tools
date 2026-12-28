@@ -665,7 +665,6 @@ internal sealed class ShellRuntime
         const uint WmWtsSessionChange = 0x02B1;
         const uint WmPowerBroadcast = 0x0218;
         const uint WmDisplayChange = 0x007E;
-        const uint WmTimeChange = 0x001E;
         ShellLog.OnMessage(msg, wParam.Value);
         if (msg == PInvoke.WM_HOTKEY)
         {
