@@ -743,7 +743,8 @@ internal static class Motion
     /// 要在合成器里动 handoff visual 的 "Translation"，得先打开它；不开的话 StartAnimation 抛 ArgumentException
     /// （第七版之前入场的下落和高亮滑动一直是这样失败的，日志里的 motion.failed，只剩淡入 / 直接跳）。
     /// 打开之后它和 XAML 的 UIElement.Translation 是叠加的两份：只写合成器这份（Properties 里的 "Translation"），
-    /// XAML 那份别碰，否则偏移翻倍（实测高亮往下错了一行的一半）。
+    /// XAML 那份别碰，否则偏移翻倍（实测高亮往下错了一行的一半；画面看着对时点击判定也会错，见 SettingsWindow 的 SheetCard）。
+    /// 要影子（ThemeShadow 靠 XAML 的 Translation.Z）又要动的，分两层：外层交给这里，影子在里层。
     /// </summary>
     private static void EnableTranslation(UIElement element)
         => ElementCompositionPreview.SetIsTranslationEnabled(element, true);

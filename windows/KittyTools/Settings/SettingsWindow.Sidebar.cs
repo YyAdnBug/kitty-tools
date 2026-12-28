@@ -261,6 +261,14 @@ internal sealed partial class SettingsWindow
                 args.TryCancel();
             }
         };
+        // 点在表单的空白处：焦点会变成「没有」，之后 Esc、↩ 没有人接。留在原来那一项上
+        shell.LosingFocus += (_, args) =>
+        {
+            if (args.NewFocusedElement is null && TopSheet() is not null)
+            {
+                args.TryCancel();
+            }
+        };
         return shell;
     }
 
@@ -898,19 +906,26 @@ internal sealed partial class SettingsWindow
     /// <summary>「高级…」多高：mac max(300, min(480, 页面高 − 60))，页面高 = 工具栏下面那一块。</summary>
     private double AdvancedSheetHeight() => Math.Max(300, Math.Min(480, (_sheetHost.ActualHeight > 0 ? _sheetHost.ActualHeight : 552) - 60));
 
-    /// <summary>表单的外框（mac sheet：表单底色、圆角 10、发丝线描边、一片影子；Tab 在里面转圈）。</summary>
-    private static Border SheetCard(UIElement child) => new()
+    /// <summary>
+    /// 表单的外框（mac sheet：表单底色、圆角 10、发丝线描边、一片影子；Tab 在里面转圈）。background 不给是表单底色。
+    /// 分两层：外面这层只管摆和滑（合成器），影子和它的 z（XAML 的 Translation）在里面那层。放在同一个元素上，点击判定会把它离左边的
+    /// 距离多算一遍——画面照常，点哪都没反应，像整个卡死（2026-12-28 用户报；--settings-probe 角色 s 守着）。
+    /// </summary>
+    private static Border SheetCard(UIElement child, Brush? background = null) => new()
     {
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Top,
-        CornerRadius = new CornerRadius(10),
-        Background = SettingsUi.FormBackground(),
-        BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
-        BorderThickness = new Thickness(1),
-        Child = child,
-        Shadow = new ThemeShadow(),
-        Translation = new Vector3(0, 0, 32),
         TabFocusNavigation = KeyboardNavigationMode.Cycle,
+        Child = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            Background = background ?? SettingsUi.FormBackground(),
+            BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
+            BorderThickness = new Thickness(1),
+            Child = child,
+            Shadow = new ThemeShadow(),
+            Translation = new Vector3(0, 0, 32),
+        },
     };
 
     /// <summary>

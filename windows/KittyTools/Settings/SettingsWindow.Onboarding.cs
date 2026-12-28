@@ -160,12 +160,11 @@ internal sealed partial class SettingsWindow
         Grid.SetRow(next, 1);
         layout.Children.Add(next);
         // mac OnboardingView：宽 580、至少 520 高（FitOnboarding），奶油底（Style.brandCream）
-        var card = SheetCard(layout);
+        var card = SheetCard(layout, new SolidColorBrush(Theme.EffectiveTheme == ElementTheme.Dark
+            ? Windows.UI.Color.FromArgb(255, 42, 29, 34)
+            : Windows.UI.Color.FromArgb(255, 255, 245, 240)));
         card.Width = OnboardingWidth;
         FitOnboarding(card);
-        card.Background = new SolidColorBrush(Theme.EffectiveTheme == ElementTheme.Dark
-            ? Windows.UI.Color.FromArgb(255, 42, 29, 34)
-            : Windows.UI.Color.FromArgb(255, 255, 245, 240));
         AutomationProperties.SetName(card, T("欢迎使用 Kitty Tools"));
 
         var done = new TaskCompletionSource<bool>();

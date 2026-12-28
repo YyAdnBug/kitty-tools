@@ -198,4 +198,49 @@ internal sealed partial class SettingsWindow
             toggle.IsOn = !toggle.IsOn;
         }
     }
+
+    // ---- 盖在页面上的表单（「高级…」、欢迎引导）：画在哪就得点得到哪（2026-12-28 用户报「打开高级弹窗就卡死」）
+
+    /// <summary>
+    /// 开着的那张表单：照画面上的位置（排版排到的）点它最后那颗按钮（「完成」「继续」）、点它的左沿，点不点得到。没有开着的是 null。
+    /// 问的是点击判定（FindElementsInHostCoordinates）：TransformToVisual 在它错的时候照样是对的，查不出来。
+    /// </summary>
+    internal (bool Button, bool Edge)? SheetForProbe()
+    {
+        if (TopSheet() is not { } card)
+        {
+            return null;
+        }
+
+        card.UpdateLayout();
+        var controls = new List<Control>();
+        CollectControls(card, controls);
+        var button = controls.OfType<Button>().Last();
+        var center = button.TransformToVisual(card).TransformPoint(new Windows.Foundation.Point(button.ActualWidth / 2, button.ActualHeight / 2));
+        return (Hits(center.X, center.Y, button), Hits(6, card.ActualHeight / 2, card));
+
+        bool Hits(double x, double y, Microsoft.UI.Xaml.UIElement wanted)
+        {
+            var host = _sheetHost.TransformToVisual(null).TransformPoint(default);
+            var point = new Windows.Foundation.Point(host.X + card.ActualOffset.X + x, host.Y + card.ActualOffset.Y + y);
+            // 不走 LINQ：WinRT 的集合转 ICollection 在这里抛 NotSupportedException
+            foreach (var element in Microsoft.UI.Xaml.Media.VisualTreeHelper.FindElementsInHostCoordinates(point, _shell))
+            {
+                if (IsInside(element, wanted))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>表单那一层此刻挡不挡点击。</summary>
+    internal bool SheetBlocksForProbe => _sheetLayer.Visibility == Microsoft.UI.Xaml.Visibility.Visible && _sheetLayer.Background is not null;
+
+    /// <summary>欢迎引导盖上来（重看，不记做到哪一屏）/ 关掉。</summary>
+    internal void OpenOnboardingForProbe() => _ = ShowOnboardingAsync(firstRun: false);
+
+    internal void CloseOnboardingForProbe() => _closeOnboarding?.Invoke(false);
 }

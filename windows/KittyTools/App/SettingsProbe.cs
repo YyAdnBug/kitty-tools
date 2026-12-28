@@ -16,6 +16,8 @@
 //   上选「这次先不用便签」；KITTY_SETTINGS_PROBE_MAC 给一份带便签的导出文件。
 // - j：HANDTEST 4145–4148、4179、4183：每周最后一天按不掉、推进「命令和别名」和打字不写 settings.json、搜索结果的色块和描边、
 //   ⓘ 的说法跟着「自动复制译文」、新建脚本的关键词只取第一个词、动画表情浮层停在哪一段。
+// - s：表单画在哪就点得到哪（2026-12-28 用户报「打开高级弹窗就卡死」）：设置窗在前台、走滑入动画，每一页的「高级…」和欢迎引导各开一次，
+//   照画面上的位置点「完成」、点左沿都要点得到；收起后那一层不再挡着页面。会把设置窗带到前台约 20 秒。
 // - x：给 mac 真读的样本（REVIEW R104）：在空的测试档里配齐（快捷键含截图键 Ctrl+Alt+A、截图时的键、网页搜索含快捷链接、一个关着的翻译服务、
 //   状态、提醒、片段和分组、生词、便签），走设置窗「导出」同一条路（ArchiveService.Build 七类 + WriteFile）写 <目录>\windows-archive.json。
 // 每份把结果写进 <目录>\report-<角色>.md，跑完就退（有不对的退出码 1）。
@@ -95,6 +97,10 @@ internal static class SettingsProbe
             {
                 await RunLeftoversAsync(shell, Check);
             }
+            else if (role == "s")
+            {
+                await RunSheetsAsync(shell, Check, directory);
+            }
             else if (role == "x")
             {
                 RunExport(Check, report, directory);
@@ -120,6 +126,41 @@ internal static class SettingsProbe
         shell.ShowSettings(welcome: false, page);
         await Task.Delay(400);
         return shell.SettingsWindowForProbe ?? throw new InvalidOperationException("设置窗没建出来");
+    }
+
+    private static async Task RunSheetsAsync(ShellRuntime shell, Action<bool, string> check, string directory)
+    {
+        var window = await ShowAsync(shell, "general");
+        check(!Motion.Reduced, "系统开着动画效果（关着时不滑，这一份查不出来）");
+        foreach (var page in SettingsWindow.PlacesForProbe().Where(place => place.Sub == SettingsIndex.Advanced).Select(place => place.Page).ToList())
+        {
+            window = await ShowAsync(shell, page);
+            window.OpenSubpageForMotion(page, SettingsIndex.Advanced);
+            await Task.Delay(900);
+            Report($"{page} · 高级", window.SheetForProbe());
+            if (page == "clipboard")
+            {
+                await WindowShot.SaveAsync(WinRT.Interop.WindowNative.GetWindowHandle(window), Path.Combine(directory, "sheet-clipboard.png"));
+            }
+
+            window.OpenSubpageForMotion(page, null);
+            await Task.Delay(700);
+            check(window.SheetForProbe() is null && !window.SheetBlocksForProbe, $"{page} · 高级 收起后不再挡着页面");
+        }
+
+        window.OpenOnboardingForProbe();
+        await Task.Delay(900);
+        Report("欢迎引导", window.SheetForProbe());
+        window.CloseOnboardingForProbe();
+        await Task.Delay(700);
+        check(window.SheetForProbe() is null && !window.SheetBlocksForProbe, "欢迎引导 收起后不再挡着页面");
+
+        void Report(string name, (bool Button, bool Edge)? sheet)
+            => check(
+                sheet is { Button: true, Edge: true },
+                sheet is { } seen
+                    ? $"{name}：照画面点最后那颗按钮{(seen.Button ? "点得到" : "点不到")}、点左沿{(seen.Edge ? "点得到" : "点不到")}"
+                    : $"{name}：表单没开出来");
     }
 
     private static string SavedText() => File.Exists(Paths.SettingsFile) ? File.ReadAllText(Paths.SettingsFile) : string.Empty;
