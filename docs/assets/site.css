@@ -936,6 +936,8 @@ body::before {
   place-items: center;
 }
 .feature-stage.full {
+  /* 不用 grid：居中的 <picture> 宽度跟着图走，懒加载的图还没到时高度是 0，图一到下面的内容就跳 */
+  display: block;
   padding: 0;
 }
 .feature-stage.full img {

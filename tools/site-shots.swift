@@ -1,4 +1,4 @@
-// 官网截图：把 macos 分支 WebsiteShotsTests 出的 PNG 转成网页用的格式，写进 docs/assets/。
+// 官网和 README 的截图：把 tools/WebsiteShotsTests.swift（怎么跑见它的文件头）出的 PNG 转成网页用的格式，写进 docs/assets/ 和 docs/images/。
 // 用法（仓库根目录）：swift tools/site-shots.swift <探针的出图目录> [en]
 //   带 en：英文那一套（探针加 -testLanguage en -testRegion US 跑的），写进 shots/en/，壁纸不动（中英共用一份）
 //   <名字>-light.png / -dark.png：
@@ -8,6 +8,7 @@
 //   island*.png（纯黑带透明，很小）→ shots/ 原样拷贝
 //   其余 <名字>.png（不分浅深的整幅场景）→ shots/<名字>.jpg（最宽 1600）
 //   wallpaper-light.png / -dark.png → wallpaper-light.avif、-dark.avif（最宽 1600，面板背后的底）
+//   README 用的（下面的 readme 表，都取浅色那张）→ docs/images/<名字>.png（最宽 1600）；readme-*.png 只给 README，不进官网
 // 只用 ImageIO / CoreGraphics。网页里 <img> 的 width / height 只管加载前占位，图换了比例也不会变形。
 import CoreGraphics
 import Foundation
@@ -61,10 +62,27 @@ func write(_ image: CGImage, to url: URL, type: UTType, quality: Double? = nil) 
   print("\(url.lastPathComponent)\t\(image.width)×\(image.height)\t\(size / 1024) KB")
 }
 
+/// README 里的图 ← 探针出的图
+let readme = [
+  "readme-welcome-light": "welcome", "clipboard-light": "clipboard",
+  "launcher-calc-light": "launcher-calc", "readme-files-light": "launcher-files",
+  "readme-kill-light": "launcher-kill", "translate-light": "translate",
+  "screenshot-annotate-light": "screenshot-annotate", "screenshot-scroll-light": "screenshot-scroll",
+  "settings-light": "settings", "notes-wall-light": "notes-wall",
+  "readme-reminders-light": "reminders", "status-screen": "status-screen",
+  "dock-preview-light": "dock-preview",
+]
+let images = assets.appending(path: "../images").standardized
+  .appending(path: language ?? "")
+
 let names = try FileManager.default.contentsOfDirectory(atPath: input.path).filter { $0.hasSuffix(".png") }.sorted()
 for name in names {
   let base = String(name.dropLast(4))
   let image = load(input.appending(path: name))
+  if let target = readme[base] {
+    write(scaled(image, maxWidth: 1600), to: images.appending(path: target + ".png"), type: .png)
+  }
+  if base.hasPrefix("readme-") { continue }
   if base.hasPrefix("wallpaper-") {
     guard language == nil else { continue }
     write(scaled(image, maxWidth: 1600), to: assets.appending(path: base + ".avif"), type: avif, quality: 0.7)

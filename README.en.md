@@ -90,7 +90,7 @@ Clipboard History, Launcher, Translate, Screenshot, and Screen and Audio Recordi
 <p align="center">
   <img src="docs/images/en/launcher-calc.png" width="720" alt="Launcher: unit conversion">
   <br><br>
-  <img src="docs/images/en/launcher.png" width="720" alt="Launcher: “sys” finds System Settings and System Information">
+  <img src="docs/images/en/launcher-files.png" width="720" alt="Launcher: file search">
   <br><br>
   <img src="docs/images/en/launcher-kill.png" width="720" alt="Launcher: kill lists background processes and listening ports">
 </p>
@@ -204,7 +204,7 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 ### 🔔 Reminders
 
 <p align="center">
-  <img src="docs/images/en/reminders.png" width="560" alt="A full-screen reminder: Rest Your Eyes, with Snooze and Got It">
+  <img src="docs/images/en/reminders.png" width="720" alt="Reminders settings: a list of reminders and when each one goes off next">
 </p>
 
 - Set a time and the reminder appears on the Notch when it’s due—click “Got It” or “Snooze” (undo within a few seconds if you clicked by mistake); ring once, or repeat every day, every weekday, every week, every month or at an interval
