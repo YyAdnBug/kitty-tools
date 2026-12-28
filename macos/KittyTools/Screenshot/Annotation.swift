@@ -394,6 +394,84 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     annotations.reversed().filter { $0.contains(point) }.max { $0.layer < $1.layer }
   }
 
+  // MARK: 待在框里（2026-12-28 用户「截图的工具会超出框选容器」：看见的和出图的一样，框外不画）
+
+  /// 形状本身占的范围，不含线宽、箭头留的边
+  private var core: CGRect {
+    switch shape {
+    case .rectangle(let rect), .ellipse(let rect), .mosaic(let rect), .spotlight(let rect): rect
+    case .arrow(let from, let to, let bend), .line(let from, let to, let bend):
+      Self.curveBox(from, to, bend)
+    case .highlighter(let from, let to): Self.box(from, to)
+    case .pen, .text, .counter: bounds
+    }
+  }
+
+  /// 在 area（选区、裁剪框或整张图）里能画到哪：矩形、椭圆、箭头、直线往里让半个线宽（贴着边停住时线是整条的），序号让出
+  /// 半径；别的就是 area。area 太小让不出来时不让
+  static func room(for tool: Tool, style: Style, in area: CGRect) -> CGRect {
+    let inset: CGFloat =
+      switch tool {
+      case .rectangle, .ellipse, .arrow, .line: style.weight.lineWidth / 2
+      case .counter: style.counterDiameter / 2 + 1  // 白描边一半在圆外
+      default: 0
+      }
+    let room = area.insetBy(dx: inset, dy: inset)
+    return room.isNull || room.isEmpty ? area : room
+  }
+
+  static func limited(_ point: CGPoint, to room: CGRect) -> CGPoint {
+    CGPoint(
+      x: min(max(point.x, room.minX), room.maxX), y: min(max(point.y, room.minY), room.maxY))
+  }
+
+  /// 方向不变，缩短到终点落在 room 里（start 要在 room 里；⇧ 的 45° 线贴边时角度不能变）
+  private static func shortened(_ start: CGPoint, _ end: CGPoint, in room: CGRect) -> CGPoint {
+    // 差不到 0.01 点的不算出去：水平线的 sin 不是整 0，起点又正好在边上时会被缩成一个点
+    func fraction(_ from: CGFloat, _ to: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
+      to > high + 0.01
+        ? (high - from) / (to - from) : to < low - 0.01 ? (low - from) / (to - from) : 1
+    }
+    let t = max(
+      0,
+      min(
+        fraction(start.x, end.x, room.minX, room.maxX),
+        fraction(start.y, end.y, room.minY, room.maxY)))
+    return CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t)
+  }
+
+  /// 挪、复制之后至少留 8 点在 area 里：框外不画，整个挪出去的话取消选中就看不见、也点不中了。够的原样返回。
+  /// ponytail: 按外框算，斜线、椭圆只剩外框的角在里面时还是看不见（⌘Z 能退回来）；要准就按画出来的线算
+  func kept(in area: CGRect) -> Annotation {
+    let box = core
+    func shift(_ low: CGFloat, _ high: CGFloat, _ from: CGFloat, _ to: CGFloat) -> CGFloat {
+      let keep = min(8, (to - from) / 2)
+      return max(from + keep - high, 0) + min(to - keep - low, 0)
+    }
+    let delta = CGSize(
+      width: shift(box.minX, box.maxX, area.minX, area.maxX),
+      height: shift(box.minY, box.maxY, area.minY, area.maxY))
+    return delta == .zero ? self : offset(by: delta)
+  }
+
+  /// 选中框画多大（不含外扩的 3 点）：有手柄的是整个外框（手柄在哪、框就到哪，伸到框外的照样抓得住、拖得回来）；
+  /// 文字、画笔没有手柄，只框看得见的那一块，整个在外面时才画全
+  func outline(in area: CGRect) -> CGRect {
+    let visible = bounds.intersection(area)
+    return handles.isEmpty && !visible.isEmpty ? visible : bounds
+  }
+
+  /// 点中了哪条（截图遮罩、标注窗口共用）：area 里是最上面那条；area 外什么都没画，只认选中的那条画着选中框的地方——
+  /// 别的看不见，不能挡着在框外重新框
+  static func hit(
+    in annotations: [Annotation], at point: CGPoint, area: CGRect, selected: UUID?
+  ) -> Annotation? {
+    guard !area.contains(point) else { return topmost(in: annotations, at: point) }
+    return annotations.first { $0.id == selected }.flatMap {
+      $0.outline(in: area).insetBy(dx: -4, dy: -4).contains(point) && $0.contains(point) ? $0 : nil
+    }
+  }
+
   /// 点中它没有：空心矩形 / 椭圆和聚光灯只认边线（里面点不中，免得挡住下面的标注、聚光灯里还要接着画），
   /// 线类认线（箭头连箭头），实心形状、文字、序号、马赛克认整块
   func contains(_ point: CGPoint, tolerance: CGFloat = 4) -> Bool {
@@ -532,11 +610,15 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
 
   /// 拖手柄改大小：矩形类同选区的手柄（RegionSelector.resized）——角改宽高、边中点只改那条边，对边不动（拖过头会翻过去）；
   /// ⇧ 拖角保持原来的长宽比（拖边时不管 ⇧），⌥（fromCenter）中心不动、对边反向一起动（2026-11-12 拍板 B2 B3）。
-  /// 线类另一端不动、⇧ 吸 45°（箭头、直线的弯度跟着弦等比变）；弯曲手柄见 curveBend（⇧ 对称的弧）。不认的手柄原样返回
-  func resized(_ handle: Handle, to point: CGPoint, constrained: Bool, fromCenter: Bool = false)
-    -> Annotation
-  {
+  /// 线类另一端不动、⇧ 吸 45°（箭头、直线的弯度跟着弦等比变）；弯曲手柄见 curveBend（⇧ 对称的弧）。不认的手柄原样返回。
+  /// 拖不出 area（同画的时候，见 room）；本来就伸在外面的（选区变小了）只是不能更出去，不会一按住就跳回边上
+  func resized(
+    _ handle: Handle, to point: CGPoint, constrained: Bool, fromCenter: Bool = false,
+    within area: CGRect = .infinite
+  ) -> Annotation {
     var next = self
+    let limit = Self.room(for: tool, style: style, in: area).union(core)
+    let target = Self.limited(point, to: limit)
     switch (shape, handle) {
     case (.rectangle(let rect), _), (.ellipse(let rect), _), (.mosaic(let rect), _),
       (.spotlight(let rect), _):
@@ -546,25 +628,28 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
       next.shape = Self.boxed(
         tool,
         RegionSelector.resized(
-          rect, box, to: point, within: .infinite, ratio: ratio, fromCenter: fromCenter))
+          rect, box, to: target, within: limit, ratio: ratio, fromCenter: fromCenter))
     case (.arrow(let from, let to, _), .bend), (.line(let from, let to, _), .bend):
       next.shape = Self.segment(
         tool, from: from, to: to,
-        bend: Self.curveBend(from: from, to: to, through: point, constrained: constrained))
+        bend: Self.curveBend(from: from, to: to, through: target, constrained: constrained))
     case (.counter(_, let center), .topLeft), (.counter(_, let center), .topRight),
       (.counter(_, let center), .bottomLeft), (.counter(_, let center), .bottomRight):
-      // 圆心不动，直径 = 拖到的点离圆心横竖较远的那个 × 2（角跟着光标走），夹在 diameterRange 里
+      // 圆心不动，直径 = 拖到的点离圆心横竖较远的那个 × 2（角跟着光标走），夹在 diameterRange 里；伸出 area 的只裁画面
       let reach = max(abs(point.x - center.x), abs(point.y - center.y))
       next.style.diameter = min(
         max((reach * 2).rounded(), Style.diameterRange.lowerBound), Style.diameterRange.upperBound)
     case (.arrow(_, let to, _), .start), (.line(_, let to, _), .start),
       (.highlighter(_, let to), .start):
       next.shape = Self.segment(
-        tool, from: constrained ? Self.snapped(to, point) : point, to: to, bend: bend)
+        tool, from: constrained ? Self.shortened(to, Self.snapped(to, point), in: limit) : target,
+        to: to, bend: bend)
     case (.arrow(let from, _, _), .end), (.line(let from, _, _), .end),
       (.highlighter(let from, _), .end):
       next.shape = Self.segment(
-        tool, from: from, to: constrained ? Self.snapped(from, point) : point, bend: bend)
+        tool, from: from,
+        to: constrained ? Self.shortened(from, Self.snapped(from, point), in: limit) : target,
+        bend: bend)
     default:
       return self
     }
@@ -592,23 +677,37 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
 
   /// 拖动画出的形状（文字、序号是单击放置，返回 nil；画笔先给起止两点，由调用方累点）。
   /// constrained（按住 ⇧）：矩形类变正方形 / 正圆，线类吸附到 45° 的倍数；fromCenter（按住 ⌥）：矩形类以起点为中心
-  /// （同选区，RegionSelector.drawn），线类不管它
+  /// （同选区，RegionSelector.drawn），线类不管它。room（见 room(for:style:in:)）：画到边上就停住，⇧ 时整个等比缩；画笔照手走
   static func shape(
     for tool: Tool, from start: CGPoint, to end: CGPoint, constrained: Bool,
-    fromCenter: Bool = false
+    fromCenter: Bool = false, within room: CGRect = .infinite
   ) -> Shape? {
+    let anchor = limited(start, to: room)
     switch tool {
     case .rectangle, .ellipse, .mosaic, .spotlight:
       return boxed(
         tool,
         RegionSelector.drawn(
-          from: start, to: end, ratio: constrained ? 1 : nil, fromCenter: fromCenter,
-          within: .infinite))
+          from: anchor, to: end, ratio: constrained ? 1 : nil, fromCenter: fromCenter,
+          within: room))
     case .arrow, .line, .highlighter:
-      return segment(tool, from: start, to: constrained ? snapped(start, end) : end)
+      return segment(
+        tool, from: anchor,
+        to: constrained
+          ? shortened(anchor, snapped(anchor, end), in: room) : limited(end, to: room))
     case .pen: return .pen([start, end])
     case .text, .counter: return nil
     }
+  }
+
+  /// 单击放下的序号，编号接着现有最大的；贴着 area 的边点时往里挪到整个圆都在里面
+  static func counter(
+    at point: CGPoint, style: Style, in annotations: [Annotation], area: CGRect
+  ) -> Annotation {
+    Annotation(
+      shape: .counter(
+        nextCounter(in: annotations),
+        center: limited(point, to: room(for: .counter, style: style, in: area))), style: style)
   }
 
   /// 序号换成 number（选中序号时托盘上的 − / +，拍板 O2；1–99）；别的工具原样返回

@@ -211,7 +211,7 @@ extension SelectionView {
     guard isAdjusting, !isDraggingAnnotation, let selection else { return }
     if let id = selectedAnnotation, let index = annotations.firstIndex(where: { $0.id == id }) {
       var next = annotations
-      next[index] = next[index].offset(by: CGSize(width: dx, height: dy))
+      next[index] = next[index].offset(by: CGSize(width: dx, height: dy)).kept(in: selection)
       return commit(next)
     }
     self.selection = RegionSelector.moved(

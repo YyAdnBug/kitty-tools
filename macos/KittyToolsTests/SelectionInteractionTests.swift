@@ -1264,7 +1264,7 @@ struct SelectionInteractionTests {
       // 结果回到主线程、合成贴回要几轮
       for _ in 0..<20 { try await Task.sleep(for: .milliseconds(10)) }
     }
-    let canvas = try #require(h.view.subviews.lazy.compactMap { $0 as? AnnotationCanvas }.first)
+    let canvas = try #require(h.view.annotationCanvas)
     h.makeSelection()
     try await translate()
     let card = try #require(h.card)

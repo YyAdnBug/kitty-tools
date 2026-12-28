@@ -21,9 +21,10 @@ extension SelectionView {
     refresh()
   }
 
-  /// 最上面那条被点中的标注（按画的层次，见 Annotation.topmost）
+  /// 被点中的标注（选区里最上面那条，选区外只认选中的，见 Annotation.hit）
   func annotation(at point: CGPoint) -> Annotation? {
-    Annotation.topmost(in: annotations, at: point)
+    Annotation.hit(
+      in: annotations, at: point, area: selection ?? bounds, selected: selectedAnnotation)
   }
 
   /// 按在选中标注的哪个手柄上（半径 7 内最近的，point 是手柄的位置）：按下时比选区边优先，两者叠在一起时拖的是标注
@@ -68,6 +69,7 @@ extension SelectionView {
   func duplicateSelected() {
     guard !isDraggingAnnotation, let selected else { return }
     let copy = duplicate(selected, offset: CGSize(width: 12, height: -12))
+      .kept(in: selection ?? bounds)
     commit(annotations + [copy])
     selectedAnnotation = copy.id
   }

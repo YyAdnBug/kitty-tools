@@ -138,6 +138,13 @@ extension SelectionView {
     outlineOuter.path = shown.map {
       Self.framePath(insideScreen($0.insetBy(dx: -2, dy: -2), by: 2), radius: radius, grow: 2)
     }
+    // 标注的画面裁到洞里（圆角也同），和出图一样：伸出去的那截不画。挪的是外面的框，标注层不动、不重画（见 AnnotationClip）
+    annotationClip.isHidden = shown == nil
+    if let shown {
+      annotationClip.frame = shown
+      annotationClip.setBoundsOrigin(shown.origin)
+      annotationClip.layer?.cornerRadius = radius
+    }
     translatingPulse.cornerRadius = radius
     // 就地翻译中、在图上选字的认字中：选区上一条浅白渐变从左扫到右（1.1 秒一轮），衬着浅色底也看得出来；
     // 减弱动态效果时不扫，光带停在选区外，只留压暗那一层
@@ -406,7 +413,7 @@ extension SelectionView {
     return Self.handle(at: mouse, in: rect)
   }
 
-  /// 选中的标注：1 pt 粉色虚线框 [4, 3]（箭头、直线、荧光笔不画）+ 手柄（白 9 pt 圆 + 1.5 pt 粉环；矩形类四角和边中点、线类两端，
+  /// 选中的标注（伸出选区的也画在外面，好拖回来，见 Annotation.outline）：1 pt 粉色虚线框 [4, 3]（箭头、直线、荧光笔不画）+ 手柄（白 9 pt 圆 + 1.5 pt 粉环；矩形类四角和边中点、线类两端，
   /// 箭头、直线的弧线中点是小一号的 7 pt 弯曲手柄；序号是外切正方形的四角；文字、画笔没有）。输入文字时不画（输入框自己有边框，大小跟着输入变）
   private func updateAnnotationChrome() {
     guard editor == nil, let selected else {
@@ -416,7 +423,7 @@ extension SelectionView {
     }
     let isSegment = [.arrow, .line, .highlighter].contains(selected.tool)
     // 取整到整点：1 pt 虚线落在半像素上会糊
-    let frame = selected.bounds.insetBy(dx: -3, dy: -3).integral
+    let frame = selected.outline(in: selection ?? bounds).insetBy(dx: -3, dy: -3).integral
     annotationOutline.path = isSegment ? nil : CGPath(rect: frame, transform: nil)
     let dots = CGMutablePath()
     for (handle, point) in selected.handles {

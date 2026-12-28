@@ -214,6 +214,7 @@ final class SelectionView: NSView, NSTextViewDelegate {
   }
 
   var annotationCanvas: AnnotationCanvas?
+  let annotationClip = AnnotationClip()
   /// 标注层下面的聚光灯压暗（偶奇填充：选区 + 洞，见 AnnotationCanvas）
   private let dimCanvas = Canvas()
   let spotlightDim = CAShapeLayer()
@@ -356,8 +357,8 @@ final class SelectionView: NSView, NSTextViewDelegate {
       dimCanvas.autoresizingMask = [.width, .height]
       addSubview(dimCanvas)
       let view = AnnotationCanvas(image: image, dim: spotlightDim)
-      view.autoresizingMask = [.width, .height]
-      addSubview(view)
+      annotationClip.addSubview(view)
+      addSubview(annotationClip)
       annotationCanvas = view
     }
     canvas.autoresizingMask = [.width, .height]
@@ -680,6 +681,7 @@ final class SelectionView: NSView, NSTextViewDelegate {
     super.setFrameSize(newSize)
     canvas.layer?.frame = CGRect(origin: .zero, size: newSize)
     dimCanvas.layer?.frame = CGRect(origin: .zero, size: newSize)
+    annotationCanvas?.frame = CGRect(origin: .zero, size: newSize)
     refresh()
   }
 
@@ -820,10 +822,15 @@ final class AnnotationCanvas: NSView {
       updateDim()
     }
   }
-  /// 选区：聚光灯只压暗选区里面。选区一变下面的压暗换路径；这一层只重画碰到新旧选区不重合处的垫底标注
+  /// 选区：聚光灯只压暗选区里面。选区一变下面的压暗换路径；这一层只重画碰到新旧选区不重合处的垫底标注。
+  /// 标注窗口里是裁剪框（nil = 整张图）：框外的标注不画（遮罩那边由外面的 AnnotationClip 裁）
   var selection: CGRect? {
     didSet {
       guard selection != oldValue else { return }
+      guard dim != nil else {
+        if !annotations.isEmpty { needsDisplay = true }
+        return
+      }
       updateDim()
       guard Annotation.dimLevel(of: annotations) != nil else { return }
       let strips = oldValue.flatMap { old in
@@ -880,12 +887,15 @@ final class AnnotationCanvas: NSView {
 
   override func draw(_ dirtyRect: NSRect) {
     guard let context = NSGraphicsContext.current?.cgContext else { return }
+    let area = selection ?? (dim == nil ? bounds : .zero)
+    context.saveGState()
+    if dim == nil { context.clip(to: area) }
     Annotation.drawAll(
       annotations, in: context, image: image, viewSize: bounds.size, shadowScale: 1,
-      dirty: dirtyRect, spotlightBounds: dim == nil ? bounds : (selection ?? .zero),
-      dimsUnderlaysOnly: dim != nil)
+      dirty: dirtyRect, spotlightBounds: area, dimsUnderlaysOnly: dim != nil)
+    context.restoreGState()
     if let chrome, chromeBounds(chrome).intersects(dirtyRect) {
-      Self.drawChrome(chrome.selected, zoom: chrome.zoom, in: context)
+      Self.drawChrome(chrome.selected, zoom: chrome.zoom, area: area, in: context)
     }
   }
 
@@ -909,7 +919,10 @@ final class AnnotationCanvas: NSView {
   }
 
   /// 画选中框和手柄（样式同遮罩里的那两个图层：1 pt 粉虚线 [4, 3]、手柄白底 1.5 pt 粉边，半径 4.5 / 弯曲手柄 3.5）
-  static func drawChrome(_ selected: Annotation, zoom: CGFloat, in context: CGContext) {
+  /// area：标注画在哪里面（裁剪框或整张图），选中框按它收（Annotation.outline）
+  static func drawChrome(
+    _ selected: Annotation, zoom: CGFloat, area: CGRect, in context: CGContext
+  ) {
     let pink = Style.Shot.accent.cgColor
     let thin = 1 / max(zoom, 0.01)
     context.saveGState()
@@ -918,7 +931,7 @@ final class AnnotationCanvas: NSView {
       context.setStrokeColor(pink)
       context.setLineWidth(thin)
       context.setLineDash(phase: 0, lengths: [4 * thin, 3 * thin])
-      context.stroke(selected.bounds.insetBy(dx: -3 * thin, dy: -3 * thin))
+      context.stroke(selected.outline(in: area).insetBy(dx: -3 * thin, dy: -3 * thin))
       context.setLineDash(phase: 0, lengths: [])
     }
     context.setFillColor(NSColor.white.cgColor)
@@ -962,6 +975,21 @@ final class AnnotationCanvas: NSView {
       setNeedsDisplay(annotation.drawBounds.insetBy(dx: -2, dy: -2))
     }
   }
+}
+
+/// 把标注层裁到选区里的框（SelectionView.refresh 摆它：frame = 选区，bounds 的原点跟着走，里面的标注层用的还是整屏坐标）。
+/// 裁在外面的框上而不是在标注层里画的时候裁：拖选区时标注层一下都不用重画
+final class AnnotationClip: NSView {
+  init() {
+    super.init(frame: .zero)
+    wantsLayer = true
+    clipsToBounds = true
+    autoresizesSubviews = false
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// 只放图层、不接事件（事件都给 SelectionView）。先设 layer 再 wantsLayer：layer-hosting，可以随意加子图层
