@@ -364,8 +364,8 @@ struct LaunchpadGapTests {
     }
     #expect(drop(on: 2, in: "(xy)ab") == "ya(bx)")
     #expect(drop(on: 2, in: "(xyz)a(pq)") == "(yz)a(pqx)")
-    // 满页也只动这两格：不会先拿出来、把最后一个挤到下一页
-    #expect(drop(on: 5, in: "(xyz)abcde|f") == "(yz)abcd(ex)|f")
+    // 满页也只动这两格：不会先拿出来、把最后的 e 挤到下一页（拖着时 e 被让位挤到屏外，停不上去，所以停在 d 上）
+    #expect(drop(on: 4, in: "(xyz)abcde|f") == "(yz)abc(dx)e|f")
     if keepsGaps { #expect(drop(on: 3, in: "(xy)a.b.c") == "ya.(bx).c") }
   }
 
