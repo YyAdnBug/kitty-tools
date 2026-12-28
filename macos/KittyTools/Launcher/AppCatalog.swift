@@ -5,7 +5,7 @@
 // 标题是访达里看到的名字（systemName：跟系统的语言，不跟本 App 的界面语言，2026-11-16 手测反馈「我的应用都是英文」）；
 // 系统第一语言是简体中文时照旧中文名优先（同 0.9.0）。别的语言的名字照样都能搜。
 // 系统 App 不另写死一份、按解开符号链接后的路径去重（修旧版同一个 App 出现两行，§11 #25；
-// 本机 /Applications/Safari.app 就是指向 Cryptexes 的链接）；访达不在应用程序目录里，单独加。
+// 本机 /Applications/Safari.app 就是指向 Cryptexes 的链接）；访达不在应用程序目录里，单独加。访达做的替身也认（aliasTarget，2026-12-28）。
 // 本机 116 个 App 实测约 65ms（含拼音），在后台扫（scanInBackground，第三轮体检 P3；启动台的 LaunchpadCatalog 同一份）。
 // 扫的时候顺带读系统记的使用（2026-11-10，systemUse：Spotlight 给每个 App 记的用过的日子；105 个 App 实测 50–90 ms，不要授权），
 // 只在启动器 / 启动台分数相同时排先后。ponytail: 跟着重扫才更新（装 / 删 App、5 分钟兜底），本 App 自己的使用记录才是主力
@@ -34,16 +34,21 @@ enum AppCatalog {
   @concurrent
   nonisolated static func scanInBackground() async -> [LauncherItem] { scan() }
 
-  nonisolated static func scan() -> [LauncherItem] {
+  /// folders、extras 只有单测传（临时目录）
+  nonisolated static func scan(
+    folders: [String] = directories, extras: [String] = extraApps
+  ) -> [LauncherItem] {
     let languages = InterfaceLanguage.systemLanguages  // 读一次全局偏好，不每个 App 读一遍
     var seen = Set<String>()
     var items: [LauncherItem] = []
     let fileManager = FileManager.default
-    func add(_ path: String) {
+    /// alias：path 是这个替身指的，要按替身自己的路径列
+    func add(_ path: String, alias: String? = nil) {
       // fileExists 会跟随链接：指向已删除 App 的死链接直接跳过
       guard fileManager.fileExists(atPath: path),
         seen.insert(URL(filePath: path).resolvingSymlinksInPath().path).inserted
       else { return }
+      let path = alias ?? path
       var app = item(path: path, languages: languages)
       if let metadata = NSMetadataItem(url: URL(filePath: path)) {
         app.systemUse = systemUse(
@@ -55,21 +60,38 @@ enum AppCatalog {
     func visit(_ directory: String, depth: Int) {
       for name in (try? fileManager.contentsOfDirectory(atPath: directory)) ?? [] {
         let path = directory + "/" + name
-        if name.hasSuffix(".app") {
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: path, isDirectory: &isDirectory) else { continue }
+        if !isDirectory.boolValue {
+          // 访达的替身是个普通文件、名字多半不带 .app（「X 替身」）：列它指的那个 App。指的在外接盘、桌面这些读了会弹
+          // 授权框的地方：只列替身自己（名字、图标是替身的），不去读里面
+          guard let target = aliasTarget(path), target.hasSuffix(".app") else { continue }
+          add(target, alias: readingAsks(target) ? path : nil)
+        } else if name.hasSuffix(".app") {
           add(path)
-        } else if depth > 0, !directories.contains(path) {
-          var isDirectory: ObjCBool = false
-          if fileManager.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue
-          {
-            visit(path, depth: depth - 1)  // 如 /Applications/Microsoft Office/…
-          }
+        } else if depth > 0, !folders.contains(path) {
+          visit(path, depth: depth - 1)  // 如 /Applications/Microsoft Office/…
         }
       }
     }
     // 两层：厂商目录里再分产品的（/Applications/<厂商>/<产品>/、实用工具里的 Creative Cloud；对标排查 launcher-A6）
-    for directory in directories { visit(directory, depth: 2) }
-    extraApps.forEach(add)
+    for directory in folders { visit(directory, depth: 2) }
+    for path in extras { add(path) }
     return items + panes()
+  }
+
+  /// 访达替身指着哪儿；不是替身（符号链接另由系统自己跟）、指的东西不在了是 nil。不弹框、不替用户连服务器 / 挂盘
+  nonisolated static func aliasTarget(_ path: String) -> String? {
+    let url = URL(filePath: path)
+    guard let kind = try? url.resourceValues(forKeys: [.isAliasFileKey, .isSymbolicLinkKey]),
+      kind.isAliasFile == true, kind.isSymbolicLink != true
+    else { return nil }
+    return try? URL(resolvingAliasFileAt: url, options: [.withoutUI, .withoutMounting]).path
+  }
+
+  /// 读这里面的文件系统会不会弹授权框：外接盘、网络盘，和桌面 / 文稿 / 下载 / iCloud 云盘
+  nonisolated static func readingAsks(_ path: String) -> Bool {
+    path.hasPrefix("/Volumes/") || IslandShelf.isProtected(path, home: NSHomeDirectory())
   }
 
   /// languages 是系统的语言列表（单测传固定的）：标题跟它走，和访达、程序坞一致；本 App 的界面语言只影响 display

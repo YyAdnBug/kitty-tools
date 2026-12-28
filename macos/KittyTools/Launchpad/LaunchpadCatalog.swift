@@ -39,9 +39,20 @@ enum LaunchpadCatalog {
   }
 
   /// 启动台列不列这一项：只要 .app，/System/Library/CoreServices 下的不要——访达、CoreServices/Applications 里的
-  /// 钥匙串访问、归档实用工具这些（启动器扫了它们，第四轮体检 E9；系统的启动台也不列）
+  /// 钥匙串访问、归档实用工具这些（启动器扫了它们，第四轮体检 E9；系统的启动台也不列）；连 Info.plist 都没有的
+  /// 「.app」文件夹也不要（装命令行工具带进来的，点了没反应；系统的启动台同样不列，启动器里照样搜得到）
   nonisolated static func shows(_ item: LauncherItem) -> Bool {
     item.kind == .app && !item.target.hasPrefix("/System/Library/CoreServices/")
+      && !isBareFolder(item.target)
+  }
+
+  /// 名字叫 .app、里面没有 Info.plist 的文件夹（iPhone / iPad App 的在里面那层包里，算有）
+  nonisolated static func isBareFolder(_ path: String) -> Bool {
+    var isDirectory: ObjCBool = false
+    return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
+      && isDirectory.boolValue
+      && !FileManager.default.fileExists(atPath: path + "/Contents/Info.plist")
+      && AppCatalog.wrappedBundle(URL(filePath: path)) == nil
   }
 
   /// 同一个 bundle id 有两份时（Xcode / Xcode-beta…）只留一格会丢一个 App：后面几份按路径认（F26）。

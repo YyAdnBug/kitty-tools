@@ -390,9 +390,12 @@ struct LaunchpadReviewTests {
         context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false,
         keyCode: code)!
     }
-    #expect(panel.performKeyEquivalent(with: key(123, .command)))
-    #expect(panel.performKeyEquivalent(with: key(124, .command)))
-    #expect(panel.performKeyEquivalent(with: key(13, .command, "w")))
+    // 真键盘的方向键自带 fn 和小键盘两个标志；大写锁定开着时每个键都多一个（对标 2026-12-28：原来造的事件没带，一直测不出来）
+    let arrow: NSEvent.ModifierFlags = [.command, .numericPad, .function]
+    #expect(panel.performKeyEquivalent(with: key(123, arrow)))
+    #expect(panel.performKeyEquivalent(with: key(124, arrow.union(.capsLock))))
+    #expect(panel.performKeyEquivalent(with: key(13, [.command, .capsLock], "w")))
+    #expect(!panel.performKeyEquivalent(with: key(123, arrow.union(.shift))))
     panel.keyDown(with: key(125))
     panel.keyDown(with: key(36, [], "\r"))
     panel.keyDown(with: key(53))
@@ -677,6 +680,39 @@ struct LaunchpadReviewTests {
     model.scroll(
       deltaX: 0, deltaY: 1, precise: false, phase: [], momentum: [], time: 2, inverted: false)
     #expect(model.page == 0)
+  }
+
+  /// 横着拨（⇧ + 滚轮、横向滚轮）和竖着拨同一个口径：往右 = 下一页
+  @Test func horizontalNotchTurnsTheSameWay() {
+    let model = model(LaunchpadLayout(pages: ["a", "b"].map { [.app(ref($0))] }))
+    model.scroll(deltaX: -1, deltaY: 0, precise: false, phase: [], momentum: [], time: 1)
+    #expect(model.page == 1)
+    model.scroll(deltaX: 1, deltaY: 0, precise: false, phase: [], momentum: [], time: 2)
+    #expect(model.page == 0)
+  }
+
+  /// 没有阶段的精确滚动（别的平滑滚动工具、高分辨率滚轮）：一格一页、不跟手，连着拨很远接着翻，停过 / 反着拨重新攒
+  @Test func smoothedWheelTurnsPages() {
+    /// 一串 `count` 帧、每帧 `delta` 点（60 Hz），返回翻了几页
+    func turns(_ wheel: inout LaunchpadWheel, _ delta: CGFloat, _ count: Int, from start: Double)
+      -> Int
+    { (0..<count).reduce(0) { $0 + wheel.feed(delta, time: start + Double($1) / 60) } }
+    var wheel = LaunchpadWheel()
+    #expect(turns(&wheel, -5, 12, from: 10) == 1)  // 一格 60 点
+    #expect(turns(&wheel, -10, 12, from: 11) == 1)  // 一格 120 点
+    #expect(turns(&wheel, -10, 36, from: 12) == 2)  // 连着三格 360 点
+    #expect(turns(&wheel, 5, 12, from: 13) == -1)
+    #expect(turns(&wheel, -5, 12, from: 13.21) == 1)  // 没停就反着拨
+    #expect(turns(&wheel, -1, 6, from: 20) == 0)  // 碰了一下
+    #expect(wheel.feed(0, time: 21) == 0)
+
+    let model = model(LaunchpadLayout(pages: ["a", "b", "c"].map { [.app(ref($0))] }))
+    for frame in 0..<12 {
+      model.scroll(
+        deltaX: 0, deltaY: -5, precise: true, phase: [], momentum: [], time: 1 + Double(frame) / 60)
+      #expect(model.pageOffset == 0)
+    }
+    #expect(model.page == 1)
   }
 
   /// 从程序坞打开时图标仍能点，常规入口仍盖满整块屏幕。

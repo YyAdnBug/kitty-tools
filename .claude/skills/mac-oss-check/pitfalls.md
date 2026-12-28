@@ -542,6 +542,11 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - #267 #280 触发角反复触发：`LaunchpadCorner.swift`
 - #277 和系统的启动台一起出：`PinchRecognizer.swift`
 - #181 #220 空文件夹、剩一个的文件夹：`LaunchpadLayout.swift`
+- #282 PR #283、Liftoff #11、PR #249 没有阶段的**精确**滚轮（高分辨率滚轮、平滑滚动工具）翻不了页：`LaunchpadPager.swift` 的 `LaunchpadWheel` 按格翻，不跟手
+- PR #273 方向键带「小键盘」「功能键」标志，⌘← ⌘→ 比不上：`LaunchpadPanel.swift` 只比 ⌘⌃⌥⇧
+- #293 更新后换了 bundle id 就丢位置：`LaunchpadLayout.swift` 的 `rekeyed` 按路径认
+- #15 「应用程序」里的访达替身不列：`AppCatalog.swift` 的 `aliasTarget`
+- #297 不是 App 的「.app」文件夹也列：`LaunchpadCatalog.swift` 的 `isBareFolder`
 - #123 卸掉一个后面整页往前补：`merged` 保住页边界
 - #87 #246 新装的不出现：`Launchpad.swift` 目录签名 + 5 分钟重扫
 - #188 第一次打开慢：`LaunchpadCatalog.swift` 提前画图标
