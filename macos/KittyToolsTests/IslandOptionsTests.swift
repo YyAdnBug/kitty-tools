@@ -534,6 +534,31 @@ import Testing
     #expect(!Self.isFull([filled], desktop: nil, front: nil))
   }
 
+  /// 进出一次全屏的五帧（2026-12-28 本机 27.3 量的，1710 × 1112）：进去时系统先报普通桌面、窗口已经盖满整屏，出来时全屏的桌面多留
+  /// 约半秒、程序坞已经在了。中间只翻一次，不来回闪
+  @Test func enteringAndLeavingFullScreenFlipsOnce() {
+    let dock = Self.raw(Self.screen, layer: 20, pid: 500, name: "Dock")
+    let below = Self.raw(CGRect(x: 0, y: 38, width: 1710, height: 1074))
+    let whole = Self.raw(Self.screen)
+    let plain: [String: Any] = ["ManagedSpaceID": 1, "id64": 1, "type": 0, "uuid": ""]
+    // 全屏的桌面比普通的多几个键
+    let full: [String: Any] = [
+      "ManagedSpaceID": 9, "id64": 9, "type": 4, "uuid": "A", "pid": 99, "fs_wid": 7,
+      "TileLayoutManager": ["TileSpaces": [["type": 6]]], "WallSpace": ["type": 6],
+    ]
+    let frames: [([String: Any], [[String: Any]])] = [
+      (plain, [dock]), (plain, [below, whole]), (full, [below]), (full, [dock, whole]),
+      (plain, [dock]),
+    ]
+    let result = frames.map { current, windows in
+      IslandFullScreen.isFullScreen(
+        desktop: WindowServer.isFullScreenDesktop(
+          [["Display Identifier": "37D8", "Current Space": current]], display: "37D8", screens: 1),
+        info: windows, dock: [500], screen: Self.screen, top: 37.5, front: 99)
+    }
+    #expect(result == [false, true, true, true, false])
+  }
+
   /// 接口给的东西 → 这块屏是不是全屏的桌面（issue #120）
   @Test func managedDesktopsAreReadDefensively() {
     let own = "37D8832A-2D66-02CA-B9F7-8F30A301B230"

@@ -62,7 +62,7 @@ nonisolated enum WindowServer {
     current > 0 ? .current : all > 0 ? .other : .nowhere
   }
 
-  /// 这块屏此刻是不是全屏的桌面（一个 App 全屏、两个左右分屏都是；issue #120）。screens：一共几块屏。认不出时 nil（接口不在、
+  /// 这块屏此刻是不是全屏的桌面（issue #120）。screens：一共几块屏。认不出时 nil（接口不在、
   /// 给的东西不认得、没有这块屏），调用方退回看窗口
   static func isFullScreenDesktop(display: CGDirectDisplayID, screens: Int) -> Bool? {
     guard let connection = symbols.connection, let copyDesktops = symbols.copyDesktops,
@@ -74,7 +74,8 @@ nonisolated enum WindowServer {
   }
 
   /// 同上，从接口给的东西到结论（纯函数，配单测）：一块屏一项，「Display Identifier」是屏的 UUID，「Current Space」的 type 是
-  /// 0 普通桌面、4 全屏的。没有公开的格式，一层一层认，不认得的当没有。
+  /// 0 普通桌面、4 全屏的（2026-12-28 本机 27.3 量过，进出全屏各有约半秒的过渡，见单测 enteringAndLeavingFullScreenFlipsOnce；
+  /// 左右分屏照 DynamicNotch 也算 4，没在本机量过，报的是别的就 nil）。没有公开的格式，一层一层认，不认得的当没有。
   /// 「显示器具有单独的空间」关着时几块屏共用一项，名字是「Main」（DynamicNotch PR #316）：普通桌面就都不是全屏；是全屏的时，
   /// 只有一块屏就是它，有几块就说不出是哪一块，nil
   static func isFullScreenDesktop(_ list: Any?, display: String, screens: Int) -> Bool? {
