@@ -394,26 +394,4 @@ internal sealed partial class SettingsWindow
         _ = SetImageAsync(image, bytes);
         return image;
     }
-
-    private static async Task SetImageAsync(Microsoft.UI.Xaml.Media.Imaging.BitmapImage image, byte[] bytes)
-    {
-        try
-        {
-            using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-            using (var writer = new Windows.Storage.Streams.DataWriter(stream))
-            {
-                writer.WriteBytes(bytes);
-                await writer.StoreAsync();
-                await writer.FlushAsync();
-                writer.DetachStream();
-            }
-
-            stream.Seek(0);
-            await image.SetSourceAsync(stream);
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"settings.icon-load-failed {ex.GetType().Name}");
-        }
-    }
 }
