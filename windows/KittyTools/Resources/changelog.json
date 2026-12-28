@@ -1,6 +1,28 @@
 {
   "entries": [
     {
+      "version": "0.7.1",
+      "date": "2026-12-28",
+      "summary": "修好设置里点开「高级…」以后像卡死了一样的问题：表单照常显示，但点哪都没反应，后面的页面也点不动，只能退出重开。第一次打开时的欢迎引导也是同样的毛病，一起修好了。",
+      "summaryEn": "Fixes Settings seeming to freeze after you open Advanced…: the sheet appeared as usual, but nothing in it or on the page behind it responded to clicks until you quit and reopened Kitty Tools. The welcome guide had the same problem and is fixed too.",
+      "items": [
+        {
+          "type": "fix",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "点开「高级…」以后，里面的开关和「完成」、后面的页面都点得动了，不用再退出重开",
+          "textEn": "After you open Advanced…, its switches, Done, and the page behind it respond to clicks again, so you no longer need to quit and reopen"
+        },
+        {
+          "type": "fix",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "第一次打开时的欢迎引导，「继续」「开始使用」用鼠标点得到了",
+          "textEn": "In the welcome guide, Continue and Get Started now respond to mouse clicks"
+        }
+      ]
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-25",
       "summary": "两个新插件：「窗口布局」用一套 Ctrl+Alt 快捷键把窗口摆到半屏、四个角、三分之一、最大化或另一块屏，「窗口切换器」按住 Alt 连按 ` 看到所有窗口的活缩略图、松开就切过去，也能换掉系统的 Alt+Tab。截图能上传到 S3 兼容存储或 WebDAV 并拷贝链接，能在图上直接选字，打码多了「涂黑」，单击先选中窗口、双击直接拷贝；录屏能叠加一个能拖的圆形摄像头小窗；长截图更少对不上、两头都能接。顶部胶囊能暂存文件；鼠标中键、侧键能设动作或发快捷键；保持唤醒锁屏、电量低时自动停；平滑滚动支持高分辨率滚轮；翻译能加阿里云翻译，启动器文件搜索能加外接盘和网络盘。设置窗点侧栏立刻跟手，去掉了演示，快捷键分成四类；片段挪进了插件。设置 › 关于能查看日志、导出诊断包，「抢先体验」改成测试版。",
