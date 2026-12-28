@@ -6,7 +6,8 @@
     "summaryEn": "Fixes annotations spilling outside the selection when taking a screenshot: shapes now stop at its edge, so what you see matches what you copy.",
     "changes": [
       { "type": "fix", "scope": "截图", "text": "截图时标注不再伸到选框外面：画到框边就停住，看到的和拷贝出来的一样；把选区拖小再拖大，原来的标注还在", "textEn": "Annotations no longer spill outside the selection. Shapes stop at its edge, so what you see matches what you copy, and shrinking then enlarging the selection keeps your existing annotations" },
-      { "type": "fix", "scope": "菜单栏收纳", "text": "系统不让收起图标时说清原因，设置页上能直接点「改用系统开关」", "textEn": "When macOS won’t let icons be hidden, Settings now explains why and offers a Use System Switch button" }
+      { "type": "fix", "scope": "菜单栏收纳", "text": "系统不让收起图标时说清原因，设置页上能直接点「改用系统开关」", "textEn": "When macOS won’t let icons be hidden, Settings now explains why and offers a Use System Switch button" },
+      { "type": "fix", "scope": "启动器", "text": "系统没允许读取 Chrome、Edge、Brave 或 Firefox 的书签时直接说出来，写明去系统设置哪里打开，旁边有「去授权」；不再说成「没找到书签文件」", "textEn": "When macOS blocks access to Chrome, Edge, Brave, or Firefox bookmarks, Settings now says so, shows where to allow it, and offers a Grant Access button, instead of saying no bookmarks file was found" }
     ]
   },
   {

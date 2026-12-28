@@ -9059,13 +9059,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bookmarks,Browsing History,Browser,Safari,Chrome,Edge,Arc,Brave,Firefox,Full Disk Access"
+            "value" : "Bookmarks,Browsing History,Browser,Safari,Chrome,Edge,Arc,Brave,Firefox,Full Disk Access,Disk Access,Bookmarks not found"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "书签,浏览历史,浏览器,Safari,Chrome,Edge,Arc,Brave,Firefox,完全磁盘访问"
+            "value" : "书签,浏览历史,浏览器,Safari,Chrome,Edge,Arc,Brave,Firefox,完全磁盘访问,磁盘权限,没找到书签"
           }
         }
       }
@@ -12994,6 +12994,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "↩ opens %@ › Full Disk Access"
+          }
+        }
+      }
+    },
+    "↩ 打开系统设置 › %@ › 文件与文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "↩ opens %@ › Files & Folders"
           }
         }
       }
@@ -18065,12 +18075,12 @@
         }
       }
     },
-    "允许读取 Safari 书签" : {
+    "允许读取 %@ 书签" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow reading Safari bookmarks"
+            "value" : "Allow reading %@ bookmarks"
           }
         }
       }
@@ -48900,22 +48910,22 @@
         }
       }
     },
-    "没找到书签文件" : {
+    "没找到书签文件：先在 %@ 里存一个书签" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No bookmarks file found"
+            "value" : "No bookmarks file yet: save a bookmark in %@ first"
           }
         }
       }
     },
-    "没找到浏览历史文件" : {
+    "没找到浏览历史文件：先打开一次 %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No browsing history file found"
+            "value" : "No browsing history file yet: open %@ once first"
           }
         }
       }
@@ -56160,6 +56170,16 @@
         }
       }
     },
+    "系统没允许读取 %@ 的数据" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS isn’t allowing access to %@ data"
+          }
+        }
+      }
+    },
     "系统没让读菜单栏的开关" : {
       "localizations" : {
         "en" : {
@@ -56408,6 +56428,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "System Settings › %@ › Full Disk Access: click +, then choose Kitty Tools"
+          }
+        }
+      }
+    },
+    "系统设置 › %@ › 文件与文件夹，展开 Kitty Tools，打开「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Settings › %1$@ › Files & Folders: expand Kitty Tools, then turn on “%2$@”"
           }
         }
       }
@@ -60707,6 +60737,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Play British pronunciation of %@"
+          }
+        }
+      }
+    },
+    "读不了它的数据，检查文件夹的读取权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t read its data: check the folder’s read permissions"
           }
         }
       }

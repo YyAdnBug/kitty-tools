@@ -626,21 +626,24 @@ struct LauncherBatch6Tests {
     #expect(model.results.last?.target == FileSearch.searchTarget)
   }
 
-  // MARK: 产品体检 C2 Safari 书签没授权
+  // MARK: 产品体检 C2 书签没授权
 
-  /// 书签开着 Safari、读的时候被拒：打够两个字的搜索结果第 2 行「允许读取 Safari 书签」（橙色锁、↩ 授权；↩ 按不到它），
-  /// 这次打开里一直留着；收起时记下提示过，以后不再出。别的结果一行都没有时不加（不然被默认选中）；没露过就收起的不记；
-  /// 读得到了（已经有权限）不出、顺手记成提示过
-  @Test func safariAccessHintShowsOnce() throws {
+  /// 书签开着、系统不让读：打够两个字的搜索结果第 2 行「允许读取 X 书签」（橙色锁、↩ 授权；↩ 按不到它），
+  /// 这次打开里一直留着；收起时记下提示过，以后不再出。别的结果一行都没有时不加（不然被默认选中）；没露过就收起的不记
+  @Test(arguments: ["safari", "chrome"]) func accessHintShowsOnce(id: String) throws {
     let (model, _) = try model()
-    var status: Browsers.Status? = .needsAccess
+    let browser = try #require(Browsers.all.first { $0.id == id })
+    var denied: Browsers.Browser? = browser
     var marked = 0
-    model.safariStatus = { status }
-    model.markSafariHinted = {
+    model.deniedBrowser = { denied }
+    model.markAccessHinted = {
+      #expect($0 == browser)
       marked += 1
-      status = nil
+      denied = nil
     }
-    let isHint = { (item: LauncherItem) in item.target == LauncherModel.safariAccessTarget }
+    let isHint = { (item: LauncherItem) in
+      item.target.hasPrefix(LauncherModel.browserAccessPrefix)
+    }
     model.query = "k"
     #expect(!model.results.contains(where: isHint))
     // 没有兜底、也不出「在文件里搜」（产品体检 B1）：一行都没有
@@ -656,6 +659,9 @@ struct LauncherBatch6Tests {
     model.query = "kitty"
     #expect(model.results.count > 2 && !isHint(model.results[0]) && isHint(model.results[1]))
     #expect(model.results[1].kind == .prompt)
+    #expect(model.results[1].title == "允许读取 \(browser.name) 书签")
+    #expect(
+      model.results[1].subtitle.hasSuffix(id == "safari" ? "完全磁盘访问权限" : "文件与文件夹"))
     #expect(String(localized: model.primaryAction(for: model.results[1]).title) == "授权")
     model.query = "kitty docs"
     #expect(isHint(model.results[1]))
@@ -666,11 +672,12 @@ struct LauncherBatch6Tests {
     #expect(!model.results.contains(where: isHint))
     model.didHide()
     #expect(marked == 1)
-    // 授权之后（换个电脑、重置了标记）读得到：不出，顺手记成提示过
-    status = .read(3)
-    model.prepareForShow()
-    model.query = "kitty docs"
-    #expect(!model.results.contains(where: isHint) && marked == 2)
+  }
+
+  /// 「提示过了」按要去的那一项记：Safari 沿用原来的键，别家合用一个
+  @Test func accessHintKeys() {
+    #expect(Prefs.launcherAccessHinted(.fullDiskAccess) == "launcherSafariAccessHinted")
+    #expect(Prefs.launcherAccessHinted(.filesAndFolders) == "launcherBrowserAccessHinted")
   }
 
   // MARK: issue #10 浏览器里删了的书签

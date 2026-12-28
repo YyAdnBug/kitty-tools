@@ -697,7 +697,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .launcher, "浏览器书签与历史",
         LocalizedStringResource(
           "search.launcher.browsers",
-          defaultValue: "书签,浏览历史,浏览器,Safari,Chrome,Edge,Arc,Brave,Firefox,完全磁盘访问"),
+          defaultValue:
+            "书签,浏览历史,浏览器,Safari,Chrome,Edge,Arc,Brave,Firefox,完全磁盘访问,磁盘权限,没找到书签"),
         keys: [Prefs.launcherBrowserBookmarks, Prefs.launcherBrowserHistory])
     case .launcherWebSearch:
       Self.row(

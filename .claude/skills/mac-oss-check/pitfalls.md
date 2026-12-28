@@ -721,7 +721,10 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 
 - MeetingBar #1053 / #1060 / PR #1076（开关开着却没问过日历）：`Settings/IslandPages.swift`、`MenuBarTidyTab.withCalendar` 按「问没问过」分。
 - MonitorControl #1923（设置窗打不到前台）：`Settings/SettingsWindow.swift` 没到前台就换另一种激活。
-- 27 起别的 App 的数据默认读不到（161835690、178668601）：`Launcher/Browsers.swift` 认成「没授权」，设置里橙字 + 去授权。
+- 27 起别的 App 的数据默认读不到（161835690、178668601；挡哪些在系统的 XProtect 数据里，27.3 上有 Chrome、Edge、Brave、Firefox，随时会加）：
+  - 列目录失败别用 `try?` 当成空的——会说成「没找到文件」（用户 2026-12-28 报的；同样的错 Firefox 2078922、chatgpt-cli PR #44、wazuh #42718）。`Launcher/Browsers.swift` 的 `missing` / `failure`。
+  - 只有 EPERM 是系统挡的；EACCES 是权限位，去系统设置里开什么都没用。连 `stat` 都被拒时，按路径列目录报的是「没有这个文件夹」，要用带 URL 的 `contentsOfDirectory(at:includingPropertiesForKeys:)`。
+  - 要的授权是 隐私与安全 › 文件与文件夹 里那一家的开关，不是完全磁盘访问权限（ssoxy #325、Firefox 2068462）；用 27 SDK 编的 App 被挡时系统不弹框也不通知，得自己说。
 - MMF #2122 / PR #2129：八处拦截都先看建没建起来。DockDoor #1772、27.3「选取 App」部分授权：还没修（报告 recording A2）。
 - stats #3716 / #3658 / #3774（更新后开出两个）：`App/AppDelegate+Startup.swift` 单实例，重开等旧进程退完（`Updater.relaunch`）。Loop PR #1234（两份几乎同时启动时留下的是旧的）只在 50 ms 内连开两份时有别。
 - stretchly #1889 / PR #1908、Atoll #1014（专注模式认不出、关了还亮着）：`Shell/SystemFocus.swift` 读日志，27.3 上只读地查了一天的日志：5 行里 3 行开、2 行关，格式都对得上我们的解析。
