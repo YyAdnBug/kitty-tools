@@ -19,8 +19,7 @@
 // 第 3 批：预览所选窗口（WindowPreviewOverlay，默认关）、按 / 打字搜索（标题、App 名，中文认拼音和首字母；搜着时松开修饰键不切）、
 // 缩略图样式下选中那张每 0.5 秒重截一次（只这一张，省电）。
 // 第 4 批：启动器里搜窗口（launcherMatches / focusLauncherWindow，结果种类 LauncherItem.Kind.window）。
-// ponytail: 每次打开在主线程把所有 App 的窗口列一遍（量的数在 PLAN §10）；读辅助功能卡住的 App（一次超过 slowRead）
-// slowFor 之内不列。要更快就像 AltTab 那样常驻听各 App 的窗口变化、打开时直接拿。
+// 按 App 缓存窗口。呼出时核对窗口服务器和最近使用顺序，只重读有变化的 App 的辅助功能。
 
 import AppKit
 import Carbon.HIToolbox
@@ -57,9 +56,9 @@ import SwiftUI
   private var shownMouse: NSPoint?
   /// 几路截缩略图（captureLanes 路同时截）
   private var capturing: [Task<Void, Never>] = []
-  /// 第一屏还没截到的：面板出来前等它们（最多 waitForShots）
-  private var waitingShots: Set<CGWindowID> = []
-  /// 等缩略图的那一下（面板还没出来）：这时也算开着——再按快捷键照样往后挑、松开修饰键照样切
+  private let cache = SwitcherWindowCache()
+  private var closable: Set<CGWindowID> = []
+  /// 用户设置的出现延迟。等待期间照常接收连按和松键。
   private var pending: Task<Void, Never>?
   /// 这一次列出来的 App（切过去、关窗口要用）
   private var apps: [pid_t: NSRunningApplication] = [:]
@@ -94,9 +93,6 @@ import SwiftUI
   static let slowFor: TimeInterval = 30
 
   var isOpen: Bool { pending != nil || panel?.isVisible == true }
-  /// 面板出来前最多等缩略图多久、同时截几路（2026-12-15 用户报打开时一道白光从左扫到右：原来先出面板、缩略图一张张淡入，
-  /// 闲两分钟缓存清掉后每次都这样。现在第一屏多半在面板出来前就到齐，晚到的直接换上、不淡入）
-  static let waitForShots: Duration = .milliseconds(80)
   static let captureLanes = 3
 
   init() {
@@ -123,10 +119,12 @@ import SwiftUI
   func start() {
     WindowServer.prepare()
     recency.start()
+    cache.start()
   }
 
   /// 停：关掉功能（收起、缓存和面板都放掉）
   func stop() {
+    cache.stop()
     recency.stop()
     shut()
     reclaim()
@@ -160,7 +158,11 @@ import SwiftUI
       shut()
     }
     guard !isSuppressed() else { return }
-    guard Permissions.isAccessibilityTrusted else { return onNeedsAccess() }
+    guard Permissions.isAccessibilityTrusted else {
+      cache.stop()
+      return onNeedsAccess()
+    }
+    cache.start()
     options = .current
     guard let screen = targetScreen() else { return }
     let recency = list(scope, on: screen)
@@ -201,11 +203,13 @@ import SwiftUI
     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
     let candidates = NSWorkspace.shared.runningApplications.filter {
       $0.activationPolicy == .regular && !$0.isTerminated
-        && (scope == .all || $0.processIdentifier == front)
         && (slow[$0.processIdentifier] ?? 0) <= now
         && !options.excluded.contains($0.bundleIdentifier ?? "")
     }
-    let listing = lister.list(candidates, slowAfter: Self.slowRead)
+    cache.reconcile(candidates)
+    let selected = scope == .all ? candidates : candidates.filter { $0.processIdentifier == front }
+    let listing = lister.list(selected, slowAfter: Self.slowRead, cache: cache)
+    closable = listing.closable
     for pid in listing.slow { slow[pid] = now + Self.slowFor }
     let screens = NSScreen.screens.map { Self.serverRect($0.frame) }
     let target = Self.serverRect(screen.frame)
@@ -234,7 +238,7 @@ import SwiftUI
     }
     // 列空了不动上一次的（调用方响一声就走）
     if !entries.isEmpty { apps = found }
-    recency.refresh()
+    recency.refresh(screen: listing.visible)
     return Self.ordered(
       entries, used: recency.windows, zOrder: listing.zOrder, recent: recency.apps,
       tuckedLast: options.tucked == .last)
@@ -272,34 +276,26 @@ import SwiftUI
     model.images =
       model.showsThumbnails
       ? model.entries.reduce(into: [:]) { $0[$1.id] = shots.cached($1.id) } : [:]
-    model.closable = Set(
-      model.entries.filter { $0.window.state != .windowless && lister.canClose($0.window) }.map(
-        \.id))
+    model.closable = closable
     // 卡片按下标认：换一批就整个重建（上一次鼠标停过的那个下标不带着悬停的样子）
     model.generation += 1
     shownMouse = NSEvent.mouseLocation
     let panel = self.panel ?? makePanel()
     panel.setContentSize(plan.panel)
     watchKeys()
-    capture(screen: screen)
-    // 先等第一屏的缩略图（最多 waitForShots），到齐了或到点了再出面板：不然先出一排图标、再一张张换成截图。
-    // 「出现前等多久」再至少等那么久：这期间松开修饰键就直接切过去，面板不闪出来。
-    // ponytail: 等的这一下面板还没当 key，除了快捷键（Tab、⌥`）和修饰键，别的键落到前台 App（选 0.2 秒时按 ⌥Tab 马上按 W，
-    // 前台文稿里会打出一个字）；要严就先摆一块透明、当 key 的面板收键，再在到点时显出来
+    // 首帧用缓存或图标，缩略图到齐前也能选。只保留用户主动设置的延时。
     pending?.cancel()
-    let start = ContinuousClock.now
-    let earliest = start + .milliseconds(options.delay)
-    pending = Task { [weak self] in
-      let deadline = start + Self.waitForShots
-      while let self, !Task.isCancelled,
-        ContinuousClock.now < earliest
-          || (!self.waitingShots.isEmpty && ContinuousClock.now < deadline)
-      {
-        try? await Task.sleep(for: .milliseconds(10))
+    if options.delay > 0 {
+      let delay = options.delay
+      pending = Task { [weak self] in
+        try? await Task.sleep(for: .milliseconds(delay))
+        guard !Task.isCancelled else { return }
+        self?.reveal()
       }
-      guard let self, !Task.isCancelled else { return }
-      self.reveal()
+    } else {
+      reveal()
     }
+    if isOpen { capture(screen: screen) }
   }
 
   /// 排：按这一次的大小档位，最多占这块屏可见区的 widthShare 宽、heightShare 高
@@ -330,11 +326,11 @@ import SwiftUI
       height: size.height)
   }
 
-  /// 出面板（等完缩略图）
+  /// 出面板
   private func reveal() {
     pending = nil
     guard let panel else { return }
-    panel.present()
+    panel.present(instant: true)
     // 面板自己按鼠标所在屏摆；选了别的屏就挪过去（move 定的位置面板不会当成被别人改了再对回去）。还没上屏、同一帧里挪，不闪
     if let screen { panel.move(to: Self.centered(panel.frame.size, on: screen), animated: false) }
     selectionChanged()
@@ -343,7 +339,7 @@ import SwiftUI
     if !holding.isEmpty, !Self.isHolding(holding, NSEvent.modifierFlags) { commit() }
   }
 
-  /// 收起、不切：面板开着就收（onHide → hidden），还在等缩略图就直接收拾
+  /// 收起、不切：面板开着就收（onHide → hidden），还在等用户设置的延时就直接收拾
   private func shut() {
     if let pending {
       pending.cancel()
@@ -368,7 +364,6 @@ import SwiftUI
     monitors = []
     for task in capturing { task.cancel() }
     capturing = []
-    waitingShots = []
     holding = []
     shownMouse = nil
     members = [:]
@@ -387,7 +382,6 @@ import SwiftUI
   private func capture(screen: NSScreen) {
     for task in capturing { task.cancel() }
     capturing = []
-    waitingShots = []
     guard model.showsThumbnails else { return }
     let scale = screen.backingScaleFactor
     let shown = Array(zip(model.entries, model.plan.thumbs))
@@ -397,7 +391,6 @@ import SwiftUI
       (shown.indices.contains(first)
       ? [shown[first]] + shown.enumerated().filter { $0.offset != first }.map(\.element) : shown)
       .filter { $0.0.window.state != .windowless }
-    waitingShots = Set(order.map(\.0.id).filter { model.images[$0] == nil })
     let lanes = (0..<Self.captureLanes).map { lane in
       order.enumerated().filter { $0.offset % Self.captureLanes == lane }.map(\.element)
     }
@@ -408,7 +401,6 @@ import SwiftUI
           let box = CGSize(width: thumb.width * scale, height: thumb.height * scale)
           let image = await self.shots.shoot(entry.window, maxPixels: box)
           guard !Task.isCancelled else { return }
-          self.waitingShots.remove(entry.id)
           if let image, self.model.images[entry.id] !== image {
             self.model.images[entry.id] = image
           }

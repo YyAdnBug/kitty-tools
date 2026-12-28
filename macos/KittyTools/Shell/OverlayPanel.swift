@@ -373,12 +373,12 @@ final class OverlayPanel: NSPanel {
   /// keepsPlace：原地重新露出来（划词翻译并替换期间临时 orderOut 的固定浮窗），不重新摆
   func present(
     makingKey: Bool = true, anchor: NSPoint? = nil, atTop: Bool = false, below: NSRect? = nil,
-    keepsPlace: Bool = false
+    keepsPlace: Bool = false, instant: Bool = false
   ) {
     let appearing = !isVisible
     if appearing { Log.app.info("面板 \(logKind) 出现\(makingKey ? "" : "（不拿键盘）")") }
     // 淡出的替身 0.10 s 内还在：直接不透明盖住它
-    let fades = appearing && CACurrentMediaTime() - lastDismiss > 0.15
+    let fades = !instant && appearing && CACurrentMediaTime() - lastDismiss > 0.15
     if appearing {
       // 直接 orderOut 收起的（划词时浮窗是 key）没经过 hide / dismiss：这里补记用户拖过的位置
       saveFrameIfMoved()
