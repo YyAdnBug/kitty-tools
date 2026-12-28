@@ -8,7 +8,7 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
-## 待核验：R337 第三方壁纸拍不拍得到的自检（issue #121，2026-12-28，审查方在 Mac 上写，**没编译、没跑**）
+## R337 第三方壁纸拍不拍得到的自检（issue #121，2026-12-28，审查方在 Mac 上写；**同日在 Windows 上编过、跑过**，方案等用户定）
 
 - **反馈**：装了第三方壁纸软件（DozeWall，静态图）的 Win11 26H2 上，截桌面拍到的是系统原来的壁纸，Win + Shift + S 拍得对。0.5.0 报的，0.7.1 抓屏还是同一行。
 - **用户定的**：先只加自检，量完再定怎么改。**这一条没改截图的行为**，别顺手把 `CAPTUREBLT` 加上：公开资料对「开着桌面合成时，不带它拍不拍得到分层窗口」说法不一，新系统的桌面图标自己也是分层子窗口。
@@ -41,6 +41,31 @@
 - 色块没了以后壁纸上要是还留着印子（老系统可能），刷新一下桌面，并报回来。
 
 **报回来**：第 2 步的全部 `capture-probe` 行、第 3 步闪不闪、系统版本号。方案 A / B 由用户看了结果再定，**别接着改**。
+
+### Windows 上的核验结果（2026-12-28）
+
+- **结论**：`verdict` 三样都是 `srccopy`——在这台机器上，现在的抓法就拍得到模拟的第三方壁纸，照上面的表，根因不在抓屏函数，方案 A、B 目前都没有依据。
+  **没重现 issue #121**：这台是 25H2，没装 DozeWall；反馈的是 26H2 加 DozeWall，那边是不是也这样不知道。
+- **编译、单测**：Debug x64 一次编过，0 警告 0 错误，**代码一行没改**；单测 1878 条全过。Release 没编。
+- **机器**：Windows 11 专业版 25H2（26200.7840），一块 2560×1440 的屏，没装第三方壁纸软件（`foreign=0`）。
+- **第 2 步**（`wallpaper`，桌面从头到尾露着的那一轮）：
+
+  ```
+  capture-probe wallpaper os=26200 raised=True layer=True foreign=0 foreignLayered=0 screens=1
+  capture-probe wallpaper real screen=0 srccopy-vs-wgc=0.0% captureblt-vs-wgc=0.0% srccopy-vs-captureblt=0.0%
+  capture-probe wallpaper patches=4/4 swapchain=True
+  capture-probe wallpaper method=srccopy screen=0 size=2560x1440 failed=0 ms=34/42 control=yes static=yes dynamic=yes pin=yes
+  capture-probe wallpaper method=captureblt screen=0 size=2560x1440 failed=0 ms=36/42 control=yes static=yes dynamic=yes pin=yes
+  capture-probe wallpaper method=wgc screen=0 size=2560x1440 failed=0 ms=70/138 control=yes static=yes dynamic=yes pin=yes
+  capture-probe wallpaper verdict=static=srccopy dynamic=srccopy pin=srccopy
+  ```
+
+  另有两轮桌面没露着，最后一行是 `verdict=no-desktop`，不算数（前两行和上面一样）。色块没了以后壁纸上没留印子（用户看的）。
+- `wgc` 比 `srccopy` 中位多 36 ms、最慢一次 138 ms：真走方案 B 的话，按下截图键要多等这么多。
+- `pin=srccopy`：调淡的钉图进截图（PLAN-v50 R269 第 2 条在这台机器上的答案）。
+- **第 3 步**（`blink`，用户盯着看）：箭头、文字输入的指针各一轮，带 `CAPTUREBLT` 的 10 次和不带的 10 次**都没闪**。
+- **没测**：26H2、Win10、装着真的第三方壁纸软件的机器（第 4 步）、两块屏、普通截图照旧（手测 4193）。
+- **下一步**：最有用的是在 26H2 加 DozeWall 上跑一次 `wallpaper`，看 `real` 那行。
 
 ## 0.7.1 发布（2026-12-28，Claude 在 Windows 上；用户「发布 0.7.1」）
 
