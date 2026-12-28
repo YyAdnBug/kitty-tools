@@ -153,6 +153,29 @@ struct OverlayPanelTests {
     #expect(!panel.isVisible && !panel.isKeyWindow)
   }
 
+  /// 内容要的高度带小数（翻译浮窗最高到可见区的 85%：985 × 0.85 = 837.25）：窗口的帧只落在整点上、往外取成 838，
+  /// 不能当成「被别人改了」去对——那道保险一个高度只对一次，用在这上面以后真被改了就不管了（2026-12-27 自家日志里
+  /// 一周八次「面板的帧被改了」都是它）。屏外、全透明、不当 key
+  @Test func fractionalHeightIsNotADisplacement() {
+    let panel = OverlayPanel(
+      size: NSSize(width: 320, height: 100), autoHide: .clickOutside, isPinned: { false },
+      content: Color.clear)
+    panel.setFrameOrigin(NSPoint(x: -30000, y: -30000))
+    panel.alphaValue = 0
+    panel.orderFrontRegardless()
+    defer { panel.orderOut(nil) }
+    let top = panel.frame.maxY
+    panel.setContentHeight(150.25)
+    for _ in 0..<3 { RunLoop.main.run(mode: .default, before: .now) }
+    let settled = panel.frame
+    #expect(settled.height == 151 && settled.maxY == top, "往上取整、顶边不动：\(settled)")
+    var displaced = settled
+    displaced.size.height = 310
+    panel.setFrame(displaced, display: false)
+    for _ in 0..<3 { RunLoop.main.run(mode: .default, before: .now) }
+    #expect(panel.frame == settled, "真被改了照样对回去：\(panel.frame)")
+  }
+
   /// 卡片样式（bottomSpanning，#88 K2）：改高度时底边不动、往上长；内容贴底（长出来的那块在上面、卡不动）
   @Test func bottomSpanningGrowsUpward() throws {
     let panel = OverlayPanel(

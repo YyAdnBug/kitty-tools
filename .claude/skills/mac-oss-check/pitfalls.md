@@ -225,6 +225,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - sol #303 脚本没按第一行的解释器跑 → `ScriptRunner.run`
 - sol #230 小数显示一长串 → 最多 12 位有效数字，`Calculator.format`
 - sol #346 面板压住程序坞 → 按 `visibleFrame` 摆
+- ueli #515 窗口的帧被系统取整，和自己记的对不上，每打一个字挪 1 px → 要的高度先往上取整再记，`OverlayPanel.setContentHeight`（2026-12-27 自家日志：翻译浮窗 837.25 被当成「被别人改了」）
 - sol #350 一类 浏览器库被锁 → 连 `-wal` 一起克隆到临时目录再读，`Browsers.clone`
 - ueli #728 重建目录时整机卡 → 后台扫，先比修改时间，`AppCatalog.scanInBackground`
 - Wox #4560 / #4482 / #4667 文件搜索卡住输入 → Spotlight 查询在自己的串行队列上，`FileSearch.swift`

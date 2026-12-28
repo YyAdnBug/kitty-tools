@@ -902,6 +902,9 @@ final class OverlayPanel: NSPanel {
     if deferredUntilLaidOut({ [weak self] in self?.setContentHeight(height, animated: animated) }) {
       return
     }
+    // 窗口的帧只落在整点上（往外取）：先取整再记，不然 837.25 永远对不上窗口的 838，被当成「被别人改了」、把只有一次的
+    // 对回去用掉（见 repairFrame）。减去的那一点是浮点误差，不为它多出 1 pt
+    let height = (height - 0.001).rounded(.up)
     if requestedHeight != height { hasRepaired = false }
     requestedHeight = height
     guard !isDraggingHeight else { return }
