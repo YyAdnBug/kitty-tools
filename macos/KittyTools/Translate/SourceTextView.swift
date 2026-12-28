@@ -19,6 +19,8 @@ struct SourceTextView: NSViewRepresentable {
   /// true：Enter 提交、Shift+Enter / ⌘Enter 换行；false：Enter 换行（编辑正文）
   var submitsOnEnter = true
   var fontSize: CGFloat = 14
+  /// 等宽字（设置里写 JSON 的那个框）
+  var isMonospaced = false
   /// 文字离滚动区左右边的距离（NSTextView 的 textContainerInset.width，另有 lineFragmentPadding 5）：
   /// 外面框的左右内边距挪到这里，滚动条才贴框边
   var horizontalInset: CGFloat = 2
@@ -46,13 +48,20 @@ struct SourceTextView: NSViewRepresentable {
     textView.onUserEdit = onUserEdit
     textView.isRichText = false
     textView.allowsUndo = true
-    textView.font = .systemFont(ofSize: fontSize)
+    textView.font = font
     textView.drawsBackground = false
     textView.textContainerInset = NSSize(width: horizontalInset, height: 6)
     textView.isAutomaticQuoteSubstitutionEnabled = false
     textView.isAutomaticDashSubstitutionEnabled = false
     textView.isVerticallyResizable = true
     textView.autoresizingMask = [.width]
+    if isMonospaced {
+      // 写的是代码（附加请求参数的 JSON）：系统默认开着的改拼写、文本替换、联想会把字段名改掉
+      textView.isAutomaticSpellingCorrectionEnabled = false
+      textView.isAutomaticTextReplacementEnabled = false
+      textView.isAutomaticTextCompletionEnabled = false
+      textView.inlinePredictionType = .no
+    }
     textView.textContainer?.widthTracksTextView = true
     textView.delegate = context.coordinator
     context.coordinator.focusRequest = focusRequest ?? 0
@@ -63,6 +72,11 @@ struct SourceTextView: NSViewRepresentable {
     scroll.hasVerticalScroller = true
     scroll.documentView = textView
     return scroll
+  }
+
+  private var font: NSFont {
+    isMonospaced
+      ? .monospacedSystemFont(ofSize: fontSize, weight: .regular) : .systemFont(ofSize: fontSize)
   }
 
   func updateNSView(_ scroll: FocusScrollView, context: Context) {
@@ -82,7 +96,7 @@ struct SourceTextView: NSViewRepresentable {
       textView.string = text
     }
     coordinator.text = text
-    if textView.font?.pointSize != fontSize { textView.font = .systemFont(ofSize: fontSize) }
+    if textView.font?.pointSize != fontSize { textView.font = font }
     // 不露系统蓝：插入点强调色，选中文字底色强调色 0.28（普通 NSTextView 不是共用的字段编辑器；在这里设，
     // 设置里换了强调色也跟着变）
     textView.insertionPointColor = NSColor(Style.brand)

@@ -668,6 +668,8 @@ struct SettingsArchive: Codable, Equatable {
         var service = service
         service.explainsSentences = service.explainsSentences == true ? true : nil
         service.extraPrompt = TranslateService.cleanedExtraPrompt(service.extraPrompt)
+        // 附加请求参数只有自建 AI 服务有；写错的当没写
+        service.extraBody = service.kind == .ai ? ExtraBody.cleaned(service.extraBody) : nil
         return service
       }
     }
@@ -864,7 +866,7 @@ struct SettingsArchive: Codable, Equatable {
     return incoming + current.filter { !ids.contains($0.id) }
   }
 
-  /// 翻译服务照 merge 合并，只多一条（issue #35）：文件里那条没有附加要求（旧版本导出的文件）时，留着本机写的——
+  /// 翻译服务照 merge 合并，只多一条（issue #35）：文件里那条没有附加要求、附加请求参数（旧版本导出的文件）时，留着本机写的——
   /// 那是用户自己写的字，不能导一个旧文件就无声没了
   static func mergeServices(_ incoming: [TranslateService], into current: [TranslateService])
     -> [TranslateService]
@@ -873,6 +875,7 @@ struct SettingsArchive: Codable, Equatable {
     let incoming = incoming.map { service in
       var service = service
       if service.extraPrompt == nil { service.extraPrompt = local[service.id]?.extraPrompt }
+      if service.extraBody == nil { service.extraBody = local[service.id]?.extraBody }
       return service
     }
     return merge(incoming, into: current)

@@ -1072,6 +1072,25 @@ struct SnapshotProbeTests {
         TranslateServiceDetail(store: explainStore, id: explaining.id),
         size: NSSize(width: 590, height: 720), dark: dark,
         to: "\(out)/settings-translate-detail-explain\(suffix).png")
+      // 附加请求参数（2026-12-28）：AI 服务的整页（填了一份对的）；写错时框下的红字
+      var custom = TranslateService.newAI()
+      custom.name = "DeepSeek"
+      custom.model = "deepseek-chat"
+      custom.baseURL = "https://api.deepseek.com"
+      custom.extraBody = "{\n  \"temperature\": 0.3,\n  \"max_tokens\": 8000\n}"
+      try snapshot(
+        TranslateServiceDetail(store: TranslateServiceStore(services: [custom]), id: custom.id),
+        size: NSSize(width: 590, height: 1120), dark: dark,
+        to: "\(out)/settings-translate-detail-params\(suffix).png")
+      for (name, stored, draft) in [
+        ("empty", nil, ""), ("wrong", nil, "{\n  \"temperature\": \n}"),
+        ("wrong-kept", "{\"top_p\": 0.5}", "{\"top_p\": 0.5, \"model\": \"x\"}"),
+      ] as [(String, String?, String)] {
+        try snapshot(
+          Form { ExtraBodySection(stored: .constant(stored), draft: draft) }.formStyle(.grouped),
+          size: NSSize(width: 590, height: 270), dark: dark,
+          to: "\(out)/settings-translate-params-\(name)\(suffix).png")
+      }
       // 哔哩哔哩 Index（2026-11-27）：三段模型、没有密钥那一节
       let index = TranslateService.builtin(.bilibili)
       try snapshot(

@@ -333,8 +333,6 @@ struct AIServiceTests {
   /// 真的走一遍 chatStream（假网关 FakeGateway，不联网、不读钥匙串）：500「不认 none」→ 400「不认 max_tokens」→ 成功，
   /// 第二次翻译直接从记住的带法开始，只发一次；正文已经露出来以后流里再报错，不重发
   @Test func gatewayRetriesEndToEnd() async throws {
-    URLProtocol.registerClass(FakeGateway.self)
-    defer { URLProtocol.unregisterClass(FakeGateway.self) }
     let host = "g\(UUID().uuidString.prefix(8).lowercased()).kitty-gateway.test"
     let ok = #"data: {"choices":[{"delta":{"content":"你好"}}]}"# + "\n\ndata: [DONE]\n\n"
     FakeGateway.serve(
@@ -2455,7 +2453,11 @@ nonisolated final class FakeGateway: URLProtocol {
   static func serve(_ host: String, _ replies: [(Int, String)]?) {
     hosts.withLock { $0[host] = replies.map { ($0, []) } }
   }
+  /// 几条用例同时在用，登记一次、不注销（先跑完的注销了，别的就发去真网络了；它只认 .kitty-gateway.test）
+  private static let isRegistered = URLProtocol.registerClass(FakeGateway.self)
+
   static func bodies(_ host: String) -> [Data] { hosts.withLock { $0[host]?.bodies ?? [] } }
+    precondition(isRegistered)
 
   override class func canInit(with request: URLRequest) -> Bool {
     request.url?.host()?.hasSuffix(".kitty-gateway.test") == true

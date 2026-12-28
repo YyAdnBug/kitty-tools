@@ -645,6 +645,26 @@
         }
       }
     },
+    "%@改好之前不带附加参数。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Until it’s fixed, no extra parameters are sent."
+          }
+        }
+      }
+    },
+    "%@改好之前沿用上一次写对的。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Until it’s fixed, the last valid version is used."
+          }
+        }
+      }
+    },
     "%@没存上" : {
       "localizations" : {
         "en" : {
@@ -1102,6 +1122,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@，左右键选快捷动作，回车执行，Esc 关闭；现在是「%2$@」"
+          }
+        }
+      }
+    },
+    "%@，左右键选按钮，回车执行，Esc 关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Use the Left and Right Arrow keys to choose a button, Return to press it, Esc to close"
           }
         }
       }
@@ -3651,6 +3681,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kitty Tools doesn’t recognize the menu bar switches in this version of macOS yet"
+          }
+        }
+      }
+    },
+    "Kitty 只把你点的告诉「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitty only tells “%@” which button you click"
+          }
+        }
+      }
+    },
+    "Kitty 只把你点的告诉这个命令行程序" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitty only tells this command-line tool which button you click"
           }
         }
       }
@@ -9464,16 +9514,16 @@
     "search.launchpad.gaps" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "留空,空格,空位,自由摆放,自由排列,自定义排列,自定义位置,不自动排列,自动排列,拖放位置,拖动位置"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "empty,gaps,blank,free placement,arrange freely,custom position,auto arrange,drag anywhere"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "留空,空格,空位,自由摆放,自由排列,自定义排列,自定义位置,不自动排列,自动排列,拖放位置,拖动位置"
           }
         }
       }
@@ -9600,16 +9650,16 @@
     "search.launchpad.wheelDirection" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "鼠标,滚轮方向,滚轮反向,启动台滚轮方向,单独反向,反过来,上一页,下一页"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "mouse,wheel direction,scroll direction,reverse wheel,Launchpad scroll direction,separate,opposite,previous page,next page"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "鼠标,滚轮方向,滚轮反向,启动台滚轮方向,单独反向,反过来,上一页,下一页"
           }
         }
       }
@@ -11831,13 +11881,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Services,API Key,Zhipu,OpenAI,Anthropic,DeepL,Google,Baidu,Youdao,Microsoft,Bilibili,Index,Alibaba Cloud,Aliyun,Machine Translation,AccessKey,AI,Model,System Translation,local,offline,on-device,no internet,no network"
+            "value" : "Services,API Key,Zhipu,OpenAI,Anthropic,DeepL,Google,Baidu,Youdao,Microsoft,Bilibili,Index,Alibaba Cloud,Aliyun,Machine Translation,AccessKey,AI,Model,System Translation,local,offline,on-device,no internet,no network,Extra Parameters,Extra Request Parameters,Request Parameters,Custom Parameters,temperature,top_p,max_tokens,reasoning_effort,enable_thinking,extra body"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,哔哩哔哩,Index,阿里云,阿里翻译,机器翻译,AccessKey,AI,模型,系统翻译,本地翻译,离线翻译,本机,没网,断网,不联网"
+            "value" : "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,哔哩哔哩,Index,阿里云,阿里翻译,机器翻译,AccessKey,AI,模型,系统翻译,本地翻译,离线翻译,本机,没网,断网,不联网,附加参数,附加请求参数,请求参数,自定义参数,温度,temperature,top_p,max_tokens,reasoning_effort,enable_thinking,extra body"
           }
         }
       }
@@ -13376,6 +13426,16 @@
         }
       }
     },
+    "「%@」写了两遍。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” appears twice."
+          }
+        }
+      }
+    },
     "「%@」出错了" : {
       "localizations" : {
         "en" : {
@@ -13472,6 +13532,16 @@
         }
       }
     },
+    "「%@」在问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is asking you"
+          }
+        }
+      }
+    },
     "「%@」已经不在运行了" : {
       "localizations" : {
         "en" : {
@@ -13554,6 +13624,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” wants to show notices"
+          }
+        }
+      }
+    },
+    "「%@」想用按钮问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” wants to show buttons"
           }
         }
       }
@@ -13734,6 +13814,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” isn’t available right now"
+          }
+        }
+      }
+    },
+    "「%@」由程序填，不能写在这里。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is filled in by the app and can’t be set here."
           }
         }
       }
@@ -14074,6 +14164,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "An app"
+          }
+        }
+      }
+    },
+    "一个 JSON 对象，逐项加进请求里；和程序自己带的参数同名时用你写的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A JSON object. Each entry is added to the request and replaces the app’s own value of the same name"
           }
         }
       }
@@ -19979,6 +20079,16 @@
         }
       }
     },
+    "切不到那扇窗口所在的桌面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t switch to that window’s desktop"
+          }
+        }
+      }
+    },
     "切到 App" : {
       "localizations" : {
         "en" : {
@@ -25539,12 +25649,32 @@
         }
       }
     },
+    "命令行程序在问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A command-line tool is asking you"
+          }
+        }
+      }
+    },
     "命令行程序想显示提示" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Command-line tools want to show notices"
+          }
+        }
+      }
+    },
+    "命令行程序想用按钮问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command-line tools want to show buttons"
           }
         }
       }
@@ -26409,6 +26539,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Switch between All / Favorites"
+          }
+        }
+      }
+    },
+    "在 桌面与程序坞 › 调度中心 里打开「切换到某个应用程序时…」那一项再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on “When switching to an application…” in Desktop & Dock › Mission Control, then try again"
           }
         }
       }
@@ -28515,6 +28655,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Too long. A note can be up to 1 MB"
+          }
+        }
+      }
+    },
+    "太长了，最多 %lld 个字。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too long. The limit is %lld characters."
           }
         }
       }
@@ -32194,6 +32344,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copied name"
+          }
+        }
+      }
+    },
+    "已拷贝命令" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command copied"
           }
         }
       }
@@ -38813,16 +38973,6 @@
         }
       }
     },
-    "挂在刘海两边，要先添加「刘海岛」插件。同一个 id 再发就是更新；progress 写 0–1，不写只显示进行中；state 写 done、failed 换成一条提示，写 end 直接收掉" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stays on both sides of the notch; add the Notch plugin first. Send the same id again to update it. progress is 0–1; leave it out to just show it’s running. state=done or failed replaces it with a notice; end just removes it"
-          }
-        }
-      }
-    },
     "挂到屏幕顶上的绳子上，最多 8 张" : {
       "localizations" : {
         "en" : {
@@ -38839,6 +38989,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hang on Clothesline"
+          }
+        }
+      }
+    },
+    "挂在刘海两边，要先添加「刘海岛」插件。同一个 id 再发就是更新；progress 写 0–1，不写只显示进行中；state 写 done、failed 换成一条提示，写 end 直接收掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stays on both sides of the notch; add the Notch plugin first. Send the same id again to update it. progress is 0–1; leave it out to just show it’s running. state=done or failed replaces it with a notice; end just removes it"
           }
         }
       }
@@ -48679,6 +48839,16 @@
         }
       }
     },
+    "比如调温度、限制输出长度、开关思考，字段名照服务商的文档写。写了思考相关的参数，就不再自动关思考；写了 max_tokens，就不用程序的上限。model、messages、stream、system 由程序填，不能写。只加进请求的内容，不改请求头。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use it to set the temperature, limit the output length, or turn thinking on or off. Take the field names from your provider’s documentation. If you set a thinking parameter, the app no longer turns thinking off for you; if you set max_tokens, the app’s own limit isn’t used. The app fills in model, messages, stream and system, so you can’t set those. This only changes the request body, not the headers."
+          }
+        }
+      }
+    },
     "比如音乐、浏览器里放视频的那个；切走再出来。" : {
       "localizations" : {
         "en" : {
@@ -50292,6 +50462,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No note selected"
+          }
+        }
+      }
+    },
+    "没有选择" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No choice made"
           }
         }
       }
@@ -52310,6 +52490,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click a row: runs it"
+          }
+        }
+      }
+    },
+    "点了「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clicked “%@”"
           }
         }
       }
@@ -55215,6 +55405,16 @@
         }
       }
     },
+    "程序坞的自动切换桌面被终端命令关掉了，拷贝命令恢复它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Terminal command turned off the Dock’s automatic desktop switching. Copy the command to turn it back on"
+          }
+        }
+      }
+    },
     "程序坞预览" : {
       "localizations" : {
         "en" : {
@@ -55518,6 +55718,22 @@
         }
       }
     },
+    "第 %@ 行第 %@ 个字附近写错了，不是正确的 JSON。" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "第 %1$@ 行第 %2$@ 个字附近写错了，不是正确的 JSON。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not valid JSON: check line %1$@, near character %2$@."
+          }
+        }
+      }
+    },
     "第 %lld 页" : {
       "localizations" : {
         "en" : {
@@ -55614,6 +55830,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Second language"
+          }
+        }
+      }
+    },
+    "等你点一下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wait for a Click"
           }
         }
       }
@@ -57697,6 +57923,16 @@
         }
       }
     },
+    "翻译浮窗、划词翻译并替换、截图翻译和「测试连接」都带上，只留在这台 Mac、不跟着同步。内容明文存在设置和导出的文件里，别把密钥写在这里。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent with every translation and with Test Connection. Kept on this Mac and not synced. It’s stored as plain text in your settings and in exported files, so don’t put keys here."
+          }
+        }
+      }
+    },
     "翻译浮窗里的按键" : {
       "localizations" : {
         "en" : {
@@ -57877,6 +58113,16 @@
         }
       }
     },
+    "能带按钮问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can ask with buttons"
+          }
+        }
+      }
+    },
     "能搜 App、系统设置、文件、书签、网址、路径、算式（也能换算单位和进制）和系统命令（lock、quit、kill 这些）。" : {
       "localizations" : {
         "en" : {
@@ -57923,6 +58169,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scripts run as you and can use the Accessibility, Screen Recording, and Full Disk Access permissions Kitty Tools already has, so only add scripts you trust. A downloaded script is shown to you in full in the Launcher before its first run."
+          }
+        }
+      }
+    },
+    "脚本停在这里，等你在岛上点了再往下走；编号由你起，没点、关掉、到点都是空的。第一次会单独问你一次；开着专注模式、锁着屏幕时不弹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The script waits here until you click a button on the island. You choose the IDs; the result is empty if you don’t click, close it, or time runs out. The first time, you’re asked separately. It doesn’t appear during a Focus or while the screen is locked"
           }
         }
       }
@@ -59145,6 +59401,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Select “Translation Services” first"
+          }
+        }
+      }
+    },
+    "要写成花括号括起来的一个 JSON 对象。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This has to be one JSON object in curly braces."
           }
         }
       }
@@ -66369,6 +66635,16 @@
         }
       }
     },
+    "附加请求参数" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extra Request Parameters"
+          }
+        }
+      }
+    },
     "除了系统翻译（离线，macOS 26 起），原文都要联网发给所选的服务。拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。" : {
       "localizations" : {
         "en" : {
@@ -67658,166 +67934,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "等你点一下" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wait for a Click"
-          }
-        }
-      }
-    },
-    "脚本停在这里，等你在岛上点了再往下走；编号由你起，没点、关掉、到点都是空的。第一次会单独问你一次；开着专注模式、锁着屏幕时不弹" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The script waits here until you click a button on the island. You choose the IDs; the result is empty if you don’t click, close it, or time runs out. The first time, you’re asked separately. It doesn’t appear during a Focus or while the screen is locked"
-          }
-        }
-      }
-    },
-    "能带按钮问你" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Can ask with buttons"
-          }
-        }
-      }
-    },
-    "%@，左右键选按钮，回车执行，Esc 关闭" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@. Use the Left and Right Arrow keys to choose a button, Return to press it, Esc to close"
-          }
-        }
-      }
-    },
-    "Kitty 只把你点的告诉「%@」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kitty only tells “%@” which button you click"
-          }
-        }
-      }
-    },
-    "Kitty 只把你点的告诉这个命令行程序" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kitty only tells this command-line tool which button you click"
-          }
-        }
-      }
-    },
-    "「%@」在问你" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“%@” is asking you"
-          }
-        }
-      }
-    },
-    "命令行程序在问你" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A command-line tool is asking you"
-          }
-        }
-      }
-    },
-    "「%@」想用按钮问你" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“%@” wants to show buttons"
-          }
-        }
-      }
-    },
-    "命令行程序想用按钮问你" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Command-line tools want to show buttons"
-          }
-        }
-      }
-    },
-    "点了「%@」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clicked “%@”"
-          }
-        }
-      }
-    },
-    "没有选择" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No choice made"
-          }
-        }
-      }
-    },
-    "切不到那扇窗口所在的桌面" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Can’t switch to that window’s desktop"
-          }
-        }
-      }
-    },
-    "程序坞的自动切换桌面被终端命令关掉了，拷贝命令恢复它" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A Terminal command turned off the Dock’s automatic desktop switching. Copy the command to turn it back on"
-          }
-        }
-      }
-    },
-    "在 桌面与程序坞 › 调度中心 里打开「切换到某个应用程序时…」那一项再试" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn on “When switching to an application…” in Desktop & Dock › Mission Control, then try again"
-          }
-        }
-      }
-    },
-    "已拷贝命令" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Command copied"
           }
         }
       }

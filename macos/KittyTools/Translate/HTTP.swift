@@ -60,13 +60,17 @@ nonisolated enum HTTP {
     return URLSession(configuration: configuration)
   }()
 
-  static func request(_ url: URL, headers: [String: String], json: [String: Any]) -> URLRequest {
+  /// extra：用户写的附加请求参数，并进 json 最外层
+  static func request(
+    _ url: URL, headers: [String: String], json: [String: Any], extra: ExtraBody? = nil
+  ) -> URLRequest {
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
     request.timeoutInterval = isLocalNetwork(url) ? 180 : 30
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-    request.httpBody = try? JSONSerialization.data(withJSONObject: json)
+    request.httpBody =
+      extra?.merged(into: json) ?? (try? JSONSerialization.data(withJSONObject: json))
     return request
   }
 

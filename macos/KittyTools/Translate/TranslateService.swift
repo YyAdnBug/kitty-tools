@@ -91,6 +91,9 @@ nonisolated struct TranslateService: Codable, Identifiable, Hashable, Sendable {
   var explainsSentences: Bool?
   /// 附加要求（issue #35）：用户写的一段话，浮窗里接在内置提示词后面（翻译、单词、讲解都接），上限 maxExtraPrompt 个字
   var extraPrompt: String?
+  /// 附加请求参数（2026-12-28，只有自建 AI 服务用）：用户写的一段 JSON 对象，存写对了的原文（ExtraBody.cleaned），空着存 nil、不编码。
+  /// **不进同步**（多一个字段，旧版本的「翻译服务」整类会停，TranslateServiceSync）；导出、每日备份带着，键名和 Windows 一样、别改
+  var extraBody: String?
 
   /// 内置智谱的两档免费纯文本模型（体检 A17，查智谱开放文档 2026-09：GLM-4.7-Flash 是免费模型、纯文本、能关思考，
   /// 替代了 GLM-4.5-Flash）。以前的第二档是识图用的 glm-4.6v-flash，读到它（或别的不认识的）回落第一档
@@ -198,7 +201,8 @@ nonisolated struct TranslateService: Codable, Identifiable, Hashable, Sendable {
   /// 附加要求最多多少个字（设置页、导入的文件都截到它）
   static let maxExtraPrompt = 1000
 
-  /// 设置页写进去的附加要求：去掉 NUL、截到上限，空的存 nil（首尾空白不去：正在打的字后面那个空格不能被吃掉）
+  /// 设置页写进去的附加要求：去掉 NUL、截到上限，空的存 nil
+  /// （首尾空白不去：正在打的字后面那个空格不能被吃掉）
   static func storedExtraPrompt(_ text: String) -> String? {
     let text = String(text.replacing("\0", with: "").prefix(maxExtraPrompt))
     return text.isEmpty ? nil : text
@@ -281,17 +285,21 @@ nonisolated struct TranslateService: Codable, Identifiable, Hashable, Sendable {
   }
 
   /// 一次最多出多少 token 的译文（大模型才有；传统接口按字数限、整段一次给）：智谱 1024，AI 服务同它发的 max_tokens，
-  /// 没传 max_tokens 的（OpenAI 官方、Azure）由模型自己定、不切
+  /// 没传 max_tokens 的（OpenAI 官方、Azure）由模型自己定、不切；用户在附加请求参数里写了上限的照他写的
   var outputTokens: Int? {
     switch kind {
     case .zhipu: return Zhipu.maxTokens
     case .bilibili: return BiliIndex.maxTokens
     case .ai:
       let aiProtocol = aiProtocol ?? .openai
-      if aiProtocol == .anthropic { return 4096 }
-      return AIService.endpoint(baseURL ?? "", aiProtocol).flatMap {
-        AIService.maxTokens($0, aiProtocol)
-      }
+      let standard =
+        aiProtocol == .anthropic
+        ? 4096
+        : AIService.endpoint(baseURL ?? "", aiProtocol).flatMap {
+          AIService.maxTokens($0, aiProtocol)
+        }
+      guard let extra = try? ExtraBody.read(extraBody) else { return standard }
+      return extra.outputTokens(aiProtocol, standard: standard)
     default: return nil
     }
   }

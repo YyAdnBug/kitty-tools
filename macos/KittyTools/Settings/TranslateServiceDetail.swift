@@ -1,6 +1,6 @@
 // 设置 › 翻译 › 某个服务（N12 详情页，从服务列表推进来）：页头 40 pt 服务图标 + 名称 + 状态（在表单外面，和列表页的页头同一个位置），
 // 下面分组表单：启用、各服务自己的选项（智谱两档免费模型、哔哩哔哩 Index 三种规模和隐私说明；系统翻译的离线说明和「翻译语言」去系统设置下载；阿里云去控制台开通、建 AccessKey 和计费说明；自建 AI 实例的名称 / 协议 / 地址 / 模型）、钥匙串里的密钥、
-// 测试连接（成功时自动打开启用）；自建 AI 实例可以删除（连同密钥）。大模型服务另有「浮窗里的回答」一组：讲解外文句子、附加要求（issue #35）。改动即时生效（服务列表写 UserDefaults，密钥直接写钥匙串）。
+// 测试连接（成功时自动打开启用）；自建 AI 实例可以删除（连同密钥）。大模型服务另有「浮窗里的回答」一组：讲解外文句子、附加要求（issue #35）；自建 AI 实例另有一组「附加请求参数」（2026-12-28，ExtraBodySection）。改动即时生效（服务列表写 UserDefaults，密钥直接写钥匙串）。
 // AI 实例的模型（体检 B27）：地址（Anthropic 可空）和 Key 齐了（本机 / 局域网地址不要 Key）就在后台取一次服务端的
 // 模型列表，模型框打字时按已输入的字列出来（textInputSuggestions，macOS 15）；右边 ↻ 重新读取，取的时候转圈。
 // 从「+」新建的（厂商预设，D15）光标落在 API Key。
@@ -135,6 +135,7 @@ struct TranslateServiceDetail: View {
           SectionFootnote("只存在这台 Mac 的钥匙串里。")
         }
       }
+      if current.kind == .ai { ExtraBodySection(stored: service.extraBody).id(current.id) }
       Section {
         HStack(spacing: 8) {
           Button("测试连接", action: test).disabled(isBusy)
