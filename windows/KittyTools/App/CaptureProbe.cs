@@ -1,14 +1,15 @@
-// 自检档（Debug，或 Release 带 KITTY_PROBE_PROFILE）：`--capture-probe=cursor|icons|icons-crash`，只写日志（grep `capture-probe`），
+// 自检档（Debug，或 Release 带 KITTY_PROBE_PROFILE）：`--capture-probe=cursor|icons|icons-crash|wallpaper|blink`，只写日志（grep `capture-probe`），
 // 不存任何屏幕内容（冻结帧里是用户桌面上的东西）。
 // cursor：同一时刻带 / 不带指针各截一次，比出两帧不一样的像素框在哪、多大（应当只在指针那一小块）；
 // icons：藏起桌面图标前后、放手以后，图标列表窗口可见不可见，各截一次比出变了多少像素；
 // icons-crash：藏起来以后不放手直接结束进程（模拟闪退），下次启动看日志里有没有 desktop-icons.recovered。
 // 会让桌面图标消失约半秒。
+// wallpaper、blink：第三方壁纸拍不拍得到、三种抓法各花多久、指针闪不闪（issue #121），在 CaptureProbe.Wallpaper.cs。
 using KittyTools.Infrastructure;
 
 namespace KittyTools;
 
-internal static class CaptureProbe
+internal static partial class CaptureProbe
 {
     public const string ArgumentPrefix = "--capture-probe=";
 
@@ -66,6 +67,14 @@ internal static class CaptureProbe
                 Log.Info($"capture-probe icons-crash visible={DesktopIcons.FolderViewVisibleForProbe()}");
                 Environment.Exit(9);
                 return;
+
+            case "wallpaper":
+                await WallpaperAsync();
+                break;
+
+            case "blink":
+                await BlinkAsync();
+                break;
         }
 
         Environment.Exit(0);

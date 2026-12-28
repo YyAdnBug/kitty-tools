@@ -290,7 +290,10 @@ internal static unsafe partial class ScreenCapture
 
     private sealed record CursorShot(IntPtr Handle, int X, int Y, int HotX, int HotY);
 
-    private static byte[]? Capture(PixelBounds bounds, CursorShot? cursor = null)
+    /// <summary>自检（CaptureProbe wallpaper / blink，issue #121）：换一个光栅码截一块，别的和截图走的一样；不藏我们自己的窗口。</summary>
+    internal static byte[]? CaptureForProbe(PixelBounds bounds, uint rop) => Capture(bounds, null, rop);
+
+    private static byte[]? Capture(PixelBounds bounds, CursorShot? cursor = null, uint rop = SrcCopy)
     {
         if (bounds.Width <= 0 || bounds.Height <= 0)
         {
@@ -333,7 +336,7 @@ internal static unsafe partial class ScreenCapture
             }
 
             previous = SelectObject(memoryDc, bitmap);
-            if (!BitBlt(memoryDc, 0, 0, bounds.Width, bounds.Height, screenDc, bounds.Left, bounds.Top, 0x00CC0020))
+            if (!BitBlt(memoryDc, 0, 0, bounds.Width, bounds.Height, screenDc, bounds.Left, bounds.Top, rop))
             {
                 return null;
             }
@@ -386,6 +389,11 @@ internal static unsafe partial class ScreenCapture
         public int Right;
         public int Bottom;
     }
+
+    internal const uint SrcCopy = 0x00CC0020;
+
+    /// <summary>和 SrcCopy 或起来用：连分层窗口一起拍。截图现在没带，带不带等自检量完再定（issue #121）。</summary>
+    internal const uint CaptureBlt = 0x40000000;
 
     private const uint CursorShowing = 0x00000001;
     private const uint DiNormal = 0x0003;

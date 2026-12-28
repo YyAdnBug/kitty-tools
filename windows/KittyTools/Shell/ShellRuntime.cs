@@ -480,7 +480,7 @@ internal sealed class ShellRuntime
             DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => _ = LauncherProbe.RunAsync(script));
         }
 
-        // 自检档：截图带指针、隐藏桌面图标（CaptureProbe，只写日志）。
+        // 自检档：截图带指针、隐藏桌面图标、第三方壁纸拍不拍得到（CaptureProbe，只写日志）。
         var captureProbe = Environment.GetCommandLineArgs()
             .FirstOrDefault(arg => arg.StartsWith(CaptureProbe.ArgumentPrefix, StringComparison.OrdinalIgnoreCase));
         if (captureProbe is not null && Paths.IsTestProfile)
