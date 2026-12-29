@@ -1,6 +1,28 @@
 {
   "entries": [
     {
+      "version": "0.7.3",
+      "date": "2026-12-29",
+      "summary": "修好开着 HDR 的屏上，截图和录屏一片发白的问题：HDR 视频、游戏和带 HDR 图片的网页，现在截出来、录出来颜色都正常。",
+      "summaryEn": "Fixes washed-out screenshots and screen recordings on displays with HDR turned on: HDR video, games, and web pages with HDR images now come out with normal brightness and color.",
+      "items": [
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "开着 HDR 的屏上，截 HDR 视频、游戏和带 HDR 图片的网页不再发白，亮度和颜色恢复正常",
+          "textEn": "On displays with HDR turned on, screenshots of HDR video, games, and web pages with HDR images no longer come out washed out; brightness and color are back to normal"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "开着 HDR 的屏上录屏也不再发白。要在开录之前就打开 HDR；录到一半才打开的，那一段 HDR 画面还是会发白",
+          "textEn": "Screen recordings on displays with HDR turned on no longer come out washed out either. Turn HDR on before you start: if you switch it on partway through, HDR content in that recording still looks washed out"
+        }
+      ]
+    },
+    {
       "version": "0.7.2",
       "date": "2026-12-28",
       "summary": "翻译多了两样：「增量翻译」点亮后，再划词、复制或截图翻译，新的一段接在后面，只翻新加的；AI 翻译服务能填「附加请求参数」，比如 temperature。译文出得快时，结果卡也会一直跟到最后一行。",
