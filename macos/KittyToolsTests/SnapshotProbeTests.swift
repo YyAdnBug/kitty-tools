@@ -10007,9 +10007,18 @@ extension SnapshotProbeTests {
     }
     let task = running("正在部署", "第 3 步，共 5 步：上传静态文件", 0.62, app: "终端")
     let plain = running("Backup", nil, nil, app: nil)
+    let waiting = running("正在部署", nil, nil, app: "终端")
+    let counted = running("Backup", nil, 0.62, app: nil)
+    // 左耳（issue #125）：有图标有进度、有图标没进度、没图标有进度、都没有；没有刘海的主显示器上画出来的那种（24 高）
+    let drawn = Island.Geometry.notch(width: Island.drawnNotchWidth, height: 24)
     for (name, activity, geometry, opens, dark) in [
       ("external-activity-wings", task, notch, false, false),
+      ("external-activity-wings-icon", waiting, notch, false, false),
+      ("external-activity-wings-ring", counted, notch, false, false),
       ("external-activity-wings-plain", plain, notch, false, false),
+      ("external-activity-drawn", task, drawn, false, false),
+      ("external-activity-drawn-icon", waiting, drawn, false, false),
+      ("external-activity-drawn-ring", counted, drawn, false, false),
       ("external-activity-card", task, notch, true, false),
       ("external-activity-card-plain", plain, notch, true, false),
       ("external-activity-capsule-dark", task, .capsule(menuBar: 24), true, true),
@@ -10018,6 +10027,51 @@ extension SnapshotProbeTests {
       if opens { island.expand(activity.id) }
       try snapshot(
         IslandView(island: island), size: geometry.windowSize, dark: dark, to: "\(out)/\(name).png")
+    }
+    // 几种真的图标（亮的、近黑的、铺满画布不留白的方块）× 两种刘海高 × 没进度 / 0 / 刚过一半 / 满，1x、2x 各一张
+    let solid = NSImage(size: NSSize(width: 256, height: 256), flipped: false) { rect in
+      NSColor.systemTeal.setFill()
+      rect.fill()
+      return true
+    }
+    let icons =
+      ["System Settings", "Notes", "Utilities/Terminal", "Stocks"].map {
+        NSWorkspace.shared.icon(forFile: "/System/Applications/\($0).app")
+      } + [solid]
+    let marks = VStack(spacing: 0) {
+      ForEach([32, 24], id: \.self) { (height: CGFloat) in
+        ForEach(icons.indices, id: \.self) { index in
+          HStack(spacing: 0) {
+            ForEach([nil, 0, 0.62, 1], id: \.self) { (progress: Double?) in
+              IslandSourceMark(
+                icon: icons[index], progress: progress, tint: Style.brand, height: height
+              )
+              .frame(width: Island.wing, height: height)
+            }
+          }
+        }
+      }
+    }
+    .background(.black).environment(\.colorScheme, .dark)
+    // 不用 ImageRenderer：它挑的是图标的另一份（留白多一些），和屏上的不一样
+    let host = NSHostingView(rootView: marks)
+    host.frame = NSRect(origin: .zero, size: host.fittingSize)
+    // 放进一扇不排上来的窗口：不在窗口里时按 1x 取图
+    let window = NSWindow(
+      contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    for scale in [1, 2] where Self.wants("external-activity-marks") {
+      let bitmap = try #require(
+        NSBitmapImageRep(
+          bitmapDataPlanes: nil, pixelsWide: Int(host.bounds.width) * scale,
+          pixelsHigh: Int(host.bounds.height) * scale, bitsPerSample: 8, samplesPerPixel: 4,
+          hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+          bitsPerPixel: 0))
+      bitmap.size = host.bounds.size
+      host.cacheDisplay(in: host.bounds, to: bitmap)
+      try #require(bitmap.representation(using: .png, properties: [:]))
+        .write(to: URL(filePath: "\(out)/external-activity-marks@\(scale)x.png"))
     }
     let suite = TestDefaults.name("kitty-snapshot")
     let prefs = try #require(UserDefaults(suiteName: suite))

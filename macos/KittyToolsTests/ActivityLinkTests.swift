@@ -260,6 +260,39 @@ struct ActivityLinkTests {
     #expect(stage.titles.isEmpty)
   }
 
+  /// 岛上还没换上的更新（一秒合并一次）等着时收掉了：到点那一轮不再把它连同图标挂回来（issue #125）。
+  /// 一起等着的另一个来源那件挂上了 = 那一轮已经放过了
+  @MainActor @Test(arguments: ["end", "done", "removed", "revoked", "quit"])
+  func lateUpdatesStayDown(_ way: String) async throws {
+    let stage = try Stage()
+    try stage.send("id=1&title=A&progress=0.1", from: Self.kettu)
+    let shown = try #require(stage.island.activities.first)
+    #expect(shown.icon != nil && shown.mark == .icon(progress: 0.1))
+    try stage.send("id=1&title=A&progress=0.2", from: Self.kettu)
+    try stage.send("id=2&title=B")
+    #expect(stage.island.activities.map(\.mark) == [.icon(progress: 0.1)])
+    switch way {
+    case "end", "done": try stage.send("id=1&state=\(way)", from: Self.kettu)
+    case "removed": try #require(shown.actions.last).run()
+    case "revoked": stage.links.setAllowed(Self.kettu.key, false)
+    default: stage.links.senderQuit("/Applications/Kettu.app")
+    }
+    #expect(stage.titles.isEmpty)
+    try await stage.until { !$0.activities.isEmpty }
+    #expect(stage.titles == ["B"])
+    #expect(stage.island.activities.map(\.mark) == [.symbol])
+  }
+
+  /// 同一个来源每次更新给的是同一张图标：不重新取、不重新解码
+  @MainActor @Test func iconIsReused() async throws {
+    let stage = try Stage()
+    try stage.send("id=1&title=A&progress=0.1", from: Self.kettu)
+    let icon = try #require(stage.island.activities.first?.icon)
+    try stage.send("id=1&title=A", from: Self.kettu)
+    try await stage.until { $0.activities.first?.mark == .icon(progress: nil) }
+    #expect(stage.island.activities.first?.icon === icon)
+  }
+
   /// 卡片上的按钮：没带网址只有「移除」；移除之后更新不再挂上来，完成的提示照出
   @MainActor @Test func removing() async throws {
     let stage = try Stage()
