@@ -89,6 +89,34 @@ struct IslandActivityTests {
       TickerView.measure("15小时", font: IslandWings.font(for: "15小时")).size.width <= Island.wing)
   }
 
+  /// 左耳画什么（issue #125）：有图标的一直是图标、进度套在外面；没有图标的照旧是一圈进度或符号。读屏最后念来自谁
+  @Test func sourceIconMarks() {
+    var task = activity("部署", .external)
+    #expect(task.mark == .symbol)
+    for value in [0, 0.5, 1] {
+      task.trailing = .fraction(value)
+      task.icon = nil
+      #expect(task.mark == .ring(value))
+      task.icon = NSImage()
+      #expect(task.mark == .icon(progress: value))
+    }
+    task.trailing = .none
+    #expect(task.mark == .icon(progress: nil))
+    // 自家的不变
+    #expect(activity("压缩", .progress, trailing: .fraction(0.3)).mark == .ring(0.3))
+    #expect(activity("录屏", .record, trailing: .elapsed(since: .now)).mark == .symbol)
+    // 刘海 32–38 高：圈 24；画出来的刘海跟着菜单栏缩，上下至少各留 2
+    #expect([37.5, 32, 28, 24, 22].map(IslandSourceMark.diameter) == [24, 24, 24, 20, 18])
+
+    task.trailing = .fraction(0.5)
+    #expect(task.spoken(now: .now) == "部署，50%")
+    task.origin = Island.Origin(name: "Kettu", key: "k")
+    #expect(task.spoken(now: .now) == "部署，50%，来自「Kettu」")
+    task.origin = Island.Origin(name: nil, key: "cli")
+    task.trailing = .none
+    #expect(task.spoken(now: .now) == "部署，来自命令行")
+  }
+
   /// 刘海屏：有活动就露耳朵，全结束就收；同一个编号再来一次原地换、开始的时刻不变
   @Test func wingsFollowActivities() {
     let island = Island(showing: nil, geometry: notch)

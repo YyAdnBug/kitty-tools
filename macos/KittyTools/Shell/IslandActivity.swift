@@ -149,11 +149,36 @@ extension Island {
 
     /// 自己的颜色（日程：它所在日历的颜色）；nil = 跟语气走
     var color: NSColor?
-    /// 别的程序挂上来的（kind 是 .external 时有）：卡片前面画它的图标（nil = 命令行，画终端符号）、最下面一行写来自谁
+    /// 别的程序挂上来的（kind 是 .external 时有）：左耳、卡片前面画它的图标（nil = 命令行：左耳照旧画进度或符号，卡片画
+    /// 终端符号），卡片最下面一行写来自谁
     var origin: Origin?
     var icon: NSImage?
 
     var tint: Color { color.map { Color(nsColor: $0) } ?? IslandLeading.tint(tone) }
+
+    /// 左耳画什么（纯函数，单测锁住）。别的程序挂上来的画它的图标，说得出做到哪了外面再套一圈（issue #125）；
+    /// 没有图标的（自家的、命令行）有进度时一圈进度，不然是符号
+    enum Mark: Equatable {
+      case symbol
+      case ring(Double)
+      case icon(progress: Double?)
+    }
+
+    var mark: Mark {
+      var progress: Double?
+      if case .fraction(let value) = trailing { progress = value }
+      if icon != nil { return .icon(progress: progress) }
+      return progress.map { .ring($0) } ?? .symbol
+    }
+
+    /// 耳朵念给读屏听的：在做什么、读数；别的程序挂上来的最后说来自谁（图标看不见，卡片上也有这句）
+    func spoken(now: Date) -> String {
+      let from = origin.map {
+        $0.name.map { String(localized: "来自「\($0)」") } ?? String(localized: "来自命令行")
+      }
+      return [title, media == nil ? nil : detail, Self.reading(trailing, now: now), from]
+        .compactMap { $0 }.joined(separator: Island.comma)
+    }
 
     /// 展开成卡片时的样子（前导同提示：语气色圆底的符号）
     var content: Content {
@@ -237,12 +262,7 @@ struct IslandWings: View {
     }
     .frame(height: notchHeight)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(
-      [
-        activity.title, activity.media == nil ? nil : activity.detail,
-        Island.Activity.reading(activity.trailing, now: .now),
-      ].compactMap { $0 }.joined(separator: Island.comma)
-    )
+    .accessibilityLabel(activity.spoken(now: .now))
     .accessibilityActions {
       if let media = activity.media {
         Button(media.snapshot.isPlaying ? "暂停" : "播放") { media.send(.toggle) }
@@ -262,7 +282,7 @@ struct IslandWings: View {
       // 岛是深色（.colorScheme(.dark)）：要垫浅底的那两个表情按它垫（StatusEmoji.menuImage 看的是 AppKit 的外观，浅色模式下不垫）
       StatusPresetIcon(symbol: emoji, size: 15)
     } else {
-      IslandActivityMark(activity: activity, size: 12)
+      IslandActivityMark(activity: activity, size: 12, height: notchHeight)
     }
   }
 
@@ -355,14 +375,19 @@ extension Island.Activity.Trailing {
   }
 }
 
-/// 活动的记号（左耳、那一张里的一行）：有进度时一圈进度，不然是符号——带圆底的画成语气色圆底 + 白符号，裸符号染语气色
+/// 活动的记号（左耳）：别的程序的是它的图标（IslandSourceMark），有进度时一圈进度，不然是符号——带圆底的画成语气色圆底 +
+/// 白符号，裸符号染语气色
 struct IslandActivityMark: View {
   let activity: Island.Activity
   /// 符号字号；一圈进度的直径 = 字号 + 2
   let size: CGFloat
+  /// 刘海多高（图标外面那一圈按它定大小）
+  let height: CGFloat
 
   var body: some View {
-    if case .fraction(let value) = activity.trailing {
+    if case .icon(let progress) = activity.mark, let icon = activity.icon {
+      IslandSourceMark(icon: icon, progress: progress, tint: activity.tint, height: height)
+    } else if case .ring(let value) = activity.mark {
       IslandRing(fraction: value, tint: activity.tint).frame(width: size + 2, height: size + 2)
     } else if Island.hasPlate(activity.symbol) {
       Image(symbol: activity.symbol)
@@ -374,6 +399,42 @@ struct IslandActivityMark: View {
         .font(.system(size: size, weight: .semibold))
         .foregroundStyle(activity.tint)
     }
+  }
+}
+
+/// 别的程序挂上来的活动的左耳（issue #125）：它的图标，说得出做到哪了时外面套一圈进度。图标一直一样大、在正中，
+/// 进度从无到有、从有到无只是那一圈淡入淡出
+struct IslandSourceMark: View {
+  let icon: NSImage
+  let progress: Double?
+  let tint: Color
+  let height: CGFloat
+
+  /// 圈的外径：24，图标 16（系统专门有这个大小的一份，不用缩放；连着自带的留白，画出来 14，四个角离圈的内沿约 1.5）；
+  /// 画出来的刘海只有菜单栏那么高（24），上下各留 2，跟着缩成 20 / 14
+  nonisolated static func diameter(height: CGFloat) -> CGFloat {
+    min(24, (height - 4).rounded(.down))
+  }
+
+  var body: some View {
+    let diameter = Self.diameter(height: height)
+    let side = min(16, diameter - 6)
+    ZStack {
+      Image(nsImage: icon)
+        .resizable()
+        .interpolation(.high)
+        .frame(width: side, height: side)
+        // macOS 15 上有铺满画布、不留白的方图标：套着圈时四个角收进圈里，别压在圈上
+        .clipShape(Circle().inset(by: progress == nil ? -diameter : (side - diameter + 5) / 2))
+        // 近黑的图标（终端那类）在黑底上看不出轮廓：沿着图标的形状描一道淡淡的白边，亮的图标上看不出来
+        .shadow(color: .white.opacity(0.5), radius: 0.5)
+      if let progress {
+        IslandRing(fraction: progress, tint: tint, lineWidth: 2)
+          .frame(width: diameter - 2, height: diameter - 2)
+          .transition(.opacity)
+      }
+    }
+    .animation(Style.Curve.reduced, value: progress == nil)
   }
 }
 
@@ -402,17 +463,18 @@ struct IslandActivityReading: View {
   }
 }
 
-/// 一圈进度（长任务的左耳、那一张里的一行）：底 white 0.18、填活动的颜色，0.2 s 线性跟着走
+/// 一圈进度（长任务的左耳、别的程序的图标外面）：底 white 0.18、填活动的颜色，0.2 s 线性跟着走
 struct IslandRing: View {
   let fraction: Double
   let tint: Color
+  var lineWidth: CGFloat = 2.5
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     ZStack {
-      Circle().stroke(.white.opacity(0.18), lineWidth: 2.5)
+      Circle().stroke(.white.opacity(0.18), lineWidth: lineWidth)
       Circle().trim(from: 0, to: min(max(fraction, 0), 1))
-        .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+        .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
         .rotationEffect(.degrees(-90))
         .animation(reduceMotion ? nil : Style.Curve.progress, value: fraction)
     }
