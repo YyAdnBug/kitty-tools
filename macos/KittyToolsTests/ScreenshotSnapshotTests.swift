@@ -1712,6 +1712,90 @@ struct ScreenshotSnapshotTests {
     pin.mouseExited(with: exited)
   }
 
+  /// 右键「隐藏边框和阴影」（issue #126）：白底图、深底图、带阴影的窗口截图各有框 / 没框 / 没框但指针停在上面，垫在浅灰和
+  /// 白底上。系统阴影屏外拍不到：panel.hasShadow 是真的才按它的样子画一个（示意）
+  @Test(.enabled(if: directory != nil)) func renderPinFrame() async throws {
+    let out = try #require(Self.directory)
+    let suite = TestDefaults.name("kitty-shot-pins")
+    defer { TestDefaults.remove(suite) }
+    let board = PinBoard()
+    board.defaults = try #require(UserDefaults(suiteName: suite))
+    defer { board.closeAll() }
+    let desktop = try Self.desktop()
+    func window(_ rect: CGRect) throws -> CGImage { try #require(desktop.cropping(to: rect)) }
+    let light = try window(CGRect(x: 300, y: 300, width: 480, height: 280))
+    // 自带透明边和阴影的一张，同「窗口截图带阴影」出的图
+    let shaped = CGContext(
+      data: nil, width: 480, height: 280, bitsPerComponent: 8, bytesPerRow: 0,
+      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    shaped.setShadow(
+      offset: CGSize(width: 0, height: -10), blur: 24, color: CGColor(gray: 0, alpha: 0.45))
+    shaped.beginTransparencyLayer(auxiliaryInfo: nil)
+    shaped.addPath(
+      CGPath(
+        roundedRect: CGRect(x: 40, y: 44, width: 400, height: 200), cornerWidth: 20,
+        cornerHeight: 20, transform: nil))
+    shaped.clip()
+    shaped.draw(light, in: CGRect(x: 0, y: 0, width: 480, height: 280))
+    shaped.endTransparencyLayer()
+    let images = [
+      ("light", light, false),
+      ("dark", try window(CGRect(x: 1500, y: 60, width: 480, height: 280)), false),
+      ("window", try #require(shaped.makeImage()), true),
+    ]
+    for (name, image, isWindow) in images {
+      board.pin(
+        image, frame: CGRect(x: -20000, y: -20000, width: 240, height: 140), window: isWindow)
+      let panel = try #require(board.panels.last)
+      panel.finishPopIn()
+      panel.appearance = NSAppearance(named: .aqua)
+      let pin = try #require(panel.contentView)
+      for state in ["on", "off", "hover"] {
+        panel.hidesFrame = state != "on"
+        if state == "hover" {
+          pin.mouseEntered(
+            with: try #require(
+              NSEvent.enterExitEvent(
+                with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)))
+        }
+        // 描边、圆钮在 0.3 秒后的任务里出来：得让出主线程，嵌套跑事件循环等不到它
+        try await Task.sleep(for: .seconds(state == "hover" ? 0.8 : 0.2))
+        let canvas = CGRect(x: 0, y: 0, width: 640, height: 200)
+        let bitmap = try #require(
+          NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 1280, pixelsHigh: 400, bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0))
+        let context = try #require(NSGraphicsContext(bitmapImageRep: bitmap)).cgContext
+        context.scaleBy(x: 2, y: 2)
+        context.setFillColor(CGColor(gray: 0.86, alpha: 1))
+        context.fill(canvas)
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 320, y: 0, width: 320, height: 200))
+        for x in [40, 360] as [CGFloat] {
+          context.saveGState()
+          context.translateBy(x: x, y: 30)
+          if panel.hasShadow {
+            context.setShadow(
+              offset: CGSize(width: 0, height: -14), blur: 36, color: CGColor(gray: 0, alpha: 0.4))
+          }
+          context.beginTransparencyLayer(auxiliaryInfo: nil)
+          try #require(pin.layer).render(in: context)
+          context.endTransparencyLayer()
+          context.restoreGState()
+        }
+        try write(try #require(bitmap.cgImage), to: "\(out)/shot-pin-frame-\(name)-\(state).png")
+      }
+      pin.mouseExited(
+        with: try #require(
+          NSEvent.enterExitEvent(
+            with: .mouseExited, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+            context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)))
+    }
+  }
+
   // issue #4：剪贴板里的文字钉成卡片——一行、带缩进的几行代码、超过上限截掉的长段（浅 / 深色，2x）
   @Test(.enabled(if: directory != nil)) func renderPinText() throws {
     let out = try #require(Self.directory)

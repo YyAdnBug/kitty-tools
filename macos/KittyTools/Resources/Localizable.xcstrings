@@ -44667,6 +44667,16 @@
         }
       }
     },
+    "显示边框和阴影" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Border and Shadow"
+          }
+        }
+      }
+    },
     "显示方式" : {
       "localizations" : {
         "en" : {
@@ -66941,6 +66951,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hidden Apps"
+          }
+        }
+      }
+    },
+    "隐藏边框和阴影" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Border and Shadow"
           }
         }
       }

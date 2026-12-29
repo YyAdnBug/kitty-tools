@@ -128,6 +128,11 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - macshot #477：划词软件拖完就替用户发 ⌘C，截图自己拷贝收起 → `NSEvent.isStrayCopy`（按来源进程和离松手多久分，手快的人不受影响）
 - 触控板「轻点两下拖移」拖不动选区、钉图一拖就关 → 双击等松手、没拖开才算（`Drag.doublePress`、`PinView.mouseUp`、`ScrollCanvas.doubleClick`）
 
+**2026-12-29 钉图去边框（#126）对过的**
+
+- CleanShot X 4.7（更新日志：关了钉图阴影，藏起再露出后又回来）→ 阴影只在 `PinPanel.hidesFrame` 一处开关，`PinCloseTests.hidingTheFrame` 查藏起再露出、关闭后撤销
+- 去掉边框以后白底图钉在白底窗口上找不到边：指针停在上面时描一圈中灰（`separatorColor` 深色外观下是白的，没有阴影衬着看不见）
+
 ## `recording`
 
 还没修的：排查报告 `recording.md`、`dictation.md` 的 A、B 节。已经挡住的：

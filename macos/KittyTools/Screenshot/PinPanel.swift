@@ -5,8 +5,10 @@
 // 松手系统的窗口平铺会把钉图撑满，带阴影的窗口截图的边也不在窗口的边上。
 // 按键和截图出图一致（体检 C9 D17）：⌘C 拷贝、O 识字并拷贝、⌘S 存储到快速保存的文件夹、⇧⌘S 另存为…、⌘+ / ⌘- 放大 / 缩小（以钉图中心）、
 // ⌘0 原始大小、⌘W 关闭；右键菜单：拷贝 / 识字并拷贝 / 翻译 / 存储到「桌面」/ 另存为… / 共享…（产品体检 C5）｜ 透明度 / 放大 / 缩小 /
-// 原始大小 ｜ 关闭，
+// 原始大小 / 隐藏边框和阴影 ｜ 关闭，
 // VoiceOver 的自定义动作同一份（B45）。
+// 右键「隐藏边框和阴影」（2026-12-29，issue #126）：只留图本身，管所有钉图、之后新钉的也照这样（Prefs.pinHidesFrame）；指针停在上面时
+// 描一圈细边（白底图钉在白底窗口上才找得到边）。
 // 透明度是 10–100% 的滑块（2026-10-03 用户要求，原来点一下换一档；对标 CleanShot 的钉图）：悬停圆钮点开、右键「透明度 ▸」里是同一行，
 // 拖动实时生效。滑块放在菜单里：菜单是自己的窗口，钉图整个窗口按透明度变淡，滑块放进钉图里会跟着一起淡。
 // 长截图时和选区相交的钉图让开（B40：不接鼠标、淡到 0.3，滚轮和自动滚动落到下面的窗口）。
@@ -35,6 +37,8 @@ import VisionKit
   /// 触控板捏合（Kitty 不在前台时系统的捏合到不了钉图，PinPinch 文件头）：指针停在哪张钉图上就跟哪张
   @ObservationIgnored let pinch = PinPinch()
   private(set) var isHidden = false
+  /// 边框和阴影藏没藏记在哪（Prefs.pinHidesFrame）；单测换成临时的
+  @ObservationIgnored var defaults = UserDefaults.standard
   /// 拷贝 / 快速保存 / 另存为 / 识字并拷贝 / 翻译（动作、图、像素 / 点；.pin 不会来），由 AppDelegate 接到截图的输出上
   @ObservationIgnored var output: @MainActor (RegionSelector.Action, CGImage, CGFloat) -> Void = {
     _, _, _ in
@@ -60,6 +64,7 @@ import VisionKit
     guard Feature.screenshot.isOn else { return }
     if isHidden { toggleHidden() }
     let panel = PinPanel(image: image, frame: frame, board: self, window: window)
+    panel.hidesFrame = defaults.bool(forKey: Prefs.pinHidesFrame)
     panels.append(panel)
     panel.popIn()
     Log.screenshot.info("钉图 \(image.width)×\(image.height) px · 共 \(panels.count) 张")
@@ -111,7 +116,17 @@ import VisionKit
     if isHidden { toggleHidden() }
     Log.screenshot.info("放回关掉的钉图（\(closed.panels.count) 张）")
     panels += closed.panels
-    for panel in closed.panels { panel.reappear() }
+    for panel in closed.panels {
+      panel.hidesFrame = defaults.bool(forKey: Prefs.pinHidesFrame)  // 关着的时候可能换过
+      panel.reappear()
+    }
+  }
+
+  /// 右键「隐藏 / 显示边框和阴影」：记下来，开着的钉图一起变
+  fileprivate func setHidesFrame(_ hides: Bool) {
+    defaults.set(hides, forKey: Prefs.pinHidesFrame)
+    Log.screenshot.info(hides ? "钉图的边框和阴影藏起" : "钉图的边框和阴影露出")
+    for panel in panels { panel.hidesFrame = hides }
   }
 
   /// 没有钉图时不动（快捷键随时按得到；翻成「藏着」的话菜单里就写错了）
@@ -404,6 +419,16 @@ final class PinPanel: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
 
+  /// 藏起圆角、描边和系统阴影，只留图本身。带阴影的窗口截图本来就都没有。
+  /// ponytail: 钉上、放回、右键切换时才设；导入、同步换了这个偏好，开着的钉图不跟着变，下一张起才照新的
+  var hidesFrame = false {
+    didSet {
+      guard hidesFrame != oldValue, let view = contentView as? PinView, !view.shaped else { return }
+      hasShadow = !hidesFrame
+      view.needsDisplay = true
+    }
+  }
+
   /// 用户选的透明度（0.1–1，透明度滑块）：长截图让开时窗口临时淡到 0.3，结束后回到它
   var opacity: CGFloat = 1 {
     didSet { if !isSuspended { alphaValue = opacity } }
@@ -559,7 +584,7 @@ final class PinPanel: NSPanel {
 private final class PinView: NSView {
   let image: CGImage
   /// 带阴影的窗口截图（N1，PinBoard.pin 的 window）：不裁圆角、不描边，圆钮放进窗口里
-  private let shaped: Bool
+  let shaped: Bool
   /// 钉上时的大小（点）：缩放的基准
   private let originalSize: CGSize
   /// 截图圆角（设置 › 截图，钉上时读；点）：截出来的图四角已经裁成透明，钉图的圆角不能比它小（不然透明的角露在描边里），
@@ -673,6 +698,7 @@ private final class PinView: NSView {
       try? await Task.sleep(for: .seconds(0.3))
       guard let self, self.hovering else { return }
       self.startText()
+      self.needsDisplay = true  // 藏了边框的描上边（updateLayer）
       // 钉图太小时不放按钮（会盖住图）
       guard self.bounds.width >= 64, self.bounds.height >= 34 else { return }
       self.controls.isHidden = false
@@ -690,6 +716,7 @@ private final class PinView: NSView {
       return
     }
     hovering = false
+    needsDisplay = true
     if pull == nil { showResizeCursor(nil) }
     board?.pinch.leave(self)
     fade(controls, in: false)
@@ -703,6 +730,7 @@ private final class PinView: NSView {
   /// 当成鼠标离开了：窗口收走时系统不一定报离开（按快捷键时指针可能正停在上面），不退订的话触控板捏合还在缩放一张看不见的钉图
   func endHover() {
     hovering = false
+    needsDisplay = true
     showResizeCursor(nil)
     board?.pinch.leave(self)
     controls.alphaValue = 0
@@ -731,18 +759,21 @@ private final class PinView: NSView {
     layer?.contents = image
     // 自带形状的图（带阴影的窗口截图）不裁圆角、不描边：四周是透明的阴影，套上框反而多一圈线
     let zoom = originalSize.width > 0 ? bounds.width / originalSize.width : 1
-    layer?.cornerRadius = shaped ? 0 : max(Style.Radius.card, shotRadius * zoom)
+    // 藏了边框的：一点不裁（图里自己裁掉的角照旧是透明的）、不描边；指针停在上面时描上边——白底图钉在白底窗口上，不然找不到它的边
+    layer?.cornerRadius = shaped || hidesFrame ? 0 : max(Style.Radius.card, shotRadius * zoom)
     // 图里裁的是圆弧角：同样的半径下连续曲率的角在对角线上更贴角，会露出一丝透明
     layer?.cornerCurve = shotRadius > 0 ? .circular : .continuous
     layer?.masksToBounds = !shaped
-    layer?.borderWidth = shaped ? 0 : Style.HUD.strokeWidth
-    layer?.borderColor = NSColor.separatorColor.cgColor
+    layer?.borderWidth = shaped || (hidesFrame && !hovering) ? 0 : Style.HUD.strokeWidth
+    // 没有阴影衬着，分隔线那点淡色看不见（深色外观下是白的，描在白底图上等于没有）：用中灰，白底黑底都看得出
+    layer?.borderColor = (hidesFrame ? NSColor.systemGray : .separatorColor).cgColor
   }
 
   override var acceptsFirstResponder: Bool { true }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
   private var panel: PinPanel? { window as? PinPanel }
+  private var hidesFrame: Bool { panel?.hidesFrame == true }
   private var scale: CGFloat { CGFloat(image.width) / originalSize.width }
 
   override func mouseDown(with event: NSEvent) {
@@ -1054,7 +1085,7 @@ private final class PinView: NSView {
 
   /// 选中了字时的拷贝 / 翻译「…」/ 用 X 搜索 / 查询「…」/ 全选文字 ｜ 拷贝 / 识字并拷贝 / 翻译 / 存储到「桌面」/ 另存为… / 共享… /
   /// 上传并拷贝链接 ｜
-  /// 放大 / 缩小 / 原始大小 ｜ 关闭（体检 B41 C9 D17：截图家族同名同键）。选中了字时 ⌘C 拷贝字，拷贝整张图改叫「拷贝图像」、不带键
+  /// 放大 / 缩小 / 原始大小 / 隐藏边框和阴影 ｜ 关闭（体检 B41 C9 D17：截图家族同名同键）。选中了字时 ⌘C 拷贝字，拷贝整张图改叫「拷贝图像」、不带键
   private var commands: [Command] {
     let text = selectedText ?? ""
     let selected = !text.isEmpty
@@ -1112,6 +1143,10 @@ private final class PinView: NSView {
       Command(
         title: String(localized: "原始大小"), key: "0", keyCode: kVK_ANSI_0, modifiers: .command,
         action: #selector(actualSize), group: 2),
+      Command(
+        title: hidesFrame ? String(localized: "显示边框和阴影") : String(localized: "隐藏边框和阴影"),
+        key: "", keyCode: nil, modifiers: [], action: #selector(toggleFrame), group: 2,
+        available: !shaped),
       Command(
         title: String(localized: "关闭"), key: "w", keyCode: kVK_ANSI_W, modifiers: .command,
         action: #selector(close), group: 3),
@@ -1280,6 +1315,8 @@ private final class PinView: NSView {
     textLayer?.setContentsRectNeedsUpdate()
     showZoom(1)
   }
+
+  @objc private func toggleFrame() { board?.setHidesFrame(!hidesFrame) }
 
   @objc private func close() {
     if let panel { board?.close(panel) }

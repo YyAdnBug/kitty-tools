@@ -278,6 +278,9 @@ enum Prefs {
   /// 钉图上的字可以直接选（2026-11-17 拍板 C2，默认开）：鼠标第一次停到钉图上时用系统的实况文本认出图里的字，字上拖动选字、
   /// ⌘C 拷贝；空白处照旧拖着挪，按住 ⌥ 在哪都能挪。关掉 = 原来的样子（任意处拖动都是挪）
   nonisolated static let pinSelectsText = "pinSelectsText"
+  /// 钉图藏起边框和阴影（2026-12-29，issue #126，默认关）：不圆角、不描边、没有系统阴影，只剩图本身。钉图右键菜单里切换，
+  /// 管所有钉图；设置里没有这一行
+  static let pinHidesFrame = "pinHidesFrame"
   /// 截图工具栏上的「识字」（O）是拷贝全部文字（默认）还是在图上选字（2026-12-16 拍板，用户要的「在截图上直接选想拷贝的字」）：
   /// 在图上选字 = 遮罩里用系统的实况文本认字、把字标出来，拖动选、⌘C / ↩ 拷贝选中的（SelectionView+PickText）。
   /// 设置 › 截图「识字」和工具栏上识字按钮旁的 ▾ 读写它；长图标注、⌥O 不跟它（照旧拷全部）
@@ -1145,6 +1148,7 @@ enum Prefs {
       screenshotKeepsColors: false,
       screenshotShowsHint: true,
       pinSelectsText: true,
+      pinHidesFrame: false,
       screenshotPicksText: false,
       screenshotLoupe: Loupe.full.rawValue,
       screenshotFindsElements: false,
