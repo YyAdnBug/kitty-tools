@@ -316,4 +316,39 @@ struct KeepAwakeTests {
     keepAwake.begin(until: nil, label: "无限期")
     #expect(keepAwake.sessionEnd != nil && keepAwake.paused == nil && keepAwake.isActive)
   }
+
+  /// 用户反馈（2026-12-29，0.12.0，插着电合盖）：「屏幕也不熄」、手动开着一段时锁屏。没碰过「锁屏后停」（nil）和关着的照旧
+  /// 醒着，解锁后也在；自己打开的（true）才停、解锁不回来。电量那一半在这里关掉，免得照本机此刻的电量走
+  @Test(arguments: [nil, false, true]) @MainActor func lockWhileSessionRuns(stopOnLock: Bool?)
+    throws
+  {
+    #expect(Prefs.defaults[Prefs.keepAwakeStopOnLock] as? Bool == false)
+    let suite = TestDefaults.name("keep-awake-lock")
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(suite) }
+    if let stopOnLock { defaults.set(stopOnLock, forKey: Prefs.keepAwakeStopOnLock) }
+    defaults.set(false, forKey: Prefs.keepAwakeStopOnLowBattery)
+    let keepAwake = KeepAwake(defaults: defaults)
+    keepAwake.start()
+    defer { keepAwake.stop() }
+    keepAwake.begin(until: nil, label: "无限期")
+    #expect(keepAwake.isActive && keepAwake.keepsDisplayOn)
+    let stays = stopOnLock != true
+    keepAwake.evaluate(announcing: true, lockedNow: true)
+    #expect(keepAwake.isActive == stays)
+    keepAwake.evaluate(announcing: true, lockedNow: false)
+    #expect(keepAwake.isActive == stays && (keepAwake.sessionEnd != nil) == stays)
+  }
+
+  /// 同一个反馈：接着电源时，低电量模式、电量低都不停，只有锁屏会
+  @Test func pluggedInOnlyLockPauses() {
+    func pause(locked: Bool, stopOnLock: Bool = true) -> KeepAwake.Pause? {
+      KeepAwake.pause(
+        locked: locked, lowPowerMode: true, power: (true, 5), displayOn: true,
+        stopOnLock: stopOnLock, stopOnBattery: true, threshold: 50, pausedForBattery: true)
+    }
+    #expect(pause(locked: false) == nil)
+    #expect(pause(locked: true) == .locked)
+    #expect(pause(locked: true, stopOnLock: false) == nil)
+  }
 }

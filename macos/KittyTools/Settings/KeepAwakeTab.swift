@@ -4,7 +4,7 @@
 // 「定时」——按时段自动保持唤醒（默认关）：哪几天、从几点到几点（或全天），跟着这台 Mac 不同步；
 // 「这些 App 开着时」——一张 App 名单（第七轮体检 N7，同平滑滚动「在这些 App 里停用」的样子：AppListRow、「＋ −」、⌫ 删除），
 //   任何一个开着就保持唤醒，跟着这台 Mac 不同步；
-// 「自动停」——锁屏后停（只在「屏幕也不熄」那一档起作用）、电量低时停（阈值几档）（2026-12-17 全局优化 C1，都默认开；
+// 「自动停」——锁屏后停（默认关，2026-12-29；只在「屏幕也不熄」那一档起作用）、电量低时停（默认开，阈值几档）（2026-12-17 全局优化 C1；
 //   合上盖子系统照样睡写在组标题的 ⓘ 里）；
 // 最后「关于这个插件」：后台、同步，和「移除」（关掉开关，设置留着；移除后这一页就看不到了，SettingsRoot 带回插件页）。
 
@@ -16,7 +16,7 @@ struct KeepAwakeTab: View {
   private let fixedApps: [String]?
   @AppStorage(Prefs.keepAwakeDisplay) private var display = true
   @AppStorage(Prefs.keepAwakeSchedule) private var scheduleText = ""
-  @AppStorage(Prefs.keepAwakeStopOnLock) private var stopOnLock = true
+  @AppStorage(Prefs.keepAwakeStopOnLock) private var stopOnLock = false
   @AppStorage(Prefs.keepAwakeStopOnLowBattery) private var stopOnBattery = true
   @AppStorage(Prefs.keepAwakeBatteryThreshold) private var threshold = 20
   /// 「开始」用哪一档（KeepAwakePlan.presets 的下标；默认 1 小时）
