@@ -1,7 +1,7 @@
 # windows/STATUS.md：现状
 
-最后更新：2026-12-29（0.7.2 已发布；之后并进了 HDR 屏截图的修复，没发）。
-**HDR 屏截图过曝已修，还没发布（2026-12-29）**：`claude/hdr-screenshot` 并进 `windows`，真开 HDR 核过（色块、真浏览器、长截图、窗口截图带阴影）。交接、更新日志草稿、没测的在 REVIEW R345–R347。
+最后更新：2026-12-29（0.7.2 已发布；之后并进了 HDR 屏截图、录屏的修复，没发）。
+**HDR 屏截图、录屏过曝都修了，还没发布（2026-12-29）**：真开 HDR 核过（色块、真浏览器、长截图、窗口截图带阴影、录选区 / 窗口 / 满屏）。交接、更新日志草稿、没测的在 REVIEW R345–R348。
 **0.7.2 已发布（2026-12-28）**：https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.7.2 （tag 在 `7d38ec68`，不标 latest；App 内更新的清单已换成 0.7.2；**GitCode 镜像待在 Mac 上搬**，那边停在 0.7.0）。内容是 PLAN-v60。发布记录在 REVIEW「0.7.2 发布」。
 **PLAN-v60 做完（2026-12-28，进 0.7.2）**：翻译浮窗的「增量翻译」（新文字接在后面、只翻新加的）和 AI 服务的「附加请求参数」（自己写一段 JSON 并进请求）。编过、单测 1890 条全过、对着本机假服务自检过；
 真服务商、真键盘鼠标没走（`HANDTEST.md` 4191–4214）。交接在 `REVIEW.md`「PLAN-v60」。
@@ -120,7 +120,8 @@ AOT x64 / ARM64 零 trim / AOT 警告；两个架构的包里 4 个 PRI 齐全�
    不除「SDR 内容亮度」直接截断，一片过曝。开着 HDR 的屏改走 `HdrCapture`（WGC 浮点帧 + Core `HdrToneMap` 按 SDR 白换算），冻结帧、截上次区域、
    长截图、窗口截图带阴影都走它。2026-12-29 并进 `windows`，真开 HDR 核过（REVIEW R345）；
    HDR 视频 / 游戏、两块屏、Windows 10、几档亮度没测（HANDTEST 4218–4227）；
-   录屏（WGC 8 位 / GDI）碰到 HDR 内容同样会过曝，还没跟着换算（R347）。
+   录屏同一天也修了：WGC 收浮点帧、GPU 上换算（`HdrFrameConverter`），GDI 退路读 `HdrCapture`（R347，HANDTEST 4228–4233）；
+   录到一半才开 HDR、窗口从普通屏拖到 HDR 屏时 HDR 内容照旧过曝。
 
 ## 5. PLAN-v6 进度
 

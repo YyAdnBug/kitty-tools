@@ -1,4 +1,4 @@
-// 自检档（Debug，或 Release 带 KITTY_PROBE_PROFILE）：`--capture-probe=cursor|icons|icons-crash|hdr|hdr-content|hdr-at:x,y;…|wallpaper|blink`，只写日志（grep `capture-probe`），
+// 自检档（Debug，或 Release 带 KITTY_PROBE_PROFILE）：`--capture-probe=cursor|icons|icons-crash|hdr|hdr-content|hdr-record|hdr-record-switch|hdr-at:x,y;…|wallpaper|blink`，只写日志（grep `capture-probe`），
 // 不存任何屏幕内容（冻结帧里是用户桌面上的东西）。
 // cursor：同一时刻带 / 不带指针各截一次，比出两帧不一样的像素框在哪、多大（应当只在指针那一小块）；
 // icons：藏起桌面图标前后、放手以后，图标列表窗口可见不可见，各截一次比出变了多少像素；
@@ -14,6 +14,7 @@
 // 和抗锯齿的边上——WGC 的浮点帧按线性光混色，SDR 屏的 8 位合成按 gamma 混（真开着 HDR 时屏幕本身就是线性混的，浮点帧才是对的）。
 // 2026-12-08 真开 HDR（SDR 白 3.5 倍）：hdr 里普通窗口 BitBlt / WGC 8 位 / HdrCapture 三家平均亮度一样；hdr-content 里 BitBlt 和
 // WGC 8 位把中灰 128 截成 225、暗橙截成浅黄、亮色全成白，HdrCapture 和窗口截图带阴影六块全对。
+// hdr-record、hdr-record-switch：HDR 屏上的录屏（GPU 换算）、录到一半开关 HDR，见 HdrRecordProbe.cs。
 // 会让桌面图标消失约半秒。
 // wallpaper、blink：第三方壁纸拍不拍得到、三种抓法各花多久、指针闪不闪（issue #121），在 CaptureProbe.Wallpaper.cs。
 using KittyTools.Infrastructure;
@@ -164,45 +165,9 @@ internal static partial class CaptureProbe
             {
                 var area = new PixelBounds(40, 40, 40 + 720, 40 + 160);
                 var white = HdrCapture.WhiteScaleAt(area.Left + 10, area.Top + 10) ?? 1f;
-                var colors = new[]
-                {
-                    new System.Numerics.Vector3(Core.HdrToneMap.Decode(128)),
-                    new System.Numerics.Vector3(1f),
-                    new System.Numerics.Vector3(2f),
-                    new System.Numerics.Vector3(4f, 2f, 0.5f),
-                    new System.Numerics.Vector3(0.5f, 1.5f, 4f),
-                    new System.Numerics.Vector3(0.9f, 0.3f, 0.1f),
-                };
-                var panel = new Microsoft.Graphics.Canvas.UI.Xaml.CanvasSwapChainPanel();
-                var window = new Microsoft.UI.Xaml.Window { Title = Paths.ProductName + " HDR patches", Content = panel };
-                if (window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
-                {
-                    presenter.SetBorderAndTitleBar(false, false);
-                    presenter.IsAlwaysOnTop = true;
-                }
-
-                window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.Left, area.Top, area.Width, area.Height));
-                window.AppWindow.Show(false);
-                await Task.Delay(400);
-                var scale = panel.XamlRoot?.RasterizationScale ?? 1.0;
-                var device = Microsoft.Graphics.Canvas.CanvasDevice.GetSharedDevice();
-                using var chain = new Microsoft.Graphics.Canvas.CanvasSwapChain(
-                    device, (float)(area.Width / scale), (float)(area.Height / scale), (float)(96 * scale),
-                    Windows.Graphics.DirectX.DirectXPixelFormat.R16G16B16A16Float, 2, Microsoft.Graphics.Canvas.CanvasAlphaMode.Ignore);
-                panel.SwapChain = chain;
-                var cell = (float)(area.Width / scale / colors.Length);
-                using (var ds = chain.CreateDrawingSession(Windows.UI.Color.FromArgb(255, 0, 0, 0)))
-                {
-                    for (var index = 0; index < colors.Length; index++)
-                    {
-                        var hdrColor = colors[index] * white;
-                        using var brush = Microsoft.Graphics.Canvas.Brushes.CanvasSolidColorBrush.CreateHdr(
-                            ds, new System.Numerics.Vector4(hdrColor, 1f));
-                        ds.FillRectangle(index * cell, 0, cell, (float)(area.Height / scale), brush);
-                    }
-                }
-
-                chain.Present();
+                var colors = HdrPatches;
+                var (window, chain, scale) = await PatchWindowAsync(area, white);
+                using var chainScope = chain;
                 await Task.Delay(700);
                 var gdi = ScreenCapture.CaptureRegion(area);
                 IntPtr monitor = Windows.Win32.PInvoke.MonitorFromPoint(
@@ -284,9 +249,7 @@ internal static partial class CaptureProbe
                 {
                     var x = (int)((index + 0.5) * area.Width / colors.Length);
                     var y = area.Height / 2;
-                    var expected = new byte[4];
-                    var half = new[] { (Half)(colors[index].X * white), (Half)(colors[index].Y * white), (Half)(colors[index].Z * white), (Half)1f };
-                    Core.HdrToneMap.ConvertRow(half, white, expected);
+                    var expected = ExpectedPatch(index, white);
                     Log.Info($"capture-probe hdr-content patch={index} expected={Rgb(expected, 0)} gdi={Rgb(gdi, (y * area.Width + x) * 4)} " +
                              $"wgc8={Rgb(eight, ((area.Top + y - monitorBounds.Top) * monitorBounds.Width + area.Left + x - monitorBounds.Left) * 4)} " +
                              $"hdr={Rgb(mapped, (y * area.Width + x) * 4)} frozen={At(frozen, index)} shadowShot={Rgb(shadowed, (y * area.Width + x) * 4)}");
@@ -313,6 +276,14 @@ internal static partial class CaptureProbe
                 break;
             }
 
+            case "hdr-record":
+                await HdrRecordProbe.RunAsync();
+                break;
+
+            case "hdr-record-switch":
+                await HdrRecordProbe.SwitchAsync();
+                break;
+
             case "icons-crash":
                 _ = DesktopIcons.Hide();
                 Log.Info($"capture-probe icons-crash visible={DesktopIcons.FolderViewVisibleForProbe()}");
@@ -331,8 +302,79 @@ internal static partial class CaptureProbe
         Environment.Exit(0);
     }
 
-    private static string Rgb(byte[]? bgra, int offset)
+    internal static string Rgb(byte[]? bgra, int offset)
         => bgra is null || offset < 0 || offset + 2 >= bgra.Length ? "-" : $"{bgra[offset + 2]},{bgra[offset + 1]},{bgra[offset]}";
+
+    /// <summary>hdr-content / hdr-record 的六块色块（以 SDR 白为 1）：中灰、SDR 白、两倍白、比白亮四倍的橙和天蓝、白以内的暗橙。</summary>
+    internal static readonly System.Numerics.Vector3[] HdrPatches =
+    {
+        new(Core.HdrToneMap.Decode(128)),
+        new(1f),
+        new(2f),
+        new(4f, 2f, 0.5f),
+        new(0.5f, 1.5f, 4f),
+        new(0.9f, 0.3f, 0.1f),
+    };
+
+    /// <summary>第 index 块色块按 HdrToneMap 换算出来该是什么（BGRA）。</summary>
+    internal static byte[] ExpectedPatch(int index, float white)
+    {
+        var color = HdrPatches[index] * white;
+        var expected = new byte[4];
+        Core.HdrToneMap.ConvertRow(new[] { (Half)color.X, (Half)color.Y, (Half)color.Z, (Half)1f }, white, expected);
+        return expected;
+    }
+
+    /// <summary>
+    /// 在 area（物理像素）开一扇不抢焦点、置顶、没边框的窗，用 16 位浮点交换链画一排色块（HdrPatches × white，scRGB）。
+    /// 调用方用完关窗、释放交换链。
+    /// </summary>
+    internal static async Task<(Microsoft.UI.Xaml.Window Window, Microsoft.Graphics.Canvas.CanvasSwapChain Chain, double Scale)> PatchWindowAsync(
+        PixelBounds area, float white)
+    {
+        var panel = new Microsoft.Graphics.Canvas.UI.Xaml.CanvasSwapChainPanel();
+        var window = new Microsoft.UI.Xaml.Window { Title = Paths.ProductName + " HDR patches", Content = panel };
+        if (window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+        {
+            presenter.SetBorderAndTitleBar(false, false);
+            presenter.IsAlwaysOnTop = true;
+        }
+
+        window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.Left, area.Top, area.Width, area.Height));
+        window.AppWindow.Show(false);
+        await Task.Delay(400);
+        var scale = panel.XamlRoot?.RasterizationScale ?? 1.0;
+        var device = Microsoft.Graphics.Canvas.CanvasDevice.GetSharedDevice();
+        var chain = new Microsoft.Graphics.Canvas.CanvasSwapChain(
+            device, (float)(area.Width / scale), (float)(area.Height / scale), (float)(96 * scale),
+            Windows.Graphics.DirectX.DirectXPixelFormat.R16G16B16A16Float, 2, Microsoft.Graphics.Canvas.CanvasAlphaMode.Ignore);
+        panel.SwapChain = chain;
+        DrawPatches(chain, white, 0);
+        return (window, chain, scale);
+    }
+
+    /// <summary>把色块画进交换链、交上去；shift（DIP）让色块往右挪、末尾那块绕回最左（整屏录的时候每帧都变）。</summary>
+    internal static void DrawPatches(Microsoft.Graphics.Canvas.CanvasSwapChain chain, float white, float shift)
+    {
+        var size = chain.Size;
+        var cell = (float)(size.Width / HdrPatches.Length);
+        using (var ds = chain.CreateDrawingSession(Windows.UI.Color.FromArgb(255, 0, 0, 0)))
+        {
+            for (var index = 0; index < HdrPatches.Length; index++)
+            {
+                using var brush = Microsoft.Graphics.Canvas.Brushes.CanvasSolidColorBrush.CreateHdr(
+                    ds, new System.Numerics.Vector4(HdrPatches[index] * white, 1f));
+                var left = (index * cell + shift) % (float)size.Width;
+                ds.FillRectangle(left, 0, cell, (float)size.Height, brush);
+                if (left + cell > size.Width)
+                {
+                    ds.FillRectangle(left - (float)size.Width, 0, cell, (float)size.Height, brush);
+                }
+            }
+        }
+
+        chain.Present();
+    }
 
     /// <summary>整块屏用 WGC 的 B8G8R8A8 抓一帧（原来窗口截图带阴影、录屏的读法）→ BGRA；尺寸对不上、3 秒没帧返回 null。</summary>
     private static async Task<byte[]?> Wgc8Async(IntPtr monitor, int width, int height)

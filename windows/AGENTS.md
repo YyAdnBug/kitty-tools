@@ -256,6 +256,9 @@ pwsh windows/build-beta.ps1
 
 # 安装程序端到端（PLAN-setup §5，全程测试名 + 临时目录）
 pwsh windows/tools/setup-e2e.ps1 -Zip windows/build/release/<版本>/KittyTools-<版本>-windows-x64.zip
+
+# 改了录屏 HDR 换算的着色器 KittyTools/Recording/HdrToSdr.hlsl 以后，重新生成 HdrToSdrShaders.cs（要 Windows SDK 的 fxc）
+powershell -ExecutionPolicy Bypass -File windows/tools/hdr-shader.ps1
 ```
 
 在 Mac 上生成好、提交进来的素材（Windows 上不用、也没法重新生成）：

@@ -2,6 +2,11 @@
 // （DXGI 设备管理器 + 硬件 H.264 编码，分段 MP4）。选区用 CopySubresourceRegion 裁，纹理池复用，不每帧新建。
 // 时间戳用 Direct3D11CaptureFrame.SystemRelativeTime（QPC）；超过 1 秒没新帧就补上一帧，帧率是上限。
 // 失败返回 null，由 RecordingHost 退 GDI 那条路（GdiMp4Recorder）。
+// HDR 屏（2026-12-08）：WGC 的 8 位格式对按 HDR 画的内容（HDR 视频、浏览器里的 HDR 图、游戏）不除 SDR 白、直接截断，录出来过曝。
+// 录的屏 / 窗口所在的屏开着 HDR 时帧池改给 16 位浮点，每帧在 GPU 上换算成 8 位（HdrFrameConverter，数学同截图的 HdrToneMap）；
+// SDR 白每 0.1 秒重查一次（挪了屏、拖了「SDR 内容亮度」、关了 HDR；查一次约 0.1 ms，查得慢了那几帧会偏亮）。开录时那块屏没开 HDR 就和以前完全一样。
+// ponytail: 帧池格式开录时定死——录窗口时从 SDR 屏拖到 HDR 屏、或者录着录着才开 HDR，HDR 内容照旧过曝；要管得重建帧池。
+// ponytail: 录着时关掉 HDR，系统先报「已关」、画面晚约半秒才真的切过去，这一段（2026-12-29 量到 9 帧）会偏亮；屏幕自己这时也在黑一下，不管。
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -26,6 +31,9 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
 {
     private const uint MfVersion = 0x00020070;
     private const int RingSize = 2;
+
+    /// <summary>HDR 录制中多久重查一次 SDR 白（毫秒）。</summary>
+    private const int WhiteCheckMs = 100;
 
     private static readonly Guid MajorType = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f");
     private static readonly Guid Subtype = new("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");
@@ -76,6 +84,10 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
     private D3DContext? _context;
     private WgcEffects? _effects;
     private WgcScaler? _scaler;
+
+    /// <summary>HDR 屏上的换算（帧池给浮点帧时才有）；_hdrMonitor 是开录时那块屏（录选区时 SDR 白一直按它查）。</summary>
+    private HdrFrameConverter? _hdr;
+    private IntPtr _hdrMonitor;
     private bool _effectsTried;
 
     /// <summary>录一块屏幕时那一块的左上角（屏幕物理像素）。</summary>
@@ -392,10 +404,21 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
 
             ((IMFSinkWriter*)writer)->BeginWriting();
 
+            // HDR 屏：帧池给 16 位浮点，拷进纹理池时换算（见文件头）；换算器建不起来就照旧 8 位（会过曝，但能录）。
+            _hdrMonitor = _window != IntPtr.Zero ? WindowMonitor() : MonitorHandle();
+            if (HdrCapture.WhiteScaleOf(_hdrMonitor) is { } white)
+            {
+                _hdr = HdrFrameConverter.TryCreate(context, white);
+                Log.Info($"wgc.hdr white={white:F2} converter={_hdr is not null}");
+            }
+
             // 帧池 2 张（PLAN-v6 第 1 批；R24 量过 4 张时录制中专用工作集比录之前多一百多 MB）：
             // 写入线程每次只拷最新那一帧，2 张够轮换。
             pool = Direct3D11CaptureFramePool.CreateFreeThreaded(
-                context.WinRt, Windows.Graphics.DirectX.DirectXPixelFormat.B8G8R8A8UIntNormalized,
+                context.WinRt,
+                _hdr is not null
+                    ? Windows.Graphics.DirectX.DirectXPixelFormat.R16G16B16A16Float
+                    : Windows.Graphics.DirectX.DirectXPixelFormat.B8G8R8A8UIntNormalized,
                 2, item.Size);
             pool.FrameArrived += OnFrameArrived;
             session = pool.CreateCaptureSession(item);
@@ -434,6 +457,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
 
             var interval = 10_000_000L / _fps;
             var nextWrite = 0L;
+            var nextWhiteCheck = Environment.TickCount64 + WhiteCheckMs;
             ID3D11Texture2D* lastTexture = null;
             // 暂停（PLAN-v26 V1）：暂停时不写画面、不写声音、声音设备停掉；继续后时间轴减掉暂停了多久，接着暂停那一刻往下写
             var paused = false;
@@ -486,6 +510,12 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
 
                 var now = AudioRules.Now100Ns() - _start100 - pausedTotal;
                 _audio?.Poll();
+                if (_hdr is not null && Environment.TickCount64 >= nextWhiteCheck)
+                {
+                    nextWhiteCheck = Environment.TickCount64 + WhiteCheckMs;
+                    RefreshWhite();
+                }
+
                 PendingFrame? latest = null;
                 lock (_gate)
                 {
@@ -672,6 +702,8 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             }
 
             _context = null;
+            _hdr?.Dispose();
+            _hdr = null;
             try
             {
                 _scaler?.Dispose();
@@ -756,6 +788,25 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         var monitor = PInvoke.MonitorFromPoint(
             new System.Drawing.Point(_region.Left, _region.Top), MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
         return (IntPtr)monitor.Value;
+    }
+
+    private IntPtr WindowMonitor()
+        => (IntPtr)PInvoke.MonitorFromWindow(new HWND(_window), MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST).Value;
+
+    /// <summary>HDR 录制中每 0.1 秒一次：录窗口时跟着窗口所在的屏；那块屏没开 HDR（关了、挪到 SDR 屏）浮点帧的白就是 1。</summary>
+    private void RefreshWhite()
+    {
+        if (_window != IntPtr.Zero)
+        {
+            _hdrMonitor = WindowMonitor();
+        }
+
+        var white = HdrCapture.WhiteScaleOf(_hdrMonitor) ?? 1f;
+        if (white != _hdr!.WhiteScale)
+        {
+            Log.Info($"wgc.hdr-white {_hdr.WhiteScale:F2}->{white:F2}");
+            _hdr.WhiteScale = white;
+        }
     }
 
     private MONITORINFO MonitorInfo()
@@ -907,14 +958,16 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         }
 
         // R5：「标准」清晰度录选区：把屏幕帧里那一块缩进输出；缩放器起不来退回下面的裁（只录到左上角那一截）。
+        // HDR 屏：缩放器吃 8 位的，先整张换算（ScalerSource）。
         if (_window == IntPtr.Zero && (_cropWidth != _outputWidth || _cropHeight != _outputHeight))
         {
             _scaler ??= WgcScaler.TryCreate(_context!);
             var scaleStart = Stopwatch.GetTimestamp();
-            if (_scaler?.DrawRegion(
-                    pending.Source, _cropLeft, _cropTop,
+            var scalable = _scaler is null ? null : ScalerSource(pending.Source);
+            if (scalable is not null && _scaler!.DrawRegion(
+                    scalable, _cropLeft, _cropTop,
                     Math.Min(_cropWidth, pending.Width - _cropLeft), Math.Min(_cropHeight, pending.Height - _cropTop),
-                    target, _outputWidth, _outputHeight) == true)
+                    target, _outputWidth, _outputHeight))
             {
                 _copyTicks += Stopwatch.GetTimestamp() - scaleStart;
                 return target;
@@ -927,9 +980,10 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         {
             _scaler ??= WgcScaler.TryCreate(_context!);
             var scaleStart = Stopwatch.GetTimestamp();
-            if (_scaler?.Draw(
-                    pending.Source, pending.Width, pending.Height,
-                    target, _outputWidth, _outputHeight) == true)
+            var scalable = _scaler is null ? null : ScalerSource(pending.Source);
+            if (scalable is not null && _scaler!.Draw(
+                    scalable, pending.Width, pending.Height,
+                    target, _outputWidth, _outputHeight))
             {
                 _copyTicks += Stopwatch.GetTimestamp() - scaleStart;
                 return target;
@@ -949,12 +1003,29 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         {
             ClearTarget(target);
         }
-        _context!.Context->CopySubresourceRegion(
-            (ID3D11Resource*)target, 0, (uint)destinationLeft, (uint)destinationTop, 0,
-            (ID3D11Resource*)pending.Source, 0, box);
+        if (_hdr is not null)
+        {
+            // 浮点帧拷不进 8 位纹理：同一块换算着画进去，一个像素对一个像素。
+            if (!_hdr.Draw(pending.Source, sourceLeft, sourceTop, copyWidth, copyHeight, target, destinationLeft, destinationTop))
+            {
+                ReturnTexture(target);
+                return null;
+            }
+        }
+        else
+        {
+            _context!.Context->CopySubresourceRegion(
+                (ID3D11Resource*)target, 0, (uint)destinationLeft, (uint)destinationTop, 0,
+                (ID3D11Resource*)pending.Source, 0, box);
+        }
+
         _copyTicks += Stopwatch.GetTimestamp() - copyStart;
         return target;
     }
+
+    /// <summary>缩放器的源：SDR 就是帧本身，HDR 屏先整张换算成 8 位。</summary>
+    private ID3D11Texture2D* ScalerSource(ID3D11Texture2D* source)
+        => _hdr is null ? source : _hdr.ToSdr(source);
 
     /// <summary>窗口变小 / 变大时四周补黑；目标纹理是 render target。</summary>
     private void ClearTarget(ID3D11Texture2D* target)

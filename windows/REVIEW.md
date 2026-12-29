@@ -29,13 +29,33 @@
 - **没测**：HDR 视频和游戏、别的「SDR 内容亮度」、两块屏（一块开一块没开）、自动滚的长截图、Windows 10、自动颜色管理；快捷键按下去的全流程没真按。
 - **R346（P2，本来就有）**：系统里把鼠标指针调大过（设置 › 辅助功能 › 鼠标指针）时，「截图带上鼠标指针」在没开 HDR 的屏上画的是原始大小（`GetCursorInfo` 的句柄不带放大；这台 1.5 倍，截出来 12 × 18，屏上是 18 × 27）。
   HDR 那条由系统画，是对的。没改。
-- **R347（没做完）**：录屏碰到 HDR 内容同样过曝。做了一半，在 `claude/hdr-recording` 的工作树里，**没提交**（着色器换算 + 自检）；接着做先跟到这一次合并。
+- **R347（已修，2026-12-29）**：录屏碰到 HDR 内容同样过曝，见下一节。
 
 **更新日志（下一版写进 `changelog.json`）**
 
 | type | scope / scopeEn | text | textEn |
 |---|---|---|---|
 | fix | 截图 / Screenshots | 开着 HDR 的屏上，截 HDR 视频、游戏和带 HDR 图片的网页不再发白，颜色和屏幕上看到的一样 | On displays with HDR turned on, screenshots of HDR video, games, and web pages with HDR images no longer come out washed out; colors match what you see |
+| fix | 录屏 / Screen recording | 开着 HDR 的屏上录屏也不再发白 | Screen recordings on displays with HDR turned on no longer come out washed out either |
+
+## R347 HDR 屏上录屏过曝（2026-12-29，用户「接着做 HDR 录屏」；做完并进 `windows`，真开 HDR 录过，**没发布**）
+
+- **怎么修**：录的那块屏（录窗口时是窗口所在的屏）开着 HDR 时，WGC 录屏的帧池改收 16 位浮点帧，每帧在 GPU 上用一个像素着色器按这块屏的 SDR 白换成 8 位再编码
+  （`Recording/HdrFrameConverter.cs`；着色器 `HdrToSdr.hlsl`，字节码由 `tools/hdr-shader.ps1` 生成、提交进来，运行时不编译）。数学和截图的 `HdrToneMap` 是同一套、用同一张表。
+  GDI 那条退路改从 `HdrCapture` 读（CPU 换算）。换算器建不起来照旧 8 位录；没开 HDR 的屏一步都不变。
+- **SDR 白每 0.1 秒重查**：录着时拖「SDR 内容亮度」、把窗口挪到别的屏、关掉 HDR 都跟得上。
+- **自检**：`--capture-probe=hdr-record`（着色器和 `HdrToneMap` 逐像素比；选区、单个窗口、带点按圈、GDI 退路、「标准」清晰度各录一段解出来看颜色；满屏 60 帧量 CPU 和内存），
+  `--capture-probe=hdr-record-switch`（录 12 秒，外面开 / 关一次 HDR）。没开 HDR 加 `KITTY_HDR_FORCE=1` 也能跑。
+- **验证**（2560 × 1440、25H2，SDR 白 3.5 倍；Release AOT x64 的 exe；核完 HDR 关回去了）：
+  - 单测 1895 条全过；Release AOT x64、ARM64 零警告（ARM64 没机器跑）；着色器四档 SDR 白、每档 16384 个像素（含负值、NaN、无穷大）和 `HdrToneMap` 一个不差；
+  - 六块已知亮度的色块：WGC 三种录法和「标准」清晰度误差都不超过 1，GDI 退路不超过 4（视频压缩的误差，没开 HDR 时也这么多）；压在上面的普通 8 位浮层 60,130,200 录成 60,131,200；点按圈照样画上；
+  - **真浏览器走完整流程**（Debug 版 `--record-region`，`RecordingHost` 开录到存盘，Edge 里带 HDR 图的网页）：灰、白和 CSS 写的一样，橙、蓝差 2 以内（按 BT.709 解，见 R348）；
+  - 满屏 60 帧：CPU 开着 HDR 37–42% 单核、没开 38–43%，内存涨得一样多；
+  - 录着时开 HDR、关 HDR 都没断、颜色对；关的那一下系统先报「已关」、画面晚约半秒才切，这一段（9 帧）偏亮，没管。
+- **没做**（写在 `WgcRecorder` 文件头的 ponytail）：没开 HDR 时开录、录到一半才开 HDR，或把正录着的窗口从普通屏拖到 HDR 屏，HDR 内容照旧过曝。
+- **没测**：HDR 视频和游戏、别的「SDR 内容亮度」、录着时拖亮度、两块屏、Windows 10、长时间录、录成 GIF、带摄像头。
+- **R348（P2，本来就有，没改）**：录出来的 mp4 按 BT.709 编码、但文件里没标（`color_space` 是 unknown，和 HDR 无关）。没标时有的播放器对小尺寸的视频按 BT.601 解，
+  颜色会差几个数（800 × 600 那段：橙 `#F39559` 解成 `#EA8E5B`，按 709 是 `#F29357`；灰、白不受影响）。要修就在 SinkWriter 的输出类型上写 `MF_MT_YUV_MATRIX` 等几项。
 
 ## 0.7.2 发布（2026-12-28，Claude 在 Windows 上；用户「发布0.7.2.注意合并当前Windows，修改所有的代码，再发布0.7.2」）
 

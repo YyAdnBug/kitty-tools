@@ -3,6 +3,10 @@
 // 按 QPC 时间戳混进同一个 AudioMixBuffer，再以 16 位 PCM 写进同一个 SinkWriter（AAC 160 kbps）。
 // 视频和音频用同一个 QPC 起点，样本时间就是真实时间；中间没有声音的段按静音补齐。
 // 失败时返回 null，由 RecordingHost 报错；设置里的「系统声音 / 麦克风」决定建不建音轨。
+// HDR 屏（2026-12-08）：BitBlt 对按 HDR 画的内容不除 SDR 白、录出来过曝，选区所在的屏开着 HDR 时改从 HdrCapture 读
+// （WGC 浮点帧 + Core HdrToneMap，和截图同一条）；开不起来、读不到就照旧 BitBlt。
+// ponytail: 这里是 CPU 换算（2560 × 1440 一帧约 17 ms，比 HDR 屏上整屏 BitBlt 的约 35 ms 还快），SDR 白开录时定死；
+// 这条退路只在 WGC 录屏起不来时走，GPU 换算在 WgcRecorder（HdrFrameConverter）。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -201,6 +205,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
         var lastVideoTime = 0L;
         var lastVideoDuration = 10_000_000L / _fps;
         delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr, int> write = null;
+        HdrCapture? hdr = null;
         try
         {
             if (CoInitializeEx(IntPtr.Zero, 0) >= 0)
@@ -284,6 +289,8 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
                 return;
             }
 
+            // HDR 屏：见文件头。没开 HDR、选区跨屏时是 null。开一路约 100 ms，放在计时之前，不让开头少一截画面。
+            hdr = HdrCapture.OpenAt(_region);
             start100 = AudioRules.Now100Ns();
             if (hasAudio)
             {
@@ -363,17 +370,35 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
 
                 try
                 {
-                    var screens = ScreenCapture.CaptureAll(recording: true);
-                    var screen = screens.FirstOrDefault(item =>
-                        item.Bounds.Contains(_region.Left, _region.Top) &&
-                        _region.Right <= item.Bounds.Right && _region.Bottom <= item.Bounds.Bottom);
-                    if (screen is not null)
+                    var mapped = hdr?.Read(_region);
+                    if (hdr is not null && mapped?.Length != frameBytes)
                     {
-                        var local = new PixelBounds(
-                            _region.Left - screen.Bounds.Left, _region.Top - screen.Bounds.Top,
-                            _region.Right - screen.Bounds.Left, _region.Bottom - screen.Bounds.Top);
-                        last = screen.Crop(local);
+                        // 1 秒没帧、出错：这一路关掉，之后都 BitBlt。
+                        Log.Warn("mp4.hdr-fallback");
+                        hdr.Dispose();
+                        hdr = null;
+                        mapped = null;
+                    }
+
+                    if (mapped is not null)
+                    {
+                        last = mapped;
                         hasFrame = true;
+                    }
+                    else
+                    {
+                        var screens = ScreenCapture.CaptureAll(recording: true);
+                        var screen = screens.FirstOrDefault(item =>
+                            item.Bounds.Contains(_region.Left, _region.Top) &&
+                            _region.Right <= item.Bounds.Right && _region.Bottom <= item.Bounds.Bottom);
+                        if (screen is not null)
+                        {
+                            var local = new PixelBounds(
+                                _region.Left - screen.Bounds.Left, _region.Top - screen.Bounds.Top,
+                                _region.Right - screen.Bounds.Left, _region.Bottom - screen.Bounds.Top);
+                            last = screen.Crop(local);
+                            hasFrame = true;
+                        }
                     }
                 }
                 catch
@@ -456,6 +481,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
         finally
         {
             _ready.Set();
+            hdr?.Dispose();
             try
             {
                 audio?.Dispose();

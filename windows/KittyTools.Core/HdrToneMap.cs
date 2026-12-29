@@ -15,6 +15,12 @@ public static class HdrToneMap
 
     private static readonly byte[] Encoded = BuildTable();
 
+    /// <summary>编码表的格数（录屏的 GPU 换算把同一张表传给着色器，两边出的 8 位值一样）。</summary>
+    public const int EncodeSteps = Steps;
+
+    /// <summary>编码表：第 i 格 = 线性 i / EncodeSteps 的 sRGB 8 位值，共 EncodeSteps + 1 格。</summary>
+    public static ReadOnlySpan<byte> EncodeTable => Encoded;
+
     /// <summary>
     /// DISPLAYCONFIG_SDR_WHITE_LEVEL 的 SDRWhiteLevel（1000 = 80 尼特 = scRGB 的 1.0）→ SDR 白在 scRGB 里是几。
     /// 系统设置的滑块是 80–480 尼特（1000–6000）；读不到（0）、离谱的值按 1（不缩放，和改之前一样）。
