@@ -221,11 +221,13 @@ nonisolated private final class TapGate: Sendable {
     state.withLock { if $0.armed { $0.port?.enable(true) } }
   }
 
-  /// 被系统停了一下、不急着开：当成关着，下一次 settle 该开再开。停用的通知可能晚到（中间又开过了），顺手真的关一下，记的和实际对得上
+  /// 和 settle、publish、withdraw 共用同一把锁，核对和补关之间不会换端口或重开。
   func markOff() {
     state.withLock {
-      $0.armed = false
-      $0.port?.enable(false)
+      let port = $0.port
+      if EdgePointer.shouldDisablePin(armed: &$0.armed, enabled: port?.isEnabled == true) {
+        port?.enable(false)
+      }
     }
   }
 }
@@ -259,6 +261,8 @@ nonisolated private final class GatedTapPort: Sendable {
   func enable(_ on: Bool) {
     port.withLock { if let tap = $0 { CGEvent.tapEnable(tap: tap, enable: on) } }
   }
+
+  var isEnabled: Bool { port.withLock { $0.map { CGEvent.tapIsEnabled(tap: $0) } ?? false } }
 
   /// 系统没把它作废（拦截线程的运行环每转一圈看）
   var isValid: Bool { port.withLock { $0.map { CFMachPortIsValid($0) } ?? false } }
@@ -396,6 +400,15 @@ nonisolated private final class GatedTapPort: Sendable {
       pinPort.close()
     }
     return Thread.current.isCancelled
+  }
+
+  /// 再关一次已停用的拦截可能又收到停用通知。重复通知不查端口，晚到的通知只在端口重新打开时补关。
+  nonisolated static func shouldDisablePin(armed: inout Bool, enabled: @autoclosure () -> Bool)
+    -> Bool
+  {
+    guard armed else { return false }
+    armed = false
+    return enabled()
   }
 
   /// 钉指针的拦截来了一条事件（它开着才来）：吞不吞（true = 吞掉）。只在拦截线程上调，不碰 AppKit
