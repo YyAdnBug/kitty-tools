@@ -679,8 +679,7 @@ struct ServiceTile: View {
 
   /// 自带底色的满版 logo（直接裁圆角）；其余只有图形，垫白底
   private static let fullBleed: Set = [
-    "zhipu", "baidu", "youdao", "anthropic", "kimi", "openrouter", "trustedrouter", "grok",
-    "minimax",
+    "zhipu", "baidu", "youdao", "anthropic", "kimi", "openrouter", "grok", "minimax",
   ]
 
   /// 服务品牌色（mac-whisker §3）；自定义 AI 按协议，其余按名字哈希取色相
