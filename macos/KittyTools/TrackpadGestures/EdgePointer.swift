@@ -203,11 +203,11 @@ nonisolated private final class TapGate: Sendable {
     }
   }
 
-  /// 拦截线程上：拦截建好了，照现在该不该开着开关
+  /// 拦截线程上：拦截建好了（建出来就关着），该开着才打开
   func publish(_ port: GatedTapPort) {
     state.withLock {
       $0.port = port
-      port.enable($0.armed)
+      if $0.armed { port.enable(true) }
     }
   }
 
@@ -221,11 +221,15 @@ nonisolated private final class TapGate: Sendable {
     state.withLock { if $0.armed { $0.port?.enable(true) } }
   }
 
-  /// 被系统停了一下、不急着开：当成关着，下一次 settle 该开再开。停用的通知可能晚到（中间又开过了），顺手真的关一下，记的和实际对得上
-  func markOff() {
+  /// 停用的通知来了：是系统停的就当成关着（下一次 settle 该开再开），返回 true。自己关上来的那一条不用管，见 isSystemStop
+  func markStopped() -> Bool {
     state.withLock {
+      let port = $0.port
+      guard EdgePointer.isSystemStop(armed: $0.armed, enabled: port?.isEnabled == true) else {
+        return false
+      }
       $0.armed = false
-      $0.port?.enable(false)
+      return true
     }
   }
 }
@@ -259,6 +263,8 @@ nonisolated private final class GatedTapPort: Sendable {
   func enable(_ on: Bool) {
     port.withLock { if let tap = $0 { CGEvent.tapEnable(tap: tap, enable: on) } }
   }
+
+  var isEnabled: Bool { port.withLock { $0.map { CGEvent.tapIsEnabled(tap: $0) } ?? false } }
 
   /// 系统没把它作废（拦截线程的运行环每转一圈看）
   var isValid: Bool { port.withLock { $0.map { CFMachPortIsValid($0) } ?? false } }
@@ -398,14 +404,19 @@ nonisolated private final class GatedTapPort: Sendable {
     return Thread.current.isCancelled
   }
 
+  /// 收到停用的通知，是不是系统停的：记着开、端口却关着才是。自己每关一次也来一条（15.7、27.3 都是），可能晚到、这中间又开过了，
+  /// 都不用管。**收到通知不许再关**：关已经关着的还会再来一条，关了又来停不下来，不碰触控板也占半个核（PR #124）
+  nonisolated static func isSystemStop(armed: Bool, enabled: @autoclosure () -> Bool) -> Bool {
+    armed && !enabled()
+  }
+
   /// 钉指针的拦截来了一条事件（它开着才来）：吞不吞（true = 吞掉）。只在拦截线程上调，不碰 AppKit
   nonisolated private static func handlePin(_ shared: PointerPinShared, _ type: CGEventType) -> Bool
   {
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
-      // 先判这个（这时 event 里是什么没有保证）：松开、当成关着，下一帧还在滑就重新钉上、打开
-      shared.pin.withLock { $0.release() }
-      shared.pinGate.markOff()
+      // 先判这个（这时 event 里是什么没有保证）：系统停的就松开、当成关着，下一帧还在滑就重新钉上、打开
+      if shared.pinGate.markStopped() { shared.pin.withLock { $0.release() } }
       return false
     case .mouseMoved:
       let now = ProcessInfo.processInfo.systemUptime
@@ -430,7 +441,8 @@ nonisolated private final class GatedTapPort: Sendable {
   {
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
-      // 先判这个：该开着才重新打开，吞着的那次作废（抬起照常放行，他的做法）
+      // 先判这个：该开着才重新打开，吞着的那次作废（抬起照常放行，他的做法）。自己关上来的那一条也作废：认领了、还没记成吞着的
+      // 那一瞬间框架线程刚好关上它，抬起就收不到了，留着会吞掉下一次点击的抬起
       shared.clickGate.reenable()
       shared.clicks.withLock { $0.reset() }
       return false

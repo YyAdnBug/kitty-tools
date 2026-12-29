@@ -67,7 +67,7 @@
 | 刘海岛的系统一瞬提示（2026-11-13，§10「刘海岛扩展」D1，只在 `Shell/SystemNotices.swift`）：IOKit `IOPSNotificationCreateRunLoopSource` / `IOPSCopyPowerSourcesInfo` / `IOPSCopyPowerSourcesList` / `IOPSGetPowerSourceDescription`（电源通知包成 `PowerWatch`，保持唤醒的「电量低时停」也用它，2026-12-17 C1）；CoreAudio `AudioObjectAddPropertyListenerBlock`（默认输出设备）/ `AudioObjectGetPropertyData`（设备名、传输类型）；Network `NWPathMonitor` | 10.x / 10.x / 10.14 | 接上 / 拔掉电源和电量、耳机连上、断网 / 恢复；都是有变化才通知，开关开着才监听、不要授权 |
 | 平滑滚动插件（2026-11-17，§10「平滑滚动」）：CoreGraphics `CGEvent.tapCreate`（只在 `SmoothScroll/ScrollTap.swift`，第三处事件拦截）、`CGEvent(scrollWheelEvent2Source:)` + `post`（合成的像素滚动）；Synchronization `Mutex` / `Atomic`（主线程和滚动线程之间）；libproc `proc_pidpath`（一格滚轮投给的是不是程序坞，issue #72） | 10.4 / 10.5 / 15 | 接住鼠标滚轮、在单独的线程上滑出去；要「辅助功能」授权，插件添加着才建拦截 |
 | 剪贴板的片段展开（2026-11-22，§10「片段展开」）：CoreGraphics `CGEvent.tapCreate`（只在 `SnippetExpand/KeywordTap.swift`，第五处事件拦截，先只听）、Carbon TIS（当前输入源是不是输入法，只在主线程）、辅助功能 `AXTextInputMarkedRange`（正在组字的范围）、`CGWindowListCopyWindowInfo`（输入法候选窗，只读属主和层级）；Synchronization `Mutex` / `Atomic` | 10.4 / 10.5 / 15 | 认出打的关键词、换成片段；要「辅助功能」授权，设置 › 片段「打关键词展开片段」开着（默认开；2026-12-05 起跟着片段这个功能，不看剪贴板）、有片段设了关键词才建拦截 |
-| 触控板手势的边缘滑动（2026-11-30，§10「触控板手势」「边缘滑动」）：CoreGraphics `CGEvent.tapCreate`（只在 `TrackpadGestures/EdgePointer.swift`，第六处事件拦截，同一条线程上两个：一直开着的只收指针移动（钉指针），左右键在另一个里、平时关着、能认领的手指搭着时才 `CGEvent.tapEnable`（三到五指按下去的点按算轻点））、`CGWarpMouseCursorPosition`（把指针挪回原处）、`CGEvent(source: nil).location`；AppKit `NSEvent.otherEvent(.systemDefined)` + `CGEvent.post(.cghidEventTap)`（亮度 / 音量媒体键；快进快退的 ← / → 是 `CGEvent(keyboardEventSource:)`）、`NSRunningApplication.activate`（切换 App）、`NSHapticFeedbackManager`；Synchronization `Mutex` / `Atomic` | 10.4 / 10.5 / 15 | 滑着时指针钉在原处、发亮度 / 音量键、切换 App、快进快退、触感；要「辅助功能」授权，至少一条边设了动作才建拦截 |
+| 触控板手势的边缘滑动（2026-11-30，§10「触控板手势」「边缘滑动」）：CoreGraphics `CGEvent.tapCreate`（只在 `TrackpadGestures/EdgePointer.swift`，第六处事件拦截，同一条线程上两个，都平时关着、要用时才 `CGEvent.tapEnable`：一个只收指针移动（钉指针，手指落在设了动作的边上时开），左右键在另一个里、能认领的手指搭着时开（三到五指按下去的点按算轻点））、`CGWarpMouseCursorPosition`（把指针挪回原处）、`CGEvent(source: nil).location`；AppKit `NSEvent.otherEvent(.systemDefined)` + `CGEvent.post(.cghidEventTap)`（亮度 / 音量媒体键；快进快退的 ← / → 是 `CGEvent(keyboardEventSource:)`）、`NSRunningApplication.activate`（切换 App）、`NSHapticFeedbackManager`；Synchronization `Mutex` / `Atomic` | 10.4 / 10.5 / 15 | 滑着时指针钉在原处、发亮度 / 音量键、切换 App、快进快退、触感；要「辅助功能」授权，至少一条边设了动作才建拦截 |
 | 提醒的专注模式滤镜（2026-11-17，§10「提醒」B1，只在 `Reminders/ReminderFocus.swift`）：AppIntents `SetFocusFilterIntent`、`AppEnum`（`current`、`suggestedFocusFilters`） | 13 | 用户在 系统设置 › 专注模式 里给某个模式加「提醒」滤镜，那个模式开着时到点的提醒先压着；不要授权，构建时 Xcode 自动抽 `Metadata.appintents`（没做 App Intents 扩展） |
 | 系统专注模式（2026-11-17，§10「专注模式」，只在 `Shell/SystemFocus.swift`）：系统自带的 `/usr/bin/log`（`stream` 常驻、`show --last 2d` 起来时查一次（issue #79 前是 7d），都只放 donotdisturbd 的「Did receive state update」那一行进来；`Subprocess.lines` / `run`） | — | 认出现在开着哪个专注模式（编号、名字、SF 符号名、颜色名，自定义的也有）：刘海上提示、提醒按它压着；不要授权、不用私有接口。日志的写法不是接口，读不到退回滤镜 |
 | `os.Logger`、Swift Testing | 11 / Xcode 16 | 日志、单元测试 |
@@ -3496,8 +3496,12 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
   - **滑着时指针钉在原处**（用户拍板）：全仓库第六处事件拦截 `TrackpadGestures/EdgePointer.swift`（mac-overlay-panel §11），只收
     「指针移动」、只在钉着时吞，单独的线程（`Thread` + `perform(_:on:)`）。识别器在框架线程上每帧把这个设备的滑动走到哪了交给
     `PointerPinShared`（Mutex）：落在边上时记下指针在哪，认出滑动那一帧 `CGWarpMouseCursorPosition` 挪回去，之后每次指针移动都吞掉、
-    再挪回去；停了松开，0.35 秒没收到那个触控板的帧也松开（他的做法：触控板断开时可能收不到抬手那一帧）；拦截被系统停一下就重新
-    打开、同时松开。至少一条边设了动作、有辅助功能授权才建，不然撤掉；回到前台、醒来、辅助功能名单变了时整条重建。
+    再挪回去；停了松开，0.35 秒没收到那个触控板的帧也松开（他的做法：触控板断开时可能收不到抬手那一帧）；拦截被系统停一下就
+    松开、当成关着，下一帧还在滑再钉上、打开。至少一条边设了动作、有辅助功能授权才建，不然撤掉；回到前台、醒来、辅助功能名单变了时整条重建。
+    **2026-12-29 没在滑也占半个核**（0.12.1，收 https://github.com/YyAdnBug/kitty-tools/pull/124 ，作者 Pinocchiocc 在 15.7 上定位）：12-25 改成平时关着时，
+    收到「被停用」的通知会顺手再关一次，而关一个已经关着的拦截系统又来一条通知，停不下来——0.12.0 上只要有一条边设了动作，从启动起就占着。
+    本机 27.3 把那两个类原样抽出来、只对着自己进程跑：原来 3 秒 5.5 万条通知、52.6% CPU，改后 0 条、0%。合进来以后另改一处：PR 里通知晚到、
+    这中间又打开过时会补关一次、打断正在滑的这一段，改成只认系统停的，自己关上来的通知一概不管（规矩在 mac-overlay-panel §11）。
   - 发键照他的 `sendMediaKey`：亮度 ± = NX 键 2 / 3、音量 ± = 0 / 1，系统定义事件按下 + 抬起发到 HID 层，系统照真按了一下那样调、出
     自己的提示；**刘海岛插件开着「音量和亮度」时 MediaKeys 在会话层接住这一条、吞掉、自己调一格、画在岛上，一下只调一次**（它的
     实机自检发的就是同样一条；单测 `mediaKeysTakeOurKeysExactlyOnce` 核对认得出、按下 / 抬起成对）。**细调**（默认关）加 ⇧⌥：系统
