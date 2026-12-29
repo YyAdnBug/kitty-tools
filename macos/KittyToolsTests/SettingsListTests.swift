@@ -512,6 +512,38 @@ struct SettingsListTests {
     #expect(sidebar.selectedRow != before && sidebar.selectedRow >= 0)
   }
 
+  /// 原生高亮每一行自己也有一份：表格是 .none、行漏在 .sourceList 时，选到那一行照样画系统的选中块，圆角比自绘的大、压在自绘
+  /// 上面，四角露出另一种颜色（用户反馈「四周的角溢出来了」，上面那条只看表格、拦不住）。把行改回去，再选到它也不能画出来
+  @Test func sidebarRowsKeepNativeHighlightOff() throws {
+    let navigation = SettingsNavigation(defaults: nil)
+    let pages: [SettingsPage] = [.plugins, .hotkeys, .about, .general]  // 一直在侧栏里、不会收起的几行
+    navigation.page = .general
+    let window = sidebarWindow(navigation)
+    defer { window.orderOut(nil) }
+    let host = try #require(window.contentView)
+    let settle = { for _ in 0..<3 { RunLoop.main.run(until: .now.addingTimeInterval(0.1)) } }
+    settle()
+    func table(in view: NSView) -> NSTableView? {
+      view as? NSTableView ?? view.subviews.firstNonNil(table(in:))
+    }
+    let sidebar = try #require(table(in: host))
+    func selectedRow(on page: SettingsPage) throws -> NSTableRowView {
+      navigation.page = page
+      settle()
+      return try #require(sidebar.rowView(atRow: sidebar.selectedRow, makeIfNecessary: false))
+    }
+    let rows = try pages.map(selectedRow(on:))
+    #expect(Set(rows.map(ObjectIdentifier.init)).count == pages.count)
+    for row in rows { row.selectionHighlightStyle = .sourceList }
+    #expect(sidebar.selectionHighlightStyle == .none)
+    for page in pages {
+      let row = try selectedRow(on: page)
+      #expect(row.isSelected && row.selectionHighlightStyle == .none, "\(page)")
+      // 系统的选中块是行里的一个 NSVisualEffectView（27 实测；自绘那块是 NSHostingView）
+      #expect(!row.subviews.contains { $0 is NSVisualEffectView }, "\(page)")
+    }
+  }
+
   /// 点侧栏（这里是表格自己换选中，同点一行、↑↓）：选中块当场换、页下一帧才换（2026-12-14 用户「点了没有立即响应」）；
   /// 一帧里换了两次只换到最后那页；别处直接换页时排着的那一下作废。换页不写偏好，关窗 / 失去焦点 / 退出时才记（remember）
   /// （async：pick 的那一步在主线程的任务里，同步测试里跑环轮不到它）
