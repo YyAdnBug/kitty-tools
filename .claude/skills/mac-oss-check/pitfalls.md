@@ -110,6 +110,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - macshot PR #583 #590（打码能被还原）：先缩成大格丢掉信息再画，另有涂黑；PR #578（1 倍屏上块大一倍）：块大小按点算。都在 `Screenshot/Annotation.swift`。
 - macshot #305（文字标注后 ⌘Z 闪退）：每个输入框自己的撤销栈，`SelectionView+Text.swift`。
 - macshot #214 #322（别的键盘布局下快捷键错位）：按打出来的字认，`Shell/HotKeyCenter.swift`。
+- flameshot #2490、macshot #308（选中标注时方向键该挪标注、不是选区）：`SelectionView+Keyboard.swift` 的 `nudge` 先看选中的标注；点过的边（`activeHandle`，#126）和选中标注互斥，不会两样抢方向键。
 - macshot #218（小键盘 Enter 不认）：`SelectionView+Keyboard.swift`、`AnnotateOverlay.swift`。
 - macshot #212（工具拖出选区）、flameshot（整屏随便画、框外只压暗）、Snapzy（指针夹在画布里）：画面裁到选区、画到边停住、手柄不裁，`Screenshot/Annotation.swift`「待在框里」一节。没做：macshot #267、Snapzy #492 要的「画到框外就自动扩大选区」。
 - macshot #333（长截图按了 Esc 还是存了）：Esc 两下就是放弃、不出图，`ScrollCapture.swift`。

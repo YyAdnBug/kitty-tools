@@ -449,6 +449,21 @@ struct ScreenshotSnapshotTests {
   // 平常左上角外；贴顶去左下角外，下面被工具栏占着进选区左上角；整屏进选区；又高又窄才去右侧（和上边对齐）
   /// 标注伸出选区（2026-12-28 用户「超出框选容器」）：框外只剩选中的那条的虚线框和手柄，画面都裁在选区里。
   /// 只出 shot-annot-edge- 开头的几张：-only-testing:'KittyToolsTests/ScreenshotSnapshotTests/renderAnnotationsAtTheEdge()'
+  /// 点过一下的右边 / 右下角（issue #126）：和鼠标指着时一样加粗、手柄放大，鼠标挪开了也留着；另有没点时的对照
+  @Test(.enabled(if: directory != nil)) func renderActiveEdge() throws {
+    let desktop = try Self.desktop()
+    let crop = CGRect(x: 260, y: 140, width: 520, height: 400)
+    for (name, point) in [
+      ("none", nil), ("right", CGPoint(x: 700, y: 350)), ("corner", CGPoint(x: 700, y: 200)),
+    ] as [(String, CGPoint?)] {
+      let h = Harness(windows: Self.windows, image: desktop)
+      h.makeSelection()
+      if let point { h.click(point) }
+      h.move(CGPoint(x: 450, y: 330))
+      try shoot(h.window, "active-edge-\(name)", crop: crop)
+    }
+  }
+
   @Test(.enabled(if: directory != nil)) func renderAnnotationsAtTheEdge() throws {
     let desktop = try Self.desktop()
     let selection = CGRect(x: 300, y: 260, width: 500, height: 300)

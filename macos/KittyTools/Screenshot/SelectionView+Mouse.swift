@@ -34,6 +34,7 @@ extension SelectionView {
 
   override func mouseDown(with event: NSEvent) {
     lastRawPoint = nil  // 吸附触感的「上一刻」从这一次按下重新算
+    activeHandle = nil  // 点过的那条边：又点在它上面的话，松手时再认
     // 等着新的快捷键时点了一下：不改了（刚改完的那句提示也收掉）
     if rebinding != nil || !rebindTip.layer.isHidden { stopRebind() }
     let point = point(event)
@@ -453,7 +454,15 @@ extension SelectionView {
       // 光标先摆好再做：双击出图时遮罩当场就收，之后不能再动光标
       refreshCursor()
       return click()
-    case .move?, .resize?, .moveToolbar?, .moveCard?, nil:
+    case .resize(let handle, let original)?:
+      // 点了一下边 / 角、没拖开（手抖的那一两点不算拖）：之后方向键只动它（issue #126）
+      if let selection, abs(selection.width - original.width) < 3,
+        abs(selection.height - original.height) < 3
+      {
+        selectedAnnotation = nil
+        activeHandle = handle
+      }
+    case .move?, .moveToolbar?, .moveCard?, nil:
       break
     }
     if adjusts { refreshCursor() }

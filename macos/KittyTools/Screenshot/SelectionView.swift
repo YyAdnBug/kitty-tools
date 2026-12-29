@@ -171,7 +171,12 @@ final class SelectionView: NSView, NSTextViewDelegate {
       refresh()
     }
   }
-  var selectedAnnotation: UUID? { didSet { refresh() } }
+  var selectedAnnotation: UUID? {
+    didSet {
+      if selectedAnnotation != nil { activeHandle = nil }
+      refresh()
+    }
+  }
   /// 新标注用的颜色和粗细
   var style = Annotation.Style()
   /// 正在拖出来的标注
@@ -283,6 +288,10 @@ final class SelectionView: NSView, NSTextViewDelegate {
   var hadHole = false
   /// 悬停（或正在拖）的选区边 / 角：那条边加粗、对应手柄放大 1.3。截图自检、交互测试读它
   var hotHandle: RegionSelector.Handle?
+  /// 点了一下（没拖开）的选区边 / 角（issue #126）：一直加粗着，方向键只动它。按别处、选中标注、Esc、重新框都取消
+  var activeHandle: RegionSelector.Handle? {
+    didSet { if activeHandle != oldValue { refreshPointer() } }
+  }
   /// 手柄上次是否显示（进入调整时依次弹出）
   var handlesShown = false
   /// 放大镜上次在光标哪一侧（翻边时滑过去）
@@ -696,6 +705,7 @@ final class SelectionView: NSView, NSTextViewDelegate {
     draft = nil
     toolbarOrigin = nil
     sizeFieldMoved = nil
+    activeHandle = nil
     selection = rect
     isAdjusting = true
     refreshCursor()
@@ -734,6 +744,7 @@ final class SelectionView: NSView, NSTextViewDelegate {
     isSpaceDown = false
     tool = nil
     selectedAnnotation = nil
+    activeHandle = nil
     undoStack = []
     redoStack = []
     annotations = []

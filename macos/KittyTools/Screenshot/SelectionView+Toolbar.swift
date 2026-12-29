@@ -657,7 +657,7 @@ extension SelectionView {
     refresh()
   }
 
-  /// Esc 依次：HUD 菜单 → 吸管 → 选中的字 / 选字 → 译文卡片 → 尺寸输入 → 输入中的文字 → 选中的标注 → 工具 → 取消截图（免得一下把画好的标注全丢了；
+  /// Esc 依次：HUD 菜单 → 吸管 → 选中的字 / 选字 → 译文卡片 → 尺寸输入 → 输入中的文字 → 选中的标注 / 点过的边 → 工具 → 取消截图（免得一下把画好的标注全丢了；
   /// 画过标注时最后这一下也要按两次，cancel）
   func escape() {
     if let hudMenu {
@@ -677,6 +677,8 @@ extension SelectionView {
       endEditing()
     } else if selectedAnnotation != nil {
       selectedAnnotation = nil
+    } else if activeHandle != nil {
+      activeHandle = nil
     } else if tool != nil {
       tool = nil
       refreshCursor()

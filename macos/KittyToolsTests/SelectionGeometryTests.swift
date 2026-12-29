@@ -139,6 +139,28 @@ struct SelectionGeometryTests {
     #expect(RegionSelector.pushed(tiny, .top, by: -1, within: bounds) == tiny)
   }
 
+  // 点过的边 / 角跟着方向键的方向走（issue #126）：边只认和它垂直的方向，角两个方向都动；短边、屏幕边的限制同 pushed
+  @Test(arguments: [
+    (RegionSelector.Handle.left, CGRect(x: 302, y: 200, width: 398, height: 300)),
+    (.right, CGRect(x: 300, y: 200, width: 402, height: 300)),
+    (.top, CGRect(x: 300, y: 200, width: 400, height: 303)),
+    (.bottom, CGRect(x: 300, y: 203, width: 400, height: 297)),
+    (.topLeft, CGRect(x: 302, y: 200, width: 398, height: 303)),
+    (.bottomRight, CGRect(x: 300, y: 203, width: 402, height: 297)),
+  ])
+  func nudgedHandle(handle: RegionSelector.Handle, expected: CGRect) {
+    let rect = CGRect(x: 300, y: 200, width: 400, height: 300)
+    let delta = CGSize(width: 2, height: 3)
+    #expect(RegionSelector.nudged(rect, handle, by: delta, within: bounds) == expected)
+    // 往回走同样多就是原样
+    let back = CGSize(width: -2, height: -3)
+    #expect(RegionSelector.nudged(expected, handle, by: back, within: bounds) == rect)
+    // 推过头停在屏幕边 / 8 点
+    let far = RegionSelector.nudged(
+      rect, handle, by: CGSize(width: 5000, height: 5000), within: bounds)
+    #expect(bounds.contains(far) && far.width >= 8 && far.height >= 8)
+  }
+
   // 尺寸输入：像素 → 点（每点 2 像素），左上角不动（对齐到像素格），夹进屏内
   @Test func sizedKeepsTopLeft() {
     let rect = CGRect(x: 300, y: 200, width: 400, height: 300)

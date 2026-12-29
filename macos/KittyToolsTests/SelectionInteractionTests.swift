@@ -986,6 +986,94 @@ struct SelectionInteractionTests {
     #expect(h.view.selection == CGRect(x: 302, y: 201, width: 410, height: 300))
   }
 
+  // 点一下边 / 角、再按方向键，只动它（issue #126）；Esc、按别处、选中标注、拖开都取消，方向键又回到挪整个选区
+  @Test func arrowsMoveTheClickedEdge() async {
+    let h = Harness()
+    h.makeSelection()
+    h.click(CGPoint(x: 700, y: 350))
+    #expect(h.view.activeHandle == .right)
+    h.arrow(kVK_RightArrow)
+    #expect(h.view.selection == CGRect(x: 300, y: 200, width: 401, height: 300))
+    h.arrow(kVK_LeftArrow, flags: .shift)
+    #expect(h.view.selection == CGRect(x: 300, y: 200, width: 391, height: 300))
+    h.arrow(kVK_UpArrow)
+    #expect(h.view.selection == CGRect(x: 300, y: 200, width: 391, height: 300), "和边平行的不动")
+    // 角：横竖都动；鼠标挪开了也还是它
+    h.click(CGPoint(x: 691, y: 200))
+    #expect(h.view.activeHandle == .bottomRight)
+    h.move(CGPoint(x: 450, y: 350))
+    h.arrow(kVK_DownArrow)
+    h.arrow(kVK_RightArrow)
+    #expect(h.view.selection == CGRect(x: 300, y: 199, width: 392, height: 301))
+    // Esc 只取消它，不退出截图；再按方向键挪整个选区
+    let outcome = await h.outcome {
+      h.key(kVK_Escape, "\u{1B}")
+      #expect(h.view.activeHandle == nil && h.view.selection != nil)
+      h.arrow(kVK_RightArrow)
+      #expect(h.view.selection == CGRect(x: 301, y: 199, width: 392, height: 301))
+    }
+    if case .color? = outcome {} else { Issue.record("Esc 把截图退掉了") }
+    // 点选区里面：取消
+    h.click(CGPoint(x: 301, y: 350))
+    #expect(h.view.activeHandle == .left)
+    h.click(CGPoint(x: 450, y: 350))
+    #expect(h.view.activeHandle == nil)
+    // 点选区外面：选区照旧，之后的方向键不只动那条边
+    h.click(CGPoint(x: 301, y: 350))
+    h.click(CGPoint(x: 1100, y: 700))
+    #expect(h.view.activeHandle == nil)
+    // 拖开了是拖边，不算点；拖开 2 点以内（手抖）算
+    h.drag(CGPoint(x: 693, y: 350), CGPoint(x: 720, y: 350))
+    #expect(h.view.activeHandle == nil)
+    h.drag(CGPoint(x: 720, y: 350), CGPoint(x: 722, y: 350))
+    #expect(h.view.activeHandle == .right)
+  }
+
+  // 选中标注和点过的边只有一个：点边放下标注，选中标注放下边
+  @Test func clickedEdgeAndSelectedAnnotationExclude() throws {
+    let h = Harness()
+    h.makeSelection()
+    h.view.tool = .rectangle
+    h.drag(CGPoint(x: 400, y: 300), CGPoint(x: 500, y: 400))
+    #expect(h.view.selectedAnnotation != nil)
+    h.click(CGPoint(x: 700, y: 350))
+    #expect(h.view.activeHandle == .right && h.view.selectedAnnotation == nil)
+    let drawn = h.view.annotations
+    h.arrow(kVK_RightArrow)
+    #expect(h.view.selection?.width == 401 && h.view.annotations == drawn, "标注不动")
+    h.view.selectedAnnotation = drawn.first?.id
+    #expect(h.view.activeHandle == nil)
+    h.arrow(kVK_RightArrow)
+    #expect(h.view.selection?.width == 401 && h.view.annotations != drawn)
+    // 工具拿着时 Esc 先取消边，再按才收起工具
+    h.click(CGPoint(x: 701, y: 350))
+    h.key(kVK_Escape, "\u{1B}")
+    #expect(h.view.activeHandle == nil && h.view.tool == .rectangle)
+  }
+
+  // 视网膜屏（一点两个像素）：方向键一下是一个像素，⇧ 是十个；⌘ / ⌥ 推边、点过的边同样。录屏也是
+  @Test(arguments: [SelectionView.Mode.capture, .record]) func arrowsStepByPixels(
+    mode: SelectionView.Mode
+  ) throws {
+    let context = try #require(
+      CGContext(
+        data: nil, width: 2400, height: 1600, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let h = Harness(mode: mode, image: try #require(context.makeImage()))
+    h.makeSelection()
+    h.arrow(kVK_RightArrow)
+    #expect(h.view.selection == CGRect(x: 300.5, y: 200, width: 400, height: 300))
+    h.arrow(kVK_LeftArrow, flags: .shift)
+    #expect(h.view.selection == CGRect(x: 295.5, y: 200, width: 400, height: 300))
+    h.arrow(kVK_RightArrow, flags: .command)
+    h.arrow(kVK_DownArrow, flags: .option)
+    #expect(h.view.selection == CGRect(x: 295.5, y: 200.5, width: 400.5, height: 299.5))
+    h.click(CGPoint(x: 696, y: 350))
+    h.arrow(kVK_RightArrow)
+    #expect(h.view.selection == CGRect(x: 295.5, y: 200.5, width: 401, height: 299.5))
+  }
+
   // 尺寸胶囊：点宽 → 输入像素、Tab 到高、↩ 生效；左上角不动，键盘还给遮罩
   @Test func sizeFieldAppliesTypedPixelsKeepingTopLeft() throws {
     let h = Harness()
