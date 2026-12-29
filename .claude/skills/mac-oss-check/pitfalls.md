@@ -71,6 +71,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 | Easydict PR #1395：阿拉伯文加了字距变形 | 译文没有加字距 |
 | Bob #191、Easydict #61：PDF 换行 | `OCR.swift`（开关） |
 | nextai-translator #1833、#1841、#1937、Easydict #1363：没有自填参数的地方，换个模型就关不掉思考 / 报温度不支持 | `ExtraBody.swift` 用户写什么发什么，撞了听用户的 |
+| STranslate #675、#434、Easydict #969：增量翻译里识字空了 / 没取到就把前面的清掉、整篇重发 | `TranslateCoordinator.keepsSource`、`TranslateAppend.swift` |
 | 新建的 NSTextView 系统默认开着改拼写、文本替换、联想、弯引号（2026-12-29 实测），写代码的框里会改掉字段名 | `SourceTextView.isMonospaced` 时全关 |
 | 自填的 JSON 解开再编：0.3 变成 0.29999999999999999、重复的键悄悄丢一个、末尾逗号被放过 | `ExtraBody.swift` 自己查、原文拼进请求体 |
 

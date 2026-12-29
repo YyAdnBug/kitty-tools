@@ -21523,6 +21523,16 @@
         }
       }
     },
+    "前面接好的都还在" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The text you already added is still here"
+          }
+        }
+      }
+    },
     "剪切" : {
       "localizations" : {
         "en" : {
@@ -27845,6 +27855,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fill In Example"
+          }
+        }
+      }
+    },
+    "增量翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Adding Text"
+          }
+        }
+      }
+    },
+    "增量翻译已关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Adding Text off"
+          }
+        }
+      }
+    },
+    "增量翻译已打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Adding Text on"
+          }
+        }
+      }
+    },
+    "增量翻译已打开：新划词、复制、截图的文字接在后面，只翻新的。点一下关闭，按 Esc 关掉浮窗也会关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Adding Text is on: text you select, copy or capture next is added below, and only the new part is translated. Click to turn off; closing the panel with Esc also turns it off"
+          }
+        }
+      }
+    },
+    "增量翻译：打开后，新划词、复制、截图的文字接在后面，只翻新的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Adding Text: when on, text you select, copy or capture next is added below, and only the new part is translated"
           }
         }
       }
@@ -40511,6 +40571,16 @@
         }
       }
     },
+    "接上就超过 32 KB 上限了；先清空，再从头接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The text would go over the 32 KB limit. Clear it, then start again"
+          }
+        }
+      }
+    },
     "接上摄像头再试" : {
       "localizations" : {
         "en" : {
@@ -45751,6 +45821,16 @@
         }
       }
     },
+    "有一段只翻了前一部分：超出这个服务单次输出上限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One part was only partly translated: this service’s output limit was reached"
+          }
+        }
+      }
+    },
     "有个文件和别的只差大小写，另存成了「%@」" : {
       "localizations" : {
         "en" : {
@@ -49060,6 +49140,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t get exchange rates. Check your network"
+          }
+        }
+      }
+    },
+    "没取到选中的文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t get the selected text"
           }
         }
       }
@@ -62944,6 +63034,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "That copy wasn’t recorded"
+          }
+        }
+      }
+    },
+    "这一段没接上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not added"
           }
         }
       }

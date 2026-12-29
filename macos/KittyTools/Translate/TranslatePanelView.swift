@@ -3,7 +3,7 @@
 // 按 glide 交换位置，体检 B26），右边只有复制即译开着时的品牌粉状态胶囊（点一下关掉）、图钉、「⋯」菜单
 // （翻译历史 ⌘Y、条数、清空与导出、复制即译、截图翻译盖回原图、设置 ⌘,）；
 // 原文卡片（15 pt，↩ 就是翻译，⇧↩ / ⌘↩ 换行；只在出乎所选时写一行方向说明；平时中性，点进去改字才亮焦点环，美化 V7）
-// + 原文操作（朗读、复制、记成便签（产品体检 C7，便签开着时）、清空、收藏、划词来的可「替换原文」、截图翻译来的可「盖回原图」），
+// + 原文操作（朗读、复制、记成便签（产品体检 C7，便签开着时）、清空、增量翻译（2026-12-28，亮着时新来的文字接在后面、只翻新的）、收藏、划词来的可「替换原文」、截图翻译来的可「盖回原图」），
 // 没有常驻「翻译」按钮（N5）：原文改过还没重译时右下角才弹出品牌粉「翻译 ↩」胶囊（pop），开始翻译就收回（settle）；
 // 下方是各服务结果卡片（折叠状态记住；折叠着的不自动翻译，点开才翻；查单个词时最上面多一张系统词典卡）。翻译历史（N7，HistoryView）整块替换结果区，
 // 开 / 关时只有这块 settle 交叉淡变、原文区不动。高度随内容伸缩（Bob 的做法：只让人拖宽度），结果卡不超过三张时
@@ -331,6 +331,7 @@ struct TranslatePanelView: View {
       // 文字左缘和下面卡片里的字同一条线）：滚动条贴原文框右边
       SourceTextView(
         text: $coordinator.sourceText, fontSize: 15 * fontScale, horizontalInset: 7,
+        endRequest: coordinator.appends,
         onCancel: coordinator.showsHistory ? { coordinator.showsHistory = false } : nil
       ) {
         coordinator.start()
@@ -395,6 +396,15 @@ struct TranslatePanelView: View {
         }
         .foregroundStyle(.secondary)
         .disabled(coordinator.sourceText.isEmpty)
+        // 原文空着时也能点：先点亮，再一段段划
+        Button("增量翻译", systemImage: "text.append") { coordinator.toggleIncremental() }
+          .foregroundStyle(coordinator.incremental ? Style.brand : .secondary)
+          .help(
+            coordinator.incremental
+              ? "增量翻译已打开：新划词、复制、截图的文字接在后面，只翻新的。点一下关闭，按 Esc 关掉浮窗也会关"
+              : "增量翻译：打开后，新划词、复制、截图的文字接在后面，只翻新的"
+          )
+          .accessibilityValue(coordinator.incremental ? "已开启" : "已关闭")
         Spacer()
         Button(
           coordinator.isFavorite ? "取消收藏" : "收藏",
@@ -408,7 +418,9 @@ struct TranslatePanelView: View {
         .disabled(coordinator.primaryResult == nil)
         .help("收藏这次翻译（⌘D），在历史里可以只看收藏")
         // 查单个词时结果是一段释义、讲解卡是一段讲解（issue #35），都不能拿去替换
-        if coordinator.replaceSource != nil, !coordinator.isWordLookup, !coordinator.primaryExplains
+        // 增量翻译亮着时原文是几处接起来的，替换、盖回都对不上，不给
+        if coordinator.replaceSource != nil, !coordinator.incremental, !coordinator.isWordLookup,
+          !coordinator.primaryExplains
         {
           Button("替换原文", systemImage: "arrow.uturn.backward", action: replaceOriginal)
             .labelStyle(.titleAndIcon)
@@ -416,7 +428,7 @@ struct TranslatePanelView: View {
             .help("用第一个翻译成功的服务的译文替换原文（便签里选中的那一段，或原 App 里选中的文字）")
         }
         // 截图翻译来的（可发现性 H1）：另一种看法就在手边，不用去设置里找
-        if let shot = coordinator.overlayShot {
+        if let shot = coordinator.overlayShot, !coordinator.incremental {
           // 显式 key：设置里的选单项也叫「盖回原图」，英文那边是选项（On the Image），这里是动作
           Button(
             String(localized: "translate.overlayButton", defaultValue: "盖回原图"),

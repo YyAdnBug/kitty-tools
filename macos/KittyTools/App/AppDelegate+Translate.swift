@@ -12,7 +12,9 @@ extension AppDelegate {
     if translatePanel.isVisible, translatePanel.isKeyWindow { return translatePanel.dismiss() }
     coordinator.resumeInput()
     translatePanel.present(atTop: Self.translatePosition == "top" && !translatePanel.hasUserFrame)
-    (translatePanel.firstResponder as? NSTextView)?.selectAll(nil)
+    // 增量翻译亮着、已经接好几段：不全选（一打字就把接好的全换掉了），光标放到最后
+    let field = translatePanel.firstResponder as? NSTextView
+    if coordinator.keepsSource { field?.moveToEndOfDocument(nil) } else { field?.selectAll(nil) }
     Self.logLatency("输入翻译", hotKey: hotKey)
   }
 
@@ -119,12 +121,14 @@ extension AppDelegate {
       var reading: TimeInterval?
       if let note {
         coordinator.translate(note.plain)
-        coordinator.replaceSource = TranslateCoordinator.ReplaceSource(
-          text: note.plain, pid: nil, note: { note.replace(with: $0) })
+        // 增量翻译接起来的不止这一段，换不回去
+        if !coordinator.incremental {
+          coordinator.replaceSource = TranslateCoordinator.ReplaceSource(
+            text: note.plain, pid: nil, note: { note.replace(with: $0) })
+        }
       } else if noteFocused {
         // 便签正文里没有选中的字：和「没取到选中的文字」一样，不去读后面那个 App
-        coordinator.beginInput(missedSelection: true)
-        Island.announce("没取到选中的文字，可以直接输入或粘贴")
+        missedSelection()
       } else {
         let start = ProcessInfo.processInfo.systemUptime
         let text = await SelectionReader.read(pausing: watcher)
@@ -137,14 +141,21 @@ extension AppDelegate {
             permission: .accessibility)
           Permissions.requestAccessibility()
         } else {
-          // 没有选中文字：当输入翻译用，占位说清楚是没取到（体检 A16），VoiceOver 同一句
-          coordinator.beginInput(missedSelection: true)
-          Island.announce("没取到选中的文字，可以直接输入或粘贴")
+          missedSelection()
         }
       }
       presentTranslate()
       Self.logLatency("划词翻译", hotKey: hotKey, reading: reading)
     }
+  }
+
+  /// 没有选中文字：当输入翻译用，占位说清楚是没取到（体检 A16），VoiceOver 同一句。增量翻译已经接好几段的不清空，只说一声
+  private func missedSelection() {
+    guard !coordinator.keepsSource else {
+      return island.show("没取到选中的文字", detail: "前面接好的都还在", tone: .warning)
+    }
+    coordinator.beginInput(missedSelection: true)
+    Island.announce("没取到选中的文字，可以直接输入或粘贴")
   }
 
   /// 读别的 App 的选区之前：自家浮层是 key 的先收起（不然 AX 读到的、⌘C 发到的都是自己）；划词翻译、记下选中的字共用
@@ -234,7 +245,7 @@ extension AppDelegate {
     statusPicker.panel?.hide()
     if translatePanel.isKeyWindow {
       translatePanel.orderOut(nil)
-      if !pinned { coordinator.cancel() }
+      if !pinned, !coordinator.incremental { coordinator.cancel() }
     }
     HoverKeyPanel.releaseAll()  // 同划词翻译：合成的 ⌘C、之后粘贴的 ⌘V 别落到卡片上
     let id = UUID()
@@ -311,7 +322,7 @@ extension AppDelegate {
     let (first, second) = Lang.preferredPair
     guard
       TranslateCoordinator.worthTranslating(
-        copied: text, translated: everyCopy ? coordinator.translatedSource : nil, first: first,
+        copied: text, translated: everyCopy ? coordinator.lastSource(for: text) : nil, first: first,
         second: second)
     else { return }
     coordinator.translate(text, fromCopy: true)

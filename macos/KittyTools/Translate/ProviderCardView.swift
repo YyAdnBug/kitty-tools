@@ -108,7 +108,8 @@ struct ProviderCardView: View {
     case .running(let text): text.isEmpty ? 0 : 1
     case .done(let text): card.service.isStreaming && Self.rendered(text) != nil ? 2 : 1
     case .truncated: 1
-    case .failed: 3
+    // 增量翻译断在后面某一段：前面翻好的照摆、错误行在下面，正文还是同一个视图
+    case .failed: card.text == nil ? 3 : 1
     }
   }
 
@@ -189,7 +190,7 @@ struct ProviderCardView: View {
       }
       Spacer(minLength: 6)
       CardActions {
-        if let text = card.state.text, !text.isEmpty {
+        if let text = card.text, !text.isEmpty {
           // 只读译文：单词卡读第一行释义，讲解卡读第一段，别的去掉 Markdown 记号再读（R1）。
           // 用到才算（P5）：生成中每来一段字标题行都要重算一遍，去记号这一步不便宜，没在朗读时不用比
           let speech = { Speaker.speechText(text, wordStyle: wordStyle, explanation: explains) }
@@ -243,6 +244,12 @@ struct ProviderCardView: View {
         }
     }
     .scrollPosition($scroll)
+    // 增量翻译接着翻后面一段：开始时先滚到最后，新的译文从那里出来；之后用户往上翻了就不跟
+    .onChange(of: isPending) {
+      guard isPending, !card.settled.isEmpty else { return }
+      followsEnd = true
+      scroll.scrollTo(edge: .bottom)
+    }
     .scrollBounceBehavior(.basedOnSize)
     .frame(maxHeight: cap)
     .fixedSize(horizontal: false, vertical: true)
@@ -285,7 +292,7 @@ struct ProviderCardView: View {
     if appeared || new.content != old.content || new.container != old.container {
       if new.content <= new.container + 0.5 {
         followsEnd = true
-      } else if followsEnd, card.service.isStreaming,
+      } else if followsEnd, card.service.isStreaming || !card.settled.isEmpty,
         appeared ? isPending : new.content > old.content
       {
         scroll.scrollTo(y: new.content - new.container)
@@ -306,13 +313,14 @@ struct ProviderCardView: View {
     case .done(let text) where !(card.service.isStreaming && Self.rendered(shown(text)) != nil):
       (shown(text), false)
     case .truncated(let text, _): (shown(text), false)
+    case .failed: card.text.map { (shown($0), false) }
     default: nil
     }
   }
 
   /// 单词卡第一行的读音（美 /…/ 英 /…/）：换成带小喇叭的一行（R2），正文从第二行起。第一行还没出完时照原样
   private var phoneticLine: (phonetics: [DictionaryEntry.Phonetic], rest: String)? {
-    guard pronounce != nil, let text = card.state.text else { return nil }
+    guard pronounce != nil, let text = card.text else { return nil }
     return Speaker.phoneticLine(text)
   }
 
@@ -357,10 +365,14 @@ struct ProviderCardView: View {
             Image(systemName: "exclamationmark.triangle")
               .frame(width: Self.iconSlot)
               .accessibilityHidden(true)
-            Text(reason.message)
+            Text(
+              card.isJoined && reason == .truncated
+                ? String(localized: "有一段只翻了前一部分：超出这个服务单次输出上限") : reason.message)
           }
           .font(.system(size: 11))
           .foregroundStyle(.secondary)
+        } else if case .failed(let error) = state {
+          failureRow(error)
         }
       }
       .id(phase)

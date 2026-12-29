@@ -4563,6 +4563,27 @@ struct SnapshotProbeTests {
           ]
         }
       ),
+      // 增量翻译（2026-12-28）：按钮亮着，接了三段：翻完的、正在接着出的、断在第二段的（前面的译文留着、错误在下面）、有一段没翻完的
+      (
+        "translate-append",
+        { c in
+          c.incremental = true
+          c.sourceText = "The first paragraph.\n\nThe second one.\n\nAnd the third."
+          c.detected = .en
+          c.target = .zhHans
+          c.translatedSource = c.sourceText
+          c.cards = [
+            .init(
+              service: zhipu, state: .done("第一段。\n\n第二段。\n\n还有第三段。"), settled: "", isJoined: true),
+            .init(service: gpt, state: .running("第一段。\n\n第二"), settled: "第一段。"),
+            .init(service: deepseek, state: .failed(.offline), settled: "第一段。"),
+            .init(
+              service: .builtin(.microsoft), state: .truncated("第一段。\n\n第二\n\n还有第三段。"),
+              isJoined: true),
+          ]
+        }
+      ),
+      ("translate-append-empty", { c in c.incremental = true }),
       // 划词没取到文字：占位换成说明（体检 A16）
       ("translate-missed-selection", { c in c.beginInput(missedSelection: true) }),
       // 原文改过、还没重译：原文框右下角弹出「翻译 ↩」；用户点进去改了字，原文框亮强调色焦点环（美化 V7——
@@ -4714,12 +4735,16 @@ struct SnapshotProbeTests {
     for dark in [false, true] {
       for (name, configure) in states {
         coordinator.beginInput()
+        coordinator.incremental = false
         configure(coordinator)
         // 焦点像 present() 那样给原文框（焦点环）；历史开着时焦点在它自己抢走的搜索框
         try snapshot(
           TranslatePanelView(coordinator: coordinator, speaker: speaker)
             .background { if !coordinator.showsHistory { InitialFocusProbe() } },
-          size: NSSize(width: 420, height: name == "translate-card-states" ? 720 : 560), dark: dark,
+          size: NSSize(
+            width: 420,
+            height: ["translate-card-states", "translate-append"].contains(name) ? 720 : 560),
+          dark: dark,
           to: "\(out)/\(name)\(dark ? "-dark" : "").png")
       }
     }

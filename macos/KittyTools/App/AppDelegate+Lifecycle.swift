@@ -642,6 +642,7 @@ extension AppDelegate {
       launcherQuickLook.panel?.hide()
     }
     if turnedOff.contains(.translate) {
+      coordinator.incremental = false
       builtTranslatePanel?.hide()
       // 浮窗没开着时 onHide 不会来：进行中的请求、朗读直接停
       coordinator.cancel()

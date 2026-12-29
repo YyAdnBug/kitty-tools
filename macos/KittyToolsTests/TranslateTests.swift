@@ -1252,6 +1252,9 @@ struct TranslateBatch4Tests {
       !TranslateCoordinator.autoCopies(enabled: true, isWord: true, copied: nil, translated: "a"))
     #expect(
       !TranslateCoordinator.autoCopies(enabled: false, isWord: false, copied: nil, translated: "a"))
+    #expect(  // 增量翻译收着时翻完的
+      !TranslateCoordinator.autoCopies(
+        enabled: true, isWord: false, copied: nil, translated: "a", hidden: true))
   }
 
   /// 截断（体检 B19）：已出来的字照常显示成 .truncated（primaryResult 不认它），没有字就是错误；
@@ -2450,14 +2453,14 @@ struct TranslateLatencyNoteTests {
 nonisolated final class FakeGateway: URLProtocol {
   private static let hosts = Mutex<[String: (replies: [(Int, String)], bodies: [Data])]>([:])
 
-  static func serve(_ host: String, _ replies: [(Int, String)]?) {
-    hosts.withLock { $0[host] = replies.map { ($0, []) } }
-  }
   /// 几条用例同时在用，登记一次、不注销（先跑完的注销了，别的就发去真网络了；它只认 .kitty-gateway.test）
   private static let isRegistered = URLProtocol.registerClass(FakeGateway.self)
 
-  static func bodies(_ host: String) -> [Data] { hosts.withLock { $0[host]?.bodies ?? [] } }
+  static func serve(_ host: String, _ replies: [(Int, String)]?) {
     precondition(isRegistered)
+    hosts.withLock { $0[host] = replies.map { ($0, []) } }
+  }
+  static func bodies(_ host: String) -> [Data] { hosts.withLock { $0[host]?.bodies ?? [] } }
 
   override class func canInit(with request: URLRequest) -> Bool {
     request.url?.host()?.hasSuffix(".kitty-gateway.test") == true

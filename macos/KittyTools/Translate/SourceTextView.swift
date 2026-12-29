@@ -28,6 +28,8 @@ struct SourceTextView: NSViewRepresentable {
   /// 对话框里第二个输入框：出现时不抢焦点，这个数变大一次就拿一次焦点（nil = 照常出现就抢）。
   /// 建出来时带着的那个数不算一次（只认之后的变化）
   var focusRequest: Int?
+  /// 这个数变了一次就把光标放到最后、滚过去（翻译原文框：增量翻译接上了一段）；建出来时带着的那个数不算一次
+  var endRequest = 0
   var onCancel: (() -> Void)?
   var onSubmit: () -> Void = {}
   /// 焦点进出（画焦点环用）
@@ -53,8 +55,6 @@ struct SourceTextView: NSViewRepresentable {
     textView.textContainerInset = NSSize(width: horizontalInset, height: 6)
     textView.isAutomaticQuoteSubstitutionEnabled = false
     textView.isAutomaticDashSubstitutionEnabled = false
-    textView.isVerticallyResizable = true
-    textView.autoresizingMask = [.width]
     if isMonospaced {
       // 写的是代码（附加请求参数的 JSON）：系统默认开着的改拼写、文本替换、联想会把字段名改掉
       textView.isAutomaticSpellingCorrectionEnabled = false
@@ -62,9 +62,12 @@ struct SourceTextView: NSViewRepresentable {
       textView.isAutomaticTextCompletionEnabled = false
       textView.inlinePredictionType = .no
     }
+    textView.isVerticallyResizable = true
+    textView.autoresizingMask = [.width]
     textView.textContainer?.widthTracksTextView = true
     textView.delegate = context.coordinator
     context.coordinator.focusRequest = focusRequest ?? 0
+    context.coordinator.endRequest = endRequest
     let scroll = FocusScrollView()
     scroll.isDialogField = isDialogField
     scroll.grabsFocusOnAppear = focusRequest == nil
@@ -96,6 +99,10 @@ struct SourceTextView: NSViewRepresentable {
       textView.string = text
     }
     coordinator.text = text
+    if endRequest != coordinator.endRequest {
+      coordinator.endRequest = endRequest
+      textView.moveToEndOfDocument(nil)
+    }
     if textView.font?.pointSize != fontSize { textView.font = font }
     // 不露系统蓝：插入点强调色，选中文字底色强调色 0.28（普通 NSTextView 不是共用的字段编辑器；在这里设，
     // 设置里换了强调色也跟着变）
@@ -111,6 +118,7 @@ struct SourceTextView: NSViewRepresentable {
     var parent: SourceTextView
     /// 上次处理过的 focusRequest（建出来时带着的那个数，没给就是 0）
     var focusRequest = 0
+    var endRequest = 0
     /// 上次 updateNSView 给进来的 text：组字中只有它变了（外面真改了）才换框里的字
     var text = ""
     init(parent: SourceTextView) { self.parent = parent }
