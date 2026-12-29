@@ -407,9 +407,9 @@ extension SelectionView {
     if case .resize(let handle, _)? = drag {
       return (dragPoint ?? mouse).map { handle.facing($0, in: rect) } ?? handle
     }
-    guard drag == nil, editor == nil, !sizeField.isEditing, hudMenu == nil, let mouse,
-      !isOverControls(mouse), annotationHandle(at: mouse) == nil
-    else { return nil }
+    guard drag == nil, editor == nil, !sizeField.isEditing, hudMenu == nil else { return nil }
+    if let activeHandle { return activeHandle }
+    guard let mouse, !isOverControls(mouse), annotationHandle(at: mouse) == nil else { return nil }
     return Self.handle(at: mouse, in: rect)
   }
 

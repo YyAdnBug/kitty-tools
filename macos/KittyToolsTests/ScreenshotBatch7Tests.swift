@@ -315,7 +315,7 @@ struct ScreenshotBatch7Tests {
       menu.items.map(\.title)
         == ["拷贝", "识字并拷贝"] + (translates ? ["翻译"] : []) + [
           "存储到「\(folder)」", "另存为…", "共享…", "上传并拷贝链接", "", "透明度", "放大", "缩小",
-          "原始大小", "", "关闭",
+          "原始大小", "隐藏边框和阴影", "", "关闭",
         ])
     func key(_ title: String) -> String? {
       menu.items.first { $0.title == title }.map {

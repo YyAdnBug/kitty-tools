@@ -107,6 +107,9 @@ struct SettingsIndexTests {
     #expect(hits("外接盘").first == .launcherFileFolders)
     #expect(hits("/Volumes").first == .launcherFileFolders)
     #expect(hits("自定义目录").first == .launcherFileFolders)
+    // #126：要「选区键盘微调」（方向键一直能推，用户没找到）
+    #expect(hits("像素微调").first == .hotkeysShotOutput)
+    #expect(hits("微调").first == .hotkeysShotOutput)
     // #109：访达右键的「识别二维码」默认不显示，搜得到在哪打开
     #expect(hits("识别二维码").first == .finderItems)
     #expect(hits("扫码").contains(.finderItems))

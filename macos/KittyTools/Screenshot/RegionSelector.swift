@@ -302,6 +302,19 @@ enum RegionSelector {
     return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
   }
 
+  /// 点过的那条边 / 那个角跟着方向键走（纯函数，issue #126）：角横竖两条边都动，边只认和它垂直的方向，
+  /// 短边、屏幕边的限制同 pushed。delta 是方向键的位移（点，AppKit 坐标 y 朝上）
+  static func nudged(_ rect: CGRect, _ handle: Handle, by delta: CGSize, within bounds: CGRect)
+    -> CGRect
+  {
+    var rect = rect
+    if handle.movesMinX { rect = pushed(rect, .left, by: -delta.width, within: bounds) }
+    if handle.movesMaxX { rect = pushed(rect, .right, by: delta.width, within: bounds) }
+    if handle.movesMinY { rect = pushed(rect, .bottom, by: -delta.height, within: bounds) }
+    if handle.movesMaxY { rect = pushed(rect, .top, by: delta.height, within: bounds) }
+    return rect
+  }
+
   /// 尺寸胶囊输入的像素宽高 → 选区：左上角 (minX, maxY) 不动（先对齐到像素格，和 pixelRect 往外取整的一样：左边向下、
   /// 上边向上，不然小数点的选区一输入左上角就挪一像素），按每点几像素 scale 换成点，往右下长、夹进 bounds（至少 1 点）
   static func sized(_ rect: CGRect, pixels: CGSize, scale: CGSize, within bounds: CGRect) -> CGRect

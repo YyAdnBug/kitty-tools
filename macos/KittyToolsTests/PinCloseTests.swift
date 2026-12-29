@@ -1,5 +1,6 @@
-// 「关闭全部钉图」之后岛上「撤销」原样放回、「隐藏 / 显示全部钉图」（2026-12-24 用户：一键快捷键取消所有钉图）。
-// 钉图摆在屏外、从不 makeKey，不读写偏好，不起真的热键。
+// 「关闭全部钉图」之后岛上「撤销」原样放回、「隐藏 / 显示全部钉图」（2026-12-24 用户：一键快捷键取消所有钉图），
+// 右键「隐藏边框和阴影」（2026-12-29 issue #126）。
+// 钉图摆在屏外、从不 makeKey，偏好写在临时域里，不起真的热键。
 
 import AppKit
 import Testing
@@ -94,6 +95,80 @@ struct PinCloseTests {
     #expect(board.panels.count == 3 && board.panels.allSatisfy(\.isVisible))
     #expect(!panels[0].isSuspended && !panels[0].ignoresMouseEvents)
     #expect(panels.allSatisfy(shown))
+  }
+
+  /// 「隐藏边框和阴影」：所有钉图一起变、记进偏好、新钉的也照这样；藏起全部再露出、关闭后撤销，阴影不自己冒回来；
+  /// 指针停在上面时描一圈细边；带阴影的窗口截图没有这一项
+  @Test func hidingTheFrame() async throws {
+    let suite = TestDefaults.name("kitty-test-pins")
+    defer { TestDefaults.remove(suite) }
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    let board = PinBoard()
+    board.defaults = defaults
+    defer { board.closeAll() }
+    func pin(_ index: Int, window: Bool = false) -> PinPanel {
+      board.pin(
+        Self.image, frame: CGRect(x: -20000 + 30 * index, y: -20000, width: 200, height: 100),
+        window: window)
+      board.panels.last?.finishPopIn()
+      return board.panels.last!
+    }
+    func item(_ panel: PinPanel) throws -> NSMenuItem? {
+      let event = try #require(
+        NSEvent.mouseEvent(
+          with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+          context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+      return panel.contentView?.menu(for: event)?.items.first { $0.title.hasSuffix("边框和阴影") }
+    }
+    func toggle(_ panel: PinPanel) throws {
+      let item = try #require(try item(panel))
+      NSApp.sendAction(try #require(item.action), to: item.target, from: item)
+    }
+    /// 有没有描边
+    func framed(_ panel: PinPanel) -> Bool {
+      panel.contentView?.updateLayer()
+      return (panel.contentView?.layer?.borderWidth ?? 0) > 0
+    }
+
+    let (first, second, shaped) = (pin(0), pin(1), pin(2, window: true))
+    #expect(first.hasShadow && framed(first) && !shaped.hasShadow)
+    #expect(try item(first)?.title == "隐藏边框和阴影" && item(shaped) == nil)
+
+    try toggle(first)
+    #expect(defaults.bool(forKey: Prefs.pinHidesFrame))
+    #expect(!first.hasShadow && !second.hasShadow && !framed(first) && !framed(second))
+    #expect(try item(second)?.title == "显示边框和阴影")
+    let third = pin(3)
+    #expect(!third.hasShadow && !framed(third), "新钉的也没有")
+
+    // 藏起全部再露出、关闭后撤销：还是没有
+    board.toggleHidden()
+    board.toggleHidden()
+    #expect(!first.hasShadow && !framed(first))
+    board.restore(board.closeAll())
+    try await settle { shown(first) }
+    #expect(!first.hasShadow && !framed(first))
+
+    // 指针停在上面描上边，移开又没有
+    let entered = try #require(
+      NSEvent.enterExitEvent(
+        with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+        context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+    first.contentView?.mouseEntered(with: entered)
+    #expect(framed(first) && !first.hasShadow)
+    let exited = try #require(
+      NSEvent.enterExitEvent(
+        with: .mouseExited, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+        context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+    first.contentView?.mouseExited(with: exited)
+    #expect(!framed(first))
+
+    // 关着的时候换回来了：撤销放回的也跟着
+    let closed = board.closeAll()
+    defaults.set(false, forKey: Prefs.pinHidesFrame)
+    board.restore(closed)
+    try await settle { shown(first) }
+    #expect(first.hasShadow && framed(first) && !shaped.hasShadow)
   }
 
   /// 没有钉图时按隐藏不会记成「藏着」；岛上的按钮放掉之后，关掉的那一批跟着放掉

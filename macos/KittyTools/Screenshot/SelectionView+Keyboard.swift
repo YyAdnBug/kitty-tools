@@ -1,4 +1,5 @@
 // 框选遮罩的键盘（第五轮体检 H1 从 SelectionView.swift 拆出；输入文字时按键都归输入框）：工具键、修饰键、⌘ 键、方向键推选区和标注。
+// 方向键动选区时按冻结帧的像素走（issue #126：和尺寸胶囊上的数一个单位，视网膜屏上一下差 1 而不是 2）；挪标注照旧按点。
 
 import AppKit
 import Carbon.HIToolbox
@@ -33,7 +34,7 @@ extension SelectionView {
     {
       return
     }
-    // 固定的键（不带 ⌘ ⌃ ⌥；⇧ + 方向键是 10 点）：↩ 确认、⌫ 删标注、方向键微调。录屏只认 ↩ 和方向键
+    // 固定的键（不带 ⌘ ⌃ ⌥；⇧ + 方向键一下 10 步）：↩ 确认、⌫ 删标注、方向键微调。录屏只认 ↩ 和方向键
     if flags.isEmpty {
       switch code {
       case kVK_Return, kVK_ANSI_KeypadEnter:
@@ -186,7 +187,7 @@ extension SelectionView {
       default: if Self.arrowEdges[Int(event.keyCode)] != nil { return true }
       }
     }
-    // ⌘ + 方向键：那条边往外推（⇧ 10 点）
+    // ⌘ + 方向键：那条边往外推（⇧ 10 像素）
     if flags.subtracting(.shift) == .command, let edge = Self.arrowEdges[Int(event.keyCode)] {
       push(edge, by: flags.contains(.shift) ? 10 : 1)
       return true
@@ -199,14 +200,21 @@ extension SelectionView {
     return true
   }
 
-  /// ⌘ / ⌥ + 方向键：选区那条边往外推（delta > 0）/ 往里收，短边不小于 8
-  private func push(_ edge: RegionSelector.Handle, by delta: CGFloat) {
+  /// 冻结帧一个像素是几点
+  private var pixel: CGSize {
+    CGSize(
+      width: bounds.width / CGFloat(image.width), height: bounds.height / CGFloat(image.height))
+  }
+
+  /// ⌘ / ⌥ + 方向键：选区那条边往外推（steps > 0，像素）/ 往里收，短边不小于 8 点
+  private func push(_ edge: RegionSelector.Handle, by steps: CGFloat) {
     guard isAdjusting, let selection else { return }
-    self.selection = RegionSelector.pushed(selection, edge, by: delta, within: bounds)
+    let side = edge == .left || edge == .right ? pixel.width : pixel.height
+    self.selection = RegionSelector.pushed(selection, edge, by: steps * side, within: bounds)
     refreshCursor()
   }
 
-  /// 方向键：选中了标注就挪标注（每下记一步撤销），否则微调选区
+  /// 方向键：选中了标注就挪标注（按点，每下记一步撤销），点过边 / 角就只动它，否则挪整个选区（按像素）
   private func nudge(_ dx: CGFloat, _ dy: CGFloat) {
     guard isAdjusting, !isDraggingAnnotation, let selection else { return }
     if let id = selectedAnnotation, let index = annotations.firstIndex(where: { $0.id == id }) {
@@ -214,8 +222,10 @@ extension SelectionView {
       next[index] = next[index].offset(by: CGSize(width: dx, height: dy)).kept(in: selection)
       return commit(next)
     }
-    self.selection = RegionSelector.moved(
-      selection, by: CGSize(width: dx, height: dy), within: bounds)
+    let delta = CGSize(width: dx * pixel.width, height: dy * pixel.height)
+    self.selection =
+      activeHandle.map { RegionSelector.nudged(selection, $0, by: delta, within: bounds) }
+      ?? RegionSelector.moved(selection, by: delta, within: bounds)
     refreshCursor()
   }
 }
