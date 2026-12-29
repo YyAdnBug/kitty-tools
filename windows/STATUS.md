@@ -1,8 +1,9 @@
 # windows/STATUS.md：现状
 
-最后更新：2026-12-29（0.7.2 已发布；之后并进了 HDR 屏截图、录屏的修复，没发）。
-**HDR 屏截图、录屏过曝都修了，还没发布（2026-12-29）**：真开 HDR 核过（色块、真浏览器、长截图、窗口截图带阴影、录选区 / 窗口 / 满屏）。交接、更新日志草稿、没测的在 REVIEW R345–R348。
-**0.7.2 已发布（2026-12-28）**：https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.7.2 （tag 在 `7d38ec68`，不标 latest；App 内更新的清单已换成 0.7.2；**GitCode 镜像待在 Mac 上搬**，那边停在 0.7.0）。内容是 PLAN-v60。发布记录在 REVIEW「0.7.2 发布」。
+最后更新：2026-12-29（0.7.3 已发布）。
+**0.7.3 已发布（2026-12-29）**：https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.7.3 （tag 在 `29db4e68`，不标 latest；App 内更新的清单已换成 0.7.3；**GitCode 镜像待在 Mac 上搬**，那边停在 0.7.0）。只有 HDR 屏截图、录屏的修复。发布记录在 REVIEW「0.7.3 发布」。
+**HDR 屏截图、录屏过曝都修了（2026-12-29，进 0.7.3）**：真开 HDR 核过（色块、真浏览器、长截图、窗口截图带阴影、录选区 / 窗口 / 满屏）。交接、没测的在 REVIEW R345–R348。
+**0.7.2 已发布（2026-12-28）**：https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.7.2 （tag 在 `7d38ec68`，不标 latest；App 内更新的清单当时换成 0.7.2；GitCode 镜像没搬这一版）。内容是 PLAN-v60。发布记录在 REVIEW「0.7.2 发布」。
 **PLAN-v60 做完（2026-12-28，进 0.7.2）**：翻译浮窗的「增量翻译」（新文字接在后面、只翻新加的）和 AI 服务的「附加请求参数」（自己写一段 JSON 并进请求）。编过、单测 1890 条全过、对着本机假服务自检过；
 真服务商、真键盘鼠标没走（`HANDTEST.md` 4191–4214）。交接在 `REVIEW.md`「PLAN-v60」。
 **0.7.1 已发布（2026-12-28）**：https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.7.1 （tag 在 `e7b2fcbe`，不标 latest；App 内更新的清单当时换成 0.7.1；GitCode 镜像没搬这一版）。只修了一处：设置里「高级…」和欢迎引导的表单点不动、像卡死（0.6.0、0.7.0 都有）。发布记录在 REVIEW「0.7.1 发布」。下面的数字还是 0.7.0 的，没重量。

@@ -8,7 +8,7 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
-## R345 HDR 屏上截图过曝（2026-12-08 用户报，分支上修的；2026-12-29 用户「合并并验证 HDR」→ 并进 `windows`，真开 HDR 核过，**没发布**）
+## R345 HDR 屏上截图过曝（2026-12-08 用户报，分支上修的；2026-12-29 用户「合并并验证 HDR」→ 并进 `windows`，真开 HDR 核过，0.7.3 发了）
 
 - **怎么回事**：开着 HDR 时，按 HDR 画的窗口（HDR 视频、游戏，**浏览器里只要页面上有一张 HDR 图，整页都算，连普通文字和底色**）用旧读法（BitBlt、WGC 8 位）截出来
   不除「SDR 内容亮度」、直接截断，一片发白。别的普通窗口本来就对。
@@ -31,14 +31,9 @@
   HDR 那条由系统画，是对的。没改。
 - **R347（已修，2026-12-29）**：录屏碰到 HDR 内容同样过曝，见下一节。
 
-**更新日志（下一版写进 `changelog.json`）**
+更新日志写在 0.7.3（两条：截图、录制；没说「和屏幕上一样」，因为真视频、真游戏没测）。
 
-| type | scope / scopeEn | text | textEn |
-|---|---|---|---|
-| fix | 截图 / Screenshots | 开着 HDR 的屏上，截 HDR 视频、游戏和带 HDR 图片的网页不再发白，颜色和屏幕上看到的一样 | On displays with HDR turned on, screenshots of HDR video, games, and web pages with HDR images no longer come out washed out; colors match what you see |
-| fix | 录屏 / Screen recording | 开着 HDR 的屏上录屏也不再发白 | Screen recordings on displays with HDR turned on no longer come out washed out either |
-
-## R347 HDR 屏上录屏过曝（2026-12-29，用户「接着做 HDR 录屏」；做完并进 `windows`，真开 HDR 录过，**没发布**）
+## R347 HDR 屏上录屏过曝（2026-12-29，用户「接着做 HDR 录屏」；做完并进 `windows`，真开 HDR 录过，0.7.3 发了）
 
 - **怎么修**：录的那块屏（录窗口时是窗口所在的屏）开着 HDR 时，WGC 录屏的帧池改收 16 位浮点帧，每帧在 GPU 上用一个像素着色器按这块屏的 SDR 白换成 8 位再编码
   （`Recording/HdrFrameConverter.cs`；着色器 `HdrToSdr.hlsl`，字节码由 `tools/hdr-shader.ps1` 生成、提交进来，运行时不编译）。数学和截图的 `HdrToneMap` 是同一套、用同一张表。
@@ -56,6 +51,26 @@
 - **没测**：HDR 视频和游戏、别的「SDR 内容亮度」、录着时拖亮度、两块屏、Windows 10、长时间录、录成 GIF、带摄像头。
 - **R348（P2，本来就有，没改）**：录出来的 mp4 按 BT.709 编码、但文件里没标（`color_space` 是 unknown，和 HDR 无关）。没标时有的播放器对小尺寸的视频按 BT.601 解，
   颜色会差几个数（800 × 600 那段：橙 `#F39559` 解成 `#EA8E5B`，按 709 是 `#F29357`；灰、白不受影响）。要修就在 SinkWriter 的输出类型上写 `MF_MT_YUV_MATRIX` 等几项。
+
+## 0.7.3 发布（2026-12-29，Claude 在 Windows 上；用户「发布 0.7.3」）
+
+- **内容**：只有两处修复——开着 HDR 的屏上截图（R345）、录屏（R347）发白。
+- **检查**：单测 1895 条、`tools/update-e2e.ps1` 四条全过（这两样用 Debug 构建）；最终的包上 x64 `--smoke`、`--settings-probe` 角色 s、`tools/setup-e2e.ps1` 18 项全过，`--update-live=0.7.2` ok；
+  `--capture-probe=hdr-record` 强制走 HDR 那条误差不超过 1（GDI 退路 4）、不强制时走原来的录法。真开 HDR 是打包前用同一份代码的 Release 构建核的，最终的包没再开 HDR 跑。
+  **0.6.0、0.7.0、0.7.1、0.7.2 的正式版各真升了一次**（本地的包，脚本在 设置 › 关于 点「更新并重新打开」）→ 都重开成 `0.7.3+20261229.0012`，没有崩溃记录。
+- **包**：`29db4e68` 上打的，两个架构零警告、各 4 个 PRI、内置智谱 key 都在。ARM64 只编过、没有机器跑。
+- **tag** `windows-v0.7.3` → `29db4e68`；**release** https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.7.3 ，不是预发布、没标 latest（`releases/latest` 是 `macos-v0.12.0`）。
+
+| 文件 | 字节 | sha256 |
+|---|---|---|
+| KittyTools-0.7.3-windows-x64-setup.exe | 43 594 487 | `521911ad6c2803b434d37da0da4853890464e4e44eb0fd743c2510be1ad012db` |
+| KittyTools-0.7.3-windows-x64.zip | 55 883 652 | `e5501cc234ac0beba8ea7becf1f8d1fec75526d5015f32e74596dac07643d003` |
+| KittyTools-0.7.3-windows-arm64-setup.exe | 43 032 970 | `8a5e7a001be1bb34cd7eb64e6bbf26f782b54a6dc9cfc04b5e3a48aa3fb7df77` |
+| KittyTools-0.7.3-windows-arm64.zip | 54 452 888 | `b7842f95db76c5989181724f985a4485615c4be47beeb545135f77a049bd3f1c` |
+
+- **更新清单**换成 0.7.3，取回来和本地的一样。线上真检查：`--update-live=0.7.3` ok；0.7.2 照常起（两个站一起问，这次用的是 GitHub 那份），0.6.0、0.7.0、0.7.1 只问 GitHub → 四个都拿到 0.7.3、下完。
+- **还没做，要紧**：GitCode 镜像停在 **0.7.0**（0.7.1、0.7.2 也没搬），要在 Mac 上跑 `macos/publish-gitcode.sh windows-v0.7.3`（**用户 / 审查方做**）。搬之前，打不开 GitHub、或者连 GitHub 慢的电脑收不到 0.7.1 以后的版本。
+- **知情照发的**：R347「没测」那几样（HDR 视频和游戏、别的亮度、两块屏、Windows 10、长时间录、GIF、摄像头）；录到一半才开 HDR 照旧发白（更新日志写明了）；R348 没改。
 
 ## 0.7.2 发布（2026-12-28，Claude 在 Windows 上；用户「发布0.7.2.注意合并当前Windows，修改所有的代码，再发布0.7.2」）
 
