@@ -9058,13 +9058,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "lock,screen lock,away,auto stop"
+            "value" : "lock,screen lock,away,auto stop,lid closed,close the lid,clamshell"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "锁屏,离开,自动停"
+            "value" : "锁屏,离开,自动停,合盖,盒盖,合上盖子"
           }
         }
       }

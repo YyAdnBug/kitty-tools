@@ -443,7 +443,8 @@ enum Prefs {
   /// 保持唤醒「这些 App 开着时」（bundle id 的数组；第七轮体检 N7，注册默认值空数组）：列表里任何一个开着就保持唤醒。
   /// 跟着设置导出，**不同步**（SettingsSync.localKeys：装了哪些 App 每台不同，同定时）
   nonisolated static let keepAwakeApps = "keepAwakeApps"
-  /// 保持唤醒：锁屏后停（2026-12-17 全局优化 C1，默认开）：手动那一段停掉，定时、App 触发的解锁后接着来
+  /// 保持唤醒：锁屏后停（2026-12-17 全局优化 C1）：手动那一段停掉，定时、App 触发的解锁后接着来。0.12.0 默认开，
+  /// 升级上来的人一锁屏就停、接着外接屏合盖的跟着睡（用户反馈），2026-12-29 起默认关
   nonisolated static let keepAwakeStopOnLock = "keepAwakeStopOnLock"
   /// 保持唤醒：电量低或开着低电量模式时停（C1，默认开）；阈值是下面那个（没接电源、低于它就停）
   nonisolated static let keepAwakeStopOnLowBattery = "keepAwakeStopOnLowBattery"
@@ -1247,7 +1248,7 @@ enum Prefs {
       holdToTalkShortcut: "",
       keepAwakeSchedule: "",
       keepAwakeApps: [String](),
-      keepAwakeStopOnLock: true,
+      keepAwakeStopOnLock: false,
       keepAwakeStopOnLowBattery: true,
       keepAwakeBatteryThreshold: 20,
     ].merging(Feature.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in current }

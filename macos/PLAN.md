@@ -2912,7 +2912,7 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
 - **#14 平滑滚动**排在后面另发（C1 C2）：第一版只做鼠标平滑 + 鼠标单独反向 + 按 App 停用 + 修饰键；拦截放在 Kitty 里单独一条线程
   （要改 mac-native §3、mac-overlay-panel §11 两条红线），先做探针。Mos 是 CC BY-NC 4.0，不拷代码。2026-11-17 开做，见下一节。
 - **自动停**（2026-12-17 全局优化，拍板页 https://claude.ai/artifact/NtvftgBS9sVzBbVpLaFrmj C1「全部按推荐」；思路参考 KeepingYouAwake（MIT），
-  一行代码没拷）：锁屏后停（`Prefs.keepAwakeStopOnLock`，默认开）、开着低电量模式或没接电源且电量低于阈值时停（`keepAwakeStopOnLowBattery`
+  一行代码没拷）：锁屏后停（`Prefs.keepAwakeStopOnLock`，0.12.0 默认开、0.12.1 起默认关，见下面 12-29）、开着低电量模式或没接电源且电量低于阈值时停（`keepAwakeStopOnLowBattery`
   默认开、`keepAwakeBatteryThreshold` 10 / 20 / 30 / 50%，默认 20；三个都注册默认值、跟着导出和同步）。判断是纯函数 `KeepAwake.pause`（锁屏排最前）。
   手动开的那一段停了就不回来；定时、「这些 App 开着时」只是先停着（`paused`，状态写「暂停 · 电量低于 20%」），原因没了接着来。停的时候岛上说为什么；
   锁屏时岛看不见，解锁时说「锁屏时停了保持唤醒」；赶上电量低 / 低电量模式时手动开一段不开、岛上说为什么。电源走新抽出来的 `SystemNotices.PowerWatch`
@@ -2923,6 +2923,14 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
     低电量模式只在有电池、没接电源时算（台式机不因为它停，和设置页「没接电源时」一致）；电量有 2 个百分点的回差（停在低于阈值，回到阈值 + 2 或
     接上电源才接着来，`batteryHysteresis`）；锁没锁每次重算都现读会话（`InputBlock.isSessionAway`，锁屏 / 解锁的通知来的那一下直接给），另听会话
     切走 / 切回——快速切换用户切回来时不一定发「解锁」。单测 `KeepAwakeTests.pauseReasons` 跟着补；手测「全局优化插件手测」第 19–22 条。
+  - **「锁屏后停」改成默认关**（2026-12-29，0.12.1，分支 `keep-awake-lid-wip`；用户转来的反馈「今天更新之后，保持唤醒不生效了……插电状态下盒盖」，
+    用户定「改成默认关」）：0.11.0 没有任何锁屏判断，0.12.0 默认开，升级上来的人一锁屏手动那段就停、解锁不回来。只改注册的默认值：没碰过的
+    （偏好里没有这一项）变成关，自己拨过的存着 true / false、不变；导出和同步只带存过的，格式不升。规矩：**改变已有功能行为的开关，新加时默认按老样子**。
+    查清的：**没接外接屏时合盖必睡，哪一版都拦不住**——`IOPMLib.h` 写明 `PreventUserIdleSystemSleep` 挡不住合盖，macOS 15.6 的
+    xnu / PowerManagement 源码同（内核只在「外接屏 + 接着电源」时合盖不睡），27.3 本机日志插着电、别的 App 开着同类断言照样
+    「Clamshell Sleep … Using AC」；那时是先决定睡、约 0.3 秒后才来锁屏通知。接着外接屏（合盖不睡）时才轮到这个开关：锁屏一停、闲置就睡。
+    没证实：反馈用户接没接外接屏。没接外接屏也不睡要管理员权限改系统的睡眠开关，连电量低、过热时的睡眠一起关掉，不做。
+    单测 `KeepAwakeTests.lockWhileSessionRuns` / `pluggedInOnlyLockPauses`；手测 HANDTEST「保持唤醒：锁屏后停默认关」。
 - **借鉴开源项目的规矩**（同一张拍板页 L1）：MIT / Apache / BSD / Unlicense 的代码能拿，带上它的 LICENSE 放进 `Resources/`、设置 › 关于
   最底下的致谢加一行（`AboutTab.credits`）；GPL、AGPL、CC BY-NC 的一行代码都不拷、只借思路，致谢里写「只借思路」、不带许可全文的链接。
   这一批加了三行：保持唤醒参考的 KeepingYouAwake、平滑滚动参考的 Mos（CC BY-NC 4.0）、菜单栏收纳参考的 Ice 和 Thaw（GPL-3.0）；

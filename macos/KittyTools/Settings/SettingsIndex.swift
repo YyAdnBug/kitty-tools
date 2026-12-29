@@ -1470,7 +1470,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .keepAwakeStopOnLock:
       Self.row(
         .keepAwake, "锁屏后停",
-        LocalizedStringResource("search.keepAwake.stopOnLock", defaultValue: "锁屏,离开,自动停"),
+        LocalizedStringResource(
+          "search.keepAwake.stopOnLock", defaultValue: "锁屏,离开,自动停,合盖,盒盖,合上盖子"),
         keys: [Prefs.keepAwakeStopOnLock])
     case .keepAwakeLowBattery:
       Self.row(

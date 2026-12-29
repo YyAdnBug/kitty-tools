@@ -96,6 +96,9 @@ struct SettingsIndexTests {
     // 2026-12-28 用户：只开着 Chrome 时书签读不到，不知道去哪打开「磁盘权限」
     #expect(hits("没找到书签").first == .launcherBrowsers)
     #expect(hits("磁盘权限").contains(.launcherBrowsers))
+    // 2026-12-29 用户：「保持唤醒不生效了……插电状态下盒盖」（「盒盖」是原话）
+    #expect(hits("合盖").first == .keepAwakeStopOnLock)
+    #expect(hits("盒盖").first == .keepAwakeStopOnLock)
     // 2026-12-28 用户：「增加 llm api 的附加请求参数」
     #expect(hits("附加请求参数").first == .translateServices)
     #expect(hits("temperature").first == .translateServices)

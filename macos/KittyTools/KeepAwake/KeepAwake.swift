@@ -13,7 +13,8 @@
 //   名单空着时列表变了什么都不做。本 App 自己不算（它一直开着）。和手动、定时三样任何一个要开就开；状态那句手动 > 定时 > App 排（「「Xcode」
 //   开着」），开始 / 结束在岛上说一声（同进出时段：手动开着、在时段里时不说；改名单引起的不说）。不上刘海的耳朵（同定时）。
 // - 自动停（2026-12-17 全局优化 C1，照 KeepingYouAwake（MIT）的思路自己写，一行代码没拷）：锁屏（Prefs.keepAwakeStopOnLock，
-//   默认开）、开着低电量模式、没接电源且电量低于阈值（Prefs.keepAwakeStopOnLowBattery 默认开、keepAwakeBatteryThreshold 默认 20%）
+//   默认关：0.12.0 默认开，升级后把锁着屏、接外接屏合盖用的弄坏了，2026-12-29 改）、开着低电量模式、没接电源且电量低于阈值
+//   （Prefs.keepAwakeStopOnLowBattery 默认开、keepAwakeBatteryThreshold 默认 20%）
 //   时停（paused，判断是纯函数 pause）：手动那一段直接停掉（不会自己回来），定时和 App 那两样这时先不保持唤醒、原因没了接着来。
 //   2026-12-18 评审后：锁屏只在「屏幕也不熄」那一档算（屏幕照常熄的那一档熄屏就可能自己锁屏，一锁就停等于白开）；低电量模式
 //   只在有电池、没接电源时算（同设置页那句「没接电源时」，台式机不因为它停）；电量有 2 个百分点的回差（停在低于阈值，回到
@@ -163,7 +164,7 @@ import AppKit
     return Self.pause(
       locked: locked, lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
       power: lastPower, displayOn: keepsDisplayOn,
-      stopOnLock: defaults.object(forKey: Prefs.keepAwakeStopOnLock) as? Bool ?? true,
+      stopOnLock: defaults.bool(forKey: Prefs.keepAwakeStopOnLock),
       stopOnBattery: defaults.object(forKey: Prefs.keepAwakeStopOnLowBattery) as? Bool ?? true,
       threshold: threshold, pausedForBattery: pausedForBattery)
   }
@@ -283,8 +284,9 @@ import AppKit
 
   /// 看手动那段到点了没、在不在时段里，让断言跟上；排下一次要变的时刻。announcing：这次进出时段要不要在岛上说——
   /// 定时被改了引起的不说（人正看着设置页），开始时那一下不说；手动那段到点总要说（不是人点的），和进出时段同时发生的并成一句
-  /// lockedNow：锁屏 / 解锁的通知来的那一下直接给；别的时候现读会话（快速切换用户切回来时不一定发「解锁」）
-  private func evaluate(announcing: Bool, now: Date = .now, lockedNow: Bool? = nil) {
+  /// lockedNow：锁屏 / 解锁的通知来的那一下直接给；别的时候现读会话（快速切换用户切回来时不一定发「解锁」）。
+  /// 不标 private：单测直接给 lockedNow，不能真的发系统的锁屏通知（别的 App 也会收到）
+  func evaluate(announcing: Bool, now: Date = .now, lockedNow: Bool? = nil) {
     guard isRunning else { return }
     locked = lockedNow ?? InputBlock.isSessionAway
     let calendar = Calendar.current
