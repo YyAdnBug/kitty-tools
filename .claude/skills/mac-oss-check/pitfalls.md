@@ -768,3 +768,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 **2026-12-28 自己踩的**
 
 - 自画的 SF 符号只放了中号：SwiftUI 按名字取时小号、大号什么都不画，26 起窗口工具栏给的是大号，按钮成了空圆 → `icons/build-icons.swift` 三档都出，`SymbolImageTests.drawsAtEveryScale`。`NSImage` 会退回中号，拿它验看不出来
+
+**2026-12-29 修的**
+
+- List 的行自己画选中、把系统的关掉：`selectionHighlightStyle` 表格一份、每个 `NSTableRowView` 自己还有一份，画不画看行的。只关表格会漏行，漏了一行时表格的属性照样是 `.none`，单测只看表格查不出来；自绘用了别的强调色时四角露出两种颜色 → `NativeHighlightOff` 连自己那一行一起关、KVO 守着（SnapshotKit 22e08155 改成只关行，orbit 8e06674e 表和行都用 KVO 守，bloom 3df9d88b 是同一个现象）。别在 KVO 回调里动表格：行正往里放时改表格会让某一行没量高（pointman 7ce195a5）

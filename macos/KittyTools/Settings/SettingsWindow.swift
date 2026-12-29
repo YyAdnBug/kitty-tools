@@ -7,7 +7,7 @@
 // 打开：先收起浮层 → 切成 .regular（出现 Dock 图标）并激活；关闭时切回 .accessory。
 // 侧栏选中自己画（SidebarRow）：AppKit 画侧栏选中时会把 App 的强调色大幅压深（品牌粉变成暗红，截图实测约 #9C2F3E），
 // 选了 8 色时也仍是系统强调色，没有公开 API 改。保留 List(selection:)（点选、↑↓、VoiceOver「已选中」、
-// 跟着 navigation.page 走都还是系统的），只把外面那个 NSTableView 的 selectionHighlightStyle 设成 .none
+// 跟着 navigation.page 走都还是系统的），只把外面那个 NSTableView 和每一行的 selectionHighlightStyle 设成 .none
 // 让它不画（NativeHighlightOff），再用 listRowBackground 按系统同样的几何画一块。不自己写行 + 键盘导航：
 // 那样焦点、↑↓、无障碍都要重做，代码多、手感还不如系统的。
 
@@ -1089,15 +1089,21 @@ private struct FeatureSidebarLabel: View {
   }
 }
 
-/// 关掉外面那个 NSTableView（SwiftUI 的侧栏 List 在 macOS 上就是它）的原生选中高亮。每行挂一个，行建出来时设一次。
-/// ponytail: 依赖 List 由 NSTableView 实现（macOS 15 实测是 NSOutlineView 子类）；哪天不是了就找不到，原生高亮
-/// 回来垫在自绘那块下面（key 时被不透明的强调色盖住、后台时灰得深一点），那时改成自己画行 + onKeyPress 导航。
+/// 关掉侧栏 List（在 macOS 上是 NSTableView）的原生选中高亮。每行挂一个，行建出来时设一次。
+/// 表格和每个 NSTableRowView 各有一份 selectionHighlightStyle，画不画看行自己的：只关表格时漏了一行，那一行的系统选中块
+/// （27 上圆角 8）就压在自绘的（圆角 5）上面，四角露出另一种颜色（用户反馈，2026-12-29；手动摆得出来，自然怎么触发的没复现）。
+/// 所以表格关一次（以后新建的行跟着它），自己那一行也关、再守着，谁改回去当场关掉。守着时只动行不动表格：AppKit 正在排行
+/// 的时候改表格会再排一遍。
+/// ponytail: 依赖 List 由 NSTableView 实现（macOS 15、27 实测是 NSOutlineView 子类）；哪天不是了就找不到，原生高亮会回来，
+/// 那时改成自己画行 + onKeyPress 导航。
 /// 全部便签窗口的列表（Notes/NotesWindowView.swift）也用它：那边的选中是中性高亮
 struct NativeHighlightOff: NSViewRepresentable {
   func makeNSView(context: Context) -> Probe { Probe() }
   func updateNSView(_ view: Probe, context: Context) { view.apply() }
 
   final class Probe: NSView {
+    private var rowGuard: NSKeyValueObservation?
+
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       apply()
@@ -1107,10 +1113,14 @@ struct NativeHighlightOff: NSViewRepresentable {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     func apply() {
-      let table = sequence(first: self as NSView, next: \.superview).firstNonNil {
-        $0 as? NSTableView
-      }
-      table?.selectionHighlightStyle = .none
+      let above = sequence(first: self as NSView, next: \.superview)
+      above.firstNonNil { $0 as? NSTableView }?.selectionHighlightStyle = .none
+      rowGuard = above.firstNonNil { $0 as? NSTableRowView }?
+        .observe(\.selectionHighlightStyle, options: .initial) { row, _ in
+          MainActor.assumeIsolated {
+            if row.selectionHighlightStyle != .none { row.selectionHighlightStyle = .none }
+          }
+        }
     }
   }
 }

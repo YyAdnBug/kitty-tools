@@ -26,7 +26,8 @@
       { "type": "fix", "scope": "程序坞预览", "text": "切换窗口时，选中的窗口在别的桌面也会跟着切过去；那个 App 在当前桌面也有窗口，或者本来就在前台时也一样", "textEn": "Switching to a window on another desktop now takes you there, even when that app also has a window on the current desktop or is already in front" },
       { "type": "fix", "scope": "便签", "text": "全部便签窗口右上角的「新建便签」按钮不再是空白的", "textEn": "The New Note button at the top right of the All Notes window is no longer blank" },
       { "type": "fix", "scope": "翻译", "text": "翻译内容很长时，浮窗被别的 App 改了大小也能自己恢复", "textEn": "With long translations, the floating window recovers its size if another app changes it" },
-      { "type": "fix", "scope": "刘海岛", "text": "打开「全屏时藏起来」后，把窗口放大到屏幕底（比如程序坞自动隐藏时）不再被当成全屏，点刘海照常打开；接着外接屏时，程序坞在哪块屏上都认得出全屏", "textEn": "With “Hide in full screen” turned on, a window that reaches the bottom of the screen, for example with the Dock set to hide automatically, is no longer mistaken for full screen, so clicking the Notch works. With an external display, full screen is now recognized no matter which display the Dock is on" }
+      { "type": "fix", "scope": "刘海岛", "text": "打开「全屏时藏起来」后，把窗口放大到屏幕底（比如程序坞自动隐藏时）不再被当成全屏，点刘海照常打开；接着外接屏时，程序坞在哪块屏上都认得出全屏", "textEn": "With “Hide in full screen” turned on, a window that reaches the bottom of the screen, for example with the Dock set to hide automatically, is no longer mistaken for full screen, so clicking the Notch works. With an external display, full screen is now recognized no matter which display the Dock is on" },
+      { "type": "fix", "scope": "设置", "text": "换了强调色以后，设置窗左边选中的那一行四个角不再露出另一种颜色", "textEn": "After you change the accent color, the selected row in the Settings sidebar no longer shows a second color at its corners" }
     ]
   },
   {
