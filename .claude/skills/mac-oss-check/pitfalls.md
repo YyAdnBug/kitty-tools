@@ -456,6 +456,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 **拦截的死活**
 
 - 被系统停用后没重开（Mos、linearmouse、MMF 多条）：`ScrollTap.swift`、`EdgePointer.swift`、`MouseButtons.swift`、`FinderKeys.swift`、`InputBlock.swift`、`MediaKeys` / `KeywordTap` 的 `handle`。
+- 自己关上拦截也会来「被停用」的通知，通知里再关一次就停不下来、空闲占半个核（我们自己的 PR #124）：收到通知不许关，`EdgePointer.isSystemStop`。
 - 授权运行中被关、整机输入卡死（Thaw #1930、MiddleClick #63 / PR #121）：各处都听 `com.apple.accessibility.api`，一秒后重建。
 - 拦截越攒越多、越用越卡（MiddleClick #77 #105 #111 / PR #133、Karabiner #4498）：每次停都 `CFMachPortInvalidate`（菜单栏收纳那一处除外，报告 input A4）。
 - 停拦截时等线程退出、死锁（Karabiner #4649、#4655）：停只排一个唤醒，`waitUntilDone: false`，主线程从不等。

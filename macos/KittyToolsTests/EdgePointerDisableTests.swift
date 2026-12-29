@@ -1,42 +1,28 @@
-// 边缘滑动的指针拦截。只模拟通知和端口状态，不注册事件拦截、不读取输入。
+// 边缘滑动钉指针的拦截收到「被停用」的通知（PR #124）：只有系统停的才算。只喂开着没有的状态，不建事件拦截、不读输入。
 import Testing
 
 @testable import KittyTools
 
 struct EdgePointerDisableTests {
-  @Test func alreadyDisabled() {
-    var armed = true
-    let close = EdgePointer.shouldDisablePin(armed: &armed, enabled: false)
-    #expect(!close)
-    #expect(!armed)
+  /// 系统停的（回调超时）：记着开、端口却关着
+  @Test func systemStopCounts() {
+    #expect(EdgePointer.isSystemStop(armed: true, enabled: false))
   }
 
-  @Test func repeatedNotificationsSkipPort() {
-    var armed = false
+  /// 自己关上来的通知：不管来多少条都不算，也不去问端口
+  @Test func ownCloseIsIgnored() {
     var checks = 0
     func enabled() -> Bool {
       checks += 1
-      return true
+      return false
     }
-    for _ in 0..<10_000 {
-      if EdgePointer.shouldDisablePin(armed: &armed, enabled: enabled()) {
-        Issue.record("重复停用会引发下一条通知")
-        break
-      }
-    }
-    #expect(checks == 0)
-    #expect(!armed)
+    // 写在 #expect 外面：宏会先把参数算出来，看不出问没问端口
+    let stops = (0..<100).filter { _ in EdgePointer.isSystemStop(armed: false, enabled: enabled()) }
+    #expect(stops.isEmpty && checks == 0)
   }
 
-  @Test func lateNotificationAfterRearming() {
-    var armed = false
-    for _ in 0..<5 {
-      armed = true
-      let close = EdgePointer.shouldDisablePin(armed: &armed, enabled: true)
-      #expect(close)
-      #expect(!armed)
-      let again = EdgePointer.shouldDisablePin(armed: &armed, enabled: true)
-      #expect(!again)
-    }
+  /// 自己关上来的通知晚到、这中间又打开了：正在滑的这一段不打断
+  @Test func lateNoticeAfterReopeningIsIgnored() {
+    #expect(!EdgePointer.isSystemStop(armed: true, enabled: true))
   }
 }
