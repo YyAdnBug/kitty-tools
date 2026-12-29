@@ -96,6 +96,10 @@ struct SettingsIndexTests {
     // 2026-12-28 用户：只开着 Chrome 时书签读不到，不知道去哪打开「磁盘权限」
     #expect(hits("没找到书签").first == .launcherBrowsers)
     #expect(hits("磁盘权限").contains(.launcherBrowsers))
+    // 2026-12-28 用户：「增加 llm api 的附加请求参数」
+    #expect(hits("附加请求参数").first == .translateServices)
+    #expect(hits("temperature").first == .translateServices)
+    #expect(hits("extra body").first == .translateServices)
     // #107：资料在外接盘上，open / find 搜不到（用户说的是「外接盘」「/Volumes」「自定义目录」）
     #expect(hits("外接盘").first == .launcherFileFolders)
     #expect(hits("/Volumes").first == .launcherFileFolders)

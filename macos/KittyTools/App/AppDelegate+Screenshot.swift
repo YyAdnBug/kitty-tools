@@ -8,9 +8,11 @@ import UniformTypeIdentifiers
 extension AppDelegate {
   /// 截图翻译（⌥S）。默认：冻结各屏 → 框选 → 本机识别文字 → 原文记进剪贴板历史 → 翻译浮窗走现有的多服务翻译。
   /// 设置 › 翻译 开着「把译文直接盖回截图上」（PR #5）时：和截图同一个编辑页，框完松手（或单击选中悬停的窗口 / 元素）
-  /// 自动翻译——译文贴在选区里，人可以接着标注、复制、保存
+  /// 自动翻译——译文贴在选区里，人可以接着标注、复制、保存。增量翻译亮着时一律交给浮窗，接在后面
   func screenshotTranslate() {
-    guard UserDefaults.standard.bool(forKey: Prefs.translateScreenshotOverlay) else {
+    guard UserDefaults.standard.bool(forKey: Prefs.translateScreenshotOverlay),
+      !coordinator.incremental
+    else {
       return beginCapture(hidingPanels: true) { [self] in
         guard
           let region = await frozenSelection(

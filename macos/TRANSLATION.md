@@ -129,6 +129,8 @@ LaunchServices 按调用方 App 自己的语言给，界面定成中文时英文
 | 录制 / 录屏 / 录音 | Recording / Record Screen / Record Audio | |
 | 便签 / 快速记一条 / 便签墙 / 浮动便签 | Notes / Quick Note / Note Wall / Floating Note | |
 | 最近删除 / 归档 | Recently Deleted / Archive | |
+| 增量翻译 | Keep Adding Text | 2026-12-28；动词「接上 / 接在后面」写 added below，不用 append |
+| 附加请求参数 | Extra Request Parameters | 2026-12-28；说明里的字段名（max_tokens、model 等）照写不翻 |
 | 提醒 / 稍后 | Reminders / Snooze | |
 | 状态屏 / 状态 | Status Screen / Status | |
 | 启动台 | Launchpad | |

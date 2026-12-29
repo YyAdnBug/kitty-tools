@@ -1,6 +1,8 @@
 // 大模型翻译（用户自建 AI 实例：OpenAI 兼容 / Azure OpenAI / Anthropic），SSE 流式输出。
 // 也提供智谱内置复用的流式请求：按服务地址分档关闭「思考」，服务不认我们多带的参数时换一种带法重发（`retry`：
 // 思考参数被拒降一档、max_tokens 被拒去掉它），成功的带法按「地址 + 模型」记在内存里，下次直接从它开始。
+// 用户写的附加请求参数（ExtraBody）最后并进去、撞了听用户的：换带法时去掉的只是我们自己带的，服务不认用户写的就照原话报。只有翻译带，
+// 转文字的纠错、总结不带（免得翻译用的 max_tokens 把总结截断）。
 // 按地址认厂商的表（AIVendor）也在这里，服务 logo 共用。
 // 流里的约定：每次给出到目前为止的整段译文；空串 = 模型在思考、还没有正文（reasoning 字段或开头的 <think> 段，
 // 卡片显示「思考中」）；没翻完（输出到上限，或服务中途停下，ending）时先给出半截、再抛 TranslateError.truncated。
@@ -34,13 +36,17 @@ nonisolated enum AIService {
           ["role": "user", "content": example.sentence],
           ["role": "assistant", "content": example.entry],
         ] : []) + [["role": "user", "content": request.text]]
-    return chat(system: system, conversation: conversation, service: service)
+    // 写错的存不进来（设置页、导入都先查过）；偏好被手改坏了就当没写
+    let extra = try? ExtraBody.read(service.extraBody)
+    return chat(system: system, conversation: conversation, service: service, extra: extra)
   }
 
-  /// 发一次对话：翻译和转文字的纠错、总结共用（插件「转文字」第 4 批）。地址、模型、Key 没填好的直接是配置错误
-  static func chat(system: String, conversation: [[String: String]], service: TranslateService)
-    -> AsyncThrowingStream<String, Error>
-  {
+  /// 发一次对话：翻译和转文字的纠错、总结共用（插件「转文字」第 4 批）。地址、模型、Key 没填好的直接是配置错误。
+  /// extra：附加请求参数，只有翻译传
+  static func chat(
+    system: String, conversation: [[String: String]], service: TranslateService,
+    extra: ExtraBody? = nil
+  ) -> AsyncThrowingStream<String, Error> {
     let aiProtocol = service.aiProtocol ?? .openai
     let model = service.model?.trimmingCharacters(in: .whitespaces) ?? ""
     let key = service.secret()?.trimmingCharacters(in: .whitespaces) ?? ""
@@ -55,18 +61,22 @@ nonisolated enum AIService {
         $0.finish(throwing: TranslateError.config(String(localized: "请先在设置里填写 API Key")))
       }
     }
+    if let extra { Log.translate.info("带着 \(extra.names.count) 个附加请求参数") }
+    let tiers = extra?.ownsThinking == true ? [[:]] : tiers(url, aiProtocol, model)
     switch aiProtocol {
     case .openai, .azure:
       var body: [String: Any] = [
         "model": model, "stream": true,
         "messages": [["role": "system", "content": system]] + conversation,
       ]
-      if let maxTokens = maxTokens(url, aiProtocol) { body["max_tokens"] = maxTokens }
+      if extra?.ownsOutputLimit(aiProtocol) != true, let maxTokens = maxTokens(url, aiProtocol) {
+        body["max_tokens"] = maxTokens
+      }
       let headers =
         aiProtocol == .azure
         ? ["api-key": key] : key.isEmpty ? [:] : ["Authorization": "Bearer \(key)"]
       return chatStream(
-        url: url, headers: headers, body: body, tiers: tiers(url, aiProtocol, model), model: model,
+        url: url, headers: headers, body: body, tiers: tiers, model: model, extra: extra,
         delta: openAIDelta)
     case .anthropic:
       let body: [String: Any] = [
@@ -75,8 +85,7 @@ nonisolated enum AIService {
       ]
       return chatStream(
         url: url, headers: ["x-api-key": key, "anthropic-version": "2023-06-01"], body: body,
-        tiers: tiers(url, aiProtocol, model), model: model, keepsMaxTokens: true,
-        delta: anthropicDelta)
+        tiers: tiers, model: model, extra: extra, keepsMaxTokens: true, delta: anthropicDelta)
     }
   }
 
@@ -163,12 +172,14 @@ nonisolated enum AIService {
     var dropsMaxTokens = false
   }
 
-  /// keepsMaxTokens：max_tokens 是必填的（Anthropic 协议），被拒也不去掉
+  /// extra：用户写的附加请求参数，每种带法都原样带着；keepsMaxTokens：max_tokens 是必填的（Anthropic 协议），被拒也不去掉
   static func chatStream(
     url: URL, headers: [String: String], body: [String: Any], tiers: [[String: Any]], model: String,
-    keepsMaxTokens: Bool = false, delta: @escaping @Sendable ([String: Any]) -> StreamDelta
+    extra: ExtraBody? = nil, keepsMaxTokens: Bool = false,
+    delta: @escaping @Sendable ([String: Any]) -> StreamDelta
   ) -> AsyncThrowingStream<String, Error> {
-    let cacheKey = "\(url.absoluteString)\n\(model)"
+    // 附加参数不同，服务认的带法也可能不同：各记各的
+    let cacheKey = "\(url.absoluteString)\n\(model)\n\(extra?.text ?? "")"
     let headers = headers.merging(openCodeHeaders(url)) { $1 }
       .merging(trustedRouterHeaders(url)) { $1 }
     let canDrop = !keepsMaxTokens && body["max_tokens"] != nil
@@ -178,9 +189,12 @@ nonisolated enum AIService {
     // 请求体不是 Sendable：每种带法先编好（[带着 max_tokens, 去掉了]，不能去的两份一样）
     let requests = [false, true].map { drops in
       tiers.map { tier in
-        HTTP.request(
+        var request = HTTP.request(
           url, headers: headers,
-          json: requestBody(body, tier: tier, dropsMaxTokens: drops && canDrop))
+          json: requestBody(body, tier: tier, dropsMaxTokens: drops && canDrop), extra: extra)
+        // 用户自己开了思考：有的服务想的时候一个字都不发，平常的 30 秒不够
+        if extra?.ownsThinking == true { request.timeoutInterval = 180 }
+        return request
       }
     }
     return AsyncThrowingStream { continuation in
@@ -233,8 +247,7 @@ nonisolated enum AIService {
             } catch let error as TranslateError {
               guard (shown ?? "").isEmpty,
                 let next = retry(
-                  after: error, attempt, model: model, tiers: tierCount, canDropMaxTokens: canDrop
-                )
+                  after: error, attempt, model: model, tiers: tierCount, canDropMaxTokens: canDrop)
               else { throw error }
               attempt = next
             }
@@ -254,7 +267,7 @@ nonisolated enum AIService {
   ///   旧版 LiteLLM 不认的思考档位抛成 500 的 APIConnectionError「Invalid reasoning effort: none」（2026-12-10 用户反馈）。
   /// 关键词只看服务端的原话（`serverMessage`）；模型名自带关键词的（kimi-k2-thinking、grok-4-fast-reasoning，网关的
   /// 「过载」「超时」里常带着它）先把模型名去掉再认。自己的「没有返回译文（…思考…）」不算。密钥、地址、额度、超时、
-  /// 网关过载（502 / 503 / 504）不重发。一次翻译最多 tiers + 1 次请求
+  /// 网关过载（502 / 503 / 504）不重发。一次翻译最多 tiers + 1 次请求。
   static func retry(
     after error: TranslateError, _ attempt: Attempt, model: String, tiers: Int,
     canDropMaxTokens: Bool

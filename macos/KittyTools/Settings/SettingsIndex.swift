@@ -866,7 +866,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
           "search.translate.services",
           // 2026-12-13 用户问「能不能用本地的系统翻译、没网也能用」：系统翻译要从「+」加，原来搜不到
           defaultValue:
-            "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,哔哩哔哩,Index,阿里云,阿里翻译,机器翻译,AccessKey,AI,模型,系统翻译,本地翻译,离线翻译,本机,没网,断网,不联网"
+            "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,哔哩哔哩,Index,阿里云,阿里翻译,机器翻译,AccessKey,AI,模型,系统翻译,本地翻译,离线翻译,本机,没网,断网,不联网,附加参数,附加请求参数,请求参数,自定义参数,温度,temperature,top_p,max_tokens,reasoning_effort,enable_thinking,extra body"
         ), place: .subpage(.translateServices))
     case .screenshotSaveFolder:
       Self.row(

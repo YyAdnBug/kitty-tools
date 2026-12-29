@@ -538,7 +538,7 @@ struct HistoryView: View {
       // 单击选中，双击重新翻译（和 ↩ 一样）
       list.showsActions = false
       if Style.isDoubleClick {
-        coordinator.translate(entry.source)
+        coordinator.translate(entry.source, appends: false)
       } else {
         list.select(entry)
       }
@@ -557,7 +557,9 @@ struct HistoryView: View {
     .accessibilityLabel("\(entry.source)，译文：\(entry.result)")
     .accessibilityValue(entry.favorite ? "已收藏" : "")
     .accessibilityAddTraits(isSelected ? .isSelected : [])
-    .accessibilityAction(named: "重新翻译") { coordinator.translate(entry.source) }
+    .accessibilityAction(named: "重新翻译") {
+      coordinator.translate(entry.source, appends: false)
+    }
     .accessibilityAction(named: "复制译文") { list.copy(entry) }
     .accessibilityAction(named: entry.favorite ? "取消收藏" : "收藏") { list.toggleFavorite(entry) }
     .accessibilityAction(named: "删除") { list.delete(entry) }

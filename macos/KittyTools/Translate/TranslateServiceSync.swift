@@ -5,6 +5,8 @@
 // 第一次合时同协议、同地址、同模型的自建 AI 服务只留文件夹里那个，**本机那个的密钥搬给它**（它在本机还没有密钥时）。
 // 别处删了的服务这台只拿出列表、**不删钥匙串里的密钥**（自建的 AI 服务被别处删了又加回来，密钥还在；ponytail: 永远不再
 // 加回来的会在钥匙串里留一条，要清再加）。账本在偏好里（SyncLedger），先换列表再存账本；偏好里的列表读不出来时这一类先不合。
+// **附加请求参数（extraBody）留在本机、不同步**（2026-12-28）：记录要「解开再编回去一字不差」，多一个字段，mac 0.12.0、Windows 0.7.1 和更早的
+// 会把「翻译服务」整类停下来。发出去时去掉，落下来时补回本机写的。以后要同步得 mac 和 Windows 同一版一起加，键名就用 extraBody。
 
 import Foundation
 
@@ -43,7 +45,8 @@ import Foundation
     var values: [String: String] = [
       SyncRecords.orderID: SyncRecords.orderValue(store.services.map(\.id))
     ]
-    for service in store.services {
+    for var service in store.services {
+      service.extraBody = nil
       if let data = try? SyncRecords.encoder.encode(service) {
         values[service.id] = String(decoding: data, as: UTF8.self)
       }
@@ -74,12 +77,14 @@ import Foundation
         services[id] = nil
         continue
       }
-      guard let service = SyncRecords.decodeExact(TranslateService.self, from: value),
-        service.id == id
+      // 带着 extraBody 的是以后开始同步它的版本写的：当成「更新版本写的」停下，不落——落了再发出去会把别人写的清掉
+      guard var service = SyncRecords.decodeExact(TranslateService.self, from: value),
+        service.id == id, service.extraBody == nil
       else { return .newer }
+      service.extraBody = before[id]?.extraBody
       services[id] = service
     }
-    // 第一次合时被去重掉的本机 AI 服务：密钥搬给留下的那个（它在本机还没有密钥时）
+    // 第一次合时被去重掉的本机 AI 服务：密钥、附加请求参数搬给留下的那个（它在本机还没有时）
     for (id, old) in before where services[id] == nil {
       guard let key = Self.joinKey(old),
         let kept = services.values.first(where: { $0.id != id && Self.joinKey($0) == key })
@@ -87,6 +92,7 @@ import Foundation
       for field in old.secretFields where kept.secret(field.name) == nil {
         if let secret = old.secret(field.name) { kept.setSecret(secret, field.name) }
       }
+      if kept.extraBody == nil { services[kept.id]?.extraBody = old.extraBody }
     }
     store.services = SyncRecords.arranged(services.keys, by: order).compactMap { services[$0] }
     do {

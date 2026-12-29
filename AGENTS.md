@@ -302,6 +302,12 @@ TEST_RUNNER_KITTY_LIVE_PATH=/tmp/kitty-path xcodebuild -project macos/KittyTools
 TEST_RUNNER_KITTY_TRANSLATE_PROBE=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/TranslateFavoriteProbeTests/streamingCost()'
 
+# 增量翻译和附加请求参数对着本机的假服务真跑一遍（按需，几秒，不用密钥、不连外网）：真的 URLSession、三种协议、翻着又接、503 重试、
+# 截断。假服务在 windows 分支上（Python 标准库，只听 127.0.0.1），先起起来：
+#   git show origin/windows:windows/tools/fake-ai-server.py > <临时目录>/fake-ai-server.py && python3 <那个文件> 18923
+TEST_RUNNER_KITTY_LIVE_APPEND=http://127.0.0.1:18923 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/TranslateAppendLiveTests'
+
 # 快捷键叫出翻译浮窗各段多久（按需，issue #81；每组要一个新进程，单独跑，几秒；grep「hotkey-probe」）：第一次呼出 / 再呼出 / 空闲回收之后、
 # 语言检测第一次、划词后三张卡首帧；_PREWARM=1 先屏外预排再量，_ONSCREEN=1 面板摆在屏幕右上角（透明度 0.05）。另有 axRead()（AX 读
 # 当前前台 App 选区多久，只记时间不记字）、copyWait()（⌘C 兜底剪贴板不变时白等多久，不发 ⌘C）。2026-12-09 的数在 PLAN §10 同名一节

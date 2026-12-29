@@ -29,6 +29,8 @@ final class OverlayPanel: NSPanel {
   }
 
   var onHide: (() -> Void)?
+  /// 最近一次收起是用户用键盘特意关的（Esc、⌘W、再按一次快捷键），onHide 里看；点别处、失焦、给别的让路（hide）都不算
+  private(set) var closedByKeyboard = false
   /// 这次显示前处于 key 的自家浮层：收起时把 key 还给它（翻译浮窗用）
   private(set) weak var previousKeyPanel: OverlayPanel?
   /// 第 8 批：面板被叫出来当 key 时，之前 key 的自家哪个窗口（便签那叠 / 浮动便签 / 全部便签窗口 / 设置窗）。
@@ -515,6 +517,7 @@ final class OverlayPanel: NSPanel {
   func hide() {
     endSqueeze()
     guard isVisible else { return }
+    closedByKeyboard = false
     Log.app.info("面板 \(logKind) 收起")
     Island.cancelSettled()
     saveFrameIfMoved()
@@ -540,6 +543,7 @@ final class OverlayPanel: NSPanel {
   func dismiss(byKeyboard: Bool = true) {
     endSqueeze()
     guard isVisible else { return }
+    closedByKeyboard = byKeyboard
     Log.app.info("面板 \(logKind) 关掉\(byKeyboard ? "" : "（点了别处 / 失焦）")")
     let returnTo = byKeyboard ? pasteTarget()?.window : nil
     Island.cancelSettled()  // 键盘换选中时排着要念的那一行不念了（A1）

@@ -16,7 +16,8 @@ extension AppDelegate {
     // 画进新的位图再留着：⌥S 交来的是 cropping 的结果，会拖住整屏冻结帧（5K 屏几十 MB），浮窗开着就一直不放
     // （ponytail：每次 ⌥S 交给浮窗都拷一份选区，主线程上；整屏那么大的选区约几十毫秒，嫌慢再挪到 @concurrent）
     let size = CGSize(width: image.width, height: image.height)
-    if let frame, Feature.screenshot.isOn,
+    // 增量翻译接起来的不止这一张图，盖不回去，也不给
+    if let frame, !coordinator.incremental, Feature.screenshot.isOn,
       let copy = Annotation.render(
         [], over: image, pixelRect: CGRect(origin: .zero, size: size), viewSize: size)
     {

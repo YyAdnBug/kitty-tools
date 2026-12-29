@@ -45,22 +45,49 @@ import Observation
     String(source.trimmingCharacters(in: .whitespacesAndNewlines).prefix(10_000))
   }
 
-  func add(source: String, target: Lang, result: String, service: String, limit: Int) {
+  /// 记一条；同样的原文 + 目标语言换成最新的译文（收藏标记保留）。
+  /// continues（增量翻译）：这次会话之前写的那一条——原文又接长了，把它换成整篇，编号和收藏都不变（生词本按编号同步）；它已经被删了、
+  /// 目标语言换了、原文不是从它接长的（中间改过）、整篇和已有的另一条撞上，就照常另记。
+  /// 返回这次会话自己的那一条的编号；会话之前就有的（只更新了译文）返回 nil，之后不许换掉它
+  @discardableResult
+  func add(
+    source: String, target: Lang, result: String, service: String, limit: Int,
+    continues entry: UUID? = nil
+  ) -> UUID? {
     let source = Self.stored(source)
-    guard !source.isEmpty, !result.isEmpty else { return }
+    guard !source.isEmpty, !result.isEmpty else { return entry }
+    let now = Date.now.timeIntervalSinceReferenceDate
+    var own: UUID?
     write {
       try db.transaction {
-        try db.execute(
-          """
-          INSERT INTO translations(id, source, target, result, service, created_at)
-          VALUES (?, ?, ?, ?, ?, ?)
-          ON CONFLICT(source, target) DO UPDATE SET
-            result = excluded.result, service = excluded.service, created_at = excluded.created_at
-          """,
-          [
-            UUID().uuidString, source, target.rawValue, result, service,
-            Date.now.timeIntervalSinceReferenceDate,
-          ])
+        let existing = try db.query(
+          "SELECT id FROM translations WHERE source = ? AND target = ?", [source, target.rawValue]
+        ) { $0.text(0) }.first.flatMap { $0 }
+        let previous = try entry.flatMap { entry in
+          try db.query(
+            "SELECT source FROM translations WHERE id = ? AND target = ?",
+            [entry.uuidString, target.rawValue]
+          ) { $0.text(0) }.first.flatMap { $0 }
+        }
+        if let entry, let previous, source.hasPrefix(previous),
+          existing == nil || existing == entry.uuidString
+        {
+          try db.execute(
+            "UPDATE translations SET source = ?, result = ?, service = ?, created_at = ? WHERE id = ?",
+            [source, result, service, now, entry.uuidString])
+          own = entry
+        } else {
+          let id = UUID()
+          try db.execute(
+            """
+            INSERT INTO translations(id, source, target, result, service, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(source, target) DO UPDATE SET
+              result = excluded.result, service = excluded.service, created_at = excluded.created_at
+            """,
+            [id.uuidString, source, target.rawValue, result, service, now])
+          own = existing == nil ? id : nil
+        }
         if limit > 0 {
           try db.execute(
             """
@@ -70,6 +97,7 @@ import Observation
         }
       }
     }
+    return own
   }
 
   /// 原文或译文包含关键词（不区分大小写），新→旧，最多 limit 条（0 = 不限，导出用）；favoritesOnly 只看收藏
@@ -124,12 +152,23 @@ import Observation
     return rows?.first ?? false
   }
 
-  /// 浮窗里收藏 / 取消：没有这条（关了历史、还没写进去）就连译文一起记一条
+  /// 这一条收藏了没有（增量翻译：这次会话自己写的那一条）
+  func isFavorite(_ id: UUID) -> Bool {
+    let rows = try? db.query(
+      "SELECT favorite FROM translations WHERE id = ?", [id.uuidString]
+    ) { $0.int(0) == 1 }
+    return rows?.first ?? false
+  }
+
+  /// 浮窗里收藏 / 取消：没有这条（关了历史、还没写进去）就连译文一起记一条，返回新记的那条的编号
+  @discardableResult
   func setFavorite(
     source: String, target: Lang, result: String, service: String, _ favorite: Bool
-  ) {
+  ) -> UUID? {
     let source = Self.stored(source)
-    guard !source.isEmpty, !result.isEmpty else { return }
+    guard !source.isEmpty, !result.isEmpty else { return nil }
+    let id = UUID()
+    var isNew = false
     write {
       try db.execute(
         """
@@ -138,10 +177,14 @@ import Observation
         ON CONFLICT(source, target) DO UPDATE SET favorite = excluded.favorite
         """,
         [
-          UUID().uuidString, source, target.rawValue, result, service,
+          id.uuidString, source, target.rawValue, result, service,
           Date.now.timeIntervalSinceReferenceDate, favorite,
         ])
+      isNew =
+        try db.query("SELECT 1 FROM translations WHERE id = ?", [id.uuidString]) { _ in true }
+        .first ?? false
     }
+    return isNew ? id : nil
   }
 
   /// 导入生词本（设置的导出 / 导入，SettingsArchive）：没有这条（同原文 + 同目标语言）就按原来的时间记一条收藏
