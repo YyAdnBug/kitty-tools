@@ -1,7 +1,8 @@
 // 刘海岛的「活动」（2026-11-13，刘海岛扩展拍板 B1–B3、C1–C4，用户「按推荐开始」）：一直挂着的状态——录屏 / 录音中、
 // 慢的长任务、一小时以内的提醒倒数、保持唤醒。和弹一下就走的提示是两回事。
-// 刘海屏上收起时挂在刘海两侧的「耳朵」上（每侧 Island.wing = 36 pt：左边图标或一圈进度、右边计时 / 百分比），只露最要紧的
-// 一个（B2：录制 > 长任务进度 > 保持唤醒 > 提醒倒数）；指针停上去鼓起一点，点耳朵、点刘海、往下滑都展开成它的卡片（同悬停
+// 刘海屏上收起时挂在刘海两侧的「耳朵」上（每侧 Island.wing = 36 pt：左边图标或一圈进度、右边计时 / 百分比），露最要紧的
+// 一个（B2：录制 > 长任务进度 > 保持唤醒 > 提醒倒数）；同时有第二件时只露它的记号（2026-12-30 改掉 B2「只露一个」：一录屏，
+// 音乐就从刘海两边没了）：右耳空着就在右耳，不然在左耳外面另占一格（Island.slot），停在它上面、点它展开的是它的卡片；指针停上去鼓起一点，点耳朵、点刘海、往下滑都展开成它的卡片（同悬停
 // 展开的样子，有停止、暂停这类按钮），再往下滑轮到下一个活动、最后是「那一张」（2026-11-14：一个刘海只有一张面；原来点刘海
 // 是那一张、最上面多一行活动，B3）。提示照旧从刘海长出来盖住耳朵，收起后
 // 缩回耳朵、不缩进刘海。没有刘海屏的 Mac 上不挂耳朵（H1：放进菜单栏，第 1-3 批）。
@@ -93,6 +94,13 @@ extension Island {
     /// 耳朵上露哪一个（B2）：上得了耳朵的里面，类别要紧的先；同一类后开始的先（刚开的那件事更可能是你在等的）
     static func top(_ activities: [Activity]) -> Activity? {
       activities.filter(\.onWings).max { ($0.kind, $0.started) < ($1.kind, $1.started) }
+    }
+
+    /// 同时露的第二件：剩下的里面最要紧的。开着的专注模式不算（它一挂一整天，菜单栏上也有；放歌时要一起看有「跳动条换成
+    /// 专注模式的图标」）
+    static func second(_ activities: [Activity]) -> Activity? {
+      let first = top(activities)?.id
+      return top(activities.filter { $0.id != first && $0.kind != .focus })
     }
 
     /// 读数（纯函数，单测锁住）：计时同录制 HUD（0:42、1:02:03），倒数到 0 停住，百分比取整。卡片、菜单栏那一项、读屏用它；
@@ -196,6 +204,9 @@ extension Island {
 
   /// 耳朵每侧多宽（拍板 B1：不超过 36 pt，免得盖住离刘海最近的菜单栏图标）
   static let wing: CGFloat = 36
+  /// 第二件事在左耳外面另占的一格多宽（放得下 20 的封面、24 的一圈进度）。放左边不放右边：右边离刘海最近的那几个菜单栏图标
+  /// 差不多总在，左边是前台 App 的菜单，多半排不到这儿
+  static let slotWidth: CGFloat = 30
 
   /// 音量 / 亮度提示在刘海每侧伸出多宽、比刘海高多少：每侧 90、**和刘海一样高**——只往两边长，不往下长（Alcove
   /// 不放歌、指针不在岛上时的实录：394 × 37.5；我们的「刘海宽」比真刘海宽几个点，每侧 90 量出来正好 394.5。原来定的
@@ -227,6 +238,8 @@ extension Island {
     var setRepeat: (Int) -> Void = { _ in }
     /// 第几首（NowPlaying.Track.number）：换了歌才变，歌词逐句写进歌名时不变
     var track = 0
+    /// 这一首带时间的歌词（Shell/Lyrics.swift；设置里没开、没查到是空的）：卡片上画正在唱的那一句和下一句
+    var lyrics: [Lyrics.Line] = []
     var open: () -> Void
   }
 }
@@ -234,12 +247,17 @@ extension Island {
 extension EnvironmentValues {
   /// 耳朵、音量 / 亮度提示这一刻各要往中间挪多少（Island.ride；IslandView 跟着形体的动画逐帧给）。没人给是 0
   @Entry var islandWingRide: CGFloat = 0
+  /// 左耳外面那一格的（它要走的路比耳朵长一格）
+  @Entry var islandSlotRide: CGFloat = 0
   @Entry var islandLevelRide: CGFloat = 0
 }
 
 /// 刘海两侧的耳朵：左边图标 / 一圈进度，中间让出刘海，右边读数。画在岛的黑底上（同 Island 的深色）
 struct IslandWings: View {
   let activity: Island.Activity
+  /// 同时露的第二件（Island.second）；openSecond 展开它的卡片
+  var second: Island.Activity?
+  var openSecond: () -> Void = {}
   /// 刘海宽（Island.Geometry.notch 给的，真刘海 + 4）、高
   let notchWidth: CGFloat
   let notchHeight: CGFloat
@@ -252,18 +270,29 @@ struct IslandWings: View {
   var focusMark: Island.FocusMark?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.islandWingRide) private var ride
+  @Environment(\.islandSlotRide) private var slotRide
 
   var body: some View {
     HStack(spacing: 0) {
       // 挪的这一下不再套动画（.animation(nil)）：ride 本身已经是逐帧给的动画中途的值，再套一层就跟不上边
-      leading.frame(width: Island.wing).animation(nil) { $0.offset(x: ride) }
+      mark(activity).frame(width: Island.wing).animation(nil) { $0.offset(x: ride) }
+        // 另占的那一格挂在左耳外面，不占排版的宽：左耳、刘海、右耳的位置和没有它时一样
+        .overlay(alignment: .leading) {
+          if activity.trailing != .none {
+            secondMark(width: Island.slotWidth)
+              .animation(nil) { $0.offset(x: slotRide - Island.slotWidth) }
+          }
+        }
       Color.clear.frame(width: notchWidth)
       trailing.frame(width: Island.wing).animation(nil) { $0.offset(x: -ride) }
     }
     .frame(height: notchHeight)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(activity.spoken(now: .now))
+    .accessibilityLabel(
+      [activity, second].compactMap { $0?.spoken(now: .now) }.joined(separator: Island.comma)
+    )
     .accessibilityActions {
+      if let second { Button(second.title, action: openSecond) }
       if let media = activity.media {
         Button(media.snapshot.isPlaying ? "暂停" : "播放") { media.send(.toggle) }
       }
@@ -271,7 +300,7 @@ struct IslandWings: View {
   }
 
   /// 正在播放：左耳封面（20 pt）、右耳跳动条（在播且速率 > 0 才动）。别的活动：记号和读数
-  @ViewBuilder private var leading: some View {
+  @ViewBuilder private func mark(_ activity: Island.Activity) -> some View {
     if let media = activity.media {
       // 暂停时封面暗一半（同 Alcove：一眼看得出停着）
       IslandMediaArt(media: media, size: 20)
@@ -283,6 +312,18 @@ struct IslandWings: View {
       StatusPresetIcon(symbol: emoji, size: 15)
     } else {
       IslandActivityMark(activity: activity, size: 12, height: notchHeight)
+    }
+  }
+
+  /// 第二件事的记号，点它展开的是它
+  @ViewBuilder private func secondMark(width: CGFloat) -> some View {
+    if let second {
+      Button(action: openSecond) {
+        mark(second).frame(width: width, height: notchHeight).contentShape(Rectangle())
+      }
+      .buttonStyle(IslandButtonStyle())
+      .id(second.id)
+      .transition(.opacity)
     }
   }
 
@@ -331,6 +372,8 @@ struct IslandWings: View {
       }
     } else if let text = Island.Activity.wingReading(activity.trailing, now: .now) {
       reading(text, tinted: false)
+    } else if second != nil {
+      secondMark(width: Island.wing)
     } else {
       // 右耳没东西（专注模式那种只有图标的活动）也得占住 36：空着的话这一侧不占宽，整排居中后左耳的图标往里挪半个耳朵、
       // 被真刘海挡住（2026-11-18 用户装上后报的）

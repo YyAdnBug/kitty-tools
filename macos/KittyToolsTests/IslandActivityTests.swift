@@ -41,6 +41,51 @@ struct IslandActivityTests {
       ])?.id == "晚")
   }
 
+  /// 同时露的第二件：剩下的里面最要紧的；专注模式、不上耳朵的不算
+  @Test func secondIsTheNextMostImportant() {
+    let record = activity("录屏", .record)
+    let media = activity("音乐", .media)
+    let focus = activity("勿扰", .focus)
+    #expect(Island.Activity.second([record]) == nil)
+    #expect(Island.Activity.second([media, record])?.id == "音乐")
+    #expect(Island.Activity.second([media, record, activity("提醒", .reminder)])?.id == "提醒")
+    #expect(Island.Activity.second([media, focus]) == nil)
+    #expect(Island.Activity.second([focus, media, record])?.id == "音乐")
+    var paused = media
+    paused.onWings = false
+    #expect(Island.Activity.second([paused, record]) == nil)
+  }
+
+  /// 第二件事露在哪：最要紧的那件右耳有读数就在左耳外面另占一格，右耳空着就在右耳；停在它上面归它，别处归最要紧的
+  @Test func secondSeat() {
+    let island = Island(showing: nil, geometry: notch)
+    let media = activity("音乐", .media)
+    var record = activity("录屏", .record, trailing: .elapsed(since: .now))
+    island.setActivity(record)
+    #expect(island.slot == 0)
+    island.setActivity(media)
+    #expect(island.slot == Island.slotWidth)
+    // 形体 600–832：左边多一格
+    let shape = CGRect(x: 600, y: 0, width: 202 + Island.slotWidth, height: 32)
+    #expect(island.activity(at: 610, in: shape)?.id == "音乐")
+    #expect(island.activity(at: 640, in: shape)?.id == "录屏")
+    #expect(island.activity(at: 825, in: shape)?.id == "录屏")
+    #expect(
+      Island.hoverExpands(pointerX: 660, shape: shape, onMedia: false, slot: 30, notch: false))
+    #expect(!Island.hoverExpands(pointerX: 660, shape: shape, onMedia: false, notch: false))
+    record.trailing = .none
+    island.setActivity(record)
+    #expect(island.slot == 0)
+    #expect(island.activity(at: 610, in: shape)?.id == "录屏")
+    #expect(island.activity(at: 825, in: shape)?.id == "音乐")
+    // 点它展开的是它的卡片，再往下滑接着轮
+    island.expandWing(island.second)
+    #expect(island.cardActivity?.id == "音乐")
+    island.dismiss()
+    island.endActivity("录屏")
+    #expect(island.second == nil && island.activity?.id == "音乐")
+  }
+
   /// 右耳的字：计时同录制 HUD，倒数往上取整、到 0 停住，百分比取整、夹在 0…100
   @Test func readings() {
     let now = Date(timeIntervalSince1970: 10_000)

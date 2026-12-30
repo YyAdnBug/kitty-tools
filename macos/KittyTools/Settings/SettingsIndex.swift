@@ -308,6 +308,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case islandTrackPeek = "island.trackPeek"
   case islandMediaColor = "island.mediaColor"
   case islandMusicFavorite = "island.musicFavorite"
+  case islandLyrics = "island.lyrics"
   case islandHidesWhenActive = "island.hidesWhenActive"
   case islandNextEvent = "island.nextEvent"
   case islandEventChime = "island.eventChime"
@@ -1844,6 +1845,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .island, "播放卡片上显示收藏按钮",
         LocalizedStringResource("search.island.musicFavorite", defaultValue: "收藏,音乐"),
         keys: [Prefs.islandMusicFavorite], place: .subpage(.islandMedia))
+    case .islandLyrics:
+      Self.row(
+        .island, "歌词",
+        LocalizedStringResource("search.island.lyrics", defaultValue: "歌词,唱到哪,逐句,桌面歌词,音乐"),
+        keys: [Prefs.islandLyrics], place: .subpage(.islandMedia))
     case .islandHidesWhenActive:
       Self.row(
         .island, "正在用放歌的 App 时不显示", keys: [Prefs.islandNowPlayingHidesWhenActive],

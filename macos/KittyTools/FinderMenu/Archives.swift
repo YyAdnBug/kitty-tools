@@ -1115,10 +1115,11 @@ import AppKit
     }
   }
 
-  /// into：放到哪个文件夹（nil = 第一样所在的文件夹；放不下时刘海岛上换的地方）
+  /// into：放到哪个文件夹（nil = 第一样所在的文件夹；放不下时刘海岛上换的地方）；done：做好了由它说（刘海岛的暂存架），没成的
+  /// 照旧在这里说
   static func compress(
     _ files: [URL], format: Format, level: Level = .normal, password: String? = nil,
-    trash: Bool = false, island: Island?, into: URL? = nil
+    trash: Bool = false, island: Island?, into: URL? = nil, done: ((URL) -> Void)? = nil
   ) {
     let items = present(files)
     guard let first = items.first else {
@@ -1142,7 +1143,7 @@ import AppKit
         actions: elsewhere(than: folder, verb: .compress) { place in
           compress(
             chosen, format: format, level: level, password: password, trash: trash,
-            island: island, into: place)
+            island: island, into: place, done: done)
         })
       return
     }
@@ -1155,6 +1156,7 @@ import AppKit
         to: folder.appending(path: freeName(name, format: format, in: folder)), skip: skip,
         level: level, password: password, trash: trash, report: report)
     } finish: { packed in
+      if let done, case .done(let url, _, _) = packed.outcome { return done(url) }
       report(
         packed.outcome, verb: .compress, island: island, originals: packed.trashed,
         kept: packed.kept)

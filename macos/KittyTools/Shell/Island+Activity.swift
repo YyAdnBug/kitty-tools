@@ -9,6 +9,22 @@ extension Island {
   /// 耳朵上露的那一个（拍板 B2）
   var activity: Activity? { Activity.top(activities) }
 
+  /// 同时露的第二件（只有记号，见 IslandActivity 文件头）
+  var second: Activity? { Activity.second(activities) }
+
+  /// 耳朵比平时往左多伸多少：第二件事在左耳外面另占一格时是那一格；没有第二件、它在空着的右耳上是 0
+  var slot: CGFloat {
+    second != nil && activity.map { $0.trailing != .none } == true ? Self.slotWidth : 0
+  }
+
+  /// 指针在这个横坐标上（耳朵露着、shape 是形体）归哪一件：第二件事那一格（或者它占着的右耳）归它，别处归最要紧的
+  func activity(at x: CGFloat, in shape: CGRect) -> Activity? {
+    guard let second else { return activity }
+    let grow = isPeeking ? Self.wingPeekGrow : 0
+    let onSecond = slot > 0 ? x < shape.minX + slot + grow : x > shape.maxX - Self.wing - grow
+    return onSecond ? second : activity
+  }
+
   /// 卡片展开着的那个活动
   var cardActivity: Activity? { activities.first { $0.id == expandedActivity } }
 
@@ -46,9 +62,12 @@ extension Island {
     refreshWings()
   }
 
-  /// 点耳朵：最要紧的那个活动展开成卡片（同悬停展开的样子），收起后回到耳朵
-  func expandActivity() {
-    if let activity { expand(activity.id) }
+  /// 点耳朵、停在耳朵上：那一件展开成卡片（同悬停展开的样子），收起后回到耳朵。指针就停在岛上、没有鼠标移动来报：当它在
+  /// 岛上，不然窗口不接鼠标、卡片照没人看的提示 2 秒就收
+  func expandWing(_ activity: Activity?) {
+    guard let activity else { return }
+    expand(activity.id)
+    if !isStaged { hover(true) }
   }
 
   /// 某个活动展开成卡片（耳朵、菜单栏那一项都走这里）

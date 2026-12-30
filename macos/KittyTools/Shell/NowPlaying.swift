@@ -10,6 +10,7 @@
 // 按钮照旧交给服务发（发命令不设门槛）；服务整个不能用时走 AppleScript。
 // 进度条能拖（2026-11-13）：跳到某一秒也交给服务发；发完岛上当场当它已经在那儿（Hold），播放器报回新进度或者过了
 // holdTime 就撤——不然松手那一下进度条闪回旧位置。
+// 歌词（2026-12-30，Lyrics.swift 查词）：设置里打开才查；选了「一直显示」时 sing() 到点把这一句垂在刘海下面（Island.glance 带 stay）。
 
 import AppKit
 import OSLog
@@ -56,16 +57,28 @@ import OSLog
   private var hidesWhenActive = false
   /// 上一次画的时候用的颜色样式（设置里换了就重画）
   private var colorStyle = ""
+  /// 歌词（Shell/Lyrics.swift）：在哪显示、取词的、按句垂在刘海下面的那个任务
+  private var lyricsPlace = Lyrics.Place.off
+  private let lyrics: LyricsLoader
+  private var singing: Task<Void, Never>?
+  private var browserCheck: (bundleID: String, isBrowser: Bool)?
 
   /// 连哪个服务（单测给一个不存在的名字，走「连不上 → 退路」）
   private let serviceName: String
 
   init(
-    island: Island, defaults: UserDefaults = .standard, serviceName: String = NowPlaying.serviceName
+    island: Island, defaults: UserDefaults = .standard,
+    serviceName: String = NowPlaying.serviceName, lyrics: LyricsLoader = LyricsLoader()
   ) {
     self.island = island
     self.defaults = defaults
     self.serviceName = serviceName
+    self.lyrics = lyrics
+    super.init()
+    lyrics.onLoad = { [weak self] in
+      self?.render()
+      self?.sing()
+    }
   }
 
   /// 照偏好连 / 断（启动时、偏好变了时 AppDelegate 调）：没变不动
@@ -75,10 +88,15 @@ import OSLog
     let wanted = added && defaults.bool(forKey: Prefs.islandNowPlaying)
     let hides = defaults.bool(forKey: Prefs.islandNowPlayingHidesWhenActive)
     let style = defaults.string(forKey: Prefs.islandMediaColor) ?? ""
-    if hides != hidesWhenActive || style != colorStyle {
+    let place = defaults.string(forKey: Prefs.islandLyrics).flatMap(Lyrics.Place.init) ?? .off
+    if hides != hidesWhenActive || style != colorStyle || place != lyricsPlace {
       hidesWhenActive = hides
       colorStyle = style
-      if isOn { render() }
+      lyricsPlace = place
+      if isOn {
+        render()
+        sing()
+      }
     }
     if wanted, !isOn {
       isOn = true
@@ -220,6 +238,8 @@ import OSLog
     positionRead = nil
     holdExpiry?.cancel()
     hold = nil
+    singing?.cancel()
+    lyrics.want(nil)
     island?.endActivity(Self.activityID)
   }
 
@@ -351,6 +371,7 @@ import OSLog
       linger?.cancel()
     }
     render()
+    sing()
     guard let next, defaults.bool(forKey: Prefs.islandTrackPeek) else { return }
     // 换歌了说一声（封面晚到不用再说一遍：一瞥只是一行字，封面在耳朵上、活动自己会换）
     if changedTrack { glance(next) }
@@ -366,6 +387,63 @@ import OSLog
       leading: (cover ?? icon(for: snapshot)).map { .thumbnail($0) } ?? .tone)
   }
 
+  /// 这一首拿什么去查词。歌名用认出这一首那一刻的（track.title）：有的播放器把歌词逐句写进歌名，不能一句查一次
+  private func lyricsQuery() -> Lyrics.Query? {
+    guard lyricsPlace != .off, let snapshot, let track else { return nil }
+    let source = snapshot.parentBundleID ?? snapshot.bundleID
+    return Lyrics.query(
+      title: track.title, artist: track.artist, album: snapshot.album, duration: track.duration,
+      fromBrowser: isBrowser(source))
+  }
+
+  /// 放歌的是不是浏览器：问系统要一个个读包，同一个 App 只问一次
+  private func isBrowser(_ bundleID: String) -> Bool {
+    if let browserCheck, browserCheck.bundleID == bundleID { return browserCheck.isBrowser }
+    let isBrowser = PublicLinks.isBrowser(bundleID: bundleID)
+    browserCheck = (bundleID, isBrowser)
+    return isBrowser
+  }
+
+  /// 歌词一直垂在刘海下面（设置选了「一直显示」）：唱到一句换上一句，睡到下一句开始再醒。暂停、缓冲、没有词、锁屏时不走；
+  /// 快照每变一次（跳了、暂停了、换歌）从头算一遍
+  private func sing() {
+    singing?.cancel()
+    singing = nil
+    let lines = lyrics.lines
+    guard lyricsPlace == .always, let snapshot, snapshot.isPlaying, snapshot.rate > 0,
+      !lines.isEmpty
+    else {
+      island?.endLyric(Self.activityID)
+      return
+    }
+    singing = Task { [weak self] in
+      while !Task.isCancelled, let position = Self.position(snapshot, at: .now) {
+        let index = Lyrics.index(in: lines, at: position)
+        let next = (index ?? -1) + 1
+        let rest =
+          next < lines.count
+          ? max((lines[next].at - Lyrics.lead - position) / snapshot.rate, 0.05) : nil
+        if let index, ScreenWake.shared.isAwake, let island = self?.island {
+          let line = lines[index].text
+          // 停到下一句换上来再多一点（不然两句中间收一下又出来）；后面空着很久的最多停 8 秒
+          let stay = min(rest ?? 8, 8) + 0.4
+          if line.isEmpty {
+            island.endLyric(Self.activityID)
+          } else if !(island.isGlancing(Self.activityID) && island.content?.title == line) {
+            island.glance(
+              Self.activityID, title: line, detail: nil, symbol: "music.note", leading: .tone,
+              stay: stay)
+          } else {
+            // 还是这一句（快照变了重算、副歌连着唱两遍）：不重新出场，只接着停
+            island.arm(.seconds(stay))
+          }
+        }
+        guard let rest else { return }
+        try? await Task.sleep(for: .seconds(rest))
+      }
+    }
+  }
+
   /// 暂停满 pausedLinger 时再画一次（耳朵收回去）
   private func lingerLater() {
     linger?.cancel()
@@ -376,6 +454,7 @@ import OSLog
   }
 
   private func render() {
+    lyrics.want(lyricsQuery())
     guard let island else { return }
     guard let snapshot else { return island.endActivity(Self.activityID) }
     if let id = snapshot.artworkID, let data = snapshot.artwork, artwork?.id != id,
@@ -398,7 +477,7 @@ import OSLog
           send: { [weak self] in self?.send($0) }, seek: { [weak self] in self?.seek(to: $0) },
           setShuffle: { [weak self] in self?.proxy()?.setShuffle($0) },
           setRepeat: { [weak self] in self?.proxy()?.setRepeat($0) },
-          track: track?.number ?? 0,
+          track: track?.number ?? 0, lyrics: lyrics.lines,
           open: { [weak self] in self?.openApp() }),
         onWings: Self.showsOnWings(
           isPlaying: snapshot.isPlaying, pausedFor: pausedSince.map { .now - $0 })
@@ -630,7 +709,7 @@ import OSLog
 
   /// 此刻播到哪（秒）：timestamp 那一刻在 elapsed，在播且速率大于 0 才往前走（缓冲时播放器报在播、速率 0）；
   /// 不超过时长、不小于 0。没有进度的是 nil
-  static func position(_ snapshot: NowPlayingSnapshot, at now: Date) -> Double? {
+  nonisolated static func position(_ snapshot: NowPlayingSnapshot, at now: Date) -> Double? {
     guard var position = snapshot.elapsed else { return nil }
     if snapshot.isPlaying, snapshot.rate > 0, let timestamp = snapshot.timestamp {
       position += now.timeIntervalSince(timestamp) * snapshot.rate

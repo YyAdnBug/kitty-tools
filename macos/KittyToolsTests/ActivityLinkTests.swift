@@ -244,7 +244,7 @@ struct ActivityLinkTests {
 
     stage = try Stage()
     try stage.send("id=1&title=A", from: Self.kettu)
-    stage.island.expandActivity()
+    stage.island.expandWing(stage.island.activity)
     #expect(stage.island.content?.origin?.name == "Kettu")
     stage.links.setAllowed(Self.kettu.key, false)
     #expect(stage.titles.isEmpty)
@@ -422,7 +422,7 @@ struct ActivityLinkTests {
     #expect(stage.titles == ["A"])
     stage.island.dismiss()
     #expect(!stage.island.holdsOutside)
-    stage.island.expandActivity()
+    stage.island.expandWing(stage.island.activity)
     #expect(stage.island.holdsOutside)
   }
 

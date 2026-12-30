@@ -450,7 +450,7 @@ extension Island {
     guard hoverExpands, isPeeking, content == nil, !isBoardOpen, let top = activity, let window,
       Self.hoverExpands(
         pointerX: mouse.x, shape: shapeOnScreen(window), onMedia: top.media != nil,
-        notch: respondsToNotch)
+        slot: slot, notch: respondsToNotch)
     else {
       hoverExpand?.cancel()
       hoverExpand = nil
@@ -465,18 +465,21 @@ extension Island {
       guard self.isPeeking, self.content == nil, !self.isBoardOpen, !self.isSuppressed() else {
         return
       }
-      self.expandActivity()
-      self.hover(true)
+      self.expandWing(
+        self.window.flatMap {
+          self.activity(at: NSEvent.mouseLocation.x, in: self.shapeOnScreen($0))
+        })
     }
   }
 
   /// 指针在这个横坐标上停着算不算要展开（纯函数）：左耳算；右耳算，除非是正在播放（那一截是播放 / 暂停钮）；中间的
-  /// 刘海也算，除非设置里关了「点刘海打开」（notch）。耳朵 = 形体两头往里一只耳朵宽（另加鼓起的那一圈 wingPeekGrow）
-  static func hoverExpands(pointerX: CGFloat, shape: CGRect, onMedia: Bool, notch: Bool = true)
-    -> Bool
-  {
+  /// 刘海也算，除非设置里关了「点刘海打开」（notch）。耳朵 = 形体两头往里一只耳朵宽（另加鼓起的那一圈 wingPeekGrow；
+  /// 左边第二件事另占着一格时再加 slot）
+  static func hoverExpands(
+    pointerX: CGFloat, shape: CGRect, onMedia: Bool, slot: CGFloat = 0, notch: Bool = true
+  ) -> Bool {
     if pointerX > shape.maxX - wing - wingPeekGrow { return !onMedia }
-    return pointerX < shape.minX + wing + wingPeekGrow || notch
+    return pointerX < shape.minX + slot + wing + wingPeekGrow || notch
   }
 
   func shapeOnScreen(_ window: NSWindow) -> CGRect {
@@ -503,7 +506,12 @@ extension Island {
     // 音量 / 亮度的提示上没有能点的东西：不算悬停（不停计时、窗口不接鼠标，底下的菜单栏照常点）
     if isShowingLevel { return }
     if content != nil || isBoardOpen {
-      if let window { hover(NSMouseInRect(mouse, shapeOnScreen(window), false)) }
+      if let window {
+        let shape = shapeOnScreen(window)
+        let inside = NSMouseInRect(mouse, shape, false)
+        if inside, makeWay(for: shape) { return }
+        hover(inside)
+      }
       // 挂着的提醒跟着指针换屏（issue #51）
       followPointer()
       return

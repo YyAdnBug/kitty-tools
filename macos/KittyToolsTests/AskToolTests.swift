@@ -124,8 +124,11 @@ import Testing
       receive: { _, token, _ in _ = PublicLinks.pid(auditToken: token).map { kill($0, SIGALRM) } })
     mute.start()
     defer { mute.stop() }
-    let done = try await desk.run(Self.patient)
+    var done = try await desk.run(Self.patient)
     #expect(done.output.isEmpty && done.status == 3 && done.error == "timeout\n")
+    // 钩子的照旧退 0：别的退出码会在 Claude Code 的会话里记成钩子出错
+    done = try await desk.run(["hook"], input: try Self.request("ls"))
+    #expect(done.output.isEmpty && done.status == 0 && done.error == "timeout\n")
   }
 
   /// 小工具被结束：岛上那张当场收
@@ -175,6 +178,112 @@ import Testing
       #expect(done.status == 64 && done.output.isEmpty && !done.error.isEmpty, "\(arguments)")
     }
     #expect(desk.links.questions.isEmpty && desk.island.content == nil)
+  }
+
+  /// 正文大得一次读不完的整条不收，不能只问开头那一截：中间垫满换行，剩下的去掉结尾的换行看着就是「ls」
+  @Test func paddedBody() async throws {
+    let desk = try Desk()
+    let done = try await desk.run(
+      Self.patient + ["--body", "-"],
+      input: "ls" + String(repeating: "\n", count: AskWire.maxMessage) + "rm -rf ~")
+    #expect(done.status == 64 && done.output.isEmpty)
+    #expect(desk.links.questions.isEmpty)
+  }
+
+  /// Claude Code 给钩子的那段（2.1.352 实录，去掉用不着的）
+  private static func request(
+    _ command: String, tool: String = "Bash", transcript: String = "/nonexistent",
+    unsandboxed: Bool = false
+  ) throws -> String {
+    let data = try JSONSerialization.data(withJSONObject: [
+      "session_id": "1", "transcript_path": transcript, "cwd": "/Users/me/proj",
+      "permission_mode": "default", "hook_event_name": "PermissionRequest", "tool_name": tool,
+      "tool_input": [
+        "command": command, "description": "x", "dangerouslyDisableSandbox": unsandboxed,
+      ],
+      "permission_suggestions": [],
+    ])
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  /// Claude Code 的命令在岛上批：设置里那段配置拷过去就能用，整条命令写出来，点了哪个交回它认的那段 JSON
+  @Test(arguments: [(0, "allow"), (1, "deny")])
+  func hookDecides(_ index: Int, _ behavior: String) async throws {
+    let desk = try Desk()
+    let example = try #require(
+      ExternalNoticesPage.examples(scheme: "kittytools").first { $0.id == "claude-ask" })
+    let config = try #require(
+      JSONSerialization.jsonObject(with: Data(example.code.utf8)) as? [String: [String: [Any]]])
+    let entry = try #require(config["hooks"]?["PermissionRequest"]?.first as? [String: Any])
+    #expect(entry["matcher"] as? String == "Bash")
+    let command = try #require((entry["hooks"] as? [[String: String]])?.first?["command"])
+    let input = Data(try Self.request("npm test &&\n\tgit push\n", unsandboxed: index == 1).utf8)
+    async let result = Subprocess.run(
+      "/bin/sh", ["-c", command], captures: true, environment: desk.environment,
+      timeout: .seconds(600), input: input)
+    let question = try await desk.question()
+    #expect(question.body == "npm test &&\n git push")
+    #expect(question.title.hasPrefix("Claude Code · proj"))
+    #expect((question.title == "Claude Code · proj") == (index == 0))
+    desk.island.actions[index].run()
+    let done = try await result
+    #expect(done.status == 0)
+    let answer = try #require(
+      JSONSerialization.jsonObject(with: Data(done.output.utf8)) as? [String: [String: Any]])
+    #expect(answer["hookSpecificOutput"]?["hookEventName"] as? String == "PermissionRequest")
+    #expect(
+      answer["hookSpecificOutput"]?["decision"] as? [String: String] == ["behavior": behavior])
+  }
+
+  /// 没有决定的：不出声、退出码 0（照旧在终端里问）。关掉了；写不全、看不清、不是命令的根本不上岛
+  @Test func hookStaysOut() async throws {
+    let desk = try Desk()
+    async let closed = desk.run(["hook"], input: try Self.request("ls"))
+    _ = try await desk.question()
+    // 不是点 ×：× 有「刚换过 0.3 秒不算」，点早了这一问会一直挂到 300 秒
+    desk.island.swipeAway()
+    var done = try await closed
+    #expect(done.status == 0 && done.output.isEmpty && done.error == "closed\n")
+    for input in [
+      "", "{}", "not json", try Self.request("ls", tool: "Edit"), try Self.request("\n"),
+      try Self.request(String(repeating: "a", count: AskWire.bodyLimit + 1)),
+      try Self.request("ls" + String(repeating: "\n", count: AskWire.maxMessage) + "rm -rf ~"),
+      try Self.request("ls\u{202E}"),
+    ] {
+      done = try await desk.run(["hook"], input: input)
+      // kittytools: = 参数不对，没去问（问了没人答是 timeout 这类）
+      #expect(
+        done.status == 0 && done.output.isEmpty && done.error.hasPrefix("kittytools: "),
+        "\(input.prefix(80))")
+    }
+    #expect(desk.links.questions.isEmpty)
+  }
+
+  /// 在终端里先点了「是」：会话记录里多一行开跑的，岛上的卡自己收，什么都不交回；别的命令开跑的不算
+  @Test func hookYieldsToTerminal() async throws {
+    let desk = try Desk()
+    let transcript = desk.home.appending(path: "session.jsonl")
+    func line(_ command: String) -> String {
+      #"{"type":"call-started","name":"Bash","toolUseId":"t","input":{"command":"\#(command)"}}"#
+        + "\n"
+    }
+    // 早先跑过同一条的不算
+    try Data(line("ls -la").utf8).write(to: transcript)
+    async let result = desk.run(
+      ["hook"], input: try Self.request("ls -la", transcript: transcript.path))
+    _ = try await desk.question()
+    let file = try FileHandle(forWritingTo: transcript)
+    try file.seekToEnd()
+    try file.write(contentsOf: Data(line("pwd").utf8))
+    try await Task.sleep(for: .seconds(1.5))
+    #expect(desk.island.content?.question != nil)
+    try file.write(contentsOf: Data(line("ls -la").utf8))
+    let done = try await result
+    #expect(done.status == 0 && done.output.isEmpty)
+    for _ in 0..<100 where !desk.links.questions.isEmpty {
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(desk.links.questions.isEmpty && desk.island.content?.question == nil)
   }
 
   /// 设置页给的例子拷过去能用：换成真的小工具跑一遍，点了「允许」才往下走

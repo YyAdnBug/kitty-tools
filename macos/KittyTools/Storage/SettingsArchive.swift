@@ -991,6 +991,12 @@ struct SettingsArchive: Codable, Equatable {
     if incoming(emoji) as? Bool != false, !local(emoji) {
       losses.append(String(localized: "会自动下载挑的表情的动画"))
     }
+    // 歌词（刘海岛，2026-12-30）：从不显示变成显示 = 放的每首歌的歌名、艺人都发出去
+    let lyrics = Prefs.islandLyrics
+    let shows = { (value: Any?) in (value as? String).flatMap(Lyrics.Place.init) ?? .off != .off }
+    if shows(incoming(lyrics)), !shows(defaults.string(forKey: lyrics)) {
+      losses.append(String(localized: "会打开歌词（放的歌的歌名和艺人会发给 lrclib.net）"))
+    }
     // 抢先体验（产品体检 P1）：从关变开 = 会收到、装上还没正式发布的版本
     let early = Prefs.updateEarlyAccess
     if incoming(early) as? Bool == true, !defaults.bool(forKey: early) {
