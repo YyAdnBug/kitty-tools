@@ -14814,12 +14814,12 @@
         }
       }
     },
-    "一直显示在刘海下面" : {
+    "在刘海下面" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Always, Under the Notch"
+            "value" : "Under Notch"
           }
         }
       }
@@ -24325,12 +24325,12 @@
         }
       }
     },
-    "只查音乐 App 里放的歌，浏览器里放的不查。没有逐句时间的、查不到的歌不显示。一直显示时唱到哪句垂哪句，指针碰到就收起让开。" : {
+    "只查音乐 App 里放的歌，浏览器里放的不查。没有逐句时间的、查不到的歌不显示。选「在刘海下面」时一直垂着，指针碰到就收起让开。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only looks up songs from music apps, never what plays in a browser. Songs without line-by-line timing, or that can’t be found, show no lyrics. When always shown, the current line hangs under the notch and moves out of the way when the pointer touches it."
+            "value" : "Only looks up songs from music apps, never what plays in a browser. Songs without line-by-line timing, or that can’t be found, show no lyrics. Under Notch keeps the current line there, and it moves out of the way when the pointer touches it."
           }
         }
       }
@@ -27513,12 +27513,12 @@
         }
       }
     },
-    "在播放卡片里" : {
+    "在卡片里" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On the Playback Card"
+            "value" : "On Card"
           }
         }
       }
