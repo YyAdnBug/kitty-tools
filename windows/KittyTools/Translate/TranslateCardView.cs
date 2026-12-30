@@ -69,7 +69,6 @@ internal sealed partial class TranslateCardView
     private readonly StackPanel _textPanel;
     private readonly StackPanel _phonetics;
     private readonly Grid _truncated;
-    private readonly TextBlock _truncatedText;
 
     /// <summary>正文跟着末尾走（ScrollToEnd）；用户自己往上翻就不跟（NoteScrolled）。</summary>
     private bool _following;
@@ -239,14 +238,15 @@ internal sealed partial class TranslateCardView
         _truncated.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _truncated.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _truncated.Children.Add(new FontIcon { Glyph = Glyphs.Warning, FontSize = 11, Width = IconSlot, Foreground = Theme.SecondaryText() });
-        _truncatedText = new TextBlock
+        var truncatedText = new TextBlock
         {
+            Text = T("只翻了前一部分：超出这个服务单次输出上限"),
             FontSize = 11,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         };
-        Grid.SetColumn(_truncatedText, 1);
-        _truncated.Children.Add(_truncatedText);
+        Grid.SetColumn(truncatedText, 1);
+        _truncated.Children.Add(truncatedText);
         _textPanel = new StackPanel { Spacing = 6, Padding = new Thickness(SideInset, 0, SideInset, 0) };
         _phonetics = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Visibility = Visibility.Collapsed };
         _textPanel.Children.Add(_phonetics);
@@ -305,7 +305,7 @@ internal sealed partial class TranslateCardView
             Visibility = Visibility.Collapsed,
         };
 
-        // 平时露着其中一块；增量翻译断在某一段时前面翻好的和错误行一起露着，错误行在下面一行（PLAN-v60 §1）
+        // 平时露着其中一块；增量翻译接上以后没翻成时，上一次的译文和错误行一起露着，错误行在下面一行（PLAN-v60 §1）
         _body = new Grid();
         _body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -409,16 +409,18 @@ internal sealed partial class TranslateCardView
 
         var pending = card.State is CardState.Waiting or CardState.Running;
         var hasText = card.Text.Length > 0;
-        var markdown = card.State == CardState.Done && IsStreaming && InlineMarkdown.Has(card.Text);
+        // 整篇重翻时先摆着的上一次的译文（增量翻译）也是翻完了的：照完成的样子画，不露出星号
+        var complete = card.State == CardState.Done || (hasText && card.Text == card.Earlier);
+        var markdown = complete && IsStreaming && InlineMarkdown.Has(card.Text);
         var phase = card.State switch
         {
             CardState.Waiting => 0,
-            CardState.Running => hasText ? 1 : 0,
+            CardState.Running => !hasText ? 0 : markdown ? 2 : 1,
             CardState.Done => markdown ? 2 : 1,
             CardState.Truncated => 1,
             CardState.Idle => 4,
-            // 前面几段翻好了、断在后面的：正文照摆，错误行在它下面
-            _ => hasText ? 1 : 3,
+            // 增量翻译接上以后没翻成：上一次的译文照摆，错误行在它下面
+            _ => !hasText ? 3 : markdown ? 2 : 1,
         };
         var failed = card.State == CardState.Failed;
 
@@ -429,9 +431,6 @@ internal sealed partial class TranslateCardView
         _failure.Margin = new Thickness(0, hasText ? 6 : 0, 0, 0);
         _idleHint.Visibility = phase == 4 ? Visibility.Visible : Visibility.Collapsed;
         _truncated.Visibility = card.State == CardState.Truncated ? Visibility.Visible : Visibility.Collapsed;
-        _truncatedText.Text = card.Joined
-            ? T("有一段只翻了前一部分：超出这个服务单次输出上限")
-            : T("只翻了前一部分：超出这个服务单次输出上限");
         _thinkingHost.Visibility = card.Thinking ? Visibility.Visible : Visibility.Collapsed;
         // 读音行：流式中第一行没出完照原样
         var phonetic = pronounce is not null && phase is 1 or 2 ? SpeechText.PhoneticLine(card.Text) : null;
@@ -441,9 +440,9 @@ internal sealed partial class TranslateCardView
         {
             SetText(phonetic?.Body ?? card.Text, markdown);
             // 只有大模型的跟着末尾走（分段出来的长文从头看）；最后一段和「完成」常在同一次更新里到，那一次也滚到底（mac follow）
-            // 接着翻后面一段（增量翻译）：开始时先滚到底，新的译文从那里出来；这时别的服务也跟着（译文是一整段接上来的）
+            // 增量翻译接上了一段：开始时先滚到底，新的译文从那里出来；这时别的服务也跟着
             var wasRunning = _shownState == CardState.Running;
-            var appending = card.State == CardState.Running ? card.Settled.Length > 0 : card.Joined && wasRunning;
+            var appending = card.Appended && (card.State == CardState.Running || wasRunning);
             var begins = appending && card.State == CardState.Running && !wasRunning;
             if (begins || (follow && (appending || (IsStreaming && (card.State == CardState.Running || wasRunning)))))
             {

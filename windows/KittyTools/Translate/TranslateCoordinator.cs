@@ -9,8 +9,8 @@
 // 短时缓存（PLAN-v29 T1，照 mac 76d734ce，issue #70；Core TranslateCache）：同一个服务（整份非密钥配置）、同一次请求 5 分钟内再翻，
 // 卡片当场是上次完整翻好的结果；卡片「重新翻译」、Ctrl+R 绕过并覆盖；静默替换、截图盖回不查不存；锁屏、清空翻译历史后不命中。
 // 错误卡「换一个免费服务」（PLAN-v29 T4，mac 003b3778 D2）：FreeFallback 挑哪一家、UseFreeService 加上并打开、当场翻这次的原文。
-// 增量翻译（PLAN-v60 §1，规则在 Core TranslateAppend）：Incremental 开着时浮窗的各个入口走 Append，新文字接在原文后面，每张卡只翻还没翻的
-// 那一截（Covered 往后），译文接在自己翻好的（Settled）后面；翻历史、自动复制、收藏都认整篇。平时一张卡就是「从 0 翻到底」的一截，走的是同一条路。
+// 增量翻译（PLAN-v60 §1，规则在 Core TranslateAppend）：Incremental 开着时浮窗的各个入口走 Append，新文字接在原文后面、整篇照平常那样
+// 重新翻一遍（译文才看得到前后文）；翻好以前卡片先摆着上一次的译文（Earlier）。翻译历史只留整篇那一条（_entry）。
 // ponytail: 读流、解析 JSON 还在 UI 线程上（每段很小）；量出来还卡再挪进线程池，只把累积好的字交回来。
 using KittyTools.Core;
 using KittyTools.Core.Sync;
@@ -30,29 +30,14 @@ internal sealed class TranslateCard
 
     public CardState State { get; set; } = CardState.Waiting;
 
-    /// <summary>到目前为止的译文；出错时只剩前面几段翻好的（Settled），没有就是空的（只显示错误行）。</summary>
+    /// <summary>到目前为止的译文；出错时是空的（只显示错误行），增量翻译接上以后没翻成的，还是上一次的（Earlier）。</summary>
     public string Text { get; set; } = string.Empty;
 
-    /// <summary>翻好的那几截译文（增量翻译，PLAN-v60 §1）；正在翻的那一截不在里面。</summary>
-    public string Settled { get; set; } = string.Empty;
+    /// <summary>增量翻译接上新的一段之前的译文（PLAN-v60 §1）：整篇重翻时先摆着它，新的出到一样长再换（TranslateAppend.Shown）；翻完就清掉。</summary>
+    public string Earlier { get; set; } = string.Empty;
 
-    /// <summary>翻到了这次原文（RequestText）的第几个字；往后的是还没翻的那一截。</summary>
-    public int Covered { get; set; }
-
-    /// <summary>有一截的译文被截断了（半截照样留着）：全翻完时整张卡是 Truncated。</summary>
-    public bool Cut { get; set; }
-
-    /// <summary>译文是几截接起来的：截断的说明要说「有一段」，新的一截来了滚到底。</summary>
-    public bool Joined { get; set; }
-
-    /// <summary>从头翻：翻好的都不要了。</summary>
-    public void Restart()
-    {
-        Settled = string.Empty;
-        Covered = 0;
-        Cut = false;
-        Joined = false;
-    }
+    /// <summary>接上新的一段以后重翻的：新的译文在末尾，卡片跟着末尾走。</summary>
+    public bool Appended { get; init; }
 
     /// <summary>生成中、还没有正文：模型在思考（卡片上「思考中」）。</summary>
     public bool Thinking => State == CardState.Running && Text.Length == 0;
@@ -279,7 +264,11 @@ internal sealed class TranslateCoordinator
                 card.State, card.Error == TranslateError.Interrupted, collapsed.Contains(card.Service.Id));
             if (next == CardState.Idle)
             {
-                Fold(card);
+                card.State = CardState.Idle;
+                card.Text = string.Empty;
+                card.Earlier = string.Empty;
+                card.Error = null;
+                card.Opened = false;
             }
             else if (next is not null)
             {
@@ -288,15 +277,6 @@ internal sealed class TranslateCoordinator
         }
 
         Changed?.Invoke();
-    }
-
-    /// <summary>折叠着的卡回到「没翻」：翻好的那几段记着（Settled），点开时只翻后面的。</summary>
-    private static void Fold(TranslateCard card)
-    {
-        card.State = CardState.Idle;
-        card.Text = string.Empty;
-        card.Error = null;
-        card.Opened = false;
     }
 
     /// <summary>点开一张没翻的折叠卡：现在才翻当前原文（这张卡记成「点开后才翻的」，不当主结果）；翻过 / 在翻的不动（D2）。</summary>
@@ -328,102 +308,31 @@ internal sealed class TranslateCoordinator
     }
 
     /// <summary>
-    /// 增量翻译（PLAN-v60 §1）：新来的一段接在原文后面、只翻新的；接不上去只翻新的那几种（原文框空着、改过没翻、前面是查词或讲解）
-    /// 整篇重翻。返回怎么办了：同一段连着来两次、接上就太长的，什么都不动（浮窗自己说）。
+    /// 增量翻译（PLAN-v60 §1）：新来的一段接在原文后面，整篇重新翻（正在翻的停掉，一起翻）。
+    /// 返回怎么办了：同一段连着来两次、接上就太长的，什么都不动（浮窗自己说）。
     /// </summary>
     public AppendStep Append(string text, bool fromCopy = false)
     {
-        var step = TranslateAppend.Plan(SourceText, text, TranslatedSource, Continues, CopyTranslateRules.MaxSourceBytes);
+        var step = TranslateAppend.Plan(SourceText, text, CopyTranslateRules.MaxSourceBytes);
         Log.Info($"translate.append step={step} chars={text.Length} cards={_cards.Count}");
-        if (step is AppendStep.Repeat or AppendStep.TooLong)
+        if (step != AppendStep.Append)
         {
             return step;
         }
 
+        // 上一次的译文先摆着。原文框空着（前面的不相干了）、换过语言、前面出的不是译文（查词、讲解、词典）时不摆
+        var earlier = _cards
+            .Where(card => SourceText.Trim().Length > 0 && !LanguageChanged && !IsWordLookup && !card.Explained &&
+                           !TranslateKinds.IsDictionary(card.Service.Kind))
+            .ToDictionary(card => card.Service.Id, card => card.Text);
         SourceText = TranslateAppend.Source(SourceText, text);
         // 替换、盖回只管得了一段原文：接过以后都不给
         Replace = null;
         OverlayShot = null;
         _copiedSource = fromCopy ? SourceText : null;
-        if (step == AppendStep.Restart || _request is not { } request)
-        {
-            Start();
-            return step;
-        }
-
-        TranslatedSource = SourceText;
-        MissedSelection = false;
-        _request = request with { Text = TranslateAppend.Join(request.Text, Preprocess(text, SettingsService.Current.TranslateJoinLines)) };
-        _recordedPrimary = null;
-        var waiting = AlignCards();
-        Changed?.Invoke();
-        foreach (var card in waiting)
-        {
-            _ = RunAsync(card);
-        }
-
+        Start(earlier: earlier);
         return step;
     }
-
-    /// <summary>前面那次翻的能接着用：翻过、出的是译文（不是查词、讲解、词典的释义），语言没在收着时换过。</summary>
-    private bool Continues => _request is not null && Notice is null && !IsWordLookup && !LanguageChanged && _cards.Count > 0 &&
-                              _cards.All(card => !card.Explained && !TranslateKinds.IsDictionary(card.Service.Kind));
-
-    /// <summary>
-    /// 接上一段之后，卡片照设置里现在的服务对一遍：关掉的收走、新开的补上（从头翻整篇）、折叠着的停下来记着、同步换过配置的换成新的那份。
-    /// 返回要跑的；正在翻的不用动，翻完手头这一截自己接着翻后面的（RunAsync）。
-    /// </summary>
-    private List<TranslateCard> AlignCards()
-    {
-        var waiting = new List<TranslateCard>();
-        if (TranslateServiceStore.Instance is not { } store)
-        {
-            return waiting;
-        }
-
-        var collapsed = CollapsedIds();
-        var cards = new List<TranslateCard>();
-        foreach (var service in store.Enabled.Where(service => TranslateKinds.IsRunnable(service.Kind) && !TranslateKinds.IsDictionary(service.Kind)))
-        {
-            var old = _cards.FirstOrDefault(card => card.Service.Id == service.Id);
-            var card = old is not null && ReferenceEquals(old.Service, service) ? old : Renewed(old, service);
-            cards.Add(card);
-            if (collapsed.Contains(service.Id))
-            {
-                StopRun(service.Id);
-                Fold(card);
-            }
-            else if (!ReferenceEquals(card, old) || !_runs.ContainsKey(service.Id))
-            {
-                // 先都标成在翻：不然排在前面的一出错，后面还没开跑的那张拿着上一段的「完成」当了主结果
-                card.State = card.Settled.Length > 0 ? CardState.Running : CardState.Waiting;
-                card.Text = card.Settled;
-                card.Error = null;
-                card.Opened = false;
-                waiting.Add(card);
-            }
-        }
-
-        foreach (var gone in _cards.Where(card => cards.All(kept => kept.Service.Id != card.Service.Id)))
-        {
-            StopRun(gone.Service.Id);
-        }
-
-        _cards.Clear();
-        _cards.AddRange(cards);
-        return waiting;
-    }
-
-    /// <summary>同一个服务换了一份配置：新的卡接着旧卡翻好的往下翻。</summary>
-    private static TranslateCard Renewed(TranslateCard? old, TranslateServiceConfig service) => new()
-    {
-        Service = service,
-        Opened = old?.Opened ?? false,
-        Settled = old?.Settled ?? string.Empty,
-        Covered = old?.Covered ?? 0,
-        Cut = old?.Cut ?? false,
-        Joined = old?.Joined ?? false,
-    };
 
     /// <summary>停掉这个服务正在跑的那次（没有就不管）；卡片的状态由调用方改。</summary>
     private void StopRun(string id)
@@ -435,11 +344,14 @@ internal sealed class TranslateCoordinator
         }
     }
 
-    /// <summary>用当前原文开新会话（Enter、Ctrl+R、换了语言）。fresh：绕过短时缓存、用新结果覆盖（Ctrl+R，PLAN-v29 T1）。</summary>
-    public void Start(bool fresh = false)
+    /// <summary>
+    /// 用当前原文开新会话（Enter、Ctrl+R、换了语言）。fresh：绕过短时缓存、用新结果覆盖（Ctrl+R，PLAN-v29 T1）。
+    /// earlier：增量翻译接上了新的一段，每家上一次的译文（服务 id → 译文），新的出来以前先摆着。
+    /// </summary>
+    public void Start(bool fresh = false, IReadOnlyDictionary<string, string>? earlier = null)
     {
         LanguageChanged = false;
-        Cancel();
+        StopRuns();
         if (!Incremental)
         {
             _entry = null;
@@ -463,8 +375,7 @@ internal sealed class TranslateCoordinator
             return;
         }
 
-        // 增量翻译开着时单个词也照译文翻：后面还要接，词典格式的释义接不起来
-        var plan = PlanFor(text, wordMode: !Incremental);
+        var plan = PlanFor(text, wordMode: true);
         Detected = plan.Detected;
         FixedSource = plan.FixedSource;
         Target = plan.Request.To;
@@ -474,17 +385,25 @@ internal sealed class TranslateCoordinator
         _recordedPrimary = null;
         _cards.Clear();
         OnlyDictionaries = false;
-        var lookup = !Incremental && (WordLookup.IsWord(text) || WordLookup.IsPhrase(text));
+        var lookup = WordLookup.IsWord(text) || WordLookup.IsPhrase(text);
         if (TranslateServiceStore.Instance is { } store)
         {
             // 系统翻译、不认识的种类不开卡（V2、V3）；词典类服务只查单词和短语（V4）；折叠着的不自动翻译，点开再翻（PLAN-v22）
             var collapsed = CollapsedIds();
             _cards.AddRange(store.Enabled
                 .Where(service => TranslateKinds.IsRunnable(service.Kind) && (lookup || !TranslateKinds.IsDictionary(service.Kind)))
-                .Select(service => new TranslateCard
+                .Select(service =>
                 {
-                    Service = service,
-                    State = TranslateSession.StartState(collapsed.Contains(service.Id)),
+                    var folded = collapsed.Contains(service.Id);
+                    var before = folded ? string.Empty : earlier?.GetValueOrDefault(service.Id) ?? string.Empty;
+                    return new TranslateCard
+                    {
+                        Service = service,
+                        State = before.Length > 0 ? CardState.Running : TranslateSession.StartState(folded),
+                        Text = before,
+                        Earlier = before,
+                        Appended = earlier is not null,
+                    };
                 }));
             OnlyDictionaries = _cards.Count == 0 &&
                                store.Enabled.Any(service => TranslateKinds.IsRunnable(service.Kind) && TranslateKinds.IsDictionary(service.Kind));
@@ -502,7 +421,7 @@ internal sealed class TranslateCoordinator
     /// <summary>
     /// 重试用设置里现在的那份配置（第四轮体检 E20）：删掉或关掉了的服务，卡片收掉；同步换过服务列表的
     /// （卡上还是旧的那个对象），换成新的那份再跑。fresh：卡片上的「重新翻译」、错误卡的「重试」绕过短时缓存（PLAN-v29 T1，同 mac 默认 true）；
-    /// 点开折叠卡传 false。翻完了的从头翻；没翻完的（增量翻译断在某一段）只接着翻后面的，前面翻好的不动。
+    /// 点开折叠卡传 false。
     /// </summary>
     public void Retry(string serviceId, bool fresh = true)
     {
@@ -522,12 +441,8 @@ internal sealed class TranslateCoordinator
 
         if (!ReferenceEquals(_cards[index].Service, current))
         {
-            _cards[index] = Renewed(_cards[index], current);
-        }
-
-        if (_request is { } request && TranslateAppend.RetriesWhole(request.Text, _cards[index].Covered))
-        {
-            _cards[index].Restart();
+            var old = _cards[index];
+            _cards[index] = new TranslateCard { Service = current, Opened = old.Opened, Earlier = old.Earlier, Appended = old.Appended };
         }
 
         _ = RunAsync(_cards[index], fresh);
@@ -582,6 +497,12 @@ internal sealed class TranslateCoordinator
     /// <summary>停掉还在跑的服务，没出完的卡标成中断（不然隐藏的浮窗里骨架、彗星、光标停不下来）。</summary>
     public void Cancel()
     {
+        StopRuns();
+        Changed?.Invoke();
+    }
+
+    private void StopRuns()
+    {
         foreach (var (_, cts) in _runs.Values)
         {
             cts.Cancel();
@@ -593,10 +514,8 @@ internal sealed class TranslateCoordinator
         {
             card.State = CardState.Failed;
             card.Error = TranslateError.Interrupted;
-            card.Text = card.Settled;
+            card.Text = card.Earlier;
         }
-
-        Changed?.Invoke();
     }
 
     /// <summary>
@@ -776,7 +695,7 @@ internal sealed class TranslateCoordinator
     /// <summary>这个服务这次讲不讲解：大模型服务、打开了讲解、不是单词模式、一句外文译成第一语言（SentenceExplain.Applies）。</summary>
     private bool Explains(TranslateServiceConfig service, TranslateRequest request)
     {
-        if (Incremental || service.ExplainsSentences != true || request.IsWord || !TranslateCardView.IsStreamingKind(service.Kind))
+        if (service.ExplainsSentences != true || request.IsWord || !TranslateCardView.IsStreamingKind(service.Kind))
         {
             return false;
         }
@@ -786,12 +705,9 @@ internal sealed class TranslateCoordinator
         return SentenceExplain.Applies(request.Text, request.From ?? Detected, request.To, first);
     }
 
-    /// <summary>
-    /// 翻这张卡还没翻的（Covered 往后）：平时就是整篇、一截；翻着的时候又接上来的（增量翻译），翻完这一截接着翻后面的，全翻完才算完成。
-    /// </summary>
     private async Task RunAsync(TranslateCard card, bool fresh = false)
     {
-        if (_request is null)
+        if (_request is not { } request)
         {
             return;
         }
@@ -805,102 +721,78 @@ internal sealed class TranslateCoordinator
             _recordedPrimary = null;
         }
 
+        // 浮窗里的请求：接上这个服务的附加要求；打开了讲解、这次是一句外文译成第一语言时换成讲解（PLAN-v26 T3）
+        request = request with { InPanel = true, Explains = Explains(card.Service, request) };
+        card.Explained = request.Explains;
         card.Error = null;
 
-        // 短时缓存（PLAN-v29 T1）：清空过翻译历史就整个作废。
+        // 短时缓存（PLAN-v29 T1）：清空过翻译历史就整个作废；5 分钟内同一个服务、同一次请求翻完过就直接给那一份（不模拟逐字出），
+        // 写历史、自动复制照旧。
         if (TranslationHistory.Instance is { } history && history.Clears != _cacheClears)
         {
             Cache.Clear();
             _cacheClears = history.Clears;
         }
 
+        var key = CacheKey(card.Service, request);
+        if (!fresh && Cache.Text(key, CacheNow) is { } cached)
+        {
+            Log.Info($"translate.cached kind={card.Service.Kind}");
+            card.State = CardState.Done;
+            card.Text = cached;
+            card.Earlier = string.Empty;
+            Changed?.Invoke();
+            SettlePrimary();
+            return;
+        }
+
         var run = ++_runCounter;
+        var started = Environment.TickCount64;
         var cts = new CancellationTokenSource();
         _runs[id] = (run, cts);
+        // 有上一次的译文就让它摆着（增量翻译）；没有才是骨架
+        card.State = card.Earlier.Length > 0 ? CardState.Running : CardState.Waiting;
+        card.Text = card.Earlier;
+        Changed?.Invoke();
 
         // 取消后流里缓冲的增量照样会交出来：每一段都先看还是不是自己的，不然标成「已中断」的卡被改回生成中。
         bool Current() => !cts.IsCancellationRequested && _runs.TryGetValue(id, out var entry) && entry.Run == run;
 
-        var started = Environment.TickCount64;
         var latest = string.Empty;
         try
         {
-            while (_request is { } whole && card.Covered < whole.Text.Length)
+            // R12 调试用：让请求停在等待状态，量等待动画期间的 CPU（KITTY_TRANSLATE_FAKE_DELAY_MS）。
+            if (int.TryParse(Environment.GetEnvironmentVariable("KITTY_TRANSLATE_FAKE_DELAY_MS"), out var fakeDelay) &&
+                fakeDelay > 0)
             {
-                var end = whole.Text.Length;
-                latest = string.Empty;
-                started = Environment.TickCount64;
-
-                // 浮窗里的请求：接上这个服务的附加要求；打开了讲解、这次是一句外文译成第一语言时换成讲解（PLAN-v26 T3）
-                var request = whole with { Text = TranslateAppend.Pending(whole.Text, card.Covered), InPanel = true };
-                request = request with { Explains = card.Covered == 0 && Explains(card.Service, request) };
-                card.Explained = request.Explains;
-
-                // 5 分钟内同一个服务、同一次请求翻完过就直接给那一份（不模拟逐字出），写历史、自动复制照旧。
-                var key = CacheKey(card.Service, request);
-                if (!fresh && Cache.Text(key, CacheNow) is { } cached)
-                {
-                    Log.Info($"translate.cached kind={card.Service.Kind}");
-                    Settle(card, cached, end);
-                    continue;
-                }
-
-                // 前面有翻好的就让它一直摆着、新的接在后面出；没有才是骨架
-                card.State = card.Settled.Length > 0 ? CardState.Running : CardState.Waiting;
-                card.Text = card.Settled;
-                Changed?.Invoke();
-
-                // R12 调试用：让请求停在等待状态，量等待动画期间的 CPU（KITTY_TRANSLATE_FAKE_DELAY_MS）。
-                if (int.TryParse(Environment.GetEnvironmentVariable("KITTY_TRANSLATE_FAKE_DELAY_MS"), out var fakeDelay) &&
-                    fakeDelay > 0)
-                {
-                    await Task.Delay(fakeDelay, cts.Token);
-                }
-
-                try
-                {
-                    await foreach (var piece in TranslateServiceStore.Translate(card.Service, request, cts.Token)
-                                       .WithCancellation(cts.Token))
-                    {
-                        if (!Current())
-                        {
-                            return;
-                        }
-
-                        latest = piece;
-                        card.State = CardState.Running;
-                        card.Text = TranslateAppend.Join(card.Settled, piece);
-                        ChangedSoon();
-                    }
-
-                    // 取消时流会正常结束而不是抛错：半截结果不能当成完成。
-                    if (!Current())
-                    {
-                        return;
-                    }
-
-                    // 前面有译文时，这一段一个字没出不能悄悄当成翻完了
-                    if (latest.Length == 0 && card.Settled.Length > 0)
-                    {
-                        throw TranslateError.EmptyResult;
-                    }
-
-                    Log.Info($"translate.done kind={card.Service.Kind} ms={Environment.TickCount64 - started} chars={latest.Length}");
-                    Cache.Store(latest, key, CacheNow);
-                }
-                catch (TranslateError error) when (error == TranslateError.Truncated && latest.Length > 0 && Current())
-                {
-                    // 截断：半截照常显示、另写一行说明；不写历史、不自动复制（主结果不认它）。后面接上来的段照翻。
-                    LogFailure(card, error, started);
-                    card.Cut = true;
-                }
-
-                Settle(card, latest, end);
+                await Task.Delay(fakeDelay, cts.Token);
             }
 
-            card.State = card.Cut ? CardState.Truncated : CardState.Done;
-            card.Error = card.Cut ? TranslateError.Truncated : null;
-            card.Text = card.Settled;
+            await foreach (var piece in TranslateServiceStore.Translate(card.Service, request, cts.Token)
+                               .WithCancellation(cts.Token))
+            {
+                if (!Current())
+                {
+                    return;
+                }
+
+                latest = piece;
+                card.State = CardState.Running;
+                card.Text = TranslateAppend.Shown(card.Earlier, piece);
+                ChangedSoon();
+            }
+
+            // 取消时流会正常结束而不是抛错：半截结果不能当成完成。
+            if (!Current())
+            {
+                return;
+            }
+
+            Log.Info($"translate.done kind={card.Service.Kind} ms={Environment.TickCount64 - started} chars={latest.Length}");
+            card.State = CardState.Done;
+            card.Text = latest;
+            card.Earlier = string.Empty;
+            Cache.Store(latest, key, CacheNow);
             _streamTimer?.Stop();
             Changed?.Invoke();
         }
@@ -915,10 +807,16 @@ internal sealed class TranslateCoordinator
                 return;
             }
 
-            LogFailure(card, ex, started);
-            card.State = CardState.Failed;
-            card.Text = card.Settled;
-            card.Error = ex as TranslateError ?? new TranslateError(T("翻译失败，请重试"));
+            // 截断：半截照常显示、另写一行说明；不写历史、不自动复制（主结果不认它）。
+            var error = ex as TranslateError ?? new TranslateError(T("翻译失败，请重试"));
+            Log.Warn($"translate.failed kind={card.Service.Kind} ms={Environment.TickCount64 - started} " +
+                     $"error={(ex is TranslateError ? error.Kind.ToString() : ex.GetType().Name)} status={error.Status?.ToString() ?? "-"} " +
+                     $"truncated={error == TranslateError.Truncated}");
+            var truncated = error == TranslateError.Truncated && latest.Length > 0;
+            card.State = truncated ? CardState.Truncated : CardState.Failed;
+            card.Earlier = truncated ? string.Empty : card.Earlier;
+            card.Text = truncated ? latest : card.Earlier;
+            card.Error = error;
             _streamTimer?.Stop();
             Changed?.Invoke();
         }
@@ -934,22 +832,6 @@ internal sealed class TranslateCoordinator
 
         // 这一张成了、或者没成让后面已经出来的那张轮上：都在这里定主结果。
         SettlePrimary();
-    }
-
-    /// <summary>翻好一截：接在前面的后面，记下翻到哪了。</summary>
-    private static void Settle(TranslateCard card, string piece, int end)
-    {
-        card.Joined |= card.Settled.Length > 0;
-        card.Settled = TranslateAppend.Join(card.Settled, piece);
-        card.Covered = end;
-    }
-
-    private static void LogFailure(TranslateCard card, Exception ex, long started)
-    {
-        var error = ex as TranslateError;
-        Log.Warn($"translate.failed kind={card.Service.Kind} ms={Environment.TickCount64 - started} " +
-                 $"error={error?.Kind.ToString() ?? ex.GetType().Name} status={error?.Status?.ToString() ?? "-"} " +
-                 $"truncated={error == TranslateError.Truncated} kept={card.Covered > 0}");
     }
 
     /// <summary>

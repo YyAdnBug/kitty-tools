@@ -8,17 +8,16 @@ public static partial class L10nTable
     [
         // ---- 翻译浮窗：增量翻译
         ("增量翻译", "Keep Adding Text"),
-        ("增量翻译：打开后，新划词、复制、截图的文字接在后面，只翻新的",
-            "Keep Adding Text: when on, text you select, copy or capture next is added below, and only the new part is translated"),
-        ("增量翻译已打开：新划词、复制、截图的文字接在后面，只翻新的。点一下关闭，按 Esc 关掉浮窗也会关",
-            "Keep Adding Text is on: text you select, copy or capture next is added below, and only the new part is translated. Click to turn off; closing the panel with Esc also turns it off"),
+        ("增量翻译：打开后，新划词、复制、截图的文字接在后面，整篇重新翻译",
+            "Keep Adding Text: when on, text you select, copy or capture next is added below, and the whole text is translated again"),
+        ("增量翻译已打开：新划词、复制、截图的文字接在后面，整篇重新翻译。点一下关闭，按 Esc 关掉浮窗也会关",
+            "Keep Adding Text is on: text you select, copy or capture next is added below, and the whole text is translated again. Click to turn off; closing the panel with Esc also turns it off"),
         ("增量翻译已打开", "Keep Adding Text on"),
         ("增量翻译已关闭", "Keep Adding Text off"),
         ("这一段没接上", "Not added"),
         ("接上就超过 32 KB 上限了；先清空，再从头接", "The text would go over the 32 KB limit. Clear it, then start again"),
         ("没取到选中的文字", "Couldn’t get the selected text"),
         ("前面接好的都还在", "The text you already added is still here"),
-        ("有一段只翻了前一部分：超出这个服务单次输出上限", "One part was only partly translated: this service’s output limit was reached"),
         // ---- 设置 › 翻译 › AI 服务：附加请求参数
         ("附加请求参数", "Extra Request Parameters"),
         ("一个 JSON 对象，逐项加进请求里；和程序自己带的参数同名时用你写的",

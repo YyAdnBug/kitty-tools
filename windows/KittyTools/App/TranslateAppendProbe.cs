@@ -1,10 +1,11 @@
 // 增量翻译和附加请求参数的自检（PLAN-v60）：`--translate-append-probe=<目录>`（只在测试档），翻译走本机假的大模型服务
 // （先跑 windows/tools/fake-ai-server.py，地址写进 KITTY_APPEND_SERVER，如 http://127.0.0.1:18923）。不发按键、不点鼠标：
 // 浮窗一律只露出、不拿前台，文字走剪贴板面板「翻译」那个入口，按钮用 UIA 的 Invoke 点，Esc 走它收起浮窗的那条路。
-// 查的是：每家只收到新的那一段、译文接在后面；翻着又接、断在一段只重试那一段、截断的一段后面照翻；收着时翻完写历史不写剪贴板；历史只留整篇
-// 一条、收藏跟着走；自动复制是整篇；附加参数真的在请求体里、撞了听用户的、服务商不认时显示原话、不去掉它再发；设置页写错的不存。
+// 查的是：接上以后每家收到的是接长了的整篇、翻好以前上一次的译文一直摆着；翻着又接、没翻成留着上一次的、截断的再接一段就整篇补全；
+// 收着时翻完写历史不写剪贴板；历史只留整篇一条、收藏跟着走；自动复制是整篇；附加参数真的在请求体里、撞了听用户的、服务商不认时显示原话、不去掉它再发；设置页写错的不存。
 // KITTY_APPEND_ROLE 另有三份走同步（同步文件夹是 KITTY_APPEND_SYNC 给的临时文件夹，两个测试档、不用假服务）：sync-a 建一个带参数的服务、合上去，
 // 查文件夹里没有参数；sync-b（另一个测试档）收下来、改模型、自己另写参数；sync-a2（回到第一个测试档）查模型跟过来了、自己写的参数还在。
+// KITTY_APPEND_ROLE=live：用内置的免费智谱真翻（要联网、不用假服务，请求一个个来、别并发，会撞频率限制）：后一段单独翻、接在前一段后面整篇翻，译文写进 report.md 给人看。
 // 截图存 <目录>\*.png，结果写 report.md，跑完就退（有不对的退出码 1）。剪贴板先备份、跑完写回去。
 using System.Text;
 using System.Text.Json;
@@ -49,7 +50,12 @@ internal static class TranslateAppendProbe
         await Task.Delay(1000);
         try
         {
-            if (Environment.GetEnvironmentVariable("KITTY_APPEND_ROLE") is { Length: > 0 } role)
+            var role = Environment.GetEnvironmentVariable("KITTY_APPEND_ROLE");
+            if (role == "live")
+            {
+                await RunLiveAsync();
+            }
+            else if (role is { Length: > 0 })
             {
                 await RunSyncAsync(role);
             }
@@ -136,7 +142,7 @@ internal static class TranslateAppendProbe
         var window = (TranslateWindow)TranslateHost.WindowForProbe!;
         var session = window.CoordinatorForProbe;
         TranslateCard Card(TranslateServiceConfig service) => session.Cards.First(card => card.Service.Id == service.Id);
-        Task<bool> Settled() => UntilAsync(() => session.Cards.Count > 0 && !session.IsRunning);
+        Task<bool> Settled() => UntilAsync(() => session.Cards.Count > 0 && !session.IsRunning, 25);
         string Below(TranslateServiceConfig service) => window.CardViewForProbe(service.Id).BelowForProbe.ToString("F0");
         bool AtEnd(params TranslateServiceConfig[] services) => services.All(service => window.CardViewForProbe(service.Id).BelowForProbe <= 1);
         string Clipboard() => ClipboardFormats.ReadPlainText() ?? string.Empty;
@@ -163,12 +169,19 @@ internal static class TranslateAppendProbe
         Check(session.Incremental && TranslateHost.IsIncremental, "点一下按钮就亮了");
         await RequestsAsync("reset");
         TranslateHost.ShowTextKeepOverlay("Second part.\r\nTwo lines.");
-        Check(session.Cards.All(card => card.Text.StartsWith("译：HELLO ONE.", StringComparison.Ordinal)), "接上时前面的译文还在，没回到骨架");
-        Check(await Settled(), "第二段翻完");
-        Check((await SentAsync("alpha")).SequenceEqual(new[] { "Second part.\nTwo lines." }) && (await RequestsAsync()).Count == 3, "三家都只收到新的那一段");
-        const string two = "译：HELLO ONE.\n\n译：SECOND PART.\nTWO LINES.";
-        Check(session.Cards.All(card => card.Text == two), "译文接在后面");
-        Check(window.SourceForProbe.Replace('\r', '\n') == "Hello one.\n\nSecond part.\nTwo lines.", "原文框里是两段");
+        Check(session.Cards.All(card => card.State == CardState.Running && card.Text == "译：HELLO ONE."), "接上时上一次的译文还摆着，没回到骨架");
+        var shortest = int.MaxValue;
+        await UntilAsync(() =>
+        {
+            shortest = Math.Min(shortest, session.Cards.Min(card => card.Text.Length));
+            return !session.IsRunning;
+        });
+        Check(!session.IsRunning && shortest == "译：HELLO ONE.".Length, "翻的途中没有哪张卡空过、短过");
+        const string source = "Hello one.\n\nSecond part.\nTwo lines.";
+        Check((await SentAsync("alpha")).SequenceEqual(new[] { source }) && (await RequestsAsync()).Count == 3, "三家收到的都是接长了的整篇，各一次");
+        const string two = "译：HELLO ONE.\n\nSECOND PART.\nTWO LINES.";
+        Check(session.Cards.All(card => card.Text == two), "译文是整篇重翻的");
+        Check(window.SourceForProbe.Replace('\r', '\n') == source, "原文框里是两段");
         Check(!session.NeedsTranslate, "不出「翻译 ↩」（换行写法不同不算改过）");
         var rows = history.Search(string.Empty);
         Check(rows.Count == 1 && rows[0].Result == two, $"历史还是一条、是整篇（{rows.Count}）");
@@ -190,35 +203,41 @@ internal static class TranslateAppendProbe
         await ShootAsync(window, "3-running");
         TranslateHost.ShowTextKeepOverlay("Fourth.");
         TranslateHost.ShowTextKeepOverlay("Fifth.");
+        Check(session.Cards.All(card => card.State == CardState.Running && card.Text.Length >= two.Length), "翻着又接：译文没退回去");
         Check(await Settled(), "翻着又接的都翻完");
-        Check((await SentAsync("beta")).SequenceEqual(new[] { slow, "Fourth.\n\nFifth." }), "手头这一段没打断，后面两段一起翻");
-        Check(Card(beta).Text == two + "\n\n译：" + slow.ToUpperInvariant() + "\n\n译：FOURTH.\n\nFIFTH.", "顺序对");
+        const string five = source + "\n\n" + slow + "\n\nFourth.\n\nFifth.";
+        Check((await SentAsync("beta")).Last() == five, "停掉手头的，五段一起整篇翻");
+        Check(session.Cards.All(card => card.State == CardState.Done && card.Text == "译：" + five.ToUpperInvariant()), "每张卡都是五段整篇的译文");
         rows = history.Search(string.Empty);
         Check(rows.Count == 1 && rows[0].Id == id && rows[0].Favorite && session.IsFavorite, "历史还是那一条、收藏还在");
 
-        // ---- 断在一段：前面的留着，只重试那一段
+        // ---- 没翻成：上一次的译文留着，重试翻整篇
         await RequestsAsync("reset");
         beta.Enabled = true;
         var before = Card(beta).Text;
         TranslateHost.ShowTextKeepOverlay("BREAK here.");
-        Check(await Settled(), "BREAK 那一段都有结果");
-        Check(session.Cards.All(card => card.State == CardState.Failed && card.Text == before), "没翻成：前面的译文留着，卡片标成出错");
+        Check(await Settled(), "BREAK 那一次都有结果");
+        Check(session.Cards.All(card => card.State == CardState.Failed && card.Text == before), "没翻成：上一次的译文留着，卡片标成出错");
         await ShootAsync(window, "4-failed");
         session.Retry(beta.Id);
         Check(await UntilAsync(() => Card(beta).State == CardState.Done), "重试成了");
-        Check((await SentAsync("beta")).SequenceEqual(new[] { "BREAK here.", "BREAK here." }), "重试只发那一段");
-        Check(Card(beta).Text == before + "\n\n译：BREAK HERE.", "接在前面后面");
+        const string six = five + "\n\nBREAK here.";
+        Check((await SentAsync("beta")).SequenceEqual(new[] { six, six }), "重试发的也是整篇");
+        Check(Card(beta).Text == before + "\n\nBREAK HERE.", "重试后是整篇的译文");
         session.Retry(alpha.Id);
         session.Retry(gamma.Id);
         Check(await Settled(), "另外两家也重试成了");
 
-        // ---- 截断的一段
+        // ---- 截断了的，再接一段就整篇重来
         TranslateHost.ShowTextKeepOverlay("CUT this one please.");
-        Check(await Settled() && session.Cards.All(card => card.State == CardState.Truncated), "截断的一段：整张卡标成没翻完整");
+        Check(await Settled() && session.Cards.All(card => card.State == CardState.Truncated), "截断：卡片标成没翻完整");
         await RequestsAsync("reset");
         TranslateHost.ShowTextKeepOverlay("After the cut.");
-        Check(await Settled() && Card(beta).State == CardState.Truncated && Card(beta).Text.EndsWith("译：AFTER THE CUT.", StringComparison.Ordinal), "后面的段照翻，还标着");
-        await ShootAsync(window, "5-cut");
+        Check(await Settled() && session.Cards.All(card => card.State == CardState.Done && card.Text == "译：" + (six + "\n\nCUT this one please.\n\nAfter the cut.").ToUpperInvariant()),
+            "再接一段：整篇重翻，补全了");
+        rows = history.Search(string.Empty);
+        Check(rows.Count == 1 && rows[0].Id == id && rows[0].Favorite, "历史照旧一条");
+        await ShootAsync(window, "5-after-cut");
         Check(AtEnd(alpha, beta, gamma), $"三张卡都停在最后一行（离底下 {Below(alpha)} / {Below(beta)} / {Below(gamma)}）");
 
         // ---- 正文跟着末尾走；用户自己往上翻了的那张不拽回去
@@ -240,36 +259,37 @@ internal static class TranslateAppendProbe
         var copied = Clipboard();
         Check(session.Incremental && session.IsRunning, "收起：按钮还亮着、请求没停");
         Check(await Settled(), "收着时翻完");
-        const string hidden = "译：FRESH START.\n\n译：SLOW WHILE HIDDEN.";
+        const string hidden = "译：FRESH START.\n\nSLOW WHILE HIDDEN.";
         rows = history.Search(string.Empty);
         Check(rows.Count == 2 && rows[0].Result == hidden, $"清空以后另起一条，收着时翻完的也写进去（{rows.Count}）");
         Check(Clipboard() == copied && copied != hidden, "收着时不自动复制");
         TranslateHost.ShowTextKeepOverlay("Back again.");
-        Check(await Settled() && Card(alpha).Text == hidden + "\n\n译：BACK AGAIN.", "再露出来接着接");
+        Check(await Settled() && Card(alpha).Text == hidden + "\n\nBACK AGAIN.", "再露出来接着接");
         await RequestsAsync("reset");
         session.Start(fresh: true);
         Check(await Settled() && (await SentAsync("alpha")).SequenceEqual(new[] { "Fresh start.\n\nSLOW while hidden.\n\nBack again." }), "Ctrl+R 是整篇重翻");
         Check(history.Search(string.Empty).Count == 2, "重翻不多记一条");
 
-        // ---- 太长的不接；单个词不走词典格式
+        // ---- 太长的不接；第一段是单个词时照平常查词，接上以后是普通翻译
         var kept = session.SourceText;
         TranslateHost.ShowTextKeepOverlay(new string('x', 33 * 1024));
         Check(session.SourceText == kept && !session.IsRunning, "接上就超过 32 KB：不接、前面的不动");
         await RequestsAsync("reset");
         session.BeginInput();
         TranslateHost.ShowTextKeepOverlay("serendipity");
-        Check(await Settled() && !session.IsWordLookup, "单个词照译文翻，好往后接");
+        Check(await Settled() && session.IsWordLookup, "单个词照平常查词");
 
         // ---- 折叠着的不跟着翻；关掉的服务收走
         settings.TranslateCollapsedServices = new List<string> { gamma.Id };
         beta.Enabled = false;
         await RequestsAsync("reset");
         TranslateHost.ShowTextKeepOverlay("Then more.");
-        Check(await Settled() && session.Cards.Count == 2 && Card(gamma).State == CardState.Idle && (await RequestsAsync()).Count == 1, "折叠着的不发请求、关掉的卡收走");
+        Check(session.Cards.All(card => card.Text.Length == 0), "查词的释义不留着当上一次的译文");
+        Check(await Settled() && !session.IsWordLookup && session.Cards.Count == 2 && Card(gamma).State == CardState.Idle && (await RequestsAsync()).Count == 1, "折叠着的不发请求、关掉的卡收走");
         settings.TranslateCollapsedServices.Clear();
         session.Expand(gamma.Id);
-        Check(await Settled() && (await SentAsync("gamma")).SequenceEqual(new[] { "Then more." }) && Card(gamma).Text.StartsWith("译：SERENDIPITY\n\n", StringComparison.Ordinal),
-            "点开只补没翻的那一段");
+        Check(await Settled() && (await SentAsync("gamma")).SequenceEqual(new[] { "serendipity\n\nThen more." }) && Card(gamma).Text == "译：SERENDIPITY\n\nTHEN MORE.",
+            "点开才翻，翻的也是整篇");
         beta.Enabled = true;
 
         // ---- 特意关掉才结束
@@ -289,6 +309,35 @@ internal static class TranslateAppendProbe
         await ShootAsync(window, "6-rejected");
         TranslateHost.Hide(ends: true);
         alpha.ExtraBody = null;
+    }
+
+    private static async Task RunLiveAsync()
+    {
+        var store = TranslateServiceStore.Instance!;
+        store.Services.Clear();
+        store.AddBuiltin(TranslateKinds.Zhipu).Enabled = true;
+        store.Save();
+        SettingsService.Current.TranslateAutoCopy = false;
+        foreach (var (first, second) in new[]
+                 {
+                     ("The river flooded last night.", "Both banks are under water."),
+                     ("The committee, which had met three times that week,", "finally rejected it."),
+                 })
+        {
+            TranslateHost.ShowTextKeepOverlay(second);
+            var session = ((TranslateWindow)TranslateHost.WindowForProbe!).CoordinatorForProbe;
+            async Task ReportAsync(string what)
+                => Check(await UntilAsync(() => !session.IsRunning, 20) && session.Cards[0].State == CardState.Done,
+                    $"{what}：{session.Cards[0].Text.ReplaceLineEndings(" ")}");
+
+            await ReportAsync($"「{second}」单独翻");
+            TranslateHost.ShowTextKeepOverlay(first);
+            await ReportAsync($"「{first}」单独翻");
+            session.Incremental = true;
+            TranslateHost.ShowTextKeepOverlay(second);
+            await ReportAsync("接起来整篇翻");
+            session.Incremental = false;
+        }
     }
 
     private static async Task RunSettingsAsync()

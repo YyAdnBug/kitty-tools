@@ -2,7 +2,7 @@
 // 顶栏：两个 28 高的语言胶囊（显示实际语言，自动时带「自动」标签）+ 圆形互换钮（转半圈、两个胶囊滑着换位），右边是复制即译开着时的
 // 状态胶囊（点一下关掉）、图钉、「⋯」菜单（翻译历史 Ctrl+H、清空历史…、导出、条数、复制即译、设置… Ctrl+,）；
 // 原文框（高 76，Enter 翻译，Shift+Enter / Ctrl+Enter 换行；只在出乎所选时写一行方向说明）+ 框内一行操作（朗读原文、复制原文、
-// 记成便签（PLAN-v29 N1，便签开着时）、清空、增量翻译（PLAN-v60 §1，亮着时新来的文字接在后面、只翻新的）｜
+// 记成便签（PLAN-v29 N1，便签开着时）、清空、增量翻译（PLAN-v60 §1，亮着时新来的文字接在后面、整篇重新翻）｜
 // 收藏 Ctrl+D、划词来的「替换原文」），原文改过还没重译时右下角才出「翻译 ↩」；下面是各服务的结果卡（TranslateCardView，折叠按服务记住）。
 // 翻译历史（TranslateHistoryView）整块替换结果区，原文区不动。宽 420 起（只能往宽里拖，记住），高度随内容（TranslateSession.PanelHeight：
 // 最矮 220，结果卡不超过三张时全放下、多于三张时至少放下前三张）。字号可调（Ctrl+= / Ctrl+- / Ctrl+0）。
@@ -1305,8 +1305,8 @@ internal sealed partial class TranslateWindow : Window
         var incremental = _coordinator.Incremental;
         _appendIcon.Foreground = incremental ? new SolidColorBrush(Theme.AccentColor) : Theme.SecondaryText();
         ToolTipService.SetToolTip(_append, incremental
-            ? T("增量翻译已打开：新划词、复制、截图的文字接在后面，只翻新的。点一下关闭，按 Esc 关掉浮窗也会关")
-            : T("增量翻译：打开后，新划词、复制、截图的文字接在后面，只翻新的"));
+            ? T("增量翻译已打开：新划词、复制、截图的文字接在后面，整篇重新翻译。点一下关闭，按 Esc 关掉浮窗也会关")
+            : T("增量翻译：打开后，新划词、复制、截图的文字接在后面，整篇重新翻译"));
         AutomationProperties.SetItemStatus(_append, incremental ? T("已开启") : T("已关闭"));
         var voiced = Speech.HasVoice(_coordinator.SourceLanguage?.Code());
         _speakSource.IsEnabled = hasSource && voiced;
