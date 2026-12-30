@@ -599,7 +599,37 @@ extension AppDelegate {
     island.show(
       isCode ? "已复制二维码" : "已复制",
       detail: "\(Island.excerpt(text))",
-      symbol: isCode ? "qrcode" : nil)
+      symbol: isCode ? "qrcode" : nil,
+      actions: isCode
+        ? []
+        : [
+          .init("对照着改") { [unowned self] in Task { await proofread(image) } }
+        ])
+  }
+
+  /// 对照原图改字（TextProofWindow）：识字工具旁 ▾ 里的「对照原图改字…」，和识字拷贝完岛上的「对照着改」。
+  /// 只认行、不拷贝，窗口里改好了再拷
+  func proofread(_ image: CGImage) async {
+    // 画进新的位图再留着（同 translateInPanel）：交来的常是裁出来的一块，会拖住整屏冻结帧，窗口开着就一直不放
+    let size = CGSize(width: image.width, height: image.height)
+    let copy = Annotation.render(
+      [], over: image, pixelRect: CGRect(origin: .zero, size: size), viewSize: size)
+    guard let copy, let lines = await recognizing({ await OCR.recognizeLines(in: copy) }) else {
+      return island.show("文字识别失败", detail: "请重试", tone: .error)
+    }
+    guard !lines.isEmpty else { return island.show("没有识别到文字", tone: .warning) }
+    await untilCaptureEnds()
+    Log.screenshot.info("识字核对：打开，\(lines.count) 行")
+    let model = TextProofModel(
+      image: copy, lines: lines, joined: UserDefaults.standard.bool(forKey: Prefs.ocrJoinLines))
+    TextProofWindow.show(
+      model,
+      translate: Feature.translate.isOn
+        ? { [unowned self] text in
+          coordinator.translate(text)
+          presentTranslate()
+        } : nil,
+      copied: { [unowned self] in island.show("已复制", detail: "\(Island.excerpt(model.text))") })
   }
 
   /// 截图框选里「在图上选字」拷走的字（SelectionView+PickText）：本 App 生成的新文字，写剪贴板并记进历史（mac-native §5），

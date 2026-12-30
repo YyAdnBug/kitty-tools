@@ -40,6 +40,10 @@ enum RegionSelector {
     var window: WindowShot.Pending?
     /// 已经换成了透明圆角带阴影的窗口截图（钉图不套圆角和描边、记进历史时带上这个标记）
     var isWindow = false
+    /// 拷贝完贴进哪个 App（bundle id，ShotPaste）；nil = 只拷贝
+    var pasteInto: String?
+    /// 识字：不拷贝，打开对照原图改字的窗口（TextProofWindow）
+    var proofreads = false
 
     /// 像素 / 点
     var scale: CGFloat { frame.width > 0 ? CGFloat(image.width) / frame.width : 1 }

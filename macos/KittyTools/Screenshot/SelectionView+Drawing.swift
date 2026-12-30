@@ -273,6 +273,21 @@ extension SelectionView {
     let path = CGMutablePath()
     path.addRect(bounds)
     path.addPath(Self.roundedPath(hole, radius: shown == nil ? hoverRadius : selectionRadius))
+    // 按住 ⌘ 点选着几扇窗口、合好了还没动过：几扇窗口都不压，空隙压着（空隙出图是透明的）
+    if let holes = groupHoles(hovered: hovered) {
+      let path = CGMutablePath()
+      path.addRect(bounds)
+      path.addPath(holes)
+      for layer in [shade, highlight] { layer.removeAnimation(forKey: "morph") }
+      shade.path = path
+      highlight.path = selection == nil ? holes : nil
+      shade.fillColor =
+        NSColor.black.withAlphaComponent(Self.shadeAlpha(hasHole: true, keepsColors: false)).cgColor
+      shownHover = hovered
+      holeIsSelection = selection != nil
+      hadHole = true
+      return
+    }
     let frame: CGPath? =
       selection == nil
       ? Self.roundedPath(hovered?.insetBy(dx: 1, dy: 1) ?? spot, radius: hoverRadius - 1)
@@ -460,7 +475,7 @@ extension SelectionView {
 
   /// 十字准线跟放大镜同时出现（待选、拖动框选、拖手柄），只在按住 ⌘ 时；对齐到整点，白线盖住光标所在的那一点
   private func updateCrosshair() {
-    guard let mouse, modifiers.contains(.command), magnifierMoment else {
+    guard let mouse, modifiers.contains(.command), magnifierMoment, windowGroup.isEmpty else {
       crossLight.path = nil
       crossDark.path = nil
       return
@@ -502,7 +517,7 @@ extension SelectionView {
   /// 选区的圆角：单击选中的整扇窗口、选区没再动过、没贴就地翻译的译文（同 windowShot 的前几条）按窗口的；
   /// 拖出来的、拖边 / 挪动 / 微调过的按「截图圆角」；录屏直角
   var selectionRadius: CGFloat {
-    guard let selection, mode != .record else { return 0 }
+    guard let selection, mode != .record, shownGroup == nil else { return 0 }
     if clickedWindow?.frame == selection, untranslated == nil,
       let radius = windowRadius(of: selection)
     {

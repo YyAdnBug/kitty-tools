@@ -472,7 +472,7 @@ enum HotKeyAction: String, CaseIterable {
     case .screenRecord: "录屏"
     case .audioRecord: "录音"
     case .recordPause: "暂停 / 继续录制"
-    case .pinClipboard: "钉住剪贴板内容"
+    case .pinClipboard: "钉住剪贴板里的图或文字"
     case .pinsToggle: "隐藏 / 显示全部钉图"
     case .pinsClose: "关闭全部钉图"
     case .scrollScreenshot: "长截图"

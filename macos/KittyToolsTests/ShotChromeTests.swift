@@ -358,7 +358,9 @@ struct ShotChromeTests {
     tray.update(tool: .rectangle, style: .init(color: .pink, weight: .medium, option: 1))
     tray.frame.size = tray.preferredSize
     tray.layoutSubtreeIfNeeded()
-    let segment = try #require(tray.stack.arrangedSubviews.last as? NSStackView)
+    // 最后一组是单独的「虚线」，三选一在它前面
+    let segment = try #require(
+      tray.stack.arrangedSubviews.compactMap { $0 as? NSStackView }.dropLast().last)
     #expect(segment.frame.height == 26 && segment.layer?.cornerRadius == Style.Radius.control)
     let options = segment.arrangedSubviews.compactMap { $0 as? NSButton }
     #expect(options.count == 3)

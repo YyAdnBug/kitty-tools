@@ -499,6 +499,58 @@ struct ShotHistoryTests {
     #expect(model.shown.map(\.id) == [items[0].id])
   }
 
+  /// 删了能放回来（2026-12-30）：记录、标注、图里的字、顺序都和删之前一样，图还在；真删（清空、过一会儿）以后就放不回来了
+  @Test func undoesDeletion() async throws {
+    let (history, root) = try makeHistory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let mark = Annotation(shape: .rectangle(CGRect(x: 1, y: 1, width: 9, height: 9)))
+    var ids: [UUID] = []
+    for source in ["Safari", "Xcode", "Mail"] {
+      ids.append(
+        try #require(
+          await history.record(image(), scale: 2, annotations: [mark], source: source)))
+    }
+    history.readNextText {
+    } recognize: { _ in
+      "发票"
+    }
+    try await waitUntil { history.items[0].text != nil }
+    let before = history.items
+    let model = ShotHistoryModel(history: history)
+    var counts: [Int] = []
+    model.actions.deleted = { counts.append($0) }
+    #expect(!model.undoDelete(), "没删过")
+
+    model.picked = [ids[0], ids[2]]
+    model.deleteSelection()
+    #expect(history.items.map(\.id) == [ids[1]] && counts == [2])
+    #expect(model.undoDelete())
+    #expect(history.items == before && model.picked == [ids[0], ids[2]])
+    #expect(FileManager.default.fileExists(atPath: history.url(for: ids[0]).path))
+    // 库里也回来了，不只是内存里
+    let again = try ShotHistory(
+      db: Database(path: root.appending(path: "test.sqlite").path),
+      directory: root.appending(path: "shots"))
+    #expect(again.items == before)
+
+    // 一批一批往回放：后删的先回来
+    model.delete([ids[0]])
+    model.delete([ids[1]])
+    #expect(model.undoDelete() && model.picked == [ids[1]])
+    history.forgetRemoved()
+    #expect(!model.undoDelete())
+    try await waitUntil { !FileManager.default.fileExists(atPath: history.url(for: ids[0]).path) }
+    #expect(!FileManager.default.fileExists(atPath: history.url(for: ids[0]).path))
+    #expect(!FileManager.default.fileExists(atPath: history.thumbnailURL(for: ids[0]).path))
+
+    // 清空连刚删的一起真删
+    model.delete([ids[1]])
+    model.clear()
+    #expect(!model.undoDelete() && history.items.isEmpty)
+    try await waitUntil { !FileManager.default.fileExists(atPath: history.url(for: ids[1]).path) }
+    #expect(!FileManager.default.fileExists(atPath: history.url(for: ids[1]).path))
+  }
+
   /// 网格底下「清空历史…」（issue #62）：不看搜索和筛选，整个历史清掉、选中跟着清；左边那句的天数照设置
   @Test func clearsWholeHistory() throws {
     let (history, root) = try makeHistory()

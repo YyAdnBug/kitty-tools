@@ -76,6 +76,10 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
   /// 框外按下拖新框之前的那个框（拖出来太小 = 单击了一下，退回它）
   private var cropAtPress: CGRect?
   private var draft: Annotation? { didSet { syncAnnotations() } }
+  /// 「更多样式」的滑杆拖起来之前的标注（松手时按它记一步撤销）
+  private var styleBefore: [Annotation]?
+  /// 荧光笔这一笔落在哪行字上（TextRow；没贴上是 nil）
+  private var textRow: TextRow?
   private var undoStack: [[Annotation]] = []
   private var redoStack: [[Annotation]] = []
   private var editor: Editor?
@@ -322,9 +326,8 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
   /// 一键打码正在识字（这时不出图：AnnotateOverlay.emit 看它）
   private(set) var redacting = false
 
-  /// 一键打码（拍板 C5，同截图遮罩）：只识窗口里看得见的那一段（长图最长 30000 像素，整张交给识字既慢、小字又会被
-  /// 缩没），手机号、邮箱、银行卡号、身份证号各加一块打码，一起记一步撤销。
-  /// ponytail: 看不见的那几段要滚过去再点一次；要整张都找就按屏高切段逐段识
+  /// 一键打码（拍板 C5，同截图遮罩）：只识窗口里看得见的那一段（长图最长 30000 像素，整张识一遍要好几秒），手机号、邮箱、银行卡号、身份证号各加一块打码，一起记一步撤销。
+  /// ponytail: 看不见的那几段要滚过去再点一次；要整张都找就把整张交给 OCR（它自己切段）
   func autoRedact() {
     guard drag == nil, editor == nil, !redacting else { return }
     let area = visibleRect.intersection(bounds)
@@ -368,24 +371,36 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
   }
 
   /// 改颜色 / 粗细 / 选项：作用于正在输入的文字、选中的标注或当前工具的新标注，并记成那个工具的样式
-  func restyle(_ change: (inout Annotation.Style) -> Void) {
+  /// live：「更多样式」的滑杆还拖着，同截图遮罩（SelectionView.applyStyle）
+  func restyle(live: Bool = false, _ change: (inout Annotation.Style) -> Void) {
     if var editor {
       change(&editor.style)
       self.editor = editor
       apply(editor.style, to: editor.field)
       layoutEditor()
-      remember(editor.style, for: .text)
+      if !live { remember(editor.style, for: .text) }
     } else if let id = selectedAnnotation,
       let index = annotations.firstIndex(where: { $0.id == id })
     {
       var next = annotations
       change(&next[index].style)
-      commit(next)
-      remember(next[index].style, for: next[index].tool)
+      if live {
+        if styleBefore == nil { styleBefore = annotations }
+        annotations = next
+      } else {
+        let before = styleBefore ?? annotations
+        styleBefore = nil
+        annotations = next
+        recordUndo(from: before)
+        let old = before.first { $0.id == id }?.style ?? next[index].style
+        let tool = next[index].tool
+        remember(
+          next[index].style.remembered(after: old, for: tool, in: styleDefaults), for: tool)
+      }
     } else if let tool {
       var changed = style
       change(&changed)
-      remember(changed, for: tool)
+      if live { style = changed } else { remember(changed, for: tool) }
     }
     onState()
   }
@@ -609,6 +624,7 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
     let ink = plate ? style.ink : style.paint
     field.font = Annotation.font(size: style.textSize)
     field.textColor = ink
+    field.alphaValue = max(style.alpha(for: .text), 0.3)  // 太淡了看不见光标在哪
     field.insertionPointColor = Style.Shot.accent
     field.ringRadius = plate ? 6 : 3
     let shadow = style.option == 0 ? Annotation.textShadow : nil
@@ -765,6 +781,8 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
       selectedAnnotation = counter.id
       drag = .moveAnnotation(counter, start: point, before: before, copyOf: nil)
     default:
+      textRow =
+        tool == .highlighter ? TextRow.at(point, in: image, viewSize: bounds.size) : nil
       drag = .annotate(start: point)
     }
   }
@@ -818,6 +836,14 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
     switch drag {
     case .annotate(let start)?:
       guard let tool else { return }
+      // 荧光笔落在一行字上：横着贴住这行、高度跟着字（2026-12-30）；拖离这行、按住 ⌥ 照旧随手画
+      if tool == .highlighter, !modifiers.contains(.option),
+        var mark = textRow?.mark(from: start, to: point, style: style, in: area)
+      {
+        mark.id = draft?.id ?? mark.id
+        draft = mark
+        return
+      }
       guard tool == .pen else {
         guard
           let shape = Annotation.shape(
@@ -913,6 +939,13 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
     }
     if let grip = annotationHandle(at: point) { return Self.cursor(for: grip.handle).set() }
     if annotation(at: point) != nil { return NSCursor.openHand.set() }
+    if tool == .highlighter {
+      // 落笔前光标就是这一笔的高：在一行字上时跟着字
+      let height =
+        TextRow.at(point, in: image, viewSize: bounds.size)?.height ?? style.highlighterHeight
+      let zoom = enclosingScrollView?.magnification ?? 1
+      return TextRow.cursor(height: height * zoom, color: style.paint).set()
+    }
     (tool == .text ? NSCursor.iBeam : tool == nil ? .arrow : .crosshair).set()
   }
 

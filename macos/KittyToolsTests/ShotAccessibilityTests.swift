@@ -74,8 +74,8 @@ struct ShotAccessibilityTests {
     let tray = try #require(h.view.subviews.lazy.compactMap { $0 as? StyleBar }.first)
     #expect(
       buttons(in: tray).map { $0.accessibilityLabel() ?? "" } == [
-        "粉色", "红色", "橙色", "黄色", "绿色", "蓝色", "黑色", "白色", "吸管取色", "细", "中", "粗", "空心",
-        "实心", "不透明",
+        "粉色", "红色", "橙色", "黄色", "绿色", "蓝色", "黑色", "白色", "吸管取色", "更多样式", "细", "中", "粗",
+        "空心", "实心", "不透明", "虚线", "点线",
       ])
     let size = try #require(h.sizeField)
     // macOS 26 的零件在玻璃的 contentView 里：往下找
@@ -122,11 +122,11 @@ struct ShotAccessibilityTests {
     let translates = Feature.translate.isOn
     #expect(
       actions.map(\.name)
-        == ["拷贝", "识字并拷贝"] + (translates ? ["翻译"] : []) + [
+        == ["拷贝", "标注…", "识字并拷贝"] + (translates ? ["翻译"] : []) + [
           ScreenshotOutput.saveTitle, "另存为…", "共享…", "上传并拷贝链接", "放大", "缩小", "原始大小",
           "隐藏边框和阴影", "关闭",
         ])
-    for action in actions.prefix(translates ? 5 : 4) { #expect(action.handler?() == true) }
+    for action in actions.prefix(translates ? 6 : 5) { #expect(action.handler?() == true) }
     #expect(outputs == [.copy, .recognize] + (translates ? [.translate] : []) + [.save, .saveAs])
     #expect(actions.last?.handler?() == true)
     #expect(board.panels.isEmpty)

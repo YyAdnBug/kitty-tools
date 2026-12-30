@@ -477,6 +477,12 @@ struct DockWindow: Identifiable, Equatable {
     return DockWatcher.value(window as! AXUIElement, "AXFullScreen") as? Bool ?? false
   }
 
+  /// App 有没有接键盘的窗口（截完贴进 App：切过去以后等它，再按 ⌘V）
+  static func hasFocusedWindow(_ app: NSRunningApplication) -> Bool {
+    DockWatcher.value(
+      AXUIElementCreateApplication(app.processIdentifier), kAXFocusedWindowAttribute) != nil
+  }
+
   // MARK: 窗口服务器的全表
 
   /// 程序坞上最小化的窗口那一格是哪扇窗口的候选（2026-12-09）：格子只有标题和位置，没有指向 App 的属性；标题是那扇窗口在

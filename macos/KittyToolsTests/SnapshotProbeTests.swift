@@ -5576,6 +5576,25 @@ struct SnapshotProbeTests {
     }
   }
 
+  /// 识字核对窗口（2026-12-30）：按段接好、标出光标那一行，和表格，图以 text-proof- 开头，几秒：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/textProof()'
+  @Test(.enabled(if: directory != nil)) func textProof() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    for table in [false, true] {
+      let image = try #require(TextProofTests.sample(table: table))
+      let model = TextProofModel(
+        image: image, lines: try #require(await OCR.recognizeLines(in: image)), joined: true)
+      if table { await model.choose(.table) } else { model.caretLine = 1 }
+      for dark in [false, true] {
+        try snapshot(
+          TextProofView(model: model, translate: { _ in }, copied: {}),
+          size: NSSize(width: 900, height: 508), dark: dark,
+          to: "\(out)/text-proof-\(table ? "table" : "text")\(dark ? "-dark" : "").png")
+      }
+    }
+  }
+
   /// 截图圆角（2026-11-20 用户：悬停是圆角、单击选中后变直角；要圆角、图也要圆角、设置里能调）：假桌面上一扇圆角 16.5 的
   /// 窗口，「截图圆角」调成 16 时悬停、单击选中、选中后悬停左上角（加粗的边和圆弧）、方向键挪过一点、悬停窗口里的元素、
   /// 关着「窗口截图带阴影」时悬停、拖出来的选区（拖动中、选中），默认（直角，产品体检 A6）时拖出来的选区和悬停、单击窗口
@@ -5634,6 +5653,14 @@ struct SnapshotProbeTests {
         }
       ),
       ("corner-element-hover", true, { $0.mouse = CGPoint(x: 200, y: 265) }),
+      (
+        "corner-window-group", true,
+        {
+          // 右边那一扇没画，只看压暗和描边
+          $0.windowGroup = [0, 1]
+          $0.finishGroup()
+        }
+      ),
       ("corner-window-hover-off", false, { $0.mouse = CGPoint(x: 300, y: 160) }),
       (
         "corner-region-drag", true,
@@ -5669,7 +5696,10 @@ struct SnapshotProbeTests {
         ])
       }
       let view = SelectionView(
-        image: desktop, windows: [frame], owners: [[4242]], windowIDs: [7], session: session,
+        image: desktop,
+        windows: name.contains("group")
+          ? [frame, CGRect(x: 510, y: 30, width: 70, height: 160)] : [frame],
+        owners: [[4242]], windowIDs: [7], session: session,
         keepsColors: false, showsHint: false, loupe: .off)
       view.styleDefaults = prefs
       try renderLayers(
@@ -5944,6 +5974,37 @@ struct SnapshotProbeTests {
         shape: .counter(1, center: CGPoint(x: 70, y: 700)),
         style: Annotation.Style(color: .blue, weight: .medium)),
     ]
+    // 虚线：矩形、椭圆、直线、弯的双头箭头，三档粗细
+    let dashed: [(Annotation.Shape, Annotation.Weight)] = [
+      (.rectangle(CGRect(x: 380, y: 560, width: 190, height: 70)), .medium),
+      (.ellipse(CGRect(x: 380, y: 650, width: 190, height: 90)), .small),
+      (.line(from: CGPoint(x: 40, y: 400), to: CGPoint(x: 300, y: 400)), .large),
+      (.arrow(from: CGPoint(x: 40, y: 520), to: CGPoint(x: 300, y: 440)), .medium),
+    ]
+    canvas.annotations += dashed.map { shape, weight in
+      var style = Annotation.Style(color: .green, weight: weight)
+      style.dashed = true
+      return Annotation(shape: shape, style: style)
+    }
+    // 点线、调过粗细和不透明度的、贴着字行的荧光笔、椭圆的聚光灯（2026-12-30）
+    var dots = Annotation.Style(color: .blue, weight: .medium)
+    dots.dotted = true
+    var faint = Annotation.Style(color: .pink)
+    faint.width = 14
+    faint.opacity = 0.4
+    let row = try #require(
+      TextRow.at(CGPoint(x: 120, y: 640), in: long, viewSize: CGSize(width: 600, height: 800)))
+    canvas.annotations += [
+      Annotation(shape: .rectangle(CGRect(x: 30, y: 470, width: 100, height: 60)), style: dots),
+      Annotation(
+        shape: .arrow(from: CGPoint(x: 150, y: 480), to: CGPoint(x: 280, y: 500)), style: dots),
+      Annotation(
+        shape: .arrow(from: CGPoint(x: 400, y: 400), to: CGPoint(x: 560, y: 520)), style: faint),
+      try #require(
+        row.mark(
+          from: CGPoint(x: 20, y: 640), to: CGPoint(x: 330, y: 636),
+          style: Annotation.Style(color: .yellow), in: canvas.bounds)),
+    ]
     canvas.selectedAnnotation = rectangle.id
     canvas.layoutSubtreeIfNeeded()
     let shown = CGRect(x: 0, y: 380, width: 600, height: 400)
@@ -5951,6 +6012,40 @@ struct SnapshotProbeTests {
     canvas.cacheDisplay(in: shown, to: bitmap)
     try #require(bitmap.representation(using: .png, properties: [:]))
       .write(to: URL(filePath: "\(out)/scroll-editor-canvas.png"))
+    // 样式托盘和「更多样式」那块（材质屏外画不出来，垫深色）
+    let desk = NSView(frame: CGRect(x: 0, y: 0, width: 640, height: 220))
+    desk.wantsLayer = true
+    desk.layer?.backgroundColor = NSColor(white: 0.2, alpha: 1).cgColor
+    let window = NSWindow(
+      contentRect: desk.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = desk
+    var picked = Annotation.Style(color: .red)
+    picked.custom = 0x3FB6A8
+    picked.opacity = 0.7
+    picked.width = 9
+    picked.dotted = true
+    let tray = StyleBar()
+    tray.update(tool: .rectangle, style: picked)
+    tray.frame = CGRect(origin: CGPoint(x: 10, y: 180), size: tray.preferredSize)
+    tray.applyGeometry()
+    let more = StylePanel(tool: .rectangle, style: picked) { _, _ in }
+    more.frame.origin = CGPoint(x: 200, y: 12)
+    for view in [tray, more] as [NSView] { desk.addSubview(view) }
+    desk.layoutSubtreeIfNeeded()
+    let styles = try #require(desk.bitmapImageRepForCachingDisplay(in: desk.bounds))
+    desk.cacheDisplay(in: desk.bounds, to: styles)
+    try #require(styles.representation(using: .png, properties: [:]))
+      .write(to: URL(filePath: "\(out)/annotate-styles.png"))
+    canvas.annotations.append(
+      Annotation(
+        shape: .spotlight(CGRect(x: 120, y: 480, width: 300, height: 200)),
+        style: Annotation.Style(option: 1)))
+    let lit = try #require(canvas.bitmapImageRepForCachingDisplay(in: shown))
+    canvas.cacheDisplay(in: shown, to: lit)
+    try #require(lit.representation(using: .png, properties: [:]))
+      .write(to: URL(filePath: "\(out)/annotate-spotlight.png"))
+    canvas.annotations.removeLast()
     // 裁剪框开着（X17）：框外压暗、白边框、八个手柄
     canvas.selectedAnnotation = nil
     canvas.toggleCropping()

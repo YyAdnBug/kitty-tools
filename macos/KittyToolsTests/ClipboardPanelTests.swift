@@ -327,7 +327,7 @@ struct ClipboardPanelTests {
     #expect(clearAction(try item(model, "一")) == nil)
   }
 
-  /// 文字条目也能钉到屏幕（2026-11-05，排成卡片，同「钉住剪贴板内容」）：只有空白的文字、文件不钉；
+  /// 文字条目也能钉到屏幕（2026-11-05，排成卡片，同「钉住剪贴板里的图或文字」）：只有空白的文字、文件不钉；
   /// 多选里有能钉的就给批量的「钉到屏幕」，只钉能钉的那几条
   @Test func pinsTextItems() async throws {
     let (model, _) = try makeModel(["  缩进的一行\n\n"])

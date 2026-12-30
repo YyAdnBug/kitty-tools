@@ -56,8 +56,6 @@ import SwiftUI
       anchor = newValue
     }
   }
-  /// 正在问「删掉这几条？」
-  var deleting: [UUID] = []
   /// 正在问「清空截图历史？」（网格底下那一行，issue #62）
   var confirmsClear = false
   /// 缩略图重做好了要重画（改完标注那一下）：视图读它来建立依赖
@@ -426,16 +424,30 @@ import SwiftUI
 
   func revealSelection() { reveal(chosen) }
 
-  func deleteSelection() {
-    let ids = chosen.map(\.id)
-    guard !ids.isEmpty else { return }
-    deleting = ids
-  }
+  func deleteSelection() { delete(chosen.map(\.id)) }
 
+  /// 不问，⌘Z 或者岛上的「撤销」放回来（2026-12-30；原来先问一次、删了不能撤销）
   func delete(_ ids: [UUID]) {
+    guard !ids.isEmpty else { return }
     picked.subtract(ids)
     if let anchor, ids.contains(anchor) { self.anchor = picked.first }
-    history.remove(ids)
+    history.remove(ids, undoable: true)
+    actions.deleted(ids.count)
+  }
+
+  /// ⌘Z：把最近删的那几条放回来、选中；没有能放回来的返回 false
+  @discardableResult func undoDelete() -> Bool {
+    let ids = history.undoRemove()
+    guard !ids.isEmpty else { return false }
+    picked = Set(ids)
+    anchor = ids.first
+    // 放回来的被搜索词、筛选挡着时看不见
+    if chosen.isEmpty {
+      actions.notice(String(localized: "已恢复 \(ids.count) 条，被搜索或筛选挡住了"), false)
+    } else {
+      Island.announce("已恢复")
+    }
+    return true
   }
 
   /// 清空整个历史（不看搜索和筛选；同 设置 › 截图 › 截图历史「现在清空…」）

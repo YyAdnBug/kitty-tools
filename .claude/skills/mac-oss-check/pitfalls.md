@@ -134,6 +134,18 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - CleanShot X 4.7（更新日志：关了钉图阴影，藏起再露出后又回来）→ 阴影只在 `PinPanel.hidesFrame` 一处开关，`PinCloseTests.hidingTheFrame` 查藏起再露出、关闭后撤销
 - 去掉边框以后白底图钉在白底窗口上找不到边：指针停在上面时描一圈中灰（`separatorColor` 深色外观下是白的，没有阴影衬着看不见）
 
+**2026-12-30 切段识字、贴进 App、虚线、历史撤销对过的**
+
+- 27 上识字交回空的、时好时坏（macshot #439 #433 #434 #539）→ 有一种是图大字小：同一页字，图一大就整张 0 行、0.0 秒就回来。一个字都没有时切两半再认（`OCR.read`），别只当成冷启动
+- 切段认，切口上的那一行会认出两份、或者两边各半行 → 叠着的那一截要装得下一行字，贴着下沿的丢掉、下一段里重了的丢掉（`OCR.stitching`，`OCRBandTests`）
+- 自动贴进聊天软件贴不进、贴出别的格式（macshot #393 Teams、#415 #402 #309）→ 剪贴板里只写一种图；等那个 App 真有接键盘的窗口再按 ⌘V，等不到就不按（`ShotPaste.paste`）
+- 27.3 的辅助功能能只勾几个 App（Maccy #1682）→ 贴之前按目标 App 问 `Permissions.canControl(app)`，别问「全部给了没有」
+- 虚线用户要的是矩形、椭圆、直线、箭头都有，还要点线（Snapzy #438）→ 都有了
+- 荧光笔把黑字盖成灰黄的（macshot #227）→ 正片叠底，字还是黑的；要能贴着字行画（Snapzy #410）→ `TextRow`；预设颜色不够、要透明度（Snapzy #188）→ `StylePanel`
+- 识字的结果要能先看、先改再拷（Snapzy PR #925 的浮动文字卡、macshot #7 #45 则要直接拷）→ 照旧直接拷，岛上给「对照着改」；认表格要等的时候说一声（macshot #419 没有等待提示）
+- 文件名规则（macshot #422 #505 #481 #136）：`|` 不换掉 SharePoint 不收；日期要钉死公历（Snapzy 同类修复）；撞名用尽时别覆盖（macshot #344）→ `ShotFileName` 都管了；窗口标题会把隐私写进文件名，没给
+- 拖滑杆一卡一卡（Snapzy #335）→ 拖着不写偏好、不重排托盘，松手才记
+
 ## `recording`
 
 还没修的：排查报告 `recording.md`、`dictation.md` 的 A、B 节。已经挡住的：
@@ -166,6 +178,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - #326 #327 蓝牙 16 kHz → `LiveAudio.resample` 逐块读格式
 - #295 #296 GIF 崩溃 → `VideoExport` 逐帧色表、最长 60 s；#340 GIF 速度 → 按时间取帧
 - 录着时闲置睡眠 → `beginActivity`
+- 录屏时画（2026-12-30）：自己的装饰录不进画面、控制条被画布盖住点不到、macOS 27 菜单栏控件不响应（QuickRecorder #294）→ 画布窗口进过滤器例外，HUD 抬高一层，不靠菜单栏
 
 **Snapzy**
 

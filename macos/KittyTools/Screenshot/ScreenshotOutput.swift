@@ -28,9 +28,14 @@ enum ScreenshotOutput {
   /// （历史里存过的借存的文件名），没给照快速保存起「截图 日期 时间.png」（存成 JPG 时 .jpg）。**用的时候不删**：
   /// 对方可能过一会儿才粘（跨电脑的剪贴板工具粘的那一刻才来读），启动时清空、换日时删一天以前的
   /// （ShotShelf.purgeStaleDragFiles）。共享钉图时的那一份也放这里
-  static func copyFileURL(name: String?, format: Format = .current()) -> URL {
+  static func copyFileURL(
+    name: String?, format: Format = .current(), app: String? = ShotFileName.frontApp
+  ) -> URL {
     let folder = ShotShelf.dragDirectory.appending(path: UUID().uuidString)
-    return name.map { folder.appending(path: $0) } ?? availableURL(in: folder, ext: format.ext)
+    return name.map { folder.appending(path: $0) }
+      ?? availableURL(
+        in: folder, name: ShotFileName.name(rule: ShotFileName.rule(), date: .now, app: app),
+        ext: format.ext)
   }
 
   /// 存出去的文件长什么样（产品体检 C6，设置 › 截图 › 高级「存成 JPG」「Retina 屏按 1 倍大小存」；默认都关 = 原大小的 PNG）。
@@ -241,12 +246,19 @@ enum ScreenshotOutput {
   nonisolated static func availableURL(
     in directory: URL, date: Date = .now, prefix: String = fileNoun, ext: String = "png"
   ) -> URL {
-    let stamp = date.formatted(
-      Date.VerbatimFormatStyle(
-        format:
-          "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits).\(second: .twoDigits)",
-        timeZone: .current, calendar: Calendar(identifier: .gregorian)))
-    let base = "\(prefix) \(stamp)"
+    availableURL(in: directory, name: "\(prefix) \(date.formatted(stamp))", ext: ext)
+  }
+
+  /// 文件名里的「2026-09-24 22.46.10」：公历、24 小时，不跟界面语言和系统的日历
+  nonisolated static var stamp: Date.VerbatimFormatStyle {
+    Date.VerbatimFormatStyle(
+      format:
+        "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits).\(second: .twoDigits)",
+      timeZone: .current, calendar: Calendar(identifier: .gregorian))
+  }
+
+  /// 起好的名字（不带扩展名）在这个文件夹里还空着的那个：同名就追加「 2」「 3」…
+  nonisolated static func availableURL(in directory: URL, name base: String, ext: String) -> URL {
     var url = directory.appending(path: "\(base).\(ext)")
     var index = 2
     while FileManager.default.fileExists(atPath: url.path) {
@@ -268,13 +280,14 @@ enum ScreenshotOutput {
   /// 不覆盖（.withoutOverwriting）：同一秒里连存两张，后一张起到了同一个名字的话写的时候报错，重新起名（最多试几次）
   /// 存出去的是 format 那样的（存成 JPG、1 倍，C6）：换格式也在主线程外
   @discardableResult
-  @concurrent nonisolated static func quickSave(_ png: Data, as format: Format) async throws -> URL
-  {
+  @concurrent nonisolated static func quickSave(
+    _ png: Data, as format: Format, name: String
+  ) async throws -> URL {
     let folder = directory(
       saved: UserDefaults.standard.string(forKey: Prefs.screenshotSaveDirectory))
     guard let data = exported(png, as: format) else { throw CocoaError(.fileWriteUnknown) }
     for attempt in 1...5 {
-      let url = availableURL(in: folder, ext: format.ext)
+      let url = availableURL(in: folder, name: name, ext: format.ext)
       do {
         try data.write(to: url, options: .withoutOverwriting)
         return url
@@ -313,13 +326,14 @@ enum ScreenshotOutput {
   /// 返回存到的文件（取消时为 nil）
   /// 存的是 format 那样的（C6）：面板只给这一种类型
   @discardableResult
-  static func saveAs(_ png: Data, as format: Format) async throws -> URL? {
+  static func saveAs(_ png: Data, as format: Format, name: String) async throws -> URL? {
     let panel = NSSavePanel()
     panel.allowedContentTypes = [format.type]
     panel.canCreateDirectories = true
     // ponytail: 建议文件名在主线程上起（saveDirectory 看在不在 + availableURL 查重名），保存目录在卡住的网络盘上时会卡一下
     // 才出面板；升级路径：在主线程外起好名字再开面板
-    panel.nameFieldStringValue = availableURL(in: saveDirectory, ext: format.ext).lastPathComponent
+    panel.nameFieldStringValue =
+      availableURL(in: saveDirectory, name: name, ext: format.ext).lastPathComponent
     // 本 App 不在前台（截图遮罩、钉图都不激活）：激活、提到最前、关掉后还回去都在 FilePanel 里
     let response = await FilePanel.begin(panel)
     guard response == .OK, let url = panel.url else { return nil }

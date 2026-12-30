@@ -45,8 +45,11 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   }
 
   /// start：待录时的 ●；cancel：倒数时的取消、待录时的关闭；systemAudio / microphone：待录时的来源开关（HUD 自己写偏好，
-  /// 不经 onClick，这两项只给 button(for:) 取按钮用）；camera：录屏录制中的摄像头开关
-  enum Item { case startNow, cancel, discard, stop, pause, start, systemAudio, microphone, camera }
+  /// 不经 onClick，这两项只给 button(for:) 取按钮用）；camera：录屏录制中的摄像头开关；draw：录屏录制中在画面上画（RecordPen）
+  enum Item: Equatable {
+    case startNow, cancel, discard, stop, pause, start, systemAudio, microphone, camera
+    case draw(Annotation.Tool)
+  }
 
   /// 放弃要点两下（纯状态，配单测）：第一下「上膛」，window 之内再点才算放弃；过了时间恢复，下一下重新上膛
   struct Discard {
@@ -106,6 +109,9 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   /// 录屏录制中的摄像头开关（nil = 没有这颗：录音、单测）和它现在画的开 / 关
   private var camera: Bool?
   private lazy var cameraButton = makeCameraButton()
+  /// 录屏录制中在画面上画（RecordPen）：平时只有画笔一颗，画的时候三样都露出来、正用的那样亮着
+  private var drawing: Annotation.Tool?
+  private lazy var drawButtons = RecordPen.tools.map { makeDrawButton($0) }
   private let systemIcon = SoundIcon()
   private let microphoneIcon = SoundIcon()
   private lazy var sound = makeSound()
@@ -344,7 +350,7 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
         [clock, meter, separator, pauseButton, pauseSeparator, closeButton, stopButton]
       case (.recording, .screen):
         [clock] + (gif ? [makeGIFTag()] : systemAudio || microphone ? [sound] : [])
-          + [separator] + (camera != nil ? [cameraButton] : [])
+          + [separator] + drawButtons + (camera != nil ? [cameraButton] : [])
           + [pauseButton, pauseSeparator, closeButton, stopButton]
       }
     views.forEach(stack.addArrangedSubview)
@@ -484,6 +490,18 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     cameraButton.show(on ? "video.fill" : "video.slash.fill", on: on, animated: animated)
   }
 
+  /// 在画面上画 / 不画了（nil）。画的时候 HUD 抬高一层：RecordPen 的面板盖住整个被录区域，HUD 落在里面也得点得到
+  func setDrawing(_ tool: Annotation.Tool?) {
+    guard tool != drawing else { return }
+    drawing = tool
+    panel.level = NSWindow.Level(NSWindow.Level.statusBar.rawValue + (tool == nil ? 0 : 1))
+    for (button, item) in zip(drawButtons, RecordPen.tools) {
+      button.isHidden = tool == nil && item != .pen
+      button.show(item.symbol, on: tool == item, animated: false)
+    }
+    refit()
+  }
+
   /// 录音：计时下面写这一次用的麦克风（第七轮体检 N8；nil 不写）。录制态时宽度变了右边线不动
   func setMicrophone(_ name: String?) {
     guard medium == .audio else { return }
@@ -561,6 +579,8 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     case .systemAudio: medium == .audio ? systemButton : nil
     case .microphone: medium == .audio ? microphoneButton : nil
     case .camera: camera != nil ? cameraButton : nil
+    case .draw(let tool):
+      medium == .screen ? RecordPen.tools.firstIndex(of: tool).map { drawButtons[$0] } : nil
     }
   }
 
@@ -571,6 +591,10 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   }
   @objc private func pauseClicked(_ sender: NSButton) { onClick(.pause) }
   @objc private func cameraClicked(_ sender: NSButton) { onClick(.camera) }
+  @objc private func drawClicked(_ sender: NSButton) {
+    guard let index = drawButtons.firstIndex(where: { $0 === sender }) else { return }
+    onClick(.draw(RecordPen.tools[index]))
+  }
 
   /// 这一下点 ■ 不算（刚换上来的那一小段）。只挡 HUD 上的 ■：再按快捷键、菜单栏停止项照常停
   func ignoresStop(at now: ContinuousClock.Instant) -> Bool {
@@ -834,6 +858,19 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     button.describe = { [unowned self] in RecordBar.cameraTip(on: camera == true) }
     let on = camera == true
     button.show(on ? "video.fill" : "video.slash.fill", on: on, animated: false)
+    return button
+  }
+
+  private func makeDrawButton(_ tool: Annotation.Tool) -> ToggleButton {
+    let button = ToggleButton()
+    button.target = self
+    button.action = #selector(drawClicked(_:))
+    button.describe = { [unowned self] in
+      if drawing == tool { return String(localized: "不画了（Esc）") }
+      return drawing == nil ? String(localized: "在画面上画，几秒后自己淡掉") : tool.title
+    }
+    button.show(tool.symbol, on: false, animated: false)
+    button.isHidden = tool != .pen
     return button
   }
 

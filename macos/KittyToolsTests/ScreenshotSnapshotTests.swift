@@ -799,6 +799,7 @@ struct ScreenshotSnapshotTests {
       ("record-hud-mic-lost", .recording(12), false, false),
       ("record-hud-paused", .recording(12), false, false),
       ("record-hud-gif", .recording(12), false, false),
+      ("record-hud-draw", .recording(12), false, false),
     ] {
       let full = name.hasSuffix("full")
       let root = NSView(frame: bounds)
@@ -819,6 +820,25 @@ struct ScreenshotSnapshotTests {
       if armed { try #require(hud.button(for: .discard)).performClick(nil) }
       if name == "record-hud-mic-lost" { hud.microphoneLost(animated: false) }
       if name == "record-hud-paused" { hud.setPaused(true) }
+      // 录屏时在画面上画（2026-12-30）：三样工具都露出来，画面上各画了一笔
+      if name == "record-hud-draw" {
+        hud.setDrawing(.arrow)
+        let ink = NSView(frame: region)
+        ink.wantsLayer = true
+        for (index, tool) in RecordPen.tools.enumerated() {
+          let left = CGFloat(40 + index * 200)
+          let points = (0..<24).map { step in
+            CGPoint(
+              x: left + CGFloat(step) * 6, y: 90 + CGFloat(step) * 3 + 22 * sin(CGFloat(step) / 3))
+          }
+          let mark = RecordPen.mark(tool, style: .init(), scale: 2)
+          for layer in mark.layers {
+            layer.path = RecordPen.path(tool, through: points, style: .init(), constrained: false)
+          }
+          ink.layer?.addSublayer(mark.layer)
+        }
+        root.addSubview(ink)
+      }
       hud.removeFromSuperview()  // 从它自己的窗口里拿出来，摆到假桌面上
       hud.frame.origin = RecordingHUD.origin(
         size: hud.frame.size, region: full ? bounds : region, screen: bounds, visible: visible,
@@ -828,10 +848,15 @@ struct ScreenshotSnapshotTests {
       let corner = CGRect(x: region.maxX - 160, y: region.minY - 16, width: 176, height: 120)
       try shoot(
         offscreen(root), name,
-        crop: (name == "record-hud-paused" ? hud.frame.union(corner) : hud.frame)
+        crop: (name == "record-hud-paused"
+          ? hud.frame.union(corner)
+          : name == "record-hud-draw" ? hud.frame.union(region) : hud.frame)
           .insetBy(dx: -24, dy: -24))
       // 26 起 HUD 的玻璃屏外画成一块白：录制态、暂停态（issue #48 加了 ⏸）另拍一张只有内容的
-      if ["record-hud", "record-hud-paused", "record-hud-sound", "record-hud-gif"].contains(name) {
+      if [
+        "record-hud", "record-hud-paused", "record-hud-sound", "record-hud-gif", "record-hud-draw",
+      ]
+      .contains(name) {
         try shootContent(hud, name)
       }
     }
@@ -1587,13 +1612,20 @@ struct ScreenshotSnapshotTests {
     try shoot(h.window, "pick-toolbar", crop: barsFrame(h))
     for (item, name) in [
       (EditorToolbar.Item.recognizeMenu, "pick-recognize-menu"),
-      (.translateMenu, "pick-translate-menu"),
+      (.translateMenu, "pick-translate-menu"), (.pasteMenu, "pick-paste-menu"),
     ] {
       h = make(false)
       guard let caret = h.toolbar?.button(for: item) else { continue }
       caret.sendAction(caret.action, to: caret.target)
       try shoot(h.window, name, crop: barsFrame(h))
       try shootContent(try #require(h.menu), name)  // 菜单的材质在屏外画成白的：字单独出一张
+    }
+    // 贴过的 App：钮换成它的图标
+    h = make(false)
+    if let app = ShotPaste.targets(owners: [], in: h.styles).first?.bundleIdentifier {
+      ShotPaste.remember(app, in: h.styles)
+      h.view.refreshModes()
+      try shoot(h.window, "pick-toolbar-paste", crop: barsFrame(h))
     }
     h = make(true)
     try shoot(h.window, "pick-toolbar-select", crop: barsFrame(h))

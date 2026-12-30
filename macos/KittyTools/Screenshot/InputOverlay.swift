@@ -324,7 +324,7 @@ final class InputOverlay {
   }
 
   /// begin 起从不透明淡出（retract；减弱动态效果 0.2 s）。begin 之前：shownUntilThen 保持不透明（往回填），否则看不见
-  private static func fadeOut(
+  static func fadeOut(
     _ layer: CALayer, from begin: CFTimeInterval, reduced: Bool, shownUntilThen: Bool
   ) {
     layer.opacity = 0

@@ -114,6 +114,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case screenshotHideDesktop = "screenshot.hideDesktop"
   case screenshotJPEG = "screenshot.jpeg"
   case screenshotOneX = "screenshot.oneX"
+  case screenshotFileName = "screenshot.fileName"
   case screenshotWindowShadow = "screenshot.windowShadow"
   case screenshotDelay = "screenshot.delay"
   case screenshotHistory = "screenshot.history"
@@ -916,6 +917,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .screenshot, "Retina 屏按 1 倍大小存",
         LocalizedStringResource("search.screenshot.oneX", defaultValue: "1 倍,一倍,缩小,尺寸,分辨率,文件大小"),
         keys: [Prefs.screenshotSavesOneX], place: .advanced)
+    case .screenshotFileName:
+      Self.row(
+        .screenshot, "截图文件名",
+        LocalizedStringResource(
+          "search.screenshot.fileName", defaultValue: "文件名,命名,改名,重命名,名字,日期,时间,App 名,规则,模板,前缀"),
+        keys: [Prefs.screenshotFileName], place: .advanced)
     case .screenshotWindowShadow:
       Self.row(
         .screenshot, "窗口截图带阴影",
@@ -2001,7 +2008,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .hotkeys, "截图时：出图和操作",
         LocalizedStringResource(
-          "search.hotkeys.shotOutput", defaultValue: "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素"))
+          "search.hotkeys.shotOutput",
+          defaultValue: "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素,贴进App,截图自动粘贴"))
     case .hotkeysCustom:
       Self.row(
         .hotkeys, "自己加的",

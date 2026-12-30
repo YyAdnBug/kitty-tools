@@ -573,7 +573,9 @@ struct SelectionInteractionTests {
     #expect(toolbar.frame.origin == CGPoint(x: auto.x, y: auto.y + 300))
     // 双击把手：回到贴着（挪过的）选区
     try Self.forwardDrag(h, from: try Self.gripCenter(h), clicks: 2)
-    #expect(toolbar.frame.origin == CGPoint(x: auto.x + 20, y: auto.y + 10))
+    // 靠右、左边夹在屏内 10（栏比选区宽，挪之前就贴着那条 10）
+    #expect(
+      toolbar.frame.origin == CGPoint(x: max(10, 820 - toolbar.frame.width), y: auto.y + 10))
     // 拖出屏幕：夹回屏内 10
     try Self.forwardDrag(h, from: try Self.gripCenter(h), by: CGVector(dx: -2000, dy: -2000))
     #expect(toolbar.frame.origin == CGPoint(x: 10, y: 10))
@@ -1673,6 +1675,53 @@ struct SelectionInteractionTests {
     bar.styles.set(true, forKey: Prefs.screenshotWindowShadow)
     bar.click(CGPoint(x: 600, y: 785))
     #expect(bar.view.clickedWindow == nil)
+  }
+
+  // 2026-12-30：按住 ⌘ 点几扇窗口、松开一起截：点一下选上、再点去掉；松开合成一块选区，出图带着这几扇（从后到前）。
+  // 只剩一扇同平常单击；合好后动过选区就按矩形；点在桌面上不当成截整屏；⌥S 不给选
+  @Test func commandClickPicksSeveralWindows() async throws {
+    let front = CGRect(x: 200, y: 150, width: 300, height: 200)
+    let back = CGRect(x: 700, y: 400, width: 300, height: 200)
+    let h = Harness(windows: [front, back], windowIDs: [42, 43])
+    func release() {
+      h.view.flagsChanged(
+        with: NSEvent.keyEvent(
+          with: .flagsChanged, location: .zero, modifierFlags: [], timestamp: 0,
+          windowNumber: h.window.windowNumber, context: nil, characters: "",
+          charactersIgnoringModifiers: "", isARepeat: false, keyCode: 55)!)
+    }
+    func click(_ x: CGFloat, _ y: CGFloat) {
+      let point = CGPoint(x: x, y: y)
+      h.down(point, flags: .command)
+      h.release(point, flags: .command)
+    }
+    click(300, 200)
+    #expect(h.view.windowGroup == [0] && h.view.selection == nil)
+    click(800, 500)
+    click(600, 700)  // 桌面
+    #expect(h.view.windowGroup == [0, 1] && h.view.selection == nil)
+    release()
+    #expect(h.view.selection == CGRect(x: 200, y: 150, width: 800, height: 450))
+    #expect(h.view.shownGroup == [0, 1] && h.view.windowGroup.isEmpty)
+    guard case .capture(let capture)? = await h.outcome(of: { h.view.output(.copy) }) else {
+      Issue.record("没出图")
+      return
+    }
+    let parts = try #require(capture.window?.group)
+    #expect(parts.map(\.frame.origin) == [CGPoint(x: 500, y: 250), .zero])
+    h.arrow(kVK_RightArrow)
+    #expect(h.view.shownGroup == nil)
+
+    let one = Harness(windows: [front, back], windowIDs: [42, 43])
+    for x in [300.0, 800, 800] {
+      let point = CGPoint(x: x, y: x == 300 ? 200 : 500)
+      one.down(point, flags: .command)
+      one.release(point, flags: .command)
+    }
+    #expect(one.view.windowGroup == [0])
+    one.view.finishGroup()
+    #expect(one.view.selection == front && one.view.clickedWindow?.id == 42)
+    #expect(one.view.shownGroup == nil)
   }
 
   // 2026-11-20 用户：悬停时是圆角、单击选中后变直角。框的形状就是出图的形状：开着「窗口截图带阴影」时整扇窗口悬停和
