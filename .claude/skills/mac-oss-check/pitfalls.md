@@ -550,6 +550,18 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 
 2026-12-24 单独对过一遍，结论和坑在 PLAN §10「菜单栏收纳」，这里不重抄。
 
+**2026-12-30 新图标放哪段（15–26）对过的**
+
+- 旧图标被认错主人、当成新的挪出去，顺序还存坏了（Thaw #2047）：按进程问辅助功能，记过位置的、这次运行里见过的都不算新（`MenuBarTidy.newcomers`、`seenApps`）
+- 设了新图标放哪却没生效（Thaw #1069、#1370）：先记下归哪段再挪，挪不成的下次打开再挪（`welcome` → `returnStrays`）
+- 「没记过」不等于「新的」：升级后才第一次打开、早就收着的也没记过 → 排在最左的才算（`MenuBarSections.isNew`）
+- 登录时一堆一起起来的都被当成新的（Thaw #1531 一类）：刚启动半分钟、刚登录两分钟里不算
+
+**2026-12-30 收起 / 展开的判断拆成 `MenuBarFlow` 时对过的**
+
+- 上一次露出来排的倒计时没停，把后来露的提前收走（Thaw #1571、#1591）：只有一个倒计时，换一步就重排或停掉（`MenuBarFlow.move`、`MenuBarTidy.startTimer`）
+- 露过以后再也收不回去（Thaw #1916 / PR #1924、Ice #653）：Kitty 临时露的一律记着回到哪一步，`MenuBarFlowTests` 把先后走全了查
+
 ## `launchpad`
 
 还没修的：排查报告 `misc.md`、`scripts.md` 的 A、B 节。已经挡住的：

@@ -19,12 +19,23 @@ nonisolated enum MenuBarSections {
   }
 
   /// 15–26：App 重开以后图标跑到左边那几段去了（有的不让系统记位置，重开一律排到最左），该挪回哪段；往右跑的是系统照记着的
-  /// 位置摆的，不管。was：原来在哪段（没记过 nil），now：重开后在哪段（没量到 nil）
-  static func strayed(was: Section?, now: Section?) -> Section? {
+  /// 位置摆的，不管。was：原来在哪段（没记过 nil），now：重开后在哪段（没量到 nil）。
+  /// isNew：第一次见到的，was 是照设置给它定的（home），在哪边都挪过去
+  static func strayed(was: Section?, now: Section?, isNew: Bool = false) -> Section? {
+    if isNew { return now == nil || was == now ? nil : was }
     guard let was, let now, let before = Section.allCases.firstIndex(of: was),
       let after = Section.allCases.firstIndex(of: now), after > before
     else { return nil }
     return was
+  }
+
+  /// 15–26：没记过的图标是不是真的第一次出现。系统把没见过的排在最左；左边还有早就在的（old：窗口号），是系统记得它的位置，
+  /// 用户以前摆过（升级、换电脑以后才第一次打开的），别挪。
+  /// ponytail: 用户只收了它一个时它本来就在最左，分不清，照新的算
+  static func isNew(_ item: StatusWindow, in all: [StatusWindow], old: Set<CGWindowID>) -> Bool {
+    !all.contains {
+      $0.id != item.id && old.contains($0.id) && $0.frame.maxX <= item.frame.minX + 1
+    }
   }
 
   /// 15–26：一个图标记着的段这一次怎么改。没记过的记现在的；全部重记时（learning：用户刚 ⌘ 拖过）照现在的，跑了位、等着挪回去、
@@ -141,6 +152,16 @@ nonisolated enum MenuBarSections {
     case .shown: return .shown
     case .hidden: return .hidden
     case .ask: return nil
+    }
+  }
+
+  /// 15–26：第一次见到的图标归哪段（设置「新出现的图标」）。系统把它排在最左，不挪就落进收起、开着始终隐藏时落进始终隐藏。
+  /// 问我：没答之前留在收起里（先挪出来、答了再挪回去，指针要跳两次），系统摆在右边的不动
+  static func home(rule: NewApps, now: Section) -> Section {
+    switch rule {
+    case .shown: .shown
+    case .hidden: .hidden
+    case .ask: now == .shown ? .shown : .hidden
     }
   }
 

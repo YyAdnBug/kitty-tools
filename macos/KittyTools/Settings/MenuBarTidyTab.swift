@@ -211,21 +211,19 @@ struct MenuBarTidyTab: View {
 
   @ViewBuilder private var advanced: some View {
     Section {
-      if !usesDividers {
-        ThumbnailRow(
-          title: "新出现的图标", caption: Self.newAppsCaption(newApps),
-          info: "第一次添加这个插件时，Kitty 图标左边的 App 收起、右边的常显；以后新出现的照这里放。选「问我」时刘海岛上问一句，没答之前算常显。",
-          options: MenuBarSections.NewApps.allCases,
-          name: Self.newAppsName,
-          selection: Binding {
-            MenuBarSections.NewApps(rawValue: newApps) ?? .shown
-          } set: {
-            newApps = $0.rawValue
-          }
-        ) { MenuBarNewAppsThumbnail(choice: $0) }
-        .gated(by: .menuBarTidy)
-        .settingsAnchor(.menuBarTidyNewApps)
-      }
+      ThumbnailRow(
+        title: "新出现的图标", caption: Self.newAppsCaption(newApps, legacy: usesDividers),
+        info: usesDividers ? Self.newAppsLegacyInfo : Self.newAppsInfo,
+        options: MenuBarSections.NewApps.allCases,
+        name: Self.newAppsName,
+        selection: Binding {
+          MenuBarSections.NewApps(rawValue: newApps) ?? .shown
+        } set: {
+          newApps = $0.rawValue
+        }
+      ) { MenuBarNewAppsThumbnail(choice: $0, legacy: usesDividers) }
+      .gated(by: .menuBarTidy)
+      .settingsAnchor(.menuBarTidyNewApps)
       ThumbnailRow(
         title: "面板布局",
         caption: grid ? "大图标带名字，一行五个" : "小图标排成一条，放不下就换行",
@@ -453,11 +451,19 @@ struct MenuBarTidyTab: View {
   private static let engineInfo: LocalizedStringResource =
     "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，快捷键也打不开通知中心和控制中心，iPhone 来电可能只响铃、不出接听的提示，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；第一次要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。白名单被系统拒绝时，选过那份文件就自动换成系统开关；系统开关拨了菜单栏却没变时换回白名单。"
 
+  // 分开写成不可选的：三目直接写进可选参数只抽得到第一个分支（TRANSLATION.md）
+  private static let newAppsInfo: LocalizedStringResource =
+    "第一次添加这个插件时，Kitty 图标左边的 App 收起、右边的常显；以后新出现的照这里放。选「问我」时刘海岛上问一句，没答之前算常显。"
+  private static let newAppsLegacyInfo: LocalizedStringResource =
+    "系统总把新图标排在最左边，会落进收起。Kitty 等你停下鼠标和键盘，再把它挪到这里选的地方，指针会跟着动一下。一次加好几个图标的 App 分不清哪个是哪个，不挪，要自己拖。"
+
   /// 「新出现的图标」那一行名字下面那句、缩略图下面的名字
-  static func newAppsCaption(_ raw: String) -> LocalizedStringResource {
+  static func newAppsCaption(_ raw: String, legacy: Bool) -> LocalizedStringResource {
     switch MenuBarSections.NewApps(rawValue: raw) ?? .shown {
+    case .shown where legacy: "新出现的图标放在竖线（|）右边，一直显示"
     case .shown: "新出现的图标放在 Kitty 图标右边，一直显示"
     case .hidden: "新出现的图标收进小箭头后面"
+    case .ask where legacy: "刘海岛上问一句，没答之前先收着"
     case .ask: "刘海岛上问一句，没答之前算常显"
     }
   }

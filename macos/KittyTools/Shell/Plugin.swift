@@ -246,7 +246,7 @@ extension Feature {
   private static let tidySwitchBackground: LocalizedStringResource =
     "收着时在 系统设置 › 菜单栏 里把收起的 App 关掉，露出来时打开；退出、移除时全部打开回来。Kitty 在收着时意外退出的话，要等它再打开才回来"
   private static let tidyDividersBackground: LocalizedStringResource =
-    "收着时把分隔线撑开，把它左边的图标推出屏幕；别的什么都不做。退出、移除时图标全部放回来"
+    "收着时把分隔线撑开，把它左边的图标推出屏幕；有新图标、图标跑了位时，等你停下鼠标和键盘再把它挪好。退出、移除时图标全部放回来"
 
   /// 介绍页「后台」那一行：添加着时在后台做什么
   var pluginBackground: LocalizedStringResource? {

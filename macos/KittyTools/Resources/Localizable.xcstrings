@@ -9875,13 +9875,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New Icons,New Apps,Ask"
+            "value" : "New Icons,New Apps,Newly Installed,Ask"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "新图标,新 App,问我"
+            "value" : "新图标,新 App,新装的,问我"
           }
         }
       }
@@ -18421,6 +18421,16 @@
         }
       }
     },
+    "先收着了，要一直显示吗？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It’s hidden for now. Keep it shown?"
+          }
+        }
+      }
+    },
     "先清空搜索，再按一次收起；点外面、切 App 也收起" : {
       "localizations" : {
         "en" : {
@@ -20715,6 +20725,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stays on the Notch until you click Got It or Snooze"
+          }
+        }
+      }
+    },
+    "刘海岛上问一句，没答之前先收着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asks on the Notch; hidden until you answer"
           }
         }
       }
@@ -41921,12 +41941,12 @@
         }
       }
     },
-    "收着时把分隔线撑开，把它左边的图标推出屏幕；别的什么都不做。退出、移除时图标全部放回来" : {
+    "收着时把分隔线撑开，把它左边的图标推出屏幕；有新图标、图标跑了位时，等你停下鼠标和键盘再把它挪好。退出、移除时图标全部放回来" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "While hidden, widens the divider to push the icons left of it off the screen; nothing else. Quitting or removing the plugin brings every icon back"
+            "value" : "While hidden, widens the divider to push the icons left of it off the screen. When a new icon appears or one ends up in the wrong place, moves it once you pause the mouse and keyboard. Quitting or removing the plugin brings every icon back"
           }
         }
       }
@@ -43680,6 +43700,16 @@
         }
       }
     },
+    "新出现的图标放在竖线（|）右边，一直显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New icons go right of the line (|) and stay shown"
+          }
+        }
+      }
+    },
     "新功能" : {
       "localizations" : {
         "en" : {
@@ -44667,16 +44697,6 @@
         }
       }
     },
-    "显示边框和阴影" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Border and Shadow"
-          }
-        }
-      }
-    },
     "显示方式" : {
       "localizations" : {
         "en" : {
@@ -44733,6 +44753,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show Badges"
+          }
+        }
+      }
+    },
+    "显示边框和阴影" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Border and Shadow"
           }
         }
       }
@@ -55820,16 +55850,16 @@
     },
     "第 %@ 行第 %@ 个字附近写错了，不是正确的 JSON。" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "第 %1$@ 行第 %2$@ 个字附近写错了，不是正确的 JSON。"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not valid JSON: check line %1$@, near character %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "第 %1$@ 行第 %2$@ 个字附近写错了，不是正确的 JSON。"
           }
         }
       }
@@ -56586,6 +56616,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uses brand pink when the system accent color is Multicolor"
+          }
+        }
+      }
+    },
+    "系统总把新图标排在最左边，会落进收起。Kitty 等你停下鼠标和键盘，再把它挪到这里选的地方，指针会跟着动一下。一次加好几个图标的 App 分不清哪个是哪个，不挪，要自己拖。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS always puts new icons at the far left, where they’d be hidden. Kitty waits until you pause the mouse and keyboard, then moves the icon to the place you choose here; the pointer moves briefly. If an app adds several icons at once, Kitty can’t tell them apart and leaves them for you to drag."
           }
         }
       }
