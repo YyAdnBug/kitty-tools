@@ -1,6 +1,49 @@
 {
   "entries": [
     {
+      "version": "0.7.4",
+      "date": "2026-12-30",
+      "summary": "「增量翻译」改成整篇重新翻，译文看得到前后文；只框一两个词也更容易认出字；快捷键被别的程序占用、放开以后会自动恢复。提示一律显示在屏幕顶部。",
+      "summaryEn": "Keep Adding Text now translates the whole text again, so the translation has the full context. Selecting just a word or two is recognized far more often, and shortcuts come back on their own once another app frees them. Notices now always appear at the top of the screen.",
+      "items": [
+        {
+          "type": "ui",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "「增量翻译」接上新的一段后，整篇原文重新翻一遍，译文看得到前后文；翻好之前先留着上一次的译文",
+          "textEn": "With Keep Adding Text on, each new part now has the whole text translated again, so the translation takes the full context into account; the previous translation stays until the new one is ready"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "只框住一两个词时更容易认出字、翻得出来，不再常常提示「没有识别到文字」",
+          "textEn": "Selecting just a word or two is now much more likely to be recognized and translated, instead of often saying no text was found"
+        },
+        {
+          "type": "fix",
+          "scope": "快捷键",
+          "scopeEn": "Shortcuts",
+          "text": "别的程序放开快捷键后自动接上，「被占用」不再一直挂着、不用重启",
+          "textEn": "Shortcuts are picked up automatically once another app frees them; “Already in use” no longer sticks until a restart"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "处理了拷贝过截图后再次截图时程序可能突然退出的问题",
+          "textEn": "Addressed a crash that could close the app when taking another screenshot after copying one"
+        },
+        {
+          "type": "ui",
+          "scope": "通用",
+          "scopeEn": "General",
+          "text": "提示现在一律出现在屏幕顶部的胶囊里，去掉了「提示显示在」和屏幕底部的那一种",
+          "textEn": "Notices now always appear in the capsule at the top of the screen; the bottom style and its “Show notices at” setting are gone"
+        }
+      ]
+    },
+    {
       "version": "0.7.3",
       "date": "2026-12-29",
       "summary": "修好开着 HDR 的屏上，截图和录屏一片发白的问题：HDR 视频、游戏和带 HDR 图片的网页，现在截出来、录出来颜色都正常。",
