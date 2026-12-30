@@ -8,7 +8,26 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
-## R352 拷贝过一次截图后，再按截图键整个程序退出（2026-12-30，issue #127，还没发布）
+## 0.7.4 发布（2026-12-30，Claude 在 Windows 上；用户「所有的windows代码都提交了吧，提交了就发布0.7.4」）
+
+- **内容**：0.7.3 之后的全部——增量翻译整篇重翻（PLAN-v60 改）、小选区识字（R350）、快捷键「被占用」自动恢复（R351）、拷贝截图后再截图的崩溃（R352）、提示一律在屏幕顶部。发之前查过：各工作树没有没提交的，各分支没有近期漏掉的 Windows 提交。
+- **检查**：单测 1894 条、`tools/update-e2e.ps1` 四条全过（这两样用 Debug 构建）；最终的包上 x64 `--smoke`、`--settings-probe` 角色 s、`tools/setup-e2e.ps1` 18 项全过，`--update-live=0.7.3` ok。
+  **0.6.0、0.7.0、0.7.2、0.7.3 的正式版各真升了一次**（本地的包，`--update-test` + `KITTY_UPDATE_APPLY=1`，没点界面）→ 都重开成 `0.7.4+20261230.0959`，没有崩溃记录。
+- **包**：`c83d1a40` 上打的，两个架构零警告、各 4 个 PRI、内置智谱 key 都在，产物在 `windows/build/release/0.7.4/`。ARM64 只编过、没有机器跑。
+- **tag** `windows-v0.7.4` → `c83d1a40`；**release** https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.7.4 ，不是预发布、没标 latest（`releases/latest` 是 `macos-v0.12.0`）。
+
+| 文件 | 字节 | sha256 |
+|---|---|---|
+| KittyTools-0.7.4-windows-x64-setup.exe | 43 599 629 | `22aae0dcd015faf36ab2160438456faf0983d394013c1243eafd3c95f3b8bc89` |
+| KittyTools-0.7.4-windows-x64.zip | 55 893 716 | `124a3bedda74f5f1dd1a6cd07ad55e687804dcc67150be40f42f4665fb214fc5` |
+| KittyTools-0.7.4-windows-arm64-setup.exe | 43 048 918 | `d60056e260fde87742833c52e02b97463d3b000d0e620dfccba1c5433100638c` |
+| KittyTools-0.7.4-windows-arm64.zip | 54 460 816 | `dcc483c1f7407c552f29fcb63f0e6b1363b5e53dd04a162da41071e068597caa` |
+
+- **更新清单**换成 0.7.4，取回来和本地的一样。线上真检查：0.7.3 照常起查得到 0.7.4；只问 GitHub 的那次真下载、真装、重开成 0.7.4。更老的几版没在线上再查。
+- **还没做，要紧**：GitCode 镜像要在 Mac 上跑 `macos/publish-gitcode.sh windows-v0.7.4`（**用户 / 审查方做**；0.7.1–0.7.3 有没有搬过这边没查）。搬之前，打不开 GitHub、或者连 GitHub 慢的电脑可能收不到这一版。
+- **知情照发的**：R352 没能复现，不能说修好了，发布后看崩溃记录里还有没有 `0x94617a`，issue #127 先别关；真的微信、真屏幕上框一个词翻译没走（4241–4244）；4234–4240、4246、4247 里标「没测」的。
+
+## R352 拷贝过一次截图后，再按截图键整个程序退出（2026-12-30，issue #127，0.7.4 发了）
 
 - **现象**：对方 4 天 35 次截图里 6 次，遮罩刚画出第一帧（`screenshot.overlay-frame`）、还没露出来（没有 `overlay-shown`）就崩。Windows 记的是 `Microsoft.UI.Xaml.dll` 的 `c0000005 @ 0x94617a` 和 `c000027b @ 0x3a9dbd`。本机 0.7.1 也崩过三次，同一个 `0x94617a`。
 - **查实的**：三份转储的栈一样：遮罩的 `PollCursor` 设光标 → `CInputServices::UpdateCursor` → `CUIElement::GetProtectedCursor+0xa2` 读空指针。WinUI 读的不是正在设的那个元素，是「鼠标最后停在的元素」往上一路的光标。
@@ -19,13 +38,13 @@
 - **发布后看**：诊断包 `crashes.txt` 里 0.7.3 以后的版本还有没有 `0x94617a`；还有就是这个推断不对。issue 先别关。
 - **怎么验的**：单测 1892 条全过，Debug x64、Release AOT x64 零警告；Release 里遮罩开关 8 次、钉图 / 浮动便签 / 边缘那叠 / 全部便签各 3 次、设置窗 2 次，光标都清到了、关掉的窗口照样放掉。手测 4246 4247。
 
-**更新日志（下一版写进 `changelog.json`）**
+**更新日志（已写进 0.7.4）**
 
 | type | scope / scopeEn | text | textEn |
 |---|---|---|---|
 | fix | 截图 / Screenshot | 处理了拷贝过截图后再次截图时程序可能突然退出的问题 | Addressed a crash that could close the app when taking another screenshot after copying one |
 
-## R350 R351 小选区识不出字、快捷键一直「被占用」（2026-12-30，用户报的，还没发布）
+## R350 R351 小选区识不出字、快捷键一直「被占用」（2026-12-30，用户报的，0.7.4 发了）
 
 用户：「截图框选过小，框选后点击翻译会提示没有识别到文字」「把微信的取消了，但是还是显示被占用」。手测 4241–4245。
 
@@ -37,14 +56,14 @@
 - **怎么验的**：单测 1894 条全过；Debug x64、Release AOT x64 零警告；热键用真窗口测过：别的进程占着 Ctrl+Alt+Shift+F20 → 行下面写「被占用」，放开后没了、键归我们；设置窗关着、只换前台也接上。
 - **没测**：真的微信；真屏幕上框选翻译；ARM64 没编。
 
-**更新日志（下一版写进 `changelog.json`）**
+**更新日志（已写进 0.7.4）**
 
 | type | scope / scopeEn | text | textEn |
 |---|---|---|---|
 | fix | 截图 / Screenshot | 只框住一两个词时也能识字、翻译，不再常常提示「没有识别到文字」 | Selecting just a word or two now works for text recognition and translation, instead of often saying no text was found |
 | fix | 快捷键 / Shortcuts | 别的程序放开快捷键后自动接上，「被占用」不再一直挂着、不用重启 | Shortcuts are picked up automatically once another app frees them; “Already in use” no longer sticks until a restart |
 
-## 提示一律在屏幕顶部，底部样式删了（2026-12-30，用户定的，还没发布）
+## 提示一律在屏幕顶部，底部样式删了（2026-12-30，用户定的，0.7.4 发了）
 
 用户：「刘海岛默认开启，删除之前的底部通知功能」。顶部从 0.6.0 起就是默认；这次把底部那种连同设置一起删掉。手测 4237–4240。
 
@@ -55,13 +74,13 @@
 - **怎么验的**：单测 1892 条全过（只测底部位置的那条删了，同步表 C 组 28 → 27）；Debug x64、Release AOT x64 / ARM64 零警告；`--notice-screen-test` 深色、浅色 + 减弱动态效果各一遍，看过出现、展开、带图、催一下和胶囊几段；设置 › 通用的截图看过。
 - **没测**：真键盘鼠标、两块屏、高对比度、ARM64 只编过。
 
-**更新日志（下一版写进 `changelog.json`）**
+**更新日志（已写进 0.7.4）**
 
 | type | scope / scopeEn | text | textEn |
 |---|---|---|---|
 | ui | 通用 / General | 提示现在一律出现在屏幕顶部的胶囊里，去掉了「提示显示在」和屏幕底部的那一种 | Notices now always appear in the capsule at the top of the screen; the bottom style and its “Show notices at” setting are gone |
 
-## PLAN-v60 改：增量翻译改成整篇重翻（2026-12-30，用户定的，还没发布）
+## PLAN-v60 改：增量翻译改成整篇重翻（2026-12-30，用户定的，0.7.4 发了）
 
 用户：「增量翻译正确的逻辑好像是外文被增量添加之后，翻译引擎再重新翻译一次，从而达到完整理解上下文的效果」。0.7.2、0.7.3 是只把新的那一段发给服务，那一段看不到上文。
 规则在 `PLAN-v60.md` §1（已改成新的），手测 4191–4206、4234–4236。附加请求参数没动。
@@ -79,7 +98,7 @@
 - **R349（P2，没动，等用户定）**：整篇长过服务的单次输出上限时，`LongText` 照旧切开分别翻，块和块之间看不到前后文。内置的免费智谱约 1800 个英文字母（三百来个词）就切，接两三段就会碰到；自建 AI 服务一般是它的四倍，
   OpenAI 官方和 Azure 不切。普通的长文翻译也是这样，不是这次带来的。要补：翻后一块时把前一块的原文和译文当上文带上（多花些额度，提示词要写清只翻这一块）；mac 的 `LongText` 是同一套，得两边一起改。
 
-**更新日志（下一版写进 `changelog.json`）**
+**更新日志（已写进 0.7.4）**
 
 | type | scope / scopeEn | text | textEn |
 |---|---|---|---|
