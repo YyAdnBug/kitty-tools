@@ -7128,6 +7128,7 @@ struct SnapshotProbeTests {
     prefs.set(false, forKey: Prefs.smoothScrollHorizontal)
     prefs.set(ScrollSmoothing.ModifierAction.fast.rawValue, forKey: Prefs.smoothScrollOptionAction)
     prefs.set(ScrollSmoothing.ModifierAction.slow.rawValue, forKey: Prefs.smoothScrollControlAction)
+    prefs.set(true, forKey: Prefs.smoothScrollCommandZooms)
     prefs.set(EdgeEffect.brightness.rawValue, forKey: FingerGesture.Edge.left.wheelEffectKey)
     prefs.set(EdgeEffect.volume.rawValue, forKey: FingerGesture.Edge.right.wheelEffectKey)
     for dark in [false, true] {

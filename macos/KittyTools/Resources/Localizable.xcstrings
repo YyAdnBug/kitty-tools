@@ -11179,13 +11179,30 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acceleration,Wheel acceleration,Fast scrolling"
+            "value" : "Acceleration,Wheel acceleration,Fast scrolling,Quick spins,Farther and farther"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "加速,滚轮加速,快速滚动"
+            "value" : "加速,滚轮加速,快速滚动,连续快拨,越滚越快"
+          }
+        }
+      }
+    },
+    "search.smoothScroll.commandKey" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "修饰键,Command,滚轮缩放,平滑缩放,放大缩小,双指捏合,捏合缩放"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier,Command,Wheel zoom,Smooth zoom,Zoom in,Zoom out,Pinch"
           }
         }
       }
@@ -34161,6 +34178,16 @@
         }
       }
     },
+    "平滑缩放" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smooth zoom"
+          }
+        }
+      }
+    },
     "并进 ~/.claude/settings.json：等你确认时带上它说的话，每一轮跑完再发一条" : {
       "localizations" : {
         "en" : {
@@ -38816,16 +38843,6 @@
         }
       }
     },
-    "拨得越快一格滚得越远；关掉后每一格一样远" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The faster you spin, the farther each notch goes; turn off to make every notch the same"
-          }
-        }
-      }
-    },
     "拷贝" : {
       "localizations" : {
         "en" : {
@@ -39560,6 +39577,16 @@
         }
       }
     },
+    "按住 ⌘ 时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While Holding ⌘"
+          }
+        }
+      }
+    },
     "按住 ⌥ 时" : {
       "localizations" : {
         "en" : {
@@ -39620,12 +39647,12 @@
         }
       }
     },
-    "按住修饰键拨滚轮时：⇧ 改成左右滚、照样平滑，⌘ 交给 App（缩放这类），这两个不能改。⌃ 选了滚快、滚慢之后，⌃ 加滚轮不再缩放。" : {
+    "按住修饰键拨滚轮时：⇧ 改成左右滚、照样平滑，这个不能改。⌃ 选了滚快、滚慢之后，⌃ 加滚轮不再缩放。⌘ 选了平滑缩放之后，拨滚轮就像在触控板上双指捏合，往前拨是放大；不认双指捏合的 App 里 ⌘ 加滚轮会没反应，把它加进下面停用的名单，或者换回交给 App。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When you scroll with a modifier held: ⇧ scrolls sideways and still glides, and ⌘ lets the app handle it (zooming and the like); these two can’t be changed. Once ⌃ is set to faster or slower, ⌃ with the wheel no longer zooms."
+            "value" : "When you scroll with a modifier held: ⇧ scrolls sideways and still glides; this one can’t be changed. Once ⌃ is set to faster or slower, ⌃ with the wheel no longer zooms. With ⌘ set to smooth zoom, the wheel works like pinching on a trackpad, and scrolling forward zooms in. In apps that don’t support pinching, ⌘ with the wheel does nothing: add them to the list below, or switch back to letting the app handle it."
           }
         }
       }
@@ -44940,12 +44967,12 @@
         }
       }
     },
-    "普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调，按住 ⌥ 或 ⌃ 能滚快、滚慢" : {
+    "普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调，按住 ⌥ 或 ⌃ 能滚快、滚慢，按住 ⌘ 能平滑缩放" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An ordinary mouse wheel glides like a trackpad; adjust how long it glides and how far each notch goes, and hold ⌥ or ⌃ to scroll faster or slower"
+            "value" : "An ordinary mouse wheel glides like a trackpad; adjust how long it glides and how far each notch goes, hold ⌥ or ⌃ to scroll faster or slower, and hold ⌘ to zoom smoothly"
           }
         }
       }
@@ -64829,6 +64856,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connect to Server…"
+          }
+        }
+      }
+    },
+    "连着快拨几下会越滚越远；关掉后每一格一样远" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Several quick spins in a row go farther and farther; turn off to make every notch the same"
           }
         }
       }

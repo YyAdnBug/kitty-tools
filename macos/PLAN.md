@@ -3163,6 +3163,21 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
   实测（同日 27.3，真的滚动线程 + 另一个进程发的合成滚轮，改前 → 改后）：300 项的菜单里拨一格，高亮走 40 项 → 1 项，合上马上又平滑，
   滑着时用程序打开菜单当场停住；iTerm2 3.7.10 默认设置一格翻 20 行 → 4 行，鼠标上报 20 次 → 4 次；名字是截图工具的程序发一格，
   「上下反向」开着也原样到窗口。单测 `senders`、`wholeLinesForTerminals`、`menusPauseSmoothing`。真机项在 HANDTEST「平滑滚动对标排查后再修的三处」。
+- **连着快拨越滚越远、⌘ 滚轮平滑缩放**（2026-12-30，0.12.1，`claude/scroll-flick-zoom`；用户看过优缺点对照后「先做这两条」，都是
+  Mac Mouse Fix 有、我们没有的）：
+  ① **连着快拨**（`ScrollSmoothing.Flicks`）：拨一下、手指抬回来再拨一下，第三下起每下是上一下的 1.5 倍，最多 8 倍；一下至少 3 格、
+  每秒 16 格以上才算，两下之间停 0.4 秒、反向、换轴、换地方就从头算。只管一格一格的滚轮，按着 ⌥ / ⌃ 的不加。**不另加开关**，归
+  「快速拨时滚得更远」（默认开，所以升级上来就有）：同类工具呼声最高的是「让我关掉加速」，一个开关要全关得掉。
+  ② **按住 ⌘ 平滑缩放**（`Prefs.smoothScrollCommandZooms`，默认关 = 照旧交给 App，issue #37 的约定不变）：换成双指捏合事件
+  （`ScrollTap.magnify`，没公开的字段，单测 `magnifyEvents` 锁住 AppKit 认得出来），和滚动共用 `Motion`。一格固定约一成，往前拨一律
+  放大，不看反向、不乘加速和「滚动距离」。按着 ⌘ 一直算同一次捏合，松开、点鼠标、碰触控板就结束。
+  照旧交给 App 的：停用的 App、远程桌面、远程控制注入的、菜单开着、程序坞、Kitty 自己的窗口（钉图 ⌘ 滚轮是透明度）、Firefox 系
+  （按着修饰键不认捏合）、按下 ⌘ 之后又按过键的（⌘Tab 切换器）。
+  Chromium 系对捏合开头攒不到 1.5 / 0.667 倍的不理（它的源码 `render_widget_host_view_mac.mm`），开头先补一截刚好不到线的；代价是自己
+  处理缩放的网页（地图、设计工具）按下 ⌘ 的第一格会多缩放约一半。
+  没做：缩放快慢单独一档、按 App 分开设、用 ⌘+ / ⌘- 代替捏合（LinearMouse 那样做在 Final Cut、Word 里出过错）。
+  几个数都没拿真鼠标量过。单测 `flicksReachFurther`、`commandZooms`、`pinchTargets`、`zoomFramesMultiplyToOneNotch`。真机项在
+  HANDTEST「平滑滚动：连着快拨和 ⌘ 滚轮缩放」。
 
 ### WebDAV 同步（issue #18，2026-11-13，0.9.0）
 

@@ -601,6 +601,124 @@ struct SmoothScrollTests {
     #expect(motion.step(dt: 1.0 / 120, tau: settings.tau).dy == -160 && motion.isIdle)
   }
 
+  /// 连着快拨：第三下起越滚越远、有上限；慢拨、短的、停一会儿、换方向、换地方都从头算
+  @Test func flicksReachFurther() {
+    /// 拨 count 下，每下 notches 格、格与格 step 秒、两下之间停 rest 秒；返回每一下最后一格的倍数
+    func roll(
+      _ count: Int, notches: Int = 5, step: Double = 0.03, rest: Double = 0.25,
+      flicks: inout S.Flicks, from start: Double = 100
+    ) -> [Double] {
+      var time = start
+      return (0..<count).map { _ in
+        var last = 0.0
+        for notch in 0..<notches {
+          if notch > 0 { time += step }
+          last = flicks.factor(dx: 0, dy: -40, time: time)
+        }
+        time += rest
+        return last
+      }
+    }
+    var flicks = S.Flicks()
+    #expect(roll(4, flicks: &flicks) == [1, 1, 1.5, 2.25])
+    flicks = .init()
+    #expect(roll(20, flicks: &flicks).last == S.Flicks.limit)
+    // 慢慢一格格翻、一次一两格、拨得不够快、两下之间停久了：一直是 1 倍
+    for (notches, step, rest) in [(1, 0.0, 0.2), (2, 0.03, 0.25), (6, 0.1, 0.25), (5, 0.03, 0.5)] {
+      flicks = .init()
+      let factors = roll(8, notches: notches, step: step, rest: rest, flicks: &flicks)
+      #expect(factors.allSatisfy { $0 == 1 }, "\(notches) 格、\(step) 秒、停 \(rest) 秒")
+    }
+    // 一直连着拨（中间没有抬手）算一下
+    flicks = .init()
+    #expect(roll(1, notches: 200, flicks: &flicks) == [1])
+    // 反向、换成左右、挪到别的窗口：从头算
+    for (dx, dy, target) in [
+      (0.0, 40.0, S.Target()), (-40, 0, S.Target()), (0, -40, S.Target(pid: 7)),
+    ] {
+      flicks = .init()
+      #expect(roll(5, flicks: &flicks).last == 3.375)
+      #expect(flicks.factor(dx: dx, dy: dy, time: 101.7, to: target) == 1)
+    }
+  }
+
+  /// 按住 ⌘ 平滑缩放：默认关；开了只认单独按着 ⌘、拨上下滚轮的，往前拨是放大（自然滚动翻过的翻回来），一格就是一格
+  @Test func commandZooms() {
+    var settings = S.Settings()
+    func zoom(_ wheel: S.Wheel, inverted: Bool = false, excluded: Bool = false) -> Double? {
+      S.zoomStep(wheel, settings: settings, inverted: inverted, excluded: excluded)
+    }
+    #expect(zoom(.init(dy: 1, command: true)) == nil)
+    settings.commandZooms = true
+    settings.reverseVertical = true
+    #expect(zoom(.init(dy: 1, command: true)) == S.zoomPerNotch)
+    #expect(zoom(.init(dy: -9, command: true)) == -S.zoomPerNotch)
+    #expect(zoom(.init(dy: -1, command: true), inverted: true) == S.zoomPerNotch)
+    #expect(zoom(.init(dy: 1, command: true), excluded: true) == nil)
+    for wheel: S.Wheel in [
+      .init(dy: 1), .init(dx: 1, command: true), .init(command: true),
+      .init(dy: 1, option: true, command: true), .init(dy: 1, shift: true, command: true),
+      .init(dy: 1, command: true, control: true),
+      .init(continuous: true, phased: true, dy: 1, py: 10, command: true),
+      .init(continuous: true, dy: 1, py: 10, command: true),
+    ] { #expect(zoom(wheel) == nil, "\(wheel)") }
+    // 高分辨率滚轮按像素折算，一下最多一格
+    #expect(
+      zoom(.init(continuous: true, wheelMouse: true, py: 10, command: true))
+        == S.zoomPerNotch / 4)
+    #expect(
+      zoom(.init(continuous: true, wheelMouse: true, py: -400, command: true))
+        == -S.zoomPerNotch)
+  }
+
+  /// 哪些 App 要在捏合开头补一截、哪些不认
+  @Test func pinchTargets() {
+    func pinch(_ app: String, _ executable: String) -> S.Pinch {
+      S.pinch(executable: "/Applications/\(app).app/Contents/MacOS/\(executable)")
+    }
+    #expect(pinch("Google Chrome", "Google Chrome") == .primed)
+    #expect(pinch("Google Chrome Canary", "Google Chrome Canary") == .primed)
+    #expect(pinch("Arc", "Arc") == .primed)
+    #expect(pinch("Archiver", "Archiver") == .direct)
+    #expect(pinch("Safari", "Safari") == .direct)
+    #expect(pinch("Firefox", "firefox") == .unsupported)
+    #expect(S.pinch(executable: nil) == .direct && S.pinch(executable: "/usr/bin/zen") == .direct)
+    // 补的那一截停在浏览器内核那条线（1.5 / 0.667 倍）里面，再走半格就过线
+    let (up, down) = (S.Pinch.primed.opening(zoom: 1) ?? 0, S.Pinch.primed.opening(zoom: -1) ?? 0)
+    #expect(1 + up < 1.5 && (1 + up) * exp(S.zoomPerNotch / 2) > 1.5)
+    #expect(1 + down > 0.667 && (1 + down) * exp(-S.zoomPerNotch / 2) < 0.667)
+    #expect(S.Pinch.direct.opening(zoom: 1) == nil)
+  }
+
+  /// 发出去的捏合 AppKit 认得出来（没公开的字段；每个 macOS 大版本跟着单测核一遍）。只建不发
+  @Test func magnifyEvents() throws {
+    for (phase, expected) in [
+      (ScrollTap.PinchPhase.began, NSEvent.Phase.began), (.changed, .changed), (.ended, .ended),
+    ] {
+      let event = try #require(ScrollTap.magnify(phase, by: -0.25))
+      let seen = try #require(NSEvent(cgEvent: event))
+      #expect(seen.type == .magnify && seen.phase == expected)
+      #expect(abs(seen.magnification + 0.25) < 1e-6)
+      #expect(seen.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty)
+    }
+  }
+
+  /// 一格缩放分成很多帧，乘起来正好是一格；往回一格回到原样
+  @Test func zoomFramesMultiplyToOneNotch() {
+    func scale(_ step: Double) -> Double {
+      var motion = S.Motion()
+      motion.add(dx: 0, dy: step * ScrollTap.pinchUnit)
+      var scale = 1.0
+      while !motion.isIdle {
+        let frame = motion.step(dt: 1.0 / 120, tau: S.Settings().tau)
+        scale *= 1 + expm1(Double(frame.dy) / ScrollTap.pinchUnit)
+      }
+      return scale
+    }
+    #expect(abs(scale(S.zoomPerNotch) - exp(S.zoomPerNotch)) < 1e-9)
+    #expect(abs(scale(S.zoomPerNotch) * scale(-S.zoomPerNotch) - 1) < 1e-9)
+  }
+
   /// 起步是软的（两级低通）：第一帧不是最大的一步，几帧之内到最快，之后越来越慢；加起来照样一点不差
   @Test func motionStartsSoftly() {
     var motion = S.Motion()
@@ -642,9 +760,12 @@ struct SmoothScrollTests {
     defaults.set(false, forKey: Prefs.smoothScrollHorizontal)
     defaults.set("fast", forKey: Prefs.smoothScrollOptionAction)
     defaults.set("zoom", forKey: Prefs.smoothScrollControlAction)
+    #expect(Prefs.defaults[Prefs.smoothScrollCommandZooms] as? Bool == S.Settings().commandZooms)
+    defaults.set(true, forKey: Prefs.smoothScrollCommandZooms)
     #expect(
       SmoothScroll.settings(defaults)
-        == S.Settings(accelerates: false, smoothsHorizontal: false, optionAction: .fast))
+        == S.Settings(
+          accelerates: false, smoothsHorizontal: false, optionAction: .fast, commandZooms: true))
     // 设置页「拨一格约滑几秒」
     #expect(abs(SmoothScrollTab.glide(50) - 0.372) < 1e-9)
     #expect(SmoothScrollTab.glide(0) == 0)

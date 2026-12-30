@@ -7,7 +7,8 @@
 //   妙控鼠标（按发送设备认，ScrollTap.device）只照两个反向开关就地反过来，同一下从开始到惯性的每个事件都反（开始那个
 //   行数是 0、像素不是 0，2026-11-18 用户的妙控鼠标实测）；触控板原样放过。Mos 按「有阶段就是触控板」认，分不出妙控鼠标。
 //   停用的 App 在前台时不平滑、照样反向（issue #89：原来连反向一起不管，远程桌面、虚拟机里反向不起作用；反向是这只鼠标的
-//   方向，哪个 App 里都一样）。修饰键：⇧ 按着时改成左右滚（照样平滑）；⌘ 按着时不平滑（缩放这类交给 App 和系统）；
+//   方向，哪个 App 里都一样）。修饰键：⇧ 按着时改成左右滚（照样平滑）；⌘ 按着时不平滑（缩放这类交给 App 和系统），设了
+//   「平滑缩放」时换成双指捏合（zoomStep，2026-12-30）；
 //   ⌥、⌃ 各自可选（2026-12-21 对标优化，ModifierAction）：原样（默认，⌥ 临时不平滑、⌃ 交给 App 和系统缩放）、滚快、滚慢。
 //   反向不看修饰键，照样反；⇧ 按着时拨的还是上下那个滚轮，跟着「上下反向」。
 //   平滑程度拉到 0 = 不平滑、只反向（按着设了滚快 / 滚慢的修饰键时照样放大缩小，一帧放完）。
@@ -17,7 +18,8 @@
 //   手指拖着页面走、停下时按拖了多远多快决定翻不翻，平滑后的一格只拖几十点就弹回去，要连拨好几格才翻页。
 // - 滚多远：系统给的行数（FixedPt：带着系统设置里「滚动速度」的加速，有小数；一格至少按一行算）× 每行 40 点 × 「滚动距离」。
 //   40 点一行是浏览器内核给滚轮定的换算：100% 时在网页里和不平滑时滚得差不多远。「快速拨时滚得更远」关着时不要系统的加速：
-//   一格一行（同类工具呼声最高的一条是「让我关掉加速」）；高分辨率滚轮的像素不管这一项。
+//   一格一行（同类工具呼声最高的一条是「让我关掉加速」）；高分辨率滚轮的像素不管这一项。开着时连着快拨几下还会一下比一下远
+//   （Flicks，2026-12-30：长文档拨到底）。
 // - 怎么滑（Motion）：每格加进「还没滚完的」，按屏幕刷新一帧帧放出去，每帧放剩下的 1 - e^(-dt/τ)（先快后慢），τ 由「平滑程度」
 //   定；放出来的再过一道很短的低通（easeIn，约一帧半）才发，起步是软的、不是第一帧就最大的那一步（全局优化 B1 的后一半，同类工具
 //   都有：低通、easeInOut、pulse 缓动）；剩不到一个点就一次放完、停下。像素只能整数地发，零头攒着下一帧补：放出去的加起来一点不差。
@@ -40,13 +42,15 @@ nonisolated enum ScrollSmoothing {
     var speed = 100
     var reverseVertical = false
     var reverseHorizontal = false
-    /// 快速拨时滚得更远（系统按拨的快慢给的加速）；关掉 = 一格一行
+    /// 快速拨时滚得更远（系统按拨的快慢给的加速，加上连着快拨的那一份，Flicks）；关掉 = 一格一行
     var accelerates = true
     /// 左右滚动也平滑；关掉 = 左右的照原样（只反向）
     var smoothsHorizontal = true
     /// 按住 ⌥ / ⌃ 时
     var optionAction = ModifierAction.raw
     var controlAction = ModifierAction.raw
+    /// 按住 ⌘ 拨滚轮换成双指捏合、平滑缩放（zoomStep）；关着 = 交给 App
+    var commandZooms = false
 
     static let strengthRange = 0...100
     static let speedRange = 50...300
@@ -185,6 +189,59 @@ nonisolated enum ScrollSmoothing {
   /// 不要加速：拨多快一格都是一行
   static func notch(_ value: Double) -> Double {
     value == 0 ? 0 : (value < 0 ? -1 : 1)
+  }
+
+  // MARK: 按住 ⌘ 平滑缩放
+
+  /// 一格放大 / 缩小多少（倍数的自然对数）：约一成，同浏览器 ⌘+ 一档；对数的话放大几格再缩小几格正好回到原样。
+  /// ponytail: 没拿真鼠标试过手感，嫌快嫌慢改这一个数
+  static let zoomPerNotch = 0.1
+
+  /// 这一格要不要换成捏合：返回放大（正）/ 缩小（负）多少（对数），nil = 照常（⌘ 交给 App）。只认单独按着 ⌘、拨上下那个滚轮的。
+  /// 往前拨（远离自己）一律是放大，同 edgeStep：不管「自然滚动」和反向开关（系统里缩放的方向也不跟着自然滚动）。
+  /// 一格就是一格、不乘系统的加速和「滚动距离」（拨得快本来格数就多，再乘会一下缩到底）；高分辨率滚轮按像素折算，40 点一格、
+  /// 一下最多算一格
+  static func zoomStep(_ wheel: Wheel, settings: Settings, inverted: Bool, excluded: Bool)
+    -> Double?
+  {
+    guard settings.commandZooms, !excluded, wheel.isMouseWheel, wheel.command, !wheel.option,
+      !wheel.shift, !wheel.control
+    else { return nil }
+    let y = wheel.distance.y
+    guard y != 0 else { return nil }
+    let notches = wheel.continuous ? min(max(y / 40, -1), 1) : notch(y)
+    return (inverted ? -notches : notches) * zoomPerNotch
+  }
+
+  /// 捏合开头要先发的那一截
+  enum Pinch: Equatable, Sendable {
+    /// 直接捏
+    case direct
+    /// 浏览器内核（Chromium 系）对捏合开头的一段不理：攒到 1.5 倍以上 / 0.667 倍以下才开始动（它的源码）。先发一截正好不到
+    /// 那条线的，第一格就动。ponytail: 自己处理缩放的网页（地图、设计工具）照样收到这一截，按下 ⌘ 的第一格会多缩放约一半
+    case primed
+    /// 按着修饰键时不认捏合的（Firefox 系：会变成慢慢滚）：⌘ 滚轮照旧交给它，它自己能设成缩放
+    case unsupported
+
+    /// 开头先发多少（倍数减一），zoom 是第一格的方向
+    func opening(zoom: Double) -> Double? {
+      self == .primed ? (zoom > 0 ? 0.4995 : -0.3325) : nil
+    }
+  }
+
+  /// 目标进程（可执行文件的路径）怎么收捏合。Chromium 系按名字开头认，测试版、开发版（Google Chrome Canary 这类）也算
+  static func pinch(executable path: String?) -> Pinch {
+    guard let path, let slash = path.lastIndex(of: "/"), path.contains(".app/Contents/MacOS/")
+    else { return .direct }
+    let name = path[path.index(after: slash)...]
+    if ["firefox", "zen", "librewolf", "waterfox"].contains(name.lowercased()) {
+      return .unsupported
+    }
+    let chromium = [
+      "Google Chrome", "Chromium", "Microsoft Edge", "Brave Browser", "Vivaldi", "Opera", "Arc",
+      "Dia",
+    ]
+    return chromium.contains { name == $0 || name.hasPrefix($0 + " ") } ? .primed : .direct
   }
 
   // MARK: 屏幕边上的滚轮（issue #71）
@@ -474,6 +531,51 @@ nonisolated enum ScrollSmoothing {
       let rounded = last ? total.rounded() : total.rounded(.towardZero)
       carry = last ? 0 : total - rounded
       return Int(rounded)
+    }
+  }
+
+  /// 连着快拨（拨一下、手指抬回来、再拨一下……）：第三下起一下比一下远，用在长文档、长列表里拨到底（2026-12-30；同类工具
+  /// 都有这一样）。只看一格一格的滚轮；停一会儿、拨慢了、换方向、换地方就从头算。
+  /// 一下 = 同方向、两格之间不超过 gap 秒的一串；至少 minNotches 格、快过 minSpeed 才算快拨，慢慢翻着读的、一次拨一两格的不算。
+  /// ponytail: 几个数没拿真鼠标量过；拨着拨着突然窜出去就调大 minNotches、调小 pause，够不着底就调大 growth / limit
+  struct Flicks: Equatable, Sendable {
+    static let gap = 0.16
+    /// 两下之间最多停多久（秒）
+    static let pause = 0.4
+    static let minNotches = 3
+    /// 一下里每秒至少几格
+    static let minSpeed = 16.0
+    /// 从第三下起每下再乘多少，最多几倍
+    static let growth = 1.5
+    static let limit = 8.0
+
+    private var target = Target()
+    private var direction = 0
+    private var start = 0.0
+    private var last = -Double.infinity
+    private var notches = 0
+    /// 这一下之前已经连着快拨了几下
+    private var streak = 0
+
+    /// 来了一格（dx、dy 是要滑的距离，time 是事件的时刻，秒）：返回这一格该乘几倍
+    mutating func factor(dx: Double, dy: Double, time: Double, to target: Target = .init())
+      -> Double
+    {
+      let direction = dy != 0 ? (dy > 0 ? 1 : -1) : (dx > 0 ? 2 : -2)
+      let idle = time - last
+      if direction != self.direction || idle > Self.pause || !target.isSamePlace(as: self.target) {
+        (streak, notches, start) = (0, 0, time)
+      } else if idle > Self.gap {
+        let fast =
+          notches >= Self.minNotches
+          && Double(notches - 1) >= Self.minSpeed * (last - start)
+        (streak, notches, start) = (fast ? streak + 1 : 0, 0, time)
+      }
+      self.target = target
+      self.direction = direction
+      last = time
+      notches += 1
+      return min(pow(Self.growth, Double(max(streak - 1, 0))), Self.limit)
     }
   }
 
