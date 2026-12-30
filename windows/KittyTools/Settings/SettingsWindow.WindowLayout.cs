@@ -83,6 +83,50 @@ internal sealed partial class SettingsWindow
         _pageStops.Add(() => hotKeys.Reregistered -= Refresh);
     }
 
+    /// <summary>
+    /// 设置窗开着时：这一页上被别的程序占着的每两秒再试一次（人正在那个程序里改键，前台不一定换），注册上了就地去掉那几行的「被占用」；
+    /// 换页时停。别处（前台一换）试成的也从这里跟上。
+    /// </summary>
+    private void FollowOccupied()
+    {
+        if (ShellRuntime.Instance?.HotKeys is not { } hotKeys)
+        {
+            return;
+        }
+
+        void Refresh()
+        {
+            foreach (var action in _page.FailedKeys.ToList())
+            {
+                if (action != _recordingAction && hotKeys.FailureFor(action) is null)
+                {
+                    _page.FailedKeys.Remove(action);
+                    SetHotKeyMessage(action, null);
+                }
+            }
+        }
+
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(2);
+        timer.Tick += (_, _) =>
+        {
+            if (AppWindow.IsVisible)
+            {
+                hotKeys.RetryOccupied();
+                // 录快捷键前后整个重新注册过的也在这里跟上（不报 Recovered）
+                Refresh();
+            }
+        };
+        Refresh();
+        hotKeys.Recovered += Refresh;
+        timer.Start();
+        _pageStops.Add(() =>
+        {
+            timer.Stop();
+            hotKeys.Recovered -= Refresh;
+        });
+    }
+
     /// <summary>框里一行正文字的提醒（设置页、介绍页）。</summary>
     private static Border NoteRow(string text, Brush color, out TextBlock label)
         => SettingsUi.Row(label = new TextBlock { Text = text, FontSize = 14, Foreground = color, TextWrapping = TextWrapping.Wrap });

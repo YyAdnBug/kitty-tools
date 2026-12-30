@@ -41,6 +41,9 @@ internal sealed partial class SettingsWindow
         /// <summary>快捷键页（和命令表）：动作 → 那一行 / 录制框 / 清除钮 / 它所在那一节的标题。</summary>
         public Dictionary<string, Border> HotKeyCards { get; } = new();
 
+        /// <summary>这一页上写着注册不上的动作（FollowOccupied 盯着它们）。</summary>
+        public HashSet<string> FailedKeys { get; } = new(StringComparer.Ordinal);
+
         public Dictionary<string, Button> HotKeyBoxes { get; } = new();
 
         public Dictionary<string, Button> HotKeyClears { get; } = new();
@@ -245,6 +248,7 @@ internal sealed partial class SettingsWindow
             DismissSheet(openSheet.Card, animate: _advanced is null && openSheet.Page == _currentPage);
         }
 
+        FollowOccupied();
         // 没有一句说明、也没有总开关的页不画页头，表单从第一组开始
         _pinned.Visibility = _pinned.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateBack();

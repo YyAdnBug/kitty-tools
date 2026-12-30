@@ -17,6 +17,33 @@ public sealed class OcrScaleTests
     }
 
     [TestMethod]
+    public void PadsWithTheMostCommonEdgeColor()
+    {
+        // 3 × 2，左上角一个别的颜色：四周补成多数的那种，原图原样在中间（REVIEW R350）
+        var bgra = new byte[3 * 2 * 4];
+        Array.Fill(bgra, (byte)200);
+        bgra[0] = 7;
+        var padded = OcrScale.Pad(bgra, 3, 2, 2);
+        Assert.AreEqual(7 * 6 * 4, padded.Length);
+        Assert.AreEqual(200, padded[0]);
+        Assert.AreEqual(200, padded[^1]);
+        Assert.AreEqual(7, padded[(2 * 7 + 2) * 4]);
+        Assert.AreEqual(1, padded.Count(value => value == 7));
+        Assert.AreEqual((1 + 32) * (1 + 32) * 4, OcrScale.Pad(new byte[4], 1, 1, 16).Length);
+    }
+
+    [TestMethod]
+    public void OnlySmallImagesGetMarginAndRetries()
+    {
+        Assert.IsTrue(OcrScale.NeedsMargin(600, 24));
+        Assert.IsFalse(OcrScale.NeedsMargin(64, 64));
+        Assert.IsFalse(OcrScale.NeedsMargin(0, 24));
+        CollectionAssert.AreEqual(new[] { 3.0, 4, 5, 6 }, OcrScale.Retries(80, 50, 10000).ToList());
+        CollectionAssert.AreEqual(new[] { 3.0, 4 }, OcrScale.Retries(2000, 50, 9000).ToList());
+        Assert.AreEqual(0, OcrScale.Retries(1200, 800, 10000).Count);
+    }
+
+    [TestMethod]
     public void ScalesSmallTextTowardsIdealHeight()
     {
         Assert.AreEqual(2.5, OcrScale.Factor(16, 600, 200, 10000), 1e-9);

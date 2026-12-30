@@ -148,6 +148,8 @@ internal static partial class HotKeyBlocker
         }
 
         ShellRuntime.Instance?.HotKeys.Apply(RuleNow());
+        // 占着我们快捷键的程序可能刚改了键、刚退出（REVIEW R351）
+        ShellRuntime.Instance?.HotKeys.RetryOccupied();
     }
 
     private static HotKeyBlockRule? RuleNow()

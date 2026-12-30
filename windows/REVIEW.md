@@ -25,6 +25,25 @@
 |---|---|---|---|
 | fix | 截图 / Screenshot | 处理了拷贝过截图后再次截图时程序可能突然退出的问题 | Addressed a crash that could close the app when taking another screenshot after copying one |
 
+## R350 R351 小选区识不出字、快捷键一直「被占用」（2026-12-30，用户报的，还没发布）
+
+用户：「截图框选过小，框选后点击翻译会提示没有识别到文字」「把微信的取消了，但是还是显示被占用」。手测 4241–4245。
+
+- **R350 小选区**：Windows 识字对小图很挑，字贴着边时常常一个字都不回。短边不到 64 像素的图先补 16 像素背景色（取最外一圈里最多的颜色），还是空的、且图不超过 12 万像素，再按 3、4、5、6 倍各认一遍，认出来就停（Core `OcrScale.Pad` / `Retries`，`OcrService.RecognizeAsync`）。所有识字入口一起受益；框换回原图坐标，不伸到图外。
+  - 量过：330 张画出来的单个词（11 个词、12–28 像素、边距 0–6、深浅两色），认出来的 224 → 298，全对的 175 → 250，框没有不对的；整句的单行贴着边时错字 750 → 113（共 1740 字），有边距的和原来差不多（397 → 386）。
+  - **还是有认不出的**：约一成（单个「的」、个别两个字的词），是引擎本身的毛病，换识字引擎（PLAN-v59）才能根治。小图里真的没字时多认四遍，这台 0.3 秒。
+- **R351 被占用**：注册失败以后只有改设置、截图结束、重启才会再试，那个程序放开了也不知道。现在前台一换就把被占着的（错误 1409）再试一次，设置窗开着时每两秒也试；注册上了那一行的「被占用」当场去掉（`HotKeyManager.RetryOccupied`、`SettingsWindow.FollowOccupied`）。
+  - 测试档默认不试（和正式版一起跑时，正式版截图放开热键的那一下会被它抢走），要测设 `KITTY_HOTKEY_RETRY=1`。
+- **怎么验的**：单测 1894 条全过；Debug x64、Release AOT x64 零警告；热键用真窗口测过：别的进程占着 Ctrl+Alt+Shift+F20 → 行下面写「被占用」，放开后没了、键归我们；设置窗关着、只换前台也接上。
+- **没测**：真的微信；真屏幕上框选翻译；ARM64 没编。
+
+**更新日志（下一版写进 `changelog.json`）**
+
+| type | scope / scopeEn | text | textEn |
+|---|---|---|---|
+| fix | 截图 / Screenshot | 只框住一两个词时也能识字、翻译，不再常常提示「没有识别到文字」 | Selecting just a word or two now works for text recognition and translation, instead of often saying no text was found |
+| fix | 快捷键 / Shortcuts | 别的程序放开快捷键后自动接上，「被占用」不再一直挂着、不用重启 | Shortcuts are picked up automatically once another app frees them; “Already in use” no longer sticks until a restart |
+
 ## 提示一律在屏幕顶部，底部样式删了（2026-12-30，用户定的，还没发布）
 
 用户：「刘海岛默认开启，删除之前的底部通知功能」。顶部从 0.6.0 起就是默认；这次把底部那种连同设置一起删掉。手测 4237–4240。

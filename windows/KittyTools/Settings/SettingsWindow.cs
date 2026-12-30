@@ -5108,6 +5108,11 @@ internal sealed partial class SettingsWindow : Window
         var card = SettingsUi.Card(
             SettingsDefaults.RowTitleShown(action), failure ?? hint ?? note ?? string.Empty, recorder, leading: HotKeyTile(action), problem: failure is not null);
         _hotKeyCards[action] = card;
+        if (failure is not null)
+        {
+            _page.FailedKeys.Add(action);
+        }
+
         // 右键「在主界面显示」（mac HotKeyRow contextMenu，issue #60）：主界面里列的动作才有；读写同 设置 › 通用 › 主界面 那张表（HomeHidden）。
         // 点在录制框上出录制框自己的菜单（恢复默认、清除）
         if (!HomeLayout.Unlisted.Contains(action))

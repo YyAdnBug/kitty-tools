@@ -1,5 +1,6 @@
 // 全局热键。默认键在 SettingsDefaults；注册失败 = 被别的程序占了，
 // Windows 能查出来，设置 › 快捷键里那一行标红，托盘菜单里不写这个键。
+// 被别的程序占着的（1409）前台一换就再试一次，快捷键页开着时每两秒也试（RetryOccupied，REVIEW R351）：那个程序放开了就当场接上，不用重启。
 // 按应用停用（PLAN-v17）：HotKeyBlocker 在前台一变时算出规则交给 Apply，被停的动作注销、键原样到前台那个应用；
 // 规则和上次一样就什么都不做，不一样只动变了的那几个 id（失败原因留着，设置页那几行橙字不闪）。
 // 截图框选、录快捷键这些时候 UnregisterAll 停着全部热键，这期间前台变了只记规则，RegisterAll 时按那时的前台注册。
@@ -25,6 +26,8 @@ internal sealed class HotKeyManager
     private readonly HashSet<string> _blocked = new();
     /// <summary>设成连按两下的动作（键 → 动作 id）。</summary>
     private readonly Dictionary<TapKey, string> _taps = new();
+    /// <summary>被别的程序占着没注册上的（动作 → 热键号和组合），等它放开再试。</summary>
+    private readonly Dictionary<string, (int Id, HotKeyBinding Binding)> _occupied = new();
     private HotKeyBlockRule? _rule;
     private bool _suspended = true;
 
@@ -35,6 +38,9 @@ internal sealed class HotKeyManager
 
     /// <summary>让给放大镜、AltGr 的变了，重新注册过了（快捷键页开着时换那几行下面的话）。</summary>
     public event Action? Reregistered;
+
+    /// <summary>原来被占用的动作注册上了（设置页那几行去掉「被占用」）。</summary>
+    public event Action? Recovered;
 
     public const string CommandPrefix = "cmd:";
 
@@ -162,6 +168,7 @@ internal sealed class HotKeyManager
         _idToAction.Clear();
         _registered.Clear();
         _failures.Clear();
+        _occupied.Clear();
         _blocked.Clear();
         _taps.Clear();
         _suspended = true;
@@ -238,6 +245,54 @@ internal sealed class HotKeyManager
         Log.Info($"hotkey.block-applied rule={(rule is null ? "none" : rule.AllActions ? "all" : rule.Only.Count.ToString())} ms={LastApplyMilliseconds:F2}");
     }
 
+    /// <summary>
+    /// 被占用的再试一次：占着它的程序改了键、退出了，系统不通知，只能自己试（一次 RegisterHotKey 几微秒，只试没注册上的那几个）。
+    /// 停着时（截图、录快捷键）_occupied 是空的。测试档默认不试：开发时和正式版一起跑，正式版截图时放开热键的那一下会被它抢走；
+    /// 要测设 KITTY_HOTKEY_RETRY=1。
+    /// </summary>
+    public void RetryOccupied()
+    {
+        if (_occupied.Count == 0 || (Paths.IsTestProfile && Environment.GetEnvironmentVariable("KITTY_HOTKEY_RETRY") != "1"))
+        {
+            return;
+        }
+
+        var recovered = 0;
+        foreach (var (action, (id, binding)) in _occupied.ToList())
+        {
+            // 名单里的应用在前台时键归它，这会儿不抢；放开以后再试
+            if (action.StartsWith(CommandPrefix, StringComparison.Ordinal) ? _rule?.BlocksCommands == true : _rule?.Blocks(action) == true)
+            {
+                continue;
+            }
+
+            if (PInvoke.RegisterHotKey(HiddenWindow.Hwnd, id, NativeModifiers(binding), binding.VirtualKey))
+            {
+                _occupied.Remove(action);
+                _failures.Remove(action);
+                _idToAction[id] = action;
+                _registered.Add(action);
+                recovered++;
+            }
+        }
+
+        if (recovered > 0)
+        {
+            Log.Info($"hotkeys.recovered count={recovered} failed={_failures.Count}");
+            Recovered?.Invoke();
+        }
+    }
+
+    private static HOT_KEY_MODIFIERS NativeModifiers(HotKeyBinding binding)
+    {
+        var native = HOT_KEY_MODIFIERS.MOD_NOREPEAT;
+        if ((binding.Modifiers & HotKeyModifiers.Control) != 0) native |= HOT_KEY_MODIFIERS.MOD_CONTROL;
+        if ((binding.Modifiers & HotKeyModifiers.Alt) != 0) native |= HOT_KEY_MODIFIERS.MOD_ALT;
+        if ((binding.Modifiers & HotKeyModifiers.Shift) != 0) native |= HOT_KEY_MODIFIERS.MOD_SHIFT;
+        if ((binding.Modifiers & HotKeyModifiers.Win) != 0) native |= HOT_KEY_MODIFIERS.MOD_WIN;
+        return native;
+    }
+
     private void RegisterOne(int id, string action, Settings settings)
     {
         // 功能关掉了：热键不注册（第三版 §2.3）。
@@ -294,13 +349,7 @@ internal sealed class HotKeyManager
             return;
         }
 
-        var nativeModifiers = HOT_KEY_MODIFIERS.MOD_NOREPEAT;
-        if ((binding.Modifiers & HotKeyModifiers.Control) != 0) nativeModifiers |= HOT_KEY_MODIFIERS.MOD_CONTROL;
-        if ((binding.Modifiers & HotKeyModifiers.Alt) != 0) nativeModifiers |= HOT_KEY_MODIFIERS.MOD_ALT;
-        if ((binding.Modifiers & HotKeyModifiers.Shift) != 0) nativeModifiers |= HOT_KEY_MODIFIERS.MOD_SHIFT;
-        if ((binding.Modifiers & HotKeyModifiers.Win) != 0) nativeModifiers |= HOT_KEY_MODIFIERS.MOD_WIN;
-
-        if (PInvoke.RegisterHotKey(HiddenWindow.Hwnd, id, nativeModifiers, binding.VirtualKey))
+        if (PInvoke.RegisterHotKey(HiddenWindow.Hwnd, id, NativeModifiers(binding), binding.VirtualKey))
         {
             _idToAction[id] = action;
             _registered.Add(action);
@@ -310,6 +359,11 @@ internal sealed class HotKeyManager
         {
             var error = Marshal.GetLastWin32Error();
             _failures[action] = error == 1409 ? T("被占用") : T("注册失败（{0}）", error);
+            if (error == 1409)
+            {
+                _occupied[action] = (id, binding);
+            }
+
             // 日志可记 error：Win32 的错误码
             Log.Warn($"hotkey.failed {LogName(action)} {error}");
         }

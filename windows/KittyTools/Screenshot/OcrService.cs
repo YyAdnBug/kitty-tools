@@ -1,4 +1,4 @@
-// 识字：Windows.Media.Ocr。超过 MaxImageDimension 先等比缩小；字太小时放大再认一遍（OcrScale，同 Text Grab）；中日韩文字之间的空格去掉；
+// 识字：Windows.Media.Ocr。超过 MaxImageDimension 先等比缩小；字太小时放大再认一遍、框得太小时补一圈背景（OcrScale，同 Text Grab）；中日韩文字之间的空格去掉；
 // 按行框切段、段内接行交给 Core 的 OcrText（和 mac 的 OCR.paragraphs / joiningLines 同一套规则）。
 // 引擎按「设置里的第一 / 第二语言」挑：用户语言的识字引擎里只有英文时，中文是识别不出来的，
 // 要按没装组件处理，而不是随便拿一个引擎硬认（第二版 §2 P3）。
@@ -60,11 +60,40 @@ internal static class OcrService
         var engine = PickEngine() ?? throw new InvalidOperationException(T("没装可用的识字组件"));
         var maximum = (int)OcrEngine.MaxImageDimension;
         var (pixels, scaledWidth, scaledHeight) = Fit(bgra, width, height, maximum);
+        // 框得很小：先补一圈背景（OcrScale.Pad），框最后挪回来
+        var margin = OcrScale.NeedsMargin(scaledWidth, scaledHeight) ? OcrScale.Margin : 0;
+        if (margin > 0 && Math.Max(scaledWidth, scaledHeight) + margin * 2 <= maximum)
+        {
+            pixels = OcrScale.Pad(pixels, scaledWidth, scaledHeight, margin);
+            scaledWidth += margin * 2;
+            scaledHeight += margin * 2;
+        }
+        else
+        {
+            margin = 0;
+        }
+
         var result = await RecognizeOnceAsync(engine, pixels, scaledWidth, scaledHeight);
         // 小字放大再认一遍（OcrScale）；放大后什么都没认出来就用第一遍的。框按放大倍数换回来。
         var scale = 1.0;
         var factor = OcrScale.Factor(AverageWordHeight(result), scaledWidth, scaledHeight, maximum);
         if (factor > 1)
+        {
+            await EnlargeAsync(factor);
+        }
+
+        // 小图还是一个字都没有：换几个倍数再认（OcrScale.Retries）
+        foreach (var next in OcrScale.Retries(scaledWidth, scaledHeight, maximum))
+        {
+            if (result.Lines.Count > 0)
+            {
+                break;
+            }
+
+            await EnlargeAsync(next);
+        }
+
+        async Task EnlargeAsync(double factor)
         {
             var largerWidth = (int)Math.Round(scaledWidth * factor);
             var largerHeight = (int)Math.Round(scaledHeight * factor);
@@ -82,6 +111,14 @@ internal static class OcrService
         var centerX = scaledWidth * scale / 2;
         var centerY = scaledHeight * scale / 2;
         RectD Straight(RectD box) => OcrScale.Unrotate(box, angle, centerX, centerY);
+        // 换回原图的坐标：除掉放大、减掉补的边；补过边的不许伸到图外
+        RectD Back(RectD box)
+        {
+            double X(double x) => margin == 0 ? x / scale : Math.Clamp(x / scale - margin, 0, width);
+            double Y(double y) => margin == 0 ? y / scale : Math.Clamp(y / scale - margin, 0, height);
+            return RectD.FromLtrb(X(box.X), Y(box.Y), X(box.Right), Y(box.Bottom));
+        }
+
         var lines = new List<CoreOcrLine>();
         foreach (var line in result.Lines)
         {
@@ -99,10 +136,9 @@ internal static class OcrService
             // 各个词的框（截图翻译认行内代码块、判断被长词挤断的行；PLAN-v16 S1b）
             var words = line.Words
                 .Select(word => Straight(new RectD(word.BoundingRect.X, word.BoundingRect.Y, word.BoundingRect.Width, word.BoundingRect.Height)))
-                .Zip(line.Words, (box, word) => new KittyTools.Core.OcrWord(word.Text, RectD.FromLtrb(
-                    box.X / scale, box.Y / scale, box.Right / scale, box.Bottom / scale)))
+                .Zip(line.Words, (box, word) => new KittyTools.Core.OcrWord(word.Text, Back(box)))
                 .ToList();
-            lines.Add(new CoreOcrLine(text, RectD.FromLtrb(box.X / scale, box.Y / scale, box.Right / scale, box.Bottom / scale), words));
+            lines.Add(new CoreOcrLine(text, Back(box), words));
         }
 
         return (OcrText.Text(lines, joined, separator), lines);

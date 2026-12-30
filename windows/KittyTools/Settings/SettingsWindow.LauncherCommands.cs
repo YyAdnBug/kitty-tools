@@ -509,6 +509,7 @@ internal sealed partial class SettingsWindow
         _commandProblems[action] = problem;
         if (ShellRuntime.Instance?.HotKeys.FailureFor(action) is { } failure)
         {
+            _page.FailedKeys.Add(action);
             problem.Text = failure;
             problem.Visibility = Visibility.Visible;
         }

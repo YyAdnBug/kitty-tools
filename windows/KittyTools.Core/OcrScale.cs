@@ -1,7 +1,10 @@
 // 识字前放大（纯函数，配单测；2026-10-29 用户反馈「截图翻译识别的文字不准，mac 很准」）：
 // Windows.Media.Ocr 对小字认得差，100% 缩放的屏幕上正文只有 12–16 像素高（mac 的 Retina 截出来是两倍像素）。
 // 做法同 Text Grab：先认一遍、量平均字高，不到理想的 40 像素就按比例放大再认一遍；一个字都没认出来时放大两倍再试。
+// 框得很小的图（一个词、一个按钮）字贴着边，引擎常常一个字都认不出：四周补一圈背景色，还是空的就换几个倍数再认（2026-12-30 用户反馈，REVIEW R350）。
 // 只放大不缩小；倍数封顶 4，放大后不超过引擎的最大边长、也不超过 1600 万像素（BGRA 64 MB）。放大用双线性。
+using System.Runtime.InteropServices;
+
 namespace KittyTools.Core;
 
 public static class OcrScale
@@ -25,6 +28,71 @@ public static class OcrScale
         factor = Math.Min(factor, (double)maxDimension / Math.Max(width, height));
         factor = Math.Min(factor, Math.Sqrt((double)MaxPixels / ((long)width * height)));
         return factor < 1.25 ? 1 : factor;
+    }
+
+    /// <summary>补在四周的背景（像素）。</summary>
+    public const int Margin = 16;
+
+    /// <summary>短边不到这么多像素的图才补背景。</summary>
+    public const int NarrowSide = 64;
+
+    /// <summary>不超过这么多像素的图，什么都没认出来时才换倍数重试（6 倍后约 430 万像素，每遍几十毫秒）。</summary>
+    public const int SmallPixels = 120_000;
+
+    /// <summary>
+    /// 换着试的倍数，认出来就停。引擎对字高很挑、没有规律：330 张小图（12–28 像素的单个词、边距 0–6）原来认出 224 张，
+    /// 补背景 250 张，再换这几个倍数 298 张；其中全对的从 175 张到 250 张。
+    /// </summary>
+    private static readonly double[] RetryFactors = { 3, 4, 5, 6 };
+
+    /// <summary>要不要先补一圈背景。</summary>
+    public static bool NeedsMargin(int width, int height) => width > 0 && height > 0 && Math.Min(width, height) < NarrowSide;
+
+    /// <summary>什么都没认出来时再试的倍数；图不小（真的没字的可能大）、放大后超过引擎边长的不试。</summary>
+    public static IReadOnlyList<double> Retries(int width, int height, int maxDimension)
+        => width <= 0 || height <= 0 || (long)width * height > SmallPixels
+            ? Array.Empty<double>()
+            : RetryFactors.Where(factor => Math.Max(width, height) * factor <= maxDimension).ToList();
+
+    /// <summary>BGRA 四周补 margin 像素，颜色取最外一圈里最多的那种（多半就是背景）。</summary>
+    public static byte[] Pad(byte[] bgra, int width, int height, int margin)
+    {
+        var source = MemoryMarshal.Cast<byte, int>(bgra.AsSpan(0, width * height * 4));
+        var counts = new Dictionary<int, int>();
+        var background = source[0];
+        var most = 0;
+        void Count(int color)
+        {
+            var count = counts[color] = counts.GetValueOrDefault(color) + 1;
+            if (count > most)
+            {
+                most = count;
+                background = color;
+            }
+        }
+
+        for (var x = 0; x < width; x++)
+        {
+            Count(source[x]);
+            Count(source[(height - 1) * width + x]);
+        }
+
+        for (var y = 0; y < height; y++)
+        {
+            Count(source[y * width]);
+            Count(source[y * width + width - 1]);
+        }
+
+        var targetWidth = width + margin * 2;
+        var result = new byte[targetWidth * (height + margin * 2) * 4];
+        var target = MemoryMarshal.Cast<byte, int>(result.AsSpan());
+        target.Fill(background);
+        for (var y = 0; y < height; y++)
+        {
+            source.Slice(y * width, width).CopyTo(target[((y + margin) * targetWidth + margin)..]);
+        }
+
+        return result;
     }
 
     /// <summary>BGRA 双线性缩放（像素中心对齐）。</summary>
