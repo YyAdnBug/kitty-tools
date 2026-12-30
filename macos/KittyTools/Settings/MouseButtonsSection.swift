@@ -72,6 +72,7 @@ struct MouseButtonsSection: View {
           Text(verbatim: warning)
             .foregroundStyle(Color(nsColor: .systemOrange))
             .fixedSize(horizontal: false, vertical: true)
+          PathButtons(text: warning)
           if (fixedStatus ?? mouse?.status) == .needsPermission {
             Button("去授权") { Permissions.grant(.accessibility) }
               .buttonStyle(.plain)

@@ -35,7 +35,7 @@ struct WindowSwitcherPage: View {
         // 主样式用整行大卡（「设置的演示」D3）
         ThumbnailRow(
           title: "样式",
-          caption: look == .thumbnails ? "每扇窗口一张缩略图" : "不截图，不用屏幕录制授权",
+          caption: Self.lookCaption(look),
           layout: .largeCards, options: SwitcherOptions.Look.allCases,
           name: { String(localized: $0.title) }, selection: $look
         ) { SwitcherLookCard(look: $0) }
@@ -55,7 +55,7 @@ struct WindowSwitcherPage: View {
         ) { SwitcherSizeThumbnail(size: $0) }
         .settingsAnchor(.dockPreviewSwitcherSize)
         ThumbnailRow(
-          title: "显示在", caption: Self.screenCaption(screen),
+          title: "显示在",
           options: SwitcherOptions.Screen.allCases, name: Self.screenName, selection: $screen
         ) { SwitcherScreenThumbnail(screen: $0) }
         .settingsAnchor(.dockPreviewSwitcherScreen)
@@ -66,7 +66,7 @@ struct WindowSwitcherPage: View {
         .settingsAnchor(.dockPreviewSwitcherPreview)
         ThumbnailRow(
           title: "松开修饰键后",
-          caption: release == .stay ? "按 ↩ 或点一张才切过去" : "切到选中的窗口",
+          caption: Self.releaseCaption(release),
           options: SwitcherOptions.Release.allCases,
           name: { $0 == .focus ? String(localized: "切过去") : String(localized: "保持开着") },
           selection: $release
@@ -90,7 +90,7 @@ struct WindowSwitcherPage: View {
         }
         .settingsAnchor(.dockPreviewSwitcherScreens)
         ThumbnailRow(
-          title: "最小化和隐藏的", caption: Self.tuckedCaption(tucked),
+          title: "最小化和隐藏的",
           options: SwitcherOptions.Tucked.allCases, name: Self.tuckedName, selection: $tucked
         ) { SwitcherTuckedThumbnail(tucked: $0) }
         .settingsAnchor(.dockPreviewSwitcherTucked)
@@ -154,13 +154,19 @@ struct WindowSwitcherPage: View {
     }
   }
 
-  static func sizeCaption(_ size: SwitcherOptions.Size) -> LocalizedStringResource {
-    switch size {
-    case .auto: "窗口多时自动变小"
-    case .small: "一排放得下更多"
-    case .medium: "缩略图看得清，也不占地方"
-    case .large: "缩略图最大"
-    }
+  static func sizeCaption(_ size: SwitcherOptions.Size) -> LocalizedStringResource? {
+    if size == .auto { return "窗口多时自动变小" }
+    return nil
+  }
+
+  static func releaseCaption(_ release: SwitcherOptions.Release) -> LocalizedStringResource? {
+    if release == .stay { return "按 ↩ 或点一张才切过去" }
+    return nil
+  }
+
+  static func lookCaption(_ look: SwitcherOptions.Look) -> LocalizedStringResource? {
+    if look == .thumbnails { return nil }
+    return "不截图，不用屏幕录制授权"
   }
 
   static func screenName(_ screen: SwitcherOptions.Screen) -> String {
@@ -171,27 +177,11 @@ struct WindowSwitcherPage: View {
     }
   }
 
-  static func screenCaption(_ screen: SwitcherOptions.Screen) -> LocalizedStringResource {
-    switch screen {
-    case .mouse: "鼠标所在的屏幕"
-    case .front: "前台窗口所在的屏幕"
-    case .main: "有菜单栏的那块屏幕"
-    }
-  }
-
   static func tuckedName(_ tucked: SwitcherOptions.Tucked) -> String {
     switch tucked {
     case .show: String(localized: "列出来")
     case .last: String(localized: "排在最后")
     case .hide: String(localized: "不列")
-    }
-  }
-
-  static func tuckedCaption(_ tucked: SwitcherOptions.Tucked) -> LocalizedStringResource {
-    switch tucked {
-    case .show: "和别的窗口一样按顺序列"
-    case .last: "淡一点，排在最后面"
-    case .hide: "切换器里看不到它们"
     }
   }
 

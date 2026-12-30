@@ -1313,9 +1313,9 @@ enum Prefs {
 
     var title: String {
       switch self {
-      case .left: String(localized: "停在菜单栏左半边")
-      case .right: String(localized: "停在菜单栏右半边")
-      case .whole: String(localized: "停在菜单栏任意处")
+      case .left: String(localized: "左半边")
+      case .right: String(localized: "右半边")
+      case .whole: String(localized: "任意处")
       case .off: String(localized: "不用悬停")
       }
     }

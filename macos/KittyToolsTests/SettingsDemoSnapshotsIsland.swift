@@ -62,7 +62,7 @@ extension SnapshotProbeTests {
         }
         ForEach(Island.MediaColor.allCases, id: \.self) { color in
           ThumbnailRow(
-            title: "跳动条和进度条的颜色", caption: IslandCaption.mediaColor(color),
+            title: "跳动条和进度条的颜色",
             options: Island.MediaColor.allCases, name: { $0.rawValue },
             selection: .constant(color)
           ) { MediaColorThumbnail(color: $0) }

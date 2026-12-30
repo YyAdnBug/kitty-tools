@@ -180,3 +180,31 @@ struct MenuBarSpacingThumbnail: View {
     }
   }
 }
+
+/// 点小箭头：有刘海时用面板（放大的菜单栏中间一块刘海）/ 一律打开面板 / 在菜单栏上露出来（小箭头右边多出几个）
+struct MenuBarClickThumbnail: View {
+  let click: MenuBarSections.Click
+
+  var body: some View {
+    ThumbnailDesk {
+      TidyBand {
+        if click == .bar { ForEach(0..<3, id: \.self) { _ in TidyThumb.star } }
+        TidyThumb.chevron
+        TidyThumb.icon()
+        TidyThumb.clock
+      }
+      if click == .auto {
+        UnevenRoundedRectangle(
+          bottomLeadingRadius: 2.5, bottomTrailingRadius: 2.5, style: .continuous
+        )
+        .fill(.black).frame(width: 18, height: 11).offset(x: 14, y: 0)
+      }
+      if click != .bar {
+        HStack(spacing: 3) { ForEach(0..<3, id: \.self) { _ in TidyThumb.star } }
+          .padding(4)
+          .background(ThumbnailBlock(radius: 2.5))
+          .offset(x: 28, y: TidyThumb.band + 3)
+      }
+    }
+  }
+}

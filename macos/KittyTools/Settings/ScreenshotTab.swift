@@ -149,21 +149,16 @@ struct ScreenshotTab: View {
           }
           // 怎么叫出晾衣绳（2026-12-14 拍板 D1：用户嫌整条菜单栏都是触发器；12-17 正中换成刘海左边 / 右边）：只在选了晾衣绳时露出来，搜到时落到上一行
           if placement == Prefs.ShotPlacement.clothesline.rawValue {
-            SettingRow(
-              title: "叫出晾衣绳", subtitle: Self.revealSubtitle(reveal),
+            ThumbnailRow(
+              title: "叫出晾衣绳",
               info:
-                "指针在那一段上停住一会儿，绳子就从菜单栏后面滑下来；停多久在「高级…」里改。在菜单栏里点了菜单或图标、菜单开着时不出来，刘海和两边的活动归刘海岛。也能在快捷键页设一个快捷键，或者从主界面叫出来。"
-            ) {
-              // 认不得的（0.11.0 的「正中」）按默认的左半边显示，不让选单空着
-              Picker(
-                "叫出晾衣绳",
-                selection: Binding(
-                  get: { Prefs.ClotheslineReveal(rawValue: reveal) ?? .left },
-                  set: { reveal = $0.rawValue })
-              ) {
-                ForEach(Prefs.ClotheslineReveal.allCases, id: \.self) { Text($0.title).tag($0) }
-              }
-            }
+                "指针在那一段上停住一会儿，绳子就从菜单栏后面滑下来；停多久在「高级…」里改。在菜单栏里点了菜单或图标、菜单开着时不出来，刘海和两边的活动归刘海岛。也能在快捷键页设一个快捷键，或者从主界面叫出来。",
+              // 认不得的（0.11.0 的「正中」）按默认的左半边显示，不让它一个都不选中
+              options: Prefs.ClotheslineReveal.allCases, name: \.title,
+              selection: Binding(
+                get: { Prefs.ClotheslineReveal(rawValue: reveal) ?? .left },
+                set: { reveal = $0.rawValue })
+            ) { ClotheslineRevealThumbnail(reveal: $0) }
             .settingsAnchor(.screenshotClotheslineReveal)
           }
         }
@@ -189,7 +184,7 @@ struct ScreenshotTab: View {
         // 两种结果做成两项的选单（mac-native §1「让已有的功能找得到」②）；工具栏识字按钮旁的 ▾ 是同一个偏好（2026-12-16）
         // 两张缩略图（「设置的演示」第 4 批）：整段都选上 / 只选中一句
         ThumbnailRow(
-          title: "识字", caption: Self.picksTextCaption(picksText),
+          title: "识字",
           info:
             "拷贝全部文字：认出来就整段拷走，有二维码时拷它的内容。在图上选字：把认出的字标在截图上，拖动挑要的几句，⌘C 或 ↩ 拷贝；没选就拷全部。识字按钮右边的 ▾ 里也能切换。",
           options: [false, true],
@@ -296,23 +291,21 @@ struct ScreenshotTab: View {
         .settingsAnchor(.screenshotLoupe)
         ThumbnailRow(
           title: "工具栏位置",
-          caption: toolbarAlign == "center" ? "在选区正下方" : "贴着选区右边，松手处就是 ✓",
+          caption: Self.toolbarCaption(toolbarAlign),
           info: "放不下时在上方。靠右时从左上往右下拖完，✓ 就在鼠标旁边；录屏的录制条也这样摆。",
           options: ["right", "center"],
           name: { $0 == "center" ? String(localized: "居中") : String(localized: "靠右") },
           selection: $toolbarAlign
         ) { ToolbarAlignThumbnail(align: $0) }
         .settingsAnchor(.screenshotToolbar)
-        SettingRow(
-          title: "悬停时识别", subtitle: "停在侧栏、按钮上就框出那一块",
+        ThumbnailRow(
+          title: "悬停时识别",
           info:
-            "单击截下；滚轮往上换大一块、往下换小一块，Tab 只认整扇窗口；游戏这类自己画界面的认不出来。选「连网页里的也认」时，第一次停到浏览器或用网页技术做的 App 上会请它打开辅助功能（只有位置和名字的那一档），一直开到它退出，可能让它稍慢一点。",
-          isNew: WhatsNew.marks(section: "悬停时识别", of: .screenshot, in: navigation.fresh)
-        ) {
-          Picker("悬停时识别", selection: elementDetection) {
-            ForEach(ElementDetection.allCases, id: \.self) { Text(plain: $0.title).tag($0) }
-          }
-        }
+            "单击截下；滚轮往上换大一块、往下换小一块，Tab 只认整扇窗口；游戏这类自己画界面的认不出来。选「网页里的也认」时，第一次停到浏览器或用网页技术做的 App 上会请它打开辅助功能（只有位置和名字的那一档），一直开到它退出，可能让它稍慢一点。",
+          isNew: WhatsNew.marks(section: "悬停时识别", of: .screenshot, in: navigation.fresh),
+          options: ElementDetection.allCases, name: { String(localized: $0.title) },
+          selection: elementDetection
+        ) { ElementDetectionThumbnail(detection: $0) }
         // 拨过这一行，「新」就算看过了（0.10.0 的「也认网页里的元素」并进了这一行）
         .onChange(of: ElementDetection(finds: findsElements, web: findsWebElements)) {
           WhatsNew.touch(section: "悬停时识别", of: .screenshot)
@@ -324,24 +317,24 @@ struct ScreenshotTab: View {
             symbol: "hand.raised.fill", color: Style.Family.command, granted: trusted
           ) { Permissions.grant(.accessibility) }
         }
-        SettingRow(
-          title: "框选时保持屏幕原色", subtitle: "不压暗、不染色，取色时打开",
+        ThumbnailRow(
+          title: "框选时保持屏幕原色", caption: "取色时用原色",
           info: "悬停的窗口只描边、不染色，放大镜正中的像素也不染色。",
-          isNew: WhatsNew.marks(section: "框选时保持屏幕原色", of: .screenshot, in: navigation.fresh)
-        ) {
-          Toggle("框选时保持屏幕原色", isOn: $keepsColors)
-            .toggleStyle(.accentSwitch)
-        }
+          isNew: WhatsNew.marks(section: "框选时保持屏幕原色", of: .screenshot, in: navigation.fresh),
+          options: [false, true],
+          name: { $0 ? String(localized: "保持原色") : String(localized: "压暗屏幕") },
+          selection: $keepsColors
+        ) { KeepsColorsThumbnail(keeps: $0) }
         // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
         .onChange(of: keepsColors) { WhatsNew.touch(section: "框选时保持屏幕原色", of: .screenshot) }
         .settingsAnchor(.screenshotKeepsColors)
-        SettingRow(
-          title: "只冻结鼠标所在的屏幕", subtitle: "其他屏幕照常显示，视频不停",
-          info: "接了几块屏时有用：按快捷键时鼠标在哪块屏，就只在那块屏上框选；截取上次区域时是上次区域所在的那块。还没框选时点一下其他屏幕就收起。"
-        ) {
-          Toggle("只冻结鼠标所在的屏幕", isOn: $freezesPointerScreen)
-            .toggleStyle(.accentSwitch)
-        }
+        ThumbnailRow(
+          title: "只冻结鼠标所在的屏幕",
+          info: "接了几块屏时有用：按快捷键时鼠标在哪块屏，就只在那块屏上框选；截取上次区域时是上次区域所在的那块。还没框选时点一下其他屏幕就收起。",
+          options: [false, true],
+          name: { $0 ? String(localized: "鼠标所在") : String(localized: "所有屏幕") },
+          selection: $freezesPointerScreen
+        ) { FrozenScreensThumbnail(onlyPointer: $0) }
         .settingsAnchor(.screenshotPointerScreen)
         SettingRow(
           title: "框选时显示操作提示",
@@ -416,34 +409,18 @@ struct ScreenshotTab: View {
     return "框选的框和截出来的图都是这个圆角"
   }
 
-  /// 「识字」那一行随选项换的那句（同 placementSubtitle 别写成三元式）
-  static func picksTextCaption(_ picks: Bool) -> LocalizedStringResource {
-    if picks { return "工具栏的「识字」在图上挑着拷" }
-    return "工具栏的「识字」认出来整段拷走"
-  }
-
   /// 「窗口截图带阴影」随选项换的那句
-  static func shadowCaption(_ shadow: Bool) -> LocalizedStringResource {
-    if shadow { return "带透明边和阴影，四角照窗口自己的" }
+  static func shadowCaption(_ shadow: Bool) -> LocalizedStringResource? {
+    if shadow { return nil }
     return "照「截图圆角」直接裁下，没有阴影"
   }
 
   /// 「截完图放哪」的副标题：跟着选的那一项（别写成三元式：抽字会漏）
-  static func placementSubtitle(_ placement: String) -> LocalizedStringResource {
+  static func placementSubtitle(_ placement: String) -> LocalizedStringResource? {
     switch Prefs.ShotPlacement(rawValue: placement) ?? .corner {
-    case .corner: return "角落留一张缩略图"
+    case .corner: return nil
     case .clothesline: return "挂到屏幕顶上的绳子上，最多 8 张"
     case .none: return "只在右下角闪一下，照样进历史"
-    }
-  }
-
-  /// 「叫出晾衣绳」的副标题：跟着选的那一项（同 placementSubtitle）
-  static func revealSubtitle(_ reveal: String) -> LocalizedStringResource {
-    switch Prefs.ClotheslineReveal(rawValue: reveal) ?? .left {
-    case .left: return "刘海左边那一整段，没有刘海的屏是左半边"
-    case .right: return "刘海右边那一整段，菜单栏图标多在这边，容易误触"
-    case .whole: return "菜单栏上哪儿都行，刘海除外"
-    case .off: return "只用快捷键或主界面叫出来"
     }
   }
 
@@ -710,9 +687,9 @@ struct ScreenshotTab: View {
 
     var title: LocalizedStringResource {
       switch self {
-      case .off: "关"
+      case .off: "整扇窗口"
       case .windows: "窗口里的元素"
-      case .web: "连网页里的也认"
+      case .web: "网页里的也认"
       }
     }
 
@@ -910,11 +887,14 @@ private struct JoinLinesPreview: View {
 
 /// 放大镜那一行随选项换的那句（2026-12-09 设置焕新 A5）
 extension ScreenshotTab {
-  static func loupeCaption(_ loupe: Prefs.Loupe) -> LocalizedStringResource {
-    switch loupe {
-    case .full: return "按 C 拷贝放大镜下的色值"
-    case .loupe: return "只放大，不显示色值"
-    case .off: return "框选时只有十字"
-    }
+  static func loupeCaption(_ loupe: Prefs.Loupe) -> LocalizedStringResource? {
+    if loupe == .full { return "按 C 拷贝放大镜下的色值" }
+    return nil
+  }
+
+  /// 「工具栏位置」：靠右时说为什么（居中的图上看得出来）
+  static func toolbarCaption(_ align: String) -> LocalizedStringResource? {
+    if align == "center" { return nil }
+    return "松手处就是 ✓"
   }
 }

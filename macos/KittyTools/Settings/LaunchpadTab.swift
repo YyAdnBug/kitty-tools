@@ -268,10 +268,17 @@ struct LaunchpadTab: View {
     .settingsScrollTarget()
   }
 
-  /// 触发角（第一组里）：选一个屏幕角；那个角也设了系统的触发角时下面一行橙字
+  /// 触发角（第一组里）：在画出来的屏幕上点一个角，再点一下关掉；那个角也设了系统的触发角时下面一行橙字
   @ViewBuilder private var cornerRows: some View {
-    Picker(selection: $corner) {
-      ForEach(LaunchpadCornerOption.allCases) { Text($0.title).tag($0.rawValue) }
+    LabeledContent {
+      HStack(spacing: 10) {
+        Text((LaunchpadCornerOption(rawValue: corner) ?? .off).title).foregroundStyle(.secondary)
+        CornerMap(
+          title: "屏幕角", selected: FingerGesture.Corner(rawValue: corner), clears: true
+        ) {
+          corner = corner == $0.rawValue ? LaunchpadCornerOption.off.rawValue : $0.rawValue
+        }
+      }
     } label: {
       Text("屏幕角")
       Text("鼠标推到角上停一下打开")
@@ -282,10 +289,12 @@ struct LaunchpadTab: View {
       option != .off, LaunchpadCorner.systemCornerIsOn(option)
     {
       LabeledContent {
-        Text("已被系统占用").foregroundStyle(.orange)
+        Button("打开系统设置") {
+          SettingsPaths.open(.system("com.apple.Desktop-Settings.extension"), in: nil)
+        }
       } label: {
-        Text("这个角也设了系统的触发角")
-        Text("启动台不在这个角响应（免得两个一起出来）；要用，去 系统设置 › 桌面与程序坞 › 触发角 把那个角关掉")
+        Text("这个角被系统的触发角占着").foregroundStyle(.orange)
+        Text("在页底的「触发角…」里把它关掉，启动台才会响应")
       }
     }
   }

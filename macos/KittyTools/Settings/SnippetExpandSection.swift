@@ -114,11 +114,14 @@ struct SnippetExpandSection: View {
           secure: secure, duplicated: !duplicates.isEmpty,
           failed: isTrusted && expander?.status == .failed)
       {
-        Text(verbatim: warning)
-          .font(.caption)
-          .foregroundStyle(Color(nsColor: .systemOrange))
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.horizontal, 10)
+        VStack(alignment: .leading, spacing: 4) {
+          Text(verbatim: warning)
+            .foregroundStyle(Color(nsColor: .systemOrange))
+          PathButtons(text: warning)
+        }
+        .font(.caption)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
       }
     }
     .onAppear { refresh() }

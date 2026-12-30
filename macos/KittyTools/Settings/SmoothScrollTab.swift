@@ -188,11 +188,14 @@ struct SmoothScrollTab: View {
       if let warning = Self.warning(
         failed: authorized == nil && smoothScroll.status == .failed, others: others ?? running)
       {
-        Text(verbatim: warning)
-          .font(.caption)
-          .foregroundStyle(Color(nsColor: .systemOrange))
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.horizontal, 10)
+        VStack(alignment: .leading, spacing: 4) {
+          Text(verbatim: warning)
+            .foregroundStyle(Color(nsColor: .systemOrange))
+          PathButtons(text: warning)
+        }
+        .font(.caption)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
       }
     }
   }
@@ -275,14 +278,9 @@ struct SmoothScrollTab: View {
 
   private var edgesSection: some View {
     Section {
-      ForEach(FingerGesture.Edge.allCases, id: \.self) { edge in
-        Picker(selection: edgeBinding(edge)) {
-          ForEach(SmoothScroll.wheelEffects, id: \.self) { Text(plain: $0.title).tag($0) }
-        } label: {
-          Text(plain: edge.title)
-        }
-        .accessibilityHint(Text(Self.edgeHint(edge)))
-      }
+      EdgeMap(
+        surface: .screen, effects: SmoothScroll.wheelEffects, selection: edgeBinding,
+        hint: Self.edgeHint)
     } header: {
       InfoHeader(
         "屏幕边上的滚轮",
