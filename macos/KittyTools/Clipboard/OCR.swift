@@ -428,14 +428,14 @@ nonisolated enum OCR {
   /// 进程内识别的记账（识别在后台线程上跑，所以用锁）：正在识几个、识过之后模型是不是还留着
   private static let inProcess = Mutex((running: 0, loaded: false))
 
-  private static func enter() {
+  static func enter() {
     inProcess.withLock {
       $0.running += 1
       $0.loaded = true
     }
   }
 
-  private static func leave() {
+  static func leave() {
     inProcess.withLock { $0.running -= 1 }
   }
 

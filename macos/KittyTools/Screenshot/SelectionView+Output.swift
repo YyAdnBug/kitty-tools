@@ -9,7 +9,7 @@ extension SelectionView {
   /// inPlace：翻译照设置就地翻；false 是这一次改走翻译浮窗（translateInPanelOnce）
   func output(
     _ action: RegionSelector.Action, picking: Bool = true, inPlace: Bool = true,
-    pasteInto: String? = nil
+    pasteInto: String? = nil, proofreads: Bool = false
   ) {
     // 截图翻译选了「盖回原图」（设置 › 翻译，或翻译旁的 ▾；点的这一刻才看，有 translateHandler）时留在截图页里翻：
     // 选区上扫光、翻完把译文贴回选区，不像其它出图键那样收起遮罩；「在浮窗里看」时照旧交出去、走翻译浮窗
@@ -51,7 +51,7 @@ extension SelectionView {
         .init(
           image: result, frame: selection.offsetBy(dx: window.frame.minX, dy: window.frame.minY),
           action: action, original: original, annotations: moved,
-          window: windowShot(for: action), pasteInto: pasteInto)))
+          window: windowShot(for: action), pasteInto: pasteInto, proofreads: proofreads)))
   }
 
   /// 这次出图要不要换成单独截的那扇窗口（N1）：设置开着、单击选中的整扇窗口、选区没再动过、没贴着就地翻译的译文

@@ -185,6 +185,7 @@ extension AppDelegate {
       await output(
         .saveAs, capture.image, scale: capture.scale, frame: capture.frame,
         window: capture.isWindow, record: record)
+    case .recognize where capture.proofreads: await proofread(capture.image)
     case .recognize: await copyRecognizedText(in: capture.image)
     // 截图翻译选的是「在浮窗里看」时：工具栏的翻译交出来，走翻译浮窗（「盖回原图」时在截图页里就地翻，不交回这个动作）
     case .translate: await translateInPanel(capture.image, frame: capture.frame)

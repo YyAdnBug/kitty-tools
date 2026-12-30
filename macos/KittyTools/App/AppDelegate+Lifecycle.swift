@@ -657,6 +657,7 @@ extension AppDelegate {
       // 截图历史窗口、长图标注也收（R10：原来关掉截图它们还开着、还能出图）；历史窗口走自己的 onClose 清缓存
       shotHistoryWindow?.window.close()
       annotateOverlay?.close()
+      TextProofWindow.closeAll()
     }
     if turnedOff.contains(.record) {
       // 正在录：照常停止并收尾（文件存好、飞出卡片，同退出时）；待录的控制条直接收掉

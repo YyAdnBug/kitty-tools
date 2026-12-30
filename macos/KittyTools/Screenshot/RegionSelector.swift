@@ -42,6 +42,8 @@ enum RegionSelector {
     var isWindow = false
     /// 拷贝完贴进哪个 App（bundle id，ShotPaste）；nil = 只拷贝
     var pasteInto: String?
+    /// 识字：不拷贝，打开对照原图改字的窗口（TextProofWindow）
+    var proofreads = false
 
     /// 像素 / 点
     var scale: CGFloat { frame.width > 0 ? CGFloat(image.width) / frame.width : 1 }

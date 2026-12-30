@@ -34,7 +34,8 @@ final class StylePanel: HUDMenu {
     let hues = stride(from: 0.0, through: 1, by: 1.0 / 6).map {
       NSColor(calibratedHue: $0, saturation: 1, brightness: 1, alpha: 1)
     }
-    add(String(localized: "色相"), hue, text: { "\(Int(($0 * 360).rounded()))°" }) {
+    func degrees(_ value: CGFloat) -> String { "\(Int((value * 360).rounded()))°" }
+    add(String(localized: "色相"), hue, text: degrees) {
       [weak self] value, live in
       self?.hue = value
       self?.recolor(live)
@@ -49,9 +50,8 @@ final class StylePanel: HUDMenu {
     }
     // 荧光笔本来就是半透的（不调是 45%）
     let alpha = style.alpha(for: tool)
-    add(
-      String(localized: "不透明度"), (alpha - 0.1) / 0.9, text: { Self.percentText(0.1 + $0 * 0.9) }
-    ) { value, live in
+    func opacityText(_ value: CGFloat) -> String { Self.percentText(0.1 + value * 0.9) }
+    add(String(localized: "不透明度"), (alpha - 0.1) / 0.9, text: opacityText) { value, live in
       onChange(live) { $0.opacity = ((0.1 + value * 0.9) * 100).rounded() / 100 }
     }
     if let range {
@@ -60,10 +60,10 @@ final class StylePanel: HUDMenu {
       func points(_ value: CGFloat) -> CGFloat {
         ((range.lowerBound + value * span) * 2).rounded() / 2
       }
-      add(
-        String(localized: "粗细"), (width - range.lowerBound) / span,
-        text: { StyleBar.sizeText(points($0)) }
-      ) { value, live in onChange(live) { $0.width = points(value) } }
+      func widthText(_ value: CGFloat) -> String { StyleBar.sizeText(points(value)) }
+      add(String(localized: "粗细"), (width - range.lowerBound) / span, text: widthText) {
+        value, live in onChange(live) { $0.width = points(value) }
+      }
     }
     repaint()
   }

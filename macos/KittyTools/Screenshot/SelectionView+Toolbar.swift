@@ -579,6 +579,9 @@ extension SelectionView {
           .init(title: String(localized: "在图上选字"), key: picks ? key : nil, checked: picks) {
             [weak self] in self?.chooseRecognize(picksText: true)
           },
+          .init(title: String(localized: "对照原图改字…")) { [weak self] in
+            self?.output(.recognize, picking: false, proofreads: true)
+          },
         ], label: Self.recognizeMenuLabel),
       anchor: body.convert(body.bounds, to: self).union(caret.convert(caret.bounds, to: self)))
   }

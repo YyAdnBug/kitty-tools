@@ -142,6 +142,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 27.3 的辅助功能能只勾几个 App（Maccy #1682）→ 贴之前按目标 App 问 `Permissions.canControl(app)`，别问「全部给了没有」
 - 虚线用户要的是矩形、椭圆、直线、箭头都有，还要点线（Snapzy #438）→ 都有了
 - 荧光笔把黑字盖成灰黄的（macshot #227）→ 正片叠底，字还是黑的；要能贴着字行画（Snapzy #410）→ `TextRow`；预设颜色不够、要透明度（Snapzy #188）→ `StylePanel`
+- 识字的结果要能先看、先改再拷（Snapzy PR #925 的浮动文字卡、macshot #7 #45 则要直接拷）→ 照旧直接拷，岛上给「对照着改」；认表格要等的时候说一声（macshot #419 没有等待提示）
 - 文件名规则（macshot #422 #505 #481 #136）：`|` 不换掉 SharePoint 不收；日期要钉死公历（Snapzy 同类修复）；撞名用尽时别覆盖（macshot #344）→ `ShotFileName` 都管了；窗口标题会把隐私写进文件名，没给
 - 拖滑杆一卡一卡（Snapzy #335）→ 拖着不写偏好、不重排托盘，松手才记
 

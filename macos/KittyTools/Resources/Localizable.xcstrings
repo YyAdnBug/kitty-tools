@@ -1607,6 +1607,28 @@
         }
       }
     },
+    "%lld 个字" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld character"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld characters"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld 个快捷键" : {
       "localizations" : {
         "en" : {
@@ -10722,16 +10744,16 @@
     "search.screenshot.fileName" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "文件名,命名,改名,重命名,名字,日期,时间,App 名,规则,模板,前缀"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "file name,naming,rename,name,date,time,app name,rule,template,prefix"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "文件名,命名,改名,重命名,名字,日期,时间,App 名,规则,模板,前缀"
           }
         }
       }
@@ -12214,16 +12236,16 @@
       "comment" : "截图文件名规则里花括号中的词",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "App"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "app"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "App"
           }
         }
       }
@@ -12232,16 +12254,16 @@
       "comment" : "截图文件名规则里花括号中的词",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "日期"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "date"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "日期"
           }
         }
       }
@@ -12250,16 +12272,16 @@
       "comment" : "截图文件名规则里花括号中的词",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "日"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "day"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "日"
           }
         }
       }
@@ -12268,16 +12290,16 @@
       "comment" : "截图文件名规则里花括号中的词",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "时"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "hour"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "时"
           }
         }
       }
@@ -12286,16 +12308,16 @@
       "comment" : "截图文件名规则里花括号中的词",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "分"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "minute"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "分"
           }
         }
       }
@@ -12304,16 +12326,16 @@
       "comment" : "截图文件名规则里花括号中的词",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "月"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "month"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "月"
           }
         }
       }
@@ -12322,16 +12344,16 @@
       "comment" : "截图文件名规则里花括号中的词",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "秒"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "second"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "秒"
           }
         }
       }
@@ -12340,16 +12362,16 @@
       "comment" : "截图文件名规则里花括号中的词",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "时间"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "time"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "时间"
           }
         }
       }
@@ -12358,16 +12380,16 @@
       "comment" : "截图文件名规则里花括号中的词",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "年"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "year"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "年"
           }
         }
       }
@@ -13417,6 +13439,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Press ⌘Z to undo, or put it back from Recently Deleted"
+          }
+        }
+      }
+    },
+    "⌘↩" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘↩"
           }
         }
       }
@@ -22840,6 +22872,16 @@
         }
       }
     },
+    "原图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original image"
+          }
+        }
+      }
+    },
     "原处已经有同名的了，没有覆盖" : {
       "localizations" : {
         "en" : {
@@ -29761,6 +29803,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Them"
+          }
+        }
+      }
+    },
+    "对照原图改字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proofread Text"
+          }
+        }
+      }
+    },
+    "对照原图改字…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proofread Against Image…"
+          }
+        }
+      }
+    },
+    "对照着改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proofread"
           }
         }
       }
@@ -39082,6 +39154,16 @@
         }
       }
     },
+    "拷贝全部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy All"
+          }
+        }
+      }
+    },
     "拷贝全部文字" : {
       "localizations" : {
         "en" : {
@@ -39188,6 +39270,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy and paste into the app you used last (choose one the first time)"
+          }
+        }
+      }
+    },
+    "拷贝成 Markdown" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy as Markdown"
           }
         }
       }
@@ -40126,6 +40218,16 @@
         }
       }
     },
+    "按段接好" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paragraphs"
+          }
+        }
+      }
+    },
     "按源键时 Mac 收到的键" : {
       "localizations" : {
         "en" : {
@@ -40858,6 +40960,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Queue for Pasting"
+          }
+        }
+      }
+    },
+    "排版" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Layout"
           }
         }
       }
@@ -48590,6 +48702,16 @@
         }
       }
     },
+    "正在认表格…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading the table…"
+          }
+        }
+      }
+    },
     "正在记录" : {
       "localizations" : {
         "en" : {
@@ -53291,6 +53413,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cropped to the corner radius, no shadow"
+          }
+        }
+      }
+    },
+    "照原图分行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original Lines"
           }
         }
       }
@@ -59726,6 +59858,16 @@
         }
       }
     },
+    "表格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Table"
+          }
+        }
+      }
+    },
     "被刘海挡住的" : {
       "localizations" : {
         "en" : {
@@ -61056,6 +61198,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recognized text goes on the clipboard, then the translation replaces it (Copy translations automatically is on)."
+          }
+        }
+      }
+    },
+    "识别出的文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognized text"
           }
         }
       }
@@ -64463,6 +64615,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This image’s file is missing"
+          }
+        }
+      }
+    },
+    "这张图里没认出表格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No table found in this image"
           }
         }
       }

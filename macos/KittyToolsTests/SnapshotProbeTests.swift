@@ -5576,6 +5576,25 @@ struct SnapshotProbeTests {
     }
   }
 
+  /// 识字核对窗口（2026-12-30）：按段接好、标出光标那一行，和表格，图以 text-proof- 开头，几秒：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/textProof()'
+  @Test(.enabled(if: directory != nil)) func textProof() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    for table in [false, true] {
+      let image = try #require(TextProofTests.sample(table: table))
+      let model = TextProofModel(
+        image: image, lines: try #require(await OCR.recognizeLines(in: image)), joined: true)
+      if table { await model.choose(.table) } else { model.caretLine = 1 }
+      for dark in [false, true] {
+        try snapshot(
+          TextProofView(model: model, translate: { _ in }, copied: {}),
+          size: NSSize(width: 900, height: 508), dark: dark,
+          to: "\(out)/text-proof-\(table ? "table" : "text")\(dark ? "-dark" : "").png")
+      }
+    }
+  }
+
   /// 截图圆角（2026-11-20 用户：悬停是圆角、单击选中后变直角；要圆角、图也要圆角、设置里能调）：假桌面上一扇圆角 16.5 的
   /// 窗口，「截图圆角」调成 16 时悬停、单击选中、选中后悬停左上角（加粗的边和圆弧）、方向键挪过一点、悬停窗口里的元素、
   /// 关着「窗口截图带阴影」时悬停、拖出来的选区（拖动中、选中），默认（直角，产品体检 A6）时拖出来的选区和悬停、单击窗口
