@@ -5,7 +5,8 @@
 // 英文正文译成中文时用字体的大写高度和原文行距还原字号，按字面顶边对齐，先按可用高度自然换行；
 // 其它语言、代码块沿用原文基线。确实放不下才缩，最多到基准的四分之三、且不小于 10 pt，
 // 再用上这段周围的空白（右边到邻栏、上下到别的段），整块居中排；
-// 到这一步还放不下的段图上留原文，原文和译文交给截图页的卡片（2026-11-08 拍板 A1 A2 B1：原来一路缩到 6.5 像素，
+// 到这一步还放不下的段，等别的段都排好了再排一轮：两行排紧、最小缩到 10 pt（2026-12-30 用户定：一半留着原文像漏翻）；
+// 还放不下的图上留原文，原文和译文交给截图页的卡片（2026-11-08 拍板 A1 A2 B1：原来一路缩到 6.5 像素，
 // Retina 屏上约 3 pt，小选区里看不清）。
 // 观感对照微信的截图翻译（2026-11-06 用户给的对比图），并修掉微信也有的毛病：
 // - 只去掉字的像素，底色、渐变、边框留着；字色取原文的（灰字还是灰字）；
@@ -177,6 +178,8 @@ nonisolated enum ScreenshotOverlay {
   private static let minimumPoints: CGFloat = 10
   /// 用周围空白排时的行距（字号的倍数）：这时排法和原文对不上了，不再照原文的行距
   private static let blankLeading: CGFloat = 1.25
+  /// 再排一轮（排紧）时上一行字的下沿到下一行字的上沿留多少（字号的倍数）
+  private static let tightGap: CGFloat = 0.14
   /// 字号和 OCR 行高之比：Vision 的行框从上伸部到下伸部；0.9 时汉字的字面和原文的大写字母、上伸部差不多高（对照微信）
   static let fontPerLineHeight: CGFloat = 0.9
   /// 量不到基线时（纯几何的单测）按行框估：基线在行框顶边往下多少（行高的倍数）
@@ -547,8 +550,14 @@ nonisolated enum ScreenshotOverlay {
     let bounds = CGRect(origin: .zero, size: imageSize)
     var spans: [Span] = []
     var leftovers: [Int] = []
-    for (index, segment) in segments.enumerated() {
+    // 放不下的排到队尾、再来一轮（squeezes）：等别的段都按平常的排法排好了才缩、才排紧，不抢它们的地方
+    var queue = segments.indices.map { (index: $0, squeezes: false) }
+    var next = 0
+    while next < queue.count {
+      let (index, squeezes) = queue[next]
+      next += 1
       guard index < translations.count else { continue }
+      let segment = segments[index]
       let (marker, translated) = listItem(
         translations[index].trimmingCharacters(in: .whitespacesAndNewlines), source: segment.text)
       // 代码词换回原文的写法（服务常把句首的 `total_…` 改成 `Total_…`）
@@ -569,7 +578,7 @@ nonisolated enum ScreenshotOverlay {
         if let span = containerSpan(
           segment, text: text,
           others: segments.filter { $0.box != segment.box }.map(\.box) + spans.map(\.area) + hidden,
-          pixelsPerPoint: pixelsPerPoint, isBlank: isBlank)
+          pixelsPerPoint: pixelsPerPoint, squeezes: squeezes, isBlank: isBlank)
         {
           spans.append(span)
           continue
@@ -577,7 +586,7 @@ nonisolated enum ScreenshotOverlay {
         // 单行小控件按钮（如 50 字硬塞进小按钮）放不下时不能穿破按钮边框；
         // 其余容器正文段（如弹窗多行说明）放不下时回退到下面的原位紧缩排法，不轻易放弃留英文。
         if segment.isControl {
-          leftovers.append(index)
+          if squeezes { leftovers.append(index) } else { queue.append((index, true)) }
           continue
         }
       }
@@ -714,13 +723,10 @@ nonisolated enum ScreenshotOverlay {
       // 正文列对齐）。这里只是先划个范围，用不用得上最后还要过 usable
       let right = (column ?? imageSize.width) - margin
       let across = obstacles.filter { $0.maxX > left && $0.minX < right }
-      let ceiling = max(
-        box.maxY,
-        across.filter { $0.minY >= box.maxY - 0.5 }.map(\.minY).min().map { $0 - gap }
-          ?? imageSize.height - margin)
-      let ground = min(
-        box.minY,
-        across.filter { $0.maxY <= box.minY + 0.5 }.map(\.maxY).max().map { $0 + gap } ?? margin)
+      let roof = across.filter { $0.minY >= box.maxY - 0.5 }.map(\.minY).min()
+      let soil = across.filter { $0.maxY <= box.minY + 0.5 }.map(\.maxY).max()
+      let ceiling = max(box.maxY, roof.map { $0 - gap } ?? imageSize.height - margin)
+      let ground = min(box.minY, soil.map { $0 + gap } ?? margin)
       let room = right - left
       let frame = CGRect(x: left, y: ground, width: room, height: ceiling - ground)
       // 在原文的基线上用满右边的空白（行距照原文，同样缩到下限、往下借），基线还对得上
@@ -837,11 +843,39 @@ nonisolated enum ScreenshotOverlay {
         }
         return fitStrict(allowSplit: false) ?? fitStrict(allowSplit: true)
       }
+      // 第二轮：行挨着行、最小缩到 10 pt。先用满右边、上下至少用到和邻段正中间，
+      // 那里有图标、开关就只用原文那块
+      func squeezedPlacement() -> Placement? {
+        let floor = min(nominal, minimumPoints * pixelsPerPoint)
+        let wide = (
+          max(ceiling, roof.map { (box.maxY + $0) / 2 } ?? ceiling),
+          min(ground, soil.map { (box.minY + $0) / 2 } ?? ground)
+        )
+        for width in [room, max(8, box.width - inset)] {
+          for (top, bottom) in [wide, (box.maxY, box.minY)] {
+            guard
+              let tight = fitInBlank(
+                text, width: width, nominal: nominal, floor: floor, top: top, bottom: bottom,
+                center: box.midY, code: segment.code, tight: true),
+              case let taken = area(
+                tight.block.width, top: tight.block.maxY, bottom: tight.block.minY),
+              usable(taken)
+            else { continue }
+            return (
+              (tight.fontSize, tight.pitch, tight.block.minY), tight.baseline,
+              CGRect(x: left, y: bottom, width: width, height: top - bottom), taken, false
+            )
+          }
+        }
+        return nil
+      }
       let found =
-        sameSize ?? readable ?? alignedPlacement(floor: floorSize)
-        ?? widePlacement(floor: floorSize) ?? blankPlacement() ?? compactInPlace()
+        squeezes
+        ? squeezedPlacement()
+        : sameSize ?? readable ?? alignedPlacement(floor: floorSize)
+          ?? widePlacement(floor: floorSize) ?? blankPlacement() ?? compactInPlace()
       guard let placement = found else {
-        leftovers.append(index)
+        if squeezes { leftovers.append(index) } else { queue.append((index, true)) }
         continue
       }
 
@@ -881,13 +915,13 @@ nonisolated enum ScreenshotOverlay {
           scale: placement.fitted.fontSize / max(1, nominal), lineHeight: segment.lineHeight,
           code: segment.code))
     }
-    return (spans, leftovers)
+    return (spans, leftovers.sorted())
   }
 
   /// 闭合容器内的排版：按钮/标签居中且不换行，正文保留左上起点；只在容器内部缩字和借空白。
   /// 字号以实际源字形高度估算，不把带下伸部的英文统一当成大写字母，避免标题和按钮被额外放大。
   private static func containerSpan(
-    _ segment: Segment, text: String, others: [CGRect], pixelsPerPoint: CGFloat,
+    _ segment: Segment, text: String, others: [CGRect], pixelsPerPoint: CGFloat, squeezes: Bool,
     isBlank: (CGRect, CGRect, CGRect) -> Bool
   ) -> Span? {
     guard let container = segment.container else { return nil }
@@ -930,8 +964,11 @@ nonisolated enum ScreenshotOverlay {
     guard referenceHeight > 0 else { return nil }
     let measured = segment.inkHeight ?? (segment.lineHeight * 0.92)
     let nominal = measured * 100 / referenceHeight
-    // 缩字的下限同正文（拍板 A1），放不下交给译文卡片
-    let floor = smallestFontSize(nominal: nominal, pixelsPerPoint: pixelsPerPoint)
+    // 缩字的下限同正文（拍板 A1；第二轮缩到 10 pt、行挨着行），放不下交给译文卡片
+    let floor =
+      squeezes
+      ? min(nominal, minimumPoints * pixelsPerPoint)
+      : smallestFontSize(nominal: nominal, pixelsPerPoint: pixelsPerPoint)
     var size = nominal
     while true {
       let laid = lines(
@@ -939,7 +976,10 @@ nonisolated enum ScreenshotOverlay {
         bold: segment.isHeading)
       if let first = laid.first, !splitsWord(text, laid), !segment.isControl || laid.count == 1 {
         let ink = CTLineGetBoundsWithOptions(first.line, [.useGlyphPathBounds])
-        let pitch = max(segment.pitch ?? estimatedPitch(segment) ?? size * 1.3, size * 1.2)
+        let pitch =
+          squeezes
+          ? glyphBounds(text, fontSize: size).height + size * tightGap
+          : max(segment.pitch ?? estimatedPitch(segment) ?? size * 1.3, size * 1.2)
         let baseline = segment.isControl ? frame.midY - ink.midY : frame.maxY - ink.maxY
         let x = segment.isControl ? frame.midX - ink.midX : frame.minX
         var area = CGRect.null
@@ -1007,11 +1047,16 @@ nonisolated enum ScreenshotOverlay {
 
   /// CoreText 会为中文选取后备字体。按实际字形的上沿对齐，而不是套西文字体的 ascent。
   private static func glyphTop(_ text: String, fontSize: CGFloat) -> CGFloat {
+    glyphBounds(text, fontSize: fontSize).maxY
+  }
+
+  /// 这些字实际画出来最高、最低到哪（相对基线）；量不出来时按一个字号高算
+  private static func glyphBounds(_ text: String, fontSize: CGFloat) -> CGRect {
     guard let string = attributed(text, fontSize: fontSize, color: nil, code: nil) else {
-      return fontSize
+      return CGRect(x: 0, y: 0, width: 0, height: fontSize)
     }
-    let line = CTLineCreateWithAttributedString(string)
-    return CTLineGetBoundsWithOptions(line, [.useGlyphPathBounds]).maxY
+    return CTLineGetBoundsWithOptions(
+      CTLineCreateWithAttributedString(string), [.useGlyphPathBounds])
   }
 
   /// 实际字形的垂直中心（相对基线的偏移）：单行段居中对齐原文字中线用。
@@ -1110,19 +1155,24 @@ nonisolated enum ScreenshotOverlay {
 
   /// 用周围的空白排（拍板 A2）：宽度给满，从基准字号起一档档缩到 floor，整块译文高度放得进 top…bottom 就用；
   /// 整块以原文的竖直中线为准居中，挤到边上就贴着边。行距按字号的 blankLeading 倍。
+  /// tight：上下按字实际画出来的高度算、行挨着行（第二轮用），同样高的地方字能大一两成。
   /// 返回字号、行距、第一行基线和字实际占的那一块（x 从 0 起，宽是最长那行）；到 floor 也放不下 nil
   private static func fitInBlank(
     _ text: String, width: CGFloat, nominal: CGFloat, floor: CGFloat, top: CGFloat,
-    bottom: CGFloat, center: CGFloat, code: Code?
+    bottom: CGFloat, center: CGFloat, code: Code?, tight: Bool = false
   ) -> (fontSize: CGFloat, pitch: CGFloat, baseline: CGFloat, block: CGRect)? {
     guard width > 0, top > bottom else { return nil }
     var size = nominal
     while true {
-      let pitch = size * blankLeading
       let laid = lines(of: text, width: width, fontSize: size, color: nil, code: code)
       // 字的上沿：字体的上伸部，重画的代码块底框更高时按底框
-      let ascent = max(CTFontGetAscent(font(size: size)), (code?.above ?? 0) * size / nominal)
-      let below = descent(size, nominal, code)
+      let ink = tight ? glyphBounds(text, fontSize: size) : nil
+      let ascent = max(
+        ink?.maxY ?? CTFontGetAscent(font(size: size)), (code?.above ?? 0) * size / nominal)
+      let below =
+        ink.map { max(-$0.minY, (code?.below ?? 0) * size / nominal) }
+        ?? descent(size, nominal, code)
+      let pitch = tight ? ascent + below + size * tightGap : size * blankLeading
       let height = ascent + CGFloat(max(0, laid.count - 1)) * pitch + below
       if !laid.isEmpty, height <= top - bottom, !splitsWord(text, laid) {
         let blockTop = min(top, max(bottom + height, center + height / 2))
@@ -1313,7 +1363,9 @@ nonisolated enum ScreenshotOverlay {
       segments: measured, translations: translations, imageSize: size,
       pixelsPerPoint: pixelsPerPoint, covered: covered
     ) { area, own, box in
-      original.isBlank(area, except: own, background: original.background(of: box, erasing: own))
+      original.isBlank(
+        area, except: own, background: original.background(of: box, erasing: own),
+        tile: max(4, Int(8 * pixelsPerPoint)))
     }
     let leftovers = skipped.map {
       Leftover(
@@ -2295,7 +2347,10 @@ nonisolated enum ScreenshotOverlay {
 
     /// 原图里这块（除去 except）是不是空的：和底色差过 0.12 的像素不到 3%，且不跨过连续的竖直边框线
     /// （弹窗/卡片/按钮的 1px 细边框占面积不到 3%，单看占比会漏，必须拦住防止译文穿出容器边界）。
-    func isBlank(_ area: CGRect, except: CGRect, background: RGB) -> Bool {
+    /// 另按 tile × tile 的小格看，有一格三成以上不是底色也不算空：大块里的一个小图标占整块不到 3%，
+    /// 译文会盖上去（2026-12-30 单测抓到）；一条 1 pt 的细线在 8 pt 的格子里不到三成，照旧放过。
+    /// ponytail: 格子不错开，正好跨在四格当中的 8 pt 小圆点还是会漏；真遇到再按半格错开多看一遍
+    func isBlank(_ area: CGRect, except: CGRect, background: RGB, tile: Int) -> Bool {
       let x0 = max(0, Int(area.minX.rounded(.down)))
       let x1 = min(width, Int(area.maxX.rounded(.up)))
       let y0 = max(0, Int(area.minY.rounded(.down)))
@@ -2303,6 +2358,9 @@ nonisolated enum ScreenshotOverlay {
       guard x1 > x0, y1 > y0 else { return true }
       var total = 0
       var inked = 0
+      let columns = (x1 - x0 - 1) / tile + 1
+      var tiles = [(total: Int, inked: Int)](
+        repeating: (0, 0), count: columns * ((y1 - y0 - 1) / tile + 1))
       let colSamples = max(1, (y1 - y0 + 1) / 2)
       // 竖线每一列都查（1 px 的边框落在奇数列也拦得住）；占比照旧隔一个像素取一个
       for x in x0..<x1 {
@@ -2313,8 +2371,13 @@ nonisolated enum ScreenshotOverlay {
           colChecked += 1
           let d = color(x: x, y: y).distance(to: background)
           if counts {
+            let index = (y - y0) / tile * columns + (x - x0) / tile
             total += 1
-            if d > 0.12 { inked += 1 }
+            tiles[index].total += 1
+            if d > 0.12 {
+              inked += 1
+              tiles[index].inked += 1
+            }
           }
           if d > 0.055 { colBorder += 1 }
         }
@@ -2323,7 +2386,10 @@ nonisolated enum ScreenshotOverlay {
           return false
         }
       }
+      // 大半落在原文那块（except）里的格子剩不下几个像素，不看
+      let enough = tile * tile / 8
       return inked * 100 <= total * 3
+        && !tiles.contains { $0.total >= enough && $0.inked * 100 > $0.total * 30 }
     }
 
     /// 一段原文的底色：原文框贴身那一圈八成以上是同一种颜色时就是它——字整个包在一块色块里（按钮、标签）：

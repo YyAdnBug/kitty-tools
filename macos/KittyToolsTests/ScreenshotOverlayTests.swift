@@ -481,19 +481,85 @@ struct ScreenshotOverlayTests {
     #expect(abs(span.fontSize - small.fontSize * 2) < 0.5)
   }
 
-  /// 选区紧贴着一行字：到 10 pt 也放不下，不再缩成看不清的小字——不画、不去字，交给截图页的卡片
-  @Test func tightSelectionLeavesTheParagraphToTheCard() {
-    let retina = ScreenshotOverlay.layout(
-      segments: [
-        segment(chinese, box: CGRect(x: 40, y: 4, width: 760, height: 40), lineHeight: 40)
-      ], translations: [english], imageSize: CGSize(width: 1200, height: 48), pixelsPerPoint: 2)
-    #expect(retina.spans.isEmpty)
-    #expect(retina.leftovers == [0])
-    let oneX = ScreenshotOverlay.layout(
-      segments: [
-        segment(chinese, box: CGRect(x: 20, y: 2, width: 380, height: 20), lineHeight: 20)
-      ], translations: [english], imageSize: CGSize(width: 600, height: 24))
-    #expect(oneX.leftovers == [0])
+  /// 选区紧贴着一行字：四分之三放不下，再缩一轮放得下就贴上（用户 2026-12-30，原来直接留原文）；
+  /// 到 10 pt 也放不下的不再缩成看不清的小字——不画、不去字，交给截图页的卡片
+  @Test func tightSelectionLeavesTheParagraphToTheCard() throws {
+    func layout(_ text: String, scale: CGFloat) -> (
+      spans: [ScreenshotOverlay.Span], leftovers: [Int]
+    ) {
+      ScreenshotOverlay.layout(
+        segments: [
+          segment(
+            chinese,
+            box: CGRect(x: 20 * scale, y: 2 * scale, width: 380 * scale, height: 20 * scale),
+            lineHeight: 20 * scale)
+        ], translations: [text], imageSize: CGSize(width: 600 * scale, height: 24 * scale),
+        pixelsPerPoint: scale)
+    }
+    for scale: CGFloat in [1, 2] {
+      let squeezed = layout(english, scale: scale)
+      #expect(squeezed.leftovers.isEmpty)
+      let span = try #require(squeezed.spans.first)
+      #expect(span.fontSize >= 10 * scale - 0.01)
+      #expect(span.scale < 0.75)
+      let long = layout(Array(repeating: english, count: 3).joined(separator: " "), scale: scale)
+      #expect(long.spans.isEmpty)
+      #expect(long.leftovers == [0])
+    }
+  }
+
+  /// 用户 2026-12-30 的截图：几乎占满一行的中文列表译成英文，上下两条挨得近，原来一半留着中文。
+  /// 放不下的再缩一轮、两行排紧，都贴得上；本来就放得下的那条和没有这一轮时一模一样
+  @Test func fullWidthListItemsAreSqueezedInsteadOfLeftInTheOriginal() throws {
+    let items = [
+      ("启动台：在图标上点右键，把它拖进程序坞；默认是关的，要先在设置里打开。", 1300),
+      ("菜单栏收纳：可以选新图标放在哪。", 820),
+      ("刘海岛：在岛上批准命令、显示歌词、两边同时显示两件事、暂存的文件压缩。", 1300),
+    ].enumerated().map { index, item in
+      segment(
+        item.0, box: CGRect(x: 90, y: 120 - index * 50, width: item.1, height: 38), lineHeight: 38)
+    }
+    let translations = [
+      "Launchpad: Right-click an icon to drag the app into the Dock; opening Launchpad with F4 is off by default and must be enabled in Settings first.",
+      "Menu Bar Organizer: You can choose where new icons are placed.",
+      "Notch Island: Approve Claude Code commands on the island, show lyrics, display two things on both sides at once, and compress stashed files right there.",
+    ]
+    let size = CGSize(width: 1500, height: 180)
+    let result = ScreenshotOverlay.layout(
+      segments: items, translations: translations, imageSize: size, pixelsPerPoint: 2)
+    #expect(result.leftovers.isEmpty)
+    Self.checkInvariants(result, items, size)
+    for span in result.spans { #expect(span.fontSize >= 20 - 0.01) }
+    let easy = try #require(result.spans.first { $0.source == items[1].box })
+    #expect(
+      easy
+        == ScreenshotOverlay.layout(
+          segments: items, translations: ["", translations[1], ""], imageSize: size,
+          pixelsPerPoint: 2
+        ).spans.first)
+    // 旁边有图标（原图里不空）：只在原文那块里排，不往外伸
+    let boxed = ScreenshotOverlay.layout(
+      segments: items, translations: translations, imageSize: size, pixelsPerPoint: 2,
+      isBlank: { area, own, _ in own.contains(area) })
+    for span in boxed.spans where span.source == items[0].box {
+      #expect(items[0].box.insetBy(dx: -6, dy: -6).contains(span.area))
+    }
+  }
+
+  /// 卡片、气泡这类闭合容器里放不下的同样再缩一轮，不出容器
+  @Test func containerTextIsSqueezedToo() throws {
+    var line = segment(
+      chinese, box: CGRect(x: 40, y: 110, width: 760, height: 40), lineHeight: 40)
+    let container = CGRect(x: 20, y: 90, width: 1120, height: 80)
+    line.container = container
+    let result = ScreenshotOverlay.layout(
+      segments: [line], translations: [english + " Then restart the app."],
+      imageSize: CGSize(width: 1300, height: 260), pixelsPerPoint: 2,
+      isBlank: { area, _, _ in container.contains(area) })
+    #expect(result.leftovers.isEmpty)
+    let span = try #require(result.spans.first)
+    #expect(span.fontSize >= 20 - 0.01)
+    #expect(container.contains(span.area))
   }
 
   /// 原文本来就不到 10 pt：不往下缩（和原文一样大），放不下就借空白
@@ -613,18 +679,19 @@ struct ScreenshotOverlayTests {
     context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
     context.fill(CGRect(x: 0, y: 0, width: 600, height: 24))
     let image = try #require(context.makeImage())
+    let long = Array(repeating: english, count: 3).joined(separator: " ")
     let outcome = await ScreenshotOverlay.render(
       image,
       segments: [
         segment(chinese, box: CGRect(x: 20, y: 2, width: 380, height: 20), lineHeight: 20)
-      ], translations: ["  \(english)\n"])
+      ], translations: ["  \(long)\n"])
     #expect(outcome.image == nil)
-    #expect(outcome.leftovers == [.init(source: chinese, translation: english)])
+    #expect(outcome.leftovers == [.init(source: chinese, translation: long)])
     // 放不下的也能点（截图页里点一段看原文）
     #expect(
       outcome.blocks == [
         .init(
-          area: CGRect(x: 20, y: 2, width: 380, height: 20), source: chinese, translation: english)
+          area: CGRect(x: 20, y: 2, width: 380, height: 20), source: chinese, translation: long)
       ])
   }
 
@@ -676,7 +743,7 @@ struct ScreenshotOverlayTests {
     #expect(result.leftovers == [0])
   }
 
-  /// 往外借的地方压着图标（识字框看不见它）：不排过去、不去字，图标原样留着，这段交给卡片
+  /// 往外借的地方压着图标（识字框看不见它）：不排过去、不去字，图标原样留着；绕开它排不下的交给卡片
   /// （2026-11-08 真截图探针：首页的应用图标被抹花、色点被擦掉）
   @Test func renderLeavesIconsBesideTheTextAlone() async throws {
     let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
@@ -696,8 +763,19 @@ struct ScreenshotOverlayTests {
         segment("一行原文", box: CGRect(x: 20, y: 40, width: 200, height: 20), lineHeight: 20)
       ],
       translations: ["The translated line is much longer than the original and wants more room"])
-    #expect(outcome.image == nil)
-    #expect(outcome.leftovers.count == 1)
+    #expect(outcome.leftovers.isEmpty)
+    let squeezed = try Self.pixels(#require(outcome.image))
+    let source = try Self.pixels(image)
+    for x in 228..<262 {
+      for y in stride(from: 36, to: 64, by: 3) { #expect(squeezed(x, y) == source(x, y)) }
+    }
+    let long = await ScreenshotOverlay.render(
+      image,
+      segments: [
+        segment("一行原文", box: CGRect(x: 20, y: 40, width: 200, height: 20), lineHeight: 20)
+      ], translations: [Array(repeating: english, count: 4).joined(separator: " ")])
+    #expect(long.image == nil)
+    #expect(long.leftovers.count == 1)
     // 用排得下的短译文再合成一次：图标那块原样
     let short = try #require(
       await ScreenshotOverlay.render(
