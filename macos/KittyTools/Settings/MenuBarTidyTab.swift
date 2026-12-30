@@ -677,13 +677,14 @@ struct MenuBarTidyTab: View {
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyPresentAuto)
       LabeledContent("要藏的 App") {
-        if tidy.sensitive.isEmpty {
+        let picked = tidy.pickedToConceal
+        if picked.isEmpty {
           Text(usesDividers ? "没挑：收起的都不露。点布局里的图标来挑" : "没挑：第三方的全藏。点布局里的图标来挑")
             .foregroundStyle(.secondary)
         } else {
           Text(
             verbatim: ListFormatter.localizedString(
-              byJoining: tidy.sensitive.sorted().map(Self.installedName))
+              byJoining: picked.map(Self.installedName))
           )
           .foregroundStyle(.secondary)
         }
@@ -809,7 +810,7 @@ struct MenuBarTidyTab: View {
       pinned: Set(
         listed.flatMap { app in
           MenuBarSections.pinned(app).map { MenuBarSections.iconKey(app.bundleID, $0) }
-        }), list: tidy.sections, always: alwaysHidden)
+        }), list: tidy.sections, always: alwaysHidden, installed: MenuBarItems.isInstalled)
     // 收起 / 始终隐藏照排过的顺序（同面板）；一直显示那排照原来的（顺序只管面板，挪不了真菜单栏）
     let tiles =
       all.filter { $0.section == .shown }

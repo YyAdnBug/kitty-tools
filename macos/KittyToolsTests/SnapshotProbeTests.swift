@@ -6844,7 +6844,8 @@ struct SnapshotProbeTests {
       size: NSSize(width: 640, height: 640), dark: false, to: "\(out)/bt-settings-any.png")
   }
 
-  /// 设置 › 菜单栏收纳（插件，2026-12-09）：摆好的几个 App（一个有三个图标、一个装在「应用程序」外面、输入法）、两个没在运行的，
+  /// 设置 › 菜单栏收纳（插件，2026-12-09）：摆好的几个 App（一个有三个图标、一个装在「应用程序」外面、输入法）、一个没在运行的
+  /// （日历），名单里还有两个没装的（example.…，不该画出来），
   /// 浅 / 深；收不起来时页顶的橙字（不在「应用程序」里、另一个收纳工具在跑）。几秒，图以 menubar-tidy- 开头：
   /// -only-testing:'KittyToolsTests/SnapshotProbeTests/menuBarTidySettings()'。偏好读临时偏好域，名单和读到的 App 直接摆（不 start：
   /// 不放小箭头、不开白名单、不读菜单栏），授权按固定的「给了」画
@@ -6911,7 +6912,7 @@ struct SnapshotProbeTests {
       "dev.local.agent": .hidden,
       "example.backup.helper": .alwaysHidden, "example.cloud.drive": .hidden,
     ]
-    // 2026-12-17 A2 A4：页上是三排布局（名单里没在运行的两个半透明接在后面）+ 常用的几行，别的在「高级…」
+    // 2026-12-17 A2 A4：页上是三排布局（名单里没在运行的半透明接在后面）+ 常用的几行，别的在「高级…」
     for dark in [false, true] {
       try snapshot(
         MenuBarTidyTab(tidy: tidy, trusted: true).settingsDefaults(prefs),

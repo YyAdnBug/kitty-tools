@@ -4181,11 +4181,16 @@ import os
     }
   }
 
+  /// 要藏的 App 里还装着的。卸载了的不算挑过：不然只挑了它一个时演示模式什么都不藏，设置里又没有它那一格能取消。
+  /// 记着的不删，装回来照旧
+  var pickedToConceal: [String] { sensitive.filter(MenuBarItems.isInstalled).sorted() }
+
   /// 演示模式此刻藏不藏它：挑了的那几个；一个都没挑、自己打开的，第三方的都藏（自动开的不算：不然每次截图菜单栏都空一下）
   private func conceals(_ bundle: String) -> Bool {
     guard isPresenting else { return false }
-    guard sensitive.isEmpty else { return sensitive.contains(bundle) }
+    if sensitive.contains(bundle) { return true }
     return presenting && bundle != ownBundle && !bundle.hasPrefix("com.apple.")
+      && pickedToConceal.isEmpty
   }
 
   private func concealed(_ bundles: [String]) -> Set<String> { Set(bundles.filter(conceals)) }
@@ -4201,7 +4206,7 @@ import os
     if announce {
       // 先给不可选的值：三目直接写进可选参数只抽得到第一个分支（TRANSLATION.md）
       let detail: LocalizedStringResource =
-        sensitive.isEmpty
+        pickedToConceal.isEmpty
         ? Self.usesDividers ? "没挑要藏的 App，收起的图标都不露出来" : "没挑要藏的 App，第三方图标都藏起来了"
         : "要藏的 App 连面板里都不出"
       island?.show(

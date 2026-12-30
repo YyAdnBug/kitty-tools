@@ -628,10 +628,11 @@ nonisolated enum MenuBarSections {
 
   /// apps：此刻在菜单栏上有图标的 App（按名字排好）。scanned：15–26 扫描那一刻每个图标在哪段（iconKey → 段，没读到位置的不列），
   /// pinned 是里面系统不让挪的那几个的 iconKey；
-  /// 27 传 nil，按名单 list 一个 App 一格，名单里没在跑的接在后面。「始终隐藏」关着时那一段并进收起（同 effective）
+  /// 27 传 nil，按名单 list 一个 App 一格，名单里没在跑的接在后面。「始终隐藏」关着时那一段并进收起（同 effective）。
+  /// installed：卸载了的不列（2026-12-30 用户：删掉的 App 在这几排里剩一个空图标）；名单不删它，装回来还在原来那一排
   static func tiles(
     apps: [(bundle: String, count: Int)], scanned: [String: Section]?, pinned: Set<String> = [],
-    list: [String: Section], always: Bool
+    list: [String: Section], always: Bool, installed: (String) -> Bool = { _ in true }
   ) -> [Tile] {
     func fold(_ section: Section) -> Section {
       always || section != .alwaysHidden ? section : .hidden
@@ -655,7 +656,7 @@ nonisolated enum MenuBarSections {
       // 系统图标不列成「没在运行」：收着的由 separatingSystemItems 补上，露着却没读到的是用户在系统设置里关掉了
       let absent = list.filter {
         !running.contains($0.key) && !systemHosts.contains($0.key)
-          && systemNumber(bundle: $0.key) == nil
+          && systemNumber(bundle: $0.key) == nil && installed($0.key)
       }.sorted {
         $0.key < $1.key
       }.map {
