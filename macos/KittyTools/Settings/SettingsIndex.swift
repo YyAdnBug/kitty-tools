@@ -254,6 +254,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case smoothHorizontal = "smoothScroll.horizontal"
   case smoothOptionKey = "smoothScroll.optionKey"
   case smoothControlKey = "smoothScroll.controlKey"
+  case smoothCommandKey = "smoothScroll.commandKey"
   case smoothReverseVertical = "smoothScroll.reverseVertical"
   case smoothReverseHorizontal = "smoothScroll.reverseHorizontal"
   case smoothExcluded = "smoothScroll.excluded"
@@ -1542,7 +1543,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .smoothAcceleration:
       Self.row(
         .smoothScroll, "快速拨时滚得更远",
-        LocalizedStringResource("search.smoothScroll.acceleration", defaultValue: "加速,滚轮加速,快速滚动"),
+        LocalizedStringResource(
+          "search.smoothScroll.acceleration", defaultValue: "加速,滚轮加速,快速滚动,连续快拨,越滚越快"),
         keys: [Prefs.smoothScrollAccelerates])
     case .smoothHorizontal:
       Self.row(
@@ -1561,6 +1563,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.smoothScroll.controlKey", defaultValue: "修饰键,Control,快速滚动,精细滚动,滚慢,缩放"),
         keys: [Prefs.smoothScrollControlAction])
+    case .smoothCommandKey:
+      Self.row(
+        .smoothScroll, "按住 ⌘ 时",
+        LocalizedStringResource(
+          "search.smoothScroll.commandKey",
+          defaultValue: "修饰键,Command,滚轮缩放,平滑缩放,放大缩小,双指捏合,捏合缩放"),
+        keys: [Prefs.smoothScrollCommandZooms])
     case .smoothReverseVertical:
       Self.row(
         .smoothScroll, "鼠标上下反向",

@@ -652,6 +652,8 @@ enum Prefs {
   nonisolated static let smoothScrollHorizontal = "smoothScrollHorizontal"
   nonisolated static let smoothScrollOptionAction = "smoothScrollOptionAction"
   nonisolated static let smoothScrollControlAction = "smoothScrollControlAction"
+  /// 平滑滚动：按住 ⌘ 拨滚轮换成双指捏合、平滑缩放（2026-12-30，默认关 = 交给 App）
+  nonisolated static let smoothScrollCommandZooms = "smoothScrollCommandZooms"
   /// 平滑滚动：鼠标指针顶在屏幕某条边上时拨滚轮做什么（issue #71，2026-12-05）：四个键「smoothScrollEdgeLeft」…
   /// （FingerGesture.Edge.wheelEffectKey，EdgeEffect 的原始值，只认 off / brightness / volume），默认 off，下面 defaults 里一起注册。
   /// 跟着导出；留在本机不同步（SettingsSync.localKeys：跟着这台的屏幕和鼠标，右边常贴着滚动条）
@@ -1057,6 +1059,7 @@ enum Prefs {
       smoothScrollHorizontal: true,
       smoothScrollOptionAction: ScrollSmoothing.ModifierAction.raw.rawValue,
       smoothScrollControlAction: ScrollSmoothing.ModifierAction.raw.rawValue,
+      smoothScrollCommandZooms: false,
       appShortcutsHold: true,
       appShortcutsDelay: 1000,
       appShortcutsHoldKey: ModifierTaps.Key.command.rawValue,

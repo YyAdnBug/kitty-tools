@@ -483,9 +483,10 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 高分辨率滚轮（Mos、MMF #226 一类）：按发送设备认，`ScrollTap.swift` `device(sender:)`。
 - 触控板和妙控鼠标分不清（MMF #12、linearmouse #79）：同上。
 - 横滚变成网页前进后退（MMF #372）：帧不带手势阶段。
-- 去不掉加速（MMF #1512 #533，呼声最高）：`Prefs.smoothScrollAccelerates`。
-- ⌘ / ⌃ 滚轮缩放（MMF #235 #397、linearmouse #684）：⌘ 交给 App，⌃ 默认原样。
-- 按住 ⌘Tab 时滚不动切换器（Mos #1033）：按着 ⌘ 一律放过。
+- 去不掉加速（MMF #1512 #533，呼声最高）：`Prefs.smoothScrollAccelerates`，连着快拨越滚越远（`Flicks`）也归它关。
+- ⌘ / ⌃ 滚轮缩放（MMF #235 #397、linearmouse #684）：⌘ 默认交给 App，⌃ 默认原样；⌘ 能选平滑缩放（双指捏合，`zoomStep`）。
+- 换成捏合缩放会踩的：Firefox 按着修饰键不认捏合（MMF #235 #1525）→ 原样给它；Chromium 系开头一段不理 → 先补一截（`Pinch.primed`）；松了键还在缩（MMF #270、linearmouse #999）→ 松开后滑完就结束；往会话层补发 flagsChanged 让 Illustrator 卡死（linearmouse #970）→ 只清捏合事件自己的修饰键；方向跟着反向变（linearmouse #1023）→ 往前拨一律放大；缩放完马上滚、滚动卡住（MMF #1335）→ 先发结束再滚；Fusion 360、Adobe PDF 不认（MMF #868、linearmouse #1459）→ 没修，加进停用名单。
+- 按住 ⌘Tab 时滚不动切换器（Mos #1033）：默认按着 ⌘ 一律放过；选了平滑缩放时，按下 ⌘ 之后又按过键的放过（`keyPressedSinceModifier`）。
 - 上下滑到一半改拨左右、按下 ⇧，画面斜着走（Mos PR #1112）：只拨了一个轴就把另一个轴剩下的扔掉（`ScrollSmoothing.swift` `Motion.add`）。
 - 一格拆成几十帧，读整数行数的程序滚几十行：行数攒够 10 个像素才写一行（`Motion.step` 的 `lines`）。每个事件至少算一行的程序不看它：下拉菜单开着时不平滑（`SmoothScroll.menuBegan`），iTerm2 的帧定点也写整行（`wantsWholeLines`）；Java 的界面还没修。
 - 帧是原滚轮的拷贝，没公开的 175–178 留着整整一格：每帧换成这一帧的像素（`ScrollTap.swift` `frame`；LinearMouse、Mos 发帧时也重写它们）。

@@ -3,7 +3,7 @@
 // 「滚动」——平滑程度（轻 ↔ 重，副标题写拨一格约滑几秒）、滚动距离（近 ↔ 远，旁边写百分比）、快速拨时滚得更远、左右滚动也平滑
 //   （后两个 2026-12-21 对标优化）；ⓘ 说只管滚轮鼠标（妙控鼠标只反向）、点一下停下；
 //   页脚右边「恢复默认」只管这两条滑块（拖过就拖不回原来那一格，0.10.1 用户反馈；同子页页脚那一个，ResetDefaultsButton）；
-// 「修饰键」——按住 ⌥ / ⌃ 时各选原样、滚快、滚慢（2026-12-21 对标优化）；ⓘ 说 ⇧ ⌘ 固定；
+// 「修饰键」——按住 ⌥ / ⌃ 时各选原样、滚快、滚慢（2026-12-21 对标优化），按住 ⌘ 时交给 App 还是平滑缩放（2026-12-30）；ⓘ 说 ⇧ 固定；
 // 「方向」——鼠标上下 / 左右反向（只反鼠标；副标题写系统设置里的「自然滚动」现在开没开）；页脚说不同步；
 // 「鼠标按键 ›」——一行指到 快捷键 › 鼠标按键（中键、侧键设动作不归这个插件，2026-12-18 可发现性）；
 // 「屏幕边上的滚轮」——四条边各一个选单（关 / 亮度 / 音量，issue #71，带读屏提示说怎么做）；ⓘ 说一格一档、多屏只认外沿、哪些时候照常滚；
@@ -33,6 +33,7 @@ struct SmoothScrollTab: View {
     .ModifierAction.raw.rawValue
   @AppStorage(Prefs.smoothScrollControlAction) private var controlAction = ScrollSmoothing
     .ModifierAction.raw.rawValue
+  @AppStorage(Prefs.smoothScrollCommandZooms) private var commandZooms = false
   /// 屏幕四条边上拨滚轮做什么（EdgeEffect 的原始值，issue #71）
   @AppStorage(FingerGesture.Edge.left.wheelEffectKey) private var leftEdge = EdgeEffect.off.rawValue
   @AppStorage(FingerGesture.Edge.right.wheelEffectKey) private var rightEdge = EdgeEffect.off
@@ -126,7 +127,7 @@ struct SmoothScrollTab: View {
         .settingsAnchor(.smoothDistance)
         Toggle(isOn: $accelerates) {
           Text("快速拨时滚得更远")
-          Text("拨得越快一格滚得越远；关掉后每一格一样远")
+          Text("连着快拨几下会越滚越远；关掉后每一格一样远")
         }
         .settingsAnchor(.smoothAcceleration)
         Toggle(isOn: $smoothsHorizontal) {
@@ -243,11 +244,16 @@ struct SmoothScrollTab: View {
         .settingsAnchor(.smoothOptionKey)
       modifierPicker("按住 ⌃ 时", selection: $controlAction, raw: "交给 App（缩放这类）")
         .settingsAnchor(.smoothControlKey)
+      Picker("按住 ⌘ 时", selection: $commandZooms) {
+        Text("交给 App（缩放这类）").tag(false)
+        Text("平滑缩放").tag(true)
+      }
+      .settingsAnchor(.smoothCommandKey)
     } header: {
       InfoHeader(
         "修饰键",
         info:
-          "按住修饰键拨滚轮时：⇧ 改成左右滚、照样平滑，⌘ 交给 App（缩放这类），这两个不能改。⌃ 选了滚快、滚慢之后，⌃ 加滚轮不再缩放。"
+          "按住修饰键拨滚轮时：⇧ 改成左右滚、照样平滑，这个不能改。⌃ 选了滚快、滚慢之后，⌃ 加滚轮不再缩放。⌘ 选了平滑缩放之后，拨滚轮就像在触控板上双指捏合，往前拨是放大；不认双指捏合的 App 里 ⌘ 加滚轮会没反应，把它加进下面停用的名单，或者换回交给 App。"
       )
     }
   }
