@@ -222,13 +222,19 @@ struct PinLayoutTests {
     panel.finishPopIn()
     let view = try #require(panel.contentView)
     let start = panel.frame
+    // 字符要和真键盘的一样：不归钉图管的（⌥←）往上交给窗口，系统的菜单读第一个字符，空串会越界抛异常
+    let characters = [
+      kVK_LeftArrow: NSLeftArrowFunctionKey, kVK_RightArrow: NSRightArrowFunctionKey,
+      kVK_UpArrow: NSUpArrowFunctionKey, kVK_DownArrow: NSDownArrowFunctionKey,
+    ].mapValues { String(UnicodeScalar(UInt16($0))!) }
     func press(_ code: Int, _ flags: NSEvent.ModifierFlags = [], held: Bool = false) throws {
+      let characters = try #require(characters[code])
       view.keyDown(
         with: try #require(
           NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: flags.union([.numericPad, .function]),
-            timestamp: 0, windowNumber: 0, context: nil, characters: "",
-            charactersIgnoringModifiers: "", isARepeat: held, keyCode: UInt16(code))))
+            timestamp: 0, windowNumber: 0, context: nil, characters: characters,
+            charactersIgnoringModifiers: characters, isARepeat: held, keyCode: UInt16(code))))
     }
     try press(kVK_RightArrow)
     try press(kVK_RightArrow, held: true)
