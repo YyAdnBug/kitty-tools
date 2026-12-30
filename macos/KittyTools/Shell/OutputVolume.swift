@@ -95,10 +95,22 @@ nonisolated enum OutputVolume {
       mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
   }
 
-  private static func device() -> AudioObjectID? {
-    var address = AudioObjectPropertyAddress(
+  /// 现在这个输出设备是不是蓝牙的
+  static var isBluetooth: Bool {
+    switch device().flatMap(transport(of:)) {
+    case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: true
+    default: false
+    }
+  }
+
+  static var defaultDeviceAddress: AudioObjectPropertyAddress {
+    AudioObjectPropertyAddress(
       mSelector: kAudioHardwarePropertyDefaultOutputDevice,
       mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+  }
+
+  private static func device() -> AudioObjectID? {
+    var address = defaultDeviceAddress
     var device = AudioObjectID(0)
     var size = UInt32(MemoryLayout<AudioObjectID>.size)
     let status = AudioObjectGetPropertyData(
@@ -165,14 +177,20 @@ nonisolated enum InputDevice {
     processes().compactMap { process in
       guard uint32(process, kAudioProcessPropertyIsRunningInput) == 1, hasInputDevice(process)
       else { return nil }
-      var pid = pid_t(0)
-      var size = UInt32(MemoryLayout<pid_t>.size)
-      var address = propertyAddress(kAudioProcessPropertyPID)
-      guard AudioObjectGetPropertyData(process, &address, 0, nil, &size, &pid) == noErr else {
-        return nil
-      }
-      return User(pid: pid, bundleID: string(process, kAudioProcessPropertyBundleID) ?? "")
+      guard let pid = pid(of: process) else { return nil }
+      return User(pid: pid, bundleID: bundleID(of: process) ?? "")
     }
+  }
+
+  static func pid(of process: AudioObjectID) -> pid_t? {
+    var pid = pid_t(0)
+    var size = UInt32(MemoryLayout<pid_t>.size)
+    var address = propertyAddress(kAudioProcessPropertyPID)
+    return AudioObjectGetPropertyData(process, &address, 0, nil, &size, &pid) == noErr ? pid : nil
+  }
+
+  static func bundleID(of process: AudioObjectID) -> String? {
+    string(process, kAudioProcessPropertyBundleID)
   }
 
   /// 连着音频的进程对象

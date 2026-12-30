@@ -72,7 +72,7 @@ struct IslandTab: View {
   }
 
   /// 这台 Mac 上岛有家、点得了刘海（有刘海屏，或者「显示在」选了主显示器；截图自检可以指定）
-  private var hasNotch: Bool { notch ?? (Island.findHome(display: display) != nil) }
+  private var hasNotch: Bool { notch ?? !Island.findHomes(display: display).isEmpty }
 
   /// 没有刘海屏时页头那一句（不说「点刘海」，产品体检 A4）
   static let notchlessSummary: LocalizedStringResource = "用快捷键叫出什么，菜单栏上挂什么"
@@ -107,29 +107,26 @@ struct IslandTab: View {
     Form {
       Section {
         // 显示在哪块屏（2026-12-08 拍板 A1）：没有刘海屏的 Mac、合盖只用外接屏时，选主显示器就在菜单栏正中画一个
-        // 两张缩略图（「设置的演示」第 5 批）：岛挂在笔记本的刘海上 / 外接显示器的菜单栏正中
+        // 三张缩略图：岛挂在笔记本的刘海上 / 外接显示器的菜单栏正中 / 两块屏上都有（2026-12-30）
         ThumbnailRow(
           title: "显示在", caption: IslandCaption.display(display),
           info:
-            "选主显示器时，它没有刘海就在菜单栏正中画一个：平时挂着东西、有提示、指针停上去时才长出来，打开「空闲时也显示」就一直画着。它全屏、菜单栏自动隐藏时，挂着的东西回到菜单栏右边。提示照旧出在指针所在的屏上。",
-          options: [Island.Display.notched, .main],
-          name: {
-            $0 == .main ? String(localized: "主显示器") : String(localized: "有刘海的屏")
-          },
+            "选主显示器、所有显示器时，没有刘海的屏在菜单栏正中画一个：平时挂着东西、有提示、指针停上去时才长出来，打开「空闲时也显示」就一直画着。那块屏全屏、菜单栏自动隐藏时不画；哪块屏都不能画时，挂着的东西回到菜单栏右边。提示照旧只出在指针所在的屏上。",
+          options: Island.Display.allCases, name: { String(localized: $0.titleResource) },
           selection: $display
-        ) { IslandDisplayThumbnail(main: $0 == .main) }
+        ) { IslandDisplayThumbnail(display: $0) }
         .settingsAnchor(.islandDisplay)
-        // 画出来的刘海空闲时也画着（2026-12-14 用户：外接屏上空闲时什么都看不见）；只对主显示器有用，别的时候灰着
+        // 画出来的刘海空闲时也画着（2026-12-14 用户：外接屏上空闲时什么都看不见）；只对画出来的有用，选「有刘海的屏」时灰着
         SettingRow(
           title: "空闲时也显示",
           subtitle: "菜单栏正中一直留一块黑色刘海",
           info:
-            "选了主显示器、它又没有刘海时才有用：像真刘海那样一直画着，指针停上去照常鼓起、能点。关着时空闲不画，挂着东西、有提示、指针停上去才长出来。主显示器全屏、菜单栏自动隐藏时照旧不画。"
+            "选了主显示器或所有显示器、那块屏又没有刘海时才有用：像真刘海那样一直画着，指针停上去照常鼓起、能点。关着时空闲不画，挂着东西、有提示、指针停上去才长出来。那块屏全屏、菜单栏自动隐藏时照旧不画。"
         ) {
           Toggle("空闲时也显示", isOn: $idleNotch)
             .toggleStyle(.accentSwitch)
         }
-        .disabled(display != .main)
+        .disabled(display == .notched)
         .settingsAnchor(.islandIdleNotch)
         // 没有家（Mac mini、iMac、合盖只用外接屏，又没选主显示器）：点刘海用不了，打开它就靠这个键（没有默认键）
         if let center, !hasNotch {
@@ -294,8 +291,11 @@ struct IslandTab: View {
 /// 缩略图那几行的副标题（「显示在」、子页的「日程开始时」），随选项换；别写成三元式：抽字会漏
 enum IslandCaption {
   static func display(_ display: Island.Display) -> LocalizedStringResource? {
-    if display == .main { return "主显示器没有刘海时，在菜单栏正中画一个" }
-    return nil
+    switch display {
+    case .notched: nil
+    case .main: "主显示器没有刘海时，在菜单栏正中画一个"
+    case .all: "指针到哪块屏，就在哪块屏展开"
+    }
   }
 
   static func eventAlert(_ alert: NextEvent.StartAlert) -> LocalizedStringResource {

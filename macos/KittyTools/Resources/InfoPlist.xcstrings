@@ -19,6 +19,24 @@
         }
       }
     },
+    "NSAudioCaptureUsageDescription" : {
+      "comment" : "Info.plist 权限说明（中文改 Config/Info.plist）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lets the Now Playing waveform on the Notch move with the music. Kitty Tools listens only to the app that’s playing, uses the sound just to set the height of the bars, and never saves or sends it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于让刘海岛上「正在播放」的跳动条跟着音乐跳：只听正在放歌的那个 App，算出高低就扔，不保存、不发送"
+          }
+        }
+      }
+    },
     "NSBluetoothAlwaysUsageDescription" : {
       "comment" : "Info.plist 权限说明（中文改 Config/Info.plist）",
       "extractionState" : "manual",

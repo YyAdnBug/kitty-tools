@@ -50,6 +50,7 @@ extension Permissions.Kind {
     case .bluetooth: "蓝牙"
     case .finderExtension: "访达扩展"
     case .inputMonitoring: "输入监听"
+    case .systemAudio: "系统录音"
     }
   }
 
@@ -69,13 +70,14 @@ extension Permissions.Kind {
     case .bluetooth: SettingsPage.bluetoothSnooze.symbol
     case .finderExtension: "puzzlepiece.extension.fill"
     case .inputMonitoring: "keyboard"
+    case .systemAudio: "waveform"
     }
   }
 
   var color: Color {
     switch self {
     case .accessibility: Style.Family.command
-    case .screenRecording, .microphone, .camera: Style.Family.screenshot
+    case .screenRecording, .microphone, .camera, .systemAudio: Style.Family.screenshot
     case .filesAndFolders: Style.Family.clipboard
     case .automation, .fullDiskAccess: Style.Family.general
     case .calendar: Style.Family.reminders

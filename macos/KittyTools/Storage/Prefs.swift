@@ -876,7 +876,8 @@ enum Prefs {
   static let islandCalendar = "islandCalendar"
   /// 点刘海、停在刘海上、两指往下滑打开（有活动是它的卡片，没有是那一张；设置里叫「点刘海打开」。默认开；刘海岛扩展 G2：装了别的刘海 App 的人关掉）
   static let islandNotchClicks = "islandNotchClicks"
-  /// 刘海岛显示在哪块屏（设置 › 刘海岛「显示在」，2026-12-08）：Island.Display 的 rawValue，有刘海的屏（默认）/ 主显示器。
+  /// 刘海岛显示在哪块屏（设置 › 刘海岛「显示在」，2026-12-08）：Island.Display 的 rawValue，有刘海的屏（默认）/ 主显示器 /
+  /// 所有显示器（2026-12-30）。
   /// 跟着这台 Mac 接的显示器走：不同步（SettingsSync.localKeys），照常导出
   static let islandDisplay = "islandDisplay"
   /// 主显示器上画出来的刘海空闲时也画着（设置 › 刘海岛「空闲时也显示」，2026-12-14 用户）：默认关（拍板 B1 是空闲时不画）。
@@ -923,6 +924,9 @@ enum Prefs {
   static let islandHidesInFullScreen = "islandHidesInFullScreen"
   static let islandMediaColor = "islandMediaColor"
   static let islandMusicFavorite = "islandMusicFavorite"
+  /// 正在播放的跳动条跟着声音跳（2026-12-30，Shell/AudioLevels.swift）：默认开（用户定的）；要「系统录音」授权，跟着这台 Mac 走、
+  /// 不同步（SettingsSync.localKeys）。关着时条摆着不动
+  static let islandLiveBars = "islandLiveBars"
   /// 正在播放的歌词在哪显示（Lyrics.Place 的 rawValue，2026-12-30；默认 off：歌名会发给 lrclib.net）
   static let islandLyrics = "islandLyrics"
   /// 刘海岛上的「正在播放」（刘海岛扩展第 2 期，Shell/NowPlaying.swift）：默认关（2026-11-13 拍板：归刘海岛插件、一组开关）；
@@ -1254,6 +1258,7 @@ enum Prefs {
       islandLyrics: Lyrics.Place.off.rawValue,
       islandNowPlaying: false,
       islandTrackPeek: true,
+      islandLiveBars: true,
       // 默认关（2026-11-14，用户：Alcove 是点了才展开；它的实录里指针停 2–5 秒都只是鼓起）。这一项没发布过
       islandHoverExpands: false,
       islandHaptics: true,

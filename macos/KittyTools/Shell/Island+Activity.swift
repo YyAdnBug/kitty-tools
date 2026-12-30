@@ -87,6 +87,7 @@ extension Island {
   /// 它们收起时（dismiss）照这个缩回耳朵
   func refreshWings() {
     let wanted = activity != nil && canShowWings
+    syncEchoes()
     if !isStaged { menuItem.show(IslandMenuItem.pick(activities, wings: canShowWings)) }
     guard wanted != isShowingWings else { return }
     if wanted, !isOpen, !isStaged { showWindow(on: home?.screen) }
@@ -106,6 +107,7 @@ extension Island {
   /// 同 refreshWings：没开着别的时当场长出 / 缩回，开着提示、那一张时只改标记，它们收起时（dismiss）照这个留在家里
   func refreshIdleNotch() {
     guard !isStaged else { return }
+    syncEchoes()
     let wanted = keepsIdleNotch && home?.drawn == true
     guard wanted != isShowingIdleNotch else { return }
     if wanted, !isOpen, !isPeeking { showWindow(on: home?.screen) }

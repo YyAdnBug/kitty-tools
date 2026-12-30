@@ -260,7 +260,7 @@ import SwiftUI
   var levelPercent = false
   /// 刘海屏上的形体描一圈细边（设置 › 刘海岛「描一圈细边」，默认关；2026-11-17 照 Alcove 的对比描边）：深色桌面、
   /// 全屏的黑底上也看得清岛的轮廓。收着时形体藏在真刘海后面，描边也看不见
-  var outlined = false
+  var outlined = false { didSet { if outlined != oldValue { syncEchoes() } } }
   /// 触感（设置 › 通用 › 高级「触控板触感」，A5；以前单独关过的见 applyIslandFeel）：滑动切歌、展开活动、进度条拖到头时触控板一下。摆出来的岛不给
   @ObservationIgnored var haptics = true
   /// 点到了岛本身（耳朵、刘海）：整座岛缩一下再弹回（C2；IslandView 看它的次数）
@@ -337,6 +337,12 @@ import SwiftUI
   }
   /// 岛的家：耳朵挂在哪块屏、点 / 停 / 下滑认哪一块（rehome 算）。nil = 这会儿没地方挂，活动进菜单栏那一项
   @ObservationIgnored var home: Home?
+  /// 岛能待的那几块屏：「所有显示器」时每块屏一个（home 是指针那块），别的时候就是 home 一个（或者没有）
+  @ObservationIgnored var homes: [Home] = []
+  /// 「所有显示器」：每块屏一份副本，真的岛不在那块屏上时看得见（Island+Echo.swift）
+  @ObservationIgnored var echoes: [Island] = []
+  /// 正在查副本的窗口在不在当前桌面上（verifyEchoes）
+  @ObservationIgnored var echoCheck: Task<Void, Never>?
   /// 窗口这会儿摆的是画出来的刘海（没有硬件刘海的主显示器，place 定）：收起时缩成一条线，不是缩进硬件后面
   var drawnNotch = false
   /// 窗口这会儿摆在家里（place 定）：只有家里长耳朵——提示跟着指针弹到别的屏上时，收起不在那块屏上长回耳朵
@@ -404,7 +410,10 @@ import SwiftUI
   /// 截图、录屏里不出现（设置 › 通用「提示」，默认关；2026-11-17 照 Alcove，2026-11-27 产品体检 D4 从刘海岛页挪过去、不随插件）：
   /// 窗口的 sharingType 设成 .none，同触发角的面板
   @ObservationIgnored var hidesFromCapture = false {
-    didSet { window?.sharingType = hidesFromCapture ? .none : .readOnly }
+    didSet {
+      window?.sharingType = hidesFromCapture ? .none : .readOnly
+      for echo in echoes { echo.hidesFromCapture = hidesFromCapture }
+    }
   }
   /// 岛所在的那块屏全屏时藏起来（设置 › 通用「提示」，默认关；2026-11-18 照 Alcove，IslandFullScreen）：窗口全透明、
   /// 不接鼠标（AppDelegate 的 isSuppressed 也看刘海屏上的）；跟着指针摆到没全屏的屏上的提示、快捷键叫出来的那一张、
@@ -446,15 +455,20 @@ import SwiftUI
   }
 
   private func syncFullScreenAlpha() {
+    syncEchoes()
     guard let window else { return }
     let alpha: CGFloat = hidesNow ? 0 : 1
-    if window.alphaValue != alpha { window.alphaValue = alpha }
+    if window.alphaValue != alpha {
+      window.alphaValue = alpha
+      // 藏起来了就别再听声音（跳动条）
+      AudioLevels.shared.sync()
+    }
   }
   @ObservationIgnored var fullScreenObservers: [NSObjectProtocol] = []
   @ObservationIgnored private var fullScreenCheck: Task<Void, Never>?
 
-  /// 主显示器上画出来的刘海要看那块屏全屏没有（拍板 C2：全屏时最上面是画面，耳朵让开、活动回菜单栏那一项）
-  private var watchesMainFullScreen: Bool { hasExtras && display == .main }
+  /// 画出来的刘海要看那块屏全屏没有（拍板 C2：全屏时最上面是画面，耳朵让开、活动回菜单栏那一项）
+  private var watchesMainFullScreen: Bool { hasExtras && display != .notched }
 
   func watchFullScreen() {
     let center = NSWorkspace.shared.notificationCenter
@@ -813,7 +827,7 @@ import SwiftUI
   }
 
   /// 不带动画地改（形体那条 .animation(curve, value:) 也不接）
-  private static func withoutAnimation(_ body: () -> Void) {
+  static func withoutAnimation(_ body: () -> Void) {
     var transaction = Transaction()
     transaction.disablesAnimations = true
     withTransaction(transaction, body)
@@ -1348,7 +1362,7 @@ import SwiftUI
   var levelWing: CGFloat { (level ?? departingLevel)?.wing ?? Self.levelWing }
 
   /// 专注模式开着、设置 › 刘海岛「跳动条换成专注模式的图标」打开时：正在播放的右耳画它（SystemFocus 给，平时 nil）
-  var focusMark: FocusMark?
+  var focusMark: FocusMark? { didSet { if focusMark != oldValue { syncEchoes() } } }
 
   /// 专注模式的符号和颜色（耳朵上替跳动条）
   struct FocusMark: Equatable {
@@ -1592,15 +1606,23 @@ import SwiftUI
   func place(_ window: IslandPanel, on target: NSScreen? = nil) {
     guard let screen = target ?? NSScreen.underMouse else { return }
     // 家那块屏照家的样子（主显示器没刘海时是画出来的）；别的屏照硬件：提示跟着指针弹到内建屏上照旧从真刘海长（拍板 C4）
-    if let home, home.screen.frame == screen.frame {
-      geometry = home.geometry
-      drawnNotch = home.drawn
+    if let spot = homes.first(where: { $0.screen.frame == screen.frame }) {
+      let moved = home?.screen.frame != spot.screen.frame
+      home = spot
+      geometry = spot.geometry
+      drawnNotch = spot.drawn
       placedAtHome = true
+      // 「所有显示器」换到了另一块屏：空闲时画不画跟着那块屏是真刘海还是画出来的
+      if moved, isShowingIdleNotch != (keepsIdleNotch && spot.drawn) {
+        Self.withoutAnimation { isShowingIdleNotch.toggle() }
+      }
     } else {
       geometry = Self.geometry(of: screen)
       drawnNotch = false
       placedAtHome = false
     }
+    // 先把要留下的那块屏上的副本亮出来，再挪走
+    syncEchoes()
     window.setFrame(
       Self.frame(geometry, on: screen.frame, visible: screen.visibleFrame), display: false)
   }

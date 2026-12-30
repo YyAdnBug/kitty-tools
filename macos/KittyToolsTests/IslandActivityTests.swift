@@ -21,6 +21,40 @@ struct IslandActivityTests {
       started: started)
   }
 
+  /// 「所有显示器」的副本：每块屏一份、跟着活动走、不接鼠标、不越出屏幕顶边；真的岛就在那块屏上时透明；那块屏没了就关掉。
+  /// 两个「家」都摆在这块屏上，副本从头到尾是透明的，屏幕上看不见
+  @Test func echoesMirrorTheRestingIsland() throws {
+    let screen = try #require(NSScreen.screens.first)
+    let homes = [180.0, 212].map {
+      Island.Home(
+        screen: screen, geometry: .notch(width: $0, height: 30), drawn: $0 == 180)
+    }
+    let island = Island()
+    island.display = .all
+    island.homes = homes
+    island.home = homes[0]
+    island.placedAtHome = true
+    island.activities = [activity("录屏", .record)]
+    island.syncEchoes()
+    #expect(island.echoes.count == 2)
+    for echo in island.echoes {
+      let window = try #require(echo.window)
+      #expect(echo.isStaged && echo.isShowingWings && echo.activity?.id == "录屏")
+      #expect(window.isVisible && window.alphaValue == 0 && window.ignoresMouseEvents)
+      #expect(window.frame.maxY == screen.frame.maxY)
+    }
+    // 再对一遍不重建
+    let kept = island.echoes.map(ObjectIdentifier.init)
+    island.activities = []
+    island.syncEchoes()
+    #expect(island.echoes.map(ObjectIdentifier.init) == kept)
+    #expect(island.echoes.allSatisfy { !$0.isShowingWings })
+    let windows = island.echoes.compactMap(\.window)
+    island.homes = [homes[0]]
+    island.syncEchoes()
+    #expect(island.echoes.isEmpty && windows.allSatisfy { !$0.isVisible })
+  }
+
   /// 拍板 B2：录制 > 长任务进度 > 保持唤醒 > 提醒倒数；同一类后开始的先
   @Test func topPicksMostImportantThenLatest() {
     let early = Date(timeIntervalSince1970: 1000)

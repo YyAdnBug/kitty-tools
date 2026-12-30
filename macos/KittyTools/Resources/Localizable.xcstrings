@@ -8442,13 +8442,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Main Display,External Display,Display,No Notch,Simulated Notch"
+            "value" : "Main Display,All Displays,External Display,Multiple Displays,Multi-Monitor,Every Screen,Display,No Notch,Simulated Notch"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "主显示器,外接显示器,显示器,没有刘海,假刘海"
+            "value" : "主显示器,所有显示器,外接显示器,多显示器,多屏,每块屏,显示器,没有刘海,假刘海"
           }
         }
       }
@@ -8704,6 +8704,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "音量,亮度"
+          }
+        }
+      }
+    },
+    "search.island.liveBars" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "波形,频谱,节奏,音乐,动画,系统录音,录音标记,录音图标,一直在录音"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "waveform,visualizer,equalizer,spectrum,beat,music,animation,system audio recording,recording indicator,always recording,orange dot,purple dot"
           }
         }
       }
@@ -23774,6 +23791,16 @@
         }
       }
     },
+    "只听正在放歌的那个 App，算出高低就扔，不保存、不发送。第一次放歌时系统会问能不能录系统声音，不允许的话条就不动。用蓝牙耳机听 Spotify 时也不动，免得捏耳机暂停变成叫 Siri。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listens only to the app that’s playing, uses the sound just to set the height of the bars, and never saves or sends it. The first time you play something, macOS asks whether Kitty Tools can record system audio; if you don’t allow it, the bars stay still. They also stay still when you play Spotify on Bluetooth headphones, so squeezing the headphones to pause doesn’t call Siri instead."
+          }
+        }
+      }
+    },
     "只在「%@」里" : {
       "localizations" : {
         "en" : {
@@ -37892,6 +37919,16 @@
         }
       }
     },
+    "打开系统录音设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open System Audio Recording Settings"
+          }
+        }
+      }
+    },
     "打开系统设置" : {
       "localizations" : {
         "en" : {
@@ -39448,6 +39485,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stays on both sides of the notch; add the Notch plugin first. Send the same id again to update it. progress is 0–1; leave it out to just show it’s running. state=done or failed replaces it with a notice; end just removes it"
+          }
+        }
+      }
+    },
+    "指针到哪块屏，就在哪块屏展开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens on whichever display the pointer is on"
           }
         }
       }
@@ -49663,6 +49710,16 @@
         }
       }
     },
+    "没听到声音。没允许「系统录音」的话，允许后换首歌再看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No sound heard. If System Audio Recording isn’t allowed, allow it and then change songs"
+          }
+        }
+      }
+    },
     "没听清" : {
       "localizations" : {
         "en" : {
@@ -55176,12 +55233,12 @@
         }
       }
     },
-    "看着指针有没有停在刘海上；开着文件暂存时看鼠标的按下、拖动、松开，按下时读一下拖放剪贴板变没变，拖到刘海附近才看里面有没有文件；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹" : {
+    "看着指针有没有停在刘海上；开着文件暂存时看鼠标的按下、拖动、松开，按下时读一下拖放剪贴板变没变，拖到刘海附近才看里面有没有文件；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，放歌时听那个 App 的声音算跳动条的高低（不保存，能单独关掉），打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watches for the pointer resting on the notch. With File Shelf on, watches mouse presses, drags, and releases, checks on each press whether the drag clipboard changed, and only looks for files in it when a drag nears the notch. Listens for power, headphones, and network only with System Notices on, runs a small helper for playback info only with Now Playing on, reads your calendar only with Next Event on, checks whether another app is using the microphone (without listening) only with the hourly chime, event sound, or event start alerts on, and takes over the five volume and brightness keys only with Volume and Brightness on. Without the plugin, notices still appear."
+            "value" : "Watches for the pointer resting on the notch. With File Shelf on, watches mouse presses, drags, and releases, checks on each press whether the drag clipboard changed, and only looks for files in it when a drag nears the notch. Listens for power, headphones, and network only with System Notices on. Only with Now Playing on, runs a small helper for playback info and, while music plays, listens to that app to set the height of the waveform (never saved, and you can turn it off separately). Reads your calendar only with Next Event on, checks whether another app is using the microphone (without listening) only with the hourly chime, event sound, or event start alerts on, and takes over the five volume and brightness keys only with Volume and Brightness on. Without the plugin, notices still appear."
           }
         }
       }
@@ -57125,6 +57182,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uses brand pink when the system accent color is Multicolor"
+          }
+        }
+      }
+    },
+    "系统录音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Audio Recording"
           }
         }
       }
@@ -60646,6 +60713,16 @@
         }
       }
     },
+    "让正在播放的跳动条跟着声音跳；不给的话条不动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lets the Now Playing waveform move with the music; without it, the bars stay still"
+          }
+        }
+      }
+    },
     "让系统只显示没收起的 App" : {
       "localizations" : {
         "en" : {
@@ -62391,6 +62468,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Replace the waveform with the Focus icon"
+          }
+        }
+      }
+    },
+    "跳动条跟着声音跳" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waveform moves with the music"
+          }
+        }
+      }
+    },
+    "跳的时候，屏幕角上一直有系统的录音标记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS shows its recording indicator in the corner while it moves"
           }
         }
       }
@@ -65727,22 +65824,22 @@
         }
       }
     },
-    "选主显示器时，它没有刘海就在菜单栏正中画一个：平时挂着东西、有提示、指针停上去时才长出来，打开「空闲时也显示」就一直画着。它全屏、菜单栏自动隐藏时，挂着的东西回到菜单栏右边。提示照旧出在指针所在的屏上。" : {
+    "选主显示器、所有显示器时，没有刘海的屏在菜单栏正中画一个：平时挂着东西、有提示、指针停上去时才长出来，打开「空闲时也显示」就一直画着。那块屏全屏、菜单栏自动隐藏时不画；哪块屏都不能画时，挂着的东西回到菜单栏右边。提示照旧只出在指针所在的屏上。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "With Main Display, a notch is drawn in the middle of its menu bar if it has none. Normally it only grows out when Activities are showing, a notice comes in, or the pointer rests there; turn on “Show when idle” to keep it drawn. When that display is in full screen or its menu bar hides itself, Activities move back to the right side of the menu bar. Notices still appear on the display with the pointer."
+            "value" : "With Main Display or All Displays, a notch is drawn in the middle of the menu bar on displays that have none. Normally it only grows out when Activities are showing, a notice comes in, or the pointer rests there; turn on “Show when idle” to keep it drawn. It isn’t drawn while that display is in full screen or its menu bar hides itself; when it can’t be drawn anywhere, Activities move back to the right side of the menu bar. Notices still appear only on the display with the pointer."
           }
         }
       }
     },
-    "选了主显示器、它又没有刘海时才有用：像真刘海那样一直画着，指针停上去照常鼓起、能点。关着时空闲不画，挂着东西、有提示、指针停上去才长出来。主显示器全屏、菜单栏自动隐藏时照旧不画。" : {
+    "选了主显示器或所有显示器、那块屏又没有刘海时才有用：像真刘海那样一直画着，指针停上去照常鼓起、能点。关着时空闲不画，挂着东西、有提示、指针停上去才长出来。那块屏全屏、菜单栏自动隐藏时照旧不画。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only applies when Main Display is chosen and it has no notch: the notch stays drawn like a real one, and still bulges and can be clicked when the pointer rests on it. When off, nothing is drawn while idle; it grows out only when Activities are showing, a notice comes in, or the pointer rests there. It’s still not drawn when the main display is in full screen or its menu bar hides itself."
+            "value" : "Only applies with Main Display or All Displays, on displays that have no notch: the notch stays drawn like a real one, and still bulges and can be clicked when the pointer rests on it. When off, nothing is drawn while idle; it grows out only when Activities are showing, a notice comes in, or the pointer rests there. It’s still not drawn while that display is in full screen or its menu bar hides itself."
           }
         }
       }

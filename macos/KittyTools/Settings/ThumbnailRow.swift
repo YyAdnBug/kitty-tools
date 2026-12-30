@@ -736,35 +736,35 @@ struct WindowShadowThumbnail: View {
   }
 }
 
-/// 刘海岛「显示在」：左边一台带刘海的笔记本、右边一台外接显示器，岛（一小块黑）挂在选的那块屏的正中；没选的那块淡一点
+/// 刘海岛「显示在」：左边一台带刘海的笔记本、右边一台外接显示器，岛（一小块黑）挂在选的那块屏的正中，「所有显示器」两块都有；
+/// 没选的那块淡一点
 struct IslandDisplayThumbnail: View {
-  /// 主显示器（外接的那台）
-  let main: Bool
+  let display: Island.Display
 
   var body: some View {
+    let laptop = display != .main
+    let external = display != .notched
     ThumbnailDesk {
       // 笔记本：屏幕 + 底座，屏幕顶上一块刘海
       ThumbnailBlock(radius: 1.5).frame(width: 28, height: 18).offset(x: 6, y: 19)
-        .opacity(main ? 0.6 : 1)
+        .opacity(laptop ? 1 : 0.6)
       Capsule().fill(Color(white: 0.55)).frame(width: 36, height: 2).offset(x: 2, y: 38)
-      UnevenRoundedRectangle(
-        bottomLeadingRadius: 1.2, bottomTrailingRadius: 1.2, style: .continuous
-      )
-      .fill(.black)
-      .frame(width: main ? 5 : 15, height: main ? 2 : 3).offset(x: main ? 17.5 : 12.5, y: 19)
+      island.frame(width: laptop ? 15 : 5, height: laptop ? 3 : 2)
+        .offset(x: laptop ? 12.5 : 17.5, y: 19)
       // 外接显示器：屏幕 + 支架
       ThumbnailBlock(radius: 1.5).frame(width: 30, height: 20).offset(x: 38, y: 9)
-        .opacity(main ? 1 : 0.6)
+        .opacity(external ? 1 : 0.6)
       Rectangle().fill(Color(white: 0.55)).frame(width: 2.5, height: 6).offset(x: 51.75, y: 29)
       Capsule().fill(Color(white: 0.55)).frame(width: 11, height: 1.5).offset(x: 47.5, y: 34.5)
-      if main {
-        UnevenRoundedRectangle(
-          bottomLeadingRadius: 1.2, bottomTrailingRadius: 1.2, style: .continuous
-        )
-        .fill(.black)
-        .frame(width: 15, height: 3).offset(x: 45.5, y: 9)
-      }
+      if external { island.frame(width: 15, height: 3).offset(x: 45.5, y: 9) }
     }
+  }
+
+  private var island: some View {
+    UnevenRoundedRectangle(
+      bottomLeadingRadius: 1.2, bottomTrailingRadius: 1.2, style: .continuous
+    )
+    .fill(.black)
   }
 }
 
