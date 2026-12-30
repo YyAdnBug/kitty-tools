@@ -737,7 +737,10 @@ final class ShotShelf {
     guard let png = await encoded() else { return }
     let format = ScreenshotOutput.Format.current()
     guard let data = await ScreenshotOutput.exporting(png, as: format) else { return }
-    let url = ScreenshotOutput.availableURL(in: ShotShelf.dragDirectory, ext: format.ext)
+    let url = ScreenshotOutput.availableURL(
+      in: ShotShelf.dragDirectory,
+      name: ShotFileName.name(rule: ShotFileName.rule(), date: .now, app: ShotFileName.frontApp),
+      ext: format.ext)
     guard await Self.write(data, to: url) else { return }
     // 写的这一会儿存过了（拖存的那个文件）、或者卡片已经走了：这份没人用，删掉
     guard fileURL == nil, !isLeaving else {

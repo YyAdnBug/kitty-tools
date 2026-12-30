@@ -438,7 +438,9 @@ import UniformTypeIdentifiers
   func dragName(for item: Item, format: ScreenshotOutput.Format = .current()) -> String {
     item.savedPath.map { format.named(($0 as NSString).lastPathComponent) }
       ?? ScreenshotOutput.availableURL(
-        in: ShotShelf.dragDirectory, date: item.createdAt, ext: format.ext
+        in: ShotShelf.dragDirectory,
+        name: ShotFileName.name(rule: ShotFileName.rule(), date: item.createdAt, app: item.source),
+        ext: format.ext
       ).lastPathComponent
   }
 

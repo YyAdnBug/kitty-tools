@@ -10719,6 +10719,23 @@
         }
       }
     },
+    "search.screenshot.fileName" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "文件名,命名,改名,重命名,名字,日期,时间,App 名,规则,模板,前缀"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "file name,naming,rename,name,date,time,app name,rule,template,prefix"
+          }
+        }
+      }
+    },
     "search.screenshot.hideDesktop" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12189,6 +12206,168 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "转成 GIF"
+          }
+        }
+      }
+    },
+    "shot.token.app" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "App"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "app"
+          }
+        }
+      }
+    },
+    "shot.token.date" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "日期"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "date"
+          }
+        }
+      }
+    },
+    "shot.token.day" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "日"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "day"
+          }
+        }
+      }
+    },
+    "shot.token.hour" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "时"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hour"
+          }
+        }
+      }
+    },
+    "shot.token.minute" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "分"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "minute"
+          }
+        }
+      }
+    },
+    "shot.token.month" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "月"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "month"
+          }
+        }
+      }
+    },
+    "shot.token.second" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "秒"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "second"
+          }
+        }
+      }
+    },
+    "shot.token.time" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "时间"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "time"
+          }
+        }
+      }
+    },
+    "shot.token.year" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "年"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "year"
           }
         }
       }
@@ -27937,6 +28116,16 @@
         }
       }
     },
+    "备忘录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes"
+          }
+        }
+      }
+    },
     "备注" : {
       "localizations" : {
         "en" : {
@@ -36559,6 +36748,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy screenshots as"
+          }
+        }
+      }
+    },
+    "截图文件名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot File Name"
           }
         }
       }
@@ -59041,6 +59240,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chip: %@"
+          }
+        }
+      }
+    },
+    "花括号里的词会换成截图那一刻的日期、时间和正在用的 App，别的字照写；留空用默认的。同名时后面加「 2」。录屏、录音的文件名不变。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Words in braces are replaced with the date, time, and the app in use when you take the screenshot; everything else is kept as is. Leave it empty for the default. Files with the same name get “ 2” at the end. Recordings keep their own names."
           }
         }
       }

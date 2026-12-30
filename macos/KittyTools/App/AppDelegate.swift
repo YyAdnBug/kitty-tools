@@ -1545,7 +1545,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     actions.save = { [unowned self] item in
       Task {
         guard let image = await shotHistory.composed(item) else { return missingShot() }
-        guard let saved = await saveImage(image, scale: item.scale, asking: false) else { return }
+        guard
+          let saved = await saveImage(
+            image, scale: item.scale, asking: false, app: item.source)
+        else { return }
         shotHistory.markSaved(item.id, to: saved.url)
         island.show(
           "\(FlyCard.Badge.saved(saved.url).title)", detail: "\(saved.url.lastPathComponent)",
@@ -1573,7 +1576,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var saved: [URL] = []
         for item in items {
           guard let image = await shotHistory.composed(item),
-            let out = await saveImage(image, scale: item.scale, asking: false)
+            let out = await saveImage(
+              image, scale: item.scale, asking: false, app: item.source)
           else { continue }
           shotHistory.markSaved(item.id, to: out.url)
           saved.append(out.url)
@@ -1586,7 +1590,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     actions.saveAs = { [unowned self] item in
       Task {
         guard let image = await shotHistory.composed(item) else { return missingShot() }
-        if let saved = await saveImageAs(image, scale: item.scale) {
+        if let saved = await saveImageAs(image, scale: item.scale, app: item.source) {
           shotHistory.markSaved(item.id, to: saved)
         }
       }

@@ -114,6 +114,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case screenshotHideDesktop = "screenshot.hideDesktop"
   case screenshotJPEG = "screenshot.jpeg"
   case screenshotOneX = "screenshot.oneX"
+  case screenshotFileName = "screenshot.fileName"
   case screenshotWindowShadow = "screenshot.windowShadow"
   case screenshotDelay = "screenshot.delay"
   case screenshotHistory = "screenshot.history"
@@ -916,6 +917,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .screenshot, "Retina 屏按 1 倍大小存",
         LocalizedStringResource("search.screenshot.oneX", defaultValue: "1 倍,一倍,缩小,尺寸,分辨率,文件大小"),
         keys: [Prefs.screenshotSavesOneX], place: .advanced)
+    case .screenshotFileName:
+      Self.row(
+        .screenshot, "截图文件名",
+        LocalizedStringResource(
+          "search.screenshot.fileName", defaultValue: "文件名,命名,改名,重命名,名字,日期,时间,App 名,规则,模板,前缀"),
+        keys: [Prefs.screenshotFileName], place: .advanced)
     case .screenshotWindowShadow:
       Self.row(
         .screenshot, "窗口截图带阴影",

@@ -250,6 +250,8 @@ enum Prefs {
   /// 共享出去的文件是 JPG（质量 ScreenshotOutput.jpegQuality，透明处铺白）；拷贝成图像照旧是 PNG，截图历史里留的原图不跟。
   /// 读它用 ScreenshotOutput.Format.current
   nonisolated static let screenshotSavesJPEG = "screenshotSavesJPEG"
+  /// 截图的文件名规则（2026-12-30，设置 › 截图 › 高级）：「{日期} {时间} {App}」这样的一句，空的 = 默认。读它用 ShotFileName.rule
+  nonisolated static let screenshotFileName = "screenshotFileName"
   /// Retina 屏的截图按 1 倍大小存（产品体检 C6，默认关）：同上那几份 + 拷贝成图像都缩成点的大小（长宽各除以倍率）；
   /// 截图历史里留的原图不跟
   nonisolated static let screenshotSavesOneX = "screenshotSavesOneX"
@@ -1145,6 +1147,7 @@ enum Prefs {
       screenshotCopyAs: "image",
       screenshotSavesJPEG: false,
       screenshotSavesOneX: false,
+      screenshotFileName: "",
       shotUploadFormat: "url",
       scrollCaptureSpeed: ScrollSpeed.normal.rawValue,
       screenshotKeepsColors: false,

@@ -774,22 +774,26 @@ extension AppDelegate {
 
   /// ⌘S 快速保存 / 另存为（asking）；返回存到的文件和编码好的 PNG（取消、失败为 nil）
   @discardableResult
-  func saveImage(_ image: CGImage, scale: CGFloat, asking: Bool) async -> (
-    url: URL, png: Data
-  )? {
+  func saveImage(
+    _ image: CGImage, scale: CGFloat, asking: Bool, app: String? = ShotFileName.frontApp
+  ) async -> (url: URL, png: Data)? {
     guard let png = await encodePNG(image, scale: scale) else { return nil }
-    return await savePNG(png, asking: asking).map { ($0, png) }
+    return await savePNG(png, asking: asking, app: app).map { ($0, png) }
   }
 
   /// 另存为（截图、长截图、钉图）：不飞卡片、不进常驻缩略图，存好了用刘海说。返回存到哪（取消、失败是 nil）
-  @discardableResult func saveImageAs(_ image: CGImage, scale: CGFloat) async -> URL? {
+  @discardableResult func saveImageAs(
+    _ image: CGImage, scale: CGFloat, app: String? = ShotFileName.frontApp
+  ) async -> URL? {
     guard let png = await encodePNG(image, scale: scale) else { return nil }
-    return await saveImageAs(image, png: png)
+    return await saveImageAs(image, png: png, app: app)
   }
 
   /// 另存为编好的那份（截图那条路上和历史共用一份 PNG，R6）；image 只给岛上的缩略图
-  private func saveImageAs(_ image: CGImage, png: Data) async -> URL? {
-    guard let url = await savePNG(png, asking: true) else { return nil }
+  private func saveImageAs(
+    _ image: CGImage, png: Data, app: String? = ShotFileName.frontApp
+  ) async -> URL? {
+    guard let url = await savePNG(png, asking: true, app: app) else { return nil }
     island.show(
       "已保存", detail: "\(url.lastPathComponent)", leading: Island.thumbnail(of: image),
       actions: .file(url))
@@ -798,7 +802,9 @@ extension AppDelegate {
 
   /// 存编码好的 PNG；返回存到的文件（取消、失败为 nil）。失败时截图改放进剪贴板，别让这张图就这么丢了；
   /// 没有写权限时岛上给出路（U7）
-  func savePNG(_ png: Data, asking: Bool) async -> URL? {
+  /// 文件名按「文件名」规则在这一刻起（面板打开、写盘排队之前）；app 填进规则里的 {App}，截图历史里存的给当初那个
+  func savePNG(_ png: Data, asking: Bool, app: String? = ShotFileName.frontApp) async -> URL? {
+    let name = ShotFileName.name(rule: ShotFileName.rule(), date: .now, app: app)
     // 另存为的面板要拿键盘：下一次截图的遮罩这时开着就等它收起（E3）
     if asking { await untilCaptureEnds() }
     // 存成什么样跟设置（存成 JPG、1 倍，产品体检 C6）；失败时放进剪贴板的照旧是这份 PNG
@@ -806,8 +812,8 @@ extension AppDelegate {
     do {
       let url =
         asking
-        ? try await ScreenshotOutput.saveAs(png, as: format)
-        : try await ScreenshotOutput.quickSave(png, as: format)
+        ? try await ScreenshotOutput.saveAs(png, as: format, name: name)
+        : try await ScreenshotOutput.quickSave(png, as: format, name: name)
       let saved = url != nil
       Log.screenshot.info(
         "\(asking ? "另存为" : "快速保存")：\(saved ? "存好了 \(png.count >> 10) KB" : "取消了")")
