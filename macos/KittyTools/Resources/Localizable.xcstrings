@@ -14814,16 +14814,6 @@
         }
       }
     },
-    "在刘海下面" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Under Notch"
-          }
-        }
-      }
-    },
     "一直留着" : {
       "localizations" : {
         "en" : {
@@ -27163,6 +27153,16 @@
         }
       }
     },
+    "在刘海下面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Under Notch"
+          }
+        }
+      }
+    },
     "在别的条目上按 ⌘K，选「移到收藏夹」放进来" : {
       "localizations" : {
         "en" : {
@@ -27239,6 +27239,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Move between cards (←→ previous / next, ↑↓ row above / below; they go to the search field while you type in it)"
+          }
+        }
+      }
+    },
+    "在卡片里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On Card"
           }
         }
       }
@@ -27509,16 +27519,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Expands in every app"
-          }
-        }
-      }
-    },
-    "在卡片里" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On Card"
           }
         }
       }
