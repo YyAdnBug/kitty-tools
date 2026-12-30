@@ -291,7 +291,7 @@ struct LauncherPanelView: View {
               ? nil
               : !model.isCheckable(item)
                 ? .blank : checked.contains(item.id) ? .checked : .unchecked,
-            hoverReset: hoverReset, go: { model.query = $0 }, toggleHidden: model.togglePathHidden
+            hoverReset: hoverReset, go: model.goToPath, toggleHidden: model.togglePathHidden
           )
           .frame(height: rowHeight(item))
           .contentShape(.rect)

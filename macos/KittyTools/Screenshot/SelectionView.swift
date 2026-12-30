@@ -59,6 +59,8 @@ final class SelectionView: NSView, NSTextViewDelegate {
   var autoTranslates: Bool { session.autoTranslates }
   /// 正在就地翻译：选区上出扫光；这时动了选区就停掉这次（selection 的 didSet，第七轮体检 E6）
   var translating = false
+  /// 正在翻的这一次开始时打码盖着哪几块：翻的途中变了就重来，后盖上的字不能照样翻出来
+  var translatingCovers: [CGRect] = []
   /// 一键打码正在识字（再点「自动」不重复跑）
   var redacting = false
   /// 在图上选字（SelectionView+PickText）：按了识字、还在认字或已经认好都算；认好了 textLayer 挂在选区上。
@@ -185,6 +187,7 @@ final class SelectionView: NSView, NSTextViewDelegate {
     didSet {
       if pickingText, annotations != oldValue { stopPickingText() }
       syncAnnotations()
+      if translating, annotations.compactMap(\.cover) != translatingCovers { coversChanged() }
     }
   }
   /// 选了工具就退出选字（拖动是画标注了）

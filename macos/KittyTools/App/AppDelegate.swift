@@ -476,6 +476,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   /// 这次运行里设过系统的 F4 没有（同 commandTabSynced）
   private var launchpadKeySynced = false
+  /// 上一次没设成：每次偏好变了都再试，日志只记头一次
+  private var launchpadKeyFailed = false
 
   /// 设置 › 启动台「F4 打开启动台」（2026-12-30，默认关）：同 applyCommandTab 的做法和 ponytail——启动台开着、开关打开、接口在 →
   /// 关掉系统登记在 F4 上的动作（放大镜键 = 系统搜索，⌘空格 照旧能打开它），HotKeyCenter 挂上这个键；否则还回去，只还本 App 关掉的
@@ -489,7 +491,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     launchpadKeySynced = true
     if let enable = WindowSwitcher.commandTabChange(wanted: wanted, taken: taken) {
       let done = WindowServer.setSystemLaunchpadKeys(enabled: enable)
-      Log.launchpad.info("F4：\(enable ? "还给系统" : "换成打开启动台")\(done ? "" : "，没成")")
+      if done || !launchpadKeyFailed {
+        Log.launchpad.info("F4：\(enable ? "还给系统" : "换成打开启动台")\(done ? "" : "，没成")")
+      }
+      launchpadKeyFailed = !done
       if done { defaults.set(!enable, forKey: Prefs.launchpadF4Taken) }
     }
     guard !isTerminating else { return }

@@ -531,7 +531,9 @@ nonisolated final class ScrollTap: NSObject {
     if pinching {
       pinching = false
       Self.magnify(.ended)?.post(tap: .cgSessionEventTap)
-      Log.smoothScroll.info("按住 ⌘ 缩放了一次，\(pinchNotches) 格")
+      // 拦截的回调里也走到这里：写日志文件要读写盘，放到主线程记
+      let notches = pinchNotches
+      Task { @MainActor in Log.smoothScroll.info("按住 ⌘ 缩放了一次，\(notches) 格") }
       pinchNotches = 0
     }
     timer?.invalidate()
@@ -552,6 +554,12 @@ nonisolated final class ScrollTap: NSObject {
       let step = motion.step(dt: now - lastTick, tau: tau)
       lastTick = now
       if pinching {
+        // 按着 ⌘ 把指针挪走了：捏合照光标找窗口，趁多半还在原来那个 App 里先结束，不然结束送给了后来那个
+        if let pointer = CGEvent(source: nil)?.location,
+          !motion.target.isSamePlace(as: .init(pid: motion.target.pid, location: pointer))
+        {
+          return halt()
+        }
         if step.dy != 0 {
           Self.magnify(.changed, by: expm1(Double(step.dy) / Self.pinchUnit))?
             .post(tap: .cgSessionEventTap)

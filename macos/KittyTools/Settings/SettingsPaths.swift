@@ -87,6 +87,7 @@ enum SettingsPaths {
       ("菜单栏", "com.apple.ControlCenter-Settings.extension"),
       ("声音", "com.apple.Sound-Settings.extension"),
       ("Spotlight", "com.apple.Spotlight-Settings.extension"),
+      ("键盘", "com.apple.Keyboard-Settings.extension"),
       ("触控板", "com.apple.Trackpad-Settings.extension"),
       ("桌面与程序坞", "com.apple.Desktop-Settings.extension"),
       ("辅助功能", "com.apple.Accessibility-Settings.extension"),

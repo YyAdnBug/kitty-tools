@@ -38074,6 +38074,16 @@
         }
       }
     },
+    "打码变了，重新翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blur changed. Translating again…"
+          }
+        }
+      }
+    },
     "打码" : {
       "localizations" : {
         "en" : {

@@ -177,6 +177,25 @@ struct LaunchpadMenuTests {
     model.showPlace(ofApp: "y")
     #expect(!model.isSearching && model.page == 0)
     #expect(model.openFolderID == folder.id && model.selected == 1)
+    // 搜索时先隐藏了前面的一个：清掉搜索它才从布局里拿掉，后面的往前挪一格，照挪好的选
+    model.closeFolder()
+    model.onSettled = { [unowned model] in
+      model.replace(layout: model.layout.removing("a", capacity: 6, keepsGaps: false))
+    }
+    model.query = "b"
+    model.showPlace(ofApp: "b")
+    #expect(model.page == 0 && model.selected == 1)
+  }
+
+  /// 文件夹开着时换布局（在里面右键隐藏、删除）：文件夹关了，焦点还给搜索框，接着打字就是搜索
+  @Test func replacingGivesTheFocusBack() {
+    let model = model()
+    var focused = true
+    model.onSearchFocus = { focused = $0 }
+    model.openFolder(folder.id)
+    #expect(!focused)
+    model.replace(layout: model.layout)
+    #expect(focused && model.openFolderID == nil)
   }
 
   /// 事件的位置 → 格子坐标：从程序坞图标打开时网格给菜单栏（30）和程序坞（80）让了边

@@ -400,7 +400,7 @@ enum RegionSelector {
     let snapped = CGRect(
       x: pixel(local.minX), y: pixel(local.minY), width: pixel(local.width),
       height: pixel(local.height)
-    ).integral
+    ).integral.intersection(CGRect(origin: .zero, size: screen.size))  // 往外取整别出屏
     return (
       snapped.offsetBy(dx: screen.minX, dy: screen.minY),
       CGRect(

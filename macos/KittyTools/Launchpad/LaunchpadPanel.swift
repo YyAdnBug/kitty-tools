@@ -130,7 +130,10 @@ final class LaunchpadPanel: NSPanel {
     NSMenu.of(items).popUp(
       positioning: nil, at: CGPoint(x: point.x + gridOrigin.x, y: point.y + gridOrigin.y), in: host)
     // 菜单开着时松开的修饰键（⌃ 点的那个 ⌃）收不到 flagsChanged：不对一次的话下一次单按 ⌥ 不进抖动
-    model.modifiers = NSEvent.modifierFlags.intersection(LaunchpadModel.modifierKeys)
+    // 按着 ⌥ 抖着的，松开了也在这里停下；停的时候会清掉要删哪个，刚在菜单里点了「删除…」的留住
+    let deleting = model.deleteCandidate
+    model.optionChanged(NSEvent.modifierFlags)
+    if let deleting { model.deleteCandidate = deleting }
   }
 
   /// 这一点落在搜索框（或正编辑它的字段编辑器）上没有。搜索框是 initialFirstResponder（CommandTextField 挂进窗口时登记的）；

@@ -148,6 +148,15 @@ struct RowPressTests {
     await model.pathLookup()
     #expect(model.query == root.path + "/a/")
     #expect(model.results.map(\.title) == ["a", "b"])
+    // 双击箭头：第二下（连击数是 2）落在新换上的那一行上，只选中、不打开
+    let second = try #require(
+      NSEvent.mouseEvent(
+        with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 2, pressure: 0))
+    try makeCurrent(second) { $0.type == .leftMouseUp && $0.clickCount == 2 }
+    #expect(model.selection == 0)
+    model.click(model.results[1])
+    #expect(model.selection == 1 && model.query == root.path + "/a/")
     // 第一截：放得下时是根目录，放不下时是「…」（省掉的最后一级），都是往上走
     try await press(window, at: CGPoint(x: 6 + 10 + 24 + 10 + 6, y: header))
     #expect(model.query != root.path + "/a/" && (root.path + "/a/").hasPrefix(model.query))

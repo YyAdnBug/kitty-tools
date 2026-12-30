@@ -1353,6 +1353,65 @@ struct SelectionInteractionTests {
     #expect(shots.count == 4)
   }
 
+  // 翻到一半盖上打码：停掉这次、撤下半截，按新盖的重来；一键打码还在识字时不翻、等它落下；切到录屏就都停了
+  @Test func translationFollowsTheCovers() async throws {
+    let h = Harness()
+    let original = h.view.image
+    var shots: [ScreenshotOverlay.Shot] = []
+    var stalls = true
+    h.view.translateHandler = { shot, partial in
+      shots.append(shot)
+      await partial(shot.image)
+      while stalls, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+      return .init(
+        image: shot.image, translation: "Text",
+        blocks: [.init(area: CGRect(x: 0, y: 0, width: 50, height: 50), source: "一", translation: "A")])
+    }
+    func wait(for count: Int) async throws {
+      for _ in 0..<300 where shots.count < count || h.view.translating != stalls {
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      #expect(shots.count == count)
+    }
+    h.makeSelection()
+    try #require(h.toolbar).onClick(.output(.translate))
+    try await wait(for: 1)
+    for _ in 0..<100 where h.view.image === original { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(h.view.image !== original)
+    let selection = try #require(h.view.selection)
+    let cover = CGRect(x: selection.minX + 10, y: selection.minY + 10, width: 40, height: 20)
+    // 不盖住字的标注不打断
+    h.view.commit([Annotation(shape: .rectangle(cover))])
+    #expect(h.view.translating && h.view.retranslation == nil)
+    h.view.commit([Annotation(shape: .mosaic(cover))])
+    #expect(!h.view.translating && h.view.image === original && h.view.untranslated == nil)
+    stalls = false
+    try await wait(for: 2)
+    #expect(shots[0].covered.isEmpty && shots[1].covered.count == 1)
+    #expect(h.view.translation?.blocks.count == 1)
+    // 不透明的矩形算盖住，「更多样式」里调成半透明的不算
+    var plate = Annotation.Style(option: 2)
+    #expect(Annotation(shape: .rectangle(cover), style: plate).cover == cover)
+    plate.opacity = 0.5
+    #expect(Annotation(shape: .rectangle(cover), style: plate).cover == nil)
+    // 段数变少以后，旧的下标不越界
+    h.view.showBlock(3)
+    #expect(h.view.shownBlock == nil)
+
+    h.view.redacting = true
+    h.view.translateInPlace()
+    try await Task.sleep(for: .milliseconds(600))
+    #expect(shots.count == 2 && h.view.retranslation != nil)
+    h.view.redacting = false
+    try await wait(for: 3)
+
+    h.view.commit([])
+    h.view.switchToRecording()
+    #expect(h.view.image === original && h.view.translation == nil && h.view.retranslation == nil)
+    h.view.translateInPlace()
+    #expect(!h.view.translating && shots.count == 3)
+  }
+
   @Test func languageMenuListsCommonOnes() {
     #expect(
       SelectionView.languages(current: .th, preferred: (.zhHans, .en))

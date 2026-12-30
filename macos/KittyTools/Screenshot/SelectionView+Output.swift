@@ -82,7 +82,9 @@ extension SelectionView {
   /// looksUp：只认出一个词时改去浮窗查词（人点的才去；选区停下后自动重翻的不去，不然截图页自己没了）
   func translateInPlace(looksUp: Bool = true) {
     stopRetranslation()
-    guard !translating, let handler = translateHandler, let selection else { return }
+    guard annotates, !translating, let handler = translateHandler, let selection else { return }
+    // 一键打码还在识字：等它落下再翻，不然号码先发出去了
+    guard !redacting else { return retranslateSoon() }
     stopPickingText()  // 图要换成译文：选字层对不上了
     endEditing()
     // 同一个选区再翻：从没贴过译文的那张原图截、贴回那张上（不然识字读的是盖了译文的图，等于把译文再翻一遍）。
@@ -93,7 +95,8 @@ extension SelectionView {
     guard let cropped = base.cropping(to: pixels) else { return }
     let translatedSelection = selection
     // 打码盖住的（连正在拖的那块）不认、不发出去、不记进历史；译文也不往里排
-    let covered = (annotations + [draft].compactMap { $0 }).compactMap(\.cover).compactMap {
+    translatingCovers = (annotations + [draft].compactMap { $0 }).compactMap(\.cover)
+    let covered = translatingCovers.compactMap {
       RegionSelector.cropRect(
         $0, in: pixels, viewSize: bounds.size,
         imageSize: CGSize(width: base.width, height: base.height))
@@ -106,7 +109,7 @@ extension SelectionView {
         $0.selection == selection && $0.covered == covered ? $0.value : nil
       }, looksUp: looksUp)
     // 翻好几段先贴几段。图上已经有译文的（同一个选区再翻）不贴半截：整张译文先变回一半原文是倒退，等全部回来再换
-    let previews = untranslated == nil
+    let previews = translation == nil
     // 原来的卡片等结果回来再换：这次失败的话它和图上的译文都照旧，看原文、拷贝还能用
     translating = true
     refresh()
@@ -139,11 +142,7 @@ extension SelectionView {
         result.image == nil || replaced != nil
       else {
         // 先贴上去的那几段没有下文了：换回原文，不留半截没有卡片、也换不回去的译文
-        if previews, untranslated != nil {
-          untranslated = nil
-          translated = nil
-          swapImage(base)
-        }
+        if previews { dropTranslation() }
         refresh()
         return flashHint([
           result.image != nil
@@ -179,6 +178,23 @@ extension SelectionView {
       // 出了卡片读屏要知道（顶部提示只是看的）
       announce(hints.joined(separator: Island.comma))
     }
+  }
+
+  /// 图上贴着的译文（翻到一半的、整张的）换回原文，不出提示
+  func dropTranslation() {
+    guard let untranslated else { return }
+    self.untranslated = nil
+    translated = nil
+    showingOriginal = false
+    swapImage(untranslated.image)
+  }
+
+  /// 正在翻的时候打码变了（盖上、挪开、撤销）：停掉这次、撤下贴了一半的，松手后按新的重认重翻
+  func coversChanged() {
+    cancelTranslation()
+    if translation == nil { dropTranslation() }
+    flashHint([String(localized: "打码变了，重新翻译")])
+    retranslateSoon()
   }
 
   /// 换掉冻结帧（贴上译文、换回原文）。标注不动：它们一直画在冻结帧上面，出图时照旧叠上去；马赛克读的是标注层手里那张图，一起换
@@ -236,6 +252,8 @@ extension SelectionView {
 
   /// 点图上翻好的一段（2026-12-30）：卡片换成只放这一段——原文、译文都全文、能选中，「拷贝译文」拷这一段；nil 换回平常的卡片
   func showBlock(_ index: Int?) {
+    // 按下到松手之间结果可能换过一份（重翻回来了），段数变少的就当没点中
+    let index = index.flatMap { translation?.blocks.indices.contains($0) == true ? $0 : nil }
     if index != nil { Log.screenshot.info("截图翻译：点开一段看原文") }
     shownBlock = index
     placeTranslationCard()
@@ -411,9 +429,13 @@ extension SelectionView {
     retranslation = Task { [weak self] in
       while true {
         try? await Task.sleep(for: .milliseconds(400))
-        guard !Task.isCancelled, let self, annotates, selection != nil, !pickingText else { return }
+        guard !Task.isCancelled, let self else { return }
+        guard annotates, selection != nil, !pickingText else {
+          retranslation = nil
+          return
+        }
         guard case nil = drag, isAdjusting, draft == nil, editor == nil, !sizeField.isEditing,
-          hudMenu == nil
+          hudMenu == nil, !redacting
         else { continue }
         Log.screenshot.info("截图翻译：选区停下，自动重翻")
         return translateInPlace(looksUp: false)
@@ -497,9 +519,10 @@ extension SelectionView {
   private func becomeRecorder() {
     stopPickingText()
     hudMenu?.dismiss()
-    stopRetranslation()
+    cancelTranslation()
     closeTranslationCard()
     translation = nil  // 录屏时点图上的段不再出卡片
+    dropTranslation()
     endEditing()
     tool = nil
     selectedAnnotation = nil

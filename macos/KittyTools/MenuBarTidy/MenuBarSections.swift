@@ -31,7 +31,8 @@ nonisolated enum MenuBarSections {
 
   /// 15–26：没记过的图标是不是真的第一次出现。系统把没见过的排在最左；左边还有早就在的（old：窗口号），是系统记得它的位置，
   /// 用户以前摆过（升级、换电脑以后才第一次打开的），别挪。
-  /// ponytail: 用户只收了它一个时它本来就在最左，分不清，照新的算
+  /// ponytail: 收着的里面排在最左的那一个（升级上来还没记过、后来才打开的）分不清，照新的算，会挪出来；要分清得先给每个图标
+  /// 记一份「升级之前就见过」的名单
   static func isNew(_ item: StatusWindow, in all: [StatusWindow], old: Set<CGWindowID>) -> Bool {
     !all.contains {
       $0.id != item.id && old.contains($0.id) && $0.frame.maxX <= item.frame.minX + 1

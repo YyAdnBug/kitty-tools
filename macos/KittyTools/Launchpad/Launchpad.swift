@@ -746,6 +746,7 @@ final class Launchpad {
         let updated = model.layout.removing(
           app.id, capacity: Self.capacity, keepsGaps: Self.keepsGaps)
         self.save(updated)
+        model.frequent.removeAll { $0.id == app.id }
         model.adopt(catalog: self.catalog)
         model.replace(layout: updated)
       }

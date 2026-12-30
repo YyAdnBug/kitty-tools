@@ -155,9 +155,9 @@ extension LaunchpadModel {
 
   /// 搜索结果「显示它在哪儿」：清掉搜索，翻到它那一页（在文件夹里就打开文件夹）、选中它
   func showPlace(ofApp appID: String) {
-    guard let place = layout.locateAnyApp(appID) else { return }
     Log.launchpad.info("菜单：显示它在哪儿")
-    query = ""
+    query = ""  // 先清：搜索中压着的改动（刚隐藏的那个）这时才落下，后面的会往前挪
+    guard let place = layout.locateAnyApp(appID) else { return }
     go(to: place.page)
     if let folder = place.folder {
       openFolder(folder)

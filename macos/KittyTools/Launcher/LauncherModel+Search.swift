@@ -788,10 +788,22 @@ extension LauncherModel {
 
   /// 面包屑行尾的眼睛、⇧⌘.：隐藏的项列不列（记住）
   func togglePathHidden() {
+    showsActions = false
     showsPathHidden.set(!showsPathHidden.get())
     let keep = selectedItem?.id
     search()
     if let keep { _ = reselect(keep) }
+  }
+
+  /// 点面包屑的一截、文件夹行尾的箭头：换到那个文件夹。开着的 ⌘K 菜单说的是原来那一行，先收起
+  func goToPath(_ path: String) {
+    showsActions = false
+    query = path
+  }
+
+  /// 第一行末尾有没有那只眼睛：在筛选、里面没有隐藏的、读不出来时没有，⇧⌘. 也就不管用
+  var offersPathHidden: Bool {
+    if case .current(.some) = results.first?.pathRole { true } else { false }
   }
 
   /// 目录里的一项：类型按扩展名（不读文件），Tab 补成「输入的目录 + 名字」（文件夹再加 /）。不写所在位置：搜索框里就是

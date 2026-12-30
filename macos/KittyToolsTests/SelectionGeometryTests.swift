@@ -235,6 +235,8 @@ struct SelectionGeometryTests {
     for (selection, whole) in [
       (CGRect(x: 10, y: 20, width: 400.0001, height: 300), CGRect(x: 10, y: 20, width: 400, height: 300)),
       (CGRect(x: 0.5, y: 0.5, width: 1511, height: 981), screen),
+      // 左边和宽都落在半个像素上：各自往上进，加起来不能多出屏外一点
+      (CGRect(x: 10.25, y: 0, width: 1501.75, height: 982), CGRect(x: 10, y: 0, width: 1502, height: 982)),
     ] {
       #expect(RegionSelector.captureRect(selection, in: screen, scale: 2).region == whole)
     }

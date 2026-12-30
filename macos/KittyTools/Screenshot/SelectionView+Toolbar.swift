@@ -718,6 +718,7 @@ extension SelectionView {
   /// 换了语言、服务：正在翻的停掉，马上按新的翻（字不重认）
   private func translateAgain() {
     cancelTranslation()
+    if translation == nil { dropTranslation() }  // 上一次只贴了一半：换回原文再来，这次没翻成也不留半截
     translateInPlace()
   }
 

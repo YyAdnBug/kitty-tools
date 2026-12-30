@@ -1426,12 +1426,14 @@ final class LaunchpadModel {
 
   /// 换一份布局（设置里恢复默认、撤销导入、删 App 之后）：当前页收回第一页，选中清掉
   func replace(layout: LaunchpadLayout) {
+    let wasOpen = openFolderID != nil
     self.layout = layout
     clampPage()
     selected = nil
     openFolderID = nil
     drag = nil
     deleteCandidate = nil
+    if wasOpen, !jiggling { setSearchFocus(true) }  // 文件夹里右键隐藏、删除时它跟着关了：同 closeFolder（G9）
   }
 
   /// 总控送来的布局（导入、恢复默认、撤销、改行列数；总控已经存过盘）：正在拖就压到松手再换（G26：中途换会把手里那一格

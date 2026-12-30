@@ -946,7 +946,9 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
   var cover: CGRect? {
     switch shape {
     case .mosaic(let rect): rect
-    case .rectangle(let rect), .ellipse(let rect): style.option == 2 ? rect : nil
+    // 「更多样式」里调成半透明的，底下的字还看得见，不算盖住
+    case .rectangle(let rect), .ellipse(let rect):
+      style.option == 2 && style.alpha(for: tool) >= 1 ? rect : nil
     default: nil
     }
   }

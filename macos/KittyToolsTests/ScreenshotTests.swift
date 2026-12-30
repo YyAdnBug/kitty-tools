@@ -1255,6 +1255,9 @@ struct ScreenshotTests {
       ["Name", "Date Modified", "Size", "Kind"], [],
     ] { #expect(!OCR.looksLikeCode(prose), "\(prose)") }
     #expect(OCR.codeText([]) == nil)
+    // 只有一行命令：没有行距可算，照原样给（0.12.1 合并前会越界闪退）
+    let box = CGRect(x: 0.1, y: 0.4, width: 0.5, height: 0.2)
+    #expect(OCR.codeText([.init(text: "$ npm install", box: box)]) == "$ npm install")
   }
 
   /// 实况文本认出来像代码、Vision 又准备好了：交给 Vision（要行框）；没准备好照用实况文本的
