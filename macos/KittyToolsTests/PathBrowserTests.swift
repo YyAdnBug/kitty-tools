@@ -44,18 +44,48 @@ struct PathBrowserTests {
       isHidden: hidden ?? name.hasPrefix("."))
   }
 
+  @Test func crumbsWalkUp() {
+    #expect(PathBrowser.crumbs(of: "/") == [.init(name: "/", query: "/")])
+    #expect(
+      PathBrowser.crumbs(of: "/usr/local/bin") == [
+        .init(name: "/", query: "/"), .init(name: "usr", query: "/usr/"),
+        .init(name: "local", query: "/usr/local/"), .init(name: "bin", query: "/usr/local/bin/"),
+      ])
+    // 主文件夹里的写成 ~，和自己输的一样
+    #expect(
+      PathBrowser.crumbs(of: NSHomeDirectory() + "/.local").suffix(2).map(\.query) == [
+        "~/", "~/.local/",
+      ])
+  }
+
   @Test func picksVisibleAndMatching() {
-    let entries = PathBrowser.sorted([
+    let unsorted = [
       entry("usr", folder: true, hidden: true), entry("Users", folder: true),
       entry(".zshrc"), entry("bin", folder: true, hidden: true),
       entry("Applications", folder: true),
       entry("my-users.txt"),
-    ])
-    // 没打字：只列看得见的，文件夹在前、名字顺序
+    ]
+    // 同访达按名称排：点开头的在最前，文件夹在不在前看访达的设置
+    let entries = PathBrowser.sorted(unsorted, foldersFirst: false)
+    let names = [".zshrc", "Applications", "bin", "my-users.txt", "Users", "usr"]
+    #expect(entries.map(\.name) == names)
     #expect(
-      PathBrowser.pick(entries, filter: "", in: "/").entries.map(\.name) == [
-        "Applications", "Users", "my-users.txt",
+      PathBrowser.sorted(unsorted, foldersFirst: true).map(\.name) == [
+        "Applications", "bin", "Users", "usr", ".zshrc", "my-users.txt",
       ])
+    // 没打字：隐藏的排在原位；关了眼睛就不列
+    let all = PathBrowser.pick(entries, filter: "", in: "/")
+    #expect(all.entries.map(\.name) == names && all.total == 6)
+    let visible = PathBrowser.pick(entries, filter: "", in: "/", showsHidden: false)
+    #expect(visible.entries.map(\.name) == ["Applications", "my-users.txt", "Users"])
+    #expect(visible.total == 3 && PathBrowser.hasHidden(entries))
+    // 系统自己放的那几个没打字时不列、不算数，打了字找得到
+    let clutter = [entry("a.txt"), entry(".DS_Store"), entry(".vol", folder: true)]
+    let plain = PathBrowser.pick(clutter, filter: "", in: "/tmp")
+    #expect(plain.entries.map(\.name) == ["a.txt"] && plain.total == 1)
+    #expect(!PathBrowser.hasHidden(clutter))
+    #expect(
+      PathBrowser.pick(clutter, filter: ".d", in: "/tmp").entries.map(\.name) == [".DS_Store"])
     // 打了字在全部里找：开头对上的在前（不分大小写），名字中间对上的在后（至少两个字、不带隐藏项）
     #expect(
       PathBrowser.pick(entries, filter: "u", in: "/").entries.map(\.name) == ["Users", "usr"])
@@ -65,12 +95,10 @@ struct PathBrowserTests {
       ])
     #expect(PathBrowser.pick(entries, filter: "sr", in: "/").entries.isEmpty)
     #expect(PathBrowser.pick(entries, filter: ".", in: "/").entries.map(\.name) == [".zshrc"])
-    // 进到隐藏文件夹里：全列
-    #expect(PathBrowser.pick(entries, filter: "", in: "/Users/x/.local").total == entries.count)
     // 最多 limit 行，total 是一共多少
-    let many = (0..<120).map { entry("f\($0)") }
+    let many = (0..<PathBrowser.limit + 20).map { entry("f\($0)") } + [entry(".x")]
     let picked = PathBrowser.pick(many, filter: "", in: "/tmp")
-    #expect(picked.entries.count == PathBrowser.limit && picked.total == 120)
+    #expect(picked.entries.count == PathBrowser.limit && picked.total == many.count)
     // 正好是一个文件夹的名字：先比大小写一样的，再不分大小写；文件、空名字不算
     #expect(PathBrowser.folder(named: "users", in: entries)?.name == "Users")
     #expect(PathBrowser.folder(named: ".zshrc", in: entries) == nil)
@@ -106,7 +134,7 @@ struct PathBrowserTests {
     #expect(check("/Users/t/Pictures", true, true) == nil)
   }
 
-  /// 真读一个临时目录：文件夹在前（数字按大小）、跟着符号链接认文件夹、包当文件、隐藏标记
+  /// 真读一个临时目录：顺序同访达（数字按大小）、跟着符号链接认文件夹、包当文件、隐藏标记
   @Test func readsRealDirectory() async throws {
     let root = FileManager.default.temporaryDirectory.appending(path: "kitty-path-\(UUID())")
     defer { try? FileManager.default.removeItem(at: root) }
@@ -121,7 +149,10 @@ struct PathBrowserTests {
     let listing = await PathBrowser.read(root.path, folderAccess: true, volumes: true)
     #expect(listing.problem == nil)
     #expect(
-      listing.entries.map(\.name) == ["a2", "a10", "b", "link", ".hidden", "Tool.app", "z.txt"])
+      listing.entries.map(\.name)
+        == (PathBrowser.foldersFirst
+          ? ["a2", "a10", "b", "link", ".hidden", "Tool.app", "z.txt"]
+          : [".hidden", "a2", "a10", "b", "link", "Tool.app", "z.txt"]))
     #expect(
       PathBrowser.pick(listing.entries, filter: ".", in: root.path).entries.map(\.name) == [
         ".hidden"
@@ -164,9 +195,8 @@ struct PathBrowserTests {
     let start = Date(timeIntervalSinceReferenceDate: 1000)
     model.query = root.path + "/"
     await model.pathLookup()
-    model.selection = 2
+    model.selection = try #require(model.results.firstIndex { $0.title == "beta" })
     let picked = try #require(model.selectedItem)
-    #expect(picked.title == "beta")
     model.lastRun = picked
     model.executed = true
     model.didHide(now: start)
@@ -195,28 +225,41 @@ struct PathBrowserTests {
     let root = FileManager.default.temporaryDirectory.appending(path: "kitty-path-\(UUID())")
       .resolvingSymlinksInPath()
     defer { try? FileManager.default.removeItem(at: root) }
-    for folder in ["alpha", "beta/inner"] {
+    for folder in ["alpha", "beta/inner/seen", "beta/inner/.config"] {
       try FileManager.default.createDirectory(
         at: root.appending(path: folder), withIntermediateDirectories: true)
     }
-    try Data().write(to: root.appending(path: "alpine.txt"))
+    for file in ["alpine.txt", "beta/inner/.env", "beta/inner/seen/.only"] {
+      try Data().write(to: root.appending(path: file))
+    }
     let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
     let base = root.path
+    // 默认列出隐藏的
+    var showsHidden = try #require(Prefs.defaults[Prefs.launcherPathHidden] as? Bool)
+    #expect(showsHidden)
+    model.showsPathHidden = (get: { showsHidden }, set: { showsHidden = $0 })
 
+    // 文件夹在不在前跟着这台访达的设置
+    let listed =
+      PathBrowser.foldersFirst
+      ? ["alpha", "beta", "alpine.txt"] : ["alpha", "alpine.txt", "beta"]
     // 正好是一个文件夹（末尾没有 /）：第一行是它本身，下面是里面的东西
     model.query = base
     await model.pathLookup()
     #expect(model.pathRequest != nil)
-    #expect(model.results.map(\.title) == [root.lastPathComponent, "alpha", "beta", "alpine.txt"])
+    #expect(model.results.map(\.title) == [root.lastPathComponent] + listed)
     #expect(model.results[0].completion == base + "/")
     #expect(model.results[1].completion == base + "/alpha/")
-    #expect(model.results[3].completion == base + "/alpine.txt")
+    #expect(model.results.contains { $0.completion == base + "/alpine.txt" })
     #expect(model.results.allSatisfy { $0.kind == .path && $0.contentType != nil })
+    // 第一行是当前文件夹，下面一条线；没有隐藏项时没有眼睛
+    #expect(model.results[0].pathRole == .current(showsHidden: nil))
+    #expect(model.groups == [.init(row: 1, title: nil)])
 
     // 最后一段没打完：在上一级里按开头筛，没有「这个文件夹」那一行
     model.query = base + "/al"
     await model.pathLookup()
-    #expect(model.results.map(\.title) == ["alpha", "alpine.txt"])
+    #expect(model.results.map(\.title) == ["alpha", "alpine.txt"] && model.groups.isEmpty)
     model.query = base + "/zz"
     await model.pathLookup()
     #expect(model.results.isEmpty)
@@ -234,6 +277,24 @@ struct PathBrowserTests {
     #expect(model.handleCommand(#selector(NSResponder.insertBacktab(_:))))
     #expect(model.query == base + "/")
 
+    // 隐藏的照访达排在原位；拨那只眼睛（⇧⌘.）就不列，选中的留着；空文件夹只有它自己
+    model.query = base + "/beta/inner"
+    await model.pathLookup()
+    #expect(Set(model.results.map(\.title)) == ["inner", "seen", ".config", ".env"])
+    #expect(model.results[0].pathRole == .current(showsHidden: true))
+    #expect(model.results.first { $0.title == ".env" }?.pathRole == .entry(hidden: true))
+    #expect(model.results.first { $0.title == "seen" }?.pathRole == .entry(hidden: false))
+    model.selection = try #require(model.results.firstIndex { $0.title == "seen" })
+    model.togglePathHidden()
+    #expect(!showsHidden && model.results.map(\.title) == ["inner", "seen"])
+    #expect(model.selectedItem?.title == "seen")
+    #expect(model.results[0].pathRole == .current(showsHidden: false))
+    model.togglePathHidden()
+    #expect(showsHidden && model.results.count == 4)
+    model.query = base + "/alpha"
+    await model.pathLookup()
+    #expect(model.results.count == 1 && model.groups.isEmpty)
+
     // ⌘K：在终端中打开、拷贝文件、复制终端写法的路径；临时目录不在主文件夹里，没有移到废纸篓
     model.query = base + "/alpine"
     await model.pathLookup()
@@ -243,9 +304,12 @@ struct PathBrowserTests {
     }
     #expect(!titles.contains("移到废纸篓"))
 
-    // 不在路径模式
+    // 不在路径模式：那条线不留
+    model.query = base
+    await model.pathLookup()
+    #expect(!model.groups.isEmpty)
     model.query = "alpine"
-    #expect(model.pathRequest == nil)
+    #expect(model.pathRequest == nil && model.groups.isEmpty)
   }
 
   /// 真机实测（按需：TEST_RUNNER_KITTY_LIVE_PATH=<报告目录>）：用本机真实的文件夹走一遍启动器的路径模式，记下每个输入列出了什么、
@@ -256,6 +320,9 @@ struct PathBrowserTests {
   func liveRealFolders() async throws {
     let out = try #require(ProcessInfo.processInfo.environment["KITTY_LIVE_PATH"])
     let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
+    // 单测宿主不注册默认值：按 App 里的默认来
+    let shows = Prefs.defaults[Prefs.launcherPathHidden] as? Bool == true
+    model.showsPathHidden = (get: { shows }, set: { _ in })
     let containers =
       (try? FileManager.default.contentsOfDirectory(
         atPath: NSHomeDirectory() + "/Library/Containers"))?.sorted().first

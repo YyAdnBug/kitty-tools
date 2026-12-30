@@ -248,16 +248,6 @@
         }
       }
     },
-    "%@ · 这个文件夹" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · This folder"
-          }
-        }
-      }
-    },
     "%@ · 高级" : {
       "comment" : "设置页「高级…」表单的标题，%@ 是页名",
       "localizations" : {
@@ -13032,16 +13022,6 @@
         }
       }
     },
-    "↩ 在访达中打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "↩ opens it in Finder"
-          }
-        }
-      }
-    },
     "↩ 开始，再按一次快捷键停止" : {
       "localizations" : {
         "en" : {
@@ -15235,6 +15215,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exclude These Apps"
+          }
+        }
+      }
+    },
+    "不列隐藏的项目（⇧⌘.）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide hidden items (⇧⌘.)"
           }
         }
       }
@@ -20525,6 +20515,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "List running apps: ↩ hides, ⌘↩ force quits (press again to confirm)"
+          }
+        }
+      }
+    },
+    "列出隐藏的项目（⇧⌘.）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show hidden items (⇧⌘.)"
           }
         }
       }
@@ -34828,6 +34828,16 @@
         }
       }
     },
+    "当前文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current Folder"
+          }
+        }
+      }
+    },
     "当前版本" : {
       "localizations" : {
         "en" : {
@@ -40721,16 +40731,6 @@
         }
       }
     },
-    "接着输入名字筛选；↩ 在访达中打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keep typing a name to filter; ↩ opens it in Finder"
-          }
-        }
-      }
-    },
     "控制中心" : {
       "localizations" : {
         "en" : {
@@ -44667,16 +44667,6 @@
         }
       }
     },
-    "显示边框和阴影" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Border and Shadow"
-          }
-        }
-      }
-    },
     "显示方式" : {
       "localizations" : {
         "en" : {
@@ -44733,6 +44723,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show Badges"
+          }
+        }
+      }
+    },
+    "显示边框和阴影" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Border and Shadow"
           }
         }
       }
@@ -55820,16 +55820,16 @@
     },
     "第 %@ 行第 %@ 个字附近写错了，不是正确的 JSON。" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "第 %1$@ 行第 %2$@ 个字附近写错了，不是正确的 JSON。"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not valid JSON: check line %1$@, near character %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "第 %1$@ 行第 %2$@ 个字附近写错了，不是正确的 JSON。"
           }
         }
       }
@@ -63340,16 +63340,6 @@
         }
       }
     },
-    "这个文件夹" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This folder"
-          }
-        }
-      }
-    },
     "这个文件夹不在了" : {
       "localizations" : {
         "en" : {
@@ -64452,6 +64442,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enter the Selected Status"
+          }
+        }
+      }
+    },
+    "进入（Tab）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go inside (Tab)"
           }
         }
       }

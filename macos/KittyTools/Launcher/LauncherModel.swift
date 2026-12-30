@@ -101,6 +101,8 @@ import UniformTypeIdentifiers
   var emptyText = String(localized: "没有匹配的结果")
   /// 空查询时前几行是收藏（其余是常用）
   var favoriteCount = 0
+  /// 路径模式里面包屑下面那条分隔线，和 results 一起换；不在路径模式时是空的
+  var pathGroups: [Group] = []
   /// 底栏左边的就地提示（换掉种类色块和种类名）：收藏、移除常用（带撤销「已从常用中移除 · 撤销 ⌘Z」）
   var notice: BarNotice?
   /// ⌘Y 快速查看开着（体检 C7）：预览浮层跟着选中项走
@@ -218,7 +220,8 @@ import UniformTypeIdentifiers
   /// 列表里的一个分组标题：排在第 row 行前面
   struct Group: Equatable {
     let row: Int
-    let title: String
+    /// nil = 只画一条分隔线（路径模式）
+    let title: String?
   }
 
   @ObservationIgnored let usage: LauncherUsage
@@ -229,6 +232,11 @@ import UniformTypeIdentifiers
   @ObservationIgnored var appAliasesText: () -> String = {
     UserDefaults.standard.string(forKey: Prefs.launcherAppAliases) ?? ""
   }
+  /// 路径模式里隐藏的项列不列（面包屑行尾的眼睛、⇧⌘.）；单测 / 截图自检换掉，不读写真实偏好
+  @ObservationIgnored var showsPathHidden = (
+    get: { UserDefaults.standard.bool(forKey: Prefs.launcherPathHidden) },
+    set: { (shows: Bool) in UserDefaults.standard.set(shows, forKey: Prefs.launcherPathHidden) }
+  )
   @ObservationIgnored private var appAliasCache:
     (text: String, aliases: AppAliases, items: [LauncherItem])?
 
