@@ -2093,6 +2093,9 @@ internal sealed class ShellRuntime
             case HotKeyActions.ScreenshotLast:
                 ScreenshotSession.StartLast();
                 break;
+            case HotKeyActions.Island:
+                NoticeHost.ToggleBoard();
+                break;
             case HotKeyActions.DelayedScreenshot:
                 DelayedShot.Toggle();
                 break;

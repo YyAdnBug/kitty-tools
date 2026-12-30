@@ -118,6 +118,7 @@ internal sealed partial class SettingsWindow : Window
         // 窗口切换器、窗口布局（插件，PLAN-v55）：也从全部插件推进去
         ("windowSwitcher", "窗口切换器", FeatureIcons.DockPreview),
         ("windowLayout", "窗口布局", WindowLayoutGlyphs.Plugin),
+        ("island", "刘海岛", FeatureIcons.Island),
         ("keepAwake", "保持唤醒", FeatureIcons.KeepAwake),
         // PLAN-v31 插件（同 mac 排在保持唤醒后面）：也从全部插件推进去
         ("bluetoothSnooze", "睡眠关蓝牙", FeatureIcons.BluetoothSnooze),
@@ -178,6 +179,12 @@ internal sealed partial class SettingsWindow : Window
         {
             "窗口", "分屏", "半屏", "左半屏", "右半屏", "四分之一", "三分之一", "三分之二", "最大化", "几乎最大化", "居中", "还原", "换屏", "上一块屏幕",
             "下一块屏幕", "显示器", "快捷键", "window", "snap", "tile", "maximize", "插件", "移除",
+        },
+        // PLAN-v61，同 mac SettingsPage.keywords（日程、音量那些 Windows 没有）
+        ["island"] = new[]
+        {
+            "刘海", "灵动岛", "顶部胶囊", "胶囊", "那一张", "快捷动作", "排序", "最近的提示", "正在播放", "音乐", "封面", "切歌", "自动展开", "一直显示",
+            "常驻", "暂存", "关闭刘海", "关掉刘海", "island", "notch", "插件", "移除",
         },
         ["keepAwake"] = new[]
         {
@@ -723,6 +730,9 @@ internal sealed partial class SettingsWindow : Window
                 break;
             case "windowLayout":
                 BuildWindowLayout();
+                break;
+            case "island":
+                BuildIsland();
                 break;
             case "plugins":
                 BuildPluginsPage();
@@ -1336,76 +1346,10 @@ internal sealed partial class SettingsWindow : Window
         {
             settings.NoticeHidesFromCapture = isOn;
             SettingsService.Save();
-        }, T("开着时截图、录屏、共享屏幕都拍不到提示和顶部胶囊，别的程序也一样。长截图时一直不拍。")));
+        }, T("开着时截图、录屏、共享屏幕都拍不到提示和刘海岛，别的程序也一样。长截图时一直不拍。")));
         // 其他 App 发来的提示（PLAN-v45 R241，mac 通用「提示」最下面那一行）：推进去一页
         AddSubpageRow(T("其他 App 发来的提示"), string.Empty, () => OpenSubpage("general", "external"),
             new SettingsSummary.RowValue(ExternalSummary(), false));
-
-        // 「顶部胶囊」一组（PLAN-v34，mac 刘海岛的活动；Shell/NoticeActivities.cs）。改了 SettingsService.Changed 自己跟上
-        _content.Children.Add(SettingsUi.Section(T("顶部胶囊"), null, T("没有提示的空当里挂在屏幕顶上，点开是卡片。")));
-        Anchor("general.capsuleRecording", AddToggle(T("录屏、录音的计时"), T("点开能停止、暂停"), settings.CapsuleRecording, isOn =>
-        {
-            settings.CapsuleRecording = isOn;
-            SettingsService.Save();
-        }, T("几样同时有时露最要紧的（录制、提醒、正在播放），卡片上滚轮或「下一个」换着看。胶囊不进截图和录屏。")));
-        Anchor("general.capsuleReminder", AddToggle(T("一小时内的提醒倒数"), T("点开能提前结束、推后 5 分钟"), settings.CapsuleReminder, isOn =>
-        {
-            settings.CapsuleReminder = isOn;
-            SettingsService.Save();
-        }, T("只算一次性的提醒。十分钟以上只写分钟，最后十分钟按秒走。")));
-        Border? mediaColor = null;
-        Anchor("general.capsuleNowPlaying", AddToggle(T("正在播放"), T("点开能暂停、切歌、拖进度"), settings.CapsuleNowPlaying, isOn =>
-        {
-            settings.CapsuleNowPlaying = isOn;
-            SettingsService.Save();
-            // 颜色那一行跟着变灰（原地改，不整页重建）
-            if (mediaColor is not null)
-            {
-                SetCardEnabled(mediaColor, isOn);
-            }
-        }, T("音乐、播客、浏览器里的视频都认（系统音量浮层里能看到的那一个）。暂停 30 秒后胶囊收起。")));
-        // 「正在播放」下面的子行（mac 刘海岛 › 正在播放 那一组：下拉 + 一句副标题，正在播放关着时变灰）。删掉了的选项：改过才列
-        mediaColor = (Border?)RetiredRow("general.capsuleMediaColor", () => AddCombo(T("跳动条和进度条的颜色"), T("封面的颜色：跟着每首歌的封面变"),
-            new[] { T("封面的颜色"), T("强调色"), T("白色") },
-            Array.IndexOf(MediaRules.Colors, settings.CapsuleMediaColor) is var color and >= 0 ? color : 0,
-            index =>
-            {
-                settings.CapsuleMediaColor = MediaRules.Colors[index];
-                SettingsService.Save();
-            }));
-        if (mediaColor is not null)
-        {
-            SettingsUi.MarkChild(mediaColor);
-            SetCardEnabled(mediaColor, settings.CapsuleNowPlaying);
-        }
-
-        // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac 刘海岛「停在刘海上自动展开」+「停多久展开」0.3 / 0.6 / 1 秒，关着时下一行停用；
-        // 「停多久」同 mac 是下拉，也是删掉了的选项：改过才列）
-        var delays = new[] { 0.3, 0.6, 1.0 };
-        Border? delayCard = null;
-        Anchor("general.capsuleHoverExpands", AddToggle(T("停在胶囊上自动展开"), string.Empty, settings.IslandHoverExpands, isOn =>
-        {
-            settings.IslandHoverExpands = isOn;
-            SettingsService.Save();
-            if (delayCard is not null)
-            {
-                SetCardEnabled(delayCard, isOn);
-            }
-        }, T("关着时停上去只鼓起一点、点一下才展开；打开后顶部胶囊挂着东西时，指针停一下就展开成卡片。")));
-        // 同步、导入来的别的数（0.1–3 秒）显示成最近的那一档
-        var nearest = Array.IndexOf(delays, delays.MinBy(delay => Math.Abs(delay - settings.IslandHoverDelay)));
-        delayCard = (Border?)RetiredRow("general.capsuleHoverDelay", () => AddCombo(T("停多久展开"), string.Empty,
-            new[] { T("0.3 秒"), T("0.6 秒"), T("1 秒") }, nearest, index =>
-            {
-                settings.IslandHoverDelay = delays[index];
-                SettingsService.Save();
-            }));
-        if (delayCard is not null)
-        {
-            SetCardEnabled(delayCard, settings.IslandHoverExpands);
-        }
-
-        BuildShelfRow();
     }
 
     /// <summary>通用 › 同步 那一行的行尾（mac SyncSection 的口径）。</summary>
@@ -5014,6 +4958,8 @@ internal sealed partial class SettingsWindow : Window
             // App 快捷键（插件，PLAN-v32）：添加了才出
             (T("App 快捷键"), new List<string> { HotKeyActions.AppShortcuts }),
             (T("窗口布局"), WindowLayoutActions.Ids.ToList()),
+            // 刘海岛（插件，PLAN-v61）
+            (T("刘海岛"), new List<string> { HotKeyActions.Island }),
             // 主界面（PLAN-v10 §5）：不归哪个功能、一直在（同 mac 那一节）。
             (T("主界面"), new List<string> { HotKeyActions.Home }),
         };
@@ -6479,6 +6425,7 @@ internal sealed partial class SettingsWindow : Window
             // 窗口切换器用程序坞预览那个图标（mac 的「切换窗口」就是它），只看当前程序的是一叠窗口；窗口布局每个动作自己画（PLAN-v55）
             HotKeyActions.WindowSwitcher => FeatureIcons.DockPreview,
             HotKeyActions.WindowSwitcherApp => Glyphs.WindowStack,
+            HotKeyActions.Island => FeatureIcons.Island,
             _ when WindowLayoutActions.Contains(action) => WindowLayoutGlyphs.For(action),
             _ => FeatureIcons.Screenshot,
         };
@@ -6511,6 +6458,7 @@ internal sealed partial class SettingsWindow : Window
     {
         "statusScreen" => T("拦住键盘鼠标的全屏告示"),
         "appShortcuts" => T("按住一个键，看当前程序的全部快捷键"),
+        "island" => T("点刘海叫出什么，刘海两边挂什么"),
         _ => null,
     };
 

@@ -5,6 +5,7 @@
 // KITTY_APP_THEME=dark|light 换深浅，KITTY_REDUCED_MOTION=1 看减弱动态效果。
 // 接着走一遍出错晃一下、带缩略图的结果提示、挂着的提醒（催一下、撤下）；
 // 后面再加活动胶囊几段：挂上录屏计时的胶囊 → 停上去鼓开 → 离开缩回 → 点开成卡片 → 合回胶囊 → 来一条提示顶替 → 提示收起回到胶囊 → 活动结束胶囊收起。
+// 最后是刘海岛（PLAN-v61，N 开头）：一直显示的空刘海、鼓起、快捷动作、提示、进行中缩到两边、触控板。KITTY_ISLAND_SHAPE=capsule 换成胶囊形态。
 // 底板被别的置顶窗口盖住时抓到的就是别的程序：那几张只在本机看，不推。
 using System.Text;
 using KittyTools.Core;
@@ -42,6 +43,16 @@ internal static class NoticeScreenProbe
         return Path.GetFullPath(string.IsNullOrWhiteSpace(path) ? Path.Combine(Path.GetTempPath(), "kitty-notice-screen") : path);
     }
 
+    /// <summary>触控板两指推：每 16 ms 一格，每格 points 点，共 count 格。</summary>
+    private static async Task SwipeAsync(double points, int count)
+    {
+        for (var index = 0; index < count; index++)
+        {
+            NoticeHost.SwipeForProbe(points);
+            await Task.Delay(16);
+        }
+    }
+
     public static async Task RunAsync(string directory)
     {
         Directory.CreateDirectory(directory);
@@ -53,11 +64,16 @@ internal static class NoticeScreenProbe
             // 活动胶囊一直设着「谁截图录屏都不进」：自检要录得到它（同录制条的截图自检）
             Environment.SetEnvironmentVariable("KITTY_HUD_CAPTURE", "1");
             SettingsService.Current.CapsuleRecording = true;
+            var shape = Environment.GetEnvironmentVariable("KITTY_ISLAND_SHAPE");
+            SettingsService.Current.IslandShape = shape == IslandRules.Capsule ? IslandRules.Capsule : IslandRules.Notch;
+            // 1–9 那几段看的是不常驻时怎么出、怎么收；常驻的在后面 N 开头的几段
+            SettingsService.Current.IslandAlwaysShown = false;
+            NoticeHost.ActivitySettingsChangedForProbe();
 
             var display = Displays.AtCursor();
             var work = display.Work;
             var width = (int)(560 * display.Scale);
-            var height = (int)(190 * display.Scale);
+            var height = (int)(230 * display.Scale);
             var area = new RectInt32(work.Left + (work.Width - width) / 2, work.Top, width, height);
             backdrop = ScreenStrip.ShowBackdrop(area, ColorHelper.FromArgb(255, Ground.R, Ground.G, Ground.B));
             await Task.Delay(900);
@@ -106,6 +122,35 @@ internal static class NoticeScreenProbe
             await Step("7-提示顶替胶囊", () => NoticeHost.Show("已复制到剪贴板", "3 条记录已合并", NoticeTone.Normal), 1000);
             await Step("8-回到胶囊", NoticeHost.HideForProbe, 1000);
             await Step("9-胶囊收起", () => NoticeHost.EndActivity("probe-record"), 800);
+            // PLAN-v61：一直显示
+            await Step("N1-常驻露出来", () =>
+            {
+                SettingsService.Current.IslandAlwaysShown = true;
+                NoticeHost.ActivitySettingsChangedForProbe();
+            }, 1000);
+            await Step("N2-停上去鼓起", () => NoticeHost.PeekForProbe(true), 800);
+            await Step("N3-离开缩回", () => NoticeHost.PeekForProbe(false), 800);
+            await Step("N4-点开快捷动作", () => NoticeHost.BoardForProbe("tap"), 1200);
+            await Step("N5-键盘选一个", () => NoticeHost.BoardForProbe("select"), 600);
+            await Step("N6-再点收起", () => NoticeHost.BoardForProbe("tap"), 1000);
+            await Step("N7-提示从刘海里长出来", () => NoticeHost.Show("已复制到剪贴板", "3 条记录已合并", NoticeTone.Normal), 1100);
+            await Step("N8-提示收回空刘海", NoticeHost.HideForProbe, 1000);
+            await Step("N9-进行中", () => NoticeHost.ShowProgress("正在转成 GIF", "42%", 0.42), 1000);
+            await Step("N10-缩到两边", () => NoticeHost.BoardForProbe("tuck"), 1000);
+            await Step("N11-进行中收掉", () => NoticeHost.HideIfShowing("正在转成 GIF"), 900);
+            await Step("N12-录制从空刘海长出", () => NoticeHost.SetActivity(new CapsuleActivity("probe-record", CapsuleActivityKind.Record, "录屏中", Glyphs.Record)
+            {
+                Tint = Theme.Argb(255, 255, 69, 58),
+                Reading = CapsuleReading.Since(DateTime.UtcNow.AddSeconds(-4000)),
+                Actions = new[] { new NoticeAction("停止", () => { }), new NoticeAction("暂停", () => { }) },
+            }), 1100);
+            await Step("N13-点开录制", () => NoticeHost.BoardForProbe("tap"), 1200);
+            await Step("N14-再点到快捷动作", () => NoticeHost.BoardForProbe("turn"), 1200);
+            await Step("N15-收回两边", NoticeHost.HideForProbe, 1000);
+            // 触控板：一格一格推下来，再推回去
+            await Step("N16-两指往下拉开", () => _ = SwipeAsync(8, 14), 1500);
+            await Step("N17-两指往上推回", () => _ = SwipeAsync(-8, 14), 1500);
+            await Step("N18-录制结束回到空刘海", () => NoticeHost.EndActivity("probe-record"), 1000);
 
             var frames = await strip.StopAsync();
             report.Append("状态：\n\n" + string.Join("\n", states) + "\n\n");

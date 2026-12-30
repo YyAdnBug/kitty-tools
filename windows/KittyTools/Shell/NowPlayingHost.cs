@@ -57,7 +57,7 @@ internal static class NowPlayingHost
     public static void Apply()
     {
         var settings = SettingsService.Current;
-        var wanted = settings.CapsuleNowPlaying;
+        var wanted = settings.CapsuleNowPlaying && Features.IsOn(Feature.Island);
         if (wanted == _on)
         {
             if (_on)

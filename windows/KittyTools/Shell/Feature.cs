@@ -49,6 +49,9 @@ internal enum Feature
 
     /// <summary>窗口布局（插件，PLAN-v55，同 mac windowLayout）：按快捷键把前台窗口摆到半屏、三分之一、最大化或另一块屏。</summary>
     WindowLayout,
+
+    /// <summary>插件「刘海岛」（PLAN-v61）：屏幕顶上常驻的刘海 / 胶囊；关着时提示照常弹。</summary>
+    Island,
 }
 
 internal static class Features
@@ -70,20 +73,23 @@ internal static class Features
         Feature.FinderMenu => "finderMenu",
         Feature.WindowSwitcher => "windowSwitcher",
         Feature.WindowLayout => "windowLayout",
+        Feature.Island => "island",
         _ => "screenshot",
     };
 
     /// <summary>插件（mac Feature.plugins）；别的是功能。</summary>
     public static bool IsPlugin(Feature feature)
         => feature is Feature.Snippets or Feature.Notes or Feature.Reminders or Feature.StatusScreen or Feature.KeepAwake or Feature.BluetoothSnooze
-            or Feature.SmoothScroll or Feature.AppShortcuts or Feature.FinderMenu or Feature.WindowSwitcher or Feature.WindowLayout;
+            or Feature.SmoothScroll or Feature.AppShortcuts or Feature.FinderMenu or Feature.WindowSwitcher or Feature.WindowLayout
+            or Feature.Island;
 
     /// <summary>
     /// 没存过时开不开（mac Feature.defaultOn）：功能开；从功能转过来的片段、便签、提醒、状态屏照旧开（升级上来什么都不变）；新做的插件不添加。
+    /// 刘海岛新装、升级都添加着（用户 2026-12-30 拍板，有意和 mac 不同，PLAN-v61）：它不进 AllKeys，新装也不写成关。
     /// 全 App 只有这一套：新装插件都不添加靠的是第一次启动把开关明写进设置（AllKeys → SeedNewInstall），不是改它。
     /// </summary>
     public static bool DefaultOn(Feature feature)
-        => !IsPlugin(feature) || feature is Feature.Snippets or Feature.Notes or Feature.Reminders or Feature.StatusScreen;
+        => !IsPlugin(feature) || feature is Feature.Snippets or Feature.Notes or Feature.Reminders or Feature.StatusScreen or Feature.Island;
 
     /// <summary>这台电脑上有没有这个插件（mac Feature.isAvailable）：睡眠关蓝牙只在有盖子的电脑上有。没有的不进全部插件、启动器，开关读成关。</summary>
     public static bool IsAvailable(Feature feature) => feature != Feature.BluetoothSnooze || BluetoothSnoozeHost.HasLid;
@@ -129,6 +135,8 @@ internal static class Features
             "窗口布局", "窗口", "分屏", "半屏", "左半", "右半", "最大化", "居中", "三分之一", "窗口管理", "window", "window layout", "window manager", "snap",
             "tile", "tiling", "maximize", "half",
         },
+        // PLAN-v61，同 mac Feature.pluginWords
+        Feature.Island => new[] { "刘海岛", "刘海", "灵动岛", "顶部胶囊", "island", "notch", "dynamic island", "shelf" },
         _ => new[] { "awake", "保持唤醒", "防息屏", "防止睡眠", "不睡眠", "唤醒", "咖啡因", "caffeinate" },
     };
 
@@ -153,6 +161,7 @@ internal static class Features
         Feature.FinderMenu => T("资源管理器右键"),
         Feature.WindowSwitcher => T("窗口切换器"),
         Feature.WindowLayout => T("窗口布局"),
+        Feature.Island => T("刘海岛"),
         _ => T("截图"),
     };
 
@@ -173,6 +182,7 @@ internal static class Features
         Feature.FinderMenu => T("在资源管理器里右键：新建文件、拷贝路径、移动复制、压缩解压"),
         Feature.WindowSwitcher => T("一次看所有窗口的缩略图，按住挑、松开就切过去；能换掉系统的 Alt+Tab"),
         Feature.WindowLayout => T("按快捷键把当前窗口摆到半屏、三分之一、最大化或另一块屏"),
+        Feature.Island => T("屏幕顶上一块刘海：点它叫出快捷动作，录屏计时、提醒倒数、正在播放挂在两边"),
         _ => T("框选截图、识别图中文字、钉在屏幕上"),
     };
 
@@ -180,7 +190,7 @@ internal static class Features
     /// 新装时明写成开 / 关的那些键（SettingsSidebar.SeedNewInstall）：没存过时开着的（功能，和片段、便签、提醒、状态屏）；
     /// 别的插件新装也是没添加，靠「没存过」就够了。
     /// </summary>
-    public static IEnumerable<string> AllKeys => Enum.GetValues<Feature>().Where(DefaultOn).Select(Key);
+    public static IEnumerable<string> AllKeys => Enum.GetValues<Feature>().Where(feature => DefaultOn(feature) && feature != Feature.Island).Select(Key);
 
     /// <summary>开着的功能的键（新功能标记：功能关着不标）。</summary>
     public static HashSet<string> EnabledKeys => Enum.GetValues<Feature>().Where(IsOn).Select(Key).ToHashSet();
@@ -204,6 +214,7 @@ internal static class Features
         "finderMenu" => Feature.FinderMenu,
         "windowSwitcher" => Feature.WindowSwitcher,
         "windowLayout" => Feature.WindowLayout,
+        "island" => Feature.Island,
         _ => null,
     };
 
@@ -238,6 +249,7 @@ internal static class Features
         HotKeyActions.KeepAwake => Feature.KeepAwake,
         HotKeyActions.AppShortcuts => Feature.AppShortcuts,
         HotKeyActions.WindowSwitcher or HotKeyActions.WindowSwitcherApp => Feature.WindowSwitcher,
+        HotKeyActions.Island => Feature.Island,
         _ when Core.WindowLayoutActions.Contains(action) => Feature.WindowLayout,
         _ => Feature.Screenshot,
     };

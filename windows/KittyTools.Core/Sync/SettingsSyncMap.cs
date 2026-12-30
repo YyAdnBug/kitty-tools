@@ -141,6 +141,14 @@ public static class SettingsSyncMap
             value => double.IsFinite(value.Real) ? SettingValue.Of(Math.Clamp(value.Real, 0.1, 3)) : null));
         // 文件暂存（PLAN-v57 R322，键照 mac）；架子上有什么（islandShelfItems）只在这台电脑
         Flag("islandShelf", "IslandShelf");
+        // 刘海岛（插件，PLAN-v61）：键照 mac；快捷动作的名字两边有两个不一样（识字、录屏），一行一行换
+        Flag("islandNotchClicks", "IslandNotchClicks");
+        Flag("islandShowsHistory", "IslandShowsHistory");
+        foreach (var (mac, field) in new[] { ("islandActionOrder", "IslandActionOrder"), ("islandActionsOff", "IslandActionsOff") })
+        {
+            keys.Add(new(PrefPrefix + mac, field, SettingType.Text, true,
+                value => SettingValue.Of(IslandRules.ToMac(value.Text)), value => SettingValue.Of(IslandRules.FromMac(value.Text))));
+        }
 
         // 剪贴板
         Number("clipboardHistoryRetentionDays", "ClipboardRetentionDays");
@@ -322,13 +330,15 @@ public static class SettingsSyncMap
         Flag("finderTrashAfterExtract", "FinderTrashAfterExtract");
 
         // 功能开关：mac 的键 → Windows Features 里的键（录制 mac 叫 record）。截图在 Windows 上不能关、没有这个开关，和启动台、
-        // 程序坞预览、刘海岛一样透传；访达右键（Windows 是资源管理器右键，PLAN-v33）添没添加两边都留在本机，也透传；保持唤醒 mac 0.9.0 拿掉了，归 C 组
+        // 程序坞预览透传；访达右键（Windows 是资源管理器右键，PLAN-v33）添没添加两边都留在本机，也透传；保持唤醒 mac 0.9.0 拿掉了，归 C 组
         foreach (var (mac, windows) in new[]
                  {
                      ("clipboard", "clipboard"), ("launcher", "launcher"), ("translate", "translate"), ("record", "recording"),
                      ("notes", "notes"), ("reminders", "reminders"), ("statusScreen", "statusScreen"),
                      // 片段（PLAN-v29 C1，mac 0.10.6 Feature.snippets）
                      ("snippets", "snippets"),
+                     // 刘海岛（PLAN-v61）
+                     ("island", "island"),
                  })
         {
             keys.Add(new(PrefPrefix + "feature." + mac, "feature." + windows, SettingType.Bool, true, Same, Same));
@@ -364,6 +374,10 @@ public static class SettingsSyncMap
         // 顶部胶囊挂不挂录制计时、提醒倒数（PLAN-v34）：mac 刘海岛上一直挂、没有这两个开关，只在 Windows 之间
         Flag("CapsuleRecording");
         Flag("CapsuleReminder");
+        // 刘海 / 胶囊、空闲时也显示（PLAN-v61）：mac 的「空闲时也显示」只管没有刘海的主显示器、默认关，意思不同，不互认
+        keys.Add(new(PrefPrefix + "IslandShape", "IslandShape", SettingType.Text, false, Same,
+            value => IslandRules.Shapes.Contains(value.Text) ? value : null));
+        Flag("IslandAlwaysShown");
         // 保持唤醒：开关和「屏幕也不熄」同步，定时每台的作息不一样、不同步（PLAN-v20 D3）
         Flag("KeepAwakeDisplay");
         keys.Add(new(PrefPrefix + "feature.keepAwake", "feature.keepAwake", SettingType.Bool, false, Same, Same));

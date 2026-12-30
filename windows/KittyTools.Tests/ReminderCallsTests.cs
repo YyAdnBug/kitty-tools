@@ -102,7 +102,7 @@ public sealed class ReminderCallsTests
     [TestMethod]
     public void Status_SaysWhatHappensNow()
     {
-        Assert.AreEqual("现在：正在开会，到点的提醒只挂在顶部胶囊上", ReminderCalls.Status(ReminderCalls.Light, canPin: true));
+        Assert.AreEqual("现在：正在开会，到点的提醒只挂在刘海岛上", ReminderCalls.Status(ReminderCalls.Light, canPin: true));
         Assert.AreEqual("现在：正在开会，到点的提醒不出声", ReminderCalls.Status(ReminderCalls.Light, canPin: false));
         Assert.AreEqual("现在：正在开会，到点的提醒等开完再响", ReminderCalls.Status(ReminderCalls.Hold, canPin: true));
         Assert.AreEqual("现在照常提醒", ReminderCalls.Status(ReminderCalls.Normal, canPin: true));

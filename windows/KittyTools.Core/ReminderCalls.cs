@@ -1,7 +1,7 @@
 // 开会、通话时到点的提醒怎么出（PLAN-v45 块 7 复查，照 mac Reminders/ReminderFocus.swift 第 ③ 段、ReminderCenter.focusOutcome / audible、
 // ReminderCheck.heldBack、Shell/OutputVolume.swift InputDevice.othersUsing，mac 6e454d02 N6）。纯函数，执行层在 Reminders/ReminderCenter.cs。
 // Windows 认不出专注模式（PLAN-v30 §2），触发只剩「别的程序正在用麦克风」：
-// - 档位存在 mac 的两个键里：RemindersDuringFocus（mac remindersDuringFocus：light 只挂在顶部胶囊上 / hold 先不提醒、开完再响 / normal 照常；
+// - 档位存在 mac 的两个键里：RemindersDuringFocus（mac remindersDuringFocus：light 只挂在刘海岛上 / hold 先不提醒、开完再响 / normal 照常；
 //   mac 那边开会时用的就是这一档）、RemindersDuringCalls（mac remindersDuringCalls：开会算不算）。设置页一个选单，选「照常提醒」= 关掉
 //   「开会算」，不去改 mac 那边专注模式的档（Setting / Choose）。
 // - 在用麦克风：系统「隐私和安全性 › 麦克风」给每个程序记的上次开始 / 停止用的时刻（注册表 ConsentStore\microphone，执行层读）；
@@ -11,7 +11,7 @@ namespace KittyTools.Core;
 
 public static class ReminderCalls
 {
-    /// <summary>只挂在顶部胶囊上：不弹出、不出声、不全屏、不催（mac ReminderFocusStyle.light，设置里的默认）。</summary>
+    /// <summary>只挂在刘海岛上：不弹出、不出声、不全屏、不催（mac ReminderFocusStyle.light，设置里的默认）。</summary>
     public const string Light = "light";
 
     /// <summary>什么都不显示，开完再响（mac hold）。</summary>
@@ -150,7 +150,7 @@ public static class ReminderCalls
     public static string Status(string effective, bool canPin) => effective switch
     {
         Light when !canPin => T("现在：正在开会，到点的提醒不出声"),
-        Light => T("现在：正在开会，到点的提醒只挂在顶部胶囊上"),
+        Light => T("现在：正在开会，到点的提醒只挂在刘海岛上"),
         Hold => T("现在：正在开会，到点的提醒等开完再响"),
         _ => T("现在照常提醒"),
     };

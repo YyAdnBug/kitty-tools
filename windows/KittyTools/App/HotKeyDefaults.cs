@@ -79,6 +79,9 @@ internal static class HotKeyActions
     public const string WindowSwitcher = "windowSwitcher";
 
     public const string WindowSwitcherApp = "windowSwitcherApp";
+
+    /// <summary>打开刘海岛（插件，PLAN-v61，同 mac island）：打开那一张、拿着键盘，再按收起；不设默认键。</summary>
+    public const string Island = "island";
 }
 
 internal sealed record HotKeyDefault(
@@ -126,7 +129,8 @@ internal static class SettingsDefaults
         // 0xC0 = VK_OEM_3：美式键盘上数字 1 左边那颗，别的键盘布局上是别的键
         new(HotKeyActions.WindowSwitcher, "切换窗口", HotKeyModifiers.Alt, 0xC0),
         new(HotKeyActions.WindowSwitcherApp, "切换当前程序的窗口", HotKeyModifiers.Control | HotKeyModifiers.Alt, 0xC0),
-    }.Concat(WindowLayoutActions.All.Select(item => new HotKeyDefault(item.Action, item.Title, item.Modifiers, item.VirtualKey))).ToArray();
+    }.Concat(WindowLayoutActions.All.Select(item => new HotKeyDefault(item.Action, item.Title, item.Modifiers, item.VirtualKey)))
+        .Append(new(HotKeyActions.Island, "打开刘海岛", HotKeyModifiers.None, 0)).ToArray();
 
     public static void Apply(Settings settings)
     {

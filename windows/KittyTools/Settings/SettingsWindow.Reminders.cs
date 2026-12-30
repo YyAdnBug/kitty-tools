@@ -6,7 +6,7 @@
 // 照它推进详情页，页头行尾一颗「添加」；第一次改动、或点「添加」才进列表（mac Reminder.saving），没改就离开的不留（PLAN-v44 复查提醒 1、2）。
 // 状态屏插件没添加时「进入状态屏」那一档灰着、旁边品牌粉「添加状态屏」（PLAN-v29 E4，mac P6）。
 // 「开会、通话时」一节（PLAN-v45 块 7 复查，mac RemindersTab 的 FocusSection，mac 6e454d02 N6）：Windows 认不出专注模式，mac 的
-// 「专注模式开着时，到点的提醒」+「开会、通话时也算专注模式」合成一个选单「开会、通话时，到点的提醒」（只挂在顶部胶囊上 / 先不提醒、开完再响 /
+// 「专注模式开着时，到点的提醒」+「开会、通话时也算专注模式」合成一个选单「开会、通话时，到点的提醒」（只挂在刘海岛上 / 先不提醒、开完再响 /
 // 照常提醒），下面一句「现在：…」；详情页「提醒方式」最后一行「开会、通话时也照常提醒」（mac「专注模式时也照常提醒」，同一个字段）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -141,7 +141,7 @@ internal sealed partial class SettingsWindow
             T("别的程序正在用麦克风时算在开会（看的是 设置 › 隐私和安全性 › 麦克风 里记的使用情况，不听声音），挂断后约 25 秒才算开完；Kitty Tools 自己录屏、录音不算。挂在顶部胶囊上的提醒，开完后一起弹一次。提示不在屏幕顶部、或者关了顶部胶囊的「一小时内的提醒倒数」时挂不上，照常弹出、不出声。要紧的提醒在它的详情里打开「开会、通话时也照常提醒」。")));
         var callChoice = ReminderCalls.Setting(settings.RemindersDuringCalls, settings.RemindersDuringFocus);
         var callCard = AddCombo(T("开会、通话时，到点的提醒"), ReminderCenter.CallStatus(),
-            new[] { T("只挂在顶部胶囊上"), T("先不提醒，开完再响"), T("照常提醒") },
+            new[] { T("只挂在刘海岛上"), T("先不提醒，开完再响"), T("照常提醒") },
             Math.Max(0, Array.IndexOf(ReminderCalls.Styles, callChoice)),
             index =>
             {

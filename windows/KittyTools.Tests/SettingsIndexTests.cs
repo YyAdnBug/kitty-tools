@@ -30,6 +30,8 @@ public sealed class SettingsIndexTests
         "finderMenu",
         // PLAN-v55
         "windowSwitcher", "windowLayout",
+        // PLAN-v61
+        "island",
     };
 
     [TestMethod]
@@ -119,7 +121,7 @@ public sealed class SettingsIndexTests
     {
         CollectionAssert.IsSubsetOf(new[]
         {
-            "general.capsuleMediaColor", "general.capsuleHoverDelay", "translate.historyLimit", "notes.deckPreview", "statusScreen.animations", "statusScreen.exitHint",
+            "island.mediaColor", "island.hoverDelay", "translate.historyLimit", "notes.deckPreview", "statusScreen.animations", "statusScreen.exitHint",
         }, SettingsIndex.Retired.ToArray());
         var source = SettingsSource();
         foreach (var id in SettingsIndex.Retired)
@@ -131,7 +133,7 @@ public sealed class SettingsIndexTests
             Assert.IsTrue(source.Contains($"RetiredRow(\"{id}\"", StringComparison.Ordinal), $"{id} 没经 RetiredRow 建");
         }
 
-        Assert.IsTrue(SettingsIndex.IsListed(SettingsIndex.Find("general.capsuleRecording")!, _ => false), "没删的一直列");
+        Assert.IsTrue(SettingsIndex.IsListed(SettingsIndex.Find("island.recording")!, _ => false), "没删的一直列");
         // 没改过的人搜它们的叫法，不会被带到一个找不到那一行的页
         foreach (var (word, page) in new[] { ("出场", "statusScreen"), ("悬停预览", "notes"), ("历史最多保留", "translate"), ("停多久展开", "general") })
         {

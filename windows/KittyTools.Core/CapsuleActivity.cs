@@ -14,6 +14,9 @@ public enum CapsuleActivityKind
     Shelf,
     Media,
     Reminder,
+
+    /// <summary>进行中的提示缩过来的（一圈进度 + 百分比），比录制低、比提醒高（mac 同）。</summary>
+    Progress,
     Record,
 }
 

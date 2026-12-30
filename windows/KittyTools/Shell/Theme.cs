@@ -143,6 +143,9 @@ internal static class Theme
         /// <summary>窗口切换器：系统青（mac Style.Family.dockPreview——它在 mac 上归程序坞预览）。</summary>
         public static Color WindowSwitcher => Value(0x32ADE6, 0x64D2FF);
 
+        /// <summary>刘海岛：深灰，像那块黑（Windows 自己定的）。</summary>
+        public static Color Island => Value(0x3A3A3C, 0x636366);
+
         public static Color For(string key) => key switch
         {
             // 片段是插件（mac 0.12.0），数据和面板还是剪贴板的，颜色也是
@@ -164,6 +167,7 @@ internal static class Theme
             "finderMenu" => FinderMenu,
             "windowLayout" => WindowLayout,
             "windowSwitcher" => WindowSwitcher,
+            "island" => Island,
             // 搜到「关于」页的几行（mac SettingsPage.about 的品牌粉）
             "about" => BrandPink,
             _ => General,

@@ -2,7 +2,7 @@
 // 「怎么用」、「后台」那一句、添加状态跟不跟同步、「关于这个插件」里移除那一行的一句。插件页（SettingsWindow.Plugins.cs）、介绍页、
 // 各插件页底「关于这个插件」都读这里；新加插件在这里补齐，单测查每个插件都写了。
 // 键同 App 的 Features.Key；Keys 的顺序 = App Feature 的先后（便签、提醒、状态屏 2026-12-11 起也是插件，片段 2026-12-22 起（PLAN-v48），照 mac）。
-// 字照 mac 换成 Windows 的说法（菜单栏 → 托盘、App → 程序、访达 → 资源管理器、⌘ → Ctrl）；Windows 没有的（刘海岛、访达扩展、⌘X / ⌘V）不写。
+// 字照 mac 换成 Windows 的说法（菜单栏 → 托盘、App → 程序、访达 → 资源管理器、⌘ → Ctrl）；Windows 没有的（访达扩展、⌘X / ⌘V）不写。
 namespace KittyTools.Core;
 
 /// <summary>插件页里的一节：标题（中文原文，显示时 T）、这一节的插件（键）。</summary>
@@ -14,7 +14,7 @@ public static class PluginCatalog
     public static readonly IReadOnlyList<string> Keys = new[]
     {
         "snippets", "notes", "reminders", "statusScreen", "windowSwitcher", "finderMenu", "keepAwake", "bluetoothSnooze", "smoothScroll", "appShortcuts",
-        "windowLayout",
+        "windowLayout", "island",
     };
 
     /// <summary>插件页没添加的那几组（mac Feature.PluginGroup：按用途，这个先后；组内按 Keys 的先后，空的组不画）。</summary>
@@ -27,7 +27,7 @@ public static class PluginCatalog
     public static string Group(string key) => key switch
     {
         "snippets" or "notes" or "reminders" => "记录与提醒",
-        "finderMenu" or "windowSwitcher" or "windowLayout" => "桌面",
+        "finderMenu" or "windowSwitcher" or "windowLayout" or "island" => "桌面",
         "smoothScroll" or "appShortcuts" => "键盘与鼠标",
         "statusScreen" or "keepAwake" or "bluetoothSnooze" => "睡眠与屏幕",
         _ => string.Empty,
@@ -104,6 +104,13 @@ public static class PluginCatalog
             T("按快捷键把当前窗口摆到左右上下半屏、四个角、三分之一或三分之二，最大化、居中"),
             T("挪到上一块 / 下一块屏时大小和位置按比例换算；摆错了一键还原"), T("启动器、托盘菜单和鼠标按键里也能摆"),
         },
+        // PLAN-v61：同 mac 刘海岛的三条，多一句两种形态（Windows 的刘海是画出来的）
+        "island" => new[]
+        {
+            T("屏幕顶上一直有一块刘海，也能换成胶囊；点它叫出截图、录屏、识字这些快捷动作"),
+            T("录屏计时、提醒倒数、正在播放的歌挂在刘海两边"),
+            T("文件拖到刘海上先放着，点刘海拿出来打开、拖走或共享"),
+        },
         _ => Array.Empty<string>(),
     };
 
@@ -121,6 +128,7 @@ public static class PluginCatalog
         "appShortcuts" => T("单独按住 Ctrl 约 1 秒（按哪个键、多久都能改）；不想长按的话在快捷键页另设一个组合"),
         "windowSwitcher" => T("按住 Alt 连按 `（美式键盘上数字 1 左边那颗）挑一扇，松开就切过去；键能改，也能换掉系统的 Alt+Tab"),
         "windowLayout" => T("添加后按 Ctrl+Alt+← → ↑ ↓ 摆到半屏、Ctrl+Alt+Enter 最大化；别的键在快捷键页里看和改"),
+        "island" => T("点刘海、指针停在刘海上，或用快捷键打开"),
         _ => string.Empty,
     };
 
@@ -140,6 +148,7 @@ public static class PluginCatalog
         "appShortcuts" => T("看着设的那个键有没有单独按住；按够了、或者在启动器里打字时才读一次前台程序的菜单，启动器收起半分钟后丢掉"),
         "windowSwitcher" => T("记着窗口用过的先后；切换器开着时才接管键盘，打开了「换掉系统的 Alt+Tab」才一直看着这一对键"),
         "windowLayout" => T("只在换窗口时看一眼放大镜开没开（要不要让键）；按下快捷键时才读写那一扇窗口，记着摆之前的大小好还原"),
+        "island" => T("看着指针有没有停在刘海上、前台是不是全屏；开着文件暂存时看有没有拖着文件靠近，打开了正在播放才读播放信息"),
         _ => string.Empty,
     };
 
@@ -164,6 +173,7 @@ public static class PluginCatalog
         // Windows 自己的：右键菜单写在注册表里，移除就删干净（mac 访达右键用默认那句）
         "finderMenu" => T("移除后资源管理器右键里的「Kitty Tools」整项删掉；设置留着，再添加就回来"),
         "windowSwitcher" => T("移除后它的快捷键不再响应，Alt+Tab 还给系统；设置留着，再添加就回来"),
+        "island" => T("移除后屏幕顶上不再有刘海、两边不挂计时；提示照常弹。设置留着，再添加就回来"),
         "windowLayout" => T("移除后它的快捷键交还给系统和别的程序；改过的键留着，再添加就回来"),
         _ => T("移除后托盘、主界面、启动器、快捷键里都没有它，设置和数据留着，再添加就回来"),
     };

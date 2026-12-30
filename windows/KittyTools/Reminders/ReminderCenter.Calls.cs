@@ -41,7 +41,7 @@ internal static partial class ReminderCenter
         => Firing.Concat(Missed).Concat(HeldFired).Concat(HeldMissed).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>压着的挂得上顶部胶囊：胶囊上的提醒开着（NoticeHost.VisibleActivities 同样看它）。</summary>
-    private static bool CanPin => SettingsService.Current.CapsuleReminder;
+    private static bool CanPin => SettingsService.Current.CapsuleReminder && Features.IsOn(Feature.Island);
 
     /// <summary>现在这一档（设成照常时不读麦克风的记录）。</summary>
     private static string CallStyle()

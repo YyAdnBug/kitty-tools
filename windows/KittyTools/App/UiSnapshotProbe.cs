@@ -728,7 +728,7 @@ internal static partial class UiSnapshotProbe
     private static bool Wanted(string name)
         => Environment.GetEnvironmentVariable("KITTY_SNAPSHOT_ONLY") is not { Length: > 0 } only ||
            only.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-               .Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+               .Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || prefix.StartsWith(name + "-", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// 0.1.1 功能图标（HANDTEST 800）：用到的 18 个图标放在 20 / 32 的色块里，按 1、1.5、2 倍各排两行（9 个一行），

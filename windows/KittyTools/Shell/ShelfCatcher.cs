@@ -89,7 +89,7 @@ internal static unsafe partial class ShelfCatcher
     /// <summary>启动时、设置变了：开关开着才听；不然摘掉，手上的收干净。</summary>
     public static void Apply()
     {
-        var wanted = SettingsService.Current.IslandShelf;
+        var wanted = SettingsService.Current.IslandShelf && Features.IsOn(Feature.Island);
         if (wanted == (_hook != IntPtr.Zero))
         {
             return;

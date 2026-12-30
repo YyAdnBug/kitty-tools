@@ -33,6 +33,8 @@ public static class ActionSections
         new("App 快捷键", new[] { "appShortcuts" }),
         // 窗口布局（插件，PLAN-v55，同 mac）：托盘是一行子菜单，主界面不摆格子
         new("窗口布局", WindowLayoutActions.Ids),
+        // 刘海岛（插件，PLAN-v61，同 mac）
+        new("刘海岛", new[] { "island" }),
         new("主界面", new[] { "home" }),
     };
 

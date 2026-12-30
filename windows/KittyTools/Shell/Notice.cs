@@ -177,7 +177,7 @@ internal sealed unsafe partial class NoticeHost
     private const double TopRoomDip = 8;
 
     /// <summary>舞台两边多留的（DIP）：晃一下（Nudge）左右各走 7；顶部胶囊开着时的阴影（模糊 14）也要画在这里面，不然被窗口切成直边。</summary>
-    private const double SideRoomDip = 24;
+    private const double SideRoomDip = 48;
 
     /// <summary>舞台下面多留的（DIP）：最高的卡片底下还画得下阴影（模糊 14 + 往下 6）。</summary>
     private const double ShadowRoomDip = 24;
@@ -564,6 +564,7 @@ internal sealed unsafe partial class NoticeHost
             Child = layout,
         };
         _cardHost = new Grid();
+        _cardHost.Children.Add(_ghost);
         _cardHost.Children.Add(_content);
         var backdrop = new Grid();
         _stage = new Grid();
@@ -605,10 +606,10 @@ internal sealed unsafe partial class NoticeHost
         var stack = compositor.CreateContainerVisual();
         stack.RelativeSizeAdjustment = Vector2.One;
         stack.Children.InsertAtTop(_shadow);
+        BuildEars(compositor, stack);
         stack.Children.InsertAtTop(shapes);
         ElementCompositionPreview.SetElementChildVisual(backdrop, stack);
         ElementCompositionPreview.GetElementVisual(_cardHost).Clip = compositor.CreateGeometricClip(_clipGeometry);
-        ApplySkin();
         _hoverWatch = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
         _hoverWatch.Interval = TimeSpan.FromMilliseconds(120);
         _hoverWatch.IsRepeating = true;
@@ -699,6 +700,9 @@ internal sealed unsafe partial class NoticeHost
         _follow.IsRepeating = true;
         _follow.Tick += (_, _) => FollowPointer();
         BuildActivityViews();
+        SyncShape(force: true);
+        _root.PreviewKeyDown += OnIslandKey;
+        _window.Activated += OnIslandActivated;
     }
 
     /// <summary>
@@ -735,7 +739,7 @@ internal sealed unsafe partial class NoticeHost
                 return null;
             }
 
-            var (left, _, right, _) = host.CardPixels();
+            var (left, _, right, _) = host.HitPixels();
             var origin = host._window.AppWindow.Position.X;
             return (origin + left, origin + right);
         }
@@ -755,25 +759,41 @@ internal sealed unsafe partial class NoticeHost
     private (int Left, int Top, int Right, int Bottom) HitPixels()
     {
         var card = CardPixels();
+        var scale = _root.XamlRoot?.RasterizationScale ?? Displays.AtWindow(_hwnd).Scale;
+        // 刘海顶边往外弯的两个角也在形体里，不算进去就被窗口区域切掉
+        var ear = (int)Math.Ceiling(_form.Ear * scale);
         if (!_shadowOn)
         {
-            return card;
+            return (Math.Max(0, card.Left - ear), card.Top, card.Right + ear, card.Bottom);
         }
 
-        var scale = _root.XamlRoot?.RasterizationScale ?? Displays.AtWindow(_hwnd).Scale;
         var spread = (int)Math.Ceiling(ShadowBlurDip * scale);
         var drop = (int)Math.Ceiling(ShadowDropDip * scale);
-        return (Math.Max(0, card.Left - spread), Math.Max(0, card.Top - spread + drop), card.Right + spread, card.Bottom + spread + drop);
+        var side = Math.Max(spread, ear);
+        return (Math.Max(0, card.Left - side), Math.Max(0, card.Top - spread + drop), card.Right + side, card.Bottom + spread + drop);
     }
 
     /// <summary>
     /// 窗口接点击的范围（SetWindowRgn）：平时只有卡片那一块（开着阴影时连阴影，HitPixels），舞台别处的点击落到下面的窗口；
-    /// whole = 整块舞台（动画那几百毫秒，不然走动的卡片被窗口区域裁掉）。
+    /// whole = 正动着：走过的地方都算上（不然走动的卡片被窗口区域裁掉）。
     /// </summary>
     private void SetHitArea(bool whole)
     {
         var size = _window.AppWindow.Size;
-        var (left, top, right, bottom) = whole ? (0, 0, size.Width, size.Height) : HitPixels();
+        var (left, top, right, bottom) = HitPixels();
+        if (whole)
+        {
+            // 动着：从哪来、到哪去两块一起，四边多留一圈（弹过头、抖、伸出去切歌）——空着的刘海停一下就鼓，不能每次都占住整块舞台
+            var room = (int)Math.Ceiling(MovingRoomDip * (_root.XamlRoot?.RasterizationScale ?? 1));
+            var still = _still ?? (left, top, right, bottom);
+            _still = (left, top, right, bottom) = (Math.Min(left, still.Left), Math.Min(top, still.Top), Math.Max(right, still.Right), Math.Max(bottom, still.Bottom));
+            (left, top, right, bottom) = (Math.Max(0, left - room), Math.Max(0, top - room), Math.Min(size.Width, right + room), Math.Min(size.Height, bottom + room));
+        }
+        else
+        {
+            _still = (left, top, right, bottom);
+        }
+
         var region = CreateRectRgn(left, top, right, bottom);
         if (region != IntPtr.Zero && SetWindowRgn((IntPtr)_hwnd.Value, region, true) == 0)
         {
@@ -781,7 +801,10 @@ internal sealed unsafe partial class NoticeHost
         }
     }
 
-    /// <summary>要动了：点击范围先放开成整块舞台，seconds 之后收回卡片那一块。</summary>
+    /// <summary>动着时点击范围四边多留多少（DIP）。</summary>
+    private const double MovingRoomDip = 30;
+
+    /// <summary>要动了：点击范围先放开成走过的那一片，seconds 之后收回卡片那一块。</summary>
     private void Settle(double seconds)
     {
         SetHitArea(whole: true);
@@ -790,13 +813,13 @@ internal sealed unsafe partial class NoticeHost
         _settle.Start();
     }
 
-    /// <summary>卡片的底：black 0.92、white 0.12 的发丝线，深浅色、高对比度都一样（同 mac 没刘海的屏）。</summary>
+    /// <summary>底：胶囊是 black 0.92 + white 0.12 的发丝线（同 mac 没刘海的屏），刘海是纯黑、不描边；深浅色、高对比度都一样。</summary>
     private void ApplySkin()
     {
         var compositor = _cardShape.Compositor;
-        _cardShape.FillBrush = compositor.CreateColorBrush(IslandFill);
-        _cardShape.StrokeBrush = compositor.CreateColorBrush(IslandStroke);
-        _cardShape.StrokeThickness = 1;
+        _cardShape.FillBrush = compositor.CreateColorBrush(_notch ? Microsoft.UI.Colors.Black : IslandFill);
+        _cardShape.StrokeBrush = _notch ? null : compositor.CreateColorBrush(IslandStroke);
+        _cardShape.StrokeThickness = _notch ? 0 : 1;
     }
 
     /// <summary>马上收起正露着的这一条（延时截图到点：提示不能进冻结帧）。挂着的那条（Pin）不动。</summary>
@@ -816,6 +839,11 @@ internal sealed unsafe partial class NoticeHost
             // 它自己的按钮叫收的：Run 看编号变了就不再收第二次，不然退场动画会被截断
             host._generation++;
             host.Hide();
+        }
+
+        if (_running?.Title == title)
+        {
+            ForgetProgress();
         }
     }
 
@@ -1030,9 +1058,16 @@ internal sealed unsafe partial class NoticeHost
     {
         if (_current is not { _visible: true, _progress: true } host || host._title.Text != title)
         {
+            // 已经缩到刘海两边了（被别的提示顶掉过的也回来）：改那里的
+            if (_running?.Title == title && IslandOn)
+            {
+                AdvanceTucked(detail, fraction);
+            }
+
             return;
         }
 
+        _running = _running is null ? null : _running with { Detail = detail, Fraction = fraction };
         host.SetDetail(detail);
         host.SetFraction(fraction);
         host.Place(host._hovered, snap: true);
@@ -1055,8 +1090,15 @@ internal sealed unsafe partial class NoticeHost
         NoticeSource? source = null, Action? mute = null, bool buttonsOut = false, ImageSource? image = null, string? glyph = null)
     {
         var quiet = fraction is not null && _progress && _visible && _title.Text == title;
+        if (fraction is { } step && !quiet && IsTucked && _running?.Title == title)
+        {
+            // 同一件缩在刘海两边：接着走，不重新弹
+            AdvanceTucked(detail, step);
+            return true;
+        }
+
         // H13：鼠标在上面时来的新提示先排着（只留最新一条），离开时原样再出一次；进行中那条的进度和结果原地换。
-        if (_hovered && !_progress)
+        if ((_hovered || _keyboard) && !_progress)
         {
             _pending = () => ShowCore(title, detail, tone, fraction, actions, seconds, outside, source, mute, buttonsOut, image, glyph);
             return true;
@@ -1087,6 +1129,28 @@ internal sealed unsafe partial class NoticeHost
             }
         }
 
+        if (fraction is { } started)
+        {
+            _running = quiet && _running is { } same ? same with { Detail = detail, Fraction = started } : new Running(title, detail, started, glyph, actions);
+        }
+        else
+        {
+            // 别的提示来了：缩着的那件让开，它再走一格时自己回来（mac endProgress）
+            _ = Activities.RemoveAll(item => item.Id == ProgressId);
+            if (!outside)
+            {
+                Remember(title, detail, tone, actions);
+            }
+        }
+
+        // 露在主显示器的刘海上、鼠标在别的屏：提示出在鼠标那块，从头出场
+        var jump = _wings && _onScreen && Displays.AtCursor() != Displays.AtWindow(_hwnd);
+        if (jump)
+        {
+            _onScreen = false;
+        }
+
+        EndGlance();
         _generation++;
         _pending = null;
         _progress = fraction is not null;
@@ -1140,12 +1204,12 @@ internal sealed unsafe partial class NoticeHost
         // 露着的时候换内容（另一条提示、顶部胶囊上挂着的活动换成提示，PLAN-v34）：卡片的形状过渡到新大小（Place），新内容淡入；
         // 进度原地改（quiet）不淡，不然每一格进度闪一下
         var fromActivity = LeaveActivityView();
-        if (_onScreen && !quiet)
+        if (_onScreen && !quiet && !_swapped)
         {
-            Motion.FadeIn(_content, MotionCurves.FadeInSeconds);
+            Arrive();
         }
 
-        Place(_hovered);
+        Place(_hovered, atCursor: jump);
         if (_showingPin && !samePin)
         {
             Motion.Wiggle(_icon);
@@ -1162,10 +1226,15 @@ internal sealed unsafe partial class NoticeHost
         if (!_visible)
         {
             _visible = true;
-            if (!fromActivity)
+            if (!fromActivity || jump)
             {
                 Reveal();
             }
+        }
+
+        if (!quiet)
+        {
+            ArmTuck(_progress);
         }
 
         if (_showingPin)
@@ -1249,131 +1318,6 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>舞台的宽（DIP）：最宽的卡片两边各留 SideRoomDip。</summary>
     private const double StageWidth = MaxCardWidth + 2 * SideRoomDip;
 
-    /// <summary>
-    /// 舞台的高（DIP）：最高的卡片（正在播放的卡片、带来源行的外来提示 MediaCardHeight，比提示展开的 MaxCardHeight 高）+ 上面多留的那一截
-    /// + 底下画阴影的那一截。
-    /// </summary>
-    private const double StageHeight = MediaCardHeight + TopRoomDip + ShadowRoomDip;
-
-    /// <summary>
-    /// 排好收着 / 展开的样子，定卡片的大小和在舞台里的位置：舞台在鼠标所在屏的工作区顶部居中，卡片顶边离上沿 TopGap、
-    /// 展开时顶边不动往下长（H10）；收着时圆角是高的一半，展开成卡片是 18。收着的活动胶囊矮一点（CollapsedHeight 32），
-    /// 正在播放的卡片高一点（ExpandedMaxHeight），PLAN-v34。
-    /// 卡片露着时从原来的大小过渡过去（curve；系统关了动画效果时直接到位），内容跟着卡片的左上角滑；舞台只在没露着或换了屏时挪。
-    /// curve 不给 = 照 mac IslandView.curve：展开成卡片 bloom、一行 / 胶囊 grow（PLAN-v45 复查 A6）；缩回 retract、鼓开 pop 由调用方点名。
-    /// snap：进度走了一格（UpdateProgress），宽度直接到位、不走弹簧（mac 平时只是数字在变，不动画）。
-    /// </summary>
-    private void Place(bool expanded, bool atCursor = false, MotionCurve? curve = null, bool snap = false)
-    {
-        // 量自然大小：先去掉上一次定的大小和位置（DesiredSize 里带着 Margin）
-        _content.Width = double.NaN;
-        _content.Height = double.NaN;
-        _content.Margin = default;
-        // 进度走了一格、指针正在上面（多半要点「取消」）：不先按收着的样子量——那一下展开时的按钮收起又露出来，按到一半的点击就丢了。
-        // 卡片从现在的宽往上长，不缩
-        var width = _cardRect.Width;
-        if (!snap || !expanded)
-        {
-            // 量之前先排一遍版：刚建的按钮、刚露出来的东西这时才套上模板，不然量窄了——第一条提示收着时按钮被裁掉（逐帧录到的）
-            ApplyLayout(expanded: false);
-            _content.UpdateLayout();
-            _content.Measure(new Windows.Foundation.Size(MaxCardWidth, double.PositiveInfinity));
-            // 最窄：活动的矮胶囊是它的高；顶部提示 120（mac 胶囊 max(120, 内容)）
-            width = Math.Clamp(_content.DesiredSize.Width, !_wings ? IslandMinWidth : CollapsedHeight, MaxCardWidth);
-        }
-
-        var height = CollapsedHeight;
-        if (!expanded && _wings && _peeking)
-        {
-            // 指针停在胶囊上：两边鼓开一圈、往下长一点（PLAN-v45 R246，mac wingPeekGrow）
-            width = Math.Min(width + 2 * PeekGrowWidth, MaxCardWidth);
-            height += PeekGrowHeight;
-        }
-
-        if (expanded)
-        {
-            ApplyLayout(expanded: true);
-            _content.UpdateLayout();
-            // 挂着的提醒、问「允许 / 不允许」那条：只按第一行定宽（mac CardLayout firstRowOnly），完整说明在这个宽里折行——展开前后按钮一点不挪
-            _content.Measure(new Windows.Foundation.Size(_buttonsOut ? width : MaxCardWidth, double.PositiveInfinity));
-            width = _buttonsOut ? width : Math.Clamp(Math.Max(width, _content.DesiredSize.Width), RowHeight, MaxCardWidth);
-            height = Math.Clamp(_content.DesiredSize.Height, RowHeight, ExpandedMaxHeight);
-        }
-
-        var display = (_visible || _wings) && !atCursor ? Displays.AtWindow(_hwnd) : Displays.AtCursor();
-        var stage = MonitorLayout.NoticeTop(display.Work, display.Scale, StageWidth, StageHeight, TopGap - TopRoomDip);
-        var position = _window.AppWindow.Position;
-        var size = _window.AppWindow.Size;
-        var moved = position.X != stage.X || position.Y != stage.Y || size.Width != stage.Width || size.Height != stage.Height;
-        if (moved)
-        {
-            var target = new RectInt32(stage.X, stage.Y, stage.Width, stage.Height);
-            _window.AppWindow.MoveAndResize(target);
-            // 挪到缩放不同的屏上，第一次会碰上 WM_DPICHANGED，大小被按两块屏的缩放比改掉；这时已经在这块屏上了，
-            // 再摆一次不再变（同 ClotheslineCard.PlaceAgain，PLAN-v57 R324：挂着的提醒换屏后错位）
-            (position, size) = (_window.AppWindow.Position, _window.AppWindow.Size);
-            if (position.X != stage.X || position.Y != stage.Y || size.Width != stage.Width || size.Height != stage.Height)
-            {
-                _window.AppWindow.MoveAndResize(target);
-            }
-        }
-
-        var old = _cardRect;
-        _cardRect = new Windows.Foundation.Rect(
-            SideRoomDip + (MaxCardWidth - width) / 2, TopRoomDip, width, height);
-        _content.Margin = new Thickness(_cardRect.X, _cardRect.Y, 0, 0);
-        _content.Width = width;
-        _content.Height = height;
-        if (snap && !moved && _cardRect.Equals(old))
-        {
-            // 大小没变：正放着的出场、展开、合回接着走，点击范围也不用重设
-            return;
-        }
-
-        // 收着是两头半圆（高的一半；停在活动胶囊上鼓开时高了 5，照样两头半圆）
-        var radius = expanded ? IslandCardRadius : height / 2;
-        // 形体的弹簧（mac 12-09 拆开）：大面 bloom、一行 grow；关了动画效果、没露着、换了屏直接到位
-        SpringSpec? wanted = curve is { } named
-            ? MotionCurves.Effective(named, Motion.Reduced)
-            : Motion.Reduced ? null : expanded ? IslandBloom : IslandGrow;
-        // snap 时别的动画还没走完就沿弹簧接过去：直接到位会跳一下，点击范围也收早了（还在动的卡片会被裁掉一截）
-        var spring = _onScreen && !moved && old.Width > 0 && (!snap || _settle.IsRunning) ? wanted : null;
-        Morph(_cardRect, radius, spring);
-        SlideContent(old.X - _cardRect.X, old.Y - _cardRect.Y, spring);
-        // 阴影：开着（提示那一行、卡片）时有，活动收着的那颗胶囊没有（mac 只在岛开着时有，耳朵不算）。
-        // 先定阴影再定点击范围：停着时的范围要不要连阴影看它
-        SetShadow(!_wings);
-        if (spring is { } motion)
-        {
-            Settle(motion.Duration);
-        }
-        else if (moved && _onScreen)
-        {
-            // 露着换了屏：RasterizationScale 要等 XAML 收到新的缩放才变，这会儿按旧缩放算点击范围会裁歪（R324），晚一点再收
-            Settle(0.1);
-        }
-        else
-        {
-            SetHitArea(whole: false);
-        }
-    }
-
-    /// <summary>内容从旧的左上角滑到新的（同 Motion.SlideFrom，弹簧是现成的一根，不按曲线名取）；spring 是 null 时直接到位。</summary>
-    private void SlideContent(double dx, double dy, SpringSpec? spring)
-    {
-        ElementCompositionPreview.SetIsTranslationEnabled(_content, true);
-        var visual = ElementCompositionPreview.GetElementVisual(_content);
-        visual.StopAnimation("Translation");
-        if (spring is not { } motion || (Math.Abs(dx) < 0.5 && Math.Abs(dy) < 0.5))
-        {
-            visual.Properties.InsertVector3("Translation", Vector3.Zero);
-            return;
-        }
-
-        visual.Properties.InsertVector3("Translation", new Vector3((float)dx, (float)dy, 0));
-        visual.StartAnimation("Translation", Motion.CurveTo(visual.Compositor, Vector3.Zero, motion));
-    }
-
     /// <summary>阴影淡进 / 淡出（露着时 0.2 s，没露着直接到位）。</summary>
     private void SetShadow(bool on)
     {
@@ -1386,44 +1330,8 @@ internal sealed unsafe partial class NoticeHost
         // 0.45 已经叠在各圈的透明度里，这里整块 0 ↔ 1
         var fade = _shadow.Compositor.CreateScalarKeyFrameAnimation();
         fade.InsertKeyFrame(1f, on ? 1f : 0f);
-        fade.Duration = TimeSpan.FromSeconds(_onScreen ? 0.2 : 0.001);
+        fade.Duration = TimeSpan.FromSeconds(_onScreen || !on ? 0.2 : 0.001);
         _shadow.StartAnimation("Opacity", fade);
-    }
-
-    /// <summary>
-    /// 卡片的底、裁内容的形状和阴影的各圈变到 rect（舞台 DIP）、圆角 radius；spring 是 null 时直接到位，否则沿曲线从现在的样子过去（打断了接着走）。
-    /// 阴影第 k 圈每边大 ShadowBlurDip × k / 圈数、往下 ShadowDropDip：同一根曲线从「同样差这么多」的起点走，一路都贴着形体。
-    /// </summary>
-    private void Morph(Windows.Foundation.Rect rect, double radius, SpringSpec? spring)
-    {
-        var offset = new Vector2((float)rect.X, (float)rect.Y);
-        var size = new Vector2((float)rect.Width, (float)rect.Height);
-        var corner = new Vector2((float)radius);
-        Shape(_shapeGeometry, 0, 0);
-        Shape(_clipGeometry, 0, 0);
-        for (var ring = 0; ring < _shadowRings.Length; ring++)
-        {
-            Shape(_shadowRings[ring], (float)(ShadowBlurDip * (ring + 1) / _shadowRings.Length), (float)ShadowDropDip);
-        }
-
-        void Shape(CompositionRoundedRectangleGeometry geometry, float grow, float drop)
-        {
-            var to = (Offset: offset + new Vector2(-grow, drop - grow), Size: size + new Vector2(2 * grow), Corner: corner + new Vector2(grow));
-            if (spring is not { } curve)
-            {
-                geometry.StopAnimation("Offset");
-                geometry.StopAnimation("Size");
-                geometry.StopAnimation("CornerRadius");
-                geometry.Offset = to.Offset;
-                geometry.Size = to.Size;
-                geometry.CornerRadius = to.Corner;
-                return;
-            }
-
-            geometry.StartAnimation("Offset", Motion.CurveTo(geometry.Compositor, to.Offset, curve));
-            geometry.StartAnimation("Size", Motion.CurveTo(geometry.Compositor, to.Size, curve));
-            geometry.StartAnimation("CornerRadius", Motion.CurveTo(geometry.Compositor, to.Corner, curve));
-        }
     }
 
     /// <summary>详情的字色：white 0.55（mac）。</summary>
@@ -1731,8 +1639,19 @@ internal sealed unsafe partial class NoticeHost
             return;
         }
 
-        if (IsInsideButton(args.OriginalSource as DependencyObject) ||
-            Environment.TickCount64 - _contentChangedAt < ClickGraceMs)
+        if (IsInsideButton(args.OriginalSource as DependencyObject))
+        {
+            return;
+        }
+
+        if (OnNotch(args.GetPosition(_root)))
+        {
+            args.Handled = true;
+            TapNotch();
+            return;
+        }
+
+        if (Environment.TickCount64 - _contentChangedAt < ClickGraceMs)
         {
             return;
         }
@@ -1768,6 +1687,7 @@ internal sealed unsafe partial class NoticeHost
 
         _hovered = true;
         _hideTimer.Stop();
+        _tuck?.Stop();
         _remainingMs = Math.Max(0, _hideDeadline - Environment.TickCount64);
         _contentChangedAt = Environment.TickCount64;
         // 卡片往下长成展开的样子，标题那一行不动
@@ -1806,6 +1726,13 @@ internal sealed unsafe partial class NoticeHost
             return;
         }
 
+        // 拿着键盘：指针来去不管，等 6 秒没按键（LetGo）
+        if (_keyboard)
+        {
+            _hovered = false;
+            return;
+        }
+
         _hovered = false;
         // 鼠标在上面时排着的那条：现在原样换上（「全屏时藏起来」没换上的，手上这条照常合上、接着走时间）
         if (_pending is { } pending)
@@ -1829,6 +1756,7 @@ internal sealed unsafe partial class NoticeHost
         if (!_showingPin)
         {
             StartHideTimer(_progress ? 60_000 : Math.Max(1500, _remainingMs));
+            ArmTuck(_progress);
         }
     }
 
@@ -1838,12 +1766,16 @@ internal sealed unsafe partial class NoticeHost
     /// </summary>
     private void ApplyTone(NoticeTone tone)
     {
-        var (glyph, color) = (ToneGlyph(tone), ToneColor(tone));
+        var (symbol, size) = ToneSymbol(tone);
+        SetLeading(symbol, ToneColor(tone), tone == NoticeTone.Normal ? Theme.OnAccentColor : Microsoft.UI.Colors.White, size);
+    }
+
+    private static (string Symbol, double Size) ToneSymbol(NoticeTone tone)
+    {
         // mac：警告 exclamationmark.triangle.fill、出错 exclamationmark.circle.fill、信息 info.circle.fill——这里都是圆底，警告和出错同一个「!」、靠颜色分
-        var (symbol, size) = tone == NoticeTone.Normal
-            ? PlateSymbol("InfoBarInformationalIconGlyph", glyph)
-            : PlateSymbol("InfoBarWarningIconGlyph", glyph);
-        SetLeading(symbol, color, tone == NoticeTone.Normal ? Theme.OnAccentColor : Microsoft.UI.Colors.White, size);
+        return tone == NoticeTone.Normal
+            ? PlateSymbol("InfoBarInformationalIconGlyph", ToneGlyph(tone))
+            : PlateSymbol("InfoBarWarningIconGlyph", ToneGlyph(tone));
     }
 
     private static string ToneGlyph(NoticeTone tone) => tone switch
@@ -1992,6 +1924,9 @@ internal sealed unsafe partial class NoticeHost
     {
         // 上一条的收起动画还没走完：别再藏窗口了
         _exitTimer.Stop();
+        _goHome = false;
+        _fullScreenHidden = false;
+        _cardHost.IsHitTestVisible = true;
         SetCloaked(true);
         // 藏着的时候整张卡片先透明，显形以后再入场（不然先满着闪一帧、再从 0 淡入）
         Motion.Fade(_stage, 0f, 0.001);
@@ -2043,6 +1978,23 @@ internal sealed unsafe partial class NoticeHost
         // 上一次收起缩到了 0.6：先放回原大（关了动画效果时下面只淡入，不再缩放）
         visual.StopAnimation("Scale");
         visual.Scale = Vector3.One;
+        Still(_content);
+        SlideContent(0, 0, null);
+        if (!Motion.Reduced && _notch)
+        {
+            // 刘海形态：从顶边一条线长出来，整座不缩放
+            Motion.Fade(_stage, 1f, 0.001);
+            GrowOut();
+            if (_shakeOnReveal)
+            {
+                _shakeOnReveal = false;
+                ShakeStage();
+            }
+
+            HideIfFullScreen();
+            return;
+        }
+
         if (!Motion.Reduced)
         {
             // 照 mac 没刘海的屏（IslandView Presence + curve）：从 0.6 放大、淡入，顶边正中不动；放大走 grow 弹簧
@@ -2063,6 +2015,7 @@ internal sealed unsafe partial class NoticeHost
                 ShakeStage();
             }
 
+            HideIfFullScreen();
             return;
         }
 
@@ -2070,6 +2023,16 @@ internal sealed unsafe partial class NoticeHost
         _shakeOnReveal = false;
         Motion.Entrance(_stage);
         Settle(MotionCurves.Of(MotionCurve.Glide)?.Duration ?? MotionCurves.FadeInSeconds);
+        HideIfFullScreen();
+    }
+
+    /// <summary>收着的那一样（空着、两边挂着东西）刚露面，前台正全屏：当场隐身。</summary>
+    private void HideIfFullScreen()
+    {
+        if (_wings)
+        {
+            FollowFullScreen();
+        }
     }
 
     /// <summary>整座左右抖一下（mac Shake：−7 / 6 / −4 / 2 / 0，0.4 s；出错的那条、催促）：露着就当场抖，还隐身着等出场了再抖。关了动画效果不抖。</summary>
@@ -2122,6 +2085,19 @@ internal sealed unsafe partial class NoticeHost
     {
         _hideTimer.Stop();
         _follow.Stop();
+        _tuck?.Stop();
+        _dip?.Stop();
+        _pull = null;
+        _release?.Stop();
+        WatchOutside(false);
+        ReleaseKeyboard();
+        // 打开那一张时排着的提示：列着最近的提示就不用再弹（那里看得到），不列就接着弹（mac）
+        var held = _cardId == ShelfId && !SettingsService.Current.IslandShowsHistory ? _pending : null;
+        if (held is not null)
+        {
+            _window.DispatcherQueue.TryEnqueue(() => _ = held());
+        }
+
         ForgetShelf();
         // 还有活动（PLAN-v34）：不收窗口，原地换回胶囊
         if (FallBackToWings())
@@ -2130,9 +2106,22 @@ internal sealed unsafe partial class NoticeHost
         }
 
         var exit = animated && _onScreen && !_cloaked;
+        // 退场那几百毫秒：按钮还画着，但点不到
+        _cardHost.IsHitTestVisible = !exit;
+        if (exit && _notch && !Motion.Reduced)
+        {
+            var seconds = TuckIn();
+            Settle(seconds);
+            _exitTimer.Interval = TimeSpan.FromSeconds(seconds);
+        }
+
         _onScreen = false;
         _exitTimer.Stop();
-        if (exit && !Motion.Reduced)
+        if (exit && _notch && !Motion.Reduced)
+        {
+            _exitTimer.Start();
+        }
+        else if (exit && !Motion.Reduced)
         {
             // 照 mac（Presence + curve）：缩回 0.6、淡掉，顶边正中不动；走 retract 弹簧（0.34 s、不过冲），不是缓入
             var retract = MotionCurves.Of(MotionCurve.Retract)!.Value;
@@ -2162,8 +2151,9 @@ internal sealed unsafe partial class NoticeHost
         _hovered = false;
         _pending = null;
         _shakeOnReveal = false;
+        _stance = Stance.None;
+        // 按钮留着跟整条一起退场，下一条自己重建（BuildButtons）
         _actions = Array.Empty<NoticeAction>();
-        _buttons.Children.Clear();
         _buttonsOut = false;
         _source = null;
         _origin = null;
@@ -2190,6 +2180,14 @@ internal sealed unsafe partial class NoticeHost
         if (_cloaked)
         {
             SetCloaked(false);
+        }
+
+        DropGhost();
+        if (_goHome)
+        {
+            // 提示是在别的屏上出的：收完了，刘海回主显示器上露出来
+            _goHome = false;
+            _window.DispatcherQueue.TryEnqueue(RefreshActivities);
         }
     }
 

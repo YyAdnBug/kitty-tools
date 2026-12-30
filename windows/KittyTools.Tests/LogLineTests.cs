@@ -149,7 +149,7 @@ public sealed class LogLineTests
         Assert.AreEqual(LogAreas.App, LogAreas.Of("还没登记的话"));
         Assert.IsNull(LogAreas.Find("no-such-prefix"));
         Assert.AreEqual("截图", LogAreas.Title("screenshot"));
-        Assert.AreEqual("顶部胶囊", LogAreas.Title("island"));
+        Assert.AreEqual("刘海岛", LogAreas.Title("island"));
         Assert.AreEqual("以后的", LogAreas.Title("以后的"));
     }
 }

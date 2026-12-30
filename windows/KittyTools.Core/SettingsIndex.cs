@@ -54,6 +54,8 @@ public static class SettingsIndex
         // PLAN-v55 插件
         ["windowSwitcher"] = "窗口切换器",
         ["windowLayout"] = "窗口布局",
+        // PLAN-v61 插件
+        ["island"] = "刘海岛",
     };
 
     /// <summary>
@@ -90,6 +92,8 @@ public static class SettingsIndex
         new SettingsSubpage("finderMenu", "skip", "压缩时跳过"),
         // PLAN-v55（mac SettingsSubpage.dockPreviewSwitcher）
         new SettingsSubpage("windowSwitcher", "windows", "外观与窗口"),
+        // PLAN-v61（mac SettingsSubpage.islandActions）
+        new SettingsSubpage("island", "actions", "快捷动作"),
     };
 
     /// <summary>子页的上一层（怎么写脚本 → 脚本命令；别的都回到页本身 = null）。</summary>
@@ -116,8 +120,8 @@ public static class SettingsIndex
     /// </summary>
     public static readonly IReadOnlySet<string> Retired = new HashSet<string>(StringComparer.Ordinal)
     {
-        // 顶部胶囊（mac islandMediaColor、islandHoverDelay）
-        "general.capsuleMediaColor", "general.capsuleHoverDelay",
+        // 刘海岛（mac islandMediaColor、islandHoverDelay）
+        "island.mediaColor", "island.hoverDelay",
         "translate.historyLimit", "notes.deckPreview", "statusScreen.animations", "statusScreen.exitHint",
     };
 
@@ -495,16 +499,6 @@ public static class SettingsIndex
         Row("general.externalNotices", "external", "接收其他 App 发来的提示", "外部推送,推送,通知,脚本,AI,命令行,kittytools,网址,url scheme,钩子,hooks");
         Row("general.externalSound", "external", "提示音", "声音,铃声,sound,外部推送");
         Row("general.externalFormat", "external", "怎么发", "网址,格式,例子,notify,url scheme,start,PowerShell,Claude Code,Codex,hooks,脚本,命令行");
-        // 「顶部胶囊」一组（PLAN-v34；mac 是 island.nowPlaying / island.mediaColor，这里的页按 id 前缀认，归通用页）
-        Row("general.capsuleRecording", null, "录屏、录音的计时", "顶部胶囊,灵动岛,刘海,活动,录屏,录音,计时,关闭刘海,关掉刘海", "CapsuleRecording");
-        Row("general.capsuleReminder", null, "一小时内的提醒倒数", "顶部胶囊,灵动岛,刘海,活动,提醒,倒数,关闭刘海,关掉刘海", "CapsuleReminder");
-        Row("general.capsuleNowPlaying", null, "正在播放", "顶部胶囊,灵动岛,刘海,活动,音乐,歌,媒体,播放,关闭刘海,关掉刘海", "CapsuleNowPlaying");
-        Row("general.capsuleMediaColor", null, "跳动条和进度条的颜色", "顶部胶囊,正在播放,封面,颜色", "CapsuleMediaColor");
-        // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac islandHoverExpands / islandHoverDelay）：「顶部胶囊」一组最后两行
-        Row("general.capsuleHoverExpands", null, "停在胶囊上自动展开", "顶部胶囊,灵动岛,刘海,悬停,停上去,自动展开", "IslandHoverExpands");
-        Row("general.capsuleHoverDelay", null, "停多久展开", "顶部胶囊,悬停,自动展开,多久", "IslandHoverDelay");
-        // 文件暂存（PLAN-v57 R322，mac islandShelf；搜索词照 mac，隔空投送换成附近共享）
-        Row("general.capsuleShelf", null, "文件暂存", "顶部胶囊,灵动岛,刘海,暂存,拖文件,文件架,附近共享,共享,临时存放,shelf", "IslandShelf");
         // 权限（PLAN-v44 复查，mac GeneralPermissionsPage）：推进去的子页，Windows 只有麦克风这一行
         Row("general.microphone", "permissions", "麦克风", "权限,授权,隐私");
         Row("general.sync", "sync", "在几台电脑之间同步", "OneDrive,云盘,WebDAV,服务器,多台,几台,另一台,同步文件夹");
@@ -742,6 +736,19 @@ public static class SettingsIndex
         Row("windowSwitcher.excluded", "windows", "不列这些程序", "排除,不列,虚拟机,远程桌面,例外", "SwitcherExcludedApps");
         // 窗口布局（插件，PLAN-v55，id 同 mac SettingsIndex windowLayout.hotKeys）
         Row("windowLayout.hotKeys", null, "快捷键", "左半屏,右半屏,上半屏,下半屏,四分之一,三分之一,三分之二,最大化,居中,还原,换屏,分屏");
+        // 刘海岛（插件，PLAN-v61；id 照 mac SettingsIndex island.*，「顶部胶囊」一组 2026-12-30 从通用页搬来，那几句叫法照旧认）
+        Row("island.shape", null, "外形", "形态,刘海,胶囊,灵动岛,顶部胶囊,样式,外观", "IslandShape");
+        Row("island.idleNotch", null, "空闲时也显示", "一直显示,常驻,常显,挡住,顶部胶囊,灵动岛,关闭刘海,关掉刘海", "IslandAlwaysShown");
+        Row("island.notchClicks", null, "点刘海打开", "点击,打开,展开,误触", "IslandNotchClicks");
+        Row("island.hoverExpands", null, "停在刘海上自动展开", "顶部胶囊,灵动岛,悬停,停上去,自动展开", "IslandHoverExpands");
+        Row("island.hoverDelay", null, "停多久展开", "悬停,自动展开,多久", "IslandHoverDelay");
+        Row("island.showsHistory", null, "列出最近的提示", "历史,通知,错过,最近", "IslandShowsHistory");
+        Row("island.shelf", null, "文件暂存", "顶部胶囊,灵动岛,刘海,暂存,拖文件,文件架,附近共享,共享,临时存放,shelf", "IslandShelf");
+        Row("island.actions", "actions", "快捷动作", "截图,录屏,录音,识字,排序,顺序,那一排", "IslandActionOrder", "IslandActionsOff");
+        Row("island.recording", null, "录屏、录音的计时", "顶部胶囊,灵动岛,活动,录屏,录音,计时", "CapsuleRecording");
+        Row("island.reminder", null, "一小时内的提醒倒数", "顶部胶囊,灵动岛,活动,提醒,倒数", "CapsuleReminder");
+        Row("island.nowPlaying", null, "正在播放", "顶部胶囊,灵动岛,活动,音乐,歌,媒体,播放", "CapsuleNowPlaying");
+        Row("island.mediaColor", null, "跳动条和进度条的颜色", "正在播放,封面,颜色", "CapsuleMediaColor");
         // PLAN-v33 插件；PLAN-v45 照 mac 2026-12-09「访达右键下一版」改成这几行（id 同 mac SettingsIndex：finderMenu.menu / items / icons /
         // compressSkip / trashAfterExtract；Windows 没有 folders、openWith、newFile 模板、keys）
         Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,子菜单,扩展,tar");

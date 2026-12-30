@@ -47,14 +47,14 @@ internal sealed partial class SettingsWindow
                     SettingsUi.SetDescription(row, RevealNote((ClotheslineReveal)index));
                 }
             },
-            T("指针在那一段上停住一会儿，绳子就从屏幕顶上滑下来；停多久在「高级」里改。在最上沿按过鼠标、菜单开着时不出来，顶部胶囊占着的那一块归胶囊。也能在快捷键页设一个快捷键，或者从主界面叫出来。")));
+            T("指针在那一段上停住一会儿，绳子就从屏幕顶上滑下来；停多久在「高级」里改。在最上沿按过鼠标、菜单开着时不出来，刘海岛占着的那一块归胶囊。也能在快捷键页设一个快捷键，或者从主界面叫出来。")));
         return row;
     }
 
     private static string RevealNote(ClotheslineReveal reveal) => reveal switch
     {
         ClotheslineReveal.Right => T("屏幕最上沿从正中到右边，最大化窗口的关闭按钮在这边，容易误触"),
-        ClotheslineReveal.Whole => T("屏幕最上沿哪儿都行，顶部胶囊除外"),
+        ClotheslineReveal.Whole => T("屏幕最上沿哪儿都行，刘海岛除外"),
         ClotheslineReveal.Off => T("只用快捷键或主界面叫出来"),
         _ => T("屏幕最上沿从左边到正中"),
     };

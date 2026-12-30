@@ -123,6 +123,13 @@ internal static class SettingsSyncFields
         fields["IslandHoverDelay"] = new(s => SettingValue.Of(s.IslandHoverDelay),
             (s, v) => s.IslandHoverDelay = Math.Clamp(v?.Real ?? Defaults.IslandHoverDelay, 0.1, 3));
         Flag("IslandShelf", s => s.IslandShelf, (s, v) => s.IslandShelf = v);
+        // 刘海岛（PLAN-v61）：先后和关掉的照存，读的时候 IslandRules 再过一遍
+        Text("IslandShape", s => s.IslandShape, (s, v) => s.IslandShape = v is IslandRules.Capsule ? v : IslandRules.Notch);
+        Flag("IslandAlwaysShown", s => s.IslandAlwaysShown, (s, v) => s.IslandAlwaysShown = v);
+        Flag("IslandNotchClicks", s => s.IslandNotchClicks, (s, v) => s.IslandNotchClicks = v);
+        Flag("IslandShowsHistory", s => s.IslandShowsHistory, (s, v) => s.IslandShowsHistory = v);
+        Text("IslandActionOrder", s => s.IslandActionOrder, (s, v) => s.IslandActionOrder = v ?? string.Empty);
+        Text("IslandActionsOff", s => s.IslandActionsOff, (s, v) => s.IslandActionsOff = v ?? string.Empty);
 
         // 剪贴板
         Number("ClipboardRetentionDays", s => s.ClipboardRetentionDays, (s, v) => s.ClipboardRetentionDays = v);

@@ -1,0 +1,710 @@
+// 刘海岛的那一张（插件，PLAN-v61，mac Shell/IslandBoard.swift、Island+Board.swift）：点空着的刘海、按「打开刘海岛」、从启动器叫出来——
+// 一排快捷动作，下面是暂存的文件（NoticeShelf.cs 画那一块），设置里开了再列最近的提示。
+// 键盘叫出来时临时拿键盘：Esc 收起，左右键选、回车执行，6 秒没按键自己收；挂着带按钮的提示时先把键盘交给它的按钮，再按一次才是那一张。
+// 收起、执行之前把键盘还给原来的窗口。点出来的不抢键盘；点了外面收起。
+// 进行中的提示 3 秒没做完缩进刘海两边（左边一圈进度、右边百分比），也在这里（mac Island+Activity 的 tuck）。
+using System.Runtime.InteropServices;
+using KittyTools.Core;
+using KittyTools.Infrastructure;
+using KittyTools.Ui;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.System;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
+
+namespace KittyTools;
+
+internal sealed unsafe partial class NoticeHost
+{
+    private const string ProgressId = "progress";
+
+    /// <summary>最近的提示：标题、说明、语气、什么时候、「打开」类的按钮（撤销这类过后就不对了，不留）。只在内存里。</summary>
+    private sealed record Told(string Title, string Detail, NoticeTone Tone, long At, NoticeAction? Open);
+
+    private static readonly List<Told> History = new();
+
+    private StackPanel? _boardPanel;
+    private StackPanel _quickRow = null!;
+    private Border _quickRule = null!;
+    private Border _shelfRule = null!;
+    private StackPanel _historyList = null!;
+    private TextBlock _boardEmpty = null!;
+    private readonly List<(string Action, Button Button, Border Circle, Border Ring, TextBlock Name)> _quick = new();
+    private int _selected = -1;
+
+    /// <summary>临时拿着键盘；原来的前台窗口。</summary>
+    private bool _keyboard;
+    private HWND _summonedFrom;
+    private DispatcherQueueTimer? _keyTimer;
+    private DispatcherQueueTimer? _outsideWatch;
+    private bool _pressedOutside;
+
+    // ---- 叫出来、收起
+
+    /// <summary>按「打开刘海岛」、从启动器叫（mac toggleBoard）：开着就收；挂着带按钮的提示时键盘先交给按钮；不然打开那一张。</summary>
+    public static void ToggleBoard()
+    {
+        if (!IslandOn)
+        {
+            return;
+        }
+
+        _current ??= new NoticeHost();
+        _current.Toggle();
+    }
+
+    private void Toggle()
+    {
+        if (_shelfReceiving)
+        {
+            return;
+        }
+
+        if (_visible && _cardId == ShelfId)
+        {
+            Hide();
+            return;
+        }
+
+        if (_visible && !_keyboard && !_fullScreenHidden && _actions.Count > 0)
+        {
+            TakeKeyboard();
+            if (_cardId is null && !_hovered)
+            {
+                HoverStart();
+            }
+
+            Select(0);
+            return;
+        }
+
+        OpenBoard(summoned: true, byKeyboard: true);
+    }
+
+    /// <summary>打开那一张。summoned：不是指针点开的（到点自己收）；byKeyboard：临时拿键盘。</summary>
+    private void OpenBoard(bool summoned, MotionCurve? curve = null, bool byKeyboard = false)
+    {
+        // 正进行中的先挪到刘海两边，收起那一张还看得到
+        if (_visible && _progress)
+        {
+            Tuck();
+        }
+
+        // 别的提示还在排着的留着（_pending 由 ExpandActivity 清，这里先接过来）
+        var waiting = _pending;
+        ReleaseKeyboard();
+        ExpandActivity(ShelfActivity(), summoned, curve);
+        _pending = waiting;
+        Log.Info($"island.board keyboard={byKeyboard}");
+        if (byKeyboard)
+        {
+            TakeKeyboard();
+            Select(-1);
+        }
+
+        SayBoard();
+    }
+
+    private void SayBoard()
+    {
+        var parts = new List<string>();
+        if (_quick.Count > 0)
+        {
+            parts.Add(T("快捷动作"));
+        }
+
+        if (SettingsService.Current.IslandShowsHistory)
+        {
+            parts.Add(T("最近的提示"));
+        }
+
+        var name = parts.Count == 2 ? T("最近的提示和快捷动作") : parts.Count == 1 ? parts[0] : T("文件暂存");
+        Announce(!_keyboard ? name
+            : _quick.Count > 0 ? T("{0}，左右键选快捷动作，回车执行，Esc 关闭", name)
+            : T("{0}，按 Esc 关闭", name), string.Empty);
+    }
+
+    /// <summary>执行那一张上的动作：先收起、键盘还给原来的窗口，再做。</summary>
+    private void Perform(string action)
+    {
+        Log.Info($"island.action {action}");
+        Hide();
+        ShellRuntime.Settled(action, () => ShellRuntime.Instance?.RunAction(action));
+    }
+
+    // ---- 画面
+
+    /// <summary>那一张的内容（NoticeShelf 的 FillShelfCard 转过来）：哪几块露着照设置。</summary>
+    private void FillBoard()
+    {
+        _boardPanel ??= BuildBoard();
+        var settings = SettingsService.Current;
+        var only = _shelfOnly;
+        FillQuick();
+        FillHistory();
+        var history = !only && settings.IslandShowsHistory;
+        var quick = !only && _quick.Count > 0;
+        var shelf = only || settings.IslandShelf;
+        Show(_quickRow, quick);
+        Show(_quickRule, quick && (shelf || history));
+        Show(_shelfPanel!, shelf);
+        Show(_shelfRule, shelf && history);
+        Show(_historyList, history && History.Count > 0);
+        Show(_boardEmpty, !only && (history ? History.Count == 0 : !quick && !shelf));
+        _boardEmpty.Text = history ? T("还没有提示") : T("快捷动作和最近的提示都关着");
+        _quickRow.Margin = new Thickness(0, 7, 0, shelf || history ? 12 : 8);
+        _shelfPanel!.Margin = new Thickness(0, only ? 0 : 4, 0, only ? 0 : 4);
+        SetContent(_boardPanel, only ? new Thickness(14, 6, 14, 6) : new Thickness(14, 0, 14, 4));
+        static void Show(UIElement element, bool shown) => element.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private StackPanel BuildBoard()
+    {
+        _quickRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+        _quickRule = Rule();
+        _shelfRule = Rule();
+        _historyList = new StackPanel { Margin = new Thickness(0, 6, 0, 6) };
+        _boardEmpty = new TextBlock
+        {
+            FontSize = 12,
+            Foreground = new SolidColorBrush(White(115)),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 16, 0, 16),
+        };
+        _shelfPanel ??= BuildShelfPanel();
+        var panel = new StackPanel { Width = ShelfWidth };
+        foreach (var part in new UIElement[] { _quickRow, _quickRule, _shelfPanel, _shelfRule, _historyList, _boardEmpty })
+        {
+            panel.Children.Add(part);
+        }
+
+        return panel;
+        static Border Rule() => new() { Height = 0.5, Background = new SolidColorBrush(White(31)) };
+    }
+
+    /// <summary>快捷动作：设置里排的先后，关掉的、功能没开的不露。没变就不重建。</summary>
+    private void FillQuick()
+    {
+        var settings = SettingsService.Current;
+        var off = IslandRules.Off(settings.IslandActionsOff);
+        var actions = IslandRules.Order(settings.IslandActionOrder)
+            .Where(action => !off.Contains(action) && Features.IsOn(Features.ForHotKey(action))).ToList();
+        if (_quick.Select(item => item.Action).SequenceEqual(actions, StringComparer.Ordinal))
+        {
+            return;
+        }
+
+        _quick.Clear();
+        _quickRow.Children.Clear();
+        _selected = -1;
+        foreach (var action in actions)
+        {
+            var title = SettingsDefaults.RowTitleShown(action);
+            var circle = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Background = new SolidColorBrush(White(31)) };
+            // 15 的符号：KindTile.Symbol 的路径图标是色块的 0.6、字形是 0.5
+            var glyph = SettingsWindow.HotKeyGlyph(action);
+            circle.Child = KindTile.Symbol(glyph, glyph.StartsWith("F1 ", StringComparison.Ordinal) ? 28 : 30, White(235));
+            var ring = new Border { Width = 42, Height = 42, Margin = new Thickness(-3), CornerRadius = new CornerRadius(21), BorderThickness = new Thickness(2), Visibility = Visibility.Collapsed };
+            var disc = new Grid { Width = 36, Height = 36, HorizontalAlignment = HorizontalAlignment.Center };
+            disc.Children.Add(circle);
+            disc.Children.Add(ring);
+            var name = new TextBlock
+            {
+                Text = title,
+                FontSize = 11,
+                Foreground = new SolidColorBrush(White(191)),
+                TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = 2,
+                LineHeight = 14,
+            };
+            // 上面留 3：选中的圈比圆大一圈，贴着按钮的边会被切掉
+            var face = new StackPanel { Spacing = 5, Margin = new Thickness(0, 3, 0, 0), Width = IslandRules.ActionWidth };
+            face.Children.Add(disc);
+            face.Children.Add(name);
+            var button = new Button
+            {
+                Content = face,
+                Padding = new Thickness(0),
+                MinWidth = 0,
+                MinHeight = 0,
+                BorderThickness = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Top,
+                UseSystemFocusVisuals = false,
+            };
+            var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            foreach (var state in new[] { string.Empty, "PointerOver", "Pressed" })
+            {
+                button.Resources["ButtonBackground" + state] = clear;
+                button.Resources["ButtonBorderBrush" + state] = clear;
+            }
+
+            button.Background = clear;
+            AutomationProperties.SetName(button, title);
+            IslandPress(button);
+            button.Click += (_, _) =>
+            {
+                if (Environment.TickCount64 - _contentChangedAt >= ClickGraceMs)
+                {
+                    Perform(action);
+                }
+            };
+            _quick.Add((action, button, circle, ring, name));
+            _quickRow.Children.Add(button);
+        }
+    }
+
+    private void FillHistory()
+    {
+        _historyList.Children.Clear();
+        if (!SettingsService.Current.IslandShowsHistory)
+        {
+            return;
+        }
+
+        var limit = IslandRules.HistoryLimit - (ShelfStore.Items.Count > 0 ? 2 : 0);
+        foreach (var told in History.Take(limit))
+        {
+            _historyList.Children.Add(HistoryRow(told));
+        }
+    }
+
+    /// <summary>一条提示（高 34）：语气的圆底 + 标题和说明 + 多久以前 + 「打开」类的按钮；有按钮时点整行等于点它。</summary>
+    private Grid HistoryRow(Told told)
+    {
+        var row = new Grid { Height = 34, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto })
+        {
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        }
+
+        var (glyph, glyphSize) = ToneSymbol(told.Tone);
+        row.Children.Add(new Border
+        {
+            Width = PlateSize,
+            Height = PlateSize,
+            CornerRadius = new CornerRadius(PlateSize / 2),
+            Background = new SolidColorBrush(ToneColor(told.Tone)),
+            Margin = new Thickness(1, 0, 11, 0),
+            Child = new FontIcon
+            {
+                Glyph = glyph,
+                FontSize = glyphSize,
+                Foreground = new SolidColorBrush(told.Tone == NoticeTone.Normal ? Theme.OnAccentColor : Microsoft.UI.Colors.White),
+            },
+        });
+        var texts = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        texts.Children.Add(new TextBlock
+        {
+            Text = told.Title,
+            FontSize = 12,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = new SolidColorBrush(White(235)),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+        });
+        if (told.Detail.Length > 0)
+        {
+            texts.Children.Add(new TextBlock
+            {
+                Text = FitMiddle(told.Detail, told.Open is null ? 270 : 190, 11, semibold: false),
+                FontSize = 11,
+                Foreground = new SolidColorBrush(White(128)),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = 1,
+            });
+        }
+
+        Grid.SetColumn(texts, 1);
+        row.Children.Add(texts);
+        var ago = new TextBlock
+        {
+            Text = LauncherText.RelativeTime(told.At, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()),
+            FontSize = 11,
+            Foreground = new SolidColorBrush(White(102)),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0),
+        };
+        Grid.SetColumn(ago, 2);
+        row.Children.Add(ago);
+        if (told.Open is { } open)
+        {
+            var button = MakeButton(open, primary: false);
+            button.Margin = new Thickness(10, 0, 0, 0);
+            Grid.SetColumn(button, 3);
+            row.Children.Add(button);
+            row.Tapped += (_, args) =>
+            {
+                if (!IsInsideButton(args.OriginalSource as DependencyObject) && Environment.TickCount64 - _contentChangedAt >= ClickGraceMs)
+                {
+                    args.Handled = true;
+                    Run(open);
+                }
+            };
+        }
+
+        AutomationProperties.SetName(row, told.Detail.Length > 0 ? T("{0}，{1}", told.Title, told.Detail) : told.Title);
+        return row;
+    }
+
+    /// <summary>记进最近的提示（进行中的、同一条又出一次的不记）。</summary>
+    private static void Remember(string title, string detail, NoticeTone tone, IReadOnlyList<NoticeAction> actions)
+    {
+        History.RemoveAll(told => told.Title == title && told.Detail == detail);
+        History.Insert(0, new Told(title, detail, tone, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), actions.FirstOrDefault(action => action.Opens)));
+        if (History.Count > IslandRules.HistoryLimit)
+        {
+            History.RemoveAt(History.Count - 1);
+        }
+    }
+
+    // ---- 键盘
+
+    private void TakeKeyboard()
+    {
+        _hideTimer.Stop();
+        if (!_keyboard)
+        {
+            _keyboard = true;
+            _summonedFrom = Foreground.Get();
+            _root.IsTabStop = true;
+            _root.UseSystemFocusVisuals = false;
+            PInvoke.SetForegroundWindow(_hwnd);
+        }
+
+        _root.Focus(FocusState.Programmatic);
+        RestartKeyTimer();
+    }
+
+    /// <summary>放开键盘：前台还是我们的才还给原来那扇窗口（用户自己换走了的不抢回来）。</summary>
+    private void ReleaseKeyboard()
+    {
+        if (!_keyboard)
+        {
+            return;
+        }
+
+        _keyboard = false;
+        _keyTimer?.Stop();
+        Select(-1);
+        _root.IsTabStop = false;
+        var from = _summonedFrom;
+        _summonedFrom = default;
+        if (PInvoke.GetForegroundWindow() == _hwnd)
+        {
+            Foreground.Restore(from);
+        }
+    }
+
+    private void RestartKeyTimer()
+    {
+        if (_keyTimer is null)
+        {
+            _keyTimer = _window.DispatcherQueue.CreateTimer();
+            _keyTimer.IsRepeating = false;
+            _keyTimer.Interval = TimeSpan.FromSeconds(IslandRules.KeyboardSeconds);
+            _keyTimer.Tick += (_, _) => LetGo();
+        }
+
+        _keyTimer.Stop();
+        _keyTimer.Start();
+    }
+
+    /// <summary>6 秒没按键、点到别的窗口去了：那一张收起；提示只还键盘，照指针离开那样合回去。</summary>
+    private void LetGo()
+    {
+        if (!_keyboard)
+        {
+            return;
+        }
+
+        if (_cardId == ShelfId)
+        {
+            if (!PointerOnCard())
+            {
+                Hide();
+                return;
+            }
+
+            ReleaseKeyboard();
+            _hovered = true;
+            _hoverWatch.Start();
+            return;
+        }
+
+        ReleaseKeyboard();
+        if (!PointerOnCard())
+        {
+            HoverEnd();
+        }
+        else
+        {
+            _hovered = true;
+            _hoverWatch.Start();
+        }
+    }
+
+    private void OnIslandKey(object sender, KeyRoutedEventArgs args)
+    {
+        if (!_keyboard)
+        {
+            return;
+        }
+
+        // 拿着键盘时别的键都吞掉，不漏给里面的控件
+        args.Handled = true;
+        RestartKeyTimer();
+        PressKey(args.Key);
+    }
+
+    private void PressKey(VirtualKey key)
+    {
+        var board = _cardId == ShelfId;
+        var count = board ? _quick.Count : _actions.Count;
+        switch (key)
+        {
+            case VirtualKey.Escape when board:
+                Hide();
+                break;
+            case VirtualKey.Escape:
+                Dismiss();
+                break;
+            case VirtualKey.Left or VirtualKey.Right when count > 0:
+                // 提示的主按钮在最右边（第 0 个），往左是下一个
+                Select(IslandRules.Move(_selected, (key == VirtualKey.Right) == board ? 1 : -1, count));
+                break;
+            case VirtualKey.Enter when _selected >= 0 && _selected < count:
+                if (board)
+                {
+                    Perform(_quick[_selected].Action);
+                }
+                else
+                {
+                    Run(_actions[ActionAt(_selected)]);
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>选中的第几个（从最右边的主按钮数起）对应 _actions 里哪个：主按钮是第 0 个，它左边挨着的是最后一个。</summary>
+    private int ActionAt(int selected) => selected == 0 ? 0 : _actions.Count - selected;
+
+    /// <summary>画选中的那一圈；读屏跟着焦点念。</summary>
+    private void Select(int index)
+    {
+        var said = _selected != index;
+        _selected = index;
+        for (var item = 0; item < _quick.Count; item++)
+        {
+            var on = _keyboard && _cardId == ShelfId && item == index;
+            var (_, button, circle, ring, name) = _quick[item];
+            circle.Background = new SolidColorBrush(White(on ? (byte)61 : (byte)31));
+            ring.BorderBrush = new SolidColorBrush(Theme.AccentColor);
+            ring.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            name.Foreground = new SolidColorBrush(White(on ? (byte)242 : (byte)191));
+            if (on && said)
+            {
+                button.Focus(FocusState.Programmatic);
+            }
+        }
+
+        if (!_keyboard || _cardId == ShelfId || index < 0 || _buttons.Children.Count != _actions.Count + 1)
+        {
+            return;
+        }
+
+        if (_buttons.Children[_actions.Count - index] is Button chosen)
+        {
+            chosen.FocusVisualPrimaryBrush = new SolidColorBrush(Theme.AccentColor);
+            chosen.FocusVisualPrimaryThickness = new Thickness(2);
+            chosen.FocusVisualSecondaryThickness = new Thickness(0);
+            chosen.FocusVisualMargin = new Thickness(-3);
+            chosen.Focus(FocusState.Keyboard);
+        }
+    }
+
+    /// <summary>窗口不再是前台（点了别的窗口、切走了）：键盘放掉。</summary>
+    private void OnIslandActivated(object sender, WindowActivatedEventArgs args)
+    {
+        if (args.WindowActivationState == WindowActivationState.Deactivated)
+        {
+            LetGo();
+        }
+    }
+
+    // ---- 点外面收起
+
+    /// <summary>卡片、那一张开着时看着鼠标：在外面按下就收（mac 全局的点按监听）。ponytail: 60 ms 看一眼，只在开着时转；要更灵就挂鼠标钩子。</summary>
+    private void WatchOutside(bool on)
+    {
+        if (!on)
+        {
+            _outsideWatch?.Stop();
+            return;
+        }
+
+        if (_outsideWatch is null)
+        {
+            _outsideWatch = _window.DispatcherQueue.CreateTimer();
+            _outsideWatch.IsRepeating = true;
+            _outsideWatch.Interval = TimeSpan.FromMilliseconds(60);
+            _outsideWatch.Tick += (_, _) =>
+            {
+                var down = (GetAsyncKeyState(0x01) & 0x8000) != 0 || (GetAsyncKeyState(0x02) & 0x8000) != 0;
+                if (!down || _pressedOutside)
+                {
+                    _pressedOutside = down;
+                    return;
+                }
+
+                _pressedOutside = true;
+                if (_visible && _cardId is not null && !_shelfHeld && !_scrubbing && !PointerOnCard())
+                {
+                    _hovered = false;
+                    Hide();
+                }
+            };
+        }
+
+        // 打开它的那一下还按着时不算
+        _pressedOutside = true;
+        _outsideWatch.Start();
+    }
+
+    [LibraryImport("user32.dll")]
+    private static partial short GetAsyncKeyState(int key);
+
+    // ---- 进行中的提示缩进刘海两边
+
+    private sealed record Running(string Title, string Detail, double Fraction, string? Glyph, NoticeAction[] Actions);
+
+    /// <summary>正进行的那一件；缩着时它在 Activities 里（ProgressId）。</summary>
+    private static Running? _running;
+    private DispatcherQueueTimer? _tuck;
+    private DispatcherQueueTimer? _stale;
+
+    private static bool IsTucked => Activities.Any(item => item.Id == ProgressId);
+
+    /// <summary>进行中的提示露着：3 秒没做完就缩（没停在上面、键盘没拿着）。</summary>
+    private void ArmTuck(bool on)
+    {
+        _tuck?.Stop();
+        if (!on || !IslandOn)
+        {
+            return;
+        }
+
+        if (_tuck is null)
+        {
+            _tuck = _window.DispatcherQueue.CreateTimer();
+            _tuck.IsRepeating = false;
+            _tuck.Interval = TimeSpan.FromSeconds(IslandRules.TuckSeconds);
+            _tuck.Tick += (_, _) =>
+            {
+                if (_visible && _progress && !_hovered && !_keyboard && _cardId is null)
+                {
+                    Tuck();
+                    Hide();
+                }
+            };
+        }
+
+        _tuck.Start();
+    }
+
+    private void Tuck()
+    {
+        if (_running is null)
+        {
+            return;
+        }
+
+        Upsert(ProgressActivity(_running));
+        RestartStale();
+    }
+
+    private static CapsuleActivity ProgressActivity(Running running)
+        => new(ProgressId, CapsuleActivityKind.Progress, running.Title, running.Glyph ?? Glyphs.Clock)
+        {
+            Detail = double.IsNaN(running.Fraction) ? running.Detail : string.Empty,
+            Reading = double.IsNaN(running.Fraction) ? default : CapsuleReading.Of(running.Fraction),
+            Fraction = running.Fraction,
+            Actions = running.Actions,
+        };
+
+    /// <summary>缩着的那一件走了一格；60 秒没有新进度就当它没了。</summary>
+    private static void AdvanceTucked(string detail, double fraction)
+    {
+        _running = _running! with { Detail = detail, Fraction = fraction };
+        SetActivity(ProgressActivity(_running));
+        _current?.RestartStale();
+    }
+
+    private void RestartStale()
+    {
+        if (_stale is null)
+        {
+            _stale = _window.DispatcherQueue.CreateTimer();
+            _stale.IsRepeating = false;
+            _stale.Interval = TimeSpan.FromSeconds(IslandRules.StaleSeconds);
+            _stale.Tick += (_, _) => ForgetProgress();
+        }
+
+        _stale.Stop();
+        _stale.Start();
+    }
+
+    private static void ForgetProgress()
+    {
+        _running = null;
+        EndActivity(ProgressId);
+    }
+
+    /// <summary>--notice-screen-test、--ui-snapshots 用：不动真的键盘，照按键那样走一下。</summary>
+    internal static void BoardForProbe(string step)
+    {
+        _current ??= new NoticeHost();
+        switch (step)
+        {
+            case "open":
+                _current.OpenBoard(summoned: true);
+                break;
+            case "tap":
+                _ = _current._wings ? _current.OpenFromRest(fromNotch: true) : Tapped(_current);
+                break;
+            case "turn":
+                _current._turnedAt = 0;
+                _current.RotateCard(1);
+                break;
+            case "select":
+                _current._keyboard = true;
+                _current.Select(IslandRules.Move(_current._selected, 1, _current._quick.Count));
+                _current._keyboard = false;
+                break;
+            case "skip":
+                _current.Skip(next: true);
+                break;
+            case "tuck":
+                _current.Tuck();
+                _current.Hide();
+                break;
+        }
+
+        static bool Tapped(NoticeHost host)
+        {
+            host.TapNotch();
+            return true;
+        }
+    }
+
+    /// <summary>--notice-screen-test 用：照触控板那样喂一下（手指往下是正的）。</summary>
+    internal static void SwipeForProbe(double points) => _current?.OnTouchpad((int)Math.Round(points * 1.2) * (TouchpadReversed() ? -1 : 1), horizontal: false);
+}

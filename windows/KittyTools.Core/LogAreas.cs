@@ -77,7 +77,6 @@ public static class LogAreas
         "sync" => T("同步"),
         "update" => T("应用内更新"),
         "links" => T("外部调用"),
-        "island" => T("顶部胶囊"),
         Probe => T("自检"),
         _ => SettingsIndex.PageTitles.ContainsKey(area) ? SettingsIndex.PageTitle(area) : area,
     };

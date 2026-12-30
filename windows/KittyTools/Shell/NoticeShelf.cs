@@ -56,6 +56,7 @@ internal sealed partial class NoticeHost
     private StackPanel _shelfTiles = null!;
     private Button _shelfNext = null!;
     private StackPanel _shelfEmpty = null!;
+    private TextBlock _shelfHint = null!;
     private readonly Dictionary<string, ShelfTile> _tiles = new(StringComparer.OrdinalIgnoreCase);
 
     private DispatcherQueueTimer? _dragWatch;
@@ -81,7 +82,6 @@ internal sealed partial class NoticeHost
     /// <summary>拖着文件进来了：开出那一格（暂存的卡片本来就开着就换成那一格）。</summary>
     internal static void BeginShelfDrop()
     {
-        SyncShelf();
         _current ??= new NoticeHost();
         _current.ReceiveShelf();
     }
@@ -147,23 +147,9 @@ internal sealed partial class NoticeHost
         host.Announce(added > 0 ? T("放进暂存了 {0} 个", added) : T("暂存里已经有了"), string.Empty);
     }
 
-    /// <summary>从启动器叫出那一排（空的时候写怎么用）。</summary>
-    internal static void OpenShelf()
-    {
-        if (!SettingsService.Current.IslandShelf)
-        {
-            return;
-        }
-
-        SyncShelf();
-        _current ??= new NoticeHost();
-        _current.ExpandActivity(ShelfActivity(), summoned: true);
-    }
-
     /// <summary>--ui-snapshots 用：架子换了假的一份，胶囊、卡片跟上。</summary>
     internal static void SyncShelfForProbe()
     {
-        SyncShelf();
         RefreshActivities();
     }
 
@@ -183,34 +169,16 @@ internal sealed partial class NoticeHost
 
     // ---- 活动
 
-    /// <summary>暂存在活动里的那一条跟上架子（开关关着就没有）。只换数据，不刷新：调用方接着 RefreshActivities。</summary>
-    private static void SyncShelf()
-    {
-        var index = Activities.FindIndex(item => item.Id == ShelfId);
-        if (!SettingsService.Current.IslandShelf)
-        {
-            if (index >= 0)
-            {
-                Activities.RemoveAt(index);
-            }
-        }
-        else if (index >= 0)
-        {
-            Activities[index] = ShelfActivity() with { Started = Activities[index].Started };
-        }
-        else
-        {
-            Activities.Add(ShelfActivity());
-        }
-    }
+    /// <summary>空着时那一句：胶囊形态没有刘海，说往哪儿拖。</summary>
+    private static string ShelfHint => WantsNotch ? T("把文件拖到刘海上暂存") : T("把文件拖到屏幕顶部正中暂存");
 
-    /// <summary>胶囊上：左边托盘、右边个数；空的不挂（卡片还能开着）。</summary>
+    /// <summary>那一张当成一个活动来开（编号、名字）；它不挂在刘海两边。</summary>
     private static CapsuleActivity ShelfActivity()
     {
         var count = ShelfStore.Items.Count;
         return new CapsuleActivity(ShelfId, CapsuleActivityKind.Shelf, T("文件暂存"), Glyphs.Shelf)
         {
-            Detail = count == 0 ? T("把文件拖到屏幕顶部正中暂存") : T("已有 {0} 个", count),
+            Detail = count == 0 ? ShelfHint : T("已有 {0} 个", count),
             Tint = White(217),
             Reading = CapsuleReading.Fixed(count.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             OnWings = count > 0,
@@ -292,17 +260,13 @@ internal sealed partial class NoticeHost
     /// <summary>暂存的卡片（FillCard 转过来）：正接着文件是那一格，不然是那一排，空着是一句怎么用。</summary>
     private void FillShelfCard(Visibility more)
     {
-        var fresh = !ReferenceEquals(_content.Child, _shelfPanel) || _shelfPanel is null;
-        _shelfPanel ??= BuildShelfPanel();
-        if (fresh)
-        {
-            _content.Child = _shelfPanel;
-            _content.Padding = new Thickness(14, 6, 14, 6);
-        }
+        var fresh = _boardPanel is null || !ReferenceEquals(_content.Child, _boardPanel);
+        FillBoard();
 
+        _shelfHint.Text = ShelfHint;
+        // 按钮跟着旧的那一块淡出，下次用到时重建（BuildButtons）
         _actions = Array.Empty<NoticeAction>();
-        _buttons.Children.Clear();
-        AutomationProperties.SetName(_root, T("文件暂存"));
+        AutomationProperties.SetName(_root, _shelfOnly ? T("文件暂存") : T("刘海岛"));
         var count = ShelfStore.Items.Count;
         FrameworkElement shown = _shelfReceiving ? _shelfSlot : count > 0 ? _shelfRow : _shelfEmpty;
         var switched = shown.Visibility == Visibility.Collapsed;
@@ -328,7 +292,7 @@ internal sealed partial class NoticeHost
             return;
         }
 
-        _shelfNext.Visibility = more;
+        _shelfNext.Visibility = VisibleActivities().Count > 0 ? more : Visibility.Collapsed;
         FillTiles(animated: !fresh && !switched);
     }
 
@@ -403,7 +367,7 @@ internal sealed partial class NoticeHost
             Visibility = Visibility.Collapsed,
         };
         _shelfEmpty.Children.Add(new FontIcon { Glyph = Glyphs.Shelf, FontSize = 12, Foreground = new SolidColorBrush(White(115)) });
-        _shelfEmpty.Children.Add(new TextBlock { Text = T("把文件拖到屏幕顶部正中暂存"), FontSize = 13, Foreground = new SolidColorBrush(White(115)) });
+        _shelfEmpty.Children.Add(_shelfHint = new TextBlock { FontSize = 13, Foreground = new SolidColorBrush(White(115)) });
 
         var panel = new Grid { Width = ShelfWidth };
         panel.Children.Add(_shelfSlot);

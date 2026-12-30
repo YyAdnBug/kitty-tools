@@ -68,6 +68,7 @@ internal static class ShortcutsSheet
         ("keepAwake", "保持唤醒", FeatureIcons.KeepAwake),
         ("appShortcuts", "App 快捷键", FeatureIcons.AppShortcuts),
         ("windowLayout", "窗口布局", WindowLayoutGlyphs.Plugin),
+        ("island", "刘海岛", FeatureIcons.Island),
         ("general", "通用", FeatureIcons.General),
     };
 
@@ -829,6 +830,16 @@ internal static class ShortcutsSheet
         {
             new(Array.Empty<string>(), "摆的是前台程序当前的窗口，避开任务栏；「还原窗口」回到第一次摆之前的样子"),
             new(Array.Empty<string>(), "启动器里打「左半」「最大化」「居中」也能摆"),
+        }),
+
+        // Shell/NoticeNotch.cs、NoticeBoard.cs（插件，PLAN-v61，mac ShortcutsSheet 的刘海岛那一组）
+        new("island", "刘海岛", "island", FeatureIcons.Island, new[] { HotKeyActions.Island }, new ShortcutEntry[]
+        {
+            new(Array.Empty<string>(), "点刘海或在刘海上两指往下滑：打开——刘海两边挂着东西时是它的卡片，再往下滑一次轮到下一个，最后是快捷动作"),
+            new(Array.Empty<string>(), "两指往上推：收起；正在放歌时左右滑切歌"),
+            new(Array.Empty<string>(), "把文件拖到刘海上暂存"),
+            new("←→", "Enter", "用快捷键打开时：选快捷动作、执行"),
+            new("Esc", "收起"),
         }),
 
         // Shell/HomePanel.cs（PLAN-v10 §5）：托盘左键打开；全局的「打开主界面」不设默认键。

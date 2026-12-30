@@ -61,6 +61,9 @@ internal static class LauncherActions
     public const string Home = "action:home";
     /// <summary>顶部胶囊的文件暂存（PLAN-v57；Shelf 是晾衣绳）。</summary>
     public const string FileShelf = "action:file-shelf";
+
+    /// <summary>打开刘海岛（插件，PLAN-v61）。</summary>
+    public const string Island = "action:island";
     public const string Settings = "action:settings";
     public const string Shortcuts = "action:shortcuts";
     public const string About = "action:about";
@@ -254,10 +257,15 @@ internal static class LauncherActions
             items.Add(Item(new(ScriptGuide, "复制脚本写法说明（给 AI）", "Copy Script Guide AI 脚本写法 提示词", Glyphs.ClipboardHistory, "launcher")));
         }
 
-        // 文件暂存（PLAN-v57 R322）：架子空着时胶囊不挂，从这里也叫得出来。mac 是点刘海叫出的那一张，Windows 没有
-        if (SettingsService.Current.IslandShelf)
+        // 刘海岛（插件，PLAN-v61，mac 内置动作 island）：打开那一张；文件暂存另列一行，直接看架子
+        if (Features.IsOn(Feature.Island))
         {
-            items.Add(Item(new(FileShelf, "文件暂存", "File Shelf Drop", Glyphs.Shelf, "general")));
+            items.Add(Item(new(Island, "打开刘海岛", "Notch Dynamic Island Quick Actions", FeatureIcons.Island, "island", HotKeyActions.Island,
+                new[] { "灵动岛", "快捷动作" })));
+            if (SettingsService.Current.IslandShelf)
+            {
+                items.Add(Item(new(FileShelf, "文件暂存", "File Shelf Drop", Glyphs.Shelf, "island")));
+            }
         }
 
         items.Add(Item(new(Home, "打开主界面", "Home Main Window Home Panel All Features 全部功能", FeatureIcons.Home, "general", HotKeyActions.Home)));
@@ -292,6 +300,7 @@ internal static class LauncherActions
         ScriptNew or ScriptGuide => "launcher",
         KeepAwake => "keepAwake",
         AppShortcuts => "shortcut",
+        Island or FileShelf => "island",
         _ when KeepAwakeLauncher.IsKeepAwake(target) => "keepAwake",
         // 「添加…插件」那一行：那个插件的家族色（插件的键就是家族名，PLAN-v31）
         _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => target[PluginOffers.Prefix.Length..],
@@ -331,6 +340,7 @@ internal static class LauncherActions
         RecordPause => Glyphs.Pause,
         Audio => FeatureIcons.RecordAudio,
         FileShelf => Glyphs.Shelf,
+        Island => FeatureIcons.Island,
         Shortcuts => Glyphs.Keyboard,
         Home => FeatureIcons.Home,
         NoteCapture => FeatureIcons.NotesCapture,
@@ -357,6 +367,7 @@ internal static class LauncherActions
             "finderMenu" => FeatureIcons.FinderMenu,
             "windowSwitcher" => FeatureIcons.DockPreview,
             "windowLayout" => WindowLayoutGlyphs.Plugin,
+            "island" => FeatureIcons.Island,
             _ => FeatureIcons.KeepAwake,
         },
         About => Glyphs.Info,
@@ -444,7 +455,11 @@ internal static class LauncherActions
                 HomePanel.ShowAtCursor();
                 break;
             case FileShelf:
-                StartLater(NoticeHost.OpenShelf);
+                StartLater(NoticeHost.ToggleBoard);
+                break;
+            case Island:
+                // 先收起启动器、把前台还回去，再叫出那一张（它要拿键盘）
+                StartLater(NoticeHost.ToggleBoard);
                 break;
             case NoteCapture:
                 NoteCaptureWindow.Toggle();
