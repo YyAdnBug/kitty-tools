@@ -508,6 +508,7 @@ struct ShortcutsSheet: View {
           Entry(key(.save), text: "快速保存"),
           Entry(key(.saveAs), text: "另存为…"),
           Entry(key(.pin), text: "钉在屏幕上"),
+          Entry(key(.paste), text: "拷贝并贴进上次贴过的 App（第一次先选）"),
           Entry(key(.scroll), text: "长截图"),
           Entry(key(.record), text: "录屏（选区不变；有标注时不切）", needs: .record),
           Entry(key(.recognize), text: "识字并拷贝"),
@@ -543,7 +544,7 @@ struct ShortcutsSheet: View {
           Entry("⇧⌘R", text: "在访达中显示（存过盘的、录制的那几条才有）"),
           Entry("⌘F", text: "搜索（搜来源 App 和种类）"),
           Entry("⌘1", "⌘4", text: "换筛选：⌘1 全部、⌘2 截图、⌘3 长截图、⌘4 录制"),
-          Entry("⌫", text: "删掉选中的那条"),
+          Entry("⌫", text: "删掉选中的（⌘Z 撤销）"),
           Entry(String(localized: "拖出去"), text: "发一份到别的 App 或文件夹（历史里那条还在）"),
         ]),
       // 晾衣绳（第十族，2026-10-26 拍板 C1 C3）：全局的「晾衣绳」不设默认键，没设时那一行写「未设置」。

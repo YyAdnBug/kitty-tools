@@ -73,6 +73,14 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     /// 打码的「涂黑」（选项 2）：纯黑块，没有强弱——托盘上三档灰掉，滚轮不换档
     func blacksOut(_ style: Style) -> Bool { self == .mosaic && style.option == 2 }
 
+    /// 能画成虚线的（2026-12-30；托盘末尾多一颗「虚线」）
+    var hasDash: Bool { [.rectangle, .ellipse, .arrow, .line].contains(self) }
+
+    /// 这个样式画成虚线看得出来：不透明的矩形、椭圆边和底同色，照实线画（托盘上「虚线」灰掉）
+    func canDash(_ style: Style) -> Bool {
+      hasDash && (self == .arrow || self == .line || style.option != 2)
+    }
+
     var weightTitles: [String] {
       switch self {
       case .text: [String(localized: "小"), String(localized: "中"), String(localized: "大")]
@@ -173,6 +181,9 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
 
     /// 吸管取的颜色（0xRRGGBB，sRGB；2026-11-12 拍板 O10）；nil = 用 color 那个预设色。可选的才能读旧数据（同 fontSize）
     var custom: Int?
+
+    /// 虚线（矩形、椭圆、箭头、直线；2026-12-30）；nil = 实线。可选的才能读旧数据（同 fontSize）
+    var dashed: Bool?
 
     /// 画出来的颜色：取过色就是取的那个，否则是预设色
     var paint: NSColor {
@@ -888,8 +899,10 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     // 箭头、弯直线的轮廓只建一次：切条时每条都画一遍，弯箭头要沿弧线采样几百个点、弯直线要描一遍整条曲线
     // （长弧切出近百条，每条重建拖着就掉帧）
     let width = style.weight.lineWidth
+    let dashes = isDashed ? dashedInk : nil
     let ink: CGPath? =
       switch shape {
+      case _ where dashes != nil: dashes
       case .arrow(let from, let to, let bend):
         Self.arrowInk(from: from, to: to, width: width, bend: bend, double: style.option == 1)
       case .line(let from, let to, let bend) where bend != .zero:
@@ -1032,7 +1045,11 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     let noShadow = { context.setShadow(offset: .zero, blur: 0, color: nil) }
     switch shape {
     case .rectangle, .ellipse:
-      guard let path = boxPath else { return }
+      guard var path = boxPath else { return }
+      if isDashed, let lengths = Self.dashLengths(boxPerimeter, width: width, closed: true) {
+        path = path.copy(dashingWithPhase: 0, lengths: lengths)
+        context.setLineCap(.round)
+      }
       Self.strokeHalo(path, width: width, in: context)
       context.setStrokeColor(color.cgColor)
       context.setLineWidth(width)
@@ -1482,6 +1499,88 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
   ) -> CGFloat {
     let head = bend == .zero ? min(hypot(to.x - from.x, to.y - from.y), width * 4) : width * 4
     return head * tan(28 * .pi / 180)
+  }
+
+  // MARK: 虚线
+
+  private var isDashed: Bool { style.dashed == true && tool.canDash(style) }
+
+  /// 一段和一段空各多长：圆头，看起来画 3 份线宽、空 2 份。按总长凑成整数段——线、箭头两头都落在一段上，矩形、椭圆绕一圈
+  /// 接得上。太短、画不出两段的 nil（照实线画）
+  static func dashLengths(_ total: CGFloat, width: CGFloat, closed: Bool) -> [CGFloat]? {
+    guard total >= width * (closed ? 10 : 6) else { return nil }
+    let count = max(1, ((total - (closed ? 0 : 2 * width)) / (5 * width)).rounded())
+    let unit = total / (count * 5 + (closed ? 0 : 2))
+    return [unit * 2, unit * 3]
+  }
+
+  /// 矩形（圆角 3，同 boxPath）、椭圆（Ramanujan 近似，差不到半点）一圈多长
+  private var boxPerimeter: CGFloat {
+    switch shape {
+    case .rectangle(let rect):
+      return 2 * (rect.width + rect.height)
+        - (8 - 2 * .pi) * min(3, rect.width / 2, rect.height / 2)
+    case .ellipse(let rect):
+      let (a, b) = (rect.width / 2, rect.height / 2)
+      return .pi * (3 * (a + b) - ((3 * a + b) * (a + 3 * b)).squareRoot())
+    default: return 0
+    }
+  }
+
+  /// 箭头、直线的虚线轮廓（弯的沿弧线）：线断开，箭头是整个的、杆不收细。太短的 nil
+  var dashedInk: CGPath? {
+    let width = style.weight.lineWidth
+    guard case (var line, let heads)? = dashSpine else { return nil }
+    var tips: [CGPath] = []
+    for _ in 0..<heads {
+      // 从尾巴上截掉箭头那么长，下一个箭头（双头）换另一头
+      guard let end = line.last, let base = Self.trim(&line, by: width * 4),
+        let tip = Self.arrowPath(from: base, to: end, width: width)
+      else { return nil }
+      tips.append(tip)
+      line.reverse()
+    }
+    guard let lengths = Self.dashLengths(Self.length(line), width: width, closed: false) else {
+      return nil
+    }
+    let spine = CGMutablePath()
+    spine.addLines(between: line)
+    let dashes = spine.copy(dashingWithPhase: 0, lengths: lengths).copy(
+      strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 10)
+    return tips.reduce(dashes) { $0.union($1) }
+  }
+
+  /// 虚线沿着走的折线，和它有几个箭头
+  private var dashSpine: (line: [CGPoint], heads: Int)? {
+    switch shape {
+    case .arrow(let from, let to, let bend):
+      (Self.curvePoints(from, to, bend), style.option == 1 ? 2 : 1)
+    case .line(let from, let to, let bend): (Self.curvePoints(from, to, bend), 0)
+    default: nil
+    }
+  }
+
+  private static func length(_ line: [CGPoint]) -> CGFloat {
+    zip(line, line.dropFirst()).reduce(0) { $0 + hypot($1.1.x - $1.0.x, $1.1.y - $1.0.y) }
+  }
+
+  /// 从折线的末尾截掉 distance 那么长，给出新的末端；整条都不够长是 nil
+  private static func trim(_ line: inout [CGPoint], by distance: CGFloat) -> CGPoint? {
+    var left = distance
+    while line.count >= 2 {
+      let end = line.removeLast()
+      let previous = line[line.count - 1]
+      let step = hypot(end.x - previous.x, end.y - previous.y)
+      if step > left {
+        let t = left / step
+        let cut = CGPoint(
+          x: end.x + (previous.x - end.x) * t, y: end.y + (previous.y - end.y) * t)
+        line.append(cut)
+        return cut
+      }
+      left -= step
+    }
+    return nil
   }
 
   // MARK: 弯曲（箭头、直线）

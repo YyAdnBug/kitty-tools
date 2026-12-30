@@ -59,21 +59,6 @@ struct ShotHistoryView: View {
       model.deleteSelection()
       return .handled
     }
-    .confirmationDialog(
-      "删掉 \(model.deleting.count) 条？",
-      isPresented: Binding {
-        !model.deleting.isEmpty
-      } set: {
-        if !$0 { model.deleting = [] }
-      }
-    ) {
-      Button("删除", role: .destructive) {
-        model.delete(model.deleting)
-        model.deleting = []
-      }
-    } message: {
-      Text("历史里这几条连同留着的原图一起删掉，不能撤销；已经存到文件夹里的文件不动。")
-    }
     // 和 设置 › 截图 › 截图历史「现在清空…」同一句
     .confirmationDialog("清空截图历史？", isPresented: $model.confirmsClear) {
       Button("清空", role: .destructive) { model.clear() }
@@ -107,6 +92,7 @@ struct ShotHistoryView: View {
         Button("下一行") { model.move(by: model.columnsPerRow) }
           .keyboardShortcut(.downArrow, modifiers: [])
         Button("全选") { model.pickAll() }.keyboardShortcut("a")
+        Button("撤销") { model.undoDelete() }.keyboardShortcut("z")
         Button("拷贝") { model.copySelection() }
           .keyboardShortcut("c").disabled(!model.canCopy)
         // 钉图是单键 T（同截图时的钉图；第五轮体检 U4③：⌘P 是系统留给打印的）
@@ -368,7 +354,7 @@ struct ShotHistoryView: View {
       }
       row(String(localized: "在访达中显示"), "folder", key: "⇧⌘R") { model.reveal(item) }
         .disabled(!model.hasFile(item))
-      row(String(localized: "删除"), "trash", key: "⌫", danger: true) { model.deleting = [item.id] }
+      row(String(localized: "删除"), "trash", key: "⌫", danger: true) { model.delete([item.id]) }
     }
   }
 
@@ -402,7 +388,7 @@ struct ShotHistoryView: View {
       Button("在访达中显示") { model.reveal(chosen) }
       Divider()
       Button("删除 \(chosen.count) 项", role: .destructive) {
-        model.deleting = chosen.map(\.id)
+        model.delete(chosen.map(\.id))
       }
     } else {
       // 单张：「在访达中显示」「删除」只在这一支（原来写在 if 外面，多选时菜单底下又多一套单张的）
@@ -434,7 +420,7 @@ struct ShotHistoryView: View {
       Button("在访达中显示") { model.reveal(item) }
         .disabled(!model.hasFile(item))
       Divider()
-      Button("删除", role: .destructive) { model.deleting = [item.id] }
+      Button("删除", role: .destructive) { model.delete([item.id]) }
     }
   }
 

@@ -886,6 +886,7 @@ extension AppDelegate {
     if Feature.reminders.isOn { reminders.rememberCounting() }  // 不到 5 分钟又打开（更新）时间隔提醒接着数
     // 便签：applicationShouldTerminate 已经落过、落不下去也问过了；这里再落一次兜着之后才有的改动（等录屏收尾的那几秒）
     noteStore?.flush()
+    shotHistory.forgetRemoved(quitting: true)  // 截图历史里刚删的：不能撤销了，图一起删掉
     // 面板固定着删了再退出：删掉的也要落库（撤销栈平时在面板收起时提交，体检 A2），⌘C 复制过的挪到最前
     clipboardModel.reset()
     if UserDefaults.standard.bool(forKey: Prefs.clipboardClearOnQuit) {

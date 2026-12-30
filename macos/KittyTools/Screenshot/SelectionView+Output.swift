@@ -7,7 +7,10 @@ extension SelectionView {
 
   /// picking：识字是不是按设置走（在图上选字）；false 是认不出可选的字之后退回识字并拷贝。
   /// inPlace：翻译照设置就地翻；false 是这一次改走翻译浮窗（translateInPanelOnce）
-  func output(_ action: RegionSelector.Action, picking: Bool = true, inPlace: Bool = true) {
+  func output(
+    _ action: RegionSelector.Action, picking: Bool = true, inPlace: Bool = true,
+    pasteInto: String? = nil
+  ) {
     // 截图翻译选了「盖回原图」（设置 › 翻译，或翻译旁的 ▾；点的这一刻才看，有 translateHandler）时留在截图页里翻：
     // 选区上扫光、翻完把译文贴回选区，不像其它出图键那样收起遮罩；「在浮窗里看」时照旧交出去、走翻译浮窗
     // 一键打码还在识字：等它落下再出图，不然号码跟着图出去了
@@ -17,7 +20,7 @@ extension SelectionView {
     }
     // 在图上选字（SelectionView+PickText）：识字是进出选字；选字时拷贝（⌘C、↩、✓）拷的是字
     if case .recognize = action, picking, picksText { return togglePickingText() }
-    if case .copy = action, pickingText { return copyPickedText() }
+    if case .copy = action, pickingText, pasteInto == nil { return copyPickedText() }
     if case .translate = action, inPlace, translatesInPlace { return translateInPlace() }
     endEditing()
     guard let selection, let window else { return }
@@ -48,7 +51,7 @@ extension SelectionView {
         .init(
           image: result, frame: selection.offsetBy(dx: window.frame.minX, dy: window.frame.minY),
           action: action, original: original, annotations: moved,
-          window: windowShot(for: action))))
+          window: windowShot(for: action), pasteInto: pasteInto)))
   }
 
   /// 这次出图要不要换成单独截的那扇窗口（N1）：设置开着、单击选中的整扇窗口、选区没再动过、没贴着就地翻译的译文

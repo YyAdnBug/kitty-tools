@@ -5944,6 +5944,18 @@ struct SnapshotProbeTests {
         shape: .counter(1, center: CGPoint(x: 70, y: 700)),
         style: Annotation.Style(color: .blue, weight: .medium)),
     ]
+    // 虚线：矩形、椭圆、直线、弯的双头箭头，三档粗细
+    let dashed: [(Annotation.Shape, Annotation.Weight)] = [
+      (.rectangle(CGRect(x: 380, y: 560, width: 190, height: 70)), .medium),
+      (.ellipse(CGRect(x: 380, y: 650, width: 190, height: 90)), .small),
+      (.line(from: CGPoint(x: 40, y: 400), to: CGPoint(x: 300, y: 400)), .large),
+      (.arrow(from: CGPoint(x: 40, y: 520), to: CGPoint(x: 300, y: 440)), .medium),
+    ]
+    canvas.annotations += dashed.map { shape, weight in
+      var style = Annotation.Style(color: .green, weight: weight)
+      style.dashed = true
+      return Annotation(shape: shape, style: style)
+    }
     canvas.selectedAnnotation = rectangle.id
     canvas.layoutSubtreeIfNeeded()
     let shown = CGRect(x: 0, y: 380, width: 600, height: 400)

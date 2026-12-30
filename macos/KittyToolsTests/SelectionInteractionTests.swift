@@ -573,7 +573,9 @@ struct SelectionInteractionTests {
     #expect(toolbar.frame.origin == CGPoint(x: auto.x, y: auto.y + 300))
     // 双击把手：回到贴着（挪过的）选区
     try Self.forwardDrag(h, from: try Self.gripCenter(h), clicks: 2)
-    #expect(toolbar.frame.origin == CGPoint(x: auto.x + 20, y: auto.y + 10))
+    // 靠右、左边夹在屏内 10（栏比选区宽，挪之前就贴着那条 10）
+    #expect(
+      toolbar.frame.origin == CGPoint(x: max(10, 820 - toolbar.frame.width), y: auto.y + 10))
     // 拖出屏幕：夹回屏内 10
     try Self.forwardDrag(h, from: try Self.gripCenter(h), by: CGVector(dx: -2000, dy: -2000))
     #expect(toolbar.frame.origin == CGPoint(x: 10, y: 10))

@@ -1587,13 +1587,20 @@ struct ScreenshotSnapshotTests {
     try shoot(h.window, "pick-toolbar", crop: barsFrame(h))
     for (item, name) in [
       (EditorToolbar.Item.recognizeMenu, "pick-recognize-menu"),
-      (.translateMenu, "pick-translate-menu"),
+      (.translateMenu, "pick-translate-menu"), (.pasteMenu, "pick-paste-menu"),
     ] {
       h = make(false)
       guard let caret = h.toolbar?.button(for: item) else { continue }
       caret.sendAction(caret.action, to: caret.target)
       try shoot(h.window, name, crop: barsFrame(h))
       try shootContent(try #require(h.menu), name)  // 菜单的材质在屏外画成白的：字单独出一张
+    }
+    // 贴过的 App：钮换成它的图标
+    h = make(false)
+    if let app = ShotPaste.targets(owners: [], in: h.styles).first?.bundleIdentifier {
+      ShotPaste.remember(app, in: h.styles)
+      h.view.refreshModes()
+      try shoot(h.window, "pick-toolbar-paste", crop: barsFrame(h))
     }
     h = make(true)
     try shoot(h.window, "pick-toolbar-select", crop: barsFrame(h))

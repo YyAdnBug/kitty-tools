@@ -285,6 +285,8 @@ enum Prefs {
   /// 在图上选字 = 遮罩里用系统的实况文本认字、把字标出来，拖动选、⌘C / ↩ 拷贝选中的（SelectionView+PickText）。
   /// 设置 › 截图「识字」和工具栏上识字按钮旁的 ▾ 读写它；长图标注、⌥O 不跟它（照旧拷全部）
   static let screenshotPicksText = "screenshotPicksText"
+  /// 截完贴进过哪几个 App（bundle id，最近的在前，ShotPaste）。这台 Mac 自己的：不注册默认值，不导出、不同步
+  static let screenshotPasteApps = "screenshotPasteApps"
   /// 截图 / 录屏框选时悬停识别窗口里的元素（侧栏、列表、按钮，2026-11-08；拍板 D1 是默认开，同日用户改成默认关）：要辅助功能授权，
   /// 没授权时照旧只认窗口。关掉 = 只认窗口（原来的样子）。截图翻译 / 识字没有悬停，不管它
   static let screenshotFindsElements = "screenshotFindsElements"

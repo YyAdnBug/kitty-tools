@@ -43,6 +43,8 @@ enum ShotKey: String, CaseIterable {
   case crop
   /// 截图框选时藏起 / 叫回工具栏、样式托盘和尺寸胶囊（issue #65，默认 H）。只在截图框选里有，标注遮罩、录屏不管它
   case hideBars
+  /// 拷贝并贴进上次贴过的 App（ShotPaste，默认 V）；还没贴过时弹菜单先选。只在截图框选里有
+  case paste
 
   /// 设置页的两组：十种标注工具，出图和别的
   static var tools: [ShotKey] { Annotation.Tool.allCases.map { ShotKey($0) } }
@@ -84,6 +86,7 @@ enum ShotKey: String, CaseIterable {
     case .pickColor: String(localized: "复制放大镜里的色值")
     case .crop: String(localized: "裁剪")
     case .hideBars: String(localized: "隐藏 / 显示工具栏")
+    case .paste: String(localized: "拷贝并贴进 App")
     default: ""
     }
   }
@@ -105,6 +108,7 @@ enum ShotKey: String, CaseIterable {
     case .pickColor: "eyedropper"
     case .crop: "crop"
     case .hideBars: "eye.slash"
+    case .paste: "arrow.up.forward.app"
     default: "keyboard"
     }
   }
@@ -128,6 +132,7 @@ enum ShotKey: String, CaseIterable {
       case .pickColor: (kVK_ANSI_C, 0)
       case .crop: (kVK_ANSI_X, 0)
       case .hideBars: (kVK_ANSI_H, 0)
+      case .paste: (kVK_ANSI_V, 0)
       default: (kVK_ANSI_1, 0)
       }
     return HotKey(keyCode: code, modifiers: modifiers)

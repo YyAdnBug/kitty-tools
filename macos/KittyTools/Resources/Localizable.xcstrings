@@ -8293,13 +8293,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Screenshot,Pin,Scrolling Capture,Capture Text,Nudge Selection,Arrow Keys,Pixel,Resize"
+            "value" : "Screenshot,Pin,Scrolling Capture,Capture Text,Nudge Selection,Arrow Keys,Pixel,Resize,Paste into App,Auto Paste"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素"
+            "value" : "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素,贴进App,截图自动粘贴"
           }
         }
       }
@@ -20855,28 +20855,6 @@
         }
       }
     },
-    "删掉 %lld 条？" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Delete %lld item?"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Delete %lld items?"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "删掉的便签在这里留 %lld 天" : {
       "localizations" : {
         "en" : {
@@ -20939,12 +20917,12 @@
         }
       }
     },
-    "删掉选中的那条" : {
+    "删掉选中的（⌘Z 撤销）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Delete the selected one"
+            "value" : "Delete the selected items (⌘Z to undo)"
           }
         }
       }
@@ -22429,16 +22407,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The original was removed from history"
-          }
-        }
-      }
-    },
-    "历史里这几条连同留着的原图一起删掉，不能撤销；已经存到文件夹里的文件不动。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "These history items and their originals will be deleted. This can’t be undone. Files already saved to folders aren’t affected."
           }
         }
       }
@@ -32254,6 +32222,28 @@
         }
       }
     },
+    "已恢复 %lld 条，被搜索或筛选挡住了" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item restored, hidden by search or filter"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items restored, hidden by search or filter"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "已恢复收藏夹「%@」" : {
       "localizations" : {
         "en" : {
@@ -32484,6 +32474,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copied path"
+          }
+        }
+      }
+    },
+    "已拷贝，按 ⌘V 粘贴" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied. Press ⌘V to paste"
           }
         }
       }
@@ -38891,6 +38891,36 @@
         }
       }
     },
+    "拷贝并贴进 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy and Paste into %@"
+          }
+        }
+      }
+    },
+    "拷贝并贴进 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy and Paste into App"
+          }
+        }
+      }
+    },
+    "拷贝并贴进上次贴过的 App（第一次先选）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy and paste into the app you used last (choose one the first time)"
+          }
+        }
+      }
+    },
     "拷贝文件" : {
       "localizations" : {
         "en" : {
@@ -40467,6 +40497,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Allow Accessibility so ⌘V moves on by itself; for now, use “Paste Next”"
+          }
+        }
+      }
+    },
+    "授权辅助功能后能自动贴进去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Accessibility access to paste automatically"
           }
         }
       }
@@ -44667,16 +44707,6 @@
         }
       }
     },
-    "显示边框和阴影" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Border and Shadow"
-          }
-        }
-      }
-    },
     "显示方式" : {
       "localizations" : {
         "en" : {
@@ -44733,6 +44763,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show Badges"
+          }
+        }
+      }
+    },
+    "显示边框和阴影" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Border and Shadow"
           }
         }
       }
@@ -50666,6 +50706,16 @@
         }
       }
     },
+    "没等到那个 App 的窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That app’s window didn’t come up in time"
+          }
+        }
+      }
+    },
     "没联网" : {
       "localizations" : {
         "en" : {
@@ -55820,16 +55870,16 @@
     },
     "第 %@ 行第 %@ 个字附近写错了，不是正确的 JSON。" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "第 %1$@ 行第 %2$@ 个字附近写错了，不是正确的 JSON。"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not valid JSON: check line %1$@, near character %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "第 %1$@ 行第 %2$@ 个字附近写错了，不是正确的 JSON。"
           }
         }
       }
@@ -59225,6 +59275,16 @@
         }
       }
     },
+    "虚线" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dashed"
+          }
+        }
+      }
+    },
     "行为" : {
       "localizations" : {
         "en" : {
@@ -61529,6 +61589,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paste it into your AI of choice and describe what you want in the last section"
+          }
+        }
+      }
+    },
+    "贴进哪个 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste into Which App"
           }
         }
       }

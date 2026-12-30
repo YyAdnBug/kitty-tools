@@ -244,6 +244,9 @@ final class EditorToolbar: PopView {
     case recognizeMenu
     /// 翻译右侧的 ▾（同上，翻译功能开着时）：「在浮窗里看 / 盖回原图」
     case translateMenu
+    /// 拷贝并贴进 App（ShotPaste）：贴过以后是那个 App 的图标；右侧的 ▾ 换一个
+    case paste
+    case pasteMenu
     case cancel
     /// 裁剪（X17，只在标注遮罩里）：进 / 出裁剪框
     case crop
@@ -301,6 +304,11 @@ final class EditorToolbar: PopView {
         (.scroll, "rectangle.expand.vertical", String(localized: "长截图"), String(localized: "长截图")),
         (.record, "record.circle", String(localized: "录屏"), String(localized: "录屏")),
         (.output(.pin), "pin", String(localized: "钉到屏幕"), String(localized: "钉到屏幕")),
+        (
+          .paste, ShotKey.paste.symbol, String(localized: "拷贝并贴进 App"),
+          String(localized: "拷贝并贴进 App")
+        ),
+        (.pasteMenu, "chevron.down", String(localized: "贴进哪个 App"), String(localized: "贴进哪个 App")),
       ] as [Spec]).filter { spec in
         // 长图的标注窗口：这一组只留裁剪和识字（翻译、长截图、录屏、钉图对一张长图没意义，拍板 C1）；截图框选时没有裁剪
         guard mode == .capture ? spec.0 != .crop : [.crop, .output(.recognize)].contains(spec.0)
@@ -330,7 +338,7 @@ final class EditorToolbar: PopView {
     // 本体和它的 ▾ 挨着（同一颗钮的两半）
     for (body, caret) in [
       (Item.output(.save), Item.saveMenu), (.output(.recognize), .recognizeMenu),
-      (.output(.translate), .translateMenu),
+      (.output(.translate), .translateMenu), (.paste, .pasteMenu),
     ] where button(for: caret) != nil {
       if let body = button(for: body) { outputs.stack.setCustomSpacing(0, after: body) }
     }
@@ -375,12 +383,13 @@ final class EditorToolbar: PopView {
         let size: CGSize =
           switch item {
           case .output(.copy): CGSize(width: 28, height: 28)
-          case .output(.save): CGSize(width: 30, height: 32)
+          case .output(.save), .paste: CGSize(width: 30, height: 32)
           case .output(.recognize) where carets.contains(.recognizeMenu):
             CGSize(width: 30, height: 32)
           case .output(.translate) where carets.contains(.translateMenu):
             CGSize(width: 30, height: 32)
-          case .saveMenu, .recognizeMenu, .translateMenu: CGSize(width: 14, height: 32)
+          case .saveMenu, .recognizeMenu, .translateMenu, .pasteMenu:
+            CGSize(width: 14, height: 32)
           default: CGSize(width: 32, height: 32)
           }
         let button = barButton(
@@ -396,7 +405,7 @@ final class EditorToolbar: PopView {
           button.layer?.cornerRadius = 14
           button.contentTintColor = Style.Shot.onAccent
           button.symbolConfiguration = .init(pointSize: 13, weight: .bold)
-        case .saveMenu, .recognizeMenu, .translateMenu:
+        case .saveMenu, .recognizeMenu, .translateMenu, .pasteMenu:
           button.contentTintColor = Style.HUD.secondaryText
           button.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
         default:
@@ -425,6 +434,7 @@ final class EditorToolbar: PopView {
     case .scroll: .scroll
     case .record: .record
     case .crop: .crop
+    case .paste: .paste
     default: nil
     }
   }
@@ -496,6 +506,21 @@ final class EditorToolbar: PopView {
     refreshTips()
   }
 
+  /// 「贴进 App」现在贴进谁：换成它的图标和名字；nil = 还没贴过（或者都没开着），点了先选
+  func setPasteTarget(name: String?, icon: NSImage?) {
+    guard let paste = button(for: .paste) else { return }
+    let label = name.map { String(localized: "拷贝并贴进 \($0)") } ?? ShotKey.paste.title
+    if name != nil, let icon = icon?.copy() as? NSImage {
+      icon.size = CGSize(width: 20, height: 20)
+      paste.image = icon
+    } else {
+      paste.image = NSImage(
+        systemSymbolName: ShotKey.paste.symbol, accessibilityDescription: label)
+    }
+    paste.setAccessibilityLabel(label)
+    refreshTips()
+  }
+
   /// 改了快捷键之后重写悬停提示（名字是按钮的旁白名）
   func refreshTips() {
     for (item, button) in buttons where Self.shotKey(for: item) != nil {
@@ -555,7 +580,7 @@ final class EditorToolbar: PopView {
         button.showsHover = each != tool  // 强调色底块上不叠悬停底
       case .undo: button.isEnabled = canUndo
       case .redo: button.isEnabled = canRedo
-      case .output(.copy), .saveMenu, .recognizeMenu, .translateMenu: break
+      case .output(.copy), .saveMenu, .recognizeMenu, .translateMenu, .pasteMenu: break
       // 裁剪框开着：裁剪钮是强调色（同当前工具，只是不挪粉色底块）
       case .crop: button.contentTintColor = cropping ? Style.Shot.accent : Style.HUD.text
       case .output(.recognize):
@@ -962,6 +987,8 @@ final class StyleBar: HUDBar {
   var onColor: (Annotation.Palette) -> Void = { _ in }
   var onWeight: (Annotation.Weight) -> Void = { _ in }
   var onOption: (Int) -> Void = { _ in }
+  /// 「虚线」开 / 关（矩形、椭圆、箭头、直线）
+  var onDash: () -> Void = {}
   /// 文字的 A− / A+：往小 / 往大换一档字号（Style.stepped）
   var onFontStep: (Int) -> Void = { _ in }
   /// 点了字号的数字：调用方在这颗钮旁弹出档位菜单（HUD 菜单归调用方管：同时最多开一个、Esc 先收它）
@@ -982,6 +1009,7 @@ final class StyleBar: HUDBar {
   private var colors: [Swatch] = []
   private var weights: [Swatch] = []
   private var options: [BarButton] = []
+  private var dash: BarButton?
   /// 文字托盘里的字号数字、选中序号时的编号（只改字，不重排）
   private var sizeValue: BarButton?
   private var numberValue: NSTextField?
@@ -1030,6 +1058,12 @@ final class StyleBar: HUDBar {
       swatch.isEnabled = !tool.blacksOut(style)
     }
     for button in options { Self.mark(button, on: button.tag == style.option) }
+    if let dash {
+      // 不透明的矩形、椭圆画不出虚线：灰掉、不藏（同打码涂黑时的三档）
+      dash.isEnabled = tool.canDash(style)
+      Self.mark(dash, on: style.dashed == true)
+      dash.setAccessibilityValue(style.dashed == true ? 1 : 0)
+    }
   }
 
   private func rebuild(for tool: Annotation.Tool, numbered: Bool, custom: Int?) {
@@ -1118,30 +1152,16 @@ final class StyleBar: HUDBar {
       views += [barSeparator(), chip]
     }
     options = tool.optionOrder.map { index in
-      let title = tool.optionTitles[index]
-      let button = BarButton(title: title, target: self, action: #selector(pickOption(_:)))
-      button.isBordered = false
-      button.refusesFirstResponder = true
-      button.showsHover = false
+      let button = option(tool.optionTitles[index], #selector(pickOption(_:)))
       button.tag = index
-      button.setAccessibilityLabel(title)
-      button.layer?.cornerRadius = Style.Radius.mini
-      Self.mark(button, on: false)
-      let width = ceil(button.attributedTitle.size().width) + 16
-      button.widthAnchor.constraint(equalToConstant: width).isActive = true
-      button.heightAnchor.constraint(equalToConstant: 22).isActive = true
       return button
     }
-    if !options.isEmpty {
-      let segment = NSStackView(views: options)
-      segment.spacing = 0
-      segment.edgeInsets = NSEdgeInsets(top: 2, left: 2, bottom: 2, right: 2)
-      segment.wantsLayer = true
-      segment.layer?.backgroundColor = Style.HUD.chipFill.cgColor
-      // 轨道高 26（选项 22 + 上下各 2）、圆角 control 6，里面的选项内缩 2、圆角 mini 4（同心）
-      segment.layer?.cornerRadius = Style.Radius.control
-      segment.layer?.cornerCurve = .continuous
-      views += [barSeparator(), segment]
+    // 轨道高 26（选项 22 + 上下各 2）、圆角 control 6，里面的选项内缩 2、圆角 mini 4（同心）
+    if !options.isEmpty { views += [barSeparator(), Self.chip(options)] }
+    dash = tool.hasDash ? option(String(localized: "虚线"), #selector(toggleDash)) : nil
+    if let dash {
+      dash.setAccessibilityRole(.checkBox)
+      views += [barSeparator(), Self.chip([dash])]
     }
     // 一个动作，放最后（拍板 C5）
     if tool == .mosaic {
@@ -1156,6 +1176,21 @@ final class StyleBar: HUDBar {
     views.forEach(stack.addArrangedSubview)
     preferredSize = CGSize(
       width: ceil(stack.fittingSize.width + 2 * Self.materialInset), height: Self.height)
+  }
+
+  /// 选项分段里的一颗、「虚线」
+  private func option(_ title: String, _ action: Selector) -> BarButton {
+    let button = BarButton(title: title, target: self, action: action)
+    button.isBordered = false
+    button.refusesFirstResponder = true
+    button.showsHover = false
+    button.setAccessibilityLabel(title)
+    button.layer?.cornerRadius = Style.Radius.mini
+    Self.mark(button, on: false)
+    let width = ceil(button.attributedTitle.size().width) + 16
+    button.widthAnchor.constraint(equalToConstant: width).isActive = true
+    button.heightAnchor.constraint(equalToConstant: 22).isActive = true
+    return button
   }
 
   /// 字号、编号那一段：同选项分段的轨道（高 26、圆角 control 6，内缩 2）
@@ -1264,6 +1299,7 @@ final class StyleBar: HUDBar {
   }
 
   @objc private func pickOption(_ sender: NSButton) { onOption(sender.tag) }
+  @objc private func toggleDash() { onDash() }
   @objc private func smallerFont() { onFontStep(-1) }
   @objc private func largerFont() { onFontStep(1) }
   @objc private func openFontMenu(_ sender: NSButton) { onFontMenu(sender) }
@@ -1364,6 +1400,7 @@ final class HUDMenu: HUDBar {
     let title: String
     var key: String? = nil
     var checked = false
+    var icon: NSImage? = nil
     let action: () -> Void
   }
 
@@ -1452,7 +1489,7 @@ private final class HUDMenuRow: NSView {
     }
     fittingWidth =
       ceil(
-        9 + (checkColumn ? 14 : 0) + title.size().width
+        9 + (checkColumn ? 14 : 0) + (entry.icon == nil ? 0 : 22) + title.size().width
           + (key.map { 18 + $0.size().width + 10 } ?? 0) + 9)
     super.init(frame: .zero)
     addTrackingArea(
@@ -1500,6 +1537,10 @@ private final class HUDMenuRow: NSView {
         check.draw(at: CGPoint(x: x, y: (bounds.height - check.size().height) / 2))
       }
       x += 14
+    }
+    if let icon = entry.icon {
+      icon.draw(in: CGRect(x: x, y: (bounds.height - 16) / 2, width: 16, height: 16))
+      x += 22
     }
     title.draw(at: CGPoint(x: x, y: (bounds.height - title.size().height) / 2))
     guard let key else { return }

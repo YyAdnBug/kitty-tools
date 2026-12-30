@@ -105,6 +105,7 @@ import Carbon.HIToolbox
       }
     }
     styleBar.onOption = { [unowned self] option in restyle { $0.option = option } }
+    styleBar.onDash = { [unowned self] in restyle { $0.dashed = $0.dashed == true ? nil : true } }
     styleBar.onFontStep = { [unowned self] step in restyle { $0 = $0.stepped(step, for: .text) } }
     styleBar.onFontMenu = { [unowned self] button in toggleFontMenu(from: button) }
     styleBar.onAutoRedact = { [unowned self] in
@@ -314,7 +315,7 @@ import Carbon.HIToolbox
     case .redo: canvas.redo()
     case .done: finish()
     // 长图的工具栏里没有这几颗（识字、翻译旁的 ▾ 只在截图框选里）
-    case .scroll, .record, .recognizeMenu, .translateMenu: break
+    case .scroll, .record, .recognizeMenu, .translateMenu, .paste, .pasteMenu: break
     }
   }
 

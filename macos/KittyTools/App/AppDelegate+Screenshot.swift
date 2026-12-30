@@ -157,6 +157,7 @@ extension AppDelegate {
 
   /// 截图框选交回的图出成什么（E3：在「正在截图」的标记外面做）
   private func deliver(_ capture: RegionSelector.Capture) async {
+    let pasteInto = capture.pasteInto
     // 拷成 PNG 文件时按下 ⌘C 的那一刻就得占好剪贴板（mac-native §5）：单窗口截图还要等它截完、合成，先取号、承诺文件
     // （有人赶在合成完之前来读，就当场用矩形裁切那张写给它），合成完再用带阴影的那张写盘
     let early: (ticket: Int, offer: ScreenshotOutput.FileOffer?)? =
@@ -171,7 +172,7 @@ extension AppDelegate {
     case .copy:
       await output(
         .copy, capture.image, scale: capture.scale, frame: capture.frame, window: capture.isWindow,
-        early: early, record: record)
+        early: early, pasteInto: pasteInto, record: record)
     case .pin:
       FlyCard.playShutter()
       pins.pin(capture.image, frame: capture.frame, window: capture.isWindow)
@@ -199,7 +200,7 @@ extension AppDelegate {
   /// window：透明圆角带阴影的窗口截图（N1，角落的缩略图钉图时不套框）；early：拷贝时已经取好的号和承诺的文件（N1 deliver）
   private func output(
     _ kind: ShotOutput, _ image: CGImage, scale: CGFloat, frame: CGRect, window: Bool = false,
-    early: (ticket: Int, offer: ScreenshotOutput.FileOffer?)? = nil,
+    early: (ticket: Int, offer: ScreenshotOutput.FileOffer?)? = nil, pasteInto: String? = nil,
     record: (Data, UUID) -> Task<UUID?, Never>
   ) async {
     let id = UUID()
@@ -213,6 +214,8 @@ extension AppDelegate {
       let remembered = record(png, id)
       await copyPNG(png, offer: offer, ticket: ticket)
       land(.copied, png, remembered)
+      // 又拷了别的：剪贴板里不是这张了，不贴
+      if let pasteInto, ticket == copies { await pasteShot(into: pasteInto) }
       autoUpload(png, image)
     case .save:
       let land = captured(image, scale: scale, frame: frame, window: window, id: id)
@@ -234,6 +237,21 @@ extension AppDelegate {
         markSaved(remembered, at: saved)
         autoUpload(png, image)
       }
+    }
+  }
+
+  /// 截图已经在剪贴板里了：贴进那个 App（ShotPaste）。贴不成时图还在剪贴板里，说一声怎么自己贴
+  private func pasteShot(into id: String) async {
+    let outcome = await ShotPaste.paste(into: id)
+    Log.screenshot.info("截图贴进 \(id)：\(outcome)")
+    switch outcome {
+    case .pasted: break
+    case .noPermission:
+      island.show(
+        "已拷贝，按 ⌘V 粘贴", detail: Permissions.lacking("授权辅助功能后能自动贴进去"), tone: .warning,
+        actions: [.settings(for: .accessibility)])
+    case .notReady:
+      island.show("已拷贝，按 ⌘V 粘贴", detail: "没等到那个 App 的窗口", tone: .warning)
     }
   }
 
@@ -385,15 +403,10 @@ extension AppDelegate {
   /// 截图历史窗口（2026-10-26 拍板 C1）：用时才建，关掉放掉（连缩略图缓存一起）。
   /// 每条的操作都接到截图那条路上：拷贝 / 存储 / 另存为走同一套出图，钉图走钉图，改标注开标注窗口。
   /// 晾衣绳（第十族）上的卡片和这里共用同一份 ShotActions，不各接一遍。
-  /// deleting：从晾衣绳的「从历史里删掉」进来的（拍板 D2：照历史的规矩问一次，就在这扇窗口里问）
-  func showShotHistory(deleting: ShotHistory.Item? = nil) {
+  func showShotHistory() {
     let model =
       shotHistoryWindow?.model ?? ShotHistoryModel(history: shotHistory, actions: shotActions)
     model.openSettings = { [unowned self] in showSettings(.screenshotHistory) }
-    if let deleting {
-      model.selection = deleting.id
-      model.deleting = [deleting.id]
-    }
     Log.screenshot.info("打开截图历史")
     if let window = shotHistoryWindow { return window.show() }
     let window = ShotHistoryWindow(model: model)
@@ -405,6 +418,22 @@ extension AppDelegate {
     }
     shotHistoryWindow = window
     window.show()
+  }
+
+  /// 历史里删掉了几条（历史窗口、晾衣绳的「从历史里删掉」）：说一声、给「撤销」。历史窗口开着时由它放回来（顺手选中）
+  func shotDeleted(_ count: Int) {
+    Log.screenshot.info("截图历史：删掉 \(count) 条")
+    island.show(
+      "已删除 \(count) 条", tone: .info, symbol: "trash.circle.fill",
+      actions: [
+        .init("撤销") { [unowned self] in
+          if let window = shotHistoryWindow {
+            window.model.undoDelete()
+          } else if !shotHistory.undoRemove().isEmpty {
+            Island.announce("已恢复")
+          }
+        }
+      ])
   }
 
   /// 晾衣绳的全局快捷键（第十族拍板 C1）：绳子出来 / 收起。上面空着时说一声——不然按了没反应

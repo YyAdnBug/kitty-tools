@@ -1646,7 +1646,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
     actions.upload = { [unowned self] item in uploadHistoryItem(item) }
-    actions.forget = { [unowned self] item in showShotHistory(deleting: item) }
+    actions.forget = { [unowned self] item in
+      shotHistory.remove([item.id], undoable: true)
+      shotDeleted(1)
+    }
+    actions.deleted = { [unowned self] in shotDeleted($0) }
     actions.openHistory = { [unowned self] in showShotHistory() }
     return actions
   }()

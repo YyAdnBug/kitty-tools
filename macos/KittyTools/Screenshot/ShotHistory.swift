@@ -39,8 +39,10 @@ import UniformTypeIdentifiers
   /// 多选时一起做（2026-10-27）：拷贝写成几个文件进剪贴板（剪贴板只装得下一张图），存储一次说一句话
   var copyMany: @MainActor ([ShotHistory.Item]) -> Void = { _ in }
   var saveMany: @MainActor ([ShotHistory.Item]) -> Void = { _ in }
-  /// 「从历史里删掉」：照历史的规矩问一次（AppDelegate 打开历史窗口、在那里问，拍板 D2）
+  /// 「从历史里删掉」：不问，岛上能撤销（同历史窗口里的删除）
   var forget: @MainActor (ShotHistory.Item) -> Void = { _ in }
+  /// 历史窗口里删掉了几条：岛上说一声、给「撤销」
+  var deleted: @MainActor (Int) -> Void = { _ in }
   /// 「共享…」（产品体检 C5）：系统的共享面板，给的是拖出去的那一份（录制的给文件本身的克隆）
   var share: @MainActor (ShotHistory.Item) -> Void = { _ in }
   /// 「上传并拷贝链接」（2026-12-19，ShotUpload）：截图才有，传成品图（带标注合成好的那张）
@@ -704,10 +706,18 @@ import UniformTypeIdentifiers
 
   // MARK: 删
 
-  /// 删掉这几条：一个事务里删记录（第三轮体检 B9：原来每条各自提交），原图、缩略图在主线程外删
-  func remove(_ ids: [UUID]) {
+  /// 用户删掉、还放得回来的那几批（2026-12-30）：记录当场出库，图先留着，undoRemove 放回来。隔 undoWindow 没再删、清空历史、
+  /// 退出时真删；还没删就闪退的，下次启动 removeOrphans 当没有记录的图清掉
+  @ObservationIgnored private var undoable: [[Item]] = []
+  @ObservationIgnored private var forgetting: Task<Void, Never>?
+  static let undoWindow = Duration.seconds(300)
+
+  /// 删掉这几条：一个事务里删记录（第三轮体检 B9：原来每条各自提交），原图、缩略图在主线程外删。
+  /// undoable：用户自己删的，图留一会儿（过期清理、清空历史的当场删）
+  func remove(_ ids: [UUID], undoable keeps: Bool = false) {
     guard !ids.isEmpty else { return }
     let doomed = Set(ids)
+    let batch = items.filter { doomed.contains($0.id) }
     items.removeAll { doomed.contains($0.id) }
     try? db.transaction {
       for id in ids { try? db.execute("DELETE FROM shots WHERE id = ?", [id.uuidString]) }
@@ -718,9 +728,44 @@ import UniformTypeIdentifiers
       versions[id] = nil
       textFailed.remove(id)
     }
-    let files = ids.flatMap { [url(for: $0), thumbnailURL(for: $0)] }
-    Task { await Self.delete(files) }
+    if keeps {
+      if !batch.isEmpty { undoable.append(batch) }
+      forgetting?.cancel()
+      forgetting = Task { [weak self] in
+        try? await Task.sleep(for: Self.undoWindow)
+        if !Task.isCancelled { self?.forgetRemoved() }
+      }
+    } else {
+      let files = files(ids)
+      Task { await Self.delete(files) }
+    }
     onRemoved(ids)
+  }
+
+  /// 把最近删的那一批放回来，给出放回来的编号（没有能放回来的是空的）。不当场按上限清：刚放回来就被清掉等于没放
+  func undoRemove() -> [UUID] {
+    guard let batch = undoable.popLast() else { return [] }
+    try? db.transaction { for item in batch { try? insert(item) } }
+    items = (items + batch).sorted { $0.createdAt > $1.createdAt }
+    if nextUnread != nil { onTextPending() }
+    return batch.map(\.id)
+  }
+
+  /// 放不回来了：图真的删掉。quitting：退出那一刻后面的 Task 跑不到，当场删
+  func forgetRemoved(quitting: Bool = false) {
+    forgetting?.cancel()
+    let files = files(undoable.joined().map(\.id))
+    undoable = []
+    guard !files.isEmpty else { return }
+    if quitting {
+      for file in files { try? FileManager.default.removeItem(at: file) }
+    } else {
+      Task { await Self.delete(files) }
+    }
+  }
+
+  private func files(_ ids: [UUID]) -> [URL] {
+    ids.flatMap { [url(for: $0), thumbnailURL(for: $0)] }
   }
 
   /// 目录里有、库里没有的原图和缩略图删掉：删到一半退出、写好图还没入库就闪退留下的，界面里看不到、也不算进上限（对标排查
@@ -763,7 +808,10 @@ import UniformTypeIdentifiers
   }
 
   /// 设置里的「现在清空」（第 4 批）：记录和图都删掉，录制的文件不动（它归快速保存的文件夹管）
-  func clear() { remove(items.map(\.id)) }
+  func clear() {
+    remove(items.map(\.id))
+    forgetRemoved()
+  }
 
   /// 过期的、超总量的清掉（每次记一条之后、换日时、设置里改了上限后跑一遍）
   func prune() {
@@ -802,21 +850,25 @@ import UniformTypeIdentifiers
 
   private func add(_ item: Item) {
     items.insert(item, at: 0)
-    try? db.execute(
+    try? insert(item)
+    prune()
+    if Self.readsText(item.kind) { onTextPending() }
+  }
+
+  private func insert(_ item: Item) throws {
+    try db.execute(
       """
       INSERT INTO shots(id, kind, created_at, pixel_width, pixel_height, scale, source_name,
-        saved_path, file_path, annotations, pinned_at, bytes, frame, window)
-      VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        saved_path, file_path, annotations, pinned_at, bytes, frame, window, ocr_text)
+      VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       """,
       [
         item.id.uuidString, item.kind.rawValue, item.createdAt.timeIntervalSinceReferenceDate,
         Int(item.pixelSize.width), Int(item.pixelSize.height), Double(item.scale), item.source,
         item.savedPath, item.filePath, Self.encode(item.annotations),
         item.pinnedAt?.timeIntervalSinceReferenceDate, item.bytes,
-        item.frame.map(NSStringFromRect), item.isWindow ? 1 : nil,
+        item.frame.map(NSStringFromRect), item.isWindow ? 1 : nil, item.text,
       ])
-    prune()
-    if Self.readsText(item.kind) { onTextPending() }
   }
 
   private func reload() throws {

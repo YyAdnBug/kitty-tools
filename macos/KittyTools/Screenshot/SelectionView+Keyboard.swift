@@ -97,6 +97,7 @@ extension SelectionView {
     switch key {
     case .hideBars: toggleBars()
     case .pin: output(.pin)
+    case .paste: pasteToApp()
     case .scroll: startScroll()
     case .recognize: output(.recognize)
     case .record: switchToRecording()

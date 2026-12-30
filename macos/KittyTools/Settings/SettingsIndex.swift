@@ -2001,7 +2001,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .hotkeys, "截图时：出图和操作",
         LocalizedStringResource(
-          "search.hotkeys.shotOutput", defaultValue: "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素"))
+          "search.hotkeys.shotOutput",
+          defaultValue: "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素,贴进App,截图自动粘贴"))
     case .hotkeysCustom:
       Self.row(
         .hotkeys, "自己加的",
