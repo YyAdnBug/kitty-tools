@@ -47,6 +47,10 @@ final class SelectionView: NSView, NSTextViewDelegate {
   /// 单击选中的那扇窗口（第五轮体检 N1）：窗口号和当时的选区。选区之后再动过（拖边、挪、方向键）就和它对不上，
   /// 出图照旧按矩形裁
   var clickedWindow: (id: CGWindowID, frame: CGRect, index: Int)?
+  /// 按住 ⌘ 点选着的几扇窗口（windows 的下标；SelectionView+WindowGroup，2026-12-30）
+  var windowGroup: [Int] = [] { didSet { if windowGroup != oldValue { refresh() } } }
+  /// 松开 ⌘ 合好的那块选区和里面的窗口；选区再动过就对不上，出图回到普通矩形
+  var groupedWindows: (frame: CGRect, indices: [Int])?
   let session: SelectionSession
   /// 截图工具栏「翻译」就地翻：给选区的图和它每点几个像素，返回覆盖了译文的图、放不下的段（失败带一句原因）。
   /// 由 AppDelegate 经 SelectionSession 注入；nil = 现在不能就地翻（退回原来的「退出截图页再翻」）
@@ -495,7 +499,8 @@ final class SelectionView: NSView, NSTextViewDelegate {
       [
         String(localized: "拖动框选"),
         elements ? String(localized: "单击选中") : String(localized: "单击选中窗口"),
-      ] + layers + [String(localized: "双击直接拷贝")] + lastRegion
+      ] + layers + [String(localized: "⌘ 单击选几扇窗口"), String(localized: "双击直接拷贝")]
+        + lastRegion
         + [String(localized: "Esc 取消")]
     case .record:
       [
@@ -742,6 +747,8 @@ final class SelectionView: NSView, NSTextViewDelegate {
     draft = nil
     selection = nil
     clickedWindow = nil
+    windowGroup = []
+    groupedWindows = nil
     isAdjusting = false
     mouse = nil
     stack = nil

@@ -5634,6 +5634,14 @@ struct SnapshotProbeTests {
         }
       ),
       ("corner-element-hover", true, { $0.mouse = CGPoint(x: 200, y: 265) }),
+      (
+        "corner-window-group", true,
+        {
+          // 右边那一扇没画，只看压暗和描边
+          $0.windowGroup = [0, 1]
+          $0.finishGroup()
+        }
+      ),
       ("corner-window-hover-off", false, { $0.mouse = CGPoint(x: 300, y: 160) }),
       (
         "corner-region-drag", true,
@@ -5669,7 +5677,10 @@ struct SnapshotProbeTests {
         ])
       }
       let view = SelectionView(
-        image: desktop, windows: [frame], owners: [[4242]], windowIDs: [7], session: session,
+        image: desktop,
+        windows: name.contains("group")
+          ? [frame, CGRect(x: 510, y: 30, width: 70, height: 160)] : [frame],
+        owners: [[4242]], windowIDs: [7], session: session,
         keepsColors: false, showsHint: false, loupe: .off)
       view.styleDefaults = prefs
       try renderLayers(

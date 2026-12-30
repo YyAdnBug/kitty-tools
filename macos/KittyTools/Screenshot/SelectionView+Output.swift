@@ -58,6 +58,9 @@ extension SelectionView {
   /// （译文贴在冻结帧上，窗口里没有）、出的是图（拷贝 / 存储 / 另存为 / 钉图；识字、翻译要的是字）。
   /// 是的话现在（遮罩还在）就开始单独截，连同冻结时别的 App 的窗口盖住它的那几块一起交出去（WindowShot 文件头）
   func windowShot(for action: RegionSelector.Action) -> WindowShot.Pending? {
+    if shownGroup != nil {
+      return [.copy, .save, .saveAs, .pin].contains(action) ? groupShot() : nil
+    }
     guard let clickedWindow, clickedWindow.frame == selection, untranslated == nil,
       [.copy, .save, .saveAs, .pin].contains(action),
       styleDefaults.bool(forKey: Prefs.screenshotWindowShadow)
@@ -403,6 +406,8 @@ extension SelectionView {
       stack = nil  // 移到桌面上再回来：回到最小那层
       return nil
     }
+    // 按着 ⌘ 点选几扇：一律整扇窗口
+    if groupCandidate(at: point) != nil { return windows[index].intersection(bounds) }
     guard let stack = hoverStack(at: point, window: index) else {
       return windows[index].intersection(bounds)
     }

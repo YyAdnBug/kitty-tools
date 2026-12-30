@@ -13162,6 +13162,16 @@
         }
       }
     },
+    "⌘ 单击选几扇窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘-click to pick several windows"
+          }
+        }
+      }
+    },
     "⌘C 拷贝" : {
       "localizations" : {
         "en" : {
@@ -13228,6 +13238,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Press ⌘Z to undo, or put it back from Recently Deleted"
+          }
+        }
+      }
+    },
+    "⌘单击" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘-click"
           }
         }
       }
@@ -33640,6 +33660,28 @@
         }
       }
     },
+    "已选 %lld 扇窗口" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld window picked"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld windows picked"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "已选 %lld 条" : {
       "localizations" : {
         "en" : {
@@ -46953,6 +46995,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loose"
+          }
+        }
+      }
+    },
+    "松开 ⌘ 一起截" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release ⌘ to capture them together"
           }
         }
       }
@@ -65342,6 +65394,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "If you start over, you can bring snippets, text favorites, and the Word List back later: the daily automatic backups stay in place, so in Settings › General › Backup, Export & Import, click “Restore from Backup” and choose the one from %@."
+          }
+        }
+      }
+    },
+    "选几扇窗口，松开 ⌘ 一起截（空隙是透明的）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick several windows; release ⌘ to capture them together (gaps are transparent)"
           }
         }
       }

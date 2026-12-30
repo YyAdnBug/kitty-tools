@@ -29,6 +29,17 @@ enum WindowShot {
     let shot: Task<CGImage?, Never>
     /// 冻结时排在它前面、属于别的进程的窗口盖住的几块（点，相对选区左下角）：只有这几块用单独截的画面
     var covered: [CGRect] = []
+    /// 按住 ⌘ 一起截的几扇窗口，从后到前（2026-12-30）；空 = 单击的那一扇（用上面两项）
+    var group: [Part] = []
+    /// 几扇一起截时外面画不画阴影（单扇的只在开着阴影时才走到这里）
+    var shadowed = true
+  }
+
+  /// 一起截的其中一扇：单独截的那张、在选区里的位置（点，相对选区左下角）、没选的窗口盖住它的几块（点，相对它的左下角）
+  struct Part {
+    let shot: Task<CGImage?, Never>
+    let frame: CGRect
+    var covered: [CGRect] = []
   }
 
   /// 四周留给阴影的边（点）：往下偏的那一片要下面多留
@@ -69,6 +80,13 @@ enum WindowShot {
     guard let pending = capture.window else { return capture }
     var plain = capture
     plain.window = nil
+    if !pending.group.isEmpty {
+      var parts: [(frame: CGRect, live: CGImage?, covered: [CGRect])] = []
+      for part in pending.group {
+        parts.append((part.frame, await part.shot.value, part.covered))
+      }
+      return compose(plain, group: parts, shadowed: pending.shadowed) ?? plain
+    }
     guard let live = await pending.shot.value,
       let dressed = compose(plain, window: live, covered: pending.covered)
     else { return plain }
@@ -154,6 +172,72 @@ enum WindowShot {
         annotated === base
         ? original : shadowed(cut(annotated, to: mask), shape: mask, scale: scale)
     else { return nil }
+    return padded(capture, image: image, original: original, scale: scale)
+  }
+
+  /// 几扇窗口拼成一张（从后到前）：每一扇的画面同单扇（冻结帧，没选的窗口挡住的地方换成单独截的），按各自的形状裁好
+  /// 摆回原来的位置，别处透明。标注画在拼好的图上、不按窗口的形状裁——箭头常常从一扇指到另一扇，要跨过空隙。
+  /// ponytail: 伸出屏幕的窗口大小和单独截的对不上，那扇用冻结帧里看得见的一块、挡住的地方不换
+  static func compose(
+    _ capture: RegionSelector.Capture,
+    group parts: [(frame: CGRect, live: CGImage?, covered: [CGRect])], shadowed wantsShadow: Bool
+  ) -> RegionSelector.Capture? {
+    let frozen = capture.original ?? capture.image
+    guard capture.frame.width > 0 else { return nil }
+    let size = CGSize(width: frozen.width, height: frozen.height)
+    let scale = size.width / capture.frame.width
+    let redacts = capture.annotations.contains { $0.tool == .mosaic }
+    let sheet = canvas(width: frozen.width, height: frozen.height, like: frozen) { context, _ in
+      for part in parts {
+        let place = CGRect(
+          x: part.frame.minX * scale, y: part.frame.minY * scale, width: part.frame.width * scale,
+          height: part.frame.height * scale
+        ).integral
+        guard
+          let crop = frozen.cropping(
+            to: CGRect(
+              x: place.minX, y: size.height - place.maxY, width: place.width, height: place.height))
+        else { continue }
+        let live = part.live.flatMap { live in
+          abs(live.width - crop.width) <= tolerance && abs(live.height - crop.height) <= tolerance
+            && fits(live) ? live : nil
+        }
+        let holes = part.covered.map {
+          CGRect(
+            x: $0.minX * scale, y: $0.minY * scale, width: $0.width * scale,
+            height: $0.height * scale)
+        }
+        let base = live.flatMap {
+          redacts || holes.isEmpty ? nil : patch(crop, with: $0, in: holes)
+        }
+        let window =
+          live.flatMap { shape(of: $0) }.flatMap { cut(base ?? crop, to: $0) }
+          ?? rounded(crop, radius: defaultRadius * scale) ?? crop
+        context.draw(window, in: place)
+      }
+    }
+    guard let sheet,
+      let annotated = capture.annotations.isEmpty
+        ? sheet
+        : Annotation.render(
+          capture.annotations, over: sheet, pixelRect: CGRect(origin: .zero, size: size),
+          viewSize: capture.frame.size)
+    else { return nil }
+    guard wantsShadow else {
+      return RegionSelector.Capture(
+        image: annotated, frame: capture.frame, action: capture.action, original: sheet,
+        annotations: capture.annotations)
+    }
+    guard let original = shadowed(sheet, shape: sheet, scale: scale),
+      let image = annotated === sheet ? original : shadowed(annotated, shape: sheet, scale: scale)
+    else { return nil }
+    return padded(capture, image: image, original: original, scale: scale)
+  }
+
+  /// 四周加了留边以后的那一张：位置往外扩、标注跟着挪
+  private static func padded(
+    _ capture: RegionSelector.Capture, image: CGImage, original: CGImage, scale: CGFloat
+  ) -> RegionSelector.Capture {
     // 留边按整像素算，换回点：frame 和图的像素 / 点比例不变（Capture.scale）
     let pad = padding(scale: scale)
     let left = pad.left / scale

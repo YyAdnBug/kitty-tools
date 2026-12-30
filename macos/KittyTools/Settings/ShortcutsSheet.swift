@@ -475,6 +475,7 @@ struct ShortcutsSheet: View {
           Entry(String(localized: "空格"), text: "按住平移选区"),
           Entry("⌃", text: "暂停吸附"),
           Entry("⌘", text: "按住显示十字准线"),
+          Entry(String(localized: "⌘单击"), text: "选几扇窗口，松开 ⌘ 一起截（空隙是透明的）"),
           Entry(String(localized: "滚轮"), text: "悬停时换大一块 / 小一块（窗口里的元素）"),
           Entry("Tab", text: "悬停时在「认元素 / 只认窗口」之间切"),
           Entry(key(.lastRegion), text: "选中上次的区域"),

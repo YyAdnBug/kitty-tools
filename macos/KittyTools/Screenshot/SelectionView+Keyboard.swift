@@ -114,6 +114,7 @@ extension SelectionView {
   /// 修饰键按下 / 松开：⌘ 十字准线跟着出现 / 消失；框选、拖边、画 / 拖标注途中按上次的鼠标位置重算（⇧ ⌥ ⌃ 立刻生效）
   override func flagsChanged(with event: NSEvent) {
     modifiers = event.modifierFlags
+    if !modifiers.contains(.command) { finishGroup() }
     if let dragPoint {
       switch drag {
       case .draw(_, let last, _)?: extend(to: last)
