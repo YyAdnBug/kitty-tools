@@ -52,6 +52,7 @@ struct LaunchpadTab: View {
   @AppStorage(Prefs.launchpadSmoothPaging) private var smoothPaging = false
   @AppStorage(Prefs.launchpadWheelReversed) private var wheelReversed = false
   @AppStorage(Prefs.launchpadKeepsGaps) private var keepsGaps = false
+  @AppStorage(Prefs.launchpadF4) private var opensWithF4 = false
   @AppStorage(Prefs.launchpadFrequentRow) private var frequentRow = false
   @AppStorage(Prefs.launchpadHiddenApps) private var hiddenText = ""
   /// 推进去的「隐藏的 App」在 navigation.path（主菜单「返回」也要读写它）
@@ -98,6 +99,17 @@ struct LaunchpadTab: View {
           if let center {
             HotKeyRow(target: .global(.launchpad), center: center, label: HotKeyRow.pluginLabel)
           }
+          SettingRow(
+            title: "F4 打开启动台",
+            subtitle: WindowServer.canReplaceSystemKeys ? "系统搜索照旧用 ⌘空格 打开" : "这台 Mac 上用不了",
+            info:
+              "Apple 键盘的 F4 上印着放大镜或启动台图标，本来打开系统搜索；退出 Kitty Tools 时还给系统。系统设置 › 键盘 里把 F1、F2 用作标准功能键时，按 fn+F4。别的键盘上的 F4，直接在上面的快捷键里录。"
+          ) {
+            Toggle("F4 打开启动台", isOn: $opensWithF4)
+              .toggleStyle(.accentSwitch)
+              .disabled(!WindowServer.canReplaceSystemKeys)
+          }
+          .settingsAnchor(.launchpadF4)
           LaunchpadDockRow()
           cornerRows
           Picker(selection: $wheelReversed) {

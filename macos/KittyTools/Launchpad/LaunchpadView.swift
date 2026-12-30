@@ -372,6 +372,7 @@ struct LaunchpadView: View {
     .accessibilityHint("打开")
     .accessibilityAddTraits(.isButton)
     .accessibilityAction { model.open(app: ref) }
+    .accessibilityAction(named: "显示菜单") { model.showMenu(.app(ref)) }
   }
 
   /// 按下：记下按的是哪一格（挪 / 松手两边都喂：这一份、最外层那份，模型按同一个指针位置算）。搜索时也记下按下：单击打开结果，但不许拖（F5）
@@ -444,6 +445,9 @@ struct LaunchpadView: View {
     .accessibilityHint(tile.folder == nil ? "打开" : "打开文件夹")
     .accessibilityAddTraits(.isButton)
     .accessibilityAction { model.open(tile) }
+    .accessibilityAction(named: "显示菜单") {
+      if let target = tile.menuTarget { model.showMenu(target) }
+    }
   }
 
   /// 合成底板：和文件夹方块同一种浅色半透明（圆角 25%），比文件夹方块大一圈，把目标图标框在里面

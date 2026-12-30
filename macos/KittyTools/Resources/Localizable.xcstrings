@@ -3275,6 +3275,16 @@
         }
       }
     },
+    "Apple 键盘的 F4 上印着放大镜或启动台图标，本来打开系统搜索；退出 Kitty Tools 时还给系统。系统设置 › 键盘 里把 F1、F2 用作标准功能键时，按 fn+F4。别的键盘上的 F4，直接在上面的快捷键里录。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On Apple keyboards, F4 shows a magnifying glass or the Launchpad icon and normally opens Spotlight. macOS gets the key back when Kitty Tools quits. If F1, F2, etc. are used as standard function keys in System Settings › Keyboard, press fn+F4. For F4 on other keyboards, record it in the shortcut above."
+          }
+        }
+      }
+    },
     "Azure OpenAI" : {
       "shouldTranslate" : false
     },
@@ -3420,6 +3430,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Excel Workbook"
+          }
+        }
+      }
+    },
+    "F4 打开启动台" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Launchpad with F4"
           }
         }
       }
@@ -9506,6 +9526,23 @@
         }
       }
     },
+    "search.launchpad.f4" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "F4,function key,shortcut,magnifying glass,Launchpad key,keyboard,search key,Spotlight key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "F4,功能键,快捷键,放大镜,启动台键,键盘上的启动台,搜索键,聚焦搜索"
+          }
+        }
+      }
+    },
     "search.launchpad.frequent" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -9580,13 +9617,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keys,Keyboard Shortcuts,Drag,Drag and Drop,Arrange,Rearrange,Move,Folder,Jiggle,Delete"
+            "value" : "Keys,Keyboard Shortcuts,Drag,Drag and Drop,Arrange,Rearrange,Move,Folder,Jiggle,Delete,Right-Click,Context Menu,Ungroup Folder,Drag to Dock"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "按键,速查,拖动,拖放,拖放位置,拖动位置,排列,移动,文件夹,抖动,删除"
+            "value" : "按键,速查,拖动,拖放,拖放位置,拖动位置,排列,移动,文件夹,抖动,删除,右键,右键菜单,解散文件夹,拖到程序坞"
           }
         }
       }
@@ -13770,6 +13807,16 @@
         }
       }
     },
+    "「%@」已放回启动台" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is back in Launchpad"
+          }
+        }
+      }
+    },
     "「%@」已经不在运行了" : {
       "localizations" : {
         "en" : {
@@ -16711,6 +16758,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete from History"
+          }
+        }
+      }
+    },
+    "从启动台隐藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide from Launchpad"
           }
         }
       }
@@ -24713,6 +24770,16 @@
         }
       }
     },
+    "右键图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-click an icon"
+          }
+        }
+      }
+    },
     "右键弹菜单" : {
       "localizations" : {
         "en" : {
@@ -25321,6 +25388,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Launchpad Icon"
+          }
+        }
+      }
+    },
+    "启动台收起、露出程序坞：把这个 App 放进程序坞" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Launchpad closes and the Dock appears, so you can drop the app into the Dock"
           }
         }
       }
@@ -27661,6 +27738,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "在访达中显示、移到文件夹、从启动台隐藏、删除；文件夹能改名、解散" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Finder, move to a folder, hide from Launchpad or delete; folders can be renamed or ungrouped"
           }
         }
       }
@@ -30910,6 +30997,16 @@
         }
       }
     },
+    "已从启动台隐藏「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is hidden from Launchpad"
+          }
+        }
+      }
+    },
     "已从常用中移除" : {
       "localizations" : {
         "en" : {
@@ -33502,6 +33599,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Extracted “%@”"
+          }
+        }
+      }
+    },
+    "已解散「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ungrouped “%@”"
           }
         }
       }
@@ -38543,6 +38650,16 @@
         }
       }
     },
+    "拖到屏幕底边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to the bottom edge"
+          }
+        }
+      }
+    },
     "拖到最左是直角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。" : {
       "localizations" : {
         "en" : {
@@ -41581,6 +41698,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show favorites and collections next to search"
+          }
+        }
+      }
+    },
+    "搜索照样搜得到；设置 › 启动台 › 隐藏的 App 里能改回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can still find it by searching. Change this in Settings › Launchpad › Hidden Apps"
           }
         }
       }
@@ -44787,6 +44914,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show on"
+          }
+        }
+      }
+    },
+    "显示它在哪儿" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Where It Is"
           }
         }
       }
@@ -55403,6 +55540,16 @@
         }
       }
     },
+    "移出文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Folder"
+          }
+        }
+      }
+    },
     "移出片段" : {
       "localizations" : {
         "en" : {
@@ -55479,6 +55626,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Move to Hidden"
+          }
+        }
+      }
+    },
+    "移到文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Folder"
           }
         }
       }
@@ -56860,6 +57017,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "System Notices"
+          }
+        }
+      }
+    },
+    "系统搜索照旧用 ⌘空格 打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spotlight still opens with ⌘Space"
           }
         }
       }
@@ -60151,6 +60318,16 @@
         }
       }
     },
+    "解散文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ungroup Folder"
+          }
+        }
+      }
+    },
     "触感" : {
       "localizations" : {
         "en" : {
@@ -60211,22 +60388,22 @@
         }
       }
     },
+    "触控板捏合、触发角或 F4 打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open it with a trackpad pinch, a hot corner or F4"
+          }
+        }
+      }
+    },
     "触控板捏合、触发角，或从菜单栏、启动器打开" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pinch on the trackpad, use a hot corner, or open it from the menu bar or the Launcher"
-          }
-        }
-      }
-    },
-    "触控板捏合或触发角打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opens with a trackpad pinch or a hot corner"
           }
         }
       }
@@ -66078,6 +66255,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "里面的 App 放回了网格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its apps are back in the grid"
           }
         }
       }

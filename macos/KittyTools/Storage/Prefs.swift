@@ -579,6 +579,10 @@ enum Prefs {
   nonisolated static let launchpadSmoothPaging = "launchpadSmoothPaging"
   /// 上下拨鼠标滚轮翻页的方向和别的 App 相反（#93）；在「鼠标上下反向」之后再反一次，只管启动台，触控板不变
   nonisolated static let launchpadWheelReversed = "launchpadWheelReversed"
+  /// F4 打开启动台（2026-12-30，默认关）：Apple 键盘的 F4（放大镜键、老键盘的启动台键）换成打开启动台，AppDelegate.applyLaunchpadKey
+  nonisolated static let launchpadF4 = "launchpadF4"
+  /// 系统登记在 F4 上的动作现在是被本 App 关着的（同 dockPreviewCmdTabTaken）。这台 Mac 自己的状态，不注册默认值
+  nonisolated static let launchpadF4Taken = "launchpadF4Taken"
   nonisolated static let launchpadColumnChoices = 5...10
   nonisolated static let launchpadRowChoices = 4...8
   /// 触控板手势（PinchFingers 的 rawValue：off / four / five，默认四指；系统的捏合还开着时我们认到也不打开，
@@ -1030,6 +1034,7 @@ enum Prefs {
       launchpadKeepsGaps: false,
       launchpadSmoothPaging: false,
       launchpadWheelReversed: false,
+      launchpadF4: false,
       launchpadPinchGesture: PinchFingers.four.rawValue,
       launchpadPinchSense: PinchRecognizer.Sensitivity.standard.rawValue,
       launchpadCorner: LaunchpadCornerOption.off.rawValue,

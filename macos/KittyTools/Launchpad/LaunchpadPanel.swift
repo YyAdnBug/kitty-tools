@@ -13,7 +13,7 @@ import Carbon.HIToolbox
 import SwiftUI
 
 final class LaunchpadPanel: NSPanel {
-  private weak var model: LaunchpadModel?
+  private(set) weak var model: LaunchpadModel?
   var onNavigate: ((LaunchpadDirection) -> Void)?
   var onReturn: (() -> Void)?
   var onCancel: (() -> Void)?
@@ -29,7 +29,19 @@ final class LaunchpadPanel: NSPanel {
   /// 在搜索框上按下（焦点本来就在框里，点了没变化；界面据此把占位挪到左边、亮出插入点）
   var onSearchClick: (() -> Void)?
 
-  private let host: NSHostingView<LaunchpadView>
+  /// 把 App 拖到了程序坞、系统接过去了（LaunchpadDockDrop）：总控收起启动台
+  var onDragToDock: (() -> Void)?
+  /// 系统还拖着这块面板给出去的 App：没结束之前面板不能 orderOut / 拆内容（总控 finishClose）
+  var isDraggingToDock = false
+  /// 系统的拖曳结束（松在哪都算）时调一次
+  var onDragEnd: (() -> Void)?
+  /// 盖着程序坞（平时）；从程序坞里的独立图标打开时程序坞在上面
+  let coversDock: Bool
+  static let belowDock = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) - 1)
+
+  let host: NSHostingView<LaunchpadView>
+  /// 网格那一块的左上角在界面里的位置（从独立图标打开时给菜单栏、程序坞让出来的边；平时是 0）
+  private let gridOrigin: CGPoint
 
   init(frame: NSRect, model: LaunchpadModel, visibleFrame: NSRect? = nil) {
     self.model = model
@@ -37,15 +49,15 @@ final class LaunchpadPanel: NSPanel {
     let insets = EdgeInsets(
       top: frame.maxY - grid.maxY, leading: grid.minX - frame.minX,
       bottom: grid.minY - frame.minY, trailing: frame.maxX - grid.maxX)
+    coversDock = visibleFrame == nil
+    gridOrigin = CGPoint(x: insets.leading, y: insets.top)
     host = LaunchpadHost(rootView: LaunchpadView(model: model, gridInsets: insets))
     // styleMask 必须在 init 里一次写全：.nonactivatingPanel 初始化后再加不生效
     super.init(
       contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
       defer: false)
     // 只有从独立图标打开时让程序坞留在上面，再点同一图标能收起。
-    level =
-      visibleFrame == nil
-      ? .statusBar : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) - 1)
+    level = coversDock ? .statusBar : Self.belowDock
     // 按截图 / 录屏键时先冻结（拍进去）再收（2026-12-14 用户：截图、录屏要拍得到 Kitty 自己的界面）
     identifier = ScreenCapture.captureMark
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
@@ -94,8 +106,31 @@ final class LaunchpadPanel: NSPanel {
         shift: event.modifierFlags.contains(.shift))
       return
     }
+    if event.type == .leftMouseDragged, handOffToDock(event) { return }
+    // 右键 / ⌃ 点在图标上：弹菜单，不往下派发（⌃ 点到了 SwiftUI 那儿就是按下，会拿起图标）
+    if ActionSystemMenu.Source.opensMenu(event), attachedSheet == nil {
+      let point = gridPoint(event)
+      if let target = model?.menuTarget(at: point) { return showMenu(target, at: point) }
+    }
     if event.type == .leftMouseDown, hitsSearchField(event.locationInWindow) { onSearchClick?() }
     super.sendEvent(event)
+  }
+
+  /// 事件的位置换成界面里那个命名坐标空间（左上角为原点，去掉给程序坞和菜单栏让出来的边）
+  func gridPoint(_ event: NSEvent) -> CGPoint {
+    let point = host.convert(event.locationInWindow, from: nil)
+    return CGPoint(x: point.x - gridOrigin.x, y: point.y - gridOrigin.y)
+  }
+
+  /// 图标的右键菜单（LaunchpadMenu）；弹出是同步的，菜单关掉才返回
+  func showMenu(_ target: LaunchpadMenuTarget, at point: CGPoint) {
+    guard let model else { return }
+    let items = model.menuItems(for: target)
+    guard !items.isEmpty else { return }
+    NSMenu.of(items).popUp(
+      positioning: nil, at: CGPoint(x: point.x + gridOrigin.x, y: point.y + gridOrigin.y), in: host)
+    // 菜单开着时松开的修饰键（⌃ 点的那个 ⌃）收不到 flagsChanged：不对一次的话下一次单按 ⌥ 不进抖动
+    model.modifiers = NSEvent.modifierFlags.intersection(LaunchpadModel.modifierKeys)
   }
 
   /// 这一点落在搜索框（或正编辑它的字段编辑器）上没有。搜索框是 initialFirstResponder（CommandTextField 挂进窗口时登记的）；
