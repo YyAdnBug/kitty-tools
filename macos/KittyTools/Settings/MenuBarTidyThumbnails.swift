@@ -56,15 +56,18 @@ enum TidyThumb {
   }
 }
 
-/// 新出现的图标：常显 = 小箭头右边多一个；收起 = 缩在小箭头左边（淡、虚线圈）；问我 = 常显 + 刘海岛上问一句
+/// 新出现的图标：常显 = 小箭头右边多一个；收起 = 缩在小箭头左边（淡、虚线圈）；问我 = 刘海岛上问一句，没答之前常显（15–26 先收着）
 struct MenuBarNewAppsThumbnail: View {
   let choice: MenuBarSections.NewApps
+  var legacy = false
+
+  private var isHidden: Bool { choice == .hidden || choice == .ask && legacy }
 
   var body: some View {
     ThumbnailDesk {
       ThumbnailBlock().frame(width: 30, height: 18).offset(x: 8, y: 22)
       TidyBand {
-        if choice == .hidden {
+        if isHidden {
           TidyThumb.star.opacity(0.35)
             .background(
               Circle().strokeBorder(
@@ -73,7 +76,7 @@ struct MenuBarNewAppsThumbnail: View {
               .frame(width: 10, height: 10))
         }
         TidyThumb.chevron
-        if choice != .hidden { TidyThumb.star }
+        if !isHidden { TidyThumb.star }
         TidyThumb.icon()
         TidyThumb.icon()
         TidyThumb.clock

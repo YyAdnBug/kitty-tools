@@ -6954,6 +6954,14 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 1000), dark: dark,
         to: "\(out)/menubar-tidy-legacy\(dark ? "-dark" : "").png")
     }
+    // 15–26 的「高级…」：「新出现的图标」问我那格先收着
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarTidyTab(tidy: tidy, trusted: true, legacy: true, drawsAdvanced: true)
+          .settingsDefaults(prefs),
+        size: NSSize(width: 480, height: 480), dark: dark,
+        to: "\(out)/menubar-tidy-legacy-advanced\(dark ? "-dark" : "").png")
+    }
     // 15–26 没有辅助功能授权：读不到图标、拖不了，橙字说
     let apps = tidy.apps
     tidy.apps = []

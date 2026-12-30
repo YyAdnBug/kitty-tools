@@ -9924,13 +9924,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New Icons,New Apps,Ask"
+            "value" : "New Icons,New Apps,Newly Installed,Ask"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "新图标,新 App,问我"
+            "value" : "新图标,新 App,新装的,问我"
           }
         }
       }
@@ -18682,6 +18682,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Get beta builds first; there may be several a day"
+          }
+        }
+      }
+    },
+    "先收着了，要一直显示吗？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It’s hidden for now. Keep it shown?"
           }
         }
       }
@@ -42252,12 +42262,12 @@
         }
       }
     },
-    "收着时把分隔线撑开，把它左边的图标推出屏幕；别的什么都不做。退出、移除时图标全部放回来" : {
+    "收着时把分隔线撑开，把它左边的图标推出屏幕；有新图标、图标跑了位时，等你停下鼠标和键盘再把它挪好。退出、移除时图标全部放回来" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "While hidden, widens the divider to push the icons left of it off the screen; nothing else. Quitting or removing the plugin brings every icon back"
+            "value" : "While hidden, widens the divider to push the icons left of it off the screen. When a new icon appears or one ends up in the wrong place, moves it once you pause the mouse and keyboard. Quitting or removing the plugin brings every icon back"
           }
         }
       }
@@ -56987,6 +56997,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uses brand pink when the system accent color is Multicolor"
+          }
+        }
+      }
+    },
+    "系统总把新图标排在最左边，会落进收起。Kitty 等你停下鼠标和键盘，再把它挪到这里选的地方，指针会跟着动一下。一次加好几个图标的 App 分不清哪个是哪个，不挪，要自己拖。选「问我」时刘海岛上问一句，没答之前先收着。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS always puts new icons at the far left, where they’d be hidden. Kitty waits until you pause the mouse and keyboard, then moves the icon to the place you choose here; the pointer moves briefly. If an app adds several icons at once, Kitty can’t tell them apart and leaves them for you to drag. With “Ask”, the Notch asks you, and the icon stays hidden until you answer."
           }
         }
       }

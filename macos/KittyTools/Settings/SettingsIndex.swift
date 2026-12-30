@@ -1696,7 +1696,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .menuBarTidyNewApps:
       Self.row(
         .menuBarTidy, "新出现的图标",
-        LocalizedStringResource("search.menuBarTidy.newApps", defaultValue: "新图标,新 App,问我"),
+        LocalizedStringResource("search.menuBarTidy.newApps", defaultValue: "新图标,新 App,新装的,问我"),
         keys: [Prefs.menuBarTidyNewApps], place: .advanced)
     case .menuBarTidyRehide:
       Self.row(
@@ -2130,9 +2130,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .notesDeckDisplay: NSScreen.screens.count > 1
     case .hotkeysPinsClose, .hotkeysShotTools, .hotkeysShotOutput: Feature.screenshot.isOn
     case .hotkeysCustom: Feature.launcher.isOn
-    // 菜单栏收纳：15–26 上图标归哪段看它在哪条线左边，没有「新出现的图标」；分隔线不藏麦克风提示（第 2 批）
-    case .menuBarTidyNewApps, .menuBarTidyCaptureExpands, .menuBarTidySystemRelease,
-      .menuBarTidyProfiles, .menuBarTidyEngine:
+    // 菜单栏收纳：15–26 上图标归哪段看它在哪条线左边，分隔线不藏麦克风提示（第 2 批）
+    case .menuBarTidyCaptureExpands, .menuBarTidySystemRelease, .menuBarTidyProfiles,
+      .menuBarTidyEngine:
       !MenuBarTidy.usesDividers
     case .islandMenuBarIcons: Feature.menuBarTidy.isOn
     default: true
