@@ -71,21 +71,18 @@ struct ClipboardTab: View {
           }
           .disabled(panelStyle == "cards")
           .settingsAnchor(.clipboardListTabs)
-          SettingRow(
-            title: "选中时原地展开预览", info: "关掉就是纯列表，一屏多露出几行。"
-          ) {
-            Toggle("选中时原地展开预览", isOn: $showPreview)
-              .toggleStyle(.accentSwitch)
-          }
+          ThumbnailRow(
+            title: "选中时原地展开预览", options: [true, false],
+            name: { $0 ? String(localized: "原地展开") : String(localized: "只高亮") },
+            selection: $showPreview
+          ) { ClipboardLensThumbnail(expands: $0) }
           .disabled(panelStyle == "cards")
           .settingsAnchor(.clipboardLens)
-          SettingRow(
-            title: "列表里直接显示图片", subtitle: "图片条目显示成一张小图，选中时原地放大",
-            info: "关掉就和别的条目一样，行首一个小方块，一屏多露出几行。"
-          ) {
-            Toggle("列表里直接显示图片", isOn: $imageRows)
-              .toggleStyle(.accentSwitch)
-          }
+          ThumbnailRow(
+            title: "列表里直接显示图片", options: [true, false],
+            name: { $0 ? String(localized: "显示图片") : String(localized: "只有图标") },
+            selection: $imageRows
+          ) { ClipboardImageRowsThumbnail(shows: $0) }
           .disabled(panelStyle == "cards")
           .settingsAnchor(.clipboardImageRows)
           SettingRow(
@@ -442,7 +439,8 @@ struct ClipboardTab: View {
   }
 }
 
-/// App 列表的一行（剪贴板的排除列表、访达右键的「用 App 打开」、快捷键的停用名单）：16 pt App 图标 + 名字；本机找不到这个 App 时显示 bundle ID（secondary）
+/// App 列表的一行（剪贴板的排除列表、访达右键的「用 App 打开」、快捷键的停用名单）：16 pt App 图标 + 名字；没装的灰着写「没安装」，
+/// 不认识它叫什么时显示 bundle ID
 struct AppListRow: View {
   let bundleID: String
 
@@ -454,11 +452,12 @@ struct AppListRow: View {
       } else {
         Image(systemName: "app.dashed").foregroundStyle(.tertiary).frame(width: 16)
       }
-      Text(name ?? bundleID)
+      Text(name ?? ClipboardFilter.defaultNames[bundleID] ?? bundleID)
         .foregroundStyle(name == nil ? .secondary : .primary)
         .lineLimit(1)
         .truncationMode(.middle)
       Spacer(minLength: 0)
+      if name == nil { Text("没安装").font(.caption).foregroundStyle(.secondary) }
     }
     .frame(height: OrderedList.rowHeight - 8)
     .help(bundleID)

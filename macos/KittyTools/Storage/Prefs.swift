@@ -58,6 +58,8 @@ enum Prefs {
   static let launcherFallbackAlways = "launcherFallbackAlways"
   /// 空搜索框里在收藏后面列「常用」（默认开；issue #2：想要只有搜索框的关掉，有收藏时只列收藏）
   static let launcherShowsFrequent = "launcherShowsFrequent"
+  /// 路径模式列文件夹时带不带隐藏的项（面板里那只眼睛、⇧⌘. 拨，不在设置里）
+  static let launcherPathHidden = "launcherPathHidden"
   /// 启动器出现在哪（设置 › 启动器，2026-11-04）：同剪贴板面板的 clipboardPanelPosition（top / mouse / last）
   static let launcherPanelPosition = "launcherPanelPosition"
   /// 呼出启动器时搜索框只用英文输入法（Alfred 的 Force Keyboard；离开启动器后恢复）
@@ -165,6 +167,8 @@ enum Prefs {
   /// 截图翻译（⌥S）和截图工具栏的「翻译」把译文直接盖回截图上、留在截图页里（2026-11-05，PR #5 + 用户要的开关）；
   /// 默认关：照旧在翻译浮窗里看（多服务对比、能复制译文）
   static let translateScreenshotOverlay = "translateScreenshotOverlay"
+  /// 盖回原图先用哪家服务（服务的 id）：没设 = 按设置里的列表顺序。只在截图页里换（翻译旁的 ▾、译文卡片上的地球），记住
+  static let translateOverlayService = "translateOverlayService"
   static let translateHistoryEnabled = "translateHistoryEnabled"
   /// 翻译历史保留条数（收藏不算、永不淘汰），0 = 不限（体检 A18：1000 / 5000 / 不限，默认 5000）
   static let translateHistoryLimit = "translateHistoryLimit"
@@ -208,6 +212,9 @@ enum Prefs {
   nonisolated static let screenshotSaveDirectoryName = "screenshotSaveDirectoryName"
   /// 上次截图的区域（NSStringFromRect，全局坐标）：框选时按 D、或用「截取上次区域」热键
   static let screenshotLastRegion = "screenshotLastRegion"
+  /// 上次录屏的区域（同上，框选时按 D）：2026-12-30 起和截图的分开记，录一次屏不再把 ⌥X 要截的那块换掉；没录过用截图的。
+  /// 这台电脑自己的状态：不注册默认值
+  static let recordingLastRegion = "recordingLastRegion"
   /// 每个标注工具上次用的样式（JSON 字典，键是 Annotation.Tool 的 rawValue 字符串）；没存过的工具
   /// 由 Annotation.Style.remembered 给默认（红色中号、荧光笔黄色），不进 registerDefaults
   static let screenshotToolStyles = "screenshotToolStyles"
@@ -577,6 +584,10 @@ enum Prefs {
   nonisolated static let launchpadSmoothPaging = "launchpadSmoothPaging"
   /// 上下拨鼠标滚轮翻页的方向和别的 App 相反（#93）；在「鼠标上下反向」之后再反一次，只管启动台，触控板不变
   nonisolated static let launchpadWheelReversed = "launchpadWheelReversed"
+  /// F4 打开启动台（2026-12-30，默认关）：Apple 键盘的 F4（放大镜键、老键盘的启动台键）换成打开启动台，AppDelegate.applyLaunchpadKey
+  nonisolated static let launchpadF4 = "launchpadF4"
+  /// 系统登记在 F4 上的动作现在是被本 App 关着的（同 dockPreviewCmdTabTaken）。这台 Mac 自己的状态，不注册默认值
+  nonisolated static let launchpadF4Taken = "launchpadF4Taken"
   nonisolated static let launchpadColumnChoices = 5...10
   nonisolated static let launchpadRowChoices = 4...8
   /// 触控板手势（PinchFingers 的 rawValue：off / four / five，默认四指；系统的捏合还开着时我们认到也不打开，
@@ -656,6 +667,8 @@ enum Prefs {
   nonisolated static let smoothScrollHorizontal = "smoothScrollHorizontal"
   nonisolated static let smoothScrollOptionAction = "smoothScrollOptionAction"
   nonisolated static let smoothScrollControlAction = "smoothScrollControlAction"
+  /// 平滑滚动：按住 ⌘ 拨滚轮换成双指捏合、平滑缩放（2026-12-30，默认关 = 交给 App）
+  nonisolated static let smoothScrollCommandZooms = "smoothScrollCommandZooms"
   /// 平滑滚动：鼠标指针顶在屏幕某条边上时拨滚轮做什么（issue #71，2026-12-05）：四个键「smoothScrollEdgeLeft」…
   /// （FingerGesture.Edge.wheelEffectKey，EdgeEffect 的原始值，只认 off / brightness / volume），默认 off，下面 defaults 里一起注册。
   /// 跟着导出；留在本机不同步（SettingsSync.localKeys：跟着这台的屏幕和鼠标，右边常贴着滚动条）
@@ -909,6 +922,8 @@ enum Prefs {
   static let islandHidesInFullScreen = "islandHidesInFullScreen"
   static let islandMediaColor = "islandMediaColor"
   static let islandMusicFavorite = "islandMusicFavorite"
+  /// 正在播放的歌词在哪显示（Lyrics.Place 的 rawValue，2026-12-30；默认 off：歌名会发给 lrclib.net）
+  static let islandLyrics = "islandLyrics"
   /// 刘海岛上的「正在播放」（刘海岛扩展第 2 期，Shell/NowPlaying.swift）：默认关（2026-11-13 拍板：归刘海岛插件、一组开关）；
   /// 关着时不连正在播放服务、服务不起
   static let islandNowPlaying = "islandNowPlaying"
@@ -1007,6 +1022,7 @@ enum Prefs {
       launcherBrowserHistory: "",
       launcherFallbackAlways: false,
       launcherShowsFrequent: true,
+      launcherPathHidden: true,
       launcherRomanInput: false,
       launcherScripts: true,
       launcherShortcuts: true,
@@ -1025,6 +1041,7 @@ enum Prefs {
       launchpadKeepsGaps: false,
       launchpadSmoothPaging: false,
       launchpadWheelReversed: false,
+      launchpadF4: false,
       launchpadPinchGesture: PinchFingers.four.rawValue,
       launchpadPinchSense: PinchRecognizer.Sensitivity.standard.rawValue,
       launchpadCorner: LaunchpadCornerOption.off.rawValue,
@@ -1061,6 +1078,7 @@ enum Prefs {
       smoothScrollHorizontal: true,
       smoothScrollOptionAction: ScrollSmoothing.ModifierAction.raw.rawValue,
       smoothScrollControlAction: ScrollSmoothing.ModifierAction.raw.rawValue,
+      smoothScrollCommandZooms: false,
       appShortcutsHold: true,
       appShortcutsDelay: 1000,
       appShortcutsHoldKey: ModifierTaps.Key.command.rawValue,
@@ -1236,6 +1254,7 @@ enum Prefs {
       islandHidesInFullScreen: false,
       islandMediaColor: Island.MediaColor.artwork.rawValue,
       islandMusicFavorite: true,
+      islandLyrics: Lyrics.Place.off.rawValue,
       islandNowPlaying: false,
       islandTrackPeek: true,
       // 默认关（2026-11-14，用户：Alcove 是点了才展开；它的实录里指针停 2–5 秒都只是鼓起）。这一项没发布过
@@ -1313,9 +1332,9 @@ enum Prefs {
 
     var title: String {
       switch self {
-      case .left: String(localized: "停在菜单栏左半边")
-      case .right: String(localized: "停在菜单栏右半边")
-      case .whole: String(localized: "停在菜单栏任意处")
+      case .left: String(localized: "左半边")
+      case .right: String(localized: "右半边")
+      case .whole: String(localized: "任意处")
       case .off: String(localized: "不用悬停")
       }
     }

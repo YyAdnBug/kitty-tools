@@ -618,6 +618,7 @@ struct ShortcutsSheet: View {
           Entry("⌘S", text: "快速保存"),
           Entry("⇧⌘S", text: "另存为…"),
           Entry("⌘0", text: "原始大小（滚轮、捏合、拖边拖角缩放）"),
+          Entry(String(localized: "方向键"), text: "微调位置（按住 ⇧ 一下 10 点）"),
           Entry("⌘W", "Esc", text: "关闭（双击同样）"),
         ]),
       // 便签（PLAN §10「便签」）：快速记一条的键在 NoteCaptureModel.handleKeyEquivalent 和 SourceTextView（提交模式）。
@@ -749,6 +750,10 @@ struct ShortcutsSheet: View {
             String(localized: "拖动图标"),
             text: "换位置，别的图标会让开；拖到屏幕左右边上停一下翻页，拖过最后一页新开一页"),
           Entry(String(localized: "拖到图标正中"), text: "停一下再松手：建文件夹；拖到文件夹上就放进去"),
+          Entry(String(localized: "拖到屏幕底边"), text: "启动台收起、露出程序坞：把这个 App 放进程序坞"),
+          Entry(
+            String(localized: "右键图标"),
+            text: "在访达中显示、移到文件夹、从启动台隐藏、删除；文件夹能改名、解散"),
           Entry(
             String(localized: "按住图标约 1 秒"), "⌥",
             text: "抖动：App Store 装的 App 上有 ✕，点它删掉；Esc 或点空白处停（按住 ⌥ 的松开就停）"),

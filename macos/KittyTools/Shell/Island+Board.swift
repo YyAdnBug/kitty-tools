@@ -133,6 +133,7 @@ extension Island {
     }
     changedAt = .now
     deadline = .now
+    leaveGlance()
     showWindow()
     // 决定画哪一种内容的那几样和 content 在同一个事务里清（见 apply 的说明）
     withAnimation(isOpen ? Self.resize : Self.grow) {

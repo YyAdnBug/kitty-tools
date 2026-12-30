@@ -1732,6 +1732,37 @@ struct MenuBarSectionsTests {
     #expect(S.strayed(was: .hidden, now: .hidden) == nil)
     #expect(S.strayed(was: nil, now: .alwaysHidden) == nil)
     #expect(S.strayed(was: .shown, now: nil) == nil)
+    // 新出现的：往哪边都挪到定好的那段
+    #expect(S.strayed(was: .shown, now: .alwaysHidden, isNew: true) == .shown)
+    #expect(S.strayed(was: .hidden, now: .shown, isNew: true) == .hidden)
+    #expect(S.strayed(was: .hidden, now: .hidden, isNew: true) == nil)
+    #expect(S.strayed(was: .shown, now: nil, isNew: true) == nil)
+    #expect(S.strayed(was: nil, now: .hidden, isNew: true) == nil)
+  }
+
+  /// 15–26「新出现的图标」：常显、收起照选的；问我没答之前收着，系统摆在右边的不动
+  @Test func onlyLeftmostUnknownIconsAreNew() {
+    func icon(_ id: CGWindowID, _ x: CGFloat) -> MenuBarSections.StatusWindow {
+      .init(id: id, pid: 1, frame: CGRect(x: x, y: 0, width: 30, height: 24))
+    }
+    let item = icon(9, -500)
+    // 排在最左：新的
+    #expect(MenuBarSections.isNew(item, in: [item, icon(1, -470), icon(2, 900)], old: [1, 2, 9]))
+    // 左边还有早就在的：系统记得它的位置，用户以前摆过
+    #expect(!MenuBarSections.isNew(item, in: [icon(1, -530), item, icon(2, 900)], old: [1, 2]))
+    // 左边那个也是刚出现的：两个一起新装，都算新的
+    #expect(MenuBarSections.isNew(item, in: [icon(3, -530), item, icon(2, 900)], old: [2]))
+  }
+
+  @Test func newIconsHome() {
+    typealias S = MenuBarSections
+    for now in S.Section.allCases {
+      #expect(S.home(rule: .shown, now: now) == .shown)
+      #expect(S.home(rule: .hidden, now: now) == .hidden)
+    }
+    #expect(S.home(rule: .ask, now: .shown) == .shown)
+    #expect(S.home(rule: .ask, now: .hidden) == .hidden)
+    #expect(S.home(rule: .ask, now: .alwaysHidden) == .hidden)
   }
 
   /// 15–26 记着的段：没记过的记下来，用户拖过才改；跑了位、还落在那儿的不算用户放的，他自己又挪到别处的照新的

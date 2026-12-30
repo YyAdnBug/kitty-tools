@@ -38,6 +38,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - espanso #2829、#1496、#2784：⌥⌫、⌘ 组合之后误认 → 这些键清空缓冲（`KeyBuffer.swift` 的 `classify`）。
 - EcoPaste #1420、PR #1494：自己写回的图片又记一条 → 自家写入按 changeCount 跳过（`Paster.ownChangeCount`）。
 - Clipy #703：纯文本粘贴到 Word 变成图片 → 文字条目不带图片类型（`ClipboardStore.pasteboardItems`）。
+- Clipy #258、espanso #628（Dvorak 上 ⌘V 没粘进去）→ 合成的键按当前布局找，`Paster.pasteToFrontmost`、`HotKey.keyCode(typing:command:)`
 
 ## `translate`
 
@@ -71,13 +72,21 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 | Easydict PR #1395：阿拉伯文加了字距变形 | 译文没有加字距 |
 | Bob #191、Easydict #61：PDF 换行 | `OCR.swift`（开关） |
 | nextai-translator #1833、#1841、#1937、Easydict #1363：没有自填参数的地方，换个模型就关不掉思考 / 报温度不支持 | `ExtraBody.swift` 用户写什么发什么，撞了听用户的 |
-| STranslate #675、#434、Easydict #969：增量翻译里识字空了 / 没取到就把前面的清掉、整篇重发 | `TranslateCoordinator.keepsSource`、`TranslateAppend.swift` |
+| STranslate #675、#434、Easydict #969：增量翻译里识字空了 / 没取到就把前面的清掉、白发一遍 | `TranslateCoordinator.keepsSource`、`TranslateAppend.swift` |
 | 新建的 NSTextView 系统默认开着改拼写、文本替换、联想、弯引号（2026-12-29 实测），写代码的框里会改掉字段名 | `SourceTextView.isMonospaced` 时全关 |
 | 自填的 JSON 解开再编：0.3 变成 0.29999999999999999、重复的键悄悄丢一个、末尾逗号被放过 | `ExtraBody.swift` 自己查、原文拼进请求体 |
 
 **2026-12-25 修的**
 
 - Easydict #1446：大模型被审核拦下、出错停下时半截当翻完了 → `AIService.ending` 只认点名的结束原因，不认识的照常当翻完（网关会发非标准值）
+
+**2026-12-30 划词和替换（对照 Seven、SelectedTextKit、VS Code）**
+
+- 发 ⌘C 之前看菜单里「拷贝」灰没灰（SelectedTextKit、Seven 都这么做）：AppKit 只在开菜单、按快捷键时重算，读到的是上一次的，会把有选中的当成没选中 → 只在发过 ⌘C 之后读，`MenuShortcuts.copyIsDisabled`
+- VS Code 没选中时 ⌘C 拷整行，访达里拷来的是文件名（Easydict #734、PR #1487）→ `SelectionReader.isNotSelection`；JetBrains 系也拷整行、不留说明，认不出来
+- 等译文的几秒里选区换了，译文粘进别处；只读的地方粘不进去还报「已替换」→ `AppDelegate.pasteBack` 粘之前、粘完各核一次
+- 前台 App 不一定是选字的那个：飞书的 helper 会抢前台（Easydict #1288），别的软件的悬浮面板也不换前台 → 核对选区问键盘所在的地方（系统级的焦点元素），不按前台 pid 问
+- 翻译服务刚重启的约 0.3 秒，下载好的语言也报没下载（Seven 26.3 实测）→ `AppleTranslation.settled` 连着 6 次才信
 
 ## `screenshot`
 
@@ -104,6 +113,8 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - macshot #204 #228 #261（指针进画面）：`ScreenCapture.swift`、`ScrollCapture.swift`。
 - Snapzy #371 #374（长截图第一帧和后面的对不上）：首帧和后续同一份配置。
 - Snapzy #533 #538 #609 #820（长截图接缝错）：逐段复核，对不上不接，`Screenshot/ScrollStitcher.swift`。
+- 自己踩的（2026-12-30）：`sourceRect` 有一边不在整点上，系统把整块画面重新缩放，长截图帧帧对不上、录屏发虚 → 取整到整点，
+  `RegionSelector.captureRect`。查「对不上」先比选区和帧，再看拼接。macshot #536 同一个原因（那边只碰到录屏发虚），1x 屏上半点起点也量到了。
 
 **标注**
 
@@ -147,6 +158,29 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 拖滑杆一卡一卡（Snapzy #335）→ 拖着不写偏好、不重排托盘，松手才记
 - macshot #438（悬停框得太碎，要一层层滚到想要的那块）：先停在整颗按钮、整行、整段字，`Screenshot/ElementFinder.swift` 的 `home`。
 - macshot PR #360（藏着的元素抢在看得见的前面）：读到 `AXHidden` 的不要；没在滚的悬浮式滚动条就是藏着、照样报框，`Screenshot/ElementFinder.swift` 的 `read`。
+
+**2026-12-30 截图里的字（对照 crismakes/Seven）**
+
+- Seven 提交 5ccc31b：完全不透明的冻结画面盖满屏幕，浏览器被系统当成看不见、不交出网页元素 → 认网页元素时 `SelectionOverlay` 用 0.999
+- 识字取不到某几个字的框时打码静悄悄漏掉 → 盖整行，`OCR.redactionBoxes`
+- 密钥折成几行只盖住第一行、识字认错一个字就对不上准确长度 → `Redaction.matches`
+- Vision 认不出单独一个「}」、行末的「{」常认成 f 或 1；实况文本把几行代码接成一行 → `OCR.codeText` 靠行框，缺的那行空着
+
+**2026-12-30 截图翻译盖回原图（对照 crismakes/Seven、Easydict、nextai-translator）**
+
+- 打码只是浮在图上的标注，就地翻译识的是没打码的原图；弱的马赛克、模糊底下的字也还认得出来（flameshot #121、#3289）→ 识字前涂成底色，`ScreenshotOverlay.masked`
+- 停掉的翻译还在往下出字、晚到的半截盖掉新的（nextai-translator PR #2020）→ `OverlayPreview.finish`、`SelectionView.translateRun`
+- 没翻全的结果进了历史，回头看像漏翻（nextai-translator PR #2041）→ 只记翻成了的那几段原文
+- 只能去设置里换目标语言（macshot #290、PR #320）→ 截图页里就能换，`SelectionView.showLanguages`
+- 代码送去翻，关键字成了中文、标点成了全角；Easydict #135 要的是只翻注释 → `ScreenshotOverlay.markSourceCode`（注释照翻）
+- 小字认错但可信度全是 1.0，不能拿可信度判断要不要再认；放大到 3200 像素以上反而更差 → `OCR.readsBetterEnlarged` 看估出来的字号和图多大
+
+**2026-12-30 截图和录制的操作细节**
+
+- 另存为点了取消，遮罩已经收了，图就没了（没开历史时找不回来）→ 岛上给「拷贝」「继续标注」，`saveAsCancelled`
+- 放大镜固定在光标右下，往左上拖时正好盖住选区 → `SelectionView.magnifierSide`
+- 滚轮改粗细一格一步撤销，要按好几下 ⌘Z → 连着拨的合成一步，`wheelRestyle`
+- 录屏和截图共用「上次区域」，录一次就把截图的盖掉 → `Prefs.recordingLastRegion`
 
 ## `recording`
 
@@ -330,6 +364,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 「WeChat」对上别的同名前缀 App（hammerspoon #3447）→ 同上
 - 呼出时切英文输入（SuperCmd #662）→ 已有，设置 › 启动器「呼出时切到英文输入法」，`Shell/CommandTextField.swift`
 - 时区换算（SuperCmd #632）→ `TimeQuery.swift`；推出全部磁盘（#624）→ `ejectall`；最近的文件（#299）→ 单打「open」
+- 列主文件夹时隐藏的一百多项把桌面、下载淹掉（ueli #1214）→ 面包屑行尾的眼睛 / ⇧⌘. 一下收起，记住，`LauncherModel.togglePathHidden`
 - 收藏里的文件看一眼会不会弹授权框 → 不会：只看在不在（stat）不触发，归档 PLAN-batches-2026-10:48 实测过
 
 **删 App**
@@ -370,6 +405,12 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 封面太大（Atoll #866）→ 缩到 256 的 JPEG
 - 没封面时空着（boring.notch #1404）→ 用 App 图标
 - 播放器把歌词逐句写进歌名，一句当一首新歌（lyrimuse #17）→ `NowPlaying.track(after:…)`；时长要和认出这一首时的比，网页播放器换歌分几步报，和上一份比会漏
+- 歌词没打开也照样去查（Atoll #694）→ `Lyrics.query` 前先看 `lyricsPlace`
+- 歌词配错歌：没标签的曲目、别的版本（Atoll #765 / #809）→ `Lyrics.query` / `Lyrics.pick`：要有艺人，歌名对得上、时长差 3 秒以内
+- 换了歌，晚到的歌词盖到新歌上（Atoll #572 / #755，boring.notch #1459）→ `LyricsLoader` 换歌先清空、取消上一次
+- LRC 的小数是一位时当成百分秒（boring.notch #1771）→ `Lyrics.parse` 按小数读
+- 歌词的空行让刘海下面那一条收起又弹出来（Atoll #828）→ `Lyrics.parse` 去掉 5 秒以内的空行
+- 歌词挡住刘海下面的浏览器标签 → `Island.makeWay`：指针碰到就让开
 - 服务连着崩就再也不连（cyclop #127）→ 还没修：一分钟 3 次后要关掉再打开，可以在醒来时再试一次
 
 **岛的位置和窗口**
@@ -498,9 +539,10 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 高分辨率滚轮（Mos、MMF #226 一类）：按发送设备认，`ScrollTap.swift` `device(sender:)`。
 - 触控板和妙控鼠标分不清（MMF #12、linearmouse #79）：同上。
 - 横滚变成网页前进后退（MMF #372）：帧不带手势阶段。
-- 去不掉加速（MMF #1512 #533，呼声最高）：`Prefs.smoothScrollAccelerates`。
-- ⌘ / ⌃ 滚轮缩放（MMF #235 #397、linearmouse #684）：⌘ 交给 App，⌃ 默认原样。
-- 按住 ⌘Tab 时滚不动切换器（Mos #1033）：按着 ⌘ 一律放过。
+- 去不掉加速（MMF #1512 #533，呼声最高）：`Prefs.smoothScrollAccelerates`，连着快拨越滚越远（`Flicks`）也归它关。
+- ⌘ / ⌃ 滚轮缩放（MMF #235 #397、linearmouse #684）：⌘ 默认交给 App，⌃ 默认原样；⌘ 能选平滑缩放（双指捏合，`zoomStep`）。
+- 换成捏合缩放会踩的：Firefox 按着修饰键不认捏合（MMF #235 #1525）→ 原样给它；Chromium 系开头一段不理 → 先补一截（`Pinch.primed`）；松了键还在缩（MMF #270、linearmouse #999）→ 松开后滑完就结束；往会话层补发 flagsChanged 让 Illustrator 卡死（linearmouse #970）→ 只清捏合事件自己的修饰键；方向跟着反向变（linearmouse #1023）→ 往前拨一律放大；缩放完马上滚、滚动卡住（MMF #1335）→ 先发结束再滚；Fusion 360、Adobe PDF 不认（MMF #868、linearmouse #1459）→ 没修，加进停用名单。
+- 按住 ⌘Tab 时滚不动切换器（Mos #1033）：默认按着 ⌘ 一律放过；选了平滑缩放时，按下 ⌘ 之后又按过键的放过（`keyPressedSinceModifier`）。
 - 上下滑到一半改拨左右、按下 ⇧，画面斜着走（Mos PR #1112）：只拨了一个轴就把另一个轴剩下的扔掉（`ScrollSmoothing.swift` `Motion.add`）。
 - 一格拆成几十帧，读整数行数的程序滚几十行：行数攒够 10 个像素才写一行（`Motion.step` 的 `lines`）。每个事件至少算一行的程序不看它：下拉菜单开着时不平滑（`SmoothScroll.menuBegan`），iTerm2 的帧定点也写整行（`wantsWholeLines`）；Java 的界面还没修。
 - 帧是原滚轮的拷贝，没公开的 175–178 留着整整一格：每帧换成这一帧的像素（`ScrollTap.swift` `frame`；LinearMouse、Mos 发帧时也重写它们）。
@@ -565,6 +607,18 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 
 2026-12-24 单独对过一遍，结论和坑在 PLAN §10「菜单栏收纳」，这里不重抄。
 
+**2026-12-30 新图标放哪段（15–26）对过的**
+
+- 旧图标被认错主人、当成新的挪出去，顺序还存坏了（Thaw #2047）：按进程问辅助功能，记过位置的、这次运行里见过的都不算新（`MenuBarTidy.newcomers`、`seenApps`）
+- 设了新图标放哪却没生效（Thaw #1069、#1370）：先记下归哪段再挪，挪不成的下次打开再挪（`welcome` → `returnStrays`）
+- 「没记过」不等于「新的」：升级后才第一次打开、早就收着的也没记过 → 排在最左的才算（`MenuBarSections.isNew`）
+- 登录时一堆一起起来的都被当成新的（Thaw #1531 一类）：刚启动半分钟、刚登录两分钟里不算
+
+**2026-12-30 收起 / 展开的判断拆成 `MenuBarFlow` 时对过的**
+
+- 上一次露出来排的倒计时没停，把后来露的提前收走（Thaw #1571、#1591）：只有一个倒计时，换一步就重排或停掉（`MenuBarFlow.move`、`MenuBarTidy.startTimer`）
+- 露过以后再也收不回去（Thaw #1916 / PR #1924、Ice #653）：Kitty 临时露的一律记着回到哪一步，`MenuBarFlowTests` 把先后走全了查
+
 ## `launchpad`
 
 还没修的：排查报告 `misc.md`、`scripts.md` 的 A、B 节。已经挡住的：
@@ -587,6 +641,10 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - #87 #246 新装的不出现：`Launchpad.swift` 目录签名 + 5 分钟重扫
 - #188 第一次打开慢：`LaunchpadCatalog.swift` 提前画图标
 - #271 #268 一个子目录读不了、整次扫描中断：`AppCatalog.swift` 起逐目录 `try?`
+- #130 搜到了却不知道它在哪一页：右键「显示它在哪儿」（`LaunchpadMenu.swift`）
+- #133 #183 拖不进程序坞、PR #291 改程序坞的 plist 再 killall（会把程序坞整个重启）：`LaunchpadDockDrop.swift` 换成系统拖拽，只给 `.link`、拖完才拆窗口
+- #157 F4 录不进来、绑了键码 118 没反应（Apple 键盘的 F4 是媒体键 177 / 131）：`AppDelegate.applyLaunchpadKey`；关过的系统动作退出时要还
+- macos-launchy #13「移到第 N 页」的菜单页数一多没法用：不做
 - #54 #122 #284 检查更新被 GitHub 限流：`Updater.swift` 先读静态清单 说清是限流
 
 ## `finder`

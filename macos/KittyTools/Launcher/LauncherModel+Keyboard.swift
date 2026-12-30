@@ -188,6 +188,10 @@ extension LauncherModel {
     case .command: handled = handleCommandKey(event)
     case [.command, .option] where key == kVK_UpArrow || key == kVK_DownArrow:
       handled = moveFavorite(by: key == kVK_UpArrow ? -1 : 1)
+    // 路径模式：隐藏的项列不列（同访达的键）
+    case [.command, .shift] where key == kVK_ANSI_Period && pathRequest != nil:
+      if offersPathHidden { togglePathHidden() } else { NSSound.beep() }
+      handled = true
     // 勾着时对着勾的：不看搜索框的选区（回到原来的搜索时框里的字是全选的，拍板 1A）
     case [.command, .shift] where key == kVK_ANSI_C && !checked.isEmpty:
       copyCheckedFiles()

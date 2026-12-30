@@ -56,15 +56,18 @@ enum TidyThumb {
   }
 }
 
-/// 新出现的图标：常显 = 小箭头右边多一个；收起 = 缩在小箭头左边（淡、虚线圈）；问我 = 常显 + 刘海岛上问一句
+/// 新出现的图标：常显 = 小箭头右边多一个；收起 = 缩在小箭头左边（淡、虚线圈）；问我 = 刘海岛上问一句，没答之前常显（15–26 先收着）
 struct MenuBarNewAppsThumbnail: View {
   let choice: MenuBarSections.NewApps
+  var legacy = false
+
+  private var isHidden: Bool { choice == .hidden || choice == .ask && legacy }
 
   var body: some View {
     ThumbnailDesk {
       ThumbnailBlock().frame(width: 30, height: 18).offset(x: 8, y: 22)
       TidyBand {
-        if choice == .hidden {
+        if isHidden {
           TidyThumb.star.opacity(0.35)
             .background(
               Circle().strokeBorder(
@@ -73,7 +76,7 @@ struct MenuBarNewAppsThumbnail: View {
               .frame(width: 10, height: 10))
         }
         TidyThumb.chevron
-        if choice != .hidden { TidyThumb.star }
+        if !isHidden { TidyThumb.star }
         TidyThumb.icon()
         TidyThumb.icon()
         TidyThumb.clock
@@ -176,6 +179,34 @@ struct MenuBarSpacingThumbnail: View {
       TidyBand(spacing: spacing) {
         ForEach(0..<6, id: \.self) { _ in TidyThumb.icon() }
         TidyThumb.clock
+      }
+    }
+  }
+}
+
+/// 点小箭头：有刘海时用面板（放大的菜单栏中间一块刘海）/ 一律打开面板 / 在菜单栏上露出来（小箭头右边多出几个）
+struct MenuBarClickThumbnail: View {
+  let click: MenuBarSections.Click
+
+  var body: some View {
+    ThumbnailDesk {
+      TidyBand {
+        if click == .bar { ForEach(0..<3, id: \.self) { _ in TidyThumb.star } }
+        TidyThumb.chevron
+        TidyThumb.icon()
+        TidyThumb.clock
+      }
+      if click == .auto {
+        UnevenRoundedRectangle(
+          bottomLeadingRadius: 2.5, bottomTrailingRadius: 2.5, style: .continuous
+        )
+        .fill(.black).frame(width: 18, height: 11).offset(x: 14, y: 0)
+      }
+      if click != .bar {
+        HStack(spacing: 3) { ForEach(0..<3, id: \.self) { _ in TidyThumb.star } }
+          .padding(4)
+          .background(ThumbnailBlock(radius: 2.5))
+          .offset(x: 28, y: TidyThumb.band + 3)
       }
     }
   }

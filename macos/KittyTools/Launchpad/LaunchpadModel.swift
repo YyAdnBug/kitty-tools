@@ -134,6 +134,14 @@ final class LaunchpadModel {
   }
   /// 删 App（确认之后；总控做废纸篓和布局）
   var onDeleteApp: (LaunchpadProjectApp) -> Void = { _ in }
+  /// 右键菜单（LaunchpadMenu）交给总控的三样：在访达中显示、隐藏（true）/ 放回来（false）、解散了一个文件夹（连同解散之前的布局）
+  @ObservationIgnored var onReveal: (LaunchpadProjectApp) -> Void = { _ in }
+  @ObservationIgnored var onHide: (LaunchpadProjectApp, Bool) -> Void = { _, _ in }
+  @ObservationIgnored var onDissolve: (LaunchpadFolder, LaunchpadLayout) -> Void = { _, _ in }
+  /// 旁白在某个图标上「显示菜单」：弹在这一点（面板接；鼠标的右键不走这里，LaunchpadPanel.sendEvent）
+  @ObservationIgnored var onShowMenu: (LaunchpadMenuTarget, CGPoint) -> Void = { _, _ in }
+  /// 从菜单「改名」打开的文件夹：名字直接进编辑（FolderOverlay 出来时读一次、清掉）
+  @ObservationIgnored var renamesOpenedFolder = false
   /// 搜索框要拿 / 放焦点（G9：开文件夹、进抖动时放掉，关掉 / 退出时还回去；面板接）
   var onSearchFocus: (Bool) -> Void = { _ in }
   /// 手上的事停下来了（松手、清空搜索）：总控把这期间压着没换的布局 / 目录接上（G14 / G26）
@@ -1185,10 +1193,7 @@ final class LaunchpadModel {
     let tile = ghostTile(drag)
     // 手里那个是前面某一页的最后一个图标：拿走以后那一页就没了，后面的页号都少一个，看着的还得是现在这一页
     // （原来页号不变，屏上跳到再后面的一页、刚放下的不见了；2026-12-28 评审）
-    let sourceGoes =
-      layout.locate(drag.tileID).map { source in
-        source.page < page && layout.pages[source.page].filter { !$0.isGap }.count == 1
-      } ?? false
+    let sourceGoes = pageGoes(without: drag.tileID)
     let shownPage = page
     if let folderID = openFolderID {
       let inside = folderPanelRect.insetBy(dx: -Self.folderHandoff, dy: -Self.folderHandoff)
@@ -1284,6 +1289,16 @@ final class LaunchpadModel {
       land(ghostTile(drag), from: ghostCenter(drag), to: stillThere ? origin : nil, duration: 0.3)
     }
     withAnimation(Style.Motion.glide.animation()) { drag = nil }
+  }
+
+  /// 拖到了程序坞、系统接过去拖（LaunchpadDockDrop）：布局还是拖之前的，跟手的那一份当场没了（不滑回原位，启动台正在收起）。
+  /// 松手收不到了，压着没换的布局 / 目录在这里接上；gestureCancelled 留着，晚到的「挪」不再当成新的按下
+  func handOffDrag() {
+    cancelDrag()
+    landingID += 1
+    landing = nil
+    replaceHeldLayout()
+    onSettled()
   }
 
   /// 跟手那一份现在的中心（屏上）
@@ -1411,12 +1426,14 @@ final class LaunchpadModel {
 
   /// 换一份布局（设置里恢复默认、撤销导入、删 App 之后）：当前页收回第一页，选中清掉
   func replace(layout: LaunchpadLayout) {
+    let wasOpen = openFolderID != nil
     self.layout = layout
     clampPage()
     selected = nil
     openFolderID = nil
     drag = nil
     deleteCandidate = nil
+    if wasOpen, !jiggling { setSearchFocus(true) }  // 文件夹里右键隐藏、删除时它跟着关了：同 closeFolder（G9）
   }
 
   /// 总控送来的布局（导入、恢复默认、撤销、改行列数；总控已经存过盘）：正在拖就压到松手再换（G26：中途换会把手里那一格
@@ -1442,6 +1459,22 @@ final class LaunchpadModel {
     clampPage()
     selected = nil
     onLayoutChange(layout)
+  }
+
+  /// 拿走顶层这一格以后，正看着的这一页前面是不是少了一页（它是那一页的最后一个）
+  func pageGoes(without tileID: String) -> Bool {
+    layout.locate(tileID).map { source in
+      source.page < page && layout.pages[source.page].filter { !$0.isGap }.count == 1
+    } ?? false
+  }
+
+  /// 右键菜单改了布局：别的图标滑过去让位；开着的文件夹没了（只剩一个就地解散）就关上，少了一页就夹回去
+  func commitFromMenu(_ layout: LaunchpadLayout, sourcePageGoes: Bool = false) {
+    withAnimation(Style.reduceMotion ? nil : LaunchpadView.reflow) {
+      commit(layout, sourcePageGoes: sourcePageGoes)
+      folderPage = min(folderPage, folderPageCount - 1)
+    }
+    if openFolderID != nil, openFolder == nil { closeFolder() }
   }
 
   // MARK: 翻页手势

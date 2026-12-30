@@ -47,6 +47,8 @@ struct LauncherPanelView: View {
   static let rowHeight: CGFloat = 40
   static let calcHeight: CGFloat = 64
   static let groupHeight: CGFloat = 28
+  /// 路径模式的分隔线（没有标题的分组）
+  static let dividerHeight: CGFloat = 9
   static let barHeight: CGFloat = 36
   /// 列表四周内缩（面板圆角 16 − 6 = 高亮的圆角 10，同心）
   static let inset: CGFloat = 6
@@ -172,9 +174,13 @@ struct LauncherPanelView: View {
     item.kind == .calculation ? calcHeight : rowHeight
   }
 
+  static func height(of group: LauncherModel.Group) -> CGFloat {
+    group.title == nil ? dividerHeight : groupHeight
+  }
+
   /// 第 row 行的顶在列表里的位置：它和它前面的分组标题 + 前面各行的高
   static func offset(ofRow row: Int, in model: LauncherModel) -> CGFloat {
-    CGFloat(model.groups.filter { $0.row <= row }.count) * groupHeight
+    model.groups.filter { $0.row <= row }.map(height(of:)).reduce(0, +)
       + model.results.prefix(row).map(rowHeight).reduce(0, +)
   }
 
@@ -182,9 +188,9 @@ struct LauncherPanelView: View {
   /// ⌘1 对的就是它（第五轮体检 U9）
   static func firstVisibleRow(top: CGFloat, in model: LauncherModel) -> Int {
     var y = inset
-    let headers = Set(model.groups.map(\.row))
+    let groups = model.groups
     for (row, item) in model.results.enumerated() {
-      if headers.contains(row) { y += groupHeight }
+      y += groups.first { $0.row == row }.map(height(of:)) ?? 0
       let height = rowHeight(item)
       if y + height / 2 > top { return row }
       y += height
@@ -196,7 +202,7 @@ struct LauncherPanelView: View {
   static func span(ofRow row: Int, in model: LauncherModel) -> ClosedRange<CGFloat>? {
     guard model.results.indices.contains(row) else { return nil }
     let top = inset + offset(ofRow: row, in: model)
-    let header = model.groups.contains { $0.row == row } ? groupHeight : 0
+    let header = model.groups.first { $0.row == row }.map(height(of:)) ?? 0
     return top - header...top + rowHeight(model.results[row])
   }
 
@@ -218,7 +224,7 @@ struct LauncherPanelView: View {
   /// 面板里除了行以外的高度：搜索栏、发丝线、错误、列表上下内缩、分组标题、底栏
   private static func listChrome(for model: LauncherModel) -> CGFloat {
     searchHeight + 0.5 + barHeight + (model.error != nil ? 28 : 0) + inset * 2
-      + CGFloat(model.groups.count) * groupHeight
+      + model.groups.map(height(of:)).reduce(0, +)
   }
 
   static func height(for model: LauncherModel, rows limit: Double = 0, update: Bool = false)
@@ -240,7 +246,7 @@ struct LauncherPanelView: View {
       let full = Int(limit > 0 ? limit : visibleRows)
       var rows = heights.prefix(full).reduce(0, +)
       if heights.count > full { rows += heights[full] / 2 }
-      height += inset * 2 + CGFloat(model.groups.count) * groupHeight + rows
+      height += inset * 2 + model.groups.map(height(of:)).reduce(0, +) + rows
     }
     // 菜单画在面板里、锚在底栏上方 4 pt，离搜索栏至少 8 pt；按没过滤的动作算，边打字过滤面板不跳。
     // 菜单高 = 行和分节线（最多 8.5 行高）+ 上下内缩各 5
@@ -285,7 +291,7 @@ struct LauncherPanelView: View {
               ? nil
               : !model.isCheckable(item)
                 ? .blank : checked.contains(item.id) ? .checked : .unchecked,
-            hoverReset: hoverReset
+            hoverReset: hoverReset, go: model.goToPath, toggleHidden: model.togglePathHidden
           )
           .frame(height: rowHeight(item))
           .contentShape(.rect)
@@ -358,17 +364,21 @@ struct LauncherPanelView: View {
 
   /// 分组标题：高度必须正好是 groupHeight（高亮和面板高度都按它算）。缩进 10 = 行内边距（和行图标同一条左边线），
   /// 贴底留 2；翻译历史的分组标题同样的摆法（HistoryView.header）
-  private func groupHeader(_ group: LauncherModel.Group) -> some View {
-    Text(group.title)
-      .font(.system(size: 11, weight: .semibold))
-      .foregroundStyle(Style.metaText)
-      .padding(.leading, 10)
-      .padding(.bottom, 2)
-      .frame(
-        maxWidth: .infinity, minHeight: Self.groupHeight, maxHeight: Self.groupHeight,
-        alignment: .bottomLeading
-      )
-      .accessibilityAddTraits(.isHeader)
+  @ViewBuilder private func groupHeader(_ group: LauncherModel.Group) -> some View {
+    if let title = group.title {
+      Text(title)
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(Style.metaText)
+        .padding(.leading, 10)
+        .padding(.bottom, 2)
+        .frame(
+          maxWidth: .infinity, minHeight: Self.groupHeight, maxHeight: Self.groupHeight,
+          alignment: .bottomLeading
+        )
+        .accessibilityAddTraits(.isHeader)
+    } else {
+      Hairline().padding(.horizontal, 10).frame(height: Self.dividerHeight)
+    }
   }
 
   /// VoiceOver 的动作（体检 B37）：按一下行只是选中，这里给直接执行的；和 ⌘K 调的是同一批方法
@@ -846,6 +856,9 @@ private struct LauncherRow: View {
   var check: CheckMark? = nil
   /// 变了就去掉悬停底：拖着的时候追踪区不发「移出」，放成了面板直接收走，不清的话再呼出时底色还画在那一行（列表留着，拍板 1A）
   let hoverReset: Int
+  /// 路径模式：点面包屑的一截、文件夹行尾的箭头（搜索框换成它）；点那只眼睛
+  var go: (String) -> Void = { _ in }
+  var toggleHidden: () -> Void = {}
 
   enum CheckMark {
     case unchecked, checked
@@ -866,7 +879,8 @@ private struct LauncherRow: View {
           .opacity(check == .blank ? 0 : 1)
           .accessibilityHidden(true)
       }
-      icon
+      // 隐藏的项淡一点（同访达）
+      icon.opacity(isHidden ? 0.5 : 1)
       if item.kind == .calculation {
         if let alternate {
           Text(alternate).font(.system(size: 13)).lineLimit(1)
@@ -889,10 +903,16 @@ private struct LauncherRow: View {
           .lineLimit(1)
           .minimumScaleFactor(0.5)
           .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: item.title)
+      } else if case .current = item.pathRole {
+        PathCrumbs(crumbs: PathBrowser.crumbs(of: item.target), title: item.title, go: go)
+        if let alternate {
+          Text(alternate).font(.system(size: 13)).lineLimit(1)
+        }
       } else {
         // port 的标题是端口号、ip 的是地址：等宽数字，后面的副标题才成一列
         (item.isPort || item.kind == .ip ? Text(item.title).monospacedDigit() : Text(item.title))
           .font(.system(size: 14, weight: .medium))
+          .foregroundStyle(isHidden ? .secondary : .primary)
           .lineLimit(1)
           .layoutPriority(1)
         if let subtitle = alternate ?? (item.subtitle.isEmpty ? nil : item.subtitle) {
@@ -974,10 +994,42 @@ private struct LauncherRow: View {
     }
   }
 
+  private var isHidden: Bool { item.pathRole == .entry(hidden: true) }
+
+  /// 右侧平时是什么：类型；路径模式里是能点的——面包屑那一行是隐藏项的眼睛，文件夹是进去的箭头，文件空着（图标已经说了）
+  @ViewBuilder private var typeLabel: some View {
+    switch item.pathRole {
+    case .current(let showsHidden):
+      if let showsHidden {
+        PathButton(
+          name: showsHidden
+            ? String(localized: "不列隐藏的项目（⇧⌘.）") : String(localized: "列出隐藏的项目（⇧⌘.）"),
+          action: toggleHidden
+        ) {
+          Image(systemName: showsHidden ? "eye" : "eye.slash")
+            .font(.system(size: 13))
+            .contentTransition(.symbolEffect(.replace))
+            .frame(width: 28)
+        }
+        .padding(.trailing, -6)
+      }
+    case .entry:
+      if item.contentType == .folder, let inside = item.completion {
+        PathButton(name: String(localized: "进入（Tab）"), action: { go(inside) }) {
+          Image(systemName: "chevron.right")
+            .font(.system(size: 11, weight: .semibold))
+            .frame(width: 28)
+        }
+        .padding(.trailing, -6)
+      }
+    case nil: Text(item.kindTitle)
+    }
+  }
+
   /// 右侧：类型标签；按住 ⌘ 时依次换成 ⌘1–9 键帽（每行错开 15 ms）
   private var kind: some View {
     ZStack(alignment: .trailing) {
-      Text(item.kindTitle)
+      typeLabel
         .font(.system(size: 12))
         .foregroundStyle(Style.metaText)
         .opacity(showsShortcut ? 0 : 1)
@@ -989,6 +1041,76 @@ private struct LauncherRow: View {
       reduceMotion
         ? Style.Curve.fadeIn : Style.Curve.fadeIn.delay(Double(max(number, 0)) * 0.015),
       value: showsShortcut)
+  }
+}
+
+/// 路径模式第一行的面包屑：点哪一截就去哪一级，最后一截（粗体）是现在这个文件夹。放不下时从前面省，「…」去省掉的最后一级
+private struct PathCrumbs: View {
+  let crumbs: [PathBrowser.Crumb]
+  /// 最后一截写的名字（根目录是磁盘名）
+  let title: String
+  let go: (String) -> Void
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      ForEach(crumbs.indices, id: \.self) { start in
+        HStack(spacing: 0) {
+          if start > 0 { crumb(crumbs[start - 1]) { Text(verbatim: "…") } }
+          ForEach(crumbs[start..<(crumbs.count - 1)], id: \.query) { item in
+            crumb(item) {
+              if item.query == "/" { Image(systemName: "internaldrive") } else { Text(item.name) }
+            }
+          }
+          Text(title)
+            .font(.system(size: 14, weight: .semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 5)
+            .accessibilityValue("当前文件夹")
+        }
+      }
+    }
+    // 每一截的悬停底左右各多 5：字还是和下面各行的标题对齐
+    .padding(.leading, -5)
+  }
+
+  private func crumb(_ item: PathBrowser.Crumb, @ViewBuilder label: () -> some View) -> some View {
+    HStack(spacing: 0) {
+      PathButton(name: item.query, action: { go(item.query) }) {
+        label().font(.system(size: 13)).lineLimit(1).fixedSize().padding(.horizontal, 5)
+      }
+      Image(systemName: "chevron.right")
+        .font(.system(size: 9, weight: .semibold))
+        .foregroundStyle(.tertiary)
+        .accessibilityHidden(true)
+    }
+  }
+}
+
+/// 路径模式行里能点的小块（面包屑的一截、进文件夹的箭头、隐藏项的眼睛）：平时淡，悬停铺底、变深
+private struct PathButton<Label: View>: View {
+  /// 悬停提示和读屏的名字
+  let name: String
+  let action: () -> Void
+  @ViewBuilder let label: Label
+  @State private var hovered = false
+
+  var body: some View {
+    Button(action: action) {
+      label
+        .foregroundStyle(hovered ? .primary : .secondary)
+        .frame(minHeight: 24)
+        .background(
+          hovered ? Style.hoverFill : .clear,
+          in: .rect(cornerRadius: Style.Radius.control, style: .continuous)
+        )
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .background {
+      HoverTracker { inside in withAnimation(Style.Curve.hover) { hovered = inside } }
+    }
+    .help(name)
+    .accessibilityLabel(name)
   }
 }
 

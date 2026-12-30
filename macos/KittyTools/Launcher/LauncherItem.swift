@@ -68,6 +68,13 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
   /// 文件搜索的结果：Spotlight 给的类型。图标、右侧种类按它取，不碰文件本身（桌面 / 文稿 / 下载里的文件
   /// 读图标、stat 都可能弹授权框）；有它的才算文件搜索结果（find 模式下 ↩ 在访达中显示）
   var contentType: UTType?
+  /// 路径模式的行（PathBrowser）：当前文件夹画成面包屑，里面的文件夹行尾有箭头、隐藏的淡一点；别的结果是 nil
+  var pathRole: PathRole?
+  enum PathRole: Hashable {
+    /// 输入的这个文件夹本身；showsHidden：隐藏的项现在列着没有（那只眼睛），nil = 里面没有隐藏的
+    case current(showsHidden: Bool?)
+    case entry(hidden: Bool)
+  }
   /// 浏览历史：最后访问的时间（副标题的「3 天前」按它算）
   var visitedAt: Date?
   /// kill / port 列的进程：结束时要的 PID 和名字；port 列的程序坞 App 另有包路径和显示名（↩ 走退出）

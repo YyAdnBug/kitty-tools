@@ -99,7 +99,7 @@ struct DockPreviewTab: View {
         // 导入的文件写了认不出的值时显示成隐藏（同 DockClick.style）
         ThumbnailRow(
           title: "收起方式",
-          caption: minimizes ? "窗口缩进程序坞，只收当前桌面上的" : "没有动画，别的桌面上的窗口也一起收",
+          caption: Self.tuckCaption(minimizes: minimizes),
           options: [DockClick.Style.hide, .minimize],
           name: { $0 == .minimize ? String(localized: "最小化") : String(localized: "隐藏") },
           selection: Binding {
@@ -140,13 +140,13 @@ struct DockPreviewTab: View {
         }
         Toggle(isOn: $replaceCmdTab) {
           Text("换掉系统的 ⌘Tab")
-          if WindowServer.canReplaceCommandTab {
+          if WindowServer.canReplaceSystemKeys {
             Text("⌘Tab 也打开这个切换器；退出 Kitty Tools 时还给系统")
           } else {
             Text("这台 Mac 上用不了")
           }
         }
-        .disabled(!WindowServer.canReplaceCommandTab)
+        .disabled(!WindowServer.canReplaceSystemKeys)
         .settingsAnchor(.dockPreviewReplaceCmdTab)
         SettingsPushRow(
           subpage: .dockPreviewSwitcher,
@@ -170,6 +170,12 @@ struct DockPreviewTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
+  }
+
+  /// 「收起方式」那句（别写成三元式：抽字会漏）
+  static func tuckCaption(minimizes: Bool) -> LocalizedStringResource {
+    if minimizes { return "窗口缩进程序坞，只收当前桌面上的" }
+    return "没有动画，别的桌面上的窗口也一起收"
   }
 
   private var minimizes: Bool { DockClick.Style(rawValue: clickStyle) == .minimize }

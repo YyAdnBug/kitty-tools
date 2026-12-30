@@ -1635,6 +1635,25 @@ struct SnapshotProbeTests {
             showing: nil, geometry: notch, activities: [media(playing: playing, artwork: cover)])),
         size: notch.windowSize, dark: false, to: "\(out)/\(name).png")
     }
+    // 同时露两件（2026-12-30）：第二件在左耳外面另占一格；最要紧的那件右耳空着时在右耳
+    let source = NSWorkspace.shared.icon(forFile: "/System/Applications/Mail.app")
+    var external = Island.Activity(
+      id: "x", kind: .external, title: "部署", symbol: "terminal.fill", trailing: .fraction(0.6))
+    external.icon = source
+    let forever = KeepAwake.activity(until: nil, display: false) {}
+    let playing = media(playing: true, artwork: cover)
+    let pairs: [(String, [Island.Activity], Bool)] = [
+      ("record-media", [recording, playing], false), ("peek", [recording, playing], true),
+      ("record-progress", [recording, compressing], false),
+      ("progress-external", [compressing, external], false),
+      ("awake-media", [forever, playing], false), ("awake-external", [forever, external], false),
+    ]
+    for (name, list, peeking) in pairs {
+      try snapshot(
+        IslandView(
+          island: Island(showing: nil, geometry: notch, peeking: peeking, activities: list)),
+        size: notch.windowSize, dark: false, to: "\(out)/island-two-\(name).png")
+    }
     // 开着专注模式时一直挂在刘海上（2026-11-18）：左耳模式的符号，点开是卡片
     do {
       let dnd = SystemFocus.Mode(
@@ -4524,6 +4543,30 @@ struct SnapshotProbeTests {
           ]
         }
       ),
+      // 有道词典没有这个词（灰字、没有「重试」）、系统翻译没下载语言（按钮直接去系统设置，2026-12-30）
+      (
+        "translate-free-states",
+        { c in
+          c.sourceText = "frobnicate"
+          c.detected = .en
+          c.target = .zhHans
+          c.translatedSource = c.sourceText
+          c.cards = [
+            .init(
+              service: .builtin(.youdaoDict),
+              state: .failed(
+                TranslateError(message: String(localized: "有道词典里没有这个词"), kind: .notFound))),
+            .init(
+              service: .builtin(.apple),
+              state: .failed(
+                .config(
+                  String(
+                    localized:
+                      "系统翻译还没下载\(Lang.en.title)和\(Lang.zhHans.title)：到 系统设置 › 通用 › 语言与地区 › 翻译语言 里下载"
+                  )))),
+          ]
+        }
+      ),
       // 结果里的块级 Markdown（2026-10-29）：标题粗体、列表 •、引用次要色、分隔线、代码块等宽
       (
         "translate-markdown",
@@ -4563,7 +4606,8 @@ struct SnapshotProbeTests {
           ]
         }
       ),
-      // 增量翻译（2026-12-28）：按钮亮着，接了三段：翻完的、正在接着出的、断在第二段的（前面的译文留着、错误在下面）、有一段没翻完的
+      // 增量翻译（2026-12-28，整篇重翻）：按钮亮着，接了三段：翻完的、新的还没有上一次长先摆着上一次的（按 Markdown 画）、
+      // 没翻成的（上一次的译文留着、错误在下面）、被截断的（照平常的说明）
       (
         "translate-append",
         { c in
@@ -4572,14 +4616,15 @@ struct SnapshotProbeTests {
           c.detected = .en
           c.target = .zhHans
           c.translatedSource = c.sourceText
+          let earlier = "**第一段**。\n\n第二段。"
           c.cards = [
+            .init(service: zhipu, state: .done("第一段。\n\n第二段。\n\n还有第三段。"), isAppended: true),
+            .init(service: gpt, state: .running(earlier), earlier: earlier, isAppended: true),
             .init(
-              service: zhipu, state: .done("第一段。\n\n第二段。\n\n还有第三段。"), settled: "", isJoined: true),
-            .init(service: gpt, state: .running("第一段。\n\n第二"), settled: "第一段。"),
-            .init(service: deepseek, state: .failed(.offline), settled: "第一段。"),
+              service: deepseek, state: .failed(.offline), earlier: earlier, isAppended: true),
             .init(
-              service: .builtin(.microsoft), state: .truncated("第一段。\n\n第二\n\n还有第三段。"),
-              isJoined: true),
+              service: .builtin(.microsoft), state: .truncated("第一段。\n\n第二段。\n\n还有"),
+              isAppended: true),
           ]
         }
       ),
@@ -5371,23 +5416,31 @@ struct SnapshotProbeTests {
       }
     }
     model.alternate = .none
-    // 路径模式（2026-11-18）：临时目录里一个隐藏文件夹 .local（同反馈里的例子），列出里面的、按开头筛、⌘K
+    // 路径模式（2026-11-18）：临时目录里一个隐藏文件夹 .local（同反馈里的例子），列出里面的（三组：它自己、里面的、
+    // 隐藏的）、按开头筛、⌘K
     let shotRoot = FileManager.default.temporaryDirectory.appending(path: "kitty-shot-\(UUID())")
       .resolvingSymlinksInPath()
     defer { try? FileManager.default.removeItem(at: shotRoot) }
     let local = shotRoot.appending(path: ".local")
-    for folder in ["bin", "lib", "share", "state"] {
+    for folder in ["bin", "share", ".cache"] {
       try FileManager.default.createDirectory(
         at: local.appending(path: folder), withIntermediateDirectories: true)
     }
-    for file in ["README.md", "env.sh"] { try Data().write(to: local.appending(path: file)) }
+    for file in ["README.md", ".env"] { try Data().write(to: local.appending(path: file)) }
     for dark in [false, true] {
       for (name, query) in [
         ("launcher-path", local.path), ("launcher-path-filter", local.path + "/s"),
+        ("launcher-path-selected", local.path),
+        ("launcher-path-visible", local.path),
         ("launcher-path-actions", local.path + "/"),
       ] {
+        // 眼睛关着的那张：隐藏的不列；不读宿主 App 的偏好
+        let shows = name != "launcher-path-visible"
+        model.showsPathHidden = (get: { shows }, set: { _ in })
+        model.query = ""
         model.query = query
         await model.pathLookup()
+        if name == "launcher-path-selected" { model.selection = 2 }
         model.showsActions = name == "launcher-path-actions"
         try snapshot(
           LauncherPanelView(model: model),
@@ -6946,6 +6999,14 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 1000), dark: dark,
         to: "\(out)/menubar-tidy-legacy\(dark ? "-dark" : "").png")
     }
+    // 15–26 的「高级…」：「新出现的图标」问我那格先收着
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarTidyTab(tidy: tidy, trusted: true, legacy: true, drawsAdvanced: true)
+          .settingsDefaults(prefs),
+        size: NSSize(width: 480, height: 480), dark: dark,
+        to: "\(out)/menubar-tidy-legacy-advanced\(dark ? "-dark" : "").png")
+    }
     // 15–26 没有辅助功能授权：读不到图标、拖不了，橙字说
     let apps = tidy.apps
     tidy.apps = []
@@ -7120,6 +7181,7 @@ struct SnapshotProbeTests {
     prefs.set(false, forKey: Prefs.smoothScrollHorizontal)
     prefs.set(ScrollSmoothing.ModifierAction.fast.rawValue, forKey: Prefs.smoothScrollOptionAction)
     prefs.set(ScrollSmoothing.ModifierAction.slow.rawValue, forKey: Prefs.smoothScrollControlAction)
+    prefs.set(true, forKey: Prefs.smoothScrollCommandZooms)
     prefs.set(EdgeEffect.brightness.rawValue, forKey: FingerGesture.Edge.left.wheelEffectKey)
     prefs.set(EdgeEffect.volume.rawValue, forKey: FingerGesture.Edge.right.wheelEffectKey)
     for dark in [false, true] {
@@ -7759,6 +7821,11 @@ struct SnapshotProbeTests {
           showing: nil, geometry: drawn, peeking: true, activities: [recording], drawnNotch: true),
         short
       ),
+      (
+        "wings-two",
+        Island(showing: nil, geometry: drawn, activities: [recording, awake], drawnNotch: true),
+        short
+      ),
       ("card", card, 260),
       (
         "toast",
@@ -7787,6 +7854,57 @@ struct SnapshotProbeTests {
           size: NSSize(width: drawn.windowSize.width, height: height), dark: dark,
           to: "\(out)/island-drawn-\(name)\(dark ? "-dark" : "").png")
       }
+    }
+  }
+
+  /// 正在播放的歌词（2026-12-30，Shell/Lyrics.swift）：播放卡片上的两句（唱着、前奏、一句很长）、垂在刘海下面的那一句、
+  /// 设置 › 刘海岛 › 正在播放。几秒，图以 lyrics- 开头。歌词是编的
+  @Test(.enabled(if: directory != nil)) func lyrics() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    let notch = Island.Geometry.notch(width: 212, height: 37.5)
+    let long = "这一句特别长，长到刘海下面那一条放不下，要缩小一点还放不下就截断的那种，看看是什么样子，后面还有"
+    let lines: [Lyrics.Line] = [
+      .init(at: 10, text: "小猫蹲在窗台上"), .init(at: 20, text: "看着楼下的灯一盏盏亮"),
+      .init(at: 30, text: long),
+    ]
+    for (name, elapsed) in [("singing", 12.0), ("intro", 2), ("long", 31)] {
+      let media = Island.Activity(
+        id: NowPlaying.activityID, kind: .media, title: "窗台", detail: "某人", symbol: "music.note",
+        media: Island.Media(
+          snapshot: NowPlayingSnapshot(
+            bundleID: "com.spotify.client", parentBundleID: nil, appName: "Spotify", title: "窗台",
+            artist: "某人", album: nil, duration: 180, elapsed: elapsed, timestamp: nil, rate: 1,
+            isPlaying: true, canPrevious: true, canNext: true, canSeek: true, shuffle: 1,
+            repeatMode: 1, artworkID: nil, artwork: nil),
+          artwork: nil, tint: .systemOrange, appIcon: nil, send: { _ in }, seek: { _ in },
+          lyrics: lines, open: {}))
+      let card = Island(showing: nil, geometry: notch, activities: [media])
+      card.tapped()
+      try snapshot(
+        IslandMenuBarStage(dark: false) { IslandView(island: card) },
+        size: NSSize(width: notch.windowSize.width, height: 300), dark: false,
+        to: "\(out)/lyrics-card-\(name).png")
+      guard let index = Lyrics.index(in: lines, at: elapsed) else { continue }
+      let strip = Island(showing: nil, geometry: notch, activities: [media])
+      strip.glance(
+        NowPlaying.activityID, title: lines[index].text, detail: nil, symbol: "music.note",
+        leading: .tone, stay: 3)
+      try snapshot(
+        IslandMenuBarStage(dark: false) { IslandView(island: strip) },
+        size: NSSize(width: notch.windowSize.width, height: 140), dark: false,
+        to: "\(out)/lyrics-strip-\(name).png")
+    }
+    // 设置那一页开着「正在播放」的样子（关着时整块变淡，缩略图看不清）
+    let suite = TestDefaults.name("kitty-test-lyrics-page")
+    defer { TestDefaults.remove(suite) }
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defaults.set(true, forKey: Prefs.islandNowPlaying)
+    defaults.set(Lyrics.Place.card.rawValue, forKey: Prefs.islandLyrics)
+    for dark in [false, true] {
+      try snapshot(
+        IslandMediaPage().settingsDefaults(defaults), size: NSSize(width: 520, height: 420),
+        dark: dark, to: "\(out)/lyrics-settings\(dark ? "-dark" : "").png")
     }
   }
 
@@ -7964,7 +8082,7 @@ struct SnapshotProbeTests {
         PanelPositionRow(title: "面板位置", info: "说明", position: .constant("top"))
         PanelPositionRow(title: "浮窗位置", info: "说明", position: .constant("last"))
         ThumbnailRow(
-          title: "来源", caption: RecordTab.sourceCaption(.both), info: "说明",
+          title: "来源", info: "说明",
           options: [AudioRecorder.Source.microphone, .system, .both], name: RecordTab.sourceName,
           selection: .constant(.both)
         ) { AudioSourceThumbnail(source: $0) }

@@ -76,7 +76,8 @@ enum RegionSelector {
     _ shots: [ScreenCapture.Shot], lastRegion: CGRect?, preselect: Bool,
     autoTranslate: Bool = false, autoScroll: Bool = false,
     recordingBlocker: @escaping () -> (title: String, detail: String)? = { nil },
-    translate: ((CGImage, CGFloat) async -> ScreenshotOverlay.Outcome)? = nil,
+    translate: ScreenshotOverlay.Translate? = nil,
+    translateServices: @escaping () -> [TranslateService] = { [] },
     camera: RecordCamera? = nil
   ) async -> Outcome? {
     let session = SelectionSession(mode: .capture, lastRegion: lastRegion)
@@ -88,12 +89,13 @@ enum RegionSelector {
     session.preselectsLastRegion = preselect
     session.recordingBlocker = recordingBlocker
     session.translate = translate
+    session.translateServices = translateServices
     session.autoTranslates = autoTranslate
     session.autoScrolls = autoScroll
     return await run(shots, session)
   }
 
-  /// 录屏：框选同截图（lastRegion 同截图共用，D 键选中），交回 .record(选区)；C 复制色值时交回 .color，取消 nil。
+  /// 录屏：框选同截图（lastRegion 是上次录的区域，D 键选中），交回 .record(选区)；C 复制色值时交回 .color，取消 nil。
   /// camera：录制条上开着摄像头时跟着选区的小窗
   static func record(
     _ shots: [ScreenCapture.Shot], lastRegion: CGRect?, camera: RecordCamera? = nil
@@ -122,6 +124,32 @@ enum RegionSelector {
       width: selection.width * scaleX, height: selection.height * scaleY
     ).integral
     return rect.intersection(CGRect(origin: .zero, size: imageSize))
+  }
+
+  /// 视图里的一块 → 截下来那块图（pixels 是 pixelRect 给的）里的像素，原点左下；不在图里的是 nil
+  static func cropRect(
+    _ rect: CGRect, in pixels: CGRect, viewSize: CGSize, imageSize: CGSize
+  ) -> CGRect? {
+    let scaleX = imageSize.width / viewSize.width
+    let scaleY = imageSize.height / viewSize.height
+    let inside = CGRect(
+      x: rect.minX * scaleX - pixels.minX,
+      y: rect.minY * scaleY - (imageSize.height - pixels.maxY),
+      width: rect.width * scaleX, height: rect.height * scaleY
+    ).intersection(CGRect(origin: .zero, size: pixels.size))
+    return inside.isEmpty ? nil : inside
+  }
+
+  /// cropRect 倒过来：截下来那块图里的像素（原点左下）→ 视图里的一块
+  static func viewRect(
+    _ rect: CGRect, in pixels: CGRect, viewSize: CGSize, imageSize: CGSize
+  ) -> CGRect {
+    let scaleX = imageSize.width / viewSize.width
+    let scaleY = imageSize.height / viewSize.height
+    return CGRect(
+      x: (rect.minX + pixels.minX) / scaleX,
+      y: (rect.minY + imageSize.height - pixels.maxY) / scaleY,
+      width: rect.width / scaleX, height: rect.height / scaleY)
   }
 
   /// 选区的 8 个调整手柄（四个角在前：选区很小时点中的优先算角）
@@ -359,16 +387,20 @@ enum RegionSelector {
     return moved
   }
 
-  /// 实时画面上截 / 录一块选区（长截图、录屏共用）：选区（点，AppKit 全局坐标）夹进这块屏（frame，全局）、四边对齐到像素
-  /// （scale = 每点几像素），返回对齐后的选区（全局）和 ScreenCaptureKit 的 sourceRect（屏内、点、原点左上）
+  /// 实时画面上截 / 录一块选区（长截图、录屏共用）：选区（点，AppKit 全局坐标）夹进这块屏（frame，全局）、四边对齐到整点
+  /// （scale = 每点几像素），返回对齐后的选区（全局）和 ScreenCaptureKit 的 sourceRect（屏内、点、原点左上）。
+  /// 2x 屏上选区能停在半点（奇数像素）上，但 sourceRect 有一边不在整点上，系统就把整块画面重新缩放一遍：字边发虚，长截图
+  /// 每一行都和上一帧差一点、一直「对不上」（2026-12-30 本机 27.3 实测，三成像素变样）。往外扩到整点，最多多出 1 个像素
   static func captureRect(_ region: CGRect, in screen: CGRect, scale: CGFloat) -> (
     region: CGRect, source: CGRect
   ) {
     let local = region.intersection(screen).offsetBy(dx: -screen.minX, dy: -screen.minY)
+    // 先去掉零头，免得 500.0001 也多扩一点
+    let pixel = { (value: CGFloat) in (value * scale).rounded() / scale }
     let snapped = CGRect(
-      x: (local.minX * scale).rounded() / scale, y: (local.minY * scale).rounded() / scale,
-      width: (local.width * scale).rounded() / scale,
-      height: (local.height * scale).rounded() / scale)
+      x: pixel(local.minX), y: pixel(local.minY), width: pixel(local.width),
+      height: pixel(local.height)
+    ).integral.intersection(CGRect(origin: .zero, size: screen.size))  // 往外取整别出屏
     return (
       snapped.offsetBy(dx: screen.minX, dy: screen.minY),
       CGRect(
@@ -413,7 +445,11 @@ final class SelectionSession {
   var recordingBlocker: () -> (title: String, detail: String)? = { nil }
   /// 工具栏「翻译」的就地翻译（AppDelegate 给，截图框选总给）：给选区的图，交回覆盖了译文的图；失败时带一句原因。
   /// 用不用看点的那一刻的设置（SelectionView.translatesInPlace）；nil = 没有翻译能力，点翻译时退回「收起遮罩、走翻译浮窗」
-  var translate: ((CGImage, CGFloat) async -> ScreenshotOverlay.Outcome)?
+  var translate: ScreenshotOverlay.Translate?
+  /// 就地翻译能挑的服务（启用的，按试的顺序；AppDelegate 给）
+  var translateServices: () -> [TranslateService] = { [] }
+  /// 就地翻译译成什么语言（nil = 自动）：先跟着翻译浮窗顶上固定的，在截图页里换了只管这一次截图
+  var translateTarget = Lang.fixedTarget
   /// 框完松手、单击选中就直接翻（⌥S：截图翻译 = 截图 + 自动点「翻译」）
   var autoTranslates = false
   /// 框完松手、单击选中就直接转长截图（「长截图」的快捷键；选区太矮的照样提示，留在调整里拉高了再按 S）
@@ -671,6 +707,9 @@ final class SelectionOverlay: NSPanel {
     isReleasedWhenClosed = false
     hasShadow = false
     animationBehavior = .none
+    // 完全不透明的窗口盖满屏幕，系统会把底下的窗口都报成看不见（occlusionState，2026-12-30 实测；差千分之一就不算盖住），
+    // 浏览器内核对看不见的网页会停下来，读不到里面的元素。眼睛看不出差别；要认网页里的元素时才这样，平时底下的窗口照旧歇着
+    if session.wakesWebContent { alphaValue = 0.999 }
     acceptsMouseMovedEvents = true
     // 本 App 从不激活：不设的话工具栏按钮的提示（快捷键、保存位置）永远不出来
     allowsToolTipsWhenApplicationIsInactive = true

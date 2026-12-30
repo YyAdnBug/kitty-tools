@@ -895,7 +895,9 @@ extension LauncherModel {
       if isCheckable(item) { return check(item, range: !modifiers.contains(.command)) }
       if !checked.isEmpty { return NSSound.beep() }
     }
-    if Style.isDoubleClick {
+    // 双击要两下都点在这一行上：点箭头、面包屑进出文件夹时列表当场换了，第二下落在新的一行上，不能把它打开
+    // （换了列表 userMovedSelection 就清掉了）
+    if Style.isDoubleClick, userMovedSelection, selectedItem?.id == item.id {
       execute(item)
     } else if let index = results.firstIndex(of: item) {
       if armed?.id != item.id { armed = nil }

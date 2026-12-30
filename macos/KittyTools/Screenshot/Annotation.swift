@@ -942,6 +942,17 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     }
   }
 
+  /// 这条标注把底下的字整个盖住的地方（打码、不透明的矩形和椭圆）：截图翻译不认、不发出去、不往里排译文
+  var cover: CGRect? {
+    switch shape {
+    case .mosaic(let rect): rect
+    // 「更多样式」里调成半透明的，底下的字还看得见，不算盖住
+    case .rectangle(let rect), .ellipse(let rect):
+      style.option == 2 && style.alpha(for: tool) >= 1 ? rect : nil
+    default: nil
+    }
+  }
+
   private func draw(in context: CGContext, image: CGImage, viewSize: CGSize, shadowScale: CGFloat) {
     // 调过不透明度的整条先合成一层再半透地盖上去（2026-12-30）：线和底、线和阴影叠着的地方不会更深。荧光笔本来就是
     // 半透着正片叠底（drawInk 自己用这个值），打码、聚光灯没有这一项

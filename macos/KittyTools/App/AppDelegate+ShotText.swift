@@ -36,7 +36,10 @@ extension AppDelegate {
       let pixelsPerPoint = CGFloat(shot.image.width) / max(shot.frame.width, 1)
       // 原文在浮窗那一次已经记过历史（开着「复制识别出的原文」时也写过剪贴板）：这次不再记、不再写
       let outcome = await island.showIfSlow("正在盖回原图…", symbol: "photo.on.rectangle.angled") {
-        await overlayTranslate(shot.image, pixelsPerPoint: pixelsPerPoint, records: false)
+        await overlayTranslate(
+          .init(
+            image: shot.image, pixelsPerPoint: pixelsPerPoint, target: Lang.fixedTarget),
+          records: false)
       }
       // 合成要几秒：这期间又开始了截图，等框选收了再钉（同 translateInPanel）
       await untilCaptureEnds()
@@ -49,10 +52,12 @@ extension AppDelegate {
         return
       }
       pins.pin(image, frame: shot.frame)
-      // 放不下的段（Outcome.leftovers）没盖上：截图页里列在译文卡片上，钉图没有那张卡，只说一声
+      // 没翻成的、放不下的段（Outcome.leftovers）没盖上：截图页里列在译文卡片上，钉图没有那张卡，只说一声
       let detail: LocalizedStringResource =
-        outcome.leftovers.isEmpty
-        ? "钉在框选的原处" : "有 \(outcome.leftovers.count) 段放不下，没盖上"
+        outcome.failed > 0
+        ? "有 \(outcome.failed) 段没翻成，留着原文"
+        : outcome.leftovers.isEmpty
+          ? "钉在框选的原处" : "有 \(outcome.leftovers.count) 段放不下，没盖上"
       // 设置里已经是「盖回原图」（比如刚在「⋯」里勾上）就不再问
       let defaults = UserDefaults.standard
       let always = Island.Action("以后都这样") {
@@ -64,39 +69,66 @@ extension AppDelegate {
   }
 
   /// 就地翻译（截图工具栏「翻译」用）：识别 + 逐段翻译 + 覆盖渲染，交回贴了译文的图和放不下的段。
-  /// pixelsPerPoint 是选区图每点几个像素（字号下限按点算）。
+  /// 打码盖住的地方（shot.covered）不识别、不发出去、不记进历史。
   /// 失败时消息交回遮罩上的提示，岛上另外说一遍（收起遮罩后也能看到原因）
   /// records：原文记不记进剪贴板历史（浮窗上的「盖回原图」传 false：浮窗那一次记过了）
-  /// looksUp：认出来只是一个词 / 词组时交回 prefersPanel、不翻（截图页里就地翻传 true；浮窗上点的「盖回原图」是人选的，照盖）
+  /// shot.looksUp：认出来只是一个词 / 词组时交回 prefersPanel、不翻（截图页里点「翻译」的；浮窗上点的「盖回原图」是人选的，照盖）
+  /// show：翻好几段就先交出贴了这几段的图（截图页给；钉图要一次钉好，不给）
+  /// shot.recognized：同一个选区换语言、换服务再翻，字不重新认（原文也不再记一次）
   func overlayTranslate(
-    _ image: CGImage, pixelsPerPoint: CGFloat, records: Bool = true, looksUp: Bool = false
+    _ shot: ScreenshotOverlay.Shot, records: Bool = true,
+    show: (@MainActor (CGImage) async -> Void)? = nil
   ) async
     -> ScreenshotOverlay.Outcome
   {
-    // 图标被认成的单字（首页的剪贴板图标认成「目」）不翻、不擦（拍板 F1）。
-    // 没认出字和真出错分开说（第七轮体检 U9：原来没字时遮罩上写「识别失败」、岛上写「没有识别到文字」）
-    let lines: [OCR.Line]
-    let source: String
-    switch await recognizeForTranslation(image, droppingIcons: true, records: records) {
-    case .text(let recognized, let text): (lines, source) = (recognized, text)
-    case .failed: return .init(message: String(localized: "识别失败"))
-    case .empty: return .init(message: String(localized: "没有识别到文字"))
-    case .cancelled: return .init(message: String(localized: "已取消"))
+    let started = ContinuousClock.now
+    func elapsed() -> Int { Int((ContinuousClock.now - started) / .milliseconds(1)) }
+    let recognized: ScreenshotOverlay.Recognized
+    if let known = shot.recognized {
+      recognized = known
+    } else {
+      switch await recognizeForOverlay(shot, records: records) {
+      case .success(let new): recognized = new
+      case .failure(let outcome): return outcome
+      }
     }
-    // 只认出一个词 / 词组：盖回去只是一个译词，浮窗里有词典释义、读音（拍板 1）。浮窗会再识一遍、再记一次原文
-    // （同文只挪到最前，不多一条）
-    if looksUp, await Self.looksUp(source) { return .init(prefersPanel: true) }
-    let segments = await ScreenshotOverlay.prepareSegments(of: lines, in: image)
-    guard !segments.isEmpty else {
-      island.show("没有识别到文字", detail: "可以把选区框大一些再试", tone: .warning)
-      return .init(message: String(localized: "没有识别到文字"))
+    let (segments, source) = (recognized.segments, recognized.source)
+    let read = elapsed()
+    var firstShown: Int?
+    // 贴的时候用没涂过的原图：打码底下的像素原样留着，撤掉打码还是原来的字
+    let compose = { (translations: [String]) in
+      await ScreenshotOverlay.render(
+        shot.image, segments: segments, translations: translations,
+        pixelsPerPoint: shot.pixelsPerPoint, covered: shot.covered)
+    }
+    let preview = OverlayPreview(count: segments.count) { translations in
+      guard let show, let image = await compose(translations).image, !Task.isCancelled else {
+        return
+      }
+      await show(image)
+      firstShown = firstShown ?? elapsed()
     }
     do {
-      let translations = try await translateSegments(segments, source: source)
+      let (translations, failed, service) = try await translateSegments(
+        segments, source: source, target: shot.target, preview: preview)
+      await preview.finish()
       // 翻完时这次已经被停掉（选区动了、Esc）：不白合成（E6 评审）
       try Task.checkCancellation()
-      var composed = await ScreenshotOverlay.render(
-        image, segments: segments, translations: translations, pixelsPerPoint: pixelsPerPoint)
+      let translated = elapsed()
+      // 全是代码、网址，或者本来就是目标语言：没有发出去的，也没有可盖的（原来报成「合成失败」）
+      guard translations.contains(where: { !$0.isEmpty }) else {
+        Log.translate.info("盖回原图：\(segments.count) 段都不用翻")
+        island.show(
+          "没有要翻译的文字", detail: "认出来的是代码、网址，或者本来就是目标语言", tone: .warning)
+        return .init(message: String(localized: "没有要翻译的文字"), recognized: recognized)
+      }
+      var composed = await compose(translations)
+      Log.translate.info(
+        "盖回原图：\(shot.recognized == nil ? "识字 \(read) ms" : "换语言或服务")，\(segments.count) 段（代码 \(segments.count { $0.isSourceCode })）· \(service.map { "\($0.kind)" } ?? "-") · 先贴 \(firstShown.map { "\($0) ms" } ?? "-") · 翻完 \(translated) ms · 贴完 \(elapsed()) ms · 没翻成 \(failed) 段，放不下 \(composed.leftovers.count) 段，打码 \(shot.covered.count) 处"
+      )
+      composed.failed = failed
+      composed.service = service?.shortName
+      composed.recognized = recognized
       guard composed.image != nil || !composed.leftovers.isEmpty else {
         island.show("合成失败", tone: .error)
         return .init(message: String(localized: "合成失败"))
@@ -109,12 +141,49 @@ extension AppDelegate {
         .joined(separator: "\n\n")
       return composed
     } catch {
+      await preview.finish()
       guard !Task.isCancelled, !(error is CancellationError) else {
+        Log.translate.info("盖回原图：停了 · \(elapsed()) ms")
         return .init(message: String(localized: "已取消"))
       }
+      Log.translate.error("盖回原图：没成 \(Self.overlayReason(error)) · \(elapsed()) ms")
       island.show("翻译失败", detail: "\(error.localizedDescription)", tone: .error)
-      return .init(message: error.localizedDescription)
+      return .init(message: error.localizedDescription, recognized: recognized)
     }
+  }
+
+  /// 盖回原图的前一半：涂掉打码盖住的地方、识字、分段。没有可翻的时交回现成的结果（原因岛上说过了）
+  private func recognizeForOverlay(
+    _ shot: ScreenshotOverlay.Shot, records: Bool
+  ) async -> Recognition {
+    guard let image = await ScreenshotOverlay.masked(shot.image, covered: shot.covered) else {
+      Log.translate.error("盖回原图：打码的地方没盖住，没识别")
+      return .failure(.init(message: String(localized: "识别失败")))
+    }
+    // 图标被认成的单字（首页的剪贴板图标认成「目」）不翻、不擦（拍板 F1）。
+    // 没认出字和真出错分开说（第七轮体检 U9：原来没字时遮罩上写「识别失败」、岛上写「没有识别到文字」）
+    let lines: [OCR.Line]
+    let source: String
+    switch await recognizeForTranslation(image, droppingIcons: true, records: records) {
+    case .text(let recognized, let text): (lines, source) = (recognized, text)
+    case .failed: return .failure(.init(message: String(localized: "识别失败")))
+    case .empty: return .failure(.init(message: String(localized: "没有识别到文字")))
+    case .cancelled: return .failure(.init(message: String(localized: "已取消")))
+    }
+    // 只认出一个词 / 词组：盖回去只是一个译词，浮窗里有词典释义、读音（拍板 1）。浮窗会再识一遍、再记一次原文
+    // （同文只挪到最前，不多一条）
+    if shot.looksUp, await Self.looksUp(source) { return .failure(.init(prefersPanel: true)) }
+    let segments = await ScreenshotOverlay.prepareSegments(of: lines, in: image)
+    guard !segments.isEmpty else {
+      island.show("没有识别到文字", detail: "可以把选区框大一些再试", tone: .warning)
+      return .failure(.init(message: String(localized: "没有识别到文字")))
+    }
+    return .success(.init(segments: segments, source: source))
+  }
+
+  private enum Recognition {
+    case success(ScreenshotOverlay.Recognized)
+    case failure(ScreenshotOverlay.Outcome)
   }
 
   /// 截图页里就地翻的原文要不要改走浮窗（拍板 1）：浮窗里查词开着（系统词典或大模型按词典回答），且只认出一个词，
@@ -180,26 +249,29 @@ extension AppDelegate {
 
   /// 逐段翻译（原位覆盖用）：每段定方向（overlayRequests），同方向相邻的几段合成一批按行请求（PR #69），
   /// 同时最多 3 个请求（批和对不上时逐段补的都算，inParallel），每个请求按顺序试启用的服务（没折叠的在前）。
+  /// 一批没成只是那几段留原文（failed 是一共几段），一段都没翻成才抛错；翻好的随时交给 preview 先贴上。
   /// 不走 coordinator.translate：那条路按服务写翻译历史，一块图拆成十几段会往历史里塞十几条碎片
   private func translateSegments(
-    _ segments: [ScreenshotOverlay.Segment], source: String
-  ) async throws -> [String] {
-    // 没折叠的服务先试（浮窗里折叠 = 不自动翻译，排第一的贵模型折叠了也不先用它）
-    let services = coordinator.orderedServices
+    _ segments: [ScreenshotOverlay.Segment], source: String, target: Lang?, preview: OverlayPreview
+  ) async throws -> (texts: [String], failed: Int, service: TranslateService?) {
+    let defaults = UserDefaults.standard
+    // 没折叠的服务先试（浮窗里折叠 = 不自动翻译，排第一的贵模型折叠了也不先用它），截图页里选过的那家排最前
+    let services = Self.overlayServices(
+      coordinator.orderedServices, preferred: defaults.string(forKey: Prefs.translateOverlayService)
+    )
     guard !services.isEmpty else {
       throw TranslateError(message: String(localized: "没有启用的翻译服务，先在设置 › 翻译里开一个"))
     }
-    let defaults = UserDefaults.standard
     let (first, second) = Lang.preferredPair
     let requests = Self.overlayRequests(
-      segments.map(\.text),
+      segments.map { $0.isSourceCode ? "" : $0.text },
       source: defaults.string(forKey: Prefs.translateSource).flatMap(Lang.init(rawValue:)),
-      target: defaults.string(forKey: Prefs.translateTarget).flatMap(Lang.init(rawValue:)),
-      first: first, second: second)
-    // 不翻的段（纯符号、本来就是目标语言）交回空串：覆盖那一步跳过它、图上留原文
+      target: target, first: first, second: second)
+    // 不翻的段（代码、纯符号、本来就是目标语言）交回空串：覆盖那一步跳过它、图上留原文
     var results = Array(repeating: "", count: segments.count)
     let batches = Self.overlayBatches(requests)
-    guard !batches.isEmpty else { return results }
+    guard !batches.isEmpty else { return (results, 0, nil) }
+    preview.expected = requests.count { $0 != nil }
     // 要翻好几轮（批数多过同时请求的数）才出进度岛：一轮就翻完的不弹，免得一闪而过；翻完、失败、取消都收掉
     let showsProgress = batches.count > Self.overlayConcurrency
     if showsProgress {
@@ -207,7 +279,7 @@ extension AppDelegate {
         Self.overlayTitle, detail: "0/\(batches.count)", tone: .progress, symbol: "translate")
     }
     defer { if showsProgress { island.dismiss(ifShowing: Self.overlayTitle) } }
-    let outputs = try await Self.inParallel(
+    let outputs = try await Self.toleratingFailures(
       batches.count, limit: Self.overlayConcurrency,
       finished: { [island] done in
         if showsProgress { island.progress(Self.overlayTitle, detail: "\(done)/\(batches.count)") }
@@ -215,14 +287,24 @@ extension AppDelegate {
       work: { index in
         let batch = batches[index]
         return try await Self.translateBatch(
-          batch.compactMap { requests[$0] }, services: services)
+          batch.compactMap { requests[$0] }, services: services
+        ) { lines in
+          preview.arrived(Dictionary(uniqueKeysWithValues: lines.map { (batch[$0.key], $0.value) }))
+        }
       })
     for (batch, output) in zip(batches, outputs) {
-      for (index, text) in zip(batch, output.texts) { results[index] = text }
+      for (index, text) in zip(batch, output?.texts ?? []) { results[index] = text }
     }
-    guard outputs.contains(where: { $0.service != nil }) else { throw TranslateError.refused }
+    guard outputs.contains(where: { $0?.service != nil }) else { throw TranslateError.refused }
+    let failed = requests.indices.filter { requests[$0] != nil && results[$0].isEmpty }.count
+    // 有几段没翻成时，历史里只记翻成了的那几段的原文：整篇原文配半篇译文，回头看像是漏翻了
+    let source =
+      failed == 0
+      ? source
+      : zip(segments, results).filter { !$1.isEmpty }.map(\.0.text).joined(separator: "\n\n")
     // 历史里记的服务和方向：按段的顺序第一个用上的那个（同原来串行时）
-    if let used = outputs.firstNonNil(\.service),
+    let used = outputs.firstNonNil { $0?.service }
+    if let used,
       let target = batches.first.flatMap({ requests[$0[0]] }),
       defaults.bool(forKey: Prefs.translateHistoryEnabled)
     {
@@ -232,7 +314,21 @@ extension AppDelegate {
         result: results.filter { !$0.isEmpty }.joined(separator: "\n\n"),
         service: used.name, limit: defaults.integer(forKey: Prefs.translateHistoryLimit))
     }
-    return results
+    return (results, failed, used)
+  }
+
+  /// 盖回原图按什么顺序试服务：截图页里选过的那家（Prefs.translateOverlayService）在前，它没翻成时别的照列表接着试；
+  /// 停用了、删掉了就当没选过。纯函数，配单测
+  static func overlayServices(_ ordered: [TranslateService], preferred: String?)
+    -> [TranslateService]
+  {
+    ordered.filter { $0.id == preferred } + ordered.filter { $0.id != preferred }
+  }
+
+  /// 日志里的原因：翻译服务的错只记哪一类和状态码
+  private nonisolated static func overlayReason(_ error: Error) -> String {
+    guard let error = error as? TranslateError else { return Log.reason(error) }
+    return "\(error.kind) \(error.status.map { "\($0)" } ?? "-")"
   }
 
   /// 截图翻译盖回时同时最多几个请求（第二轮 G1；PR #69 合批后批和逐段补的一起算）
@@ -242,7 +338,8 @@ extension AppDelegate {
   private static let batchSegments = 6
   private static let batchBytes = 1500
 
-  /// 截图盖回时每段的方向（PR #69 拍板第 4 条，纯函数配单测）：nil = 这段不翻（纯符号；本来就是目标语言的）。
+  /// 截图盖回时每段的方向（PR #69 拍板第 4 条，纯函数配单测）：nil = 这段不翻（纯符号；只有网址、邮箱、@账号；本来就是目标
+  /// 语言的）。
   /// 目标自动：不是第一语言的段译成第一语言、第一语言的段留原文；整张都是第一语言时照旧译第二语言——
   /// 整张原文只定一次方向的话，英文界面里夹几个汉字会整张翻成英文。浮窗顶部固定了目标的：已经是那种语言的段留原文，
   /// 别的译成它。方向都经 Lang.resolve（源语言固定、简繁转换的规矩同浮窗）
@@ -250,9 +347,14 @@ extension AppDelegate {
     _ texts: [String], source: Lang?, target: Lang?, first: Lang, second: Lang
   ) -> [TranslateRequest?] {
     // 纯符号、纯数字（Lang.detect 是 nil）不发请求：有道这类接口会回错误码，一段失败整张图就白翻了
+    // 只有网址、邮箱、@账号的同样不发；夹在句子里的不拿去定语言（一长串网址会把中文句子认成英文）
     let detected = texts.map { text -> Lang? in
-      ScreenshotOverlay.hasTranslatableContent(text)
-        ? Lang.detect(text, preferring: [first, second]) : nil
+      let pieces = KeptText.pieces(of: text)
+      let prose = pieces.filter { !$0.isKept }.map(\.text).joined(separator: " ")
+      let hasWords =
+        pieces.contains(where: \.isKept)
+        ? prose.contains(where: \.isLetter) : ScreenshotOverlay.hasTranslatableContent(text)
+      return hasWords ? Lang.detect(prose, preferring: [first, second]) : nil
     }
     let allFirst = detected.compactMap { $0 }.allSatisfy { $0.isSameLanguage(as: first) }
     return zip(texts, detected).map { text, detected -> TranslateRequest? in
@@ -290,9 +392,63 @@ extension AppDelegate {
 
   /// 一批：几段按行拼成一个请求，交回的行数对得上就按行分回去；对不上（或这批只有一段）就在这一批里逐段翻，
   /// 不另开并发。请求本身出错直接往外抛（retriesSegments）；取消照样往外抛。逐段翻时被服务的审核拦下的那一段交回空串
-  /// （图上留原文），别的段照翻；一段都没翻成时 service 是 nil
+  /// （图上留原文），别的段照翻；一段都没翻成时 service 是 nil。网址、邮箱、@账号在译文里少了、被改了的那一段拆开重翻
+  /// （KeptText）；重翻没成就用原来那份译文。
+  /// arrived：流式的服务每出完一行、逐段翻时每翻完一段就交一次（下标是这一批里的第几段），先贴到图上；
+  /// 少了网址这类的行不交，等拆开重翻的那份
   nonisolated static func translateBatch(
-    _ requests: [TranslateRequest], services: [TranslateService]
+    _ requests: [TranslateRequest], services: [TranslateService],
+    arrived: @escaping @MainActor ([Int: String]) -> Void = { _ in }
+  ) async throws -> (texts: [String], service: TranslateService?) {
+    let kept = requests.map { KeptText.pieces(of: $0.text) }
+    let output = try await translateLines(requests, services: services) { lines in
+      var ready: [Int: String] = [:]
+      for (index, text) in lines {
+        ready[index] =
+          kept[index].contains(where: \.isKept)
+          ? KeptText.restored(kept[index], in: text) : text
+      }
+      arrived(ready)
+    }
+    var texts = output.texts
+    for (index, request) in requests.enumerated() where !texts[index].isEmpty {
+      let pieces = kept[index]
+      guard pieces.contains(where: \.isKept) else { continue }
+      if let restored = KeptText.restored(pieces, in: texts[index]) {
+        texts[index] = restored
+      } else if let apart = try? await translateAround(pieces, of: request, services: services) {
+        texts[index] = apart
+      }
+      try Task.checkCancellation()
+    }
+    await arrived(Dictionary(uniqueKeysWithValues: texts.enumerated().map { ($0, $1) }))
+    return (texts, output.service)
+  }
+
+  /// 只翻要留的那些字中间的部分，再按原来的顺序拼回去（两头的空格照原文）
+  private nonisolated static func translateAround(
+    _ pieces: [KeptText.Piece], of request: TranslateRequest, services: [TranslateService]
+  ) async throws -> String {
+    var result = ""
+    for piece in pieces {
+      guard !piece.isKept, piece.text.contains(where: \.isLetter) else {
+        result += piece.text
+        continue
+      }
+      let words = piece.text.trimmingCharacters(in: .whitespacesAndNewlines)
+      let output = try await translateSegment(
+        TranslateRequest(text: words, from: request.from, to: request.to), services: services)
+      result += piece.text.replacingOccurrences(
+        of: words, with: output.text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+    return result
+  }
+
+  /// translateBatch 的第一步：合批翻，对不上再逐段翻。逐段翻时一段出错交回空串、接着翻下一段（断网除外：后面的也一样）；
+  /// 一段都没翻成才抛错
+  private nonisolated static func translateLines(
+    _ requests: [TranslateRequest], services: [TranslateService],
+    arrived: @escaping @MainActor ([Int: String]) -> Void
   ) async throws -> (texts: [String], service: TranslateService?) {
     if requests.count > 1, let first = requests.first {
       let joined = requests.map { $0.text.replacingOccurrences(of: "\n", with: " ") }
@@ -300,9 +456,20 @@ extension AppDelegate {
       // 每个服务各报了什么错（translateSegment 只往外抛最后一个）：有一家截断过就逐段补（retriesSegments）
       var failures: [Error] = []
       do {
+        var shown = 0
         let batch = try await translateSegment(
-          TranslateRequest(text: joined, from: first.from, to: first.to), services: services
-        ) { failures.append($0) }
+          TranslateRequest(text: joined, from: first.from, to: first.to), services: services,
+          failed: {
+            failures.append($0)
+            shown = 0  // 换一个服务从头翻
+          },
+          partial: { text in
+            // ponytail: 出到一半时只能当「第几行就是第几段」；大模型把两行并成一行时先贴错位，整批翻完对不上会逐段重翻换掉
+            let lines = finishedLines(text, of: requests.count)
+            guard lines.count > shown else { return }
+            shown = lines.count
+            await arrived(Dictionary(uniqueKeysWithValues: lines.enumerated().map { ($0, $1) }))
+          })
         if let lines = splitBatch(batch.text, count: requests.count) {
           return (lines, batch.service)
         }
@@ -311,18 +478,32 @@ extension AppDelegate {
         guard retriesSegments(after: failures) else { throw error }
       }
     }
-    var texts: [String] = []
+    var texts = Array(repeating: "", count: requests.count)
     var used: TranslateService?
-    for request in requests {
+    var failure: Error?
+    for (index, request) in requests.enumerated() {
       do {
         let output = try await translateSegment(request, services: services)
-        texts.append(output.text)
+        texts[index] = output.text
         used = used ?? output.service
-      } catch let error as TranslateError where error.isRefusal {
-        texts.append("")
+        await arrived([index: output.text])
+      } catch {
+        if error is CancellationError || Task.isCancelled { throw error }
+        let known = error as? TranslateError
+        if known?.isRefusal != true { failure = error }
+        if known?.kind == .network { break }
       }
     }
+    if used == nil, let failure { throw failure }
     return (texts, used)
+  }
+
+  /// 流出到一半时已经出完的几行（最后一行可能还没完，不算）；比段数还多就是对不上，一行都不算。纯函数，配单测
+  nonisolated static func finishedLines(_ text: String, of count: Int) -> [String] {
+    let lines = text.components(separatedBy: .newlines).dropLast()
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .filter { !$0.isEmpty }
+    return lines.count <= count ? lines : []
   }
 
   /// 合批请求出错后要不要逐段再请求一遍（第七轮体检 E18，纯函数配单测）：failures 是这一批试过的每个服务各自的错，
@@ -341,10 +522,39 @@ extension AppDelegate {
     return lines.count == count ? lines : nil
   }
 
-  /// 最多 limit 个一起跑、一个完成补下一个，结果按下标放回（第二轮 G1）；任何一个抛错就整个抛（其余的取消）。
-  /// finished(完成了几个) 每完成一个调一次（在调用方这边，可以直接动界面）。纯调度，配单测
-  static func inParallel<T: Sendable>(
+  /// 同 inParallel，但一个没成只是那个位置空着，别的照跑；还一个都没成、已经有 limit 个没成就不往下试了（断网、密钥不对：
+  /// 剩下的一个个等超时也一样），连同一个都没成的抛最后一个错。取消照样往外抛
+  static func toleratingFailures<T: Sendable>(
     _ count: Int, limit: Int, finished: (Int) -> Void = { _ in },
+    work: @escaping @Sendable (Int) async throws -> T
+  ) async throws -> [T?] {
+    var failure: Error?
+    var failures = 0
+    let results = try await inParallel(
+      count, limit: limit,
+      finished: { done, result in
+        if case .failure(let error) = result {
+          failure = error
+          failures += 1
+          Log.translate.warning("盖回原图：一批没成 \(overlayReason(error))")
+          if failures == done, done >= limit { throw error }
+        }
+        finished(done)
+      },
+      work: { index -> Result<T, Error> in
+        do { return .success(try await work(index)) } catch {
+          if error is CancellationError || Task.isCancelled { throw error }
+          return .failure(error)
+        }
+      })
+    if let failure, failures == count { throw failure }
+    return results.map { try? $0.get() }
+  }
+
+  /// 最多 limit 个一起跑、一个完成补下一个，结果按下标放回（第二轮 G1）；任何一个抛错就整个抛（其余的取消）。
+  /// finished(完成了几个, 这一个的结果) 每完成一个调一次（在调用方这边，可以直接动界面；抛错就整个停）。纯调度，配单测
+  static func inParallel<T: Sendable>(
+    _ count: Int, limit: Int, finished: (Int, T) throws -> Void = { _, _ in },
     work: @escaping @Sendable (Int) async throws -> T
   ) async throws -> [T] {
     var results = [T?](repeating: nil, count: count)
@@ -361,7 +571,7 @@ extension AppDelegate {
       while let (index, value) = try await group.next() {
         results[index] = value
         done += 1
-        finished(done)
+        try finished(done, value)
         launch()
       }
     }
@@ -371,16 +581,20 @@ extension AppDelegate {
   }
 
   /// 一段：按启用顺序试服务，第一个出了非空译文的就用；都失败抛最后一个错误，取消照样往外抛。
-  /// failed：每个服务失败时各报一次（合批那条路要知道有没有哪家截断过，第七轮体检 E18）
+  /// failed：每个服务失败时各报一次（合批那条路要知道有没有哪家截断过，第七轮体检 E18）；partial：流式的每来一截给一次（到现在的全文）
   private nonisolated static func translateSegment(
-    _ request: TranslateRequest, services: [TranslateService], failed: (Error) -> Void = { _ in }
+    _ request: TranslateRequest, services: [TranslateService], failed: (Error) -> Void = { _ in },
+    partial: (String) async -> Void = { _ in }
   ) async throws -> (text: String, service: TranslateService) {
     var failure: Error = TranslateError(message: String(localized: "翻译失败"))
     for service in services {
       try Task.checkCancellation()
       do {
         var latest = ""
-        for try await partial in service.translate(request) { latest = partial }
+        for try await text in service.translate(request) {
+          latest = text
+          await partial(text)
+        }
         try Task.checkCancellation()
         guard !latest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
           throw TranslateError.emptyResult
@@ -512,7 +726,8 @@ extension AppDelegate {
     joined || !visionPrepared
   }
 
-  /// 有码拷码；nil = 走 Vision（不用实况文本、机器不支持、它报错、它说没有字而 Vision 已经准备好）。
+  /// 有码拷码；nil = 走 Vision（不用实况文本、机器不支持、它报错、它说没有字而 Vision 已经准备好、它认出来的像代码而 Vision
+  /// 已经准备好——它把几行代码接成一行，缩进要行框才补得回来，OCR.codeText）。
   /// 实况文本没认出字、Vision 已经准备好（visionPrepared）时再用 Vision 认一遍（第七轮体检 E7）：系统的实况文本服务坏了的
   /// 时候对任何图都几十毫秒交回空（本机实测，Vision 照样认得出同一张图），原来就直接说「没有识别到文字」；真没字的图多花
   /// 约 0.2 s（模型已经在了）。Vision 还没准备好时照旧算没字：没字的图不该干等一分钟现编模型
@@ -528,7 +743,9 @@ extension AppDelegate {
       guard !Task.isCancelled else { return .cancelled }
       guard let text else { return nil }
       let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-      return trimmed.isEmpty && visionPrepared ? nil : .text(trimmed)
+      let needsLines =
+        trimmed.isEmpty || OCR.looksLikeCode(trimmed.components(separatedBy: .newlines))
+      return needsLines && visionPrepared ? nil : .text(trimmed)
     } catch {
       return error is CancellationError || Task.isCancelled ? .cancelled : nil
     }
@@ -573,7 +790,7 @@ extension AppDelegate {
     }
     guard !Task.isCancelled else { return .cancelled }
     guard let lines else { return .unreadable }
-    return .text(OCR.text(lines, joined: joined))
+    return .text(OCR.codeText(lines) ?? OCR.text(lines, joined: joined))
   }
 
   /// 有二维码 / 条码就复制它的内容，否则复制识别出的文字（设置里开了就把换行合成一段）；记进剪贴板历史

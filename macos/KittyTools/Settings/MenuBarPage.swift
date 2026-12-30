@@ -35,6 +35,12 @@ struct MenuBarPage: View {
     Home.catalog(available: Set(Feature.allCases.filter(\.isAvailable)))
   }
 
+  /// 「左键点图标」那句（别写成三元式：抽字会漏）
+  static func clickCaption(opensHome: Bool) -> LocalizedStringResource {
+    if opensHome { return "右键弹菜单" }
+    return "和右键一样，主界面用快捷键打开"
+  }
+
   /// 命令表的全部行（名字、符号、组）
   private var commandRows: [LauncherCommandsSection.Row] {
     LauncherCommandsSection.rows(scripts: library?.scripts ?? [])
@@ -69,7 +75,7 @@ struct MenuBarPage: View {
         // 功能找得到」②）；关掉的是左键这个入口，格子怎么排照旧（快捷键、启动器还开得出主界面）。图标藏着时左键无从点起
         ThumbnailRow(
           title: "左键点图标",
-          caption: opensHome ? "右键弹菜单" : "和右键一样，主界面用快捷键打开",
+          caption: Self.clickCaption(opensHome: opensHome),
           info:
             "选「弹出菜单」后，左键和右键一样弹菜单；主界面还能用快捷键「打开主界面」、在启动器里或再打开一次 Kitty Tools 打开。主界面里一格都没有时，左键也弹菜单。",
           options: [true, false],
@@ -167,7 +173,6 @@ struct MenuBarPage: View {
       // 图标藏着时这一行用不了：禁用的 ThumbnailRow 整行自己变淡
       ThumbnailRow(
         title: "图标样式",
-        caption: statusItemStyle == .color ? "App 图标的样子，颜色不变" : "灰色剪影，跟着菜单栏深浅变色",
         options: StatusItem.IconStyle.allCases, name: \.title, selection: $statusItemStyle
       ) { StatusIconThumbnail(style: $0) }
       .disabled(!statusItemVisible)

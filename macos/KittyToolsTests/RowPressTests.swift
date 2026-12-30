@@ -115,4 +115,50 @@ struct RowPressTests {
     try await press(window, at: row(2))
     #expect(model.checked.isEmpty && model.selection == 2)
   }
+
+  /// 路径模式的行：点文件夹行尾的箭头进去、点面包屑的一截回去、点眼睛收起隐藏的；点行的别处照旧是选中
+  @Test func pathRowsHaveTheirOwnButtons() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "kp-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    for folder in ["a/b", ".c"] {
+      try FileManager.default.createDirectory(
+        at: root.appending(path: folder), withIntermediateDirectories: true)
+    }
+    let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
+    var showsHidden = false
+    model.showsPathHidden = (get: { showsHidden }, set: { showsHidden = $0 })
+    model.query = root.path
+    await model.pathLookup()
+    let window = try await window(
+      LauncherPanelView(model: model), size: NSSize(width: 720, height: 420))
+    defer { window.close() }
+    let top = LauncherPanelView.searchHeight + LauncherPanelView.inset
+    let header = top + LauncherPanelView.rowHeight / 2
+    let first = header + LauncherPanelView.rowHeight + LauncherPanelView.dividerHeight
+    let trailing: CGFloat = 720 - 6 - 10 - 8
+    #expect(model.results.map(\.title) == [root.lastPathComponent, "a"])
+
+    try await press(window, at: CGPoint(x: 300, y: first))
+    #expect(model.selection == 1 && model.query == root.path)
+    try await press(window, at: CGPoint(x: trailing, y: header))
+    #expect(showsHidden && Set(model.results.dropFirst().map(\.title)) == ["a", ".c"])
+    try await press(window, at: CGPoint(x: trailing, y: header))
+    #expect(!showsHidden && model.results.count == 2)
+    try await press(window, at: CGPoint(x: trailing, y: first))
+    await model.pathLookup()
+    #expect(model.query == root.path + "/a/")
+    #expect(model.results.map(\.title) == ["a", "b"])
+    // 双击箭头：第二下（连击数是 2）落在新换上的那一行上，只选中、不打开
+    let second = try #require(
+      NSEvent.mouseEvent(
+        with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 2, pressure: 0))
+    try makeCurrent(second) { $0.type == .leftMouseUp && $0.clickCount == 2 }
+    #expect(model.selection == 0)
+    model.click(model.results[1])
+    #expect(model.selection == 1 && model.query == root.path + "/a/")
+    // 第一截：放得下时是根目录，放不下时是「…」（省掉的最后一级），都是往上走
+    try await press(window, at: CGPoint(x: 6 + 10 + 24 + 10 + 6, y: header))
+    #expect(model.query != root.path + "/a/" && (root.path + "/a/").hasPrefix(model.query))
+  }
 }

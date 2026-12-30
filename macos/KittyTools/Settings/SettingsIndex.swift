@@ -184,6 +184,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case statusExit = "statusScreen.exit"
   case statusExitHint = "statusScreen.exitHint"
   // 启动台
+  case launchpadF4 = "launchpad.f4"
   case launchpadDock = "launchpad.dock"
   case launchpadWheelDirection = "launchpad.wheelDirection"
   case launchpadSmoothPaging = "launchpad.smoothPaging"
@@ -255,6 +256,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case smoothHorizontal = "smoothScroll.horizontal"
   case smoothOptionKey = "smoothScroll.optionKey"
   case smoothControlKey = "smoothScroll.controlKey"
+  case smoothCommandKey = "smoothScroll.commandKey"
   case smoothReverseVertical = "smoothScroll.reverseVertical"
   case smoothReverseHorizontal = "smoothScroll.reverseHorizontal"
   case smoothExcluded = "smoothScroll.excluded"
@@ -306,6 +308,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case islandTrackPeek = "island.trackPeek"
   case islandMediaColor = "island.mediaColor"
   case islandMusicFavorite = "island.musicFavorite"
+  case islandLyrics = "island.lyrics"
   case islandHidesWhenActive = "island.hidesWhenActive"
   case islandNextEvent = "island.nextEvent"
   case islandEventChime = "island.eventChime"
@@ -1037,7 +1040,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .screenshotJoinLines:
       Self.row(
         .screenshot, "识字后把同一段里的换行接起来",
-        LocalizedStringResource("search.screenshot.joinLines", defaultValue: "识字,换行,二维码"),
+        LocalizedStringResource("search.screenshot.joinLines", defaultValue: "识字,换行,缩进,代码,二维码"),
         keys: [Prefs.ocrJoinLines], place: .advanced)
     case .screenshotReleaseOCR:
       Self.row(
@@ -1223,6 +1226,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .statusScreen, "有人碰键盘或鼠标时显示怎么退出",
         LocalizedStringResource("search.statusScreen.exitHint", defaultValue: "退出,提示"),
         keys: [Prefs.statusScreenExitHint])
+    case .launchpadF4:
+      Self.row(
+        .launchpad, "F4 打开启动台",
+        LocalizedStringResource(
+          "search.launchpad.f4", defaultValue: "F4,功能键,快捷键,放大镜,启动台键,键盘上的启动台,搜索键,聚焦搜索"),
+        keys: [Prefs.launchpadF4])
     case .launchpadDock:
       Self.row(
         .launchpad, "启动台图标",
@@ -1245,7 +1254,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .launchpad, "启动台的按键",
         // 拖法在速查表里（issue #76 原话「自定义拖放位置」）
         LocalizedStringResource(
-          "search.launchpad.keys", defaultValue: "按键,速查,拖动,拖放,拖放位置,拖动位置,排列,移动,文件夹,抖动,删除"))
+          "search.launchpad.keys",
+          defaultValue: "按键,速查,拖动,拖放,拖放位置,拖动位置,排列,移动,文件夹,抖动,删除,右键,右键菜单,解散文件夹,拖到程序坞"))
     case .launchpadColumns:
       Self.row(
         .launchpad, "一页几列",
@@ -1549,7 +1559,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .smoothAcceleration:
       Self.row(
         .smoothScroll, "快速拨时滚得更远",
-        LocalizedStringResource("search.smoothScroll.acceleration", defaultValue: "加速,滚轮加速,快速滚动"),
+        LocalizedStringResource(
+          "search.smoothScroll.acceleration", defaultValue: "加速,滚轮加速,快速滚动,连续快拨,越滚越快"),
         keys: [Prefs.smoothScrollAccelerates])
     case .smoothHorizontal:
       Self.row(
@@ -1568,6 +1579,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.smoothScroll.controlKey", defaultValue: "修饰键,Control,快速滚动,精细滚动,滚慢,缩放"),
         keys: [Prefs.smoothScrollControlAction])
+    case .smoothCommandKey:
+      Self.row(
+        .smoothScroll, "按住 ⌘ 时",
+        LocalizedStringResource(
+          "search.smoothScroll.commandKey",
+          defaultValue: "修饰键,Command,滚轮缩放,平滑缩放,放大缩小,双指捏合,捏合缩放"),
+        keys: [Prefs.smoothScrollCommandZooms])
     case .smoothReverseVertical:
       Self.row(
         .smoothScroll, "鼠标上下反向",
@@ -1679,7 +1697,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .menuBarTidyNewApps:
       Self.row(
         .menuBarTidy, "新出现的图标",
-        LocalizedStringResource("search.menuBarTidy.newApps", defaultValue: "新图标,新 App,问我"),
+        LocalizedStringResource("search.menuBarTidy.newApps", defaultValue: "新图标,新 App,新装的,问我"),
         keys: [Prefs.menuBarTidyNewApps], place: .advanced)
     case .menuBarTidyRehide:
       Self.row(
@@ -1827,6 +1845,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .island, "播放卡片上显示收藏按钮",
         LocalizedStringResource("search.island.musicFavorite", defaultValue: "收藏,音乐"),
         keys: [Prefs.islandMusicFavorite], place: .subpage(.islandMedia))
+    case .islandLyrics:
+      Self.row(
+        .island, "歌词",
+        LocalizedStringResource("search.island.lyrics", defaultValue: "歌词,唱到哪,逐句,桌面歌词,音乐"),
+        keys: [Prefs.islandLyrics], place: .subpage(.islandMedia))
     case .islandHidesWhenActive:
       Self.row(
         .island, "正在用放歌的 App 时不显示", keys: [Prefs.islandNowPlayingHidesWhenActive],
@@ -2113,9 +2136,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .notesDeckDisplay: NSScreen.screens.count > 1
     case .hotkeysPinsClose, .hotkeysShotTools, .hotkeysShotOutput: Feature.screenshot.isOn
     case .hotkeysCustom: Feature.launcher.isOn
-    // 菜单栏收纳：15–26 上图标归哪段看它在哪条线左边，没有「新出现的图标」；分隔线不藏麦克风提示（第 2 批）
-    case .menuBarTidyNewApps, .menuBarTidyCaptureExpands, .menuBarTidySystemRelease,
-      .menuBarTidyProfiles, .menuBarTidyEngine:
+    // 菜单栏收纳：15–26 上图标归哪段看它在哪条线左边，分隔线不藏麦克风提示（第 2 批）
+    case .menuBarTidyCaptureExpands, .menuBarTidySystemRelease, .menuBarTidyProfiles,
+      .menuBarTidyEngine:
       !MenuBarTidy.usesDividers
     case .islandMenuBarIcons: Feature.menuBarTidy.isOn
     default: true

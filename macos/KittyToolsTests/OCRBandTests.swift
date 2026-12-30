@@ -43,8 +43,10 @@ import Testing
     #expect(stitch([], [line("底", y: 0)]) == ["底"])
   }
 
-  /// 白底黑字，一行一个编号
-  private static func page(width: Int, height: Int) throws -> (image: CGImage, count: Int) {
+  /// 白底黑字，一行一个编号；replacing：从上往下第几行（0 起）换成别的字，空串就空着
+  private static func page(
+    width: Int, height: Int, replacing: [Int: String] = [:], blankBelow: Int = .max
+  ) throws -> (image: CGImage, count: Int) {
     let context = try #require(
       CGContext(
         data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -58,8 +60,9 @@ import Testing
     var count = 0
     for y in stride(from: height - 68, to: 45, by: -45) {
       count += 1
+      guard count <= blankBelow else { break }
       NSAttributedString(
-        string: "K\(1000 + count) 今天的会议改到下午三点，请大家提前准备材料",
+        string: replacing[count - 1] ?? "K\(1000 + count) 今天的会议改到下午三点，请大家提前准备材料",
         attributes: [.font: NSFont.systemFont(ofSize: 26), .foregroundColor: NSColor.black]
       ).draw(at: CGPoint(x: 40, y: y))
     }
@@ -84,6 +87,37 @@ import Testing
       let bottom = CGFloat(height - 68 - 45 * (number - 1001))
       #expect(abs(line.box.midY * CGFloat(height) - bottom - 16) < 12)
       #expect(line.words.allSatisfy { line.box.insetBy(dx: -0.01, dy: -0.01).contains($0.box) })
+    }
+  }
+
+  /// 自动打码：私钥块跨在切口上（第一段到 1280、第二段从 1184 起）也一行不漏地盖住——BEGIN 在上一段里，
+  /// 一段一段地找会漏掉切口下面的。私钥是编的
+  @Test func redactsKeyAcrossTheCut() async throws {
+    let body = [
+      "MIIEowIBAAKCAQEA7Vb3kPqXz9TfYw2LmNc5RhJd8GsKu4Ee",
+      "Qx6BvHn1ZtCr0WyPjMa3FgLkSd7UoIi9XeNb2VcTq5RhYw8G",
+      "zKfJm4LpDs6HtAx1CvBn7QwErTy3UiOp9MgNk2ZbVcXa5SdF",
+      "hGjKl8PqWe4RtYu6IoAs1DfGhJk3LzXcVb7NmQw9ErTy2UiO",
+      "pLkJh5GfDs8AqWe1RtYu4IoPz7XcVb3NmKj6HgFd9SaQw2Er",
+      "TyUi0OpAs5DfGh8JkLz1XcVb4NmQw7ErTy3UiOp6AsDf9GhJ",
+      "kLzX2cVbN5mQwE8rTyU1iOpA4sDfG7hJkL3zXcV6bNmQ9wEr",
+      "Ty2UiOp5AsDf8GhJk1LzXc4VbNm7QwEr3TyUi6OpAs9DfGhJ",
+    ]
+    let first = 23
+    var rows = [first - 1: "-----BEGIN RSA PRIVATE KEY-----"]
+    for (index, line) in body.enumerated() { rows[first + index] = line }
+    rows[first + body.count] = "-----END RSA PRIVATE KEY-----"
+    let height = 4000
+    let (image, count) = try Self.page(width: 1400, height: height, replacing: rows)
+    let boxes = try #require(await OCR.redactionBoxes(in: image))
+    for row in 0..<count {
+      let middle = CGFloat(height - 68 - 45 * row + 16) / CGFloat(height)
+      let covered = boxes.filter { $0.minY < middle && $0.maxY > middle }.map(\.width).max() ?? 0
+      if (first..<first + body.count).contains(row) {
+        #expect(covered > 0.35, "第 \(row) 行没盖住")
+      } else {
+        #expect(covered == 0, "第 \(row) 行不该盖")
+      }
     }
   }
 

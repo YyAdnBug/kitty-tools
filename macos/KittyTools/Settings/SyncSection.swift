@@ -328,6 +328,17 @@ struct SyncSection: View {
     SettingRow(
       title: title, subtitle: Self.partDetail(detail, feature: feature, isOn: featureOn), info: info
     ) {
+      if !featureOn, let feature {
+        Button(feature.isPlugin ? "去添加" : "去打开") {
+          if feature.isPlugin {
+            navigation?.page = .plugins
+            navigation?.focusedPlugin = feature
+          } else {
+            navigation?.open(.generalFeatures)
+          }
+        }
+        .controlSize(.small)
+      }
       Toggle(
         String(localized: title),
         isOn: Binding {
@@ -347,13 +358,13 @@ struct SyncSection: View {
     return "剪贴板关着、片段插件没添加，先不同步；打开剪贴板或添加片段插件就接着同步"
   }
 
-  /// 一类的那一句：它跟着的功能关着（插件没添加）时说先不同步、去哪打开（别写成三元式：抽字会漏）
+  /// 一类的那一句：它跟着的功能关着（插件没添加）时说先不同步，去哪打开是开关左边的按钮（别写成三元式：抽字会漏）
   static func partDetail(
     _ detail: LocalizedStringResource, feature: Feature?, isOn: Bool
   ) -> LocalizedStringResource {
     guard !isOn, let feature else { return detail }
-    if feature.isPlugin { return "\(feature.title)插件没添加，先不同步；到 设置 › 插件 里添加就接着同步" }
-    return "\(feature.title)关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步"
+    if feature.isPlugin { return "\(feature.title)插件没添加，先不同步" }
+    return "\(feature.title)关着，先不同步"
   }
 
   /// 状态：上次同步的时刻（第一轮还没完时说正在同步）、还在下载几个

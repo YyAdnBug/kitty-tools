@@ -62,18 +62,19 @@ struct SettingsArchiveTests {
 
   // MARK: 导出
 
-  /// 注册了默认值的键都认得出类型（新加一个别的类型的设置时这里会挂），外加四个没有默认值的：两个字符串键、
+  /// 注册了默认值的键都认得出类型（新加一个别的类型的设置时这里会挂），外加五个没有默认值的：三个字符串键、
   /// 状态屏的状态列表、提醒列表（2026-11-04）；状态键、截图的存储文件夹、快捷键和两张列表不按偏好导出
   @Test func everyRegisteredDefaultIsExportable() {
     let kinds = SettingsArchive.kinds
     // 启动台的布局是用户的数据，单独收（F9）：不按普通字符串、不在 kinds 里，但照样能导出
     #expect(
       Set(kinds.keys).isSuperset(of: Prefs.defaults.keys.filter { $0 != Prefs.launchpadLayout }))
-    #expect(kinds.count == Prefs.defaults.count - 1 + 4)
+    #expect(kinds.count == Prefs.defaults.count - 1 + 5)
     #expect(kinds[Prefs.reminders] == .reminders)
     #expect(kinds[Prefs.remindersState] == nil)
     #expect(kinds[Prefs.launchpadLayout] == nil)
     #expect(kinds[Prefs.translateSource] == .string)
+    #expect(kinds[Prefs.translateOverlayService] == .string)
     #expect(kinds[Prefs.statusScreenPresets] == .statuses)
     #expect(kinds[Prefs.statusScreenExitHint] == .bool)
     #expect(kinds[Prefs.statusScreenHotKeyEntersFirst] == .bool)
@@ -83,6 +84,7 @@ struct SettingsArchiveTests {
     #expect(kinds[Prefs.statusItemVisible] == .bool)
     for key in [
       Prefs.lastSeenVersion, Prefs.settingsPage, Prefs.screenshotLastRegion,
+      Prefs.recordingLastRegion,
       Prefs.folderAccessRequested, Prefs.screenRecordingInProgress, Prefs.updateNotifiedVersion,
       Prefs.screenRecordingParts, Prefs.audioRecordingParts,
       Prefs.screenshotSaveDirectory, Prefs.statusScreenLastPreset,
@@ -727,6 +729,12 @@ struct SettingsArchiveTests {
           + #""clipboardExcludedBundleIDs": [\#(more)]"#) == [])
     // 不带「设置」这一类的文件不提醒
     #expect(try archive(json: file(#""hotkeys": {}"#)).privacyLosses(comparedTo: target) == [])
+    // 歌词从不显示变成显示：歌名、艺人会发出去；本机已经开着的不说
+    let sings = #""islandLyrics": "card", "clipboardExcludedBundleIDs": [\#(more)]"#
+    #expect(try losses(sings).count == 1)
+    target.set("always", forKey: Prefs.islandLyrics)
+    #expect(try losses(sings) == [])
+    target.removeObject(forKey: Prefs.islandLyrics)
     // 抢先体验从关变开（产品体检 P1 评审）：说「会打开抢先体验」；本机已经开着、文件里关着的不说
     target.set(false, forKey: Prefs.updateEarlyAccess)
     let early = try losses(

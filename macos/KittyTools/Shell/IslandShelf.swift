@@ -1,6 +1,7 @@
 // 刘海岛的文件暂存架（2026-12-19，拍板 S1–S3、E3「全部按推荐」，PLAN §10「刘海岛的文件暂存」）：拖着文件靠近刘海，岛长出
 // 一格「暂存」、松手放进去；点刘海那一张上多一排暂存的文件——点一下用默认的 App 打开，拖出去是文件本身（拖成了就从架子上
-// 拿掉，按住 ⌥ 拖是拷贝、留着），右键打开 / 在访达中显示 / 共享 / 移除；行尾共享全部（系统共享面板，隔空投送在里面）、清空。
+// 拿掉，按住 ⌥ 拖是拷贝、留着），右键打开 / 在访达中显示 / 共享 / 压缩 / 移除；行尾共享全部（系统共享面板，隔空投送在里面）、全部压缩成一个 ZIP
+// （2026-12-30，做好的包也放进来）、清空。
 // 只记位置、不拷文件（S3）：存的是路径，原文件被删、被挪走就从架子上消失（打开那一张、点开 / 拖 / 共享之前核一下在不在；
 // 外接盘推出了的留着、画淡；还没问过文件夹授权时开那一张不碰桌面、文稿、下载里的，免得凭空弹授权框）；
 // 存进偏好（Prefs.islandShelfItems：这台 Mac 自己的，不注册默认值、不导出不同步），重启还在，手动清空、拖走才没。
@@ -302,7 +303,7 @@ struct IslandShelfBlock: View {
     .accessibilityElement(children: .combine)
   }
 
-  /// 有文件：一排格子（放不下横着滚）+ 行尾共享全部、清空
+  /// 有文件：一排格子（放不下横着滚）+ 行尾共享全部、压缩、清空
   private func row(_ items: [URL]) -> some View {
     HStack(spacing: 8) {
       ScrollView(.horizontal, showsIndicators: false) {
@@ -318,6 +319,7 @@ struct IslandShelfBlock: View {
       .animation(Style.Motion.settle.animation(), value: items)
       HStack(spacing: 6) {
         button("square.and.arrow.up", label: "共享全部") { island.shareShelf() }
+        button("doc.zipper", label: "全部压缩成一个 ZIP") { island.compressShelf() }
         // 只是从架子上拿掉、文件不动，能撤销：不算危险（mac-whisker §3），中性色
         button("xmark", label: "清空暂存") { island.clearShelf() }
       }
@@ -372,6 +374,7 @@ struct IslandShelfTile: View {
     .accessibilityAction { island.openShelfItem(url) }
     .accessibilityAction(named: Text("在访达中显示")) { island.revealShelfItem(url) }
     .accessibilityAction(named: Text("共享…")) { island.shareShelf([url]) }
+    .accessibilityAction(named: Text("压缩")) { island.compressShelf([url]) }
     .accessibilityAction(named: Text("移除")) { island.removeFromShelf(url) }
   }
 }

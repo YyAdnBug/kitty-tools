@@ -763,7 +763,8 @@ struct SelectionInteractionTests {
         windows: [window], owners: [[4242]], findsElements: elements, session: session)
       if elements { _ = h.fakeElements([row, window], names: ["行", "窗口"]) }
       var asked: [CGSize] = []
-      h.view.translateHandler = { image, _ in
+      h.view.translateHandler = { shot, _ in
+        let image = shot.image
         asked.append(CGSize(width: image.width, height: image.height))
         return .init(image: patch)
       }
@@ -1215,6 +1216,241 @@ struct SelectionInteractionTests {
     #expect(h.view.image === original)
   }
 
+  // 边翻边贴（2026-12-30）：半截图先贴上、不出卡片；整个没翻成换回原文；停掉的那一次晚到的半截不贴；打码的地方交给识字
+  @Test func translationShowsAsItArrives() async throws {
+    let h = Harness()
+    let original = h.view.image
+    let context = try #require(
+      CGContext(
+        data: nil, width: 40, height: 30, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 40, height: 30))
+    let patch = try #require(context.makeImage())
+    var shown: [Bool] = []
+    var covered: [CGRect] = []
+    var show: ((CGImage) async -> Void)?
+    var fails = true
+    h.view.translateHandler = { shot, partial in
+      covered = shot.covered
+      show = partial
+      await partial(patch)
+      shown.append(h.view.image !== original && h.card == nil && h.view.translating)
+      return fails ? .init(message: "翻译失败") : .init(image: patch, failed: 2, translation: "译文")
+    }
+    func translate() async throws {
+      let before = shown.count
+      try #require(h.toolbar).onClick(.output(.translate))
+      for _ in 0..<500 where shown.count == before || h.view.translating {
+        try await Task.sleep(for: .milliseconds(10))
+      }
+    }
+    h.makeSelection()
+    h.view.annotations = [
+      Annotation(shape: .mosaic(CGRect(x: 350, y: 250, width: 50, height: 20))),
+      Annotation(shape: .rectangle(CGRect(x: 500, y: 300, width: 50, height: 50))),
+    ]
+    try await translate()
+    #expect(shown == [true])
+    #expect(h.view.image === original)
+    #expect(h.view.untranslated == nil)
+    let scale = CGFloat(original.width) / h.view.bounds.width
+    #expect(
+      covered == [CGRect(x: 50 * scale, y: 50 * scale, width: 50 * scale, height: 20 * scale)])
+    fails = false
+    try await translate()
+    let translated = h.view.image
+    #expect(translated !== original)
+    #expect(h.card != nil)
+    // 已经有译文时再翻：不先换成半截的
+    h.view.translateHandler = { _, partial in
+      await partial(patch)
+      shown.append(h.view.image === translated)
+      return .init(message: "翻译失败")
+    }
+    try await translate()
+    #expect(shown == [true, true, true])
+    #expect(h.view.image === translated)
+    h.arrow(kVK_RightArrow)
+    #expect(h.view.image === original)
+    await show?(patch)
+    #expect(h.view.image === original)
+    #expect(SelectionView.translatedHints(leftovers: 1, failed: 2, drewAny: true).count == 2)
+  }
+
+  // 点翻好的一段（2026-12-30）：卡片换成这一段的原文和译文；又点它、Esc 回到平常的卡片；关了卡片还能点；
+  // 按住拖照旧是挪选区；选了工具时归工具
+  @Test func clickingASegmentShowsItsSource() async throws {
+    let h = Harness()
+    let scale = CGFloat(h.view.image.width) / h.view.bounds.width
+    h.view.translateHandler = { _, _ in
+      .init(
+        leftovers: [.init(source: "长句子", translation: "A long one")],
+        translation: "First\n\nA long one",
+        blocks: [
+          .init(
+            area: CGRect(x: 20 * scale, y: 20 * scale, width: 100 * scale, height: 20 * scale),
+            source: "第一段", translation: "First"),
+          .init(
+            area: CGRect(x: 20 * scale, y: 60 * scale, width: 100 * scale, height: 20 * scale),
+            source: "长句子", translation: "A long one"),
+        ], service: "DeepL")
+    }
+    h.makeSelection()
+    try #require(h.toolbar).onClick(.output(.translate))
+    for _ in 0..<500 where h.card == nil { try await Task.sleep(for: .milliseconds(10)) }
+    let first = CGPoint(x: Self.initial.minX + 60, y: Self.initial.minY + 30)
+    h.click(first)
+    #expect(h.view.shownBlock == 0)
+    #expect(h.card?.leftovers == [.init(source: "第一段", translation: "First")])
+    #expect(h.card?.translation == "First")
+    #expect(h.view.blockOutline.path != nil)
+    #expect(h.view.selection == Self.initial)
+    h.click(first)
+    #expect(h.view.shownBlock == nil)
+    #expect(h.view.blockOutline.path == nil)
+    #expect(h.card?.translation == "First\n\nA long one")
+    h.click(first)
+    h.key(kVK_Escape, "\u{1b}")
+    #expect(h.view.shownBlock == nil)
+    #expect(h.card?.leftovers == [.init(source: "长句子", translation: "A long one")])
+    // 段外面点一下什么都不变；关了卡片还能点开
+    h.click(CGPoint(x: Self.initial.maxX - 30, y: Self.initial.maxY - 30))
+    #expect(h.view.shownBlock == nil)
+    h.card?.onClose()
+    #expect(h.card == nil)
+    h.click(first)
+    #expect(h.card?.translation == "First")
+    h.view.tool = .rectangle
+    h.click(CGPoint(x: first.x, y: first.y + 40))
+    #expect(h.view.shownBlock == 0)
+    h.view.tool = nil
+    h.drag(first, CGPoint(x: first.x + 30, y: first.y))
+    #expect(h.view.selection == Self.initial.offsetBy(dx: 30, dy: 0))
+    #expect(h.card == nil && h.view.shownBlock == nil)
+    #expect(h.view.block(at: first) == nil)
+    h.view.reset()
+  }
+
+  // 翻过的选区动了，停下自动重翻（2026-12-30）；换语言、换服务不重认字；没翻过的、另框一个新的不翻
+  @Test func retranslatesOnceTheSelectionRests() async throws {
+    let h = Harness()
+    var shots: [ScreenshotOverlay.Shot] = []
+    let read = ScreenshotOverlay.Recognized(segments: [], source: "原文")
+    h.view.translateHandler = { shot, _ in
+      shots.append(shot)
+      return .init(
+        leftovers: [.init(source: "原文", translation: "Text")], translation: "Text",
+        recognized: shot.recognized ?? read)
+    }
+    func wait(for count: Int) async throws {
+      for _ in 0..<300 where shots.count < count || h.view.translating {
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      #expect(shots.count == count)
+    }
+    h.session.translateTarget = nil
+    h.session.translateServices = {
+      [.init(id: "a", kind: .zhipu, name: "A"), .init(id: "b", kind: .deepl, name: "B")]
+    }
+    h.makeSelection()
+    h.arrow(kVK_RightArrow)
+    #expect(h.view.retranslation == nil)
+    try #require(h.toolbar).onClick(.output(.translate))
+    try await wait(for: 1)
+    #expect(shots[0].looksUp && shots[0].recognized == nil)
+    // 连着动两下只翻一次，按新的选区重认
+    h.arrow(kVK_RightArrow)
+    h.arrow(kVK_RightArrow)
+    #expect(h.view.retranslation != nil)
+    try await wait(for: 2)
+    #expect(!shots[1].looksUp && shots[1].recognized == nil)
+    #expect(h.card != nil)
+    // 卡片上换语言、换服务：马上翻，字用上一次认出来的
+    h.card?.onOptions(try #require(h.card))
+    h.pick("译成：自动…")
+    h.pick("日语")
+    try await wait(for: 3)
+    #expect(shots[2].target == .ja && shots[2].recognized?.source == "原文")
+    try #require(h.toolbar).onClick(.translateMenu)
+    h.pick("服务：按设置里的顺序…")
+    h.pick("B")
+    try await wait(for: 4)
+    #expect(h.styles.string(forKey: Prefs.translateOverlayService) == "b")
+    // 另框一个新的：不自动翻
+    h.drag(CGPoint(x: 100, y: 550), CGPoint(x: 250, y: 650))
+    #expect(h.view.selection == CGRect(x: 100, y: 550, width: 150, height: 100))
+    #expect(h.view.retranslation == nil)
+    #expect(shots.count == 4)
+  }
+
+  // 翻到一半盖上打码：停掉这次、撤下半截，按新盖的重来；一键打码还在识字时不翻、等它落下；切到录屏就都停了
+  @Test func translationFollowsTheCovers() async throws {
+    let h = Harness()
+    let original = h.view.image
+    var shots: [ScreenshotOverlay.Shot] = []
+    var stalls = true
+    h.view.translateHandler = { shot, partial in
+      shots.append(shot)
+      await partial(shot.image)
+      while stalls, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+      return .init(
+        image: shot.image, translation: "Text",
+        blocks: [.init(area: CGRect(x: 0, y: 0, width: 50, height: 50), source: "一", translation: "A")])
+    }
+    func wait(for count: Int) async throws {
+      for _ in 0..<300 where shots.count < count || h.view.translating != stalls {
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      #expect(shots.count == count)
+    }
+    h.makeSelection()
+    try #require(h.toolbar).onClick(.output(.translate))
+    try await wait(for: 1)
+    for _ in 0..<100 where h.view.image === original { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(h.view.image !== original)
+    let selection = try #require(h.view.selection)
+    let cover = CGRect(x: selection.minX + 10, y: selection.minY + 10, width: 40, height: 20)
+    // 不盖住字的标注不打断
+    h.view.commit([Annotation(shape: .rectangle(cover))])
+    #expect(h.view.translating && h.view.retranslation == nil)
+    h.view.commit([Annotation(shape: .mosaic(cover))])
+    #expect(!h.view.translating && h.view.image === original && h.view.untranslated == nil)
+    stalls = false
+    try await wait(for: 2)
+    #expect(shots[0].covered.isEmpty && shots[1].covered.count == 1)
+    #expect(h.view.translation?.blocks.count == 1)
+    // 不透明的矩形算盖住，「更多样式」里调成半透明的不算
+    var plate = Annotation.Style(option: 2)
+    #expect(Annotation(shape: .rectangle(cover), style: plate).cover == cover)
+    plate.opacity = 0.5
+    #expect(Annotation(shape: .rectangle(cover), style: plate).cover == nil)
+    // 段数变少以后，旧的下标不越界
+    h.view.showBlock(3)
+    #expect(h.view.shownBlock == nil)
+
+    h.view.redacting = true
+    h.view.translateInPlace()
+    try await Task.sleep(for: .milliseconds(600))
+    #expect(shots.count == 2 && h.view.retranslation != nil)
+    h.view.redacting = false
+    try await wait(for: 3)
+
+    h.view.commit([])
+    h.view.switchToRecording()
+    #expect(h.view.image === original && h.view.translation == nil && h.view.retranslation == nil)
+    h.view.translateInPlace()
+    #expect(!h.view.translating && shots.count == 3)
+  }
+
+  @Test func languageMenuListsCommonOnes() {
+    #expect(
+      SelectionView.languages(current: .th, preferred: (.zhHans, .en))
+        == [.zhHans, .en, .ja, .ko, .fr, .de, .es, .ru, .th])
+    #expect(SelectionView.languages(current: nil, preferred: (.it, .ja)).prefix(2) == [.it, .ja])
+  }
+
   // 还没翻完就动了选区（第七轮体检 E6）：停掉这次——原来翻的时候新选区不翻、旧的结果回来选区对不上又被扔掉；
   // 停了马上能翻新的选区
   @Test func movingSelectionStopsTranslation() async throws {
@@ -1371,8 +1607,8 @@ struct SelectionInteractionTests {
     }
     var inputs: [Bool] = []
     var failNext = false
-    h.view.translateHandler = { image, _ in
-      inputs.append(isRed(image))
+    h.view.translateHandler = { shot, _ in
+      inputs.append(isRed(shot.image))
       if failNext { return .init(message: "翻译失败") }
       return .init(image: patch, translation: "Translated text")
     }

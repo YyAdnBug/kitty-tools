@@ -115,6 +115,11 @@ struct FolderOverlay: View {
       .padding(LaunchpadMetrics.folderPadding)
     }
     .position(x: metrics.size.width / 2, y: metrics.size.height / 2)
+    .onAppear {
+      // 从右键菜单「改名」打开的：名字直接能打字
+      if model.renamesOpenedFolder { editing = true }
+      model.renamesOpenedFolder = false
+    }
     .accessibilityElement(children: .contain)
     .accessibilityLabel(model.openFolder?.name ?? String(localized: "文件夹"))
   }
@@ -275,6 +280,7 @@ struct FolderOverlay: View {
     .accessibilityHint("打开")
     .accessibilityAddTraits(.isButton)
     .accessibilityAction { model.open(app: ref) }
+    .accessibilityAction(named: "显示菜单") { model.showMenu(.app(ref)) }
   }
 
   private func deleteBadge(_ app: LaunchpadProjectApp, size: CGFloat) -> some View {

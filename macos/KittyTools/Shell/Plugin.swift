@@ -161,7 +161,7 @@ extension Feature {
         "离开电脑时盖住所有屏幕，显示「马上回来」这类告示", "拦住键盘鼠标，擦屏幕、孩子乱按都不怕；按住 Esc 退出",
         "有哪些状态、各是什么样子都能自己改")
     case .launchpad:
-      Self.points("全屏的 App 图标网格：翻页、搜索、拖成文件夹", "触控板捏合或触发角打开")
+      Self.points("全屏的 App 图标网格：翻页、搜索、拖成文件夹", "触控板捏合、触发角或 F4 打开")
     case .dockPreview:
       Self.points(
         "鼠标停在程序坞的 App 图标上，弹出它所有窗口的缩略图", "点一张切过去，悬停点 ✕ 关掉；按 ⌘Tab 时也能显示",
@@ -178,7 +178,7 @@ extension Feature {
       Self.points("合上盖子睡下去时关掉蓝牙，放进包里不会被蓝牙鼠标、键盘弄醒", "醒来时只打开睡前自己关掉的蓝牙；接着外接显示器时不关")
     case .smoothScroll:
       Self.points(
-        "普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调，按住 ⌥ 或 ⌃ 能滚快、滚慢",
+        "普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调，按住 ⌥ 或 ⌃ 能滚快、滚慢，按住 ⌘ 能平滑缩放",
         "鼠标单独反向（妙控鼠标也行），触控板不变；指针顶在屏幕边上拨滚轮能调亮度、音量",
         "在游戏、虚拟机这类自己管滚轮的 App 里自动不平滑（反向照旧），也能自己加")
     case .appShortcuts:
@@ -246,7 +246,7 @@ extension Feature {
   private static let tidySwitchBackground: LocalizedStringResource =
     "收着时在 系统设置 › 菜单栏 里把收起的 App 关掉，露出来时打开；退出、移除时全部打开回来。Kitty 在收着时意外退出的话，要等它再打开才回来"
   private static let tidyDividersBackground: LocalizedStringResource =
-    "收着时把分隔线撑开，把它左边的图标推出屏幕；别的什么都不做。退出、移除时图标全部放回来"
+    "收着时把分隔线撑开，把它左边的图标推出屏幕；有新图标、图标跑了位时，等你停下鼠标和键盘再把它挪好。退出、移除时图标全部放回来"
 
   /// 介绍页「后台」那一行：添加着时在后台做什么
   var pluginBackground: LocalizedStringResource? {

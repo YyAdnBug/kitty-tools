@@ -248,6 +248,29 @@ import Testing
         temporary: NSTemporaryDirectory()))
   }
 
+  /// 压缩：包放在第一个文件旁边，也放进架子、排最前；原来的还在架子上
+  @Test func compressesOntoTheShelf() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(
+      path: "kitty-shelf-zip-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let files = ["甲.txt", "乙.txt"].map { folder.appending(path: $0) }
+    for file in files { try Data("喵".utf8).write(to: file) }
+    let island = Island(
+      showing: nil, geometry: .notch(width: 212, height: 37.5), board: [], shelf: files)
+    island.compressShelf()
+    for _ in 0..<600 where island.shelf.items.count < 3 {
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(island.shelf.items.count == 3 && !island.isBoardOpen)
+    let archive = try #require(island.shelf.items.first)
+    #expect(archive.pathExtension == "zip")
+    #expect(IslandShelf.key(archive.deletingLastPathComponent()) == IslandShelf.key(folder))
+    #expect(island.content?.title == "已压缩" && island.actions.count == 2)
+    let list = try await Subprocess.run("/usr/bin/tar", ["-tf", archive.path], captures: true)
+    #expect(list.output.split(separator: "\n").count == 2)
+  }
+
   /// 撤销清空：清掉的放回去，清空之后新放进来的照旧排在前面、不重复
   @Test func restoreAfterClear() {
     let a = URL(filePath: "/tmp/kitty-shelf/a")

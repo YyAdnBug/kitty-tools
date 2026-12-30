@@ -8,7 +8,8 @@
 //                                    被当成「在别的桌面」列出来
 //   CGSSetSymbolicHotKeyEnabled      关掉 / 还回系统的 ⌘Tab、⇧⌘Tab（窗口切换器「换掉系统的 ⌘Tab」，2026-12-14 用户拍板 B3
 //                                    同意加；同 AltTab 的做法：系统的切换器在窗口服务器里先收走这两个键，热键拿不到；会话层的
-//                                    事件拦截看得到，但拦截只许状态屏建）
+//                                    事件拦截看得到，但拦截只许状态屏建）；2026-12-30 起也关 / 还 F4 上的系统动作（设置 › 启动台
+//                                    「F4 打开启动台」，同一个道理）
 //   CGSSetConnectionProperty         只用来设 SetsCursorInBackground：别的 App 在前台时也能换光标（钉图边上改大小的箭头，
 //                                    2026-12-25 用户同意加；不设的话系统不理后台 App 换光标），和菜单栏收纳 15–26 上拖图标时
 //                                    藏光标（MenuBarItems.borrowingPointer；不设的话藏不住，还照样回成功）
@@ -159,8 +160,16 @@ nonisolated enum WindowServer {
     return first && second
   }
 
-  /// 换得掉系统的 ⌘Tab（接口在）
-  static var canReplaceCommandTab: Bool { symbols.setSymbolicHotKey != nil }
+  /// 系统登记在 F4 那个键上的两个动作开不开（设置 › 启动台「F4 打开启动台」）：187 = 印着放大镜的（键码 177，系统搜索）、
+  /// 173 = 老键盘印着启动台图标的（键码 131）；27.3 的热键表里查到的，两个都带 fn 标志。老键盘那个可有可无：放大镜键设成了就算成
+  @discardableResult static func setSystemLaunchpadKeys(enabled: Bool) -> Bool {
+    guard let set = symbols.setSymbolicHotKey, set(187, enabled) == .success else { return false }
+    _ = set(173, enabled)
+    return true
+  }
+
+  /// 换得掉系统的 ⌘Tab、F4（接口在）
+  static var canReplaceSystemKeys: Bool { symbols.setSymbolicHotKey != nil }
 
   /// 别的 App 在前台时，本 App 换光标算不算数（系统默认不算）。只在真要换的那一会儿开着，用完就关；接口不在就什么都不做，
   /// 光标照旧是箭头

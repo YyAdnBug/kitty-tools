@@ -79,10 +79,7 @@ struct TranslateServiceDetail: View {
         // 系统翻译只用已经下载的语言（2026-12-13）：系统设置里「翻译语言」没有直达的锚点，打开「语言与地区」，按钮在页底
         if current.kind == .apple {
           SettingRow(title: "翻译语言", subtitle: "在 系统设置 › 通用 › 语言与地区 › 翻译语言 里下载") {
-            Button("打开系统设置") {
-              NSWorkspace.shared.open(
-                URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")!)
-            }
+            Button("打开系统设置", action: AppleTranslation.openLanguageSettings)
           }
         }
         // 阿里云要先开通机器翻译、再建 AccessKey（2026-12-18）：两个控制台各一颗按钮，同系统翻译那一行
@@ -418,8 +415,13 @@ extension TranslateService {
             ? String(localized: "Edge 接口") : String(localized: "Azure 翻译"), false
         )
       case .apple:
-        AppleTranslation.isAvailable
-          ? (String(localized: "离线 · 本机翻译"), false) : (String(localized: "要 macOS 26"), true)
+        if !AppleTranslation.isAvailable {
+          (String(localized: "要 macOS 26"), true)
+        } else if AppleLanguages.shared.isMissing {
+          (String(localized: "没下载翻译语言"), true)
+        } else {
+          (String(localized: "离线 · 本机翻译"), false)
+        }
       case .youdaoDict: (String(localized: "只查单词"), false)
       default:
         secretFields.allSatisfy { secret($0.name) != nil }

@@ -164,7 +164,8 @@ import Synchronization
       accelerates: defaults.object(forKey: Prefs.smoothScrollAccelerates) as? Bool ?? true,
       smoothsHorizontal: defaults.object(forKey: Prefs.smoothScrollHorizontal) as? Bool ?? true,
       optionAction: modifierAction(Prefs.smoothScrollOptionAction, in: defaults),
-      controlAction: modifierAction(Prefs.smoothScrollControlAction, in: defaults))
+      controlAction: modifierAction(Prefs.smoothScrollControlAction, in: defaults),
+      commandZooms: defaults.bool(forKey: Prefs.smoothScrollCommandZooms))
   }
 
   /// 按住 ⌥ / ⌃ 做什么：偏好里是别的、认不出的都当原样

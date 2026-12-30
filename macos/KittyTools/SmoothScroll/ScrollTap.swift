@@ -38,6 +38,10 @@
 // - 投给一格一页的系统界面的那一格（issue #72：15 及以前的系统启动台是程序坞画的）不平滑、照样反向：一格一格的滚轮才看
 //   目标进程的可执行文件（libproc 的 proc_pidpath，一格一次、本机量约 1 微秒，不缓存：程序坞重启换了编号也认得），在
 //   ScrollSmoothing.pagedProcesses 里就是。触控板、妙控鼠标的事件不查
+// - 按住 ⌘ 平滑缩放（2026-12-30，偏好 smoothScrollCommandZooms，默认关 = ⌘ 滚轮原样交给 App）：这一格吞掉，换成一串双指捏合事件
+//   （magnify：开始 → 每帧变化 → 结束）发到会话层，和滚动共用 Motion 和出帧的定时器。按着 ⌘ 时一直是同一次捏合；松开 ⌘ 后把剩下的
+//   滑完再结束——出帧时现读 ⌘ 按没按着，不为它多听一种按键事件。点一下鼠标、碰触控板、不按 ⌘ 拨一格、线程停下时当场结束，
+//   不留一个没结束的捏合给 App
 // - 只就地改的（按着修饰键时的反向、妙控鼠标的反向）三种距离要先全读出来再按 行 → 像素 → 定点 写：写行数时系统会按新的行数重算后两个
 // - 屏幕边上的滚轮（issue #71，2026-12-05 用户同意这一处「多吞一种」）：指针顶在设了动作的那条外沿上时，一格一格的鼠标滚轮
 //   （没按修饰键、前台没停用、不是探针）整格吞掉——平滑关着（程度 0）时也吞——投回主线程发一下系统的亮度 / 音量键
@@ -140,6 +144,13 @@ nonisolated final class ScrollTap: NSObject {
   private var senders: [String: ScrollSmoothing.Sender?] = [:]
   /// 正在滑的那一段投给按整行滚的终端（ScrollSmoothing.wantsWholeLines）
   private var wholeLines = false
+  private var flicks = ScrollSmoothing.Flicks()
+  /// 正按着 ⌘ 缩放：捏合发了开始、还没发结束。这时 motion 里装的是倍数的对数 × pinchUnit
+  private var pinching = false
+  /// 这一次缩放拨了几格（记日志用）
+  private var pinchNotches = 0
+  /// 捏合的一份 = 万分之一（Motion 只放整数，放大一万倍装进去）
+  static let pinchUnit = 10_000.0
 
   private init(shared: ScrollShared) { self.shared = shared }
 
@@ -201,7 +212,7 @@ nonisolated final class ScrollTap: NSObject {
     while !Thread.current.isCancelled, CFMachPortIsValid(port) {
       _ = CFRunLoopRunInMode(.defaultMode, 3600, true)
     }
-    tap.timer?.invalidate()
+    tap.halt()
     for port in tap.ports {
       CGEvent.tapEnable(tap: port, enable: false)
       CFMachPortInvalidate(port)
@@ -275,6 +286,27 @@ nonisolated final class ScrollTap: NSObject {
     // 一格一页的系统界面（issue #72）、按整行滚的终端：只在鼠标滚轮上查
     let path = checks ? Self.executablePath(pid: target.pid) : nil
     let paged = path.map { ScrollSmoothing.pagedProcesses.contains($0) } ?? false
+    // 按着 ⌘ 平滑缩放：这一格换成捏合。Kitty 自己的窗口（钉图按着 ⌘ 是调透明度）、不认捏合的、按下 ⌘ 之后又按过键的（⌘Tab
+    // 切换器开着时滚轮是挑 App）照旧交给 App
+    let pinch = ScrollSmoothing.pinch(executable: path)
+    if !probe, target.pid != getpid(), pinch != .unsupported,
+      let zoom = ScrollSmoothing.zoomStep(
+        wheel, settings: settings, inverted: inverted, excluded: excluded || paged),
+      !Self.keyPressedSinceModifier()
+    {
+      // 先去抖再开始：这一格不算的话没有定时器来结束它
+      guard bounce.accept(dx: 0, dy: zoom, time: Double(event.timestamp) / 1e9) else { return true }
+      // 按着 ⌘ 挪到别的 App 上接着拨：那边没收到过开始，重新来一次
+      if !pinching || motion.target.pid != target.pid {
+        halt()
+        startPinch(pinch, zoom: zoom)
+      }
+      motion.add(dx: 0, dy: zoom * Self.pinchUnit, to: target)
+      pinchNotches += 1
+      if timer == nil { begin() }
+      return true
+    }
+    if pinching, ScrollSmoothing.halts(wheel, decision: .pass) { halt() }
     let decision = ScrollSmoothing.decide(
       wheel, settings: settings, excluded: excluded && !probe, paged: paged)
     if ScrollSmoothing.halts(wheel, decision: decision) { halt() }
@@ -291,7 +323,11 @@ nonisolated final class ScrollTap: NSObject {
       let time = Double(event.timestamp) / 1e9
       guard bounce.accept(dx: dx, dy: dy, time: time) else { return true }
       self.inverted = inverted != flipped ? 1 : 0
-      motion.add(dx: dx, dy: dy, to: target)
+      // 连着快拨越滚越远：高分辨率滚轮能自己转很久、按着滚快 / 滚慢的已经定了倍数，都不再加
+      let boost =
+        settings.accelerates && !wheel.continuous && !wheel.option && !wheel.control
+        ? flicks.factor(dx: dx, dy: dy, time: time, to: target) : 1
+      motion.add(dx: dx * boost, dy: dy * boost, to: target)
       template = event.copy()
       wholeLines = path.map { ScrollSmoothing.wantsWholeLines(executable: $0) } ?? false
       if timer == nil { begin() }
@@ -490,8 +526,16 @@ nonisolated final class ScrollTap: NSObject {
     tick()
   }
 
-  /// 停掉正在滑的那一段
+  /// 停掉正在滑的那一段；正在缩放的话把捏合结束掉
   private func halt() {
+    if pinching {
+      pinching = false
+      Self.magnify(.ended)?.post(tap: .cgSessionEventTap)
+      // 拦截的回调里也走到这里：写日志文件要读写盘，放到主线程记
+      let notches = pinchNotches
+      Task { @MainActor in Log.smoothScroll.info("按住 ⌘ 缩放了一次，\(notches) 格") }
+      pinchNotches = 0
+    }
     timer?.invalidate()
     timer = nil
     motion = .init()
@@ -509,6 +553,21 @@ nonisolated final class ScrollTap: NSObject {
       if menu, !probe { return halt() }
       let step = motion.step(dt: now - lastTick, tau: tau)
       lastTick = now
+      if pinching {
+        // 按着 ⌘ 把指针挪走了：捏合照光标找窗口，趁多半还在原来那个 App 里先结束，不然结束送给了后来那个
+        if let pointer = CGEvent(source: nil)?.location,
+          !motion.target.isSamePlace(as: .init(pid: motion.target.pid, location: pointer))
+        {
+          return halt()
+        }
+        if step.dy != 0 {
+          Self.magnify(.changed, by: expm1(Double(step.dy) / Self.pinchUnit))?
+            .post(tap: .cgSessionEventTap)
+        }
+        // 按着 ⌘ 时一直算同一次捏合（开头那一截只发一次）；松开了、剩下的也滑完了就结束
+        if motion.isIdle, !Self.commandIsDown { halt() }
+        return
+      }
       if step.dx != 0 || step.dy != 0,
         let frame = Self.frame(
           from: template, dx: step.dx, dy: step.dy, lines: step.lines, wholeLines: wholeLines,
@@ -521,6 +580,50 @@ nonisolated final class ScrollTap: NSObject {
       }
       if motion.isIdle { halt() }
     }
+  }
+
+  // MARK: 按住 ⌘ 平滑缩放
+
+  /// 捏合的阶段（IOHIDEventPhaseBits）
+  enum PinchPhase: Int64 {
+    case began = 1
+    case changed = 2
+    case ended = 4
+  }
+
+  /// 一个双指捏合事件，App 收到的是 NSEvent.magnify；by 是这一下放大多少（倍数减一）。没有公开的建法：手势事件（类型 29）、
+  /// 字段 110 = 8 是缩放、132 是阶段、113 是多少，几个同类工具一直这么发，单测锁住 AppKit 认得出来。发到会话层，由系统照光标找
+  /// 窗口（真的捏合也这样；直接投给进程时浏览器不认，同类工具试过）。修饰键清空，不然 App 当成 ⌘ + 捏合
+  static func magnify(_ phase: PinchPhase, by magnification: Double = 0) -> CGEvent? {
+    guard let event = CGEvent(source: nil), let type = CGEventType(rawValue: 29),
+      let kind = CGEventField(rawValue: 110), let phaseField = CGEventField(rawValue: 132),
+      let amount = CGEventField(rawValue: 113)
+    else { return nil }
+    event.type = type
+    event.setIntegerValueField(kind, value: 8)
+    event.setIntegerValueField(phaseField, value: phase.rawValue)
+    event.setDoubleValueField(amount, value: magnification)
+    event.flags = []
+    return event
+  }
+
+  private func startPinch(_ pinch: ScrollSmoothing.Pinch, zoom: Double) {
+    pinching = true
+    Self.magnify(.began)?.post(tap: .cgSessionEventTap)
+    if let opening = pinch.opening(zoom: zoom) {
+      Self.magnify(.changed, by: opening)?.post(tap: .cgSessionEventTap)
+    }
+  }
+
+  private static var commandIsDown: Bool {
+    CGEventSource.flagsState(.combinedSessionState).contains(.maskCommand)
+  }
+
+  /// 修饰键最后一次变化之后又按过别的键（只读系统记的时刻，不听键盘、不要授权）
+  private static func keyPressedSinceModifier() -> Bool {
+    let state = CGEventSourceStateID.combinedSessionState
+    return CGEventSource.secondsSinceLastEventType(state, eventType: .keyDown)
+      < CGEventSource.secondsSinceLastEventType(state, eventType: .flagsChanged)
   }
 
   /// 一帧：最近那一格滚轮（template）的拷贝，换上 source（记号写在它上面，见文件头），距离照新建的像素滚动写（行 → 像素 →

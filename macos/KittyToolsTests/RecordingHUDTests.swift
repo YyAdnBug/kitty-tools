@@ -822,4 +822,21 @@ struct RecordingHUDTests {
     #expect(screen.frame.width == screenWidth)
     #expect(find(NSTextField.self, in: screen) { $0.stringValue == "MacBook Pro 麦克风" } == nil)
   }
+
+  /// 录成 GIF 最后 10 秒（2026-12-30）：计时后面带上限、HUD 变宽、右边线不动；不是 GIF 的不带
+  @Test func gifClockShowsTheLimitNearTheEnd() throws {
+    let hud = RecordingHUD(state: .recording(49), stopKey: nil, gif: true)
+    defer { hud.close() }
+    hud.arrange(
+      region: Self.screen, screen: Self.screen, visible: Self.visible, display: 0x7E57_0009,
+      isFullScreen: true)
+    let (width, right) = (hud.frame.width, hud.screenFrame.maxX)
+    hud.update(.recording(50))
+    #expect(hud.frame.width > width && hud.screenFrame.maxX == right)
+    let plain = RecordingHUD(state: .recording(49), stopKey: nil)
+    defer { plain.close() }
+    let plainWidth = plain.frame.width
+    plain.update(.recording(50))
+    #expect(plain.frame.width == plainWidth)
+  }
 }

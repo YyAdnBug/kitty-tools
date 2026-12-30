@@ -413,6 +413,22 @@ extension HotKey {
   }
 }
 
+nonisolated extension CGEvent {
+  /// 按键事件打出来的字（事件拦截的线程上也能读）
+  var typedText: String {
+    var length = 0
+    var units = [UniChar](repeating: 0, count: 8)
+    keyboardGetUnicodeString(
+      maxStringLength: units.count, actualStringLength: &length, unicodeString: &units)
+    return String(utf16CodeUnits: units, count: min(length, units.count))
+  }
+
+  /// 同 NSEvent.typedKeyCode，给事件拦截用：Dvorak 上的 ⌘V 按的是美式「.」那个键
+  var typedKeyCode: Int {
+    HotKey.keyCode(Int(getIntegerValueField(.keyboardEventKeycode)), typing: typedText)
+  }
+}
+
 extension NSEvent {
   /// 这一下按键在面板里当成哪个键（HotKey.keyCode(_:typing:)，第五轮体检 E2）。只对按键事件用
   var typedKeyCode: Int {
@@ -1150,6 +1166,8 @@ extension UserDefaults {
   private static let escapeID: UInt32 = 0xE5C
   /// 窗口切换器换掉系统 ⌘Tab 时多挂的那个 ⌘Tab：在动作的下标之上、「加 ⌃」那组之下
   private static let commandTabID: UInt32 = 0x7FF
+  /// F4 打开启动台时挂的放大镜键 / 启动台键（launchpadKey）：同上
+  private static let launchpadKeyID: UInt32 = 0x7FD
   /// 按住说话录的组合（holdKey）：同上
   private static let holdID: UInt32 = 0x7FE
   /// 长截图临时挂的那组键的热键 id 从这里起（第几个加上它）：在动作的下标之上、临时 Esc 之下
@@ -1177,7 +1195,8 @@ extension UserDefaults {
   /// 鼠标按键没停着也算（停着 = 嵌在录快捷键这类别的停用里，由那一方恢复；issue #92 评审）
   var isActive: Bool {
     !bindings.isEmpty || !commandBindings.isEmpty || blockedSomething
-      || mouseButtons?.isPaused == false || commandTab != nil || holdKey != nil
+      || mouseButtons?.isPaused == false || commandTab != nil || launchpadKey != nil
+      || holdKey != nil
   }
   /// 鼠标按键（issue #92，AppDelegate 接上）：热键停着时它的拦截整条放行，reload 时恢复
   @ObservationIgnored weak var mouseButtons: MouseButtons?
@@ -1226,6 +1245,16 @@ extension UserDefaults {
   @ObservationIgnored var commandTab: (() -> Void)? {
     didSet { if (oldValue == nil) != (commandTab == nil) { reloadUnlessSuspended() } }
   }
+
+  /// F4 打开启动台（设置 › 启动台，AppDelegate.applyLaunchpadKey；系统登记在这个键上的动作已经关了）：挂上 Apple 键盘 F4 发的那两个
+  /// 键，按下时调它。同 commandTab：nil = 不挂，跟别的快捷键一起停、一起恢复
+  @ObservationIgnored var launchpadKey: (() -> Void)? {
+    didSet { if (oldValue == nil) != (launchpadKey == nil) { reloadUnlessSuspended() } }
+  }
+  /// 这两个键（媒体键的位置，HotKey 不认 128 以上的键码，所以录制框录不进来）：177 = 放大镜，131 = 老键盘的启动台图标
+  static let launchpadKeyCodes: [UInt32] = [177, 131]
+  /// 上一次 F4 是什么时候按的：带 fn 标志和不带的各注册了一份，同一下两份都来时只认一次
+  @ObservationIgnored private var launchpadKeyPressed: TimeInterval?
 
   /// 按住说话录的那个组合（HoldToTalk.apply 给；nil = 不挂）：按下、松开各调一次，带事件的时刻（开机以来的秒数）。
   /// 系统按住时可能重复发按下，调用方只认第一下。换了组合就重新注册（停着时等停的那一方结束）
@@ -1304,6 +1333,22 @@ extension UserDefaults {
         refs.append(ref)
       } else {
         Log.hotkeys.error("换掉系统 ⌘Tab 后挂的 ⌘Tab 没注册上：\(status)")
+      }
+    }
+    if launchpadKey != nil {
+      // 系统把这两个键记成带 fn 的；27.3 上带和不带能同时注册上、两者不是一回事，没有真按过分不出认哪个，都挂上
+      for code in Self.launchpadKeyCodes {
+        for modifiers in [0, UInt32(kEventKeyModifierFnMask)] {
+          var ref: EventHotKeyRef?
+          let status = RegisterEventHotKey(
+            code, modifiers, EventHotKeyID(signature: Self.signature, id: Self.launchpadKeyID),
+            GetApplicationEventTarget(), 0, &ref)
+          if status == noErr, let ref {
+            refs.append(ref)
+          } else {
+            Log.hotkeys.error("F4 打开启动台：键 \(code)（修饰 \(modifiers)）没注册上：\(status)")
+          }
+        }
       }
     }
     registerCommands(blocked: block?.blocksCommands == true)
@@ -2010,6 +2055,14 @@ extension UserDefaults {
       let now = ProcessInfo.processInfo.systemUptime
       lastPress = Press(pressed: pressedAt ?? now, fired: now)
       commandTab?()
+      return
+    }
+    if id == Self.launchpadKeyID {
+      let now = ProcessInfo.processInfo.systemUptime
+      guard pressedAt == nil || pressedAt != launchpadKeyPressed else { return }
+      launchpadKeyPressed = pressedAt
+      lastPress = Press(pressed: pressedAt ?? now, fired: now)
+      launchpadKey?()
       return
     }
     if (Self.sessionBase..<Self.escapeID).contains(id) {

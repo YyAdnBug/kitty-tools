@@ -1,12 +1,12 @@
 // 设置 › 触控板手势（插件，issue #59 第 2 批，PLAN §10「触控板手势」）。页头由 SettingsRoot 画（家族色同平滑滚动）。
-// 私有框架不在、找不到触控板时最上面一行说一声；下面三组 三指 / 四指 / 五指，各三行 轻点 / 双击 / 长按，再一组「角落」八行
-// （四个角 × 轻点 / 双击，2026-11-28），每行一个弹出菜单：
+// 私有框架不在、找不到触控板时最上面一行说一声；下面三组 三指 / 四指 / 五指，各三行 轻点 / 双击 / 长按，再一组「角落」
+// （四个角 × 轻点 / 双击，2026-11-28；2026-12-30 起在画出来的触控板上点一个角，下面列它的两行，原来是八行），每行一个弹出菜单：
 // 「没有设」、快捷键页那几节动作（只列开着的功能）、启动器命令（启动器开着时，分组同「命令和别名」，只列此刻能做事的，拍板 B4）。
 // 绑着的东西现在用不了（功能关了、脚本没了）时菜单最上面多一项写明，绑着的照样留着。2026-11-30 E3 菜单里另有「系统」一节
 // （静音、系统截图三种、切换全屏、调度中心）和「发送快捷键」（选了以后菜单左边一个录制框，录什么键都行）；设了东西的行再多一个
 // App 图标的小菜单：所有 App / 只在某个 App 里（正在运行的、或从「应用程序」里选），限定了的那一行名字下面写着是哪个。
 // 系统自己也用三指时（三指轻点查询、三指拖移，拍板 B6）那几行下面橙字，照样能选；三指轻点那一行另给「打开触控板设置」。
-// 「角落」之后一组「边缘滑动」（2026-11-30 E1）：左边 / 右边 / 上边 / 下边四行，各一个选单（关 / 亮度 / 音量 / 切换 App / 快进快退）；有一条
+// 「角落」之后一组「边缘滑动」（2026-11-30 E1）：一块触控板的图，四条边各一个选单（EdgeMap，2026-12-30；关 / 亮度 / 音量 / 切换 App / 快进快退）；有一条
 // 设了动作却没有辅助功能授权时组里一行橙字 +「去授权」，授权有、钉指针的拦截却建不起来时另一句橙字。每步距离、触感、细调一年改一次，
 // 收进页底「高级…」（按这三样分组、每组四条边各一行，那条边关着时变灰），加切换 App 一排几个（不是切换 App 的边变灰）。
 // 「高级…」里一排几个每行右边一张缩略图（EdgeSlotsThumbnail，画在 ThumbnailRow.swift）。
@@ -50,6 +50,8 @@ struct TrackpadGesturesTab: View {
   @AppStorage(FingerGesture.Edge.bottom.effectKey) private var bottomEdge = EdgeEffect.off.rawValue
   /// 系统的三指手势：出现时、设置窗重新当 key 时（从系统设置改完回来）重读
   @State private var system = TrackpadSystemConflicts()
+  /// 「角落」那一组列的是哪个角（在图上点的；设了东西的角在图上淡淡地亮着）
+  @State private var corner: FingerGesture.Corner?
   /// 设置窗重新当 key 时 +1：授权、拦截建没建起来跟着重查
   @State private var checks = 0
 
@@ -103,7 +105,7 @@ struct TrackpadGesturesTab: View {
       section([.fingers(5)], bindings, commands) {
         Text("五指").settingsAnchor(.trackpadFiveFingers)
       }
-      section(FingerGesture.Corner.allCases.map { .corner($0) }, bindings, commands) {
+      section([.corner(corner ?? .topLeft)], bindings, commands) {
         InfoHeader(
           "角落",
           info: "用一根手指在触控板最角上轻点。系统当成点按的那一下（开着「轻点来点按」，或者按了下去）不算。"
@@ -156,17 +158,12 @@ struct TrackpadGesturesTab: View {
     }
   }
 
-  /// 「边缘滑动」一组：四条边各一个选单；有一条开着时缺授权、拦截建不起来各说一句
+  /// 「边缘滑动」一组：触控板的图，四条边各一个选单；有一条开着时缺授权、拦截建不起来各说一句
   private var edgesSection: some View {
     let anyOn = FingerGesture.Edge.allCases.contains { effect($0) != .off }
     return Section {
-      ForEach(FingerGesture.Edge.allCases, id: \.self) { edge in
-        Picker(selection: effectBinding(edge)) {
-          ForEach(EdgeEffect.allCases, id: \.self) { Text(plain: $0.title).tag($0) }
-        } label: {
-          Text(plain: edge.title)
-        }
-        .accessibilityHint(Text(GestureHint.edge(edge).text))
+      EdgeMap(surface: .trackpad, effects: EdgeEffect.allCases, selection: effectBinding) {
+        GestureHint.edge($0).text
       }
       // 都关着时不去查授权
       if anyOn {
@@ -266,6 +263,13 @@ struct TrackpadGesturesTab: View {
     }
   }
 
+  /// 这个角设了东西没有
+  static func isSet(_ corner: FingerGesture.Corner, in bindings: TrackpadGestureBindings) -> Bool {
+    TrackpadGesture.Source.corner(corner).kinds.contains {
+      bindings[TrackpadGesture(.corner(corner), $0)] != nil
+    }
+  }
+
   /// 一组：这几个来源能做的每一种一行
   private func section(
     _ sources: [TrackpadGesture.Source], _ bindings: TrackpadGestureBindings,
@@ -283,6 +287,20 @@ struct TrackpadGesturesTab: View {
             .pointerStyle(.link)
         }
         .font(.subheadline)
+      }
+      if sources.contains(where: \.isCorner) {
+        CornerMap(
+          surface: .trackpad, size: EdgeMap.size, title: "角落", selected: corner ?? .topLeft,
+          lit: Set(FingerGesture.Corner.allCases.filter { Self.isSet($0, in: bindings) })
+        ) { corner = $0 }
+        // 打开这一页时先停在设了东西的那个角
+        .onAppear {
+          if corner == nil {
+            corner = FingerGesture.Corner.allCases.first { Self.isSet($0, in: bindings) }
+          }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
       }
       ForEach(
         sources.flatMap { source in source.kinds.map { TrackpadGesture(source, $0) } }, id: \.self

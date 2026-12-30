@@ -127,6 +127,7 @@ struct IslandMediaPage: View {
   @AppStorage(Prefs.islandTrackPeek) private var trackPeek = true
   @AppStorage(Prefs.islandMediaColor) private var mediaColor = Island.MediaColor.artwork.rawValue
   @AppStorage(Prefs.islandMusicFavorite) private var musicFavorite = true
+  @AppStorage(Prefs.islandLyrics) private var lyrics = Lyrics.Place.off.rawValue
   @AppStorage(Prefs.islandNowPlayingHidesWhenActive) private var hidesWhenActive = false
 
   /// 选着的颜色（偏好里认不出的当封面的颜色，同 NowPlaying）
@@ -163,7 +164,7 @@ struct IslandMediaPage: View {
           RetiredRows([.islandMediaColor]) {
             // 三张缩略图（「设置的演示」第 5 批）：岛上播放卡片的跳动条、进度条照选的颜色
             ThumbnailRow(
-              title: "跳动条和进度条的颜色", caption: IslandCaption.mediaColor(color),
+              title: "跳动条和进度条的颜色",
               options: Island.MediaColor.allCases,
               name: {
                 switch $0 {
@@ -180,6 +181,26 @@ struct IslandMediaPage: View {
             ) { MediaColorThumbnail(color: $0) }
             .settingsAnchor(.islandMediaColor)
           }
+          ThumbnailRow(
+            title: "歌词",
+            caption: "歌名、艺人、专辑和时长会发给 lrclib.net 查词",
+            info:
+              "只查音乐 App 里放的歌，浏览器里放的不查。没有逐句时间的、查不到的歌不显示。选「在刘海下面」时一直垂着，指针碰到就收起让开。",
+            options: Lyrics.Place.allCases,
+            name: {
+              switch $0 {
+              case .off: String(localized: "不显示")
+              case .card: String(localized: "在卡片里")
+              case .always: String(localized: "在刘海下面")
+              }
+            },
+            selection: Binding {
+              Lyrics.Place(rawValue: lyrics) ?? .off
+            } set: {
+              lyrics = $0.rawValue
+            }
+          ) { LyricsThumbnail(place: $0) }
+          .settingsAnchor(.islandLyrics)
           SettingRow(
             title: "播放卡片上显示收藏按钮", subtitle: "放「音乐」时卡片上一颗心",
             info: "点了收藏这首；第一次点会问能不能控制「音乐」。"
@@ -491,7 +512,10 @@ struct IslandLevelsPage: View {
         }
         // 授权有却接不住（核对字段没过、拦截建不起来）：开关亮着、按键照旧是系统的提示，说清楚（U6，照平滑滚动）
         if keyLevels, let warning = IslandTab.keyWarning(status) {
-          Text(verbatim: warning).foregroundStyle(.orange)
+          VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: warning).foregroundStyle(.orange)
+            PathButtons(text: warning)
+          }
         }
       } footer: {
         SectionFootnote("要「辅助功能」授权。")

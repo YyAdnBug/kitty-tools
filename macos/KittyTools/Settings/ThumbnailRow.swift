@@ -14,8 +14,9 @@ struct ThumbnailRow<Value: Hashable, Thumbnail: View>: View {
   enum Layout { case compact, largeCards }
 
   let title: LocalizedStringResource
-  /// 名字下面那句：现在选的这一项是什么样，跟着选项换
-  let caption: LocalizedStringResource
+  /// 名字下面那句：图上看不出来的才写（贴哪边、大小、样子都是图说的），跟着选项换；没有就不占地方（2026-12-30）。
+  /// 别在调用处写三元式：可选的参数只抽得到第一句，写成 static func 里的 if / switch
+  var caption: LocalizedStringResource? = nil
   var info: LocalizedStringResource? = nil
   /// 名字后面挂「新」（WhatsNew，同 SettingRow 的 isNew；第 3 批截图翻译那一行改成缩略图时加）
   var isNew = false
@@ -82,11 +83,13 @@ struct ThumbnailRow<Value: Hashable, Thumbnail: View>: View {
         Text(plain: title)
         if isNew { NewTag() }
       }
-      Text(plain: caption)
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .contentTransition(.opacity)
-        .animation(Style.Curve.fadeIn, value: selection)
+      if let caption {
+        Text(plain: caption)
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .contentTransition(.opacity)
+          .animation(Style.Curve.fadeIn, value: selection)
+      }
     }
   }
 
@@ -405,7 +408,7 @@ struct PanelPositionRow: View {
 
   var body: some View {
     ThumbnailRow(
-      title: title, caption: Self.caption(position), info: info, options: ["top", "mouse", "last"],
+      title: title, info: info, options: ["top", "mouse", "last"],
       name: Self.name, selection: $position
     ) { PanelPositionThumbnail(position: $0) }
   }
@@ -417,14 +420,6 @@ struct PanelPositionRow: View {
     default: return String(localized: "屏幕上方")
     }
   }
-
-  static func caption(_ position: String) -> LocalizedStringResource {
-    switch position {
-    case "mouse": return "出现在指针旁边"
-    case "last": return "拖到哪，下次还在哪"
-    default: return "每次都在屏幕上方正中"
-    }
-  }
 }
 
 /// 剪贴板面板的样子（issue #88，偏好值 list / cards）：贴在屏幕上方的列表 / 屏幕底部一排卡片
@@ -434,7 +429,7 @@ struct PanelStyleRow: View {
 
   var body: some View {
     ThumbnailRow(
-      title: title, caption: style == "cards" ? "屏幕底部一排卡片" : "屏幕上方的列表",
+      title: title,
       info: "卡片样式固定在屏幕底部、横跨整块屏幕，「面板位置」「面板大小」只管列表。",
       options: ["list", "cards"], name: Self.name, selection: $style
     ) { PanelStyleThumbnail(style: $0) }
@@ -831,6 +826,67 @@ struct MediaColorThumbnail: View {
           .fill(.black)
       )
       .offset(x: 7, y: 4)
+    }
+  }
+}
+
+/// 歌词：不显示（刘海两边只有封面和跳动条）/ 在播放卡片里 / 一直垂在刘海下面；强调色的是正在唱的那一句
+struct LyricsThumbnail: View {
+  let place: Lyrics.Place
+
+  var body: some View {
+    ThumbnailDesk {
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 4) {
+          RoundedRectangle(cornerRadius: place == .card ? 2 : 1, style: .continuous)
+            .fill(
+              LinearGradient(
+                colors: [.pink, .orange], startPoint: .topLeading, endPoint: .bottomTrailing)
+            )
+            .frame(width: place == .card ? 10 : 5, height: place == .card ? 10 : 5)
+          if place == .card {
+            VStack(alignment: .leading, spacing: 2) {
+              Capsule().fill(.white.opacity(0.85)).frame(width: 16, height: 2)
+              Capsule().fill(.white.opacity(0.4)).frame(width: 11, height: 2)
+            }
+          }
+          Spacer(minLength: 0)
+          HStack(alignment: .center, spacing: 1) {
+            ForEach([3.0, 5, 4], id: \.self) { height in
+              Capsule().fill(.white.opacity(0.7)).frame(width: 1, height: height)
+            }
+          }
+        }
+        switch place {
+        case .off: EmptyView()
+        case .card:
+          VStack(alignment: .leading, spacing: 2.5) {
+            Capsule().fill(Style.brand).frame(width: 34, height: 2.5)
+            Capsule().fill(.white.opacity(0.3)).frame(width: 26, height: 2)
+          }
+          Capsule().fill(.white.opacity(0.2)).frame(height: 1.5)
+        case .always:
+          Capsule().fill(Style.brand).frame(width: 26, height: 2.5).frame(maxWidth: .infinity)
+        }
+      }
+      .padding(.horizontal, place == .card ? 6 : 4)
+      .frame(width: place == .card ? 58 : 44, height: Self.height(place))
+      .background(
+        UnevenRoundedRectangle(
+          bottomLeadingRadius: place == .off ? 3 : 6, bottomTrailingRadius: place == .off ? 3 : 6,
+          style: .continuous
+        )
+        .fill(.black)
+      )
+      .offset(x: place == .card ? 7 : 14, y: 4)
+    }
+  }
+
+  private static func height(_ place: Lyrics.Place) -> CGFloat {
+    switch place {
+    case .off: 9
+    case .card: 35
+    case .always: 18
     }
   }
 }

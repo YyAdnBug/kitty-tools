@@ -326,7 +326,8 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
   /// 一键打码正在识字（这时不出图：AnnotateOverlay.emit 看它）
   private(set) var redacting = false
 
-  /// 一键打码（拍板 C5，同截图遮罩）：只识窗口里看得见的那一段（长图最长 30000 像素，整张识一遍要好几秒），手机号、邮箱、银行卡号、身份证号各加一块打码，一起记一步撤销。
+  /// 一键打码（拍板 C5，同截图遮罩）：只识窗口里看得见的那一段（长图最长 30000 像素，整张识一遍要好几秒），手机号、邮箱、
+  /// 银行卡号、身份证号、密钥各加一块打码，一起记一步撤销。
   /// ponytail: 看不见的那几段要滚过去再点一次；要整张都找就把整张交给 OCR（它自己切段）
   func autoRedact() {
     guard drag == nil, editor == nil, !redacting else { return }

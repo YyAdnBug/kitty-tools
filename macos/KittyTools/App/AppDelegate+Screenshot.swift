@@ -102,10 +102,9 @@ extension AppDelegate {
   ) {
     // 工具栏「翻译」就地盖回截图上，还是交出去走翻译浮窗：点的那一刻看 设置 › 翻译「截图翻译」（截图途中能在翻译旁的 ▾ 里换，
     // 2026-12-16），所以就地翻的能力总交给遮罩
-    let translate = {
-      [weak self] (image: CGImage, pixelsPerPoint: CGFloat) async -> ScreenshotOverlay.Outcome in
+    let translate: ScreenshotOverlay.Translate = { [weak self] shot, show in
       guard let self else { return .init(message: String(localized: "翻译不可用")) }
-      return await self.overlayTranslate(image, pixelsPerPoint: pixelsPerPoint, looksUp: true)
+      return await self.overlayTranslate(shot, show: show)
     }
     beginCapture(hidingPanels: hidingPanels) { [self] in
       let lastRegion = UserDefaults.standard.string(forKey: Prefs.screenshotLastRegion).map(
@@ -120,7 +119,9 @@ extension AppDelegate {
               $0, lastRegion: lastRegion, preselect: repeatingLastRegion,
               autoTranslate: autoTranslate, autoScroll: autoScroll,
               recordingBlocker: { [weak self] in self?.recordingBlocker(.screen) },
-              translate: translate, camera: recordCamera)
+              translate: translate,
+              translateServices: { [weak self] in self?.coordinator.orderedServices ?? [] },
+              camera: recordCamera)
           })
       else { return nil }
       return await handleCapture(outcome)
@@ -184,7 +185,8 @@ extension AppDelegate {
     case .saveAs:
       await output(
         .saveAs, capture.image, scale: capture.scale, frame: capture.frame,
-        window: capture.isWindow, record: record)
+        window: capture.isWindow, original: capture.original, annotations: capture.annotations,
+        record: record)
     case .recognize where capture.proofreads: await proofread(capture.image)
     case .recognize: await copyRecognizedText(in: capture.image)
     // 截图翻译选的是「在浮窗里看」时：工具栏的翻译交出来，走翻译浮窗（「盖回原图」时在截图页里就地翻，不交回这个动作）
@@ -198,10 +200,12 @@ extension AppDelegate {
   /// 拷贝 / 存储 / 另存为：框选和长截图共用（第五轮体检 H1，原来两边各写一遍）。先出图、历史在后面并行记（R6）：
   /// record 拿编好的那份 PNG 记进历史（框选是 remember、长截图是 rememberScroll），交回历史那一条的任务。
   /// 历史那一条的编号先在这里定好（晾衣绳 2026-12-09）：飞到绳子上那一刻历史可能还没记好，绳子先拿这个编号挂上占位图。
-  /// window：透明圆角带阴影的窗口截图（N1，角落的缩略图钉图时不套框）；early：拷贝时已经取好的号和承诺的文件（N1 deliver）
+  /// window：透明圆角带阴影的窗口截图（N1，角落的缩略图钉图时不套框）；early：拷贝时已经取好的号和承诺的文件（N1 deliver）；
+  /// original、annotations：没画标注的那张和画了哪些，另存为点了取消、要接着标时用（saveAsCancelled）
   private func output(
     _ kind: ShotOutput, _ image: CGImage, scale: CGFloat, frame: CGRect, window: Bool = false,
     early: (ticket: Int, offer: ScreenshotOutput.FileOffer?)? = nil, pasteInto: String? = nil,
+    original: CGImage? = nil, annotations: [Annotation] = [],
     record: (Data, UUID) -> Task<UUID?, Never>
   ) async {
     let id = UUID()
@@ -234,7 +238,12 @@ extension AppDelegate {
       FlyCard.playShutter()
       guard let png = await encodePNG(image, scale: scale) else { return }
       let remembered = record(png, id)
-      if let saved = await saveImageAs(image, png: png) {
+      let cancelled = { [self] in
+        saveAsCancelled(
+          image, png: png, scale: scale, original: original ?? image, annotations: annotations,
+          remembered: remembered)
+      }
+      if let saved = await saveImageAs(image, png: png, cancelled: cancelled) {
         markSaved(remembered, at: saved)
         autoUpload(png, image)
       }
@@ -253,6 +262,45 @@ extension AppDelegate {
         actions: [.settings(for: .accessibility)])
     case .notReady:
       island.show("已拷贝，按 ⌘V 粘贴", detail: "没等到那个 App 的窗口", tone: .warning)
+    }
+  }
+
+  /// 刚截的（框选、长截图、刚拼好的长图在标注遮罩里）「另存为」点了取消（2026-12-30）：遮罩早就收了，历史关着的话这张图
+  /// 原来一声不响就没了。岛上给两条出路：拷贝、接着标（标注照样能改）；从钉图、截图历史另存的图还在原处，不提示
+  private func saveAsCancelled(
+    _ image: CGImage, png: Data, scale: CGFloat, original: CGImage, annotations: [Annotation],
+    remembered: Task<UUID?, Never>
+  ) {
+    Task {
+      // 单独写成一句：直接写在 show 的参数里，编译器只抽得出前一半的字
+      let inHistory = await remembered.value != nil
+      let detail: LocalizedStringResource =
+        inHistory ? "这张图在截图历史里" : "没记进截图历史，不拷贝就没了"
+      island.show(
+        "没有另存", detail: detail, tone: .info,
+        leading: Island.thumbnail(of: image),
+        actions: [
+          .init("拷贝") { [self] in
+            Task {
+              let copied = await copyPNG(png)
+              island.show(
+                "\(FlyCard.Badge.copied.title)",
+                detail: copied.detail.map { "\($0)" as LocalizedStringResource },
+                leading: Island.thumbnail(of: image))
+              autoUpload(png, image)
+            }
+          },
+          .init("继续标注") { [self] in
+            Task {
+              guard
+                !openAnnotate(
+                  original, scale: scale, history: { await remembered.value },
+                  annotations: annotations)
+              else { return }
+              await keepRefusedAnnotate(image, scale: scale, inHistory: inHistory)
+            }
+          },
+        ])
     }
   }
 
@@ -508,6 +556,8 @@ extension AppDelegate {
       image: image, scale: scale, annotations: annotations, screen: pin?.screen, onPin: pin != nil,
       done: done
     ) { [unowned self] action, image, scale, annotations in
+      // 另存为点了取消时接着标的那张（遮罩这时还在；裁过的是裁好的原图，标注已经平移过去）
+      let base = annotateOverlay?.historyOriginal ?? original
       let remembered = writeBack(image, annotations)
       Task {
         switch action {
@@ -527,7 +577,15 @@ extension AppDelegate {
           if isFresh { autoUpload(saved.png, image) }
         case .saveAs:
           guard let png = await encodePNG(image, scale: scale) else { return }
-          if let saved = await saveImageAs(image, png: png) {
+          let cancelled =
+            fromHistory
+            ? nil
+            : { [self] in
+              saveAsCancelled(
+                image, png: png, scale: scale, original: base, annotations: annotations,
+                remembered: remembered)
+            }
+          if let saved = await saveImageAs(image, png: png, cancelled: cancelled) {
             markSaved(remembered, at: saved)
             if isFresh { autoUpload(png, image) }
           }
@@ -790,11 +848,14 @@ extension AppDelegate {
     return await saveImageAs(image, png: png, app: app)
   }
 
-  /// 另存为编好的那份（截图那条路上和历史共用一份 PNG，R6）；image 只给岛上的缩略图
+  /// 另存为编好的那份（截图那条路上和历史共用一份 PNG，R6）；image 只给岛上的缩略图。cancelled：在面板里点了取消
   private func saveImageAs(
-    _ image: CGImage, png: Data, app: String? = ShotFileName.frontApp
+    _ image: CGImage, png: Data, app: String? = ShotFileName.frontApp,
+    cancelled: (() -> Void)? = nil
   ) async -> URL? {
-    guard let url = await savePNG(png, asking: true, app: app) else { return nil }
+    guard let url = await savePNG(png, asking: true, app: app, cancelled: cancelled) else {
+      return nil
+    }
     island.show(
       "已保存", detail: "\(url.lastPathComponent)", leading: Island.thumbnail(of: image),
       actions: .file(url))
@@ -802,9 +863,12 @@ extension AppDelegate {
   }
 
   /// 存编码好的 PNG；返回存到的文件（取消、失败为 nil）。失败时截图改放进剪贴板，别让这张图就这么丢了；
-  /// 没有写权限时岛上给出路（U7）
+  /// 没有写权限时岛上给出路（U7）。cancelled：另存为的面板点了取消（返回的 nil 分不出取消和失败）
   /// 文件名按「文件名」规则在这一刻起（面板打开、写盘排队之前）；app 填进规则里的 {App}，截图历史里存的给当初那个
-  func savePNG(_ png: Data, asking: Bool, app: String? = ShotFileName.frontApp) async -> URL? {
+  func savePNG(
+    _ png: Data, asking: Bool, app: String? = ShotFileName.frontApp,
+    cancelled: (() -> Void)? = nil
+  ) async -> URL? {
     let name = ShotFileName.name(rule: ShotFileName.rule(), date: .now, app: app)
     // 另存为的面板要拿键盘：下一次截图的遮罩这时开着就等它收起（E3）
     if asking { await untilCaptureEnds() }
@@ -818,6 +882,7 @@ extension AppDelegate {
       let saved = url != nil
       Log.screenshot.info(
         "\(asking ? "另存为" : "快速保存")：\(saved ? "存好了 \(png.count >> 10) KB" : "取消了")")
+      if !saved { cancelled?() }
       return url
     } catch {
       Log.screenshot.error("\(asking ? "另存为" : "快速保存")没成：\(Log.reason(error))")

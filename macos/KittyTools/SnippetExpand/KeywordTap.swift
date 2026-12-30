@@ -154,9 +154,9 @@ nonisolated enum KeywordTap {
     }
     let pid = Int32(truncatingIfNeeded: event.getIntegerValueField(.eventTargetUnixProcessID))
     let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
-    if box.shared.watchesPaste.load(ordering: .relaxed),
+    if box.shared.watchesPaste.load(ordering: .relaxed), event.flags.contains(.maskCommand),
       isPaste(
-        code: code, flags: event.flags,
+        code: event.typedKeyCode, flags: event.flags,
         repeats: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
         source: event.getIntegerValueField(.eventSourceUnixProcessID), target: pid,
         own: getpid())
@@ -170,19 +170,13 @@ nonisolated enum KeywordTap {
     let keywords = box.shared.keywords.withLock { $0 }
     // 只为粘贴队列起着（一条关键词都没有）：打的字不读、不攒
     guard !keywords.isEmpty else { return box.buffer.reset() }
-    var length = 0
-    var units = [UniChar](repeating: 0, count: 8)
-    event.keyboardGetUnicodeString(
-      maxStringLength: units.count, actualStringLength: &length, unicodeString: &units)
-    let key = KeyBuffer.classify(
-      code: code, flags: event.flags,
-      characters: String(utf16CodeUnits: units, count: min(length, units.count)))
+    let key = KeyBuffer.classify(code: code, flags: event.flags, characters: event.typedText)
     box.buffer.capacity = (keywords.map(\.count).max() ?? SnippetKeyword.maxLength) + 1
     guard let keyword = box.buffer.press(key, keywords: keywords) else { return }
     box.shared.matched(Match(keyword: keyword, pid: pid, sequence: sequence))
   }
 
-  /// 这一下是不是要算进粘贴队列的 ⌘V（纯函数，单测）：V 键（同 Paster 按物理键位认，Dvorak 这类布局同样的 ponytail）、按着 ⌘、
+  /// 这一下是不是要算进粘贴队列的 ⌘V（纯函数，单测）：V 键（按打出来的字认，CGEvent.typedKeyCode）、按着 ⌘、
   /// 没按 ⌃（⇧⌘V、⌥⇧⌘V 这类「粘贴并匹配样式」也是粘贴）；不是按住不放的连发；不是本 App 自己发的（「粘贴下一条」、面板粘贴的
   /// ⌘V：事件源的进程号是自己）；收键的不是本 App 自己的窗口（启动器、剪贴板面板的搜索框里粘的是在搜）
   static func isPaste(

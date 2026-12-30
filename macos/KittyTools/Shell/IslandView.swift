@@ -48,10 +48,11 @@ struct IslandView: View {
         }
         .modifier(
           EdgeRide(
-            width: shape.frame.width, notch: geometry.notchWidth, levelWing: island.levelWing)
+            left: shape.frame.width / 2 - shape.shift, right: shape.frame.width / 2 + shape.shift,
+            notch: geometry.notchWidth, levelWing: island.levelWing)
         )
         // 减弱动态效果时不挂这条（形体本来就不伸缩；curve 是 nil，挂上会把这棵子树里同一拍的动画清掉）
-        .animation(curve, value: reduceMotion ? 0 : shape.frame.width)
+        .animation(curve, value: reduceMotion ? .zero : shape.placed)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       .mask { IslandOutline(shape: shape).animation(curve, value: shape) }
@@ -59,7 +60,7 @@ struct IslandView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .contentShape(IslandOutline(shape: shape))
     .onTapGesture { island.tapped() }
-    .onChange(of: target.frame, initial: true) { island.shapeFrame = target.frame }
+    .onChange(of: target.placed, initial: true) { island.shapeFrame = target.placed }
     .onChange(of: target, initial: true) {
       island.shapeTarget = target
       if !blooming { heldShape = target }
@@ -117,7 +118,8 @@ struct IslandView: View {
         } else if wings {
           // 耳朵：刘海两侧各 36，和刘海同高；指针停上去鼓起一圈（每侧 wingPeekGrow，比空刘海的宽）
           CGSize(
-            width: notchWidth + Island.wing * 2 + (peek ? Island.wingPeekGrow * 2 : 0)
+            width: notchWidth + island.slot + Island.wing * 2
+              + (peek ? Island.wingPeekGrow * 2 : 0)
               + abs(island.stretch),
             height: notchHeight + (peek ? Island.peekGrow.height : 0))
         } else if peek {
@@ -139,8 +141,8 @@ struct IslandView: View {
           notchWidth: notchWidth, notchHeight: notchHeight, drawn: island.drawnNotch,
           solid: island.isShowingIdleNotch),
         contentTop: notchHeight, capsule: false)
-      // 滑动切歌：只往一侧伸（另一侧的边不动）——整体宽了 stretch、中线往那一侧挪一半
-      if wings, !open { geometry.shift = island.stretch / 2 }
+      // 滑动切歌、第二件事另占的那一格：只往一侧伸（另一侧的边不动）——整体宽了那么多、中线往那一侧挪一半
+      if wings, !open { geometry.shift = (island.stretch - island.slot) / 2 }
       return geometry
     case .capsule:
       let size = CGSize(
@@ -304,8 +306,10 @@ struct IslandView: View {
     {
       ZStack {
         IslandWings(
-          activity: activity, notchWidth: width, notchHeight: height, peeking: island.isPeeking,
-          skip: island.skip, focusMark: island.focusMark
+          activity: activity, second: island.second,
+          openSecond: { island.expandWing(island.second) },
+          notchWidth: width, notchHeight: height, peeking: island.isPeeking, skip: island.skip,
+          focusMark: island.focusMark
         )
         .id(activity.id)
         .transition(melt)
@@ -318,7 +322,8 @@ struct IslandView: View {
             .frame(height: height)
             .offset(
               x: side
-                * (width / 2 + Island.wing + (island.isPeeking ? Island.wingPeekGrow : 0)
+                * (width / 2 + Island.wing + (side < 0 ? island.slot : 0)
+                  + (island.isPeeking ? Island.wingPeekGrow : 0)
                   + Island.stretchReach / 2 - 3)
             )
             .transition(melt)
@@ -897,25 +902,32 @@ extension View {
 /// 收不收得到更新」
 /// nonisolated：动画的中间值是系统插的，不保证在主线程上设（mac-native §3，同 IslandOutline）；body 照旧在主线程
 nonisolated private struct EdgeRide: ViewModifier, Animatable {
-  var width: CGFloat
+  /// 形体从刘海正中往左、往右各伸到多远（第二件事另占一格时、滑动切歌时两边不一样）
+  var left: CGFloat
+  var right: CGFloat
   /// 刘海宽；没有刘海的屏是 nil
   let notch: CGFloat?
   /// 音量 / 亮度那种提示每侧伸出多宽（专注模式的随名字长短，Island.levelWing）
   let levelWing: CGFloat
 
-  var animatableData: CGFloat {
-    get { width }
-    set { width = newValue }
+  var animatableData: AnimatablePair<CGFloat, CGFloat> {
+    get { AnimatablePair(left, right) }
+    set { (left, right) = (newValue.first, newValue.second) }
   }
 
   @MainActor func body(content: Content) -> some View {
     if let notch {
+      let narrow = min(left, right) * 2
       content
         .environment(
-          \.islandWingRide, Island.ride(wing: Island.wing, notch: notch, shape: width)
+          \.islandWingRide, Island.ride(wing: Island.wing, notch: notch, shape: narrow)
         )
         .environment(
-          \.islandLevelRide, Island.ride(wing: levelWing, notch: notch, shape: width))
+          \.islandSlotRide,
+          Island.ride(wing: Island.wing + Island.slotWidth, notch: notch, shape: left * 2)
+        )
+        .environment(
+          \.islandLevelRide, Island.ride(wing: levelWing, notch: notch, shape: narrow))
     } else {
       content
     }
@@ -960,6 +972,9 @@ nonisolated struct IslandGeometry: Equatable {
   var capsule: Bool
   /// 形体的中线往右挪多少（滑动切歌时往一侧伸；平时 0）。可动画
   var shift: CGFloat = 0
+
+  /// 真画在画布里的哪一块（连中线挪的那一下）：命中范围照它
+  var placed: CGRect { frame.offsetBy(dx: shift, dy: 0) }
 
   /// 刘海屏收起时的形体：缩进真刘海里面（每侧让出 6、底边让出 6、没有耳朵、底角 8），被硬件刘海整个挡住。
   /// 收起的终点要是比刘海大（原来每侧宽 2、顶上带 6 的耳朵），缩回走完移走窗口时露在外面的那几点黑边一下子没了，
