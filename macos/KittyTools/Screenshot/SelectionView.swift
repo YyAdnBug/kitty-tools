@@ -181,6 +181,10 @@ final class SelectionView: NSView, NSTextViewDelegate {
   var style = Annotation.Style()
   /// 正在拖出来的标注
   var draft: Annotation? { didSet { syncAnnotations() } }
+  /// 「更多样式」的滑杆拖起来之前的标注（松手时按它记一步撤销）
+  var styleBefore: [Annotation]?
+  /// 荧光笔这一笔落在哪行字上（TextRow；没贴上是 nil）
+  var textRow: TextRow?
   var undoStack: [[Annotation]] = []
   var redoStack: [[Annotation]] = []
   /// 正在输入的文字：输入框、改的是哪条标注（nil = 新建）、左上角、样式

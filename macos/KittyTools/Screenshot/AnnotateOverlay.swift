@@ -100,12 +100,12 @@ import Carbon.HIToolbox
     }
     styleBar.onWeight = { [unowned self] weight in
       restyle {
-        $0.weight = weight
-        $0.diameter = nil  // 序号拖角改过的大小：点了三档就回到三档
+        $0.pick(weight)
       }
     }
     styleBar.onOption = { [unowned self] option in restyle { $0.option = option } }
-    styleBar.onDash = { [unowned self] in restyle { $0.dashed = $0.dashed == true ? nil : true } }
+    styleBar.onDash = { [unowned self] dotted in restyle { $0.toggleDash(dotted: dotted) } }
+    styleBar.onMore = { [unowned self] button in toggleStylePanel(from: button) }
     styleBar.onFontStep = { [unowned self] step in restyle { $0 = $0.stepped(step, for: .text) } }
     styleBar.onFontMenu = { [unowned self] button in toggleFontMenu(from: button) }
     styleBar.onAutoRedact = { [unowned self] in
@@ -359,6 +359,19 @@ import Carbon.HIToolbox
       }, anchor: button.convert(button.bounds, to: content))
   }
 
+  private func toggleStylePanel(from button: NSView) {
+    if let menu {
+      let wasOpen = menu is StylePanel
+      menu.dismiss()
+      if wasOpen { return }
+    }
+    guard let content = panel.contentView, let tool = canvas.styleOwner else { return }
+    present(
+      StylePanel(tool: tool, style: canvas.shownStyle) { [weak self] live, change in
+        self?.canvas.restyle(live: live, change)
+      }, anchor: button.convert(button.bounds, to: content))
+  }
+
   private func restyle(_ change: (inout Annotation.Style) -> Void) {
     menu?.dismiss()
     canvas.restyle(change)
@@ -385,8 +398,8 @@ import Carbon.HIToolbox
     case .leftMouseDown, .rightMouseDown:
       let point = content.convert(event.locationInWindow, from: nil)
       if menu.frame.contains(point) || bar.frame.contains(point) { return false }
-      // 点在字号数字上：菜单交给它收起 / 换成字号菜单；托盘别处先收菜单再照常点
-      if styleBar.isShown, styleBar.opensFontMenu(at: point) { return false }
+      // 点在字号数字、「更多样式」上：菜单交给它收起 / 换；托盘别处先收菜单再照常点
+      if styleBar.isShown, styleBar.opensMenu(at: point) { return false }
       menu.dismiss()
       return !(styleBar.isShown && styleBar.frame.contains(point))
     default:

@@ -15629,6 +15629,16 @@
         }
       }
     },
+    "不透明度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opacity"
+          }
+        }
+      }
+    },
     "不遮屏" : {
       "localizations" : {
         "en" : {
@@ -45073,6 +45083,36 @@
         }
       }
     },
+    "更多样式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More styles"
+          }
+        }
+      }
+    },
+    "更多样式：任意颜色、不透明度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More styles: any color, opacity"
+          }
+        }
+      }
+    },
+    "更多样式：任意颜色、不透明度、粗细" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More styles: any color, opacity, thickness"
+          }
+        }
+      }
+    },
     "更多：翻译历史、导出、复制即译、设置" : {
       "localizations" : {
         "en" : {
@@ -52884,6 +52924,16 @@
         }
       }
     },
+    "点线" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dotted"
+          }
+        }
+      }
+    },
     "点缩略图可能切不到那一扇" : {
       "localizations" : {
         "en" : {
@@ -56294,6 +56344,16 @@
         }
       }
     },
+    "粗细" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thickness"
+          }
+        }
+      }
+    },
     "粘贴" : {
       "localizations" : {
         "en" : {
@@ -58899,6 +58959,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep at least one status."
+          }
+        }
+      }
+    },
+    "色相" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hue"
           }
         }
       }
@@ -67562,6 +67632,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Food & Drink"
+          }
+        }
+      }
+    },
+    "饱和度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saturation"
           }
         }
       }

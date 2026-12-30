@@ -61,6 +61,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
       case .text: [String(localized: "无底"), String(localized: "描边"), String(localized: "底色")]
       // 涂黑（issue #105，2026-12-17 拍板）：不透明纯黑，导出、历史里那一块不留原图的像素
       case .mosaic: [String(localized: "像素"), String(localized: "模糊"), String(localized: "涂黑")]
+      case .spotlight: [String(localized: "矩形"), String(localized: "椭圆")]  // 2026-12-30
       default: []
       }
     }
@@ -79,6 +80,15 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     /// 这个样式画成虚线看得出来：不透明的矩形、椭圆边和底同色，照实线画（托盘上「虚线」灰掉）
     func canDash(_ style: Style) -> Bool {
       hasDash && (self == .arrow || self == .line || style.option != 2)
+    }
+
+    /// 「更多样式」里粗细能调的范围（点；荧光笔是高）；不画线的 nil（文字有字号、序号拖角改大小）
+    var widthRange: ClosedRange<CGFloat>? {
+      switch self {
+      case .rectangle, .ellipse, .arrow, .line, .pen: 1...20
+      case .highlighter: 8...60
+      default: nil
+      }
     }
 
     var weightTitles: [String] {
@@ -185,6 +195,45 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     /// 虚线（矩形、椭圆、箭头、直线；2026-12-30）；nil = 实线。可选的才能读旧数据（同 fontSize）
     var dashed: Bool?
 
+    /// 点线（2026-12-30，和虚线二选一）；nil = 不是。可选的才能读旧数据（同 fontSize）
+    var dotted: Bool?
+
+    /// 「更多样式」调的粗细（点：线宽、荧光笔的高；荧光笔贴着字行画时是那行字的高，2026-12-30）；nil = 按三档。
+    /// 可选的才能读旧数据（同 fontSize）；点托盘上的三档会清掉它
+    var width: CGFloat?
+
+    /// 不透明度 0.1–1（2026-12-30）；nil = 不调：荧光笔 0.45，别的不透明。可选的才能读旧数据（同 fontSize）
+    var opacity: Double?
+
+    var lineWidth: CGFloat { width ?? weight.lineWidth }
+    var highlighterHeight: CGFloat { width ?? weight.highlighterHeight }
+    func alpha(for tool: Tool) -> CGFloat { opacity ?? (tool == .highlighter ? 0.45 : 1) }
+
+    /// 回到三档里的一档：拖出来、调出来的大小都清掉
+    mutating func pick(_ weight: Weight) {
+      self.weight = weight
+      diameter = nil
+      width = nil
+    }
+
+    /// 点「虚线」/「点线」：再点一下回到实线
+    mutating func toggleDash(dotted wantsDots: Bool) {
+      let on = wantsDots ? dotted == true : dashed == true
+      dashed = on || wantsDots ? nil : true
+      dotted = on || !wantsDots ? nil : true
+    }
+
+    /// 改了选中的那条标注之后，记成这个工具的样式：这次没动粗细，就不把它自己的粗细带走
+    /// （荧光笔贴着字行时那条的高是字给的，不是用户选的）
+    func remembered(after old: Style, for tool: Tool, in defaults: UserDefaults = .standard)
+      -> Style
+    {
+      guard width == old.width, width != nil else { return self }
+      var kept = self
+      kept.width = Self.remembered(for: tool, in: defaults).width
+      return kept
+    }
+
     /// 画出来的颜色：取过色就是取的那个，否则是预设色
     var paint: NSColor {
       custom.map { Palette.srgb($0) } ?? color.color
@@ -238,6 +287,10 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
           max(
             (diameter * pow(1.25, CGFloat(step.signum()))).rounded(), Self.diameterRange.lowerBound),
           Self.diameterRange.upperBound)
+      } else if let width, let range = tool.widthRange {
+        // 调过粗细的：同序号，按 1.25 倍一档，至少动半点
+        let scaled = width * pow(1.25, CGFloat(step.signum()))
+        next.width = min(max((scaled * 2).rounded() / 2, range.lowerBound), range.upperBound)
       } else {
         next.weight = Weight(rawValue: min(max(weight.rawValue + step.signum(), 0), 2))!
       }
@@ -311,7 +364,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
 
   /// 画出来占的范围（含线宽、箭头，不含阴影），用来画选中框、点中文字和马赛克
   var bounds: CGRect {
-    let width = style.weight.lineWidth
+    let width = style.lineWidth
     switch shape {
     case .rectangle(let rect), .ellipse(let rect):
       return rect.insetBy(dx: -width / 2, dy: -width / 2)
@@ -322,7 +375,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     case .line(let from, let to, let bend):
       return Self.curveBox(from, to, bend).insetBy(dx: -width / 2, dy: -width / 2)
     case .highlighter(let from, let to):
-      let half = style.weight.highlighterHeight / 2
+      let half = style.highlighterHeight / 2
       return Self.box(from, to).insetBy(dx: -half, dy: -half)
     case .pen(let points):
       let xs = points.map(\.x)
@@ -367,7 +420,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     let ys = tail.map(\.y)
     guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max()
     else { return nil }
-    let pad = style.weight.lineWidth / 2 + Self.shadowReach
+    let pad = style.lineWidth / 2 + Self.shadowReach
     return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
       .insetBy(dx: -pad, dy: -pad)
   }
@@ -423,7 +476,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
   static func room(for tool: Tool, style: Style, in area: CGRect) -> CGRect {
     let inset: CGFloat =
       switch tool {
-      case .rectangle, .ellipse, .arrow, .line: style.weight.lineWidth / 2
+      case .rectangle, .ellipse, .arrow, .line: style.lineWidth / 2
       case .counter: style.counterDiameter / 2 + 1  // 白描边一半在圆外
       default: 0
       }
@@ -486,7 +539,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
   /// 点中它没有：空心矩形 / 椭圆和聚光灯只认边线（里面点不中，免得挡住下面的标注、聚光灯里还要接着画），
   /// 线类认线（箭头连箭头），实心形状、文字、序号、马赛克认整块
   func contains(_ point: CGPoint, tolerance: CGFloat = 4) -> Bool {
-    let width = style.weight.lineWidth
+    let width = style.lineWidth
     let filled = style.option != 0  // 只有矩形、椭圆用：实心、不透明都认整块
     switch shape {
     case .rectangle(let rect) where filled:
@@ -516,7 +569,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
             : Self.arrowPath(from: from, to: to, width: width, bend: bend)?.contains(point) == true)
     case .highlighter(let from, let to):
       return Self.distance(from: point, toSegment: from, to)
-        <= style.weight.highlighterHeight / 2 + tolerance
+        <= style.highlighterHeight / 2 + tolerance
     case .pen(let points):
       let reach = width / 2 + tolerance
       guard let first = points.first else { return false }
@@ -540,7 +593,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     case .arrow(let from, let to, _), .line(let from, let to, _), .highlighter(let from, let to):
       hypot(to.x - from.x, to.y - from.y) >= 6
     case .pen(let points):
-      points.count >= 2 && max(bounds.width, bounds.height) - style.weight.lineWidth >= 3
+      points.count >= 2 && max(bounds.width, bounds.height) - style.lineWidth >= 3
     case .text(let string, _): !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     case .counter: true
     }
@@ -883,13 +936,27 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     case .mosaic(let rect): CGPath(rect: rect, transform: nil)
     case .highlighter(let from, let to):
       Self.segmentPath(from, to).copy(
-        strokingWithWidth: style.weight.highlighterHeight, lineCap: .butt, lineJoin: .miter,
+        strokingWithWidth: style.highlighterHeight, lineCap: .butt, lineJoin: .miter,
         miterLimit: 10)
     default: nil
     }
   }
 
   private func draw(in context: CGContext, image: CGImage, viewSize: CGSize, shadowScale: CGFloat) {
+    // 调过不透明度的整条先合成一层再半透地盖上去（2026-12-30）：线和底、线和阴影叠着的地方不会更深。荧光笔本来就是
+    // 半透着正片叠底（drawInk 自己用这个值），打码、聚光灯没有这一项
+    let opacity = tool == .highlighter || !tool.hasColor ? 1 : style.alpha(for: tool)
+    if opacity < 1 {
+      context.saveGState()
+      context.setAlpha(opacity)
+      context.beginTransparencyLayer(in: drawBounds, auxiliaryInfo: nil)
+    }
+    defer {
+      if opacity < 1 {
+        context.endTransparencyLayer()
+        context.restoreGState()
+      }
+    }
     // 实心矩形 / 椭圆：先铺 0.28 的底（不透明那档铺满色；不带阴影，免得底下透出一片灰；铺满整块，不切条），再描带阴影的边
     if style.option != 0, let path = boxPath {
       context.setFillColor(style.paint.withAlphaComponent(style.option == 2 ? 1 : 0.28).cgColor)
@@ -898,7 +965,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     }
     // 箭头、弯直线的轮廓只建一次：切条时每条都画一遍，弯箭头要沿弧线采样几百个点、弯直线要描一遍整条曲线
     // （长弧切出近百条，每条重建拖着就掉帧）
-    let width = style.weight.lineWidth
+    let width = style.lineWidth
     let dashes = isDashed ? dashedInk : nil
     let ink: CGPath? =
       switch shape {
@@ -951,7 +1018,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
 
   /// 线条的骨架（折线）和画出来的东西（连阴影）离骨架最远多少；文字、序号（小）、马赛克、聚光灯（整块都要画）、画笔没有
   private var skeleton: (lines: [[CGPoint]], reach: CGFloat)? {
-    let width = style.weight.lineWidth
+    let width = style.lineWidth
     switch shape {
     case .arrow(let from, let to, let bend), .line(let from, let to, let bend):
       // 弯的：沿弧线的折线，再放宽折线离弧线最远的那点（直的是 0）；箭头按箭头的半宽放
@@ -967,7 +1034,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
         ? max(Self.arrowWing(from: from, to: to, width: width, bend: bend), width) : width / 2
       return ([line], half + Self.shadowReach + sag)
     case .highlighter(let from, let to):
-      return ([[from, to]], style.weight.highlighterHeight / 2 + 1)
+      return ([[from, to]], style.highlighterHeight / 2 + 1)
     // ponytail: 画笔不切条（笔迹来回拐，一大条要切几百条，每条都要挑一遍附近的线段，反而更慢）；很长的笔迹整条挪动时
     // 还是按外框模糊，要快就给线段按横条分桶再切
     // 矩形、椭圆不切条：它们的阴影是垫的描边（strokeHalo），本来就只沿着线画
@@ -1035,7 +1102,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     in context: CGContext, image: CGImage, viewSize: CGSize, shadowScale: CGFloat, ink: CGPath?
   ) {
     let color = style.paint
-    let width = style.weight.lineWidth
+    let width = style.lineWidth
     context.saveGState()
     defer { context.restoreGState() }
     let shadow = {
@@ -1046,7 +1113,10 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     switch shape {
     case .rectangle, .ellipse:
       guard var path = boxPath else { return }
-      if isDashed, let lengths = Self.dashLengths(boxPerimeter, width: width, closed: true) {
+      if isDashed,
+        let lengths = Self.dashLengths(
+          boxPerimeter, width: width, closed: true, dotted: style.dotted == true)
+      {
         path = path.copy(dashingWithPhase: 0, lengths: lengths)
         context.setLineCap(.round)
       }
@@ -1082,8 +1152,8 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     case .highlighter(let from, let to):
       // 半透明 + 正片叠底：底下的字不被盖浅；没有阴影
       context.setBlendMode(.multiply)
-      context.setStrokeColor(color.withAlphaComponent(0.45).cgColor)
-      context.setLineWidth(style.weight.highlighterHeight)
+      context.setStrokeColor(color.withAlphaComponent(style.alpha(for: tool)).cgColor)
+      context.setLineWidth(style.highlighterHeight)
       context.setLineCap(.butt)
       context.strokeLineSegments(between: [from, to])
     case .text(let string, let origin):
@@ -1222,7 +1292,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     CTLineDraw(text, context)
   }
 
-  /// 聚光灯合成一层的压暗（偶奇填充）：压暗范围 + 所有聚光灯的圆角 8 洞（先合并，重叠的洞按偶奇规则不会又被压暗；
+  /// 聚光灯合成一层的压暗（偶奇填充）：压暗范围 + 所有聚光灯的圆角 8 洞（选「椭圆」的是椭圆；先合并，重叠的洞按偶奇规则不会又被压暗；
   /// 再裁进范围，伸出范围的那截按偶奇规则会反过来压暗范围外），压暗程度取最后一个聚光灯的档。没有聚光灯是 nil。
   /// 导出、屏幕上垫底的（drawSpotlights）和屏幕上标注层下面的压暗图层（SelectionView）共用
   static func spotlightDim(_ spotlights: [Annotation], bounds: CGRect) -> (
@@ -1230,6 +1300,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
   )? {
     let holes = spotlights.compactMap { annotation -> CGPath? in
       guard case .spotlight(let rect) = annotation.shape else { return nil }
+      if annotation.style.option == 1 { return CGPath(ellipseIn: rect, transform: nil) }
       let radius = min(8, rect.width / 2, rect.height / 2)
       return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
     }
@@ -1269,7 +1340,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     else { return }
     context.saveGState()
     defer { context.restoreGState() }
-    context.setLineWidth(style.weight.highlighterHeight)
+    context.setLineWidth(style.highlighterHeight)
     context.setLineCap(.butt)
     context.addLines(between: [from, to])
     context.replacePathWithStrokedPath()
@@ -1503,12 +1574,22 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
 
   // MARK: 虚线
 
-  private var isDashed: Bool { style.dashed == true && tool.canDash(style) }
+  private var isDashed: Bool {
+    (style.dashed == true || style.dotted == true) && tool.canDash(style)
+  }
 
   /// 一段和一段空各多长：圆头，看起来画 3 份线宽、空 2 份。按总长凑成整数段——线、箭头两头都落在一段上，矩形、椭圆绕一圈
   /// 接得上。太短、画不出两段的 nil（照实线画）
-  static func dashLengths(_ total: CGFloat, width: CGFloat, closed: Bool) -> [CGFloat]? {
+  /// 点线（dotted）：圆头的零长一段就是一个圆点，圆心隔两份线宽多一点
+  static func dashLengths(_ total: CGFloat, width: CGFloat, closed: Bool, dotted: Bool = false)
+    -> [CGFloat]?
+  {
     guard total >= width * (closed ? 10 : 6) else { return nil }
+    if dotted {
+      let count = max(1, (total / (2.2 * width)).rounded())
+      // 开口的线最后一个点落在末端：浮点差一丝就少画它，段长收一点点
+      return [0.001, total / count - 0.001 - (closed ? 0 : 0.002)]
+    }
     let count = max(1, ((total - (closed ? 0 : 2 * width)) / (5 * width)).rounded())
     let unit = total / (count * 5 + (closed ? 0 : 2))
     return [unit * 2, unit * 3]
@@ -1529,7 +1610,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
 
   /// 箭头、直线的虚线轮廓（弯的沿弧线）：线断开，箭头是整个的、杆不收细。太短的 nil
   var dashedInk: CGPath? {
-    let width = style.weight.lineWidth
+    let width = style.lineWidth
     guard case (var line, let heads)? = dashSpine else { return nil }
     var tips: [CGPath] = []
     for _ in 0..<heads {
@@ -1540,9 +1621,10 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
       tips.append(tip)
       line.reverse()
     }
-    guard let lengths = Self.dashLengths(Self.length(line), width: width, closed: false) else {
-      return nil
-    }
+    guard
+      let lengths = Self.dashLengths(
+        Self.length(line), width: width, closed: false, dotted: style.dotted == true)
+    else { return nil }
     let spine = CGMutablePath()
     spine.addLines(between: line)
     let dashes = spine.copy(dashingWithPhase: 0, lengths: lengths).copy(

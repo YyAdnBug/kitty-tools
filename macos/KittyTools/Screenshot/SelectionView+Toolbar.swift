@@ -42,12 +42,12 @@ extension SelectionView {
     styleBar.onEyedropper = { [unowned self] in beginPickingColor() }
     styleBar.onWeight = { [unowned self] weight in
       restyle {
-        $0.weight = weight
-        $0.diameter = nil  // 序号拖角改过的大小：点了三档就回到三档
+        $0.pick(weight)
       }
     }
     styleBar.onOption = { [unowned self] option in restyle { $0.option = option } }
-    styleBar.onDash = { [unowned self] in restyle { $0.dashed = $0.dashed == true ? nil : true } }
+    styleBar.onDash = { [unowned self] dotted in restyle { $0.toggleDash(dotted: dotted) } }
+    styleBar.onMore = { [unowned self] button in toggleStylePanel(from: button) }
     styleBar.onFontStep = { [unowned self] step in restyle { $0 = $0.stepped(step, for: .text) } }
     styleBar.onFontMenu = { [unowned self] button in toggleFontMenu(from: button) }
     styleBar.onNumber = { [unowned self] delta in renumberSelected(by: delta) }
@@ -419,6 +419,16 @@ extension SelectionView {
     present(
       .fontSizes(current: shownStyle.textSize) { [weak self] size in
         self?.restyle { $0.fontSize = size }
+      }, anchor: button.convert(button.bounds, to: self))
+  }
+
+  /// 「更多样式」：任意颜色、不透明度、粗细；开着时再点一下收起
+  private func toggleStylePanel(from button: NSView) {
+    if closesMenu(StylePanel.menuLabel) { return }
+    guard let tool = editor != nil ? .text : selected?.tool ?? tool else { return }
+    present(
+      StylePanel(tool: tool, style: shownStyle) { [weak self] live, change in
+        self?.applyStyle(live: live, change)
       }, anchor: button.convert(button.bounds, to: self))
   }
 

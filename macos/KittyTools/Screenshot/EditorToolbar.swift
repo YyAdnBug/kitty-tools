@@ -988,8 +988,10 @@ final class StyleBar: HUDBar {
   var onColor: (Annotation.Palette) -> Void = { _ in }
   var onWeight: (Annotation.Weight) -> Void = { _ in }
   var onOption: (Int) -> Void = { _ in }
-  /// 「虚线」开 / 关（矩形、椭圆、箭头、直线）
-  var onDash: () -> Void = {}
+  /// 「虚线」「点线」开 / 关（矩形、椭圆、箭头、直线）；给的是不是点线那颗
+  var onDash: (Bool) -> Void = { _ in }
+  /// 「更多样式」（任意颜色、不透明度、粗细）：调用方在这颗钮旁弹出 StylePanel（同字号菜单，归调用方管）
+  var onMore: (NSView) -> Void = { _ in }
   /// 文字的 A− / A+：往小 / 往大换一档字号（Style.stepped）
   var onFontStep: (Int) -> Void = { _ in }
   /// 点了字号的数字：调用方在这颗钮旁弹出档位菜单（HUD 菜单归调用方管：同时最多开一个、Esc 先收它）
@@ -1010,7 +1012,9 @@ final class StyleBar: HUDBar {
   private var colors: [Swatch] = []
   private var weights: [Swatch] = []
   private var options: [BarButton] = []
-  private var dash: BarButton?
+  /// 「虚线」（tag 0）「点线」（tag 1）
+  private var dashes: [BarButton] = []
+  private var more: BarButton?
   /// 文字托盘里的字号数字、选中序号时的编号（只改字，不重排）
   private var sizeValue: BarButton?
   private var numberValue: NSTextField?
@@ -1031,11 +1035,19 @@ final class StyleBar: HUDBar {
   /// 换了工具就重排内容（色点只给有颜色的工具、三档或字号、选项分段、选中序号时的编号），样式变了只改选中状态（色点 pop）。
   /// number：选中的是序号时它的编号（托盘多一段「编号 − n +」）；别的 nil
   func update(tool: Annotation.Tool, style: Annotation.Style, number: Int? = nil) {
-    if tool != self.tool || (number == nil) != (self.number == nil) || style.custom != custom {
+    if tool != self.tool || (number == nil) != (self.number == nil)
+      || (style.custom == nil) != (custom == nil)
+    {
       rebuild(for: tool, numbered: number != nil, custom: style.custom)
       self.tool = tool
       self.custom = style.custom
       self.style = nil
+    }
+    // 换了取的颜色（拖着「更多样式」的滑杆）：只换那一颗的颜色，不重排整条托盘
+    if let next = style.custom, next != custom, let swatch = colors.last {
+      swatch.fill = Annotation.Palette.srgb(next)
+      swatch.name = Self.customName(next)
+      custom = next
     }
     self.number = number
     numberValue?.stringValue = number.map(String.init) ?? ""
@@ -1055,15 +1067,17 @@ final class StyleBar: HUDBar {
     // 序号拖角改过大小时三档都不亮；打码涂黑时三档灰掉（不藏：托盘不变宽，选项不从鼠标下面跑开）
     for swatch in weights {
       swatch.setChosen(
-        style.diameter == nil && swatch.tag == style.weight.rawValue, animated: animated)
+        style.diameter == nil && style.width == nil && swatch.tag == style.weight.rawValue,
+        animated: animated)
       swatch.isEnabled = !tool.blacksOut(style)
     }
     for button in options { Self.mark(button, on: button.tag == style.option) }
-    if let dash {
+    for dash in dashes {
       // 不透明的矩形、椭圆画不出虚线：灰掉、不藏（同打码涂黑时的三档）
       dash.isEnabled = tool.canDash(style)
-      Self.mark(dash, on: style.dashed == true)
-      dash.setAccessibilityValue(style.dashed == true ? 1 : 0)
+      let on = (dash.tag == 1 ? style.dotted : style.dashed) == true
+      Self.mark(dash, on: on)
+      dash.setAccessibilityValue(on ? 1 : 0)
     }
   }
 
@@ -1082,10 +1096,9 @@ final class StyleBar: HUDBar {
         return swatch
       } : []
     if tool.hasColor, let custom {
-      let hex = String(format: "#%06X", custom)
       let swatch = Swatch(
         fill: Annotation.Palette.srgb(custom), diameter: 14, outlined: true,
-        label: String(localized: "取的颜色 \(hex)"))
+        label: Self.customName(custom))
       swatch.tag = -1  // 已经在用它：点了不做事
       colors.append(swatch)
     }
@@ -1102,19 +1115,19 @@ final class StyleBar: HUDBar {
     var views: [NSView] = colors
     if tool.hasColor {
       // 吸管：从截图里取一个颜色（拍板 O10）
-      let dropper = BarButton(
-        image: NSImage(
-          systemSymbolName: "eyedropper", accessibilityDescription: String(localized: "吸管取色"))!,
-        target: self, action: #selector(eyedropper))
-      dropper.isBordered = false
-      dropper.refusesFirstResponder = true
-      dropper.layer?.cornerRadius = Style.Radius.mini
-      dropper.contentTintColor = Style.HUD.text
-      dropper.symbolConfiguration = .init(pointSize: 12, weight: .medium)
-      dropper.toolTip = String(localized: "吸管：从截图里取一个颜色")
-      dropper.widthAnchor.constraint(equalToConstant: 26).isActive = true
-      dropper.heightAnchor.constraint(equalToConstant: 26).isActive = true
-      views.append(dropper)
+      views.append(
+        iconButton(
+          "eyedropper", String(localized: "吸管取色"), tip: String(localized: "吸管：从截图里取一个颜色"),
+          #selector(eyedropper)))
+      let more = iconButton(
+        "slider.horizontal.3", StylePanel.menuLabel,
+        tip: tool.widthRange == nil
+          ? String(localized: "更多样式：任意颜色、不透明度") : String(localized: "更多样式：任意颜色、不透明度、粗细"),
+        #selector(openMore(_:)))
+      self.more = more
+      views.append(more)
+    } else {
+      more = nil
     }
     if !colors.isEmpty { views.append(barSeparator()) }
     views += weights
@@ -1159,11 +1172,15 @@ final class StyleBar: HUDBar {
     }
     // 轨道高 26（选项 22 + 上下各 2）、圆角 control 6，里面的选项内缩 2、圆角 mini 4（同心）
     if !options.isEmpty { views += [barSeparator(), Self.chip(options)] }
-    dash = tool.hasDash ? option(String(localized: "虚线"), #selector(toggleDash)) : nil
-    if let dash {
-      dash.setAccessibilityRole(.checkBox)
-      views += [barSeparator(), Self.chip([dash])]
-    }
+    dashes =
+      tool.hasDash
+      ? [String(localized: "虚线"), String(localized: "点线")].enumerated().map { index, title in
+        let button = option(title, #selector(toggleDash(_:)))
+        button.tag = index
+        button.setAccessibilityRole(.checkBox)
+        return button
+      } : []
+    if !dashes.isEmpty { views += [barSeparator(), Self.chip(dashes)] }
     // 一个动作，放最后（拍板 C5）
     if tool == .mosaic {
       let auto = Self.chip([
@@ -1179,7 +1196,30 @@ final class StyleBar: HUDBar {
       width: ceil(stack.fittingSize.width + 2 * Self.materialInset), height: Self.height)
   }
 
-  /// 选项分段里的一颗、「虚线」
+  private static func customName(_ rgb: Int) -> String {
+    let hex = String(format: "#%06X", rgb)
+    return String(localized: "取的颜色 \(hex)")
+  }
+
+  /// 色点后面的符号钮：吸管、更多样式
+  private func iconButton(_ symbol: String, _ label: String, tip: String, _ action: Selector)
+    -> BarButton
+  {
+    let button = BarButton(
+      image: NSImage(systemSymbolName: symbol, accessibilityDescription: label)!, target: self,
+      action: action)
+    button.isBordered = false
+    button.refusesFirstResponder = true
+    button.layer?.cornerRadius = Style.Radius.mini
+    button.contentTintColor = Style.HUD.text
+    button.symbolConfiguration = .init(pointSize: 12, weight: .medium)
+    button.toolTip = tip
+    button.widthAnchor.constraint(equalToConstant: 26).isActive = true
+    button.heightAnchor.constraint(equalToConstant: 26).isActive = true
+    return button
+  }
+
+  /// 选项分段里的一颗、「虚线」「点线」
   private func option(_ title: String, _ action: Selector) -> BarButton {
     let button = BarButton(title: title, target: self, action: action)
     button.isBordered = false
@@ -1300,14 +1340,17 @@ final class StyleBar: HUDBar {
   }
 
   @objc private func pickOption(_ sender: NSButton) { onOption(sender.tag) }
-  @objc private func toggleDash() { onDash() }
+  @objc private func toggleDash(_ sender: NSButton) { onDash(sender.tag == 1) }
+  @objc private func openMore(_ sender: NSButton) { onMore(sender) }
   @objc private func smallerFont() { onFontStep(-1) }
   @objc private func largerFont() { onFontStep(1) }
   @objc private func openFontMenu(_ sender: NSButton) { onFontMenu(sender) }
-  /// 点在字号的数字上（point：父视图坐标）：开着的菜单交给数字自己收起 / 换（长图标注遮罩用）
-  func opensFontMenu(at point: CGPoint) -> Bool {
-    guard let sizeValue, let superview else { return false }
-    return sizeValue.convert(sizeValue.bounds, to: superview).contains(point)
+  /// 点在会弹菜单的钮上（字号的数字、「更多样式」；point：父视图坐标）：开着的菜单交给它自己收起 / 换（长图标注遮罩用）
+  func opensMenu(at point: CGPoint) -> Bool {
+    guard let superview else { return false }
+    return [sizeValue, more].contains {
+      $0.map { $0.convert($0.bounds, to: superview).contains(point) } ?? false
+    }
   }
 
   @objc private func autoRedact() { onAutoRedact() }
@@ -1333,9 +1376,28 @@ extension HUDMenu {
 private final class Swatch: BarButton {
   private let body = CALayer()
   private let ring = CALayer()
+  private let dot = CALayer()
   private var chosen = false
 
+  var fill: NSColor {
+    didSet {
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      dot.backgroundColor = fill.cgColor
+      CATransaction.commit()
+    }
+  }
+
+  var name: String {
+    didSet {
+      toolTip = name
+      setAccessibilityLabel(name)
+    }
+  }
+
   init(fill: NSColor, diameter: CGFloat, outlined: Bool, label: String) {
+    self.fill = fill
+    name = label
     super.init(frame: CGRect(x: 0, y: 0, width: 26, height: 26))
     title = ""
     imagePosition = .noImage
@@ -1346,7 +1408,6 @@ private final class Swatch: BarButton {
     setAccessibilityLabel(label)
     widthAnchor.constraint(equalToConstant: 26).isActive = true
     heightAnchor.constraint(equalToConstant: 26).isActive = true
-    let dot = CALayer()
     dot.frame = CGRect(
       x: 13 - diameter / 2, y: 13 - diameter / 2, width: diameter, height: diameter)
     dot.cornerRadius = diameter / 2
@@ -1396,7 +1457,7 @@ private final class Swatch: BarButton {
 
 /// 遮罩里的 HUD 弹出菜单：锚点下方 6 pt（放不下放上方），snap 从锚点那侧放大出来；点了一项先收起再执行。
 /// 调用方（SelectionView）同时最多开一个，Esc、点外面都先收它。旁白里是一组按钮（label 是组名），勾着的那项值是「已选中」
-final class HUDMenu: HUDBar {
+class HUDMenu: HUDBar {
   struct Entry {
     let title: String
     var key: String? = nil
@@ -1408,14 +1469,22 @@ final class HUDMenu: HUDBar {
   var onDismiss: () -> Void = {}
   private static let rowHeight: CGFloat = 28
 
-  init(_ entries: [Entry], label: String) {
+  /// 空的一块（StylePanel 往 effect 里摆自己的东西）
+  init(size: CGSize, label: String) {
+    super.init(radius: Style.Radius.card, height: size.height)
+    frame.size = size
+    applyGeometry()
+    setAccessibilityElement(true)
+    setAccessibilityRole(.group)
+    setAccessibilityLabel(label)
+  }
+
+  convenience init(_ entries: [Entry], label: String) {
     let checks = entries.contains { $0.checked }
     let rows = entries.map { HUDMenuRow($0, checkColumn: checks) }
     let width = max(130, rows.map(\.fittingWidth).max() ?? 0)
     let height = CGFloat(rows.count) * Self.rowHeight + 8
-    super.init(radius: Style.Radius.card, height: height)
-    frame.size = CGSize(width: width + 8, height: height)
-    applyGeometry()
+    self.init(size: CGSize(width: width + 8, height: height), label: label)
     // 按材质的高排（26 的 effect 是玻璃的 contentView，要等 Auto Layout 跑过才有尺寸；材质的 frame 刚设好）；
     // 四边离栏边 4：15 的材质已内缩 0.5
     let pad = 4 - Self.materialInset
@@ -1430,9 +1499,6 @@ final class HUDMenu: HUDBar {
       }
       effect.addSubview(row)
     }
-    setAccessibilityElement(true)
-    setAccessibilityRole(.group)
-    setAccessibilityLabel(label)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }

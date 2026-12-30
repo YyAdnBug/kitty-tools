@@ -127,23 +127,39 @@ extension SelectionView {
   func restyle(_ change: (inout Annotation.Style) -> Void) {
     hudMenu?.dismiss()  // 点托盘也是点在菜单外面：同点栏上的按钮，先收菜单
     finishSizeEditing(commit: true)  // 输入着尺寸点了托盘：点别处提交
+    applyStyle(change)
+  }
+
+  /// live：「更多样式」的滑杆还拖着——只改样子；松手（live 是 false）那一下按拖之前的样子记一步撤销，也才记成工具的样式
+  func applyStyle(live: Bool = false, _ change: (inout Annotation.Style) -> Void) {
     if var editor {
       change(&editor.style)
       self.editor = editor
       apply(editor.style, to: editor.field)
       layoutEditor()
-      remember(editor.style, for: .text)
+      if !live { remember(editor.style, for: .text) }
     } else if let id = selectedAnnotation,
       let index = annotations.firstIndex(where: { $0.id == id })
     {
       var next = annotations
       change(&next[index].style)
-      commit(next)
-      remember(next[index].style, for: next[index].tool)
+      if live {
+        if styleBefore == nil { styleBefore = annotations }
+        annotations = next
+      } else {
+        let before = styleBefore ?? annotations
+        styleBefore = nil
+        annotations = next
+        recordUndo(from: before)
+        let old = before.first { $0.id == id }?.style ?? next[index].style
+        let tool = next[index].tool
+        remember(
+          next[index].style.remembered(after: old, for: tool, in: styleDefaults), for: tool)
+      }
     } else if let tool {
       var changed = style
       change(&changed)
-      remember(changed, for: tool)
+      if live { style = changed } else { remember(changed, for: tool) }
     }
     refresh()
   }

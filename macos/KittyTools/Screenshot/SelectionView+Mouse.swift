@@ -176,6 +176,8 @@ extension SelectionView {
           selectedAnnotation = counter.id
           drag = .moveAnnotation(counter, start: point, before: before, copyOf: nil)
         default:
+          textRow =
+            tool == .highlighter ? TextRow.at(point, in: image, viewSize: bounds.size) : nil
           drag = .annotate(start: point)
         }
         return
@@ -253,6 +255,14 @@ extension SelectionView {
     switch drag {
     case .annotate(let start)?:
       guard let tool else { return }
+      // 荧光笔落在一行字上：横着贴住这行、高度跟着字（2026-12-30）；拖离这行、按住 ⌥ 照旧随手画
+      if tool == .highlighter, !modifiers.contains(.option),
+        var mark = textRow?.mark(from: start, to: point, style: style, in: area)
+      {
+        mark.id = draft?.id ?? mark.id
+        draft = mark
+        return
+      }
       guard tool == .pen else {
         guard
           let shape = Annotation.shape(
@@ -523,6 +533,12 @@ extension SelectionView {
       return NSCursor.frameResize(position: Self.position(of: handle), directions: .all).set()
     }
     if annotation(at: point) != nil { return NSCursor.openHand.set() }
+    if tool == .highlighter, selection.contains(point) {
+      // 落笔前光标就是这一笔的高：在一行字上时跟着字
+      let height =
+        TextRow.at(point, in: image, viewSize: bounds.size)?.height ?? style.highlighterHeight
+      return TextRow.cursor(height: height, color: style.paint).set()
+    }
     if let tool, selection.contains(point) {
       return (tool == .text ? NSCursor.iBeam : NSCursor.crosshair).set()
     }
