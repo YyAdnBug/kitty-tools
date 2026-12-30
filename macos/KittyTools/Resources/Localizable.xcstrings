@@ -160,6 +160,16 @@
         }
       }
     },
+    "%@ · 也放进了暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · also added to the shelf"
+          }
+        }
+      }
+    },
     "%@ · 压缩包没能移到废纸篓" : {
       "localizations" : {
         "en" : {
@@ -3331,12 +3341,12 @@
         }
       }
     },
-    "Claude Code" : {
+    "Claude Code 的提醒" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude Code"
+            "value" : "Claude Code Notices"
           }
         }
       }
@@ -8696,6 +8706,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "音量,亮度"
+          }
+        }
+      }
+    },
+    "search.island.lyrics" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "歌词,唱到哪,逐句,桌面歌词,音乐"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lyrics,karaoke,synced lyrics,sing along,song words,music"
           }
         }
       }
@@ -14715,6 +14742,16 @@
         }
       }
     },
+    "一直显示在刘海下面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always, Under the Notch"
+          }
+        }
+      }
+    },
     "一直留着" : {
       "localizations" : {
         "en" : {
@@ -17188,6 +17225,16 @@
         }
       }
     },
+    "会打开歌词（放的歌的歌名和艺人会发给 lrclib.net）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lyrics will turn on (the title and artist of each song you play are sent to lrclib.net)"
+          }
+        }
+      }
+    },
     "会打开让大模型改错字（说的话会发给大模型）" : {
       "localizations" : {
         "en" : {
@@ -18868,6 +18915,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All History · %@"
+          }
+        }
+      }
+    },
+    "全部压缩成一个 ZIP" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compress All into One ZIP"
           }
         }
       }
@@ -24156,6 +24213,16 @@
         }
       }
     },
+    "只查音乐 App 里放的歌，浏览器里放的不查。没有逐句时间的、查不到的歌不显示。一直显示时唱到哪句垂哪句，指针碰到就收起让开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only looks up songs from music apps, never what plays in a browser. Songs without line-by-line timing, or that can’t be found, show no lyrics. When always shown, the current line hangs under the notch and moves out of the way when the pointer touches it."
+          }
+        }
+      }
+    },
     "只留最近一次的输出" : {
       "localizations" : {
         "en" : {
@@ -27284,6 +27351,16 @@
         }
       }
     },
+    "在岛上批准 Claude Code 的命令" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Approve Claude Code Commands from the Notch"
+          }
+        }
+      }
+    },
     "在快捷键页里停用了快捷键的 App 里，轻点、长按同样不响应" : {
       "localizations" : {
         "en" : {
@@ -27300,6 +27377,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Expands in every app"
+          }
+        }
+      }
+    },
+    "在播放卡片里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the Playback Card"
           }
         }
       }
@@ -34157,6 +34244,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Smoothness"
+          }
+        }
+      }
+    },
+    "并进 ~/.claude/settings.json：它要跑命令时，岛上把整条命令写出来，点「允许」才跑。终端里照样能选，在那边选了卡片自己收；没点、关掉、命令超过 300 个字或 6 行时只在终端里问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge into ~/.claude/settings.json: when it wants to run a command, the Notch shows the whole command and runs it only if you click Allow. You can still answer in Terminal, and the card closes itself. If you don’t click, close the card, or the command is over 300 characters or 6 lines, it only asks in Terminal"
           }
         }
       }
@@ -47816,6 +47913,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Welcome to Kitty Tools"
+          }
+        }
+      }
+    },
+    "歌名、艺人、专辑和时长会发给 lrclib.net 查词" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends the title, artist, album, and length to lrclib.net"
+          }
+        }
+      }
+    },
+    "歌词" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lyrics"
           }
         }
       }

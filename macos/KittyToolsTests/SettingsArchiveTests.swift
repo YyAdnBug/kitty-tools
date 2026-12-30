@@ -727,6 +727,12 @@ struct SettingsArchiveTests {
           + #""clipboardExcludedBundleIDs": [\#(more)]"#) == [])
     // 不带「设置」这一类的文件不提醒
     #expect(try archive(json: file(#""hotkeys": {}"#)).privacyLosses(comparedTo: target) == [])
+    // 歌词从不显示变成显示：歌名、艺人会发出去；本机已经开着的不说
+    let sings = #""islandLyrics": "card", "clipboardExcludedBundleIDs": [\#(more)]"#
+    #expect(try losses(sings).count == 1)
+    target.set("always", forKey: Prefs.islandLyrics)
+    #expect(try losses(sings) == [])
+    target.removeObject(forKey: Prefs.islandLyrics)
     // 抢先体验从关变开（产品体检 P1 评审）：说「会打开抢先体验」；本机已经开着、文件里关着的不说
     target.set(false, forKey: Prefs.updateEarlyAccess)
     let early = try losses(

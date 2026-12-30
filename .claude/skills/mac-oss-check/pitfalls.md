@@ -368,6 +368,12 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 封面太大（Atoll #866）→ 缩到 256 的 JPEG
 - 没封面时空着（boring.notch #1404）→ 用 App 图标
 - 播放器把歌词逐句写进歌名，一句当一首新歌（lyrimuse #17）→ `NowPlaying.track(after:…)`；时长要和认出这一首时的比，网页播放器换歌分几步报，和上一份比会漏
+- 歌词没打开也照样去查（Atoll #694）→ `Lyrics.query` 前先看 `lyricsPlace`
+- 歌词配错歌：没标签的曲目、别的版本（Atoll #765 / #809）→ `Lyrics.query` / `Lyrics.pick`：要有艺人，歌名对得上、时长差 3 秒以内
+- 换了歌，晚到的歌词盖到新歌上（Atoll #572 / #755，boring.notch #1459）→ `LyricsLoader` 换歌先清空、取消上一次
+- LRC 的小数是一位时当成百分秒（boring.notch #1771）→ `Lyrics.parse` 按小数读
+- 歌词的空行让刘海下面那一条收起又弹出来（Atoll #828）→ `Lyrics.parse` 去掉 5 秒以内的空行
+- 歌词挡住刘海下面的浏览器标签 → `Island.makeWay`：指针碰到就让开
 - 服务连着崩就再也不连（cyclop #127）→ 还没修：一分钟 3 次后要关掉再打开，可以在醒来时再试一次
 
 **岛的位置和窗口**

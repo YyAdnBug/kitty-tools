@@ -909,6 +909,8 @@ enum Prefs {
   static let islandHidesInFullScreen = "islandHidesInFullScreen"
   static let islandMediaColor = "islandMediaColor"
   static let islandMusicFavorite = "islandMusicFavorite"
+  /// 正在播放的歌词在哪显示（Lyrics.Place 的 rawValue，2026-12-30；默认 off：歌名会发给 lrclib.net）
+  static let islandLyrics = "islandLyrics"
   /// 刘海岛上的「正在播放」（刘海岛扩展第 2 期，Shell/NowPlaying.swift）：默认关（2026-11-13 拍板：归刘海岛插件、一组开关）；
   /// 关着时不连正在播放服务、服务不起
   static let islandNowPlaying = "islandNowPlaying"
@@ -1236,6 +1238,7 @@ enum Prefs {
       islandHidesInFullScreen: false,
       islandMediaColor: Island.MediaColor.artwork.rawValue,
       islandMusicFavorite: true,
+      islandLyrics: Lyrics.Place.off.rawValue,
       islandNowPlaying: false,
       islandTrackPeek: true,
       // 默认关（2026-11-14，用户：Alcove 是点了才展开；它的实录里指针停 2–5 秒都只是鼓起）。这一项没发布过

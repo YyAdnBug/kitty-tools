@@ -255,7 +255,8 @@ struct NotifyLinkTests {
   /// 设置页「更多例子」：每一段里的网址都拆得开（$m 换成 jq 编出来的样子），Claude Code 那段是能并进设置的 JSON
   @Test func settingsExamplesWork() throws {
     let examples = ExternalNoticesPage.examples(scheme: "kittytools")
-    #expect(examples.map(\.id) == ["shell", "activity", "ask", "claude", "codex", "url"])
+    #expect(
+      examples.map(\.id) == ["shell", "activity", "ask", "claude-ask", "claude", "codex", "url"])
     var count = 0
     for example in examples {
       let code = example.code.replacingOccurrences(of: "$m", with: "%E9%9C%80%20ok")
@@ -279,9 +280,11 @@ struct NotifyLinkTests {
     #expect(links.map { $0?.state } == [.running, .done])
     #expect(links.first??.progress == 0.4)
     #expect(links.first??.notice.body == "2 / 4")
-    let claude = try #require(examples.first { $0.id == "claude" })
-    let json = try #require(
-      JSONSerialization.jsonObject(with: Data(claude.code.utf8)) as? [String: Any])
-    #expect(json["hooks"] != nil)
+    for id in ["claude", "claude-ask"] {
+      let claude = try #require(examples.first { $0.id == id })
+      let json = try #require(
+        JSONSerialization.jsonObject(with: Data(claude.code.utf8)) as? [String: Any])
+      #expect(json["hooks"] != nil)
+    }
   }
 }

@@ -275,6 +275,28 @@ extension Island {
     performHoldingClicks(Action("共享…") { SharePicker.show(files) })
   }
 
+  /// 压成一个 ZIP（2026-12-30；访达右键那一套：放在第一个文件旁边、重名加「 2」、写不了就换个地方、慢的带「停止」）：
+  /// urls 为 nil 是架子上全部（所在的盘没接上的不算）。做好的包也放进架子，再拖出去、共享的多半就是它
+  func compressShelf(_ urls: [URL]? = nil) {
+    let present = shelf.prune().filter(shelf.isAvailable)
+    let files = urls.map { $0.filter(present.contains) } ?? present
+    guard !files.isEmpty else { return }
+    // 日志可记：只有个数
+    Log.island.info("暂存：压缩 \(files.count) 个")
+    performHoldingClicks(
+      Action("压缩") { [weak self] in
+        Archives.compress(files, format: .zip, island: self) { [weak self] in self?.compressed($0) }
+      })
+  }
+
+  func compressed(_ archive: URL) {
+    shelf.add([archive])
+    Log.island.info("暂存：压缩好了，包放进架子")
+    show(
+      "已压缩", detail: "\(archive.lastPathComponent) · 也放进了暂存",
+      actions: [.reveal(archive), Action("共享…") { SharePicker.show([archive]) }])
+  }
+
   func removeFromShelf(_ url: URL) {
     shelf.remove(url)
     changedAt = .now
@@ -345,6 +367,7 @@ extension Island {
       ActionMenu.Item(title: "打开") { [weak self] in self?.openShelfItem(url) },
       ActionMenu.Item(title: "在访达中显示") { [weak self] in self?.revealShelfItem(url) },
       ActionMenu.Item(title: "共享…") { [weak self] in self?.shareShelf([url]) },
+      ActionMenu.Item(title: "压缩") { [weak self] in self?.compressShelf([url]) },
       ActionMenu.Item(title: "移除", section: 1) { [weak self] in self?.removeFromShelf(url) },
     ])
   }

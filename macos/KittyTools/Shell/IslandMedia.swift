@@ -8,6 +8,7 @@
 // 前进 15 秒。点封面切到放歌的那个 App。
 // 以 Alcove 为准的那一轮（2026-11-13）：跳动条和进度条跟封面的主色（ArtworkTint，换封面才算一次）；双指左右滑切歌时
 // 卡片的封面上闪一个箭头（IslandSkipArrow；耳朵露着时是岛往一侧伸一下、箭头出在伸出的那一截里，2026-11-14）；指针在岛上时右耳的跳动条换成播放 / 暂停（IslandWings）。
+// 歌词（2026-12-30，Lyrics.swift）：卡片上进度条上面两行，正在唱的一句和下一句（IslandLyrics）。
 
 import SwiftUI
 
@@ -258,6 +259,7 @@ struct IslandMediaCard: View {
         .padding(.top, 4)
         .frame(height: 52, alignment: .top)
       }
+      if !media.lyrics.isEmpty { IslandLyrics(media: media) }
       if volumeOpen {
         IslandVolume(
           island: island, tint: media.tint, initial: stagedVolume ?? volume ?? 0,
@@ -285,6 +287,44 @@ struct IslandMediaCard: View {
   /// 秒 → 「1:02:03」：夹在 0…99:59:59（快照在收的时候夹过，这里再兜一层：Int(Double) 越界会直接闪退）
   static func clock(_ seconds: Double) -> String {
     ScreenRecorder.clock(Int(min(max(seconds.isFinite ? seconds : 0, 0), 359_999)))
+  }
+}
+
+/// 播放卡片上的歌词（Shell/Lyrics.swift）：正在唱的一句 + 下一句（暗着）。只在换句的那一刻重画（TimelineView 给的就是
+/// 那几个时刻），卡片不在时不走；高度定死，换句时卡片不跳
+struct IslandLyrics: View {
+  let media: Island.Media
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    let snapshot = media.snapshot
+    let now = Date.now
+    TimelineView(.explicit([now] + Lyrics.changes(in: media.lyrics, of: snapshot, after: now))) {
+      context in
+      let position = NowPlaying.position(snapshot, at: context.date) ?? 0
+      let index = Lyrics.index(in: media.lyrics, at: position)
+      let next = (index ?? -1) + 1
+      let line = index.map { media.lyrics[$0].text } ?? ""
+      VStack(alignment: .leading, spacing: 3) {
+        // 前奏、间奏：一个音符占着
+        Text(line.isEmpty ? "♪" : line)
+          .font(.system(size: 13, weight: .semibold))
+          .foregroundStyle(.white.opacity(line.isEmpty ? 0.4 : 0.95))
+        Text(next < media.lyrics.count ? media.lyrics[next].text : "")
+          .font(.system(size: 12))
+          .foregroundStyle(.white.opacity(0.4))
+          .accessibilityHidden(true)
+      }
+      .lineLimit(1)
+      .truncationMode(.tail)
+      .minimumScaleFactor(0.8)
+      .contentTransition(.opacity)
+      .animation(reduceMotion ? nil : Style.Motion.settle.curve, value: index)
+      .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36, alignment: .leading)
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel("歌词")
+    .accessibilityAddTraits(.updatesFrequently)
   }
 }
 

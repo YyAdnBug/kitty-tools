@@ -372,6 +372,17 @@ struct AskTests {
     try await stage.until(hasShown)
   }
 
+  /// 正问着的那个程序又发来提示（Claude Code 等你几秒就发一条「需要你确认」）：只记进最近的提示，点完也不再弹出来
+  @MainActor @Test func ownNoticesWhileAskingStayQuiet() throws {
+    let stage = try Stage()
+    stage.ask(from: Self.cli)
+    stage.links.handle(try #require(URL(string: "kittytools://notify?title=Hi")), from: Self.cli)
+    #expect(stage.question != nil)
+    #expect(stage.island.history.map(\.content.title) == ["Hi"])
+    stage.island.actions[0].run()
+    #expect(stage.answers == [[.button(0)]] && stage.island.content == nil)
+  }
+
   // MARK: 撤权、过期
 
   @MainActor @Test func revoking() async throws {

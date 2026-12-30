@@ -234,11 +234,16 @@ struct NowPlayingTests {
       geometry: notch, activities: [media])
     toast.swipeTrack(forward: true)
     #expect(sent == [.next, .next])
-    // 耳朵让给了更要紧的活动（录屏）：不认
+    // 录屏更要紧，但歌还占着旁边那一格（2026-12-30 同时露两件）：照样切
     let recording = Island.Activity(
       id: "rec", kind: .record, title: "录屏中", symbol: "record.circle.fill")
     Island(showing: nil, geometry: notch, activities: [media, recording]).swipeTrack(forward: true)
-    #expect(sent == [.next, .next])
+    #expect(sent == [.next, .next, .next])
+    // 两格都给了更要紧的（录屏、长任务）：歌没露着，不认
+    let task = Island.Activity(id: "task", kind: .progress, title: "压缩", symbol: "zipper.page")
+    Island(showing: nil, geometry: notch, activities: [media, recording, task])
+      .swipeTrack(forward: true)
+    #expect(sent == [.next, .next, .next])
   }
 
   /// 岛上依次换成这几份（隔 1 秒一份，第一份在 1030）：垂下了哪几次歌名
