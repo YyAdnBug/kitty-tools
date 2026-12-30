@@ -1,3 +1,5 @@
+// 平滑滚动按什么节奏出帧（纯函数，ScrollClockTests 锁住；PR #128 hesier，2026-12-30）：跟哪块屏、隔多久、要不要等它的刷新信号。
+
 import CoreGraphics
 import Foundation
 
@@ -12,10 +14,13 @@ nonisolated struct ScrollClock: Equatable, Sendable {
   let interval: TimeInterval
   let displayID: UInt32?
 
+  /// 柔和一直跟所在那块屏的刷新信号。经典只在几块屏刷新率不一样时才跟：按最快那块出帧，慢的屏上一帧收到一个或两个，走得一快一慢
+  /// （100 Hz 旁边的 60 Hz 屏上相邻两帧差四成多，算出来的；只换成 60 Hz 的定时器还是会和刷新错开，要跟信号）。一样时照旧用定时器
   static func select(_ mode: ScrollSmoothing.Mode, at point: CGPoint, displays: [Display]) -> Self {
-    guard mode == .soft, let screen = displays.first(where: { $0.frame.contains(point) })
+    let fastest = displays.lazy.map(\.rate).max() ?? 60
+    guard mode == .soft || displays.contains(where: { $0.rate != fastest }),
+      let screen = displays.first(where: { $0.frame.contains(point) })
     else {
-      let fastest = displays.lazy.map(\.rate).max() ?? 60
       return Self(interval: 1 / Double(min(max(fastest, 60), 240)), displayID: nil)
     }
     let rate = screen.rate > 0 ? min(screen.rate, 240) : 60

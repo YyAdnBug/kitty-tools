@@ -47450,12 +47450,12 @@
         }
       }
     },
-    "柔和模式让连续滚动和减速更平缓，并跟随所在屏幕的刷新节奏" : {
+    "柔和更平缓，但没经典跟手" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Soft mode smooths continuous scrolling and deceleration and follows the display’s refresh rate."
+            "value" : "Soft is gentler but less immediate than Classic"
           }
         }
       }

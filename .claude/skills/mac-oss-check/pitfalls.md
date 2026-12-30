@@ -546,6 +546,8 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - iPhone 镜像（Mos #655 #662 #762，MMF #1015 #1886）：`ScrollSmoothing.swift` + `ScrollTap.swift` `rawFields`。
 - 通用控制、数位板被当成滚轮（MMF #1233）：`ScrollSmoothing.swift`。
 - 高分辨率滚轮（Mos、MMF #226 一类）：按发送设备认，`ScrollTap.swift` `device(sender:)`。
+- 两块屏刷新率不同，慢的那块按快的出帧、一快一慢（MMF #1036、PR #2148）：`ScrollClock.swift` `select`，跟滚轮所在那块的刷新信号。
+- 刷新信号跨休眠留着：唤醒后闪退（Mos #1019）、一直按旧的刷新率（Mos #958 #1021、MMF #2112）：每段滑动新建一个 `CADisplayLink`、滑完就撤，`ScrollTap.swift` `ScrollPulse`；刷新率醒来后再读几次。
 - 触控板和妙控鼠标分不清（MMF #12、linearmouse #79）：同上。
 - 横滚变成网页前进后退（MMF #372）：帧不带手势阶段。
 - 去不掉加速（MMF #1512 #533，呼声最高）：`Prefs.smoothScrollAccelerates`，连着快拨越滚越远（`Flicks`）也归它关。

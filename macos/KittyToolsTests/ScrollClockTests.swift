@@ -11,11 +11,24 @@ struct ScrollClockTests {
       frame: CGRect(x: -1920, y: -180, width: 1920, height: 1080), id: 2, rate: 75),
   ]
 
+  /// 经典：几块屏刷新率一样时还是定时器，不一样时和柔和一样跟所在的那块；不在任何一块屏上时按最快的
+  @Test func classicFollowsScreenOnlyWhenRatesDiffer() {
+    let point = CGPoint(x: 0, y: 50)
+    let same = screens.map { ScrollClock.Display(frame: $0.frame, id: $0.id, rate: 100) }
+    #expect(
+      ScrollClock.select(.classic, at: point, displays: same)
+        == ScrollClock(interval: 1.0 / 100, displayID: nil))
+    #expect(
+      ScrollClock.select(.classic, at: point, displays: screens)
+        == ScrollClock.select(.soft, at: point, displays: screens))
+    #expect(
+      ScrollClock.select(.classic, at: CGPoint(x: 9999, y: 0), displays: screens)
+        == ScrollClock(interval: 1.0 / 75, displayID: nil))
+  }
+
   @Test func modeAndBoundary() {
     let point = CGPoint(x: 0, y: 50)
-    let original = ScrollClock.select(.classic, at: point, displays: screens)
     let sync = ScrollClock.select(.soft, at: point, displays: screens)
-    #expect(1.0 / 75 == original.interval && original.displayID == nil)
     #expect(1.0 / 60 == sync.interval && sync.displayID == 1)
     let left = ScrollClock.select(.soft, at: CGPoint(x: -1, y: -60), displays: screens)
     #expect(1.0 / 75 == left.interval && left.displayID == 2)

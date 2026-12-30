@@ -1338,7 +1338,9 @@ struct SmoothScrollTests {
     if !gaps.isEmpty {
       print("smooth-scroll-probe 显示回调 \(displayTicks)，输出间隔中位数 \(gaps[gaps.count / 2]) ms")
     }
-    if mode == .classic { #expect(0 == displayTicks) }
+    // 几块屏刷新率不一样时经典也跟刷新信号（ScrollClock.select）
+    let rates = Set(NSScreen.screens.map(\.maximumFramesPerSecond))
+    if mode == .classic, rates.count == 1 { #expect(0 == displayTicks) }
     #expect(total == -120)
     #expect(frames.allSatisfy { $0.dy <= 0 && $0.dx == 0 })
     // issue #50：帧是那一格的拷贝、在它的位置；会话层加了注解的那一点上有目标进程（帧照它 postToPid）
