@@ -234,7 +234,7 @@ public sealed class SettingsIndexTests
             ("exclude", "clipboard.excludedApps"), ("Youdao", "translate.services"), ("timer", "reminders.list"),
             ("QR", "screenshot.joinLines"), ("Pill", "notes.deckHidesPill"), ("fallback", "launcher.webSearch"),
             // id 和 mac 不一样的、Windows 独有的
-            ("Text Expansion", "snippets.expand"), ("Toasts", "general.notice"), ("OneDrive", "general.sync"),
+            ("Text Expansion", "snippets.expand"), ("Toasts", "general.noticeLength"), ("OneDrive", "general.sync"),
         };
         try
         {

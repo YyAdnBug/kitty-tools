@@ -486,10 +486,9 @@ public static class SettingsIndex
         Row("general.appearance", null, "外观", "浅色,深色,暗黑,主题,跟随系统", "Theme");
         Row("general.accent", null, "强调色", "主题色,颜色", "Accent");
         Row("general.login", null, "登录时自动打开", "开机,登录,自启,启动,登录项");
-        // 「提示」一组（PLAN-v29 G1，mac a200851e）：「提示显示在」从高级挪来，另三行 id 同 mac
-        // 「关闭刘海 / 关掉刘海」（PLAN-v41 复查 A10，mac f0c40a27 加在刘海岛页）：Windows 没有刘海岛页，对应的是「提示显示在」和顶部胶囊那三个开关
-        Row("general.notice", null, "提示显示在", "提示,轻提示,通知,灵动岛,刘海,顶部,底部,关闭刘海,关掉刘海", "NoticePosition");
-        Row("general.noticeLength", null, "提示停多久", "提示,轻提示,停留,多久", "NoticeLength");
+        // 「提示」一组（PLAN-v29 G1，mac a200851e）：id 同 mac。「提示显示在」（general.notice）2026-12-30 删了，它的搜索词并到停多久这一行
+        // 「关闭刘海 / 关掉刘海」（PLAN-v41 复查 A10，mac f0c40a27 加在刘海岛页）：Windows 没有刘海岛页，对应的是顶部胶囊那几个开关
+        Row("general.noticeLength", null, "提示停多久", "提示,轻提示,停留,多久,通知,灵动岛,刘海,顶部,Toasts,Notifications", "NoticeLength");
         Row("general.hidesInFullScreen", null, "全屏时藏起来", "全屏,提示,游戏,视频", "NoticeHidesInFullScreen");
         Row("general.hidesFromCapture", null, "截图、录屏时藏起来", "截图,录屏,提示,共享屏幕", "NoticeHidesFromCapture");
         // 其他 App 发来的提示（PLAN-v45，id 和搜索词同 mac；设置是这台电脑自己的，不登记设置键）

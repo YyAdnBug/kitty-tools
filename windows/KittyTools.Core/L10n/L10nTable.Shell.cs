@@ -1,4 +1,4 @@
-// 英文表的「Shell」区（PLAN-v37 A）：托盘菜单、底部提示的固定字、设置窗的外框（侧栏、页头、共用部件、子页页头、恢复默认）、
+// 英文表的「Shell」区（PLAN-v37 A）：托盘菜单、顶部提示的固定字、设置窗的外框（侧栏、页头、共用部件、子页页头、恢复默认）、
 // 通用页主页和「功能」子页、界面语言那一行、「已更新到」。mac 表里没有的、或者 mac 的英文说的是 mac 的东西（盖过去）。
 // 一条一个 ("中文原文", "English")，键和代码里 T("…") 的字一字不差；复数写 {k|一个时|别的}，日期写格式项（{0:MMM d}、{0:t}）。
 // 口气照 mac（TRANSLATION.md 四）：菜单项、按钮、页名 Title Case，行名、说明句首大写；路径 Settings › General；引号 “ ”，撇号 ’。
@@ -24,7 +24,7 @@ public static partial class L10nTable
         ("2 小时", "2 Hours"),
         ("5 小时", "5 Hours"),
 
-        // 底部提示
+        // 顶部提示
         ("{0} 提示", "{0} Notice"),
         ("{0}，{1}", "{0}, {1}"),
         ("{0}。可以{1}", "{0}. Actions: {1}"),
@@ -82,18 +82,10 @@ public static partial class L10nTable
             "The Start menu shortcut, start at login, and keys saved in Credential Manager are deleted. You can keep your data."),
         ("关掉的功能不出现在快捷键、托盘菜单和启动器里，也不在后台运行；它的数据和设置都留着，打开就回来。",
             "Features you turn off disappear from shortcuts, the tray menu, and the Launcher, and don’t run in the background. Their data and settings stay, and come back when you turn them on."),
-        ("提示显示在", "Show notices at"),
-        ("顶部是黑色胶囊，停上去展开", "At the top it’s a black capsule that expands on hover"),
-        ("屏幕底部", "Bottom of Screen"),
-        ("屏幕顶部", "Top of Screen"),
-        ("提示会出现在屏幕底部", "Notices will appear at the bottom of the screen"),
-        ("提示会出现在屏幕顶部", "Notices will appear at the top of the screen"),
-        ("只换 Kitty Tools 自己的提示，不改系统通知。", "Only affects Kitty Tools’ own notices, not system notifications."),
         ("开着时截图、录屏、共享屏幕都拍不到提示和顶部胶囊，别的程序也一样。长截图时一直不拍。",
             "When on, screenshots, recordings, and screen sharing don’t capture notices or the top capsule, in other apps too. Scrolling captures never include them."),
         ("顶部胶囊", "Top Capsule"),
-        ("提示显示在屏幕顶部时，没有提示的空当里挂在顶上，点开是卡片。",
-            "When notices are at the top, these stay on the capsule between notices. Click to open a card."),
+        ("没有提示的空当里挂在屏幕顶上，点开是卡片。", "These stay on the capsule between notices. Click to open a card."),
         ("录屏、录音的计时", "Screen and audio recording timer"),
         ("点开能停止、暂停", "Click to stop or pause"),
         ("几样同时有时露最要紧的（录制、提醒、正在播放），卡片上滚轮或「下一个」换着看。胶囊不进截图和录屏。",

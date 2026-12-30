@@ -146,7 +146,7 @@ internal sealed partial class SettingsWindow : Window
             "隐私", "导出", "导入", "备份", "恢复", "迁移", "换电脑", "配置", "功能", "模块", "关闭", "停用", "启用", "不用",
             "同步", "OneDrive", "云盘", "多台", "几台", "另一台", "数据", "数据目录", "目录", "文件夹", "卸载", "移除",
             "动效", "动画", "挤压", "弹开", "插件", "添加",
-            "提示", "轻提示", "通知", "灵动岛", "刘海", "顶部", "底部",
+            "提示", "轻提示", "通知", "灵动岛", "刘海", "顶部",
             // 没添加的插件的词不写在这里：Core SettingsSearch.Matching 把它们算成插件页对上（PLAN-v23 W5；PLAN-v44 复查同 mac 插件页改版 A4，原来是通用页）
         },
         ["plugins"] = new[] { "插件", "扩展", "添加", "移除", "更多功能", "全部插件", "新插件" },
@@ -1312,23 +1312,12 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 通用「提示」一组（PLAN-v29 G1，mac GeneralTab「提示」a200851e）：显示在（PLAN-v27 I1，从「高级」挪来，只在 Windows 之间同步）、
-    /// 停多久、全屏时藏起来、截图录屏时藏起来（键照 mac，和 mac 互认）。规则在 Core NoticeRules，用在 Shell/Notice.cs。
+    /// 通用「提示」一组（PLAN-v29 G1，mac GeneralTab「提示」a200851e）：停多久、全屏时藏起来、截图录屏时藏起来（键照 mac，和 mac 互认）。规则在 Core NoticeRules，用在 Shell/Notice.cs。
     /// </summary>
     private void BuildNoticeRows()
     {
         var settings = SettingsService.Current;
         _content.Children.Add(SettingsUi.Section(L10n.Id("general.notices", "提示")));
-        // 换了马上出一条示例，在新位置上（Show 先看位置变没变，换了就按新样子建）
-        Anchor("general.notice", AddSegmented(T("提示显示在"), T("顶部是黑色胶囊，停上去展开"),
-            new[] { T("屏幕底部"), T("屏幕顶部") },
-            settings.NoticePosition == "top" ? 1 : 0,
-            index =>
-            {
-                settings.NoticePosition = index == 1 ? "top" : "bottom";
-                SettingsService.Save();
-                NoticeHost.Show(index == 1 ? T("提示会出现在屏幕顶部") : T("提示会出现在屏幕底部"), string.Empty, NoticeTone.Normal);
-            }, T("只换 Kitty Tools 自己的提示，不改系统通知。")));
         // 下拉（同 mac；原来是分段）
         Anchor("general.noticeLength", AddCombo(T("提示停多久"), string.Empty,
             new[] { T("短"), T("标准"), T("长") },
@@ -1352,8 +1341,8 @@ internal sealed partial class SettingsWindow : Window
         AddSubpageRow(T("其他 App 发来的提示"), string.Empty, () => OpenSubpage("general", "external"),
             new SettingsSummary.RowValue(ExternalSummary(), false));
 
-        // 「顶部胶囊」一组（PLAN-v34，mac 刘海岛的活动；Shell/NoticeActivities.cs）：只在提示显示在屏幕顶部时挂。改了 SettingsService.Changed 自己跟上
-        _content.Children.Add(SettingsUi.Section(T("顶部胶囊"), null, T("提示显示在屏幕顶部时，没有提示的空当里挂在顶上，点开是卡片。")));
+        // 「顶部胶囊」一组（PLAN-v34，mac 刘海岛的活动；Shell/NoticeActivities.cs）。改了 SettingsService.Changed 自己跟上
+        _content.Children.Add(SettingsUi.Section(T("顶部胶囊"), null, T("没有提示的空当里挂在屏幕顶上，点开是卡片。")));
         Anchor("general.capsuleRecording", AddToggle(T("录屏、录音的计时"), T("点开能停止、暂停"), settings.CapsuleRecording, isOn =>
         {
             settings.CapsuleRecording = isOn;
@@ -1467,7 +1456,7 @@ internal sealed partial class SettingsWindow : Window
         BuildBackupRows();
     }
 
-    /// <summary>设置 › 通用 › 高级：挤压弹开、数据目录（「提示显示在」PLAN-v29 G1 挪到外面「提示」一组）。</summary>
+    /// <summary>设置 › 通用 › 高级：挤压弹开、数据目录。</summary>
     private void BuildGeneralAdvanced()
     {
         AddAdvancedHeader("general");

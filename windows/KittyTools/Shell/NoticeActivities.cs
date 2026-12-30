@@ -1,7 +1,7 @@
 // 顶部胶囊的活动（PLAN-v34 D3，2026-12-06 用户「全部按推荐」）：mac 刘海岛挂在刘海两边的「活动」在 Windows 顶部胶囊上的样子。
 // 规格：mac Shell/IslandActivity.swift、Island+Activity.swift、IslandMedia.swift（e4e7ecaa 活动、40895f7e 录制计时和提醒倒数、700f046f 正在播放的耳朵和卡片、
 // c6af22d6 耳朵上播放暂停、efda705d 停上去不展开点了才展开）。读数、先后的规则在 Core CapsuleActivities，期望值照 mac 的单测。
-// - 只在 设置 › 通用「提示显示在：屏幕顶部」时挂（底部那种不挂）。三样各一个开关（设置 › 通用「顶部胶囊」）：录屏 / 录音的计时（这里听 RecordingHost /
+// - 三样各一个开关（设置 › 通用「顶部胶囊」）：录屏 / 录音的计时（这里听 RecordingHost /
 //   AudioHost 的变化）、一小时以内的一次性提醒倒数（Reminders/ReminderCenter.Countdown.cs）、正在播放（Shell/NowPlayingHost.cs，系统媒体会话）。
 //   第四样是文件暂存（PLAN-v57，Shell/NoticeShelf.cs）：架子上有东西时排在最后面挂着。
 // - 收着：同一扇提示窗口变成一颗矮胶囊（32 高）——左边图标 / 封面，中间空一截（收着的胶囊），右边计时 / 倒数 / 跳动条（mac 刘海两边的「耳朵」）。
@@ -219,15 +219,10 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>--notice-screen-test 用：不用鼠标，摆出指针停在胶囊上 / 离开的样子（鼓开一圈 / 缩回）。</summary>
     internal static void PeekForProbe(bool peeking) => _current?.SetPeeking(peeking);
 
-    /// <summary>挂得出来的活动：提示在顶部、这一样的开关开着。</summary>
+    /// <summary>挂得出来的活动：这一样的开关开着。</summary>
     private static List<CapsuleActivity> VisibleActivities()
     {
         var settings = SettingsService.Current;
-        if (settings.NoticePosition != "top")
-        {
-            return new List<CapsuleActivity>();
-        }
-
         return Activities.Where(activity => activity.Kind switch
         {
             CapsuleActivityKind.Record => settings.CapsuleRecording,
@@ -251,7 +246,6 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>活动、设置变了：胶囊 / 卡片跟上（提示露着时什么都不做，它收起时自己换回胶囊）。</summary>
     private static void RefreshActivities()
     {
-        ApplyPosition();
         if (VisibleActivities().Count == 0)
         {
             if (_current is { } host && (host._wings || host._cardId is not null))
@@ -562,8 +556,8 @@ internal sealed unsafe partial class NoticeHost
         return button;
     }
 
-    /// <summary>收着的胶囊高 32，提示那一行（顶部 36，Row）（Place 用）。</summary>
-    private double CollapsedHeight => _wings ? WingsHeight : Row;
+    /// <summary>收着的胶囊高 32，提示那一行 36（RowHeight）（Place 用）。</summary>
+    private double CollapsedHeight => _wings ? WingsHeight : RowHeight;
 
     /// <summary>展开时最高多少（正在播放的卡片、最下面多一行来源的外来提示比普通提示高）。</summary>
     private double ExpandedMaxHeight => ReferenceEquals(_content.Child, _mediaPanel) || _origin is not null ? MediaCardHeight : MaxCardHeight;
@@ -1098,9 +1092,9 @@ internal sealed unsafe partial class NoticeHost
     {
         var point = args.GetCurrentPoint(_root);
         var delta = point.Properties.MouseWheelDelta;
-        // 只在顶部胶囊上（往上推 = 推回屏幕顶上；底部样式往上推的方向不对，不认）
+        // 往上推 = 推回屏幕顶上
         var touchpad = args.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touchpad || !new WheelInput(delta).Notched;
-        if (_top && touchpad && !_wings && _visible && !_scrubbing && !point.Properties.IsHorizontalMouseWheel && delta > 0)
+        if (touchpad && !_wings && _visible && !_scrubbing && !point.Properties.IsHorizontalMouseWheel && delta > 0)
         {
             args.Handled = true;
             if (SwipedUp(delta))
@@ -1217,7 +1211,7 @@ internal sealed unsafe partial class NoticeHost
     /// </summary>
     private bool FallBackToWings()
     {
-        var top = _top && _pin is null ? TopVisible() : null;
+        var top = _pin is null ? TopVisible() : null;
         if (top is null)
         {
             if (!_wings && _cardId is null)

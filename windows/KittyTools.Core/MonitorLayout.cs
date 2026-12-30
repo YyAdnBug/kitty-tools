@@ -49,18 +49,8 @@ public static class MonitorLayout
         return Clamp(new PixelRect(x, y, width, height), work);
     }
 
-    /// <summary>轻提示：宽 widthDip、高 heightDip，水平居中、底边离工作区底边 bottomOffsetDip（任务栏上方）。</summary>
-    public static PixelRect Notice(WorkArea work, double scale, double widthDip, double heightDip, double bottomOffsetDip)
-    {
-        var width = Pixels(widthDip, scale);
-        var height = Pixels(heightDip, scale);
-        var x = work.Left + Math.Max(0, (work.Width - width) / 2);
-        var y = work.Bottom - height - (int)Math.Round(bottomOffsetDip * scale);
-        return Clamp(new PixelRect(x, y, width, height), work);
-    }
-
     /// <summary>
-    /// 灵动岛样式的轻提示（PLAN-v27 I1，设置 › 通用「提示显示在」屏幕顶部）：水平居中、顶边离工作区顶边 topOffsetDip，展开时顶边不动往下长。
+    /// 轻提示（PLAN-v27 I1）：水平居中、顶边离工作区顶边 topOffsetDip，展开时顶边不动往下长。
     /// 按工作区算：任务栏放在顶上（26H2 起）时自然让到它下面；自动隐藏的任务栏不占工作区，贴着屏幕顶边。
     /// </summary>
     public static PixelRect NoticeTop(WorkArea work, double scale, double widthDip, double heightDip, double topOffsetDip)

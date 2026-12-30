@@ -1,5 +1,5 @@
 // 提醒的执行层（PLAN-v12 N6，照 mac Reminders/ReminderCenter.swift）：只挂一个计时器，指向最近要响的那一刻；醒来、解锁、改系统时间、
-// 列表变了、退出状态屏时重新看一遍（Core 的 ReminderCheck.Check）。到点的挂在屏幕底部的提示上直到处理（NoticeHost.Pin），
+// 列表变了、退出状态屏时重新看一遍（Core 的 ReminderCheck.Check）。到点的挂在屏幕顶部的提示上直到处理（NoticeHost.Pin），
 // 几条同时到点合成一条，错过的（晚了超过 5 分钟：睡着、锁着屏、App 没开）合成一条「错过了 N 个提醒」。
 // 「知道了」（或提示上的 ×）：一次的从列表里删掉，间隔的从这一刻重新数；「稍后」推 N 分钟（设置 › 提醒）。
 // 间隔提醒离开电脑满 5 分钟算休息过了，回来重新数：有开着的间隔提醒时每分钟看一眼空闲了多久，没有就不看；锁屏、睡眠、熄屏从最后一次
@@ -14,7 +14,7 @@
 // （ReminderState.Counting），不到 5 分钟又打开（App 内更新、退出再开）接着数，更久的从打开那一刻重新数（mac 06206deb）。
 // 起停跟着功能开关（ShellRuntime.ApplyFeatures）；关掉时挂着的收掉，数据和状态不动。
 // ponytail: 已经出来的边框 / 全屏，之后才开始录屏的不收（会录进去）；要的话在录屏开始时调一次 Present。
-// 撤销「知道了」（PLAN-v29 E2，mac 4322f41d C3）：「知道了」/ × / 全屏里 Enter、Esc 拿掉了一次性的，底部提示「已从列表里拿掉」带「撤销」，
+// 撤销「知道了」（PLAN-v29 E2，mac 4322f41d C3）：「知道了」/ × / 全屏里 Enter、Esc 拿掉了一次性的，顶部提示「已从列表里拿掉」带「撤销」，
 // 原样放回原处（连处理进度、推到的时刻），原样挂回去（不出声、不升方式）；几条一起拿掉的一次全回来。倒数完自己收起、进了状态屏算处理的不给。
 // 挂着的那条也给托盘用（CurrentNotice / Acknowledge / Snooze，mac issue #51：边框亮着、提示看不见时总还有一条路关掉）。
 // 开会、通话时（PLAN-v45 块 7 复查，mac 6e454d02 N6）：别的程序正在用麦克风时，到点的提醒照设置 › 提醒「开会、通话时」那一档出——
@@ -854,7 +854,7 @@ internal static partial class ReminderCenter
 
     /// <summary>
     /// 全屏倒数完自己收起（E7，同 mac expired）：倒数期间有人碰过键盘鼠标才算「知道了」；一直没人碰、锁着屏（人不在跟前）时，
-    /// 不是间隔类的不算——收起全屏、挂到底部的提示上等处理（以前一次性的就这样被删掉了）；间隔类照旧算处理了、从这一刻重新数。
+    /// 不是间隔类的不算——收起全屏、挂到顶部的提示上等处理（以前一次性的就这样被删掉了）；间隔类照旧算处理了、从这一刻重新数。
     /// 挂上去不再催（全屏已经出过）。
     /// </summary>
     private static void Expired(double shownSeconds)
@@ -950,7 +950,7 @@ internal static partial class ReminderCenter
 
     /// <summary>
     /// 处理完：一次的从列表里删掉（推过的不删，它还要再响），间隔的从这一刻重新数，提示收掉，再看一遍。
-    /// shelf：用户点的「知道了」/「稍后」（提示上、全屏的 Enter / Esc、托盘）——拿掉了一次性的就在底部提示上给「撤销」；倒数完自己收起、
+    /// shelf：用户点的「知道了」/「稍后」（提示上、全屏的 Enter / Esc、托盘）——拿掉了一次性的就在顶部提示上给「撤销」；倒数完自己收起、
     /// 进了状态屏算处理的是 null，不给。
     /// </summary>
     private static void Finish(IReadOnlyList<string> handled, Shelf? shelf = null)
@@ -1020,7 +1020,7 @@ internal static partial class ReminderCenter
 
     // ---- 撤销「知道了」（PLAN-v29 E2）
 
-    /// <summary>底部提示说一声、带「撤销」（mac 刘海岛；带按钮的提示停 6 秒）。几条一起拿掉的，一次全回来。</summary>
+    /// <summary>顶部提示说一声、带「撤销」（mac 刘海岛；带按钮的提示停 6 秒）。几条一起拿掉的，一次全回来。</summary>
     private static void OfferUndo(Removal removal)
         => NoticeHost.Show(T("已从列表里拿掉"), string.Join(" · ", removal.Items.Select(item => Reminders.DisplayTitle(item.Reminder))), NoticeTone.Normal,
             new NoticeAction(T("撤销"), () => Undo(removal)));

@@ -4,7 +4,7 @@
 //   只重写那一份；换前台时查一次是不是全屏游戏（HotKeyBlocker.ForegroundChanged）。哪个程序停用由钩子按指针下面那扇窗口现查，这里只给名单。
 // - 不要授权（低级钩子普通程序就能装）；装不上（极少见）记成 Failed，设置页橙字。
 // - 屏幕边上的滚轮（mac issue #71）：钩子认出一格就投回这里，音量发系统的音量键（同启动器 volup，出系统的音量浮窗），
-//   亮度调指针下那块屏（Brightness，调完底部轻提示写百分比）。这台电脑一块能调亮度的屏都没有时，「亮度」那一档当关（不吞滚轮）。
+//   亮度调指针下那块屏（Brightness，调完顶部轻提示写百分比）。这台电脑一块能调亮度的屏都没有时，「亮度」那一档当关（不吞滚轮）。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -204,7 +204,7 @@ internal static partial class SmoothScrollHost
         }
     }
 
-    /// <summary>调完的亮度写在底部轻提示上（进度条那一种：连拨时原地换数，不重新出场）；停手 1.5 秒收掉。</summary>
+    /// <summary>调完的亮度写在顶部轻提示上（进度条那一种：连拨时原地换数，不重新出场）；停手 1.5 秒收掉。</summary>
     private static void ShowBrightness(int? percent)
     {
         if (percent is not { } value)

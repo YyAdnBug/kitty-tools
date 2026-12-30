@@ -7,7 +7,7 @@
 //   最新一根白、往左渐淡，过了 −1 dB 的橙色）；开头 5 s 一直没声音（录了麦克风时）出橙字「没听到声音」、有声音就收起；断了一路时那里写哪一路断了。
 //   ⏸ / ▶ 暂停继续（暂停时红点换暂停记号、计时变灰、电平冻住变淡）；✕ 放弃点两下（第一下变危险色）；■ 停止。
 //   从待录开始的头一小段（系统的双击间隔）不认 ■：免得双击 ● 刚开始录就停了（mac ignoresStop）。
-// 位置：mac 离底 24；Windows 的轻提示默认也在底部（离任务栏 12、高 46），提示在底部时录音条放在它上面（离底 70），提示在顶部时离底 24。
+// 位置：离底 24（同 mac）。
 // 显示时不抢焦点，位置按鼠标所在屏的 DPI 计算。宽度跟着内容走、右边线不动（HudFrame.FitWidth，同 mac）；按钮以外的地方能拖（2026-12-08）。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -250,9 +250,8 @@ internal sealed partial class AudioHud
         var display = Displays.AtCursor();
         var width = (int)Math.Ceiling(HudFrame.ContentWidth(_root) * display.Scale);
         var height = (int)Math.Round(40 * display.Scale);
-        // 离可见区底 24（同 mac）；底部提示让到它上面（NoticeHost.BottomRaise，收起时归 0）
+        // 离可见区底 24（同 mac）
         var gap = 24;
-        NoticeHost.BottomRaise = gap + 40 + 8;
         var x = display.Work.Left + (display.Work.Width - width) / 2;
         var y = display.Work.Bottom - height - (int)Math.Round(gap * display.Scale);
         if (Dragged.TryGetValue(display.Work.ToString(), out var at))
@@ -359,7 +358,6 @@ internal sealed partial class AudioHud
         }
 
         _instance = null;
-        NoticeHost.BottomRaise = 0;
         hud._tick.Stop();
         try
         {

@@ -109,7 +109,7 @@ internal static partial class NotesHost
 
     /// <summary>
     /// 把选中的字记成一条便签（全局动作「记下选中的字」、启动器、托盘）：读选区同划词翻译——自家浮层在前台时先收起、把前台还给原来的程序；
-    /// 便签正文里选的读便签自己的选区。没选中字时底部提示说一声。正在截图时响一声（同划词翻译）。
+    /// 便签正文里选的读便签自己的选区。没选中字时顶部提示说一声。正在截图时响一声（同划词翻译）。
     /// ponytail: 和划词翻译各有各的「忙」：两个键在半秒内一起按，两次「备份剪贴板 → Ctrl+C → 还原」会交错；真碰上再合成一把锁
     /// </summary>
     public static async void NoteFromSelection()
@@ -169,7 +169,7 @@ internal static partial class NotesHost
 
     /// <summary>
     /// 把一段字记成一条新便签（选中的字、翻译浮窗的原文、翻译历史的原文；mac recordAsNote）：同快速记一条记成新便签——去掉首尾空白、
-    /// 标题空着（列表里显示正文第一行），超过单条上限不存；底部提示「已记下」+ 它的标题，带「打开」。
+    /// 标题空着（列表里显示正文第一行），超过单条上限不存；顶部提示「已记下」+ 它的标题，带「打开」。
     /// </summary>
     public static void RecordAsNote(string text)
     {

@@ -1,5 +1,4 @@
 // 设置 › 通用「顶部胶囊」一组最后一行：文件暂存（PLAN-v57 R322，mac 刘海岛「点刘海」一节的同名开关；Shell/NoticeShelf.cs、ShelfCatcher.cs）。
-// 不跟着「提示显示在」变灰：同这一组别的行，只在屏幕顶部时才有用写在这一组的说明和 ⓘ 里。
 using KittyTools.Infrastructure;
 
 namespace KittyTools;

@@ -250,23 +250,6 @@ internal static partial class UiSnapshotProbe
             await Task.Delay(700);
             await WindowShot.SaveAsync(NoticeHost.HandleForProbe, Path.Combine(directory, "island-expanded.png"));
 
-            // PLAN-v27 I-2：灵动岛样式（屏幕顶部的黑胶囊）收着 / 展开 / 进度三张；只改内存里的设置、拍完换回去（下一条 Show 自己按设置重建）。
-            // WindowShot 存图不带透明：胶囊两头外面干不干净看 --notice-anim-test（KITTY_NOTICE_TOP=1）存的棋盘格 PNG。
-            var position = SettingsService.Current.NoticePosition;
-            SettingsService.Current.NoticePosition = "top";
-            NoticeHost.Show("已复制到剪贴板", "3 条记录已合并", NoticeTone.Normal);
-            await Task.Delay(900);
-            await WindowShot.SaveAsync(NoticeHost.HandleForProbe, Path.Combine(directory, "island-top.png"));
-            NoticeHost.Show(
-                "录屏已保存",
-                "录屏 2026-10-26 23.15.08.mp4 · 1 分 23 秒，存在「视频 › Kitty Tools」",
-                NoticeTone.Normal,
-                new NoticeAction("在资源管理器中显示", () => { }, Opens: true),
-                new NoticeAction("打开", () => { }, Opens: true));
-            await Task.Delay(900);
-            NoticeHost.ExpandForProbe();
-            await Task.Delay(700);
-            await WindowShot.SaveAsync(NoticeHost.HandleForProbe, Path.Combine(directory, "island-top-expanded.png"));
             // 展开那一下记成了「鼠标在上面」，新来的提示会排着（H13）：先收掉再出进度
             NoticeHost.HideNow();
             await Task.Delay(300);
@@ -315,10 +298,9 @@ internal static partial class UiSnapshotProbe
             (SettingsService.Current.CapsuleRecording, SettingsService.Current.CapsuleNowPlaying) = capsule;
             await Task.Delay(300);
             await SaveShelfAsync(directory);
-            SettingsService.Current.NoticePosition = position;
 
-            // 2026-12-08：两条控制条的宽跟着内容走、换态时右边线不动；悬停展开的提示压在录音条上面。
-            // 窗口矩形和「重叠那一点最上面是谁」写进 hud-rects.txt（WindowShot 只拍得到一扇窗口，看不出叠放）。
+            // 2026-12-08：两条控制条的宽跟着内容走、换态时右边线不动。
+            // 窗口矩形写进 hud-rects.txt（WindowShot 只拍得到一扇窗口，看不出叠放）。
             var rects = new List<string>();
             static string RectOf(IntPtr hwnd)
             {
@@ -350,31 +332,6 @@ internal static partial class UiSnapshotProbe
             await Task.Delay(500);
             rects.Add("audio-hint " + RectOf(AudioHud.HandleForProbe));
             await WindowShot.SaveAsync(AudioHud.HandleForProbe, Path.Combine(directory, "shot-audio-hint.png"));
-            // 开录那条提示在录音条下面，悬停展开往上长：重叠那一行上最上面的应该是提示
-            if (SettingsService.Current.NoticePosition != "top")
-            {
-                NoticeHost.Show("正在录音", "托盘「停止录音」结束", NoticeTone.Normal);
-                await Task.Delay(900);
-                NoticeHost.ExpandForProbe();
-                await Task.Delay(700);
-                rects.Add("notice-expanded " + RectOf(NoticeHost.HandleForProbe));
-                Windows.Win32.PInvoke.GetWindowRect((Windows.Win32.Foundation.HWND)NoticeHost.HandleForProbe, out var card);
-                Windows.Win32.PInvoke.GetWindowRect((Windows.Win32.Foundation.HWND)AudioHud.HandleForProbe, out var bar);
-                if (card.top < bar.bottom)
-                {
-                    var point = new System.Drawing.Point((card.left + card.right) / 2, (card.top + bar.bottom) / 2);
-                    var hit = Windows.Win32.PInvoke.GetAncestor(Windows.Win32.PInvoke.WindowFromPoint(point),
-                        Windows.Win32.UI.WindowsAndMessaging.GET_ANCESTOR_FLAGS.GA_ROOT);
-                    rects.Add($"overlap top={(hit == (Windows.Win32.Foundation.HWND)NoticeHost.HandleForProbe ? "notice" : hit == (Windows.Win32.Foundation.HWND)AudioHud.HandleForProbe ? "audio-bar" : "other")}");
-                }
-                else
-                {
-                    rects.Add("overlap none");
-                }
-
-                NoticeHost.HideNow();
-            }
-
             AudioHud.Hide();
             await File.WriteAllLinesAsync(Path.Combine(directory, "hud-rects.txt"), rects);
 

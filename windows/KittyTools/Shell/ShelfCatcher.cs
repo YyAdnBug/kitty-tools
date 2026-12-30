@@ -86,10 +86,10 @@ internal static unsafe partial class ShelfCatcher
     private static long _releasedAt;
     private static bool _seen;
 
-    /// <summary>启动时、设置变了：开关开着、提示显示在屏幕顶部才听；不然摘掉，手上的收干净。</summary>
+    /// <summary>启动时、设置变了：开关开着才听；不然摘掉，手上的收干净。</summary>
     public static void Apply()
     {
-        var wanted = SettingsService.Current is { IslandShelf: true, NoticePosition: "top" };
+        var wanted = SettingsService.Current.IslandShelf;
         if (wanted == (_hook != IntPtr.Zero))
         {
             return;

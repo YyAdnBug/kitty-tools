@@ -125,7 +125,7 @@ public static class SettingsSyncMap
         // 抢先体验（PLAN-v35 D5，mac e772f475 注册了默认值、跟着同步走）
         Flag("updateEarlyAccess", "UpdateEarlyAccess");
         Flag("panelSqueezeEntrance", "PanelSqueezeEntrance");
-        // 提示（PLAN-v29 G1，mac 0.10.5 a200851e：设置 › 通用「提示」，键照旧是 island… 那三个；「提示显示在」只在 Windows 之间，见 C 组）
+        // 提示（PLAN-v29 G1，mac 0.10.5 a200851e：设置 › 通用「提示」，键照旧是 island… 那三个）
         Choice("islandNoticeLength", "NoticeLength", NoticeRules.Lengths);
         Flag("islandHidesInFullScreen", "NoticeHidesInFullScreen");
         Flag("islandHidesFromCapture", "NoticeHidesFromCapture");
@@ -360,9 +360,7 @@ public static class SettingsSyncMap
         Flag("ScreenshotCursor");
         Flag("CaptureHideDesktopIcons");
         Flag("UpdateInstallOnQuit");
-        // 轻提示出在哪（PLAN-v27 I1）：mac 的刘海岛没有这个选项，只在 Windows 之间
-        keys.Add(new(PrefPrefix + "NoticePosition", "NoticePosition", SettingType.Text, false, Same,
-            value => value.Text is "bottom" or "top" ? value : null));
+        // NoticePosition（提示显示在底部还是顶部）2026-12-30 删了，一律顶部：旧版本发来的 pref:NoticePosition 当不认识的键原样透传
         // 顶部胶囊挂不挂录制计时、提醒倒数（PLAN-v34）：mac 刘海岛上一直挂、没有这两个开关，只在 Windows 之间
         Flag("CapsuleRecording");
         Flag("CapsuleReminder");

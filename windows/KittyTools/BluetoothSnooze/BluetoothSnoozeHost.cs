@@ -7,7 +7,7 @@
 //   ponytail: 开着盖子先睡着、之后才合上的，那一次没有睡前通知，不关（同 mac；要每次都关就关掉「只在合上盖子时」）。
 // - 「醒来时重新打开蓝牙」（默认开）：只打开我们关掉的——关之前在设置里记一笔（BluetoothSnoozeHeld，先记再关），醒来（PBT_APMRESUMEAUTOMATIC /
 //   PBT_APMRESUMESUSPEND）、插件启动（睡着时退出 / 重启过）、插件移除时看这一笔；用户本来就关着的不碰。关机不管。
-//   醒来打开后 5 秒还没开就再试一次，再 5 秒还没开，底部轻提示说一声（mac 刘海岛）。
+//   醒来打开后 5 秒还没开就再试一次，再 5 秒还没开，顶部轻提示说一声（mac 刘海岛）。
 // - 开关蓝牙用 Windows.Devices.Radios（Radio.RequestAccessAsync / GetRadiosAsync / SetStateAsync，同 设置 › 蓝牙 的开关）。
 //   没有包身份的桌面程序也能用（PowerShell 里常见的那段开关蓝牙的脚本就是这么调的）；要的是 设置 › 隐私和安全性 › 无线电
 //   「允许应用控制设备无线电」开着，关着时 RequestAccessAsync 给 DeniedByUser，这个插件什么都不做，设置页「去打开」。

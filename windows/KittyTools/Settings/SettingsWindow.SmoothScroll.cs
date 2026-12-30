@@ -44,7 +44,7 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(SettingsUi.Section(T("滚动"), null,
             T("平滑只管鼠标的滚轮，一格一格的和高分辨率的都算；精确式触控板本来就滑着滚，照系统的。按住修饰键时做什么在「修饰键」里。滑着的时候点一下鼠标就停下。")));
         // 两条滑块拖过就拖不回原来那一格（mac 2f28573d）：「滚动」组下面右边「恢复默认」只管这两条（mac ResetDefaultsButton、
-        // SmoothScrollTab.resetKeys）：一个都没改过时灰着、拖了当场亮；点了不先问，底部提示「已恢复默认」带「撤销」
+        // SmoothScrollTab.resetKeys）：一个都没改过时灰着、拖了当场亮；点了不先问，顶部提示「已恢复默认」带「撤销」
         var defaults = new ScrollSettings();
         var reset = new Button { Content = L10n.Id("settings.restoreDefaults", "恢复默认"), HorizontalAlignment = HorizontalAlignment.Right };
         AutomationProperties.SetName(reset, T("恢复默认（平滑程度、滚动距离）"));

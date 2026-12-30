@@ -1,4 +1,4 @@
-// 全透明的窗口背景（PLAN-v27 I2，灵动岛样式的轻提示）：窗口里只剩自己画的那颗黑胶囊，外面一圈透出下面的东西。
+// 全透明的窗口背景（PLAN-v27 I2，顶部的轻提示）：窗口里只剩自己画的那颗黑胶囊，外面一圈透出下面的东西。
 // WinUI 3 的窗口不设 SystemBackdrop 时，DWM 在内容后面垫一整块实色——0.1.0「透明窗口里画胶囊」外面那圈白就是它，
 // 光把 XAML 的 Background 设成透明没用。这里给 ICompositionSupportsSystemBackdrop 一块 alpha 为 0 的画刷，把那块实色换掉。
 // 画刷要系统合成器（Windows.UI.Composition，不是 Microsoft.UI.Composition）的；系统合成器要这个线程有 Windows.System 的 DispatcherQueue，

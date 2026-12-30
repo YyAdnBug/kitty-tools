@@ -44,7 +44,7 @@ internal sealed partial class SettingsWindow
         {
             AddAdvancedHeader("finderMenu");
             _content.Children.Add(SettingsUi.Section(T("压缩和解压")));
-            Anchor("finderMenu.trashAfterExtract", AddToggle(T("解压后把压缩包移到回收站"), T("解压成功了才移；在回收站里能还原，底部提示上也能放回"),
+            Anchor("finderMenu.trashAfterExtract", AddToggle(T("解压后把压缩包移到回收站"), T("解压成功了才移；在回收站里能还原，顶部提示上也能放回"),
                 SettingsService.Current.FinderTrashAfterExtract, isOn =>
                 {
                     SettingsService.Current.FinderTrashAfterExtract = isOn;

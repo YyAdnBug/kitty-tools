@@ -65,11 +65,11 @@ public sealed class PlanV29GeneralTests
         Assert.IsFalse(NoticeRules.HidesInFullScreen(true, new WorkArea(0, 0, 2560, 1392), main, pinned: false));
     }
 
-    /// <summary>「提示」三行：登记在通用页外面（「提示显示在」从高级挪出来）、键和 mac 互认（显示在照旧只在 Windows 之间）、通用 · 高级的恢复默认不再管它。</summary>
+    /// <summary>「提示」三行：登记在通用页外面、键和 mac 互认、通用 · 高级的恢复默认不再管它。</summary>
     [TestMethod]
     public void NoticeRowsLiveOnTheGeneralPage()
     {
-        foreach (var id in new[] { "general.notice", "general.noticeLength", "general.hidesInFullScreen", "general.hidesFromCapture" })
+        foreach (var id in new[] { "general.noticeLength", "general.hidesInFullScreen", "general.hidesFromCapture" })
         {
             var item = SettingsIndex.Find(id);
             Assert.IsNotNull(item, id);
@@ -80,8 +80,10 @@ public sealed class PlanV29GeneralTests
         Assert.AreEqual("NoticeLength", SettingsSyncMap.FindShared("pref:islandNoticeLength")!.Field);
         Assert.AreEqual("NoticeHidesInFullScreen", SettingsSyncMap.FindShared("pref:islandHidesInFullScreen")!.Field);
         Assert.AreEqual("NoticeHidesFromCapture", SettingsSyncMap.FindShared("pref:islandHidesFromCapture")!.Field);
+        // 「提示显示在」2026-12-30 删了：旧版本发来的当不认识的键
+        Assert.IsNull(SettingsIndex.Find("general.notice"));
         Assert.IsNull(SettingsSyncMap.FindShared("pref:NoticePosition"));
-        Assert.IsNotNull(SettingsSyncMap.FindWindows("pref:NoticePosition"));
+        Assert.IsNull(SettingsSyncMap.FindWindows("pref:NoticePosition"));
         // 停多久只收认得的三档
         var length = SettingsSyncMap.FindShared("pref:islandNoticeLength")!;
         Assert.IsNotNull(length.Incoming(SettingValue.Of("long").Encode()));

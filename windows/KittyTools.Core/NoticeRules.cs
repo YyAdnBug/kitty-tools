@@ -1,4 +1,4 @@
-// 底部提示停多久、全屏时藏不藏（PLAN-v29 G1，照 mac Shell/Island.swift 的 dwell / DwellLength / hides，0.10.5 a200851e 产品体检 D4）。
+// 顶部提示停多久、全屏时藏不藏（PLAN-v29 G1，照 mac Shell/Island.swift 的 dwell / DwellLength / hides，0.10.5 a200851e 产品体检 D4）。
 // 设置 › 通用「提示」：停多久（短 / 标准 / 长）、全屏时藏起来；App 那一半在 Shell/Notice.cs。纯函数，配单测。
 // 顶部胶囊收着那一行的标题、详情最宽多少（RowRoom，PLAN-v45 照 mac Island.rowRoom）。
 namespace KittyTools.Core;

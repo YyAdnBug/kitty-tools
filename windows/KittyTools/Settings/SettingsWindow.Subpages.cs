@@ -1,7 +1,7 @@
 // 设置里推进去的子页和「高级」（PLAN-v28 X2 X4 X5，照 mac SettingsSubpage.swift / AdvancedSheet.swift / SettingsReset.swift）：
 // 一页里同一主题 4 项以上、或本身是一组状态的，外面留一行推进行（行尾写现在的状态），点进去是一页：左上角「‹ 上一页」、页头一句现在的状态。
 // 零散的、一年改一次的收进页面最后一行「高级」（D1 = A：推进的子页，不是对话框——Windows 设置里「高级 xx 设置」都是推进去的一页）。
-// 子页和「高级」最后一行右边「恢复默认」：只管登记在这里的设置里这台电脑改过的那几个，点了不问、底部提示带「撤销」（原样写回）；
+// 子页和「高级」最后一行右边「恢复默认」：只管登记在这里的设置里这台电脑改过的那几个，点了不问、顶部提示带「撤销」（原样写回）；
 // 会当场删数据的上限、功能开关不管（SettingsIndex.ResetKeys）。子页是哪一个记在 _subpage（只属于 _subpageOwner 那一页，换页就收起）。
 using KittyTools.Core;
 using KittyTools.Core.Sync;
@@ -179,7 +179,7 @@ internal sealed partial class SettingsWindow
 
     /// <summary>
     /// 「恢复默认」（mac ResetDefaultsButton）：一个都没改过时灰着，这一页里拨了什么当场跟着亮、灰；点了把改过的写回默认，
-    /// 底部提示「已恢复默认 · 截图 · 高级改回了 3 项」带「撤销」（写回那几项里还是默认值的：恢复之后又改过的不盖）。
+    /// 顶部提示「已恢复默认 · 截图 · 高级改回了 3 项」带「撤销」（写回那几项里还是默认值的：恢复之后又改过的不盖）。
     /// 这一处没登记能恢复的设置时是 null（不放：放了永远是灰的）。
     /// </summary>
     private Button? ResetButton(string page, string sub)

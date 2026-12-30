@@ -1,7 +1,7 @@
 // 顶部胶囊上的「正在播放」（PLAN-v34 D3，mac 刘海岛的正在播放：Shell/NowPlaying.swift，35a5d184 / 700f046f / c6af22d6 / 27a1bdfa）。
 // 读系统的媒体会话：Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager（音量浮层里那块「正在播放」用的同一套，桌面程序直接能用，
 // 不要包身份、不弹授权）。只认「当前会话」（系统挑的那一个，同音量浮层）。
-// - 开着（提示显示在屏幕顶部 + 设置 › 通用「顶部胶囊」的「正在播放」，默认关同 mac）才连；关掉就退订、活动收掉。
+// - 开着（设置 › 通用「顶部胶囊」的「正在播放」，默认关同 mac）才连；关掉就退订、活动收掉。
 // - 系统的事件在别的线程来：一律投回 UI 线程再读（读的过程中又来了就读完再读一遍，不叠着读）。
 // - 快照 → 一个活动（Core CapsuleActivityKind.Media，类别最低）：在播时上胶囊（封面 + 跳动条）；从在播变成暂停后胶囊上再留 30 秒，之后只在卡片里轮得到；
 //   会话没了（程序关了）活动结束。歌名、艺人不进日志。
@@ -57,7 +57,7 @@ internal static class NowPlayingHost
     public static void Apply()
     {
         var settings = SettingsService.Current;
-        var wanted = settings.NoticePosition == "top" && settings.CapsuleNowPlaying;
+        var wanted = settings.CapsuleNowPlaying;
         if (wanted == _on)
         {
             if (_on)

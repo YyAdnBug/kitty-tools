@@ -518,7 +518,7 @@ internal sealed partial class SettingsWindow
 
     /// <summary>
     /// 一行的右键菜单（mac CommandRow.contextMenu）：在主界面显示（勾），自己的脚本另有 在资源管理器中显示、编辑脚本、移到回收站（危险色，
-    /// 底部提示带「撤销」放回原处）。mac 自带脚本的「复制一份到我的脚本」Windows 没有：自带的命令是 C# 写的，没有脚本文件可复制。
+    /// 顶部提示带「撤销」放回原处）。mac 自带脚本的「复制一份到我的脚本」Windows 没有：自带的命令是 C# 写的，没有脚本文件可复制。
     /// </summary>
     private MenuFlyout CommandMenu(LauncherBuiltIn row, ScriptCommand? mine)
     {
@@ -557,7 +557,7 @@ internal sealed partial class SettingsWindow
             }
 
             ScriptLibrary.Refresh();
-            // 底部提示带「撤销」挪回原处（mac 第五轮体检 U5①，同启动器的「移到回收站」）；找不到回收站里那一项时只说能在回收站里还原
+            // 顶部提示带「撤销」挪回原处（mac 第五轮体检 U5①，同启动器的「移到回收站」）；找不到回收站里那一项时只说能在回收站里还原
             var undo = Array.Empty<NoticeAction>();
             if (recycled is { } item)
             {

@@ -81,7 +81,6 @@ internal sealed partial class NoticeHost
     /// <summary>拖着文件进来了：开出那一格（暂存的卡片本来就开着就换成那一格）。</summary>
     internal static void BeginShelfDrop()
     {
-        ApplyPosition();
         SyncShelf();
         _current ??= new NoticeHost();
         _current.ReceiveShelf();
@@ -151,12 +150,11 @@ internal sealed partial class NoticeHost
     /// <summary>从启动器叫出那一排（空的时候写怎么用）。</summary>
     internal static void OpenShelf()
     {
-        if (SettingsService.Current is not { IslandShelf: true, NoticePosition: "top" })
+        if (!SettingsService.Current.IslandShelf)
         {
             return;
         }
 
-        ApplyPosition();
         SyncShelf();
         _current ??= new NoticeHost();
         _current.ExpandActivity(ShelfActivity(), summoned: true);

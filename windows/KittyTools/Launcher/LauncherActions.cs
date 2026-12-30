@@ -255,7 +255,7 @@ internal static class LauncherActions
         }
 
         // 文件暂存（PLAN-v57 R322）：架子空着时胶囊不挂，从这里也叫得出来。mac 是点刘海叫出的那一张，Windows 没有
-        if (SettingsService.Current is { IslandShelf: true, NoticePosition: "top" })
+        if (SettingsService.Current.IslandShelf)
         {
             items.Add(Item(new(FileShelf, "文件暂存", "File Shelf Drop", Glyphs.Shelf, "general")));
         }

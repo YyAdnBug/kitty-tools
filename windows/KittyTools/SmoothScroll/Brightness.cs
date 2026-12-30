@@ -7,7 +7,7 @@
 // - Probe：插件添加、设置页打开时查一次这台电脑有没有能调亮度的屏（Supported）；查出来一块都没有时设置里「亮度」那一档不出、
 //   已经选了的当关（SmoothScrollHost.Push）。换屏（WM_DISPLAYCHANGE）后重查。
 // ponytail: 指针在笔记本自己的屏上、同时接着支持 DDC/CI 的外接屏时，只调指针下的那块（WMI 不分是哪块屏：有几块内屏的少见机器
-// 调的是第一块）。没有系统的亮度浮窗，调完在底部轻提示上写百分比。
+// 调的是第一块）。没有系统的亮度浮窗，调完在顶部轻提示上写百分比。
 using System.Runtime.InteropServices;
 using KittyTools.Infrastructure;
 using Windows.Win32;

@@ -356,7 +356,7 @@ public static class Reminders
         _ => T("轻提醒"),
     };
 
-    /// <summary>详情里选中这一种时下面的一句话（Windows 的说法：轻提醒挂在提示上；提示在屏幕顶部还是底部看「提示显示在」，这里不写死，PLAN-v53）。</summary>
+    /// <summary>详情里选中这一种时下面的一句话（Windows 的说法：轻提醒挂在提示上，PLAN-v53）。</summary>
     public static string AlertExplanation(string alert) => alert switch
     {
         Reminder.Glow => T("屏幕四边一圈光，鼠标点得穿，提示同时挂着"),

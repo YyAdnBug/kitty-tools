@@ -359,7 +359,7 @@ internal sealed partial class SettingsWindow
         var alerts = Reminders.AlertChoices(draft.Alert, Features.IsOn(Feature.StatusScreen));
         // 提醒方式是整行铺开的几张大卡（PLAN-v53，mac .largeCards：这一页最要紧的样子），名字下面那句随选项换；声音同 mac 的分段
         var alert = DetailCards(T("提醒方式"), index => Reminders.AlertExplanation(alerts[index]), alerts.Select(Reminders.AlertTitle).ToArray(),
-            (index, width) => Thumbnails.ReminderAlert(alerts[index], draft.Symbol, draft.Detail is not null, SettingsService.Current.NoticePosition == "top", width),
+            (index, width) => Thumbnails.ReminderAlert(alerts[index], draft.Symbol, draft.Detail is not null, width),
             Array.IndexOf(alerts, draft.Alert), out redrawAlerts);
         // 状态屏插件没添加（PLAN-v29 E4，mac P6）：分段里没有「进入状态屏」，下面一行灰字 + 品牌粉「添加状态屏」，添加后留在这一页
         Border? statusOff = null;

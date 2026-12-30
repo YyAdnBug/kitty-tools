@@ -101,8 +101,6 @@ internal static class SettingsSyncFields
         Flag("PanelSqueezeEntrance", s => s.PanelSqueezeEntrance, (s, v) => s.PanelSqueezeEntrance = v);
         Flag("UpdateInstallOnQuit", s => s.UpdateInstallOnQuit, (s, v) => s.UpdateInstallOnQuit = v);
         Flag("UpdateEarlyAccess", s => s.UpdateEarlyAccess, (s, v) => s.UpdateEarlyAccess = v);
-        // 没有这一条 = 默认（顶部，PLAN-v45 复查起；原来默认底部）
-        Text("NoticePosition", s => s.NoticePosition, (s, v) => s.NoticePosition = v is "bottom" ? "bottom" : "top");
         // 主界面（PLAN-v29 M1 M2）：一行一个编号的字照存，读的时候 HomeLayout.Ids 再过一遍
         Text("HomeOrder", s => s.HomeOrder, (s, v) => s.HomeOrder = v ?? string.Empty);
         Text("HomeHidden", s => s.HomeHidden, (s, v) => s.HomeHidden = v ?? string.Empty);

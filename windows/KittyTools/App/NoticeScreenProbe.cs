@@ -1,9 +1,9 @@
 // 轻提示在屏上的逐帧自检（2026-12-08 用户：通知的动画生硬、不丝滑）：`--notice-screen-test=<目录>`，只在测试档。
-// 屏幕底部中间先铺一块自己的绿色底板，轻提示依次：出现 → 悬停展开 → 合回 → 换内容 → 收起；抓屏只读底板那一块（ScreenStrip），
+// 屏幕顶部中间先铺一块自己的绿色底板，轻提示依次：出现 → 悬停展开 → 合回 → 换内容 → 收起；抓屏只读底板那一块（ScreenStrip），
 // 每段从事件前一帧起逐帧拼成一张图（<段>.png），report.md 里逐帧记卡片的外框（和底板颜色差得多的像素的范围）和平均亮度。
 // 窗口自己的抓图看不到 DWM 给窗口的出场 / 收起、窗口改大小和内容错开的那几帧，这里看得到。跑完就退。
-// KITTY_APP_THEME=dark|light 换深浅，KITTY_REDUCED_MOTION=1 看减弱动态效果；KITTY_NOTICE_TOP=1 按灵动岛样式（只改内存里的设置）录屏幕顶上，
-// 底部、顶部都先走一遍出错晃一下、带缩略图的结果提示、挂着的提醒（催一下、撤下）；
+// KITTY_APP_THEME=dark|light 换深浅，KITTY_REDUCED_MOTION=1 看减弱动态效果。
+// 接着走一遍出错晃一下、带缩略图的结果提示、挂着的提醒（催一下、撤下）；
 // 后面再加活动胶囊几段：挂上录屏计时的胶囊 → 停上去鼓开 → 离开缩回 → 点开成卡片 → 合回胶囊 → 来一条提示顶替 → 提示收起回到胶囊 → 活动结束胶囊收起。
 // 底板被别的置顶窗口盖住时抓到的就是别的程序：那几张只在本机看，不推。
 using System.Text;
@@ -52,19 +52,13 @@ internal static class NoticeScreenProbe
         {
             // 活动胶囊一直设着「谁截图录屏都不进」：自检要录得到它（同录制条的截图自检）
             Environment.SetEnvironmentVariable("KITTY_HUD_CAPTURE", "1");
-            var top = Environment.GetEnvironmentVariable("KITTY_NOTICE_TOP") == "1";
-            // 新装默认是顶部胶囊（0.6.0 起）：底部样式要明说，不然这一段录的是空底板（2026-12-12 屏上核验踩到）
-            SettingsService.Current.NoticePosition = top ? "top" : "bottom";
-            if (top)
-            {
-                SettingsService.Current.CapsuleRecording = true;
-            }
+            SettingsService.Current.CapsuleRecording = true;
 
             var display = Displays.AtCursor();
             var work = display.Work;
             var width = (int)(560 * display.Scale);
             var height = (int)(190 * display.Scale);
-            var area = new RectInt32(work.Left + (work.Width - width) / 2, top ? work.Top : work.Bottom - height, width, height);
+            var area = new RectInt32(work.Left + (work.Width - width) / 2, work.Top, width, height);
             backdrop = ScreenStrip.ShowBackdrop(area, ColorHelper.FromArgb(255, Ground.R, Ground.G, Ground.B));
             await Task.Delay(900);
 
@@ -99,22 +93,19 @@ internal static class NoticeScreenProbe
                 new NoticeAction("完成", () => { }), new NoticeAction("稍后", () => { })), 1400);
             await Step("5f-催一下", NoticeHost.Nudge, 1100);
             await Step("5g-撤下", NoticeHost.Unpin, 900);
-            if (top)
+            await Step("6-胶囊出现", () => NoticeHost.SetActivity(new CapsuleActivity("probe-record", CapsuleActivityKind.Record, "录屏中", Glyphs.Record)
             {
-                await Step("6-胶囊出现", () => NoticeHost.SetActivity(new CapsuleActivity("probe-record", CapsuleActivityKind.Record, "录屏中", Glyphs.Record)
-                {
-                    Tint = Theme.Argb(255, 255, 69, 58),
-                    Reading = CapsuleReading.Since(DateTime.UtcNow.AddSeconds(-42)),
-                    Actions = new[] { new NoticeAction("停止", () => { }), new NoticeAction("暂停", () => { }) },
-                }), 1200);
-                await Step("6a-胶囊鼓开", () => NoticeHost.PeekForProbe(true), 900);
-                await Step("6b-胶囊缩回", () => NoticeHost.PeekForProbe(false), 900);
-                await Step("6c-展开卡片", () => NoticeHost.ExpandActivityForProbe("probe-record"), 1100);
-                await Step("6d-卡片合回胶囊", NoticeHost.HideForProbe, 1100);
-                await Step("7-提示顶替胶囊", () => NoticeHost.Show("已复制到剪贴板", "3 条记录已合并", NoticeTone.Normal), 1000);
-                await Step("8-回到胶囊", NoticeHost.HideForProbe, 1000);
-                await Step("9-胶囊收起", () => NoticeHost.EndActivity("probe-record"), 800);
-            }
+                Tint = Theme.Argb(255, 255, 69, 58),
+                Reading = CapsuleReading.Since(DateTime.UtcNow.AddSeconds(-42)),
+                Actions = new[] { new NoticeAction("停止", () => { }), new NoticeAction("暂停", () => { }) },
+            }), 1200);
+            await Step("6a-胶囊鼓开", () => NoticeHost.PeekForProbe(true), 900);
+            await Step("6b-胶囊缩回", () => NoticeHost.PeekForProbe(false), 900);
+            await Step("6c-展开卡片", () => NoticeHost.ExpandActivityForProbe("probe-record"), 1100);
+            await Step("6d-卡片合回胶囊", NoticeHost.HideForProbe, 1100);
+            await Step("7-提示顶替胶囊", () => NoticeHost.Show("已复制到剪贴板", "3 条记录已合并", NoticeTone.Normal), 1000);
+            await Step("8-回到胶囊", NoticeHost.HideForProbe, 1000);
+            await Step("9-胶囊收起", () => NoticeHost.EndActivity("probe-record"), 800);
 
             var frames = await strip.StopAsync();
             report.Append("状态：\n\n" + string.Join("\n", states) + "\n\n");

@@ -5,7 +5,7 @@
 //    那几格灰着、行尾「打开…」/「添加…」（和藏分开，mac A8）。分组时挪一节只换这一节在整片先后里的位置（HomeLayout.Reordered），
 //    不冲掉不分组时排好的跨节先后。放上来的启动器命令单独一节「命令」（开关关掉 = 拿掉）；
 // ④ 最下面单独一组「添加命令…」（一个菜单，按命令表的四组分节平铺）列出还没放的。
-// 最后一行「恢复默认」是子页通用的那个（Subpages.cs；放上来的命令不归它管，同 mac；底部提示带「撤销」）。
+// 最后一行「恢复默认」是子页通用的那个（Subpages.cs；放上来的命令不归它管，同 mac；顶部提示带「撤销」）。
 using KittyTools.Core;
 using KittyTools.Core.Sync;
 using KittyTools.Infrastructure;

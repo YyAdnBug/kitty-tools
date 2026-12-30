@@ -557,7 +557,7 @@ internal static partial class TrayMenu
     {
         var runtime = ShellRuntime.Instance;
         var children = new List<Item>();
-        // 挂着的那条提醒（PLAN-v29 E3，mac f6c01fe2 issue #51）：边框亮着、底部提示看不见时总还有一条路关掉。
+        // 挂着的那条提醒（PLAN-v29 E3，mac f6c01fe2 issue #51）：边框亮着、顶部提示看不见时总还有一条路关掉。
         // 全屏方式挡着托盘点不到，它自己有按钮和 Enter / Esc
         if (ReminderCenter.CurrentNotice is { } notice)
         {

@@ -279,12 +279,12 @@ public static class ExplorerMenuRules
     public static string Info(ExplorerItem item) => item switch
     {
         ExplorerItem.NewFile => T("建一个空的「文本文件.txt」，在资源管理器里选中它、直接改名；重名的自动加「 (2)」。"),
-        ExplorerItem.CopyPath => T("完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径。拷好后底部提示说一声，剪贴板历史里也有。"),
+        ExplorerItem.CopyPath => T("完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径。拷好后顶部提示说一声，剪贴板历史里也有。"),
         ExplorerItem.CopyName => T("带扩展名，几样就一行一个。"),
         ExplorerItem.CopyText => T("只在选中的是图片时出现；有二维码就拷它的内容。"),
         ExplorerItem.TranslateText => T("只在选中一张图时出现：认出图里的字，在翻译浮窗里出译文；认出的原文也记进剪贴板历史。"),
         ExplorerItem.Pin => T("只在选中的是图片时出现：钉在鼠标所在屏幕的中央，几张依次错开，一次最多 {0} 张。", MaxPins),
-        ExplorerItem.Transfer or ExplorerItem.CopyTo => T("送到桌面、文档、下载、最近选过的文件夹、插着的 U 盘和移动硬盘，或者另选一个。不会覆盖：重名的自动加「 (2)」；搬得久时底部提示显示进度、能停下，做完能撤销：移动的挪回原处，复制的把复制出来的移到回收站。资源管理器的 Ctrl + Z 撤不回这里做的。"),
+        ExplorerItem.Transfer or ExplorerItem.CopyTo => T("送到桌面、文档、下载、最近选过的文件夹、插着的 U 盘和移动硬盘，或者另选一个。不会覆盖：重名的自动加「 (2)」；搬得久时顶部提示显示进度、能停下，做完能撤销：移动的挪回原处，复制的把复制出来的移到回收站。资源管理器的 Ctrl + Z 撤不回这里做的。"),
         ExplorerItem.Compress => T("交给 Windows 自带的 tar：一键打成 ZIP、TAR.GZ（这台电脑的 tar 认 7Z 时还有 7Z），「其他格式和选项…」里还有别的格式和压缩级别。压缩包放在旁边，重名的自动加「 (2)」；zip 里的中文名到别的系统上解开也不乱码，也不夹带 Mac 的隐藏文件。压缩包不能设密码（系统自带的 tar 做不到）。"),
         _ => T("只在选中的是这台电脑的 tar 能解的压缩包时出现，带密码的 zip 先问密码。只有一样东西就放在包旁边，几样就放进和包同名的文件夹；「解压到…」自己选放在哪。网上下载来的包，解出来的文件照样带着「来自网络」的标记。"),
     };
@@ -681,7 +681,7 @@ public static class ExplorerMenuRules
     public static string NameText(IEnumerable<string> paths)
         => string.Join("\r\n", paths.Select(path => System.IO.Path.GetFileName(path.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : path));
 
-    /// <summary>拷完底部提示的小字：一个是路径，几个是「N 个路径」（同 mac copiedDetail）。</summary>
+    /// <summary>拷完顶部提示的小字：一个是路径，几个是「N 个路径」（同 mac copiedDetail）。</summary>
     public static string CopiedDetail(IReadOnlyList<string> paths, string unit) => paths.Count == 1 ? paths[0] : unit switch
     {
         // 整句带数（英文分单复数，PLAN-v37 E）：unit 只认「路径」「名称」

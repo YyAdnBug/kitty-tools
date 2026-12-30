@@ -143,7 +143,7 @@ internal sealed partial class SelectionOverlayWindow
         catch (Exception ex)
         {
             Log.Warn($"screenshot.overlay-failed {ex.GetType().Name}");
-            // 人还在截图页：只在遮罩顶上说一句（不另弹屏幕底部的提示，同 Failure 里识字以外的几种）
+            // 人还在截图页：只在遮罩顶上说一句（不另弹屏幕顶部的提示，同 Failure 里识字以外的几种）
             message = ex is TranslateError ? ex.Message : T("翻译失败");
         }
         finally

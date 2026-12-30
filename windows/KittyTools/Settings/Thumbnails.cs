@@ -866,9 +866,9 @@ internal static class Thumbnails
 
     /// <summary>
     /// 提醒「提醒方式」的大卡（light / glow / full / status，mac ReminderAlertThumbnail）：小桌面 + 到点的那种样子，按卡的宽缩放（坐标按 190 宽摆）——
-    /// 挂着的那条提示（跟着「提示显示在」画在屏幕顶上或底部）/ 四边一圈强调色的光 + 那条提示 / 整屏压暗、正中一块底板 / 进入状态屏（画自带的「马上回来」）。
+    /// 挂着的那条提示（画在屏幕顶上）/ 四边一圈强调色的光 + 那条提示 / 整屏压暗、正中一块底板 / 进入状态屏（画自带的「马上回来」）。
     /// </summary>
-    public static FrameworkElement ReminderAlert(string alert, string symbol, bool hasDetail, bool noticeOnTop, double width)
+    public static FrameworkElement ReminderAlert(string alert, string symbol, bool hasDetail, double width)
     {
         var desk = Desk(width, LargeHeight);
         var scale = width / 190;
@@ -948,7 +948,7 @@ internal static class Thumbnails
                 answers.Children.Add(Line(22 * scale, 10 * scale, White(0.85)));
                 Grid.SetColumn(answers, 2);
                 card.Children.Add(answers);
-                Place(desk, card, (width - 156 * scale) / 2, noticeOnTop ? 4 * scale : LargeHeight - 4 - 38 * scale);
+                Place(desk, card, (width - 156 * scale) / 2, 4 * scale);
                 break;
         }
 

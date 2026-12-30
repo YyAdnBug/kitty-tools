@@ -44,7 +44,7 @@ public static class ReminderCalls
     /// <summary>
     /// 这一档怎么算（mac ReminderCenter.focusOutcome），都只管没开「开会、通话时也照常提醒」的：Holds = 到点的先压着（不弹、不响、不升方式、
     /// 不催）；Silent = 照弹提示、不出声、不升方式、不催；Rests = 间隔类到了点的先压着、开完补一次（期间照常往下数，不从头来，PLAN-v57 R325，
-    /// mac 06206deb）。canPin：顶部胶囊挂得出来（提示在顶部、胶囊上的提醒开着）——
+    /// mac 06206deb）。canPin：顶部胶囊挂得出来（胶囊上的提醒开着）——
     /// light 挂不上时不压着、改成 Silent（mac 刘海岛插件没添加时），间隔类照旧压着（不然每 N 分钟静音弹一次）。
     /// </summary>
     public static (bool Holds, bool Silent, bool Rests) Outcome(string style, bool canPin) => style switch

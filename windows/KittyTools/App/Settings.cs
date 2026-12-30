@@ -96,13 +96,6 @@ internal sealed partial class Settings
     public string LauncherPanelPosition { get; set; } = "top";
 
     /// <summary>
-    /// 轻提示出在哪（PLAN-v27 I1，设置 › 通用「提示显示在」）："top" 屏幕顶部正中、黑色胶囊（默认，照 mac 的刘海岛；用户 2026-12-11
-    /// 「改成顶部，照 mac」，原来默认底部）/ "bottom" 屏幕底部、任务栏上方。Windows 独有，进 windows-settings 一类（Windows 之间同步、跟导出导入）。
-    /// 升级上来没改过的在 SettingsService.Load（Version 5）换成顶部。
-    /// </summary>
-    public string NoticePosition { get; set; } = "top";
-
-    /// <summary>
     /// 主界面（PLAN-v29 M1 M2，设置 › 通用 › 托盘；键名、存法同 mac homeOrder / homeHidden / homeGrouped / homeCommands）：
     /// 格子挪过的先后、藏掉的格子、放上来的启动器命令都是一行一个编号（读的时候过 Core HomeLayout.Ids，不信它）；空着 = 照原来的先后、全显示。
     /// 格子的编号是 Windows 的动作名，和 mac 的不一样：只在 Windows 之间同步（C 组），跟着导出导入。
@@ -129,7 +122,7 @@ internal sealed partial class Settings
     public bool NoticeHidesFromCapture { get; set; }
 
     /// <summary>
-    /// 顶部胶囊的活动（PLAN-v34，设置 › 通用「顶部胶囊」；只在 NoticePosition 是 top 时挂，Shell/NoticeActivities.cs）：录屏录音的计时、
+    /// 顶部胶囊的活动（PLAN-v34，设置 › 通用「顶部胶囊」；Shell/NoticeActivities.cs）：录屏录音的计时、
     /// 一小时以内的提醒倒数（默认开；mac 刘海岛上一直挂、没有这两个开关：Windows 独有，进 C 组）、正在播放（mac islandNowPlaying，默认关）
     /// 和它的跳动条、进度条的颜色（mac islandMediaColor：artwork 封面的颜色 / accent 强调色 / white 白色）。
     /// </summary>
@@ -1022,19 +1015,8 @@ internal static class SettingsService
                     _current.Version = 4;
                 }
 
-                // 提示默认改到屏幕顶部（PLAN-v45 复查，用户 2026-12-11「改成顶部，照 mac」）：没改过位置的升级用户也换成顶部，改过的不动。
-                // ponytail: settings.json 每项都写，原来的默认「底部」和自己选的「底部」分不开——只有开着同步时记过它改动时刻的
-                // （SyncChangedAtWindows 里有 pref:NoticePosition）认得出是自己选的；要分得清得从这一版起只写改过的项
-                if (_current.Version < 5)
-                {
-                    if (_current.NoticePosition != "top" && _current.SyncChangedAtWindows?.ContainsKey("pref:NoticePosition") != true)
-                    {
-                        _current.NoticePosition = "top";
-                        Log.Info("settings.notice-moved-top");
-                    }
-
-                    _current.Version = 5;
-                }
+                // 5 原来是把没改过的「提示显示在」换到顶部；2026-12-30 起一律在顶部，那一项删了（旧文件里的 NoticePosition 读的时候丢掉）
+                _current.Version = Math.Max(_current.Version, 5);
 
                 // 帧率只剩 30 / 60（PLAN-v9 V3）：以前存的 15 读成 30。
                 _current.RecordFps = Core.RecorderRules.NormalizeFps(_current.RecordFps);
