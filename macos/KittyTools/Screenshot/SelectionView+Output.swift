@@ -397,13 +397,15 @@ extension SelectionView {
     /// 哪扇窗口（windows 的下标）
     let window: Int
     let layers: [ElementFinder.Layer]
-    var index = 0
+    /// 先停的那层：整颗按钮、整行、整段字（ElementFinder.home）；滚轮从它往大、往小换
+    let home: Int
+    var index: Int
   }
 
   /// 本屏在 point 下悬停的那一块（夹在本屏内）：最前面的窗口；认元素时是那扇窗口里停着的那一层
   func hoverRect(at point: CGPoint) -> CGRect? {
     guard adjusts, let index = windows.firstIndex(where: { $0.contains(point) }) else {
-      stack = nil  // 移到桌面上再回来：回到最小那层
+      stack = nil  // 移到桌面上再回来：回到先停的那层
       return nil
     }
     // 按着 ⌘ 点选几扇：一律整扇窗口
@@ -419,16 +421,18 @@ extension SelectionView {
     stack.flatMap { $0.layers[$0.index].name }
   }
 
-  /// 指针下的几层。换到大的那层之后，指针还在那一层里就停在那层、不重问；否则每动一下都问（指针还在同一个元素上时
-  /// ElementFinder 的缓存只做一次命中测试，约 0.1 ms），问出来的一串没变就留着原来的。移出去了回到最小那层。不认元素时 nil
+  /// 指针下的几层。滚轮换了一层之后，指针还在那一层里就停在那层、不重问；否则每动一下都问（指针还在同一个元素上时
+  /// ElementFinder 的缓存只做一次命中测试，约 0.1 ms），问出来的一串没变就留着原来的。移出去了回到先停的那层。不认元素时 nil
   private func hoverStack(at point: CGPoint, window index: Int) -> HoverStack? {
-    if let stack, stack.window == index, stack.index > 0,
+    if let stack, stack.window == index, stack.index != stack.home,
       stack.layers[stack.index].frame.contains(point)
     {
       return stack
     }
     let fresh = findLayers(at: point, window: index)
-    if let fresh, let stack, stack.window == index, stack.index == 0, stack.layers == fresh.layers {
+    if let fresh, let stack, stack.window == index, stack.index == stack.home,
+      stack.layers == fresh.layers
+    {
       return stack
     }
     stack = fresh
@@ -452,7 +456,8 @@ extension SelectionView {
         if !session.spares(pid) { session.silentApps.insert(pid) }
       case .chain(let chain):
         let local = chain.map {
-          ElementFinder.Layer(frame: $0.frame.offsetBy(dx: -origin.x, dy: -origin.y), name: $0.name)
+          ElementFinder.Layer(
+            frame: $0.frame.offsetBy(dx: -origin.x, dy: -origin.y), name: $0.name, role: $0.role)
         }
         layers = ElementFinder.layers(local, at: point, in: window)
       }
@@ -462,12 +467,14 @@ extension SelectionView {
         ?? true
       if coarse, let delay = session.recheckDelay(for: pid) { recheck(pid, after: delay) }
     }
+    let home = ElementFinder.home(of: layers, in: window)
     return HoverStack(
-      window: index, layers: layers + [ElementFinder.Layer(frame: window, name: nil)])
+      window: index, layers: layers + [ElementFinder.Layer(frame: window, name: nil)], home: home,
+      index: home)
   }
 
   /// 刚叫醒的 App（也认网页里的元素，ElementFinder.settles）过一会儿才交出网页里的元素：指针停着不动时到点再问一次——
-  /// 这次框选还开着、指针还停在这个 App 的窗口上的最小那层、没在拖、没有选区，就丢掉它上次的结果重问（不然要动一下
+  /// 这次框选还开着、指针还停在这个 App 的窗口上先停的那层、没在拖、没有选区，就丢掉它上次的结果重问（不然要动一下
   /// 鼠标才变细）。重问还粗的话，findLayers 会排下一个时刻
   private func recheck(_ pid: pid_t, after delay: Duration) {
     guard rechecking.insert(pid).inserted else { return }
@@ -476,7 +483,7 @@ extension SelectionView {
       guard let self else { return }
       rechecking.remove(pid)
       guard session.views.contains(where: { $0 === self }), adjusts, mouse != nil, selection == nil,
-        drag == nil, let stack, stack.index == 0, owners[stack.window].contains(pid)
+        drag == nil, let stack, stack.index == stack.home, owners[stack.window].contains(pid)
       else { return }
       session.forget(pid)
       self.stack = nil

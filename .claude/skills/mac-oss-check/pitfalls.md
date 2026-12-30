@@ -145,6 +145,8 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 识字的结果要能先看、先改再拷（Snapzy PR #925 的浮动文字卡、macshot #7 #45 则要直接拷）→ 照旧直接拷，岛上给「对照着改」；认表格要等的时候说一声（macshot #419 没有等待提示）
 - 文件名规则（macshot #422 #505 #481 #136）：`|` 不换掉 SharePoint 不收；日期要钉死公历（Snapzy 同类修复）；撞名用尽时别覆盖（macshot #344）→ `ShotFileName` 都管了；窗口标题会把隐私写进文件名，没给
 - 拖滑杆一卡一卡（Snapzy #335）→ 拖着不写偏好、不重排托盘，松手才记
+- macshot #438（悬停框得太碎，要一层层滚到想要的那块）：先停在整颗按钮、整行、整段字，`Screenshot/ElementFinder.swift` 的 `home`。
+- macshot PR #360（藏着的元素抢在看得见的前面）：读到 `AXHidden` 的不要；没在滚的悬浮式滚动条就是藏着、照样报框，`Screenshot/ElementFinder.swift` 的 `read`。
 
 ## `recording`
 

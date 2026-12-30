@@ -7,6 +7,7 @@
 // 第三轮（2026-11-15，方案页 https://claude.ai/artifact/Nxzsp9Nssftomsw8FVjn96 ，实测在 macos/build/research/element-detect-v2/）：
 // 一层的下限 20 → 16 点；缓存要看指针进没进钻到那块的子元素；指针在窗口工具栏上、命中的却是铺到玻璃工具栏底下的内容
 // （macOS 26 起）时改从工具栏往下钻；设置里开了「也认网页里的元素」时先读一次 App 的角色，把浏览器内核叫醒（B1）。
+// 第五轮（2026-12-30，用户点头）：先停在整颗按钮、整行、整段字上，不停在里面的字和图标上（home）；滚轮照旧换大换小。
 // ponytail: 主线程问，卡住或很慢的 App 每次框选最多顿一下 timeout（0.1 s）；真碰到掉帧再挪出主线程（要把「读界面元素」
 // 加进 @concurrent 第 3 类）。
 
@@ -27,8 +28,11 @@ enum ElementFinder {
   /// 别处不读窗口的子元素（第一次读要串行读到 32 个，吃总时限）
   static let toolbarBand: CGFloat = 120
   /// 叫醒以后指针停着不动、还只认到很粗的一块时，到这几个时刻各再问一次（也认网页里的元素，见 query）：实测 Obsidian
-  /// 读完 App 的角色 0.26 s、Claude 约 0.3 s 后命中测试就给细的了；大网页建树慢，1.2 s 再补一次
-  static let settles: [Duration] = [.milliseconds(400), .milliseconds(1200)]
+  /// 读完 App 的角色 0.26 s、Claude 约 0.3 s 后命中测试就给细的了；大网页建树慢，1.2 s、2.5 s、5 s 再补（2026-12-30：
+  /// 别家量过大网页要 2 秒多才建好；一次就是一下命中测试，认细了就不再排）
+  static let settles: [Duration] = [
+    .milliseconds(400), .milliseconds(1200), .milliseconds(2500), .seconds(5),
+  ]
   /// 叫醒后这么久里问超时的不记成卡住（SelectionSession.silentApps）：浏览器内核刚开始建网页那棵树，可能一时答得慢
   static let wakeGrace: Duration = .milliseconds(1500)
   /// 和上一层四边都差不到这个（点）的并成一层（一串套娃的分组）
@@ -37,10 +41,60 @@ enum ElementFinder {
   static let depthLimit = 8
   static let visitLimit = 48
 
-  /// 一层：框（和调用方给的点同一套坐标）和系统给的种类名（「按钮」「组」，旁白用；取不到时 nil）
+  /// 一层：框（和调用方给的点同一套坐标）、系统给的种类名（「按钮」「组」，旁白用；取不到时 nil）和种类（AXRole，home 用）
   struct Layer: Equatable {
     var frame: CGRect
     var name: String?
+    var role: String?
+  }
+
+  /// 一层算哪一类，决定悬停先停在哪（home）。小的更具体：几层一样大并成一层时留它（layers）
+  enum Kind: Int {
+    /// 按钮、链接、输入框、菜单项这些整个的控件
+    case control
+    /// 列表、表格的一行
+    case row
+    case cell
+    /// 整段字、标题
+    case paragraph
+    /// 字、图标、光有框的分组：是别的东西的一部分，往上找它属于谁
+    case part
+    /// 滚动区、列表、网页、整块编辑区这些大容器：里面的东西不属于它外面的行、按钮，找到这里为止
+    case container
+  }
+
+  private static let kinds: [String: Kind] = {
+    let roles: [(Kind, [String])] = [
+      (
+        .control,
+        [
+          kAXButtonRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole,
+          kAXComboBoxRole, kAXTextFieldRole, kAXSliderRole, kAXIncrementorRole,
+          kAXDisclosureTriangleRole, kAXColorWellRole, kAXDateFieldRole, kAXTimeFieldRole,
+          kAXMenuItemRole, kAXMenuBarItemRole, kAXDockItemRole, "AXLink", "AXSwitch",
+        ]
+      ),
+      (.row, [kAXRowRole]), (.cell, [kAXCellRole]),
+      (.paragraph, [paragraphRole, "AXHeading"]),
+      (
+        .part,
+        [
+          kAXStaticTextRole, kAXImageRole, kAXGroupRole, kAXUnknownRole, kAXLayoutItemRole,
+          kAXBusyIndicatorRole, kAXProgressIndicatorRole, kAXValueIndicatorRole,
+          kAXLevelIndicatorRole,
+        ]
+      ),
+    ]
+    return Dictionary(
+      uniqueKeysWithValues: roles.flatMap { kind, names in names.map { ($0, kind) } })
+  }()
+
+  /// 认出来的整段字（paragraph）记成这个种类：网页里的一段是个普通分组（AXGroup），系统没给它单独的种类
+  static let paragraphRole = "AXParagraph"
+
+  /// 种类 → 哪一类；读不出种类的当成一部分，不认识的当成大容器
+  static func kind(of role: String?) -> Kind {
+    role.map { kinds[$0] ?? .container } ?? .part
   }
 
   enum Answer: Equatable {
@@ -78,11 +132,11 @@ enum ElementFinder {
     var toolbars: [(window: AXUIElement, toolbar: (element: AXUIElement, layer: Layer)?)] = []
   }
 
-  /// 一次读五样：种类、种类名、位置、大小、父级（没有的那样给的是包着错误的 AXValue）
+  /// 一次读六样：种类、种类名、位置、大小、父级、是不是藏着（没有的那样给的是包着错误的 AXValue）
   private static let names =
     [
       kAXRoleAttribute, kAXRoleDescriptionAttribute, kAXPositionAttribute, kAXSizeAttribute,
-      kAXParentAttribute,
+      kAXParentAttribute, kAXHiddenAttribute,
     ] as CFArray
 
   /// 问 pid 那个 App：point（AppKit 全局坐标）上最里面的元素，和它一路往上到窗口的每一层。查不到给空的 chain
@@ -104,18 +158,19 @@ enum ElementFinder {
     ) {
       var values: CFArray?
       let status = AXUIElementCopyMultipleAttributeValues(element, names, [], &values)
-      guard status == .success, let list = values as? [AnyObject], list.count == 5 else {
+      guard status == .success, let list = values as? [AnyObject], list.count == 6 else {
         return (nil, nil, nil, status == .success ? .failure : status)
       }
       var layer: Layer?
-      if let origin = value(list[2], .cgPoint, CGPoint.zero),
+      // 藏着的不算（悬浮式滚动条没在滚时就藏着、照样报框：不挡掉的话，停在列表右边那一条上会框出一条看不见的滚动条）
+      if list[5] as? Bool != true, let origin = value(list[2], .cgPoint, CGPoint.zero),
         let size = value(list[3], .cgSize, CGSize.zero)
       {
         layer = Layer(
           frame: CGRect(
             x: origin.x, y: primaryHeight - origin.y - size.height, width: size.width,
             height: size.height),
-          name: list[1] as? String)
+          name: list[1] as? String, role: list[0] as? String)
       }
       let parent =
         CFGetTypeID(list[4]) == AXUIElementGetTypeID() ? (list[4] as! AXUIElement) : nil  // 认过类型
@@ -198,6 +253,31 @@ enum ElementFinder {
         if stop || best == nil { break }
       }
       return (inner, deepest)
+    }
+
+    /// 网页里一个分组的子元素，全是一段字里会有的才给：字、链接、图、行内样式的分组（粗体、代码：子种类以 StyleGroup 结尾，
+    /// 浏览器内核都这么写；普通的分组是另起一块的）。有别的、不到两个、太多、读不完时给空的
+    func parts(of group: AXUIElement, until limit: ContinuousClock.Instant) -> [Layer] {
+      var list: CFArray?
+      guard
+        AXUIElementCopyAttributeValues(
+          group, kAXChildrenAttribute as CFString, 0, visitLimit + 1, &list) == .success,
+        let kids = list as? [AXUIElement], (2...visitLimit).contains(kids.count)
+      else { return [] }
+      var parts: [Layer] = []
+      for kid in kids {
+        guard budget(kid, until: limit), let layer = read(kid).layer else { return [] }
+        switch layer.role {
+        case kAXStaticTextRole, kAXImageRole, "AXLink": break
+        case kAXGroupRole:
+          var style: CFTypeRef?
+          AXUIElementCopyAttributeValue(kid, kAXSubroleAttribute as CFString, &style)
+          guard (style as? String)?.hasSuffix("StyleGroup") == true else { return [] }
+        default: return []
+        }
+        parts.append(layer)
+      }
+      return parts
     }
 
     let app = AXUIElementCreateApplication(pid)
@@ -296,6 +376,23 @@ enum ElementFinder {
     }
     if !redirected { (inner, deepest) = drill(from: hit) }
 
+    // 停在字上：外面那几层分组是不是「一整段」（一段里有链接、粗体、代码时被拆成好几截，各是各的框）——是的话那一层
+    // 换成几截合起来的框。要读分组的子元素，所以只在最里面的就是字时看；读不完（超时、太多）就当不是
+    if !redirected, outer.count == ancestors.count,
+      (inner.first ?? outer.first)?.role == kAXStaticTextRole
+    {
+      let limit = min(clock.now + timeout / 2, deadline)
+      for index in ancestors.indices.dropFirst(inner.isEmpty ? 1 : 0).prefix(3) {
+        guard outer[index].role == kAXGroupRole, budget(ancestors[index], until: limit) else {
+          break
+        }
+        if let whole = paragraph(parts(of: ancestors[index], until: limit)) {
+          outer[index] = Layer(frame: whole, name: outer[index].name, role: paragraphRole)
+          break
+        }
+      }
+    }
+
     let chain = inner + outer
     if complete {
       // 换成工具栏的：指针出了工具栏就得重问（命中测试给的还是底下那个元素）。没换的：指针进了工具栏也得重问；
@@ -388,7 +485,8 @@ enum ElementFinder {
   /// 原始的一串（最里面在前、往上到窗口）→ 指针下能选的几层，从小到大，不含窗口那一层。纯函数，配单测：
   /// 每个框先裁进窗口和它所有包住指针的上层（滚动内容报的框比看得见的大：访达侧栏的列表报 767 高、只露出 412）；
   /// 裁完不包住 point、宽或高不到 minimumSide、长边不到 longSide 的不要；和窗口差不到 mergeSlack 的不要（窗口那层调用方接）；
-  /// 和上一层差不到 mergeSlack 的并成一层（留外面那个）。chain、point、window 同一套坐标
+  /// 和上一层差不到 mergeSlack 的并成一层（框留外面那个的；种类和名字留更具体的那个的：按钮外面套一层分组，它还是按钮）。
+  /// chain、point、window 同一套坐标
   static func layers(_ chain: [Layer], at point: CGPoint, in window: CGRect) -> [Layer] {
     var clip = window
     var visible: [Layer] = []
@@ -397,7 +495,7 @@ enum ElementFinder {
       if shown.isNull { continue }
       // 不包住指针的（报了零宽高、框报错了的）不拿来裁里面的：不然一层报错，下面全被裁没
       if shown.contains(point) { clip = shown }
-      visible.append(Layer(frame: shown, name: layer.name))
+      visible.append(Layer(frame: shown, name: layer.name, role: layer.role))
     }
     var result: [Layer] = []
     for layer in visible.reversed() {
@@ -406,12 +504,57 @@ enum ElementFinder {
         max(frame.width, frame.height) >= longSide, !close(frame, window)
       else { continue }
       if let last = result.last, close(frame, last.frame) {
-        result[result.count - 1] = layer
+        let kept = kind(of: last.role).rawValue
+        let inner = kept < Kind.part.rawValue && kept < kind(of: layer.role).rawValue
+        result[result.count - 1] = Layer(
+          frame: frame, name: inner ? last.name : layer.name, role: inner ? last.role : layer.role)
       } else if result.last.map({ frame.contains($0.frame) }) ?? true {
         result.append(layer)
       }
     }
     return result
+  }
+
+  /// 悬停先停在哪一层（layers 过滤完的几层，从小到大；window 是那扇窗口）：从最小的往外找它属于哪个控件、哪一行，
+  /// 找到就停那层；没有就停里面最近的格子、整段字；都没有停最小那层。到大容器（滚动区、列表、网页）为止，占了窗口一半以上的
+  /// 不算（拿表格排版的网页，一「行」就是大半页）。纯函数，配单测
+  static func home(of layers: [Layer], in window: CGRect) -> Int {
+    var block: Int?
+    for (index, layer) in layers.enumerated() {
+      guard layer.frame.width * layer.frame.height * 2 < window.width * window.height else { break }
+      switch kind(of: layer.role) {
+      case .control, .row: return index
+      case .cell, .paragraph: block = block ?? index
+      case .part: continue
+      case .container: return block ?? 0
+      }
+    }
+    return block ?? 0
+  }
+
+  /// 几截字、链接、行内样式（parts，见 query）连起来是不是一整段：是的话给它们合起来的框。至少两截、至少一截是直接的字；
+  /// 一截接一截——上下空不到一行的四分之三（空得多的是分开的两段），左右空不到两行高（一头一尾的「名称 …… 数值」不是一段）。
+  /// 纯函数，配单测
+  static func paragraph(_ parts: [Layer]) -> CGRect? {
+    let frames = parts.map(\.frame).filter { $0.width > 0 && $0.height > 0 }
+    // 一行多高：最矮的那一截（折了行的一截报的是几行合起来的框，都折了行时按 24 点）
+    guard frames.count >= 2, parts.contains(where: { $0.role == kAXStaticTextRole }),
+      let line = frames.map({ min($0.height, 24) }).min(),
+      widestGap(frames.map { ($0.minY, $0.maxY) }) <= line * 0.75,
+      widestGap(frames.map { ($0.minX, $0.maxX) }) <= line * 2
+    else { return nil }
+    return frames.dropFirst().reduce(frames[0]) { $0.union($1) }
+  }
+
+  /// 一条线上的几段，中间空着的最宽多少
+  private static func widestGap(_ spans: [(CGFloat, CGFloat)]) -> CGFloat {
+    var reach: CGFloat?
+    var gap: CGFloat = 0
+    for (low, high) in spans.sorted(by: { $0.0 < $1.0 }) {
+      gap = max(gap, low - (reach ?? low))
+      reach = max(reach ?? high, high)
+    }
+    return gap
   }
 
   /// 四条边都差不到 mergeSlack

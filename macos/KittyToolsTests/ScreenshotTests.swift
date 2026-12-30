@@ -198,6 +198,82 @@ struct ScreenshotTests {
       ElementFinder.layers(chain, at: point, in: window).map(\.name) == ["开关", "文本框", "单元格"])
   }
 
+  // 第五轮（2026-12-30）：悬停先停在整颗按钮、整行、整段字上
+  @Test func elementHomePicksTheWholeThing() {
+    typealias Layer = ElementFinder.Layer
+    let window = CGRect(x: 0, y: 0, width: 800, height: 600)
+    /// 从小到大、每层比里面那层大一圈的几层
+    func home(_ roles: String?..., step: CGFloat = 20) -> Int {
+      let layers = roles.enumerated().map { index, role in
+        Layer(
+          frame: CGRect(x: 0, y: 0, width: 40 + CGFloat(index) * step, height: 20), role: role)
+      }
+      return ElementFinder.home(of: layers, in: window)
+    }
+    // 按钮里的字 → 按钮；侧栏的字 → 格 → 行；行里的按钮就停在按钮
+    #expect(home("AXStaticText", "AXButton", "AXRow") == 1)
+    #expect(home("AXStaticText", "AXCell", "AXRow", "AXOutline") == 2)
+    #expect(home("AXImage", "AXGroup", "AXLink") == 2)
+    #expect(home("AXButton", "AXRow") == 0)
+    // 段落里的字 → 整段；段落在一行里 → 那一行；没有行的格子 → 格子
+    #expect(home("AXStaticText", ElementFinder.paragraphRole, "AXGroup") == 1)
+    #expect(home("AXStaticText", "AXHeading", "AXCell", "AXRow") == 3)
+    #expect(home("AXStaticText", "AXCell", "AXGroup") == 1)
+    // 大容器里的东西不属于容器外面的那一行；什么都不是的停最小那层
+    #expect(home("AXStaticText", "AXScrollArea", "AXRow") == 0)
+    #expect(home("AXStaticText", "AXTextArea", "AXCell") == 0)
+    #expect(home("AXGroup", nil, "AXWebArea") == 0)
+    #expect(home() == 0)
+    // 占了窗口一半以上的一「行」（拿表格排版的网页）不算
+    let page = [
+      Layer(frame: CGRect(x: 0, y: 0, width: 200, height: 20), role: "AXStaticText"),
+      Layer(frame: CGRect(x: 0, y: 0, width: 780, height: 400), role: "AXRow"),
+    ]
+    #expect(ElementFinder.home(of: page, in: window) == 0)
+  }
+
+  // 几层一样大并成一层：框留外面的，种类和名字留更具体的；字和滚动区一样大时当滚动区（不能漏出去找外面的行）
+  @Test func elementLayersKeepTheSpecificRole() {
+    typealias Layer = ElementFinder.Layer
+    let window = CGRect(x: 0, y: 0, width: 800, height: 600)
+    let inner = CGRect(x: 100, y: 100, width: 80, height: 30)
+    func merged(_ first: String, _ second: String) -> Layer? {
+      let layers = ElementFinder.layers(
+        [
+          Layer(frame: inner, name: "里", role: first),
+          Layer(frame: inner.insetBy(dx: -2, dy: -2), name: "外", role: second),
+        ], at: CGPoint(x: 120, y: 110), in: window)
+      return layers.count == 1 ? layers[0] : nil
+    }
+    let frame = inner.insetBy(dx: -2, dy: -2)
+    #expect(merged("AXButton", "AXGroup") == Layer(frame: frame, name: "里", role: "AXButton"))
+    #expect(merged("AXCell", "AXRow") == Layer(frame: frame, name: "外", role: "AXRow"))
+    #expect(
+      merged("AXGroup", "AXScrollArea") == Layer(frame: frame, name: "外", role: "AXScrollArea"))
+  }
+
+  // 一段字被链接、粗体拆成几截：合起来的框才是一段；上下、左右空得多的不是一段（数是真的网页上量的）
+  @Test func elementParagraphJoinsItsRuns() {
+    typealias Layer = ElementFinder.Layer
+    func text(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> Layer {
+      Layer(frame: CGRect(x: x, y: y, width: width, height: height), role: "AXStaticText")
+    }
+    let bold = Layer(frame: CGRect(x: 541, y: 200, width: 93, height: 17), role: "AXGroup")
+    #expect(
+      ElementFinder.paragraph([bold, text(541, 179, 667, 38)])
+        == CGRect(x: 541, y: 179, width: 667, height: 38))
+    // 行距大的正文：两截上下差 10 点
+    #expect(
+      ElementFinder.paragraph([text(0, 28, 300, 18), text(0, 0, 200, 18)])
+        == CGRect(x: 0, y: 0, width: 300, height: 46))
+    #expect(ElementFinder.paragraph([text(0, 60, 300, 18), text(0, 0, 200, 18)]) == nil)
+    #expect(ElementFinder.paragraph([text(0, 0, 60, 18), text(500, 0, 60, 18)]) == nil)
+    // 只有一截、没有直接的字（一排图标、几个链接）：不是一段
+    #expect(ElementFinder.paragraph([text(0, 0, 60, 18)]) == nil)
+    #expect(ElementFinder.paragraph([bold, bold]) == nil)
+    #expect(ElementFinder.paragraph([]) == nil)
+  }
+
   // 第三轮：缓存什么时候还能用——指针还在钻到的那块里、没进它的子元素、没进工具栏（children）
   @Test func elementCacheEntryHolds() {
     let hit = AXUIElementCreateApplication(getpid())
@@ -231,7 +307,7 @@ struct ScreenshotTests {
     #expect(!ElementFinder.underneath(CGRect(x: 0, y: 546, width: 802, height: 56), toolbar))
   }
 
-  // 第三轮 B1：叫醒浏览器内核后，指针停着不动时到 0.4 s、1.2 s 各再问一次；都过了就不再排
+  // 第三轮 B1：叫醒浏览器内核后，指针停着不动时到 0.4 s、1.2 s、2.5 s、5 s 各再问一次；都过了就不再排
   @Test func elementRecheckAfterWaking() {
     let woken = ContinuousClock.now
     #expect(
@@ -240,8 +316,10 @@ struct ScreenshotTests {
     #expect(
       ElementFinder.recheckDelay(wokenAt: woken, now: woken + .milliseconds(400))
         == .milliseconds(800))
-    #expect(ElementFinder.recheckDelay(wokenAt: woken, now: woken + .milliseconds(1200)) == nil)
-    #expect(ElementFinder.recheckDelay(wokenAt: woken, now: woken + .seconds(2)) == nil)
+    #expect(
+      ElementFinder.recheckDelay(wokenAt: woken, now: woken + .milliseconds(1200))
+        == .milliseconds(1300))
+    #expect(ElementFinder.recheckDelay(wokenAt: woken, now: woken + .seconds(5)) == nil)
   }
 
   @Test func elementLayerPositionAndScrollSteps() {

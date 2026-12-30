@@ -153,7 +153,9 @@ struct SelectionInteractionTests {
     }
 
     /// 认元素：假的 App（pid 4242）在这扇窗口里，问哪一点都答 chain（视图坐标，换成全局坐标再给），记下问了几次
-    func fakeElements(_ chain: [CGRect], names: [String]? = nil) -> () -> Int {
+    func fakeElements(_ chain: [CGRect], names: [String]? = nil, roles: [String]? = nil)
+      -> () -> Int
+    {
       session.findsElements = true
       let origin = window.frame.origin
       var asked = 0
@@ -162,7 +164,8 @@ struct SelectionInteractionTests {
         return .chain(
           chain.enumerated().map { index, frame in
             ElementFinder.Layer(
-              frame: frame.offsetBy(dx: origin.x, dy: origin.y), name: names?[index] ?? "组")
+              frame: frame.offsetBy(dx: origin.x, dy: origin.y), name: names?[index] ?? "组",
+              role: roles?[index])
           })
       }
       return { asked }
@@ -661,6 +664,35 @@ struct SelectionInteractionTests {
     h.begin(CGPoint(x: 429, y: 200), to: CGPoint(x: 431, y: 200))
     h.release(CGPoint(x: 431, y: 200))
     #expect(h.view.selection == list)
+  }
+
+  // 停在一行里的字上先框整行；滚轮往下换成那行字，指针还在字里就停着，出了字回到整行；单击截下停着的那层
+  @Test func hoverStartsAtTheWholeRow() {
+    let window = CGRect(x: 100, y: 100, width: 600, height: 500)
+    let text = CGRect(x: 130, y: 305, width: 120, height: 20)
+    let row = CGRect(x: 120, y: 300, width: 300, height: 30)
+    let list = CGRect(x: 110, y: 110, width: 320, height: 440)
+    let h = Harness(windows: [window], owners: [[4242]], findsElements: true)
+    _ = h.fakeElements(
+      [text, row, list, window], names: ["文本", "行", "列表", "窗口"],
+      roles: ["AXStaticText", "AXRow", "AXTable", "AXWindow"])
+    h.move(CGPoint(x: 200, y: 312))
+    #expect(h.view.accessibilityLabel() == "待选，行 300 × 30 像素")
+    h.scroll(up: false)
+    #expect(h.view.accessibilityLabel() == "待选，文本 120 × 20 像素")
+    h.move(CGPoint(x: 220, y: 312))
+    #expect(h.view.accessibilityLabel() == "待选，文本 120 × 20 像素")
+    // 出了那行字：回到整行（假的 App 问哪都答同一串，字不包住这一点就滤掉了）
+    h.move(CGPoint(x: 400, y: 312))
+    #expect(h.view.accessibilityLabel() == "待选，行 300 × 30 像素")
+    // 从整行往上是列表，往下回到整行
+    h.move(CGPoint(x: 200, y: 312))
+    h.scroll(up: true)
+    #expect(h.view.accessibilityLabel() == "待选，列表 320 × 440 像素")
+    h.scroll(up: false)
+    #expect(h.view.accessibilityLabel() == "待选，行 300 × 30 像素")
+    h.click(CGPoint(x: 200, y: 312))
+    #expect(h.view.selection == row)
   }
 
   // 菜单栏那条依次问前台 App 和控制中心：前台 App 在右边只答得出整条菜单栏，就问下一个（时钟高 22 也算一层）
