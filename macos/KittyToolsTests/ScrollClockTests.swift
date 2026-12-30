@@ -44,14 +44,34 @@ struct ScrollClockTests {
   @Test(arguments: [60, 75, 120, 144, 240])
   func pulseTiming(rate: Int) {
     let clock = ScrollClock(interval: 1 / Double(rate), displayID: 1)
-    let early = clock.pulse(elapsed: clock.interval * 0.25)
+    let expectedOffset = clock.interval * ScrollClock.deliveryPhase
+    #expect(expectedOffset == clock.deliveryOffset)
+
+    let early = clock.pulse(elapsed: clock.interval * 0.1)
     #expect(!early.emit)
-    #expect(early.fallbackDelay > clock.interval)
+    #expect(0 == early.delay)
+    #expect(early.fallbackDelay > clock.interval + expectedOffset)
     #expect(early.fallbackDelay < clock.timeout)
-    let next = clock.pulse(elapsed: clock.interval * 1.25)
-    #expect(next.emit)
-    #expect(clock.timeout == next.fallbackDelay)
+
+    // 加上投递偏移后已超过半帧，安排偏移投递
+    let shifted = clock.pulse(elapsed: clock.interval * 0.25)
+    #expect(shifted.emit)
+    #expect(expectedOffset == shifted.delay)
+    #expect(clock.timeout == shifted.fallbackDelay)
+
+    // 稳态（上帧偏移出帧后，距下一显示回调约 0.7 个周期）
+    let steady = clock.pulse(elapsed: clock.interval * (1 - ScrollClock.deliveryPhase))
+    #expect(steady.emit)
+    #expect(expectedOffset == steady.delay)
+    #expect(clock.timeout == steady.fallbackDelay)
     #expect(clock.timeout > clock.interval * 2)
     #expect(clock.timeout <= ScrollSmoothing.Motion.maxStep)
+
+    // 定时回退时钟不叠加偏移
+    let timerOnly = ScrollClock(interval: 1 / Double(rate), displayID: nil)
+    #expect(0 == timerOnly.deliveryOffset)
+    let timerEarly = timerOnly.pulse(elapsed: timerOnly.interval * 0.25)
+    #expect(!timerEarly.emit)
+    #expect(0 == timerEarly.delay)
   }
 }

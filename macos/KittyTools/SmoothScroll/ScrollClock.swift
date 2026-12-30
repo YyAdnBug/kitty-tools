@@ -23,11 +23,22 @@ nonisolated struct ScrollClock: Equatable, Sendable {
     return Self(interval: 1 / Double(rate), displayID: id)
   }
 
+  /// 相对显示回调的投递相位比例：错开 WindowServer 每帧冲刷边界，减少微小抖动导致的空帧与双事件帧。
+  static let deliveryPhase = 0.3
+
+  /// 跟随显示同步时，回调后延迟这一段再投递；定时回退路径不额外延迟。
+  var deliveryOffset: TimeInterval { displayID == nil ? 0 : interval * Self.deliveryPhase }
+
   /// 同步信号紧跟首帧或定时器时不重复出帧，但也要推迟定时器。
   /// 否则同频定时器可能每次都抢先一步，让显示回调始终无法接管。
-  func pulse(elapsed: TimeInterval) -> (emit: Bool, fallbackDelay: TimeInterval) {
-    guard elapsed >= interval * 0.5 else { return (false, interval * 1.25) }
-    return (true, timeout)
+  func pulse(elapsed: TimeInterval) -> (
+    emit: Bool, delay: TimeInterval, fallbackDelay: TimeInterval
+  ) {
+    let delay = deliveryOffset
+    guard elapsed + delay >= interval * 0.5 else {
+      return (false, 0, interval * 1.25 + delay)
+    }
+    return (true, delay, timeout)
   }
 
   /// 信号中断后由原来的定时器接管。保留足够时间给可变刷新率屏幕。

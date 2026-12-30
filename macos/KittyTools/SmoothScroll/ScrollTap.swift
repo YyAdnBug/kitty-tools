@@ -125,6 +125,7 @@ nonisolated final class ScrollTap: NSObject {
   /// 吞滚轮的那个、只听鼠标按下的那个（建得起来的话）
   private var ports: [CFMachPort] = []
   private var timer: Timer?
+  private var deliveryTimer: Timer?
   private var clock: ScrollClock?
   private var pulse: ScrollPulse?
   private var mode = ScrollSmoothing.Mode.classic
@@ -504,6 +505,8 @@ nonisolated final class ScrollTap: NSObject {
   private func stopClock() {
     pulse?.stop()
     pulse = nil
+    deliveryTimer?.invalidate()
+    deliveryTimer = nil
     timer?.invalidate()
     timer = nil
     clock = nil
@@ -514,9 +517,30 @@ nonisolated final class ScrollTap: NSObject {
 
   fileprivate func refreshFrame() {
     guard let clock, let timer, pulse != nil else { return }
+    if deliveryTimer != nil {
+      // 上一拍安排的偏移投递尚未发出，避免重复显示信号叠发。
+      timer.fireDate = Date(timeIntervalSinceNow: clock.timeout)
+      return
+    }
     let next = clock.pulse(elapsed: ProcessInfo.processInfo.systemUptime - lastTick)
     timer.fireDate = Date(timeIntervalSinceNow: next.fallbackDelay)
-    if next.emit { tick(fromDisplay: true) }
+    guard next.emit else { return }
+    if next.delay > 0 {
+      let scheduled = Timer(
+        timeInterval: next.delay, target: self, selector: #selector(deliveryFired),
+        userInfo: nil, repeats: false)
+      scheduled.tolerance = 0
+      RunLoop.current.add(scheduled, forMode: .common)
+      deliveryTimer = scheduled
+    } else {
+      tick(fromDisplay: true)
+    }
+  }
+
+  @objc private func deliveryFired() {
+    deliveryTimer = nil
+    guard clock != nil, pulse != nil else { return }
+    tick(fromDisplay: true)
   }
 
   /// 停掉正在滑的那一段
