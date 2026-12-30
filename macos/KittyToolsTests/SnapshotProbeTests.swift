@@ -5371,23 +5371,31 @@ struct SnapshotProbeTests {
       }
     }
     model.alternate = .none
-    // 路径模式（2026-11-18）：临时目录里一个隐藏文件夹 .local（同反馈里的例子），列出里面的、按开头筛、⌘K
+    // 路径模式（2026-11-18）：临时目录里一个隐藏文件夹 .local（同反馈里的例子），列出里面的（三组：它自己、里面的、
+    // 隐藏的）、按开头筛、⌘K
     let shotRoot = FileManager.default.temporaryDirectory.appending(path: "kitty-shot-\(UUID())")
       .resolvingSymlinksInPath()
     defer { try? FileManager.default.removeItem(at: shotRoot) }
     let local = shotRoot.appending(path: ".local")
-    for folder in ["bin", "lib", "share", "state"] {
+    for folder in ["bin", "share", ".cache"] {
       try FileManager.default.createDirectory(
         at: local.appending(path: folder), withIntermediateDirectories: true)
     }
-    for file in ["README.md", "env.sh"] { try Data().write(to: local.appending(path: file)) }
+    for file in ["README.md", ".env"] { try Data().write(to: local.appending(path: file)) }
     for dark in [false, true] {
       for (name, query) in [
         ("launcher-path", local.path), ("launcher-path-filter", local.path + "/s"),
+        ("launcher-path-selected", local.path),
+        ("launcher-path-visible", local.path),
         ("launcher-path-actions", local.path + "/"),
       ] {
+        // 眼睛关着的那张：隐藏的不列；不读宿主 App 的偏好
+        let shows = name != "launcher-path-visible"
+        model.showsPathHidden = (get: { shows }, set: { _ in })
+        model.query = ""
         model.query = query
         await model.pathLookup()
+        if name == "launcher-path-selected" { model.selection = 2 }
         model.showsActions = name == "launcher-path-actions"
         try snapshot(
           LauncherPanelView(model: model),

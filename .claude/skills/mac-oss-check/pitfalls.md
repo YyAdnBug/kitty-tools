@@ -328,6 +328,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 「WeChat」对上别的同名前缀 App（hammerspoon #3447）→ 同上
 - 呼出时切英文输入（SuperCmd #662）→ 已有，设置 › 启动器「呼出时切到英文输入法」，`Shell/CommandTextField.swift`
 - 时区换算（SuperCmd #632）→ `TimeQuery.swift`；推出全部磁盘（#624）→ `ejectall`；最近的文件（#299）→ 单打「open」
+- 列主文件夹时隐藏的一百多项把桌面、下载淹掉（ueli #1214）→ 面包屑行尾的眼睛 / ⇧⌘. 一下收起，记住，`LauncherModel.togglePathHidden`
 - 收藏里的文件看一眼会不会弹授权框 → 不会：只看在不在（stat）不触发，归档 PLAN-batches-2026-10:48 实测过
 
 **删 App**

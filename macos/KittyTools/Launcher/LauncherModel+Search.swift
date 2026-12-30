@@ -11,7 +11,7 @@ extension LauncherModel {
   }
 
   /// 列表里的分组标题：空查询「收藏」「常用」，文件搜索只输了关键词时「最近打开和下载的文件」，
-  /// 系统命令只输了关键词时「正在运行的 App」/「可推出的磁盘」
+  /// 系统命令只输了关键词时「正在运行的 App」/「可推出的磁盘」，路径模式列文件夹时见 showPath
   var groups: [Group] {
     if isShowingRecent {
       var groups: [Group] = []
@@ -30,7 +30,7 @@ extension LauncherModel {
     if let commandRequest, commandRequest.terms.isEmpty {
       return [Group(row: 0, title: commandRequest.verb.groupTitle)]
     }
-    guard fileRequest?.terms.isEmpty == true else { return [] }
+    guard fileRequest?.terms.isEmpty == true else { return pathGroups }
     // 还没问过授权时那一行排在最前（产品体检 B2）：分组标题接在它下面，只剩它一行时不要标题
     let row = results.first?.target == FileSearch.accessTarget ? 1 : 0
     return row < max(results.count, 1)
@@ -255,6 +255,9 @@ extension LauncherModel {
     pathPending = false
     pathWait?.cancel()
     pathWait = nil
+    // 换目录时先留着（要的目录没读到之前，看得见的还是上一次的行）
+    let request = PathBrowser.request(for: query)
+    if request == nil { pathGroups = [] }
     armed = nil
     listTask?.cancel()
     listTask = nil
@@ -301,9 +304,9 @@ extension LauncherModel {
       return
     }
     // 以 / 或 ~/ 开头：路径模式，只出路径的行（2026-11-18，PathBrowser）
-    pathRequest = PathBrowser.request(for: query)
-    if let pathRequest {
-      showPath(pathRequest)
+    if let request {
+      pathRequest = request
+      showPath(request)
       return
     }
     emptyText = String(localized: "没有匹配的结果")
@@ -700,25 +703,33 @@ extension LauncherModel {
     pathWait?.cancel()
     pathWait = nil
     pathPending = false
-    // 不在了的文件夹不出「这个文件夹」那一行
-    var rows: [LauncherItem] =
-      filter.isEmpty && listing.problem != .missing ? [pathFolderRow(directory, typed: typed)] : []
+    var rows: [LauncherItem] = []
+    pathGroups = []
     if let problem = listing.problem {
+      // 不在了的文件夹不出面包屑那一行
+      if filter.isEmpty, problem != .missing { rows.append(pathFolderRow(directory, typed: typed)) }
       rows += pathProblemRows(problem, directory: directory)
       emptyText =
         problem == .missing
         ? String(localized: "找不到「\((typed as NSString).abbreviatingWithTildeInPath)」")
         : String(localized: "没有匹配的结果")
     } else {
-      let picked = PathBrowser.pick(listing.entries, filter: filter, in: directory)
+      let shows = showsPathHidden.get()
+      let picked = PathBrowser.pick(
+        listing.entries, filter: filter, in: directory, showsHidden: shows)
+      if filter.isEmpty {
+        let hasHidden = PathBrowser.hasHidden(listing.entries)
+        rows.append(pathFolderRow(directory, typed: typed, showsHidden: hasHidden ? shows : nil))
+        // 面包屑和里面的东西之间一条线
+        if !picked.entries.isEmpty { pathGroups = [Group(row: 1, title: nil)] }
+      }
       rows += picked.entries.map { pathRow($0, in: directory, typed: typed) }
       let more = picked.total - picked.entries.count
       if more > 0 {
         rows.append(
           LauncherItem(
             kind: .prompt, target: Self.pathOpenPrefix + directory,
-            title: String(localized: "还有 \(more) 项"),
-            subtitle: String(localized: "接着输入名字筛选；↩ 在访达中打开")))
+            title: String(localized: "还有 \(more) 项"), subtitle: ""))
       }
       emptyText = String(localized: "没有名字里有「\(filter)」的项")
     }
@@ -752,6 +763,7 @@ extension LauncherModel {
     pathWait = Task {
       try? await Task.sleep(for: .milliseconds(150))
       guard !Task.isCancelled, pathRequest != nil else { return }
+      pathGroups = []
       results = []
       emptyText = String(localized: "正在读取…")
     }
@@ -763,28 +775,35 @@ extension LauncherModel {
   }
 
   /// 第一行：输入的这个文件夹本身（↩ 打开它，和以前输完路径直接 ↩ 一样）
-  private func pathFolderRow(_ directory: String, typed: String) -> LauncherItem {
-    let root = directory == "/"
-    let location =
-      root ? "" : FileSearch.location(of: (directory as NSString).deletingLastPathComponent)
-    return LauncherItem(
+  private func pathFolderRow(_ directory: String, typed: String, showsHidden: Bool? = nil)
+    -> LauncherItem
+  {
+    LauncherItem(
       kind: .path, target: directory,
-      title: root
+      title: directory == "/"
         ? FileManager.default.displayName(atPath: "/") : (directory as NSString).lastPathComponent,
-      subtitle: location.isEmpty
-        ? String(localized: "这个文件夹") : String(localized: "\(location) · 这个文件夹"),
-      completion: typed, contentType: .folder)
+      subtitle: "", completion: typed, contentType: .folder,
+      pathRole: .current(showsHidden: showsHidden))
   }
 
-  /// 目录里的一项：类型按扩展名（不读文件），Tab 补成「输入的目录 + 名字」（文件夹再加 /）
+  /// 面包屑行尾的眼睛、⇧⌘.：隐藏的项列不列（记住）
+  func togglePathHidden() {
+    showsPathHidden.set(!showsPathHidden.get())
+    let keep = selectedItem?.id
+    search()
+    if let keep { _ = reselect(keep) }
+  }
+
+  /// 目录里的一项：类型按扩展名（不读文件），Tab 补成「输入的目录 + 名字」（文件夹再加 /）。不写所在位置：搜索框里就是
   private func pathRow(_ entry: PathBrowser.Entry, in directory: String, typed: String)
     -> LauncherItem
   {
     LauncherItem(
       kind: .path, target: PathBrowser.child(entry.name, of: directory), title: entry.name,
-      subtitle: FileSearch.location(of: directory), names: [entry.key],
+      subtitle: "", names: [entry.key],
       completion: typed + entry.name + (entry.isFolder ? "/" : ""),
-      contentType: PathBrowser.contentType(of: entry))
+      contentType: PathBrowser.contentType(of: entry),
+      pathRole: .entry(hidden: entry.isHidden))
   }
 
   /// 没读的原因那一行
@@ -792,7 +811,6 @@ extension LauncherModel {
   {
     // 不读磁盘取名字（受保护的位置读一下属性也会弹框）
     let name = directory == "/" ? "/" : (directory as NSString).lastPathComponent
-    let finder = String(localized: "↩ 在访达中打开")
     switch problem {
     case .needsFolderAccess(let folder):
       return [
@@ -812,7 +830,7 @@ extension LauncherModel {
       return [
         LauncherItem(
           kind: .prompt, target: Self.pathOpenPrefix + directory,
-          title: String(localized: "「\(name)」是别的 App 的数据，这里不列"), subtitle: finder)
+          title: String(localized: "「\(name)」是别的 App 的数据，这里不列"), subtitle: "")
       ]
     case .denied:
       // 桌面、文稿这类问过授权被拒的：去系统设置改；别的（系统保护的）在访达里看
@@ -829,7 +847,7 @@ extension LauncherModel {
       return [
         LauncherItem(
           kind: .prompt, target: Self.pathOpenPrefix + directory,
-          title: String(localized: "没有权限查看「\(name)」里的东西"), subtitle: finder)
+          title: String(localized: "没有权限查看「\(name)」里的东西"), subtitle: "")
       ]
     case .missing: return []
     }
