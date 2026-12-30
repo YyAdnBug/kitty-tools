@@ -278,13 +278,15 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private FrameworkElement SidebarSplitter()
     {
-        var splitter = new ResizeStrip
+        var splitter = new CursorHost
         {
             Width = 4,
             Margin = new Thickness(0, ToolbarHeight, -2, 0),
             HorizontalAlignment = HorizontalAlignment.Right,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
+        splitter.SetCursor(InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast));
+        _releases.Add(() => CursorHost.ClearAll(splitter));
         AutomationProperties.SetAccessibilityView(splitter, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         var start = 0.0;
         var startWidth = SidebarWidth;
@@ -332,12 +334,6 @@ internal sealed partial class SettingsWindow
         splitter.PointerCaptureLost += (_, _) => Release();
         Grid.SetColumn(splitter, 0);
         return splitter;
-    }
-
-    /// <summary>侧栏拖条：指上去是左右箭头（ProtectedCursor 只有子类设得了）。</summary>
-    private sealed partial class ResizeStrip : Grid
-    {
-        public ResizeStrip() => ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
     }
 
     private Border _dragStrip = null!;

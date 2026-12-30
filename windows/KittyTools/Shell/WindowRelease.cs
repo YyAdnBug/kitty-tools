@@ -11,12 +11,13 @@ namespace KittyTools;
 
 internal static class WindowRelease
 {
-    /// <summary>窗口关掉时跑一次，然后自己摘掉。</summary>
+    /// <summary>窗口关掉时跑一次，然后自己摘掉。收尾之前先把里面设过的光标清掉（CursorHost.ClearAll，issue #127）。</summary>
     public static void OnClosed(Window window, Action release)
     {
         void Closed(object sender, WindowEventArgs args)
         {
             window.Closed -= Closed;
+            CursorHost.ClearAll(window.Content);
             release();
         }
 

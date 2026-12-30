@@ -3234,6 +3234,30 @@ internal sealed partial class CursorHost : Grid
 {
     public void SetCursor(InputCursor cursor) => ProtectedCursor = cursor;
 
+    /// <summary>
+    /// 窗口关掉、内容拆掉之前，把里面设过的光标都清掉（issue #127）。不管给哪个元素设光标，WinUI 都会去读「鼠标最后停在的
+    /// 那个元素」往上一路的光标，那个元素可能还在已经关掉的窗口里；它的光标对象被回收以后读到空指针，整个程序就崩
+    /// （CUIElement::GetProtectedCursor+0xa2）。没能复现，是照崩溃转储和 WinUI 源码推的；关窗时已经不在树里的元素清不到。
+    /// </summary>
+    public static void ClearAll(DependencyObject? node)
+    {
+        if (node is null)
+        {
+            return;
+        }
+
+        if (node is CursorHost host)
+        {
+            host.ProtectedCursor = null;
+        }
+
+        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(node);
+        for (var index = 0; index < count; index++)
+        {
+            ClearAll(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(node, index));
+        }
+    }
+
     /// <summary>起了名字的（钉图）进读屏树：Grid 自己没有这一份，名字、状态设了也念不到。</summary>
     protected override Microsoft.UI.Xaml.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
         => AutomationProperties.GetName(this) is { Length: > 0 }
