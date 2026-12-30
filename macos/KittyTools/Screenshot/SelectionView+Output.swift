@@ -5,14 +5,14 @@ import AppKit
 extension SelectionView {
   // MARK: 输出
 
-  /// picking：识字是不是按设置走（在图上选字）；false 是认不出可选的字之后退回识字并拷贝。
-  /// inPlace：翻译照设置就地翻；false 是这一次改走翻译浮窗（translateInPanelOnce）
+  /// picking：识字是不是在图上选字；false 是这一次整段拷走（▾ 里选的、认不出可选的字之后退回来的）。
+  /// inPlace：翻译就地翻；false 是这一次改走翻译浮窗（translateInPanelOnce）
   func output(
     _ action: RegionSelector.Action, picking: Bool = true, inPlace: Bool = true,
     pasteInto: String? = nil, proofreads: Bool = false
   ) {
-    // 截图翻译选了「盖回原图」（设置 › 翻译，或翻译旁的 ▾；点的这一刻才看，有 translateHandler）时留在截图页里翻：
-    // 选区上扫光、翻完把译文贴回选区，不像其它出图键那样收起遮罩；「在浮窗里看」时照旧交出去、走翻译浮窗
+    // 翻译留在截图页里（有 translateHandler）：选区上扫光、翻完把译文贴回选区，不像其它出图键那样收起遮罩；
+    // 点了「在浮窗里看」的那一次、特意选过一直在浮窗里看的人，才交出去走翻译浮窗
     // 一键打码还在识字：等它落下再出图，不然号码跟着图出去了
     if redacting {
       NSSound.beep()
@@ -74,7 +74,7 @@ extension SelectionView {
 
   /// 就地翻译（工具栏「翻译」）：不收起遮罩——选区上扫光，翻完把译文图贴回冻结帧的选区位置，
   /// 已经画的标注留着（它们一直浮在图上面），人还留在截图页，可以接着标注 / 复制 / 保存
-  /// 工具栏「翻译」就地翻：截图翻译选的是「盖回原图」，且这次框选能就地翻
+  /// 工具栏「翻译」就地翻（默认；存过「在浮窗里看」的不），且这次框选能就地翻
   var translatesInPlace: Bool {
     translateHandler != nil && styleDefaults.bool(forKey: Prefs.translateScreenshotOverlay)
   }
@@ -205,7 +205,7 @@ extension SelectionView {
     needsDisplay = true
   }
 
-  /// 这一次改走翻译浮窗、不改设置（2026-12-16 拍板 1）：译文卡片上的「在浮窗里看」（放不下、选区太小时用），
+  /// 这一次改走翻译浮窗（2026-12-16 拍板 1）：译文卡片、翻译 ▾ 里的「在浮窗里看」（放不下、要对比几家时用），
   /// 和就地翻时只认出一个词 / 词组（浮窗里有词典释义）。图换回没贴译文的那张再交出去，标注照旧叠上
   func translateInPanelOnce() {
     closeTranslationCard()

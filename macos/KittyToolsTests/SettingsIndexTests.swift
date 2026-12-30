@@ -114,19 +114,22 @@ struct SettingsIndexTests {
     #expect(hits("识别二维码").first == .finderItems)
     #expect(hits("扫码").contains(.finderItems))
     // 2026-12-16 用户：截图里「识字」能切成在图上直接选字（用户说的是「提取文字」「选择想拷贝的文字」）
-    #expect(hits("提取文字").first == .screenshotPicksText)
-    #expect(hits("图上选字").first == .screenshotPicksText)
-    #expect(hits("截图工具栏 翻译").contains(.translateOverlay))
-    // #74：没有一个词和标题一样
-    #expect(hits("原图").first == .translateOverlay)
-    #expect(hits("覆盖").contains(.translateOverlay))
-    #expect(hits("盖回原图").contains(.translateOverlay))
+    // 2026-12-30 起默认就在图上选字、没有开关，落到截图时按哪个键识字
+    #expect(hits("提取文字").first == .hotkeysShotOutput)
+    #expect(hits("图上选字").first == .hotkeysShotOutput)
+    // 便签边缘原来的两个开关合成一行
+    #expect(hits("一直展开").first == .notesDeckRest)
+    #expect(hits("不显示药丸").first == .notesDeckRest)
+    // #74：译文盖回原图现在一律这样、没有开关了（2026-12-30），落到截图时按哪个键翻译
+    #expect(hits("截图工具栏 翻译").contains(.hotkeysShotOutput))
+    #expect(hits("原图").first == .hotkeysShotOutput)
+    #expect(hits("覆盖").contains(.hotkeysShotOutput))
+    #expect(hits("盖回原图").contains(.hotkeysShotOutput))
     // 空格隔开的几个词各自对上；拼音、拼音首字母
-    #expect(hits("截图 翻译").contains(.translateOverlay))
-    #expect(hits("翻译 原图").contains(.translateOverlay))
-    #expect(hits("jietufanyi").contains(.translateOverlay))
+    #expect(hits("截图 翻译").contains(.translateCopyRecognized))
+    #expect(hits("jietufanyi").contains(.translateCopyRecognized))
     #expect(hits("caidanlan").contains(.generalMenuBarIcon))
-    #expect(hits("jtfy").contains(.translateOverlay))
+    #expect(hits("jtfy").contains(.translateCopyRecognized))
     // 不打空格、字按顺序出现（「菜单图标」不是哪个标题、搜索词的一段，只有按顺序那一档对得上）
     #expect(hits("菜单图标").contains(.generalMenuBarIcon))
     #expect(SettingsItem.generalMenuBarIcon.rank("菜单图标") == 4)
@@ -178,8 +181,7 @@ struct SettingsIndexTests {
     #expect(hits("启动台键").contains(.launchpadF4))
     #expect(hits("解散文件夹").first == .launchpadKeys)
     // 放宽的两档排在原来三档后面：标题里就有「截图翻译」的排在只是拼音对上的前面
-    let shot = hits("截图翻译")
-    #expect(Array(shot.prefix(2)) == [.translateOverlay, .translateCopyRecognized])
+    #expect(hits("截图翻译").first == .translateCopyRecognized)
     // 2026-12-10 macOS 26.6.2 上「关闭设置窗口，dock 的图标不消失」：只在 26 上列进结果，这里直接看它对不对得上；
     // 被问到过就不放「高级…」（mac-native §1 ④）
     for words in ["图标不消失", "dock图标", "关闭设置", "程序坞图标"] {
@@ -257,7 +259,7 @@ struct SettingsIndexTests {
     let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { TestDefaults.remove(suite) }
-    #expect(SettingsItem.retired.count == 25)
+    #expect(SettingsItem.retired.count == 29)
     for item in SettingsItem.retired {
       let key = try #require(item.info.keys.first, "\(item) 没登记偏好键")
       #expect(!item.isListed(defaults), "\(item)")

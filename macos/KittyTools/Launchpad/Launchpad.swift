@@ -845,7 +845,7 @@ final class Launchpad {
     corner.apply(option: enabled ? option : .off, screens: NSScreen.screens)
   }
 
-  /// 设置 › 启动台「从系统启动台重新导入…」（二次确认在设置页里）：导入前留一份，可在设置 / 岛上撤销一次
+  /// 设置 › 启动台「从系统启动台导入」（不先问，2026-12-30）：导入前留一份，可在设置 / 岛上撤销一次
   func importFromSystem() {
     prepare()
     guard !catalog.isEmpty else {
@@ -868,8 +868,14 @@ final class Launchpad {
         return
       }
       let old = LaunchpadLayout.load(from: .standard)
-      self.setUndoLayout(old)
       let merged = result.layout.merged(apps: self.layoutApps.map(\.ref), capacity: capacity)
+      // 已经是导进来的样子（又点了一次）：什么都不换，撤销点也不动（同 resetToDefault）
+      if let old, old.isArranged(like: merged) {
+        self.island?.show(
+          "已经和原来的启动台一样", detail: "没有要换的", tone: .info, symbol: "square.grid.3x3")
+        return
+      }
+      self.setUndoLayout(old)
       self.save(merged)
       self.replaceOpenLayout(merged)
       // 之前没存过布局就没东西可撤：岛上不带「撤销」（G25）
@@ -909,7 +915,7 @@ final class Launchpad {
       actions: undoAction(after: layout))
   }
 
-  /// 设置 › 启动台「恢复默认排列」（二次确认在设置页里）
+  /// 设置 › 启动台「恢复默认排列」（不先问，2026-12-30）
   func resetToDefault() {
     prepare()
     // 目录还没扫出来时别存一个空的默认排法（G2）

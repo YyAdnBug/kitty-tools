@@ -39,27 +39,6 @@ extension SnapshotProbeTests {
 
     let usual = try prefs([:])
 
-    // 截图翻译那一行的两张缩略图（两种选中）
-    let thumbnails: [AnyView] = [false, true].map { overlay in
-      AnyView(
-        Form {
-          ThumbnailRow(
-            title: "截图翻译", caption: "译文按原来的位置盖回图上", options: [false, true],
-            name: { $0 ? String(localized: "盖回原图") : String(localized: "在浮窗里看") },
-            selection: .constant(overlay)
-          ) { TranslateOverlayThumbnail(overlay: $0) }
-        }
-        .formStyle(.grouped))
-    }
-
-    for dark in [false, true] {
-      let suffix = dark ? "-dark" : ""
-      try snapshot(
-        VStack(spacing: 0) { ForEach(thumbnails.indices, id: \.self) { thumbnails[$0] } },
-        size: NSSize(width: 560, height: 230), dark: dark,
-        to: "\(out)/settings-demo-translate-thumbnails\(suffix).png")
-    }
-
     // 整页（功能开着）：翻译页、三个子页、「高级…」、服务详情（写了附加要求的智谱）
     let speaker = Speaker()
     let historyStore = try HistoryStore(db: Database(path: ":memory:"))

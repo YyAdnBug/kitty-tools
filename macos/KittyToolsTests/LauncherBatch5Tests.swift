@@ -587,12 +587,12 @@ struct LauncherBatch5Tests {
 struct LauncherSettingRowsTests {
   @Test func rows() {
     let all = Set(Feature.allCases)
-    let rows = LauncherModel.settingRows(for: "盖回", features: all)
+    let rows = LauncherModel.settingRows(for: "复制即译", features: all)
     #expect(
-      rows.first?.target == LauncherModel.settingPrefix + SettingsItem.translateOverlay.rawValue)
-    #expect(rows.first?.title == String(localized: SettingsItem.translateOverlay.info.title))
+      rows.first?.target == LauncherModel.settingPrefix + SettingsItem.translateCopyToTranslate.rawValue)
+    #expect(rows.first?.title == String(localized: SettingsItem.translateCopyToTranslate.info.title))
     #expect(
-      rows.first?.subtitle == String(localized: "设置 › \(SettingsItem.translateOverlay.location)"))
+      rows.first?.subtitle == String(localized: "设置 › \(SettingsItem.translateCopyToTranslate.location)"))
     #expect(LauncherModel.settingRows(for: "显示", features: all).count == 3)
     #expect(LauncherModel.settingRows(for: "盖", features: all).isEmpty)
     #expect(LauncherModel.settingRows(for: "  ", features: all).isEmpty)

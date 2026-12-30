@@ -86,6 +86,14 @@ struct NoteDeckTests {
     #expect(registered[Prefs.notesDeckNoteSize] as? String == "medium")
   }
 
+  /// 「平时显示」三选一读的是原来的两个开关；两个都开着算一直展开（以前那时「不显示药丸」是灰的）
+  @Test func restReadsTheTwoOldSwitches() {
+    #expect(NoteDeckOptions.Rest(alwaysFanned: false, hidesPill: false) == .pill)
+    #expect(NoteDeckOptions.Rest(alwaysFanned: false, hidesPill: true) == .hidden)
+    #expect(NoteDeckOptions.Rest(alwaysFanned: true, hidesPill: false) == .fanned)
+    #expect(NoteDeckOptions.Rest(alwaysFanned: true, hidesPill: true) == .fanned)
+  }
+
   /// 设置跟着导出文件走；药丸的位置、指定的是哪块屏、提示说没说过、示例便签放没放过是这台电脑自己的状态，
   /// 不注册默认值、不导出
   @Test func machineStateIsNotRegistered() {

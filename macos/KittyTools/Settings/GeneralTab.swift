@@ -7,7 +7,7 @@
 // 提示是全 App 的，不随刘海岛插件，偏好键照旧是 island… 那三个），和「其他 App 发来的提示 ›」（issue #78，ExternalNoticesPage）；
 // ③ 权限 ›（辅助功能、屏幕录制、麦克风、15.4 起的剪贴板访问，同一种 PermissionRow；缺授权时这一组挪到最上面、行尾橙字）、
 // 同步 ›（SyncSection 原样搬进子页，行尾写上次同步）、备份与导出导入 ›（TransferSection 原样搬进子页）。
-// 「高级…」：呼出面板时挤压弹开、触控板触感、数据目录。
+// 「高级…」：触控板触感、数据目录（呼出面板时挤压弹开 2026-12-30 起改过才列）。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
 
 import AVFoundation
@@ -325,17 +325,19 @@ struct GeneralTab: View {
   /// 「高级…」表单：动效、数据目录（菜单栏图标挪进了「菜单栏 ›」，程序坞的图标挪到了外面）
   @ViewBuilder private var advanced: some View {
     Section {
-      SettingRow(
-        title: "呼出面板时挤压弹开",
-        info: "剪贴板、启动器和翻译浮窗都这样；减弱动态效果时不弹。"
-      ) {
-        Toggle("呼出面板时挤压弹开", isOn: $squeezeEntrance)
-          .toggleStyle(.accentSwitch)
+      RetiredRows([.generalSqueeze]) {
+        SettingRow(
+          title: "呼出面板时挤压弹开",
+          info: "剪贴板、启动器和翻译浮窗都这样；减弱动态效果时不弹。"
+        ) {
+          Toggle("呼出面板时挤压弹开", isOn: $squeezeEntrance)
+            .toggleStyle(.accentSwitch)
+        }
+        .settingsAnchor(.generalSqueeze)
       }
-      .settingsAnchor(.generalSqueeze)
       SettingRow(
         title: "触控板触感",
-        info: "截图框选时吸到窗口边、屏幕边，刘海岛切歌、展开时，触控板轻轻一下。"
+        info: "截图框选时吸到窗口边、屏幕边，刘海岛切歌、展开，触控板手势的边缘滑动，触控板都会轻轻震一下。"
       ) {
         Toggle("触控板触感", isOn: $haptics)
           .toggleStyle(.accentSwitch)

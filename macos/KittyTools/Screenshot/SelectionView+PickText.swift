@@ -1,5 +1,5 @@
-// 框选遮罩里的「在图上选字」（2026-12-16 拍板，用户：识字能切换成在截图上直接选想拷贝的字）：设置 › 截图「识字」或工具栏
-// 识字旁的 ▾ 选了「在图上选字」时，按识字（O）不收遮罩——用系统的实况文本认选区里的字（叠上标注、打过码的那张，同识字并拷贝），
+// 框选遮罩里的「在图上选字」（2026-12-16 拍板，用户：识字能切换成在截图上直接选想拷贝的字；2026-12-30 起默认，
+// 只有选过「拷贝全部文字」的人不这样），按识字（O）不收遮罩——用系统的实况文本认选区里的字（叠上标注、打过码的那张，同识字并拷贝），
 // 认的时候选区上扫光（同就地翻译），认出来挂一层 ImageAnalysisOverlayView 把字标出来：字上拖动选字、双击选词，⌘A 全选，
 // ⌘C / ↩ / ✓ 拷贝选中的（没选就拷全部）并结束截图，岛上说「已复制」（AppDelegate.copyPickedText）。
 // 选字时选区、标注不动（手柄藏起，选区里空白处的按下只清掉选中的字），点到选区外先退出选字、这一下照常；Esc 先清选中的字、
@@ -12,12 +12,12 @@ import Carbon.HIToolbox
 import VisionKit
 
 extension SelectionView: ImageAnalysisOverlayViewDelegate {
-  /// 识字（O、识字钮）现在是不是在图上选字：设置选了、这台 Mac 认得了实况文本
+  /// 识字（O、识字钮）现在是不是在图上选字：没改成拷贝全部文字、这台 Mac 认得了实况文本
   var picksText: Bool {
     styleDefaults.bool(forKey: Prefs.screenshotPicksText) && LiveText.isSupported
   }
 
-  /// 识字按钮 / O（选了在图上选字时）：进 / 出选字
+  /// 识字按钮 / O：进 / 出选字
   func togglePickingText() {
     guard pickingText else { return startPickingText() }
     stopPickingText()

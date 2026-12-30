@@ -164,10 +164,10 @@ enum Prefs {
   /// 截图翻译时把识别出的原文也写进剪贴板（2026-10-23 用户要的，⌘V 就能贴原文）；默认关：照旧只记进剪贴板历史、
   /// 不换掉剪贴板里原来的东西
   static let translateCopyRecognized = "translateCopyRecognized"
-  /// 截图翻译（⌥S）和截图工具栏的「翻译」把译文直接盖回截图上、留在截图页里（2026-11-05，PR #5 + 用户要的开关）；
-  /// 默认关：照旧在翻译浮窗里看（多服务对比、能复制译文）
+  /// 截图翻译（⌥S）和截图工具栏的「翻译」把译文直接盖回截图上、留在截图页里（2026-11-05，PR #5）。2026-12-30 起默认开、
+  /// 开关删掉（SettingsItem.retired）；存过 false 的（特意选过「在浮窗里看」）照旧走翻译浮窗
   static let translateScreenshotOverlay = "translateScreenshotOverlay"
-  /// 盖回原图先用哪家服务（服务的 id）：没设 = 按设置里的列表顺序。只在截图页里换（翻译旁的 ▾、译文卡片上的地球），记住
+  /// 截图翻译盖回原图先用哪家服务（服务的 id）：没设 = 按设置里的列表顺序。只在截图页里换（翻译旁的 ▾、译文卡片上的地球），记住
   static let translateOverlayService = "translateOverlayService"
   static let translateHistoryEnabled = "translateHistoryEnabled"
   /// 翻译历史保留条数（收藏不算、永不淘汰），0 = 不限（体检 A18：1000 / 5000 / 不限，默认 5000）
@@ -290,9 +290,10 @@ enum Prefs {
   /// 钉图藏起边框和阴影（2026-12-29，issue #126，默认关）：不圆角、不描边、没有系统阴影，只剩图本身。钉图右键菜单里切换，
   /// 管所有钉图；设置里没有这一行
   static let pinHidesFrame = "pinHidesFrame"
-  /// 截图工具栏上的「识字」（O）是拷贝全部文字（默认）还是在图上选字（2026-12-16 拍板，用户要的「在截图上直接选想拷贝的字」）：
+  /// 截图工具栏上的「识字」（O）在图上选字（2026-12-16 拍板，用户要的「在截图上直接选想拷贝的字」）。2026-12-30 起默认开、
+  /// 设置里那一行删掉（SettingsItem.retired）；存过 false 的（选过「拷贝全部文字」）照旧整段拷走：
   /// 在图上选字 = 遮罩里用系统的实况文本认字、把字标出来，拖动选、⌘C / ↩ 拷贝选中的（SelectionView+PickText）。
-  /// 设置 › 截图「识字」和工具栏上识字按钮旁的 ▾ 读写它；长图标注、⌥O 不跟它（照旧拷全部）
+  /// 识字按钮旁的 ▾ 里另一种只管这一次，不写它；长图标注、⌥O 不跟它（照旧拷全部）
   static let screenshotPicksText = "screenshotPicksText"
   /// 截完贴进过哪几个 App（bundle id，最近的在前，ShotPaste）。这台 Mac 自己的：不注册默认值，不导出、不同步
   static let screenshotPasteApps = "screenshotPasteApps"
@@ -985,8 +986,7 @@ enum Prefs {
   /// - 书签开 Chrome + 系统默认浏览器那一家（defaultBrowser：Browsers.all 里的 id；认不出、就是 Chrome 的不写）。Chrome 留着：
   ///   Arc 的 Bookmarks 常常是空的（Browsers.all 的 ponytail），只开它会什么都搜不到；这台先开同步、老 Mac 后加入时也不会把
   ///   老 Mac 的 Chrome 书签关掉。Safari 要完全磁盘访问权限，没给时启动器里提示一次（LauncherModel.accessItem）。
-  ///   只在新装时问一次默认浏览器；
-  /// - 截图翻译盖回原图（2026-12-16 拍板 1：#74 要的就是这个；注册的 false 不动，升级上来没拨过的照旧在浮窗里看）
+  ///   只在新装时问一次默认浏览器
   static func seedNewInstall(
     _ defaults: UserDefaults = .standard, domainName: String? = Bundle.main.bundleIdentifier,
     defaultBrowser: () -> String? = { Browsers.defaultBrowser()?.id }
@@ -994,9 +994,6 @@ enum Prefs {
     let stored = domainName.flatMap(defaults.persistentDomain(forName:)) ?? [:]
     guard stored[lastSeenVersion] == nil, stored[onboardingScreen] == nil else { return }
     if stored[clipboardRetentionDays] == nil { defaults.set(30, forKey: clipboardRetentionDays) }
-    if stored[translateScreenshotOverlay] == nil {
-      defaults.set(true, forKey: translateScreenshotOverlay)
-    }
     if stored[launcherBrowserBookmarks] == nil, let id = defaultBrowser(), id != defaultBookmarkIDs
     {
       defaults.set(
@@ -1138,8 +1135,8 @@ enum Prefs {
       translateSecond: Lang.en.rawValue,
       translateRemoveNewlines: false,
       translateAutoCopy: false,
+      translateScreenshotOverlay: true,
       translateCopyRecognized: false,
-      translateScreenshotOverlay: false,
       translateHistoryEnabled: true,
       translateHistoryLimit: 5000,
       translatePanelPosition: "top",
@@ -1172,7 +1169,7 @@ enum Prefs {
       screenshotShowsHint: true,
       pinSelectsText: true,
       pinHidesFrame: false,
-      screenshotPicksText: false,
+      screenshotPicksText: true,
       screenshotLoupe: Loupe.full.rawValue,
       screenshotFindsElements: false,
       screenshotFindsWebElements: false,

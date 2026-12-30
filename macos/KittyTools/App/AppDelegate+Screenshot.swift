@@ -6,9 +6,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension AppDelegate {
-  /// 截图翻译（⌥S）。默认：冻结各屏 → 框选 → 本机识别文字 → 原文记进剪贴板历史 → 翻译浮窗走现有的多服务翻译。
-  /// 设置 › 翻译 开着「把译文直接盖回截图上」（PR #5）时：和截图同一个编辑页，框完松手（或单击选中悬停的窗口 / 元素）
-  /// 自动翻译——译文贴在选区里，人可以接着标注、复制、保存。增量翻译亮着时一律交给浮窗，接在后面
+  /// 截图翻译（⌥S）：和截图同一个编辑页，框完松手（或单击选中悬停的窗口 / 元素）自动翻译——译文贴在选区里，人可以接着标注、
+  /// 复制、保存（PR #5；2026-12-30 起默认）。增量翻译亮着时、特意选过「在浮窗里看」的人，框完交给翻译浮窗
   func screenshotTranslate() {
     guard UserDefaults.standard.bool(forKey: Prefs.translateScreenshotOverlay),
       !coordinator.incremental
@@ -19,7 +18,7 @@ extension AppDelegate {
             "截图翻译",
             { await RegionSelector.select($0, hint: String(localized: "拖动框选要翻译的文字 · Esc 取消")) })
         else { return nil }
-        return { [self] in await translateInPanel(region.image, frame: region.frame) }
+        return { [self] in await translateInPanel(region.image) }
       }
     }
     captureShots(feature: "截图翻译", hidingPanels: true, autoTranslate: true)
@@ -100,8 +99,6 @@ extension AppDelegate {
     feature: LocalizedStringResource, hidingPanels: Bool, repeatingLastRegion: Bool = false,
     autoTranslate: Bool = false, autoScroll: Bool = false
   ) {
-    // 工具栏「翻译」就地盖回截图上，还是交出去走翻译浮窗：点的那一刻看 设置 › 翻译「截图翻译」（截图途中能在翻译旁的 ▾ 里换，
-    // 2026-12-16），所以就地翻的能力总交给遮罩
     let translate: ScreenshotOverlay.Translate = { [weak self] shot, show in
       guard let self else { return .init(message: String(localized: "翻译不可用")) }
       return await self.overlayTranslate(shot, show: show)
@@ -189,8 +186,8 @@ extension AppDelegate {
         record: record)
     case .recognize where capture.proofreads: await proofread(capture.image)
     case .recognize: await copyRecognizedText(in: capture.image)
-    // 截图翻译选的是「在浮窗里看」时：工具栏的翻译交出来，走翻译浮窗（「盖回原图」时在截图页里就地翻，不交回这个动作）
-    case .translate: await translateInPanel(capture.image, frame: capture.frame)
+    // 翻译平常在截图页里就地翻，不交回这个动作；点了「在浮窗里看」、只认出一个词时才到这里
+    case .translate: await translateInPanel(capture.image)
     }
   }
 

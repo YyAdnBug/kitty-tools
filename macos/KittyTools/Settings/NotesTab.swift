@@ -1,7 +1,7 @@
 // 设置 › 便签（PLAN §10「便签」F②，排在「录制」后面；2026-11-18 设置改版 S4 改成自己的栈，屏幕边缘推进子页）：
 // 「便签」——正文的字号（四档单选）、行距（三档单选，手测反馈第 4 批）——全部便签窗口、屏幕边缘的便签、浮动便签共用——、
 // Markdown 样式的开关（默认开）、打开全部便签；「屏幕边缘 ›」（行尾写开着 · 右边 / 关）推进子页：总开关（关掉一个窗口都不建）、
-// 哪条边、放在哪块显示器（只有一块屏时不显示这一行）、样式、大小、感应范围、一直展开、不显示药丸、悬停预览、悬停即打开、
+// 哪条边、放在哪块显示器（只有一块屏时不显示这一行）、样式、大小、感应范围、平时显示（药丸 / 一直展开 / 不显示）、悬停预览、悬停即打开、
 // 盖在全屏 App 上、打开的便签多大，总开关关着时下面的行停用；「数据」——Markdown 导出导入（功能关着也能用）、按键速查，
 // 页脚说便签存在哪、怎么备份、删掉的留多久、导出导入在哪。没有「高级…」。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。偏好的键和默认值在 Prefs，读它们的是 NoteDeckOptions。
@@ -290,6 +290,31 @@ struct NotesTab: View {
 
   // MARK: 屏幕边缘
 
+  /// 「平时显示」三选一，写回原来的两个开关
+  private var rest: Binding<NoteDeckOptions.Rest> {
+    Binding {
+      NoteDeckOptions.Rest(alwaysFanned: alwaysFanned, hidesPill: hidesPill)
+    } set: {
+      alwaysFanned = $0 == .fanned
+      hidesPill = $0 == .hidden
+    }
+  }
+
+  private static func restName(_ rest: NoteDeckOptions.Rest) -> String {
+    switch rest {
+    case .pill: String(localized: "药丸")
+    case .fanned: String(localized: "一直展开")
+    case .hidden: String(localized: "不显示")
+    }
+  }
+
+  private static func restCaption(_ rest: NoteDeckOptions.Rest) -> LocalizedStringResource? {
+    switch rest {
+    case .fanned: nil
+    case .pill, .hidden: "鼠标靠到边上就展开"
+    }
+  }
+
   private var deck: some View {
     Section {
       SettingRow(
@@ -340,17 +365,11 @@ struct NotesTab: View {
           }
         }
         .settingsAnchor(.notesDeckSense)
-        Toggle(isOn: $alwaysFanned) {
-          Text("一直展开")
-          Text("不缩成药丸，标签一直排在边上")
-        }
-        .settingsAnchor(.notesDeckAlwaysFanned)
-        Toggle(isOn: $hidesPill) {
-          Text("不显示药丸")
-          Text("边上什么都不画，鼠标靠过去照样展开")
-        }
-        .disabled(alwaysFanned)
-        .settingsAnchor(.notesDeckHidesPill)
+        ThumbnailRow(
+          title: "平时显示", caption: Self.restCaption(rest.wrappedValue),
+          options: NoteDeckOptions.Rest.allCases, name: Self.restName, selection: rest
+        ) { NoteDeckThumbnail(edge: deckEdge, style: deckStyle, size: deckSize, rest: $0) }
+        .settingsAnchor(.notesDeckRest)
         RetiredRows([.notesDeckPreview]) {
           Toggle(isOn: $showsPreview) {
             Text("悬停预览")

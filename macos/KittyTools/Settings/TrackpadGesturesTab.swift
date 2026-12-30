@@ -38,6 +38,8 @@ struct TrackpadGesturesTab: View {
 
   @AppStorage(Prefs.trackpadGestureBindings) private var text = TrackpadGestureBindings.defaultText
   @AppStorage(Prefs.launcherScripts) private var scriptsOn = true
+  /// 设置 › 通用「触控板触感」：关着时「高级…」里各条边的触感也不管用（EdgeSlide）
+  @AppStorage(Prefs.haptics) private var haptics = true
   @AppStorage(Prefs.launcherCommandAliases) private var aliasesText = ""
   @AppStorage(Prefs.launcherCommandsOff) private var offText = ""
   @AppStorage private var launcherOn: Bool
@@ -208,9 +210,18 @@ struct TrackpadGesturesTab: View {
         .settingsAnchor(.trackpadEdgeStep)
     }
     Section {
+      if !haptics {
+        VStack(alignment: .leading, spacing: 4) {
+          let note = String(localized: "都不震：设置 › 通用 › 触控板触感 关着")
+          Text(verbatim: note).foregroundStyle(Color(nsColor: .systemOrange))
+          PathButtons(text: note)
+        }
+        .font(.subheadline)
+      }
       ForEach(FingerGesture.Edge.allCases, id: \.self) { edge in
         EdgeHapticsRow(edge: edge, effect: effect(edge))
       }
+      .disabled(!haptics)
     } header: {
       InfoHeader(
         "触感",

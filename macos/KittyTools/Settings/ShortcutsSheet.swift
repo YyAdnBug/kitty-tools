@@ -512,7 +512,7 @@ struct ShortcutsSheet: View {
           Entry(key(.paste), text: "拷贝并贴进上次贴过的 App（第一次先选）"),
           Entry(key(.scroll), text: "长截图"),
           Entry(key(.record), text: "录屏（选区不变；有标注时不切）", needs: .record),
-          Entry(key(.recognize), text: "识字并拷贝"),
+          Entry(key(.recognize), text: "识字：在图上选，没选就拷全部"),
         ]),
       // mac-overlay-panel §10 长截图；键表在 ScrollCaptureHUD.sessionKeys（长截图期间临时挂的快捷键，面板不当 key）
       Group(

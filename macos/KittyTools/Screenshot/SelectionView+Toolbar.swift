@@ -64,11 +64,9 @@ extension SelectionView {
     refreshModes()
   }
 
-  /// 识字、翻译按钮跟着现在的方式换图标 / 名字（▾ 里换了、框选开始时）
+  /// 识字按钮照这台 Mac 用的方式定图标 / 名字
   func refreshModes() {
-    toolbar?.setModes(
-      picksText: styleDefaults.bool(forKey: Prefs.screenshotPicksText),
-      overlays: styleDefaults.bool(forKey: Prefs.translateScreenshotOverlay))
+    toolbar?.setPicksText(picksText)
     let target = ShotPaste.preferred(in: styleDefaults)
     toolbar?.setPasteTarget(name: target?.localizedName, icon: target?.icon)
   }
@@ -576,24 +574,24 @@ extension SelectionView {
       anchor: body.convert(body.bounds, to: self).union(caret.convert(caret.bounds, to: self)))
   }
 
-  /// 识字 ▾（2026-12-16）：两项的选单「拷贝全部文字 / 在图上选字」，勾着现在的那种、它后面写识字的键；点一项就照它做这一次，
-  /// 并记成以后的方式（同 设置 › 截图「识字」）。开着时再点一下收起
+  /// 识字 ▾：另一种方式只做这一次（平常点识字是在图上选字，这里是「拷贝全部文字」；存过「拷贝全部文字」的反过来），和
+  /// 「对照原图改字…」。原来是记住的二选一（2026-12-16），2026-12-30 在图上选字成了默认、不再记。开着时再点一下收起
   private func toggleRecognizeMenu() {
     if closesMenu(Self.recognizeMenuLabel) { return }
     guard let toolbar, let body = toolbar.button(for: .output(.recognize)),
       let caret = toolbar.button(for: .recognizeMenu)
     else { return }
-    let picks = styleDefaults.bool(forKey: Prefs.screenshotPicksText)
-    let key = ShotKey.recognize.label
+    let other: HUDMenu.Entry =
+      picksText
+      ? .init(title: String(localized: "拷贝全部文字")) { [weak self] in
+        self?.stopPickingText()
+        self?.output(.recognize, picking: false)
+      }
+      : .init(title: String(localized: "在图上选字")) { [weak self] in self?.startPickingText() }
     present(
       HUDMenu(
         [
-          .init(title: String(localized: "拷贝全部文字"), key: picks ? nil : key, checked: !picks) {
-            [weak self] in self?.chooseRecognize(picksText: false)
-          },
-          .init(title: String(localized: "在图上选字"), key: picks ? key : nil, checked: picks) {
-            [weak self] in self?.chooseRecognize(picksText: true)
-          },
+          other,
           .init(title: String(localized: "对照原图改字…")) { [weak self] in
             self?.output(.recognize, picking: false, proofreads: true)
           },
@@ -601,36 +599,17 @@ extension SelectionView {
       anchor: body.convert(body.bounds, to: self).union(caret.convert(caret.bounds, to: self)))
   }
 
-  private func chooseRecognize(picksText: Bool) {
-    styleDefaults.set(picksText, forKey: Prefs.screenshotPicksText)
-    refreshModes()
-    // 已经在选字时选「在图上选字」：接着选；选「拷贝全部文字」：退出选字、整段拷走
-    if picksText, pickingText { return }
-    stopPickingText()
-    output(.recognize)
-  }
-
-  /// 翻译 ▾（2026-12-16，可发现性：用户在截图页找不到盖回原图）：两项的选单「在浮窗里看 / 盖回原图」，点一项就照它翻这一次，
-  /// 并记成以后的方式（同 设置 › 翻译「截图翻译」、翻译浮窗「⋯」里的那一项）。这次框选不能就地翻时只有浮窗那一项
+  /// 翻译 ▾：译成什么语言、先用哪家服务，和这一次改在浮窗里看（原来的「盖回原图」一项 2026-12-30 去掉：一律盖回）
   private func toggleTranslateMenu() {
     if closesMenu(Self.translateMenuLabel) { return }
     guard let toolbar, let body = toolbar.button(for: .output(.translate)),
       let caret = toolbar.button(for: .translateMenu)
     else { return }
-    let overlays = translatesInPlace
-    var entries: [HUDMenu.Entry] = [
-      .init(title: String(localized: "在浮窗里看"), checked: !overlays) { [weak self] in
-        self?.chooseTranslate(overlays: false)
-      }
-    ]
-    if translateHandler != nil {
-      entries.append(
-        .init(title: String(localized: "盖回原图"), checked: overlays) { [weak self] in
-          self?.chooseTranslate(overlays: true)
-        })
-    }
     let anchor = body.convert(body.bounds, to: self).union(caret.convert(caret.bounds, to: self))
-    if overlays { entries += translateOptions(anchor: anchor) }
+    let entries =
+      translateOptions(anchor: anchor) + [
+        .init(title: String(localized: "在浮窗里看")) { [weak self] in self?.translateInPanelOnce() }
+      ]
     present(HUDMenu(entries, label: Self.translateMenuLabel), anchor: anchor)
   }
 
@@ -720,12 +699,6 @@ extension SelectionView {
     cancelTranslation()
     if translation == nil { dropTranslation() }  // 上一次只贴了一半：换回原文再来，这次没翻成也不留半截
     translateInPlace()
-  }
-
-  private func chooseTranslate(overlays: Bool) {
-    styleDefaults.set(overlays, forKey: Prefs.translateScreenshotOverlay)
-    refreshModes()
-    output(.translate)
   }
 
   /// 贴进 App（V）：贴过的那个还开着就直接贴，没贴过先弹菜单选

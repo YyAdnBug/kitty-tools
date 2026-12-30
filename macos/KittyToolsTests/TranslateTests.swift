@@ -2292,29 +2292,6 @@ final class WriteCount {
   var count = 0
 }
 
-/// 截图翻译来的那块图（2026-12-08 可发现性 H1）：浮窗原文那一排的「盖回原图」只给这一次，别的来源开始翻译、清空时就没了
-@MainActor struct OverlayShotTests {
-  @Test func goesAwayWithTheNextSource() throws {
-    let coordinator = TranslateCoordinator(
-      services: TranslateServiceStore(services: []),
-      history: try HistoryStore(db: Database(path: ":memory:")))
-    coordinator.collapsed = { [] }
-    let pixel = try #require(
-      CGContext(
-        data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-        space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
-    let shot = TranslateCoordinator.OverlayShot(
-      image: pixel, frame: CGRect(x: 0, y: 0, width: 1, height: 1))
-    coordinator.overlayShot = shot
-    coordinator.translate("hello")
-    #expect(coordinator.overlayShot == nil)
-    coordinator.overlayShot = shot
-    coordinator.beginInput()
-    #expect(coordinator.overlayShot == nil)
-  }
-}
-
 /// 划词取词：AX 说「焦点在原生输入框里、选中的是空的」才算确定没选中、不发 ⌘C 白等（issue #81）；读不到、或者焦点不是
 /// 输入框（网页区域、自绘视图）照旧交给 ⌘C 兜底
 struct SelectionReaderTests {
