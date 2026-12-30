@@ -47,11 +47,11 @@
 // - 停：主线程 cancel 线程、往它上面排一个 wake 把运行环转停，这边撤定时器、停用并作废拦截，线程退出
 // - 探针（SmoothScrollTests/liveProbe，按需）：probe 开着时真的滚轮一概原样放过，只认带探针记号的事件（也不看前台 App 停没停用）；
 //   放出去的帧换一个探针帧的记号、回到这里记下时刻和距离再吞掉——一个都到不了别的 App，同时开着的另一个 Kitty 的帧照常放过
-// ponytail: 出帧用运行环的定时器（间隔 = 最快那块屏的一帧），没跟屏幕的刷新对齐；手测看出顿挫再换成加在这条线程运行环上的
-// CADisplayLink。
+// - 柔和模式按目标屏幕的刷新信号唤醒这条线程，信号中断时定时器接管。
 
 import AppKit
 import IOKit
+import QuartzCore
 import Synchronization
 
 /// 主线程和滚动线程共用的：主线程写、滚动线程读
@@ -73,8 +73,7 @@ nonisolated final class ScrollShared: NSObject, Sendable {
     /// 只查表——拦截回调里不读盘（2026-12-17 审查：App 在睡着的外置盘、受保护的文件夹里时读一次能把全系统的滚轮卡住）。
     /// 名单变了整张清掉，App 退出时去掉它
     var targets: [Int32: ScrollSmoothing.TargetExclusion] = [:]
-    /// 一帧多久（秒）：最快那块屏的一帧
-    var frameInterval = 1.0 / 60
+    var clocks: [ScrollClock.Display] = []
     /// 屏幕边上拨滚轮调亮度 / 音量开着的边（issue #71），和各块屏的全局坐标（ScrollSmoothing.globalFrames）
     var edges: Set<FingerGesture.Edge> = []
     var displays: [CGRect] = []
@@ -84,6 +83,7 @@ nonisolated final class ScrollShared: NSObject, Sendable {
     /// 探针模式（只给 SmoothScrollProbeTests）：真的滚轮放过，只认探针的；放出去的帧记下来、吞掉
     var probe = false
     var probeFrames: [ProbeFrame] = []
+    var probeDisplayTicks = 0
   }
 
   struct ProbeFrame: Sendable {
@@ -125,6 +125,9 @@ nonisolated final class ScrollTap: NSObject {
   /// 吞滚轮的那个、只听鼠标按下的那个（建得起来的话）
   private var ports: [CFMachPort] = []
   private var timer: Timer?
+  private var clock: ScrollClock?
+  private var pulse: ScrollPulse?
+  private var mode = ScrollSmoothing.Mode.classic
   private var motion = ScrollSmoothing.Motion()
   private var bounce = ScrollSmoothing.Bounce()
   private var lastTick: TimeInterval = 0
@@ -201,7 +204,7 @@ nonisolated final class ScrollTap: NSObject {
     while !Thread.current.isCancelled, CFMachPortIsValid(port) {
       _ = CFRunLoopRunInMode(.defaultMode, 3600, true)
     }
-    tap.timer?.invalidate()
+    tap.halt()
     for port in tap.ports {
       CGEvent.tapEnable(tap: port, enable: false)
       CFMachPortInvalidate(port)
@@ -228,11 +231,11 @@ nonisolated final class ScrollTap: NSObject {
     }
     let marker = event.getIntegerValueField(.eventSourceUserData)
     if marker == Self.ownMarker { return false }
-    let (settings, frontExcluded, paused, menuSeen, targets, probe, edges, displays) =
+    let (settings, frontExcluded, paused, menuSeen, targets, probe, edges, displays, clocks) =
       shared.state.withLock {
         (
           $0.settings, $0.excluded, $0.paused, $0.menuSeen, $0.targets, $0.probe,
-          $0.edgesAllowed ? $0.edges : [], $0.displays
+          $0.edgesAllowed ? $0.edges : [], $0.displays, $0.clocks
         )
       }
     if marker == Self.probeFrameMarker {
@@ -291,10 +294,13 @@ nonisolated final class ScrollTap: NSObject {
       let time = Double(event.timestamp) / 1e9
       guard bounce.accept(dx: dx, dy: dy, time: time) else { return true }
       self.inverted = inverted != flipped ? 1 : 0
+      // 高分辨率滚轮可能只有零点几像素，保留原来的起步和收尾。
+      mode = settings.mode(for: wheel)
       motion.add(dx: dx, dy: dy, to: target)
       template = event.copy()
       wholeLines = path.map { ScrollSmoothing.wantsWholeLines(executable: $0) } ?? false
-      if timer == nil { begin() }
+      let next = ScrollClock.select(mode, at: target.location, displays: clocks)
+      if clock != next { begin(next) }
       return true
     }
   }
@@ -477,29 +483,51 @@ nonisolated final class ScrollTap: NSObject {
     event.setIntegerValueField(field, value: event.getIntegerValueField(field) == 0 ? 1 : 0)
   }
 
-  /// 从停着开始滑：当场先放一帧（不等下一个定时器，拨下去马上动），再按一帧的间隔接着放
-  private func begin() {
-    let interval = shared.state.withLock(\.frameInterval)
-    lastTick = ProcessInfo.processInfo.systemUptime - interval
+  /// 首帧立即发。换屏只换时钟，保留已有的时间基准和位移余量。
+  private func begin(_ next: ScrollClock) {
+    let starting = clock == nil
+    stopClock()
+    clock = next
+    if starting { lastTick = ProcessInfo.processInfo.systemUptime - next.interval }
     let timer = Timer(
-      timeInterval: interval, target: self, selector: #selector(tick), userInfo: nil,
+      timeInterval: next.interval, target: self, selector: #selector(timerFired), userInfo: nil,
       repeats: true)
     timer.tolerance = 0
     RunLoop.current.add(timer, forMode: .common)
     self.timer = timer
-    tick()
+    if let display = next.displayID {
+      pulse = ScrollPulse(display: display, tap: self)
+    }
+    if starting { tick() }
+  }
+
+  private func stopClock() {
+    pulse?.stop()
+    pulse = nil
+    timer?.invalidate()
+    timer = nil
+    clock = nil
+  }
+
+  /// 同步信号尚未到达或已中断时，定时器照目标屏幕的频率出帧。
+  @objc private func timerFired() { tick() }
+
+  fileprivate func refreshFrame() {
+    guard let clock, let timer, pulse != nil else { return }
+    let next = clock.pulse(elapsed: ProcessInfo.processInfo.systemUptime - lastTick)
+    timer.fireDate = Date(timeIntervalSinceNow: next.fallbackDelay)
+    if next.emit { tick(fromDisplay: true) }
   }
 
   /// 停掉正在滑的那一段
   private func halt() {
-    timer?.invalidate()
-    timer = nil
+    stopClock()
     motion = .init()
     template = nil
   }
 
   /// 放一帧：发一个像素单位的合成滚动（带记号）；滑完了停掉定时器
-  @objc private func tick() {
+  private func tick(fromDisplay: Bool = false) {
     autoreleasepool {
       let now = ProcessInfo.processInfo.systemUptime
       let (tau, probe, menu) = shared.state.withLock {
@@ -507,7 +535,9 @@ nonisolated final class ScrollTap: NSObject {
       }
       // 滑着时菜单开了（用键盘打开的；点开的那一下按下鼠标已经停了）：剩下那截不滚进菜单里
       if menu, !probe { return halt() }
-      let step = motion.step(dt: now - lastTick, tau: tau)
+      if probe && fromDisplay { shared.state.withLock { $0.probeDisplayTicks += 1 } }
+      let step = motion.step(
+        dt: now - lastTick, tau: tau, mode: mode, nominalInterval: clock?.interval)
       lastTick = now
       if step.dx != 0 || step.dy != 0,
         let frame = Self.frame(
@@ -581,5 +611,50 @@ extension ScrollShared.ProbeFrame {
       dx: Int(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)),
       dy: Int(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)),
       location: event.location, targetPID: event.getIntegerValueField(.eventTargetUnixProcessID))
+  }
+}
+
+/// AppKit 只在主线程创建显示链接。通过运行环把链接交给滚动线程，之后只在该线程安装、回调和撤销。
+private nonisolated final class ScrollPulse: NSObject {
+  private let display: UInt32
+  private weak var worker: Thread? = .current
+  private let active = Mutex(true)
+  private weak var tap: ScrollTap?
+  private var link: CADisplayLink?
+
+  init(display: UInt32, tap: ScrollTap) {
+    self.display = display
+    self.tap = tap
+    super.init()
+    performSelector(onMainThread: #selector(prepare), with: nil, waitUntilDone: false)
+  }
+
+  @MainActor @objc private func prepare() {
+    guard active.withLock({ $0 }),
+      let screen = NSScreen.screens.first(where: { $0.displayID == display })
+    else { return }
+    let candidate = screen.displayLink(target: self, selector: #selector(frame(_:)))
+    // stop 先取消投递，再退出线程。已入队的旧请求由 install 丢弃。
+    active.withLock { running in
+      guard running, let thread = worker else { return candidate.invalidate() }
+      perform(#selector(install(_:)), on: thread, with: candidate, waitUntilDone: false)
+    }
+  }
+
+  @objc private func install(_ candidate: CADisplayLink) {
+    guard tap != nil else { return candidate.invalidate() }
+    link = candidate
+    candidate.add(to: .current, forMode: .common)
+  }
+
+  @objc private func frame(_ sender: CADisplayLink) {
+    tap?.refreshFrame()
+  }
+
+  func stop() {
+    active.withLock { $0 = false }
+    tap = nil
+    link?.invalidate()
+    link = nil
   }
 }

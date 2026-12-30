@@ -629,6 +629,7 @@ enum Prefs {
   /// 平滑滚动（插件，2026-11-17，SmoothScroll/）：平滑程度 0…100（默认 50）、滚动距离（百分比 50…300，默认 100）、
   /// 鼠标上下 / 左右反向（默认关；跟着这台 Mac 接的鼠标，不同步，SettingsSync.localKeys）、停用的 App（bundle id 的数组，
   /// 默认空；虚拟机、远程桌面、游戏不用放进来，自动照原样）
+  nonisolated static let smoothScrollMode = "smoothScrollMode"
   nonisolated static let smoothScrollStrength = "smoothScrollStrength"
   nonisolated static let smoothScrollSpeed = "smoothScrollSpeed"
   nonisolated static let smoothScrollReverseVertical = "smoothScrollReverseVertical"
@@ -1035,6 +1036,7 @@ enum Prefs {
       bluetoothSnoozeLidOnly: true,
       bluetoothSnoozeReopen: true,
       smoothScrollStrength: 50,
+      smoothScrollMode: ScrollSmoothing.Mode.classic.rawValue,
       smoothScrollSpeed: 100,
       smoothScrollReverseVertical: false,
       smoothScrollReverseHorizontal: false,

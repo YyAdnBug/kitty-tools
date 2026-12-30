@@ -158,6 +158,8 @@ import Synchronization
   static func settings(_ defaults: UserDefaults) -> ScrollSmoothing.Settings {
     ScrollSmoothing.Settings(
       strength: defaults.object(forKey: Prefs.smoothScrollStrength) as? Int ?? 50,
+      mode: ScrollSmoothing.Mode(rawValue: defaults.string(forKey: Prefs.smoothScrollMode) ?? "")
+        ?? .classic,
       speed: defaults.object(forKey: Prefs.smoothScrollSpeed) as? Int ?? 100,
       reverseVertical: defaults.bool(forKey: Prefs.smoothScrollReverseVertical),
       reverseHorizontal: defaults.bool(forKey: Prefs.smoothScrollReverseHorizontal),
@@ -255,14 +257,15 @@ import Synchronization
     let settings = Self.settings(defaults)
     let edges = Set(
       FingerGesture.Edge.allCases.filter { Self.wheelEffect($0, in: defaults) != .off })
-    let displays = ScrollSmoothing.globalFrames(NSScreen.screens.map(\.frame))
+    let screens = NSScreen.screens
+    let displays = ScrollSmoothing.globalFrames(screens.map(\.frame))
+    let clocks = zip(screens, displays).map { screen, frame in
+      ScrollClock.Display(frame: frame, id: screen.displayID, rate: screen.maximumFramesPerSecond)
+    }
     let list = Set(defaults.stringArray(forKey: Prefs.smoothScrollExcluded) ?? [])
     let excluded = ScrollSmoothing.isExcluded(app: front.id, category: front.category, list: list)
     let paused = pausingPanel != nil
     let allowed = Self.allowsEdges()
-    // 一帧多久跟最快那块屏（B3：原来只在起线程时算一次，接上高刷屏、刚醒来报的刷新率不对时一直按 60 帧出）；下一段滑开始时生效
-    let rate = NSScreen.screens.map(\.maximumFramesPerSecond).max() ?? 60
-    let interval = 1 / Double(min(max(rate, 60), 240))
     shared.state.withLock {
       if $0.settings != settings { $0.settings = settings }
       if $0.excluded != excluded { $0.excluded = excluded }
@@ -271,7 +274,7 @@ import Synchronization
         $0.excludedList = list
         $0.targets = [:]
       }
-      if $0.frameInterval != interval { $0.frameInterval = interval }
+      if $0.clocks != clocks { $0.clocks = clocks }
       if $0.edges != edges { $0.edges = edges }
       if $0.displays != displays { $0.displays = displays }
       if $0.edgesAllowed != allowed { $0.edgesAllowed = allowed }
