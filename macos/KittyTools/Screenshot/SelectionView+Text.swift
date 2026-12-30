@@ -70,6 +70,7 @@ extension SelectionView {
     let ink = plate ? style.ink : style.paint
     field.font = Annotation.font(size: style.textSize)
     field.textColor = ink
+    field.alphaValue = max(style.alpha(for: .text), 0.3)  // 太淡了看不见光标在哪
     field.insertionPointColor = Style.Shot.accent  // 光标是强调色的位置（§1.2），截图家族用品牌粉
     field.ringRadius = plate ? 6 : 3
     let shadow = style.option == 0 ? Annotation.textShadow : nil

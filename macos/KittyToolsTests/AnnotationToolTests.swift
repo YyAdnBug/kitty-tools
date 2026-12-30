@@ -194,6 +194,102 @@ struct AnnotationToolTests {
       sized.bounds.height > Annotation(shape: .text("字", origin: .zero)).bounds.height + 15)
   }
 
+  // 虚线（2026-12-30）：按总长凑整数段——线两头都落在一段上，绕一圈接得上；太短的照实线
+  @Test func dashFits() throws {
+    for total in [24, 37.5, 200, 1234.5] as [CGFloat] {
+      let open = try #require(Annotation.dashLengths(total, width: 4, closed: false))
+      let count = ((total - open[0]) / (open[0] + open[1])).rounded()
+      #expect(abs(count * (open[0] + open[1]) + open[0] - total) < 0.001, "\(total)")
+      guard total >= 40 else { continue }
+      let ring = try #require(Annotation.dashLengths(total, width: 4, closed: true))
+      let turns = total / (ring[0] + ring[1])
+      #expect(abs(turns - turns.rounded()) < 0.001 && turns >= 2, "\(total)")
+      #expect(ring[1] > 4 * 1.5, "圆头盖掉一份线宽以后还看得见空")
+    }
+    #expect(Annotation.dashLengths(23, width: 4, closed: false) == nil)
+    #expect(Annotation.dashLengths(39, width: 4, closed: true) == nil)
+  }
+
+  /// 虚线画出来真的断开：线两头有墨、中间有空；箭头是整个的；不透明的矩形照实线画；旧数据没有这个键照样读
+  @Test func dashedInk() throws {
+    let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+    let size = CGSize(width: 300, height: 220)
+    /// 一条标注画在透明底上，给出某一点上的红色多浓（0…255；阴影是黑的，不算）
+    func draw(_ shape: Annotation.Shape, option: Int = 0, dashed: Bool? = true) throws
+      -> (CGPoint) -> Int
+    {
+      let context = try #require(
+        CGContext(
+          data: nil, width: 300, height: 220, bitsPerComponent: 8, bytesPerRow: 1200,
+          space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      let base = try #require(context.makeImage())
+      var style = Annotation.Style(option: option)
+      style.dashed = dashed
+      Annotation.drawAll(
+        [Annotation(shape: shape, style: style)], in: context, image: base, viewSize: size,
+        shadowScale: 1)
+      let data = Array(
+        UnsafeBufferPointer(
+          start: context.data!.bindMemory(to: UInt8.self, capacity: 1200 * 220), count: 1200 * 220))
+      return { Int(data[(219 - Int($0.y)) * 1200 + Int($0.x) * 4]) }
+    }
+    let from = CGPoint(x: 20, y: 100)
+    let to = CGPoint(x: 280, y: 100)
+    /// from → to 之间（离两头各 margin）一条横线上断开了几次
+    func gaps(_ red: (CGPoint) -> Int, margin: CGFloat = 0) -> Int {
+      let inked = stride(from: from.x + margin, to: to.x - margin, by: 1).map {
+        red(CGPoint(x: $0, y: 100)) > 128
+      }
+      return zip(inked, inked.dropFirst()).filter { $0 && !$1 }.count
+    }
+    let bend = CGVector(dx: 0, dy: 0.2)
+    let line = try draw(.line(from: from, to: to))
+    #expect(line(from) > 200 && line(CGPoint(x: 279, y: 100)) > 200 && gaps(line) == 13)
+    #expect(try gaps(draw(.line(from: from, to: to), dashed: nil)) == 0)
+    // 弯的：弧线中点附近断开过
+    let arc = try draw(.line(from: from, to: to, bend: bend))
+    let along = stride(from: 0.3, to: 0.7, by: 0.005).map { t in
+      let c = Annotation.curveControl(from: from, to: to, bend: bend)
+      return arc(
+        CGPoint(
+          x: (1 - t) * (1 - t) * from.x + 2 * t * (1 - t) * c.x + t * t * to.x,
+          y: (1 - t) * (1 - t) * from.y + 2 * t * (1 - t) * c.y + t * t * to.y)) > 128
+    }
+    #expect(zip(along, along.dropFirst()).filter { $0 != $1 }.count > 6)
+    // 箭头整个的，连着最后一段
+    let arrow = try draw(.arrow(from: from, to: to))
+    #expect((262...276).allSatisfy { arrow(CGPoint(x: $0, y: 100)) > 200 } && gaps(arrow) > 8)
+    #expect(arrow(CGPoint(x: 265, y: 104)) > 200, "箭头的翅膀在")
+    let double = try draw(.arrow(from: from, to: to), option: 1)
+    #expect((24...38).allSatisfy { double(CGPoint(x: $0, y: 100)) > 200 } && gaps(double) > 8)
+    // 矩形的底边、椭圆
+    let box = CGRect(x: 20, y: 100, width: 260, height: 80)
+    #expect(try gaps(draw(.rectangle(box)), margin: 5) > 8)
+    #expect(try gaps(draw(.rectangle(box), option: 2), margin: 5) == 0)
+    // 太短：照实线画
+    let short = try draw(.line(from: from, to: CGPoint(x: 40, y: 100)))
+    #expect((20...40).allSatisfy { short(CGPoint(x: $0, y: 100)) > 200 })
+
+    let old = Data(#"{"color":1,"weight":1,"option":0}"#.utf8)
+    #expect(try JSONDecoder().decode(Annotation.Style.self, from: old).dashed == nil)
+    let kept = try JSONDecoder().decode(
+      Annotation.Style.self, from: JSONEncoder().encode(Annotation.Style(dashed: true)))
+    #expect(kept.dashed == true)
+    #expect(
+      Annotation.Tool.allCases.filter(\.hasDash) == [.rectangle, .ellipse, .arrow, .line])
+  }
+
+  /// 屏幕那么长的弯箭头也画得动（拖着的时候每动一下建一次）
+  @Test func dashedArrowIsQuick() {
+    let shape = Annotation.Shape.arrow(
+      from: .zero, to: CGPoint(x: 2400, y: 1300), bend: CGVector(dx: 0, dy: 0.2))
+    let annotation = Annotation(shape: shape, style: .init(weight: .small, option: 1, dashed: true))
+    var ink: CGPath?
+    let took = ContinuousClock().measure { for _ in 0..<20 { ink = annotation.dashedInk } } / 20
+    print("dashed-ink", took)
+    #expect(ink != nil && took < .milliseconds(25))
+  }
+
   // 双头箭头（拍板 O4）：两头都有箭头、杆一样粗；直的、弯的都是。单头的尾巴那头只有细杆
   @Test func doubleArrows() throws {
     let from = CGPoint(x: 10, y: 50)

@@ -489,6 +489,9 @@ final class ScreenRecorder: NSObject {
   private var hud: RecordingHUD?
   /// 点按圈和按键提示（显示点按 / 显示按键任一开着的录屏才有；只录声音没有）：开流前建、停的那一刻收
   private(set) var inputOverlay: InputOverlay?
+  /// 在画面上画（第一次点才建，之后留到录完：窗口号不变，过滤器不用再换）和画的时候临时注册的 Esc
+  private var pen: RecordPen?
+  private var penEscape: Int?
   private var stopItem: NSStatusItem?
   private var timer: Timer?
   /// 本 App 的菜单开着时每 0.1 s 比一次例外（watchMenus）
@@ -987,6 +990,7 @@ final class ScreenRecorder: NSObject {
     guard medium == .screen else { return [] }
     var ids = ScreenCapture.recordedOwnWindows(ScreenCapture.ownWindows())
     if let overlay = inputOverlay?.windowID { ids.insert(overlay) }
+    if let pen = pen?.windowID { ids.insert(pen) }
     // 摄像头小窗（同点按圈：层级在状态栏以上）；它的悬停控件是另一扇窗口，不列，不进画面
     if let bubble = camera?.windowID { ids.insert(bubble) }
     if hidesDesktopIcons { ids.formUnion(Self.finderWindows()) }
@@ -1144,6 +1148,7 @@ final class ScreenRecorder: NSObject {
     case .stop: stop()
     case .pause: togglePause()
     case .camera: toggleCamera()
+    case .draw(let tool): toggleDrawing(tool)
     // 待录的开始钮和来源开关只有录音的 HUD 有
     case .start, .systemAudio, .microphone: break
     }
@@ -1190,6 +1195,7 @@ final class ScreenRecorder: NSObject {
       activity = nil
       inputOverlay?.close()
       inputOverlay = nil
+      stopDrawing()
     } else {
       beginActivity()
     }
@@ -1225,6 +1231,9 @@ final class ScreenRecorder: NSObject {
     island?.endActivity(Self.islandActivity)
     border?.orderOut(nil)
     border = nil
+    stopDrawing()
+    pen?.close()
+    pen = nil
     hud?.close()
     hud = nil
     inputOverlay?.close()
@@ -1549,6 +1558,32 @@ final class ScreenRecorder: NSObject {
     guard hud != nil else { return }
     island?.show(
       "摄像头断开了", detail: "后面的画面里没有摄像头小窗", tone: .warning, symbol: "video.slash.fill")
+  }
+
+  /// 点了 HUD 上的画笔 / 箭头 / 矩形：开始画、换一样，再点亮着的那样就不画了
+  private func toggleDrawing(_ tool: Annotation.Tool) {
+    if let pen, pen.isOn, pen.tool == tool { return stopDrawing() }
+    let pen = pen ?? RecordPen(frame: region)
+    if !pen.isOn {
+      pen.present()
+      penEscape = hotKeys?.registerEscape { [weak self] in self?.stopDrawing() }
+      Island.announce("在画面上拖动来画，按 Esc 退出")
+    }
+    pen.tool = tool
+    pen.isOn = true
+    self.pen = pen
+    hud?.setDrawing(tool)
+    refreshFilterIfNeeded()
+    Log.record.info("录屏时画：\(tool)")
+  }
+
+  private func stopDrawing() {
+    guard let pen, pen.isOn else { return }
+    pen.isOn = false
+    hotKeys?.unregisterEscape(penEscape)
+    penEscape = nil
+    hud?.setDrawing(nil)
+    Log.record.info("录屏时画：不画了")
   }
 
   /// 录制中点了 HUD 上的摄像头：开着就关（同点小窗的 ✕）；关着就开——有授权直接开，没问过当场问（遮罩早收了，系统框不会被

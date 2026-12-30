@@ -1162,7 +1162,7 @@ import Observation
     island.show("已复制", detail: "\(Island.excerpt(text))")
   }
 
-  /// 钉得了的条目：图片，和有字的文字条目（2026-11-05，同「钉住剪贴板内容」：排成卡片 PinBoard.textCard）。文件不钉（只有文件名）
+  /// 钉得了的条目：图片，和有字的文字条目（2026-11-05，同「钉住剪贴板里的图或文字」：排成卡片 PinBoard.textCard）。文件不钉（只有文件名）
   static func isPinnable(_ item: ClipItem) -> Bool {
     switch item.kind {
     case .image: true

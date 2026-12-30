@@ -12,7 +12,9 @@ extension SelectionView {
     toolbar.onClick = { [unowned self] item in
       finishSizeEditing(commit: true)  // 输入着尺寸点了栏：先按输入的改选区再出图
       // 点开着菜单的那颗 ▾ 是收起它（closesMenu），别先收掉
-      if ![.saveMenu, .recognizeMenu, .translateMenu].contains(item) { hudMenu?.dismiss() }
+      if ![.saveMenu, .recognizeMenu, .translateMenu, .paste, .pasteMenu].contains(item) {
+        hudMenu?.dismiss()
+      }
       switch item {
       case .tool(let tool): choose(tool)
       case .undo: undo()
@@ -23,6 +25,8 @@ extension SelectionView {
       case .saveMenu: toggleSaveMenu()
       case .recognizeMenu: toggleRecognizeMenu()
       case .translateMenu: toggleTranslateMenu()
+      case .paste: pasteToApp()
+      case .pasteMenu: togglePasteMenu()
       case .cancel: cancel()
       // 截图框选的工具栏里没有裁剪（调选区就是裁剪）、没有「完成」（那是从截图历史改标注时的）
       case .crop, .done: break
@@ -38,11 +42,12 @@ extension SelectionView {
     styleBar.onEyedropper = { [unowned self] in beginPickingColor() }
     styleBar.onWeight = { [unowned self] weight in
       restyle {
-        $0.weight = weight
-        $0.diameter = nil  // 序号拖角改过的大小：点了三档就回到三档
+        $0.pick(weight)
       }
     }
     styleBar.onOption = { [unowned self] option in restyle { $0.option = option } }
+    styleBar.onDash = { [unowned self] dotted in restyle { $0.toggleDash(dotted: dotted) } }
+    styleBar.onMore = { [unowned self] button in toggleStylePanel(from: button) }
     styleBar.onFontStep = { [unowned self] step in restyle { $0 = $0.stepped(step, for: .text) } }
     styleBar.onFontMenu = { [unowned self] button in toggleFontMenu(from: button) }
     styleBar.onNumber = { [unowned self] delta in renumberSelected(by: delta) }
@@ -64,6 +69,8 @@ extension SelectionView {
     toolbar?.setModes(
       picksText: styleDefaults.bool(forKey: Prefs.screenshotPicksText),
       overlays: styleDefaults.bool(forKey: Prefs.translateScreenshotOverlay))
+    let target = ShotPaste.preferred(in: styleDefaults)
+    toolbar?.setPasteTarget(name: target?.localizedName, icon: target?.icon)
   }
 
   /// 录屏：录制条放在截图工具栏的位置（toolbarPlacement），同样从选区那条边长出来、拖动选区时淡出
@@ -275,6 +282,7 @@ extension SelectionView {
   private static var saveMenuLabel: String { String(localized: "存储选项") }
   private static var recognizeMenuLabel: String { String(localized: "识字的方式") }
   private static var translateMenuLabel: String { String(localized: "翻译的方式") }
+  private static var pasteMenuLabel: String { String(localized: "贴进哪个 App") }
   private static var rebindMenuLabel: String { String(localized: "快捷键") }
   /// 等新的键最多等多久（秒）：提示一直在，过了就当取消
   private static let rebindWait = 60.0
@@ -411,6 +419,16 @@ extension SelectionView {
     present(
       .fontSizes(current: shownStyle.textSize) { [weak self] size in
         self?.restyle { $0.fontSize = size }
+      }, anchor: button.convert(button.bounds, to: self))
+  }
+
+  /// 「更多样式」：任意颜色、不透明度、粗细；开着时再点一下收起
+  private func toggleStylePanel(from button: NSView) {
+    if closesMenu(StylePanel.menuLabel) { return }
+    guard let tool = editor != nil ? .text : selected?.tool ?? tool else { return }
+    present(
+      StylePanel(tool: tool, style: shownStyle) { [weak self] live, change in
+        self?.applyStyle(live: live, change)
       }, anchor: button.convert(button.bounds, to: self))
   }
 
@@ -561,6 +579,9 @@ extension SelectionView {
           .init(title: String(localized: "在图上选字"), key: picks ? key : nil, checked: picks) {
             [weak self] in self?.chooseRecognize(picksText: true)
           },
+          .init(title: String(localized: "对照原图改字…")) { [weak self] in
+            self?.output(.recognize, picking: false, proofreads: true)
+          },
         ], label: Self.recognizeMenuLabel),
       anchor: body.convert(body.bounds, to: self).union(caret.convert(caret.bounds, to: self)))
   }
@@ -602,6 +623,40 @@ extension SelectionView {
     styleDefaults.set(overlays, forKey: Prefs.translateScreenshotOverlay)
     refreshModes()
     output(.translate)
+  }
+
+  /// 贴进 App（V）：贴过的那个还开着就直接贴，没贴过先弹菜单选
+  func pasteToApp() {
+    if let id = ShotPaste.preferred(in: styleDefaults)?.bundleIdentifier {
+      output(.copy, pasteInto: id)
+    } else {
+      togglePasteMenu()
+    }
+  }
+
+  /// 贴进 App 的 ▾：能贴的 App，点一个就贴进去、记住它
+  private func togglePasteMenu() {
+    if closesMenu(Self.pasteMenuLabel) { return }
+    guard let toolbar, !toolbar.isHidden, let body = toolbar.button(for: .paste),
+      let caret = toolbar.button(for: .pasteMenu)
+    else { return NSSound.beep() }
+    let apps = ShotPaste.targets(owners: owners.flatMap { $0 }, in: styleDefaults)
+    let preferred = ShotPaste.preferred(in: styleDefaults)?.bundleIdentifier
+    guard !apps.isEmpty else { return NSSound.beep() }
+    present(
+      HUDMenu(
+        apps.map { app in
+          let id = app.bundleIdentifier ?? ""
+          return HUDMenu.Entry(
+            title: app.localizedName ?? id, key: id == preferred ? ShotKey.paste.label : nil,
+            icon: app.icon
+          ) { [weak self] in
+            guard let self else { return }
+            ShotPaste.remember(id, in: styleDefaults)
+            output(.copy, pasteInto: id)
+          }
+        }, label: Self.pasteMenuLabel),
+      anchor: body.convert(body.bounds, to: self).union(caret.convert(caret.bounds, to: self)))
   }
 
   /// 尺寸胶囊的比例按钮：HUD 菜单（自由 / 1:1 / 4:3 / 3:2 / 16:9 / 9:16，勾着锁住的那个）；开着时再点一下收起

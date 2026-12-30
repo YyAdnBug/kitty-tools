@@ -32,6 +32,7 @@ struct ScreenshotTab: View {
   @AppStorage(Prefs.screenshotToolbarAlign) private var toolbarAlign = "right"
   @AppStorage(Prefs.screenshotCopyAs) private var copyAs = "image"
   @AppStorage(Prefs.screenshotSavesJPEG) private var savesJPEG = false
+  @AppStorage(Prefs.screenshotFileName) private var fileName = ""
   @AppStorage(Prefs.screenshotSavesOneX) private var savesOneX = false
   @AppStorage(Prefs.screenshotKeepsColors) private var keepsColors = false
   @AppStorage(Prefs.screenshotShowsHint) private var showsHint = true
@@ -559,6 +560,18 @@ struct ScreenshotTab: View {
     return "选 PNG 文件能粘进聊天和文件夹"
   }
 
+  /// 文件名那一行的副标题：照现在的规则起一个给人看
+  private var fileNameSample: String {
+    ShotFileName.name(rule: fileName, date: .now, app: String(localized: "备忘录"))
+      + (savesJPEG ? ".jpg" : ".png")
+  }
+
+  /// 接在规则后面；还空着时先把默认的写出来，不然一加就只剩这一个词
+  private func insert(_ token: ShotFileName.Token) {
+    if fileName.trimmingCharacters(in: .whitespaces).isEmpty { fileName = ShotFileName.standard }
+    fileName += (fileName.hasSuffix(" ") ? "" : " ") + token.text
+  }
+
   /// 「高级…」表单（拍板 3 起只留一年改一次的，分三组）：存出去的文件、计时、识字与钉图
   @ViewBuilder private var advanced: some View {
     // 产品体检 C6：存出去的文件（存储、拖出去、拷贝成文件、共享）；截图历史里留的原图不跟
@@ -579,6 +592,24 @@ struct ScreenshotTab: View {
           .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.screenshotOneX)
+      SettingRow(
+        title: "截图文件名", subtitle: "\(fileNameSample)",
+        info:
+          "花括号里的词会换成截图那一刻的日期、时间和正在用的 App，别的字照写；留空用默认的。同名时后面加「 2」。录屏、录音的文件名不变。"
+      ) {
+        HStack(spacing: 8) {
+          TextField("截图文件名", text: $fileName, prompt: Text(verbatim: ShotFileName.standard))
+            .textFieldStyle(.roundedBorder)
+            .frame(width: 210)
+          Menu("插入") {
+            ForEach(ShotFileName.Token.allCases, id: \.self) { token in
+              Button("\(token.text)") { insert(token) }
+            }
+          }
+          .fixedSize()
+        }
+      }
+      .settingsAnchor(.screenshotFileName)
     } header: {
       Text("存出去的文件")
     }

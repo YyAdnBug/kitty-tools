@@ -176,6 +176,8 @@ extension SelectionView {
           selectedAnnotation = counter.id
           drag = .moveAnnotation(counter, start: point, before: before, copyOf: nil)
         default:
+          textRow =
+            tool == .highlighter ? TextRow.at(point, in: image, viewSize: bounds.size) : nil
           drag = .annotate(start: point)
         }
         return
@@ -253,6 +255,14 @@ extension SelectionView {
     switch drag {
     case .annotate(let start)?:
       guard let tool else { return }
+      // 荧光笔落在一行字上：横着贴住这行、高度跟着字（2026-12-30）；拖离这行、按住 ⌥ 照旧随手画
+      if tool == .highlighter, !modifiers.contains(.option),
+        var mark = textRow?.mark(from: start, to: point, style: style, in: area)
+      {
+        mark.id = draft?.id ?? mark.id
+        draft = mark
+        return
+      }
       guard tool == .pen else {
         guard
           let shape = Annotation.shape(
@@ -394,6 +404,9 @@ extension SelectionView {
       // 单击：截鼠标下最前面的窗口，没有窗口就截整屏；已有选区（本屏或别的屏）时点选区外什么也不做，
       // 免得误点丢掉选区
       if !isAdjusting, !session.hasSelection(besides: self) {
+        if toggleGroup(at: point) { break }
+        finishGroup()  // 松开 ⌘ 的那一下没收到（切到别处去了）：先合好，这一下不另选
+        if isAdjusting { break }
         let picked = pressedHover ?? hoverRect(at: point) ?? bounds
         // 选中的正好是一整扇窗口（全在这块屏里、不是窗口里的元素）：记下它，出图时能单独截（N1）。先记再选中：
         // 选中时那一下重画就按它的圆角画（selectionRadius）
@@ -523,6 +536,12 @@ extension SelectionView {
       return NSCursor.frameResize(position: Self.position(of: handle), directions: .all).set()
     }
     if annotation(at: point) != nil { return NSCursor.openHand.set() }
+    if tool == .highlighter, selection.contains(point) {
+      // 落笔前光标就是这一笔的高：在一行字上时跟着字
+      let height =
+        TextRow.at(point, in: image, viewSize: bounds.size)?.height ?? style.highlighterHeight
+      return TextRow.cursor(height: height, color: style.paint).set()
+    }
     if let tool, selection.contains(point) {
       return (tool == .text ? NSCursor.iBeam : NSCursor.crosshair).set()
     }

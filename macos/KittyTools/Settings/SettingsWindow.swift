@@ -281,7 +281,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .translate:
       "语言,第一语言,第二语言,字号,换行,自动复制,复制即译,历史,导出,CSV,Anki,位置,浮窗位置,鼠标,清空,服务,密钥,查词,词典,单词,音标,例句,生词本,收藏,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,AI,模型"
     case .hotkeys:
-      // 「钉图」：动作名是「钉住剪贴板内容」，搜「钉图」也要找得到这一页；动作名另外加（searchWords）
+      // 「钉图」：动作名是「钉住剪贴板里的图或文字」，搜「钉图」也要找得到这一页；动作名另外加（searchWords）
       "快捷键,热键,冲突,录制,恢复默认,速查,按键,钉图,停用,屏蔽,App,不响应"
     case .about:
       "版本,更新,日志,发布,欢迎,引导"

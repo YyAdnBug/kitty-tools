@@ -295,7 +295,7 @@ struct ScreenshotBatch7Tests {
 
   // MARK: C9 D17 钉图的按键与右键菜单
 
-  // 右键菜单：拷贝 / 识字并拷贝 O / 翻译 / 存储到「X」⌘S / 另存为… ⇧⌘S ｜ 透明度 / 放大 ⌘+ / 缩小 ⌘- / 原始大小 ⌘0 ｜ 关闭 ⌘W
+  // 右键菜单：拷贝 / 标注 A / 识字并拷贝 O / 翻译 / 存储到「X」⌘S / 另存为… ⇧⌘S ｜ 透明度 / 放大 ⌘+ / 缩小 ⌘- / 原始大小 ⌘0 ｜ 关闭 ⌘W
   @Test func pinMenuMatchesShotOutputs() throws {
     let board = PinBoard()
     var outputs: [RegionSelector.Action] = []
@@ -313,7 +313,7 @@ struct ScreenshotBatch7Tests {
     let translates = Feature.translate.isOn
     #expect(
       menu.items.map(\.title)
-        == ["拷贝", "识字并拷贝"] + (translates ? ["翻译"] : []) + [
+        == ["拷贝", "标注…", "识字并拷贝"] + (translates ? ["翻译"] : []) + [
           "存储到「\(folder)」", "另存为…", "共享…", "上传并拷贝链接", "", "透明度", "放大", "缩小",
           "原始大小", "隐藏边框和阴影", "", "关闭",
         ])
@@ -324,12 +324,12 @@ struct ScreenshotBatch7Tests {
     }
     let command = NSEvent.ModifierFlags.command.rawValue
     let shiftCommand = NSEvent.ModifierFlags([.command, .shift]).rawValue
-    #expect(key("拷贝") == "\(command):c" && key("识字并拷贝") == "0:o")
+    #expect(key("拷贝") == "\(command):c" && key("识字并拷贝") == "0:o" && key("标注…") == "0:a")
     #expect(key("存储到「\(folder)」") == "\(command):s" && key("另存为…") == "\(shiftCommand):s")
     #expect(key("原始大小") == "\(command):0" && key("关闭") == "\(command):w")
     #expect(key("放大") == "\(command):+" && key("缩小") == "\(command):-")
     // 菜单项点下去走对应的输出
-    for item in menu.items.prefix(translates ? 5 : 4) {
+    for item in menu.items.prefix(translates ? 6 : 5) {
       NSApp.sendAction(try #require(item.action), to: item.target, from: item)
     }
     #expect(outputs == [.copy, .recognize] + (translates ? [.translate] : []) + [.save, .saveAs])

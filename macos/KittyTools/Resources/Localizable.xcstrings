@@ -1607,6 +1607,28 @@
         }
       }
     },
+    "%lld 个字" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld character"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld characters"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld 个快捷键" : {
       "localizations" : {
         "en" : {
@@ -8293,13 +8315,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Screenshot,Pin,Scrolling Capture,Capture Text,Nudge Selection,Arrow Keys,Pixel,Resize"
+            "value" : "Screenshot,Pin,Scrolling Capture,Capture Text,Nudge Selection,Arrow Keys,Pixel,Resize,Paste into App,Auto Paste"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素"
+            "value" : "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素,贴进App,截图自动粘贴"
           }
         }
       }
@@ -10719,6 +10741,23 @@
         }
       }
     },
+    "search.screenshot.fileName" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "file name,naming,rename,name,date,time,app name,rule,template,prefix"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "文件名,命名,改名,重命名,名字,日期,时间,App 名,规则,模板,前缀"
+          }
+        }
+      }
+    },
     "search.screenshot.hideDesktop" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12193,6 +12232,168 @@
         }
       }
     },
+    "shot.token.app" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "app"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "App"
+          }
+        }
+      }
+    },
+    "shot.token.date" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "date"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "日期"
+          }
+        }
+      }
+    },
+    "shot.token.day" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "day"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "日"
+          }
+        }
+      }
+    },
+    "shot.token.hour" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hour"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "时"
+          }
+        }
+      }
+    },
+    "shot.token.minute" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "minute"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "分"
+          }
+        }
+      }
+    },
+    "shot.token.month" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "month"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "月"
+          }
+        }
+      }
+    },
+    "shot.token.second" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "second"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "秒"
+          }
+        }
+      }
+    },
+    "shot.token.time" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "time"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "时间"
+          }
+        }
+      }
+    },
+    "shot.token.year" : {
+      "comment" : "截图文件名规则里花括号中的词",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "year"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "年"
+          }
+        }
+      }
+    },
     "snippetExpand.duplicate" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -13162,6 +13363,16 @@
         }
       }
     },
+    "⌘ 单击选几扇窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘-click to pick several windows"
+          }
+        }
+      }
+    },
     "⌘C 拷贝" : {
       "localizations" : {
         "en" : {
@@ -13228,6 +13439,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Press ⌘Z to undo, or put it back from Recently Deleted"
+          }
+        }
+      }
+    },
+    "⌘↩" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘↩"
+          }
+        }
+      }
+    },
+    "⌘单击" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘-click"
           }
         }
       }
@@ -15429,6 +15660,16 @@
         }
       }
     },
+    "不画了（Esc）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Drawing (Esc)"
+          }
+        }
+      }
+    },
     "不看" : {
       "localizations" : {
         "en" : {
@@ -15595,6 +15836,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opaque"
+          }
+        }
+      }
+    },
+    "不透明度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opacity"
           }
         }
       }
@@ -20725,28 +20976,6 @@
         }
       }
     },
-    "删掉 %lld 条？" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Delete %lld item?"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Delete %lld items?"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "删掉的便签在这里留 %lld 天" : {
       "localizations" : {
         "en" : {
@@ -20809,12 +21038,12 @@
         }
       }
     },
-    "删掉选中的那条" : {
+    "删掉选中的（⌘Z 撤销）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Delete the selected one"
+            "value" : "Delete the selected items (⌘Z to undo)"
           }
         }
       }
@@ -22293,16 +22522,6 @@
         }
       }
     },
-    "历史里这几条连同留着的原图一起删掉，不能撤销；已经存到文件夹里的文件不动。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "These history items and their originals will be deleted. This can’t be undone. Files already saved to folders aren’t affected."
-          }
-        }
-      }
-    },
     "压暗屏幕" : {
       "localizations" : {
         "en" : {
@@ -22529,6 +22748,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reason: %@"
+          }
+        }
+      }
+    },
+    "原图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original image"
           }
         }
       }
@@ -27217,6 +27446,26 @@
         }
       }
     },
+    "在画面上拖动来画，按 Esc 退出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag on the screen to draw. Press Esc to stop."
+          }
+        }
+      }
+    },
+    "在画面上画，几秒后自己淡掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draw on screen; strokes fade after a few seconds"
+          }
+        }
+      }
+    },
     "在监听的端口" : {
       "localizations" : {
         "en" : {
@@ -27775,6 +28024,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Backup, Export & Import"
+          }
+        }
+      }
+    },
+    "备忘录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes"
           }
         }
       }
@@ -29048,6 +29307,16 @@
         }
       }
     },
+    "完成：标到钉图上，不出图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done: update the pinned image, without exporting"
+          }
+        }
+      }
+    },
     "完成：标注存回截图历史，不出图" : {
       "localizations" : {
         "en" : {
@@ -29394,6 +29663,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Them"
+          }
+        }
+      }
+    },
+    "对照原图改字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proofread Text"
+          }
+        }
+      }
+    },
+    "对照原图改字…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proofread Against Image…"
+          }
+        }
+      }
+    },
+    "对照着改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proofread"
           }
         }
       }
@@ -32034,6 +32333,28 @@
         }
       }
     },
+    "已恢复 %lld 条，被搜索或筛选挡住了" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item restored, hidden by search or filter"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items restored, hidden by search or filter"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "已恢复收藏夹「%@」" : {
       "localizations" : {
         "en" : {
@@ -32264,6 +32585,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copied path"
+          }
+        }
+      }
+    },
+    "已拷贝，按 ⌘V 粘贴" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied. Press ⌘V to paste"
           }
         }
       }
@@ -32816,6 +33147,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Backups"
+          }
+        }
+      }
+    },
+    "已标到钉图上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added to the pinned image"
           }
         }
       }
@@ -33376,6 +33717,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld selected"
+          }
+        }
+      }
+    },
+    "已选 %lld 扇窗口" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld window picked"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld windows picked"
+                }
+              }
+            }
           }
         }
       }
@@ -36241,6 +36604,16 @@
         }
       }
     },
+    "截图文件名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot File Name"
+          }
+        }
+      }
+    },
     "截图时播放快门声" : {
       "localizations" : {
         "en" : {
@@ -38545,6 +38918,16 @@
         }
       }
     },
+    "拷贝全部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy All"
+          }
+        }
+      }
+    },
     "拷贝全部文字" : {
       "localizations" : {
         "en" : {
@@ -38621,6 +39004,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy Crash Info"
+          }
+        }
+      }
+    },
+    "拷贝并贴进 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy and Paste into %@"
+          }
+        }
+      }
+    },
+    "拷贝并贴进 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy and Paste into App"
+          }
+        }
+      }
+    },
+    "拷贝并贴进上次贴过的 App（第一次先选）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy and paste into the app you used last (choose one the first time)"
+          }
+        }
+      }
+    },
+    "拷贝成 Markdown" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy as Markdown"
           }
         }
       }
@@ -39549,6 +39972,16 @@
         }
       }
     },
+    "按段接好" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paragraphs"
+          }
+        }
+      }
+    },
     "按源键时 Mac 收到的键" : {
       "localizations" : {
         "en" : {
@@ -40195,6 +40628,16 @@
         }
       }
     },
+    "授权辅助功能后能自动贴进去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Accessibility access to paste automatically"
+          }
+        }
+      }
+    },
     "排列" : {
       "localizations" : {
         "en" : {
@@ -40271,6 +40714,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Queue for Pasting"
+          }
+        }
+      }
+    },
+    "排版" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Layout"
           }
         }
       }
@@ -44737,6 +45190,36 @@
         }
       }
     },
+    "更多样式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More styles"
+          }
+        }
+      }
+    },
+    "更多样式：任意颜色、不透明度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More styles: any color, opacity"
+          }
+        }
+      }
+    },
+    "更多样式：任意颜色、不透明度、粗细" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More styles: any color, opacity, thickness"
+          }
+        }
+      }
+    },
     "更多：翻译历史、导出、复制即译、设置" : {
       "localizations" : {
         "en" : {
@@ -46571,6 +47054,16 @@
         }
       }
     },
+    "松开 ⌘ 一起截" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release ⌘ to capture them together"
+          }
+        }
+      }
+    },
     "松开之后换了地方" : {
       "localizations" : {
         "en" : {
@@ -46812,6 +47305,16 @@
         }
       }
     },
+    "标注…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annotate…"
+          }
+        }
+      }
+    },
     "标注（A）" : {
       "localizations" : {
         "en" : {
@@ -46828,6 +47331,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Annotate (draw on the long image, then output)"
+          }
+        }
+      }
+    },
+    "标注，点「完成」标到钉图上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annotate; click Done to update the pinned image"
           }
         }
       }
@@ -47909,6 +48422,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recognizing text. Wait a moment."
+          }
+        }
+      }
+    },
+    "正在认表格…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading the table…"
           }
         }
       }
@@ -50330,6 +50853,16 @@
         }
       }
     },
+    "没等到那个 App 的窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That app’s window didn’t come up in time"
+          }
+        }
+      }
+    },
     "没联网" : {
       "localizations" : {
         "en" : {
@@ -52438,6 +52971,16 @@
         }
       }
     },
+    "点线" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dotted"
+          }
+        }
+      }
+    },
     "点缩略图可能切不到那一扇" : {
       "localizations" : {
         "en" : {
@@ -52544,6 +53087,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cropped to the corner radius, no shadow"
+          }
+        }
+      }
+    },
+    "照原图分行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original Lines"
           }
         }
       }
@@ -55858,6 +56411,16 @@
         }
       }
     },
+    "粗细" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thickness"
+          }
+        }
+      }
+    },
     "粘贴" : {
       "localizations" : {
         "en" : {
@@ -58467,6 +59030,16 @@
         }
       }
     },
+    "色相" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hue"
+          }
+        }
+      }
+    },
     "芬兰语" : {
       "localizations" : {
         "en" : {
@@ -58483,6 +59056,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chip: %@"
+          }
+        }
+      }
+    },
+    "花括号里的词会换成截图那一刻的日期、时间和正在用的 App，别的字照写；留空用默认的。同名时后面加「 2」。录屏、录音的文件名不变。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Words in braces are replaced with the date, time, and the app in use when you take the screenshot; everything else is kept as is. Leave it empty for the default. Files with the same name get “ 2” at the end. Recordings keep their own names."
           }
         }
       }
@@ -58869,6 +59452,16 @@
         }
       }
     },
+    "虚线" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dashed"
+          }
+        }
+      }
+    },
     "行为" : {
       "localizations" : {
         "en" : {
@@ -58935,6 +59528,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Smileys & People"
+          }
+        }
+      }
+    },
+    "表格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Table"
           }
         }
       }
@@ -60263,6 +60866,16 @@
         }
       }
     },
+    "识别出的文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognized text"
+          }
+        }
+      }
+    },
     "识别到的文字" : {
       "localizations" : {
         "en" : {
@@ -61133,6 +61746,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paste it into your AI of choice and describe what you want in the last section"
+          }
+        }
+      }
+    },
+    "贴进哪个 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste into Which App"
           }
         }
       }
@@ -63620,6 +64243,16 @@
         }
       }
     },
+    "这张图里没认出表格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No table found in this image"
+          }
+        }
+      }
+    },
     "这张还没存成文件，先存储一下" : {
       "localizations" : {
         "en" : {
@@ -64750,6 +65383,16 @@
         }
       }
     },
+    "选几扇窗口，松开 ⌘ 一起截（空隙是透明的）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick several windows; release ⌘ to capture them together (gaps are transparent)"
+          }
+        }
+      }
+    },
     "选区 %@ 像素" : {
       "localizations" : {
         "en" : {
@@ -65734,12 +66377,12 @@
         }
       }
     },
-    "钉住剪贴板内容" : {
+    "钉住剪贴板里的图或文字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pin Clipboard Content"
+            "value" : "Pin Image or Text from Clipboard"
           }
         }
       }
@@ -67006,6 +67649,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Food & Drink"
+          }
+        }
+      }
+    },
+    "饱和度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saturation"
           }
         }
       }

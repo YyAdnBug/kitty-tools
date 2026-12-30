@@ -88,7 +88,7 @@ struct ShotKeysTests {
     let items: [EditorToolbar.Item] =
       Annotation.Tool.allCases.map { .tool($0) } + [
         .undo, .redo, .output(.recognize), .output(.pin), .output(.save), .output(.copy), .saveMenu,
-        .scroll, .record, .crop,
+        .scroll, .record, .crop, .paste,
       ]
     let mapped = items.compactMap(EditorToolbar.shotKey(for:))
     #expect(mapped.count == items.count)

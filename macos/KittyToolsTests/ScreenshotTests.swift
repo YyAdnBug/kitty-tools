@@ -587,6 +587,31 @@ struct ScreenshotTests {
     #expect(red(10, 6) == 0 && red(10, 7) == 255)
   }
 
+  // 文件名规则：中英写法都认；不能当文件名的字符换掉、不变成隐藏文件、不超长；认不出的花括号留着；空的用默认；
+  // App 名里带花括号也不会再换一遍
+  @Test func fileNameRules() throws {
+    let date = try #require(
+      Calendar.current.date(
+        from: DateComponents(year: 2026, month: 9, day: 4, hour: 8, minute: 5, second: 3)))
+    func name(_ rule: String, app: String? = "备忘录") -> String {
+      ShotFileName.name(rule: rule, date: date, app: app)
+    }
+    #expect(name("") == "截图 2026-09-04 08.05.03")
+    #expect(name(ShotFileName.standard) == name(""))
+    #expect(name("{App} {date}") == "备忘录 2026-09-04")
+    #expect(name("{年}{month}{日}-{Hour}{分}{second}") == "20260904-080503")
+    #expect(name("{App} {日期}", app: nil) == "2026-09-04")
+    #expect(name("a/b:c|d\n{谁}") == "a-b-c-d-{谁}")
+    #expect(name("../../x") == "-..-x")
+    #expect(name(" .. ") == name("") && name("{App}", app: nil) == name(""))
+    #expect(name("{App}", app: "{日期}") == "{日期}")
+    #expect(name(String(repeating: "长", count: 200)).utf8.count == 198)
+    for token in ShotFileName.Token.allCases {
+      #expect(!name("{\(token.title.chinese)}").contains("{"))
+      #expect(!name("{\(token.title.english)}").contains("{"))
+    }
+  }
+
   @Test func quickSaveNamesNeverOverwrite() throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

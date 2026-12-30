@@ -21,8 +21,31 @@ nonisolated enum OCR {
   @concurrent static func recognizeText(in url: URL) async -> String? {
     enter()
     defer { leave() }
-    guard let observations = try? await request().perform(on: url) else { return nil }
-    return String(join(observations).prefix(maxCharacters))
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    return try? await text(in: data)
+  }
+
+  /// 一个图片文件里的字，一行一行按认出来的顺序拼起来、截到 maxCharacters（剪贴板、截图历史的后台识字，只拿来搜索）。
+  /// 自己解出来好切段认（bands）；带着转正信息的照片、解不出来的照旧把文件交给 Vision，它认得里面记的方向
+  private static func text(in data: Data) async throws -> String {
+    var texts: [String]
+    if let source = CGImageSourceCreateWithData(data as CFData, nil),
+      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      properties[kCGImagePropertyOrientation] as? Int ?? 1 == 1,
+      let image = CGImageSourceCreateImageAtIndex(
+        source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+    {
+      texts = try await readLines(in: image) { read, _ in
+        read.topCandidates(1).first.map { [Line(text: $0.string, box: read.boundingBox.cgRect)] }
+          ?? []
+      }.map(\.text)
+    } else {
+      texts = try await request().perform(on: data).compactMap {
+        $0.topCandidates(1).first?.string
+      }
+    }
+    texts = texts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    return String(texts.joined(separator: "\n").prefix(maxCharacters))
   }
 
   /// 截图翻译、识字：带行框的一行行（Vision 顺序，左右分栏时先左栏后右栏；同一行被拆开的碎块已经接回去，见 mergingRows）；
@@ -34,9 +57,7 @@ nonisolated enum OCR {
   {
     enter()
     defer { leave() }
-    guard let observations = try? await request().perform(on: image) else { return nil }
-    let size = CGSize(width: image.width, height: image.height)
-    let lines = observations.flatMap { observation -> [Line] in
+    let lines = try? await readLines(in: image) { observation, size -> [Line] in
       guard let candidate = observation.topCandidates(1).first else { return [] }
       let text = candidate.string.trimmingCharacters(in: .whitespaces)
       guard !text.isEmpty else { return [] }
@@ -56,6 +77,8 @@ nonisolated enum OCR {
       }
       return [Line(text: text, box: observation.boundingBox.cgRect, words: words)]
     }
+    guard let lines else { return nil }
+    let size = CGSize(width: image.width, height: image.height)
     // 去图标要在接回同一行的碎块之前：不然图标先并进旁边的字里
     return mergingRows(
       droppingIcons ? droppingIconLines(lines, imageSize: size) : lines, imageSize: size)
@@ -149,13 +172,15 @@ nonisolated enum OCR {
     await foreground.beginUse()?.value
     enter()
     defer { leave() }
-    guard let observations = try? await request().perform(on: image) else { return nil }
-    return observations.flatMap { observation -> [CGRect] in
+    // 要打码的那几段先当成这一行的词带着，切段接起来以后再取出来（切口上那一行不会打两遍）
+    let lines = try? await readLines(in: image) { observation, _ in
       guard let candidate = observation.topCandidates(1).first else { return [] }
-      return Redaction.ranges(in: candidate.string).compactMap {
-        candidate.boundingBox(for: $0)?.boundingBox.cgRect
+      let words = Redaction.ranges(in: candidate.string).compactMap {
+        candidate.boundingBox(for: $0).map { Word(text: "", box: $0.boundingBox.cgRect) }
       }
+      return [Line(text: candidate.string, box: observation.boundingBox.cgRect, words: words)]
     }
+    return lines?.flatMap { $0.words.map(\.box) }
   }
 
   /// 整行只有一个字、字框接近正方形（宽高差不到两成）、又比正文（中位行高）高出三成以上的：多半是图标被认成了字
@@ -250,6 +275,109 @@ nonisolated enum OCR {
     return request
   }
 
+  // MARK: 切段认（2026-12-30）
+
+  /// 图越大系统看得越粗，小字先没了：1400 宽、26 像素的字，整张给它 3000 高漏一成、6000 高漏八成、8500 高一行都没有
+  /// （27.3 实测）。所以长图切成这么高的一段段认，相邻两段叠 bandOverlap——切口上那一行在另一段里是完整的
+  static let bandHeight = 1280
+  static let bandOverlap = 96
+
+  /// 从上往下切成哪几段（像素行）；不长的就整张一段。纯函数，配单测。
+  /// ponytail: 左右分栏的长图，切开以后是一段左栏一段右栏地接着；有人要再按栏排
+  static func bandRows(width: Int, height: Int) -> [Range<Int>] {
+    guard height > 2 * bandHeight, height > width else { return [0..<height] }
+    return stride(from: 0, to: height - bandOverlap, by: bandHeight - bandOverlap).map {
+      $0..<min($0 + bandHeight, height)
+    }
+  }
+
+  /// 图里横着的一段，和在它里面认出来的
+  private struct Band {
+    var rows: Range<Int>
+    var reads: [RecognizedTextObservation]
+  }
+
+  /// 认一张图，得到一行行（框是整张图的归一化坐标）。line：把 Vision 的一块变成行，框按那一段的归一化坐标给（同 Vision），
+  /// 另给那一段的像素大小
+  private static func readLines(
+    in image: CGImage, _ line: (RecognizedTextObservation, CGSize) -> [Line]
+  ) async throws -> [Line] {
+    let rows = bandRows(width: image.width, height: image.height)
+    // 三段一起认：整套 25 段从约 15 秒降到 5 秒上下，再多不见快
+    let bands = try await withThrowingTaskGroup(of: (Int, [Band]).self) { group in
+      var found = [[Band]](repeating: [], count: rows.count)
+      for (index, part) in rows.enumerated() {
+        if index >= 3, let (done, bands) = try await group.next() { found[done] = bands }
+        group.addTask { (index, try await read(image, part)) }
+      }
+      for try await (index, bands) in group { found[index] = bands }
+      return found.flatMap { $0 }
+    }
+    let height = CGFloat(image.height)
+    return stitching(
+      bands.map { band in
+        let size = CGSize(width: image.width, height: band.rows.count)
+        let bottom = 1 - CGFloat(band.rows.upperBound) / height
+        let place = CGAffineTransform(
+          a: 1, b: 0, c: 0, d: size.height / height, tx: 0, ty: bottom)
+        return (
+          bottom,
+          band.reads.flatMap { line($0, size) }.map { line in
+            Line(
+              text: line.text, box: line.box.applying(place),
+              words: line.words.map { Word(text: $0.text, box: $0.box.applying(place)) })
+          }
+        )
+      }, overlap: CGFloat(bandOverlap) / height)
+  }
+
+  /// 认一段；一个字都没认出来、又不算矮的，上下切两半各认一遍（最多三层）。系统先粗看一眼有没有字，看不出来当场就交回空的：
+  /// 2880 × 1800 的整屏、26 像素的字原来是 0 行，切开以后出来八成；真没有字的图多花约半秒（27.3 实测）。
+  /// ponytail: 字只占左边一小条、右边大片空白的宽图，切到最矮还可能有一段是空的（左右也切开就都认得出，但会把一行字切断）
+  private static func read(
+    _ image: CGImage, _ rows: Range<Int>, halving: Int = 3
+  ) async throws -> [Band] {
+    try Task.checkCancellation()
+    let area = CGRect(x: 0, y: rows.lowerBound, width: image.width, height: rows.count)
+    guard let part = rows.count == image.height ? image : image.cropping(to: area) else {
+      return []
+    }
+    let reads = try await request().perform(on: part)
+    guard reads.isEmpty, halving > 0, rows.count > 4 * bandOverlap else {
+      return [Band(rows: rows, reads: reads)]
+    }
+    let half = (rows.count + bandOverlap) / 2
+    return try await read(image, rows.lowerBound..<rows.lowerBound + half, halving: halving - 1)
+      + read(image, rows.upperBound - half..<rows.upperBound, halving: halving - 1)
+  }
+
+  /// 各段的行接成一张图的（纯函数，配单测；框都是整张图的归一化坐标，bottom 是那一段的下沿）：贴着下沿的一行是被切断的，
+  /// 不要——叠着的那一截装得下它，下一段里是完整的（装不下的大字留着）；下一段里和上一段重了的也不要
+  static func stitching(
+    _ bands: [(bottom: CGFloat, lines: [Line])], overlap: CGFloat
+  ) -> [Line] {
+    var result: [Line] = []
+    var above: [Line] = []
+    for (index, band) in bands.enumerated() {
+      above = band.lines.filter { line in
+        let height = line.box.height
+        let isCut =
+          index < bands.count - 1 && line.box.minY - band.bottom < 0.15 * height
+          && height < 0.8 * overlap
+        return !isCut && !above.contains { isSameLine($0.box, line.box) }
+      }
+      result += above
+    }
+    return result
+  }
+
+  /// 两段里认出来的是不是同一行：上下、左右都重了一半以上（按小的那个算）
+  private static func isSameLine(_ a: CGRect, _ b: CGRect) -> Bool {
+    let both = a.intersection(b)
+    return both.width >= 0.5 * min(a.width, b.width)
+      && both.height >= 0.5 * min(a.height, b.height)
+  }
+
   /// 读一个图片文件来识字（访达右键「拷贝图中文字」，2026-11-17）：按照片里记的方向转正（手机竖着拍的照片原始像素是横的，
   /// 不转 Vision 认不出竖排的字），长边最多 maxSide（4096 认字够用；8192 一张就要解成约 268 MB，评审）；读不了是 nil。
   /// 解码在主线程外（mac-native §3 第 1 类：缩略图）
@@ -300,14 +428,14 @@ nonisolated enum OCR {
   /// 进程内识别的记账（识别在后台线程上跑，所以用锁）：正在识几个、识过之后模型是不是还留着
   private static let inProcess = Mutex((running: 0, loaded: false))
 
-  private static func enter() {
+  static func enter() {
     inProcess.withLock {
       $0.running += 1
       $0.loaded = true
     }
   }
 
-  private static func leave() {
+  static func leave() {
     inProcess.withLock { $0.running -= 1 }
   }
 
@@ -537,15 +665,6 @@ nonisolated enum OCR {
     }
   }
 
-  /// 按 Vision 返回的顺序一行一行拼起来（剪贴板图片的识别文字，只拿来搜索）
-  private static func join(_ observations: [RecognizedTextObservation]) -> String {
-    observations.compactMap {
-      $0.topCandidates(1).first?.string.trimmingCharacters(in: .whitespaces)
-    }
-    .filter { !$0.isEmpty }
-    .joined(separator: "\n")
-  }
-
   // MARK: 本次运行的前台识字模型（不同于按系统版本编译的磁盘缓存）
 
   /// 关掉「空闲时释放识字模型」时的预热（PR #39，AppDelegate.warmRecognitionIfKept）：真实请求（AppDelegate.recognizing、
@@ -732,10 +851,7 @@ nonisolated enum OCR {
   /// 2 = 图片不在肯识的那几处（helperRoots；这时标准输出什么都不写）
   @concurrent static func runHelper(_ image: URL) async -> Int32 {
     guard let path = helperPath(image, roots: helperRoots) else { return 2 }
-    guard let data = readWithoutLinks(path),
-      let observations = try? await request().perform(on: data)
-    else { return 1 }
-    let text = String(join(observations).prefix(maxCharacters))
+    guard let data = readWithoutLinks(path), let text = try? await text(in: data) else { return 1 }
     FileHandle.standardOutput.write(Data(encode(text).utf8))
     return 0
   }

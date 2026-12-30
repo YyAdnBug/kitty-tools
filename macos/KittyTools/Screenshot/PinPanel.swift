@@ -3,8 +3,9 @@
 // 触控板两指滑不缩放（系统里它是滚动），妙控鼠标没有捏合、滑动照旧缩放；按住 ⌘ 滚动 / 两指滑是调透明度（scrollUse）。
 // 拖边、拖角也是缩放（2026-12-24 用户要的）：对边 / 对角不动、保持宽高比；自己做，不给窗口 .resizable——带上它，拖到屏幕顶上
 // 松手系统的窗口平铺会把钉图撑满，带阴影的窗口截图的边也不在窗口的边上。
+// 按 A 标注（2026-12-30）：在标注遮罩里打开这张，点「完成」换回钉图上；标注记在这张钉图上，再按 A 接着改，关掉就没了。
 // 按键和截图出图一致（体检 C9 D17）：⌘C 拷贝、O 识字并拷贝、⌘S 存储到快速保存的文件夹、⇧⌘S 另存为…、⌘+ / ⌘- 放大 / 缩小（以钉图中心）、
-// ⌘0 原始大小、⌘W 关闭；右键菜单：拷贝 / 识字并拷贝 / 翻译 / 存储到「桌面」/ 另存为… / 共享…（产品体检 C5）｜ 透明度 / 放大 / 缩小 /
+// ⌘0 原始大小、⌘W 关闭；右键菜单：拷贝 / 标注… / 识字并拷贝 / 翻译 / 存储到「桌面」/ 另存为… / 共享…（产品体检 C5）｜ 透明度 / 放大 / 缩小 /
 // 原始大小 / 隐藏边框和阴影 ｜ 关闭，
 // VoiceOver 的自定义动作同一份（B45）。
 // 右键「隐藏边框和阴影」（2026-12-29，issue #126）：只留图本身，管所有钉图、之后新钉的也照这样（Prefs.pinHidesFrame）；指针停在上面时
@@ -45,6 +46,8 @@ import VisionKit
   }
   /// 右键「上传并拷贝链接」（2026-12-19，AppDelegate 接：编码好交给 ShotUpload.run）：图、像素 / 点
   @ObservationIgnored var upload: @MainActor (CGImage, CGFloat) -> Void = { _, _ in }
+  /// 右键「标注…」/ A（2026-12-30，AppDelegate 接：标注遮罩里打开它的原图和标注，标完调 PinPanel.show(_:)）
+  @ObservationIgnored var annotate: @MainActor (PinPanel) -> Void = { _ in }
   /// 钉图上选中的字拿去做什么（2026-11-17 拍板 C3）
   enum TextAction { case copy, translate, search }
   /// 选中的字的拷贝 / 翻译 / 搜索，由 AppDelegate 接（拷贝走 Paster.write(string:record: true) + 刘海岛、翻译开翻译浮窗、
@@ -419,6 +422,21 @@ final class PinPanel: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
 
+  /// 标注用的（2026-12-30）：没画标注的原图和画在它上面的标注（点坐标）；scale：像素 / 点
+  private(set) lazy var original = view.image
+  private(set) var annotations: [Annotation] = []
+  var scale: CGFloat { view.scale }
+  private var view: PinView { contentView as! PinView }
+
+  /// 标完了：钉着的换成画好标注的那张，左上角、缩放、透明度都不动。裁过的窗口截图四周不再是画好的阴影，当成普通的图
+  func show(_ image: CGImage, original: CGImage, annotations: [Annotation], cropped: Bool) {
+    finishPopIn()
+    (self.original, self.annotations) = (original, annotations)
+    view.replace(image, window: view.shaped && !cropped)
+    hasShadow = !view.shaped && !hidesFrame
+    invalidateShadow()
+  }
+
   /// 藏起圆角、描边和系统阴影，只留图本身。带阴影的窗口截图本来就都没有。
   /// ponytail: 钉上、放回、右键切换时才设；导入、同步换了这个偏好，开着的钉图不跟着变，下一张起才照新的
   var hidesFrame = false {
@@ -582,11 +600,11 @@ final class PinPanel: NSPanel {
 }
 
 private final class PinView: NSView {
-  let image: CGImage
+  private(set) var image: CGImage
   /// 带阴影的窗口截图（N1，PinBoard.pin 的 window）：不裁圆角、不描边，圆钮放进窗口里
-  let shaped: Bool
+  private(set) var shaped: Bool
   /// 钉上时的大小（点）：缩放的基准
-  private let originalSize: CGSize
+  private var originalSize: CGSize
   /// 截图圆角（设置 › 截图，钉上时读；点）：截出来的图四角已经裁成透明，钉图的圆角不能比它小（不然透明的角露在描边里），
   /// 跟着缩放。ponytail: 按现在的设置猜，历史里按更大的圆角截的图钉出来角上会露一点透明，要准就把圆角记进历史
   private let shotRadius = CGFloat(
@@ -774,7 +792,29 @@ private final class PinView: NSView {
 
   private var panel: PinPanel? { window as? PinPanel }
   private var hidesFrame: Bool { panel?.hidesFrame == true }
-  private var scale: CGFloat { CGFloat(image.width) / originalSize.width }
+  var scale: CGFloat { CGFloat(image.width) / originalSize.width }
+
+  /// 换一张图（标注，2026-12-30）：左上角和放大了几倍不变；图里的字重新认
+  func replace(_ next: CGImage, window shaped: Bool) {
+    guard let window else { return }
+    let (scale, frame) = (scale, exactFrame(of: window))
+    let zoom = frame.width / originalSize.width
+    image = next
+    self.shaped = shaped
+    originalSize = CGSize(width: CGFloat(next.width) / scale, height: CGFloat(next.height) / scale)
+    stopText()
+    textLayer?.removeFromSuperview()
+    textLayer = nil
+    window.makeFirstResponder(self)
+    let size = CGSize(width: originalSize.width * zoom, height: originalSize.height * zoom)
+    resize(
+      window,
+      to: CGRect(origin: CGPoint(x: frame.minX, y: frame.maxY - size.height), size: size),
+      animated: false)
+    zoomFrame = nil
+    needsDisplay = true
+    if hovering { startText() }
+  }
 
   override func mouseDown(with event: NSEvent) {
     second = event.clickCount == 2 ? event.locationInWindow : nil
@@ -1083,7 +1123,7 @@ private final class PinView: NSView {
     var available = true
   }
 
-  /// 选中了字时的拷贝 / 翻译「…」/ 用 X 搜索 / 查询「…」/ 全选文字 ｜ 拷贝 / 识字并拷贝 / 翻译 / 存储到「桌面」/ 另存为… / 共享… /
+  /// 选中了字时的拷贝 / 翻译「…」/ 用 X 搜索 / 查询「…」/ 全选文字 ｜ 拷贝 / 标注… / 识字并拷贝 / 翻译 / 存储到「桌面」/ 另存为… / 共享… /
   /// 上传并拷贝链接 ｜
   /// 放大 / 缩小 / 原始大小 / 隐藏边框和阴影 ｜ 关闭（体检 B41 C9 D17：截图家族同名同键）。选中了字时 ⌘C 拷贝字，拷贝整张图改叫「拷贝图像」、不带键
   private var commands: [Command] {
@@ -1115,6 +1155,9 @@ private final class PinView: NSView {
         title: selected ? String(localized: "拷贝图像") : String(localized: "拷贝"),
         key: selected ? "" : "c", keyCode: kVK_ANSI_C, modifiers: .command,
         action: #selector(copyImage)),
+      Command(
+        title: String(localized: "标注…"), key: "a", keyCode: kVK_ANSI_A, modifiers: [],
+        action: #selector(annotateImage), available: Feature.screenshot.isOn),
       Command(
         title: String(localized: "识字并拷贝"), key: "o", keyCode: kVK_ANSI_O, modifiers: [],
         action: #selector(recognizeText)),
@@ -1256,6 +1299,7 @@ private final class PinView: NSView {
       SharePicker.show([url], at: point)
     }
   }
+  @objc private func annotateImage() { if let panel { board?.annotate(panel) } }
   @objc private func recognizeText() { board?.output(.recognize, image, scale) }
   @objc private func uploadImage() { board?.upload(image, scale) }
   @objc private func translateImage() { board?.output(.translate, image, scale) }

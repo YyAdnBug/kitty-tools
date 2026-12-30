@@ -475,6 +475,7 @@ struct ShortcutsSheet: View {
           Entry(String(localized: "空格"), text: "按住平移选区"),
           Entry("⌃", text: "暂停吸附"),
           Entry("⌘", text: "按住显示十字准线"),
+          Entry(String(localized: "⌘单击"), text: "选几扇窗口，松开 ⌘ 一起截（空隙是透明的）"),
           Entry(String(localized: "滚轮"), text: "悬停时换大一块 / 小一块（窗口里的元素）"),
           Entry("Tab", text: "悬停时在「认元素 / 只认窗口」之间切"),
           Entry(key(.lastRegion), text: "选中上次的区域"),
@@ -508,6 +509,7 @@ struct ShortcutsSheet: View {
           Entry(key(.save), text: "快速保存"),
           Entry(key(.saveAs), text: "另存为…"),
           Entry(key(.pin), text: "钉在屏幕上"),
+          Entry(key(.paste), text: "拷贝并贴进上次贴过的 App（第一次先选）"),
           Entry(key(.scroll), text: "长截图"),
           Entry(key(.record), text: "录屏（选区不变；有标注时不切）", needs: .record),
           Entry(key(.recognize), text: "识字并拷贝"),
@@ -543,7 +545,7 @@ struct ShortcutsSheet: View {
           Entry("⇧⌘R", text: "在访达中显示（存过盘的、录制的那几条才有）"),
           Entry("⌘F", text: "搜索（搜来源 App 和种类）"),
           Entry("⌘1", "⌘4", text: "换筛选：⌘1 全部、⌘2 截图、⌘3 长截图、⌘4 录制"),
-          Entry("⌫", text: "删掉选中的那条"),
+          Entry("⌫", text: "删掉选中的（⌘Z 撤销）"),
           Entry(String(localized: "拖出去"), text: "发一份到别的 App 或文件夹（历史里那条还在）"),
         ]),
       // 晾衣绳（第十族，2026-10-26 拍板 C1 C3）：全局的「晾衣绳」不设默认键，没设时那一行写「未设置」。
@@ -604,13 +606,14 @@ struct ShortcutsSheet: View {
             HotKeyAction.audioRecord.hotKey?.display ?? "",
             text: "录制中停止并保存（点菜单栏的 ■ 计时、录音控制条的 ■ 同样）"),
         ]),
-      // mac-overlay-panel §9 钉图；代码在 PinView.keyDown / performKeyEquivalent。全局的「钉住剪贴板内容」（第二轮体检 F1；文字也能钉，issue #4）
+      // mac-overlay-panel §9 钉图；代码在 PinView.keyDown / performKeyEquivalent。全局的「钉住剪贴板里的图或文字」（第二轮体检 F1；文字也能钉，issue #4）
       // 不设默认键，没设时那一行写「未设置」
       Group(
         title: "钉图", symbol: HotKeyAction.pinClipboard.symbol, color: Style.Family.screenshot,
         globals: [.pinClipboard, .pinsToggle, .pinsClose],
         entries: [
           Entry("⌘C", text: "拷贝"),
+          Entry("A", text: "标注，点「完成」标到钉图上"),
           Entry("O", text: "识字并拷贝（翻译在右键菜单里）"),
           Entry("⌘S", text: "快速保存"),
           Entry("⇧⌘S", text: "另存为…"),

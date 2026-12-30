@@ -216,6 +216,39 @@ import Testing
     return context.makeImage()!
   }
 
+  // 按住 ⌘ 一起截的两扇：左右两块，中间 20 点的空隙透明；没选的窗口挡住的换成单独截的；截不到的那扇用冻结帧、角照样圆；
+  // 跨过空隙的箭头两边都在；关着阴影时不留边
+  @Test func groupsKeepGapsTransparent() async throws {
+    let live = Self.image(width: 80, height: 100, fill: Self.green, radius: 20)
+    var capture = Self.capture(annotations: [
+      Annotation(shape: .line(from: CGPoint(x: 10, y: 25), to: CGPoint(x: 90, y: 25)))
+    ])
+    func dress(shadowed: Bool) async -> RegionSelector.Capture {
+      capture.window = WindowShot.Pending(
+        shot: Task { nil },
+        group: [
+          WindowShot.Part(
+            shot: Task { live }, frame: CGRect(x: 0, y: 0, width: 40, height: 50),
+            covered: [CGRect(x: 0, y: 0, width: 40, height: 20)]),
+          WindowShot.Part(shot: Task { nil }, frame: CGRect(x: 60, y: 0, width: 40, height: 50)),
+        ], shadowed: shadowed)
+      return await WindowShot.dress(capture)
+    }
+    let flat = await dress(shadowed: false)
+    let sheet = try #require(flat.original)
+    #expect(sheet.width == 200 && !flat.isWindow && flat.window == nil)
+    #expect(Self.pixel(sheet, 100, 50) == [0, 0, 0, 0])  // 空隙
+    #expect(Self.pixel(sheet, 40, 20) == [255, 0, 0, 255])  // 冻结帧
+    #expect(Self.pixel(sheet, 40, 80) == [0, 255, 0, 255])  // 挡住的那块
+    #expect(Self.pixel(sheet, 160, 50) == [255, 0, 0, 255])
+    #expect(Self.pixel(sheet, 0, 0)[3] < 20 && Self.pixel(sheet, 199, 0)[3] < 20)  // 圆角
+    #expect(Self.pixel(flat.image, 100, 50)[3] == 255)  // 线跨过空隙
+    let shaded = await dress(shadowed: true)
+    let pad = WindowShot.padding(scale: 2)
+    #expect(shaded.isWindow && shaded.image.width == 200 + Int(pad.left + pad.right))
+    #expect(shaded.scale == 2)
+  }
+
   // 截不到（窗口没了、系统服务不答）：交回矩形裁切
   @Test func missingWindowKeepsRectangle() async {
     var capture = Self.capture()

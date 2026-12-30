@@ -255,7 +255,7 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     .screenRecord: "Screen Recording Record Video",
     .audioRecord: "Audio Recording Record Voice Microphone",
     .recordPause: "Pause Resume Recording 暂停录屏 继续录屏 暂停录音 继续录音",
-    // 「钉图」：标题是「钉住剪贴板内容」，不放进来搜「钉图」找不到它（菜单里的另两项都叫「…钉图」）；剪贴板里的文字也能钉（issue #4），
+    // 「钉图」：标题是「钉住剪贴板里的图或文字」，不放进来搜「钉图」找不到它（菜单里的另两项都叫「…钉图」）；剪贴板里的文字也能钉（issue #4），
     // 别家叫「贴图」
     .pinClipboard: "Pin Clipboard Image Text 钉图 贴图",
     .pinsToggle: "Show Hide Pins 隐藏钉图 显示钉图 贴图",

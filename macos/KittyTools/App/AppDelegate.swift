@@ -607,6 +607,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
     board.upload = { [unowned self] image, scale in uploadImage(image, scale: scale) }
+    // 钉图上标注（2026-12-30）：标注遮罩里打开它的原图，标好的换回这张钉图
+    board.annotate = { [unowned self] pin in
+      guard
+        openAnnotate(pin.original, scale: pin.scale, annotations: pin.annotations, pin: pin)
+      else { return }
+      Log.screenshot.info("钉图上标注：打开 · 原有 \(pin.annotations.count) 条")
+    }
     // 钉图上选中的字（2026-11-17）：拷贝同识字（记进剪贴板历史）；翻译同钉图的翻译（开翻译浮窗）；搜索同启动器的 ⌃↩
     board.textOutput = { [unowned self] action, text in
       switch action {
@@ -1538,7 +1545,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     actions.save = { [unowned self] item in
       Task {
         guard let image = await shotHistory.composed(item) else { return missingShot() }
-        guard let saved = await saveImage(image, scale: item.scale, asking: false) else { return }
+        guard
+          let saved = await saveImage(
+            image, scale: item.scale, asking: false, app: item.source)
+        else { return }
         shotHistory.markSaved(item.id, to: saved.url)
         island.show(
           "\(FlyCard.Badge.saved(saved.url).title)", detail: "\(saved.url.lastPathComponent)",
@@ -1566,7 +1576,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var saved: [URL] = []
         for item in items {
           guard let image = await shotHistory.composed(item),
-            let out = await saveImage(image, scale: item.scale, asking: false)
+            let out = await saveImage(
+              image, scale: item.scale, asking: false, app: item.source)
           else { continue }
           shotHistory.markSaved(item.id, to: out.url)
           saved.append(out.url)
@@ -1579,7 +1590,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     actions.saveAs = { [unowned self] item in
       Task {
         guard let image = await shotHistory.composed(item) else { return missingShot() }
-        if let saved = await saveImageAs(image, scale: item.scale) {
+        if let saved = await saveImageAs(image, scale: item.scale, app: item.source) {
           shotHistory.markSaved(item.id, to: saved)
         }
       }
@@ -1646,7 +1657,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
     actions.upload = { [unowned self] item in uploadHistoryItem(item) }
-    actions.forget = { [unowned self] item in showShotHistory(deleting: item) }
+    actions.forget = { [unowned self] item in
+      shotHistory.remove([item.id], undoable: true)
+      shotDeleted(1)
+    }
+    actions.deleted = { [unowned self] in shotDeleted($0) }
     actions.openHistory = { [unowned self] in showShotHistory() }
     return actions
   }()
