@@ -1156,6 +1156,10 @@ struct SmoothScrollTests {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { TestDefaults.remove(suite) }
     #expect(SmoothScroll.settings(defaults) == S.Settings())
+    defaults.set("soft", forKey: Prefs.smoothScrollMode)
+    #expect(.soft == SmoothScroll.settings(defaults).mode)
+    defaults.set("unknown", forKey: Prefs.smoothScrollMode)
+    #expect(.classic == SmoothScroll.settings(defaults).mode)
     defaults.set(80, forKey: Prefs.smoothScrollStrength)
     defaults.set(150, forKey: Prefs.smoothScrollSpeed)
     defaults.set(true, forKey: Prefs.smoothScrollReverseVertical)
@@ -1164,9 +1168,12 @@ struct SmoothScrollTests {
         == S.Settings(strength: 80, speed: 150, reverseVertical: true))
   }
 
-  /// 「滚动」页脚的恢复默认：只管两条滑块，回到的正是滚动用的默认值，反向开关不动（临时偏好域）
-  @Test func resetRestoresOnlySliders() throws {
-    #expect(SmoothScrollTab.resetKeys == [Prefs.smoothScrollStrength, Prefs.smoothScrollSpeed])
+  /// 「滚动」页脚的恢复默认：只管模式和两条滑块，回到的正是滚动用的默认值，反向开关不动（临时偏好域）
+  @Test func resetRestoresModeAndSliders() throws {
+    #expect(
+      SmoothScrollTab.resetKeys == [
+        Prefs.smoothScrollMode, Prefs.smoothScrollStrength, Prefs.smoothScrollSpeed,
+      ])
     #expect(Prefs.defaults[Prefs.smoothScrollStrength] as? Int == S.Settings().strength)
     #expect(Prefs.defaults[Prefs.smoothScrollSpeed] as? Int == S.Settings().speed)
     let suite = TestDefaults.name("smooth-scroll")
@@ -1175,6 +1182,7 @@ struct SmoothScrollTests {
     defaults.set(80, forKey: Prefs.smoothScrollStrength)
     defaults.set(150, forKey: Prefs.smoothScrollSpeed)
     defaults.set(true, forKey: Prefs.smoothScrollReverseVertical)
+    defaults.set("soft", forKey: Prefs.smoothScrollMode)
     #expect(SettingsReset.differs(SmoothScrollTab.resetKeys, in: defaults))
     _ = SettingsReset.reset(SmoothScrollTab.resetKeys, in: defaults, domain: suite)
     #expect(SmoothScroll.settings(defaults) == S.Settings(reverseVertical: true))
@@ -1266,10 +1274,18 @@ struct SmoothScrollTests {
   )
   func liveProbe() async throws {
     try #require(Permissions.isAccessibilityTrusted, "测试宿主没有「辅助功能」授权")
+    // 两轮串行进行，避免两个拦截同时吞掉同一探针事件。
+    for mode in [S.Mode.classic, .soft] {
+      try await checkLiveScroll(mode)
+    }
+  }
+
+  private func checkLiveScroll(_ mode: S.Mode) async throws {
     let suite = TestDefaults.name("smooth-scroll-live")
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { TestDefaults.remove(suite) }
     defaults.set(true, forKey: Feature.smoothScroll.prefsKey)
+    defaults.set(mode.rawValue, forKey: Prefs.smoothScrollMode)
     let scroll = SmoothScroll(defaults: defaults)
     scroll.shared.state.withLock { $0.probe = true }
     // 起之前本进程已有的拦截（片段展开没有输入监控时也有一个同掩码的只听鼠标按下）：下面按多出来的算
@@ -1314,9 +1330,15 @@ struct SmoothScrollTests {
     let total = frames.reduce(0) { $0 + $1.dy }
     let span = (frames.last?.time ?? first.time) - first.time
     print(
-      "smooth-scroll-probe 第一帧 \(Int((first.time - posted) * 1000)) ms，\(frames.count) 帧，"
+      "smooth-scroll-probe \(mode.rawValue) 第一帧 \(Int((first.time - posted) * 1000)) ms，\(frames.count) 帧，"
         + "共 \(total) 点，滑了 \(Int(span * 1000)) ms；帧在 \(first.location)（探针那一格在 \(spot)），"
         + "目标进程 \(first.targetPID)")
+    let displayTicks = scroll.shared.state.withLock { $0.probeDisplayTicks }
+    let gaps = zip(frames.dropFirst(), frames).map { ($0.time - $1.time) * 1000 }.sorted()
+    if !gaps.isEmpty {
+      print("smooth-scroll-probe 显示回调 \(displayTicks)，输出间隔中位数 \(gaps[gaps.count / 2]) ms")
+    }
+    if mode == .classic { #expect(0 == displayTicks) }
     #expect(total == -120)
     #expect(frames.allSatisfy { $0.dy <= 0 && $0.dx == 0 })
     // issue #50：帧是那一格的拷贝、在它的位置；会话层加了注解的那一点上有目标进程（帧照它 postToPid）
@@ -1346,7 +1368,7 @@ struct SmoothScrollTests {
       try await Task.sleep(for: .milliseconds(50))
     }
     let stillListening = scroll.shared.isListening
-    #expect(!stillListening)
+    try #require(!stillListening)
     #expect(scroll.status == .off)
   }
 

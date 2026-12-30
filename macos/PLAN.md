@@ -3037,6 +3037,8 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
 
 ### 平滑滚动（插件，issue #14，2026-11-17）
 
+- 滚动模式（2026-12-30）：默认「经典」保留原行为。「柔和」只改变离散鼠标滚轮的连续输入滤波、减速收尾与目标屏幕同步（信号中断时定时器接管）。只增加一项偏好 smoothScrollMode，滚动分组的恢复默认同时重置模式、平滑程度和距离。见 [HANDTEST.md](HANDTEST.md)「平滑滚动手测」第 2a 项。
+
 - 来历：issue #14「希望把 Mos 也加进来」；插件化拍板页（上一节）C1「做，第一版三样」、C2「Kitty 里单独一条线程」，用户 2026-11-12
   「全部按推荐」。11-13 在 `plugins-wip` 上起了个头没提交（只拷出来用，那个工作树没动）；2026-11-17 从 origin/macos `09e5eced`
   另开分支 `smooth-scroll-wip`（检出 `kitty-tools-macos-smoothscroll`）接着做。对标 Mos 的行为（CC BY-NC 4.0，**不拷代码**），

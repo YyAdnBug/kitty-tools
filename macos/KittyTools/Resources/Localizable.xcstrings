@@ -11361,6 +11361,23 @@
         }
       }
     },
+    "search.smoothScroll.mode" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "classic,soft,refresh rate"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "经典,柔和,刷新率"
+          }
+        }
+      }
+    },
     "search.smoothScroll.optionKey" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -47423,6 +47440,26 @@
         }
       }
     },
+    "柔和" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soft"
+          }
+        }
+      }
+    },
+    "柔和模式让连续滚动和减速更平缓，并跟随所在屏幕的刷新节奏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soft mode smooths continuous scrolling and deceleration and follows the display’s refresh rate."
+          }
+        }
+      }
+    },
     "柠檬" : {
       "comment" : "便签纸色的名字",
       "localizations" : {
@@ -52820,6 +52857,16 @@
         }
       }
     },
+    "滚动模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolling mode"
+          }
+        }
+      }
+    },
     "滚动距离" : {
       "localizations" : {
         "en" : {
@@ -57844,6 +57891,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Terminal and Scripts"
+          }
+        }
+      }
+    },
+    "经典" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Classic"
           }
         }
       }

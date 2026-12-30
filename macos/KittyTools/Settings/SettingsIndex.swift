@@ -249,6 +249,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case bluetoothLidOnly = "bluetoothSnooze.lidOnly"
   case bluetoothReopen = "bluetoothSnooze.reopen"
   // 平滑滚动
+  case smoothMode = "smoothScroll.mode"
   case smoothStrength = "smoothScroll.strength"
   case smoothDistance = "smoothScroll.distance"
   case smoothAcceleration = "smoothScroll.acceleration"
@@ -1545,6 +1546,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .bluetoothSnooze, "醒来时重新打开蓝牙",
         LocalizedStringResource("search.bluetoothSnooze.reopen", defaultValue: "唤醒"),
         keys: [Prefs.bluetoothSnoozeReopen])
+    case .smoothMode:
+      Self.row(
+        .smoothScroll, "滚动模式",
+        LocalizedStringResource("search.smoothScroll.mode", defaultValue: "经典,柔和,刷新率"),
+        keys: [Prefs.smoothScrollMode])
     case .smoothStrength:
       Self.row(
         .smoothScroll, "平滑程度",

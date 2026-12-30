@@ -2,7 +2,7 @@
 // 四组（缺辅助功能时「权限」在最上面）+「关于这个插件」：
 // 「滚动」——平滑程度（轻 ↔ 重，副标题写拨一格约滑几秒）、滚动距离（近 ↔ 远，旁边写百分比）、快速拨时滚得更远、左右滚动也平滑
 //   （后两个 2026-12-21 对标优化）；ⓘ 说只管滚轮鼠标（妙控鼠标只反向）、点一下停下；
-//   页脚右边「恢复默认」只管这两条滑块（拖过就拖不回原来那一格，0.10.1 用户反馈；同子页页脚那一个，ResetDefaultsButton）；
+//   页脚右边「恢复默认」只管滚动模式和两条滑块（拖过就拖不回原来那一格，0.10.1 用户反馈；同子页页脚那一个，ResetDefaultsButton）；
 // 「修饰键」——按住 ⌥ / ⌃ 时各选原样、滚快、滚慢（2026-12-21 对标优化），按住 ⌘ 时交给 App 还是平滑缩放（2026-12-30）；ⓘ 说 ⇧ 固定；
 // 「方向」——鼠标上下 / 左右反向（只反鼠标；副标题写系统设置里的「自然滚动」现在开没开）；页脚说不同步；
 // 「鼠标按键 ›」——一行指到 快捷键 › 鼠标按键（中键、侧键设动作不归这个插件，2026-12-18 可发现性）；
@@ -23,6 +23,7 @@ struct SmoothScrollTab: View {
   private let natural: Bool?
   private let fixedExcluded: [String]?
 
+  @AppStorage(Prefs.smoothScrollMode) private var mode = ScrollSmoothing.Mode.classic
   @AppStorage(Prefs.smoothScrollStrength) private var strength = 50
   @AppStorage(Prefs.smoothScrollSpeed) private var speed = 100
   @AppStorage(Prefs.smoothScrollReverseVertical) private var reverseVertical = false
@@ -77,6 +78,15 @@ struct SmoothScrollTab: View {
     Form {
       permissions(at: .top)
       Section {
+        Picker(selection: $mode) {
+          Text("经典").tag(ScrollSmoothing.Mode.classic)
+          Text("柔和").tag(ScrollSmoothing.Mode.soft)
+        } label: {
+          Text("滚动模式")
+          Text("柔和模式让连续滚动和减速更平缓，并跟随所在屏幕的刷新节奏")
+        }
+        .disabled(strength == 0)
+        .settingsAnchor(.smoothMode)
         LabeledContent {
           Slider(value: binding($strength, in: ScrollSmoothing.Settings.strengthRange), in: 0...100)
           {
@@ -93,7 +103,7 @@ struct SmoothScrollTab: View {
           Text("平滑程度")
           if strength > 0 {
             Text(
-              "拨一格约滑 \(Self.glide(strength), format: .number.precision(.fractionLength(1))) 秒，越往右越久"
+              "拨一格约滑 \(Self.glide(strength, mode: mode, speed: speed), format: .number.precision(.fractionLength(1))) 秒，越往右越久"
             )
           } else {
             Text("拉到最左：不平滑，只按下面的开关反向")
@@ -219,8 +229,8 @@ struct SmoothScrollTab: View {
     return lines.isEmpty ? nil : lines.joined(separator: "\n")
   }
 
-  /// 「滚动」页脚的「恢复默认」管的键：两条滑块（方向的两个开关点一下就回去，不归它）
-  static let resetKeys = SettingsReset.keys(of: [.smoothStrength, .smoothDistance])
+  /// 「滚动」页脚的「恢复默认」管的键：滚动模式和两条滑块（方向的两个开关点一下就回去，不归它）
+  static let resetKeys = SettingsReset.keys(of: [.smoothMode, .smoothStrength, .smoothDistance])
 
   /// 滑块是 Double，偏好里存整数（读的时候夹进范围：导入、同步来的值也许不在里面）；按 step 取整（不用 Slider 的 step：
   /// 那样会画一排刻度）
@@ -234,9 +244,22 @@ struct SmoothScrollTab: View {
     }
   }
 
-  /// 拨一格约滑几秒（副标题；和滚动用的同一个算法）
-  static func glide(_ strength: Int) -> Double {
-    ScrollSmoothing.Settings(strength: strength).glideSeconds
+  /// 一格滚完约 95% 的时间。柔和模式按 60 Hz 估算，首帧立即发，不计入用时。
+  static func glide(_ strength: Int, mode: ScrollSmoothing.Mode = .classic, speed: Int = 100)
+    -> Double
+  {
+    let settings = ScrollSmoothing.Settings(strength: strength, mode: mode, speed: speed)
+    guard settings.smooths, mode == .soft else { return settings.glideSeconds }
+    let interval = 1.0 / 60
+    let distance = settings.pointsPerLine
+    var motion = ScrollSmoothing.Motion()
+    motion.add(dx: 0, dy: distance)
+    var sent = 0
+    for frame in 0..<120 {
+      sent += motion.step(dt: interval, tau: settings.tau, mode: mode).dy
+      if Double(sent) >= distance * 0.95 || motion.isIdle { return Double(frame) * interval }
+    }
+    return settings.glideSeconds
   }
 
   // MARK: 修饰键
