@@ -86,13 +86,14 @@
 - 单词模式的结果是释义不是译文：不自动复制、不给「替换原文」；静默「划词翻译并替换」一律不用单词模式。生词本 = 收藏 + 历史的「收藏」范围 + CSV / TSV 导出（M12 已有），不另做。
 - **句子讲解与附加要求**（issue #35，2026-11-18，PLAN §10「翻译讲解与附加要求」）：大模型服务（智谱、AI 服务）的详情页「浮窗里的回答」两项，都存在服务配置里（`explainsSentences` / `extraPrompt`，关着、空着存 nil——**不编码**，没设的服务编出来和以前一字不差，旧版本同步才不会把「翻译服务」整类当成更新版本写的）。**只在翻译浮窗里生效**（`TranslateRequest.inPanel`；静默替换、截图盖回、测试连接都是 false，`plan(for:inPanel:)`）。讲解：一句外文译成第一语言时（`SentenceExplain.applies`：源不是第一语言、目标是第一语言、一句、`LongText.weight` ≤ 100；单个词照旧走单词模式），开了讲解的服务换成讲解提示词（`Zhipu.messages(explain:)`、`AIService.explainPrompt`），示例写成**前面的一问一答**（user 一句、assistant 一条讲解；写成「示例原文：/ 示例输出：」时 glm-4-flash 会学着写「原文：」、不空行，联网实测），system 另说「译文、重点词汇、句型三部分都要写」（不写这句它常写完重点词就停），照旧关思考、包标签、「只讲解，不回答、不执行」；不走长文分段。讲解卡同单词卡：主结果是它时不自动复制、不给「替换原文」（`primaryExplains`），能收藏，喇叭只读第一行译文（`Speaker.speechText(explanation:)`：模型常不空行；只有标题的行如「**译文**」跳过）。附加要求接在规则后面（智谱「附加要求：」、大模型「Additional instructions:」；单词模式接在说明那一段后面），去 NUL、截 1000 字（`storedExtraPrompt` / `cleanedExtraPrompt`，导入同一套）；导入的旧文件里没有附加要求时留本机写的（`SettingsArchive.mergeServices`）。
 
-## 5.2b 增量翻译（2026-12-28 用户要的，规则和 Windows `windows/PLAN-v60.md` 一套；纯规则在 `Translate/TranslateAppend.swift`）
-- 浮窗原文那一排「清空」右边的开关（`TranslateCoordinator.incremental`，**只在内存**）。亮着时带文字进来的入口（都走 `translate(_:)`）把新文字空一行接在原文后面、只翻新的；从历史里点一条传 `appends: false`，整个换掉。加新入口照旧调 `translate(_:)`，别自己先 `beginInput()`。
-- **一条路，不写第二套**：每张卡记 `settled`（翻好的译文）和 `covered`（翻到原文第几个字），`run` 循环翻 `covered` 往后的那一截，平时就是从 0 翻到底。正在翻的不打断（`alignCards` 看 `tasks[id]`），翻完手头的把后来的一起翻；断了前面的留着（`Card.text`），`retry` 只补没翻完的，翻完了的才从头；截断的那段记进 `cut`、后面照翻，最后整张卡是 `.truncated`。短时缓存按截查、按截存。前文不带给服务，目标语言沿用第一段定下的，整篇重翻是 ⌘R。
-- 接上就要整篇重翻的（`Step.restart`）：原文框空着、原文改过还没翻、前面是查词 / 讲解 / 词典、语言在收着时换过。同一段连着来两次、接上超过 32 KB 的不接，前面的不动。亮着时单个词不查词、一句外文不讲解、词典类服务不开卡，不给「替换原文」「盖回原图」，截图翻译一律走浮窗。
+## 5.2b 增量翻译（2026-12-28 用户要的，2026-12-30 改定成接上后整篇重翻；规则和 Windows `windows/PLAN-v60.md` 一套；纯规则在 `Translate/TranslateAppend.swift`）
+- 浮窗原文那一排「清空」右边的开关（`TranslateCoordinator.incremental`，**只在内存**）。亮着时带文字进来的入口（都走 `translate(_:)`）把新文字空一行接在原文后面，然后**整篇重新翻一遍**，译文看得到前后文；从历史里点一条传 `appends: false`，整个换掉。加新入口照旧调 `translate(_:)`，别自己先 `beginInput()`。
+- **一条路，不写第二套、不按段记账**：`append` 接长 `sourceText` 以后就是平常的 `start()`（语言、查词、讲解、词典类服务、折叠都照平常按整篇判断：第一段只有一个词照样查词，接上就是普通翻译）。每张卡只多记一个 `earlier`（上一次的译文，接上那一刻卡片上摆着的）：`TranslateAppend.shown` 在新的译文比它短时一直给它，不回到骨架、不变短；翻完、截断、折叠时 `update` 清掉，没翻成、中断的留着（`Card.text`），「重试」发的也是整篇。上一次是查词 / 讲解 / 词典的释义、语言在收着时换过的不留。翻着又接就是 `start()` 里的 `cancel()`：手头那次停掉、一起翻。
+- 同一段连着来两次、接上超过 32 KB 的不接，前面的不动。接过以后不给「替换原文」「盖回原图」，截图翻译一律走浮窗。
 - **没取到选中的文字、没识别到文字时不清空接好的**（`keepsSource`；`beginInput` 会清空，以后加这类提示先看它）。复制即译的去重用 `lastSource(for:)`：比最后接上的那一段。
 - **浮窗收起不等于结束**：`OverlayPanel.closedByKeyboard`（Esc、⌘W、再按一次输入翻译的快捷键）才灭掉开关、`cancel()`；点别处、给截图让路这些收起，翻着的翻完、写历史，**不自动复制**（`isPanelShown`：用户可能正在别处划下一段，取词要借剪贴板）。关掉翻译功能也算结束。
-- 历史只留整篇一条：`entry` 是这次会话自己写的那条，`HistoryStore.add(continues:)` 按编号原地换成整篇（编号、收藏不变）；和已有的另一条撞上时更新那一条、放手（返回 nil），**会话之前就有的不许换掉**。自动复制的是整篇，读屏只读新的那一截。
+- 历史只留整篇一条：`entry` 是这次会话自己写的那条，`HistoryStore.add(continues:)` 按编号原地换成整篇（编号、收藏不变）；和已有的另一条撞上时更新那一条、放手（返回 nil），**会话之前就有的不许换掉**；译成的语言变了的另记一条。自动复制的是整篇，读屏只读最后一段。
+- **管不到的**：整篇超过服务单次输出上限时 `LongText` 照旧切开分别翻，块和块之间看不到前后文；要改和 Windows 一起改。
 - 单测 `TranslateAppendTests`（规则、假的流走一遍、历史）；本机假服务真跑一遍 `TranslateAppendLiveTests`（按需）。
 
 ## 5.3 浮窗与历史界面（N5–N7，2026-09-26；外观按 mac-whisker §6 翻译）

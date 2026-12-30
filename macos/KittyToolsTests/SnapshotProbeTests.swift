@@ -4606,7 +4606,8 @@ struct SnapshotProbeTests {
           ]
         }
       ),
-      // 增量翻译（2026-12-28）：按钮亮着，接了三段：翻完的、正在接着出的、断在第二段的（前面的译文留着、错误在下面）、有一段没翻完的
+      // 增量翻译（2026-12-28，整篇重翻）：按钮亮着，接了三段：翻完的、新的还没有上一次长先摆着上一次的（按 Markdown 画）、
+      // 没翻成的（上一次的译文留着、错误在下面）、被截断的（照平常的说明）
       (
         "translate-append",
         { c in
@@ -4615,14 +4616,15 @@ struct SnapshotProbeTests {
           c.detected = .en
           c.target = .zhHans
           c.translatedSource = c.sourceText
+          let earlier = "**第一段**。\n\n第二段。"
           c.cards = [
+            .init(service: zhipu, state: .done("第一段。\n\n第二段。\n\n还有第三段。"), isAppended: true),
+            .init(service: gpt, state: .running(earlier), earlier: earlier, isAppended: true),
             .init(
-              service: zhipu, state: .done("第一段。\n\n第二段。\n\n还有第三段。"), settled: "", isJoined: true),
-            .init(service: gpt, state: .running("第一段。\n\n第二"), settled: "第一段。"),
-            .init(service: deepseek, state: .failed(.offline), settled: "第一段。"),
+              service: deepseek, state: .failed(.offline), earlier: earlier, isAppended: true),
             .init(
-              service: .builtin(.microsoft), state: .truncated("第一段。\n\n第二\n\n还有第三段。"),
-              isJoined: true),
+              service: .builtin(.microsoft), state: .truncated("第一段。\n\n第二段。\n\n还有"),
+              isAppended: true),
           ]
         }
       ),

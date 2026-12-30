@@ -10,8 +10,8 @@
 // 点开（expand）才翻当前原文；点开后才翻的卡不当主结果（不写历史、不自动复制），静默替换和截图盖回先用没折叠的服务。
 // 流式的字一帧最多写一次进 cards、几张卡一起写（美化与提速 P5，stage / flushStaged）：完成、出错、重跑、取消都把攒着的扔掉。
 // 短时缓存（issue #70，TranslateCache）：同一个服务、同一次请求 5 分钟内再翻直接给上次完整的结果；卡片「重新翻译」、⌘R 绕过。
-// 增量翻译（2026-12-28，规则在 TranslateAppend）：incremental 亮着时各个入口带来的新文字接在原文后面（append），每张卡只翻还没翻的那一截
-// （covered 往后），译文接在自己翻好的（settled）后面；写历史、自动复制、收藏都认整篇。平时一张卡就是「从 0 翻到底」的一截，走的是同一条路（run）。
+// 增量翻译（2026-12-28，2026-12-30 改成整篇重翻，规则在 TranslateAppend）：incremental 亮着时各个入口带来的新文字接在原文后面（append），
+// 然后就是平常那条 start：整篇重新翻，译文看得到前后文。每张卡翻好以前先摆着上一次的译文（Card.earlier）；历史只留整篇一条（entry）。
 
 import AppKit
 import Carbon.HIToolbox
@@ -46,42 +46,20 @@ import Observation
     var state: CardState
     /// 折叠着、点开后才翻的：不当主结果（点开一张卡不该换掉剪贴板、再写一条历史）
     var opened = false
-    /// 翻好的那几截译文（增量翻译）；正在翻的那一截不在里面
-    var settled = ""
-    /// 翻到了这次原文（request.text）的第几个字；往后的是还没翻的那一截
-    var covered = 0
-    /// 有一截没翻完（截断、中途停下，半截照样留着）：全翻完时整张卡是 .truncated
-    var cut: TranslateError?
-    /// 译文是几截接起来的
-    var isJoined = false
-    /// 最近翻好的那一截（读屏只读新的）
-    var newest = ""
+    /// 上一次的译文（增量翻译接上一段、整篇重翻时）：翻好以前先摆着，没翻成就留着；翻完清掉
+    var earlier = ""
+    /// 这次是接上一段以后整篇重翻的：卡片滚到最后、跟着末尾走，读屏只读最后一段
+    var isAppended = false
     var id: String { service.id }
 
-    /// 卡片上现在有的译文：没翻成的（出错、中断）是前面几截翻好的，没有就是 nil
+    /// 卡片上现在有的译文：没翻成的（出错、中断）是上一次的，没有就是 nil
     var text: String? {
-      if case .failed = state { return settled.isEmpty ? nil : settled }
+      if case .failed = state { return earlier.isEmpty ? nil : earlier }
       return state.text
     }
 
-    /// 还要翻时的样子：前面有翻好的就让它一直摆着、新的接在后面出，没有才是骨架
-    var pendingState: CardState { settled.isEmpty ? .waiting : .running(settled) }
-
-    /// 从头翻：翻好的都不要了
-    mutating func restart() {
-      settled = ""
-      covered = 0
-      cut = nil
-      isJoined = false
-    }
-
-    /// 翻好一截：接在前面的后面，记下翻到哪了
-    mutating func settle(_ piece: String, through end: Int) {
-      isJoined = isJoined || !settled.isEmpty
-      settled = TranslateAppend.join(settled, piece)
-      covered = end
-      newest = piece
-    }
+    /// 开翻时的样子：有上一次的译文就让它摆着，没有才是骨架
+    var pendingState: CardState { earlier.isEmpty ? .waiting : .running(earlier) }
   }
 
   /// 「增量翻译」亮着：只在内存里，特意关掉浮窗（Esc、⌘W、再按一次输入翻译的快捷键）就灭（AppDelegate 的 onHide），重启后是关的
@@ -443,12 +421,9 @@ import Observation
       ? text.trimmingCharacters(in: .whitespacesAndNewlines) : nil
   }
 
-  /// 新来的一段接在原文后面、只翻新的；接不上去只翻新的那几种（原文框空着、改过没翻、前面是查词或讲解）整篇重翻；
-  /// 同一段连着来两次、接上就太长的什么都不动
+  /// 新来的一段接在原文后面、整篇重新翻（手头正在翻的停掉，一起翻）；同一段连着来两次、接上就太长的什么都不动
   private func append(_ text: String, fromCopy: Bool) {
-    let step = TranslateAppend.step(
-      sourceText, adding: text, translated: translatedSource, continues: continues,
-      maxBytes: Self.maxSourceBytes)
+    let step = TranslateAppend.step(sourceText, adding: text, maxBytes: Self.maxSourceBytes)
     // 日志可记：只有字数
     Log.translate.info("增量翻译：接 \(text.count) 字 · \(step.rawValue) · \(cards.count) 张卡")
     notice = nil
@@ -461,7 +436,19 @@ import Observation
       historyList.island?.show(
         "这一段没接上", detail: "接上就超过 32 KB 上限了；先清空，再从头接", tone: .warning)
       return
-    case .append, .restart: break
+    case .append: break
+    }
+    // 原文框空着：这是第一段，和平常翻一段一样
+    var earlier: [String: String]?
+    if keepsSource {
+      // 上一次出的不是译文（查词、讲解、词典的释义）、语言在收着时换过的不留
+      earlier = [:]
+      for card in cards
+      where !isWordLookup && !languageChanged && !card.service.kind.isDictionary
+        && !explains(card.service)
+      {
+        earlier?[card.id] = card.text
+      }
     }
     sourceText = TranslateAppend.source(sourceText, adding: text)
     appends += 1
@@ -469,49 +456,7 @@ import Observation
     replaceSource = nil
     overlayShot = nil
     copiedSource = fromCopy ? sourceText : nil
-    guard step == .append, let request else { return start() }
-    sourceTouched = false
-    translatedSource = sourceText
-    // 目标语言沿用第一段定下来的；接上来的单个词、一句外文都照译文翻（词典格式、讲解接不起来）
-    self.request = TranslateRequest(
-      text: TranslateAppend.join(request.text, Self.preprocess(text)), from: request.from,
-      to: request.to, inPanel: true)
-    recordedPrimary = nil
-    dictionaryTask?.cancel()
-    dictionary = nil
-    for service in alignCards() { run(service) }
-  }
-
-  /// 前面那次翻的能接着用：出的是译文（不是查词、讲解、词典的释义），语言没在收着时换过
-  private var continues: Bool {
-    request != nil && !isWordLookup && !languageChanged && !cards.isEmpty
-      && cards.allSatisfy { !$0.service.kind.isDictionary && !explains($0.service) }
-  }
-
-  /// 接上一段之后，卡片照设置里现在的服务对一遍：关掉的收走、新开的补上（从头翻整篇）、折叠着的停下来记着、换过配置的换成新的那份。
-  /// 返回要跑的；正在翻的不用动，翻完手头这一截自己接着翻后面的（run）
-  private func alignCards() -> [TranslateService] {
-    let collapsed = collapsed()
-    var waiting: [TranslateService] = []
-    let aligned = services.enabled.filter { !$0.kind.isDictionary }.map { service in
-      let old = cards.first { $0.id == service.id }
-      var card = old ?? Card(service: service, state: .waiting)
-      card.service = service
-      if collapsed.contains(service.id) {
-        stop(service.id)
-        card.state = .idle
-        card.opened = false
-      } else if old?.service != service || tasks[service.id] == nil {
-        // 先都标成在翻：不然排在前面的一出错，后面还没开跑的那张拿着上一段的「完成」当了主结果
-        card.state = card.pendingState
-        card.opened = false
-        waiting.append(service)
-      }
-      return card
-    }
-    for card in cards where !aligned.contains(where: { $0.id == card.id }) { stop(card.id) }
-    cards = aligned
-    return waiting
+    start(earlier: earlier)
   }
 
   /// 停掉这个服务正在跑的那次（没有就不管）；卡片的状态由调用方改
@@ -521,8 +466,9 @@ import Observation
     staged[id] = nil
   }
 
-  /// 用当前原文开新会话（语言设置变了也调它重译）。fresh：绕过短时缓存、用新结果覆盖（⌘R；issue #70）
-  func start(fresh: Bool = false) {
+  /// 用当前原文开新会话（语言设置变了也调它重译）。fresh：绕过短时缓存、用新结果覆盖（⌘R；issue #70）；
+  /// earlier：增量翻译接上了一段，各张卡（服务 id）上一次的译文，翻好以前先摆着
+  func start(fresh: Bool = false, earlier: [String: String]? = nil) {
     languageChanged = false
     sourceTouched = false
     cancel()
@@ -540,12 +486,7 @@ import Observation
       cards = []
       return
     }
-    var plan = Self.plan(for: text)
-    // 增量翻译亮着时单个词、一句外文也照译文翻：后面还要接，词典格式的释义、讲解接不起来
-    if incremental {
-      plan.request.isWord = false
-      plan.request.explainable = false
-    }
+    let plan = Self.plan(for: text)
     detected = plan.detected
     fixedSource = plan.fixedSource
     target = plan.request.to
@@ -554,10 +495,15 @@ import Observation
     isWordLookup = plan.request.isWord
     recordedPrimary = nil
     // 词典类服务只查单词和短语（S2）；折叠着的不自动翻译，点开再翻
-    let lookup = !incremental && (WordLookup.isWord(text) || WordLookup.isPhrase(text))
+    let lookup = WordLookup.isWord(text) || WordLookup.isPhrase(text)
     let collapsed = collapsed()
     cards = services.enabled.filter { lookup || !$0.kind.isDictionary }.map {
-      Card(service: $0, state: collapsed.contains($0.id) ? .idle : .waiting)
+      var card = Card(service: $0, state: .idle, isAppended: earlier != nil)
+      if !collapsed.contains($0.id) {
+        card.earlier = earlier?[$0.id] ?? ""
+        card.state = card.pendingState
+      }
+      return card
     }
     onlyDictionaries = cards.isEmpty && !services.enabled.isEmpty
     // 日志可记：只有字数
@@ -573,9 +519,8 @@ import Observation
     dictionaryTask?.cancel()
     dictionary = nil
     let defaults = UserDefaults.standard
-    let showsDictionary =
-      !incremental && defaults.bool(forKey: Prefs.translateSystemDictionary)
-    let wordMode = !incremental && defaults.bool(forKey: Prefs.translateWordMode)
+    let showsDictionary = defaults.bool(forKey: Prefs.translateSystemDictionary)
+    let wordMode = defaults.bool(forKey: Prefs.translateWordMode)
     guard WordLookup.isPhrase(text), showsDictionary || wordMode else {
       for card in cards where card.state != .idle { run(card.service, fresh: fresh) }
       guard WordLookup.isWord(text), showsDictionary else { return }
@@ -706,7 +651,7 @@ import Observation
 
   /// 重试 / 重跑一张卡：用设置里现在的那一份（第四轮体检 E20：改了 Key、地址、模型再点重试，以前还拿着开跑时的旧配置）；
   /// 这个服务已经删掉或关掉了就把卡收掉、不跑。fresh：卡片上的「重新翻译」绕过短时缓存（issue #70）；
-  /// 点开折叠卡、重跑被中断的卡传 false。翻完了的从头翻；没翻完的（增量翻译断在某一段）只接着翻后面的，前面翻好的不动
+  /// 点开折叠卡、重跑被中断的卡传 false
   func retry(_ id: String, fresh: Bool = true) {
     guard let index = cards.firstIndex(where: { $0.id == id }) else { return }
     guard let service = services.enabled.first(where: { $0.id == id }) else {
@@ -716,9 +661,6 @@ import Observation
       return settlePrimary()
     }
     cards[index].service = service
-    if let request, TranslateAppend.retriesWhole(request.text, covered: cards[index].covered) {
-      cards[index].restart()
-    }
     run(service, fresh: fresh)
   }
 
@@ -786,23 +728,9 @@ import Observation
   /// 锁屏时清空短时缓存（AppDelegate；退出时内存自然没了，清空翻译历史在 run 里认出来）
   func forgetCache() { cache.removeAll() }
 
-  /// 这张卡还没翻的那一截（平时就是整篇）和翻完它就翻到了第几个字；都翻完了是 nil
-  private func pending(_ id: String) -> (request: TranslateRequest, end: Int)? {
-    guard var request, let card = cards.first(where: { $0.id == id }) else { return nil }
-    let end = request.text.count
-    guard card.covered < end else { return nil }
-    if card.covered > 0 {
-      request = TranslateRequest(
-        text: TranslateAppend.pending(request.text, covered: card.covered), from: request.from,
-        to: request.to, inPanel: true)
-    }
-    return (request, end)
-  }
-
-  /// 翻这张卡还没翻的：翻着的时候又接上来的（增量翻译），翻完这一截接着翻后面的，全翻完才算完成
   private func run(_ service: TranslateService, fresh: Bool = false) {
     stop(service.id)
-    guard request != nil else { return }
+    guard let request, let card = cards.first(where: { $0.id == service.id }) else { return }
     // 重跑的正是记过历史的那个：出来了照常再记一次、再复制一次（和以前重试第一个服务一样）
     if recordedPrimary == service.id { recordedPrimary = nil }
     if history.clears != cacheClears {
@@ -810,92 +738,54 @@ import Observation
       cacheClears = history.clears
     }
     // 5 分钟内同一个服务、同一次请求翻完过：直接给那一份（不模拟逐字出、不加标记），写历史、自动复制照旧
-    let settlesCached = { [self] in
-      guard !fresh, let next = pending(service.id),
-        let text = cache.text(for: .init(service: service, request: next.request), now: .now)
-      else { return false }
+    let key = TranslateCache.Key(service: service, request: request)
+    if !fresh, let text = cache.text(for: key, now: .now) {
       Log.translate.info("\(service.kind)：用缓存")
-      settle(service.id, text, through: next.end)
-      return true
+      update(service.id, .done(text))
+      return settlePrimary()
     }
-    while settlesCached() {}
-    guard pending(service.id) != nil else { return finish(service.id) }
+    update(service.id, card.pendingState)
     runs += 1
     let run = runs
+    let earlier = card.earlier
+    let started = ContinuousClock.now
     let task = Task {
       // 取消后流缓冲里的增量照样会交出来（AsyncThrowingStream 先交完缓冲再结束）：每一段都先看还是不是自己的，
       // 不然收起时标成「已中断」的卡被改回「生成中」，流结束后又不收尾，卡就一直转（B1）
       let current = { !Task.isCancelled && self.tasks[service.id]?.run == run }
-      while current(), let next = pending(service.id) {
-        if settlesCached() { continue }
-        let head = cards.first { $0.id == service.id }?.settled ?? ""
-        let started = ContinuousClock.now
-        var latest = ""
-        do {
-          for try await text in stream(service, next.request) {
-            guard current() else { return }
-            latest = text
-            stage(service.id, TranslateAppend.join(head, text))
-          }
-          // 取消时流会正常结束而不是抛错：这里不能把半截结果当成完成
+      var latest = ""
+      do {
+        for try await text in stream(service, request) {
           guard current() else { return }
-          // 前面有译文时，这一段一个字没出不能悄悄当成翻完了
-          if latest.isEmpty, !head.isEmpty { throw TranslateError.emptyResult }
-          Log.translate.info(
-            "\(service.kind)：好了 \(Int((ContinuousClock.now - started) / .milliseconds(1))) ms · \(latest.count) 字"
-          )
-          if !latest.isEmpty {
-            cache.store(latest, for: .init(service: service, request: next.request), now: .now)
-          }
-          settle(service.id, latest, through: next.end)
-        } catch {
-          guard current(), !(error is CancellationError) else { return }
-          let failure = error as? TranslateError
-          if failure?.kind == .notFound {
-            Log.translate.info("\(service.kind)：没有这个词")
-          } else {
-            Log.translate.warning(
-              "\(service.kind)：没成 \(failure.map { "\($0.kind) \($0.status.map { "\($0)" } ?? "-")\($0 == .truncated ? " 截断" : $0 == .stopped ? " 中途停下" : "")" } ?? Log.reason(error))"
-            )
-          }
-          // 截断、中途停下：半截照常显示、另写一行说明；不写历史、不自动复制（primaryResult 不认它）。后面接上来的照翻
-          let state = Self.state(after: error, latest: latest)
-          if case .truncated(_, let reason) = state {
-            settle(service.id, latest, through: next.end, cut: reason)
-          } else {
-            update(service.id, state)
-            break
-          }
+          latest = text
+          stage(service.id, TranslateAppend.shown(earlier, text))
         }
+        // 取消时流会正常结束而不是抛错：这里不能把半截结果当成完成
+        guard current() else { return }
+        // 摆着上一次的译文时，一个字没出不能悄悄当成翻完了
+        if latest.isEmpty, !earlier.isEmpty { throw TranslateError.emptyResult }
+        Log.translate.info(
+          "\(service.kind)：好了 \(Int((ContinuousClock.now - started) / .milliseconds(1))) ms · \(latest.count) 字"
+        )
+        update(service.id, .done(latest))
+        if !latest.isEmpty { cache.store(latest, for: key, now: .now) }
+      } catch {
+        guard current(), !(error is CancellationError) else { return }
+        let failure = error as? TranslateError
+        if failure?.kind == .notFound {
+          Log.translate.info("\(service.kind)：没有这个词")
+        } else {
+          Log.translate.warning(
+            "\(service.kind)：没成 \(failure.map { "\($0.kind) \($0.status.map { "\($0)" } ?? "-")\($0 == .truncated ? " 截断" : $0 == .stopped ? " 中途停下" : "")" } ?? Log.reason(error))"
+          )
+        }
+        // 截断、中途停下：半截照常显示、另写一行说明；不写历史、不自动复制（primaryResult 不认它）
+        update(service.id, Self.state(after: error, latest: latest))
       }
-      guard current() else { return }
-      tasks[service.id] = nil
-      if pending(service.id) == nil { return finish(service.id) }
-      // 没成：让后面已经出来的那张轮上
+      // 这一张成了、或者没成让后面已经出来的那张轮上：都在这里定主结果
       settlePrimary()
     }
     tasks[service.id] = (run, task)
-    // 在这之后才标成在翻：正在翻的卡都有任务（alignCards 靠它认）
-    if let card = cards.first(where: { $0.id == service.id }) {
-      update(service.id, card.pendingState)
-    }
-  }
-
-  /// 翻好一截，后面还有的先照「在翻」摆着
-  private func settle(
-    _ id: String, _ piece: String, through end: Int, cut: TranslateError? = nil
-  ) {
-    guard let index = cards.firstIndex(where: { $0.id == id }) else { return }
-    cards[index].settle(piece, through: end)
-    if let cut { cards[index].cut = cut }
-    if pending(id) != nil { update(id, cards[index].pendingState) }
-  }
-
-  /// 全翻完了：定下这张卡的样子和主结果
-  private func finish(_ id: String) {
-    guard let card = cards.first(where: { $0.id == id }) else { return }
-    update(id, card.cut.map { .truncated(card.settled, reason: $0) } ?? .done(card.settled))
-    settlePrimary()
   }
 
   /// 流抛错后卡片的状态（纯函数，配单测）：输出到上限被截断、服务中途停下，且已经出来了字的是 .truncated（半截照常显示），
@@ -911,6 +801,11 @@ import Observation
     staged[id] = nil
     guard let index = cards.firstIndex(where: { $0.id == id }) else { return }
     cards[index].state = state
+    // 新的译文出来了、或者折叠着不翻：上一次的不留了（没翻成、中断的留着）
+    switch state {
+    case .done, .truncated, .idle: cards[index].earlier = ""
+    case .waiting, .running, .failed: break
+    }
   }
 
   /// 流式的字先攒着，一帧最多写一次进 cards、几张卡一起写（美化与提速 P5）：每个服务的每段增量都是主线程上单独的一次
@@ -968,9 +863,10 @@ import Observation
     recordedPrimary = service.id
     // 焦点在原文框，结果出来了读屏不知道（第四轮体检 U12）：浮窗是 key 时把译文开头读出来（自动复制不另播）
     if isPanelKey() {
-      Island.announce(
-        "\(Self.announcement(service: service.shortName, text: cards.first { $0.id == service.id }?.newest ?? text))"
-      )
+      // 增量翻译接上来的：开头那几段读过了，读最后一段
+      let isAppended = cards.first { $0.id == service.id }?.isAppended == true
+      let said = isAppended ? text.components(separatedBy: TranslateAppend.separator).last : nil
+      Island.announce("\(Self.announcement(service: service.shortName, text: said ?? text))")
     }
     // 增量翻译：收着时翻完的只写历史，用户在别处干活、或正要划下一段（取词要借剪贴板），不能这时候换掉剪贴板
     let hidden = incremental && !isBringing && !isPanelShown()

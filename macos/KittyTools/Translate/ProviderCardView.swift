@@ -100,16 +100,12 @@ struct ProviderCardView: View {
     failure.flatMap(Self.tint).map(Color.init(nsColor:))
   }
 
-  /// 正文区现在是哪一种（等待 / 思考、正文、截断、失败）：变了才交叉淡变；生成中到完成还是同一种（同一个 ResultText）
+  /// 正文区现在是哪一种（等待 / 思考、正文、按 Markdown 画的、失败、没翻）：变了才交叉淡变；生成中到完成还是同一种（同一个 ResultText）
   private var phase: Int {
     switch card.state {
     case .idle: 4
-    case .waiting: 0
-    case .running(let text): text.isEmpty ? 0 : 1
-    case .done(let text): card.service.isStreaming && Self.rendered(text) != nil ? 2 : 1
-    case .truncated: 1
-    // 增量翻译断在后面某一段：前面翻好的照摆、错误行在下面，正文还是同一个视图
-    case .failed: card.text == nil ? 3 : 1
+    case .failed where card.text == nil: 3
+    default: markdown != nil ? 2 : plain != nil ? 1 : 0
     }
   }
 
@@ -244,9 +240,9 @@ struct ProviderCardView: View {
         }
     }
     .scrollPosition($scroll)
-    // 增量翻译接着翻后面一段：开始时先滚到最后，新的译文从那里出来；之后用户往上翻了就不跟
+    // 增量翻译接上了一段：开始翻时先滚到最后，新的译文从那里出来；之后用户往上翻了就不跟
     .onChange(of: isPending) {
-      guard isPending, !card.settled.isEmpty else { return }
+      guard isPending, !card.earlier.isEmpty else { return }
       followsEnd = true
       scroll.scrollTo(edge: .bottom)
     }
@@ -292,7 +288,7 @@ struct ProviderCardView: View {
     if appeared || new.content != old.content || new.container != old.container {
       if new.content <= new.container + 0.5 {
         followsEnd = true
-      } else if followsEnd, card.service.isStreaming || !card.settled.isEmpty,
+      } else if followsEnd, card.service.isStreaming || card.isAppended,
         appeared ? isPending : new.content > old.content
       {
         scroll.scrollTo(y: new.content - new.container)
@@ -305,17 +301,19 @@ struct ProviderCardView: View {
     }
   }
 
-  /// 用 ResultText 显示的正文：生成中有字、或完成且不按 Markdown 渲染。两种状态放在同一个结构位置，
+  /// 按 Markdown 画的正文：大模型翻完的，和增量翻译整篇重翻时先摆着的上一次的译文（没翻成的也留着它；那也是翻完了的，不露出星号）
+  private var markdown: AttributedString? {
+    guard card.service.isStreaming, let text = card.text, isDone || text == card.earlier else {
+      return nil
+    }
+    return Self.rendered(shown(text))
+  }
+
+  /// 用 ResultText 显示的正文：生成中有字、截断的、或完成且不按 Markdown 渲染。几种状态放在同一个结构位置，
   /// 完成那一下还是同一个视图（身份一变文字会整段重建、闪一下），只是光标收掉
   private var plain: (text: String, isStreaming: Bool)? {
-    switch card.state {
-    case .running(let text) where !text.isEmpty: (shown(text), true)
-    case .done(let text) where !(card.service.isStreaming && Self.rendered(shown(text)) != nil):
-      (shown(text), false)
-    case .truncated(let text, _): (shown(text), false)
-    case .failed: card.text.map { (shown($0), false) }
-    default: nil
-    }
+    guard let text = card.text, !card.state.isThinking, markdown == nil else { return nil }
+    return (shown(text), isPending)
   }
 
   /// 单词卡第一行的读音（美 /…/ 英 /…/）：换成带小喇叭的一行（R2），正文从第二行起。第一行还没出完时照原样
@@ -353,38 +351,34 @@ struct ProviderCardView: View {
   }
 
   @ViewBuilder private func stateView(_ state: TranslateCoordinator.CardState) -> some View {
-    if let plain {
+    if markdown != nil || plain != nil {
       VStack(alignment: .leading, spacing: 6) {
         pronunciationRow
-        ResultText(text: plain.text, isStreaming: plain.isStreaming, fontSize: 15 * fontScale)
-          .textSelection(.enabled)
-          .frame(maxWidth: .infinity, alignment: .leading)
+        Group {
+          if let markdown {
+            Text(markdown)
+              .font(.system(size: 15 * fontScale))
+              .lineSpacing(3.5)
+          } else if let plain {
+            ResultText(text: plain.text, isStreaming: plain.isStreaming, fontSize: 15 * fontScale)
+          }
+        }
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
         if case .truncated(_, let reason) = state {
           // 没翻完不是配置问题，用 secondary 小字说明（不用橙色）。图标放进和服务色块同宽的格子，字对上服务名（同错误行）
           HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "exclamationmark.triangle")
               .frame(width: Self.iconSlot)
               .accessibilityHidden(true)
-            Text(
-              card.isJoined && reason == .truncated
-                ? String(localized: "有一段只翻了前一部分：超出这个服务单次输出上限") : reason.message)
+            Text(reason.message)
           }
           .font(.system(size: 11))
           .foregroundStyle(.secondary)
         } else if case .failed(let error) = state {
+          // 增量翻译没翻成：上一次的译文照摆，错误在下面
           failureRow(error)
         }
-      }
-      .id(phase)
-    } else if case .done(let text) = state {
-      // 大模型输出里有 Markdown 才按 Markdown 渲染
-      VStack(alignment: .leading, spacing: 6) {
-        pronunciationRow
-        Text(Self.rendered(shown(text)) ?? AttributedString(shown(text)))
-          .font(.system(size: 15 * fontScale))
-          .lineSpacing(3.5)
-          .textSelection(.enabled)
-          .frame(maxWidth: .infinity, alignment: .leading)
       }
       .id(phase)
     } else if case .failed(let error) = state {

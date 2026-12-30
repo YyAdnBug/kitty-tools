@@ -28207,22 +28207,22 @@
         }
       }
     },
-    "增量翻译已打开：新划词、复制、截图的文字接在后面，只翻新的。点一下关闭，按 Esc 关掉浮窗也会关" : {
+    "增量翻译已打开：新划词、复制、截图的文字接在后面，整篇重新翻译。点一下关闭，按 Esc 关掉浮窗也会关" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep Adding Text is on: text you select, copy or capture next is added below, and only the new part is translated. Click to turn off; closing the panel with Esc also turns it off"
+            "value" : "Keep Adding Text is on: text you select, copy or capture next is added below, and the whole text is translated again. Click to turn off; closing the panel with Esc also turns it off"
           }
         }
       }
     },
-    "增量翻译：打开后，新划词、复制、截图的文字接在后面，只翻新的" : {
+    "增量翻译：打开后，新划词、复制、截图的文字接在后面，整篇重新翻译" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep Adding Text: when on, text you select, copy or capture next is added below, and only the new part is translated"
+            "value" : "Keep Adding Text: when on, text you select, copy or capture next is added below, and the whole text is translated again"
           }
         }
       }
@@ -46449,16 +46449,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "An app is using it"
-          }
-        }
-      }
-    },
-    "有一段只翻了前一部分：超出这个服务单次输出上限" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "One part was only partly translated: this service’s output limit was reached"
           }
         }
       }
