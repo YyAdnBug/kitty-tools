@@ -56,17 +56,17 @@ import Carbon.HIToolbox
   var isVisible: Bool { panel.isVisible }
 
   /// screen：盖哪块屏（默认鼠标所在的那块）。annotations：打开时就画上的标注（历史里「改标注」给的，
-  /// 坐标是这张图的点坐标）。done：给了工具栏就多一颗「完成」（合成好的图、画了哪些标注；从截图历史改标注时，U7）
+  /// 坐标是这张图的点坐标）。done：给了工具栏就多一颗「完成」（合成好的图、画了哪些标注；从截图历史改标注时，U7）。onPin：标的是钉图
   init(
     image: CGImage, scale: CGFloat, annotations: [Annotation] = [], screen: NSScreen? = nil,
-    done: ((CGImage, [Annotation]) -> Void)? = nil, output: @escaping Output
+    onPin: Bool = false, done: ((CGImage, [Annotation]) -> Void)? = nil, output: @escaping Output
   ) {
     self.image = image
     self.scale = scale
     self.output = output
     opened = annotations
     self.done = done
-    bar = EditorToolbar(mode: .longShot, done: done != nil)
+    bar = EditorToolbar(mode: .longShot, done: done != nil, onPin: onPin)
     canvas = ScrollCanvas(image: image, scale: scale)
     let target =
       screen ?? NSScreen.underMouse ?? NSScreen.screens[0]

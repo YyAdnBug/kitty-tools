@@ -463,9 +463,10 @@ extension AppDelegate {
   /// history：它在历史里是哪一条（刚拼好的长截图是并行记的，出图时等它记完拿编号，R6）。
   /// fromHistory：从截图历史里改标注（历史窗口、晾衣绳、常驻缩略图的「改标注」）——工具栏多一颗「完成」，只存回历史、不出图
   /// （第五轮体检 U7：原来只有出了图才存回，想放回历史只能顺手 ⌘C 一次、把剪贴板冲掉）
+  /// pin：标的是这张钉图（2026-12-30）——「完成」和出图都把标好的换到它上面，不碰历史
   @discardableResult func openAnnotate(
     _ image: CGImage, scale: CGFloat, history: (() async -> UUID?)? = nil,
-    annotations: [Annotation] = [], fromHistory: Bool = false
+    annotations: [Annotation] = [], fromHistory: Bool = false, pin: PinPanel? = nil
   ) -> Bool {
     guard !keepsChangedAnnotate() else { return false }
     annotateOverlay?.close()
@@ -479,6 +480,7 @@ extension AppDelegate {
       // 裁过（X17）：历史里换成裁好的原图（重写原图、尺寸），标注已经平移到它的坐标里
       let cropped = annotateOverlay?.isCropped == true
       let original = cropped ? annotateOverlay?.historyOriginal ?? original : original
+      pin?.show(image, original: original, annotations: annotations, cropped: cropped)
       Task {
         if let id = await remembered.value {
           shotHistory.update(
@@ -492,9 +494,18 @@ extension AppDelegate {
       ? { image, annotations in
         _ = writeBack(image, annotations)
         Island.announce("已存回截图历史")
-      } : nil
+      }
+      : pin == nil
+        ? nil
+        : { image, annotations in
+          _ = writeBack(image, annotations)
+          Island.announce("已标到钉图上")
+        }
+    // 刚拼好的长截图在这里出图，也算「截完」；从截图历史、钉图来的不自动上传（那是旧图）
+    let isFresh = !fromHistory && pin == nil
     let editor = AnnotateOverlay(
-      image: image, scale: scale, annotations: annotations, done: done
+      image: image, scale: scale, annotations: annotations, screen: pin?.screen, onPin: pin != nil,
+      done: done
     ) { [unowned self] action, image, scale, annotations in
       let remembered = writeBack(image, annotations)
       Task {
@@ -505,20 +516,19 @@ extension AppDelegate {
             "\(FlyCard.Badge.copied.title)",
             detail: copied.detail.map { "\($0)" as LocalizedStringResource },
             leading: Island.thumbnail(of: image))
-          // 刚拼好的长截图在这里出图，也算「截完」；从截图历史改标注的不传（那是旧图）
-          if !fromHistory { autoUpload(png, image) }
+          if isFresh { autoUpload(png, image) }
         case .save:
           guard let saved = await saveImage(image, scale: scale, asking: false) else { return }
           markSaved(remembered, at: saved.url)
           island.show(
             "\(FlyCard.Badge.saved(saved.url).title)", detail: "\(saved.url.lastPathComponent)",
             leading: Island.thumbnail(of: image), actions: .file(saved.url))
-          if !fromHistory { autoUpload(saved.png, image) }
+          if isFresh { autoUpload(saved.png, image) }
         case .saveAs:
           guard let png = await encodePNG(image, scale: scale) else { return }
           if let saved = await saveImageAs(image, png: png) {
             markSaved(remembered, at: saved)
-            if !fromHistory { autoUpload(png, image) }
+            if isFresh { autoUpload(png, image) }
           }
         case .recognize: await copyRecognizedText(in: image)
         case .translate, .pin: break  // 长图的工具栏里没有这两样

@@ -267,8 +267,8 @@ final class EditorToolbar: PopView {
   private var state:
     (tool: Annotation.Tool?, canUndo: Bool, canRedo: Bool, cropping: Bool, picking: Bool)?
 
-  /// done：右段末尾多一颗「完成」（从截图历史改标注时，U7）
-  init(mode: Mode = .capture, done: Bool = false) {
+  /// done：右段末尾多一颗「完成」（从截图历史改标注时，U7；给钉图标注时 onPin，2026-12-30）
+  init(mode: Mode = .capture, done: Bool = false, onPin: Bool = false) {
     super.init(frame: .zero)
     wantsLayer = true
     // (item, 符号, 旁白名字, 悬停提示)
@@ -286,7 +286,8 @@ final class EditorToolbar: PopView {
       ? [
         (
           .done, "tray.and.arrow.down", String(localized: "完成"),
-          String(localized: "完成：标注存回截图历史，不出图")
+          onPin
+            ? String(localized: "完成：标到钉图上，不出图") : String(localized: "完成：标注存回截图历史，不出图")
         )
       ]
       : []

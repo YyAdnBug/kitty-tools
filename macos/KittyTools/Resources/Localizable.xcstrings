@@ -29186,6 +29186,16 @@
         }
       }
     },
+    "完成：标到钉图上，不出图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done: update the pinned image, without exporting"
+          }
+        }
+      }
+    },
     "完成：标注存回截图历史，不出图" : {
       "localizations" : {
         "en" : {
@@ -33036,6 +33046,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Backups"
+          }
+        }
+      }
+    },
+    "已标到钉图上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added to the pinned image"
           }
         }
       }
@@ -47128,6 +47148,16 @@
         }
       }
     },
+    "标注…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annotate…"
+          }
+        }
+      }
+    },
     "标注（A）" : {
       "localizations" : {
         "en" : {
@@ -47144,6 +47174,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Annotate (draw on the long image, then output)"
+          }
+        }
+      }
+    },
+    "标注，点「完成」标到钉图上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annotate; click Done to update the pinned image"
           }
         }
       }
@@ -66220,12 +66260,12 @@
         }
       }
     },
-    "钉住剪贴板内容" : {
+    "钉住剪贴板里的图或文字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pin Clipboard Content"
+            "value" : "Pin Image or Text from Clipboard"
           }
         }
       }

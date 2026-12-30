@@ -1293,10 +1293,16 @@ struct ShelfCardView: View {
         if card.kind == .image, Feature.screenshot.isOn {
           round("pin.fill", ShelfCard.Command.pin.title, action: card.pin).frame(
             maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-        } else if card.canCompress {
-          // 录屏：右下角（截图放钉图的位置）是「压缩」
-          round(ShelfCard.compressSymbol, ShelfCard.Command.compress.title, action: card.compress)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        } else if case .video = card.kind {
+          // 录屏：右下角（截图放钉图的位置）是「修剪…」「压缩」（修剪 2026-12-30 露出来，原来只在右键菜单里）
+          HStack(spacing: 4) {
+            round(ShelfCard.trimSymbol, ShelfCard.Command.trim.title, action: card.trim)
+            if card.canCompress {
+              round(
+                ShelfCard.compressSymbol, ShelfCard.Command.compress.title, action: card.compress)
+            }
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         }
         if case .saved = card.badge {
           round("folder", String(localized: "在访达中显示"), action: card.revealInFinder).frame(

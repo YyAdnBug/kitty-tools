@@ -1,5 +1,5 @@
 // 「关闭全部钉图」之后岛上「撤销」原样放回、「隐藏 / 显示全部钉图」（2026-12-24 用户：一键快捷键取消所有钉图），
-// 右键「隐藏边框和阴影」（2026-12-29 issue #126）。
+// 右键「隐藏边框和阴影」（2026-12-29 issue #126），A 标注完换成标好的那张（2026-12-30）。
 // 钉图摆在屏外、从不 makeKey，偏好写在临时域里，不起真的热键。
 
 import AppKit
@@ -95,6 +95,42 @@ struct PinCloseTests {
     #expect(board.panels.count == 3 && board.panels.allSatisfy(\.isVisible))
     #expect(!panels[0].isSuspended && !panels[0].ignoresMouseEvents)
     #expect(panels.allSatisfy(shown))
+  }
+
+  /// 按 A 标注：标好的换到这张钉图上，左上角、缩放、阴影不变，原图和标注留着能接着改；裁过的按新的大小
+  @Test func annotatingSwapsTheImage() throws {
+    let board = pinned(1)
+    defer { board.closeAll() }
+    let panel = board.panels[0]
+    var opened: [PinPanel] = []
+    board.annotate = { opened.append($0) }
+    let view = try #require(panel.contentView)
+    let event = try #require(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+        context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false,
+        keyCode: 0))
+    view.keyDown(with: event)
+    #expect(opened == [panel] && panel.annotations.isEmpty && panel.scale == 2)
+    #expect(panel.original === Self.image)
+
+    // 放大到两倍再换
+    panel.setFrame(CGRect(x: -20000, y: -20000, width: 400, height: 200), display: false)
+    let mark = Annotation(
+      shape: .rectangle(CGRect(x: 10, y: 10, width: 40, height: 20)),
+      style: Annotation.Style())
+    let marked = try #require(Self.image.copy())
+    panel.show(marked, original: Self.image, annotations: [mark], cropped: false)
+    #expect(panel.frame == CGRect(x: -20000, y: -20000, width: 400, height: 200))
+    #expect(panel.hasShadow && panel.annotations == [mark] && panel.original === Self.image)
+    view.updateLayer()
+    #expect((view.layer?.contents as AnyObject?) === marked)
+
+    // 裁掉右半边：左上角不动，还是两倍
+    let half = try #require(Self.image.cropping(to: CGRect(x: 0, y: 0, width: 200, height: 100)))
+    panel.show(half, original: half, annotations: [], cropped: true)
+    #expect(panel.frame == CGRect(x: -20000, y: -19900, width: 200, height: 100))
+    #expect(panel.scale == 2)
   }
 
   /// 「隐藏边框和阴影」：所有钉图一起变、记进偏好、新钉的也照这样；藏起全部再露出、关闭后撤销，阴影不自己冒回来；

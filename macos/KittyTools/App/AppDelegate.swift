@@ -607,6 +607,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
     board.upload = { [unowned self] image, scale in uploadImage(image, scale: scale) }
+    // 钉图上标注（2026-12-30）：标注遮罩里打开它的原图，标好的换回这张钉图
+    board.annotate = { [unowned self] pin in
+      guard
+        openAnnotate(pin.original, scale: pin.scale, annotations: pin.annotations, pin: pin)
+      else { return }
+      Log.screenshot.info("钉图上标注：打开 · 原有 \(pin.annotations.count) 条")
+    }
     // 钉图上选中的字（2026-11-17）：拷贝同识字（记进剪贴板历史）；翻译同钉图的翻译（开翻译浮窗）；搜索同启动器的 ⌃↩
     board.textOutput = { [unowned self] action, text in
       switch action {
