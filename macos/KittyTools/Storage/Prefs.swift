@@ -167,6 +167,8 @@ enum Prefs {
   /// 截图翻译（⌥S）和截图工具栏的「翻译」把译文直接盖回截图上、留在截图页里（2026-11-05，PR #5 + 用户要的开关）；
   /// 默认关：照旧在翻译浮窗里看（多服务对比、能复制译文）
   static let translateScreenshotOverlay = "translateScreenshotOverlay"
+  /// 盖回原图先用哪家服务（服务的 id）：没设 = 按设置里的列表顺序。只在截图页里换（翻译旁的 ▾、译文卡片上的地球），记住
+  static let translateOverlayService = "translateOverlayService"
   static let translateHistoryEnabled = "translateHistoryEnabled"
   /// 翻译历史保留条数（收藏不算、永不淘汰），0 = 不限（体检 A18：1000 / 5000 / 不限，默认 5000）
   static let translateHistoryLimit = "translateHistoryLimit"
@@ -210,6 +212,9 @@ enum Prefs {
   nonisolated static let screenshotSaveDirectoryName = "screenshotSaveDirectoryName"
   /// 上次截图的区域（NSStringFromRect，全局坐标）：框选时按 D、或用「截取上次区域」热键
   static let screenshotLastRegion = "screenshotLastRegion"
+  /// 上次录屏的区域（同上，框选时按 D）：2026-12-30 起和截图的分开记，录一次屏不再把 ⌥X 要截的那块换掉；没录过用截图的。
+  /// 这台电脑自己的状态：不注册默认值
+  static let recordingLastRegion = "recordingLastRegion"
   /// 每个标注工具上次用的样式（JSON 字典，键是 Annotation.Tool 的 rawValue 字符串）；没存过的工具
   /// 由 Annotation.Style.remembered 给默认（红色中号、荧光笔黄色），不进 registerDefaults
   static let screenshotToolStyles = "screenshotToolStyles"

@@ -6,6 +6,7 @@
 // 另有带阴影的窗口截图按键缩放（走弹簧）之后圆钮还在窗口本体右上角（2026-12-10）。
 
 import AppKit
+import Carbon.HIToolbox
 import Testing
 
 @testable import KittyTools
@@ -210,5 +211,32 @@ struct PinLayoutTests {
       }
       #expect(abs(panel.frame.width - start.width) <= 1, "三下放大、三下缩小回到原大")
     }
+  }
+
+  /// 方向键微调（2026-12-30）：一下 1 点、按住 ⇧ 10 点，按住不放接着走，大小不变；带 ⌘ / ⌥ 的不管
+  @Test func arrowKeysNudge() throws {
+    let board = PinBoard()
+    board.pin(Self.image, frame: CGRect(x: -20000, y: -20000, width: 200, height: 100))
+    defer { board.closeAll() }
+    let panel = try #require(board.panels.first)
+    panel.finishPopIn()
+    let view = try #require(panel.contentView)
+    let start = panel.frame
+    func press(_ code: Int, _ flags: NSEvent.ModifierFlags = [], held: Bool = false) throws {
+      view.keyDown(
+        with: try #require(
+          NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: flags.union([.numericPad, .function]),
+            timestamp: 0, windowNumber: 0, context: nil, characters: "",
+            charactersIgnoringModifiers: "", isARepeat: held, keyCode: UInt16(code))))
+    }
+    try press(kVK_RightArrow)
+    try press(kVK_RightArrow, held: true)
+    try press(kVK_UpArrow, .shift)
+    #expect(panel.frame == start.offsetBy(dx: 2, dy: 10))
+    try press(kVK_LeftArrow, .shift)
+    try press(kVK_DownArrow)
+    try press(kVK_LeftArrow, .option)
+    #expect(panel.frame == start.offsetBy(dx: -8, dy: 9))
   }
 }

@@ -233,7 +233,7 @@ import Synchronization
   private func cut() async {
     let pasteboard = NSPasteboard.general
     let before = pasteboard.changeCount
-    Self.press(kVK_ANSI_C, flags: .maskCommand)
+    Self.press("c", flags: .maskCommand)
     for _ in 0..<20 where pasteboard.changeCount == before {
       try? await Task.sleep(for: .milliseconds(50))
     }
@@ -250,16 +250,18 @@ import Synchronization
   /// 剪切还有效：让访达自己移过来（⌥⌘V）；作废了（之后又拷了别的）：⌘V 原样补发，照常粘贴
   private func paste() {
     if FileMoves.hasCut {
-      Self.press(kVK_ANSI_V, flags: [.maskCommand, .maskAlternate])
+      Self.press("v", flags: [.maskCommand, .maskAlternate])
     } else {
-      Self.press(kVK_ANSI_V, flags: .maskCommand)
+      Self.press("v", flags: .maskCommand)
     }
     FileMoves.forgetCut()
   }
 
   /// 按一下键（带记号，拦截认出来放行）：发到会话层，和真的按键一样送到 key 窗口——就是刚才按键的访达
-  private static func press(_ key: Int, flags: CGEventFlags) {
+  /// character：按当前键盘布局找打出它的键（同 Paster，Dvorak 不在美式的位置）
+  private static func press(_ character: Character, flags: CGEventFlags) {
     let source = CGEventSource(stateID: .combinedSessionState)
+    let key = HotKey.keyCode(typing: character, command: true)
     OwnKeys.sent()
     for keyDown in [true, false] {
       guard
@@ -284,9 +286,8 @@ import Synchronization
     let finder = box.shared.finder.load(ordering: .relaxed)
     guard type == .keyDown, finder != 0,
       event.getIntegerValueField(.eventSourceUserData) != marker,
-      let key = key(
-        code: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags),
-      target(of: event) == finder
+      target(of: event) == finder,
+      let key = key(code: Int64(event.typedKeyCode), flags: event.flags)
     else { return false }
     let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
     let verdict = verdict(
@@ -332,7 +333,7 @@ import Synchronization
 
   // MARK: 纯函数（单测锁住）
 
-  /// 只按着 ⌘ 的 X / V（不管大写锁定、fn）；别的组合是 nil
+  /// 只按着 ⌘ 的 X / V（不管大写锁定、fn）；别的组合是 nil。code 是按打出来的字认的键（CGEvent.typedKeyCode）
   nonisolated static func key(code: Int64, flags: CGEventFlags) -> Key? {
     guard
       flags.intersection([.maskCommand, .maskShift, .maskControl, .maskAlternate]) == .maskCommand

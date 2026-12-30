@@ -10,6 +10,7 @@
 // AppKit 功能键的私用区），都没有再看键码 AXMenuItemCmdVirtualKey；修饰键位 1 ⇧、2 ⌥、4 ⌃、8 不带 ⌘、
 // 16 🌐（头文件里没有，实测访达「表情与符号」= 24）。
 // 不信 AXEnabled、不信标题是不是现在的：App 不在前台时它们是上次打开菜单时的样子（实测访达 117 条里 84 条「灰着」）。
+// 唯一的例外是 copyIsDisabled：刚发过 ⌘C 的那一下。
 
 import AppKit
 import ApplicationServices
@@ -162,6 +163,49 @@ nonisolated enum MenuShortcuts {
       walk(menu, top: (title as? String) ?? "", path: [], location: [index])
     }
     return reading
+  }
+
+  /// ⌘C 那一项（「拷贝」）是不是灰着，划词的 ⌘C 兜底用。**只有刚给前台 App 发过 ⌘C 之后读才准**：AppKit 只在菜单打开、按下
+  /// 它的快捷键时才重新算灰不灰，平时读到的是上一次的样子（2026-12-30 拿自己的小程序实测：能拷了照样读到灰的，走一遍 ⌘C
+  /// 之后就对了）——所以别拿它在发 ⌘C 之前判断「没选中」。只看各菜单里直接摆着的项，先看「编辑」（第 4 个）；整次最多
+  /// 80 毫秒；读不到、没有这一项都给 false
+  @concurrent static func copyIsDisabled(pid: pid_t) async -> Bool {
+    guard pid != getpid() else { return false }  // 自己的菜单只能在主线程问
+    let clock = ContinuousClock()
+    let deadline = clock.now + .milliseconds(80)
+    func read(_ element: AXUIElement, _ names: [String]) -> [AnyObject?] {
+      let left = clock.now.duration(to: deadline)
+      guard left > .zero else { return [] }
+      AXUIElementSetMessagingTimeout(
+        element, Float(max(Double(left.components.attoseconds) / 1e18, 0.01)))
+      var values: CFArray?
+      guard
+        AXUIElementCopyMultipleAttributeValues(element, names as CFArray, [], &values) == .success
+      else { return [] }
+      return (values as? [AnyObject] ?? []).map(value)
+    }
+    func children(_ element: AXUIElement) -> [AXUIElement] {
+      read(element, [kAXChildrenAttribute]).first as? [AXUIElement] ?? []
+    }
+    guard
+      let bar = read(AXUIElementCreateApplication(pid), [kAXMenuBarAttribute]).first ?? nil,
+      CFGetTypeID(bar) == AXUIElementGetTypeID()
+    else { return false }
+    let menus = children(bar as! AXUIElement).dropFirst()  // 认过类型；第一个是苹果菜单
+    for menu in menus.dropFirst(2).prefix(1) + menus.prefix(2) + menus.dropFirst(3) {
+      let items = children(menu).first.map(children) ?? []
+      let copies = items.prefix(maxItems).compactMap { item -> Bool? in
+        let values = read(
+          item,
+          [kAXMenuItemCmdCharAttribute, kAXMenuItemCmdModifiersAttribute, kAXEnabledAttribute])
+        guard values.count == 3, values[0] as? String == "C",
+          (values[1] as? NSNumber)?.intValue == 0
+        else { return nil }
+        return (values[2] as? NSNumber)?.boolValue
+      }
+      if !copies.isEmpty { return !copies.contains(true) }
+    }
+    return false
   }
 
   /// 按的结果：按了 / 找不回那一项（菜单变了）/ App 没接（这一刻用不了）

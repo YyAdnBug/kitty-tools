@@ -106,6 +106,8 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   private let microphone: Bool
   /// 录成 GIF（issue #73）：声音图标的位置换成一个只读的「GIF」小标（GIF 不录声音）
   private let gif: Bool
+  /// 「快到 1 分钟了」说过了（只说一次）
+  private var saidClosing = false
   /// 录屏录制中的摄像头开关（nil = 没有这颗：录音、单测）和它现在画的开 / 关
   private var camera: Bool?
   private lazy var cameraButton = makeCameraButton()
@@ -398,10 +400,18 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   /// 不按最长的「1:00:00」留——那样「0:12」右边空一大块）；返回留的宽度变没变（变了调用方 refit）
   @discardableResult private func applyClock() -> Bool {
     guard case .recording(let seconds) = state else { return false }
-    let text = ScreenRecorder.clock(seconds)
+    let limit = Int(VideoExport.maxSeconds)
+    // 录成 GIF 到 1 分钟自动停：最后 10 秒计时后面带上限、变橙（2026-12-30；原来到点一声不响就停了）
+    let closing = gif && seconds >= limit - 10
+    let text = ScreenRecorder.clock(seconds) + (closing ? " / \(ScreenRecorder.clock(limit))" : "")
     clockText.show(
-      text, font: Self.clockFont, color: isPaused ? Style.HUD.secondaryText : Style.HUD.text,
+      text, font: Self.clockFont,
+      color: isPaused ? Style.HUD.secondaryText : closing ? .systemOrange : Style.HUD.text,
       direction: Style.reduceMotion ? 0 : 1)
+    if closing, !saidClosing {
+      saidClosing = true
+      Island.announce("GIF 最长 1 分钟，快到了")
+    }
     let spoken = ScreenRecorder.spoken(seconds)
     setAccessibilityValue(
       isPaused ? String(localized: "已暂停，已录 \(spoken)") : String(localized: "已录 \(spoken)"))

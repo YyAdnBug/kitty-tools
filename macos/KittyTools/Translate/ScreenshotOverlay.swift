@@ -44,6 +44,9 @@ nonisolated enum ScreenshotOverlay {
     var isAnalyzed = false
     /// 同一容器中，多行正文上方、左边对齐的单行标题。
     var isHeading = false
+    /// 几行像代码（OCR.isCodeLine），和这一段是不是代码（markSourceCode）：是的话不翻，图上原样留着
+    var codeLines = 0
+    var isSourceCode = false
 
     var isControl: Bool {
       guard let container else { return false }
@@ -106,15 +109,49 @@ nonisolated enum ScreenshotOverlay {
     var translation: String
   }
 
+  /// 翻好的一段在选区图里的位置（像素、原点左下；原文和译文占的地方合在一起）：截图页里点它看原文
+  struct Block: Equatable, Sendable {
+    var area: CGRect
+    var source: String
+    var translation: String
+  }
+
+  /// 认出来、分好段的字：同一个选区换语言、换服务再翻时交回来，不再识一遍
+  struct Recognized: Sendable {
+    var segments: [Segment]
+    var source: String
+  }
+
+  /// 交给就地翻译的一块：图、图里每点几个像素（字号下限按点算）、被盖住的地方（打码；像素、原点左下）、
+  /// 译成什么语言（nil = 自动）、上一次认出来的字、只认出一个词时要不要改去浮窗查（拍板 1；自动重翻的不去）
+  struct Shot: Sendable {
+    var image: CGImage
+    var pixelsPerPoint: CGFloat = 1
+    var covered: [CGRect] = []
+    var target: Lang?
+    var recognized: Recognized?
+    var looksUp = false
+  }
+
+  /// 截图页的「翻译」：第二个参数给翻到一半的图（翻好几段先贴几段），返回最后的结果
+  typealias Translate =
+    @MainActor (Shot, @escaping @MainActor (CGImage) async -> Void) async ->
+    Outcome
+
   /// 截图页就地翻译交回的结果：贴了译文的选区图（一段都没画时 nil）、放不下的段、全部段的译文（段间空一行，
   /// 卡片的「拷贝译文」拷它）、失败时的原因；prefersPanel：只认出一个词 / 词组，这一次改走翻译浮窗（看词典释义，
-  /// 2026-12-16 拍板 1）
+  /// 2026-12-16 拍板 1）；failed：几段没翻成（图上留着原文）
   struct Outcome: Sendable {
     var image: CGImage?
     var leftovers: [Leftover] = []
+    var failed = 0
     var translation = ""
     var message: String?
     var prefersPanel = false
+    /// 翻好的每一段在哪（放不下的也在里面）、哪家翻的（按段的顺序第一个用上的，短名）、认出来的字
+    var blocks: [Block] = []
+    var service: String?
+    var recognized: Recognized?
   }
 
   struct RGB: Equatable, Hashable, Sendable {
@@ -187,7 +224,8 @@ nonisolated enum ScreenshotOverlay {
       }
       return Segment(
         box: pixels(box), text: text, lineHeight: lineHeight, lineCount: group.count, inset: inset,
-        words: group.flatMap(\.words).map { OCR.Word(text: $0.text, box: pixels($0.box)) })
+        words: group.flatMap(\.words).map { OCR.Word(text: $0.text, box: pixels($0.box)) },
+        codeLines: group.count { OCR.isCodeLine($0.text) })
     }
   }
 
@@ -304,6 +342,7 @@ nonisolated enum ScreenshotOverlay {
       }
     }
     markHeadings(&result)
+    markSourceCode(&result)
     return result
   }
 
@@ -465,6 +504,21 @@ nonisolated enum ScreenshotOverlay {
     }
   }
 
+  /// 哪几段是代码（2026-12-30：代码送去翻会把关键字译成中文、标点换成全角）：整张图里像代码的行至少 3 行时，过半的行
+  /// 像代码的段；「$ 命令」一行就算。注释（多半换了颜色、自成一段）、代码外面的正文照翻。纯函数，配单测。
+  /// ponytail: 只有一两行、又没有提示符的代码照旧送去翻（和「2 file(s)」这种界面文字分不开）；和代码同色、
+  /// 切在同一段里的注释也跟着留原文
+  static func markSourceCode(_ segments: inout [Segment]) {
+    let total = segments.reduce(0) { $0 + $1.codeLines }
+    for index in segments.indices {
+      let segment = segments[index]
+      segments[index].isSourceCode =
+        total >= 3
+        ? segment.codeLines * 2 > segment.lineCount
+        : segment.lineCount == 1 && OCR.isCommand(segment.text)
+    }
+  }
+
   /// 这段有没有值得翻译的内容：字母、数字、汉字都算；纯标点、分隔线、装饰符不算。
   /// OCR 常把一条分割线认成 `———`、把项目符号认成 `•`，这种送去有道网页版会直接回错误码 40，
   /// 一段失败就拖垮整张图（分段翻译是串行的）
@@ -480,9 +534,11 @@ nonisolated enum ScreenshotOverlay {
   /// pixelsPerPoint 是图里每点几个像素（Retina 屏 2），字号下限按点算。到下限也放不下的段不画、不去字，
   /// 下标放进 leftovers（图上留原文，截图页把译文放进卡片）。
   /// isBlank(区域, 除去的框, 原文的框)：原图里这块（除去原文那块）是不是空的——往外借的地方要先问它（render 按像素答，
-  /// 底色按原文的框贴身那一圈取；纯几何的单测不给，当处处都空）。纯函数，配单测
+  /// 底色按原文的框贴身那一圈取；纯几何的单测不给，当处处都空）。
+  /// covered：被打码盖住的地方，译文不排进去（会被盖得看不清）；原文本身跨着打码的段也交给卡片。纯函数，配单测
   static func layout(
     segments: [Segment], translations: [String], imageSize: CGSize, pixelsPerPoint: CGFloat = 1,
+    covered: [CGRect] = [],
     isBlank: (CGRect, CGRect, CGRect) -> Bool = { _, _, _ in true }
   ) -> (spans: [Span], leftovers: [Int]) {
     let body = bodyLineHeight(segments)
@@ -501,10 +557,18 @@ nonisolated enum ScreenshotOverlay {
       // 纯符号的段（分隔线、装饰符，OCR 常认成 `———`）不覆盖：里面没有可翻译的内容，
       // 送去服务那边还会直接回错误码（有道网页版是 40）
       guard !text.isEmpty, Self.hasTranslatableContent(segment.text) else { continue }
+      // 打码压着这段的字（只蹭到行框边上一点的不算）：留原文，译文进卡片
+      let core = segment.box.insetBy(
+        dx: min(segment.lineHeight * 0.2, segment.box.width / 4), dy: segment.lineHeight * 0.2)
+      if covered.contains(where: { $0.intersects(core) }) {
+        leftovers.append(index)
+        continue
+      }
+      let hidden = covered.filter { !$0.intersects(segment.box) }
       if segment.container != nil, segment.code == nil, marker == nil {
         if let span = containerSpan(
           segment, text: text,
-          others: segments.filter { $0.box != segment.box }.map(\.box) + spans.map(\.area),
+          others: segments.filter { $0.box != segment.box }.map(\.box) + spans.map(\.area) + hidden,
           pixelsPerPoint: pixelsPerPoint, isBlank: isBlank)
         {
           spans.append(span)
@@ -518,7 +582,7 @@ nonisolated enum ScreenshotOverlay {
         }
       }
       let box = segment.box
-      let others = segments.indices.filter { $0 != index }.map { segments[$0].box }
+      let others = segments.indices.filter { $0 != index }.map { segments[$0].box } + hidden
       let gap = max(2, segment.lineHeight * 0.3)
       let margin = max(2, segment.lineHeight * 0.2)
 
@@ -1217,9 +1281,11 @@ nonisolated enum ScreenshotOverlay {
 
   /// 合成：先从原图量出每段的基线、行距和行内代码块，再排版；然后把原文的字从图上去掉（只换字的像素，
   /// 有代码块的段连底框一起换掉），按原文的字色把译文画上去，代码词在新位置重画底框。
-  /// 到字号下限也放不下的段不动，交回 leftovers；一段都没画时 image 是 nil
+  /// 到字号下限也放不下的段不动，交回 leftovers；一段都没画时 image 是 nil。
+  /// covered（打码盖住的地方）一个像素都不动：撤掉打码还是原来的字
   @concurrent static func render(
-    _ image: CGImage, segments: [Segment], translations: [String], pixelsPerPoint: CGFloat = 1
+    _ image: CGImage, segments: [Segment], translations: [String], pixelsPerPoint: CGFloat = 1,
+    covered: [CGRect] = []
   ) async -> Outcome {
     guard let context = canvas(like: image), let space = context.colorSpace,
       let data = context.data
@@ -1245,7 +1311,7 @@ nonisolated enum ScreenshotOverlay {
     let size = CGSize(width: image.width, height: image.height)
     let (spans, skipped) = layout(
       segments: measured, translations: translations, imageSize: size,
-      pixelsPerPoint: pixelsPerPoint
+      pixelsPerPoint: pixelsPerPoint, covered: covered
     ) { area, own, box in
       original.isBlank(area, except: own, background: original.background(of: box, erasing: own))
     }
@@ -1254,11 +1320,21 @@ nonisolated enum ScreenshotOverlay {
         source: segments[$0].text,
         translation: translations[$0].trimmingCharacters(in: .whitespacesAndNewlines))
     }
-    guard !spans.isEmpty else { return Outcome(leftovers: leftovers) }
+    let blocks = measured.indices.filter {
+      !translations[$0].allSatisfy(\.isWhitespace)
+    }.map { index in
+      let box = measured[index].box
+      return Block(
+        area: spans.first { $0.source == box }.map { box.union($0.area) } ?? box,
+        source: segments[index].text,
+        translation: translations[index].trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+    guard !spans.isEmpty else { return Outcome(leftovers: leftovers, blocks: blocks) }
     // 图上留原文的段（放不下的、纯符号的）一个像素都不动：别的段去字的范围扩出去的边、放宽的那截可能压到它们
     // （2026-11-08 独立复查：以前每段都会重画，擦掉一点看不出来；现在它们留着原文，擦掉一条就看得见）
-    let kept = measured.map(\.box).filter { box in !spans.contains { $0.source == box } }
-      .map { $0.insetBy(dx: -1, dy: -1) }
+    let kept =
+      measured.map(\.box).filter { box in !spans.contains { $0.source == box } }
+      .map { $0.insetBy(dx: -1, dy: -1) } + covered
     var colors: [RGB] = []
     for span in spans {
       let background = original.background(of: span.source, erasing: span.erase)
@@ -1285,7 +1361,7 @@ nonisolated enum ScreenshotOverlay {
     }
     // 出不了图算合成失败（不报成「放不下」）
     guard let composed = context.makeImage() else { return Outcome() }
-    return Outcome(image: composed, leftovers: leftovers)
+    return Outcome(image: composed, leftovers: leftovers, blocks: blocks)
   }
 
   /// 从原图量一段：每行的基线（第一行的、行距）、真实墨迹高度与单行中线，哪些词在行内代码块里、代码块长什么样
@@ -1316,6 +1392,32 @@ nonisolated enum ScreenshotOverlay {
       words: segment.words, in: segment.box, baselines: baselines, lineHeight: segment.lineHeight,
       background: background)
     return result
+  }
+
+  /// 识字用的那一张：打码盖住的地方涂成周围的底色，Vision 根本看不到底下的字。不拿打过码的图去认——弱的模糊、
+  /// 马赛克底下的字还认得出来（flameshot #121、#3289）；也不涂黑，黑块会被当成和黑字连在一起的笔画
+  @concurrent static func masked(_ image: CGImage, covered: [CGRect]) async -> CGImage? {
+    guard !covered.isEmpty else { return image }
+    guard let context = canvas(like: image), let space = context.colorSpace,
+      let data = context.data
+    else { return nil }
+    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    let original = Pixels(
+      data: data.assumingMemoryBound(to: UInt8.self), width: context.width,
+      height: context.height, bytesPerRow: context.bytesPerRow
+    ).snapshot()
+    context.setShouldAntialias(false)
+    context.setBlendMode(.copy)
+    for rect in covered.map(\.integral) {
+      let color = original.ring(around: rect) ?? .light
+      guard
+        let fill = CGColor(
+          colorSpace: space, components: [color.red, color.green, color.blue, 1])
+      else { return nil }
+      context.setFillColor(fill)
+      context.fill(rect)
+    }
+    return context.makeImage()
   }
 
   /// 把译文图贴回整屏冻结帧的选区位置（截图页里就地翻译）。pixels 是图里的像素矩形（原点左上），冻结帧尺寸不变

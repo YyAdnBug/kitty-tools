@@ -1077,8 +1077,35 @@ private final class PinView: NSView {
       if let textLayer, textLayer.hasActiveTextSelection { return textLayer.resetSelection() }
       return close()
     }
-    if !perform(event) { super.keyDown(with: event) }
+    if !nudge(event), !perform(event) { super.keyDown(with: event) }
   }
+
+  /// 方向键微调位置（2026-12-30）：一下 1 点，按住 ⇧ 10 点，按住不放接着走。正拖着时不动；会从屏幕上整个挪出去的那一下不动
+  private func nudge(_ event: NSEvent) -> Bool {
+    let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+    guard flags.subtracting(.shift).isEmpty, let window,
+      let delta = Self.arrowSteps[Int(event.keyCode)]
+    else { return false }
+    guard grip == nil || NSEvent.pressedMouseButtons & 1 == 0 else { return true }
+    panel?.finishPopIn()
+    let step: CGFloat = flags.contains(.shift) ? 10 : 1
+    let next = window.frame.offsetBy(dx: delta.width * step, dy: delta.height * step)
+    // 已经在屏幕外的（那块屏拔了）照样能挪回来
+    let shows = { (frame: CGRect) in
+      NSScreen.screens.contains { $0.frame.insetBy(dx: 12, dy: 12).intersects(frame) }
+    }
+    guard shows(next) || !shows(window.frame) else {
+      NSSound.beep()
+      return true
+    }
+    resize(window, to: next, animated: false)
+    return true
+  }
+
+  private static let arrowSteps: [Int: CGSize] = [
+    kVK_LeftArrow: CGSize(width: -1, height: 0), kVK_RightArrow: CGSize(width: 1, height: 0),
+    kVK_UpArrow: CGSize(width: 0, height: 1), kVK_DownArrow: CGSize(width: 0, height: -1),
+  ]
 
   /// 钉图是 key 时 ⌘ 组合键先到这里（体检 C9：⌘S 快速保存、⇧⌘S 另存为，同截图出图）
   override func performKeyEquivalent(with event: NSEvent) -> Bool {

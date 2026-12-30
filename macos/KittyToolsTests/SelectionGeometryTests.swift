@@ -223,14 +223,21 @@ struct SelectionGeometryTests {
       RegionSelector.Handle.topLeft.facing(CGPoint(x: 800, y: 200), in: rect) == .bottomRight)
   }
 
-  /// 长截图、录屏在实时画面上截的那块（RegionSelector.captureRect）：夹进屏、四边对齐到像素，sourceRect 是屏内、原点左上；
-  /// 副屏（全局坐标不从 0 起）也一样
+  /// 长截图、录屏在实时画面上截的那块（RegionSelector.captureRect）：夹进屏、四边对齐到整点（停在半点上系统会把
+  /// 整块画面重新缩放，长截图就对不上），sourceRect 是屏内、原点左上；副屏（全局坐标不从 0 起）也一样
   @Test func captureRectClampsSnapsAndFlips() {
     let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
     let (region, source) = RegionSelector.captureRect(
       CGRect(x: 100.3, y: 200.2, width: 400.4, height: 300.1), in: screen, scale: 2)
-    #expect(region == CGRect(x: 100.5, y: 200, width: 400.5, height: 300))
-    #expect(source == CGRect(x: 100.5, y: 982 - 500, width: 400.5, height: 300))
+    #expect(region == CGRect(x: 100, y: 200, width: 401, height: 300))
+    #expect(source == CGRect(x: 100, y: 982 - 500, width: 401, height: 300))
+    // 贴着整点的零头不多扩；半点往外扩，不出屏
+    for (selection, whole) in [
+      (CGRect(x: 10, y: 20, width: 400.0001, height: 300), CGRect(x: 10, y: 20, width: 400, height: 300)),
+      (CGRect(x: 0.5, y: 0.5, width: 1511, height: 981), screen),
+    ] {
+      #expect(RegionSelector.captureRect(selection, in: screen, scale: 2).region == whole)
+    }
     // 伸出屏外的部分裁掉；整屏的 sourceRect 就是整屏
     let right = CGRect(x: 1512, y: -200, width: 1920, height: 1080)
     let clamped = RegionSelector.captureRect(

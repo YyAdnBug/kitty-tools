@@ -22,6 +22,12 @@ enum ClipboardFilter {
     "org.keepassxc.keepassxc", "com.apple.keychainaccess", "com.apple.Passwords",
   ]
 
+  /// 上面几个没装时列表里也写名字（装了的读 App 自己的；系统自带的总在）
+  static let defaultNames = [
+    "com.1password.1password": "1Password", "com.agilebits.onepassword7": "1Password 7",
+    "com.bitwarden.desktop": "Bitwarden", "org.keepassxc.keepassxc": "KeePassXC",
+  ]
+
   /// 旧版排除列表（名称或 bundle ID 关键词）换成 bundle ID 列表：含「.」的留下，名称关键词丢掉，再并上默认列表，
   /// 原来的密码管理器防护不会丢
   static func migratedExcluded(_ old: [String]) -> [String] {

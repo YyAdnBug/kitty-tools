@@ -439,7 +439,8 @@ struct ClipboardTab: View {
   }
 }
 
-/// App 列表的一行（剪贴板的排除列表、访达右键的「用 App 打开」、快捷键的停用名单）：16 pt App 图标 + 名字；本机找不到这个 App 时显示 bundle ID（secondary）
+/// App 列表的一行（剪贴板的排除列表、访达右键的「用 App 打开」、快捷键的停用名单）：16 pt App 图标 + 名字；没装的灰着写「没安装」，
+/// 不认识它叫什么时显示 bundle ID
 struct AppListRow: View {
   let bundleID: String
 
@@ -451,11 +452,12 @@ struct AppListRow: View {
       } else {
         Image(systemName: "app.dashed").foregroundStyle(.tertiary).frame(width: 16)
       }
-      Text(name ?? bundleID)
+      Text(name ?? ClipboardFilter.defaultNames[bundleID] ?? bundleID)
         .foregroundStyle(name == nil ? .secondary : .primary)
         .lineLimit(1)
         .truncationMode(.middle)
       Spacer(minLength: 0)
+      if name == nil { Text("没安装").font(.caption).foregroundStyle(.secondary) }
     }
     .frame(height: OrderedList.rowHeight - 8)
     .help(bundleID)

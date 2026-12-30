@@ -91,13 +91,13 @@ struct ProviderCardView: View {
     }
   }
 
-  /// 失败的种类（没失败时 nil）：配置类橙色、网络 / 服务类红色
+  /// 失败的种类（没失败时 nil）：配置类橙色、网络 / 服务类红色、词典里没有这个词不上色
   private var failure: TranslateError? {
     if case .failed(let error) = card.state { error } else { nil }
   }
 
   private var failureTint: Color? {
-    failure.map { Color(nsColor: $0.kind == .config ? .systemOrange : .systemRed) }
+    failure.flatMap(Self.tint).map(Color.init(nsColor:))
   }
 
   /// 正文区现在是哪一种（等待 / 思考、正文、截断、失败）：变了才交叉淡变；生成中到完成还是同一种（同一个 ResultText）
@@ -407,46 +407,65 @@ struct ProviderCardView: View {
   /// 正文里带图标的一行（错误、截断说明）的图标格：和标题行的服务色块同宽，后面的字就对上服务名
   private static let iconSlot: CGFloat = 18
 
-  /// 错误行：配置类橙色钥匙 + 只给「打开设置」（直达这个服务）；网络 / 服务类红色三角（晃一下）+「重试」，
-  /// 只有这一家启用时再给「换一个免费服务」（D2），自建 AI 服务另给「打开设置」（地址可能填错）
+  /// 错误卡的颜色；词典里没有这个词不是出错，不上色
+  static func tint(_ error: TranslateError) -> NSColor? {
+    switch error.kind {
+    case .config: .systemOrange
+    case .network, .service: .systemRed
+    case .notFound: nil
+    }
+  }
+
+  /// 错误行：配置类橙色钥匙 + 只给「打开设置」（直达这个服务；系统翻译没下载语言的直接打开系统设置，2026-12-30）；
+  /// 网络 / 服务类红色三角（晃一下）+「重试」，只有这一家启用时再给「换一个免费服务」（D2），自建 AI 服务另给「打开设置」
+  /// （地址可能填错）；词典里没有这个词是一行灰字
   private func failureRow(_ error: TranslateError) -> some View {
     let isConfig = error.kind == .config
-    let tint = Color(nsColor: isConfig ? .systemOrange : .systemRed)
+    let isNotFound = error.kind == .notFound
+    let needsDownload = isConfig && card.service.kind == .apple && AppleTranslation.isAvailable
+    let tint = Self.tint(error).map(Color.init(nsColor:)) ?? .secondary
     // 图标格 18 × 18，中线对着第一行字（13 pt）大写字高的中线——SF 符号本来的对法，但不靠符号自己的基线：
     // 钥匙和三角高矮不一样，各按各的基线两种错误卡会差 1 pt 高
     let halfCap = NSFont.systemFont(ofSize: 13).capHeight / 2
     return HStack(alignment: .firstTextBaseline, spacing: 8) {
-      Image(systemName: isConfig ? "key.fill" : "exclamationmark.triangle.fill")
-        .foregroundStyle(tint)
-        .symbolEffect(.wiggle, value: errorTicks)
-        .frame(width: Self.iconSlot, height: Self.iconSlot)
-        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + halfCap }
+      Image(
+        systemName: isNotFound
+          ? "magnifyingglass"
+          : needsDownload
+            ? "arrow.down.circle.fill" : isConfig ? "key.fill" : "exclamationmark.triangle.fill"
+      )
+      .foregroundStyle(tint)
+      .symbolEffect(.wiggle, value: errorTicks)
+      .frame(width: Self.iconSlot, height: Self.iconSlot)
+      .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + halfCap }
       // 橙字在浅色卡底上对比度不够（同剪贴板底栏的警告）：配置类只有钥匙是橙色，字用默认色
       Text(error.message)
         .font(.system(size: 13))
         .foregroundStyle(isConfig ? Color.primary : tint)
         .fixedSize(horizontal: false, vertical: true)
       Spacer(minLength: 8)
-      if !isConfig {
+      if !isConfig, !isNotFound {
         Button("重试") {
           retries += 1
           onRetry()
         }
       }
       if let onUseFree {
-        Text("·").foregroundStyle(.tertiary)
+        if !isNotFound { Text("·").foregroundStyle(.tertiary) }
         Button("换一个免费服务", action: onUseFree)
       }
       if !isConfig, card.service.kind == .ai {
         Text("·").foregroundStyle(.tertiary)
       }
-      if isConfig || card.service.kind == .ai {
+      if needsDownload {
+        Button("打开系统设置", action: AppleTranslation.openLanguageSettings)
+      } else if isConfig || card.service.kind == .ai {
         Button("打开设置", action: onOpenSettings)
       }
     }
     .buttonStyle(.plain).foregroundStyle(Style.brandInk).pointerStyle(.link)
     .font(.system(size: 12))
-    .onAppear { errorTicks += 1 }
+    .onAppear { if !isNotFound { errorTicks += 1 } }
   }
 
   /// 完成的大模型结果按 Markdown 画成的样子，没有 Markdown 是 nil。完成的卡每次重画（复制闪光、朗读、换字号、

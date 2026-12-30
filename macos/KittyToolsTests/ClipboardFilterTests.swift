@@ -273,4 +273,11 @@ struct ClipboardFilterTests {
       ClipboardPanelModel.skippedText(Skipped(sensitive: 1, tooLarge: 1, images: 1))
         == "上次以来 3 条没记录：疑似密钥、超长文字、太大的图片")
   }
+
+  /// 默认不记录的 App 没装时列表里写名字，不写 bundle ID（系统自带的两个总在，不用列）
+  @Test func defaultExcludedAppsHaveNames() {
+    for id in ClipboardFilter.defaultExcluded where !id.hasPrefix("com.apple.") {
+      #expect(ClipboardFilter.defaultNames[id] != nil, "\(id)")
+    }
+  }
 }

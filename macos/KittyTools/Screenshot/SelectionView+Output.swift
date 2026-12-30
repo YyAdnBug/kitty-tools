@@ -79,7 +79,9 @@ extension SelectionView {
     translateHandler != nil && styleDefaults.bool(forKey: Prefs.translateScreenshotOverlay)
   }
 
-  func translateInPlace() {
+  /// looksUp：只认出一个词时改去浮窗查词（人点的才去；选区停下后自动重翻的不去，不然截图页自己没了）
+  func translateInPlace(looksUp: Bool = true) {
+    stopRetranslation()
     guard !translating, let handler = translateHandler, let selection else { return }
     stopPickingText()  // 图要换成译文：选字层对不上了
     endEditing()
@@ -90,14 +92,37 @@ extension SelectionView {
       selection, viewSize: bounds.size, imageSize: CGSize(width: base.width, height: base.height))
     guard let cropped = base.cropping(to: pixels) else { return }
     let translatedSelection = selection
+    // 打码盖住的（连正在拖的那块）不认、不发出去、不记进历史；译文也不往里排
+    let covered = (annotations + [draft].compactMap { $0 }).compactMap(\.cover).compactMap {
+      RegionSelector.cropRect(
+        $0, in: pixels, viewSize: bounds.size,
+        imageSize: CGSize(width: base.width, height: base.height))
+    }
     // 字号下限按点算：冻结帧每点几个像素（Retina 屏 2）
-    let pixelsPerPoint = CGFloat(base.width) / max(1, bounds.width)
+    let shot = ScreenshotOverlay.Shot(
+      image: cropped, pixelsPerPoint: CGFloat(base.width) / max(1, bounds.width), covered: covered,
+      target: session.translateTarget,
+      recognized: recognition.flatMap {
+        $0.selection == selection && $0.covered == covered ? $0.value : nil
+      }, looksUp: looksUp)
+    // 翻好几段先贴几段。图上已经有译文的（同一个选区再翻）不贴半截：整张译文先变回一半原文是倒退，等全部回来再换
+    let previews = untranslated == nil
     // 原来的卡片等结果回来再换：这次失败的话它和图上的译文都照旧，看原文、拷贝还能用
     translating = true
     refresh()
     translateTask?.cancel()
+    translateRun += 1
+    let run = translateRun
     translateTask = Task { @MainActor [weak self] in
-      let result = await handler(cropped, pixelsPerPoint)
+      let result = await handler(shot) { patch in
+        guard previews, let frame = await ScreenshotOverlay.paste(patch, into: base, at: pixels),
+          let self, self.translating, self.translateRun == run,
+          self.selection == translatedSelection
+        else { return }
+        self.untranslated = (base, translatedSelection)
+        self.translated = frame
+        self.swapImage(frame)
+      }
       var replaced: CGImage?
       if let patch = result.image {
         // 整屏冻结帧（5K 屏约 60 MB）在主线程外合成
@@ -106,14 +131,24 @@ extension SelectionView {
       guard let self, !Task.isCancelled else { return }
       translating = false
       translateTask = nil
-      if result.prefersPanel { return translateInPanelOnce() }
-      guard result.image != nil || !result.leftovers.isEmpty else {
-        refresh()
-        return flashHint([result.message ?? String(localized: "翻译失败")])
+      if let value = result.recognized {
+        recognition = (translatedSelection, covered, value)
       }
-      if result.image != nil, replaced == nil {
+      if result.prefersPanel { return translateInPanelOnce() }
+      guard result.image != nil || !result.leftovers.isEmpty,
+        result.image == nil || replaced != nil
+      else {
+        // 先贴上去的那几段没有下文了：换回原文，不留半截没有卡片、也换不回去的译文
+        if previews, untranslated != nil {
+          untranslated = nil
+          translated = nil
+          swapImage(base)
+        }
         refresh()
-        return flashHint([String(localized: "合成失败")])
+        return flashHint([
+          result.image != nil
+            ? String(localized: "合成失败") : result.message ?? String(localized: "翻译失败")
+        ])
       }
       // 选区一动 selection 的 didSet 就停掉这次（第七轮体检 E6），走到这里选区一定还是翻的那个；留着防万一：贴不回去
       guard selection == translatedSelection else { return refresh() }
@@ -121,25 +156,37 @@ extension SelectionView {
       if let replaced {
         untranslated = (base, translatedSelection)
         translated = replaced
-        image = replaced
       } else {
         // 这次一段都没画（全进了卡片）：图回到原图，没有可换的
         untranslated = nil
         translated = nil
-        image = base
       }
-      // 标注不动：它们一直画在冻结帧上面，出图时照旧叠上去；马赛克读的是标注层手里那张图，换成新的
-      annotationCanvas?.image = image
-      crossfadeImage()
-      needsDisplay = true
+      swapImage(replaced ?? base)
       refresh()
       showTranslationCard(
-        result.leftovers, translation: result.translation, toggles: translated != nil)
-      let hint = Self.translatedHint(leftovers: result.leftovers.count, drewAny: replaced != nil)
-      flashHint([hint])
+        result.leftovers, translation: result.translation, toggles: translated != nil,
+        service: result.service,
+        blocks: result.blocks.map { block in
+          var placed = block
+          placed.area = RegionSelector.viewRect(
+            block.area, in: pixels, viewSize: bounds.size,
+            imageSize: CGSize(width: base.width, height: base.height))
+          return placed
+        })
+      let hints = Self.translatedHints(
+        leftovers: result.leftovers.count, failed: result.failed, drewAny: replaced != nil)
+      flashHint(hints)
       // 出了卡片读屏要知道（顶部提示只是看的）
-      announce(hint)
+      announce(hints.joined(separator: Island.comma))
     }
+  }
+
+  /// 换掉冻结帧（贴上译文、换回原文）。标注不动：它们一直画在冻结帧上面，出图时照旧叠上去；马赛克读的是标注层手里那张图，一起换
+  private func swapImage(_ next: CGImage) {
+    image = next
+    annotationCanvas?.image = next
+    crossfadeImage()
+    needsDisplay = true
   }
 
   /// 这一次改走翻译浮窗、不改设置（2026-12-16 拍板 1）：译文卡片上的「在浮窗里看」（放不下、选区太小时用），
@@ -155,32 +202,77 @@ extension SelectionView {
     output(.translate, inPlace: false)
   }
 
-  /// 就地翻译完的顶部提示：到字号下限也放不下的段图上留着原文，译文在卡片里
-  static func translatedHint(leftovers: Int, drewAny: Bool) -> String {
-    guard leftovers > 0 else { return String(localized: "已替换为译文") }
-    return drewAny
-      ? String(localized: "有 \(leftovers) 段放不下，译文放在卡片里") : String(localized: "选区太小，译文放在卡片里")
+  /// 就地翻译完的顶部提示：到字号下限也放不下的段图上留着原文，译文在卡片里；没翻成的几段也留着原文，再点一次能重翻
+  static func translatedHints(leftovers: Int, failed: Int, drewAny: Bool) -> [String] {
+    var hints: [String] = []
+    if failed > 0 { hints.append(String(localized: "有 \(failed) 段没翻成，点「翻译」再试一次")) }
+    if leftovers > 0 {
+      hints.append(
+        drewAny
+          ? String(localized: "有 \(leftovers) 段放不下，译文放在卡片里")
+          : String(localized: "选区太小，译文放在卡片里"))
+    }
+    return hints.isEmpty
+      ? [String(localized: "已替换为译文"), String(localized: "点一段看原文")] : hints
   }
 
-  /// 翻完挂的译文卡片（截图自检也直接调；第二轮 E1 起总挂）：宽同选区、夹在 240–420 pt，高最多到屏幕的四成；
+  /// 翻完挂的译文卡片（截图自检也直接调；第二轮 E1 起总挂）：宽同选区、夹在 280–420 pt，高最多到屏幕的四成；
   /// 放在工具栏的另一侧（cardPlacement），从靠选区的那条边长出来。没有放不下的段时只是一条窄栏（看原文、拷贝、✕）；
   /// 译文和放不下的段都没有就什么都不做。toggles：图上画了译文、能换回原文看
   func showTranslationCard(
-    _ leftovers: [ScreenshotOverlay.Leftover], translation: String, toggles: Bool
+    _ leftovers: [ScreenshotOverlay.Leftover], translation text: String, toggles: Bool,
+    service: String? = nil, blocks: [ScreenshotOverlay.Block] = []
   ) {
-    closeTranslationCard()
-    let text =
-      translation.isEmpty ? leftovers.map(\.translation).joined(separator: "\n\n") : translation
-    guard let selection, !text.isEmpty else { return }
+    let text = text.isEmpty ? leftovers.map(\.translation).joined(separator: "\n\n") : text
+    shownBlock = nil
+    guard !text.isEmpty else {
+      translation = nil
+      return closeTranslationCard()
+    }
+    translation = .init(
+      leftovers: leftovers, text: text, toggles: toggles, service: service, blocks: blocks)
+    placeTranslationCard()
+  }
+
+  /// 点图上翻好的一段（2026-12-30）：卡片换成只放这一段——原文、译文都全文、能选中，「拷贝译文」拷这一段；nil 换回平常的卡片
+  func showBlock(_ index: Int?) {
+    if index != nil { Log.screenshot.info("截图翻译：点开一段看原文") }
+    shownBlock = index
+    placeTranslationCard()
+    refreshCursor()
+  }
+
+  /// 点在翻好的哪一段上（叠着的取小的那块）
+  func block(at point: CGPoint) -> Int? {
+    guard let blocks = translation?.blocks else { return nil }
+    return blocks.indices.filter { blocks[$0].area.contains(point) }
+      .min {
+        blocks[$0].area.width * blocks[$0].area.height
+          < blocks[$1].area.width * blocks[$1].area.height
+      }
+  }
+
+  /// 按 translation、shownBlock 挂卡片。已经挂着的原地换掉：不重放长出来的动画，拖开过的左上角不动，在看原文的照旧
+  private func placeTranslationCard() {
+    guard let selection, let translation else { return }
+    let old = translationCard
+    let block = shownBlock.map { translation.blocks[$0] }
     let width = min(
       max(selection.width, TranslationCard.minWidth), TranslationCard.maxWidth, bounds.width - 20)
     let card = TranslationCard(
-      leftovers, translation: text, toggles: toggles, selection: selection, width: width,
+      block.map { [.init(source: $0.source, translation: $0.translation)] }
+        ?? translation.leftovers,
+      translation: block?.translation ?? translation.text, toggles: translation.toggles,
+      service: translation.service, isBlock: block != nil, width: width,
       maxHeight: bounds.height * 0.4)
     card.onCopy = { [unowned self] in copyTranslation() }
     card.onClose = { [unowned self] in closeTranslationCard() }
     card.onPanel = { [unowned self] in translateInPanelOnce() }
-    if toggles { card.onToggle = { [unowned self] in toggleOriginal() } }
+    card.onOptions = { [unowned self] in toggleCardOptions(from: $0) }
+    if translation.toggles {
+      card.onToggle = { [unowned self] in toggleOriginal() }
+      if showingOriginal { card.showOriginal(true) }
+    }
     // 卡片里的字拿着焦点时按的键交还给遮罩：Esc 收卡片、↩ 拷贝截图、工具键照常
     card.onKey = { [unowned self] event in
       window?.makeFirstResponder(self)
@@ -190,21 +282,36 @@ extension SelectionView {
       finishSizeEditing(commit: true)
       endEditing()
     }
-    let (origin, edge) = cardHome(size: card.frame.size, selection: selection)
+    var (origin, edge) = cardHome(size: card.frame.size, selection: selection)
+    if let old, old.frame.origin != cardHome(size: old.frame.size, selection: selection).origin {
+      origin =
+        Self.draggedToolbar(
+          CGPoint(x: old.frame.minX, y: old.frame.maxY - card.frame.height), size: card.frame.size,
+          selection: selection, in: bounds
+        ).origin
+    }
     card.setFrameOrigin(origin)
     addSubview(card)
     translationCard = card
+    if let old { drop(old) }
     card.grow(true, from: edge, anchorX: min(max(selection.midX - origin.x, 0), card.frame.width))
+    if old != nil { card.layer?.removeAllAnimations() }
     refresh()
   }
 
-  /// 收起译文卡片：焦点在卡片的字上就还给遮罩（不然按键没人接）；正换回原文在看时图换回译文（开关跟着卡片走了）
+  /// 拿掉一张卡片：焦点在它的字上就还给遮罩（不然按键没人接）
+  private func drop(_ card: TranslationCard) {
+    if card.owns(window?.firstResponder) { window?.makeFirstResponder(self) }
+    card.removeFromSuperview()
+  }
+
+  /// 收起译文卡片：正换回原文在看时图换回译文（开关跟着卡片走了）。图上的段还能点开（translation 留着）
   func closeTranslationCard() {
+    shownBlock = nil
     guard let card = translationCard else { return }
     translationCard = nil
     if showingOriginal { toggleOriginal() }
-    if card.owns(window?.firstResponder) { window?.makeFirstResponder(self) }
-    card.removeFromSuperview()
+    drop(card)
     refresh()
   }
 
@@ -228,10 +335,7 @@ extension SelectionView {
   private func toggleOriginal() {
     guard let untranslated, let translated else { return }
     showingOriginal.toggle()
-    image = showingOriginal ? untranslated.image : translated
-    annotationCanvas?.image = image
-    crossfadeImage()
-    needsDisplay = true
+    swapImage(showingOriginal ? untranslated.image : translated)
     translationCard?.showOriginal(showingOriginal)
     if translationCard != nil {
       flashHint([showingOriginal ? String(localized: "正在看原文") : String(localized: "已换回译文")])
@@ -294,12 +398,38 @@ extension SelectionView {
     image = untranslated.image
     annotationCanvas?.image = untranslated.image
     needsDisplay = true
-    flashHint([String(localized: "选区变了，已换回原文")])
+    // 框一个新的选区不接着翻；挪、拉、改尺寸的停下就重翻
+    if case .draw? = drag { return flashHint([String(localized: "选区变了，已换回原文")]) }
+    flashHint([
+      selection == nil ? String(localized: "已换回原文") : String(localized: "选区变了，停下后重新翻译")
+    ])
+  }
+
+  /// 翻过的选区动了：停下 0.4 秒后重翻。手还按着、在画标注、在打字、开着菜单时接着等；切去录屏、在图上选字、选区没了就算了
+  func retranslateSoon() {
+    retranslation?.cancel()
+    retranslation = Task { [weak self] in
+      while true {
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled, let self, annotates, selection != nil, !pickingText else { return }
+        guard case nil = drag, isAdjusting, draft == nil, editor == nil, !sizeField.isEditing,
+          hudMenu == nil
+        else { continue }
+        Log.screenshot.info("截图翻译：选区停下，自动重翻")
+        return translateInPlace(looksUp: false)
+      }
+    }
+  }
+
+  func stopRetranslation() {
+    retranslation?.cancel()
+    retranslation = nil
   }
 
   /// 停掉就地翻译：Esc 收起截图、这块屏被清掉时都要调，不然还在排队的那几段会继续往翻译服务发请求。
   /// 任务的取消点在 TranslateSegments 的每段开头，取消后不会再发新请求
   func cancelTranslation() {
+    stopRetranslation()
     translateTask?.cancel()
     translateTask = nil
     guard translating else { return }
@@ -367,7 +497,9 @@ extension SelectionView {
   private func becomeRecorder() {
     stopPickingText()
     hudMenu?.dismiss()
+    stopRetranslation()
     closeTranslationCard()
+    translation = nil  // 录屏时点图上的段不再出卡片
     endEditing()
     tool = nil
     selectedAnnotation = nil

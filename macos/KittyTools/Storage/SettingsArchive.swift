@@ -304,12 +304,14 @@ struct SettingsArchive: Codable, Equatable {
   var notes: [NoteEntry]?
   var secrets: Sealed?
 
-  /// 导出哪些偏好键、各是什么类型：注册了默认值的全部（类型取默认值的）+ 没有默认值的三个——翻译浮窗顶上选的
-  /// 源 / 目标语言（字符串，没设 = 自动）、状态屏的状态列表（没存过 = 自带的三个，所以不注册默认值：自带的以后改了，
+  /// 导出哪些偏好键、各是什么类型：注册了默认值的全部（类型取默认值的）+ 没有默认值的几个——翻译浮窗顶上选的
+  /// 源 / 目标语言（字符串，没设 = 自动）、截图翻译盖回时先用哪家服务（没设 = 按列表顺序）、状态屏的状态列表（没存过 = 自带的三个，所以不注册默认值：自带的以后改了，
   /// 没动过列表的人跟着变；它是 JSON，也不能像别的键那样按类型原样收）。新加的设置只要进了 Prefs.defaults 就自动在这里
   static let kinds: [String: Kind] = {
     var kinds = Prefs.defaults.compactMapValues { Kind(defaultValue: $0) }
-    for key in [Prefs.translateSource, Prefs.translateTarget] { kinds[key] = .string }
+    for key in [Prefs.translateSource, Prefs.translateTarget, Prefs.translateOverlayService] {
+      kinds[key] = .string
+    }
     kinds[Prefs.statusScreenPresets] = .statuses
     kinds[Prefs.reminders] = .reminders
     kinds[Prefs.launcherCommandAliases] = .text

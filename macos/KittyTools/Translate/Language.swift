@@ -234,6 +234,11 @@ extension Lang {
       second: defaults.string(forKey: Prefs.translateSecond))
   }
 
+  /// 翻译浮窗顶上固定的目标语言；nil = 自动
+  static var fixedTarget: Lang? {
+    UserDefaults.standard.string(forKey: Prefs.translateTarget).flatMap(Lang.init(rawValue:))
+  }
+
   /// 视图里用 @AppStorage 的原始值算，改设置时能跟着刷新
   static func pair(first rawFirst: String?, second rawSecond: String?) -> (
     first: Lang, second: Lang

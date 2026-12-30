@@ -72,6 +72,15 @@ struct TranslateTab: View {
       .advancedSheet(.translate, inline: drawsAdvanced) { advanced }
     }
     .onChange(of: navigation.path) { keysRevision += 1 }
+    // 系统翻译的语言下没下载：打开时、加上它时、换了第一第二语言时、从系统设置下载完回来时问一次
+    .task(id: [first, second, "\(listsApple)"]) {
+      if listsApple { await AppleLanguages.shared.refresh() }
+    }
+    .onReceive(
+      NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+    ) { _ in
+      if listsApple { Task { await AppleLanguages.shared.refresh() } }
+    }
     .confirmationDialog(
       "删除「\(services.services.first { $0.id == removing }?.displayName ?? "")」？",
       isPresented: Binding {
@@ -230,6 +239,8 @@ struct TranslateTab: View {
       .gated(by: .translate)
     }
   }
+
+  private var listsApple: Bool { services.services.contains { $0.kind == .apple } }
 
   /// 「翻译服务 ›」行尾和子页页头那一句：开着的服务读钥匙串看缺不缺配置（同服务行的状态）
   private var servicesValue: (text: LocalizedStringResource, isProblem: Bool) {

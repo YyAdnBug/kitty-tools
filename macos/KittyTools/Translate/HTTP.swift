@@ -13,6 +13,8 @@ nonisolated struct TranslateError: LocalizedError, Sendable, Equatable {
     case network
     /// 服务端出错、太频繁、额度用完、空结果、截断、中断
     case service
+    /// 词典里没有这个词：不是出错，一行灰字、不给「重试」（2026-12-30）
+    case notFound
   }
 
   let message: String

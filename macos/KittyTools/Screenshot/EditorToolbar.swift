@@ -998,7 +998,7 @@ final class StyleBar: HUDBar {
   var onFontMenu: (NSView) -> Void = { _ in }
   /// 选中序号时编号的 − / +（拍板 O2）
   var onNumber: (Int) -> Void = { _ in }
-  /// 打码托盘上的「自动」：找出手机号、邮箱这些自动打码（拍板 C5）
+  /// 打码托盘上的「自动」：找出手机号、邮箱、密钥这些自动打码（拍板 C5）
   var onAutoRedact: () -> Void = {}
   /// 色点最后的吸管：调用方进入取色（拍板 O10）
   var onEyedropper: () -> Void = {}
@@ -1188,7 +1188,7 @@ final class StyleBar: HUDBar {
           String(localized: "自动"), target: self, action: #selector(autoRedact),
           label: String(localized: "自动打码"))
       ])
-      auto.toolTip = String(localized: "找出手机号、邮箱、银行卡号、身份证号，自动打码")
+      auto.toolTip = String(localized: "找出手机号、邮箱、银行卡号、身份证号和密钥，自动打码")
       views += [barSeparator(), auto]
     }
     views.forEach(stack.addArrangedSubview)
@@ -1515,7 +1515,10 @@ class HUDMenu: HUDBar {
     let below = anchor.minY - 6 - size.height >= area.minY + 6
     frame.origin = CGPoint(
       x: max(area.minX + 6, min(anchor.minX, area.maxX - size.width - 6)),
-      y: below ? anchor.minY - 6 - size.height : anchor.maxY + 6)
+      // 上下都放不下的长菜单（语言）夹在屏里，盖住一点锚点
+      y: below
+        ? anchor.minY - 6 - size.height
+        : max(area.minY + 6, min(anchor.maxY + 6, area.maxY - 6 - size.height)))
     view.addSubview(self)
     setShown(
       true,

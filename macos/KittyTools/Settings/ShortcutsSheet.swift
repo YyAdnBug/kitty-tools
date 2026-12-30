@@ -618,6 +618,7 @@ struct ShortcutsSheet: View {
           Entry("⌘S", text: "快速保存"),
           Entry("⇧⌘S", text: "另存为…"),
           Entry("⌘0", text: "原始大小（滚轮、捏合、拖边拖角缩放）"),
+          Entry(String(localized: "方向键"), text: "微调位置（按住 ⇧ 一下 10 点）"),
           Entry("⌘W", "Esc", text: "关闭（双击同样）"),
         ]),
       // 便签（PLAN §10「便签」）：快速记一条的键在 NoteCaptureModel.handleKeyEquivalent 和 SourceTextView（提交模式）。
