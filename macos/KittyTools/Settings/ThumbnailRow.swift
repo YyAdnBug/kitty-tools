@@ -830,6 +830,67 @@ struct MediaColorThumbnail: View {
   }
 }
 
+/// 歌词：不显示（刘海两边只有封面和跳动条）/ 在播放卡片里 / 一直垂在刘海下面；强调色的是正在唱的那一句
+struct LyricsThumbnail: View {
+  let place: Lyrics.Place
+
+  var body: some View {
+    ThumbnailDesk {
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 4) {
+          RoundedRectangle(cornerRadius: place == .card ? 2 : 1, style: .continuous)
+            .fill(
+              LinearGradient(
+                colors: [.pink, .orange], startPoint: .topLeading, endPoint: .bottomTrailing)
+            )
+            .frame(width: place == .card ? 10 : 5, height: place == .card ? 10 : 5)
+          if place == .card {
+            VStack(alignment: .leading, spacing: 2) {
+              Capsule().fill(.white.opacity(0.85)).frame(width: 16, height: 2)
+              Capsule().fill(.white.opacity(0.4)).frame(width: 11, height: 2)
+            }
+          }
+          Spacer(minLength: 0)
+          HStack(alignment: .center, spacing: 1) {
+            ForEach([3.0, 5, 4], id: \.self) { height in
+              Capsule().fill(.white.opacity(0.7)).frame(width: 1, height: height)
+            }
+          }
+        }
+        switch place {
+        case .off: EmptyView()
+        case .card:
+          VStack(alignment: .leading, spacing: 2.5) {
+            Capsule().fill(Style.brand).frame(width: 34, height: 2.5)
+            Capsule().fill(.white.opacity(0.3)).frame(width: 26, height: 2)
+          }
+          Capsule().fill(.white.opacity(0.2)).frame(height: 1.5)
+        case .always:
+          Capsule().fill(Style.brand).frame(width: 26, height: 2.5).frame(maxWidth: .infinity)
+        }
+      }
+      .padding(.horizontal, place == .card ? 6 : 4)
+      .frame(width: place == .card ? 58 : 44, height: Self.height(place))
+      .background(
+        UnevenRoundedRectangle(
+          bottomLeadingRadius: place == .off ? 3 : 6, bottomTrailingRadius: place == .off ? 3 : 6,
+          style: .continuous
+        )
+        .fill(.black)
+      )
+      .offset(x: place == .card ? 7 : 14, y: 4)
+    }
+  }
+
+  private static func height(_ place: Lyrics.Place) -> CGFloat {
+    switch place {
+    case .off: 9
+    case .card: 35
+    case .always: 18
+    }
+  }
+}
+
 /// 日程开始时：照常（刘海两边挂着倒数）/ 边框（四边亮一圈，岛上挂一张能加入会议的卡）/ 全屏（暗下来，正中一张卡）
 struct EventAlertThumbnail: View {
   let alert: NextEvent.StartAlert

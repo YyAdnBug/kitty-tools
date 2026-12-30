@@ -181,17 +181,25 @@ struct IslandMediaPage: View {
             ) { MediaColorThumbnail(color: $0) }
             .settingsAnchor(.islandMediaColor)
           }
-          SettingRow(
-            title: "歌词", subtitle: "歌名、艺人、专辑和时长会发给 lrclib.net 查词",
+          ThumbnailRow(
+            title: "歌词",
+            caption: "歌名、艺人、专辑和时长会发给 lrclib.net 查词",
             info:
-              "只查音乐 App 里放的歌，浏览器里放的不查。没有逐句时间的、查不到的歌不显示。一直显示时唱到哪句垂哪句，指针碰到就收起让开。"
-          ) {
-            Picker("歌词", selection: $lyrics) {
-              Text("不显示").tag(Lyrics.Place.off.rawValue)
-              Text("在播放卡片里").tag(Lyrics.Place.card.rawValue)
-              Text("一直显示在刘海下面").tag(Lyrics.Place.always.rawValue)
+              "只查音乐 App 里放的歌，浏览器里放的不查。没有逐句时间的、查不到的歌不显示。选「在刘海下面」时一直垂着，指针碰到就收起让开。",
+            options: Lyrics.Place.allCases,
+            name: {
+              switch $0 {
+              case .off: String(localized: "不显示")
+              case .card: String(localized: "在卡片里")
+              case .always: String(localized: "在刘海下面")
+              }
+            },
+            selection: Binding {
+              Lyrics.Place(rawValue: lyrics) ?? .off
+            } set: {
+              lyrics = $0.rawValue
             }
-          }
+          ) { LyricsThumbnail(place: $0) }
           .settingsAnchor(.islandLyrics)
           SettingRow(
             title: "播放卡片上显示收藏按钮", subtitle: "放「音乐」时卡片上一颗心",

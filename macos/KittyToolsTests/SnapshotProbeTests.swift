@@ -7852,9 +7852,17 @@ struct SnapshotProbeTests {
         size: NSSize(width: notch.windowSize.width, height: 140), dark: false,
         to: "\(out)/lyrics-strip-\(name).png")
     }
-    try snapshot(
-      IslandMediaPage(), size: NSSize(width: 520, height: 620), dark: false,
-      to: "\(out)/lyrics-settings.png")
+    // 设置那一页开着「正在播放」的样子（关着时整块变淡，缩略图看不清）
+    let suite = TestDefaults.name("kitty-test-lyrics-page")
+    defer { TestDefaults.remove(suite) }
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defaults.set(true, forKey: Prefs.islandNowPlaying)
+    defaults.set(Lyrics.Place.card.rawValue, forKey: Prefs.islandLyrics)
+    for dark in [false, true] {
+      try snapshot(
+        IslandMediaPage().settingsDefaults(defaults), size: NSSize(width: 520, height: 420),
+        dark: dark, to: "\(out)/lyrics-settings\(dark ? "-dark" : "").png")
+    }
   }
 
   /// 刘海岛的文件暂存（2026-12-19，Shell/IslandShelf.swift）：那一张上暂存那一块（几个文件、外接盘推出了的画淡、多到横着滚、空着、拖着文件时那一块
