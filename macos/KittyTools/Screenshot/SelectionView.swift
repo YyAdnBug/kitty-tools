@@ -48,9 +48,9 @@ final class SelectionView: NSView, NSTextViewDelegate {
   /// 出图照旧按矩形裁
   var clickedWindow: (id: CGWindowID, frame: CGRect, index: Int)?
   let session: SelectionSession
-  /// 截图工具栏「翻译」就地翻：给选区的图和它每点几个像素，返回覆盖了译文的图、放不下的段（失败带一句原因）。
+  /// 截图工具栏「翻译」就地翻：给选区的图，边翻边交回翻到一半的图，最后返回覆盖了译文的图、放不下的段（失败带一句原因）。
   /// 由 AppDelegate 经 SelectionSession 注入；nil = 现在不能就地翻（退回原来的「退出截图页再翻」）
-  var translateHandler: ((CGImage, CGFloat) async -> ScreenshotOverlay.Outcome)?
+  var translateHandler: ScreenshotOverlay.Translate?
   /// 框完松手、单击选中就直接翻（⌥S：截图翻译 = 截图 + 自动点「翻译」，人还留在截图页）
   var autoTranslates: Bool { session.autoTranslates }
   /// 正在就地翻译：选区上出扫光；这时动了选区就停掉这次（selection 的 didSet，第七轮体检 E6）
@@ -68,11 +68,13 @@ final class SelectionView: NSView, NSTextViewDelegate {
   var pickingColor = false {
     didSet { if pickingColor != oldValue { layOutMagnifier() } }
   }
+  /// 第几次就地翻译：停掉的那一次晚到的半截图不贴到新的一次上
+  var translateRun = 0
   /// 正在跑的就地翻译（Esc / 换屏框选时取消：不然剩下的段会继续打翻译服务）
   var translateTask: Task<Void, Never>?
-  /// 这一下鼠标操作打断的就地翻译翻的是哪个选区（第七轮体检 E6 评审）：选区外误拖、太小又退回这个选区时，⌥S 接着翻。
-  /// 每次按下鼠标清掉
-  var interruptedTranslation: CGRect?
+  /// 翻过（或者正在翻）的选区动了，等它停下再翻（2026-12-30）：每动一下从头等。框一个新的选区就不等了（那是另一张图，
+  /// ⌥S 框完自己会翻）；误拖太小、退回原来的选区时马上接着翻
+  var retranslation: Task<Void, Never>?
   /// 就地翻译之前的冻结帧，和译文贴在哪个选区上（2026-11-06 用户：翻完再框别处，上次的译文还留在「屏幕」上，像是
   /// 上一张截图贴在了屏幕里）。译文只属于翻的那个选区：选区一变（重新框、挪、拉边、D、右键回到待选）就换回原图
   var untranslated: (image: CGImage, selection: CGRect)?
@@ -81,6 +83,20 @@ final class SelectionView: NSView, NSTextViewDelegate {
   /// 贴了译文的那张冻结帧、现在图上是不是换回了原文在看（卡片上的「看原文」，第二轮 E1；不重新请求）
   var translated: CGImage?
   var showingOriginal = false
+  /// 这个选区翻好的结果：卡片关了还能点图上的段看原文；选区一变就清掉
+  var translation: Translation?
+  struct Translation {
+    var leftovers: [ScreenshotOverlay.Leftover]
+    var text: String
+    var toggles: Bool
+    var service: String?
+    /// 每一段在哪（视图坐标）
+    var blocks: [ScreenshotOverlay.Block]
+  }
+  /// 卡片上正单独看着哪一段（translation.blocks 的下标）；nil = 平常的卡片
+  var shownBlock: Int?
+  /// 上一次认出来的字，和它是哪个选区、盖住了哪几块时认的：都没变就不再认一遍（换语言、换服务）
+  var recognition: (selection: CGRect, covered: [CGRect], value: ScreenshotOverlay.Recognized)?
   /// 选区上的扫光（翻译中）：容器裁掉多余的部分，里面一条浅白渐变从左扫到右。
   /// 之前是整块白呼吸，白底窗口上几乎看不出来，改成扫光
   let translatingPulse = CALayer()
@@ -103,13 +119,16 @@ final class SelectionView: NSView, NSTextViewDelegate {
       if selection != nil { stack = nil }
       // 还在翻就动了选区（拖边、挪、重新框）：停掉这次（第七轮体检 E6）——原来翻的时候新选区不翻（⌥S 框完也不自动翻），
       // 翻完回来的结果选区对不上又被悄悄扔掉，两头落空。停了以后 ⌥S 重新框的那一下照常自动翻
-      if translating, selection != oldValue {
-        interruptedTranslation = oldValue
-        cancelTranslation()
-      }
+      let moved = selection != oldValue
+      let carried = translating || translation != nil || untranslated != nil || retranslation != nil
+      if moved, carried { cancelTranslation() }
       // 译文贴在原来那个选区上：选区变了就换回原图，放不下的那张卡片也收起
       if let untranslated, selection != untranslated.selection { restoreUntranslated() }
-      if let translationCard, selection != translationCard.selection { closeTranslationCard() }
+      if moved, translation != nil {
+        translation = nil
+        closeTranslationCard()
+      }
+      if moved, carried, selection != nil { retranslateSoon() }
       // 选字层贴着原来的选区：选区一动就退出选字
       if pickingText, selection != oldValue { stopPickingText() }
       refresh()
@@ -234,6 +253,8 @@ final class SelectionView: NSView, NSTextViewDelegate {
   /// 选中标注的 1 pt 粉色虚线框和手柄（白 9 pt 圆 + 1.5 pt 粉环）
   let annotationOutline = CAShapeLayer()
   let annotationHandles = CAShapeLayer()
+  /// 卡片上正看着的那一段在图上的框
+  let blockOutline = CAShapeLayer()
   /// 选区双描边的外圈（内圈 1.5 pt 粉是 outline）
   let outlineOuter = CAShapeLayer()
   /// 按住 ⌘ 时穿过光标的十字准线：1 pt white 0.6 贴 1 pt black 0.25，亮底暗底都看得见
@@ -276,6 +297,8 @@ final class SelectionView: NSView, NSTextViewDelegate {
   var stack: HoverStack?
   /// 触控板换层攒着的量（ElementFinder.step）
   var scrollPending: CGFloat = 0
+  /// 上一下滚轮换完档时的标注和时刻：标注没再动过、隔得近的下一下并进同一步撤销（wheelRestyle）
+  var wheelRun: (annotations: [Annotation], at: TimeInterval)?
   /// 已经排了「到点再问一次」的 App（刚叫醒的，见 recheck）
   var rechecking: Set<pid_t> = []
   /// 待选时按下那一刻悬停的那块：单击松手就选它（按下后手抖出了换大的那层，重问会落回最小那层，评审）
@@ -421,6 +444,9 @@ final class SelectionView: NSView, NSTextViewDelegate {
     annotationOutline.strokeColor = pink.cgColor
     annotationOutline.lineWidth = 1
     annotationOutline.lineDashPattern = [4, 3]
+    blockOutline.fillColor = nil
+    blockOutline.strokeColor = pink.cgColor
+    blockOutline.lineWidth = 1.5
     annotationHandles.fillColor = NSColor.white.cgColor
     annotationHandles.strokeColor = pink.cgColor
     annotationHandles.lineWidth = 1.5
@@ -442,7 +468,9 @@ final class SelectionView: NSView, NSTextViewDelegate {
       shade, highlight, outlineOuter, outline, guideLayer, edgeHighlight, crossDark, crossLight,
     ]
       + Self.handleOrder.compactMap({ handleLayers[$0] })
-      + [annotationOutline, annotationHandles, hint.layer, rebindTip.layer, magnifier]
+      + [
+        blockOutline, annotationOutline, annotationHandles, hint.layer, rebindTip.layer, magnifier,
+      ]
     {
       root.addSublayer(layer)
     }

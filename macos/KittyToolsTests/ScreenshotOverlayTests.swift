@@ -4,6 +4,7 @@
 
 import CoreGraphics
 import Foundation
+import Synchronization
 import Testing
 
 @testable import KittyTools
@@ -619,6 +620,50 @@ struct ScreenshotOverlayTests {
       ], translations: ["  \(english)\n"])
     #expect(outcome.image == nil)
     #expect(outcome.leftovers == [.init(source: chinese, translation: english)])
+    // 放不下的也能点（截图页里点一段看原文）
+    #expect(
+      outcome.blocks == [
+        .init(
+          area: CGRect(x: 20, y: 2, width: 380, height: 20), source: chinese, translation: english)
+      ])
+  }
+
+  /// 哪几段是代码（2026-12-30）：整张图至少三行代码时过半的段才算，注释和正文照翻；命令一行就算；
+  /// 界面上零星一个像代码的（「2 file(s)」）照翻
+  @Test func sourceCodeIsLeftAlone() {
+    func marked(_ groups: [[String]]) -> [Bool] {
+      var segments = groups.map { lines in
+        var segment = segment(
+          lines.joined(separator: "\n"), box: CGRect(x: 0, y: 0, width: 100, height: 20),
+          lineHeight: 20, lineCount: lines.count)
+        segment.codeLines = lines.count { OCR.isCodeLine($0) }
+        return segment
+      }
+      ScreenshotOverlay.markSourceCode(&segments)
+      return segments.map(\.isSourceCode)
+    }
+    #expect(
+      marked([
+        ["Add this to your config"], ["// how long to wait"],
+        ["let timeout = 30", "let retries = 3", "start(timeout, retries)"],
+      ]) == [false, false, true])
+    #expect(marked([["Run this command"], ["$ brew install wget"]]) == [false, true])
+    #expect(marked([["2 file(s)"], ["Copied to the clipboard"]]) == [false, false])
+  }
+
+  /// 截图页里选过的服务排最前，别的照旧跟着；停用了、删掉了就当没选过
+  @Test func chosenServiceGoesFirst() {
+    let services = [
+      TranslateService(id: "a", kind: .zhipu, name: "A"),
+      TranslateService(id: "b", kind: .bilibili, name: "B"),
+      TranslateService(id: "c", kind: .deepl, name: "C"),
+    ]
+    func order(_ preferred: String?) -> [String] {
+      AppDelegate.overlayServices(services, preferred: preferred).map(\.id)
+    }
+    #expect(order("b") == ["b", "a", "c"])
+    #expect(order(nil) == ["a", "b", "c"])
+    #expect(order("gone") == ["a", "b", "c"])
   }
 
   /// 窄栏里一个英文词都放不下：不按字母把词拆成两截（「Eleme / nt.」读不了），放不下就交给卡片
@@ -687,7 +732,7 @@ struct ScreenshotOverlayTests {
     let gauge = Gauge()
     var finished: [Int] = []
     let results = try await AppDelegate.inParallel(
-      8, limit: 3, finished: { finished.append($0) },
+      8, limit: 3, finished: { done, _ in finished.append(done) },
       work: { index in
         await gauge.enter()
         while await !gauge.full(of: 8) { await Task.yield() }
@@ -768,6 +813,55 @@ struct ScreenshotOverlayTests {
       plan(["Settings", "设置"], source: .zhHans, target: .en) == ["\(zh)→\(en)", "\(zh)→\(en)"])
   }
 
+  /// 网址、邮箱、@账号不翻（2026-12-30）：整段只有它们的不发请求；夹在句子里的不影响认语言
+  @Test func keptTextIsNotTranslated() {
+    func kept(_ text: String) -> [String] {
+      let pieces = KeptText.pieces(of: text)
+      #expect(pieces.map(\.text).joined() == text)
+      return pieces.filter(\.isKept).map(\.text)
+    }
+    #expect(kept("See https://example.com/a?b=1&c=2.") == ["https://example.com/a?b=1&c=2"])
+    #expect(kept("看（https://example.com/路径）") == ["https://example.com/"])
+    #expect(
+      kept("Mail help@kitty-tools.app, or @kitty_tools!") == [
+        "help@kitty-tools.app", "@kitty_tools",
+      ])
+    #expect(kept("去 kitty-tools.app/zh 下载") == ["kitty-tools.app/zh"])
+    #expect(kept("npm i @types/node") == ["@types/node"])
+    #expect(kept("Node.js 22.1, README.md, e.g. this. Me too").isEmpty)
+    #expect(kept("3 for $5 @ the store").isEmpty)
+
+    func plan(_ texts: [String]) -> [Bool] {
+      AppDelegate.overlayRequests(texts, source: nil, target: nil, first: .zhHans, second: .en)
+        .map { $0 != nil }
+    }
+    #expect(
+      plan([
+        "Sign in", "https://example.com", "@jack · 3", "help@example.com", "Mail help@example.com",
+      ])
+        == [true, false, false, false, true])
+    // 中文句子里一长串网址：还是中文，留原文
+    #expect(
+      plan(["详情请看 https://example.com/very/long/path/to/some/article", "Settings"]) == [
+        false, true,
+      ])
+  }
+
+  /// 译文里还在的换回原文的写法，少了、被翻掉的是 nil（那时拆开翻）
+  @Test func keptTextIsRestoredInTranslation() {
+    let pieces = KeptText.pieces(of: "Ask @Jack or mail help@Example.com")
+    #expect(
+      KeptText.restored(pieces, in: "请发邮件到 Help@example.com 或询问 @jack")
+        == "请发邮件到 help@Example.com 或询问 @Jack")
+    #expect(KeptText.restored(pieces, in: "请询问 @杰克 或发邮件到 help@example.com") == nil)
+    // 短的是长的一截：各要有各的
+    let twice = KeptText.pieces(of: "example.com and example.com/zh")
+    #expect(KeptText.restored(twice, in: "example.com/zh") == nil)
+    #expect(
+      KeptText.restored(twice, in: "example.com/zh 和 Example.com") == "example.com/zh 和 example.com"
+    )
+  }
+
   /// 合批：同方向、相邻的段按原顺序拼，每批不超过 6 段 / 1500 字节；按行分回去时行数对不上就算失败
   @Test func overlayBatchesGroupNeighboursWithSameDirection() {
     func request(_ text: String, to: Lang = .zhHans) -> TranslateRequest {
@@ -802,6 +896,150 @@ struct ScreenshotOverlayTests {
       !AppDelegate.retriesSegments(after: [
         TranslateError.emptyResult, TranslateError.config("缺密钥"), URLError(.timedOut),
       ]))
+  }
+
+  /// 一批没成别的照留；一个都没成才报错，而且连着 limit 个没成就不往下试（断网时不一个个等）；取消照样往外抛
+  @Test func oneFailedBatchKeepsTheRest() async throws {
+    var done: [Int] = []
+    let mixed = try await AppDelegate.toleratingFailures(4, limit: 2, finished: { done.append($0) })
+    {
+      index in
+      if index == 1 { throw TranslateError.offline }
+      return index
+    }
+    #expect(mixed == [0, nil, 2, 3])
+    #expect(done == [1, 2, 3, 4])
+    let tried = Mutex(0)
+    await #expect(throws: TranslateError.self) {
+      _ = try await AppDelegate.toleratingFailures(50, limit: 3) { _ -> Int in
+        tried.withLock { $0 += 1 }
+        throw TranslateError.offline
+      }
+    }
+    #expect(tried.withLock { $0 } < 10)
+    await #expect(throws: CancellationError.self) {
+      _ = try await AppDelegate.toleratingFailures(2, limit: 2) { _ -> Int in
+        throw CancellationError()
+      }
+    }
+  }
+
+  /// 流到一半：最后一行可能还没出完，不算；行数比段数多就是对不上，一行都不贴
+  @Test func finishedLinesLeaveOutTheOneStillComing() {
+    #expect(AppDelegate.finishedLines("第一段", of: 3).isEmpty)
+    #expect(AppDelegate.finishedLines("第一段\n第二", of: 3) == ["第一段"])
+    #expect(AppDelegate.finishedLines("第一段\n\n 第二段 \n", of: 3) == ["第一段", "第二段"])
+    #expect(AppDelegate.finishedLines("一\n二\n三\n", of: 2).isEmpty)
+  }
+
+  /// 走一遍假网关（不联网）：行数对不上逐段翻时，一段报错只空着那一段，翻好的随时交出来
+  @Test func oneFailedSegmentStaysAlone() async throws {
+    let host = "s\(UUID().uuidString.prefix(8).lowercased()).kitty-gateway.test"
+    FakeGateway.serve(
+      host,
+      [
+        (200, #"{"data":"并成了一行"}"#), (200, #"{"data":"你好"}"#),
+        (401, #"{"message":"bad key"}"#), (200, #"{"data":"再见"}"#),
+      ])
+    defer { FakeGateway.serve(host, nil) }
+    var service = TranslateService.builtin(.deepl)
+    service.usesDeepLX = true
+    service.baseURL = "https://\(host)/translate"
+    var arrived: [[Int: String]] = []
+    let output = try await AppDelegate.translateBatch(
+      ["Hello there", "Middle part", "Goodbye now"].map {
+        TranslateRequest(text: $0, from: .en, to: .zhHans)
+      }, services: [service]
+    ) { arrived.append($0) }
+    #expect(output.texts == ["你好", "", "再见"])
+    #expect(output.service != nil)
+    #expect(arrived.prefix(2) == [[0: "你好"], [2: "再见"]])
+  }
+
+  /// 边翻边贴：贴的时候又到了几段只再贴一遍，都到齐了不贴（最后那张马上来），finish 之后不再贴
+  @Test func previewDrawsOneAtATime() async {
+    var drawn: [[String]] = []
+    let preview = OverlayPreview(count: 3) { texts in
+      drawn.append(texts)
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    preview.expected = 3
+    preview.arrived([0: "一"])
+    while drawn.isEmpty { await Task.yield() }
+    preview.arrived([0: "一", 2: ""])  // 没有新的
+    preview.arrived([1: "二"])
+    preview.arrived([1: "贰"])
+    try? await Task.sleep(for: .milliseconds(80))
+    #expect(drawn == [["一", "", ""], ["一", "贰", ""]])
+    preview.arrived([2: "三"])
+    await preview.finish()
+    #expect(drawn.count == 2)
+  }
+
+  // MARK: 打码（2026-12-30）
+
+  /// 打码盖住的地方：识字用的那张里一个字的笔画都没有、别处一个像素不变；译文不排进去，原文跨着打码的段进卡片
+  @Test func coveredTextIsNeitherReadNorDrawnOver() async throws {
+    let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+    let context = try #require(
+      CGContext(
+        data: nil, width: 600, height: 200, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 600, height: 200))
+    context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+    context.fill(CGRect(x: 110, y: 90, width: 80, height: 10))
+    context.fill(CGRect(x: 400, y: 90, width: 80, height: 10))
+    let image = try #require(context.makeImage())
+    let cover = CGRect(x: 100.5, y: 80.5, width: 100, height: 30)
+    let masked = try Self.pixels(
+      try #require(await ScreenshotOverlay.masked(image, covered: [cover])))
+    for x in stride(from: 100, to: 201, by: 5) { #expect(masked(x, 95) == (255, 255, 255)) }
+    #expect(masked(440, 95) == (0, 0, 0))
+    #expect(await ScreenshotOverlay.masked(image, covered: []) === image)
+
+    let size = CGSize(width: 600, height: 400)
+    let short = segment(
+      "短", box: CGRect(x: 20, y: 300, width: 60, height: 20), lineHeight: 20)
+    let redacted = segment(
+      "Name:", box: CGRect(x: 20, y: 200, width: 300, height: 20), lineHeight: 20)
+    let below = CGRect(x: 100, y: 190, width: 200, height: 40)
+    let right = CGRect(x: 200, y: 240, width: 390, height: 150)
+    let result = ScreenshotOverlay.layout(
+      segments: [short, redacted], translations: [english, "名字："], imageSize: size,
+      covered: [below, right])
+    #expect(result.leftovers.contains(1))
+    for span in result.spans {
+      #expect(!span.area.intersects(below) && !span.area.intersects(right))
+    }
+    // 只蹭到行框边上一两个像素的照常画
+    let grazed = ScreenshotOverlay.layout(
+      segments: [redacted], translations: ["名字："], imageSize: size,
+      covered: [CGRect(x: 0, y: 218, width: 400, height: 30)])
+    #expect(grazed.spans.count == 1)
+  }
+
+  /// 视图里的打码框 → 截下来那块图的像素（原点左下）；不在选区里的不给，跨出去的截到图里
+  @Test func coversMapIntoTheCrop() {
+    let view = CGSize(width: 1000, height: 800)
+    let image = CGSize(width: 2000, height: 1600)
+    let pixels = RegionSelector.pixelRect(
+      CGRect(x: 300, y: 200, width: 400, height: 300), viewSize: view, imageSize: image)
+    let map = {
+      RegionSelector.cropRect($0, in: pixels, viewSize: view, imageSize: image)
+    }
+    #expect(
+      map(CGRect(x: 350, y: 250, width: 50, height: 20))
+        == CGRect(x: 100, y: 100, width: 100, height: 40))
+    #expect(
+      map(CGRect(x: 200, y: 100, width: 150, height: 150))
+        == CGRect(x: 0, y: 0, width: 100, height: 100))
+    #expect(map(CGRect(x: 0, y: 0, width: 50, height: 50)) == nil)
+    // 倒过来：图里的一段在视图的哪儿
+    #expect(
+      RegionSelector.viewRect(
+        CGRect(x: 100, y: 100, width: 100, height: 40), in: pixels, viewSize: view,
+        imageSize: image) == CGRect(x: 350, y: 250, width: 50, height: 20))
   }
 
   // MARK: 不变式（2026-11-08 独立复查：按方向筛障碍会漏掉跨过本段边的，随机版面里两段译文叠过 14 次）

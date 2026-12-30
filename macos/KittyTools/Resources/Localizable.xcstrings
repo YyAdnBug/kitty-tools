@@ -3455,6 +3455,16 @@
         }
       }
     },
+    "GIF 最长 1 分钟，快到了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIFs can be up to 1 minute long. Almost there"
+          }
+        }
+      }
+    },
     "GIF 没有声音" : {
       "localizations" : {
         "en" : {
@@ -10844,13 +10854,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Capture Text,Line Breaks,QR Code"
+            "value" : "Capture Text,Line Breaks,Indentation,Code,QR Code"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "识字,换行,二维码"
+            "value" : "识字,换行,缩进,代码,二维码"
           }
         }
       }
@@ -12731,6 +12741,24 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "密钥"
+          }
+        }
+      }
+    },
+    "translate.card.source" : {
+      "comment" : "译文卡片里原文那一段的旁白名",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original text"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "原文"
           }
         }
       }
@@ -24789,12 +24817,12 @@
         }
       }
     },
-    "同一段里的行接起来，段和段之间保留换行：中文、日文的行直接接上，其它文字之间加空格。截图翻译总是这样接。框选里有二维码或条码时复制它的内容。" : {
+    "同一段里的行接起来，段和段之间保留换行：中文、日文的行直接接上，其它文字之间加空格。截图翻译总是这样接。代码和终端里的字不接，换行和缩进照原样。框选里有二维码或条码时复制它的内容。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lines in the same paragraph are joined, and line breaks between paragraphs are kept: Chinese and Japanese lines join directly, other text gets a space. Translate Screenshot always joins this way. If the selection contains a QR code or barcode, its content is copied."
+            "value" : "Lines in the same paragraph are joined, and line breaks between paragraphs are kept: Chinese and Japanese lines join directly, other text gets a space. Translate Screenshot always joins this way. Code and terminal text isn’t joined and keeps its line breaks and indentation. If the selection contains a QR code or barcode, its content is copied."
           }
         }
       }
@@ -32254,6 +32282,28 @@
         }
       }
     },
+    "已恢复 %lld 条，现在的筛选里看不到" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Restored %lld item, hidden by the current filter"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Restored %lld items, hidden by the current filter"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "已恢复收藏夹「%@」" : {
       "localizations" : {
         "en" : {
@@ -32562,6 +32612,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arranged with the default layout"
+          }
+        }
+      }
+    },
+    "已换回原文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switched back to the original"
           }
         }
       }
@@ -35488,6 +35548,16 @@
         }
       }
     },
+    "微调位置（按住 ⇧ 一下 10 点）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nudge the pin (hold ⇧ for 10 points)"
+          }
+        }
+      }
+    },
     "微软翻译" : {
       "localizations" : {
         "en" : {
@@ -37883,12 +37953,12 @@
         }
       }
     },
-    "找出手机号、邮箱、银行卡号、身份证号，自动打码" : {
+    "找出手机号、邮箱、银行卡号、身份证号和密钥，自动打码" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Finds phone numbers, emails, bank card numbers, and ID numbers and blurs them"
+            "value" : "Finds phone numbers, emails, bank card numbers, ID numbers, and API keys and other secrets, and blurs them"
           }
         }
       }
@@ -39851,6 +39921,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "While holding the key, press another key and it goes to the app as usual, or click a row to run it"
+          }
+        }
+      }
+    },
+    "按设置里的顺序" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Order in Settings"
           }
         }
       }
@@ -44667,16 +44747,6 @@
         }
       }
     },
-    "显示边框和阴影" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Border and Shadow"
-          }
-        }
-      }
-    },
     "显示方式" : {
       "localizations" : {
         "en" : {
@@ -44733,6 +44803,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show Badges"
+          }
+        }
+      }
+    },
+    "显示边框和阴影" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Border and Shadow"
           }
         }
       }
@@ -44989,6 +45069,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "More"
+          }
+        }
+      }
+    },
+    "更多…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More…"
           }
         }
       }
@@ -45791,6 +45881,50 @@
         }
       }
     },
+    "有 %lld 段没翻成，点「翻译」再试一次" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld paragraph wasn’t translated. Click Translate to try again"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld paragraphs weren’t translated. Click Translate to try again"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "有 %lld 段没翻成，留着原文" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld segment wasn’t translated and keeps its original text"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld segments weren’t translated and keep their original text"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "有 App 开着安全输入，⌥ 快捷键暂时不响应" : {
       "localizations" : {
         "en" : {
@@ -46533,6 +46667,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The server returned no models"
+          }
+        }
+      }
+    },
+    "服务：%@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Service: %@…"
           }
         }
       }
@@ -49124,6 +49268,16 @@
         }
       }
     },
+    "没下载翻译语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Languages not downloaded"
+          }
+        }
+      }
+    },
     "没从「应用程序」里打开，没法原地更新" : {
       "localizations" : {
         "en" : {
@@ -49260,6 +49414,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not saved, retrying"
+          }
+        }
+      }
+    },
+    "没安装" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not installed"
           }
         }
       }
@@ -49774,6 +49938,16 @@
         }
       }
     },
+    "没有另存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not saved"
+          }
+        }
+      }
+    },
     "没有可导出的记录" : {
       "localizations" : {
         "en" : {
@@ -50164,6 +50338,16 @@
         }
       }
     },
+    "没有替换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was replaced"
+          }
+        }
+      }
+    },
     "没有本地结果时用它兜底" : {
       "localizations" : {
         "en" : {
@@ -50390,6 +50574,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing to change"
+          }
+        }
+      }
+    },
+    "没有要翻译的文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to translate"
           }
         }
       }
@@ -51384,6 +51578,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t hide “%@”"
+          }
+        }
+      }
+    },
+    "没记进截图历史，不拷贝就没了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It isn’t in Screenshot History. Copy it or it’s gone"
           }
         }
       }
@@ -52570,6 +52774,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click one to switch to it, or hover and click ✕ to close it; can also show when you press ⌘Tab"
+          }
+        }
+      }
+    },
+    "点一段看原文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click a part to see its original"
           }
         }
       }
@@ -55820,16 +56034,16 @@
     },
     "第 %@ 行第 %@ 个字附近写错了，不是正确的 JSON。" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "第 %1$@ 行第 %2$@ 个字附近写错了，不是正确的 JSON。"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not valid JSON: check line %1$@, near character %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "第 %1$@ 行第 %2$@ 个字附近写错了，不是正确的 JSON。"
           }
         }
       }
@@ -57388,6 +57602,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Resume Recording"
+          }
+        }
+      }
+    },
+    "继续标注" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Annotating"
           }
         }
       }
@@ -60027,6 +60251,16 @@
         }
       }
     },
+    "认出来的是代码、网址，或者本来就是目标语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It’s code, a web address, or already in the target language"
+          }
+        }
+      }
+    },
     "认窗口里的元素" : {
       "localizations" : {
         "en" : {
@@ -60809,6 +61043,16 @@
         }
       }
     },
+    "译成：%@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate to: %@…"
+          }
+        }
+      }
+    },
     "译文" : {
       "localizations" : {
         "en" : {
@@ -60935,6 +61179,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Language,English,Chinese,Appearance,Light,Dark,Dark Mode,Theme,Auto,Accent Color,Color,Startup,Login,Open at Login,Permissions,Accessibility,Screen Recording,Microphone,Clipboard Access,Privacy,Menu Bar,Status Bar,Icon,Hide,Monochrome,Squeeze,Bounce,Animation,Motion,Export,Import,Backup,Restore,Migrate,New Mac,Configuration,Features,Modules,Turn Off,Disable,Enable,Sync,iCloud,iCloud Drive,Multiple Macs,Another Mac,Data,Data Folder,Finder,Folder"
+          }
+        }
+      }
+    },
+    "语言和服务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language and Service"
           }
         }
       }
@@ -63976,6 +64230,16 @@
         }
       }
     },
+    "这张图在截图历史里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This screenshot is in Screenshot History"
+          }
+        }
+      }
+    },
     "这张图在截图历史里，可以在那里改标注" : {
       "localizations" : {
         "en" : {
@@ -64332,6 +64596,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only one-time reminders here; add daily, weekly, or interval ones in Settings › Reminders"
+          }
+        }
+      }
+    },
+    "这里粘不进去，原文没有变" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t paste here, so the original text is unchanged"
           }
         }
       }
@@ -65058,6 +65332,16 @@
         }
       }
     },
+    "选中的文字已经变了，没有替换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected text has changed, so nothing was replaced"
+          }
+        }
+      }
+    },
     "选中的没有扩展名，或者没有权限" : {
       "localizations" : {
         "en" : {
@@ -65172,6 +65456,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Selection %@ pixels"
+          }
+        }
+      }
+    },
+    "选区变了，停下后重新翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selection changed. It will be translated again when you stop."
           }
         }
       }

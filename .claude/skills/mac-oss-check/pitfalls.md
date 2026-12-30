@@ -38,6 +38,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - espanso #2829、#1496、#2784：⌥⌫、⌘ 组合之后误认 → 这些键清空缓冲（`KeyBuffer.swift` 的 `classify`）。
 - EcoPaste #1420、PR #1494：自己写回的图片又记一条 → 自家写入按 changeCount 跳过（`Paster.ownChangeCount`）。
 - Clipy #703：纯文本粘贴到 Word 变成图片 → 文字条目不带图片类型（`ClipboardStore.pasteboardItems`）。
+- Clipy #258、espanso #628（Dvorak 上 ⌘V 没粘进去）→ 合成的键按当前布局找，`Paster.pasteToFrontmost`、`HotKey.keyCode(typing:command:)`
 
 ## `translate`
 
@@ -79,6 +80,14 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 
 - Easydict #1446：大模型被审核拦下、出错停下时半截当翻完了 → `AIService.ending` 只认点名的结束原因，不认识的照常当翻完（网关会发非标准值）
 
+**2026-12-30 划词和替换（对照 Seven、SelectedTextKit、VS Code）**
+
+- 发 ⌘C 之前看菜单里「拷贝」灰没灰（SelectedTextKit、Seven 都这么做）：AppKit 只在开菜单、按快捷键时重算，读到的是上一次的，会把有选中的当成没选中 → 只在发过 ⌘C 之后读，`MenuShortcuts.copyIsDisabled`
+- VS Code 没选中时 ⌘C 拷整行，访达里拷来的是文件名（Easydict #734、PR #1487）→ `SelectionReader.isNotSelection`；JetBrains 系也拷整行、不留说明，认不出来
+- 等译文的几秒里选区换了，译文粘进别处；只读的地方粘不进去还报「已替换」→ `AppDelegate.pasteBack` 粘之前、粘完各核一次
+- 前台 App 不一定是选字的那个：飞书的 helper 会抢前台（Easydict #1288），别的软件的悬浮面板也不换前台 → 核对选区问键盘所在的地方（系统级的焦点元素），不按前台 pid 问
+- 翻译服务刚重启的约 0.3 秒，下载好的语言也报没下载（Seven 26.3 实测）→ `AppleTranslation.settled` 连着 6 次才信
+
 ## `screenshot`
 
 还没修的：排查报告 `screenshot.md` 的 A、B 节。已经挡住的：
@@ -104,6 +113,8 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - macshot #204 #228 #261（指针进画面）：`ScreenCapture.swift`、`ScrollCapture.swift`。
 - Snapzy #371 #374（长截图第一帧和后面的对不上）：首帧和后续同一份配置。
 - Snapzy #533 #538 #609 #820（长截图接缝错）：逐段复核，对不上不接，`Screenshot/ScrollStitcher.swift`。
+- 自己踩的（2026-12-30）：`sourceRect` 有一边不在整点上，系统把整块画面重新缩放，长截图帧帧对不上、录屏发虚 → 取整到整点，
+  `RegionSelector.captureRect`。查「对不上」先比选区和帧，再看拼接。macshot #536 同一个原因（那边只碰到录屏发虚），1x 屏上半点起点也量到了。
 
 **标注**
 
@@ -133,6 +144,29 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 
 - CleanShot X 4.7（更新日志：关了钉图阴影，藏起再露出后又回来）→ 阴影只在 `PinPanel.hidesFrame` 一处开关，`PinCloseTests.hidingTheFrame` 查藏起再露出、关闭后撤销
 - 去掉边框以后白底图钉在白底窗口上找不到边：指针停在上面时描一圈中灰（`separatorColor` 深色外观下是白的，没有阴影衬着看不见）
+
+**2026-12-30 截图里的字（对照 crismakes/Seven）**
+
+- Seven 提交 5ccc31b：完全不透明的冻结画面盖满屏幕，浏览器被系统当成看不见、不交出网页元素 → 认网页元素时 `SelectionOverlay` 用 0.999
+- 识字取不到某几个字的框时打码静悄悄漏掉 → 盖整行，`OCR.redactionBoxes`
+- 密钥折成几行只盖住第一行、识字认错一个字就对不上准确长度 → `Redaction.matches`
+- Vision 认不出单独一个「}」、行末的「{」常认成 f 或 1；实况文本把几行代码接成一行 → `OCR.codeText` 靠行框，缺的那行空着
+
+**2026-12-30 截图翻译盖回原图（对照 crismakes/Seven、Easydict、nextai-translator）**
+
+- 打码只是浮在图上的标注，就地翻译识的是没打码的原图；弱的马赛克、模糊底下的字也还认得出来（flameshot #121、#3289）→ 识字前涂成底色，`ScreenshotOverlay.masked`
+- 停掉的翻译还在往下出字、晚到的半截盖掉新的（nextai-translator PR #2020）→ `OverlayPreview.finish`、`SelectionView.translateRun`
+- 没翻全的结果进了历史，回头看像漏翻（nextai-translator PR #2041）→ 只记翻成了的那几段原文
+- 只能去设置里换目标语言（macshot #290、PR #320）→ 截图页里就能换，`SelectionView.showLanguages`
+- 代码送去翻，关键字成了中文、标点成了全角；Easydict #135 要的是只翻注释 → `ScreenshotOverlay.markSourceCode`（注释照翻）
+- 小字认错但可信度全是 1.0，不能拿可信度判断要不要再认；放大到 3200 像素以上反而更差 → `OCR.readsBetterEnlarged` 看估出来的字号和图多大
+
+**2026-12-30 截图和录制的操作细节**
+
+- 另存为点了取消，遮罩已经收了，图就没了（没开历史时找不回来）→ 岛上给「拷贝」「继续标注」，`saveAsCancelled`
+- 放大镜固定在光标右下，往左上拖时正好盖住选区 → `SelectionView.magnifierSide`
+- 滚轮改粗细一格一步撤销，要按好几下 ⌘Z → 连着拨的合成一步，`wheelRestyle`
+- 录屏和截图共用「上次区域」，录一次就把截图的盖掉 → `Prefs.recordingLastRegion`
 
 ## `recording`
 

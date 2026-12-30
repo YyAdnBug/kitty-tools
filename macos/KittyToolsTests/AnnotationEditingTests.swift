@@ -524,6 +524,21 @@ struct AnnotationEditingTests {
     h.scroll(up: false)
     h.scroll(up: false)
     #expect(h.view.annotations.first?.style.weight == .small)
+    // 连着滚的三下是一步：⌘Z 一下回到滚之前，⇧⌘Z 一下回来（2026-12-30）
+    let steps = h.view.undoStack.count
+    h.keyEquivalent(kVK_ANSI_Z, "z", flags: .command)
+    #expect(h.view.annotations.first?.style.weight == .medium)
+    h.keyEquivalent(kVK_ANSI_Z, "z", flags: [.command, .shift])
+    #expect(h.view.annotations.first?.style.weight == .small && h.view.undoStack.count == steps)
+    // 滚一圈回到原样：不留一步空的；中间动过别的：另起一步
+    h.keyEquivalent(kVK_ANSI_Z, "z", flags: .command)
+    h.scroll(up: true)
+    h.scroll(up: false)
+    #expect(h.view.undoStack.count == steps - 1)
+    h.scroll(up: false)
+    h.key(kVK_RightArrow, "")
+    h.scroll(up: true)
+    #expect(h.view.undoStack.count == steps + 2)
     h.view.tool = .counter
     h.click(CGPoint(x: 550, y: 300))
     let styleBar = try #require(h.view.subviews.lazy.compactMap { $0 as? StyleBar }.first)

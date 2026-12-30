@@ -1420,8 +1420,16 @@ import Observation
         selectedID = first.id
         selectionMotion = .snap
         isBrowsing = true
+        Island.announce("已恢复 \(batch.count) 条")
+      } else {
+        // 搜着别的词、停在别的标签：回来的都看不到，说一声（2026-12-30；原来像是没撤）
+        let text: LocalizedStringResource = "已恢复 \(batch.count) 条，现在的筛选里看不到"
+        if isQuickLooking, let island {
+          island.show(text, tone: .info)
+        } else {
+          showToast(.message(text))
+        }
       }
-      Island.announce("已恢复 \(batch.count) 条")
     case .group(let group, _, _): Island.announce("已恢复收藏夹「\(group.name)」")
     case .unretained(let items): Island.announce("已撤销，\(items.count) 条不会被清理")
     case nil: break

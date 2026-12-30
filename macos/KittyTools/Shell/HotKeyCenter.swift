@@ -413,6 +413,22 @@ extension HotKey {
   }
 }
 
+nonisolated extension CGEvent {
+  /// 按键事件打出来的字（事件拦截的线程上也能读）
+  var typedText: String {
+    var length = 0
+    var units = [UniChar](repeating: 0, count: 8)
+    keyboardGetUnicodeString(
+      maxStringLength: units.count, actualStringLength: &length, unicodeString: &units)
+    return String(utf16CodeUnits: units, count: min(length, units.count))
+  }
+
+  /// 同 NSEvent.typedKeyCode，给事件拦截用：Dvorak 上的 ⌘V 按的是美式「.」那个键
+  var typedKeyCode: Int {
+    HotKey.keyCode(Int(getIntegerValueField(.keyboardEventKeycode)), typing: typedText)
+  }
+}
+
 extension NSEvent {
   /// 这一下按键在面板里当成哪个键（HotKey.keyCode(_:typing:)，第五轮体检 E2）。只对按键事件用
   var typedKeyCode: Int {

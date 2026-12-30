@@ -34,7 +34,7 @@ nonisolated enum OCR {
   {
     enter()
     defer { leave() }
-    guard let observations = try? await request().perform(on: image) else { return nil }
+    guard let observations = try? await observations(in: image) else { return nil }
     let size = CGSize(width: image.width, height: image.height)
     let lines = observations.flatMap { observation -> [Line] in
       guard let candidate = observation.topCandidates(1).first else { return [] }
@@ -143,18 +143,20 @@ nonisolated enum OCR {
     }
   }
 
-  /// 一键打码（2026-11-12 拍板 C5）：识字后每一行里要打码的那几段（Redaction.ranges）各自的框（归一化、原点左下，
-  /// 同 Vision）；识别失败 nil、没找到 []。按候选文字里的字符范围取框，不按整行
+  /// 一键打码（2026-11-12 拍板 C5）：识字后每一行里要打码的那几段（Redaction.matches）各自的框（归一化、原点左下，
+  /// 同 Vision）；识别失败 nil、没找到 []。按候选文字里的字符范围取框，取不到就盖整行（隐私功能，宁可多盖）
   @concurrent static func redactionBoxes(in image: CGImage) async -> [CGRect]? {
     await foreground.beginUse()?.value
     enter()
     defer { leave() }
-    guard let observations = try? await request().perform(on: image) else { return nil }
-    return observations.flatMap { observation -> [CGRect] in
-      guard let candidate = observation.topCandidates(1).first else { return [] }
-      return Redaction.ranges(in: candidate.string).compactMap {
-        candidate.boundingBox(for: $0)?.boundingBox.cgRect
-      }
+    guard let observations = try? await observations(in: image) else { return nil }
+    let lines = observations.compactMap { observation in
+      observation.topCandidates(1).first.map { (text: $0, box: observation.boundingBox.cgRect) }
+    }
+    let size = CGAffineTransform(scaleX: CGFloat(image.width), y: CGFloat(image.height))
+    let rows = lines.map { Redaction.Row(text: $0.text.string, box: $0.box.applying(size)) }
+    return zip(lines, Redaction.matches(in: rows)).flatMap { line, ranges in
+      ranges.map { line.text.boundingBox(for: $0)?.boundingBox.cgRect ?? line.box }
     }
   }
 
@@ -248,6 +250,47 @@ nonisolated enum OCR {
     request.automaticallyDetectsLanguage = true
     request.recognitionLanguages = []
     return request
+  }
+
+  /// 识一遍；字太小（readsBetterEnlarged）、或者一个字都没认出来的，放大一倍再识，用后一份（2026-12-30）。
+  /// 行框是归一化的，放不放大都一样；第二遍没成、什么都没有时照旧用第一遍的
+  private static func observations(in image: CGImage) async throws -> [RecognizedTextObservation] {
+    let first = try await request().perform(on: image)
+    let lines = first.compactMap { observation in
+      observation.topCandidates(1).first.map {
+        Line(text: $0.string, box: observation.boundingBox.cgRect)
+      }
+    }
+    guard readsBetterEnlarged(lines, imageSize: CGSize(width: image.width, height: image.height)),
+      let large = enlarged(image), let second = try? await request().perform(on: large),
+      !second.isEmpty
+    else { return first }
+    return second
+  }
+
+  /// 字小得放大一倍再认更准（纯函数，配单测）：一半以上的行是 12 像素以下的西文、或者 8 像素以下的中日韩文，
+  /// 或者一行都没认出来。2026-12-30 本机实测（每档六句，像素字号 → 原样 / 放大）：英文 7 是 40% / 99%，9 是 97% / 100%，
+  /// 10 是 89% / 100%，11 是 65% / 100%，12 起都是 100%；中文 7 是 51% / 84%，8 是 61% / 89%，9–11 反而差两三个百分点。
+  /// Vision 给的可信度不管用（认错三成的那张全是 1.0）。Retina 屏的字都比这大，等于只管 1 倍的外接屏。
+  /// ponytail: 只管长边 1400 像素以内的图（放大后 2600 以内都量过是 100%，到 3200 就和不放大一样错）；整屏的小字要切块再认
+  static func readsBetterEnlarged(_ lines: [Line], imageSize: CGSize) -> Bool {
+    guard max(imageSize.width, imageSize.height) <= 1400 else { return false }
+    let sizes = lines.compactMap(emSize)
+    let small = sizes.count { $0.size * imageSize.width <= ($0.cjk ? 8.5 : 12.4) }
+    return lines.isEmpty || small * 2 > sizes.count
+  }
+
+  private static func enlarged(_ image: CGImage) -> CGImage? {
+    let size = CGSize(width: image.width * 2, height: image.height * 2)
+    guard
+      let context = CGContext(
+        data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
+        bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return nil }
+    context.interpolationQuality = .high
+    context.draw(image, in: CGRect(origin: .zero, size: size))
+    return context.makeImage()
   }
 
   /// 读一个图片文件来识字（访达右键「拷贝图中文字」，2026-11-17）：按照片里记的方向转正（手机竖着拍的照片原始像素是横的，
@@ -497,6 +540,88 @@ nonisolated enum OCR {
     guard joined else { return lines.map(\.text).joined(separator: "\n") }
     return paragraphs(lines).map { joinLine($0) }.joined(separator: separator)
   }
+
+  // MARK: 代码和终端（2026-12-30）
+
+  /// 截图识字认出来的是代码或终端输出时：不管「接起来」开没开都一行一行，照行框的左边界把缩进补回来、照行距留出空行
+  /// （Vision 只给每行的字，行首的空格全没了；实况文本还会把几行代码接成一行）。不是代码给 nil，照原来的规则。
+  /// 缩进按等宽字算：左边界差几个字宽就补几个空格，凑成双数（识字框会歪一点，常见的缩进是 2、4、8）。
+  /// ponytail: 同一行左右有两块（并排的两栏、隔得远的行尾注释）时只保住换行、不补缩进；整行只有一个「}」的 Vision 认不出来，
+  /// 那里会空一行
+  static func codeText(_ lines: [Line]) -> String? {
+    guard looksLikeCode(lines.map(\.text)) else { return nil }
+    let texts = lines.map { $0.text.trimmingCharacters(in: .whitespaces) }
+    let pairs = zip(lines, lines.dropFirst())
+    let steps = pairs.map { $0.box.midY - $1.box.midY }
+    guard zip(pairs, steps).allSatisfy({ $1 > 0.5 * max($0.0.box.height, $0.1.box.height) }) else {
+      return texts.joined(separator: "\n")
+    }
+    // 字宽：纯 ASCII 的行各估一个（宽 ÷ 字数）取偏大的——识字会多认出空格，估出来只会偏小
+    let widths = lines.filter { $0.text.count >= 4 && $0.text.allSatisfy(\.isASCII) }
+      .map { $0.box.width / CGFloat($0.text.count) }.sorted()
+    // 行号自己成一行的不算左边界
+    let left = lines.filter { !$0.text.allSatisfy(\.isNumber) }.map(\.box.minX).min() ?? 0
+    let pitch = steps.sorted()[(steps.count - 1) / 2]
+    return lines.indices.map { index in
+      let columns =
+        widths.isEmpty ? 0 : (lines[index].box.minX - left) / widths[widths.count * 3 / 4]
+      let indent = max(0, 2 * Int((columns / 2).rounded()))
+      let blank = index > 0 && steps[index - 1] > 1.6 * pitch ? "\n" : ""
+      return blank + String(repeating: " ", count: indent) + texts[index]
+    }.joined(separator: "\n")
+  }
+
+  /// 这几行是不是代码或终端输出（纯函数，配单测）：像代码的至少 3 行、占一半以上；或者第一行就是「$ 命令」这样的提示符
+  static func looksLikeCode(_ texts: [String]) -> Bool {
+    let lines = texts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    func matches(_ pattern: NSRegularExpression, _ line: String) -> Bool {
+      pattern.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
+    }
+    if let first = lines.first, matches(prompt, first) { return true }
+    let count = lines.count { matches(codeSigns, $0) }
+    return count >= 3 && count * 2 >= lines.count
+  }
+
+  /// 截图翻译盖回时哪几行是代码（不翻，2026-12-30；纯函数，配单测）。注释不算：注释里是人话，要翻。
+  /// 只靠行尾一个分号认出来的，三个词以内才算（合同条款、列举也用分号收尾）
+  static func isCodeLine(_ text: String) -> Bool {
+    let line = text.trimmingCharacters(in: .whitespaces)
+    let range = NSRange(line.startIndex..., in: line)
+    guard comment.firstMatch(in: line, range: range) == nil,
+      codeSigns.firstMatch(in: line, range: range) != nil
+    else { return isCommand(line) }
+    guard line.hasSuffix(";"), !line.contains(where: { "=(){}[]<>_\"'.:".contains($0) }) else {
+      return true
+    }
+    return line.split(separator: " ").count <= 3 && !line.contains(where: isCJK)
+  }
+
+  /// 「$ 命令」「user@mac ~ % 命令」：一行就认得出来。光一个 % 不算（「% of users」）
+  static func isCommand(_ text: String) -> Bool {
+    !text.hasPrefix("%")
+      && prompt.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+  }
+
+  private static let comment = try! NSRegularExpression(pattern: #"^(?://|/\*|\*|<!--|#\s|--\s)"#)
+
+  private static let prompt = try! NSRegularExpression(
+    pattern: #"^(?:\S+@\S+.*)?[$%❯]\s+[a-z]"#)
+
+  /// 像代码的一行。用 NSRegularExpression：在主线程上判断，300 行 Swift 的 Regex 要 0.2 秒
+  private static let codeSigns = try! NSRegularExpression(
+    pattern: [
+      #"[{};]$|^[\])}][,;)]*$"#,  // 花括号、分号收尾，单独的右括号
+      #"^(?:\w+\s+){0,3}(?:func|function|def|class|struct|enum|interface|fn|impl)\s+\w+"#,
+      #"^(?:let|var|const|val)\s+\w+"#,
+      #"^(?:if|elif|else|for|while|try|except|finally|with|case|switch)\b.*[:{]$"#,
+      #"^(?:return|import|from|package|using|include|require|export)\s+[\w.{*"']+(?:\s+import\s+.+)?;?$"#,
+      #"^#(?:include|import|define|!)"#,
+      #"^[\w.$\[\]]+(?:\s*:\s*\w+)?\s*(?:[+\-*/|]?=|:=)\s*[^=\s]"#,  // 赋值、.env
+      #"^["“][^"“”]+["”]\s*:\s*\S"#,  // JSON 的键
+      #"^</?[a-zA-Z][\w\-]*(?:\s[^<>]*)?/?>"#,  // HTML 标签
+      #"\w\.\w+\s?\(|\w\([^()]*\)[;,]?$"#,  // 调用
+      #"^(?://|/\*|<!--)"#,
+    ].joined(separator: "|"))
 
   /// 纯文本的「把同一段里的换行接起来」（翻译前的预处理）：空行分段（段间换成 paragraphSeparator），
   /// 段内的行按 joinLine 接起来。纯函数，配单测

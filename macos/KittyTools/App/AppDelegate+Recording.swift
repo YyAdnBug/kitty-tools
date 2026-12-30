@@ -4,15 +4,17 @@ import AppKit
 import SwiftUI
 
 extension AppDelegate {
-  /// 录屏：在录（含倒数）就停止 / 取消；否则冻结各屏、框选（同截图：窗口、整屏、拖框、D 上次区域，和截图共用上次区域），
+  /// 录屏：在录（含倒数）就停止 / 取消；否则冻结各屏、框选（同截图：窗口、整屏、拖框、D 上次录的区域，没录过是上次截的），
   /// 交回选区后开录（按设置先倒数）。isCapturing 只占框选阶段：开录后录制状态在 recorder 里，截图、识字照常，
   /// 再按一次快捷键就停（C9）
   func screenRecord() {
     if let recorder { return recorder.stop() }
     guard !refusesRecording(.screen) else { return }
     beginCapture(hidingPanels: false) { [self] in
-      let lastRegion = UserDefaults.standard.string(forKey: Prefs.screenshotLastRegion).map(
-        NSRectFromString)
+      let defaults = UserDefaults.standard
+      let lastRegion =
+        (defaults.string(forKey: Prefs.recordingLastRegion)
+        ?? defaults.string(forKey: Prefs.screenshotLastRegion)).map(NSRectFromString)
       guard
         let outcome = await frozenSelection(
           "录屏", { await RegionSelector.record($0, lastRegion: lastRegion, camera: recordCamera) })
@@ -116,7 +118,7 @@ extension AppDelegate {
     self.audioRecorder = nil
   }
 
-  /// 框选交回录屏选区（⌥R 的框选、截图里按 R 切过去的）：记成上次区域（和截图共用）、收走压在选区上的常驻缩略图
+  /// 框选交回录屏选区（⌥R 的框选、截图里按 R 切过去的）：记成上次录的区域（和截图的分开）、收走压在选区上的常驻缩略图
   /// （同长截图；钉图照常录进去）、开录（先倒数）
   /// barCorner：拖过的录制条的右下角（全局坐标），录制 HUD 接在那里
   func beginRecording(_ region: CGRect, barCorner: CGPoint? = nil) {
@@ -126,7 +128,7 @@ extension AppDelegate {
     // 倒数的那几秒便签的药丸不响应（canFanNotes），扇着的一列先收起；打开着的便签留着（它是内容，会录进去）
     noteEdge?.suspend(.keepsOpen)
     closeReadyAudio()  // 录音控制条开着、还没开始：收掉，照常录屏（录屏和录音只留一个）
-    UserDefaults.standard.set(NSStringFromRect(region), forKey: Prefs.screenshotLastRegion)
+    UserDefaults.standard.set(NSStringFromRect(region), forKey: Prefs.recordingLastRegion)
     shelf.dismiss(covering: region)
     // 边录边转（转文字第 5 批）：录制条上开着的那几路声音；字幕窗摆在被录的屏。录成 GIF 不录声音，没有字幕
     let options = ScreenRecorder.Options(.standard)

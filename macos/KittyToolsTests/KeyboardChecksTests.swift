@@ -115,6 +115,20 @@ struct KeyboardChecksTests {
   }
 
   /// 反过来查打出某个字的键位（长截图面板不当 key、按键靠临时快捷键，issue #57）：法语 AZERTY 的 a 在美式 Q 的位置；
+  /// 事件拦截里认键（CGEvent.typedKeyCode）：按打出来的字，不是物理位置；读不出 ASCII 字的退回物理位置
+  @Test(arguments: [
+    (kVK_ANSI_Period, "v", kVK_ANSI_V), (kVK_ANSI_V, "k", kVK_ANSI_K),
+    (kVK_ANSI_V, "м", kVK_ANSI_V),
+  ])
+  func eventKeyFollowsTypedLetter(code: Int, typed: String, expected: Int) throws {
+    let event = try #require(
+      CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true))
+    event.flags = .maskCommand
+    let units = Array(typed.utf16)
+    event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+    #expect(event.typedKeyCode == expected)
+  }
+
   /// Dvorak – QWERTY ⌘ 按 ⌘ 那一层是美式（⌘C 在美式 C 上），不按修饰键时 c 在美式 I 的位置；美式照旧
   @Test func keyCodeTypingLetterInInstalledLayouts() throws {
     func layout(_ id: String) -> Data? {
@@ -136,6 +150,10 @@ struct KeyboardChecksTests {
     let dvorak = try #require(layout("com.apple.keylayout.DVORAK-QWERTYCMD"))
     #expect(HotKey.keyCode(typing: "c", command: true, in: dvorak) == kVK_ANSI_C)
     #expect(HotKey.keyCode(typing: "c", command: false, in: dvorak) == kVK_ANSI_I)
+    // 合成的 ⌘V（Paster）：纯 Dvorak 上打出 v 的是美式「.」那个键
+    let plain = try #require(layout("com.apple.keylayout.Dvorak"))
+    #expect(HotKey.keyCode(typing: "v", command: true, in: plain) == kVK_ANSI_Period)
+    #expect(HotKey.keyCode(typing: "v", command: true, in: dvorak) == kVK_ANSI_V)
     // 打不出来的字给 nil（调用方退回美式的位置）
     #expect(HotKey.keyCode(typing: "ж", command: false, in: us) == nil)
     // 显示的键名（对标排查 plugins-A3）：带 ⌘ 的按 ⌘ 那一层写；ß 不写成 SS；取出来是控制字符的不写成一段空白

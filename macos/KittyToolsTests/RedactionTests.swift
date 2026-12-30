@@ -55,6 +55,81 @@ struct RedactionTests {
     #expect(!Redaction.isIDNumber("1101051949123100"))
   }
 
+  /// 行一样高、上下挨着的几行（x 是左边界，字宽 10），交给 matches
+  private func found(_ lines: [(text: String, x: CGFloat, row: Int)]) -> [[String]] {
+    let rows = lines.map {
+      Redaction.Row(
+        text: $0.text,
+        box: CGRect(
+          x: $0.x, y: CGFloat(1000 - $0.row * 30), width: CGFloat($0.text.count * 10), height: 20))
+    }
+    return zip(rows, Redaction.matches(in: rows)).map { row, ranges in
+      ranges.map { String(row.text[$0]) }
+    }
+  }
+
+  // 假的密钥；认出来的字照真的识字结果写（l 认成 1、夹进 ø 和西里尔 у、少一个字）
+  @Test func findsSecrets() {
+    #expect(
+      found("OPENAI_API_KEY=sk-proj-YhEU2tmwDmtauGoUADeT")
+        == ["sk-proj-YhEU2tmwDmtauGoUADeT"])
+    #expect(
+      found("用 sk-ant-api03-oGSAD9MATwjCeyøqWLCvq。") == ["sk-ant-api03-oGSAD9MATwjCeyøqWLCvq"])
+    #expect(found("ghp_3nfqQPzL13Zo0hCFtV1KDSz") == ["ghp_3nfqQPzL13Zo0hCFtV1KDSz"])
+    #expect(found("id AKIA2M63B3BFCY7S6IL ok") == ["AKIA2M63B3BFCY7S6IL"])  // 少认了一个字
+    #expect(found("xoxb-422743015355-MYkDQh0JBfjr") == ["xoxb-422743015355-MYkDQh0JBfjr"])
+    #expect(
+      found("Authorization: Bearer 61XXDR08vYtFOYtiN3y1gpuc") == ["61XXDR08vYtFOYtiN3y1gpuc"])
+    #expect(
+      found("AWS_SECRET_ACCESS_KEY=at6BpvB1KID0u7Xzcns/wAQQ1KR4ZTcDz13Zv501")
+        == ["at6BpvB1KID0u7Xzcns/wAQQ1KR4ZTcDz13Zv501"])
+    #expect(
+      found(#""client_secret": "9PFvoXCjBYZ70HMiIDRMZXjP","#) == ["9PFvoXCjBYZ70HMiIDRMZXjP"])
+    #expect(
+      found("ZHIPU_API_KEY=12360bf3447329fdfd84fa2a.8DNE2Vnu23Ff")
+        == ["12360bf3447329fdfd84fa2a.8DNE2Vnu23Ff"])
+  }
+
+  @Test func leavesOtherWordsAlone() {
+    for text in [
+      "PORT=8080", "LOG_LEVEL=debug", "sk-organizer-product-description-long",
+      "task-2024-roadmap-planning-document-v2", "Bearer authentication-is-required-here",
+      "max_tokens: 1024", "API key 2026-12-30", "commit 8ee7b0b2f4a8ddf6e1f227d343ffba99",
+      "Your access token expires in 30 days", "api_key: YOUR_API_KEY_GOES_HERE",
+    ] { #expect(found(text).isEmpty, "\(text)") }
+  }
+
+  /// 要看上下几行的：折行的后半截、私钥块、标签和值分成左右两块
+  @Test func findsSecretsAcrossRows() {
+    #expect(
+      found([
+        ("$ cat .env", 0, 0), ("OPENAI_API_KEY=sk-proj-NmauD1P8KB5HA8pbC117U1", 0, 1),
+        ("fQ34iexbImMFqWFn3NqnKH4ceHqTJDxVThkCzLngq3wW3", 0, 2), ("GdGWoFkV", 0, 3),
+        ("PORT=8080", 0, 4), ("README.md package.json", 0, 5),
+      ]) == [
+        [], ["sk-proj-NmauD1P8KB5HA8pbC117U1"], ["fQ34iexbImMFqWFn3NqnKH4ceHqTJDxVThkCzLngq3wW3"],
+        ["GdGWoFkV"], [], [],
+      ])
+    // 下一行比这行宽：不是折下来的
+    #expect(
+      found([
+        ("ghp_3nfqQPzL13Zo0hCFtV1KDSz", 0, 0), ("v0.12.1-beta 已经发布，下面这些是这一版改过的地方", 0, 1),
+      ]) == [["ghp_3nfqQPzL13Zo0hCFtV1KDSz"], []])
+    #expect(
+      found([
+        ("-----BEGIN RSA PRIVATE KEY--", 0, 0),
+        ("11W74T2yNyLzEBB3hHEJF00C+xMS4AwpxRsMoM80у+Ue1", 0, 1),
+        ("CF1Lg+wvkj51bZcOJWFt=", 0, 2), ("-----END RSA PRIVATE KEY----", 0, 3), ("done", 0, 4),
+      ]) == [
+        [], ["11W74T2yNyLzEBB3hHEJF00C+xMS4AwpxRsMoM80у+Ue1"], ["CF1Lg+wvkj51bZcOJWFt="], [], [],
+      ])
+    #expect(
+      found([
+        ("API Ke", 0, 0), ("Model", 0, 1), ("c61d5b815173a47615da2cc9e60c636b", 200, 0),
+        ("gpt-5-2026-preview-build", 200, 1),
+      ]) == [[], [], ["c61d5b815173a47615da2cc9e60c636b"], []])
+  }
+
   /// 识字框（归一化、原点左下）铺到区域上，四周放 3 点、夹回区域；已经被打码盖住的、太小的不要
   @Test func boxesBecomeAreas() {
     let area = CGRect(x: 100, y: 200, width: 400, height: 100)
@@ -80,5 +155,17 @@ struct RedactionTests {
     #expect(boxes.count == 2, "\(boxes)")
     // 三行从上往下排：电话在最上面那行，邮箱在最下面（归一化坐标原点在左下）
     #expect(boxes.contains { $0.midY > 0.66 } && boxes.contains { $0.midY < 0.34 })
+  }
+
+  /// 合成图上真的识一遍密钥：折成三行的三段都盖上，端口号那行不盖
+  @Test func recognizesWrappedSecretsOnARenderedImage() async throws {
+    let image = try ScreenshotTests.render(
+      [
+        "KEY=sk-proj-NmauD7P8KB5HA8pbW", "fQ34iexbTmMFqWFn3NqnKH4ceH", "xtoA7wD95vq3NFK",
+        "PORT=8080",
+      ], pitch: 80)
+    let boxes = try #require(await OCR.redactionBoxes(in: image))
+    #expect(boxes.count == 3, "\(boxes)")
+    #expect(boxes.allSatisfy { $0.midY > 0.25 })
   }
 }

@@ -323,7 +323,7 @@ final class ScrollCanvas: NSView, NSTextViewDelegate {
   private(set) var redacting = false
 
   /// 一键打码（拍板 C5，同截图遮罩）：只识窗口里看得见的那一段（长图最长 30000 像素，整张交给识字既慢、小字又会被
-  /// 缩没），手机号、邮箱、银行卡号、身份证号各加一块打码，一起记一步撤销。
+  /// 缩没），手机号、邮箱、银行卡号、身份证号、密钥各加一块打码，一起记一步撤销。
   /// ponytail: 看不见的那几段要滚过去再点一次；要整张都找就按屏高切段逐段识
   func autoRedact() {
     guard drag == nil, editor == nil, !redacting else { return }

@@ -1030,7 +1030,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .screenshotJoinLines:
       Self.row(
         .screenshot, "识字后把同一段里的换行接起来",
-        LocalizedStringResource("search.screenshot.joinLines", defaultValue: "识字,换行,二维码"),
+        LocalizedStringResource("search.screenshot.joinLines", defaultValue: "识字,换行,缩进,代码,二维码"),
         keys: [Prefs.ocrJoinLines], place: .advanced)
     case .screenshotReleaseOCR:
       Self.row(

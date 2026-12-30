@@ -236,12 +236,12 @@ enum Paster {
     Log.app.info(
       "粘贴：向 \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-") 发 ⌘V\(moves > 0 ? "，光标左移 \(moves)" : "")"
     )
-    // ponytail: 按物理键位发 V（kVK_ANSI_V），Dvorak 这类布局下会变成别的键；真有人用再按布局查键码
+    // 按当前布局找打出 v 的键（2026-12-30）：Dvorak 上美式 V 的位置是 k，发过去成了 ⌘K
+    let key = CGKeyCode(HotKey.keyCode(typing: "v", command: true))
     let source = CGEventSource(stateID: .combinedSessionState)
     OwnKeys.sent()
     for keyDown in [true, false] {
-      let event = CGEvent(
-        keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: keyDown)
+      let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: keyDown)
       // 显式设 flags：热键里还按着的 ⌥ / ⇧ 不会混进来变成 ⌥⌘V / ⌘⇧V
       event?.flags = leftCommand
       event?.post(tap: .cgSessionEventTap)

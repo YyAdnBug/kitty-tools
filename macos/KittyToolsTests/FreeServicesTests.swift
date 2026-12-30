@@ -1,6 +1,6 @@
 // 不用自己填 key 的服务（2026-11-05 S1 S2）：有道词典的词条怎么写成单词卡、词典类服务只在查词时出卡片、
 // 不当主结果；系统翻译只在 macOS 26 起出现在「+」菜单里；哔哩哔哩 Index（2026-11-27）是免费的大模型服务、三档模型
-import Foundation
+import AppKit
 import Testing
 
 @testable import KittyTools
@@ -65,6 +65,10 @@ struct FreeServicesTests {
     #expect(YoudaoDict.entry(name) == "míng zì\nn. name\nn. monicker")
     // 没查到（空、只有读音没有释义）
     #expect(YoudaoDict.entry([:]) == nil)
+    // 没有这个词不是出错：错误卡不上色（2026-12-30）
+    #expect(ProviderCardView.tint(TranslateError(message: "", kind: .notFound)) == nil)
+    #expect(ProviderCardView.tint(.offline) == .systemRed)
+    #expect(ProviderCardView.tint(.config("")) == .systemOrange)
     #expect(YoudaoDict.entry(["ec": ["word": [["usphone": "x"]]]]) == nil)
   }
 

@@ -878,6 +878,15 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     }
   }
 
+  /// 这条标注把底下的字整个盖住的地方（打码、不透明的矩形和椭圆）：截图翻译不认、不发出去、不往里排译文
+  var cover: CGRect? {
+    switch shape {
+    case .mosaic(let rect): rect
+    case .rectangle(let rect), .ellipse(let rect): style.option == 2 ? rect : nil
+    default: nil
+    }
+  }
+
   private func draw(in context: CGContext, image: CGImage, viewSize: CGSize, shadowScale: CGFloat) {
     // 实心矩形 / 椭圆：先铺 0.28 的底（不透明那档铺满色；不带阴影，免得底下透出一片灰；铺满整块，不切条），再描带阴影的边
     if style.option != 0, let path = boxPath {

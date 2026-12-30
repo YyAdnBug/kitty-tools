@@ -1,6 +1,10 @@
 // 一键打码（2026-11-12 拍板 C5）：打码工具托盘上的「自动」。识出选区里的字（OCR.boxes），在每一行里找手机号、邮箱、
 // 银行卡号、身份证号，各加一块打码标注（普通标注，能挪、能删、能 ⌘Z）。这里是找哪几段、换成哪几块的纯函数，配单测；
 // 识字在 OCR，什么时候跑、结果落进标注列表归 SelectionView / ScrollCanvas。
+// 密钥（2026-12-30）：固定开头的（sk-、ghp_、AKIA、AIza、JWT…）、Bearer 后面的、「API Key:」这类标签后面的；还有要看上下几行
+// 的三种（matches）——折到下一行的后半截、标签和值被识字分成左右两块的、私钥块的正文。规矩另写一份、不用 ClipboardFilter 那份：
+// 识字会把 0 认成 O、l 认成 1，夹进 ø 和西里尔字母，还会少认一个字，按密钥的准确长度比会漏；那边认错了是丢掉一条剪贴板历史，
+// 得严，这边只是多盖一块。
 // 只认格式明确的几类，宁可漏也不乱打：卡号 15–19 位、按卡组织号段开头、过 Luhn，身份证号的地区码、出生日期、
 // 校验位都对得上——单靠 Luhn / 校验位，时间戳、订单号、雪花 ID 一成上下会碰巧过（评审随机实测）。
 // 认出来的几段互相重叠时合成一段（隐私功能，宁可多盖，不能丢掉一段把号码露出半截）。
@@ -9,9 +13,55 @@ import CoreGraphics
 import Foundation
 
 enum Redaction {
-  /// 一行字里要打码的那几段（按出现顺序，重叠的合成一段）。识字在主线程外跑，它跟着在那里调
+  /// 识字认出的一行：文字 + 行框（像素，原点左下）
+  struct Row: Sendable {
+    let text: String
+    let box: CGRect
+  }
+
+  /// 整块图里每一行要打码的那几段（和 rows 一一对应）：一行里就认得出的（ranges），加上要看上下几行才认得出的密钥。
+  /// 识字在主线程外跑，它跟着在那里调
+  nonisolated static func matches(in rows: [Row]) -> [[Range<String.Index>]] {
+    var found = rows.map { ranges(in: $0.text) }
+    for index in rows.indices {
+      let text = rows[index].text
+      // 私钥块：从 BEGIN 那行往下，一行行都是密文就盖，到 END 或别的字为止。横线识字常吃掉几根，不数它
+      if let begin = matches(privateKeyHeader, in: text).first {
+        if begin.upperBound < text.endIndex {  // .env 里整块写成一行的
+          found[index].append(begin.upperBound..<text.endIndex)
+        }
+        var current = index
+        while let next = rowBelow(current, in: rows), isKeyBody(rows[next].text) {
+          found[next].append(rows[next].text.startIndex..<rows[next].text.endIndex)
+          current = next
+        }
+        continue
+      }
+      // 折行：密钥一直写到行尾，下一行又不比这行宽，接着的那一截也盖
+      if secrets(in: text).last?.upperBound == text.endIndex {
+        var current = index
+        while let next = rowBelow(current, in: rows),
+          rows[next].box.maxX <= rows[current].box.maxX + rows[current].box.height,
+          let rest = wrappedSecret(in: rows[next].text)
+        {
+          found[next].append(rest)
+          guard rest.upperBound == rows[next].text.endIndex else { break }
+          current = next
+        }
+      }
+      // 设置页、表格：标签和值隔得远，识字分成左右两块
+      if !matches(secretLabel, in: text).isEmpty, let value = rowBeside(index, in: rows),
+        !matches(secretValue, in: rows[value].text).isEmpty, hasLetterAndDigit(rows[value].text)
+      {
+        found[value].append(rows[value].text.startIndex..<rows[value].text.endIndex)
+      }
+    }
+    return found.map(merged)
+  }
+
+  /// 一行字里要打码的那几段（按出现顺序，重叠的合成一段）
   nonisolated static func ranges(in text: String) -> [Range<String.Index>] {
-    var found: [Range<String.Index>] = []
+    var found = secrets(in: text)
     func add(_ range: Range<String.Index>) { found.append(range) }
     for match in text.matches(of: email) where !isAssetName(match.output) { add(match.range) }
     for match in text.matches(of: idNumber)
@@ -24,6 +74,12 @@ enum Redaction {
     for match in text.matches(of: mobile) where startsClean(match.range, in: text) {
       add(match.range)
     }
+    return merged(found)
+  }
+
+  nonisolated private static func merged(
+    _ found: [Range<String.Index>]
+  ) -> [Range<String.Index>] {
     var merged: [Range<String.Index>] = []
     for range in found.sorted(by: { $0.lowerBound < $1.lowerBound }) {
       if let last = merged.last, last.overlaps(range) {
@@ -33,6 +89,57 @@ enum Redaction {
       }
     }
     return merged
+  }
+
+  /// 一行里的密钥（按出现顺序）：固定开头的、Bearer 和标签后面的。都要有数字，免得盖掉连字符英文
+  nonisolated private static func secrets(in text: String) -> [Range<String.Index>] {
+    let known = matches(knownSecret, in: text).filter {
+      startsClean($0, in: text, letters: true) && text[$0].contains(where: \.isNumber)
+    }
+    let labeled = matches(labeledSecret, in: text, group: 1).filter { hasLetterAndDigit(text[$0]) }
+    return merged(known + labeled)
+  }
+
+  /// 折到下一行的那一截：行首一整串（后面是行尾、空格或引号），字母数字都有、或者大写跟在小写后面（最后剩的几个字常常没有
+  /// 数字）。「PORT=8080」「README.md」「Copied」都不像
+  nonisolated private static func wrappedSecret(in text: String) -> Range<String.Index>? {
+    guard let range = matches(secretTail, in: text, group: 1).first else { return nil }
+    let tail = text[range]
+    let camel = zip(tail, tail.dropFirst()).contains { $0.isLowercase && $1.isUppercase }
+    return camel || hasLetterAndDigit(tail) ? range : nil
+  }
+
+  /// 私钥块的正文：去掉空格、引号、「\n」以后 8 个字以上，全是字母、数字、+ / =
+  nonisolated private static func isKeyBody(_ text: String) -> Bool {
+    let body = text.filter { !$0.isWhitespace && !"\"'\\,".contains($0) }
+    return body.count >= 8
+      && body.unicodeScalars.allSatisfy {
+        $0.value < 0x530
+          && ($0.properties.isAlphabetic || "0123456789+/=".unicodeScalars.contains($0))
+      }
+  }
+
+  nonisolated private static func hasLetterAndDigit(_ text: some StringProtocol) -> Bool {
+    text.contains(where: \.isLetter) && text.contains(where: \.isNumber)
+  }
+
+  /// 正下面那一行：左右有重叠，上下最多隔一行高
+  nonisolated private static func rowBelow(_ index: Int, in rows: [Row]) -> Int? {
+    let box = rows[index].box
+    return rows.indices.filter {
+      let other = rows[$0].box
+      return other.midY < box.minY && box.minY - other.maxY <= box.height
+        && other.minX < box.maxX && other.maxX > box.minX
+    }.max { rows[$0].box.midY < rows[$1].box.midY }
+  }
+
+  /// 同一行右边最近的那一块
+  nonisolated private static func rowBeside(_ index: Int, in rows: [Row]) -> Int? {
+    let box = rows[index].box
+    return rows.indices.filter {
+      let other = rows[$0].box
+      return other.minX >= box.maxX && abs(other.midY - box.midY) <= 0.5 * box.height
+    }.min { rows[$0].box.minX < rows[$1].box.minX }
   }
 
   /// 银行卡号：15–19 位，开头是卡组织的号段（3 开头的运通 / JCB / 大来、4 Visa、5 万事达、6 银联 / 发现，2221–2720 的
@@ -145,4 +252,45 @@ enum Redaction {
   nonisolated private static var cardNumber: Regex<Substring> {
     /(?:[0-9]{15,19}|[0-9]{4}(?:[ \-][0-9]{4}){2,3}(?:[ \-][0-9]{1,4})?)(?![0-9])/
   }
+
+  // 找密钥的几条。用 NSRegularExpression、编一次留着：一屏几百行、每行好几条，Swift 的 Regex 要多花零点几秒
+
+  nonisolated private static func matches(
+    _ pattern: NSRegularExpression, in text: String, group: Int = 0
+  ) -> [Range<String.Index>] {
+    pattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
+      .compactMap { Range($0.range(at: group), in: text) }
+  }
+
+  /// 密钥里的字：识字会夹进带变音的拉丁字母和西里尔字母（ø、у），也算；汉字不算
+  nonisolated private static let letters = #"A-Za-z0-9_\-.\u00C0-\u024F\u0370-\u052F"#
+
+  /// 固定开头的密钥：OpenAI / Anthropic、Stripe、GitHub、Slack、GitLab、npm、Hugging Face、Google、JWT，AWS 的 Access Key ID
+  nonisolated private static let knownSecret = try! NSRegularExpression(
+    pattern: "(?:sk-|[sr]k_(?:live|test)_|gh[a-z]_|github_pat_|xox[a-z]-|glpat-|npm_|hf_|AIza|eyJ)["
+      + letters + "]{16,}|A[KS]IA[A-Z0-9]{12,}")
+
+  /// 说明是密钥的标签：API Key、access_token、AWS_SECRET_ACCESS_KEY…（「API Ke」是识字吃掉了最后一个字）
+  nonisolated private static let label =
+    #"(?i:(?:api|access|secret|private|client|auth|app|signing|encryption)[ _\-]?(?:access[ _\-]?)?(?:key?|token|secret)|token|secret)"#
+  nonisolated private static let value = "[" + letters + "+/=~]{16,}"
+
+  /// 标签（后面有冒号、等号，或者隔着空格）和 Bearer 后面的那一串（第 1 组）
+  nonisolated private static let labeledSecret = try! NSRegularExpression(
+    pattern: "(?:" + label + #"["'”’]?(?:\s*[:=：]\s*["'“‘]?|\s+)|(?i:bearer)\s+)("# + value + ")")
+
+  /// 整行只有标签（行首可以有别的字）
+  nonisolated private static let secretLabel = try! NSRegularExpression(
+    pattern: label + #"["'”’]?\s*[:=：]?\s*$"#)
+
+  /// 整行只有一串值
+  nonisolated private static let secretValue = try! NSRegularExpression(
+    pattern: #"^["'“‘]?"# + value + #"["'”’]?,?$"#)
+
+  /// 行首的一整串（第 1 组），后面是行尾、空格或引号
+  nonisolated private static let secretTail = try! NSRegularExpression(
+    pattern: #"^\s*(["# + letters + #"+/~]{6,}={0,2})(?=$|[\s"'”’,])"#)
+
+  nonisolated private static let privateKeyHeader = try! NSRegularExpression(
+    pattern: #"BEGIN (?:[A-Z]+ ){0,2}PRIVATE KEY[\s\-\u2010-\u2015]*"#)
 }

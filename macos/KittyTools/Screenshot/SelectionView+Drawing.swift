@@ -186,6 +186,10 @@ extension SelectionView {
     let adjusting = adjusts && isAdjusting
     updateHandles(adjusting && !pickingText ? shown : nil)
     updateAnnotationChrome()
+    let block = shownBlock.flatMap { translation?.blocks[$0].area.insetBy(dx: -3, dy: -3) }
+    blockOutline.path = block.map {
+      CGPath(roundedRect: $0, cornerWidth: 4, cornerHeight: 4, transform: nil)
+    }
     placeBars(showing: adjusting && !movesSelection && !barsHidden)
     syncCamera()
     updateSizeField(for: selection ?? hovered)
@@ -604,12 +608,37 @@ extension SelectionView {
     infoText.string = info
   }
 
-  /// 放在光标右下，靠边时翻到另一侧；平时死贴光标，只有翻边那一下滑过去（glide）
+  /// 放大镜放光标的哪一侧（纯函数，配单测）：平时右下，靠屏幕边翻到另一侧；正在拖的选区（avoiding）会被压住时换到
+  /// 第一个放得下、压不到它的角（往左上拖、拖上边左边时放大镜原来正好盖在选区里）。四个角都不行（选区快占满屏）照旧只看屏幕边
+  static func magnifierSide(
+    mouse: CGPoint, size: CGSize, bounds: CGRect, avoiding selection: CGRect?
+  ) -> (left: Bool, above: Bool) {
+    if let selection {
+      for (left, above) in [(false, false), (true, false), (false, true), (true, true)] {
+        let frame = CGRect(
+          x: left ? mouse.x - 20 - size.width : mouse.x + 20,
+          y: above ? mouse.y + 20 : mouse.y - 20 - size.height,
+          width: size.width, height: size.height)
+        if bounds.contains(frame), !frame.intersects(selection) { return (left, above) }
+      }
+    }
+    return (mouse.x + 20 + size.width > bounds.maxX, mouse.y - 20 - size.height < bounds.minY)
+  }
+
+  /// 拖着框、拖着手柄时放大镜要让开的选区
+  private var magnifierAvoids: CGRect? {
+    switch drag {
+    case .draw?, .resize?: selection
+    default: nil
+    }
+  }
+
+  /// 放在光标右下，靠边、压着正在拖的选区时换一侧；平时死贴光标，只有换边那一下滑过去（glide）
   private func placeMagnifier() {
     guard let mouse else { return }
     let size = magnifier.bounds.size
-    let left = mouse.x + 20 + size.width > bounds.maxX
-    let above = mouse.y - 20 - size.height < bounds.minY
+    let (left, above) = Self.magnifierSide(
+      mouse: mouse, size: size, bounds: bounds, avoiding: magnifierAvoids)
     // 对齐到屏幕像素：光标是小数点时整块放大镜（网格、色值文字）落在半像素上会糊
     let pixel = window?.backingScaleFactor ?? 2
     let origin = CGPoint(

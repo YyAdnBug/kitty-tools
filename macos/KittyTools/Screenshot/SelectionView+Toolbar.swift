@@ -275,6 +275,7 @@ extension SelectionView {
   private static var saveMenuLabel: String { String(localized: "存储选项") }
   private static var recognizeMenuLabel: String { String(localized: "识字的方式") }
   private static var translateMenuLabel: String { String(localized: "翻译的方式") }
+  private static var translateOptionsLabel: String { String(localized: "语言和服务") }
   private static var rebindMenuLabel: String { String(localized: "快捷键") }
   /// 等新的键最多等多久（秒）：提示一直在，过了就当取消
   private static let rebindWait = 60.0
@@ -443,7 +444,7 @@ extension SelectionView {
     return number
   }
 
-  /// 一键打码（拍板 C5）：选区里识字，手机号、邮箱、银行卡号、身份证号各加一块打码（托盘上打码现在的样式），
+  /// 一键打码（拍板 C5）：选区里识字，手机号、邮箱、银行卡号、身份证号、密钥各加一块打码（托盘上打码现在的样式），
   /// 一起记一步撤销。识字在主线程外（0.2–0.6 s），回来时选区变了就作废
   private func autoRedact() {
     hudMenu?.dismiss()
@@ -494,7 +495,7 @@ extension SelectionView {
 
   /// 滚轮换档（拍板 O1）：调整阶段鼠标在选中的标注上（或正在输入的文字上）滚，往上大一档、往下小一档——文字是字号，
   /// 别的是三档（粗细、打码强度、聚光灯深浅）。触控板的细碎滚动攒够一格才换（同悬停认元素的 ElementFinder.step）。
-  /// ponytail: 每换一档记一步撤销，触控板一甩换几档就要按几下 ⌘Z；要合成一步就在滚动停下（phase .ended）时再记
+  /// 连着滚的几档算一步撤销（2026-12-30；原来换三档要按三下 ⌘Z）：隔了 1 秒、中间动过别的才另起一步
   func wheelRestyle(_ event: NSEvent) -> Bool {
     guard annotates, isAdjusting, drag == nil, !sizeField.isEditing, let mouse,
       !isOverControls(mouse)
@@ -513,7 +514,21 @@ extension SelectionView {
       deltaY: event.scrollingDeltaY, inverted: event.isDirectionInvertedFromDevice,
       precise: event.hasPreciseScrollingDeltas, pending: scrollPending)
     scrollPending = pending
-    if step != 0 { restyle { $0 = $0.stepped(step, for: owner) } }
+    guard step != 0 else { return true }
+    let merges =
+      wheelRun.map { $0.annotations == annotations && event.timestamp - $0.at < 1 } ?? false
+    let steps = undoStack.count
+    restyle { $0 = $0.stepped(step, for: owner) }
+    // 没多记一步：到头了，或者改的是正在输入的文字（本来就不单独记）
+    guard undoStack.count > steps else { return true }
+    if merges { undoStack.removeLast() }
+    if undoStack.last == annotations {
+      // 滚了一圈又滚回原样：这一步等于没改
+      undoStack.removeLast()
+      wheelRun = nil
+    } else {
+      wheelRun = (annotations, event.timestamp)
+    }
     return true
   }
 
@@ -593,9 +608,96 @@ extension SelectionView {
           self?.chooseTranslate(overlays: true)
         })
     }
+    let anchor = body.convert(body.bounds, to: self).union(caret.convert(caret.bounds, to: self))
+    if overlays { entries += translateOptions(anchor: anchor) }
+    present(HUDMenu(entries, label: Self.translateMenuLabel), anchor: anchor)
+  }
+
+  /// 译文卡片上的「语言和服务」：开着时再点一下收起
+  func toggleCardOptions(from button: NSView) {
+    if closesMenu(Self.translateOptionsLabel) { return }
+    let anchor = button.convert(button.bounds, to: self)
     present(
-      HUDMenu(entries, label: Self.translateMenuLabel),
-      anchor: body.convert(body.bounds, to: self).union(caret.convert(caret.bounds, to: self)))
+      HUDMenu(translateOptions(anchor: anchor), label: Self.translateOptionsLabel), anchor: anchor)
+  }
+
+  /// 盖回原图的两项选择（2026-12-30）：译成什么语言（只管这一次截图）、先用哪家服务（记住）；点开是下一级菜单，挂在同一个地方
+  private func translateOptions(anchor: CGRect) -> [HUDMenu.Entry] {
+    let services = session.translateServices().filter { !$0.kind.isDictionary }
+    let preferred = services.first {
+      $0.id == styleDefaults.string(forKey: Prefs.translateOverlayService)
+    }
+    let language = session.translateTarget?.title ?? String(localized: "自动")
+    var entries: [HUDMenu.Entry] = [
+      .init(title: String(localized: "译成：\(language)…")) { [weak self] in
+        self?.showLanguages(Self.languages(current: self?.session.translateTarget), anchor: anchor)
+      }
+    ]
+    if services.count > 1 {
+      let name = preferred?.shortName ?? String(localized: "按设置里的顺序")
+      entries.append(
+        .init(title: String(localized: "服务：\(name)…")) { [weak self] in
+          let choices = [(nil, String(localized: "按设置里的顺序"))] + services.map { ($0, $0.shortName) }
+          self?.present(
+            HUDMenu(
+              choices.map { service, name in
+                .init(title: name, checked: service?.id == preferred?.id) {
+                  self?.chooseTranslateService(service)
+                }
+              }, label: Self.translateOptionsLabel), anchor: anchor)
+        })
+    }
+    return entries
+  }
+
+  /// 语言菜单头一屏列哪几种：第一、第二语言，常用的几种，和现在选着的；别的在「更多…」里。纯函数，配单测
+  static func languages(
+    current: Lang?, preferred: (first: Lang, second: Lang) = Lang.preferredPair
+  ) -> [Lang] {
+    var listed: [Lang] = [preferred.first, preferred.second]
+    for lang in [Lang.zhHans, .en, .ja, .ko, .fr, .de, .es, .ru] + [current].compactMap({ $0 })
+    where !listed.contains(lang) { listed.append(lang) }
+    return listed
+  }
+
+  private func showLanguages(_ listed: [Lang], anchor: CGRect, more: Bool = false) {
+    let current = session.translateTarget
+    let row = { [weak self] (lang: Lang?) in
+      HUDMenu.Entry(title: lang?.title ?? String(localized: "自动"), checked: lang == current) {
+        self?.chooseTranslateTarget(lang)
+      }
+    }
+    var entries = (more ? [] : [row(nil)]) + listed.map(row)
+    if !more {
+      entries.append(
+        .init(title: String(localized: "更多…")) { [weak self] in
+          self?.showLanguages(
+            Lang.allCases.filter { !listed.contains($0) }, anchor: anchor, more: true)
+        })
+    }
+    present(HUDMenu(entries, label: Self.translateOptionsLabel), anchor: anchor)
+  }
+
+  private func chooseTranslateTarget(_ lang: Lang?) {
+    Log.screenshot.info("截图翻译：译成 \(lang?.rawValue ?? "auto")")
+    session.translateTarget = lang
+    translateAgain()
+  }
+
+  private func chooseTranslateService(_ service: TranslateService?) {
+    Log.screenshot.info("截图翻译：换服务 \(service.map { "\($0.kind)" } ?? "auto")")
+    if let service {
+      styleDefaults.set(service.id, forKey: Prefs.translateOverlayService)
+    } else {
+      styleDefaults.removeObject(forKey: Prefs.translateOverlayService)
+    }
+    translateAgain()
+  }
+
+  /// 换了语言、服务：正在翻的停掉，马上按新的翻（字不重认）
+  private func translateAgain() {
+    cancelTranslation()
+    translateInPlace()
   }
 
   private func chooseTranslate(overlays: Bool) {
@@ -668,6 +770,8 @@ extension SelectionView {
       refreshCursor()
     } else if pickingText {
       escapePickingText()
+    } else if shownBlock != nil {
+      showBlock(nil)
     } else if let translationCard, !translationCard.leftovers.isEmpty {
       // 列着放不下的段的卡片先收；只有一条窄栏时不拦 Esc，照常往下走（退出截图）
       closeTranslationCard()

@@ -4524,6 +4524,30 @@ struct SnapshotProbeTests {
           ]
         }
       ),
+      // 有道词典没有这个词（灰字、没有「重试」）、系统翻译没下载语言（按钮直接去系统设置，2026-12-30）
+      (
+        "translate-free-states",
+        { c in
+          c.sourceText = "frobnicate"
+          c.detected = .en
+          c.target = .zhHans
+          c.translatedSource = c.sourceText
+          c.cards = [
+            .init(
+              service: .builtin(.youdaoDict),
+              state: .failed(
+                TranslateError(message: String(localized: "有道词典里没有这个词"), kind: .notFound))),
+            .init(
+              service: .builtin(.apple),
+              state: .failed(
+                .config(
+                  String(
+                    localized:
+                      "系统翻译还没下载\(Lang.en.title)和\(Lang.zhHans.title)：到 系统设置 › 通用 › 语言与地区 › 翻译语言 里下载"
+                  )))),
+          ]
+        }
+      ),
       // 结果里的块级 Markdown（2026-10-29）：标题粗体、列表 •、引用次要色、分隔线、代码块等宽
       (
         "translate-markdown",

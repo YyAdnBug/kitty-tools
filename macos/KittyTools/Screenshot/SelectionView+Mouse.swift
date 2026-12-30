@@ -40,7 +40,6 @@ extension SelectionView {
     let point = point(event)
     modifiers = event.modifierFlags
     isSpaceDown = false  // 按下前就按着的空格不算平移（见 isSpaceDown）
-    interruptedTranslation = nil
     guard adjusts else {
       window?.makeKey()  // 按键跟着最后操作的那块屏幕走
       session.activate(self)
@@ -181,6 +180,10 @@ extension SelectionView {
         return
       }
       if selection.contains(point) {
+        // 点翻好的一段：卡片上单独看它的原文和译文（又点它就回到平常的卡片）；按住拖照旧是挪选区
+        if twice == nil, let index = block(at: point) {
+          twice = { [unowned self] in showBlock(index == shownBlock ? nil : index) }
+        }
         NSCursor.closedHand.set()
         return begin(.move(start: point, original: selection))
       }
@@ -414,13 +417,14 @@ extension SelectionView {
         // 太小算误触：调整时恢复原来的选区（想拖边差了几点不该把选区弄丢），否则回到待选
         if let restore {
           select(restore)
-          // 误拖打断了正在翻的那次、又退回翻的那个选区（第七轮体检 E6 评审）：⌥S 时接着翻
-          if autoTranslates, restore == interruptedTranslation { translateInPlace() }
+          // 误拖打断了翻译、又退回翻的那个选区（第七轮体检 E6 评审）：接着翻
+          if retranslation != nil { translateInPlace(looksUp: false) }
         } else {
           self.selection = nil
         }
         return
       }
+      stopRetranslation()  // 框了一个新的选区：是另一张图了
       if mode == .quick {
         output(.copy)
       } else {
@@ -526,6 +530,7 @@ extension SelectionView {
     if let tool, selection.contains(point) {
       return (tool == .text ? NSCursor.iBeam : NSCursor.crosshair).set()
     }
+    if block(at: point) != nil { return NSCursor.pointingHand.set() }
     (selection.contains(point) ? NSCursor.openHand : NSCursor.crosshair).set()
   }
 

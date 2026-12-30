@@ -799,6 +799,8 @@ struct ScreenshotSnapshotTests {
       ("record-hud-mic-lost", .recording(12), false, false),
       ("record-hud-paused", .recording(12), false, false),
       ("record-hud-gif", .recording(12), false, false),
+      // 最后 10 秒：计时变橙、带上上限（2026-12-30）
+      ("record-hud-gif-closing", .recording(52), false, false),
     ] {
       let full = name.hasSuffix("full")
       let root = NSView(frame: bounds)
@@ -815,7 +817,7 @@ struct ScreenshotSnapshotTests {
       let sound = ["record-hud-sound", "record-hud-system", "record-hud-mic-lost"].contains(name)
       let hud = RecordingHUD(
         state: state, stopKey: "⌥R", systemAudio: sound,
-        microphone: sound && name != "record-hud-system", gif: name == "record-hud-gif")
+        microphone: sound && name != "record-hud-system", gif: name.hasPrefix("record-hud-gif"))
       if armed { try #require(hud.button(for: .discard)).performClick(nil) }
       if name == "record-hud-mic-lost" { hud.microphoneLost(animated: false) }
       if name == "record-hud-paused" { hud.setPaused(true) }
@@ -831,7 +833,9 @@ struct ScreenshotSnapshotTests {
         crop: (name == "record-hud-paused" ? hud.frame.union(corner) : hud.frame)
           .insetBy(dx: -24, dy: -24))
       // 26 起 HUD 的玻璃屏外画成一块白：录制态、暂停态（issue #48 加了 ⏸）另拍一张只有内容的
-      if ["record-hud", "record-hud-paused", "record-hud-sound", "record-hud-gif"].contains(name) {
+      if ["record-hud", "record-hud-paused", "record-hud-sound"].contains(name)
+        || name.hasPrefix("record-hud-gif")
+      {
         try shootContent(hud, name)
       }
     }
@@ -1567,6 +1571,54 @@ struct ScreenshotSnapshotTests {
       height: crop.height * scale
     ).integral
     try write(try #require(image.cropping(to: pixels)), to: "\(stem)-crop.png")
+  }
+
+  /// 盖回原图翻完以后（2026-12-30）：窄栏带着服务名、点开的一段（图上描边 + 原文和译文都全的卡片）、卡片上的「语言和服务」、
+  /// 语言那一级、「翻译」▾ 里多出来的两项。只出 shot-overlay- 开头的几张：
+  ///   -only-testing:'KittyToolsTests/ScreenshotSnapshotTests/renderTranslationOptions()'
+  @Test(.enabled(if: directory != nil)) func renderTranslationOptions() async throws {
+    let desktop = try Self.desktop()
+    let make = { () -> Harness in
+      let h = Harness(windows: Self.windows, image: desktop)
+      h.view.translateHandler = { _, _ in .init(message: "") }
+      h.session.translateTarget = nil
+      h.session.translateServices = {
+        [
+          .init(id: "zhipu", kind: .zhipu, name: TranslateService.Kind.zhipu.defaultName),
+          .init(id: "bilibili", kind: .bilibili, name: TranslateService.Kind.bilibili.defaultName),
+          .init(id: "deepl", kind: .deepl, name: TranslateService.Kind.deepl.defaultName),
+        ]
+      }
+      let selection = CGRect(x: 300, y: 300, width: 400, height: 200)
+      h.view.select(selection)
+      h.view.showTranslationCard(
+        [], translation: "Translated text", toggles: true,
+        service: TranslateService(id: "zhipu", kind: .zhipu, name: "").kind.shortNameResource.key,
+        blocks: [
+          .init(
+            area: CGRect(x: selection.minX + 24, y: selection.minY + 110, width: 300, height: 44),
+            source:
+              "Pages that load slowly lose visitors, so the first screen has to appear within a second.",
+            translation: "加载慢的页面会流失访客，所以第一屏必须在一秒内出现。")
+        ])
+      return h
+    }
+    var h = make()
+    try shoot(h.window, "overlay-bar")
+    h.view.showBlock(0)
+    try shoot(h.window, "overlay-block")
+    try shootContent(try #require(h.card), "overlay-block")
+    h = make()
+    let card = try #require(h.card)
+    card.onOptions(card)
+    try shoot(h.window, "overlay-options")
+    try shootContent(try #require(h.menu), "overlay-options")
+    _ = h.menu?.effect.subviews.first?.accessibilityPerformPress()  // 按位置点：英文界面也走到语言那一级
+    try shoot(h.window, "overlay-languages")
+    try shootContent(try #require(h.menu), "overlay-languages")
+    try #require(h.toolbar).onClick(.translateMenu)
+    try shoot(h.window, "overlay-menu")
+    try shootContent(try #require(h.menu), "overlay-menu")
   }
 
   /// 识字 / 翻译旁的 ▾ 和在图上选字（2026-12-16）：两颗 ▾ 的工具栏、两个两项的菜单、选「在图上选字」后识字钮换图标，

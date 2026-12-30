@@ -158,7 +158,8 @@ extension AppDelegate {
     Island.announce("没取到选中的文字，可以直接输入或粘贴")
   }
 
-  /// 读别的 App 的选区之前：自家浮层是 key 的先收起（不然 AX 读到的、⌘C 发到的都是自己）；划词翻译、记下选中的字共用
+  /// 读别的 App 的选区之前：自家浮层是 key 的先收起（不然 AX 读到的、⌘C 发到的、⌘V 粘进去的都是自己）；划词翻译、
+  /// 划词翻译并替换、记下选中的字共用。翻译浮窗只 orderOut：hide 的 onHide 会把 key 还给别的浮层
   func yieldKeyForSelection() {
     if builtClipboardPanel?.isKeyWindow == true { builtClipboardPanel?.hide() }
     if builtLauncherPanel?.isKeyWindow == true { builtLauncherPanel?.hide() }
@@ -205,7 +206,40 @@ extension AppDelegate {
     }
     builtTranslatePanel?.hide()
     Paster.write(string: text, record: true)
-    _ = Paster.pasteToFrontmost()
+    Task {
+      if let problem = await pasteBack(text, over: source.text, pid: pid) {
+        island.show("已复制译文", detail: problem, tone: .warning)
+      }
+    }
+  }
+
+  /// 把剪贴板里的译文粘到那个 App 里选中的字上（划词翻译并替换、浮窗「替换原文」共用，2026-12-30）。粘之前核对选中的还是
+  /// 原来那段（等译文的几秒里点到了别处，会粘进别的输入框、或者插在光标那里），粘完看原来那段还选不选着（只读的网页、文档
+  /// 粘不进去，原来照样说「已替换」）。交回没替换的原因，nil = 替换了；辅助功能读不到的 App 照旧直接粘、当作成了
+  private func pasteBack(_ text: String, over source: String, pid: pid_t) async
+    -> LocalizedStringResource?
+  {
+    // 键盘在哪就问哪（同取词）：字可能是在别的 App 不激活的面板里选的，问前台 App 会当成选中的变了。键盘在自家窗口里时不能问
+    var isStillThere: Bool {
+      NSWorkspace.shared.frontmostApplication?.processIdentifier == pid && NSApp.keyWindow == nil
+    }
+    guard isStillThere else { return "前台已不是取词的 App，没有替换" }
+    let before = await SelectionReader.accessibilitySelection()
+    guard isStillThere else { return "前台已不是取词的 App，没有替换" }
+    guard SelectionReader.stillSelects(source, before) else {
+      Log.translate.info("替换原文：选中的变了，只复制")
+      return "选中的文字已经变了，没有替换"
+    }
+    guard Paster.pasteToFrontmost() else { return "没有替换" }
+    guard before != .unknown, text != source else { return nil }
+    // 粘完那段还原样选着 = 没粘进去。读到变了就是成了，最多看 0.8 秒；用户换去别处就不看了
+    for _ in 0..<8 {
+      try? await Task.sleep(for: .milliseconds(100))
+      guard isStillThere else { return nil }
+      if await SelectionReader.accessibilitySelection() != before { return nil }
+    }
+    Log.translate.warning("替换原文：粘完原文还选着，没替换成")
+    return "这里粘不进去，原文没有变"
   }
 
   /// 划词翻译并替换（静默，对标 Bob 1.18）：取词 → 第一个服务翻译（等完整结果）→ 粘回替换选区；
@@ -235,19 +269,12 @@ extension AppDelegate {
     }
     let sourceApp = NSWorkspace.shared.frontmostApplication?.processIdentifier
     isReadingSelection = true
-    // 和划词翻译一样：自家浮层是 key 时先收起，否则读到的、粘贴进去的都是自己。翻译浮窗只 orderOut
-    // （hide 的 onHide 会把 key 还给别的浮层）：没固定就顺手作废它的请求，固定着的替换完再露出来
+    // 自家浮层先收起。翻译浮窗没固定就顺手作废它的请求，固定着的替换完再露出来
     let pinned = UserDefaults.standard.bool(forKey: Prefs.floatingPinned)
-    let restoresPanel = translatePanel.isKeyWindow && pinned
-    if builtClipboardPanel?.isKeyWindow == true { builtClipboardPanel?.hide() }
-    if builtLauncherPanel?.isKeyWindow == true { builtLauncherPanel?.hide() }
-    if noteCapture?.panel.isKeyWindow == true { noteCapture?.panel.hide() }
-    statusPicker.panel?.hide()
-    if translatePanel.isKeyWindow {
-      translatePanel.orderOut(nil)
-      if !pinned, !coordinator.incremental { coordinator.cancel() }
-    }
-    HoverKeyPanel.releaseAll()  // 同划词翻译：合成的 ⌘C、之后粘贴的 ⌘V 别落到卡片上
+    let panelWasKey = translatePanel.isKeyWindow
+    let restoresPanel = panelWasKey && pinned
+    yieldKeyForSelection()
+    if panelWasKey, !pinned, !coordinator.incremental { coordinator.cancel() }
     let id = UUID()
     replaceID = id
     // 强持有 self（App 的代理，活到进程退出）：岛上「取消」「重试」也直接拿着它，岛收起时就放掉
@@ -288,13 +315,15 @@ extension AppDelegate {
           return island.show("已替换为译文", detail: "\(Island.excerpt(result))")
         }
         Paster.write(string: result, record: true)
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == sourceApp,
-          NSApp.keyWindow == nil
-        else {
+        // 往下是粘贴和核对：再按一次快捷键就是新的一次，不算取消
+        if replaceID == id { replaceTask = nil }
+        guard let sourceApp else {
           return island.show(
             "已复制译文", detail: "前台已不是取词的 App，没有替换", tone: .info, symbol: "doc.on.doc")
         }
-        _ = Paster.pasteToFrontmost()
+        if let problem = await pasteBack(result, over: text, pid: sourceApp) {
+          return island.show("已复制译文", detail: problem, tone: .warning, symbol: "doc.on.doc")
+        }
         island.show("已替换为译文", detail: "\(Island.excerpt(result))")
       } catch {
         guard !Task.isCancelled else { return }

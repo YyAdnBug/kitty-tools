@@ -116,6 +116,14 @@ struct ClipboardPanelTests {
     #expect(model.selectedItem?.text == "5")
     model.undoDelete()
     #expect(model.selectedItem?.text == "4")
+    // 回来的被筛选挡住：底栏说一声（2026-12-30；原来看着像没撤），看得见的不说
+    #expect(model.toast == nil)
+    model.delete([try item(model, "5").id])
+    model.scope = .favorites
+    model.undoDelete()
+    #expect(model.toast?.text == "已恢复 1 条，现在的筛选里看不到")
+    #expect(store.items.contains { $0.text == "5" })
+    model.scope = .all
     // 选中的不在删掉的里面：不动
     model.select(try item(model, "1"))
     model.delete([try item(model, "2").id])

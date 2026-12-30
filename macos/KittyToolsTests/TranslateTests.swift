@@ -462,6 +462,55 @@ struct AIServiceTests {
     #expect(AppDelegate.splitBatch(result, count: texts.count) != nil, "\(result)")
   }
 
+  /// 截图盖回时网址、邮箱、@账号照原样（2026-12-30）：打印译文，看真的服务会不会改它们、改了拆开翻的结果（微软，不用密钥）
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["KITTY_LIVE_TRANSLATE"] != nil))
+  func liveKeepsAddresses() async throws {
+    let texts = [
+      "Follow @apple_orchard for updates", "Email happy.kitty@example.com to get help",
+      "Read the guide at https://example.com/getting-started/Quick_Start",
+      "Install @types/node before you start",
+      "Thanks to @blue_sky and @Happy_Kitty for the photos",
+    ]
+    let requests = texts.map { TranslateRequest(text: $0, from: .en, to: .zhHans) }
+    for try await raw in TranslateService.builtin(.microsoft).translate(
+      TranslateRequest(text: texts.joined(separator: "\n"), from: .en, to: .zhHans))
+    { print("kept-raw →\n\(raw)\n") }
+    let output = try await AppDelegate.translateBatch(requests, services: [.builtin(.microsoft)])
+    print("kept-live →\n\(output.texts.joined(separator: "\n"))\n")
+    for (text, result) in zip(texts, output.texts) {
+      for piece in KeptText.pieces(of: text) where piece.isKept {
+        #expect(result.contains(piece.text), "\(result)")
+      }
+      #expect(result.contains { $0 >= "\u{4E00}" && $0 <= "\u{9FFF}" }, "\(result)")
+    }
+  }
+
+  /// 截图盖回的边翻边贴（2026-12-30）：流式的服务一批没翻完就先交出前几行，打印每次交了几行、多久（哔哩哔哩，不用密钥）
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["KITTY_LIVE_TRANSLATE"] != nil))
+  func liveLinesArriveEarly() async throws {
+    let texts = [
+      "Your storage is almost full.", "Delete old files to free up space on this device.",
+      "Visit https://example.com/billing to change your plan.",
+      "Only administrators can change the billing settings for this workspace.",
+      "This action cannot be undone after thirty days.",
+    ]
+    let started = ContinuousClock.now
+    var arrived: [[Int: String]] = []
+    let output = try await AppDelegate.translateBatch(
+      texts.map { TranslateRequest(text: $0, from: .en, to: .zhHans) },
+      services: [.builtin(.bilibili)]
+    ) {
+      arrived.append($0)
+      print("early-live 第 \(arrived.count) 次 \($0.count) 行 \(ContinuousClock.now - started)")
+    }
+    print("early-live →\n\(output.texts.joined(separator: "\n"))\n")
+    #expect(arrived.count > 2)
+    for lines in arrived.dropLast() {
+      #expect(lines.count < texts.count)
+      for (index, text) in lines { #expect(output.texts[index] == text) }
+    }
+  }
+
   /// 单词模式（D4）：按词典格式回答——有音标行、词性行、例句行，打印出来人工看格式
   @Test(.enabled(if: ProcessInfo.processInfo.environment["KITTY_LIVE_TRANSLATE"] != nil))
   func liveZhipuWordMode() async throws {
@@ -2300,6 +2349,58 @@ struct SelectionReaderTests {
     #expect(SelectionReader.outcome(role: "AXWebArea", selected: "a\nb c") == .text("a\nb c"))
   }
 
+  /// ⌘C 拷来的不是选中的字（2026-12-30）：访达里的文件；VS Code 一家没选中时拷的整行（直接一段 JSON，或者包在 Chromium 的
+  /// 自定义数据里、UTF-16）。真选中的、字里碰巧写着那一句的照常
+  @Test func copiedFilesAndWholeLinesAreNotSelections() {
+    func check(_ types: [String], _ data: Data? = nil) -> Bool {
+      SelectionReader.isNotSelection(
+        types: types.map { NSPasteboard.PasteboardType($0) }, data: { _ in data })
+    }
+    let text = "public.utf8-plain-text"
+    let line = #"{"version":1,"isFromEmptySelection":true,"multicursorText":null}"#
+    let picked = #"{"version":1,"isFromEmptySelection":false,"multicursorText":null}"#
+    let quoting =
+      #"{"isFromEmptySelection":false,"multicursorText":["\"isFromEmptySelection\":true"]}"#
+    #expect(check([text, "public.file-url"]))
+    #expect(check([text, "vscode-editor-data"], Data(line.utf8)))
+    let packed = Data([1, 2, 3, 4]) + line.data(using: .utf16LittleEndian)!
+    #expect(check([text, "org.chromium.web-custom-data"], packed))
+    #expect(!check([text, "vscode-editor-data"], Data(picked.utf8)))
+    #expect(!check([text, "vscode-editor-data"], Data(quoting.utf8)))
+    #expect(!check([text], Data(line.utf8)))
+    #expect(!check([text, "vscode-editor-data"]))
+  }
+
+  /// 译文粘回去之前核对选中的还是不是原来那段（2026-12-30）：换了、没选中了就不粘；读不到、网页里的照旧粘
+  @Test func pasteBackNeedsTheSameSelection() {
+    #expect(SelectionReader.stillSelects("hello world", .text("hello\u{A0}world\n")))
+    #expect(!SelectionReader.stillSelects("hello world", .text("hello")))
+    #expect(!SelectionReader.stillSelects("hello world", .empty))
+    #expect(SelectionReader.stillSelects("hello world", .unknown))
+    #expect(SelectionReader.stillSelects("a\n\nb", .web("a.b")))
+  }
+
+  /// 系统翻译说「没下载」要连着说 6 次才信（2026-12-30：服务刚起来时会误报）；出错、取消照常往外抛
+  @Test func appleTranslationAsksAgainBeforeGivingUp() async throws {
+    var asked = 0
+    let answer: Int? = try await AppleTranslation.settled(interval: .milliseconds(1)) {
+      asked += 1
+      return asked == 3 ? 7 : nil
+    }
+    #expect(answer == 7 && asked == 3)
+    asked = 0
+    let none: Int? = try await AppleTranslation.settled(interval: .milliseconds(1)) {
+      asked += 1
+      return nil
+    }
+    #expect(none == nil && asked == 6)
+    await #expect(throws: CancellationError.self) {
+      let _: Int? = try await AppleTranslation.settled(interval: .milliseconds(1)) {
+        throw CancellationError()
+      }
+    }
+  }
+
   /// 键盘在本 App 自己的窗口里：直接读第一响应者，不走 AX（2026-12-28：同一个进程的 AX 在主线程外当场执行，碰了视图）
   @MainActor @Test func ownWindowReadsResponder() {
     let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
@@ -2436,7 +2537,7 @@ struct TranslateLatencyNoteTests {
 
 // MARK: 假的模型网关
 
-/// 拦下发往 `*.kitty-gateway.test` 的请求（URLSession.shared 认登记过的 URLProtocol），记下请求体，按排好的回复
+/// 拦下发往 `*.kitty-gateway.test`的请求（URLSession.shared 认登记过的 URLProtocol），记下请求体，按排好的回复
 /// （状态码 + 正文）一个个回；没排回复的主机连不上
 nonisolated final class FakeGateway: URLProtocol {
   private static let hosts = Mutex<[String: (replies: [(Int, String)], bodies: [Data])]>([:])

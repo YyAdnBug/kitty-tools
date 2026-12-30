@@ -527,6 +527,27 @@ struct ScreenshotTests {
         == CGRect(x: 300, y: 0, width: 200, height: 100))
   }
 
+  /// 放大镜让开正在拖的选区（2026-12-30）：平时右下、靠屏幕边翻面；会压住选区时换到第一个压不到的角
+  @Test func magnifierKeepsOffTheSelection() {
+    let bounds = CGRect(x: 0, y: 0, width: 1000, height: 800)
+    let size = CGSize(width: 120, height: 160)
+    func side(_ x: CGFloat, _ y: CGFloat, _ selection: CGRect? = nil) -> [Bool] {
+      let side = SelectionView.magnifierSide(
+        mouse: CGPoint(x: x, y: y), size: size, bounds: bounds, avoiding: selection)
+      return [side.left, side.above]
+    }
+    #expect(side(500, 400) == [false, false])
+    #expect(side(950, 50) == [true, true])
+    let box = CGRect(x: 300, y: 300, width: 400, height: 200)
+    #expect(side(700, 300, box) == [false, false])  // 往右下拖：本来就在外面
+    #expect(side(300, 500, box) == [true, false])  // 往左上拖：翻到左边
+    #expect(side(500, 500, box) == [false, true])  // 拖上边：翻到上面
+    #expect(side(300, 400, box) == [true, false])  // 拖左边
+    // 左边放不下（选区贴着屏幕左边）：上面放得下就去上面；四个角都不行（快占满屏）照旧只看屏幕边
+    #expect(side(0, 500, CGRect(x: 0, y: 300, width: 400, height: 200)) == [false, true])
+    #expect(side(0, 800, bounds) == [false, false])
+  }
+
   @Test func lastRegionPlacement() {
     let screens = [
       CGRect(x: 0, y: 0, width: 1512, height: 982),
@@ -1084,6 +1105,145 @@ struct ScreenshotTests {
     #expect(AppDelegate.usesLiveText(joined: true, visionPrepared: false))
     #expect(AppDelegate.usesLiveText(joined: false, visionPrepared: false))
     #expect(!AppDelegate.usesLiveText(joined: false, visionPrepared: true))
+  }
+
+  /// 识字认出代码：一行一行、缩进和空行补回来。框照真的识字结果写（Menlo 26 pt，像素，左边界和行高都会歪一点；Vision 认不出
+  /// 单独一个「}」，最后一行把 { 认成了 f）
+  @Test func codeKeepsLinesAndIndentation() {
+    func line(_ x: CGFloat, _ width: CGFloat, _ y: CGFloat, _ height: CGFloat, _ text: String)
+      -> OCR.Line
+    {
+      OCR.Line(
+        text: text,
+        box: CGRect(
+          x: x / 690, y: 1 - (y + height) / 568, width: width / 690, height: height / 568))
+    }
+    let swift = [
+      line(38, 276, 46, 26, "import Foundation"), line(40, 256, 122, 24, "struct Counter {"),
+      line(72, 210, 162, 22, "var value = 0"),
+      line(70, 580, 236, 30, "mutating func add(_ n: Int) > Int f"),
+      line(104, 291, 271, 31, "guard n > 0 else {"), line(134, 196, 314, 22, "return value"),
+      line(104, 162, 390, 22, "value += n"), line(104, 194, 426, 24, "return value"),
+    ]
+    #expect(
+      OCR.codeText(swift) == """
+        import Foundation
+
+        struct Counter {
+          var value = 0
+
+          mutating func add(_ n: Int) > Int f
+            guard n > 0 else {
+              return value
+
+            value += n
+            return value
+        """)
+    // 4 个空格一级，字之间多认出空格（load (path）时照样对得上
+    let python = [
+      line(38, 375, 44, 30, "def load (path, retries=3):"),
+      line(98, 345, 78, 26, "for i in range (retries):"), line(153, 59, 115, 23, "try:"),
+      line(211, 304, 144, 30, "with open (path) as f:"),
+      line(272, 272, 180, 24, "return json. load (f)"),
+      line(154, 290, 212, 27, "except OSError as e:"),
+      line(214, 286, 246, 32, "print (\"retry\", i, e)"), line(98, 160, 282, 22, "return None"),
+    ]
+    #expect(
+      OCR.codeText(python) == """
+        def load (path, retries=3):
+            for i in range (retries):
+                try:
+                    with open (path) as f:
+                        return json. load (f)
+                except OSError as e:
+                    print ("retry", i, e)
+            return None
+        """)
+    // 左右两块：只保住换行
+    let split = swift.prefix(3) + [line(420, 100, 162, 22, "// 计数")]
+    #expect(OCR.codeText(Array(split))?.contains("  ") == false)
+  }
+
+  /// 截图翻译哪几行算代码（2026-12-30）：注释不算（人话，要翻）；只有行尾分号的长句子不算
+  @Test func codeLinesForTranslation() {
+    for code in [
+      "let total = items.count", "return value;", "$ git status", "user@mac ~ % ls -la",
+      "<li>One</li>",
+      "}", "foo.bar(baz);",
+    ] { #expect(OCR.isCodeLine(code), "\(code)") }
+    for prose in [
+      "// reset the counter before the next run", "# install the dependencies",
+      "<!-- shown only on phones -->", "* returns the number of items",
+      "The seller shall deliver the goods within thirty days;", "甲方应于三十日内付款；",
+      "% of users who came back", "Open Settings and choose General", "",
+    ] { #expect(!OCR.isCodeLine(prose), "\(prose)") }
+  }
+
+  /// 字小才放大再认（纯函数）：1 倍屏上 11 像素的西文要，14 像素的不要；汉字 11 像素不要、8 像素要；图太大不要
+  @Test func smallTextIsReadEnlarged() {
+    let size = CGSize(width: 800, height: 400)
+    func line(_ text: String, em: CGFloat) -> OCR.Line {
+      // 宽按估字宽的那套反推：x 是 0.53，汉字是 1
+      let units = text.unicodeScalars.reduce(CGFloat(0)) { $0 + ($1.value >= 0x2E80 ? 1 : 0.53) }
+      return .init(
+        text: text, box: CGRect(x: 0, y: 0, width: units * em / size.width, height: 0.04))
+    }
+    let latin = String(repeating: "x", count: 30)
+    let han = String(repeating: "字", count: 20)
+    func enlarges(_ lines: [OCR.Line], _ size: CGSize = size) -> Bool {
+      OCR.readsBetterEnlarged(lines, imageSize: size)
+    }
+    #expect(enlarges([line(latin, em: 11)]))
+    #expect(!enlarges([line(latin, em: 14)]))
+    #expect(!enlarges([line(han, em: 11)]))
+    #expect(enlarges([line(han, em: 8)]))
+    #expect(enlarges([line(latin, em: 11), line(latin, em: 11), line(latin, em: 20)]))
+    #expect(!enlarges([line(latin, em: 11), line(latin, em: 20)]))
+    #expect(enlarges([]))
+    #expect(!enlarges([], CGSize(width: 2880, height: 1800)))
+  }
+
+  /// 真的认一遍 11 像素的英文小字：原样认会错三成，放大再认一个字不差
+  @Test func readsElevenPixelText() async throws {
+    let text = [
+      "Sign in to continue editing your shared documents",
+      "Your changes will be saved automatically",
+      "Choose a plan that works best for your whole team",
+      "This action cannot be undone afterwards",
+    ]
+    let image = try Self.render(text, pitch: 22, size: 11, width: 420)
+    let read = try #require(await OCR.recognizeLines(in: image)?.map(\.text))
+    #expect(read == text)
+  }
+
+  @Test func recognizesCodeButNotProse() {
+    #expect(OCR.looksLikeCode(["$ git status", "On branch main", "nothing to commit"]))
+    #expect(
+      OCR.looksLikeCode(["\"name\": \"kitty\",", "\"version\": \"1.2.3\",", "\"scripts\": 1"]))
+    #expect(OCR.looksLikeCode(["<ul>", "<li>One</li>", "</ul>"]))
+    #expect(OCR.looksLikeCode(["PORT=8080", "LOG_LEVEL=debug", "HOST=localhost"]))
+    for prose in [
+      ["The quick brown fox jumps", "over the lazy dog. It then", "returns home (again)."],
+      ["会议时间：周三下午 3 点", "地点：三楼会议室", "议题：下一版的安排"],
+      ["If you want to continue:", "1. Open Settings", "2. Choose General", "3. Turn it on"],
+      ["$100 off today", "Free shipping on all orders", "Ends Sunday"],
+      ["Name", "Date Modified", "Size", "Kind"], [],
+    ] { #expect(!OCR.looksLikeCode(prose), "\(prose)") }
+    #expect(OCR.codeText([]) == nil)
+  }
+
+  /// 实况文本认出来像代码、Vision 又准备好了：交给 Vision（要行框）；没准备好照用实况文本的
+  @Test func codeGoesToVision() async {
+    for prepared in [true, false] {
+      let result = await AppDelegate.fastTextForCopy(
+        codes: [], liveText: true, visionPrepared: prepared
+      ) { "$ git status\nOn branch main" }
+      if prepared {
+        #expect(result == nil)
+      } else {
+        #expect(result == .text("$ git status\nOn branch main"))
+      }
+    }
   }
 
   /// 识字慢时岛上说明「系统清掉了模型」只在磁盘快满时出（2026-11-26）；读不到可用空间不出
@@ -2001,10 +2161,12 @@ struct ScreenshotTests {
   }
 
   /// 白底黑字，一行一段，2x 像素
-  static func render(_ lines: [String]) throws -> CGImage {
+  static func render(
+    _ lines: [String], pitch: Int = 120, size: CGFloat = 56, width: Int = 1200
+  ) throws -> CGImage {
     let bitmap = try #require(
       NSBitmapImageRep(
-        bitmapDataPlanes: nil, pixelsWide: 1200, pixelsHigh: 120 * max(lines.count, 1),
+        bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: pitch * max(lines.count, 1),
         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
     NSGraphicsContext.saveGraphicsState()
@@ -2014,8 +2176,8 @@ struct ScreenshotTests {
     for (index, line) in lines.enumerated() {
       NSAttributedString(
         string: line,
-        attributes: [.font: NSFont.systemFont(ofSize: 56), .foregroundColor: NSColor.black]
-      ).draw(at: NSPoint(x: 30, y: bitmap.pixelsHigh - 100 - index * 120))
+        attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor.black]
+      ).draw(at: NSPoint(x: 30, y: bitmap.pixelsHigh - pitch + pitch / 6 - index * pitch))
     }
     NSGraphicsContext.restoreGraphicsState()
     return try #require(bitmap.cgImage)

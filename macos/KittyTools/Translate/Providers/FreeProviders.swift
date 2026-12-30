@@ -11,13 +11,31 @@
 //   原文包在 <原文> 标签里（Zhipu.messages——实测官方 README 那种「请将以下文本翻译为…」一句话的写法，原文是问句、指令时
 //   它会去回答），单词模式、讲解、附加要求也走同一份；关思考按官方脚本传 chat_template_kwargs.enable_thinking = false。
 
-import Foundation
+import AppKit
 import Translation
 
 nonisolated enum AppleTranslation {
   /// 这台 Mac 能不能用（macOS 26 起）
   static var isAvailable: Bool {
     if #available(macOS 26, *) { true } else { false }
+  }
+
+  /// 系统的翻译服务刚起来的约 0.3 秒里，下载好的语言也报「没下载」（同类 App 在 26.3 上实测，2026-12-30）：答「没下载」（nil）的
+  /// 隔 0.3 秒再问，连着 6 次都这么说才信。真没下载时那句提示晚 1.5 秒出来
+  static func settled<Answer>(
+    interval: Duration = .milliseconds(300), _ ask: () async throws -> Answer?
+  ) async throws -> Answer? {
+    for _ in 0..<5 {
+      if let answer = try await ask() { return answer }
+      try await Task.sleep(for: interval)
+    }
+    return try await ask()
+  }
+
+  /// 系统设置的「语言与地区」：「翻译语言」没有直达的锚点，按钮在那一页的页底
+  @MainActor static func openLanguageSettings() {
+    NSWorkspace.shared.open(
+      URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")!)
   }
 
   static func stream(_ request: TranslateRequest, service: TranslateService)
@@ -32,27 +50,55 @@ nonisolated enum AppleTranslation {
       }
       let source = Locale.Language(identifier: from.rawValue)
       let target = Locale.Language(identifier: request.to.rawValue)
-      switch await LanguageAvailability().status(from: source, to: target) {
-      case .installed: break
-      case .supported:
+      let translated: String? = try await settled {
+        switch await LanguageAvailability().status(from: source, to: target) {
+        case .installed: break
+        case .supported: return nil
+        case .unsupported:
+          throw TranslateError(
+            message: String(localized: "系统翻译不支持\(from.title)译\(request.to.title)"))
+        @unknown default: break
+        }
+        let session = TranslationSession(installedSource: source, target: target)
+        do {
+          return try await session.translate(request.text).targetText
+        } catch is CancellationError {
+          throw CancellationError()
+        } catch  where TranslationError.notInstalled ~= error {
+          return nil
+        } catch {
+          throw TranslateError(message: String(localized: "系统翻译出错：\(error.localizedDescription)"))
+        }
+      }
+      guard let translated else {
         throw TranslateError.config(
           String(
             localized:
               "系统翻译还没下载\(from.title)和\(request.to.title)：到 系统设置 › 通用 › 语言与地区 › 翻译语言 里下载"
           ))
-      case .unsupported:
-        throw TranslateError(message: String(localized: "系统翻译不支持\(from.title)译\(request.to.title)"))
-      @unknown default: break
       }
-      let session = TranslationSession(installedSource: source, target: target)
-      do {
-        return try await session.translate(request.text).targetText
-      } catch is CancellationError {
-        throw CancellationError()
-      } catch {
-        throw TranslateError(message: String(localized: "系统翻译出错：\(error.localizedDescription)"))
-      }
+      return translated
     }
+  }
+}
+
+/// 设置里系统翻译那一行说没说「没下载翻译语言」（2026-12-30）：问系统是异步的，这里记着上一次的答案，设置打开、回到前台时再问
+@Observable final class AppleLanguages {
+  static let shared = AppleLanguages()
+  /// 第一、第二语言之间翻不了：至少有一种没下载
+  private(set) var isMissing = false
+
+  func refresh() async {
+    guard AppleTranslation.isAvailable else { return }
+    let pair = Lang.preferredPair
+    let source = Locale.Language(identifier: pair.second.rawValue)
+    let target = Locale.Language(identifier: pair.first.rawValue)
+    do {
+      isMissing =
+        try await AppleTranslation.settled {
+          await LanguageAvailability().status(from: source, to: target) == .supported ? nil : true
+        } == nil
+    } catch {}  // 任务取消了（设置关了、换了语言）：不知道就不改
   }
 }
 
@@ -77,7 +123,7 @@ nonisolated enum YoudaoDict {
       let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
       try HTTP.check(response, object ?? [:])
       guard let object, let entry = entry(object) else {
-        throw TranslateError(message: String(localized: "有道词典里没有这个词"))
+        throw TranslateError(message: String(localized: "有道词典里没有这个词"), kind: .notFound)
       }
       return entry
     }

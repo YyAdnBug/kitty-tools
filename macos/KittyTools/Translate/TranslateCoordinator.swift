@@ -851,9 +851,13 @@ import Observation
         } catch {
           guard current(), !(error is CancellationError) else { return }
           let failure = error as? TranslateError
-          Log.translate.warning(
-            "\(service.kind)：没成 \(failure.map { "\($0.kind) \($0.status.map { "\($0)" } ?? "-")\($0 == .truncated ? " 截断" : $0 == .stopped ? " 中途停下" : "")" } ?? Log.reason(error))"
-          )
+          if failure?.kind == .notFound {
+            Log.translate.info("\(service.kind)：没有这个词")
+          } else {
+            Log.translate.warning(
+              "\(service.kind)：没成 \(failure.map { "\($0.kind) \($0.status.map { "\($0)" } ?? "-")\($0 == .truncated ? " 截断" : $0 == .stopped ? " 中途停下" : "")" } ?? Log.reason(error))"
+            )
+          }
           // 截断、中途停下：半截照常显示、另写一行说明；不写历史、不自动复制（primaryResult 不认它）。后面接上来的照翻
           let state = Self.state(after: error, latest: latest)
           if case .truncated(_, let reason) = state {
