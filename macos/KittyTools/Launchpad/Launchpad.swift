@@ -61,6 +61,8 @@ final class Launchpad {
   private var mergePending = false
   /// 上一次导入 / 恢复默认之前的布局：设置页和岛上的「撤销」用它（只留一份；存在偏好里，重启后还在，F41）
   private var undoLayout: LaunchpadLayout?
+  /// 上一次导入 / 恢复默认换上去的排法（这次运行里的）：还是它就说明中间没动过，见 keepForUndo
+  private var placedLayout: LaunchpadLayout?
   /// 换屏 / 拔掉屏的通知：总控和 App 同寿命，不注销（deinit 是 nonisolated，碰不了它）
   private var screenObserver: NSObjectProtocol?
   /// 触控板捏合（SPEC §5.6，R7）：功能开着就注册回调；系统的捏合开着时认到也不打开（开始捏的那一刻读系统设置）
@@ -875,7 +877,7 @@ final class Launchpad {
           "已经和原来的启动台一样", detail: "没有要换的", tone: .info, symbol: "square.grid.3x3")
         return
       }
-      self.setUndoLayout(old)
+      self.keepForUndo(old, placing: merged)
       self.save(merged)
       self.replaceOpenLayout(merged)
       // 之前没存过布局就没东西可撤：岛上不带「撤销」（G25）
@@ -932,7 +934,7 @@ final class Launchpad {
       island?.show("已经是默认排列", detail: "没有要换的", tone: .info, symbol: "square.grid.3x3")
       return
     }
-    setUndoLayout(old)
+    keepForUndo(old, placing: layout)
     save(layout)
     replaceOpenLayout(layout)
     island?.show(
@@ -966,6 +968,14 @@ final class Launchpad {
   private func undoAction(after old: LaunchpadLayout?) -> [Island.Action] {
     guard old != nil else { return [] }
     return [.init("撤销") { [weak self] in self?.undoLastLayoutChange() }]
+  }
+
+  /// 导入、恢复默认换上新排法之前留撤销点。刚导入完又点恢复默认（或者反过来）、中间没动过：撤销点还是原来那份，
+  /// 不然自己排的就换不回来了（两样都不先问，2026-12-30）
+  private func keepForUndo(_ old: LaunchpadLayout?, placing new: LaunchpadLayout) {
+    let keeps = undoLayout != nil && LaunchpadUndo.isUntouched(old, since: placedLayout)
+    placedLayout = new
+    if !keeps { setUndoLayout(old) }
   }
 
   private func setUndoLayout(_ layout: LaunchpadLayout?, grid: LaunchpadGrid? = nil) {
@@ -1037,6 +1047,12 @@ nonisolated enum LaunchpadUndo {
     } else {
       defaults.removeObject(forKey: Prefs.launchpadUndoGrid)
     }
+  }
+
+  /// 现在的排法还是上一次导入 / 恢复默认换上去的那份（中间没动过）
+  static func isUntouched(_ current: LaunchpadLayout?, since placed: LaunchpadLayout?) -> Bool {
+    guard let current, let placed else { return false }
+    return current.isArranged(like: placed)
   }
 
   /// 撤销点是改行列数留的：改之前的行列数；别的撤销点、读不出来是 nil

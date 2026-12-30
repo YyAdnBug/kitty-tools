@@ -19,7 +19,7 @@ extension SelectionView {
       return flashHint([String(localized: "正在打码，稍等再出图")])
     }
     // 在图上选字（SelectionView+PickText）：识字是进出选字；选字时拷贝（⌘C、↩、✓）拷的是字
-    if case .recognize = action, picking, picksText { return togglePickingText() }
+    if case .recognize = action, picking, picksText || pickingText { return togglePickingText() }
     if case .copy = action, pickingText, pasteInto == nil { return copyPickedText() }
     if case .translate = action, inPlace, translatesInPlace { return translateInPlace() }
     endEditing()

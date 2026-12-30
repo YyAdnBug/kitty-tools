@@ -116,10 +116,13 @@ extension Island {
           return
         }
         let now = ContinuousClock.now
-        if let rebuiltAt, now - rebuiltAt < Self.rebuildGap { return }
-        self.rebuiltAt = now
+        if let echoesRebuiltAt, now - echoesRebuiltAt < Self.rebuildGap { return }
+        self.echoesRebuiltAt = now
         Log.island.warning("刘海岛的副本不在当前桌面上，换新的")
-        for echo in self.echoes { echo.window?.close() }
+        for echo in self.echoes {
+          echo.window?.close()
+          echo.window = nil  // 窗口和岛互相拿着，不断开就都放不掉
+        }
         self.echoes = []
         return self.syncEchoes()
       }

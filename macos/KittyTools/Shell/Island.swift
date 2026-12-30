@@ -374,6 +374,8 @@ import SwiftUI
   @ObservationIgnored var spaceCheck: Task<Void, Never>?
   /// 上一次因为掉出了所有桌面换窗口的时刻（rebuildWindow：隔一会儿才换第二次）
   @ObservationIgnored var rebuiltAt: ContinuousClock.Instant?
+  /// 上次重做副本的时刻：和上面分开记，两边一起掉出桌面时都救得回来
+  @ObservationIgnored var echoesRebuiltAt: ContinuousClock.Instant?
   /// 屏幕变了、稳下来以后再对一遍位置（settleAfterScreenChange，issue #84）
   @ObservationIgnored var screenSettle: Task<Void, Never>?
   /// 同一条提醒跨屏时内容不变，视图要跟着目标屏的几何重新排版。

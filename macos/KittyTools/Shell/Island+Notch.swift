@@ -72,6 +72,7 @@ extension Island {
     } else {
       verifyOnScreen(again: true)
     }
+    verifyEchoes()
     settleAfterScreenChange()
   }
 
@@ -407,8 +408,11 @@ extension Island {
       if repeated {
         if content != nil, cardActivity != nil { return true }
       } else {
+        // 「所有显示器」：卡片开在别的屏上时，点这块屏的刘海是点在卡片外面（下面收起），不在那边轮下一个
+        let here = window?.screen.map { NSMouseInRect(mouse, $0.frame, false) } ?? true
         switch Self.notchClick(
-          hasContent: content != nil, boardOpen: isBoardOpen, cardOpen: cardActivity != nil)
+          hasContent: content != nil, boardOpen: isBoardOpen,
+          cardOpen: cardActivity != nil && here)
         {
         case .open:
           presses += 1

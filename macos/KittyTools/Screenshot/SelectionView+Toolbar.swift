@@ -582,7 +582,7 @@ extension SelectionView {
       let caret = toolbar.button(for: .recognizeMenu)
     else { return }
     let other: HUDMenu.Entry =
-      picksText
+      picksText || pickingText
       ? .init(title: String(localized: "拷贝全部文字")) { [weak self] in
         self?.stopPickingText()
         self?.output(.recognize, picking: false)

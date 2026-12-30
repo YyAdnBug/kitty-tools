@@ -25,6 +25,8 @@ extension AppDelegate {
   ) async
     -> ScreenshotOverlay.Outcome
   {
+    // 增量翻译亮着：接在浮窗里那段后面，不盖回（同 ⌥S）
+    if coordinator.incremental { return .init(prefersPanel: true) }
     let started = ContinuousClock.now
     func elapsed() -> Int { Int((ContinuousClock.now - started) / .milliseconds(1)) }
     let recognized: ScreenshotOverlay.Recognized

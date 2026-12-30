@@ -854,6 +854,16 @@ struct LaunchpadReviewTests {
     #expect(LaunchpadUndo.grid(from: defaults) == nil)
   }
 
+  /// 连着点导入、恢复默认：中间没动过才留着原来的撤销点；动过一格、没换过、重启后都另留一份
+  @Test func backToBackResetsKeepTheFirstUndo() {
+    let placed = LaunchpadLayout(pages: [[.app(ref("a")), .app(ref("b"))]])
+    let moved = LaunchpadLayout(pages: [[.app(ref("b")), .app(ref("a"))]])
+    #expect(LaunchpadUndo.isUntouched(placed, since: placed))
+    #expect(!LaunchpadUndo.isUntouched(moved, since: placed))
+    #expect(!LaunchpadUndo.isUntouched(placed, since: nil))
+    #expect(!LaunchpadUndo.isUntouched(nil, since: placed))
+  }
+
   // MARK: 第四轮体检 E12 改行列数
 
   /// 改行列数不打乱分页：变大什么都不动（页本来就可以不满）；变小只把每页挤出来的顺到下一页开头（一路往后推），

@@ -117,7 +117,8 @@ import Synchronization
     guard let source, isWanted else {
       // 耳朵换成卡片、岛换屏的那一下，旧的条先没了、新的才来：等一秒再关
       try? await Task.sleep(for: .seconds(1))
-      guard !needsSync, !isWanted else {
+      // 只看现在该不该听：岛的副本跟着进度一秒叫好几次 sync，看 needsSync 的话一直关不掉、录音标记一直挂着
+      guard !isWanted else {
         needsSync = true
         return
       }

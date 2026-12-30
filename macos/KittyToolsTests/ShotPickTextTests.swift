@@ -89,7 +89,8 @@ struct ShotPickTextTests {
     session.views = [view]
     let visible = screen.visibleFrame
     overlay.setFrame(
-      CGRect(origin: CGPoint(x: visible.minX + 20, y: visible.minY + 20), size: size), display: true)
+      CGRect(origin: CGPoint(x: visible.minX + 20, y: visible.minY + 20), size: size), display: true
+    )
     overlay.orderFrontRegardless()
     overlay.makeKey()
     let selection = CGRect(x: 100, y: 200, width: 420, height: 180)
@@ -136,7 +137,11 @@ struct ShotPickTextTests {
     for y in stride(from: 4.0, to: layer.bounds.height - 4, by: 4) {
       for x in stride(from: 4.0, to: layer.bounds.width - 4, by: 4) {
         let point = CGPoint(x: layer.frame.minX + x, y: layer.frame.maxY - y)
-        if layer.hasText(at: CGPoint(x: x, y: y)) { texts.append(point) } else { blanks.append(point) }
+        if layer.hasText(at: CGPoint(x: x, y: y)) {
+          texts.append(point)
+        } else {
+          blanks.append(point)
+        }
       }
     }
     let first = try #require(texts.first, "选字层上没有字")
@@ -146,19 +151,25 @@ struct ShotPickTextTests {
     print("pick-text-live 认出：\(layer.text.debugDescription) 字的点 \(texts.count) 个")
 
     try await post([
-      mouse(.leftMouseDown, first), mouse(.leftMouseDragged, CGPoint(x: (first.x + last.x) / 2, y: first.y)),
+      mouse(.leftMouseDown, first),
+      mouse(.leftMouseDragged, CGPoint(x: (first.x + last.x) / 2, y: first.y)),
       mouse(.leftMouseDragged, last), mouse(.leftMouseUp, last),
     ])
     let dragged = layer.hasActiveTextSelection
-    print("pick-text-live 字上拖动：选中 \(dragged)「\(layer.selectedText)」 选区不动 \(view.selection == selection)")
+    print(
+      "pick-text-live 字上拖动：选中 \(dragged)「\(layer.selectedText)」 选区不动 \(view.selection == selection)"
+    )
     #expect(dragged)
     #expect(view.selection == selection)
 
     try await post([
-      mouse(.leftMouseDown, blank), mouse(.leftMouseDragged, CGPoint(x: blank.x - 30, y: blank.y + 20)),
+      mouse(.leftMouseDown, blank),
+      mouse(.leftMouseDragged, CGPoint(x: blank.x - 30, y: blank.y + 20)),
       mouse(.leftMouseUp, CGPoint(x: blank.x - 30, y: blank.y + 20)),
     ])
-    print("pick-text-live 空白处拖：选中的清掉 \(!layer.hasActiveTextSelection) 选区不动 \(view.selection == selection)")
+    print(
+      "pick-text-live 空白处拖：选中的清掉 \(!layer.hasActiveTextSelection) 选区不动 \(view.selection == selection)"
+    )
     #expect(!layer.hasActiveTextSelection)
     #expect(view.selection == selection)
 
@@ -172,13 +183,16 @@ struct ShotPickTextTests {
     try await post([mouse(.leftMouseDown, first, .control), mouse(.leftMouseUp, first, .control)])
     let controlMenu = menuLabel
     try await post([key(kVK_Escape, "\u{1b}")])
-    print("pick-text-live 字上右键：\(rightMenu ?? "没有菜单") ⌃ 点：\(controlMenu ?? "没有菜单") 选区不动 \(view.selection == selection)")
+    print(
+      "pick-text-live 字上右键：\(rightMenu ?? "没有菜单") ⌃ 点：\(controlMenu ?? "没有菜单") 选区不动 \(view.selection == selection)"
+    )
     #expect(rightMenu == "选字")
     #expect(controlMenu == "选字")
     #expect(view.selection == selection)
 
     let recognize = try #require(view.toolbar?.button(for: .output(.recognize)))
-    let button = recognize.convert(CGPoint(x: recognize.bounds.midX, y: recognize.bounds.midY), to: nil)
+    let button = recognize.convert(
+      CGPoint(x: recognize.bounds.midX, y: recognize.bounds.midY), to: nil)
     try await post([mouse(.rightMouseDown, button), mouse(.rightMouseUp, button)])
     let rebind = menuLabel
     try await post([key(kVK_Escape, "\u{1b}")])
@@ -189,7 +203,9 @@ struct ShotPickTextTests {
     try await post([key(kVK_ANSI_A, "a", .command), key(kVK_Escape, "\u{1b}")])
     let cleared = !layer.hasActiveTextSelection && view.pickingText
     try await post([key(kVK_Escape, "\u{1b}")])
-    print("pick-text-live Esc：先清选中 \(cleared) 再退出选字 \(!view.pickingText) 选区还在 \(view.selection == selection)")
+    print(
+      "pick-text-live Esc：先清选中 \(cleared) 再退出选字 \(!view.pickingText) 选区还在 \(view.selection == selection)"
+    )
     #expect(cleared)
     #expect(!view.pickingText && view.textLayer == nil)
     #expect(view.selection == selection)
@@ -296,7 +312,9 @@ struct ShotPickTextTests {
     all.pick("在图上选字")
     #expect(all.view.pickingText)
     #expect(!all.styles.bool(forKey: Prefs.screenshotPicksText))
-    all.view.stopPickingText()
+    // 选着字时再按 O 是退出来，不是整段拷走
+    all.key(kVK_ANSI_O, "o")
+    #expect(!all.view.pickingText)
   }
 
   /// 认不出字（纯色的选区）：照旧识字并拷贝（扫码、Vision 兜底、岛上说结果）
