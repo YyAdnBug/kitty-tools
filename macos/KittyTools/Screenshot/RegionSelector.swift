@@ -62,7 +62,7 @@ enum RegionSelector {
     case text(String, frame: CGRect)
   }
 
-  /// 截图翻译 / 识字：在冻结帧上框选，松手返回裁好的图和选区（截图翻译的浮窗「盖回原图」要钉回原处）；取消返回 nil。
+  /// 截图翻译 / 识字：在冻结帧上框选，松手返回裁好的图和选区；取消返回 nil。
   /// hint 是屏幕上方的提示
   static func select(_ shots: [ScreenCapture.Shot], hint: String) async -> Capture? {
     guard case .capture(let capture)? = await run(shots, SelectionSession(mode: .quick, hint: hint))
@@ -444,7 +444,7 @@ final class SelectionSession {
   /// 不能就停在截图里提示，不切（C9-a，不等框完按 ● 才拒、丢掉选区）
   var recordingBlocker: () -> (title: String, detail: String)? = { nil }
   /// 工具栏「翻译」的就地翻译（AppDelegate 给，截图框选总给）：给选区的图，交回覆盖了译文的图；失败时带一句原因。
-  /// 用不用看点的那一刻的设置（SelectionView.translatesInPlace）；nil = 没有翻译能力，点翻译时退回「收起遮罩、走翻译浮窗」
+  /// nil = 没有翻译能力，点翻译时退回「收起遮罩、走翻译浮窗」
   var translate: ScreenshotOverlay.Translate?
   /// 就地翻译能挑的服务（启用的，按试的顺序；AppDelegate 给）
   var translateServices: () -> [TranslateService] = { [] }

@@ -1,8 +1,8 @@
 // 截图调整选区时贴在选区旁的 HUD 控件（Whisker HUD 皮肤，mac-whisker §6 截图；AppKit，SelectionView 推状态、收回调）：
 // - 主栏 EditorToolbar：两段 HUD 胶囊并排（间距 6，高 40、圆角 16，按钮 32）：左段 10 个工具 ｜ 撤销、重做；右段识字、翻译、
 //   长截图、录屏（录屏第 2 批：原地换成录制条）、钉图 ｜ 存储（本体快速保存，右侧 ▾ 弹菜单）｜ 取消、拷贝（28 pt 品牌粉圆钮）。
-//   识字、翻译右侧各一颗 ▾（2026-12-16，只在截图框选里）：两项的选单「拷贝全部文字 / 在图上选字」「在浮窗里看 / 盖回原图」，
-//   按钮的图标 / 提示跟着现在的那种走（setModes），在图上选字时识字钮染强调色（同裁剪钮开着）。当前工具的粉色底块在工具间滑动（glide）；
+//   识字、翻译右侧各一颗 ▾（2026-12-16，只在截图框选里）：识字是只管这一次的「拷贝全部文字」和「对照原图改字…」，按钮的图标 / 提示跟着
+//   现在的那种走（setPicksText）；翻译是语言、服务和「在浮窗里看」，在图上选字时识字钮染强调色（同裁剪钮开着）。当前工具的粉色底块在工具间滑动（glide）；
 //   松手 40 ms 后从靠选区的那条边长出来（pop，bounce 0.18），拖动 / 缩放 / 平移选区时淡出让位；
 // - 样式托盘 StyleBar：高 34、圆角 10，按工具出 8 色点 ｜ 三档 ｜ 选项分段，锚在当前工具按钮下方 6 pt，换工具时位置和宽度 settle；
 // - HUDMenu：遮罩里的 HUD 弹出菜单（保存 ▾，之后尺寸胶囊的比例菜单也用它），不用 NSMenu（菜单层级低于遮罩，会被压在下面）；
@@ -240,9 +240,9 @@ final class EditorToolbar: PopView {
     case record
     /// 保存右侧的 ▾：弹出「存储到 / 另存为」菜单
     case saveMenu
-    /// 识字右侧的 ▾（2026-12-16，只在截图框选里、这台 Mac 支持实况文本时）：「拷贝全部文字 / 在图上选字」
+    /// 识字右侧的 ▾（2026-12-16，只在截图框选里、这台 Mac 支持实况文本时）：这一次拷贝全部文字、对照原图改字
     case recognizeMenu
-    /// 翻译右侧的 ▾（同上，翻译功能开着时）：「在浮窗里看 / 盖回原图」
+    /// 翻译右侧的 ▾（同上，翻译功能开着时）：译成什么语言、用哪家服务、这一次在浮窗里看
     case translateMenu
     /// 拷贝并贴进 App（ShotPaste）：贴过以后是那个 App 的图标；右侧的 ▾ 换一个
     case paste
@@ -488,21 +488,15 @@ final class EditorToolbar: PopView {
     waitingFill.add(pulse, forKey: "pulse")
   }
 
-  /// 识字、翻译现在是哪种（Prefs.screenshotPicksText、translateScreenshotOverlay）：识字钮换图标和名字（「识字并拷贝」
-  /// text.viewfinder / 「在图上选字」character.cursor.ibeam），翻译钮的名字带上方式；悬停提示跟着重写。
-  /// 只有带 ▾ 的那颗换（长图标注里的识字照旧拷全部）
-  func setModes(picksText: Bool, overlays: Bool) {
+  /// 识字现在是哪种（Prefs.screenshotPicksText）：换图标和名字（「识字并拷贝」text.viewfinder / 「在图上选字」
+  /// character.cursor.ibeam），悬停提示跟着重写。只有带 ▾ 的那颗换（长图标注里的识字照旧拷全部）
+  func setPicksText(_ picksText: Bool) {
     if button(for: .recognizeMenu) != nil, let recognize = button(for: .output(.recognize)) {
       let name = picksText ? String(localized: "在图上选字") : String(localized: "识字并拷贝")
       recognize.image = NSImage(
         systemSymbolName: picksText ? "character.cursor.ibeam" : "text.viewfinder",
         accessibilityDescription: name)
       recognize.setAccessibilityLabel(name)
-    }
-    if button(for: .translateMenu) != nil, let translate = button(for: .output(.translate)) {
-      let name = overlays ? String(localized: "翻译：盖回原图") : String(localized: "翻译：在浮窗里看")
-      translate.setAccessibilityLabel(name)
-      translate.toolTip = name
     }
     refreshTips()
   }

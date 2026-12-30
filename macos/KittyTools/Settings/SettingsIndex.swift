@@ -161,8 +161,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case notesDeckStyle = "notes.deckStyle"
   case notesDeckSize = "notes.deckSize"
   case notesDeckSense = "notes.deckSense"
-  case notesDeckAlwaysFanned = "notes.deckAlwaysFanned"
-  case notesDeckHidesPill = "notes.deckHidesPill"
+  case notesDeckRest = "notes.deckRest"
   case notesDeckPreview = "notes.deckPreview"
   case notesDeckOpensOnHover = "notes.deckOpensOnHover"
   case notesDeckOverFullScreen = "notes.deckOverFullScreen"
@@ -828,14 +827,14 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .translateAutoCopy:
       Self.row(
         .translate, "自动复制译文", keys: [Prefs.translateAutoCopy])
-    // 这两行 12-08 从「高级…」挪回外面「行为」一组（可发现性 L1：#74 问过的不放高级），盖回那一行改成两项的选单
+    // 这两行 12-08 从「高级…」挪回外面「行为」一组（可发现性 L1：#74 问过的不放高级）；前一行 12-30 删掉了（retired），
+    // 用户问它的那些词记在 hotkeysShotOutput 上
     case .translateOverlay:
       Self.row(
-        .translate, "截图翻译",
+        .translate, "截图翻译盖回原图",
         LocalizedStringResource(
           "search.translate.overlay",
-          defaultValue:
-            "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看,截图工具栏,翻译按钮"),
+          defaultValue: "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看,截图工具栏,翻译按钮"),
         keys: [Prefs.translateScreenshotOverlay])
     case .translateCopyRecognized:
       Self.row(
@@ -1141,13 +1140,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .notesDeckSense:
       Self.row(
         .notes, "感应范围", keys: [Prefs.notesDeckSense], place: .subpage(.notesDeck))
-    case .notesDeckAlwaysFanned:
+    case .notesDeckRest:
       Self.row(
-        .notes, "一直展开", keys: [Prefs.notesDeckAlwaysFanned], place: .subpage(.notesDeck))
-    case .notesDeckHidesPill:
-      Self.row(
-        .notes, "不显示药丸", LocalizedStringResource("search.notes.deckHidesPill", defaultValue: "药丸"),
-        keys: [Prefs.notesDeckHidesPill], place: .subpage(.notesDeck))
+        .notes, "平时显示",
+        LocalizedStringResource(
+          "search.notes.deckRest", defaultValue: "药丸,不显示药丸,隐藏药丸,一直展开,常驻,不缩回去,屏幕边缘"),
+        keys: [Prefs.notesDeckAlwaysFanned, Prefs.notesDeckHidesPill], place: .subpage(.notesDeck))
     case .notesDeckPreview:
       Self.row(
         .notes, "悬停预览", keys: [Prefs.notesDeckPreview], place: .subpage(.notesDeck))
@@ -2032,7 +2030,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .hotkeys, "截图时：出图和操作",
         LocalizedStringResource(
           "search.hotkeys.shotOutput",
-          defaultValue: "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素,贴进App,截图自动粘贴"))
+          defaultValue:
+            "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素,贴进App,截图自动粘贴,截图工具栏,提取文字,图上选字,盖回原图,原图翻译,覆盖,原位"))
     case .hotkeysCustom:
       Self.row(
         .hotkeys, "自己加的",
@@ -2118,6 +2117,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     .menuBarTidyShowNewApps, .dockPreviewSwitcherTitles, .dockPreviewSwitcherBadges,
     .dockPreviewSwitcherDelay, .notesDeckPreview, .statusAnimations, .statusExitHint,
     .translateHistoryLimit, .launcherShortcuts,
+    // 2026-12-30 用户「默认开启、开关没有必要」，和同一天列给用户挑的那几条
+    .translateOverlay, .screenshotPicksText, .screenshotClotheslineDelay, .generalSqueeze,
   ]
 
   /// 列不列这一行：删掉了的只在改过时列

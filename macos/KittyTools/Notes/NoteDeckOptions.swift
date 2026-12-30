@@ -35,6 +35,16 @@ nonisolated struct NoteDeckOptions: Equatable, Sendable {
     case tabs, chips
   }
 
+  /// 平时（鼠标不在边上）边上画什么：药丸（默认）/ 一直展开的标签 / 什么都不画（设置里一行三选一，2026-12-30）。
+  /// 存的是原来的两个开关（一直展开、不显示药丸）：旧版本、导出文件、别的 Mac 照样认；两个都开着算一直展开（以前就是这样）
+  enum Rest: CaseIterable {
+    case pill, fanned, hidden
+
+    init(alwaysFanned: Bool, hidesPill: Bool) {
+      self = alwaysFanned ? .fanned : hidesPill ? .hidden : .pill
+    }
+  }
+
   enum Size: String, CaseIterable, Sendable {
     case small, standard, large
 

@@ -40,11 +40,8 @@ enum WhatsNew {
 
   /// 清单（新的版本往后加）
   static let entries: [Entry] = [
-    // 0.7.2（GitHub 上来的，release-0.7.2 发布分支上同一份）：截图翻译盖回截图上（设置 › 翻译 的开关，PR #5）、
+    // 0.7.2（GitHub 上来的，release-0.7.2 发布分支上同一份；截图翻译盖回截图上那一条 2026-12-30 随开关一起去掉）：
     // 启动器不列常用（设置 › 启动器，issue #2）、钉住剪贴板里的图或文字能钉文字（issue #4）。从 0.7.1 直接跳到 0.8.0 的也标
-    Entry(
-      id: "screenshot-overlay", version: "0.7.2", feature: .translate, page: .translate,
-      section: "截图翻译时把译文直接盖回截图上"),
     Entry(
       id: "launcher-frequent", version: "0.7.2", feature: .launcher, page: .launcher,
       section: "空搜索框里列出常用"),

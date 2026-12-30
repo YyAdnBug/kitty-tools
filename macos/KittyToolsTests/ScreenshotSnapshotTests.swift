@@ -1650,8 +1650,7 @@ struct ScreenshotSnapshotTests {
     let make = { (picks: Bool) -> Harness in
       let h = Harness(image: ShotPickTextTests.textDesktop)
       h.styles.set(picks, forKey: Prefs.screenshotPicksText)
-      h.styles.set(false, forKey: Prefs.translateScreenshotOverlay)
-      h.view.translateHandler = { _, _ in .init(message: "") }  // 截图框选总给（AppDelegate）：▾ 里两项都在
+      h.view.translateHandler = { _, _ in .init(message: "") }  // 截图框选总给（AppDelegate）
       h.makeSelection()
       h.view.refreshModes()
       h.move(CGPoint(x: 1150, y: 760))
@@ -1663,7 +1662,7 @@ struct ScreenshotSnapshotTests {
       (EditorToolbar.Item.recognizeMenu, "pick-recognize-menu"),
       (.translateMenu, "pick-translate-menu"), (.pasteMenu, "pick-paste-menu"),
     ] {
-      h = make(false)
+      h = make(true)
       guard let caret = h.toolbar?.button(for: item) else { continue }
       caret.sendAction(caret.action, to: caret.target)
       try shoot(h.window, name, crop: barsFrame(h))

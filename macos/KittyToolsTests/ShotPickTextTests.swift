@@ -225,26 +225,21 @@ struct ShotPickTextTests {
     #expect((toolbar.button(for: .recognizeMenu) != nil) == LiveText.isSupported)
     #expect((toolbar.button(for: .translateMenu) != nil) == Feature.translate.isOn)
     guard LiveText.isSupported else { return }
+    h.view.refreshModes()  // 工具栏是夹具换上临时偏好之前建的
     #expect(recognize.accessibilityLabel() == "识字并拷贝")
     #expect(recognize.toolTip?.hasPrefix("识字并拷贝") == true)
     h.styles.set(true, forKey: Prefs.screenshotPicksText)
     h.view.refreshModes()
     #expect(recognize.accessibilityLabel() == "在图上选字")
     #expect(recognize.toolTip?.hasPrefix("在图上选字") == true)
-    if let translate = toolbar.button(for: .output(.translate)) {
-      #expect(translate.accessibilityLabel() == "翻译：盖回原图")
-      h.styles.set(false, forKey: Prefs.translateScreenshotOverlay)
-      h.view.refreshModes()
-      #expect(translate.accessibilityLabel() == "翻译：在浮窗里看")
-    }
     // 长图标注里的识字没有 ▾，照旧拷全部
     let longShot = EditorToolbar(mode: .longShot)
     #expect(longShot.button(for: .recognizeMenu) == nil)
     #expect(longShot.button(for: .translateMenu) == nil)
   }
 
-  /// 翻译 ▾：勾着现在的那种；「在浮窗里看」交出去，「盖回原图」就地翻，选了都记住；工具栏的翻译按点的那一刻的设置
-  @Test(.enabled(if: Feature.translate.isOn)) func translateMenuChoosesAndRemembers() async throws {
+  /// 翻译默认就地翻；▾ 里的「在浮窗里看」只管这一次，交给翻译浮窗。特意选过「在浮窗里看」的（存过 false）一直交给浮窗
+  @Test(.enabled(if: Feature.translate.isOn)) func translateStaysInPlaceUnlessAsked() async throws {
     let h = Harness()
     h.view.translateHandler = { _, _ in .init(message: "测试") }
     h.makeSelection()
@@ -256,24 +251,28 @@ struct ShotPickTextTests {
       return
     }
     #expect(capture.action == .translate)
-    #expect(h.styles.bool(forKey: Prefs.translateScreenshotOverlay) == false)
 
     let again = Harness()
     again.view.translateHandler = { _, _ in .init(message: "测试") }
-    again.styles.set(false, forKey: Prefs.translateScreenshotOverlay)
     again.makeSelection()
-    try caret(again, .translateMenu)
-    again.pick("盖回原图")
-    #expect(again.styles.bool(forKey: Prefs.translateScreenshotOverlay))
-    #expect(again.view.translating)
-    await wait { !again.view.translating }
-    // 记住了：再点翻译钮照样就地翻
     try #require(again.toolbar).onClick(.output(.translate))
     #expect(again.view.translating)
     again.view.cancelTranslation()
+
+    let panel = Harness()
+    panel.styles.set(false, forKey: Prefs.translateScreenshotOverlay)
+    panel.view.translateHandler = { _, _ in .init(message: "测试") }
+    panel.makeSelection()
+    let toolbar = try #require(panel.toolbar)
+    let handed = await panel.outcome { toolbar.onClick(.output(.translate)) }
+    guard case .capture(let shot)? = handed else {
+      Issue.record("没交给浮窗：\(String(describing: handed))")
+      return
+    }
+    #expect(shot.action == .translate)
   }
 
-  /// 识字 ▾ 选「拷贝全部文字」：照旧交出识字并拷贝
+  /// 识字 ▾ 选「拷贝全部文字」：照旧交出识字并拷贝，只管这一次（默认在图上选字）
   @Test(.enabled(if: ImageAnalyzer.isSupported)) func recognizeMenuCopiesAll() async throws {
     let h = Harness()
     h.styles.set(true, forKey: Prefs.screenshotPicksText)
@@ -286,7 +285,18 @@ struct ShotPickTextTests {
       return
     }
     #expect(capture.action == .recognize)
-    #expect(h.styles.bool(forKey: Prefs.screenshotPicksText) == false)
+    #expect(h.styles.bool(forKey: Prefs.screenshotPicksText))
+    #expect(Prefs.defaults[Prefs.screenshotPicksText] as? Bool == true)
+
+    // 选过「拷贝全部文字」的人：▾ 里是「在图上选字」，也只管这一次
+    let all = Harness()
+    all.styles.set(false, forKey: Prefs.screenshotPicksText)
+    all.makeSelection()
+    try caret(all, .recognizeMenu)
+    all.pick("在图上选字")
+    #expect(all.view.pickingText)
+    #expect(!all.styles.bool(forKey: Prefs.screenshotPicksText))
+    all.view.stopPickingText()
   }
 
   /// 认不出字（纯色的选区）：照旧识字并拷贝（扫码、Vision 兜底、岛上说结果）

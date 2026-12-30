@@ -6,7 +6,7 @@
 // 「触控板」——手势 关闭 / 四指捏合 / 五指捏合、灵敏度三档，页脚说清怎么认（系统的开着时让给系统、唤醒后自己接上）；
 //   系统的捏合手势还开着时给一行提示：macOS 26 给「复制命令」让用户自己在终端里关，其他版本给「打开触控板设置」（只读系统设置，不改）；
 //   私有框架加载不了时这一行灰掉写明；
-// 「排列数据」——从系统旧启动台导入（确认，导入前留一份可撤销）、恢复默认排列、撤销上一次导入或恢复默认（改行列数挤过的也算）。
+// 「排列数据」——从系统旧启动台导入（导入前留一份可撤销，不先问）、恢复默认排列、撤销上一次导入或恢复默认（改行列数挤过的也算）。
 // 「屏幕角」「触控板手势」另带读屏提示说怎么做。
 // 页头由 SettingsRoot 画（家族色薄荷绿）。布局本身不在这里改，拖动、文件夹、抖动删 App 全在面板里（R4–R6）。
 
@@ -14,7 +14,7 @@ import AppKit
 import SwiftUI
 
 struct LaunchpadTab: View {
-  /// 恢复默认排列（这里二次确认后调它）
+  /// 恢复默认排列（不先问：岛上、下面那一行都能撤销，2026-12-30）
   var resetDefault: () -> Void = {}
   /// 撤销上一次导入 / 恢复默认 / 改行列数
   var undo: () -> Void = {}
@@ -23,7 +23,7 @@ struct LaunchpadTab: View {
   var reflow: (LaunchpadGrid) -> Void = { _ in }
   /// 关掉了「允许留空位」：把已有的空格补上
   var closeGaps: () -> Void = {}
-  /// 从系统旧启动台重新导入（这里二次确认后调它）
+  /// 从系统旧启动台重新导入（同上，不先问）
   var importSystem: () -> Void = {}
   /// 捏合开关 / 灵敏度变了、触发角变了：重新起停监听
   var pinchChanged: () -> Void = {}
@@ -73,8 +73,6 @@ struct LaunchpadTab: View {
 
   /// 系统手势的开关读出来变了没有（变了才重起监听，G8；纯函数）
   nonisolated static func shouldReapply(old: Bool, new: Bool) -> Bool { old != new }
-  @State private var confirmsReset = false
-  @State private var confirmsImport = false
 
   var body: some View {
     NavigationStack(path: Bindable(navigation).path) {
@@ -196,12 +194,10 @@ struct LaunchpadTab: View {
       .gated(by: .launchpad)
       Section {
         LabeledContent {
-          Button {
-            confirmsImport = true
-          } label: {
+          Button(action: importSystem) {
             Text(
               LocalizedStringResource(
-                "launchpad.reimport", defaultValue: "从系统启动台重新导入…",
+                "launchpad.reimport", defaultValue: "从系统启动台重新导入",
                 comment: "短说法：设置 › 启动台「从系统启动台导入」那一行右边的按钮（行名里已经说了从哪导）"))
           }
         } label: {
@@ -210,7 +206,7 @@ struct LaunchpadTab: View {
         }
         .settingsAnchor(.launchpadImport)
         LabeledContent {
-          Button("恢复默认排列…") { confirmsReset = true }
+          Button("恢复默认排列", action: resetDefault)
         } label: {
           Text("恢复默认排列")
           Text("系统 App 在前、其余按名字排")
@@ -263,16 +259,6 @@ struct LaunchpadTab: View {
     }
     .onChange(of: corner) {
       cornerChanged()
-    }
-    .confirmationDialog("恢复默认排列？", isPresented: $confirmsReset) {
-      Button("恢复", role: .destructive, action: resetDefault)
-    } message: {
-      Text("现在的排法会被换掉；之后可以在「撤销上一次导入或恢复默认」里换回来一次。App 本身不受影响。")
-    }
-    .confirmationDialog("从系统启动台重新导入？", isPresented: $confirmsImport) {
-      Button("导入", role: .destructive, action: importSystem)
-    } message: {
-      Text("现在的排法会被换掉；之后可以在「撤销上一次导入或恢复默认」里换回来一次。库里已经卸掉的 App 跳过。")
     }
     // macOS 上 Form 在有的容器里会取 columns 样式（标签右对齐一列、说明和标题挤成一行），
     // 和别的设置页（grouped：标题 + 说明堆叠、控件靠右）不一致——显式定成 grouped

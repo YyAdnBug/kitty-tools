@@ -683,6 +683,12 @@ struct TrackpadEdgeTests {
     #expect(slides[.right]?.step == 0.01)
     #expect(EdgeSlide.steps(slides) == [.left: 0.2, .right: 0.01])
     #expect(EdgeSlide.anyOn(in: defaults))
+    // 「触控板触感」总开关关着：每条边都不震，别的设置不动
+    defaults.set(false, forKey: Prefs.haptics)
+    #expect(EdgeSlide.all(in: defaults).values.allSatisfy { $0.haptics == .off })
+    #expect(EdgeSlide(.left, in: defaults).effect == .brightness)
+    defaults.set(true, forKey: Prefs.haptics)
+    #expect(EdgeSlide(.left, in: defaults).haptics == .strong)
     // 更新版本写的动作留着，没被读的时候改掉
     #expect(defaults.string(forKey: FingerGesture.Edge.top.effectKey) == "preview")
     #expect(EdgeSlide.step(stored: .nan, effect: .volume) == 0.055)

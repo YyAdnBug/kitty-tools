@@ -157,7 +157,9 @@ struct EdgeSlide: Equatable {
     self.init(
       effect: effect,
       step: Self.step(stored: defaults.double(forKey: edge.stepKey), effect: effect),
-      haptics: EdgeHaptics(rawValue: defaults.string(forKey: edge.hapticsKey) ?? "") ?? .layered,
+      // 设置 › 通用「触控板触感」关着：每条边都不震（2026-12-30）；没注册默认值的域（单测）算开着
+      haptics: defaults.object(forKey: Prefs.haptics) as? Bool == false
+        ? .off : EdgeHaptics(rawValue: defaults.string(forKey: edge.hapticsKey) ?? "") ?? .layered,
       fineAdjust: defaults.bool(forKey: edge.fineKey),
       slots: Self.slots(stored: defaults.integer(forKey: edge.slotsKey)))
   }

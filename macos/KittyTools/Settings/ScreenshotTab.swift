@@ -1,6 +1,6 @@
 // 设置 › 截图（2026-11-18 设置改版 S4；2026-12-16 拍板 3 重排成四组 + 两个子页 + 三组的「高级…」）。外面：
 // ① 快捷键、截完图放哪（页头预览底下；选了晾衣绳时下面一行「叫出晾衣绳」）；② 拷贝与保存：截图拷贝为图像还是文件（2026-11-06）、
-// 识字是拷贝全部还是在图上选字（2026-12-16）、⌘S 快速保存的位置（SaveDirectoryRow，录制页「保存到」同一行）、快门声（可试听）；
+// ⌘S 快速保存的位置（SaveDirectoryRow，录制页「保存到」同一行）、快门声（可试听）；
 // ③「框选与截取 ›」「截图历史 ›」；④ 按键一行（速查表、「截图里的快捷键…」跳快捷键页）。
 // 「框选与截取」子页：框选时（放大镜、工具栏靠哪边、悬停时识别 + 没授权时的辅助功能一行、保持屏幕原色、操作提示）、
 // 截下来的图（圆角、窗口阴影、鼠标指针、隐藏桌面图标）。「截图历史」子页：开关、保留多久、最多占用、打开历史、现在清空
@@ -37,7 +37,7 @@ struct ScreenshotTab: View {
   @AppStorage(Prefs.screenshotKeepsColors) private var keepsColors = false
   @AppStorage(Prefs.screenshotShowsHint) private var showsHint = true
   @AppStorage(Prefs.pinSelectsText) private var pinSelectsText = true
-  @AppStorage(Prefs.screenshotPicksText) private var picksText = false
+  @AppStorage(Prefs.screenshotPicksText) private var picksText = true
   @AppStorage(Prefs.screenshotLoupe) private var loupe = Prefs.Loupe.full.rawValue
   @AppStorage(Prefs.screenshotFindsElements) private var findsElements = false
   @AppStorage(Prefs.screenshotFindsWebElements) private var findsWebElements = false
@@ -152,7 +152,7 @@ struct ScreenshotTab: View {
             ThumbnailRow(
               title: "叫出晾衣绳",
               info:
-                "指针在那一段上停住一会儿，绳子就从菜单栏后面滑下来；停多久在「高级…」里改。在菜单栏里点了菜单或图标、菜单开着时不出来，刘海和两边的活动归刘海岛。也能在快捷键页设一个快捷键，或者从主界面叫出来。",
+                "指针在那一段上停住一会儿，绳子就从菜单栏后面滑下来。在菜单栏里点了菜单或图标、菜单开着时不出来，刘海和两边的活动归刘海岛。也能在快捷键页设一个快捷键，或者从主界面叫出来。",
               // 认不得的（0.11.0 的「正中」）按默认的左半边显示，不让它一个都不选中
               options: Prefs.ClotheslineReveal.allCases, name: \.title,
               selection: Binding(
@@ -181,18 +181,19 @@ struct ScreenshotTab: View {
         .onChange(of: copyAs) { WhatsNew.touch(section: "截图拷贝为", of: .screenshot) }
         .settingsAnchor(.screenshotCopyAs)
         .gated(by: .screenshot)
-        // 两种结果做成两项的选单（mac-native §1「让已有的功能找得到」②）；工具栏识字按钮旁的 ▾ 是同一个偏好（2026-12-16）
-        // 两张缩略图（「设置的演示」第 4 批）：整段都选上 / 只选中一句
-        ThumbnailRow(
-          title: "识字",
-          info:
-            "拷贝全部文字：认出来就整段拷走，有二维码时拷它的内容。在图上选字：把认出的字标在截图上，拖动挑要的几句，⌘C 或 ↩ 拷贝；没选就拷全部。识字按钮右边的 ▾ 里也能切换。",
-          options: [false, true],
-          name: { $0 ? String(localized: "在图上选字") : String(localized: "拷贝全部文字") },
-          selection: $picksText
-        ) { PicksTextThumbnail(picks: $0) }
-        .settingsAnchor(.screenshotPicksText)
-        .gated(by: .screenshot)
+        // 2026-12-30 起默认在图上选字，只有选过「拷贝全部文字」的人看得到这一行；这一次想换一种点工具栏识字旁的 ▾
+        RetiredRows([.screenshotPicksText]) {
+          ThumbnailRow(
+            title: "识字",
+            info:
+              "拷贝全部文字：认出来就整段拷走，有二维码时拷它的内容。在图上选字：把认出的字标在截图上，拖动挑要的几句，⌘C 或 ↩ 拷贝；没选就拷全部。",
+            options: [false, true],
+            name: { $0 ? String(localized: "在图上选字") : String(localized: "拷贝全部文字") },
+            selection: $picksText
+          ) { PicksTextThumbnail(picks: $0) }
+          .settingsAnchor(.screenshotPicksText)
+          .gated(by: .screenshot)
+        }
         SaveDirectoryRow(
           title: "快速保存到", subtitle: "录屏、录音也存这里",
           info: "按 ⌘S 或工具栏的「存储」存到这里，文件名是「截图 日期 时间.png」，重名自动加序号。没选过时跟随系统截屏的存储位置。"
@@ -624,22 +625,24 @@ struct ScreenshotTab: View {
         }
       }
       .settingsAnchor(.screenshotDelay)
-      // 晾衣绳停多久才滑下来（2026-12-14 拍板 D2）：一年改一次，放这里；外面那行选了「不用悬停」或没用晾衣绳时变灰
-      SettingRow(
-        title: "叫出晾衣绳前停多久", subtitle: "指针在菜单栏上停住这么久，晾衣绳才滑下来",
-        info: "挪动了就重新计时，所以划过菜单栏不会叫出来。"
-      ) {
-        Picker("叫出晾衣绳前停多久", selection: $revealDelay) {
-          Text("0.3 秒").tag(0.3)
-          Text("0.6 秒").tag(0.6)
-          Text("1 秒").tag(1.0)
+      // 晾衣绳停多久才滑下来（2026-12-14 拍板 D2；2026-12-30 起改过才列）：外面那行选了「不用悬停」或没用晾衣绳时变灰
+      RetiredRows([.screenshotClotheslineDelay]) {
+        SettingRow(
+          title: "叫出晾衣绳前停多久", subtitle: "指针在菜单栏上停住这么久，晾衣绳才滑下来",
+          info: "挪动了就重新计时，所以划过菜单栏不会叫出来。"
+        ) {
+          Picker("叫出晾衣绳前停多久", selection: $revealDelay) {
+            Text("0.3 秒").tag(0.3)
+            Text("0.6 秒").tag(0.6)
+            Text("1 秒").tag(1.0)
+          }
         }
+        .disabled(
+          placement != Prefs.ShotPlacement.clothesline.rawValue
+            || reveal == Prefs.ClotheslineReveal.off.rawValue
+        )
+        .settingsAnchor(.screenshotClotheslineDelay)
       }
-      .disabled(
-        placement != Prefs.ShotPlacement.clothesline.rawValue
-          || reveal == Prefs.ClotheslineReveal.off.rawValue
-      )
-      .settingsAnchor(.screenshotClotheslineDelay)
     } header: {
       Text("计时")
     }

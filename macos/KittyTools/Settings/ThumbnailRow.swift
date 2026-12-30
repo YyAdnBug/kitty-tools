@@ -563,11 +563,12 @@ struct LoupeThumbnail: View {
   }
 }
 
-/// 便签那叠：贴在哪边 / 标签什么样 / 多大（几张小标签贴在屏幕边上，纸色是内容的颜色）
+/// 便签那叠：贴在哪边 / 标签什么样 / 多大（几张小标签贴在屏幕边上，纸色是内容的颜色）/ 平时画什么
 struct NoteDeckThumbnail: View {
   var edge = NoteDeckOptions.Edge.right
   var style = NoteDeckOptions.TabStyle.tabs
   var size = NoteDeckOptions.Size.standard
+  var rest = NoteDeckOptions.Rest.fanned
 
   /// 几张标签的纸色（柠檬、玫瑰、天蓝；便签大小的缩略图也用）
   static let papers: [Color] = [
@@ -585,18 +586,11 @@ struct NoteDeckThumbnail: View {
     let width = (style == .tabs ? 15 : 7) * scale
     let height = 6 * scale
     ThumbnailDesk {
-      VStack(alignment: edge == .right ? .trailing : .leading, spacing: 3 * scale) {
-        ForEach(Self.papers.indices, id: \.self) { index in
-          RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-            .fill(Self.papers[index])
-            .overlay(alignment: .leading) {
-              if style == .tabs {
-                Capsule().fill(.black.opacity(0.35)).frame(width: width * 0.5, height: 1.2)
-                  .padding(.leading, 2.5)
-              }
-            }
-            .frame(width: width, height: height)
-            .shadow(color: .black.opacity(0.15), radius: 0.8, y: 0.4)
+      Group {
+        switch rest {
+        case .pill: pill(scale)
+        case .fanned: tabs(width: width, height: height, spacing: 3 * scale)
+        case .hidden: Color.clear
         }
       }
       .frame(
@@ -606,6 +600,35 @@ struct NoteDeckThumbnail: View {
       )
       .offset(y: 2)
     }
+  }
+
+  private func tabs(width: CGFloat, height: CGFloat, spacing: CGFloat) -> some View {
+    VStack(alignment: edge == .right ? .trailing : .leading, spacing: spacing) {
+      ForEach(Self.papers.indices, id: \.self) { index in
+        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+          .fill(Self.papers[index])
+          .overlay(alignment: .leading) {
+            if style == .tabs {
+              Capsule().fill(.black.opacity(0.35)).frame(width: width * 0.5, height: 1.2)
+                .padding(.leading, 2.5)
+            }
+          }
+          .frame(width: width, height: height)
+          .shadow(color: .black.opacity(0.15), radius: 0.8, y: 0.4)
+      }
+    }
+  }
+
+  /// 药丸：深色竖胶囊，里面一张便签一道色条
+  private func pill(_ scale: CGFloat) -> some View {
+    VStack(spacing: 1.5 * scale) {
+      ForEach(Self.papers.indices, id: \.self) { index in
+        Capsule().fill(Self.papers[index]).frame(width: 2.5 * scale, height: 4 * scale)
+      }
+    }
+    .padding(1.5 * scale)
+    .background(Color(white: 0.15), in: Capsule())
+    .padding(.horizontal, 1.5)
   }
 }
 
@@ -665,46 +688,6 @@ struct NoteSizeThumbnail: View {
 }
 
 // MARK: 从各页的演示文件挪来的（2026-12-21 设置删演示第 2 批）
-
-/// 截图翻译：在浮窗里看（截图旁边一扇小浮窗）/ 盖回原图（截图上的字换成品牌色的译文）
-struct TranslateOverlayThumbnail: View {
-  let overlay: Bool
-
-  var body: some View {
-    ThumbnailDesk {
-      if overlay {
-        shot(width: 46, height: 28, covered: true).offset(x: 13, y: 11)
-      } else {
-        shot(width: 34, height: 24, covered: false).offset(x: 5, y: 13)
-        VStack(spacing: 2) {
-          ForEach(0..<2, id: \.self) { index in
-            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-              .fill(index == 0 ? Style.brand.opacity(0.35) : Color.primary.opacity(0.12))
-              .frame(height: 9)
-          }
-        }
-        .padding(2.5)
-        .frame(width: 26, height: 28, alignment: .top)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
-        .offset(x: 42, y: 9)
-      }
-    }
-  }
-
-  /// 一块截图：三行字（盖回的是品牌色），外面一圈品牌粉的框
-  private func shot(width: CGFloat, height: CGFloat, covered: Bool) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      ForEach([0.75, 0.55, 0.68], id: \.self) { fraction in
-        Capsule().fill(covered ? Style.brand.opacity(0.8) : Color.black.opacity(0.5))
-          .frame(width: (width - 10) * fraction, height: 2)
-      }
-    }
-    .padding(.leading, 5)
-    .frame(width: width, height: height, alignment: .leading)
-    .background(ThumbnailBlock(radius: 1.5))
-    .overlay(Rectangle().strokeBorder(Style.brand, lineWidth: 0.8).padding(-2))
-  }
-}
 
 /// 识字：拷贝全部文字（整段都选上）/ 在图上选字（只选中一句，指针拖着）
 struct PicksTextThumbnail: View {

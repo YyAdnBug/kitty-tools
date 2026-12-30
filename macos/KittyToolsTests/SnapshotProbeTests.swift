@@ -4657,22 +4657,6 @@ struct SnapshotProbeTests {
           ]
         }
       ),
-      // 截图翻译来的（可发现性 H1）：原文那一排右边多一颗「盖回原图」
-      (
-        "translate-overlay-shot",
-        { c in
-          c.sourceText = "Settings"
-          c.detected = .en
-          c.target = .zhHans
-          c.translatedSource = c.sourceText
-          let pixel = CGContext(
-            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
-          c.overlayShot = .init(image: pixel, frame: CGRect(x: 0, y: 0, width: 100, height: 40))
-          c.cards = [.init(service: zhipu, state: .done("设置"))]
-        }
-      ),
       (
         "translate-word",
         { c in
@@ -5230,7 +5214,7 @@ struct SnapshotProbeTests {
         // 内置动作里的「暂停记录剪贴板」（和菜单栏同一份：剪贴板家族色、副标题写开没开）
         ("launcher-builtins", "剪贴板"),
         // 设置项那几行（可发现性 S3）：没有本地结果时排在网页搜索、在文件里搜后面
-        ("launcher-kitty-settings", "盖回"),
+        ("launcher-kitty-settings", "复制即译"),
       ] {
         model.query = query
         await model.definitionLookup()
@@ -7266,6 +7250,13 @@ struct SnapshotProbeTests {
       TrackpadGesturesTab(fixed: .init(edgesFailed: true)).settingsDefaults(prefs),
       size: NSSize(width: 640, height: 1800), dark: false,
       to: "\(out)/trackpad-gestures-edges-failed.png")
+    // 设置 › 通用「触控板触感」关着：触感那一组变灰，下面写原因、带去总开关的按钮
+    prefs.set(false, forKey: Prefs.haptics)
+    try snapshot(
+      TrackpadGesturesTab(fixed: .init(), drawsAdvanced: true).settingsDefaults(prefs)
+        .environment(SettingsNavigation()),
+      size: NSSize(width: 480, height: 900), dark: false,
+      to: "\(out)/trackpad-gestures-advanced-haptics-off.png")
   }
 
   /// 边缘滑动「切换 App」的面板（触控板手势，issue #59 E2）：十二个 App 选中第七个（一排摆九个、选中的在中间）、
