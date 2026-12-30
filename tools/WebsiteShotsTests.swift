@@ -16,7 +16,7 @@
 //   macOS 26 起的玻璃干脆是空白），这些在屏幕上截——主屏左下角开一扇不激活的壁纸窗口，真的面板 / 窗口摆在它正中上方，
 //   等入场动画走完，用 ScreenCaptureKit 只截那一扇（desktopIndependentWindow，不带系统阴影、圆角外透明，网站自己加阴影）；
 //   几扇拼成的场景（截图标注、长截图）截那一块屏、只含自己的几扇窗口。每个函数几秒，截完窗口全部收走；外观只设在
-//   自己的窗口上（不动 App 和系统的外观）。全套约两分钟，跑的时候别点屏幕左下角（面板点外面会收起）。
+//   自己的窗口上（不动 App 和系统的外观）。全套约四分钟（一种语言），跑的时候别点屏幕左下角（面板点外面会收起）。
 // - 屏外（不弹窗、不要授权）：自己画背景的全屏类（状态屏、启动台、便签屏幕边缘那叠）和纯黑的刘海岛。
 //
 // 不碰本机数据：库都是内存库、图片在临时目录，偏好要改的放临时偏好域（defaultAppStorage），不读浏览器、不联网。
@@ -26,7 +26,7 @@
 // - wallpaper-light / -dark：品牌壁纸 1600 × 1000 pt（奶油底 / 深酒红底上几团很柔的粉、蜜桃、淡紫色晕），屏上截的面板背后就是它
 // - home：菜单栏左键的主界面，功能全开（屏上）
 // - clipboard：剪贴板面板，一段工作文字选中、原地展开，另有图表图片、链接、颜色、代码、文件、片段（屏上）
-// - launcher：启动器输入拼音首字母「jsq」搜出计算器（屏上）
+// - launcher：启动器输入拼音首字母「xt」搜出系统设置这几个（屏上）
 // - translate：翻译浮窗，一段英文、两个服务的译文都出完（屏上）
 // - screenshot-annotate：截图框选 + 标注（矩形、箭头、序号、文字、马赛克盖住假邮箱），工具栏在选区下方（屏上：工具栏是玻璃）
 // - launcher-calc：启动器里「30 摄氏度 转 华氏度」= 86 °F（屏上）
@@ -35,7 +35,6 @@
 // - notes-deck：屏幕边缘那叠，扇出的标签 + 一张预览卡，垫着壁纸（屏外；扇出时药丸本来就收起，图里没有它）
 // - screenshot-scroll：长截图进行中（一扇长文章网页、选区粉框、右边面板里实时拼出的预览；屏上，三扇自己的窗口拼起来截）
 // - shot-history：截图历史窗口，几张画出来的缩略图，选中第一张（屏上，真窗口）
-// - record-hud：录屏的录制条，在录 1:23、系统声音和麦克风开着（屏上）
 // - status-screen：状态屏「马上回来」（只有屏外渲染一张，绝不真进入状态屏，mac-overlay-panel §11）
 // - launchpad：启动台第一页，只摆苹果自带的 App、实用工具收进「其他」，背景是品牌壁纸（屏外）
 // - dock-preview：程序坞预览，Safari 三扇窗口的缩略图（画出来的），鼠标停在第一扇（屏上）
@@ -44,15 +43,27 @@
 // - window-switcher：窗口切换器，几个 App 的六扇窗口（画出来的），选中第二扇（屏上）
 // - window-layout：窗口布局摆完的样子：假桌面上三扇窗口占左半屏、右上角、右下角，位置由 WindowPlacement 算（画出来的整幅）
 // - settings：设置 › 通用页顶（语言、外观、强调色；屏上，真窗口）
-// 只给 README 用的四张（官网不放；README 的其他图用上面的浅色那张）：
-// - readme-files / readme-kill：启动器搜文件、kill 列后台进程（屏上）
-// - readme-welcome / readme-reminders：第一次打开的欢迎页、设置 › 提醒（屏上，真窗口）
-// 带标题栏的真窗口（notes-wall、shot-history、settings、readme-welcome、readme-reminders）截的时候临时激活本 App（不当 key 的窗口标题栏是灰的、
-// 开关不上色），每张一两秒，截完把前台还给原来的 App——这几秒里键盘在本 App 上。
+// 2026-12-30 起功能页每一节都有图，另有这些（屏上的除非另注；设置页都是真窗口）：
+// - clipboard-code / clipboard-cards / snippets：剪贴板选中一段 SQL、「卡片」样式的那一排、片段
+// - launcher-files / -kill / -time / -scripts：找文件、结束进程、时区、脚本命令
+// - translate-word / translate-image：查单词的词典卡、截图翻译把译文盖回外文网页
+// - pick-text：在图上选字（真的系统识字 + VisionKit 选字层）；clothesline：晾衣绳上夹着几张截图（屏外）
+// - record-scene：录屏的整幅场景（选区框、摄像头小窗、点按圈、按键胶囊、录制条）
+// - reminders / reminder-screen：设置 › 提醒、全屏提醒（屏外渲染，不真进全屏）；transcribe：转文字窗口
+// - island-media / -record / -event / -awake / -shelf / -reminder / -listening：刘海岛的几种样子（屏外）
+// - menubar-panel / app-shortcuts：菜单栏收纳的面板、App 快捷键面板
+// - finder-menu、menubar-tidy、keep-awake、smooth-scroll、trackpad-gestures、bluetooth-snooze、key-remapping、plugins、sync：
+//   各自的设置页；shortcuts：快捷键速查表；welcome：第一次打开的欢迎页
+//
+// 键位映射那张要假的规则和键盘：先在出图的 worktree 里把 KeyRemapping 的 profiles、connected 和 KeyRemappingTab 的
+// keyboardID 三处 private 去掉（只为出图，不进任何分支）；别 start()，会真的改键盘。
+// 带标题栏的真窗口截的时候临时激活本 App（不当 key 的窗口标题栏是灰的、开关不上色），每张一两秒，截完把前台还给原来的
+// App——这几秒里键盘在本 App 上，跑整套时别用电脑。
 import AppKit
 import ScreenCaptureKit
 import SwiftUI
 import Testing
+import VisionKit
 
 @testable import KittyTools
 
@@ -181,13 +192,35 @@ struct WebsiteShotsTests {
           width: ClipboardPanelView.width, height: ClipboardPanelView.height(for: model)),
         dark: dark, content: ClipboardPanelView(model: model))
     }
+    // 选中代码那条：原地展开、带行号和语法着色
+    model.select(try #require(model.visibleItems.first { $0.text?.hasPrefix("SELECT") == true }))
+    for dark in [false, true] {
+      try await Self.panelShot(
+        "clipboard-code",
+        size: NSSize(
+          width: ClipboardPanelView.width, height: ClipboardPanelView.height(for: model)),
+        dark: dark, content: ClipboardPanelView(model: model))
+    }
+    // 卡片样式：屏幕底部横着一排，顶上是收藏夹的标签
+    for name in [zh("工作", en: "Work"), zh("常用", en: "Handy"), zh("旅行", en: "Travel")] {
+      _ = store.createGroup(named: name)
+    }
+    let cards = ClipboardPanelModel(store: store)
+    cards.cardsLayout = true
+    _ = await ThumbnailView.load(
+      image.id, images: store.images, maxPixel: ThumbnailView.lensPixel)
+    for dark in [false, true] {
+      try await Self.panelShot(
+        "clipboard-cards", size: NSSize(width: 1280, height: ClipShelfView.height), dark: dark,
+        content: ClipShelfView(model: cards))
+    }
   }
 
   @Test(.enabled(if: directory != nil)) func launcher() async throws {
     Prefs.registerDefaults()
     let model = try Self.launcherModel()
     // 拼音首字母：xt = 系统设置、系统信息（后面还有内置的「识字」、文本编辑）；英文名字打前几个字母
-    model.query = zh("jsq", en: "sys")
+    model.query = zh("xt", en: "sys")
     for dark in [false, true] {
       try await Self.panelShot(
         "launcher", size: NSSize(width: 720, height: LauncherPanelView.height(for: model)),
@@ -542,24 +575,6 @@ struct WebsiteShotsTests {
     }
   }
 
-  /// 录屏的录制条：在录、1:23、系统声音和麦克风都开着（屏上，垫着壁纸）
-  @Test(.enabled(if: directory != nil)) func recordHUD() async throws {
-    Prefs.registerDefaults()
-    let screen = try #require(NSScreen.screens.first)
-    for dark in [false, true] {
-      let hud = RecordingHUD(
-        state: .recording(83), stopKey: "⌥R", systemAudio: true, microphone: true)
-      hud.arrange(
-        region: CGRect(x: 200, y: 300, width: 600, height: 400), screen: screen.frame,
-        visible: screen.visibleFrame, display: nil, isFullScreen: false)
-      hud.panel.ignoresMouseEvents = true
-      try await Self.shoot("record-hud", hud.panel, dark: dark, margin: 40) {
-        hud.panel.orderFrontRegardless()
-      }
-      hud.close()
-    }
-  }
-
   /// 状态屏「马上回来」（屏外；绝不真进入状态屏，mac-overlay-panel §11）
   @Test(.enabled(if: directory != nil)) func statusScreen() throws {
     let size = CGSize(width: 1440, height: 900)
@@ -842,10 +857,10 @@ struct WebsiteShotsTests {
     }
   }
 
-  // MARK: 只给 README 用的
+  // MARK: 启动器搜文件和进程、欢迎页、提醒
 
   /// 启动器搜文件（假的文件，家目录写成 ~；不放 PDF、表格：它们的图标是本机默认打开它的那个 App 的）
-  @Test(.enabled(if: directory != nil)) func readmeFiles() async throws {
+  @Test(.enabled(if: directory != nil)) func launcherFiles() async throws {
     Prefs.registerDefaults()
     let model = try Self.launcherModel()
     func hit(_ path: String, _ type: String, _ daysAgo: Double) -> FileSearch.Hit {
@@ -870,13 +885,15 @@ struct WebsiteShotsTests {
             + zh("周报/2026/第 39 周工作报告.txt", en: "Weekly/2026/Week 39 Report.txt"),
           "public.plain-text", 5),
       ], for: try #require(model.fileRequest))
-    try await Self.panelShot(
-      "readme-files", size: NSSize(width: 720, height: LauncherPanelView.height(for: model)),
-      dark: false, content: LauncherPanelView(model: model))
+    for dark in [false, true] {
+      try await Self.panelShot(
+        "launcher-files", size: NSSize(width: 720, height: LauncherPanelView.height(for: model)),
+        dark: dark, content: LauncherPanelView(model: model))
+    }
   }
 
   /// 启动器里 kill：后台进程和监听的端口（编的，不读本机）
-  @Test(.enabled(if: directory != nil)) func readmeKill() async throws {
+  @Test(.enabled(if: directory != nil)) func launcherKill() async throws {
     Prefs.registerDefaults()
     let model = try Self.launcherModel()
     model.processTargets = { _ in
@@ -892,16 +909,23 @@ struct WebsiteShotsTests {
     }
     model.query = "kill "
     await model.processLookup()
-    try await Self.panelShot(
-      "readme-kill", size: NSSize(width: 720, height: LauncherPanelView.height(for: model)),
-      dark: false, content: LauncherPanelView(model: model))
+    for dark in [false, true] {
+      try await Self.panelShot(
+        "launcher-kill", size: NSSize(width: 720, height: LauncherPanelView.height(for: model)),
+        dark: dark, content: LauncherPanelView(model: model))
+    }
   }
 
   /// 第一次打开：挑要用的功能（勾选读写都在临时偏好域）
-  @Test(.enabled(if: directory != nil)) func readmeWelcome() async throws {
+  @Test(.enabled(if: directory != nil)) func welcome() async throws {
     Prefs.registerDefaults()
     let (suite, suiteName) = try Self.scratchDefaults()
     defer { suite.removePersistentDomain(forName: suiteName) }
+    // 新装的样子：五个功能勾着、插件都没勾，再替他挑几个插件
+    Feature.seedNewInstall(suite, domainName: suiteName)
+    for feature in [Feature.snippets, .notes, .reminders] {
+      suite.set(true, forKey: feature.prefsKey)
+    }
     let view = OnboardingView(center: HotKeyCenter(), firstRun: true, screen: .welcome)
     let height = max(OnboardingView.size.height, NSHostingView(rootView: view).fittingSize.height)
     // 引导是设置窗上的一张 sheet，截设置窗截不到它：放进一扇看不见标题栏的窗口里截（要能当 key，勾选才上色）
@@ -912,11 +936,13 @@ struct WebsiteShotsTests {
     window.titlebarAppearsTransparent = true
     window.titleVisibility = .hidden
     window.contentView = NSHostingView(rootView: view.ignoresSafeArea().defaultAppStorage(suite))
-    try await Self.windowShot("readme-welcome", window, dark: false, settle: 1.2)
+    for dark in [false, true] {
+      try await Self.windowShot("welcome", window, dark: dark, settle: 1.2)
+    }
   }
 
   /// 设置 › 提醒：几条提醒和它们下一次响的时间（固定的列表和「现在」，不读写偏好）
-  @Test(.enabled(if: directory != nil)) func readmeReminders() async throws {
+  @Test(.enabled(if: directory != nil)) func reminders() async throws {
     Prefs.registerDefaults()
     let now = try #require(
       Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: 8)))
@@ -940,18 +966,1012 @@ struct WebsiteShotsTests {
           schedule: .init(kind: .weekly, time: 12 * 60 + 30, days: Reminder.Schedule.workdays),
           alert: .status, statusID: "back"),
       ] + Reminder.examples.dropFirst()
-    let navigation = SettingsNavigation(defaults: nil)
-    navigation.page = .reminders
-    let settings = SettingsWindow(
-      navigation: navigation,
-      page: { page in
-        page == .reminders
-          ? AnyView(
-            RemindersTab(fixed: list, now: now, plugins: [.reminders, .island, .statusScreen]))
-          : AnyView(EmptyView())
-      }, onboarding: { AnyView(EmptyView()) }, frameName: nil)
-    settings.window.setContentSize(NSSize(width: 780, height: 640))
-    try await Self.windowShot("readme-reminders", settings.window, dark: false, settle: 1.2)
+    let (suite, suiteName) = try Self.scratchDefaults()
+    defer { TestDefaults.remove(suiteName) }
+    try await Self.settingsShot("reminders", .reminders, suite: suite) {
+      RemindersTab(fixed: list, now: now, plugins: [.reminders, .island, .statusScreen])
+    }
+  }
+
+  // MARK: 每个功能一张（2026-12-30，官网和 README 每一节都配图）
+
+  /// 片段：剪贴板面板切到「片段」，几条带备注和关键词的，选中一条展开（屏上）
+  @Test(.enabled(if: directory != nil)) func snippets() async throws {
+    Prefs.registerDefaults()
+    let (store, dir) = try Self.snippetStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let model = ClipboardPanelModel(store: store)
+    model.scope = .snippets
+    if let first = model.visibleItems.first { model.select(first) }
+    for dark in [false, true] {
+      try await Self.panelShot(
+        "snippets",
+        size: NSSize(
+          width: ClipboardPanelView.width, height: ClipboardPanelView.height(for: model)),
+        dark: dark, content: ClipboardPanelView(model: model))
+    }
+  }
+
+  /// 启动器：时区换算、脚本命令（屏上）
+  @Test(.enabled(if: directory != nil)) func launcherTime() async throws {
+    Prefs.registerDefaults()
+    let model = try Self.launcherModel()
+    let now = try Date("2026-11-03T06:32:00Z", strategy: .iso8601)
+    let zone = try #require(TimeZone(identifier: zh("Asia/Shanghai", en: "America/New_York")))
+    model.clock = { (now, zone) }
+    model.query = zh("伦敦 3pm 是北京几点", en: "3pm London in New York")
+    for dark in [false, true] {
+      try await Self.panelShot(
+        "launcher-time", size: NSSize(width: 720, height: LauncherPanelView.height(for: model)),
+        dark: dark, content: LauncherPanelView(model: model))
+    }
+  }
+
+  @Test(.enabled(if: directory != nil)) func launcherScripts() async throws {
+    Prefs.registerDefaults()
+    let package = zh("我的脚本", en: "My Scripts")
+    func script(_ title: String, _ keyword: String, _ icon: ScriptCommand.Icon, _ summary: String)
+      -> ScriptCommand
+    {
+      var script = ScriptCommand(
+        path: "/Users/me/Scripts/\(keyword).sh", title: title, interpreter: ["/bin/zsh"])
+      script.keyword = keyword
+      script.icon = icon
+      script.summary = summary
+      script.package = package
+      return script
+    }
+    let all = [
+      script(
+        zh("天气", en: "Weather"), "tq", .emoji("⛅"), zh("查一个城市今天的天气", en: "Today’s forecast for a city")
+      ),
+      script(
+        zh("JSON 格式化", en: "Format JSON"), "json", .symbol("curlybraces"),
+        zh("排好版再拷贝", en: "Pretty-print, then copy")),
+      script(
+        zh("Unix 时间戳", en: "Unix Timestamp"), "time", .emoji("⏱\u{FE0F}"),
+        zh("时间戳和日期互转", en: "Convert to and from dates")),
+      script(
+        zh("切换深色模式", en: "Toggle Dark Mode"), "dark", .symbol("circle.lefthalf.filled"),
+        zh("浅色和深色来回切", en: "Switch between light and dark")),
+      script(
+        zh("切换声音输出", en: "Switch Audio Output"), "out", .symbol("speaker.wave.2.fill"),
+        zh("耳机、显示器、扬声器", en: "Headphones, display, or speakers")),
+      script(
+        zh("更新 Homebrew", en: "Update Homebrew"), "up", .emoji("🍺"),
+        zh("边跑边显示输出", en: "Shows output as it runs")),
+    ]
+    let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
+    model.engines = { [] }
+    model.boundHotKey = { $0.defaultHotKey }
+    model.scripts = { all }
+    model.query = package
+    for dark in [false, true] {
+      try await Self.panelShot(
+        "launcher-scripts", size: NSSize(width: 720, height: LauncherPanelView.height(for: model)),
+        dark: dark, content: LauncherPanelView(model: model))
+    }
+  }
+
+  /// 翻译：查一个词，系统词典的释义卡 + 大模型的一张（屏上）
+  @Test(.enabled(if: directory != nil)) func translateWord() async throws {
+    Prefs.registerDefaults()
+    let saved = (ServiceIcons.shared.directory, ServiceIcons.shared.fetch)
+    defer { (ServiceIcons.shared.directory, ServiceIcons.shared.fetch) = saved }
+    ServiceIcons.shared.directory = FileManager.default.temporaryDirectory.appending(
+      path: UUID().uuidString)
+    ServiceIcons.shared.fetch = { _ in nil }
+    let (suite, suiteName) = try Self.scratchDefaults()
+    defer { TestDefaults.remove(suiteName) }
+    var google = TranslateService.builtin(.google)
+    google.isEnabled = true
+    let coordinator = TranslateCoordinator(
+      services: TranslateServiceStore(services: [google]),
+      history: try HistoryStore(db: Database(path: ":memory:")))
+    coordinator.beginInput()
+    let english = InterfaceLanguage.isEnglish
+    coordinator.sourceText = english ? "灵感" : "resilient"
+    coordinator.detected = english ? .zhHans : .en
+    coordinator.target = english ? .en : .zhHans
+    coordinator.translatedSource = coordinator.sourceText
+    coordinator.isWordLookup = true
+    coordinator.dictionary =
+      english
+      ? DictionaryEntry(
+        headword: "灵感", phonetic: "línggǎn",
+        groups: [
+          .init(
+            partOfSpeech: "noun",
+            senses: [
+              .init(
+                definition: "inspiration; a sudden creative idea",
+                examples: ["突然来了灵感 to be struck by a sudden inspiration"])
+            ])
+        ])
+      : DictionaryEntry(
+        headword: "resilient", phonetic: "BrE rɪˈzɪlɪənt, AmE rəˈzɪljənt",
+        groups: [
+          .init(
+            partOfSpeech: "adjective",
+            senses: [
+              .init(
+                definition: "能复原的；有弹性的", note: "material",
+                examples: ["a resilient rubber 有弹性的橡胶"]),
+              .init(
+                definition: "适应力强的；能很快恢复的", note: "person, economy",
+                examples: ["Children are often very resilient. 孩子的适应力往往很强。"]),
+            ])
+        ])
+    coordinator.cards = [
+      .init(service: google, state: .done(english ? "inspiration" : "有弹性的；适应力强的"))
+    ]
+    let speaker = Speaker()
+    for dark in [false, true] {
+      weak var shown: OverlayPanel?
+      let view = TranslatePanelView(
+        coordinator: coordinator, speaker: speaker,
+        resize: { height, mustFit in
+          guard let panel = shown else { return }
+          let visible = (panel.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
+          panel.setContentHeight(
+            TranslatePanelView.panelHeight(height, mustFit: mustFit, visible: visible),
+            animated: false)
+        }
+      ).defaultAppStorage(suite)
+      try await Self.panelShot(
+        "translate-word", size: NSSize(width: 420, height: 420), dark: dark, content: view
+      ) { shown = $0 }
+    }
+  }
+
+  /// 截图翻译盖回原图：一篇外文网页，选区里已经换成译文，选区外还是原文（屏上；译文是写好的，识字、排版、贴回走 App 自己的）
+  @Test(.enabled(if: directory != nil)) func translateImage() async throws {
+    Prefs.registerDefaults()
+    let (suite, suiteName) = try Self.scratchDefaults()
+    defer { TestDefaults.remove(suiteName) }
+    suite.set(true, forKey: Prefs.translateScreenshotOverlay)
+    let story = Self.foreignStory
+    for dark in [false, true] {
+      let page = CGRect(x: 340, y: 60, width: 760, height: 800)
+      let desktop = Self.foreignDesktop(Self.sceneSize, page: page, dark: dark)
+      try await Self.selectionScene(
+        "translate-image", image: desktop, windows: [page],
+        selection: CGRect(x: 364, y: 136, width: 712, height: 384), styles: suite, dark: dark,
+        crop: CGRect(x: 200, y: 30, width: 1040, height: 650)
+      ) { view in
+        view.translateHandler = { image, scale in
+          guard let lines = await OCR.recognizeLines(in: image) else { return .init() }
+          let segments = await ScreenshotOverlay.prepareSegments(of: lines, in: image)
+          let translations = segments.map { segment in
+            story.first { $0.0.prefix(8) == segment.text.prefix(8) }?.1 ?? segment.text
+          }
+          return await ScreenshotOverlay.render(
+            image, segments: segments, translations: translations, pixelsPerPoint: scale)
+        }
+        view.translateInPlace()
+        for _ in 0..<100 where view.translated == nil {
+          try await Task.sleep(for: .milliseconds(100))
+        }
+        try #require(view.translated != nil, "没翻出来")
+        try await Task.sleep(for: .seconds(3))  // 顶上那句提示收起
+      }
+    }
+  }
+
+  /// 在图上选字：截图框好，按 O 认字，选中一段（屏上；高亮是系统的选字层画的）
+  @Test(.enabled(if: directory != nil)) func pickText() async throws {
+    Prefs.registerDefaults()
+    let (suite, suiteName) = try Self.scratchDefaults()
+    defer { TestDefaults.remove(suiteName) }
+    suite.set(true, forKey: Prefs.screenshotPicksText)
+    let phrase = zh("需要密码时找前台", en: "Ask the front desk")
+    for dark in [false, true] {
+      let board = CGRect(x: 330, y: 110, width: 780, height: 560)
+      let desktop = Self.paint(Self.sceneSize) { context in
+        Self.drawDesk(Self.sceneSize, dark: dark)
+        Self.noticePicture(board, context: context, dark: dark)
+      }
+      try await Self.selectionScene(
+        "pick-text", image: desktop, windows: [board],
+        selection: CGRect(x: 370, y: 178, width: 700, height: 460), styles: suite, dark: dark,
+        crop: CGRect(x: 176, y: 36, width: 1088, height: 680)
+      ) { view in
+        view.startPickingText()
+        for _ in 0..<150 where view.textLayer == nil {
+          try await Task.sleep(for: .milliseconds(100))
+        }
+        let layer = try #require(view.textLayer, "没认出字")
+        let range = try #require(layer.text.range(of: phrase), "没找到要选的那句：\(layer.text)")
+        let line = layer.text.lineRange(for: range)
+        layer.selectedRanges = [
+          line.lowerBound..<(layer.text[line].lastIndex { !$0.isNewline }.map(layer.text.index(after:))
+            ?? line.upperBound)
+        ]
+        try await Task.sleep(for: .seconds(1))
+      }
+    }
+  }
+
+  /// 晾衣绳：菜单栏下面一根绳子，挂着几张截图（屏外）
+  @Test(.enabled(if: directory != nil)) func clothesline() async throws {
+    Prefs.registerDefaults()
+    let root = FileManager.default.temporaryDirectory.appending(path: "kitty-site-\(UUID())")
+    defer {
+      try? FileManager.default.removeItem(at: root)
+      ShotThumbnails.shared.clear()
+    }
+    let history = try ShotHistory(db: Database(path: ":memory:"), directory: root)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let lake = Self.paint(CGSize(width: 800, height: 500)) { context in
+      Self.landscape(CGRect(x: 0, y: 0, width: 800, height: 500), warm: false, context: context)
+    }
+    let shots = [
+      Self.reportShot(), Self.barChart(), Self.photo(), Self.bookingShot(), Self.heroImage(), lake,
+    ]
+    var items: [ShotHistory.Item] = []
+    for (index, shot) in shots.enumerated() {
+      let id = UUID()
+      let thumb = Self.scaled(shot, maxPixel: 640)
+      try #require(NSBitmapImageRep(cgImage: thumb).representation(using: .png, properties: [:]))
+        .write(to: history.thumbnailURL(for: id))
+      items.append(
+        ShotHistory.Item(
+          id: id, kind: .shot, createdAt: .now.addingTimeInterval(-Double(index) * 90),
+          pixelSize: CGSize(width: shot.width, height: shot.height), scale: 2, source: "Safari",
+          bytes: 1))
+    }
+    history.seed(items)
+    for item in items { _ = await ShotThumbnails.shared.image(for: item, in: history) }
+    let width: CGFloat = 1000
+    let height = ClotheslineLayout.panelHeight(width: width)
+    let line = Clothesline(history: history)
+    line.model.setPegged(items.map(\.id))
+    line.layout(width: width, gap: ClotheslineLayout.gap(notch: nil))
+    line.settleNow()
+    // 取整：带小数的高度会在顶上多出一行透明像素，转格式时被当成圆角面板
+    let size = CGSize(width: width, height: (height + 60).rounded(.down))
+    for dark in [false, true] {
+      let desk = Self.paint(size) { _ in Self.drawDesk(size, dark: dark) }
+      try Self.offscreen(
+        ZStack(alignment: .top) {
+          Image(decorative: desk, scale: 2)
+          ClotheslineView(model: line.model).frame(width: width, height: height)
+            .padding(.top, 30)
+        }, size: size, dark: dark, name: "clothesline-\(dark ? "dark" : "light")", settle: 1)
+    }
+  }
+
+  /// 正在录屏：选区边框、录制条、摄像头小窗、点按圈和按键胶囊（屏上，几扇自己的窗口拼起来截）
+  @Test(.enabled(if: directory != nil)) func recordScene() async throws {
+    Prefs.registerDefaults()
+    let size = Self.sceneSize
+    let origin = try Self.corner()
+    let browser = CGRect(x: 170, y: 70, width: 1100, height: 700)  // 左上原点
+    let region = CGRect(
+      x: origin.x + browser.minX, y: origin.y + size.height - browser.maxY, width: browser.width,
+      height: browser.height)
+    let screen = CGRect(origin: origin, size: size)
+    for dark in [false, true] {
+      let desktop = Self.paint(size) { context in
+        Self.drawDesk(size, dark: dark)
+        let page = Self.browserChrome(
+          browser, url: "travel.example.com/weekend/old-towns", dark: dark, context: context)
+        Self.draw(Self.articlePage(width: page.width, dark: dark), topOf: page, in: browser)
+      }
+      let backdrop = Self.imageWindow(desktop, frame: screen, level: .floating)
+      let border = NSWindow(
+        contentRect: region.insetBy(dx: -ScrollBorderView.margin, dy: -ScrollBorderView.margin),
+        styleMask: [.borderless], backing: .buffered, defer: false)
+      border.isReleasedWhenClosed = false
+      border.isOpaque = false
+      border.backgroundColor = .clear
+      border.level = .floating
+      border.ignoresMouseEvents = true
+      border.contentView = ScrollBorderView(animates: false)
+      border.orderFrontRegardless()
+      let input = InputOverlay(frame: region, clicks: true, keysBottom: region.minY + 28)
+      input.panel.orderFrontRegardless()  // 不 present：不装鼠标键盘监听
+      input.press(0, at: CGPoint(x: region.minX + 470, y: region.minY + 250), animated: false)
+      for key in ["⌘", "C"].prefix(1) { input.showKey(key + "C", animated: false) }
+      let bubble = RecordCamera.defaultFrame(
+        diameter: RecordCamera.Size.medium.diameter, region: region, visible: screen)
+      let camera = NSWindow(
+        contentRect: bubble, styleMask: [.borderless], backing: .buffered, defer: false)
+      camera.isReleasedWhenClosed = false
+      camera.isOpaque = false
+      camera.backgroundColor = .clear
+      camera.level = .floating
+      camera.ignoresMouseEvents = true
+      let face = CameraBubble(frame: NSRect(origin: .zero, size: bubble.size))
+      let portrait = NSImageView(frame: face.bounds)
+      portrait.image = NSImage(cgImage: Self.portrait(), size: bubble.size)
+      face.addSubview(portrait)
+      camera.contentView = face
+      camera.orderFrontRegardless()
+      let hud = RecordingHUD(
+        state: .recording(83), stopKey: "⌥R", systemAudio: true, microphone: true)
+      hud.arrange(
+        region: region, screen: screen, visible: screen.insetBy(dx: 0, dy: 16), display: nil,
+        isFullScreen: false)
+      hud.panel.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      hud.panel.ignoresMouseEvents = true
+      hud.panel.orderFrontRegardless()
+      defer {
+        hud.close()
+        input.panel.orderOut(nil)
+        for window in [camera, border, backdrop] { window.orderOut(nil) }
+      }
+      try await Task.sleep(for: .seconds(0.5))
+      try Self.write(
+        try await Self.capture(
+          backdrop.frame, windows: [backdrop, border, input.panel, camera, hud.panel]),
+        "record-scene-\(dark ? "dark" : "light")")
+    }
+  }
+
+  /// 转文字的窗口：一段例会录音，带时间，两段对照着译文（屏上，真窗口）
+  @Test(.enabled(if: directory != nil)) func transcribe() async throws {
+    Prefs.registerDefaults()
+    let (suite, suiteName) = try Self.scratchDefaults()
+    defer { TestDefaults.remove(suiteName) }
+    let center = TranscribeCenter(
+      dataDirectory: URL.temporaryDirectory.appending(path: "kitty-site-\(UUID())"))
+    let lines: [(Double, String, String)] = [
+      (
+        0, zh("我们先过一下上周的数据，主要看留存和转化。", en: "Let’s start with last week’s numbers, mainly retention."),
+        zh("Let’s start with last week’s numbers, mainly retention and conversion.", en: "先看上周的数据，主要是留存。")
+      ),
+      (
+        9, zh("首页改版之后，次日留存涨了大概四个点，比预期好。", en: "Day-1 retention is up about four points after the redesign."),
+        zh("Day-1 retention is up about four points since the redesign, better than we expected.",
+          en: "改版之后次日留存涨了大概四个点。")
+      ),
+      (
+        21, zh("会员续费提醒下周开始提前七天发，文案我今天给出来。", en: "Renewal reminders go out seven days ahead starting next week."),
+        ""
+      ),
+      (
+        34, zh("数据看板还差一张渠道对比的图，周三之前补上。", en: "The dashboard still needs a channel comparison by Wednesday."),
+        ""
+      ),
+      (
+        48, zh("好，那下次例会还是周五下午两点，三楼会议室。", en: "Great. Next sync is Friday at two, same room."), ""
+      ),
+    ]
+    let name = zh("录音 2026-11-03 14.02.10", en: "Recording 2026-11-03 14.02.10")
+    for dark in [false, true] {
+      let document = TranscriptDocument(media: URL(fileURLWithPath: "/tmp/\(name).m4a"))
+      document.state = .ready
+      let locale = zh("zh_CN", en: "en_US")
+      document.locale = Locale(identifier: locale)
+      var segments = lines.enumerated().map { index, line in
+        Transcript.Segment(
+          start: line.0, end: index + 1 < lines.count ? lines[index + 1].0 : 58, text: line.1)
+      }
+      for index in lines.indices where !lines[index].2.isEmpty {
+        segments[index].translation = lines[index].2
+      }
+      document.transcript = Transcript(
+        locale: locale, segments: segments, duration: 58, created: .now, summary: nil)
+      document.saved = URL(fileURLWithPath: "/tmp/\(name).md")
+      document.now = 24
+      let window = NSWindow(
+        contentViewController: .windowContent(
+          TranscriptView(document: document, center: center).defaultAppStorage(suite)))
+      window.title = document.title
+      window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+      window.toolbarStyle = .unified
+      window.isReleasedWhenClosed = false
+      window.setContentSize(NSSize(width: 760, height: 430))
+      try await Self.windowShot("transcribe", window, dark: dark, settle: 1.2)
+    }
+  }
+
+  /// 刘海岛的几种样子：正在播放、录屏计时、下一个日程、文件暂存 + 月历、保持唤醒、提醒、按住说话（屏外，透明底，各一张）
+  @Test(.enabled(if: directory != nil)) func islandStates() throws {
+    Prefs.registerDefaults()
+    let notch = Island.Geometry.notch(width: 200, height: 32)
+    func shot(_ name: String, _ island: Island) throws {
+      try Self.offscreen(
+        IslandView(island: island), size: notch.windowSize, dark: false, name: "island-\(name)",
+        trims: true)
+    }
+    func card(_ activities: [Island.Activity]) -> Island {
+      let island = Island(showing: nil, geometry: notch, activities: activities)
+      island.tapped()
+      return island
+    }
+    let cover = NSImage(cgImage: Self.scaled(Self.photo(), maxPixel: 512), size: .zero)
+    let playing = NowPlayingSnapshot(
+      bundleID: "com.apple.Music", parentBundleID: nil, appName: zh("音乐", en: "Music"),
+      title: zh("江边的晚霞", en: "Riverside Sunset"), artist: zh("示例乐队", en: "The Samples"),
+      album: "", duration: 240, elapsed: 84, timestamp: .now, rate: 1, isPlaying: true,
+      canPrevious: true, canNext: true, canSeek: true, shuffle: 1, repeatMode: 1, artworkID: "a",
+      artwork: nil)
+    try shot(
+      "media",
+      card([
+        Island.Activity(
+          id: NowPlaying.activityID, kind: .media, title: playing.title, detail: playing.artist,
+          symbol: "music.note",
+          media: Island.Media(
+            snapshot: playing, artwork: cover, tint: ArtworkTint.color(of: cover), appIcon: nil,
+            send: { _ in }, seek: { _ in }, open: {}))
+      ]))
+    let recording = Island.Activity(
+      id: "record", kind: .record, title: zh("录屏中", en: "Recording"),
+      symbol: "record.circle.fill", tone: .error,
+      trailing: .elapsed(since: .now.addingTimeInterval(-83)),
+      actions: [
+        Island.Action("\(zh("停止", en: "Stop"))") {}, Island.Action("\(zh("暂停", en: "Pause"))") {},
+      ])
+    let compressing = Island.Activity(
+      id: "compress", kind: .progress, title: zh("正在压缩", en: "Compressing"),
+      detail: zh("录屏 2026-11-03 14.02.08.mov", en: "Screen Recording 2026-11-03.mov"),
+      symbol: "film", trailing: .fraction(0.37),
+      actions: [Island.Action("\(zh("停止", en: "Stop"))") {}])
+    try shot("record", card([recording, compressing]))
+    let start = Date.now.addingTimeInterval(8 * 60 + 2)
+    var event = NextEvent.activity(
+      NextEvent.Entry(
+        id: "e", title: zh("产品周会", en: "Standup"), start: start,
+        end: start.addingTimeInterval(1800), url: URL(string: "https://zoom.us/j/1")),
+      join: { _ in }, openCalendar: {})
+    event.detail = zh("10:30–11:00 · 三楼会议室", en: "10:30–11:00 AM · Room 3B")  // 别跟着跑测试的钟点走
+    try shot("event", card([event]))
+    try shot(
+      "awake", card([KeepAwake.activity(until: .now.addingTimeInterval(3600), display: true) {}]))
+    // 点刘海那一张：快捷动作 + 暂存的文件 + 月历和今天的日程
+    let quick = HotKeyAction.islandShortcuts.map {
+      Island.Action($0.titleResource, symbol: $0.symbol) {}
+    }
+    let day = try #require(
+      Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 3, hour: 9)))
+    let agenda = Island.Agenda(
+      items: [
+        Island.AgendaItem(
+          id: "1", title: zh("产品周会", en: "Standup"), time: "10:30",
+          color: Self.hex(0x5B7CFA).cgColor),
+        Island.AgendaItem(
+          id: "2", title: zh("设计评审", en: "Design Review"), time: "14:00",
+          color: Self.hex(0xFF9F0A).cgColor),
+        Island.AgendaItem(
+          id: "3", title: zh("牙医", en: "Dentist"), time: "18:30",
+          color: Self.hex(0x34C759).cgColor),
+      ], busy: [3, 5, 12, 13, 20, 27])
+    let shelf = [
+      zh("季度方案.md", en: "Q4 Plan.md"), zh("封面.png", en: "Cover.png"),
+      zh("素材.zip", en: "Assets.zip"), zh("会议纪要.txt", en: "Minutes.txt"),
+    ].map { URL(filePath: "/tmp/kitty-site-shelf/\($0)") }
+    try shot(
+      "shelf",
+      Island(
+        showing: nil, geometry: notch, board: [], quickActions: quick, showsHistory: false,
+        calendarDay: day, agenda: agenda, shelf: shelf))
+    // 提醒到点：挂在刘海上，有「知道了」「稍后」
+    var due = Island.Content(
+      title: "\(zh("周会", en: "Team Sync"))",
+      detail: "\(zh("带上周报", en: "Bring the weekly report"))", tone: .info, symbol: "alarm.fill",
+      leading: .tone)
+    due.isPinned = true
+    try shot(
+      "reminder",
+      Island(
+        showing: due, geometry: notch,
+        actions: [
+          Island.Action("\(zh("知道了", en: "Got It"))") {},
+          Island.Action("\(zh("稍后 5 分钟", en: "Snooze 5 Min"))") {},
+        ], expanded: true))
+    var listening = Island.Content(
+      title: HoldToTalk.listening,
+      detail: "\(zh("明天下午三点在三楼会议室开周会", en: "Let’s move the review to Friday at two"))",
+      tone: .progress, symbol: HoldToTalk.symbol, leading: .tone)
+    listening.keepsOpen = true
+    try shot("listening", Island(showing: listening, geometry: notch))
+  }
+
+  /// 全屏提醒：整屏压暗、中间一张卡，倒数 20 秒（屏外）
+  @Test(.enabled(if: directory != nil)) func reminderScreen() throws {
+    Prefs.registerDefaults()
+    let size = Self.sceneSize
+    let example = Reminder.examples[1]
+    let model = ReminderScreenModel(
+      content: .init(
+        title: example.displayTitle, detail: example.displayDetail, symbol: "sleeping-face",
+        seconds: 20, snoozes: [5, 15, 60]), remaining: 18, isSettled: true)
+    try Self.offscreen(
+      ZStack {
+        Image(decorative: Self.desktop(size, dark: false), scale: 2)
+        ReminderScreenView(model: model)
+      }, size: size, dark: false, name: "reminder-screen")
+  }
+
+  /// App 快捷键的面板：访达的菜单快捷键按菜单分栏列出来（屏上）
+  @Test(.enabled(if: directory != nil)) func appShortcuts() async throws {
+    Prefs.registerDefaults()
+    typealias Row = (String, String)
+    let english: [(String, [Row])] = [
+      ("Finder", [("Settings", "⌘,"), ("Empty Trash", "⇧⌘⌫"), ("Hide Finder", "⌘H")]),
+      (
+        "File",
+        [
+          ("New Finder Window", "⌘N"), ("New Folder", "⇧⌘N"), ("New Tab", "⌘T"), ("Open", "⌘O"),
+          ("Close Window", "⌘W"), ("Get Info", "⌘I"), ("Duplicate", "⌘D"), ("Quick Look", "⌘Y"),
+          ("Move to Trash", "⌘⌫"),
+        ]
+      ),
+      (
+        "Edit",
+        [
+          ("Undo", "⌘Z"), ("Redo", "⇧⌘Z"), ("Cut", "⌘X"), ("Copy", "⌘C"), ("Paste", "⌘V"),
+          ("Select All", "⌘A"), ("Emoji & Symbols", "🌐E"),
+        ]
+      ),
+      (
+        "View",
+        [
+          ("as Icons", "⌘1"), ("as List", "⌘2"), ("as Columns", "⌘3"), ("Show Path Bar", "⌥⌘P"),
+          ("Enter Full Screen", "🌐F"),
+        ]
+      ),
+      (
+        "Go",
+        [
+          ("Back", "⌘["), ("Forward", "⌘]"), ("Enclosing Folder", "⌘↑"), ("Downloads", "⌥⌘L"),
+          ("Applications", "⇧⌘A"), ("Go to Folder", "⇧⌘G"), ("Connect to Server", "⌘K"),
+        ]
+      ),
+      ("Window", [("Minimize", "⌘M"), ("Fill", "🌐⌃F"), ("Center", "🌐⌃C")]),
+    ]
+    let chinese: [(String, [Row])] = [
+      ("访达", [("设置", "⌘,"), ("清倒废纸篓", "⇧⌘⌫"), ("隐藏访达", "⌘H")]),
+      (
+        "文件",
+        [
+          ("新建访达窗口", "⌘N"), ("新建文件夹", "⇧⌘N"), ("新建标签页", "⌘T"), ("打开", "⌘O"), ("关闭窗口", "⌘W"),
+          ("显示简介", "⌘I"), ("复制", "⌘D"), ("快速查看", "⌘Y"), ("移到废纸篓", "⌘⌫"),
+        ]
+      ),
+      (
+        "编辑",
+        [
+          ("撤销", "⌘Z"), ("重做", "⇧⌘Z"), ("剪切", "⌘X"), ("拷贝", "⌘C"), ("粘贴", "⌘V"), ("全选", "⌘A"),
+          ("表情与符号", "🌐E"),
+        ]
+      ),
+      (
+        "显示",
+        [("为图标", "⌘1"), ("为列表", "⌘2"), ("为分栏", "⌘3"), ("显示路径栏", "⌥⌘P"), ("进入全屏幕", "🌐F")]
+      ),
+      (
+        "前往",
+        [
+          ("返回", "⌘["), ("前进", "⌘]"), ("上层文件夹", "⌘↑"), ("下载", "⌥⌘L"), ("应用程序", "⇧⌘A"),
+          ("前往文件夹", "⇧⌘G"), ("连接服务器", "⌘K"),
+        ]
+      ),
+      ("窗口", [("最小化", "⌘M"), ("填充", "🌐⌃F"), ("居中", "🌐⌃C")]),
+    ]
+    var reading = MenuReading()
+    for (bar, menu) in (InterfaceLanguage.isEnglish ? english : chinese).enumerated() {
+      for (index, row) in menu.1.enumerated() {
+        reading.shortcuts.append(
+          MenuShortcut(
+            menu: menu.0, path: [], title: row.0, keys: row.1, location: [bar + 1, index]))
+      }
+    }
+    for dark in [false, true] {
+      let model = AppShortcutsModel()
+      model.load(
+        reading, name: zh("访达", en: "Finder"),
+        icon: NSWorkspace.shared.icon(forFile: "/System/Library/CoreServices/Finder.app"),
+        available: NSSize(width: 1100, height: 620))
+      try await Self.panelShot(
+        "app-shortcuts", size: model.layout.size, dark: dark, content: AppShortcutsView(model: model)
+      )
+    }
+  }
+
+  /// 菜单栏收纳：设置页的几排布局（真窗口）和点小箭头出来的那一条（屏上）。不 start：不动真的菜单栏
+  @Test(.enabled(if: directory != nil)) func menuBarTidy() async throws {
+    Prefs.registerDefaults()
+    let (suite, suiteName) = try Self.scratchDefaults()
+    defer { TestDefaults.remove(suiteName) }
+    let tidy = MenuBarTidy(defaults: suite)
+    let apps: [(String, String, MenuBarSections.Section)] = [
+      ("com.apple.iCal", zh("日历", en: "Calendar"), .shown),
+      ("com.apple.Notes", zh("备忘录", en: "Notes"), .shown),
+      ("com.apple.Music", zh("音乐", en: "Music"), .hidden),
+      ("com.apple.weather", zh("天气", en: "Weather"), .hidden),
+      ("com.apple.reminders", zh("提醒事项", en: "Reminders"), .hidden),
+      ("com.apple.MobileSMS", zh("信息", en: "Messages"), .hidden),
+      ("com.apple.Photos", zh("照片", en: "Photos"), .hidden),
+      ("com.apple.podcasts", zh("播客", en: "Podcasts"), .alwaysHidden),
+      ("com.apple.stocks", zh("股市", en: "Stocks"), .alwaysHidden),
+    ]
+    tidy.apps = apps.map {
+      .init(bundleID: $0.0, name: $0.1, pid: -1, count: 1, outsideApplications: false)
+    }
+    tidy.sections = Dictionary(uniqueKeysWithValues: apps.map { ($0.0, $0.2) })
+    try await Self.settingsShot(
+      "menubar-tidy", .menuBarTidy, suite: suite,
+      values: [Prefs.menuBarTidyAlwaysHidden: true]
+    ) { MenuBarTidyTab(tidy: tidy, trusted: true, legacy: false, overflowed: []) }
+    let model = MenuBarPanelModel()
+    let hidden = apps.filter { $0.2 == .hidden }
+    model.groups = [
+      .init(
+        id: "hidden", title: String(localized: MenuBarTidyTab.hiddenTitle),
+        items: hidden.enumerated().map { index, app in
+          .init(
+            id: "\(app.0)#0", bundleID: app.0, index: 0, name: app.1, hint: Array("ASDFG")[index])
+        })
+    ]
+    model.canSwitch = true
+    model.compact = false
+    model.selection = "\(hidden[0].0)#0"
+    for dark in [false, true] {
+      try await Self.panelShot(
+        "menubar-panel", size: model.size, dark: dark, content: MenuBarPanelView(model: model))
+    }
+  }
+
+  /// 各插件的设置页（真的设置窗，屏上）：保持唤醒、平滑滚动、键位映射、触控板手势、睡眠关蓝牙、访达右键、插件页、同步
+  @Test(.enabled(if: directory != nil)) func pluginPages() async throws {
+    Prefs.registerDefaults()
+    let (suite, suiteName) = try Self.scratchDefaults()
+    defer { TestDefaults.remove(suiteName) }
+    try await Self.settingsShot(
+      "finder-menu", .finderMenu, suite: suite, scroll: 0.13
+    ) {
+      FinderMenuTab(
+        extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
+        defaults: suite, startTarget: .image)
+    }
+    try await Self.settingsShot(
+      "keep-awake", .keepAwake, suite: suite,
+      values: [Prefs.keepAwakeSchedule: KeepAwakePlan.Schedule(isOn: true).encoded]
+    ) {
+      KeepAwakeTab(
+        keepAwake: KeepAwake(defaults: suite),
+        apps: ["com.apple.QuickTimePlayerX", "com.apple.TV"])
+    }
+    try await Self.settingsShot(
+      "smooth-scroll", .smoothScroll, suite: suite,
+      values: [
+        FingerGesture.Edge.left.wheelEffectKey: EdgeEffect.brightness.rawValue,
+        FingerGesture.Edge.right.wheelEffectKey: EdgeEffect.volume.rawValue,
+        Prefs.smoothScrollReverseVertical: true,
+      ]
+    ) {
+      SmoothScrollTab(
+        smoothScroll: SmoothScroll(defaults: suite, observes: false), authorized: true, others: [],
+        natural: true, excluded: [])
+    }
+    try await Self.settingsShot(
+      "trackpad-gestures", .trackpadGestures, suite: suite,
+      values: [
+        Prefs.trackpadGestureBindings:
+          "3.tap=app:com.apple.Safari;keys:13.256\n3.doubleTap=action:screenshot\n"
+          + "4.tap=action:clipboard\n4.doubleTap=system:missionControl\n4.hold=action:launcher",
+        FingerGesture.Edge.left.effectKey: EdgeEffect.brightness.rawValue,
+        FingerGesture.Edge.right.effectKey: EdgeEffect.volume.rawValue,
+      ]
+    ) { TrackpadGesturesTab(fixed: .init()) }
+    let off = try Date("2026-11-02T15:41:00Z", strategy: .iso8601).timeIntervalSince1970
+    try await Self.settingsShot(
+      "bluetooth-snooze", .bluetoothSnooze, height: 520, suite: suite,
+      values: [Prefs.bluetoothSnoozeOffAt: off, Prefs.bluetoothSnoozeOnAt: off + 8.4 * 3600]
+    ) { BluetoothSnoozeTab(requestAccess: {}, authorized: true) }
+    // 键位映射：键盘和规则直接摆上，**不 start**——start 会改真键盘的映射。connected / profiles / keyboardID 在 App 里
+    // 是 private，出图用的 worktree 里要先放开（见文件头「键位映射」）
+    let remapping = KeyRemapping(rulesKey: "kitty-site-rules", defaults: suite)
+    let keyboard = RemapKeyboard(id: "site", name: zh("机械键盘", en: "Mechanical Keyboard"))
+    func usage(_ value: UInt64) -> UInt64 { 0x7_0000_0000 | value }
+    remapping.connected = [keyboard]
+    remapping.profiles = [
+      .init(
+        keyboard: keyboard,
+        rules: [
+          RemapRule(source: usage(0x39), target: usage(0x29)),  // Caps Lock → Esc
+          RemapRule(source: usage(0xE6), target: usage(0xE7)),  // Right Option → Right Command
+          RemapRule(source: usage(0x46), target: 0xC_0000_00CD),  // Print Screen → 播放 / 暂停
+          RemapRule(source: usage(0x4A), target: 0xC_0000_00EA),  // Home → 音量 −
+        ])
+    ]
+    try await Self.settingsShot("key-remapping", .keyRemapping, suite: suite) {
+      KeyRemappingTab(remapping: remapping, keyboardID: keyboard.id)
+    }
+    try await Self.settingsShot("plugins", .plugins, suite: suite) {
+      PluginsPage(
+        fixed: .init(added: [.snippets, .notes, .reminders, .windowLayout, .island], lacking: []))
+    }
+    let syncer = NoteSyncer(store: try NoteStore(db: Database(path: ":memory:")), defaults: suite)
+    suite.set(
+      SyncSection.iCloudDrive.appending(path: zh("Kitty Tools 同步", en: "Kitty Tools Sync")).path,
+      forKey: Prefs.notesSyncFolder)
+    suite.set("site", forKey: Prefs.notesSyncLibrary)
+    suite.set([String](), forKey: Prefs.syncSkipped)
+    let synced = NoteSyncer(store: syncer.store, defaults: suite)
+    synced.status = .idle
+    synced.lastSync = .now.addingTimeInterval(-120)
+    synced.peers = [
+      .init(id: "1", name: "MacBook Air", seen: .now.addingTimeInterval(-300)),
+      .init(id: "2", name: "iMac", seen: .now.addingTimeInterval(-7200)),
+    ]
+    try await Self.settingsShot("sync", .general, height: 700, suite: suite) {
+      Form { SyncSection(syncer: synced) }.formStyle(.grouped)
+    }
+  }
+
+  /// 快捷键速查表（设置窗上的表单，放进一扇看不见标题栏的窗口里截，同欢迎页）
+  @Test(.enabled(if: directory != nil)) func shortcuts() async throws {
+    Prefs.registerDefaults()
+    let (suite, suiteName) = try Self.scratchDefaults()
+    defer { TestDefaults.remove(suiteName) }
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: ShortcutsSheet.width, height: 520),
+      styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.titlebarAppearsTransparent = true
+    window.titleVisibility = .hidden
+    window.contentView = NSHostingView(
+      rootView: ShortcutsSheet(page: .screenshot).ignoresSafeArea().defaultAppStorage(suite))
+    for dark in [false, true] {
+      try await Self.windowShot("shortcuts", window, dark: dark, settle: 1.2)
+    }
+  }
+
+  // MARK: 新画面用的
+
+  static let sceneSize = CGSize(width: 1440, height: 900)
+
+  /// 设置窗停在某一页（780 宽），浅深各一张。values 写进临时偏好域，截完去掉；scroll：表单往下滚到几成
+  private static func settingsShot(
+    _ name: String, _ page: SettingsPage, height: CGFloat = 640, suite: UserDefaults,
+    values: [String: Any] = [:], scroll: CGFloat = 0, view: @escaping () -> some View
+  ) async throws {
+    for (key, value) in values { suite.set(value, forKey: key) }
+    if let feature = page.feature { suite.set(true, forKey: feature.prefsKey) }
+    defer { for key in values.keys { suite.removeObject(forKey: key) } }
+    for dark in [false, true] {
+      let navigation = SettingsNavigation(defaults: nil)
+      navigation.page = page
+      let settings = SettingsWindow(
+        navigation: navigation,
+        page: {
+          $0 == page ? AnyView(view().settingsDefaults(suite)) : AnyView(EmptyView())
+        }, onboarding: { AnyView(EmptyView()) }, frameName: nil)
+      settings.window.setContentSize(NSSize(width: 780, height: height))
+      try await windowShot(name, settings.window, dark: dark, settle: 1.2) { window in
+        window.makeFirstResponder(nil)  // 第一个输入框别带着选中的底色
+        guard scroll > 0, let view = window.contentView else { return }
+        // 侧栏也是滚动视图：挑内容最高的那一个
+        func scrolls(_ view: NSView) -> [NSScrollView] {
+          [view as? NSScrollView].compactMap(\.self) + view.subviews.flatMap(scrolls)
+        }
+        let form = scrolls(view).max {
+          ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0)
+        }
+        guard let form, let document = form.documentView else { return }
+        document.scroll(
+          NSPoint(x: 0, y: (document.frame.height - form.contentSize.height) * scroll))
+      }
+    }
+  }
+
+  /// 截图框选的一幕：冻结的假桌面 + 选区（左上原点），prepare 摆到要拍的样子再截
+  private static func selectionScene(
+    _ name: String, image: CGImage, windows: [CGRect], selection: CGRect, styles: UserDefaults,
+    dark: Bool, crop: CGRect = CGRect(origin: .zero, size: sceneSize),
+    prepare: (SelectionView) async throws -> Void
+  ) async throws {
+    let size = sceneSize
+    func flip(_ rect: CGRect) -> CGRect {
+      CGRect(x: rect.minX, y: size.height - rect.maxY, width: rect.width, height: rect.height)
+    }
+    let view = SelectionView(
+      image: image, windows: windows.map(flip) + [CGRect(origin: .zero, size: size)],
+      session: SelectionSession(mode: .capture, lastRegion: .zero))
+    view.styleDefaults = styles
+    let window = NSWindow(
+      contentRect: NSRect(origin: try corner(), size: size), styleMask: [.borderless],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.level = .floating
+    window.ignoresMouseEvents = true
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    view.frame = NSRect(origin: .zero, size: size)
+    window.contentView = view
+    window.orderFrontRegardless()
+    defer { window.orderOut(nil) }
+    view.select(flip(selection))
+    try await Task.sleep(for: .seconds(0.6))
+    try await prepare(view)
+    let shot = try await capture(window.frame, windows: [window])
+    try write(
+      try #require(shot.cropping(to: crop.applying(.init(scaleX: 2, y: 2)))),
+      "\(name)-\(dark ? "dark" : "light")")
+  }
+
+  /// 壁纸 + 菜单栏（在 paint 里调）
+  static func drawDesk(_ size: CGSize, dark: Bool) {
+    NSImage(cgImage: wallpaper(dark: dark), size: sceneSize).draw(
+      in: CGRect(origin: .zero, size: CGSize(width: size.width, height: size.width * 0.625)),
+      from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    menuBar(width: size.width, dark: dark)
+  }
+
+  /// 外文网页的几段：（原文，译文）。中文版是英文译成中文，英文版是法文译成英文
+  static var foreignStory: [(String, String)] {
+    InterfaceLanguage.isEnglish
+      ? [
+        ("Un week-end au bord du lac", "A Weekend by the Lake"),
+        (
+          "Le premier train part à sept heures et longe la rive pendant quarante minutes. Installez-vous à gauche pour voir le soleil se lever sur l’eau.",
+          "The first train leaves at seven and follows the shore for forty minutes. Sit on the left to watch the sun rise over the water."
+        ),
+        (
+          "Au village, le marché ouvre le samedi matin. On y trouve du pain encore chaud, des fromages de montagne et du miel des environs.",
+          "In the village, the market opens on Saturday morning. You’ll find warm bread, mountain cheeses, and local honey."
+        ),
+        (
+          "L’après-midi, louez un vélo près de la gare. Le tour du lac prend environ deux heures, avec une longue pause pour le café.",
+          ""
+        ),
+      ]
+      : [
+        ("A Weekend by the Lake", "湖边的周末"),
+        (
+          "The first train leaves at seven and follows the shore for forty minutes. Sit on the left side of the car to watch the sun come up over the water.",
+          "第一班火车早上七点出发，沿着湖岸开四十分钟。记得坐在车厢左边，能看着太阳一点一点从水面上升起来。"
+        ),
+        (
+          "In the village, the market opens early on Saturday morning. You will find warm bread, mountain cheese, and honey from the farms nearby.",
+          "镇上的集市周六一早就开张，买得到刚出炉的面包、山里的奶酪，还有附近农场自己产的蜂蜜。"
+        ),
+        (
+          "In the afternoon, rent a bike next to the station. The ride around the lake takes about two hours, with a long stop for coffee.",
+          ""
+        ),
+      ]
+  }
+
+  /// 一扇外文网页的窗口摆在桌面上：标题、两段、一张风景、再一段
+  static func foreignDesktop(_ size: CGSize, page frame: CGRect, dark: Bool) -> CGImage {
+    paint(size) { context in
+      drawDesk(size, dark: dark)
+      let page = browserChrome(
+        frame, url: "lakeside.example.com/weekend", dark: dark, context: context)
+      let ink = dark ? hex(0xF2F2F5) : hex(0x1D1D1F)
+      let style = NSMutableParagraphStyle()
+      style.lineSpacing = 9
+      func text(_ text: String, y: CGFloat) {
+        NSAttributedString(
+          string: text,
+          attributes: [
+            .font: NSFont.systemFont(ofSize: 20), .foregroundColor: ink, .paragraphStyle: style,
+          ]
+        ).draw(in: CGRect(x: page.minX + 48, y: y, width: page.width - 96, height: 130))
+      }
+      let story = foreignStory
+      label(
+        story[0].0, at: CGPoint(x: page.minX + 48, y: page.minY + 48), size: 36, weight: .bold,
+        color: ink)
+      text(story[1].0, y: page.minY + 122)
+      text(story[2].0, y: page.minY + 268)
+      let picture = CGRect(x: page.minX + 48, y: page.minY + 450, width: page.width - 96, height: 170)
+      NSGraphicsContext.saveGraphicsState()
+      NSBezierPath(roundedRect: picture, xRadius: 12, yRadius: 12).addClip()
+      landscape(picture, warm: false, context: context)
+      NSGraphicsContext.restoreGraphicsState()
+      text(story[3].0, y: picture.maxY + 24)
+    }
+  }
+
+  /// 一扇看图窗口：一张墙上告示的照片（字在图里，选不中的那种）
+  static func noticePicture(_ frame: CGRect, context: CGContext, dark: Bool) {
+    let content = windowChrome(
+      frame, title: zh("会议室告示.jpg", en: "Meeting Room Notice.jpg"), dark: dark, context: context)
+    NSGraphicsContext.saveGraphicsState()
+    NSBezierPath(roundedRect: frame, xRadius: 16, yRadius: 16).addClip()
+    NSBezierPath(rect: content).addClip()
+    fill(content, hex(0xD9CDBF))
+    let paper = content.insetBy(dx: 60, dy: 38)
+    context.saveGState()
+    context.setShadow(
+      offset: CGSize(width: 0, height: 6), blur: 18, color: NSColor(white: 0, alpha: 0.3).cgColor)
+    fill(paper, hex(0xFFFDF8), radius: 4)
+    context.restoreGState()
+    label(
+      zh("三楼会议室", en: "Meeting Room 3B"), at: CGPoint(x: paper.minX + 48, y: paper.minY + 52),
+      size: 36, weight: .bold, color: hex(0x1D1D1F))
+    let lines =
+      InterfaceLanguage.isEnglish
+      ? [
+        "Open 9 AM to 7 PM, Monday to Friday", "Book online at least one hour ahead",
+        "Wi-Fi network: Office-Guest", "Ask the front desk for the password",
+        "Please wipe the whiteboard when you leave",
+      ]
+      : [
+        "开放时间：周一到周五 9:00–19:00", "至少提前一小时在线预订", "无线网络：Office-Guest", "需要密码时找前台要一下",
+        "离开前请擦掉白板上的字",
+      ]
+    for (index, line) in lines.enumerated() {
+      label(
+        line, at: CGPoint(x: paper.minX + 48, y: paper.minY + 128 + CGFloat(index) * 50), size: 23,
+        color: hex(0x3A3A3C))
+    }
+    NSGraphicsContext.restoreGraphicsState()
+  }
+
+  /// 摄像头小窗里的人：画出来的半身像（400 × 400 pt）
+  static func portrait() -> CGImage {
+    paint(CGSize(width: 400, height: 400)) { context in
+      fill(CGRect(x: 0, y: 0, width: 400, height: 400), hex(0xBFD7EA))
+      fill(CGRect(x: 250, y: 40, width: 110, height: 150), hex(0xEAF3FA), radius: 6)
+      fill(CGRect(x: 303, y: 40, width: 4, height: 150), hex(0xBFD7EA))
+      let oval = { (rect: CGRect, color: Int) in fill(rect, hex(color), oval: true) }
+      fill(CGRect(x: 60, y: 300, width: 280, height: 200), hex(0xFF7A9C), radius: 90)  // 衣服
+      fill(CGRect(x: 172, y: 250, width: 56, height: 80), hex(0xF0BE9A), radius: 26)  // 脖子
+      oval(CGRect(x: 112, y: 88, width: 176, height: 180), 0x3B2A2A)  // 头发
+      fill(CGRect(x: 112, y: 170, width: 176, height: 110), hex(0x3B2A2A), radius: 40)
+      oval(CGRect(x: 130, y: 122, width: 140, height: 162), 0xF8CFAE)  // 脸
+      fill(CGRect(x: 126, y: 108, width: 148, height: 52), hex(0x3B2A2A), radius: 26)  // 刘海
+      oval(CGRect(x: 164, y: 192, width: 13, height: 16), 0x2B2020)
+      oval(CGRect(x: 223, y: 192, width: 13, height: 16), 0x2B2020)
+      oval(CGRect(x: 142, y: 218, width: 26, height: 14), 0xF5A99A)
+      oval(CGRect(x: 232, y: 218, width: 26, height: 14), 0xF5A99A)
+      let smile = NSBezierPath()
+      smile.move(to: CGPoint(x: 180, y: 236))
+      smile.curve(
+        to: CGPoint(x: 220, y: 236), controlPoint1: CGPoint(x: 188, y: 252),
+        controlPoint2: CGPoint(x: 212, y: 252))
+      smile.lineWidth = 5
+      smile.lineCapStyle = .round
+      hex(0xB4534B).setStroke()
+      smile.stroke()
+    }
+  }
+
+  /// 片段的一库：几条常用的，带备注和关键词
+  private static func snippetStore() throws -> (ClipboardStore, URL) {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "kitty-site-\(UUID())")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let store = try ClipboardStore(
+      db: Database(path: ":memory:"), images: ImageStore(directory: dir))
+    let rows: [(String, String, String?)] = [
+      (
+        zh("会议号 482 1190 337，进来先静音，资料在日程附件里。", en: "Join with ID 482 1190 337. Please mute when you enter; slides are attached to the invite."),
+        zh("例会链接", en: "Meeting info"), ";meet"
+      ),
+      (
+        zh("上海市示例路 100 号 3 号楼 5 层，到了打前台电话。", en: "100 Example Street, Floor 5. Call the front desk when you arrive."),
+        zh("公司地址", en: "Office address"), ";addr"
+      ),
+      ("{date:yyyy-MM-dd} {time}", zh("今天的日期和时间", en: "Today’s date and time"), ";now"),
+      (
+        zh("谢谢反馈，我们已经记下来了，有进展会第一时间告诉你。", en: "Thanks for the feedback. We’ve logged it and will let you know as soon as there’s news."),
+        zh("客服回复", en: "Support reply"), ";thx"
+      ),
+      (
+        zh(
+          "{input:称呼}，你好：\n附件是 {date-1w:M月d日} 到 {date:M月d日} 的周报，请查收。\n{cursor}",
+          en:
+            "Hi {input:Name},\nAttached is the weekly report for {date-1w:MMM d} to {date:MMM d}.\n{cursor}"
+        ), zh("周报邮件", en: "Weekly report email"), ";weekly"
+      ),
+    ]
+    for (text, note, keyword) in rows {
+      store.saveSnippet(text)
+      if let id = store.items.first(where: { $0.text == text })?.id {
+        store.update([id]) {
+          $0.note = note
+          $0.keyword = keyword
+        }
+      }
+    }
+    return (store, dir)
   }
 
   // MARK: 屏上出图
@@ -2006,9 +3026,11 @@ struct WebsiteShotsTests {
     return context.makeImage()!
   }
 
-  static func fill(_ rect: CGRect, _ color: NSColor, radius: CGFloat = 0) {
+  static func fill(_ rect: CGRect, _ color: NSColor, radius: CGFloat = 0, oval: Bool = false) {
     color.setFill()
-    NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+    (oval
+      ? NSBezierPath(ovalIn: rect)
+      : NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)).fill()
   }
 
   /// 一行字，左上角在 point；返回它的宽

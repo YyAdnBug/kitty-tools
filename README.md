@@ -30,7 +30,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/welcome.png" width="580" alt="第一次打开：挑要用的功能">
+  <img src="docs/images/home.png" width="290" alt="主界面：各个功能一格一格摆着">
+  <img src="docs/images/welcome.png" width="395" alt="第一次打开的欢迎页：勾选要用的功能和插件">
 </p>
 
 macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序坞：点菜单栏图标打开主界面，全部功能一格一格摆着（格子能藏、能排，启动器命令也能放上去；直接打字就转到启动器里搜），也都能用全局快捷键或启动器呼出。弹出时不抢前台 App 的焦点，选好内容能直接粘贴回原来的 App。功能只有剪贴板、片段、启动器、翻译、截图、录制六样（新装都开着），便签、提醒、转文字、状态屏、启动台、程序坞预览、访达右键、刘海岛、菜单栏收纳、保持唤醒、睡眠关蓝牙、平滑滚动、App 快捷键、键位映射和触控板手势做成了插件，要用时在 设置 › 插件 里添加，不添加就不出现、不运行；第一次打开时的引导里先挑一遍。界面有简体中文和 English，默认跟系统语言。识字、语种检测和敏感内容识别都在本机完成，密钥存在系统钥匙串里。提示从屏幕顶部的刘海冒出来（别的程序、脚本也能推提示上来），设置和数据每天自动备份、能在几台 Mac 之间同步（同步盘里的文件夹或 WebDAV 服务器）。支持浅色 / 深色外观，强调色可以自选；macOS 26 起 App 图标是分层图标，跟着系统的图标风格（深色、着色、透明）变。新版本在 App 内一键更新，打不开 GitHub 时自动改走国内镜像。
@@ -70,7 +71,11 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 ### 📋 剪贴板历史
 
 <p align="center">
-  <img src="docs/images/clipboard.png" width="720" alt="剪贴板历史面板">
+  <img src="docs/images/clipboard.png" width="720" alt="剪贴板历史面板：选中的一段文字原地展开，下面是链接、图片、颜色值和代码">
+  <br><br>
+  <img src="docs/images/clipboard-code.png" width="720" alt="剪贴板历史：选中一段 SQL，原地展开，带行号和着色">
+  <br><br>
+  <img src="docs/images/clipboard-cards.png" width="800" alt="剪贴板的卡片样式：文字、图片、链接、代码、颜色横着排成一排">
 </p>
 
 - 自动记录复制过的**文本（保留格式，图文混排的一段粘回去图片还在）、图片和文件**，重复内容只挪到最前面；远程控制、输入法跨设备同步过来的文字也记
@@ -89,11 +94,13 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 ### 🚀 启动器
 
 <p align="center">
-  <img src="docs/images/launcher-calc.png" width="720" alt="启动器：单位换算">
+  <img src="docs/images/launcher-calc.png" width="720" alt="启动器：输入单位换算，直接出结果">
   <br><br>
-  <img src="docs/images/launcher-files.png" width="720" alt="启动器：文件搜索">
+  <img src="docs/images/launcher-files.png" width="49%" align="top" alt="启动器：「open 报告」列出名字里有「报告」的文件和文件夹">
+  <img src="docs/images/launcher-kill.png" width="49%" align="top" alt="启动器：「kill」列出后台进程、占的内存和端口">
   <br><br>
-  <img src="docs/images/launcher-kill.png" width="720" alt="启动器：kill 列出后台进程和监听的端口">
+  <img src="docs/images/launcher-time.png" width="49%" align="top" alt="启动器：「伦敦 3pm 是北京几点」，答案是 23:00">
+  <img src="docs/images/launcher-scripts.png" width="49%" align="top" alt="启动器：自己的几个脚本，各有图标和说明">
 </p>
 
 - **搜 App**：中文名、英文名、拼音全拼和首字母都能搜（「huodong」「hdjsq」都能找到活动监视器），按使用习惯排序（同一个字选过一次，下次就排第一），iPad App 也能用中文名搜到，界面换成英文后中英文名照样都能搜；⌘D 收藏常用项，空输入时排在最前；正在运行的 App 在 ⌘K 里能退出、隐藏、强制退出
@@ -115,7 +122,12 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 
 ### 🌐 翻译
 
-<img src="docs/images/translate.png" width="360" align="right" alt="翻译浮窗：一段英文，两个翻译服务同时给出译文">
+<p align="center">
+  <img src="docs/images/translate.png" width="49%" align="top" alt="翻译浮窗：一段英文，两家服务的译文">
+  <img src="docs/images/translate-word.png" width="49%" align="top" alt="查单词：词典释义按词性和义项排好，带例句">
+  <br><br>
+  <img src="docs/assets/shots/translate-image-light.jpg" width="720" alt="截图翻译：选区里的外文网页已经换成译文，选区外还是原文">
+</p>
 
 - **划词翻译**：在任意 App 里选中文字按快捷键就翻译，浮窗出现在屏幕上方正中（也能改成跟着鼠标）；取不到选区时自动改用 ⌘C 取词，用完把剪贴板恢复原样
 - **输入翻译、复制即译、截图翻译**：复制即译能设成每次复制都译，或很快连按两下 ⌘C 才译；截图翻译框选屏幕上的文字，本机识别后翻译，新装默认把译文盖回原图，放不下的段放进旁边的译文卡片；也能在 设置 › 翻译 里改成在浮窗里看，两种随时一键互换；只截到一个词时自动走浮窗、带词典释义
@@ -127,12 +139,17 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 - 支持 30 种语言（越南语、泰语、印尼语、阿拉伯语、土耳其语、荷兰语、波兰语、乌克兰语……），目标语言选「自动」时在第一 / 第二语言之间互译；很长的文字按段、按句切开依次翻，不会翻到一半就断；支持朗读（能放慢、加快）、自动复制译文
 - **再翻不用等**：同一个服务、同一段原文和语言，5 分钟内再翻直接给上次完整翻好的结果、不再请求；想重新请求点卡片右上角「重新翻译」或按 ⌘R
 
-<br clear="right">
-
 ### ✂️ 截图
 
 <p align="center">
-  <img src="docs/images/screenshot-annotate.png" width="800" alt="截图标注：矩形、箭头、文字、序号、马赛克等">
+  <img src="docs/assets/shots/screenshot-annotate-light.jpg" width="800" alt="截图标注：选区里有矩形框、箭头、序号和一段文字，一块马赛克盖住了邮箱，工具栏在选区下方">
+  <br><br>
+  <img src="docs/assets/shots/screenshot-scroll-light.jpg" width="49%" align="top" alt="长截图：往下滚动时，旁边的预览跟着变长">
+  <img src="docs/assets/shots/pick-text-light.jpg" width="49%" align="top" alt="在图上选字：一张告示照片上的几行字被认出来，选中了其中一句">
+  <br><br>
+  <img src="docs/images/shot-history.png" width="720" alt="截图历史窗口：按日期排好的截图缩略图">
+  <br><br>
+  <img src="docs/assets/shots/clothesline-light.jpg" width="800" alt="晾衣绳：菜单栏下面一根绳子，几张截图用夹子挂着">
 </p>
 
 - **框选**：先冻结屏幕再框选，悬停自动识别窗口，吸附窗口边和屏幕边；尺寸可直接输入，比例可锁定；也可以不压暗屏幕、保持原色
@@ -150,11 +167,11 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 - **截图历史**：截图、长截图、钉过的图、录屏录音和 GIF 都留在一处，按日期排好、能搜能筛；图里的字也搜得到（空闲时在本机识字，旧的也慢慢补上，搜到的卡片下露一行摘录）；双击一张回到原图上接着改标注，还能重新拷贝、钉回原来的位置；窗口底下能一键清空
 - 截图后缩略图停在屏幕右下角，或挂到屏幕顶上的晾衣绳，可以直接拖出成文件、点「改标注」接着改；晾衣绳上的卡片绕着夹子摆，单击就拷贝，能「固定」，拖进文件夹就取下，指针停在卡上按空格看大图、⌫ 取下、⌘Z 挂回，重新打开 App 后还挂着；能设成截图带上鼠标指针、截图录屏时隐藏桌面图标；识字、取色等结果从刘海处弹出轻提示
 
-<p align="center">
-  <img src="docs/images/screenshot-scroll.png" width="800" alt="长截图：滚动时自动拼接，侧边实时预览">
-</p>
-
 ### 🎬 录屏与录音
+
+<p align="center">
+  <img src="docs/assets/shots/record-scene-light.jpg" width="800" alt="正在录屏：粉框里是录制的区域，角上叠着圆形摄像头小窗，显示点按的圈和按下的 ⌘C，下面是录制条">
+</p>
 
 - **录屏**：和截图一样框选一块区域或整块屏幕，↩ 开始，默认倒数 3 秒后开录；录系统声音和麦克风，可以显示点按和按下的键；菜单栏计时，再按一次快捷键停止并保存；录好的能在 App 里修剪首尾（视频卡、晾衣绳、截图历史右键「修剪…」，存成旁边的「修剪版」，原文件不动）、直接共享
 - **录成 GIF**：录制条最前面有「GIF」开关，开着时不录声音、最长 1 分钟，停下后自动转成 GIF、只留 GIF
@@ -167,7 +184,12 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 ### ⚙️ 设置
 
 <p align="center">
-  <img src="docs/images/settings.png" width="720" alt="设置：侧栏按功能分组，通用页里是外观、强调色和功能开关">
+  <img src="docs/images/settings.png" width="720" alt="设置窗：侧栏能搜索，右边是语言、外观和强调色">
+  <br><br>
+  <img src="docs/images/plugins.png" width="49%" align="top" alt="插件页：已添加的在最上面，没添加的按用途分组">
+  <img src="docs/images/sync.png" width="49%" align="top" alt="同步设置：选好文件夹后，每一类各一个开关">
+  <br><br>
+  <img src="docs/images/shortcuts.png" width="600" alt="快捷键速查表：左边是功能，右边是截图里能按的键">
 </p>
 
 外观（跟随系统 / 浅色 / 深色）、8 种强调色、开机自启、权限状态、全局快捷键录制都在设置窗里，侧栏按功能分组：每页外面只放常用的，成组的点进下一页，不常改的收进「高级…」，细节把指针移到那一行、点右边的 ⓘ 看；侧栏的搜索直接落到那一项（认日常说法、拼音和首字母）。功能页的页头带总开关，样式类的选项用小图挑。快捷键也能设成连按两下 ⌘ ⌥ ⌃ ⇧ 中的一个，或鼠标的中键、侧键（可加修饰键，设置 › 快捷键「鼠标按键」，要辅助功能授权），也能在指定的 App 里停用、把按键让给它；鼠标按键还能发送一个快捷键（比如 ⌘[ 后退）或做调度中心、切换全屏、静音这些系统动作。主界面的每一格能隐藏、拖动排序、换成单色图标，左键点菜单栏图标可以选打开主界面还是弹出菜单，右键菜单只列常用的，这些都在 设置 › 通用 › 菜单栏；菜单栏图标可以换成彩色，也可以整个隐藏（快捷键照常能用）。
@@ -185,6 +207,10 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 
 ### 🔖 片段
 
+<p align="center">
+  <img src="docs/images/snippets.png" width="720" alt="片段：几条常用的话，各有备注，选中的一条展开着，里面有日期占位符">
+</p>
+
 - 常用的话存成片段，从剪贴板面板、启动器（输 `sn`）或全局动作「片段」（默认不设键）打开，挑一条就粘贴；支持 `{date}`、`{time}`、`{uuid}`、`{clipboard:N}`、`{cursor}` 等占位符，日期时间能偏移、自定格式（`{date+1d}`、`{date-1w:yyyy/MM/dd}`），`{input:称呼}` 粘贴前弹框填空
 - **打关键词展开**：给片段设一个关键词，在任何 App 里打出它就换成片段的内容（`{cursor}`、`{input}` 照样能用，便签里也行）；要辅助功能授权，不想要就在 设置 › 片段 关掉「打关键词展开片段」
 - 关掉剪贴板，片段和打关键词展开照样能用，这时面板里只剩片段；片段不会被自动清理
@@ -192,7 +218,11 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 ### 🗒️ 便签
 
 <p align="center">
-  <img src="docs/images/notes-wall.png" width="720" alt="全部便签：便签墙">
+  <img src="docs/images/notes-wall.png" width="720" alt="全部便签：便签墙上几张不同颜色的便签">
+  <br><br>
+  <img src="docs/images/notes-capture.png" width="600" alt="快速记一条：一个小框，写了三行">
+  <br><br>
+  <img src="docs/assets/shots/notes-deck-light.jpg" width="360" alt="屏幕边缘的便签：几张标签扇开，旁边是一张便签的预览">
 </p>
 
 - **快速记一条**（`⌥N`）：在任何 App 里弹出一个小框，记成新便签，或接在最近改过的某一条后面；⌘V 能贴图。「记下选中的字」把任何 App 里选中的一段直接记成便签（默认没设快捷键，菜单栏、启动器里有）
@@ -206,6 +236,10 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 
 <p align="center">
   <img src="docs/images/reminders.png" width="720" alt="提醒的设置页：几条提醒和它们下一次响的时间">
+  <br><br>
+  <img src="docs/assets/shots/reminder-screen.jpg" width="720" alt="全屏提醒：屏幕压暗，中间一张「休息眼睛」的卡片，倒数 20 秒">
+  <br><br>
+  <img src="docs/assets/shots/island-reminder.png" width="368" alt="刘海岛：周会的提醒，带「稍后 5 分钟」和「知道了」按钮">
 </p>
 
 - 设好时间，到点挂在刘海岛上，点「知道了」或「稍后」（点错了几秒内能撤销）；只响一次，或每天、工作日、每周、每月、隔一段时间重复
@@ -216,6 +250,12 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 
 ### 💬 转文字（macOS 26 起，Apple 芯片）
 
+<p align="center">
+  <img src="docs/images/transcribe.png" width="720" alt="转文字窗口：一段例会录音的文字稿，每段带时间，有两段对照着译文">
+  <br><br>
+  <img src="docs/assets/shots/island-listening.png" width="371" alt="刘海岛：按住说话时，听到的话边说边出字">
+</p>
+
 - 录音、录屏和任意音视频文件在这台 Mac 上转成文字，不联网、不上传，存在旁边的同名 .md；访达右键、录音卡、视频卡、截图历史里都能转，也能从菜单栏打开文件、把音视频拖进转文字窗口
 - 文字稿按段带时间，点一下从那里播放，能查找；导出 TXT、Markdown、SRT、VTT；1 小时的录音约 1 分钟转完
 - 能让大模型纠错（改过的字标出来、能撤回）、总结、逐段翻译，出双语字幕
@@ -224,6 +264,10 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 - **按住说话**（默认关）：在 设置 › 转文字 打开后，按住右边的 ⌘ 说话，刘海岛上边说边出字，松开就把文字粘进光标所在的输入框，也记进剪贴板历史；能让大模型先改错字再粘，按键能换成右 ⌥ / ⌃ / ⇧ 或自己录的快捷键；只在按住时开麦克风
 
 ### 🔲 启动台（macOS 26 起）
+
+<p align="center">
+  <img src="docs/assets/shots/launchpad-light.jpg" width="720" alt="启动台：全屏的 App 图标网格">
+</p>
 
 - 全屏的 App 图标网格，背景是桌面壁纸糊开的样子：一页一页翻，打开就能直接打字搜（中文名、拼音、首字母都行）
 - 拖动排序、拖到一起建文件夹，按住图标进入抖动模式删除从 App Store 装的 App
@@ -234,7 +278,7 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 ### ✋ 状态屏
 
 <p align="center">
-  <img src="docs/images/status-screen.png" width="720" alt="状态屏：马上回来">
+  <img src="docs/assets/shots/status-screen.jpg" width="720" alt="状态屏：马上回来">
 </p>
 
 - 一键把所有屏幕盖上一块告示（自带「清洁屏幕」「请勿触碰」「马上回来」），同时拦住键盘鼠标，擦屏幕、电脑在跑任务不想被人碰、离开座位时用
@@ -245,6 +289,10 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 
 ### 📐 窗口布局
 
+<p align="center">
+  <img src="docs/assets/shots/window-layout-light.jpg" width="720" alt="窗口布局：一扇占左半屏，另外两扇占右上角和右下角">
+</p>
+
 - 按一下快捷键，把当前窗口摆到半屏、四个角、三分之一、三分之二、最大化、几乎最大化或居中，还能还原到摆之前、移到另一块屏幕
 - 添加插件就带一套快捷键：`⌃⌥` 加方向键半屏、`↩` 最大化、`C` 居中、`U` `I` `J` `K` 四个角、`D` `F` `G` 三分之一、`E` `T` 三分之二、`⌫` 还原，`⌃⌥⌘←` / `→` 换屏，都能在 设置 › 快捷键 里改
 - 菜单栏、启动器（打「左半」「最大化」）、触控板手势、鼠标按键也能用；旁白开着时 ⌃⌥ 这套快捷键让给旁白
@@ -253,7 +301,9 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 ### 🪟 程序坞预览和窗口切换器
 
 <p align="center">
-  <img src="docs/images/dock-preview.png" width="560" alt="程序坞预览：一个 App 的所有窗口">
+  <img src="docs/images/dock-preview.png" width="560" alt="程序坞预览：一个 App 的几扇窗口缩略图">
+  <br><br>
+  <img src="docs/images/window-switcher.png" width="720" alt="窗口切换器：几个 App 的窗口缩略图排成一片">
 </p>
 
 - 鼠标停在程序坞的 App 图标上，上方弹出它所有窗口的缩略图（最小化的、隐藏的、别的桌面上的也列出来），点一张切过去，悬停点 ✕ 关掉
@@ -264,6 +314,10 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 - 要辅助功能授权，有屏幕录制授权才有缩略图
 
 ### 🗂️ 访达右键
+
+<p align="center">
+  <img src="docs/images/finder-menu.png" width="720" alt="访达右键的设置页：上面是右键图片时的菜单预览，下面每一项都能选放第一层、收进「Kitty Tools」或不显示">
+</p>
 
 - 在访达里右键：拷贝路径和名称、用指定 App 打开、新建文件（文本、Markdown、文档、表格、演示文稿，或者用剪贴板里的文字、图片新建）、移动 / 复制到常用文件夹和插着的 U 盘、外接盘，剪切粘贴、做替身
 - **菜单放哪你定**：每一项能选放第一层、收进最后一项「Kitty Tools ▸」或不显示，默认第一层只留常用的几项；设置 › 访达右键 上面是菜单预览，每项一行选放哪，也能关掉「菜单里显示图标」和访达自己的项对齐
@@ -277,6 +331,16 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 - 添加插件后，按提示到系统设置里打开一次访达扩展
 
 ### 🏝️ 刘海岛
+
+<p align="center">
+  <img src="docs/assets/shots/island.png" width="49%" align="top" alt="刘海岛：「已存到桌面」的提示，带「在访达中显示」和「打开」按钮">
+  <img src="docs/assets/shots/island-media.png" width="49%" align="top" alt="刘海岛：正在播放的歌，有封面、进度条和播放按钮">
+  <br><br>
+  <img src="docs/assets/shots/island-record.png" width="49%" align="top" alt="刘海岛：录屏计时，带暂停和停止按钮">
+  <img src="docs/assets/shots/island-event.png" width="49%" align="top" alt="刘海岛：8 分钟后开始的产品周会，带「加入会议」按钮">
+  <br><br>
+  <img src="docs/assets/shots/island-shelf.png" width="475" alt="点刘海叫出的面板：快捷动作、暂存的几个文件、月历和今天的日程">
+</p>
 
 复制好了、存好了、出错了这些提示都从刘海里长出来，鼠标挪上去停住、展开看全文和按钮（「在访达中显示」「撤销」「重试」…）。别的程序、脚本也能把提示推上来：到 设置 › 通用 › 其他 App 发来的提示 打开（默认关），打开一个 `kittytools://notify?title=…&body=…` 网址就出一条，能带标题、说明和提示音，那一页有终端、快捷指令等的写法，点一下就拷贝；岛上写是谁发来的，不想收的点「不再接收」。这一部分一直都在，不用添加插件；刘海岛插件再加上这些：
 
@@ -292,6 +356,12 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 
 ### 🧹 菜单栏收纳
 
+<p align="center">
+  <img src="docs/images/menubar-tidy.png" width="720" alt="菜单栏收纳的设置页：图标分成一直显示、收起、始终隐藏三排">
+  <br><br>
+  <img src="docs/images/menubar-panel.png" width="420" alt="收起的图标在菜单栏下面的面板里，每个带一个字母">
+</p>
+
 - 把别的 App 的菜单栏图标收起来：设置页上是三排图标（一直显示、收起、始终隐藏），拖到哪排就在哪排；也能按住 ⌘ 直接在菜单栏上拖，拖到 Kitty 图标左边就收起，拖到右边就常显；新出现的图标能自动收起或先问你
 - 点 Kitty 图标左边的小箭头、指针停一下、在菜单栏上滚动或按快捷键露出来，过一会儿或点别处时自己收回；⌥ 点连始终隐藏的一起露出来
 - 收起的图标在菜单栏下面的面板（横条或五列网格）、刘海岛那一张和启动器里都能点开、搜到（连它菜单里打开过的项）
@@ -301,11 +371,19 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 
 ### ☕ 保持唤醒
 
+<p align="center">
+  <img src="docs/images/keep-awake.png" width="720" alt="保持唤醒的设置页：现在开一段、屏幕也不熄、按时段自动开">
+</p>
+
 - 不让 Mac 睡着：无限期、几小时，或到某一刻；菜单栏、主界面、快捷键或启动器（`awake 2小时`、`保持唤醒 到18点`）都能开
 - 能连屏幕也不熄，或只防系统睡眠、屏幕照常熄；也能按时段自动开（比如工作日 9:00–18:00），或加几个 App，它们开着时一直保持唤醒、都关了就停
 - 手动开着时挂在刘海两边，点开能停；锁屏后、没接电源时开了低电量模式、或电量低于设定值（默认 20%）时自动停，能在「自动停」里关
 
 ### 🖱️ 平滑滚动
+
+<p align="center">
+  <img src="docs/images/smooth-scroll.png" width="720" alt="平滑滚动的设置页：平滑程度、滚动距离、修饰键和反向">
+</p>
 
 - 普通鼠标的滚轮像触控板那样滑着滚，滑多久、拨一格滚多远都能调，高分辨率滚轮自由滚动时也平滑；鼠标能单独反向（妙控鼠标也行），触控板不变
 - 按住 ⌥ 临时不平滑，按住 ⇧ 左右滚，也能设成按住 ⌥ 或 ⌃ 滚快、滚慢 4 倍；游戏、虚拟机、远程桌面自动照原样，别的 App 也能加进停用名单
@@ -314,6 +392,10 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 
 ### ⌨️ App 快捷键
 
+<p align="center">
+  <img src="docs/images/app-shortcuts.png" width="718" alt="App 快捷键面板：访达菜单里的快捷键按菜单分栏列出">
+</p>
+
 - 在任何 App 里单独按住 ⌘ 一会儿（键能换成 ⌥ ⌃ ⇧，按多久 0.6–2 秒能调），弹出它菜单里的全部快捷键：按菜单分组、各栏连着排，快捷键对成一列，系统的「移动与调整大小」收成一行、点开再看；也能设一个快捷键打开
 - 弹出来后按着 ⌘ 再按住 ⇧ ⌥ ⌃ 或 🌐，只亮带这些键的快捷键
 - 按着它再按别的键照常给 App；点一行直接执行，点一下搜索框能留住、打字搜（中文也认拼音）
@@ -321,17 +403,29 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 
 ### 🔀 键位映射
 
+<p align="center">
+  <img src="docs/images/key-remapping.png" width="720" alt="键位映射的设置页：一把键盘上的四条规则，比如 Caps Lock 换成 Esc">
+</p>
+
 - 给某一把键盘单独设系统级的键位映射：F1–F24、Caps Lock、左右的修饰键、字母数字、方向键、小键盘、媒体键都能换，也能映射成 🌐 Globe / Fn（比如让外接键盘的某个键当 Fn 用），或调度中心、聚焦、听写、勿扰
 - 映射交给系统做，不看你按了什么键；键盘重新连上、电脑醒来后自动补上，移除插件时撤销它写进去的规则
 - 改字母、数字这类键时，系统要「输入监听」授权
 
 ### 👆 触控板手势
 
+<p align="center">
+  <img src="docs/images/trackpad-gestures.png" width="720" alt="触控板手势的设置页：三指、四指、五指的轻点、双击和长按各做什么">
+</p>
+
 - 三、四、五指的轻点、双击、长按，单指轻点或双击触控板四个角，各绑一个功能、启动器命令、快捷键或系统动作（静音、系统截图、切换全屏、调度中心）；每一条都能只在某个 App 里做
 - 边缘滑动（默认关）：一根手指沿四条边滑，调亮度、音量，切换 App（抬手才换过去），或在浏览器、播放器里快进快退；滑着时指针不动，触感分四档
 - 打字时手掌搭着触控板不会被认成长按；开着「轻点来点按」时，角落让给系统的点按。边缘滑动、发快捷键、三到五指按下去的点按要辅助功能授权
 
 ### 🌙 睡眠关蓝牙（MacBook）
+
+<p align="center">
+  <img src="docs/images/bluetooth-snooze.png" width="720" alt="睡眠关蓝牙的设置页：只在合盖时关、醒来重新打开，下面是上次的时间">
+</p>
 
 - 合上盖子睡下去时关掉蓝牙，放进包里不会被蓝牙鼠标、键盘弄醒；醒来只打开睡前自己关掉的蓝牙，再把睡前连着的键盘、鼠标、触控板逐个连回来
 - 接着外接显示器时不关，也能改成每次睡眠都关；添加时系统会问蓝牙授权

@@ -29,7 +29,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/en/welcome.png" width="580" alt="First launch: pick the features you want">
+  <img src="docs/images/en/home.png" width="290" alt="Home panel: every feature laid out as a tile">
+  <img src="docs/images/en/welcome.png" width="395" alt="Welcome screen: check the features and plugins you want">
 </p>
 
 The macOS version is written in Swift 6 with SwiftUI and AppKit. It lives in the menu bar: click the menu bar icon to open Home, where every feature sits in its own tile (you can hide and reorder tiles and add Launcher commands; just start typing to search in the Launcher), or call any of them up with a global shortcut or from the Launcher. Panels don’t take focus from the app you’re using, so what you pick can be pasted straight back into it. There are six features—Clipboard, Snippets, Launcher, Translate, Screenshot and Recording (all on in new installs)—while Notes, Reminders, Transcribe, Status Screen, Launchpad, Dock Preview, Finder Menu, the Notch, Menu Bar Tidy, Keep Awake, Bluetooth Sleep, Smooth Scrolling, App Shortcuts, Key Remapping and Trackpad Gestures are plugins: add them in Settings › Plugins when you want them, and until then they don’t appear or run. First-run setup lets you pick both. The interface is available in English and Simplified Chinese and follows the system language by default. Text recognition, language detection and sensitive-content detection all happen on your Mac, and keys are stored in the system keychain. Notices grow out of the notch at the top of the screen (other apps and scripts can push their own), settings and data are backed up every day, and everything can sync between Macs (through a folder on a synced drive or a WebDAV server). Light and dark appearance are supported and you can choose the accent color; from macOS 26 the app icon is a layered icon that follows the system icon style (Dark, Tinted, Clear). New versions install from inside the app in one click, switching to a mirror in China when GitHub is blocked.
@@ -69,7 +70,11 @@ Clipboard History, Launcher, Translate, Screenshot, and Screen and Audio Recordi
 ### 📋 Clipboard History
 
 <p align="center">
-  <img src="docs/images/en/clipboard.png" width="720" alt="The Clipboard History panel">
+  <img src="docs/images/en/clipboard.png" width="720" alt="Clipboard History panel: the selected text expands in place, with a link, an image, a color and code below">
+  <br><br>
+  <img src="docs/images/en/clipboard-code.png" width="720" alt="Clipboard History: a selected SQL query expands in place with line numbers and syntax colors">
+  <br><br>
+  <img src="docs/images/en/clipboard-cards.png" width="800" alt="Card layout: text, images, links, code and colors in one row">
 </p>
 
 - Records the **text (with formatting, and text mixed with images pastes back with its images), images and files** you copy; copying something again just moves it to the top. Text synced over from other devices by remote-control tools or input methods is recorded too
@@ -88,11 +93,13 @@ Clipboard History, Launcher, Translate, Screenshot, and Screen and Audio Recordi
 ### 🚀 Launcher
 
 <p align="center">
-  <img src="docs/images/en/launcher-calc.png" width="720" alt="Launcher: unit conversion">
+  <img src="docs/images/en/launcher-calc.png" width="720" alt="Launcher: type a unit conversion and the result appears">
   <br><br>
-  <img src="docs/images/en/launcher-files.png" width="720" alt="Launcher: file search">
+  <img src="docs/images/en/launcher-files.png" width="49%" align="top" alt="Launcher: “open report” lists matching files and folders">
+  <img src="docs/images/en/launcher-kill.png" width="49%" align="top" alt="Launcher: “kill” lists background processes with their memory and ports">
   <br><br>
-  <img src="docs/images/en/launcher-kill.png" width="720" alt="Launcher: kill lists background processes and listening ports">
+  <img src="docs/images/en/launcher-time.png" width="49%" align="top" alt="Launcher: “3pm London in New York” answers 10:00 AM">
+  <img src="docs/images/en/launcher-scripts.png" width="49%" align="top" alt="Launcher: your own scripts, each with an icon and a description">
 </p>
 
 - **Find apps**: by English name, Chinese name, full pinyin or initials, ranked by how you use them (pick an app once for what you typed and it comes first next time); iPad apps are found too, and English and Chinese names both work whichever language the interface is in; ⌘D adds favorites, which come first when the field is empty; for a running app, ⌘K offers Quit, Hide and Force Quit
@@ -114,7 +121,12 @@ Clipboard History, Launcher, Translate, Screenshot, and Screen and Audio Recordi
 
 ### 🌐 Translate
 
-<img src="docs/images/en/translate.png" width="360" align="right" alt="The translation panel: a Chinese paragraph translated into English by two services">
+<p align="center">
+  <img src="docs/images/en/translate.png" width="49%" align="top" alt="Translate panel: a Chinese passage, translated by two services">
+  <img src="docs/images/en/translate-word.png" width="49%" align="top" alt="Looking up a word: dictionary senses by part of speech, with examples">
+  <br><br>
+  <img src="docs/assets/shots/en/translate-image-light.jpg" width="720" alt="Screenshot translation: text inside the selection is replaced by the translation, the rest stays as it was">
+</p>
 
 - **Translate Selection**: select text in any app and press the shortcut; the panel appears centered at the top of the screen (or at the pointer if you prefer). When the selection can’t be read directly it copies it with ⌘C and restores your clipboard afterwards
 - **Type to Translate, Translate on Copy and Translate Screenshot**: Translate on Copy can translate every copy, or only when you press ⌘C twice quickly; for a screenshot, select text on the screen and it’s recognized on your Mac and translated. New installs put the translation on the image, with paragraphs that don’t fit on a card beside it; choose In the Panel in Settings › Translate if you prefer, or switch between the two in one click. A single word opens in the panel with its dictionary definition
@@ -126,12 +138,17 @@ Clipboard History, Launcher, Translate, Screenshot, and Screen and Audio Recordi
 - 30 languages (including Vietnamese, Thai, Indonesian, Arabic, Turkish, Dutch, Polish and Ukrainian); with the target language set to Auto it translates between your first and second languages; very long texts are translated in parts, by paragraph and sentence, so they don’t stop halfway; read aloud (slower or faster if you like) and copy translations automatically
 - **No waiting the second time**: translating the same text with the same service and languages again within 5 minutes shows the last complete result right away, without another request; click Translate Again at the top right of a card or press ⌘R to request again
 
-<br clear="right">
-
 ### ✂️ Screenshot
 
 <p align="center">
-  <img src="docs/images/en/screenshot-annotate.png" width="800" alt="Screenshot annotation: rectangles, arrows, text, counters, blur and more">
+  <img src="docs/assets/shots/en/screenshot-annotate-light.jpg" width="800" alt="Annotating a screenshot: a box, an arrow, numbers and text; a mosaic hides an email address; the toolbar sits below the selection">
+  <br><br>
+  <img src="docs/assets/shots/en/screenshot-scroll-light.jpg" width="49%" align="top" alt="Scrolling Capture: the preview grows as you scroll">
+  <img src="docs/assets/shots/en/pick-text-light.jpg" width="49%" align="top" alt="Picking text on an image: the lines on a photographed notice are recognized and one is selected">
+  <br><br>
+  <img src="docs/images/en/shot-history.png" width="720" alt="Screenshot History window: thumbnails sorted by date">
+  <br><br>
+  <img src="docs/assets/shots/en/clothesline-light.jpg" width="800" alt="The Clothesline: screenshots clipped to a rope under the menu bar">
 </p>
 
 - **Selection**: the screen freezes before you select; hovering detects windows, and the selection snaps to window and screen edges. Type an exact size or lock the aspect ratio, or keep the screen at its normal colors instead of dimming it
@@ -149,11 +166,11 @@ Clipboard History, Launcher, Translate, Screenshot, and Screen and Audio Recordi
 - **Screenshot History**: screenshots, scrolling captures, pinned screenshots, screen and audio recordings and GIFs all in one place, sorted by date, searchable and filterable; text inside images is searchable too (read on your Mac while it’s idle, older ones included, with a snippet under matching cards); double-click one to keep editing its annotations on the original, copy it again or pin it back where it was; clear it all from the bottom of the window
 - After capturing, a thumbnail waits in the lower-right corner or hangs on the Clothesline at the top of the screen; drag it out as a file or click “Edit Annotations” to keep editing. Cards on the Clothesline swing from their pegs: a click copies, you can Pin a card, dragging one into a folder takes it off, and while hovering press Space for a large preview, ⌫ to take it off or ⌘Z to hang it back; cards stay after you reopen the app. Screenshots can include the pointer, and desktop icons can be hidden in screenshots and recordings; results like recognized text and picked colors pop out of the notch
 
-<p align="center">
-  <img src="docs/images/en/screenshot-scroll.png" width="800" alt="Scrolling Capture: stitched as you scroll, with a live preview at the side">
-</p>
-
 ### 🎬 Screen and Audio Recording
+
+<p align="center">
+  <img src="docs/assets/shots/en/record-scene-light.jpg" width="800" alt="Recording: the pink frame marks the area, with a round camera bubble in the corner, a click ring, the ⌘C you pressed and the recording bar below">
+</p>
 
 - **Record Screen**: select an area or a whole screen just like a screenshot and press ↩; recording starts after a 3-second countdown by default. Records system audio and the microphone, and can show clicks and keys pressed; a timer runs in the menu bar, and pressing the shortcut again stops and saves. Trim recordings right in the app (Trim… on a video card, the Clothesline or in Screenshot History; the trimmed copy is saved next to the original, which stays untouched) or share them directly
 - **Record as GIF**: a GIF switch at the start of the recording bar; with it on there’s no sound and recording stops at 1 minute, then it turns into a GIF automatically and only the GIF is kept
@@ -166,7 +183,12 @@ Clipboard History, Launcher, Translate, Screenshot, and Screen and Audio Recordi
 ### ⚙️ Settings
 
 <p align="center">
-  <img src="docs/images/en/settings.png" width="720" alt="Settings: the sidebar grouped by feature, with appearance, accent color and features on the General page">
+  <img src="docs/images/en/settings.png" width="720" alt="Settings window: a searchable sidebar, with language, appearance and accent color on the right">
+  <br><br>
+  <img src="docs/images/en/plugins.png" width="49%" align="top" alt="Plugins page: added ones at the top, the rest grouped by purpose">
+  <img src="docs/images/en/sync.png" width="49%" align="top" alt="Sync settings: a folder, plus a switch for each kind of data">
+  <br><br>
+  <img src="docs/images/en/shortcuts.png" width="600" alt="Shortcut cheat sheet: features on the left, screenshot keys on the right">
 </p>
 
 Appearance (Auto / Light / Dark), 8 accent colors, launch at login, permission status and recording global shortcuts are all in the Settings window, whose sidebar is grouped by feature: each page shows what you use most, groups open on their own page, rarely changed options are under Advanced…, and details are behind the ⓘ that appears when you point at a row. Search in the sidebar takes you straight to a setting (everyday wording, pinyin and initials work too). Feature pages have a main switch in the header, and styles are picked from small pictures. A shortcut can also be a double press of ⌘, ⌥, ⌃ or ⇧, or the middle or side mouse button (optionally with modifiers, in Settings › Shortcuts › Mouse Buttons; needs Accessibility access), and shortcuts can be turned off in specific apps, handing the keys to them. Mouse buttons can also send a shortcut (such as ⌘[ to go back) or do a system action such as Mission Control, Toggle Full Screen or Mute. Home tiles can be hidden, reordered and shown as monochrome icons, clicking the menu bar icon can open Home or show the menu, and the right-click menu lists only the essentials, all in Settings › General › Menu Bar; the menu bar icon can be shown in color or hidden entirely (shortcuts keep working).
@@ -184,6 +206,10 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 
 ### 🔖 Snippets
 
+<p align="center">
+  <img src="docs/images/en/snippets.png" width="720" alt="Snippets: reusable text with notes; the selected one is expanded and contains date placeholders">
+</p>
+
 - Keep text you use often as snippets and open them from the clipboard panel, the Launcher (type `sn`) or the global action Snippets (no default shortcut), then pick one to paste. Placeholders such as `{date}`, `{time}`, `{uuid}`, `{clipboard:N}` and `{cursor}` are supported, dates and times can be offset and formatted (`{date+1d}`, `{date-1w:yyyy/MM/dd}`), and `{input:Name}` asks you to fill in a blank before pasting
 - **Expand by keyword**: give a snippet a keyword and typing it in any app replaces it with the snippet (`{cursor}` and `{input}` still work, and it works in Notes too). Needs Accessibility access; turn off “Expand snippets by keyword” in Settings › Snippets if you don’t want it
 - With Clipboard turned off, snippets and keyword expansion keep working and the panel shows only snippets; snippets are never cleaned up automatically
@@ -191,7 +217,11 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 ### 🗒️ Notes
 
 <p align="center">
-  <img src="docs/images/en/notes-wall.png" width="720" alt="All Notes: the Note Wall">
+  <img src="docs/images/en/notes-wall.png" width="720" alt="All Notes: notes in different colors on the wall">
+  <br><br>
+  <img src="docs/images/en/notes-capture.png" width="600" alt="Quick Note: a small box with three lines">
+  <br><br>
+  <img src="docs/assets/shots/en/notes-deck-light.jpg" width="360" alt="Notes at the edge of the screen: tabs fanned out next to a preview">
 </p>
 
 - **Quick Note** (`⌥N`): a small box pops up over any app; save it as a new note or add it to the end of one you edited recently; ⌘V pastes images. Note Selected Text saves text selected in any app as a note (no default shortcut; it’s in the menu bar and the Launcher)
@@ -204,7 +234,11 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 ### 🔔 Reminders
 
 <p align="center">
-  <img src="docs/images/en/reminders.png" width="720" alt="Reminders settings: a list of reminders and when each one goes off next">
+  <img src="docs/images/en/reminders.png" width="720" alt="Reminders settings: a list with the next time each one goes off">
+  <br><br>
+  <img src="docs/assets/shots/en/reminder-screen.jpg" width="720" alt="Full-screen reminder: the screen dims behind a “rest your eyes” card with a 20-second countdown">
+  <br><br>
+  <img src="docs/assets/shots/en/island-reminder.png" width="368" alt="The Notch: a reminder with Snooze and Got It buttons">
 </p>
 
 - Set a time and the reminder appears on the Notch when it’s due—click “Got It” or “Snooze” (undo within a few seconds if you clicked by mistake); ring once, or repeat every day, every weekday, every week, every month or at an interval
@@ -215,6 +249,12 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 
 ### 💬 Transcribe (macOS 26 and later, Apple silicon)
 
+<p align="center">
+  <img src="docs/images/en/transcribe.png" width="720" alt="Transcript window: a meeting recording as timed paragraphs, two of them with translations">
+  <br><br>
+  <img src="docs/assets/shots/en/island-listening.png" width="371" alt="The Notch: words appear as you speak while holding the key">
+</p>
+
 - Turn audio recordings, screen recordings and any audio or video file into text on your Mac—no internet needed, nothing uploaded—saved next to it as a .md file with the same name; transcribe from Finder Menu, recording cards, video cards and Screenshot History, or open a file from the menu bar or drag audio or video into a transcript window
 - Timestamped paragraphs: click a time to play from there, and search the transcript; export TXT, Markdown, SRT or VTT; an hour of audio takes about a minute
 - An AI service can correct it (changes are marked and can be undone), summarize it, translate it paragraph by paragraph and make bilingual subtitles
@@ -223,6 +263,10 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 - **Hold to Talk** (off by default): turn it on in Settings › Transcribe, then hold the right ⌘ and speak while the text appears on the Notch, and release to paste it into the field with the cursor; it’s saved to clipboard history too. An AI service can fix errors before it’s pasted, and the key can be the right ⌥, ⌃ or ⇧ or a shortcut you record. The microphone is on only while you hold the key
 
 ### 🔲 Launchpad (macOS 26 and later)
+
+<p align="center">
+  <img src="docs/assets/shots/en/launchpad-light.jpg" width="720" alt="Launchpad: a full-screen grid of app icons">
+</p>
 
 - A full-screen grid of app icons over a blurred version of your wallpaper: page through it, and just start typing to search
 - Drag to rearrange, drop icons onto each other to make folders, and hold an icon to jiggle and delete apps installed from the App Store
@@ -233,7 +277,7 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 ### ✋ Status Screen
 
 <p align="center">
-  <img src="docs/images/en/status-screen.png" width="720" alt="Status Screen: Be Right Back">
+  <img src="docs/assets/shots/en/status-screen.jpg" width="720" alt="Status Screen: Be Right Back">
 </p>
 
 - One press covers every screen with a notice (“Clean Screen”, “Do Not Touch” and “Be Right Back” come built in) and blocks the keyboard and mouse—for wiping the screen, keeping hands off a Mac that’s running a job, or stepping away from your desk
@@ -244,6 +288,10 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 
 ### 📐 Window Layout
 
+<p align="center">
+  <img src="docs/assets/shots/en/window-layout-light.jpg" width="720" alt="Window Layout: one window fills the left half, two more take the right corners">
+</p>
+
 - One shortcut moves the front window to a half, a corner, a third or two-thirds of the screen, maximizes, almost maximizes or centers it, restores it, or moves it to another display
 - Comes with a set of shortcuts: `⌃⌥` with the arrow keys for halves, `↩` to maximize, `C` to center, `U` `I` `J` `K` for corners, `D` `F` `G` for thirds, `E` `T` for two-thirds and `⌫` to restore, plus `⌃⌥⌘←` / `→` to change displays; change them all in Settings › Shortcuts
 - Works from the menu bar, the Launcher (type “left half” or “maximize”), trackpad gestures and mouse buttons too; with VoiceOver on, the ⌃⌥ shortcuts step aside for it
@@ -252,7 +300,9 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 ### 🪟 Dock Preview and window switcher
 
 <p align="center">
-  <img src="docs/images/en/dock-preview.png" width="560" alt="Dock Preview: all of an app’s windows">
+  <img src="docs/images/en/dock-preview.png" width="560" alt="Dock Preview: thumbnails of one app’s windows">
+  <br><br>
+  <img src="docs/images/en/window-switcher.png" width="720" alt="Window Switcher: thumbnails of windows from several apps">
 </p>
 
 - Hover over an app in the Dock to see thumbnails of all its windows (including minimized, hidden and ones on other desktops); click one to switch to it, or hover and click ✕ to close it
@@ -263,6 +313,10 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 - Needs Accessibility access; thumbnails need Screen Recording access
 
 ### 🗂️ Finder Menu
+
+<p align="center">
+  <img src="docs/images/en/finder-menu.png" width="720" alt="Finder Menu settings: a live preview of the menu for an image, and a placement choice for every item">
+</p>
 
 - Right-click in Finder: copy paths and names, open with a chosen app, create new files (text, Markdown, document, spreadsheet, presentation, or from the text or image on the clipboard), move or copy to favorite folders and connected USB and external drives, cut and paste, make aliases
 - **You choose where items go**: put each item at the top level, inside a Kitty Tools ▸ submenu at the end, or hide it, with only the common ones at the top level by default; Settings › Finder Menu shows a preview of the menu with one row per item, and Show Icons in the Menu can be turned off so our items line up with Finder’s own
@@ -276,6 +330,16 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 - After adding the plugin, follow the prompt to turn on the Finder extension once in System Settings
 
 ### 🏝️ Notch
+
+<p align="center">
+  <img src="docs/assets/shots/en/island.png" width="49%" align="top" alt="The Notch: a “saved to Desktop” message with Show in Finder and Open buttons">
+  <img src="docs/assets/shots/en/island-media.png" width="49%" align="top" alt="The Notch: the song that’s playing, with cover art, progress and controls">
+  <br><br>
+  <img src="docs/assets/shots/en/island-record.png" width="49%" align="top" alt="The Notch: recording time with Pause and Stop buttons">
+  <img src="docs/assets/shots/en/island-event.png" width="49%" align="top" alt="The Notch: a meeting that starts in 8 minutes, with a Join button">
+  <br><br>
+  <img src="docs/assets/shots/en/island-shelf.png" width="475" alt="The panel behind the notch: quick actions, files on the shelf, a calendar and today’s events">
+</p>
 
 Copied, saved, something went wrong—notices grow out of the notch, and hovering over one expands it to show the full text and buttons (“Show in Finder”, “Undo”, “Retry”…). Other apps and scripts can push notices too: turn on Settings › General › Notices from Other Apps (off by default) and open a link such as `kittytools://notify?title=…&body=…` to show one with a title, details and an optional sound; that page has copyable examples for Terminal, Shortcuts and more, the Notch says who sent each one, and Stop Receiving blocks a sender. That part is always there and doesn’t need the plugin. The Notch plugin adds:
 
@@ -291,6 +355,12 @@ Copied, saved, something went wrong—notices grow out of the notch, and hoverin
 
 ### 🧹 Menu Bar Tidy
 
+<p align="center">
+  <img src="docs/images/en/menubar-tidy.png" width="720" alt="Menu Bar Tidy settings: icons sorted into always shown, hidden and always hidden">
+  <br><br>
+  <img src="docs/images/en/menubar-panel.png" width="420" alt="Hidden icons in a panel under the menu bar, each with a letter key">
+</p>
+
 - Hides other apps’ menu bar icons: its settings page shows three rows of icons (Shown, Hidden and Always Hidden), and dragging an icon to a row moves it; or hold ⌘ and drag right in the menu bar, left of the Kitty icon to hide or right of it to keep visible. New icons can be hidden automatically or ask you first
 - Click the arrow next to the Kitty icon, hover, scroll on the menu bar or press a shortcut to show them, and they tuck away again after a while or when you click elsewhere; ⌥-click shows the always-hidden ones too
 - Hidden icons can be opened and searched from a panel below the menu bar (a strip or a five-column grid), the Notch and the Launcher (including items in menus you’ve opened)
@@ -300,11 +370,19 @@ Copied, saved, something went wrong—notices grow out of the notch, and hoverin
 
 ### ☕ Keep Awake
 
+<p align="center">
+  <img src="docs/images/en/keep-awake.png" width="720" alt="Keep Awake settings: start now, keep the display on, or follow a schedule">
+</p>
+
 - Keeps your Mac awake indefinitely, for a few hours or until a set time; turn it on from the menu bar, Home, a shortcut or the Launcher (`awake 2h`)
 - Keep the display on too, or only prevent system sleep and let the display turn off; or turn it on automatically on a schedule (weekdays 9:00–18:00, for example) or while apps you choose are open
 - While you’ve turned it on, it sits beside the notch; click to stop it. It also stops when you lock the screen, when Low Power Mode is on while running on battery, or when the battery drops below a set level (20% by default); turn this off under Auto Stop
 
 ### 🖱️ Smooth Scrolling
+
+<p align="center">
+  <img src="docs/images/en/smooth-scroll.png" width="720" alt="Smooth Scrolling settings: smoothness, distance, modifier keys and direction">
+</p>
 
 - A regular mouse wheel glides like a trackpad, with adjustable glide time and distance per notch, and high-resolution wheels glide even when spinning freely; reverse the mouse on its own (the Magic Mouse too) while the trackpad stays the same
 - Hold ⌥ to scroll without smoothing for a moment, or ⇧ to scroll sideways, or set ⌥ or ⌃ to scroll 4× faster or slower; games, virtual machines and remote desktops are left alone automatically, and you can add other apps
@@ -313,6 +391,10 @@ Copied, saved, something went wrong—notices grow out of the notch, and hoverin
 
 ### ⌨️ App Shortcuts
 
+<p align="center">
+  <img src="docs/images/en/app-shortcuts.png" width="718" alt="App Shortcuts panel: Finder’s shortcuts grouped by menu">
+</p>
+
 - Hold ⌘ on its own for a moment in any app (or ⌥, ⌃ or ⇧, held for 0.6–2 seconds as you choose) to see every shortcut in its menus: grouped by menu in columns that run on, with the shortcuts lined up in one column and the system’s Move & Resize items folded into one row you can expand; a shortcut can open it too
 - Once it’s up, keep holding ⌘ and also hold ⇧, ⌥, ⌃ or 🌐 to highlight only the shortcuts that use those keys
 - Press another key while holding and it goes to the app as usual; click a row to run it, or click the search field to keep the list open and type to search
@@ -320,17 +402,29 @@ Copied, saved, something went wrong—notices grow out of the notch, and hoverin
 
 ### 🔀 Key Remapping
 
+<p align="center">
+  <img src="docs/images/en/key-remapping.png" width="720" alt="Key Remapping settings: four rules for one keyboard, such as Caps Lock to Esc">
+</p>
+
 - Set system-level key mappings for one specific keyboard: F1–F24, Caps Lock, the left and right modifier keys, letters and numbers, arrow keys, the keypad and media keys can all be remapped, including to 🌐 Globe / Fn (say, to give an external keyboard a Fn key), Mission Control, Spotlight, Dictation and Do Not Disturb
 - The system does the mapping, so your keystrokes aren’t watched; mappings come back after the keyboard reconnects or your Mac wakes, and removing the plugin undoes the rules it wrote
 - Remapping letters, numbers and similar keys needs Input Monitoring access (the system requires it)
 
 ### 👆 Trackpad Gestures
 
+<p align="center">
+  <img src="docs/images/en/trackpad-gestures.png" width="720" alt="Trackpad Gestures settings: what taps, double-taps and holds with three, four or five fingers do">
+</p>
+
 - Tap, double-tap or hold with three, four or five fingers, or tap or double-tap a corner of the trackpad with one finger, to run a feature, a Launcher command, a keyboard shortcut or a system action (mute, system screenshot, toggle full screen, Mission Control); each one can be limited to a single app
 - Edge Swipes (off by default): slide one finger along an edge to change brightness or volume, switch apps (the switch happens when you lift your finger), or seek in browsers and video players; the pointer stays put while you slide, with four levels of haptics
 - Palms resting on the trackpad while typing aren’t taken as a hold, and with Tap to Click on, corners leave clicks to the system. Edge Swipes, sending shortcuts and three- to five-finger clicks need Accessibility access
 
 ### 🌙 Bluetooth Sleep (MacBook)
+
+<p align="center">
+  <img src="docs/images/en/bluetooth-snooze.png" width="720" alt="Bluetooth Sleep settings: turn off only when the lid closes, turn back on after waking, and when it last ran">
+</p>
 
 - Turns Bluetooth off when you close the lid and your Mac sleeps, so a Bluetooth mouse or keyboard won’t wake it in your bag; on waking, only the Bluetooth it turned off comes back on, and the keyboards, mice and trackpads that were connected reconnect one by one
 - Stays on while an external display is connected, or turns off every time if you prefer; the system asks for Bluetooth access when you add it

@@ -192,7 +192,7 @@
         <picture>
           <source srcset="assets/shots/launcher-dark.avif" media="(prefers-color-scheme: dark)" type="image/avif">
           <source srcset="assets/shots/launcher-light.avif" type="image/avif">
-          <img class="shot" src="assets/shots/launcher-light.png" width="720" height="185" alt="启动器：输入拼音首字母就搜到了对应的 App" loading="lazy">
+          <img class="shot" src="assets/shots/launcher-light.png" width="720" height="445" alt="启动器：输入拼音首字母就搜到了对应的 App" loading="lazy">
         </picture>
       </div>
     </article>
@@ -261,7 +261,7 @@
     </div>
     <div class="cards">
       <a class="card reveal" href="features/record/">
-        <div class="stage"><picture><source srcset="assets/shots/record-hud-dark.avif" media="(prefers-color-scheme: dark)" type="image/avif"><source srcset="assets/shots/record-hud-light.avif" type="image/avif"><img class="shot" src="assets/shots/record-hud-light.png" width="239" height="40" alt="录屏时的录制条：计时、麦克风和停止按钮" loading="lazy"></picture></div>
+        <div class="stage full"><picture><source srcset="assets/shots/record-scene-dark.avif" media="(prefers-color-scheme: dark)" type="image/avif"><source srcset="assets/shots/record-scene-light.avif" type="image/avif"><img src="assets/shots/record-scene-light.jpg" width="1600" height="1000" alt="正在录屏：粉框里是录制的区域，角上叠着圆形摄像头小窗，显示点按的圈和按下的 ⌘C，下面是录制条" loading="lazy"></picture></div>
         <div class="card-body"><h3><span class="ico sm i-record" style="--c:var(--pink)"></span>录屏与录音</h3><p>框一块区域或整屏，录系统声音和麦克风，叠加摄像头小窗，显示点按和按键；录完修剪、转 GIF 或压缩。</p></div>
       </a>
       <a class="card reveal" href="features/#notes">
@@ -281,8 +281,32 @@
         <div class="card-body"><h3><span class="ico sm i-dock-preview" style="--c:var(--cyan)"></span>程序坞预览</h3><p>鼠标停在程序坞图标上，弹出它所有窗口的缩略图，点一下切过去；按 ⌥Tab 一次看到所有 App 的窗口。</p></div>
       </a>
       <a class="card reveal" href="features/#island">
-        <div class="stage"><img class="shot" src="assets/shots/island.png" width="415" height="114" alt="刘海岛：「已存到桌面」的提示，带「在访达中显示」按钮" loading="lazy"></div>
+        <div class="stage island-stage"><img class="shot" src="assets/shots/island.png" width="415" height="114" alt="刘海岛：「已存到桌面」的提示，带「在访达中显示」按钮" loading="lazy"></div>
         <div class="card-body"><h3><span class="ico sm i-island" style="--c:var(--gray)"></span>刘海岛</h3><p>复制好了、存好了，提示都从刘海里长出来；录屏计时、正在放的歌、专注模式挂在刘海两边，点一下叫出常用动作，文件也能先放在这儿。</p></div>
+      </a>
+      <a class="card reveal" href="features/#reminders">
+        <div class="stage full"><img src="assets/shots/reminder-screen.jpg" width="1600" height="1000" alt="全屏提醒：屏幕压暗，中间一张「休息眼睛」的卡片，倒数 20 秒" loading="lazy"></div>
+        <div class="card-body"><h3><span class="ico sm i-reminders" style="--c:var(--amber)"></span>提醒</h3><p>到点挂在刘海上，或者整屏提醒；每天、每周、隔一阵都行，启动器里一句话就能建。</p></div>
+      </a>
+      <a class="card reveal" href="features/#transcribe">
+        <div class="stage"><picture><source srcset="assets/shots/transcribe-dark.avif" media="(prefers-color-scheme: dark)" type="image/avif"><source srcset="assets/shots/transcribe-light.avif" type="image/avif"><img class="shot" src="assets/shots/transcribe-light.png" width="760" height="430" alt="转文字窗口：一段例会录音的文字稿，每段带时间，有两段对照着译文" loading="lazy"></picture></div>
+        <div class="card-body"><h3><span class="ico sm i-transcribe" style="--c:var(--pink)"></span>转文字</h3><p>录音、录屏在这台 Mac 上转成文字，不上传；能导出字幕，也能按住说话。macOS 26 起，Apple 芯片。</p></div>
+      </a>
+      <a class="card reveal" href="features/#window-layout">
+        <div class="stage full"><picture><source srcset="assets/shots/window-layout-dark.avif" media="(prefers-color-scheme: dark)" type="image/avif"><source srcset="assets/shots/window-layout-light.avif" type="image/avif"><img src="assets/shots/window-layout-light.jpg" width="1600" height="1000" alt="窗口布局：一扇占左半屏，另外两扇占右上角和右下角" loading="lazy"></picture></div>
+        <div class="card-body"><h3><span class="ico sm i-window-layout" style="--c:var(--terracotta)"></span>窗口布局</h3><p>按一下快捷键，窗口就摆到半屏、三分之一、四个角或另一块屏幕。</p></div>
+      </a>
+      <a class="card reveal" href="features/#finder-menu">
+        <div class="stage"><picture><source srcset="assets/shots/finder-menu-dark.avif" media="(prefers-color-scheme: dark)" type="image/avif"><source srcset="assets/shots/finder-menu-light.avif" type="image/avif"><img class="shot" src="assets/shots/finder-menu-light.png" width="780" height="640" alt="访达右键的设置页：上面是右键图片时的菜单预览，下面每一项都能选放第一层、收进「Kitty Tools」或不显示" loading="lazy"></picture></div>
+        <div class="card-body"><h3><span class="ico sm i-finder-menu" style="--c:var(--slate)"></span>访达右键</h3><p>拷贝路径、移动到、压缩解压、新建文件，右键里一步到位；每一项放哪自己定。</p></div>
+      </a>
+      <a class="card reveal" href="features/#menubar-tidy">
+        <div class="stage"><picture><source srcset="assets/shots/menubar-panel-dark.avif" media="(prefers-color-scheme: dark)" type="image/avif"><source srcset="assets/shots/menubar-panel-light.avif" type="image/avif"><img class="shot" src="assets/shots/menubar-panel-light.png" width="420" height="140" alt="收起的图标在菜单栏下面的面板里，每个带一个字母" loading="lazy"></picture></div>
+        <div class="card-body"><h3><span class="ico sm i-menubar-tidy" style="--c:var(--plum)"></span>菜单栏收纳</h3><p>不常用的图标收起来，被刘海挡住的也点得到。</p></div>
+      </a>
+      <a class="card reveal" href="features/#app-shortcuts">
+        <div class="stage"><picture><source srcset="assets/shots/app-shortcuts-dark.avif" media="(prefers-color-scheme: dark)" type="image/avif"><source srcset="assets/shots/app-shortcuts-light.avif" type="image/avif"><img class="shot" src="assets/shots/app-shortcuts-light.png" width="718" height="394" alt="App 快捷键面板：访达菜单里的快捷键按菜单分栏列出" loading="lazy"></picture></div>
+        <div class="card-body"><h3><span class="ico sm i-app-shortcuts" style="--c:var(--orange)"></span>App 快捷键</h3><p>按住 ⌘ 一会儿，当前 App 的快捷键全列出来，点一下就执行。</p></div>
       </a>
     </div>
   </div>

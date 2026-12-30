@@ -8,7 +8,7 @@
 //   island*.png（纯黑带透明，很小）→ shots/ 原样拷贝
 //   其余 <名字>.png（不分浅深的整幅场景）→ shots/<名字>.jpg（最宽 1600）
 //   wallpaper-light.png / -dark.png → wallpaper-light.avif、-dark.avif（最宽 1600，面板背后的底）
-//   README 用的（下面的 readme 表，都取浅色那张）→ docs/images/<名字>.png（最宽 1600）；readme-*.png 只给 README，不进官网
+//   README 用的（下面的 readme 名单，都取浅色那张）→ docs/images/<名字>.png（最宽 1600）
 // 只用 ImageIO / CoreGraphics。网页里 <img> 的 width / height 只管加载前占位，图换了比例也不会变形。
 import CoreGraphics
 import Foundation
@@ -62,15 +62,15 @@ func write(_ image: CGImage, to url: URL, type: UTType, quality: Double? = nil) 
   print("\(url.lastPathComponent)\t\(image.width)×\(image.height)\t\(size / 1024) KB")
 }
 
-/// README 里的图 ← 探针出的图
-let readme = [
-  "readme-welcome-light": "welcome", "clipboard-light": "clipboard",
-  "launcher-calc-light": "launcher-calc", "readme-files-light": "launcher-files",
-  "readme-kill-light": "launcher-kill", "translate-light": "translate",
-  "screenshot-annotate-light": "screenshot-annotate", "screenshot-scroll-light": "screenshot-scroll",
-  "settings-light": "settings", "notes-wall-light": "notes-wall",
-  "readme-reminders-light": "reminders", "status-screen": "status-screen",
-  "dock-preview-light": "dock-preview",
+/// README 里带圆角的面板、窗口（要 @2x 的 PNG，取浅色那张）。整幅场景和刘海岛 README 直接用 docs/assets/shots/ 里的
+let readme: Set = [
+  "welcome", "home", "clipboard", "clipboard-code", "clipboard-cards", "snippets", "launcher-calc",
+  "launcher-files", "launcher-kill", "launcher-time", "launcher-scripts", "translate",
+  "translate-word", "shot-history", "settings",
+  "plugins", "sync", "shortcuts", "notes-wall", "notes-capture", "reminders", "transcribe",
+  "dock-preview", "window-switcher", "finder-menu", "menubar-tidy",
+  "menubar-panel", "keep-awake", "smooth-scroll", "app-shortcuts", "key-remapping",
+  "trackpad-gestures", "bluetooth-snooze",
 ]
 let images = assets.appending(path: "../images").standardized
   .appending(path: language ?? "")
@@ -79,10 +79,10 @@ let names = try FileManager.default.contentsOfDirectory(atPath: input.path).filt
 for name in names {
   let base = String(name.dropLast(4))
   let image = load(input.appending(path: name))
-  if let target = readme[base] {
+  let target = base.replacing("-light", with: "")
+  if readme.contains(target) {
     write(scaled(image, maxWidth: 1600), to: images.appending(path: target + ".png"), type: .png)
   }
-  if base.hasPrefix("readme-") { continue }
   if base.hasPrefix("wallpaper-") {
     guard language == nil else { continue }
     write(scaled(image, maxWidth: 1600), to: assets.appending(path: base + ".avif"), type: avif, quality: 0.7)

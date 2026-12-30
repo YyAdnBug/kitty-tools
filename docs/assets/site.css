@@ -1342,18 +1342,30 @@ a.card:hover {
 .gallery figure {
   margin: 0;
   display: grid;
+  /* 并排两张高矮不一样时，矮的那张的底铺到一样高 */
+  grid-template-rows: 1fr auto;
   gap: 10px;
-  align-content: start;
+}
+/* 占满一行的那张：横长的图，或者单出来的一张 */
+.gallery .span {
+  grid-column: 1 / -1;
+}
+.gallery .span .feature-stage {
+  padding-block: 4%;
+}
+.gallery .screen {
+  height: 100%;
+  object-fit: cover;
 }
 .gallery figcaption {
   font-size: 14px;
   color: var(--muted);
 }
-.island-stage {
-  display: grid;
-  gap: 20px;
-  justify-items: center;
-  background: var(--bg-cream) var(--stage-wall) center / cover no-repeat;
+/* 刘海从屏幕顶边挂下来 */
+.stage.island-stage,
+.gallery .span .island-stage {
+  place-items: start center;
+  padding-top: 0;
 }
 @media (max-width: 900px) {
   .fsec {
@@ -1934,17 +1946,14 @@ a.card:hover {
 .privacy .prose {
   gap: 10px;
 }
-.notes-gallery {
+.wide-left {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
 }
-.notes-gallery figure {
-  grid-template-rows: 1fr auto;
-}
 @media (max-width: 900px) {
-  .notes-gallery {
+  .wide-left {
     grid-template-columns: minmax(0, 1fr);
   }
-  .notes-gallery .stage.full {
+  .wide-left figure:nth-child(2) .stage.full {
     max-width: 320px;
   }
 }
