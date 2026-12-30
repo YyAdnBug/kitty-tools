@@ -61,14 +61,14 @@ internal static class ScriptHost
                 {
                     ClipboardService.Instance?.MarkOwnWrite();
                     ClipboardService.Instance?.Store.RecordOwnText(payload);
-                    NoticeHost.Show(T("已复制"), LauncherText.FirstLine(payload), NoticeTone.Normal);
+                    NoticeHost.Show(T("已复制"), LauncherText.FirstLine(payload), NoticeTone.Success);
                 }
 
                 break;
             case ScriptMode.None:
                 break;
             default:
-                NoticeHost.Show(script.Title, ScriptText.LastLine(outcome.Output) ?? T("完成"), NoticeTone.Normal);
+                NoticeHost.Show(script.Title, ScriptText.LastLine(outcome.Output) ?? T("完成"), NoticeTone.Success);
                 break;
         }
     }

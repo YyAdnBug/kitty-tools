@@ -100,12 +100,12 @@ internal static partial class ScreenshotOutput
 
     /// <summary>「已复制截图」+ 尺寸 / 文件名，左边是那张图。</summary>
     internal static void ShowCopied(byte[] png, string detail, string? title = null, BitmapImage? preview = null)
-        => NoticeHost.ShowWithImage(title ?? T("已复制截图"), detail, NoticeTone.Normal, preview ?? NoticeImage(png));
+        => NoticeHost.ShowWithImage(title ?? T("已复制截图"), detail, NoticeTone.Success, preview ?? NoticeImage(png));
 
     /// <summary>「已保存到「桌面」」+ 文件名，左边是那张图（mac FlyCard.Badge.saved 的字；文件夹写资源管理器里的名字）。</summary>
     internal static void ShowSaved(byte[] png, string path, string? title = null)
         => NoticeHost.ShowWithImage(
-            title ?? T("已保存到「{0}」", ShellIcons.DisplayName(Path.GetDirectoryName(path) ?? path)), Path.GetFileName(path), NoticeTone.Normal,
+            title ?? T("已保存到「{0}」", ShellIcons.DisplayName(Path.GetDirectoryName(path) ?? path)), Path.GetFileName(path), NoticeTone.Success,
             NoticeImage(png), NoticeActions.Reveal(path), NoticeActions.Open(path));
 
     /// <summary>提示左边的小图：先交回、解好了自己显出来，不为它多等（长截图解一遍要几百毫秒）；解不出就是空着的一格。</summary>

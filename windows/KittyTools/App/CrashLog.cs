@@ -133,7 +133,7 @@ internal static class CrashLog
                 // 本 App 给出的新文字：同时记进剪贴板历史（mac Paster.write(record: true)）
                 ClipboardService.Instance?.MarkOwnWrite();
                 ClipboardService.Instance?.Store.RecordOwnText(text);
-                NoticeHost.Show(T("已拷贝崩溃信息"), exported ? T("诊断包在资源管理器里选中了") : string.Empty, NoticeTone.Normal);
+                NoticeHost.Show(T("已拷贝崩溃信息"), exported ? T("诊断包在资源管理器里选中了") : string.Empty, NoticeTone.Success);
                 Log.Info($"crash.copied frames={crash?.Frames.Count ?? 0}");
             }))
             : new NoticeAction(T("反馈"), () => _ = Diagnostics.ExportAsync(exported =>

@@ -214,7 +214,7 @@ internal sealed partial class SettingsWindow
             SettingsService.Save();
             Log.Info($"settings.reset {page}.{sub} keys={before.Count}");
             RebuildIfShowing(page, sub);
-            NoticeHost.Show(T("已恢复默认"), T("{0}改回了 {1} 项", SettingsIndex.Location(page, sub), before.Count), NoticeTone.Normal,
+            NoticeHost.Show(T("已恢复默认"), T("{0}改回了 {1} 项", SettingsIndex.Location(page, sub), before.Count), NoticeTone.Success,
                 new NoticeAction(T("撤销"), () =>
                 {
                     var back = SettingsReset.Undoable(before, key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField);

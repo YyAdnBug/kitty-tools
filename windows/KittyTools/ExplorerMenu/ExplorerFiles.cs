@@ -85,7 +85,7 @@ internal static class ExplorerFiles
             var left = outcome.Failed + outcome.Skipped;
             NoticeHost.Show(outcome.Done.Count > 0 ? T("已放回原处") : T("没能放回原处"),
                 left > 0 ? T("{0} 项没能放回：原处已经有同名的了，或者已经不在了", left) : T("{0} 项", outcome.Done.Count),
-                left > 0 ? NoticeTone.Warning : NoticeTone.Normal,
+                left > 0 ? NoticeTone.Warning : NoticeTone.Success,
                 targets.Count > 0 ? new[] { NoticeActions.Reveal(targets[0]) } : Array.Empty<NoticeAction>());
             return;
         }
@@ -114,7 +114,7 @@ internal static class ExplorerFiles
             actions.Add(new NoticeAction(T("撤销"), () => _ = move ? UndoMoveAsync(done) : UndoCopyAsync(targets)));
         }
 
-        NoticeHost.Show(title, detail, outcome.Failed > 0 || outcome.Kept > 0 ? NoticeTone.Warning : NoticeTone.Normal, actions.ToArray());
+        NoticeHost.Show(title, detail, outcome.Failed > 0 || outcome.Kept > 0 ? NoticeTone.Warning : NoticeTone.Success, actions.ToArray());
     }
 
     /// <summary>撤销移动：挪回原处、用原来的名字（被占了的不动）。</summary>

@@ -301,10 +301,10 @@ internal static class PasteQueueHost
         switch (end)
         {
             case End.Finished:
-                NoticeHost.Show(T("粘贴队列已粘完"), T("{0} 条", queue.Count), NoticeTone.Normal);
+                NoticeHost.Show(T("粘贴队列已粘完"), T("{0} 条", queue.Count), NoticeTone.Success);
                 break;
             case End.LastReady:
-                NoticeHost.Show(T("粘贴队列到最后一条了"), PasteQueue.Excerpt(last), NoticeTone.Normal);
+                NoticeHost.Show(T("粘贴队列到最后一条了"), PasteQueue.Excerpt(last), NoticeTone.Success);
                 break;
             case End.Replaced:
                 NoticeHost.Show(T("粘贴队列已停止"), T("剪贴板换成了别的内容"), NoticeTone.Normal);

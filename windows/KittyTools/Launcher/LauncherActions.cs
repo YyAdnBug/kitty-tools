@@ -493,7 +493,7 @@ internal static class LauncherActions
                 break;
             case ScriptGuide:
                 Paster.WriteText(ScriptTemplates.AIGuide);
-                NoticeHost.Show(T("已复制脚本写法说明"), T("贴给你常用的 AI，在最后一段写上想做什么"), NoticeTone.Normal);
+                NoticeHost.Show(T("已复制脚本写法说明"), T("贴给你常用的 AI，在最后一段写上想做什么"), NoticeTone.Success);
                 break;
             case Settings:
                 // 同 Ctrl+,：设置 › 启动器，停在「空搜索框里列出常用」（PLAN-v41，mac 内置「设置」，MAC-DIFF 那条去掉）

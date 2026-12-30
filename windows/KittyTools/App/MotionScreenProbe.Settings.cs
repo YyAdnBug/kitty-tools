@@ -57,6 +57,29 @@ internal static partial class MotionScreenProbe
         await Task.Delay(500);
     }
 
+    /// <summary>设置窗里的小过渡：换强调色的白点、速查表换类时滑过去的选中块。</summary>
+    private static async Task SmallAsync()
+    {
+        ShellRuntime.Instance?.ShowSettings(welcome: false, "general");
+        await Task.Delay(1500);
+        if (ShellRuntime.Instance?.SettingsWindowForProbe is not { } settings)
+        {
+            Report.Append("\nsmall：设置窗没建出来，跳过。\n");
+            return;
+        }
+
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(settings);
+        _subject = handle;
+        var area = Inflate(WindowRect(handle), 0, 0, 0, 0);
+        await SegmentAsync("small-01-accent", area, () => settings.PickAccentForProbe("green"), 600);
+        settings.OpenShortcutsSheetForProbe("clipboard");
+        await Task.Delay(1200);
+        await SegmentAsync("small-02-sheet-select", area, () => ShortcutsSheet.SelectForProbe(3), 500);
+        settings.CloseDialogsForProbe();
+        settings.CloseForProbe();
+        _subject = IntPtr.Zero;
+    }
+
     private static async Task HomeAsync()
     {
         HomePanel.ShowAtCursor();

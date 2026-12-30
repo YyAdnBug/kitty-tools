@@ -200,7 +200,7 @@ internal static partial class SystemCommands
         key.SetValue("AppsUseLightTheme", light, Microsoft.Win32.RegistryValueKind.DWord);
         key.SetValue("SystemUsesLightTheme", light, Microsoft.Win32.RegistryValueKind.DWord);
         _ = Task.Run(() => SendMessageTimeoutW(new IntPtr(0xFFFF), 0x001A, IntPtr.Zero, "ImmersiveColorSet", 0x0002, 1000, out _));
-        NoticeHost.Show(message, string.Empty, NoticeTone.Normal);
+        NoticeHost.Show(message, string.Empty, NoticeTone.Success);
         return true;
     }
 

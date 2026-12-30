@@ -566,7 +566,7 @@ internal sealed class NoteSheetView
         if (archiving)
         {
             _host.Close(false);
-            NoticeHost.Show(NotesWindowRules.ArchivedTitle(1), note.DisplayTitle, NoticeTone.Normal,
+            NoticeHost.Show(NotesWindowRules.ArchivedTitle(1), note.DisplayTitle, NoticeTone.Success,
                 new NoticeAction(T("取消归档"), () => NoteStore.Instance?.SetArchived(note.Id, false, toFront: false)));
         }
     }

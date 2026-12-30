@@ -1484,7 +1484,7 @@ internal sealed partial class ShotHistoryWindow : Window
         // 不标成自己写的：和在资源管理器里拷贝文件一样进剪贴板历史（mac recordFiles）
         if (ClipboardWriter.WriteFiles(new[] { path }))
         {
-            NoticeHost.ShowWithImage(T("已复制{0}", ShotHistoryRules.Title(item.Kind)), Path.GetFileName(path), NoticeTone.Normal,
+            NoticeHost.ShowWithImage(T("已复制{0}", ShotHistoryRules.Title(item.Kind)), Path.GetFileName(path), NoticeTone.Success,
                 ScreenshotOutput.NoticeImage(ShotHistory.ThumbnailPath(item.Id)));
         }
         else
@@ -1551,7 +1551,7 @@ internal sealed partial class ShotHistoryWindow : Window
         _anchor = null;
         _cursor = null;
         _history.Remove(_history.Items.Select(item => item.Id).ToList());
-        NoticeHost.Show(T("已清空截图历史"), string.Empty, NoticeTone.Normal);
+        NoticeHost.Show(T("已清空截图历史"), string.Empty, NoticeTone.Success);
     }
 
     /// <summary>钉回当初框的那一块；没记位置、那块屏已经不在了的钉在鼠标那块屏正中（PinHost.Restore）。</summary>
@@ -1610,7 +1610,7 @@ internal sealed partial class ShotHistoryWindow : Window
             }
 
             var preview = text.Replace('\n', ' ').Trim();
-            NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Normal);
+            NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Success);
         }
         catch (Exception ex)
         {
@@ -1943,7 +1943,7 @@ internal sealed partial class ShotHistoryWindow : Window
         }
         else if (ClipboardWriter.WriteFiles(paths))
         {
-            NoticeHost.Show(T("已复制 {0} 项", paths.Count), T("能在资源管理器、聊天窗口里粘贴"), NoticeTone.Normal);
+            NoticeHost.Show(T("已复制 {0} 项", paths.Count), T("能在资源管理器、聊天窗口里粘贴"), NoticeTone.Success);
         }
         else
         {
@@ -1975,7 +1975,7 @@ internal sealed partial class ShotHistoryWindow : Window
             return;
         }
 
-        NoticeHost.Show(T("已存 {0} 张", saved), Path.GetFileName(Path.GetDirectoryName(last)) ?? last, NoticeTone.Normal,
+        NoticeHost.Show(T("已存 {0} 张", saved), Path.GetFileName(Path.GetDirectoryName(last)) ?? last, NoticeTone.Success,
             NoticeActions.Reveal(last));
     }
 

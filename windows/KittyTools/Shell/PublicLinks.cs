@@ -521,6 +521,7 @@ internal static partial class PublicLinks
         Touch(sender);
         var tone = notice.Level switch
         {
+            NotifyLink.Kind.Success => NoticeTone.Success,
             NotifyLink.Kind.Warning => NoticeTone.Warning,
             NotifyLink.Kind.Error => NoticeTone.Error,
             _ => NoticeTone.Normal,

@@ -247,7 +247,7 @@ internal static partial class ReminderCenter
         Add(reminder);
         var id = reminder.Id;
         NoticeHost.Show(T("提醒建好了"), Reminders.ScheduleSummary(reminder.Schedule, DateTime.UtcNow, TimeZoneInfo.Local) + " · " + Reminders.DisplayTitle(reminder),
-            NoticeTone.Normal, new NoticeAction(T("编辑"), () => ShellRuntime.Instance?.OpenReminder(id)));
+            NoticeTone.Success, new NoticeAction(T("编辑"), () => ShellRuntime.Instance?.OpenReminder(id)));
         return true;
     }
 

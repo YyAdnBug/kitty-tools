@@ -450,7 +450,7 @@ internal static class AudioHost
         if (!flew || warning)
         {
             // 不再自己弹资源管理器（PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。
-            NoticeHost.Show(title, detail, warning ? NoticeTone.Warning : NoticeTone.Normal,
+            NoticeHost.Show(title, detail, warning ? NoticeTone.Warning : NoticeTone.Success,
                 NoticeActions.Reveal(path), NoticeActions.Open(path));
         }
     }

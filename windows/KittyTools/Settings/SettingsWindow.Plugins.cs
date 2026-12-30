@@ -255,13 +255,13 @@ internal sealed partial class SettingsWindow
     /// 「要的授权」那一行（mac PluginPermissionRow 不带「去授权」的样子）：24 色块（睡眠关蓝牙的）、名字、为什么要，右边只写状态：允许了一个绿勾、
     /// 没允许「还没允许」、还没问过「用到时系统会问」（添加之前不去问）。
     /// </summary>
-    private static Border PluginPermissionRow(string title, string reason)
+    private Border PluginPermissionRow(string title, string reason)
     {
         var access = BluetoothSnoozeHost.Access;
         FrameworkElement state;
         if (access == RadioAccessStatus.Allowed)
         {
-            state = PermissionMark(granted: true);
+            state = PermissionMark("radio", granted: true);
         }
         else
         {

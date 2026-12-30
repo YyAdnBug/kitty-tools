@@ -80,6 +80,9 @@ internal sealed partial class ClipQuickLook : Window
     /// <summary>画的时候这一条收藏着没有（页脚的「收藏」「取消收藏」按它写）：变了面板要重画。</summary>
     public bool Favorite { get; private set; }
 
+    /// <summary>页脚第 3 个胶囊的图标（文字类是那颗星）。</summary>
+    private FrameworkElement? _third;
+
     /// <summary>卡里正文被选中的那段（Ctrl+C 只拷选中的纯文本，mac 体检 B11）；没选中时 null。</summary>
     public string? SelectedText => _selectable is { SelectedText.Length: > 0 } block ? block.SelectedText : null;
 
@@ -111,6 +114,7 @@ internal sealed partial class ClipQuickLook : Window
             entry.Files.Length, limitWidth, limitHeight, scale);
 
         var other = _shown && _entryId != entry.Id;
+        var starred = _shown && !other && Favorite != entry.Favorite;
         _entryId = entry.Id;
         Favorite = entry.Favorite;
         _root.Children.Clear();
@@ -120,6 +124,12 @@ internal sealed partial class ClipQuickLook : Window
         {
             // 开着时换条目：内容淡入、上浮 4（mac .transition(.opacity + offset y 4)）；连发、关了动画效果时直接换
             Motion.Entrance(content, MotionCurve.Snap, rise: 4);
+        }
+
+        if (starred && _third is { } star)
+        {
+            // 收藏 / 取消收藏了：页脚那颗星弹一下（mac symbolEffect(.bounce, value: item.favorite)）
+            Motion.Cheer(star, 0);
         }
 
         // 以剪贴板面板为中心，夹在可见区里。
@@ -750,17 +760,20 @@ internal sealed partial class ClipQuickLook : Window
     }
 
     /// <summary>页脚（顶上一条发丝线）：左边粘贴、复制（这一条，不管勾选）、按类型的第 3 个，最右边操作 Ctrl+K；胶囊之间 6、上下 8、左右 12。</summary>
-    private static Border Footer(ClipEntry entry, QuickLookActions actions)
+    private Border Footer(ClipEntry entry, QuickLookActions actions)
     {
         var row = new Grid { ColumnSpacing = 6 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        _third = null;
         left.Children.Add(Pill(T("粘贴"), Glyphs.Return, null, actions.Paste));
         left.Children.Add(Pill(T("复制"), Glyphs.Copy, null, () => actions.Copy(entry)));
         if (actions.Third is { } third && actions.ThirdTitle is { } title)
         {
-            left.Children.Add(Pill(title, actions.ThirdGlyph ?? Glyphs.More, null, () => third(entry)));
+            var pill = Pill(title, actions.ThirdGlyph ?? Glyphs.More, null, () => third(entry));
+            _third = (FrameworkElement)((StackPanel)pill.Content).Children[0];
+            left.Children.Add(pill);
         }
 
         row.Children.Add(left);

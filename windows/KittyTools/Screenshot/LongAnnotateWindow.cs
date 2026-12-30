@@ -1037,7 +1037,7 @@ internal sealed partial class LongAnnotateWindow
         {
             WriteBack(png, null);
             Close();
-            NoticeHost.Show(T("已存回截图历史"), string.Empty, NoticeTone.Normal);
+            NoticeHost.Show(T("已存回截图历史"), string.Empty, NoticeTone.Success);
             return;
         }
 
@@ -1086,7 +1086,7 @@ internal sealed partial class LongAnnotateWindow
             }
 
             var preview = text.Replace('\n', ' ').Trim();
-            NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Normal);
+            NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Success);
         }
         catch (Exception ex)
         {

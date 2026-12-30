@@ -131,7 +131,7 @@ internal static class GifService
             }
 
             // 结果带第一帧的小图（mac 结果岛的前导小图）
-            NoticeHost.ShowWithImage(T("已存成 GIF"), longNote is null ? Sizes.Text(size) : $"{longNote} · {Sizes.Text(size)}", NoticeTone.Normal,
+            NoticeHost.ShowWithImage(T("已存成 GIF"), longNote is null ? Sizes.Text(size) : $"{longNote} · {Sizes.Text(size)}", NoticeTone.Success,
                 await VideoJobs.PosterAsync(final, gif: true), NoticeActions.Reveal(final), NoticeActions.Open(final));
             return final;
         }

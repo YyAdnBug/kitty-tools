@@ -104,7 +104,7 @@ internal sealed unsafe partial class NoticeHost
     private Thickness _noticePadding;
     private Grid _wingsPanel = null!;
     private FontIcon _wingGlyph = null!;
-    private Border _wingCover = null!;
+    private MediaCover _wingCover = null!;
     private Grid _wingRight = null!;
 
     /// <summary>胶囊左边的表情（Emoji）和现在画的是哪个（换了才重建）。</summary>
@@ -125,13 +125,19 @@ internal sealed unsafe partial class NoticeHost
     private bool _onWingRight;
     private StackPanel _wingBars = null!;
     private FontIcon _wingPlay = null!;
+
+    /// <summary>右边现在画的是播放 / 暂停钮（true）还是跳动条（false）；null = 不是正在播放，下次直接摆好、不过渡。</summary>
+    private bool? _playShown;
     private TextBlock _cardReading = null!;
     private Button _nextActivity = null!;
     private StackPanel _mediaPanel = null!;
-    private Border _mediaCover = null!;
-    private TextBlock _mediaTitle = null!;
-    private TextBlock _mediaByline = null!;
+    private MediaCover _mediaCover = null!;
+    private MarqueeText _mediaTitle = null!;
+    private MarqueeText _mediaByline = null!;
     private Slider _mediaSlider = null!;
+    private MediaTrack _mediaTrack = null!;
+    private StackPanel _mediaBars = null!;
+    private bool? _mediaBarsMoving;
     private TextBlock _mediaElapsed = null!;
     private TextBlock _mediaRemaining = null!;
     private Button _mediaPrevious = null!;
@@ -190,6 +196,12 @@ internal sealed unsafe partial class NoticeHost
     public static void SetActivity(CapsuleActivity activity)
     {
         Upsert(activity);
+        if (activity.Media is not null && _current is { _wings: false } host)
+        {
+            // 卡片、提示正开着时换的歌：收起以后不再补说一遍（mac glance 只在两边露着、岛上没别的东西时出）
+            host._glanceKey = GlanceKey(activity);
+        }
+
         RefreshActivities();
     }
 
@@ -234,6 +246,22 @@ internal sealed unsafe partial class NoticeHost
 
     /// <summary>--notice-screen-test 用：不用鼠标，摆出指针停在胶囊上 / 离开的样子（鼓开一圈 / 缩回）。</summary>
     internal static void PeekForProbe(bool peeking) => _current?.SetPeeking(peeking);
+
+    /// <summary>--notice-screen-test 用：指针停到卡片上 / 离开。</summary>
+    internal static void HoverCardForProbe(bool inside)
+    {
+        if (_current is { } host)
+        {
+            if (inside)
+            {
+                host.HoverStart();
+            }
+            else
+            {
+                host.HoverEnd();
+            }
+        }
+    }
 
     /// <summary>挂得出来的活动：插件添加着、这一样的开关开着。暂存的文件不挂在两边，在那一张上（mac 同）。</summary>
     private static List<CapsuleActivity> VisibleActivities()
@@ -347,11 +375,8 @@ internal sealed unsafe partial class NoticeHost
 
         // 收着的胶囊：左 24 一个图标或封面，中间空 40（收着的那颗），右边读数或跳动条
         _wingGlyph = new FontIcon { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        _wingCover = new Border
+        _wingCover = new MediaCover(20, 4)
         {
-            Width = 20,
-            Height = 20,
-            CornerRadius = new CornerRadius(4),
             Visibility = Visibility.Collapsed,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -386,18 +411,8 @@ internal sealed unsafe partial class NoticeHost
         _wingTicker = NewWingTicker(_wingTickerColor);
         // 刘海形态右边只有 36：放不下的读数（录了一个多小时）整个缩小一点
         _wingReading = new Viewbox { StretchDirection = StretchDirection.DownOnly, Child = _wingTicker, VerticalAlignment = VerticalAlignment.Center };
-        _wingBars = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 2,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center,
-            Visibility = Visibility.Collapsed,
-        };
-        foreach (var _ in Enumerable.Range(0, 4))
-        {
-            _wingBars.Children.Add(new Rectangle { Width = 3, Height = 14, RadiusX = 1.5, RadiusY = 1.5 });
-        }
+        _wingBars = MakeBars();
+        _wingBars.Visibility = Visibility.Collapsed;
 
         _wingPlay = new FontIcon
         {
@@ -494,23 +509,10 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>正在播放的卡片（mac IslandMediaCard）：封面 52、歌名和「艺人 · 程序」；进度条两边是已播和还剩；上一首 / 播放暂停 / 下一首。</summary>
     private void BuildMediaCard()
     {
-        _mediaCover = new Border { Width = 52, Height = 52, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Theme.Shot.HudStroke) };
-        _mediaTitle = new TextBlock
-        {
-            FontSize = Theme.FontSize("Kitty.FontSize.Body"),
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(IslandTitle),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxLines = 1,
-        };
-        _mediaByline = new TextBlock
-        {
-            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-            // mac 艺人 · App 那一行 white 0.55
-            Foreground = new SolidColorBrush(IslandDetail),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxLines = 1,
-        };
+        _mediaCover = new MediaCover(52, 8);
+        // 放不下的来回滚（mac IslandMarquee）；艺人 · App 那一行 white 0.55
+        _mediaTitle = new MarqueeText(Theme.FontSize("Kitty.FontSize.Body"), Microsoft.UI.Text.FontWeights.SemiBold, new SolidColorBrush(IslandTitle));
+        _mediaByline = new MarqueeText(Theme.FontSize("Kitty.FontSize.Label"), Microsoft.UI.Text.FontWeights.Normal, new SolidColorBrush(IslandDetail));
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 8, 0) };
         texts.Children.Add(_mediaTitle);
         texts.Children.Add(_mediaByline);
@@ -519,8 +521,22 @@ internal sealed unsafe partial class NoticeHost
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // 右上角的跳动条（mac 卡片上也有一组）：在封面那么高的框里靠上、往下让 4
+        _mediaBars = MakeBars();
+        _mediaBars.VerticalAlignment = VerticalAlignment.Top;
+        _mediaBars.Margin = new Thickness(4, 4, 0, 0);
+        _mediaBars.Unloaded += (_, _) =>
+        {
+            if (!_mediaBars.IsLoaded)
+            {
+                MoveBars(_mediaBars, ref _mediaBarsMoving, false);
+            }
+        };
         Grid.SetColumn(texts, 1);
-        Grid.SetColumn(_mediaNextActivity, 2);
+        Grid.SetColumn(_mediaBars, 2);
+        Grid.SetColumn(_mediaNextActivity, 3);
+        top.Children.Add(_mediaBars);
         top.Children.Add(_mediaCover);
         top.Children.Add(texts);
         top.Children.Add(_mediaNextActivity);
@@ -533,21 +549,33 @@ internal sealed unsafe partial class NoticeHost
             Maximum = 1,
             StepFrequency = 1,
             IsThumbToolTipEnabled = false,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(8, 0, 8, 0),
         };
+        // 画出来的是 MediaTrack，Slider 透明地盖在上面接鼠标、键盘和读屏
+        _mediaTrack = new MediaTrack(_mediaSlider) { Margin = new Thickness(8, 0, 8, 0) };
+        _mediaSlider.GotFocus += (_, _) => LiftTrack();
+        _mediaSlider.LostFocus += (_, _) => LiftTrack();
         AutomationProperties.SetName(_mediaSlider, T("播放进度"));
         // 拖着时不往回写位置；松手才跳（拖的过程中不连着发）。键盘调（读屏）一步一跳
-        _mediaSlider.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => _scrubbing = true), true);
+        _mediaSlider.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) =>
+        {
+            _scrubbing = true;
+            LiftTrack();
+        }), true);
         _mediaSlider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => EndScrub()), true);
         _mediaSlider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) => EndScrub()), true);
         _mediaSlider.ValueChanged += (_, args) =>
         {
+            if (_settingSlider)
+            {
+                return;
+            }
+
+            _mediaTrack.Show(args.NewValue / _mediaSlider.Maximum, glides: false);
             if (_scrubbing)
             {
                 ShowScrubTime(args.NewValue);
             }
-            else if (!_settingSlider)
+            else
             {
                 SeekCard(args.NewValue);
             }
@@ -556,10 +584,10 @@ internal sealed unsafe partial class NoticeHost
         progress.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         progress.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         progress.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(_mediaSlider, 1);
+        Grid.SetColumn(_mediaTrack, 1);
         Grid.SetColumn(_mediaRemaining, 2);
         progress.Children.Add(_mediaElapsed);
-        progress.Children.Add(_mediaSlider);
+        progress.Children.Add(_mediaTrack);
         progress.Children.Add(_mediaRemaining);
 
         _mediaPrevious = MakeIconButton(PreviousGlyph, T("上一首"), () => SendCard(MediaCommand.Previous), 40);
@@ -687,6 +715,7 @@ internal sealed unsafe partial class NoticeHost
         if (activity is null)
         {
             SetBars(false);
+            _playShown = null;
             AutomationProperties.SetName(_root, T("刘海岛"));
             return;
         }
@@ -699,12 +728,10 @@ internal sealed unsafe partial class NoticeHost
             _wingGlyph.Glyph = MusicGlyph;
             _wingGlyph.Foreground = new SolidColorBrush(tint);
             _wingCover.Visibility = media.Cover is null ? Visibility.Collapsed : Visibility.Visible;
-            _wingCover.Background = media.Cover is { } cover ? new ImageBrush { ImageSource = cover, Stretch = Stretch.UniformToFill } : null;
+            _wingCover.Show(media.Cover);
             _wingCover.Opacity = media.Snapshot.IsPlaying ? 1 : 0.5;
             _wingTicker.Visibility = Visibility.Collapsed;
-            Motion.SwapGlyph(_wingPlay, media.Snapshot.IsPlaying ? Glyphs.Pause : Glyphs.Play);
-            _wingPlay.Visibility = _peeking ? Visibility.Visible : Visibility.Collapsed;
-            _wingBars.Visibility = _peeking ? Visibility.Collapsed : Visibility.Visible;
+            ShowPlay(_peeking, media.Snapshot.IsPlaying ? Glyphs.Pause : Glyphs.Play);
             foreach (var bar in _wingBars.Children.OfType<Rectangle>())
             {
                 bar.Fill = new SolidColorBrush(tint);
@@ -733,7 +760,8 @@ internal sealed unsafe partial class NoticeHost
             _wingGlyph.Glyph = activity.Glyph;
             _wingGlyph.Foreground = new SolidColorBrush(tint);
             _wingCover.Visibility = Visibility.Collapsed;
-            _wingCover.Background = null;
+            _wingCover.Show(null);
+            _playShown = null;
             _wingBars.Visibility = Visibility.Collapsed;
             _wingPlay.Visibility = Visibility.Collapsed;
             SetBars(false);
@@ -828,17 +856,64 @@ internal sealed unsafe partial class NoticeHost
         ExpandActivity(activity);
     }
 
-    /// <summary>跳动条开 / 停（在播且速率 &gt; 0 才动；四根各自的快慢错开）。</summary>
-    private void SetBars(bool moving)
+    /// <summary>
+    /// 停上去时右边的跳动条换成播放 / 暂停钮，移开换回来（mac MediaWing：条淡出，钮从 0.6 长到 1、淡入，走 snap）。两样都一直在那儿、只动透明度和大小；
+    /// 刚摆上来的（刚开始放歌、从别的活动换过来）直接摆好。
+    /// </summary>
+    private void ShowPlay(bool on, string glyph)
     {
-        if (_barsMoving == moving)
+        if (on && _playShown == true)
+        {
+            // 停着的时候点了暂停 / 继续：图标自己弹着换
+            Motion.SwapGlyph(_wingPlay, glyph);
+        }
+        else
+        {
+            _wingPlay.Glyph = glyph;
+        }
+
+        _wingPlay.Visibility = _wingBars.Visibility = Visibility.Visible;
+        if (_playShown == on)
         {
             return;
         }
 
-        _barsMoving = moving;
+        var moves = _playShown is not null;
+        _playShown = on;
+        Motion.Trade(_wingPlay, on, 0.6f, moves);
+        Motion.Trade(_wingBars, !on, 1f, moves);
+    }
+
+    /// <summary>跳动条开 / 停（在播且速率 &gt; 0 才动；四根各自的快慢错开）。</summary>
+    private void SetBars(bool moving) => MoveBars(_wingBars, ref _barsMoving, moving);
+
+    private static StackPanel MakeBars()
+    {
+        var bars = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 2,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        for (var index = 0; index < 4; index++)
+        {
+            bars.Children.Add(new Rectangle { Width = 3, Height = 14, RadiusX = 1.5, RadiusY = 1.5 });
+        }
+
+        return bars;
+    }
+
+    private static void MoveBars(StackPanel bars, ref bool? was, bool moving)
+    {
+        if (was == moving)
+        {
+            return;
+        }
+
+        was = moving;
         var index = 0;
-        foreach (var bar in _wingBars.Children.OfType<Rectangle>())
+        foreach (var bar in bars.Children.OfType<Rectangle>())
         {
             if (moving)
             {
@@ -1058,12 +1133,10 @@ internal sealed unsafe partial class NoticeHost
     {
         var snapshot = media.Snapshot;
         var tint = media.Tint ?? Theme.AccentColor;
-        _mediaCover.Background = media.Cover is { } cover
-            ? new ImageBrush { ImageSource = cover, Stretch = Stretch.UniformToFill }
-            : new SolidColorBrush(Theme.Shot.HudStroke);
-        _mediaCover.Child = media.Cover is null
-            ? new FontIcon { Glyph = MusicGlyph, FontSize = 20, Foreground = new SolidColorBrush(tint) }
-            : null;
+        _mediaCover.Show(
+            media.Cover,
+            new SolidColorBrush(Theme.Shot.HudStroke),
+            media.Cover is null ? new FontIcon { Glyph = MusicGlyph, FontSize = 20, Foreground = new SolidColorBrush(tint) } : null);
         _mediaTitle.Text = title;
         _mediaByline.Text = MediaRules.Byline(snapshot);
         _mediaByline.Visibility = string.IsNullOrEmpty(_mediaByline.Text) ? Visibility.Collapsed : Visibility.Visible;
@@ -1072,9 +1145,16 @@ internal sealed unsafe partial class NoticeHost
         _mediaToggle.IsEnabled = snapshot.CanToggle;
         _mediaPrevious.IsEnabled = snapshot.CanPrevious;
         _mediaNext.IsEnabled = snapshot.CanNext;
-        // 进度条填的颜色跟封面（Slider 的已播那一段画的是 Foreground）
-        _mediaSlider.Foreground = new SolidColorBrush(tint);
+        // 进度条填的颜色跟封面
+        _mediaTrack.Paint(tint);
+        foreach (var bar in _mediaBars.Children.OfType<Rectangle>())
+        {
+            bar.Fill = new SolidColorBrush(tint);
+        }
+
+        MoveBars(_mediaBars, ref _mediaBarsMoving, snapshot.IsPlaying && snapshot.Rate > 0);
         _mediaSlider.IsEnabled = MediaRules.SeekTarget(0, snapshot) is not null;
+        LiftTrack();
         UpdateMediaProgress(snapshot, DateTime.UtcNow);
     }
 
@@ -1092,9 +1172,14 @@ internal sealed unsafe partial class NoticeHost
         _mediaSlider.Maximum = Math.Max(duration, 1);
         _mediaSlider.Value = position is { } value && duration > 0 ? Math.Clamp(value, 0, duration) : 0;
         _settingSlider = false;
+        _mediaTrack.Show(_mediaSlider.Value / _mediaSlider.Maximum, glides: true);
         _mediaElapsed.Text = position is { } at && duration > 0 ? MediaRules.Clock(at) : string.Empty;
         _mediaRemaining.Text = position is { } left && duration > 0 ? MediaRules.Remaining(left, duration) : string.Empty;
     }
+
+    /// <summary>进度条变粗、露出圆点：能拖，而且指针在卡片上、正拖着或者键盘停在它上面（mac lifted）。</summary>
+    private void LiftTrack() => _mediaTrack.Lift(
+        _mediaSlider.IsEnabled && (_hovered || _scrubbing || _mediaSlider.FocusState == FocusState.Keyboard));
 
     private void ShowScrubTime(double seconds)
     {
@@ -1114,6 +1199,7 @@ internal sealed unsafe partial class NoticeHost
         }
 
         _scrubbing = false;
+        LiftTrack();
         SeekCard(_mediaSlider.Value);
         if (!_hovered && _cardId is not null)
         {
@@ -1213,6 +1299,7 @@ internal sealed unsafe partial class NoticeHost
         }
 
         _hovered = true;
+        LiftTrack();
         _hideTimer.Stop();
         _remainingMs = Math.Max(0, _hideDeadline - Environment.TickCount64);
         return true;
@@ -1226,6 +1313,7 @@ internal sealed unsafe partial class NoticeHost
             return false;
         }
 
+        LiftTrack();
         if (!_scrubbing && !_keyboard && _pull is null)
         {
             StartHideTimer(1500);

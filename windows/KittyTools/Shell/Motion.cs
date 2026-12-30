@@ -366,6 +366,72 @@ internal static class Motion
         }
     }
 
+    /// <summary>
+    /// 叠在同一处的两样东西里的一样露出来 / 让开（mac 刘海右边的跳动条和播放钮）：透明度 0 ↔ 1、大小 from ↔ 1，snap 曲线，从眼下的样子接着走。
+    /// 一直留在布局里，不动 Visibility。moves = false 时当场摆好；系统关了动画效果时只淡、不缩。
+    /// </summary>
+    public static void Trade(FrameworkElement element, bool shown, float from, bool moves)
+        => WhenReady(element, visual =>
+        {
+            Anchor(visual, element, 0.5, 0.5);
+            var small = shown || Reduced ? 1f : from;
+            var spring = MotionCurves.Effective(MotionCurve.Snap, false);
+            if (!moves || spring is null)
+            {
+                visual.StopAnimation("Opacity");
+                visual.StopAnimation("Scale");
+                visual.Opacity = shown ? 1f : 0f;
+                visual.Scale = new Vector3(small, small, 1);
+                return;
+            }
+
+            StartFade(visual, shown ? 1f : 0f, spring.Value.Duration);
+            visual.StartAnimation("Scale", CurveTo(visual.Compositor, new Vector3(small, small, 1), spring.Value));
+        });
+
+    /// <summary>
+    /// 做成了弹一下（mac 成功的对勾 symbolEffect(.bounce)）：等它露出来以后绕中心鼓到 1.22、回到 0.95、落回 1，共 0.5 s，只播一次。
+    /// 系统关了动画效果时不弹。
+    /// </summary>
+    public static void Cheer(FrameworkElement element, int delayMs) => Cheer(element, delayMs, 1f);
+
+    /// <summary>图标换个样子、换上的弹一下（mac contentTransition(.symbolEffect(.replace)) + symbolEffect(.bounce)：收藏的星）。</summary>
+    public static void SwapCheer(Microsoft.UI.Xaml.Controls.FontIcon icon, string glyph)
+    {
+        if (icon.Glyph == glyph)
+        {
+            return;
+        }
+
+        icon.Glyph = glyph;
+        if (icon.XamlRoot is not null)
+        {
+            Cheer(icon, 0, 0.6f);
+        }
+    }
+
+    private static void Cheer(FrameworkElement element, int delayMs, float from)
+    {
+        if (Reduced)
+        {
+            return;
+        }
+
+        WhenReady(element, visual =>
+        {
+            Anchor(visual, element, 0.5, 0.5);
+            var ease = visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(0.33f, 0f), new Vector2(0.4f, 1f));
+            var pop = visual.Compositor.CreateVector3KeyFrameAnimation();
+            pop.InsertKeyFrame(0f, new Vector3(from, from, 1));
+            pop.InsertKeyFrame(0.35f, new Vector3(1.22f, 1.22f, 1), ease);
+            pop.InsertKeyFrame(0.7f, new Vector3(0.95f, 0.95f, 1), ease);
+            pop.InsertKeyFrame(1f, Vector3.One, ease);
+            pop.Duration = TimeSpan.FromMilliseconds(500);
+            pop.DelayTime = TimeSpan.FromMilliseconds(delayMs);
+            visual.StartAnimation("Scale", pop);
+        });
+    }
+
     /// <summary>出现：只淡入（面板入场；小东西从小放大是 Grow）。</summary>
     public static void Appear(FrameworkElement element)
         => WhenReady(element, visual =>

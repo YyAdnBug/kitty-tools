@@ -59,6 +59,9 @@ internal sealed class NotesWindow : Window
     private readonly Canvas _wallCanvas;
     private readonly Grid _sheetHost;
     private readonly Grid _batchBar;
+
+    /// <summary>整批那一条正在退场。</summary>
+    private bool _batchLeaving;
     private readonly StackPanel _batchRow;
     private readonly Grid _editCard;
     private readonly Border _dim;
@@ -1314,7 +1317,7 @@ internal sealed class NotesWindow : Window
         }
         else
         {
-            NoticeHost.Show(T("已取消归档"), note.DisplayTitle, NoticeTone.Normal,
+            NoticeHost.Show(T("已取消归档"), note.DisplayTitle, NoticeTone.Success,
                 new NoticeAction(T("撤销"), () => store.SetArchived(id, true, toFront: false)));
         }
     }
@@ -1346,7 +1349,22 @@ internal sealed class NotesWindow : Window
 
         if (!marking)
         {
-            _batchBar.Visibility = Visibility.Collapsed;
+            if (_batchBar.Visibility == Visibility.Visible && !_batchLeaving)
+            {
+                // 降下去、淡掉（mac 同一条过渡的退场）；走到一半又勾上了就不收
+                _batchLeaving = true;
+                _batchBar.IsHitTestVisible = false;
+                Motion.SlideTo(_batchBar, 0, Motion.Reduced ? 0 : 24, MotionCurve.Settle);
+                Motion.Crossfade(_batchBar, show: false, fromZero: false, animate: true, done: () =>
+                {
+                    if (_batchLeaving)
+                    {
+                        _batchLeaving = false;
+                        _batchBar.Visibility = Visibility.Collapsed;
+                    }
+                });
+            }
+
             return;
         }
 
@@ -1378,8 +1396,10 @@ internal sealed class NotesWindow : Window
         _batchRow.Children.Add(BatchDivider());
         _batchRow.Children.Add(BatchButton(null, T("取消选择"), ClearMarks));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_batchBar, T("已选 {0} 条便签", ids.Count));
-        if (_batchBar.Visibility != Visibility.Visible)
+        if (_batchBar.Visibility != Visibility.Visible || _batchLeaving)
         {
+            _batchLeaving = false;
+            _batchBar.IsHitTestVisible = true;
             _batchBar.Visibility = Visibility.Visible;
             // 从底下升上来、淡入（mac .move(edge: .bottom) + opacity，settle）；关了动画效果时只淡入
             Motion.Entrance(_batchBar, MotionCurve.Settle, rise: 24);
@@ -1544,11 +1564,11 @@ internal sealed class NotesWindow : Window
         {
             if (undo is not null)
             {
-                NoticeHost.Show(said, string.Empty, NoticeTone.Normal, new NoticeAction(T("撤销"), undo));
+                NoticeHost.Show(said, string.Empty, NoticeTone.Success, new NoticeAction(T("撤销"), undo));
             }
             else
             {
-                NoticeHost.Show(said, string.Empty, NoticeTone.Normal);
+                NoticeHost.Show(said, string.Empty, NoticeTone.Success);
             }
         }
     }
@@ -1566,7 +1586,7 @@ internal sealed class NotesWindow : Window
         store.Batch(ids, (book, id, now) => book.Delete(id, now));
         _deleted.Add(ids);
         ClearMarks();
-        NoticeHost.Show(T("已删除 {0} 条", ids.Count), T("在最近删除里留 {0} 天", NoteBook.TrashDays), NoticeTone.Normal,
+        NoticeHost.Show(T("已删除 {0} 条", ids.Count), T("在最近删除里留 {0} 天", NoteBook.TrashDays), NoticeTone.Success,
             new NoticeAction(T("撤销"), () =>
             {
                 _deleted.Remove(ids);

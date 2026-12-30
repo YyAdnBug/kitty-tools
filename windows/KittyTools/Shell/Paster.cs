@@ -40,7 +40,7 @@ internal static unsafe class Paster
 
             clipboard?.MarkOwnWrite();
             Log.Info("paste.no-target");
-            NoticeHost.Show(T("已复制"), T("没有可以粘贴的窗口"), NoticeTone.Normal);
+            NoticeHost.Show(T("已复制"), T("没有可以粘贴的窗口"), NoticeTone.Success);
             return false;
         }
 

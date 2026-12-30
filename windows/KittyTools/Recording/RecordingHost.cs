@@ -628,7 +628,7 @@ internal static class RecordingHost
         var (title, detail, warning) = RecorderRules.ResultText(true, Path.GetFileName(path), reason, microphoneLost, clock);
         if (!flew || warning)
         {
-            NoticeHost.Show(title, detail, warning ? NoticeTone.Warning : NoticeTone.Normal,
+            NoticeHost.Show(title, detail, warning ? NoticeTone.Warning : NoticeTone.Success,
                 NoticeActions.Reveal(path), NoticeActions.Open(path));
         }
 

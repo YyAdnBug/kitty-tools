@@ -147,7 +147,7 @@ internal static class CompressionService
             NoticeHost.ShowWithImage(
                 T("已压缩"),
                 $"{Sizes.Text(original)} → {Sizes.Text(size)}",
-                CompressionRules.IsSmallEnough(original, size) ? NoticeTone.Normal : NoticeTone.Warning,
+                CompressionRules.IsSmallEnough(original, size) ? NoticeTone.Success : NoticeTone.Warning,
                 await VideoJobs.PosterAsync(final, gif: false),
                 NoticeActions.Reveal(final), NoticeActions.Open(final));
             return final;

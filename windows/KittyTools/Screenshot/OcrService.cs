@@ -177,7 +177,7 @@ internal static class OcrService
         }
 
         Log.Info($"ocr.codes-copied count={codes.Count} chars={text.Length}");
-        NoticeHost.Show(T("已复制二维码"), Excerpt(text.Replace('\n', ' ').Trim(), 30), NoticeTone.Normal);
+        NoticeHost.Show(T("已复制二维码"), Excerpt(text.Replace('\n', ' ').Trim(), 30), NoticeTone.Success);
         return true;
     }
 

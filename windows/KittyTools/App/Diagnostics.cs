@@ -27,7 +27,7 @@ internal static class Diagnostics
             exported = true;
             Log.Info($"app.diagnostics kb={new FileInfo(zip).Length >> 10} feedback={ShellLog.YesNo(then is not null)}");
             NoticeActions.RevealInExplorer(zip);
-            NoticeHost.Show(T("已导出诊断包"), Path.GetFileName(zip), NoticeTone.Normal, NoticeActions.Reveal(zip));
+            NoticeHost.Show(T("已导出诊断包"), Path.GetFileName(zip), NoticeTone.Success, NoticeActions.Reveal(zip));
         }
         catch (Exception ex)
         {

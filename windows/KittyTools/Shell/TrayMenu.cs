@@ -610,7 +610,7 @@ internal static partial class TrayMenu
             children.Add(Sym(new Item(resumeTitle, null, () =>
             {
                 ReminderCenter.Pause(null);
-                NoticeHost.Show(T("提醒恢复了"), string.Empty, NoticeTone.Normal);
+                NoticeHost.Show(T("提醒恢复了"), string.Empty, NoticeTone.Success);
             }), Glyphs.Play, "reminders"));
         }
         else
@@ -725,11 +725,11 @@ internal static partial class TrayMenu
             HotKeyBlocker.Toggle(app.Exe);
             if (app.Blocked)
             {
-                NoticeHost.Show(T("「{0}」里恢复了快捷键", app.Name), string.Empty, NoticeTone.Normal);
+                NoticeHost.Show(T("「{0}」里恢复了快捷键", app.Name), string.Empty, NoticeTone.Success);
             }
             else
             {
-                NoticeHost.Show(T("「{0}」里不再响应快捷键", app.Name), T("按键交给它；设置 › 快捷键 里可以改"), NoticeTone.Normal);
+                NoticeHost.Show(T("「{0}」里不再响应快捷键", app.Name), T("按键交给它；设置 › 快捷键 里可以改"), NoticeTone.Success);
             }
         }), Glyphs.Keyboard, "general");
     }

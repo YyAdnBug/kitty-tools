@@ -614,7 +614,7 @@ internal sealed partial class NoticeHost
         {
             var cleared = new List<string>();
             // 先换成提示再清：反过来那一排会先闪一下空的
-            Show(T("暂存清空了"), T("{0} 个文件还在原处", count), NoticeTone.Normal, new NoticeAction(T("撤销"), () =>
+            Show(T("暂存清空了"), T("{0} 个文件还在原处", count), NoticeTone.Success, new NoticeAction(T("撤销"), () =>
             {
                 Log.Info($"shelf.restored count={cleared.Count}");
                 ShelfStore.Restore(cleared);

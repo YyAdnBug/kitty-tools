@@ -14,6 +14,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
@@ -102,6 +103,17 @@ internal static class ShortcutsSheet
         return header;
     }
 
+    private static WeakReference<ListView>? _opened;
+
+    /// <summary>--motion-screen-test 用：开着的那张换到第几类。</summary>
+    internal static void SelectForProbe(int index)
+    {
+        if (_opened is not null && _opened.TryGetTarget(out var list))
+        {
+            list.SelectedIndex = index;
+        }
+    }
+
     /// <summary>在设置窗上弹出速查表，停在 <paramref name="page"/> 那一类（不是这几类的停在第一类）。</summary>
     public static async Task ShowAsync(XamlRoot root, string? page)
     {
@@ -111,13 +123,15 @@ internal static class ShortcutsSheet
         var search = new TextBox { PlaceholderText = T("搜索快捷键"), Margin = new Thickness(0, 0, 0, 8) };
         AutomationProperties.SetName(search, T("搜索快捷键"));
         var list = PageList(pages);
+        _opened = new WeakReference<ListView>(list);
 
         var left = new Grid { Width = 168 };
         left.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         left.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         left.Children.Add(search);
-        Grid.SetRow(list, 1);
-        left.Children.Add(list);
+        var sliding = Sliding(list);
+        Grid.SetRow(sliding, 1);
+        left.Children.Add(sliding);
 
         var right = new StackPanel { Spacing = 4, Padding = new Thickness(16, 0, 0, 8) };
         var scroll = EdgeScroll.ToRightEdge(new ScrollViewer { Content = right, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
@@ -240,16 +254,90 @@ internal static class ShortcutsSheet
         var body = new Grid { ColumnSpacing = 8, Padding = new Thickness(16) };
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(168) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        body.Children.Add(list);
+        body.Children.Add(Sliding(list));
         Grid.SetColumn(right, 1);
         body.Children.Add(right);
         return body;
+    }
+
+    /// <summary>左栏：分类列表和垫在它后面那块选中的灰。搜索中没有选中的，灰的那块淡掉。</summary>
+    private static Grid Sliding(ListView list)
+    {
+        var fill = new Border
+        {
+            Background = Theme.Brush("Kitty.Fill.Selected", Theme.Argb(18, 0, 0, 0)),
+            CornerRadius = new CornerRadius(4),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(4, 0, 4, 0),
+            Opacity = 0,
+            IsHitTestVisible = false,
+        };
+        var host = new Grid { Children = { fill, list } };
+        void Follow(bool slides)
+        {
+            if (list.SelectedIndex < 0 || list.ContainerFromIndex(list.SelectedIndex) is not FrameworkElement { ActualHeight: > 0 } row)
+            {
+                fill.Opacity = 0;
+                return;
+            }
+
+            // 行上下各留 2（系统那一格的底也是这么缩的）
+            var top = row.TransformToVisual(host).TransformPoint(default).Y + 2;
+            fill.Height = Math.Max(0, row.ActualHeight - 4);
+            Motion.SlideTo(fill, 0, top, slides && fill.Opacity > 0 ? MotionCurve.Snap : MotionCurve.Instant);
+            fill.Opacity = 1;
+        }
+
+        list.SelectionChanged += (_, _) => Follow(slides: true);
+        list.LayoutUpdated += Placed;
+        list.Loaded += (_, _) =>
+        {
+            // 窗口最矮时这一列自己滚：灰的那块跟着
+            if (FindScroll(list) is { } scroll)
+            {
+                scroll.ViewChanged += (_, _) => Follow(slides: false);
+            }
+        };
+        return host;
+
+        // 行排好以后摆一次
+        void Placed(object? sender, object args)
+        {
+            if (list.SelectedIndex >= 0 && list.ContainerFromIndex(list.SelectedIndex) is FrameworkElement { ActualHeight: > 0 })
+            {
+                list.LayoutUpdated -= Placed;
+                Follow(slides: false);
+            }
+        }
+    }
+
+    private static ScrollViewer? FindScroll(DependencyObject from)
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(from); index++)
+        {
+            var child = VisualTreeHelper.GetChild(from, index);
+            if ((child as ScrollViewer ?? FindScroll(child)) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>左栏的分类列表：家族色块 + 名字，Tag 是页名。</summary>
     private static ListView PageList((string Page, string Title, string Glyph)[] pages)
     {
         var list = new ListView { SelectionMode = ListViewSelectionMode.Single };
+        // 选中的是一块中性灰，换类时滑过去（mac matchedGeometryEffect，snap）：系统那一格的选中底、左边的竖条都不画，自己在行后面垫一块
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var key in new[] { "ListViewItemBackgroundSelected", "ListViewItemBackgroundSelectedPointerOver", "ListViewItemBackgroundSelectedPressed" })
+        {
+            list.Resources[key] = clear;
+        }
+
+        list.Resources["ListViewItemSelectionIndicatorVisualEnabled"] = false;
         foreach (var (tag, title, glyph) in pages)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Tag = tag };

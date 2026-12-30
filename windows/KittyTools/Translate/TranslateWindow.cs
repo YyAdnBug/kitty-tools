@@ -1319,7 +1319,7 @@ internal sealed partial class TranslateWindow : Window
         SpeakerWave.Set(_speakIcon, speaking);
         var favorite = _coordinator.IsFavorite;
         _star.IsEnabled = _coordinator.Primary is not null;
-        Motion.SwapGlyph(_starIcon, favorite ? Glyphs.StarFilled : Glyphs.Star);
+        Motion.SwapCheer(_starIcon, favorite ? Glyphs.StarFilled : Glyphs.Star);
         _starIcon.Foreground = favorite ? Theme.Brush("Kitty.Favorite", Theme.Argb(255, 0xFF, 0xCC, 0x00)) : Theme.SecondaryText();
         AutomationProperties.SetName(_star, favorite ? T("取消收藏") : T("收藏"));
         // 查单个词时结果是一段释义，不能拿去替换。增量翻译亮着时原文是几处接起来的，替换、盖回都对不上，不给。
@@ -1381,7 +1381,7 @@ internal sealed partial class TranslateWindow : Window
 
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
-        NoticeHost.Show(T("已复制原文"), TranslateSession.Excerpt(text), NoticeTone.Normal);
+        NoticeHost.Show(T("已复制原文"), TranslateSession.Excerpt(text), NoticeTone.Success);
     }
 
     /// <summary>
@@ -1412,7 +1412,7 @@ internal sealed partial class TranslateWindow : Window
         if (Paster.Paste(target.Window, () => ClipboardWriter.WriteText(result), ClipboardService.Instance))
         {
             ClipboardService.Instance?.Store.RecordOwnText(result);
-            NoticeHost.Show(T("已替换原文"), TranslateSession.Excerpt(result), NoticeTone.Normal);
+            NoticeHost.Show(T("已替换原文"), TranslateSession.Excerpt(result), NoticeTone.Success);
         }
     }
 

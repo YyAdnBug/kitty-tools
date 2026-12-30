@@ -1296,7 +1296,7 @@ internal sealed partial class SettingsWindow : Window
             status.Children.Add(open);
         }
 
-        status.Children.Add(PermissionMark(granted));
+        status.Children.Add(PermissionMark("microphone", granted));
         _content.Children.Add(Anchor("general.microphone", SettingsUi.Card(
             T("麦克风"),
             granted ? T("录屏、录音时录下你的声音") : T("现在不让桌面应用用麦克风"),
@@ -1308,7 +1308,8 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>授权行最右边那个标记：已授权绿色实心勾，没授权橙色「!」（mac PermissionStatus checkmark.circle.fill / exclamationmark.circle.fill）。</summary>
-    private static FontIcon PermissionMark(bool granted)
+    /// <remarks>kind：这扇窗开着时从没授权变成授权（去系统设置里打开了回来），新的勾弹一下（mac symbolEffect(.bounce, value: granted)）。</remarks>
+    private FontIcon PermissionMark(string kind, bool granted)
     {
         var mark = new FontIcon
         {
@@ -1318,6 +1319,12 @@ internal sealed partial class SettingsWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
         };
         AutomationProperties.SetName(mark, granted ? T("已授权") : T("未授权"));
+        if (_permissionsShown.TryGetValue(kind, out var before) && before != granted)
+        {
+            Motion.Cheer(mark, 0);
+        }
+
+        _permissionsShown[kind] = granted;
         return mark;
     }
 
@@ -1520,7 +1527,7 @@ internal sealed partial class SettingsWindow : Window
             };
             if (await dialog.ShowAsync() == ContentDialogResult.Primary && written is not null)
             {
-                NoticeHost.Show(T("已导出"), Path.GetFileName(written), NoticeTone.Normal, NoticeActions.Reveal(written));
+                NoticeHost.Show(T("已导出"), Path.GetFileName(written), NoticeTone.Success, NoticeActions.Reveal(written));
             }
         }
         catch (Exception ex)
@@ -1942,7 +1949,7 @@ internal sealed partial class SettingsWindow : Window
                     : outcome.NotesAdded + outcome.NotesUpdated > 0
                         ? T("，便签新增 {0} 条、更新 {1} 条", outcome.NotesAdded, outcome.NotesUpdated)
                         : string.Empty),
-            outcome.NotesSkipped || outcome.NotesUnsaved ? NoticeTone.Warning : NoticeTone.Normal);
+            outcome.NotesSkipped || outcome.NotesUnsaved ? NoticeTone.Warning : NoticeTone.Success);
         BuildPage("general");
     }
 
@@ -2697,7 +2704,7 @@ internal sealed partial class SettingsWindow : Window
             // 同 mac：一条都没有时不说「已清空」（PLAN-v23 L6）
             if (removed > 0)
             {
-                NoticeHost.Show(T("已清空普通历史"), T("删了 {0} 条，收藏和片段留着", removed), NoticeTone.Normal);
+                NoticeHost.Show(T("已清空普通历史"), T("删了 {0} 条，收藏和片段留着", removed), NoticeTone.Success);
             }
             else
             {
@@ -3298,7 +3305,7 @@ internal sealed partial class SettingsWindow : Window
             }
 
             LauncherUsageStore.Instance?.Clear();
-            NoticeHost.Show(T("已清空"), T("「常用」从头开始学"), NoticeTone.Normal);
+            NoticeHost.Show(T("已清空"), T("「常用」从头开始学"), NoticeTone.Success);
         };
         // 「使用记录」单独一组：危险色的「清空使用记录…」、行尾 ⓘ + 页脚（mac LauncherTab advanced，复查启动器 8、L917）；管数据，功能关着也能清
         _content.Children.Add(Ungated(SettingsUi.Section(T("使用记录"))));
@@ -4380,7 +4387,7 @@ internal sealed partial class SettingsWindow : Window
             }
 
             history.Remove(history.Items.Select(item => item.Id).ToList());
-            NoticeHost.Show(T("已清空截图历史"), string.Empty, NoticeTone.Normal);
+            NoticeHost.Show(T("已清空截图历史"), string.Empty, NoticeTone.Success);
             BuildPage("screenshot");
         };
         historyButtons.Children.Add(clearHistory);
@@ -5614,7 +5621,7 @@ internal sealed partial class SettingsWindow : Window
         {
             if (Paster.WriteText(FeedbackInfo.Environment()))
             {
-                NoticeHost.Show(T("已拷贝环境信息"), string.Empty, NoticeTone.Normal);
+                NoticeHost.Show(T("已拷贝环境信息"), string.Empty, NoticeTone.Success);
             }
             else
             {
@@ -6679,9 +6686,20 @@ internal sealed partial class SettingsWindow : Window
 
             // 一圈发丝线（mac hairlineBorder 黑 14%）；选中的中间一个白点
             dot.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Stroke = new SolidColorBrush(Theme.Argb(36, 0, 0, 0)), StrokeThickness = 1 });
-            if (selected)
+            var was = _accentBefore is { } before && string.Equals(before, key, StringComparison.OrdinalIgnoreCase);
+            if (selected || was)
             {
-                dot.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 6, Height = 6, Fill = new SolidColorBrush(Colors.White) });
+                var mark = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 6, Height = 6, Fill = new SolidColorBrush(Colors.White) };
+                dot.Children.Add(mark);
+                // 换了一个：新的白点从 0 弹出来，旧的缩没（mac AccentPicker .transition(.scale + opacity)，pop）
+                if (selected && !was && _accentBefore is not null)
+                {
+                    Motion.Grow(mark, 0f);
+                }
+                else if (!selected)
+                {
+                    mark.Loaded += (_, _) => Motion.ShrinkOut(mark, 0f, () => mark.Visibility = Visibility.Collapsed, 0.5, MotionCurves.Of(MotionCurve.Pop));
+                }
             }
 
             var button = new Button
@@ -6752,11 +6770,19 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>换强调色：记下、改资源，当前页重画。</summary>
     private void PickAccent(string key)
     {
+        _accentBefore = SettingsService.Current.Accent;
         SettingsService.Current.Accent = key;
         SettingsService.Save();
         Theme.ApplyAccent();
         BuildPage(_currentPage);
+        _accentBefore = null;
     }
+
+    /// <summary>正在换强调色：换之前是哪一个（重画时那颗点里的白点缩掉、新的弹出来）。</summary>
+    private string? _accentBefore;
+
+    /// <summary>这扇窗里上一次画的授权标记（PermissionMark）。</summary>
+    private readonly Dictionary<string, bool> _permissionsShown = new();
 
     /// <summary>UI 截图自检：同点那个色点（换强调色后页面里的开关要当场变色）。</summary>
     internal void PickAccentForProbe(string key) => PickAccent(key);

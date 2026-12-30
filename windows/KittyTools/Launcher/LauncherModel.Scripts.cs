@@ -197,7 +197,7 @@ internal sealed partial class LauncherModel
             {
                 NoticeHost.Show(page.Failure is null ? T("「{0}」运行完了", page.Script.Title) : T("「{0}」没成", page.Script.Title),
                     page.Failure ?? ScriptText.LastLine(outcome.Output) ?? string.Empty,
-                    page.Failure is null ? NoticeTone.Normal : NoticeTone.Error);
+                    page.Failure is null ? NoticeTone.Success : NoticeTone.Error);
             }
 
             return;
@@ -277,7 +277,7 @@ internal sealed partial class LauncherModel
         }
 
         Close();
-        NoticeHost.Show(T("已复制「{0}」的输出", page.Script.Title), LauncherText.FirstLine(text), NoticeTone.Normal);
+        NoticeHost.Show(T("已复制「{0}」的输出", page.Script.Title), LauncherText.FirstLine(text), NoticeTone.Success);
     }
 
     /// <summary>收起时：看全文的不留；全部输出还在跑的接着跑，右下角挂「正在运行」带「停止」（mac detach）。</summary>

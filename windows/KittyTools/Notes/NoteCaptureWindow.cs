@@ -731,7 +731,7 @@ internal sealed class NoteCaptureWindow : Window
         }
         else if (!FlyAway(id, panel, _scale))
         {
-            NoticeHost.Show(T("已记下"), store.Book.Find(id)?.DisplayTitle ?? string.Empty, NoticeTone.Normal,
+            NoticeHost.Show(T("已记下"), store.Book.Find(id)?.DisplayTitle ?? string.Empty, NoticeTone.Success,
                 new NoticeAction(T("打开"), () => NotesHost.Open(id), Opens: true));
         }
     }
@@ -767,7 +767,7 @@ internal sealed class NoteCaptureWindow : Window
         Hide(clear: false);
         if (!cleared.IsEmpty)
         {
-            NoticeHost.Show(T("已清空草稿"), T("几秒内点「恢复」能放回来"), NoticeTone.Normal,
+            NoticeHost.Show(T("已清空草稿"), T("几秒内点「恢复」能放回来"), NoticeTone.Success,
                 new NoticeAction(T("恢复"), () => Restore(cleared)));
         }
     }

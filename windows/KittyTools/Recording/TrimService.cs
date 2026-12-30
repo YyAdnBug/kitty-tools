@@ -125,7 +125,7 @@ internal static class TrimService
             NoticeHost.ShowWithImage(
                 T("已修剪"),
                 TrimRules.LengthChange((long)Math.Round(length.TotalSeconds), kept),
-                NoticeTone.Normal,
+                NoticeTone.Success,
                 await VideoJobs.PosterAsync(final, gif: false),
                 NoticeActions.Reveal(final), NoticeActions.Open(final));
             return final;

@@ -316,7 +316,7 @@ internal static partial class ExplorerArchives
             {
                 var detail = T("「{0}」", Path.GetFileName(only.Archive)) + " · " + LauncherText.Memory(ExplorerFiles.SizeOf(only.Archive!));
                 detail += recycled.Count > 0 ? " · " + T("原件移到了回收站") : kept is not null ? " · " + kept : string.Empty;
-                NoticeHost.Show(T("已压缩"), detail, kept is not null ? NoticeTone.Warning : NoticeTone.Normal, actions.ToArray());
+                NoticeHost.Show(T("已压缩"), detail, kept is not null ? NoticeTone.Warning : NoticeTone.Success, actions.ToArray());
             }
 
             return;
@@ -337,7 +337,7 @@ internal static partial class ExplorerArchives
         {
             NoticeHost.Show(T("已分别压缩"),
                 T("{0} 个压缩包", made.Count) + (recycled.Count > 0 ? " · " + T("原件移到了回收站") : kept is not null ? " · " + kept : string.Empty),
-                kept is not null ? NoticeTone.Warning : NoticeTone.Normal, actions.ToArray());
+                kept is not null ? NoticeTone.Warning : NoticeTone.Success, actions.ToArray());
         }
     }
 
@@ -347,7 +347,7 @@ internal static partial class ExplorerArchives
         var problems = items.Select(LauncherOpeners.PutBack).OfType<string>().ToList();
         if (problems.Count == 0)
         {
-            NoticeHost.Show(title, items.Count == 1 ? T("「{0}」", Path.GetFileName(items[0].Original)) : T("{0} 样", items.Count), NoticeTone.Normal,
+            NoticeHost.Show(title, items.Count == 1 ? T("「{0}」", Path.GetFileName(items[0].Original)) : T("{0} 样", items.Count), NoticeTone.Success,
                 NoticeActions.Reveal(items[0].Original));
             return;
         }
@@ -545,7 +545,7 @@ internal static partial class ExplorerArchives
             detail += " · " + T("压缩包没能移到回收站");
         }
 
-        NoticeHost.Show(T("已解压"), detail, result.ArchiveKept ? NoticeTone.Warning : NoticeTone.Normal, actions.ToArray());
+        NoticeHost.Show(T("已解压"), detail, result.ArchiveKept ? NoticeTone.Warning : NoticeTone.Success, actions.ToArray());
     }
 
     /// <summary>

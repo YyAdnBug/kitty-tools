@@ -389,7 +389,7 @@ internal sealed partial class SettingsWindow
         copyExample.Click += (_, _) =>
         {
             Paster.WriteText(ScriptTemplates.Example);
-            NoticeHost.Show(T("已复制例子"), T("贴进脚本文件夹里的一个 .ps1 文件（存成 UTF-8 带 BOM）就能用"), NoticeTone.Normal);
+            NoticeHost.Show(T("已复制例子"), T("贴进脚本文件夹里的一个 .ps1 文件（存成 UTF-8 带 BOM）就能用"), NoticeTone.Success);
         };
         var newExample = new Button { Content = T("用它新建") };
         newExample.Click += (_, _) => NewScriptExample();
@@ -535,7 +535,7 @@ internal sealed partial class SettingsWindow
     private static void CopyScriptGuide()
     {
         Paster.WriteText(ScriptTemplates.AIGuide);
-        NoticeHost.Show(T("已复制脚本写法说明"), T("贴给你常用的 AI，在最后一段写上想做什么"), NoticeTone.Normal);
+        NoticeHost.Show(T("已复制脚本写法说明"), T("贴给你常用的 AI，在最后一段写上想做什么"), NoticeTone.Success);
     }
 
     /// <summary>「从剪贴板新建」：剪贴板里是一整个脚本（带不带 ``` 都行）就先给看全文，点了才存。</summary>
@@ -587,7 +587,7 @@ internal sealed partial class SettingsWindow
         var keyword = text.Split('\n').Take(40).Select(ScriptCommand.Field).OfType<(string Prefix, string Key, string Value)>()
             .FirstOrDefault(field => field.Key == "keyword").Value;
         NoticeHost.Show(T("已存成「{0}」", Path.GetFileName(path)), next ?? (keyword is { Length: > 0 } ? T("在启动器里输 {0} 试试", keyword) : T("在启动器里按名字找它")),
-            NoticeTone.Normal, new NoticeAction(T("在资源管理器中显示"), () => LauncherOpeners.Reveal(path), Opens: true));
+            NoticeTone.Success, new NoticeAction(T("在资源管理器中显示"), () => LauncherOpeners.Reveal(path), Opens: true));
         if (_currentPage == "launcher")
         {
             BuildPage("launcher");

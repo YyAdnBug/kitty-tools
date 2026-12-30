@@ -697,7 +697,7 @@ internal static partial class ExplorerMenuHost
 
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
-        NoticeHost.Show(title, LauncherText.MiddleEllipsis(detail, 80), NoticeTone.Normal);
+        NoticeHost.Show(title, LauncherText.MiddleEllipsis(detail, 80), NoticeTone.Success);
     }
 
     /// <summary>
@@ -831,7 +831,7 @@ internal static partial class ExplorerMenuHost
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(joined);
         var preview = joined.Replace('\r', ' ').Replace('\n', ' ').Trim();
-        NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Normal);
+        NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Success);
     }
 
     /// <summary>右键交过来的这一样是不是识得了字的图片（扩展名，同「拷贝图中文字」）。</summary>

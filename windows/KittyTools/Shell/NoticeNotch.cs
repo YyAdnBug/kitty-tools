@@ -532,6 +532,17 @@ internal sealed unsafe partial class NoticeHost
 
         DropGhost();
         var old = _content.Child;
+        if (ReferenceEquals(old, _mediaPanel))
+        {
+            _mediaTitle.Freeze();
+            _mediaByline.Freeze();
+        }
+        else if (ReferenceEquals(child, _mediaPanel))
+        {
+            _mediaTitle.Thaw();
+            _mediaByline.Thaw();
+        }
+
         _content.Child = null;
         if (_onScreen && !_cloaked && old is not null && !_pulledAway)
         {
@@ -897,7 +908,8 @@ internal sealed unsafe partial class NoticeHost
         }
     }
 
-    /// <summary>左右滑切歌（一次手势一首；那一张开着时不认）：形体往一侧伸出去 24 再弹回来，伸出去那一截里一个箭头。</summary>
+    /// <summary>左右滑切歌（一次手势一首；那一张开着时不认）：两边露着时形体往一侧伸出去 24 再弹回来，伸出去那一截里一个箭头；
+    /// 播放卡片开着、系统关了动画效果时不伸，箭头闪在封面上（mac swipeTrack）。</summary>
     private void Skip(bool next)
     {
         _gestureDone = true;
@@ -910,8 +922,14 @@ internal sealed unsafe partial class NoticeHost
 
         media.Send(next ? MediaCommand.Next : MediaCommand.Previous);
         Log.Info($"island.skip next={next}");
-        if (Motion.Reduced || !_onScreen)
+        if (!_onScreen)
         {
+            return;
+        }
+
+        if (!_wings || Motion.Reduced)
+        {
+            (_wings ? _wingCover : _mediaCover).Flash(next ? NextGlyph : PreviousGlyph);
             return;
         }
 
@@ -1086,7 +1104,7 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>正在播放换了一首：它正露在两边、没停在上面时垂一行（不念、不进最近的提示）。第一次露面不算换歌。</summary>
     private void Glance(CapsuleActivity? activity)
     {
-        var key = activity?.Media is { } media ? $"{activity.Title}\n{media.Snapshot.Artist}" : null;
+        var key = GlanceKey(activity);
         var changed = key is not null && _glanceKey is not null && key != _glanceKey;
         _glanceKey = key ?? _glanceKey;
         if (activity?.Media is null)
@@ -1122,6 +1140,9 @@ internal sealed unsafe partial class NoticeHost
         _glanceTimer.Stop();
         _glanceTimer.Start();
     }
+
+    private static string? GlanceKey(CapsuleActivity? activity)
+        => activity?.Media is { } media ? $"{activity.Title}\n{media.Snapshot.Artist}" : null;
 
     private bool EndGlance()
     {

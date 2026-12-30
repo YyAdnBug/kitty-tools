@@ -69,9 +69,13 @@ namespace KittyTools;
 
 internal enum NoticeTone
 {
+    /// <summary>信息、进行中（mac .info / .progress）：强调色的 ⓘ。</summary>
     Normal,
     Warning,
     Error,
+
+    /// <summary>做成了（mac .success）：绿色的对勾，露出来以后弹一下。</summary>
+    Success,
 }
 
 /// <summary>
@@ -1215,6 +1219,12 @@ internal sealed unsafe partial class NoticeHost
             Motion.Wiggle(_icon);
         }
 
+        // 做成了的那条：对勾弹一下（mac symbolEffect(.bounce)，内容晚 60 ms 淡入，等看得见了再弹）
+        if (tone == NoticeTone.Success && !quiet && _plate.Visibility == Visibility.Visible)
+        {
+            Motion.Cheer(_plate, 180);
+        }
+
         // 出错的那条整座左右抖一下（mac Island.show：error 且不是进度原地换）
         if (tone == NoticeTone.Error && !quiet)
         {
@@ -1761,8 +1771,8 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>
-    /// 语气图标：信息 / 进行中用强调色，警告橙、错误红（Windows 的 InfoBar 也是这几种颜色）。照 mac 画成语气色的圆底 + 符号：
-    /// 警告、出错的符号是白的，信息的底是强调色、符号用强调色上的那个颜色（亮的强调色上是深色，mac IslandLeading）。
+    /// 语气图标：信息 / 进行中用强调色，做成了绿、警告橙、错误红（Windows 的 InfoBar 也是这几种颜色）。照 mac 画成语气色的圆底 + 符号：
+    /// 做成了、警告、出错的符号是白的，信息的底是强调色、符号用强调色上的那个颜色（亮的强调色上是深色，mac IslandLeading）。
     /// </summary>
     private void ApplyTone(NoticeTone tone)
     {
@@ -1772,16 +1782,22 @@ internal sealed unsafe partial class NoticeHost
 
     private static (string Symbol, double Size) ToneSymbol(NoticeTone tone)
     {
-        // mac：警告 exclamationmark.triangle.fill、出错 exclamationmark.circle.fill、信息 info.circle.fill——这里都是圆底，警告和出错同一个「!」、靠颜色分
-        return tone == NoticeTone.Normal
-            ? PlateSymbol("InfoBarInformationalIconGlyph", ToneGlyph(tone))
-            : PlateSymbol("InfoBarWarningIconGlyph", ToneGlyph(tone));
+        // mac：做成了 checkmark.circle.fill、警告 exclamationmark.triangle.fill、出错 exclamationmark.circle.fill、信息 info.circle.fill——这里都是圆底，警告和出错同一个「!」、靠颜色分
+        return PlateSymbol(
+            tone switch
+            {
+                NoticeTone.Normal => "InfoBarInformationalIconGlyph",
+                NoticeTone.Success => "InfoBarSuccessIconGlyph",
+                _ => "InfoBarWarningIconGlyph",
+            },
+            ToneGlyph(tone));
     }
 
     private static string ToneGlyph(NoticeTone tone) => tone switch
     {
         NoticeTone.Warning => Glyphs.Warning,
         NoticeTone.Error => Glyphs.Error,
+        NoticeTone.Success => Glyphs.Check,
         _ => Glyphs.Info,
     };
 
@@ -1789,12 +1805,13 @@ internal sealed unsafe partial class NoticeHost
     {
         NoticeTone.Warning => Theme.Argb(255, 255, 159, 10),
         NoticeTone.Error => Theme.Argb(255, 232, 17, 35),
+        NoticeTone.Success => Theme.Argb(255, 48, 209, 88),
         _ => Theme.AccentColor,
     };
 
     /// <summary>
     /// 外来提示的前导（mac IslandLeading .source）：发送方程序的图标（取到之前是一个通用程序字形；命令行是 white 0.16 圆角块上的
-    /// 命令提示符），警告 / 出错在右下角挂语气色的小圆「!」（形状 + 颜色，信息不挂；Windows 没有「成功」这一种语气）。
+    /// 命令提示符），成功 / 警告 / 出错在右下角挂语气色的小圆「✓」「!」（形状 + 颜色，信息不挂）。
     /// </summary>
     private void SetSourceLeading(NoticeSource source, NoticeTone tone)
     {
@@ -1839,7 +1856,7 @@ internal sealed unsafe partial class NoticeHost
         if (tone != NoticeTone.Normal)
         {
             // 小圆的底是语气色、一圈卡片的底色把它和图标隔开（mac 黑圈）；上面白「!」，取得到 InfoBar 那组圆底符号就用它（和圆一样大）
-            var (symbol, size) = PlateSymbol("InfoBarWarningIconGlyph", ToneGlyph(tone));
+            var (symbol, size) = ToneSymbol(tone);
             _badge.Background = new SolidColorBrush(ToneColor(tone));
             _badge.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Black);
             _badgeIcon.Glyph = symbol;

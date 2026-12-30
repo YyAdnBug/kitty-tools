@@ -1239,7 +1239,7 @@ internal sealed partial class ScreenshotSession
         SaveLast(GlobalRect(screen, Selection));
         Outcome = "ocr";
         Finish();
-        NoticeHost.Show(T("已复制"), OcrService.Excerpt(text.Replace('\n', ' '), 30), NoticeTone.Normal);
+        NoticeHost.Show(T("已复制"), OcrService.Excerpt(text.Replace('\n', ' '), 30), NoticeTone.Success);
         Log.Info("screenshot.pick-text-copied");
     }
 
@@ -1283,7 +1283,7 @@ internal sealed partial class ScreenshotSession
     {
         var rgb = Convert.FromHexString(hex.TrimStart('#'));
         var swatch = await ImageCodec.BgraToPngAsync(1, 1, new byte[] { rgb[2], rgb[1], rgb[0], 255 });
-        NoticeHost.ShowWithImage(T("已复制色值"), hex, NoticeTone.Normal, swatch is null ? null : ScreenshotOutput.NoticeImage(swatch));
+        NoticeHost.ShowWithImage(T("已复制色值"), hex, NoticeTone.Success, swatch is null ? null : ScreenshotOutput.NoticeImage(swatch));
     }
 
     public void Finish()
@@ -1396,7 +1396,7 @@ internal sealed partial class ScreenshotSession
                 preview = preview[..30] + "…";
             }
 
-            NoticeHost.Show(T("已复制识别的文字"), preview, NoticeTone.Normal);
+            NoticeHost.Show(T("已复制识别的文字"), preview, NoticeTone.Success);
         }
         catch (Exception ex)
         {

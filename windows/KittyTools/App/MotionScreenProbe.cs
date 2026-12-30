@@ -99,6 +99,11 @@ internal static partial class MotionScreenProbe
                 await HistoryAsync();
             }
 
+            if (Wanted("small"))
+            {
+                await SmallAsync();
+            }
+
             if (Wanted("settings"))
             {
                 await SettingsAsync();

@@ -267,11 +267,16 @@ internal static class NowPlayingHost
         if (_coverKey != key)
         {
             _coverKey = key;
-            _cover = null;
-            Render();
+            // 新封面解好之前先留着上一首的（一般几十毫秒）：换歌时封面才有得翻（mac 歌名和封面是一起到的）。没有封面、解不出来的清掉
             if (properties?.Thumbnail is { } thumbnail)
             {
+                Render();
                 await LoadCoverAsync(thumbnail, key, generation);
+            }
+
+            if (_coverKey == key && _cover?.Key != key)
+            {
+                _cover = null;
             }
         }
 
@@ -383,7 +388,7 @@ internal static class NowPlayingHost
 
         var now = DateTime.UtcNow;
         var shown = MediaRules.Holding(_hold, _snapshot, now) ?? _snapshot;
-        // 换歌时 _cover 先清掉、解好了才放回来：这里的一定是这一首的
+        // 刚换歌、新封面还没解好时这里还是上一首的（ReadAsync）
         var cover = _cover;
         var tint = MediaRules.Tint(cover?.Tint, SettingsService.Current.CapsuleMediaColor);
         NoticeHost.SetActivity(new CapsuleActivity(ActivityId, CapsuleActivityKind.Media, shown.Title, NoticeHost.MusicGlyph)

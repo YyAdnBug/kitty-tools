@@ -7,11 +7,14 @@
 // 后面再加活动胶囊几段：挂上录屏计时的胶囊 → 停上去鼓开 → 离开缩回 → 点开成卡片 → 合回胶囊 → 来一条提示顶替 → 提示收起回到胶囊 → 活动结束胶囊收起。
 // 最后是刘海岛（PLAN-v61，N 开头）：一直显示的空刘海、鼓起、快捷动作、提示、进行中缩到两边、触控板。KITTY_ISLAND_SHAPE=capsule 换成胶囊形态。
 // 底板被别的置顶窗口盖住时抓到的就是别的程序：那几张只在本机看，不推。
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics;
 
 namespace KittyTools;
@@ -81,8 +84,15 @@ internal static class NoticeScreenProbe
             using var strip = ScreenStrip.Start(area);
             var events = new List<(string Name, double At)>();
             var states = new List<string>();
+            // KITTY_NOTICE_STEPS=M：只跑名字以它开头的几段（只改了一处时不用录整套）
+            var only = Environment.GetEnvironmentVariable("KITTY_NOTICE_STEPS") ?? string.Empty;
             async Task Step(string name, Action action, int holdMs)
             {
+                if (!name.StartsWith(only, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
                 events.Add((name, strip.Now));
                 action();
                 await Task.Delay(holdMs / 2);
@@ -151,6 +161,31 @@ internal static class NoticeScreenProbe
             await Step("N16-两指往下拉开", () => _ = SwipeAsync(8, 14), 1500);
             await Step("N17-两指往上推回", () => _ = SwipeAsync(-8, 14), 1500);
             await Step("N18-录制结束回到空刘海", () => NoticeHost.EndActivity("probe-record"), 1000);
+            // 正在播放：换歌翻封面、停上去跳动条换成播放钮、放不下的歌名来回滚；做成了的对勾弹一下
+            var red = Cover(0xFFE5484D, 0xFF7A1F24);
+            var blue = Cover(0xFF3E8BFF, 0xFF123A7A);
+            const string longTitle = "一首名字特别长、卡片上怎么也放不下、要来回滚着看的歌（现场版 · 2026 重新混音）";
+            await Step("M1-开始放歌", () =>
+            {
+                SettingsService.Current.IslandAlwaysShown = true;
+                SettingsService.Current.CapsuleNowPlaying = true;
+                NoticeHost.ActivitySettingsChangedForProbe();
+                Play("第一首", red);
+            }, 1200);
+            await Step("M2-停上去换成播放钮", () => NoticeHost.PeekForProbe(true), 800);
+            await Step("M3-离开换回跳动条", () => NoticeHost.PeekForProbe(false), 800);
+            await Step("M4-两边的封面翻面", () => Play("第二首", blue), 3200);
+            await Step("M5-展开播放卡片", () => NoticeHost.ExpandActivityForProbe("probe-media"), 1100);
+            await Step("M6-卡片的封面翻面", () => Play(longTitle, red), 1100);
+            await Step("M7-歌名先停着", () => { }, 1300);
+            await Step("M7b-歌名在滚", () => { }, 2600);
+            await Step("M7c-滚到尾", () => { }, 2600);
+            await Step("M7d-停上去进度条变粗", () => NoticeHost.HoverCardForProbe(true), 900);
+            await Step("M7e-离开变回来", () => NoticeHost.HoverCardForProbe(false), 700);
+            await Step("M7f-滑动切歌封面闪箭头", () => NoticeHost.BoardForProbe("skip"), 1100);
+            await Step("M8-卡片收起", NoticeHost.HideForProbe, 1000);
+            await Step("M9-成功的对勾弹一下", () => NoticeHost.Show("已复制到剪贴板", "3 条记录已合并", NoticeTone.Success), 1100);
+            await Step("M10-收掉", () => { NoticeHost.HideForProbe(); NoticeHost.EndActivity("probe-media"); }, 900);
 
             var frames = await strip.StopAsync();
             report.Append("状态：\n\n" + string.Join("\n", states) + "\n\n");
@@ -225,5 +260,34 @@ internal static class NoticeScreenProbe
         }
 
         return right < 0 ? ("—", 0) : ($"{left},{top},{right},{bottom}", sum / count);
+    }
+
+    private static void Play(string title, ImageSource cover)
+        => NoticeHost.SetActivity(new CapsuleActivity("probe-media", CapsuleActivityKind.Media, title, NoticeHost.MusicGlyph)
+        {
+            Detail = "艺人 · 播放器",
+            Media = new CapsuleMedia(
+                new MediaSnapshot
+                {
+                    Title = title, Artist = "艺人", App = "播放器", Duration = 240, Elapsed = 65, Timestamp = DateTime.UtcNow, Rate = 1,
+                    IsPlaying = true, CanPrevious = true, CanNext = true, CanSeek = true, CanToggle = true,
+                },
+                cover, Theme.Argb(255, 255, 159, 10), _ => { }, _ => { }),
+        });
+
+    /// <summary>假封面：左半边亮、右半边暗，翻面时看得出转到哪了。</summary>
+    private static WriteableBitmap Cover(uint left, uint right)
+    {
+        const int side = 104;
+        var bytes = new byte[side * side * 4];
+        for (var index = 0; index < side * side; index++)
+        {
+            BitConverter.TryWriteBytes(bytes.AsSpan(index * 4), index % side < side / 2 ? left : right);
+        }
+
+        var image = new WriteableBitmap(side, side);
+        using var stream = image.PixelBuffer.AsStream();
+        stream.Write(bytes);
+        return image;
     }
 }

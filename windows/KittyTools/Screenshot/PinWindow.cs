@@ -1361,7 +1361,7 @@ internal sealed partial class PinWindow : Window
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
         var preview = text.Replace('\n', ' ').Trim();
-        NoticeHost.Show(T("已复制选中的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Normal);
+        NoticeHost.Show(T("已复制选中的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Success);
     }
 
     private async Task CopyAsync()
@@ -1443,7 +1443,7 @@ internal sealed partial class PinWindow : Window
 
             var preview = text.Replace('\n', ' ').Trim();
             NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview,
-                NoticeTone.Normal);
+                NoticeTone.Success);
         }
         catch (Exception ex)
         {

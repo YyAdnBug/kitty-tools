@@ -406,7 +406,7 @@ internal static class UpdateService
         }
         else if (tell && version is null)
         {
-            NoticeHost.Show(T("已是最新版本"), T("当前 {0}", CurrentVersion()), NoticeTone.Normal);
+            NoticeHost.Show(T("已是最新版本"), T("当前 {0}", CurrentVersion()), NoticeTone.Success);
         }
 
         // 后台下好、退出时装（PLAN-v11 F7）：跳过的、设置关着的、装在没有写权限的目录的 AutoUpdater 自己不做。

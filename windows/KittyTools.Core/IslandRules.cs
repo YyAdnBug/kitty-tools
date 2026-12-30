@@ -143,6 +143,27 @@ public static class IslandRules
     public static int Move(int selected, int step, int count)
         => count <= 0 ? -1 : selected < 0 ? (step > 0 ? 0 : count - 1) : ((selected + step) % count + count) % count;
 
+    /// <summary>滚动的歌名：字比框多出多少（不到 1 当放得下：量出来的宽度有零头；mac IslandMarquee.overflow）。</summary>
+    public static double MarqueeOverflow(double text, double box) => box > 0 && text - box >= 1 ? text - box : 0;
+
+    /// <summary>
+    /// 滚一个来回：停 1.5 秒 → 每秒 30 滚到尾 → 停 1.5 秒 → 滚回来。total 是一共几秒，leave / tail / back 是开始滚、到尾、往回滚各在几成的地方。
+    /// </summary>
+    public static (double Total, double Leave, double Tail, double Back) MarqueeBeat(double overflow)
+    {
+        var travel = overflow / 30;
+        var total = 2 * (1.5 + travel);
+        return (total, 1.5 / total, 0.5, (3 + travel) / total);
+    }
+
+    /// <summary>滚了 seconds 秒时往左挪到了多少（MarqueeBeat 的那一条曲线）。</summary>
+    public static double MarqueeOffset(double overflow, double seconds)
+    {
+        var travel = overflow / 30;
+        var at = seconds % (2 * (1.5 + travel));
+        return at < 3 + travel ? Math.Clamp((at - 1.5) * 30, 0, overflow) : overflow - (at - 3 - travel) * 30;
+    }
+
     /// <summary>那一张上能放的快捷动作，也是没排过时的先后（mac islandShortcuts；动作名是 Windows 的）。</summary>
     public static readonly IReadOnlyList<string> Actions = new[] { "screenshot", "ocr", "screenshotTranslate", "record", "audioRecord", "noteCapture" };
 

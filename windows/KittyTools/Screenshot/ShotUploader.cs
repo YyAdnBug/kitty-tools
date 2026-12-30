@@ -102,7 +102,7 @@ internal static class ShotUploader
             }
             else
             {
-                NoticeHost.ShowWithImage(T("已上传"), link, NoticeTone.Normal, image, CopyAction(text, link, image));
+                NoticeHost.ShowWithImage(T("已上传"), link, NoticeTone.Success, image, CopyAction(text, link, image));
             }
         }
         catch (Exception) when (cancel.IsCancellationRequested)
@@ -129,7 +129,7 @@ internal static class ShotUploader
 
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
-        NoticeHost.ShowWithImage(T("链接已拷贝"), link, NoticeTone.Normal, image);
+        NoticeHost.ShowWithImage(T("链接已拷贝"), link, NoticeTone.Success, image);
     }
 
     private static NoticeAction CopyAction(string text, string link, ImageSource? image)

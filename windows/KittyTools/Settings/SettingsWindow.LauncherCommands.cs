@@ -576,7 +576,7 @@ internal sealed partial class SettingsWindow
                 ];
             }
 
-            NoticeHost.Show(T("已移到回收站「{0}」", own.Title), undo.Length == 0 ? T("在回收站里能还原") : string.Empty, NoticeTone.Normal, undo);
+            NoticeHost.Show(T("已移到回收站「{0}」", own.Title), undo.Length == 0 ? T("在回收站里能还原") : string.Empty, NoticeTone.Success, undo);
         };
         menu.Items.Add(recycle);
         return menu;

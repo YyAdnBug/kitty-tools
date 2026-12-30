@@ -200,7 +200,7 @@ internal static partial class NotesHost
         }
         else
         {
-            NoticeHost.Show(T("已记下"), store.Book.Find(id)?.DisplayTitle ?? string.Empty, NoticeTone.Normal,
+            NoticeHost.Show(T("已记下"), store.Book.Find(id)?.DisplayTitle ?? string.Empty, NoticeTone.Success,
                 new NoticeAction(T("打开"), () => Open(id), Opens: true));
         }
     }

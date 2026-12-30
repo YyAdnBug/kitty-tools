@@ -95,7 +95,7 @@ internal sealed partial class SettingsWindow
                 trailing.Children.Add(open);
             }
 
-            trailing.Children.Add(PermissionMark(!problem));
+            trailing.Children.Add(PermissionMark("radio", !problem));
         }
 
         var tile = KindTile.Create(FamilyForPage("bluetoothSnooze"), Pages.First(entry => entry.Tag == "bluetoothSnooze").Glyph, 24);

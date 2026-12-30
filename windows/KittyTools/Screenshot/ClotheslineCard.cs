@@ -449,6 +449,7 @@ internal sealed partial class ClotheslineCard : Window
         if (!hold)
         {
             Motion.Grow(pop, 0.4f);
+            ScreenshotCard.CheerBadge(content);
         }
 
         _resultTimer ??= CreateResultTimer();

@@ -176,13 +176,21 @@ internal static class AnimatedEmojiPicker
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Background = new SolidColorBrush(Colors.Transparent),
                 BorderThickness = new Thickness(0),
-                Content = new TextBlock
+                // 亮的那个底 0.2 秒淡过去（mac Style.Curve.tab）；系统关了动画效果时直接换
+                Content = new Border
                 {
-                    Text = CategoryGlyphs.GetValueOrDefault(id, "•"),
-                    FontFamily = new FontFamily("Segoe UI Symbol"),
-                    FontSize = 15,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
+                    Width = 30,
+                    Height = 30,
+                    CornerRadius = new CornerRadius(15),
+                    BackgroundTransition = Motion.Reduced ? null : new BrushTransition { Duration = TimeSpan.FromSeconds(0.2) },
+                    Child = new TextBlock
+                    {
+                        Text = CategoryGlyphs.GetValueOrDefault(id, "•"),
+                        FontFamily = new FontFamily("Segoe UI Symbol"),
+                        FontSize = 15,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    },
                 },
             };
             AutomationProperties.SetName(category, title);
@@ -199,10 +207,11 @@ internal static class AnimatedEmojiPicker
             for (var index = 0; index < buttons.Count; index++)
             {
                 var on = index == active;
-                buttons[index].Button.Background = on
+                var face = (Border)buttons[index].Button.Content;
+                face.Background = on
                     ? Theme.Brush("SubtleFillColorSecondaryBrush", Theme.Argb(20, 128, 128, 128))
                     : new SolidColorBrush(Colors.Transparent);
-                ((TextBlock)buttons[index].Button.Content).Foreground = on ? Theme.PrimaryText() : Theme.SecondaryText();
+                ((TextBlock)face.Child).Foreground = on ? Theme.PrimaryText() : Theme.SecondaryText();
                 AutomationProperties.SetItemStatus(buttons[index].Button, on ? Core.L10n.Id("statusEmoji.currentTab", "当前") : string.Empty);
             }
         }

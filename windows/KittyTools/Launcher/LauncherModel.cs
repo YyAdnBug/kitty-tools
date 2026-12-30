@@ -1293,7 +1293,7 @@ internal sealed partial class LauncherModel
 
         Close();
         NoticeHost.Show(paths.Count == 1 ? T("已拷贝文件") : T("已拷贝 {0} 个文件", paths.Count),
-            paths.Count == 1 ? Path.GetFileName(paths[0].TrimEnd('\\')) : T("到资源管理器里粘贴"), NoticeTone.Normal);
+            paths.Count == 1 ? Path.GetFileName(paths[0].TrimEnd('\\')) : T("到资源管理器里粘贴"), NoticeTone.Success);
     }
 
     /// <summary>Ctrl+Alt+C：复制 PowerShell 写法的路径（单引号括起，多个用空格隔开）。</summary>
@@ -1322,7 +1322,7 @@ internal sealed partial class LauncherModel
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
         Close();
-        NoticeHost.Show(CopiedTitle(title), LauncherText.MiddleEllipsis(text, 80), NoticeTone.Normal);
+        NoticeHost.Show(CopiedTitle(title), LauncherText.MiddleEllipsis(text, 80), NoticeTone.Success);
     }
 
     /// <summary>
@@ -1430,7 +1430,7 @@ internal sealed partial class LauncherModel
             ? Array.Empty<NoticeAction>()
             : new[] { new NoticeAction(T("撤销"), () => PutBackAll(moved)) };
         NoticeHost.Show(error is null ? T("已把 {0} 项移到回收站", removed.Count) : T("移到回收站 {0} 项，有的没删成", removed.Count),
-            error ?? (moved.Count == 0 ? T("在回收站里能还原") : string.Empty), error is null ? NoticeTone.Normal : NoticeTone.Warning, undo);
+            error ?? (moved.Count == 0 ? T("在回收站里能还原") : string.Empty), error is null ? NoticeTone.Success : NoticeTone.Warning, undo);
     }
 
     /// <summary>多选「移到回收站」的「撤销」：能放回的都放回，原处有同名的、原来的文件夹不在了的跳过并说一声（mac 同）。</summary>
@@ -1439,7 +1439,7 @@ internal sealed partial class LauncherModel
         var back = moved.Count(item => LauncherOpeners.PutBack(item) is null);
         if (back == moved.Count)
         {
-            NoticeHost.Show(T("已放回 {0} 项", back), string.Empty, NoticeTone.Normal);
+            NoticeHost.Show(T("已放回 {0} 项", back), string.Empty, NoticeTone.Success);
         }
         else
         {
@@ -2151,7 +2151,7 @@ internal sealed partial class LauncherModel
         }
         else if (mode == LauncherMode.Kill || force)
         {
-            NoticeHost.Show(T("已结束 {0}", process.Label), $"PID {process.Pid}", NoticeTone.Normal);
+            NoticeHost.Show(T("已结束 {0}", process.Label), $"PID {process.Pid}", NoticeTone.Success);
         }
     }
 
@@ -2275,7 +2275,7 @@ internal sealed partial class LauncherModel
         var result = await SearchIndexStatus.EnableServiceAsync();
         if (result == true)
         {
-            NoticeHost.Show(T("Windows 搜索已启用"), T("索引要过一会儿才建好，建好之前结果可能不全"), NoticeTone.Normal);
+            NoticeHost.Show(T("Windows 搜索已启用"), T("索引要过一会儿才建好，建好之前结果可能不全"), NoticeTone.Success);
         }
         else if (result == false)
         {
@@ -2417,7 +2417,7 @@ internal sealed partial class LauncherModel
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
         Close();
-        NoticeHost.Show(CopiedTitle(title), LauncherText.MiddleEllipsis(text, 80), NoticeTone.Normal);
+        NoticeHost.Show(CopiedTitle(title), LauncherText.MiddleEllipsis(text, 80), NoticeTone.Success);
     }
 
     // ---- 收藏和常用
@@ -2878,7 +2878,7 @@ internal sealed partial class LauncherModel
             {
                 SettingsService.Current.HomeCommands = HomeLayout.SetPinned(SettingsService.Current.HomeCommands, homeId, !pinned);
                 SettingsService.Save();
-                NoticeHost.Show(pinned ? T("已从主界面拿掉") : T("已放到主界面"), string.Empty, NoticeTone.Normal);
+                NoticeHost.Show(pinned ? T("已从主界面拿掉") : T("已放到主界面"), string.Empty, NoticeTone.Success);
             }));
         }
 
@@ -2912,7 +2912,7 @@ internal sealed partial class LauncherModel
     {
         LauncherCommandKeys.SetOn(id, false);
         Search(Query);
-        NoticeHost.Show(T("已关掉「{0}」", title), T("设置 › 启动器「命令和别名」里能再打开"), NoticeTone.Normal,
+        NoticeHost.Show(T("已关掉「{0}」", title), T("设置 › 启动器「命令和别名」里能再打开"), NoticeTone.Success,
             new NoticeAction(T("撤销"), () =>
             {
                 LauncherCommandKeys.SetOn(id, true);
@@ -3226,7 +3226,7 @@ internal sealed partial class LauncherModel
         AppCatalog.Instance?.Remove(item.Target);
         Results = Results.Where(row => row.Id != item.Id).ToList();
         ResultsChanged(null);
-        NoticeHost.Show(T("已从启动器里隐藏「{0}」", item.Title), T("设置 › 启动器 › 应用 里能恢复"), NoticeTone.Normal);
+        NoticeHost.Show(T("已从启动器里隐藏「{0}」", item.Title), T("设置 › 启动器 › 应用 里能恢复"), NoticeTone.Success);
     }
 
     /// <summary>「添加到启动器的应用」：这个 exe 记进应用文件夹那一节（单个程序），重新扫一遍应用。</summary>
@@ -3241,7 +3241,7 @@ internal sealed partial class LauncherModel
         SettingsService.Current.LauncherAppFolders = folders;
         SettingsService.Save();
         AppCatalog.Instance?.Rescan();
-        NoticeHost.Show(T("已添加「{0}」", Path.GetFileNameWithoutExtension(item.Target)), T("过一会儿就能当应用搜到"), NoticeTone.Normal);
+        NoticeHost.Show(T("已添加「{0}」", Path.GetFileNameWithoutExtension(item.Target)), T("过一会儿就能当应用搜到"), NoticeTone.Success);
     }
 
     /// <summary>
@@ -3258,12 +3258,12 @@ internal sealed partial class LauncherModel
 
         if (recycled is null)
         {
-            NoticeHost.Show(T("已移到回收站「{0}」", item.Title), T("在回收站里能还原"), NoticeTone.Normal);
+            NoticeHost.Show(T("已移到回收站「{0}」", item.Title), T("在回收站里能还原"), NoticeTone.Success);
         }
         else
         {
             var name = Path.GetFileName(recycled.Original);
-            NoticeHost.Show(T("已移到回收站「{0}」", item.Title), string.Empty, NoticeTone.Normal, new NoticeAction(T("撤销"), () =>
+            NoticeHost.Show(T("已移到回收站「{0}」", item.Title), string.Empty, NoticeTone.Success, new NoticeAction(T("撤销"), () =>
             {
                 if (LauncherOpeners.PutBack(recycled) is { } problem)
                 {
@@ -3271,7 +3271,7 @@ internal sealed partial class LauncherModel
                     return;
                 }
 
-                NoticeHost.Show(T("已放回「{0}」", name), string.Empty, NoticeTone.Normal);
+                NoticeHost.Show(T("已放回「{0}」", name), string.Empty, NoticeTone.Success);
                 AfterPutBack();
             }));
         }

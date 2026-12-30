@@ -461,7 +461,7 @@ internal static class AutoUpdater
                 ReleaseSummary() is { } summary ? SelectionAnnouncement.Excerpt(summary) : null,
                 SettingsService.KeptChinese ? T("现在也有英文界面了，在 设置 › 通用「语言」里换") : null,
             };
-            NoticeHost.Show(T("已更新到 {0}", WhatsNewHost.Version), L10n.Clauses(detail.OfType<string>()), NoticeTone.Normal,
+            NoticeHost.Show(T("已更新到 {0}", WhatsNewHost.Version), L10n.Clauses(detail.OfType<string>()), NoticeTone.Success,
                 NoticeActions.AppSettings("about", T("看更新了什么")));
         }
 

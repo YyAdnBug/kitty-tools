@@ -3394,7 +3394,7 @@ public sealed partial class ClipboardPanel : UserControl
             NoticeHost.Show(
                 removed > 0 ? T("已清空普通历史") : T("没有可清空的普通历史"),
                 removed > 0 ? T("删了 {0} 条，收藏和片段留着", removed) : string.Empty,
-                NoticeTone.Normal);
+                removed > 0 ? NoticeTone.Success : NoticeTone.Normal);
         });
         OnDialogOpened();
         // 卡里没有输入框：焦点留在搜索框，Enter / Esc 才到得了面板（从右键菜单点进来时焦点可能不在这里）
@@ -3829,7 +3829,7 @@ public sealed partial class ClipboardPanel : UserControl
             Refresh(entry.Id);
             if (_visible.All(item => item.Id != entry.Id))
             {
-                NoticeHost.Show(T("已存为片段"), SelectionAnnouncement.Excerpt(body), NoticeTone.Normal);
+                NoticeHost.Show(T("已存为片段"), SelectionAnnouncement.Excerpt(body), NoticeTone.Success);
             }
         });
         OnDialogOpened();

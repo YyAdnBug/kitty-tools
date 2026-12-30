@@ -1122,6 +1122,20 @@ internal sealed partial class ScreenshotCard : Window
         _resultBadge = holder;
         _root.Children.Add(holder);
         Motion.Grow(holder, 0.4f);
+        CheerBadge(content);
+    }
+
+    /// <summary>角标里的 ✓ / 文件夹弹一下（mac FlyCardBadge 的 symbolEffect(.bounce)；晾衣绳的角标也用）。</summary>
+    internal static void CheerBadge(UIElement content)
+    {
+        if ((content as Panel)?.Children[0] is FontIcon folder)
+        {
+            Motion.Cheer(folder, 0);
+        }
+        else if (content is FontIcon check)
+        {
+            Motion.Cheer(check, 0);
+        }
     }
 
     /// <summary>角标的投影（mac black 0.25、半径 3、往下 1）：形状取垫着的那块圆角矩形的 alpha，跟着它的大小走。</summary>
@@ -1395,7 +1409,7 @@ internal sealed partial class ScreenshotCard : Window
         {
             NoticeHost.ShowWithImage(
                 _kind switch { ShotKind.Audio => T("已复制录音"), ShotKind.Gif => T("已复制 GIF"), _ => T("已复制录屏") },
-                string.Empty, NoticeTone.Normal, _png is null ? null : ScreenshotOutput.NoticeImage(_png));
+                string.Empty, NoticeTone.Success, _png is null ? null : ScreenshotOutput.NoticeImage(_png));
         }
         else
         {
@@ -1497,7 +1511,7 @@ internal sealed partial class ScreenshotCard : Window
         }
 
         Dismiss();
-        NoticeHost.Show(T("已移到回收站"), Path.GetFileName(file), NoticeTone.Normal);
+        NoticeHost.Show(T("已移到回收站"), Path.GetFileName(file), NoticeTone.Success);
     }
 
     /// <summary>右键菜单开着、正被拖着：不自己走（卡片一走菜单跟着没，拖着的那一下也断了）。</summary>

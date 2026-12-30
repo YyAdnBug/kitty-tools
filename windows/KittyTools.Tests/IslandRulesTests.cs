@@ -105,4 +105,25 @@ public sealed class IslandRulesTests
         StringAssert.Contains(mac, "screenRecord");
         Assert.AreEqual(stored, IslandRules.FromMac(mac));
     }
+
+    [TestMethod]
+    public void MarqueeOnlyRollsWhenItDoesNotFit()
+    {
+        Assert.AreEqual(0, IslandRules.MarqueeOverflow(100, 100.4));
+        Assert.AreEqual(0, IslandRules.MarqueeOverflow(100.8, 100));
+        Assert.AreEqual(0, IslandRules.MarqueeOverflow(100, 0));
+        Assert.AreEqual(60, IslandRules.MarqueeOverflow(160, 100));
+
+        // 多出 60：滚 2 秒，一个来回 7 秒
+        var (total, leave, tail, back) = IslandRules.MarqueeBeat(60);
+        Assert.AreEqual(7, total, 1e-9);
+        Assert.AreEqual(1.5, leave * total, 1e-9);
+        Assert.AreEqual(3.5, tail * total, 1e-9);
+        Assert.AreEqual(5, back * total, 1e-9);
+        Assert.AreEqual(0, IslandRules.MarqueeOffset(60, 1));
+        Assert.AreEqual(30, IslandRules.MarqueeOffset(60, 2.5), 1e-9);
+        Assert.AreEqual(60, IslandRules.MarqueeOffset(60, 4), 1e-9);
+        Assert.AreEqual(30, IslandRules.MarqueeOffset(60, 6), 1e-9);
+        Assert.AreEqual(0, IslandRules.MarqueeOffset(60, 7.5), 1e-9);
+    }
 }

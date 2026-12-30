@@ -244,7 +244,7 @@ internal static class TranslateHost
                 settings.TranslateScreenshotOverlay = true;
                 SettingsService.Save();
             });
-            NoticeHost.Show(T("已盖回原图"), detail, NoticeTone.Normal,
+            NoticeHost.Show(T("已盖回原图"), detail, NoticeTone.Success,
                 settings.TranslateScreenshotOverlay ? Array.Empty<NoticeAction>() : new[] { always });
         }
         // 没成的原因照 mac overlayTranslate 的说法（每种只说一次）：没识别到字（警告 + 怎么办）、合成失败、翻译失败（带原因）
@@ -440,7 +440,7 @@ internal static class TranslateHost
                 if (Paster.Paste(source, () => ClipboardWriter.WriteText(result), ClipboardService.Instance))
                 {
                     ClipboardService.Instance?.Store.RecordOwnText(result);
-                    NoticeHost.Show(T("已替换为译文"), TranslateSession.Excerpt(result), NoticeTone.Normal);
+                    NoticeHost.Show(T("已替换为译文"), TranslateSession.Excerpt(result), NoticeTone.Success);
                 }
             }
             catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -529,7 +529,7 @@ internal static class TranslateHost
             {
                 editor.InsertText(result);
                 ClipboardService.Instance?.Store.RecordOwnText(result);
-                NoticeHost.Show(T("已替换为译文"), TranslateSession.Excerpt(result), NoticeTone.Normal);
+                NoticeHost.Show(T("已替换为译文"), TranslateSession.Excerpt(result), NoticeTone.Success);
             }
             else if (ClipboardWriter.WriteText(result))
             {
