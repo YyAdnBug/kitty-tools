@@ -77,7 +77,7 @@ struct RecordTab: View {
         }
         Section {
           ThumbnailRow(
-            title: "来源", caption: Self.sourceCaption(audioSource),
+            title: "来源",
             info: "录系统声音时菜单栏会出现屏幕录制指示；录着时锁屏会停止。",
             options: [AudioRecorder.Source.microphone, .system, .both], name: Self.sourceName,
             selection: $audioSource
@@ -195,14 +195,6 @@ extension RecordTab {
     switch codec {
     case .h264: return "哪里都能放"
     case .hevc: return "同样的画面小三分之一左右"
-    }
-  }
-
-  static func sourceCaption(_ source: AudioRecorder.Source) -> LocalizedStringResource {
-    switch source {
-    case .microphone: return "只录麦克风"
-    case .system: return "录电脑里放出来的声音"
-    case .both: return "麦克风和电脑里的声音一起录"
     }
   }
 

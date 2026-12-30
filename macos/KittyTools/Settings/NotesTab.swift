@@ -304,7 +304,7 @@ struct NotesTab: View {
       Group {
         // 照屏幕上的方位：左边在前（2026-11-15 用户：原来「右边 | 左边」反着摆很别扭）；默认仍是右边
         ThumbnailRow(
-          title: "位置", caption: deckEdge == .left ? "贴在屏幕左边" : "贴在屏幕右边",
+          title: "位置",
           options: [NoteDeckOptions.Edge.left, .right],
           name: { $0 == .left ? String(localized: "左边") : String(localized: "右边") },
           selection: $deckEdge
@@ -321,7 +321,6 @@ struct NotesTab: View {
         }
         ThumbnailRow(
           title: "样式",
-          caption: deckStyle == .tabs ? "每张标签上写着标题" : "只有一排纸色，更省地方",
           options: [NoteDeckOptions.TabStyle.tabs, .chips],
           name: {
             $0 == .tabs ? String(localized: "带标题的标签") : String(localized: "只有色块")
@@ -330,7 +329,7 @@ struct NotesTab: View {
         ) { NoteDeckThumbnail(edge: deckEdge, style: $0, size: deckSize) }
         .settingsAnchor(.notesDeckStyle)
         ThumbnailRow(
-          title: "大小", caption: Self.deckSizeCaption(deckSize),
+          title: "大小",
           options: [NoteDeckOptions.Size.small, .standard, .large], name: Self.deckSizeName,
           selection: $deckSize
         ) { NoteDeckThumbnail(edge: deckEdge, style: deckStyle, size: $0) }
@@ -372,7 +371,7 @@ struct NotesTab: View {
         .settingsAnchor(.notesDeckOverFullScreen)
         // 四张缩略图（「设置的演示」最后一批）
         ThumbnailRow(
-          title: "便签大小", caption: Self.noteSizeCaption(noteSize),
+          title: "便签大小",
           options: NoteDeckOptions.NoteSize.allCases, name: Self.noteSizeName,
           selection: $noteSize
         ) { NoteSizeThumbnail(size: $0, edge: deckEdge) }
@@ -441,18 +440,6 @@ extension NotesTab {
     case .medium: return String(localized: "中")
     case .large: return String(localized: "大")
     case .extraLarge: return String(localized: "特大")
-    }
-  }
-
-  static func noteSizeCaption(_ size: NoteDeckOptions.NoteSize) -> LocalizedStringResource {
-    "打开的便签 \(Int(size.size.width)) × \(Int(size.size.height))"
-  }
-
-  static func deckSizeCaption(_ size: NoteDeckOptions.Size) -> LocalizedStringResource {
-    switch size {
-    case .small: return "标签窄一点，少挡东西"
-    case .standard: return "标签标准大小"
-    case .large: return "标签宽一点，字大一点"
     }
   }
 }

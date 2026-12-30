@@ -1230,7 +1230,8 @@ struct PanelSizeRow: View {
   }
 }
 
-/// 行尾、组标题旁的 ⓘ（设置改版 S5）：原理、隐私、具体规则、举例收在这里，点开一块能选字的说明（callout、宽 280）。
+/// 行尾、组标题旁的 ⓘ（设置改版 S5）：原理、隐私、具体规则、举例收在这里，点开一块能选字的说明（callout、宽 280），
+/// 说明里写到的路径下面各有一个按钮（SettingsPaths，2026-12-30）。
 /// 读屏不点开也听得到全文（hint），不另挂 help。
 /// **平时藏着，指针停在它那一行（或那条组标题）上才露出来**（2026-12-21 用户：一页七八个 ⓘ「很干扰视觉」）：行挂
 /// `revealsInfo()`；藏着时位置照旧占着，露出来控件不挪，不淡入。说明开着、开着旁白或键盘导航（Tab 能走到按钮上）时一直露着
@@ -1260,14 +1261,18 @@ struct InfoButton: View {
     // 功能、上一级开关关着时说明照样能看（原来副标题、页脚的字淡着也能读）：外层的 .disabled 管不到它
     .environment(\.isEnabled, true)
     .popover(isPresented: $shows, arrowEdge: .bottom) {
-      Text(plain: text)
-        .font(.callout)
-        .multilineTextAlignment(.leading)
-        .textSelection(.enabled)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(width: 280, alignment: .leading)
-        .padding(12)
-        .appAccent()
+      VStack(alignment: .leading, spacing: 8) {
+        Text(plain: text)
+          .font(.callout)
+          .multilineTextAlignment(.leading)
+          .textSelection(.enabled)
+          .fixedSize(horizontal: false, vertical: true)
+        // 说明里写到「设置 › …」的，点了直接过去
+        PathButtons(text: String(localized: text)) { shows = false }
+      }
+      .frame(width: 280, alignment: .leading)
+      .padding(12)
+      .appAccent()
     }
     .accessibilityLabel(Text("「\(String(localized: about))」的说明"))
     .accessibilityHint(Text(plain: text))

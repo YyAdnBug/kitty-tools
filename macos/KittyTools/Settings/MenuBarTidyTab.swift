@@ -114,16 +114,16 @@ struct MenuBarTidyTab: View {
       permissions(at: .top)
       layoutSection
       Section {
-        SettingRow(
-          title: "点小箭头", subtitle: "面板在菜单栏下面，不会被刘海挡住",
-          info: "「有刘海时用面板」：小箭头在有刘海的屏上时打开面板，别的屏在菜单栏上露出来。⌥ 点小箭头时，面板只列「始终隐藏」的图标，在菜单栏上则全部展开。"
-        ) {
-          Picker("点小箭头", selection: $click) {
-            Text("有刘海时用面板").tag(MenuBarSections.Click.auto.rawValue)
-            Text("打开面板").tag(MenuBarSections.Click.panel.rawValue)
-            Text("在菜单栏上露出来").tag(MenuBarSections.Click.bar.rawValue)
+        ThumbnailRow(
+          title: "点小箭头", caption: Self.clickCaption(click),
+          info: "「自动」：小箭头在有刘海的屏上时打开面板，别的屏在菜单栏上露出来。⌥ 点小箭头时，面板只列「始终隐藏」的图标，在菜单栏上则全部展开。",
+          options: [MenuBarSections.Click.auto, .panel, .bar], name: Self.clickName,
+          selection: Binding {
+            MenuBarSections.Click(rawValue: click) ?? .auto
+          } set: {
+            click = $0.rawValue
           }
-        }
+        ) { MenuBarClickThumbnail(click: $0) }
         .gated(by: .menuBarTidy)
         .settingsAnchor(.menuBarTidyClick)
         SettingRow(title: "展开后自动收回", subtitle: "指针在菜单栏上、有菜单开着时会等一等") {
@@ -213,7 +213,7 @@ struct MenuBarTidyTab: View {
     Section {
       if !usesDividers {
         ThumbnailRow(
-          title: "新出现的图标", caption: Self.newAppsCaption(newApps),
+          title: "新出现的图标",
           info: "第一次添加这个插件时，Kitty 图标左边的 App 收起、右边的常显；以后新出现的照这里放。选「问我」时刘海岛上问一句，没答之前算常显。",
           options: MenuBarSections.NewApps.allCases,
           name: Self.newAppsName,
@@ -228,7 +228,6 @@ struct MenuBarTidyTab: View {
       }
       ThumbnailRow(
         title: "面板布局",
-        caption: grid ? "大图标带名字，一行五个" : "小图标排成一条，放不下就换行",
         info: "在图标上按住 ⌥ 点右键可以换分区",
         options: [false, true],
         name: { $0 ? String(localized: "五列网格") : String(localized: "紧凑横条") },
@@ -454,12 +453,17 @@ struct MenuBarTidyTab: View {
     "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，快捷键也打不开通知中心和控制中心，iPhone 来电可能只响铃、不出接听的提示，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；第一次要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。白名单被系统拒绝时，选过那份文件就自动换成系统开关；系统开关拨了菜单栏却没变时换回白名单。"
 
   /// 「新出现的图标」那一行名字下面那句、缩略图下面的名字
-  static func newAppsCaption(_ raw: String) -> LocalizedStringResource {
-    switch MenuBarSections.NewApps(rawValue: raw) ?? .shown {
-    case .shown: "新出现的图标放在 Kitty 图标右边，一直显示"
-    case .hidden: "新出现的图标收进小箭头后面"
-    case .ask: "刘海岛上问一句，没答之前算常显"
+  static func clickName(_ click: MenuBarSections.Click) -> String {
+    switch click {
+    case .auto: String(localized: "自动")
+    case .panel: String(localized: "打开面板")
+    case .bar: String(localized: "露在菜单栏")
     }
+  }
+
+  static func clickCaption(_ raw: String) -> LocalizedStringResource? {
+    if MenuBarSections.Click(rawValue: raw) ?? .auto == .auto { return "有刘海的屏上打开面板" }
+    return nil
   }
 
   static func newAppsName(_ choice: MenuBarSections.NewApps) -> String {
@@ -474,13 +478,11 @@ struct MenuBarTidyTab: View {
   /// MenuBarSections.panelAnchor / panelSpot）、缩略图下面的名字
   static func panelPlaceCaption(
     _ raw: String, chevron: Bool, kitty: Bool
-  ) -> LocalizedStringResource {
+  ) -> LocalizedStringResource? {
     switch MenuBarSections.PanelPlace(rawValue: raw) ?? .chevron {
     case .chevron where !chevron && kitty: "小箭头关着：面板挂在 Kitty 图标下面"
     case .chevron where !chevron: "小箭头关着：从菜单栏打开的在指针旁边，别的在屏幕上方正中"
-    case .chevron: "面板挂在小箭头下面"
-    case .pointer: "面板开在指针旁边"
-    case .top: "面板开在屏幕上方正中"
+    case .chevron, .pointer, .top: nil
     }
   }
 

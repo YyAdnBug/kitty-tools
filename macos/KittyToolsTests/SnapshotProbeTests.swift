@@ -7869,7 +7869,7 @@ struct SnapshotProbeTests {
         PanelPositionRow(title: "面板位置", info: "说明", position: .constant("top"))
         PanelPositionRow(title: "浮窗位置", info: "说明", position: .constant("last"))
         ThumbnailRow(
-          title: "来源", caption: RecordTab.sourceCaption(.both), info: "说明",
+          title: "来源", info: "说明",
           options: [AudioRecorder.Source.microphone, .system, .both], name: RecordTab.sourceName,
           selection: .constant(.both)
         ) { AudioSourceThumbnail(source: $0) }

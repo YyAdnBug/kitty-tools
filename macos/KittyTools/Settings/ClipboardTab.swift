@@ -71,21 +71,18 @@ struct ClipboardTab: View {
           }
           .disabled(panelStyle == "cards")
           .settingsAnchor(.clipboardListTabs)
-          SettingRow(
-            title: "选中时原地展开预览", info: "关掉就是纯列表，一屏多露出几行。"
-          ) {
-            Toggle("选中时原地展开预览", isOn: $showPreview)
-              .toggleStyle(.accentSwitch)
-          }
+          ThumbnailRow(
+            title: "选中时原地展开预览", options: [true, false],
+            name: { $0 ? String(localized: "原地展开") : String(localized: "只高亮") },
+            selection: $showPreview
+          ) { ClipboardLensThumbnail(expands: $0) }
           .disabled(panelStyle == "cards")
           .settingsAnchor(.clipboardLens)
-          SettingRow(
-            title: "列表里直接显示图片", subtitle: "图片条目显示成一张小图，选中时原地放大",
-            info: "关掉就和别的条目一样，行首一个小方块，一屏多露出几行。"
-          ) {
-            Toggle("列表里直接显示图片", isOn: $imageRows)
-              .toggleStyle(.accentSwitch)
-          }
+          ThumbnailRow(
+            title: "列表里直接显示图片", options: [true, false],
+            name: { $0 ? String(localized: "显示图片") : String(localized: "只有图标") },
+            selection: $imageRows
+          ) { ClipboardImageRowsThumbnail(shows: $0) }
           .disabled(panelStyle == "cards")
           .settingsAnchor(.clipboardImageRows)
           SettingRow(

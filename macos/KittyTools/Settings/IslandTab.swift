@@ -291,19 +291,11 @@ struct IslandTab: View {
 
 }
 
-/// 缩略图那几行的副标题（「显示在」、子页的「跳动条和进度条的颜色」「日程开始时」），随选项换；别写成三元式：抽字会漏
+/// 缩略图那几行的副标题（「显示在」、子页的「日程开始时」），随选项换；别写成三元式：抽字会漏
 enum IslandCaption {
-  static func display(_ display: Island.Display) -> LocalizedStringResource {
+  static func display(_ display: Island.Display) -> LocalizedStringResource? {
     if display == .main { return "主显示器没有刘海时，在菜单栏正中画一个" }
-    return "挂在有刘海的那块屏上"
-  }
-
-  static func mediaColor(_ color: Island.MediaColor) -> LocalizedStringResource {
-    switch color {
-    case .artwork: "封面的颜色：跟着每首歌的封面变"
-    case .accent: "跟着强调色"
-    case .white: "一律白色"
-    }
+    return nil
   }
 
   static func eventAlert(_ alert: NextEvent.StartAlert) -> LocalizedStringResource {

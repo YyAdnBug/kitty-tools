@@ -446,9 +446,9 @@ struct TranslateTab: View {
   }
 
   /// 截图翻译那一行名字下面那句（别写成三元式：抽字会漏）
-  private static func overlayCaption(_ overlay: Bool) -> LocalizedStringResource {
-    if overlay { return "译文按原来的位置盖回图上" }
-    return "在翻译浮窗里看，能对比几个服务"
+  private static func overlayCaption(_ overlay: Bool) -> LocalizedStringResource? {
+    if overlay { return nil }
+    return "能对比几个服务"
   }
 
   /// 「截图翻译时复制识别出的原文」的 ⓘ：跟着「自动复制译文」（别写成三元式：抽字会漏）

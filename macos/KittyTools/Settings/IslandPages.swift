@@ -163,7 +163,7 @@ struct IslandMediaPage: View {
           RetiredRows([.islandMediaColor]) {
             // 三张缩略图（「设置的演示」第 5 批）：岛上播放卡片的跳动条、进度条照选的颜色
             ThumbnailRow(
-              title: "跳动条和进度条的颜色", caption: IslandCaption.mediaColor(color),
+              title: "跳动条和进度条的颜色",
               options: Island.MediaColor.allCases,
               name: {
                 switch $0 {
@@ -491,7 +491,10 @@ struct IslandLevelsPage: View {
         }
         // 授权有却接不住（核对字段没过、拦截建不起来）：开关亮着、按键照旧是系统的提示，说清楚（U6，照平滑滚动）
         if keyLevels, let warning = IslandTab.keyWarning(status) {
-          Text(verbatim: warning).foregroundStyle(.orange)
+          VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: warning).foregroundStyle(.orange)
+            PathButtons(text: warning)
+          }
         }
       } footer: {
         SectionFootnote("要「辅助功能」授权。")

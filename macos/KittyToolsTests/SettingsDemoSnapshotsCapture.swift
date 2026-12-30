@@ -57,7 +57,7 @@ extension SnapshotProbeTests {
       Form {
         ForEach([false, true], id: \.self) { picks in
           ThumbnailRow(
-            title: "识字", caption: ScreenshotTab.picksTextCaption(picks), options: [false, true],
+            title: "识字", options: [false, true],
             name: { $0 ? String(localized: "在图上选字") : String(localized: "拷贝全部文字") },
             selection: .constant(picks)
           ) { PicksTextThumbnail(picks: $0) }
@@ -69,13 +69,22 @@ extension SnapshotProbeTests {
             selection: .constant(shadow)
           ) { WindowShadowThumbnail(shadow: $0) }
         }
+        // 只在选了晾衣绳时露出来，整页的图里没有
+        ThumbnailRow(
+          title: "叫出晾衣绳", options: Prefs.ClotheslineReveal.allCases, name: \.title,
+          selection: .constant(.left)
+        ) { ClotheslineRevealThumbnail(reveal: $0) }
+        // ⓘ 的弹出框拍不到：里面的几种按钮单独摆出来
+        PathButtons(
+          text: "设置 › 刘海岛 › 音量与亮度，设置 › 快捷键，系统设置 › 声音")
       }
       .formStyle(.grouped))
 
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
       try snapshot(
-        thumbnails, size: NSSize(width: 560, height: 500), dark: dark,
+        thumbnails.environment(SettingsNavigation(defaults: nil)),
+        size: NSSize(width: 560, height: 640), dark: dark,
         to: "\(out)/settings-demo-capture-thumbnails\(suffix).png")
     }
 
