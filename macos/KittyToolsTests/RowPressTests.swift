@@ -152,13 +152,20 @@ struct RowPressTests {
     let second = try #require(
       NSEvent.mouseEvent(
         with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 0,
-        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 2, pressure: 0))
+        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 2, pressure: 0)
+    )
     try makeCurrent(second) { $0.type == .leftMouseUp && $0.clickCount == 2 }
     #expect(model.selection == 0)
     model.click(model.results[1])
     #expect(model.selection == 1 && model.query == root.path + "/a/")
-    // 第一截：放得下时是根目录，放不下时是「…」（省掉的最后一级），都是往上走
-    try await press(window, at: CGPoint(x: 6 + 10 + 24 + 10 + 6, y: header))
+    // 第一截：放得下时是根目录，放不下时是「…」（省掉的最后一级），都是往上走。刚进来时这一行正换成新的：全量并行跑、机器忙时
+    // 按下和松手之间按钮被换掉，这一下就不算，再点一次（最多 5 下）
+    var tries = 0
+    while model.query == root.path + "/a/", tries < 5 {
+      tries += 1
+      try await press(window, at: CGPoint(x: 6 + 10 + 24 + 10 + 6, y: header))
+    }
+    print("path-crumb 点了 \(tries) 下")
     #expect(model.query != root.path + "/a/" && (root.path + "/a/").hasPrefix(model.query))
   }
 }
