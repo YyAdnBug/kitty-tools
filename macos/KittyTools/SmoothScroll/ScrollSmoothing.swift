@@ -32,10 +32,18 @@ import CoreGraphics
 import Foundation
 
 nonisolated enum ScrollSmoothing {
+  enum Mode: String, Codable, Sendable { case classic, soft }
+
   /// 设置（主线程读偏好拼好，交给滚动线程；Prefs.smoothScroll*）
   struct Settings: Equatable, Sendable {
     /// 平滑程度 0…100（0 不平滑、只反向；100 滑得最久）
     var strength = 50
+    var mode = Mode.classic
+
+    func mode(for wheel: Wheel) -> Mode {
+      smooths && wheel.isMouseWheel && !wheel.continuous ? mode : .classic
+    }
+
     /// 滚动距离（百分比，50…300）
     var speed = 100
     var reverseVertical = false
@@ -384,36 +392,111 @@ nonisolated enum ScrollSmoothing {
   /// 正在滑的那一段：还没放出去的距离、整数像素的零头、投给谁。两级：拨下去的先进 pending，每帧按 τ 放一份进 staged，staged 再按
   /// easeIn 放出去发掉——两级低通，起步是软的（第一帧不是最大的那一步），之后照 τ 先快后慢
   struct Motion: Equatable, Sendable {
+    /// 小位移保留原响应，大位移额外延长滤波；切换点两边的输出连续。
+    private struct Filter {
+      let fast: Double
+      let slow: Double
+      let allowance: Double
+      private static let responsiveSpeed = 120.0
+
+      init(mode: Mode, elapsed: Double, tau: Double) {
+        let fastTime = min(Motion.easeIn, tau)
+        fast = fastTime > 0 ? 1 - exp(-elapsed / fastTime) : 1
+        let slowTime = min(Motion.softEaseIn, tau)
+        slow = mode == .classic || slowTime <= fastTime ? fast : 1 - exp(-elapsed / slowTime)
+        allowance = Self.responsiveSpeed * elapsed
+      }
+
+      func output(_ staged: Double, starting: Bool) -> Double {
+        let original = staged * fast
+        guard slow < fast else { return original }
+        let filtered = abs(staged) * slow + allowance
+        // 首次输出前，若滤波会使整点推迟，仍按原响应累积。
+        if starting && filtered < 1 { return original }
+        return copysign(min(abs(original), filtered), staged)
+      }
+    }
+
+    /// 新曲线按时间分配距离。默认 τ 为 120 ms，9 点 / τ 对应 75 点每秒。
+    private static let coastPoints = 9.0
+    /// 短行程适当放慢中段。末段在接近停止前才到达匀速，避免减速后再滑一大段。
+    private static let decayScale = 1.25
+    private static let shortGlidePoints = 52.0
+    private static let endSpeedFraction = 0.35
+    private static let referenceRate = 75.0
+    private static let minimumRate = 60.0
+
+    /// 用标称周期选末速，真实 dt 只决定本步释放量，避免抖动时不断换曲线。
+    private struct Coast {
+      let speed: Double
+      let scale: Double
+      let elapsed: Double
+      let tau: Double
+
+      init(interval: Double, elapsed: Double, tau: Double) {
+        let rate = interval > 0 ? 1 / interval : referenceRate
+        self.elapsed = elapsed
+        self.tau = tau
+        scale = min(1, max(minimumRate, rate) / referenceRate)
+        speed = min(maxCoastSpeed, coastPoints * scale / tau)
+      }
+
+      func release(distance: Double, start: Double) -> Double {
+        // 速度随余量线性下降，按真实 dt 积分，最后才由最低速度接管。
+        let duration = tau * (decayScale + shortGlidePoints * scale / start)
+        let offset = duration * speed * endSpeedFraction
+        return max(speed * elapsed, (distance + offset) * -expm1(-elapsed / duration))
+      }
+    }
+    /// 强度很低时限制末速下限，避免一帧放完太多。
+    private static let maxCoastSpeed = 180.0
+
     /// 一个轴：还在第一级的、第二级里的、整数像素的零头、这一段一共发了多少像素（整数行数按它攒）
     private struct Axis: Equatable, Sendable {
       var pending = 0.0
       var staged = 0.0
       var carry = 0.0
       var sent = 0
+      private var startDistance = 0.0
+
+      mutating func add(_ distance: Double) {
+        pending += distance
+        startDistance = abs(pending)
+      }
 
       var remaining: Double { pending + staged }
+      private var supportsSoftMode: Bool { startDistance >= Motion.minimumSoftDistance }
 
-      /// 放一帧：第一级放 share 进第二级，第二级放 ease 出去；剩不到一个点就一次放完。返回这一帧发出去的整数像素，和
-      /// 该写的整数行数（攒够一行才写，不够写 0：新建的像素滚动不到一行也写 1，一格拆成几十帧加起来就是几十行）
-      mutating func step(share: Double, ease: Double) -> (pixels: Int, lines: Int) {
-        guard remaining != 0 else { return (0, 0) }
-        if abs(pending) < 1 {
-          staged += pending
-          pending = 0
-        } else {
-          let part = pending * share
-          pending -= part
-          staged += part
+      func release(share: Double, coast: Coast?) -> Double {
+        let distance = abs(pending)
+        // 短距离和首个整点输出沿用经典模式。
+        guard let coast, supportsSoftMode, sent != 0 else {
+          return distance < 1 ? pending : pending * share
         }
+        let amount = coast.release(distance: distance, start: startDistance)
+        return copysign(min(distance, amount), pending)
+      }
+
+      mutating func step(share: Double, filter: Filter, coast: Coast?) -> (
+        pixels: Int, lines: Int
+      ) {
+        guard remaining != 0 else { return (0, 0) }
+        let part = release(share: share, coast: coast)
+        pending -= part
+        staged += part
         let out: Double
         if pending == 0, abs(staged) < 1 {
           out = staged
           staged = 0
         } else {
-          out = staged * ease
+          out = supportsSoftMode ? filter.output(staged, starting: sent == 0) : staged * filter.fast
           staged -= out
         }
         let pixels = Motion.whole(out, carry: &carry, last: remaining == 0)
+        return emit(pixels)
+      }
+
+      private mutating func emit(_ pixels: Int) -> (pixels: Int, lines: Int) {
         let before = Motion.lines(sent)
         sent += pixels
         return (pixels, Motion.lines(sent) - before)
@@ -429,6 +512,9 @@ nonisolated enum ScrollSmoothing {
     static let maxStep = 0.05
     /// 第二级的时间常数（秒）：约一帧半，起步多大约一帧的延迟（不超过 τ：平滑程度很轻时不拖）
     static let easeIn = 0.012
+    private static let softEaseIn = 0.048
+    /// 小幅定位仍采用经典曲线，两个轴独立判断。
+    private static let minimumSoftDistance = 35.0
     /// 帧上几个像素算一行：和系统给像素滚动算的定点行数一样
     static let pixelsPerLine = 10.0
 
@@ -442,24 +528,34 @@ nonisolated enum ScrollSmoothing {
     /// 按下 ⇧：只拨了一个轴，另一个轴剩下的不接着滚，不然画面斜着走；两个轴都有的一格各管各的）。帧投到最近这一格（同一个
     /// 地方里手晃的那几个点跟着走）
     mutating func add(dx: Double, dy: Double, to target: Target = .init()) {
-      if !target.isSamePlace(as: self.target) { self = Motion() }
+      if !target.isSamePlace(as: self.target) {
+        x = Axis()
+        y = Axis()
+      }
       self.target = target
       if dx == 0 { x = Axis() }
       if dy == 0 { y = Axis() }
       if dy != 0, y.remaining != 0, (dy > 0) != (y.remaining > 0) { y = Axis() }
       if dx != 0, x.remaining != 0, (dx > 0) != (x.remaining > 0) { x = Axis() }
-      x.pending += dx
-      y.pending += dy
+      x.add(dx)
+      y.add(dy)
     }
 
     /// 放一帧：dt 是离上一帧多久（秒），返回这一帧发出去的整数像素（左右、上下）和帧上该写的整数行数；像素都是 0 时这一帧
     /// 不用发（行数也都是 0）。τ 是 0 时一帧放完
-    mutating func step(dt: Double, tau: Double) -> (dx: Int, dy: Int, lines: (x: Int, y: Int)) {
+    mutating func step(
+      dt: Double, tau: Double, mode: Mode = .classic, nominalInterval: Double? = nil
+    ) -> (
+      dx: Int, dy: Int, lines: (x: Int, y: Int)
+    ) {
       let elapsed = min(max(dt, 0), Self.maxStep)
       let share = tau > 0 ? 1 - exp(-elapsed / tau) : 1
-      let ease = min(Self.easeIn, tau) > 0 ? 1 - exp(-elapsed / min(Self.easeIn, tau)) : 1
-      let across = x.step(share: share, ease: ease)
-      let down = y.step(share: share, ease: ease)
+      let filter = Filter(mode: mode, elapsed: elapsed, tau: tau)
+      let coast =
+        mode == .soft && tau > 0
+        ? Coast(interval: nominalInterval ?? dt, elapsed: elapsed, tau: tau) : nil
+      let across = x.step(share: share, filter: filter, coast: coast)
+      let down = y.step(share: share, filter: filter, coast: coast)
       return (across.pixels, down.pixels, (across.lines, down.lines))
     }
 
