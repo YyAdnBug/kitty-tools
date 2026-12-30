@@ -22,6 +22,17 @@ struct ScrollTailTests {
     return sequence
   }
 
+  @Test func softGlidePreview() {
+    #expect(0 == SmoothScrollTab.glide(0, mode: .soft))
+    for speed in [50, 80, 90, 100, 300] {
+      let distance = 40 * speed / 100
+      let sequence = replay(hz: 60, mode: .soft, input: (distance, 0.12))
+      let frame = Int((SmoothScrollTab.glide(50, mode: .soft, speed: speed) * 60).rounded())
+      #expect(sequence.prefix(frame).reduce(0, +) * 100 < distance * 95)
+      #expect(sequence.prefix(frame + 1).reduce(0, +) * 100 >= distance * 95)
+    }
+  }
+
   @Test(arguments: [60, 75, 90, 120, 144, 165, 240])
   func tail(hz: Int) {
     let original = replay(hz: hz, mode: .classic)
