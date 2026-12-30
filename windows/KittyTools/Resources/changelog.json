@@ -1,6 +1,49 @@
 {
   "entries": [
     {
+      "version": "0.7.5",
+      "date": "2026-12-30",
+      "summary": "屏幕顶部多了一块刘海岛：空闲时也在，点开就是常用动作，录制、提醒和正在播放都挂在上面，外形能选刘海或胶囊。做成了的提示换成绿色对勾，还补上了一批小动画。",
+      "summaryEn": "Meet the notch at the top of your screen: it’s there even when idle, opens your everyday actions with a click, and shows recordings, reminders, and what’s playing, as a notch or a capsule. Success notices now use a green check mark, and many small animations have been added.",
+      "items": [
+        {
+          "type": "feat",
+          "scope": "刘海岛",
+          "scopeEn": "Notch",
+          "text": "屏幕顶部正中多了一块刘海岛，空闲时也在：点它打开截图、识字、截图翻译、录屏、录音、快速记一条，把文件拖上去暂存，录制计时、提醒倒数和正在播放挂在两边",
+          "textEn": "A notch now sits at the top center of the screen, even when idle: click it for screenshot, text recognition, screenshot translation, screen and audio recording, and quick notes, drag files onto it to keep them handy, and see recording time, reminder countdowns, and what’s playing on its sides"
+        },
+        {
+          "type": "feat",
+          "scope": "刘海岛",
+          "scopeEn": "Notch",
+          "text": "设置 › 刘海岛里能选刘海或胶囊两种外形；不想一直看到它，关掉「空闲时也显示」，或者在 设置 › 插件 里移除",
+          "textEn": "Choose a notch or a capsule shape in Settings › Notch. If you’d rather not see it all the time, turn off “Show when idle”, or remove it in Settings › Plugins"
+        },
+        {
+          "type": "ui",
+          "scope": "刘海岛",
+          "scopeEn": "Notch",
+          "text": "正在播放的卡片换歌时封面翻面，放不下的歌名来回滚；进度条变细，鼠标停上去变粗、露出圆点，触控板左右滑能切歌",
+          "textEn": "In the now playing card, the cover flips when the song changes and long titles scroll. The progress bar is slimmer and thickens when you point at it, and you can swipe left or right on a touchpad to change songs"
+        },
+        {
+          "type": "ui",
+          "scope": "通用",
+          "scopeEn": "General",
+          "text": "复制、保存这类操作成功后，提示是一个绿色的对勾",
+          "textEn": "Notices for things that worked, like copying or saving, now show a green check mark"
+        },
+        {
+          "type": "ui",
+          "scope": "通用",
+          "scopeEn": "General",
+          "text": "补上了一批小动画：收藏的星、截图卡片的角标、设置里的强调色、快捷键速查表的选中块、便签的批量操作条",
+          "textEn": "Added a set of small animations: the favorite star, badges on screenshot cards, accent colors in Settings, the selection in the shortcuts list, and the bar for acting on several notes"
+        }
+      ]
+    },
+    {
       "version": "0.7.4",
       "date": "2026-12-30",
       "summary": "「增量翻译」改成整篇重新翻，译文看得到前后文；只框一两个词也更容易认出字；快捷键被别的程序占用、放开以后会自动恢复。提示一律显示在屏幕顶部。",
