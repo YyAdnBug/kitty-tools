@@ -415,7 +415,10 @@ import Security
     let actions = actions(for: notice, from: sender)
     Log.links.info(
       "\(sender.key) 发来一条 \(notice.level.rawValue)")
-    guard !focused else {
+    // 它正带按钮问着你（PublicLinks+Ask）：这时又来的多半就是催这一问的（Claude Code 等了 6 秒会发「需要你确认」），排到你点完再出
+    // 就是一句过时的话
+    let isAsking = island?.pinOwner == Self.pinOwner && questions.first?.sender.key == sender.key
+    guard !focused, !isAsking else {
       // 专注模式开着：同系统通知，不弹，只记进最近的提示
       island?.remember(content, actions: actions)
       return
@@ -832,6 +835,14 @@ import Security
     return NSWorkspace.shared.urlsForApplications(toOpen: probe).contains { handler in
       if let id = sender.bundleID, Bundle(url: handler)?.bundleIdentifier == id { return true }
       return handler.resolvingSymlinksInPath().path == path
+    }
+  }
+
+  /// 同上，只有 bundle id 的时候（正在播放：浏览器里放的不查歌词）
+  static func isBrowser(bundleID: String) -> Bool {
+    guard let probe = URL(string: "https://example.com") else { return false }
+    return NSWorkspace.shared.urlsForApplications(toOpen: probe).contains {
+      Bundle(url: $0)?.bundleIdentifier == bundleID
     }
   }
 }

@@ -1635,6 +1635,25 @@ struct SnapshotProbeTests {
             showing: nil, geometry: notch, activities: [media(playing: playing, artwork: cover)])),
         size: notch.windowSize, dark: false, to: "\(out)/\(name).png")
     }
+    // 同时露两件（2026-12-30）：第二件在左耳外面另占一格；最要紧的那件右耳空着时在右耳
+    let source = NSWorkspace.shared.icon(forFile: "/System/Applications/Mail.app")
+    var external = Island.Activity(
+      id: "x", kind: .external, title: "部署", symbol: "terminal.fill", trailing: .fraction(0.6))
+    external.icon = source
+    let forever = KeepAwake.activity(until: nil, display: false) {}
+    let playing = media(playing: true, artwork: cover)
+    let pairs: [(String, [Island.Activity], Bool)] = [
+      ("record-media", [recording, playing], false), ("peek", [recording, playing], true),
+      ("record-progress", [recording, compressing], false),
+      ("progress-external", [compressing, external], false),
+      ("awake-media", [forever, playing], false), ("awake-external", [forever, external], false),
+    ]
+    for (name, list, peeking) in pairs {
+      try snapshot(
+        IslandView(
+          island: Island(showing: nil, geometry: notch, peeking: peeking, activities: list)),
+        size: notch.windowSize, dark: false, to: "\(out)/island-two-\(name).png")
+    }
     // 开着专注模式时一直挂在刘海上（2026-11-18）：左耳模式的符号，点开是卡片
     do {
       let dnd = SystemFocus.Mode(
@@ -7664,6 +7683,11 @@ struct SnapshotProbeTests {
           showing: nil, geometry: drawn, peeking: true, activities: [recording], drawnNotch: true),
         short
       ),
+      (
+        "wings-two",
+        Island(showing: nil, geometry: drawn, activities: [recording, awake], drawnNotch: true),
+        short
+      ),
       ("card", card, 260),
       (
         "toast",
@@ -7693,6 +7717,49 @@ struct SnapshotProbeTests {
           to: "\(out)/island-drawn-\(name)\(dark ? "-dark" : "").png")
       }
     }
+  }
+
+  /// 正在播放的歌词（2026-12-30，Shell/Lyrics.swift）：播放卡片上的两句（唱着、前奏、一句很长）、垂在刘海下面的那一句、
+  /// 设置 › 刘海岛 › 正在播放。几秒，图以 lyrics- 开头。歌词是编的
+  @Test(.enabled(if: directory != nil)) func lyrics() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    let notch = Island.Geometry.notch(width: 212, height: 37.5)
+    let long = "这一句特别长，长到刘海下面那一条放不下，要缩小一点还放不下就截断的那种，看看是什么样子，后面还有"
+    let lines: [Lyrics.Line] = [
+      .init(at: 10, text: "小猫蹲在窗台上"), .init(at: 20, text: "看着楼下的灯一盏盏亮"),
+      .init(at: 30, text: long),
+    ]
+    for (name, elapsed) in [("singing", 12.0), ("intro", 2), ("long", 31)] {
+      let media = Island.Activity(
+        id: NowPlaying.activityID, kind: .media, title: "窗台", detail: "某人", symbol: "music.note",
+        media: Island.Media(
+          snapshot: NowPlayingSnapshot(
+            bundleID: "com.spotify.client", parentBundleID: nil, appName: "Spotify", title: "窗台",
+            artist: "某人", album: nil, duration: 180, elapsed: elapsed, timestamp: nil, rate: 1,
+            isPlaying: true, canPrevious: true, canNext: true, canSeek: true, shuffle: 1,
+            repeatMode: 1, artworkID: nil, artwork: nil),
+          artwork: nil, tint: .systemOrange, appIcon: nil, send: { _ in }, seek: { _ in },
+          lyrics: lines, open: {}))
+      let card = Island(showing: nil, geometry: notch, activities: [media])
+      card.tapped()
+      try snapshot(
+        IslandMenuBarStage(dark: false) { IslandView(island: card) },
+        size: NSSize(width: notch.windowSize.width, height: 300), dark: false,
+        to: "\(out)/lyrics-card-\(name).png")
+      guard let index = Lyrics.index(in: lines, at: elapsed) else { continue }
+      let strip = Island(showing: nil, geometry: notch, activities: [media])
+      strip.glance(
+        NowPlaying.activityID, title: lines[index].text, detail: nil, symbol: "music.note",
+        leading: .tone, stay: 3)
+      try snapshot(
+        IslandMenuBarStage(dark: false) { IslandView(island: strip) },
+        size: NSSize(width: notch.windowSize.width, height: 140), dark: false,
+        to: "\(out)/lyrics-strip-\(name).png")
+    }
+    try snapshot(
+      IslandMediaPage(), size: NSSize(width: 520, height: 620), dark: false,
+      to: "\(out)/lyrics-settings.png")
   }
 
   /// 刘海岛的文件暂存（2026-12-19，Shell/IslandShelf.swift）：那一张上暂存那一块（几个文件、外接盘推出了的画淡、多到横着滚、空着、拖着文件时那一块

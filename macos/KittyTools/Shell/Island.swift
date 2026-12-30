@@ -267,6 +267,8 @@ import SwiftUI
   var presses = 0
   /// 岛上现在是哪个活动的「一瞥」（glance）；不是就是 nil
   @ObservationIgnored var glancing: String?
+  /// 歌词那一条给指针让开时占着的那一块（屏幕坐标）；指针离开以后的下一句才清
+  @ObservationIgnored private var givenWay: CGRect?
   /// 岛上现在是音量 / 亮度的那一行（showLevel）；不是就是 nil
   var level: Level? { didSet { syncFullScreenAlpha() } }
   /// 音量 / 亮度到头了还在按（Level.pushed）的次数：每多一次，细条往那一头顶出去一下再弹回（第五轮体检 U13；IslandLevelBar）
@@ -735,8 +737,9 @@ import SwiftUI
   /// 动画插进来的、紧接着带着动画退场，于是每次收起都闪一下（2026-11-14 用户报，逐帧实录抓到）。dismiss、openBoard 同
   func apply(
     _ next: Content, actions: [Action], quiet: Bool = false, announces: Bool = true,
-    level: Level? = nil, card: String? = nil
+    level: Level? = nil, card: String? = nil, atHome: Bool = false
   ) {
+    if !atHome { leaveGlance() }
     // 那一张开着时换成这一条：键盘还回去
     releaseKeyboard()
     // 离开后照旧展开着的那张卡片：换成新的一条就合上，新提示一律从一行出来；音量提示同（形体不走展开的那条弹簧）
@@ -773,7 +776,7 @@ import SwiftUI
         content = next
       }
     } else {
-      open(with: next, settle: settle, seats: level != nil)
+      open(with: next, settle: settle, seats: level != nil, on: atHome ? home?.screen : nil)
     }
     if next.tone == .error, !quiet { shakes += 1 }
     if next.tone == .progress, !next.keepsOpen { collapseLater(next.source) }
@@ -1012,7 +1015,7 @@ import SwiftUI
   /// 开着时切歌（那一张开着时不认：2026-11-14 起它上面没有播放那一行，切了没处给反馈）。一次手势只切一首（IslandHost.scrollWheel）；这个源不支持上 / 下一首就不动；
   /// 岛上是别的提示、别的活动的卡片时不认
   @discardableResult func swipeTrack(forward: Bool) -> Bool {
-    let media = content == nil ? activity?.media : cardActivity?.media
+    let media = content == nil ? activity?.media ?? second?.media : cardActivity?.media
     guard !isBoardOpen, let media, forward ? media.snapshot.canNext : media.snapshot.canPrevious
     else {
       return false
@@ -1187,15 +1190,12 @@ import SwiftUI
     if content?.source == title { dismiss() }
   }
 
-  /// 点岛本身：耳朵露着、没别的东西时 = 展开最要紧的那个活动；有打开类的按钮就执行它，没有就什么都不做（点得到时已经展开着）。
+  /// 点岛本身：耳朵露着、没别的东西时 = 展开最要紧的那个活动（点第二件事的记号走它自己的按钮，IslandWings）；有打开类的按钮就执行它，没有就什么都不做（点得到时已经展开着）。
   /// 点在刘海本身上的那一下由鼠标监听接走（click：打开 / 轮换），到不了这里
   func tapped() {
     if content == nil, !isBoardOpen, isShowingWings {
       presses += 1
-      expandActivity()
-      // 同点刘海（openTop）：指针就停在岛上，当它在岛上——不然不动指针时卡片 2 秒就收
-      if !isStaged, content != nil { hover(true) }
-      return
+      return expandWing(activity)
     }
     // 点一瞥 = 展开那个活动的卡片
     if let id = glancing, content != nil { return expand(id) }
@@ -1205,18 +1205,49 @@ import SwiftUI
   /// 一瞥（以 Alcove 为准的那一轮 A2，它叫 Quick Peek）：某个活动有新情况（正在播放换了歌）时，从耳朵垂下一小条说一声，
   /// 约 2 秒收回耳朵。不进最近的提示（歌名不留记录）、不播报、菜单栏图标不动。只在它正露在耳朵上、岛上没别的东西
   /// （或者就是它上一次的一瞥：原地换，连着切两首、封面晚到）、指针不在岛上时出；指针移上去、点它都是展开成它的卡片。
-  /// 指针在别的屏上时不出：提示跟着指针所在的屏走，一瞥跟过去就成了外接屏上冒一条胶囊、耳朵跟着没了
-  func glance(_ id: String, title: String, detail: String?, symbol: String, leading: Leading) {
+  /// 只出在家那块屏的刘海下面，不跟着指针走（跟过去就成了外接屏上冒一条胶囊、耳朵跟着没了）；人在别的屏上时歌名不出
+  /// stay：歌词那种一句接一句、差不多一直垂着的，给这一句停多久，人在别的屏上时照样垂。它挡着刘海下面那一条，所以指针一碰到就收起让开
+  /// （makeWay），不展开卡片；指针还在那一块时后面的几句也不出
+  func glance(
+    _ id: String, title: String, detail: String?, symbol: String, leading: Leading,
+    stay: Double? = nil
+  ) {
+    if stay != nil, let givenWay {
+      if NSMouseInRect(NSEvent.mouseLocation, givenWay, false) { return }
+      self.givenWay = nil
+    }
     // pendingLevel：正捏着等出音量 / 亮度的提示，一瞥别抢（它一出，这次按键就没有提示了）
     guard hasExtras, isShowingWings, content == nil || isGlancing(id), !isBoardOpen, !isPeeking,
-      activity?.id == id, isStaged || pointerIsOnNotchScreen, pendingLevel == nil
+      activity?.id == id, isStaged || stay != nil || pointerIsOnNotchScreen, pendingLevel == nil
     else { return }
-    apply(
-      Content(
-        title: "\(title)", detail: detail.map { "\($0)" }, tone: .info, symbol: symbol,
-        leading: leading),
-      actions: [], quiet: true, announces: false)
+    var content = Content(
+      title: "\(title)", detail: detail.map { "\($0)" }, tone: .info, symbol: symbol,
+      leading: leading)
+    content.dwell = stay
+    apply(content, actions: [], quiet: true, announces: false, atHome: true)
     glancing = id
+  }
+
+  /// 刘海下面正垂着一句歌词、人在别的屏上时来了别的（提示、音量、那一张）：窗口先挪到指针那块屏——岛开着时换内容是
+  /// 原地换的，不挪的话它就出在没人看的那块屏上（挪法同 followPointer）
+  func leaveGlance() {
+    guard isGlance, !isStaged, !pointerIsOnNotchScreen, let window, let screen = NSScreen.underMouse
+    else { return }
+    Self.withoutAnimation { place(window, on: screen) }
+    showWindow(on: screen)
+  }
+
+  /// 歌词没了（暂停、间奏、换歌、设置里关了）：垂着的那一句收起；岛上是别的、是换歌垂下的歌名时不动
+  func endLyric(_ id: String) {
+    if isGlancing(id), content?.dwell != nil { dismiss() }
+  }
+
+  /// 指针碰到了歌词那一条：收起让开（底下多半是浏览器的标签），停在刘海、耳朵上照旧鼓起、展开。是它才收，返回收没收
+  func makeWay(for frame: CGRect) -> Bool {
+    guard isGlance, content?.dwell != nil else { return false }
+    givenWay = frame
+    dismiss()
+    return true
   }
 
   /// 音量 / 亮度的那一行多久收回（Alcove 的实录：最后一下按键之后约 2.5 秒开始收；原来 1.2 秒是照它连着按的那段
@@ -1471,7 +1502,9 @@ import SwiftUI
   }
 
   /// settle：apply 里那几样决定画哪一种内容的标记，和内容一起换
-  private func open(with next: Content, settle: () -> Void = {}, seats: Bool = false) {
+  private func open(
+    with next: Content, settle: () -> Void = {}, seats: Bool = false, on screen: NSScreen? = nil
+  ) {
     // 形体这会儿真的收在刘海里吗：鼓起着、上一条正在缩回时不是（评审 1：这时不带动画地「坐下」会把形体一帧切进
     // 刘海再长出来；照旧从现在的样子连续长过去）
     let tucked = !isPeeking && !isRetracting
@@ -1479,7 +1512,7 @@ import SwiftUI
     isRetracting = false
     // 上一条是推上去收的（Island+Pull）：推了几成留到这会儿，新的一条从没推过开始
     resetPull()
-    showWindow()
+    showWindow(on: screen)
     content = nil
     // 空刘海上出音量 / 亮度的提示：先坐到刘海的高度（不带动画，藏在真刘海后面看不见），再往两边长
     let sits: Bool

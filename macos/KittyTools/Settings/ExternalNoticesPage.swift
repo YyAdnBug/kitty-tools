@@ -55,8 +55,8 @@ struct ExternalNoticesPage: View {
     Bundle.main.bundleURL.appending(path: "Contents/Helpers/kittytools").path
   }
 
-  /// 六条例子：终端和脚本、进行中的事（activity，issue #112：id 带上进程号，几个脚本不撞）、问一句等你点（提问，issue #113：
-  /// 比编号、不看退出码，没有选择时是空的）、Claude Code 的 hooks（等你确认时带上它说的话：jq 把 message 编成网址，macOS 15 起系统自带 jq）、
+  /// 七条例子：终端和脚本、进行中的事（activity，issue #112：id 带上进程号，几个脚本不撞）、问一句等你点（提问，issue #113：
+  /// 比编号、不看退出码，没有选择时是空的）、Claude Code 的命令在岛上批（小工具的 hook，KittyToolsAsk）、Claude Code 的 hooks（等你确认时带上它说的话：jq 把 message 编成网址，macOS 15 起系统自带 jq）、
   /// Codex 的 notify（JSON 会接在最后一个参数上，sh -c 包一层让 open 不把它当文件）、快捷指令和别的 App 的「打开 URL」
   static func examples(scheme: String) -> [Example] {
     let notify = "\(scheme)://notify"
@@ -87,7 +87,19 @@ struct ExternalNoticesPage: View {
           if [ "$choice" = allow ]; then git push origin main; fi
           """),
       Example(
-        id: "claude", title: "Claude Code",
+        id: "claude-ask", title: "在岛上批准 Claude Code 的命令",
+        note:
+          "并进 ~/.claude/settings.json：它要跑命令时，岛上把整条命令写出来，点「允许」才跑。终端里照样能选，在那边选了卡片自己收；没点、关掉、命令超过 300 个字或 6 行时只在终端里问",
+        code: """
+          {
+            "hooks": {
+              "PermissionRequest": [{ "matcher": "Bash", "hooks": [{ "type": "command",
+                "command": "'\(tool)' hook" }] }]
+            }
+          }
+          """),
+      Example(
+        id: "claude", title: "Claude Code 的提醒",
         note: "并进 ~/.claude/settings.json：等你确认时带上它说的话，每一轮跑完再发一条",
         code: """
           {

@@ -127,6 +127,7 @@ struct IslandMediaPage: View {
   @AppStorage(Prefs.islandTrackPeek) private var trackPeek = true
   @AppStorage(Prefs.islandMediaColor) private var mediaColor = Island.MediaColor.artwork.rawValue
   @AppStorage(Prefs.islandMusicFavorite) private var musicFavorite = true
+  @AppStorage(Prefs.islandLyrics) private var lyrics = Lyrics.Place.off.rawValue
   @AppStorage(Prefs.islandNowPlayingHidesWhenActive) private var hidesWhenActive = false
 
   /// 选着的颜色（偏好里认不出的当封面的颜色，同 NowPlaying）
@@ -180,6 +181,18 @@ struct IslandMediaPage: View {
             ) { MediaColorThumbnail(color: $0) }
             .settingsAnchor(.islandMediaColor)
           }
+          SettingRow(
+            title: "歌词", subtitle: "歌名、艺人、专辑和时长会发给 lrclib.net 查词",
+            info:
+              "只查音乐 App 里放的歌，浏览器里放的不查。没有逐句时间的、查不到的歌不显示。一直显示时唱到哪句垂哪句，指针碰到就收起让开。"
+          ) {
+            Picker("歌词", selection: $lyrics) {
+              Text("不显示").tag(Lyrics.Place.off.rawValue)
+              Text("在播放卡片里").tag(Lyrics.Place.card.rawValue)
+              Text("一直显示在刘海下面").tag(Lyrics.Place.always.rawValue)
+            }
+          }
+          .settingsAnchor(.islandLyrics)
           SettingRow(
             title: "播放卡片上显示收藏按钮", subtitle: "放「音乐」时卡片上一颗心",
             info: "点了收藏这首；第一次点会问能不能控制「音乐」。"
