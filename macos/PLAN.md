@@ -919,7 +919,9 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
     松手发一次；发完 `NowPlaying` 当场把岛上那一份改成跳到的位置（`Hold`：播放器报的位置还不在跳到的位置附近（差 1.5 秒
     以上）时顶着，报到了附近、换了歌或者过了 2 秒就撤——不闪回旧位置，播放器不理这条命令时也不一直骗人；「进度变了就撤」
     不行：一次操作来好几条通知，先到的可能是旧位置配新时间戳。退路里的那一份直接改，音乐跳了不发通知：走 AppleScript 的
-    等脚本跑成了才改，音乐另外过 0.3 秒读一遍真的位置盖上去）。按住时 `Island.holdPointer(true)`：岛不按指针位置算进出
+    等脚本跑成了才改，音乐另外过 0.3 秒读一遍真的位置盖上去）。按暂停时也会闪回（2026-12-30 接外接屏时看到：0:48 → 0:21 → 0:49）：
+    「停了」和「播到哪」是两样分开报的，后一样晚到时读到的还是在播时那一份——`NowPlaying.stopped` 认出进度没换过，就停在停下那一刻播到的地方，
+    报了新的再照它的（网页视频两样只差 2 毫秒，不会碰上；实机自检 `liveRoundTrip` 里复现过、改完再过）。按住时 `Island.holdPointer(true)`：岛不按指针位置算进出
     （拖过头、拖出卡片时不收卡片、窗口照接鼠标），松手再算；松手没送到窗口时（拖着时锁屏）`track()` 照按键的实际状态放开。
     接鼠标的那一条按歌名认（拖到一半换歌，手势当场作废）；往前推和变粗两条动画各管各的属性。AppleScript 只对退路认识的
     两个播放器跑（脚本里拼的是常量）。
@@ -1747,7 +1749,9 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
 - `Island.homes(display:screens:fullScreens:)`（纯函数，原来的 `home(…)` 只交一块）给出算家的几块屏，`pickHome` 挑岛这会儿归哪块：开着就不动，否则
   指针那块、原来那块、主显示器。
 - 单测 `IslandExcerptTests.everyDisplayGetsAHome`、`IslandActivityTests.echoesMirrorTheRestingIsland`；截图 settings-demo-island-*；
-  手测 HANDTEST「刘海岛在所有显示器上显示」。开发机只有内建屏，两块屏上的真样子没看过，全靠手测。
+  手测 HANDTEST「刘海岛在所有显示器上显示」。
+- 2026-12-30 接上 Mi Monitor（1920 × 1080，在右边）看过本地包：两块屏同时画、条一起跳；来回换屏十几次，每块屏上一直有一份亮着；在哪块屏就在
+  哪块屏展开，按暂停另一块屏的封面跟着变暗；拔掉 0.2 秒内收干净，插回来 0.1 秒又有。合盖、全屏、上下摆、拖文件没试。
 
 ### 刘海岛的跳动条跟着声音跳（2026-12-30，0.12.1）
 
@@ -1758,12 +1762,14 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
 - **怎么听**（`Shell/AudioLevels.swift`）：系统的 process tap（`AudioHardwareCreateProcessTap` + 只装着它的私有聚合设备），只听放歌的那个 App——报上来的
   进程、App 自己、和住在它包里的辅助进程（`pick`，浏览器、Electron 出声的是它们），连着音频的进程一变重新对。**授权框在建 IOProc 那一步弹，不点那一步
   不回来**（本机实测 3.5 秒）：开、关都是 `@concurrent`，一次只做一件。
-- **授权查不了**：没给时系统不报错，照样每秒回调 94 次、全是零。认法是「连着 5 秒全是零」：听到过又哑了的重建一次，一直没有的停手、换歌再试；这次打开
-  App 以来一声都没听到过时，设置里那一行下面出橙字和去系统设置的按钮（`hearsNothing`）。放歌的 App 静着音也是全零，分不出来，所以橙字不写死是没授权。
+- **授权查不了**：没给时系统不报错，照样每秒回调 94 次、全是零。认法是「连着 5 秒全是零」（`AudioLevels.Silence`）：听着听着哑了的重建一次；
+  还是静的，看这台 Mac 上以前听到过没有（`Prefs.islandBarsHeard`，不注册默认值）——听到过就是给过授权，慢下来（一秒看 4 次）接着听、一出声条就跳；
+  从来没有的停手、换歌再试。原来一律停手，静音看视频、中途打开声音时条要等换歌才动（同日用户「修掉它」）。这次打开 App 以来一声都没听到过时，
+  设置里那一行下面出橙字和去系统设置的按钮（`hearsNothing`）；放歌的 App 静着音也是全零，所以橙字不写死是没授权。
 - **怎么画**（`Shell/AudioBands.swift`，纯函数）：五个带通滤波器在声音的线程上一个样本算五段（SIMD，不分配；一秒的声音约 1 ms），主线程一秒取 20 次；每一段
   只和自己最近最响的时候比（轻的歌一样跳），低音在正中、越高越靠边；两拍之间由图层动画补。不用 FFT：条只有五根。几个数是拿系统自带的铃声离线调的。
 - **蓝牙耳机上放 Spotify 时不听**：别家踩过，开着 tap 捏一下耳机会变成叫 Siri（Atoll #661，只有 Spotify 这样；它的 #841 想改成蓝牙一律不听，没合）。
-- 单测 `AudioLevelsTests`；实机自检 `AudioLevelsTests/liveListens()`（`TEST_RUNNER_KITTY_LIVE_BARS=1`）；手测 HANDTEST「跳动条跟着声音跳」。
+- 单测 `AudioLevelsTests`；实机自检 `AudioLevelsTests/liveListens()`、`liveComesBackAfterSilence(startsSilent:)`（`TEST_RUNNER_KITTY_LIVE_BARS=1`）；手测 HANDTEST「跳动条跟着声音跳」。
 - 实测（2026-12-30，27.3，Dev 版身份、内建扬声器放系统铃声）：授过权以后 0.5 秒出第一拍；听着时整个进程占一个核的 2.5%（-O；调试版约 10%）；不听了
   录音标记两秒内消失。真的歌、耳机、浏览器还没试，在 HANDTEST 里。
 

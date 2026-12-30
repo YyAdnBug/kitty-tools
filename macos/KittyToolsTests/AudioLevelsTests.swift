@@ -1,5 +1,6 @@
 // 刘海岛跳动条跟着声音跳（Shell/AudioBands.swift、AudioLevels.swift）：高低怎么算、听哪几个进程。真的去听要授权、要出声，见 liveListens()。
 
+import AVFoundation
 import AppKit
 import Foundation
 import Testing
@@ -100,6 +101,28 @@ import Testing
     #expect(NowPlaying.audible(snapshot, track: nil) == nil)
   }
 
+  /// 静着时怎么办：听到过又哑了重建一次，重建了还是静的就等着、一出声接着跳；这台 Mac 上从来没听到过的才停手
+  @Test func waitsOutSilence() {
+    func run(_ silence: inout AudioLevels.Silence, _ beats: Int, silent: Bool, known: Bool)
+      -> [AudioLevels.Silence.Next]
+    {
+      (0..<beats).map { _ in silence.step(isSilent: silent, wasHeard: known) }
+        .filter { $0 != .listen }
+    }
+    let patience = AudioLevels.Silence.patience
+    var fresh = AudioLevels.Silence()
+    #expect(run(&fresh, patience - 1, silent: true, known: false).isEmpty)
+    #expect(run(&fresh, 1, silent: true, known: false) == [.giveUp])
+    var heard = AudioLevels.Silence()
+    #expect(run(&heard, 3, silent: false, known: true).isEmpty)
+    #expect(run(&heard, patience, silent: true, known: true) == [.rebuild])
+    // 重建的那一份：静一个小时也只说一次，不停手、不来回重建；出了声又从头数
+    var rebuilt = AudioLevels.Silence()
+    #expect(run(&rebuilt, 72000, silent: true, known: true) == [.wait])
+    #expect(run(&rebuilt, 1, silent: false, known: true).isEmpty && rebuilt.beats == 0)
+    #expect(run(&rebuilt, patience, silent: true, known: true) == [.rebuild])
+  }
+
   /// 实机自检（按需，约 10 秒，TEST_RUNNER_KITTY_LIVE_BARS=1；**跑之前先跟用户说**）：小声放一段系统铃声，真的去听放它的那个进程，
   /// 看条动没动、放完停手。第一次跑会弹 Dev 版的「系统录音」授权框，要有人点「允许」；听着时屏幕角上有系统的录音标记，
   /// 左下角一扇 18 × 14 的小窗口。改了 AudioLevels.swift 后、每个 macOS 大版本跑一遍；grep「live-bars」
@@ -113,16 +136,13 @@ import Testing
           "/System/Library/PrivateFrameworks/ToneLibrary.framework/Versions/A/Resources/Ringtones/Playtime.m4r",
         ])
     }
-    let window = NSPanel(
-      contentRect: CGRect(origin: .zero, size: IslandBarsView.size),
-      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    let view = IslandBarsView(frame: CGRect(origin: .zero, size: IslandBarsView.size))
-    window.contentView = view
-    window.ignoresMouseEvents = true
-    window.orderFrontRegardless()
+    let (window, view) = try Self.corner()
     defer { window.close() }
+    let suite = TestDefaults.name("kitty-test-bars")
+    defer { TestDefaults.remove(suite) }
     // afplay 没有 bundle id：按「住在 /usr/bin 里」认它，走的是和浏览器辅助进程同一条
-    let levels = AudioLevels(bundlePath: { _ in "/usr/bin" })
+    let levels = AudioLevels(
+      defaults: try #require(UserDefaults(suiteName: suite)), bundlePath: { _ in "/usr/bin" })
     var player = try play()
     defer { player.terminate() }
     levels.source = AudioLevels.Source(bundleID: "test.nobody", parentBundleID: nil, track: 0)
@@ -152,6 +172,74 @@ import Testing
     levels.source = nil
     try await Task.sleep(for: .seconds(2))
     #expect(levels.levels == nil)
+  }
+
+  /// 屏幕左下角一扇 18 × 14 的小窗口，里面是五根条（看得见才会去听）
+  private static func corner() throws -> (NSPanel, IslandBarsView) {
+    let window = NSPanel(
+      contentRect: CGRect(origin: .zero, size: IslandBarsView.size),
+      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    let view = IslandBarsView(frame: CGRect(origin: .zero, size: IslandBarsView.size))
+    window.contentView = view
+    window.isReleasedWhenClosed = false
+    window.ignoresMouseEvents = true
+    window.orderFrontRegardless()
+    return (window, view)
+  }
+
+  /// 同一首里静了 13 秒再出声，条要接着跳（约 22 秒，开关同上；声音是现做的、很轻）：第一轮先出声再静，第二轮新开一份、上来就静着
+  /// （静音看视频、中途打开声音；这台 Mac 上听到过，存在同一个临时偏好域里）
+  @Test(
+    .enabled(if: ProcessInfo.processInfo.environment["KITTY_LIVE_BARS"] != nil), .serialized,
+    arguments: [false, true])
+  func liveComesBackAfterSilence(startsSilent: Bool) async throws {
+    let file = FileManager.default.temporaryDirectory.appending(
+      path: "kitty-bars-\(UUID().uuidString).wav")
+    defer { try? FileManager.default.removeItem(at: file) }
+    try Self.write(file, seconds: 20) { time in
+      guard startsSilent ? time > 13 : (time < 3 || time > 16) else { return 0 }
+      // 一秒四下的低音，轻得几乎听不见
+      let beat = exp(-8 * (time * 4).truncatingRemainder(dividingBy: 1))
+      return 0.02 * beat * sin(2 * .pi * 90 * time)
+    }
+    let (window, view) = try Self.corner()
+    defer { window.close() }
+    let suite = TestDefaults.name("kitty-test-bars")
+    defer { TestDefaults.remove(suite) }
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defaults.set(startsSilent, forKey: Prefs.islandBarsHeard)
+    let levels = AudioLevels(defaults: defaults, bundlePath: { _ in "/usr/bin" })
+    let player = try Process.run(URL(filePath: "/usr/bin/afplay"), arguments: [file.path])
+    defer { player.terminate() }
+    levels.source = AudioLevels.Source(bundleID: "test.nobody", parentBundleID: nil, track: 0)
+    view.update(moving: true, animate: false, color: .white)
+    levels.setViewer(view, wants: true)
+    var last: [CGFloat] = []
+    for beat in 0..<390 {
+      try await Task.sleep(for: .milliseconds(50))
+      let now = levels.levels?[2]
+      if beat % 10 == 0 {
+        print(
+          "live-bars 静音 \(startsSilent)", String(format: "%.1f", Double(beat) / 20),
+          now.map { String(format: "%.2f", $0) } ?? "没在听")
+      }
+      if beat > 350, let now { last.append(now) }
+    }
+    #expect(Set(last).count > 5, "静了一阵再出声，条没接着跳")
+    #expect(!levels.hearsNothing && defaults.bool(forKey: Prefs.islandBarsHeard))
+    levels.source = nil
+    try await Task.sleep(for: .seconds(2))
+    #expect(levels.levels == nil)
+  }
+
+  private static func write(_ url: URL, seconds: Int, _ wave: (Double) -> Double) throws {
+    let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1))
+    let count = AVAudioFrameCount(seconds * 48000)
+    let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count))
+    buffer.frameLength = count
+    let samples = try #require(buffer.floatChannelData)[0]
+    for index in 0..<Int(count) { samples[index] = Float(wave(Double(index) / 48000)) }
+    try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
   }
 
   /// 条照听来的高低画；没在听时摆静止的样子，图层上没有循环动画

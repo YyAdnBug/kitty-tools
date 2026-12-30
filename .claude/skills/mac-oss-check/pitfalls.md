@@ -408,6 +408,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 拖进度条后跳回去（boring.notch #1737，Atoll #965 / #553 / #957）→ `Shell/NowPlaying.swift`
 - 时长、进度是怪数时闪退（Atoll #762）→ `Shell/NowPlaying.swift`
 - 进度漂移（boring.notch #332）→ `Shell/NowPlaying.swift`，按时间戳算、不累加
+- 按暂停时进度闪回上次报的位置（「停了」先到、进度后到）→ `NowPlaying.stopped`
 - 随机 / 循环按钮不跟手（boring.notch #1807）→ 换档 300 ms 后再读
 - 封面太大（Atoll #866）→ 缩到 256 的 JPEG
 - 没封面时空着（boring.notch #1404）→ 用 App 图标
@@ -418,7 +419,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - LRC 的小数是一位时当成百分秒（boring.notch #1771）→ `Lyrics.parse` 按小数读
 - 歌词的空行让刘海下面那一条收起又弹出来（Atoll #828）→ `Lyrics.parse` 去掉 5 秒以内的空行
 - 歌词挡住刘海下面的浏览器标签 → `Island.makeWay`：指针碰到就让开
-- 听声音（跳动条）时的坑都在 `Shell/AudioLevels.swift` 文件头：授权框卡在建 IOProc 那一步；没授权只给零、查不了；出声的是辅助进程、放起来才有（boring.notch #1526）；聚合设备没就绪就开会哑（Atoll #833）；换输出设备要重建（Sapphire #259 / #289）；蓝牙上听 Spotify 捏一下变成叫 Siri（Atoll #661）；放着不看也一直听着费电（boring.notch #1171）；用缩放改条的高会把圆头压扁（boring.notch #1789）→ `IslandBarsView.height`
+- 听声音（跳动条）时的坑都在 `Shell/AudioLevels.swift` 文件头：授权框卡在建 IOProc 那一步；没授权只给零、查不了（静音看视频也全是零：以前听到过的别停手，不然再出声条不动）；出声的是辅助进程、放起来才有（boring.notch #1526）；聚合设备没就绪就开会哑（Atoll #833）；换输出设备要重建（Sapphire #259 / #289）；蓝牙上听 Spotify 捏一下变成叫 Siri（Atoll #661）；放着不看也一直听着费电（boring.notch #1171）；用缩放改条的高会把圆头压扁（boring.notch #1789）→ `IslandBarsView.height`
 - 服务连着崩就再也不连（cyclop #127）→ 还没修：一分钟 3 次后要关掉再打开，可以在醒来时再试一次
 
 **岛的位置和窗口**

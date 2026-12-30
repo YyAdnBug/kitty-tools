@@ -66,6 +66,22 @@ struct NowPlayingTests {
     #expect(NowPlaying.position(snapshot(elapsed: nil), at: at) == nil)
   }
 
+  /// 按暂停时「停了」先到、进度还是在播时那一份：停在停下那一刻播到的地方，不闪回上次报的；报了新的、换了歌的照原样
+  @Test func stopsWhereItWas() {
+    let at = Date(timeIntervalSince1970: 1030)
+    let stopped = NowPlaying.stopped(snapshot(playing: false), after: snapshot(), at: at)
+    #expect(NowPlaying.position(stopped, at: at + 60) == 40 && !stopped.isPlaying)
+    let fresh = snapshot(elapsed: 39.8, timestamp: at, rate: 0, playing: false)
+    #expect(NowPlaying.stopped(fresh, after: snapshot(), at: at) == fresh)
+    var other = snapshot(playing: false)
+    other.title = "另一首"
+    #expect(NowPlaying.stopped(other, after: snapshot(), at: at) == other)
+    // 缓冲着（速率 0）时停下：没往前走
+    #expect(
+      NowPlaying.stopped(snapshot(rate: 0, playing: false), after: snapshot(rate: 0), at: at)
+        .elapsed == 10)
+  }
+
   /// 进度条：要跳到的秒数夹进这一首里，这个 App 不支持跳、没有时长（直播）就跳不了；细条上的一点换成秒，拖过头是头 / 尾；
   /// 读屏一步是时长的 5%、至少 5 秒
   @Test func seeking() {
@@ -643,11 +659,26 @@ struct NowPlayingTests {
     if let before, let after { #expect(after - before < 0.1, "服务 2 秒用了 \(after - before) 秒 CPU") }
     #expect(before != nil)
 
+    // 只说停了、不报新的进度（进度晚到时就是这样一份）：停在刚才播到的地方，不闪回上次报的 2:01；之后报了新的照它的
+    let playing = try #require(media()).snapshot
+    let reached = try #require(NowPlaying.position(playing, at: .now))
+    #expect(reached > 123)
     center.playbackState = .paused
     for _ in 0..<30 where media()?.snapshot.isPlaying ?? true {
       try await Task.sleep(for: .milliseconds(100))
     }
     #expect(media()?.snapshot.isPlaying == false)
+    let paused = try #require(media()).snapshot
+    let stopped = try #require(NowPlaying.position(paused, at: .now))
+    print("live-pause 停之前 \(reached) 停下 \(stopped)")
+    #expect(abs(stopped - reached) < 1)
+    info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = 60
+    info[MPNowPlayingInfoPropertyPlaybackRate] = 0
+    center.nowPlayingInfo = info
+    for _ in 0..<30 where media()?.snapshot.elapsed != 60 {
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    #expect(media()?.snapshot.elapsed == 60)
     // 刚暂停：耳朵还留着
     #expect(island.isShowingWings)
   }

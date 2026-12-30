@@ -6,8 +6,9 @@
 //
 // 踩过的、别家踩过的：
 // - 授权框在建 IOProc 那一步弹，用户不点那一步不回来（2026-12-30 实测 3.5 秒）：开、关都不在主线程
-// - 没授权时系统不报错，照样每秒回调 94 次、全是零，也没有公开的办法查给没给。所以认「一直全是零」：听过 patience 那么久还是零就停手，
-//   换歌、暂停再放时再试一次（别的放歌的 App 静着音也是这样，分不出来）；从来没听到过的，设置里那一行橙字说明（hearsNothing）
+// - 没授权时系统不报错，照样每秒回调 94 次、全是零，也没有公开的办法查给没给。放歌的 App 静着音也是这样，所以看这台 Mac 上
+//   以前听没听到过（Prefs.islandBarsHeard）：听到过 = 给过授权，静着也接着听，一出声条就跳；从来没有的 5 秒就停手，换歌、暂停再放时
+//   再试。这次打开以来一声都没听到的，设置里那一行橙字说明（hearsNothing）
 // - 浏览器、Electron 出声的是它们的辅助进程，而且常常放起来才有（boring.notch #1526、Atoll 同样）：按「在这个 App 的包里」认，
 //   连着音频的进程一变就重新对一遍
 // - 聚合设备刚建好时可能还没就绪，马上开会一声不吭地听不到（Atoll #833）：先等它活着
@@ -37,6 +38,8 @@ import Synchronization
     didSet {
       guard source != oldValue else { return }
       gaveUp = nil
+      // 静着听了一阵的换歌时重建一份：可能是授权刚给上，在听的那一份还是哑的
+      if isQuiet { isStale = true }
       sync()
     }
   }
@@ -46,8 +49,6 @@ import Synchronization
 
   /// 一拍（条这么久换一次高低，中间由图层动画补）
   static let beat = Duration.milliseconds(50)
-  /// 连着这么多拍全是零就不等了（5 秒）
-  private static let patience = 100
 
   /// 屏上的条（弱引用；看不见的那些不算，见 isOnScreen）
   @ObservationIgnored private let viewers = NSHashTable<IslandBarsView>.weakObjects()
@@ -57,6 +58,8 @@ import Synchronization
   /// 这几个进程听过了、没声音：同一首歌里不再试
   @ObservationIgnored private var gaveUp: [AudioObjectID]?
   @ObservationIgnored private var hasHeard = false
+  /// 在听，可是一直没声音
+  @ObservationIgnored private var isQuiet = false
   /// 在听的那一份不能用了（换了输出设备、听着听着哑了）
   @ObservationIgnored private var isStale = false
   @ObservationIgnored private var isSettling = false
@@ -66,13 +69,16 @@ import Synchronization
 
   /// 放歌的 App 装在哪（单测实机自检换成别的）
   @ObservationIgnored private let bundlePath: (String) -> String?
+  @ObservationIgnored private let defaults: UserDefaults
 
   init(
+    defaults: UserDefaults = .standard,
     bundlePath: @escaping (String) -> String? = {
       NSRunningApplication.runningApplications(withBundleIdentifier: $0).first?.bundleURL?
         .path(percentEncoded: false)
     }
   ) {
+    self.defaults = defaults
     self.bundlePath = bundlePath
   }
 
@@ -134,20 +140,23 @@ import Synchronization
     }
     guard targets != session?.targets ?? [] || isStale else { return }
     isStale = false
-    await close()
+    // 换一份接着听的那一下条停在原处，不先弹回静止的样子
+    await close(resting: targets.isEmpty)
     guard !targets.isEmpty else { return }
     guard let opened = await Self.open(targets) else {
       gaveUp = targets
+      show(nil)
       return
     }
     session = opened
     tick(opened)
   }
 
-  private func close() async {
+  private func close(resting: Bool = true) async {
     ticking?.cancel()
     ticking = nil
-    show(nil)
+    isQuiet = false
+    if resting { show(nil) }
     guard let session else { return }
     self.session = nil
     await Self.close(session)
@@ -171,29 +180,64 @@ import Synchronization
   private func tick(_ session: Session) {
     ticking = Task {
       var bars = BarLevels()
-      var heard = false
-      var quiet = 0
-      while quiet < Self.patience {
-        try? await Task.sleep(for: Self.beat)
+      var silence = Silence()
+      while true {
+        // 静了一阵的慢点看：出声时晚四分之一秒看不出来
+        try? await Task.sleep(for: isQuiet ? Self.beat * 5 : Self.beat)
         guard !Task.isCancelled else { return }
         let loudness = session.meter.take()
-        quiet = loudness.max() > 1e-6 ? 0 : quiet + 1
-        if quiet == 0, !heard {
-          heard = true
-          hasHeard = true
-          hearsNothing = false
+        let next = silence.step(
+          isSilent: loudness.max() <= 1e-6, wasHeard: defaults.bool(forKey: Prefs.islandBarsHeard))
+        if silence.beats == 0 {
+          isQuiet = false
+          if !hasHeard {
+            hasHeard = true
+            hearsNothing = false
+            defaults.set(true, forKey: Prefs.islandBarsHeard)
+          }
         }
-        if heard { show(bars.step(loudness)) }
+        // 这次打开以来听到过的：现在的静是真的静，条落到底；还没听到过的摆静止的样子
+        if hasHeard { show(bars.step(loudness)) }
+        switch next {
+        case .listen: continue
+        case .wait:
+          isQuiet = true
+          hearsNothing = !hasHeard
+          continue
+        case .rebuild: isStale = true
+        case .giveUp:
+          Log.island.warning("跳动条听了一阵没有声音，先不听了")
+          gaveUp = session.targets
+          hearsNothing = !hasHeard
+        }
+        return sync()
       }
-      // 听到过又哑了：重建一次（重建了还是没有就走下面那条）；一直没有：停手，等换歌
-      if heard {
-        isStale = true
-      } else {
-        Log.island.warning("跳动条听了一阵没有声音，先不听了")
-        gaveUp = session.targets
-        hearsNothing = !hasHeard
+    }
+  }
+
+  /// 一直全是零时怎么办（纯逻辑）：一份 tap 从开到关用一个，一拍问一次
+  nonisolated struct Silence {
+    enum Next { case listen, rebuild, wait, giveUp }
+
+    /// 连着这么多拍全是零才算静了（5 秒）
+    static let patience = 100
+
+    /// 连着静了几拍
+    private(set) var beats = 0
+    /// 这一份听到过声音
+    private var heard = false
+
+    /// wasHeard：这台 Mac 上以前听到过（给过授权）
+    mutating func step(isSilent: Bool, wasHeard: Bool) -> Next {
+      guard isSilent else {
+        beats = 0
+        heard = true
+        return .listen
       }
-      sync()
+      beats += 1
+      guard beats == Self.patience else { return .listen }
+      // 听着听着哑了：是真静了还是这一份坏了（采样率变了）分不出来，重建一次；重建了还是静的就等着
+      return heard ? .rebuild : wasHeard ? .wait : .giveUp
     }
   }
 

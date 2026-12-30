@@ -32,6 +32,8 @@ import OSLog
   private var track: Track?
   /// 服务推来的最近一份（nil = 它说没有在播的）
   private var served: NowPlayingSnapshot?
+  /// 服务在播时报的最后一份（原样），和之后第一次听说它停了的那一刻（见 stopped）
+  private var lastPlaying: (snapshot: NowPlayingSnapshot, stoppedAt: Date?)?
   /// 服务里取不取得到 MediaRemote（订阅的回话；还没回是 nil）
   private var available: Bool?
   /// 退路：音乐 / Spotify 的分布式通知各留最近一份；用没用退路；「2 秒后再看」；读音乐进度的那一次
@@ -240,6 +242,7 @@ import OSLog
     snapshot = nil
     track = nil
     served = nil
+    lastPlaying = nil
     pausedSince = nil
     linger?.cancel()
     fallbackCheck?.cancel()
@@ -345,7 +348,14 @@ import OSLog
   private func received(_ next: NowPlayingSnapshot?) {
     // 断开之后才到的不算
     guard isOn, connection != nil else { return }
-    served = next
+    if let next, !next.isPlaying, let last = lastPlaying {
+      let at = last.stoppedAt ?? .now
+      lastPlaying?.stoppedAt = at
+      served = Self.stopped(next, after: last.snapshot, at: at)
+    } else {
+      lastPlaying = next.flatMap { $0.isPlaying ? ($0, nil) : nil }
+      served = next
+    }
     // 服务又报得出来了：不用退路
     if next != nil {
       usesFallback = false
@@ -701,6 +711,21 @@ import OSLog
       return reported
     }
     return held
+  }
+
+  /// 刚停下，报来的进度还是在播时的那一份（「停了」和「播到哪」分开报，后一样会晚到，2026-12-30 在音乐上看到闪了一下）：当它停在停下那一刻播到的
+  /// 地方，不闪回上次报的位置。last：在播时服务报的最后一份；at：第一次听说它停了的那一刻。
+  /// ponytail: 一直不补的播放器再接着放时，照它上次报的往前推，会多算停着的那一段；真有人碰上再接着自己记
+  static func stopped(_ next: NowPlayingSnapshot, after last: NowPlayingSnapshot, at: Date)
+    -> NowPlayingSnapshot
+  {
+    guard next.title == last.title, next.elapsed == last.elapsed, next.timestamp == last.timestamp,
+      let position = position(last, at: at)
+    else { return next }
+    var stopped = next
+    stopped.elapsed = position
+    stopped.timestamp = at
+    return stopped
   }
 
   /// 上不上耳朵：在播；或者从在播变成暂停还不到 pausedLinger。一打开就是暂停着的（pausedFor 是 nil）不上

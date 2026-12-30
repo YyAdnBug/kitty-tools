@@ -927,6 +927,9 @@ enum Prefs {
   /// 正在播放的跳动条跟着声音跳（2026-12-30，Shell/AudioLevels.swift）：默认开（用户定的）；要「系统录音」授权，跟着这台 Mac 走、
   /// 不同步（SettingsSync.localKeys）。关着时条摆着不动
   static let islandLiveBars = "islandLiveBars"
+  /// 跳动条在这台 Mac 上听到过声音 = 给过「系统录音」授权（系统没有公开的办法查）：静音时接着听还是停手看它。
+  /// **不注册默认值**（不导出、不同步）
+  static let islandBarsHeard = "islandBarsHeard"
   /// 正在播放的歌词在哪显示（Lyrics.Place 的 rawValue，2026-12-30；默认 off：歌名会发给 lrclib.net）
   static let islandLyrics = "islandLyrics"
   /// 刘海岛上的「正在播放」（刘海岛扩展第 2 期，Shell/NowPlaying.swift）：默认关（2026-11-13 拍板：归刘海岛插件、一组开关）；
