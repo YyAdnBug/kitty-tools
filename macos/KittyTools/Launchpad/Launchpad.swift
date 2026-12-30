@@ -176,6 +176,19 @@ final class Launchpad {
     model.onLayoutChange = { [weak self] layout in self?.save(layout) }
     model.appAliasesText = { UserDefaults.standard.string(forKey: Prefs.launcherAppAliases) ?? "" }
     model.onDeleteApp = { [weak self] app in self?.delete(app) }
+    model.onReveal = { [weak self] app in
+      Log.launchpad.info("菜单：在访达中显示")
+      self?.close(animated: true)
+      NSWorkspace.shared.activateFileViewerSelecting([app.url])
+    }
+    model.onHide = { [weak self] app, hidden in self?.setHidden(app, hidden) }
+    model.onDissolve = { [weak self] folder, before in
+      guard let self else { return }
+      setUndoLayout(before)
+      island?.show(
+        "已解散「\(folder.name)」", detail: "里面的 App 放回了网格", symbol: "square.grid.3x3",
+        actions: undoAction(after: before))
+    }
     model.folderName = { first, second in
       LaunchpadCatalog.folderName(first: first, second: second)
     }
@@ -218,6 +231,8 @@ final class Launchpad {
       self.panelResignedKey()
     }
     panel.onSearchClick = { [weak model] in model?.searchClicked() }
+    panel.onDragToDock = { [weak self] in self?.close(animated: true) }
+    model.onShowMenu = { [weak panel] target, point in panel?.showMenu(target, at: point) }
     model.onSearchFocus = { [weak panel] focused in panel?.setSearchFocus(focused) }
     model.onSettled = { [weak self] in self?.applyPending() }
     book.adopt(panel)
@@ -379,6 +394,11 @@ final class Launchpad {
   /// 收尾按**窗口**做（F20）：哪怕收起动画还没完又打开了一块新的，晚到的 completion 也只收走自己；
   /// 内容和模型晚一拍再拆——收起可能是在这个面板的手势 / 按键回调里进来的（F21）
   private func finishClose(_ panel: LaunchpadPanel, model closingModel: LaunchpadModel?) {
+    // 正从这块面板往程序坞里拖 App：起手的面板先没了，系统的拖曳就断了。这时它已经淡到看不见、不接鼠标，松手再收
+    guard !panel.isDraggingToDock else {
+      panel.onDragEnd = { [weak self] in self?.finishClose(panel, model: closingModel) }
+      return
+    }
     panel.orderOut(nil)
     // 这块面板的模型（收起那一刻取的）：晚一拍拆的时候只放它自己的（中间又开了一块新的，新模型不能被放掉，G20）
     DispatchQueue.main.async { [weak self] in
@@ -731,6 +751,26 @@ final class Launchpad {
       }
       self.island?.show("已移到废纸篓", detail: "\(app.name)", symbol: "trash")
     }
+  }
+
+  /// 右键菜单「从启动台隐藏」/ 放回来：改的是设置 › 启动台 › 隐藏的 App 那份名单，开着的网格当场跟上
+  /// （同卸掉 / 装上：拿掉过的 7 天内放回来还在原处，LaunchpadLayout.Recall）
+  private func setHidden(_ app: LaunchpadProjectApp, _ hidden: Bool) {
+    Log.launchpad.info("菜单：\(hidden ? "隐藏" : "放回来") \(app.bundleID ?? "-")")
+    var ids = Self.hiddenIDs
+    if hidden { ids.insert(app.id) } else { ids.remove(app.id) }
+    UserDefaults.standard.set(
+      ids.sorted().joined(separator: "\n"), forKey: Prefs.launchpadHiddenApps)
+    if hidden { model?.frequent.removeAll { $0.id == app.id } }
+    mergeCatalogIntoOpenModel()
+    guard hidden else {
+      island?.show("「\(app.name)」已放回启动台", symbol: "square.grid.3x3")
+      return
+    }
+    island?.show(
+      "已从启动台隐藏「\(app.name)」", detail: "搜索照样搜得到；设置 › 启动台 › 隐藏的 App 里能改回来",
+      symbol: "eye.slash",
+      actions: [.init("撤销") { [weak self] in self?.setHidden(app, false) }])
   }
 
   // MARK: 布局

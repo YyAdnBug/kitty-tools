@@ -448,7 +448,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let defaults = UserDefaults.standard
     let wanted =
       !isTerminating && Feature.dockPreview.isOn
-      && defaults.bool(forKey: Prefs.dockPreviewReplaceCmdTab) && WindowServer.canReplaceCommandTab
+      && defaults.bool(forKey: Prefs.dockPreviewReplaceCmdTab) && WindowServer.canReplaceSystemKeys
       && Permissions.isAccessibilityTrusted
     let taken = defaults.bool(forKey: Prefs.dockPreviewCmdTabTaken) && (commandTabSynced || !wanted)
     commandTabSynced = true
@@ -472,6 +472,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       wanted
       ? { [unowned self] in run(.windowSwitcher, byKey: true, pressed: WindowSwitcher.commandTab) }
       : nil
+  }
+
+  /// 这次运行里设过系统的 F4 没有（同 commandTabSynced）
+  private var launchpadKeySynced = false
+
+  /// 设置 › 启动台「F4 打开启动台」（2026-12-30，默认关）：同 applyCommandTab 的做法和 ponytail——启动台开着、开关打开、接口在 →
+  /// 关掉系统登记在 F4 上的动作（放大镜键 = 系统搜索，⌘空格 照旧能打开它），HotKeyCenter 挂上这个键；否则还回去，只还本 App 关掉的
+  /// （Prefs.launchpadF4Taken）。不要辅助功能授权。启动、偏好变了、退出时调
+  func applyLaunchpadKey() {
+    let defaults = UserDefaults.standard
+    let wanted =
+      !isTerminating && Launchpad.isOn && defaults.bool(forKey: Prefs.launchpadF4)
+      && WindowServer.canReplaceSystemKeys
+    let taken = defaults.bool(forKey: Prefs.launchpadF4Taken) && (launchpadKeySynced || !wanted)
+    launchpadKeySynced = true
+    if let enable = WindowSwitcher.commandTabChange(wanted: wanted, taken: taken) {
+      let done = WindowServer.setSystemLaunchpadKeys(enabled: enable)
+      Log.launchpad.info("F4：\(enable ? "还给系统" : "换成打开启动台")\(done ? "" : "，没成")")
+      if done { defaults.set(!enable, forKey: Prefs.launchpadF4Taken) }
+    }
+    guard !isTerminating else { return }
+    hotKeys.launchpadKey = wanted ? { [unowned self] in run(.launchpad, byKey: true) } : nil
   }
 
   /// 用时再建、收起后放掉（TransientPanel）：不像三块主面板那样天天呼出，里面最多 20 张缩小的状态屏，不常驻。

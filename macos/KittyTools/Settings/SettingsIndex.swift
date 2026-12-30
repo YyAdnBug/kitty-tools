@@ -183,6 +183,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case statusExit = "statusScreen.exit"
   case statusExitHint = "statusScreen.exitHint"
   // 启动台
+  case launchpadF4 = "launchpad.f4"
   case launchpadDock = "launchpad.dock"
   case launchpadWheelDirection = "launchpad.wheelDirection"
   case launchpadSmoothPaging = "launchpad.smoothPaging"
@@ -1216,6 +1217,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .statusScreen, "有人碰键盘或鼠标时显示怎么退出",
         LocalizedStringResource("search.statusScreen.exitHint", defaultValue: "退出,提示"),
         keys: [Prefs.statusScreenExitHint])
+    case .launchpadF4:
+      Self.row(
+        .launchpad, "F4 打开启动台",
+        LocalizedStringResource(
+          "search.launchpad.f4", defaultValue: "F4,功能键,快捷键,放大镜,启动台键,键盘上的启动台,搜索键,聚焦搜索"),
+        keys: [Prefs.launchpadF4])
     case .launchpadDock:
       Self.row(
         .launchpad, "启动台图标",
@@ -1238,7 +1245,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .launchpad, "启动台的按键",
         // 拖法在速查表里（issue #76 原话「自定义拖放位置」）
         LocalizedStringResource(
-          "search.launchpad.keys", defaultValue: "按键,速查,拖动,拖放,拖放位置,拖动位置,排列,移动,文件夹,抖动,删除"))
+          "search.launchpad.keys",
+          defaultValue: "按键,速查,拖动,拖放,拖放位置,拖动位置,排列,移动,文件夹,抖动,删除,右键,右键菜单,解散文件夹,拖到程序坞"))
     case .launchpadColumns:
       Self.row(
         .launchpad, "一页几列",

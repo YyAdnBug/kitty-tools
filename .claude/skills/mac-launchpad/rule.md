@@ -76,6 +76,12 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
   `LauncherUsage.boost`（`LauncherMatch.rank` 同一个公式，同分按 `LauncherItem.systemUse`——系统记的使用——再标题短的在前）；
   打开 App **成功后**记一次（`Launchpad.open(_:query:)`：搜着时连输入一起记，直接点格子只记全局，会进启动器的「常用」）。
   单测、截图自检不接，只按匹配分。
+- **右键菜单**（2026-12-30，`LaunchpadMenu.swift`；对标里别家都有、我们没有）：入口只有一处——`LaunchpadPanel.sendEvent` 认右键 / ⌃ 点 /
+  触控板两指点（`ActionSystemMenu.Source.opensMenu`），点到谁由 `LaunchpadModel.menuTarget(at:)` 按模型的格子算式认（图标连名字；空白处不弹、
+  照旧当点空白）。**不往格子上挂 `.contextMenu`**：格子上有按下 / 拖动的手势，三种格子（主网格、文件夹里、常用那一排）还得各挂一份。
+  项目按「这个 App 此刻在哪」出：在文件夹里才有「移出文件夹」，有别的文件夹才有「移到文件夹」，搜索时才有「显示它在哪儿」，隐藏着的只给
+  「在启动台里显示」，「删除…」同抖动的 ✕ 只给 App Store 装的（§5，走同一个确认）。隐藏、解散文件夹在岛上带「撤销」。
+  **不做「移到第 N 页」**（macos-launchy #13：页数一多菜单没法用，拖更快）。改布局的一律走 `commitFromMenu`，别直接写 `layout`。
 - **隐藏的 App**（issue #44，`Prefs.launchpadHiddenApps`）：只在排布时去掉——`Launchpad.layoutApps` 是目录减隐藏的，打开时合并、默认排法、
   导入后合并都用它（等于没装，布局纯函数不用知道隐藏这回事）；**目录本身不减**：搜索、按 id 打开、图标照旧用整个目录（隐藏的照样搜得到），
   导入读旧库给的也是整个目录（不然隐藏的被算进「已经卸掉」）。全隐藏了时 `merged(apps: [])` 当「还不知道」原样返回，布局不动。
@@ -90,6 +96,11 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
   `canBecomeKey`、`canBecomeMain = false`、`hidesOnDeactivate = false`、`animationBehavior = .none`、`isReleasedWhenClosed = false`。
   层级 `.statusBar`（高过菜单栏和程序坞，低于截图遮罩 `popUpMenu + 1`；#93 起从程序坞那个独立图标打开时例外：降到程序坞下一层、网格按 `visibleFrame` 排，菜单栏和程序坞露在上面，再点同一个图标收起），`[.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`，
   `constrainFrameRect` 原样返回（别被挪到菜单栏下面）。
+- **拖进程序坞**（2026-12-30，`LaunchpadDockDrop.swift`）：我们自己的拖动出不了窗口，指针到了程序坞那一条就换成系统的拖拽
+  （`beginDraggingSession`，布局不动、手里那份收掉）。四条别改回去（Liftoff 实测过的）：剪贴板上只放 App 的文件网址；**只给 `.link`**（给了 `.copy`
+  程序坞不收）；面板先降到程序坞下一层再起拖，不然松手落在我们自己身上；**拖完（`endedAt`）才拆窗口**，拖到一半拆了发起方，这次拖拽就断了。
+  哪儿算程序坞是纯函数 `LaunchpadDockDrop.zone`：程序坞在底边（常驻或自动隐藏）→ 屏幕底边一条；**在左右两边而且被盖着时不算**——那两条边是拖着
+  翻页的（要放进去就从独立图标打开启动台，程序坞露着）。不改 `com.apple.dock` 的偏好、不重启程序坞（LaunchNext PR #291 那种做法）。
 - 每屏一块：**每次打开在鼠标所在的那块屏新建、收起后放掉**（`Launchpad` 自己拿着，不是 `TransientPanel`——它认的是
   `OverlayPanel`）。换屏 / 拔屏通知到了就收起，下次按新的鼠标所在屏重开。
 - **永远不调 `NSApp.activate`**：`orderFrontRegardless()` + `makeKey()` 只把键盘拿过来。打开 App 时那个 App 自己激活，
@@ -141,6 +152,12 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 ## 4. 入口和互斥
 - 入口：菜单栏（`HotKeyAction.sections` 里「启动台」一节）、现有启动器里的「启动台」一条、全局快捷键（**默认不设**，
   设置 › 快捷键 里录）、触控板捏合（§6，主入口）、触发角（§7，默认关）。
+- **F4 打开启动台**（2026-12-30，`Prefs.launchpadF4` 默认关、留在本机，`AppDelegate.applyLaunchpadKey`）：Apple 键盘的 F4 发的不是 F4（键码 118），
+  是媒体键：177（放大镜，系统符号热键 187 = 系统搜索）、老键盘 131（启动台图标，符号热键 173）。系统先收走，所以照「换掉系统的 ⌘Tab」那套
+  （mac-dock-preview）：`WindowServer.setSystemLaunchpadKeys` 关掉那两个系统动作，`HotKeyCenter.launchpadKey` 自己挂上（带不带 fn 标志各一份，
+  同一下只认一次）；关开关、移除插件、退出都还回去，`Prefs.launchpadF4Taken` 记账（不注册默认值），闪退后下次启动认出来还。
+  **不要辅助功能授权、不建事件拦截**。录制框录不进这两个键（`HotKey` 只认 128 以下的键码），别的键盘的 F4 直接录。快捷键停着时（截图框选、
+  录快捷键）按 F4 什么都不做。
 - 和别的浮层互斥：打开启动台前先收主界面（第四轮体检 E24⑦）、剪贴板面板、启动器、选状态面板、快速记一条、翻译浮窗（`Launchpad.willOpen`）；
   按别的功能键、开设置窗 / 全部便签、进状态屏、开始截图 / 录屏时先收起启动台（`hidePanels` / `beginCapture` / `run`）。
 - 截图框选、长截图、录屏选区 / 倒数、状态屏、正在录快捷键、读选中文字、**锁着屏 / 切到别的用户时**（`InputBlock.isSessionAway`：触控板的帧那时照样收得到，2026-12-28）**不响应**（`Launchpad.canOpen`，同便签边缘的 `canFan` 路数）。
@@ -252,4 +269,5 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 - 单测不许替真代码喂答案：取名、合成这些用生产的那个函数（G12：注入了自己写的闭包，真代码没改也绿）；格子 id 用 `LaunchpadTile.id`
   （G18：拿 `"b"` 当 id，`locate` 找不到、原样返回，怎么都过）。
 - **排版 / 布局的矩形对 ≠ 画出来对**：画进位图看颜色的单测（`cacheDisplay`，屏外）要覆盖「不在第一页 / 不在第一行 / 不在左上角」。
+- 右键菜单、程序坞那一条的判定在 `LaunchpadMenuTests`；真的弹菜单、真拖进程序坞、真按 F4 只在 HANDTEST。
 - 单测里不 `makeKey`、不启动 App、不合成鼠标键盘；截图自检只跑 `SnapshotProbeTests.launchpad()`。

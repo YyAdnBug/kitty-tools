@@ -572,6 +572,10 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - #87 #246 新装的不出现：`Launchpad.swift` 目录签名 + 5 分钟重扫
 - #188 第一次打开慢：`LaunchpadCatalog.swift` 提前画图标
 - #271 #268 一个子目录读不了、整次扫描中断：`AppCatalog.swift` 起逐目录 `try?`
+- #130 搜到了却不知道它在哪一页：右键「显示它在哪儿」（`LaunchpadMenu.swift`）
+- #133 #183 拖不进程序坞、PR #291 改程序坞的 plist 再 killall（会把程序坞整个重启）：`LaunchpadDockDrop.swift` 换成系统拖拽，只给 `.link`、拖完才拆窗口
+- #157 F4 录不进来、绑了键码 118 没反应（Apple 键盘的 F4 是媒体键 177 / 131）：`AppDelegate.applyLaunchpadKey`；关过的系统动作退出时要还
+- macos-launchy #13「移到第 N 页」的菜单页数一多没法用：不做
 - #54 #122 #284 检查更新被 GitHub 限流：`Updater.swift` 先读静态清单 说清是限流
 
 ## `finder`

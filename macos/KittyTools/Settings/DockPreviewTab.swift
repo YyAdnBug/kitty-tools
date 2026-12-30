@@ -140,13 +140,13 @@ struct DockPreviewTab: View {
         }
         Toggle(isOn: $replaceCmdTab) {
           Text("换掉系统的 ⌘Tab")
-          if WindowServer.canReplaceCommandTab {
+          if WindowServer.canReplaceSystemKeys {
             Text("⌘Tab 也打开这个切换器；退出 Kitty Tools 时还给系统")
           } else {
             Text("这台 Mac 上用不了")
           }
         }
-        .disabled(!WindowServer.canReplaceCommandTab)
+        .disabled(!WindowServer.canReplaceSystemKeys)
         .settingsAnchor(.dockPreviewReplaceCmdTab)
         SettingsPushRow(
           subpage: .dockPreviewSwitcher,

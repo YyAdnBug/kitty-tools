@@ -174,6 +174,9 @@ struct SettingsIndexTests {
     #expect(hits("留空").contains(.launchpadGaps))
     #expect(hits("自定义排列").contains(.launchpadGaps))
     #expect(hits("启动台 拖动").first == .launchpadKeys)
+    #expect(hits("F4").contains(.launchpadF4))
+    #expect(hits("启动台键").contains(.launchpadF4))
+    #expect(hits("解散文件夹").first == .launchpadKeys)
     // 放宽的两档排在原来三档后面：标题里就有「截图翻译」的排在只是拼音对上的前面
     let shot = hits("截图翻译")
     #expect(Array(shot.prefix(2)) == [.translateOverlay, .translateCopyRecognized])

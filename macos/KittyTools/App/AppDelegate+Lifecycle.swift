@@ -330,6 +330,7 @@ extension AppDelegate {
     // 通用 › 功能、各页的「启用」、导入设置三条路都走这里，不另外接线
     applyFeatures()
     applyCommandTab()
+    applyLaunchpadKey()
     startShellLog()
     NotificationCenter.default.addObserver(
       forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main
@@ -339,6 +340,7 @@ extension AppDelegate {
         self.logSettingChanges()
         self.applyFeatures()
         self.applyCommandTab()
+        self.applyLaunchpadKey()
         self.applyClipboardStyle()
         // 抢先体验拨了（设置页、同步、导入）：手上的预发布按新口径收起、再查一次（产品体检 P1 评审）
         self.updater.defaultsChanged()
@@ -877,9 +879,10 @@ extension AppDelegate {
     Paster.returnBorrowed()  // 刚展开片段、按住说话粘完就退出：剪贴板里用户原来的内容放回去
     if Feature.keyRemapping.isOn { keyRemapping.stop() }
     if Feature.menuBarTidy.isOn { menuBarTidy.stop() }  // 进程退出系统也会撤（1.5 s 内），这里先撤不等它
-    // 系统的 ⌘Tab 还回去（窗口切换器换掉过的话）：先置上「正在退出」，偏好监听重入时也不再关回去
+    // 系统的 ⌘Tab、F4 还回去（换掉过的话）：先置上「正在退出」，偏好监听重入时也不再关回去
     isTerminating = true
     applyCommandTab()
+    applyLaunchpadKey()
     FileMoves.forgetCut()  // 访达右键剪切的清单只在内存里：退出后扩展别再列「粘贴」
     statusScreen.exit(.quit)  // 在状态屏里被要求退出（远程、脚本）：拦截当场撤掉
     SystemFocus.shared.terminate()  // 读专注模式的 log stream 当场停掉，不留给 launchd（评审）
