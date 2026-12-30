@@ -636,6 +636,10 @@ struct MenuBarSectionsTests {
     let folded = MenuBarSections.tiles(apps: apps, scanned: nil, list: list, always: false)
     #expect(!folded.contains { $0.section == .alwaysHidden })
     #expect(folded.first { $0.bundle == "c.wechat" }?.section == .hidden)
+    // 卸载了的不列（2026-12-30 用户：删掉的 App 剩一个空图标）；在跑的不问装没装
+    let kept = MenuBarSections.tiles(
+      apps: apps, scanned: nil, list: list, always: true, installed: { $0 == "y.gone" })
+    #expect(kept.map(\.id) == ["a.clash#0", "b.stats#0", "c.wechat#0", "y.gone#0"])
     let scanned: [String: MenuBarSections.Section] = [
       "a.clash#0": .shown, "b.stats#0": .hidden, "b.stats#1": .alwaysHidden,
     ]
@@ -647,6 +651,11 @@ struct MenuBarSectionsTests {
     #expect(
       MenuBarSections.tiles(apps: apps, scanned: scanned, list: list, always: false).map(\.section)
         == [.shown, .hidden, .hidden])
+  }
+
+  @Test @MainActor func uninstalledAppsAreNotInstalled() {
+    #expect(MenuBarItems.isInstalled("com.apple.calculator"))  // 装着、没在跑也算
+    #expect(!MenuBarItems.isInstalled("com.example.kitty.never-installed"))
   }
 
   /// 27 上系统菜单栏进程托管的系统图标（2026-12-20 用户「27 上不展示系统的图标」）：一个图标一格、固定在「一直显示」，名单里

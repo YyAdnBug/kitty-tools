@@ -188,6 +188,17 @@ nonisolated enum MenuBarItems {
     NSWorkspace.shared.runningApplications.filter(mayShowItems).compactMap(\.bundleIdentifier)
   }
 
+  /// 还在这台电脑上：开着，或者系统找得到它、又不在废纸篓里（外接盘上的废纸篓叫 .Trashes）
+  @MainActor static func isInstalled(_ bundle: String) -> Bool {
+    if !NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty {
+      return true
+    }
+    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else {
+      return false
+    }
+    return !url.path.contains("/.Trash")
+  }
+
   /// 在跑的 App 里可能有菜单栏图标的（不问自己）。主线程调
   @MainActor static func candidates() -> [Candidate] {
     let own = ProcessInfo.processInfo.processIdentifier
