@@ -380,6 +380,13 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 
 还没修的：排查报告 `island.md`、`plugins.md` 的 A、B 节。已经挡住的：
 
+**多块屏**
+
+- 提示、按钮残在另一块屏上（Atoll #877）→ 能展开的岛只有一座，别的屏是不接鼠标的副本，`Shell/Island+Echo.swift`
+- 拔掉显示器后岛还留着（boring.notch #363）→ `syncEchoes` 每次屏幕变了都对一遍，对不上的关掉
+- 一块屏只剩黑底、内容没了（Atoll #931：拿另一块屏的坐标算）→ 每份副本照自己那块屏的几何摆
+- 上下摆的两块屏，黑边露到另一块上（Atoll #1022）→ 窗口顶边就是屏幕顶边，`StyleTests` 里查
+
 **音量亮度键**
 
 - 按下吞了、抬起没吞，键卡住（boring.notch #1825 / #1754）→ `Shell/MediaKeys.swift`
@@ -409,6 +416,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - LRC 的小数是一位时当成百分秒（boring.notch #1771）→ `Lyrics.parse` 按小数读
 - 歌词的空行让刘海下面那一条收起又弹出来（Atoll #828）→ `Lyrics.parse` 去掉 5 秒以内的空行
 - 歌词挡住刘海下面的浏览器标签 → `Island.makeWay`：指针碰到就让开
+- 听声音（跳动条）时的坑都在 `Shell/AudioLevels.swift` 文件头：授权框卡在建 IOProc 那一步；没授权只给零、查不了；出声的是辅助进程、放起来才有（boring.notch #1526）；聚合设备没就绪就开会哑（Atoll #833）；换输出设备要重建（Sapphire #259 / #289）；蓝牙上听 Spotify 捏一下变成叫 Siri（Atoll #661）；放着不看也一直听着费电（boring.notch #1171）；用缩放改条的高会把圆头压扁（boring.notch #1789）→ `IslandBarsView.height`
 - 服务连着崩就再也不连（cyclop #127）→ 还没修：一分钟 3 次后要关掉再打开，可以在醒来时再试一次
 
 **岛的位置和窗口**

@@ -18,7 +18,7 @@ enum Permissions {
   /// 提示里「去系统设置授权」按钮要打开的那一项
   enum Kind: CaseIterable {
     case accessibility, screenRecording, filesAndFolders, automation, fullDiskAccess, microphone
-    case camera, calendar, bluetooth, finderExtension, inputMonitoring
+    case camera, calendar, bluetooth, finderExtension, inputMonitoring, systemAudio
 
     var settingsTitle: String { String(localized: settingsTitleResource) }
 
@@ -35,6 +35,7 @@ enum Permissions {
       case .bluetooth: "打开蓝牙设置"
       case .finderExtension: "打开访达扩展设置"
       case .inputMonitoring: "打开输入监听设置"
+      case .systemAudio: "打开系统录音设置"
       }
     }
 
@@ -51,6 +52,7 @@ enum Permissions {
       case .calendar: anchor = "Privacy_Calendars"
       case .bluetooth: anchor = "Privacy_Bluetooth"
       case .inputMonitoring: anchor = "Privacy_ListenEvent"
+      case .systemAudio: anchor = "Privacy_AudioCapture"
       // 系统设置 › 登录项与扩展 里访达扩展那一页。15.0、15.1 的系统设置里没有这个入口（点了没反应）：
       // 访达右键页另给一条终端命令（FinderMenuTab.settingsHaveEntry）
       case .finderExtension: return FIFinderSyncController.showExtensionManagementInterface()
@@ -59,7 +61,7 @@ enum Permissions {
         URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!)
     }
 
-    /// 这台 Mac 给没给（不弹框）；nil = 查不了（自动化按 App 各问各的、文件夹和完全磁盘访问没有总的状态）
+    /// 这台 Mac 给没给（不弹框）；nil = 查不了（自动化按 App 各问各的、文件夹和完全磁盘访问没有总的状态、系统录音没有公开的办法查）
     var isGranted: Bool? {
       switch self {
       case .accessibility: Permissions.isAccessibilityTrusted
@@ -70,7 +72,7 @@ enum Permissions {
       case .bluetooth: BluetoothSnooze.isAuthorized
       case .finderExtension: FIFinderSyncController.isExtensionEnabled
       case .inputMonitoring: CGPreflightListenEventAccess()
-      case .automation, .filesAndFolders, .fullDiskAccess: nil
+      case .automation, .filesAndFolders, .fullDiskAccess, .systemAudio: nil
       }
     }
   }

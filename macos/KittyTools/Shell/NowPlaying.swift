@@ -62,18 +62,23 @@ import OSLog
   private let lyrics: LyricsLoader
   private var singing: Task<Void, Never>?
   private var browserCheck: (bundleID: String, isBrowser: Bool)?
+  /// 跳动条听声音的那一头（设置里「跳动条跟着声音跳」开着才给它 source）；单测不给，不会真的去听
+  private let levels: AudioLevels?
+  private var barsListen = false
 
   /// 连哪个服务（单测给一个不存在的名字，走「连不上 → 退路」）
   private let serviceName: String
 
   init(
     island: Island, defaults: UserDefaults = .standard,
-    serviceName: String = NowPlaying.serviceName, lyrics: LyricsLoader = LyricsLoader()
+    serviceName: String = NowPlaying.serviceName, lyrics: LyricsLoader = LyricsLoader(),
+    levels: AudioLevels? = nil
   ) {
     self.island = island
     self.defaults = defaults
     self.serviceName = serviceName
     self.lyrics = lyrics
+    self.levels = levels
     super.init()
     lyrics.onLoad = { [weak self] in
       self?.render()
@@ -89,8 +94,12 @@ import OSLog
     let hides = defaults.bool(forKey: Prefs.islandNowPlayingHidesWhenActive)
     let style = defaults.string(forKey: Prefs.islandMediaColor) ?? ""
     let place = defaults.string(forKey: Prefs.islandLyrics).flatMap(Lyrics.Place.init) ?? .off
-    if hides != hidesWhenActive || style != colorStyle || place != lyricsPlace {
+    let listens = defaults.bool(forKey: Prefs.islandLiveBars)
+    if hides != hidesWhenActive || style != colorStyle || place != lyricsPlace
+      || listens != barsListen
+    {
       hidesWhenActive = hides
+      barsListen = listens
       colorStyle = style
       lyricsPlace = place
       if isOn {
@@ -240,6 +249,7 @@ import OSLog
     hold = nil
     singing?.cancel()
     lyrics.want(nil)
+    levels?.source = nil
     island?.endActivity(Self.activityID)
   }
 
@@ -455,6 +465,7 @@ import OSLog
 
   private func render() {
     lyrics.want(lyricsQuery())
+    levels?.source = barsListen ? snapshot.flatMap { Self.audible($0, track: track) } : nil
     guard let island else { return }
     guard let snapshot else { return island.endActivity(Self.activityID) }
     if let id = snapshot.artworkID, let data = snapshot.artwork, artwork?.id != id,
@@ -575,6 +586,14 @@ import OSLog
   }
 
   // MARK: 纯函数（单测锁住）
+
+  /// 跳动条该听谁：真的在放（在播、速率 > 0）才有
+  static func audible(_ snapshot: NowPlayingSnapshot, track: Track?) -> AudioLevels.Source? {
+    guard snapshot.isPlaying, snapshot.rate > 0 else { return nil }
+    return AudioLevels.Source(
+      bundleID: snapshot.bundleID, parentBundleID: snapshot.parentBundleID,
+      track: track?.number ?? 0)
+  }
 
   /// 岛上用哪一份：服务报得出来就用服务的；报不出来、又在用退路时，从播放器自己的通知里挑
   static func effective(

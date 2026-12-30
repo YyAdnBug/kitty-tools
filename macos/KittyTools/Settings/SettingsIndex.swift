@@ -305,6 +305,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case trackpadEdgeSlots = "trackpadGestures.edgeSlots"
   // 刘海岛
   case islandNowPlaying = "island.nowPlaying"
+  case islandLiveBars = "island.liveBars"
   case islandTrackPeek = "island.trackPeek"
   case islandMediaColor = "island.mediaColor"
   case islandMusicFavorite = "island.musicFavorite"
@@ -1831,6 +1832,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .island, "在刘海上显示正在播放",
         LocalizedStringResource("search.island.nowPlaying", defaultValue: "正在播放,音乐,封面,切歌"),
         keys: [Prefs.islandNowPlaying], place: .subpage(.islandMedia))
+    case .islandLiveBars:
+      Self.row(
+        .island, "跳动条跟着声音跳",
+        LocalizedStringResource(
+          "search.island.liveBars", defaultValue: "波形,频谱,节奏,音乐,动画,系统录音,录音标记,录音图标,一直在录音"),
+        keys: [Prefs.islandLiveBars], place: .subpage(.islandMedia))
     case .islandTrackPeek:
       Self.row(
         .island, "换歌时显示歌名", LocalizedStringResource("search.island.trackPeek", defaultValue: "歌名"),
@@ -1961,7 +1968,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .island, "显示在",
         LocalizedStringResource(
-          "search.island.display", defaultValue: "主显示器,外接显示器,显示器,没有刘海,假刘海"),
+          "search.island.display", defaultValue: "主显示器,所有显示器,外接显示器,多显示器,多屏,每块屏,显示器,没有刘海,假刘海"),
         keys: [Prefs.islandDisplay])
     case .islandIdleNotch:
       Self.row(

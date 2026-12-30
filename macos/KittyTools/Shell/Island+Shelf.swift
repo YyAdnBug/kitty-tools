@@ -73,6 +73,8 @@ extension Island {
   private func followFileDrag() {
     // 从架子上往外拖的那一次不算（拖的是自己的格子）
     guard !shelfDraggingOut, let baseline = dragBaseline else { return }
+    // 「所有显示器」：拖着时没有鼠标移动的事件，岛在这里跟到指针那块屏
+    followHome()
     let point = NSEvent.mouseLocation
     if shelfReceiving, isBoardOpen {
       followReceiving(point)

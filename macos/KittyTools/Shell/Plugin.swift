@@ -99,6 +99,8 @@ extension Feature {
           kind: .accessibility, reason: "打开「音量和亮度」时接管那五个键", option: Prefs.islandKeyLevels),
         PluginPermission(
           kind: .automation, reason: "正在播放读不到时，控制「音乐」「Spotify」的播放", option: Prefs.islandNowPlaying),
+        PluginPermission(
+          kind: .systemAudio, reason: "让正在播放的跳动条跟着声音跳；不给的话条不动", option: Prefs.islandNowPlaying),
       ]
     case .trackpadGestures:
       [
@@ -273,13 +275,13 @@ extension Feature {
           ? Self.tidySwitchBackground : Self.tidyAllowListBackground
     case .windowLayout: "什么都不跑；按下快捷键时才读写那一扇窗口，记着摆之前的大小好还原"
     case .island:
-      "看着指针有没有停在刘海上；开着文件暂存时看鼠标的按下、拖动、松开，按下时读一下拖放剪贴板变没变，拖到刘海附近才看里面有没有文件；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹"
+      "看着指针有没有停在刘海上；开着文件暂存时看鼠标的按下、拖动、松开，按下时读一下拖放剪贴板变没变，拖到刘海附近才看里面有没有文件；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，放歌时听那个 App 的声音算跳动条的高低（不保存，能单独关掉），打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹"
     default: nil
     }
   }
 
   // 没有刘海屏的 Mac 上刘海岛换一套说法（产品体检 A4，2026-11-27）：点刘海用不了，介绍页、插件页那一行、欢迎引导里不说「点刘海」。
-  // notch 由界面传（Island.hasHome：有刘海的屏，或者「显示在」选了主显示器；截图自检摆），别的插件照旧
+  // notch 由界面传（Island.hasHome：有刘海的屏，或者「显示在」选了主显示器、所有显示器；截图自检摆），别的插件照旧
 
   /// 一句话（插件页那一行、介绍页页头、引导）
   func blurb(notch: Bool) -> LocalizedStringResource {

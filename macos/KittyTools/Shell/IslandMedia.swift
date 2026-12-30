@@ -1,8 +1,8 @@
 // 刘海岛上的正在播放（2026-11-13 刘海岛扩展第 2 期，拍板 E2）：耳朵上的封面 + 跳动条、点耳朵 / 点刘海展开的播放卡片
 // （2026-11-14 起那一张里不再有它的一行）。
 // 数据是 Island.Media（Shell/NowPlaying.swift 给）。画在岛的黑底上（同 Island 的深色、字号刻度）。
-// 跳动条是图层动画（CABasicAnimation，渲染服务做、本进程不逐帧算）：放歌时一挂几个小时，Whisker §8 循环只动变换、不用 TimelineView；
-// 只在在播且速率 > 0 时动，暂停 / 缓冲停住，减弱动态效果时不动。进度条和时间只在卡片开着时每秒推一次（TimelineView）；
+// 跳动条跟着声音跳（2026-12-30，AudioLevels.swift）：一秒换 20 次高低，中间由图层动画补，不逐帧画；只在在播且速率 > 0 时动，
+// 暂停 / 缓冲停住，减弱动态效果时不动。进度条和时间只在卡片开着时每秒推一次（TimelineView）；
 // 这个 App 支持跳时进度条能拖、能点着跳（IslandScrubber）。
 // 上一首 / 下一首按快照里的 canPrevious / canNext 灰掉；两个都没有、又能跳的源（Chrome 里单个视频、播客）换成后退 /
 // 前进 15 秒。点封面切到放歌的那个 App。
@@ -84,7 +84,8 @@ struct IslandMediaArt: View {
 }
 
 /// 右耳、播放卡片右上角的跳动条：5 根、宽 2、间隔 2，最高 14，以中线为轴上下对称地长（波形的样子，中间高两头矮；
-/// 2026-11-14 以 Alcove 为准：原来是 4 根从底边往上长的均衡器）
+/// 2026-11-14 以 Alcove 为准：原来是 4 根从底边往上长的均衡器）。高低是听来的（AudioLevels，2026-12-30：原来是一直来回弹的
+/// 假动画）；听不了、减弱动态效果、设置里关着时摆着不动，不拿假的顶上
 struct IslandBars: NSViewRepresentable {
   /// 在动（在播且速率 > 0）
   let moving: Bool
@@ -109,12 +110,14 @@ struct IslandBars: NSViewRepresentable {
 
 final class IslandBarsView: NSView {
   static let size = CGSize(width: 5 * 2 + 4 * 2, height: 14)
-  /// 每根停着时多高（占最高的几成；暂停 / 缓冲时矮一截，在播时的静止样子——减弱动态效果、截图自检——高一截）、
-  /// 动起来一程多久（各不一样，看着不齐步）
+  /// 每根停着时多高（占最高的几成）：暂停 / 缓冲时矮一截；在播、但没在听（见 IslandBars）时高一截
   private static let rest: [CGFloat] = [0.2, 0.3, 0.42, 0.3, 0.2]
   private static let lively: [CGFloat] = [0.42, 0.78, 1, 0.64, 0.36]
-  private static let durations: [CFTimeInterval] = [0.52, 0.71, 0.46, 0.63, 0.57]
   private var bars: [CALayer] = []
+  private var moving = false
+  private var wantsLevels = false
+  /// 这会儿画的是听来的高低：换回静止的样子时滑过去，不跳一下
+  private var isLive = false
 
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -123,7 +126,7 @@ final class IslandBarsView: NSView {
       let bar = CALayer()
       bar.cornerRadius = 1
       bar.frame = CGRect(x: CGFloat(index) * 4, y: 0, width: 2, height: Self.size.height)
-      bar.transform = CATransform3DMakeScale(1, Self.rest[index], 1)
+      bar.bounds.size.height = Self.height(Self.rest[index])
       layer?.addSublayer(bar)
       bars.append(bar)
     }
@@ -133,35 +136,48 @@ final class IslandBarsView: NSView {
 
   override var intrinsicContentSize: NSSize { Self.size }
 
-  /// animate：要不要挂往返动画（减弱动态效果时只摆在播的静止样子）
+  /// 占几成 → 多高。改图层的高、不用缩放：缩放会把圆头一起压扁，矮的时候成了小方块（boring.notch #1789）；最矮是一个圆点
+  private static func height(_ share: CGFloat) -> CGFloat { max(size.height * share, 2) }
+
+  /// animate：要不要跟着声音跳（减弱动态效果、锁着屏时只摆在播的静止样子）
   func update(moving: Bool, animate: Bool = true, color: NSColor) {
     // 岛固定是深色：颜色按深色那一档取（App 自己是浅色时 cgColor 会取成浅色的）
     var fill = color.cgColor
     NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance { fill = color.cgColor }
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    for (index, bar) in bars.enumerated() {
-      bar.backgroundColor = fill
-      bar.transform = CATransform3DMakeScale(1, (moving ? Self.lively : Self.rest)[index], 1)
+    for bar in bars { bar.backgroundColor = fill }
+    CATransaction.commit()
+    self.moving = moving
+    wantsLevels = moving && animate
+    register()
+    show(wantsLevels ? AudioLevels.shared.levels : nil)
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    register()
+  }
+
+  private func register() {
+    AudioLevels.shared.setViewer(self, wants: wantsLevels && window != nil)
+  }
+
+  /// 真看得见（全屏时岛藏着是整扇窗口透明，窗口还在屏上）
+  var isOnScreen: Bool { window.map { $0.isVisible && $0.alphaValue > 0 } ?? false }
+
+  /// 听来的五根高低，一拍一次；nil = 没在听，摆静止的样子。两拍之间由图层动画补（渲染服务做，本进程不逐帧画）
+  func show(_ levels: [CGFloat]?) {
+    let heights = levels ?? (moving ? Self.lively : Self.rest)
+    CATransaction.begin()
+    CATransaction.setDisableActions(levels == nil && !isLive)
+    CATransaction.setAnimationDuration(levels == nil ? 0.2 : 0.06)
+    CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .linear))
+    for (bar, height) in zip(bars, heights) {
+      bar.bounds.size.height = Self.height(height)
     }
     CATransaction.commit()
-    // 看图层上还有没有动画（不只记一个标记）：系统摘掉了动画也能补回来
-    let wanted = moving && animate
-    let running = bars.first?.animation(forKey: "bounce") != nil
-    guard wanted != running else { return }
-    for (index, bar) in bars.enumerated() {
-      bar.removeAnimation(forKey: "bounce")
-      guard wanted else { continue }
-      let bounce = CABasicAnimation(keyPath: "transform.scale.y")
-      bounce.fromValue = 0.22
-      bounce.toValue = Self.lively[index] * 0.5 + 0.5
-      bounce.duration = Self.durations[index]
-      bounce.autoreverses = true
-      bounce.repeatCount = .infinity
-      bounce.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-      bounce.timeOffset = Self.durations[index] * Double(index) * 0.37
-      bar.add(bounce, forKey: "bounce")
-    }
+    isLive = levels != nil
   }
 }
 

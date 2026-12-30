@@ -7893,7 +7893,7 @@ struct SnapshotProbeTests {
         size: NSSize(width: notch.windowSize.width, height: 140), dark: false,
         to: "\(out)/lyrics-strip-\(name).png")
     }
-    // 设置那一页开着「正在播放」的样子（关着时整块变淡，缩略图看不清）
+    // 设置那一页开着「正在播放」的样子（关着时整块变淡，缩略图看不清）；深色那张另摆成「没听到声音」的橙字
     let suite = TestDefaults.name("kitty-test-lyrics-page")
     defer { TestDefaults.remove(suite) }
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -7901,7 +7901,8 @@ struct SnapshotProbeTests {
     defaults.set(Lyrics.Place.card.rawValue, forKey: Prefs.islandLyrics)
     for dark in [false, true] {
       try snapshot(
-        IslandMediaPage().settingsDefaults(defaults), size: NSSize(width: 520, height: 420),
+        IslandMediaPage(hearsNothing: dark).settingsDefaults(defaults),
+        size: NSSize(width: 520, height: 520),
         dark: dark, to: "\(out)/lyrics-settings\(dark ? "-dark" : "").png")
     }
   }

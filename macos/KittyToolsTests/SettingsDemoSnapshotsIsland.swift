@@ -35,6 +35,7 @@ extension SnapshotProbeTests {
       Prefs.islandDisplay: Island.Display.main.rawValue, Prefs.islandIdleNotch: true,
       Prefs.islandShowsHistory: true, Prefs.islandMenuBarIcons: false,
       Prefs.islandActionsOff: "recognizeText", Prefs.islandTrackPeek: false,
+      Prefs.islandLiveBars: false,
       Prefs.islandMediaColor: Island.MediaColor.accent.rawValue, Prefs.islandMusicFavorite: false,
       Prefs.islandNowPlayingHidesWhenActive: true, Prefs.islandNowPlaying: true,
       Prefs.islandNextEvent: true, Prefs.islandNextEventLead: 5,
@@ -53,12 +54,12 @@ extension SnapshotProbeTests {
     // 三排缩略图（每一项各选中一次）
     let thumbnails = AnyView(
       Form {
-        ForEach([Island.Display.notched, .main], id: \.self) { display in
+        ForEach(Island.Display.allCases, id: \.self) { display in
           ThumbnailRow(
-            title: "显示在", caption: IslandCaption.display(display), options: [.notched, .main],
-            name: { $0 == .main ? String(localized: "主显示器") : String(localized: "有刘海的屏") },
+            title: "显示在", caption: IslandCaption.display(display),
+            options: Island.Display.allCases, name: { String(localized: $0.titleResource) },
             selection: .constant(display)
-          ) { IslandDisplayThumbnail(main: $0 == .main) }
+          ) { IslandDisplayThumbnail(display: $0) }
         }
         ForEach(Island.MediaColor.allCases, id: \.self) { color in
           ThumbnailRow(

@@ -216,6 +216,12 @@ TEST_RUNNER_KITTY_LIVE_OTHER_DESKTOP=1 xcodebuild -project macos/KittyTools.xcod
 TEST_RUNNER_KITTY_LIVE_NOW_PLAYING=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/NowPlayingTests/liveRoundTrip()'
 
+# 刘海岛跳动条听声音的实机自检（按需，约 10 秒，要测试宿主有「系统录音」授权，第一次会弹框、最多等 60 秒；**跑之前先问用户**）：
+# 小声放一段系统自带的铃声、屏幕左下角一块 18 × 14 的小窗口、屏幕角上出现系统的录音标记，看五根条动没动、放手后关没关掉；
+# grep「live-bars」。改了 Shell/AudioLevels.swift、AudioBands.swift 后、每个 macOS 大版本跑一遍
+TEST_RUNNER_KITTY_LIVE_BARS=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/AudioLevelsTests/liveListens()'
+
 # 音量 / 亮度键换成刘海岛提示的实机自检（按需，不到一秒，要测试宿主有「辅助功能」授权；不出声）：真的建事件拦截，发一个
 # **合成**的「音量+」，看它被吞掉、只走了我们自己的一格、岛上有那一行；**系统音量会临时变一格，测完恢复**。改了
 # Shell/MediaKeys.swift、OutputVolume、DisplayBrightness 后跑。自检里只发会被吞掉的键（发带 ⌥ 的，系统会真的打开系统设置）

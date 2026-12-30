@@ -2,6 +2,7 @@
 // 岛的家（2026-12-08，设置 › 刘海岛「显示在」，拍板页 https://claude.ai/artifact/EnChJxeo1yP6LLoGKeuwgR「全部按推荐」）：耳朵挂在哪块屏、
 // 点 / 停 / 下滑认哪一块。「有刘海的屏」是原来的样子；「主显示器」在它没有硬件刘海时在菜单栏正中画一个（和菜单栏一样高、180 宽，
 // 空闲时不画），那块屏全屏、菜单栏藏着、是系统灵动岛时没有家，活动照旧进菜单栏那一项。提示照旧跟着指针走。
+// 「所有显示器」（2026-12-30）：每块屏都算家（homes），岛在指针那块、别的屏上是副本（Island+Echo.swift）。
 
 import AppKit
 import OSLog
@@ -22,7 +23,10 @@ extension Island {
     spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
     ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.verifyOnScreen(again: true) }
+      MainActor.assumeIsolated {
+        self?.verifyOnScreen(again: true)
+        self?.verifyEchoes()
+      }
     }
   }
 
@@ -89,7 +93,7 @@ extension Island {
         try? await Task.sleep(for: delay)
         guard !Task.isCancelled, let self else { return }
         if index == 0 { self.rehome() }
-        await self.resyncWindowServer()
+        for island in [self] + self.echoes { await island.resyncWindowServer() }
       }
       if !Task.isCancelled { self?.screenSettle = nil }
     }
@@ -101,7 +105,7 @@ extension Island {
   /// 窗口服务器摆的位置和 frame 对不上：先挪 1 pt 再挪回来——两次都是真的改动，都会交给窗口服务器（直接设同一个 frame 不算
   /// 改动）。中间等一拍，免得两次并成一次
   func resyncWindowServer() async {
-    guard !isStaged, let window, window.isVisible,
+    guard let window, window.isVisible,
       let server = IslandFullScreen.serverFrame(window.windowNumber),
       let mainTop = NSScreen.screens.first?.frame.maxY,
       IslandFullScreen.displaced(frame: window.frame, server: server, mainTop: mainTop)
@@ -149,7 +153,7 @@ extension Island {
   static let rebuildGap = Duration.seconds(10)
 
   /// 隔 spaceCheckDelay 问两次，两次都说掉出了当前桌面才算
-  private static func stillLost(_ window: NSWindow) async -> Bool {
+  static func stillLost(_ window: NSWindow) async -> Bool {
     for _ in 0..<2 {
       try? await Task.sleep(for: spaceCheckDelay)
       guard !Task.isCancelled,
@@ -189,13 +193,18 @@ extension Island {
   func rehome() {
     guard !isStaged else { return }
     let display = hasExtras ? self.display : .notched
-    home = Self.findHome(
-      display: display, fullScreens: display == .main ? fullScreens : [])
-    // 「有刘海的屏」认每块硬件刘海（原来的样子）；「主显示器」只认家那一块（内建屏的真刘海这时不认点和停，拍板 C4）
+    homes = Self.findHomes(
+      display: display, fullScreens: display == .notched ? [] : fullScreens)
+    home = Self.pickHome(
+      homes.map(\.screen.frame), current: (isOpen ? window?.screen : home?.screen)?.frame,
+      pointer: NSEvent.mouseLocation, stays: isOpen
+    ).map { homes[$0] }
+    // 「有刘海的屏」认每块硬件刘海（原来的样子）；「主显示器」只认家那一块（内建屏的真刘海这时不认点和停，拍板 C4）；
+    // 「所有显示器」每块屏的都认
     notchRects =
-      display == .main
-      ? home.flatMap { Self.zone($0.geometry, on: $0.screen.frame) }.map { [$0] } ?? []
-      : NSScreen.screens.compactMap(Self.notchRect(of:))
+      display == .notched
+      ? NSScreen.screens.compactMap(Self.notchRect(of:))
+      : homes.compactMap { Self.zone($0.geometry, on: $0.screen.frame) }
     // 指针正停在旧家上鼓着（主显示器进了全屏、家换了块屏）：先收回去——不然监听一卸，鼓起的那块就一直挂在全屏画面上、
     // 吃掉那一片点击，排着的「停一下自动展开」到点还会把卡片开出来（评审 1）
     if isPeeking, home.map({ !isPlaced(at: $0) }) ?? true { peek(false) }
@@ -215,6 +224,7 @@ extension Island {
       // 不标的话 dismiss 以为在家，耳朵按旧几何长在旧屏上（评审 2）
       placedAtHome = false
     }
+    syncEchoes()
   }
 
   /// 窗口现在就照这个家摆着（同一块屏、同样的几何）
@@ -229,6 +239,16 @@ extension Island {
     case notched
     /// 主显示器（系统设置 › 显示器里「用作主显示器」的那块、有菜单栏的那块）；没有刘海时画一个
     case main
+    /// 每块显示器（2026-12-30）：没有刘海的画一个，岛跟着指针在哪块屏就在哪块屏展开
+    case all
+
+    var titleResource: LocalizedStringResource {
+      switch self {
+      case .notched: "有刘海的屏"
+      case .main: "主显示器"
+      case .all: "所有显示器"
+      }
+    }
 
     /// 偏好里现在的（设置页、插件介绍的说法用；岛自己由 AppDelegate 给）
     static var current: Display {
@@ -241,6 +261,11 @@ extension Island {
     let screen: NSScreen
     let geometry: Geometry
     let drawn: Bool
+
+    /// 还是同一块屏、同样的位置和几何（NSScreen 每次屏幕变化可能换一个对象，比 frame）
+    func matches(_ other: Home) -> Bool {
+      screen.frame == other.screen.frame && geometry == other.geometry && drawn == other.drawn
+    }
   }
 
   /// 挑家时一块屏要看的几样（纯数据，单测摆）
@@ -263,41 +288,40 @@ extension Island {
   /// 菜单栏至少这么高才画（拍板 C3：菜单栏自动隐藏、「显示器使用不同空间」关着时的副屏，菜单栏那一条是 0）
   static let drawnMinMenuBar: CGFloat = 20
 
-  /// 家在哪（纯函数）。有刘海的屏：第一块有硬件刘海的。主显示器（screens 的第一块）：有硬件刘海就是它；是系统灵动岛、
-  /// 菜单栏藏着、前台全屏（拍板 C1–C3）时没有家；否则在菜单栏正中画一个和菜单栏一样高的
-  static func home(display: Display, screens: [ScreenSpec], fullScreens: [CGRect]) -> Spot? {
-    switch display {
-    case .notched:
-      guard let index = screens.firstIndex(where: { $0.geometry.notchWidth != nil }) else {
-        return nil
+  /// 哪几块屏算家（纯函数）。有刘海的屏：第一块有硬件刘海的。主显示器：screens 的第一块。所有显示器：每一块。
+  /// 后两档里一块屏有硬件刘海就用它；是系统灵动岛、菜单栏藏着、前台全屏（拍板 C1–C3）时不算；否则在菜单栏正中画一个和菜单栏一样高的
+  static func homes(display: Display, screens: [ScreenSpec], fullScreens: [CGRect]) -> [Spot] {
+    if display == .notched {
+      return screens.firstIndex { $0.geometry.notchWidth != nil }.map {
+        [Spot(index: $0, geometry: screens[$0].geometry, drawn: false)]
+      } ?? []
+    }
+    return screens.prefix(display == .main ? 1 : screens.count).enumerated().compactMap {
+      index, screen in
+      if screen.geometry.notchWidth != nil {
+        return Spot(index: index, geometry: screen.geometry, drawn: false)
       }
-      return Spot(index: index, geometry: screens[index].geometry, drawn: false)
-    case .main:
-      guard let main = screens.first else { return nil }
-      if main.geometry.notchWidth != nil {
-        return Spot(index: 0, geometry: main.geometry, drawn: false)
-      }
-      guard !main.systemIsland, case .capsule(let menuBar) = main.geometry,
-        menuBar >= drawnMinMenuBar, !fullScreens.contains(main.frame)
+      guard !screen.systemIsland, case .capsule(let menuBar) = screen.geometry,
+        menuBar >= drawnMinMenuBar, !fullScreens.contains(screen.frame)
       else { return nil }
-      return Spot(index: 0, geometry: .notch(width: drawnNotchWidth, height: menuBar), drawn: true)
+      return Spot(
+        index: index, geometry: .notch(width: drawnNotchWidth, height: menuBar), drawn: true)
     }
   }
 
-  /// 这台 Mac 现在的家
-  static func findHome(display: Display, fullScreens: [CGRect] = []) -> Home? {
+  /// 这台 Mac 现在的家（「所有显示器」时好几块，主显示器在最前）
+  static func findHomes(display: Display, fullScreens: [CGRect] = []) -> [Home] {
     let screens = NSScreen.screens
     let specs = screens.map {
       ScreenSpec(frame: $0.frame, geometry: geometry(of: $0), systemIsland: hasSystemIsland($0))
     }
-    guard let spot = home(display: display, screens: specs, fullScreens: fullScreens) else {
-      return nil
+    return homes(display: display, screens: specs, fullScreens: fullScreens).map {
+      Home(screen: screens[$0.index], geometry: $0.geometry, drawn: $0.drawn)
     }
-    return Home(screen: screens[spot.index], geometry: spot.geometry, drawn: spot.drawn)
   }
 
   /// 照偏好里的「显示在」，这台 Mac 上岛有没有家（能不能点刘海；设置页、插件介绍挑说法用，不管全屏）
-  static var hasHome: Bool { findHome(display: .current) != nil }
+  static var hasHome: Bool { !findHomes(display: .current).isEmpty }
 
   /// 刘海那一块在屏幕上的位置（屏幕坐标）：顶边正中、刘海那么宽那么高；胶囊是 nil
   static func zone(_ geometry: Geometry, on frame: CGRect) -> CGRect? {
@@ -318,7 +342,7 @@ extension Island {
 
   /// 某块屏上刘海那一块：家那块屏照家的（画出来的刘海也算——晾衣绳给它让位、停在那里归岛，拍板 C6），别的屏只认硬件刘海
   func notchZone(on screen: NSScreen) -> CGRect? {
-    if let home, home.screen.frame == screen.frame {
+    if let home = homes.first(where: { $0.screen.frame == screen.frame }) {
       return Self.zone(home.geometry, on: screen.frame)
     }
     return Self.notchRect(of: screen)
@@ -327,11 +351,15 @@ extension Island {
   /// 某块屏上岛占着的那一块（晾衣绳的悬停让给它，2026-12-14）：刘海，加上岛这时真画在这块屏上的样子——挂着活动时
   /// 两边的耳朵、提示、那一张。停在耳朵上是岛的悬停展开，绳子不该跟着下来
   func occupiedZone(on screen: NSScreen) -> CGRect? {
-    let notch = notchZone(on: screen)
-    guard let window, window.isVisible, !shapeFrame.isEmpty else { return notch }
-    let shape = shapeOnScreen(window)
-    guard shape.intersects(screen.frame) else { return notch }
-    return notch.map { $0.union(shape) } ?? shape
+    // 真的岛和「所有显示器」的副本里，这时画在这块屏上的那几份
+    ([self] + echoes).reduce(notchZone(on: screen)) { zone, island in
+      guard let window = island.window, window.isVisible, window.alphaValue > 0,
+        !island.shapeFrame.isEmpty
+      else { return zone }
+      let shape = island.shapeOnScreen(window)
+      guard shape.intersects(screen.frame) else { return zone }
+      return zone.map { $0.union(shape) } ?? shape
+    }
   }
 
   /// 指针在不在某块刘海上：只认刘海本身（鼓起那一圈是画出来的样子，不算——离刘海最近的菜单栏项可能就在那一圈里），
@@ -500,6 +528,7 @@ extension Island {
     // 拖着时不算进出。兜底：松手那一下没送到窗口（拖着时锁屏、切桌面）就照按键的实际状态放开，不然卡片永远不收
     if isDragging, NSEvent.pressedMouseButtons & 1 == 0 { isDragging = false }
     guard !isDragging else { return }
+    followHome()
     // 全屏时藏着：不接鼠标（不然看不见的岛会吞掉全屏时滑下来的菜单栏上的点击）
     if hidesNow { return }
     let mouse = NSEvent.mouseLocation

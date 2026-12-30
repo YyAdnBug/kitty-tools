@@ -147,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// 整点报时（设置 › 刘海岛「日程」，默认关；Shell/Chime.swift）
   let hourlyChime = HourlyChime()
   /// 刘海岛的正在播放（刘海岛扩展第 2 期）：开着才连包里的正在播放服务
-  lazy var nowPlaying = NowPlaying(island: island)
+  lazy var nowPlaying = NowPlaying(island: island, levels: .shared)
   /// 刘海岛上的「下一个日程」（设置 › 刘海岛，默认关）
   lazy var nextEvent: NextEvent = {
     let next = NextEvent(island: island)

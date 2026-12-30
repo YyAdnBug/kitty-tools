@@ -123,7 +123,10 @@ private struct ActionRow: View {
 
 /// 设置 › 刘海岛 › 正在播放（刘海岛扩展第 2 期，默认关）
 struct IslandMediaPage: View {
+  /// 截图自检：当作听没听到声音；nil = 现查
+  var hearsNothing: Bool?
   @AppStorage(Prefs.islandNowPlaying) private var nowPlaying = false
+  @AppStorage(Prefs.islandLiveBars) private var liveBars = true
   @AppStorage(Prefs.islandTrackPeek) private var trackPeek = true
   @AppStorage(Prefs.islandMediaColor) private var mediaColor = Island.MediaColor.artwork.rawValue
   @AppStorage(Prefs.islandMusicFavorite) private var musicFavorite = true
@@ -154,6 +157,25 @@ struct IslandMediaPage: View {
         .onChange(of: nowPlaying) { WhatsNew.touch(section: "正在播放", of: .island) }
         .settingsAnchor(.islandNowPlaying)
         Group {
+          SettingRow(
+            title: "跳动条跟着声音跳", subtitle: "跳的时候，屏幕角上一直有系统的录音标记",
+            info:
+              "只听正在放歌的那个 App，算出高低就扔，不保存、不发送。第一次放歌时系统会问能不能录系统声音，不允许的话条就不动。用蓝牙耳机听 Spotify 时也不动，免得捏耳机暂停变成叫 Siri。"
+          ) {
+            Toggle("跳动条跟着声音跳", isOn: $liveBars)
+              .toggleStyle(.accentSwitch)
+          }
+          .settingsAnchor(.islandLiveBars)
+          // 没授权时系统不报错、也查不了，只能看听没听到过声音（AudioLevels.hearsNothing）
+          if nowPlaying, liveBars, hearsNothing ?? AudioLevels.shared.hearsNothing {
+            LabeledContent {
+              Button(Permissions.Kind.systemAudio.settingsTitle) {
+                Permissions.Kind.systemAudio.openSettings()
+              }
+            } label: {
+              Text("没听到声音。没允许「系统录音」的话，允许后换首歌再看").foregroundStyle(.orange)
+            }
+          }
           RetiredRows([.islandTrackPeek]) {
             Toggle(isOn: $trackPeek) {
               Text("换歌时显示歌名")

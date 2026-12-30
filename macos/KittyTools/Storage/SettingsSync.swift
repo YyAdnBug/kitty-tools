@@ -36,6 +36,8 @@ import Foundation
     Prefs.notesDeckDisplay,
     // 刘海岛显示在哪块屏跟着这台 Mac 接的显示器（2026-12-08 拍板 A3）
     Prefs.islandDisplay, Prefs.islandIdleNotch,
+    // 跳动条跟着声音跳：跟着这台的系统录音授权（2026-12-30）
+    Prefs.islandLiveBars,
     // 平滑滚动：反不反向跟着这台 Mac 接的鼠标（另一台可能只有触控板；添没添加见 Feature.syncsAddition）
     Prefs.smoothScrollReverseVertical, Prefs.smoothScrollReverseHorizontal,
     Prefs.statusItemVisible,

@@ -538,37 +538,85 @@ struct IslandExcerptTests {
     let drawn = Island.Spot(index: 0, geometry: .notch(width: 180, height: 24), drawn: true)
     // 外接屏是主显示器、开着盖子
     #expect(
-      Island.home(display: .notched, screens: [external, builtIn], fullScreens: [])
+      Island.homes(display: .notched, screens: [external, builtIn], fullScreens: []).first
         == Island.Spot(index: 1, geometry: notch, drawn: false))
-    #expect(Island.home(display: .main, screens: [external, builtIn], fullScreens: []) == drawn)
+    #expect(
+      Island.homes(display: .main, screens: [external, builtIn], fullScreens: []).first == drawn)
     // 带着 MacBook 出门：内建屏就是主显示器，两档一样
     #expect(
-      Island.home(display: .main, screens: [builtIn, external], fullScreens: [])
+      Island.homes(display: .main, screens: [builtIn, external], fullScreens: []).first
         == Island.Spot(index: 0, geometry: notch, drawn: false))
     // 合盖只用外接屏 / Mac mini
-    #expect(Island.home(display: .notched, screens: [external], fullScreens: []) == nil)
-    #expect(Island.home(display: .main, screens: [external], fullScreens: []) == drawn)
+    #expect(Island.homes(display: .notched, screens: [external], fullScreens: []).first == nil)
+    #expect(Island.homes(display: .main, screens: [external], fullScreens: []).first == drawn)
     // 主显示器全屏（C2）、菜单栏自动隐藏（C3）、是系统灵动岛（C1）：没有家，活动回菜单栏那一项
     #expect(
-      Island.home(display: .main, screens: [external, builtIn], fullScreens: [external.frame])
+      Island.homes(display: .main, screens: [external, builtIn], fullScreens: [external.frame])
+        .first
         == nil)
     var hidden = external
     hidden.geometry = .capsule(menuBar: 0)
-    #expect(Island.home(display: .main, screens: [hidden], fullScreens: []) == nil)
+    #expect(Island.homes(display: .main, screens: [hidden], fullScreens: []).first == nil)
     let systemIsland = Island.ScreenSpec(
       frame: builtIn.frame, geometry: .capsule(menuBar: 37.5), systemIsland: true)
-    #expect(Island.home(display: .main, screens: [systemIsland, external], fullScreens: []) == nil)
-    #expect(Island.home(display: .notched, screens: [systemIsland], fullScreens: []) == nil)
+    #expect(
+      Island.homes(display: .main, screens: [systemIsland, external], fullScreens: []).first == nil)
+    #expect(Island.homes(display: .notched, screens: [systemIsland], fullScreens: []).first == nil)
     // 全屏只在画出来的刘海上算：真刘海屏全屏时刘海那一条是黑边，耳朵照旧挂着
     #expect(
-      Island.home(display: .main, screens: [builtIn], fullScreens: [builtIn.frame])
+      Island.homes(display: .main, screens: [builtIn], fullScreens: [builtIn.frame]).first
         == Island.Spot(index: 0, geometry: notch, drawn: false))
-    #expect(Island.home(display: .main, screens: [], fullScreens: []) == nil)
+    #expect(Island.homes(display: .main, screens: [], fullScreens: []).first == nil)
     // 点、停认的那一块：顶边正中、刘海那么宽那么高
     #expect(
       Island.zone(drawn.geometry, on: external.frame)
         == CGRect(x: 1190, y: 1416, width: 180, height: 24))
     #expect(Island.zone(.capsule(menuBar: 24), on: external.frame) == nil)
+  }
+
+  /// 「所有显示器」（2026-12-30）：每块屏都算，全屏的、菜单栏藏着的、系统灵动岛的那块不算；岛归指针在的那块，正开着时不动
+  @Test func everyDisplayGetsAHome() {
+    let notch = Island.Geometry.notch(width: 212, height: 37.5)
+    let external = Island.ScreenSpec(
+      frame: CGRect(x: 0, y: 0, width: 2560, height: 1440), geometry: .capsule(menuBar: 24))
+    let builtIn = Island.ScreenSpec(
+      frame: CGRect(x: 2560, y: 0, width: 1710, height: 1112), geometry: notch)
+    let above = Island.ScreenSpec(
+      frame: CGRect(x: 0, y: 1440, width: 1920, height: 1080), geometry: .capsule(menuBar: 30))
+    let screens = [external, builtIn, above]
+    func homes(_ screens: [Island.ScreenSpec], fullScreens: [CGRect] = []) -> [Int] {
+      Island.homes(display: .all, screens: screens, fullScreens: fullScreens).map(\.index)
+    }
+    #expect(
+      Island.homes(display: .all, screens: screens, fullScreens: []) == [
+        .init(index: 0, geometry: .notch(width: 180, height: 24), drawn: true),
+        .init(index: 1, geometry: notch, drawn: false),
+        .init(index: 2, geometry: .notch(width: 180, height: 30), drawn: true),
+      ])
+    #expect(homes(screens, fullScreens: [external.frame, builtIn.frame]) == [1, 2])
+    var hidden = above
+    hidden.geometry = .capsule(menuBar: 0)
+    let systemIsland = Island.ScreenSpec(
+      frame: builtIn.frame, geometry: .capsule(menuBar: 37.5), systemIsland: true)
+    #expect(homes([external, systemIsland, hidden]) == [0])
+    #expect(homes([]).isEmpty)
+    // 上下摆着的两块屏：岛的窗口不越过自己那块屏的上下边（越过去就在另一块屏上露一条黑边）
+    for spot in Island.homes(display: .all, screens: screens, fullScreens: []) {
+      let frame = screens[spot.index].frame
+      let window = Island.frame(spot.geometry, on: frame, visible: frame)
+      #expect(window.maxY == frame.maxY && window.minY >= frame.minY)
+    }
+
+    let frames = screens.map(\.frame)
+    let onBuiltIn = CGPoint(x: 3000, y: 500)
+    #expect(Island.pickHome(frames, current: frames[0], pointer: onBuiltIn, stays: false) == 1)
+    #expect(Island.pickHome(frames, current: frames[0], pointer: onBuiltIn, stays: true) == 0)
+    // 开着的那块屏拔掉了、指针在的那块没有它的位置：退到原来的、再退到主显示器
+    #expect(Island.pickHome(frames, current: .zero, pointer: onBuiltIn, stays: true) == 1)
+    let away = CGPoint(x: -500, y: 0)
+    #expect(Island.pickHome(frames, current: frames[2], pointer: away, stays: false) == 2)
+    #expect(Island.pickHome(frames, current: nil, pointer: away, stays: false) == 0)
+    #expect(Island.pickHome([], current: nil, pointer: away, stays: false) == nil)
   }
 
   /// issue #84 报告人的两块屏：外接屏是主显示器、在上面，内建刘海屏在正下方。家是内建屏，窗口贴着它的顶边正中——
@@ -580,7 +628,7 @@ struct IslandExcerptTests {
     let builtIn = Island.ScreenSpec(
       frame: CGRect(x: 228, y: -982, width: 1512, height: 982), geometry: notch)
     #expect(
-      Island.home(display: .notched, screens: [external, builtIn], fullScreens: [])
+      Island.homes(display: .notched, screens: [external, builtIn], fullScreens: []).first
         == Island.Spot(index: 1, geometry: notch, drawn: false))
     #expect(
       Island.frame(
