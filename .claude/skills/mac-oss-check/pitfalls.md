@@ -178,6 +178,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - #326 #327 蓝牙 16 kHz → `LiveAudio.resample` 逐块读格式
 - #295 #296 GIF 崩溃 → `VideoExport` 逐帧色表、最长 60 s；#340 GIF 速度 → 按时间取帧
 - 录着时闲置睡眠 → `beginActivity`
+- 录屏时画（2026-12-30）：自己的装饰录不进画面、控制条被画布盖住点不到、macOS 27 菜单栏控件不响应（QuickRecorder #294）→ 画布窗口进过滤器例外，HUD 抬高一层，不靠菜单栏
 
 **Snapzy**
 

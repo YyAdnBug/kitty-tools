@@ -15690,6 +15690,16 @@
         }
       }
     },
+    "不画了（Esc）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Drawing (Esc)"
+          }
+        }
+      }
+    },
     "不看" : {
       "localizations" : {
         "en" : {
@@ -27572,6 +27582,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In Use"
+          }
+        }
+      }
+    },
+    "在画面上拖动来画，按 Esc 退出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag on the screen to draw. Press Esc to stop."
+          }
+        }
+      }
+    },
+    "在画面上画，几秒后自己淡掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draw on screen; strokes fade after a few seconds"
           }
         }
       }
