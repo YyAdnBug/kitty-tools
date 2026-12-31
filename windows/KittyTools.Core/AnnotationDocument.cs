@@ -9,6 +9,9 @@ public sealed class AnnotationDocument
     private readonly List<Annotation[]> _redo = new();
     private Annotation[] _items = Array.Empty<Annotation>();
 
+    /// <summary>滚轮上一档改完的样子和时刻（毫秒）：接着滚的并进同一步撤销。</summary>
+    private (Annotation[] Items, long At)? _wheel;
+
     public IReadOnlyList<Annotation> Items => _items;
 
     public Guid? SelectedId { get; set; }
@@ -102,12 +105,42 @@ public sealed class AnnotationDocument
         return restyled.Style;
     }
 
+    /// <summary>
+    /// 滚轮换了一档之后调（PLAN-v63，mac wheelRestyle）：连着滚的几档算一步撤销——隔了 1 秒、中间动过别的才另起一步；滚了一圈又滚回原样的
+    /// 那一步去掉。depth 是换之前的 UndoDepth（没多记一步：到头了，不管），now 是毫秒。
+    /// </summary>
+    public void MergeWheelStep(int depth, long now)
+    {
+        if (_undo.Count <= depth)
+        {
+            return;
+        }
+
+        if (_wheel is { } last && now - last.At < 1000 && last.Items.SequenceEqual(_undo[^1]) && _undo.Count > 1)
+        {
+            _undo.RemoveAt(_undo.Count - 1);
+        }
+
+        if (_undo[^1].SequenceEqual(_items))
+        {
+            _undo.RemoveAt(_undo.Count - 1);
+            _wheel = null;
+        }
+        else
+        {
+            _wheel = (_items, now);
+        }
+    }
+
+    public int UndoDepth => _undo.Count;
+
     /// <summary>整份换掉（截图历史里接着改），撤销栈清空。</summary>
     public void Load(IEnumerable<Annotation> annotations)
     {
         _items = annotations.ToArray();
         _undo.Clear();
         _redo.Clear();
+        _wheel = null;
         SelectedId = null;
     }
 

@@ -287,6 +287,53 @@ public static class SelectionChrome
     }
 
     /// <summary>
+    /// 点过的那条边 / 那个角跟着方向键走（PLAN-v63，mac nudged，issue #126）：dx 往右、dy 往下；边只认和它垂直的方向，角两条边都动。
+    /// 限制同 Pushed（推过头停在屏幕边、短边留 minimumSide）。
+    /// </summary>
+    public static RectD Nudged(RectD rect, SelectionHandle handle, double dx, double dy, RectD bounds, double minimumSide)
+    {
+        if (handle.MovesMinX())
+        {
+            rect = Pushed(rect, SelectionHandle.Left, -dx, bounds, minimumSide);
+        }
+
+        if (handle.MovesMaxX())
+        {
+            rect = Pushed(rect, SelectionHandle.Right, dx, bounds, minimumSide);
+        }
+
+        if (handle.MovesMinY())
+        {
+            rect = Pushed(rect, SelectionHandle.Top, -dy, bounds, minimumSide);
+        }
+
+        return handle.MovesMaxY() ? Pushed(rect, SelectionHandle.Bottom, dy, bounds, minimumSide) : rect;
+    }
+
+    /// <summary>
+    /// 放大镜放光标的哪一侧（PLAN-v63，mac magnifierSide；gap 是离光标的 20 DIP）：平时右下，靠屏幕边翻到另一侧；正在拖的选区（avoiding）会被
+    /// 压住时换到第一个放得下、压不到它的角（右下 → 左下 → 右上 → 左上）。四个角都不行（选区快占满屏）照旧只看屏幕边。
+    /// </summary>
+    public static (bool Left, bool Above) MagnifierSide(PointD mouse, double width, double height, RectD bounds, RectD? avoiding, double gap = 20)
+    {
+        if (avoiding is { } selection)
+        {
+            foreach (var (left, above) in new[] { (false, false), (true, false), (false, true), (true, true) })
+            {
+                var frame = new RectD(
+                    left ? mouse.X - gap - width : mouse.X + gap, above ? mouse.Y - gap - height : mouse.Y + gap, width, height);
+                if (frame.X >= bounds.X && frame.Y >= bounds.Y && frame.Right <= bounds.Right && frame.Bottom <= bounds.Bottom &&
+                    !Overlaps(frame, selection))
+                {
+                    return (left, above);
+                }
+            }
+        }
+
+        return (mouse.X + gap + width > bounds.Right, mouse.Y + gap + height > bounds.Bottom);
+    }
+
+    /// <summary>
     /// 尺寸胶囊输入的像素宽高 → 选区：左上角先对齐到整像素（左、上往下取整，和出图的 PixelRect 往外取整一样，不然一输入左上角就
     /// 挪一像素）、不动，往右下长、夹进 bounds（至少 1 像素）。
     /// </summary>
