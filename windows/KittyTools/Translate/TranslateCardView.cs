@@ -303,7 +303,10 @@ internal sealed partial class TranslateCardView
             bars.Children.Add(SkeletonBar(share));
         }
 
-        _skeleton.Children.Add(bars);
+        // 等第一个字时读屏念得到（mac Skeleton 的 accessibilityLabel）；名字挂在 Border 上，StackPanel 不一定有读屏对象
+        var waiting = new Border { Child = bars };
+        AutomationProperties.SetName(waiting, T("翻译中"));
+        _skeleton.Children.Add(waiting);
         _idleHint = new TextBlock
         {
             Text = T("折叠着时没有翻译，点右上角的重新翻译"),
