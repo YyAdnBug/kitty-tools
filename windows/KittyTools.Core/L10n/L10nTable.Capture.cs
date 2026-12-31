@@ -63,7 +63,6 @@ public static partial class L10nTable
         ("没装{0}识字组件", "The {0} text recognition component isn’t installed"),
         ("ocr.chinese", "Chinese (Simplified)"),
         ("已复制识别的文字", "Copied the recognized text"),
-        ("识字失败", "Text recognition failed"),
         ("删除这张截图？", "Delete This Screenshot?"),
         ("录制的文件不动，只是不在历史里了。", "The recording file stays; it just won’t be in history."),
         ("原图和标注都会删掉，已经存成文件的不动。", "The original and its annotations will be deleted. Files you’ve already saved aren’t affected."),

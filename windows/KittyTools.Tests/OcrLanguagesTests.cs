@@ -55,4 +55,56 @@ public sealed class OcrLanguagesTests
         Assert.AreEqual(Lang.Ja, OcrLanguages.Missing(Lang.Ja, Lang.ZhHans));
         Assert.AreEqual(Lang.En, OcrLanguages.Missing(Lang.En, Lang.Fr));
     }
+
+    /// <summary>每种语言基本拉丁字母以外的小写字母（非拉丁的取几个常见的）。</summary>
+    private static readonly Dictionary<Lang, string> Letters = new()
+    {
+        [Lang.ZhHans] = "的一是在不了有和人这中大为上个国我以要他时来用们",
+        [Lang.ZhHant] = "這個國們時來會對說學過還後長開問題點電話檔",
+        [Lang.En] = "",
+        [Lang.Ja] = "あいうえおかがきぎんアイウエオカガキギンー々",
+        [Lang.Ko] = "가나다한글",
+        [Lang.Fr] = "àâæçéèêëîïôœùûüÿ",
+        [Lang.De] = "äöüß",
+        // 倒感叹号「¡」字表里没有（倒问号有），会认成 i 或漏掉；是标点，不为它整个退回系统识字
+        [Lang.Es] = "áéíñóúü¿",
+        [Lang.Ru] = "абвгдежзийклмнопрстуфхцчшщъыьэюяё",
+        [Lang.Pt] = "ãáâàçéêíõóôú",
+        [Lang.It] = "àèéìòù",
+        [Lang.Vi] = "ăâđêôơưếềệộớự",
+        [Lang.Th] = "กขคงจ",
+        [Lang.Id] = "",
+        [Lang.Ms] = "",
+        [Lang.Ar] = "ابتثج",
+        [Lang.Tr] = "çğıöşü",
+        [Lang.Hi] = "अआइकख",
+        [Lang.Nl] = "éëïóöü",
+        [Lang.Pl] = "ąćęłńóśźż",
+        [Lang.Uk] = "абвгґдеєжзиіїйкл",
+        [Lang.Sv] = "åäö",
+        [Lang.Da] = "æøå",
+        [Lang.Fi] = "äöå",
+        [Lang.Nb] = "æøå",
+        [Lang.Cs] = "áčďéěíňóřšťúůýž",
+        [Lang.El] = "αβγδεζηθάέήίόύώ",
+        [Lang.He] = "אבגדה",
+        [Lang.Hu] = "áéíóöőúüű",
+        [Lang.Ro] = "ăâîșț",
+    };
+
+    [TestMethod]
+    public void BundledReads_MatchesTheLettersInTheDictionary()
+    {
+        var symbols = OcrCtc.Symbols(File.ReadAllText(Path.Combine(L10nTests.WindowsRoot(), "KittyTools", "Resources", "Ocr", "ppocrv6_small_dict.txt")));
+        // 和模型的输出 18710 类对得上；全角空格在里面，两个 char 的 emoji 有 904 个
+        Assert.AreEqual(18708, symbols.Length);
+        Assert.AreEqual(904, symbols.Count(symbol => symbol.Length == 2));
+        Assert.IsTrue(symbols.Contains("\u3000") && symbols.All(symbol => symbol.Length is 1 or 2));
+        var known = symbols.ToHashSet();
+        foreach (var lang in Enum.GetValues<Lang>())
+        {
+            var missing = string.Concat((Letters[lang] + "abcxyzABCXYZ0189").Where(letter => !known.Contains(letter.ToString())));
+            Assert.AreEqual(missing.Length == 0, OcrLanguages.BundledReads(lang), $"{lang} 缺：{missing}");
+        }
+    }
 }

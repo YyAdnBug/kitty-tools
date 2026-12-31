@@ -1,0 +1,2 @@
+# 字表一行一个字，行尾固定 LF（仓库里 core.autocrlf=true 的机器检出时也别换）
+*.txt text eol=lf

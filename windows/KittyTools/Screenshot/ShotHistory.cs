@@ -7,8 +7,8 @@
 // 「保留截图历史」关掉或截图功能关掉时不记、已记的留着。
 // 图不进每日备份、历史不进同步。写图在线程池，库只在 UI 线程上碰（和别的几个 store 共用主库连接）。
 // 图里的字（PLAN-v42 R216，mac 75fdf28e N2）：截图、长截图记下来以后，闲下来 5 秒（没在框选、长截图、录制，没开省电模式）一条一条在
-// 后台识（OcrService.RecognizeAsync，和「识字」同一条路：小字放大重认、词拼回一行；长截图按段解码，复查 C9），旧的也补；录屏、录音、GIF 不识。
-// 没装识字组件时这一轮停下、不记成识不成（复查 B11，同 OcrQueue），新截一张、重启、打开截图功能时再试。存在 shots 表的 ocr_text（null = 还没识，
+// 后台识（OcrService.RecognizeAsync，和「识字」同一条路；长截图按段解码，复查 C9），旧的也补，识过的不重识（PLAN-v59 Q4）；录屏、录音、GIF 不识。
+// 没有能用的识字引擎时这一轮停下、不记成识不成（复查 B11，同 OcrQueue），新截一张、重启、打开截图功能时再试。存在 shots 表的 ocr_text（null = 还没识，
 // "" = 识过、图里没字），历史窗口按它搜、命中时卡片底下露一行摘录。原图换过（马赛克打进原图、裁过）就清掉重识：打码底下的字不能留在库里。
 // 用户删掉的放得回来（PLAN-v65，mac 9a833139）：记录当场出库、图先留着，UndoRemove 放回来；5 分钟里没再删、清空历史、退出时才真删图。
 // 启动时清一次没有记录的图（RemoveOrphans，mac cabaef73）：删到一半退出、写好图还没入库就闪退留下的，界面里看不到、也不算进上限。
@@ -1108,7 +1108,7 @@ internal sealed class ShotHistory
     private const int TextBandRows = 2000;
 
     /// <summary>
-    /// 识一个图片文件（线程池上；截图历史和剪贴板的图片共用）：识不了（文件没了、解不开）返回 null，没字返回 ""；没装识字组件时 OcrService
+    /// 识一个图片文件（线程池上；截图历史和剪贴板的图片共用）：识不了（文件没了、解不开）返回 null，没字返回 ""；一个引擎都没有时 OcrService
     /// 抛 InvalidOperationException（两边都自己认出来停下）。和「识字」同一条路（OcrService.RecognizeAsync：小字放大重认、词拼回一行、中日韩之间的空格去掉，复查 A7）。
     /// 先整个读进内存（带 FILE_SHARE_DELETE，读完就放手：打码回写原图的 File.Move 不撞，复查 B3）。宽过识字上限的按比例缩到上限；
     /// 长截图按段解码（复查 C9，BitmapTransform.Bounds 一次只解 TextBandRows 行），段尾往上 400 行里找一行空白切（找不到
@@ -1170,7 +1170,7 @@ internal sealed class ShotHistory
             {
                 for (var row = cut - 1; row > Math.Max(0, cut - 400); row--)
                 {
-                    if (IsBlankRow(pixels, stride, row))
+                    if (OcrScale.IsBlankRow(pixels, stride, row))
                     {
                         cut = row + 1;
                         break;
@@ -1190,22 +1190,6 @@ internal sealed class ShotHistory
         }
 
         return string.Join('\n', parts);
-    }
-
-    /// <summary>这一行是不是一种颜色。</summary>
-    private static bool IsBlankRow(byte[] bgra, int stride, int row)
-    {
-        var start = row * stride;
-        for (var offset = 4; offset < stride; offset += 4)
-        {
-            if (bgra[start + offset] != bgra[start] || bgra[start + offset + 1] != bgra[start + 1] ||
-                bgra[start + offset + 2] != bgra[start + 2])
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private static PixelBounds? ParseFrame(string? text)

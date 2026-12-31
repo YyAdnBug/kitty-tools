@@ -3,9 +3,23 @@
     {
       "version": "0.8.0",
       "date": "2026-12-31",
-      "summary": "截图能一键贴进别的程序、把几扇窗口截成一张、对着原图改识别出来的字，表格能还原成真表格；录屏时能在画面上画；刘海岛能显示在所有屏幕上、能看歌词，跳动条真的跟着声音走；启动器里能一级一级点着浏览文件夹；资源管理器右键能跑自己的脚本；便签里能直接裁图；滚轮连着快拨会越滚越远。整个程序的动画和交互逐处重做了一遍，还修了一大批小毛病。",
-      "summaryEn": "Paste screenshots straight into another app, capture several windows in one image, proofread recognized text against the image, and turn tables in a screenshot back into real ones. Draw on screen while recording. The notch can show on every display with lyrics and bars that follow the music. Browse folders level by level in the Launcher, run your own scripts from File Explorer’s context menu, crop images inside notes, and flick the wheel to scroll farther. Animations and interactions have been reworked throughout, along with a long list of fixes.",
+      "summary": "识字换成了随包自带的识别模型，中文、小字、照片都认得准多了，也不用再装系统的识字组件。截图能一键贴进别的程序、把几扇窗口截成一张、对着原图改识别出来的字，表格能还原成真表格；录屏时能在画面上画；刘海岛能显示在所有屏幕上、能看歌词，跳动条真的跟着声音走；启动器里能一级一级点着浏览文件夹；资源管理器右键能跑自己的脚本；便签里能直接裁图；滚轮连着快拨会越滚越远。整个程序的动画和交互逐处重做了一遍，还修了一大批小毛病。",
+      "summaryEn": "Text recognition now uses a built-in model that’s far more accurate on Chinese, small text, and photos, with no Windows OCR component to install. Paste screenshots straight into another app, capture several windows in one image, proofread recognized text against the image, and turn tables in a screenshot back into real ones. Draw on screen while recording. The notch can show on every display with lyrics and bars that follow the music. Browse folders level by level in the Launcher, run your own scripts from File Explorer’s context menu, crop images inside notes, and flick the wheel to scroll farther. Animations and interactions have been reworked throughout, along with a long list of fixes.",
       "items": [
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "识字换成随包的识别模型：中文、中英混排、小字、表格和手机拍的图都认得准多了，也不用再装系统的中文识字组件；截图翻译、钉图选字、一键打码跟着一起变准",
+          "textEn": "Text recognition now uses a bundled model: far more accurate on Chinese, mixed Chinese and English, small text, tables, and photos, with no need for the Windows OCR language pack. Screenshot translation, selecting text on pinned images, and auto-redact benefit too"
+        },
+        {
+          "type": "feat",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "在剪贴板和截图历史里搜图里的字更准了（从这一版起新存的图）",
+          "textEn": "Searching for text inside images in clipboard and screenshot history is more accurate, for images saved from this version on"
+        },
         {
           "type": "feat",
           "scope": "截图",
@@ -353,8 +367,8 @@
           "type": "fix",
           "scope": "截图",
           "scopeEn": "Screenshot",
-          "text": "电脑上同时装了英文和中文识字组件时，识字不再把中文认成乱码；没装中文的会提示去装",
-          "textEn": "Text recognition no longer garbles Chinese on PCs that also have the English recognition component, and tells you when the Chinese one is missing"
+          "text": "电脑上同时装了英文和中文识字组件时，截图识字不再把中文认成乱码",
+          "textEn": "Text recognition no longer garbles Chinese on PCs that also have the English recognition component"
         },
         {
           "type": "fix",

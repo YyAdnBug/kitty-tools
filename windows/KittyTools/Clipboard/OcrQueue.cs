@@ -1,5 +1,5 @@
 // 图片的后台识字（第三版 §5，E4）：一张一张排队，结果写进 clips.ocr_text。
-// 和截图历史、「识字」同一条路（ShotHistory.RecognizeFileAsync → OcrService，PLAN-v64；mac recognizeText(in:)）：长图分段、小字放大、中文之间没有空格、一行一行留着换行。
+// 和截图历史、「识字」同一条路（ShotHistory.RecognizeFileAsync → OcrService，PLAN-v59、PLAN-v64；mac recognizeText(in:)）：长图分段、小字放大、中文之间没有空格、一行一行留着换行。
 // 只认图片文件；某一张失败就落成空串（= 识过、没字），下次启动也不再重试（REVIEW R46）。
 // 剪贴板列表只许 UI 线程碰：排队取下一张、写结果都回 UI 线程，后台线程只解码和识字。
 using KittyTools.Core;
@@ -10,6 +10,9 @@ namespace KittyTools;
 
 internal static class OcrQueue
 {
+    /// <summary>识完一张歇多久再识下一张：一次复制很多图时别把几个核一直占着。</summary>
+    private const int RestMilliseconds = 1000;
+
     private static DispatcherQueue? _dispatcher;
     private static bool _running;
 
@@ -53,7 +56,7 @@ internal static class OcrQueue
                 var text = await RecognizeAsync(next.Path);
                 if (text is null && !OcrService.HasEngine)
                 {
-                    // 识的这一会儿识字组件没了（卸掉、换了语言）：同上，这一张不记成识过
+                    // 识到一半才发现一个引擎都没有（随包的加载不了、系统的又没装）：同上，停下、不记成识过
                     Log.Warn("clipboard.ocr-no-engine");
                     break;
                 }
@@ -61,7 +64,7 @@ internal static class OcrQueue
                 text ??= string.Empty;
                 _dispatcher.TryEnqueue(() => ClipboardService.Instance?.Store.SetOcrText(next.Id, text));
                 Log.Info($"clipboard.ocr-done bytes={next.Bytes} chars={text.Length}");
-                await Task.Delay(200);
+                await Task.Delay(RestMilliseconds);
             }
         }
         catch (Exception ex)

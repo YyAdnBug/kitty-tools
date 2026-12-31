@@ -42,6 +42,7 @@ internal sealed class ShellRuntime
         var runtime = new ShellRuntime();
         Instance = runtime;
         IdleReclaimer.Register(runtime.ReleaseSettingsIfHidden);
+        IdleReclaimer.Register(PaddleOcr.Release);
         runtime.Initialize();
         return runtime;
     }
@@ -1162,6 +1163,12 @@ internal sealed class ShellRuntime
                     AudioHud.ShowPending();
                     await Task.Delay(250);
                     AudioHud.Hide();
+                    // 识字的模型、onnxruntime.dll、VC++ 运行库都进了包、真认得出字（PLAN-v59 §3.7）：不行 exit 6，缺了哪样看日志里异常的类型
+                    if (!await OcrProbe.SampleReadsAsync())
+                    {
+                        Environment.Exit(OcrProbe.FailedExitCode);
+                    }
+
                     Log.Info("smoke.ok");
                     Environment.Exit(0);
                 }

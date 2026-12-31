@@ -4590,7 +4590,7 @@ internal sealed partial class SettingsWindow : Window
                     joinPreview.Measure(new Windows.Foundation.Size(joinPreview.ActualWidth, double.PositiveInfinity));
                     Motion.HeightFrom(joinPreview, before, joinPreview.DesiredSize.Height, MotionCurve.Settle);
                 }
-            }, T("段和段之间保留换行：中文、日文的行直接接上，其它文字之间加空格；代码和终端里的字不接，换行和缩进照原样。识字和截图翻译都看这个；只在本机用 Windows 的识字组件。框选里有二维码或条码时复制它的内容。")));
+            }, T("段和段之间保留换行：中文、日文的行直接接上，其它文字之间加空格；代码和终端里的字不接，换行和缩进照原样。识字和截图翻译都看这个。识字在本机进行，不联网；韩文、俄文等少数语言要用 Windows 的识字组件。框选里有二维码或条码时复制它的内容。")));
         _content.Children.Add(SettingsUi.Row(joinPreview));
         Anchor("screenshot.pinText", AddToggle(T("钉图上的字可以直接选"), string.Empty,
             settings.PinSelectsText, value =>
@@ -5886,6 +5886,21 @@ internal sealed partial class SettingsWindow : Window
         layoutLicense.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "rectangle-LICENSE.txt"));
         layoutCredit.Children.Add(layoutLicense);
         _content.Children.Add(layoutCredit);
+
+        // 识字的模型和跑它的库（PLAN-v59）：Apache-2.0、MIT 都要求随包带许可，同一个写法
+        var ocrCredit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        ocrCredit.Children.Add(new TextBlock
+        {
+            Text = T("识字用 PP-OCRv6 模型（Apache-2.0 许可）和 ONNX Runtime（MIT 许可）"),
+            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+            Foreground = Theme.SecondaryText(),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var ocrLicense = new HyperlinkButton { Content = T("许可全文"), Padding = new Thickness(4, 0, 4, 0) };
+        AutomationProperties.SetName(ocrLicense, T("识字用的 PP-OCRv6 和 ONNX Runtime 的许可全文"));
+        ocrLicense.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "Ocr", "LICENSE.txt"));
+        ocrCredit.Children.Add(ocrLicense);
+        _content.Children.Add(ocrCredit);
     }
 
     /// <summary>

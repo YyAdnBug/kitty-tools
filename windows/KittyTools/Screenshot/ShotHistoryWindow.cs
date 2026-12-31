@@ -1708,7 +1708,7 @@ internal sealed partial class ShotHistoryWindow : Window
         catch (Exception ex)
         {
             Log.Error("shots.ocr-failed", ex);
-            NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
+            OcrService.ShowFailed();
         }
     }
 

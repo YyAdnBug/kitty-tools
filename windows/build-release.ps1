@@ -150,6 +150,11 @@ $iscc = @(
 if (-not $iscc) {
     throw '找不到 Inno Setup 7 的 ISCC.exe。先装：winget install --id JRSoftware.InnoSetup.7 -e（JRSoftware.InnoSetup 装的是 6.x）'
 }
+
+# 识字的模型（PLAN-v59）不进仓库，按固定版本号拉、核 SHA-256；已经有的跳过。两个架构用同一份。
+# 随包的齐不齐（模型、字表、许可、onnxruntime.dll、VC++ 运行库）由 KittyTools.csproj 在发布时查，缺了发布就失败。
+& (Join-Path $root 'tools/fetch-ocr-models.ps1')
+
 foreach ($target in $targets) {
     $stage = Join-Path $outRoot $target.Label
     if (Test-Path $stage) {
@@ -221,7 +226,8 @@ foreach ($target in $targets) {
         $smokeExe = Join-Path $smokeRoot 'Kitty Tools/KittyTools.exe'
         $previousProfile = $env:KITTY_PROBE_PROFILE
         $env:KITTY_PROBE_PROFILE = 'smoke'
-        # R69：每次都是新档，--smoke 顺带查新装时欢迎引导确实弹出来（exit 3 = 没弹）。
+        # R69：每次都是新档，--smoke 顺带查新装时欢迎引导确实弹出来（exit 3 = 没弹），
+        # 和随包的识字真认得出字（exit 6 = 模型、DLL 或 VC++ 运行库不对，PLAN-v59）。
         $smokeData = Join-Path $env:LOCALAPPDATA 'KittyTools.Probe.smoke'
         if (Test-Path $smokeData) {
             Remove-Item $smokeData -Recurse -Force

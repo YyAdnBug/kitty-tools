@@ -97,7 +97,8 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
     **2026-12-25 在 Windows 上编过、单测全过、逐块核过**，包打好了，结果和没测的在 `REVIEW.md` 顶上「Windows 上的核验结果」。
 42. `PLAN-v59.md`（识字换成随包的 PP-OCRv6 + ONNX Runtime，Windows 识字留作退路；2026-12-19 用户「写接入方案」，起因是真机反馈识字不好用）：
     **你们自己写、自己编译、自己验**，三批；原型和对比试验在 `reference/ppocr/`（审查方在这台 Windows 上编过、跑过、AOT 发布过）。
-    Q1–Q4 用户 2026-12-28「全部按推荐」（从 `windows` 切 `windows-ocr`，核完再并回、单独做一版，打好包就停、**不发布**）。交接在 `REVIEW.md`「PLAN-v59」（R337–R341），手测接着 `HANDTEST.md` 末尾编。
+    Q1–Q4 用户 2026-12-28「全部按推荐」（从 `windows` 切 `windows-ocr`，核完再并回、单独做一版，打好包就停、**不发布**）。交接在 `REVIEW.md`「PLAN-v59」（R337–R341），手测 5375–5392。
+    **2026-12-31 Claude 在 Windows 上做完**；同日用户「并回 windows」，和 0.8.0 合在一起，进 0.8.0（并回之前单独打过 0.7.6 的包，没发布）。
 43. `PLAN-v60.md`（增量翻译、附加请求参数；2026-12-28 用户提的，同日「全部按推荐」，**2026-12-30 用户改定：增量翻译接上后整篇重翻**，**mac 还没有、Windows 先做**）：Claude 在 Windows 上写完、编过、自检过，在 `windows` 上，
     进 0.7.2。交接和没测的在 `REVIEW.md`「PLAN-v60」（R342、R343），手测 4191–4214；更新日志写在 0.7.2。
 44. `PLAN-v61.md`（刘海岛做成插件：刘海 / 胶囊两种外形、空闲时也显示、点开快捷动作，交互和动效照 mac；2026-12-30 用户「按方案开始做。但是所有的交互动态形式你都要和macOS对齐」）：
@@ -243,6 +244,13 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
 # 构建、单测
 dotnet build windows/KittyTools.slnx -c Debug -p:Platform=x64
 dotnet test windows/KittyTools.Tests
+
+# 拉识字的模型（PP-OCRv6 small，两个 .onnx 约 31 MB，不进仓库；新检出、新 worktree 跑一次，已经有的跳过）。
+# 没拉也能编能跑（识字走系统的），Release 发布缺模型会失败；build-release.ps1 自己会拉
+powershell -NoProfile -ExecutionPolicy Bypass -File windows/tools/fetch-ocr-models.ps1
+
+# 识字自检：拿一个目录的图认一遍，和答案、系统识字比，报告和行框图写到 out（windows/reference/ppocr/fixtures 是标准那一套；只在 Dev / 测试档认）
+KittyTools.exe --ocr-probe=windows/reference/ppocr/fixtures --ocr-probe-out=<目录>
 
 # 联网冒烟：真的请求内置智谱，默认不跑
 $env:KITTY_LIVE_TRANSLATE = "1"; dotnet test windows/KittyTools.Tests

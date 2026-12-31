@@ -1,8 +1,12 @@
-// 识字：Windows.Media.Ocr。超过 MaxImageDimension 先等比缩小；字太小时放大再认一遍、框得太小时补一圈背景（OcrScale，同 Text Grab）；中日韩文字之间的空格去掉；
-// 按行框切段、段内接行交给 Core 的 OcrText（和 mac 的 OCR.paragraphs / joiningLines 同一套规则）。
-// 引擎按「设置里的第一 / 第二语言」挑（Core OcrLanguages）：用户语言的识字引擎里只有英文时，中文是识别不出来的，
-// 要按没装组件处理，而不是随便拿一个引擎硬认（第二版 §2 P3）。剪贴板图片的后台识字（OcrQueue）也从这里挑。
-// 长图切成 1280 行一段分开认、同时最多 3 段，接起来时去掉切断的和重了的（Core 的 OcrBands，PLAN-v64，mac 2026-12-30）：图越大引擎看得越粗，小字先没了。
+// 识字的唯一入口。两个引擎：
+// 1. 随包的 PP-OCRv6（PaddleOcr，PLAN-v59）：设置里的第一、第二语言它都认得就用它，不用装任何系统组件；
+// 2. 系统的 Windows.Media.Ocr：退路——模型加载不了、这一次出错、用户的语言模型认不了（韩文、俄文……）时用。
+//    超过 MaxImageDimension 先等比缩小；字太小时放大再认一遍、框得太小时补一圈背景（OcrScale，同 Text Grab）；中日韩文字之间的空格去掉。
+//    长图切成 1280 行一段分开认、同时最多 3 段，接起来时去掉切断的和重了的（Core 的 OcrBands，PLAN-v64，mac 2026-12-30）：图越大
+//    这个引擎看得越粗，小字先没了。随包的按原大检测，只在高过 4000 时自己按空白行切，不走这一套。
+//    引擎按「设置里的第一 / 第二语言」挑（Core OcrLanguages）：用户语言的识字引擎里只有英文时，中文是识别不出来的，
+//    要按没装组件处理，而不是随便拿一个引擎硬认（第二版 §2 P3）。
+// 两个给的都是（字，行框 + 词框），按行框切段、段内接行交给 Core 的 OcrText（和 mac 的 OCR.paragraphs / joiningLines 同一套规则）。
 // 认出来的像代码、终端输出就一行一行原样（开没开「接行」都是），换行、缩进、空行照图上的位置补回来（Core 的 OcrCode）。
 // 识字的几个入口（框选识字、截图工具栏、钉图、截图历史、长图标注）先过 CopyBarcodesAsync：有二维码 / 条码就拷码的内容（REVIEW R105）。
 using KittyTools.Core;
@@ -18,14 +22,36 @@ namespace KittyTools;
 
 internal static class OcrService
 {
-    public static bool HasEngine => PickEngine() is not null;
+    /// <summary>有没有能用的引擎；随包的那个只看文件在不在、坏没坏，不为了判断去加载。</summary>
+    public static bool HasEngine => UsesPaddle || PickEngine() is not null;
+
+    /// <summary>这次识字用随包的引擎。测试档能用 KITTY_OCR_ENGINE=windows / paddle 强制一边（自检、排查用）。</summary>
+    public static bool UsesPaddle
+    {
+        get
+        {
+            var forced = Paths.IsTestProfile ? Environment.GetEnvironmentVariable("KITTY_OCR_ENGINE") : null;
+            var (first, second) = Languages();
+            return forced != "windows" && PaddleOcr.Available &&
+                   (forced == "paddle" || (OcrLanguages.BundledReads(first) && OcrLanguages.BundledReads(second)));
+        }
+    }
+
+    /// <summary>马上要识字了（识字、截图翻译一开始框选）：先在后台把随包的引擎加载好。</summary>
+    public static void Prewarm()
+    {
+        if (UsesPaddle)
+        {
+            PaddleOcr.Prewarm();
+        }
+    }
 
     /// <summary>装没装能用的识字组件，装着就记住（截图遮罩每次框选要问，建一个引擎十几毫秒；没装的每次重看，装好了马上认得）。</summary>
     public static bool Installed => _installed || (_installed = HasEngine);
     private static bool _installed;
 
-    /// <summary>挑一个读得了用户语言的引擎（规则在 Core OcrLanguages，REVIEW R478）；没装返回 null，提示用 <see cref="ShowMissing"/>。</summary>
-    public static OcrEngine? PickEngine()
+    /// <summary>挑一个读得了用户语言的系统引擎（规则在 Core OcrLanguages，REVIEW R478）；没装返回 null，提示用 <see cref="ShowMissing"/>。</summary>
+    private static OcrEngine? PickEngine()
     {
         try
         {
@@ -79,6 +105,21 @@ internal static class OcrService
             });
     }
 
+    /// <summary>
+    /// 识字抛了错：半路发现一个引擎都没有（随包的加载不了、系统的又没装）就照「没装」提示，别的说「文字识别失败」。
+    /// </summary>
+    public static void ShowFailed()
+    {
+        if (HasEngine)
+        {
+            NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
+        }
+        else
+        {
+            ShowMissing();
+        }
+    }
+
     private static (Lang First, Lang Second) Languages()
         => Langs.Pair(SettingsService.Current.TranslateFirstLanguage, SettingsService.Current.TranslateSecondLanguage);
 
@@ -96,9 +137,24 @@ internal static class OcrService
         bool joined = true,
         string separator = "\n")
     {
-        // 拿字的入口都先看 HasEngine；走到这里还没有合适的，是一键打码：号码、邮箱用哪个引擎都认得，有就用
-        var engine = PickEngine() ?? OcrEngine.TryCreateFromUserProfileLanguages()
-            ?? throw new InvalidOperationException(T("没装可用的识字组件"));
+        var lines = UsesPaddle ? await PaddleOcr.RecognizeAsync(bgra, width, height) : null;
+        if (lines is null)
+        {
+            // 拿字的入口都先看 HasEngine；走到这里还没有合适的，是一键打码：号码、邮箱用哪个引擎都认得，有就用
+            var engine = PickEngine() ?? OcrEngine.TryCreateFromUserProfileLanguages();
+            lines = engine is not null
+                ? await RecognizeWithSystemAsync(engine, bgra, width, height)
+                : await PaddleOcr.RecognizeAsync(bgra, width, height)
+                  ?? throw new InvalidOperationException(T("没装可用的识字组件"));
+        }
+
+        return (OcrCode.CodeText(lines) ?? OcrText.Text(lines, joined, separator), lines);
+    }
+
+    /// <summary>系统的识字：高过两段的长图切段分开认，一段里一个字都没有就上下切两半再认。</summary>
+    private static async Task<IReadOnlyList<CoreOcrLine>> RecognizeWithSystemAsync(OcrEngine engine, byte[] bgra, int width, int height)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var rows = OcrBands.Rows(width, height);
         IReadOnlyList<CoreOcrLine> lines;
         if (rows.Count == 1)
@@ -122,10 +178,10 @@ internal static class OcrService
                 }
             }));
             lines = OcrBands.Stitch(bands);
-            Log.Info($"ocr.bands count={rows.Count} lines={lines.Count}");
         }
 
-        return (OcrCode.CodeText(lines) ?? OcrText.Text(lines, joined, separator), lines);
+        Log.Info($"ocr.recognize engine=windows ms={clock.ElapsedMilliseconds} size={width}x{height} bands={rows.Count} lines={lines.Count}");
+        return lines;
     }
 
     /// <summary>长图的一段，或者一整张不长的图（框换成整张图的坐标）；一个字都没认出来、又不算矮的上下切两半再认，最多切 OcrBands.HalvingLimit 层。</summary>

@@ -1190,7 +1190,7 @@ internal static partial class ExplorerMenuHost
         catch (Exception ex)
         {
             Log.Warn($"explorer.translate-failed {ex.GetType().Name}");
-            NoticeHost.Show(T("识字失败"), ErrorText.For(ex), NoticeTone.Error);
+            OcrService.ShowFailed();
         }
     }
 
