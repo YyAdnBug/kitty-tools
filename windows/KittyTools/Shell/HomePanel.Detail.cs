@@ -52,8 +52,12 @@ internal sealed partial class HomePanel
     /// <summary>上一次画的高亮在哪一行（整页重画时高亮从那里滑到新选中的那一行）；没选中是 null。</summary>
     private int? _highlightedRow;
 
-    /// <summary>「再点一次…」已经弹过的那个进程：每 2 秒整页重画，不能每次都弹。</summary>
-    private int? _poppedPid;
+    /// <summary>上了膛的进程，这一次画的和上一次画的：每 2 秒整页重画，红胶囊只在换了的那一次弹出来、退回去。</summary>
+    private int? _armedShown;
+    private int? _armedBefore;
+
+    /// <summary>这一次重画之前的那几行：选中跟着动了才有，行从原来的位置滑过来（SlideRows）；没有就当场换。</summary>
+    private List<PortListener>? _rowsBefore;
 
     /// <summary>底栏左边的就地提示（「已复制」）和此刻画着的那一块。</summary>
     private string? _detailNotice;
@@ -115,7 +119,7 @@ internal sealed partial class HomePanel
         _noticeTimer?.Stop();
         _detail = null;
         _highlightedRow = null;
-        _poppedPid = null;
+        _armedShown = null;
         _detailNotice = null;
         _listeners = new List<PortListener>();
         _addresses = new List<LauncherItem>();
@@ -175,14 +179,17 @@ internal sealed partial class HomePanel
         var first = _loading;
         var resizes = first || rows.Count != _listeners.Count;
         _ending.Apply(rows, started);
-        _detailSelection = HomeDetail.Follow(_detailSelection, _listeners.Select(row => row.Pid).ToList(), rows.Select(row => row.Pid).ToList());
+        var (selected, before) = (_detailSelection, _listeners);
+        _detailSelection = HomeDetail.Follow(selected, before.Select(row => row.Pid).ToList(), rows.Select(row => row.Pid).ToList());
         _listeners = rows;
         _loading = false;
+        _rowsBefore = _detailSelection != selected && !Motion.Reduced ? before : null;
         Render();
+        _rowsBefore = null;
         // 「正在读取…」→ 行：第一次读到时淡入，之后每 2 秒刷新照旧瞬时（mac hasRows）。_content 里依次是页头、行、底栏
         if (first && _content.Children.Count > 1 && _content.Children[1] is FrameworkElement list)
         {
-            Motion.Appear(list);
+            Motion.FadeUp(list, MotionCurve.Settle);
         }
 
         if (resizes)
@@ -306,20 +313,20 @@ internal sealed partial class HomePanel
             _detailNotice = null;
             if (_detail is not null && _detailNoticeView is { } leaving)
             {
-                Motion.ShrinkOut(leaving, BarNotice.LeavingScale, () =>
+                BarNotice.Leave(leaving, () =>
                 {
                     if (_detail is not null)
                     {
                         Render();
                     }
-                }, spring: Motion.KeyCap);
+                }, MotionCurve.Snap);
             }
         });
         Render();
         // 底栏每次重画都是新的一块：只在刚出来的那一下淡入，每 2 秒的刷新不再淡
         if (appears && _detailNoticeView is { } view)
         {
-            Motion.Grow(view, BarNotice.LeavingScale, MotionCurve.Settle, anchorX: 0);
+            BarNotice.Arrive(view, MotionCurve.Snap);
         }
     }
 
@@ -373,6 +380,7 @@ internal sealed partial class HomePanel
     /// <summary>展开的那一页：顶上「‹ 端口」，中间行（多了在里面滚），底栏。</summary>
     private void RenderDetail(HomeDetailKind kind)
     {
+        (_armedBefore, _armedShown) = (_armedShown, _ending.Armed);
         _content.Children.Add(DetailHeader(kind));
         var count = DetailRowCount;
         var height = Math.Max(1, Math.Min(count, HomeDetail.MaxRows)) * HomeDetail.RowHeight(kind);
@@ -404,12 +412,17 @@ internal sealed partial class HomePanel
             }
 
             var list = new Grid();
-            if (Highlight(kind, count) is { } highlight)
+            if (Highlight(kind, count, list) is { } highlight)
             {
                 list.Children.Add(highlight);
             }
 
             list.Children.Add(rows);
+            if (_rowsBefore is { } before)
+            {
+                SlideRows(before, rows, list);
+            }
+
             var scroll = new ScrollViewer
             {
                 Content = list,
@@ -435,13 +448,14 @@ internal sealed partial class HomePanel
 
     /// <summary>
     /// 选中的高亮（mac 5b C1：整列底下一块，card 圆角——mac 10，刻度 8）：摆在选中那一行；上一次画在别的行就从那里滑过来（Snap，
-    /// 关了动画效果直接到），刚选中就淡入。没选中给 null。
+    /// 关了动画效果直接到），刚选中就淡入，选中的那个进程没了就在原处淡掉、淡完从 list 里拿走。没选中、也没有要淡掉的给 null。
     /// </summary>
-    private Border? Highlight(HomeDetailKind kind, int count)
+    private Border? Highlight(HomeDetailKind kind, int count, Grid list)
     {
         var previous = _highlightedRow;
         _highlightedRow = _detailSelection is { } index && index < count ? index : null;
-        if (_highlightedRow is not { } selected)
+        // 排在最后的那一行没了：原处已经在列表外面，不画（画了会把滚动的长度撑出来）
+        if ((_highlightedRow ?? (previous < count ? previous : null)) is not { } row)
         {
             return null;
         }
@@ -451,21 +465,63 @@ internal sealed partial class HomePanel
         {
             Height = rowHeight,
             VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, selected * rowHeight, 0, 0),
+            Margin = new Thickness(0, row * rowHeight, 0, 0),
             CornerRadius = new CornerRadius(8),
             Background = RowBackground(true),
             IsHitTestVisible = false,
         };
-        if (previous is null)
+        if (_highlightedRow is null)
         {
-            Motion.Appear(highlight);
+            Motion.FadeTo(highlight, 0f, MotionCurve.Snap, () => list.Children.Remove(highlight));
         }
-        else if (previous != selected)
+        else if (previous is null)
         {
-            Motion.SlideFrom(highlight, 0, (previous.Value - selected) * rowHeight, MotionCurve.Snap);
+            Motion.FadeUp(highlight, MotionCurve.Snap);
+        }
+        else if (previous != row)
+        {
+            Motion.SlideFrom(highlight, 0, (previous.Value - row) * rowHeight, MotionCurve.Snap);
         }
 
         return highlight;
+    }
+
+    /// <summary>
+    /// 选中的那一行挪了、没了：别的行跟着高亮一起滑过去，新来的淡进来，没了的在原处淡掉（mac 那一列的动画绑在选中上，snap）。
+    /// </summary>
+    private void SlideRows(List<PortListener> before, StackPanel rows, Grid list)
+    {
+        var height = HomeDetail.RowHeight(HomeDetailKind.Ports);
+        for (var index = 0; index < _listeners.Count; index++)
+        {
+            var row = (FrameworkElement)rows.Children[index];
+            var was = before.FindIndex(item => item.Pid == _listeners[index].Pid);
+            if (was < 0)
+            {
+                Motion.FadeUp(row, MotionCurve.Snap);
+            }
+            else if (was != index)
+            {
+                Motion.SlideFrom(row, 0, (was - index) * height, MotionCurve.Snap);
+            }
+        }
+
+        // 原处已经在列表外面的不画，同高亮
+        for (var index = 0; index < Math.Min(before.Count, _listeners.Count); index++)
+        {
+            if (_listeners.Any(item => item.Pid == before[index].Pid))
+            {
+                continue;
+            }
+
+            var gone = PortRow(before[index], index);
+            gone.IsHitTestVisible = false;
+            gone.VerticalAlignment = VerticalAlignment.Top;
+            gone.Margin = new Thickness(0, index * height, 0, 0);
+            AutomationProperties.SetAccessibilityView(gone, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            list.Children.Add(gone);
+            Motion.FadeTo(gone, 0f, MotionCurve.Snap, () => list.Children.Remove(gone));
+        }
     }
 
     private Grid DetailHeader(HomeDetailKind kind)
@@ -644,20 +700,37 @@ internal sealed partial class HomePanel
         var armed = _ending.Armed == pid;
         var force = _ending.Stubborn.Contains(pid);
         var title = HomeDetail.EndTitle(listener.Owner.HasWindow, force, armed);
+        var danger = Theme.Brush("Kitty.Danger", Theme.Argb(255, 196, 43, 28));
+        var face = new Grid();
+        if (armed || _armedBefore == pid)
+        {
+            // 红胶囊单独一块，垫在字下面：上膛弹出来，退膛（3 秒没点、点了第二下）缩回去淡掉，字不跟着缩
+            // （mac EndButton 的 .scale(0.8) + .opacity，pop）
+            var capsule = new Border { CornerRadius = new CornerRadius(11), Background = danger };
+            face.Children.Add(capsule);
+            if (!armed)
+            {
+                capsule.Loaded += (_, _) => Motion.ShrinkOut(
+                    capsule, 0.8f, () => face.Children.Remove(capsule), anchorX: 0.5, spring: MotionCurves.Of(MotionCurve.Pop));
+            }
+            else if (_armedBefore != pid)
+            {
+                Motion.Grow(capsule, 0.8f);
+            }
+        }
+
+        face.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            FontWeight = armed ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+            Foreground = armed ? Theme.Brush("Kitty.OnDanger", Theme.Argb(255, 255, 255, 255)) : force ? danger : Theme.SecondaryText(),
+            Margin = new Thickness(armed ? 8 : 4, 3, armed ? 8 : 4, 3),
+        });
         var button = new Button
         {
-            Content = new TextBlock
-            {
-                Text = title,
-                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
-                FontWeight = armed ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
-                Foreground = armed
-                    ? Theme.Brush("Kitty.OnDanger", Theme.Argb(255, 255, 255, 255))
-                    : force
-                        ? Theme.Brush("Kitty.Danger", Theme.Argb(255, 196, 43, 28))
-                        : Theme.SecondaryText(),
-            },
-            Padding = new Thickness(armed ? 8 : 4, 3, armed ? 8 : 4, 3),
+            Content = face,
+            Padding = new Thickness(0),
             MinWidth = 0,
             MinHeight = 0,
             CornerRadius = new CornerRadius(11),
@@ -667,28 +740,6 @@ internal sealed partial class HomePanel
             IsTabStop = false,
         };
         Flatten(button);
-        if (armed)
-        {
-            var danger = Theme.Brush("Kitty.Danger", Theme.Argb(255, 196, 43, 28));
-            foreach (var state in new[] { string.Empty, "PointerOver", "Pressed" })
-            {
-                button.Resources["ButtonBackground" + state] = danger;
-            }
-
-            button.Background = danger;
-            // 刚上膛的那一下弹出来（mac EndButton 的 .scale(0.8) + pop）；之后每 2 秒重画不再弹
-            if (_poppedPid != pid)
-            {
-                Motion.Grow(button, 0.8f);
-            }
-
-            _poppedPid = pid;
-        }
-        else if (_poppedPid == pid)
-        {
-            _poppedPid = null;
-        }
-
         button.Click += (_, _) => End(listener);
         AutomationProperties.SetName(button, title);
         return button;

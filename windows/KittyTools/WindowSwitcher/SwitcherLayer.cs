@@ -90,8 +90,10 @@ internal sealed unsafe partial class SwitcherLayer : IDisposable
         }
     }
 
-    /// <summary>把屏幕上这一块（物理像素）此刻的样子照下来、原地盖上去；照不成是 false，不露面。</summary>
-    public bool CoverScreen(PixelRect area)
+    /// <summary>
+    /// 把屏幕上这一块（物理像素）此刻的样子照下来、原地盖上去；照不成是 false，不露面。behind：排在哪扇窗口后面（0 = 最上面）。
+    /// </summary>
+    public bool CoverScreen(PixelRect area, IntPtr behind = 0)
     {
         if (area.IsEmpty || !Ensure())
         {
@@ -104,7 +106,7 @@ internal sealed unsafe partial class SwitcherLayer : IDisposable
         {
             return NewBitmap(screenDc, area.Width, area.Height, 0) != IntPtr.Zero &&
                    BitBlt(_dc, 0, 0, area.Width, area.Height, screenDc, area.X, area.Y, 0x00CC0020 /* SRCCOPY */) &&
-                   Reveal(area.X, area.Y, byte.MaxValue);
+                   Reveal(area.X, area.Y, byte.MaxValue, behind);
         }
         finally
         {
@@ -112,8 +114,10 @@ internal sealed unsafe partial class SwitcherLayer : IDisposable
         }
     }
 
-    /// <summary>只换整块的透明度（淡入淡出的一步），给了 at 时连位置一起挪；没画好过什么都不做。</summary>
-    public void Fade(byte alpha, (int X, int Y)? at = null)
+    /// <summary>
+    /// 只换整块的透明度（淡入淡出的一步），给了 at 时连位置一起挪，给了 height 时只露上面这么高（往屏幕底边外面沉的）；没画好过什么都不做。
+    /// </summary>
+    public void Fade(byte alpha, (int X, int Y)? at = null, int height = int.MaxValue)
     {
         if (_dc == IntPtr.Zero)
         {
@@ -121,7 +125,7 @@ internal sealed unsafe partial class SwitcherLayer : IDisposable
         }
 
         var position = new Point32 { X = at?.X ?? 0, Y = at?.Y ?? 0 };
-        Submit(alpha, at is null ? null : &position);
+        Submit(alpha, at is null ? null : &position, height);
     }
 
     /// <summary>建一张空位图装进内存 DC（_bitmap、_dc、_size）；给出像素的地址，建不成是 0。</summary>
@@ -148,19 +152,21 @@ internal sealed unsafe partial class SwitcherLayer : IDisposable
         return bits;
     }
 
-    /// <summary>把画好的那张摆到 (x, y)、提到最上面露出来。</summary>
-    private bool Reveal(int x, int y, byte alpha)
+    /// <summary>把画好的那张摆到 (x, y) 露出来，排在 behind 后面（0 = 提到最上面）。</summary>
+    private bool Reveal(int x, int y, byte alpha, IntPtr behind = 0)
     {
         var position = new Point32 { X = x, Y = y };
-        // NOSIZE NOMOVE NOACTIVATE SHOWWINDOW NOOWNERZORDER
+        const uint Flags = 0x0001 | 0x0002 | 0x0010 | 0x0040 | 0x0200; // NOSIZE NOMOVE NOACTIVATE SHOWWINDOW NOOWNERZORDER
+        // behind 可能刚关掉，也可能是系统自己那一档的窗口（开始菜单、任务视图），排不进去就放到最上面
         return Submit(alpha, &position) &&
-               SetWindowPos(_hwnd, -1 /* HWND_TOPMOST */, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040 | 0x0200);
+               ((behind != IntPtr.Zero && SetWindowPos(_hwnd, behind, 0, 0, 0, 0, Flags)) ||
+                SetWindowPos(_hwnd, -1 /* HWND_TOPMOST */, 0, 0, 0, 0, Flags));
     }
 
-    /// <summary>把画好的那张交给系统；position 是 null 就留在原处。</summary>
-    private bool Submit(byte alpha, Point32* position)
+    /// <summary>把画好的那张交给系统；position 是 null 就留在原处，height：只露上面这么高。</summary>
+    private bool Submit(byte alpha, Point32* position, int height = int.MaxValue)
     {
-        var size = _size;
+        var size = _size with { Height = Math.Clamp(height, 1, _size.Height) };
         var source = new Point32();
         var blend = new BlendFunction { SourceConstantAlpha = alpha, AlphaFormat = _alphaFormat };
         if (UpdateLayeredWindow(_hwnd, IntPtr.Zero, position, &size, _dc, &source, 0, &blend, 0x2 /* ULW_ALPHA */))

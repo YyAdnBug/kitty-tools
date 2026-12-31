@@ -530,7 +530,7 @@ internal static unsafe partial class OpenWindows
     }
 
     /// <summary>系统把它藏着（在别的虚拟桌面上、商店应用挂起了）。</summary>
-    private static bool IsCloaked(IntPtr window)
+    internal static bool IsCloaked(IntPtr window)
         => DwmGetWindowAttribute(window, 14 /* DWMWA_CLOAKED */, out int cloaked, sizeof(int)) == 0 && cloaked != 0;
 
     /// <summary>不切了，前台还给原来那扇；它已经关了、（刚才）最小化了就不管，由系统挑下一扇。</summary>

@@ -22,7 +22,11 @@ internal static partial class SmoothScrollHost
     }
 
     private static bool _hooked;
+    private static long _failedAt = -FailureWindow;
     private static DispatcherQueueTimer? _brightnessHide;
+
+    /// <summary>注入线程多久之内又出错就不再起（毫秒）。</summary>
+    private const long FailureWindow = 60_000;
 
     public static HookStatus Status { get; private set; }
 
@@ -57,9 +61,22 @@ internal static partial class SmoothScrollHost
 
         ScrollHook.FullScreenGame = ScrollHook.QueryFullScreenGame();
         ProbeBrightness();
-        var ok = ScrollHook.Start(State(), EdgeScrolled);
+        var ok = ScrollHook.Start(State(), EdgeScrolled, FramesFailed);
         Status = ok ? HookStatus.Running : HookStatus.Failed;
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// 刚添加（ShellRuntime.ApplyFeatures；启动时不走）：别的改滚轮的工具开着就说一声，两层平滑会叠在一起、两层反向会反回去。
+    /// 第一次打开的欢迎引导里勾上的不说（mac 同）。
+    /// </summary>
+    public static void WarnOtherTools()
+    {
+        if (SettingsService.Current.OnboardingScreen is null && RunningOtherTools(ScrollSmoothing.OtherTools).FirstOrDefault() is { } other)
+        {
+            Log.Info("smooth-scroll.other-tool");
+            NoticeHost.Show(T("「{0}」也在处理鼠标滚轮", other), T("两边一起开会平滑两次、反向两次：留一边就好"), NoticeTone.Warning);
+        }
     }
 
     private static void Stop()
@@ -70,6 +87,31 @@ internal static partial class SmoothScrollHost
             Status = HookStatus.Off;
             Changed?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// 注入线程出错退出了（滚轮这时已经是系统原样）：重起一次；一分钟里又出一次就停在「接不住滚轮」，免得每一格都丢在出错上。
+    /// </summary>
+    private static void FramesFailed()
+    {
+        if (ScrollHook.IsRunning)
+        {
+            // 排队等着的这一会儿已经重新起过了
+            return;
+        }
+
+        ScrollHook.Stop();
+        var now = Environment.TickCount64;
+        var again = now - _failedAt < FailureWindow;
+        _failedAt = now;
+        if (!again || !Features.IsOn(Feature.SmoothScroll))
+        {
+            Apply();
+            return;
+        }
+
+        Status = HookStatus.Failed;
+        Changed?.Invoke();
     }
 
     /// <summary>设置、屏幕变了：整份重写给钩子线程（插件没添加时什么都不做）。</summary>
