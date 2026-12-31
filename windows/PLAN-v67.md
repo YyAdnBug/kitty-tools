@@ -1,7 +1,7 @@
 # Kitty Tools Windows 版：第六十七版方案（PLAN-v62「island」块：屏幕顶上的刘海岛、提示、正在播放、文件暂存、别的程序发来的提示）
 
 2026-12-31。规格 `reference/mac-0.12.1/island.md`，动画和操作的清单 `reference/mac-0.12.1/points/island.txt`（146 行，§7 每行都有着落）。
-分支 `claude/win-v62-island-7826e3`，从 `claude/win-v62` 切的。R 号 397–406，手测 4620–4699，临时热键号 996–997 没用上。**全是在 Mac 上写的：没编译、没跑单测、没上机。**
+分支 `claude/win-v62-island-7826e3`，从 `claude/win-v62` 切的。R 号 397–406，手测 4620–4699，临时热键号 996–997 没用上。**全是在 Mac 上写的：没编译、没跑单测、没上机。** 第二轮（独立复查之后）改的写在 §8。
 
 ## 1. 逐条对照
 
@@ -10,7 +10,7 @@
 | 别的程序把一件事挂在刘海两边、带进度（`688ac0c9` `fe43df7b`） | 只有 `notify` 提示 | `kittytools://activity?id=&title=&body=&progress=&state=`。拆网址 Core `NotifyActivity`，账本（多久没更新当它停了、一个来源最多几件、同一件换字）`NotifyActivity.Ledger`；挂、更新、收 `Shell/PublicLinks.Activity.cs`。R397 |
 | 带按钮的卡片等你点、批准 Claude Code 的命令（`373be1dc` `9f51efbe`） | 没有 | 旁边一个命令行小工具 `kitty-ask.exe`（`KittyTools.Ask/`），和 App 走命名管道（`PublicLinks.AskPipe.cs`）；问不问、排队、交回去 `PublicLinks.Ask.cs`；卡片 `Shell/NoticeQuestion.cs`；格式和参数 Core `NotifyAsk`、`NotifyAskTool`。R398 |
 | 命令行发来的提示能打开 App 自己的链接（`7d451498`） | 只能开网页 | Core `NotifyLink.Opens`：默认打开方式是它自己、或者命令行发的而打开方式装在程序文件夹里；`file:`、我们自己的、系统的协议不行。R397 |
-| 打开、收起的节奏换回最早那版，内容在原地亮起来（`91cbfa6e` 起） | 曲线、延迟和 mac 差得多，内容跟着滑 | 形体、内容、阴影、按下全部重做：`Shell/Motion.Island.cs` + `NoticeNotch.cs`；提示换内容用两套控件轮着来（`NoticeFace.cs`），旧的留在原地淡掉。R399 |
+| 打开、收起的节奏换回最早那版，内容在原地亮起来（`91cbfa6e` 起） | 曲线、延迟和 mac 差得多，内容跟着滑 | 形体、内容、阴影、按下全部重做：`Shell/Motion.Island.cs` + `NoticeNotch.cs`；提示换内容、一行 ↔ 卡片都用两套控件轮着来（`NoticeFace.cs`），旧的留在原地淡掉；内容进出带一层模糊（`IslandHazeLayer`、Core `IslandHaze`）。R399 |
 | 刘海两边同时露两件事（`9f51efbe`） | 只露最要紧的 | 第二件在左边外面另占 30，右边空着（只有记号的录制）就放右边；`CapsuleActivities.Second / PlaceSecond`、`NoticeMark.cs`。R400 |
 | 播放卡片：±15 秒、随机、循环、点封面切过去、没封面画程序图标 | 上一首 / 播放 / 下一首，尺寸也小 | `Shell/NoticeMedia.cs`、`MediaCover.cs`、`NowPlayingApp.cs`。R401 |
 | 暂停时进度不闪回、歌词写进歌名不一句弹一次（`762f4418` `8ce1c372`） | 会闪、会一句弹一次 | Core `MediaRules.Track / Stopped`，`NowPlayingHost` 按第几首认。R401 |
@@ -33,7 +33,7 @@
 5. **「显示在」只有两档**：没有带刘海的屏，mac 的「有刘海的屏」那一档不列。
 6. **跳动条不要授权，也没有录音标记**：Windows 没有 mac 的「系统录音」那一关。一直没声音时不停手、改成一秒看 4 次（mac 在没给过授权时 5 秒停手）；`islandBarsHeard` 因此不需要。
 7. **后退 / 前进 15 秒**的图标：系统图标字体只有退 10、进 30 的，画成一圈箭头里写 15。
-8. **悬停展开时**那一行和卡片是同一套控件、标题那一行原地不动、下面长出来（mac 是两份视图交叉淡变）：第一行本来就画在同一个位置，换成交叉淡变只会让标题闪一下。
+8. **模糊是盖上去的一层**：mac 旧的、新的各糊各的；这里在上面盖一个精灵把身后的一起糊，每一刻糊多少按两份各自看得见多少摊（Core `IslandHaze`，中间最多糊到 4.5 左右）。内容自己不动，盖坏了最多是没有模糊。
 9. **滚轮**：胶囊上往下滚打开、卡片上滚轮换下一张（PLAN-v61 定的，mac 只有触控板两指），留着。
 10. 做成了的对勾弹一下（`Motion.Cheer`）留着，对应 mac `.symbolEffect(.bounce)`。
 
@@ -45,15 +45,18 @@
 
 ## 3. 交接（Windows 那边编译后先核对的）
 
+- **先看一眼模糊**（R399）：`Shell/Motion.Island.cs` 的 `IslandHazeLayer` 在透明窗口里取自己身后的东西再糊，**没在真机上看过**。随便弹一条提示、换一条、收掉，录屏慢放：有没有闪一帧、有没有露出一个方框、刘海外弯的角有没有跟着糊。
+  有的话先把 `Build()` 改成直接 `return false`（退回只缩放加淡变），别的都不受影响，再来改它。日志 `island.blur-failed` = 建不起来，已经自己退回了。
 - **R397 挂活动、开链接**：`Start-Process "kittytools://activity?id=a&title=Backup&progress=0.4"`。先看三件：同一个 id 再发只换字和圈、不重新出场；太久不更新时自己收掉；发 `state=done` 换成提示。`NotifyActivityTests`、`NotifyLinkTests` 期望值照 mac。
-- **R398 带按钮问**：`kitty-ask ask --title "Run?" --button yes=Yes --button no=No`。先核对管道连得上（`island` / `links` 日志）、退出码（第一个 0、别的 1、没选 3、参数错 64）、提升权限的终端里是 `unavailable`、App 没开时当场退 3。
+- **R398 带按钮问**：`kitty-ask ask --title "Run?" --button yes=Yes --button no=No`。先核对管道连得上（`island` / `links` 日志）、退出码（第一个 0、别的 1、没选 3、参数错 64）、提升权限的终端里是 `unavailable`、App 没开时当场退 3（先问一句管道在不在，不等）。
   `kitty-ask.exe` 必须和 `KittyTools.exe` 在同一个文件夹：Debug 由 `KittyTools.Ask.csproj` 的 `CopyNextToApp` 拷过去（主程序先编过才有地方拷），发布由 `build-release.ps1` 编进去（安装包、zip 都带）。
-- **R399 形体和内容**：`--notice-screen-test=<目录>`，逐帧看 1–10、N1–N18。重点：展开成大面时**先往里缩 85 毫秒**再弹开（只在自己展开、点两边时；点刘海、两指推开的不缩）；收起时内容当场退、形体晚 30 毫秒；阴影一直贴着形体。
+- **R399 形体和内容**：`--notice-screen-test=<目录>`，逐帧看 1–10、N1–N18、V13–V20（换回挂着的提醒、合回一行、退到一半来新的）。重点：展开成大面时**先往里缩 85 毫秒**再弹开（只在自己展开、点两边时；点刘海、两指推开的不缩）；收起时内容当场退、形体晚 30 毫秒；阴影一直贴着形体。
 - **R400 两件事**：同一个自检的 V1、V2。第二件在左边外面多一格时，刘海正中不挪；录屏（没有读数）时第二件放右边。
   `CapsuleActivityKind` 后来加了两档给 calm 块：`Awake`（保持唤醒，没有开关、一直挂得出来）和 `HeldReminder`（开会、通话时压着的提醒，跟「一小时内的提醒倒数」的开关）；先后同 mac，单测 `KindsRankLikeTheMac`。
 - **R401 播放卡片**：`IsShuffleActive`、`AutoRepeatMode`、`TryChange…Async` 各个播放器支持得不一样，不支持的那颗不出来。`SourceAppUserModelId` 认程序的规矩在 Core `MediaPlayers`（单测 `MediaPlayersTests`），认错了的把编号的样子补进单测。
 - **R402 跳动条**：`Shell/NoticeAudio.cs` 开头写了怎么开。先核对：`ActivateAudioInterfaceAsync` 在 Win10 19045 和 Win11 上都能开、`Initialize` 的参数（照微软 ApplicationLoopback 例子：44.1 kHz / 16 位 / 双声道，LOOPBACK + EVENTCALLBACK）；只有正在播放的程序被听（同时放两个程序的声音，条跟着媒体会话那个）；暂停、收进全屏、锁屏后线程停（日志 `island.bars-listening` 之后没有新的）。
 - **R403 歌词**：真的查一首；断网、查不到、浏览器里放的都不显示。`IslandLyricsTests` 期望值照 mac。日志里没有歌名。
+- **熄屏**（R398、R402、R403 共用）：`Shell/ScreenWake.cs` 用 `PowerSettingRegisterNotification` 的回调登记 `GUID_CONSOLE_DISPLAY_STATE`，不用窗口。先核对登记那一刻会不会当场来一次；登记不上（日志 `notice.display-state-failed`）就只看锁没锁。
 - **R404 所有显示器、全屏**：要两块屏（最好缩放不同）。副本是整个 `NoticeHost`：`_echo` 时不展开、不出提示；真的那座在的屏上副本用 DWM cloak 藏着。
 - **R405 暂存**：`ShelfStore` 多记 `IslandShelfVolumes`（路径 → 卷序列号）。`ExplorerArchives.CompressAsync` 多了一个可不给的参数 `done`。
 - **R406 设置、同步、打包**：`SettingsSyncTests` **Shared +1**（168 → 169，`islandLyrics`）、**C 组 +0**；`islandDisplay`、`islandLiveBars` 只导出、不同步（同 mac）；导入把歌词打开时先说一声（`ImportReview`）。没有新的 `Settings.Version` / `Schema.Steps`。`Parts()` 没加新表（写在 `L10nTable.Island.cs`）。`NativeMethods.txt` 没加行。
@@ -64,7 +67,11 @@
   「怎么发」那行里 `openUrl（点一下打开的网页）` 换成 mac 的「点一下打开的网页，或已安装 App 自己的链接」（英文表里有整句）。
 - **calm**：保持唤醒用 `CapsuleActivityKind.Awake` 挂；`ReminderCenter.Calls.cs` 压着的那一件换成 `HeldReminder`（现在用的 `Reminder` 会排在别的程序的后面）。
 - **launch**：`ExplorerMenu/ExplorerArchives.cs` 的 `CompressAsync` 加了可不给的参数 `done`（暂存压缩用），别的调用不变。
+- **pin**：你要的两样有了——`NoticeHost.ShowWith(标题, 说明, 语气, 图标, 收了叫谁, 按钮…)`：图标能指定（删除用垃圾桶、关闭全部用划掉的图钉，圆底还是语气色）；`gone` 在这一条不再露着时叫一次（到点、点 ×、点按钮、被别的换掉、排着没轮到就被顶掉都算）。
+  点「撤销」时先跑按钮的动作、后叫 `gone`，所以 `gone` 里别把刚撤销回来的又删掉。
 - **pin**：晾衣绳 `Clothesline.cs` 的 `Suppressed` 还在用 `NoticeHost.ForegroundBounds()` + `NoticeRules.HidesInFullScreen`：任务栏自动隐藏时放大到底的普通窗口会被当成全屏，前台在别的屏上时认不出这块屏。换成 `NoticeFullScreen.Covers(monitor)` 就一样了，换完那两个旧方法可以删。
+- **shot（主界面动作）**：长截图、取色**不进**岛上的快捷动作：mac 那一排就是截图、识字、截图翻译、录屏、录音、快速记一条六样（`HotKeyCenter.swift` `islandShortcuts`），`IslandRules.Actions` 不动。
+- **input**：托盘图标接好了——进行中的提示露面呼吸、换成别的或收起停下、做成了弹一下（`Notice.cs` 的 `ShowCore`、`Hide`）。
 - **input**：`App/SingleInstance.cs` 把转发的行数上限换成 `PublicLinks.PipeLines`（多带进程号和时刻两行），一处。
 - **主会话**：`KittyTools.slnx` 多一个工程、`build-release.ps1` 多一段发布；`MotionScreenProbe` 没有新分部，岛的逐帧自检本来就在 `App/NoticeScreenProbe.cs`，加了 V1–V12。
 
@@ -76,9 +83,9 @@
 - 4621 点刘海打开快捷动作：形体冲过头一点再落回，**没有先缩一下**；里面的字在原地亮起来、不从左上角滑。
 - 4622 放着歌时点左边的封面：形体**先往里缩一小下**再弹开成卡片。
 - 4623 打开「停在刘海上自动展开」，停在两边：同 4622。
-- 4624 出一条带两个按钮的提示，指针停上去：标题不动，说明、按钮、× 跟着形体一起淡进来；离开后**照旧开着**，到点才收。
-- 4625 进行中的（转 GIF）停上去再离开：合回一行。
-- 4626 连着来两条提示：旧的那条在原地缩小淡掉（0.18 秒），新的晚 60 毫秒放大着来，形体从旧大小弹到新大小。慢放看：没有哪一帧两条字叠着都是实的。
+- 4624 出一条带两个按钮的提示，指针停上去：一行淡掉、卡片淡进来，两份叠着过去；离开后**照旧开着**，到点才收。
+- 4625 进行中的（转 GIF）、挂着的提醒，停上去再离开：形体缩回一行，说明、多出来的按钮**淡掉**，中间没有一块空黑。挂着的提醒第一行（闹钟、标题、按钮）从头到尾一动不动。
+- 4626 连着来两条提示：旧的那条在原地缩小淡掉（0.18 秒），新的晚 60 毫秒放大着来，形体从旧大小弹到新大小。慢放看：换的那一下字是糊着过去的（最糊大约在第 0.13 秒），没有闪一帧、没有露出方框，两边的封面和跳动条不跟着糊。
 - 4627 提示收起：字先开始淡，约 30 毫秒后形体才缩；缩完露出空着的刘海或两边挂着的东西。
 - 4628 出错的提示：整座左右抖一下；挂着的提醒弹出来时闹钟晃两下。
 - 4629 点提示本身：整座缩到 0.96 再弹回，顶边不动。
@@ -154,7 +161,7 @@
 - 4678 「等你点一下」那段：脚本停着等；点第一个退 0、第二个退 1、× 和到点退 3。
 - 4679 第一次问：先问能不能带按钮问你；选不允许后脚本马上得到「没有选择」。
 - 4680 卡片刚出来 1 秒内按钮是淡的、点了不算。
-- 4681 锁屏、全屏玩游戏时来一问：不弹，当场算没有选择。
+- 4681 锁屏、显示器熄着（没锁）、全屏玩游戏时来一问：不弹，当场算没有选择；正挂着一问时熄屏，那一问当场收。
 - 4682 连着来三问：一张一张来；最多排几个，多的当场回掉。
 - 4683 提醒到点时正挂着一问：提醒先出，处理完那一问再回来。
 - 4684 装好「批准 Claude Code 的命令」：命令整条写出来、中文不乱；点允许才跑；在终端里先选了，卡片自己收。
@@ -171,7 +178,14 @@
 - 4692 搜索设置：波形、桌面歌词、多屏 找得到对应的行。
 - 4693 英文界面过一遍 4620–4692 碰到的字：没有漏翻。
 
-4694–4699 留空。
+**复查以后加的（§8）**
+
+- 4694 鼠标停在一条提示上时再来一条：点 ×、点它的按钮、按 Esc、两指往上推，四种都会换上第二条；第二条在「最近的提示」里只有一份。
+- 4695 提醒挂着时冒一条「已复制」：到点后**原地**换回提醒，岛没有消失一下再长出来。撤下提醒后 0.2 秒内再弹一条：从缩到一半的样子接着弹开。
+- 4696 露着一条带按钮的普通提示、鼠标不在上面时提醒到点：当场换成提醒；鼠标在上面时等它离开。
+- 4697 播放卡片、快捷动作那一张开着时，用触控板**轻点**别处：每次都收得起来。两块屏、选「所有显示器」：A 屏露着「撤销」，点 B 屏的刘海，A 屏那条还在。
+- 4698 浏览器连着放两个视频：封面和颜色跟着换（标题先变、图后到时也会换过来）；关掉播放器，刘海上不会一直挂着它。
+- 4699 触控板有触感的机器（Win11 24H2）：切歌、展开卡片、推过一半、进度拖到头、拖着文件靠近各轻轻一下；设置里关掉就没有。
 
 ## 5. 更新日志建议
 
@@ -191,17 +205,17 @@
 
 **长期例外（加）**
 
-- 岛上内容进出没有模糊（mac 8 / 6 → 0），只有缩放 + 淡变：WinUI 要先把内容抓成表面再套效果画刷，抓的那一帧不同步就闪，做坏了整条提示是空白。
-- 岛展开时四周没有渐进模糊（mac `IslandBackdrop`）、没有触控板触感：前者要抓屏幕底下的内容，后者 Windows 没有接口。
+- 岛展开时四周没有渐进模糊（mac `IslandBackdrop`）：要取窗口后面的桌面。
+- 岛上内容进出的模糊是盖在上面的一层，旧的新的一起糊（mac 各糊各的）；换挂着的那一件时旧的那件不留一份（mac 糊着退）。
 - 「所有显示器」最多晚一秒换屏（mac 跟着鼠标移动立刻换）：不挂低级鼠标钩子。
 - 小工具叫 `kitty-ask.exe`、两头按位置互认（mac `kittytools`、按签名互认）：Windows 文件名不分大小写、安装包没签名。
 - 「显示在」没有「有刘海的屏」一档；播放卡片没有输出音量和收藏。
 
-**要删 / 改掉的**：原来写着「跳动条是循环动画」「只在主显示器」「没有随机 / 循环 / ±15 秒 / 换歌垂歌名」的几条，都做了。
+**要删 / 改掉的**：「刘海岛内容进出没有模糊」；原来写着「跳动条是循环动画」「只在主显示器」「没有随机 / 循环 / ±15 秒 / 换歌垂歌名」的几条，都做了。
 
 ## 7. 动画和交互对照表（`points/island.txt` 146 行）
 
-「原来」= `claude/win-v62`。**做不到 3 处**（内容进出的模糊、四周的渐进模糊、触感），「没有这个功能」不算在内。
+「原来」= 第一轮之前（`ba5a83d3`）。**做不到 1 处**（四周的渐进模糊），「没有这个功能」不算在内。「现在」一栏是第二轮改完的样子。
 
 ### 7.1 展开、收起、形体
 
@@ -210,8 +224,8 @@
 | Island.swift:651、850；Island+Activity:83；Island+Board:24；Island.swift:926 | 展开成大面 bloom（.38 / .39） | 不一样（Pop） | 一样 | `Motion.IslandBloom`、`NoticeNotch.SpringFor` |
 | Island.swift:656、1545；Island+Activity:94、114；Island+Echo:40 | 长开 grow（.42 / .12）；两边挂上 / 取下 mac 写着 grow，形体自己的曲线是 retract | 不一样 | 一样（按形体实际走的那条） | `IslandGrow`、`SpringFor` |
 | Island.swift:789、879；Island+Board:139；Island+Shelf:134、158、250 | 开着时改大小（resize）：形体自己的曲线管，大面 bloom、一行 grow；进度只走一格不带动画 | 不一样 | 一样 | `SpringFor`、`Place(snap:)` |
-| Island.swift:948；Island+Board:76 | 离开后合回一行、那一张收起：retract | 不一样 | 一样（合回一行形体走 grow，同 mac 实际） | `HoverEnd`、`Hide` |
-| Island.swift:1424、1467 | 收起：内容 easeIn .18 当场退，形体晚 30 毫秒走 retract | 不一样（同时、整块缩） | 一样 | `TuckIn`、`IslandRetractLag` |
+| Island.swift:948；Island+Board:76 | 离开后合回一行、那一张收起：retract；多出来的淡掉 | 不一样（多出来的当场没） | 一样（形体走 grow，同 mac 实际） | `Collapse`、`CrossFade`、`Hide` |
+| Island.swift:1424、1467 | 收起：内容 easeIn .18 当场退，形体晚 30 毫秒走 retract；有排着的、挂着的就原地换上，不收；收到一半来新的从眼下接着弹 | 不一样（同时、整块缩；换回挂着的会先消失一下） | 一样 | `Hide`、`ShowPinned`、`Resume`、`TuckIn` |
 | Island.swift:1322、1459；IslandView:177、178、180、334、336、352、355、360 | 音量 / 亮度提示先捏回刘海再长开 | — | 没有这个功能 | — |
 | IslandView.swift:55、58、238 | 形体、裁内容的形状、阴影挂同一条曲线 | 不一样（阴影另走） | 一样 | `Morph`、`SetShadow` |
 | IslandView.swift:183、383、384；Island+Pull:133、144 | 点刘海、两指推开：形体和内容同一条弹簧（island .42 / .22），内容推到 55% 才看得见 | 缺 | 一样 | `_openWith`、`Motion.IslandPullIn`、`EndPull` |
@@ -228,10 +242,10 @@
 
 | mac 文件:行 | 是什么 | 原来 | 现在 | 改在哪 |
 |---|---|---|---|---|
-| IslandView.swift:248、254、260、269、292、375、381、386、387 | 内容来：晚 60 毫秒，.9 → 1、顶边正中不动、smooth .28 | 不一样（跟着形体滑） | 一样；模糊 8 → 0 **做不到** | `Motion.IslandEmerge` |
-| IslandView.swift:377、379 | 内容走：缩到 .9、淡掉，easeIn .18 | 不一样（.12 只淡） | 一样；模糊**做不到** | `Motion.IslandLeave` |
-| IslandView.swift:278、280 | 一行 ↔ 卡片：交叉淡变 | 同一套控件滑过去 | 换了做法（§2 第 8 条）；新长出来的几样淡进来一样 | `Expand` |
-| IslandView.swift:315、329、394、396、398 | 刘海那一行里的小东西 melt：.85、settle | 缺 | 一样；模糊**做不到** | `Motion.IslandMelt` |
+| IslandView.swift:248、254、260、269、292、375、381、386、387 | 内容来：晚 60 毫秒，.9 → 1、模糊 8 → 0、顶边正中不动、smooth .28 | 不一样（跟着形体滑） | 一样（模糊是盖上去的一层，§2 第 8 条） | `Motion.IslandEmerge`、`IslandHazeLayer` |
+| IslandView.swift:377、379 | 内容走：缩到 .9、糊到 8、淡掉，easeIn .18 | 不一样（.12 只淡） | 一样 | `Motion.IslandLeave`、`LeaveContent` |
+| IslandView.swift:278、280 | 一行 ↔ 卡片：交叉淡变；挂着的那条第一行不动，只有说明淡进淡出（IslandView:561） | 同一套控件滑过去，合回时多出来的当场没 | 一样 | `CrossFade`、`CopyOf` |
+| IslandView.swift:315、329、394、396、398 | 刘海那一行里的小东西 melt：整排 .85 绕刘海正中、模糊 6 → 0、settle | 缺 | 一样 | `Motion.IslandMelt`、`IslandMeltAway` |
 | IslandView.swift:626 | 进度细条往前走 linear .2 | 一样 | 一样（换成合成器里拉长，不排版） | `Motion.IslandFill` |
 | IslandView.swift:711 | 挂着的提醒：闹钟晃两下 | 一样 | 一样 | `Motion.Wiggle` |
 | IslandView.swift:722 | 前导图标原地换 | 直接换 | 一样（弹着换） | `SetLeading` → `Motion.SwapGlyph` |
@@ -239,7 +253,7 @@
 | IslandView.swift:724 | 做成了：对勾弹一下 | 一样 | 一样 | `Motion.Cheer` |
 | IslandQuestion.swift:80 | 带按钮的卡片：按钮头 1 秒淡着，之后 .12 秒亮 | 缺 | 一样 | `BuildQuestion` |
 | IslandBackdrop.swift:121、124、142、144 | 展开时四周渐进模糊 | 缺 | **做不到**（§6） | — |
-| Island.swift 各处 `haptic` | 触控板触感 | 缺 | **做不到**：没有接口 | — |
+| Island.swift 各处 `haptic`（1041 切歌、1112 轮到那一张、Activity:78 展开、Pull:109 推过一半、Shelf:138 拖着文件靠近、Media:812 进度到头） | 触控板触感 | 缺 | 一样（shot 会话接的，Win11 24H2 起；时机逐处核过） | `Shell/Haptics.cs` |
 
 ### 7.3 刘海两边
 
@@ -277,7 +291,7 @@
 | IslandBoard.swift:71 | 收起的菜单栏图标 | — | 没有这个功能 | — |
 | IslandBoard.swift:215 | 点最近的提示那一行 = 第一个按钮 | 一样 | 一样 | `NoticeBoard` |
 | IslandShelf.swift:254 | 那一格 ↔ 那一排：settle 淡变 | .12 秒 | 一样 | `FillShelfCard` → `Motion.SettleIn` |
-| IslandShelf.swift:265、284 | 亮起来、暗下去：.1 秒换色，图标都弹 | .12 秒、只有亮起来弹 | 一样 | `LightSlot` |
+| IslandShelf.swift:265、284 | 亮起来、暗下去：.1 秒换色，图标都弹；一开出来是暗的 | .12 秒、只有亮起来弹、一开出来就是亮的 | 一样 | `LightSlot`、`ReceiveShelf` |
 | IslandShelf.swift:313、319 | 格子增减：.9 缩放 + 淡，让位走 settle | 一样 | 一样 | `FillTiles` |
 | IslandShelf.swift:342 | 行尾三颗钮的悬停提示 | 两颗 | 一样（多「全部压缩成一个 ZIP」） | `BuildShelfPanel` |
 | IslandShelf.swift:374–378 | 读屏：打开、显示、共享、压缩、移除 | 只有打开 | 换了做法：「按下」打开，其余在「显示菜单」里（UIA 没有自定义动作） | `ContextRequested` |
@@ -303,3 +317,32 @@
 | §9 这一首、暂停不闪回、±15 秒 | `MediaRules.Track / Stopped / UsesJumps`；`IslandV67Tests` |
 | §10 压缩、认 U 盘 | `CompressShelf`、`IslandShelf.Check`；`IslandV67Tests` |
 | §11 全屏 | `NoticeRules.IsFullScreen`、`NoticeFullScreen.cs`；`IslandV67Tests` |
+
+## 8. 复查（`v62-review-island.md`：必修 3、该修 9、可不修 8）
+
+**20 条都改了**，没有不认的。同类的行也顺着又过了一遍：一行 ↔ 卡片、挂着的那条、两边挂的进出，都是这样找出来一起改的。
+
+| 条 | 怎么改 |
+|---|---|
+| 1 封面认错 | 不按第几首记「读过了」：会话每报一次「歌名、封面有变化」就把图读一遍，字节和上次一样的不重解、不翻面；没有在播的了连封面一起清。先报标题、后报图的程序也对了 |
+| 2 排着的没掉 | `Hide` 一上来先换上排着的；`Run` 把它拿在手里，按钮没出新的就换上，出了就等那条收起；进最近的提示挪到排队之前。那一张开着时来的也排着（同 mac） |
+| 3 换回挂着的闪一下 | `Hide` 里有挂着的就原地换回，不退场；退到一半来新的 `Resume`：窗口接着用，形体从眼下的样子接着弹 |
+| 4 合回时当场没 | 一行 ↔ 卡片改成两套控件交叉淡变；挂着的那条第一行不动，收走的说明抄一份留在原地淡掉 |
+| 5 模糊 | 做了，见 §2 第 8 条、§3 最前面那条。触感用户已经定了要做，shot 会话接好了 |
+| 6 点外面收不起来 | 连「上次看过以后按过」一起看（低位） |
+| 7 提醒要等普通提示走完 | 只有那一张开着、指针或键盘正在别的那条上才等，别的当场换 |
+| 8 熄屏照问 | `Shell/ScreenWake.cs`：锁屏、切走、熄屏合成一个，提问、跳动条、歌词三处一起用 |
+| 9 点别的屏的刘海顶掉提示 | `TapEcho`：真的那座收着才开；开着卡片就收起；露着提示、提问不管 |
+| 10 换了 U 盘马上「没接上」 | 重新放进来的先忘掉旧的序列号 |
+| 11 读失败撞上程序关掉 | `try` 挪进循环里，排着的那一遍照样读 |
+| 12 「发得太频繁」没有图标 | `NoticeHost.ShowFrom`：前面画发送方的图标、右下角橙色角标 |
+| 13 推了没推够也收掉 | 挂着的不计时，进行中的照 60 秒 |
+| 14 键盘在按钮上时被挪走 | `FollowPointer` 多看一眼 `_keyboard` |
+| 15 只发提问的程序不再盯 | 换一个进程接着盯，不管有没有挂东西 |
+| 16 管道警告一直记 | 只记第一次；隔多久再试从半秒翻倍到 5 秒 |
+| 17 App 没开时等 1 秒 | 先 `WaitNamedPipe` 问一句管道在不在，不在当场退 |
+| 18 那一格一开出来就是亮的 | 先暗着，下一拍再亮、弹一下 |
+| 19 点进度条跳两次 | 照 WinUI「控件自己先处理按下、我们后听到」改：晚一拍再看是不是拖着。还是要上机看一眼 |
+| 20 橙字不会自己没 | 跟着 `NoticeAudio.HearingChanged` 出和收 |
+
+设置三个方法（`AddIslandDisplay`、`AddIslandMediaRows`、`AddExternalAsks`）签名没变，能直接调；`AddIslandMediaRows` 返回的行里那条橙字平时是收着的（`Collapsed`），一起交给「正在播放」的开关变灰就行。
