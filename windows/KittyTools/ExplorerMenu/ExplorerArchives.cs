@@ -40,8 +40,6 @@ internal static partial class ExplorerArchives
 
     private sealed record Unpacked(string? Result, string? Failure, bool AsksPassword, bool Unwritable, bool Stopped, RecycledItem? Recycled, bool ArchiveKept, int Clashes = 0);
 
-    private static readonly EnumerationOptions Everything = new() { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = true };
-
     private static TarCaps Caps => ExplorerMenuHost.Caps;
 
     // MARK: 压缩
@@ -665,11 +663,12 @@ internal static partial class ExplorerArchives
         }
 
         var marked = 0;
-        foreach (var file in Directory.EnumerateFiles(folder, "*", Everything))
+        // 包里的链接不跟：写到链接上等于写到它指着的、解压文件夹外面的那个文件
+        foreach (var file in ExplorerFiles.Walk(new DirectoryInfo(folder)).OfType<FileInfo>().Where(file => !ExplorerFiles.IsLink(file)))
         {
             try
             {
-                File.WriteAllText(file + ":Zone.Identifier", zone);
+                File.WriteAllText(file.FullName + ":Zone.Identifier", zone);
                 marked++;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)

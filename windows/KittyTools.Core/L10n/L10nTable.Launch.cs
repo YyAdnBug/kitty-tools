@@ -25,7 +25,16 @@ public static partial class L10nTable
         // ---- PLAN-v69（mac 0.12.1）。启动器：路径模式的眼睛；书签读不到
         ("不列隐藏的项目（Ctrl+Shift+.）", "Hide hidden items (Ctrl+Shift+.)"),
         ("列出隐藏的项目（Ctrl+Shift+.）", "Show hidden items (Ctrl+Shift+.)"),
+        ("返回「{0}」（Ctrl+↑）", "Back to “{0}” (Ctrl+↑)"),
         ("它的数据正被浏览器占着：关掉浏览器，或者过一会儿再打开启动器", "The browser is using its data. Quit the browser, or open the Launcher again later"),
+        // ---- 脚本：起不来的原因；右键一次选的分两批到
+        ("批处理（.cmd、.bat）不能在网络路径里跑：先把那个共享映射成一个盘符，或者把脚本写成 .ps1",
+            "Batch files (.cmd, .bat) can’t run in a network path. Map that share to a drive letter first, or write the script as .ps1"),
+        ("交给它的文字太长了，一次放不下", "The text you’re passing to it is too long to fit"),
+        ("选的太多，一次交不过去：分几次选", "Too many items to pass at once. Select fewer and run it again"),
+        ("又交来的 {0} 项排在后面，跑完接着做", "{0|{0} more item is queued and will run when it finishes|{0} more items are queued and will run when it finishes}"),
+        // ---- 资源管理器右键：跨盘移动没拷全
+        ("{0} 项没拷全，原件还在原处", "{0|{0} item wasn’t fully copied, so the original is still there|{0} items weren’t fully copied, so the originals are still there}"),
         // ---- 设置 › 快捷键「自己加的」
         ("在启动器里选中应用、命令、网页搜索这些，按 Ctrl+K 选「设置快捷键…」，就会列在这里。",
             "In the Launcher, select an app, command, or web search, press Ctrl+K, and choose “Set Shortcut…”. It will be listed here."),

@@ -7,6 +7,8 @@
 // - 同一块盘上移动 = 直接改名。跨盘移动、复制 = 先拷到目标文件夹里一个临时名「.kitty-…」，拷完改成正式名字，移动的这时才删原件；
 //   「停止」、出错只删临时名，原件、别人的文件都不碰。原件删不掉（只读、被占着）照实说。
 // - 文件夹里的联接点、符号链接不跟进去（会绕回自己）、不拷，做完说几个没拷；OneDrive 这类云文件照常拷（它们不是链接）。
+// - 跨盘移动：有没拷的链接，或者拷完再数一遍、原件里比拷过去的多（拷的时候有程序往里写了新的），原件一样都不删、照实说（mac move 拷完核对）；
+//   这种撤销时把拷过去的那份移到回收站，原件本来就还在。
 // - 做完底部说一声，带「在资源管理器中显示」「撤销」（资源管理器的 Ctrl+Z 撤不回我们做的）：移动的挪回原处、用原来的名字，原处已经有同名的不动、照实说；
 //   复制的把复制出来的移到回收站（能还原）。撤销的移动排进同一条队、同样能停。
 // ponytail: 停止按文件算：一个很大的文件拷到一半停不下，等它拷完才停；要停在半中间得换 CopyFileEx 带回调。
@@ -29,7 +31,9 @@ internal static class ExplorerFiles
         public long Reported;
     }
 
-    private sealed record Outcome(List<(string From, string To)> Done, int Skipped, int Failed, int Links, int Kept, bool Stopped);
+    /// <summary>Whole：跨盘移动里没拷全、原件没去动的那几样（落下的位置）；Kept：原件该删、没删掉的有几样。</summary>
+    private sealed record Outcome(
+        List<(string From, string To)> Done, HashSet<string> Whole, int Skipped, int Failed, int Links, int Kept, bool Stopped);
 
     /// <summary>「移动到 ▸」「复制到 ▸」最后的「选择文件夹…」：先选文件夹（选的记进最近选过的，下次子菜单里直接有它，同 mac FileMoves.remember），再搬。</summary>
     public static async Task ChooseAndTransferAsync(List<string> paths, bool move)
@@ -73,7 +77,7 @@ internal static class ExplorerFiles
         => ExplorerQueue.RunAsync(undo ? T("正在放回原处") : move ? T("正在移动") : T("正在复制"), async (progress, token) =>
         {
             var outcome = await Task.Run(() => Transfer(moves, move, progress, token));
-            Log.Info($"explorer.transfer move={move} undo={undo} done={outcome.Done.Count} skipped={outcome.Skipped} failed={outcome.Failed} stopped={outcome.Stopped}");
+            Log.Info($"explorer.transfer move={move} undo={undo} done={outcome.Done.Count} skipped={outcome.Skipped} failed={outcome.Failed} links={outcome.Links} whole={outcome.Whole.Count} kept={outcome.Kept} stopped={outcome.Stopped}");
             return () => Report(outcome, move, undo);
         });
 
@@ -101,6 +105,11 @@ internal static class ExplorerFiles
             detail += " · " + T("{0} 个链接没拷", outcome.Links);
         }
 
+        if (outcome.Whole.Count > 0)
+        {
+            detail += " · " + T("{0} 项没拷全，原件还在原处", outcome.Whole.Count);
+        }
+
         if (outcome.Kept > 0)
         {
             detail += " · " + T("{0} 项的原件没删掉（只读或者正被占着）", outcome.Kept);
@@ -111,16 +120,27 @@ internal static class ExplorerFiles
         {
             actions.Add(NoticeActions.Reveal(targets[0]));
             var done = outcome.Done;
-            actions.Add(new NoticeAction(T("撤销"), () => _ = move ? UndoMoveAsync(done) : UndoCopyAsync(targets)));
+            actions.Add(new NoticeAction(T("撤销"), () => _ = move ? UndoMoveAsync(done, outcome.Whole) : UndoCopyAsync(targets)));
         }
 
-        NoticeHost.Show(title, detail, outcome.Failed > 0 || outcome.Kept > 0 ? NoticeTone.Warning : NoticeTone.Success, actions.ToArray());
+        NoticeHost.Show(title, detail, outcome.Failed > 0 || outcome.Kept > 0 || outcome.Whole.Count > 0 ? NoticeTone.Warning : NoticeTone.Success, actions.ToArray());
     }
 
-    /// <summary>撤销移动：挪回原处、用原来的名字（被占了的不动）。</summary>
-    private static Task UndoMoveAsync(List<(string From, string To)> done)
-        => TransferAsync(done.Select(pair => new Move(pair.To, Path.GetDirectoryName(pair.From) ?? pair.From, Path.GetFileName(pair.From))).ToList(),
-            move: true, undo: true);
+    /// <summary>撤销移动：挪回原处、用原来的名字（被占了的不动）；原件没去动的那几样，把拷过去的那份移到回收站。</summary>
+    private static async Task UndoMoveAsync(List<(string From, string To)> done, HashSet<string> whole)
+    {
+        if (whole.Count > 0)
+        {
+            await UndoCopyAsync(whole.ToList());
+        }
+
+        var moved = done.Where(pair => !whole.Contains(pair.To)).ToList();
+        if (moved.Count > 0)
+        {
+            await TransferAsync(moved.Select(pair => new Move(pair.To, Path.GetDirectoryName(pair.From) ?? pair.From, Path.GetFileName(pair.From))).ToList(),
+                move: true, undo: true);
+        }
+    }
 
     /// <summary>撤销复制：复制出来的移到回收站（同 mac 移到废纸篓，能还原）。</summary>
     private static async Task UndoCopyAsync(List<string> copies)
@@ -139,6 +159,7 @@ internal static class ExplorerFiles
         var sizes = moves.Select(item => move && SameRoot(item.Source, item.Folder) ? 0 : SizeOf(item.Source)).ToList();
         var tally = new Tally { Total = sizes.Sum() };
         var done = new List<(string, string)>();
+        var whole = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int skipped = 0, failed = 0, kept = 0;
         var stopped = false;
         for (var index = 0; index < moves.Count; index++)
@@ -181,7 +202,10 @@ internal static class ExplorerFiles
                     continue;
                 }
 
+                var links = tally.Links;
                 Copy(source, temp, isDir, tally, progress, token);
+                // 移动的拷完再数一遍（拷过去的那份还叫临时名，别的程序碰不着它）
+                var complete = !move || (tally.Links == links && Matches(source, temp, isDir));
                 var landed = Land(temp, target, isDir, name is null);
                 if (landed is null)
                 {
@@ -191,7 +215,11 @@ internal static class ExplorerFiles
                 }
 
                 done.Add((source, landed));
-                if (move && !Remove(source, isDir))
+                if (!complete)
+                {
+                    whole.Add(landed);
+                }
+                else if (move && !Remove(source, isDir))
                 {
                     kept++;
                 }
@@ -210,7 +238,45 @@ internal static class ExplorerFiles
             }
         }
 
-        return new Outcome(done, skipped, failed, tally.Links, kept, stopped);
+        return new Outcome(done, whole, skipped, failed, tally.Links, kept, stopped);
+    }
+
+    /// <summary>原件里的都在拷过去的那份里了（数得上）：自己就是链接的、数不全的不算。</summary>
+    private static bool Matches(string source, string copy, bool isDir)
+    {
+        try
+        {
+            if (IsLink(isDir ? new DirectoryInfo(source) : new FileInfo(source)))
+            {
+                return false;
+            }
+
+            return !isDir || Walk(new DirectoryInfo(source), skipsUnreadable: false).Count() <= Walk(new DirectoryInfo(copy), skipsUnreadable: false).Count();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"explorer.count-failed {ex.GetType().Name}");
+            return false;
+        }
+    }
+
+    /// <summary>联接点、符号链接（OneDrive 的占位文件也带着重解析的标记，但没有指向哪里，不算）。</summary>
+    internal static bool IsLink(FileSystemInfo entry) => entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && entry.LinkTarget is not null;
+
+    /// <summary>一棵文件夹里的每一样（隐藏的、系统的也算）：链接照样给出来、不跟进去——.NET 自己的递归会跟，绕成圈时没完，还会走到文件夹外面去。</summary>
+    internal static IEnumerable<FileSystemInfo> Walk(DirectoryInfo folder, bool skipsUnreadable = true)
+    {
+        foreach (var entry in folder.EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = skipsUnreadable }))
+        {
+            yield return entry;
+            if (entry is DirectoryInfo inner && !IsLink(inner))
+            {
+                foreach (var deeper in Walk(inner, skipsUnreadable))
+                {
+                    yield return deeper;
+                }
+            }
+        }
     }
 
     internal static string FreeName(string name, string folder, bool isDir)
@@ -271,14 +337,14 @@ internal static class ExplorerFiles
         {
             token.ThrowIfCancellationRequested();
             var target = Path.Combine(destination, entry.Name);
+            if (IsLink(entry))
+            {
+                tally.Links++;
+                continue;
+            }
+
             if (entry is DirectoryInfo folder)
             {
-                if (folder.LinkTarget is not null)
-                {
-                    tally.Links++;
-                    continue;
-                }
-
                 Copy(folder.FullName, target, true, tally, progress, token);
             }
             else
@@ -314,8 +380,7 @@ internal static class ExplorerFiles
             }
 
             return Directory.Exists(path)
-                ? new DirectoryInfo(path).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = true })
-                    .Sum(file => file.Length)
+                ? Walk(new DirectoryInfo(path)).OfType<FileInfo>().Sum(file => file.Length)
                 : 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -360,9 +425,8 @@ internal static class ExplorerFiles
     {
         try
         {
-            var items = isDir
-                ? new DirectoryInfo(path).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = true })
-                    .Append(new DirectoryInfo(path))
+            IEnumerable<FileSystemInfo> items = isDir
+                ? Walk(new DirectoryInfo(path)).Append(new DirectoryInfo(path))
                 : new FileSystemInfo[] { new FileInfo(path) };
             foreach (var item in items)
             {

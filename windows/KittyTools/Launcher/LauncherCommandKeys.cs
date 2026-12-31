@@ -222,7 +222,7 @@ internal static class LauncherCommandKeys
             // 列表里没有这条脚本：先读一遍再说。别的是注册着、东西却刚没了（卸掉的应用）：响一声，别按了没反应
             if (LacksScript(id, settings, rows))
             {
-                ScriptWaits.AfterReading(id, TitleOf(id), () => CanRun(id), () => Run(id));
+                _ = ScriptWaits.AfterReading(id, TitleOf(id), () => CanRun(id), () => Run(id));
             }
             else if (settings.IsOn(id))
             {

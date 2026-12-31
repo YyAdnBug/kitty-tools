@@ -8,7 +8,6 @@ public static partial class L10nTable
     [
         ("等着下一条提醒；一条都没有时什么都不跑", "Waits for the next reminder; nothing runs when there are none"),
         // mac 0.12.1（bc65341e）删掉、Windows 这会儿还在用的（PLAN-v62；各块换掉说法时顺手删）
-        ("钉住剪贴板内容", "Pin Clipboard Content"),
         ("封面的颜色：跟着每首歌的封面变", "Artwork color follows each song’s artwork"),
         ("不显示药丸", "Hide the pill"),
         ("译文按原来的位置盖回图上", "Placed over the original text"),

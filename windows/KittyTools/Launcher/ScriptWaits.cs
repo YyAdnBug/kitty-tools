@@ -1,6 +1,7 @@
 // 不经过启动器就跑脚本的（快捷键、鼠标键、主界面格子、右键菜单）：App 刚重新打开、脚本还没读过，或者那块盘刚接上时，先读一遍、读完接着跑一次
 // （PLAN-v69，照 mac LauncherModel+CommandHotKeys.swift 的 afterReading，cabaef73）。超过 1 秒提示「正在读取脚本…」；最多等 5 秒，
-// 到点还没读完就说清楚、这次不跑了——过了很久才突然跑起来更吓人；读完了还是没有，说它不在了。等着时再按同一条不算。
+// 到点还没读完就说清楚、这次不跑了——过了很久才突然跑起来更吓人；读完了还是没有，说它不在了。等着时再按同一条不算
+// （右键菜单交来的文件另外排着，不丢：LauncherModel.RunFromExplorer）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 
@@ -14,7 +15,7 @@ internal static class ScriptWaits
     private static readonly HashSet<string> Waiting = new(StringComparer.Ordinal);
 
     /// <summary>key：同一条等着时再来不算；isReady：要的读到了没有；run：读到了接着做的。在界面线程上调。</summary>
-    public static async void AfterReading(string key, string title, Func<bool> isReady, Action run)
+    public static async Task AfterReading(string key, string title, Func<bool> isReady, Action run)
     {
         if (!Waiting.Add(key))
         {

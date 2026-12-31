@@ -144,7 +144,7 @@ internal static partial class AppShortcutsHost
         // 按着那个键再按别的键：这一下照常到程序（我们只听），没拿键盘的面板收起
         if (_window is { IsPeeking: true } peeking)
         {
-            peeking.HidePanel(restoreForeground: false);
+            peeking.HidePanel(restoreForeground: false, fades: true);
         }
 
         if (_hold.Interrupt(Held.Count > 0, now) is { Began: false })
@@ -172,7 +172,7 @@ internal static partial class AppShortcutsHost
                 Cancel();
                 if (_window is { IsPeeking: true } shown)
                 {
-                    shown.HidePanel(restoreForeground: false);
+                    shown.HidePanel(restoreForeground: false, fades: true);
                 }
 
                 break;
@@ -374,7 +374,7 @@ internal static partial class AppShortcutsHost
             Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnFrame;
             if (ReferenceEquals(_window, panel) && panel.IsPeeking)
             {
-                MouseWatch.Start(0, 0, double.MaxValue, inside: panel.Contains, onBreak: () => _window?.HidePanel(restoreForeground: false));
+                MouseWatch.Start(0, 0, double.MaxValue, inside: panel.Contains, onBreak: () => _window?.HidePanel(restoreForeground: false, fades: true));
             }
         }
 
@@ -417,7 +417,7 @@ internal static partial class AppShortcutsHost
     {
         if (_window?.IsVisible == true)
         {
-            _window.HidePanel(restoreForeground: true);
+            _window.HidePanel(restoreForeground: true, fades: true);
             return;
         }
 

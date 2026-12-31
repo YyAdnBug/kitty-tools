@@ -2,6 +2,7 @@
 // \\服务器\共享\ 开头时，直接列出那个文件夹里的东西，顺序同资源管理器按名称排（文件夹在前、数字按大小）；最后一个 \ 后面没打完的那段按名字筛
 // （开头对上的在前、名字中间对上的在后）。Tab 进（补成「路径\名字\」）、Shift+Tab 回上一级。
 // 列整个文件夹时（PLAN-v69，mac 06eba2ab）：第一行是面包屑（Crumbs，点哪一截去哪一级），隐藏的项（点开头、隐藏属性）排在原位、淡一点，
+// 那一行固定在列表上面不跟着滚；往上走时选中来的那一支（Branch，mac 0eed7e1c）；
 // 拨眼睛 / Ctrl+Shift+. 收起；系统保护的（隐藏 + 系统属性：desktop.ini、$RECYCLE.BIN，资源管理器打开「隐藏的项目」也不列）没打字时不列。
 // 最多 200 行，多的那些最后一行「还有 N 项」（mac PathBrowser.limit / pick）。
 // 这里只管字符串和排序，读文件夹在 Launcher/LauncherModel（线程池，网络路径 1 秒没回就不列）。
@@ -65,11 +66,18 @@ public static class PathBrowse
         return root.Length > 1 && full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? @"~\" + full[root.Length..] : full;
     }
 
+    /// <summary>斜杠都换成反斜杠；单独一个 ~ 当成 ~\（mac request(for:)）。</summary>
+    private static string Normalized(string query)
+    {
+        var text = query.TrimStart().Replace('/', '\\');
+        return text == "~" ? @"~\" : text;
+    }
+
     /// <param name="home">用户文件夹（~ 换成它）。</param>
     /// <param name="variable">%名字% 换成什么；没有这个变量返回 null（那就不是路径）。</param>
     public static Parsed? Parse(string query, string home, Func<string, string?> variable)
     {
-        var text = query.TrimStart().Replace('/', '\\');
+        var text = Normalized(query);
         var cut = text.LastIndexOf('\\');
         if (cut < 0 || !LooksLikePath(text))
         {
@@ -214,11 +222,37 @@ public static class PathBrowse
     public static string PowerShellQuoted(string path) => "'" + path.Replace("'", "''", StringComparison.Ordinal) + "'";
 
     /// <summary>
-    /// Shift+Tab 回上一级：先去掉没打完的那段；已经是「…\」就去掉最后一层。到了根（C:\、~\、%变量%\、\\服务器\共享\）不再往上，返回 null。
+    /// Backspace 该退一级而不是删字：路径以 \ 结尾（只删掉那个 \ 的话列表不变，等于白按）。「~\」和根照常删字，按住不放能清空（mac goesUpOnDelete）。
     /// </summary>
-    public static string? Up(string query)
+    public static bool GoesUpOnDelete(string query, string home)
+        => Normalized(query) is var text && text.EndsWith('\\') && text != @"~\" && Up(query, home) is not null;
+
+    /// <summary>
+    /// 从 to 往上走到 folder（以 \ 结尾）时，来的是里面的哪一项（真实路径）；不是往上走就是 null。手打的大小写可以和盘上的不一样（mac branch）。
+    /// </summary>
+    public static string? Branch(string to, string folder)
     {
-        var text = query.TrimStart().Replace('/', '\\');
+        if (!to.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var name = to[folder.Length..].Split('\\')[0];
+        return name.Length == 0 ? null : folder + name;
+    }
+
+    /// <summary>
+    /// 回上一级（Shift+Tab、Ctrl+↑、路径末尾的 \ 后面按 Backspace）：先去掉没打完的那段；已经是「…\」就去掉最后一层。
+    /// ~\ 换成展开的写法往上走（C:\Users\，mac parentQuery）；到了根（C:\、%变量%\、\\服务器\共享\）不再往上，返回 null。
+    /// </summary>
+    public static string? Up(string query, string home)
+    {
+        var text = Normalized(query);
+        if (text == @"~\")
+        {
+            text = home.TrimEnd('\\') + "\\";
+        }
+
         if (!LooksLikePath(text))
         {
             return null;

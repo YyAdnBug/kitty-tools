@@ -14,7 +14,8 @@ internal sealed class ScriptPage
 {
     public required ScriptCommand Script { get; init; }
 
-    public required IReadOnlyList<string> Arguments { get; init; }
+    /// <summary>交给它的参数；看全文时右键菜单又交来的文件并进来（RunFromExplorer）。</summary>
+    public required IReadOnlyList<string> Arguments { get; set; }
 
     /// <summary>true = 看全文那一页；false = 全部输出那一页。</summary>
     public required bool IsReview { get; init; }
@@ -145,18 +146,55 @@ internal sealed partial class LauncherModel
     /// <summary>
     /// 在资源管理器右键里点了一条自己的脚本（PLAN-v69，mac runFromFinder，issue #126）。blank：在空白处点的，files 是那个文件夹（脚本不收参数、
     /// 在它里面跑）；不然选中的一个一个完整路径是参数。只认脚本文件夹里读到的、开着的那几条。还没读过的先读；下载来的先看全文；写了 confirm 的先问；
-    /// 不记使用。
+    /// 不记使用。一次选的文件可能分两批到：同一条正在读、正在问、正在跑时，后到的排着（ScriptHost.Leave），跑完接着做。
     /// </summary>
     public async void RunFromExplorer(string path, IReadOnlyList<string> files, bool blank)
+    {
+        if (!blank && (_explorerStarting.Contains(path) || ScriptHost.IsRunning(path)))
+        {
+            ScriptHost.Leave(path, files);
+            return;
+        }
+
+        _explorerStarting.Add(path);
+        try
+        {
+            await StartFromExplorer(path, files, blank);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"script.explorer-failed {ex.GetType().Name}");
+        }
+        finally
+        {
+            _explorerStarting.Remove(path);
+        }
+
+        // 没跑起来（不在了、不处理这种文件、用户说不跑）：这会儿又到的也不跑。跑起来了的由 ScriptHost.End 接着做
+        if (!ScriptHost.IsRunning(path))
+        {
+            ScriptHost.TakeLeft(path);
+        }
+    }
+
+    /// <summary>右键菜单交来、还没跑起来的那几条（正在读脚本文件夹、正在问要不要跑）。</summary>
+    private readonly HashSet<string> _explorerStarting = new(StringComparer.OrdinalIgnoreCase);
+
+    private async Task StartFromExplorer(string path, IReadOnlyList<string> files, bool blank)
     {
         static ScriptCommand? Find(string path)
             => ScriptLibrary.FinderScripts.FirstOrDefault(script => string.Equals(script.Path, path, StringComparison.OrdinalIgnoreCase) &&
                                                                     LauncherCommandKeys.Settings.IsOn(LauncherCommandKeys.ScriptId(script)));
 
+        if (Find(path) is null)
+        {
+            await ScriptWaits.AfterReading("explorer:" + path, Path.GetFileNameWithoutExtension(path), () => Find(path) is not null, () => { });
+            // 等的时候又到的那一批，同一次选的：一起交
+            files = files.Concat(blank ? new List<string>() : ScriptHost.TakeLeft(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         if (Find(path) is not { } script)
         {
-            ScriptWaits.AfterReading("explorer:" + path, Path.GetFileNameWithoutExtension(path), () => Find(path) is not null,
-                () => RunFromExplorer(path, files, blank));
             return;
         }
 
@@ -177,6 +215,13 @@ internal sealed partial class LauncherModel
         IReadOnlyList<string> arguments = blank ? Array.Empty<string>() : files;
         if (script.IsDownloaded)
         {
+            if (Page is { IsReview: true } page && page.Script.Path == script.Path && page.Script.Directory == script.Directory && !blank)
+            {
+                // 这一页已经开着（启动器一收起它就没了），是同一次选的第二批：一起交
+                page.Arguments = page.Arguments.Union(arguments, StringComparer.OrdinalIgnoreCase).ToList();
+                return;
+            }
+
             if (OverlayHost.VisibleLauncher is null)
             {
                 OverlayHost.Show(OverlayKind.Launcher);
@@ -186,7 +231,7 @@ internal sealed partial class LauncherModel
             return;
         }
 
-        if (script.Confirmation is { } confirmation && !ScriptHost.IsRunning(script))
+        if (script.Confirmation is { } confirmation && !ScriptHost.IsRunning(script.Path))
         {
             // 只写了 @kitty.confirm、没写哪一句的，默认那句说的是启动器里再按一次 Enter
             var detail = confirmation != ScriptCommand.ConfirmationFor(string.Empty, script.Title) ? confirmation
@@ -283,8 +328,12 @@ internal sealed partial class LauncherModel
 
         if (_detachedPages.Remove(page))
         {
-            // 跑着时启动器收起了：右下角说结果（Esc 停掉的不说）
-            if (outcome.End != ScriptRunner.End.Stopped)
+            // 跑着时启动器收起了：右下角说结果；从提示上点「停止」的说停了（同别的模式）
+            if (outcome.End == ScriptRunner.End.Stopped)
+            {
+                NoticeHost.Show(T("「{0}」停了", page.Script.Title), page.Failure ?? string.Empty, NoticeTone.Normal);
+            }
+            else
             {
                 NoticeHost.Show(page.Failure is null ? T("「{0}」运行完了", page.Script.Title) : T("「{0}」没成", page.Script.Title),
                     page.Failure ?? ScriptText.LastLine(outcome.Output) ?? string.Empty,

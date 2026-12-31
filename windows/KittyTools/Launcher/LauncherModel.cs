@@ -250,7 +250,7 @@ internal sealed partial class LauncherModel
             .ToList();
         PathFacts.Refresh(paths, () =>
         {
-            if (_shown && !UserMovedSelection && _armed is null && Mode == LauncherMode.Normal)
+            if (_shown && !UserMovedSelection && _armed is null && Mode == LauncherMode.Normal && !UsesListScript)
             {
                 Search(Query);
                 ResultsChanged(KeptRow);
@@ -263,10 +263,19 @@ internal sealed partial class LauncherModel
     {
         if (_shown && !UserMovedSelection && _armed is null && Mode == LauncherMode.Normal && Query.Trim().Length > 0)
         {
+            // 在跑的列表脚本接着跑（同一条不会重起，StartList）：按过的 Enter 接着等它（mac scriptsChanged）
+            var runs = _runsWhenListed;
             Search(Query);
+            _runsWhenListed = runs && _listPending is not null;
             ResultsChanged(null);
         }
     }
+
+    /// <summary>
+    /// 现在打的是在用一条列表脚本：后台读完别的东西（应用目录、书签、图标）时不重搜——会让它再跑一遍，按过的 Enter 也丢了（mac usesListScript）。
+    /// </summary>
+    private bool UsesListScript
+        => ScriptText.InvocationFor(Query, Scripts, ScriptAlias) is { Script.Mode: ScriptMode.List };
 
     /// <summary>开着的脚本（命令表里没关的；脚本命令整个关着时没有）。</summary>
     private IReadOnlyList<ScriptCommand> Scripts
@@ -336,7 +345,7 @@ internal sealed partial class LauncherModel
     /// <summary>脚本的网址图标下到了：开着就按原来的查询重列一遍（选中留在原来那一行），图标换上。上着膛时不动。</summary>
     private void ScriptIconArrived()
     {
-        if (_shown && _armed is null && Mode == LauncherMode.Normal)
+        if (_shown && _armed is null && Mode == LauncherMode.Normal && !UsesListScript)
         {
             Search(Query);
             ResultsChanged(null);
@@ -394,7 +403,7 @@ internal sealed partial class LauncherModel
     /// <summary>后台换上了新的应用目录 / 浏览器数据：开着、在搜、用户还没挑过、没上膛时按新的重搜。</summary>
     private void RefreshIfIdle(int minLength, bool whenBare = false)
     {
-        if (_shown && !UserMovedSelection && _armed is null && Mode == LauncherMode.Normal &&
+        if (_shown && !UserMovedSelection && _armed is null && Mode == LauncherMode.Normal && !UsesListScript &&
             (Query.Trim().Length >= minLength || (whenBare && IsShowingHome && Results.Count == 0)))
         {
             Search(Query);
@@ -407,6 +416,11 @@ internal sealed partial class LauncherModel
     public void Search(string query)
     {
         _bareHome &= query == Query;
+        if (query != Query)
+        {
+            _pathBranch = null;
+        }
+
         Query = query;
         Error = null;
         _armed = null;
@@ -1058,9 +1072,10 @@ internal sealed partial class LauncherModel
     // ---- 文件搜索、带对象模式（异步）
 
     /// <summary>
-    /// 后台结果到了时停在哪一行：接着上次的查询呼出、还没自己挪过选中时，回到上次那一行（L4：打开文件后再呼出，文件结果是后到的）。
+    /// 后台结果到了时停在哪一行：接着上次的查询呼出、还没自己挪过选中时，回到上次那一行（L4：打开文件后再呼出，文件结果是后到的）；
+    /// 路径模式往上走、那个文件夹刚读到时，是来的那一支（GoToPath）。
     /// </summary>
-    private string? KeptRow => ResumesQuery && !UserMovedSelection ? KeptSelection : null;
+    private string? KeptRow => UserMovedSelection ? null : _pathBranch ?? (ResumesQuery ? KeptSelection : null);
 
     // ---- 路径模式（PLAN-v26 L1）
 
@@ -1069,7 +1084,7 @@ internal sealed partial class LauncherModel
 
     /// <summary>
     /// 列出输入的那个文件夹（PLAN-v41 复查 L24、PLAN-v69，mac showPath）：读过就按没打完的那段筛，没读过先在后台读（读好了重搜一遍）；没打完的那段
-    /// 正好是里面的一个文件夹就当进到它里面。列整个文件夹时第一行是面包屑（Enter 打开它），下面一条线隔开；都不写副标题和种类，最多 200 行、
+    /// 正好是里面的一个文件夹就当进到它里面。列整个文件夹时第一行是面包屑（Enter 打开它），固定在列表上面（PinnedRows）；都不写副标题和种类，最多 200 行、
     /// 多的最后一行「还有 N 项」。还没读到时先留着上一次的结果，0.15 s 还没到才清空、写「正在读取…」。
     /// </summary>
     private void BrowsePath(PathBrowse.Parsed browse)
@@ -1125,11 +1140,6 @@ internal sealed partial class LauncherModel
         if (partial.Length == 0)
         {
             rows.Add(PathFolderRow(folder, typed, PathBrowse.HasHidden(entries) ? showsHidden : null));
-            // 面包屑和里面的东西之间一条线
-            if (picked.Count > 0)
-            {
-                Groups = new List<LauncherGroup> { new(1, null) };
-            }
         }
 
         rows.AddRange(picked.Select(entry => new LauncherItem
@@ -1173,6 +1183,32 @@ internal sealed partial class LauncherModel
             ShowsHidden = showsHidden,
         };
     }
+
+    /// <summary>前几行固定在列表上面、不跟着滚：路径模式的面包屑（0 或 1 行，mac pinnedRows）。</summary>
+    public int PinnedRows => Results.Count > 0 && Results[0].Crumbs is not null ? 1 : 0;
+
+    /// <summary>往上走时来的那一支（结果的编号）：要的文件夹还没读到就先记着，读到了选中它；搜索框的字一变就不算了。</summary>
+    private string? _pathBranch;
+
+    /// <summary>
+    /// 点面包屑的一截、文件夹行尾的箭头，和往上走的几个键：搜那个文件夹。往上走时交回来的那一支，面板选中它，Tab 就能回去（mac goToPath）。
+    /// </summary>
+    public string? GoToPath(string path)
+    {
+        var from = PathQuery(Query) is { } old ? old.Folder + old.Partial : null;
+        Search(path);
+        _pathBranch = from is not null && PathQuery(path) is { } now && PathBrowse.Branch(from, now.Folder) is { } branch
+            ? new LauncherItem { Kind = LauncherKind.Path, Target = branch }.Id
+            : null;
+        return _pathBranch;
+    }
+
+    /// <summary>上一级（搜索框里换成什么）；不在路径模式、已经到了根是 null。</summary>
+    public string? PathAbove => InPathMode ? PathBrowse.Up(Query, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) : null;
+
+    /// <summary>Backspace 退一级：列着一个文件夹的时候才是（不存在的文件夹里照常改错字，mac goesUpOnDelete）。</summary>
+    public bool GoesUpOnDelete
+        => PinnedRows > 0 && PathBrowse.GoesUpOnDelete(Query, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
     /// <summary>第一行末尾有没有那只眼睛：在筛选、里面没有隐藏的、读不出来时没有，Ctrl+Shift+. 也就不管用（mac offersPathHidden）。</summary>
     public bool OffersPathHidden => InPathMode && Results.Count > 0 && Results[0].ShowsHidden is not null;
@@ -1232,9 +1268,10 @@ internal sealed partial class LauncherModel
         _pathPending = false;
     }
 
-    /// <summary>读过的文件夹作废（里面的东西可能变了）；还在读的不要了。</summary>
+    /// <summary>读过的文件夹作废（里面的东西可能变了）；还在读的、往上走来的那一支都不要了。</summary>
     private void ForgetPaths()
     {
+        _pathBranch = null;
         _pathListings.Clear();
         _pathReads = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     }
@@ -1315,26 +1352,6 @@ internal sealed partial class LauncherModel
             Log.Warn($"launcher.path-read {ex.GetType().Name}");
             return new PathListing(null, T("读不出这个文件夹"));
         }
-    }
-
-    /// <summary>Shift+Tab：路径模式里回上一级（到了根不动）。不是路径模式返回 false（交给原来的 Tab）。</summary>
-    public bool GoUp()
-    {
-        if (!InPathMode)
-        {
-            return false;
-        }
-
-        if (PathBrowse.Up(Query) is { } up)
-        {
-            ReplaceQuery(up);
-        }
-        else
-        {
-            Beep();
-        }
-
-        return true;
     }
 
     // ---- 文件的几样（PLAN-v26 L2、L3）：在终端中打开、拷贝文件、复制 PowerShell 写法的路径，多选时一起打开 / 显示 / 复制 / 删
@@ -2378,7 +2395,7 @@ internal sealed partial class LauncherModel
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static partial bool MessageBeep(uint type);
 
-    /// <summary>Alt+Enter / Shift+Enter 搜的字：文件搜索去掉关键词、fy 是要翻译的那段；cb、带对象模式没有。</summary>
+    /// <summary>Alt+Enter / Shift+Enter 搜的字：文件搜索去掉关键词、fy 是要翻译的那段；cb、带对象模式没有，路径模式里是一条路径、也没有。</summary>
     private string SearchText
     {
         get
@@ -2391,7 +2408,7 @@ internal sealed partial class LauncherModel
             var trimmed = Query.Trim();
             if ((Features.IsOn(Feature.Clipboard) && LauncherCommands.ClipQuery(trimmed) is not null) ||
                 (Features.IsOn(Feature.Snippets) && LauncherCommands.SnippetQuery(trimmed) is not null) ||
-                Mode.ListsProcesses() || Mode.ListsApps())
+                Mode.ListsProcesses() || Mode.ListsApps() || InPathMode)
             {
                 return string.Empty;
             }

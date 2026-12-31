@@ -4,7 +4,7 @@
 // 常用一条都还原不出来时，「常用」先列系统记的最近运行过的应用（MostUsedApps，PLAN-v29 L1）。
 namespace KittyTools.Core;
 
-public readonly record struct LauncherGroup(int Row, string? Title);
+public readonly record struct LauncherGroup(int Row, string Title);
 
 public static class LauncherHome
 {

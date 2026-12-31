@@ -1,7 +1,8 @@
 // 启动器里本 App 自己的动作（PLAN-v9-launcher R12 = PLAN-v9 L8，照 mac LauncherItem.actions）：和托盘菜单同名同序——
 // 剪贴板历史、粘贴下一条（排着粘贴队列时）、片段（PLAN-v29 C1）、暂停记录剪贴板（副标题写正在记录 / 已暂停）、忽略下一次复制（没暂停时）、
 // 停止粘贴队列（排着时；PLAN-v40 起这一节的先后同 mac）｜输入翻译、复制即译（已开启 / 已关闭）｜截图、截图翻译、截取上次区域、
-// 识字、截图历史、钉住剪贴板内容、隐藏 / 显示全部钉图和关闭全部钉图（有钉图时，PLAN-v9 S10）、录屏、录音｜便签（快速记一条、新建便签、全部便签、
+// 延时截图、长截图、识字、取色（长截图、取色 PLAN-v69 第二轮）、录屏、录音、钉住剪贴板里的图或文字、截图历史、隐藏 / 显示全部钉图和关闭全部钉图
+// （有钉图时，PLAN-v9 S10）｜便签（快速记一条、新建便签、全部便签、
 // 屏幕边缘的便签、记下选中的字 PLAN-v29 N1）｜打开主界面（PLAN-v10 §5）、设置、快捷键速查表、
 // 关于 Kitty Tools、查看日志、导出诊断包（这两条只在启动器和 设置 › 关于，托盘菜单不加，PLAN-v58）、检查更新（有新版本时「更新到 x」）、退出 Kitty Tools。
 // 关着的功能那一节不列（Feature）；启动器自己、划词翻译不列（点了启动器，原来的程序就不在前台了，取不到选中的字，同托盘 G1）。
@@ -36,6 +37,11 @@ internal static class LauncherActions
     public const string ScreenshotTranslate = "action:screenshot-translate";
     public const string ScreenshotLast = "action:screenshot-last";
     public const string DelayedScreenshot = "action:delayed-screenshot";
+
+    /// <summary>长截图、取色（mac 0.12.1 的全局动作）：同一个框选，一个框完直接转长截图，一个只有放大镜、点一下复制色值。</summary>
+    public const string ScrollScreenshot = "action:scroll-screenshot";
+
+    public const string PickColor = "action:pick-color";
     public const string Ocr = "action:ocr";
     public const string ShotHistory = "action:shot-history";
 
@@ -147,7 +153,8 @@ internal static class LauncherActions
                 SettingsService.Current.CopyTranslate ? T("已开启") : T("已关闭")));
         }
 
-        // 截图与录制的先后同 mac（截图、截取上次区域、识字、录屏、录音、钉住剪贴板内容、截图历史、钉图两项，REVIEW R90）
+        // 截图与录制的先后同 mac（截图、截取上次区域、延时截图、长截图、识字、取色、录屏、录音、钉住剪贴板里的图或文字、
+        // 截图历史、晾衣绳、钉图两项，REVIEW R90）
         var screenshot = Features.IsOn(Feature.Screenshot);
         if (screenshot)
         {
@@ -156,7 +163,11 @@ internal static class LauncherActions
             items.Add(Item(new(ScreenshotLast, "截取上次区域", "Capture Last Region", FeatureIcons.ScreenshotLast, "capture", HotKeyActions.ScreenshotLast)));
             items.Add(Item(new(DelayedScreenshot, "延时截图", "Delayed Screenshot Timer Self-timer 延时 定时 倒计时", Glyphs.Clock, "capture",
                 HotKeyActions.DelayedScreenshot)));
+            items.Add(Item(new(ScrollScreenshot, "长截图", "Scrolling Screenshot Long Full Page 滚动截图 滚动截屏 整页截图 长图", Glyphs.LongScreenshot,
+                "capture", HotKeyActions.ScrollScreenshot)));
             items.Add(Item(new(Ocr, "识字", "OCR Recognize Text QR", FeatureIcons.ScreenshotText, "capture", HotKeyActions.Ocr)));
+            items.Add(Item(new(PickColor, "取色", "Color Picker Eyedropper Hex 取色器 吸管 拾色 颜色 色值", Glyphs.Eyedropper, "capture",
+                HotKeyActions.PickColor)));
         }
 
         if (Features.IsOn(Feature.Recording))
@@ -177,7 +188,7 @@ internal static class LauncherActions
         if (screenshot)
         {
             // 搜「钉图」「贴图」也找得到它（标题是「钉住…」；别家把钉文字叫贴图，mac 同）
-            items.Add(Item(new(PinClipboard, "钉住剪贴板内容", "Pin Clipboard Image Text", FeatureIcons.Pin, "capture",
+            items.Add(Item(new(PinClipboard, "钉住剪贴板里的图或文字", "Pin Clipboard Image Text", FeatureIcons.Pin, "capture",
                 HotKeyActions.PinClipboard, new[] { "钉图", "贴图" })));
             items.Add(Item(new(ShotHistory, "截图历史", "Screenshot History", FeatureIcons.ScreenshotHistory, "capture", HotKeyActions.ShotHistory)));
             items.Add(Item(new(Shelf, "晾衣绳", "Clothesline Screenshot Shelf", FeatureIcons.Clothesline, "capture", HotKeyActions.Clothesline,
@@ -185,9 +196,9 @@ internal static class LauncherActions
             if (PinHost.Count > 0)
             {
                 items.Add(Item(new(PinsToggle, PinHost.AllHidden ? "显示全部钉图" : "隐藏全部钉图", "Show Hide All Pins",
-                    Glyphs.Pin, "capture", Aliases: new[] { "隐藏钉图", "显示钉图", "贴图" })));
+                    Glyphs.Pin, "capture", HotKeyActions.PinsToggle, new[] { "隐藏钉图", "显示钉图", "贴图" })));
                 items.Add(Item(new(PinsClose, "关闭全部钉图", "Close All Pins Unpin Dismiss", Glyphs.Unpin, "capture",
-                    Aliases: new[] { "关闭钉图", "取消钉图", "取消所有钉图", "一键关闭钉图", "贴图" })));
+                    HotKeyActions.PinsClose, new[] { "关闭钉图", "取消钉图", "取消所有钉图", "一键关闭钉图", "贴图" })));
             }
         }
 
@@ -290,7 +301,7 @@ internal static class LauncherActions
 
     /// <summary>
     /// 能设的那几条（mac MenuExtra + scriptActions）：归哪个功能（null = 不归哪个、一直有）、名字。此刻列不列看 Items（暂停着时没有「忽略下一次复制」）。
-    /// 有全局动作的不在这里，直接设全局快捷键；钉图两项等它们成了全局动作（mac 就是）再接，先不给设。
+    /// 有全局动作的（钉图两项也是，PLAN-v65）不在这里，直接设全局快捷键。
     /// </summary>
     private static readonly Dictionary<string, (string Title, Feature? Feature)> Extras = new(StringComparer.Ordinal)
     {
@@ -350,7 +361,7 @@ internal static class LauncherActions
             or Record or Audio => "capture",
         NoteCapture or NoteNew or NoteAll or NoteDeck or NoteFromSelection => "notes",
         ReminderNew => "reminders",
-        DelayedScreenshot or RecordPause => "capture",
+        DelayedScreenshot or ScrollScreenshot or PickColor or RecordPause => "capture",
         ScriptNew or ScriptGuide => "launcher",
         KeepAwake => "keepAwake",
         AppShortcuts => "shortcut",
@@ -382,6 +393,8 @@ internal static class LauncherActions
         Screenshot => FeatureIcons.Screenshot,
         // 自画的那套里没有计时器、暂停（mac 用系统符号 timer、pause.circle）：和截图、录屏分得开
         DelayedScreenshot => Glyphs.Clock,
+        ScrollScreenshot => Glyphs.LongScreenshot,
+        PickColor => Glyphs.Eyedropper,
         ScreenshotLast => FeatureIcons.ScreenshotLast,
         ScreenshotTranslate => FeatureIcons.TranslateScreenshot,
         Ocr => FeatureIcons.ScreenshotText,
@@ -477,6 +490,12 @@ internal static class LauncherActions
                 break;
             case DelayedScreenshot:
                 DelayedShot.Toggle();
+                break;
+            case ScrollScreenshot:
+                StartLater(() => ScreenshotSession.Start(ScreenshotMode.Capture, autoScroll: true));
+                break;
+            case PickColor:
+                StartLater(() => ScreenshotSession.Start(ScreenshotMode.Capture, picksColor: true));
                 break;
             case Ocr:
                 StartLater(() => ScreenshotSession.Start(ScreenshotMode.Ocr));

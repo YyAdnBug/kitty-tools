@@ -89,7 +89,8 @@ public sealed record ExplorerRequest(string Action, IReadOnlyList<string> Paths,
 
     /// <summary>
     /// KittyTools.exe --explorer 动作 路径 [送到的文件夹]：不是这个写法、动作不认得、路径不像 Windows 的完整路径给 null。
-    /// 移动到 / 复制到后面多一个文件夹（盘根写成 "E:\\"，解出来是 E:\；有的解法给 E:"，CleanPath 换回来）。
+    /// 移动到 / 复制到后面多一个文件夹（盘根写成 "E:\\"，解出来是 E:\；有的解法给 E:"，CleanPath 换回来）；在空白处跑自己的脚本是脚本在前、
+    /// 文件夹在后（ExplorerMenuRules.Command 写明了为什么）。
     /// </summary>
     public static ExplorerRequest? Parse(IReadOnlyList<string> args)
     {
@@ -125,7 +126,9 @@ public sealed record ExplorerRequest(string Action, IReadOnlyList<string> Paths,
             }
         }
 
-        return new ExplorerRequest(args[at + 1], new[] { path }, to);
+        return args[at + 1] == ExplorerMenuRules.ScriptHere
+            ? to is null ? null : new ExplorerRequest(args[at + 1], new[] { to }, path)
+            : new ExplorerRequest(args[at + 1], new[] { path }, to);
     }
 
     /// <summary>管道里的几行：explorer、动作、（「&gt;文件夹」）、每行一个路径（路径里不会有换行：Windows 的文件名不许有控制字符）。</summary>
@@ -505,12 +508,15 @@ public static class ExplorerMenuRules
 
     /// <summary>
     /// 一项的命令行：exe 套引号，路径套引号（"%1" / "%V"，learn.microsoft.com 写明要引号）；移动到 / 复制到列出来的那几个后面再跟送到的文件夹，
-    /// 盘根结尾的「\」写成两个（"E:\\" 解出来是 E:\，一个的话「\"」会被当成引号）。
+    /// 盘根结尾的「\」写成两个（"E:\\" 解出来是 E:\，一个的话「\"」会被当成引号）。在空白处跑自己的脚本时反过来，脚本在前、"%V" 放最后：
+    /// 盘根的 %V 是「D:\」，结尾的「\"」当成了引号、会把后面的参数并进来；放最后就只多一个引号，CleanPath 会收拾。
     /// </summary>
     public static string Command(string exe, string action, string placeholder, string? to = null)
         => to is null
             ? $"\"{exe}\" --explorer {action} \"{placeholder}\""
-            : $"\"{exe}\" --explorer {action} \"{placeholder}\" \"{(to.EndsWith('\\') ? to + "\\" : to)}\"";
+            : action == ScriptHere
+                ? $"\"{exe}\" --explorer {action} \"{to}\" \"{placeholder}\""
+                : $"\"{exe}\" --explorer {action} \"{placeholder}\" \"{(to.EndsWith('\\') ? to + "\\" : to)}\"";
 
     /// <summary>
     /// 只在这些扩展名上出现（AppliesTo，高级查询语法：System.FileExtension:=".png" OR …）。

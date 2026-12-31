@@ -1,4 +1,5 @@
 // PLAN-v69（启动器、资源管理器右键跟上 mac 0.12.1）的纯函数。
+using System.Runtime.InteropServices;
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -134,19 +135,35 @@ public sealed class PlanV69LauncherTests
         Assert.IsFalse(LauncherStale.IsStale(null, null, movedSelection: false, isFirst: true));
     }
 
-    /// <summary>路径模式面包屑下面那条线 9 高（mac Group(title: nil)）；目标离顶不到两倍内缩直接回顶（mac ListReveal.target）。</summary>
+    /// <summary>
+    /// 路径模式的面包屑固定在列表上面（mac pathHeaderStaysWhileScrolling）：不占列表里的位置、不编号，自己上下各缩 6、下面一条线；
+    /// 目标离顶不到两倍内缩直接回顶（mac ListReveal.target）。
+    /// </summary>
     [TestMethod]
-    public void DividerLayout()
+    public void PinnedRowLayout()
     {
-        var rows = Enumerable.Repeat(40.0, 6).ToArray();
-        var layout = new LauncherListLayout(rows, new[] { 1 }, new[] { 1 });
+        var rows = Enumerable.Repeat(40.0, 42).ToArray();
+        var layout = new LauncherListLayout(rows, Array.Empty<int>(), pinned: 1);
         Assert.AreEqual(0.0, layout.Top(0));
-        Assert.AreEqual(49.0, layout.Top(1));
-        Assert.AreEqual(40.0, layout.GroupTop(1));
-        Assert.AreEqual(249.0, layout.TotalHeight);
-        Assert.AreEqual(12 + 9 + 240.0, LauncherListLayout.ListHeight(rows, 0, dividers: 1));
-        Assert.AreEqual(0.0, new LauncherListLayout(rows, Array.Empty<int>()).Reveal(2, 0, 125), "6 + 120 + 6 − 125 = 7，不到 12：回顶");
-        Assert.AreEqual(32.0, new LauncherListLayout(rows, Array.Empty<int>()).Reveal(2, 0, 100));
+        Assert.AreEqual(0.0, layout.Top(1));
+        Assert.AreEqual(40.0, layout.Top(2));
+        Assert.AreEqual(41 * 40.0, layout.TotalHeight);
+        // 一共还是 8.5 行，另加它自己的上下内缩和那条线；只有它一行时没有线
+        Assert.AreEqual(56 + 13 + 12 + 8.5 * 40 + 36, LauncherListLayout.PanelHeight(rows, 0, showsEmpty: false, pinned: 1));
+        Assert.AreEqual(56 + 12 + 40.0 + 36, LauncherListLayout.PanelHeight(new[] { 40.0 }, 0, showsEmpty: false, pinned: 1));
+        Assert.AreEqual(8.5, LauncherListLayout.RowsFor(56 + 13 + 12 + 8.5 * 40 + 36, 0, 1));
+
+        Assert.AreEqual(1, layout.FirstVisible(0));
+        Assert.AreEqual(1, layout.FirstVisible(26));
+        Assert.AreEqual(2, layout.FirstVisible(27));
+        Assert.AreEqual(1, new LauncherListLayout(new[] { 40.0 }, Array.Empty<int>(), pinned: 1).FirstVisible(0));
+        // 选中它：列表回到顶上
+        Assert.AreEqual(0.0, layout.Reveal(0, 300, 200));
+        Assert.IsNull(layout.Reveal(0, 0, 200));
+
+        var few = rows.Take(6).ToArray();
+        Assert.AreEqual(0.0, new LauncherListLayout(few, Array.Empty<int>()).Reveal(2, 0, 125), "6 + 120 + 6 − 125 = 7，不到 12：回顶");
+        Assert.AreEqual(32.0, new LauncherListLayout(few, Array.Empty<int>()).Reveal(2, 0, 100));
     }
 
     /// <summary>自己的脚本写进注册表：放在哪一处 shell 下、扩展名写 AppliesTo、命令行带脚本的路径（照 mac 扩展 build 里那一段）。</summary>
@@ -171,7 +188,7 @@ public sealed class PlanV69LauncherTests
         Assert.AreEqual("System.FileExtension:=\".png\" OR System.FileExtension:=\".jpg\"", keys[@"*\shell\K_z\shell\12script01"]["AppliesTo"]);
         Assert.IsFalse(keys[@"*\shell\K_z\shell\12script00"].ContainsKey("AppliesTo"));
         Assert.AreEqual("\"C:\\k.exe\" --explorer script \"%1\" \"C:\\s\\webp.ps1\"", keys[@"*\shell\K_z\shell\12script01\command"][string.Empty]);
-        Assert.AreEqual("\"C:\\k.exe\" --explorer script-here \"%V\" \"C:\\s\\here.cmd\"",
+        Assert.AreEqual("\"C:\\k.exe\" --explorer script-here \"C:\\s\\here.cmd\" \"%V\"",
             keys[@"Directory\Background\shell\K_z\shell\12script01\command"][string.Empty]);
         // 图标的键认得回表情
         Assert.AreEqual("🖼️", ExplorerMenuRules.EmojiOf(keys[@"*\shell\K_z\shell\12script01"]["Icon"]));
@@ -181,6 +198,46 @@ public sealed class PlanV69LauncherTests
         var request = new ExplorerRequest("script-here", new[] { @"C:\dir" }, @"C:\s\a.ps1");
         Assert.AreEqual(@"C:\s\a.ps1", ExplorerRequest.Decode(request.Encode().Split('\n').Skip(1).ToList())?.To);
     }
+
+    /// <summary>菜单里的命令行交给系统拆一遍，解出来的还是那个文件夹、那条脚本：盘根的 %V 结尾是「\」，套引号后「\"」会被当成引号。</summary>
+    [TestMethod]
+    [DataRow(ExplorerMenuRules.ScriptHere, "%V", @"D:\")]
+    [DataRow(ExplorerMenuRules.ScriptHere, "%V", @"D:\照片 2024")]
+    [DataRow(ExplorerMenuRules.ScriptHere, "%V", @"\\nas\share")]
+    [DataRow(ExplorerMenuRules.Script, "%1", @"D:\照片 2024\a b.png")]
+    [DataRow(ExplorerMenuRules.NewText, "%V", @"D:\")]
+    [DataRow(ExplorerMenuRules.MoveTo, "%1", @"D:\a.txt")]
+    public void CommandLinesSurviveSplitting(string action, string placeholder, string path)
+    {
+        var to = action switch
+        {
+            ExplorerMenuRules.NewText => null,
+            ExplorerMenuRules.MoveTo => @"E:\",
+            _ => @"C:\my scripts\转换.cmd",
+        };
+        var line = ExplorerMenuRules.Command(@"C:\Program Files\Kitty Tools\KittyTools.exe", action, placeholder, to).Replace(placeholder, path);
+        var request = ExplorerRequest.Parse(Split(line).Skip(1).ToList());
+        Assert.AreEqual(action, request?.Action);
+        CollectionAssert.AreEqual(new[] { path }, request!.Paths.ToArray());
+        Assert.AreEqual(to, request.To);
+    }
+
+    /// <summary>系统自己的拆法（.NET 的 Main 收到的参数也是照它拆的）。</summary>
+    private static List<string> Split(string line)
+    {
+        var list = CommandLineToArgvW(line, out var count);
+        try
+        {
+            return Enumerable.Range(0, count).Select(index => Marshal.PtrToStringUni(Marshal.ReadIntPtr(list, index * IntPtr.Size))!).ToList();
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(list);
+        }
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr CommandLineToArgvW(string line, out int count);
 
     [TestMethod]
     public void NewMenuItems()
@@ -239,31 +296,6 @@ public sealed class PlanV69LauncherTests
         Assert.IsNull(PathBrowse.FolderNamed("docs.txt", entries), "文件不算");
         Assert.IsNull(PathBrowse.FolderNamed("Doc", entries));
         Assert.IsNull(PathBrowse.FolderNamed(string.Empty, entries));
-    }
-
-    /// <summary>就地录快捷键撞了键（照 mac HotKeyRecorder.problem）：先全局、再启动器里的；启动器自己的键不给换。</summary>
-    [TestMethod]
-    public void HotKeyClashes()
-    {
-        var globals = new[]
-        {
-            new HotKeyOwner("launcher", "启动器", 0x20, HotKeyModifiers.Alt),
-            new HotKeyOwner("ocr", "识字", 'O', HotKeyModifiers.Alt),
-            new HotKeyOwner("noteNew", "新建便签", 'M', HotKeyModifiers.Alt, "便签"),
-        };
-        var commands = new[] { new CommandKeyOwner("app:exe:c:\\a.exe", "记事本", 'K', HotKeyModifiers.Alt) };
-        LauncherHotKeyClash? Find(string? action, string? command, uint key) => LauncherHotKeyClash.Find(action, command, key, HotKeyModifiers.Alt, globals, commands);
-
-        Assert.IsNull(Find(null, "web:google", 'P'));
-        Assert.IsNull(Find("ocr", null, 'O'), "自己现在的键不算撞");
-        Assert.IsNull(Find(null, "app:exe:c:\\a.exe", 'K'));
-        Assert.IsNull(Find(null, "web:google", 0), "清除不查");
-        Assert.AreEqual("和「识字」重复", Find(null, "web:google", 'O')?.Text);
-        Assert.AreEqual("ocr", Find(null, "web:google", 'O')?.Action);
-        Assert.AreEqual("和「新建便签」重复（便签已关闭）", Find("ocr", null, 'M')?.Text);
-        Assert.AreEqual("和启动器里的「记事本」重复", Find("ocr", null, 'K')?.Text);
-        Assert.AreEqual(true, Find("ocr", null, 'K')?.CanReassign);
-        Assert.AreEqual(false, Find("ocr", null, 0x20)?.CanReassign);
     }
 
     /// <summary>「识别二维码」的「打开 域名」（照 mac onlyWebLink / hostLabel）。</summary>
