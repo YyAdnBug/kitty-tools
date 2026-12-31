@@ -691,6 +691,89 @@ struct UpdaterTests {
     #expect(updater.state == .installed(release), "没有可装的了：不会再装一遍")
   }
 
+  /// 重开的脚本（2026-12-31，真的 sh、假的 open）：等旧进程没了才打开；没成接着试，成了就停；一直不成有上限；
+  /// 记录写不进去也照样打开；新开的 App 删掉的记录不再写回来
+  @MainActor @Test func relaunchRetriesUntilOpened() async throws {
+    let work = FileManager.default.temporaryDirectory.appending(path: "UpdaterTests-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: work) }
+    try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+
+    /// 前 failing 次报 -609 的 open；返回它被叫了几次、记录
+    func run(failing: Int, record keeps: Bool = true) async throws -> (calls: Int, record: String?)
+    {
+      let id = UUID().uuidString
+      let calls = work.appending(path: "calls-\(id)")
+      let open = work.appending(path: "open-\(id)")
+      let record = work.appending(path: "record-\(id)")
+      let old = Process()
+      old.executableURL = URL(filePath: "/bin/sleep")
+      old.arguments = ["0.3"]
+      try old.run()
+      try """
+      #!/bin/sh
+      /bin/kill -0 \(old.processIdentifier) 2>/dev/null && echo early >>"\(calls.path)"
+      echo "$1" >>"\(calls.path)"
+      [ $(/usr/bin/grep -c . "\(calls.path)") -gt \(failing) ] && exit 0
+      echo "_LSOpenURLsWithCompletionHandler() failed with error -609." >&2
+      exit 1
+      """.write(to: open, atomically: true, encoding: .utf8)
+      try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: open.path)
+      if keeps { try Data("start\n".utf8).write(to: record) }
+      let status = try await Subprocess.run(
+        "/bin/sh",
+        [
+          "-c", Updater.relaunchScript(open: "'\(open.path)'", pause: 0.01), "/A b/Kitty.app",
+          "\(old.processIdentifier)", record.path,
+        ], timeout: .seconds(60)
+      ).status
+      #expect(status == 0 || failing >= Updater.relaunchTries)
+      let said = try String(contentsOf: calls, encoding: .utf8).split(separator: "\n")
+      #expect(said.allSatisfy { $0 == "/A b/Kitty.app" }, "旧进程还在就打开了，或者路径不对")
+      return (said.count, try? String(contentsOf: record, encoding: .utf8))
+    }
+
+    async let first = run(failing: 0)
+    async let third = run(failing: 2)
+    async let never = run(failing: 1000)
+    async let unrecorded = run(failing: 1, record: false)
+    let results = try await (first, third, never, unrecorded)
+    #expect(results.0.calls == 1)
+    #expect(results.1.calls == 3)
+    #expect(results.2.calls == Updater.relaunchTries)
+    #expect(results.3.calls == 2 && results.3.record == nil)
+
+    // 从记录里那一刻算起，不拿现在的时间比：全量并行时这条可能被晾上几分钟
+    func read(_ record: String?, after seconds: Double = 2) throws -> Updater.Relaunch {
+      let record = try #require(record)
+      let gone = try #require(record.firstMatch(of: /gone (\d+)/).flatMap { Double($0.1) })
+      return Updater.Relaunch(record: record, now: Date(timeIntervalSince1970: gone + seconds))
+    }
+    #expect(try read(results.0.record).result == .reopened)
+    let retried = try read(results.1.record)
+    #expect(retried.result == .reopened && retried.failures == 2 && retried.codes == ["-609"])
+    #expect(try read(results.2.record).result == .openFailed)
+    #expect(try read(results.0.record, after: 300).result == .neverStarted)
+  }
+
+  /// 记录 → 日志：各种断在半路的
+  @MainActor @Test func relaunchRecordTellsWhatHappened() {
+    let now = Date(timeIntervalSince1970: 1000)
+    func result(_ record: String) -> Updater.Relaunch.Result {
+      Updater.Relaunch(record: record, now: now).result
+    }
+    #expect(result("start\n") == .neverExited)
+    #expect(result("") == .neverExited)
+    // 开起来的那一刻，那一次 open 多半还没回话
+    #expect(result("start\ngone 998\n") == .reopened)
+    #expect(result("start\ngone 700\n") == .interrupted)
+    #expect(result("start\ngone 700\nexit 1 error -600.\n") == .interrupted)
+    let relaunch = Updater.Relaunch(
+      record:
+        "start\ngone 997\nexit 1 The application /Users/me/Kitty.app cannot be opened, error=Error Domain=NSOSStatusErrorDomain Code=-609 \"x\"\n",
+      now: now)
+    #expect(relaunch.logLabel == "reopened · after 3 s · open failed 1 -609", "路径不进日志")
+  }
+
   /// 整条链路：好包能换上；版本号对不上、包被改过（签名失效）都拒绝、原 App 不动；
   /// 签名有效但文件所有人可写的包装上后权限收紧（权限不在签名里）
   @Test(.enabled(if: zipPath != nil)) func installsSignedArchiveAndRejectsTampered() async throws {

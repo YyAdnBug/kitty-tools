@@ -131,6 +131,7 @@ extension AppDelegate {
       $0.processIdentifier != me.processIdentifier && rank($0) < rank(me)
     }
     guard let older else { return false }
+    Log.app.warning("已经有一个更早打开的在跑，让给它、自己退出")
     if let url = older.bundleURL { NSWorkspace.shared.open(url) } else { older.activate() }
     NSApp.terminate(nil)
     return true
