@@ -104,7 +104,7 @@ mac 撤回过的照旧不要：来源说一次、不逐行写「应用」、原�
 - **弹簧换成和 mac 同一根**（`Core/SpringEase.cs`）：原来那条不是弹簧，走到 90% 只用了 mac 一半不到的时间、冲过头是 mac 的 3–10 倍，全 App 的位移、缩放、改高都跟着又急又抖。现在是 SwiftUI `.spring(duration:bounce:)` 的解析解。
   所以**以前为了「看着像」而调过的数（时长、延迟、手写缓动）多半不对了**，过到的时候换回 mac 的数。
 - `MotionCurve` 九条（Instant、Track、Snap、Glide、Settle、Pop、Island、Retract、Swing）= mac `Style.Motion`；mac 就地写的 `.spring(duration: d, bounce: b)` 写成 `new SpringSpec(d, b)`。**mac 的 duration 是感知时长，不是动画的长度**：真停下来看 `SpringSpec.SettleSeconds`（glide 0.36 s、pop 0.50 s、swing 1.24 s）。
-- 位移 / 缩放（Composition）：`Motion.CurveTo(compositor, 目标, spec[, 初速度])`；现成的 `Entrance`、`SqueezeIn`、`Emerge`、`Zoom`、`Exit`、`Grow`、`Toggle`、`SwapGlyph`、`Trade`、`Cheer`、`SlideTo` / `SlideFrom`、`PressScale`、`RotateTo`、`Reveal`、`SettleIn`、`ShrinkOut`、`Shake`、`Wiggle`、`Swing`、`Bounce`。
+- 位移 / 缩放（Composition）：`Motion.CurveTo(compositor, 目标, spec[, 初速度])`；现成的 `Entrance`、`Emerge`、`Zoom`、`Exit`、`Grow`、`Toggle`、`SwapGlyph`、`Trade`、`Cheer`、`SlideTo` / `SlideFrom`、`PressScale`、`RotateTo`、`Reveal`、`SettleIn`、`ShrinkOut`、`Shake`、`Wiggle`、`Swing`、`Bounce`。
 - 宽高（要排版的）：`Motion.WidthFrom` / `HeightFrom`，自己写故事板的用 `Motion.SpringFrames(from, to, spec)`；窗口本身改高用 `Shell/FrameSpring.cs`（跟着刷新走，半路换目标带速度）；自己逐帧画的用 `SpringRun` / `SpringEase.Lerp`。
 - 淡变：`Motion.Fade` / `FadeIn` / `Crossfade`，缓动写好了（淡入 easeOut 0.12、淡出 easeIn 0.10、换内容 easeInOut 0.18、减弱动画 easeInOut 0.2）。mac `Curve` 里别的时长（iconSwap .25、tab .2、rowFlash 1.2 …）照 mac 的数传。
 - 同一个元素上 `OpacityTransition` / 门面 `Translation` 和 `GetElementVisual` 的动画不能一起用（会闪退）：外层管透明度、里层做位移缩放。

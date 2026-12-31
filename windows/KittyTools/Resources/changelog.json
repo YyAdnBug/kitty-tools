@@ -1,6 +1,1134 @@
 {
   "entries": [
     {
+      "version": "0.8.0",
+      "date": "2026-12-31",
+      "summary": "截图能一键贴进别的程序、把几扇窗口截成一张、对着原图改识别出来的字，表格能还原成真表格；录屏时能在画面上画；刘海岛能显示在所有屏幕上、能看歌词，跳动条真的跟着声音走；启动器里能一级一级点着浏览文件夹；资源管理器右键能跑自己的脚本；便签里能直接裁图；滚轮连着快拨会越滚越远。整个程序的动画和交互逐处重做了一遍，还修了一大批小毛病。",
+      "summaryEn": "Paste screenshots straight into another app, capture several windows in one image, proofread recognized text against the image, and turn tables in a screenshot back into real ones. Draw on screen while recording. The notch can show on every display with lyrics and bars that follow the music. Browse folders level by level in the Launcher, run your own scripts from File Explorer’s context menu, crop images inside notes, and flick the wheel to scroll farther. Animations and interactions have been reworked throughout, along with a long list of fixes.",
+      "items": [
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截完一键贴进聊天、文档：工具栏上点「贴进 App」或按 V，自动切过去贴好，下次点一下就是上回那个 App",
+          "textEn": "Paste a screenshot straight into a chat or document: click Paste into App on the toolbar or press V. It switches over and pastes, and remembers the app for next time"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "按住 Ctrl 点几扇窗口，松开就一起截成一张，窗口之间是透明的，被挡住的地方也是完整的",
+          "textEn": "Hold Ctrl and click several windows, then release to capture them in one image, with transparent gaps and no covered-up parts"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "标注能调任意颜色、不透明度和粗细，矩形、椭圆、箭头、直线能画虚线和点线，聚光灯多了椭圆",
+          "textEn": "Give annotations any color, opacity, and thickness, draw dashed or dotted rectangles, ellipses, arrows, and lines, and use an oval spotlight"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "荧光笔在一行字上横着划，会自动贴住这一行、和字一样高；按住 Alt 照旧随手画",
+          "textEn": "The highlighter snaps to the line of text you drag across. Hold Alt to draw freely"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "「长截图」「取色」能各设一个快捷键，不用先打开截图",
+          "textEn": "Scrolling Screenshot and Pick Color can each have their own shortcut"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "框选时点一下某条边或某个角，方向键就只动它，一次一个像素",
+          "textEn": "Click an edge or corner of the selection, and the arrow keys move just that part, one pixel at a time"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "识字能对着原图改错字：识字旁的 ▾ 选「对照原图改字…」，左边原图、右边文字，光标在哪一行图上就标出哪一行，能换排版再拷贝",
+          "textEn": "Proofread recognized text next to the image: choose Proofread Against Image… from the menu beside Capture Text, fix mistakes with the matching line highlighted, and switch layouts before copying"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图里的表格能还原成真正的表格：粘进表格软件一格一格放好，也能拷成 Markdown",
+          "textEn": "Turn a table in a screenshot back into a real table: paste it into a spreadsheet cell by cell, or copy it as Markdown"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图翻译盖回原图时能当场换：点译文卡片上的地球，或「翻译」旁的 ▾，选译成什么语言、用哪家服务，马上重翻。语言只管这一次截图，服务会记住",
+          "textEn": "When a screenshot is translated in place, you can switch on the spot: click the globe on the translation card, or the arrow next to Translate, to pick a language or service. The language applies to this screenshot only; the service is remembered"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图翻译盖回原图后，点图上的一段，就能看这一段的原文和译文，都能选中、单独拷贝",
+          "textEn": "After a screenshot is translated in place, click any part of it to see its original text and translation. You can select either one or copy just that part"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图翻译盖回原图后再挪动、拉大选区，停下来会自动重新翻译，不用再点一次",
+          "textEn": "Move or resize the selection after translating a screenshot in place and it translates again on its own once you stop"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "打码的「自动」也认得出密钥了：API Key、访问令牌、私钥这些，折成几行的也会整段盖上",
+          "textEn": "The Auto button for blurring now also covers API keys, access tokens and private keys, even when they wrap onto several lines"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "钉在屏幕上的图能接着标注：点一下它再按 A，或者右键「标注…」，画好就换到钉图上，之后还能再改",
+          "textEn": "Keep annotating a pinned image: click it and press A, or right-click and choose Annotate. Your markup appears on the pin and stays editable"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "钉图能拖边、拖角改大小，方向键微调位置（按住 Shift 走大步），右键能隐藏边框和阴影",
+          "textEn": "Resize a pin by dragging its edges or corners, nudge it with the arrow keys (hold Shift for bigger steps), and hide its border and shadow from the right-click menu"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "「隐藏 / 显示全部钉图」「关闭全部钉图」能设快捷键；关错了点提示上的「撤销」就都回来",
+          "textEn": "Hide / Show All Pins and Close All Pins can have shortcuts, and closing them all by mistake can be undone from the message"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图存出去的文件名能自己定：用日期、时间、当时在用的 App 拼，在 设置 › 截图 › 高级",
+          "textEn": "Choose how screenshot files are named, using the date, time, and the app you were in. Find it in Settings › Screenshot › Advanced"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图时指着按钮、列表、网页，先框住整颗按钮、整行、整段字，滚轮再换大小",
+          "textEn": "Pointing at a button, list, or web page now selects the whole button, row, or paragraph first. Scroll to go smaller or larger"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图的动画更顺：悬停的框在窗口之间滑过去，工具栏和影子一起出入，取消时屏幕淡回来",
+          "textEn": "Smoother screenshot animations: the highlight glides between windows, toolbars move with their shadows, and canceling fades the screen back"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "标注待在选区里，不再露出半截；放大镜会让开正在拖的选区",
+          "textEn": "Annotations stay inside the selection, and the magnifier keeps clear of the area you’re dragging"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图翻译默认把译文盖回截图上，不再弹出翻译浮窗，设置里那个开关也去掉了。想对比几家或者看词典，点译文卡片上或「翻译」旁 ▾ 里的「在浮窗里看」，只管这一次；以前特意选过「在浮窗里看」的不变",
+          "textEn": "Translate Screenshot now puts the translation back on the image by default instead of opening the translation panel, and its switch is gone from Settings. To compare services or see the dictionary, choose Show in Panel on the translation card or under ▾ next to Translate; it applies to that one time only. If you had chosen the panel yourself, nothing changes"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图里的识字默认在图上选字：拖动挑要的几句，没选就拷全部。想直接整段拷走，点识字旁 ▾ 里的「拷贝全部文字」；有二维码要拷它的内容也走这里。以前特意选过「拷贝全部文字」的不变",
+          "textEn": "Capture Text in the screenshot toolbar now lets you select text right on the image: drag to pick the lines you want, or copy with nothing selected to get everything. To copy it all at once, or to read a QR code, choose Copy All Text under ▾ next to it. If you had chosen Copy All Text yourself, nothing changes"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "识字慢的时候会提示「识别中…」；长截图标注完点「另存为」又取消，图不会丢，可以接着标或直接拷贝",
+          "textEn": "A “Recognizing…” notice now appears when text recognition takes a while. If you cancel Save As after annotating a scrolling capture, you can keep annotating or copy it instead of losing it"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "长图标注：双击改字松手才算，按住拖开就是挪；裁剪后框外的标注不再露着；Ctrl + 滚轮以指针为中心缩放",
+          "textEn": "Annotating long screenshots: a double-click edits text only when you release without dragging, annotations outside the crop are hidden, and Ctrl + scroll zooms around the pointer"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "钉图右上角的放大、缩小合成一颗，点开是和透明度一样的滑条：拖到想要的大小，两头的 − / + 一下一档，点百分比回到原始大小",
+          "textEn": "The zoom in and zoom out buttons on pinned screenshots are now one, opening a slider like the one for opacity. Drag to any size, step with − and +, or click the percentage to return to actual size"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图历史里删除不再先问，删错了点提示上的「撤销」或者按 Ctrl + Z 找回来",
+          "textEn": "Deleting from screenshot history no longer asks first. Click Undo in the message or press Ctrl+Z to bring items back"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "钉图出现和关掉、角落缩略图、晾衣绳上悬停和看大图的动画都更顺了",
+          "textEn": "Smoother animations for pins, the corner thumbnail, and hovering or previewing on the clothesline"
+        },
+        {
+          "type": "perf",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截完图，卡片马上飞过去，不用等拷贝或存储做完",
+          "textEn": "The thumbnail flies off as soon as you capture, without waiting for the copy or save to finish"
+        },
+        {
+          "type": "perf",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图翻译盖回原图时，翻好几段就先显示几段，不用等整张图都翻完",
+          "textEn": "When a screenshot is translated in place, each part now appears as soon as it’s ready instead of all at the end"
+        },
+        {
+          "type": "perf",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图历史里删掉的图不再占着硬盘",
+          "textEn": "Images removed from screenshot history no longer take up disk space"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "没截成时会说一声、能马上再试，不再点了没反应；抓屏卡住 5 秒就提示，不用一直等",
+          "textEn": "If a screenshot fails, you now see a message and can try again right away. A capture that stops responding gives up after 5 seconds"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图工具栏上小箭头的悬停底不再是两头尖的，和旁边的按钮拼成一颗",
+          "textEn": "The small arrows on the screenshot toolbar now share one rounded highlight with the button next to them"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "带阴影的窗口截图：提示和剪贴板历史里的宽高和图对得上，飞过去时窗口不再缩一下",
+          "textEn": "Window screenshots with a shadow now show their real size and no longer shrink for a moment as they fly off"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "「另存为」点了取消，图不再丢：提示上能接着拷贝或标注",
+          "textEn": "Canceling Save As no longer loses the screenshot. Copy it or keep annotating from the message"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "开着划词软件时，框完不再自己拷贝收起；触控板轻点两下按住拖，不再当成双击",
+          "textEn": "Screenshots no longer copy and close on their own when a text-selection tool is running, and tap-and-drag on a touchpad is no longer taken for a double-click"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "屏幕上铺着透明的悬浮窗时，单击照样能选中窗口；录屏和截图各记各的上次区域；滚轮连着换粗细，撤销一次就回去",
+          "textEn": "You can click to select windows under a transparent full-screen overlay, recordings and screenshots remember their own last area, and one undo reverts a whole run of scroll-wheel thickness changes"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图翻译盖回原图不再一半留着原文：译文太长放不下时，会把字再缩小一点、两行排紧贴上去；实在放不下的才留原文，译文照旧列在旁边的卡片里。也不会再盖住旁边的小图标",
+          "textEn": "Screenshots translated in place are no longer left half untranslated: when a translation is too long to fit, it’s set a little smaller and tighter. Only text that still can’t fit keeps the original, with its translation in the card beside the screenshot. Translations also no longer cover small icons nearby"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图翻译盖回原图时，有几段没翻成不再整张都没有译文：翻好的留着，没翻成的留原文，并告诉你有几段",
+          "textEn": "If some parts of a screenshot can’t be translated, the rest now stay translated; those parts keep their original text and you’re told how many there are"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图翻译盖回原图时，网址、邮箱、@账号、代码和命令原样留着，注释和正文照常翻译",
+          "textEn": "When Translate Screenshot puts the translation back on the image, web addresses, emails, @names, code and commands stay exactly as they were, while comments and body text are still translated"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图翻译盖回原图时，打码盖住的字不再拿去识别和翻译，也不会记进剪贴板历史",
+          "textEn": "Text you’ve redacted is no longer recognized, sent for translation or saved to clipboard history when you translate a screenshot in place"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "很长的图也能从头识字到尾，不再漏掉或重复几行，截图翻译和自动打码一起变准",
+          "textEn": "Tall images are now read from top to bottom without missing or repeating lines, which also improves screenshot translation and auto redaction"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "识字认出代码或终端里的字时保留换行和缩进，不再接成一行",
+          "textEn": "Capture Text now keeps line breaks and indentation when the text is code or terminal output, instead of joining it into one line"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "长截图自动滚动时，遇到几段一样的内容不再接反",
+          "textEn": "Scrolling captures no longer join content backwards when a page repeats the same lines during auto-scroll"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "选区跨两块屏时不能再把撤销掉的打码重做回来：那样屏幕上看着盖住了，存出去的图里却没有",
+          "textEn": "You can no longer redo a blur while the selection spans two displays. It looked covered on screen but was missing from the saved image"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "识字、复制二维码、拷贝译文时，如果剪贴板正被别的软件占着，会告诉你没复制成，不再照样显示「已复制」",
+          "textEn": "If another app is holding the clipboard when you capture text, copy a QR code or copy a translation, you’re now told it wasn’t copied instead of seeing “Copied”"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "数据恢复时，截图历史的图挪不开就停下来、什么都不动，不会把图弄丢",
+          "textEn": "If screenshot history images can’t be set aside while recovering your data, recovery now stops and leaves everything untouched, so no images are lost"
+        },
+        {
+          "type": "feat",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录屏时能在画面上画：点录制控制条上的画笔，画线、箭头、矩形，松手几秒后自己淡掉，都录进视频",
+          "textEn": "Draw on screen while recording: click the pen in the recording controls to add lines, arrows, and rectangles that are captured in the video and fade out a few seconds later"
+        },
+        {
+          "type": "ui",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录完的卡片上多了「修剪…」按钮，不用再去右键菜单里找",
+          "textEn": "The card shown after a screen recording now has a Trim button, so you no longer need the right-click menu"
+        },
+        {
+          "type": "ui",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录成 GIF 快到 1 分钟上限时有预告：最后 10 秒计时变成橙色，后面带上「/ 1:00」",
+          "textEn": "When recording a GIF, the timer turns orange and shows “/ 1:00” for the last 10 seconds before the 1-minute limit"
+        },
+        {
+          "type": "ui",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录屏、录音控制条的动画更顺：变宽、暂停、换成录制时都接着上一下走，右边的按钮一直在原地",
+          "textEn": "Recording controls move more smoothly when they widen, pause, or start recording, and the buttons on the right stay put"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "用蓝牙耳机录音，点开始后不再卡住一两秒；还没录起来时能取消",
+          "textEn": "Starting an audio recording with a Bluetooth headset no longer freezes for a second or two, and you can cancel before it begins"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录单个窗口时，窗口宽高是奇数像素也不再发虚",
+          "textEn": "Recordings of a single window are no longer blurry when its width or height is an odd number of pixels"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录屏、录音存到网络共享或挂在文件夹里的硬盘时，剩余空间看得准；停止时合上盖子，醒来不再误报没存好",
+          "textEn": "Free space is now checked correctly when saving to a network share or a drive mounted in a folder, and closing the lid while a recording is stopping no longer reports it as unsaved"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "很长的录屏、录音停下后不再卡住界面，真存好了才说「已保存」；没等存完就退出、更新或关机的，下次打开自动接着存好",
+          "textEn": "Stopping a long recording no longer freezes the app, and it’s only reported as saved once it really is; if you quit, update, or shut down before then, saving finishes the next time you open Kitty Tools"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录音写不进去时（比如拔掉了硬盘）马上停下并告诉你，不再继续走字却什么都没录上",
+          "textEn": "If an audio recording can’t be written, for example because the drive was unplugged, it now stops and tells you instead of running on without recording anything"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录屏、录音中途停下时会说清原因，比如磁盘满了；没插麦克风时不再让你去系统设置里找，也不改你选的录音来源",
+          "textEn": "When a recording stops partway, Kitty Tools now says why, such as a full disk; if no microphone is connected, it no longer sends you to system settings or changes your chosen audio source"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "上次没录完的找回来以后，如果文件已经打不开，会照实说，并写明在哪、有多大",
+          "textEn": "If a recording recovered after a crash can’t be opened, Kitty Tools now says so and shows where it is and how large it is"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录成 GIF 时有画面没转好，不再删掉原来的录像",
+          "textEn": "The original recording is now kept if any frame fails to convert while making a GIF"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录音时电脑不会自己睡着、把录音打断",
+          "textEn": "Your PC no longer falls asleep in the middle of an audio recording"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "修剪录屏时按 Enter 就是修剪，不再变成播放",
+          "textEn": "Pressing Enter in the trim window now trims the recording instead of playing it"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "同一段录屏多压缩几次，不再盖掉以前压的；几段能同时压缩",
+          "textEn": "Compressing the same recording again no longer overwrites earlier results, and several recordings can be compressed at once"
+        },
+        {
+          "type": "feat",
+          "scope": "刘海岛",
+          "scopeEn": "Notch",
+          "text": "两件事能同时露在刘海两边，比如边放歌边录屏",
+          "textEn": "Two activities can now show at once, such as music and a recording"
+        },
+        {
+          "type": "feat",
+          "scope": "刘海岛",
+          "scopeEn": "Notch",
+          "text": "能显示在所有显示器上，指针到哪块屏就在哪块屏展开",
+          "textEn": "Can show on every display, and opens on the one with your pointer"
+        },
+        {
+          "type": "feat",
+          "scope": "刘海岛",
+          "scopeEn": "Notch",
+          "text": "别的程序发来的提示：能把带进度的任务挂在刘海两边，也能带按钮问你、等你点；还能在屏幕顶上批准 Claude Code 的命令",
+          "textEn": "Notices from other apps: tasks with progress beside the notch, and questions with buttons that wait for your click, including approving Claude Code commands"
+        },
+        {
+          "type": "ui",
+          "scope": "刘海岛",
+          "scopeEn": "Notch",
+          "text": "展开、收起、换内容的动画重做了，内容在原地亮起来、不再跟着滑",
+          "textEn": "Reworked animations for opening, closing, and switching; content now fades in place instead of sliding"
+        },
+        {
+          "type": "fix",
+          "scope": "刘海岛",
+          "scopeEn": "Notch",
+          "text": "一块屏全屏时只藏那块屏上的；任务栏自动隐藏时放大的窗口不再被当成全屏",
+          "textEn": "Hides only on the display that’s full screen, and maximized windows with an auto-hidden taskbar no longer count as full screen"
+        },
+        {
+          "type": "feat",
+          "scope": "正在播放",
+          "scopeEn": "Now Playing",
+          "text": "跳动条真的跟着声音跳了，只听正在放歌的那个程序，不保存",
+          "textEn": "The bars really move with the music. Only the app that’s playing is listened to, and nothing is saved"
+        },
+        {
+          "type": "feat",
+          "scope": "正在播放",
+          "scopeEn": "Now Playing",
+          "text": "能显示歌词，在卡片里或者垂在刘海下面（默认不显示，打开后歌名和艺人会发给 lrclib.net）",
+          "textEn": "Lyrics on the card or under the notch (off by default; titles and artists are sent to lrclib.net when on)"
+        },
+        {
+          "type": "feat",
+          "scope": "正在播放",
+          "scopeEn": "Now Playing",
+          "text": "卡片上能随机、循环、后退前进 15 秒，点封面切到放歌的程序",
+          "textEn": "Shuffle, repeat, and 15-second skips on the card; click the cover to switch to the app"
+        },
+        {
+          "type": "fix",
+          "scope": "正在播放",
+          "scopeEn": "Now Playing",
+          "text": "暂停时进度不再跳回去；把歌词写进歌名的播放器不再一句弹一次",
+          "textEn": "Progress no longer jumps back when you pause, and players that put lyrics in the title no longer pop up on every line"
+        },
+        {
+          "type": "feat",
+          "scope": "文件暂存",
+          "scopeEn": "File Shelf",
+          "text": "能压成一个 ZIP",
+          "textEn": "Compress everything into one ZIP"
+        },
+        {
+          "type": "fix",
+          "scope": "文件暂存",
+          "scopeEn": "File Shelf",
+          "text": "换了一块盘符相同的 U 盘，原来那块上的文件不再消失",
+          "textEn": "Files on a USB drive no longer disappear when another drive takes the same letter"
+        },
+        {
+          "type": "ui",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "剪贴板面板的动画重新调过：换选中、删除、置顶、多选、换标签、菜单和对话框都更顺，不再又急又抖",
+          "textEn": "Clipboard panel animations have been reworked: selecting, deleting, pinning to the top, multi-select, tabs, menus, and dialogs all move more smoothly"
+        },
+        {
+          "type": "ui",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "放大预览从选中的那一条长出来，收起时缩回去；换条目时窗口平顺地变大变小",
+          "textEn": "The enlarged preview now grows out of the selected item and shrinks back when closed, and resizes smoothly as you move between items"
+        },
+        {
+          "type": "fix",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "剪贴板里的图片，图里的中文现在搜得到了；长截图从头到尾都识，复制出来的字带换行",
+          "textEn": "Chinese text inside images in the clipboard history can now be found by searching. Tall screenshots are read from top to bottom, and copied text keeps its line breaks"
+        },
+        {
+          "type": "fix",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "在远程桌面、虚拟机里从剪贴板面板粘贴、展开片段，不再只打出一个 v",
+          "textEn": "Pasting from the clipboard panel or expanding a snippet in Remote Desktop and virtual machines no longer types just a “v”"
+        },
+        {
+          "type": "fix",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "有的程序分两步写剪贴板，复制的内容偶尔没记下来；刚复制完马上划词翻译，那一次复制也没记下来",
+          "textEn": "Copies were sometimes missed when an app writes to the clipboard in two steps, or when you translated a selection right after copying"
+        },
+        {
+          "type": "fix",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "截图工具、聊天软件复制的图片记成图片，不再记成一个临时文件",
+          "textEn": "Images copied from screenshot tools and chat apps are now saved as images instead of temporary files"
+        },
+        {
+          "type": "fix",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "撤销删除时，恢复的条目被搜索或筛选挡住会说一声",
+          "textEn": "When you undo a delete and the current search or filter hides the restored items, the panel now tells you"
+        },
+        {
+          "type": "fix",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "用讲述人走剪贴板列表时，会念出收藏夹、带格式、片段、已收藏这些标记，展开的图片会念识别出的字",
+          "textEn": "Narrator now reads an item’s collection and its Formatted, Snippet, and Favorited markers in the clipboard list, and the recognized text of an expanded image"
+        },
+        {
+          "type": "fix",
+          "scope": "片段",
+          "scopeEn": "Snippets",
+          "text": "打关键词展开片段后，剪贴板里原来的内容 1 秒后才放回来，慢的程序不会粘成原来的内容；连着展开几条也不会把片段留在剪贴板里",
+          "textEn": "After a snippet expands, what you had copied goes back a second later, so slow apps no longer paste the old content — and expanding several in a row no longer leaves a snippet on the clipboard"
+        },
+        {
+          "type": "fix",
+          "scope": "片段",
+          "scopeEn": "Snippets",
+          "text": "展开片段不会弄丢剪贴板里原来的内容：剪切的文件还是移动，剪贴板正被别的程序占着就等它松手再放回；实在存不下来的（CAD 图形、特别大的图）就不展开。展开的片段也不再进系统的剪贴板历史",
+          "textEn": "Expanding a snippet no longer costs you what was on the clipboard: cut files still move, and if another app is holding the clipboard, the original goes back once it’s free. If the original can’t be saved (CAD drawings, very large images), the snippet isn’t expanded. Expanded snippets also stay out of Windows clipboard history"
+        },
+        {
+          "type": "fix",
+          "scope": "片段",
+          "scopeEn": "Snippets",
+          "text": "开着中文输入法时，cap/ 这种以符号结尾的关键词也能展开；打完关键词接着打字或者切到别的窗口就不展开，不会删错字",
+          "textEn": "Keywords that end in a symbol, such as cap/, now expand with a Chinese input method on. If you keep typing or switch windows right after a keyword, it’s left alone instead of deleting the wrong characters"
+        },
+        {
+          "type": "feat",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "启动器里浏览文件夹更顺手：第一行是能点的路径，点哪一级就去哪一级，文件夹右边的箭头点了就进；隐藏的文件淡一点，点眼睛或按 Ctrl+Shift+. 收起。第一行一直固定在顶上；Ctrl+↑、Shift+Tab 或在路径末尾按 Backspace 回到上一级，并选中刚才的文件夹",
+          "textEn": "Browsing folders in the Launcher is easier: the first row is a clickable path, and the arrow on a folder takes you inside. Hidden items are dimmed; click the eye or press Ctrl+Shift+. to hide them. The path stays at the top while you scroll, and Ctrl+↑, Shift+Tab, or Backspace at the end of the path goes back up a level with the folder you came from selected"
+        },
+        {
+          "type": "feat",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "启动器里能搜到「长截图」「取色」",
+          "textEn": "Find Scrolling Screenshot and Pick Color in the Launcher"
+        },
+        {
+          "type": "feat",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "启动器搜到的文件能直接拖到别的程序里，勾几个一起拖",
+          "textEn": "Drag files from the Launcher straight into other apps, several at once if you check them"
+        },
+        {
+          "type": "feat",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "在启动器里选中应用、命令、网页搜索，按 Ctrl+K 就能给它设快捷键；和别的键撞了能直接改过来",
+          "textEn": "Select an app, command, or web search in the Launcher and press Ctrl+K to give it a shortcut; if it’s taken, you can reassign it right there"
+        },
+        {
+          "type": "ui",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "启动器清空回收站后说清了几个；脚本的下拉参数认拼音，填错了会列出能选的",
+          "textEn": "Emptying the Recycle Bin from the Launcher tells you how many items were removed, and script options show the valid choices if you type something else"
+        },
+        {
+          "type": "ui",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "启动器、App 快捷键面板的动画逐处对齐：换页交叉淡变、删掉一行时下面的顶上来、悬停和键帽进出一样快",
+          "textEn": "Launcher and App Shortcuts animations polished: pages cross-fade, rows slide up when one is removed, and hover and key hints fade evenly"
+        },
+        {
+          "type": "fix",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "重新打开后，给脚本设的快捷键第一下就管用；一个脚本文件夹在断开的网络盘上，不再影响别的",
+          "textEn": "Script shortcuts work on the first press after a restart, and a script folder on a disconnected drive no longer affects the others"
+        },
+        {
+          "type": "fix",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "文件还没搜出来就按 Enter，不再打开上一次搜的",
+          "textEn": "Pressing Enter before file results arrive no longer opens a result from your previous search"
+        },
+        {
+          "type": "fix",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "同一个程序开着几份时，退出、强制退出只管你选的那一份",
+          "textEn": "Quit and Force Quit now act only on the copy you chose when an app is running more than once"
+        },
+        {
+          "type": "fix",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "小数点用逗号的地区，启动器里能算 1,5*2",
+          "textEn": "The Launcher now handles 1,5*2 in regions that use a decimal comma"
+        },
+        {
+          "type": "fix",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "浏览器书签读不到时说清楚原因，好了以后下次打开启动器就有",
+          "textEn": "When browser bookmarks can’t be read, Settings says why, and they come back the next time you open the Launcher"
+        },
+        {
+          "type": "fix",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "启动器里脚本还在重跑时，按 Ctrl+C、Ctrl+Enter、Ctrl+1–9 不再用上一次的结果",
+          "textEn": "While a Launcher script is running again, Ctrl+C, Ctrl+Enter, and Ctrl+1–9 no longer act on its previous results"
+        },
+        {
+          "type": "feat",
+          "scope": "资源管理器右键",
+          "scopeEn": "Explorer Menu",
+          "text": "资源管理器右键能跑自己的脚本：选中的文件交给脚本，可以只在某几种文件、文件夹或空白处出现",
+          "textEn": "Run your own scripts from File Explorer’s context menu on the selected files; choose which file types, folders, or empty space they appear on"
+        },
+        {
+          "type": "feat",
+          "scope": "资源管理器右键",
+          "scopeEn": "Explorer Menu",
+          "text": "右键：选中文件时也能在旁边新建文本文件；图片能只识别二维码（默认不显示，在设置里打开）",
+          "textEn": "Context menu: create a text file next to what you selected, and scan images for QR codes (off by default)"
+        },
+        {
+          "type": "feat",
+          "scope": "资源管理器右键",
+          "scopeEn": "Explorer Menu",
+          "text": "右键「拷贝路径」对快捷方式给的是它指向的文件",
+          "textEn": "Copy Path on a shortcut now gives the path of the file it points to"
+        },
+        {
+          "type": "feat",
+          "scope": "资源管理器右键",
+          "scopeEn": "Explorer Menu",
+          "text": "右键能拷贝终端写法的路径、不带扩展名的名称（默认不显示，在设置里打开）；拷贝图中文字能看到进度、能停",
+          "textEn": "Copy paths ready for a terminal and names without extensions from the context menu (off by default), and see progress or stop while copying text from images"
+        },
+        {
+          "type": "fix",
+          "scope": "资源管理器右键",
+          "scopeEn": "Explorer Menu",
+          "text": "右键把文件夹移到另一块盘时先核对再删原件：里面有链接、没拷全的，原件留着并说明",
+          "textEn": "Moving a folder to another drive from the context menu now checks the copy first: if it contains links or anything wasn’t copied, the original is kept and you’re told"
+        },
+        {
+          "type": "fix",
+          "scope": "资源管理器右键",
+          "scopeEn": "Explorer Menu",
+          "text": "解压 Mac 上打的压缩包，日文、韩文文件名不再散开；包里有重名的会说一声",
+          "textEn": "Japanese and Korean file names from archives made on a Mac are no longer split apart, and you’re told when files in an archive share a name"
+        },
+        {
+          "type": "fix",
+          "scope": "资源管理器右键",
+          "scopeEn": "Explorer Menu",
+          "text": "解压带密码的压缩包，密码输错几次后不再误报「已解压」：一直问到对或者取消；分卷的 RAR 直接说明解不开",
+          "textEn": "Extracting a password-protected archive no longer reports success after several wrong passwords. It keeps asking until the password is right or you cancel, and multi-volume RARs are reported as unsupported right away"
+        },
+        {
+          "type": "fix",
+          "scope": "资源管理器右键",
+          "scopeEn": "Explorer Menu",
+          "text": "右键压缩时那个位置写不了，可以放到下载或者另选；移动、复制没成的会说为什么",
+          "textEn": "If you can’t compress in a folder because it’s read-only, you can save to Downloads or pick another place, and moves or copies that fail now say why"
+        },
+        {
+          "type": "ui",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "翻译浮窗的动画更顺：打开、关掉时整扇淡入淡出，翻完时边框亮一圈，出错时图标晃一下，等待、出字、排版之间叠着淡变",
+          "textEn": "Smoother translation window: it fades in and out as a whole, the border glows when a translation finishes, the icon shakes on an error, and each state fades into the next"
+        },
+        {
+          "type": "fix",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "大模型被内容审核拦下、或者中途出错停下时，不再当成翻完：出来的部分照常显示，下面写明原因，不进翻译历史，不自动复制，也不会拿去替换原文",
+          "textEn": "When a model is stopped by content moderation or an error, the result is no longer treated as finished: the part that arrived stays with the reason below it, and it isn’t saved, copied or used to replace your text"
+        },
+        {
+          "type": "fix",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "代码编辑器里没选中文字、资源管理器里选着文件时按划词翻译，不再把整行或文件名拿去翻",
+          "textEn": "Translating with nothing selected in a code editor, or with files selected in File Explorer, no longer translates the whole line or the file name"
+        },
+        {
+          "type": "fix",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "划词翻译不再动剪贴板里原来的东西：没选中文字时原样留着（Excel 的公式、剪切的文件都在），反应慢的程序晚一步才拷过来时也会换回去",
+          "textEn": "Translating a selection no longer disturbs your clipboard: nothing changes when no text is selected, and what you had is put back even if a slow app copies late"
+        },
+        {
+          "type": "fix",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "替换原文之前先确认选中的还是那一段；粘不进去时会说没有替换，译文已经拷好",
+          "textEn": "Replacing the original now checks that the same text is still selected, and says so when it can’t paste, with the translation already copied"
+        },
+        {
+          "type": "fix",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "翻译出错时能说出服务给的真正原因；有道词典里没有的词只写一行灰字，不当成出错",
+          "textEn": "Translation errors now show the service’s own reason, and a word missing from Youdao Dictionary is a quiet note instead of an error"
+        },
+        {
+          "type": "fix",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "翻译历史的操作菜单开着时，菜单里写着的快捷键也能直接按；搜着词时关掉菜单，选中的那条不再跳走",
+          "textEn": "Shortcuts shown in the translation history’s action menu now work while it’s open, and closing the menu during a search keeps your selection"
+        },
+        {
+          "type": "fix",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "翻译历史开着时，在原文框里按键不再动到历史；来了新的翻译，历史会自己让开",
+          "textEn": "With translation history open, keys pressed in the source box no longer act on the history, and history steps aside when a new translation arrives"
+        },
+        {
+          "type": "fix",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "翻译历史里能搜 % 和 _；撤销删除不会盖掉刚翻的新译文",
+          "textEn": "Translation history can search for % and _, and undoing a deletion no longer overwrites a newer translation"
+        },
+        {
+          "type": "feat",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "图片直接在便签里裁切，能选比例、用方向键微调；拖右下角时图片实时变大小",
+          "textEn": "Crop images right in the note with preset ratios and arrow-key nudging; images resize live as you drag the corner"
+        },
+        {
+          "type": "feat",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "图片和文字能从别的程序直接拖进便签",
+          "textEn": "Drag images and text from other apps straight into a note"
+        },
+        {
+          "type": "feat",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "归档也能用 Ctrl+Z 撤回；全部便签窗口里固定、归档、换颜色等快捷键在哪都能用，悬停提示里写着键位",
+          "textEn": "Ctrl+Z also undoes archiving. Shortcuts for pin, archive, color and more work anywhere in All Notes and appear in tooltips"
+        },
+        {
+          "type": "ui",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "屏幕边缘那叠、浮动便签、便签墙、快速记一条的动画全部重做：标签一张张弹出来，便签带着阴影滑出、淡入，墙上的卡片挪位置时滑过去，不再一下跳到",
+          "textEn": "Rebuilt the animations for edge notes, floating notes, the note wall and Quick Note: tabs spring out one by one, notes slide and fade in with their shadow, and cards glide to their new spots"
+        },
+        {
+          "type": "ui",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "便签墙的卡片上，任务方框、粗体、代码、链接和文字颜色都显示成编辑时的样子",
+          "textEn": "Cards on the note wall now show checkboxes, bold, code, links and text colors just like the editor"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "从别处打开一条便签时，列表会滚到它；打字时列表不再跳回顶上；窗口记住位置和大小",
+          "textEn": "Opening a note from elsewhere scrolls the list to it, the list no longer jumps to the top while you type, and the window remembers its size and position"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "便签墙上用方向键挑中一张后，工具栏的按钮不再作用到别的便签上",
+          "textEn": "Toolbar buttons now act on the note you picked with the arrow keys on the note wall"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "选图片时换到另一条便签，图不会再插进别的便签；打着拼音时粘图、点方框不再打断",
+          "textEn": "Picking an image no longer drops it into another note if you switch meanwhile, and pasting images or ticking boxes no longer interrupts IME input"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "便签墙一打开方向键就能用；标签旁边空着的地方点得到下面的窗口",
+          "textEn": "Arrow keys work as soon as the note wall opens, and you can click windows beside the edge tabs"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "换了主显示器，固定着的浮动便签还在原来的位置",
+          "textEn": "Pinned floating notes stay put when you change the main display"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "在叠着的格式里清除、加粗、斜体不再留下多余的星号；粘贴网页列表编号正确，网页图片粘进来是图片",
+          "textEn": "Clearing or toggling nested formatting no longer leaves stray asterisks. Pasted web lists keep their numbers, and copied web images paste as images"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "导入时说清哪些没动、为什么；路径带空格或标题的图片也能带进来",
+          "textEn": "Import now explains which notes were left alone and why, and finds images whose links contain spaces or titles"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "图片文件找不到时显示「图片找不到了」，不再什么都没有；空白便签里有「写点什么…」，深色纸上也看得清",
+          "textEn": "Missing images now show an “Image not found” box instead of nothing, and empty notes show a “Write something…” hint that’s readable on dark paper"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "便签数据打不开、或者是更新版本写的时候说清楚：文件在哪、为什么，能一键打开文件夹",
+          "textEn": "When note data can’t be opened or was written by a newer version, Kitty Tools now says why and where the files are, with a button to open the folder"
+        },
+        {
+          "type": "feat",
+          "scope": "同步",
+          "scopeEn": "Sync",
+          "text": "同步停下来时说清是怎么回事、该怎么办，要你确认的在提示上就能点「继续」",
+          "textEn": "When sync pauses, Kitty Tools now explains why and what to do, and you can click “Continue” right in the notification"
+        },
+        {
+          "type": "fix",
+          "scope": "同步",
+          "scopeEn": "Sync",
+          "text": "网慢时大图也能传完，不再每 30 秒断一次重来",
+          "textEn": "Large images finish uploading on slow connections instead of restarting every 30 seconds"
+        },
+        {
+          "type": "fix",
+          "scope": "同步",
+          "scopeEn": "Sync",
+          "text": "同步文件夹被清空、换成别的记录时先停下来说清楚，不会自己合进去，也不会误删别的电脑还在用的图片",
+          "textEn": "Sync now stops and explains when its folder is emptied or replaced, instead of merging into it, and never removes images other computers still use"
+        },
+        {
+          "type": "fix",
+          "scope": "同步",
+          "scopeEn": "Sync",
+          "text": "WebDAV 文件多于 750 个、经过反向代理时也能同步；电脑多时自动放慢，不再被服务器限流",
+          "textEn": "WebDAV sync handles folders with more than 750 files and servers behind a reverse proxy, and slows down with more computers to stay under rate limits"
+        },
+        {
+          "type": "fix",
+          "scope": "同步",
+          "scopeEn": "Sync",
+          "text": "开着同步设置页时，同步到哪一步会自己更新，不用换页再回来看",
+          "textEn": "The sync page in Settings now updates by itself while it’s open"
+        },
+        {
+          "type": "ui",
+          "scope": "提醒",
+          "scopeEn": "Reminders",
+          "text": "全屏提醒出现、收起淡入淡出，换显示器时不再闪一下，拔掉显示器后按 Enter 照样能收",
+          "textEn": "Full-screen reminders fade in and out, no longer flash when displays change, and still answer to Enter after a display is unplugged"
+        },
+        {
+          "type": "fix",
+          "scope": "提醒",
+          "scopeEn": "Reminders",
+          "text": "点「恢复提醒」后，「每隔一阵」的提醒从那一刻重新数，不会马上响",
+          "textEn": "Resuming reminders restarts “every so often” reminders from that moment instead of firing immediately"
+        },
+        {
+          "type": "ui",
+          "scope": "状态屏",
+          "scopeEn": "Status Screen",
+          "text": "动画重做了：进入和退出淡入淡出，表情落下来，退出提示和进度环有出有入，不遮屏的胶囊展开收起更顺，透出样式也有眼睛探头",
+          "textEn": "Reworked animations: fades in and out, the emoji drops in, the exit hint and ring animate both ways, the small capsule opens smoothly, and the see-through style gets the peeking eyes too"
+        },
+        {
+          "type": "fix",
+          "scope": "状态屏",
+          "scopeEn": "Status Screen",
+          "text": "状态屏定了自动结束、中途睡过去的，醒来过了点就结束；键盘拦不住时马上退出并说明原因，系统悄悄停掉拦截的也能马上接上",
+          "textEn": "Auto-end now counts time spent asleep, blocking recovers at once if Windows silently drops it, and the screen closes right away with a reason if the keyboard can no longer be blocked"
+        },
+        {
+          "type": "feat",
+          "scope": "保持唤醒",
+          "scopeEn": "Keep Awake",
+          "text": "保持唤醒开着时，刘海两边显示还剩多久，点开能停",
+          "textEn": "Keep Awake now shows the time left beside the notch, with a Stop button"
+        },
+        {
+          "type": "fix",
+          "scope": "保持唤醒",
+          "scopeEn": "Keep Awake",
+          "text": "保持唤醒的「锁屏后停」改成默认关：没动过这个开关的，锁屏后照样醒着",
+          "textEn": "“Stop when locked” is now off by default, so locking the screen no longer ends it unless you turned it on"
+        },
+        {
+          "type": "fix",
+          "scope": "睡眠关蓝牙",
+          "scopeEn": "Bluetooth Sleep",
+          "text": "合上盖子马上又打开，蓝牙不会再一直关着或整晚开着",
+          "textEn": "Closing and quickly reopening the lid no longer leaves Bluetooth stuck off, or on all night"
+        },
+        {
+          "type": "feat",
+          "scope": "平滑滚动",
+          "scopeEn": "Smooth Scrolling",
+          "text": "连着快拨滚轮几下会越滚越远，长文档不用一直拨；停一下就恢复平常",
+          "textEn": "Flick the wheel several times in a row and each flick goes farther, so long pages take less work; pause and it returns to normal"
+        },
+        {
+          "type": "feat",
+          "scope": "平滑滚动",
+          "scopeEn": "Smooth Scrolling",
+          "text": "多了「滚动模式」：经典跟手，柔和起步更缓、停得更匀",
+          "textEn": "New Scroll Mode setting: Classic stays snappy, while Soft starts more gently and settles more evenly"
+        },
+        {
+          "type": "feat",
+          "scope": "平滑滚动",
+          "scopeEn": "Smooth Scrolling",
+          "text": "按住 Ctrl 拨滚轮可以选「平滑缩放」，地图、设计工具、看图时连续放大缩小；默认关，在 设置 › 平滑滚动",
+          "textEn": "Hold Ctrl and scroll to zoom smoothly in maps, design tools, and image viewers; it’s off by default, in Settings › Smooth Scrolling"
+        },
+        {
+          "type": "perf",
+          "scope": "平滑滚动",
+          "scopeEn": "Smooth Scrolling",
+          "text": "每一帧跟着屏幕的刷新走，慢慢滚也不会一顿一顿",
+          "textEn": "Smooth scrolling now keeps pace with your display’s refresh, so slow scrolling stays even"
+        },
+        {
+          "type": "fix",
+          "scope": "平滑滚动",
+          "scopeEn": "Smooth Scrolling",
+          "text": "菜单和下拉列表里不再一格滚过头；上下滑着改拨左右不再斜着走；锁屏时马上停",
+          "textEn": "Menus and drop-down lists no longer overshoot; switching from vertical to horizontal mid-glide no longer drifts diagonally; and scrolling stops as soon as you lock the screen"
+        },
+        {
+          "type": "fix",
+          "scope": "窗口布局",
+          "scopeEn": "Window Layout",
+          "text": "拔掉外接屏后「还原」不再把窗口放到看不见的地方；换到另一块屏后大小更准，窗口到最前面",
+          "textEn": "Restore no longer puts a window off screen after you unplug a display, and windows moved to another display get the right size and come to the front"
+        },
+        {
+          "type": "fix",
+          "scope": "窗口切换器",
+          "scopeEn": "Window Switcher",
+          "text": "按一下切到的是上一扇用过的窗口，不再是刚最小化的那扇；切到别的桌面上的窗口更可靠；没有响应的程序只列一张",
+          "textEn": "One press now goes to the last window you used, not the one you just minimized; switching to a window on another desktop is more reliable; and an app that isn’t responding shows only once"
+        },
+        {
+          "type": "feat",
+          "scope": "快捷键",
+          "scopeEn": "Shortcuts",
+          "text": "录快捷键时和别的重复了，点「改给这个」就换过来，不用先去把那边清掉",
+          "textEn": "If a shortcut is already in use, click “Reassign” to move it instead of clearing the other one first"
+        },
+        {
+          "type": "ui",
+          "scope": "快捷键",
+          "scopeEn": "Shortcuts",
+          "text": "快捷键速查表补上了启动器、录制、晾衣绳里一直没写的键，系统命令一条一行",
+          "textEn": "The keyboard shortcuts list now covers missing keys in the Launcher, recording, and the clothesline, with one row per system command"
+        },
+        {
+          "type": "fix",
+          "scope": "快捷键",
+          "scopeEn": "Shortcuts",
+          "text": "在德语、日语这些键盘布局上，快捷键里的符号键写的是键帽上印的字了",
+          "textEn": "On German, Japanese, and other keyboard layouts, shortcuts now show the character printed on the key"
+        },
+        {
+          "type": "feat",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置的说明里写到「设置 › …」的地方，下面多了按钮，点一下直接过去",
+          "textEn": "Where a note in Settings mentions another setting, there’s now a button that takes you straight there"
+        },
+        {
+          "type": "ui",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置里六个选项换成了图，一眼看得出差别；屏幕边上的滚轮直接在画出来的屏幕四边上选",
+          "textEn": "Six options in Settings are now pictures so you can see the difference at a glance, and screen-edge scrolling is set on a picture of your screen"
+        },
+        {
+          "type": "ui",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置里去掉了几个用不着改的开关；以前改过的照旧生效，也还能改",
+          "textEn": "Removed a few switches that rarely needed changing; if you changed them before, your choice still applies and can still be edited"
+        },
+        {
+          "type": "ui",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置里展开的几行，收起时也有动画；快捷键速查表一组一张卡，更好找",
+          "textEn": "Expanded rows in Settings now animate when they close, and the keyboard shortcuts list is grouped into cards"
+        },
+        {
+          "type": "fix",
+          "scope": "更新",
+          "scopeEn": "Updates",
+          "text": "更新装完偶尔没有自己重新打开；装好以后也不会再叫你更新到同一个版本",
+          "textEn": "Kitty Tools sometimes didn’t reopen after installing an update, and no longer offers the version you just installed"
+        },
+        {
+          "type": "feat",
+          "scope": "通用",
+          "scopeEn": "General",
+          "text": "触控板触感：截图框选吸到边上、刘海岛切歌和展开时，触控板轻轻震一下。要 Windows 11 24H2 和带触感的触控板或鼠标，在 设置 › 通用 › 高级 里能关",
+          "textEn": "Touchpad haptics: a light tap when a screenshot selection snaps to an edge or the Notch switches tracks or expands. Needs Windows 11 24H2 and a touchpad or mouse with haptics. Turn it off in Settings › General › Advanced"
+        },
+        {
+          "type": "ui",
+          "scope": "通用",
+          "scopeEn": "General",
+          "text": "剪贴板、启动器、主界面、窗口切换器打开关上都是整扇淡入淡出；剪贴板的卡片样式从屏幕底边升上来，「挤压弹开」连窗口边框一起动",
+          "textEn": "Clipboard, the launcher, Home, and the window switcher now fade in and out as a whole; the clipboard’s card style rises from the bottom of the screen, and the squeeze effect moves the whole window"
+        },
+        {
+          "type": "ui",
+          "scope": "通用",
+          "scopeEn": "General",
+          "text": "做比较久的事时任务栏上的图标会一明一暗，做完弹一下",
+          "textEn": "The tray icon now pulses during longer tasks and gives a little pop when they finish"
+        },
+        {
+          "type": "fix",
+          "scope": "通用",
+          "scopeEn": "General",
+          "text": "数据打不开、选了重新开始以后，还能从自动备份里把片段和收藏导回来",
+          "textEn": "After starting over with damaged data, you can still bring back snippets and favorites from the automatic backups"
+        },
+        {
+          "type": "fix",
+          "scope": "通用",
+          "scopeEn": "General",
+          "text": "内容多到导不全时会先告诉你，不再悄悄少掉一部分",
+          "textEn": "Exports that are too large now tell you first instead of quietly leaving things out"
+        },
+        {
+          "type": "fix",
+          "scope": "通用",
+          "scopeEn": "General",
+          "text": "快捷键被别的程序占着、没注册上时，启动时会说一声，点一下就能去换",
+          "textEn": "If another app already uses one of your shortcuts, Kitty Tools now tells you at launch and takes you to the setting to change it"
+        },
+        {
+          "type": "fix",
+          "scope": "通用",
+          "scopeEn": "General",
+          "text": "剪贴板、启动器、翻译浮窗等面板每次打开都从最顶上看起",
+          "textEn": "Clipboard, launcher, translation, and other panels always open at the top of the list"
+        },
+        {
+          "type": "fix",
+          "scope": "通用",
+          "scopeEn": "General",
+          "text": "导出、存图、存文件没做成时，提示说清是磁盘满了、没有权限还是文件被别的程序占着，不再露出一串看不懂的英文",
+          "textEn": "When an export or save fails, the message now says why, such as a full disk, missing permission, or a file in use, instead of showing a technical error name"
+        }
+      ]
+    },
+    {
       "version": "0.7.5",
       "date": "2026-12-30",
       "summary": "屏幕顶部多了一块刘海岛：空闲时也在，点开就是常用动作，录制、提醒和正在播放都挂在上面，外形能选刘海或胶囊。做成了的提示换成绿色对勾，还补上了一批小动画。",
