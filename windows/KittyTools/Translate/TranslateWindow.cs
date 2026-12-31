@@ -7,7 +7,7 @@
 // 翻译历史（TranslateHistoryView）整块替换结果区，原文区不动。宽 420 起（只能往宽里拖，记住），高度随内容（TranslateSession.PanelHeight：
 // 最矮 220，结果卡不超过三张时全放下、多于三张时至少放下前三张）。字号可调（Ctrl+= / Ctrl+- / Ctrl+0）。
 // 位置：输入翻译总在上次的位置；划词、复制即译、截图翻译照「浮窗位置」（跟随鼠标 / 上次位置）。复制即译只露出、不激活。
-// 按键在根上统一分发（PreviewKeyDown，焦点在卡片正文、按钮上也灵；历史开着时先给它）。
+// 按键在根上统一分发（PreviewKeyDown，焦点在卡片正文、按钮上也灵；历史开着、焦点不在原文框里时先给它）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -425,6 +425,8 @@ internal sealed partial class TranslateWindow : Window
             ResizeToContent();
         };
         _coordinator.Changed += OnCoordinatorChanged;
+        // 固定着的浮窗在后台接到新的一段：不动焦点
+        _coordinator.Restarting += () => ShowHistory(false, focus: Foreground.Get() == _hwnd);
         _coordinator.Copied += id =>
         {
             if (_cardViews.TryGetValue(id, out var view))
@@ -951,10 +953,23 @@ internal sealed partial class TranslateWindow : Window
 
         var control = IsDown(VirtualKey.Control) && !IsDown(VirtualKey.Menu);
         var shift = IsDown(VirtualKey.Shift);
-        if (_historyVisible && _history.HandleKey(e, control, shift))
+        if (_historyVisible)
         {
-            e.Handled = true;
-            return;
+            // 焦点在原文框里：键归原文框，不然在原文里按 Ctrl+Delete 删掉的是历史、按 Enter 翻的是选中的那条
+            // （mac HistoryList.handleKeyEquivalent 头一句）；Esc 先关历史，不直接关浮窗（mac sourceArea 的 onCancel）
+            var inSource = _source.FocusState != FocusState.Unfocused;
+            if (inSource && e.Key == VirtualKey.Escape)
+            {
+                ShowHistory(false);
+                e.Handled = true;
+                return;
+            }
+
+            if (!inSource && _history.HandleKey(e, control, shift))
+            {
+                e.Handled = true;
+                return;
+            }
         }
 
         var handled = true;
@@ -981,7 +996,7 @@ internal sealed partial class TranslateWindow : Window
                 }
 
                 break;
-            case VirtualKey.D when control && !_historyVisible:
+            case VirtualKey.D when control:
                 if (!_coordinator.ToggleFavorite())
                 {
                     SystemSound.Beep();
@@ -1832,7 +1847,7 @@ internal sealed partial class TranslateWindow : Window
 
     // ---- 历史
 
-    private void ShowHistory(bool show)
+    private void ShowHistory(bool show, bool focus = true)
     {
         if (show == _historyVisible)
         {
@@ -1847,7 +1862,7 @@ internal sealed partial class TranslateWindow : Window
         {
             _history.FocusSearch();
         }
-        else
+        else if (focus)
         {
             // 关上时焦点立刻还给原文框（不等淡出：淡出期间按的键会落进看不见的搜索框）。
             FocusSource();

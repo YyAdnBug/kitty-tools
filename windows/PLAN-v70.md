@@ -132,7 +132,12 @@
 - 只启用了词典时按「划词翻译并替换」，提示「启用的服务只能查单词，翻译句子要再启用一个翻译服务」，不说「没有启用的翻译服务」。
 - 截图翻译不再把那块图传给浮窗：`TranslateOverlayShot`、`ShowRecognized` 的 `shot`、`ScreenshotSession.cs` 里算它的那两行都删了。
 - HTTPS 证书有问题时说「HTTPS 连接失败（证书问题）」，原来说成「网络不可用」；别的认不出的说「网络错误，请检查连接」。「网络不可用」只留给真断网（`TranslateHttp.NetworkError`）。握手中途被掐断的算后一句，不说成证书。
-- 要做：4898、4899、4912、4913、4918。
+- 历史的 Ctrl+K 菜单开着时，菜单行右边写着的 Ctrl+C、Ctrl+Shift+C、Ctrl+D、Ctrl+Delete 照样按得动（先关菜单再做），Ctrl+Z 撤销删除同样；过滤框里有字时 Ctrl+Delete、Ctrl+Z 归过滤框，选中了几个字时 Ctrl+C 归过滤框（`TranslateHistoryView.HandlePaletteKey`）。
+- 搜着词时关掉菜单，选中不再跳回第一条（原来那个「安静地改字」的开关拦不住晚到的 `TextChanged`，换成启动器、剪贴板同款的比字）。
+- 历史开着、焦点在原文框里：键归原文框，Esc 先关历史。原来在原文里按 Ctrl+Delete 删掉的是历史、按 Enter 翻的是选中的那条。
+- 开始翻译、接上一段、清空、再打开浮窗时，开着的历史让开（`TranslateCoordinator.Restarting`，mac 这四处都有 `showsHistory = false`）。原来固定着浮窗、开着历史时来了新的一段，译文被历史盖着；按 Ctrl+R 也是。
+  - 先核对：浮窗不在前台时只关历史、不动焦点（`ShowHistory(false, focus: …)`）。
+- 要做：4898、4899、4912、4913、4918、4920–4923。
 
 ### 3.9 给别的块
 
@@ -142,9 +147,27 @@
 - **launch**：启动器的动作菜单里一条都没搜到时按 Enter 不响（`LauncherPanel.xaml.cs` 里 `_palette.Activate()` 的返回值没用上），mac 响一声（`runSelectedAction`）；剪贴板那边本来就响。
 - **主会话**：`HANDTEST.md` 4201 里「截图翻译来的也没有『盖回原图』」那半句可以删；`Core/L10n/L10nTable.Panels.cs` 我删了 13 行没人用的，别的块也改它时留意。
 
-别的块留给 trans 的都接上了：PLAN-v74（出入场，见 R432）、PLAN-v64（`TranslateOverlayShot`，见 R436）、PLAN-v68（划词取完字当场还，原来就是；`ClipPalette` 用 clip 那份）；PLAN-v74「文字链接用手形光标」原来就是（`LinkButton`）。
+**别的块点名给 trans 的，逐条勾**（v68、v74 按 clip、input 各自分支上最新的 §3.9，比并进来的那份新）：
 
-## 4. 手测（4860–4919，进 `HANDTEST.md` 时放在「PLAN-v70 翻译」一节；4920–4939 空着）
+| 来源 | 要接什么 | 接在哪 | 结果 |
+|---|---|---|---|
+| v74 | 露面整扇淡入，内容不先压成透明 | `TranslateWindow.ShowCore` 的 `WindowReveal.WhenDrawn(…, fades: appears)`；刚淡出 0.15 秒内又呼出时不再淡 | 接了 |
+| v74 | 用户关掉的淡出 | `TranslateWindow.Hide` 的 `PanelStandIn.Hide(this, fades)`；给 `fades: true` 的六处：Alt+F4、Esc、Ctrl+W、再按一次输入翻译的快捷键、点别处（激活着的、不激活的各一处） | 接了 |
+| v74 | 程序自己收的当场没 | 替换原文（`ReplaceOriginal`）、打开设置、划下一段（`TranslateHost`），截图、状态屏、便签、别的面板打开时（各自调 `TranslateHost.Hide`）都不给 `fades` | 接了 |
+| v74 | 挤压弹开动窗口本身，`PanelEntrance` 建一次留着 | 构造里建 `_entrance`，`TranslateWindow.Enter` 里 `Squeeze()`（开了「呼出面板时挤压弹开」才走） | 接了 |
+| v74 | 走着时改高写 `End` | `TranslateWindow.ResizeToContent` | 接了 |
+| v74 | 用户拖之前 `Finish()` | 拖顶栏（`OnTopBarPointerPressed`）、拖边（`_resize.Started`） | 接了 |
+| v74 | 收走之前 `Stop()` | 下次露面前 `Stop()`（`ShowCore`）；收的时候用的是 `Finish()`：紧接着要记位置，停在半路会把窄一成的框记下来，这时窗口已经藏了，看不见 | 接了，写法不同 |
+| v74 | 不再用 `Motion.SqueezeIn` | 翻译这边没有了 | 接了 |
+| v74 | 文字链接用手形光标 | `TranslateCardView.LinkButton`（重试、换一个免费服务、打开设置）：正文里的 `Hyperlink`，自带手形；没换 `HyperlinkButton`，讲述人念的是「链接」、不是「按钮」 | 光标接了 |
+| v68 ① | `CaptureSnapshot()` 给 null 就别发 Ctrl+C | `SelectionReader` 的 Ctrl+C 兜底：记 `reason=no-backup`、当没取到 | 接了 |
+| v68 ② | 序号没变、又不是接手上一条片段的，不用放回 | 同一处的 `finally`：`untouched && !lent` 时只 `EndBorrow()` | 接了 |
+| v68 ③ | `RestoreSnapshot` 给 false 交给 `ReturnLaterAsync` | 同一处；晚到的那一下放回失败时也是（`ClipboardService` 的「划词的 Ctrl+C 晚到」一段） | 接了 |
+| v68 | 按住说话借剪贴板用 `ReturnLaterAsync` | **没有地方接**：Windows 没有「转文字」（MAC-DIFF「用户拍板不跟的」）。以后做的时候写进去等对方粘的走 `ClipboardService.ReturnLaterAsync(snapshot, written)`，不自己定时 | 不适用 |
+| v68 | `ClipPalette` 用同一份 | `TranslateHistoryView._palette`，没有另写 | 接了 |
+| v64 | 删掉 `TranslateOverlayShot` 和 `ShowRecognized` 的 `shot` | 见 R436。ocr 的分支上也删了同样的几行，合并时 `Translate/` 下留 trans 这份（里面还有别的改动） | 接了 |
+
+## 4. 手测（4860–4923，进 `HANDTEST.md` 时放在「PLAN-v70 翻译」一节；4924–4939 空着）
 
 ### 没翻完、出错（R427 R428）
 
@@ -220,6 +243,10 @@
 4917. **讲述人念选中**：讲述人的扫描模式停到历史的一行 → 选中的那行说「已选中」；「全部 / 收藏」生效的那枚同样。
 4918. **证书有问题**：加一个自定义大模型服务，地址填 `https://expired.badssl.com/v1`（证书过期的测试站），密钥随便写 → 翻译：卡片说「HTTPS 连接失败（证书问题）」，有「重试」；换成 `https://self-signed.badssl.com/v1`、`https://wrong.host.badssl.com/v1` 同样。拔掉网线 → 「网络不可用」；地址填一个不存在的域名 → 「连不上服务地址」。
 4919. **讲述人念「翻译中」**：讲述人的扫描模式停到正在等的卡片 → 念服务名，往下一格念「翻译中」；出字以后再走一遍，没有「翻译中」了。
+4920. **历史菜单开着时的快捷键**：历史里选第三条，Ctrl+K → 依次试 Ctrl+C（拷的是译文）、Ctrl+Shift+C（原文）、Ctrl+D（星标变）、Ctrl+Delete（删掉、选中挪到下一条），每次菜单先收起、做的是第三条；删完再 Ctrl+K、Ctrl+Z → 菜单收起、删掉的回来。菜单里打「复」→ Ctrl+Delete、Ctrl+Z 改的是过滤的字，历史一条没少；把「复」选中按 Ctrl+C → 拷的是「复」，菜单还在。
+4921. **搜着词时开关菜单**：历史里搜一个词，↓ 到第三条，Ctrl+K 再 Esc → 选中还在第三条，列表没跳回顶上；Ctrl+K 里打几个字再 Esc、再按 Ctrl+D 收藏，同样。接着改搜索词 → 照常重搜、选中回到第一条。
+4922. **历史开着时在原文框里**：开着历史，点进原文框 → ↑↓、Ctrl+C、Ctrl+Delete、Ctrl+Z 都是在改原文，历史一条没动；按 Enter → 历史收起、翻的是原文；再开历史、点进原文框按 Esc → 只关历史，浮窗还在。点回搜索框 → 各个键照旧管历史。
+4923. **新的一段来了，历史让开**：固定浮窗、打开历史、开着复制即译，到别的程序里复制一段 → 历史淡掉、露出译文，键盘还在那个程序里；历史开着时按 Ctrl+R、换语言、点「清空」同样让开。
 
 ## 5. 更新日志建议
 
@@ -231,6 +258,8 @@
 | fix | 替换原文之前先确认选中的还是那一段；粘不进去时会说没有替换，译文已经拷好 | Replacing the original now checks that the same text is still selected, and says so when it can’t paste, with the translation already copied |
 | fix | 翻译出错时能说出服务给的真正原因；有道词典里没有的词只写一行灰字，不当成出错 | Translation errors now show the service’s own reason, and a word missing from Youdao Dictionary is a quiet note instead of an error |
 | ui | 翻译浮窗的动画更顺：打开、关掉时整扇淡入淡出，翻完时边框亮一圈，出错时图标晃一下，等待、出字、排版之间叠着淡变 | Smoother translation window: it fades in and out as a whole, the border glows when a translation finishes, the icon shakes on an error, and each state fades into the next |
+| fix | 翻译历史的操作菜单开着时，菜单里写着的快捷键也能直接按；搜着词时关掉菜单，选中的那条不再跳走 | Shortcuts shown in the translation history’s action menu now work while it’s open, and closing the menu during a search keeps your selection |
+| fix | 翻译历史开着时，在原文框里按键不再动到历史；来了新的翻译，历史会自己让开 | With translation history open, keys pressed in the source box no longer act on the history, and history steps aside when a new translation arrives |
 | fix | 翻译历史里能搜 % 和 _；撤销删除不会盖掉刚翻的新译文 | Translation history can search for % and _, and undoing a deletion no longer overwrites a newer translation |
 
 ## 6. `MAC-DIFF.md` 要改的
@@ -287,7 +316,7 @@
 | mac | 是什么 | Windows 现在 | 结果 | 改在哪 |
 |---|---|---|---|---|
 | SourceTextView 34、139 | Enter 翻译、Shift+Enter 换行、组字中的 Enter 归输入法 | `OnSourceKeyDown` | 一样 | — |
-| 153、157 | Esc 往外退：历史里的菜单 → 清搜索 → 关历史 → 关浮窗 | `HandleKey` → `Escape` | 一样 | — |
+| 153、157 | Esc 往外退：历史里的菜单 → 清搜索 → 关历史 → 关浮窗；焦点在原文框里时直接关历史 | `HandleKey` → `Escape`；原文框里原来也先清搜索 | 改了 | `OnRootPreviewKeyDown` |
 | 172、174 | 点一下原文框就算「在改」，焦点环亮 | 同样 | 一样 | — |
 | 202–212 | 浮在输入框上面的东西上，光标是箭头 | WinUI 按最上面的元素给光标 | 一样 | — |
 | SelectionReader 150、151 | 发 ⌘C 的按键 | `SendInput`；先松开还按着的修饰键 | 一样 | — |
@@ -409,3 +438,12 @@
 |---|---|---|
 | gap-5 第 5 条 | 证书有问题说成「网络不可用」 | **改了**（R436，4918） |
 | gap-5 第 13 条 | 等第一个字时读屏不知道在翻译 | **改了**（R435，4919） |
+
+### 第四份查漏归 trans 的一处
+
+| 来源 | 是什么 | 结果 |
+|---|---|---|
+| gap-4 第 1 条 | 历史的 Ctrl+K 菜单开着时，菜单里写着的键按了没反应 | **改了**（R436，4920） |
+| 改它时看到的 | 搜着词时关菜单，选中跳回第一条 | **改了**（R436，4921） |
+| 对 mac 那个函数时看到的 | 历史开着、焦点在原文框时，键被历史抢走（Ctrl+Delete 会删历史） | **改了**，单独一个提交（R436，4922） |
+| 同上 | 开始翻译时历史不让开，译文被盖着 | **改了**，和上一行同一个提交（R436，4923） |

@@ -85,6 +85,9 @@ internal sealed class TranslateCoordinator
 
     public event Action? Changed;
 
+    /// <summary>要摆这一次的内容了（开始翻译、接上一段、清空等输入、再打开浮窗）：开着的历史让开（mac 这四处都有 showsHistory = false）。</summary>
+    public event Action? Restarting;
+
     /// <summary>复制了一张卡（服务 id）：卡上换对勾、整张卡闪一下。</summary>
     public event Action<string>? Copied;
 
@@ -218,6 +221,7 @@ internal sealed class TranslateCoordinator
     /// <summary>清空上一次的内容等输入（划词没取到文字、浮窗里的「清空」）。输入翻译热键不走这里（保留上次的，见 ResumeInput）。</summary>
     public void BeginInput(bool missedSelection = false)
     {
+        Restarting?.Invoke();
         Cancel();
         SourceText = string.Empty;
         MissedSelection = missedSelection;
@@ -243,6 +247,7 @@ internal sealed class TranslateCoordinator
     /// </summary>
     public void ResumeInput()
     {
+        Restarting?.Invoke();
         Notice = null;
         MissedSelection = false;
         if (LanguageChanged && SourceText.Trim().Length > 0)
@@ -305,6 +310,7 @@ internal sealed class TranslateCoordinator
     /// </summary>
     public AppendStep Append(string text, bool fromCopy = false)
     {
+        Restarting?.Invoke();
         var step = TranslateAppend.Plan(SourceText, text, CopyTranslateRules.MaxSourceBytes);
         Log.Info($"translate.append step={step} chars={text.Length} cards={_cards.Count}");
         if (step != AppendStep.Append)
@@ -343,6 +349,7 @@ internal sealed class TranslateCoordinator
     /// </summary>
     public void Start(bool fresh = false, IReadOnlyDictionary<string, string>? earlier = null)
     {
+        Restarting?.Invoke();
         LanguageChanged = false;
         StopRuns();
         if (!Incremental)
