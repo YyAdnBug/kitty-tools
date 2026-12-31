@@ -146,7 +146,7 @@ internal sealed partial class SettingsWindow : Window
             "外观", "浅色", "深色", "暗黑", "主题", "跟随系统", "强调色", "主题色", "颜色", "开机", "登录", "自启", "启动", "权限", "麦克风",
             "隐私", "导出", "导入", "备份", "恢复", "迁移", "换电脑", "配置", "功能", "模块", "关闭", "停用", "启用", "不用",
             "同步", "OneDrive", "云盘", "多台", "几台", "另一台", "数据", "数据目录", "目录", "文件夹", "卸载", "移除",
-            "动效", "动画", "挤压", "弹开", "插件", "添加",
+            "插件", "添加",
             "提示", "轻提示", "通知", "灵动岛", "刘海", "顶部",
             // 没添加的插件的词不写在这里：Core SettingsSearch.Matching 把它们算成插件页对上（PLAN-v23 W5；PLAN-v44 复查同 mac 插件页改版 A4，原来是通用页）
         },
@@ -1410,11 +1410,12 @@ internal sealed partial class SettingsWindow : Window
         BuildBackupRows();
     }
 
-    /// <summary>设置 › 通用 › 高级：挤压弹开、数据目录。</summary>
+    /// <summary>设置 › 通用 › 高级：数据目录（挤压弹开删掉了，改过的人才看得到）。</summary>
     private void BuildGeneralAdvanced()
     {
         AddAdvancedHeader("general");
-        Anchor("general.squeeze", AddToggle(T("呼出面板时挤压弹开"), string.Empty,
+        // 删掉了的选项（PLAN-v73）：改过才列
+        RetiredRow("general.squeeze", () => AddToggle(T("呼出面板时挤压弹开"), string.Empty,
             SettingsService.Current.PanelSqueezeEntrance,
             isOn =>
             {
@@ -2741,8 +2742,7 @@ internal sealed partial class SettingsWindow : Window
         var listOnly = new List<Border>();
         // 面板样式（PLAN-v39，mac issue #88 PanelStyleRow）：列表 / 屏幕底部一排卡片；下次打开面板时生效，开着的那块收起（同 mac 换样式时收起）
         var styles = new[] { "list", "cards" };
-        var styleCaptions = new[] { T("屏幕上方的列表"), T("屏幕底部一排卡片") };
-        Anchor("clipboard.style", AddCard(Thumbnails.Row(T("面板样式"), index => styleCaptions[index],
+        Anchor("clipboard.style", AddCard(Thumbnails.Row(T("面板样式"), Thumbnails.NoCaption,
             T("卡片样式固定在屏幕底部、横跨整块屏幕，「面板位置」「面板大小」只管列表。"),
             new[] { T("列表"), T("卡片") }, index => Thumbnails.PanelStyle(styles[index]),
             Math.Max(0, Array.IndexOf(styles, settings.ClipboardStyle)),
@@ -2761,20 +2761,21 @@ internal sealed partial class SettingsWindow : Window
         // PLAN-v48（mac 3c77e725）：搜索框右边那一排范围标签，在 SettingsWindow.ClipTabs.cs
         listOnly.Add(AddClipboardListTabsRow());
         // PLAN-v29 C5（mac 89a2c699）：「显示透镜」改名，副标题删了（标题已经说清）
-        listOnly.Add(Anchor("clipboard.lens", AddToggle(T("选中时原地展开预览"), string.Empty,
-            settings.ClipboardShowLens,
-            isOn =>
+        // 下面两行 PLAN-v73 起是缩略图（mac d6f136a3）：图说清了，没有说明也没有 ⓘ
+        listOnly.Add(Anchor("clipboard.lens", AddCard(Thumbnails.Row(T("选中时原地展开预览"), Thumbnails.NoCaption, null,
+            new[] { T("原地展开"), T("只高亮") }, index => Thumbnails.ClipboardLens(expands: index == 0), settings.ClipboardShowLens ? 0 : 1,
+            index =>
             {
-                settings.ClipboardShowLens = isOn;
+                settings.ClipboardShowLens = index == 0;
                 SettingsService.Save();
-            }, T("关掉就是纯列表，一屏多露出几行。"))));
-        listOnly.Add(Anchor("clipboard.imageRows", AddToggle(T("列表里直接显示图片"), T("图片条目显示成一张小图，选中时原地放大"),
-            settings.ClipboardImageRows,
-            isOn =>
+            }))));
+        listOnly.Add(Anchor("clipboard.imageRows", AddCard(Thumbnails.Row(T("列表里直接显示图片"), Thumbnails.NoCaption, null,
+            new[] { T("显示图片"), T("只有图标") }, index => Thumbnails.ClipboardImageRows(shows: index == 0), settings.ClipboardImageRows ? 0 : 1,
+            index =>
             {
-                settings.ClipboardImageRows = isOn;
+                settings.ClipboardImageRows = index == 0;
                 SettingsService.Save();
-            }, T("关掉就和别的条目一样，行首一个小方块，一屏多露出几行。"))));
+            }))));
         // 「链接显示网页标题和图片」卡片样式里也管用，不变灰（同 mac）
         Anchor("clipboard.linkPreview", AddToggle(T("链接显示网页标题和图片"), T("选中链接时联网读取"),
             settings.LinkPreviews,
@@ -4112,7 +4113,8 @@ internal sealed partial class SettingsWindow : Window
         {
             "none" => T("只在右下角闪一下，照样进历史"),
             "clothesline" => T("挂到屏幕顶上的绳子上，最多 8 张"),
-            _ => T("角落留一张缩略图"),
+            // 图已经画着了（mac d6f136a3：只留图说不清的那几句）
+            _ => string.Empty,
         };
 
         // ---- 拷贝与保存。存到哪个文件夹录制也在用：截图关着也能改，这一行和组标题不变灰
@@ -4182,8 +4184,7 @@ internal sealed partial class SettingsWindow : Window
         _content.Children.Add(SettingsUi.Section(T("框选时")));
         // 放大镜、工具栏位置是缩略图（设置焕新 A5，mac LoupeThumbnail / ToolbarAlignThumbnail），左边那句随选项换
         var loupes = new[] { "full", "loupe", "off" };
-        var loupeNotes = new[] { T("按 C 拷贝放大镜下的色值"), T("只放大，不显示色值"), T("框选时只有十字") };
-        Anchor("screenshot.loupe", AddCard(Thumbnails.Row(T("框选时的放大镜"), index => loupeNotes[index],
+        Anchor("screenshot.loupe", AddCard(Thumbnails.Row(T("框选时的放大镜"), index => index == 0 ? T("按 C 拷贝放大镜下的色值") : string.Empty,
             T("不显示色值时 C 不取色、不结束截图；标注里的吸管照常能取。"),
             new[] { T("放大镜和色值"), T("只显示放大镜"), L10n.Id("shot.loupe.off", "不显示") },
             index => Thumbnails.Loupe(loupes[index]),
@@ -4194,7 +4195,7 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Save();
             })));
         var aligns = new[] { "right", "center" };
-        Anchor("screenshot.toolbar", AddCard(Thumbnails.Row(T("工具栏位置"), index => index == 1 ? T("在选区正下方") : T("贴着选区右边，松手处就是 ✓"),
+        Anchor("screenshot.toolbar", AddCard(Thumbnails.Row(T("工具栏位置"), index => index == 1 ? string.Empty : T("松手处就是 ✓"),
             T("放不下时在上方。靠右时从左上往右下拖完，✓ 就在鼠标旁边；录屏的录制条也这样摆。"),
             new[] { T("靠右"), T("居中") },
             index => Thumbnails.ToolbarAlign(aligns[index]),
@@ -4204,8 +4205,10 @@ internal sealed partial class SettingsWindow : Window
                 settings.ScreenshotToolbarAlign = aligns[index];
                 SettingsService.Save();
             })));
-        // 悬停时识别（PLAN-v28 X7：窗口里的元素、也认网页里的元素两个开关合成一个下拉，键不变、只写变了的那个）
-        Anchor("screenshot.elements", AddCombo(T("悬停时识别"), T("停在侧栏、按钮上就框出那一块"), ElementChoice.Titles,
+        // 悬停时识别（PLAN-v28 X7：窗口里的元素、也认网页里的元素两个开关合成三选一，键不变、只写变了的那个；PLAN-v73 起是缩略图）
+        Anchor("screenshot.elements", AddCard(Thumbnails.Row(T("悬停时识别"), Thumbnails.NoCaption,
+            T("单击截下；滚轮换一层大小，Tab 只认整扇窗口。截图翻译、识字不认。选「网页里的也认」时，浏览器、用网页做界面的程序要被问一次才交出网页里的元素，第一次停到这种窗口上时多问一两次，那个程序会一直开着辅助功能的那一档到它退出。"),
+            ElementChoice.Titles, Thumbnails.ElementDetection,
             ElementChoice.Index(settings.ScreenshotFindsElements, settings.ScreenshotFindsWebElements),
             index =>
             {
@@ -4221,20 +4224,24 @@ internal sealed partial class SettingsWindow : Window
                 }
 
                 SettingsService.Save();
-            }, T("单击截下；滚轮换一层大小，Tab 只认整扇窗口。截图翻译、识字不认。选「连网页里的也认」时，浏览器、用网页做界面的程序要被问一次才交出网页里的元素，第一次停到这种窗口上时多问一两次，那个程序会一直开着辅助功能的那一档到它退出。")));
-        Anchor("screenshot.keepsColors", AddToggle(T("框选时保持屏幕原色"), T("不压暗、不染色，取色时打开"),
-            settings.ScreenshotKeepsColors, value =>
+            })));
+        Anchor("screenshot.keepsColors", AddCard(Thumbnails.Row(T("框选时保持屏幕原色"), _ => T("取色时用原色"),
+            T("悬停的窗口只描边、不染色，放大镜正中的像素也不染色。"),
+            new[] { T("压暗屏幕"), T("保持原色") }, index => Thumbnails.KeepsColors(keeps: index == 1), settings.ScreenshotKeepsColors ? 1 : 0,
+            index =>
             {
-                settings.ScreenshotKeepsColors = value;
+                settings.ScreenshotKeepsColors = index == 1;
                 SettingsService.Save();
-            }, T("框选时、选区外和悬停的窗口都是原来的颜色。")));
+            })));
         // 只冻结鼠标所在的屏幕（mac captureFreezesPointerScreen，2026-12-20）
-        Anchor("screenshot.pointerScreen", AddToggle(T("只冻结鼠标所在的屏幕"), T("其他屏幕照常显示，视频不停"),
-            settings.CaptureFreezesPointerScreen, value =>
+        Anchor("screenshot.pointerScreen", AddCard(Thumbnails.Row(T("只冻结鼠标所在的屏幕"), Thumbnails.NoCaption,
+            T("接了几块屏时有用：按快捷键时鼠标在哪块屏，就只在那块屏上框选，选区不跨屏；还没框选时点一下其他屏幕就收起。"),
+            new[] { T("所有屏幕"), T("鼠标所在") }, index => Thumbnails.FrozenScreens(onlyPointer: index == 1), settings.CaptureFreezesPointerScreen ? 1 : 0,
+            index =>
             {
-                settings.CaptureFreezesPointerScreen = value;
+                settings.CaptureFreezesPointerScreen = index == 1;
                 SettingsService.Save();
-            }, T("接了几块屏时有用：按快捷键时鼠标在哪块屏，就只在那块屏上框选，选区不跨屏；还没框选时点一下其他屏幕就收起。")));
+            })));
         Anchor("screenshot.hint", AddToggle(T("框选时显示操作提示"), string.Empty,
             settings.ScreenshotShowsHint, value =>
             {
@@ -4289,7 +4296,7 @@ internal sealed partial class SettingsWindow : Window
             info: T("拖到最左是直角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。"))));
         // 窗口截图带阴影：两张缩略图（mac WindowShadowThumbnail）
         Anchor("screenshot.windowShadow", AddCard(Thumbnails.Row(T("窗口截图带阴影"),
-            index => index == 0 ? T("带透明边和阴影，四角照窗口自己的") : T("照「截图圆角」直接裁下，没有阴影"),
+            index => index == 0 ? string.Empty : T("照「截图圆角」直接裁下，没有阴影"),
             T("单独抓那一扇窗口，被别的窗口挡住的部分也截得到；选区拖动过、选了不带阴影时按「截图圆角」裁。"),
             new[] { T("带阴影"), T("不带阴影") },
             index => Thumbnails.WindowShadow(index == 0),
@@ -4583,8 +4590,7 @@ internal sealed partial class SettingsWindow : Window
 
         _content.Children.Add(SettingsUi.Section(L10n.Id("record.noun.audio", "录音")));
         var sources = new[] { "microphone", "system", "both" };
-        var sourceNotes = new[] { T("只录麦克风"), T("录电脑里放出来的声音"), T("麦克风和电脑里的声音一起录") };
-        Anchor("record.audioSource", AddCard(Thumbnails.Row(T("来源"), index => sourceNotes[index],
+        Anchor("record.audioSource", AddCard(Thumbnails.Row(T("来源"), Thumbnails.NoCaption,
             T("和录屏的声音分开设。麦克风用不了（设置 › 隐私和安全性 › 麦克风 里关着）时改成录系统声音。只录麦克风时锁屏照录，录了系统声音的锁屏会停。"),
             new[] { T("麦克风"), T("系统声音"), T("两者") },
             index => Thumbnails.AudioSource(sources[index]),
@@ -6817,13 +6823,12 @@ internal sealed partial class SettingsWindow : Window
 
     /// <summary>
     /// 剪贴板、启动器的「面板位置」、翻译的「浮窗位置」（mac PanelPositionRow，设置焕新 A5：三张缩略图，屏幕上方 / 跟随鼠标 / 上次位置，
-    /// 值 top / mouse / last，认不出的按屏幕上方）：左边那句随选项换；下次打开面板时生效。
+    /// 值 top / mouse / last，认不出的按屏幕上方）；下次打开面板时生效。
     /// </summary>
     private Border AddPanelPositionRow(string title, string current, Action<string> store, string? info = null)
     {
         var positions = new[] { "top", "mouse", "last" };
-        var captions = new[] { T("每次都在屏幕上方正中"), T("出现在指针旁边"), T("拖到哪，下次还在哪") };
-        return AddCard(Thumbnails.Row(title, index => captions[index],
+        return AddCard(Thumbnails.Row(title, Thumbnails.NoCaption,
             info ?? T("屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。"),
             new[] { T("屏幕上方"), T("跟随鼠标"), T("上次位置") },
             index => Thumbnails.PanelPosition(positions[index]),

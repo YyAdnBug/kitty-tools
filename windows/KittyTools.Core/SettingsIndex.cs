@@ -116,13 +116,15 @@ public static class SettingsIndex
     /// 删掉了的选项（PLAN-v53，mac 界面做减法 D1 的 SettingsItem.retired，用户「全部按建议删」）：没改过的人页面上、搜索里都没有这一行，效果就是默认值；
     /// 改过的人照旧看得到、改得了，改回默认以后换页回来、关掉设置窗再打开才没有（App 的 SettingsWindow.RetiredRow）。设置的键、导出、同步、恢复默认都照常。
     /// 名单只有这一份：页面、侧栏搜索、启动器搜设置都看它。以后再删选项加在这里、那一行改用 RetiredRow 建，别直接删键（改过的人会被悄悄改掉）。
-    /// mac 的 26 项里 Windows 有的是这几项（别的是刘海、菜单栏收纳、快捷指令的，Windows 没有那几样）。
+    /// mac 的 30 项里 Windows 有的是这几项（别的是刘海、菜单栏收纳、快捷指令的，Windows 没有那几样）。
     /// </summary>
     public static readonly IReadOnlySet<string> Retired = new HashSet<string>(StringComparer.Ordinal)
     {
         // 刘海岛（mac islandMediaColor、islandHoverDelay）
         "island.mediaColor", "island.hoverDelay",
         "translate.historyLimit", "notes.deckPreview", "statusScreen.animations", "statusScreen.exitHint",
+        // PLAN-v73（mac 3f5dfef9，用户「默认开启、开关没有必要」）：挤压弹开、截图翻译盖回原图、识字、叫出晾衣绳前停多久
+        "general.squeeze", "translate.overlay", "screenshot.picksText", "screenshot.clotheslineDelay",
     };
 
     /// <summary>列不列这一行：删掉了的只在改过时列。changed：这一项设置和默认值不一样（App 那边读）。</summary>
@@ -669,8 +671,8 @@ public static class SettingsIndex
         Row("notes.deckStyle", "deck", "样式", "标签,色块", "NotesDeckStyle");
         Row("notes.deckSize", "deck", "大小", "屏幕边缘,标签,药丸", "NotesDeckSize");
         Row("notes.deckSense", "deck", "感应范围", "感应,鼠标", "NotesDeckSense");
-        Row("notes.deckAlwaysFanned", "deck", "一直展开", "展开", "NotesDeckAlwaysFanned");
-        Row("notes.deckHidesPill", "deck", "不显示药丸", "药丸", "NotesDeckHidesPill");
+        // 「一直展开」「不显示药丸」两个开关合成的三选一（PLAN-v73，mac 3f5dfef9）：键还是原来两个
+        Row("notes.deckRest", "deck", "平时显示", "药丸,不显示药丸,隐藏药丸,一直展开,常驻,不缩回去,屏幕边缘", "NotesDeckAlwaysFanned", "NotesDeckHidesPill");
         Row("notes.deckPreview", "deck", "悬停预览", "预览", "NotesDeckPreview");
         Row("notes.deckOpensOnHover", "deck", "悬停即打开", "悬停", "NotesDeckOpensOnHover");
         Row("notes.deckOverFullScreen", "deck", "盖在全屏程序上", "全屏", "NotesDeckOverFullScreen");
@@ -707,7 +709,7 @@ public static class SettingsIndex
         Row("smoothScroll.strength", null, "平滑程度", "平滑,惯性", "SmoothScrollStrength");
         Row("smoothScroll.distance", null, "滚动距离", "速度,距离", "SmoothScrollSpeed");
         // PLAN-v56（id 同 mac；⌥ / ⌃ 在 Windows 上是 Alt / Win）
-        Row("smoothScroll.acceleration", null, "快速拨时滚得更远", "加速,滚轮加速,快速滚动", "SmoothScrollAccelerates");
+        Row("smoothScroll.acceleration", null, "快速拨时滚得更远", "加速,滚轮加速,快速滚动,连续快拨,越滚越快", "SmoothScrollAccelerates");
         Row("smoothScroll.horizontal", null, "左右滚动也平滑", "横向,左右,水平滚动", "SmoothScrollHorizontal");
         Row("smoothScroll.optionKey", null, "按住 Alt 时", "修饰键,快速滚动,精细滚动,滚慢", "SmoothScrollOptionAction");
         Row("smoothScroll.controlKey", null, "按住 Win 时", "修饰键,快速滚动,精细滚动,滚慢", "SmoothScrollControlAction");

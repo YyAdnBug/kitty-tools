@@ -122,6 +122,8 @@ public sealed class SettingsIndexTests
         CollectionAssert.IsSubsetOf(new[]
         {
             "island.mediaColor", "island.hoverDelay", "translate.historyLimit", "notes.deckPreview", "statusScreen.animations", "statusScreen.exitHint",
+            // PLAN-v73（mac 3f5dfef9）
+            "general.squeeze", "translate.overlay", "screenshot.picksText", "screenshot.clotheslineDelay",
         }, SettingsIndex.Retired.ToArray());
         var source = SettingsSource();
         foreach (var id in SettingsIndex.Retired)
@@ -135,7 +137,7 @@ public sealed class SettingsIndexTests
 
         Assert.IsTrue(SettingsIndex.IsListed(SettingsIndex.Find("island.recording")!, _ => false), "没删的一直列");
         // 没改过的人搜它们的叫法，不会被带到一个找不到那一行的页
-        foreach (var (word, page) in new[] { ("出场", "statusScreen"), ("悬停预览", "notes"), ("历史最多保留", "translate"), ("停多久展开", "general") })
+        foreach (var (word, page) in new[] { ("出场", "statusScreen"), ("悬停预览", "notes"), ("历史最多保留", "translate"), ("停多久展开", "general"), ("挤压", "general"), ("盖回", "translate"), ("选字", "translate"), ("停多久", "screenshot") })
         {
             Assert.IsFalse(SettingsIndex.PageWords(page).Any(text => text.Contains(word, StringComparison.Ordinal)), $"搜「{word}」还列着 {page}");
         }
@@ -234,7 +236,7 @@ public sealed class SettingsIndexTests
         {
             ("Theme", "general.appearance"), ("Startup", "general.login"), ("lock", "clipboard.autoClear"),
             ("exclude", "clipboard.excludedApps"), ("Youdao", "translate.services"), ("timer", "reminders.list"),
-            ("QR", "screenshot.joinLines"), ("Pill", "notes.deckHidesPill"), ("fallback", "launcher.webSearch"),
+            ("QR", "screenshot.joinLines"), ("Pill", "notes.deckRest"), ("fallback", "launcher.webSearch"),
             // id 和 mac 不一样的、Windows 独有的
             ("Text Expansion", "snippets.expand"), ("Toasts", "general.noticeLength"), ("OneDrive", "general.sync"),
         };

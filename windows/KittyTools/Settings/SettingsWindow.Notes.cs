@@ -74,7 +74,7 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 设置 › 便签 › 屏幕边缘（PLAN-v28 X2，mac sub:notes.deck）：总开关是第一行，依赖照旧（总开关关着下面停用、一直展开时「不显示药丸」停用、
+    /// 设置 › 便签 › 屏幕边缘（PLAN-v28 X2，mac sub:notes.deck）：总开关是第一行，依赖照旧（总开关关着下面停用、
     /// 悬停即打开时「悬停预览」停用）；最后一行恢复默认（「指定的那块显示器」是这台电脑的，不动）。
     /// </summary>
     private void BuildNotesDeck()
@@ -130,7 +130,7 @@ internal sealed partial class SettingsWindow
             }
         }
 
-        Deck(() => Anchor("notes.deckEdge", AddCard(Thumbnails.Row(T("位置"), index => index == 0 ? T("贴在屏幕左边") : T("贴在屏幕右边"), null,
+        Deck(() => Anchor("notes.deckEdge", AddCard(Thumbnails.Row(T("位置"), Thumbnails.NoCaption, null,
             new[] { T("左边"), T("右边") },
             index => DeckThumb(() => Thumbnails.Deck(index == 0 ? "left" : "right", settings.NotesDeckStyle, settings.NotesDeckSize)),
             settings.NotesDeckEdge == "left" ? 0 : 1, index => SaveDeck(() => settings.NotesDeckEdge = index == 0 ? "left" : "right")))));
@@ -160,33 +160,30 @@ internal sealed partial class SettingsWindow
             }))));
         }
 
-        Deck(() => Anchor("notes.deckStyle", AddCard(Thumbnails.Row(T("样式"), index => index == 1 ? T("只有一排纸色，更省地方") : T("每张标签上写着标题"), null,
+        Deck(() => Anchor("notes.deckStyle", AddCard(Thumbnails.Row(T("样式"), Thumbnails.NoCaption, null,
             new[] { T("带标题的标签"), T("只有色块") },
             index => DeckThumb(() => Thumbnails.Deck(settings.NotesDeckEdge, index == 1 ? "chips" : "tabs", settings.NotesDeckSize)),
             settings.NotesDeckStyle == "chips" ? 1 : 0, index => SaveDeck(() => settings.NotesDeckStyle = index == 1 ? "chips" : "tabs")))));
         var sizes = new[] { "small", "standard", "large" };
-        var sizeNotes = new[] { T("标签窄一点，少挡东西"), T("标签标准大小"), T("标签宽一点，字大一点") };
-        Deck(() => Anchor("notes.deckSize", AddCard(Thumbnails.Row(T("大小"), index => sizeNotes[index], null,
+        Deck(() => Anchor("notes.deckSize", AddCard(Thumbnails.Row(T("大小"), Thumbnails.NoCaption, null,
             new[] { T("小"), T("标准"), T("大") },
             index => DeckThumb(() => Thumbnails.Deck(settings.NotesDeckEdge, settings.NotesDeckStyle, sizes[index])),
             Math.Max(Array.IndexOf(sizes, settings.NotesDeckSize), 1), index => SaveDeck(() => settings.NotesDeckSize = sizes[index])))));
         Deck(() => Anchor("notes.deckSense", AddRadios(T("感应范围"), T("鼠标离屏幕边缘多近就展开"), new[] { T("窄"), T("标准"), T("宽"), T("很宽") },
             Math.Max(Array.IndexOf(NoteDeckOptions.SenseChoices, settings.NotesDeckSense), 1),
             index => Save(() => settings.NotesDeckSense = NoteDeckOptions.SenseChoices[index]))));
-        // 「一直展开」开着时「不显示药丸」没意义、「悬停即打开」开着时「悬停预览」没意义：跟着变灰（PLAN-v23 L5，mac NotesTab .disabled）
-        Border? hidesPill = null;
-        Border? preview = null;
-        Deck(() => Anchor("notes.deckAlwaysFanned", AddToggle(T("一直展开"), T("不缩成药丸，标签一直排在边上"), settings.NotesDeckAlwaysFanned,
-            isOn =>
+        // 平时显示：药丸 / 一直展开 / 不显示（PLAN-v73，mac 3f5dfef9：原来「一直展开」「不显示药丸」两个开关），写回原来的两个键
+        Deck(() => Anchor("notes.deckRest", AddCard(Thumbnails.Row(T("平时显示"), index => index == 1 ? string.Empty : T("鼠标靠到边上就展开"), null,
+            new[] { T("药丸"), T("一直展开"), T("不显示") },
+            index => DeckThumb(() => Thumbnails.DeckRest(index, settings.NotesDeckEdge, settings.NotesDeckStyle, settings.NotesDeckSize)),
+            settings.NotesDeckAlwaysFanned ? 1 : settings.NotesDeckHidesPill ? 2 : 0,
+            index => Save(() =>
             {
-                Save(() => settings.NotesDeckAlwaysFanned = isOn);
-                if (hidesPill is not null)
-                {
-                    SetCardEnabled(hidesPill, !isOn);
-                }
-            })));
-        Deck(() => hidesPill = Anchor("notes.deckHidesPill", AddToggle(T("不显示药丸"), T("边上什么都不画，鼠标靠过去照样展开"), settings.NotesDeckHidesPill,
-            isOn => Save(() => settings.NotesDeckHidesPill = isOn))));
+                settings.NotesDeckAlwaysFanned = index == 1;
+                settings.NotesDeckHidesPill = index == 2;
+            })))));
+        // 「悬停即打开」开着时「悬停预览」没意义：跟着变灰（PLAN-v23 L5，mac NotesTab .disabled）
+        Border? preview = null;
         // 删掉了的选项（PLAN-v53）：改过才列
         Deck(() => preview = (Border?)RetiredRow("notes.deckPreview", () => AddToggle(T("悬停预览"), T("停在标签上时显示开头几行"), settings.NotesDeckPreview,
             isOn => Save(() => settings.NotesDeckPreview = isOn))));
@@ -199,11 +196,6 @@ internal sealed partial class SettingsWindow
                     SetCardEnabled(preview, !isOn);
                 }
             })));
-        if (settings.NotesDeckEnabled && settings.NotesDeckAlwaysFanned && hidesPill is not null)
-        {
-            SetCardEnabled(hidesPill, false);
-        }
-
         if (settings.NotesDeckEnabled && settings.NotesDeckOpensOnHover && preview is not null)
         {
             SetCardEnabled(preview, false);
@@ -212,15 +204,9 @@ internal sealed partial class SettingsWindow
         Deck(() => Anchor("notes.deckOverFullScreen", AddToggle(T("盖在全屏程序上"), T("别的程序全屏时边缘也有便签"), settings.NotesDeckOverFullScreen,
             isOn => Save(() => settings.NotesDeckOverFullScreen = isOn))));
         var noteSizes = new[] { "small", "medium", "large", "extraLarge" };
-        Deck(() => Anchor("notes.deckNoteSize", AddCard(Thumbnails.Row(T("便签大小"), NoteSizeNote, null, new[] { T("小"), T("中"), T("大"), T("特大") },
+        Deck(() => Anchor("notes.deckNoteSize", AddCard(Thumbnails.Row(T("便签大小"), Thumbnails.NoCaption, null, new[] { T("小"), T("中"), T("大"), T("特大") },
             index => DeckThumb(() => Thumbnails.NoteSize(noteSizes[index], settings.NotesDeckEdge)),
             Math.Max(Array.IndexOf(noteSizes, settings.NotesDeckNoteSize), 1), index => Save(() => settings.NotesDeckNoteSize = noteSizes[index])))));
-        string NoteSizeNote(int index)
-        {
-            var (width, height) = NoteDeckOptions.Read(noteSize: noteSizes[index]).NoteSize.Dimensions();
-            return T("打开的便签 {0} × {1}", (int)width, (int)height);
-        }
-
         if (!settings.NotesDeckEnabled)
         {
             foreach (var card in deckCards.OfType<Border>())

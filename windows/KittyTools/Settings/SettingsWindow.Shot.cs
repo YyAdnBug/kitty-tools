@@ -13,11 +13,10 @@ namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
-    /// <summary>「识字」：左边那句随选项换（mac picksTextCaption）。</summary>
+    /// <summary>「识字」：删掉了的选项（PLAN-v73，mac 3f5dfef9，默认「在图上选字」），改过才列；工具栏上那个 ▾ 也没有了。</summary>
     private void AddPicksTextRow()
-        => Anchor("screenshot.picksText", AddCard(Thumbnails.Row(T("识字"),
-            index => index == 1 ? T("工具栏的「识字」在图上挑着拷") : T("工具栏的「识字」认出来整段拷走"),
-            T("拷贝全部文字：认出来就整段拷走，有二维码时拷它的内容。在图上选字：把认出的字标在截图上，拖动挑要的几句，Ctrl+C 或 Enter 拷贝；没选就拷全部。识字按钮右边的 ▾ 里也能切换。"),
+        => RetiredRow("screenshot.picksText", () => AddCard(Thumbnails.Row(T("识字"), Thumbnails.NoCaption,
+            T("拷贝全部文字：认出来就整段拷走，有二维码时拷它的内容。在图上选字：把认出的字标在截图上，拖动挑要的几句，Ctrl+C 或 Enter 拷贝；没选就拷全部。"),
             new[] { T("拷贝全部文字"), T("在图上选字") },
             index => PicksTextThumbnail(picks: index == 1),
             SettingsService.Current.ScreenshotPicksText ? 1 : 0,
@@ -28,46 +27,30 @@ internal sealed partial class SettingsWindow
             })));
 
     /// <summary>
-    /// 「叫出晾衣绳」（mac 2026-12-14 拍板：用户嫌整条顶边都是触发器）：四档的下拉，副标题随选项换；返回那一行，
-    /// 「截完图放哪」换了时由调用方收起 / 露出（ShowClotheslineReveal）。
+    /// 「叫出晾衣绳」（mac 2026-12-14 拍板：用户嫌整条顶边都是触发器）：四张缩略图（PLAN-v73，mac d6f136a3 ClotheslineRevealThumbnail，原来是下拉加一句）；
+    /// 返回那一行，「截完图放哪」换了时由调用方收起 / 露出（ShowClotheslineReveal）。
     /// </summary>
     private Border AddClotheslineRevealRow()
-    {
-        var titles = new[] { T("停在屏幕顶边左半边"), T("停在屏幕顶边右半边"), T("停在屏幕顶边任意处"), T("不用悬停") };
-        Border? row = null;
-        row = Anchor("screenshot.clotheslineReveal", AddCombo(T("叫出晾衣绳"),
-            RevealNote(ClotheslineLayout.Reveal(SettingsService.Current.ClotheslineReveal)), titles,
+        => Anchor("screenshot.clotheslineReveal", AddCard(Thumbnails.Row(T("叫出晾衣绳"), Thumbnails.NoCaption,
+            T("指针在屏幕最上沿的那一段上停住一会儿，绳子就从屏幕顶上滑下来。右半边有最大化窗口的关闭按钮，容易误触。在最上沿按过鼠标、菜单开着时不出来，刘海岛占着的那一块归胶囊。也能在快捷键页设一个快捷键，或者从主界面叫出来。"),
+            new[] { T("左半边"), T("右半边"), T("任意处"), T("不用悬停") },
+            index => Thumbnails.ClotheslineReveal((ClotheslineReveal)index),
             (int)ClotheslineLayout.Reveal(SettingsService.Current.ClotheslineReveal),
             index =>
             {
                 SettingsService.Current.ClotheslineReveal = ClotheslineLayout.Reveals[index];
                 SettingsService.Save();
-                if (row is not null)
-                {
-                    SettingsUi.SetDescription(row, RevealNote((ClotheslineReveal)index));
-                }
-            },
-            T("指针在那一段上停住一会儿，绳子就从屏幕顶上滑下来；停多久在「高级」里改。在最上沿按过鼠标、菜单开着时不出来，刘海岛占着的那一块归胶囊。也能在快捷键页设一个快捷键，或者从主界面叫出来。")));
-        return row;
-    }
-
-    private static string RevealNote(ClotheslineReveal reveal) => reveal switch
-    {
-        ClotheslineReveal.Right => T("屏幕最上沿从正中到右边，最大化窗口的关闭按钮在这边，容易误触"),
-        ClotheslineReveal.Whole => T("屏幕最上沿哪儿都行，刘海岛除外"),
-        ClotheslineReveal.Off => T("只用快捷键或主界面叫出来"),
-        _ => T("屏幕最上沿从左边到正中"),
-    };
+            })));
 
     /// <summary>选了晾衣绳才有「叫出晾衣绳」那一行（mac 同：别的去处用不上它）。</summary>
     private static void ShowClotheslineReveal(Border row, string placement)
         => row.Visibility = placement == "clothesline" ? Visibility.Visible : Visibility.Collapsed;
 
-    /// <summary>「高级」里的「叫出晾衣绳前停多久」（mac 一年改一次的放这里）：0.3 / 0.6 / 1 秒。</summary>
+    /// <summary>「高级」里的「叫出晾衣绳前停多久」：0.3 / 0.6 / 1 秒。删掉了的选项（PLAN-v73，mac 3f5dfef9），改过才列。</summary>
     private void AddClotheslineDelayRow()
     {
         var settings = SettingsService.Current;
-        var row = Anchor("screenshot.clotheslineDelay", AddCombo(T("叫出晾衣绳前停多久"), T("指针在屏幕最上沿停住这么久，晾衣绳才滑下来"),
+        var row = (Border?)RetiredRow("screenshot.clotheslineDelay", () => AddCombo(T("叫出晾衣绳前停多久"), T("指针在屏幕最上沿停住这么久，晾衣绳才滑下来"),
             new[] { T("0.3 秒"), T("0.6 秒"), T("1 秒") },
             Math.Max(0, Array.IndexOf(ClotheslineLayout.RevealDelays, settings.ClotheslineRevealDelay)),
             index =>
@@ -76,6 +59,11 @@ internal sealed partial class SettingsWindow
                 SettingsService.Save();
             },
             T("挪动了就重新计时，所以沿着屏幕顶边划过去不会叫出来。")));
+        if (row is null)
+        {
+            return;
+        }
+
         SettingsUi.SetEnabled(row, settings.ShotPlacement == "clothesline" && ClotheslineLayout.Reveal(settings.ClotheslineReveal) != ClotheslineReveal.Off);
     }
 

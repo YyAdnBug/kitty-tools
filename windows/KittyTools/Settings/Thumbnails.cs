@@ -23,10 +23,13 @@ using Windows.UI;
 
 namespace KittyTools;
 
-internal static class Thumbnails
+internal static partial class Thumbnails
 {
     public const double Width = 72;
     public const double Height = 46;
+
+    /// <summary>名字下面没有那句：图已经画清楚了的行（mac d6f136a3，caption 是 nil）。</summary>
+    public static readonly Func<int, string> NoCaption = static _ => string.Empty;
 
     /// <summary>
     /// 一行缩略图：title 左边的名字；caption(i) 选第 i 项时名字下面那句；names 缩略图下面的名字；draw(i) 第 i 张缩略图；
@@ -95,11 +98,18 @@ internal static class Thumbnails
         var note = new TextBlock { FontSize = 12, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap };
         var cells = new Cells(title, names, selected, index =>
         {
-            note.Text = caption(index);
+            Caption(index);
             Motion.FadeIn(note, Core.MotionCurves.FadeInSeconds);
             changed(index);
         });
-        note.Text = caption(cells.Current);
+        // 没有那句时不占一行
+        void Caption(int index)
+        {
+            note.Text = caption(index);
+            note.Visibility = note.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        Caption(cells.Current);
         var texts = new StackPanel { Spacing = 2, Children = { new TextBlock { Text = title, FontSize = 14 }, note } };
         var head = new Grid { ColumnSpacing = 8 };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -157,7 +167,7 @@ internal static class Thumbnails
 
         redraw = () =>
         {
-            note.Text = caption(cells.Current);
+            Caption(cells.Current);
             paints.ForEach(paint => paint());
         };
         cells.Show(animate: false);
