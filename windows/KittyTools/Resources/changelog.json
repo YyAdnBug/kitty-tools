@@ -462,6 +462,13 @@
           "textEn": "Hides only on the display that’s full screen, and maximized windows with an auto-hidden taskbar no longer count as full screen"
         },
         {
+          "type": "fix",
+          "scope": "刘海岛",
+          "scopeEn": "Notch",
+          "text": "别的程序发来的提示也会记进「最近的提示」，前面带着它的图标",
+          "textEn": "Notifications from other apps now appear in Recent Notices with their icon"
+        },
+        {
           "type": "feat",
           "scope": "正在播放",
           "scopeEn": "Now Playing",
@@ -665,6 +672,20 @@
           "textEn": "While a Launcher script is running again, Ctrl+C, Ctrl+Enter, and Ctrl+1–9 no longer act on its previous results"
         },
         {
+          "type": "fix",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "给脚本填密码时，按 Shift + Enter、Alt + Enter 不再把密码拿去搜索；脚本跑起来以后，搜索框里的密码会清掉",
+          "textEn": "When a script asks for a password, Shift + Enter and Alt + Enter no longer send it to a search, and it is cleared from the search box once the script runs"
+        },
+        {
+          "type": "fix",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "列表脚本边打字边出结果时，先留着上一次的结果，不再每打一个字就变成一行「正在运行…」",
+          "textEn": "List scripts keep showing the last results while you type instead of collapsing to Running… on every key"
+        },
+        {
           "type": "feat",
           "scope": "资源管理器右键",
           "scopeEn": "Explorer Menu",
@@ -782,6 +803,20 @@
           "scopeEn": "Translate",
           "text": "翻译历史里能搜 % 和 _；撤销删除不会盖掉刚翻的新译文",
           "textEn": "Translation history can search for % and _, and undoing a deletion no longer overwrites a newer translation"
+        },
+        {
+          "type": "fix",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "翻译浮窗固定着时：再划词会原地换成新的译文，不再关掉重开；按输入翻译的快捷键就能接着打字，不用按两次；打开剪贴板、启动器它也不会收起",
+          "textEn": "With the translation window pinned, translating a new selection updates it in place, the Type to Translate shortcut puts you straight back in the text box, and opening Clipboard or Launcher no longer closes it"
+        },
+        {
+          "type": "fix",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "划词翻译并替换：「翻译中…」会一直显示到出结果，网络慢时不再像没反应",
+          "textEn": "Translate and Replace Selection keeps showing Translating… until the result arrives, so slow connections no longer look stuck"
         },
         {
           "type": "feat",

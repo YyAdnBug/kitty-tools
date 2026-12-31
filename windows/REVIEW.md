@@ -41,7 +41,7 @@
    - `--overlay-screen-test=<目录>` + `KITTY_OVERLAY_ONLY=ocr`：盖回原图、译文卡片九步；
    - `--list-top-probe=<目录>`：你们的 R356 和启动器的 `Reveal`、便签的打开位置并到了一起，**五段要重跑**。
 5. **逐块核**：calm → trans → clip → launch → notes → rec → pin → ocr → shot → island → input → settings。
-6. **手测**：`HANDTEST.md` 末尾「0.8.0」一节，4300–5246，★ 先走。要两块屏、真键盘鼠标、真账号的留给用户，写「没测」。
+6. **手测**：`HANDTEST.md` 末尾「0.8.0」各节，4295 起到末尾，★ 先走。要两块屏、真键盘鼠标、真账号的留给用户，写「没测」。
 
 ### 真机上最没把握的，先看
 
@@ -64,8 +64,14 @@
 - **不让电脑睡**：状态屏和录制都在界面线程上设同一份执行状态，后设的盖掉先设的。现在合在 `RecordingSaves.KeepAwake()` 一处设。**核对**：录着音进状态屏（不睡眠）、退出 → `powercfg /requests` 里 Kitty 还在；停了录音 → 没了。
 - **长图标注换工具**：样式托盘的影子和托盘一起滑（原来影子先跳过去）。
 - **右键「翻译图中文字」**：识字慢时先说「识别中…」；没装识字组件的说法和别处同一句。
+- **最后一遍复查补的**（四路人各从头对一遍 mac 0.12.1；动画没有成块漏的，补的都是交互）：
+  - 刚收起 150 毫秒内又打开的面板不再淡入、入场（`PanelStandIn.JustDismissed`，六块面板都问它）。
+  - 主按钮按下都缩一点；设置详情页的「删除」每次现算问句（`AddDetailDelete` 收 `Func<string?>`），新建的提醒存上后才出「删除」；主界面底栏的同步橙点自己跟着变（`HomePanel.FollowSync`）；录快捷键时再点一下停录。
+  - 启动器：带密码参数的脚本，密码不进 Shift / Alt+Enter 的搜索（`LauncherModel.SearchText`）、起跑前清空搜索框（`StartScript`）；列表脚本重跑时接着列上一次的（`ScriptRows` 里的 `cached`，`_listResult` 多记一个 `Path`），最多 10 秒。**核对**：清空搜索框走 `Search("")` + `ReplaceQuery("")`，WinUI 的 `TextChanged` 是晚一拍发的，靠 `SearchBox.Text == model.Query` 挡住；挡不住的话输出页会一出来就被关掉（手测 5266）。
+  - 刘海岛「最近的提示」：外来的也记，每行前面画的和它出来时一样（`NoticeFace.MakeSourceBox` 拆出来两边共用）。
+  - 翻译浮窗、剪贴板面板固定着时不再互相收掉（`HideUnlessPinned`），划词前只收拿着键盘的那块（`HasKeyboard`），开着时不再重新摆位置（`TranslateWindow.ShowCore`）。**核对**：键盘在固定着的浮窗里时开剪贴板面板，粘贴落到 `HotKeyBlocker.LastAppWindow`（手测 5276）。
 - 删了没人用的：`Motion.SqueezeIn`、`NoticeHost.ForegroundBounds`、`NoticeRules.HidesInFullScreen`、`HudFrame.FitWidth`。
-- 手测 4295–4299。
+- 手测 4295–4299、5260 起。
 
 ### 替用户定的（各方案 §2 有全的，用户可能会问的是这几条）
 
