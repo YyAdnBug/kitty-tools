@@ -4540,7 +4540,7 @@ internal sealed partial class SettingsWindow : Window
             {
                 settings.ScreenshotDelay = delays[index];
                 SettingsService.Save();
-            }, T("数完再冻结屏幕、开始框选，工具提示、菜单这类一按键就消失的也截得到。倒数时按 Esc 或点「取消」取消，点「现在截」马上截；快捷键在快捷键页设。")));
+            }, T("数完再冻结屏幕、开始框选，工具提示、菜单这类一按键就消失的也截得到。倒数时按 Esc 或点 ✕ 取消，点数字马上截；快捷键在快捷键页设。")));
         AddClotheslineDelayRow();
 
         _content.Children.Add(SettingsUi.Section(T("识字与钉图")));

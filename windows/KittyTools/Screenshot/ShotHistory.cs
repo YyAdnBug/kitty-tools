@@ -412,25 +412,26 @@ internal sealed class ShotHistory
     }
 
     /// <summary>
-    /// 改标注回写同一条（UI 线程）：标注和成品换新的。<paramref name="maskedOriginal"/>：这次又画了马赛克时，打过码的新原图
-    /// （第四轮体检 E6；标注里已经不带马赛克；还在编也先交过来，要读这一条的好等它，见 WritesDone）。先把它写好，成功了再换标注和
-    /// 成品——中途失败或退出，库里的旧标注照旧、原图最多多一层码，不会露出明文。没写成的说一声。
+    /// 改标注回写同一条（UI 线程）：标注和成品换新的。两份图都还在编就先交过来（标注窗口先关再编），要读这一条的好等它，见 WritesDone；
+    /// 成品没编成（null）的这一条不动，标注窗口自己说。<paramref name="maskedOriginal"/>：这次又画了马赛克时，打过码的新原图
+    /// （第四轮体检 E6；标注里已经不带马赛克）。先把它写好，成功了再换标注和成品——中途失败或退出，库里的旧标注照旧、原图最多多一层码，
+    /// 不会露出明文。没写成的说一声。
     /// </summary>
     /// <param name="croppedSize">
     /// 标注里裁剪过（PLAN-v11 F11）：maskedOriginal 是裁过的原图，这里是它的宽高，记录跟着改；当初框的那一块不对了，清掉
     /// （mac updateCropped：再钉就钉在正中，不会被拉回原来那么宽）。没裁时 null。
     /// </param>
     public void UpdateAnnotations(
-        string id, IReadOnlyList<ShotAnnotationData> annotations, byte[] composedPng, Task<byte[]?>? maskedOriginal = null,
+        string id, IReadOnlyList<ShotAnnotationData> annotations, Task<byte[]?> composed, Task<byte[]?>? maskedOriginal = null,
         (int Width, int Height)? croppedSize = null)
     {
         // 标的是一张钉图（A、右键「标注…」）：换到钉图上，不进历史
-        if (PinHost.TakesEdit(id, annotations, composedPng, maskedOriginal, croppedSize is not null) || Kept(id) is null)
+        if (PinHost.TakesEdit(id, annotations, composed, maskedOriginal, croppedSize is not null) || Kept(id) is null)
         {
             return;
         }
 
-        var write = RewriteAsync(WritesDone(id), id, annotations, composedPng, maskedOriginal, croppedSize);
+        var write = RewriteAsync(WritesDone(id), id, annotations, composed, maskedOriginal, croppedSize);
         if (!write.IsCompleted)
         {
             _writes[id] = write;
@@ -444,13 +445,18 @@ internal sealed class ShotHistory
     public Task WritesDone(string id) => _writes.TryGetValue(id, out var write) ? write : Task.CompletedTask;
 
     private async Task RewriteAsync(
-        Task before, string id, IReadOnlyList<ShotAnnotationData> annotations, byte[] composedPng, Task<byte[]?>? maskedOriginal,
+        Task before, string id, IReadOnlyList<ShotAnnotationData> annotations, Task<byte[]?> composed, Task<byte[]?>? maskedOriginal,
         (int Width, int Height)? croppedSize)
     {
-        // 上一次的还没写完就排在它后面：连着点两次「完成」，留下的是后一次的
+        // 上一次的还没写完就排在它后面：连着改两次，留下的是后一次的
         await before;
         try
         {
+            if (await composed is not { } composedPng)
+            {
+                return;
+            }
+
             if (maskedOriginal is not null)
             {
                 var masked = await maskedOriginal;
@@ -919,11 +925,19 @@ internal sealed class ShotHistory
     private void Add(ShotItem item)
     {
         _items.Insert(0, item);
-        Insert(item);
+        try
+        {
+            Insert(item);
+            // 日志可记 StorageName：图片、视频、GIF 这几种
+            Log.Info($"shots.recorded kind={ShotHistoryRules.StorageName(item.Kind)} bytes={item.Bytes}");
+            Prune();
+        }
+        catch (Exception ex)
+        {
+            // 库写不进去（盘满了）：这次运行里照样看得到、改得了，等着编号的（标注窗口、存储）不跟着出错；重新打开就没有这一条了
+            Log.Error("shots.insert-failed", ex);
+        }
 
-        // 日志可记 StorageName：图片、视频、GIF 这几种
-        Log.Info($"shots.recorded kind={ShotHistoryRules.StorageName(item.Kind)} bytes={item.Bytes}");
-        Prune();
         Changed?.Invoke();
         if (ShotHistoryRules.ReadsText(item.Kind))
         {

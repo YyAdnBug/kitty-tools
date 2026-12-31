@@ -6,7 +6,7 @@
 // 黑（三色都 < 24）白（三色都 > 232）各占整块的多少、外框里的平均亮度；一样的几帧并成一行。不发按键、不动鼠标，状态都用 *ForProbe 钩子摆。
 // 段（KITTY_OVERLAY_ONLY=audio,record,... 只跑这几段）：audio 录音条（待录 → 录着 → 关）、record 录屏倒数和录制条（连选区边框）、
 // card 截完的角落卡（出现 → 悬停 → 叠第二张 → 滑走）、video 录完的视频卡（KITTY_OVERLAY_VIDEO=<mp4>，没给就跳过）、pin 钉图（钉上 → 关；
-// 图应正好盖在钉的位置，量图那一块的范围）、delayed 延时截图倒数（顶部的进度提示）、shot 截图遮罩（冻结帧就是底板的绿：遮罩出现、两段式工具栏、
+// 图应正好盖在钉的位置，量图那一块的范围）、delayed 延时截图倒数（屏幕底部正中那一条）、shot 截图遮罩（冻结帧就是底板的绿：遮罩出现、两段式工具栏、
 // 放大镜、关掉）、status 状态屏「不遮屏」（自检模式进：只吞带标记的注入事件，真的键盘鼠标照常放行）、deck 便签屏幕边缘那叠、float 浮动便签、
 // capture 快速记一条 → 纸条飞进药丸（NoteFly 的透明舞台）、translate 翻译浮窗、home 主界面、appshortcuts App 快捷键面板、
 // scroll 长截图的预览条（出现 → 第一张 → 拼上一段 → 关掉，再来一遍）、ocr 截图翻译盖回原图和图上选字（OverlayScreenProbe.Ocr.cs）。
@@ -281,14 +281,13 @@ internal static partial class OverlayScreenProbe
     {
         var (work, scale) = Screen();
         var (width, height) = ((int)(560 * scale), (int)(190 * scale));
-        await RecordAsync("delayed", "延时截图倒数", new RectInt32(work.Left + (work.Width - width) / 2, work.Top, width, height), async take =>
+        await RecordAsync("delayed", "延时截图倒数", new RectInt32(work.Left + (work.Width - width) / 2, work.Bottom - height, width, height), async take =>
         {
             try
             {
                 await take.Step("1-开始倒数", DelayedShot.Toggle, 1100);
                 await take.Step("2-跳一秒", () => { }, 900);
                 await take.Step("3-取消", DelayedShot.Cancel, 1400);
-                await take.Step("4-收起", NoticeHost.HideForProbe, 900);
             }
             finally
             {

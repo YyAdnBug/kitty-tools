@@ -120,14 +120,11 @@ public static partial class L10nTable
         ("图片转不成{0}", "Couldn’t convert the image to {0}"),
         ("文件写不进去", "Couldn’t write the file"),
 
-        // 长截图、晾衣绳、延时截图、共享、识字
+        // 长截图、晾衣绳、共享、识字
         ("{0} 晾衣绳", "{0} Clothesline"),
         ("{0}，在晾衣绳上；单击拷贝，双击打开", "{0}, on the Clothesline. Click to copy, double-click to open."),
         ("{0}，在晾衣绳上；单击拷贝，双击改标注", "{0}, on the Clothesline. Click to copy, double-click to edit annotations."),
         ("取下（还在截图历史里）", "Take down (it stays in Screenshot History)"),
-        ("{0} 秒后截图 · Esc 取消", "{0|Screenshot in {0} second · Esc to cancel|Screenshot in {0} seconds · Esc to cancel}"),
-        ("已取消延时截图", "Timed screenshot canceled"),
-        ("现在截", "Capture Now"),
         ("没装可用的识字组件", "No text recognition component is installed"),
         ("已拼 {0} 像素高，宽 {1}", "Stitched {0} px tall, {1} wide"),
         ("停止自动滚动", "Stop auto-scroll"),

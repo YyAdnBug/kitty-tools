@@ -9,6 +9,8 @@
 //   「GIF」小标（PLAN-v43 R224）；摄像头 = 录制条那颗同样的图，录制中途开 / 关小窗（PLAN-v52，RecordCamera.ToggleAsync）；⏸ / ▶ 暂停继续；✕ 放弃点两下（第一下变危险色，2 s 不点恢复）；■ 停止 = 28 的强调色实心圆。
 //   没有文字按钮、没有橙字备注（mac 没有）：断了的那一路图标变橙、读屏念一句；选的麦克风没连着开录时出一条提示。
 // 宽度跟着内容走（同 mac）：第一次按那一态的宽摆位置，之后换态、计时多一位、画笔展开时右边线不动、走弹簧（HudWidth）。
+// 延时截图的倒数也是这一条的倒数态（mac ShotCountdown，DelayedShot.cs）：自己另开一条（_shot），录着屏时也能按；在鼠标那块屏的底部正中，
+// 那里已经有录屏、录音的控制条就停在它上面。
 // 设 WDA_EXCLUDEFROMCAPTURE，尽量不录进画面（GDI 抓屏对它不一定生效，报告里会说明）。
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
@@ -21,6 +23,8 @@ using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
 using System.Runtime.InteropServices;
+using Windows.Win32;
+using Windows.Win32.Foundation;
 
 namespace KittyTools;
 
@@ -42,6 +46,12 @@ internal sealed partial class RecordingHud
     private const double StopSlot = 32;
 
     private static RecordingHud? _instance;
+
+    /// <summary>延时截图的倒数：和录屏的那一条各是各的（录着屏时也能延时截图）。</summary>
+    private static RecordingHud? _shot;
+
+    /// <summary>这一条数的是延时截图：读屏的话、点了去哪和录屏的不一样，也不接录制条、不用掉它记下的位置。</summary>
+    private readonly bool _shoots;
 
     /// <summary>
     /// 录制条在屏幕上的位置（遮罩关之前 ScreenshotSession 记下来的，物理像素）：HUD 接在这里、右边线对着它（PLAN-v43，mac 用录制条的摆法，
@@ -110,11 +120,12 @@ internal sealed partial class RecordingHud
     /// <summary>不倒数时 HUD 一出来 ■ 就落在刚点过的 ● 上：这一刻之前不认 ■（mac ignoresStop；快捷键、托盘照常停）。</summary>
     private long _ignoreStopUntil;
 
-    private RecordingHud(PixelBounds region)
+    private RecordingHud(PixelBounds region, bool shoots)
     {
         MemoryProbe.Watch(this);
         _region = region;
-        _window = new Window { Title = L10n.Id("record.noun.screen", "录屏") };
+        _shoots = shoots;
+        _window = new Window { Title = shoots ? T("延时截图") : L10n.Id("record.noun.screen", "录屏") };
         HudFrame.Apply(_window);
 
         // ---- 倒数态：[3 秒后开始] ｜ [✕]
@@ -152,10 +163,12 @@ internal sealed partial class RecordingHud
         };
         HudParts.Skin(_countdownButton);
         ToolTipService.SetToolTip(_countdownButton, T("马上开始"));
-        _countdownButton.Click += (_, _) => RecordingCountdown.StartNow();
+        Action start = shoots ? DelayedShot.Now : RecordingCountdown.StartNow;
+        _countdownButton.Click += (_, _) => start();
         // 提示「取消（Esc）」只在 Esc 挂上了时写（同 mac：挂不上就只写「取消」）
-        var cancel = HudParts.Icon(Glyphs.Close, RecordingCountdown.HoldsEscape ? T("取消（Esc）") : T("取消"), T("取消"));
-        cancel.Click += (_, _) => RecordingCountdown.Cancel();
+        var cancel = HudParts.Icon(Glyphs.Close, HoldsEscape ? T("取消（Esc）") : T("取消"), T("取消"));
+        Action stopCounting = shoots ? DelayedShot.Cancel : RecordingCountdown.Cancel;
+        cancel.Click += (_, _) => stopCounting();
         _countdownPanel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -259,8 +272,8 @@ internal sealed partial class RecordingHud
             Padding = new Thickness(4, 4, 6, 4),
             Child = _content,
         };
-        // 读屏：整条是「录屏控制」，读数「3 秒后开始」「已录 12 秒」（mac RecordingHUD 的组名和值）
-        AutomationProperties.SetName(_root, T("录屏控制"));
+        // 读屏：整条是「录屏控制」（延时截图的叫「延时截图」），读数「3 秒后开始」「已录 12 秒」（mac RecordingHUD 的组名和值）
+        AutomationProperties.SetName(_root, shoots ? T("延时截图") : T("录屏控制"));
         _width = new HudWidth(_window, _root);
         HudFrame.EnableDrag(_window, _root, at =>
         {
@@ -271,6 +284,9 @@ internal sealed partial class RecordingHud
         });
         _window.Content = _root;
     }
+
+    /// <summary>临时 Esc 挂上了没有：各问各的倒数。</summary>
+    private bool HoldsEscape => _shoots ? DelayedShot.HoldsEscape : RecordingCountdown.HoldsEscape;
 
     /// <summary>
     /// 第一次（进了倒数或录制态之后）：按这一态内容的宽放在选区旁边（HudPlacement），露面；之后内容变了只改宽、右边线不动。
@@ -287,8 +303,16 @@ internal sealed partial class RecordingHud
         _region = null;
         var display = Displays.AtPoint(
             region.Left + region.Width / 2, region.Top + region.Height / 2);
-        var client = Place(region, display, HudFrame.ContentWidth(_root), _counting ? StopSlot : 0);
-        Anchor = null;
+        var client = Place(region, display, HudFrame.ContentWidth(_root), _counting ? StopSlot : 0, takesBar: !_shoots);
+        if (_shoots)
+        {
+            client = ClearOfOthers(client, display);
+        }
+        else
+        {
+            Anchor = null;
+        }
+
         _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, client));
         var hwnd = (IntPtr)WinRT.Interop.WindowNative.GetWindowHandle(_window);
         if (Environment.GetEnvironmentVariable("KITTY_HUD_CAPTURE") != "1")
@@ -301,15 +325,40 @@ internal sealed partial class RecordingHud
         // 倒数时出来的连底板一起淡（PanelStandIn）；已经在录的不盖那张照片：它不在「不录进去」里，会录进视频
         HudParts.Hide(_content);
         WindowReveal.WhenDrawn(_window, () => _window.AppWindow.Show(false), () => HudParts.Appear(_content), fades: _counting);
-        Log.Info("record.hud-shown");
+        Log.Info(_shoots ? "screenshot.delayed-hud-shown" : "record.hud-shown");
+    }
+
+    /// <summary>
+    /// 延时截图的倒数让着录屏、录音的控制条：要摆的地方已经有一条，就停在它上面隔 8（上面没地方就在下面），两条都点得到
+    /// （mac 后出来的盖住先出来的）。
+    /// ponytail: 只在出来的那一下看；倒数那几秒里才打开的录音条会盖上来，要躲就在 AudioHud 摆位置时也看一眼。
+    /// </summary>
+    private static RectInt32 ClearOfOthers(RectInt32 client, Displays.Display display)
+    {
+        var gap = (int)Math.Round(HudPlacement.GapDip * display.Scale);
+        foreach (var other in new[] { HandleForProbe, AudioHud.HandleForProbe })
+        {
+            if (other == IntPtr.Zero || WindowReveal.FrameOf(new HWND(other)) is not { IsEmpty: false } taken ||
+                client.X >= taken.Right || taken.X >= client.X + client.Width || client.Y >= taken.Bottom || taken.Y >= client.Y + client.Height)
+            {
+                continue;
+            }
+
+            var above = taken.Y - gap - client.Height;
+            client.Y = above >= display.Work.Top ? above : taken.Bottom + gap;
+        }
+
+        return client;
     }
 
     /// <summary>
     /// 第一次摆在哪（客户区，物理像素；先后在 HudPlacement.Anchor）。widthDip 是内容的宽；reserveDip：倒数态比录制态短的那个 ■，
-    /// 右边线往左让这么多，换成录制态时往右长回来。byDefault：不看录制条、也不看拖到过哪。
+    /// 右边线往左让这么多，换成录制态时往右长回来。byDefault：不看录制条、也不看拖到过哪；takesBar：false 只是不看录制条（延时截图的倒数）。
     /// </summary>
-    private static RectInt32 Place(PixelBounds region, Displays.Display display, double widthDip, double reserveDip, bool byDefault = false)
+    private static RectInt32 Place(
+        PixelBounds region, Displays.Display display, double widthDip, double reserveDip, bool byDefault = false, bool takesBar = true)
     {
+        var dock = takesBar && !byDefault ? Anchor : null;
         var work = display.Work;
         var reserve = (int)Math.Round(reserveDip * display.Scale);
         var height = (int)Math.Round(HeightDip * display.Scale);
@@ -319,11 +368,11 @@ internal sealed partial class RecordingHud
         // 整屏录制：选区铺满整块屏才算（同 mac 的 region == screen.frame）；盖住工作区、没盖任务栏的是选区录制，接在录制条那里
         var screen = Displays.MonitorBoundsAt(region.Left + region.Width / 2, region.Top + region.Height / 2);
         var fullScreen = region.Left <= screen.Left && region.Top <= screen.Top && region.Right >= screen.Right && region.Bottom >= screen.Bottom;
-        switch (HudPlacement.Anchor(Anchor is not null && !byDefault, Anchor?.Dragged == true, remembered, fullScreen))
+        switch (HudPlacement.Anchor(dock is not null, dock?.Dragged == true, remembered, fullScreen))
         {
             case HudAnchor.RecordBar:
                 // 右边线对着录制条的，竖着对齐它的中线
-                var bar = Anchor!.Value.Bar;
+                var bar = dock!.Value.Bar;
                 return new RectInt32(
                     HudPlacement.RightAnchoredX(bar.Right - reserve, width, work.Left, work.Right),
                     Math.Clamp(bar.Top + (bar.Height - height) / 2, work.Top, lowest), width, height);
@@ -436,44 +485,60 @@ internal sealed partial class RecordingHud
     /// <summary>倒数开始时就出控制条（R6，同 mac：倒数时录制条已经在了）。</summary>
     public static void ShowCountdown(PixelBounds region, int seconds)
     {
-        if (_instance is null)
-        {
-            Create(region);
-        }
-
+        _instance ??= Create(region);
         _instance?.EnterCountdown(seconds);
     }
 
     /// <summary>倒数走了一秒：换数字。</summary>
     public static void Countdown(int remaining) => _instance?.EnterCountdown(remaining);
 
+    /// <summary>延时截图开始倒数：鼠标那块屏底部正中（这块屏上拖过控制条的放在拖到的地方，和录屏共用一份，同 mac）。</summary>
+    public static void ShowShotCountdown(int seconds)
+    {
+        HideShotCountdown();
+        PInvoke.GetCursorPos(out var cursor);
+        var screen = Displays.MonitorBoundsAt(cursor.X, cursor.Y);
+        _shot = Create(new PixelBounds(screen.Left, screen.Top, screen.Right, screen.Bottom), shoots: true);
+        _shot?.EnterCountdown(seconds);
+    }
+
+    /// <summary>延时截图又走了一秒。</summary>
+    public static void ShotCountdown(int remaining) => _shot?.EnterCountdown(remaining);
+
+    /// <summary>延时截图数完、取消了：当场收掉。</summary>
+    public static void HideShotCountdown()
+    {
+        if (_shot is { } hud)
+        {
+            _shot = null;
+            hud.Close();
+        }
+    }
+
     /// <summary>开录：倒数时出来的那一条原地换成录制态；没倒数就新开一条。</summary>
     public static void Show(PixelBounds region)
     {
-        if (_instance is null)
-        {
-            Create(region);
-        }
-
+        _instance ??= Create(region);
         _instance?.EnterRecording();
     }
 
-    private static void Create(PixelBounds region)
+    private static RecordingHud? Create(PixelBounds region, bool shoots = false)
     {
         try
         {
-            _instance = new RecordingHud(region);
+            return new RecordingHud(region, shoots);
         }
         catch (Exception ex)
         {
             Log.Warn($"record.hud-failed {ex.GetType().Name}");
+            return null;
         }
     }
 
     private void EnterCountdown(int remaining)
     {
         _countdownNumber.Text = remaining.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        AutomationProperties.SetName(_countdownButton, T("{0} 秒后开始录屏，点一下马上开始", remaining));
+        AutomationProperties.SetName(_countdownButton, _shoots ? T("马上开始") : T("{0} 秒后开始录屏，点一下马上开始", remaining));
         AutomationProperties.SetHelpText(_root, T("{0} 秒后开始", remaining));
         var next = _counting;
         if (!_counting)
@@ -481,9 +546,9 @@ internal sealed partial class RecordingHud
             _counting = true;
             _countdownPanel.Visibility = Visibility.Visible;
             _recordingPanel.Visibility = Visibility.Collapsed;
-            HudParts.Announce(_root, RecordingCountdown.HoldsEscape
-                ? T("{0} 秒后开始录屏，按 Esc 取消", remaining)
-                : T("{0} 秒后开始录屏", remaining));
+            HudParts.Announce(_root, _shoots
+                ? HoldsEscape ? T("{0} 秒后截图，按 Esc 取消", remaining) : T("{0} 秒后截图", remaining)
+                : HoldsEscape ? T("{0} 秒后开始录屏，按 Esc 取消", remaining) : T("{0} 秒后开始录屏", remaining));
         }
 
         if (next)
@@ -493,6 +558,8 @@ internal sealed partial class RecordingHud
         }
 
         Fit();
+        // 宽按第一个数定下来（mac 倒数钮的宽是建的时候量的）：延时截图从 10 数到 9 时栏不缩、✕ 不挪
+        _countdownButton.MinWidth = Math.Max(_countdownButton.MinWidth, _countdownButton.DesiredSize.Width);
     }
 
     private void EnterRecording()
@@ -655,21 +722,25 @@ internal sealed partial class RecordingHud
         }
 
         _instance = null;
-        RecordCamera.Changed -= hud.RefreshCamera;
-        RecordPen.Changed -= hud.RefreshPens;
-        hud._width.Stop();
-        hud._tick?.Stop();
-        hud._disarm?.Stop();
+        hud.Close();
+        Log.Info("record.hud-hidden");
+    }
+
+    private void Close()
+    {
+        RecordCamera.Changed -= RefreshCamera;
+        RecordPen.Changed -= RefreshPens;
+        _width.Stop();
+        _tick?.Stop();
+        _disarm?.Stop();
         try
         {
-            HudFrame.Close(hud._window);
+            HudFrame.Close(_window);
         }
         catch
         {
             // 已经关了。
         }
-
-        Log.Info("record.hud-hidden");
     }
 
     /// <summary>✕ 放弃：第一下上膛（图标变危险色、提示「再点一次放弃，不会保存」），2 秒里（就是红着的时候）再点才放弃，过了恢复。</summary>

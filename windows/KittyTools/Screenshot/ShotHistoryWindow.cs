@@ -539,6 +539,18 @@ internal sealed partial class ShotHistoryWindow : Window
     /// <summary>截图功能关掉时收起（mac applyFeatures）。</summary>
     public static void CloseIfOpen() => _current?.Close();
 
+    /// <summary>开着（点了 ×、藏着等真关的不算）。</summary>
+    internal static bool IsOpen => _current is { _closeTimer: not { IsRunning: true } };
+
+    /// <summary>从这扇窗口念一句（在这里打开的标注窗口点了「完成」，它自己已经关了）；没开着什么都不做。</summary>
+    internal static void Announce(string text)
+    {
+        if (IsOpen && _current is { } window)
+        {
+            ScreenReader.AnnounceSettled(window._root, () => text);
+        }
+    }
+
     /// <summary>打开（已经开着就拿到前面来）。</summary>
     public static void ShowWindow()
     {

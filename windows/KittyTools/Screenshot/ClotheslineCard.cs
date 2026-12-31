@@ -165,8 +165,16 @@ internal sealed partial class ClotheslineCard : Window
 
             Clothesline.Perform(ShelfCommand.Copy, Item, this);
         };
-        _root.DoubleTapped += (_, _) =>
+        _root.DoubleTapped += (_, e) =>
+        {
+            // 连点两下圆钮不算双击这张卡
+            if (e.OriginalSource is DependencyObject source && IsInside(source, _buttons))
+            {
+                return;
+            }
+
             Clothesline.Perform(ShotHistoryRules.IsRecording(Item.Kind) ? ShelfCommand.Open : ShelfCommand.Edit, Item, this);
+        };
         _root.RightTapped += (_, e) =>
         {
             ShowMenu(e.GetPosition(_root));

@@ -8,8 +8,9 @@
 // Ctrl+= / Ctrl+- 和 Ctrl+滚轮缩放（画面中间那一点不动）、按住空格拖动平移、Ctrl+D 复制一份、方向键挪选中的（Shift 10 倍）、Delete 删、Enter 拷贝；
 // Esc 一层层退：吸管 → 工具 → 选中 → 关，改过的要 2 秒内再按一次（提示音 + 读屏）。期间点了图、改了东西、按了别的键都要重新按两下。
 // 裁剪只是记着一个框：随时能再拉开、Esc 退回，出图和回写历史时才裁（mac X17）。
-// 出图时一键打码还在识字就等它做完（号码不跟着图出去）；拷贝、存储按设置存成 JPG / 按 100% 存，缩放用截图时那块屏的（PLAN-v29 S5）；
-// 回写截图历史的那一条：原图不动，标注和成品换新的；打过码、裁过的原图也换掉。
+// 出图时一键打码还在识字就先不出（号码不跟着图出去）；拷贝、存储按设置存成 JPG / 按 100% 存，缩放用截图时那块屏的（PLAN-v29 S5）；
+// 拷贝、存储、「完成」先关窗再编图（mac emit），没出成的提示上给「拷贝」「继续标注」；回写截图历史的那一条：原图不动，标注和成品换新的；
+// 打过码、裁过的原图也换掉。
 // 和 mac 不一样的（PLAN-v50 §2）：很长的图按宽适配（mac 按高缩，长截图会缩成 240 宽的一条）；自动打码认整张（mac 只认看得见的那段）；
 // 没选中时方向键滚动。
 // ponytail: 条带位图看过的都留着（最多和长图一样大，约 170 MB 显存）。
@@ -54,9 +55,12 @@ internal sealed partial class LongAnnotateWindow
     /// <summary>截图那块屏的缩放：标注的粗细、字号按它换成像素，出图的 DPI 也用它。</summary>
     private readonly double _scale;
 
-    /// <summary>原图编好的 PNG（没画标注、没裁时出图直接用）；截图历史里那一条（没记历史时 null）。</summary>
+    /// <summary>原图编好的 PNG（没画标注、没裁时出图直接用）；打开时就知道的编号：截图历史里那一条、那张钉图（别的是 null）。</summary>
     private readonly byte[]? _png;
     private readonly string? _historyId;
+
+    /// <summary>记好了的那一条（没记历史、没记成是 null）：刚拼好的长截图是边开窗边记的，回写标注、记存到哪都等它，不另记一条。</summary>
+    private readonly Task<string?> _recorded;
     private readonly FrozenScreen _source;
 
     /// <summary>打开时的标注：和它一样就是没改过。</summary>
@@ -99,12 +103,12 @@ internal sealed partial class LongAnnotateWindow
     private double? _zoom;
     private long _escapeArmedAt;
 
-    /// <summary>正在出图、识字：键盘鼠标都不接。</summary>
+    /// <summary>正在识字、钉图上标好的正在换：键盘鼠标都不接。</summary>
     private bool _busy;
 
     private LongAnnotateWindow(
         byte[] bgra, int width, int height, double scale, IEnumerable<Annotation> annotations, string? historyId, byte[]? png,
-        bool fromHistory)
+        bool fromHistory, Task<string?>? recorded)
     {
         MemoryProbe.Watch(this);
         _bgra = bgra;
@@ -112,6 +116,7 @@ internal sealed partial class LongAnnotateWindow
         _height = height;
         _scale = scale <= 0 ? 1 : scale;
         _historyId = historyId;
+        _recorded = recorded ?? Task.FromResult(historyId);
         _uploads = !fromHistory;
         _png = png;
         _source = new FrozenScreen { Index = 0, Bounds = new PixelBounds(0, 0, width, height), Scale = _scale, Bgra = bgra };
@@ -281,7 +286,7 @@ internal sealed partial class LongAnnotateWindow
         shell.Children.Add(_root);
         _window.Content = shell;
         WindowRelease.OnClosed(_window, Release);
-        // Alt+F4 和 Esc 一样：有改动要再来一次才放弃，正在出图、存盘时不关
+        // Alt+F4 和 Esc 一样：有改动要再来一次才放弃，正在识字时不关
         _window.AppWindow.Closing += (_, args) =>
         {
             if (_closed)
@@ -339,13 +344,13 @@ internal sealed partial class LongAnnotateWindow
     /// <summary>
     /// 开一扇标注。bgra / 宽高是没画标注的原图，annotations 是当初画的（图的像素坐标），historyId 是截图历史里那一条
     /// （出图时回写；没记历史时 null），png 是原图编好的（没画标注时直接用）。fromHistory：从截图历史打开改标注的（多一颗「完成」，
-    /// PLAN-v29 S8；长截图拼完按「标注」的没有）。
+    /// PLAN-v29 S8；长截图拼完按「标注」的没有）。recorded：编号还没有、正往历史里记着的（刚拼好的长截图），出图时等它。
     /// 已经开着一扇（PLAN-v42 R220，mac 45c3232b E11）：改过的（画过标注、裁过、正打着字）不被顶掉，提到前面、说一声，交回 false；
     /// 没改过的照旧换掉。原来一律只把开着的那扇提到前面、新的一声不响地不开。打开时出错（已经说过「标注打不开」）交回 null。
     /// </summary>
     public static bool? Open(
         byte[] bgra, int width, int height, double scale, IEnumerable<Annotation> annotations, string? historyId, byte[]? png,
-        bool fromHistory = false)
+        bool fromHistory = false, Task<string?>? recorded = null)
     {
         if (_instance is { } open)
         {
@@ -362,7 +367,7 @@ internal sealed partial class LongAnnotateWindow
 
         try
         {
-            var opened = new LongAnnotateWindow(bgra, width, height, scale, annotations, historyId, png, fromHistory);
+            var opened = new LongAnnotateWindow(bgra, width, height, scale, annotations, historyId, png, fromHistory, recorded);
             _instance = opened;
             // 先隐身、画上几帧再显形：整块屏的窗口一露面会先白一下
             StatusScreenPanel.RevealWhenDrawn(opened._window, opened._hwnd, activate: true, () => opened._closed);
@@ -1075,7 +1080,7 @@ internal sealed partial class LongAnnotateWindow
         }
     }
 
-    /// <summary>出图、识字的时候：键盘鼠标不接，栏变淡（不写字，同 mac）。</summary>
+    /// <summary>识字、等钉图换上的时候：键盘鼠标不接，栏变淡（不写字，同 mac）。</summary>
     private void SetBusy(bool on)
     {
         _busy = on;
@@ -1085,9 +1090,15 @@ internal sealed partial class LongAnnotateWindow
 
     /// <summary>
     /// 一键打码还在识字：拷贝、存储、识字、「完成」先不出，响一声、读屏念出来（mac emit / finish）。PixelsAsync 里那句等着的是保险。
+    /// 出过了（窗口已经关了，连点两下的第二下）、正在识字的也不出。
     /// </summary>
-    private bool RefusedByRedaction()
+    private bool RefusesOutput()
     {
+        if (_busy || _closed)
+        {
+            return true;
+        }
+
         if (_redaction is not { IsCompleted: false })
         {
             return false;
@@ -1098,34 +1109,54 @@ internal sealed partial class LongAnnotateWindow
         return true;
     }
 
-    private async void Copy()
+    /// <summary>
+    /// 拷贝、存储、「完成」共用的头一步（mac emit / finish）：收下裁剪框和打着的字，先关窗，再编图、回写——长图编一张要一两秒，不压在屏幕上
+    /// 等。标的是钉图的先不关、等编好（调用方编完再叫一次 Close）：先关的话会看见钉图还是旧样子、过一下才换。这一段里不让出线程：
+    /// 从截图历史打开的，窗口一关就去拖那一条，等得到打过码的这张（ShotHistory.WritesDone）。
+    /// 交回正在编的图（没编成是 null）和回写的那一条（没记历史、没记成是 null）。
+    /// </summary>
+    private (Task<byte[]?> Composed, Task<string?> Kept) Leave()
     {
-        if (_busy || RefusedByRedaction())
+        FinishCropping(apply: true);
+        CommitText();
+        if (IsPin(_historyId) && !_closed)
         {
-            return;
+            SetBusy(true);
         }
-
-        SetBusy(true);
-        var png = await ComposeAsync();
-        if (png is not null && await ScreenshotOutput.CopyPngAsync(png, Area.Width, Area.Height, scale: _scale))
+        else
         {
-            AutoUpload(png);
-            WriteBack(png, null);
             Close();
-            return;
         }
 
-        SetBusy(false);
-        // 剪贴板被别的程序占着的，CopyPngAsync 自己说过了，别盖掉那一句
-        SayIfNotEncoded(png);
+        var composed = ComposeAsync();
+        return (composed, WriteBackAsync(composed));
     }
 
-    /// <summary>图没编成：说一声（mac「截图编码失败 · 请重试」），窗口留着。</summary>
-    private static void SayIfNotEncoded(byte[]? png)
+    private void Copy()
     {
+        if (!RefusesOutput())
+        {
+            _ = CopyAsync();
+        }
+    }
+
+    /// <summary>编好、拷走。没拷成的那条提示上再点「拷贝」也走这里（窗口早关了，重编一遍）。</summary>
+    private async Task CopyAsync()
+    {
+        var png = await Leave().Composed;
+        Close();
         if (png is null)
         {
-            NoticeHost.Show(T("截图编码失败"), T("请重试"), NoticeTone.Error);
+            OfferAgain(T("截图编码失败"), T("请重试"));
+        }
+        else if (await ScreenshotOutput.CopyPngAsync(png, Area.Width, Area.Height, scale: _scale))
+        {
+            AutoUpload(png);
+        }
+        else
+        {
+            // CopyPngAsync 说的是同一句，这里换成带两条出路的
+            OfferAgain(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"));
         }
     }
 
@@ -1143,31 +1174,34 @@ internal sealed partial class LongAnnotateWindow
     /// <summary>标的是一张钉图（PLAN-v65，按 A 打开的）：编号带着钉图的头，回写到钉图上、不进历史。</summary>
     internal static bool IsPin(string? id) => id?.StartsWith(PinHost.EditPrefix, StringComparison.Ordinal) == true;
 
-    /// <summary>「完成」（PLAN-v29 S8）：标注存回截图历史那一条（或那张钉图），不拷贝、不存文件、不出角落卡，关掉窗口。</summary>
+    /// <summary>
+    /// 「完成」（PLAN-v29 S8）：标注存回截图历史那一条（或那张钉图），不拷贝、不存文件、不出角落卡，关掉窗口。做好了只念给读屏、
+    /// 画面上不出提示（mac Island.announce）：窗口已经没了，从截图历史窗口那儿念；它没开着（晾衣绳、角落卡打开的）就赶在关窗之前念。
+    /// 钉图换好以后自己念「已标到钉图上」。
+    /// </summary>
     private async void FinishToHistory()
     {
-        if (_busy || RefusedByRedaction())
+        if (RefusesOutput())
         {
             return;
         }
 
-        SetBusy(true);
-        var png = await ComposeAsync();
-        if (png is not null)
+        var says = !IsPin(_historyId);
+        if (says && !ShotHistoryWindow.IsOpen)
         {
-            WriteBack(png, null);
-            Close();
-            if (!IsPin(_historyId))
-            {
-                // 钉图换好以后自己播报「已标到钉图上」
-                NoticeHost.Show(T("已存回截图历史"), string.Empty, NoticeTone.Success);
-            }
-
-            return;
+            Announce(T("已存回截图历史"));
         }
 
-        SetBusy(false);
-        NoticeHost.Show(T("没能存回"), T("再试一次，或者先拷贝"), NoticeTone.Warning);
+        var png = await Leave().Composed;
+        Close();
+        if (png is null)
+        {
+            OfferAgain(T("没能存回"), T("再试一次，或者先拷贝"), NoticeTone.Warning);
+        }
+        else if (says)
+        {
+            ShotHistoryWindow.Announce(T("已存回截图历史"));
+        }
     }
 
     /// <summary>
@@ -1176,7 +1210,7 @@ internal sealed partial class LongAnnotateWindow
     /// </summary>
     private async Task RecognizeAsync()
     {
-        if (_busy || RefusedByRedaction())
+        if (RefusesOutput())
         {
             return;
         }
@@ -1226,50 +1260,71 @@ internal sealed partial class LongAnnotateWindow
 
     private async void Save(bool saveAs)
     {
-        if (_busy || RefusedByRedaction())
+        if (RefusesOutput())
         {
             return;
         }
 
-        SetBusy(true);
+        // 存盘框开在窗口原来盖着的那块屏上；窗口先收了，框不浮在压暗的屏幕上（mac emit）
         var (at, size) = (_window.AppWindow.Position, _window.AppWindow.Size);
-        var png = await ComposeAsync();
-        if (png is not null && saveAs && _historyId is not null)
+        var (composed, kept) = Leave();
+        var png = await composed;
+        Close();
+        if (png is null)
         {
-            // 窗口盖着整块屏：先回写历史、收掉，再问存哪儿（mac emit），存盘框不浮在压暗的屏幕上；点了取消，改动在历史那一条里。
-            // 没有那一条的（历史关着）照旧开着问：取消了还能接着标，收掉就全没了
-            WriteBack(png, null);
-            Close();
+            OfferAgain(T("截图编码失败"), T("请重试"));
+            return;
         }
 
         ScreenshotOutput.SaveAsCancelled = false;
         // 文件名里的「App」：标注完是新编的图，来源记在原图上（ShotHistory.SourceFor 按图认）
         var app = _png is null ? null : ShotHistory.SourceFor(_png);
-        var path = png is null
-            ? null
-            : !saveAs
-                ? await ScreenshotOutput.QuickSavePngAsync(png, scale: _scale, app: app)
-                : _closed
-                    ? await ScreenshotOutput.SavePngAsAsync(new PixelBounds(at.X, at.Y, at.X + size.Width, at.Y + size.Height), png, _scale, app)
-                    : await ScreenshotOutput.SavePngAsAsync(_window.AppWindow, png, _scale, app);
-        if (png is not null && path is not null)
+        var path = saveAs
+            ? await ScreenshotOutput.SavePngAsAsync(new PixelBounds(at.X, at.Y, at.X + size.Width, at.Y + size.Height), png, _scale, app)
+            : await ScreenshotOutput.QuickSavePngAsync(png, scale: _scale, app: app);
+        if (path is not null)
         {
             AutoUpload(png);
-            WriteBack(png, path);
-            Close();
+            if (await kept is { } id)
+            {
+                ShotHistory.Instance?.MarkSaved(id, path);
+            }
+        }
+        else if (saveAs && ScreenshotOutput.SaveAsCancelled && (_uploads || IsPin(_historyId)))
+        {
+            // 没写成的不走这里：图已经改放进剪贴板、说清了（SaveFailedAsync）
+            await OfferAfterCancelAsync(png);
+        }
+    }
+
+    /// <summary>
+    /// 窗口收了才知道没出成（图没编成、剪贴板被别的程序占着）：标注都还在这里，提示上给「拷贝」（重编一遍）「继续标注」两条出路，
+    /// 同「另存为」点了取消的那条（ScreenshotSession.SaveAsCancelledAsync）。
+    /// </summary>
+    private void OfferAgain(string title, string detail, NoticeTone tone = NoticeTone.Error)
+        => NoticeHost.Show(title, detail, tone,
+            new NoticeAction(T("拷贝"), () => _ = CopyAsync()), new NoticeAction(T("继续标注"), Reopen));
+
+    /// <summary>「继续标注」：原图、打开时的标注、后来画的和裁剪框照原样再开一扇（算改过的，Esc 要按两下，也撤得回去）。</summary>
+    private void Reopen()
+    {
+        // 这会儿又在标另一张、改过了：提到前面、说一声，这一张的两条出路留着
+        if (FrontIfChanged())
+        {
+            OfferAgain(T("先完成或放弃正在标的那张"), string.Empty, NoticeTone.Warning);
             return;
         }
 
-        // 另存为点了取消、或者没存成（自己报了原因）：窗口还开着就留在这里接着标。
-        if (!_closed)
+        if (Open(_bgra, _width, _height, _scale, _opened, _historyId, _png, fromHistory: !_uploads, _recorded) != true ||
+            _instance is not { } next)
         {
-            SetBusy(false);
-            SayIfNotEncoded(png);
+            OfferAgain(T("标注打不开"), T("可以先拷贝或钉出来看"), NoticeTone.Warning);
+            return;
         }
-        else if (png is not null && (_uploads || IsPin(_historyId)) && ScreenshotOutput.SaveAsCancelled)
-        {
-            await OfferAfterCancelAsync(png);
-        }
+
+        next._document.Commit(_document.Items);
+        next._crop = _crop;
+        next.Changed();
     }
 
     /// <summary>
@@ -1284,8 +1339,7 @@ internal sealed partial class LongAnnotateWindow
             : await ImageCodec.BgraToPngAsync(
                 area.Width, area.Height, _crop is null ? _bgra : ImageCrop.Crop(_bgra, _width, _height, area));
         await ScreenshotSession.SaveAsCancelledAsync(
-            png, new(Task.FromResult(original), null, Marks(mosaics: true), area.Width, area.Height, _scale, default),
-            Task.FromResult(_historyId));
+            png, new(Task.FromResult(original), null, Marks(mosaics: true), area.Width, area.Height, _scale, default), _recorded);
     }
 
     /// <summary>交出去的标注：挪到裁好的左上角；裁到外面去的不留——聚光灯除外，压暗的是框外面，框裁掉了也还在起作用。</summary>
@@ -1303,47 +1357,41 @@ internal sealed partial class LongAnnotateWindow
 
     /// <summary>
     /// 回写截图历史的那一条：标注和成品换新的。打过码、裁过的原图也换掉：打过码的那几块烧进去、标注里不带马赛克
-    /// （第四轮体检 E6），裁过的宽高跟着改、标注挪到新的左上角。两个调用的地方回写完都关窗口，所以没裁时直接打在 _bgra 上，
-    /// 不另拷一份几百 MB 的长图。标的是钉图时打码不烧进去、跟别的标注一起交回：钉图只在内存里，再按 A 还能挪、能删（mac 同）。
+    /// （第四轮体检 E6），裁过的宽高跟着改、标注挪到新的左上角。标的是钉图时打码不烧进去、跟别的标注一起交回：钉图只在内存里，
+    /// 再按 A 还能挪、能删（mac 同）。图还没编完就交过去：窗口一关就去拖这一条的，要等到打过码的这张。
+    /// 还在记的先等它记好；交回那一条的编号，没记历史、没记成是 null。
     /// </summary>
-    private void WriteBack(byte[] png, string? savedPath)
+    private async Task<string?> WriteBackAsync(Task<byte[]?> composed)
     {
-        if (_historyId is not { } id || ShotHistory.Instance is not { } history)
+        if (await _recorded is not { } id || ShotHistory.Instance is not { } history)
         {
-            return;
-        }
-
-        // 窗口已经收了（另存为先收再问）：标注回写过了，只补上存到哪
-        if (_closed && savedPath is not null)
-        {
-            history.MarkSaved(id, savedPath);
-            return;
+            return null;
         }
 
         var area = Area;
         var cropped = _crop is not null;
         var burns = !IsPin(id);
-        var annotations = Marks(mosaics: !burns);
-        if (cropped || (burns && _document.Items.Any(item => item.Kind == AnnotationKind.Mosaic)))
+        var redone = cropped || (burns && _document.Items.Any(item => item.Kind == AnnotationKind.Mosaic));
+        (int, int)? resized = cropped ? (area.Width, area.Height) : null;
+        history.UpdateAnnotations(id, Marks(mosaics: !burns), composed, redone ? OriginalAsync() : null, resized);
+        return id;
+
+        async Task<byte[]?> OriginalAsync()
         {
-            var bgra = cropped ? ImageCrop.Crop(_bgra, _width, _height, area) : _bgra;
+            // 成品编好了再拼这一份：几百 MB 的长图不同时摊三份；成品没编成的用不着
+            if (await composed is null)
+            {
+                return null;
+            }
+
+            // 打在另拷的一份上：没出成的「继续标注」还要没打码的原图
+            var bgra = cropped ? ImageCrop.Crop(_bgra, _width, _height, area) : (byte[])_bgra.Clone();
             if (burns)
             {
                 AnnotationRenderer.BurnMosaics(_document.Items, _source, _scale, bgra, area.Width, area.Height, area.Left, area.Top);
             }
 
-            (int, int)? size = cropped ? (area.Width, area.Height) : null;
-            // 还没编完就交过去：窗口一关就去拖这一条的，要等到打过码的这张
-            history.UpdateAnnotations(id, annotations, png, ImageCodec.BgraToPngAsync(area.Width, area.Height, bgra), size);
-        }
-        else
-        {
-            history.UpdateAnnotations(id, annotations, png);
-        }
-
-        if (savedPath is not null)
-        {
-            history.MarkSaved(id, savedPath);
+            return await ImageCodec.BgraToPngAsync(area.Width, area.Height, bgra);
         }
     }
 

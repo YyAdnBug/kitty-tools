@@ -668,7 +668,7 @@ internal sealed unsafe partial class NoticeHost
         _cardShape.StrokeThickness = _notch ? 0 : 1;
     }
 
-    /// <summary>马上收起正露着的这一条（延时截图到点：提示不能进冻结帧）。挂着的那条（Pin）不动。</summary>
+    /// <summary>马上收起正露着的这一条（自检拍图前用）。挂着的那条（Pin）不动。</summary>
     public static void HideNow()
     {
         if (_current is { _visible: true, _showingPin: false } host)
@@ -2149,7 +2149,7 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>
     /// 收起：有排着的直接换上它，有挂着的（提醒、提问）换回它，还有活动就合回两边，都没有才真退场（mac dismiss）。退场：缩回 0.6、淡掉，
     /// 走完再藏窗口；系统关了动画效果时只淡出（ExitSeconds）。
-    /// animated = false 马上藏（延时截图到点、截图冻结前）。状态当场清掉：收起动画中途来了新提示，从眼下的样子接着来（Resume）。
+    /// animated = false 马上藏（HideNow）。状态当场清掉：收起动画中途来了新提示，从眼下的样子接着来（Resume）。
     /// </summary>
     private void Hide(bool animated = true)
     {

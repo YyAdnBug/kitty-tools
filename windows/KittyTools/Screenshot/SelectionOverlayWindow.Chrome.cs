@@ -207,6 +207,9 @@ internal sealed partial class SelectionOverlayWindow
             IsTextPredictionEnabled = false,
             MaxLength = 5,
             SelectionHighlightColor = new SolidColorBrush(Theme.Argb(102, Accent.R, Accent.G, Accent.B)),
+            // 右键不出系统的文本菜单（mac SizeField）：它把键盘拿走，输到一半的宽高会当场提交
+            ContextFlyout = null,
+            SelectionFlyout = null,
         };
         var fill = new SolidColorBrush(Colors.Transparent);
         var white = new SolidColorBrush(Theme.Shot.HudLabel);

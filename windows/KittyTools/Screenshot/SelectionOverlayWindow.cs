@@ -497,7 +497,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         // 指针在打着的字上滚滚轮也换字号（mac wheelRestyle）
         _textEditor = new AnnotationTextBox(
             _root, existing is null ? point : new PointD(existing.Rect.X, existing.Rect.Y), existing, _style, _scale, 1 / _scale,
-            new AnnotationTextBox.Actions(CommitText, StepStyle, _canvas.Invalidate, e => StepStyle(WheelStep(e))));
+            new AnnotationTextBox.Actions(CommitText, StepStyle, _canvas.Invalidate, e => StepStyle(WheelStep(e)), RightClickWhileTyping));
         _textEditor.Open(existing is not null && selectAll);
         UpdateToolbarChrome();
         _canvas.Invalidate();
@@ -1804,6 +1804,14 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        var buttons = e.GetCurrentPoint(_canvas).Properties;
+        if (!buttons.IsLeftButtonPressed && !buttons.IsRightButtonPressed)
+        {
+            // 中键、侧键什么都不做（mac 只收左右键；以前当成左键去框、去画）
+            e.Handled = true;
+            return;
+        }
+
         _activeHandle = null; // 点过的那条边：又点在它上面的话，松手时再认
         if (_menu is not null)
         {
@@ -1816,20 +1824,17 @@ internal sealed partial class SelectionOverlayWindow : Window
             }
         }
 
-        // 打着字点了输入框外面：这一下只把字收下，不做别的（mac mouseDown；以前会接着开一个新输入框或开始画）。
-        // 右键不收：打了字的提示「有标注时右键不清空」，还没打字的回到待选（mac rightMouseDown）
+        // 打着字点了输入框外面：这一下只把字收下，不做别的（mac mouseDown；以前会接着开一个新输入框或开始画）
         if (_textEditor is not null)
         {
             e.Handled = true;
-            var right = e.GetCurrentPoint(_canvas).Properties.IsRightButtonPressed;
-            if (!right || !HasAnnotations)
+            if (buttons.IsRightButtonPressed)
             {
-                CommitText(); // 一个字没打的空输入框：收掉就没了，不留标注
+                RightClickWhileTyping();
             }
-
-            if (right)
+            else
             {
-                OnRightClick();
+                CommitText();
             }
 
             return;
@@ -2132,6 +2137,20 @@ internal sealed partial class SelectionOverlayWindow : Window
         AbandonTranslation();
         ResetAnnotations();
         _session.ClearSelection();
+    }
+
+    /// <summary>
+    /// 打着字时按右键（在字上、在字外面都是）：不收下——打了字的提示「有标注时右键不清空」，接着打；一个字没打、也没有别的标注的回到待选
+    /// （mac rightMouseDown）。
+    /// </summary>
+    private void RightClickWhileTyping()
+    {
+        if (!HasAnnotations)
+        {
+            CommitText(); // 一个字没打的空输入框：收掉就没了，不留标注
+        }
+
+        OnRightClick();
     }
 
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e) => e.Handled = PointerMoved();

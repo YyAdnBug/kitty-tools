@@ -19,9 +19,11 @@ namespace KittyTools;
 internal sealed class AnnotationTextBox
 {
     /// <summary>
-    /// 该收下了（Esc、Ctrl+Enter、失焦），Ctrl+= / Ctrl+- 换一档字号，画布要重画，指针在字上滚滚轮（遮罩里换字号；没给就让它滚外面的图）。
+    /// 该收下了（Esc、Ctrl+Enter、失焦），Ctrl+= / Ctrl+- 换一档字号，画布要重画，指针在字上滚滚轮（遮罩里换字号；没给就让它滚外面的图），
+    /// 在字上按右键（遮罩里和在图上按一样；长图标注没有右键，没给就什么都不做）。
     /// </summary>
-    internal sealed record Actions(Action Done, Action<int> Step, Action Changed, Action<PointerRoutedEventArgs>? Wheel = null);
+    internal sealed record Actions(
+        Action Done, Action<int> Step, Action Changed, Action<PointerRoutedEventArgs>? Wheel = null, Action? RightClick = null);
 
     /// <summary>
     /// 输入框实际的行距（DIP），按屏上的字号和那块屏的缩放记住：TextBox 的行距取整到整像素，垫的那层照它排
@@ -79,6 +81,9 @@ internal sealed class AnnotationTextBox
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             // 全选时选中底是品牌粉 0.4（截图家族不用系统强调色）
             SelectionHighlightColor = new SolidColorBrush(Theme.Argb(102, accent.R, accent.G, accent.B)),
+            // 右键、选完字都不出系统那条浅色的菜单（mac EditorField 的 menu 是 nil）：它一出来就把键盘拿走，正打着的字当场被收下
+            ContextFlyout = null,
+            SelectionFlyout = null,
         };
         // TextBox 的模板在悬停 / 有焦点时换自己的底、边和字色：都换成透明 / 这段字的颜色（要在模板套上之前放进 Resources）
         var clear = new SolidColorBrush(Colors.Transparent);
@@ -109,6 +114,16 @@ internal sealed class AnnotationTextBox
             {
                 e.Handled = true;
                 wheel(e);
+            }), handledEventsToo: true);
+        }
+
+        if (actions.RightClick is { } rightClick)
+        {
+            // 右键输入框自己会先标成处理过
+            _box.AddHandler(UIElement.RightTappedEvent, new RightTappedEventHandler((_, e) =>
+            {
+                e.Handled = true;
+                rightClick();
             }), handledEventsToo: true);
         }
 

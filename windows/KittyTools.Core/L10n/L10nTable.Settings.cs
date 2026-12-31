@@ -817,8 +817,6 @@ public static partial class L10nTable
             "Set keywords in the panel: fill one in when you create a snippet, or choose “Keyword…” in Ctrl+K for an existing one. A keyword expands as soon as you type its last character, but not right after a letter or digit, in password fields, or while an input method is still composing. Only the last dozen or so characters you type stay in memory for matching; nothing is saved, uploaded or logged, and when no snippet has a keyword the keyboard isn’t watched at all."),
         ("截图、长截图、录屏录音都留在这里；打码会直接打进存下的图。历史只在这台电脑上，不跟着同步。",
             "Screenshots, scrolling captures, and recordings stay here; blurs are baked into the saved image. History stays on this PC and isn’t synced."),
-        ("数完再冻结屏幕、开始框选，工具提示、菜单这类一按键就消失的也截得到。倒数时按 Esc 或点「取消」取消，点「现在截」马上截；快捷键在快捷键页设。",
-            "The screen freezes and selection starts when the countdown ends, so tooltips and menus that vanish on a keypress can be captured. Press Esc or click Cancel to stop, or click Capture Now to capture right away. Set its shortcut on the Shortcuts page."),
         ("按 Ctrl+S 或工具栏的「存储」存到这里，文件名是「截图 日期 时间.png」，重名自动加序号；录屏、录音也存这里。没选过时截图存到系统的「屏幕截图」文件夹，录屏、录音存到「视频」里的「Screen Recordings」（同系统的截图工具）。",
             "Press Ctrl+S or click “Save” in the toolbar to save here as “Screenshot date time.png”; a number is added if the name is taken. Recordings are saved here too. If you haven’t chosen one, screenshots go to the system Screenshots folder and recordings to “Screen Recordings” in Videos (like the system Snipping Tool)."),
         ("文件名是「录屏 日期 时间.mp4」「录音 日期 时间.m4a」。和截图的「快速保存到」是同一个；没选过时录屏、录音存到「视频」里的「Screen Recordings」，截图存到系统的「屏幕截图」文件夹。",

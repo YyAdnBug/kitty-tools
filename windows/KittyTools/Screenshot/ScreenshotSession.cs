@@ -167,12 +167,8 @@ internal sealed partial class ScreenshotSession
         // 遮罩一拿前台，没固定的面板照旧自己收起（失去激活就收），冻结帧里还是有它。
         if (mode is ScreenshotMode.Ocr or ScreenshotMode.Translate)
         {
-            // ponytail: OverlayHost 读不到剪贴板面板固定没固定，固定着的也收；要分就给 OverlayHost 加 IsPinned
-            OverlayHost.Hide(restoreForeground: false);
-            if (!SettingsService.Current.TranslatePinned)
-            {
-                TranslateHost.Hide(restoreForeground: false);
-            }
+            OverlayHost.HideUnlessPinned();
+            TranslateHost.HideUnlessPinned();
         }
 
         var began = Environment.TickCount64;
@@ -229,6 +225,8 @@ internal sealed partial class ScreenshotSession
     /// </summary>
     private static List<FrozenScreen>? Freeze(bool cursor, bool pointerScreenOnly, bool hidesIcons)
     {
+        // 延时截图还在倒数就手动开始了框选、截上次区域：那一次不要了（mac beginCapture）。不收的话 Esc 还归它，遮罩里按 Esc 退不出去
+        DelayedShot.Cancel();
         var stuck = false;
         try
         {
@@ -1181,11 +1179,13 @@ internal sealed partial class ScreenshotSession
         if (output == ScrollOutput.Annotate)
         {
             var scale = screen?.Scale ?? 1;
-            // 历史关着也交给它（交回 null）：来源跟着图记下，下面没开成、存进文件夹时文件名里的「App」要
-            var id = await ShotHistory.RecordAsync(png, frame.Width, frame.Height, scale, ShotKind.Scroll, frame: global, source: _sourceName);
-            if (LongAnnotateWindow.Open(bgra, frame.Width, frame.Height, scale, Array.Empty<Annotation>(), id, png) == false)
+            // 窗口先开，历史在后面并行记（mac deliver 的 .annotate）：长图写盘、缩缩略图要好几百毫秒，要编号的地方（回写标注、记存到哪）
+            // 自己等。历史关着也交给它（交回 null）：来源跟着图记下，下面没开成、存进文件夹时文件名里的「App」要
+            var recorded = ShotHistory.RecordAsync(png, frame.Width, frame.Height, scale, ShotKind.Scroll, frame: global, source: _sourceName);
+            if (LongAnnotateWindow.Open(
+                    bgra, frame.Width, frame.Height, scale, Array.Empty<Annotation>(), null, png, recorded: recorded) == false)
             {
-                await KeepRefusedAsync(png, scale, inHistory: id is not null);
+                await KeepRefusedAsync(png, scale, inHistory: await recorded is not null);
             }
 
             return;

@@ -1081,6 +1081,8 @@ internal sealed partial class ScreenshotCard : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(button, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         ToolTipService.SetToolTip(button, label);
         button.Click += (_, _) => action();
+        // 连点两下钮不算双击这张卡（双击卡片是打开文件）
+        button.DoubleTapped += (_, e) => e.Handled = true;
         var outlined = new Border
         {
             Child = button,

@@ -1606,7 +1606,7 @@ internal static partial class PinHost
     /// 不碰截图历史、不自动上传（mac 同）。
     /// </summary>
     public static bool TakesEdit(
-        string id, IReadOnlyList<ShotAnnotationData> annotations, byte[] png, Task<byte[]?>? original, bool cropped)
+        string id, IReadOnlyList<ShotAnnotationData> annotations, Task<byte[]?> composed, Task<byte[]?>? original, bool cropped)
     {
         if (!id.StartsWith(EditPrefix, StringComparison.Ordinal))
         {
@@ -1620,8 +1620,12 @@ internal static partial class PinHost
             {
                 try
                 {
-                    await pin.SwapAsync(annotations, png, original, cropped);
-                    Log.Info($"pin.annotated marks={annotations.Count} cropped={cropped}");
+                    // 没编成的不换：标注窗口自己说、给「继续标注」
+                    if (await composed is { } png)
+                    {
+                        await pin.SwapAsync(annotations, png, original, cropped);
+                        Log.Info($"pin.annotated marks={annotations.Count} cropped={cropped}");
+                    }
                 }
                 catch (Exception ex)
                 {
