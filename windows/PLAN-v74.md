@@ -4,13 +4,15 @@
 旧 3（拔屏后还原）、78 79（平滑滚动）、112 113 128（切换器）、130（没用时不拦鼠标）。另一半是「动画和交互逐处对齐」，共用件由这一块管全 App。
 
 **状态：在 Mac 上写的，一行没编译、没跑单测、没上机（这台 Mac 没有 .NET）。** 分支 `claude/win-v62-input-dd5a8e`（从 `claude/win-v62` 的 `ba5a83d3` 切），没推送、没合并。
-代码四段：`3134ca95` 平滑滚动，`3eccc6e3` 窗口布局，`e23e522a` 窗口切换器和「关掉时淡出」，`42e7c06e` 面板整扇淡入、升起、挤压，主界面，托盘图标；本页和逐帧自检是最后一个。
-交接 R467–R474，手测 5180–5246。能查的另外查过：柔和曲线、连着快拨用 Python 把同一套算式跑了一遍，mac 单测的断言全过；静态检查脚本（剩一条 `WindowReveal.cs` 的 `RECT`，是误报：别处的 `RECT` 都是私有的）；英文没有漏翻。类型转换、可空、XAML 运行时的问题这样查不出来，**照旧先编译**。
+第一轮代码四段：`3134ca95` 平滑滚动，`3eccc6e3` 窗口布局，`e23e522a` 窗口切换器和「关掉时淡出」，`42e7c06e` 面板整扇淡入、升起、挤压，主界面，托盘图标；已并进本地 `claude/win-v62`。
+第二轮（同一天）：改复查找到的（§8）、接别的块留的话（§3.10），从 `2a6017b3` 接着写：`c99f60d2` 平滑滚动，`571521f1` 面板替身、底栏、切换器、启动器拖高。
+交接 R467–R474，手测 5180–5259。能查的另外查过：柔和曲线、连着快拨用 Python 把同一套算式跑了一遍，mac 单测的断言全过；静态检查脚本（剩一条 `WindowReveal.cs` 的 `RECT`，是误报：别处的 `RECT` 都是私有的）；英文没有漏翻。类型转换、可空、XAML 运行时的问题这样查不出来，**照旧先编译**。
 
 - 对照的 mac：`9405a9fe` → `41cd47d1`。数、公式、期望值先抄在 `reference/mac-0.12.1/input.md`（下面「规格 §N」）。
-- 设置同步表：**Shared +2**（`smoothScrollMode`、`smoothScrollCommandZooms`），**C 组 +0**；`SettingsSyncTests` 168 → 170；`Settings.Version` 还是 5，没有迁移。
+- 设置同步表：**Shared +2**（`smoothScrollMode`、`smoothScrollCommandZooms`），**C 组 +0**，没有迁移（并完以后 Shared 182、C 组 29、`Settings.Version` 7，是十二块加起来的）。
 - `NativeMethods.txt` 末尾加了一块（一个名字，`GetKeyState`）。没用临时热键号（998–999 空着）。`Settings/` 只加了 `SettingsWindow.NewInput.cs` 一个新文件，**还没放进页里**（§3.9）。
 - 新文件：App `Shell/PanelStandIn.cs`、`Shell/PanelEntrance.cs`、`Shell/TrayMotion.cs`、`Settings/SettingsWindow.NewInput.cs`、`App/MotionScreenProbe.Input.cs`；单测 `ScrollModeTests.cs`。
+  第二轮：App `SmoothScroll/ScreenPulse.cs`；Core `StandInRules.cs`；单测 `StandInRulesTests.cs`。
 
 ## 1. 逐条对照
 
@@ -47,15 +49,16 @@
 - 程序坞预览、点程序坞图标、菜单栏收纳、触控板手势：Windows 没有对应的东西 / 用户定过不跟。
 - 缩放：浏览器整页缩放一直一档一档（它自己攒够一格才动）；松开 Ctrl 时还没发完的一截不发（再发就成了滚动）；mac 发的是双指捏合，Windows 注入触控板捏合要自己画触点、多数程序不认。
 - iTerm2 按整行写、「按下 ⌘ 之后又按过别的键的不换」：都是 mac 的问题。
-- 换样子的「模糊替换」（`blurReplace`）：WinUI 里给一小块字加模糊要另搭一层特效，改成缩一点（0.96）+ 淡变。
+- 换样子的「模糊替换」（`blurReplace`）：**没做**那一下模糊，是缩一点（0.96）+ 淡变。底栏背后是系统毛玻璃，盖一层背景画刷取不到它，原来的字还会从底下透出来；要做得把提示先画成一张图再糊，0.2 秒里看不太出来，不值。
 
 ## 2. 替用户定的（mac 没有答案，或者 Windows 只能换个做法）
 
-1. **平滑缩放用「Ctrl + 小步滚轮」**，不用触控板捏合：认高分辨率滚轮的程序（地图、设计工具、看图）连续变，不认的照旧一档一档，不会更坏。
+1. **平滑缩放用「Ctrl + 小步滚轮」**，不用触控板捏合：认高分辨率滚轮的程序（地图、设计工具、看图）连续变；自己攒够一格才动的（浏览器整页缩放、Word）照旧一档一档。**只看往前还是往后、不看大小的程序会更坏**：一格缩放几十下——默认关，ⓘ 里写了加进停用名单。
 2. **一格就是一格**：mac 把一格定成 0.1 的倍数（自然对数）；Windows 各程序自己定一格放大多少，拆开发、总和不变。
 3. **快拨按真格数数**：拨得快时系统把两三格并成一个事件，不按事件个数算，不然快拨反而认不出。
 4. **切换器列窗口的最小边 16 DIP**（mac 100 点）：Windows 上有一条横幅大小的正经小工具，100 会丢掉它们；要挡的是几个像素的占位窗口。
 5. **整扇淡入淡出靠一张屏幕照片**：带亚克力的窗口改不了整扇的透明度。淡的那 0.1 秒里盖着的地方是定住的（底下在放视频时能看出来，要慢放）；照片里受保护的视频是黑的。
+   照片只压在面板上面一层；「不进截图」的窗口（截图卡片、录制控制条）照不出来，露在四周那一圈里时这次不带圈（阴影一下子出来 / 没了），正好压在要出来的面板底下时整扇当场出来。
 6. **替身四周多带 40 DIP**：把系统画的阴影也照进去，不然内容淡了、阴影突然出现。
 7. **卡片样式升起时排在任务栏后面**：mac 从屏幕底边升、会经过程序坞；Windows 照样从底边升，但从任务栏底下出来，不盖住任务栏。
 8. **「挤压弹开」从托盘打开时不动**：主界面贴着任务栏，顶边在上面、往下弹会撞到任务栏（mac 从菜单栏打开时也不挤压，贴着图标）。
@@ -64,29 +67,36 @@
 
 ## 3. 交接（REVIEW「PLAN-v74」，审查方在 Mac 上写的，没编译）
 
-先编译。最可能要改的：`Shell/PanelEntrance.cs`（`SET_WINDOW_POS_FLAGS`、`MONITOR_FROM_FLAGS` 的命名空间，`FrameSpring` 在构造函数的 lambda 里引用自己）、`Shell/PanelStandIn.cs`（`SwitcherLayer.CoverScreen` 的线程）、
+先编译。最可能要改的：`SmoothScroll/ScreenPulse.cs`（三个 `D3DKMT…` 的签名和结构体是照文档手写的）、`Shell/PanelStandIn.cs`（`Below` 是迭代器，里面用了 `out var`）、`Shell/PanelEntrance.cs`（`SET_WINDOW_POS_FLAGS`、`MONITOR_FROM_FLAGS` 的命名空间，`FrameSpring` 在构造函数的 lambda 里引用自己）、`Shell/PanelStandIn.cs`（`SwitcherLayer.CoverScreen` 的线程）、
 `Shell/TrayMotion.cs`（`Tray` 的另一半标了 `unsafe`，这一半故意没标，里面有 `await`）。
 
 ### R467（1–8）平滑滚动
-Core `ScrollSmoothing.cs`（`Flicks`、`GlideMode`、两级低通、`PreviewSeconds`）、`SmoothScroll/ScrollHook.cs`、`SmoothScrollHost.cs`。先核：`ScrollModeTests`、`SmoothScrollTests` 全过；改模式、改「按住 Ctrl 时」由设置改动那一行日志记，按住 Ctrl 缩放完有 `smooth-scroll.zoom notches=`。
+Core `ScrollSmoothing.cs`（`Flicks`、`GlideMode`、两级低通、`PreviewSeconds`）、`SmoothScroll/ScrollHook.cs`、`ScreenPulse.cs`、`SmoothScrollHost.cs`。先核：`ScrollModeTests`、`SmoothScrollTests` 全过；改模式、改「按住 Ctrl 时」由设置改动那一行日志记，按住 Ctrl 缩放完有 `smooth-scroll.zoom notches=`。
 要做的：真鼠标上经典 / 柔和各拨一格，看是不是「拨一格约滑 N 秒」写的那样；连着快拨五下看是不是越滚越远；Ctrl 在 Edge、Word、地图网页里各试一次。
+第二轮：帧对齐那块屏的垂直同步（`ScreenPulse`，刷新之后过三成帧长再发；等不到就退回定时器）。插件起来后头一次滑，日志里有一行 `smooth-scroll.clock vsync=… hz=…`：真机应当是 True，虚拟机、远程桌面是 False、照样滑得动。
+帧线程出错退出后滚轮马上交回系统（`_running` 先置 false），界面线程重起一次；一分钟内又出错就停在「接不住滚轮」。要核：在 `RunFrames` 里临时抛一个异常 → 滚轮一直能用，日志 `smooth-scroll.frames-failed` 最多两行。
 
 ### R468（9–12）窗口布局
 Core `WindowPlacement.cs`、`WindowLayout/WindowLayoutHost.cs`。`WindowPlacementTests` 期望值照 mac。拔屏那几条要外接屏。
 
 ### R469（13–16）窗口切换器
 Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡住的程序（写个死循环的小窗口）只列一张、点了能切；别的桌面上的窗口切过去日志有 `windows.follow`（没跟上是 `windows.follow-stuck`）。
+第二轮：切换器变大（清掉搜索、换成全部窗口）也沿 settle 滑：每一步给每张活缩略图按面板此刻的框裁一刀（`LiveThumbnail.Place(box, within)`，窗口只有框里那么大、画面按整张的位置放），角标整个进了框才露。角标、三颗圆钮在滑的时候只挪位置、不重画。
+要核：`rcDestination` 伸到小窗外面（左、上是负的）时系统是裁掉、不是缩进来——是缩进来的话改成同比例裁 `rcSource`。
 
 ### R470（19–21）面板整扇出来、收起
 - `PanelStandIn.FadeIn(窗口, rises)`：露面前照一张、盖在最上面、0.12 s 淡掉。走 `WindowReveal.WhenDrawn(…, fades: true)`，**给了 fades 的面板内容不要再自己先压成透明、再淡入**。
-- `PanelStandIn.Hide(窗口, fades, sinks)`、`Cover(窗口, sinks)`：用户关掉的给 `fades: true`，程序收的不给。
+- `PanelStandIn.Hide(窗口, fades, sinks)`、`Cover(窗口, sinks)`：用户关掉的给 `fades: true`，程序收的不给。剪贴板面板的 `CloseRequested` 带着「是不是用户关的」（只有 Esc、Ctrl+W 是）；启动器按「手上按着 Esc、或者 Ctrl 和 W 都按着」认。
+- 第二轮：照片插在面板上面一层（`SwitcherLayer.CoverScreen(area, behind)`），不再放到所有置顶窗口最上面；走到头先画一步全透明再排队拆；往下沉的插到任务栏后面、只露到这块屏的底边；圈里、底下有照不出来的窗口时少照或不照（Core `StandInRules`，有单测）；被截图框选盖住的当场收。
+  有程序全屏、任务栏被系统取消置顶时，升起和下沉都不再排到任务栏后面（不然整扇被全屏的窗口挡住）。
 - `PanelEntrance`：`Squeeze()`、`Rise()`、走着时改高写 `End`、开始拖之前 `Finish()`、收走之前 `Stop()`。
 - 先跑 `--motion-screen-test=<目录>`，`KITTY_MOTION_ONLY=panel` 五段（要看什么写在 `MotionScreenProbe.Input.cs` 开头），再跑 `clip`、`cards`、`launcher`、`home` 看打开那一段：亮度从底板平滑走到面板，没有白帧、没有先没后有。
 - 要量的：露面前照那一张花了多久（整屏卡片样式最大，应当在 10 ms 上下）。超过 30 ms 就把 `Margin` 收小或者卡片样式不照到底边。
 - 混合倍率、HDR 开着的屏：照出来的颜色和背后对不对得上（对不上会看见一块深浅不同的方块淡掉）。HDR 上对不上就在 `Area` 里认出来、不盖。
 
 ### R471 主界面、底栏提示
-`Shell/HomePanel.cs`、`HomePanel.Detail.cs`、`Ui/PanelFooter.cs`、`Ui/BarNotice.cs`。核：点格子当场没、Esc 淡出；第一次按方向键高亮淡进来、再按是滑过去；底栏「已删除 · 撤销」退掉后状态字淡回来，不是蹦出来。
+`Shell/HomePanel.cs`、`HomePanel.Detail.cs`、`Ui/PanelFooter.cs`、`Ui/BarNotice.cs`。核：点格子当场没、Esc 淡出；第一次按方向键高亮淡进来、再按是滑过去；底栏「已删除 · 撤销」退掉时状态字**同时**淡回来（叠着交叉，沿 settle），不是等它淡完、也不是蹦出来；条数换数字沿 snap 淡；对勾不弹（mac 写了弹，但提示一换字就是新的一条，从来弹不出来）。
+剪贴板底栏「更新到 x」鼠标移上去是手形。启动器拖下边换算行数时，没有标题的分组那条 9 高的线也算进去了（`LauncherListLayout.RowsFor`）。
 
 ### R472（24 25）新动作在主界面和菜单里
 `Core/HomeLayout.cs` 的 `Unlisted`、`Core/TrayMenuLayout.cs`、`HomeTiles.cs`、`TrayMenu.cs`。动作编号照 mac：`pinsToggle`、`pinsClose`、`scrollScreenshot`、`pickColor`；资源管理器右键弹出那一项写的是 `explorerPopup`，**launch 块用了别的名字的话并的时候改这一处**。没登记动作之前这几处什么都不变。
@@ -97,29 +107,41 @@ Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡
 ### R474 逐帧自检
 `App/MotionScreenProbe.Input.cs`：`KITTY_MOTION_ONLY=panel`。`MotionScreenProbe.cs` 里只加了调它的四行。
 
-### 3.9 给别的块的接口（做这几件的那一块按这个接，别另写一份）
+### 3.9 给别的块的接口（做这几件的那一块按这个接，别另写一份；第二轮没有改签名）
 
-- **settings**（设置 › 平滑滚动）：
-  - `AddScrollModeRow(changed)` 放在「平滑程度」上面；滑块的回调里 `SettingsUi.SetEnabled(那张卡, value > 0)`，小字改用 `SmoothGlideHint(settings)`（模式、程度、距离变了都重写）；「恢复默认」多管 `SmoothScrollMode`。
-  - `AddScrollZoomRow()` 放在「按住 Win 时」下面，那一组的 ⓘ 换成 `ScrollModifiersInfo()`；「快速拨时滚得更远」的小字换成 `ScrollAccelerationHint()`。
-  - 换完删掉没人用的 `StrengthHint`，和 `L10nTable.Input.cs` 里那两条旧说法。
-  - mac 0.12.1 把「呼出面板时挤压弹开」改成「改过才列」：在设置里归你。
-  - `App 快捷键`的浮层 `AppShortcuts/AppShortcutsWindow.cs:359`、`Shell/WhatsNewHost`：用户关掉的换成 `PanelStandIn.Hide(this, fades: true)`。
-- **trans**（`Translate/TranslateWindow.cs:806`、`:686`）：你 §3.9 问的「收起淡出」有了。`Motion.SqueezeIn(_root)` 换成 `new PanelEntrance(this).Squeeze()`（建一次留着；改高时走着就改 `End`、拖之前 `Finish()`、收走之前 `Stop()`），
-  露面 `WindowReveal.WhenDrawn(…, fades: true)`、去掉先把内容压成透明的那一句；Esc / 点别处收起用 `PanelStandIn.Hide(this, fades: true)`，粘贴、替换原文那些不给 fades。
-- **notes**（`NoteCaptureWindow.cs:331`、`:359`）：同上。`NoteDeckWindows.cs:473 743 1376 1536`、`NoteDeck.cs:736`（那叠收回、打开的便签、预览卡）：mac 是淡出的那几处用 `PanelStandIn.Cover(this)`，露面用 `fades: true`——MAC-DIFF 279 行「整张不淡入淡出」不用留了。
-- **calm**（`StatusScreen/StatusPicker.cs:209`）：选状态的面板，用户关掉的换成 `PanelStandIn.Hide(this, fades: true)`。
-- **clip**（`Clipboard/ClipQuickLook.cs:194`）：大卡没有卡可缩回去时（mac `dismiss()`）同上。
-- **pin / shot**（`PinWindow.cs:1529 1573`、`ScreenshotCard.cs:1836`、`ClotheslineCard.cs:549`、`Clothesline.cs:925 1034`、`ShotHistoryWindow.cs:69`）：mac 是整扇淡出的那几处用 `PanelStandIn.Cover(窗口)` 再收；MAC-DIFF 495 行「窗口整体淡不了」不用留了。截图开始前要藏起来的**不给**。
-- **rec**：「悬停控件收起当场消失」（MAC-DIFF 583）同样能用 `Cover`。你 §3.9 说 `HudFrame.FitWidth` 没人用了：这个分支上录屏、录音还在用，**并完由主会话删**（连同 `Resizing` / `Resize`、`Close` 里停定时器那几行）。
-- **island**（`Shell/Notice.cs`）：进行中的提示露面时 `Tray.Working(true)`，换成别的、收起时 `Tray.Working(false)`；成功的提示露面时 `Tray.Pop()`（mac `StatusItem.reflect(tone)`）。三个都能重复调，减弱动态效果时自己什么都不做，只在界面线程调。
-- **shot / rec**：截图、录屏的卡片飞到角落落地那一下 `Tray.Pop()`（mac 是弹菜单栏图标）。
-- **pin**：钉图两个动作的编号用 `pinsToggle`、`pinsClose`（同 mac），登记以后主界面、托盘菜单自动写出快捷键，不用另接。
-- **launch**：右键弹出那一项的动作编号见 R472。
-- **所有块**：mac 写 `.pointerStyle(.link)` 的文字按钮要手形光标，用 `HyperlinkButton`（WinUI 在它的 `Initialize` 里就设了手形，不用自己写 `ProtectedCursor`），外观照旧自己设；普通 `Button` 换不了光标。
-- **主会话**（`Shell/Motion.cs`）：`Shake` 各段等分又带默认缓动，mac 是线性、一段 .07 .08 .08 .08 .09 s：给每个关键帧传线性缓动，前两段 0.175、0.375……照这个比例（0、0.175、0.375、0.575、0.775、1）。trans、notes 换掉以后 `Motion.SqueezeIn` 没人用了，删。
+**整扇淡入、淡出（`Shell/PanelStandIn.cs`，都在界面线程调）**
+- `WindowReveal.WhenDrawn(窗口, show, shown, fades: true)`：露面，整扇（连亚克力、阴影）淡入 0.12 s。内容**不要**再自己先压成透明、再淡入。`rises: true` 只给从屏幕底边升上来的。
+- `PanelStandIn.Hide(窗口, fades)`：收起并隐藏。`fades: true` 只给用户关掉的（Esc、点别处、再按一次快捷键、Ctrl+W）；程序自己收的（粘贴、打开设置、替换原文、接着要截图）给 false，当场没。
+- `PanelStandIn.Cover(窗口)`：只盖替身，窗口由调用方**紧接着**自己收（`Close`、`HideNow`、`AppWindow.Hide`）。窗口已经藏了、隐身着、关了动画效果、照不成时什么都不做，不用先判断。
+- 「不进截图」的窗口（`WDA_EXCLUDEFROMCAPTURE`：录制控制条、截图卡片）**自己用不了**：照不出自己，盖上去是一块背后的样子，等于当场没。
+- 点穿、不抢激活、不进 Alt+Tab；0.1 秒里盖着的地方是定住的。
 
-## 4. 手测（`HANDTEST.md` 新一节「PLAN-v74：平滑滚动、窗口布局、切换器、面板出入场、主界面、托盘图标」，5180–5246）
+**逐帧摆窗口（`Shell/PanelEntrance.cs`）**：一扇窗口建一个、一直留着。`Squeeze()` 挤压弹开（「呼出面板时挤压弹开」开着才调）；走着时（`IsRunning`）改高写 `End`、别直接摆窗口；用户开始拖之前 `Finish()`；收走之前 `Stop()`。
+
+**托盘图标（`Shell/TrayMotion.cs`，都在界面线程调）**：`Tray.Working(true / false)` 一明一暗 / 停，`Tray.Pop()` 弹一下。都能重复调；进行中 `Pop` 会接着呼吸；减弱动态效果时自己什么都不做。
+
+接的人：
+- **trans**（`TranslateWindow`）、**notes**（`NoteCaptureWindow`；那叠和打开的便签用 `NoteWindowFade`，不用接）、**calm**（`StatusPicker`）、**clip**（`ClipQuickLook` 没有卡可缩回时）、**pin / shot**（钉图、晾衣绳、截图历史；截图开始前要藏起来的不给）、**rec**、**settings**（`AppShortcutsWindow`、`WhatsNewHost`）：各自的窗口自己接。
+- **island**：进行中没地方露的活动 `Working(true)`、收起 `Working(false)`，成功的提示没地方落时 `Pop()`（mac `StatusItem.reflect(tone)`）。**shot / rec**：卡片落进托盘那一下 `Pop()`。
+- **trans、notes 都换掉以后** `Motion.SqueezeIn` 没人用了，主会话删。
+- **notes**：全部便签窗口的两排分段在后台要退成灰：`NotesWindow.cs` 的 `WindowRelease.OnActivated` 里，失去前台时对每颗分段按钮调 `SettingsUi.SegmentActive(button, false)`（回到前台那一支本来就重画，不用管）。截图历史那扇 pin 已经在接。
+- **所有块**：mac 写 `.pointerStyle(.link)` 的文字按钮要手形光标，用 `HyperlinkButton`（WinUI 在它的 `Initialize` 里就设了手形，不用自己写 `ProtectedCursor`）+ `AutomationProperties.SetAutomationControlType(…, Button)`，外观照旧自己设；普通 `Button` 换不了光标。
+
+### 3.10 别的块写给这一块的，接了没有
+| 谁写的 | 什么 | 结果 |
+|---|---|---|
+| v66 | 删 `HudFrame.FitWidth` | 主会话删了 |
+| v67 v73 | `App/SingleInstance.cs` 转发行数上限换成 `PublicLinks.PipeLines` | 合并时已经换了 |
+| v68 | 条数换数字沿 snap、就地提示沿 settle | 接了（`Ui/PanelFooter.cs`、`Ui/BarNotice.cs`） |
+| v68 | 卡片样式从屏幕底边升起、收起往下沉 | 第一轮做了；第二轮补上任务栏和下面那块屏 |
+| v69 | 就地提示换上换下，种类、「已选 N 个」一起淡 | 接了一半：提示退掉时左半同时淡回来；提示**出来**那一下原来的字当场没、只有提示淡进来（那几样是留着复用的控件，要叠着淡得再养一份）。勾选变了不带提示时 mac 也是当场换 |
+| v69 | 没有标题的分组那条线没算进拖下边的行数 | 接了（`LauncherListLayout.RowsFor` 多一个参数，单测加两条） |
+| v70 | 浮窗收起淡出 | 能淡了，浮窗自己接 `Cover` |
+| v71 | `NoteCaptureWindow` 接替身 | 归 notes |
+| v71 | 便签的「⋯」菜单 mac 是自己画的 | **不接**：全 App 的菜单按 `windows/AGENTS.md`「跟 Windows 走」用系统的，只换一个反而两样 |
+| v73 | 两扇窗口的分段按钮在后台变灰 | 截图历史归 pin（在做）；全部便签归 notes（上面写了怎么接） |
+
+## 4. 手测（`HANDTEST.md` 新一节「PLAN-v74：平滑滚动、窗口布局、切换器、面板出入场、主界面、托盘图标」，5180–5259）
 
 慢放：设置 › 辅助功能没有慢放，用手机 240 帧录屏，或跑 `--motion-screen-test` 看逐帧。
 
@@ -141,6 +163,10 @@ Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡
 5194. 设置里搜「柔和」「滚轮缩放」→ 分别找到「滚动模式」「按住 Ctrl 时」，点了跳到那一行。
 5195. 装着和 Mac 同步的：Mac 上把滚动模式改成柔和 → 这边跟着变；Mac 的「按住 ⌘ 时」对应这边的「按住 Ctrl 时」。
 
+5247. 60 Hz 的屏上经典、柔和各慢慢拨十几格，录 240 帧 → 每一帧都往前走一点，没有「停一帧、下一帧走两份」。日志有一行 `smooth-scroll.clock vsync=True`。
+5248. 滑着的时候关掉显示器再打开、拔插一次外接屏、改一次刷新率 → 滚轮一直能用；之后再滚照样顺。
+5249. 虚拟机、远程桌面里滚 → 照样平滑（日志是 `vsync=False`），不卡、不一顿一顿。
+
 ### 窗口布局（R468）（5196–5202）
 5196. 外接屏上把一扇窗口摆成左半屏，拔掉外接屏，按「还原」→ 大小是摆之前的，**在这块屏里居中**、整扇看得见。
 5197. 一扇窗口跨着两块屏，标题栏大半在左边那块、身子大半在右边那块，按「左半屏」→ 摆到左边那块（标题栏在的那块）。
@@ -161,6 +187,8 @@ Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡
 5210. 设置 › 辅助功能 › 视觉效果，关掉「动画效果」→ 上面几条都当场变，切换器出来仍有一点淡入。打开。
 5211. 切换器开着时拨滚轮 → 一格走一张，不受平滑滚动影响。
 5212. 三种样式各开一次 → 出来、关掉都一样。
+5250. 开着十来扇窗口，切换器里搜到只剩一两张，再清掉搜索 → 面板对着中心**滑着变大**，缩略图跟着框一起露出来，没有一张伸到面板外面；慢放：露了一半的那张是裁掉的、不是压扁的。
+5251. 有几扇最小化的（左下角带「已最小化」）时关掉一扇 → 面板缩小的过程里角标跟着缩略图走，不闪、不掉队。
 
 ### 面板出来、收起（R470 R471）（5213–5232）
 5213. 剪贴板（列表样式）按 Alt+C → 整扇一起淡进来（底板、阴影、字同时），底下的窗口慢慢被盖住；慢放：没有先一块空底板、没有白闪黑闪。
@@ -183,6 +211,15 @@ Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡
 5230. 剪贴板里删一条 → 底栏「已删除 · 撤销」淡出来，约 5 秒后淡掉，原来的条数字**淡**回来。
 5231. 鼠标停在启动器第三行上按 Esc，鼠标挪开，再打开 → 第三行没有悬停的底。
 5232. 设置 › 辅助功能 › 视觉效果 关「动画效果」：剪贴板、卡片样式、主界面各开关一次 → 只剩淡入，没有升起、弹开、下沉，关掉当场没。打开。
+
+5252. 右下角有一张截图卡片时，点托盘图标开、关主界面 → 卡片一直在，没有一下子没了又出来。录着屏时开、关启动器 → 录制控制条同样不闪。
+5253. 顶部胶囊正挂着、在动时按 Alt+C 开、关剪贴板 → 胶囊照样在动，不定住一下。
+5254. 剪贴板里选一个文件按「在资源管理器中显示」、或「钉到屏幕」→ 面板当场没，新窗口上面没有盖着一张正在淡的旧面板。按 Esc、Ctrl+W → 淡掉。
+5255. 卡片样式按 Esc（任务栏在底边）→ 从任务栏**后面**沉下去；上下摆着两块屏时，下面那块屏的顶上不露出一截。
+5256. 剪贴板、启动器开着时按截图快捷键 → 面板当场没，冻结的画面里它在或不在都不闪第二下。
+5257. 全屏放着视频时按 Alt+C（卡片样式）→ 照样升上来、盖在视频上面。
+5258. 有新版本时，鼠标移到剪贴板底栏「更新到 x」→ 手形光标。复制一条 → 「已复制」淡进来，退掉时条数同时淡回来，两样有一小会儿叠着。
+5259. 启动器打一个文件夹路径（有面包屑和一条线），拖下边松手 → 停在露半行的地方，不会多吸或少吸一行。
 
 ### 主界面、托盘（R472 R473）（5233–5246）
 5233. 主界面里没有「长截图」「取色」两格；设置 › 快捷键 里有（shot 块并进来以后）。
@@ -210,6 +247,8 @@ Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡
   / Hold Ctrl and scroll to zoom smoothly in maps, design tools, and image viewers; it’s off by default, in Settings › Smooth Scrolling
 - fix · 平滑滚动：菜单和下拉列表里不再一格滚过头；上下滑着改拨左右不再斜着走；锁屏时马上停
   / Menus and drop-down lists no longer overshoot; switching from vertical to horizontal mid-glide no longer drifts diagonally; and scrolling stops as soon as you lock the screen
+- perf · 平滑滚动：每一帧跟着屏幕的刷新走，慢慢滚也不会一顿一顿
+  / Smooth scrolling now keeps pace with your display’s refresh, so slow scrolling stays even
 - fix · 窗口布局（Window Layout）：拔掉外接屏后「还原」不再把窗口放到看不见的地方；换到另一块屏后大小更准，窗口到最前面
   / Restore no longer puts a window off screen after you unplug a display, and windows moved to another display get the right size and come to the front
 - fix · 窗口切换器（Window Switcher）：按一下切到的是上一扇用过的窗口，不再是刚最小化的那扇；切到别的桌面上的窗口更可靠；没有响应的程序只列一张
@@ -229,13 +268,14 @@ Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡
 
 **改**：
 - 610 后半句换成：「主动做完一件事时托盘图标从 0.8 倍弹回（mac 从 1.2 倍）：托盘那一格就那么大。」
-- 534、642 里「不模糊」：剪贴板底栏、主界面「已复制」现在是缩到 0.96 + 淡变，仍然不模糊。
+- 534、642 里「不模糊」：剪贴板底栏、主界面「已复制」现在是缩到 0.96 + 淡变。模糊是**没做**，不是做不到：底栏背后是系统毛玻璃，盖一层背景画刷取不到它，
+  原来的字还会从底下透出来；要做得把提示先画成一张图再糊，0.2 秒里看不太出来。
 
 **加**：
-- **面板整扇淡入淡出靠一张屏幕照片**（`PanelStandIn`）：淡的 0.1 秒里照片盖着的地方是定住的，受保护的视频照出来是黑的。
-- **平滑缩放**：发的是 Ctrl + 小步滚轮，不是双指捏合；浏览器整页缩放一档一档；松开 Ctrl 时没发完的一截不发。
-- **平滑滚动的帧**按屏幕刷新率的定时器走，没有对齐垂直同步（mac 柔和模式跟着显示器的刷新信号）。
-- **切换器**清掉搜索、换成全部窗口时面板当场变大（mac settle 0.24 秒；变小两边都滑）：活缩略图是单独的小窗，会伸到面板外面。
+- **面板整扇淡入淡出靠一张屏幕照片**（`PanelStandIn`）：淡的 0.1 秒里照片盖着的地方是定住的，受保护的视频照出来是黑的，HDR 视频会偏亮一下；
+  底下正好压着「不进截图」的窗口（截图卡片）时面板当场出来、不淡。
+- **平滑缩放**：发的是 Ctrl + 小步滚轮，不是双指捏合；浏览器整页缩放一档一档；松开 Ctrl 时没发完的一截不发；只看方向、不看大小的程序一格会缩放很多下（加进停用名单）。
+- **底栏就地提示出来那一下**原来的字当场让开、只有提示淡进来（mac 两样叠着淡）；退掉时两样叠着淡，和 mac 一样。
 - **切换器**列的窗口最小边 16（mac 100）；窗口每次现枚举，不存（枚举一次几毫秒，用不着）。
 - 主界面没有「安全输入开着」那行橙字（Windows 没有安全输入）。
 
@@ -250,9 +290,9 @@ Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡
 | 118 451 475 482 | 挤压弹开：宽 0.9、高 0.75 → 原大，spring 0.42/0.22，顶边不动、左右居中；走着时改高改终点；最高 60 帧 | 只缩内容 | 改了（没夹 60 帧，`ponytail`） | `PanelEntrance.Squeeze` |
 | 459–468 | 卡片样式：从往下一整个面板高升上来，glide，同时淡入 | 只动内容 | 改了 | `PanelEntrance.Rise` |
 | 509 | `hide()`：当场没 | 一样 | 一样 | — |
-| 594–599 | `dismiss()`：替身 easeIn 0.10 淡掉；卡片样式沉 40% 高、0.20 s | 当场没 | 改了 | `PanelStandIn.Hide` / `Cover` |
+| 594–605 | `dismiss()`：替身压在面板上面一层，easeIn 0.10 淡掉；卡片样式沉 40% 高、0.20 s | 当场没 | 改了；沉的时候在任务栏后面、不进下面那块屏 | `PanelStandIn.Hide` / `Cover` |
 | 696–715 | 放大预览从卡长出（spring 0.42/0.12）、缩回 0.24 s | 只淡入 | 略（剪贴板大卡，clip） | — |
-| 739 | 换大小、挪位置 settle；减弱时当场 | 切换器当场 | 改了（关掉一扇时缩小走 settle） | `WindowSwitcherPanel` |
+| 739 | 换大小、挪位置 settle；减弱时当场 | 切换器当场 | 改了（变大变小都走 settle） | `WindowSwitcherPanel` |
 | 950 | 改高：变高 spring 0.18/0、变矮 0.14/0，走到一半接着速度 | 一样（`FrameSpring`） | 一样 | — |
 | 793 794 843 | ⌘ 组合键先给面板、Esc 收起 | Ctrl 组合键、Esc 同 | 一样 | — |
 | 1117 | 点面板外面收起 | 失去激活就收起 | 一样 | — |
@@ -266,22 +306,23 @@ Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡
 ### 列表、菜单、底栏、小件
 | mac | 是什么 | Windows 原来 | 结果 | 改在哪 |
 |---|---|---|---|---|
-| `ListReveal` 125 145 | 被挡住才滚，跟选中底同一条曲线；离顶不到两倍内缩回顶 | `Ui/EdgeScroll`、`ListHighlight` 同 | 一样 | — |
+| `ListReveal` 125 145 | 被挡住才滚，跟选中底同一条曲线；离顶不到两倍内缩回顶 | `Clipboard/ClipListView.cs:330–373`、`Launcher/LauncherListView.cs:188–208` 同 | 一样 | — |
 | `ActionMenu` 90 131 135 | 鼠标指到哪行选中哪行，不跟着滚 | 一样 | 一样 | — |
 | `ActionMenu` 107 180–184 | 出来 snap 从 0.92 锚着角放大 + 淡入；消失 easeIn 0.10 | 一样（`ClipPalette`） | 一样 | — |
 | `ActionMenu` 154 167 | 进出子列表：行交叉淡变、外框高 settle；打字过滤瞬时 | 只淡行 | 略（`ClipPalette` 归 clip，正在改） | — |
 | `ActionMenu` 359–412 | 菜单上是箭头光标；右键、⌃ 点按弹系统菜单 | 系统菜单 `MenuFlyout`；Windows 没有 Ctrl 点按当右键的习惯 | 一样 | — |
-| `BarNotice` 114 | 换了字，对勾弹一下（bounce） | `Motion.Cheer` | 一样 | — |
+| `BarNotice` 114 | 对勾写着 bounce（字换了时）；两块面板都给提示挂了 `.id`，换字就是新的一条，实际从来不弹 | 每次出来从 1.2 倍落回 | 改了：不弹 | `Ui/BarNotice.cs` |
 | `BarNotice` 136 150 | 「撤销」「设置…」手形光标 | 箭头 | 改了 | `BarNotice.cs`（`HyperlinkButton` 自带手形） |
-| `BarNotice` 72–85 | 「更新到 x」手形光标、悬停提示 | 主界面的有；启动器底栏归 launch | 一样 | — |
-| 底栏提示换上换下（`.blurReplace`，settle） | 缩一点、糊一下、淡变 | 出来淡入，退掉时状态字蹦回来 | 改了：0.96 缩放 + 淡变；**模糊做不到** | `PanelFooter`、`BarNotice.LeavingScale` |
+| `BarNotice` 72–85 | 「更新到 x」手形光标、悬停提示 | 主界面的有；剪贴板底栏是箭头 | 改了；启动器底栏归 launch | `ClipboardPanel.UpdateHint` |
+| 底栏提示换上换下（`.blurReplace`，settle） | 缩一点、糊一下、淡变，新旧叠着 | 出来淡入，退掉时状态字蹦回来 | 改了：0.96 缩放 + settle 淡变，退掉时叠着淡、出来时旧的当场让开；**模糊没做**（§1 末尾写了为什么） | `PanelFooter`、`BarNotice.Arrive` / `Leave` |
+| `ClipBar` 92 | 条数换数字：contentTransition(.opacity) + snap | 从头淡入 0.12 | 改了 | `PanelFooter.FadeStatus` |
 | `RowPress` 36 | 按着的行 0.75，拖开 6 点起拖 | 启动器、剪贴板各自有 | 略（launch / clip） | — |
 | `SearchLine` 19 | 放大镜换成菜单图标 symbol replace | `Motion.SwapGlyph` | 一样 | — |
 | `Ticker` 176–183 | 数字上下滚 0.6 行高 snap，淡 0.12 | `TickerText` | 一样 | — |
 | `CommandTextField` 126 145 146 | 空框打一个空格的特例；Esc 交给面板 | 空格归启动器；Esc 一样 | 略 / 一样 | — |
 | `Style` 841 | 胶囊按钮按下 0.97、0.10 s | `Motion.PressScale` | 一样 | — |
 | `Style` 950 958 | 输入框焦点环淡入淡出 0.12 | `Ui/InputBox` | 一样 | — |
-| `Style` 1107 | 抖一下 0 −7 6 −4 2 0，线性、0.4 s | 等分 + 默认缓动 | **不一样**，在 `Motion.cs`（主会话，§3.9） | — |
+| `Style` 1107 | 抖一下 0 −7 6 −4 2 0，线性、0.4 s | 等分 + 默认缓动 | 改了（主会话合并时） | `Motion.Shake` |
 | `Style` 47–69 116–144 1175–1216 | 按键连发瞬时、曲线定义、中途换目标接速度 | `MotionCurves`、`Motion.CurveTo` | 略（底子，主会话） | — |
 | `App/AppDelegate+Entry` 339、`AppDelegate` 587、`KittyToolsApp` 68 | 刘海岛键盘呼出、主界面打字转启动器、⌘, | 刘海岛归 island；打字转启动器、Ctrl+, 都有 | 一样 | — |
 
@@ -290,7 +331,7 @@ Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡
 |---|---|---|---|---|
 | 出来 / 收起 | 整扇淡；点格子当场没；从图标打开不挤压 | 内容淡，收起当场没 | 改了 | `HomePanel.cs` |
 | 498 847 864 | 选中一块底在格子间滑，snap，连发 instant | 一样；重排时也滑 | 改了：重排当场到位 | `HomePanel.cs` |
-| 847（第一次选中） | 淡入 | 当场出现 | 改了 | `HomePanel.cs` |
+| 847（第一次选中） | 沿 snap 淡入 | 当场出现 | 改了 | `HomePanel.cs` |
 | 868 | 悬停底 easeOut 0.10 | 按钮模板自带 0.083 s | 一样（差 17 ms） | — |
 | 885 | 按下 0.97、0.10 s | `Motion.PressScale` | 一样 | — |
 | 635 645 | 格子 ↔ 端口 / IP 那一页 settle 交叉淡变，面板跟着改高 | `SwapSide` | 一样 | — |
@@ -299,10 +340,10 @@ Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡
 | 908–926 | 方向键、Tab、Enter / 空格、Esc、打字转启动器 | 一样 | 一样 | — |
 | 726 的那一行 | 安全输入开着的橙字 | — | 略（Windows 没有） | — |
 | 快捷键那行 | 10 medium | 10.5 regular | 改了 medium | `HomePanel.cs` |
-| `HomeDetail` 268 | 「正在读取…」↔ 行 settle | 有 | 一样 | — |
-| 270–271 328 331–332 | 选中底第一次淡入、之后 snap 滑 | 有 | 一样 | — |
+| `HomeDetail` 268 | 「正在读取…」↔ 行 settle | 行淡入 0.12，字当场没 | 改了：行沿 settle 淡入（字照旧当场让开） | `HomePanel.Detail.cs` |
+| 270–271 328 331–332 | 选中底第一次沿 snap 淡入、之后 snap 滑 | 第一次淡 0.12 | 改了 | 同上 |
 | 287 441 455 533 | 返回、拷贝地址的提示，点一行选中、点胶囊结束进程 | 有 | 一样 | — |
-| 369 | 「已复制」blurReplace，1.5 s 后也淡出去 | 出来淡入，退掉当场换 | 改了；**模糊做不到** | `HomePanel.Detail.cs` |
+| 369 | 「已复制」blurReplace + snap，1.5 s 后也淡出去 | 出来淡入，退掉当场换 | 改了；**模糊没做** | `HomePanel.Detail.cs` |
 | 479 484 | 上膛的红胶囊 0.8 → 1 pop + 淡入 | 有 | 一样 | — |
 
 ### 托盘图标、菜单（`Shell/StatusItem.swift`、`StatusMenuLayout.swift`）
@@ -329,7 +370,7 @@ Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡
 | 601 829 834 | Esc 先退出搜索；按键、滚轮选 | 一样 | 一样 | — |
 | View 80–90 | 「允许屏幕录制后显示缩略图」那一行 | — | 略（Windows 不用授权） | — |
 | 296 297、Preview 249 250 | 读屏的动作 | 读屏名字、按键 | 一样 | — |
-| 变大 | settle | 当场到位 | 不一样：清掉搜索、换成全部窗口时当场变大。活缩略图是一扇扇单独的小窗、不归面板裁，边长边滑时会伸到面板外面；要滑得给每扇小窗按面板的框裁一刀（`ponytail` 写在文件头） | — |
+| 变大 | settle | 当场到位 | 改了：每一步给每张活缩略图按面板的框裁一刀 | `LiveThumbnail.Place`、`WindowSwitcherPanel` |
 
 ### 平滑滚动（`SmoothScroll/`）
 | mac | 是什么 | Windows 原来 | 结果 | 改在哪 |
@@ -341,7 +382,7 @@ Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡
 | Tap 494–499 708–743 | 事件里各个字段怎么填 | 一个 `mouseData` | 略 | — |
 | Tap 590 622 655 670 672 | 捏合的开始、变化、结束 | Ctrl + 小步滚轮 | 换了做法（§2） | `ScrollHook.cs` |
 | Tap 683 | 按下 ⌘ 后又按过别的键不换 | — | 略 | — |
-| Tap 754–781 | 跟着指针那块屏的刷新信号 | 按那块屏刷新率的定时器 | **做不到一样**：没有对齐垂直同步（`ponytail` 写了换法） | — |
+| Tap 754–781、`ScrollClock` | 跟着指针那块屏的刷新信号，过三成帧长再发，漏了退回定时 | 按那块屏刷新率的定时器 | 改了：等那块屏的垂直同步，投递相位、跳拍、上限都照 mac；虚拟机、远程桌面、比 240 Hz 快的屏走定时器 | `ScreenPulse.cs`、`ScrollHook.WaitFrame` |
 
 ### 鼠标按键、热键
 | mac | 是什么 | Windows | 结果 |
@@ -353,7 +394,7 @@ Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡
 ### 略（和这一块无关、Windows 没有的）
 `DockPreview/DockClick.swift` 158 242 248 255；`DockPreview.swift` 353 471 479 481 519 521 531 552 570 573 635 683；`DockPreviewView.swift` 47 63 160 174 193 325；`SwitcherWatcher.swift` 163：程序坞预览的面板、点程序坞图标、监听程序坞的切换器，Windows 没有程序坞。
 
-**数一下**：改了 21 处，另有平滑缩放换了做法；做不到 4 处（底栏和「已复制」的模糊、托盘图标放大到 1.2、滚动帧对齐垂直同步、松开 Ctrl 后剩下的缩放）；留着不一样、写了原因的 2 处（切换器变大当场、`Motion.Shake` 归主会话）。
+**数一下**：改了 29 处，另有平滑缩放换了做法；做不到 2 处（托盘图标放大到 1.2、松开 Ctrl 后剩下的缩放）；没做、写了原因的 2 处（底栏和「已复制」的模糊、提示出来那一下旧的字不叠着淡）。
 
 ### 新功能细节核对（规格 §1–§4）
 | 细节 | Windows |
@@ -368,3 +409,38 @@ Core `SwitcherRules.cs`、`Shell/OpenWindows.cs`、`WindowSwitcher/`。核：卡
 | 还原居中、没成的账留着、换屏核一次 | 一样，单测照抄 |
 | 切换器先后的四组期望值 | 一样，单测照抄 |
 | 每个动作一行日志 | 一样：缩放记几格（选了哪种模式由设置改动那一行记）；布局记动作和结果；切换器记切没切过去；不带窗口标题 |
+
+## 8. 复查（`v62-review-input.md`：必修 0、该修 8、可不修 11）
+
+**该修 8 条：7 条改了，1 条是接口（写清楚了，等 island、shot 接）。**
+
+| # | 说的 | 结果 |
+|---|---|---|
+| 1 | 替身最后一帧没走到全透明，留残影 | 改了：出循环先画一步全透明，再排队拆 |
+| 2 | 照片盖住「不进截图」的自家窗口，它们整块闪没 | 改了，比建议的多一步：照片只压在面板上面一层（mac 就是这样），比面板高的窗口照样露着；比面板低、又露在照片里的，数一遍（`GetWindowDisplayAffinity`，别的程序设的也算），少照一圈或者不照 |
+| 3 | 剪贴板面板程序自己收的也淡 | 改了：`CloseRequested` 带「是不是用户关的」。「更新到 x」、打开、钉到屏幕、拖放完都当场没 |
+| 4 | 卡片样式沉下去时盖过任务栏、滑到下面那块屏 | 改了：排到任务栏后面、只露到这块屏的底边。顺带：有程序全屏时任务栏不置顶，升起和下沉都不再排到它后面 |
+| 5 | 托盘 `Working` / `Pop` 没人调 | 归 island、shot（主会话定的），接口和什么时候调写在 §3.9，签名没变 |
+| 6 | 剪贴板底栏「更新到 x」没有手形光标 | 改了 |
+| 7 | 帧线程出错退出后滚轮全系统失灵 | 改了：先把滚轮交回系统，再重起一次；一分钟内又错就停下、设置页说「接不住滚轮」 |
+| 8 | 「做不到对齐垂直同步」站不住 | 改了：`D3DKMTWaitForVerticalBlankEvent` 放在单独一条线程上等（它没有时限，屏灭了会一直不回来），滚动那条线程带上限地等它，不成退回定时器 |
+
+**可不修 11 条：改了 8 条，3 条不改。**
+
+| # | 说的 | 结果 |
+|---|---|---|
+| 1 | 启动器关掉时 W 没要求 Ctrl | 改了。没改成带原因的：那要动启动器里每一处关面板的调用 |
+| 2 | HDR 屏上照片偏亮 | **不改**：只有面板正好开在 HDR 视频、游戏上时才有，0.1 秒；认一块屏开没开 HDR 要枚举一遍显卡输出，每次呼出面板都多等几毫秒。写进 §6，手测 5225 看一眼 |
+| 3 | 面板开着时按截图，先淡没又出现 | 改了：被框选盖住的当场收（剪贴板、启动器、主界面） |
+| 4 | 0.15 秒内关了又开，照片里有上一张残影 | **不改**：位置一样，看不出来；要管得给每扇窗口记着上一张替身 |
+| 5 | 对勾的弹法和表对不上 | 改了：不弹。mac 那一下写了但出不来（提示换字就是新的一条），连表一起改 |
+| 6 | 「模糊做不到」理由不成立 | 改成「没做」，理由在 §1 末尾。状态屏那种能做，是因为它糊的是自己画的内容 |
+| 7 | `ListReveal` 引错了件 | 改了表 |
+| 8 | 切换器变大当场到位 | 改了：滑过去，小窗按面板的框裁 |
+| 9 | 缩小时角标每帧重画 | 改了：角标、圆钮在滑的时候只挪位置 |
+| 10 | 「不会更坏」不对 | 改了 §2.1，§6 也写上 |
+| 11 | 平滑缩放的日志多几行 | **不改**：按住 Ctrl 断断续续拨才多，每行一个数，查问题时反而知道是几段 |
+
+**顺着同类又过了一遍**（表里写「一样」的淡变、手形光标、弹一下、滚到看得见），多找出四处用错曲线的，都改了：条数换数字（snap）、主界面「已复制」（snap，不是 settle）、端口 / IP 那一页的行出来（settle）、两处选中底第一次淡进来（snap）；原来全是 0.12 秒那条。手形光标：主界面三处、就地提示的按钮、剪贴板底栏的「更新到 x」都有了。
+
+**还没接上的**：`Tray.Working` / `Pop`（island、shot）；翻译浮窗、快速记一条、选状态、钉图、录制这些窗口的 `Cover`（各块）；全部便签窗口后台的分段按钮（notes）。
