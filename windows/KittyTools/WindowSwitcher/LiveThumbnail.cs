@@ -91,29 +91,49 @@ internal sealed unsafe partial class LiveThumbnail : IDisposable
         });
     }
 
-    /// <summary>摆到屏幕上这一块（物理像素），画面铺满。</summary>
-    public void Place(PixelRect box)
+    /// <summary>
+    /// 摆到屏幕上这一块（物理像素），画面铺满。within：面板正在变大变小，只露它此刻框里的那部分（小窗不归面板裁）；一点都不在里面时藏着，
+    /// 给出 false。
+    /// </summary>
+    public bool Place(PixelRect box, PixelRect? within = null)
     {
-        if (_hwnd == IntPtr.Zero || box.Width <= 0 || box.Height <= 0)
+        if (_hwnd == IntPtr.Zero || box.IsEmpty)
         {
-            return;
+            return false;
+        }
+
+        var seen = box;
+        var flags = NoZOrder | NoActivate | NoOwnerZOrder;
+        if (within is { } frame)
+        {
+            var (left, top) = (Math.Max(box.X, frame.X), Math.Max(box.Y, frame.Y));
+            seen = new PixelRect(left, top, Math.Min(box.Right, frame.Right) - left, Math.Min(box.Bottom, frame.Bottom) - top);
+            if (seen.IsEmpty)
+            {
+                SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0, flags | NoSize | NoMove | HideWindowFlag);
+                return false;
+            }
+
+            flags |= ShowWindowFlag;
         }
 
         // 两遍：小窗建在主屏上，挪到缩放不同的屏时系统可能把大小按缩放比改掉，第二遍已经在那块屏上了（没改的话第二遍什么都不做）
         for (var pass = 0; pass < 2; pass++)
         {
-            SetWindowPos(_hwnd, IntPtr.Zero, box.X, box.Y, box.Width, box.Height, NoZOrder | NoActivate | NoOwnerZOrder);
+            SetWindowPos(_hwnd, IntPtr.Zero, seen.X, seen.Y, seen.Width, seen.Height, flags);
         }
 
         var properties = new Properties
         {
             Flags = 0x1 /* 目标框 */ | 0x2 /* 源框 */ | 0x4 /* 透明度 */ | 0x8 /* 可见 */,
-            Destination = new Rect { Right = box.Width, Bottom = box.Height },
+            // 整张的框，露在小窗外面的由系统裁掉
+            Destination = new Rect { Left = box.X - seen.X, Top = box.Y - seen.Y, Right = box.Right - seen.X, Bottom = box.Bottom - seen.Y },
             Source = _crop,
             Opacity = 255,
             Visible = 1,
         };
         DwmUpdateThumbnailProperties(_thumbnail, &properties);
+        return true;
     }
 
     /// <summary>露出来，插在 after 正下面（TopMost = 最上面）。</summary>
@@ -180,6 +200,7 @@ internal sealed unsafe partial class LiveThumbnail : IDisposable
     private const uint NoZOrder = 0x0004;
     private const uint NoActivate = 0x0010;
     private const uint ShowWindowFlag = 0x0040;
+    private const uint HideWindowFlag = 0x0080;
     private const uint NoOwnerZOrder = 0x0200;
 
     [StructLayout(LayoutKind.Sequential)]

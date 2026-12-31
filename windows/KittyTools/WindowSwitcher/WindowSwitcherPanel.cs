@@ -8,9 +8,9 @@
 // - 选中的底每格自己一块，换选中时按 snap 淡入淡出，不滑动（mac 也是每格自己一块底换颜色）；按住连发、关了动画效果时当场换。
 // - 入场整扇一起淡入（mac 所有面板都只淡入）：面板连底板走 PanelStandIn.FadeIn，缩略图、角标那些小窗同一段时间里自己调透明度。悬停的三颗钮自己淡入淡出。
 // - 用户关掉（Esc、点外面）时替身淡掉（PanelStandIn）；切过去当场没。
-// - 关掉一扇、搜着少了几张：对着原来的中心缩小（settle，mac panel.move(animated:)）。每一步先挪窗口、再把盖在上面的小窗挪过去；横着的位置
-//   一直不变（内容居中，窗口两边一起收），只有竖着的跟着顶边走。
-// ponytail: 变大的（清掉搜索、换成全部窗口）当场到位：小窗不归面板裁，窗口还没长开时会伸到面板外面；要滑就给每张小窗按面板的框裁一刀。
+// - 换了一批（关掉一扇、搜索、清掉搜索、换成全部窗口）：对着原来的中心换大小（settle，mac panel.move(animated:)）。每一步先挪窗口、再把盖在上面的
+//   小窗挪过去；横着的位置一直不变（内容居中，窗口两边一起收放），只有竖着的跟着顶边走。小窗不归面板裁，还没长到它们那儿时自己裁：
+//   活缩略图只露框里的那部分，角标整个进了框才露。
 using System.Numerics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -108,7 +108,7 @@ internal sealed partial class WindowSwitcherPanel : Window
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _toolPress;
     private readonly double[] _toolScale = { 1, 1, 1 };
 
-    /// <summary>面板缩小的那根弹簧（0 是从多大来的，1 是要到多大），和那两头（像素）。</summary>
+    /// <summary>面板换大小的那根弹簧（0 是从多大来的，1 是要到多大），和那两头（像素）。</summary>
     private readonly FrameSpring _sizing;
     private SizeInt32 _sizeFrom;
     private SizeInt32 _sizeTo;
@@ -577,7 +577,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         DispatcherQueue.TryEnqueue(TakeFocus);
     }
 
-    /// <summary>面板要这么大：露着又是变小就滑过去，别的当场到位。</summary>
+    /// <summary>面板要这么大：露着就滑过去，还没露面、减弱动态效果时当场到位。</summary>
     private void Place(double widthDip, double heightDip)
     {
         _sizing.Stop();
@@ -585,7 +585,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         var width = MonitorLayout.Pixels(widthDip, _scale);
         var height = MonitorLayout.Pixels(heightDip, _scale);
         var now = AppWindow.ClientSize;
-        if (_revealed && !Motion.Reduced && width <= now.Width && height <= now.Height && (width < now.Width || height < now.Height))
+        if (_revealed && !Motion.Reduced && (width != now.Width || height != now.Height))
         {
             _sizeFrom = now;
             _sizeTo = new SizeInt32(width, height);
@@ -857,33 +857,39 @@ internal sealed partial class WindowSwitcherPanel : Window
     }
 
     /// <summary>
-    /// 把盖在上面的都摆到此刻的位置上，先后要对：缩略图、角标、悬停的钮。moving：面板正一步步缩小——角标、钮这时重画一遍跟着走
-    /// （一小块，几十微秒的事）。
+    /// 把盖在上面的都摆到此刻的位置上，先后要对：缩略图、角标、悬停的钮。moving：面板正一步步换大小，内容没变，只挪位置。
     /// </summary>
     private void Overlay(bool moving = false)
     {
         var origin = Origin();
+        // 走到头的那一步弹簧已经停了，照样按框摆一遍，把刚才还没露的露出来
+        var frame = moving || _sizing.IsRunning ? Frame() : (PixelRect?)null;
         foreach (var (id, box, _) in _pictures)
         {
             if (_thumbnails.TryGetValue(id, out var thumbnail))
             {
                 var left = origin.X + Pixel(box.X);
                 var top = origin.Y + Pixel(box.Y);
-                thumbnail.Place(new PixelRect(left, top, origin.X + Pixel(box.Right) - left, origin.Y + Pixel(box.Bottom) - top));
-                if (!moving)
+                if (thumbnail.Place(new PixelRect(left, top, origin.X + Pixel(box.Right) - left, origin.Y + Pixel(box.Bottom) - top), frame) && !moving)
                 {
                     thumbnail.Show(LiveThumbnail.TopMost);
                 }
             }
         }
 
-        ShowBadges();
         if (moving)
         {
-            PaintTools();
+            MoveBadges(origin, frame!.Value);
+            _toolLayer?.Fade(Alpha(_toolLevel), ToolsAt(origin));
         }
         else
         {
+            ShowBadges();
+            if (frame is { } now)
+            {
+                MoveBadges(origin, now);
+            }
+
             ShowTools();
         }
     }
@@ -934,6 +940,24 @@ internal sealed partial class WindowSwitcherPanel : Window
     }
 
     private static byte Alpha(double level) => (byte)Math.Round(level * byte.MaxValue);
+
+    /// <summary>角标跟着面板挪（画好的那张不动，只换位置）；还没整个进面板的框的先藏着。</summary>
+    private void MoveBadges(System.Drawing.Point origin, PixelRect frame)
+    {
+        var used = 0;
+        foreach (var (_, box, state) in _pictures)
+        {
+            if (state is null || used >= _badges.Count)
+            {
+                continue;
+            }
+
+            // 宽只算到缩略图的边：字有多宽这里不知道，伸不出那张图去
+            var (x, y) = (origin.X + Pixel(box.X + Inset), origin.Y + Pixel(box.Bottom - Inset - BadgeHeight));
+            var inside = x >= frame.X && y >= frame.Y && origin.X + Pixel(box.Right) <= frame.Right && origin.Y + Pixel(box.Bottom) <= frame.Bottom;
+            _badges[used++].Fade(inside ? Alpha(_level) : (byte)0, (x, y));
+        }
+    }
 
     private void ShowBadges()
     {
@@ -1063,6 +1087,9 @@ internal sealed partial class WindowSwitcherPanel : Window
         }
     }
 
+    private (int X, int Y) ToolsAt(System.Drawing.Point origin)
+        => (origin.X + Pixel(Canvas.GetLeft(_tools)), origin.Y + Pixel(Canvas.GetTop(_tools)));
+
     private void PaintTools()
     {
         if (_tools.Visibility != Visibility.Visible)
@@ -1074,7 +1101,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         var origin = Origin();
         _toolLayer ??= new SwitcherLayer(_handle);
         _toolLayer.Show(
-            origin.X + Pixel(Canvas.GetLeft(_tools)), origin.Y + Pixel(Canvas.GetTop(_tools)),
+            ToolsAt(origin).X, ToolsAt(origin).Y,
             (shown.Length * (ToolSide + ToolGap)) - ToolGap, ToolSide, _scale, Alpha(_toolLevel), ds =>
             {
                 for (var place = 0; place < shown.Length; place++)
@@ -1151,7 +1178,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         return button;
     }
 
-    /// <summary>内容的左上角在屏幕上哪（像素）。面板正在缩小时窗口比内容宽，内容居中。</summary>
+    /// <summary>内容的左上角在屏幕上哪（像素）。面板正在换大小时窗口比内容宽或窄，内容居中。</summary>
     private unsafe System.Drawing.Point Origin()
     {
         var origin = new System.Drawing.Point(0, 0);
@@ -1162,6 +1189,14 @@ internal sealed partial class WindowSwitcherPanel : Window
         }
 
         return origin;
+    }
+
+    /// <summary>面板此刻的框（里面那一块，像素）。</summary>
+    private unsafe PixelRect Frame()
+    {
+        var origin = new System.Drawing.Point(0, 0);
+        PInvoke.ClientToScreen((HWND)_handle, &origin);
+        return new PixelRect(origin.X, origin.Y, AppWindow.ClientSize.Width, AppWindow.ClientSize.Height);
     }
 
     private int Pixel(double dip) => (int)Math.Round(dip * _scale);

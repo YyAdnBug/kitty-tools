@@ -379,7 +379,8 @@ internal sealed partial class HomePanel : Window
     {
         if (args.WindowActivationState == WindowActivationState.Deactivated && _visible && !_hiding)
         {
-            HideSelf(restoreForeground: false, fades: true);
+            // 被框选盖住的当场收（同 OverlayWindow）
+            HideSelf(restoreForeground: false, fades: !ScreenshotSession.IsActive);
         }
     }
 
@@ -938,9 +939,9 @@ internal sealed partial class HomePanel : Window
         var appearing = highlight.Visibility != Visibility.Visible;
         highlight.Visibility = Visibility.Visible;
         Motion.SlideTo(highlight, x, y, appearing ? MotionCurve.Instant : curve);
-        if (appearing && MotionCurves.Effective(curve, Motion.Reduced) is not null)
+        if (appearing)
         {
-            Motion.FadeIn(highlight, MotionCurves.FadeInSeconds);
+            Motion.FadeUp(highlight, curve);
         }
     }
 

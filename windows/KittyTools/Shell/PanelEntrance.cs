@@ -122,8 +122,11 @@ internal sealed partial class PanelEntrance
         new HWND(WinRT.Interop.WindowNative.GetWindowHandle(_window)), after, 0, 0, 0, 0,
         SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
 
-    /// <summary>这块屏上的任务栏（主显示器一条，别的屏各一条）；没有（没开「在所有显示器上显示」、换了别的外壳）是 0。</summary>
-    private static IntPtr TaskbarAt(int x, int y)
+    /// <summary>
+    /// 这块屏上的任务栏（主显示器一条，别的屏各一条）；没有（没开「在所有显示器上显示」、换了别的外壳）是 0。有程序全屏时系统把它取消置顶、
+    /// 沉到最底下，也当没有：排到它后面的话面板会被全屏的窗口整个挡住。
+    /// </summary>
+    internal static IntPtr TaskbarAt(int x, int y)
     {
         var monitor = PInvoke.MonitorFromPoint(new System.Drawing.Point(x, y), MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
         foreach (var name in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
@@ -133,13 +136,18 @@ internal sealed partial class PanelEntrance
             {
                 if (PInvoke.MonitorFromWindow((HWND)window, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST) == monitor)
                 {
-                    return window;
+                    return IsTopmost(window) ? window : IntPtr.Zero;
                 }
             }
         }
 
         return IntPtr.Zero;
     }
+
+    internal static bool IsTopmost(IntPtr window) => (GetWindowLongPtr(window, -20 /* GWL_EXSTYLE */) & 0x8 /* WS_EX_TOPMOST */) != 0;
+
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static partial nint GetWindowLongPtr(IntPtr window, int index);
 
     [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial IntPtr FindWindowExW(IntPtr parent, IntPtr after, string? className, string? title);

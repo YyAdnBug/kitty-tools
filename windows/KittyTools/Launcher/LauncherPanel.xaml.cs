@@ -243,13 +243,16 @@ public sealed partial class LauncherPanel : UserControl
             return LauncherListLayout.PanelHeight(
                 heights, GroupCount, model.ShowsEmptyText, _palette.IsOpen ? _paletteHeight : 0,
                 PanelMetrics.StoredRows(SettingsService.Current.LauncherPanelRows) ?? LauncherListLayout.VisibleRows,
-                model.Groups.Count(group => group.Title is null)) +
+                DividerCount) +
                 (model.Error is null ? 0 : LauncherListLayout.ErrorHeight);
         }
     }
 
-    /// <summary>这次结果有标题的分组数（拖下边换算行数用；路径模式那条线只有 9 高，差这一点不算）。</summary>
+    /// <summary>这次结果有标题的分组数（拖下边换算行数用）。</summary>
     public int GroupCount => Model?.Groups.Count(group => group.Title is not null) ?? 0;
+
+    /// <summary>没有标题的分组数：只是一条 9 高的线（路径模式）。</summary>
+    public int DividerCount => Model?.Groups.Count(group => group.Title is null) ?? 0;
 
     /// <summary>
     /// 底栏露不露：空首页（第一次用、收藏和常用都没有）没有选中项可说，留着就是搜索线下面一截空白，整条收起、

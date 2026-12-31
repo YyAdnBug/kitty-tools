@@ -182,7 +182,7 @@ internal sealed partial class HomePanel
         // 「正在读取…」→ 行：第一次读到时淡入，之后每 2 秒刷新照旧瞬时（mac hasRows）。_content 里依次是页头、行、底栏
         if (first && _content.Children.Count > 1 && _content.Children[1] is FrameworkElement list)
         {
-            Motion.Appear(list);
+            Motion.FadeUp(list, MotionCurve.Settle);
         }
 
         if (resizes)
@@ -306,20 +306,20 @@ internal sealed partial class HomePanel
             _detailNotice = null;
             if (_detail is not null && _detailNoticeView is { } leaving)
             {
-                Motion.ShrinkOut(leaving, BarNotice.LeavingScale, () =>
+                BarNotice.Leave(leaving, () =>
                 {
                     if (_detail is not null)
                     {
                         Render();
                     }
-                }, spring: Motion.KeyCap);
+                }, MotionCurve.Snap);
             }
         });
         Render();
         // 底栏每次重画都是新的一块：只在刚出来的那一下淡入，每 2 秒的刷新不再淡
         if (appears && _detailNoticeView is { } view)
         {
-            Motion.Grow(view, BarNotice.LeavingScale, MotionCurve.Settle, anchorX: 0);
+            BarNotice.Arrive(view, MotionCurve.Snap);
         }
     }
 
@@ -458,7 +458,7 @@ internal sealed partial class HomePanel
         };
         if (previous is null)
         {
-            Motion.Appear(highlight);
+            Motion.FadeUp(highlight, MotionCurve.Snap);
         }
         else if (previous != selected)
         {

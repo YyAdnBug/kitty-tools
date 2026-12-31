@@ -194,7 +194,8 @@ public sealed partial class ClipboardPanel : UserControl
         Log.Info("clipboard.caches-released");
     }
 
-    public event Action? CloseRequested;
+    /// <summary>要收起面板。true = 用户关的（Esc、Ctrl+W），整扇淡掉；程序自己收的（打开、钉到屏幕、更新）当场没（mac dismiss / hide）。</summary>
+    public event Action<bool>? CloseRequested;
 
     /// <summary>打开设置、落到那一行（SettingsIndex 的 id）：齿轮 / Ctrl+, 是 GearItem，底栏「没记下来」那句的「设置…」是不记录疑似密钥那一行。</summary>
     public event Action<string>? SettingsRequested;
@@ -894,7 +895,7 @@ public sealed partial class ClipboardPanel : UserControl
     }
 
     /// <summary>「更新到 x」；这份程序原地换不了时是「到发布页下载 x」、悬停写原因（同启动器底栏 LauncherActions）。</summary>
-    private Button UpdateHint(string version)
+    private HyperlinkButton UpdateHint(string version)
     {
         var title = LauncherActions.UpdateTitle(version);
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -906,7 +907,8 @@ public sealed partial class ClipboardPanel : UserControl
             Foreground = new SolidColorBrush(Theme.AccentTextColor),
             VerticalAlignment = VerticalAlignment.Center,
         });
-        var button = new Button
+        // 鼠标移上去是手形（mac .pointerStyle(.link)），做法同 Ui/BarNotice 的「撤销」
+        var button = new HyperlinkButton
         {
             Content = content,
             Padding = new Thickness(4, 2, 4, 2),
@@ -915,10 +917,12 @@ public sealed partial class ClipboardPanel : UserControl
             VerticalAlignment = VerticalAlignment.Center,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, title);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationControlType(
+            button, Microsoft.UI.Xaml.Automation.Peers.AutomationControlType.Button);
         ToolTipService.SetToolTip(button, AutoUpdater.Obstacle ?? T("有新版本：下载并安装 {0}，装好自动重新打开", version));
         button.Click += (_, _) =>
         {
-            CloseRequested?.Invoke();
+            CloseRequested?.Invoke(false);
             LauncherActions.RunUpdate();
         };
         return button;
@@ -1885,13 +1889,13 @@ public sealed partial class ClipboardPanel : UserControl
                 }
                 else
                 {
-                    CloseRequested?.Invoke();
+                    CloseRequested?.Invoke(true);
                 }
 
                 break;
             case VirtualKey.W when control:
                 e.Handled = true;
-                CloseRequested?.Invoke();
+                CloseRequested?.Invoke(true);
                 break;
             case VirtualKey.Down:
                 e.Handled = true;
@@ -3589,7 +3593,7 @@ public sealed partial class ClipboardPanel : UserControl
     {
         if (!_pinned)
         {
-            CloseRequested?.Invoke();
+            CloseRequested?.Invoke(false);
         }
     }
 

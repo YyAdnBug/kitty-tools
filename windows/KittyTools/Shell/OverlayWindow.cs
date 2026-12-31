@@ -418,7 +418,7 @@ internal sealed unsafe class OverlayWindow : Window
     private ClipboardPanel CreateClipboardPanel()
     {
         var panel = new ClipboardPanel();
-        panel.CloseRequested += () => HideOverlay(restoreForeground: true, fades: true);
+        panel.CloseRequested += byUser => HideOverlay(restoreForeground: true, fades: byUser);
         // PLAN-v28 X9：齿轮 / Ctrl+, 落到「单击条目直接粘贴」（面板怎么用那一组的头一行），只剩片段时落到 设置 › 片段（PLAN-v29 C1）；
         // 底栏「没记下来」那句的「设置…」落到「不记录疑似密钥和银行卡号」（PLAN-v29 C3）。落到哪一行由面板给。
         panel.SettingsRequested += item =>
@@ -437,7 +437,8 @@ internal sealed unsafe class OverlayWindow : Window
         var panel = new LauncherPanel();
         // 启动器跑一条命令之前也从这里收起，那种要当场没（接着可能就是截图）：手上按着 Esc / W（Ctrl+W）的才是用户关掉
         panel.CloseRequested += () => HideOverlay(
-            restoreForeground: true, fades: PInvoke.GetKeyState(0x1B /* VK_ESCAPE */) < 0 || PInvoke.GetKeyState('W') < 0);
+            restoreForeground: true, fades: PInvoke.GetKeyState(0x1B /* VK_ESCAPE */) < 0 ||
+                                            (PInvoke.GetKeyState('W') < 0 && PInvoke.GetKeyState(0x11 /* VK_CONTROL */) < 0));
         panel.SettingsRequested += () =>
         {
             HideOverlay(restoreForeground: false);
@@ -516,7 +517,7 @@ internal sealed unsafe class OverlayWindow : Window
     {
         var (min, max) = _kind == OverlayKind.Clipboard
             ? PanelMetrics.ClipboardHeightRange()
-            : LauncherListLayout.HeightRange(_launcher?.GroupCount ?? 0);
+            : LauncherListLayout.HeightRange(_launcher?.GroupCount ?? 0, _launcher?.DividerCount ?? 0);
         return new PanelSizeLimits(PanelMetrics.MinPanelWidth, PanelMetrics.MaxPanelWidth, min, max);
     }
 
@@ -551,7 +552,7 @@ internal sealed unsafe class OverlayWindow : Window
             }
             else
             {
-                settings.LauncherPanelRows = LauncherListLayout.RowsFor(heightDip, _launcher?.GroupCount ?? 0);
+                settings.LauncherPanelRows = LauncherListLayout.RowsFor(heightDip, _launcher?.GroupCount ?? 0, _launcher?.DividerCount ?? 0);
             }
         }
 
@@ -628,7 +629,8 @@ internal sealed unsafe class OverlayWindow : Window
                     return;
                 }
 
-                HideOverlay(restoreForeground: false, fades: true);
+                // 被截图、录屏的框选盖住的当场收：冻结的画面里它还在，淡一下会看见它没了又出来
+                HideOverlay(restoreForeground: false, fades: !ScreenshotSession.IsActive);
             });
             return;
         }

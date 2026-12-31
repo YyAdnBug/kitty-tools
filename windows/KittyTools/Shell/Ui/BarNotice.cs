@@ -1,5 +1,6 @@
 // 底栏左边的就地提示（PLAN-v7 §2.2，mac BarNoticeView）：成功是绿色圆底白勾 + secondary 字；警告（没记下来的复制、只复制了第 1 条）
 // 是橙色三角 + secondary 字（PLAN-v39 / PLAN-v40 C4，mac .warning / .notice，三角是 systemOrange、字不上色）；能撤销的不带符号；「撤销」用 AccentText。
+using KittyTools.Core;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -11,11 +12,22 @@ namespace KittyTools.Ui;
 
 internal static class BarNotice
 {
+    /// <summary>换上、换下时缩到多小（mac 就地提示和左半换样子一律 .blurReplace + settle：缩一点、糊一下、淡变）。</summary>
+    private const float LeavingScale = 0.96f;
+
     /// <summary>
-    /// 换上、换下时缩到多小（mac 就地提示和左半换样子一律 .blurReplace：缩一点、糊一下、淡变）。
-    /// ponytail: 不做那一下模糊——0.2 s 里看不出来，WinUI 的模糊要另挂一层效果画刷；真要加就在这两处换掉 Grow / ShrinkOut。
+    /// 换上：从小一点长到原大，沿 curve 淡进来（面板底栏是 settle，主界面端口 / IP 那一页是 snap）。
+    /// ponytail: 没做那一下模糊：底栏背后是系统毛玻璃，盖一层背景画刷糊不到它，原来的字还会从底下透出来；要做得把提示先画成一张图再糊。
     /// </summary>
-    public const float LeavingScale = 0.96f;
+    public static void Arrive(FrameworkElement notice, MotionCurve curve = MotionCurve.Settle)
+    {
+        Motion.Grow(notice, LeavingScale, curve, anchorX: 0, fades: false);
+        Motion.FadeUp(notice, curve);
+    }
+
+    /// <summary>换下：缩一点、淡掉，走完调 done。</summary>
+    public static void Leave(FrameworkElement notice, Action done, MotionCurve curve = MotionCurve.Settle)
+        => Motion.ShrinkOut(notice, LeavingScale, done, spring: MotionCurves.Of(curve));
 
     /// <param name="actionKey">动作的键（剪贴板的「撤销」是 Ctrl+Z）：画成键帽跟在动作后面，字和动作之间单独一个「·」（mac BarNoticeView.undo）。</param>
     public static StackPanel Create(
@@ -56,9 +68,8 @@ internal static class BarNotice
                     VerticalAlignment = VerticalAlignment.Center,
                 },
             };
+            // 对勾不弹：mac 写了 .symbolEffect(.bounce, value: text)，但提示一换字就是新的一条（.id），那一下从来不出
             row.Children.Add(badge);
-            // 出来时弹一下（mac .symbolEffect(.bounce)）
-            Motion.Grow(badge, 1.2f, fades: false);
         }
 
         row.Children.Add(new TextBlock

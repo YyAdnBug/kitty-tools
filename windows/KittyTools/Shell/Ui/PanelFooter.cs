@@ -1,5 +1,5 @@
 // 面板底栏（PLAN-v7 §2.2）：高 36、顶上一条 hairline、左右 16、12 号字。
-// 左边是状态（启动器前面多一个 16 的种类色块）；有就地提示（BarNotice）时换成提示，过一会儿淡出、状态淡回来，
+// 左边是状态（启动器前面多一个 16 的种类色块）；有就地提示（BarNotice）时换成提示，过一会儿提示淡掉、状态同时淡回来，
 // 出现时发 UIA 通知让读屏软件播报。右边是「动词 + 键帽」和图标按钮：状态一变，面板 ClearActions 后整排重加。
 // 面板贴着窗口左右边，XAML 里用负的左右外边距把它撑到整宽（hairline 要通栏）。
 using KittyTools.Core;
@@ -30,7 +30,9 @@ public sealed partial class PanelFooter : Grid
     private readonly TextBlock _status;
     private readonly DispatcherQueueTimer _noticeTimer;
     private FrameworkElement? _notice;
-    private bool _noticeLeaving;
+
+    /// <summary>正在淡掉的那条提示：已经不占左半的位置，叠在换回来的状态字上面。</summary>
+    private FrameworkElement? _leaving;
 
     public PanelFooter()
     {
@@ -103,7 +105,7 @@ public sealed partial class PanelFooter : Grid
     public StackPanel Right { get; }
 
     /// <summary>有没有就地提示挂着（挂着时状态字先不显示）。</summary>
-    public bool HasNotice => _notice is not null && !_noticeLeaving;
+    public bool HasNotice => _notice is not null;
 
     /// <summary>左边的状态字；有就地提示时先记着，提示退了再露出来。空着时整个收起：不占后面那一样前面的间距（启动器没有选中项时）。</summary>
     public string Status
@@ -141,16 +143,21 @@ public sealed partial class PanelFooter : Grid
         string text, string? actionText = null, Action? action = null, bool success = true, bool warning = false,
         double? seconds = null, string? actionKey = null, string? spoken = null)
     {
+        var last = _notice;
         RemoveNotice();
+        if (last is not null)
+        {
+            Leave(last);
+        }
+
         var notice = BarNotice.Create(text, actionText, action, success, warning, actionKey);
         _notice = notice;
-        _noticeLeaving = false;
         _status.Visibility = Visibility.Collapsed;
         _leading.Visibility = Visibility.Collapsed;
         _extra.Visibility = Visibility.Collapsed;
         Left.Children.Add(notice);
         Motion.Unfade(Left);
-        Motion.Grow(notice, BarNotice.LeavingScale, MotionCurve.Settle, anchorX: 0);
+        BarNotice.Arrive(notice);
         // 提示顶掉整个左半（mac ClipBarStatus：有 toast 时只画它），左边那一组先藏着
         _leftGroup.Visibility = Visibility.Collapsed;
 
@@ -160,14 +167,15 @@ public sealed partial class PanelFooter : Grid
         Announce(spoken ?? (string.IsNullOrWhiteSpace(actionText) ? text : $"{text}，{actionText}"));
     }
 
-    /// <summary>状态字换了数字：淡进来（mac 条数的 contentTransition(.opacity)）。</summary>
-    public void FadeStatus() => Motion.FadeIn(_status, MotionCurves.FadeInSeconds);
+    /// <summary>状态字换了数字：沿 snap 淡进来（mac 条数的 contentTransition(.opacity) + snap；关了动画效果时当场换）。</summary>
+    public void FadeStatus() => Motion.FadeUp(_status, MotionCurve.Snap);
 
     /// <summary>马上收掉就地提示（撤销了、面板收起时）。</summary>
     public void HideNotice()
     {
         _noticeTimer.Stop();
         RemoveNotice();
+        DropLeaving();
     }
 
     /// <summary>
@@ -317,21 +325,42 @@ public sealed partial class PanelFooter : Grid
 
     private void OnNoticeTimer()
     {
-        if (_notice is not { } notice || _noticeLeaving)
+        if (_notice is not { } notice)
         {
             return;
         }
 
-        // 先淡出，淡完换回状态字、淡进来
-        _noticeLeaving = true;
-        Motion.ShrinkOut(notice, BarNotice.LeavingScale, () =>
+        // 一出一进是同一下（mac blurReplace + settle）
+        RemoveNotice();
+        Leave(notice);
+        Motion.FadeUp(Left, MotionCurve.Settle);
+    }
+
+    /// <summary>从左半拿下来的提示：叠在原处淡掉。</summary>
+    private void Leave(FrameworkElement notice)
+    {
+        DropLeaving();
+        _leaving = notice;
+        notice.HorizontalAlignment = HorizontalAlignment.Left;
+        notice.Margin = Left.Margin;
+        notice.IsHitTestVisible = false;
+        Children.Add(notice);
+        BarNotice.Leave(notice, () =>
         {
-            if (ReferenceEquals(_notice, notice))
+            if (ReferenceEquals(_leaving, notice))
             {
-                RemoveNotice();
-                Motion.FadeIn(Left, MotionCurves.FadeInSeconds);
+                DropLeaving();
             }
-        }, spring: Motion.KeyCap);
+        });
+    }
+
+    private void DropLeaving()
+    {
+        if (_leaving is { } leaving)
+        {
+            _leaving = null;
+            Children.Remove(leaving);
+        }
     }
 
     private void RemoveNotice()
@@ -343,7 +372,6 @@ public sealed partial class PanelFooter : Grid
         }
 
         _leftGroup.Visibility = Visibility.Visible;
-        _noticeLeaving = false;
         ShowStatus();
         _leading.Visibility = _leading.Child is null ? Visibility.Collapsed : Visibility.Visible;
         _extra.Visibility = _extra.Child is null ? Visibility.Collapsed : Visibility.Visible;

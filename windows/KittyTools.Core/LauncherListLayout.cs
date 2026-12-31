@@ -149,15 +149,17 @@ public sealed class LauncherListLayout
         return 2 * Inset + groups * GroupHeight + dividers * DividerHeight + rows;
     }
 
-    /// <summary>面板里除了行以外的高度：搜索线、底栏、列表上下内缩、分组标题（mac listChrome）。</summary>
-    public static double ListChrome(int groups) => SearchHeight + BarHeight + 2 * Inset + groups * GroupHeight;
+    /// <summary>面板里除了行以外的高度：搜索线、底栏、列表上下内缩、分组标题和没有标题的那条线（mac listChrome）。</summary>
+    public static double ListChrome(int groups, int dividers = 0)
+        => SearchHeight + BarHeight + 2 * Inset + groups * GroupHeight + dividers * DividerHeight;
 
     /// <summary>拖下边时面板能多高：列表 6.5 到 14.5 行（mac heightRange(for:)）。</summary>
-    public static (double Min, double Max) HeightRange(int groups)
-        => (ListChrome(groups) + PanelMetrics.MinRows * RowHeight, ListChrome(groups) + PanelMetrics.MaxRows * RowHeight);
+    public static (double Min, double Max) HeightRange(int groups, int dividers = 0)
+        => (ListChrome(groups, dividers) + PanelMetrics.MinRows * RowHeight, ListChrome(groups, dividers) + PanelMetrics.MaxRows * RowHeight);
 
     /// <summary>拖到这么高对应最多几行：按半行吸附，夹在 6.5–14.5 里（mac rows(forHeight:model:)）。</summary>
-    public static double RowsFor(double height, int groups) => PanelMetrics.SnapRows((height - ListChrome(groups)) / RowHeight);
+    public static double RowsFor(double height, int groups, int dividers = 0)
+        => PanelMetrics.SnapRows((height - ListChrome(groups, dividers)) / RowHeight);
 
     /// <summary>
     /// 面板高度（mac height(for:)）：showsEmpty = 有查询却没有结果（显示一行字）；menuHeight = Ctrl+K 菜单的高（没开是 0），
