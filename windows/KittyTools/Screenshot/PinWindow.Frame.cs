@@ -8,7 +8,7 @@
 // - 拖边、拖角改大小（边上角上换光标）、方向键微调、A 接着标注。
 // 窗口没有系统边框（和晾衣绳的卡片 ClotheslineCard 同一招：NoteDeckTiny 去掉非客户区、放开最小宽，DWM 照画圆角、细边、阴影），图正好贴着
 // 窗口，逐帧改大小就是逐帧摆窗口。
-// 和 mac 不一样的：圆角是 DWM 给的 8（mac 10，或者截图圆角 × 放大倍数）；关掉时圆钮不跟着整张缩（mac 缩的是整层）。
+// 和 mac 不一样的：圆角是 DWM 给的 8（mac 10，或者截图圆角 × 放大倍数）。
 using System.Diagnostics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -314,7 +314,13 @@ internal sealed partial class PinWindow
 
         FadeTo(
             0, CloseSeconds, EaseIn,
-            Motion.Reduced ? null : progress => Land(PinFrame.Scaled(whole, 1 + (CloseScale - 1) * progress)), Done);
+            Motion.Reduced ? null : progress =>
+            {
+                var scale = 1 + (CloseScale - 1) * progress;
+                Land(PinFrame.Scaled(whole, scale));
+                // 图跟着窗口缩，圆钮是定死的 22：一起缩（mac 缩的是整层）
+                _hover.RenderTransform = new ScaleTransform { ScaleX = scale, ScaleY = scale, CenterX = _hover.ActualWidth };
+            }, Done);
     }
 
     /// <summary>关掉以后又放回来（mac reappear）：还是这一扇，位置、大小、透明度照旧，圆钮收着，淡入。</summary>
@@ -333,6 +339,7 @@ internal sealed partial class PinWindow
         }
 
         _root.IsHitTestVisible = true;
+        _hover.RenderTransform = null;
         Left();
         HidesFrame = SettingsService.Current.PinHidesFrame;
         ShowAgain(fades: true);

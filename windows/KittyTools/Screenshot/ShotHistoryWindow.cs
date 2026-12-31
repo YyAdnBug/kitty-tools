@@ -836,9 +836,12 @@ internal sealed partial class ShotHistoryWindow : Window
         {
             empty = EmptyState.Create(Glyphs.History, T("截图历史已关闭"),
                 T("在 设置 › 截图 › 截图历史 里打开「保留截图历史」，截图、长截图和录屏录音就会留在这里"));
-            var open = new HyperlinkButton { Content = T("打开设置"), HorizontalAlignment = HorizontalAlignment.Center };
+            var open = new HyperlinkButton { Content = T("打开设置") };
             open.Click += (_, _) => ShellRuntime.Instance?.ShowSettingsItem("screenshot.history");
-            empty.Children.Add(open);
+            // 手型光标（mac pointerStyle(.link)）
+            var hand = new CursorHost { HorizontalAlignment = HorizontalAlignment.Center, Children = { open } };
+            hand.SetCursor(Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.Hand));
+            empty.Children.Add(hand);
             // 说明那句最宽 360（mac frame(maxWidth: 360)），加上 EmptyState 自己左右各 24
             empty.MaxWidth = 408;
         }
