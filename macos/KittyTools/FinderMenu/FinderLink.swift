@@ -335,6 +335,63 @@ nonisolated struct FinderLink: Equatable {
       : String(localized: "\(files.count) 个路径")
   }
 
+  /// 「拷贝路径」给的是哪几条（originals）
+  struct Originals: Equatable {
+    /// 和选中的一一对应：替身换成了原身，找不到原身的还是替身自己
+    var files: [URL]
+    /// 换成了原身的有几个
+    var found = 0
+    /// 没换成的有几个
+    var lost = 0
+    /// 没换成是因为没有读替身的授权
+    var denied = false
+  }
+
+  /// 替身换成它的原身（issue #129：替身文件自己的路径在终端、编辑器里用不了）；符号链接照原样，它自己的路径哪儿都能用。
+  /// 在主线程外：替身在桌面上时第一次要等用户点系统的授权框，在网络盘上可能读很久
+  @concurrent static func originals(_ files: [URL]) async -> Originals {
+    var result = Originals(files: files)
+    for (index, file) in files.enumerated() {
+      do {
+        guard let target = try AppCatalog.aliasTarget(file.path(percentEncoded: false)) else {
+          continue
+        }
+        result.files[index] = URL(filePath: target)
+        result.found += 1
+      } catch {
+        result.lost += 1
+        // 读不了时系统报的是「不能写」那个码（27.3 实测），两个都认
+        let code = (error as? CocoaError)?.code
+        if code == .fileReadNoPermission || code == .fileWriteNoPermission { result.denied = true }
+      }
+    }
+    return result
+  }
+
+  /// 拷完刘海岛上那一句：换成了原身、还是只有替身自己的，要看得出来
+  static func copiedTitle(_ result: Originals, shell: Bool) -> LocalizedStringResource {
+    if result.lost == result.files.count { return "已拷贝替身自己的路径" }
+    if result.lost > 0 { return "已拷贝路径，有的是替身自己的" }
+    if result.found == result.files.count { return "已拷贝原身的路径" }
+    if result.found > 0 { return "已拷贝路径，替身换成了原身的" }
+    return shell ? "已拷贝终端写法的路径" : "已拷贝路径"
+  }
+
+  @MainActor static func copyPaths(_ files: [URL], shell: Bool, island: Island?) async {
+    let result = await originals(files)
+    Paster.write(string: shell ? shellText(result.files) : pathText(result.files), record: true)
+    // 拷贝是转一手交给本 App 做的，访达那边看不出成没成：说一声（同几家成熟产品拷完的提示）
+    let title = copiedTitle(result, shell: shell)
+    guard result.lost > 0 else {
+      island?.show(title, detail: "\(copiedDetail(result.files))")
+      return
+    }
+    let reason: LocalizedStringResource = result.denied ? "没有读这个文件夹的授权" : "找不到原身"
+    island?.show(
+      title, detail: reason, tone: .warning,
+      actions: result.denied ? [.settings(for: .filesAndFolders)] : [])
+  }
+
   // MARK: 发送方
 
   /// 发这个网址的是不是自家的访达扩展：苹果事件里带着发送方的审计令牌，按它找到那个进程、核对签名
@@ -540,9 +597,7 @@ nonisolated struct FinderLink: Equatable {
     Log.finderMenu.info("右键：\(Log.caseName(link.action)) · \(link.files.count) 个")
     switch link.action {
     case .copyPaths(let shell):
-      Paster.write(string: shell ? shellText(link.files) : pathText(link.files), record: true)
-      // 拷贝是转一手交给本 App 做的，访达那边看不出成没成：说一声（同几家成熟产品拷完的提示）
-      island?.show(shell ? "已拷贝终端写法的路径" : "已拷贝路径", detail: "\(copiedDetail(link.files))")
+      Task { await copyPaths(link.files, shell: shell, island: island) }
     case .copyNames(let stem):
       let text = nameText(link.files, stem: stem) {
         let values = try? $0.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])

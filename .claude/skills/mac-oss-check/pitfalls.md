@@ -674,6 +674,8 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - #124 发布包里扩展没带沙盒：`build-dmg.sh` 自检
 - #179 两份同时跑：`AppDelegate+Startup.swift`
 - 撞名覆盖：`FileMoves.swift` 不覆盖地改名；跨盘拷完数一遍再删
+- OpenInTerminal #156 碰到访达替身时用的是替身自己、不是原身：「拷贝路径」已换成原身（`FinderLink.originals`，issue #129）；
+  「在“X”中打开」「拷贝哈希」还没换（PLAN §10「访达右键」末尾）
 
 **Keka**
 

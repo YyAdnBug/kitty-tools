@@ -29551,12 +29551,12 @@
         }
       }
     },
-    "完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径；按住 ⌥ 右键是终端里能直接用的写法。拷好后刘海岛说一声，剪贴板历史里也有。" : {
+    "完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径，替身是原身的路径；按住 ⌥ 右键是终端里能直接用的写法。拷好后刘海岛说一声，剪贴板历史里也有。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The full path without quotes, one per line for several items; on empty space it’s the folder’s path. Hold ⌥ while right-clicking for a Terminal-ready path. The Notch confirms the copy, and it’s also in Clipboard History."
+            "value" : "The full path without quotes, one per line for several items; on empty space it’s the folder’s path, and for an alias it’s the original’s path. Hold ⌥ while right-clicking for a Terminal-ready path. The Notch confirms the copy, and it’s also in Clipboard History."
           }
         }
       }
@@ -32735,6 +32735,16 @@
         }
       }
     },
+    "已拷贝原身的路径" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied the original’s path"
+          }
+        }
+      }
+    },
     "已拷贝名称" : {
       "localizations" : {
         "en" : {
@@ -32785,6 +32795,16 @@
         }
       }
     },
+    "已拷贝替身自己的路径" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied the alias’s own path"
+          }
+        }
+      }
+    },
     "已拷贝环境信息" : {
       "localizations" : {
         "en" : {
@@ -32821,6 +32841,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copied path"
+          }
+        }
+      }
+    },
+    "已拷贝路径，替身换成了原身的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied paths, with originals for aliases"
+          }
+        }
+      }
+    },
+    "已拷贝路径，有的是替身自己的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied paths, some for the aliases themselves"
           }
         }
       }
@@ -38192,6 +38232,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Can’t find “%@”"
+          }
+        }
+      }
+    },
+    "找不到原身" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The original can’t be found"
           }
         }
       }
@@ -51085,6 +51135,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No text recognized"
+          }
+        }
+      }
+    },
+    "没有读这个文件夹的授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No permission to read this folder"
           }
         }
       }
