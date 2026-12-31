@@ -474,9 +474,9 @@ internal static partial class Motion
 
     /// <summary>
     /// 已经摆到新位置的元素从旧位置滑过来（截图样式托盘换工具，PLAN-v11 C4）：Translation 先设成旧位置减新位置、再沿曲线回到 0。
-    /// Instant 或减弱动画时直接停在新位置。
+    /// Instant 或减弱动画时直接停在新位置。speed 是一开始带着的速度（每秒）：上一段没滑完接着走时给。
     /// </summary>
-    public static void SlideFrom(FrameworkElement element, double dx, double dy, MotionCurve curve)
+    public static void SlideFrom(FrameworkElement element, double dx, double dy, MotionCurve curve, Vector3 speed = default)
         => WhenReady(element, visual =>
         {
             EnableTranslation(element);
@@ -489,7 +489,7 @@ internal static partial class Motion
             }
 
             visual.Properties.InsertVector3("Translation", new Vector3((float)dx, (float)dy, 0));
-            visual.StartAnimation("Translation", CurveTo(visual.Compositor, Vector3.Zero, spring.Value));
+            visual.StartAnimation("Translation", CurveTo(visual.Compositor, Vector3.Zero, spring.Value, speed));
         });
 
     /// <summary>
@@ -846,7 +846,9 @@ internal static partial class Motion
     /// 复制即译胶囊、「翻译 ↩」、空状态的主按钮；截图栏上的钮缩到 0.90、0.12 秒（mac BarButton）。绕元素中心、合成器上动；系统关了
     /// 动画效果时不缩（Whisker §7：减弱时不位移不缩放）。按钮自己把按下标成已处理，所以用 handledEventsToo 挂。
     /// </summary>
-    public static void PressScale(FrameworkElement element, float pressed = 0.97f, double seconds = MotionCurves.FadeOutSeconds)
+    /// <param name="whole">按的是一颗钮的一半（截图栏上拼着 ▾ 的）：缩哪一整颗，按下那一刻现问。</param>
+    public static void PressScale(
+        FrameworkElement element, float pressed = 0.97f, double seconds = MotionCurves.FadeOutSeconds, Func<FrameworkElement>? whole = null)
     {
         void To(float scale)
         {
@@ -858,9 +860,10 @@ internal static partial class Motion
 
             try
             {
-                var visual = ElementCompositionPreview.GetElementVisual(element);
+                var target = whole?.Invoke() ?? element;
+                var visual = ElementCompositionPreview.GetElementVisual(target);
                 var compositor = visual.Compositor;
-                visual.CenterPoint = new Vector3((float)(element.ActualWidth / 2), (float)(element.ActualHeight / 2), 0);
+                visual.CenterPoint = new Vector3((float)(target.ActualWidth / 2), (float)(target.ActualHeight / 2), 0);
                 var animation = compositor.CreateVector3KeyFrameAnimation();
                 animation.InsertKeyFrame(
                     1f, new Vector3(scale, scale, 1), compositor.CreateCubicBezierEasingFunction(new Vector2(0f, 0f), new Vector2(0.58f, 1f)));

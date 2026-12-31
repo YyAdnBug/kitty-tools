@@ -5,6 +5,7 @@
 // - 读屏播报（U10）、切到录屏（S5）。
 // - 工具栏拖开（最左头一个把手；录制条、译文卡片、尺寸胶囊也能拖，见 Drag.cs）、按 H 藏起（PLAN-v29 S2，mac c507bb96 issue #65）：H 藏起
 //   工具栏、样式托盘和调整阶段的尺寸胶囊（框选、悬停时照常），快捷键照常，再按一次从选区那条边长回来。录屏的录制条 H 不管。
+using System.Numerics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI;
@@ -641,7 +642,7 @@ internal sealed partial class SelectionOverlayWindow
         _chipTool = _tool;
         if (_tool is not { } tool)
         {
-            Motion.ShrinkOut(_toolChip, 0.6f, () => { }, 0.5, Motion.KeyCap);
+            ShrinkChip(_toolChip);
             return;
         }
 
@@ -656,6 +657,31 @@ internal sealed partial class SelectionOverlayWindow
         {
             Motion.SlideTo(_toolChip, x, 0);
         }
+    }
+
+    /// <summary>底块收起：0.12 秒缓入，从眼下的样子缩到 0.6 倍、淡掉；系统关了动画效果时同样 0.12 秒、只淡（mac moveHighlight）。</summary>
+    internal static void ShrinkChip(FrameworkElement chip)
+    {
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(chip);
+        var compositor = visual.Compositor;
+        var ease = compositor.CreateCubicBezierEasingFunction(new Vector2(0.42f, 0), Vector2.One);
+        var small = new Vector3(0.6f, 0.6f, 1);
+        visual.CenterPoint = new Vector3((float)chip.ActualWidth / 2, (float)chip.ActualHeight / 2, 0);
+        var fade = compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(1, 0, ease);
+        fade.Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds);
+        visual.StartAnimation("Opacity", fade);
+        if (Motion.Reduced)
+        {
+            visual.StopAnimation("Scale");
+            visual.Scale = small;
+            return;
+        }
+
+        var shrink = compositor.CreateVector3KeyFrameAnimation();
+        shrink.InsertKeyFrame(1, small, ease);
+        shrink.Duration = fade.Duration;
+        visual.StartAnimation("Scale", shrink);
     }
 
     /// <summary>
@@ -763,8 +789,6 @@ internal sealed partial class SelectionOverlayWindow
                 RefuseWipe(T("有标注时不跳到别的屏"));
                 break;
             default:
-                // 选上次区域：拖开的工具栏、尺寸胶囊回到贴着选区（PLAN-v29 S2）
-                ForgetDragged();
                 Invalidate();
                 Announce(T("已选中上次的区域"));
                 break;

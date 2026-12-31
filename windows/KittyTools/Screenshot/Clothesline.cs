@@ -217,7 +217,8 @@ internal static partial class Clothesline
     /// 截完的图（ShotFeedback.Delivered）：等它记进截图历史再挂（记历史不挡出图，ShotHistory.IdFor 在记好之后才认得这份 PNG）。
     /// 挂不上（历史关着、截图关着、挂满了固定的）返回 false，调用方当「都不要」（同 mac shotLanding）。
     /// </summary>
-    public static bool Peg(byte[] png, PixelBounds origin, string? savedPath = null)
+    /// <param name="storing">边飞边做的拷贝 / 存储（ShotFeedback）：成了是 ""（拷贝）或存到的路径，没成是 null、那张不留；没给就是拷好了。</param>
+    public static bool Peg(byte[] png, PixelBounds origin, Task<string?>? storing = null)
     {
         var display = Displays.AtPoint((origin.Left + origin.Right) / 2, (origin.Top + origin.Bottom) / 2);
         if (!CanHang || !HasRoom(display))
@@ -225,12 +226,22 @@ internal static partial class Clothesline
             return false;
         }
 
-        if (!Fly(ShotHistory.ReservedIdFor(png), png, origin, display, savedPath ?? string.Empty))
+        storing ??= Task.FromResult<string?>(string.Empty);
+        if (!Fly(ShotHistory.ReservedIdFor(png), png, WindowShadowShot.Framed(png, origin, display.Scale), display, storing))
         {
-            WhenRecorded(() => ShotHistory.IdFor(png), display, savedPath ?? string.Empty);
+            _ = PegStoredAsync(png, display, storing);
         }
 
         return true;
+    }
+
+    /// <summary>不飞的：拷好、存好了再等它记进历史、挂上；没成的不挂。</summary>
+    private static async Task PegStoredAsync(byte[] png, Displays.Display display, Task<string?> storing)
+    {
+        if (await storing is { } result)
+        {
+            WhenRecorded(() => ShotHistory.IdFor(png), display, result);
+        }
     }
 
     /// <summary>截图所在那块屏上绳子这会儿露不出来（别的程序全屏占着）：挂上了也看不见，结果要另外说一声。</summary>
@@ -243,7 +254,7 @@ internal static partial class Clothesline
     /// 长截图飞开头那一屏，刚录完的飞最后一帧 / 波形图（mac 同，PLAN-v50）。
     /// 不飞、照原来那样记好了再挂：关了动画效果、录屏开着（飞行窗口会进录屏）、历史没给这份图定编号、这块屏被挡着。
     /// </summary>
-    private static bool Fly(string? reserved, byte[] png, PixelBounds origin, Displays.Display display, string? result)
+    private static bool Fly(string? reserved, byte[] png, PixelBounds origin, Displays.Display display, Task<string?> storing)
     {
         if (Motion.Reduced || _layerOff || reserved is not { } id || origin.Width <= 0 || origin.Height <= 0 ||
             ShotHistory.Instance is not { } history)
@@ -275,9 +286,10 @@ internal static partial class Clothesline
         }
 
         Log.Info($"clothesline.toss count={Pegged.Count}");
-        var toss = new Toss(display, result);
+        var toss = new Toss(display, storing);
         Tossing[id] = toss;
         _ = LaunchAsync(id, png, origin, toss);
+        _ = StoredAsync(id, toss);
         // 历史记好了：卡片窗口先建好、藏着、拍好快照，落到了就交接；15 秒还记不上就取下（mac placeholderLimit）
         WhenRecorded(() => history.Find(id) is not null ? id : null, display, then: Recorded, gaveUp: () =>
         {
@@ -287,6 +299,19 @@ internal static partial class Clothesline
             }
         });
         return true;
+    }
+
+    /// <summary>边飞边拷 / 存的有结果了：没成的取下来（mac abandon）；成了、已经交给绳子的这时补角标，还在路上的等交接（TryHandOff）。</summary>
+    private static async Task StoredAsync(string id, Toss toss)
+    {
+        if (await toss.Storing is null)
+        {
+            Unpeg(id);
+        }
+        else if (!Tossing.ContainsKey(id) && Cards.TryGetValue(id, out var card) && ShowResult(toss, card, hold: Faces.ContainsKey(card)))
+        {
+            Tray.Pop();
+        }
     }
 
     private static async Task LaunchAsync(string id, byte[] png, PixelBounds origin, Toss toss)
@@ -345,7 +370,7 @@ internal static partial class Clothesline
 
         if (Cards.TryGetValue(id, out var card))
         {
-            ShowResult(toss, card);
+            ShowResult(toss, card, hold: !_layerOff && !Motion.Reduced);
         }
 
         TryHandOff(id);
@@ -393,7 +418,7 @@ internal static partial class Clothesline
             return;
         }
 
-        ShowResult(toss, card);
+        ShowResult(toss, card, hold: !_layerOff && !Motion.Reduced);
 
         // 要摆就先等快照（拍好以后 Capture 再叫一次这里）；拍不成的这次不转
         if (!_layerOff && !Motion.Reduced && !Faces.ContainsKey(card) && !FaceFailed.Contains(card))
@@ -414,16 +439,24 @@ internal static partial class Clothesline
         ClotheslineLayer.Raise();
         toss.Flight?.Release();
         StartTicking();
+        // 角标跟着这一下弹出来：托盘图标也弹一下（mac badgeShown 的 onShow）；还没拷好的等 StoredAsync
+        if (toss.Badged)
+        {
+            Tray.Pop();
+        }
     }
 
-    /// <summary>飞上来的那张的结果角标：只挂一次；录制的没有（mac 录制的飞上绳子不带角标）。</summary>
-    private static void ShowResult(Toss toss, ClotheslineCard card)
+    /// <summary>飞上来的那张的结果角标：拷好、存好了才有，只挂一次。交回这一次挂没挂。</summary>
+    private static bool ShowResult(Toss toss, ClotheslineCard card, bool hold)
     {
-        if (toss.Result is { } result && !toss.Badged)
+        if (toss.Result is not { } result || toss.Badged)
         {
-            toss.Badged = true;
-            card.ShowResult(result.Length > 0 ? result : null, hold: !_layerOff && !Motion.Reduced);
+            return false;
         }
+
+        toss.Badged = true;
+        card.ShowResult(result.Length > 0 ? result : null, hold);
+        return true;
     }
 
     /// <summary>PNG 头里的宽高（IHDR 紧跟在 8 字节签名后面）。</summary>
@@ -440,12 +473,15 @@ internal static partial class Clothesline
     }
 
     /// <summary>飞着的一张（mac FlyCard.Catch 那一份）。</summary>
-    private sealed class Toss(Displays.Display display, string? result)
+    private sealed class Toss(Displays.Display display, Task<string?> storing)
     {
         public Displays.Display Display { get; } = display;
 
-        /// <summary>结果角标：截图拷贝的是 ""（✓），存过的是存到的路径；录制的是 null（不挂）。</summary>
-        public string? Result { get; } = result;
+        /// <summary>边飞边做的拷贝 / 存储（录制的早存好了，一开始就是完成的）。</summary>
+        public Task<string?> Storing { get; } = storing;
+
+        /// <summary>结果角标：拷好的是 ""（✓），存好的、录制的是存到的路径；还没好、没成是 null（不挂）。</summary>
+        public string? Result => Storing.IsCompletedSuccessfully ? Storing.Result : null;
 
         public ShotToss? Flight { get; set; }
 
@@ -466,13 +502,14 @@ internal static partial class Clothesline
             : Displays.AtCursor();
 
     /// <summary>
-    /// 录完 / 转完的文件（ScreenshotCard.PlaceFileAsync）：刚录完的从录的那一块飞上来（同截图），别的等它进了历史再挂。
+    /// 录完 / 转完的文件（ScreenshotCard.PlaceFileAsync）：刚录完的从录的那一块飞上来、带着「存到哪」的角标（mac land(.saved)），
+    /// 别的等它进了历史再挂。
     /// 交回飞没飞（飞上来的、正常录完的不用再出提示）。
     /// </summary>
     public static bool PegFile(string path, PixelBounds? from, byte[]? poster, string? id)
     {
         var display = DisplayOf(from);
-        if (from is { } region && poster is not null && Fly(id, poster, region, display, result: null))
+        if (from is { } region && poster is not null && Fly(id, poster, region, display, Task.FromResult<string?>(path)))
         {
             return true;
         }
@@ -501,7 +538,7 @@ internal static partial class Clothesline
 
     /// <summary>
     /// 找得到就挂；找不到就跟着历史的每次变化再找一次，15 秒还没有就算了（记历史失败）。result：挂上后右上角那枚角标——
-    /// 截图是 ""（拷贝的 ✓）或存到的路径（文件夹 + 文件夹名），录制的是 null（不出角标，mac 录制的落地没有角标）。
+    /// 截图是 ""（拷贝的 ✓）或存到的路径（文件夹 + 文件夹名），没飞上来的录制是 null（不出角标，mac 同）。
     /// then：找到了做的事（默认 Hang；飞过来的那张换成 Recorded）；gaveUp：15 秒还没有时做的事（飞过来的那张取下）。
     /// </summary>
     private static void WhenRecorded(

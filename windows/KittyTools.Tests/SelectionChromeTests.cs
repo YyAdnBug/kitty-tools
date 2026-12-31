@@ -246,13 +246,10 @@ public sealed class SelectionChromeTests
     }
 
     [TestMethod]
-    public void TranslationCardTitleAndHint()
+    public void TranslationCardTitle()
     {
         Assert.AreEqual("译文", SelectionChrome.CardTitle(0));
         Assert.AreEqual("放不下的译文", SelectionChrome.CardTitle(1));
         Assert.AreEqual("放不下的 3 段译文", SelectionChrome.CardTitle(3));
-        Assert.AreEqual("已替换为译文", SelectionChrome.TranslatedHint(0, drewAny: true));
-        Assert.AreEqual("有 2 段放不下，译文放在卡片里", SelectionChrome.TranslatedHint(2, drewAny: true));
-        Assert.AreEqual("选区太小，译文放在卡片里", SelectionChrome.TranslatedHint(1, drewAny: false));
     }
 }

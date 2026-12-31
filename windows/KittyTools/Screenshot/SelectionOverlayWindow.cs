@@ -417,28 +417,23 @@ internal sealed partial class SelectionOverlayWindow : Window
         // 打着字就点了拷贝 / 保存 / 钉图：先把字收下（mac output 先 endEditing）
         CommitText();
         Dressed = null;
-        // 跨屏的选区（PLAN-v30 §4）：各块屏的冻结帧拼起来（跨屏时没有标注）
-        if (_session.Spans)
-        {
-            return await _session.SpanningPngAsync();
-        }
-
-        // 单击的整扇窗口（开着「窗口截图带阴影」）、按住 Ctrl 一起截的几扇：按窗口的形状出图；不成照旧裁
-        if (DressedWindows() is { } windows && await ExportWindowsAsync(windows) is { } dressed)
-        {
-            return dressed;
-        }
-
-        // 照旧裁的那条路也按框的形状裁（框是窗口的圆角就裁窗口的，块 4 复查 A9）
-        using var target = RenderSelection(_session.Selection, SelectionRadius * (float)_scale);
-        if (target is null)
-        {
-            return null;
-        }
-
         try
         {
-            return await WindowShadowShot.PngAsync(target);
+            // 跨屏的选区（PLAN-v30 §4）：各块屏的冻结帧拼起来（跨屏时没有标注）
+            if (_session.Spans)
+            {
+                return await _session.SpanningPngAsync();
+            }
+
+            // 单击的整扇窗口（开着「窗口截图带阴影」）、按住 Ctrl 一起截的几扇：按窗口的形状出图；不成照旧裁
+            if (DressedWindows() is { } windows && await ExportWindowsAsync(windows) is { } dressed)
+            {
+                return dressed;
+            }
+
+            // 照旧裁的那条路也按框的形状裁（框是窗口的圆角就裁窗口的，块 4 复查 A9）
+            using var target = RenderSelection(_session.Selection, SelectionRadius * (float)_scale);
+            return target is null ? null : await WindowShadowShot.PngAsync(target);
         }
         catch (Exception ex)
         {
@@ -1062,7 +1057,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         {
             CornerRadius = new CornerRadius(15.5),
             Padding = new Thickness(3.5, 0, right, 0),
-            Background = HudMaterial(),
+            Background = HudMaterial(bar: true),
             BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
             BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
             Child = child,
@@ -1074,13 +1069,21 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// 同一棵 XAML 树里，用窗口内的 AcrylicBrush 模糊下面的 Win2D 画布；系统「透明效果」关着、省电时它自己退成 FallbackColor
     /// （= HudFill，降低透明度时 0.97 不透明）。ponytail: 着色 / 亮度两档是照着 mac 深色 HUD 估的，没并排比过，真机看了再调。
     /// </summary>
-    internal static Brush HudMaterial() => new AcrylicBrush
+    /// <param name="bar">
+    /// 工具栏、录制条、样式托盘这几条窄栏浅一档（mac HUD.barFill：0.82 → 0.70，两档照这个比例减）：上面几乎都是主文字色的图标，压得住；
+    /// 菜单、译文卡片字多，照旧。增强对比度时不调浅（降低透明度时材质自己就退成平的了）。
+    /// </param>
+    internal static Brush HudMaterial(bool bar = false)
     {
-        TintColor = Color.FromArgb(255, 28, 28, 28),
-        TintOpacity = 0.72,
-        TintLuminosityOpacity = 0.86,
-        FallbackColor = Theme.Shot.HudFill,
-    };
+        var share = bar && !Theme.IncreaseContrast ? 0.70 / 0.82 : 1;
+        return new AcrylicBrush
+        {
+            TintColor = Color.FromArgb(255, 28, 28, 28),
+            TintOpacity = 0.72 * share,
+            TintLuminosityOpacity = 0.86 * share,
+            FallbackColor = Theme.Shot.HudFill,
+        };
+    }
 
     /// <summary>分隔线（mac 1 × 18、white 0.14、两边各 4）。</summary>
     internal static Border Separator() => new()
@@ -1160,8 +1163,10 @@ internal sealed partial class SelectionOverlayWindow : Window
         UpdateSizeCapsule();
         if (rebuilt && wasShown && !double.IsNaN(oldLeft) && !double.IsNaN(oldTop))
         {
-            Motion.SlideFrom(_styleTray, oldLeft - x, oldTop - trayTop, MotionCurve.Settle);
+            var (dx, dy, speed) = _trayShade.Slide(new RectD(oldLeft, oldTop, oldWidth, size.Height), _trayFrame);
+            Motion.SlideFrom(_styleTray, dx, dy, MotionCurve.Settle, speed);
             Motion.WidthFrom(_styleTray, oldWidth, size.Width, MotionCurve.Settle);
+            _canvas.Invalidate();
         }
 
         _trayRoot = (Math.Clamp((center - x) / size.Width, 0, 1), trayTop > toolbarTop);
@@ -1261,7 +1266,9 @@ internal sealed partial class SelectionOverlayWindow : Window
         // 还没进窗口就禁用的（刚建好的撤销、GIF 开着时的声音）不一定有上面那个事件
         button.Loaded += (_, _) => Dim();
         HoverFade(button, MotionCurves.FadeOutSeconds);
-        Motion.PressScale(button, 0.90f, MotionCurves.FadeInSeconds);
+        // 和 ▾ 拼成一颗的（CaretPair）缩整颗
+        Motion.PressScale(
+            button, 0.90f, MotionCurves.FadeInSeconds, () => button.Parent is StackPanel { Tag: PairTag } pair ? pair : button);
     }
 
     /// <summary>悬停底换过去用多久（mac Beat.hover 0.10；菜单里的行当场换 = 0）：系统的钮自带 0.083 秒的，模板套上以后改掉。</summary>
@@ -2111,14 +2118,14 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
-        AbandonTranslation();
-
         if (HasAnnotations || _session.HasAnnotations(besides: this))
         {
             RefuseWipe(T("有标注时右键不清空"));
             return;
         }
 
+        // 不清的时候正在翻的接着翻（mac 先看标注、再 reset）
+        AbandonTranslation();
         ResetAnnotations();
         _session.ClearSelection();
     }
@@ -2476,7 +2483,6 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
-        _releasedAt = Environment.TickCount64;
         if (_drag == DragKind.None)
         {
             return;
@@ -2850,8 +2856,11 @@ internal sealed partial class SelectionOverlayWindow : Window
         },
     };
 
-    /// <summary>上一次在遮罩上松开鼠标（TickCount64；很久以前 = 还没有）。</summary>
-    private long _releasedAt = long.MinValue / 2;
+    /// <summary>
+    /// 上一次在遮罩上松开左键（TickCount64；很久以前 = 还没有；.Menu.cs 的 WatchMenu 记，按钮上松的也算）。几块屏的遮罩共用一份：
+    /// 从一块屏拖到另一块屏松手，键盘跟着选区换了遮罩，Ctrl+C 落在没收到松手的那扇上（mac 问的是整个系统上一次松左键）。
+    /// </summary>
+    private static long _releasedAt = long.MinValue / 2;
 
     /// <summary>
     /// 松开鼠标就来的 Ctrl+C（PLAN-v63，mac isStrayCopy；多久算、为什么在 Core ShotKeys.IsStrayCopy）。是不是别的程序发的问系统，
@@ -3069,14 +3078,12 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     private async Task PinSelectionAsync()
     {
-        if (!_session.HasSelection || _session.SelectionScreen is not { } screen || !_session.TryBeginOutput())
+        if (!_session.HasSelection || _session.SelectionScreen is not { } screen || RefusedByRedaction() || !_session.TryBeginOutput())
         {
             return;
         }
 
         var selection = _session.Selection;
-        // 一键打码还在识字：等它盖完再出图（同 SelectionPngAsync；原来钉图不等，号码跟着钉出去）
-        await RedactionDone;
         var png = await ExportPngAsync();
         if (_session.IsFinished)
         {
@@ -3085,7 +3092,9 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         if (png is null)
         {
+            // 遮罩留着，能再点一次
             _session.EndOutput();
+            ScreenshotSession.SayNotEncoded();
             return;
         }
 

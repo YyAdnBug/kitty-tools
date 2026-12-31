@@ -69,7 +69,7 @@ internal sealed partial class StyleTray : Grid
         Children.Add(new Border
         {
             CornerRadius = new CornerRadius(9.5),
-            Background = SelectionOverlayWindow.HudMaterial(),
+            Background = SelectionOverlayWindow.HudMaterial(bar: true),
             BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
             BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
             Padding = new Thickness(6 - Theme.Shot.HudStrokeWidth, 0, 6 - Theme.Shot.HudStrokeWidth, 0),
@@ -156,7 +156,8 @@ internal sealed partial class StyleTray : Grid
     private static void Mark(Button button, Border fill, TextBlock title, bool on)
     {
         fill.Background = new SolidColorBrush(on ? Theme.Shot.HudSelectedFill : Colors.Transparent);
-        title.Foreground = new SolidColorBrush(on ? Theme.Shot.HudLabel : Theme.Shot.HudSecondaryLabel);
+        // 没选中的 0.80：底浅了一档（HudMaterial 的 bar），字跟着提（mac HUD.barSecondaryText）
+        title.Foreground = new SolidColorBrush(on ? Theme.Shot.HudLabel : SelectionOverlayWindow.Faded(Theme.Shot.HudLabel, 0.80 / 0.95));
         MarkChosen(button, on);
     }
 

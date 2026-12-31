@@ -63,6 +63,9 @@ internal sealed partial class ScreenshotCard : Window
     private readonly string? _file;
     private readonly ShotKind _kind;
     private readonly PixelBounds _origin;
+
+    /// <summary>边飞边做的拷贝 / 存储（ShotFeedback）：成了是 ""（拷贝）或存到的路径，没成是 null；早做完的、录制的没有。</summary>
+    private readonly Task<string?>? _storing;
     private readonly int? _seconds;
     private readonly Displays.Display _display;
     private readonly Image _image;
@@ -117,7 +120,7 @@ internal sealed partial class ScreenshotCard : Window
     /// <param name="seconds">录屏 / 录音的时长（读屏念「录屏，1 分 5 秒」；取不到是 null）。</param>
     private ScreenshotCard(
         byte[]? png, string? file, ShotKind kind, PixelBounds origin, Displays.Display display, string? savedPath,
-        int? seconds = null, bool flying = false, bool brief = false)
+        int? seconds = null, bool flying = false, bool brief = false, Task<string?>? storing = null)
     {
         MemoryProbe.Watch(this);
         _flying = flying;
@@ -126,7 +129,9 @@ internal sealed partial class ScreenshotCard : Window
         _file = file;
         _kind = kind;
         _origin = origin;
-        _savedPath = savedPath;
+        _storing = storing;
+        // 不飞的，出卡片时已经存好了（ShotFeedback 等它做完才来）
+        _savedPath = savedPath ?? (storing is { IsCompletedSuccessfully: true } done && done.Result is { Length: > 0 } path ? path : null);
         _seconds = seconds;
         _display = display;
         _scale = _display.Scale <= 0 ? 1 : _display.Scale;
@@ -146,9 +151,11 @@ internal sealed partial class ScreenshotCard : Window
         _keysTimer.IsRepeating = false;
 
         _pixelSize = png is not null && PngInfo.Size(png) is { } size ? size : (origin.Width, origin.Height);
+        // 带阴影边的窗口截图按整张图（连边）的比例排
+        var shown = kind == ShotKind.Shot && png is not null ? WindowShadowShot.Framed(png, origin, _scale) : origin;
         var (cardWidth, cardHeight) = kind == ShotKind.Audio
             ? ShelfCardRules.AudioSize
-            : ShelfCardRules.Size(origin.Width / _scale, origin.Height / _scale);
+            : ShelfCardRules.Size(shown.Width / _scale, shown.Height / _scale);
         _cardWidth = cardWidth;
         _cardHeight = cardHeight;
 
@@ -300,14 +307,16 @@ internal sealed partial class ScreenshotCard : Window
     }
 
     /// <param name="brief">「都不要」：弹完角标停 0.9 秒自己滑走。</param>
-    public static void Show(byte[] png, PixelBounds origin, string? savedPath = null, bool brief = false)
+    /// <param name="storing">边飞边做的拷贝 / 存储（见 _storing）。</param>
+    public static void Show(byte[] png, PixelBounds origin, string? savedPath = null, bool brief = false, Task<string?>? storing = null)
     {
         try
         {
             // 截完从选区飞过来（用户 2026-12-15 拍板 PLAN-v42 Q1「照 mac 飞过去」，推翻 0.1.0 的「不飞」）：卡片先建好、隐身着，
             // 飞行卡片（ShotToss.GlideAsync）落到它上图的那一块再显形；关了动画效果、录屏开着时照旧直接出来
             var flies = !Motion.Reduced && !RecordingHost.IsRecording && origin.Width > 0 && origin.Height > 0;
-            var card = new ScreenshotCard(png, null, ShotKind.Shot, origin, DisplayOf(origin), savedPath, flying: flies, brief: brief);
+            var card = new ScreenshotCard(
+                png, null, ShotKind.Shot, origin, DisplayOf(origin), savedPath, flying: flies, brief: brief, storing: storing);
             Add(card);
             if (flies)
             {
@@ -479,7 +488,8 @@ internal sealed partial class ScreenshotCard : Window
     {
         _pops = pops;
         var flight = !pops
-            ? await ShotToss.GlideAsync(png, _origin, _scale, FlightTarget, Landed)
+            ? await ShotToss.GlideAsync(
+                png, _kind == ShotKind.Shot ? WindowShadowShot.Framed(png, _origin, _scale) : _origin, _scale, FlightTarget, Landed)
             : FlightTarget() is { } at
                 ? await ShotToss.PopAsync(
                     png, new PixelBounds((int)at.X, (int)at.Y, (int)at.X + at.Width, (int)at.Y + at.Height), _scale, FlightTarget, Landed)
@@ -530,18 +540,55 @@ internal sealed partial class ScreenshotCard : Window
                 _marks.Opacity = 1;
             }
 
-            ShowResultBadge(cheers: !_pops);
-            if (!_pops)
-            {
-                // 转出来的那几样结果在提示里说过了
-                AnnounceResult();
-            }
-
-            _hideTimer.Start();
+            _ = ShowOutcomeAsync();
         }
 
         _flight?.Release();
         _flight = null;
+    }
+
+    /// <summary>
+    /// 落到了、也拷好 / 存好了（先到的等后到的，mac Landing.badge）：弹角标、托盘图标弹一下、念一句、开始计时。
+    /// 没成的（为什么另有提示）停 0.9 秒滑走，不留下（mac 同）。
+    /// </summary>
+    private async Task ShowOutcomeAsync()
+    {
+        if (_storing is not null)
+        {
+            var stored = await _storing;
+            if (stored is null)
+            {
+                await Task.Delay(900);
+                if (!_closed)
+                {
+                    CloseCard();
+                }
+
+                return;
+            }
+
+            if (_closed || _leaving)
+            {
+                return;
+            }
+
+            if (stored.Length > 0 && _savedPath is null)
+            {
+                _savedPath = stored;
+                AddFolderButton();
+                RebuildActions();
+            }
+        }
+
+        ShowResultBadge(cheers: !_pops);
+        if (!_pops)
+        {
+            // 转出来的那几样结果在提示里说过了
+            Tray.Pop();
+            AnnounceResult();
+        }
+
+        _hideTimer.Start();
     }
 
     /// <summary>飞过来的不再出提示，结果念给读屏（mac：截图念角标的意思，录制的念存到哪、多长）。</summary>

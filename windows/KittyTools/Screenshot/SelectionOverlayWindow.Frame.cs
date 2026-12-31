@@ -91,7 +91,7 @@ internal sealed partial class SelectionOverlayWindow
 
     internal static Windows.Foundation.Rect ToRect(RectD rect) => new(rect.X, rect.Y, Math.Max(0, rect.Width), Math.Max(0, rect.Height));
 
-    private static Color Faded(Color color, double opacity)
+    internal static Color Faded(Color color, double opacity)
         => Theme.Argb((byte)Math.Round(color.A * Math.Clamp(opacity, 0, 1)), color.R, color.G, color.B);
 
     private static void StrokeFrame(CanvasDrawingSession ds, RectD rect, double radius, Color color, float line)
@@ -563,7 +563,7 @@ internal sealed partial class SelectionOverlayWindow
         var small = Math.Min(rect.Width, rect.Height) < 40;
         var cornerInset = FrameRadius * (1 - 1 / Math.Sqrt(2));
         var since = Since(_handlesAt);
-        var opacity = Motion.Reduced ? Math.Min(1, since / MotionCurves.ReducedFadeSeconds) : 1;
+        var opacity = Motion.Reduced ? ReducedFade(since) : 1;
         var plain = ds.Transform;
         for (var index = 0; index < HandleOrder.Length; index++)
         {
@@ -760,6 +760,10 @@ internal sealed partial class SelectionOverlayWindow
         ds.DrawTextLayout(layout, (float)frame.X, (float)frame.Y + 7, Faded(Theme.Shot.HudLabel, opacity));
     }
 
+    /// <summary>系统关了动画效果时出来的那 0.2 秒淡入，缓入缓出（mac caAnimation(reduced:)）；since 是出来了多久。</summary>
+    private static double ReducedFade(double since)
+        => ScrollPreview.CubicBezier(0.42, 0, 0.58, 1, Math.Clamp(since / MotionCurves.ReducedFadeSeconds, 0, 1));
+
     /// <summary>从下面 8 浮上来（settle）+ 0.12 秒淡入，走的时候 0.10 秒淡出（mac showHint / dismissHint）。</summary>
     private void DrawHint(CanvasDrawingSession ds)
     {
@@ -769,8 +773,7 @@ internal sealed partial class SelectionOverlayWindow
         }
 
         var since = Since(_hintShownAt);
-        var enter = Math.Min(1, since / (Motion.Reduced ? MotionCurves.ReducedFadeSeconds : MotionCurves.FadeInSeconds));
-        var opacity = Motion.Reduced ? ScrollPreview.CubicBezier(0.42, 0, 0.58, 1, enter) : ScrollPreview.EaseOut(enter);
+        var opacity = Motion.Reduced ? ReducedFade(since) : ScrollPreview.EaseOut(Math.Min(1, since / MotionCurves.FadeInSeconds));
         if (_hintLeftAt != 0)
         {
             var leaving = Math.Min(1, Since(_hintLeftAt) / MotionCurves.FadeOutSeconds);
@@ -966,7 +969,7 @@ internal sealed partial class SelectionOverlayWindow
         {
             // 淡入那 0.2 秒才开一层（只开放大镜这么大）
             using var layer = since < MotionCurves.ReducedFadeSeconds
-                ? ds.CreateLayer((float)(since / MotionCurves.ReducedFadeSeconds), new Windows.Foundation.Rect(x - 20, y - 20, LoupeSide + 40, total + 48))
+                ? ds.CreateLayer((float)ReducedFade(since), new Windows.Foundation.Rect(x - 20, y - 20, LoupeSide + 40, total + 48))
                 : null;
             DrawLoupe(ds, (float)x, (float)y, card);
             return;

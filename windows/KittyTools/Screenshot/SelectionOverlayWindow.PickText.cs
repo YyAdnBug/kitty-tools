@@ -108,9 +108,27 @@ internal sealed partial class SelectionOverlayWindow
             }
         });
 
-    /// <summary>上面那一对的样子（长图标注窗口的存储也用）；open：点了 ▾，参数是这一对。</summary>
+    /// <summary>CaretPair 拼出来的那一对的记号（按下缩整对，Dress）。</summary>
+    private const string PairTag = "caret-pair";
+
+    /// <summary>
+    /// 上面那一对的样子（长图标注窗口的存储也用）；open：点了 ▾，参数是这一对。两半拼成一颗（mac BarButton.join）：圆角只在外面两头
+    /// ——▾ 只有 14 宽，四个角都圆就成了两头尖的橄榄形；指着的那半亮、另一半淡一档：整对垫半份悬停底，指着的那半自己再叠半份。
+    /// </summary>
     internal static StackPanel CaretPair(Button body, Button caret, Action<StackPanel> open)
     {
+        var half = HoverFill;
+        half.A /= 2;
+        body.CornerRadius = new CornerRadius(12, 0, 0, 12);
+        caret.CornerRadius = new CornerRadius(0, 12, 12, 0);
+        foreach (var button in new[] { body, caret })
+        {
+            if (button.Resources["ButtonBackgroundPointerOver"] is SolidColorBrush hover)
+            {
+                hover.Color = half;
+            }
+        }
+
         body.Width = 30;
         caret.Width = 14;
         if (caret.Content is FontIcon chevron)
@@ -120,7 +138,14 @@ internal sealed partial class SelectionOverlayWindow
             chevron.Foreground = new SolidColorBrush(Theme.Shot.HudSecondaryLabel);
         }
 
-        var pair = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0 };
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var pair = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 0, Tag = PairTag, CornerRadius = new CornerRadius(12), Background = clear,
+            BackgroundTransition = new BrushTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds) },
+        };
+        pair.PointerEntered += (_, _) => pair.Background = body.IsEnabled || caret.IsEnabled ? new SolidColorBrush(half) : clear;
+        pair.PointerExited += (_, _) => pair.Background = clear;
         pair.Children.Add(body);
         pair.Children.Add(caret);
         caret.Click += (_, _) => open(pair);

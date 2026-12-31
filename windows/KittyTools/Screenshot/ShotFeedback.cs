@@ -19,33 +19,63 @@ internal static partial class ShotFeedback
     /// <summary>QUNS_ACCEPTS_NOTIFICATIONS：没有全屏、演示、安静时段。</summary>
     private const int AcceptsNotifications = 5;
 
-    /// <summary>刚截完拷好的：快门声 + 卡片；没有卡片在角标上说结果时出提示（mac：卡片飞过去就不再说一遍，见 Delivered）。</summary>
-    public static void Copied(byte[] png, PixelBounds origin, string detail)
+    /// <summary>刚截完：快门声 + 卡片，同时拷贝（copy 交回提示里该写的那一段，没成是 null，原样给回）。</summary>
+    public static async Task<string?> Copied(byte[] png, PixelBounds origin, Func<Task<string?>> copy)
     {
-        if (!Delivered(png, origin))
+        var (detail, told) = await DeliverAsync(png, origin, copy, _ => string.Empty);
+        if (detail is not null && !told)
         {
             ScreenshotOutput.ShowCopied(png, detail);
         }
+
+        return detail;
     }
 
-    /// <summary>刚截完存好的，同 Copied。</summary>
-    public static void Saved(byte[] png, PixelBounds origin, string path)
+    /// <summary>同 Copied，存成文件的（save 交回存到的路径，没成是 null）。</summary>
+    public static async Task<string?> Saved(byte[] png, PixelBounds origin, Func<Task<string?>> save)
     {
-        if (!Delivered(png, origin, path))
+        var (path, told) = await DeliverAsync(png, origin, save, saved => saved);
+        if (path is not null && !told)
         {
             ScreenshotOutput.ShowSaved(png, path);
         }
+
+        return path;
     }
 
     /// <summary>
-    /// 快门声 + 角落缩略图 / 挂到晾衣绳上（「都不要」的停 0.9 秒滑走）。交回结果在不在卡片的角标上：绳子这会儿露不出来
-    /// （别的程序全屏占着）、系统关了动画效果时不在，由调用方出提示。
+    /// 遮罩一收就响快门、起飞，边飞边拷 / 存（PLAN-v63，mac captured 先飞、成了再 land）：角标等 store 有了结果才弹，没成的卡片不留。
+    /// 不飞的（系统关了动画效果、录屏开着）成了才出卡片。Told：结果在卡片的角标上说了，不用再出提示（见 Delivered）。
     /// </summary>
-    private static bool Delivered(byte[] png, PixelBounds origin, string? savedPath = null)
+    /// <param name="badge">store 交回的东西 → 角标：拷贝是 ""（✓），存储是路径。</param>
+    private static async Task<(string? Stored, bool Told)> DeliverAsync(
+        byte[] png, PixelBounds origin, Func<Task<string?>> store, Func<string, string> badge)
     {
         PlayShutter();
+        var result = new TaskCompletionSource<string?>();
+        var flies = !Motion.Reduced && !RecordingHost.IsRecording;
+        var told = flies && Delivered(png, origin, result.Task);
+        string? stored = null;
+        try
+        {
+            stored = await store();
+        }
+        finally
+        {
+            result.SetResult(stored is null ? null : badge(stored));
+        }
+
+        return (stored, told || (stored is not null && !flies && Delivered(png, origin, result.Task)));
+    }
+
+    /// <summary>
+    /// 角落缩略图 / 挂到晾衣绳上（「都不要」的停 0.9 秒滑走）。交回结果在不在卡片的角标上：绳子这会儿露不出来（别的程序全屏占着）、
+    /// 系统关了动画效果时不在，由调用方出提示。
+    /// </summary>
+    private static bool Delivered(byte[] png, PixelBounds origin, Task<string?> storing)
+    {
         var placement = SettingsService.Current.ShotPlacement;
-        if (placement == "clothesline" && Clothesline.Peg(png, origin, savedPath))
+        if (placement == "clothesline" && Clothesline.Peg(png, origin, storing))
         {
             return !Motion.Reduced && !Clothesline.CoveredAt(origin);
         }
@@ -57,7 +87,7 @@ internal static partial class ShotFeedback
             return false;
         }
 
-        ScreenshotCard.Show(png, origin, savedPath, brief);
+        ScreenshotCard.Show(png, origin, brief: brief, storing: storing);
         return !Motion.Reduced;
     }
 
