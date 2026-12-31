@@ -582,7 +582,7 @@ public static class SettingsIndex
         Row("translate.first", null, "第一语言", "语言", "TranslateFirstLanguage");
         Row("translate.second", null, "第二语言", "语言", "TranslateSecondLanguage");
         // 整张列表在「翻译服务 ›」里（PLAN-v53，mac 2026-12-16 拍板 4）；锚点在那张列表的组标题「已添加的服务」上
-        Row("translate.services", "services", "翻译服务", "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,哔哩哔哩,Index,阿里云,阿里翻译,机器翻译,AccessKey,AI,模型,附加请求参数,请求参数,温度,temperature,max_tokens");
+        Row("translate.services", "services", "翻译服务", "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,哔哩哔哩,Index,阿里云,阿里翻译,机器翻译,AccessKey,AI,模型,附加参数,附加请求参数,请求参数,自定义参数,温度,temperature,top_p,max_tokens,reasoning_effort,enable_thinking,extra body");
         Row("translate.copyToTranslate", null, "复制即译", "复制,连按两下,Ctrl+C,两次复制", "CopyTranslate", "TranslateCopyTwice");
         Row("translate.autoCopy", null, "自动复制译文", "自动复制", "TranslateAutoCopy");
         Row("translate.panelPosition", null, "浮窗位置", "位置,鼠标,跟随鼠标,屏幕上方", "TranslateWindowPosition");
@@ -636,7 +636,7 @@ public static class SettingsIndex
         Row("screenshot.oneX", A, "高缩放的屏按 100% 大小存", "100%,一倍,1 倍,缩小,尺寸,分辨率,文件大小,高分屏", "ScreenshotSavesOneX");
         Row("screenshot.delay", A, "延时截图倒数", "延时,定时,倒数,计时器,等几秒", "ScreenshotDelay");
         Row("screenshot.clotheslineDelay", A, "叫出晾衣绳前停多久", "晾衣绳,悬停,停留,延迟,等多久", "ClotheslineRevealDelay");
-        Row("screenshot.joinLines", A, "识字后把同一段里的换行接起来", "识字,换行,二维码,条码", "OcrJoinLines");
+        Row("screenshot.joinLines", A, "识字后把同一段里的换行接起来", "识字,换行,缩进,代码,二维码,条码", "OcrJoinLines");
         Row("screenshot.pinText", A, "钉图上的字可以直接选", "钉图,选字", "PinSelectsText");
 
         // 录制（先后 = 页面上的先后；id 同 mac：record.keysShown 是「显示按键时」，Windows 独有的「显示按键」开关是 record.showKeys）
@@ -765,7 +765,9 @@ public static class SettingsIndex
         Row("finderMenu.compressSkip", null, "压缩时跳过", "node_modules,.git,忽略,跳过,排除", "FinderCompressSkip");
         Row("finderMenu.trashAfterExtract", A, "解压后把压缩包移到回收站", "解压,回收站,删除压缩包", "FinderTrashAfterExtract");
         Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
-        Row("hotkeys.shotOutput", null, "截图时：出图和操作", "截图,钉图,长截图,识字");
+        Row("hotkeys.shotOutput", null, "截图时：出图和操作",
+            // 后半是用户找「截图翻译」「识字」那两行时会打的词：两行去掉了开关，搜它们落到这里改键（mac 0.12.1 同）
+            "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素,贴进应用,截图自动粘贴,截图翻译,截图工具栏,翻译按钮,提取文字,图上选字,盖回原图,原图翻译,覆盖,原位");
         // 全屏游戏时停用快捷键（Windows 独有，mac「输密码时加按 ⌃」那个位置：截图时的两组和面板里的按键之间，单独一组）
         Row("hotkeys.fullscreen", null, "全屏游戏时停用快捷键", "全屏,游戏,演示,不响应,没反应", "HotKeyBlockFullscreen");
         Row("hotkeys.panels", null, "面板里的按键", "速查,恢复默认,全部恢复默认,还原快捷键");

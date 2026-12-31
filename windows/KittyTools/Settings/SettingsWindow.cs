@@ -401,6 +401,14 @@ internal sealed partial class SettingsWindow : Window
         _active = args.WindowActivationState != WindowActivationState.Deactivated;
         // 侧栏选中块：在前台是强调色、在后台退成中性浅灰（mac controlActiveState）
         UpdateNavSelection();
+        // ponytail: 只在进出前台时换；窗口在后台时整页重建（同步改了设置）新建的那几颗还是强调色，再点回来又退一次后台才变灰。要管就在 BuildPage 末尾也走一遍
+        var controls = new List<Control>();
+        CollectControls(Content, controls);
+        foreach (var segment in controls.OfType<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>())
+        {
+            SettingsUi.SegmentActive(segment, _active);
+        }
+
         if (!_active)
         {
             PeekingCat.RestAll();
@@ -2051,6 +2059,7 @@ internal sealed partial class SettingsWindow : Window
             ToolTipService.SetToolTip(name, folder);
             controls.Children.Add(name);
             var stop = new HyperlinkButton { Content = T("不再另存") };
+            ToolTipService.SetToolTip(stop, T("已经存过去的文件不会删"));
             stop.Click += (_, _) =>
             {
                 settings.BackupCopyFolder = null;
@@ -4686,6 +4695,7 @@ internal sealed partial class SettingsWindow : Window
         if (!string.IsNullOrWhiteSpace(SettingsService.Current.ScreenshotSaveFolder))
         {
             var reset = new HyperlinkButton { Content = T("恢复默认") };
+            ToolTipService.SetToolTip(reset, T("换回系统截图、录屏的文件夹"));
             reset.Click += (_, _) =>
             {
                 SettingsService.Current.ScreenshotSaveFolder = null;

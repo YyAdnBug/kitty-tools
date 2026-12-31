@@ -851,6 +851,21 @@ internal static partial class SettingsUi
         }
     }
 
+    /// <summary>窗口退到后台时分段里选中的那一段退成中性灰，回到前台换回强调色（macOS 26 起的系统分段控件）。改的是 SegmentLook 给这颗按钮自己建的画刷；高对比度不动。</summary>
+    internal static void SegmentActive(ToggleButton button, bool active)
+    {
+        if (Theme.IsHighContrast ||
+            !button.Resources.TryGetValue("ToggleButtonBackgroundChecked", out var fill) || fill is not SolidColorBrush chosen ||
+            !button.Resources.TryGetValue("ToggleButtonForegroundChecked", out var text) || text is not SolidColorBrush onChosen)
+        {
+            return;
+        }
+
+        var dark = button.ActualTheme == ElementTheme.Dark;
+        chosen.Color = active ? Theme.AccentColor : dark ? Theme.Argb(41, 255, 255, 255) : Theme.Argb(31, 0, 0, 0);
+        onChosen.Color = active ? Theme.OnAccentColor : dark ? Microsoft.UI.Colors.White : Theme.Argb(228, 0, 0, 0);
+    }
+
     /// <summary>
     /// 卡片右侧一行横排的单选（mac radios：3–5 个选项、.radioGroup + 横排），系统的 RadioButton；
     /// 去掉它默认 120 的最小宽度，挨着排。

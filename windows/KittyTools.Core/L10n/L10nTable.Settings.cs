@@ -989,6 +989,7 @@ public static partial class L10nTable
         ("单击截下；滚轮换一层大小，Tab 只认整扇窗口。截图翻译、识字不认。选「网页里的也认」时，浏览器、用网页做界面的程序要被问一次才交出网页里的元素，第一次停到这种窗口上时多问一两次，那个程序会一直开着辅助功能的那一档到它退出。",
             "Click to capture; scroll to step a level larger or smaller, and Tab detects whole windows only. Not used by Translate Screenshot or Capture Text. With “Also in Web Pages”, browsers and apps built from web pages must be asked before they hand over elements, so the first hover over such a window asks once or twice more, and that app keeps its accessibility support on until it quits."),
         ("没找到浏览历史文件", "No browsing history file found"),
+        ("换回系统截图、录屏的文件夹", "Go back to the system screenshot and recording folders"),
         // 撞键「改给这个」（R462）
         ("清掉原来的，把这个组合设给这一个（Enter）", "Remove it there and use it here (Enter)"),
         // 速查表（PLAN-v73 R466）
