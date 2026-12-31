@@ -7,7 +7,8 @@
 // - 「其他格式和选项…」：格式（这台电脑的 tar 写得了的）、级别、分别压缩每一项、压完把原件移到回收站（先检查压缩包能完整解开：解到标准输出扔掉；
 //   有被「压缩时跳过」的、没通过检查的原件不动，照实说；顶部提示带「放回原件」）。ZIP 不能设密码（Core TarArchives 文件头）。
 // - 解压：先解进目标文件夹里一个隐藏的临时文件夹，里面只有一样就把它放到旁边，几样就把临时文件夹改成包的名字（同 mac / 归档实用工具），
-//   重名加「 (2)」；出错、停了只删临时文件夹。带密码的 zip 问密码（不对再问，最多三次）。包旁边放不下（只读、没权限）时顶部提示带
+//   重名加「 (2)」；出错、停了只删临时文件夹。带密码的 zip 问密码（不对再问，一直到对了或者取消；问的时候不占着队，后面排的接着做）。
+//   分卷的 RAR 不解（TarArchives.IsRarVolume：tar 只解得出第一卷里的，还照样说成功）。包旁边放不下（只读、没权限）时顶部提示带
 //   「放到下载」「选择位置…」。设置里开了「解压后把压缩包移到回收站」就移，带「放回压缩包」。
 // Windows 自己的：
 // - 网上下载来的包带着「来自网络」的标记（Zone.Identifier 数据流）：解出来的每个文件也写上（资源管理器自己解 zip 也这么做；系统 tar 不管，
@@ -40,8 +41,6 @@ internal static partial class ExplorerArchives
 
     private sealed record Unpacked(string? Result, string? Failure, bool AsksPassword, bool Unwritable, bool Stopped, RecycledItem? Recycled, bool ArchiveKept, int Clashes = 0);
 
-    private static readonly EnumerationOptions Everything = new() { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = true };
-
     private static TarCaps Caps => ExplorerMenuHost.Caps;
 
     // MARK: 压缩
@@ -61,8 +60,11 @@ internal static partial class ExplorerArchives
         }
     }
 
-    /// <summary>done：只打一个包、打成了时交给它去说（刘海岛的暂存，PLAN-v67），不出平常那条提示。</summary>
-    public static async Task CompressAsync(List<string> paths, Choice choice, Action<string>? done = null)
+    /// <summary>
+    /// done：只打一个包、打成了时交给它去说（刘海岛的暂存，PLAN-v67），不出平常那条提示。into：包放到这个文件夹（null = 第一样旁边）；
+    /// 有一个位置写不了就先说一声、整批不做，提示上能换个地方整批重做（mac compress / compressEach 的 elsewhere）。
+    /// </summary>
+    public static async Task CompressAsync(List<string> paths, Choice choice, Action<string>? done = null, string? into = null)
     {
         var items = Present(paths);
         if (items.Count == 0)
@@ -81,6 +83,14 @@ internal static partial class ExplorerArchives
         var packs = choice.Separately && items.Count > 1 ? items.Select(item => new List<string> { item }).ToList() : new List<List<string>> { items };
         await ExplorerQueue.RunAsync(T("正在压缩"), async (progress, token) =>
         {
+            var folders = packs.Select(pack => FolderFor(pack, into)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (await Task.Run(() => folders.FirstOrDefault(folder => !CanWrite(folder))) is { } blocked)
+            {
+                Log.Info("explorer.compress-unwritable");
+                return () => NoticeHost.Show(T("没有压缩"), T("这个位置是只读的，或者没有权限写"), NoticeTone.Warning,
+                    Elsewhere(blocked, place => _ = CompressAsync(items, choice, done, place)));
+            }
+
             var results = new List<Packed>();
             foreach (var pack in packs)
             {
@@ -89,7 +99,7 @@ internal static partial class ExplorerArchives
                     break;
                 }
 
-                results.Add(await Task.Run(() => Pack(pack, choice, skip, progress, token)));
+                results.Add(await Task.Run(() => Pack(pack, FolderFor(pack, into), choice, skip, progress, token)));
                 if (results[^1].Stopped)
                 {
                     break;
@@ -117,9 +127,43 @@ internal static partial class ExplorerArchives
             .Select(path => path.TrimEnd('\\'))
             .ToList();
 
+    /// <summary>包放在哪：另选了就是那里，不然是第一样所在的文件夹。</summary>
+    private static string FolderFor(List<string> items, string? into) => into ?? Path.GetDirectoryName(items[0]) ?? items[0];
+
+    /// <summary>这个文件夹里建不建得了文件（建一个空的、关掉就没了）：权限、只读的盘、断开的网络盘一试就知道，不用自己算。</summary>
+    private static bool CanWrite(string folder)
+    {
+        try
+        {
+            using var probe = new FileStream(Path.Combine(folder, ".kitty-" + Guid.NewGuid().ToString("N")), FileMode.CreateNew, FileAccess.Write,
+                FileShare.None, 1, FileOptions.DeleteOnClose);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>写不了时换个地方重做的两个按钮（mac elsewhere，拍板 B1）：「放到下载」（写不了的就是它时不给）、「选择位置…」。</summary>
+    private static NoticeAction[] Elsewhere(string blocked, Action<string> redo)
+    {
+        var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        var choose = new NoticeAction(T("选择位置…"), async () =>
+        {
+            if (await ExplorerDialogs.PickFolderAsync() is { } folder)
+            {
+                redo(folder);
+            }
+        });
+        return string.Equals(blocked.TrimEnd('\\'), downloads, StringComparison.OrdinalIgnoreCase)
+            ? new[] { choose }
+            : new[] { new NoticeAction(T("放到下载"), () => redo(downloads)), choose };
+    }
+
     private static Packed Failed(string reason) => new(null, reason, new List<RecycledItem>(), null, false);
 
-    private static Packed Pack(List<string> items, Choice choice, List<string> skip, IProgress<(double, string)> progress, CancellationToken token)
+    private static Packed Pack(List<string> items, string folder, Choice choice, List<string> skip, IProgress<(double, string)> progress, CancellationToken token)
     {
         var names = items.Select(item => Path.GetFileName(item)).ToList();
         if (TarArchives.Clash(names) is { } clash)
@@ -127,7 +171,6 @@ internal static partial class ExplorerArchives
             return Failed(T("「{0}」重名：不同文件夹里的同名东西，包里只放得下一个", clash));
         }
 
-        var folder = Path.GetDirectoryName(items[0]) ?? items[0];
         var groups = items.GroupBy(item => Path.GetDirectoryName(item) ?? string.Empty, StringComparer.OrdinalIgnoreCase)
             .OrderBy(group => string.Equals(group.Key, folder, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
             .Select(group => (group.Key, (IReadOnlyList<string>)group.Select(item => Path.GetFileName(item)).ToList()))
@@ -217,7 +260,7 @@ internal static partial class ExplorerArchives
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Warn($"explorer.compress-io {ex.GetType().Name}");
-            return Failed(ex is UnauthorizedAccessException ? T("没有权限写这个位置") : T("这个位置写不了"));
+            return Failed(ErrorText.For(ex));
         }
         finally
         {
@@ -335,15 +378,16 @@ internal static partial class ExplorerArchives
             return;
         }
 
-        // 分别压缩（同 mac reportEach）
+        // 分别压缩（同 mac reportEach）：没做完的也把做好的那几样原件去了哪说清楚
+        var moved = recycled.Count > 0 ? " · " + T("做好的那几样原件移到了回收站") : string.Empty;
         var failed = results.Count(result => result.Failure is not null);
         if (results.Any(result => result.Stopped) || results.Count < count)
         {
-            NoticeHost.Show(T("已停止压缩"), T("压好了 {0} 个", made.Count), NoticeTone.Normal, actions.ToArray());
+            NoticeHost.Show(T("已停止压缩"), T("压好了 {0} 个", made.Count) + moved, NoticeTone.Normal, actions.ToArray());
         }
         else if (failed > 0)
         {
-            NoticeHost.Show(T("没能全部压缩"), T("{0} 个压缩包 · {1} 个没压成：{2}", made.Count, failed, results.First(result => result.Failure is not null).Failure),
+            NoticeHost.Show(T("没能全部压缩"), T("{0} 个压缩包 · {1} 个没压成：{2}", made.Count, failed, results.First(result => result.Failure is not null).Failure) + moved,
                 NoticeTone.Warning, actions.ToArray());
         }
         else
@@ -396,42 +440,74 @@ internal static partial class ExplorerArchives
         }
     }
 
-    private static Task ExtractOneAsync(string archive, string? into, bool trash)
-        => ExplorerQueue.RunAsync(T("正在解压"), async (progress, token) =>
+    /// <summary>
+    /// 解一个包。要密码的先从队里出来再问（框开着时后面排着的接着做），填好了重新排上；错了一直问（mac extract，没有次数上限），
+    /// 取消了说「没有解压」。分卷的 RAR、名字交不给系统 tar 的先说清楚，不排队。
+    /// </summary>
+    private static async Task ExtractOneAsync(string archive, string? into, bool trash)
+    {
+        var name = Path.GetFileName(archive);
+        var parent = Path.GetDirectoryName(archive) ?? archive;
+        var destination = into ?? parent;
+        // tar 的当前目录是目标文件夹里的临时文件夹：包就在目标文件夹里时只写「..\名字」，命令行里没有长路径
+        var argument = string.Equals(destination.TrimEnd('\\'), parent.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) ? @"..\" + name : archive;
+        if (!Representable(argument))
         {
-            var name = Path.GetFileName(archive);
-            var parent = Path.GetDirectoryName(archive) ?? archive;
-            var destination = into ?? parent;
-            // tar 的当前目录是目标文件夹里的临时文件夹：包就在目标文件夹里时只写「..\名字」，命令行里没有长路径
-            var argument = string.Equals(destination.TrimEnd('\\'), parent.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) ? @"..\" + name : archive;
-            if (!Representable(argument))
-            {
-                return () => NoticeHost.Show(T("没能解压"), T("「{0}」的名字里有系统 tar 认不了的字，先改个名再解压", name), NoticeTone.Warning);
-            }
+            NoticeHost.Show(T("没能解压"), T("「{0}」的名字里有系统 tar 认不了的字，先改个名再解压", name), NoticeTone.Warning);
+            return;
+        }
 
-            string? password = null;
-            for (var attempt = 0; ; attempt++)
+        if (name.EndsWith(".rar", StringComparison.OrdinalIgnoreCase) && await Task.Run(() => IsRarVolume(archive)))
+        {
+            NoticeHost.Show(T("没有解压"), T("分卷的 RAR（.part1.rar 这种）这里解不开"), NoticeTone.Warning);
+            return;
+        }
+
+        var (finished, _) = await TarArchives.UntilPasswordAsync<Unpacked?>(
+            async password =>
             {
-                var result = await Task.Run(() => Unpack(archive, argument, destination, password, trash, progress, token));
-                if (result.AsksPassword && attempt < 3)
+                Unpacked? result = null;
+                await ExplorerQueue.RunAsync(T("正在解压"), async (progress, token) =>
                 {
-                    password = await ExplorerDialogs.AskPasswordAsync(name, wrong: password is not null);
-                    if (password is null)
-                    {
-                        return () => NoticeHost.Show(T("没有解压"), T("「{0}」", name), NoticeTone.Normal);
-                    }
+                    var unpacked = await Task.Run(() => Unpack(archive, argument, destination, password, trash, progress, token));
+                    result = unpacked;
+                    Log.Info($"explorer.extracted ok={unpacked.Result is not null} stopped={unpacked.Stopped} unwritable={unpacked.Unwritable} asks={unpacked.AsksPassword}");
+                    return unpacked.AsksPassword ? null : () => ReportUnpack(unpacked, archive, trash);
+                });
+                return result;
+            },
+            result => result is { AsksPassword: true },
+            wrong => ExplorerDialogs.AskPasswordAsync(name, wrong));
+        if (!finished)
+        {
+            NoticeHost.Show(T("没有解压"), T("「{0}」", name), NoticeTone.Normal);
+        }
+    }
 
-                    continue;
-                }
-
-                Log.Info($"explorer.extracted ok={result.Result is not null} stopped={result.Stopped} unwritable={result.Unwritable}");
-                return () => ReportUnpack(result, archive);
-            }
-        });
+    /// <summary>读包开头那几十个字节看是不是分卷的；读不出来当不是（照常解，tar 会说读不出来）。</summary>
+    private static bool IsRarVolume(string archive)
+    {
+        try
+        {
+            using var stream = File.OpenRead(archive);
+            var head = new byte[64];
+            return TarArchives.IsRarVolume(head.AsSpan(0, stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
     private static Unpacked Unpack(string archive, string argument, string destination, string? password, bool trash,
         IProgress<(double, string)> progress, CancellationToken token)
     {
+        if (password is not null && !Representable(password))
+        {
+            // 命令行交不过去（会变成别的字，怎么输都不对）：说清楚，不再问
+            return new Unpacked(null, T("密码里有系统 tar 认不了的字，这里解不开"), false, false, false, null, false);
+        }
+
         var name = Path.GetFileName(archive);
         var work = Path.Combine(destination, ".kitty-" + Guid.NewGuid().ToString("N"));
         try
@@ -514,7 +590,7 @@ internal static partial class ExplorerArchives
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Warn($"explorer.extract-io {ex.GetType().Name}");
-            return new Unpacked(null, T("没能放到压缩包旁边"), false, false, false, null, false);
+            return new Unpacked(null, ErrorText.For(ex), false, false, false, null, false);
         }
         finally
         {
@@ -525,7 +601,7 @@ internal static partial class ExplorerArchives
         }
     }
 
-    private static void ReportUnpack(Unpacked result, string archive)
+    private static void ReportUnpack(Unpacked result, string archive, bool trash)
     {
         var name = Path.GetFileName(archive);
         if (result.Stopped)
@@ -537,10 +613,8 @@ internal static partial class ExplorerArchives
         if (result.Unwritable)
         {
             // 同 mac 拍板 B1：只读的盘、没有写权限的文件夹，换个地方再做
-            var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
             NoticeHost.Show(T("放不到压缩包旁边"), T("这个位置是只读的，或者没有权限写"), NoticeTone.Warning,
-                new NoticeAction(T("放到下载"), () => Extract(new List<string> { archive }, downloads)),
-                new NoticeAction(T("选择位置…"), () => _ = ChooseAndExtractAsync(new List<string> { archive })));
+                Elsewhere(Path.GetDirectoryName(archive) ?? archive, place => _ = ExtractOneAsync(archive, place, trash)));
             return;
         }
 
@@ -665,11 +739,12 @@ internal static partial class ExplorerArchives
         }
 
         var marked = 0;
-        foreach (var file in Directory.EnumerateFiles(folder, "*", Everything))
+        // 包里的链接不跟：写到链接上等于写到它指着的、解压文件夹外面的那个文件
+        foreach (var file in ExplorerFiles.Walk(new DirectoryInfo(folder)).OfType<FileInfo>().Where(file => !ExplorerFiles.IsLink(file)))
         {
             try
             {
-                File.WriteAllText(file + ":Zone.Identifier", zone);
+                File.WriteAllText(file.FullName + ":Zone.Identifier", zone);
                 marked++;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)

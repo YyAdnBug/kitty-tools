@@ -10,10 +10,54 @@ public sealed class ScriptLaunchTests
     [TestMethod]
     public void CmdLineQuotesEverything()
     {
-        Assert.AreEqual("/d /s /c \"\"C:\\my scripts\\a.cmd\" \"x & y\" \"say \"\"hi\"\"\"\"",
+        Assert.AreEqual("/d /e:on /v:off /s /c \"\"C:\\my scripts\\a.cmd\" \"x & y\" \"say \"\"hi\"\"\"\"",
             ScriptLaunch.CmdArguments(@"C:\my scripts\a.cmd", new[] { "x & y", "say \"hi\"" }));
-        Assert.AreEqual("/d /s /c \"\"a.bat\"\"", ScriptLaunch.CmdArguments("a.bat", Array.Empty<string>()));
-        Assert.AreEqual("/d /s /c \"chcp 65001 >nul & \"a.bat\"\"", ScriptLaunch.CmdArguments("a.bat", Array.Empty<string>(), utf8: true));
+        Assert.AreEqual("/d /e:on /v:off /s /c \"\"a.bat\"\"", ScriptLaunch.CmdArguments("a.bat", Array.Empty<string>()));
+        Assert.AreEqual("/d /e:on /v:off /s /c \"chcp 65001 >nul & \"a.bat\"\"", ScriptLaunch.CmdArguments("a.bat", Array.Empty<string>(), utf8: true));
+    }
+
+    /// <summary>文件名里的 %TEMP% 不能让 cmd 换成别的路径。</summary>
+    [TestMethod]
+    public void CmdLineKeepsPercents()
+        => Assert.AreEqual("/d /e:on /v:off /s /c \"\"a.bat\" \"C:\\%%cd:~,%TEMP%%cd:~,%\\50%%cd:~,%.txt\"\"",
+            ScriptLaunch.CmdArguments("a.bat", new[] { @"C:\%TEMP%\50%.txt" }));
+
+    /// <summary>真让 cmd 跑一遍：脚本收到的就是给的那几个参数。</summary>
+    [TestMethod]
+    public void BatchReceivesExactArguments()
+    {
+        var folder = Directory.CreateTempSubdirectory("kitty 脚本 ").FullName;
+        try
+        {
+            var script = Path.Combine(folder, "echo args.cmd");
+            File.WriteAllText(script, "@echo off\r\n:next\r\nif \"%~1\"==\"\" exit /b 0\r\necho [%~1]\r\nshift\r\ngoto next\r\n");
+            var arguments = new[] { @"C:\%TEMP%\50%.txt", @"D:\a (1) !x!.txt" };
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", ScriptLaunch.CmdArguments(script, arguments))
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+            })!;
+            var output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            CollectionAssert.AreEqual(arguments.Select(argument => $"[{argument}]").ToArray(),
+                output.Split("\r\n", StringSplitOptions.RemoveEmptyEntries));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void LongCommandLines()
+    {
+        Assert.IsTrue(ScriptLaunch.Fits(isCmd: true, 7000));
+        Assert.IsFalse(ScriptLaunch.Fits(isCmd: true, 8100));
+        Assert.IsTrue(ScriptLaunch.Fits(isCmd: false, 8100));
+        Assert.IsFalse(ScriptLaunch.Fits(isCmd: false, 32700));
+        Assert.IsTrue(ScriptLaunch.IsNetworkPath(@"\\nas\share"));
+        Assert.IsFalse(ScriptLaunch.IsNetworkPath(@"Z:\share"));
     }
 
     [TestMethod]

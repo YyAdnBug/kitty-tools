@@ -63,7 +63,7 @@ public static class ScriptScope
             return T("右键哪里都出");
         }
 
-        var separator = L10n.Id("launcher.argumentSeparator", "，");
+        var separator = L10n.Id("list.separator", "、");
         var parts = new List<string>();
         var extensions = Extensions(when);
         if (when.Contains(Files))
@@ -72,7 +72,7 @@ public static class ScriptScope
         }
         else if (extensions.Count > 0)
         {
-            parts.Add(T("选中 {0} 时", string.Join(L10n.Id("list.separator", "、"), extensions)));
+            parts.Add(T("选中 {0} 时", string.Join(separator, extensions)));
         }
 
         if (when.Contains(Folders))

@@ -11,9 +11,12 @@ public sealed class PathBrowseTests
 
     private static PathBrowse.Parsed? Parse(string text) => PathBrowse.Parse(text, @"C:\Users\me", Variable);
 
+    private static string? Up(string text) => PathBrowse.Up(text, @"C:\Users\me");
+
     [TestMethod]
     public void RecognizesWindowsPrefixes()
     {
+        Assert.AreEqual(new PathBrowse.Parsed(@"~\", @"C:\Users\me\", string.Empty), Parse("~"), "单独一个 ~（mac request(for:)）");
         Assert.AreEqual(new PathBrowse.Parsed(@"C:\Windows\", @"C:\Windows\", "sys"), Parse(@"C:\Windows\sys"));
         Assert.AreEqual(new PathBrowse.Parsed(@"d:\", @"d:\", string.Empty), Parse("d:/"), "斜杠也认");
         Assert.AreEqual(new PathBrowse.Parsed(@"~\Doc\", @"C:\Users\me\Doc\", "a"), Parse(@"~\Doc\a"));
@@ -123,6 +126,34 @@ public sealed class PathBrowseTests
         }, Crumbs(@"\\nas\share\dir\"));
     }
 
+    /// <summary>
+    /// 回到上一级时选中来的那一支（照 mac branch 的期望值）：隔几级也是上一级里的那一项；往下走、同一级、名字只是开头一样的都不算。
+    /// </summary>
+    [TestMethod]
+    public void BranchCameFrom()
+    {
+        Assert.AreEqual(@"C:\Users\me", PathBrowse.Branch(@"C:\Users\me\", @"C:\Users\"));
+        Assert.AreEqual(@"C:\Users", PathBrowse.Branch(@"C:\Users\me\Doc", @"C:\"));
+        Assert.AreEqual(@"C:\Users\me", PathBrowse.Branch(@"c:\users\me\", @"C:\Users\"), "上一级的写法不一样也认");
+        Assert.IsNull(PathBrowse.Branch(@"C:\Users\", @"C:\Users\me\"));
+        Assert.IsNull(PathBrowse.Branch(@"C:\Users\", @"C:\Users\"));
+        Assert.IsNull(PathBrowse.Branch(@"C:\Users2\", @"C:\Users\"));
+    }
+
+    /// <summary>Backspace 退一级只在路径以 \ 结尾时；~\ 和根照常删字（按住不放能清空）。</summary>
+    [TestMethod]
+    public void BackspaceGoesUp()
+    {
+        foreach (var (query, goesUp) in new[]
+        {
+            (@"C:\Users\", true), ("C:/Users/", true), (@"~\Doc\", true), (@"\\nas\share\dir\", true), (@"C:\Users", false), (@"C:\", false),
+            (@"~\", false), ("~", false), (@"\\nas\share\", false), ("alpine", false),
+        })
+        {
+            Assert.AreEqual(goesUp, PathBrowse.GoesUpOnDelete(query, @"C:\Users\me"), query);
+        }
+    }
+
     [TestMethod]
     public void LocationDropsTrailingSeparator()
     {
@@ -149,13 +180,14 @@ public sealed class PathBrowseTests
     [TestMethod]
     public void UpStopsAtRoot()
     {
-        Assert.AreEqual(@"C:\Windows\", PathBrowse.Up(@"C:\Windows\sys"), "先去掉没打完的");
-        Assert.AreEqual(@"C:\", PathBrowse.Up(@"C:\Windows\"));
-        Assert.IsNull(PathBrowse.Up(@"C:\"));
-        Assert.AreEqual(@"~\", PathBrowse.Up(@"~\Documents\"));
-        Assert.IsNull(PathBrowse.Up(@"~\"));
-        Assert.AreEqual(@"\\nas\share\", PathBrowse.Up(@"\\nas\share\dir\"));
-        Assert.IsNull(PathBrowse.Up(@"\\nas\share\"));
-        Assert.IsNull(PathBrowse.Up("hello"));
+        Assert.AreEqual(@"C:\Windows\", Up(@"C:\Windows\sys"), "先去掉没打完的");
+        Assert.AreEqual(@"C:\", Up(@"C:\Windows\"));
+        Assert.IsNull(Up(@"C:\"));
+        Assert.AreEqual(@"~\", Up(@"~\Documents\"));
+        Assert.AreEqual(@"C:\Users\", Up(@"~\"), "换成展开的写法往上走（mac parentQuery）");
+        Assert.AreEqual(@"C:\Users\", Up("~"));
+        Assert.AreEqual(@"\\nas\share\", Up(@"\\nas\share\dir\"));
+        Assert.IsNull(Up(@"\\nas\share\"));
+        Assert.IsNull(Up("hello"));
     }
 }

@@ -4,7 +4,8 @@
 // PLAN-v41 复查（mac RevealsSelection / highlight）：选中跟随滚动、40 / 64 两种行之间换选中时高亮的高度，都和高亮滑动同一条曲线
 // （逐帧按 Core 的 SpringEase 采样：ScrollViewer 自己的滚动动画不是这条曲线）；换一批结果时直接到位，滚轮一动就不再追。
 // 计算卡的结果换了字：旧字淡出、新字淡入（mac contentTransition(.opacity) + snap，行身份按「calculation」认）。
-// PLAN-v69（mac 0.12.1）：没有标题的分组是一条 9 高的发丝线；按着的那一行变暗 0.75（mac RowPress）；文件行能拖出去；双击要两下都点在同一项上；
+// PLAN-v69（mac 0.12.1）：路径模式的面包屑那一行固定在滚动区上面（_pinned：上下各缩 6、下面有东西时一条通栏发丝线，选中时自己画高亮、和列表里那块
+// 之间不滑，mac pinnedRow）；按着的那一行变暗 0.75（mac RowPress）；文件行能拖出去；双击要两下都点在同一项上；
 // 移到回收站的行淡掉、下面的顶上来（settle）；拨隐藏项时行尾的眼睛换图。
 using System.Diagnostics;
 using KittyTools.Core;
@@ -24,6 +25,12 @@ internal sealed partial class LauncherListView : Grid
     private readonly ScrollViewer _scroll;
     private readonly Canvas _canvas;
     private readonly Border _highlight;
+
+    /// <summary>固定在滚动区上面的那一行（layout.Pinned）、它自己的高亮和下面那条线。</summary>
+    private readonly Canvas _pinned;
+
+    private readonly Border _pinnedHighlight;
+    private readonly Border _pinnedLine;
     private readonly Dictionary<int, LauncherRowView> _rows = new();
     private readonly List<FrameworkElement> _headers = new();
     private LauncherListLayout _layout = new(Array.Empty<double>(), Array.Empty<int>());
@@ -54,15 +61,26 @@ internal sealed partial class LauncherListView : Grid
             VerticalContentAlignment = VerticalAlignment.Top,
             IsTabStop = false,
         };
-        _highlight = new Border
+        _highlight = Highlight();
+        _canvas.Children.Add(_highlight);
+        _pinnedHighlight = Highlight();
+        Canvas.SetLeft(_pinnedHighlight, Inset);
+        Canvas.SetTop(_pinnedHighlight, Inset);
+        _pinned = new Canvas { Visibility = Visibility.Collapsed, Children = { _pinnedHighlight } };
+        _pinnedLine = new Border
         {
-            // 圆角 10（PLAN-v41 复查 C7，mac Style.Radius.card；面板 16 − 内缩 6 的同心）
-            CornerRadius = new CornerRadius(LauncherListLayout.HighlightRadius),
-            Background = Theme.Brush("Kitty.Fill.Selected", Color.FromArgb(0x12, 0, 0, 0)),
+            Height = LauncherListLayout.PinnedLineHeight,
+            Background = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
             IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
         };
-        _canvas.Children.Add(_highlight);
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        SetRow(_pinnedLine, 1);
+        SetRow(_scroll, 2);
+        Children.Add(_pinned);
+        Children.Add(_pinnedLine);
         Children.Add(_scroll);
 
         _scroll.ViewChanged += (_, _) => Realize();
@@ -79,10 +97,19 @@ internal sealed partial class LauncherListView : Grid
         };
     }
 
+    private static Border Highlight() => new()
+    {
+        // 圆角 10（PLAN-v41 复查 C7，mac Style.Radius.card；面板 16 − 内缩 6 的同心）
+        CornerRadius = new CornerRadius(LauncherListLayout.HighlightRadius),
+        Background = Theme.Brush("Kitty.Fill.Selected", Color.FromArgb(0x12, 0, 0, 0)),
+        IsHitTestVisible = false,
+        Visibility = Visibility.Collapsed,
+    };
+
     /// <summary>单击一行（选中）。</summary>
     public event Action<int>? ItemTapped;
 
-    /// <summary>双击：传的是第一下点中的那一项（选中跟着滚动，第二下可能已经落在别的行上）。</summary>
+    /// <summary>双击：两下都点在这一项上才算，第二下落在别的行上只选中那一行（mac click）。</summary>
     public event Action<string>? ItemDoubleTapped;
 
     /// <summary>按住一行拖出去、放下了（哪一行、系统的参数；放下的结果）。</summary>
@@ -96,7 +123,7 @@ internal sealed partial class LauncherListView : Grid
 
     /// <summary>换一批结果：重算前缀和、重建可见区的行。build 按行号建一行；groupTitles 按「排在第几行前面」给分组标题。</summary>
     public void SetItems(
-        LauncherListLayout layout, IReadOnlyDictionary<int, string?> groupTitles, int selected, Func<int, LauncherRowView> build)
+        LauncherListLayout layout, IReadOnlyDictionary<int, string> groupTitles, int selected, Func<int, LauncherRowView> build)
     {
         var oldPath = _rows.TryGetValue(0, out var first) && first.Item.ShowsHidden is not null ? first.Item : null;
         // 计算卡那一行跨按键是同一行（mac rowID「calculation」）：记下旧的结果，新行建好后从它淡变过去
@@ -106,10 +133,13 @@ internal sealed partial class LauncherListView : Grid
         _selected = selected;
         foreach (var row in _rows.Values)
         {
-            _canvas.Children.Remove(row);
+            Detach(row);
         }
 
         _rows.Clear();
+        _pinned.Height = 2 * Inset + Enumerable.Range(0, layout.Pinned).Sum(layout.Height);
+        _pinned.Visibility = layout.Pinned > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _pinnedLine.Visibility = layout.Pinned > 0 && layout.Count > layout.Pinned ? Visibility.Visible : Visibility.Collapsed;
         foreach (var header in _headers)
         {
             _canvas.Children.Remove(header);
@@ -123,7 +153,7 @@ internal sealed partial class LauncherListView : Grid
                 continue;
             }
 
-            var header = title is null ? Divider() : Header(title);
+            var header = Header(title);
             Canvas.SetTop(header, Inset + layout.GroupTop(groupRow));
             Canvas.SetLeft(header, Inset);
             _headers.Add(header);
@@ -150,7 +180,7 @@ internal sealed partial class LauncherListView : Grid
     private (Dictionary<string, (double Top, LauncherRowView View)> Rows, IReadOnlySet<string> Removed)? _removing;
 
     public void BeginRemoving(IReadOnlySet<string> removed)
-        => _removing = (_rows.Values.GroupBy(row => row.Item.Id)
+        => _removing = (_rows.Values.Where(row => row.Index >= _layout.Pinned).GroupBy(row => row.Item.Id)
             .ToDictionary(group => group.Key, group => (_layout.Top(group.First().Index), group.First())), removed);
 
     /// <summary>
@@ -319,30 +349,18 @@ internal sealed partial class LauncherListView : Grid
     public void SetShortcutsShown(bool shown)
     {
         _shortcutsShown = shown;
-        var first = FirstVisible;
+        _shortcutBase = FirstVisible;
         foreach (var row in _rows.Values)
         {
-            row.SetShortcutShown(shown, row.Index - first);
+            row.SetShortcutShown(shown, row.Index - _shortcutBase);
         }
     }
 
-    /// <summary>看得见的第一行（露出一半以上算）：Ctrl+1–9 从它数起。</summary>
-    public int FirstVisible
-    {
-        get
-        {
-            var top = _scroll.VerticalOffset - Inset;
-            for (var index = 0; index < _layout.Count; index++)
-            {
-                if (_layout.Top(index) + _layout.Height(index) / 2 >= top)
-                {
-                    return index;
-                }
-            }
+    /// <summary>键帽从哪一行编起；按着 Ctrl 时列表滚了，编号跟着看得见的第一行重排（Ctrl+数字按的就是它，mac shortcutBase）。</summary>
+    private int _shortcutBase;
 
-            return 0;
-        }
-    }
+    /// <summary>看得见的第一行（露出一半以上算，固定着的不编号）：Ctrl+1–9 从它数起。</summary>
+    public int FirstVisible => _layout.FirstVisible(_scroll.VerticalOffset);
 
     private double RowWidth => Math.Max(0, (ActualWidth > 0 ? ActualWidth : 720) - 2 * Inset);
 
@@ -356,16 +374,18 @@ internal sealed partial class LauncherListView : Grid
         _canvas.Width = width + 2 * Inset;
         var from = top - Inset - Overscan;
         var to = top - Inset + viewport + Overscan;
-        foreach (var index in _rows.Keys.Where(index => _layout.Top(index) + _layout.Height(index) < from || _layout.Top(index) > to).ToList())
+        foreach (var index in _rows.Keys.Where(index => index >= _layout.Pinned &&
+                                                              (_layout.Top(index) + _layout.Height(index) < from || _layout.Top(index) > to)).ToList())
         {
-            _canvas.Children.Remove(_rows[index]);
+            Detach(_rows[index]);
             _rows.Remove(index);
         }
 
         for (var index = 0; index < _layout.Count; index++)
         {
+            var pinned = index < _layout.Pinned;
             var rowTop = _layout.Top(index);
-            if (rowTop + _layout.Height(index) < from || rowTop > to)
+            if (!pinned && (rowTop + _layout.Height(index) < from || rowTop > to))
             {
                 continue;
             }
@@ -376,11 +396,11 @@ internal sealed partial class LauncherListView : Grid
                 Hook(row);
                 row.SetSelected(index == _selected);
                 _rows[index] = row;
-                _canvas.Children.Add(row);
+                (pinned ? _pinned : _canvas).Children.Add(row);
                 if (_shortcutsShown)
                 {
                     // 放进列表以后再露键帽：还没进可视树时那一下淡入要等到 Loaded，中间松开 Ctrl 的话，它会把收掉的键帽又放出来
-                    row.SetShortcutShown(true, index - FirstVisible);
+                    row.SetShortcutShown(true, index - _shortcutBase);
                 }
             }
             else if (!force)
@@ -399,7 +419,15 @@ internal sealed partial class LauncherListView : Grid
         }
 
         _highlight.Width = width;
+        _pinnedHighlight.Width = width;
+        if (_shortcutsShown && _shortcutBase != FirstVisible)
+        {
+            SetShortcutsShown(true);
+        }
     }
+
+    /// <summary>从它在的那块（滚动区、固定着的那一块）里拿掉。</summary>
+    private static void Detach(LauncherRowView row) => (row.Parent as Panel)?.Children.Remove(row);
 
     private void Hook(LauncherRowView row)
     {
@@ -416,9 +444,9 @@ internal sealed partial class LauncherListView : Grid
         row.DoubleTapped += (_, args) =>
         {
             args.Handled = true;
-            if (_lastTapped is { } tapped)
+            if (_lastTapped == row.Item.Id)
             {
-                ItemDoubleTapped?.Invoke(tapped);
+                ItemDoubleTapped?.Invoke(row.Item.Id);
             }
             else
             {
@@ -447,11 +475,22 @@ internal sealed partial class LauncherListView : Grid
 
     private void MoveHighlight(MotionCurve curve)
     {
-        if (_selected < 0 || _selected >= _layout.Count)
+        var pinned = _selected >= 0 && _selected < _layout.Pinned;
+        _pinnedHighlight.Visibility = pinned ? Visibility.Visible : Visibility.Collapsed;
+        if (pinned)
+        {
+            _pinnedHighlight.Width = RowWidth;
+            _pinnedHighlight.Height = _layout.Height(_selected);
+        }
+
+        if (pinned || _selected < 0 || _selected >= _layout.Count)
         {
             _highlight.Visibility = Visibility.Collapsed;
             return;
         }
+
+        // 刚从固定着的那一行过来：直接出在那一行，不从上一次的位置滑过来
+        curve = _highlight.Visibility == Visibility.Visible ? curve : MotionCurve.Instant;
 
         // 40 / 64 两种行之间换选中：高度和位置同一条曲线（mac highlight 的 .frame(height:) 跟着 selectionMotion）
         var height = _layout.Height(_selected);
@@ -472,21 +511,6 @@ internal sealed partial class LauncherListView : Grid
         _highlight.Visibility = Visibility.Visible;
         Canvas.SetLeft(_highlight, Inset);
         Motion.SlideTo(_highlight, 0, Inset + _layout.Top(_selected), Motion.Reduced ? MotionCurve.Instant : curve);
-    }
-
-    /// <summary>没有标题的分组（路径模式的面包屑和里面的东西之间，mac Group(title: nil)）：9 高、中间一条发丝线，左右各缩 10。</summary>
-    private static FrameworkElement Divider()
-    {
-        var host = new Grid { Height = LauncherListLayout.DividerHeight, IsHitTestVisible = false };
-        host.Children.Add(new Border
-        {
-            Height = 1,
-            Margin = new Thickness(10, 0, 10, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Background = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
-        });
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(host, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        return host;
     }
 
     /// <summary>分组标题（mac groupHeader）：28 高，12 semibold tertiary，缩进 10 = 行内边距，贴底留 2。</summary>

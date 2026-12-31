@@ -244,6 +244,37 @@ public sealed class ScriptCommandTests
         Assert.AreEqual(ListRun.Keep, ScriptText.ListRunFor(hasResult: true, filters: true, sameShow: false, arriving: true));
     }
 
+    [TestMethod]
+    public void PickedOptionsComeBackAsTheSameArgument()
+    {
+        // 选了「New York」填进搜索框，再切出来还得是它：只有一个参数的脚本不括引号（那种整段都是参数，引号会跟着进去）
+        foreach (var (extra, completed) in new[]
+                 {
+                     (string.Empty, "tz New York"),
+                     ("\n# @raycast.argument2 { \"type\": \"text\", \"placeholder\": \"时间\" }", "tz \"New York\" "),
+                 })
+        {
+            var script = Parse("# @raycast.title 时区\n# @raycast.argument1 { \"type\": \"dropdown\", \"placeholder\": \"城市\", " +
+                                "\"data\": [ { \"title\": \"New York\", \"value\": \"ny\" }, { \"title\": \"东京\", \"value\": \"tokyo\" } ] }" + extra);
+            var typing = ScriptText.InvocationFor("tz new", [script], _ => "tz")!;
+            Assert.AreEqual(completed, ScriptText.OptionCompletion(typing, "New York"));
+            var picked = ScriptText.InvocationFor(completed, [script], _ => "tz")!;
+            Assert.AreEqual("New York", picked.Arguments[0]);
+            Assert.IsNull(script.InvalidChoice(picked.Arguments));
+        }
+    }
+
+    [TestMethod]
+    public void RowsFromTheLastRunAreNotActedOnWhileItRunsAgain()
+    {
+        // 查漏 gap-4 第 7 条（mac isPending）：先列着上一次的结果、新的一遍正在跑时，Ctrl+Enter / Ctrl+C / Ctrl+1–9 不对着旧的那一行动手
+        Assert.IsTrue(ScriptText.IsListPending("scriptline:0", "a", "a"));
+        Assert.IsTrue(ScriptText.IsListPending("scriptline:-1", "a", null), "「正在运行…」那一行");
+        Assert.IsFalse(ScriptText.IsListPending("scriptline:0", null, "a"), "跑完了");
+        Assert.IsFalse(ScriptText.IsListPending("scriptline:0", "b", "a"), "别的脚本在跑不挡这一条的");
+        Assert.IsFalse(ScriptText.IsListPending(@"C:\scripts\a.ps1", "a", "a"), "脚本那一行自己不算");
+    }
+
     /// <summary>
     /// 「别名 空格 …」不再只列那条脚本（2026-12-16，mac search() 的 leading / trailing 和 startList）：脚本的行排在普通结果前面；
     /// 下载来没看过的接在后面；列表没跑成、下面又有别的结果时错误那行不留，只剩网页搜索 / 补全提示这些兜底时留着。

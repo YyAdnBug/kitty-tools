@@ -1,5 +1,6 @@
 // 跑脚本时的几样纯函数（PLAN-v18 L1 / D7，mac ScriptCommand.environment / ScriptRunner；配单测）：
-// - cmd 的命令行：/d /s /c ""脚本" "参数""（/s 让 cmd 只去掉最外面一对引号，脚本路径带空格、参数带 & | < > 也不坏）；
+// - cmd 的命令行：/d /e:on /v:off /s /c ""脚本" "参数""（/s 让 cmd 只去掉最外面一对引号，脚本路径带空格、参数带 & | < > 也不坏；
+//   参数里的 % 写成「%%cd:~,%」，文件名里正好有 %TEMP% 时不会被换成别的路径）；命令行有长度上限，选太多文件时先算（Fits）；
 // - 给脚本的环境：继承本进程的（Windows 的程序靠 SystemRoot、APPDATA 这些），PATH 换成注册表里此刻的（系统 + 用户，
 //   相当于 mac 从登录 shell 读：装了新工具不用重启 Kitty），再加 KITTY_SCRIPT_DIR、KITTY_DATA_DIR、KITTY_VERSION；
 //   .py 加 PYTHONIOENCODING=utf-8（输出按 UTF-8 读）；存成 UTF-8 的 .cmd / .bat 先 chcp 65001 再跑、输出按 UTF-8 读
@@ -10,13 +11,25 @@ namespace KittyTools.Core;
 
 public static class ScriptLaunch
 {
-    /// <summary>cmd /d /s /c 后面那一整段：脚本和参数各自括引号（里面的 " 写成 ""）。</summary>
+    /// <summary>
+    /// cmd 后面那一整段：脚本和参数各自括引号（里面的 " 写成 ""）。引号里 %名字% 照样会展开，所以 % 换成「%%cd:~,%」：第一个 % 原样留下，
+    /// 后面的 %cd:~,%（当前目录取 0 个字）展开成空的——要命令扩展开着（/e:on）；/v:off 是不让 !名字! 展开。
+    /// </summary>
     public static string CmdArguments(string script, IReadOnlyList<string> arguments, bool utf8 = false)
     {
-        static string Quote(string text) => "\"" + text.Replace("\"", "\"\"") + "\"";
-        return "/d /s /c \"" + (utf8 ? "chcp 65001 >nul & " : string.Empty) +
+        static string Quote(string text) => "\"" + text.Replace("\"", "\"\"").Replace("%", "%%cd:~,%") + "\"";
+        return "/d /e:on /v:off /s /c \"" + (utf8 ? "chcp 65001 >nul & " : string.Empty) +
                string.Join(" ", new[] { Quote(script) }.Concat(arguments.Select(Quote))) + "\"";
     }
+
+    /// <summary>
+    /// 命令行放不放得下：cmd 最多 8191 个字，别的程序 32767（CreateProcess）；留 200 给解释器的名字和引号。超了系统只报一句「文件名太长」，
+    /// 或者 cmd 把后面的截掉。
+    /// </summary>
+    public static bool Fits(bool isCmd, int length) => length <= (isCmd ? 8191 : 32767) - 200;
+
+    /// <summary>\\服务器\… 这种网络路径：cmd 不能把它当当前目录（会换到 C:\Windows 去跑，脚本里写的相对路径就动到别处了）。</summary>
+    public static bool IsNetworkPath(string path) => path.StartsWith(@"\\", StringComparison.Ordinal);
 
     /// <summary>文件开头是 UTF-8（带 BOM，或者有非 ASCII 的字、又全是合法的 UTF-8）。纯 ASCII 的算不是（哪种都一样）。</summary>
     public static bool LooksUtf8(ReadOnlySpan<byte> head)

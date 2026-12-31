@@ -45,6 +45,7 @@ internal sealed partial class LauncherRowView : Grid
     private readonly Grid _kindHost;
     /// <summary>键帽上现在写的是 Ctrl+几（从看得见的第一行数起，PLAN-v26 L6）。</summary>
     private int _shortcutSlot;
+    private bool _shortcutShown;
     /// <summary>多选勾上了（PLAN-v26 L3）：底铺强调色 0.14、一直亮着（PLAN-v41 复查 L18，mac brand.opacity(0.14)）。</summary>
     private bool _marked;
     private readonly FontIcon _check;
@@ -251,10 +252,14 @@ internal sealed partial class LauncherRowView : Grid
         ApplyHover();
     }
 
-    private static Border ShortcutCap(int slot)
+    private static Border ShortcutCap(int slot, bool hidden = true)
     {
         var cap = KeyCap.Create("Ctrl+" + (slot + 1));
-        HideVisual(cap);
+        if (hidden)
+        {
+            HideVisual(cap);
+        }
+
         cap.HorizontalAlignment = HorizontalAlignment.Right;
         cap.VerticalAlignment = VerticalAlignment.Center;
         return cap;
@@ -262,6 +267,7 @@ internal sealed partial class LauncherRowView : Grid
 
     /// <summary>
     /// 按住 Ctrl 150 ms：种类换成「Ctrl+N」键帽（看得见的前九行，每行错开 15 ms；slot 是从看得见的第一行数起第几行，PLAN-v26 L6）；松开换回。
+    /// 露着的时候列表滚了，只换编号、不再淡一遍。
     /// </summary>
     public void SetShortcutShown(bool shown, int slot)
     {
@@ -272,10 +278,17 @@ internal sealed partial class LauncherRowView : Grid
         else if (slot != _shortcutSlot)
         {
             _kindHost.Children.Remove(_shortcut);
-            _shortcut = ShortcutCap(slot);
+            _shortcut = ShortcutCap(slot, hidden: !_shortcutShown);
             _kindHost.Children.Add(_shortcut);
             _shortcutSlot = slot;
         }
+
+        if (shown == _shortcutShown)
+        {
+            return;
+        }
+
+        _shortcutShown = shown;
 
         // 种类淡出，键帽从 0.9 长出来（mac KeyCap .scaleEffect(0.9)）；来回都是 easeOut 0.12（mac Curve.fadeIn）
         var delay = Motion.Reduced ? 0 : Math.Max(0, slot) * 15;

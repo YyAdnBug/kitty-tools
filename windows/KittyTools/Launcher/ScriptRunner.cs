@@ -50,12 +50,15 @@ internal static class ScriptRunner
         }
     }
 
-    /// <summary>带着「从网上下载的」标记（NTFS 的 :Zone.Identifier 流）。</summary>
+    /// <summary>这次运行里看过全文、标记却去不掉的（只读的文件、只读的共享）：记着它那时的修改时间，换过内容的要重新看（mac approvedScripts）。</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> Approved = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>带着「从网上下载的」标记（NTFS 的 :Zone.Identifier 流），这次运行里还没看过。</summary>
     public static bool IsDownloaded(string path)
     {
         try
         {
-            return File.Exists(path + ":Zone.Identifier");
+            return File.Exists(path + ":Zone.Identifier") && !(Approved.TryGetValue(path, out var seen) && seen == File.GetLastWriteTimeUtc(path));
         }
         catch
         {
@@ -63,7 +66,7 @@ internal static class ScriptRunner
         }
     }
 
-    /// <summary>看过全文、确认了：去掉下载标记（以后不再问）。</summary>
+    /// <summary>看过全文、确认了：去掉下载标记（以后不再问）；去不掉的记在 Approved 里，这次运行里不再问。</summary>
     public static void ClearDownloaded(string path)
     {
         try
@@ -73,6 +76,14 @@ internal static class ScriptRunner
         catch (Exception ex)
         {
             Log.Warn($"script.unblock-failed {ex.GetType().Name}");
+            try
+            {
+                Approved[path] = File.GetLastWriteTimeUtc(path);
+            }
+            catch (Exception inner) when (inner is IOException or UnauthorizedAccessException)
+            {
+                // 连时间都读不到：下次照旧先看全文
+            }
         }
     }
 
@@ -116,8 +127,16 @@ internal static class ScriptRunner
         info.StandardOutputEncoding = encoding;
         info.StandardErrorEncoding = encoding;
         var passed = script.Passed(arguments);
-        if (script.Interpreter[0].Equals("cmd.exe", StringComparison.OrdinalIgnoreCase))
+        var isCmd = script.Interpreter[0].Equals("cmd.exe", StringComparison.OrdinalIgnoreCase);
+        if (isCmd)
         {
+            // 右键脚本说好了在选中的东西所在的文件夹里跑；cmd 在网络路径里会悄悄换到 C:\Windows，不如说清楚
+            // ponytail: 不替它 pushd 映射一个盘符——跑完 popd 会把脚本的退出码盖掉，中途停掉还会留下那个盘符
+            if (script.Directory is { } directory && ScriptLaunch.IsNetworkPath(directory))
+            {
+                return new Outcome(End.FailedToStart, Reason: T("批处理（.cmd、.bat）不能在网络路径里跑：先把那个共享映射成一个盘符，或者把脚本写成 .ps1"));
+            }
+
             info.Arguments = ScriptLaunch.CmdArguments(script.Path, passed, utf8File);
         }
         else
@@ -126,6 +145,11 @@ internal static class ScriptRunner
             {
                 info.ArgumentList.Add(part);
             }
+        }
+
+        if (!ScriptLaunch.Fits(isCmd, isCmd ? info.Arguments.Length : info.ArgumentList.Sum(part => part.Length + 3)))
+        {
+            return new Outcome(End.FailedToStart, Reason: script.Directory is null ? T("交给它的文字太长了，一次放不下") : T("选的太多，一次交不过去：分几次选"));
         }
 
         var inherited = Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
@@ -144,7 +168,7 @@ internal static class ScriptRunner
         catch (Exception ex)
         {
             Log.Warn($"script.start-failed {ex.GetType().Name}");
-            return new Outcome(End.FailedToStart, Reason: script.Interpreter[0] == "py.exe" ? T("没找到 Python（py.exe）") : T("起不来：{0}", ex.Message));
+            return new Outcome(End.FailedToStart, Reason: script.Interpreter[0] == "py.exe" ? T("没找到 Python（py.exe）") : T("起不来：{0}", ErrorText.For(ex)));
         }
 
         lock (Live)

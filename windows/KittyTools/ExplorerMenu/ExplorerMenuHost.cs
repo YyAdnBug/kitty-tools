@@ -185,6 +185,8 @@ internal static partial class ExplorerMenuHost
         ExplorerItem.ScanCode => settings.FinderMenuScanCode,
         ExplorerItem.NewBeside => settings.FinderMenuNewBeside,
         ExplorerItem.Scripts => settings.FinderMenuScripts,
+        ExplorerItem.CopyShellPath => settings.FinderMenuCopyShellPath,
+        ExplorerItem.CopyStem => settings.FinderMenuCopyStem,
         _ => settings.FinderMenuExtract,
     };
 
@@ -316,6 +318,12 @@ internal static partial class ExplorerMenuHost
             case ExplorerItem.Scripts:
                 settings.FinderMenuScripts = on;
                 break;
+            case ExplorerItem.CopyShellPath:
+                settings.FinderMenuCopyShellPath = on;
+                break;
+            case ExplorerItem.CopyStem:
+                settings.FinderMenuCopyStem = on;
+                break;
             default:
                 settings.FinderMenuExtract = on;
                 break;
@@ -440,7 +448,7 @@ internal static partial class ExplorerMenuHost
     }
 
     /// <summary>「移动到 ▸」「复制到 ▸」现在列哪几个（写菜单、点了核对都用它；同 mac FileMoves.folders + 外接盘）。</summary>
-    private static IReadOnlyList<TransferTarget> Targets()
+    internal static IReadOnlyList<TransferTarget> Targets()
         => ExplorerMenuRules.TransferTargets(_favorites ??= Favorites(), SettingsService.Current.FinderRecentFolders, _drives);
 
     /// <summary>桌面、文档、下载（同 mac finderTransferDefault；mac 能在设置里改这一组，Windows 没有那一组设置，固定这三个）。</summary>
@@ -719,14 +727,14 @@ internal static partial class ExplorerMenuHost
 
         switch (action)
         {
-            case ExplorerMenuRules.CopyPath:
-                _ = CopyPathsAsync(paths);
+            case ExplorerMenuRules.CopyPath or ExplorerMenuRules.CopyShellPath:
+                _ = CopyPathsAsync(paths, shell: action == ExplorerMenuRules.CopyShellPath);
                 break;
             case ExplorerMenuRules.NewBeside:
                 _ = NewBesideAsync(paths);
                 break;
             case ExplorerMenuRules.ScanCode:
-                _ = ScanCodesAsync(paths);
+                _ = CopyFromImagesAsync(paths, onlyCodes: true);
                 break;
             case ExplorerMenuRules.Script or ExplorerMenuRules.ScriptHere when to is { } script:
                 LauncherModel.Instance?.RunFromExplorer(script, paths, blank: action == ExplorerMenuRules.ScriptHere);
@@ -735,11 +743,15 @@ internal static partial class ExplorerMenuHost
                 var names = ExplorerMenuRules.NameText(paths);
                 Copy(names, T("已拷贝名称"), paths.Count == 1 ? names : T("{0} 个名称", paths.Count));
                 break;
+            case ExplorerMenuRules.CopyStem:
+                var stems = ExplorerMenuRules.StemText(paths, Directory.Exists, IsKnownExtension);
+                Copy(stems, T("已拷贝名称"), paths.Count == 1 ? stems : T("{0} 个名称", paths.Count));
+                break;
             case ExplorerMenuRules.NewText:
                 NewTextFile(paths[0]);
                 break;
             case ExplorerMenuRules.CopyText:
-                _ = CopyImageTextAsync(paths);
+                _ = CopyFromImagesAsync(paths, onlyCodes: false);
                 break;
             case ExplorerMenuRules.MoveTo or ExplorerMenuRules.CopyTo when to is { } folder:
                 // 子菜单里列的那一个：只认现在还列着的（同 mac parse 只认常用文件夹和插着的外接盘；拔掉了的盘、别人拼的命令行不认）
@@ -788,6 +800,8 @@ internal static partial class ExplorerMenuHost
     {
         ExplorerMenuRules.CopyPath => ExplorerItem.CopyPath,
         ExplorerMenuRules.CopyName => ExplorerItem.CopyName,
+        ExplorerMenuRules.CopyShellPath => ExplorerItem.CopyShellPath,
+        ExplorerMenuRules.CopyStem => ExplorerItem.CopyStem,
         ExplorerMenuRules.CopyText => ExplorerItem.CopyText,
         ExplorerMenuRules.NewText => ExplorerItem.NewFile,
         ExplorerMenuRules.NewBeside => ExplorerItem.NewBeside,
@@ -820,9 +834,9 @@ internal static partial class ExplorerMenuHost
 
     /// <summary>
     /// 「拷贝路径」：快捷方式换成它的原身（mac copyPaths，issue #129：.lnk 自己的路径在终端、编辑器里用不了）；找不到原身的照给它自己的、说一声。
-    /// 在线程池里解（快捷方式可能在网络盘上）。
+    /// 在线程池里解（快捷方式可能在网络盘上）。shell：「拷贝路径（终端写法）」，写法不同、别的一样。
     /// </summary>
-    private static async Task CopyPathsAsync(List<string> paths)
+    private static async Task CopyPathsAsync(List<string> paths, bool shell = false)
     {
         var (resolved, found, lost) = await Task.Run(() =>
         {
@@ -861,9 +875,23 @@ internal static partial class ExplorerMenuHost
 
             return (list, hits, misses);
         });
-        var title = ExplorerMenuRules.CopiedPathTitle(paths.Count, found, lost);
-        Copy(ExplorerMenuRules.PathText(resolved), title, lost > 0 ? T("找不到原身") : ExplorerMenuRules.CopiedDetail(resolved, "路径"),
+        var title = shell && found == 0 && lost == 0 ? T("已拷贝终端写法的路径") : ExplorerMenuRules.CopiedPathTitle(paths.Count, found, lost);
+        Copy(shell ? ExplorerMenuRules.ShellText(resolved) : ExplorerMenuRules.PathText(resolved), title, lost > 0 ? T("找不到原身") : ExplorerMenuRules.CopiedDetail(resolved, "路径"),
             lost > 0 ? NoticeTone.Warning : NoticeTone.Success);
+    }
+
+    /// <summary>系统认得的扩展名（注册表里登记过「.docx」）：不带扩展名时只去掉这种。</summary>
+    private static bool IsKnownExtension(string extension)
+    {
+        try
+        {
+            using var key = Registry.ClassesRoot.OpenSubKey(extension);
+            return key is not null;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>选中时「在旁边新建文本文件」「新建文本文件到这个文件夹」：选中一个文件夹建在它里面，别的建在第一样旁边。</summary>
@@ -876,13 +904,19 @@ internal static partial class ExplorerMenuHost
         }
     }
 
+    /// <summary>「拷贝图中文字」一次最多几张（Windows 自带的识字一张要一两秒）；「识别二维码」只认码，同 mac 50 张。</summary>
+    private const int MaxTextImages = 20;
+    private const int MaxCodeImages = 50;
+
     /// <summary>
-    /// 「识别二维码」（mac copyRecognizedText(onlyCodes:)，issue #109）：只认码、不识字，一张张认，一个码一行；正好认出一个网址时提示上多一个
-    /// 「打开 域名」，点了才打开（码是别人给的，不自动开）。没有码、读不了的说清楚。一次最多 50 张（同 mac）。
+    /// 「拷贝图中文字」「识别二维码」（mac copyRecognizedText(inFiles:onlyCodes:)，2026-11-17 拍板 C1、issue #109）：排进右键那条队（ExplorerQueue），
+    /// 超过 1 秒挂「正在识别…」带「3/12」的进度和「停止」，停了什么都不拷。一张张来：先认码（有二维码 / 条码就是它的内容），没有码才识字
+    /// （onlyCodes 不识字）；几张图的字之间空一行，几个码一个一行。没能读的（读不了、太大、还没从云盘下载、识字出错）、超过一次最多几张的
+    /// 都写在结果里，不悄悄跳过。只认码、正好认出一个网址时提示上多一个「打开 域名」，点了才打开（码是别人给的，不自动开）。
+    /// ponytail: 转正走 ImageCodec.AnyToPngAsync，JPEG 照片多编一遍 PNG 再解（一张几百毫秒）；嫌慢时给 PngToBgraAsync 也加转正、直接出像素。
     /// </summary>
-    private static async Task ScanCodesAsync(List<string> paths)
+    private static async Task CopyFromImagesAsync(List<string> paths, bool onlyCodes)
     {
-        const int limit = 50;
         var images = paths.Where(IsImage).ToList();
         if (images.Count == 0)
         {
@@ -890,54 +924,115 @@ internal static partial class ExplorerMenuHost
             return;
         }
 
+        var limit = onlyCodes ? MaxCodeImages : MaxTextImages;
         var picked = images.Take(limit).ToList();
-        var codes = new List<string>();
-        var unread = 0;
-        foreach (var path in picked)
+        await ExplorerQueue.RunAsync(onlyCodes ? T("正在识别二维码…") : T("正在识别图里的文字…"), async (progress, token) =>
         {
-            if (await ReadImageAsync(path) is not { } png || await ImageCodec.PngToBgraAsync(png.Png) is not { } image)
+            var texts = new List<string>();
+            var codesOnly = true;
+            var unread = 0;
+            for (var index = 0; index < picked.Count && !token.IsCancellationRequested; index++)
             {
-                unread++;
-                continue;
+                progress.Report((index / (double)picked.Count, $"{index}/{picked.Count}"));
+                if (await ReadImageAsync(picked[index]) is not { } png || await ImageCodec.PngToBgraAsync(png.Png) is not { } image)
+                {
+                    unread++;
+                    continue;
+                }
+
+                var codes = await ReadCodesAsync(image.Bgra, image.Width, image.Height);
+                if (codes is { Count: > 0 })
+                {
+                    texts.AddRange(onlyCodes ? codes : new[] { string.Join("\r\n", codes) });
+                    continue;
+                }
+
+                if (onlyCodes)
+                {
+                    unread += codes is null ? 1 : 0;
+                    continue;
+                }
+
+                codesOnly = false;
+                if (!OcrService.HasEngine)
+                {
+                    return () => NoticeHost.Show(T("没装中文识字组件"), T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"), NoticeTone.Warning,
+                        NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+                }
+
+                try
+                {
+                    var (text, _) = await OcrService.RecognizeAsync(image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines);
+                    if (!string.IsNullOrWhiteSpace(text))
+                    {
+                        texts.Add(text.Trim());
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("explorer.ocr-failed", ex);
+                    unread++;
+                }
             }
 
-            try
-            {
-                var found = await Task.Run(() => Core.Barcodes.BarcodeReader.Read(image.Bgra, image.Width, image.Height));
-                // 码里可以有 U+0000：剪贴板的文字在它那里就断了（同 OcrService.CopyBarcodesAsync）
-                codes.AddRange(found.Select(code => code.Replace("\0", string.Empty, StringComparison.Ordinal)).Where(code => code.Length > 0));
-            }
-            catch (Exception ex)
-            {
-                Log.Warn($"explorer.scan-failed {ex.GetType().Name}");
-                unread++;
-            }
-        }
+            var stopped = token.IsCancellationRequested;
+            Log.Info($"explorer.recognized onlyCodes={onlyCodes} images={picked.Count} found={texts.Count} unread={unread} stopped={stopped}");
+            return () => ReportRecognized(texts, onlyCodes, codesOnly, unread, picked.Count, images.Count > picked.Count ? limit : null, stopped);
+        });
+    }
 
-        Log.Info($"explorer.scanned images={picked.Count} codes={codes.Count} unread={unread}");
-        if (codes.Count == 0)
+    /// <summary>做完那一句（同 mac copyRecognizedText 的 finish）。limit：超过了一次最多几张（没超是 null）。</summary>
+    private static void ReportRecognized(List<string> texts, bool onlyCodes, bool codesOnly, int unread, int count, int? limit, bool stopped)
+    {
+        if (stopped)
         {
-            NoticeHost.Show(unread < picked.Count ? T("没有识别到二维码") : picked.Count == 1 ? T("没能读这张图") : T("这几张图都没能读"),
-                string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("已停止识别"), T("什么都没拷"), NoticeTone.Normal);
             return;
         }
 
-        var capped = images.Count > picked.Count;
-        var text = string.Join("\r\n", codes);
-        var detail = unread > 0 && capped ? T("有 {0} 张没能读；一次最多认 {1} 张，后面的没认", unread, limit)
+        var notRead = unread > 0 && limit is { } most ? T("有 {0} 张没能读；一次最多认 {1} 张，后面的没认", unread, most)
             : unread > 0 ? T("有 {0} 张没能读（读不了、文件太大，或者还没从云盘下载）", unread)
-            : capped ? T("一次最多认 {0} 张，后面的没认", limit)
-            : LauncherText.FirstLine(text);
-        var actions = ExplorerMenuRules.OnlyWebLink(codes) is { } link
+            : limit is { } top ? T("一次最多认 {0} 张，后面的没认", top)
+            : null;
+        if (texts.Count == 0)
+        {
+            var none = onlyCodes ? T("没有识别到二维码") : T("没有识别到文字");
+            NoticeHost.Show(unread < count ? none : count == 1 ? T("没能读这张图") : T("这几张图都没能读"),
+                count == 1 && unread == 1 ? T("读不了、文件太大，或者还没从云盘下载") : unread < count ? notRead ?? string.Empty : string.Empty, NoticeTone.Warning);
+            return;
+        }
+
+        var text = string.Join(onlyCodes ? "\r\n" : "\r\n\r\n", texts);
+        var title = onlyCodes && texts.Count > 1 ? T("已复制 {0} 个二维码", texts.Count)
+            : codesOnly ? T("已复制二维码")
+            : texts.Count > 1 ? T("已复制 {0} 张图里的文字", texts.Count)
+            : T("已复制识别的文字");
+        var actions = onlyCodes && ExplorerMenuRules.OnlyWebLink(texts) is { } link
             ? new[] { new NoticeAction(T("打开 {0}", ExplorerMenuRules.HostLabel(link)), () => LauncherOpeners.Start(link), Opens: true) }
             : Array.Empty<NoticeAction>();
-        Copy(text, codes.Count > 1 ? T("已复制 {0} 个二维码", codes.Count) : T("已复制二维码"), detail,
-            unread > 0 || capped ? NoticeTone.Warning : NoticeTone.Success, actions);
+        Copy(text, title, notRead ?? OcrService.Excerpt(text.Replace('\r', ' ').Replace('\n', ' ').Trim(), 30),
+            notRead is null ? NoticeTone.Success : NoticeTone.Warning, actions);
+    }
+
+    /// <summary>图里的码（在线程池里认）；认码自己出错给 null。码里可以有 U+0000：剪贴板的文字在它那里就断了，去掉（同 OcrService.CopyBarcodesAsync）。</summary>
+    private static async Task<List<string>?> ReadCodesAsync(byte[] bgra, int width, int height)
+    {
+        try
+        {
+            var found = await Task.Run(() => Core.Barcodes.BarcodeReader.Read(bgra, width, height));
+            return found.Select(code => code.Replace("\0", string.Empty, StringComparison.Ordinal)).Where(code => code.Length > 0).ToList();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("explorer.scan-failed", ex);
+            return null;
+        }
     }
 
     /// <summary>
     /// 空白处「新建文本文件」（mac NewFile.create 的「文本文件」）：建一个空的「文本文件.txt」（重名加「 (2)」），在资源管理器里选中它、进改名
-    /// （SHOpenFolderAndSelectItems 的 OFASI_EDIT，同资源管理器自己的「新建」）。
+    /// （SHOpenFolderAndSelectItems 的 OFASI_EDIT，同资源管理器自己的「新建」）。在别的程序的「打开」「另存为」对话框里右键时只建、说一声：
+    /// 去选中它会弹一扇资源管理器窗口盖在对话框上（mac 在面板里不出这一项，静态动词认不出在哪右键，只能这样）。
     /// </summary>
     private static void NewTextFile(string folder)
     {
@@ -951,7 +1046,15 @@ internal static partial class ExplorerMenuHost
                 {
                 }
 
-                SelectForRename(path);
+                if (InFileDialog())
+                {
+                    NoticeHost.Show(T("已新建「{0}」", name), string.Empty, NoticeTone.Success);
+                }
+                else
+                {
+                    SelectForRename(path);
+                }
+
                 return;
             }
             catch (IOException) when (attempt < 2 && Directory.Exists(folder))
@@ -961,13 +1064,21 @@ internal static partial class ExplorerMenuHost
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Log.Error("explorer.new-file-failed", ex);
-                NoticeHost.Show(T("没能新建文件"), ex is UnauthorizedAccessException ? T("没有权限写这个位置") : T("这个位置写不了"), NoticeTone.Error);
+                NoticeHost.Show(T("没能新建文件"), ErrorText.For(ex), NoticeTone.Error);
                 return;
             }
         }
     }
 
     public static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
+
+    /// <summary>前台是不是一扇对话框（#32770，「打开」「另存为」都是它）：右键点了到这里不到半秒，前台还是右键的那扇窗口。</summary>
+    private static unsafe bool InFileDialog()
+    {
+        var name = stackalloc char[16];
+        var length = Windows.Win32.PInvoke.GetClassName(Windows.Win32.PInvoke.GetForegroundWindow(), name, 16);
+        return length > 0 && new ReadOnlySpan<char>(name, length).SequenceEqual("#32770");
+    }
 
     /// <summary>在资源管理器里选中它、进改名（打开着那个文件夹的窗口就用它）。选不中也不要紧：文件建好了。</summary>
     private static void SelectForRename(string path)
@@ -997,76 +1108,6 @@ internal static partial class ExplorerMenuHost
                 ILFree(folder);
             }
         }
-    }
-
-    /// <summary>
-    /// 「拷贝图中文字」（mac FinderLink copyImageText，2026-11-17 拍板 C1）：走现有的识字（OcrService）。一张图先认码（有二维码就拷它的内容，
-    /// 同截图识字 R105）；几张图的字按顺序接起来、空一行隔开。不是图片的跳过（级联子菜单里的 AppliesTo 不管用时会交过来）。
-    /// 读图同翻译、钉图（ReadImageAsync）：按照片记的方向转正，还没从云盘下载的、太大的跳过。
-    /// ponytail: 转正走 ImageCodec.AnyToPngAsync，JPEG 照片多编一遍 PNG 再解（一张几百毫秒）；几十张一起认嫌慢时给 PngToBgraAsync 也加转正、直接出像素。
-    /// </summary>
-    private static async Task CopyImageTextAsync(List<string> paths)
-    {
-        var images = paths.Where(path => File.Exists(path) &&
-                                         ExplorerMenuRules.ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)).ToList();
-        if (images.Count == 0)
-        {
-            NoticeHost.Show(T("选中的不是图片"), T("右键 PNG、JPG 这类图片再试"), NoticeTone.Warning);
-            return;
-        }
-
-        var texts = new List<string>();
-        foreach (var path in images.Take(20))
-        {
-            if (await ReadImageAsync(path) is not { } png || await ImageCodec.PngToBgraAsync(png.Png) is not { } image)
-            {
-                continue;
-            }
-
-            // 只选了一张：有二维码 / 条码就拷码的内容（它自己说一声），不再识字
-            if (images.Count == 1 && await OcrService.CopyBarcodesAsync(image.Bgra, image.Width, image.Height))
-            {
-                return;
-            }
-
-            if (!OcrService.HasEngine)
-            {
-                NoticeHost.Show(T("没装中文识字组件"), T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"), NoticeTone.Warning,
-                    NoticeActions.SystemSettings("ms-settings:regionlanguage"));
-                return;
-            }
-
-            try
-            {
-                var (text, _) = await OcrService.RecognizeAsync(image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines);
-                if (!string.IsNullOrWhiteSpace(text))
-                {
-                    texts.Add(text.Trim());
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warn($"explorer.ocr-failed {ex.GetType().Name}");
-            }
-        }
-
-        if (texts.Count == 0)
-        {
-            NoticeHost.Show(T("没有识别到文字"), images.Count == 1 ? string.Empty : T("{0} 张图里都没有认出字", images.Count), NoticeTone.Warning);
-            return;
-        }
-
-        var joined = string.Join("\r\n\r\n", texts);
-        if (!ClipboardWriter.WriteText(joined))
-        {
-            NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
-            return;
-        }
-
-        ClipboardService.Instance?.MarkOwnWrite();
-        ClipboardService.Instance?.Store.RecordOwnText(joined);
-        var preview = joined.Replace('\r', ' ').Replace('\n', ' ').Trim();
-        NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Success);
     }
 
     /// <summary>右键交过来的这一样是不是识得了字的图片（扩展名，同「拷贝图中文字」）。</summary>
@@ -1141,7 +1182,7 @@ internal static partial class ExplorerMenuHost
         catch (Exception ex)
         {
             Log.Warn($"explorer.translate-failed {ex.GetType().Name}");
-            NoticeHost.Show(T("识字失败"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("识字失败"), ErrorText.For(ex), NoticeTone.Error);
         }
     }
 

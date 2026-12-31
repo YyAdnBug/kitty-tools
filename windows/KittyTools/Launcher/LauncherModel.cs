@@ -250,7 +250,7 @@ internal sealed partial class LauncherModel
             .ToList();
         PathFacts.Refresh(paths, () =>
         {
-            if (_shown && !UserMovedSelection && _armed is null && Mode == LauncherMode.Normal)
+            if (_shown && !UserMovedSelection && _armed is null && Mode == LauncherMode.Normal && !UsesListScript)
             {
                 Search(Query);
                 ResultsChanged(KeptRow);
@@ -263,10 +263,19 @@ internal sealed partial class LauncherModel
     {
         if (_shown && !UserMovedSelection && _armed is null && Mode == LauncherMode.Normal && Query.Trim().Length > 0)
         {
+            // 在跑的列表脚本接着跑（同一条不会重起，StartList）：按过的 Enter 接着等它（mac scriptsChanged）
+            var runs = _runsWhenListed;
             Search(Query);
+            _runsWhenListed = runs && _listPending is not null;
             ResultsChanged(null);
         }
     }
+
+    /// <summary>
+    /// 现在打的是在用一条列表脚本：后台读完别的东西（应用目录、书签、图标）时不重搜——会让它再跑一遍，按过的 Enter 也丢了（mac usesListScript）。
+    /// </summary>
+    private bool UsesListScript
+        => ScriptText.InvocationFor(Query, Scripts, ScriptAlias) is { Script.Mode: ScriptMode.List };
 
     /// <summary>开着的脚本（命令表里没关的；脚本命令整个关着时没有）。</summary>
     private IReadOnlyList<ScriptCommand> Scripts
@@ -336,7 +345,7 @@ internal sealed partial class LauncherModel
     /// <summary>脚本的网址图标下到了：开着就按原来的查询重列一遍（选中留在原来那一行），图标换上。上着膛时不动。</summary>
     private void ScriptIconArrived()
     {
-        if (_shown && _armed is null && Mode == LauncherMode.Normal)
+        if (_shown && _armed is null && Mode == LauncherMode.Normal && !UsesListScript)
         {
             Search(Query);
             ResultsChanged(null);
@@ -394,7 +403,7 @@ internal sealed partial class LauncherModel
     /// <summary>后台换上了新的应用目录 / 浏览器数据：开着、在搜、用户还没挑过、没上膛时按新的重搜。</summary>
     private void RefreshIfIdle(int minLength, bool whenBare = false)
     {
-        if (_shown && !UserMovedSelection && _armed is null && Mode == LauncherMode.Normal &&
+        if (_shown && !UserMovedSelection && _armed is null && Mode == LauncherMode.Normal && !UsesListScript &&
             (Query.Trim().Length >= minLength || (whenBare && IsShowingHome && Results.Count == 0)))
         {
             Search(Query);
@@ -407,6 +416,11 @@ internal sealed partial class LauncherModel
     public void Search(string query)
     {
         _bareHome &= query == Query;
+        if (query != Query)
+        {
+            _pathBranch = null;
+        }
+
         Query = query;
         Error = null;
         _armed = null;
@@ -1058,9 +1072,10 @@ internal sealed partial class LauncherModel
     // ---- 文件搜索、带对象模式（异步）
 
     /// <summary>
-    /// 后台结果到了时停在哪一行：接着上次的查询呼出、还没自己挪过选中时，回到上次那一行（L4：打开文件后再呼出，文件结果是后到的）。
+    /// 后台结果到了时停在哪一行：接着上次的查询呼出、还没自己挪过选中时，回到上次那一行（L4：打开文件后再呼出，文件结果是后到的）；
+    /// 路径模式往上走、那个文件夹刚读到时，是来的那一支（GoToPath）。
     /// </summary>
-    private string? KeptRow => ResumesQuery && !UserMovedSelection ? KeptSelection : null;
+    private string? KeptRow => UserMovedSelection ? null : _pathBranch ?? (ResumesQuery ? KeptSelection : null);
 
     // ---- 路径模式（PLAN-v26 L1）
 
@@ -1069,7 +1084,7 @@ internal sealed partial class LauncherModel
 
     /// <summary>
     /// 列出输入的那个文件夹（PLAN-v41 复查 L24、PLAN-v69，mac showPath）：读过就按没打完的那段筛，没读过先在后台读（读好了重搜一遍）；没打完的那段
-    /// 正好是里面的一个文件夹就当进到它里面。列整个文件夹时第一行是面包屑（Enter 打开它），下面一条线隔开；都不写副标题和种类，最多 200 行、
+    /// 正好是里面的一个文件夹就当进到它里面。列整个文件夹时第一行是面包屑（Enter 打开它），固定在列表上面（PinnedRows）；都不写副标题和种类，最多 200 行、
     /// 多的最后一行「还有 N 项」。还没读到时先留着上一次的结果，0.15 s 还没到才清空、写「正在读取…」。
     /// </summary>
     private void BrowsePath(PathBrowse.Parsed browse)
@@ -1125,11 +1140,6 @@ internal sealed partial class LauncherModel
         if (partial.Length == 0)
         {
             rows.Add(PathFolderRow(folder, typed, PathBrowse.HasHidden(entries) ? showsHidden : null));
-            // 面包屑和里面的东西之间一条线
-            if (picked.Count > 0)
-            {
-                Groups = new List<LauncherGroup> { new(1, null) };
-            }
         }
 
         rows.AddRange(picked.Select(entry => new LauncherItem
@@ -1173,6 +1183,32 @@ internal sealed partial class LauncherModel
             ShowsHidden = showsHidden,
         };
     }
+
+    /// <summary>前几行固定在列表上面、不跟着滚：路径模式的面包屑（0 或 1 行，mac pinnedRows）。</summary>
+    public int PinnedRows => Results.Count > 0 && Results[0].Crumbs is not null ? 1 : 0;
+
+    /// <summary>往上走时来的那一支（结果的编号）：要的文件夹还没读到就先记着，读到了选中它；搜索框的字一变就不算了。</summary>
+    private string? _pathBranch;
+
+    /// <summary>
+    /// 点面包屑的一截、文件夹行尾的箭头，和往上走的几个键：搜那个文件夹。往上走时交回来的那一支，面板选中它，Tab 就能回去（mac goToPath）。
+    /// </summary>
+    public string? GoToPath(string path)
+    {
+        var from = PathQuery(Query) is { } old ? old.Folder + old.Partial : null;
+        Search(path);
+        _pathBranch = from is not null && PathQuery(path) is { } now && PathBrowse.Branch(from, now.Folder) is { } branch
+            ? new LauncherItem { Kind = LauncherKind.Path, Target = branch }.Id
+            : null;
+        return _pathBranch;
+    }
+
+    /// <summary>上一级（搜索框里换成什么）；不在路径模式、已经到了根是 null。</summary>
+    public string? PathAbove => InPathMode ? PathBrowse.Up(Query, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) : null;
+
+    /// <summary>Backspace 退一级：列着一个文件夹的时候才是（不存在的文件夹里照常改错字，mac goesUpOnDelete）。</summary>
+    public bool GoesUpOnDelete
+        => PinnedRows > 0 && PathBrowse.GoesUpOnDelete(Query, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
     /// <summary>第一行末尾有没有那只眼睛：在筛选、里面没有隐藏的、读不出来时没有，Ctrl+Shift+. 也就不管用（mac offersPathHidden）。</summary>
     public bool OffersPathHidden => InPathMode && Results.Count > 0 && Results[0].ShowsHidden is not null;
@@ -1232,9 +1268,10 @@ internal sealed partial class LauncherModel
         _pathPending = false;
     }
 
-    /// <summary>读过的文件夹作废（里面的东西可能变了）；还在读的不要了。</summary>
+    /// <summary>读过的文件夹作废（里面的东西可能变了）；还在读的、往上走来的那一支都不要了。</summary>
     private void ForgetPaths()
     {
+        _pathBranch = null;
         _pathListings.Clear();
         _pathReads = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     }
@@ -1315,26 +1352,6 @@ internal sealed partial class LauncherModel
             Log.Warn($"launcher.path-read {ex.GetType().Name}");
             return new PathListing(null, T("读不出这个文件夹"));
         }
-    }
-
-    /// <summary>Shift+Tab：路径模式里回上一级（到了根不动）。不是路径模式返回 false（交给原来的 Tab）。</summary>
-    public bool GoUp()
-    {
-        if (!InPathMode)
-        {
-            return false;
-        }
-
-        if (PathBrowse.Up(Query) is { } up)
-        {
-            ReplaceQuery(up);
-        }
-        else
-        {
-            Beep();
-        }
-
-        return true;
     }
 
     // ---- 文件的几样（PLAN-v26 L2、L3）：在终端中打开、拷贝文件、复制 PowerShell 写法的路径，多选时一起打开 / 显示 / 复制 / 删
@@ -1689,6 +1706,9 @@ internal sealed partial class LauncherModel
     private bool IsStaleFile(LauncherItem item)
         => LauncherStale.IsStale(_filesQuery, _filesListed, UserMovedSelection, Results.Count > 0 && Results[0].Id == item.Id);
 
+    /// <summary>列表脚本的这一行还在等结果（看得见的是上一次的、或者「正在运行…」；Core ScriptText.IsListPending）。</summary>
+    public bool IsPending(LauncherItem item) => ScriptText.IsListPending(item.Target, _listPending, _listResult?.Key);
+
     /// <summary>应用目录，起了别名的把别名加进能搜的名字（PLAN-v27 B5，同 mac：打别名的开头、拼音也能搜到；输完整的别名照旧排第一）。</summary>
     private static IEnumerable<LauncherItem> AppsWithAliases(AppCatalog catalog)
         => SettingsService.Current.LauncherAppAliases is { Count: > 0 } aliases
@@ -1903,7 +1923,7 @@ internal sealed partial class LauncherModel
         }
 
         // 文件还没查到、列表脚本还在跑：先记下这一下，到了执行第一条（mac runsWhenListed）
-        if (IsStaleFile(item) || (_listPending is not null && item.Target.StartsWith("scriptline:", StringComparison.Ordinal)))
+        if (IsStaleFile(item) || IsPending(item))
         {
             _runsWhenListed = true;
             return;
@@ -2173,8 +2193,8 @@ internal sealed partial class LauncherModel
     /// quit / hide / port 里有窗口的程序强制退出（上膛）。没有这个动作时响一声。</summary>
     public void CommandReturn(LauncherItem item)
     {
-        // 还没读到的文件夹、上一个词的文件：不对着它做（mac 只响一声）
-        if (_pathPending || IsStaleFile(item))
+        // 还没读到的文件夹、上一个词的文件、正在重跑的列表脚本上一次的行：不对着它做（mac 只响一声）
+        if (_pathPending || IsStaleFile(item) || IsPending(item))
         {
             Beep();
             return;
@@ -2378,7 +2398,7 @@ internal sealed partial class LauncherModel
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static partial bool MessageBeep(uint type);
 
-    /// <summary>Alt+Enter / Shift+Enter 搜的字：文件搜索去掉关键词、fy 是要翻译的那段；cb、带对象模式没有。</summary>
+    /// <summary>Alt+Enter / Shift+Enter 搜的字：文件搜索去掉关键词、fy 是要翻译的那段；cb、带对象模式没有，路径模式里是一条路径、也没有。</summary>
     private string SearchText
     {
         get
@@ -2391,7 +2411,7 @@ internal sealed partial class LauncherModel
             var trimmed = Query.Trim();
             if ((Features.IsOn(Feature.Clipboard) && LauncherCommands.ClipQuery(trimmed) is not null) ||
                 (Features.IsOn(Feature.Snippets) && LauncherCommands.SnippetQuery(trimmed) is not null) ||
-                Mode.ListsProcesses() || Mode.ListsApps())
+                Mode.ListsProcesses() || Mode.ListsApps() || InPathMode)
             {
                 return string.Empty;
             }
@@ -2550,6 +2570,13 @@ internal sealed partial class LauncherModel
     /// <summary>复制路径 / 网址 / 结果（Ctrl+Enter 的计算也走这里）；网址另有 Markdown 链接、标题。面板收起，轻提示说复制了什么。</summary>
     public void Copy(LauncherItem item, CopyFormat format = CopyFormat.Value, CalcCopy? calculation = null)
     {
+        // 列表脚本正在重跑：看得见的是上一次的结果，不拷它（mac copy）
+        if (IsPending(item))
+        {
+            Beep();
+            return;
+        }
+
         RanOn(item);
         if (item.Kind == LauncherKind.Calculation && item.Payload is null && calculation is null)
         {
@@ -3131,33 +3158,47 @@ internal sealed partial class LauncherModel
             if (argument.OptionFor(typed) is null || invocation.Arguments.Count <= invocation.Typing)
             {
                 var folded = LauncherMatch.Fold(typed);
-                var before = string.Join(" ", invocation.Arguments.Take(invocation.Typing).Select(ScriptText.Quoted));
-                var prefix = invocation.Keyword + " " + (before.Length > 0 ? before + " " : string.Empty);
-                foreach (var option in argument.Choices.Where(option => folded.Length == 0 ||
-                                                                      LauncherMatch.Fold(option.Title).Contains(folded, StringComparison.Ordinal)))
+                rows.AddRange(Filtered(folded, argument.Choices.Select(option =>
                 {
-                    rows.Add(new LauncherItem
+                    var (names, initials) = SearchTerms(folded, option.Title);
+                    return new LauncherItem
                     {
+                        Names = names,
+                        Initials = initials,
                         Kind = LauncherKind.Prompt,
                         Target = "script-option:" + option.Value,
                         Title = option.Title,
                         Subtitle = argument.Placeholder,
-                        Completion = prefix + ScriptText.Quoted(option.Title) + " ",
-                    });
-                }
-
+                        Completion = ScriptText.OptionCompletion(invocation, option.Title),
+                    };
+                })));
                 if (rows.Count > 0)
                 {
+                    rows.Add(ScriptItem(script, invocation.Arguments) with { Subtitle = T("从下面选一个「{0}」", argument.Placeholder) });
                     return (rows, false);
                 }
             }
+        }
+
+        // 没填够、下拉参数填的不是选项：说清还要什么、能选哪几个，列表脚本也不拿它去跑（mac invocationRows / startList）
+        var wants = invocation.IsMissing
+            ? T("输入「{0} 空格 {1}」", invocation.Keyword,
+                string.Join(" ", script.Arguments.Take(script.RequiredCount).Skip(invocation.Arguments.Count).Select(argument => argument.Placeholder)))
+            : script.InvalidChoice(invocation.Arguments) is { } bad
+                ? T("「{0}」不是「{1}」能选的：{2}", invocation.Arguments[bad], script.Arguments[bad].Placeholder,
+                    string.Join(" / ", script.Arguments[bad].Choices.Select(option => option.Title)))
+                : null;
+        if (wants is not null)
+        {
+            rows.Add(ScriptItem(script, invocation.Arguments) with { Subtitle = wants });
+            return (rows, false);
         }
 
         // 从网上下载、还没看过的列表脚本也不跑（mac invocationRows / startList 同一个条件）：看过全文去掉标记、脚本库重读完才跑
         if (script.Mode != ScriptMode.List || script.IsDownloaded)
         {
             var row = ScriptItem(script, invocation.Arguments);
-            if (script.IsDownloaded && !invocation.IsMissing && script.InvalidChoice(invocation.Arguments) is null)
+            if (script.IsDownloaded)
             {
                 row = row with { Subtitle = T("从网上下载的脚本，↩ 先看一眼") };
             }
@@ -3189,16 +3230,12 @@ internal sealed partial class LauncherModel
                 return (rows, false);
             }
 
-            // 自己过滤的：标题、说明、拼音、首字母都认（同搜应用），对得上的按匹配分排、同分照脚本给的顺序（mac filtered）
+            // 自己过滤的：标题、说明、拼音、首字母都认（Filtered）
             var filter = script.Filters ? LauncherMatch.Fold(string.Join(" ", invocation.Arguments)) : string.Empty;
-            var scored = new List<(LauncherItem Item, double Score)>(result.Lines.Count);
-            for (var index = 0; index < result.Lines.Count; index++)
+            rows.AddRange(Filtered(filter, result.Lines.Select((line, index) =>
             {
-                var line = result.Lines[index];
-                var (names, initials) = filter.Length > 0
-                    ? LauncherMatch.SearchTerms(line.Title, null, null, new[] { line.Title, line.Subtitle })
-                    : (new List<string>(), new List<string>());
-                var item = new LauncherItem
+                var (names, initials) = SearchTerms(filter, line.Title, line.Subtitle);
+                return new LauncherItem
                 {
                     Names = names,
                     Initials = initials,
@@ -3213,14 +3250,7 @@ internal sealed partial class LauncherModel
                     Payload = line.Value,
                     Completion = line.Autocomplete is { } complete ? invocation.Keyword + " " + complete : null,
                 };
-                var score = filter.Length > 0 ? LauncherMatch.Score(filter, item) : 1;
-                if (score > 0)
-                {
-                    scored.Add((item, score));
-                }
-            }
-
-            rows.AddRange(scored.OrderByDescending(entry => entry.Score).Select(entry => entry.Item));
+            })));
 
             // 自己过滤的按打的字一行都没剩：同样不出行（mac filtered 是空的就是空的）
             return (rows, false);
@@ -3234,6 +3264,19 @@ internal sealed partial class LauncherModel
         StartList(script, invocation.Arguments, key);
         return (new List<LauncherItem> { ListNote(script, T("正在运行…")) }, false);
     }
+
+    /// <summary>按打的字过滤用的叫法（标题、说明、拼音、首字母，同搜应用）；没打字时不去算。</summary>
+    private static (List<string> Names, List<string> Initials) SearchTerms(string filter, string title, string? subtitle = null)
+        => filter.Length > 0
+            ? LauncherMatch.SearchTerms(title, null, null, subtitle is null ? new[] { title } : new[] { title, subtitle })
+            : (new List<string>(), new List<string>());
+
+    /// <summary>对得上 filter 的（没打字是全部），按匹配分排、同分照原来的顺序（mac filtered）：自己过滤的列表脚本、下拉参数的选项。</summary>
+    private static IEnumerable<LauncherItem> Filtered(string filter, IEnumerable<LauncherItem> items)
+        => filter.Length == 0
+            ? items
+            : items.Select(item => (Item: item, Score: LauncherMatch.Score(filter, item))).Where(entry => entry.Score > 0)
+                .OrderByDescending(entry => entry.Score).Select(entry => entry.Item);
 
     private LauncherItem ListNote(ScriptCommand script, string text) => new()
     {
@@ -3271,9 +3314,7 @@ internal sealed partial class LauncherModel
                     return;
                 }
 
-                var failure = outcome.Succeeded
-                    ? null
-                    : outcome.Reason ?? ScriptText.LastLine(outcome.Error) ?? ScriptText.LastLine(outcome.Output) ?? T("退出码 {0}", outcome.ExitCode);
+                var failure = ScriptHost.Failure(outcome, script);
                 var lines = ScriptText.Lines(outcome.Output, script.Folder);
                 dispatcher?.TryEnqueue(() =>
                 {

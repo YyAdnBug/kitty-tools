@@ -528,8 +528,77 @@ public sealed class ExplorerMenuTests
         Assert.IsFalse(ExplorerMenuRules.Movable(@"C:\x\a.txt", @"C:\x", move: true), "移动时本来就在那里");
         Assert.IsTrue(ExplorerMenuRules.Movable(@"C:\x\a.txt", @"C:\x", move: false), "复制照样复制一份");
 
-        Assert.AreEqual(("已移动", "「a.txt」"), ExplorerMenuRules.TransferReport(true, new[] { @"D:\a.txt" }, 0, 0));
-        Assert.AreEqual(("已复制", "2 项 · 1 项没能复制"), ExplorerMenuRules.TransferReport(false, new[] { "a", "b" }, 0, 1));
-        Assert.AreEqual("没有移动", ExplorerMenuRules.TransferReport(true, Array.Empty<string>(), 2, 0).Title);
+        // 标题写搬到了哪（mac FileMoves.report）；没成的小字是头一样的原因，说不出原因时写到哪
+        Assert.AreEqual(("已移到「归档」", "「a.txt」"), ExplorerMenuRules.TransferReport(true, "归档", new[] { @"D:\a.txt" }, 0, 0));
+        Assert.AreEqual(("已复制到「归档」", "2 项 · 1 项已经在那里"), ExplorerMenuRules.TransferReport(false, "归档", new[] { "a", "b" }, 1, 0));
+        Assert.AreEqual(("复制了 2 项，1 项没成", "磁盘空间不够了"), ExplorerMenuRules.TransferReport(false, "归档", new[] { "a", "b" }, 0, 1, "磁盘空间不够了"));
+        Assert.AreEqual("到「归档」", ExplorerMenuRules.TransferReport(true, "归档", new[] { "a" }, 0, 1).Detail);
+        Assert.AreEqual(("没能移动到「归档」", "可能是没有权限，或者那里放不下"), ExplorerMenuRules.TransferReport(true, "归档", Array.Empty<string>(), 0, 1));
+        Assert.AreEqual("没有移动", ExplorerMenuRules.TransferReport(true, "归档", Array.Empty<string>(), 2, 0).Title);
+    }
+
+    [TestMethod]
+    public void PathsForTheTerminalAndNamesWithoutExtension()
+    {
+        Assert.AreEqual(@"C:\Users\me\a.txt", ExplorerMenuRules.ShellText(new[] { @"C:\Users\me\a.txt" }), "不用引号的原样");
+        Assert.AreEqual("\"C:\\Program Files\\x\" D:\\照片", ExplorerMenuRules.ShellText(new[] { @"C:\Program Files\x", @"D:\照片" }), "几个用空格隔开");
+        Assert.AreEqual("\"C:\\a&b\"", ExplorerMenuRules.ShellText(new[] { @"C:\a&b" }), "命令提示符里有意思的字要引号");
+        Assert.AreEqual("\"\\\\nas\\共 享\\\\\"", ExplorerMenuRules.ShellText(new[] { @"\\nas\共 享\" }), "结尾的反斜杠写两个，不吃掉引号");
+
+        bool Known(string extension) => extension is ".docx" or ".png";
+        Assert.AreEqual("报告\r\n图", ExplorerMenuRules.StemText(new[] { @"C:\x\报告.docx", @"C:\x\图.png" }, _ => false, Known));
+        Assert.AreEqual("报告 v2.0 最终版", ExplorerMenuRules.StemText(new[] { @"C:\x\报告 v2.0 最终版" }, _ => false, Known), "不认得的不去");
+        Assert.AreEqual("资料.docx", ExplorerMenuRules.StemText(new[] { @"C:\x\资料.docx" }, _ => true, Known), "文件夹不动");
+        Assert.AreEqual(".png", ExplorerMenuRules.StemText(new[] { @"C:\x\.png" }, _ => false, Known), "只有扩展名的不动");
+    }
+
+    [TestMethod]
+    public async Task PasswordsAreAskedUntilRight()
+    {
+        // 查漏 gap-6 第 1 条：原来错三次就当成解好了
+        var tries = new List<string?>();
+        var wrongs = new List<bool>();
+        async Task<(bool Done, bool Result)> Run(Func<int, string?> typed)
+        {
+            tries.Clear();
+            wrongs.Clear();
+            return await TarArchives.UntilPasswordAsync(
+                password =>
+                {
+                    tries.Add(password);
+                    return Task.FromResult(password == "对");
+                },
+                ok => !ok,
+                wrong =>
+                {
+                    wrongs.Add(wrong);
+                    return Task.FromResult(typed(wrongs.Count));
+                });
+        }
+
+        Assert.AreEqual((true, true), await Run(count => count < 6 ? "错" : "对"), "错五次照样接着问");
+        Assert.AreEqual(7, tries.Count);
+        Assert.IsNull(tries[0]);
+        CollectionAssert.AreEqual(new[] { false, true, true, true, true, true }, wrongs, "头一回不说「不对」");
+        Assert.AreEqual((false, false), await Run(count => count < 4 ? "错" : null), "取消了不算解好");
+    }
+
+    [TestMethod]
+    public void RarVolumesAreRecognized()
+    {
+        byte[] four = [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00, 0xCF, 0x90, 0x73, 0x01, 0x00, 0x0D, 0x00];
+        Assert.IsTrue(TarArchives.IsRarVolume(four));
+        four[10] = 0x00;
+        Assert.IsFalse(TarArchives.IsRarVolume(four));
+        // RAR5：签名、CRC32、头大小 0x0A、类型 1、头标志 1（带附加区大小 0x05）、归档标志 1
+        byte[] five = [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00, 0x33, 0x92, 0xB5, 0xE5, 0x0A, 0x01, 0x01, 0x05, 0x01, 0x00];
+        Assert.IsTrue(TarArchives.IsRarVolume(five));
+        five[16] = 0x04;
+        Assert.IsFalse(TarArchives.IsRarVolume(five));
+        five[14] = 0x00;
+        five[15] = 0x03;
+        Assert.IsTrue(TarArchives.IsRarVolume(five), "不带附加区的，归档标志紧跟着");
+        Assert.IsFalse(TarArchives.IsRarVolume(five.AsSpan(0, 13)), "读不全");
+        Assert.IsFalse(TarArchives.IsRarVolume("PK\u0003\u0004"u8));
     }
 }

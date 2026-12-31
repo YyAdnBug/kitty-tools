@@ -573,6 +573,15 @@ public static partial class ScriptText
             : ListRun.Rerun;
 
     /// <summary>
+    /// 列表脚本的这一行是不是还在等结果（mac isPending）：看得见的是上一次的、或者「正在运行…」（scriptline:-1），新的一遍正在跑。
+    /// pending：正在跑的是哪一条 + 哪组参数；shown：眼前这几行是哪一份的。别的脚本在跑不挡这一条的行。
+    /// Enter 记下来等结果，Ctrl+Enter、Ctrl+C、Ctrl+1–9 只响一声：不对着旧的那一行动手。
+    /// </summary>
+    public static bool IsListPending(string target, string? pending, string? shown)
+        => pending is not null && target.StartsWith("scriptline:", StringComparison.Ordinal) &&
+           (target == "scriptline:-1" || string.Equals(pending, shown, StringComparison.Ordinal));
+
+    /// <summary>
     /// 「别名 空格 …」那几行放哪（mac search() 的 leading / trailing 和 startList）：排在普通结果前面，下面照常接普通结果
     /// （「time machine」照样搜得到应用、「time in tokyo」照样出时区那一行）。下载来、还没看过的（trusted = false）接在普通结果后面：
     /// Enter 在它上面是先看全文，不抢第一行。列表脚本没跑成（failed）、others 里又有别的结果时那行错误不留；网页搜索、补全提示这些
@@ -706,6 +715,17 @@ public static partial class ScriptText
         }
 
         return text;
+    }
+
+    /// <summary>
+    /// 选了下拉参数的一个选项（Enter / Tab）以后搜索框里的字（mac choiceRows）：前面打好的 + 这一个，后面还有参数的接一个空格。
+    /// 只有一个参数的脚本整段就是它（Tokens 不去引号），不括引号：括了的话引号会跟着交给脚本、也对不上选项。
+    /// </summary>
+    public static string OptionCompletion(ScriptInvocation invocation, string title)
+    {
+        var count = invocation.Script.Arguments.Count;
+        var parts = invocation.Arguments.Take(invocation.Typing).Append(title);
+        return invocation.Keyword + " " + string.Join(" ", count > 1 ? parts.Select(Quoted) : parts) + (invocation.Typing + 1 < count ? " " : string.Empty);
     }
 
     /// <summary>填进搜索框时：带空白的（或者开头是引号的）括上引号。</summary>

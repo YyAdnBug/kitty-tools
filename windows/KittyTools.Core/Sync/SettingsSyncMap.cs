@@ -330,7 +330,7 @@ public static class SettingsSyncMap
         Flag("dockPreviewSwitcherScreens", "SwitcherScreens");
         // 资源管理器右键（插件，PLAN-v33，mac 访达右键）：每一项开不开、跳过的名单、解压后移到回收站和 mac 同步（意思一样）；
         // 添没添加留在本机（mac Feature.syncsAddition = false），「其他格式和选项…」上次选的是这台电脑的界面状态
-        foreach (var item in Enum.GetValues<ExplorerItem>())
+        foreach (var item in Enum.GetValues<ExplorerItem>().Where(ExplorerMenuRules.InMac))
         {
             Flag(ExplorerMenuRules.MacKey(item), "FinderMenu" + ExplorerMenuRules.Key(item));
             // PLAN-v45：放不放第一层（mac finderMenuTop<名字>，注册了默认值）
@@ -413,6 +413,13 @@ public static class SettingsSyncMap
         // 换的是 ⌘Tab（dockPreviewReplaceCmdTab），在一边换掉系统的键不该把另一边的也换了
         List("SwitcherExcludedApps");
         Flag("SwitcherReplacesAltTab");
+        // 资源管理器右键里 mac 要按住 ⌥ 才有、没有单独设置的两项（PLAN-v69 §3.11）
+        foreach (var item in Enum.GetValues<ExplorerItem>().Where(item => !ExplorerMenuRules.InMac(item)))
+        {
+            Flag("FinderMenu" + ExplorerMenuRules.Key(item));
+            Flag("FinderMenuTop" + ExplorerMenuRules.Key(item));
+        }
+
         return keys;
     }
 

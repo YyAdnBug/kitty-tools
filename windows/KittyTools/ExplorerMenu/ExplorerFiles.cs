@@ -7,7 +7,11 @@
 // - 同一块盘上移动 = 直接改名。跨盘移动、复制 = 先拷到目标文件夹里一个临时名「.kitty-…」，拷完改成正式名字，移动的这时才删原件；
 //   「停止」、出错只删临时名，原件、别人的文件都不碰。原件删不掉（只读、被占着）照实说。
 // - 文件夹里的联接点、符号链接不跟进去（会绕回自己）、不拷，做完说几个没拷；OneDrive 这类云文件照常拷（它们不是链接）。
-// - 做完底部说一声，带「在资源管理器中显示」「撤销」（资源管理器的 Ctrl+Z 撤不回我们做的）：移动的挪回原处、用原来的名字，原处已经有同名的不动、照实说；
+// - 跨盘移动：有没拷的链接，或者拷完再数一遍、原件里比拷过去的多（拷的时候有程序往里写了新的），原件一样都不删、照实说（mac move 拷完核对）；
+//   这种、还有原件没删掉的，撤销时把拷过去的那份移到回收站，原件本来就还在；原件后来没了，拷过去的就是唯一的一份，照常挪回去；
+//   原件只剩一部分（删到一半）两边都不动。
+// - 整块盘、系统文件夹、桌面文档这些和用户文件夹本身不给移动、可以复制（LauncherOpeners.CanMove，mac protection）。
+// - 做完底部说一声（写搬到了哪个文件夹；没成的写头一样的原因），带「在资源管理器中显示」「撤销」（资源管理器的 Ctrl+Z 撤不回我们做的）：移动的挪回原处、用原来的名字，原处已经有同名的不动、照实说；
 //   复制的把复制出来的移到回收站（能还原）。撤销的移动排进同一条队、同样能停。
 // ponytail: 停止按文件算：一个很大的文件拷到一半停不下，等它拷完才停；要停在半中间得换 CopyFileEx 带回调。
 // ponytail: 临时名不藏起来（Windows 上点开头的名字不算隐藏）；闪退留下的「.kitty-…」不自动清，用户看得见、能自己删。
@@ -29,7 +33,12 @@ internal static class ExplorerFiles
         public long Reported;
     }
 
-    private sealed record Outcome(List<(string From, string To)> Done, int Skipped, int Failed, int Links, int Kept, bool Stopped);
+    /// <summary>搬好的一样。OriginalLeft：移动的、原件还在原处（没拷全没去动它，或者没删掉）。</summary>
+    private sealed record Landed(string From, string To, bool OriginalLeft);
+
+    /// <summary>Whole：跨盘移动里没拷全、原件没去动的有几样；Kept：原件该删、没删掉的有几样；Problem：头一样没成的原因。</summary>
+    private sealed record Outcome(
+        List<Landed> Done, int Whole, int Skipped, int Failed, int Links, int Kept, bool Stopped, string? Problem);
 
     /// <summary>「移动到 ▸」「复制到 ▸」最后的「选择文件夹…」：先选文件夹（选的记进最近选过的，下次子菜单里直接有它，同 mac FileMoves.remember），再搬。</summary>
     public static async Task ChooseAndTransferAsync(List<string> paths, bool move)
@@ -47,7 +56,7 @@ internal static class ExplorerFiles
         }
 
         ExplorerMenuHost.RememberFolder(folder);
-        await TransferAsync(existing.Select(path => new Move(path, folder, null)).ToList(), move, undo: false);
+        await TransferAsync(existing, folder, move);
     }
 
     /// <summary>子菜单里列的那一个文件夹 / 盘（ExplorerMenuHost 已经核对过它还列着）：不在了照实说，在就搬。</summary>
@@ -62,43 +71,44 @@ internal static class ExplorerFiles
 
         if (!Directory.Exists(folder))
         {
-            NoticeHost.Show(move ? T("没有移动") : T("没有复制"), T("文件夹不在了"), NoticeTone.Warning);
+            NoticeHost.Show(move ? T("没有移动") : T("没有复制"), T("「{0}」不在了（删掉、改了名，或者那块盘没接上）", Place(folder)), NoticeTone.Warning);
             return;
         }
 
-        await TransferAsync(existing.Select(path => new Move(path, folder, null)).ToList(), move, undo: false);
+        await TransferAsync(existing, folder, move);
     }
 
-    private static Task TransferAsync(List<Move> moves, bool move, bool undo)
-        => ExplorerQueue.RunAsync(undo ? T("正在放回原处") : move ? T("正在移动") : T("正在复制"), async (progress, token) =>
+    /// <summary>提示里这个文件夹叫什么：子菜单里列着的用那里的名字（「桌面」「E 盘的卷标」），不然是文件夹名。</summary>
+    private static string Place(string folder)
+        => ExplorerMenuHost.Targets().FirstOrDefault(target => ExplorerMenuRules.SameFolder(target.Path, folder))?.Title ?? ExplorerMenuRules.FolderName(folder);
+
+    private static Task TransferAsync(List<string> paths, string folder, bool move)
+        => ExplorerQueue.RunAsync(move ? T("正在移动") : T("正在复制"), async (progress, token) =>
         {
-            var outcome = await Task.Run(() => Transfer(moves, move, progress, token));
-            Log.Info($"explorer.transfer move={move} undo={undo} done={outcome.Done.Count} skipped={outcome.Skipped} failed={outcome.Failed} stopped={outcome.Stopped}");
-            return () => Report(outcome, move, undo);
+            var place = Place(folder);
+            var outcome = await Task.Run(() => Transfer(paths.Select(path => new Move(path, folder, null)).ToList(), move, progress, token));
+            Log.Info($"explorer.transfer move={move} done={outcome.Done.Count} skipped={outcome.Skipped} failed={outcome.Failed} links={outcome.Links} whole={outcome.Whole} kept={outcome.Kept} stopped={outcome.Stopped}");
+            return () => Report(outcome, move, place);
         });
 
-    private static void Report(Outcome outcome, bool move, bool undo)
+    private static void Report(Outcome outcome, bool move, string place)
     {
-        var targets = outcome.Done.Select(pair => pair.To).ToList();
-        if (undo)
-        {
-            var left = outcome.Failed + outcome.Skipped;
-            NoticeHost.Show(outcome.Done.Count > 0 ? T("已放回原处") : T("没能放回原处"),
-                left > 0 ? T("{0} 项没能放回：原处已经有同名的了，或者已经不在了", left) : T("{0} 项", outcome.Done.Count),
-                left > 0 ? NoticeTone.Warning : NoticeTone.Success,
-                targets.Count > 0 ? new[] { NoticeActions.Reveal(targets[0]) } : Array.Empty<NoticeAction>());
-            return;
-        }
-
-        var (title, detail) = ExplorerMenuRules.TransferReport(move, targets, outcome.Skipped, outcome.Failed);
+        var targets = outcome.Done.Select(item => item.To).ToList();
+        var (title, detail) = ExplorerMenuRules.TransferReport(move, place, targets, outcome.Skipped, outcome.Failed, outcome.Problem);
         if (outcome.Stopped)
         {
             title = move ? T("已停止移动") : T("已停止复制");
+            detail = targets.Count == 0 && outcome.Failed == 0 ? string.Empty : detail;
         }
 
         if (outcome.Links > 0)
         {
             detail += " · " + T("{0} 个链接没拷", outcome.Links);
+        }
+
+        if (outcome.Whole > 0)
+        {
+            detail += " · " + T("{0} 项没拷全，原件还在原处", outcome.Whole);
         }
 
         if (outcome.Kept > 0)
@@ -114,32 +124,110 @@ internal static class ExplorerFiles
             actions.Add(new NoticeAction(T("撤销"), () => _ = move ? UndoMoveAsync(done) : UndoCopyAsync(targets)));
         }
 
-        NoticeHost.Show(title, detail, outcome.Failed > 0 || outcome.Kept > 0 ? NoticeTone.Warning : NoticeTone.Success, actions.ToArray());
+        var clean = outcome.Failed == 0 && outcome.Kept == 0 && outcome.Whole == 0;
+        NoticeHost.Show(title, detail, clean ? NoticeTone.Success : targets.Count == 0 && !outcome.Stopped ? NoticeTone.Error : NoticeTone.Warning, actions.ToArray());
     }
 
-    /// <summary>撤销移动：挪回原处、用原来的名字（被占了的不动）。</summary>
-    private static Task UndoMoveAsync(List<(string From, string To)> done)
-        => TransferAsync(done.Select(pair => new Move(pair.To, Path.GetDirectoryName(pair.From) ?? pair.From, Path.GetFileName(pair.From))).ToList(),
-            move: true, undo: true);
+    /// <summary>
+    /// 撤销移动（mac undoMove）：排一个活、一条提示、一个「停止」。挪回原处、用原来的名字，被占了的、已经不在了的不动。
+    /// </summary>
+    private static Task UndoMoveAsync(List<Landed> items)
+        => ExplorerQueue.RunAsync(T("正在撤销移动…"), async (progress, token) =>
+        {
+            var (back, leftBehind, problem) = await Task.Run(() => MoveBack(items, progress, token));
+            var rest = items.Count - back;
+            var stopped = rest > 0 && token.IsCancellationRequested;
+            Log.Info($"explorer.undo-move items={items.Count} back={back} left={leftBehind} stopped={stopped}");
+            return () =>
+            {
+                if (stopped)
+                {
+                    NoticeHost.Show(T("已停止撤销"), T("挪回了 {0} 项", back), NoticeTone.Normal);
+                }
+                else if (rest > 0)
+                {
+                    NoticeHost.Show(back == 0 ? T("没能撤销移动") : T("撤销了 {0} 项，{1} 项没挪回去", back, rest),
+                        problem ?? T("原处已经有同名的，或者挪过去的又被挪走、改了名"), NoticeTone.Warning);
+                }
+                else if (leftBehind > 0)
+                {
+                    NoticeHost.Show(T("已撤销移动"), T("{0} 项挪回来了，那边的没能删掉（只读的盘、上了锁，或者没有权限）", leftBehind), NoticeTone.Warning);
+                }
+                else
+                {
+                    NoticeHost.Show(T("已撤销移动"), items.Count == 1 ? T("「{0}」", Path.GetFileName(items[0].From)) : T("{0} 项挪回了原处", items.Count),
+                        NoticeTone.Normal, NoticeActions.Reveal(items[0].From));
+                }
+            };
+        });
 
-    /// <summary>撤销复制：复制出来的移到回收站（同 mac 移到废纸篓，能还原）。</summary>
+    /// <summary>
+    /// 挪回去（线程池里）。原件还在的：拷过去的那份是多出来的，移到回收站就算放回；原件后来没了，它就是唯一的一份，照常挪回去；
+    /// 原件比它少（删原件删到一半）的两边都不动——这时移走它会丢东西。
+    /// </summary>
+    private static (int Back, int LeftBehind, string? Problem) MoveBack(List<Landed> items, IProgress<(double, string)> progress, CancellationToken token)
+    {
+        var back = 0;
+        string? problem = null;
+        var moves = new List<Move>();
+        foreach (var item in items)
+        {
+            if (token.IsCancellationRequested)
+            {
+                break;
+            }
+
+            if (!item.OriginalLeft || !ExplorerMenuHost.Exists(item.From))
+            {
+                moves.Add(new Move(item.To, Path.GetDirectoryName(item.From) ?? item.From, Path.GetFileName(item.From)));
+            }
+            else if (!ExplorerMenuHost.Exists(item.To))
+            {
+                continue;
+            }
+            else if (!Matches(item.To, item.From, Directory.Exists(item.To)))
+            {
+                problem ??= T("原处只剩一部分，两边都没动");
+            }
+            else if (LauncherOpeners.Recycle(item.To) is { } error)
+            {
+                problem ??= error;
+            }
+            else
+            {
+                back++;
+            }
+        }
+
+        var outcome = Transfer(moves, move: true, progress, token);
+        return (back + outcome.Done.Count, outcome.Whole + outcome.Kept, problem ?? outcome.Problem);
+    }
+
+    /// <summary>撤销复制：复制出来的移到回收站（同 mac 移到废纸篓，能还原）；已经不在了的不算。</summary>
     private static async Task UndoCopyAsync(List<string> copies)
     {
-        var failed = await Task.Run(() => copies.Count(path => ExplorerMenuHost.Exists(path) && LauncherOpeners.Recycle(path) is not null));
-        NoticeHost.Show(failed == copies.Count ? T("没能撤销复制") : T("已撤销复制"),
-            failed > 0 ? T("{0} 项没能移到回收站", failed) : T("复制出来的 {0} 项移到了回收站", copies.Count),
-            failed > 0 ? NoticeTone.Warning : NoticeTone.Normal);
+        var moved = await Task.Run(() => copies.Count(path => ExplorerMenuHost.Exists(path) && LauncherOpeners.Recycle(path) is null));
+        if (moved == copies.Count)
+        {
+            NoticeHost.Show(T("已撤销复制"), T("复制出来的 {0} 项移到了回收站", moved), NoticeTone.Normal);
+            return;
+        }
+
+        NoticeHost.Show(moved == 0 ? T("没能撤销复制") : T("撤销了 {0} 项，{1} 项没动", moved, copies.Count - moved),
+            T("复制出来的已经被挪走、改了名，或者没有权限"), NoticeTone.Warning);
     }
 
     // MARK: 在线程池里做
 
     private static Outcome Transfer(List<Move> moves, bool move, IProgress<(double Fraction, string Detail)> progress, CancellationToken token)
     {
-        // 同一块盘上的移动是改名、一下就好，不去量（几十万个文件的文件夹量一遍要好几秒）
-        var sizes = moves.Select(item => move && SameRoot(item.Source, item.Folder) ? 0 : SizeOf(item.Source)).ToList();
+        // 同一块盘上的移动是改名、一下就好，不去量（几十万个文件的文件夹量一遍要好几秒）；不给移的（整块盘）更不去量
+        bool Blocked(Move item) => move && item.Name is null && !LauncherOpeners.CanMove(item.Source);
+        var sizes = moves.Select(item => (move && SameRoot(item.Source, item.Folder)) || Blocked(item) ? 0 : SizeOf(item.Source)).ToList();
         var tally = new Tally { Total = sizes.Sum() };
-        var done = new List<(string, string)>();
-        int skipped = 0, failed = 0, kept = 0;
+        var done = new List<Landed>();
+        int whole = 0, skipped = 0, failed = 0, kept = 0;
+        string? problem = null;
         var stopped = false;
         for (var index = 0; index < moves.Count; index++)
         {
@@ -153,6 +241,14 @@ internal static class ExplorerFiles
             if (!ExplorerMenuHost.Exists(source) || !Directory.Exists(folder))
             {
                 failed++;
+                problem ??= Directory.Exists(folder) ? T("选中的东西不在了") : T("文件夹不在了");
+                continue;
+            }
+
+            if (Blocked(moves[index]))
+            {
+                failed++;
+                problem ??= T("整块盘、系统文件夹、主目录不能移动，可以复制");
                 continue;
             }
 
@@ -176,12 +272,15 @@ internal static class ExplorerFiles
                 // 同一块盘上移动：改名（不行的话——挂在文件夹上的另一块盘——走拷贝）
                 if (move && SameRoot(source, folder) && Land(source, target, isDir, name is null) is { } renamed)
                 {
-                    done.Add((source, renamed));
+                    done.Add(new Landed(source, renamed, false));
                     Advance(tally, sizes[index], progress);
                     continue;
                 }
 
+                var links = tally.Links;
                 Copy(source, temp, isDir, tally, progress, token);
+                // 移动的拷完再数一遍（拷过去的那份还叫临时名，别的程序碰不着它）
+                var complete = !move || (tally.Links == links && Matches(source, temp, isDir));
                 var landed = Land(temp, target, isDir, name is null);
                 if (landed is null)
                 {
@@ -190,11 +289,10 @@ internal static class ExplorerFiles
                     continue;
                 }
 
-                done.Add((source, landed));
-                if (move && !Remove(source, isDir))
-                {
-                    kept++;
-                }
+                var removed = complete && move && Remove(source, isDir);
+                done.Add(new Landed(source, landed, move && !removed));
+                whole += complete ? 0 : 1;
+                kept += complete && move && !removed ? 1 : 0;
             }
             catch (OperationCanceledException)
             {
@@ -207,10 +305,49 @@ internal static class ExplorerFiles
                 Log.Warn($"explorer.transfer-item-failed {ex.GetType().Name}");
                 Delete(temp, isDir);
                 failed++;
+                problem ??= ErrorText.For(ex);
             }
         }
 
-        return new Outcome(done, skipped, failed, tally.Links, kept, stopped);
+        return new Outcome(done, whole, skipped, failed, tally.Links, kept, stopped, problem);
+    }
+
+    /// <summary>原件里的都在拷过去的那份里了（数得上）：自己就是链接的、数不全的不算。</summary>
+    private static bool Matches(string source, string copy, bool isDir)
+    {
+        try
+        {
+            if (IsLink(isDir ? new DirectoryInfo(source) : new FileInfo(source)))
+            {
+                return false;
+            }
+
+            return !isDir || Walk(new DirectoryInfo(source), skipsUnreadable: false).Count() <= Walk(new DirectoryInfo(copy), skipsUnreadable: false).Count();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"explorer.count-failed {ex.GetType().Name}");
+            return false;
+        }
+    }
+
+    /// <summary>联接点、符号链接（OneDrive 的占位文件也带着重解析的标记，但没有指向哪里，不算）。</summary>
+    internal static bool IsLink(FileSystemInfo entry) => entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && entry.LinkTarget is not null;
+
+    /// <summary>一棵文件夹里的每一样（隐藏的、系统的也算）：链接照样给出来、不跟进去——.NET 自己的递归会跟，绕成圈时没完，还会走到文件夹外面去。</summary>
+    internal static IEnumerable<FileSystemInfo> Walk(DirectoryInfo folder, bool skipsUnreadable = true)
+    {
+        foreach (var entry in folder.EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = skipsUnreadable }))
+        {
+            yield return entry;
+            if (entry is DirectoryInfo inner && !IsLink(inner))
+            {
+                foreach (var deeper in Walk(inner, skipsUnreadable))
+                {
+                    yield return deeper;
+                }
+            }
+        }
     }
 
     internal static string FreeName(string name, string folder, bool isDir)
@@ -271,14 +408,14 @@ internal static class ExplorerFiles
         {
             token.ThrowIfCancellationRequested();
             var target = Path.Combine(destination, entry.Name);
+            if (IsLink(entry))
+            {
+                tally.Links++;
+                continue;
+            }
+
             if (entry is DirectoryInfo folder)
             {
-                if (folder.LinkTarget is not null)
-                {
-                    tally.Links++;
-                    continue;
-                }
-
                 Copy(folder.FullName, target, true, tally, progress, token);
             }
             else
@@ -314,8 +451,7 @@ internal static class ExplorerFiles
             }
 
             return Directory.Exists(path)
-                ? new DirectoryInfo(path).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = true })
-                    .Sum(file => file.Length)
+                ? Walk(new DirectoryInfo(path)).OfType<FileInfo>().Sum(file => file.Length)
                 : 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -360,9 +496,8 @@ internal static class ExplorerFiles
     {
         try
         {
-            var items = isDir
-                ? new DirectoryInfo(path).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = true })
-                    .Append(new DirectoryInfo(path))
+            IEnumerable<FileSystemInfo> items = isDir
+                ? Walk(new DirectoryInfo(path)).Append(new DirectoryInfo(path))
                 : new FileSystemInfo[] { new FileInfo(path) };
             foreach (var item in items)
             {

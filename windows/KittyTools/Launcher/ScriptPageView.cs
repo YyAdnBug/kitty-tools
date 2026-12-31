@@ -112,8 +112,10 @@ internal sealed partial class ScriptPageView : Grid
             _note.Foreground = Theme.Caution();
             SetLine(_warning, page.Problem ??
                 (page.Blocked ? T("里面有看不见的字（标成 ⟦U+…⟧）：显示出来的和真会跑的不一样，不能运行。用编辑器删掉它们再试") : null));
-            SetBody(page.Text, T("正在读取…"), styled: false);
-            AutomationProperties.SetName(_scroller, page.Text is null ? T("正在读取…") : T("脚本全文"));
+            // 读不出来的：上面一行橙字写原因，正文空着
+            var waiting = page.Problem is null ? T("正在读取…") : string.Empty;
+            SetBody(page.Text, waiting, styled: false);
+            AutomationProperties.SetName(_scroller, page.Text is null ? page.Problem ?? waiting : T("脚本全文"));
         }
         else
         {

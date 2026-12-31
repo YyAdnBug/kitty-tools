@@ -44,6 +44,13 @@ public enum ExplorerItem
     NewBeside,
     /// <summary>自己的脚本：一个脚本一项，归「启动器」的脚本命令。</summary>
     Scripts,
+
+    // 按住 ⌥ 右键时 mac 换出来的两项（FinderMenu.build 的 option）：注册表里的静态动词看不了修饰键，做成两项自己的、默认不显示。
+    // 两个名字只有 Windows 有，不和 mac 同步（InMac）
+    /// <summary>拷贝路径（终端写法）：有空格这些的带引号，几个用空格隔开。</summary>
+    CopyShellPath,
+    /// <summary>拷贝名称（不带扩展名）。</summary>
+    CopyStem,
 }
 
 /// <summary>右键里的一条脚本（mac FinderScript）：路径、名字、什么时候出（ScriptScope）、图标的键（ExplorerMenuRules.ScriptIcon 或带表情的那个）。</summary>
@@ -89,7 +96,8 @@ public sealed record ExplorerRequest(string Action, IReadOnlyList<string> Paths,
 
     /// <summary>
     /// KittyTools.exe --explorer 动作 路径 [送到的文件夹]：不是这个写法、动作不认得、路径不像 Windows 的完整路径给 null。
-    /// 移动到 / 复制到后面多一个文件夹（盘根写成 "E:\\"，解出来是 E:\；有的解法给 E:"，CleanPath 换回来）。
+    /// 移动到 / 复制到后面多一个文件夹（盘根写成 "E:\\"，解出来是 E:\；有的解法给 E:"，CleanPath 换回来）；在空白处跑自己的脚本是脚本在前、
+    /// 文件夹在后（ExplorerMenuRules.Command 写明了为什么）。
     /// </summary>
     public static ExplorerRequest? Parse(IReadOnlyList<string> args)
     {
@@ -125,7 +133,9 @@ public sealed record ExplorerRequest(string Action, IReadOnlyList<string> Paths,
             }
         }
 
-        return new ExplorerRequest(args[at + 1], new[] { path }, to);
+        return args[at + 1] == ExplorerMenuRules.ScriptHere
+            ? to is null ? null : new ExplorerRequest(args[at + 1], new[] { to }, path)
+            : new ExplorerRequest(args[at + 1], new[] { path }, to);
     }
 
     /// <summary>管道里的几行：explorer、动作、（「&gt;文件夹」）、每行一个路径（路径里不会有换行：Windows 的文件名不许有控制字符）。</summary>
@@ -197,6 +207,8 @@ public static class ExplorerMenuRules
     public const string Pin = "pin";
     public const string ScanCode = "scan-code";
     public const string NewBeside = "new-beside";
+    public const string CopyShellPath = "copy-shell-path";
+    public const string CopyStem = "copy-stem";
 
     /// <summary>自己的脚本：选中的东西是参数；ScriptHere 是在空白处点的，没有参数、在那个文件夹里跑。</summary>
     public const string Script = "script";
@@ -209,7 +221,7 @@ public static class ExplorerMenuRules
     public static readonly IReadOnlySet<string> Actions = new HashSet<string>(StringComparer.Ordinal)
     {
         CopyPath, CopyName, CopyText, MoveTo, CopyTo, Zip, TarGz, SevenZip, CompressMore, ExtractHere, ExtractTo, NewText,
-        TranslateText, Pin, Customize, ScanCode, NewBeside, Script, ScriptHere,
+        TranslateText, Pin, Customize, ScanCode, NewBeside, Script, ScriptHere, CopyShellPath, CopyStem,
     };
 
     /// <summary>「钉到屏幕」一次最多钉几张（同 mac FinderMenuItem.maxPins）。</summary>
@@ -218,8 +230,8 @@ public static class ExplorerMenuRules
     /// <summary>设置页里一项一行的顺序（同 mac FinderMenuTab.rows 里 Windows 有的那几项），也是菜单里的顺序。</summary>
     public static readonly IReadOnlyList<ExplorerItem> Rows = new[]
     {
-        ExplorerItem.NewFile, ExplorerItem.NewBeside, ExplorerItem.CopyPath, ExplorerItem.CopyName, ExplorerItem.CopyText, ExplorerItem.ScanCode,
-        ExplorerItem.TranslateText, ExplorerItem.Pin, ExplorerItem.Transfer, ExplorerItem.CopyTo, ExplorerItem.Compress, ExplorerItem.Extract,
+        ExplorerItem.NewFile, ExplorerItem.NewBeside, ExplorerItem.CopyPath, ExplorerItem.CopyShellPath, ExplorerItem.CopyName, ExplorerItem.CopyStem,
+        ExplorerItem.CopyText, ExplorerItem.ScanCode, ExplorerItem.TranslateText, ExplorerItem.Pin, ExplorerItem.Transfer, ExplorerItem.CopyTo, ExplorerItem.Compress, ExplorerItem.Extract,
         ExplorerItem.Scripts,
     };
 
@@ -238,14 +250,17 @@ public static class ExplorerMenuRules
     /// <summary>mac 偏好键「放不放第一层」（finderMenuTop&lt;名字&gt;，同步、导出用）。</summary>
     public static string TopKey(ExplorerItem item) => "finderMenuTop" + Key(item);
 
+    /// <summary>mac 也有这一项（设置的键两边通用）；终端写法、不带扩展名那两项 mac 没有单独的键，只在 Windows 之间同步。</summary>
+    public static bool InMac(ExplorerItem item) => item is not (ExplorerItem.CopyShellPath or ExplorerItem.CopyStem);
+
     /// <summary>
     /// 没存过时放不放第一层（同 mac defaultTop，12-09 A2）：按类型才出的几项和新建文件、拷贝路径、移动到、压缩为在第一层，其余收进去。
     /// </summary>
     public static bool DefaultTop(ExplorerItem item) => item is ExplorerItem.NewFile or ExplorerItem.CopyPath or ExplorerItem.CopyText
         or ExplorerItem.Transfer or ExplorerItem.Compress or ExplorerItem.Extract;
 
-    /// <summary>没存过时显示不显示（mac defaultOn）：识别二维码默认不显示——「拷贝图中文字」碰到二维码已经拷它的内容。</summary>
-    public static bool DefaultOn(ExplorerItem item) => item != ExplorerItem.ScanCode;
+    /// <summary>没存过时显示不显示（mac defaultOn）：识别二维码默认不显示——「拷贝图中文字」碰到二维码已经拷它的内容；mac 要按住 ⌥ 才有的两项也不显示。</summary>
+    public static bool DefaultOn(ExplorerItem item) => item is not (ExplorerItem.ScanCode or ExplorerItem.CopyShellPath or ExplorerItem.CopyStem);
 
     /// <summary>按类型才出、放第一层时排在最前面的（同 mac isTypeSpecific）。</summary>
     public static bool IsTypeSpecific(ExplorerItem item)
@@ -269,6 +284,8 @@ public static class ExplorerMenuRules
         ExplorerItem.ScanCode => T("识别二维码"),
         ExplorerItem.NewBeside => T("选中时也能新建文件"),
         ExplorerItem.Scripts => T("自己的脚本"),
+        ExplorerItem.CopyShellPath => T("拷贝路径（终端写法）"),
+        ExplorerItem.CopyStem => T("拷贝名称（不带扩展名）"),
         _ => T("解压到这里、解压到…"),
     };
 
@@ -341,6 +358,8 @@ public static class ExplorerMenuRules
         ExplorerItem.NewFile => T("建一个空的「文本文件.txt」，在资源管理器里选中它、直接改名；重名的自动加「 (2)」。"),
         ExplorerItem.CopyPath => T("完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径，快捷方式是原身的路径。拷好后顶部提示说一声，剪贴板历史里也有。"),
         ExplorerItem.CopyName => T("带扩展名，几样就一行一个。"),
+        ExplorerItem.CopyShellPath => T("能直接粘进终端：有空格、括号这些的加上双引号，几个用空格隔开。"),
+        ExplorerItem.CopyStem => T("去掉 .docx、.png 这类系统认得的扩展名，文件夹的名字不动；几样就一行一个。"),
         ExplorerItem.CopyText => T("只在选中的是图片时出现；有二维码就拷它的内容。"),
         ExplorerItem.ScanCode => T("只在选中的是图片时出现：把二维码、条码的内容拷进剪贴板，是网址的在顶部提示上能点开。"),
         ExplorerItem.NewBeside => T("选中一个文件夹时建在它里面，选中别的建在旁边；建的和空白处的「新建文本文件」一样。"),
@@ -358,7 +377,7 @@ public static class ExplorerMenuRules
     public static bool Appears(ExplorerItem item, ExplorerTarget target) => item switch
     {
         // 脚本在哪种右键里出是它自己写的
-        ExplorerItem.CopyPath or ExplorerItem.Scripts => true,
+        ExplorerItem.CopyPath or ExplorerItem.CopyShellPath or ExplorerItem.Scripts => true,
         ExplorerItem.NewFile => target == ExplorerTarget.Blank,
         ExplorerItem.CopyText or ExplorerItem.ScanCode or ExplorerItem.TranslateText or ExplorerItem.Pin => target == ExplorerTarget.Image,
         ExplorerItem.Extract => target == ExplorerTarget.Archive,
@@ -505,12 +524,15 @@ public static class ExplorerMenuRules
 
     /// <summary>
     /// 一项的命令行：exe 套引号，路径套引号（"%1" / "%V"，learn.microsoft.com 写明要引号）；移动到 / 复制到列出来的那几个后面再跟送到的文件夹，
-    /// 盘根结尾的「\」写成两个（"E:\\" 解出来是 E:\，一个的话「\"」会被当成引号）。
+    /// 盘根结尾的「\」写成两个（"E:\\" 解出来是 E:\，一个的话「\"」会被当成引号）。在空白处跑自己的脚本时反过来，脚本在前、"%V" 放最后：
+    /// 盘根的 %V 是「D:\」，结尾的「\"」当成了引号、会把后面的参数并进来；放最后就只多一个引号，CleanPath 会收拾。
     /// </summary>
     public static string Command(string exe, string action, string placeholder, string? to = null)
         => to is null
             ? $"\"{exe}\" --explorer {action} \"{placeholder}\""
-            : $"\"{exe}\" --explorer {action} \"{placeholder}\" \"{(to.EndsWith('\\') ? to + "\\" : to)}\"";
+            : action == ScriptHere
+                ? $"\"{exe}\" --explorer {action} \"{to}\" \"{placeholder}\""
+                : $"\"{exe}\" --explorer {action} \"{placeholder}\" \"{(to.EndsWith('\\') ? to + "\\" : to)}\"";
 
     /// <summary>
     /// 只在这些扩展名上出现（AppliesTo，高级查询语法：System.FileExtension:=".png" OR …）。
@@ -701,6 +723,7 @@ public static class ExplorerMenuRules
         {
             list.Add(new Entry(ExplorerItem.NewFile, "01newText", T("新建文本文件"), NewText, null, false, null));
             list.Add(new Entry(ExplorerItem.CopyPath, "02copyPath", T("拷贝路径"), CopyPath, null, false, null));
+            list.Add(new Entry(ExplorerItem.CopyShellPath, "02shellPath", Title(ExplorerItem.CopyShellPath), CopyShellPath, null, false, null));
             return list;
         }
 
@@ -710,7 +733,9 @@ public static class ExplorerMenuRules
             ? new Entry(ExplorerItem.NewBeside, "01newBeside", T("在旁边新建文本文件"), NewBeside, null, false, null)
             : new Entry(ExplorerItem.NewBeside, "01newBeside", T("新建文本文件到这个文件夹"), NewBeside, null, true, null));
         list.Add(new Entry(ExplorerItem.CopyPath, "02copyPath", T("拷贝路径"), CopyPath, null, false, null));
+        list.Add(new Entry(ExplorerItem.CopyShellPath, "02shellPath", Title(ExplorerItem.CopyShellPath), CopyShellPath, null, false, null));
         list.Add(new Entry(ExplorerItem.CopyName, "03copyName", T("拷贝名称"), CopyName, null, false, null));
+        list.Add(new Entry(ExplorerItem.CopyStem, "03copyStem", Title(ExplorerItem.CopyStem), CopyStem, null, false, null));
         if (files)
         {
             var images = AppliesTo(ImageExtensions);
@@ -789,7 +814,6 @@ public static class ExplorerMenuRules
             : found > 0 ? T("已拷贝路径，快捷方式换成了原身的")
             : T("已拷贝路径");
 
-    /// <summary>「拷贝路径」拷进去的字：一行一个，不加引号（同 mac pathText）。</summary>
     /// <summary>
     /// 认出来的码里唯一的那个网址（mac onlyWebLink）：整个码就是一个 http / https 网址才算；几个不同的网址不知道开哪个，给 null。
     /// 域名里有别的字符（写成 %2F、看不见的字混进来的）也不算：按钮上看着会像别家。
@@ -811,7 +835,28 @@ public static class ExplorerMenuRules
         return host.Length <= limit ? host : "…" + host[^(limit - 1)..];
     }
 
+    /// <summary>「拷贝路径」拷进去的字：一行一个，不加引号（同 mac pathText）。</summary>
     public static string PathText(IEnumerable<string> paths) => string.Join("\r\n", paths);
+
+    /// <summary>
+    /// 「拷贝路径（终端写法）」（同 mac shellText 的意思，换成 Windows 的引号）：只有字母、数字、汉字这些和 \ / : . _ - 的原样，别的整段加双引号
+    /// （Windows 的路径里不会有双引号）；几个用空格连起来，粘进终端就是几个参数。盘根结尾的「\」写成两个（"D:\" 的「\"」会被当成引号）。
+    /// ponytail: 双引号在命令提示符和 PowerShell 里都管用；PowerShell 里名字带 $ 或 ` 的还会被展开，要连它们也管得换成单引号、命令提示符就不认了。
+    /// </summary>
+    public static string ShellText(IEnumerable<string> paths) => string.Join(' ', paths.Select(path =>
+        path.Length > 0 && path.All(ch => char.IsLetterOrDigit(ch) || ch is '\\' or '/' or ':' or '.' or '_' or '-')
+            ? path
+            : "\"" + (path.EndsWith('\\') ? path + "\\" : path) + "\""));
+
+    /// <summary>
+    /// 「拷贝名称（不带扩展名）」（同 mac nameText(stem:)）：只去系统认得的扩展名（「报告 v2.0 最终版」里的「.0 最终版」不是），文件夹的名字不动。
+    /// known 收「.docx」这样的一截；一行一个。
+    /// </summary>
+    public static string StemText(IEnumerable<string> paths, Func<string, bool> isFolder, Func<string, bool> known)
+        => NameText(paths.Select(path => System.IO.Path.GetExtension(path) is { Length: > 1 } extension && !isFolder(path) && known(extension) &&
+                                         System.IO.Path.GetFileName(path).Length > extension.Length
+            ? path[..^extension.Length]
+            : path));
 
     /// <summary>「拷贝名称」拷进去的字：一行一个、带扩展名（同 mac nameText）；盘根没有名字，拷它的写法「C:\」。</summary>
     public static string NameText(IEnumerable<string> paths)
@@ -873,15 +918,25 @@ public static class ExplorerMenuRules
         return !move || !string.Equals(parent, destination, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>做完那一句（同 mac FileMoves 的刘海岛）：「已移动」「已复制」，小字一样是名字、几样是「N 项」，有没搬的写几样。</summary>
-    public static (string Title, string Detail) TransferReport(bool move, IReadOnlyList<string> done, int skipped, int failed)
+    /// <summary>
+    /// 做完那一句（同 mac FileMoves.report）：标题写搬到了哪个文件夹（place）；有没成的写几项没成，小字是头一样的原因（problem，null = 说不出）。
+    /// 小字一样是名字、几样是「N 项」，本来就在那里的写几项。
+    /// </summary>
+    public static (string Title, string Detail) TransferReport(
+        bool move, string place, IReadOnlyList<string> done, int skipped, int failed, string? problem = null)
     {
         // 移动、复制各写整句（英文语序不一样，PLAN-v37 E）
-        var notDone = move ? T("{0} 项没能移动", failed) : T("{0} 项没能复制", failed);
         if (done.Count == 0)
         {
-            return (move ? T("没有移动") : T("没有复制"),
-                failed > 0 ? notDone : skipped > 0 ? T("选中的都已经在那里，或者是那个文件夹自己") : T("选中的东西不在了"));
+            return failed > 0
+                ? (move ? T("没能移动到「{0}」", place) : T("没能复制到「{0}」", place), problem ?? T("可能是没有权限，或者那里放不下"))
+                : (move ? T("没有移动") : T("没有复制"), skipped > 0 ? T("选中的都已经在那里，或者是那个文件夹自己") : T("选中的东西不在了"));
+        }
+
+        if (failed > 0)
+        {
+            return (move ? T("移动了 {0} 项，{1} 项没成", done.Count, failed) : T("复制了 {0} 项，{1} 项没成", done.Count, failed),
+                problem ?? T("到「{0}」", place));
         }
 
         var detail = done.Count == 1 ? T("「{0}」", System.IO.Path.GetFileName(done[0])) : T("{0} 项", done.Count);
@@ -890,11 +945,6 @@ public static class ExplorerMenuRules
             detail += " · " + T("{0} 项已经在那里", skipped);
         }
 
-        if (failed > 0)
-        {
-            detail += " · " + notDone;
-        }
-
-        return (move ? T("已移动") : T("已复制"), detail);
+        return (move ? T("已移到「{0}」", place) : T("已复制到「{0}」", place), detail);
     }
 }

@@ -30,6 +30,8 @@ internal static class ExplorerIcons
         ExplorerItem.NewFile => Glyphs.File,
         ExplorerItem.CopyPath => Glyphs.Link,
         ExplorerItem.CopyName => Glyphs.Copy,
+        ExplorerItem.CopyShellPath => Glyphs.CommandPrompt,
+        ExplorerItem.CopyStem => Glyphs.Copy,
         ExplorerItem.CopyText => Glyphs.Ocr,
         ExplorerItem.ScanCode => "\uED14", // QRCode
         ExplorerItem.NewBeside => Glyphs.File,

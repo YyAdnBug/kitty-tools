@@ -7,7 +7,7 @@
 //   点别处（多半是搜索框）= 留住：去掉不激活、拿到前台和键盘，焦点进搜索框。按住别的修饰键时只亮带它们的行（SetHeldModifiers）。
 // - 留住时：打字就搜（标题、子菜单、菜单名，中文也认拼音全拼和首字母），搜到的字黄底；↑↓ 换选中、Enter 执行、Esc 先清空再收起；
 //   按列表里有的 Ctrl / Alt 组合 = 执行那一项，编辑搜索框的照常给搜索框（Ctrl+W 收起），别的只收起；失去激活就收起。面板大小不跟着搜索变。
-// - 整块一起出来（同 mac OverlayPanel：整块原地淡入，顶上那一行也跟着），各栏不依次浮现（PLAN-v45 R247，mac 52c83d2e：
+// - 整块一起出来（同 mac OverlayPanel：整扇连底板原地淡入，顶上那一行也跟着；用户关掉的整扇淡出，执行一行收的当场没，PanelStandIn），各栏不依次浮现（PLAN-v45 R247，mac 52c83d2e：
 //   2026-12-09 用户拍板去掉 F1 的逐栏浮现——上百行时挤着淡入、机器忙时面板停在半透明；同类和系统菜单也都是整块出现。
 //   以后也别给这块面板加逐栏 / 逐行的入场动画）。
 // - 尺寸照 mac AppShortcutsLayout（行 22、顶上 46、主键格 18、空的 380 × 210、最窄 440，PLAN-v45 对齐）；栏最宽 320（mac 300）见 Core 那一行。
@@ -71,6 +71,8 @@ internal sealed partial class AppShortcutsWindow : Window
     private bool _shown;
     private bool _staying;
     private bool _hiding;
+    /// <summary>正隐身着等第一帧（WindowReveal 还没显形）：这时关掉没有样子可照。</summary>
+    private bool _revealing;
     private bool _openedByKey;
     private bool _quietSearch;
     private bool _rowPressed;
@@ -192,14 +194,14 @@ internal sealed partial class AppShortcutsWindow : Window
         AppWindow.Closing += (_, args) =>
         {
             args.Cancel = true;
-            HidePanel(restoreForeground: true);
+            HidePanel(restoreForeground: true, fades: true);
         };
         _hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
         Activated += (_, args) =>
         {
             if (args.WindowActivationState == WindowActivationState.Deactivated && _shown && _staying && !_hiding)
             {
-                HidePanel(restoreForeground: false);
+                HidePanel(restoreForeground: false, fades: true);
             }
         };
     }
@@ -285,20 +287,23 @@ internal sealed partial class AppShortcutsWindow : Window
     {
         _prepared = false;
         var count = _groups.Sum(group => group.Items.Count);
-        // 整块原地淡入（mac OverlayPanel 的入场，2026-12-21 起不下落；搜索、换内容时的重排不动画）
-        Motion.Appear(_root);
         _staying = false;
         _shown = true;
-        if (staying)
+        // 整扇原地淡入，连底板一起（mac OverlayPanel 的入场，2026-12-21 起不下落；搜索、换内容时的重排不动画）
+        _revealing = true;
+        WindowReveal.WhenDrawn(this, () =>
         {
-            Stay();
-        }
-        else
-        {
-            _search.PlaceholderText = T("点这里搜索");
-            SetNoActivate(true);
-            PInvoke.ShowWindow(_hwnd, (SHOW_WINDOW_CMD)4); // SW_SHOWNOACTIVATE
-        }
+            if (staying)
+            {
+                Stay();
+            }
+            else
+            {
+                _search.PlaceholderText = T("点这里搜索");
+                SetNoActivate(true);
+                PInvoke.ShowWindow(_hwnd, (SHOW_WINDOW_CMD)4); // SW_SHOWNOACTIVATE
+            }
+        }, () => _revealing = false, fades: true);
 
         // 弹出来时读屏说「程序名，N 个快捷键」（mac Island.announce）
         Announce(T("{0}，{1} 个快捷键", _name.Text, count));
@@ -341,8 +346,11 @@ internal sealed partial class AppShortcutsWindow : Window
         IdleReclaimer.Schedule();
     }
 
-    /// <summary>收起。restoreForeground：留住时拿过前台的，把前台还给那个程序（执行之前、Esc 时）。</summary>
-    public void HidePanel(bool restoreForeground)
+    /// <summary>
+    /// 收起。restoreForeground：留住时拿过前台的，把前台还给那个程序（执行之前、Esc 时）。fades：用户关掉的（Esc、Ctrl+W、松开按住的键、
+    /// 按了别的键、点别处、再按一次快捷键）整扇淡出（mac dismiss）；执行一行、关掉这个插件时当场没（mac hide）。
+    /// </summary>
+    public void HidePanel(bool restoreForeground, bool fades = false)
     {
         if (!_shown)
         {
@@ -356,7 +364,8 @@ internal sealed partial class AppShortcutsWindow : Window
             _shown = false;
             _staying = false;
             _unwatch();
-            AppWindow.Hide();
+            // 先盖替身、收窗口，再清内容（替身照的是屏幕上此刻的样子）
+            PanelStandIn.Hide(this, fades && !_revealing);
             _columns.Children.Clear();
             _rows.Clear();
             _icon.Source = null;
@@ -765,7 +774,7 @@ internal sealed partial class AppShortcutsWindow : Window
                 }
                 else
                 {
-                    HidePanel(restoreForeground: true);
+                    HidePanel(restoreForeground: true, fades: true);
                 }
 
                 break;
@@ -802,7 +811,7 @@ internal sealed partial class AppShortcutsWindow : Window
         {
             if (key == 0x57 && modifiers == HotKeyModifiers.Control)
             {
-                HidePanel(restoreForeground: true);
+                HidePanel(restoreForeground: true, fades: true);
                 return true;
             }
 
@@ -820,7 +829,7 @@ internal sealed partial class AppShortcutsWindow : Window
             return false;
         }
 
-        HidePanel(restoreForeground: true);
+        HidePanel(restoreForeground: true, fades: true);
         return true;
     }
 

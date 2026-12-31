@@ -3,6 +3,7 @@
 // 超时、停了、起不来的原因，带「看输出」（叫出启动器看那一次的全部输出，只留最近一次的）。下载来的先看全文、全部输出（mode full）
 // 在启动器里原地显示（LauncherModel.Scripts，PLAN-v41 复查 MD:74）。
 // 同一条还在跑时不再起一份，说一声、给「停止」（PLAN-v69，mac runningScripts）；全部输出的、右键菜单跑的也记在这里；退出 App 时停掉还在跑的。
+// 右键菜单又交来的文件不丢：排着，跑完接着跑一次（Leave）——资源管理器一样起一个进程，机器忙时一次选的会分成两批到。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Windows.Win32.Foundation;
@@ -28,9 +29,41 @@ internal static class ScriptHost
         return Running[script.Path] = new CancellationTokenSource();
     }
 
-    public static bool IsRunning(ScriptCommand script) => Running.ContainsKey(script.Path);
+    public static bool IsRunning(string path) => Running.ContainsKey(path);
 
-    public static void End(ScriptCommand script) => Running.Remove(script.Path);
+    /// <summary>跑完了（停了、没起来也算）：右键菜单排着的接着跑；这一次是用户停掉的，排着的也不要了。</summary>
+    public static void End(ScriptCommand script)
+    {
+        var stopped = Running.Remove(script.Path, out var stop) && stop.IsCancellationRequested;
+        var left = TakeLeft(script.Path);
+        if (left.Count > 0 && !stopped)
+        {
+            Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()?.TryEnqueue(
+                () => LauncherModel.Instance?.RunFromExplorer(script.Path, left, blank: false));
+        }
+    }
+
+    /// <summary>右键菜单交来、那条脚本这会儿接不上（正在读、正在问、正在跑）的文件。只在界面线程上动。</summary>
+    private static readonly Dictionary<string, List<string>> Left = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>排着；它正在跑时说一声（正在读、正在问的，不打断眼前那一句）。</summary>
+    public static void Leave(string path, IReadOnlyList<string> files)
+    {
+        if (!Left.TryGetValue(path, out var left))
+        {
+            Left[path] = left = new List<string>();
+        }
+
+        left.AddRange(files.Except(left, StringComparer.OrdinalIgnoreCase).Take(ExplorerMenuRules.MaxItems - left.Count).ToList());
+        if (Running.TryGetValue(path, out var running))
+        {
+            NoticeHost.Show(T("「{0}」还在运行", Path.GetFileNameWithoutExtension(path)), T("又交来的 {0} 项排在后面，跑完接着做", left.Count),
+                NoticeTone.Normal, new NoticeAction(T("停止"), running.Cancel));
+        }
+    }
+
+    /// <summary>排着的拿出来（拿走就没了）。</summary>
+    public static List<string> TakeLeft(string path) => Left.Remove(path, out var left) ? left : new List<string>();
 
     /// <summary>退出 App：还在跑的连同它们起的子进程一起停（mac 退出时同）。</summary>
     public static void StopAll()
@@ -53,7 +86,7 @@ internal static class ScriptHost
     public static string? Failure(ScriptRunner.Outcome outcome, ScriptCommand script) => outcome.End switch
     {
         ScriptRunner.End.Stopped => L10n.Id("script.stopped", "已停止"),
-        ScriptRunner.End.TimedOut => T("超过 {0} 秒没跑完，停掉了", script.Limit),
+        ScriptRunner.End.TimedOut => T("跑了 {0} 秒还没完；脚本里写 @kitty.timeout 能改", script.Limit),
         ScriptRunner.End.FailedToStart => outcome.Reason ?? L10n.Id("script.failedToStart", "起不来"),
         ScriptRunner.End.TooMuchOutput => T("输出太多，停掉了"),
         _ when outcome.ExitCode != 0 => ScriptText.LastLine(outcome.Error) ?? ScriptText.LastLine(outcome.Output) ?? T("退出码 {0}", outcome.ExitCode),

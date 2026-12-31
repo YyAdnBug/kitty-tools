@@ -448,7 +448,7 @@ internal static unsafe partial class RunningProcesses
                 UnauthorizedAccessException => T("没有权限（它属于别的用户，或是用管理员身份运行的）"),
                 InvalidOperationException => T("它已经不在运行了"),
                 ArgumentException => T("它已经不在运行了"),
-                _ => ex.GetType().Name,
+                _ => ErrorText.For(ex),
             };
         }
     }

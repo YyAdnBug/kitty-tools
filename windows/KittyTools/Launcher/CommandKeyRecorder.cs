@@ -266,8 +266,7 @@ internal sealed partial class CommandKeyRecorder : Grid
     /// <summary>存下（null = 清除）并重新注册；存不了的说一句、接着录。</summary>
     private void Save(HotKeyBinding? binding)
     {
-        if (binding is { } wanted && LauncherHotKeyClash.Find(
-                _action, _commandId, wanted.VirtualKey, wanted.Modifiers, SettingsWindow.HotKeyOwners(), LauncherCommandKeys.Owners()) is { } clash)
+        if (binding is { } wanted && ConflictFor(wanted) is { } clash)
         {
             Say(clash.Text, clash.CanReassign
                 ? () =>
@@ -305,15 +304,21 @@ internal sealed partial class CommandKeyRecorder : Grid
         Changed?.Invoke();
     }
 
+    /// <summary>和谁撞了（设置窗录键查的同一份，HotKeyConflicts）。</summary>
+    private HotKeyConflict? ConflictFor(HotKeyBinding wanted)
+        => _action is { } action
+            ? HotKeyConflicts.ForGlobal(action, wanted.VirtualKey, wanted.Modifiers, SettingsWindow.HotKeyOwners(), LauncherCommandKeys.Owners())
+            : HotKeyConflicts.ForCommand(_commandId!, wanted.VirtualKey, wanted.Modifiers, SettingsWindow.HotKeyOwners(), LauncherCommandKeys.Owners());
+
     /// <summary>「改给这个」：清掉占着它的那一个。</summary>
-    private static void Release(LauncherHotKeyClash clash)
+    private static void Release(HotKeyConflict clash)
     {
         if (clash.Action is { } action)
         {
             SettingsDefaults.SetBinding(SettingsService.Current, action, new HotKeyBinding(0, HotKeyModifiers.None));
             SettingsService.Save();
         }
-        else if (clash.CommandId is { } id)
+        else if (clash.Command is { } id)
         {
             LauncherCommandKeys.Set(id, null);
         }

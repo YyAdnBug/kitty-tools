@@ -219,7 +219,6 @@ public static partial class L10nTable
         ("选项里没有这个", "That’s not one of the options"),
         ("没能打开「{0}」", "Couldn’t Open “{0}”"),
         ("script.stopped", "Stopped"),
-        ("超过 {0} 秒没跑完，停掉了", "{0|Stopped after running longer than {0} second|Stopped after running longer than {0} seconds}"),
         ("script.failedToStart", "Couldn’t start"),
         ("起不来：{0}", "Couldn’t start: {0}"),
         ("输出太多，停掉了", "Stopped: too much output"),

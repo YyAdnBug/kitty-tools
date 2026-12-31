@@ -144,9 +144,10 @@ internal sealed partial class LauncherCrumbs : Panel
         _crumbs = crumbs;
         _ellipsis = new LauncherPathButton("…", "…", () => go(crumbs[Math.Max(0, _skipped - 1)].Query));
         Children.Add(Step(_ellipsis));
-        foreach (var crumb in crumbs.Take(crumbs.Count - 1))
+        for (var index = 0; index < crumbs.Count - 1; index++)
         {
-            Children.Add(Step(new LauncherPathButton(crumb.Name, crumb.Query, () => go(crumb.Query))));
+            var crumb = crumbs[index];
+            Children.Add(Step(new LauncherPathButton(crumb.Name, Help(index), () => go(crumb.Query))));
         }
 
         _current = new TextBlock
@@ -165,6 +166,10 @@ internal sealed partial class LauncherCrumbs : Panel
         Margin = new Thickness(-5, 0, 0, 0);
         VerticalAlignment = VerticalAlignment.Center;
     }
+
+    /// <summary>一截的悬停提示：点了去哪；上一级那一截写「返回」和它的键（mac crumb 的 help）。</summary>
+    private string Help(int index)
+        => index == _crumbs.Count - 2 ? T("返回「{0}」（Ctrl+↑）", _crumbs[index].Name) : _crumbs[index].Query;
 
     private static StackPanel Step(LauncherPathButton button) => new()
     {
@@ -204,7 +209,7 @@ internal sealed partial class LauncherCrumbs : Panel
         if (_skipped > 0)
         {
             width += Children[0].DesiredSize.Width;
-            _ellipsis.SetHelp(_crumbs[_skipped - 1].Query);
+            _ellipsis.SetHelp(Help(_skipped - 1));
         }
 
         if (width > availableSize.Width)
