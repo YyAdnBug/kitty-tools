@@ -96,9 +96,6 @@ public static class NotesWindowRules
         return last < 0 ? null : ids.Skip(last + 1).FirstOrDefault() ?? ids.Take(last).LastOrDefault(id => !removed.Contains(id));
     }
 
-    /// <summary>挪顺序：从 from 拖到 destination（插在 destination 之前的那个位置），落下之后它是第几个。</summary>
-    public static int LandingIndex(int from, int destination) => destination > from ? destination - 1 : destination;
-
     /// <summary>列表行右边的相对时间：「现在」「3 分钟前」「2 小时前」「昨天」「3 天前」「上周」「2 周前」，再远是日期。
     /// 最近删除里看删的时间，别处看改的时间。</summary>
     // ponytail: mac 用系统的相对时间格式（zh-Hans，named）；这里照它的几档手写，更远的写「M 月 d 日」。

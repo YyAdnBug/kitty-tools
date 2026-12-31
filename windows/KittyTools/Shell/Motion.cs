@@ -195,27 +195,6 @@ internal static partial class Motion
         });
 
     /// <summary>
-    /// 退场（轻提示收起，2026-12-08）：透明度 →0，同时往 drop 方向走一截（缓入，越走越快），都是 seconds 秒；系统关了动画效果时只淡出。
-    /// 停在终点（透明），下次用 Entrance 重新入场。
-    /// </summary>
-    public static void Exit(FrameworkElement element, float drop, double seconds)
-        => WhenReady(element, visual =>
-        {
-            StartFade(visual, 0f, seconds);
-            if (Reduced)
-            {
-                return;
-            }
-
-            EnableTranslation(element);
-            var compositor = visual.Compositor;
-            var move = compositor.CreateVector3KeyFrameAnimation();
-            move.InsertKeyFrame(1f, new Vector3(0, drop, 0), compositor.CreateCubicBezierEasingFunction(new Vector2(0.5f, 0f), new Vector2(1f, 1f)));
-            move.Duration = TimeSpan.FromSeconds(Math.Max(0.001, seconds));
-            visual.StartAnimation("Translation", move);
-        });
-
-    /// <summary>
     /// 从小放大着出来（PLAN-v54，mac 各处的 .scale(x).combined(with: .opacity)）：从 from 倍沿 curve 到原大，锚在 (anchorX, anchorY)
     /// （元素自己的比例，0–1），给了 slide / rise 时另从那么远滑回来；同时淡入 0.12 s（fades 是 false 时不碰透明度：自己在淡的，如呼吸的红点）。
     /// 晚 delayMs 开始，这之前停在起点。spring：不用七条里现成的那条时自己给。系统关了动画效果时只淡入 0.2 s，一起出来的不错开。
@@ -624,25 +603,22 @@ internal static partial class Motion
         storyboard.Begin();
     }
 
-    /// <summary>
-    /// 被挡下的反馈（状态屏的标题、密码框的圆点，mac Style.swift 的 Shake）：左右晃一下，位移 0, −7, 6, −4, 2, 0，共 0.4 s。
-    /// 系统关了动画效果时不晃。steps、milliseconds：长截图「对不上」用 mac 的另一组（0, −6, 6, −4, 4, 0，0.35 s）。
-    /// </summary>
-    public static void Shake(FrameworkElement element, float[]? steps = null, int milliseconds = 400)
+    /// <summary>左右抖一下，拐点等分、直线走（mac 的 CAKeyframeAnimation；长截图对不上时的那行字）。整座岛、状态屏标题的那种用 <see cref="Jolt"/>。</summary>
+    public static void Shake(FrameworkElement element, float[] steps, int milliseconds)
     {
         if (Reduced)
         {
             return;
         }
 
-        steps ??= new float[] { 0, -7, 6, -4, 2, 0 };
         WhenReady(element, visual =>
         {
             EnableTranslation(element);
+            var linear = visual.Compositor.CreateLinearEasingFunction();
             var animation = visual.Compositor.CreateVector3KeyFrameAnimation();
             for (var index = 0; index < steps.Length; index++)
             {
-                animation.InsertKeyFrame(index / (float)(steps.Length - 1), new Vector3(steps[index], 0, 0));
+                animation.InsertKeyFrame(index / (float)(steps.Length - 1), new Vector3(steps[index], 0, 0), linear);
             }
 
             animation.Duration = TimeSpan.FromMilliseconds(milliseconds);
@@ -673,35 +649,6 @@ internal static partial class Motion
 
             rotation.Duration = TimeSpan.FromMilliseconds(600);
             visual.StartAnimation("RotationAngleInDegrees", rotation);
-        });
-    }
-
-    /// <summary>
-    /// 状态屏的表情被碰时绕底边甩一下（mac：−12° / 10° / −6° / 0，放大到 1.12 再回来，0.5 s）。系统关了动画效果时不甩。
-    /// </summary>
-    public static void Swing(FrameworkElement element)
-    {
-        if (Reduced)
-        {
-            return;
-        }
-
-        WhenReady(element, visual =>
-        {
-            var compositor = visual.Compositor;
-            visual.CenterPoint = new Vector3((float)(element.ActualWidth / 2), (float)element.ActualHeight, 0);
-            var rotation = compositor.CreateScalarKeyFrameAnimation();
-            rotation.InsertKeyFrame(0.2f, -12);
-            rotation.InsertKeyFrame(0.45f, 10);
-            rotation.InsertKeyFrame(0.7f, -6);
-            rotation.InsertKeyFrame(1f, 0);
-            rotation.Duration = TimeSpan.FromMilliseconds(500);
-            var scale = compositor.CreateVector3KeyFrameAnimation();
-            scale.InsertKeyFrame(0.3f, new Vector3(1.12f, 1.12f, 1));
-            scale.InsertKeyFrame(1f, Vector3.One);
-            scale.Duration = TimeSpan.FromMilliseconds(500);
-            visual.StartAnimation("RotationAngleInDegrees", rotation);
-            visual.StartAnimation("Scale", scale);
         });
     }
 
@@ -863,40 +810,6 @@ internal static partial class Motion
     }
 
     /// <summary>元素还没进可视树时等它 Loaded；已经有了就直接做。</summary>
-    /// <summary>
-    /// 正在播放的跳动条（PLAN-v34 顶部胶囊，mac IslandBars）：一根竖条底边不动、在 low 和满高之间来回伸缩，转一圈 seconds 秒，一直转到 Still。
-    /// 系统关了动画效果时不动（停在 0.6）。只在合成器里跑，不占 UI 线程。
-    /// </summary>
-    public static void Bounce(FrameworkElement bar, double seconds, float low)
-    {
-        if (Reduced)
-        {
-            Still(bar, 0.6f);
-            return;
-        }
-
-        WhenReady(bar, visual =>
-        {
-            visual.CenterPoint = new Vector3((float)bar.Width / 2, (float)bar.Height, 0);
-            var scale = visual.Compositor.CreateVector3KeyFrameAnimation();
-            scale.InsertKeyFrame(0f, new Vector3(1, low, 1));
-            scale.InsertKeyFrame(0.5f, Vector3.One);
-            scale.InsertKeyFrame(1f, new Vector3(1, low, 1));
-            scale.Duration = TimeSpan.FromSeconds(seconds);
-            scale.IterationBehavior = AnimationIterationBehavior.Forever;
-            visual.StartAnimation("Scale", scale);
-        });
-    }
-
-    /// <summary>跳动条停住（暂停着、换成别的活动）：停在 level 那么高。</summary>
-    public static void Still(FrameworkElement bar, float level)
-        => WhenReady(bar, visual =>
-        {
-            visual.StopAnimation("Scale");
-            visual.CenterPoint = new Vector3((float)bar.Width / 2, (float)bar.Height, 0);
-            visual.Scale = new Vector3(1, level, 1);
-        });
-
     private static void WhenReady(FrameworkElement element, Action<Visual> apply)
     {
         void Run()

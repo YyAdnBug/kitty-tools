@@ -1,7 +1,7 @@
 // 小浮条（录音控制条、录屏控制条）的窗口外壳（0.1.0）：窗口就是浮条那么大，内容铺满；留着系统的细边框，
 // 圆角、阴影、发丝线都由 DWM 画（同轻提示、截图卡片）。以前是「透明窗口里画一块圆角深色条」，
 // 透明那层在用户机器上是白的，浮条外面多一圈白色容器（0.1.0 用户反馈）。
-// 宽度跟着内容走（FitWidth，同 mac RecordingHUD）：以前录音条定死 400、录屏条 350，右边 / 两边空一大块（2026-12-08 用户反馈）。
+// 宽度跟着内容走（Recording/HudWidth.cs，同 mac RecordingHUD）：以前录音条定死 400、录屏条 350，右边 / 两边空一大块（2026-12-08 用户反馈）。
 // 按钮以外的地方按住能拖（EnableDrag，录屏条原来就能拖，录音条以前拖不动）。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -43,12 +43,6 @@ internal static partial class HudFrame
     /// </summary>
     public static void Close(Window window)
     {
-        if (Resizing.TryGetValue(window, out var running))
-        {
-            running.Timer.Stop();
-            Resizing.Remove(window);
-        }
-
         WindowReveal.HideNow(window);
         window.Close();
     }
@@ -79,81 +73,6 @@ internal static partial class HudFrame
         content.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         return content.DesiredSize.Width;
     }
-
-    /// <summary>
-    /// 客户区的宽改成内容要的宽：右边线不动、左边伸缩，夹进所在屏的工作区（HudPlacement.RightAnchoredX）；宽度没变不动窗口。
-    /// 高、上下位置不动。拖过之后照样按拖到的地方算。
-    /// </summary>
-    /// <param name="growRightDip">右边线这一次往右挪多少（DIP）：录屏倒数 → 录制时往右长出 ■（PLAN-v43，mac 00d6e777）。</param>
-    public static void FitWidth(Window window, FrameworkElement content, double growRightDip = 0)
-    {
-        var appWindow = window.AppWindow;
-        var display = Displays.AtWindow((HWND)WinRT.Interop.WindowNative.GetWindowHandle(window));
-        var width = (int)Math.Ceiling(ContentWidth(content) * display.Scale);
-        var client = appWindow.ClientSize;
-        var shift = (int)Math.Round(growRightDip * display.Scale);
-        if (width <= 0 || (width == client.Width && shift == 0))
-        {
-            return;
-        }
-
-        var frameX = Math.Max(0, appWindow.Size.Width - client.Width);
-        var frameY = Math.Max(0, appWindow.Size.Height - client.Height);
-        var left = appWindow.Position.X + frameX / 2;
-        var top = appWindow.Position.Y + frameY / 2;
-        var x = HudPlacement.RightAnchoredX(left + client.Width + shift, width, display.Work.Left, display.Work.Right);
-        var target = WithFrame(window, new RectInt32(x, top, width, client.Height));
-        if (Resizing.TryGetValue(window, out var running))
-        {
-            if (running.Target.Equals(target))
-            {
-                return;
-            }
-
-            running.Timer.Stop();
-            Resizing.Remove(window);
-        }
-
-        // 宽度变了走 settle（mac：窗口帧走弹簧、右边线不动；这里 0.25 s 缓出）；减弱动态效果时当场换
-        if (Motion.Reduced)
-        {
-            appWindow.MoveAndResize(target);
-            return;
-        }
-
-        var from = new RectInt32(appWindow.Position.X, appWindow.Position.Y, appWindow.Size.Width, appWindow.Size.Height);
-        var started = Environment.TickCount64;
-        var timer = window.DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromMilliseconds(15);
-        timer.IsRepeating = true;
-        Resizing.AddOrUpdate(window, new Resize(timer, target));
-        timer.Tick += (sender, _) =>
-        {
-            var t = Math.Min(1, (Environment.TickCount64 - started) / 250.0);
-            var eased = 1 - Math.Pow(1 - t, 3);
-            int Lerp(int a, int b) => a + (int)Math.Round((b - a) * eased);
-            try
-            {
-                appWindow.MoveAndResize(new RectInt32(Lerp(from.X, target.X), target.Y, Lerp(from.Width, target.Width), target.Height));
-            }
-            catch
-            {
-                t = 1;
-            }
-
-            if (t >= 1)
-            {
-                sender.Stop();
-                Resizing.Remove(window);
-            }
-        };
-        timer.Start();
-    }
-
-    /// <summary>正在缓动的宽度（同一个目标不重开）。</summary>
-    private sealed record Resize(Microsoft.UI.Dispatching.DispatcherQueueTimer Timer, RectInt32 Target);
-
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, Resize> Resizing = new();
 
     /// <summary>
     /// 按住 <paramref name="surface"/> 上按钮以外的地方拖着窗口走（按钮自己吃掉按下，点按钮不会拖）。

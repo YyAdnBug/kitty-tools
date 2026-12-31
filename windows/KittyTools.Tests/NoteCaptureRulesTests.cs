@@ -73,8 +73,6 @@ public sealed class NoteCaptureRulesTests
         Assert.AreEqual("A", NotesWindowRules.SelectionKeeping("Z", ids));
         Assert.AreEqual("C", NotesWindowRules.SelectionKeeping("C", ids));
         Assert.IsNull(NotesWindowRules.SelectionKeeping("A", Array.Empty<string>()));
-        Assert.AreEqual(2, NotesWindowRules.LandingIndex(0, 3));
-        Assert.AreEqual(0, NotesWindowRules.LandingIndex(2, 0));
     }
 
     [TestMethod]

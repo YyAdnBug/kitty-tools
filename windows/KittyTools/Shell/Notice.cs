@@ -1970,7 +1970,7 @@ internal sealed unsafe partial class NoticeHost
     {
         if (_onScreen && !_cloaked)
         {
-            Motion.Shake(_stage);
+            Motion.Jolt(_stage);
             Settle(0.4);
         }
         else
