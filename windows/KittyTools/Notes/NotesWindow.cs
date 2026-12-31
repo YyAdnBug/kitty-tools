@@ -336,6 +336,8 @@ internal sealed class NotesWindow : Window
             BuildActions();
         };
         _rows.DragItemsCompleted += OnRowsReordered;
+        // 右键菜单挂在整行上：行边上的空处、选中一行按菜单键 / Shift+F10 也出（菜单本身在 RowOf 里，随便签）
+        _rows.ContainerContentChanging += (_, args) => args.ItemContainer.ContextFlyout = (args.Item as FrameworkElement)?.ContextFlyout;
         _rows.KeyDown += (_, e) =>
         {
             if (e.Key is VirtualKey.Delete or VirtualKey.Back)
@@ -772,8 +774,9 @@ internal sealed class NotesWindow : Window
         _scopes.Children.Add(Segmented(titles, titles, Array.IndexOf(scopes, _scope), index =>
         {
             _scope = scopes[index];
-            CollapseCard();
             Populate(reconcile: true);
+            // 先换再收：纸按新的一墙缩（开着的那条不在里面就在中央淡掉）
+            CollapseCard();
         }, fill: !_wallMode));
         ShowSegmentsActive();
     }

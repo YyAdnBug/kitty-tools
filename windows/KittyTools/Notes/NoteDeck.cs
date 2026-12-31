@@ -1406,8 +1406,15 @@ internal sealed partial class NoteDeckBay
         // 没拿键盘的便签（悬停打开的、点过别处的）：看左键在别处按下，松开时再判（最低那一位：上次看过之后按过，快速的一下也认得）
         var key = GetAsyncKeyState(0x01 /* VK_LBUTTON */);
         var down = (key & 0x8000) != 0;
+        // 右键、中键按下就判：只有左键可能是在往便签里拖东西（mac installMonitors）。每一趟都读，免得留着很早以前的那一下
+        var others = GetAsyncKeyState(0x02 /* VK_RBUTTON */) | GetAsyncKeyState(0x04 /* VK_MBUTTON */);
         if (_state.Phase == NoteDeckPhase.Open && _sheet?.HasKey != true)
         {
+            if ((others & 0x8001) != 0 && !inside)
+            {
+                SheetDeactivated();
+            }
+
             var point = new PointD(cursor.X, cursor.Y);
             if (_press is null && !_buttonWasDown && (down || (key & 1) != 0) && !inside)
             {

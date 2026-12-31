@@ -1461,13 +1461,13 @@ internal sealed class NoteDeckColumnWindow : Window
         }
     }
 
-    /// <summary>让过位的、被拖的都滑回自己的格子。</summary>
+    /// <summary>让过位的、被拖的都滑回自己的格子（没换格子：glide，同让位那条；换了格子的在 Rebuild 里走 settle）。</summary>
     private void Settle()
     {
         foreach (var tab in _tabs.Where(tab => tab.Shift != 0))
         {
             tab.Shift = 0;
-            NoteMotion.TranslateTo(tab.Slot, Vector3.Zero, MotionCurve.Settle);
+            NoteMotion.TranslateTo(tab.Slot, Vector3.Zero, MotionCurve.Glide);
         }
 
         _target = -1;

@@ -451,7 +451,7 @@ internal sealed partial class Syncer
         }
 
         // 日志可记 Error：WebDAV 出错的种类（枚举）
-        Log.Info($"sync.server-round down={round.Downloading} up={round.Uploading} failure={round.Failure?.Error.ToString() ?? "-"}");
+        Log.Info($"sync.server-round down={round.Downloading} up={round.Uploading} failure={round.Failure?.Error.ToString() ?? "-"}{(round.Direct ? " move=refused" : string.Empty)}");
         if (round.Failure is { } failure)
         {
             Fail(failure);

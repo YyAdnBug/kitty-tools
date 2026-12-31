@@ -324,6 +324,7 @@ internal sealed partial class NoteEditor
 
         // 选图的窗口开着时照样能点别的便签；存大图也要一会儿：插之前核对还是不是这一条（同粘贴图片）
         var noteId = NoteId;
+        var start = (_text, Selection);
         var window = island.AppWindowId;
         var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(HiddenWindow.PickerOwner(window));
         foreach (var type in new[] { ".png", ".jpg", ".jpeg", ".gif", ".heic", ".heif", ".bmp", ".tif", ".tiff", ".webp" })
@@ -352,7 +353,7 @@ internal sealed partial class NoteEditor
         var stored = results.Select(result => result.Stored).OfType<NoteImageStore.Stored>().ToList();
         if (stored.Count > 0 && NoteId == noteId)
         {
-            InsertImages(stored);
+            InsertImages(stored, start);
         }
     }
 

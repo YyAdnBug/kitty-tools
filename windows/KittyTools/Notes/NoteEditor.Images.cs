@@ -212,6 +212,7 @@ internal sealed partial class NoteEditor
         }
 
         var noteId = NoteId;
+        var start = (_text, Selection);
         var results = new List<NoteImageStore.StoreResult>();
         if (content.Contains(StandardDataFormats.StorageItems))
         {
@@ -246,7 +247,7 @@ internal sealed partial class NoteEditor
         var stored = results.Select(result => result.Stored).OfType<NoteImageStore.Stored>().ToList();
         if (stored.Count > 0 && NoteId == noteId)
         {
-            InsertImages(stored);
+            InsertImages(stored, start);
         }
 
         return true;
@@ -298,8 +299,9 @@ internal sealed partial class NoteEditor
         => Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".gif" or ".heic" or ".heif" or ".bmp"
             or ".tif" or ".tiff" or ".webp";
 
-    /// <summary>在选区那儿插几张已经存好的图（每张独占一行）：一步撤销。</summary>
-    public void InsertImages(IReadOnlyList<NoteImageStore.Stored> stored)
+    /// <summary>在选区那儿插几张已经存好的图（每张独占一行）：一步撤销。start：按下粘贴、选图那一刻的正文和选区——存图这一会儿光标可能挪了，
+    /// 正文没变就插在那儿（mac insert(images:at:)），变了插在现在的选区。</summary>
+    public void InsertImages(IReadOnlyList<NoteImageStore.Stored> stored, (string Text, NoteRange Selection) start)
     {
         if (stored.Count == 0 || _readOnly)
         {
@@ -308,11 +310,11 @@ internal sealed partial class NoteEditor
 
         if (_composing)
         {
-            WhenComposed(() => InsertImages(stored));
+            WhenComposed(() => InsertImages(stored, start));
             return;
         }
 
-        var selection = Selection;
+        var selection = _text == start.Text ? start.Selection : Selection;
         var plan = NoteImages.InsertionPlan(_text, selection, stored.Count);
         // 令牌也算字节：插完超了 1 MB 就不插（同打字）
         var tokens = stored.Sum(item => System.Text.Encoding.UTF8.GetByteCount(NoteImages.Token(item.Image)) + 1);
