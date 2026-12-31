@@ -53,6 +53,9 @@ internal sealed partial class PinWindow
     /// <summary>正在关（淡出中），或者关掉了、藏着等「撤销」。</summary>
     private bool _fading;
 
+    /// <summary>淡完是藏着等「撤销」（true），还是真的关。</summary>
+    private bool _keep;
+
     /// <summary>关掉之前的框：放回来时照它摆。</summary>
     private RectD? _whole;
 
@@ -290,13 +293,15 @@ internal sealed partial class PinWindow
         _frames.Stop();
         EndDrag();
         _fading = true;
+        _keep = keep;
+        _slider?.Dismiss();
         ReleaseKeys();
         _root.IsHitTestVisible = false;
         var whole = ExactFrame();
         _whole = whole;
         void Done()
         {
-            if (keep)
+            if (_keep)
             {
                 AppWindow.Hide();
             }
@@ -345,10 +350,11 @@ internal sealed partial class PinWindow
         ShowAgain(fades: true);
     }
 
-    /// <summary>不会再放回来了（提示收了、又关了一批）。</summary>
+    /// <summary>不会再放回来了（提示收了、又关了一批）。还在淡的淡完再关（全屏时提示不出，当场就叫过来）。</summary>
     public void Discard()
     {
-        if (!_closed)
+        _keep = false;
+        if (!_closed && !AppWindow.IsVisible)
         {
             Close();
         }
@@ -357,6 +363,7 @@ internal sealed partial class PinWindow
     /// <summary>藏起（隐藏全部钉图、长截图让开）：当成指针走了，不然键还占着、圆钮还露着。</summary>
     public void Tuck()
     {
+        _slider?.Dismiss();
         Left();
         AppWindow.Hide();
     }
@@ -499,20 +506,25 @@ internal sealed partial class PinWindow
         => PngInfo.Size(_png) is { } size ? (size.Width - 2 * _shadow) / Math.Max(1, _baseDip.Width) : DisplayScale;
 
     /// <summary>
-    /// 换成标好的那张（mac PinPanel.show）：左上角和放大了几倍不变，裁过的按新的大小；图里的字重新认。original 是打过码、裁过的原图
+    /// 换成标好的那张（mac PinPanel.show）：左上角和放大了几倍不变，裁过的按新的大小；图里的字重新认。original 是裁过的原图
     /// （没给就还是原来那张）。
     /// </summary>
     public async Task SwapAsync(IReadOnlyList<ShotAnnotationData> annotations, byte[] png, Task<byte[]?>? original, bool cropped)
     {
-        var masked = original is null ? null : await original;
+        var redone = original is null ? null : await original;
         if (_closed || PngInfo.Size(png) is not { } size)
         {
             return;
         }
 
         var perDip = PixelsPerDip;
-        _original = masked ?? _original ?? _png;
-        _annotations = annotations;
+        // 裁好的原图没编出来：标好的这张就当原图（再标时改不了这一次画的）。退回裁之前的那张，标注对不上位置，打的码会露出来
+        var lost = original is not null && redone is null;
+        var source = ShotHistory.SourceFor(_png);
+        _original = lost ? png : redone ?? _original ?? _png;
+        ShotHistory.RememberSource(_original, source);
+        _annotations = lost ? Array.Empty<ShotAnnotationData>() : annotations;
+        ShotHistory.RememberSource(png, source);
         _png = png;
         if (cropped)
         {
@@ -531,15 +543,25 @@ internal sealed partial class PinWindow
         }
 
         var whole = ((size.Width - 2 * _shadow) / perDip, (size.Height - 2 * _shadow) / perDip);
-        if (cropped && !_fading)
+        if (cropped)
         {
             FinishPopIn();
             _frames.Stop();
             var dip = Math.Max(0.5, DisplayScale);
-            var at = ExactFrame();
+            // 标的时候这张被关掉了（还撤销得回来）：只记下放回来时多大，窗口不动
+            var at = _fading && _whole is { } kept ? kept : ExactFrame();
+            var landed = new RectD(at.X, at.Y, whole.Item1 * _scale * dip, whole.Item2 * _scale * dip);
             _baseDip = whole;
-            Land(new RectD(at.X, at.Y, whole.Item1 * _scale * dip, whole.Item2 * _scale * dip));
-            UpdateZoomButtons(whole.Item1 * _scale);
+            if (_fading)
+            {
+                _whole = landed;
+            }
+            else
+            {
+                Land(landed);
+            }
+
+            UpdateZoomButton(whole.Item1 * _scale);
         }
 
         UpdateAutomation();

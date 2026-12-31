@@ -55,6 +55,80 @@ public sealed class PinFrameTests
         Assert.AreEqual((50, 60, 1000, 600), PinFrame.Restored(1000, 600, 50, 60, 1000, 640, Visible));
     }
 
+    /// <summary>期望值照 mac PinLayoutTests.pinZoomButtonFoldsWhenNarrow：放得下三颗时有缩放，太窄只留透明度、关闭。</summary>
+    [TestMethod]
+    public void ZoomButtonFoldsWhenNarrow()
+    {
+        Assert.IsTrue(PinFrame.FitsZoomButton(400));
+        Assert.IsTrue(PinFrame.FitsZoomButton(100));
+        Assert.IsTrue(PinFrame.FitsZoomButton(90));
+        Assert.IsFalse(PinFrame.FitsZoomButton(80));
+    }
+
+    /// <summary>
+    /// 期望值照 mac PinLayoutTests.pinZoomSlider：一路拖、点 − / +、点百分比，每一步右上角都不动、百分比对得上，来回一趟不漂。
+    /// 滑块的刻度是倍数的对数，两头是 10%、500%；换算和 PinWindow.SliderRow / Zoom 同一条路。
+    /// </summary>
+    [TestMethod]
+    public void ZoomSliderKeepsTheTopRightCorner()
+    {
+        var start = new RectD(300, 200, 400, 300);
+        var range = PinFrame.ZoomRange(start.Width, start.Height);
+        var (low, high) = (Math.Log(range.Low), Math.Log(range.High));
+        var (frame, scale) = (start, 1.0);
+
+        void Expect(double wanted, double to, string step)
+        {
+            scale = Math.Clamp(to, range.Low, range.High);
+            frame = PinFrame.Zoomed(frame, start.Width * scale, start.Height * scale, frame.Right, frame.Y);
+            var landed = PinFrame.Landed(frame);
+            Assert.AreEqual(Math.Round(wanted * 100), Math.Round(scale * 100), step);
+            Assert.IsTrue(Math.Abs(landed.Width - start.Width * wanted) <= 1, $"{step}：{landed}");
+            Assert.IsTrue(
+                Math.Abs(landed.Left + landed.Width - start.Right) <= 1 && Math.Abs(landed.Top - start.Y) <= 1, $"{step}：{landed}");
+        }
+
+        void Drag(double wanted, double fraction, string step) => Expect(wanted, PinFrame.ZoomAt(low + (high - low) * fraction, range), step);
+
+        // 正中间是两头的几何平均：√(0.1 × 5) ≈ 0.71
+        Drag(0.71, 0.5, "拖到正中间");
+        Drag(0.1, 0, "拖到最左");
+        Expect(0.1, scale / 1.25, "到最小了再点缩小");
+        Drag(5, 1, "拖到最右");
+        Expect(5, scale * 1.25, "到最大了再点放大");
+        Expect(1, 1, "点百分比");
+        for (var step = 1; step <= 3; step++)
+        {
+            Expect(Math.Pow(1.25, step), scale * 1.25, $"放大第 {step} 下");
+        }
+
+        for (var step = 2; step >= 0; step--)
+        {
+            Expect(Math.Pow(1.25, step), scale / 1.25, $"再缩小到第 {step} 档");
+        }
+
+        Assert.AreEqual(PinFrame.Landed(start), PinFrame.Landed(frame), "来回一趟不漂");
+        // 别处缩过一档，滑块再打开停在 80%
+        Expect(0.8, scale / 1.25, "缩小一档");
+        Assert.AreEqual(0.8, PinFrame.ZoomAt(Math.Log(scale), range), 1e-9);
+    }
+
+    [TestMethod]
+    public void ZoomSliderIsLogarithmicAndStaysInRange()
+    {
+        var range = PinFrame.ZoomRange(400, 300);
+        Assert.AreEqual((0.1, 5.0), range);
+        // 正中间是两头的几何平均：√(0.1 × 5) ≈ 0.71；两头到头，出不了范围
+        Assert.AreEqual(0.71, PinFrame.ZoomAt((Math.Log(0.1) + Math.Log(5)) / 2, range), 1e-9);
+        Assert.AreEqual(0.1, PinFrame.ZoomAt(Math.Log(0.1), range), 1e-9);
+        Assert.AreEqual(5, PinFrame.ZoomAt(Math.Log(5) + 1, range), 1e-9);
+        Assert.AreEqual(1, PinFrame.ZoomAt(0, range), 1e-9);
+        // 宽高都不小于 24；本来就比 24 小的不能再缩
+        Assert.AreEqual(0.24, PinFrame.ZoomRange(100, 200).Low, 1e-9);
+        Assert.AreEqual(0.48, PinFrame.ZoomRange(400, 50).Low, 1e-9);
+        Assert.AreEqual(1, PinFrame.ZoomRange(20, 300).Low, 1e-9);
+    }
+
     [TestMethod]
     public void ZoomingDoesNotDrift()
     {
@@ -80,7 +154,7 @@ public sealed class PinFrameTests
     [TestMethod]
     public void ZoomButtonsKeepTheCornerUnderThePointer()
     {
-        // 期望值照 mac PinLayoutTests.pinZoomButtonsFoldWhenNarrow：连点放大三下、缩小三下，每一下右上角差不过 1、宽差不过 1
+        // 期望值照 mac PinLayoutTests.pinZoomSlider：连点放大三下、缩小三下，每一下右上角差不过 1、宽差不过 1
         var frame = new RectD(300.4, 200.6, 400.5, 260.2);
         var corner = (Right: frame.Right, Top: frame.Y);
         var width = frame.Width;

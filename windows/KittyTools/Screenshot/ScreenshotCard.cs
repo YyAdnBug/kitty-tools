@@ -1426,8 +1426,8 @@ internal sealed partial class ScreenshotCard : Window
 
     /// <summary>
     /// 转成 GIF / 压缩（mac convertToGIF / compress → run）：这张卡开始的那一件做的时候卡片不自己滑走、卡片被关掉就取消（复查 A13）。
-    /// 服务不肯做的（这一段正在做别的，VideoJobs「这一段还没做完」；压缩一次只做一段「等这一轮做完」）在第一个 await 之前就交回了，
-    /// RunExport 看它已经完成、这张卡手上不记它。转 GIF 不同的段能同时做（PLAN-v43），卡被关掉时只取消这一段。
+    /// 服务不肯做的（这一段正在做别的，VideoJobs「这一段还没做完」）在第一个 await 之前就交回了，RunExport 看它已经完成、
+    /// 这张卡手上不记它。不同的段能同时做（PLAN-v43、PLAN-v66），卡被关掉时只取消这一段。
     /// </summary>
     private void ConvertToGif(string video)
     {
@@ -1441,7 +1441,7 @@ internal sealed partial class ScreenshotCard : Window
     {
         if (Exists(video))
         {
-            RunExport(CompressionService.CompressAsync(video), CompressionService.Cancel);
+            RunExport(CompressionService.CompressAsync(video), () => CompressionService.Cancel(video));
         }
     }
 
@@ -1508,7 +1508,7 @@ internal sealed partial class ScreenshotCard : Window
         }
         else
         {
-            NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
         }
     }
 
@@ -1606,7 +1606,7 @@ internal sealed partial class ScreenshotCard : Window
         }
 
         Dismiss();
-        NoticeHost.Show(T("已移到回收站"), Path.GetFileName(file), NoticeTone.Success);
+        NoticeHost.ShowWith(T("已移到回收站"), Path.GetFileName(file), NoticeTone.Success, Glyphs.Delete, null);
     }
 
     /// <summary>右键菜单开着、正被拖着：不自己走（卡片一走菜单跟着没，拖着的那一下也断了）。</summary>

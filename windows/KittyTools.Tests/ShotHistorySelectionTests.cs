@@ -27,6 +27,10 @@ public sealed class ShotHistorySelectionTests
         Assert.AreEqual("c", anchor);
         (picked, _) = ShotHistoryRules.Click(Ids, picked, anchor, "a", control: true, shift: false);
         CollectionAssert.AreEqual(new[] { "c" }, Sorted(picked));
+        // 连 Shift 一起按着也是加选，不连成一片
+        (picked, anchor) = ShotHistoryRules.Click(Ids, new[] { "a" }, "a", "d", control: true, shift: true);
+        CollectionAssert.AreEqual(new[] { "a", "d" }, Sorted(picked));
+        Assert.AreEqual("d", anchor);
     }
 
     [TestMethod]

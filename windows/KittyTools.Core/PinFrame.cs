@@ -2,6 +2,7 @@
 // 可见区高度的 90%；顶边对齐选区、底边不出可见区。图和选区同比例（差不到一个像素）的照原样——框选截图、钉到鼠标旁边都是这样；
 // 长截图（历史里记的是选区，图长得多）、带阴影的窗口截图（钉的是中间的窗口本体）不再被压扁。物理像素、y 朝下。
 // Zoomed / Landed：缩放的一步（PLAN-v50，mac 0ff23d5a「连续缩放不漂」）。ShadowMargin：历史里、角落卡上的图是不是带阴影的窗口截图。
+// ZoomRange / ZoomAt / FitsZoomButton：能缩到几倍、缩放滑块停在哪是几倍、多窄时收起缩放那颗圆钮（mac 09fd4633）。
 // ResizeHandle / Resize / Dragged / MayNudge（PLAN-v65，照 mac PinPanel 的同名函数）：拖边拖角改大小、边拖边滚轮、方向键微调。
 namespace KittyTools.Core;
 
@@ -44,6 +45,17 @@ public static class PinFrame
             anchorX - (anchorX - frame.X) * width / Math.Max(1, frame.Width),
             anchorY - (anchorY - frame.Y) * height / Math.Max(1, frame.Height),
             width, height);
+
+    /// <summary>能缩放到原大的几倍（mac zoomRange）：最小 10%、且宽高都不小于 24 DIP（原图本来更小就是原大），最大 5 倍。</summary>
+    public static (double Low, double High) ZoomRange(double width, double height)
+        => (Math.Max(Math.Min(1, Math.Max(0.1, 24 / Math.Max(1, width))), Math.Min(1, 24 / Math.Max(1, height))), 5);
+
+    /// <summary>三颗圆钮（缩放、透明度、关闭）放得下吗：窄于 3 × 22 + 2 × 6 + 12 = 90 DIP 时收起缩放那颗（mac placeControls）。</summary>
+    public static bool FitsZoomButton(double width) => width >= 3 * 22 + 2 * 6 + 12;
+
+    /// <summary>缩放滑块停在 position 是几倍（mac PinSlider）：刻度是倍数的对数（每倍一样长，小倍数那头也好拖），按整数百分比设、不出范围。</summary>
+    public static double ZoomAt(double position, (double Low, double High) range)
+        => Math.Clamp(Math.Round(Math.Exp(position) * 100) / 100, range.Low, range.High);
 
     /// <summary>
     /// 这张图四周有没有窗口截图的阴影边：有就交回 margin，没有是 0。只有单独抓的那扇窗口（四周各多 margin 像素）会比当初框的那一块宽、高都多出

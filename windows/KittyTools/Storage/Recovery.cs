@@ -3,12 +3,14 @@
 //   · 用最近一份备份（按钮上写日期）；
 //   · 重新开始；
 //   · 退出。
-// 前两种都先把出问题的库（连 -wal、-shm）挪进 damaged-日期-时间\（一律不删），用备份时再把当时的图片拷一份进去；
-// 重新开始时图片目录和备份目录整个挪进去（旧的一整套都留着）。
+// 前两种都先把出问题的库（连 -wal、-shm）挪进 damaged-日期-时间\（一律不删），用备份时再把当时的图片留一份进去（硬链接，不占地方）；
+// 重新开始时图片目录和备份目录整个挪进去（旧的一整套都留着）。截图历史的图最先挪 / 留，不成就停下、库一点不动：
+// 留在原地的图新库里没有记录，下次启动会被当成没人要的清掉（ShotHistory.RemoveOrphans）。
 // 只问一次：恢复 / 重新开始之后再开还失败就抛出去，不循环。
 // REVIEW R64 B：启动时不当场问（以前在 UI 线程上同步等 ContentDialog：等不到，XamlRoot 也还是空的，
 // 异常被当成「退出」，App 一声不响就退了）。OpenWithRecovery 只判断、记下 Needed；界面起来以后
 // AskAndRepairAsync 再问，照选择挪开坏文件、恢复，然后重启自己（--restarted），要库的功能在新进程里正常起。
+using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Xaml;
@@ -16,7 +18,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace KittyTools;
 
-internal static class Recovery
+internal static partial class Recovery
 {
     public enum Choice
     {
@@ -88,7 +90,13 @@ internal static class Recovery
                 File.Copy(copy.Path, staged, overwrite: true);
             }
 
-            await Task.Run(() => SetAside(directory, everything: choice == Choice.StartFresh));
+            if (!await Task.Run(() => SetAside(directory, everything: choice == Choice.StartFresh)))
+            {
+                TryDelete(staged);
+                Show(T("没能恢复"), T("截图历史的图挪不开，数据都没有动。看看磁盘是不是满了、有没有窗口开着数据文件夹，再重新打开 Kitty Tools。"));
+                return;
+            }
+
             if (choice == Choice.Restore)
             {
                 File.Move(staged, databasePath, overwrite: true);
@@ -198,8 +206,11 @@ internal static class Recovery
 
     private static void Show(string title, string text) => NoticeHost.Show(title, text, NoticeTone.Error);
 
-    /// <summary>把出问题的库（连 -wal、-shm）挪进 damaged-…\；重新开始时图片、截图历史的图和备份目录整个挪进去，用备份时图片和截图历史的图拷一份。</summary>
-    private static void SetAside(string directory, bool everything)
+    /// <summary>
+    /// 把出问题的库（连 -wal、-shm）挪进 damaged-…\；重新开始时图片、截图历史的图和备份目录整个挪进去，用备份时图片和截图历史的图留一份。
+    /// 返回 false = 截图历史的图没挪成 / 没留全，别的一样没动，恢复不能往下做（mac 挪不成就抛）。
+    /// </summary>
+    private static bool SetAside(string directory, bool everything)
     {
         var backups = Path.Combine(directory, BackupPlan.FolderName);
         var names = new List<string>
@@ -211,7 +222,6 @@ internal static class Recovery
         if (everything)
         {
             names.Add("images");
-            names.Add("shots");
             names.Add(BackupPlan.FolderName);
         }
 
@@ -219,16 +229,13 @@ internal static class Recovery
             .Where(name => File.Exists(Path.Combine(directory, name)) ||
                            Directory.Exists(Path.Combine(directory, name)))
             .ToList();
-        // 用备份：备份那天的记录还认原地的图，所以留着、另拷一份。截图历史也拷：备份以后截的那些换回来的库里没有记录，
-        // 留在原地的会被启动时的清理删掉（ShotHistory.RemoveOrphans，PLAN-v65）。
-        // ponytail: 截图历史最多 2 GB，整份拷；盘不够时拷到哪算哪。要省就改成硬链接（这些图都是换名字写的，从不就地改）
-        var copies = everything
-            ? new List<string>()
-            : new[] { "images", "shots" }.Where(name => Directory.Exists(Path.Combine(directory, name)) &&
-                Directory.EnumerateFileSystemEntries(Path.Combine(directory, name)).Any()).ToList();
-        if (present.Count == 0 && copies.Count == 0)
+        bool HasFiles(string name) => Directory.Exists(Path.Combine(directory, name)) &&
+            Directory.EnumerateFileSystemEntries(Path.Combine(directory, name)).Any();
+        // 用备份：备份那天的记录还认原地的图，所以原地留着、另留一份：备份以后的那些换回来的库里没有记录，留在原地的会被清掉
+        var (images, shots) = (!everything && HasFiles("images"), HasFiles("shots"));
+        if (present.Count == 0 && !images && !shots)
         {
-            return;
+            return true;
         }
 
         var folder = Path.Combine(directory, BackupPlan.AsideFolderName(DateTime.Now));
@@ -240,6 +247,27 @@ internal static class Recovery
         }
 
         Directory.CreateDirectory(folder);
+        if (shots)
+        {
+            var (from, to) = (Path.Combine(directory, "shots"), Path.Combine(folder, "shots"));
+            try
+            {
+                if (everything)
+                {
+                    Directory.Move(from, to);
+                }
+                else
+                {
+                    LinkDirectory(from, to);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("recovery.shots-stuck", ex);
+                return false;
+            }
+        }
+
         foreach (var name in present)
         {
             var from = Path.Combine(directory, name);
@@ -262,35 +290,47 @@ internal static class Recovery
             }
         }
 
-        foreach (var name in copies)
+        if (images)
         {
             try
             {
-                CopyDirectory(Path.Combine(directory, name), Path.Combine(folder, name));
+                LinkDirectory(Path.Combine(directory, "images"), Path.Combine(folder, "images"));
             }
             catch (Exception ex)
             {
-                // 日志可记 name：images 或 shots
-                Log.Warn($"recovery.copy-failed {name} {ex.GetType().Name}");
+                Log.Warn($"recovery.copy-failed images {ex.GetType().Name}");
             }
         }
 
         Log.Info("recovery.set-aside");
+        return true;
     }
 
-    private static void CopyDirectory(string from, string to)
+    /// <summary>
+    /// 另留一份：硬链接，不占地方、几千张也快。这些图都是写好临时名再换过去的，从不就地改，原地的换掉、删掉都碰不到这一份。
+    /// 做不了硬链接的盘（FAT、exFAT）照旧拷贝。
+    /// </summary>
+    private static void LinkDirectory(string from, string to)
     {
         Directory.CreateDirectory(to);
         foreach (var file in Directory.EnumerateFiles(from))
         {
-            File.Copy(file, Path.Combine(to, Path.GetFileName(file)), overwrite: true);
+            var target = Path.Combine(to, Path.GetFileName(file));
+            if (!CreateHardLink(target, file, IntPtr.Zero))
+            {
+                File.Copy(file, target, overwrite: true);
+            }
         }
 
         foreach (var directory in Directory.EnumerateDirectories(from))
         {
-            CopyDirectory(directory, Path.Combine(to, Path.GetFileName(directory)));
+            LinkDirectory(directory, Path.Combine(to, Path.GetFileName(directory)));
         }
     }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateHardLinkW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CreateHardLink(string link, string existing, IntPtr security);
 
     private static void TryDelete(string path)
     {

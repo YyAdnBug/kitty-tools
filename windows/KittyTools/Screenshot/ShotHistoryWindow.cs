@@ -383,6 +383,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
         // 先于网格看到按键（方向键、Enter、Delete 在这里认，不让卡片 / 滚动区拿去）。
         _root.PreviewKeyDown += OnPreviewKeyDown;
+        Activated += OnActivated;
         _history.Changed += OnHistoryChanged;
         _history.ThumbnailChanged += OnThumbnailChanged;
         _history.TextRead += OnTextRead;
@@ -400,6 +401,7 @@ internal sealed partial class ShotHistoryWindow : Window
         };
         WindowRelease.OnClosed(this, () =>
         {
+            Activated -= OnActivated;
             _history.Changed -= OnHistoryChanged;
             _history.ThumbnailChanged -= OnThumbnailChanged;
             _history.TextRead -= OnTextRead;
@@ -518,6 +520,20 @@ internal sealed partial class ShotHistoryWindow : Window
             },
             T("筛选"));
         Rebuild(resetPaging: true);
+    }
+
+    /// <summary>退到后台时分段里选中的那一段变灰，回来换回强调色（同设置窗，mac 系统分段控件）。</summary>
+    private void OnActivated(object sender, Microsoft.UI.Xaml.WindowActivatedEventArgs args)
+    {
+        if (_filterHost.Child is not Border { Child: StackPanel segments })
+        {
+            return;
+        }
+
+        foreach (var segment in segments.Children.OfType<ToggleButton>())
+        {
+            SettingsUi.SegmentActive(segment, args.WindowActivationState != WindowActivationState.Deactivated);
+        }
     }
 
     /// <summary>截图功能关掉时收起（mac applyFeatures）。</summary>
@@ -1460,7 +1476,13 @@ internal sealed partial class ShotHistoryWindow : Window
             await history.WritesDone(item.Id);
         }
 
-        return await Task.Run(() => ShotHistory.ReadOutput(item.Id));
+        var png = await Task.Run(() => ShotHistory.ReadOutput(item.Id));
+        if (png is not null)
+        {
+            ShotHistory.RememberSource(png, item.Source);
+        }
+
+        return png;
     }
 
     /// <summary>成品；没了就说一声、交回 null。</summary>
@@ -1527,7 +1549,7 @@ internal sealed partial class ShotHistoryWindow : Window
         }
         else
         {
-            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着"), NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
         }
     }
 
@@ -1619,41 +1641,36 @@ internal sealed partial class ShotHistoryWindow : Window
         }
 
         // 有二维码 / 条码就拷码的内容，不再识字（REVIEW R105，同 mac 截图历史的识字）；认码不用识字组件
-        if (await OcrService.CopyBarcodesAsync(image.Bgra, image.Width, image.Height))
+        if (await OcrService.SayIfSlowAsync(OcrService.CopyBarcodesAsync(image.Bgra, image.Width, image.Height)))
         {
             return;
         }
 
         if (!OcrService.HasEngine)
         {
-            NoticeHost.Show(T("没装中文识字组件"), string.Empty, NoticeTone.Warning,
-                NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+            OcrService.SayNotInstalled();
             return;
         }
 
         try
         {
-            var (text, _) = await OcrService.RecognizeAsync(
-                image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines);
+            var (text, lines) = await OcrService.SayIfSlowAsync(OcrService.RecognizeAsync(
+                image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines));
             if (string.IsNullOrWhiteSpace(text))
             {
                 NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
                 return;
             }
 
-            if (ClipboardWriter.WriteText(text))
+            if (OcrService.CopyText(text))
             {
-                ClipboardService.Instance?.MarkOwnWrite();
-                ClipboardService.Instance?.Store.RecordOwnText(text);
+                TextProofWindow.NotifyCopied(text, Task.FromResult<byte[]?>(png), image.Width, image.Height, lines);
             }
-
-            var preview = text.Replace('\n', ' ').Trim();
-            NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Success);
         }
         catch (Exception ex)
         {
             Log.Error("shots.ocr-failed", ex);
-            NoticeHost.Show(T("识字失败"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
         }
     }
 
@@ -1698,15 +1715,16 @@ internal sealed partial class ShotHistoryWindow : Window
         }
 
         history.Remove(items.Select(item => item.Id).ToList(), undoable: true);
-        NoticeHost.Show(T("已删除 {0} 条", items.Count), string.Empty, NoticeTone.Normal, new NoticeAction(T("撤销"), () =>
+        NoticeHost.ShowWith(T("已删除 {0} 条", items.Count), string.Empty, NoticeTone.Normal, Glyphs.Delete, null, new NoticeAction(T("撤销"), () =>
         {
             if (_current is { } window)
             {
                 window.UndoDelete();
             }
-            else
+            else if (history.UndoRemove().Count > 0 && ScreenReader.IsOn)
             {
-                history.UndoRemove();
+                // 历史窗口关着，屏上看不出放回来了：读屏开着时借提示念一句（mac 只播报；播报要挂在一扇开着的窗口上，这时只有提示那扇）
+                NoticeHost.Show(T("已恢复"), string.Empty, NoticeTone.Normal);
             }
         }));
     }
@@ -1745,9 +1763,10 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         var control = IsDown(Windows.System.VirtualKey.Control);
         var shift = IsDown(Windows.System.VirtualKey.Shift);
-        // 在搜索框里打字、焦点在按钮 / 筛选上时，方向键、Enter、Delete、Ctrl+C / A 让给它们。
-        var busy = e.OriginalSource is TextBox or ButtonBase;
+        // 在搜索框里打字时，方向键、Enter、Delete、Ctrl+C / A / Z 都让给它；焦点在按钮、筛选上时只让出按得动它们的那几个（方向键、Enter、空格）。
         var key = e.Key;
+        var busy = e.OriginalSource is TextBox || (e.OriginalSource is ButtonBase &&
+            (Direction(key) is not null || key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Space));
         if (control && key is >= Windows.System.VirtualKey.Number1 and <= Windows.System.VirtualKey.Number4)
         {
             PickFilter(key - Windows.System.VirtualKey.Number1);
@@ -2042,7 +2061,7 @@ internal sealed partial class ShotHistoryWindow : Window
         }
         else
         {
-            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着"), NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
         }
     }
 

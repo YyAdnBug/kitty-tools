@@ -5,12 +5,13 @@
 // 缩放（PLAN-v29 S6，mac 8ce1d977，换成 Windows 的手势）：滚轮、触控板捏合（到这里是 Ctrl + 滚轮）以钉图中心缩放，触控板两指滑不缩放；
 // Alt + 滚轮调透明度（一格 10%，Core PinWheel）；Ctrl+= / Ctrl+-（含小键盘）放大 / 缩小一档 1.25，右键菜单里也有。
 // 右键「共享…」（S4）给一张图（按设置存成 PNG / JPG）；存储、另存为、拷贝、共享按 100% 存时用钉图所在那块屏的缩放（S5）。
-// 样子对齐 mac（PLAN-v42）：窗口圆角（DWM 的 8）、右上四颗分开的 22 圆钮「缩小 / 放大 / 透明度 / 关闭」（mac d33f60f4；HUD 底、
-// 外圈 0.5 黑描边、间距 6、离角 6，钉图小于 64 × 34 不出，窄于 118 DIP 只留后两颗；按下缩到 0.90），缩放 / 调透明度时正中一枚
+// 样子对齐 mac（PLAN-v42）：窗口圆角（DWM 的 8）、右上三颗分开的 22 圆钮「缩放 / 透明度 / 关闭」（mac 09fd4633，前两颗点开是一行滑块，PinWindow.Slider.cs；
+// HUD 底、外圈 0.5 黑描边、间距 6、离角 6，钉图小于 64 × 34 不出，窄于 90 DIP 只留后两颗；按下缩到 0.90），缩放 / 调透明度时正中一枚
 // 「N%」「透明度 N%」的 HUD（一下子出来，0.7 s 后淡出）；滚轮一格 ×1.083、Alt + 滚轮一格 5%（小增量照加），滚轮缩放以鼠标为中心、
 // 圆钮缩放以右上角，宽高都不小于 24 DIP，大小按 DIP 算（拖到缩放不同的屏上不跳，复查 B4）；认出了字时右键有「全选文字」。
-// 键盘（复查 A4，mac 2d657f50）：钉上时不抢前台；指针停 0.3 s、最近 1 秒没打字、键盘不在本程序别的窗口里时临时挂上钉图的键
+// 键盘（复查 A4）：钉上时不抢前台；指针停 0.3 s、最近 1 秒没打字、键盘不在本程序别的窗口里时临时挂上 Esc 和带 Ctrl 的几个
 // （RegisterHotKey，同晾衣绳），移开、点了钉图（它到前台、KeyDown 接）、按了别的键、划词发合成 Ctrl+C 之前撤。
+// 不带修饰键的（A、O、方向键）要先点一下钉图才收：人停在上面多半是在看，前台程序里正打着字、挪着光标（mac 点过才收键，PLAN-v65 §8）。
 // PLAN-v50（mac 0.11.0 补的 d33f60f4 → c4345255）：连续缩放从没取整的框接着算、不往一边漂（PinFrame.Zoomed）；换大小之前先按新的宽高把
 // 圆钮摆好，不晚一帧跳；在指针底下变大小时系统误报的「离开」不当真（真的光标还压在这张上就不算）；字上双击选词、空白处双击才关；
 // 选字的状态和截图框选共用 Core 的 TextPicker。调透明度是整扇窗口淡下去、透得出底下的东西（WS_EX_LAYERED，PLAN-v42 B1；原来只把图调淡、
@@ -67,8 +68,8 @@ internal sealed partial class PinWindow : Window
     private Microsoft.UI.Dispatching.DispatcherQueueTimer _hoverTimer = null!;
     /// <summary>圆钮栏的淡入淡出（进 0.12、出 0.10，换方向前改时长）。</summary>
     private readonly ScalarTransition _hoverFade = new() { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) };
-    /// <summary>缩小、放大两颗：窄于 118 DIP 时收起，只留透明度、关闭（mac zoomButtonsWidth）。</summary>
-    private FrameworkElement[] _zoomButtons = Array.Empty<FrameworkElement>();
+    /// <summary>缩放那颗：窄于 90 DIP 时收起，只留透明度、关闭（mac allButtonsWidth）。</summary>
+    private FrameworkElement? _zoomButton;
     /// <summary>指针在钉图上（拿键盘的条件之一）。</summary>
     private bool _hovering;
     /// <summary>系统报了「离开」、真的光标却还压在这张上：隔一会儿看一眼，真走了再收（MovedAway）。</summary>
@@ -123,7 +124,7 @@ internal sealed partial class PinWindow : Window
         _root.SizeChanged += (_, _) =>
         {
             DrawSelection();
-            UpdateZoomButtons(_root.ActualWidth);
+            UpdateZoomButton(_root.ActualWidth);
         };
         _hover = BuildHoverBar();
         _root.Children.Add(_hover);
@@ -183,6 +184,7 @@ internal sealed partial class PinWindow : Window
             WindowReveal.HideNow(this);
             _closed = true;
             _frames.Stop();
+            _slider?.Dismiss();
             ReleaseKeys();
             KeyActivity.Released -= ReleaseKeys;
             KeyActivity.Watch(this, false);
@@ -195,7 +197,7 @@ internal sealed partial class PinWindow : Window
         _inset = ClientInset();
         AppWindow.MoveAndResize(new RectInt32(
             _origin.Left - _inset.Left, _origin.Top - _inset.Top, _origin.Width + _inset.Width, _origin.Height + _inset.Height));
-        UpdateZoomButtons(_baseDip.Width);
+        UpdateZoomButton(_baseDip.Width);
         HidesFrame = SettingsService.Current.PinHidesFrame;
     }
 
@@ -235,7 +237,8 @@ internal sealed partial class PinWindow : Window
     /// </summary>
     private void MovedAway(PointerRoutedEventArgs e)
     {
-        if (_closed || IsInside(e))
+        // 滑块那一行开着时鼠标归它（mac 菜单开着时不报离开），收起时再看（SliderClosed）
+        if (_closed || _slider is not null || IsInside(e))
         {
             return;
         }
@@ -318,9 +321,10 @@ internal sealed partial class PinWindow : Window
     }
 
     /// <summary>
-    /// 钉图右上角悬停出现的四颗圆钮（照 mac PinPanel d33f60f4）：缩小、放大、透明度、关闭；各自 22 × 22 的 HUD 圆钮——外圈 0.5 黑描边
+    /// 钉图右上角悬停出现的三颗圆钮（照 mac PinPanel 09fd4633）：缩放、透明度、关闭；各自 22 × 22 的 HUD 圆钮——外圈 0.5 黑描边
     /// （HudOutline），里面 HUD 底 + 内描边（HudStroke / HudStrokeWidth，高对比度 1），间距 6、离右上各 6，符号 10 号白；
-    /// 按下缩到 0.90、颜色不变（复查 C10）。停 0.3 s 后淡入 0.12、离开淡出 0.10；窄于 118 DIP 时缩小、放大收起。
+    /// 按下缩到 0.90、颜色不变（复查 C10）。停 0.3 s 后淡入 0.12、离开淡出 0.10；窄于 90 DIP 时缩放收起。
+    /// 点开的那一行还开着时，圆钮保持按下的样子（mac 菜单开着时同）。
     /// </summary>
     private StackPanel BuildHoverBar()
     {
@@ -335,7 +339,7 @@ internal sealed partial class PinWindow : Window
             IsHitTestVisible = false,
             OpacityTransition = _hoverFade,
         };
-        FrameworkElement Action(object content, string name, Action<Button> click)
+        FrameworkElement Action(object content, string name, Action<Button, Action> click)
         {
             var fill = new SolidColorBrush(Theme.Shot.HudFill);
             var label = new SolidColorBrush(Theme.Shot.HudLabel);
@@ -363,12 +367,6 @@ internal sealed partial class PinWindow : Window
             button.Resources["ButtonForegroundPressed"] = label;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
             ToolTipService.SetToolTip(button, name);
-            button.Click += (_, _) =>
-            {
-                // 点了圆钮钉图就到前台了（按键归 KeyDown）：临时挂的键撤掉，不然透明度浮层开着时 Esc 关的是钉图
-                ReleaseKeys();
-                click(button);
-            };
             // 外圈 0.5 黑描边（mac HUDBar 的 outerStroke；材质内缩 0.5 在里面）
             var shell = new Border
             {
@@ -379,23 +377,32 @@ internal sealed partial class PinWindow : Window
                 BorderThickness = new Thickness(0.5),
                 Child = button,
             };
-            button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Motion.Zoom(shell, 0.9f)), true);
-            button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Motion.Zoom(shell, 1f)), true);
-            button.PointerCaptureLost += (_, _) => Motion.Zoom(shell, 1f);
-            button.PointerExited += (_, _) => Motion.Zoom(shell, 1f);
+
+            void Look(bool down)
+            {
+                var open = _sliderButton == button;
+                Motion.Zoom(shell, down || open ? 0.9f : 1f);
+                button.Background = open ? hover : fill;
+            }
+
+            button.Click += (_, _) =>
+            {
+                // 点了圆钮钉图就到前台了（按键归 KeyDown）：临时挂的键撤掉，不然滑块那一行开着时 Esc 关的是钉图
+                ReleaseKeys();
+                click(button, () => Look(false));
+            };
+            button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Look(true)), true);
+            button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Look(false)), true);
+            button.PointerCaptureLost += (_, _) => Look(false);
+            button.PointerExited += (_, _) => Look(false);
             row.Children.Add(shell);
             return shell;
         }
 
         FontIcon Symbol(string glyph) => new() { Glyph = glyph, FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
-        // 缩小 / 放大以钉图右上角为锚（mac zoomAroundCorner：圆钮一直停在指针下面，能连着点）
-        _zoomButtons = new[]
-        {
-            Action(Symbol(Glyphs.Remove), T("缩小"), _ => ZoomFromCorner(1 / ZoomStep)),
-            Action(Symbol(Glyphs.Add), T("放大"), _ => ZoomFromCorner(ZoomStep)),
-        };
-        Action(HalfFilledCircle(), T("透明度"), button => ShowOpacityFlyout(button));
-        Action(Symbol(Glyphs.Close), T("关闭"), _ => FadeOut());
+        _zoomButton = Action(Symbol(Glyphs.ZoomIn), T("缩放"), ShowZoomSlider);
+        Action(HalfFilledCircle(), T("透明度"), (button, look) => ShowOpacitySlider(button, look));
+        Action(Symbol(Glyphs.Close), T("关闭"), (_, _) => FadeOut());
         var bar = row;
         _hoverTimer = WindowRelease.CreateTimer(this, () =>
         {
@@ -447,15 +454,9 @@ internal sealed partial class PinWindow : Window
         return grid;
     }
 
-    /// <summary>缩小、放大两颗：钉图（DIP）窄于 4 × 22 + 3 × 6 + 12 = 118 时收起（mac placeControls）。</summary>
-    private void UpdateZoomButtons(double widthDip)
-    {
-        var roomy = widthDip >= 4 * 22 + 3 * 6 + 12;
-        foreach (var button in _zoomButtons)
-        {
-            button.Visibility = roomy ? Visibility.Visible : Visibility.Collapsed;
-        }
-    }
+    /// <summary>缩放那颗：钉图太窄时收起（PinFrame.FitsZoomButton）。</summary>
+    private void UpdateZoomButton(double widthDip)
+        => _zoomButton!.Visibility = PinFrame.FitsZoomButton(widthDip) ? Visibility.Visible : Visibility.Collapsed;
 
     // ---- 停在钉图上临时接键盘（复查 A4 / B8，mac PinView.takeKeyWhileHovering + HoverKeyPanel.takesKeyboard） ----
 
@@ -464,8 +465,8 @@ internal sealed partial class PinWindow : Window
     private static bool _hooked;
 
     /// <summary>
-    /// 拿着时挂的键（按住不放只认第一下，MOD_NOREPEAT，mac 同；方向键除外，按住接着走）。和钉图当前台时的 KeyDown 走同一个 Perform。
-    /// 编号 970–982、990–992；方向键四个共用一个编号（同一个窗口、同一个编号能挂几组键，系统都留着），按了哪个看消息里带的键（OnHiddenMessage）。
+    /// 拿着时挂的键（按住不放只认第一下，MOD_NOREPEAT，mac 同）。和钉图当前台时的 KeyDown 走同一个 Perform。编号 970–982。
+    /// 只有 Esc 和带 Ctrl 的：字母、方向键在前台程序里随时会按，不拿。
     /// </summary>
     private static readonly (int Id, uint Vk, bool Control, bool Shift, VirtualKey Key)[] HeldKeys =
     {
@@ -473,7 +474,6 @@ internal sealed partial class PinWindow : Window
         (971, 0x43, true, false, VirtualKey.C),
         (972, 0x53, true, false, VirtualKey.S),
         (973, 0x53, true, true, VirtualKey.S),
-        (974, 0x4F, false, false, VirtualKey.O),
         (975, 0x30, true, false, VirtualKey.Number0),
         (976, 0xBB, true, false, (VirtualKey)187),
         (977, 0xBB, true, true, (VirtualKey)187),
@@ -482,15 +482,6 @@ internal sealed partial class PinWindow : Window
         (980, 0x6D, true, false, VirtualKey.Subtract),
         (981, 0x57, true, false, VirtualKey.W),
         (982, 0x41, true, false, VirtualKey.A),
-        (990, 0x41, false, false, VirtualKey.A),
-        (991, 0x25, false, false, VirtualKey.Left),
-        (991, 0x26, false, false, VirtualKey.Up),
-        (991, 0x27, false, false, VirtualKey.Right),
-        (991, 0x28, false, false, VirtualKey.Down),
-        (992, 0x25, false, true, VirtualKey.Left),
-        (992, 0x26, false, true, VirtualKey.Up),
-        (992, 0x27, false, true, VirtualKey.Right),
-        (992, 0x28, false, true, VirtualKey.Down),
     };
 
     private static bool IsArrow(VirtualKey key) => key is VirtualKey.Left or VirtualKey.Up or VirtualKey.Right or VirtualKey.Down;
@@ -531,13 +522,13 @@ internal sealed partial class PinWindow : Window
         ModifierTapListener.RawKey += OnRawKey;
         foreach (var (id, vk, control, shift, key) in HeldKeys)
         {
-            // Ctrl+A 全选文字、A 标注：用不上的不占着
-            if (key == VirtualKey.A && !(control ? SettingsService.Current.PinSelectsText : Features.IsOn(Feature.Screenshot)))
+            // Ctrl+A 全选文字：用不上的不占着
+            if (key == VirtualKey.A && !SettingsService.Current.PinSelectsText)
             {
                 continue;
             }
 
-            var modifiers = IsArrow(key) ? default : HOT_KEY_MODIFIERS.MOD_NOREPEAT;
+            var modifiers = HOT_KEY_MODIFIERS.MOD_NOREPEAT;
             if (control)
             {
                 modifiers |= HOT_KEY_MODIFIERS.MOD_CONTROL;
@@ -552,7 +543,7 @@ internal sealed partial class PinWindow : Window
         }
     }
 
-    /// <summary>另存为：停在上面时临时挂着的键先撤——存盘框里要打文件名，不撤的话 O 会去识字、Esc 会关掉钉图。</summary>
+    /// <summary>另存为：停在上面时临时挂着的键先撤——不撤的话在存盘框里按 Esc 会关掉钉图。</summary>
     private void SaveAs()
     {
         ReleaseKeys();
@@ -570,7 +561,6 @@ internal sealed partial class PinWindow : Window
 
         _holder = null;
         ModifierTapListener.RawKey -= OnRawKey;
-        // 方向键四个共用一个编号：有几条撤几次，不管系统一次撤一组还是全撤都干净
         foreach (var held in HeldKeys)
         {
             PInvoke.UnregisterHotKey(HiddenWindow.Hwnd, held.Id);
@@ -579,7 +569,7 @@ internal sealed partial class PinWindow : Window
 
     private static void OnHiddenMessage(uint msg, WPARAM wParam, LPARAM lParam)
     {
-        if (msg != PInvoke.WM_HOTKEY || (int)wParam.Value is not (>= 970 and <= 982 or >= 990 and <= 992) || _holder is not { } pin)
+        if (msg != PInvoke.WM_HOTKEY || (int)wParam.Value is not (>= 970 and <= 982) || _holder is not { } pin)
         {
             return;
         }
@@ -606,7 +596,6 @@ internal sealed partial class PinWindow : Window
 
     /// <summary>
     /// 拿着时按了钉图不认的键（真键盘）：人多半在别处打字，撤掉（mac 不认的那一下吞掉再还；这里不吞，那一下照常给前台程序）。
-    /// ponytail: 打字快到前一个键的 WM_INPUT 还没处理、下一个正好是 O 时那一下会落到钉图上；真遇到再改成低级键盘钩子。
     /// </summary>
     private static void OnRawKey(uint key, bool up)
     {
@@ -830,6 +819,7 @@ internal sealed partial class PinWindow : Window
 
     private void OnReleased(object sender, PointerRoutedEventArgs e)
     {
+        _releasedAt = Environment.TickCount64;
         if (_selecting)
         {
             _selecting = false;
@@ -857,6 +847,12 @@ internal sealed partial class PinWindow : Window
     /// </summary>
     private void OnWheel(object sender, PointerRoutedEventArgs e)
     {
+        if (_slider is not null)
+        {
+            // 滑块那一行开着时滚轮不管（mac 菜单开着时同），不然它上面的百分比就旧了
+            return;
+        }
+
         var delta = e.GetCurrentPoint(_root).Properties.MouseWheelDelta;
         var modifiers = e.KeyModifiers;
         var (use, value) = PinWheel.Use(
@@ -867,7 +863,7 @@ internal sealed partial class PinWindow : Window
         switch (use)
         {
             case PinWheelUse.Zoom:
-                // 滚轮、捏合以鼠标为中心（mac；Ctrl+= / Ctrl+- 和菜单以钉图中心，圆钮以右上角，原始大小左上角不动）
+                // 滚轮、捏合以鼠标为中心（mac；Ctrl+= / Ctrl+- 和菜单以钉图中心，滑块以右上角，原始大小左上角不动）
                 PInvoke.GetCursorPos(out var cursor);
                 Zoom(value, (cursor.X, cursor.Y));
                 if (_grip is not null)
@@ -941,13 +937,14 @@ internal sealed partial class PinWindow : Window
     private const double ZoomStep = 1.25;
 
     /// <summary>
-    /// 缩放，保持宽高比（照 mac PinView.zoom）：最小到原大的 10%、且宽高都不小于 24 DIP（原图本来更小就是原大），最大 5 倍。
+    /// 缩放，保持宽高比（照 mac PinView.zoom），夹在 PinFrame.ZoomRange 里。
     /// 大小按 DIP 算（复查 B4）：_scale 是相对钉上时的 DIP 大小，换算成像素用窗口现在所在那块屏的缩放；拖到缩放不同的屏上后系统
     /// 没跟着改大小、或者改得不一样时，先按现在的客户区把 _scale 对回来，不跳。
-    /// anchor：屏幕上不动的那一点（物理像素）：滚轮、捏合是鼠标，圆钮是右上角，拖边是对边，原始大小是左上角，不给是钉图中心。正中出「N%」。
+    /// anchor：屏幕上不动的那一点（物理像素）：滚轮、捏合是鼠标，滑块是右上角，拖边是对边，原始大小是左上角，不给是钉图中心。
+    /// 正中出「N%」；滑块那一行自己有百分比，不出（badge）。
     /// animated：按键改大小走 settle（mac keyAnimates）；菜单、圆钮、滚轮、捏合、拖边一下子到。
     /// </summary>
-    private void Zoom(double factor, (double X, double Y)? anchor = null, bool animated = false)
+    private void Zoom(double factor, (double X, double Y)? anchor = null, bool animated = false, bool badge = true)
     {
         FinishPopIn();
         _frames.Stop();
@@ -955,15 +952,13 @@ internal sealed partial class PinWindow : Window
         dip = dip <= 0 ? 1 : dip;
         Resync(dip);
         _inset = ClientInset();
-        var minimum = Math.Max(
-            Math.Min(1, Math.Max(0.1, 24 / Math.Max(1, _baseDip.Width))),
-            Math.Min(1, 24 / Math.Max(1, _baseDip.Height)));
-        _scale = Math.Clamp(_scale * factor, minimum, 5);
+        var (low, high) = PinFrame.ZoomRange(_baseDip.Width, _baseDip.Height);
+        _scale = Math.Clamp(_scale * factor, low, high);
         // 从没取整的框接着算（mac exactFrame）：窗口只落在整像素上，每一步都从落下的框算会一路往一边漂
         var from = ExactFrame();
         var (anchorX, anchorY) = anchor ?? (from.MidX, from.MidY);
         var exact = PinFrame.Zoomed(from, _baseDip.Width * _scale * dip, _baseDip.Height * _scale * dip, anchorX, anchorY);
-        UpdateZoomButtons(_baseDip.Width * _scale);
+        UpdateZoomButton(_baseDip.Width * _scale);
         if (animated && !Motion.Reduced && MotionCurves.Of(MotionCurve.Settle) is { } settle)
         {
             Glide(from, exact, settle);
@@ -974,7 +969,16 @@ internal sealed partial class PinWindow : Window
         }
 
         UpdateAutomation();
-        ShowBadge($"{Math.Round(_scale * 100)}%");
+        if (badge)
+        {
+            ShowBadge($"{Math.Round(_scale * 100)}%");
+        }
+        else if (_badge is not null)
+        {
+            _badgeTimer!.Stop();
+            _badge.OpacityTransition = null;
+            _badge.Opacity = 0;
+        }
     }
 
     /// <summary>上一次缩放算出来的框（客户区，没取整）和窗口落下的框（左上、宽高，整像素）。</summary>
@@ -1023,13 +1027,6 @@ internal sealed partial class PinWindow : Window
         {
             _scale = client / dip / Math.Max(1, _baseDip.Width);
         }
-    }
-
-    /// <summary>圆钮上的缩小 / 放大：以钉图右上角为锚（mac zoomAroundCorner）。</summary>
-    private void ZoomFromCorner(double factor)
-    {
-        var frame = ExactFrame();
-        Zoom(factor, (frame.Right, frame.Y));
     }
 
     /// <summary>回到钉上时的大小，左上角不动（mac actualSize）。</summary>
@@ -1100,6 +1097,9 @@ internal sealed partial class PinWindow : Window
 
     private TextBlock? _badgeLabel;
 
+    /// <summary>上一次在钉图上松开鼠标（TickCount64；很久以前 = 还没有）。</summary>
+    private long _releasedAt = long.MinValue / 2;
+
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.KeyStatus.WasKeyDown && !IsArrow(e.Key))
@@ -1112,7 +1112,8 @@ internal sealed partial class PinWindow : Window
             .GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         var shift = Microsoft.UI.Input.InputKeyboardSource
             .GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
-        if (Perform(e.Key, control, shift))
+        // 拖完松手，划词软件替用户发的 Ctrl+C 不当真（mac performKeyEquivalent 先问 isStrayCopy）；临时热键那条路只认真键盘按的
+        if ((e.Key == VirtualKey.C && control && SelectionOverlayWindow.IsStrayCopy(_releasedAt)) || Perform(e.Key, control, shift))
         {
             e.Handled = true;
         }
@@ -1256,8 +1257,7 @@ internal sealed partial class PinWindow : Window
         }
 
         menu.Items.Add(new MenuFlyoutSeparator());
-        // 滑块挂在右键点的地方（复查 A25：原来挂在钉图下边沿，大钉图上离点的地方很远）
-        Add(menu, T("透明度 {0}%…", Math.Round(_opacity * 100)), () => ShowOpacityFlyout(_root, at));
+        menu.Items.Add(OpacityMenu(at));
         Add(menu, T("放大"), () => Zoom(ZoomStep), "Ctrl+=");
         Add(menu, T("缩小"), () => Zoom(1 / ZoomStep), "Ctrl+-");
         Add(menu, T("原始大小"), () => ActualSize(), "Ctrl+0");
@@ -1273,47 +1273,46 @@ internal sealed partial class PinWindow : Window
     }
 
     /// <summary>
-    /// 透明度滑块（S10，照 mac PinPanel 那一行 224 × 30，PLAN-v42）：左 14 起滑块、10–100 按 1% 走，右边 36 宽的「N%」（13 号次要色）；
-    /// 圆钮点开的从它正下方左对齐弹出，右键菜单点开的挂在右键点的地方（at）。MenuFlyout 放不了滑块，另开一个小浮层（MAC-DIFF）。
+    /// 右键「透明度 ▸」：子菜单里就是那一行滑块（mac PinPanel.opacityMenu）。菜单项自己的字藏起来，滑块放进它的模板里；
+    /// 键盘走到这一项按 Enter、或者模板认不出来时（那就还是一行字），另开圆钮那一行，挂在右键点的地方。
     /// </summary>
-    private void ShowOpacityFlyout(FrameworkElement anchor, Windows.Foundation.Point? at = null)
+    private MenuFlyoutSubItem OpacityMenu(Windows.Foundation.Point? at)
     {
-        var percent = new TextBlock
+        var item = new MenuFlyoutItem { Text = T("透明度 {0}%…", Math.Round(_opacity * 100)) };
+        // 指针在滑块上走时这一行不亮底色
+        foreach (var key in new[] { "MenuFlyoutItemBackgroundPointerOver", "MenuFlyoutItemBackgroundPressed" })
         {
-            Text = $"{Math.Round(_opacity * 100)}%",
-            Width = 36,
-            FontSize = 13,
-            Foreground = Theme.SecondaryText(),
-            TextAlignment = TextAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center,
+            item.Resources[key] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        }
+
+        // 等菜单收完再开：不然菜单把焦点还回来，那一行当场就收了
+        item.Click += (_, _) => DispatcherQueue.TryEnqueue(
+            Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ShowOpacitySlider(null, null, at));
+        var placed = false;
+        item.Loaded += (_, _) =>
+        {
+            item.ApplyTemplate();
+            if (placed || VisualTreeHelper.GetChildrenCount(item) == 0 || VisualTreeHelper.GetChild(item, 0) is not Grid root)
+            {
+                return;
+            }
+
+            placed = true;
+            foreach (var part in root.Children)
+            {
+                part.Visibility = Visibility.Collapsed;
+            }
+
+            // 菜单项四周自己有留白，加起来约 224 × 30
+            var row = OpacityRow(200, 22, 0);
+            row.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            // 按在这一行里的不算点了菜单项，不然一拖就关
+            row.PointerPressed += (_, e) => e.Handled = true;
+            row.PointerReleased += (_, e) => e.Handled = true;
+            Grid.SetColumnSpan(row, Math.Max(1, root.ColumnDefinitions.Count));
+            root.Children.Add(row);
         };
-        var slider = new Slider
-        {
-            Minimum = 10,
-            Maximum = 100,
-            StepFrequency = 1,
-            SmallChange = 1,
-            LargeChange = 10,
-            Value = Math.Round(_opacity * 100),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, T("钉图透明度"));
-        slider.ValueChanged += (_, args) =>
-        {
-            SetOpacity(args.NewValue / 100);
-            percent.Text = $"{Math.Round(args.NewValue)}%";
-        };
-        var row = new Grid { Width = 224, Height = 30, ColumnSpacing = 8, Padding = new Thickness(14, 0, 14, 0) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(slider);
-        Grid.SetColumn(percent, 1);
-        row.Children.Add(percent);
-        new Flyout { Content = row }.ShowAt(anchor, new FlyoutShowOptions
-        {
-            Position = at,
-            Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
-        });
+        return new MenuFlyoutSubItem { Text = T("透明度"), Items = { item } };
     }
 
     private static void Add(MenuFlyout menu, string text, Action action, string? key = null)
@@ -1344,15 +1343,12 @@ internal sealed partial class PinWindow : Window
     private void CopySelected()
     {
         var text = _picker.SelectedText;
-        if (text.Length == 0 || !ClipboardWriter.WriteText(text))
+        if (text.Length == 0 || !OcrService.CopyText(text))
         {
             return;
         }
 
-        ClipboardService.Instance?.MarkOwnWrite();
-        ClipboardService.Instance?.Store.RecordOwnText(text);
-        var preview = text.Replace('\n', ' ').Trim();
-        NoticeHost.Show(T("已复制选中的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Success);
+        NoticeHost.Show(T("已复制选中的文字"), OcrService.Excerpt(text.Replace('\n', ' ').Trim(), 30), NoticeTone.Success);
     }
 
     private async Task CopyAsync()
@@ -1366,30 +1362,31 @@ internal sealed partial class PinWindow : Window
     /// <summary>
     /// 认出钉图里的字：没有识字组件、一个字都没认出来时提示并返回 null。decoded 是已经解好的钉图像素（识字前先认过码的那一份），没有就现解。
     /// </summary>
-    private async Task<string?> RecognizedTextAsync((byte[] Bgra, int Width, int Height)? decoded = null)
+    private async Task<(string Text, IReadOnlyList<OcrLine> Lines, int Width, int Height)?> RecognizedTextAsync(
+        (byte[] Bgra, int Width, int Height)? decoded = null)
     {
         if (!OcrService.HasEngine)
         {
-            NoticeHost.Show(T("没装中文识字组件"), string.Empty, NoticeTone.Warning,
-                NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+            OcrService.SayNotInstalled();
             return null;
         }
 
         decoded ??= await ImageCodec.PngToBgraAsync(_png);
         if (decoded is not { } image)
         {
+            NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
             return null;
         }
 
-        var (text, _) = await OcrService.RecognizeAsync(
-            image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines);
+        var (text, lines) = await OcrService.SayIfSlowAsync(OcrService.RecognizeAsync(
+            image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines));
         if (string.IsNullOrWhiteSpace(text))
         {
             NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
             return null;
         }
 
-        return text;
+        return (text, lines, image.Width, image.Height);
     }
 
     /// <summary>右键「翻译」：识字后照截图翻译那样开浮窗（原文按设置记进剪贴板历史）。</summary>
@@ -1397,15 +1394,16 @@ internal sealed partial class PinWindow : Window
     {
         try
         {
-            if (await RecognizedTextAsync() is { } text)
+            if (await RecognizedTextAsync() is { } read)
             {
-                TranslateHost.ShowRecognized(text);
+                OcrService.HideSlowNotice();
+                TranslateHost.ShowRecognized(read.Text);
             }
         }
         catch (Exception ex)
         {
             Log.Error("pin.translate-failed", ex);
-            NoticeHost.Show(T("识字失败"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
         }
     }
 
@@ -1415,31 +1413,28 @@ internal sealed partial class PinWindow : Window
         {
             // 钉图里有二维码 / 条码就拷码的内容，不再识字（REVIEW R105，同 mac 钉图的识字）；右键「翻译」不认码，同 mac。
             // 解好的像素接着交给识字，不再解一遍
-            var decoded = await ImageCodec.PngToBgraAsync(_png);
-            if (decoded is { } image && await OcrService.CopyBarcodesAsync(image.Bgra, image.Width, image.Height))
+            var png = _png;
+            var decoded = await ImageCodec.PngToBgraAsync(png);
+            if (decoded is { } image && await OcrService.SayIfSlowAsync(OcrService.CopyBarcodesAsync(image.Bgra, image.Width, image.Height)))
             {
                 return;
             }
 
-            if (await RecognizedTextAsync(decoded) is not { } text)
+            if (await RecognizedTextAsync(decoded) is not { } read)
             {
                 return;
             }
 
-            if (ClipboardWriter.WriteText(text))
+            var (text, lines, width, height) = read;
+            if (OcrService.CopyText(text))
             {
-                ClipboardService.Instance?.MarkOwnWrite();
-                ClipboardService.Instance?.Store.RecordOwnText(text);
+                TextProofWindow.NotifyCopied(text, Task.FromResult<byte[]?>(png), width, height, lines);
             }
-
-            var preview = text.Replace('\n', ' ').Trim();
-            NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview,
-                NoticeTone.Success);
         }
         catch (Exception ex)
         {
             Log.Error("pin.ocr-failed", ex);
-            NoticeHost.Show(T("识字失败"), ex.Message, NoticeTone.Error);
+            NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
         }
     }
 
@@ -1465,13 +1460,12 @@ internal static partial class PinHost
     private static readonly List<PinWindow> Windows = new();
 
     /// <summary>
-    /// 「关闭全部钉图」关掉的那一批：窗口藏着没关，提示上的「撤销」拿它们原样放回（mac PinBoard.Closed）。
+    /// 「关闭全部钉图」关掉的那一批：窗口藏着没关，提示上的「撤销」拿它们原样放回（mac PinBoard.Closed）；提示一收就真的关掉。
     /// </summary>
-    // ponytail: mac 提示一收就放掉；这边的提示没有「收了」的回调，留 60 秒（悬停把提示延长得再久，过了一分钟「撤销」也不灵了）。
-    // 要跟着提示收，得给 NoticeHost 加一个收起时的回调。
     private static List<PinWindow> _undoable = new();
 
-    private const int UndoSeconds = 60;
+    /// <summary>说「已关闭全部钉图」的第几回：同一批再说一遍时，前一回那条被换掉不算「提示收了」。</summary>
+    private static int _undoTurn;
 
     /// <summary>最后钉上的那张（自检用）。</summary>
     public static PinWindow? Last => Windows.Count > 0 ? Windows[^1] : null;
@@ -1853,17 +1847,7 @@ internal static partial class PinHost
         if (Windows.Count > 0)
         {
             DropUndoable();
-            var batch = CloseAll(keep: true);
-            _undoable = batch;
-            _ = DropLaterAsync();
-            async Task DropLaterAsync()
-            {
-                await Task.Delay(TimeSpan.FromSeconds(UndoSeconds));
-                if (ReferenceEquals(_undoable, batch))
-                {
-                    DropUndoable();
-                }
-            }
+            _undoable = CloseAll(keep: true);
         }
 
         if (_undoable.Count == 0)
@@ -1872,7 +1856,18 @@ internal static partial class PinHost
             return;
         }
 
-        NoticeHost.Show(T("已关闭全部钉图"), T("{0} 张", _undoable.Count), NoticeTone.Normal, new NoticeAction(T("撤销"), Undo));
+        var turn = ++_undoTurn;
+        NoticeHost.ShowWith(
+            T("已关闭全部钉图"), T("{0} 张", _undoable.Count), NoticeTone.Normal, Glyphs.Unpin,
+            () =>
+            {
+                // 点「撤销」的先放回去了，这时名单是空的
+                if (turn == _undoTurn)
+                {
+                    DropUndoable();
+                }
+            },
+            new NoticeAction(T("撤销"), Undo));
     }
 
     /// <summary>原样放回：位置、大小、透明度、认出来的字、谁压着谁都在；别的钉图正藏着的话一起露出来（不然看不出放回来了）。</summary>

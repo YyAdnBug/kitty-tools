@@ -350,11 +350,11 @@ internal static partial class ScreenshotOutput
     /// 另存为，盖着屏幕的窗口先收了的（框选、长截图、标注窗口；mac Shell/FilePanel）：对话框归看不见的消息窗口所有。它开在主人旁边，
     /// 先把主人挪到 near（截的那一块、标注窗口那块屏）上，不然总开在主屏左上角；关掉以后前台还给原来那个程序。
     /// </summary>
-    public static async Task<string?> SavePngAsAsync(PixelBounds near, byte[] png, double scale = 1)
+    public static async Task<string?> SavePngAsAsync(PixelBounds near, byte[] png, double scale = 1, string? app = null)
     {
         var front = Foreground.Get();
         PlaceOwner(near);
-        var path = await SavePngAsAsync(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(HiddenWindow.Hwnd), png, scale, null);
+        var path = await SavePngAsAsync(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(HiddenWindow.Hwnd), png, scale, app);
         PlaceOwner(default);
         // 主人看不见，系统可能把前台给了钉图这些自家的窗口；已经切到别的程序的不动
         var now = Foreground.Get();
