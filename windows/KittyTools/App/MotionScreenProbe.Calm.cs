@@ -45,8 +45,8 @@ internal static partial class MotionScreenProbe
 
                 if (style == StatusPresets.Clear)
                 {
-                    await Task.Delay(1200);
-                    await SegmentAsync($"calm-{style}-02-tuck", area, static () => { }, 1500);
+                    // 进来露 3 秒就收着了，上一段量完、出图往往已经过了这个点：碰一下重新展开，等它自己收
+                    await SegmentAsync($"calm-{style}-02-tuck", area, () => InputBlock.SendProbeKey(0x41), 3900);
                 }
 
                 await SegmentAsync($"calm-{style}-03-touch", area, () => InputBlock.SendProbeKey(0x41), 900);
@@ -71,16 +71,23 @@ internal static partial class MotionScreenProbe
         await SegmentAsync("calm-picker-01-open", center, StatusPicker.ToggleOrEnterFirst, 700);
         if (StatusPicker.IsVisible)
         {
+            _backdrop = null;
             // 开着时再按一次快捷键 = 选中下一张：圈淡过去、卡片放大、标题换字色
             await SegmentAsync("calm-picker-02-next", center, StatusPicker.ToggleOrEnterFirst, 600);
             StatusPicker.Hide();
+            _backdrop = ground;
         }
 
         var content = new ReminderScreen.Content("喝水", "站起来走一走", "hot-beverage", 20, new[] { 5, 15, 60 }, null);
         await SegmentAsync("calm-reminder-01-show", center, () => ReminderScreen.Show(content, static () => { }, static _ => { }), 1600);
+        // 收掉那几段：底板不再提上来，不然先把要看的那扇盖住了
+        _backdrop = null;
         await SegmentAsync("calm-reminder-02-dismiss", center, ReminderScreen.Dismiss, 500);
+        _backdrop = ground;
         var edge = new RectInt32(bounds.Left, bounds.Top, Px(400), Px(60));
         await SegmentAsync("calm-glow-01-show", edge, ReminderGlow.Show, 3000);
+        _backdrop = null;
         await SegmentAsync("calm-glow-02-dismiss", edge, ReminderGlow.Dismiss, 400);
+        _backdrop = ground;
     }
 }

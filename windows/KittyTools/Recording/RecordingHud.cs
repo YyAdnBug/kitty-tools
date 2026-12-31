@@ -324,6 +324,7 @@ internal sealed partial class RecordingHud
         // 接在录制条原来的位置淡入（mac settle 淡入，不再「长出」一次）。画上第一帧再露面（WindowReveal：不然第一次打开时先是一块黑）。
         // 倒数时出来的连底板一起淡（PanelStandIn）；已经在录的不盖那张照片：它不在「不录进去」里，会录进视频
         HudParts.Hide(_content);
+        _width.Prepare();
         WindowReveal.WhenDrawn(_window, () => _window.AppWindow.Show(false), () => HudParts.Appear(_content), fades: _counting);
         Log.Info(_shoots ? "screenshot.delayed-hud-shown" : "record.hud-shown");
     }

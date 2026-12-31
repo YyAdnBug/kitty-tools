@@ -487,7 +487,8 @@ internal sealed unsafe class OverlayWindow : Window
             return;
         }
 
-        _heightSpring.Start(_heightDip, dip, MotionCurves.PanelHeight(_heightDip, dip));
+        var lead = WindowStage.Hold(this, 0, MonitorLayout.Pixels(dip, _scale) * 1.05);
+        _heightSpring.Start(_heightDip, dip, MotionCurves.PanelHeight(_heightDip, dip), lead);
     }
 
     private void ApplyHeight(double dip)

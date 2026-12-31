@@ -373,11 +373,13 @@ internal sealed partial class ClipQuickLook : Window
     private void MoveTo(RectInt32 target, SpringSpec? spring)
     {
         var to = new double[] { target.X, target.Y, target.Width, target.Height };
+        var lead = spring is null ? 0 : WindowStage.Hold(this, target.Width * 1.05, target.Height * 1.05);
+
         for (var side = 0; side < 4; side++)
         {
             if (spring is { } spec)
             {
-                _springs[side].Start(_frame[side], to[side], spec);
+                _springs[side].Start(_frame[side], to[side], spec, lead);
             }
             else
             {

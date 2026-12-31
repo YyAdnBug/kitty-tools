@@ -2168,7 +2168,8 @@ internal sealed partial class TranslateWindow : Window
                 _heightTo = target;
                 _heightWork = display.Work;
                 _heightSpring ??= new FrameSpring(ApplyHeight);
-                _heightSpring.Start(from.Height, target.Height, MotionCurves.PanelHeight(from.Height, target.Height));
+                var lead = WindowStage.Hold(this, 0, target.Height * 1.05);
+                _heightSpring.Start(from.Height, target.Height, MotionCurves.PanelHeight(from.Height, target.Height), lead);
                 return;
             }
 

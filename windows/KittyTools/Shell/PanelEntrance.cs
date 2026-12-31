@@ -55,6 +55,7 @@ internal sealed partial class PanelEntrance
 
         var (width, height) = (End.Width * 9 / 10, End.Height * 3 / 4);
         _from = new RectInt32(End.X + ((End.Width - width) / 2), End.Y, width, height);
+        WindowStage.Hold(_window, End.Width * 1.05, End.Height * 1.05);
         Go(MotionCurve.Island);
     }
 

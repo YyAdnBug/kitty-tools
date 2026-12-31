@@ -3,7 +3,8 @@
 // 周围一块（ScreenStrip），从事件前一帧起逐帧拼成一张图（<段>.png，宽的按比例缩小），report.md 逐帧记：外框（和底板差得多的像素的范围）、
 // 外框里的平均亮度、和这一段最后一帧差多少（平均亮度差，0 = 停稳）、内容相对最后一帧上下 / 左右错开几像素（外框里的边缘按亮度对齐找的）。
 // 面板的状态都直接调键盘处理用的那几个方法（ClipboardPanel.MotionStep、LauncherPanel.Probe*、SettingsWindow 的 *ForProbe），不发合成按键 / 鼠标。
-// KITTY_APP_THEME=dark|light 换深浅，KITTY_REDUCED_MOTION=1 看减弱动态效果，KITTY_MOTION_ONLY=clip,launcher 只跑名字以这些开头的段。
+// KITTY_APP_THEME=dark|light 换深浅，KITTY_REDUCED_MOTION=1 看减弱动态效果，KITTY_MOTION_ONLY=clip,launcher 只跑名字以这些开头的段
+// （calm-dim- 这样只点一块里的几段也行）。
 // 底板被别的置顶窗口盖住时抓到的就是别的程序：那几张只在本机看，不推。跑完就退。
 using System.Text;
 using KittyTools.Core;
@@ -69,77 +70,77 @@ internal static partial class MotionScreenProbe
             await Task.Delay(900);
             WatchForeground();
 
-            if (Wanted("clip"))
+            if (WantedBlock("clip"))
             {
                 await ClipboardAsync(cards: false);
             }
 
-            if (Wanted("cards"))
+            if (WantedBlock("cards"))
             {
                 await ClipboardAsync(cards: true);
             }
 
-            if (Wanted("launcher"))
+            if (WantedBlock("launcher"))
             {
                 await LauncherAsync();
             }
 
-            if (Wanted("launch-"))
+            if (WantedBlock("launch-"))
             {
                 await LaunchAsync();
             }
 
-            if (Wanted("translate"))
+            if (WantedBlock("translate"))
             {
                 await TranslateAsync();
             }
 
-            if (Wanted("home"))
+            if (WantedBlock("home"))
             {
                 await HomeAsync();
             }
 
-            if (Wanted("panel"))
+            if (WantedBlock("panel"))
             {
                 await PanelAsync();
             }
 
-            if (Wanted("history"))
+            if (WantedBlock("history"))
             {
                 await HistoryAsync();
             }
 
-            if (Wanted("small"))
+            if (WantedBlock("small"))
             {
                 await SmallAsync();
             }
 
-            if (Wanted("rec"))
+            if (WantedBlock("rec"))
             {
                 await RecordingAsync();
             }
 
-            if (Wanted("settings"))
+            if (WantedBlock("settings"))
             {
                 await SettingsAsync();
             }
 
-            if (Wanted("calm"))
+            if (WantedBlock("calm"))
             {
                 await CalmAsync();
             }
 
-            if (Wanted("notes"))
+            if (WantedBlock("notes"))
             {
                 await NotesAsync();
             }
 
-            if (Wanted("pin"))
+            if (WantedBlock("pin"))
             {
                 await PinAsync();
             }
 
-            if (Wanted("shot"))
+            if (WantedBlock("shot"))
             {
                 await ShotAsync();
             }
@@ -348,11 +349,13 @@ internal static partial class MotionScreenProbe
     }
 
     /// <summary>
-    /// 别的 Kitty 实例（别的会话的自检、Debug 版）：名字以 Kitty 开头、不是自己、不在 KITTY_MOTION_IGNORE 给的目录下（用户自己装的那份）。
+    /// 别的 Kitty 实例（别的会话的自检、Debug 版）：名字以 Kitty 开头、不是自己、不在 KITTY_MOTION_IGNORE 给的目录下（用户自己装的那份；
+    /// 几个目录用分号隔开，比如别的会话一跑半小时的内存探针）。
     /// </summary>
     private static List<string> ForeignInstances()
     {
-        var ignore = Environment.GetEnvironmentVariable("KITTY_MOTION_IGNORE");
+        var ignore = (Environment.GetEnvironmentVariable("KITTY_MOTION_IGNORE") ?? string.Empty)
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var found = new List<string>();
         foreach (var process in System.Diagnostics.Process.GetProcesses())
         {
@@ -373,7 +376,7 @@ internal static partial class MotionScreenProbe
                     // 拿不到路径的照样算
                 }
 
-                if (ignore is { Length: > 0 } && path is not null && path.StartsWith(ignore, StringComparison.OrdinalIgnoreCase))
+                if (path is not null && ignore.Any(directory => path.StartsWith(directory, StringComparison.OrdinalIgnoreCase)))
                 {
                     continue;
                 }
@@ -384,6 +387,12 @@ internal static partial class MotionScreenProbe
 
         return found;
     }
+
+    /// <summary>这一块要不要进：点名整块（clip），或者点名里面几段（calm-dim-）。</summary>
+    private static bool WantedBlock(string block)
+        => Wanted(block) || Environment.GetEnvironmentVariable("KITTY_MOTION_ONLY")!
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(prefix => prefix.StartsWith(block, StringComparison.OrdinalIgnoreCase));
 
     private static bool Wanted(string name)
         => Environment.GetEnvironmentVariable("KITTY_MOTION_ONLY") is not { Length: > 0 } only ||
@@ -476,5 +485,7 @@ internal static partial class MotionScreenProbe
 
         frames.Clear();
         GC.Collect();
+        // 每段录完就写一次：一整套太长、中途被停掉时，录好的那几段还在（跑完最后那次整个重写，带一览）
+        File.WriteAllText(Path.Combine(_directory, "report.md"), Report.ToString());
     }
 }

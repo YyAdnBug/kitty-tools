@@ -1956,17 +1956,11 @@ internal static unsafe partial class NoteDeckTiny
     public static void Allow(IntPtr hwnd, bool frameless = true) => SetWindowSubclass(hwnd, &Proc, 1, frameless ? 1u : 0u);
 
     /// <summary>
-    /// 摆位置和大小。留着细边框的窗口（frameless: false）还有一道最小宽，上面那一下放不开（2026-12-24 实测 51 宽的被撑成 70）：
-    /// 摆完大小不对就带着 SWP_NOSENDCHANGING 再摆一次，系统不再改这个大小。
+    /// 摆位置和大小。系统还有一道最小宽，上面那一下放不开（2026-12-24 实测 51 宽的被撑成 70）：带着 SWP_NOSENDCHANGING 摆，系统就不改这个大小。
+    /// 不先按平常的摆一次再改回来：屏幕上会漏出撑宽的那一帧（2026-12-31 逐帧自检：状态屏的胶囊展开头一帧 40 → 68 → 46）。
     /// </summary>
-    public static void MoveAndResize(Microsoft.UI.Windowing.AppWindow window, IntPtr hwnd, RectInt32 frame)
-    {
-        window.MoveAndResize(frame);
-        if (window.Size.Width != frame.Width || window.Size.Height != frame.Height)
-        {
-            SetWindowPos(hwnd, IntPtr.Zero, frame.X, frame.Y, frame.Width, frame.Height, 0x0004 | 0x0010 | 0x0400 /* NOZORDER NOACTIVATE NOSENDCHANGING */);
-        }
-    }
+    public static void MoveAndResize(IntPtr hwnd, RectInt32 frame) => SetWindowPos(
+        hwnd, IntPtr.Zero, frame.X, frame.Y, frame.Width, frame.Height, 0x0004 | 0x0010 | 0x0400 /* NOZORDER NOACTIVATE NOSENDCHANGING */);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

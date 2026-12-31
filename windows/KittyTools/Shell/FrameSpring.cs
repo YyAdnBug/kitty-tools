@@ -11,11 +11,12 @@ internal sealed class FrameSpring(Action<double> apply)
 {
     private SpringRun? _run;
     private long _started;
+    private int _lead;
 
     public bool IsRunning => _run is not null;
 
-    /// <summary>从 from（没在走的时候用；在走就从眼下的位置）走到 to。</summary>
-    public void Start(double from, double to, SpringSpec spec)
+    /// <summary>从 from（没在走的时候用；在走就从眼下的位置）走到 to。lead：先在原地等几帧再走（WindowStage.Hold 交回来的）；已经在走就不停下来等。</summary>
+    public void Start(double from, double to, SpringSpec spec, int lead = 0)
     {
         if (_run is { } running)
         {
@@ -24,6 +25,7 @@ internal sealed class FrameSpring(Action<double> apply)
         else
         {
             _run = new SpringRun(spec, from, to);
+            _lead = lead;
             CompositionTarget.Rendering += OnRendering;
         }
 
@@ -44,6 +46,13 @@ internal sealed class FrameSpring(Action<double> apply)
     {
         if (_run is not { } run)
         {
+            return;
+        }
+
+        if (_lead > 0)
+        {
+            _lead--;
+            _started = Stopwatch.GetTimestamp();
             return;
         }
 

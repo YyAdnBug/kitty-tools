@@ -316,7 +316,8 @@ internal sealed partial class HomePanel : Window
             return;
         }
 
-        _heightSpring.Start(_height, height, MotionCurves.PanelHeight(_height, height));
+        var lead = WindowStage.Hold(this, 0, MonitorLayout.Pixels(height, _scale) * 1.05);
+        _heightSpring.Start(_height, height, MotionCurves.PanelHeight(_height, height), lead);
     }
 
     private void ApplyHeight(double heightDip)

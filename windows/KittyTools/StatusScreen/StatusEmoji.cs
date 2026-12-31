@@ -323,10 +323,11 @@ internal static class StatusEmoji
         Vector3KeyFrameAnimation? animation = null;
         if (animate)
         {
-            // 离散的关键帧：每一帧在它开始的时刻跳到那一格，停到下一帧开始前一点点（中间线性插值的两端一样 = 不动）。
+            // 离散的关键帧：每一帧在它开始的时刻跳到那一格，停到下一帧开始前一点点。换格那一点点（几秒一圈的话有一两毫秒）用一步到位的缓动：
+            // 线性插值的话合成器正好在那一刻出帧，画出来是相邻两格各一半（逐帧自检里录到过，一秒能撞上一两次）。
             var total = sheet.Total;
             animation = compositor.CreateVector3KeyFrameAnimation();
-            var linear = compositor.CreateLinearEasingFunction();
+            var step = compositor.CreateStepEasingFunction(1);
             var elapsed = 0;
             for (var index = 0; index < sheet.Count; index++)
             {
@@ -334,8 +335,8 @@ internal static class StatusEmoji
                 var start = elapsed / (float)total;
                 elapsed += sheet.Durations[index];
                 var end = elapsed / (float)total;
-                animation.InsertKeyFrame(start, offset, linear);
-                animation.InsertKeyFrame(index == sheet.Count - 1 ? 1f : Math.Max(start, end - 0.0005f), offset, linear);
+                animation.InsertKeyFrame(start, offset, step);
+                animation.InsertKeyFrame(index == sheet.Count - 1 ? 1f : Math.Max(start, end - 0.0005f), offset, step);
             }
 
             animation.Duration = TimeSpan.FromMilliseconds(total);

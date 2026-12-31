@@ -12,6 +12,12 @@ namespace KittyTools;
 
 internal sealed class HudWidth(Window window, FrameworkElement content)
 {
+    /// <summary>里面一直按多宽摆着（DIP）：比最宽的那一态（录音条录着、麦克风名字全写出来）宽就行，窗口露出它右边的一截（WindowStage）。</summary>
+    private const double StageDip = 720;
+
+    /// <summary>露面之前调：窗口往左长的时候里面一个像素不动。</summary>
+    public void Prepare() => WindowStage.Keep(window, StageDip * HudFrame.DisplayOf(window).Scale, right: true);
+
     private (SpringRun Left, SpringRun Right)? _run;
     private long _started;
 

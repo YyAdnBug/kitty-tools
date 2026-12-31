@@ -199,7 +199,7 @@ internal sealed unsafe partial class StatusScreenPanel
         var hwnd = Handle(window);
         // 收着只有 40 宽：放开系统给顶层窗口定的最小宽（约 136），不然被撑宽。PLAN-v45 块 7 复查：只放开最小宽时真机量到收着是 56 × 41
         // （MAC-DIFF PLAN-v29 第 1 批），改成连系统边框一起去掉（窗口 = 客户区，同便签的药丸），DWM 的圆角和阴影照留；HudFrame.WithFrame
-        // 量到的边框跟着变成 0。要上机核：收着是不是 40 × 40、圆角阴影还在、展开 / 密码框的宽对不对
+        // 量到的边框跟着变成 0。摆的时候还要绕过另一道最小宽，见 PlaceClear
         NoteDeckTiny.Allow(hwnd, frameless: true);
         window.Content = parts.Root;
         _clearSpring = new FrameSpring(width =>
@@ -208,6 +208,8 @@ internal sealed unsafe partial class StatusScreenPanel
             PlaceClear();
         });
         SettleClear();
+        // 展开时右边先空一条、内容晚一两帧才跟上：里面一直按最宽的摆着，窗口只管露多少
+        WindowStage.Keep(window, StatusScreenRules.ClearWidth * Scale);
         // 挂上之后量得准，再摆一次
         parts.Root.Loaded += (_, _) => SettleClear();
         var fade = new WindowFade(hwnd);
@@ -256,7 +258,8 @@ internal sealed unsafe partial class StatusScreenPanel
         }
 
         _clearRect = StatusScreenRules.ClearRect(_work, Scale, _clearWidth);
-        _clearWindow.AppWindow.MoveAndResize(HudFrame.WithFrame(_clearWindow, new RectInt32(
+        // 收着 40 宽，系统还有一道最小宽（逐帧自检量到被撑成 68、表情偏左）：同便签的药丸，绕过它摆
+        NoteDeckTiny.MoveAndResize(Handle(_clearWindow), HudFrame.WithFrame(_clearWindow, new RectInt32(
             _clearRect.X + (int)Math.Round(_clearShake * Scale), _clearRect.Y, _clearRect.Width, _clearRect.Height)));
     }
 
@@ -701,6 +704,8 @@ internal sealed unsafe partial class StatusScreenPanel
             prompt.Capsule.Visibility = Visibility.Visible;
             prompt.Capsule.Background = null;
             prompt.Capsule.BorderThickness = new Thickness(0);
+            // 里面一直按最宽的摆着（WindowStage.Keep），露出来的是左边那一截
+            prompt.Capsule.HorizontalAlignment = HorizontalAlignment.Left;
             _clear.Root.Children.Add(prompt.Capsule);
         }
         else

@@ -85,12 +85,16 @@ internal static partial class MotionScreenProbe
         var left = NoteDeckOptions.Read(edge: SettingsService.Current.NotesDeckEdge).Edge == NoteDeckEdge.Left;
         var area = new RectInt32(left ? _work.Left : _work.Right - width, _work.Top, width, _work.Height);
         await SegmentAsync("notes-11-deck-fan", area, () => bay.PillEntered(altDown: false), 900);
+        // 每段开头底板会提到最前面：那叠的窗口不止一扇，扇出来以后别再提了
+        var ground = _backdrop;
+        _backdrop = null;
         await SegmentAsync("notes-12-deck-preview", area, () => bay.Hover(ids[1], inside: true), 900);
         bay.Hover(ids[1], inside: false);
         await SegmentAsync("notes-13-deck-open", area, () => bay.TapTab(ids[1]), 900);
         await SegmentAsync("notes-14-deck-close", area, () => bay.CloseSheet(byKeyboard: true), 900);
         await SegmentAsync("notes-15-float", area, () => NoteFloats.Float(ids[3], from: null, dragging: false), 900);
         await SegmentAsync("notes-16-tuck", area, () => NoteFloats.Tuck(ids[3]), 900);
+        _backdrop = ground;
         NoteDeckBay.ProbeHold = false;
     }
 }

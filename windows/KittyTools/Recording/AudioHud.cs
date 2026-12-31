@@ -274,6 +274,7 @@ internal sealed partial class AudioHud
         }
         _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, new RectInt32(x, y, width, height)));
         // 从底边长出来（mac grow(from: .bottom)）。画上第一帧再露面、再开始长（WindowReveal：第一次打开时先黑一块、之后一跳）
+        _width.Prepare();
         WindowReveal.WhenDrawn(_window, () => _window.AppWindow.Show(false), () => HudParts.AppearFromBottom(_window, _content), fades: true);
 
         _tick = WindowRelease.CreateTimer(_window, Refresh);

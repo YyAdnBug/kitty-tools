@@ -650,7 +650,7 @@ internal sealed partial class ScreenshotCard : Window
                 if (!card._placed || card._baseX != left || card.AppWindow.Size.Width != card._size.Width)
                 {
                     NoteDeckTiny.MoveAndResize(
-                        card.AppWindow, WinRT.Interop.WindowNative.GetWindowHandle(card), new RectInt32(left, top, card._size.Width, card._size.Height));
+                        WinRT.Interop.WindowNative.GetWindowHandle(card), new RectInt32(left, top, card._size.Width, card._size.Height));
                     card.PlaceAt(left, top);
                 }
                 else if (Math.Abs(card._yTarget - top) > 0.5)

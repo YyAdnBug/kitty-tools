@@ -496,7 +496,8 @@ internal sealed class NoteCaptureWindow : Window
             return;
         }
 
-        _heightSpring.Start(_height, height, MotionCurves.PanelHeight(_height, height));
+        var lead = WindowStage.Hold(this, 0, MonitorLayout.Pixels(height, _scale) * 1.05);
+        _heightSpring.Start(_height, height, MotionCurves.PanelHeight(_height, height), lead);
     }
 
     /// <summary>按这么高摆好：顶边不动，放不下就整体往上挪。</summary>
