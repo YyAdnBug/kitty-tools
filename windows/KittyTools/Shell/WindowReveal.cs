@@ -27,9 +27,10 @@ internal static class WindowReveal
 
     /// <summary>
     /// 隐身着调 <paramref name="show"/>（显示、拿前台都在这里做，隐身的窗口照样能拿前台），XAML 画上之后显形、再调 <paramref name="shown"/>（入场动画放这里）。
-    /// 要淡入的内容先在 show 里把合成层的透明度设成 0：显形那一刻的画面还是隐身时画的，不然先满着闪一帧再从 0 淡入。
+    /// 只淡内容的，先在 show 里把合成层的透明度设成 0：显形那一刻的画面还是隐身时画的，不然先满着闪一帧再从 0 淡入。
+    /// fades：整扇（连同亚克力和阴影）淡入 0.12 s（PanelStandIn.FadeIn），内容就不用自己淡、也别先压成透明；rises：这扇从屏幕底边升上来。
     /// </summary>
-    public static void WhenDrawn(Window window, Action show, Action? shown = null)
+    public static void WhenDrawn(Window window, Action show, Action? shown = null, bool fades = false, bool rises = false)
     {
         var hwnd = new HWND(WinRT.Interop.WindowNative.GetWindowHandle(window));
         long first = 0;
@@ -49,6 +50,11 @@ internal static class WindowReveal
             // 停了还要放手：计时器的 Tick 抓着这里的变量，变量又拿着计时器，窗口（连同 shown 里的东西）就再也回收不了
             fallback?.Stop();
             fallback = null;
+            if (fades)
+            {
+                PanelStandIn.FadeIn(window, rises);
+            }
+
             SetCloaked(hwnd, false);
             try
             {

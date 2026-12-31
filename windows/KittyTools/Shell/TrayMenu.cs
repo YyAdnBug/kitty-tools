@@ -457,6 +457,9 @@ internal static partial class TrayMenu
             // 录屏、录音同一个名字（mac recordPause.title(recording:)）
             HotKeyActions.RecordPause => Make(
                 (RecordingHost.IsRecording ? RecordingHost.IsPaused : AudioHost.IsPaused) ? T("继续录制") : T("暂停录制"), action, RecordingHost.TogglePauseAny),
+            // 钉图两项能设快捷键以后也在截图那一族的子菜单里（只在有钉图时列）
+            "pinsToggle" => Make(PinHost.AllHidden ? T("显示全部钉图") : T("隐藏全部钉图"), action, PinHost.ToggleHidden),
+            "pinsClose" => Make(T("关闭全部钉图"), action, PinHost.CloseAllByUser),
             // 片段（PLAN-v29 C1）：剪贴板关着照样在；剪贴板库打不开时灰着
             HotKeyActions.Snippets => Make(Core.L10n.Id("settings.page.snippets", "片段"), action, () => OverlayHost.ShowSnippets(null), enabled: runtime?.Clipboard is not null),
             // 动作名是快捷键表里的中文（HotKeyDefaults，同时是快捷键页的行名），显示时 T；同字不同义的「截图」用 mac 的显式键（Take Screenshot）
@@ -484,9 +487,9 @@ internal static partial class TrayMenu
         var runtime = ShellRuntime.Instance;
         var item = id switch
         {
-            Core.TrayMenuLayout.PinsToggle => Sym(new Item(PinHost.AllHidden ? T("显示全部钉图") : T("隐藏全部钉图"), null, PinHost.ToggleHidden),
+            Core.TrayMenuLayout.PinsToggle => Sym(new Item(PinHost.AllHidden ? T("显示全部钉图") : T("隐藏全部钉图"), runtime?.HotKeys.ShortcutFor("pinsToggle"), PinHost.ToggleHidden),
                 Glyphs.Pin, "capture"),
-            Core.TrayMenuLayout.PinsClose => Sym(new Item(T("关闭全部钉图"), null, PinHost.CloseAllByUser), Glyphs.Unpin, "capture"),
+            Core.TrayMenuLayout.PinsClose => Sym(new Item(T("关闭全部钉图"), runtime?.HotKeys.ShortcutFor("pinsClose"), PinHost.CloseAllByUser), Glyphs.Unpin, "capture"),
             Core.TrayMenuLayout.StopPasteQueue => Sym(new Item(T("停止粘贴队列"), null, PasteQueueHost.StopByUser), Glyphs.Stop, "clipboard"),
             Core.TrayMenuLayout.CopyTranslate => Sym(new Item(
                 T("复制即译"), null, () => runtime?.ToggleCopyTranslate(), runtime is not null, SettingsService.Current.CopyTranslate),

@@ -6,7 +6,7 @@
 //   鼠标穿过两层小窗落到它们身上，点、提示、读屏都归它们。
 // - 悬停、滚轮、中键在整块面板上按位置算是哪一格；鼠标真的挪过才算（面板出来时停在哪、格子换了位置都不算）。
 // - 选中的底每格自己一块，换选中时按 snap 淡入淡出，不滑动（mac 也是每格自己一块底换颜色）；按住连发、关了动画效果时当场换。
-// - 入场整块一起淡入（mac 所有面板都只淡入）：面板内容走合成层，缩略图、角标那些小窗同一段时间里跟着调透明度。悬停的三颗钮自己淡入淡出。
+// - 入场整扇一起淡入（mac 所有面板都只淡入）：面板连底板走 PanelStandIn.FadeIn，缩略图、角标那些小窗同一段时间里自己调透明度。悬停的三颗钮自己淡入淡出。
 // - 用户关掉（Esc、点外面）时替身淡掉（PanelStandIn）；切过去当场没。
 // - 关掉一扇、搜着少了几张：对着原来的中心缩小（settle，mac panel.move(animated:)）。每一步先挪窗口、再把盖在上面的小窗挪过去；横着的位置
 //   一直不变（内容居中，窗口两边一起收），只有竖着的跟着顶边走。
@@ -324,7 +324,6 @@ internal sealed partial class WindowSwitcherPanel : Window
         ApplyBrushes();
         Render(scene);
         _keys.UpdateLayout();
-        ElementCompositionPreview.GetElementVisual(_canvas).Opacity = 0f;
         WindowReveal.WhenDrawn(this, TakeKeyboard, () =>
         {
             if (generation != _generation || !_open)
@@ -340,11 +339,10 @@ internal sealed partial class WindowSwitcherPanel : Window
 
             _revealed = true;
             Overlay();
-            Motion.Appear(_canvas);
             FadeIn();
             Announce();
             Revealed?.Invoke();
-        });
+        }, fades: true);
     }
 
     /// <summary>常驻的这几样每次打开重取颜色：收着的时候可能换过深浅色、高对比度（格子每次重画，不用管）。</summary>
@@ -895,7 +893,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         _fade?.Stop();
         _fade = Steps(MotionCurves.FadeInSeconds, share =>
         {
-            // easeOut，和面板内容那一层（Motion.Appear）同一条
+            // easeOut，和面板那一层（PanelStandIn.FadeIn）同一条
             _level = 1 - Math.Pow(1 - share, 1.7);
             foreach (var thumbnail in _thumbnails.Values)
             {

@@ -70,8 +70,8 @@ internal static class HomeTiles
             // 钉图两项接在截图那一节末尾（截图关着就没有，同原来）；藏起 / 显示跟着钉图变（PinHost.Changed）
             if (live && section.Actions.Contains(HotKeyActions.Screenshot) && PinHost.Count > 0)
             {
-                tiles.Add(new HomeTile(PinsToggle, PinHost.AllHidden ? T("显示全部钉图") : T("隐藏全部钉图"), Glyphs.Pin, "capture"));
-                tiles.Add(new HomeTile(PinsClose, T("关闭全部钉图"), Glyphs.Unpin, "capture"));
+                tiles.Add(new HomeTile(PinsToggle, PinHost.AllHidden ? T("显示全部钉图") : T("隐藏全部钉图"), Glyphs.Pin, "capture", KeyOf("pinsToggle")));
+                tiles.Add(new HomeTile(PinsClose, T("关闭全部钉图"), Glyphs.Unpin, "capture", KeyOf("pinsClose")));
             }
 
             // 排着粘贴队列：「停止粘贴队列」接在剪贴板那一节末尾（主界面不摆「粘贴下一条」，HomeLayout.Unlisted）；开始 / 停了面板跟着重排（PasteQueueHost.Changed）
@@ -93,6 +93,10 @@ internal static class HomeTiles
         return groups;
     }
 
+    /// <summary>这个动作此刻生效的快捷键；没设、没注册上、不认识的动作是 null。</summary>
+    private static string? KeyOf(string action)
+        => ShellRuntime.Instance?.HotKeys.ShortcutFor(action) is { Length: > 0 } shortcut ? shortcut : null;
+
     /// <summary>一格：名字同快捷键页（录着时「停止录屏」这些跟着变，live）、符号和家族色同快捷键页、右边写它此刻生效的快捷键。</summary>
     private static HomeTile Tile(string action, bool live)
     {
@@ -109,7 +113,7 @@ internal static class HomeTiles
             HotKeyActions.Snippets => L10n.Id("settings.page.snippets", "片段"),
             _ => T(SettingsDefaults.Find(action)?.DisplayName ?? action),
         };
-        var key = live && ShellRuntime.Instance?.HotKeys.ShortcutFor(action) is { Length: > 0 } shortcut ? shortcut : null;
+        var key = live ? KeyOf(action) : null;
         return new HomeTile(action, title, SettingsWindow.HotKeyGlyph(action), SettingsWindow.HotKeyFamily(action), key)
         {
             // 「划词翻译并替换」英文全称折两行也放不下：写短说法（mac Home.shortTitle），悬停提示、读屏照旧全称

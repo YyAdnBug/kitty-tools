@@ -137,6 +137,53 @@ public static class IconRaster
         }
     }
 
+    /// <summary>
+    /// 一张 size×size 的 BGRA（直通 alpha）绕正中缩到 scale（≤ 1）、整张透明度乘 opacity：托盘图标「呼吸」「弹一下」的一帧（PLAN-v74）。
+    /// 双线性取样，颜色按 alpha 加权（不然透明处的黑会渗进边上）。
+    /// </summary>
+    public static byte[] Frame(ReadOnlySpan<byte> bgra, int size, double scale, double opacity)
+    {
+        var result = new byte[size * size * 4];
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                var sourceX = ((x + 0.5 - (size / 2.0)) / scale) + (size / 2.0) - 0.5;
+                var sourceY = ((y + 0.5 - (size / 2.0)) / scale) + (size / 2.0) - 0.5;
+                var (left, top) = ((int)Math.Floor(sourceX), (int)Math.Floor(sourceY));
+                double blue = 0, green = 0, red = 0, alpha = 0;
+                for (var corner = 0; corner < 4; corner++)
+                {
+                    var (column, row) = (left + (corner & 1), top + (corner >> 1));
+                    if (column < 0 || row < 0 || column >= size || row >= size)
+                    {
+                        continue;
+                    }
+
+                    var pixel = bgra.Slice(((row * size) + column) * 4, 4);
+                    var weight = (1 - Math.Abs(sourceX - column)) * (1 - Math.Abs(sourceY - row)) * pixel[3];
+                    blue += pixel[0] * weight;
+                    green += pixel[1] * weight;
+                    red += pixel[2] * weight;
+                    alpha += weight;
+                }
+
+                if (alpha <= 0)
+                {
+                    continue;
+                }
+
+                var target = result.AsSpan(((y * size) + x) * 4, 4);
+                target[0] = Clamp(blue / alpha);
+                target[1] = Clamp(green / alpha);
+                target[2] = Clamp(red / alpha);
+                target[3] = Clamp(alpha * opacity);
+            }
+        }
+
+        return result;
+    }
+
     private static byte Clamp(double value) => (byte)Math.Clamp(Math.Round(value), 0, 255);
 
     /// <summary>每个像素 4×4 个采样点落在里面的比例。</summary>

@@ -40,6 +40,9 @@ internal sealed unsafe class OverlayWindow : Window
     /// <summary>面板跟着内容改高的那根弹簧（mac setContentHeight）。</summary>
     private readonly FrameSpring _heightSpring;
 
+    /// <summary>挤压弹开、卡片样式从底边升起。</summary>
+    private readonly PanelEntrance _entrance;
+
     private ClipboardPanel? _clipboard;
     private LauncherPanel? _launcher;
     private OverlayKind _kind;
@@ -95,10 +98,12 @@ internal sealed unsafe class OverlayWindow : Window
             ApplyHeight(height);
         });
         _hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
+        _entrance = new PanelEntrance(this);
         Activated += OnActivated;
         _resize = new PanelResize(_hwnd, SizeLimits);
         _resize.Started += () =>
         {
+            _entrance.Finish();
             _heightSpring.Stop();
             _heightRequestedWhileSizing = false;
         };
@@ -247,6 +252,7 @@ internal sealed unsafe class OverlayWindow : Window
 
         // 收起前改高度的弹簧可能还没走完（变高 0.18 s）：停掉它，不然露出来以后被拖回上一次要的高度（PLAN-v41 R214，mac b8668fe0 / 3bc57bae）
         _heightSpring.Stop();
+        _entrance.Stop();
         _host.Children.Clear();
         if (kind == OverlayKind.Clipboard && ClipboardService.Instance is not null)
         {
@@ -295,13 +301,15 @@ internal sealed unsafe class OverlayWindow : Window
         {
             Activate();
             Foreground.Restore(_hwnd);
-            Enter(panel);
+            // 窗口一直露着，只有换上来的那一块淡入
+            Motion.Appear(panel);
+            Enter();
         }
         else
         {
             // 先隐身、画上几帧再露面（WindowReveal；2026-12-12 --motion-screen-test 逐帧量到：藏过的面板每次呼出，这一次的第一帧画出来之前
-            // 窗口整块是白的，100 ms 上下，深色也是）。内容先压成透明，入场从显形那一刻开始（不然淡入在隐身时就走完了）
-            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(panel).Opacity = 0f;
+            // 窗口整块是白的，100 ms 上下，深色也是）；显形时整扇淡入，入场从那一刻开始
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(panel).Opacity = 1f;
             _revealing = true;
             WindowReveal.WhenDrawn(this, () =>
             {
@@ -312,9 +320,9 @@ internal sealed unsafe class OverlayWindow : Window
                 _revealing = false;
                 if (_visible)
                 {
-                    Enter(panel);
+                    Enter();
                 }
-            });
+            }, fades: true, rises: Cards);
         }
 
         if (kind == OverlayKind.Clipboard)
@@ -329,21 +337,19 @@ internal sealed unsafe class OverlayWindow : Window
         Log.Info($"overlay.show kind={kind} height={_heightDip:F0}");
     }
 
-    /// <summary>入场：原地淡入，内容不动（mac 2026-12-21 起所有面板都不再往下落 6）；开了「呼出面板时挤压弹开」时挤压弹开。</summary>
-    private void Enter(FrameworkElement panel)
+    /// <summary>
+    /// 入场：原地淡入，内容不动（mac 2026-12-21 起所有面板都不再往下落 6）；卡片样式整扇从屏幕底边升起，
+    /// 开了「呼出面板时挤压弹开」时整扇挤压弹开（PanelEntrance）。
+    /// </summary>
+    private void Enter()
     {
         if (Cards)
         {
-            // 卡片样式从底边升起（mac glide；窗口本身不挪，内容往上走 24 + 淡入；减弱动画时只淡入）
-            Motion.Entrance(panel, MotionCurve.Glide, rise: 24);
+            _entrance.Rise();
         }
         else if (SettingsService.Current.PanelSqueezeEntrance)
         {
-            Motion.SqueezeIn(panel);
-        }
-        else
-        {
-            Motion.Appear(panel);
+            _entrance.Squeeze();
         }
     }
 
@@ -371,6 +377,7 @@ internal sealed unsafe class OverlayWindow : Window
             _foregroundTimer?.Stop();
             // 先收窗口再让内容复位（替身照的是屏幕上此刻的样子）；还隐身着等第一帧的没有样子可照
             PanelStandIn.Hide(this, fades && !_revealing, sinks: Cards);
+            _entrance.Stop();
             _clipboard?.OnHidden();
             _launcher?.OnHidden();
             // 所有面板都收起两分钟后回收可以重建的缓存（第二版 §4.2）。
@@ -478,16 +485,30 @@ internal sealed unsafe class OverlayWindow : Window
         {
             // 底边不动、往上长（夹在工作区里）
             var shelf = ClipShelfLayout.Frame(_work, _scale, dip);
-            AppWindow.MoveAndResize(new RectInt32(shelf.X, shelf.Y, shelf.Width, shelf.Height));
+            Settle(new RectInt32(shelf.X, shelf.Y, shelf.Width, shelf.Height));
             return;
         }
 
         var widthPx = MonitorLayout.Pixels(_widthDip, _scale);
         var heightPx = MonitorLayout.Pixels(dip, _scale);
-        var position = AppWindow.Position;
+        // 正在挤压弹开：眼下的左上角是半路上的，照终点算
+        var (left, top) = _entrance.IsRunning ? (_entrance.End.X, _entrance.End.Y) : (AppWindow.Position.X, AppWindow.Position.Y);
         // 顶边不动；长高了会出工作区底边（跟随鼠标时贴着屏幕下沿出现）就整体往上挪。
-        var rect = MonitorLayout.Clamp(new PixelRect(position.X, position.Y, widthPx, heightPx), _work);
-        AppWindow.MoveAndResize(new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
+        var rect = MonitorLayout.Clamp(new PixelRect(left, top, widthPx, heightPx), _work);
+        Settle(new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
+    }
+
+    /// <summary>窗口摆成这样；入场还在走就改它的终点，不另起一段和它抢。</summary>
+    private void Settle(RectInt32 frame)
+    {
+        if (_entrance.IsRunning)
+        {
+            _entrance.End = frame;
+        }
+        else
+        {
+            AppWindow.MoveAndResize(frame);
+        }
     }
 
     /// <summary>拖边的范围：宽 560–1200；高是列表 6.5 到 14.5 行（启动器按这次的分组数算）。</summary>
@@ -710,6 +731,7 @@ internal sealed unsafe class OverlayWindow : Window
             return;
         }
 
+        _entrance.Finish();
         PInvoke.GetCursorPos(out _dragStartCursor);
         _dragStartWindow = AppWindow.Position;
         _dragArmed = true;

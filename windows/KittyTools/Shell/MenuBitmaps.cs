@@ -73,6 +73,13 @@ internal static unsafe partial class MenuBitmaps
     public static IntPtr TrayIcon(IntPtr app, Color ink, int size, TrayBadge badge, int count, Color? update)
         => TrayPixels(app, ink, size, badge, count, update) is { } pixels ? Icon(pixels, size) : IntPtr.Zero;
 
+    /// <summary>托盘图标动画的一帧（TrayMotion.cs）：TrayPixels 那一张绕正中缩到 scale、整张淡到 opacity。建不出是 0，返回的 HICON 由调用方 DestroyIcon。</summary>
+    public static IntPtr TrayFrame(byte[] pixels, double scale, double opacity)
+    {
+        var size = (int)Math.Sqrt(pixels.Length / 4);
+        return Icon(IconRaster.Frame(pixels, size, scale, opacity), size);
+    }
+
     /// <summary>托盘图标的像素（size×size、直通 alpha 的 BGRA；截图自检拿它排样张）。取不到应用图标的像素是 null。</summary>
     public static byte[]? TrayPixels(IntPtr app, Color ink, int size, TrayBadge badge, int count, Color? update)
     {

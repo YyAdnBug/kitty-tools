@@ -7,7 +7,8 @@
 // 有关着的功能时最下面一行「N 个功能关着 · 管理…」；底栏左边有新版本时「更新到 x」，右边「设置 Ctrl+,」「退出 Ctrl+Q」（同 mac ⌘, ⌘Q）。
 // 点功能：先收起、把前台还给打开之前的那扇窗口（划词翻译要从它取字；从托盘打开时前台是任务栏，就用切到任务栏之前的那扇，
 // HotKeyBlocker.FrontBefore），等它真的回到前台、面板收干净再做（ShellRuntime.Settled，同托盘菜单）；点开关原地切、不收、不弹轻提示。
-// 外壳同剪贴板面板：亚克力、DWM 圆角阴影、置顶、不进任务栏和 Alt+Tab，失去激活就收起，退场不淡出。
+// 外壳同剪贴板面板：亚克力、DWM 圆角阴影、置顶、不进任务栏和 Alt+Tab，失去激活就收起。整扇淡入；用户关掉的（Esc、Ctrl+W、点别处、再按一次）
+// 整扇淡出 0.10 s，点了格子收的当场没（PanelStandIn，mac dismiss / hide）。
 // 入口：托盘左键 / 在图标上按 Enter、空格（贴着任务栏、靠通知区那一侧，离任务栏 12，在原地淡入）；全局动作「打开主界面」和
 // 第二次启动（鼠标所在屏的上方正中，同剪贴板面板），开着时再按 = 收起。开着时再点托盘 = 收起：点托盘时面板先失去激活收起，紧接着来的
 // NIN_SELECT 不能再把它打开，收起后 300 ms 内的不开（mac 同一个坑：StatusItem.ownsClick）。
@@ -32,7 +33,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
@@ -95,6 +95,9 @@ internal sealed partial class HomePanel : Window
 
     /// <summary>改高的那根弹簧（mac setContentHeight）；眼下多高、要到多高（DIP）。</summary>
     private readonly FrameSpring _heightSpring;
+
+    /// <summary>挤压弹开。</summary>
+    private readonly PanelEntrance _entrance;
     private double _height;
     private double _heightTo;
 
@@ -103,6 +106,7 @@ internal sealed partial class HomePanel : Window
         Title = T("{0} 主界面", Paths.ProductName);
         _layers.Children.Add(_content);
         _heightSpring = new FrameSpring(ApplyHeight);
+        _entrance = new PanelEntrance(this);
         _keys = new UserControl
         {
             Content = _layers,
@@ -135,7 +139,7 @@ internal sealed partial class HomePanel : Window
         AppWindow.Closing += (_, args) =>
         {
             args.Cancel = true;
-            HideSelf(restoreForeground: true);
+            HideSelf(restoreForeground: true, fades: true);
         };
         _hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
         Activated += OnActivated;
@@ -160,7 +164,7 @@ internal sealed partial class HomePanel : Window
 
         if (IsVisible)
         {
-            Hide(restoreForeground: false);
+            Hide(restoreForeground: false, fades: true);
             return;
         }
 
@@ -172,7 +176,7 @@ internal sealed partial class HomePanel : Window
     {
         if (IsVisible)
         {
-            Hide(restoreForeground: true);
+            Hide(restoreForeground: true, fades: true);
         }
         else
         {
@@ -183,7 +187,8 @@ internal sealed partial class HomePanel : Window
     /// <summary>鼠标所在屏的上方正中打开（全局动作、第二次启动）。</summary>
     public static void ShowAtCursor() => Show(null);
 
-    public static void Hide(bool restoreForeground) => _instance?.HideSelf(restoreForeground);
+    /// <summary>fades：用户关掉的，整扇淡出；程序收的当场没。</summary>
+    public static void Hide(bool restoreForeground, bool fades = false) => _instance?.HideSelf(restoreForeground, fades);
 
     private static void Show((int X, int Y)? tray)
     {
@@ -214,13 +219,12 @@ internal sealed partial class HomePanel : Window
         var edge = Place(tray, PanelHeight());
         _visible = true;
         // 内容重建过，直接露面的第一帧是窗口的底色（浅色一块白、深色一块黑，--overlay-screen-test 每次都量到一帧）：
-        // 隐身着拿前台、画上之后再显形，入场动画从显形开始（WindowReveal）
-        ElementCompositionPreview.GetElementVisual(_content).Opacity = 0f;
+        // 隐身着拿前台、画上之后再显形，整扇淡入从显形开始（WindowReveal）
         WindowReveal.WhenDrawn(this, () =>
         {
             Activate();
             Foreground.Restore(_hwnd);
-        }, () => Enter(edge));
+        }, () => Enter(edge), fades: true);
         DispatcherQueue.TryEnqueue(() => _keys.Focus(FocusState.Programmatic));
         Log.Info($"home.show tray={tray is not null} tiles={_tiles.Count} off={_offCount}");
     }
@@ -231,18 +235,9 @@ internal sealed partial class HomePanel : Window
     /// </summary>
     private void Enter(TaskbarEdge? edge)
     {
-        if (!_visible)
+        if (_visible && edge is null && SettingsService.Current.PanelSqueezeEntrance)
         {
-            return;
-        }
-
-        if (edge is null && SettingsService.Current.PanelSqueezeEntrance)
-        {
-            Motion.SqueezeIn(_content);
-        }
-        else
-        {
-            Motion.Appear(_content);
+            _entrance.Squeeze();
         }
     }
 
@@ -280,6 +275,7 @@ internal sealed partial class HomePanel : Window
         }
 
         _heightSpring.Stop();
+        _entrance.Stop();
         _heightTo = heightDip;
         ApplyHeight(heightDip);
         return taskbar;
@@ -317,7 +313,16 @@ internal sealed partial class HomePanel : Window
     {
         _height = heightDip;
         var rect = _frameFor(MonitorLayout.Pixels(heightDip, _scale));
-        AppWindow.MoveAndResize(HudFrame.WithFrame(this, new RectInt32(rect.X, rect.Y, rect.Width, rect.Height)));
+        var frame = HudFrame.WithFrame(this, new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
+        if (_entrance.IsRunning)
+        {
+            // 正在挤压弹开：改它的终点，不和它抢
+            _entrance.End = frame;
+        }
+        else
+        {
+            AppWindow.MoveAndResize(frame);
+        }
     }
 
     /// <summary>
@@ -335,7 +340,7 @@ internal sealed partial class HomePanel : Window
         Motion.Crossfade(_content, show: true, fromZero: true, animate: true);
     }
 
-    private void HideSelf(bool restoreForeground)
+    private void HideSelf(bool restoreForeground, bool fades = false)
     {
         if (!_visible)
         {
@@ -350,7 +355,8 @@ internal sealed partial class HomePanel : Window
             // 展开着的端口 / IP 那一页：停掉刷新，下次打开是格子（mac 面板收起时 closeDetail）
             StopDetail();
             _heightSpring.Stop();
-            AppWindow.Hide();
+            PanelStandIn.Hide(this, fades);
+            _entrance.Stop();
             // 换面换到一半就收起的：垫在底下的那一面拿掉，下次打开不带着它
             while (_layers.Children.Count > 1)
             {
@@ -373,7 +379,7 @@ internal sealed partial class HomePanel : Window
     {
         if (args.WindowActivationState == WindowActivationState.Deactivated && _visible && !_hiding)
         {
-            HideSelf(restoreForeground: false);
+            HideSelf(restoreForeground: false, fades: true);
         }
     }
 
@@ -500,7 +506,8 @@ internal sealed partial class HomePanel : Window
         }
 
         _content.Children.Add(Bar());
-        ShowSelection();
+        // 刚排出来的直接落位
+        ShowSelection(MotionCurve.Instant);
     }
 
     /// <summary>
@@ -574,6 +581,7 @@ internal sealed partial class HomePanel : Window
             {
                 Text = tile.Key ?? string.Empty,
                 FontSize = Theme.FontSize("Kitty.FontSize.KeyCap"),
+                FontWeight = Microsoft.UI.Text.FontWeights.Medium,
                 Foreground = Theme.TertiaryText(),
                 LineHeight = HomeLayout.KeyLine - 1,
                 LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
@@ -900,7 +908,8 @@ internal sealed partial class HomePanel : Window
     }
 
     /// <summary>
-    /// 高亮挪到选中的那一格：刚排出来（打开、重排）时直接落位，之后在格子间滑（键盘驱动的选中高亮用 Snap，按住连发、减弱动态效果时直接跳）。
+    /// 高亮挪到选中的那一格：刚排出来（打开、重排）时直接落位；第一次选中时在那一格淡入，之后在格子间滑
+    /// （键盘驱动的选中高亮用 Snap，按住连发、减弱动态效果时直接跳）。
     /// 没有选中时藏起来。
     /// </summary>
     private void ShowSelection(MotionCurve curve = MotionCurve.Snap)
@@ -929,6 +938,10 @@ internal sealed partial class HomePanel : Window
         var appearing = highlight.Visibility != Visibility.Visible;
         highlight.Visibility = Visibility.Visible;
         Motion.SlideTo(highlight, x, y, appearing ? MotionCurve.Instant : curve);
+        if (appearing && MotionCurves.Effective(curve, Motion.Reduced) is not null)
+        {
+            Motion.FadeIn(highlight, MotionCurves.FadeInSeconds);
+        }
     }
 
     /// <summary>开着的时候录屏 / 录音开始、停止：格子跟着换名字（「录屏」⇄「停止录屏」），选中留在原来那一格。</summary>
@@ -965,7 +978,7 @@ internal sealed partial class HomePanel : Window
         if (control && e.Key == VirtualKey.W && !IsDown(VirtualKey.Shift) && !IsDown(VirtualKey.Menu))
         {
             e.Handled = true;
-            HideSelf(restoreForeground: true);
+            HideSelf(restoreForeground: true, fades: true);
             return;
         }
 
@@ -1014,7 +1027,7 @@ internal sealed partial class HomePanel : Window
                 break;
             case VirtualKey.Escape:
                 e.Handled = true;
-                HideSelf(restoreForeground: true);
+                HideSelf(restoreForeground: true, fades: true);
                 break;
         }
     }
