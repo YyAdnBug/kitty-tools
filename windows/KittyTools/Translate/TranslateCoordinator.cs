@@ -19,12 +19,6 @@ using Windows.Win32.Foundation;
 
 namespace KittyTools;
 
-/// <summary>
-/// 截图翻译交给浮窗的那块图（PLAN-v41 R210；浮窗 0.12.1 起不用它了，PLAN-v70 R431，等截图那边不传了就删）：选区连标注合成的 BGRA
-/// （和冻结帧 1:1）、它在屏幕上的位置（物理像素）、那块屏每 DIP 几个像素。
-/// </summary>
-internal sealed record TranslateOverlayShot(byte[] Bgra, int Width, int Height, PixelBounds Bounds, double Scale);
-
 internal sealed class TranslateCard
 {
     public required TranslateServiceConfig Service { get; init; }

@@ -311,16 +311,10 @@ internal sealed partial class SelectionOverlayWindow
             return;
         }
 
-        if (ClipboardWriter.WriteText(_cardTranslation))
+        if (OcrService.CopyText(_cardTranslation))
         {
-            ClipboardService.Instance?.MarkOwnWrite();
-            ClipboardService.Instance?.Store.RecordOwnText(_cardTranslation);
             Flash(T("已拷贝译文"), 1500);
             Announce(T("已拷贝译文"));
-        }
-        else
-        {
-            Flash(T("拷贝失败"), 1500);
         }
     }
 
@@ -389,6 +383,7 @@ internal sealed partial class SelectionOverlayWindow
     {
         var button = ToolbarButton(glyph, name, name, width: 24);
         button.Height = 24;
+        button.CornerRadius = new CornerRadius(6);  // 12 在 24 的钮上画出来是个圆（mac dd4e9b07：小图标钮用 Radius.control）
         if (button.Content is FontIcon icon)
         {
             icon.FontSize = 12;

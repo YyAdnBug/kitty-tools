@@ -17,6 +17,7 @@ using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Brushes;
+using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -189,9 +190,12 @@ internal sealed partial class SelectionOverlayWindow
         catch (ScreenshotTranslator.Failure failure)
         {
             hints = new[] { failure.Message };
-            // 识字出错、没认出字、没有要翻的：遮罩顶上说一句，提示里也说（PLAN-v42 R220，mac 遮罩上和岛上各一遍）
+            // 没装识字组件、识字出错、没认出字、没有要翻的、没开服务、合成失败：遮罩顶上说一句，提示里也说（PLAN-v42 R220，mac 遮罩上和岛上各一遍）
             switch (failure.Kind)
             {
+                case ScreenshotTranslator.FailureKind.NoEngine:
+                    OcrService.SayNotInstalled();
+                    break;
                 case ScreenshotTranslator.FailureKind.Recognize:
                     NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
                     break;
@@ -201,6 +205,12 @@ internal sealed partial class SelectionOverlayWindow
                 case ScreenshotTranslator.FailureKind.NothingToTranslate:
                     NoticeHost.Show(T("没有要翻译的文字"), T("认出来的是代码、网址，或者本来就是目标语言"), NoticeTone.Warning);
                     break;
+                case ScreenshotTranslator.FailureKind.NoService:
+                    NoticeHost.Show(T("翻译失败"), failure.Message, NoticeTone.Error);
+                    break;
+                case ScreenshotTranslator.FailureKind.Compose:
+                    NoticeHost.Show(T("合成失败"), string.Empty, NoticeTone.Error);
+                    break;
             }
 
             Fail();
@@ -208,8 +218,9 @@ internal sealed partial class SelectionOverlayWindow
         catch (Exception ex)
         {
             Log.Warn($"screenshot.overlay-failed {ex.GetType().Name}");
-            // 人还在截图页：只在遮罩顶上说一句（不另弹屏幕顶部的提示，同 Failure 里识字以外的几种）
+            // 遮罩顶上一句、提示里一句（mac 同）
             hints = new[] { ex is TranslateError ? ex.Message : T("翻译失败") };
+            NoticeHost.Show(T("翻译失败"), ex is TranslateError ? ex.Message : string.Empty, NoticeTone.Error);
             Fail();
         }
         finally
@@ -656,9 +667,10 @@ internal sealed partial class SelectionOverlayWindow
             return;
         }
 
-        var rect = new Windows.Foundation.Rect(
-            selection.X / _scale, selection.Y / _scale, selection.Width / _scale, selection.Height / _scale);
-        ds.FillRectangle(rect, Color.FromArgb(26, 0, 0, 0));
+        // 四角跟着选区的圆角（mac translatingPulse.cornerRadius）
+        var rect = ToDip(selection);
+        using var shape = CanvasGeometry.CreateRoundedRectangle(ds, rect, SelectionRadius, SelectionRadius);
+        ds.FillGeometry(shape, Color.FromArgb(26, 0, 0, 0));
         if (Motion.Reduced)
         {
             return;
@@ -670,7 +682,7 @@ internal sealed partial class SelectionOverlayWindow
         var eased = ScrollPreview.CubicBezier(
             0.42, 0, 0.58, 1, (Environment.TickCount64 - _translateStarted) / 1000.0 / SweepSeconds % 1);
         var left = rect.X - band + eased * distance;
-        using var layer = ds.CreateLayer(1, rect);
+        using var layer = ds.CreateLayer(1, shape);
         using var brush = new CanvasLinearGradientBrush(ds, new[]
         {
             new CanvasGradientStop { Position = 0, Color = Color.FromArgb(0, 255, 255, 255) },

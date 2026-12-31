@@ -193,7 +193,11 @@ internal static class ScreenshotTranslator
         try
         {
             masked = await Task.Run(() => ScreenshotOverlay.Masked(new OverlayPixels(bgra, width, height, width * 4), covers), cancellationToken);
-            (text, lines) = await OcrService.RecognizeAsync(masked.Bytes, width, height, joined: true, separator: "\n\n");
+            (_, lines) = await OcrService.SayIfSlowAsync(
+                OcrService.RecognizeAsync(masked.Bytes, width, height, joined: false), cancellationToken);
+            // 图标被认成的单字不翻、不擦（mac droppingIcons）；原文也照去掉之后的接
+            lines = OcrText.DroppingIconLines(lines);
+            text = OcrText.Text(lines, joined: true, separator: "\n\n");
         }
         catch (Exception ex) when (ex is not OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
@@ -207,6 +211,8 @@ internal static class ScreenshotTranslator
             throw new Failure(FailureKind.NoText, T("没有识别到文字"));
         }
 
+        OcrService.HideSlowNotice();
+
         // 改走浮窗的不在这里记：浮窗那条路自己会再识一遍、记一次
         if (prefersPanel?.Invoke(text) == true)
         {
@@ -214,12 +220,7 @@ internal static class ScreenshotTranslator
         }
 
         // 原文记进剪贴板历史；开着「截图翻译时复制识别出的原文」就当复制一次
-        if (SettingsService.Current.TranslateCopyRecognized && ClipboardWriter.WriteText(text))
-        {
-            ClipboardService.Instance?.MarkOwnWrite();
-        }
-
-        ClipboardService.Instance?.Store.RecordOwnText(text);
+        OcrService.KeepRecognized(text);
 
         // 先按闭合容器和字色分段（标签、按钮不并进正文），每段顺手量好；只读选区的像素，扫一遍图放后台
         var segments = await Task.Run(() => ScreenshotOverlay.Prepare(lines, masked), cancellationToken);

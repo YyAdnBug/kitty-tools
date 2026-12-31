@@ -960,20 +960,23 @@ internal sealed partial class ScreenshotSession
     }
 
     /// <summary>
-    /// 刚截的（框选、长截图）「另存为」点了取消（PLAN-v63，mac saveAsCancelled）：遮罩早就收了，截图历史关着的话这张图原来一声不响就没了。
-    /// 提示上给两条出路：拷贝、接着标（标注照样能改）。从钉图、截图历史另存的图还在原处，不提示。
+    /// 刚截的（框选、长截图）、钉图上标的「另存为」点了取消（PLAN-v63，mac saveAsCancelled）：遮罩早就收了，截图历史关着的话这张图原来
+    /// 一声不响就没了。提示上给两条出路：拷贝、接着标（标注照样能改）。钉图、截图历史自己的「另存为」不提示，图还在原处。
     /// </summary>
-    private static async Task SaveAsCancelledAsync(byte[] png, Taken taken, Task<string?> recorded)
+    internal static async Task SaveAsCancelledAsync(byte[] png, Taken taken, Task<string?> recorded)
     {
         var id = await recorded;
+        // 钉图上标的：标好的已经换到钉图上；和标注窗口里一样不自动上传，接着标完还是回到那张钉图
+        var pinned = LongAnnotateWindow.IsPin(id);
         NoticeHost.ShowWithImage(
-            T("没有另存"), id is not null ? T("这张图在截图历史里") : T("没记进截图历史，不拷贝就没了"), NoticeTone.Normal,
+            T("没有另存"),
+            pinned ? T("已标到钉图上") : id is not null ? T("这张图在截图历史里") : T("没记进截图历史，不拷贝就没了"), NoticeTone.Normal,
             ScreenshotOutput.NoticeImage(png),
             new NoticeAction(T("拷贝"), () => _ = CopyAsync()), new NoticeAction(T("继续标注"), () => _ = AnnotateAsync()));
 
         async Task CopyAsync()
         {
-            if (await ScreenshotOutput.CopyPngAsync(png, taken.Width, taken.Height, scale: taken.Scale))
+            if (await ScreenshotOutput.CopyPngAsync(png, taken.Width, taken.Height, scale: taken.Scale) && !pinned)
             {
                 ShotUploader.Auto(png, taken.Scale);
             }
@@ -985,9 +988,9 @@ internal sealed partial class ScreenshotSession
                 LongAnnotateWindow.Open(
                     image.Bgra, image.Width, image.Height, taken.Scale,
                     taken.Annotations.Select(data => ShotAnnotations.FromData(data, 0, 0, taken.Scale)).OfType<Annotation>().ToList(),
-                    id, original) == false)
+                    id, original, fromHistory: pinned) == false)
             {
-                await KeepRefusedAsync(png, taken.Scale, inHistory: id is not null);
+                await KeepRefusedAsync(png, taken.Scale, inHistory: id is not null && !pinned);
             }
         }
     }
@@ -1222,7 +1225,7 @@ internal sealed partial class ScreenshotSession
     /// <summary>
     /// 刚出的一张图拆开的样子：没画标注的原图（后台编着；没标注时就是成品）、成品（和原图是同一张时 null）、标注、多大、在屏幕上的哪。
     /// </summary>
-    private sealed record Taken(
+    internal sealed record Taken(
         Task<byte[]?> Original, byte[]? Composed, List<ShotAnnotationData> Annotations, int Width, int Height, double Scale, PixelBounds Frame);
 
     private Taken Take(FrozenScreen screen, RectD selection, byte[] composed)
@@ -1350,14 +1353,11 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
-        if (!ClipboardWriter.WriteText(text))
+        if (!OcrService.CopyText(text))
         {
-            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
             return;
         }
 
-        ClipboardService.Instance?.MarkOwnWrite();
-        ClipboardService.Instance?.Store.RecordOwnText(text);
         SaveLast(GlobalRect(screen, Selection));
         Outcome = "ocr";
         Finish();
@@ -1500,39 +1500,34 @@ internal sealed partial class ScreenshotSession
             Finish();
             if (decoded is not { } image)
             {
+                NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
                 return;
             }
 
             // 框里有二维码 / 条码就拷码的内容，不再识字（REVIEW R105，同 mac）；认码不用识字组件，所以在下面的检查之前
-            if (await OcrService.CopyBarcodesAsync(image.Bgra, image.Width, image.Height))
+            if (await OcrService.SayIfSlowAsync(OcrService.CopyBarcodesAsync(image.Bgra, image.Width, image.Height)))
             {
                 return;
             }
 
             if (!OcrService.HasEngine)
             {
-                // 不再自己弹系统设置（PLAN-v8 H14）：提示上给「打开设置」。
-                NoticeHost.Show(
-                    T("没装中文识字组件"),
-                    T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
-                    NoticeTone.Warning,
-                    NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+                OcrService.SayNotInstalled();
                 return;
             }
 
             // PLAN-v9 V2：识字看设置（默认不接行，和 mac 一样）；截图翻译那一处（下面）也看这个设置。
-            var (text, lines) = await OcrService.RecognizeAsync(
-                image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines);
+            var (text, lines) = await OcrService.SayIfSlowAsync(OcrService.RecognizeAsync(
+                image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines));
             if (string.IsNullOrWhiteSpace(text))
             {
                 NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
                 return;
             }
 
-            if (ClipboardWriter.WriteText(text))
+            if (!OcrService.CopyText(text))
             {
-                ClipboardService.Instance?.MarkOwnWrite();
-                ClipboardService.Instance?.Store.RecordOwnText(text);
+                return;
             }
 
             Log.Info($"screenshot.ocr-copied chars={text.Length}");
@@ -1557,11 +1552,7 @@ internal sealed partial class ScreenshotSession
         Outcome = "translate";
         if (!OcrService.HasEngine)
         {
-            NoticeHost.Show(
-                T("没装中文识字组件"),
-                T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
-                NoticeTone.Warning,
-                NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+            OcrService.SayNotInstalled();
             Finish();
             return;
         }
@@ -1572,15 +1563,18 @@ internal sealed partial class ScreenshotSession
             var decoded = png is null ? null : await ImageCodec.PngToBgraAsync(png);
             if (decoded is not { } image)
             {
+                NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
                 Finish();
                 return;
             }
 
             // 原文的换行默认原样留着（0.1.0 用户反馈：分行的原文进了输入框变成一整段）；
             // 开了「把同一段里的换行接起来」才接，段和段之间空一行。mac 这里总是接，Windows 不学。
-            var (text, _) = await OcrService.RecognizeAsync(
-                image.Bgra, image.Width, image.Height,
-                joined: SettingsService.Current.OcrJoinLines, separator: "\n\n");
+            var (text, _) = await OcrService.SayIfSlowAsync(
+                OcrService.RecognizeAsync(
+                    image.Bgra, image.Width, image.Height,
+                    joined: SettingsService.Current.OcrJoinLines, separator: "\n\n"),
+                cancellationToken);
             // 识字这一下按 Esc 收起了截图、动了选区：不翻了，浮窗不弹
             if (_finished || cancellationToken.IsCancellationRequested)
             {
@@ -1595,17 +1589,20 @@ internal sealed partial class ScreenshotSession
                 return;
             }
 
-            // 浮窗上的「盖回原图」要的那块图和它在屏幕上的位置（PLAN-v41 R210，mac bbf72a35）：先算好，Finish 会放掉冻结帧
-            var shot = new TranslateOverlayShot(image.Bgra, image.Width, image.Height, GlobalRect(screen, selection), screen.Scale);
             Finish();
             // 原文记进剪贴板历史（开了「复制识别出的原文」就当复制一次），浮窗照「浮窗位置」放（PLAN-v9-translate F6、D2）。
-            TranslateHost.ShowRecognized(text, shot);
+            TranslateHost.ShowRecognized(text);
         }
         catch (Exception ex)
         {
             Log.Error("screenshot.translate-failed", ex);
             NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
             Finish();
+        }
+        finally
+        {
+            // 结果在浮窗里，不另出提示：「识别中…」还露着就在这里收（换成了别的提示就不动）
+            OcrService.HideSlowNotice();
         }
     }
 }

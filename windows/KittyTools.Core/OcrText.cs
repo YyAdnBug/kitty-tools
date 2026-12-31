@@ -30,6 +30,23 @@ public static partial class OcrText
     public static List<List<string>> Paragraphs(IReadOnlyList<OcrLine> lines)
         => Groups(lines).Select(group => group.Select(line => line.Text).ToList()).ToList();
 
+    /// <summary>
+    /// 去掉多半是图标的行（mac droppingIconLines）：整行只有一个字、框近似正方形（宽高差不到两成）、又比中位行高高出三成以上。
+    /// 只在盖回原图时用：去掉只是不翻、不擦，原样留着；识字不用——大号的单字（评级的「A」、章节的「序」）是真字。
+    /// </summary>
+    public static IReadOnlyList<OcrLine> DroppingIconLines(IReadOnlyList<OcrLine> lines)
+    {
+        if (lines.Count == 0)
+        {
+            return lines;
+        }
+
+        var median = lines.Select(line => line.Box.Height).OrderBy(value => value).ElementAt(lines.Count / 2);
+        return lines.Where(line =>
+            line.Box.Height <= 1.3 * median || new System.Globalization.StringInfo(line.Text).LengthInTextElements != 1 ||
+            Math.Abs(line.Box.Width - line.Box.Height) > 0.2 * Math.Max(line.Box.Width, line.Box.Height)).ToList();
+    }
+
     /// <summary>按段分组的行本身（mac OCR.groups）：截图翻译要每段的行框。</summary>
     public static List<List<OcrLine>> Groups(IReadOnlyList<OcrLine> lines)
     {
@@ -56,7 +73,8 @@ public static partial class OcrText
                 var endsSentence = last.Text.Length > 0 && "。！？.!?".Contains(last.Text[^1]);
                 // 句末短行：上一行剩下的地方连下一行的第一个词都放得下，才是段落结尾；放不下说明是被长词挤断的
                 var room = lineRight - last.Box.Right;
-                var wrapped = line.Words is { Count: > 0 } words && IsLatin(words[0].Text) && words[0].Box.Width > room;
+                // 词是拉丁词：中日文随便哪个字都能断行；行首是中文、标点时看后面第一个（mac line.words 只收拉丁词）
+                var wrapped = line.Words?.Where(word => word.Text.Any(char.IsAsciiLetterOrDigit)).Select(word => word.Box.Width > room).FirstOrDefault() ?? false;
                 // 短标签可能紧贴下一段的右上角（New + 正文），只看行距会被接成正文的第一个词（对齐复查 R103，mac d829b1b1）：
                 // 两行横向至少盖住窄的那行的一半才接段；居中的标题、列表缩进、普通折行都盖得住
                 var overlap = Math.Max(0, Math.Min(last.Box.Right, line.Box.Right) - Math.Max(last.Box.X, line.Box.X));
@@ -203,9 +221,6 @@ public static partial class OcrText
             : rune.IsAscii && "mwMW".Contains((char)rune.Value) ? 0.85
             : System.Text.Rune.IsUpper(rune) ? 0.65
             : 0.53;
-
-    /// <summary>拉丁词（mac 的 words 只收字母、数字、下划线组成的词；中日文随便哪个字都能断行，不算挤断）。</summary>
-    private static bool IsLatin(string text) => text.Length > 0 && char.IsAscii(text[0]) && char.IsLetterOrDigit(text[0]);
 
     /// <summary>段内接起来，段间用 separator（识字 \n，截图翻译 \n\n）；不接时一行一行原样。</summary>
     public static string Text(IReadOnlyList<OcrLine> lines, bool joined, string separator = "\n")

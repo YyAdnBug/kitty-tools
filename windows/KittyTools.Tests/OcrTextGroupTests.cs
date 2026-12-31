@@ -55,6 +55,34 @@ public sealed class OcrTextGroupTests
     }
 
     [TestMethod]
+    public void IconsReadAsOneCharacterAreDropped()
+    {
+        static OcrLine At(string text, double width, double height) => new(text, new RectD(0, 0, width, height));
+        static string Kept(params OcrLine[] lines) => string.Join("/", OcrText.DroppingIconLines(lines).Select(line => line.Text));
+        // 图标：一个字、近似方、比正文高三成以上
+        Assert.AreEqual("剪贴板/截图翻译/启动器", Kept(At("目", 44, 46), At("剪贴板", 90, 30), At("截图翻译", 120, 30), At("启动器", 90, 30)));
+        // 正文大小的单字、窄高的大字、大号的两个字都是真字
+        Assert.AreEqual("序/I/标题/正文一行/正文二行", Kept(
+            At("序", 30, 31), At("I", 12, 60), At("标题", 100, 50), At("正文一行", 120, 30), At("正文二行", 120, 30)));
+        Assert.AreEqual(string.Empty, Kept());
+    }
+
+    [TestMethod]
+    public void LongWordAfterCjkStillCountsAsWrapped()
+    {
+        // 下一行以中文开头、后面跟着放不下的长词：上一行是被它挤断的，不是段落结尾
+        OcrLine[] Lines(double word) => new[]
+        {
+            new OcrLine("This is a long line of text here", new RectD(0, 0, 500, 20)),
+            new OcrLine("by agent.", new RectD(0, 24, 300, 20)),
+            new OcrLine("见 total_merged_no_human_change", new RectD(0, 48, 480, 20),
+                new[] { new OcrWord("见", new RectD(0, 48, 20, 20)), new OcrWord("total_merged_no_human_change", new RectD(30, 48, word, 20)) }),
+        };
+        Assert.AreEqual(1, OcrText.Paragraphs(Lines(450)).Count);
+        Assert.AreEqual(2, OcrText.Paragraphs(Lines(150)).Count);
+    }
+
+    [TestMethod]
     public void JoiningLinesTakesOldLineEndings()
     {
         Assert.AreEqual("a\nb", OcrText.JoiningLines("a\r\rb"));

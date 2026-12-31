@@ -120,7 +120,7 @@ internal sealed class ClipEntry
             // 搜「图片」「image」都能搜到图片（PLAN-v37 C 搜索中英都认）
             $"图片 {L10n.InEnglish("图片")} {Width} {Height}",
             Note,
-            OcrText,
+            OcrText is null ? null : OcrHit.Searchable(OcrText),
             SourceName,
             SourceExe,
         }.Where(s => !string.IsNullOrEmpty(s))),

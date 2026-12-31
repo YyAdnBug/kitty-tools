@@ -59,4 +59,20 @@ public sealed class OcrProofTests
         Assert.AreEqual(2, table.TableRows);
         Assert.AreEqual(0, table.Highlighted.Count);
     }
+
+    [TestMethod]
+    public void EditsInLinesReachTheTable()
+    {
+        // 一行里两格隔得远：格子按词拼，改过的字要跟过去
+        static OcrLine Row(double y, string left, string right) => new(
+            left + " " + right, new RectD(0, y, 260, 20),
+            new[] { new OcrWord(left, new RectD(0, y, 60, 20)), new OcrWord(right, new RectD(200, y, 60, 20)) });
+        var proof = new OcrProof(new[] { Row(0, "Name", "Size"), Row(40, "a.txt", "1O") }, 1000, joined: false);
+        Assert.IsTrue(proof.Choose(OcrProofLayout.Table));
+        Assert.AreEqual("Name\tSize\na.txt\t1O", proof.Text);
+        proof.Choose(OcrProofLayout.Lines);
+        proof.Edit("Name Size\na.txt 10");
+        proof.Choose(OcrProofLayout.Table);
+        Assert.AreEqual("Name\tSize\na.txt\t10", proof.Text);
+    }
 }

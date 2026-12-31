@@ -71,7 +71,7 @@ internal static class OcrService
         IReadOnlyList<CoreOcrLine> lines;
         if (rows.Count == 1)
         {
-            lines = await RecognizeBandAsync(engine, bgra, width, height);
+            lines = await RecognizeRowsAsync(engine, bgra, width, 0, height, 0);
         }
         else
         {
@@ -96,11 +96,12 @@ internal static class OcrService
         return ((joined ? OcrCode.CodeText(lines) : null) ?? OcrText.Text(lines, joined, separator), lines);
     }
 
-    /// <summary>长图的一段（框换成整张图的坐标）；一个字都没认出来、又不算矮的上下切两半再认，最多切 OcrBands.HalvingLimit 层。</summary>
+    /// <summary>长图的一段，或者一整张不长的图（框换成整张图的坐标）；一个字都没认出来、又不算矮的上下切两半再认，最多切 OcrBands.HalvingLimit 层。</summary>
     private static async Task<IReadOnlyList<CoreOcrLine>> RecognizeRowsAsync(OcrEngine engine, byte[] bgra, int width, int top, int height, int depth)
     {
         var stride = width * 4;
-        var slice = await Task.Run(() => bgra.AsSpan(top * stride, height * stride).ToArray());
+        var whole = top == 0 && height * stride == bgra.Length;
+        var slice = whole ? bgra : await Task.Run(() => bgra.AsSpan(top * stride, height * stride).ToArray());
         var lines = await RecognizeBandAsync(engine, slice, width, height);
         if (lines.Count == 0 && depth < OcrBands.HalvingLimit && OcrBands.Halves(top, height) is { } halves)
         {
@@ -209,8 +210,77 @@ internal static class OcrService
     }
 
     /// <summary>
+    /// 等识字：过了 0.3 秒还没好，提示里先说「识别中…」（mac showIfSlow，常见的选区不到 0.2 秒，不闪这一下）。做完接着出结果提示的，原地换掉它；
+    /// 不出结果提示的自己收（HideSlowNotice）。取消了当场收。UI 线程上调。
+    /// </summary>
+    public static async Task<TResult> SayIfSlowAsync<TResult>(Task<TResult> work, CancellationToken cancellationToken = default)
+    {
+        if (await Task.WhenAny(work, Task.Delay(300)) == work || cancellationToken.IsCancellationRequested)
+        {
+            return await work;
+        }
+
+        NoticeHost.ShowProgress(T("识别中…"), string.Empty, double.NaN);
+        using var cancelled = cancellationToken.Register(HideSlowNotice);
+        return await work;
+    }
+
+    /// <summary>「识别中…」还露着就收起。</summary>
+    public static void HideSlowNotice() => NoticeHost.HideIfShowing(T("识别中…"));
+
+    /// <summary>
+    /// 没装识字组件：说一声、写明去哪装，按钮「打开设置」（不自己弹系统设置，PLAN-v8 H14）。识字的每个入口都用这一句。
+    /// 截图遮罩和长图标注盖满整屏、压在所有窗口上面：点了先让开，不然系统设置开在底下看不见。
+    /// </summary>
+    public static void SayNotInstalled()
+    {
+        var open = NoticeActions.SystemSettings("ms-settings:regionlanguage");
+        NoticeHost.Show(
+            T("没装中文识字组件"),
+            T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
+            NoticeTone.Warning,
+            open with
+            {
+                Run = () =>
+                {
+                    ScreenshotSession.FinishCurrent();
+                    LongAnnotateWindow.StepBack();
+                    open.Run();
+                },
+            });
+    }
+
+    /// <summary>
+    /// 本 App 认出来的字写进剪贴板、记进剪贴板历史。剪贴板被别的程序占着没写成：说一声、交回 false，调用方就此停下，别再说「已复制」。
+    /// </summary>
+    public static bool CopyText(string text, string? html = null)
+    {
+        if (!ClipboardWriter.WriteText(text, html))
+        {
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
+            return false;
+        }
+
+        ClipboardService.Instance?.MarkOwnWrite();
+        ClipboardService.Instance?.Store.RecordOwnText(text);
+        return true;
+    }
+
+    /// <summary>
+    /// 截图翻译、右键「翻译图中文字」认出来的原文：开着「复制识别出的原文」就当复制一次，没开的只记进剪贴板历史。
+    /// 没写成也说一声，照样记、照样翻。
+    /// </summary>
+    public static void KeepRecognized(string text)
+    {
+        if (!SettingsService.Current.TranslateCopyRecognized || !CopyText(text))
+        {
+            ClipboardService.Instance?.Store.RecordOwnText(text);
+        }
+    }
+
+    /// <summary>
     /// 识字前先认码（REVIEW R105，同 mac 识字的「二维码优先」）：图里有二维码 / 条码，就把内容（几个码一行一个）拷进剪贴板、
-    /// 记进剪贴板历史、提示「已复制二维码」，返回 true，不再识字；没有码返回 false，调用方照旧识字。
+    /// 记进剪贴板历史、提示「已复制二维码」（没写进去就说没写进去），返回 true，不再识字；没有码返回 false，调用方照旧识字。
     /// 认码不用识字组件，所以放在「没装识字组件」的检查之前。在后台线程认，最多 1.5 秒（BarcodeReader 自己卡）。
     /// </summary>
     public static async Task<bool> CopyBarcodesAsync(byte[] bgra, int width, int height)
@@ -234,10 +304,10 @@ internal static class OcrService
             return false;
         }
 
-        if (ClipboardWriter.WriteText(text))
+        if (!CopyText(text))
         {
-            ClipboardService.Instance?.MarkOwnWrite();
-            ClipboardService.Instance?.Store.RecordOwnText(text);
+            // 有码，只是没拷成：不再识字
+            return true;
         }
 
         Log.Info($"ocr.codes-copied count={codes.Count} chars={text.Length}");

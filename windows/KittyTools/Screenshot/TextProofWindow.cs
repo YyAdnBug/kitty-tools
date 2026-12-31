@@ -72,6 +72,7 @@ internal sealed class TextProofWindow : Window
         Open.Add(window);
         WindowReveal.WhenDrawn(window, () =>
         {
+            LongAnnotateWindow.StepBack();
             window.Activate();
             // 截图刚把前台还给原来的程序：光 Activate 会只在任务栏上闪
             Foreground.Restore((HWND)WinRT.Interop.WindowNative.GetWindowHandle(window));
@@ -571,14 +572,11 @@ internal sealed class TextProofWindow : Window
 
     private void Copy(string text, string? html)
     {
-        if (!ClipboardWriter.WriteText(text, html))
+        if (!OcrService.CopyText(text, html))
         {
-            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
             return;
         }
 
-        ClipboardService.Instance?.MarkOwnWrite();
-        ClipboardService.Instance?.Store.RecordOwnText(text);
         _proof.Copied();
         Log.Info($"screenshot.proof-copied chars={text.Length} table={html is not null}");
         NoticeHost.Show(T("已复制"), OcrService.Excerpt(_proof.Text.Replace('\n', ' ').Trim(), 30), NoticeTone.Success);
