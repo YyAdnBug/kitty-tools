@@ -637,6 +637,11 @@ internal static class ArchiveService
             writer.WriteString("screenshotCopyAs", settings.ScreenshotCopyAs); // PLAN-v15，键名和值同 mac
             // PLAN-v16 S1 / S2，键名同 mac
             writer.WriteBoolean("translateScreenshotOverlay", settings.TranslateScreenshotOverlay);
+            if (settings.TranslateOverlayService is { } overlayService)
+            {
+                writer.WriteString("translateOverlayService", overlayService); // PLAN-v64，键名同 mac；没选过不写
+            }
+
             writer.WriteBoolean("screenshotKeepsColors", settings.ScreenshotKeepsColors);
             writer.WriteBoolean("captureFreezesPointerScreen", settings.CaptureFreezesPointerScreen); // 2026-12-20，键名同 mac
             // PLAN-v50，键名和值同 mac
@@ -912,6 +917,9 @@ internal static class ArchiveService
                     break;
                 case "screenshotCopyAs" when value.ValueKind == JsonValueKind.String && value.GetString() is "image" or "file":
                     settings.ScreenshotCopyAs = value.GetString()!;
+                    break;
+                case "translateOverlayService" when value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 and <= 64 } overlayService:
+                    settings.TranslateOverlayService = overlayService;
                     break;
                 case "translateScreenshotOverlay" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.TranslateScreenshotOverlay = value.GetBoolean();

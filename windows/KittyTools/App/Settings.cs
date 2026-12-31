@@ -10,7 +10,7 @@ namespace KittyTools.Infrastructure;
 
 internal sealed partial class Settings
 {
-    public int Version { get; set; } = 5;
+    public int Version { get; set; } = 6;
 
     public string Theme { get; set; } = "system";
 
@@ -246,9 +246,9 @@ internal sealed partial class Settings
 
     /// <summary>
     /// 截图翻译时把译文直接盖回截图上（PLAN-v16 S1，mac translateScreenshotOverlay，跟着导出导入）：截图翻译和截图工具栏的「翻译」
-    /// 都留在截图页里、译文按原来的位置盖回图上。默认关：照旧在翻译浮窗里看（能对比几个服务、复制译文）。
+    /// 都留在截图页里、译文按原来的位置盖回图上。PLAN-v64（mac 0.12.1）起默认开，设置里那一行只给特意关过的人留着：关着时译文在翻译浮窗里看。
     /// </summary>
-    public bool TranslateScreenshotOverlay { get; set; }
+    public bool TranslateScreenshotOverlay { get; set; } = true;
 
     /// <summary>英文单词用真人发音（有道词典的录音；关掉或取不到时用系统声音，PLAN-v14 V8，键名同 mac translateWordRecording）。</summary>
     public bool TranslateWordRecording { get; set; } = true;
@@ -1018,6 +1018,17 @@ internal static class SettingsService
                 // 5 原来是把没改过的「提示显示在」换到顶部；2026-12-30 起一律在顶部，那一项删了（旧文件里的 NoticePosition 读的时候丢掉）
                 _current.Version = Math.Max(_current.Version, 5);
 
+                // 截图翻译盖回原图、识字在图上选字成了默认（PLAN-v64，mac 0.12.1）：文件里存着全部字段，关着的分不出是默认还是特意关的，
+                // 看「存过的键」——没动过的跟着新默认开，特意关过的不变。不当场存，没存之前再加载一遍结果一样；不记成改动、不推给别的电脑
+                if (_current.Version < 6)
+                {
+                    _current.TranslateScreenshotOverlay = Core.NewInstallDefaults.FollowsNewDefault(
+                        _current.TranslateScreenshotOverlay, nameof(Settings.TranslateScreenshotOverlay), _current.SyncStoredKeys);
+                    _current.ScreenshotPicksText = Core.NewInstallDefaults.FollowsNewDefault(
+                        _current.ScreenshotPicksText, nameof(Settings.ScreenshotPicksText), _current.SyncStoredKeys);
+                    _current.Version = 6;
+                }
+
                 // 帧率只剩 30 / 60（PLAN-v9 V3）：以前存的 15 读成 30。
                 _current.RecordFps = Core.RecorderRules.NormalizeFps(_current.RecordFps);
                 // 保留普通历史不在档位上的规整到最近一档（同 mac Prefs 迁移；设置页、清理按同一个值）
@@ -1086,12 +1097,11 @@ internal static class SettingsService
 
     /// <summary>
     /// 新装才明写的几项（PLAN-v29 G4，mac ed4e96ca 产品体检 A7 A8 C2，规则在 Core NewInstallDefaults）：剪贴板普通历史留 30 天、
-    /// 翻译第一语言跟系统语言、书签开系统默认浏览器和 Chrome、截图翻译盖回原图（PLAN-v49）。默认值本身不改，升级上来的（settings.json 在）不走这里。
+    /// 翻译第一语言跟系统语言、书签开系统默认浏览器和 Chrome。默认值本身不改，升级上来的（settings.json 在）不走这里。
     /// </summary>
     private static void SeedNewInstall(Settings settings)
     {
         settings.ClipboardRetentionDays = Core.NewInstallDefaults.ClipboardRetentionDays;
-        settings.TranslateScreenshotOverlay = Core.NewInstallDefaults.TranslateScreenshotOverlay;
         if (Core.NewInstallDefaults.TranslateLanguages(SystemLanguages()) is { } languages)
         {
             settings.TranslateFirstLanguage = languages.First;
