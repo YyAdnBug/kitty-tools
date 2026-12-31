@@ -88,7 +88,8 @@ public sealed class PlanV29GeneralTests
         var length = SettingsSyncMap.FindShared("pref:islandNoticeLength")!;
         Assert.IsNotNull(length.Incoming(SettingValue.Of("long").Encode()));
         Assert.IsNull(length.Incoming(SettingValue.Of("forever").Encode()));
-        CollectionAssert.AreEqual(new[] { "PanelSqueezeEntrance" }, SettingsIndex.ResetKeys("general", SettingsIndex.Advanced));
+        // PLAN-v63 §8 多了触控板触感
+        CollectionAssert.AreEqual(new[] { "PanelSqueezeEntrance", "Haptics" }, SettingsIndex.ResetKeys("general", SettingsIndex.Advanced));
     }
 
     /// <summary>

@@ -210,6 +210,7 @@ internal sealed partial class NoticeHost
         else
         {
             ExpandActivity(ShelfActivity(), summoned: true);
+            Haptics.Tap();
         }
 
         _hideTimer.Stop();

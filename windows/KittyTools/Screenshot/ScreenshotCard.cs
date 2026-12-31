@@ -2166,7 +2166,14 @@ internal sealed partial class ScreenshotCard : Window
             _swipe = ShelfSwipe.Unfollowed(_offset);
         }
 
+        var before = _swipe;
         _swipe += delta * WheelDip * _wheelSign;
+        // 拉过甩走的门槛（这时松手一定走）、退回来：触控板轻轻一下（PLAN-v63 §8，mac 手感 G1）
+        if ((before > ShelfSwipe.FlingDistance) != (_swipe > ShelfSwipe.FlingDistance))
+        {
+            Haptics.Tap();
+        }
+
         _samples.Add((now, _swipe));
         _samples.RemoveAll(sample => now - sample.Time > 0.1);
         _horizontal = Horizontal.Following;

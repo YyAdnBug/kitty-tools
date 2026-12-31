@@ -1422,7 +1422,7 @@ internal sealed partial class SettingsWindow : Window
         BuildBackupRows();
     }
 
-    /// <summary>设置 › 通用 › 高级：数据目录（挤压弹开删掉了，改过的人才看得到）。</summary>
+    /// <summary>设置 › 通用 › 高级：触控板触感、数据目录（挤压弹开删掉了，改过的人才看得到）。</summary>
     private void BuildGeneralAdvanced()
     {
         AddAdvancedHeader("general");
@@ -1434,6 +1434,11 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Current.PanelSqueezeEntrance = isOn;
                 SettingsService.Save();
             }, T("剪贴板、启动器和翻译浮窗都这样；系统关了动画效果时不弹。")));
+        Anchor("general.haptics", AddToggle(T("触控板触感"), string.Empty, SettingsService.Current.Haptics, isOn =>
+        {
+            SettingsService.Current.Haptics = isOn;
+            SettingsService.Save();
+        }, T("截图框选时吸到窗口边、屏幕边，角落缩略图拉到能甩走，刘海岛切歌、展开，都会轻轻震一下。要 Windows 11 24H2 和带触感的触控板或鼠标，没有的话开着也不影响。")));
         var reveal = new Button { Content = T("在资源管理器中显示") };
         AutomationProperties.SetName(reveal, T("在资源管理器中显示数据目录"));
         reveal.Click += (_, _) => OpenDataDirectory();

@@ -166,6 +166,11 @@ internal sealed unsafe partial class NoticeHost
             _mediaTrack.Show(args.NewValue / _mediaSlider.Maximum, glides: false);
             if (_scrubbing)
             {
+                if (IslandRules.HitsEnd(args.OldValue, args.NewValue, _mediaSlider.Maximum))
+                {
+                    Haptics.Tap(HapticWave.Collide);
+                }
+
                 ShowScrubTime(args.NewValue);
             }
             else

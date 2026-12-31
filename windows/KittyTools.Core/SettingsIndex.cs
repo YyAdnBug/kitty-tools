@@ -514,6 +514,7 @@ public static class SettingsIndex
         Row("general.mirror", "backup", "另存一份到", "备份,文件夹,云盘,OneDrive");
         Row("general.uninstall", null, "从这台电脑移除 Kitty Tools", "卸载,移除,删除");
         Row("general.squeeze", A, "呼出面板时挤压弹开", "挤压,弹开,动画,动效", "PanelSqueezeEntrance");
+        Row("general.haptics", A, "触控板触感", "触感,震动,吸附,对齐", "Haptics");
         Row("general.dataFolder", A, "数据目录", "数据,资源管理器,文件夹,目录");
         // 托盘图标和主界面（PLAN-v29 M1 M2、PLAN-v54，mac 设置 › 通用 › 菜单栏）。「一键关闭」「左键菜单」是用户的原话（mac 2026-12-19）
         Row("general.iconStyle", "home", "图标样式", "托盘图标,任务栏图标,彩色,单色,灰色,黑白,剪影,图标颜色", "StatusItemStyle");
