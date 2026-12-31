@@ -117,7 +117,7 @@
 - 每个新助手都在 `Shell/Motion.clip.cs`；别的块另写了同样意思的（从小弹出来、easeIn 淡出后拿掉），并完留一份。
 
 ### 3.9 给别的块
-1. **trans（`Translate/SelectionReader.cs`）**：借剪贴板的三条约定——① `CaptureSnapshot()` 给 null 就是存不全，**别发 Ctrl+C**；② 发了 Ctrl+C 序号没变（没选中东西）、又不是接手上一条片段的（`ClipboardFormats.Lending` 在存之前就是 false），剪贴板没动过，**不用放回**；
+1. **trans（`Translate/SelectionReader.cs`）**：借剪贴板的三条约定——① `CaptureSnapshot()` 给 null 就是存不全，**别发 Ctrl+C**；② 发了 Ctrl+C 序号没变（没选中东西）、又不是接手上一条片段的（`ClipboardFormats.Lending` 在存之前就是 false，它在 trans 的 `ClipboardFormats.Selection.cs` 里），剪贴板没动过，**不用放回**；
    ③ `RestoreSnapshot(snapshot)` 给 false 是没放成，交给 `ClipboardService.ReturnLaterAsync(snapshot, 现在的序号)`，它留在账上接着试。取完字当场还，和 mac 一样；**按住说话**这种写进去等对方粘的，也用 `ReturnLaterAsync`，不要自己定时。
 2. **input（`Shell/Ui/PanelFooter.cs`）**：就地提示进出 input 那边改好了（缩放 0.96 + settle，PLAN-v74）。只剩 `FadeStatus()`：条数换数字 mac 是 `.contentTransition(.opacity)` + snap（`ClipBar.swift:92`，约 0.23 秒旧字新字交叉），现在 0.12 秒从头淡入，换成 `Motion.FadeUp(_status, MotionCurve.Snap)` 就更近；看不大出来，不急。
 3. **卡片样式升起 / 沉下** input 已经做成整扇窗口的了（PLAN-v74：`PanelEntrance.Rise()`、`PanelStandIn.Hide(…, sinks: Cards)`），这边没有要接的。

@@ -220,9 +220,6 @@ internal static unsafe partial class ClipboardFormats
     /// <summary>放回试了几次还没成（日志只在头一次和有结果时记）。</summary>
     private static int _returnTries;
 
-    /// <summary>剪贴板里此刻是我们借用时写的那一份，用户原来的还欠着（mac Paster.isBorrowing）。</summary>
-    public static bool Lending => Lent.Held(PInvoke.GetClipboardSequenceNumber()) is not null;
-
     /// <summary>
     /// 最近一次借剪贴板（CaptureSnapshot → RestoreSnapshot：划词取字、片段展开）是把借之前的序号（From）放回成了哪个序号（To）
     /// （PLAN-v40 R201，mac Paster.restored）：粘贴队列认「借了又原样放回的」还是它写的那一条，不当成用户换了。
@@ -233,7 +230,8 @@ internal static unsafe partial class ClipboardFormats
     /// 正借着剪贴板（备份了、还没放回）：这期间剪贴板变了是 Kitty 自己借的。3 秒没放回就不算了（借的那一路出了错没走到放回），
     /// 除非里面还是我们写的那一份（放回没成、正在接着试）。
     /// </summary>
-    public static bool Borrowing => (_borrowedAt is { } at && Environment.TickCount64 - at < TakenOverMs) || Lending;
+    public static bool Borrowing =>
+        (_borrowedAt is { } at && Environment.TickCount64 - at < TakenOverMs) || Lent.Held(PInvoke.GetClipboardSequenceNumber()) is not null;
 
     /// <summary>
     /// 借剪贴板之前存下原样（划词时 Ctrl+C 会覆盖剪贴板）。先看 <see cref="SnapshotLoses"/>。**给 null 就是存不全，不许借**：打不开、写着有却没给
