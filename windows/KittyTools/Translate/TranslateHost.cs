@@ -457,7 +457,7 @@ internal static class TranslateHost
             if (!cts.IsCancellationRequested)
             {
                 // 重试 = 再划一次：前台还是取词的程序（点提示不激活本 App），选区多半还在。
-                NoticeHost.Show(T("翻译失败"), ex.Message, NoticeTone.Error, new NoticeAction(T("重试"), TranslateAndReplace));
+                NoticeHost.Show(T("翻译失败"), ex is TranslateError ? ex.Message : ErrorText.For(ex), NoticeTone.Error, new NoticeAction(T("重试"), TranslateAndReplace));
             }
         }
         finally

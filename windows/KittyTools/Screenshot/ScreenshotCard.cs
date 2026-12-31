@@ -1289,7 +1289,7 @@ internal sealed partial class ScreenshotCard : Window
         catch (Exception ex)
         {
             Log.Error("screenshot.card-copy-failed", ex);
-            NoticeHost.Show(T("没能复制"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), ErrorText.For(ex), NoticeTone.Error);
         }
         finally
         {

@@ -1468,7 +1468,7 @@ internal sealed partial class ShotHistoryWindow : Window
         catch (Exception ex)
         {
             Log.Warn($"shots.open-failed {ex.GetType().Name}");
-            NoticeHost.Show(T("打不开这个文件"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("打不开这个文件"), ErrorText.For(ex), NoticeTone.Error);
         }
     }
 

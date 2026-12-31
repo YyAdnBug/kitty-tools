@@ -1241,13 +1241,15 @@ internal sealed partial class LongAnnotateWindow
         }
 
         ScreenshotOutput.SaveAsCancelled = false;
+        // 文件名里的「App」：标注完是新编的图，来源记在原图上（ShotHistory.SourceFor 按图认）
+        var app = _png is null ? null : ShotHistory.SourceFor(_png);
         var path = png is null
             ? null
             : !saveAs
-                ? await ScreenshotOutput.QuickSavePngAsync(png, scale: _scale)
+                ? await ScreenshotOutput.QuickSavePngAsync(png, scale: _scale, app: app)
                 : _closed
-                    ? await ScreenshotOutput.SavePngAsAsync(new PixelBounds(at.X, at.Y, at.X + size.Width, at.Y + size.Height), png, _scale)
-                    : await ScreenshotOutput.SavePngAsAsync(_window.AppWindow, png, _scale);
+                    ? await ScreenshotOutput.SavePngAsAsync(new PixelBounds(at.X, at.Y, at.X + size.Width, at.Y + size.Height), png, _scale, app)
+                    : await ScreenshotOutput.SavePngAsAsync(_window.AppWindow, png, _scale, app);
         if (png is not null && path is not null)
         {
             AutoUpload(png);

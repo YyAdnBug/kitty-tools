@@ -133,7 +133,7 @@ internal static class NoticeActions
         catch (Exception ex)
         {
             Log.Warn($"notice.open-failed {ex.GetType().Name}");
-            NoticeHost.Show(T("打不开"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("打不开"), ErrorText.For(ex), NoticeTone.Error);
         }
     }
 }
@@ -795,32 +795,6 @@ internal sealed unsafe partial class NoticeHost
         }
 
         return NoticeFullScreen.Covers(Displays.MonitorBoundsAt(x, y));
-    }
-
-    /// <summary>
-    /// 前台窗口看得见的边框（物理像素，DWMWA_EXTENDED_FRAME_BOUNDS）；桌面、任务栏、我们自己的窗口给 null（同 NoteDeck 认全屏的口径）。
-    /// 晾衣绳（PLAN-v35 D4）也用它认「别的程序全屏占着这块屏」。
-    /// </summary>
-    internal static WorkArea? ForegroundBounds()
-    {
-        var front = PInvoke.GetForegroundWindow();
-        if (front == default || Foreground.IsOurs(front))
-        {
-            return null;
-        }
-
-        var buffer = stackalloc char[32];
-        var length = PInvoke.GetClassName(front, buffer, 32);
-        var name = new string(buffer, 0, Math.Max(0, length));
-        if (name is "Progman" or "WorkerW" or "Shell_TrayWnd")
-        {
-            return null;
-        }
-
-        return DwmGetWindowBounds((IntPtr)front.Value, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out var frame, sizeof(FrameRect)) == 0 &&
-               frame.Right > frame.Left
-            ? new WorkArea(frame.Left, frame.Top, frame.Right, frame.Bottom)
-            : null;
     }
 
     public static void Show(string title, string detail, NoticeTone tone, params NoticeAction[] actions)
@@ -2478,19 +2452,6 @@ internal sealed unsafe partial class NoticeHost
 
     [LibraryImport("dwmapi.dll", EntryPoint = "DwmExtendFrameIntoClientArea")]
     private static partial int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref Margins margins);
-
-    /// <summary>RECT 的排法（LibraryImport 的源生成器认不出 CsWin32 生成的 RECT，同 RecordingFrame）。</summary>
-    [StructLayout(LayoutKind.Sequential)]
-    private struct FrameRect
-    {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
-    }
-
-    [LibraryImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")]
-    private static partial int DwmGetWindowBounds(IntPtr hWnd, int attribute, out FrameRect value, int size);
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

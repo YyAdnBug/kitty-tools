@@ -58,7 +58,7 @@ internal static class HistoryMenu
         catch (Exception ex)
         {
             Infrastructure.Log.Error("translate.history-export-failed", ex);
-            NoticeHost.Show(T("导出失败"), ex.Message, NoticeTone.Error);
+            NoticeHost.Show(T("导出失败"), ErrorText.For(ex), NoticeTone.Error);
         }
     }
 

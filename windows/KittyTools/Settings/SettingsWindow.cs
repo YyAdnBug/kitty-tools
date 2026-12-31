@@ -1571,7 +1571,7 @@ internal sealed partial class SettingsWindow : Window
         catch (Exception ex)
         {
             Log.Error("settings.export-failed", ex);
-            NoticeHost.Show(T("没能导出"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能导出"), ErrorText.For(ex), NoticeTone.Error);
         }
     }
 
@@ -1610,7 +1610,7 @@ internal sealed partial class SettingsWindow : Window
         catch (Exception ex)
         {
             Log.Error("settings.export-failed", ex);
-            NoticeHost.Show(T("没能导出"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能导出"), ErrorText.For(ex), NoticeTone.Error);
         }
 
         return null;
@@ -1717,7 +1717,7 @@ internal sealed partial class SettingsWindow : Window
         catch (Exception ex)
         {
             Log.Error("settings.import-failed", ex);
-            NoticeHost.Show(T("没能导入"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能导入"), ErrorText.For(ex), NoticeTone.Error);
         }
     }
 
@@ -2046,7 +2046,7 @@ internal sealed partial class SettingsWindow : Window
                 catch (Exception ex)
                 {
                     Log.Error("settings.restore-failed", ex);
-                    NoticeHost.Show(T("没能恢复"), ex.GetType().Name, NoticeTone.Error);
+                    NoticeHost.Show(T("没能恢复"), ErrorText.For(ex), NoticeTone.Error);
                 }
             };
             menu.Items.Add(item);
@@ -4807,7 +4807,7 @@ internal sealed partial class SettingsWindow : Window
             catch (Exception ex)
             {
                 Log.Error("settings.folder-picker-failed", ex);
-                NoticeHost.Show(T("没能选择文件夹"), ex.GetType().Name, NoticeTone.Error);
+                NoticeHost.Show(T("没能选择文件夹"), ErrorText.For(ex), NoticeTone.Error);
             }
         };
         controls.Children.Add(change);

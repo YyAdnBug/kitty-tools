@@ -1770,7 +1770,7 @@ internal static partial class PinHost
         catch (Exception ex)
         {
             Log.Error("pin.clipboard-failed", ex);
-            NoticeHost.Show(T("没能钉到屏幕"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能钉到屏幕"), ErrorText.For(ex), NoticeTone.Error);
         }
     }
 
@@ -1799,7 +1799,7 @@ internal static partial class PinHost
         catch (Exception ex)
         {
             Log.Error("pin.text-failed", ex);
-            NoticeHost.Show(T("没能钉到屏幕"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能钉到屏幕"), ErrorText.For(ex), NoticeTone.Error);
         }
     }
 

@@ -372,7 +372,7 @@ internal static class ArchiveService
         catch (Exception ex)
         {
             Log.Error("archive.apply-failed", ex);
-            return (outcome, T("导入的时候出错了：{0}", ex.GetType().Name));
+            return (outcome, T("导入的时候出错了：{0}", ErrorText.For(ex)));
         }
     }
 

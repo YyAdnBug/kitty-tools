@@ -91,15 +91,7 @@ internal static class NotesTransfer
     private static string Why(Exception ex)
     {
         Log.Warn($"notes.transfer-failed {ex.GetType().Name} 0x{ex.HResult:X8}");
-        return UpdateFailure.Classify(ex) switch
-        {
-            UpdateFailure.Kind.DiskFull => T("磁盘空间不够了"),
-            UpdateFailure.Kind.Permission => T("没有权限"),
-            // ERROR_SHARING_VIOLATION、ERROR_LOCK_VIOLATION
-            _ when (ex.HResult & 0xFFFF) is 32 or 33 => T("正被别的程序占着"),
-            _ when ex is FileNotFoundException or DirectoryNotFoundException => T("文件不在了"),
-            _ => T("原因不明"),
-        };
+        return ErrorText.For(ex);
     }
 
     private static ExportResult Export(List<Note> notes, string? imageDirectory, string parent, DateTime day, TimeZoneInfo zone)

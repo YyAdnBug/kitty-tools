@@ -407,7 +407,7 @@ internal static partial class ScreenshotOutput
         catch (Exception ex)
         {
             Log.Error("screenshot.save-as-failed", ex);
-            await SaveFailedAsync(png, scale, (ex is IOException or UnauthorizedAccessException) ? T("文件写不进去") : ex.GetType().Name);
+            await SaveFailedAsync(png, scale, ErrorText.For(ex));
             return null;
         }
     }

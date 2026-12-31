@@ -324,7 +324,7 @@ internal sealed partial class SettingsWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            NoticeHost.Show(T("没能打开「{0}」", Path.GetFileName(path)), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能打开「{0}」", Path.GetFileName(path)), ErrorText.For(ex), NoticeTone.Error);
             return;
         }
 

@@ -1259,7 +1259,7 @@ internal sealed partial class ScreenshotSession
 
     /// <summary>
     /// 进遮罩那一刻前台窗口所属的程序名（截图历史的「来源」，PLAN-v9 S13）；是我们自己、拿不到时 null。
-    /// 托盘菜单开着（菜单开着时按的截图热键）、前台是任务栏（点托盘图标、选了菜单项之后）时前台不是用户在用的程序：
+    /// 托盘菜单开着（菜单开着时按的截图热键）、前台是任务栏（点托盘图标、选了菜单项之后）、前台是钉图时前台不是用户在用的程序：
     /// 用最后一个外部程序（HotKeyBlocker 记的；mac 菜单开着时前台 App 不变，块 4 复查 A27）。
     /// </summary>
     internal static string? ForegroundAppName()
@@ -1267,7 +1267,7 @@ internal sealed partial class ScreenshotSession
         try
         {
             var hwnd = Foreground.Get();
-            if ((TrayMenu.IsOpen || IsTaskbar(hwnd)) && HotKeyBlocker.LastAppWindow is var last && last != IntPtr.Zero)
+            if ((TrayMenu.IsOpen || IsTaskbar(hwnd) || PinHost.Owns((IntPtr)hwnd)) && HotKeyBlocker.LastAppWindow is var last && last != IntPtr.Zero)
             {
                 hwnd = new Windows.Win32.Foundation.HWND(last);
             }

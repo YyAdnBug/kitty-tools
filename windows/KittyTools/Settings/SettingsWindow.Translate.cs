@@ -1044,7 +1044,7 @@ internal sealed partial class SettingsWindow
                 {
                     if (!quiet)
                     {
-                        ShowResult(false, ex.Message);
+                        ShowResult(false, ex is TranslateError ? ex.Message : ErrorText.For(ex));
                     }
                 }
                 finally
@@ -1203,7 +1203,7 @@ internal sealed partial class SettingsWindow
         var protocol = AiEndpoint.ParseProtocol(service.Protocol);
         if (AiEndpoint.Resolve(service.BaseUrl, protocol) is not { } chat || AiEndpoint.ModelsUrl(chat, protocol) is not { } url)
         {
-            throw new TranslateError("服务地址不正确", TranslateErrorKind.Config);
+            throw new TranslateError(T("服务地址不正确"), TranslateErrorKind.Config);
         }
 
         var key = store.Secret(service) ?? string.Empty;
@@ -1258,7 +1258,7 @@ internal sealed partial class SettingsWindow
         }
         catch (Exception ex)
         {
-            return (false, ex.Message);
+            return (false, ErrorText.For(ex));
         }
     }
 

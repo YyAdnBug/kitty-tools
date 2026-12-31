@@ -2452,7 +2452,7 @@ public sealed partial class ClipboardPanel : UserControl
         catch (Exception ex)
         {
             Log.Error("clipboard.paste-failed", ex);
-            NoticeHost.Show(T("没能粘贴"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能粘贴"), ErrorText.For(ex), NoticeTone.Error);
         }
     }
 
@@ -2740,7 +2740,7 @@ public sealed partial class ClipboardPanel : UserControl
         catch (Exception ex)
         {
             Log.Error("clipboard.copy-failed", ex);
-            NoticeHost.Show(T("没能复制"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), ErrorText.For(ex), NoticeTone.Error);
         }
     }
 
@@ -2900,7 +2900,7 @@ public sealed partial class ClipboardPanel : UserControl
         catch (Exception ex)
         {
             Log.Error("clipboard.pin-failed", ex);
-            NoticeHost.Show(T("没能钉到屏幕"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能钉到屏幕"), ErrorText.For(ex), NoticeTone.Error);
         }
     }
 
@@ -3412,7 +3412,7 @@ public sealed partial class ClipboardPanel : UserControl
         catch (Exception ex)
         {
             Log.Error("clipboard.queue-failed", ex);
-            NoticeHost.Show(T("没能排成队列"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能排成队列"), ErrorText.For(ex), NoticeTone.Error);
         }
     }
 
@@ -3577,7 +3577,7 @@ public sealed partial class ClipboardPanel : UserControl
             catch (Exception ex)
             {
                 Log.Warn($"clipboard.open-failed {ex.GetType().Name}");
-                NoticeHost.Show(files ? T("打不开这个文件") : T("打不开这个链接"), ex.Message, NoticeTone.Error);
+                NoticeHost.Show(files ? T("打不开这个文件") : T("打不开这个链接"), ErrorText.For(ex), NoticeTone.Error);
             }
         }
 

@@ -105,36 +105,6 @@ internal static partial class Motion
         });
 
     /// <summary>
-    /// 挤压弹开（设置 › 通用 › 动效「呼出面板时挤压弹开」，同 mac OverlayPanel.squeezeIn）：从 0.9 宽 × 0.75 高（顶边不动、左右居中）
-    /// 按 island 弹开、略冲过头再回来，同时淡入；系统关了动画效果时只淡入（同 Entrance 的减弱）。
-    /// ponytail: mac 是整扇窗口逐帧改尺寸；Windows 的窗口外框和阴影是 DWM 画的、跟不上，这里只缩放里面的内容，
-    /// 头几帧内容四周露出窗口底色。手感不好就照 mac 默认关着。
-    /// </summary>
-    public static void SqueezeIn(FrameworkElement element)
-    {
-        if (Reduced)
-        {
-            Entrance(element);
-            return;
-        }
-
-        WhenReady(element, visual =>
-        {
-            var spring = MotionCurves.Effective(MotionCurve.Island, Reduced);
-            if (spring is null)
-            {
-                return;
-            }
-
-            visual.CenterPoint = new Vector3((float)(element.ActualWidth / 2), 0, 0);
-            visual.Scale = new Vector3(0.9f, 0.75f, 1);
-            visual.StartAnimation("Scale", CurveTo(visual.Compositor, Vector3.One, spring.Value));
-            visual.Opacity = 0f;
-            StartFade(visual, 1f, MotionCurves.FadeInSeconds);
-        });
-    }
-
-    /// <summary>
     /// 状态屏标题的一个字浮现（R107，mac GlyphEmerge）：晚 delay 秒开始，span 秒内透明度 0→1、从往下 rise 回到原位、从放大 scale 收到 1
     /// （绕 center，元素自己的坐标），三次方缓出（同 StatusEntrance.Glyph）；开始之前一直停在起点（透明）。
     /// 调用方只在动画开着、没减弱动态效果时用。mac 还有模糊 8 → 0：WinUI 要每个字一张离屏表面 + 效果画刷，这里用放大一点代替。

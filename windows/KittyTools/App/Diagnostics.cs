@@ -32,7 +32,7 @@ internal static class Diagnostics
         catch (Exception ex)
         {
             Log.Error("app.diagnostics-failed", ex);
-            NoticeHost.Show(T("没能导出诊断包"), ex.Message, NoticeTone.Error);
+            NoticeHost.Show(T("没能导出诊断包"), ErrorText.For(ex), NoticeTone.Error);
         }
 
         then?.Invoke(exported);

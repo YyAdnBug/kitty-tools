@@ -43,28 +43,6 @@ public sealed class PlanV29GeneralTests
         }
     }
 
-    /// <summary>
-    /// 全屏时藏不藏（mac pinnedReminderNeverHidesInFullScreen 的 Windows 版：岛的屏换成提示所在的那块屏、全屏的屏换成前台窗口盖不盖满它）。
-    /// </summary>
-    [TestMethod]
-    public void HidesOnlyOnTheFullScreenScreenAndNeverForPins()
-    {
-        var main = new WorkArea(0, 0, 2560, 1440);
-        var external = new WorkArea(2560, 0, 4480, 1080);
-        // 前台盖满提示所在的那块屏：藏——主屏、外接屏都一样（mac 产品体检 D4：原来只认刘海屏）
-        Assert.IsTrue(NoticeRules.HidesInFullScreen(true, main, main, pinned: false));
-        Assert.IsTrue(NoticeRules.HidesInFullScreen(true, external, external, pinned: false));
-        // 游戏的窗口比屏还大一圈也算
-        Assert.IsTrue(NoticeRules.HidesInFullScreen(true, new WorkArea(-8, -8, 2568, 1448), main, pinned: false));
-        // 挂着的提醒照常（issue #51）；开关关着照常
-        Assert.IsFalse(NoticeRules.HidesInFullScreen(true, main, main, pinned: true));
-        Assert.IsFalse(NoticeRules.HidesInFullScreen(false, main, main, pinned: false));
-        // 全屏的是别的屏、前台是桌面 / 我们自己（null）、最大化的窗口只到任务栏上沿：照常
-        Assert.IsFalse(NoticeRules.HidesInFullScreen(true, external, main, pinned: false));
-        Assert.IsFalse(NoticeRules.HidesInFullScreen(true, null, main, pinned: false));
-        Assert.IsFalse(NoticeRules.HidesInFullScreen(true, new WorkArea(0, 0, 2560, 1392), main, pinned: false));
-    }
-
     /// <summary>「提示」三行：登记在通用页外面、键和 mac 互认、通用 · 高级的恢复默认不再管它。</summary>
     [TestMethod]
     public void NoticeRowsLiveOnTheGeneralPage()
