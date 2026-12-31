@@ -126,13 +126,13 @@
 | ocr（PLAN-v64 §3.9）1、2 | 合并脚本、`after-shot` 补丁 | 主会话合的时候跑过了，回代码看过：更多样式、荧光笔贴字、`Annotation.Cover` 都在 |
 | ocr 3 | 它在我的文件里加的都留着 | 九处逐个查过，都在；`ForgetInterruptedTranslation` 没有残留 |
 | ocr 4 | 可以删的旧件 | 删了 `SelectionChrome.CardMinWidth`、`TranslatedHint` 和它的三条断言。`AnnotationDocument.RestyleSelected` 只剩单测在用，留着（规矩是不删测试） |
-| ocr 5 | 打码识着字时存储、另存为、钉图不出图 | **做了**：响一声、说「正在打码，稍等再出图」（`RefusedByRedaction`）；`SelectionPngAsync` 里的等待留作兜底 |
+| ocr 5 | 打码识着字时存储、另存为、钉图、上传不出图 | **做了**：响一声、说「正在打码，稍等再出图」（`.Redact.cs` `RefusedByRedaction`）。拷贝和贴进 App 接在 `ScreenshotSession.CopySelectionAsync`，存储和另存为接在 `SaveSelectionAsync`，钉图接在遮罩 `PinSelectionAsync`，识字、翻译在 `.PickText.cs`（ocr 接的）。上传在截图里没有单独的钮，只跟在拷贝、存储成了之后，前面挡住了就到不了。`SelectionPngAsync` 里的等待留作兜底 |
 | ocr「shot / pin」 | `NotifyCopied` | 两处都在 pin 的文件里，见上 |
-| pin（PLAN-v65 §3.9）① | 传 `app` | 换了做法：开始编码前就把来源记到图上，按图查得到，不用传 |
+| pin（PLAN-v65 §3.9）① | 存储、另存为传 `app` | **不用传，结果一样**：图一编好、开始存之前就按图记下来源（截图 `ShotHistory.Reserve`，长截图 `ShotHistory.RecordAsync` 开头那几句；历史关着也记），存的时候 `AppFor` 当场查得到。进遮罩时就没拿到来源的，传了也是 null，照样看这会儿的前台（mac 同）。逐条路走了一遍，真漏的是**另一条**：历史关着、长截图点「标注」时那扇窗口正改着别的图，这张存进文件夹时没记来源，**补了**（`CompleteScrollingAsync`） |
 | pin ② | 先飞、拷好了再出角标 | **做了**，§3「先起飞后拷贝」 |
-| settings（PLAN-v74 §3.9） | 卡片落地 `Tray.Pop()` | **做了**，和角标同一下；录制的那几种也走它 |
+| input（PLAN-v74 §3.9） | 卡片落地 `Tray.Pop()` | **做了**，和角标同一下。角落卡在 `ScreenshotCard.ShowOutcomeAsync`（截图、录屏、录音都从这里过）；晾衣绳在 `Clothesline.cs` 两处：落到时已经拷好的当场弹，后拷好的在 `StoredAsync` 弹。转成 GIF、压缩、剪出来的不弹（不是飞过去的，mac 同） |
 | rec、settings（PLAN-v66、v73 §3.9） | 告知两句 | 不用改 |
-| input | 各自窗口换成整扇淡入淡出（`Cover`） | shot 没有这种窗口：遮罩取消时已经整扇淡（R365），出图当场没（mac 同），延时截图是提示条 |
+| input（PLAN-v74 §3.9） | 收起时整扇淡出用 `PanelStandIn.Cover` | shot 没有要接的窗口。它点名的 `PinWindow`、`ScreenshotCard`、`ClotheslineCard`、`Clothesline`、`ShotHistoryWindow` 都归 pin；遮罩取消时已经整扇淡（遮罩 `CloseFading`，R365），出图当场没（mac 同），延时截图是提示条。「截图开始前要藏起来的不给」也守着：开始抓屏前 `EndLeaving` 把还在淡的遮罩当场收掉 |
 
 ## 4. 手测（4300–4379，写法照 `HANDTEST.md`；都**没测**）
 
@@ -505,6 +505,7 @@
 - **取色没拷成**（第 3 条，属实）：说「没能复制 · 剪贴板被别的程序占着，稍后再试」，遮罩留着，能再点一次；写成了才收起。
 - **抓屏的时限做成了**：几块屏一共 5 秒（`Core/TimeLimit`，抓取放到另一根线程上，到点不等了），说「截屏没有响应 · 请再试一次」。靠单测 `TimeLimitTests` 守着，真机上造不出卡住，手测里没有。上限三条：
   等的时候界面线程停着（和原来抓屏时一样，最多 5 秒）；卡住的那根线程叫不停，留着等系统自己返回；藏桌面图标时等合成器那一下、长截图每一拍、录屏的退路不在时限里（mac 的长截图也没有）。
+- 截图历史关着、长截图点「标注」没开成、存进文件夹的那张，文件名里的「App」空着或者写成别的程序：来源没跟着图记下，补了（§3.9 pin ①）。手测并进 4379：关掉截图历史、文件名规则放上「App」，开着一扇改过的标注窗口再长截一张点「标注」→ 存下的文件名里是滚的那个程序。
 - 顺手修的：列显示器用的静态表，录屏退路的线程和截图可能同时在用，改成每根线程一份。
 
 **检查**：同 §9（基准 `claude/win-v62`），三样都干净。没编译、没跑单测、没上机。

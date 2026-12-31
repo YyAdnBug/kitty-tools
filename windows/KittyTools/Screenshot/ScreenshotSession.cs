@@ -1178,9 +1178,8 @@ internal sealed partial class ScreenshotSession
         if (output == ScrollOutput.Annotate)
         {
             var scale = screen?.Scale ?? 1;
-            var id = ShotHistory.IsOn
-                ? await ShotHistory.RecordAsync(png, frame.Width, frame.Height, scale, ShotKind.Scroll, frame: global, source: _sourceName)
-                : null;
+            // 历史关着也交给它（交回 null）：来源跟着图记下，下面没开成、存进文件夹时文件名里的「App」要
+            var id = await ShotHistory.RecordAsync(png, frame.Width, frame.Height, scale, ShotKind.Scroll, frame: global, source: _sourceName);
             if (LongAnnotateWindow.Open(bgra, frame.Width, frame.Height, scale, Array.Empty<Annotation>(), id, png) == false)
             {
                 await KeepRefusedAsync(png, scale, inHistory: id is not null);
