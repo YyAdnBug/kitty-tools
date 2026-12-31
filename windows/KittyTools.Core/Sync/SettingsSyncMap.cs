@@ -183,6 +183,8 @@ public static class SettingsSyncMap
         // 浮窗顶上选的源 / 目标语言：mac 没注册默认值，存过才有；不认识的代码两边都当「自动」，照文字收
         keys.Add(new(PrefPrefix + "translateSourceLang", "TranslateSource", SettingType.Text, true, Same, ShortText));
         keys.Add(new(PrefPrefix + "translateTargetLang", "TranslateTarget", SettingType.Text, true, Same, ShortText));
+        // 截图翻译盖回原图先用哪家（PLAN-v64，mac 0.12.1）：服务的 id，没设 = 按列表顺序；对面没有这个 id 就当没选过
+        keys.Add(new(PrefPrefix + "translateOverlayService", "TranslateOverlayService", SettingType.Text, true, Same, ShortText));
         Flag("translateDeleteNewline", "TranslateJoinLines");
         Flag("autoCopy", "TranslateAutoCopy");
         Flag("translateCopyRecognized", "TranslateCopyRecognized");

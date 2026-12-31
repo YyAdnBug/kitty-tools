@@ -27,6 +27,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 using Windows.Graphics.DirectX;
@@ -51,6 +52,10 @@ internal sealed partial class ScrollPreviewPanel
     private readonly ToggleButton[] _speeds;
     private readonly Button _auto;
     private CanvasBitmap? _bitmap;
+
+    /// <summary>存储菜单画在这一层（铺满面板，空着时点得穿）；开着的那一个。</summary>
+    private readonly Canvas _menuLayer = new();
+    private HudMenu? _menu;
 
     /// <summary>取好、还没建成位图的预览像素（下一次 Draw 里建）。</summary>
     private (byte[] Bytes, int Width, int Height)? _pending;
@@ -129,6 +134,11 @@ internal sealed partial class ScrollPreviewPanel
         // 按钮行（REVIEW G2，mac ScrollCaptureHUD）：▶ 标注 ｜ 存储 ▾ ｜ ✕ ✓；点了不拿焦点
         _auto = SelectionOverlayWindow.ToolbarButton(Glyphs.Play, T("自动滚动（空格）"), T("自动滚动"));
         _auto.Click += (_, _) => ScrollingCapture.ToggleAuto();
+        if (_auto.Content is FontIcon play)
+        {
+            play.Margin = PlayShift(running: false);
+        }
+
         var annotate = SelectionOverlayWindow.ToolbarButton(Glyphs.Edit, T("标注（A）"), T("标注"));
         annotate.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Annotate);
         var save = SelectionOverlayWindow.ToolbarButton(
@@ -143,17 +153,7 @@ internal sealed partial class ScrollPreviewPanel
             chevron.Foreground = new SolidColorBrush(Theme.Shot.HudSecondaryLabel);
         }
 
-        saveMenu.Click += (_, _) =>
-        {
-            var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Top };
-            var quick = new MenuFlyoutItem { Text = ScreenshotOutput.SaveTitle, KeyboardAcceleratorTextOverride = "Ctrl+S" };
-            quick.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Save);
-            var saveAs = new MenuFlyoutItem { Text = T("另存为…"), KeyboardAcceleratorTextOverride = "Ctrl+Shift+S" };
-            saveAs.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.SaveAs);
-            menu.Items.Add(quick);
-            menu.Items.Add(saveAs);
-            menu.ShowAt(saveMenu);
-        };
+        saveMenu.Click += (_, _) => ToggleSaveMenu(save, saveMenu);
         var cancel = SelectionOverlayWindow.ToolbarButton(Glyphs.Close, T("取消（Esc）"), T("取消"));
         cancel.Click += (_, _) => ScrollingCapture.Cancel();
         var done = SelectionOverlayWindow.AccentCircleButton(
@@ -198,8 +198,8 @@ internal sealed partial class ScrollPreviewPanel
         layout.Children.Add(statusBox);
         layout.Children.Add(buttons);
 
-        // 自动滚动的速度（REVIEW G2：一直在，手动滚时点 ▶ 转自动照这个速度）：一条槽里等宽的三段（mac 小号分段控件，选中那段是
-        // 中性色），点了不放手（总有一个选中）。
+        // 自动滚动的速度（REVIEW G2：一直在，手动滚时点 ▶ 转自动照这个速度）：一条槽里等宽的三段（mac 小号分段控件），
+        // 点了不放手（总有一个选中）。
         _speeds = Array.Empty<ToggleButton>();
         if (speed is { } current)
         {
@@ -245,14 +245,24 @@ internal sealed partial class ScrollPreviewPanel
             layout.Children.Add(slot);
         }
 
-        // 永远深色（同 mac 的长截图 HUD）：圆角、阴影、发丝线由 DWM 画（HudFrame）。
+        // 永远深色（同 mac 的长截图 HUD）：圆角、阴影、发丝线由 DWM 画（HudFrame）。存储的菜单画在面板自己上面那一层
+        layout.Margin = new Thickness(10);
         var body = new Border
         {
             RequestedTheme = ElementTheme.Dark,
             Background = new SolidColorBrush(Theme.Shot.HudBackground),
-            Padding = new Thickness(10),
-            Child = layout,
+            Child = new Grid { Children = { layout, _menuLayer } },
         };
+        // 点菜单外面：先收起它（mac mouseDown / clicked）；开它的 ▾ 留给它自己收
+        body.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+        {
+            var at = e.GetCurrentPoint(_menuLayer).Position;
+            var point = new PointD(at.X, at.Y);
+            if (_menu is { } menu && !menu.Frame.Contains(point) && !menu.Owner.Contains(point))
+            {
+                menu.Dismiss();
+            }
+        }), handledEventsToo: true);
         HudFrame.EnableDrag(_window, body);
         // 双击预览回到最新。挂在整块上、按位置认：能拖的那块按下时就把指针收走了，只挂在预览上可能收不到
         body.DoubleTapped += (_, e) =>
@@ -341,6 +351,46 @@ internal sealed partial class ScrollPreviewPanel
             y >= position.Y - margin && y < position.Y + size.Height + margin;
     }
 
+    /// <summary>
+    /// 存储右边的 ▾：HUD 菜单「存储到「X」/ 另存为…」（同截图工具栏那一份，mac toggleSaveMenu），开在存储钮上方，再点一下收起。
+    /// 面板只有 216 宽，文件夹名字长时菜单不超出面板。
+    /// </summary>
+    private void ToggleSaveMenu(Button save, Button caret)
+    {
+        if (_menu is { } open)
+        {
+            open.Dismiss();
+            return;
+        }
+
+        RectD Place(Button button)
+        {
+            var at = button.TransformToVisual(_menuLayer).TransformPoint(default);
+            return new RectD(at.X, at.Y, button.ActualWidth, button.ActualHeight);
+        }
+
+        var (body, arrow) = (Place(save), Place(caret));
+        _menu = new HudMenu(
+            T("存储选项"),
+            new HudMenu.Entry[]
+            {
+                new(ScreenshotOutput.SaveTitle, () => ScrollingCapture.Complete(ScrollOutput.Save), "Ctrl+S"),
+                new(T("另存为…"), () => ScrollingCapture.Complete(ScrollOutput.SaveAs), "Ctrl+Shift+S"),
+            },
+            () => _menu = null)
+        {
+            Owner = arrow,
+            MaxWidth = WidthDip - 12,
+        };
+        _menu.Show(_menuLayer, RectD.FromLtrb(body.X, body.Y, arrow.Right, body.Bottom), _menuLayer.ActualWidth, _menuLayer.ActualHeight);
+    }
+
+    /// <summary>▶ 的重心偏左，整个往右挪 1；⏸ 不挪（mac opticalOffset，同录屏条的 HudParts.SetIcon）。</summary>
+    private static Thickness PlayShift(bool running) => running ? new Thickness(0) : new Thickness(1, 0, -1, 0);
+
+    /// <summary>按了面板管的键、点了别的钮（mac press / clicked）：先收起开着的存储菜单。</summary>
+    public static void DismissMenu() => _instance?._menu?.Dismiss();
+
     /// <summary>按钮行里的竖线（同截图工具栏，两边各 4，连着行里的 2 是 6）。</summary>
     private static Border BarSeparator() => new()
     {
@@ -351,13 +401,14 @@ internal sealed partial class ScrollPreviewPanel
         Background = new SolidColorBrush(Theme.Shot.HudSeparator),
     };
 
-    /// <summary>速度那三段的颜色：没选中透明、指上去淡淡一层，选中是中性的一块，字都一样浓。</summary>
+    /// <summary>速度那三段的颜色：没选中透明、指上去淡淡一层，选中是强调色（mac selectedSegmentBezelColor，macOS 26 起；同设置窗的分段，PLAN-v53）。</summary>
     private static void SegmentLook(ToggleButton button)
     {
         var clear = new SolidColorBrush(Colors.Transparent);
         var hover = new SolidColorBrush(Theme.Shot.ChipFill);
-        var chosen = new SolidColorBrush(Theme.Shot.HudSelectedFill);
+        var chosen = new SolidColorBrush(Theme.Shot.Accent);
         var ink = new SolidColorBrush(Theme.Shot.HudLabel);
+        var onChosen = new SolidColorBrush(SelectionOverlayWindow.OnShotAccent);
         button.Background = clear;
         button.Foreground = ink;
         foreach (var state in new[] { string.Empty, "PointerOver", "Pressed" })
@@ -365,7 +416,7 @@ internal sealed partial class ScrollPreviewPanel
             button.Resources["ToggleButtonBackground" + state] = state.Length == 0 ? clear : hover;
             button.Resources["ToggleButtonBackgroundChecked" + state] = chosen;
             button.Resources["ToggleButtonForeground" + state] = ink;
-            button.Resources["ToggleButtonForegroundChecked" + state] = ink;
+            button.Resources["ToggleButtonForegroundChecked" + state] = onChosen;
             button.Resources["ToggleButtonBorderBrush" + state] = clear;
             button.Resources["ToggleButtonBorderBrushChecked" + state] = clear;
         }
@@ -383,6 +434,7 @@ internal sealed partial class ScrollPreviewPanel
         if (panel._auto.Content is FontIcon icon)
         {
             icon.Glyph = on ? Glyphs.Pause : Glyphs.Play;
+            icon.Margin = PlayShift(on);
             // 自动滚动开着时钮是品牌粉（mac autoButton.contentTintColor = Shot.accent）。
             icon.Foreground = new SolidColorBrush(on ? Theme.Shot.Accent : Theme.Shot.HudLabel);
         }

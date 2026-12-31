@@ -217,7 +217,9 @@ internal sealed partial class LongAnnotateWindow
         if (fromHistory && historyId is not null)
         {
             actions.Children.Add(Clicked(
-                SelectionOverlayWindow.ToolbarButton(Glyphs.SaveToHistory, T("完成：标注存回截图历史，不出图"), T("完成")), FinishToHistory));
+                SelectionOverlayWindow.ToolbarButton(
+                    Glyphs.SaveToHistory, IsPin(historyId) ? T("完成：标到钉图上，不出图") : T("完成：标注存回截图历史，不出图"), T("完成")),
+                FinishToHistory));
         }
 
         actions.Children.Add(Clicked(SelectionOverlayWindow.ToolbarButton(Glyphs.Close, T("取消（Esc）"), T("取消")), Dismiss));
@@ -435,22 +437,31 @@ internal sealed partial class LongAnnotateWindow
         _backdrop?.Invalidate();
     }
 
-    /// <summary>换缩放（null = 适合宽度），画面中间那一点不动。</summary>
-    private void SetZoom(double? zoom)
+    /// <summary>换缩放（null = 适合宽度）：滚动框里 at 那一点底下的图不动，不给是画面正中（键盘）。</summary>
+    private void SetZoom(double? zoom, Windows.Foundation.Point? at = null)
     {
         var (width, height) = (_scroller.ViewportWidth, _scroller.ViewportHeight);
-        var x = (_scroller.HorizontalOffset + width / 2 - Math.Max(0, (width - _page.Width) / 2)) / _unit;
-        var y = (_scroller.VerticalOffset + height / 2 - Math.Max(0, (height - _page.Height) / 2)) / _unit;
+        var fixedAt = at ?? new Windows.Foundation.Point(width / 2, height / 2);
+        var x = (_scroller.HorizontalOffset + fixedAt.X - Math.Max(0, (width - _page.Width) / 2)) / _unit;
+        var y = (_scroller.VerticalOffset + fixedAt.Y - Math.Max(0, (height - _page.Height) / 2)) / _unit;
         _zoom = zoom;
         Fit();
         _scroller.UpdateLayout();
-        _scroller.ChangeView(Math.Max(0, x * _unit - width / 2), Math.Max(0, y * _unit - height / 2), null, true);
+        _scroller.ChangeView(
+            Math.Max(0, x * _unit + Math.Max(0, (width - _page.Width) / 2) - fixedAt.X),
+            Math.Max(0, y * _unit + Math.Max(0, (height - _page.Height) / 2) - fixedAt.Y), null, true);
+        if (at is not null)
+        {
+            // 指针没动，它底下还是图上那一点
+            _lastViewPoint = new Windows.Foundation.Point(x * _unit, y * _unit);
+        }
+
         UpdateCursor();
     }
 
     private void Zoom(bool up) => SetZoom(ZoomSteps.Next(_unit * _scale, up));
 
-    /// <summary>Ctrl+滚轮：一格 1.25 倍；触控板捏合发的是一串小格，按比例走。</summary>
+    /// <summary>Ctrl+滚轮、触控板捏合（发的是一串小格，按比例走）：一格 1.25 倍，指针底下那一点不动（mac 捏合同样）。</summary>
     private void OnWheel(object sender, PointerRoutedEventArgs e)
     {
         if (!SelectionOverlayWindow.IsDown(VirtualKey.Control))
@@ -460,7 +471,9 @@ internal sealed partial class LongAnnotateWindow
 
         e.Handled = true;
         var delta = e.GetCurrentPoint(_view).Properties.MouseWheelDelta;
-        SetZoom(Math.Clamp(_unit * _scale * Math.Pow(1.25, delta / 120.0), ZoomSteps.Smallest, ZoomSteps.Largest));
+        SetZoom(
+            Math.Clamp(_unit * _scale * Math.Pow(1.25, delta / 120.0), ZoomSteps.Smallest, ZoomSteps.Largest),
+            e.GetCurrentPoint(_scroller).Position);
     }
 
     /// <summary>看得见的那块图（_root 的 DIP，对到整像素）：外面那道描边贴着它。</summary>
@@ -1023,7 +1036,10 @@ internal sealed partial class LongAnnotateWindow
         }
     }
 
-    /// <summary>「完成」（PLAN-v29 S8）：标注存回截图历史那一条，不拷贝、不存文件、不出角落卡，关掉窗口。</summary>
+    /// <summary>标的是一张钉图（PLAN-v65，按 A 打开的）：编号带着钉图的头，回写到钉图上、不进历史。</summary>
+    private static bool IsPin(string? id) => id?.StartsWith(PinHost.EditPrefix, StringComparison.Ordinal) == true;
+
+    /// <summary>「完成」（PLAN-v29 S8）：标注存回截图历史那一条（或那张钉图），不拷贝、不存文件、不出角落卡，关掉窗口。</summary>
     private async void FinishToHistory()
     {
         if (_busy)
@@ -1037,7 +1053,12 @@ internal sealed partial class LongAnnotateWindow
         {
             WriteBack(png, null);
             Close();
-            NoticeHost.Show(T("已存回截图历史"), string.Empty, NoticeTone.Success);
+            if (!IsPin(_historyId))
+            {
+                // 钉图换好以后自己播报「已标到钉图上」
+                NoticeHost.Show(T("已存回截图历史"), string.Empty, NoticeTone.Success);
+            }
+
             return;
         }
 
@@ -1047,7 +1068,7 @@ internal sealed partial class LongAnnotateWindow
 
     /// <summary>
     /// 识字并拷贝（REVIEW G5）：认现在这张（裁过的认裁过的，打过码的认不出来，同 mac），文字放进剪贴板、窗口留着接着标。
-    /// 比引擎上限高的分段认（OcrService.RecognizeTallAsync）。
+    /// 长的切段分开认、像代码的一行一行原样（OcrService.RecognizeAsync，PLAN-v64）。
     /// </summary>
     private async Task RecognizeAsync()
     {
@@ -1072,7 +1093,7 @@ internal sealed partial class LongAnnotateWindow
                 return;
             }
 
-            var text = await OcrService.RecognizeTallAsync(bgra, width, height, SettingsService.Current.OcrJoinLines);
+            var (text, lines) = await OcrService.RecognizeAsync(bgra, width, height, SettingsService.Current.OcrJoinLines);
             if (string.IsNullOrWhiteSpace(text))
             {
                 NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
@@ -1085,13 +1106,14 @@ internal sealed partial class LongAnnotateWindow
                 ClipboardService.Instance?.Store.RecordOwnText(text);
             }
 
-            var preview = text.Replace('\n', ' ').Trim();
-            NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Success);
+            Log.Info($"long-annotate.ocr-copied chars={text.Length}");
+            // 长图编成 PNG 要一会儿：先说已复制，边说边编，点「对照着改」时再等它
+            TextProofWindow.NotifyCopied(text, ImageCodec.BgraToPngAsync(width, height, bgra), width, height, lines);
         }
         catch (Exception ex)
         {
             Log.Error("long-annotate.ocr-failed", ex);
-            NoticeHost.Show(T("识字失败"), ex.Message, NoticeTone.Error);
+            NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
         }
         finally
         {
@@ -1142,7 +1164,7 @@ internal sealed partial class LongAnnotateWindow
     /// <summary>
     /// 回写截图历史的那一条：标注和成品换新的。打过码、裁过的原图也换掉：打过码的那几块烧进去、标注里不带马赛克
     /// （第四轮体检 E6），裁过的宽高跟着改、标注挪到新的左上角。两个调用的地方回写完都关窗口，所以没裁时直接打在 _bgra 上，
-    /// 不另拷一份几百 MB 的长图。
+    /// 不另拷一份几百 MB 的长图。标的是钉图时打码不烧进去、跟别的标注一起交回：钉图只在内存里，再按 A 还能挪、能删（mac 同）。
     /// </summary>
     private void WriteBack(byte[] png, string? savedPath)
     {
@@ -1160,18 +1182,23 @@ internal sealed partial class LongAnnotateWindow
 
         var area = Area;
         var cropped = _crop is not null;
+        var burns = !IsPin(id);
         bool Reaches(RectD box) => box.X < area.Width && box.Right > 0 && box.Y < area.Height && box.Bottom > 0;
         // 裁到外面去的不留；聚光灯压暗的是框外面，框裁掉了也还在起作用
         var annotations = _document.Items
-            .Where(item => item.Kind != AnnotationKind.Mosaic)
+            .Where(item => !burns || item.Kind != AnnotationKind.Mosaic)
             .Select(item => item.Offset(-area.Left, -area.Top))
             .Where(item => !cropped || item.Kind == AnnotationKind.Spotlight || Reaches(item.Bounds(_scale)))
             .Select(item => ShotAnnotations.ToData(item, 0, 0))
             .ToList();
-        if (cropped || _document.Items.Any(item => item.Kind == AnnotationKind.Mosaic))
+        if (cropped || (burns && _document.Items.Any(item => item.Kind == AnnotationKind.Mosaic)))
         {
             var bgra = cropped ? ImageCrop.Crop(_bgra, _width, _height, area) : _bgra;
-            AnnotationRenderer.BurnMosaics(_document.Items, _source, _scale, bgra, area.Width, area.Height, area.Left, area.Top);
+            if (burns)
+            {
+                AnnotationRenderer.BurnMosaics(_document.Items, _source, _scale, bgra, area.Width, area.Height, area.Left, area.Top);
+            }
+
             (int, int)? size = cropped ? (area.Width, area.Height) : null;
             // 还没编完就交过去：窗口一关就去拖这一条的，要等到打过码的这张
             history.UpdateAnnotations(id, annotations, png, ImageCodec.BgraToPngAsync(area.Width, area.Height, bgra), size);
@@ -1368,7 +1395,7 @@ internal sealed partial class LongAnnotateWindow
 
         // 日志可记 Text：自检时自己那条提示的字（打了几处码）
         Log.Info($"long-annotate.probe auto-redact added={masks.Count} samples={samples.Length} covered={hits} " +
-                 $"slices={Redaction.Slices(_height, 4000, 200).Count}");
+                 $"slices={OcrBands.Rows(_width, _height).Count}");
         var redacted = await ComposeAsync();
         if (redacted is not null)
         {

@@ -2,6 +2,8 @@
 // 按行框切段、段内接行交给 Core 的 OcrText（和 mac 的 OCR.paragraphs / joiningLines 同一套规则）。
 // 引擎按「设置里的第一 / 第二语言」挑：用户语言的识字引擎里只有英文时，中文是识别不出来的，
 // 要按没装组件处理，而不是随便拿一个引擎硬认（第二版 §2 P3）。
+// 长图切成 1280 行一段分开认、同时最多 3 段，接起来时去掉切断的和重了的（Core 的 OcrBands，PLAN-v64，mac 2026-12-30）：图越大引擎看得越粗，小字先没了。
+// 「接行」时认出来的像代码、终端输出就一行一行原样，换行、缩进、空行照图上的位置补回来（Core 的 OcrCode）。
 // 识字的几个入口（框选识字、截图工具栏、钉图、截图历史、长图标注）先过 CopyBarcodesAsync：有二维码 / 条码就拷码的内容（REVIEW R105）。
 using KittyTools.Core;
 using KittyTools.Core.Barcodes;
@@ -50,6 +52,13 @@ internal static class OcrService
         }
     }
 
+    /// <summary>同时最多认几段（同 mac）。</summary>
+    private const int BandConcurrency = 3;
+
+    /// <summary>
+    /// 识一张图：文字（joined 时按段接好、段间 separator；认出来的像代码就一行一行原样，PLAN-v64）和一行行的框（像素、原点左上）。
+    /// 高过两段的长图切段分开认，一段里一个字都没有就上下切两半再认。
+    /// </summary>
     public static async Task<(string Text, IReadOnlyList<CoreOcrLine> Lines)> RecognizeAsync(
         byte[] bgra,
         int width,
@@ -58,6 +67,61 @@ internal static class OcrService
         string separator = "\n")
     {
         var engine = PickEngine() ?? throw new InvalidOperationException(T("没装可用的识字组件"));
+        var rows = OcrBands.Rows(width, height);
+        IReadOnlyList<CoreOcrLine> lines;
+        if (rows.Count == 1)
+        {
+            lines = await RecognizeBandAsync(engine, bgra, width, height);
+        }
+        else
+        {
+            var bands = new (double Bottom, IReadOnlyList<CoreOcrLine> Lines)[rows.Count];
+            using var slots = new SemaphoreSlim(BandConcurrency);
+            await Task.WhenAll(rows.Select(async (band, index) =>
+            {
+                await slots.WaitAsync();
+                try
+                {
+                    bands[index] = (band.Top + band.Height, await RecognizeRowsAsync(PickEngine() ?? engine, bgra, width, band.Top, band.Height, 0));
+                }
+                finally
+                {
+                    slots.Release();
+                }
+            }));
+            lines = OcrBands.Stitch(bands);
+            Log.Info($"ocr.bands count={rows.Count} lines={lines.Count}");
+        }
+
+        return ((joined ? OcrCode.CodeText(lines) : null) ?? OcrText.Text(lines, joined, separator), lines);
+    }
+
+    /// <summary>长图的一段（框换成整张图的坐标）；一个字都没认出来、又不算矮的上下切两半再认，最多切 OcrBands.HalvingLimit 层。</summary>
+    private static async Task<IReadOnlyList<CoreOcrLine>> RecognizeRowsAsync(OcrEngine engine, byte[] bgra, int width, int top, int height, int depth)
+    {
+        var stride = width * 4;
+        var slice = await Task.Run(() => bgra.AsSpan(top * stride, height * stride).ToArray());
+        var lines = await RecognizeBandAsync(engine, slice, width, height);
+        if (lines.Count == 0 && depth < OcrBands.HalvingLimit && OcrBands.Halves(top, height) is { } halves)
+        {
+            var (upper, lower) = halves;
+            return OcrBands.Stitch(new (double, IReadOnlyList<CoreOcrLine>)[]
+            {
+                (upper.Top + upper.Height, await RecognizeRowsAsync(engine, bgra, width, upper.Top, upper.Height, depth + 1)),
+                (lower.Top + lower.Height, await RecognizeRowsAsync(engine, bgra, width, lower.Top, lower.Height, depth + 1)),
+            });
+        }
+
+        return lines.Select(line => line with
+        {
+            Box = line.Box.Offset(0, top),
+            Words = line.Words?.Select(word => word with { Box = word.Box.Offset(0, top) }).ToList(),
+        }).ToList();
+    }
+
+    /// <summary>认一段（或者一整张不长的图）：缩到引擎的上限、补边、小字放大再认、框换回这一段的像素。</summary>
+    private static async Task<IReadOnlyList<CoreOcrLine>> RecognizeBandAsync(OcrEngine engine, byte[] bgra, int width, int height)
+    {
         var maximum = (int)OcrEngine.MaxImageDimension;
         var (pixels, scaledWidth, scaledHeight) = Fit(bgra, width, height, maximum);
         // 框得很小：先补一圈背景（OcrScale.Pad），框最后挪回来
@@ -141,7 +205,7 @@ internal static class OcrService
             lines.Add(new CoreOcrLine(text, Back(box), words));
         }
 
-        return (OcrText.Text(lines, joined, separator), lines);
+        return lines;
     }
 
     /// <summary>
@@ -191,47 +255,6 @@ internal static class OcrService
 
         var cut = char.IsLowSurrogate(text[length]) ? length - 1 : length;
         return text[..cut] + "…";
-    }
-
-    /// <summary>
-    /// 长图识字（长图标注的「识字并拷贝」，REVIEW G5）：比引擎上限高的按空白行切段分开认、文字首尾接上；不高的同 RecognizeAsync。
-    /// </summary>
-    public static async Task<string> RecognizeTallAsync(byte[] bgra, int width, int height, bool joined)
-    {
-        var maximum = (int)OcrEngine.MaxImageDimension;
-        if (height <= maximum)
-        {
-            return (await RecognizeAsync(bgra, width, height, joined)).Text;
-        }
-
-        var stride = width * 4;
-        bool IsBlank(int row)
-        {
-            var start = row * stride;
-            for (var offset = 4; offset < stride; offset += 4)
-            {
-                if (bgra[start + offset] != bgra[start] || bgra[start + offset + 1] != bgra[start + 1] || bgra[start + offset + 2] != bgra[start + 2])
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        var parts = new List<string>();
-        foreach (var (top, rows) in OcrScale.Bands(height, maximum, 400, IsBlank))
-        {
-            var slice = new byte[rows * stride];
-            System.Buffer.BlockCopy(bgra, top * stride, slice, 0, slice.Length);
-            var (text, _) = await RecognizeAsync(slice, width, rows, joined);
-            if (!string.IsNullOrWhiteSpace(text))
-            {
-                parts.Add(text.Trim());
-            }
-        }
-
-        return string.Join("\n", parts);
     }
 
     private static async Task<OcrResult> RecognizeOnceAsync(OcrEngine engine, byte[] pixels, int width, int height)

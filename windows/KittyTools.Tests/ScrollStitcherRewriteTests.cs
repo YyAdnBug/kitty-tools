@@ -292,6 +292,43 @@ public sealed class ScrollStitcherRewriteTests
     }
 
     [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(-1)]
+    public void SignatureRefusesShiftAgainstHeading(int heading)
+    {
+        ScrollDirection? direction = heading switch { 1 => ScrollDirection.Down, -1 => ScrollDirection.Up, _ => null };
+        // 期望值照 mac signatureRefusesShiftAgainstHeading：改一个像素，半像素那一步整块核对过不了，只剩行签名认得出 113；
+        // 自动滚动正往上滚时，签名认出来的往下的位移不接（日志照记）。
+        var pixels = FramePixels(113.5, NoisyPage);
+        pixels[50 * Width + 80] ^= 0x808080;
+        var next = new ScrollFrame(Width, Height, pixels, Scrollbar);
+        var canvas = new ScrollCanvas(Frame(0, NoisyPage));
+        if (heading < 0)
+        {
+            ExpectLost(canvas, next, "反着滚", direction);
+        }
+        else
+        {
+            Assert.IsTrue(canvas.Append(next, direction), Attempts(canvas));
+            Assert.IsTrue(canvas.LastShift is 113 or 114, $"滚了 {canvas.LastShift} 行");
+            Assert.AreEqual("sig", canvas.LastAttempts[^1].Step);
+        }
+
+        Assert.IsTrue(canvas.LastAttempts.Any(attempt => attempt.Step == "sig" && attempt.Dy is 113 or 114), Attempts(canvas));
+    }
+
+    [TestMethod]
+    public void ExactHalfPixelStillCorrectsHeading()
+    {
+        // 期望值照 mac exactHalfPixelStillCorrectsHeading：逐像素对得上的不拦——应用真的往反方向动了，照实接
+        var canvas = new ScrollCanvas(Frame(0, NoisyPage));
+        Assert.IsTrue(canvas.Append(Frame(113.5, NoisyPage), ScrollDirection.Up), Attempts(canvas));
+        Assert.AreEqual(113, canvas.LastShift);
+        Assert.AreEqual("half", canvas.LastAttempts[^1].Step);
+    }
+
+    [TestMethod]
     public void RejectsInconsistentHalfPixelOverlap()
     {
         // 在重叠区的另一端只改一个像素：不许靠大量共同的背景掩盖矛盾。拒接后原样的那一帧还接得上。

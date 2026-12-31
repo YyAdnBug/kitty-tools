@@ -1,6 +1,6 @@
-// 截图框选里的「在图上选字」和识字、翻译旁边的两颗 ▾（PLAN-v50 §1，mac 0.12.0 ceee2ff9，SelectionView+PickText.swift）。
-// - 两颗 ▾：两项的菜单，点一项就照它做这一次、记成以后的方式——识字写 ScreenshotPicksText，翻译写 TranslateScreenshotOverlay
-//   （同 设置 › 翻译「截图翻译」）；按钮的图标、名字跟着现在的方式换（RefreshModes）。
+// 截图框选里的「在图上选字」和识字旁边的 ▾（PLAN-v50 §1、PLAN-v64，mac 0.12.0 ceee2ff9，SelectionView+PickText.swift；翻译的 ▾ 在 .Translate.cs）。
+// - 识字 ▾：另一种方式只做这一次（平常点识字是在图上选字，这里是「拷贝全部文字」；特意选过「拷贝全部文字」的反过来），和
+//   「对照原图改字…」。不再记成以后的方式，也不打勾（mac 2026-12-30：在图上选字成了默认）。
 // - 在图上选字：不收遮罩，认选区里的字（出图时那一张：叠上标注，打过码的认不出来），认的时候选区上同就地翻译那条光带扫过；
 //   认出来就把有字的地方标出来（别处压暗），字上拖着选、双击选词。Ctrl+C / Enter / ✓ 拷走选中的（没选就全部）并结束截图，
 //   Ctrl+A 全选，Esc 先清选中的、再按退出；右键出「拷贝 / 全选 / 退出选字」。认不出字、出错时照旧整段识字并拷贝（那条路上先认码、
@@ -37,24 +37,29 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>选区里没字的地方那一层暗（认好了建一次，退出时放掉）。</summary>
     private CanvasGeometry? _textMask;
 
-    /// <summary>工具栏上的识字、翻译和按钮现在写着的方式。</summary>
+    /// <summary>工具栏上的识字、翻译，和识字钮现在写着的方式（在图上选字没有）。</summary>
     private Button? _recognizeButton;
     private Button? _translateButton;
-    private (bool PicksText, bool Overlays)? _modes;
+    private bool? _modes;
 
     /// <summary>装着能用的识字组件（没装就没有「在图上选字」，识字旁边不带 ▾，同 mac 认不了实况文本的机器）。每次框选问一次。</summary>
     private bool CanPickText => _canPickText ??= OcrService.Installed;
     private bool? _canPickText;
 
-    /// <summary>识字现在是「在图上选字」。</summary>
+    /// <summary>点识字就是在图上选字（特意选过「拷贝全部文字」的、没装识字组件的不是）。</summary>
     private bool PicksText => SettingsService.Current.ScreenshotPicksText && CanPickText;
 
     // MARK: 识字、翻译和它们的 ▾
 
-    /// <summary>识字钮 / 识字的键：按设置进出选字，或者认完整段拷走。</summary>
+    /// <summary>识字钮 / 识字的键：进出选字，或者认完整段拷走。</summary>
     private void RecognizeSelection()
     {
-        if (PicksText)
+        if (RefusedByRedaction())
+        {
+            return;
+        }
+
+        if (PicksText || _pickingText)
         {
             TogglePickingText();
             return;
@@ -66,6 +71,11 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>拷贝（✓、Enter、拷贝的键）：选字时拷的是字。</summary>
     private void CopySelection()
     {
+        if (RefusedByRedaction())
+        {
+            return;
+        }
+
         if (_pickingText)
         {
             CopyPickedText();
@@ -73,6 +83,15 @@ internal sealed partial class SelectionOverlayWindow
         }
 
         _ = _session.CopySelectionAsync();
+    }
+
+    /// <summary>翻译钮 / 翻译的键：留在截图页里翻，或者交给翻译浮窗（ScreenshotSession.TranslateSelectionAsync）。</summary>
+    private void TranslateSelection()
+    {
+        if (!RefusedByRedaction())
+        {
+            _ = _session.TranslateSelectionAsync();
+        }
     }
 
     /// <summary>
@@ -119,90 +138,42 @@ internal sealed partial class SelectionOverlayWindow
         new(T("另存为…"), () => _ = _session.SaveSelectionAsync(saveAs: true), KeyOf("saveAs")),
     };
 
-    /// <summary>识字 ▾：「拷贝全部文字 / 在图上选字」，勾着现在的那种、它后面写识字的键。</summary>
-    private IReadOnlyList<HudMenu.Entry> RecognizeEntries()
+    /// <summary>识字 ▾：另一种方式只做这一次，和「对照原图改字…」（mac toggleRecognizeMenu）。</summary>
+    private IReadOnlyList<HudMenu.Entry> RecognizeEntries() => new HudMenu.Entry[]
     {
-        var picks = PicksText;
-        var key = KeyOf("recognize");
-        return new HudMenu.Entry[]
-        {
-            new(T("拷贝全部文字"), () => ChooseRecognize(picksText: false), picks ? string.Empty : key, !picks),
-            new(T("在图上选字"), () => ChooseRecognize(picksText: true), picks ? key : string.Empty, picks),
-        };
-    }
+        PicksText || _pickingText
+            ? new(T("拷贝全部文字"), () => RecognizeOnce(proofreads: false))
+            : new(T("在图上选字"), () => _ = PickTextAsync()),
+        new(T("对照原图改字…"), () => RecognizeOnce(proofreads: true)),
+    };
 
-    private void ChooseRecognize(bool picksText)
+    /// <summary>这一次认完整段：拷走，或者开对照原图改字的窗口。</summary>
+    private void RecognizeOnce(bool proofreads)
     {
-        SettingsService.Current.ScreenshotPicksText = picksText;
-        SettingsService.Save();
-        RefreshModes();
-        // 已经在选字时再选「在图上选字」：接着选；选「拷贝全部文字」：退出选字、整段拷走
-        if (picksText && _pickingText)
+        if (RefusedByRedaction())
         {
             return;
         }
 
         StopPickingText();
-        RecognizeSelection();
+        _ = proofreads ? _session.ProofreadSelectionAsync() : _session.RecognizedSelectionAsync();
     }
 
-    /// <summary>翻译 ▾：「在浮窗里看 / 盖回原图」。跨屏的选区不能盖回，只有第一项。</summary>
-    private IReadOnlyList<HudMenu.Entry> TranslateEntries()
-    {
-        var overlays = SettingsService.Current.TranslateScreenshotOverlay && !_session.Spans;
-        var entries = new List<HudMenu.Entry> { new(T("在浮窗里看"), () => ChooseTranslate(overlays: false), Checked: !overlays) };
-        if (!_session.Spans)
-        {
-            entries.Add(new(T("盖回原图"), () => ChooseTranslate(overlays: true), Checked: overlays));
-        }
-
-        return entries;
-    }
-
-    private void ChooseTranslate(bool overlays)
-    {
-        SettingsService.Current.TranslateScreenshotOverlay = overlays;
-        SettingsService.Save();
-        RefreshModes();
-        _ = _session.TranslateSelectionAsync();
-    }
-
-    /// <summary>
-    /// 识字、翻译两颗钮跟着现在的方式换图标、名字和提示（mac setModes）：▾ 里换了、别的屏上换了、换完再露出来时都对。
-    /// 盖回原图的翻译跨屏时不能用，浮窗的能：跟着换进换出那一组变淡的钮。
-    /// </summary>
+    /// <summary>识字钮跟着方式换图标、名字和提示（mac setPicksText）。</summary>
     private void RefreshModes()
     {
-        var modes = (PicksText, SettingsService.Current.TranslateScreenshotOverlay);
-        if (_modes == modes)
+        if (_modes == PicksText)
         {
             return;
         }
 
-        _modes = modes;
+        _modes = PicksText;
         if (_recognizeButton is { } recognize)
         {
-            RenameShotButton(recognize, "recognize", modes.Item1 ? T("在图上选字") : T("识字并拷贝"));
+            RenameShotButton(recognize, "recognize", PicksText ? T("在图上选字") : T("识字并拷贝"));
             if (recognize.Content is FontIcon icon)
             {
-                icon.Glyph = modes.Item1 ? Glyphs.PickText : Glyphs.Ocr;
-            }
-        }
-
-        if (_translateButton is { } translate)
-        {
-            RenameShotButton(translate, "translate", modes.Item2 ? T("翻译：盖回原图") : T("翻译：在浮窗里看"));
-            if (modes.Item2 && !_singleScreenButtons.Contains(translate))
-            {
-                _singleScreenButtons.Add(translate);
-                if (_spanChrome)
-                {
-                    DimForSpan(translate, dim: true);
-                }
-            }
-            else if (!modes.Item2 && _singleScreenButtons.Remove(translate) && _spanChrome)
-            {
-                DimForSpan(translate, dim: false);
+                icon.Glyph = PicksText ? Glyphs.PickText : Glyphs.Ocr;
             }
         }
     }

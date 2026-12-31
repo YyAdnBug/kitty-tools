@@ -18,6 +18,11 @@
 // - 英文译成中文的字号按原图量出的墨迹高度和原文的字形高度还原，不乘任何系数：Segoe UI 9 pt（96 DPI 下 12 像素）的界面正文
 //   翻出来和 Microsoft YaHei UI 9 pt 的系统中文界面一样大（mac 写的是系统字体 13 pt）。一行的段按墨迹中线对齐。
 // - 排不下时多试一步在原文框里缩字折行（Compact），字号同样不低于 10 pt，再放不下照旧进卡片。
+// PLAN-v64（mac 0.12.1，2026-12-30）：
+// - 平常的排法放不下的段，等别的段都排好了再来一轮（squeezes）：行挨着行、最小缩到 10 pt，还放不下才进卡片。
+// - 伸出去的地方按小格看有没有图标、开关（OverlayPixels.IsBlank 的 tile），译文不盖上去。
+// - 打码盖住的地方（covered）：译文不排进去，字被压着的段交给卡片，一个像素都不动；拿去识字的那张先涂掉（Masked）。
+// - 代码段（MarkSourceCode）不翻，图上原样留着；翻好的每段在哪由 Blocks 给，点它看原文。
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -173,10 +178,18 @@ public sealed record OverlaySegment
     /// <summary>同一个容器里、多行正文上方左边对齐的一行标题：用粗体量和画。</summary>
     public bool IsHeading { get; init; }
 
+    /// <summary>几行像代码（OcrCode.IsCodeLine），和这一段是不是代码（MarkSourceCode）：是的话不翻，图上原样留着。</summary>
+    public int CodeLines { get; init; }
+
+    public bool IsSourceCode { get; init; }
+
     /// <summary>按钮、标签：一行，容器不到三个行高、十六个行高宽。</summary>
     public bool IsControl => Container is { } container && LineCount == 1 &&
                              container.Height <= LineHeight * 3 && container.Width <= LineHeight * 16;
 }
+
+/// <summary>翻好的一段在选区图里的位置（像素、原点左下；原文和译文占的地方合在一起）和它的原文、译文：截图页里点它看原文。</summary>
+public readonly record struct OverlayBlock(OverlayRect Area, string Source, string Translation);
 
 /// <summary>一段排好之后要画的东西。</summary>
 public sealed record OverlaySpan
@@ -227,6 +240,9 @@ public static partial class ScreenshotOverlay
 
     /// <summary>用周围空白居中排时的行距（字号的倍数）。</summary>
     private const double BlankLeading = 1.25;
+
+    /// <summary>再排一轮（排紧）时上一行字的下沿到下一行字的上沿留多少（字号的倍数）。</summary>
+    private const double TightGap = 0.14;
 
     /// <summary>字号和行高之比：0.9 时汉字的字面和原文的大写字母、上伸部差不多高（mac 对照微信）。</summary>
     public const double FontPerLineHeight = 0.9;
@@ -315,6 +331,7 @@ public static partial class ScreenshotOverlay
                 LineCount = group.Count,
                 Inset = inset,
                 Words = words,
+                CodeLines = group.Count(line => OcrCode.IsCodeLine(line.Text)),
             });
         }
 
@@ -562,7 +579,26 @@ public static partial class ScreenshotOverlay
         }
 
         MarkHeadings(result);
+        MarkSourceCode(result);
         return result;
+    }
+
+    /// <summary>
+    /// 哪几段是代码（mac markSourceCode，2026-12-30：代码送去翻会把关键字译成中文、标点换成全角）：整张图里像代码的行至少 3 行时，
+    /// 过半的行像代码的段；「$ 命令」一行就算。注释（多半换了颜色、自成一段）、代码外面的正文照翻。
+    /// ponytail: 只有一两行、又没有提示符的代码照旧送去翻（和「2 file(s)」这种界面文字分不开）；和代码同色、切在同一段里的注释也跟着留原文。
+    /// </summary>
+    public static void MarkSourceCode(List<OverlaySegment> segments)
+    {
+        var total = segments.Sum(segment => segment.CodeLines);
+        for (var index = 0; index < segments.Count; index++)
+        {
+            var segment = segments[index];
+            segments[index] = segment with
+            {
+                IsSourceCode = total >= 3 ? segment.CodeLines * 2 > segment.LineCount : segment.LineCount == 1 && OcrCode.IsCommand(segment.Text),
+            };
+        }
     }
 
     /// <summary>行框（左上原点）翻成像素判断用的左下原点。</summary>
@@ -740,10 +776,13 @@ public static partial class ScreenshotOverlay
     /// isBlank(区域, 除去的框, 原文的框)：原图里这块（除去原文那块）是不是空的——译文伸出原文的地方要先问它（Compose 按像素答；
     /// 纯几何的单测不给，当处处都空）。每个排法都查译文实际占的地方（Area）：不碰别的段的原文、不碰已经排好的段的译文。
     /// 英译中最后还试一步在原文框里缩字折行（Compact，mac compactInPlace），字号同样不低于下限。
+    /// 都不行的排到队尾，等别的段都排好了再来一轮（Squeezed：行挨着行、最小 10 pt），还不行才进 Leftovers（从小到大排好）。
+    /// covered：被打码盖住的地方，译文不排进去（会被盖得看不清）；字被打码压着的段也交给卡片。
     /// </summary>
     public static (List<OverlaySpan> Spans, List<int> Leftovers) Layout(
         IReadOnlyList<OverlaySegment> segments, IReadOnlyList<string> translations, double imageWidth, double imageHeight,
-        ITextMeasure measure, double pixelsPerPoint = 1, Func<OverlayRect, OverlayRect, OverlayRect, bool>? isBlank = null)
+        ITextMeasure measure, double pixelsPerPoint = 1, Func<OverlayRect, OverlayRect, OverlayRect, bool>? isBlank = null,
+        IReadOnlyList<OverlayRect>? covered = null)
     {
         var body = BodyLineHeight(segments);
         var bodyInk = BodyInkHeight(segments, body);
@@ -751,11 +790,26 @@ public static partial class ScreenshotOverlay
         var bounds = new OverlayRect(0, 0, imageWidth, imageHeight);
         var spans = new List<OverlaySpan>();
         var leftovers = new List<int>();
-        for (var index = 0; index < segments.Count; index++)
+        // 放不下的排到队尾、再来一轮（squeezes）：等别的段都按平常的排法排好了才缩、才排紧，不抢它们的地方
+        var queue = new Queue<(int Index, bool Squeezes)>(Enumerable.Range(0, segments.Count).Select(index => (index, false)));
+        while (queue.TryDequeue(out var turn))
         {
+            var (index, squeezes) = turn;
             if (index >= translations.Count)
             {
                 continue;
+            }
+
+            void GiveUp()
+            {
+                if (squeezes)
+                {
+                    leftovers.Add(index);
+                }
+                else
+                {
+                    queue.Enqueue((index, true));
+                }
             }
 
             var segment = segments[index];
@@ -767,13 +821,24 @@ public static partial class ScreenshotOverlay
                 continue;
             }
 
+            // 打码压着这段的字（只蹭到行框边上一点的不算）：留原文，译文进卡片
+            var (coreX, coreY) = (Math.Min(segment.LineHeight * 0.2, segment.Box.Width / 4), segment.LineHeight * 0.2);
+            var core = OverlayRect.FromEdges(segment.Box.MinX + coreX, segment.Box.MinY + coreY, segment.Box.MaxX - coreX, segment.Box.MaxY - coreY);
+            if (covered?.Any(cover => Intersects(cover, core)) == true)
+            {
+                leftovers.Add(index);
+                continue;
+            }
+
+            var hidden = (covered ?? Array.Empty<OverlayRect>()).Where(cover => !Intersects(cover, segment.Box)).ToList();
+
             // 闭合容器里的段（按钮、标签、气泡里的正文）只在容器里排（对齐复查 R103）；代码块、列表项照原来的文章排法
             if (segment.Container is not null && segment.Code is null && marker is null)
             {
                 var inside = ContainerSpan(
                     segment, text,
-                    segments.Where(other => other.Box != segment.Box).Select(other => other.Box).Concat(spans.Select(span => span.Area)).ToList(),
-                    pixelsPerPoint, measure, isBlank);
+                    segments.Where(other => other.Box != segment.Box).Select(other => other.Box).Concat(spans.Select(span => span.Area)).Concat(hidden).ToList(),
+                    pixelsPerPoint, squeezes, measure, isBlank);
                 if (inside is not null)
                 {
                     spans.Add(inside);
@@ -783,13 +848,13 @@ public static partial class ScreenshotOverlay
                 // 按钮、标签放不下照旧交给卡片（不穿出边框）；容器里的正文段（弹窗里的长说明）退回下面的文章排法（mac PR #69）
                 if (segment.IsControl)
                 {
-                    leftovers.Add(index);
+                    GiveUp();
                     continue;
                 }
             }
 
             var box = segment.Box;
-            var others = segments.Where((_, other) => other != index).Select(other => other.Box).ToList();
+            var others = segments.Where((_, other) => other != index).Select(other => other.Box).Concat(hidden).ToList();
             var gap = Math.Max(2, segment.LineHeight * 0.3);
             var margin = Math.Max(2, segment.LineHeight * 0.2);
 
@@ -881,8 +946,10 @@ public static partial class ScreenshotOverlay
             // 用上这段周围的空白：右边到邻栏（或图片右边），上下到这一整条横向范围里最近的别的段、已经排好的段（没有就到图片边）
             var right = (column ?? imageWidth) - margin;
             var across = obstacles.Where(other => other.MaxX > left && other.MinX < right).ToList();
-            var ceiling = Math.Max(box.MaxY, across.Where(other => other.MinY >= box.MaxY - 0.5).Select(other => (double?)(other.MinY - gap)).Min() ?? imageHeight - margin);
-            var ground = Math.Min(box.MinY, across.Where(other => other.MaxY <= box.MinY + 0.5).Select(other => (double?)(other.MaxY + gap)).Max() ?? margin);
+            var roof = across.Where(other => other.MinY >= box.MaxY - 0.5).Select(other => (double?)other.MinY).Min();
+            var soil = across.Where(other => other.MaxY <= box.MinY + 0.5).Select(other => (double?)other.MaxY).Max();
+            var ceiling = Math.Max(box.MaxY, roof - gap ?? imageHeight - margin);
+            var ground = Math.Min(box.MinY, soil + gap ?? margin);
             var room = right - left;
             var frame = new OverlayRect(left, ground, room, ceiling - ground);
 
@@ -909,7 +976,7 @@ public static partial class ScreenshotOverlay
             }
 
             // 一行的段：原字号、还是一行，往右边的空白排得下就这么排，不先在原文那一栏里缩（mac 43931601）
-            var sameSize = segment.LineCount == 1 ? Aligned(nominal, borrows: false) ?? Wide(nominal, borrows: false) : null;
+            var sameSize = !squeezes && segment.LineCount == 1 ? Aligned(nominal, borrows: false) ?? Wide(nominal, borrows: false) : null;
             // 英译中最后在原文那块里缩（mac compactInPlace）：① 原文那一栏里缩字折行 → ② 那一栏里用上下的空白 → ③ 原文框里缩：
             // 不问 isBlank（原文本来就长在框里，框边上一条细线、一个色点不该把它判成放不下），只避开和框不相交的段，先不许拆英文词再许。
             // 字号都不低于 floorSize（拍板 A1），再放不下照旧进卡片
@@ -977,11 +1044,37 @@ public static partial class ScreenshotOverlay
                 return InBox(false) ?? InBox(true);
             }
 
-            // 还原了字号的中文先按可用高度自然换行（可以比原文多几行），确实放不下才缩字
-            var readable = calibrated is not null ? Aligned(nominal) : null;
-            if ((sameSize ?? readable ?? Aligned(floorSize) ?? Wide(floorSize) ?? Blank() ?? Compact()) is not { } placement)
+            // 第二轮：行挨着行、最小缩到 10 pt。先用满右边、上下至少用到和邻段正中间，那里有图标、开关就只用原文那块
+            Placement? Squeezed()
             {
-                leftovers.Add(index);
+                var floor = Math.Min(nominal, MinimumPoints * pixelsPerPoint);
+                var tallest = (Top: Math.Max(ceiling, (box.MaxY + roof) / 2 ?? ceiling), Bottom: Math.Min(ground, (box.MinY + soil) / 2 ?? ground));
+                foreach (var span in new[] { room, Math.Max(8, box.Width - inset) })
+                {
+                    foreach (var (upper, lower) in new[] { tallest, (Top: box.MaxY, Bottom: box.MinY) })
+                    {
+                        if (FitInBlank(text, span, nominal, floor, upper, lower, box.MidY, segment.Code, measure, tight: true) is not { } tight)
+                        {
+                            continue;
+                        }
+
+                        var taken = Area(tight.Block.Width, tight.Block.MinY, tight.Block.MaxY);
+                        if (Usable(taken))
+                        {
+                            return new Placement(tight.FontSize, tight.Pitch, tight.Baseline, new OverlayRect(left, lower, span, upper - lower), taken, false);
+                        }
+                    }
+                }
+
+                return null;
+            }
+
+            // 还原了字号的中文先按可用高度自然换行（可以比原文多几行），确实放不下才缩字
+            var readable = !squeezes && calibrated is not null ? Aligned(nominal) : null;
+            var found = squeezes ? Squeezed() : sameSize ?? readable ?? Aligned(floorSize) ?? Wide(floorSize) ?? Blank() ?? Compact();
+            if (found is not { } placement)
+            {
+                GiveUp();
                 continue;
             }
 
@@ -1036,6 +1129,7 @@ public static partial class ScreenshotOverlay
             });
         }
 
+        leftovers.Sort();
         return (spans, leftovers);
     }
 
@@ -1054,7 +1148,7 @@ public static partial class ScreenshotOverlay
     /// 字号按原文实际字形的高估（不把带下伸部的英文一律当大写字母，标题和按钮才不会被额外放大）。放不下 null（按钮交给卡片，正文退回文章排法）。
     /// </summary>
     private static OverlaySpan? ContainerSpan(
-        OverlaySegment segment, string text, IReadOnlyList<OverlayRect> others, double pixelsPerPoint, ITextMeasure measure,
+        OverlaySegment segment, string text, IReadOnlyList<OverlayRect> others, double pixelsPerPoint, bool squeezes, ITextMeasure measure,
         Func<OverlayRect, OverlayRect, OverlayRect, bool>? isBlank)
     {
         if (segment.Container is not { } container)
@@ -1099,12 +1193,15 @@ public static partial class ScreenshotOverlay
         }
 
         var nominal = (segment.InkHeight ?? segment.LineHeight * 0.92) * 100 / reference;
-        var floor = SmallestFontSize(nominal, pixelsPerPoint);
+        // 缩字的下限同正文（第二轮缩到 10 pt、行挨着行），放不下交给译文卡片
+        var floor = squeezes ? Math.Min(nominal, MinimumPoints * pixelsPerPoint) : SmallestFontSize(nominal, pixelsPerPoint);
         var own = Inflate(box, border);
         var size = nominal;
         while (true)
         {
-            var pitch = Math.Max(segment.Pitch ?? EstimatedPitch(segment) ?? size * 1.3, size * 1.2);
+            var pitch = squeezes
+                ? measure.Ink(text, LongLine, size, 0, false).Bounds.Height + size * TightGap
+                : Math.Max(segment.Pitch ?? EstimatedPitch(segment) ?? size * 1.3, size * 1.2);
             var ink = measure.Ink(text, frame.Width, size, pitch, segment.IsHeading);
             if (ink.Lines > 0 && !ink.SplitsWord && (!control || ink.Lines == 1))
             {
@@ -1289,10 +1386,11 @@ public static partial class ScreenshotOverlay
 
     /// <summary>
     /// 用周围的空白排（mac fitInBlank）：宽度给满，从基准字号起一档档缩到 floor，整块译文高度放得进 top…bottom 就用；整块以原文的竖直中线
-    /// 为准居中，挤到边上就贴着边，行距是字号的 1.25 倍。返回字号、行距、第一行基线和字实际占的那一块（x 从 0 起）；放不下 null。
+    /// 为准居中，挤到边上就贴着边，行距是字号的 1.25 倍。tight：上下按字实际画出来的高度算、行挨着行（第二轮用），同样高的地方字能大一两成。返回字号、行距、第一行基线和字实际占的那一块（x 从 0 起）；放不下 null。
     /// </summary>
     private static (double FontSize, double Pitch, double Baseline, OverlayRect Block)? FitInBlank(
-        string text, double width, double nominal, double floor, double top, double bottom, double center, OverlayCode? code, ITextMeasure measure)
+        string text, double width, double nominal, double floor, double top, double bottom, double center, OverlayCode? code, ITextMeasure measure,
+        bool tight = false)
     {
         if (width <= 0 || top <= bottom)
         {
@@ -1302,10 +1400,12 @@ public static partial class ScreenshotOverlay
         var size = nominal;
         while (true)
         {
-            var pitch = size * BlankLeading;
             var lines = measure.LineCount(text, width, size, code);
-            var ascent = Math.Max(measure.Ascent(size), (code?.Above ?? 0) * size / Math.Max(1, nominal));
-            var height = ascent + Math.Max(0, lines - 1) * pitch + Descent(size, nominal, code);
+            OverlayRect? ink = tight ? measure.Ink(text, LongLine, size, 0, false).Bounds : null;
+            var ascent = Math.Max(ink?.MaxY ?? measure.Ascent(size), (code?.Above ?? 0) * size / Math.Max(1, nominal));
+            var descent = ink is { } glyphs ? Math.Max(-glyphs.MinY, (code?.Below ?? 0) * size / Math.Max(1, nominal)) : Descent(size, nominal, code);
+            var pitch = tight ? ascent + descent + size * TightGap : size * BlankLeading;
+            var height = ascent + Math.Max(0, lines - 1) * pitch + descent;
             if (lines > 0 && height <= top - bottom && !measure.SplitsWord(text, width, size, code))
             {
                 var blockTop = Math.Min(top, Math.Max(bottom + height, center + height / 2));
@@ -1427,10 +1527,11 @@ public static partial class ScreenshotOverlay
     /// 再排版（Layout，按像素回答哪儿是空的）；
     /// 然后把原文的字从 image 上去掉（只换字的像素，有代码块的段连底框一起换；用周围空白排的段译文那块另外去）。图上留原文的段（放不下的、
     /// 纯符号的）一个像素都不动；字色只在原文框里取。返回要画的段和各段的字色、放不下的段的下标；画字交给调用方。
+    /// covered（打码盖住的地方，像素、原点左下）也一个像素都不动：撤掉打码还是原来的字。
     /// </summary>
     public static (List<(OverlaySpan Span, OverlayRgb Color)> Spans, List<int> Leftovers) Compose(
         OverlayPixels image, IReadOnlyList<OverlaySegment> segments, IReadOnlyList<string> translations, ITextMeasure measure,
-        double pixelsPerPoint = 1)
+        double pixelsPerPoint = 1, IReadOnlyList<OverlayRect>? covered = null)
     {
         var original = image.Snapshot();
         // Prepare 分好的段已经量过、找过容器；别的（单测、直接按 Segments 分的）这里补上（对齐复查 R103，mac render）
@@ -1455,10 +1556,11 @@ public static partial class ScreenshotOverlay
         MarkHeadings(measured);
         var (spans, leftovers) = Layout(
             measured, translations, image.Width, image.Height, measure, pixelsPerPoint,
-            (area, own, box) => original.IsBlank(area, own, original.Background(box, own)));
+            (area, own, box) => original.IsBlank(area, own, original.Background(box, own), Math.Max(4, (int)(8 * pixelsPerPoint))), covered);
         var kept = measured.Select(segment => segment.Box)
             .Where(box => !spans.Any(span => span.Source == box))
             .Select(box => OverlayRect.FromEdges(box.MinX - 1, box.MinY - 1, box.MaxX + 1, box.MaxY + 1))
+            .Concat(covered ?? Array.Empty<OverlayRect>())
             .ToList();
         var result = new List<(OverlaySpan, OverlayRgb)>(spans.Count);
         foreach (var span in spans)
@@ -1476,6 +1578,51 @@ public static partial class ScreenshotOverlay
         }
 
         return (result, leftovers);
+    }
+
+    /// <summary>翻好的每一段在哪（放不下的也在里面，没有译文的不在）：画了的是原文框和译文占的地方合在一起。</summary>
+    public static List<OverlayBlock> Blocks(IReadOnlyList<OverlaySegment> segments, IReadOnlyList<string> translations, IReadOnlyList<OverlaySpan> spans)
+    {
+        var blocks = new List<OverlayBlock>();
+        for (var index = 0; index < Math.Min(segments.Count, translations.Count); index++)
+        {
+            var (segment, translation) = (segments[index], translations[index].Trim());
+            if (translation.Length > 0)
+            {
+                var drawn = spans.FirstOrDefault(span => span.Source == segment.Box);
+                blocks.Add(new OverlayBlock(drawn is null ? segment.Box : segment.Box.Union(drawn.Area), segment.Text, translation));
+            }
+        }
+
+        return blocks;
+    }
+
+    /// <summary>
+    /// 识字用的那一张（mac masked）：打码盖住的地方涂成周围的底色，引擎根本看不到底下的字。不拿打过码的图去认——弱的模糊、马赛克底下的字还认得出来；
+    /// 也不涂黑，黑块会被当成和黑字连在一起的笔画。没有打码时原样交回。
+    /// </summary>
+    public static OverlayPixels Masked(OverlayPixels image, IReadOnlyList<OverlayRect> covered)
+    {
+        if (covered.Count == 0)
+        {
+            return image;
+        }
+
+        var masked = image.Snapshot();
+        foreach (var rect in covered)
+        {
+            var whole = OverlayRect.FromEdges(Math.Floor(rect.MinX), Math.Floor(rect.MinY), Math.Ceiling(rect.MaxX), Math.Ceiling(rect.MaxY));
+            var color = image.Ring(whole) ?? OverlayRgb.Light;
+            for (var y = Math.Max(0, (int)whole.MinY); y < Math.Min(image.Height, (int)whole.MaxY); y++)
+            {
+                for (var x = Math.Max(0, (int)whole.MinX); x < Math.Min(image.Width, (int)whole.MaxX); x++)
+                {
+                    masked.Write(color, x, y);
+                }
+            }
+        }
+
+        return masked;
     }
 
     /// <summary>字色：够浓的字像素里出现最多的颜色（门槛取最浓那个的一半）。</summary>

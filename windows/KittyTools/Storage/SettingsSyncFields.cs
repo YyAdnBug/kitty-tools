@@ -171,6 +171,7 @@ internal static class SettingsSyncFields
         Text("TranslateSecondLanguage", s => s.TranslateSecondLanguage, (s, v) => s.TranslateSecondLanguage = v);
         Text("TranslateSource", s => s.TranslateSource, (s, v) => s.TranslateSource = v);
         Text("TranslateTarget", s => s.TranslateTarget, (s, v) => s.TranslateTarget = v);
+        Text("TranslateOverlayService", s => s.TranslateOverlayService, (s, v) => s.TranslateOverlayService = v);
         Flag("TranslateJoinLines", s => s.TranslateJoinLines, (s, v) => s.TranslateJoinLines = v);
         Flag("TranslateAutoCopy", s => s.TranslateAutoCopy, (s, v) => s.TranslateAutoCopy = v);
         Flag("TranslateCopyRecognized", s => s.TranslateCopyRecognized, (s, v) => s.TranslateCopyRecognized = v);

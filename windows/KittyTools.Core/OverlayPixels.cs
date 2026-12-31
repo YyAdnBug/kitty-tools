@@ -624,8 +624,11 @@ public sealed class OverlayPixels
     /// 译文伸出原文的地方要先问它：图标、色点、开关不是字、识字框看不见，排过去去字会把它们擦掉。
     /// 还不能跨过竖直的边框（mac PR #69）：弹窗、卡片 1 像素的描边占不到 3%，所以每一列都查（隔列会漏掉奇数列上的线），
     /// 一列（除去 except）四分之三以上的高度不是底色（差过 0.055）就算撞到边框。
+    /// 另按 tile × tile 的小格看，有一格三成以上不是底色也不算空（mac 2026-12-30）：大块里的一个小图标占整块不到 3%，译文会盖上去；
+    /// 一条 1 pt 的细线在 8 pt 的格子里不到三成，照旧放过。
+    /// ponytail: 格子不错开，正好跨在四格当中的 8 pt 小圆点还是会漏；真遇到再按半格错开多看一遍（同 mac）。
     /// </summary>
-    public bool IsBlank(OverlayRect area, OverlayRect except, OverlayRgb background)
+    public bool IsBlank(OverlayRect area, OverlayRect except, OverlayRgb background, int tile)
     {
         var x0 = Math.Max(0, Down(area.MinX));
         var x1 = Math.Min(Width, Up(area.MaxX));
@@ -638,6 +641,8 @@ public sealed class OverlayPixels
 
         var total = 0;
         var inked = 0;
+        var tilesAcross = (x1 - x0 - 1) / tile + 1;
+        var tiles = new (int Total, int Inked)[tilesAcross * ((y1 - y0 - 1) / tile + 1)];
         var columnSamples = Math.Max(1, (y1 - y0 + 1) / 2);
         for (var x = x0; x < x1; x++)
         {
@@ -655,10 +660,13 @@ public sealed class OverlayPixels
                 var distance = Color(x, y).Distance(background);
                 if (counts)
                 {
+                    ref var cell = ref tiles[(y - y0) / tile * tilesAcross + (x - x0) / tile];
                     total++;
+                    cell.Total++;
                     if (distance > 0.12)
                     {
                         inked++;
+                        cell.Inked++;
                     }
                 }
 
@@ -674,7 +682,9 @@ public sealed class OverlayPixels
             }
         }
 
-        return inked * 100 <= total * 3;
+        // 大半落在原文那块（except）里的格子剩不下几个像素，不看
+        var enough = tile * tile / 8;
+        return inked * 100 <= total * 3 && !tiles.Any(cell => cell.Total >= enough && cell.Inked * 100 > cell.Total * 30);
     }
 
     // ---- 分段前收拾行、切段用的像素判断（mac PR #69：876ffa2b，4f18e987 修正）

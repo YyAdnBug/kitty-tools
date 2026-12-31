@@ -280,6 +280,7 @@ internal static class ScrollingCapture
     /// </summary>
     public static void ToggleAuto()
     {
+        ScrollPreviewPanel.DismissMenu();
         if (!Active || _completing)
         {
             return;
@@ -303,6 +304,7 @@ internal static class ScrollingCapture
     /// <summary>结束、合成整张；output = 面板上点的那颗（Enter = 拷贝；标注 = 拼完不拷贝，开长图标注窗口）。</summary>
     public static async void Complete(ScrollOutput output = ScrollOutput.Copy)
     {
+        ScrollPreviewPanel.DismissMenu();
         if (!Active || _completing)
         {
             return;
@@ -359,6 +361,7 @@ internal static class ScrollingCapture
     /// </summary>
     public static void RequestCancel()
     {
+        ScrollPreviewPanel.DismissMenu();
         if (!Active)
         {
             return;

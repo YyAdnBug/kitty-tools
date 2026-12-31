@@ -9,9 +9,6 @@ public static partial class L10nTable
         ("等着下一条提醒；一条都没有时什么都不跑", "Waits for the next reminder; nothing runs when there are none"),
         // mac 0.12.1（bc65341e）删掉、Windows 这会儿还在用的（PLAN-v62；各块换掉说法时顺手删）
         ("钉住剪贴板内容", "Pin Clipboard Content"),
-        ("翻译：盖回原图", "Translate: On the Image"),
-        ("翻译：在浮窗里看", "Translate: In the Panel"),
-        ("找出手机号、邮箱、银行卡号、身份证号，自动打码", "Finds phone numbers, emails, bank card numbers, and ID numbers and blurs them"),
         ("App 图标的样子，颜色不变", "Looks like the app icon, in full color"),
         ("封面的颜色：跟着每首歌的封面变", "Artwork color follows each song’s artwork"),
         ("不缩成药丸，标签一直排在边上", "Tabs stay along the edge instead of collapsing into a pill"),

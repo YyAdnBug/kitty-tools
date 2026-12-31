@@ -1,6 +1,6 @@
 // 新装第一次启动才明写进设置的几项（PLAN-v29 G4，照 mac 0.10.5 ed4e96ca 产品体检 A7 A8 C2：Prefs.seedNewInstall、Lang.seedNewInstall、
-// Lang(system:)、Browsers.defaultBrowser）：剪贴板普通历史留 30 天、翻译的第一语言跟系统语言、启动器书签开系统默认浏览器和 Chrome；
-// 截图翻译盖回原图（PLAN-v49，mac f1cd7768）。
+// Lang(system:)、Browsers.defaultBrowser）：剪贴板普通历史留 30 天、翻译的第一语言跟系统语言、启动器书签开系统默认浏览器和 Chrome。
+// （截图翻译盖回原图原来也在这里种，PLAN-v64 起它就是默认值，没动过的老用户也跟着：FollowsNewDefault。）
 // 默认值本身不改（导出、同步里按默认值省略的键不受影响），升级上来的不碰：App 只在 settings.json 不存在时调（SettingsService.Load，
 // 同功能开关的新装种子 SettingsSidebar.SeedNewInstall）。录制也开在 SettingsSidebar.CoreFeatures 里。纯函数，配单测。
 namespace KittyTools.Core;
@@ -10,8 +10,13 @@ public static class NewInstallDefaults
     /// <summary>新装剪贴板普通历史留几天（默认值 7 天不动：「上周复制的那段找不到了」是剪贴板工具最常见的失望，mac A7）。</summary>
     public const int ClipboardRetentionDays = 30;
 
-    /// <summary>新装截图翻译盖回原图（默认值 false 不动：没拨过的老用户、旧导出文件、还在旧版的另一台电脑不能悄悄变，mac f1cd7768）。</summary>
-    public const bool TranslateScreenshotOverlay = true;
+    /// <summary>
+    /// 一项开关的默认从关换成开（PLAN-v64，mac 0.12.1 的 translateScreenshotOverlay、screenshotPicksText）：没动过的跟着开，特意关过的不变。
+    /// mac 看偏好里有没有存过；这里 settings.json 每一项都写着，看设置同步记的「存过的键」（stored，Settings 的属性名：和默认不一样过的都在，
+    /// 改回去也还在；没开同步也记）。
+    /// </summary>
+    public static bool FollowsNewDefault(bool current, string field, IReadOnlyCollection<string>? stored)
+        => current || stored?.Contains(field) != true;
 
     /// <summary>
     /// 翻译的第一 / 第二语言（mac Lang.seedNewInstall）：第一语言是系统语言列表里最靠前、支持的那一种，第二语言英语——第一语言本身是英语时

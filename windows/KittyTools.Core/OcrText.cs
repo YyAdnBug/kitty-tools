@@ -4,6 +4,8 @@
 // PLAN-v16（mac 2cd75c5b 的 OCR.groups）：列表项（• / 1. / ① 开头的行）另起一段；句末短行后面跟着的一行，第一个词在上一行剩下的
 // 地方放不下（被长词挤断的）不算段落结尾。截图翻译的原位覆盖要每段的行框和词框，所以先按段分组行本身（Groups）。
 // 对齐复查 R103（mac d829b1b1）：横向几乎不重叠的两行（右上角的「New」和下面的正文）不接成一段。
+// PLAN-v64（mac 2026-11-08 拍板 F2 F3，之前漏了没跟）：标题和下面的小字（估出来的字号差三成）断开；一列短标签（侧栏、一排按钮）一行一段，
+// 行前粘着的图标字去掉。
 using System.Text.RegularExpressions;
 
 namespace KittyTools.Core;
@@ -62,7 +64,7 @@ public static partial class OcrText
                 var breaks = gap > 1.2 * lineHeight || gap < -0.5 * lineHeight ||
                              (narrow > 0 && overlap < narrow * 0.5) ||
                              (endsSentence && last.Box.Width < 0.8 * lineWidth && !wrapped) ||
-                             ListMarker(line.Text) is not null ||
+                             ListMarker(line.Text) is not null || DiffersInSize(last, line) ||
                              // 列表项后面一行的左边界比记号还靠左半个字以上：列表后面接着的正文（折行接着写的列表项缩进到正文列，不缩回去）
                              (item is { } open && line.Box.X < open.Left - open.Slack);
                 if (breaks)
@@ -85,24 +87,122 @@ public static partial class OcrText
             previous = line;
         }
 
-        return result;
+        return result.SelectMany(group => SplittingLabelColumn(group, lineHeight)).ToList();
+    }
+
+    /// <summary>
+    /// 标题和下面的小字：相邻两行按宽 ÷ 字数估出来的字号差三成以上，而且字号大的那行框也确实高一些。只比同一种字的两行（中西文的字宽估算
+    /// 各有偏差）；字号大的那行往左多出一个字以上的不拆（那是行前粘着图标字，宽度多出一截）。mac differsInSize。
+    /// </summary>
+    private static bool DiffersInSize(OcrLine a, OcrLine b)
+    {
+        if (EmSize(a) is not { } first || EmSize(b) is not { } second || MostlyCjk(a.Text) != MostlyCjk(b.Text))
+        {
+            return false;
+        }
+
+        var (big, small) = first > second ? (a, b) : (b, a);
+        return Math.Max(first, second) > 1.3 * Math.Min(first, second) &&
+               big.Box.Height > 1.05 * small.Box.Height &&
+               small.Box.X - big.Box.X <= 0.8 * Math.Min(first, second);
+    }
+
+    /// <summary>
+    /// 一列一行一个的短标签（mac splittingLabelColumn）：三行以上、每行都短（汉字算 2、别的算 1，不超过 24）、左边 / 右边 / 中线对齐
+    /// （至多四分之一的行例外：图标被认成字粘在前面时左边界是歪的）、除最后一行外最宽的超过最窄的一半以上（窄栏里折行的一段话几乎一样宽）、
+    /// 没有一行接着上一行往下说（逗号这类结尾、小写开头），就一行一段。
+    /// </summary>
+    private static IEnumerable<List<OcrLine>> SplittingLabelColumn(List<OcrLine> group, double lineHeight)
+    {
+        var whole = new[] { group };
+        if (group.Count < 3 || group.Any(line => line.Text.EnumerateRunes().Sum(rune => rune.Value >= 0x2E80 ? 2 : 1) > 24))
+        {
+            return whole;
+        }
+
+        // mac 是归一化的 0.01（1000 像素宽的选区里 10 像素）；这里没有图宽，按行高折算
+        var tolerance = Math.Max(0.3 * lineHeight, 0.1 * group.Min(line => line.Box.Width));
+        double? AlignedEdge(Func<RectD, double> edge)
+        {
+            var values = group.Select(line => edge(line.Box)).OrderBy(value => value).ToList();
+            var spare = Math.Max(1, values.Count / 4);
+            var span = values.Count - spare;
+            for (var start = 0; start <= spare; start++)
+            {
+                if (values[start + span - 1] - values[start] <= tolerance)
+                {
+                    return values[start];
+                }
+            }
+
+            return null;
+        }
+
+        var left = AlignedEdge(box => box.X);
+        if (left is null && AlignedEdge(box => box.Right) is null && AlignedEdge(box => box.X + box.Width / 2) is null)
+        {
+            return whole;
+        }
+
+        var widths = group.SkipLast(1).Select(line => line.Box.Width).ToList();
+        if (widths.Max() <= 1.5 * widths.Min())
+        {
+            return whole;
+        }
+
+        for (var index = 1; index < group.Count; index++)
+        {
+            var (before, after) = (group[index - 1].Text, group[index].Text);
+            if ((before.Length > 0 && "，、,;；：:-—–".Contains(before[^1])) || (after.Length > 0 && char.IsLower(after[0])))
+            {
+                return whole;
+            }
+        }
+
+        return group.Select(line => new List<OcrLine> { left is { } edge ? TrimmingIcon(line, edge, tolerance) : line });
+    }
+
+    /// <summary>左对齐的一列标签里往左歪出去约一个字的行：歪出去的那个「字」是行前的图标，去掉它、框收到对齐的那条边（mac trimmingIcon）。</summary>
+    private static OcrLine TrimmingIcon(OcrLine line, double edge, double tolerance)
+    {
+        var offset = edge - line.Box.X;
+        var rest = line.Text.Length > 1 ? line.Text[(char.IsHighSurrogate(line.Text[0]) ? 2 : 1)..].TrimStart() : string.Empty;
+        if (offset <= tolerance || rest.Length == 0 || EmSize(line) is not { } em || offset < 0.8 * em)
+        {
+            return line;
+        }
+
+        return new OcrLine(
+            rest, new RectD(edge, line.Box.Y, line.Box.Right - edge, line.Box.Height),
+            line.Words?.Where(word => word.Box.X + word.Box.Width / 2 >= edge).ToList());
+    }
+
+    private static bool MostlyCjk(string text)
+    {
+        double units = 0;
+        double cjk = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            units += Units(rune);
+            cjk += rune.Value >= 0x2E80 ? 1 : 0;
+        }
+
+        return cjk * 2 >= units;
     }
 
     /// <summary>按字数估的字宽（像素；同 mac OCR.emSize）：中日文一个字算 1，窄字母 0.3，宽字母 0.85，大写 0.65，其余 0.53；不到两个字宽 null。</summary>
     private static double? EmSize(OcrLine line)
     {
-        double units = 0;
-        foreach (var rune in line.Text.EnumerateRunes())
-        {
-            units += rune.Value >= 0x2E80 ? 1
-                : System.Text.Rune.IsWhiteSpace(rune) || (rune.IsAscii && "iljtfrI.,:;!'|()[]".Contains((char)rune.Value)) ? 0.3
-                : rune.IsAscii && "mwMW".Contains((char)rune.Value) ? 0.85
-                : System.Text.Rune.IsUpper(rune) ? 0.65
-                : 0.53;
-        }
-
+        var units = line.Text.EnumerateRunes().Sum(rune => Units(rune));
         return units >= 2 ? line.Box.Width / units : null;
     }
+
+    private static double Units(System.Text.Rune rune)
+        => rune.Value >= 0x2E80 ? 1
+            : System.Text.Rune.IsWhiteSpace(rune) || (rune.IsAscii && "iljtfrI.,:;!'|()[]".Contains((char)rune.Value)) ? 0.3
+            : rune.IsAscii && "mwMW".Contains((char)rune.Value) ? 0.85
+            : System.Text.Rune.IsUpper(rune) ? 0.65
+            : 0.53;
 
     /// <summary>拉丁词（mac 的 words 只收字母、数字、下划线组成的词；中日文随便哪个字都能断行，不算挤断）。</summary>
     private static bool IsLatin(string text) => text.Length > 0 && char.IsAscii(text[0]) && char.IsLetterOrDigit(text[0]);
@@ -117,7 +217,7 @@ public static partial class OcrText
     public static string JoiningLines(string text, string paragraphSeparator = "\n")
     {
         var paragraphs = System.Text.RegularExpressions.Regex.Split(
-            text, @"\r?\n[ \t\r]*\n\s*");
+            text.Replace("\r\n", "\n").Replace('\r', '\n'), @"\n[ \t]*\n\s*");
         return string.Join(
             paragraphSeparator,
             paragraphs

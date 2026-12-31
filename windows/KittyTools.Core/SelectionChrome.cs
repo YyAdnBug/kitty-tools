@@ -145,7 +145,7 @@ public static class SelectionChrome
     public static (double X, double Y, bool Below) Menu(RectD anchor, double width, double height, double screenWidth, double screenHeight)
     {
         var below = anchor.Bottom + 6 + height <= screenHeight - 6;
-        return (Math.Max(6, Math.Min(anchor.X, screenWidth - width - 6)), below ? anchor.Bottom + 6 : anchor.Y - 6 - height, below);
+        return (Math.Max(6, Math.Min(anchor.X, screenWidth - width - 6)), below ? anchor.Bottom + 6 : Math.Max(6, anchor.Y - 6 - height), below);
     }
 
     /// <summary>

@@ -4,10 +4,10 @@ namespace KittyTools.Infrastructure;
 internal sealed partial class Settings
 {
     /// <summary>
-    /// 识字的方式（mac screenshotPicksText，ceee2ff9，跟着导出、同步）：false = 认出来整段拷走（默认）/ true = 把字标在截图上、拖着挑。
-    /// 只管截图框选工具栏的「识字」和它的键；识字快捷键、钉图、截图历史、长图标注照旧整段拷。
+    /// 识字的方式（mac screenshotPicksText，ceee2ff9，跟着导出、同步）：true = 把字标在截图上、拖着挑（PLAN-v64 起默认，mac 0.12.1）/
+    /// false = 认出来整段拷走（设置里那一行只给特意选过它的人留着）。只管截图框选工具栏的「识字」和它的键；识字快捷键、钉图、截图历史、长图标注照旧整段拷。
     /// </summary>
-    public bool ScreenshotPicksText { get; set; }
+    public bool ScreenshotPicksText { get; set; } = true;
 
     /// <summary>
     /// 晾衣绳从哪里叫出来（mac clotheslineReveal，ff653d44 → 4e945a77，跟着导出、同步）：left = 屏幕最上沿的左半边（默认）/ right = 右半边 /

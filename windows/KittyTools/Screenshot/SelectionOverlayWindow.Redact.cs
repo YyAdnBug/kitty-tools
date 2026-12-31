@@ -1,8 +1,8 @@
 // 截图遮罩里的一键打码（PLAN-v18 S17，mac ee303f55）：打码工具托盘最后的「自动」。识出选区里的字（OcrService，看的是屏幕上现在的样子），
-// 手机号、邮箱、银行卡号、身份证号各加一块普通打码标注（托盘上打码现在的样式：选着涂黑就是涂黑），一起记一步撤销；
+// 手机号、邮箱、银行卡号、身份证号、密钥（折了行的整段盖）各加一块普通打码标注（托盘上打码现在的样式：选着涂黑就是涂黑），一起记一步撤销；
 // 找哪几段、换成哪几块在 Core Redaction。
-// 识字途中：选区变了这次作废；拖着标注就等松手再落；复制、保存、钉图等它做完再出图（ScreenshotSession.SelectionPngAsync 等
-// RedactionDone），不让号码跟着图出去。
+// 识字途中：选区变了这次作废；拖着标注就等松手再落；点拷贝、识字、翻译先响一声、说「正在打码，稍等再出图」（RefusedByRedaction，mac output）；
+// 另有别的路出图的，ScreenshotSession.SelectionPngAsync 等 RedactionDone，不让号码跟着图出去。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 
@@ -14,6 +14,20 @@ internal sealed partial class SelectionOverlayWindow
 
     /// <summary>正在识字找要打码的：出图之前等它。</summary>
     public Task RedactionDone => _redaction ?? Task.CompletedTask;
+
+    /// <summary>一键打码还在识字：等它落下再出图、识字、翻译，不然号码先出去了。</summary>
+    private bool RefusedByRedaction()
+    {
+        if (_redaction is not { IsCompleted: false })
+        {
+            return false;
+        }
+
+        Beep();
+        Flash(T("正在打码，稍等再出图"), 1500);
+        Announce(T("正在打码，稍等再出图"));
+        return true;
+    }
 
     private void AutoRedact()
     {
