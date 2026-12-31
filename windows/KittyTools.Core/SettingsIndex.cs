@@ -741,6 +741,7 @@ public static class SettingsIndex
         Row("windowLayout.hotKeys", null, "快捷键", "左半屏,右半屏,上半屏,下半屏,四分之一,三分之一,三分之二,最大化,居中,还原,换屏,分屏");
         // 刘海岛（插件，PLAN-v61；id 照 mac SettingsIndex island.*，「顶部胶囊」一组 2026-12-30 从通用页搬来，那几句叫法照旧认）
         Row("island.shape", null, "外形", "形态,刘海,胶囊,灵动岛,顶部胶囊,样式,外观", "IslandShape");
+        Row("island.display", null, "显示在", "主显示器,所有显示器,外接显示器,多显示器,多屏,每块屏,显示器", "IslandDisplay");
         Row("island.idleNotch", null, "空闲时也显示", "一直显示,常驻,常显,挡住,顶部胶囊,灵动岛,关闭刘海,关掉刘海", "IslandAlwaysShown");
         Row("island.notchClicks", null, "点刘海打开", "点击,打开,展开,误触", "IslandNotchClicks");
         Row("island.hoverExpands", null, "停在刘海上自动展开", "顶部胶囊,灵动岛,悬停,停上去,自动展开", "IslandHoverExpands");
@@ -751,6 +752,8 @@ public static class SettingsIndex
         Row("island.recording", null, "录屏、录音的计时", "顶部胶囊,灵动岛,活动,录屏,录音,计时", "CapsuleRecording");
         Row("island.reminder", null, "一小时内的提醒倒数", "顶部胶囊,灵动岛,活动,提醒,倒数", "CapsuleReminder");
         Row("island.nowPlaying", null, "正在播放", "顶部胶囊,灵动岛,活动,音乐,歌,媒体,播放", "CapsuleNowPlaying");
+        Row("island.liveBars", null, "跳动条跟着声音跳", "波形,频谱,节奏,音乐,动画", "IslandLiveBars");
+        Row("island.lyrics", null, "歌词", "歌词,唱到哪,逐句,桌面歌词,音乐", "IslandLyrics");
         Row("island.mediaColor", null, "跳动条和进度条的颜色", "正在播放,封面,颜色", "CapsuleMediaColor");
         // PLAN-v33 插件；PLAN-v45 照 mac 2026-12-09「访达右键下一版」改成这几行（id 同 mac SettingsIndex：finderMenu.menu / items / icons /
         // compressSkip / trashAfterExtract；Windows 没有 folders、openWith、newFile 模板、keys）

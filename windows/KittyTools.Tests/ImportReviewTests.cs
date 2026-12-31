@@ -63,6 +63,11 @@ public sealed class ImportReviewTests
         StringAssert.Contains(losses[4], "表情");
         StringAssert.Contains(losses[5], "抢先体验");
 
+        // 歌词从不显示变成显示（PLAN-v67）；本来就开着的、关掉的不说
+        Assert.AreEqual(1, Losses("""{"pref:islandLyrics": "\"always\""}""", """{"pref:islandLyrics": "\"off\""}""").Count);
+        Assert.AreEqual(0, Losses("""{"pref:islandLyrics": "\"always\""}""", """{"pref:islandLyrics": "\"card\""}""").Count);
+        Assert.AreEqual(0, Losses("""{"pref:islandLyrics": "\"off\""}""", """{"pref:islandLyrics": "\"card\""}""").Count);
+
         // 和现在一样、比现在严：不说
         Assert.AreEqual(0, Losses(Current, Current).Count);
         Assert.AreEqual(0, Losses("""{"clipboardBlockSensitive": true}""", """{"clipboardBlockSensitive": false}""").Count);

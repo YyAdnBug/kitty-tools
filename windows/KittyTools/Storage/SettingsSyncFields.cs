@@ -117,6 +117,10 @@ internal static class SettingsSyncFields
         Flag("CapsuleRecording", s => s.CapsuleRecording, (s, v) => s.CapsuleRecording = v);
         Flag("CapsuleReminder", s => s.CapsuleReminder, (s, v) => s.CapsuleReminder = v);
         Flag("CapsuleNowPlaying", s => s.CapsuleNowPlaying, (s, v) => s.CapsuleNowPlaying = v);
+        // 「显示在」、跳动条听不听只在这台电脑（不在对照表里），设置页「恢复默认」用
+        Text("IslandDisplay", s => s.IslandDisplay, (s, v) => s.IslandDisplay = v == "all" ? "all" : "main");
+        Flag("IslandLiveBars", s => s.IslandLiveBars, (s, v) => s.IslandLiveBars = v);
+        Text("IslandLyrics", s => s.IslandLyrics, (s, v) => s.IslandLyrics = v is "card" or "always" ? v : "off");
         Text("CapsuleMediaColor", s => s.CapsuleMediaColor, (s, v) => s.CapsuleMediaColor = v is "accent" or "white" ? v : "artwork");
         // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac islandHoverExpands / islandHoverDelay）：读进来的夹进 0.1–3 秒，同 mac
         Flag("IslandHoverExpands", s => s.IslandHoverExpands, (s, v) => s.IslandHoverExpands = v);

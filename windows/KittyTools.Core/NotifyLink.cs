@@ -38,88 +38,27 @@ public sealed record NotifyLink(string Title, string? Body, NotifyLink.Kind Leve
 
     /// <summary>
     /// 拆网址（同 mac init?(_ url:)）：方案是 scheme、主机名是 notify、标题收拾完不空才算；整条超过 MaxLength、认不出的字段不管。
-    /// 同名的字段取第一个；字里的「+」当空格（网页表单的老规矩；要真的加号写 %2B），openUrl 里的不换（网址里的加号是加号）。
     /// </summary>
     public static NotifyLink? Parse(string url, string scheme)
+        => NotifyFields.Parse(url, scheme, Host) is { } fields && From(fields) is { Title.Length: > 0 } notice ? notice : null;
+
+    /// <summary>拆好的字段 → 一条（activity 也用它）；标题没写（收拾完是空的）时是空串，要不要由调用方定。</summary>
+    internal static NotifyLink From(NotifyFields fields)
     {
-        if (string.IsNullOrEmpty(url) || Encoding.UTF8.GetByteCount(url) > MaxLength)
-        {
-            return null;
-        }
-
-        var prefix = scheme + "://";
-        if (!url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        var rest = url[prefix.Length..];
-        var query = rest.IndexOf('?');
-        // 主机名后面的路径不管（同 mac 只看 host()：notify/?title=、notify/x?title= 都认）
-        var end = rest.IndexOfAny(new[] { '/', '?' });
-        var host = end < 0 ? rest : rest[..end];
-        if (!string.Equals(host, Host, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        var fields = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (query >= 0)
-        {
-            var text = rest[(query + 1)..];
-            var hash = text.IndexOf('#');
-            if (hash >= 0)
-            {
-                text = text[..hash];
-            }
-
-            foreach (var pair in text.Split('&'))
-            {
-                var equals = pair.IndexOf('=');
-                var name = equals < 0 ? pair : pair[..equals];
-                if (name.Length > 0 && !fields.ContainsKey(name))
-                {
-                    fields[name] = equals < 0 ? string.Empty : pair[(equals + 1)..];
-                }
-            }
-        }
-
-        string? Value(string name, bool plusIsSpace = true)
-        {
-            if (!fields.TryGetValue(name, out var raw))
-            {
-                return null;
-            }
-
-            try
-            {
-                return Uri.UnescapeDataString(plusIsSpace ? raw.Replace('+', ' ') : raw);
-            }
-            catch (UriFormatException)
-            {
-                return null;
-            }
-        }
-
-        var title = Clean(Value("title") ?? string.Empty, TitleLimit, keepsLines: false);
-        if (title.Length == 0)
-        {
-            return null;
-        }
-
-        var body = Value("body") is { } rawBody ? Clean(rawBody, BodyLimit, keepsLines: true) : null;
-        var level = (Value("level") ?? string.Empty).ToLowerInvariant() switch
+        var title = Clean(fields.Value("title") ?? string.Empty, TitleLimit, keepsLines: false);
+        var body = fields.Value("body") is { } rawBody ? Clean(rawBody, BodyLimit, keepsLines: true) : null;
+        var level = (fields.Value("level") ?? string.Empty).ToLowerInvariant() switch
         {
             "success" => Kind.Success,
             "warning" => Kind.Warning,
             "error" => Kind.Error,
             _ => Kind.Info,
         };
-        double? duration = double.TryParse(Value("duration"), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && double.IsFinite(seconds)
+        double? duration = double.TryParse(fields.Value("duration"), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && double.IsFinite(seconds)
             ? Math.Clamp(seconds, MinDuration, MaxDuration)
             : null;
-        var open = Value("openUrl", plusIsSpace: false) is { } link && Uri.TryCreate(link, UriKind.Absolute, out var uri) ? uri : null;
-        return new NotifyLink(title, string.IsNullOrEmpty(body) ? null : body, level, duration, open, Value("sound") is { } sound ? ParseSound(sound) : null);
+        var open = fields.Value("openUrl", plusIsSpace: false) is { } link && Uri.TryCreate(link, UriKind.Absolute, out var uri) ? uri : null;
+        return new NotifyLink(title, string.IsNullOrEmpty(body) ? null : body, level, duration, open, fields.Value("sound") is { } sound ? ParseSound(sound) : null);
     }
 
     /// <summary>sound 字段（同 mac sound(_:)）：1 / true / yes / default 响设置里的；不写、0 / false / no / none 不响；一段声音名就响它（file: 不认）。</summary>
@@ -191,14 +130,20 @@ public sealed record NotifyLink(string Title, string? Body, NotifyLink.Kind Leve
     }
 
     /// <summary>
-    /// openUrl 能不能打开（同 mac opens）：https / http（有主机）能；file:、本 App 自己的网址（绕一圈）一律不行；别的方案只在它的默认打开方式
-    /// （handler：注册表里登记的那个 exe）就是发提示的那个程序（sender）时能——那是它自己的链接；交给别的程序的（ms-settings、ssh…）不行。
+    /// openUrl 能不能打开（同 mac opens）：https / http（有主机）能；file:、本 App 自己的网址（绕一圈）、系统的协议（IsSystemScheme）一律不行。
+    /// 别的方案看是谁发的（handler：注册表里登记的那个 exe）：
+    /// - 某个程序发的（sender）：默认打开方式就是它自己时能——那是它自己的链接；
+    /// - 命令行发的（sender 是 null，mac issue #113）：handler 装在装程序的地方（folders：Program Files、%LOCALAPPDATA%\Programs……）时能，
+    ///   下载文件夹、临时目录里的不行（点一下别变成第一次运行它）。按钮上写着会打开哪个程序，多一步你点一下。
+    /// 两种都不开系统自带程序认领的（systemClaims：这个协议在本机的登记指到 Windows 目录里，ssh、telnet 常被换成别的终端，只看 handler 挡不住）。
     /// </summary>
     /// <remarks>
     /// windowsDirectory：发送方在 Windows 目录里（系统自带的程序：替别人转手的 explorer、rundll32 已经不认，这里兜别的）只开 https / http——
     /// search-ms:、ms-settings: 这类的默认打开方式就是它们自己，「发送方自己的链接」会成立（复查 A2：search-ms 能开远程 WebDAV 搜索，已知的钓鱼手法）。
     /// </remarks>
-    public static bool Opens(Uri url, string? handler, string? sender, IReadOnlySet<string> ownSchemes, string? windowsDirectory = null)
+    public static bool Opens(
+        Uri url, string? handler, string? sender, IReadOnlySet<string> ownSchemes, string? windowsDirectory = null,
+        IReadOnlyList<string>? folders = null, bool systemClaims = false)
     {
         var scheme = url.Scheme.ToLowerInvariant();
         if (ownSchemes.Contains(scheme) || scheme == "file")
@@ -211,9 +156,24 @@ public sealed record NotifyLink(string Title, string? Body, NotifyLink.Kind Leve
             return url.Host.Length > 0;
         }
 
-        return handler is not null && sender is not null && SamePath(handler, sender) &&
-               !(windowsDirectory is { Length: > 0 } && Inside(sender, windowsDirectory));
+        if (handler is null || (windowsDirectory is { Length: > 0 } && Inside(handler, windowsDirectory)))
+        {
+            return false;
+        }
+
+        if (sender is not null)
+        {
+            return SamePath(handler, sender);
+        }
+
+        return !systemClaims && !IsSystemScheme(scheme) && folders?.Any(folder => folder.Length > 0 && Inside(handler, folder)) == true;
     }
+
+    /// <summary>一打开就动手、或者交给系统的协议（mac 按「有没有系统自带 App 认领」挡，Windows 上大半没登记成那样，写成名单）：命令行发来的不开。</summary>
+    private static bool IsSystemScheme(string scheme)
+        => scheme.StartsWith("ms-", StringComparison.Ordinal) || scheme.StartsWith("microsoft.", StringComparison.Ordinal) ||
+           scheme is "ssh" or "sftp" or "telnet" or "rlogin" or "tn3270" or "ftp" or "ftps" or "smb" or "nfs" or "vnc" or "rdp" or "mailto" or "tel" or
+               "sms" or "callto" or "search" or "search-ms" or "ldap" or "shell" or "javascript" or "vbscript" or "data" or "about" or "res" or "mk" or "its";
 
     private static string Plain(string path)
     {
@@ -295,6 +255,9 @@ public sealed class ExternalSource
     public string? Path { get; set; }
 
     public bool Allowed { get; set; }
+
+    /// <summary>能不能带按钮问你（PLAN-v67，mac Source.asks）：单独问过才有，null = 还没问过。Allowed 关着时不算数。</summary>
+    public bool? Asks { get; set; }
 
     /// <summary>上次发来（问过、允许过、显示过、被挡下）的时刻（Unix 毫秒）。</summary>
     public long LastSeen { get; set; }
@@ -418,10 +381,11 @@ public static class PublicLinkRules
     public static bool IsBroker(string exePath) => BrokerNames.Contains(System.IO.Path.GetFileName(exePath), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>问过以后记下允许 / 不允许（同 mac record）：同一个来源先去掉旧的；名单按上次发来的先后、最多 MaxSources 个。</summary>
-    public static List<ExternalSource> Record(IEnumerable<ExternalSource>? sources, string key, string? name, string? path, bool allowed, long now)
+    public static List<ExternalSource> Record(
+        IEnumerable<ExternalSource>? sources, string key, string? name, string? path, bool allowed, long now, bool? asks = null)
     {
         var list = (sources ?? Enumerable.Empty<ExternalSource>()).Where(source => source.Key != key).ToList();
-        list.Add(new ExternalSource { Key = key, Name = name, Path = path, Allowed = allowed, LastSeen = now });
+        list.Add(new ExternalSource { Key = key, Name = name, Path = path, Allowed = allowed, Asks = asks, LastSeen = now });
         return Trim(list);
     }
 
@@ -438,7 +402,7 @@ public static class PublicLinkRules
         }
 
         var list = sources.Select(source => source.Key == key
-            ? new ExternalSource { Key = key, Name = name, Path = path, Allowed = source.Allowed, LastSeen = now }
+            ? new ExternalSource { Key = key, Name = name, Path = path, Allowed = source.Allowed, Asks = source.Asks, LastSeen = now }
             : source).ToList();
         return Trim(list);
     }
@@ -446,4 +410,110 @@ public static class PublicLinkRules
     /// <summary>新发来的在前，最多 MaxSources 个（同 mac encode）。</summary>
     public static List<ExternalSource> Trim(IEnumerable<ExternalSource> sources)
         => sources.OrderByDescending(source => source.LastSeen).Take(MaxSources).ToList();
+}
+
+/// <summary>
+/// 公开网址拆开的字段（notify、activity 共用，同 mac NotifyLink.Fields）：主机名对得上、整条不超过 MaxLength 才拆。同名的字段取第一个；
+/// 字里的「+」当空格（网页表单的老规矩；要真的加号写 %2B），openUrl 里的不换（网址里的加号是加号）。
+/// </summary>
+public sealed class NotifyFields
+{
+    private readonly Dictionary<string, string> _items = new(StringComparer.Ordinal);
+
+    private NotifyFields()
+    {
+    }
+
+    public static NotifyFields? Parse(string url, string scheme, string host)
+    {
+        if (string.IsNullOrEmpty(url) || Encoding.UTF8.GetByteCount(url) > NotifyLink.MaxLength)
+        {
+            return null;
+        }
+
+        var prefix = scheme + "://";
+        if (!url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var rest = url[prefix.Length..];
+        // 主机名后面的路径不管（同 mac 只看 host()：notify/?title=、notify/x?title= 都认）
+        var end = rest.IndexOfAny(new[] { '/', '?' });
+        if (!string.Equals(end < 0 ? rest : rest[..end], host, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var fields = new NotifyFields();
+        var query = rest.IndexOf('?');
+        if (query < 0)
+        {
+            return fields;
+        }
+
+        var text = rest[(query + 1)..];
+        var hash = text.IndexOf('#');
+        foreach (var pair in (hash < 0 ? text : text[..hash]).Split('&'))
+        {
+            var equals = pair.IndexOf('=');
+            var name = equals < 0 ? pair : pair[..equals];
+            if (name.Length > 0)
+            {
+                _ = fields._items.TryAdd(name, equals < 0 ? string.Empty : pair[(equals + 1)..]);
+            }
+        }
+
+        return fields;
+    }
+
+    public string? Value(string name, bool plusIsSpace = true)
+    {
+        if (!_items.TryGetValue(name, out var raw))
+        {
+            return null;
+        }
+
+        try
+        {
+            return Uri.UnescapeDataString(plusIsSpace ? raw.Replace('+', ' ') : raw);
+        }
+        catch (UriFormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>同 Value，编进来的字节不是合法 UTF-8 的（%FF）当没有：认东西用的字段（activity 的 id）不能含含糊糊地收。</summary>
+    public string? Strict(string name)
+    {
+        if (!_items.TryGetValue(name, out var raw))
+        {
+            return null;
+        }
+
+        var bytes = new List<byte>();
+        for (var index = 0; index < raw.Length; index++)
+        {
+            if (raw[index] == '%' && index + 2 < raw.Length &&
+                byte.TryParse(raw.AsSpan(index + 1, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var one))
+            {
+                bytes.Add(one);
+                index += 2;
+            }
+            else
+            {
+                bytes.AddRange(Encoding.UTF8.GetBytes(raw[index] == '+' ? " " : raw[index].ToString()));
+            }
+        }
+
+        try
+        {
+            return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes.ToArray());
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
 }

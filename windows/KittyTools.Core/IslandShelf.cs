@@ -119,10 +119,16 @@ public static class IslandShelf
     }
 
     /// <summary>
+    /// 同 Check，先认是不是放进来时的那块盘（PLAN-v67，mac plugins-A5）：盘符换给了另一块 U 盘时，上面的东西是没接上，不是没了。
+    /// remembered：放进来时记下的序列号（没记的是 null，照旧只看文件）；current：现在这个盘符上那块盘的（没有盘是 null）。
+    /// </summary>
+    public static ShelfPresence Check(string path, uint? remembered, Func<string, uint?> current)
+        => remembered is { } serial && Path.GetPathRoot(path) is { Length: > 0 } root && current(root) != serial ? ShelfPresence.Away : Check(path);
+
+    /// <summary>
     /// 看不成的时候怎么算：系统明说没有、那块盘又在 = 没了；明说没有但盘不在，或者别的读写错误（没插卡、网络断了、超时）= 没接上；
     /// 没权限看 = 在（一次没给权限，架子上的东西不能无声没了）。
     /// </summary>
-    // ponytail: 盘符换给了另一块盘时会当成「没了」拿掉；要分清得记卷的序列号
     public static ShelfPresence Judge(Exception error, bool rootExists) => error switch
     {
         FileNotFoundException or DirectoryNotFoundException => rootExists ? ShelfPresence.Gone : ShelfPresence.Away,

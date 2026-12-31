@@ -169,9 +169,9 @@ internal static partial class SingleInstance
                 }
                 else if (command == PublicLinks.PipeCommand && ours)
                 {
-                    // 余下几行：网址、来源编号、名字、位置、是不是浏览器（PublicLinks.Encode）
+                    // 余下几行：网址、来源编号、名字、位置、是不是浏览器、进程号、什么时候打开的（PublicLinks.Encode）
                     var lines = new List<string>();
-                    while (lines.Count < 5 && reader.ReadLine() is { } line)
+                    while (lines.Count < PublicLinks.PipeLines && reader.ReadLine() is { } line)
                     {
                         lines.Add(line);
                     }

@@ -80,7 +80,7 @@ public sealed class IslandRulesTests
     public void KeyboardWrapsAround()
     {
         Assert.AreEqual(0, IslandRules.Move(-1, 1, 6));
-        Assert.AreEqual(5, IslandRules.Move(-1, -1, 6));
+        Assert.AreEqual(0, IslandRules.Move(-1, -1, 6), "还没选中时不管往哪边都是第一个（mac moved）");
         Assert.AreEqual(0, IslandRules.Move(5, 1, 6));
         Assert.AreEqual(5, IslandRules.Move(0, -1, 6));
         Assert.AreEqual(-1, IslandRules.Move(0, 1, 0));

@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    命令行小工具 kitty-ask.exe（PLAN-v67，mac 的 KittyToolsAsk）：别的程序运行它、等着，刘海岛上出一张带按钮的卡片，你点了哪个就把编号打出来。
+    为什么单独一个 exe：KittyTools.exe 是图形界面程序，终端不等它、也收不到它的输出；而且旧版的 KittyTools.exe 碰到不认识的参数会照常启动、
+    发现已经开着一个就退 0，装着旧版的人一运行就等于全允许。
+    名字不能叫 kittytools.exe：Windows 的文件名不分大小写，和主程序撞。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>KittyTools.Ask</RootNamespace>
+    <AssemblyName>kitty-ask</AssemblyName>
+    <Platforms>x64;ARM64;AnyCPU</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <PublishAot>true</PublishAot>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <AssemblyTitle>Kitty Tools Ask</AssemblyTitle>
+    <Product>Kitty Tools</Product>
+  </PropertyGroup>
+  <!-- 同 KittyTools.csproj：AOT 编译器和运行时用修好 CVE-2026-111497 的 10.0.14 -->
+  <ItemGroup>
+    <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler" ILCompilerPackVersion="10.0.14" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(_IsPublishing)' == 'true'">
+    <KnownFrameworkReference Update="Microsoft.NETCore.App" LatestRuntimeFrameworkVersion="10.0.14" />
+    <KnownRuntimePack Update="Microsoft.NETCore.App" LatestRuntimeFrameworkVersion="10.0.14" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\KittyTools.Core\KittyTools.Core.csproj" />
+  </ItemGroup>
+  <!-- 开发时：编完放到主程序旁边（两头核对的就是「在同一个文件夹里」）。主程序还没编过就没地方放，编完它再编一次。发布版由 build-release.ps1 放 -->
+  <Target Name="CopyNextToApp" AfterTargets="Build" Condition="'$(Configuration)' == 'Debug'">
+    <ItemGroup>
+      <_App Include="..\KittyTools\bin\**\Debug\**\KittyTools.exe" />
+      <_AskOutput Include="$(OutDir)kitty-ask.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_AskOutput)" DestinationFolder="%(_App.RootDir)%(_App.Directory)" SkipUnchangedFiles="true" ContinueOnError="true" Condition="'@(_App)' != ''" />
+  </Target>
+</Project>

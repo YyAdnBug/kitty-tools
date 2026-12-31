@@ -1,6 +1,6 @@
 // 刘海岛的形体（插件，PLAN-v61，mac Shell/IslandView.swift、Island+Notch.swift、Island+Pull.swift）：
 // - 两种形态：刘海（贴着屏幕顶边，上平下圆、顶边两角往外弯出去，内容从 28 高的刘海下面排）和胶囊（离顶边 10 的那颗）。插件没添加时一律是胶囊的样子。
-// - 空闲时也露着：_wings 开着、_wingsId 是 null = 两边什么都没挂；固定在主显示器，前台程序全屏时隐身。
+// - 空闲时也露着：_wings 开着、_wingsId 是 null = 两边什么都没挂；在主显示器（「所有显示器」时每块屏一座，NoticeEcho.cs），那块屏全屏时隐身。
 // - 刘海的底是圆角矩形，顶边伸出舞台上沿一截（窗口切掉），两侧外弯的角是两块单位路径，跟形体走同一根弹簧。
 // - 形体该用哪根弹簧、换内容时旧的怎么走新的怎么来、触控板两指跟手开合都在这里；那一张（快捷动作、暂存、最近的提示）和键盘在 NoticeBoard.cs。
 using System.Numerics;
@@ -49,19 +49,6 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>mac 的角是二次曲线，换成看着一样大的圆角要乘这么多（曲线中点离角 0.25 r，圆弧是 0.293 r）。</summary>
     private const double QuadCorner = 0.853;
 
-    /// <summary>开着时换内容（mac islandResize）；手指推的（mac islandResponse 那条）用 MotionCurve.Island。</summary>
-    private static readonly SpringSpec IslandResize = new(0.32, 0.15);
-
-    /// <summary>大面自己展开前先缩一下（mac anticipation：每侧 4、底边 3，85 ms）。</summary>
-    private const double DipSeconds = 0.085;
-
-    private const double ContentInSeconds = 0.28;
-    private const double ContentOutSeconds = 0.18;
-    private const int ContentDelayMs = 60;
-
-    /// <summary>收起时形体比内容晚一拍（mac 30 ms）。</summary>
-    private const int CloseDelayMs = 30;
-
     private bool _notch;
     private Stance _stance;
     private Form _form;
@@ -92,9 +79,11 @@ internal sealed unsafe partial class NoticeHost
     private double StageTop => _notch ? 0 : TopRoomDip;
 
     /// <summary>
-    /// 舞台的高（DIP）：放得下最高的那一张。列最近的提示时它有十几行高，不列就小一半（透明的舞台也要占一份位图）。
+    /// 舞台的高（DIP）：放得下最高的那一张。列最近的提示时它有十几行高，不列就小一半（透明的舞台也要占一份位图）；
+    /// 收着别的程序的提示时，它问你的那张卡片也要放得下。
     /// </summary>
-    private double StageHeight => StageTop + Math.Max(MediaCardHeight + Inset, IslandOn ? BoardRoom : 0) + ShadowRoomDip;
+    private double StageHeight
+        => StageTop + Math.Max(Math.Max(MediaCardHeight, SettingsService.Current.ExternalNotices ? QuestionRoom : 0) + Inset, IslandOn ? BoardRoom : 0) + ShadowRoomDip;
 
     private static double BoardRoom => SettingsService.Current.IslandShowsHistory ? 610 : 270;
 
@@ -169,14 +158,17 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>不等动画、不换回收着的样子：窗口当场没了（挂着的提醒下一拍自己再出来）。</summary>
     private void HideWindowNow()
     {
-        var pinned = _pin is not null;
+        var pinned = _pin is not null || _pinnedQuestion is not null;
         _hideTimer.Stop();
         _follow.Stop();
         _tick.Stop();
         ForgetShelf();
         ReleaseKeyboard();
         WatchOutside(false);
-        _onScreen = _visible = _progress = _hovered = _showingPin = _buttonsOut = false;
+        EndGlance();
+        _onScreen = _visible = _progress = _hovered = _showingPin = _buttonsOut = _expanded = _peeking = false;
+        _question = null;
+        _askToken = null;
         _pending = null;
         _actions = Array.Empty<NoticeAction>();
         HideWindow();
@@ -189,26 +181,25 @@ internal sealed unsafe partial class NoticeHost
     // ---- 摆在哪、多大
 
     /// <summary>
-    /// 摆在哪块屏：两边挂的、空着的、活动的卡片和那一张都在主显示器（刘海只有一个）；提示照旧露着就在原来那块、否则鼠标那块；
+    /// 摆在哪块屏：副本钉在自己那块；两边挂的、空着的、活动的卡片和那一张都在家（主显示器，「所有显示器」时跟着指针）；
+    /// 提示照旧露着就在原来那块、否则鼠标那块；
     /// 拖着文件开出来的在文件那块。
     /// </summary>
     private Displays.Display DisplayFor(bool atCursor)
-        => IslandOn && (_wings || (_cardId is not null && !_shelfOnly))
+        => _echoScreen is { } fixedAt ? Displays.AtPoint((fixedAt.Left + fixedAt.Right) / 2, (fixedAt.Top + fixedAt.Bottom) / 2)
+            : IslandOn && (_wings || (_cardId is not null && !_shelfOnly))
             ? Home
             : (_visible || _wings) && !atCursor ? Displays.AtWindow(_hwnd) : Displays.AtCursor();
 
-    /// <summary>窗口现在就在主显示器上。</summary>
+    /// <summary>窗口现在就在家那块屏上。</summary>
     private bool AtHome => Displays.AtWindow(_hwnd) == Home;
-
-    /// <summary>岛的家：主显示器。</summary>
-    private static Displays.Display Home => Displays.All() is [var main, ..] ? new Displays.Display(main.Work, main.Scale) : Displays.AtCursor();
 
     /// <summary>收着时多大：空着的刘海 180 × 28、两边挂着东西每侧多 36、一瞥往下垂 32；空着的胶囊 120 × 24。停上去鼓起一圈。</summary>
     private (double Width, double Height) RestSize()
     {
         var idle = _wingsId is null;
         var (width, height) = _notch
-            ? (IslandRules.NotchWidth + (idle ? 0 : 2 * IslandRules.Wing), IslandRules.NotchHeight)
+            ? (IslandRules.NotchWidth + (idle ? 0 : 2 * IslandRules.Wing + SlotWidth), IslandRules.NotchHeight)
             : (IslandRules.CapsuleWidth, IslandRules.CapsuleHeight);
         if (_glance)
         {
@@ -223,7 +214,8 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>这一种样子的形体。</summary>
     private Form FormOf(Stance stance, double width, double height)
     {
-        var x = (StageWidth - width) / 2;
+        // 第二件事在左边外面另占着一格时只往左宽（mac shift = −slot / 2）；一瞥、开着时不占
+        var x = (StageWidth - width) / 2 - (_notch && stance == Stance.Rest && _wingsId is not null && !_glance ? SlotWidth / 2 : 0);
         if (!_notch)
         {
             return new Form(x, StageTop, width, height, stance == Stance.Card ? IslandCardRadius : height / 2, 0);
@@ -245,7 +237,7 @@ internal sealed unsafe partial class NoticeHost
         => new((StageWidth - IslandRules.NotchWidth + 16) / 2, 0, IslandRules.NotchWidth - 16, 0, 0, 0);
 
     /// <summary>这一下用哪根弹簧（mac IslandView.curve）；null = 直接到位。</summary>
-    private SpringSpec? SpringFor(Stance from, Stance to, MotionCurve? named, double was, double width)
+    private SpringSpec? SpringFor(Stance to, MotionCurve? named)
     {
         if (Motion.Reduced)
         {
@@ -257,20 +249,21 @@ internal sealed unsafe partial class NoticeHost
             return MotionCurves.Effective(curve, reduced: false);
         }
 
-        return (from, to) switch
+        return to switch
         {
-            (Stance.Rest, Stance.Rest) => width >= was ? IslandGrow : MotionCurves.Of(MotionCurve.Retract),
-            (_, Stance.Rest) => MotionCurves.Of(MotionCurve.Retract),
-            (Stance.Line, Stance.Line) or (Stance.Card, Stance.Card) => IslandResize,
-            (_, Stance.Card) => IslandBloom,
-            _ => IslandGrow,
+            // 收着：一瞥算开着（grow）；合回来、两边挂上 / 取下、第二件进出都是 retract（mac curve 的最后一支）
+            Stance.Rest => _glance ? Motion.IslandGrow : MotionCurves.Of(MotionCurve.Retract),
+            // 大面：从小长大、大面换大面（卡片轮到下一张、那一张换成卡片）都是 bloom；一行长出来、一行换一行是 grow。
+            // mac 的 withAnimation(resize) 管不到形体：形体自己挂着 .animation(curve, value: shape)
+            Stance.Card => Motion.IslandBloom,
+            _ => Motion.IslandGrow,
         };
     }
 
     /// <summary>
     /// 排好该是的样子，定形体的大小和在舞台里的位置：舞台在那块屏的工作区顶部居中（刘海形态贴着顶边，胶囊形态形体离上沿 TopGap），
     /// 展开时顶边不动往下长（H10）。露着时从原来的形体过渡过去，内容跟着走；舞台只在没露着或换了屏时挪。
-    /// curve 不给 = 照 SpringFor；缩回 retract、鼓开 pop 由调用方点名。snap：进度走了一格（UpdateProgress），宽度直接到位、不走弹簧。
+    /// curve 不给 = 照 SpringFor；缩回 retract、鼓开 pop 由调用方点名。snap：进度走了一格（UpdateProgress），大小没变就什么都不动。
     /// </summary>
     private void Place(bool expanded, bool atCursor = false, MotionCurve? curve = null, bool snap = false)
     {
@@ -282,7 +275,11 @@ internal sealed unsafe partial class NoticeHost
         _content.Margin = default;
         var width = _cardRect.Width;
         var height = CollapsedHeight + Inset;
-        if (_wings && (_notch || _wingsId is null))
+        if (_question is not null && !_wings)
+        {
+            (width, height) = MeasureQuestion();
+        }
+        else if (_wings && (_notch || _wingsId is null))
         {
             (width, height) = RestSize();
         }
@@ -335,47 +332,43 @@ internal sealed unsafe partial class NoticeHost
         _content.Margin = new Thickness(_cardRect.X, _cardRect.Y, 0, 0);
         _content.Width = width;
         _content.Height = height;
+        CenterOnContent();
         if (snap && !moved && _form == old)
         {
             // 大小没变：正放着的出场、展开、合回接着走，点击范围也不用重设
             return;
         }
 
-        // snap 时别的动画还没走完就沿弹簧接过去：直接到位会跳一下，点击范围也收早了（还在动的卡片会被裁掉一截）
-        var spring = _onScreen && !moved && was.Width > 0 && (!snap || _settle.IsRunning)
-            ? SpringFor(from, stance, curve, was.Width, width)
-            : null;
-        if (spring is { } bloom && curve is null && _notch && stance == Stance.Card && from != Stance.Card)
+        // 进度的位数变了（9% → 10%）也沿弹簧变宽（mac：形体自己挂着动画，调用处不带动画也管不到它）
+        var spring = _onScreen && !moved && was.Width > 0 ? SpringFor(stance, curve) : null;
+        // 自己展开的（停在上面、快捷键、别的程序问的）先缩一下；点刘海、推开的不缩（mac anticipates：形体露在刘海外面时才看得见）
+        if (spring is not null && curve is null && _notch && stance == Stance.Card && from != Stance.Card && old.Height >= IslandRules.NotchHeight)
         {
-            Dip(old, bloom);
+            Dip(old);
         }
         else
         {
-            Morph(_form, spring, stance == Stance.Rest && from != Stance.Rest ? CloseDelayMs : 0);
+            Morph(_form, spring, stance == Stance.Rest && from != Stance.Rest ? Motion.IslandRetractLag : 0);
         }
 
         if (_wings)
         {
-            // 两边的东西贴着形体的边走，中间不管
             SlideContent(0, 0, null);
-            // 推着收回来的：形体已经被手推到差不多的大小了，从它现在的边起
-            var edge = _pulledAway ? 0 : was.X - _cardRect.X;
-            SlideBy(_wingLeft, edge, spring);
-            SlideBy(_wingRight, -edge, spring);
+            RideWings(was, spring);
         }
         else
         {
-            // 换了一样内容（_swapped）：新的从小放大着来，不从旧的左上角滑
+            // 换了一样内容（_swapped）：新的在原地放大着来，不从旧的左上角滑（mac 8ab16886）
             SlideContent(_swapped ? 0 : was.X - _cardRect.X, was.Y - _cardRect.Y, _swapped ? null : spring);
         }
 
         _swapped = false;
         // 阴影：开着（提示那一行、卡片、一瞥）时有，收着的没有（mac 只在岛开着时有，耳朵不算）。
         // 先定阴影再定点击范围：停着时的范围要不要连阴影看它
-        SetShadow(!_wings || _glance);
+        SetShadow(!_wings || _glance, spring, stance == Stance.Rest && from != Stance.Rest ? Motion.IslandRetractLag : 0);
         if (spring is { } motion)
         {
-            Settle(motion.SettleSeconds + DipSeconds);
+            Settle(motion.SettleSeconds + Motion.IslandDipSeconds);
         }
         else if (moved && _onScreen)
         {
@@ -422,7 +415,8 @@ internal sealed unsafe partial class NoticeHost
     /// 形体的底、裁内容的形状、外弯的角和阴影的各圈变到 form；spring 是 null 时直接到位，否则沿曲线从现在的样子过去（打断了接着走）。
     /// 阴影第 k 圈每边大 ShadowBlurDip × k / 圈数、往下 ShadowDropDip：同一根曲线从「同样差这么多」的起点走，一路都贴着形体。
     /// </summary>
-    private void Morph(Form form, SpringSpec? spring, int delayMs = 0)
+    /// <remarks>dip：先往里缩的那一拍（easeIn 85 毫秒），spring 不看。</remarks>
+    private void Morph(Form form, SpringSpec? spring, int delayMs = 0, bool dip = false)
     {
         var bleed = _notch ? NotchBleed : 0;
         var offset = new Vector2((float)form.X, (float)(form.Y - bleed));
@@ -453,6 +447,12 @@ internal sealed unsafe partial class NoticeHost
 
         void Set(CompositionObject target, string property, Vector2 to, Action<Vector2> assign)
         {
+            if (dip)
+            {
+                target.StartAnimation(property, Motion.IslandDip(target.Compositor, to));
+                return;
+            }
+
             if (spring is not { } curve)
             {
                 target.StopAnimation(property);
@@ -471,20 +471,47 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>大面自己展开（不是点的、推的）：先往里缩一点，再弹开（mac anticipation）。收着的那一块不缩到比空着的刘海还小。</summary>
-    private void Dip(Form from, SpringSpec bloom)
+    private void Dip(Form from)
     {
         var inset = Math.Min(4, Math.Max(0, (from.Width - IslandRules.NotchWidth) / 2));
         var lift = Math.Min(3, Math.Max(0, from.Height - IslandRules.NotchHeight));
-        Morph(@from with { X = from.X + inset, Width = from.Width - 2 * inset, Height = from.Height - lift }, new SpringSpec(DipSeconds, 0));
+        Morph(from with { X = from.X + inset, Width = from.Width - 2 * inset, Height = from.Height - lift }, null, dip: true);
         if (_dip is null)
         {
             _dip = _window.DispatcherQueue.CreateTimer();
             _dip.IsRepeating = false;
-            _dip.Interval = TimeSpan.FromSeconds(DipSeconds);
-            _dip.Tick += (_, _) => Morph(_form, IslandBloom);
+            _dip.Interval = TimeSpan.FromSeconds(Motion.IslandDipSeconds);
+            _dip.Tick += (_, _) => Morph(_form, Motion.IslandBloom);
         }
 
         _dip.Start();
+    }
+
+    /// <summary>
+    /// 刘海两边的东西贴着形体的边走（mac EdgeRide / Island.ride）：形体从 was 长到现在这么宽，每侧还差多少就先往中间挪多少，跟同一条弹簧出去；
+    /// 形体比它们宽时不挪（鼓起、从卡片缩回来都在原地）。左右两只按窄的那一侧算（第二件只往左宽时右边不动），第二件那一格按左边算。
+    /// </summary>
+    private void RideWings(Windows.Foundation.Rect was, SpringSpec? spring)
+    {
+        if (!_notch)
+        {
+            // 胶囊：两头跟着边走
+            var edge = _pulledAway ? 0 : was.X - _cardRect.X;
+            SlideBy(_wingLeft, edge, spring);
+            SlideBy(_wingSecond, edge, spring);
+            SlideBy(_wingRight, -edge, spring);
+            return;
+        }
+
+        var center = StageWidth / 2;
+        var (left, right) = (center - was.X, was.X + was.Width - center);
+        var reach = IslandRules.NotchWidth / 2 + IslandRules.Wing;
+        var ride = _pulledAway ? 0 : IslandRules.Ride(IslandRules.Wing, reach - Math.Min(left, right));
+        SlideBy(_wingLeft, ride, spring);
+        SlideBy(_wingRight, -ride, spring);
+        SlideBy(_wingSecond, _secondPlace == SecondPlace.Slot
+            ? _pulledAway ? 0 : IslandRules.Ride(IslandRules.Wing + IslandRules.SlotWidth, reach + IslandRules.SlotWidth - left)
+            : -ride, spring);
     }
 
     /// <summary>内容从旧的左上角滑到新的（弹簧是现成的一根，不按曲线名取）；spring 是 null 时直接到位。</summary>
@@ -512,6 +539,9 @@ internal sealed unsafe partial class NoticeHost
 
     /// <summary>刚换了一样内容，下一次 Place 不滑（新的自己放大着来）。</summary>
     private bool _swapped;
+
+    /// <summary>这一次是点刘海、往下滑打开的：内容跟形体同一条弹簧亮起来，不另外晚一拍（mac settling）。用一次就清。</summary>
+    private SpringSpec? _openWith;
 
     /// <summary>
     /// 换内容：旧的留在原地淡掉、缩一点（不接点击，0.18 s 后拆掉），新的晚一拍放大着淡入。同一样东西只换边距。
@@ -551,12 +581,13 @@ internal sealed unsafe partial class NoticeHost
             _ghost.Width = _cardRect.Width;
             _ghost.Height = _cardRect.Height;
             _ghost.Padding = _content.Padding;
-            Leave(_ghost, _cardRect.Width);
+            Still(_ghost);
+            Motion.IslandLeave(_ghost, _cardRect.Width / 2, Inset);
             if (_ghostTimer is null)
             {
                 _ghostTimer = _window.DispatcherQueue.CreateTimer();
                 _ghostTimer.IsRepeating = false;
-                _ghostTimer.Interval = TimeSpan.FromSeconds(ContentOutSeconds + 0.03);
+                _ghostTimer.Interval = TimeSpan.FromSeconds(Motion.IslandLeaveSeconds + 0.03);
                 _ghostTimer.Tick += (_, _) => DropGhost();
             }
 
@@ -579,74 +610,41 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>
-    /// 新内容来：晚 60 ms，从 0.9 放大、淡入，顶边正中不动（mac 进场）；两边挂的是各自从 0.85 化出来（mac Melt，0.24 s）。
-    /// 关了动画效果时只淡入。
+    /// 新内容来：晚 60 ms，从 0.9 放大、淡入，顶边正中不动（mac Emerge）；点刘海打开的跟形体同一条弹簧（_openWith）；
+    /// 两边挂的各自从 0.85 化出来（mac Melt，settle）。关了动画效果时只淡入。
     /// </summary>
     private void Arrive()
     {
+        var with = _openWith;
+        _openWith = null;
         if (ReferenceEquals(_content.Child, _wingsPanel))
         {
             Still(_content);
-            Grow(_wingLeft, 0.85f, 0.24, 0, IslandRules.Wing / 2, IslandRules.NotchHeight / 2);
-            Grow(_wingRight, 0.85f, 0.24, 0, IslandRules.Wing / 2, IslandRules.NotchHeight / 2);
+            Motion.IslandMelt(_wingLeft, _wingLeft.Width / 2, _wingLeft.Height / 2);
+            Motion.IslandMelt(_wingRight, IslandRules.Wing / 2, _wingRight.Height / 2);
+            Motion.IslandMelt(_wingSecond, _wingSecond.Width / 2, _wingSecond.Height / 2);
             return;
         }
 
-        Grow(_content, 0.9f, ContentInSeconds, ContentDelayMs, _content.Width is var width && double.IsNaN(width) ? MaxCardWidth / 2 : width / 2, Inset);
+        // 排好版以后才知道多宽：这会儿先按上一次的，Place 里大小定了支点跟着改（CenterOnContent）
+        var center = double.IsNaN(_content.Width) ? _cardRect.Width / 2 : _content.Width / 2;
+        if (with is { } spring && !Motion.Reduced)
+        {
+            Motion.IslandPullIn(_content, spring, center, Inset);
+        }
+        else
+        {
+            Motion.IslandEmerge(_content, center, Inset);
+        }
     }
 
-    private static void Grow(FrameworkElement element, float from, double seconds, int delayMs, double centerX, double centerY)
+    /// <summary>内容的大小定了：正放大着的支点挪到新的顶边正中（不然从旧的那边歪着长）。</summary>
+    private void CenterOnContent()
     {
-        var visual = ElementCompositionPreview.GetElementVisual(element);
-        var compositor = visual.Compositor;
-        var ease = compositor.CreateCubicBezierEasingFunction(new Vector2(0.22f, 1f), new Vector2(0.36f, 1f));
-        visual.StopAnimation("Opacity");
-        visual.StopAnimation("Scale");
-        visual.Opacity = 0;
-        var fade = compositor.CreateScalarKeyFrameAnimation();
-        fade.InsertKeyFrame(1f, 1f, ease);
-        fade.Duration = TimeSpan.FromSeconds(Motion.Reduced ? 0.2 : seconds);
-        fade.DelayTime = TimeSpan.FromMilliseconds(Motion.Reduced ? 0 : delayMs);
-        visual.StartAnimation("Opacity", fade);
-        visual.Scale = Vector3.One;
-        if (Motion.Reduced)
+        if (!_wings)
         {
-            return;
+            ElementCompositionPreview.GetElementVisual(_content).CenterPoint = new Vector3((float)(_cardRect.Width / 2), (float)Inset, 0);
         }
-
-        visual.CenterPoint = new Vector3((float)centerX, (float)centerY, 0);
-        visual.Scale = new Vector3(from, from, 1);
-        var zoom = compositor.CreateVector3KeyFrameAnimation();
-        zoom.InsertKeyFrame(1f, Vector3.One, ease);
-        zoom.Duration = TimeSpan.FromSeconds(seconds);
-        zoom.DelayTime = TimeSpan.FromMilliseconds(delayMs);
-        visual.StartAnimation("Scale", zoom);
-    }
-
-    /// <summary>旧内容走：淡掉、缩到 0.9，缓入（mac 退场）。</summary>
-    private void Leave(FrameworkElement element, double width)
-    {
-        var visual = ElementCompositionPreview.GetElementVisual(element);
-        var compositor = visual.Compositor;
-        var ease = compositor.CreateCubicBezierEasingFunction(new Vector2(0.42f, 0f), new Vector2(1f, 1f));
-        visual.StopAnimation("Opacity");
-        visual.StopAnimation("Scale");
-        visual.Opacity = 1;
-        visual.Scale = Vector3.One;
-        var fade = compositor.CreateScalarKeyFrameAnimation();
-        fade.InsertKeyFrame(1f, 0f, ease);
-        fade.Duration = TimeSpan.FromSeconds(ContentOutSeconds);
-        visual.StartAnimation("Opacity", fade);
-        if (Motion.Reduced)
-        {
-            return;
-        }
-
-        visual.CenterPoint = new Vector3((float)(width / 2), (float)Inset, 0);
-        var shrink = compositor.CreateVector3KeyFrameAnimation();
-        shrink.InsertKeyFrame(1f, new Vector3(0.9f, 0.9f, 1), ease);
-        shrink.Duration = TimeSpan.FromSeconds(ContentOutSeconds);
-        visual.StartAnimation("Scale", shrink);
     }
 
     /// <summary>停掉还在走的进场 / 退场，回到原样。</summary>
@@ -659,13 +657,25 @@ internal sealed unsafe partial class NoticeHost
         visual.Scale = Vector3.One;
     }
 
-    /// <summary>刘海形态露面：从顶边一条线长出来（mac tucked → 该有的样子），内容晚一拍。</summary>
+    /// <summary>刘海形态露面：从顶边一条线长出来（mac tucked → 该有的样子），内容晚一拍，两边的贴着边出去，阴影跟着形体。</summary>
     private void GrowOut()
     {
-        Morph(Tucked(), null);
-        Morph(_form, _stance == Stance.Card ? IslandBloom : IslandGrow);
+        var spring = _stance == Stance.Card ? Motion.IslandBloom : _stance == Stance.Line || _glance ? Motion.IslandGrow : MotionCurves.Of(MotionCurve.Retract)!.Value;
+        var tucked = Tucked();
+        Morph(tucked, null);
+        Morph(_form, spring);
         Arrive();
-        Settle(IslandGrow.SettleSeconds);
+        if (_wings)
+        {
+            RideWings(new Windows.Foundation.Rect(tucked.X, 0, tucked.Width, 0), spring);
+        }
+
+        var shadow = _shadowOn;
+        _shadowOn = false;
+        _shadow.StopAnimation("Opacity");
+        _shadow.Opacity = 0;
+        SetShadow(shadow, spring);
+        Settle(spring.SettleSeconds);
     }
 
     /// <summary>刘海形态收起：内容先走，形体晚一拍缩回顶边那条线；返回走多久。</summary>
@@ -674,12 +684,12 @@ internal sealed unsafe partial class NoticeHost
         var retract = MotionCurves.Of(MotionCurve.Retract)!.Value;
         if (!_pulledAway)
         {
-            Leave(_content, _cardRect.Width);
+            Motion.IslandLeave(_content, _cardRect.Width / 2, Inset);
         }
 
-        SetShadow(false);
-        Morph(Tucked(), retract, CloseDelayMs);
-        return retract.SettleSeconds + CloseDelayMs / 1000.0;
+        SetShadow(false, retract, Motion.IslandRetractLag);
+        Morph(Tucked(), retract, Motion.IslandRetractLag);
+        return retract.SettleSeconds + Motion.IslandRetractLag / 1000.0;
     }
 
     // ---- 触控板两指：往下拉开、往上推回，跟着手走（mac Island+Pull）；左右滑切歌
@@ -693,8 +703,10 @@ internal sealed unsafe partial class NoticeHost
     private double _across;
     private double _down;
     private long _gestureAt;
-    private long _gestureStart;
     private bool _gestureDone;
+
+    /// <summary>最近几下（时刻秒, 一共往下走了多远）：松手时的手速只看最后 80 毫秒（mac pullSpeed）。</summary>
+    private readonly List<(double Time, double Distance)> _pullSamples = new();
 
     /// <summary>正跟手：从哪种形体到哪种；开（true）还是收。</summary>
     private (Form From, Form To, bool Opens)? _pull;
@@ -709,7 +721,8 @@ internal sealed unsafe partial class NoticeHost
         var now = Environment.TickCount64;
         if (now - _gestureAt > GestureGapMs)
         {
-            (_across, _down, _gestureStart, _gestureDone) = (0, 0, now, false);
+            (_across, _down, _gestureDone) = (0, 0, false);
+            _pullSamples.Clear();
         }
 
         _gestureAt = now;
@@ -727,6 +740,10 @@ internal sealed unsafe partial class NoticeHost
         {
             _down += points;
         }
+
+        var time = now / 1000.0;
+        _pullSamples.Add((time, _down));
+        _pullSamples.RemoveAll(sample => time - sample.Time > 0.1);
 
         if (_pull is not null)
         {
@@ -812,14 +829,17 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>收起以后会是的形体：两边还挂着东西、空闲也露着就是那个，不然是顶边一条线。</summary>
     private Form RestForm()
     {
-        var top = _pin is null ? TopVisible() : null;
+        var top = _pin is null && _pinnedQuestion is null ? TopVisible() : null;
         if (top is null && !WantsIdle)
         {
             return Tucked();
         }
 
-        var width = IslandRules.NotchWidth + (top is null ? 0 : 2 * IslandRules.Wing);
-        return new Form((StageWidth - width) / 2, 0, width, IslandRules.NotchHeight, (top is null ? 8 : 12) * QuadCorner, top is null ? 0 : 10);
+        // 收起以后第二件也会露出来：在左边外面占一格时往左多宽一截
+        var slot = top is not null && CapsuleActivities.PlaceSecond(top.Kind, top.Reading.Kind != CapsuleReadingKind.None, SecondVisible() is not null) == SecondPlace.Slot
+            ? IslandRules.SlotWidth : 0;
+        var width = IslandRules.NotchWidth + (top is null ? 0 : 2 * IslandRules.Wing + slot);
+        return new Form((StageWidth - width - slot) / 2, 0, width, IslandRules.NotchHeight, (top is null ? 8 : 12) * QuadCorner, top is null ? 0 : 10);
     }
 
     private void Pull()
@@ -871,9 +891,10 @@ internal sealed unsafe partial class NoticeHost
         _pull = null;
         _gestureDone = true;
         var travel = Math.Abs(pull.To.Height - pull.From.Height);
-        var points = Math.Abs(_down);
-        var seconds = Math.Max(0.03, (_gestureAt - _gestureStart) / 1000.0);
-        if (IslandRules.Commits(IslandRules.Pulled(points, travel), travel, points / seconds) == pull.Opens)
+        // 往哪个方向推都按「往那个方向走了多少」算；停住再松手是 0
+        var points = pull.Opens ? _down : -_down;
+        var speed = ShelfSwipe.Velocity(_pullSamples, _gestureAt / 1000.0) * (pull.Opens ? 1 : -1);
+        if (IslandRules.Commits(IslandRules.Pulled(points, travel), travel, speed) == pull.Opens)
         {
             // 停在开着的样子（拉开了，或者没推够）
             var spring = MotionCurves.Of(pull.Opens ? MotionCurve.Island : MotionCurve.Pop)!.Value;
@@ -901,9 +922,10 @@ internal sealed unsafe partial class NoticeHost
 
         void Settled(SpringSpec spring)
         {
+            // 内容的淡、缩跟形体同一条弹簧回去（mac withAnimation(motion) { pull = 0 }）
             var visual = ElementCompositionPreview.GetElementVisual(_content);
-            visual.StartAnimation("Scale", Motion.CurveTo(visual.Compositor, Vector3.One, new SpringSpec(0.2, 0)));
-            visual.StartAnimation("Opacity", Motion.CurveTo(visual.Compositor, 1f, new SpringSpec(0.2, 0)));
+            visual.StartAnimation("Scale", Motion.CurveTo(visual.Compositor, Vector3.One, spring));
+            Motion.IslandFollow(visual, 1f, spring);
             Settle(spring.SettleSeconds);
         }
     }
@@ -913,8 +935,8 @@ internal sealed unsafe partial class NoticeHost
     private void Skip(bool next)
     {
         _gestureDone = true;
-        var media = (_wings ? FindVisible(_wingsId) : FindVisible(_cardId))?.Media ??
-                    (_wings ? VisibleActivities().FirstOrDefault(activity => activity.Media is not null)?.Media : null);
+        // 露在两边的（哪怕是第二件）、它的卡片开着时认（mac swipeTrack）
+        var media = _wings ? FindVisible(_wingsId)?.Media ?? FindVisible(_secondId)?.Media : FindVisible(_cardId)?.Media;
         if (media is null || (next ? !media.Snapshot.CanNext : !media.Snapshot.CanPrevious))
         {
             return;
@@ -929,12 +951,14 @@ internal sealed unsafe partial class NoticeHost
 
         if (!_wings || Motion.Reduced)
         {
-            (_wings ? _wingCover : _mediaCover).Flash(next ? NextGlyph : PreviousGlyph);
+            (_wings ? FindVisible(_wingsId)?.Media is null ? _secondCover : _wingCover : _mediaCover).Flash(next ? NextGlyph : PreviousGlyph);
             return;
         }
 
         const double reach = 24;
-        Morph(_form with { X = _form.X - (next ? 0 : reach), Width = _form.Width + reach }, new SpringSpec(0.12, 0));
+        // 伸出去、弹回来都是形体眼下的那条：指针停在上面（鼓着）是 pop，不在是 retract
+        SpringSpec Curve() => MotionCurves.Of(_peeking ? MotionCurve.Pop : MotionCurve.Retract)!.Value;
+        Morph(_form with { X = _form.X - (next ? 0 : reach), Width = _form.Width + reach }, Curve());
         _skipArrow ??= new FontIcon
         {
             FontSize = 11,
@@ -949,10 +973,10 @@ internal sealed unsafe partial class NoticeHost
             _cardHost.Children.Add(_skipArrow);
         }
 
-        _skipArrow.Glyph = next ? Glyphs.ChevronRight : Glyphs.ChevronLeft;
-        _skipArrow.Margin = new Thickness(next ? _form.X + _form.Width + 5 : _form.X - reach + 7, _form.Y + Math.Min(_form.Height, IslandRules.NotchHeight) / 2 - 6, 0, 0);
-        Motion.FadeIn(_skipArrow, 0.08);
-        Settle(0.7);
+        _skipArrow.Glyph = next ? NextGlyph : PreviousGlyph;
+        _skipArrow.Margin = new Thickness(next ? _form.X + _form.Width + 3.5 : _form.X - 14.5, _form.Y + Math.Min(_form.Height, IslandRules.NotchHeight) / 2 - 5.5, 0, 0);
+        Motion.IslandMelt(_skipArrow, 5.5, 5.5);
+        Settle(0.24 + Curve().SettleSeconds);
         if (_skipBack is null)
         {
             _skipBack = _window.DispatcherQueue.CreateTimer();
@@ -960,10 +984,10 @@ internal sealed unsafe partial class NoticeHost
             _skipBack.Interval = TimeSpan.FromSeconds(0.24);
             _skipBack.Tick += (_, _) =>
             {
-                Motion.Fade(_skipArrow, 0, 0.12);
+                Motion.IslandLeave(_skipArrow, 5.5, 5.5, 0.85f);
                 if (_onScreen)
                 {
-                    Morph(_form, MotionCurves.Of(MotionCurve.Pop));
+                    Morph(_form, Curve());
                 }
             };
         }
@@ -1005,17 +1029,19 @@ internal sealed unsafe partial class NoticeHost
 
         if (press)
         {
-            // 点到岛本身：整座缩一下再弹回（mac Press，tapped 时 presses += 1）
-            PressStage();
+            // 点到岛本身：整座缩一下再弹回（mac Press）
+            Motion.IslandPress(_stage, CardTop());
         }
 
+        // 点刘海、往下滑：形体和内容同一条 island（mac settleOpen，只在刘海形态）；点两边的是大面自己那条，先缩一下（mac expandWing）
+        var curve = fromNotch && _notch && !_glance ? MotionCurve.Island : (MotionCurve?)null;
         if (activity is not null)
         {
-            ExpandActivity(activity, curve: MotionCurve.Island);
+            ExpandActivity(activity, curve: curve);
         }
         else
         {
-            OpenBoard(summoned: false, MotionCurve.Island);
+            OpenBoard(summoned: false, curve);
         }
 
         return true;
@@ -1039,9 +1065,11 @@ internal sealed unsafe partial class NoticeHost
         switch (IslandRules.Click(face, isDoubleClick: false))
         {
             case IslandStep.Close:
+                Motion.IslandPress(_stage, CardTop());
                 Hide();
                 break;
             case IslandStep.Turn:
+                Motion.IslandPress(_stage, CardTop());
                 RotateCard(1);
                 break;
         }
@@ -1065,95 +1093,5 @@ internal sealed unsafe partial class NoticeHost
         {
             ExpandActivity(activity);
         }
-    }
-
-    // ---- 一瞥：换歌时两边底下垂一行歌名，约两秒（mac glance）
-
-    private bool _glance;
-    private string? _glanceKey;
-    private DispatcherQueueTimer? _glanceTimer;
-    private TextBlock _glanceTitle = null!;
-    private TextBlock _glanceArtist = null!;
-    private StackPanel _glanceRow = null!;
-
-    private void BuildGlance()
-    {
-        _glanceTitle = new TextBlock
-        {
-            FontSize = 12,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(White(242)),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxWidth = 130,
-        };
-        _glanceArtist = new TextBlock { FontSize = 12, Foreground = new SolidColorBrush(White(140)), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 70 };
-        _glanceRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 5,
-            Height = 18,
-            Margin = new Thickness(14, 3, 14, 11),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Visibility = Visibility.Collapsed,
-        };
-        _glanceRow.Children.Add(new FontIcon { Glyph = MusicGlyph, FontSize = 10, Foreground = new SolidColorBrush(White(140)) });
-        _glanceRow.Children.Add(_glanceTitle);
-        _glanceRow.Children.Add(_glanceArtist);
-    }
-
-    /// <summary>正在播放换了一首：它正露在两边、没停在上面时垂一行（不念、不进最近的提示）。第一次露面不算换歌。</summary>
-    private void Glance(CapsuleActivity? activity)
-    {
-        var key = GlanceKey(activity);
-        var changed = key is not null && _glanceKey is not null && key != _glanceKey;
-        _glanceKey = key ?? _glanceKey;
-        if (activity?.Media is null)
-        {
-            EndGlance();
-            return;
-        }
-
-        if (!changed || !_notch || !_onScreen || _peeking || _fullScreenHidden)
-        {
-            return;
-        }
-
-        _glanceTitle.Text = activity.Title;
-        _glanceArtist.Text = activity.Media.Snapshot.Artist is { Length: > 0 } artist ? "· " + artist : string.Empty;
-        _glanceRow.Visibility = Visibility.Visible;
-        _glance = true;
-        Motion.FadeIn(_glanceRow, 0.2, ContentDelayMs);
-        if (_glanceTimer is null)
-        {
-            _glanceTimer = _window.DispatcherQueue.CreateTimer();
-            _glanceTimer.IsRepeating = false;
-            _glanceTimer.Interval = TimeSpan.FromSeconds(IslandRules.GlanceSeconds);
-            _glanceTimer.Tick += (_, _) =>
-            {
-                if (EndGlance() && _wings)
-                {
-                    Place(expanded: false, curve: MotionCurve.Retract);
-                }
-            };
-        }
-
-        _glanceTimer.Stop();
-        _glanceTimer.Start();
-    }
-
-    private static string? GlanceKey(CapsuleActivity? activity)
-        => activity?.Media is { } media ? $"{activity.Title}\n{media.Snapshot.Artist}" : null;
-
-    private bool EndGlance()
-    {
-        if (!_glance)
-        {
-            return false;
-        }
-
-        _glance = false;
-        _glanceTimer?.Stop();
-        _glanceRow.Visibility = Visibility.Collapsed;
-        return true;
     }
 }

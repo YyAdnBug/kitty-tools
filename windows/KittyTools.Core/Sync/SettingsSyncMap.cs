@@ -132,6 +132,8 @@ public static class SettingsSyncMap
         // 顶部胶囊上的正在播放和它的颜色（PLAN-v34，mac 刘海岛的「正在播放」，键照 mac）
         Flag("islandNowPlaying", "CapsuleNowPlaying");
         Choice("islandMediaColor", "CapsuleMediaColor", MediaRules.Colors);
+        // 歌词（PLAN-v67，键照 mac）；「显示在」（islandDisplay）、跳动条听不听（islandLiveBars）两边都只在这台电脑
+        Choice("islandLyrics", "IslandLyrics", IslandLyrics.Places);
         // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac 刘海岛的「停在刘海上自动展开」，键照 mac；读进来的夹进 0.1–3 秒，同 mac）
         Flag("islandHoverExpands", "IslandHoverExpands");
         // 左键点托盘图标做什么、图标单色还是彩色（PLAN-v54，mac 设置 › 通用 › 菜单栏；「在菜单栏显示图标」mac 留在本机、Windows 没有）

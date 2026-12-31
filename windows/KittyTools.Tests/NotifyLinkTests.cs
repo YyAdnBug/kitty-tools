@@ -98,6 +98,26 @@ public sealed class NotifyLinkTests
             "名字以 Windows 开头的别的文件夹不算");
     }
 
+    /// <summary>命令行发来的（PLAN-v67，mac issue #113）：装在装程序的地方的开得了；系统的协议、系统也认领的、下载文件夹里的不行。</summary>
+    [TestMethod]
+    public void CommandLineOpensInstalledApps()
+    {
+        var own = new HashSet<string>(StringComparer.Ordinal) { "kittytools" };
+        var folders = new[] { @"C:\Program Files", @"C:\Users\a\AppData\Local\Programs" };
+        const string windows = @"C:\Windows";
+        bool Opens(string url, string? handler, bool claimed = false) => NotifyLink.Opens(new Uri(url), handler, null, own, windows, folders, claimed);
+        Assert.IsTrue(Opens("kettu://session/1", @"C:\Program Files\Kettu\Kettu.exe"));
+        Assert.IsTrue(Opens("kettu://session/1", @"C:\Users\a\AppData\Local\Programs\Kettu\Kettu.exe"));
+        Assert.IsFalse(Opens("kettu://session/1", @"C:\Users\a\Downloads\Kettu.exe"));
+        Assert.IsFalse(Opens("kettu://session/1", null));
+        Assert.IsFalse(Opens("kittytools://notify?title=x", @"C:\Program Files\Kettu\Kettu.exe"));
+        Assert.IsFalse(Opens("ssh://host", @"C:\Program Files\PuTTY\putty.exe"));
+        Assert.IsFalse(Opens("ms-settings:privacy", @"C:\Program Files\Kettu\Kettu.exe"));
+        Assert.IsFalse(Opens("kettu://session/1", @"C:\Program Files\Kettu\Kettu.exe", claimed: true));
+        Assert.IsFalse(Opens("kettu://session/1", @"C:\Windows\System32\x.exe"));
+        Assert.IsFalse(Opens("file:///C:/x.exe", @"C:\Program Files\Kettu\Kettu.exe"));
+    }
+
     [TestMethod]
     public void ThrottleLimitsBursts()
     {
@@ -229,8 +249,8 @@ public sealed class NotifyLinkTests
     public void SettingsExamplesWork()
     {
         const string prefix = "kittytools://notify?";
-        var examples = NotifyExamples.All("kittytools");
-        CollectionAssert.AreEqual(new[] { "powershell", "cmd", "claude", "codex", "url" }, examples.Select(example => example.Id).ToArray());
+        var examples = NotifyExamples.All("kittytools", @"C:\Program Files\Kitty Tools\kitty-ask.exe");
+        CollectionAssert.AreEqual(new[] { "powershell", "cmd", "activity", "ask", "claude-ask", "claude", "codex", "url" }, examples.Select(example => example.Id).ToArray());
         var count = 0;
         foreach (var example in examples)
         {
@@ -261,6 +281,12 @@ public sealed class NotifyLinkTests
             var line = $"{{\"cwd\":\"{cwd}\",\"message\":\"Claude needs your permission to use Bash\",\"title\":\"t\"}}";
             Assert.AreEqual("Claude needs your permission to use Bash", Regex.Match(line, pattern).Groups[1].Value);
         }
+
+        // 批准命令：合法的 JSON，跑的是带引号的小工具路径（bash 认正斜杠），只认要跑命令的那两样
+        using var hooks = JsonDocument.Parse(examples.First(example => example.Id == "claude-ask").Code);
+        var request = hooks.RootElement.GetProperty("hooks").GetProperty("PermissionRequest")[0];
+        Assert.AreEqual("Bash|PowerShell", request.GetProperty("matcher").GetString());
+        Assert.AreEqual("\"C:/Program Files/Kitty Tools/kitty-ask.exe\" hook", request.GetProperty("hooks")[0].GetProperty("command").GetString());
 
         // Codex 把一段 JSON 接在最后：前面的 # 让它变成注释
         StringAssert.EndsWith(examples.First(example => example.Id == "codex").Code, " #\"]");

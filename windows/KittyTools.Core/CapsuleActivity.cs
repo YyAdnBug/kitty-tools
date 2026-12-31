@@ -6,14 +6,26 @@
 namespace KittyTools.Core;
 
 /// <summary>
-/// 活动的类别，也是先后：后面的先露（mac Island.Activity.Kind 里 Windows 做的这几样，录制 &gt; 提醒倒数 &gt; 正在播放；
-/// 文件暂存排最后：mac 平时没有记号、点刘海看，Windows 没有那一张，挂在胶囊上但谁都比它要紧，PLAN-v57 §2）。
+/// 活动的类别，也是先后：后面的先露（mac Island.Activity.Kind 里 Windows 做的这几样，先后同 mac：录制 &gt; 进行中 &gt; 压着的提醒 &gt;
+/// 别的程序的 &gt; 保持唤醒 &gt; 提醒倒数 &gt; 正在播放；专注、日程 Windows 没有）；文件暂存排最后：mac 平时没有记号、点刘海看，Windows 没有那一张，挂在胶囊上但谁都比它要紧，PLAN-v57 §2）。
 /// </summary>
 public enum CapsuleActivityKind
 {
     Shelf,
     Media,
     Reminder,
+
+    /// <summary>保持唤醒（KeepAwake）：一挂几个小时，读数是倒数（无限期的没有读数）。</summary>
+    Awake,
+
+    /// <summary>
+    /// 别的程序挂上来的（PLAN-v67，mac issue #112，PublicLinks）：排在自家等不得的几样（长任务、录制）后面，免得被外面的挤掉；
+    /// 盖过提醒倒数和正在播放（mac 同）。
+    /// </summary>
+    External,
+
+    /// <summary>开会、通话时到点先压着没弹的提醒：已经到点了，比倒数、保持唤醒、别的程序的都要紧（mac heldReminder）。</summary>
+    HeldReminder,
 
     /// <summary>进行中的提示缩过来的（一圈进度 + 百分比），比录制低、比提醒高（mac 同）。</summary>
     Progress,
@@ -54,6 +66,14 @@ public readonly record struct CapsuleReading(CapsuleReadingKind Kind, DateTime A
 
 /// <summary>排先后用的那几样（Shell 那边的活动带着按钮、封面，这里只看这些）。</summary>
 public readonly record struct CapsuleSlot(string Id, CapsuleActivityKind Kind, DateTime Started, bool OnWings = true);
+
+/// <summary>第二件事的记号放在哪：不露 / 右边那一截 / 左边外面另占的一格。</summary>
+public enum SecondPlace
+{
+    None,
+    Right,
+    Slot,
+}
 
 public static class CapsuleActivities
 {
@@ -128,6 +148,23 @@ public static class CapsuleActivities
         => Ranked(slots.Where(slot => slot.OnWings)).Select(slot => slot.Id).FirstOrDefault();
 
     /// <summary>
+    /// 同时露的第二件（PLAN-v67，mac Activity.second）：剩下的里面最要紧的，只露它的记号；第三件起不露。没有是 null。
+    /// </summary>
+    public static string? Second(IEnumerable<CapsuleSlot> slots)
+    {
+        var all = slots.ToList();
+        var top = Top(all);
+        return top is null ? null : Top(all.Where(slot => slot.Id != top));
+    }
+
+    /// <summary>
+    /// 第二件露在哪（mac IslandWings）：最要紧的那件右边是空的就放右边；右边有读数时在左边外面另占一格（Slot）；最要紧的是正在播放时
+    /// 右边是跳动条、没地方也不占格，不露。
+    /// </summary>
+    public static SecondPlace PlaceSecond(CapsuleActivityKind top, bool hasReading, bool hasSecond)
+        => !hasSecond || top == CapsuleActivityKind.Media ? SecondPlace.None : hasReading ? SecondPlace.Slot : SecondPlace.Right;
+
+    /// <summary>
     /// 卡片开着时滚轮往下 / 点「下一个」：轮到下一个活动的卡片，轮完回到第一个（mac 两指下滑，轮完是「那一张」——Windows 没有那一张）。
     /// 现在这个已经不在了从第一个开始；只有一个（或没有）时返回 null（不用换）。
     /// </summary>
@@ -178,7 +215,29 @@ public sealed record MediaSnapshot
     public bool CanSeek { get; init; }
 
     public bool CanToggle { get; init; } = true;
+
+    /// <summary>专辑（只用来查歌词）。</summary>
+    public string? Album { get; init; }
+
+    /// <summary>放歌的是谁（系统媒体会话的 SourceAppUserModelId）：认这一首、认它的进程、认是不是浏览器用，不显示、不进日志。</summary>
+    public string Source { get; init; } = string.Empty;
+
+    /// <summary>随机开没开、循环是哪一档；null = 这个程序不支持（卡片上不画那个按钮）。</summary>
+    public bool? Shuffle { get; init; }
+
+    public MediaRepeat? Repeat { get; init; }
 }
+
+/// <summary>循环的档（和系统的 MediaPlaybackAutoRepeatMode 一样的先后）。</summary>
+public enum MediaRepeat
+{
+    None,
+    Track,
+    List,
+}
+
+/// <summary>岛上的这一首（PLAN-v67，mac NowPlaying.Track）：认出它那一刻的歌名、艺人、时长；Number 每换一首加一（进度条按它认）。</summary>
+public sealed record MediaTrackMark(int Number, string Source, string Title, string? Artist, double? Duration);
 
 /// <summary>刚拖过进度条：At 那一刻把 Title 这一首跳到了 Position（mac NowPlaying.Hold）。</summary>
 public readonly record struct MediaHold(double Position, DateTime At, string Title);
@@ -217,6 +276,7 @@ public static class MediaRules
             Title = Cut(snapshot.Title) ?? string.Empty,
             Artist = Cut(snapshot.Artist),
             App = Cut(snapshot.App),
+            Album = Cut(snapshot.Album),
             Duration = Seconds(snapshot.Duration),
             Elapsed = Seconds(snapshot.Elapsed),
             Rate = double.IsFinite(snapshot.Rate) ? Math.Clamp(snapshot.Rate, 0, MaxRate) : 1,
@@ -270,6 +330,67 @@ public static class MediaRules
             ? reported
             : shown;
     }
+
+    /// <summary>
+    /// next 还是不是 track 那一首（old 是岛上的上一份）：是就还给它，不是就编一个新号（mac NowPlaying.track）。
+    /// 光看歌名、艺人不行：有的播放器（开了「歌词写进标题」的）把歌词逐句写进歌名，一句一换——同一个程序、时长没变、进度接着走
+    /// （或者歌名和上一份一样：自己跳了一下）就还是那一首。时长和认出它那一刻的比，不和上一份比：网页播放器换歌分几步报，先换时长后换歌名时，
+    /// 上一份已经是新时长了。没有时长的（电台）照旧看歌名。
+    /// </summary>
+    public static MediaTrackMark Track(MediaTrackMark? track, MediaSnapshot? old, MediaSnapshot next, DateTime now)
+    {
+        if (track is null || old is null)
+        {
+            return new MediaTrackMark(track?.Number ?? 0, next.Source, next.Title, next.Artist, next.Duration);
+        }
+
+        if (next.Title == track.Title && next.Artist == track.Artist)
+        {
+            // 时长晚到的补上
+            return track with { Duration = track.Duration ?? next.Duration };
+        }
+
+        if (next.Source == track.Source && next.Duration is { } duration && track.Duration == duration)
+        {
+            if (next.Title == old.Title && next.Artist == old.Artist)
+            {
+                return track;
+            }
+
+            if (Position(old, now) is { } was && Position(next, now) is { } here && Math.Abs(was - here) <= HoldTolerance)
+            {
+                return track;
+            }
+        }
+
+        return new MediaTrackMark(track.Number + 1, next.Source, next.Title, next.Artist, next.Duration);
+    }
+
+    /// <summary>算不算换了歌（要不要垂下歌名）：原来就有一首、现在在播、不是那一首了。刚开始放（原来没有）、暂停着换的不算（mac changedTrack）。</summary>
+    public static bool ChangedTrack(MediaTrackMark? old, MediaTrackMark? next, bool isPlaying)
+        => old is not null && next is not null && isPlaying && old.Number != next.Number;
+
+    /// <summary>
+    /// 刚停下，报来的进度还是在播时的那一份（「停了」和「播到哪」分开报，后一样会晚到）：当它停在停下那一刻播到的地方，不闪回上次报的位置
+    /// （mac NowPlaying.stopped）。last：在播时报的最后一份；at：第一次听说它停了的那一刻。
+    /// ponytail: 一直不补的播放器再接着放时，照它上次报的往前推，会多算停着的那一段；真有人碰上再接着自己记
+    /// </summary>
+    public static MediaSnapshot Stopped(MediaSnapshot next, MediaSnapshot last, DateTime at)
+        => next.Title == last.Title && next.Elapsed == last.Elapsed && next.Timestamp == last.Timestamp && Position(last, at) is { } position
+            ? next with { Elapsed = position, Timestamp = at }
+            : next;
+
+    /// <summary>上一首 / 下一首都用不了、又能跳的源（网页里单个视频、播客）：那两个按钮换成后退 / 前进 15 秒（mac usesJumps）。</summary>
+    public static bool UsesJumps(MediaSnapshot snapshot)
+        => !snapshot.CanPrevious && !snapshot.CanNext && snapshot.Elapsed is not null && SeekTarget(0, snapshot) is not null;
+
+    /// <summary>点一下循环换到哪一档：关 → 列表 → 单曲 → 关（mac nextRepeat）。</summary>
+    public static MediaRepeat NextRepeat(MediaRepeat now) => now switch
+    {
+        MediaRepeat.None => MediaRepeat.List,
+        MediaRepeat.List => MediaRepeat.Track,
+        _ => MediaRepeat.None,
+    };
 
     /// <summary>进度条上的位置 0–1。</summary>
     public static double Fraction(double position, double duration)

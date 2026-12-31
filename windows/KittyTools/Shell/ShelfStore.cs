@@ -8,7 +8,7 @@ using KittyTools.Infrastructure;
 
 namespace KittyTools;
 
-internal static class ShelfStore
+internal static partial class ShelfStore
 {
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(2);
 
@@ -17,6 +17,12 @@ internal static class ShelfStore
 
     /// <summary>核到现在还没回话的盘。</summary>
     private static readonly HashSet<string> Stuck = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 放进来时各在哪块盘（卷序列号，Settings.IslandShelfVolumes）：两块 U 盘轮着插都是 E:，插着的是另一块时当没接上、不当成没了
+    /// （mac islandShelfVolumes，按 UUID）。
+    /// </summary>
+    private static Dictionary<string, uint> Volumes => SettingsService.Current.IslandShelfVolumes ??= new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>每次换一份新的、不就地改：设置里存的就是这一份。</summary>
     private static List<string> _items = new();
@@ -33,6 +39,9 @@ internal static class ShelfStore
     {
         var stored = (SettingsService.Current.IslandShelfItems ?? new()).Where(path => !string.IsNullOrEmpty(path) && Path.IsPathFullyQualified(path));
         _items = IslandShelf.Adding(stored, Array.Empty<string>());
+        // 从设置里读回来的字典分大小写：换一份不分的，架子上没有的不留
+        SettingsService.Current.IslandShelfVolumes = new(
+            Volumes.Where(item => _items.Contains(item.Key, StringComparer.OrdinalIgnoreCase)), StringComparer.OrdinalIgnoreCase);
         Refresh();
     }
 
@@ -101,6 +110,11 @@ internal static class ShelfStore
             States.Remove(path);
         }
 
+        foreach (var path in Volumes.Keys.Except(items, StringComparer.OrdinalIgnoreCase).ToList())
+        {
+            Volumes.Remove(path);
+        }
+
         SettingsService.Current.IslandShelfItems = items.Count == 0 ? null : items;
         SettingsService.Save();
     }
@@ -109,11 +123,16 @@ internal static class ShelfStore
     {
         if (Stuck.Contains(root))
         {
-            Apply(paths, paths.ConvertAll(_ => ShelfPresence.Away));
+            Apply(paths, paths.ConvertAll(_ => (ShelfPresence.Away, (uint?)null)));
             return;
         }
 
-        var work = Task.Run(() => paths.ConvertAll(IslandShelf.Check));
+        var known = paths.ConvertAll(path => Volumes.TryGetValue(path, out var volume) ? volume : (uint?)null);
+        var work = Task.Run(() =>
+        {
+            var serial = Serial(root);
+            return paths.Select((path, index) => (IslandShelf.Check(path, known[index], _ => serial), serial)).ToList();
+        });
         if (await Task.WhenAny(work, Task.Delay(CheckTimeout)) == work)
         {
             Apply(paths, await work);
@@ -122,25 +141,33 @@ internal static class ShelfStore
 
         Log.Info($"shelf.check-stuck count={paths.Count}");
         Stuck.Add(root);
-        Apply(paths, paths.ConvertAll(_ => ShelfPresence.Away));
+        Apply(paths, paths.ConvertAll(_ => (ShelfPresence.Away, (uint?)null)));
         _ = SettleAsync(root, paths, work);
     }
 
     /// <summary>卡住的那块盘终于回话了：照它说的记，以后照常核。</summary>
-    private static async Task SettleAsync(string root, List<string> paths, Task<List<ShelfPresence>> work)
+    private static async Task SettleAsync(string root, List<string> paths, Task<List<(ShelfPresence State, uint? Volume)>> work)
     {
         var states = await work;
         Stuck.Remove(root);
         Apply(paths, states);
     }
 
-    private static void Apply(List<string> paths, List<ShelfPresence> states)
+    /// <summary>这块盘的卷序列号；问不到（网络盘、没插着）是 null，那就只看文件在不在。</summary>
+    private static uint? Serial(string root)
+        => root.Length > 0 && GetVolumeInformation(root, IntPtr.Zero, 0, out var serial, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0) != 0 && serial != 0 ? serial : null;
+
+    [System.Runtime.InteropServices.LibraryImport("kernel32.dll", EntryPoint = "GetVolumeInformationW", StringMarshalling = System.Runtime.InteropServices.StringMarshalling.Utf16)]
+    private static partial int GetVolumeInformation(
+        string root, IntPtr name, uint nameSize, out uint serial, IntPtr maxComponent, IntPtr flags, IntPtr fileSystem, uint fileSystemSize);
+
+    private static void Apply(List<string> paths, List<(ShelfPresence State, uint? Volume)> states)
     {
         var gone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var changed = false;
+        var (changed, remembered) = (false, false);
         for (var index = 0; index < paths.Count; index++)
         {
-            var (path, state) = (paths[index], states[index]);
+            var (path, (state, volume)) = (paths[index], states[index]);
             // 核着的这一会儿已经拿掉的不管
             if (!_items.Contains(path, StringComparer.OrdinalIgnoreCase))
             {
@@ -153,6 +180,11 @@ internal static class ShelfStore
                 continue;
             }
 
+            if (state == ShelfPresence.Here && volume is { } serial && Volumes.TryAdd(path, serial))
+            {
+                remembered = true;
+            }
+
             changed |= StateOf(path) != state;
             States[path] = state;
         }
@@ -161,6 +193,11 @@ internal static class ShelfStore
         {
             Set(_items.Where(path => !gone.Contains(path)).ToList());
             Log.Info($"shelf.pruned gone={gone.Count} left={_items.Count}");
+        }
+
+        if (remembered)
+        {
+            SettingsService.Save();
         }
 
         if (changed)

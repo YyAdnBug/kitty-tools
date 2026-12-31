@@ -44,5 +44,16 @@ public static partial class L10nTable
             "The notch and the timers beside it go away. Notices still appear. Your settings are kept for when you add it back"),
         ("两指往上推：收起；正在放歌时左右滑切歌", "Swipe up with two fingers to close; swipe left or right to change songs while music is playing"),
         ("用快捷键打开时：选快捷动作、执行", "When opened with the shortcut: choose and run a quick action"),
+        // ---- 刘海岛跟上 mac 0.12.1（PLAN-v67）：只写 Windows 换了说法的
+        ("在主显示器顶上正中", "At the top center of the main display"),
+        ("选所有显示器时，每块屏顶上都有一块，挂着的东西一起露着；提示照旧只出在指针所在的屏上。哪块屏上的程序全屏了，那一块先藏起来。",
+            "With All Displays, every screen gets one at the top, showing the same activities. Notices still appear only on the screen with the pointer. On a screen where an app is full screen, it hides."),
+        ("只听正在放歌的那个程序，算出高低就扔，不保存、不发送。", "Listens only to the app that’s playing, works out the bar heights, and throws the sound away. Nothing is saved or sent."),
+        ("这台电脑的 Windows 版本听不了单个程序的声音，条摆着不动", "This version of Windows can’t listen to a single app, so the bars stay still"),
+        ("没听到声音。换首歌再看", "No sound heard. Try another song"),
+        ("脚本停在这里，等你在岛上点了再往下走；编号由你起，没点、关掉、到点都是空的。第一次会单独问你一次；开着全屏程序、锁着屏幕时不弹",
+            "The script waits here until you click a button on the notch. You choose the IDs; the result is empty if you don’t click, close it, or time runs out. The first time, you’re asked separately. It doesn’t appear while an app is full screen or the PC is locked"),
+        ("并进 %USERPROFILE%\\.claude\\settings.json：它要跑命令时，岛上把整条命令写出来，点「允许」才跑。终端里照样能选，在那边选了卡片自己收；没点、关掉、命令超过 300 个字或 6 行时只在终端里问",
+            "Merge into %USERPROFILE%\\.claude\\settings.json: when it wants to run a command, the notch shows the whole command and runs it only if you click Allow. You can still answer in the terminal, and the card then closes by itself. If you don’t click, close it, or the command is over 300 characters or 6 lines, it’s only asked in the terminal"),
     ];
 }

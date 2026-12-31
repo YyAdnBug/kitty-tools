@@ -1,4 +1,4 @@
-// 正在播放的封面（mac IslandMedia.IslandArtwork）：两边那一小张和播放卡片上那一张都是它。
+// 正在播放的封面（mac IslandMedia.IslandMediaArt）：两边那一小张和播放卡片上那一张都是它。没有封面画放歌那个程序的图标，再没有是一个音符。
 // 换歌时前后都有封面才翻面：0.14 秒缓入转到侧立（90°），侧立的那一刻换成新的、摆到另一侧（−90°），再用 0.32 秒 / bounce 0.3 的弹簧转回来。
 // 连着换歌时接着画正画着的那一张，不闪一下中间那张。系统关了动画效果时直接换。
 // 左右滑切歌时上面闪一下箭头（mac IslandSkipArrow）：暗一层底 + 白色的下一首 / 上一首，0.5 秒，不跟着翻。
@@ -30,8 +30,10 @@ internal sealed partial class MediaCover : Grid
     private Border? _skip;
     private DispatcherQueueTimer? _skipOver;
 
-    public MediaCover(double size, double radius)
+    /// <summary>圆角跟着大小走（mac size × 0.225）。</summary>
+    public MediaCover(double size)
     {
+        var radius = size * 0.225;
         Width = size;
         Height = size;
         _face = new Border { CornerRadius = new CornerRadius(radius) };
@@ -52,15 +54,22 @@ internal sealed partial class MediaCover : Grid
         };
     }
 
-    /// <summary>画这一张；没有封面时画 empty 的底和 mark（音符）。</summary>
-    public void Show(ImageSource? cover, Brush? empty = null, UIElement? mark = null)
+    /// <summary>画这一份：封面 → 程序的图标 → 音符；null = 什么都不画。</summary>
+    public void Show(CapsuleMedia? media)
     {
-        if (cover is null)
+        if (media?.Cover is not { } cover)
         {
             _cover = null;
             Settle();
-            _face.Background = empty;
-            _face.Child = mark;
+            _face.Background = media is null ? null
+                : media.AppIcon is { } icon ? new ImageBrush { ImageSource = icon, Stretch = Stretch.Uniform }
+                : new SolidColorBrush(Windows.UI.Color.FromArgb(41, 255, 255, 255));
+            _face.Child = media is null || media.AppIcon is not null ? null : new FontIcon
+            {
+                Glyph = NoticeHost.MusicGlyph,
+                FontSize = Width * 0.5,
+                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(204, 255, 255, 255)),
+            };
             return;
         }
 
