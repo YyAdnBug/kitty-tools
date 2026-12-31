@@ -142,7 +142,7 @@ internal static partial class StatusScreenHost
 
         if (!probe && !Features.IsOn(Feature.StatusScreen))
         {
-            return T("状态屏在 设置 › 通用 › 功能 里关着");
+            return T("状态屏插件没添加");
         }
 
         if (ScreenshotSession.IsActive || ScrollingCapture.Active)

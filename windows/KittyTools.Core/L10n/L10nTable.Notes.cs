@@ -107,7 +107,6 @@ public static partial class L10nTable
         ("{0} 状态屏", "{0} Status Screen"),
         ("选一个状态进入：{0}", "Choose a status to enter: {0}"),
         ("找不到这个状态", "Can’t find this status"),
-        ("状态屏在 设置 › 通用 › 功能 里关着", "Status Screen is off in Settings › General › Features"),
         ("正在截图", "Taking a screenshot"),
         ("屏幕上的告示没建起来", "Couldn’t show the sign on screen"),
         ("前台是以管理员身份运行的程序，挡不住它的键盘；先切到别的窗口再试",
