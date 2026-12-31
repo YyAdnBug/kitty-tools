@@ -1666,7 +1666,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
         if (!OcrService.HasEngine)
         {
-            OcrService.SayNotInstalled();
+            OcrService.ShowMissing();
             return;
         }
 

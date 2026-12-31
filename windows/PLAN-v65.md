@@ -6,7 +6,7 @@
 **第三、四批**（同日）：总复查 `v62-audit/gap-5.md`、`gap-4.md` 归 pin 的几条，40 行「没对上行号」的，和别的块留给 pin 的逐条接在哪，在 §8 末尾。
 
 - 路径相对 `windows/`；没写目录的在 `KittyTools/Screenshot/`，`Core/` 指 `KittyTools.Core/`。对照的 mac 是 `41cd47d1`，加上 `09fd4633`、`dd4e9b07`。
-- **要和 island、ocr 一起并**：用了 island 的 `NoticeHost.ShowWith`（`00f947aa`）、ocr 的 `OcrService.CopyText` 和 `SayNotInstalled`（`1cf3a11c`），单编这条分支会缺这三个方法；还用了 rec 的 `RecordingSaves.Busy`（`211ee71e`），也要一起并。ocr 的 `3de9c784` 已经并进来了。
+- **要和 island、ocr 一起并**：用了 island 的 `NoticeHost.ShowWith`（`00f947aa`）、ocr 的 `OcrService.CopyText` 和 `ShowMissing`（`1cf3a11c`），单编这条分支会缺这三个方法；还用了 rec 的 `RecordingSaves.Busy`（`211ee71e`），也要一起并。ocr 的 `3de9c784` 已经并进来了。
 - **设置同步表**：这一块加了 Shared 两个（`pinHidesFrame`、`screenshotFileName`），没有要迁移的；合并后 Shared 182、C 组 29。
 - 新设置行一行：`AddShotFileNameRow`（`Settings/SettingsWindow.NewPin.cs`），settings 块摆进页里了。新全局动作两个：`pinsToggle`、`pinsClose`，默认不设键。
 - 临时热键号：钉图停上去时挂 970–973、975–982（Esc 和带 Ctrl 的）；974（O）和第一轮用过的 990–992（A、方向键）都空出来了。
@@ -62,7 +62,7 @@
   **先核对**：① 去边框 + 分层 + DWM 阴影三样同时在，阴影和圆角还画；② 4K 上半屏大的图弹出来不掉帧、右边下边不露底色；③ 隐藏边框以后真的没有阴影和细边（Win10、Win11 各看）；④ 撤销放回来的那一下不闪。
 - **R378 拖边、微调、标注**（`PinWindow.Frame.cs`、`PinWindow.cs`、`PinHost.TakesEdit`、`ShotHistory.UpdateAnnotations` 开头一行）。标注窗口回写时按编号的头 `pin:` 认出是钉图，换图、不碰历史。
   裁好的原图没编出来时，标好的那张就当原图（这一次画的改不了了）：不能退回裁之前的那张，打的码会露出来。
-  **核对**：没点过钉图时按 A、O、方向键都归前台程序，点一下以后才归钉图；换图以后识出来的字清掉重认。识字、拷选中的字走 ocr 共用的 `SayIfSlowAsync` / `CopyText` / `SayNotInstalled`。
+  **核对**：没点过钉图时按 A、O、方向键都归前台程序，点一下以后才归钉图；换图以后识出来的字清掉重认。识字、拷选中的字走 ocr 共用的 `SayIfSlowAsync` / `CopyText` / `ShowMissing`。
 - **R379 两个全局动作、撤销**（`PinHost.ToggleHidden` / `CloseAllByUser` / `Undo`、`HotKeyDefaults`、`ActionSections`、`ShellRuntime.RunAction`）。关掉的钉图先藏着，那条提示收了才真的关（`NoticeHost.ShowWith` 的 `gone`；再说一遍时前一条被换掉不算，`_undoTurn`）。托盘、主界面、快捷键页、启动器都认这两个编号。
   **核对**：别的程序全屏时提示不出，`gone` 当场就叫：钉图还在淡，要淡完再关（`Discard` 看 `_keep`）；点「撤销」是先放回来、后叫 `gone`。
 - **R380 截图文件名**（`Core/ShotFileName.cs`、`ScreenshotOutput.FileStem` / `QuickSavePngAsync` / `SavePngAsAsync`、`ShotHistory.SourceFor`）。程序名按图记着（`ConditionalWeakTable`，图放掉就没了），历史里再存用记录里的来源；从历史读出来的、钉图标过一遍换上来的是新的一份，来源跟过去（`ShotHistory.RememberSource`），所以钉图、角落卡存的时候不用另传 `app`。
@@ -493,7 +493,7 @@ mac 这扇窗口没有自己的动画，Windows 也没有；删、放回时没�
 | 谁留的 | 说什么 | 接在哪 |
 |---|---|---|
 | ocr（PLAN-v64） | 识字外面包 `SayIfSlowAsync`、不出结果的调 `HideSlowNotice` | `PinWindow.RecognizedTextAsync`、`RecognizeAsync`、右键「翻译」；`ShotHistoryWindow.RecognizeAsync` |
-| ocr（PLAN-v64） | `SayNotInstalled`、`CopyText`、`NotifyCopied` | 同上，加 `PinWindow.CopySelected` |
+| ocr（PLAN-v64） | `ShowMissing`、`CopyText`、`NotifyCopied` | 同上，加 `PinWindow.CopySelected` |
 | rec（PLAN-v66） | 录屏卡右下角的「修剪…」 | `ScreenshotCard` 四角那一段（`Trim(video)`） |
 | rec（PLAN-v66） | 取消只停这一段 | `ScreenshotCard.Compress`（`CompressionService.Cancel(video)`），转 GIF 同样 |
 | rec（PLAN-v66） | 「一次只做一段」的注释 | `ScreenshotCard.ConvertToGif` 上面，改了 |

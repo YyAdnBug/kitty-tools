@@ -1367,7 +1367,7 @@ internal sealed partial class PinWindow : Window
     {
         if (!OcrService.HasEngine)
         {
-            OcrService.SayNotInstalled();
+            OcrService.ShowMissing();
             return null;
         }
 

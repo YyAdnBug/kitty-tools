@@ -1,7 +1,7 @@
 // 识字：Windows.Media.Ocr。超过 MaxImageDimension 先等比缩小；字太小时放大再认一遍、框得太小时补一圈背景（OcrScale，同 Text Grab）；中日韩文字之间的空格去掉；
 // 按行框切段、段内接行交给 Core 的 OcrText（和 mac 的 OCR.paragraphs / joiningLines 同一套规则）。
-// 引擎按「设置里的第一 / 第二语言」挑：用户语言的识字引擎里只有英文时，中文是识别不出来的，
-// 要按没装组件处理，而不是随便拿一个引擎硬认（第二版 §2 P3）。
+// 引擎按「设置里的第一 / 第二语言」挑（Core OcrLanguages）：用户语言的识字引擎里只有英文时，中文是识别不出来的，
+// 要按没装组件处理，而不是随便拿一个引擎硬认（第二版 §2 P3）。剪贴板图片的后台识字（OcrQueue）也从这里挑。
 // 长图切成 1280 行一段分开认、同时最多 3 段，接起来时去掉切断的和重了的（Core 的 OcrBands，PLAN-v64，mac 2026-12-30）：图越大引擎看得越粗，小字先没了。
 // 「接行」时认出来的像代码、终端输出就一行一行原样，换行、缩进、空行照图上的位置补回来（Core 的 OcrCode）。
 // 识字的几个入口（框选识字、截图工具栏、钉图、截图历史、长图标注）先过 CopyBarcodesAsync：有二维码 / 条码就拷码的内容（REVIEW R105）。
@@ -24,33 +24,63 @@ internal static class OcrService
     public static bool Installed => _installed || (_installed = HasEngine);
     private static bool _installed;
 
-    /// <summary>挑一个能读设置里第一 / 第二语言的引擎；一个都读不了就新建不出来（返回 null）。</summary>
+    /// <summary>挑一个读得了用户语言的引擎（规则在 Core OcrLanguages，REVIEW R478）；没装返回 null，提示用 <see cref="ShowMissing"/>。</summary>
     public static OcrEngine? PickEngine()
     {
         try
         {
-            var needed = NeededTags();
-            foreach (var language in OcrEngine.AvailableRecognizerLanguages)
+            var installed = OcrEngine.AvailableRecognizerLanguages;
+            var tags = installed.Select(language => language.LanguageTag).ToList();
+            var (first, second) = Languages();
+            var readsSecond = (!L10n.IsEnglish && OcrLanguages.IsChinese(second)) ||
+                              SettingsService.SystemLanguages().Any(tag => NewInstallDefaults.SystemLanguage(tag) == second);
+            var picked = OcrLanguages.Pick(tags, first, second, readsSecond);
+            // 换了才记：「认出来是乱码」的反馈，看这一行就知道用的哪个引擎、装了哪些
+            var state = $"lang={picked ?? "none"} installed={string.Join(',', tags)}";
+            if (state != _logged)
             {
-                if (!needed.Any(tag => Covers(language.LanguageTag, tag)))
-                {
-                    continue;
-                }
-
-                var engine = OcrEngine.TryCreateFromLanguage(language);
-                if (engine is not null)
-                {
-                    return engine;
-                }
+                _logged = state;
+                Log.Info($"ocr.engine {state}");
             }
 
-            return OcrEngine.TryCreateFromUserProfileLanguages();
+            return picked is null ? null : OcrEngine.TryCreateFromLanguage(installed.First(language => language.LanguageTag == picked));
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Warn($"ocr.engine-failed {ex.GetType().Name}");
             return null;
         }
     }
+
+    private static string? _logged;
+
+    /// <summary>
+    /// 「没装某某识字组件」：说一声、写明去哪装，按钮「打开设置」（不自己弹系统设置，PLAN-v8 H14）。识字的每个入口都用这一句。
+    /// 截图遮罩和长图标注盖满整屏、压在所有窗口上面：点了先让开，不然系统设置开在底下看不见。
+    /// </summary>
+    public static void ShowMissing()
+    {
+        var (first, second) = Languages();
+        var missing = OcrLanguages.Missing(first, second);
+        var name = missing == Lang.ZhHans ? L10n.Id("ocr.chinese", "中文") : missing.DisplayTitle();
+        var open = NoticeActions.SystemSettings("ms-settings:regionlanguage");
+        NoticeHost.Show(
+            T("没装{0}识字组件", name),
+            T("设置 › 时间和语言 › 语言和区域 › {0} › 语言选项 › 光学字符识别", name),
+            NoticeTone.Warning,
+            open with
+            {
+                Run = () =>
+                {
+                    ScreenshotSession.FinishCurrent();
+                    LongAnnotateWindow.StepBack();
+                    open.Run();
+                },
+            });
+    }
+
+    private static (Lang First, Lang Second) Languages()
+        => Langs.Pair(SettingsService.Current.TranslateFirstLanguage, SettingsService.Current.TranslateSecondLanguage);
 
     /// <summary>同时最多认几段（同 mac）。</summary>
     private const int BandConcurrency = 3;
@@ -66,7 +96,9 @@ internal static class OcrService
         bool joined = true,
         string separator = "\n")
     {
-        var engine = PickEngine() ?? throw new InvalidOperationException(T("没装可用的识字组件"));
+        // 拿字的入口都先看 HasEngine；走到这里还没有合适的，是一键打码：号码、邮箱用哪个引擎都认得，有就用
+        var engine = PickEngine() ?? OcrEngine.TryCreateFromUserProfileLanguages()
+            ?? throw new InvalidOperationException(T("没装可用的识字组件"));
         var rows = OcrBands.Rows(width, height);
         IReadOnlyList<CoreOcrLine> lines;
         if (rows.Count == 1)
@@ -229,28 +261,6 @@ internal static class OcrService
     public static void HideSlowNotice() => NoticeHost.HideIfShowing(T("识别中…"));
 
     /// <summary>
-    /// 没装识字组件：说一声、写明去哪装，按钮「打开设置」（不自己弹系统设置，PLAN-v8 H14）。识字的每个入口都用这一句。
-    /// 截图遮罩和长图标注盖满整屏、压在所有窗口上面：点了先让开，不然系统设置开在底下看不见。
-    /// </summary>
-    public static void SayNotInstalled()
-    {
-        var open = NoticeActions.SystemSettings("ms-settings:regionlanguage");
-        NoticeHost.Show(
-            T("没装中文识字组件"),
-            T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
-            NoticeTone.Warning,
-            open with
-            {
-                Run = () =>
-                {
-                    ScreenshotSession.FinishCurrent();
-                    LongAnnotateWindow.StepBack();
-                    open.Run();
-                },
-            });
-    }
-
-    /// <summary>
     /// 本 App 认出来的字写进剪贴板、记进剪贴板历史。剪贴板被别的程序占着没写成：说一声、交回 false，调用方就此停下，别再说「已复制」。
     /// </summary>
     public static bool CopyText(string text, string? html = null)
@@ -367,68 +377,6 @@ internal static class OcrService
         }
 
         return count == 0 ? 0 : total / count;
-    }
-
-    private static IReadOnlyList<string> NeededTags()
-    {
-        var settings = SettingsService.Current;
-        var tags = new List<string>(2);
-        if (!string.IsNullOrWhiteSpace(settings.TranslateFirstLanguage))
-        {
-            tags.Add(settings.TranslateFirstLanguage!);
-        }
-
-        if (!string.IsNullOrWhiteSpace(settings.TranslateSecondLanguage))
-        {
-            tags.Add(settings.TranslateSecondLanguage!);
-        }
-
-        return tags.Count > 0 ? tags : new[] { "zh-Hans", "en" };
-    }
-
-    /// <summary>引擎的语言能不能读我们需要的语言（中文还要看简繁：tag 里没写 script 就当都行）。</summary>
-    internal static bool Covers(string engineTag, string neededTag)
-    {
-        if (string.Equals(engineTag, neededTag, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var engineBase = Base(engineTag);
-        if (!string.Equals(engineBase, Base(neededTag), StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        if (!string.Equals(engineBase, "zh", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var engineScript = Script(engineTag);
-        var neededScript = Script(neededTag);
-        return engineScript is null || neededScript is null ||
-               string.Equals(engineScript, neededScript, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string Base(string tag)
-    {
-        var dash = tag.IndexOf('-');
-        return dash < 0 ? tag : tag[..dash];
-    }
-
-    private static string? Script(string tag)
-    {
-        foreach (var part in tag.Split('-'))
-        {
-            if (part.Equals("Hans", StringComparison.OrdinalIgnoreCase) ||
-                part.Equals("Hant", StringComparison.OrdinalIgnoreCase))
-            {
-                return part;
-            }
-        }
-
-        return null;
     }
 
     private static RectD Union(Windows.Media.Ocr.OcrLine line)

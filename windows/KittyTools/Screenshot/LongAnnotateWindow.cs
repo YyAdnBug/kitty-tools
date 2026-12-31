@@ -1227,7 +1227,7 @@ internal sealed partial class LongAnnotateWindow
 
             if (!OcrService.HasEngine)
             {
-                OcrService.SayNotInstalled();
+                OcrService.ShowMissing();
                 return;
             }
 

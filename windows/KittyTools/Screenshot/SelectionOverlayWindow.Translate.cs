@@ -194,7 +194,7 @@ internal sealed partial class SelectionOverlayWindow
             switch (failure.Kind)
             {
                 case ScreenshotTranslator.FailureKind.NoEngine:
-                    OcrService.SayNotInstalled();
+                    OcrService.ShowMissing();
                     break;
                 case ScreenshotTranslator.FailureKind.Recognize:
                     NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);

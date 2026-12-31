@@ -97,7 +97,7 @@
   不高的图也走同一条路：一个字没有、又高过 384 行就切两半再认。盖回原图时，一行只有一个字、比正文高 1.3 倍、近似方的（图标认成的字）不要（`OcrText.DroppingIconLines`）。
   剪贴板历史的图片（`Clipboard/OcrQueue.cs`）走 `ShotHistory.RecognizeFileAsync`：长图按段解码，存着换行；搜索和摘要去掉中文之间的空格（`OcrHit.Searchable`），旧的那几条也搜得到。
   识得慢（过 0.3 秒）出一条「识别中…」（`OcrService.SayIfSlowAsync`），出了结果就换掉；对照改字开窗、译文贴上之前自己收（`HideSlowNotice`）。
-  三份共用的（都在 `OcrService`，别再各写各的）：`SayNotInstalled()` 没装识字组件时说去哪装、带「打开设置」；`CopyText(text, html = null)` 写剪贴板 + 记历史，没写进去就说「没能复制 · 剪贴板被别的程序占着，稍后再试」、交回 false，调用方就此停下；`KeepRecognized(text)` 截图翻译认出的原文，按「复制识别出的原文」拷或只记历史。
+  三份共用的（都在 `OcrService`，别再各写各的）：`ShowMissing()` 没装识字组件时说去哪装、带「打开设置」；`CopyText(text, html = null)` 写剪贴板 + 记历史，没写进去就说「没能复制 · 剪贴板被别的程序占着，稍后再试」、交回 false，调用方就此停下；`KeepRecognized(text)` 截图翻译认出的原文，按「复制识别出的原文」拷或只记历史。
   **核对**：日志 `ocr.bands count=… lines=…`；4K 整屏的识字时间不比原来慢（切成两三段并行，应该更快）；代码识出来的缩进对不对（引擎给的词框贴着墨迹，和 mac 的行框不一样，要是整体偏一格，调 `OcrCode` 里取字宽的分位数）。
 - **R368 打码认密钥**（`Core/Redaction.cs`、`SelectionOverlayWindow.Redact.cs`、`LongAnnotateWindow.Canvas.cs`）。规则、正则照 mac 抄，期望值照 mac 的 `RedactionTests`。
   正在识字找要打码的内容时，拷贝、识字、翻译先挡住：响一声、说「正在打码，稍等再出图」（`RefusedByRedaction`，截图遮罩和长图标注各一个）；截图里的存储、钉图、贴进 App 由 shot 用同一个挡。
@@ -133,7 +133,7 @@
 - **shot 都接了**（它的 `0495f668`，合进来就有）：截图里的拷贝、存储、另存为、钉图在一键打码时先挡住；有标注时按右键不停掉正在翻的（复查第 5 条）；`CaretPair` 的整块悬停底。和这条分支试合过，不冲突。
 - **shot 的 `ShrinkChip`**：`SelectionOverlayWindow.Chrome.cs` 里那三小段（`using`、调用、函数）从 `0495f668` 原样拿过来的，这样长图标注单独也编得过；试合出来和 shot 那份逐字一样，不会出两份。
 - **shot / pin / input**：`ShotHistoryWindow.cs`、`PinWindow.cs`（识字拷贝那处）、`ExplorerMenu/ExplorerMenuHost.cs`（`CopyImageTextAsync`、`TranslateImageTextAsync`）的 `OcrService.RecognizeAsync` 外面包一层 `OcrService.SayIfSlowAsync(…)` 就有「识别中…」（mac 这几处都有）；自己不出结果提示的，做完调 `OcrService.HideSlowNotice()`。
-  没装识字组件那句换成 `OcrService.SayNotInstalled()`（钉图、截图历史现在说明是空的，右键那两处自己写了一遍）；识字拷贝那几行换成 `if (!OcrService.CopyText(text)) return;`（钉图、截图历史没写进去时现在还说「已复制」）。`SayIfSlowAsync`、`NotifyCopied` 的签名没动。
+  没装识字组件那句换成 `OcrService.ShowMissing()`（钉图、截图历史现在说明是空的，右键那两处自己写了一遍）；识字拷贝那几行换成 `if (!OcrService.CopyText(text)) return;`（钉图、截图历史没写进去时现在还说「已复制」）。`SayIfSlowAsync`、`NotifyCopied` 的签名没动。
 - **shot**：取色 `ScreenshotSession.CopyColor` 没写进剪贴板时一声不吭就收遮罩，查漏第 3 条归 shot，也可以用 `OcrService.CopyText(hex)`。
 - **settings / trans / pin 交过来的都做了**：旧说明文字删了、`TranslateOverlayShot` 和 `ShowRecognized` 的 `shot` 参数删了、钉图上画的打码完成以后还能再改、从钉图开的不再说「已存回截图历史」。截图历史、钉图识字拷贝完的「对照着改」（`TextProofWindow.NotifyCopied`）pin 正在接（同一时刻看它的检出，还没提交）。
 - **input 说的整扇淡入淡出、手形链接按钮，这一块没有要接的**：mac 的 `AnnotateOverlay`、`ScrollCapture` 收起都是当场没（`orderOut`），`TextProofWindow` 是普通窗口；这几处也没有 `.pointerStyle(.link)`。
@@ -475,7 +475,7 @@
 
 - `v62-audit/gap-5.md` 第 3 条（没写进剪贴板照样说「已复制」）：识字拷贝、长图标注的识字、复制二维码三处是真的，改了；译文卡片的「拷贝译文」只说「拷贝失败」、不说为什么，换成同一句；截图翻译和右键「翻译图中文字」开着「复制识别出的原文」时没写进去一声不吭，补上（`TranslateHost.ShowRecognized` 改一处，两边共用）；对照改字、图上选字本来就对，改成共用的一份。截图「拷贝」、长截图本来就说。
 - 长图标注的「拷贝」没写进去时，后面一句「没能拷贝 · 再试一次」把真正的原因盖掉了；存储拿不到图时什么都不说。都改了。
-- 第 2 条里归这一块的：没装识字组件那句做成一份 `OcrService.SayNotInstalled()`，长图标注接上；盖回原图那条以前只在遮罩顶上说，也接上。
+- 第 2 条里归这一块的：没装识字组件那句做成一份 `OcrService.ShowMissing()`，长图标注接上；盖回原图那条以前只在遮罩顶上说，也接上。
 - **顺着看到的**：长图标注置顶、盖满整屏，从它点「对照着改」，改字窗口开在它底下，等于没反应（第一轮就有）。改成先让到后面。
 - `v62-audit/miss-ocr.txt` 的 3 处（`TextProofView.swift` 127、129、191）**不是漏**：§7.4 有，行号写成了「View 127、129」，这次写全。代码又看了一遍：Ctrl + 滚轮以指针为中心缩放，不按 Ctrl 照旧滚，鼠标按下就选那一行。
 - `dd4e9b07` 的长截图面板 ▾：`3de9c784` 已经换成共用的 `CaretPair`；shot 提交了的那份（`0495f668`）签名没变，合进来就是一整块悬停底、按下一起缩。mac 的面板本身照旧用深一档的底，没有要调的。

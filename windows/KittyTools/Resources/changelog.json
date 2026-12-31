@@ -350,6 +350,13 @@
           "textEn": "Copy, Save, and Done now close the long-image editor right away instead of waiting for the image. If copying fails, the notice lets you copy again or keep annotating"
         },
         {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "电脑上同时装了英文和中文识字组件时，识字不再把中文认成乱码；没装中文的会提示去装",
+          "textEn": "Text recognition no longer garbles Chinese on PCs that also have the English recognition component, and tells you when the Chinese one is missing"
+        },
+        {
           "type": "feat",
           "scope": "录制",
           "scopeEn": "Recording",

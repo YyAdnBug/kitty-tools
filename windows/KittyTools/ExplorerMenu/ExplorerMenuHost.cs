@@ -956,7 +956,7 @@ internal static partial class ExplorerMenuHost
                 codesOnly = false;
                 if (!OcrService.HasEngine)
                 {
-                    return OcrService.SayNotInstalled;
+                    return OcrService.ShowMissing;
                 }
 
                 try
@@ -1156,7 +1156,7 @@ internal static partial class ExplorerMenuHost
 
         if (!OcrService.HasEngine)
         {
-            OcrService.SayNotInstalled();
+            OcrService.ShowMissing();
             return;
         }
 

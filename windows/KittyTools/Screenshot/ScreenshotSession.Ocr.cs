@@ -38,7 +38,7 @@ internal sealed partial class ScreenshotSession
 
             if (!OcrService.HasEngine)
             {
-                OcrService.SayNotInstalled();
+                OcrService.ShowMissing();
                 return;
             }
 

@@ -1512,7 +1512,7 @@ internal sealed partial class ScreenshotSession
 
             if (!OcrService.HasEngine)
             {
-                OcrService.SayNotInstalled();
+                OcrService.ShowMissing();
                 return;
             }
 
@@ -1552,7 +1552,7 @@ internal sealed partial class ScreenshotSession
         Outcome = "translate";
         if (!OcrService.HasEngine)
         {
-            OcrService.SayNotInstalled();
+            OcrService.ShowMissing();
             Finish();
             return;
         }
