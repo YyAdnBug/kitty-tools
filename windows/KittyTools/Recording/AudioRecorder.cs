@@ -103,7 +103,7 @@ internal sealed class AudioRecorder : IDisposable
         var recorder = new AudioRecorder(temporary, final, systemAudio, microphone, microphoneDevice);
         recorder._thread = new Thread(recorder.Run) { IsBackground = true, Name = "kitty-audio-recorder" };
         recorder._thread.Start();
-        if (!recorder._ready.Wait(TimeSpan.FromSeconds(8)) || recorder._startupError is not null)
+        if (!RecordWait.Awake(8, ms => recorder._ready.Wait(ms)) || recorder._startupError is not null)
         {
             error = recorder._startupError ?? T("录音线程没有启动起来");
             recorder._stop.Set();
@@ -119,7 +119,11 @@ internal sealed class AudioRecorder : IDisposable
     public string? Stop()
     {
         _stop.Set();
-        _thread?.Join(TimeSpan.FromSeconds(15));
+        if (_thread is { } thread)
+        {
+            RecordWait.Awake(15, ms => thread.Join(ms));
+        }
+
         _thread = null;
         return File.Exists(_final) ? _final : null;
     }

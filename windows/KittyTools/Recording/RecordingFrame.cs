@@ -169,6 +169,7 @@ internal static unsafe partial class RecordingFrame
                         Place(moved);
                         // 没拖过的摄像头小窗也跟着：不然挪了窗口它就留在原处、录不进去了
                         RecordCamera.WindowMoved();
+                        RecordPen.WindowMoved();
                     }
                 };
                 _follow.Start();

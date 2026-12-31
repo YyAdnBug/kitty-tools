@@ -43,12 +43,12 @@ internal static class GifService
     /// </summary>
     public static async Task<string?> ConvertAsync(string source, string? note = null, bool showCard = true)
     {
-        if (!VideoJobs.TryBegin(source))
+        var cancel = new CancellationTokenSource();
+        if (!VideoJobs.TryBegin(source, T("正在转成 GIF…"), cancel.Cancel))
         {
             return null;
         }
 
-        var cancel = new CancellationTokenSource();
         Jobs[source] = cancel;
         Progress = 0;
         // 进度那一行（mac ShelfCard.progressDetail）：先说的那一句（录满 1 分钟、只转前 60 秒）+ 百分比
@@ -57,9 +57,8 @@ internal static class GifService
         var temporary = VideoJobs.Temporary("gif", ".gif");
         try
         {
-            // 报得出百分比：轻提示带细进度条（PLAN-v7 §3.4），这个循环在 UI 线程上，直接调。
-            var action = new NoticeAction(T("取消"), cancel.Cancel);
-            NoticeHost.ShowProgress(T("正在转成 GIF…"), Detail(0), 0, action);
+            // 这个循环在 UI 线程上，直接报
+            VideoJobs.Report(source, Detail(0), 0);
             var shownPercent = 0;
             var file = await StorageFile.GetFileFromPathAsync(source);
             var clip = await MediaClip.CreateFromFileAsync(file);
@@ -106,7 +105,7 @@ internal static class GifService
                     if (percent != shownPercent && !cancel.IsCancellationRequested)
                     {
                         shownPercent = percent;
-                        NoticeHost.UpdateProgress(T("正在转成 GIF…"), Detail(percent), Progress);
+                        VideoJobs.Report(source, Detail(percent), Progress);
                     }
                 }
 

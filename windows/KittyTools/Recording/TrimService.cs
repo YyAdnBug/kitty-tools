@@ -30,35 +30,35 @@ internal static class TrimService
     /// </summary>
     public static async Task<string?> TrimAsync(string source, double start, double end, bool showCard)
     {
+        var cancel = new CancellationTokenSource();
+        IAsyncOperationWithProgress<TranscodeFailureReason, double>? render = null;
+        void Cancel()
+        {
+            cancel.Cancel();
+            try
+            {
+                render?.Cancel();
+            }
+            catch
+            {
+                // 已经结束了。
+            }
+        }
+
         // 先登记再 await（同一段在等的空档里再点会被挡住）
-        if (!VideoJobs.TryBegin(source))
+        if (!VideoJobs.TryBegin(source, T("正在修剪…"), Cancel))
         {
             return null;
         }
 
         _running++;
-        var cancel = new CancellationTokenSource();
-        IAsyncOperationWithProgress<TranscodeFailureReason, double>? render = null;
         var temporary = VideoJobs.Temporary("trim", Path.GetExtension(source));
         try
         {
             var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-            var action = new NoticeAction(T("取消"), () =>
-            {
-                cancel.Cancel();
-                try
-                {
-                    render?.Cancel();
-                }
-                catch
-                {
-                    // 已经结束了。
-                }
-            });
             var shownPercent = 0;
             // 进度回调见过的最大值（日志里核 0–100 还是 0–1）
             var progressMax = 0.0;
-            NoticeHost.ShowProgress(T("正在修剪…"), "0%", 0, action);
             var file = await StorageFile.GetFileFromPathAsync(source);
             var clip = await MediaClip.CreateFromFileAsync(file);
             var length = clip.OriginalDuration;
@@ -95,9 +95,9 @@ internal static class TrimService
                 shownPercent = percent;
                 queue?.TryEnqueue(() =>
                 {
-                    if (!cancel.IsCancellationRequested && VideoJobs.IsBusy(source))
+                    if (!cancel.IsCancellationRequested)
                     {
-                        NoticeHost.UpdateProgress(T("正在修剪…"), $"{percent}%", percent / 100.0);
+                        VideoJobs.Report(source, $"{percent}%", percent / 100.0);
                     }
                 });
             };

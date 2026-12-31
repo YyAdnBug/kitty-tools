@@ -28,7 +28,7 @@ internal static class RecordingEffects
     private static volatile bool _holding;
 
     /// <summary>毫秒。不用 Environment.TickCount64：它约 16 毫秒才跳一格，动画会一顿一顿的。</summary>
-    private static long Now => Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency;
+    internal static long Now => Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency;
 
     /// <summary>有还按着的圈：钩子这时才要报指针挪到哪。</summary>
     public static bool Holding => _holding;
@@ -156,7 +156,7 @@ internal static class RecordingEffects
         }
     }
 
-    /// <summary>调试 / 自检（--record-effects）：左键、右键各轻点一下，按一次键，用来在录出来的画面里检查画得对不对。两个开关关着也画。</summary>
+    /// <summary>调试 / 自检（--record-effects）：左键、右键各轻点一下，按一次键，用来在录出来的画面里检查画得对不对（在画面上画的线也各来一笔）。两个开关关着也画。</summary>
     public static void InjectDemo(int width, int height)
     {
         if (!InputOverlay.IsOpen)
@@ -172,5 +172,6 @@ internal static class RecordingEffects
         }
 
         Key("Ctrl+Shift+S", repeat: false);
+        RecordPen.InjectDemo();
     }
 }

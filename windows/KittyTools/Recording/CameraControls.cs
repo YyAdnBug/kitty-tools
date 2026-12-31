@@ -2,10 +2,11 @@
 // 三档是三颗大小不同的实心圆点（直径 6 / 9 / 12，在 16 × 16 里居中），当前那档染强调色；提示「小号」「中号（现在）」，✕ 是「关掉摄像头」。
 // 单独一扇不激活的小浮条（HudFrame），设了「不进截图录屏」：不录进画面。指针进出它也告诉 RecordCamera（离开小窗挪到它上面不能收）。
 // 摆在小窗正下方居中、隔 8，下面放不下放上面（RecordCameraRules.ControlsOrigin）。第一次悬停才建，跟着小窗一起收掉。
-// mac 收的时候整条淡出 0.12 秒；不透明的 DWM 窗口整窗淡不了，这里当场消失（同录制控制条，MAC-DIFF）。
+// 指针离开后收起：里面的东西 0.12 秒淡掉、窗口再没（mac 整条淡出；不透明的 DWM 窗口整窗淡不了，底留到最后，MAC-DIFF）；淡到一半又悬停回来接着淡回去。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -22,6 +23,9 @@ internal sealed partial class CameraControls
     private readonly StackPanel _content;
     private readonly List<(CameraSize Size, Button Button, Ellipse Dot)> _sizes = new();
     private RectInt32 _client;
+
+    /// <summary>正在淡出：走完了才藏窗口。</summary>
+    private DispatcherQueueTimer? _leaving;
 
     public CameraControls(Action<CameraSize> resize, Action close, Action<bool> hover)
     {
@@ -113,19 +117,43 @@ internal sealed partial class CameraControls
         }
 
         IsShown = true;
+        if (_leaving is { IsRunning: true } leaving)
+        {
+            // 淡到一半又悬停回来：窗口还在，从眼下淡回去
+            leaving.Stop();
+            Motion.Fade(_content, 1, MotionCurves.FadeInSeconds);
+            return;
+        }
+
         HudParts.Hide(_content);
         WindowReveal.WhenDrawn(_window, () => _window.AppWindow.Show(false), () => Motion.FadeIn(_content, MotionCurves.FadeInSeconds));
     }
 
-    public void Hide()
+    /// <summary>收起：指针离开的淡出（animated），停录、截图、藏小窗时当场没。</summary>
+    public void Hide(bool animated = false)
     {
-        if (!IsShown)
+        if (animated && IsShown)
         {
+            IsShown = false;
+            Motion.Fade(_content, 0, MotionCurves.FadeInSeconds);
+            if (_leaving is null)
+            {
+                _leaving = _window.DispatcherQueue.CreateTimer();
+                _leaving.Interval = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds);
+                _leaving.IsRepeating = false;
+                _leaving.Tick += (_, _) => WindowReveal.HideNow(_window);
+            }
+
+            _leaving.Start();
             return;
         }
 
-        IsShown = false;
-        WindowReveal.HideNow(_window);
+        if (!animated && (IsShown || _leaving is { IsRunning: true }))
+        {
+            IsShown = false;
+            _leaving?.Stop();
+            WindowReveal.HideNow(_window);
+        }
     }
 
     /// <summary>(x, y) 落在露着的这条上（屏幕物理像素）。</summary>
@@ -138,6 +166,7 @@ internal sealed partial class CameraControls
     public void Close()
     {
         IsShown = false;
+        _leaving?.Stop();
         try
         {
             HudFrame.Close(_window);
