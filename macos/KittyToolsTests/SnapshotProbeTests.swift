@@ -5400,8 +5400,8 @@ struct SnapshotProbeTests {
       }
     }
     model.alternate = .none
-    // 路径模式（2026-11-18）：临时目录里一个隐藏文件夹 .local（同反馈里的例子），列出里面的（三组：它自己、里面的、
-    // 隐藏的）、按开头筛、⌘K
+    // 路径模式（2026-11-18）：临时目录里一个隐藏文件夹 .local（同反馈里的例子），列出里面的（第一行是它自己）、
+    // 按开头筛、⌘K；东西多的一个滚到底（第一行固定着）
     let shotRoot = FileManager.default.temporaryDirectory.appending(path: "kitty-shot-\(UUID())")
       .resolvingSymlinksInPath()
     defer { try? FileManager.default.removeItem(at: shotRoot) }
@@ -5411,6 +5411,9 @@ struct SnapshotProbeTests {
         at: local.appending(path: folder), withIntermediateDirectories: true)
     }
     for file in ["README.md", ".env"] { try Data().write(to: local.appending(path: file)) }
+    let many = shotRoot.appending(path: "many")
+    try FileManager.default.createDirectory(at: many, withIntermediateDirectories: true)
+    for index in 1...20 { try Data().write(to: many.appending(path: "\(index).txt")) }
     for dark in [false, true] {
       for (name, query) in [
         ("launcher-path", local.path), ("launcher-path-filter", local.path + "/s"),
@@ -5434,6 +5437,19 @@ struct SnapshotProbeTests {
       }
     }
     model.showsActions = false
+    model.query = many.path
+    await model.pathLookup()
+    for dark in [false, true] {
+      model.selection = 0
+      try snapshot(
+        LauncherPanelView(model: model),
+        size: NSSize(width: 720, height: LauncherPanelView.height(for: model)), dark: dark,
+        to: "\(out)/launcher-path-scrolled\(dark ? "-dark" : "").png"
+      ) { _ in
+        _ = model.handleCommand(#selector(NSResponder.moveUp(_:)))
+        RunLoop.main.run(until: Date.now.addingTimeInterval(0.8))
+      }
+    }
     try await renderLauncherBatch6(out, usage: usage, apps: apps)
     try renderLauncherFollow(out)
   }

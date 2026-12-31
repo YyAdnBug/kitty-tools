@@ -4,6 +4,7 @@
 // 没有辅助功能的客户端在问时 SwiftUI 不建无障碍树，看 HANDTEST「启动器的文件拖出去」。
 
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 import Testing
 
@@ -134,7 +135,7 @@ struct RowPressTests {
     defer { window.close() }
     let top = LauncherPanelView.searchHeight + LauncherPanelView.inset
     let header = top + LauncherPanelView.rowHeight / 2
-    let first = header + LauncherPanelView.rowHeight + LauncherPanelView.dividerHeight
+    let first = header + LauncherPanelView.rowHeight + LauncherPanelView.inset * 2
     let trailing: CGFloat = 720 - 6 - 10 - 8
     #expect(model.results.map(\.title) == [root.lastPathComponent, "a"])
 
@@ -167,5 +168,92 @@ struct RowPressTests {
     }
     print("path-crumb 点了 \(tries) 下")
     #expect(model.query != root.path + "/a/" && (root.path + "/a/").hasPrefix(model.query))
+  }
+  /// 路径模式的第一行固定在列表上面：滚到底了面包屑、眼睛照样在原处点得到；⌘1 从下面第一条看得见的行起编。
+  /// ⌫ 在路径末尾的 / 后面退一级（光标在中间时照常删字），⌘↑ 同样，都选中来的那个文件夹
+  @Test func pathHeaderStaysWhileScrolling() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "kp-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    for folder in ["in/z", "in/.c"] {
+      try FileManager.default.createDirectory(
+        at: root.appending(path: folder), withIntermediateDirectories: true)
+    }
+    for index in 10..<50 { try Data().write(to: root.appending(path: "in/f\(index)")) }
+    let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
+    var showsHidden = false
+    model.showsPathHidden = (get: { showsHidden }, set: { showsHidden = $0 })
+    model.query = root.path + "/in/"
+    await model.pathLookup()
+    #expect(model.results.count == 42 && model.pinnedRows == 1 && model.shortcutBase == 1)
+    // 面板高 = 搜索栏 + 固定的那一行（上下内缩各 6、下面一条线）+ 列表 + 底栏，一共还是 8.5 行
+    let size = NSSize(width: 720, height: LauncherPanelView.height(for: model))
+    // 写明 CGFloat：不写时宏里右边是 Double，装箱后按类型比，数一样也不相等
+    let expected: CGFloat = 56.5 + 12.5 + 12 + 8.5 * 40 + 36
+    #expect(size.height == expected)
+    let window = try await window(LauncherPanelView(model: model), size: size)
+    defer { window.close() }
+    let header = CGPoint(
+      x: 720 - 6 - 10 - 8,
+      y: LauncherPanelView.searchHeight + LauncherPanelView.inset + LauncherPanelView.rowHeight / 2)
+
+    // ↑ 从第一行绕到最后一行：列表滚到底
+    #expect(model.handleCommand(#selector(NSResponder.moveUp(_:))))
+    try await Task.sleep(for: .milliseconds(600))
+    #expect(model.selection == 41 && model.shortcutBase > 20)
+    try await press(window, at: header)
+    #expect(showsHidden && model.results.count == 43 && model.selectedItem?.title == "z")
+    try await press(window, at: header)
+    #expect(!showsHidden && model.shortcutBase > 20)
+    // ↓ 绕回第一行：回到顶上
+    #expect(model.handleCommand(#selector(NSResponder.moveDown(_:))))
+    try await Task.sleep(for: .milliseconds(600))
+    #expect(model.selection == 0 && model.shortcutBase == 1)
+
+    let field = try #require(textField(in: window.contentView))
+    #expect(window.makeFirstResponder(field))
+    let editor = try #require(field.currentEditor() as? NSTextView)
+    func key(_ code: Int, _ characters: String, _ flags: NSEvent.ModifierFlags = []) throws
+      -> NSEvent
+    {
+      try #require(
+        NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: flags,
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, characters: characters, charactersIgnoringModifiers: characters,
+          isARepeat: false, keyCode: UInt16(code)))
+    }
+    func delete() throws {
+      let event = try key(kVK_Delete, "\u{7F}")
+      try makeCurrent(event) { $0.type == .keyDown && $0.keyCode == UInt16(kVK_Delete) }
+      editor.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+    }
+    let end = (model.query as NSString).length
+    editor.setSelectedRange(NSRange(location: end - 1, length: 0))
+    try delete()
+    #expect(model.query == root.path + "/i/")
+    model.query = root.path + "/in/"
+    await model.pathLookup()
+    try await Task.sleep(for: .milliseconds(100))
+    editor.setSelectedRange(NSRange(location: end, length: 0))
+    try delete()
+    await model.pathLookup()
+    #expect(model.query == root.path + "/" && model.selectedItem?.title == "in")
+
+    model.query = root.path + "/in/"
+    await model.pathLookup()
+    model.showsActions = true
+    let up = String(UnicodeScalar(NSUpArrowFunctionKey)!)
+    #expect(model.handleKeyEquivalent(try key(kVK_UpArrow, up, [.command, .function])))
+    #expect(model.query == root.path + "/" && model.selectedItem?.title == "in")
+    #expect(!model.showsActions)
+    // 不在路径模式：⌘↑ 交还输入框
+    model.query = "in"
+    #expect(!model.handleKeyEquivalent(try key(kVK_UpArrow, up, [.command, .function])))
+  }
+
+  private func textField(in view: NSView?) -> NSTextField? {
+    guard let view else { return nil }
+    if let field = view as? NSTextField, field.isEditable { return field }
+    return view.subviews.firstNonNil { textField(in: $0) }
   }
 }

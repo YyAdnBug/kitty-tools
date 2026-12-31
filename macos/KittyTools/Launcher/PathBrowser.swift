@@ -3,7 +3,7 @@
 // 以 / 或 ~/ 开头（单独一个 ~ 当 ~/）就只出路径的行。输入正好是一个存在的文件夹（末尾有没有 / 都算）就列它里面的东西，
 // 第一行是这个文件夹本身；最后一段没打完就在上一级里按开头（再按名字中间）筛。顺序同访达按名称排，最多 200 行。
 // 列文件夹时（2026-12-30，用户「区分一下当前文件夹和下级文件夹，隐藏的目录没有展示出来」「用 UI 交互代替文字性描述」「直接按照访达的
-// 顺序展示就行」）：第一行是面包屑（点哪一截去哪一级）和一只眼睛（隐藏的项列不列，同访达的 ⇧⌘.），一条线隔开，下面是里面的东西；
+// 顺序展示就行」）：第一行是面包屑（点哪一截去哪一级）和一只眼睛（隐藏的项列不列，同访达的 ⇧⌘.），固定着不跟着滚（2026-12-31），下面是里面的东西；
 // 隐藏的（点开头的和带隐藏标记的）照访达排在原位、淡一点。打了字在全部里找。
 // 包（.app 这类）当文件：Tab 不往里进，手打 / 照样能进。
 // 这个文件只有纯函数（配单测）和一个主线程外读目录的函数（read：卡住的网络盘、外接盘不能冻住 App，mac-native §3）：
@@ -53,7 +53,7 @@ nonisolated enum PathBrowser {
     directory == "/" ? "/" + name : directory + "/" + name
   }
 
-  /// ⇧Tab：去掉最后一段，回到上一级（「~/.local/share/」「~/.local/sh」→「~/.local/」，「~/」→ 主目录的上一级）。
+  /// ⇧Tab、⌘↑、⌫：去掉最后一段，回到上一级（「~/.local/share/」「~/.local/sh」→「~/.local/」，「~/」→ 主目录的上一级）。
   /// 已经在根目录上是 nil
   static func parentQuery(of query: String) -> String? {
     guard let request = request(for: query) else { return nil }
@@ -67,6 +67,14 @@ nonisolated enum PathBrowser {
     }
     guard let slash = trimmed.lastIndex(of: "/") else { return nil }
     return String(trimmed[...slash])
+  }
+
+  /// 从 path 往上走到 directory 时，来的是里面的哪一项（绝对路径）；不是往上走就是 nil
+  static func branch(to path: String, in directory: String) -> String? {
+    let base = directory == "/" ? "/" : directory + "/"
+    guard path.hasPrefix(base) else { return nil }
+    let name = path.dropFirst(base.count).prefix { $0 != "/" }
+    return name.isEmpty ? nil : base + name
   }
 
   /// 面包屑的一截：名字，和点它时搜索框里换成什么

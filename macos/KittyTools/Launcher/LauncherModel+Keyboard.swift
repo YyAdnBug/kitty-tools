@@ -35,6 +35,9 @@ extension LauncherModel {
     // ⇧Tab：路径模式里回到上一级；别处吞掉（同 Tab，不让焦点跳走）
     case #selector(NSResponder.insertBacktab(_:)):
       if pathRequest != nil { goUpPath() }
+    case #selector(NSResponder.deleteBackward(_:))
+    where goesUpOnDelete && Self.caretAtEnd(of: query):
+      goUpPath()
     // ⇧↑ ⇧↓：列表里有文件、文件夹时扩选（多选）；没有就交还输入框（选字）
     case #selector(NSResponder.moveUpAndModifySelection(_:))
     where results.contains(where: isCheckable):
@@ -239,6 +242,9 @@ extension LauncherModel {
     case kVK_ANSI_C where !Self.fieldHasSelection(event):
       guard let item = selectedItem, copyTitle(for: item) != nil else { return false }
       copy(item)
+    // 同访达
+    case kVK_UpArrow where pathRequest != nil:
+      goUpPath()
     case kVK_ANSI_D:
       guard let item = selectedItem, canFavorite(item) else { return false }
       toggleFavorite(item)

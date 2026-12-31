@@ -8711,16 +8711,16 @@
     "search.island.liveBars" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "波形,频谱,节奏,音乐,动画,系统录音,录音标记,录音图标,一直在录音"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "waveform,visualizer,equalizer,spectrum,beat,music,animation,system audio recording,recording indicator,always recording,orange dot,purple dot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "波形,频谱,节奏,音乐,动画,系统录音,录音标记,录音图标,一直在录音"
           }
         }
       }
@@ -20810,6 +20810,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Which Windows to Show"
+          }
+        }
+      }
+    },
+    "列文件夹时：回到上一级（⌫ 要在路径末尾的 / 后面按）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When browsing a folder: go up a level (press ⌫ right after the / at the end of the path)"
+          }
+        }
+      }
+    },
+    "列文件夹时：显示 / 不显示隐藏的项目" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When browsing a folder: show or hide hidden items"
           }
         }
       }
@@ -63165,6 +63185,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Back"
+          }
+        }
+      }
+    },
+    "返回「%@」（⌘↑）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to “%@” (⌘↑)"
           }
         }
       }

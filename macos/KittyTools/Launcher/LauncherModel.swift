@@ -101,8 +101,10 @@ import UniformTypeIdentifiers
   var emptyText = String(localized: "没有匹配的结果")
   /// 空查询时前几行是收藏（其余是常用）
   var favoriteCount = 0
-  /// 路径模式里面包屑下面那条分隔线，和 results 一起换；不在路径模式时是空的
-  var pathGroups: [Group] = []
+  /// results 的前几行固定在列表上面、不跟着滚：路径模式的面包屑（0 或 1 行）
+  var pinnedRows: Int {
+    if case .current = results.first?.pathRole { 1 } else { 0 }
+  }
   /// 底栏左边的就地提示（换掉种类色块和种类名）：收藏、移除常用（带撤销「已从常用中移除 · 撤销 ⌘Z」）
   var notice: BarNotice?
   /// ⌘Y 快速查看开着（体检 C7）：预览浮层跟着选中项走
@@ -220,8 +222,7 @@ import UniformTypeIdentifiers
   /// 列表里的一个分组标题：排在第 row 行前面
   struct Group: Equatable {
     let row: Int
-    /// nil = 只画一条分隔线（路径模式）
-    let title: String?
+    let title: String
   }
 
   @ObservationIgnored let usage: LauncherUsage

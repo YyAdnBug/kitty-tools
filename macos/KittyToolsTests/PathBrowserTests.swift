@@ -35,6 +35,12 @@ struct PathBrowserTests {
     #expect(PathBrowser.parentQuery(of: "~/") == (up == "/" ? "/" : up + "/"))
     #expect(PathBrowser.parentQuery(of: "/") == nil)
     #expect(PathBrowser.parentQuery(of: "open x") == nil)
+    // 回到上一级时选中来的那一支：隔几级也是上一级里的那一项；往下走、同一级、名字只是开头一样的都不算
+    #expect(PathBrowser.branch(to: "/usr/local/bin", in: "/usr/local") == "/usr/local/bin")
+    #expect(PathBrowser.branch(to: "/usr/local/bin", in: "/") == "/usr")
+    #expect(PathBrowser.branch(to: "/usr", in: "/usr/local") == nil)
+    #expect(PathBrowser.branch(to: "/usr", in: "/usr") == nil)
+    #expect(PathBrowser.branch(to: "/usr/local2", in: "/usr/local") == nil)
   }
 
   private func entry(_ name: String, folder: Bool = false, hidden: Bool? = nil) -> PathBrowser.Entry
@@ -252,14 +258,23 @@ struct PathBrowserTests {
     #expect(model.results[1].completion == base + "/alpha/")
     #expect(model.results.contains { $0.completion == base + "/alpine.txt" })
     #expect(model.results.allSatisfy { $0.kind == .path && $0.contentType != nil })
-    // 第一行是当前文件夹，下面一条线；没有隐藏项时没有眼睛
+    // 第一行是当前文件夹，固定在列表上面；没有隐藏项时没有眼睛
     #expect(model.results[0].pathRole == .current(showsHidden: nil))
-    #expect(model.groups == [.init(row: 1, title: nil)])
+    #expect(model.pinnedRows == 1 && model.groups.isEmpty)
+    // 按住 ⌥ / ⌃ 不提示拿这条路径去搜索，⌘K 里也没有；⌘↩ 的照旧
+    model.alternate = .option
+    #expect(model.alternateSubtitle(for: model.results[0]) == nil)
+    model.alternate = .control
+    #expect(model.alternateSubtitle(for: model.results[0]) == nil)
+    model.alternate = .command
+    #expect(model.alternateSubtitle(for: model.results[0]) == "⌘↩ 在访达中显示")
+    model.alternate = .none
+    #expect(!model.actions(for: model.results[0]).contains { ["⌥↩", "⌃↩"].contains($0.shortcut) })
 
     // 最后一段没打完：在上一级里按开头筛，没有「这个文件夹」那一行
     model.query = base + "/al"
     await model.pathLookup()
-    #expect(model.results.map(\.title) == ["alpha", "alpine.txt"] && model.groups.isEmpty)
+    #expect(model.results.map(\.title) == ["alpha", "alpine.txt"] && model.pinnedRows == 0)
     model.query = base + "/zz"
     await model.pathLookup()
     #expect(model.results.isEmpty)
@@ -276,6 +291,19 @@ struct PathBrowserTests {
     #expect(model.results.map(\.title) == ["beta", "inner"])
     #expect(model.handleCommand(#selector(NSResponder.insertBacktab(_:))))
     #expect(model.query == base + "/")
+    // 选中的是来的那个文件夹：Tab 又进去了；手打的大小写不一样也认，隔着几级点面包屑同样
+    #expect(model.selectedItem?.title == "beta")
+    model.query = base + "/BETA/inner/"
+    await model.pathLookup()
+    model.goToPath(base + "/")
+    #expect(model.selectedItem?.title == "beta")
+    // 上一级还没读过：读到了再选中
+    model.didHide(now: .now)
+    model.query = base + "/beta/inner/"
+    await model.pathLookup()
+    model.goUpPath()
+    await model.pathLookup()
+    #expect(model.query == base + "/beta/" && model.selectedItem?.title == "inner")
 
     // 隐藏的照访达排在原位；拨那只眼睛（⇧⌘.）就不列，选中的留着；空文件夹只有它自己
     model.query = base + "/beta/inner"
@@ -293,7 +321,7 @@ struct PathBrowserTests {
     #expect(showsHidden && model.results.count == 4)
     model.query = base + "/alpha"
     await model.pathLookup()
-    #expect(model.results.count == 1 && model.groups.isEmpty)
+    #expect(model.results.count == 1 && model.pinnedRows == 1)
 
     // ⌘K：在终端中打开、拷贝文件、复制终端写法的路径；临时目录不在主文件夹里，没有移到废纸篓
     model.query = base + "/alpine"
@@ -304,12 +332,16 @@ struct PathBrowserTests {
     }
     #expect(!titles.contains("移到废纸篓"))
 
-    // 不在路径模式：那条线不留
-    model.query = base
-    await model.pathLookup()
-    #expect(!model.groups.isEmpty)
-    model.query = "alpine"
-    #expect(model.pathRequest == nil && model.groups.isEmpty)
+    // ⌫ 退一级只在列着一个文件夹、路径以 / 结尾时；~/ 和 / 照常删字（按住不放能清空），不存在的文件夹里照常改错字
+    for (query, goesUp) in [
+      (base + "/alpha/", true), (base + "/alpha", false), (base + "/nope/", false), ("/", false),
+      ("~/", false), ("//", false), ("alpine", false),
+    ] {
+      model.query = query
+      await model.pathLookup()
+      #expect(model.goesUpOnDelete == goesUp, "\(query)")
+    }
+    #expect(model.pathRequest == nil && model.pinnedRows == 0)
   }
 
   /// 真机实测（按需：TEST_RUNNER_KITTY_LIVE_PATH=<报告目录>）：用本机真实的文件夹走一遍启动器的路径模式，记下每个输入列出了什么、

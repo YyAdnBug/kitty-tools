@@ -2,6 +2,7 @@
 // 标题 14 medium 后面紧跟灰色副标题，右侧写类型；文件搜索的结果按 Spotlight 类型取图标、右侧写扩展名；网址 / 书签 /
 // 历史 / 网页搜索行是网站图标（SiteIcons，没有才用家族色块，体检 D6），系统设置面板是系统设置的 App 图标），
 // 空查询时带「收藏」「常用」、文件搜索只输关键词时带「最近打开和下载的文件」分组标题；计算结果是 64 pt 的大数字卡；
+// 路径模式的第一行（面包屑）固定在列表上面、不跟着滚（pinnedRow，2026-12-31）；
 // 一块中性高亮在行间滑动（键盘 snap、连发不动画、点选 glide）；没选中的行悬停铺 fill.hover（HoverTracker，体检 B37）；
 // 选中的内置动作右侧多一组全局快捷键键帽（N10）；按住修饰键时选中行的副标题换成替代动作，按住 ⌘ 150 ms 后类型依次
 // 换成 ⌘1–9 键帽（从第一条看得见的行起编，第五轮体检 U9）；系统命令上了膛（清倒废纸篓、全部退出、强制退出的第一下）时
@@ -47,8 +48,6 @@ struct LauncherPanelView: View {
   static let rowHeight: CGFloat = 40
   static let calcHeight: CGFloat = 64
   static let groupHeight: CGFloat = 28
-  /// 路径模式的分隔线（没有标题的分组）
-  static let dividerHeight: CGFloat = 9
   static let barHeight: CGFloat = 36
   /// 列表四周内缩（面板圆角 16 − 6 = 高亮的圆角 10，同心）
   static let inset: CGFloat = 6
@@ -115,8 +114,9 @@ struct LauncherPanelView: View {
           .font(.system(size: 13))
           .foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, minHeight: Self.rowHeight + 12)
-      } else if !model.results.isEmpty {
-        list
+      } else {
+        if model.pinnedRows > 0 { pinnedRow }
+        if model.results.count > model.pinnedRows { list }
       }
       Spacer(minLength: 0)
       if !bare { bar }
@@ -174,35 +174,33 @@ struct LauncherPanelView: View {
     item.kind == .calculation ? calcHeight : rowHeight
   }
 
-  static func height(of group: LauncherModel.Group) -> CGFloat {
-    group.title == nil ? dividerHeight : groupHeight
-  }
-
-  /// 第 row 行的顶在列表里的位置：它和它前面的分组标题 + 前面各行的高
+  /// 第 row 行的顶在列表里的位置：它和它前面的分组标题 + 前面各行的高（固定在列表上面的不算）
   static func offset(ofRow row: Int, in model: LauncherModel) -> CGFloat {
-    model.groups.filter { $0.row <= row }.map(height(of:)).reduce(0, +)
-      + model.results.prefix(row).map(rowHeight).reduce(0, +)
+    CGFloat(model.groups.count { $0.row <= row }) * groupHeight
+      + model.results.prefix(row).dropFirst(model.pinnedRows).map(rowHeight).reduce(0, +)
   }
 
   /// 第一条看得见的行（露出一半以上才算；纯函数，配单测）：top 是滚动区可见部分的顶在内容里的位置。
-  /// ⌘1 对的就是它（第五轮体检 U9）
+  /// ⌘1 对的就是它（第五轮体检 U9）；固定在列表上面的那一行不编号
   static func firstVisibleRow(top: CGFloat, in model: LauncherModel) -> Int {
     var y = inset
     let groups = model.groups
-    for (row, item) in model.results.enumerated() {
-      y += groups.first { $0.row == row }.map(height(of:)) ?? 0
+    for (row, item) in model.results.enumerated().dropFirst(model.pinnedRows) {
+      if groups.contains(where: { $0.row == row }) { y += groupHeight }
       let height = rowHeight(item)
       if y + height / 2 > top { return row }
       y += height
     }
-    return 0
+    return model.pinnedRows
   }
 
-  /// 选中跟随滚动要露出来的区间（滚动内容坐标，含四周内缩）：第 row 行；它是一组的第一行时连分组标题一起
+  /// 选中跟随滚动要露出来的区间（滚动内容坐标，含四周内缩）：第 row 行；它是一组的第一行时连分组标题一起。
+  /// 固定着的那一行一直看得见：给列表的顶（换了文件夹时回到顶上）
   static func span(ofRow row: Int, in model: LauncherModel) -> ClosedRange<CGFloat>? {
     guard model.results.indices.contains(row) else { return nil }
+    if row < model.pinnedRows { return inset...inset }
     let top = inset + offset(ofRow: row, in: model)
-    let header = model.groups.first { $0.row == row }.map(height(of:)) ?? 0
+    let header = model.groups.contains { $0.row == row } ? groupHeight : 0
     return top - header...top + rowHeight(model.results[row])
   }
 
@@ -221,10 +219,12 @@ struct LauncherPanelView: View {
     return min(max((rows - 0.5).rounded() + 0.5, rowRange.lowerBound), rowRange.upperBound)
   }
 
-  /// 面板里除了行以外的高度：搜索栏、发丝线、错误、列表上下内缩、分组标题、底栏
+  /// 面板里除了行以外的高度：搜索栏、发丝线、错误、列表上下内缩、分组标题、底栏；
+  /// 有固定着的那一行、下面还有列表时，再加它自己的上下内缩和下面的发丝线
   private static func listChrome(for model: LauncherModel) -> CGFloat {
     searchHeight + 0.5 + barHeight + (model.error != nil ? 28 : 0) + inset * 2
-      + model.groups.map(height(of:)).reduce(0, +)
+      + CGFloat(model.groups.count) * groupHeight
+      + (model.pinnedRows > 0 && model.results.count > 1 ? inset * 2 + 0.5 : 0)
   }
 
   static func height(for model: LauncherModel, rows limit: Double = 0, update: Bool = false)
@@ -238,15 +238,15 @@ struct LauncherPanelView: View {
       return searchHeight + 0.5 + (model.error != nil ? 28 : 0) + hotKeyHeight + barHeight
     }
     var height = searchHeight + 0.5 + barHeight
-    if model.error != nil { height += 28 }
-    if !model.isShowingRecent && model.results.isEmpty {
-      height += rowHeight + 12
-    } else if !model.results.isEmpty {
+    if model.results.isEmpty {
+      if model.error != nil { height += 28 }
+      if !model.isShowingRecent { height += rowHeight + 12 }
+    } else {
       let heights = model.results.map(rowHeight)
       let full = Int(limit > 0 ? limit : visibleRows)
       var rows = heights.prefix(full).reduce(0, +)
       if heights.count > full { rows += heights[full] / 2 }
-      height += inset * 2 + model.groups.map(height(of:)).reduce(0, +) + rows
+      height = listChrome(for: model) + rows
     }
     // 菜单画在面板里、锚在底栏上方 4 pt，离搜索栏至少 8 pt；按没过滤的动作算，边打字过滤面板不跳。
     // 菜单高 = 行和分节线（最多 8.5 行高）+ 上下内缩各 5
@@ -269,61 +269,35 @@ struct LauncherPanelView: View {
     }
   }
 
+  /// 固定在列表上面的那一行（路径模式的面包屑，2026-12-31）：滚到哪都看得见、点得到，照旧能选中；下面有东西时一条线隔开
+  private var pinnedRow: some View {
+    VStack(spacing: 0) {
+      ForEach(model.results.prefix(model.pinnedRows), id: \.rowID) { item in
+        resultRow(item, at: 0, checked: Set(model.checked))
+      }
+      .background(alignment: .topLeading) { if model.selection == 0 { highlight } }
+      .padding(Self.inset)
+      if model.results.count > model.pinnedRows { Hairline() }
+    }
+  }
+
   private var list: some View {
     ScrollView {
       LazyVStack(spacing: 0) {
         let groups = model.groups
-        let base = shortcutBase
-        // 多选时（拍板 3A）：能勾的行首一个勾选圆，不能勾的留同样宽的空位，图标还是一条竖线
         let checked = Set(model.checked)
-        ForEach(Array(model.results.enumerated()), id: \.element.rowID) { index, item in
+        ForEach(
+          Array(model.results.enumerated().dropFirst(model.pinnedRows)), id: \.element.rowID
+        ) { index, item in
           if let group = groups.first(where: { $0.row == index }) {
             groupHeader(group)
           }
-          let isSelected = index == model.selection
-          let row = LauncherRow(
-            item: item, number: index - base,
-            showsShortcut: showsShortcuts && (0..<9).contains(index - base),
-            isSelected: isSelected, isArmed: model.isArmed(item),
-            alternate: isSelected ? model.alternateSubtitle(for: item) : nil,
-            hotKey: isSelected ? item.hotKeyAction.flatMap(model.boundHotKey)?.display : nil,
-            check: checked.isEmpty
-              ? nil
-              : !model.isCheckable(item)
-                ? .blank : checked.contains(item.id) ? .checked : .unchecked,
-            hoverReset: hoverReset, go: model.goToPath, toggleHidden: model.togglePathHidden
-          )
-          .frame(height: rowHeight(item))
-          .contentShape(.rect)
-          Group {
-            if model.isPathRow(item) {
-              // 文件、文件夹能拖到别的 App（issue #114）：按钮把按下整个接走、拖不出去，换成 RowPress，点按照旧；
-              // 读屏的「按钮」和「按下」自己补
-              row
-                .modifier(
-                  RowPress(bounds: CGSize(width: .infinity, height: rowHeight(item))) {
-                    beginDrag(item)
-                  } click: {
-                    model.click(item)
-                  }
-                )
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { model.click(item) }
-            } else {
-              Button {
-                model.click(item)
-              } label: {
-                row
-              }
-              .buttonStyle(.plain)
-            }
-          }
-          // 右键和 ⌘K 同一份动作（体检 C8）；包成视图：菜单打开时才算，不在每次画行时建一遍
-          .contextMenu { ActionContextMenu { model.contextActions(for: item) } }
-          .accessibilityActions { accessibilityActions(for: item) }
+          resultRow(item, at: index, checked: checked)
         }
       }
-      .background(alignment: .topLeading) { highlight }
+      .background(alignment: .topLeading) {
+        if model.selection >= model.pinnedRows { highlight }
+      }
       .padding(Self.inset)
     }
     .scrollIndicators(.automatic)
@@ -342,6 +316,52 @@ struct LauncherPanelView: View {
         motion: model.selectionMotion, coveredTop: Self.inset, inset: Self.inset
       ) { Self.span(ofRow: model.selection, in: model) }
     )
+  }
+
+  /// 一行结果：样子、点按 / 拖出去、右键、读屏的动作。checked：勾着的（多选时，拍板 3A：能勾的行首一个勾选圆，
+  /// 不能勾的留同样宽的空位，图标还是一条竖线）
+  private func resultRow(_ item: LauncherItem, at index: Int, checked: Set<String>) -> some View {
+    let isSelected = index == model.selection
+    let row = LauncherRow(
+      item: item, number: index - shortcutBase,
+      showsShortcut: showsShortcuts && (0..<9).contains(index - shortcutBase),
+      isSelected: isSelected, isArmed: model.isArmed(item),
+      alternate: isSelected ? model.alternateSubtitle(for: item) : nil,
+      hotKey: isSelected ? item.hotKeyAction.flatMap(model.boundHotKey)?.display : nil,
+      check: checked.isEmpty
+        ? nil
+        : !model.isCheckable(item)
+          ? .blank : checked.contains(item.id) ? .checked : .unchecked,
+      hoverReset: hoverReset, go: model.goToPath, toggleHidden: model.togglePathHidden
+    )
+    .frame(height: rowHeight(item))
+    .contentShape(.rect)
+    return Group {
+      if model.isPathRow(item) {
+        // 文件、文件夹能拖到别的 App（issue #114）：按钮把按下整个接走、拖不出去，换成 RowPress，点按照旧；
+        // 读屏的「按钮」和「按下」自己补
+        row
+          .modifier(
+            RowPress(bounds: CGSize(width: .infinity, height: rowHeight(item))) {
+              beginDrag(item)
+            } click: {
+              model.click(item)
+            }
+          )
+          .accessibilityAddTraits(.isButton)
+          .accessibilityAction { model.click(item) }
+      } else {
+        Button {
+          model.click(item)
+        } label: {
+          row
+        }
+        .buttonStyle(.plain)
+      }
+    }
+    // 右键和 ⌘K 同一份动作（体检 C8）；包成视图：菜单打开时才算，不在每次画行时建一遍
+    .contextMenu { ActionContextMenu { model.contextActions(for: item) } }
+    .accessibilityActions { accessibilityActions(for: item) }
   }
 
   /// 拖一行（勾着的一起）到别的 App：东西和「拷贝文件」写进剪贴板的同一份，只给拷贝（ClipDrag）；
@@ -364,21 +384,17 @@ struct LauncherPanelView: View {
 
   /// 分组标题：高度必须正好是 groupHeight（高亮和面板高度都按它算）。缩进 10 = 行内边距（和行图标同一条左边线），
   /// 贴底留 2；翻译历史的分组标题同样的摆法（HistoryView.header）
-  @ViewBuilder private func groupHeader(_ group: LauncherModel.Group) -> some View {
-    if let title = group.title {
-      Text(title)
-        .font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(Style.metaText)
-        .padding(.leading, 10)
-        .padding(.bottom, 2)
-        .frame(
-          maxWidth: .infinity, minHeight: Self.groupHeight, maxHeight: Self.groupHeight,
-          alignment: .bottomLeading
-        )
-        .accessibilityAddTraits(.isHeader)
-    } else {
-      Hairline().padding(.horizontal, 10).frame(height: Self.dividerHeight)
-    }
+  private func groupHeader(_ group: LauncherModel.Group) -> some View {
+    Text(group.title)
+      .font(.system(size: 11, weight: .semibold))
+      .foregroundStyle(Style.metaText)
+      .padding(.leading, 10)
+      .padding(.bottom, 2)
+      .frame(
+        maxWidth: .infinity, minHeight: Self.groupHeight, maxHeight: Self.groupHeight,
+        alignment: .bottomLeading
+      )
+      .accessibilityAddTraits(.isHeader)
   }
 
   /// VoiceOver 的动作（体检 B37）：按一下行只是选中，这里给直接执行的；和 ⌘K 调的是同一批方法
@@ -1075,7 +1091,11 @@ private struct PathCrumbs: View {
 
   private func crumb(_ item: PathBrowser.Crumb, @ViewBuilder label: () -> some View) -> some View {
     HStack(spacing: 0) {
-      PathButton(name: item.query, action: { go(item.query) }) {
+      PathButton(
+        name: item == crumbs.dropLast().last
+          ? String(localized: "返回「\(item.name)」（⌘↑）") : item.query,
+        action: { go(item.query) }
+      ) {
         label().font(.system(size: 13)).lineLimit(1).fixedSize().padding(.horizontal, 5)
       }
       Image(systemName: "chevron.right")
