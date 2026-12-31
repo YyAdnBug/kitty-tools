@@ -119,8 +119,31 @@ internal static class AnnotationRenderer
         public double PixelsPerDip => StrokeScale / Unit;
     }
 
-    /// <summary>除荧光笔、马赛克、聚光灯以外的：带阴影的线条 / 色块 / 字（实心矩形、椭圆的 0.28 底不带阴影，先铺；不透明那档铺满色）。</summary>
+    /// <summary>
+    /// 除荧光笔、马赛克、聚光灯以外的。调过不透明度的整条先合成一层再半透地盖上去（PLAN-v63，mac 14def841）：线和底、线和阴影叠着的地方不会更深。
+    /// </summary>
     private static void DrawInk(CanvasDrawingSession ds, Annotation annotation, Mapping map)
+    {
+        if (annotation.Kind == AnnotationKind.Highlighter)
+        {
+            return; // 垫底那一遍画过了
+        }
+
+        var alpha = annotation.Style.AlphaFor(annotation.Kind);
+        if (alpha >= 1)
+        {
+            DrawOpaqueInk(ds, annotation, map);
+            return;
+        }
+
+        using (ds.CreateLayer((float)alpha))
+        {
+            DrawOpaqueInk(ds, annotation, map);
+        }
+    }
+
+    /// <summary>带阴影的线条 / 色块 / 字（实心矩形、椭圆的 0.28 底不带阴影，先铺；不透明那档铺满色）。</summary>
+    private static void DrawOpaqueInk(CanvasDrawingSession ds, Annotation annotation, Mapping map)
     {
         if (annotation.Kind == AnnotationKind.Text)
         {
@@ -139,6 +162,8 @@ internal static class AnnotationRenderer
             }
         }
 
+        // 虚线、点线（PLAN-v63）：段长在 Core 里凑成整数段；太短画不出两段的是 null，照实线画
+        var spine = annotation.DashedSpine(map.PixelsPerDip);
         WithShadow(ds, map, inner =>
         {
             switch (annotation.Kind)
@@ -147,12 +172,33 @@ internal static class AnnotationRenderer
                     if (BoxGeometry(inner, annotation, map) is { } box)
                     {
                         using (box)
+                        using (var dashes = annotation.BoxDash(map.PixelsPerDip) is { } dash ? DashStroke(annotation, dash.On, dash.Off, map) : null)
                         {
-                            inner.DrawGeometry(box, color, width);
+                            if (dashes is null)
+                            {
+                                inner.DrawGeometry(box, color, width);
+                            }
+                            else
+                            {
+                                inner.DrawGeometry(box, color, width, dashes);
+                            }
                         }
                     }
 
                     break;
+                case AnnotationKind.Arrow or AnnotationKind.Line when spine is { } dashed:
+                {
+                    using var line = OpenPath(inner, dashed.Line, map);
+                    using var dashes = DashStroke(annotation, dashed.On, dashed.Off, map);
+                    inner.DrawGeometry(line, color, width, dashes);
+                    foreach (var tip in dashed.Tips)
+                    {
+                        using var head = Polygon(inner, tip, map);
+                        inner.FillGeometry(head, color);
+                    }
+
+                    break;
+                }
                 case AnnotationKind.Arrow:
                     // 单头一块；双头（选项 1）两半各一块（PLAN-v18 S18）
                     foreach (var outline in Annotation.ArrowOutlines(
@@ -229,7 +275,15 @@ internal static class AnnotationRenderer
     /// </summary>
     public static void DrawTextBacking(
         CanvasDrawingSession ds, Annotation annotation, PointD origin, double unit, double strokeScale, double? linePitch)
-        => DrawText(ds, annotation, new Mapping(origin, unit, strokeScale), glyphs: false, linePitch);
+    {
+        using (ds.CreateLayer((float)TypingAlpha(annotation.Style)))
+        {
+            DrawText(ds, annotation, new Mapping(origin, unit, strokeScale), glyphs: false, linePitch);
+        }
+    }
+
+    /// <summary>打着字时输入框和它下面那层多不透明：太淡了看不见光标在哪，至少 0.3（mac layoutEditor）。</summary>
+    internal static double TypingAlpha(AnnotationStyle style) => Math.Max(style.AlphaFor(AnnotationKind.Text), 0.3);
 
     /// <summary>文字的三种样式（mac Annotation.draw 的 .text）；glyphs = false 时不画字本身（输入框在上面画）。</summary>
     private static void DrawText(CanvasDrawingSession ds, Annotation annotation, Mapping map, bool glyphs, double? linePitch = null)
@@ -320,6 +374,34 @@ internal static class AnnotationRenderer
         return CanvasGeometry.CreateRoundedRectangle(creator, rect, radius, radius);
     }
 
+    /// <summary>虚线的笔（mac：圆头，段和空的长短都是像素）；Win2D 的段长按线宽的倍数写。</summary>
+    private static CanvasStrokeStyle DashStroke(Annotation annotation, double on, double off, Mapping map)
+    {
+        var width = annotation.Style.LineWidth * map.PixelsPerDip;
+        return new CanvasStrokeStyle
+        {
+            CustomDashStyle = new[] { (float)(on / width), (float)(off / width) },
+            StartCap = CanvasCapStyle.Round,
+            EndCap = CanvasCapStyle.Round,
+            DashCap = CanvasCapStyle.Round,
+            LineJoin = CanvasLineJoin.Round,
+        };
+    }
+
+    /// <summary>不闭合的折线。</summary>
+    private static CanvasGeometry OpenPath(ICanvasResourceCreator creator, IReadOnlyList<PointD> points, Mapping map)
+    {
+        using var builder = new CanvasPathBuilder(creator);
+        builder.BeginFigure(map.Point(points[0]));
+        for (var index = 1; index < points.Count; index++)
+        {
+            builder.AddLine(map.Point(points[index]));
+        }
+
+        builder.EndFigure(CanvasFigureLoop.Open);
+        return CanvasGeometry.CreatePath(builder);
+    }
+
     /// <summary>多边形（非零环绕填充：弯箭头的轮廓自交处也填满，同 mac 的 fillPath）。</summary>
     private static CanvasGeometry Polygon(ICanvasResourceCreator creator, IReadOnlyList<PointD> points, Mapping map)
     {
@@ -357,7 +439,7 @@ internal static class AnnotationRenderer
         return CanvasGeometry.CreatePath(builder);
     }
 
-    /// <summary>荧光笔：笔迹范围里冻结帧 × 颜色 0.45（正片叠底：底下的字不被盖浅），没有阴影。</summary>
+    /// <summary>荧光笔：笔迹范围里冻结帧 × 颜色 0.45（「更多样式」里能调；正片叠底：底下的字不被盖浅），没有阴影。</summary>
     private static void DrawHighlighter(CanvasDrawingSession ds, Annotation annotation, CanvasBitmap? frozen, Mapping map, PointD frozenAt)
     {
         if (frozen is null)
@@ -378,7 +460,10 @@ internal static class AnnotationRenderer
             TransformMatrix = Matrix3x2.CreateTranslation((float)(frozenAt.X - map.Origin.X), (float)(frozenAt.Y - map.Origin.Y)) *
                               Matrix3x2.CreateScale((float)map.Unit),
         };
-        using var ink = new ColorSourceEffect { Color = Color.FromArgb(115, color.R, color.G, color.B) };
+        using var ink = new ColorSourceEffect
+        {
+            Color = Color.FromArgb((byte)Math.Round(annotation.Style.AlphaFor(annotation.Kind) * 255), color.R, color.G, color.B),
+        };
         using var blend = new BlendEffect { Background = backdrop, Foreground = ink, Mode = BlendEffectMode.Multiply };
         using (ds.CreateLayer(1, band))
         {
@@ -465,7 +550,7 @@ internal static class AnnotationRenderer
     }
 
     /// <summary>
-    /// 聚光灯合成一层：选区减掉所有聚光灯的圆角 8 洞（先合并，重叠的洞不会又被压暗），压暗程度取最后一个聚光灯的档。
+    /// 聚光灯合成一层：选区减掉所有聚光灯的洞（圆角 8 的矩形，或者椭圆；先合并，重叠的洞不会又被压暗），压暗程度取最后一个聚光灯的档。
     /// </summary>
     private static void DrawSpotlights(CanvasDrawingSession ds, IReadOnlyList<Annotation> spotlights, RectD selection, Mapping map)
     {
@@ -479,7 +564,10 @@ internal static class AnnotationRenderer
         {
             var rect = map.Rect(spotlight.Rect);
             var radius = (float)Math.Min(map.Size(8), Math.Min(rect.Width, rect.Height) / 2);
-            var hole = CanvasGeometry.CreateRoundedRectangle(ds, rect, radius, radius);
+            var hole = spotlight.Style.Option == 1
+                ? CanvasGeometry.CreateEllipse(
+                    ds, (float)(rect.X + rect.Width / 2), (float)(rect.Y + rect.Height / 2), (float)rect.Width / 2, (float)rect.Height / 2)
+                : CanvasGeometry.CreateRoundedRectangle(ds, rect, radius, radius);
             if (holes is null)
             {
                 holes = hole;

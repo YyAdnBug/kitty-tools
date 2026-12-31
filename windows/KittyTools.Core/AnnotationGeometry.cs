@@ -87,6 +87,14 @@ public static class AnnotationPalette
     }
 }
 
+/// <summary>线的样子（矩形、椭圆、箭头、直线；PLAN-v63，mac Style.dashed / dotted，二选一）。名字和数字进了磁盘，别改。</summary>
+public enum AnnotationDash
+{
+    Solid,
+    Dashed,
+    Dotted,
+}
+
 /// <summary>
 /// Color 是 AnnotationPalette 的下标，Weight 是 0–2 的档（细 / 中 / 粗），Option 是 OptionTitles 的下标。
 /// 三个可选的（PLAN-v18 S15 S18 S19，mac fontSize / custom / diameter）：没有它们的旧标注、截图历史、记住的样式照原来三档，一个像素不变。
@@ -99,8 +107,34 @@ public readonly record struct AnnotationStyle(int Color, int Weight, int Option)
     /// <summary>拖角改过的序号直径（DIP，S19）；null = 按三档 20 / 26 / 34。点托盘上的三档会清掉它。</summary>
     public double? Diameter { get; init; }
 
-    /// <summary>吸管取的颜色（0xRRGGBB，S18）；null = 用 Color 那个预设色。</summary>
+    /// <summary>吸管取的、「更多样式」调出来的颜色（0xRRGGBB，S18）；null = 用 Color 那个预设色。</summary>
     public int? Custom { get; init; }
+
+    /// <summary>虚线 / 点线（PLAN-v63）。</summary>
+    public AnnotationDash Dash { get; init; }
+
+    /// <summary>
+    /// 「更多样式」调的粗细（DIP：线宽、荧光笔的高；荧光笔贴着字行画时是那行字的高，PLAN-v63）；null = 按三档。点托盘上的三档会清掉它。
+    /// </summary>
+    public double? Width { get; init; }
+
+    /// <summary>不透明度 0.1–1（PLAN-v63）；null = 不调：荧光笔 0.45，别的不透明。</summary>
+    public double? Opacity { get; init; }
+
+    public double AlphaFor(AnnotationKind kind) => Opacity ?? (kind == AnnotationKind.Highlighter ? 0.45 : 1);
+
+    /// <summary>回到三档里的一档：拖出来、调出来的大小都清掉（mac pick）。</summary>
+    public AnnotationStyle Picked(int weight) => this with { Weight = weight, Diameter = null, Width = null };
+
+    /// <summary>点「虚线」/「点线」：再点一下回到实线（mac toggleDash）。</summary>
+    public AnnotationStyle DashToggled(AnnotationDash dash) => this with { Dash = Dash == dash ? AnnotationDash.Solid : dash };
+
+    /// <summary>
+    /// 改了选中的那条标注之后，记成这个工具的样式（mac remembered(after:)）：这次没动粗细，就不把它自己的粗细带走
+    /// （荧光笔贴着字行时那条的高是字给的，不是用户选的）。kept 是这个工具原来记着的。
+    /// </summary>
+    public AnnotationStyle RememberedAfter(AnnotationStyle old, AnnotationStyle kept)
+        => Width is not null && Width == old.Width ? this with { Width = kept.Width } : this;
 
     /// <summary>文字托盘里的字号档位（A− / A+ 走相邻的，点数字弹出的菜单列这些；同 mac）。</summary>
     public static readonly double[] FontSizes = { 12, 14, 16, 20, 24, 32, 40, 56, 72 };
@@ -117,6 +151,18 @@ public readonly record struct AnnotationStyle(int Color, int Weight, int Option)
 
     /// <summary>「描边」文字的外描边用黑的（白字、很亮的取色）；别的用白的。</summary>
     public bool OutlinesDark => Custom is { } rgb ? Luminance(rgb) > 0.85 : Color == AnnotationPalette.White;
+
+    /// <summary>画出来的颜色的色相、饱和度、亮度，都是 0–1（「更多样式」的三条滑杆从这里起；灰色的色相是 0）。</summary>
+    public (double Hue, double Saturation, double Brightness) Hsb
+    {
+        get
+        {
+            var color = System.Drawing.Color.FromArgb(unchecked((int)PaintArgb));
+            double high = Math.Max(color.R, Math.Max(color.G, color.B));
+            double low = Math.Min(color.R, Math.Min(color.G, color.B));
+            return (color.GetHue() / 360.0, high == 0 ? 0 : (high - low) / high, high / 255);
+        }
+    }
 
     private static double Luminance(int rgb)
         => (0.299 * ((rgb >> 16) & 0xFF) + 0.587 * ((rgb >> 8) & 0xFF) + 0.114 * (rgb & 0xFF)) / 255;
@@ -148,6 +194,13 @@ public readonly record struct AnnotationStyle(int Color, int Weight, int Option)
             return this with { Diameter = Math.Clamp(Math.Round(diameter * Math.Pow(1.25, Math.Sign(step))), MinDiameter, MaxDiameter) };
         }
 
+        if (Width is { } width && AnnotationKinds.WidthRange(kind) is { } range)
+        {
+            // 调过粗细的：同序号，按 1.25 倍一档，取整到半点
+            var scaled = Math.Round(width * Math.Pow(1.25, Math.Sign(step)) * 2, MidpointRounding.AwayFromZero) / 2;
+            return this with { Width = Math.Clamp(scaled, range.Low, range.High) };
+        }
+
         return this with { Weight = Math.Clamp(Weight + Math.Sign(step), 0, 2) };
     }
 
@@ -164,7 +217,7 @@ public readonly record struct AnnotationStyle(int Color, int Weight, int Option)
 
     private int Index => Math.Clamp(Weight, 0, 2);
 
-    public double LineWidth => Index switch { 0 => 2, 1 => 4, _ => 6 };
+    public double LineWidth => Width ?? Index switch { 0 => 2, 1 => 4, _ => 6 };
 
     /// <summary>文字实际用的字号。</summary>
     public double FontSize => TextSize ?? Index switch { 0 => 14, 1 => 20, _ => 28 };
@@ -178,7 +231,7 @@ public readonly record struct AnnotationStyle(int Color, int Weight, int Option)
     /// <summary>序号实际的直径。</summary>
     public double CounterDiameter => Diameter ?? Index switch { 0 => 20, 1 => 26, _ => 34 };
 
-    public double HighlighterHeight => Index switch { 0 => 12, 1 => 18, _ => 26 };
+    public double HighlighterHeight => Width ?? Index switch { 0 => 12, 1 => 18, _ => 26 };
 
     /// <summary>聚光灯外面压暗的程度。</summary>
     public double SpotlightDim => Index switch { 0 => 0.35, 1 => 0.5, _ => 0.65 };
@@ -188,7 +241,8 @@ public readonly record struct AnnotationStyle(int Color, int Weight, int Option)
 
     /// <summary>
     /// 每个工具记住的样式（PLAN-v9-annotate Y8，mac Style.remembered）：存在设置的 ScreenshotToolStyles 里，
-    /// 键是工具的存盘名、值是「颜色,粗细,选项」，有可选字段时后面再跟「,字号,直径,取色」（空的就是没有；S15 S18 S19）。
+    /// 键是工具的存盘名、值是「颜色,粗细,选项」，有可选字段时后面再跟「,字号,直径,取色」（空的就是没有；S15 S18 S19），
+    /// 再有自调的粗细、不透明度、虚线时跟「,粗细,不透明度,线型」（PLAN-v63；旧版本读到九段的当没记过）。
     /// 没记过、记坏了的用 DefaultFor。
     /// </summary>
     public static AnnotationStyle Remembered(IReadOnlyDictionary<string, string>? saved, AnnotationKind kind)
@@ -197,7 +251,7 @@ public readonly record struct AnnotationStyle(int Color, int Weight, int Option)
         if (saved is not null && saved.TryGetValue(AnnotationKinds.StorageName(kind), out var text))
         {
             var parts = text.Split(',');
-            if (parts.Length is 3 or 6 &&
+            if (parts.Length is 3 or 6 or 9 &&
                 int.TryParse(parts[0], culture, out var color) &&
                 int.TryParse(parts[1], culture, out var weight) &&
                 int.TryParse(parts[2], culture, out var option) &&
@@ -205,13 +259,24 @@ public readonly record struct AnnotationStyle(int Color, int Weight, int Option)
                 option >= 0 && option < Math.Max(1, AnnotationKinds.OptionTitles(kind).Length))
             {
                 var style = new AnnotationStyle(color, weight, option);
-                if (parts.Length == 6)
+                if (parts.Length >= 6)
                 {
                     style = style with
                     {
                         TextSize = double.TryParse(parts[3], culture, out var size) && size is >= 6 and <= 200 ? size : null,
                         Diameter = double.TryParse(parts[4], culture, out var diameter) ? Math.Clamp(diameter, MinDiameter, MaxDiameter) : null,
                         Custom = int.TryParse(parts[5], culture, out var custom) && custom is >= 0 and <= 0xFFFFFF ? custom : null,
+                    };
+                }
+
+                if (parts.Length == 9)
+                {
+                    style = style with
+                    {
+                        Width = double.TryParse(parts[6], culture, out var width) && AnnotationKinds.WidthRange(kind) is { } range
+                            ? Math.Clamp(width, range.Low, range.High) : null,
+                        Opacity = double.TryParse(parts[7], culture, out var opacity) ? Math.Clamp(opacity, 0.1, 1) : null,
+                        Dash = int.TryParse(parts[8], culture, out var dash) && dash is 1 or 2 ? (AnnotationDash)dash : AnnotationDash.Solid,
                     };
                 }
 
@@ -223,10 +288,22 @@ public readonly record struct AnnotationStyle(int Color, int Weight, int Option)
     }
 
     public static void Remember(IDictionary<string, string> saved, AnnotationKind kind, AnnotationStyle style)
-        => saved[AnnotationKinds.StorageName(kind)] = style.TextSize is null && style.Diameter is null && style.Custom is null
-            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{style.Color},{style.Weight},{style.Option}")
-            : string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"{style.Color},{style.Weight},{style.Option},{style.TextSize},{style.Diameter},{style.Custom}");
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        var text = string.Create(culture, $"{style.Color},{style.Weight},{style.Option}");
+        var finer = style.Width is not null || style.Opacity is not null || style.Dash != AnnotationDash.Solid;
+        if (finer || style.TextSize is not null || style.Diameter is not null || style.Custom is not null)
+        {
+            text += string.Create(culture, $",{style.TextSize},{style.Diameter},{style.Custom}");
+        }
+
+        if (finer)
+        {
+            text += string.Create(culture, $",{style.Width},{style.Opacity},{(int)style.Dash}");
+        }
+
+        saved[AnnotationKinds.StorageName(kind)] = text;
+    }
 }
 
 public static class AnnotationKinds
@@ -284,6 +361,7 @@ public static class AnnotationKinds
         // 涂黑（PLAN-v50，mac 80a58550）：纯黑块，导出、历史里那一块不留原图的像素
         AnnotationKind.Mosaic => new[] { "像素", "模糊", "涂黑" },
         AnnotationKind.Arrow => new[] { "单头", "双头" }, // PLAN-v18 S18（mac 43b0248e）
+        AnnotationKind.Spotlight => new[] { "矩形", "椭圆" }, // PLAN-v63（mac 14def841）：亮着的那块是圆角矩形还是椭圆
         _ => Array.Empty<string>(),
     };
 
@@ -293,6 +371,22 @@ public static class AnnotationKinds
 
     /// <summary>打码的「涂黑」（选项 2）：纯黑块，没有强弱——托盘上三档灰掉，滚轮不换档（mac blacksOut）。</summary>
     public static bool BlacksOut(AnnotationKind kind, AnnotationStyle style) => kind == AnnotationKind.Mosaic && style.Option == 2;
+
+    /// <summary>能画成虚线的（PLAN-v63，mac hasDash；托盘末尾多「虚线」「点线」两颗）。</summary>
+    public static bool HasDash(AnnotationKind kind)
+        => kind is AnnotationKind.Rectangle or AnnotationKind.Ellipse or AnnotationKind.Arrow or AnnotationKind.Line;
+
+    /// <summary>这个样式画成虚线看得出来：不透明的矩形、椭圆边和底同色，照实线画（托盘上两颗灰掉，mac canDash）。</summary>
+    public static bool CanDash(AnnotationKind kind, AnnotationStyle style)
+        => HasDash(kind) && (kind is AnnotationKind.Arrow or AnnotationKind.Line || style.Option != 2);
+
+    /// <summary>「更多样式」里粗细能调的范围（DIP；荧光笔是高）；不画线的 null（文字有字号、序号拖角改大小）。</summary>
+    public static (double Low, double High)? WidthRange(AnnotationKind kind) => kind switch
+    {
+        AnnotationKind.Rectangle or AnnotationKind.Ellipse or AnnotationKind.Arrow or AnnotationKind.Line or AnnotationKind.Pen => (1, 20),
+        AnnotationKind.Highlighter => (8, 60),
+        _ => null,
+    };
 
     public static string[] WeightTitles(AnnotationKind kind) => kind switch
     {
@@ -359,6 +453,114 @@ public sealed record Annotation
 
     /// <summary>只有矩形、椭圆用：实心、不透明都认整块。</summary>
     private bool Filled => Style.Option != 0;
+
+    // MARK: 待在框里（PLAN-v63，mac f6ccface：屏上看见的标注和拷贝出来的一样）
+
+    /// <summary>形状本身占的范围，不含线宽、箭头留的边（mac core）。</summary>
+    private RectD Core(double unit) => Kind switch
+    {
+        AnnotationKind.Arrow or AnnotationKind.Line => CurveBox(From, To, Bend),
+        AnnotationKind.Highlighter => Box(From, To),
+        AnnotationKind.Pen or AnnotationKind.Text or AnnotationKind.Counter => Bounds(unit),
+        _ => Rect,
+    };
+
+    /// <summary>
+    /// 在 area（选区、裁剪框或整张图）里能画到哪：矩形、椭圆、箭头、直线往里让半个线宽（贴着边停住时线是整条的），序号让出半径；
+    /// 别的就是 area。area 太小让不出来时不让。
+    /// </summary>
+    public static RectD Room(AnnotationKind kind, AnnotationStyle style, RectD area, double unit)
+    {
+        var inset = unit * kind switch
+        {
+            AnnotationKind.Rectangle or AnnotationKind.Ellipse or AnnotationKind.Arrow or AnnotationKind.Line => style.LineWidth / 2,
+            AnnotationKind.Counter => style.CounterDiameter / 2 + 1, // 白描边一半在圆外
+            _ => 0,
+        };
+        return area.Width <= inset * 2 || area.Height <= inset * 2 ? area : Inflate(area, -inset);
+    }
+
+    public static PointD Limited(PointD point, RectD room)
+        => new(Math.Clamp(point.X, room.X, room.Right), Math.Clamp(point.Y, room.Y, room.Bottom));
+
+    /// <summary>方向不变，缩短到终点落在 room 里（start 要在 room 里；Shift 的 45° 线贴边时角度不能变）。</summary>
+    private static PointD Shortened(PointD start, PointD end, RectD room)
+    {
+        // 差不到 0.01 的不算出去：水平线的 sin 不是整 0，起点又正好在边上时会被缩成一个点
+        static double Fraction(double from, double to, double low, double high)
+            => to > high + 0.01 ? (high - from) / (to - from) : to < low - 0.01 ? (low - from) / (to - from) : 1;
+        var t = Math.Max(0, Math.Min(
+            Fraction(start.X, end.X, room.X, room.Right), Fraction(start.Y, end.Y, room.Y, room.Bottom)));
+        return new PointD(start.X + (end.X - start.X) * t, start.Y + (end.Y - start.Y) * t);
+    }
+
+    /// <summary>
+    /// 挪、复制之后至少留 8 DIP 在 area 里：框外不画，整个挪出去的话取消选中就看不见、也点不中了。够的原样返回。
+    /// ponytail: 按外框算，斜线、椭圆只剩外框的角在里面时还是看不见（Ctrl+Z 能退回来）；要准就按画出来的线算（同 mac）。
+    /// </summary>
+    public Annotation Kept(RectD area, double unit)
+    {
+        var box = Core(unit);
+        double Shift(double low, double high, double from, double to)
+        {
+            var keep = Math.Min(8 * unit, (to - from) / 2);
+            return Math.Max(from + keep - high, 0) + Math.Min(to - keep - low, 0);
+        }
+
+        var dx = Shift(box.X, box.Right, area.X, area.Right);
+        var dy = Shift(box.Y, box.Bottom, area.Y, area.Bottom);
+        return dx == 0 && dy == 0 ? this : Offset(dx, dy);
+    }
+
+    /// <summary>
+    /// 选中框画多大（不含外扩的 3 DIP）：有手柄的是整个外框（伸到框外的照样抓得住、拖得回来）；文字、画笔没有手柄，只框看得见的那一块，
+    /// 整个在外面时才画全。
+    /// </summary>
+    public RectD Outline(RectD area, double unit)
+    {
+        var bounds = Bounds(unit);
+        if (Kind is not (AnnotationKind.Text or AnnotationKind.Pen))
+        {
+            return bounds;
+        }
+
+        var visible = RectD.FromLtrb(
+            Math.Max(bounds.X, area.X), Math.Max(bounds.Y, area.Y), Math.Min(bounds.Right, area.Right), Math.Min(bounds.Bottom, area.Bottom));
+        return visible.Width > 0 && visible.Height > 0 ? visible : bounds;
+    }
+
+    /// <summary>
+    /// 点中了哪条：area 里是最上面那条；area 外什么都没画，只认选中的那条画着选中框的地方——别的看不见，不能挡着在框外重新框。
+    /// </summary>
+    public static Annotation? Hit(IReadOnlyList<Annotation> annotations, PointD point, RectD area, Guid? selected, double unit)
+    {
+        if (area.Contains(point))
+        {
+            return Topmost(annotations, point, unit);
+        }
+
+        var chosen = annotations.FirstOrDefault(annotation => annotation.Id == selected);
+        return chosen is not null && Inflate(chosen.Outline(area, unit), 4 * unit).Contains(point) && chosen.Contains(point, unit)
+            ? chosen : null;
+    }
+
+    /// <summary>单击放下的序号，编号接着现有最大的；贴着 area 的边点时往里挪到整个圆都在里面。</summary>
+    public static Annotation Counter(PointD point, AnnotationStyle style, IEnumerable<Annotation> annotations, RectD area, double unit)
+        => new()
+        {
+            Kind = AnnotationKind.Counter,
+            Style = style,
+            From = Limited(point, Room(AnnotationKind.Counter, style, area, unit)),
+            Number = NextCounter(annotations),
+        };
+
+    /// <summary>这条标注把底下的字整个盖住的地方（打码、不透明的矩形和椭圆）：截图翻译不认、不往里排译文。调成半透明的不算（mac cover）。</summary>
+    public RectD? Cover => Kind switch
+    {
+        AnnotationKind.Mosaic => Rect,
+        AnnotationKind.Rectangle or AnnotationKind.Ellipse when Style.Option == 2 && Style.AlphaFor(Kind) >= 1 => Rect,
+        _ => null,
+    };
 
     // MARK: 几何
 
@@ -577,9 +779,21 @@ public sealed record Annotation
     /// 拖手柄改大小：矩形类同选区的手柄（RegionMath.Resized，PLAN-v18 S14 / mac 29655638）——角改宽高、边中点只改那条边，对边不动
     /// （拖过头会翻过去）；Shift 拖角保持原来的长宽比（拖边时不管 Shift），fromCenter（Alt）中心不动、对边反向一起动。
     /// 线类另一端不动、Shift 吸 45°（弯度跟着弦等比变）；弯曲手柄见 CurveBend（Shift 对称的弧）。不认的手柄原样返回。
+    /// within（选区；不给就不管）：拖不出去（同画的时候，见 Room）；本来就伸在外面的（选区变小了）只是不能更出去，不会一按住就跳回边上。
     /// </summary>
-    public Annotation Resized(AnnotationHandle handle, PointD point, bool constrained, double unit, bool fromCenter = false)
+    public Annotation Resized(
+        AnnotationHandle handle, PointD point, bool constrained, double unit, bool fromCenter = false, RectD? within = null)
     {
+        var limit = Unbounded;
+        if (within is { } area)
+        {
+            var room = Room(Kind, Style, area, unit);
+            var core = Core(unit);
+            limit = RectD.FromLtrb(
+                Math.Min(room.X, core.X), Math.Min(room.Y, core.Y), Math.Max(room.Right, core.Right), Math.Max(room.Bottom, core.Bottom));
+        }
+
+        var target = Limited(point, limit);
         if (IsBox)
         {
             SelectionHandle? box = handle switch
@@ -601,12 +815,12 @@ public sealed record Annotation
 
             var corner = grip is SelectionHandle.TopLeft or SelectionHandle.TopRight or SelectionHandle.BottomLeft or SelectionHandle.BottomRight;
             double? ratio = constrained && corner && Rect.Height > 0 ? Rect.Width / Rect.Height : null;
-            return this with { Rect = RegionMath.Resized(Rect, grip, point, Unbounded, ratio, fromCenter) };
+            return this with { Rect = RegionMath.Resized(Rect, grip, target, limit, ratio, fromCenter) };
         }
 
         if (Kind == AnnotationKind.Counter && handle is AnnotationHandle.TopLeft or AnnotationHandle.TopRight or AnnotationHandle.BottomLeft or AnnotationHandle.BottomRight)
         {
-            // 圆心不动，直径 = 拖到的点离圆心横竖较远的那个 × 2（角跟着光标走），夹在 14–160 DIP
+            // 圆心不动，直径 = 拖到的点离圆心横竖较远的那个 × 2（角跟着光标走），夹在 14–160 DIP；伸出 within 的只裁画面
             var reach = Math.Max(Math.Abs(point.X - From.X), Math.Abs(point.Y - From.Y)) / Math.Max(unit, 0.01);
             return this with
             {
@@ -625,9 +839,9 @@ public sealed record Annotation
         return handle switch
         {
             AnnotationHandle.Bend when Kind != AnnotationKind.Highlighter
-                => this with { Bend = CurveBend(From, To, point, constrained, unit) },
-            AnnotationHandle.Start => this with { From = constrained ? Snapped(To, point) : point },
-            AnnotationHandle.End => this with { To = constrained ? Snapped(From, point) : point },
+                => this with { Bend = CurveBend(From, To, target, constrained, unit) },
+            AnnotationHandle.Start => this with { From = constrained ? Shortened(To, Snapped(To, point), limit) : target },
+            AnnotationHandle.End => this with { To = constrained ? Shortened(From, Snapped(From, point), limit) : target },
             _ => this,
         };
     }
@@ -639,22 +853,30 @@ public sealed record Annotation
     /// <summary>
     /// 拖动画出的标注（文字、序号是单击放置，返回 null；画笔先给起止两点，由调用方累点）。
     /// constrained（按住 Shift）：矩形类变正方形 / 正圆，线类吸附到 45° 的倍数；fromCenter（按住 Alt，PLAN-v18 S14）：矩形类以起点为中心。
+    /// room（见 Room；不给就不管）：画到边上就停住，Shift 时整个等比缩；画笔照手走，只裁画面。
     /// </summary>
     public static Annotation? Drawn(
-        AnnotationKind kind, PointD start, PointD end, bool constrained, AnnotationStyle style, bool fromCenter = false)
+        AnnotationKind kind, PointD start, PointD end, bool constrained, AnnotationStyle style, bool fromCenter = false,
+        RectD? room = null)
     {
         var annotation = new Annotation { Kind = kind, Style = style };
+        var limit = room ?? Unbounded;
+        var anchor = Limited(start, limit);
         return kind switch
         {
             AnnotationKind.Rectangle or AnnotationKind.Ellipse or AnnotationKind.Mosaic or AnnotationKind.Spotlight
                 => annotation with
                 {
-                    Rect = fromCenter
-                        ? RegionMath.Drawn(start, end, Unbounded, constrained ? 1 : null, fromCenter: true)
+                    Rect = fromCenter || room is not null
+                        ? RegionMath.Drawn(anchor, end, limit, constrained ? 1 : null, fromCenter)
                         : DrawnRect(start, end, constrained),
                 },
             AnnotationKind.Arrow or AnnotationKind.Line or AnnotationKind.Highlighter
-                => annotation with { From = start, To = constrained ? Snapped(start, end) : end },
+                => annotation with
+                {
+                    From = anchor,
+                    To = constrained ? Shortened(anchor, Snapped(anchor, end), limit) : Limited(end, limit),
+                },
             AnnotationKind.Pen => annotation with { Points = new[] { start, end } },
             _ => null,
         };
@@ -870,6 +1092,100 @@ public sealed record Annotation
     {
         var head = bend == VectorD.Zero ? Math.Min(Distance(from, to), width * 4) : width * 4;
         return head * Math.Tan(28 * Math.PI / 180);
+    }
+
+    // MARK: 虚线（PLAN-v63，mac 14def841）
+
+    private bool IsDashed => Style.Dash != AnnotationDash.Solid && AnnotationKinds.CanDash(Kind, Style);
+
+    /// <summary>
+    /// 一段和一段空各多长：圆头，看起来画 3 份线宽、空 2 份。按总长凑成整数段——线、箭头两头都落在一段上，矩形、椭圆绕一圈接得上。
+    /// 太短、画不出两段的 null（照实线画）。点线：圆头的零长一段就是一个圆点，圆心隔两份线宽多一点。
+    /// </summary>
+    public static (double On, double Off)? DashLengths(double total, double width, bool closed, bool dotted = false)
+    {
+        if (total < width * (closed ? 10 : 6))
+        {
+            return null;
+        }
+
+        if (dotted)
+        {
+            // 开口的线最后一个点落在末端：浮点差一丝就少画它，段长收一点点
+            var dots = Math.Max(1, Math.Round(total / (2.2 * width), MidpointRounding.AwayFromZero));
+            return (0.001, total / dots - 0.001 - (closed ? 0 : 0.002));
+        }
+
+        var count = Math.Max(1, Math.Round((total - (closed ? 0 : 2 * width)) / (5 * width), MidpointRounding.AwayFromZero));
+        var part = total / (count * 5 + (closed ? 0 : 2));
+        return (part * 2, part * 3);
+    }
+
+    /// <summary>矩形（圆角 3，同画法）、椭圆（Ramanujan 近似，差不到半点）一圈多长。</summary>
+    private double BoxPerimeter(double unit)
+    {
+        var (a, b) = (Rect.Width / 2, Rect.Height / 2);
+        return Kind == AnnotationKind.Ellipse
+            ? Math.PI * (3 * (a + b) - Math.Sqrt((3 * a + b) * (a + 3 * b)))
+            : 2 * (Rect.Width + Rect.Height) - (8 - 2 * Math.PI) * Math.Min(3 * unit, Math.Min(a, b));
+    }
+
+    /// <summary>矩形、椭圆描边的虚线段长；实线、太小画不出两段的 null。</summary>
+    public (double On, double Off)? BoxDash(double unit)
+        => IsBox && IsDashed ? DashLengths(BoxPerimeter(unit), Style.LineWidth * unit, closed: true, Style.Dash == AnnotationDash.Dotted) : null;
+
+    /// <summary>
+    /// 箭头、直线的虚线（弯的沿弧线）：断开的那条折线、它的段长、几个整个的箭头（杆不收细）。实线、太短的 null（照实线画）。
+    /// </summary>
+    public (IReadOnlyList<PointD> Line, double On, double Off, IReadOnlyList<PointD[]> Tips)? DashedSpine(double unit)
+    {
+        if (!IsDashed || Kind is not (AnnotationKind.Arrow or AnnotationKind.Line))
+        {
+            return null;
+        }
+
+        var width = Style.LineWidth * unit;
+        var line = CurvePoints(From, To, Bend).ToList();
+        var tips = new List<PointD[]>();
+        for (var head = 0; head < (Kind == AnnotationKind.Arrow ? Style.Option == 1 ? 2 : 1 : 0); head++)
+        {
+            // 从尾巴上截掉箭头那么长，下一个箭头（双头）换另一头
+            var end = line[^1];
+            if (Trim(line, width * 4) is not { } bottom || ArrowPolygon(bottom, end, width) is not { } tip)
+            {
+                return null;
+            }
+
+            tips.Add(tip);
+            line.Reverse();
+        }
+
+        var total = line.Zip(line.Skip(1), Distance).Sum();
+        return DashLengths(total, width, closed: false, Style.Dash == AnnotationDash.Dotted) is { } dash
+            ? (line, dash.On, dash.Off, tips) : null;
+    }
+
+    /// <summary>从折线的末尾截掉 distance 那么长，给出新的末端；整条都不够长是 null（折线照样被截空了，调用方不再用）。</summary>
+    private static PointD? Trim(List<PointD> line, double distance)
+    {
+        while (line.Count >= 2)
+        {
+            var end = line[^1];
+            line.RemoveAt(line.Count - 1);
+            var previous = line[^1];
+            var step = Distance(end, previous);
+            if (step > distance)
+            {
+                var t = distance / step;
+                var cut = new PointD(end.X + (previous.X - end.X) * t, end.Y + (previous.Y - end.Y) * t);
+                line.Add(cut);
+                return cut;
+            }
+
+            distance -= step;
+        }
+
+        return null;
     }
 
     // MARK: 弯曲（箭头、直线）

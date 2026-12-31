@@ -368,6 +368,9 @@ internal sealed partial class SelectionOverlayWindow
             case "pin":
                 _ = PinSelectionAsync();
                 return true;
+            case "paste":
+                PasteToApp();
+                return true;
             case "recognize":
                 RecognizeSelection();
                 return true;

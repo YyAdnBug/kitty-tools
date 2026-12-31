@@ -2,7 +2,7 @@
 // 那条边、顶部提示、放大镜和色值卡；单击选中也在这里（选的就是画出来的那一块）。
 // - 平时有变化才重画（issue #80）；要动的那一小段（压暗换深浅、手柄弹出、提示浮上来和淡出、放大镜出现和翻边）才按屏幕刷新连着重画
 //   （Animate），到点就停。各样只记自己从哪一刻开始，画的时候现算走到哪。
-// - 悬停的洞在窗口之间直接跳、不滑（0.1.0 用户定，见 UpdateHover）。手柄从 0、放大镜从 0.7 弹出照 mac（PLAN-v50 §2）。
+// - 悬停的洞在窗口之间滑过去（PLAN-v63，见 MoveHole）。手柄从 0、放大镜从 0.7 弹出照 mac（PLAN-v50 §2）。
 // - 减弱动态效果：不位移、不放大，手柄、放大镜、提示只淡入 0.2 秒；压暗照旧（同 mac）。
 using System.Diagnostics;
 using System.Numerics;
@@ -160,29 +160,33 @@ internal sealed partial class SelectionOverlayWindow
 
     /// <summary>
     /// 浮着的几样底下的影子（mac HUDBar / SizeField 的 applyShadow）：工具栏两段 / 录制条、样式托盘、尺寸胶囊、译文卡片、菜单。它们的底是半透明的，
-    /// 垫一块不透明的投影会透出来，所以画在画布上。栏让位、还没长出来、藏起来时没有。
-    /// ponytail: 影子不跟着栏淡入淡出（0.1 秒的事）；要跟就给它一条和 Motion.Fade 同步的曲线。
+    /// 垫一块不透明的投影会透出来，所以画在画布上。栏让位、收起时跟着淡掉，长出来时跟着长（BarShade）。
     /// </summary>
     private void DrawBarShadows(CanvasDrawingSession ds)
     {
         void Shade(RectD rect, double radius) => DrawSoftShadow(ds, rect, radius, 9, 6, 0.35);
-        if (_toolbar.Visibility == Visibility.Visible && !_toolbarYielding && !_toolbarPending)
+        var bars = _toolbar.Visibility == Visibility.Visible && !_toolbarYielding && !_toolbarPending;
+        if (bars)
         {
             // 各段的宽从量好的取，不等排版
+            _toolbarShade.Rects.Clear();
             var x = Canvas.GetLeft(_toolbar);
             var y = Canvas.GetTop(_toolbar);
             foreach (var capsule in _capsules)
             {
-                Shade(new RectD(x, y, capsule.DesiredSize.Width, capsule.DesiredSize.Height), 16);
+                _toolbarShade.Rects.Add(new RectD(x, y, capsule.DesiredSize.Width, capsule.DesiredSize.Height));
                 x += capsule.DesiredSize.Width + BarGap;
-            }
-
-            if (_styleTray.Visibility == Visibility.Visible)
-            {
-                Shade(_trayFrame, 10);
             }
         }
 
+        var tray = bars && _styleTray.Visibility == Visibility.Visible;
+        if (tray)
+        {
+            _trayShade.Rects.Clear();
+            _trayShade.Rects.Add(_trayFrame);
+        }
+
+        var moving = Math.Max(_toolbarShade.Draw(ds, bars, 16), _trayShade.Draw(ds, tray, 10));
         if (_sizeCapsule.Visibility == Visibility.Visible)
         {
             Shade(_sizeFrame, 6);
@@ -190,14 +194,25 @@ internal sealed partial class SelectionOverlayWindow
 
         if (_card is not null)
         {
-            Shade(_cardFrame, 10);
+            _cardShade.Rects.Clear();
+            _cardShade.Rects.Add(_cardFrame);
+            moving = Math.Max(moving, _cardShade.Draw(ds, shown: true, 10));
         }
 
         if (_menu is { } menu)
         {
-            Shade(menu.Frame, 10);
+            moving = Math.Max(moving, menu.Shade.Draw(ds, shown: true, 10));
+        }
+
+        if (moving > 0)
+        {
+            Animate(moving);
         }
     }
+
+    /// <summary>工具栏（录制条）、样式托盘的影子：数和 GrowToolbar、GrowTray 一样。</summary>
+    private readonly BarShade _toolbarShade = new(0.94, 8, BarPop, BarFadeSeconds);
+    private readonly BarShade _trayShade = new(0.9, 6, BarPop, BarFadeSeconds);
 
     // ---- 压暗、悬停框
 
@@ -226,20 +241,115 @@ internal sealed partial class SelectionOverlayWindow
         return Theme.Argb((byte)Math.Round(255 * ShadeNow() * appeared), 0, 0, 0);
     }
 
+    /// <summary>洞是什么：桌面（光标处零大小的一点）、悬停的那一块、选区。</summary>
+    private enum HoleKind
+    {
+        Desktop,
+        Hover,
+        Selection,
+    }
+
+    /// <summary>洞停在哪（DIP）、正从哪滑过来（Start = 0 是没在滑）；_holeDrawn = 露出来之后画过，第一次直接就位。</summary>
+    private (HoleKind Kind, RectD Rect, double Radius) _hole;
+    private (RectD Rect, double Radius, SpringSpec Spring, long Start) _holeFrom;
+    private bool _holeDrawn;
+
+    /// <summary>光标最后在这块屏上的位置（DIP）：停到桌面上时洞缩到这里，从桌面移到窗口上时洞从这里长出来。</summary>
+    private PointD _holeSpot;
+
+    /// <summary>洞现在画在哪、多大的圆角。</summary>
+    private (RectD Rect, double Radius) HoleNow()
+    {
+        if (_holeFrom.Start == 0)
+        {
+            return (_hole.Rect, _hole.Radius);
+        }
+
+        var t = MotionCurves.SpringProgress(_holeFrom.Spring, Since(_holeFrom.Start));
+        double Mixed(double from, double to) => from + (to - from) * t;
+        var (from, to) = (_holeFrom.Rect, _hole.Rect);
+        return (new RectD(
+            Mixed(from.X, to.X), Mixed(from.Y, to.Y), Math.Max(0, Mixed(from.Width, to.Width)), Math.Max(0, Mixed(from.Height, to.Height))),
+            Math.Max(0, Mixed(_holeFrom.Radius, _hole.Radius)));
+    }
+
+    /// <summary>
+    /// 洞换到这一块（mac updateHole，S5 窗口磁吸）：窗口之间、桌面 ↔ 窗口、层与层之间从现在的样子（可能还在动）用 glide 滑过去；单击选中
+    /// 悬停的那一块用 pop 补上还没滑完的那一截；拖动、改选区一律跟手。减弱动态效果时都直接就位。
+    /// </summary>
+    private void MoveHole(HoleKind kind, RectD rect, double radius)
+    {
+        if (_holeFrom.Start != 0 && Since(_holeFrom.Start) >= SpringSeconds)
+        {
+            _holeFrom = default;
+        }
+
+        var last = _hole;
+        // 停在桌面上时那一点跟着光标走，不算换了：正在缩的洞追着它
+        var moved = kind != last.Kind || (kind != HoleKind.Desktop && (rect != last.Rect || radius != last.Radius));
+        if (moved)
+        {
+            SpringSpec? spring = !_holeDrawn || Motion.Reduced || last.Kind == HoleKind.Selection ? null
+                : kind != HoleKind.Selection ? GlideSpring
+                : last.Kind == HoleKind.Hover && rect == last.Rect ? PopSpring : null;
+            if (spring is { } chosen)
+            {
+                var (from, corner) = last.Kind == HoleKind.Desktop && _holeFrom.Start == 0
+                    ? (new RectD(_holeSpot.X, _holeSpot.Y, 0, 0), 10.0)
+                    : HoleNow();
+                _holeFrom = (from, corner, chosen, Stopwatch.GetTimestamp());
+                Animate(SpringSeconds);
+            }
+            else
+            {
+                _holeFrom = default;
+            }
+        }
+
+        _hole = (kind, rect, radius);
+        _holeDrawn = !_cloaked;
+    }
+
     /// <summary>
     /// 压暗和悬停框（mac updateHole）：没有洞整屏 0.18，有洞（选区、指针下的窗口 / 元素）洞外 0.45；悬停框 2 宽的强调色、画在边里面，
-    /// 里面淡淡一层 0.12（保持原色时只描边）。洞、悬停框、选区框同一个圆角（块 4 复查 A9）：框的形状就是出图的形状。
+    /// 里面淡淡一层 0.12（保持原色时只描边）。洞、悬停框、选区框同一个圆角（块 4 复查 A9）：框的形状就是出图的形状。换了一块时滑过去（MoveHole）。
     /// </summary>
     private void DrawShade(CanvasDrawingSession ds, RectD? selection, float width, float height)
     {
+        if (OnScreen(_cursor))
+        {
+            _holeSpot = new PointD(_cursor.X / _scale, _cursor.Y / _scale);
+        }
+
         // 正拖着新框（还是零大小的那一下）不亮指针下的窗口
         var hover = selection is null && _drag != DragKind.Draw ? _hover : null;
-        var hole = selection ?? (hover is { } window ? new RectD(window.Left, window.Top, window.Width, window.Height) : (RectD?)null);
-        var cut = hole is { } area ? Aligned(area) : default;
-        cut = RectD.FromLtrb(Math.Max(0, cut.X), Math.Max(0, cut.Y), Math.Min(width, cut.Right), Math.Min(height, cut.Bottom));
-        if (hole is null || cut.Width <= 0 || cut.Height <= 0)
+        if (selection is not null)
         {
-            var full = ShadeColor(hasHole: false);
+            MoveHole(HoleKind.Selection, Aligned(selection.Value), FrameRadius);
+        }
+        else if (hover is { } hovered)
+        {
+            MoveHole(HoleKind.Hover, Aligned(WindowFrame(hovered)), RadiusFor(HoverWindow(hovered)));
+        }
+        else
+        {
+            MoveHole(_drag == DragKind.Draw ? HoleKind.Selection : HoleKind.Desktop, new RectD(_holeSpot.X, _holeSpot.Y, 0, 0), 0);
+        }
+
+        if (GroupHoles(hover) is { Count: > 0 } holes)
+        {
+            _holeFrom = default;
+            ShadeColor(hasHole: true); // 之后接着从 0.45 换
+            DrawGroupHoles(ds, holes, width, height);
+            return;
+        }
+
+        var hasHole = selection is not null || hover is not null;
+        var (cut, corner) = HoleNow();
+        cut = RectD.FromLtrb(Math.Max(0, cut.X), Math.Max(0, cut.Y), Math.Min(width, cut.Right), Math.Min(height, cut.Bottom));
+        if (cut.Width <= 0 || cut.Height <= 0)
+        {
+            var full = ShadeColor(hasHole: hasHole);
             if (full.A > 0)
             {
                 ds.FillRectangle(0, 0, width, height, full);
@@ -248,8 +358,8 @@ internal sealed partial class SelectionOverlayWindow
             return;
         }
 
-        var shade = ShadeColor(hasHole: true);
-        var radius = hover is { } hovered ? RadiusFor(HoverWindow(hovered)) : FrameRadius;
+        var shade = ShadeColor(hasHole);
+        var radius = (float)corner;
         if (shade.A > 0)
         {
             var (left, top, right, bottom) = ((float)cut.X, (float)cut.Y, (float)cut.Right, (float)cut.Bottom);
@@ -267,7 +377,8 @@ internal sealed partial class SelectionOverlayWindow
             }
         }
 
-        if (hover is null)
+        // 悬停框跟着洞走，缩回桌面上那一点的时候也还在
+        if (_hole.Kind == HoleKind.Selection)
         {
             return;
         }
@@ -278,13 +389,13 @@ internal sealed partial class SelectionOverlayWindow
             return;
         }
 
-        var corner = Math.Max(0, radius - 1);
+        var inner = Math.Max(0, radius - 1);
         if (!_keepsColors)
         {
-            ds.FillRoundedRectangle(ToRect(frame), corner, corner, Faded(Accent, 0.12));
+            ds.FillRoundedRectangle(ToRect(frame), inner, inner, Faded(Accent, 0.12));
         }
 
-        StrokeFrame(ds, frame, corner, Accent, 2);
+        StrokeFrame(ds, frame, inner, Accent, 2);
     }
 
     // ---- 选区的框、手柄
@@ -323,8 +434,8 @@ internal sealed partial class SelectionOverlayWindow
         => RegionMath.HandleAt(point, area, 8 * _scale, RegionMath.EdgeInner(area, _scale));
 
     /// <summary>
-    /// 指着的边 / 角（mac hotHandle）：拖着手柄时是在动的那一侧（拖过对边就换到另一侧）；别的拖动、打着字、输着尺寸、指针在栏上或
-    /// 选中标注的手柄上时没有。
+    /// 指着的边 / 角（mac hotHandle）：拖着手柄时是在动的那一侧（拖过对边就换到另一侧）；别的拖动、打着字、输着尺寸时没有；点过一条边
+    /// （_activeHandle）就一直是它；指针在栏上或选中标注的手柄上时没有。
     /// </summary>
     private SelectionHandle? HotHandle()
     {
@@ -334,8 +445,17 @@ internal sealed partial class SelectionOverlayWindow
             return _handle.Facing(_cursor, area);
         }
 
-        if (_drag != DragKind.None || !CursorOnScreen || _textEditor is not null || _sizeEditing || _draggingChrome || _menu is not null ||
-            OverBars(_cursor, controls: true) ||
+        if (_drag != DragKind.None || _textEditor is not null || _sizeEditing || _draggingChrome || _menu is not null)
+        {
+            return null;
+        }
+
+        if (_activeHandle is { } active && _document.SelectedId is null)
+        {
+            return active; // 点过的那条边一直加粗着，指针挪到哪都是
+        }
+
+        if (!CursorOnScreen || OverBars(_cursor, controls: true) ||
             (_session.Mode == ScreenshotMode.Capture && _session.SelectionScreen == _screen && AnnotationHandleAt(_cursor) is not null))
         {
             return null;
@@ -650,11 +770,11 @@ internal sealed partial class SelectionOverlayWindow
 
         var since = Since(_hintShownAt);
         var enter = Math.Min(1, since / (Motion.Reduced ? MotionCurves.ReducedFadeSeconds : MotionCurves.FadeInSeconds));
-        var opacity = 1 - (1 - enter) * (1 - enter);
+        var opacity = Motion.Reduced ? ScrollPreview.CubicBezier(0.42, 0, 0.58, 1, enter) : ScrollPreview.EaseOut(enter);
         if (_hintLeftAt != 0)
         {
             var leaving = Math.Min(1, Since(_hintLeftAt) / MotionCurves.FadeOutSeconds);
-            opacity *= 1 - leaving * leaving;
+            opacity *= 1 - ScrollPreview.CubicBezier(0.42, 0, 1, 1, leaving);
         }
 
         if (opacity <= 0)
@@ -675,7 +795,7 @@ internal sealed partial class SelectionOverlayWindow
         var layers = !_elementsOn ? Array.Empty<string>()
             : _session.WindowsOnly ? new[] { T("Tab 认元素") }
             : new[] { T("滚轮 换大小"), T("Tab 只认窗口") };
-        var key = SettingsService.Current.ScreenshotLastWidth >= 8
+        var key = _session.LastRegion is not null
             ? ShotKeys.Current("lastRegion", SettingsService.Current.ScreenshotKeys)?.Display ?? string.Empty
             : string.Empty;
         var last = key.Length == 0 ? Array.Empty<string>() : new[] { T("{0} 上次区域", key) };
@@ -694,15 +814,24 @@ internal sealed partial class SelectionOverlayWindow
                 parts.Add(T("双击直接开始"));
                 parts.AddRange(last);
                 break;
+            case ScreenshotMode.Capture when _session.PicksColor:
+                parts.Add(T("单击取色"));
+                break;
             case ScreenshotMode.Capture when _session.AutoTranslate:
                 parts.Add(T("拖动框选要翻译的文字"));
                 parts.Add(elements ? T("单击翻译") : T("单击翻译窗口"));
+                parts.AddRange(layers);
+                break;
+            case ScreenshotMode.Capture when _session.AutoScroll:
+                parts.Add(T("拖动框选要滚动截取的区域"));
+                parts.Add(elements ? T("单击选中") : T("单击选中窗口"));
                 parts.AddRange(layers);
                 break;
             default:
                 parts.Add(T("拖动框选"));
                 parts.Add(elements ? T("单击选中") : T("单击选中窗口"));
                 parts.AddRange(layers);
+                parts.Add(T("Ctrl 单击选几扇窗口"));
                 parts.Add(T("双击直接拷贝"));
                 parts.AddRange(last);
                 break;
@@ -791,7 +920,7 @@ internal sealed partial class SelectionOverlayWindow
 
     /// <summary>
     /// 放大镜（mac placeMagnifier）：15 × 15 像素、每格 9（135），下面隔 6 贴 40 高的色值卡——只有截图时、按设置，吸管取色时一定有。放在
-    /// 光标右下 20，靠边翻到另一侧；冒出来时从 0.7 放大（pop），翻边滑过去（glide），平时死贴光标。
+    /// 光标右下 20，靠边、压着正在拖的选区时换一侧；冒出来时从 0.7 放大（pop），换边滑过去（glide），平时死贴光标。
     /// </summary>
     private void DrawMagnifier(CanvasDrawingSession ds, float width, float height)
     {
@@ -805,7 +934,8 @@ internal sealed partial class SelectionOverlayWindow
         var card = _session.Mode == ScreenshotMode.Capture && (_picking || SettingsService.Current.ScreenshotLoupe == "full");
         var total = LoupeSide + (card ? LoupeCard + 6 : 0);
         var cursor = new PointD(_cursor.X / _scale, _cursor.Y / _scale);
-        var place = (Left: cursor.X + 20 + LoupeSide > width, Above: cursor.Y + 20 + total > height);
+        RectD? avoiding = _drag is DragKind.Draw or DragKind.Resize && SelectionHere ? Aligned(_session.LocalTo(_screen)) : null;
+        var place = SelectionChrome.MagnifierSide(cursor, LoupeSide, total, new RectD(0, 0, width, height), avoiding);
         // 对齐到屏幕像素：落在半像素上网格和字会糊
         double Snapped(double value) => Math.Round(value * _scale) / _scale;
         var x = Snapped(place.Left ? cursor.X - 20 - LoupeSide : cursor.X + 20);
@@ -995,7 +1125,7 @@ internal sealed partial class SelectionOverlayWindow
 
     private bool AwaitsSecondClick => _pickedAt != 0 && Environment.TickCount64 - _pickedAt < GetDoubleClickTime();
 
-    /// <summary>单击（mac mouseUp .pending）：选中指针下的那扇窗口 / 那一层，停在桌面上选整块屏；截图翻译盖回截图时选完就翻。</summary>
+    /// <summary>单击（mac mouseUp .pending）：选中指针下的那扇窗口 / 那一层，停在桌面上选整块屏。</summary>
     private void PickHovered()
     {
         ResetAnnotations();
@@ -1004,9 +1134,23 @@ internal sealed partial class SelectionOverlayWindow
         // 工具栏晚一点从选区那条边长出来（同拖完松手）
         _toolbarYielding = true;
         _session.SetWindowSelection(_screen, new RectD(picked.Left, picked.Top, picked.Width, picked.Height), HoverWindow(picked));
-        if (_session.AutoTranslate && _session.Mode == ScreenshotMode.Capture)
+    }
+
+    /// <summary>选区定下来就接着做的（mac autoStart）：截图翻译盖回截图上、「长截图」的快捷键（开始不了时说为什么，留在调整里）。</summary>
+    private void AutoStart()
+    {
+        if (_session.Mode != ScreenshotMode.Capture)
+        {
+            return;
+        }
+
+        if (_session.AutoTranslate)
         {
             TranslateInPlace();
+        }
+        else if (_session.AutoScroll)
+        {
+            StartScrolling();
         }
     }
 }

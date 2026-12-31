@@ -389,6 +389,7 @@ internal static partial class ScreenshotOutput
             if (result is null || string.IsNullOrEmpty(result.Path))
             {
                 Log.Info("screenshot.save-as cancelled");
+                SaveAsCancelled = true;
                 return null;
             }
 
@@ -410,6 +411,9 @@ internal static partial class ScreenshotOutput
             return null;
         }
     }
+
+    /// <summary>上一次「另存为」是用户点了取消（PLAN-v63）：调用的人先清掉它再问，和没写成分得开——没写成的自己说过了。</summary>
+    internal static bool SaveAsCancelled { get; set; }
 
     public static string DefaultFolder()
     {

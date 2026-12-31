@@ -1,6 +1,7 @@
 // 截图时的快捷键（PLAN-v18 S3 / D4，mac ShotKeys.swift c2db05e8 5b4fdd22 1818d4cb 29c2d080）：工具栏上看得到的都能改——十种标注工具、
 // 复制、保存、另存为、钉图、识字、截图翻译、长截图（自动滚）、录屏、裁剪、撤销、重做，加上同样是单字母的「上次区域」「取色」，
-// 和藏起 / 叫回工具栏的 H（PLAN-v29 S2，mac c507bb96 ShotKey.hideBars；只在截图框选里，加在表的最后）。
+// 和藏起 / 叫回工具栏的 H（PLAN-v29 S2，mac c507bb96 ShotKey.hideBars；只在截图框选里，加在表的最后）、拷贝并贴进 App 的 V
+// （PLAN-v63，mac 9a833139 ShotKey.paste；只在截图框选里）。
 // Esc、Enter、Backspace、Delete、Tab、空格、方向键（带什么修饰键都算）、Ctrl+D（复制标注）、Ctrl+W（关掉）、Ctrl+= / Ctrl+-（字号一档）、
 // Ctrl+Shift+Z（重做的另一个键）固定不改。长截图 / 自动滚加 Shift 是往上滚（跟着改过的键走）。
 // 存在设置的 ScreenshotKeys（id → 「Ctrl+S」写法，同全局快捷键的导出写法；空串 = 清除了，没存过 = 默认），跟着导出导入（shotKeys），
@@ -41,9 +42,17 @@ public static class ShotKeys
             new("redo", "重做", null, Key('Y', HotKeyModifiers.Control)),
             new("lastRegion", "选中上次的区域", null, Key('D')),
             new("pickColor", "复制放大镜里的色值", null, Key('C')),
+            new("paste", "拷贝并贴进 App", null, Key('V')),
             new("hideBars", "隐藏 / 显示工具栏", null, Key('H')),
         })
         .ToArray();
+
+    /// <summary>
+    /// 划词软件替用户发的 Ctrl+C（PLAN-v63，mac c09f9b80 isStrayCopy）：有的软件看到鼠标拖了一下就发一次 Ctrl+C 去取选中的字，截图时框完一松手、
+    /// 画完一笔，这一下落到遮罩上，当真了截图就自己拷贝、收起。seconds：离松开左键多久；injected：是别的程序发的，不是键盘按的。
+    /// 程序发的给四分之一秒；键盘来的可能真是手快的人按的，只给 0.15 秒。
+    /// </summary>
+    public static bool IsStrayCopy(double seconds, bool injected) => seconds >= 0 && seconds < (injected ? 0.25 : 0.15);
 
     public static IEnumerable<ShotKeyEntry> Tools => All.Where(entry => entry.Tool is not null);
 

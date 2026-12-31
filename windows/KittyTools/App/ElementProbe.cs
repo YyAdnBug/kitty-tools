@@ -1,8 +1,8 @@
 // 框选时悬停识别元素的自检（PLAN-v20 第 6 批 E1，D11 / D4 的「先探针」）：`--element-probe=<目录>`（只在测试档）。不发按键、不挪光标：
 // - 开一扇自己的测试窗口（左边一列按钮、右边一个列表、底下一个输入框），用 ElementFinder.Read 读它的元素，量个数和耗时；
-//   指针停在列表第三项中间时的各层（ElementLayers.At）应当是：那一项 → 列表 → 整扇窗口；
+//   指针停在列表第三项中间时的各层（ElementLayers.Layers）应当是：那一项 → 列表 → 整扇窗口；
 // - 再读一次任务栏（Shell_TrayWnd，系统的窗口）量个数和耗时——只记数字，不记名字、不截它；
-// - 开一次合成冻结帧的框选遮罩（窗口列表只有那扇测试窗口），当成指针停在那一项上，截悬停框（最小那层、滚轮往上一层）。
+// - 开一次合成冻结帧的框选遮罩（窗口列表只有那扇测试窗口），当成指针停在那一项上，截悬停框（先停的那一行、滚轮往上一层）。
 // 结果写 report.md，跑完就退。屏幕上会盖一张合成的图约 3 秒。
 using System.Text;
 using KittyTools.Core;
@@ -91,9 +91,10 @@ internal static class ElementProbe
             var windows = WindowList.Capture();
             var mine = windows.FirstOrDefault(entry => entry.Hwnd == hwnd);
             var frame = (mine.Bounds.Left, mine.Bounds.Top, mine.Bounds.Right, mine.Bounds.Bottom);
-            var layers = ElementLayers.At(x, y, frame, read.found ?? new List<(int, int, int, int)>());
-            report.Append("  第三项中间的各层：").Append(string.Join(" → ", layers.Select(layer => $"{layer.Right - layer.Left}×{layer.Bottom - layer.Top}"))).Append('\n');
-            Check(layers.Count >= 3 && layers[^1] == frame, $"列表第三项那里有 {layers.Count} 层，最外层是整扇窗口");
+            var layers = ElementLayers.Layers(x, y, frame, read.found ?? new List<ElementLayer>());
+            report.Append("  第三项中间的各层：").Append(string.Join(" → ", layers.Select(layer => $"{layer.Kind} {layer.Width}×{layer.Height}"))).Append('\n');
+            Check(layers.Count >= 3 && layers[^1].Frame == frame, $"列表第三项那里有 {layers.Count} 层，最外层是整扇窗口");
+            Check(layers[ElementLayers.Home(layers)].Kind == ElementKind.Row, "先停在整行上，不停在里面的字上");
 
             var taskbar = FindWindowW("Shell_TrayWnd", null);
             if (taskbar != IntPtr.Zero)
@@ -130,10 +131,11 @@ internal static class ElementProbe
                     Math.Min(overlay.ScreenBounds.Height, frame.Bottom - overlay.ScreenBounds.Top + 40));
                 await Task.Delay(300);
                 await WindowShot.SaveAsync(overlay.Handle, Path.Combine(directory, "element-hover.png"), crop);
+                var home = overlay.ProbeWheel(0);
                 var up = overlay.ProbeWheel(1);
                 await Task.Delay(300);
                 await WindowShot.SaveAsync(overlay.Handle, Path.Combine(directory, "element-hover-up.png"), crop);
-                Check(up.Count >= 3 && up.Layer == 1, $"遮罩里悬停：{up.Count} 层，滚轮往上一格到第 {up.Layer + 1} 层");
+                Check(up.Count >= 3 && up.Layer == home.Layer + 1, $"遮罩里悬停：{up.Count} 层，滚轮往上一格从第 {home.Layer + 1} 层到第 {up.Layer + 1} 层");
                 ScreenshotSession.FinishCurrent();
             }
             else

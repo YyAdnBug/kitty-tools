@@ -21,12 +21,14 @@ public enum ShotKind
 /// 一条标注存盘的样子。Tool 是 AnnotationKind 的名字（小写）；坐标是原图里的像素。Argb / Width 是第一版就有的两个字段，
 /// 照旧写（颜色、线宽 DIP）；Palette、Weight、Option、Number、Bend 是 PLAN-v9 第 5a 批加的，旧数据里没有（-1 / 0），
 /// 读的时候按 Argb、Width 换算。TextSize、Diameter、Custom 是 PLAN-v18 S15 S19 S18 加的可选字段（键 textSize / diameter / custom），
-/// 旧数据里没有就是 null，照原来三档、预设色。
+/// 旧数据里没有就是 null，照原来三档、预设色。Thickness、Opacity、Dash 是 PLAN-v63 加的（自调的粗细、不透明度、虚线 / 点线；键 thickness /
+/// opacity / dash，「width」早被第一版的线宽占了）。
 /// </summary>
 public sealed record ShotAnnotationData(
     string Tool, RectD Rect, IReadOnlyList<PointD> Points, string Text, uint Argb, double Width,
     int Palette = -1, int Weight = -1, int Option = 0, int Number = 0, VectorD Bend = default,
-    double? TextSize = null, double? Diameter = null, int? Custom = null);
+    double? TextSize = null, double? Diameter = null, int? Custom = null,
+    double? Thickness = null, double? Opacity = null, int Dash = 0);
 
 /// <summary>算该清掉哪些时只看这三样。CreatedAt 是 Unix 毫秒。</summary>
 public readonly record struct ShotStaleItem(string Id, long CreatedAt, long Bytes);
@@ -244,6 +246,21 @@ public static class ShotHistoryRules
                     writer.WriteNumber("custom", custom);
                 }
 
+                if (annotation.Thickness is { } thickness)
+                {
+                    writer.WriteNumber("thickness", thickness);
+                }
+
+                if (annotation.Opacity is { } opacity)
+                {
+                    writer.WriteNumber("opacity", opacity);
+                }
+
+                if (annotation.Dash != 0)
+                {
+                    writer.WriteNumber("dash", annotation.Dash);
+                }
+
                 writer.WriteEndObject();
             }
 
@@ -324,7 +341,10 @@ public static class ShotHistoryRules
                     item.TryGetProperty("diameter", out var diameterValue) && diameterValue.TryGetDouble(out var diameter)
                         ? Math.Clamp(diameter, AnnotationStyle.MinDiameter, AnnotationStyle.MaxDiameter) : null,
                     item.TryGetProperty("custom", out var customValue) && customValue.TryGetInt32(out var custom) && custom is >= 0 and <= 0xFFFFFF
-                        ? custom : null));
+                        ? custom : null,
+                    item.TryGetProperty("thickness", out var thickValue) && thickValue.TryGetDouble(out var thick) ? Math.Clamp(thick, 1, 60) : null,
+                    item.TryGetProperty("opacity", out var opacityValue) && opacityValue.TryGetDouble(out var opacity) ? Math.Clamp(opacity, 0.1, 1) : null,
+                    Integer(item, "dash", 0)));
             }
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
@@ -367,7 +387,8 @@ public static class ShotHistoryRules
             AnnotationKinds.StorageName(annotation.Kind), rect, points, annotation.Text,
             AnnotationPalette.ArgbOf(annotation.Style.Color), annotation.Style.LineWidth,
             annotation.Style.Color, annotation.Style.Weight, annotation.Style.Option, annotation.Number,
-            annotation.Bend, annotation.Style.TextSize, annotation.Style.Diameter, annotation.Style.Custom);
+            annotation.Bend, annotation.Style.TextSize, annotation.Style.Diameter, annotation.Style.Custom,
+            annotation.Style.Width, annotation.Style.Opacity, (int)annotation.Style.Dash);
     }
 
     /// <summary>
@@ -391,6 +412,10 @@ public static class ShotHistoryRules
             TextSize = data.TextSize,
             Diameter = data.Diameter,
             Custom = data.Custom,
+            Width = data.Thickness is { } thickness && AnnotationKinds.WidthRange(kind) is { } range
+                ? Math.Clamp(thickness, range.Low, range.High) : null,
+            Opacity = data.Opacity,
+            Dash = data.Dash is 1 or 2 ? (AnnotationDash)data.Dash : AnnotationDash.Solid,
         };
         var annotation = new Annotation { Kind = kind, Style = style, Text = data.Text };
         switch (kind)

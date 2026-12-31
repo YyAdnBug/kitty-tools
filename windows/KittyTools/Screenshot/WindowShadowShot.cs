@@ -1,10 +1,9 @@
-// 单击窗口截图带透明圆角和阴影（PLAN-v26 S3，照 mac 0.10.1 10875af2，Windows 的做法）：设置 › 截图「窗口截图带阴影」开着、单击的是整扇窗口、
-// 还没画标注时，出图不从冻结帧里裁，而是用 Windows.Graphics.Capture 单独抓那一扇窗口——被别的窗口挡住的地方也是它自己的内容；
-// 四角按窗口自己的圆角挖透明（Windows 11 默认 8 DIP，DWMWA_WINDOW_CORNER_PREFERENCE 说不要圆角的、最大化的、Windows 10 是直角，小圆角 4），
-// 四周用 Win2D 的 ShadowEffect 画一圈阴影（参数接近系统窗口的阴影：往下 6、模糊 12、0.4 黑）。抓不到（最小化、WGC 建不起来、3 秒没帧）返回 null，
-// 调用方照旧按矩形从冻结帧裁。窗口所在的屏开着 HDR 时抓 16 位浮点帧、按那块屏的 SDR 白换回 sRGB（HdrCapture；8 位抓 HDR 内容
-// 同样过曝，2026-12-08 用户反馈）。
-// ponytail: 画了标注的不走这里（标注的坐标是冻结帧的，挪到带阴影的图上要整体平移，先不做）；抓的是这一刻的窗口，和冻结的那一帧可能差一点。
+// 窗口截图的两件零件（PLAN-v26 S3；PLAN-v63 起出图在 SelectionOverlayWindow.WindowGroup.cs，照 mac WindowShot.swift：画面是冻结帧，
+// 只有被别的窗口挡住的几块用这里单独抓的）：
+// - GrabAsync：用 Windows.Graphics.Capture 单独抓一扇窗口现在的画面。抓不到（最小化、WGC 建不起来、3 秒没帧）返回 null。窗口所在的屏开着
+//   HDR 时抓 16 位浮点帧、按那块屏的 SDR 白换回 sRGB（HdrCapture；8 位抓 HDR 内容同样过曝，2026-12-08 用户反馈）；
+// - Shadowed：四周留边、用 Win2D 的 ShadowEffect 按形状画一圈阴影（参数接近系统窗口的阴影：往下 6、模糊 12、0.4 黑）。
+// 窗口的圆角（CornerRadius）：Windows 11 默认 8 DIP，DWMWA_WINDOW_CORNER_PREFERENCE 说不要圆角的、最大化的、Windows 10 是直角，小圆角 4。
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using KittyTools.Infrastructure;
@@ -23,25 +22,52 @@ internal static partial class WindowShadowShot
     /// <summary>阴影的几何（DIP）：四周留白、往下偏、模糊。</summary>
     private const float Margin = 32;
 
-    /// <summary>出图四周的阴影边多宽（物理像素，和 ComposeAsync 里的取整一样；钉图按它切掉阴影边，块 4 复查 B5）。</summary>
+    /// <summary>出图四周的阴影边多宽（物理像素；钉图按它切掉阴影边，块 4 复查 B5）。</summary>
     internal static int MarginPixels(double scale) => (int)Math.Round(Margin * (float)scale);
     private const float OffsetY = 6;
     private const float Blur = 12;
 
+    /// <summary>抓一扇窗口、按它的圆角裁、带阴影出图（自检用：--window-shadow-probe、--capture-probe、钉图选字的自检）。</summary>
     public static async Task<byte[]?> CaptureAsync(IntPtr hwnd, double scale)
+    {
+        using var shot = await GrabAsync(hwnd);
+        if (shot is null)
+        {
+            return null;
+        }
+
+        var device = CanvasDevice.GetSharedDevice();
+        using var source = CanvasBitmap.CreateFromSoftwareBitmap(device, shot);
+        using var rounded = new CanvasRenderTarget(device, shot.PixelWidth, shot.PixelHeight, 96);
+        using (var ds = rounded.CreateDrawingSession())
+        {
+            var corner = CornerRadius(hwnd) * (float)scale;
+            ds.Clear(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+            using var clip = CanvasGeometry.CreateRoundedRectangle(ds, 0, 0, shot.PixelWidth, shot.PixelHeight, corner, corner);
+            using (ds.CreateLayer(1, clip))
+            {
+                ds.DrawImage(source);
+            }
+        }
+
+        using var target = Shadowed(device, rounded, rounded, scale);
+        return await PngAsync(target);
+    }
+
+    /// <summary>单独抓一扇窗口现在的画面（BGRA、预乘；四角没裁）。用完要 Dispose。</summary>
+    public static async Task<SoftwareBitmap?> GrabAsync(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero || IsIconic(hwnd))
         {
             return null;
         }
 
-        // 窗口所在的屏开着 HDR：只走浮点那条，抓不到就返回 null 让调用方从冻结帧裁（冻结帧已经换算过；8 位抓 HDR 内容是过曝的）。
+        // 窗口所在的屏开着 HDR：只走浮点那条，抓不到就返回 null（冻结帧已经换算过；8 位抓 HDR 内容是过曝的）。
         if (HdrCapture.OpenWindow(hwnd, out var hdrWidth, out var hdrHeight) is { } hdr)
         {
             try
             {
-                using var bitmap = await ReadHdrAsync(hdr, hdrWidth, hdrHeight);
-                return bitmap is null ? null : await ComposeAsync(bitmap, (float)scale, CornerRadius(hwnd));
+                return await ReadHdrAsync(hdr, hdrWidth, hdrHeight);
             }
             catch (Exception ex)
             {
@@ -100,8 +126,7 @@ internal static partial class WindowShadowShot
                 return null;
             }
 
-            using var bitmap = await arrived.Task;
-            return await ComposeAsync(bitmap, (float)scale, CornerRadius(hwnd));
+            return await arrived.Task;
         }
         catch (Exception ex)
         {
@@ -134,53 +159,40 @@ internal static partial class WindowShadowShot
             : SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(), BitmapPixelFormat.Bgra8, width, height, BitmapAlphaMode.Premultiplied);
     }
 
-    private static async Task<byte[]> ComposeAsync(SoftwareBitmap window, float scale, float cornerDip)
+    /// <summary>image 四周留边（MarginPixels），底下按 shape 不透明的地方投一圈阴影；两张一样大（mac shadowed）。</summary>
+    internal static CanvasRenderTarget Shadowed(ICanvasResourceCreator creator, CanvasBitmap image, CanvasBitmap shape, double scale)
     {
-        var device = CanvasDevice.GetSharedDevice();
-        using var source = CanvasBitmap.CreateFromSoftwareBitmap(device, window);
-        var width = window.PixelWidth;
-        var height = window.PixelHeight;
-        var margin = (int)Math.Round(Margin * scale);
-        var corner = cornerDip * scale;
-
-        // 先把窗口按圆角挖成一张透明底的图（阴影也照这个形状投）
-        using var rounded = new CanvasRenderTarget(device, width, height, 96);
-        using (var ds = rounded.CreateDrawingSession())
+        var margin = MarginPixels(scale);
+        var size = image.SizeInPixels;
+        var target = new CanvasRenderTarget(creator, size.Width + margin * 2, size.Height + margin * 2, 96);
+        using var ds = target.CreateDrawingSession();
+        ds.Clear(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+        using var shadow = new ShadowEffect
         {
-            ds.Clear(Windows.UI.Color.FromArgb(0, 0, 0, 0));
-            if (corner > 0)
-            {
-                using var clip = CanvasGeometry.CreateRoundedRectangle(ds, 0, 0, width, height, corner, corner);
-                using (ds.CreateLayer(1, clip))
-                {
-                    ds.DrawImage(source);
-                }
-            }
-            else
-            {
-                ds.DrawImage(source);
-            }
-        }
+            Source = shape,
+            BlurAmount = Blur * (float)scale / 3,
+            ShadowColor = Windows.UI.Color.FromArgb(102, 0, 0, 0),
+        };
+        ds.DrawImage(shadow, margin, margin + OffsetY * (float)scale);
+        ds.DrawImage(image, margin, margin);
+        return target;
+    }
 
-        using var target = new CanvasRenderTarget(device, width + margin * 2, height + margin * 2, 96);
-        using (var ds = target.CreateDrawingSession())
-        {
-            ds.Clear(Windows.UI.Color.FromArgb(0, 0, 0, 0));
-            using var shadow = new ShadowEffect
-            {
-                Source = rounded,
-                BlurAmount = Blur * scale / 3,
-                ShadowColor = Windows.UI.Color.FromArgb(102, 0, 0, 0),
-            };
-            ds.DrawImage(shadow, margin, margin + OffsetY * scale);
-            ds.DrawImage(rounded, margin, margin);
-        }
-
+    internal static async Task<byte[]> PngAsync(CanvasRenderTarget target)
+    {
         using var stream = new InMemoryRandomAccessStream();
         await target.SaveAsync(stream, CanvasBitmapFileFormat.Png);
         var bytes = new byte[stream.Size];
         stream.Seek(0);
         await stream.ReadAsync(bytes.AsBuffer(), (uint)bytes.Length, InputStreamOptions.None);
+        return bytes;
+    }
+
+    /// <summary>一张 BGRA 位图的像素。</summary>
+    internal static byte[] Pixels(SoftwareBitmap bitmap)
+    {
+        var bytes = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+        bitmap.CopyToBuffer(bytes.AsBuffer());
         return bytes;
     }
 

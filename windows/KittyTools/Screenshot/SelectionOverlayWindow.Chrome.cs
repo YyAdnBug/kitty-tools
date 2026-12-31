@@ -83,9 +83,11 @@ internal sealed partial class SelectionOverlayWindow
         _heightBox = SizeBox(T("高（像素）"));
         var widthCell = new Grid { VerticalAlignment = VerticalAlignment.Center };
         widthCell.Children.Add(_widthLabel);
+        widthCell.Children.Add(FocusGlow(_widthBox));
         widthCell.Children.Add(_widthBox);
         var heightCell = new Grid { VerticalAlignment = VerticalAlignment.Center };
         heightCell.Children.Add(_heightLabel);
+        heightCell.Children.Add(FocusGlow(_heightBox));
         heightCell.Children.Add(_heightBox);
         var times = new TextBlock
         {
@@ -123,13 +125,15 @@ internal sealed partial class SelectionOverlayWindow
         row.Children.Add(times);
         row.Children.Add(heightCell);
         row.Children.Add(_ratioButton);
+        var surface = new CursorHost { Background = new SolidColorBrush(Colors.Transparent) };
+        surface.Children.Add(row);
         _sizeInner = new Border
         {
             CornerRadius = new CornerRadius(5.5),
             Background = new SolidColorBrush(Theme.Shot.HudFill),
             BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
             BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
-            Child = row,
+            Child = surface,
         };
         var capsule = new Border
         {
@@ -141,7 +145,7 @@ internal sealed partial class SelectionOverlayWindow
             Visibility = Visibility.Collapsed,
         };
         Canvas.SetZIndex(capsule, 10);
-        DragSizeCapsule(capsule, times);
+        DragSizeCapsule(capsule, surface, times);
         return capsule;
     }
 
@@ -163,7 +167,26 @@ internal sealed partial class SelectionOverlayWindow
         return button;
     }
 
-    /// <summary>就地输入的框：等宽 12、没有底色、放得下 5 位数，有焦点时 1 DIP 强调色 0.75 的边（mac 焦点环，外面那圈淡光没画）。</summary>
+    /// <summary>
+    /// 有焦点的那个框外面一圈淡光（mac 焦点环的影子：强调色 0.22、模糊 3）：和框自己的那圈边叠在一起，胶囊里就这么点地方，不起模糊效果。
+    /// </summary>
+    private static Border FocusGlow(TextBox box)
+    {
+        var glow = new Border
+        {
+            Margin = new Thickness(-2),
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(2),
+            BorderBrush = new SolidColorBrush(Theme.Argb(28, Accent.R, Accent.G, Accent.B)),
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed,
+        };
+        box.GotFocus += (_, _) => glow.Visibility = Visibility.Visible;
+        box.LostFocus += (_, _) => glow.Visibility = Visibility.Collapsed;
+        return glow;
+    }
+
+    /// <summary>就地输入的框：等宽 12、没有底色、放得下 5 位数，有焦点时 1 DIP 强调色 0.75 的边（mac 焦点环）。</summary>
     private TextBox SizeBox(string name)
     {
         var box = new TextBox
@@ -471,7 +494,8 @@ internal sealed partial class SelectionOverlayWindow
             return;
         }
 
-        var yielding = _drag is DragKind.Draw or DragKind.Resize or DragKind.Move;
+        // 按在选区里 / 边上还没拖开不算，不然单击一下栏就闪一下（mac movesSelection）
+        var yielding = _drag == DragKind.Draw || (_drag is DragKind.Resize or DragKind.Move && _session.LocalTo(_screen) != _original);
         // 本来藏着的（第一次框选、刚切过来）在让位和等长出来期间接着藏：先露出来再淡出会闪一下
         if (_toolbar.Visibility != Visibility.Visible && !(yielding || _toolbarYielding || _toolbarPending))
         {
@@ -490,9 +514,13 @@ internal sealed partial class SelectionOverlayWindow
             : SelectionChrome.Toolbar(
                 selection, size.Width, size.Height, tray, _screen.Width / _scale, _screen.Height / _scale,
                 alignRight: SettingsService.Current.ScreenshotToolbarAlign != "center");
-        _toolbarSide = side;
-        Canvas.SetLeft(_toolbar, x);
-        Canvas.SetTop(_toolbar, y);
+        if (!yielding)
+        {
+            // 让位时在原地淡掉，不跟着正拖着的选区跑（mac placeBars：收起时不挪）
+            _toolbarSide = side;
+            Canvas.SetLeft(_toolbar, x);
+            Canvas.SetTop(_toolbar, y);
+        }
 
         if (yielding && !_toolbarYielding)
         {
@@ -536,7 +564,7 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>mac 每次露出来都晚这么久；松手那一次已经由 OnToolbarTimer 等过了。</summary>
     private const int BarDelayMs = 40;
 
-    /// <summary>工具栏、样式托盘收起时淡出多久（mac EditorToolbar 的 removal 0.10）；影子不跟（PLAN-v50 §2 第 21 条）。</summary>
+    /// <summary>工具栏、样式托盘收起时淡出多久（mac EditorToolbar 的 removal 0.10），影子跟着（BarShade）。</summary>
     private const double BarFadeSeconds = 0.10;
 
     /// <summary>样式托盘从哪儿长出来（UpdateStyleTray 定）：横着是当前工具按钮的中线（占托盘宽的比例），竖着是靠工具栏的那条边。</summary>
@@ -552,6 +580,8 @@ internal sealed partial class SelectionOverlayWindow
             Canvas.GetLeft(_toolbar), _toolbar.DesiredSize.Width, new RectD(dip.X, dip.Y, dip.Width, dip.Height), _toolbarSide,
             alignRight: _toolbarOrigin is null && SettingsService.Current.ScreenshotToolbarAlign != "center");
         GrowFrom(_toolbar, 0.94f, x, below: _toolbarSide == ToolbarSide.Below, away: 8, delayMs);
+        _toolbarShade.Grow(x, _toolbarSide == ToolbarSide.Below, delayMs);
+        _canvas.Invalidate();
     }
 
     /// <summary>样式托盘从工具按钮那儿长出来（mac StyleBar.setShown）：0.9 倍、另偏 6。没露着时不动。</summary>
@@ -560,6 +590,8 @@ internal sealed partial class SelectionOverlayWindow
         if (_styleTray.Visibility == Visibility.Visible)
         {
             GrowFrom(_styleTray, 0.9f, _trayRoot.X, _trayRoot.Below, away: 6, delayMs);
+            _trayShade.Grow(_trayRoot.X, _trayRoot.Below, delayMs);
+            _canvas.Invalidate();
         }
     }
 
@@ -692,6 +724,8 @@ internal sealed partial class SelectionOverlayWindow
         _redoButton = null;
         _recognizeButton = null;
         _translateButton = null;
+        _pasteButton = null;
+        _pastePair = null;
         _modes = null;
         _paintedPicking = null;
         _toolChip = null;
@@ -767,7 +801,7 @@ internal sealed partial class SelectionOverlayWindow
 
     private bool OnScreen(PointD cursor) => cursor.X >= 0 && cursor.Y >= 0 && cursor.X < _screen.Width && cursor.Y < _screen.Height;
 
-    /// <summary>Ctrl + 方向键把那条边往外推、Alt + 方向键往里收（Shift 10 DIP，短边不小于 8 DIP；mac ⌘ / ⌥ + 方向键）。</summary>
+    /// <summary>Ctrl + 方向键把那条边往外推、Alt + 方向键往里收（1 个冻结帧像素、Shift 10 个，短边不小于 8 DIP；mac ⌘ / ⌥ + 方向键）。</summary>
     private void PushEdge(Windows.System.VirtualKey key, bool outward)
     {
         if (_drag != DragKind.None || _session.SelectionScreen != _screen || !_session.HasSelection)
@@ -782,13 +816,13 @@ internal sealed partial class SelectionOverlayWindow
             Windows.System.VirtualKey.Up => SelectionHandle.Top,
             _ => SelectionHandle.Bottom,
         };
-        var step = (IsDown(Windows.System.VirtualKey.Shift) ? 10 : 1) * _scale;
+        double step = IsDown(Windows.System.VirtualKey.Shift) ? 10 : 1;
         _session.SetSelection(_screen, SelectionChrome.Pushed(
             _session.Selection, edge, outward ? step : -step, DragBounds(), RegionMath.MinimumSide * _scale));
     }
 
-    /// <summary>十字准线：按着 Ctrl，放大镜该在的时候（mac updateCrosshair；设置里关了放大镜也有）。</summary>
-    private bool ShowsCrosshair => IsDown(Windows.System.VirtualKey.Control) && MagnifierMoment(_cursor);
+    /// <summary>十字准线：按着 Ctrl，放大镜该在的时候（mac updateCrosshair；设置里关了放大镜也有）；已经点选了几扇窗口时不画。</summary>
+    private bool ShowsCrosshair => IsDown(Windows.System.VirtualKey.Control) && MagnifierMoment(_cursor) && _group.Count == 0;
 
     /// <summary>横竖两条贯穿整屏的线，对齐到整 DIP：白线压在光标那一点上，旁边一条深色的（白底上也看得见）。</summary>
     private void DrawCrosshair(Microsoft.Graphics.Canvas.CanvasDrawingSession ds, float width, float height)
@@ -805,12 +839,12 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>
-    /// 工具栏最左头的把手（PLAN-v29 S2，mac BarGrip）：10 × 32 里两列三行 2 × 2 的小圆点（white 0.40，圆心隔 4），光标四向箭头；本身不接点按，
-    /// 按下冒到工具栏上拖。读屏不读（拖不是读屏能做的事）。
+    /// 工具栏最左头的把手（PLAN-v29 S2，mac BarGrip）：10 × 32 里两列三行 2 × 2 的小圆点（white 0.40，圆心隔 4），光标同栏上别的空白处
+    /// （张开的手，DragSurface）；本身不接点按，按下冒到工具栏上拖。读屏不读（拖不是读屏能做的事）。
     /// </summary>
-    private CursorHost BarGrip()
+    private Grid BarGrip()
     {
-        var grip = new CursorHost
+        var grip = new Grid
         {
             Width = 10,
             Height = 32,
@@ -831,7 +865,7 @@ internal sealed partial class SelectionOverlayWindow
             });
         }
 
-        grip.SetCursor(Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.SizeAll));
+
         var key = ShotKeys.Current("hideBars", SettingsService.Current.ScreenshotKeys)?.Display;
         ToolTipService.SetToolTip(grip, key is null ? T("拖动挪开，双击回到原位") : T("拖动挪开，双击回到原位（{0} 隐藏）", key));
         AutomationProperties.SetAccessibilityView(grip, AccessibilityView.Raw);

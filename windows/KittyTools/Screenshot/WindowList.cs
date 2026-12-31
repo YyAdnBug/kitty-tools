@@ -2,7 +2,8 @@
 // 边界取 DWMWA_EXTENDED_FRAME_BOUNDS（不含看不见的拉伸边）。
 // 冻结帧上没有的、指针碰不到的不算（PLAN-v50，mac keptOwnWindows / raisedOwnWindows）：设了「不进截图」的（自家的角落缩略图、晾衣绳卡片、
 // 录制条，别的程序的同样拍不到）、点穿的（盖在屏幕上的边框、浮层）、提示的舞台（比形状大得多，框选就行）、不到 20 见方的、桌面本身——
-// 不然悬停、单击落在一块看不见的窗口上。停在桌面上没有洞，单击选整块屏（mac 同）。
+// 不然悬停、单击落在一块看不见的窗口上。停在桌面上没有洞，单击选整块屏（mac 同）。整扇调成全透明的同样不算；铺满一块屏、只有零星几点东西的
+// 透明窗口（语音输入、自动化工具）光看属性认不出，遮罩出来以后再单独看一眼（ScreenshotSession.DropIfClearAsync，PLAN-v63）。
 using System.Runtime.InteropServices;
 
 namespace KittyTools;
@@ -57,6 +58,7 @@ internal static unsafe partial class WindowList
             if (bounds.Width < 20 || bounds.Height < 20 ||
                 (GetWindowDisplayAffinity(hwnd, out var affinity) && affinity == 0x11 /* WDA_EXCLUDEFROMCAPTURE */) ||
                 (GetWindowLong(hwnd, -20 /* GWL_EXSTYLE */) & 0x20 /* WS_EX_TRANSPARENT */) != 0 ||
+                (GetLayeredWindowAttributes(hwnd, out _, out var alpha, out var layered) && (layered & 2 /* LWA_ALPHA */) != 0 && alpha == 0) ||
                 NoticeHost.IsStage(hwnd) || IsDesktop(hwnd))
             {
                 return 1;
@@ -71,6 +73,10 @@ internal static unsafe partial class WindowList
 
         return 1;
     }
+
+    /// <summary>这扇窗口能不能透：分层的，或者没有自己的底图、全靠合成画的；别的窗口一定不透，不用单独看。</summary>
+    public static bool MayBeClear(IntPtr hwnd)
+        => (GetWindowLong(hwnd, -20 /* GWL_EXSTYLE */) & (0x00080000 /* WS_EX_LAYERED */ | 0x00200000 /* WS_EX_NOREDIRECTIONBITMAP */)) != 0;
 
     /// <summary>铺着壁纸和桌面图标的那一两扇窗口。</summary>
     private static bool IsDesktop(IntPtr hwnd)
@@ -106,6 +112,10 @@ internal static unsafe partial class WindowList
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetWindowDisplayAffinity(IntPtr hwnd, out uint affinity);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetLayeredWindowAttributes(IntPtr hwnd, out uint key, out byte alpha, out uint flags);
 
     [LibraryImport("user32.dll", EntryPoint = "GetClassNameW")]
     private static partial int GetClassName(IntPtr hwnd, char* name, int max);

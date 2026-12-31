@@ -64,24 +64,28 @@ internal static partial class ShotFeedback
     /// <summary>快门声：设置里关着、正在全屏 / 演示时不响；设置页的「试听」传 force。</summary>
     public static void PlayShutter(bool force = false)
     {
-        if (!force && (!SettingsService.Current.ScreenshotShutterSound || Busy()))
+        if (!force && !SettingsService.Current.ScreenshotShutterSound)
         {
             return;
         }
 
-        try
+        // 问系统在不在全屏、打开声音设备都可能卡上一会儿（声卡睡着、远程桌面）：不在 UI 线程上做，卡片飞过去的动画不顿（PLAN-v63，mac 快门声同样挪到后台）
+        _ = Task.Run(() =>
         {
-            var path = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", "Windows Navigation Start.wav");
-            if (File.Exists(path))
+            try
             {
-                PlaySound(path, IntPtr.Zero, SndAsync | SndNoDefault | SndFileName);
+                var path = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", "Windows Navigation Start.wav");
+                if ((force || !Busy()) && File.Exists(path))
+                {
+                    PlaySound(path, IntPtr.Zero, SndAsync | SndNoDefault | SndFileName);
+                }
             }
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"shot.shutter-failed {ex.GetType().Name}");
-        }
+            catch (Exception ex)
+            {
+                Log.Warn($"shot.shutter-failed {ex.GetType().Name}");
+            }
+        });
     }
 
     private static bool Busy() => SHQueryUserNotificationState(out var state) == 0 && state != AcceptsNotifications;
