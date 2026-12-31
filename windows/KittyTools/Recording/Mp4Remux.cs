@@ -16,17 +16,6 @@ using Windows.Win32.Media.MediaFoundation;
 
 namespace KittyTools;
 
-internal enum RemuxResult
-{
-    Done,
-
-    /// <summary>源文件读不出来：没有画面也没有声音（断电时写坏的、没写完的普通 MP4）。</summary>
-    Unreadable,
-
-    /// <summary>读得出、没转成（写不下、中途出错、叫停了）：源文件原样改名还能放。</summary>
-    Failed,
-}
-
 internal static unsafe class Mp4Remux
 {
     private const uint AnyStream = 0xFFFFFFFE;
@@ -47,10 +36,10 @@ internal static unsafe class Mp4Remux
     private const int StallSeconds = 60;
 
     /// <summary>
-    /// 重封装。坏源、驱动卡住时不跟着一起卡死：没动静了叫停，等它放开两边的文件再交回（放不开的交回 Failed，源文件还占着、
+    /// 重封装。坏源、驱动卡住时不跟着一起卡死：没动静了叫停，等它放开两边的文件再交回（放不开的算没成，源文件还占着、
     /// 改不了名，留给下次启动）。不在界面线程上调。
     /// </summary>
-    public static RemuxResult Run(string source, string destination, Func<bool> cancelled)
+    public static bool Run(string source, string destination, Func<bool> cancelled)
     {
         long steps = 0;
         var stalled = false;
@@ -63,14 +52,73 @@ internal static unsafe class Mp4Remux
             {
                 Log.Warn($"record.remux-stalled samples={seen}");
                 Volatile.Write(ref stalled, true);
-                return RecordWait.Awake(5, ms => task.Wait(ms)) ? task.Result : RemuxResult.Failed;
+                return RecordWait.Awake(5, ms => task.Wait(ms)) && task.Result;
             }
         }
 
         return task.Result;
     }
 
-    private static RemuxResult Copy(string source, string destination, Action step, Func<bool> cancelled)
+    /// <summary>
+    /// 打得开吗（mac 找回时看的 isPlayable）：读得到一个样本就算。没转成、原样改名的不一定能放（断电时写坏的），也不一定坏（盘满了没转成）。
+    /// 半分钟没读出来当打不开。不在界面线程上调。
+    /// </summary>
+    public static bool Opens(string path)
+    {
+        var task = Task.Run(() => ReadsSample(path));
+        return RecordWait.Awake(30, ms => task.Wait(ms)) && task.Result;
+    }
+
+    private static bool ReadsSample(string path)
+    {
+        IMFSourceReader* reader = null;
+        var started = false;
+        try
+        {
+            started = PInvoke.MFStartup(0x00020070, 0).Succeeded;
+            if (!started || PInvoke.MFCreateSourceReaderFromURL(path, null, &reader).Failed || reader is null)
+            {
+                return false;
+            }
+
+            for (var empty = 0; empty < 100; empty++)
+            {
+                IMFSample* sample = null;
+                reader->ReadSample(AnyStream, 0, out _, out var flags, out _, &sample);
+                if (sample is not null)
+                {
+                    sample->Release();
+                    return true;
+                }
+
+                if ((flags & StreamError) != 0)
+                {
+                    return false;
+                }
+            }
+
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"record.open-check {ex.GetType().Name} 0x{ex.HResult:X8}");
+            return false;
+        }
+        finally
+        {
+            if (reader is not null)
+            {
+                reader->Release();
+            }
+
+            if (started)
+            {
+                PInvoke.MFShutdown();
+            }
+        }
+    }
+
+    private static bool Copy(string source, string destination, Action step, Func<bool> cancelled)
     {
         var started = Environment.TickCount64;
         IMFSourceReader* reader = null;
@@ -81,13 +129,13 @@ internal static unsafe class Mp4Remux
             if (PInvoke.MFStartup(0x00020070, 0).Failed)
             {
                 Log.Warn("record.remux-failed startup");
-                return RemuxResult.Failed;
+                return false;
             }
 
             if (PInvoke.MFCreateAttributes(&attributes, 1).Failed || attributes is null)
             {
                 Log.Warn("record.remux-failed attributes");
-                return RemuxResult.Failed;
+                return false;
             }
 
             var container = Mpeg4Container;
@@ -96,13 +144,13 @@ internal static unsafe class Mp4Remux
             if (PInvoke.MFCreateSinkWriterFromURL(destination, null, attributes, &writer).Failed || writer is null)
             {
                 Log.Warn("record.remux-failed sink-writer");
-                return RemuxResult.Failed;
+                return false;
             }
 
             if (PInvoke.MFCreateSourceReaderFromURL(source, null, &reader).Failed || reader is null)
             {
                 Log.Warn("record.remux-failed source-reader");
-                return RemuxResult.Unreadable;
+                return false;
             }
 
             var outputs = new uint[8];
@@ -151,7 +199,7 @@ internal static unsafe class Mp4Remux
             if (mapped == 0)
             {
                 Log.Warn("record.remux no-streams");
-                return RemuxResult.Unreadable;
+                return false;
             }
 
             writer->BeginWriting();
@@ -165,7 +213,7 @@ internal static unsafe class Mp4Remux
                 if (cancelled())
                 {
                     Log.Info($"record.remux cancelled samples={written}");
-                    return RemuxResult.Failed;
+                    return false;
                 }
 
                 uint actual = 0;
@@ -178,7 +226,7 @@ internal static unsafe class Mp4Remux
                     if ((flags & StreamError) != 0)
                     {
                         Log.Warn($"record.remux stream-error stream={actual} written={written}");
-                        return RemuxResult.Failed;
+                        return false;
                     }
 
                     if (actual >= outputs.Length || outputs[actual] == uint.MaxValue)
@@ -186,7 +234,7 @@ internal static unsafe class Mp4Remux
                         // 没建的那几路（正常没有）：一直只给它们的话按空的数
                         if (++empty > MaxEmpty)
                         {
-                            return RemuxResult.Failed;
+                            return false;
                         }
 
                         continue;
@@ -208,7 +256,7 @@ internal static unsafe class Mp4Remux
                         {
                             // 中间的空档一两个（STREAMTICK）接着读；一直是空的就是坏了
                             Log.Warn($"record.remux empty stream={actual} written={written}");
-                            return RemuxResult.Failed;
+                            return false;
                         }
 
                         continue;
@@ -228,7 +276,7 @@ internal static unsafe class Mp4Remux
                     if (++written > 20_000_000 || timestamp - firsts[actual] > 864_000_000_000L)
                     {
                         Log.Warn($"record.remux cap stream={actual} written={written}");
-                        return RemuxResult.Failed;
+                        return false;
                     }
 
                     sample->SetSampleTime(timestamp - firsts[actual]);
@@ -246,18 +294,18 @@ internal static unsafe class Mp4Remux
             if (written == 0)
             {
                 Log.Warn("record.remux no-samples");
-                return RemuxResult.Unreadable;
+                return false;
             }
 
             writer->Finalize();
             var ok = File.Exists(destination) && new FileInfo(destination).Length > 0;
             Log.Info($"record.remux ok={ok} ms={Environment.TickCount64 - started} samples={written}");
-            return ok ? RemuxResult.Done : RemuxResult.Failed;
+            return ok;
         }
         catch (Exception ex)
         {
             Log.Warn($"record.remux-failed {ex.GetType().Name} 0x{ex.HResult:X8}");
-            return RemuxResult.Failed;
+            return false;
         }
         finally
         {

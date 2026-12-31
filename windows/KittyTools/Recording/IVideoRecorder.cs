@@ -25,6 +25,9 @@ internal interface IVideoRecorder : IDisposable
     /// </summary>
     bool Paused { get; set; }
 
+    /// <summary>要录的麦克风打开了没有：系统不让用的，RecordingHost 把开关弹回关。</summary>
+    MicrophoneOpening MicrophoneOpening { get; }
+
     /// <summary>录制中的实时备注（麦克风 / 系统声音断了会变），给 HUD 的橙字用。</summary>
     string? LiveNote { get; }
 }

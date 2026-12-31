@@ -79,7 +79,7 @@ internal sealed unsafe class AacAudioWriter : IDisposable
         }
         catch (Exception ex)
         {
-            error = ex.Message;
+            error = RecorderRules.Cause(ex.HResult);
             Log.Warn($"audio.aac-create 0x{ex.HResult:X8}");
             writer.Dispose();
             return null;
@@ -131,6 +131,9 @@ internal sealed unsafe class AacAudioWriter : IDisposable
         }
     }
 
+    /// <summary>没写进去、没收好尾的错误码；没出错是 null。</summary>
+    public int? Error { get; private set; }
+
     /// <summary>写一块 PCM16；时间戳从 0 开始，暂停时直接不写，时间轴自然接上。</summary>
     public bool Write(byte[] pcm, int frames)
     {
@@ -175,6 +178,7 @@ internal sealed unsafe class AacAudioWriter : IDisposable
         catch (Exception ex)
         {
             Log.Warn($"audio.aac-write 0x{ex.HResult:X8}");
+            Error = ex.HResult;
             return false;
         }
         finally
@@ -217,6 +221,7 @@ internal sealed unsafe class AacAudioWriter : IDisposable
         catch (Exception ex)
         {
             Log.Warn($"audio.aac-finalize 0x{ex.HResult:X8}");
+            Error = ex.HResult;
         }
 
         Release();

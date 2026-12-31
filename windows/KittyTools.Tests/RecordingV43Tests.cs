@@ -123,6 +123,17 @@ public sealed class RecordingV43Tests
     }
 
     [TestMethod]
+    public void WriteFailureSaysWhy()
+    {
+        Assert.AreEqual("系统停止了录制，看看磁盘空间", RecorderRules.WriteFailure(unchecked((int)0x80070070)));
+        Assert.AreEqual("写入失败：没有权限", RecorderRules.WriteFailure(unchecked((int)0x80070005)));
+        Assert.AreEqual("写入失败：文件夹不在了", RecorderRules.WriteFailure(unchecked((int)0x8007048F)));
+        // 低 16 位一样、不是文件那一类的：不能说成文件夹不在了
+        Assert.AreEqual("写入失败：0xC00D0003", RecorderRules.WriteFailure(unchecked((int)0xC00D0003)));
+        Assert.AreEqual("磁盘剩余空间不够", RecorderRules.Cause(unchecked((int)0x80070070)));
+    }
+
+    [TestMethod]
     public void RecentLevelsGroupAndCap()
     {
         // 期望值照 mac AudioRecorderTests.recentLevelsGroupAndCap

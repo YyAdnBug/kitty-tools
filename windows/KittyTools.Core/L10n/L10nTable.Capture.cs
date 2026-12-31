@@ -231,7 +231,6 @@ public static partial class L10nTable
         ("没能建写入器属性", "Couldn’t create the writer attributes"),
         ("窗口尺寸变了", "The window size changed"),
         ("编码器不接受 H.264 / 这个尺寸（0x{0:X8}）", "The encoder doesn’t accept H.264 or this size (0x{0:X8})"),
-        ("编码器停止接收画面", "The encoder stopped accepting frames"),
         ("裁不出选区", "Couldn’t crop to the selection"),
         ("设备管理器不接受 D3D 设备（0x{0:X8}）", "The device manager doesn’t accept the D3D device (0x{0:X8})"),
         ("选区不在屏幕里", "The selection isn’t on the screen"),

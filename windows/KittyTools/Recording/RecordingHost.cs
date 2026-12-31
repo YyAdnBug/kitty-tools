@@ -313,10 +313,9 @@ internal static class RecordingHost
             AudioHost.Stop();
         }
 
-        var microphoneDenied = recorder is WgcRecorder { MicrophoneDenied: true } ||
-                               recorder is GdiMp4Recorder { MicrophoneDenied: true };
+        var microphoneDenied = recorder.MicrophoneOpening == MicrophoneOpening.Denied;
         WithSystemAudio = systemSound;
-        WithMicrophone = microphone && !microphoneDenied;
+        WithMicrophone = microphone && recorder.MicrophoneOpening == MicrophoneOpening.Opened;
         AsGif = gif;
 
         if (microphoneDenied)
@@ -493,7 +492,7 @@ internal static class RecordingHost
             // 没人叫停、录制线程却停了（编码器不收画面了、写文件出错……）：不收尾的话控制条照样走、后面的全没录上（同录音 AudioHost）
             if (!recorder.Running)
             {
-                StopFor(T("录制意外结束"));
+                StopFor(recorder.Output.Failure ?? T("录制意外结束"));
                 return;
             }
 
@@ -591,6 +590,8 @@ internal static class RecordingHost
         Changed?.Invoke();
         await halted;
         var path = await saved;
+        // 叫停的那一刻刚好写不进去了、最后没收好尾：也照实说（mac reason(writeFailed:)）；锁屏这类先有的原因不盖
+        reason ??= recorder.Output.Failure;
         recorder.Dispose();
         IdleReclaimer.Schedule();
         if (path is null)

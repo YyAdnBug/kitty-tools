@@ -43,8 +43,6 @@ internal sealed unsafe class WasaCapture : IDisposable
 
     public bool Loopback { get; }
 
-    public bool AccessDenied { get; private set; }
-
     /// <summary>指定的麦克风打不开（拔了、关了），用的是系统默认的（F12）。</summary>
     public bool FellBack { get; private set; }
 
@@ -87,8 +85,10 @@ internal sealed unsafe class WasaCapture : IDisposable
     }
 
     /// <param name="deviceId">麦克风的 WASAPI 端点 Id（F12）；null = 系统默认。回环不看它。</param>
-    public static WasaCapture? Open(bool loopback, out string? error, string? deviceId = null)
+    /// <param name="denied">系统不让用（隐私设置里关着），不是没插、被占着。</param>
+    public static WasaCapture? Open(bool loopback, out string? error, out bool denied, string? deviceId = null)
     {
+        denied = false;
         var capture = new WasaCapture(loopback);
         var stage = "enumerator";
         WAVEFORMATEX* mix = null;
@@ -177,9 +177,10 @@ internal sealed unsafe class WasaCapture : IDisposable
                 mix = null;
             }
 
-            capture.AccessDenied = ex.HResult == unchecked((int)0x80070005);
-            error = capture.AccessDenied
-                ? T("没有权限")
+            denied = ex.HResult == unchecked((int)0x80070005);
+            // 0x80070490：一个输入设备都没有
+            error = denied ? T("没有权限")
+                : !loopback && ex.HResult == unchecked((int)0x80070490) ? T("找不到麦克风")
                 : $"0x{ex.HResult:X8}";
             Log.Warn($"audio.{(loopback ? "loopback" : "mic")}-open-failed stage={stage} hr=0x{ex.HResult:X8}");
             capture.Dispose();

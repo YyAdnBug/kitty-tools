@@ -122,8 +122,8 @@ internal static partial class RecordingSaves
         var shown = false;
         foreach (var (path, screen) in left)
         {
-            var (next, saved, readable) = await Task.Run(() => Recover(path, screen));
-            Log.Info($"record.recovered screen={screen} next={next} ok={saved is not null} readable={readable}");
+            var (next, saved, opens, bytes) = await Task.Run(() => Recover(path, screen));
+            Log.Info($"record.recovered screen={screen} next={next} ok={saved is not null} opens={opens} bytes={bytes}");
             if (next == RecordLeftover.Drop || saved is not null)
             {
                 Forget(path, screen);
@@ -140,51 +140,55 @@ internal static partial class RecordingSaves
             }
 
             shown = true;
-            if (saved is null)
-            {
-                NoticeHost.Show(screen ? T("上次录屏没有正常结束") : T("上次录音没有正常结束"), path, NoticeTone.Warning, NoticeActions.Reveal(path));
-            }
-            else if (readable)
+            if (saved is not null && opens)
             {
                 NoticeHost.Show(
                     screen ? T("上次录屏没有正常结束，已保存") : T("上次录音没有正常结束，已保存"),
                     Path.GetFileName(saved), NoticeTone.Normal, NoticeActions.Reveal(saved));
+                continue;
             }
-            else
+
+            // 没存成、打不开的：说在哪、多大（mac recoverOne）
+            var file = saved ?? path;
+            var title = (screen, opens) switch
             {
-                NoticeHost.Show(
-                    screen ? T("上次录屏没有正常结束，文件打不开") : T("上次录音没有正常结束，文件打不开"),
-                    Path.GetFileName(saved), NoticeTone.Warning, NoticeActions.Reveal(saved));
-            }
+                (true, true) => T("上次录屏没有正常结束"),
+                (true, false) => T("上次录屏没有正常结束，文件打不开"),
+                (false, true) => T("上次录音没有正常结束"),
+                (false, false) => T("上次录音没有正常结束，文件打不开"),
+            };
+            NoticeHost.Show(title, $"{file} · {Sizes.Text(bytes)}", NoticeTone.Warning, NoticeActions.Reveal(file));
         }
     }
 
     private static List<string>? Adopted(List<string>? pending, string? old)
         => string.IsNullOrEmpty(old) ? pending : RecordFiles.Add(pending, old);
 
-    private static (RecordLeftover Next, string? Saved, bool Readable) Recover(string path, bool screen)
+    private static (RecordLeftover Next, string? Saved, bool Opens, long Bytes) Recover(string path, bool screen)
     {
+        var folder = Path.GetDirectoryName(path);
+        var next = RecordFiles.Next(path, File.Exists(path), Directory.Exists(folder));
+        if (next is RecordLeftover.Drop or RecordLeftover.Wait)
+        {
+            return (next, null, false, 0);
+        }
+
+        var saved = next == RecordLeftover.Adopt ? path : null;
         try
         {
-            var folder = Path.GetDirectoryName(path);
-            var next = RecordFiles.Next(path, File.Exists(path), Directory.Exists(folder));
-            switch (next)
+            if (next == RecordLeftover.Settle)
             {
-                case RecordLeftover.Adopt:
-                    return (next, path, true);
-                case RecordLeftover.Settle:
-                    var final = Path.Combine(folder ?? string.Empty, RecorderRules.FileName(File.GetCreationTime(path), audio: !screen));
-                    var saved = RecordingFile.Land(path, final, remux: true, () => false, out var readable);
-                    return (next, saved, readable);
-                default:
-                    return (next, null, true);
+                var final = Path.Combine(folder ?? string.Empty, RecorderRules.FileName(File.GetCreationTime(path), audio: !screen));
+                saved = RecordingFile.Land(path, final, remux: true, () => false);
             }
         }
         catch (Exception ex)
         {
             Log.Warn($"record.recover-failed {ex.GetType().Name}");
-            return (RecordLeftover.Settle, null, true);
         }
+
+        var file = new FileInfo(saved ?? path);
+        return (next, saved, Mp4Remux.Opens(file.FullName), file.Exists ? file.Length : 0);
     }
 
     private static void Change(bool screen, Func<List<string>?, List<string>> change)

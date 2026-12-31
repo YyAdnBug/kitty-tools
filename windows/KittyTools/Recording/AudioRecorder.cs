@@ -20,7 +20,7 @@ internal sealed class AudioRecorder : IDisposable
     private AudioCaptureSet? _audio;
     private string? _startupError;
     private string? _note;
-    private bool _microphoneDenied;
+    private MicrophoneOpening _microphoneOpening;
     private long _start100;
     private long _paused100;
     /// <summary>界面要的暂停状态；录制线程照它停 / 开设备、记暂停了多久（PLAN-v26 V1：以前暂停时设备照采、缓冲照攒，继续后会把暂停那段录进去）。</summary>
@@ -72,7 +72,7 @@ internal sealed class AudioRecorder : IDisposable
     /// <summary>麦克风那一路开录以来最大的振幅（0–1，采集线程写、这里只读；没开麦克风是 0）。</summary>
     public float MicrophonePeak => _audio?.MicrophonePeak ?? 0;
 
-    public bool MicrophoneDenied => _microphoneDenied;
+    public MicrophoneOpening MicrophoneOpening => _microphoneOpening;
 
     public bool RecordsMicrophone => _microphone;
 
@@ -90,7 +90,7 @@ internal sealed class AudioRecorder : IDisposable
         }
         catch (Exception ex)
         {
-            error = ex.Message;
+            error = RecorderRules.Cause(ex.HResult);
             return null;
         }
 
@@ -136,10 +136,10 @@ internal sealed class AudioRecorder : IDisposable
     {
         try
         {
-            _audio = AudioCaptureSet.Open(_systemAudio, _microphone, _microphoneDevice);
+            _audio = AudioCaptureSet.Open(_systemAudio, _microphone, _microphoneDevice, picture: false);
             FellBack = _audio.FallbackNote is not null;
             _note = _audio.Note;
-            _microphoneDenied = _audio.MicrophoneDenied;
+            _microphoneOpening = _audio.MicrophoneOpening;
             if (!_audio.HasSource)
             {
                 _startupError = _note ?? T("没有可用的声音来源");
@@ -160,7 +160,7 @@ internal sealed class AudioRecorder : IDisposable
             var pcm = new byte[AudioRules.ChunkFrames * AudioRules.PcmBlockAlign];
             var paused = false;
             var pausedAt = 0L;
-            // 写不进去了（盘拔了、满了、编码器出错）：停下来收尾，界面每秒看一次、报「录音意外停止」，已经写进去的照存。
+            // 写不进去了（盘拔了、满了、编码器出错）：停下来收尾，界面每秒看一次、把原因说出来，已经写进去的照存。
             // 以前不看写没写成：计时照走、电平照跳，后面的一点都没录上
             var broken = false;
             while (!_stop.IsSet && !broken)
@@ -197,6 +197,7 @@ internal sealed class AudioRecorder : IDisposable
 
                         if (!_writer.Write(pcm, frames))
                         {
+                            Output.Fail(_writer.Error is { } hr ? RecorderRules.WriteFailure(hr) : T("录音意外停止"));
                             broken = true;
                             break;
                         }
@@ -240,9 +241,13 @@ internal sealed class AudioRecorder : IDisposable
         catch (Exception ex)
         {
             Log.Error("audio.record-failed", ex);
-            if (_startupError is null && !_ready.IsSet)
+            if (_ready.IsSet)
             {
-                _startupError = ex.Message;
+                Output.Fail(RecorderRules.WriteFailure(ex.HResult));
+            }
+            else
+            {
+                _startupError ??= RecorderRules.Cause(ex.HResult);
             }
         }
         finally
@@ -261,6 +266,11 @@ internal sealed class AudioRecorder : IDisposable
 
             _audio = null;
             _writer?.Dispose();
+            if (_writer?.Error is { } error && _writtenFrames > 0)
+            {
+                Output.Fail(RecorderRules.WriteFailure(error));
+            }
+
             _writer = null;
             Output.Settle(empty: _writtenFrames == 0);
             Log.Info($"audio.done ms={ElapsedMs} size={Output.Bytes}");

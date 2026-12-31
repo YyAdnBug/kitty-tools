@@ -120,7 +120,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
     private uint _audioStream;
     private bool _hasAudio;
     private long _audioFrames;
-    private bool _microphoneDenied;
+    private MicrophoneOpening _microphoneOpening;
     private long _start100;
     private volatile bool _closed;
 
@@ -170,7 +170,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
 
     public string? LiveNote => _audio?.Note ?? _note ?? _audio?.FallbackNote;
 
-    public bool MicrophoneDenied => _microphoneDenied;
+    public MicrophoneOpening MicrophoneOpening => _microphoneOpening;
 
     /// <summary>录的是一扇窗口（不是选区 / 整屏）。</summary>
     public bool RecordsWindow => _window != IntPtr.Zero;
@@ -220,7 +220,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         }
         catch (Exception ex)
         {
-            error = ex.Message;
+            error = RecorderRules.Cause(ex.HResult);
             return null;
         }
 
@@ -375,7 +375,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             {
                 _audio = AudioCaptureSet.Open(_systemAudio, _microphone, SettingsService.Current.RecordMicrophoneDevice);
                 _note = _audio.Note;
-                _microphoneDenied = _audio.MicrophoneDenied;
+                _microphoneOpening = _audio.MicrophoneOpening;
             }
 
             if (!CreateSinkWriter(context, &writer, &manager, &attributes, out var writerError))
@@ -563,7 +563,6 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
 
                     if (!WriteFrame(writer, lastTexture, time, interval))
                     {
-                        _note = T("编码器停止接收画面");
                         break;
                     }
 
@@ -616,9 +615,13 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         catch (Exception ex)
         {
             Log.Error("wgc.record-failed", ex);
-            if (_startupError is null && !_ready.IsSet)
+            if (_ready.IsSet)
             {
-                _startupError = ex.Message;
+                Output.Fail(RecorderRules.WriteFailure(ex.HResult));
+            }
+            else
+            {
+                _startupError ??= RecorderRules.Cause(ex.HResult);
             }
         }
         finally
@@ -698,6 +701,10 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                 catch (Exception ex)
                 {
                     Log.Warn($"wgc.finalize-failed 0x{ex.HResult:X8}");
+                    if (Frames > 0)
+                    {
+                        Output.Fail(RecorderRules.WriteFailure(ex.HResult));
+                    }
                 }
 
                 ((IMFSinkWriter*)writer)->Release();
@@ -922,8 +929,8 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         if (copyWidth < 2 || copyHeight < 2)
         {
             ReturnTexture(target);
+            Output.Fail(T("裁不出选区"));
             _stop.Set();
-            _note = T("裁不出选区");
             return null;
         }
 
@@ -1349,6 +1356,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             if (hr.Failed)
             {
                 Log.Warn($"wgc.surfacebuffer 0x{hr.Value:X8}");
+                Output.Fail(RecorderRules.WriteFailure(hr.Value));
                 return false;
             }
 
@@ -1360,6 +1368,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             if (hr.Failed)
             {
                 Log.Warn($"wgc.sample 0x{hr.Value:X8}");
+                Output.Fail(RecorderRules.WriteFailure(hr.Value));
                 return false;
             }
 
@@ -1373,6 +1382,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             catch (Exception ex)
             {
                 Log.Warn($"wgc.write-sample 0x{ex.HResult:X8} time={time}");
+                Output.Fail(RecorderRules.WriteFailure(ex.HResult));
                 return false;
             }
 
@@ -1381,6 +1391,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         catch (Exception ex)
         {
             Log.Warn($"wgc.write-failed 0x{ex.HResult:X8}");
+            Output.Fail(RecorderRules.WriteFailure(ex.HResult));
             return false;
         }
         finally

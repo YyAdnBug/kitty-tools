@@ -41,6 +41,11 @@ internal sealed class RecordingFile
 
     public bool Discarded => _discarded;
 
+    /// <summary>没人叫停、自己停下的原因（写不进去了、出错了；第一个为准，给用户看的）。录制线程写，Halted / Saved 之后读；照常停的是 null。</summary>
+    public string? Failure { get; private set; }
+
+    public void Fail(string reason) => Failure ??= reason;
+
     /// <summary>不要了：收尾时不转存、直接删；正转着的停下来。</summary>
     public void Discard() => _discarded = true;
 
@@ -55,7 +60,7 @@ internal sealed class RecordingFile
         {
             if (!empty && !_discarded && File.Exists(Temporary))
             {
-                path = Land(Temporary, _final, _fragmented, () => _discarded, out _);
+                path = Land(Temporary, _final, _fragmented, () => _discarded);
             }
 
             if (empty || _discarded)
@@ -82,23 +87,20 @@ internal sealed class RecordingFile
 
     /// <summary>
     /// 临时文件 → 正式的名字（停下时、下次启动找回时同一套）。没有时限：转存自己看着有没有在走（Mp4Remux），几个 GB 的写到慢盘上也等它写完。
-    /// 不在界面线程上调。readable：文件里读得出东西（断电时写坏的读不出来，照样改成正常的名字，由调用方照实说）。
+    /// 不在界面线程上调。断电时写坏的读不出来，照样改成正常的名字；打不打得开由找回的那边查（Mp4Remux.Opens）、照实说。
     /// </summary>
-    public static string? Land(string temporary, string final, bool remux, Func<bool> cancelled, out bool readable)
+    public static string? Land(string temporary, string final, bool remux, Func<bool> cancelled)
     {
-        readable = true;
         if (remux)
         {
             var staging = RecordFiles.Staging(temporary);
             Delete(staging);
-            var result = Mp4Remux.Run(temporary, staging, cancelled);
-            if (result == RemuxResult.Done && Rename(staging, final) is { } path)
+            if (Mp4Remux.Run(temporary, staging, cancelled) && Rename(staging, final) is { } path)
             {
                 Delete(temporary);
                 return path;
             }
 
-            readable = result != RemuxResult.Unreadable;
             Delete(staging);
         }
 

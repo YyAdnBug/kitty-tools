@@ -88,6 +88,20 @@ public static class RecorderRules
             : (saved, string.Join(" · ", notes.Append(clock)), true);
     }
 
+    /// <summary>录到一半写不进去了，怎么说（mac Reason.note）：盘满了让人去看磁盘空间，别的说写入失败。</summary>
+    public static string WriteFailure(int hresult) => UpdateFailure.Classify(string.Empty, hresult) == UpdateFailure.Kind.DiskFull
+        ? T("系统停止了录制，看看磁盘空间")
+        : T("写入失败：{0}", Cause(hresult));
+
+    /// <summary>存文件的错误码换成给用户看的（系统的原文是系统语言的、还可能带着路径，不拿来用）；认不出的写错误码。</summary>
+    public static string Cause(int hresult) => UpdateFailure.Classify(string.Empty, hresult) switch
+    {
+        UpdateFailure.Kind.DiskFull => T("磁盘剩余空间不够"),
+        UpdateFailure.Kind.Permission => T("没有权限"),
+        // 路径没了、盘没准备好、盘拔了（ERROR_PATH_NOT_FOUND / NOT_READY / NO_SUCH_DEVICE / DEVICE_NOT_CONNECTED）
+        _ => (uint)hresult is 0x80070003 or 0x80070015 or 0x800701B1 or 0x8007048F ? T("文件夹不在了") : $"0x{hresult:X8}",
+    };
+
     public static string Duration(long milliseconds)
     {
         var span = TimeSpan.FromMilliseconds(Math.Max(0, milliseconds));

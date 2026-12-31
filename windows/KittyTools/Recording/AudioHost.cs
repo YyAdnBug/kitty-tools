@@ -46,7 +46,7 @@ internal static class AudioHost
     public static event Action? Changed;
 
     /// <summary>麦克风真的在录（选了、也打开了；「没听到声音」只在这时提示，同 mac listens）。</summary>
-    public static bool RecordsMicrophone => _recorder is { RecordsMicrophone: true, MicrophoneDenied: false };
+    public static bool RecordsMicrophone => _recorder is { RecordsMicrophone: true, MicrophoneOpening: MicrophoneOpening.Opened };
 
     /// <summary>录这一路有没有系统声音（只录麦克风时锁屏照录，R11）；设备还在开的那一小会儿看要开的是哪几路——以前当没有，锁屏刚好落在这时就照开不停。</summary>
     public static bool RecordsSystemAudio => _recorder?.RecordsSystemAudio ?? (_starting && _opensSystemAudio);
@@ -261,7 +261,8 @@ internal static class AudioHost
         if (recorder is null && microphone && !systemAudio && attempt == _attempt)
         {
             Log.Info("audio.microphone-unavailable fallback=system");
-            (recorder, error, note) = await OpenAsync(folder, system: true, microphone: false, null);
+            // 两样都开不了时说麦克风为什么没开成：要录的是它
+            (recorder, _, note) = await OpenAsync(folder, system: true, microphone: false, null);
             fellBack = recorder is not null;
         }
 
@@ -277,23 +278,32 @@ internal static class AudioHost
         }
 
         _starting = false;
+        // 系统不让用麦克风才指去系统设置（mac 同）；没插、被别的程序占着、存不进去的，那一页帮不上
+        var denied = microphone && (RecordingAccess.Microphone() != CameraAccess.Allowed ||
+                                    recorder?.MicrophoneOpening == MicrophoneOpening.Denied);
+        NoticeAction[] allow = denied ? [NoticeActions.SystemSettings(RecordingAccess.MicrophonePage)] : [];
         if (recorder is null)
         {
-            Log.Error($"audio.start-failed {L10n.SourceOf(error)}");
+            Log.Error($"audio.start-failed denied={denied} {L10n.SourceOf(error)}");
             IsArmed = false;
             DropEscape();
             AudioHud.Hide();
-            NoticeHost.Show(T("没能开始录音"), error ?? T("未知原因"), NoticeTone.Error,
-                NoticeActions.SystemSettings("ms-settings:privacy-microphone"));
+            NoticeHost.Show(T("没能开始录音"), error ?? T("未知原因"), NoticeTone.Error, allow);
             Changed?.Invoke();
             return;
         }
 
-        if (fellBack || (microphone && recorder.MicrophoneDenied))
+        var silent = fellBack || recorder.MicrophoneOpening != MicrophoneOpening.Opened;
+        if (silent && denied)
         {
             settings.AudioSource = "system";
             SettingsService.Save();
             note = T("麦克风用不了，改成录系统声音（设置 › 隐私和安全性 › 麦克风）");
+        }
+        else if (fellBack)
+        {
+            // 麦克风只是这会儿没插、被占着：只这一次改录系统声音，选的来源留着，下次照录
+            note = error;
         }
 
         // 选的麦克风没连着、用了系统默认的（mac 开录时岛上「选的麦克风不在」）
@@ -310,10 +320,10 @@ internal static class AudioHost
         IsArmed = false;
         DropEscape();
         AudioHud.MarkStarted();
-        Log.Info($"audio.begin source={settings.AudioSource} mic={recorder.RecordsMicrophone && !recorder.MicrophoneDenied} fell-back={fellBack || recorder.FellBack}");
+        Log.Info($"audio.begin source={settings.AudioSource} mic={RecordsMicrophone} denied={denied} fell-back={fellBack || recorder.FellBack}");
         WatchDisk(recorder);
         AudioHud.Show();
-        if (recorder.RecordsMicrophone && !recorder.MicrophoneDenied)
+        if (RecordsMicrophone)
         {
             _ = ShowMicrophoneAsync(recorder, recorder.FellBack ? null : device);
         }
@@ -322,9 +332,9 @@ internal static class AudioHost
         {
             NoticeHost.Show(T("选的麦克风不在"), AudioCaptureSet.MicrophoneFallbackText, NoticeTone.Warning);
         }
-        else if (fellBack || recorder.MicrophoneDenied)
+        else if (silent)
         {
-            NoticeHost.Show(T("这段录音不带麦克风"), note ?? string.Empty, NoticeTone.Warning, NoticeActions.SystemSettings("ms-settings:privacy-microphone"));
+            NoticeHost.Show(T("这段录音不带麦克风"), note ?? string.Empty, NoticeTone.Warning, allow);
         }
         else if (!string.IsNullOrEmpty(note))
         {
@@ -416,7 +426,7 @@ internal static class AudioHost
             if (!recorder.Running)
             {
                 Log.Info("audio.interrupted thread");
-                StopCore(T("录音意外停止"));
+                StopCore(recorder.Output.Failure ?? T("录音意外停止"));
                 return;
             }
 
@@ -521,6 +531,8 @@ internal static class AudioHost
         recorder.RequestStop();
         Changed?.Invoke();
         var path = await saved;
+        // 叫停的那一刻刚好写不进去了、最后没收好尾：也照实说（mac reason(writeFailed:)）；锁屏这类先有的原因不盖
+        reason ??= recorder.Output.Failure;
         recorder.Dispose();
         IdleReclaimer.Schedule();
         if (path is null)
