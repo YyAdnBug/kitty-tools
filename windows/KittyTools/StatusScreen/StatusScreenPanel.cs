@@ -3,7 +3,7 @@
 // - 透出：一扇 Win32 分层压暗层（黑、整体透明度 0.68，后面的窗口看得见），上面一扇 HUD 小窗放那一列（底板），退出提示、密码框各一扇 HUD 小窗，
 //   眼睛画在一扇逐像素透明的分层小窗里（PeekLayer）。不用透明的 WinUI 窗口：透明那层在用户机器上是白的（0cc29cf7 删掉 TransparentBackdrop 的原因）。
 // - 不遮屏（PLAN-v29 Z1，mac fe1bfc8f / f48e8317）：不盖屏，工作区顶边正中往下 8 一扇 HUD 小窗放胶囊（表情 + 标题 + 怎么退出），
-//   展开 / 收着时窗口跟着 snap 改宽、被碰时整扇左右晃；设了退出密码、按住满了时同一扇窗当场换成密码框。不拿前台；鼠标没拦着时窗口自己收按下 / 松开报给会话（OnPointer）。
+//   展开 / 收着时窗口跟着 snap 改宽、被碰时整扇左右晃；设了退出密码、按住满了时同一扇窗当场换成密码框。不拿前台；鼠标没拦着时窗口自己收按下 / 松开 / 滚轮报给会话（OnPointer）。
 // 都置顶、不进 Alt+Tab；鼠标所在那块屏的黑窗拿前台（全屏的前台窗口会把任务栏压下去），会话每秒把它们再提到最上面一次。
 // 露面、收掉（PLAN-v72 照 mac）：先隐身（DWM cloak）、画上几帧再显形（不然一露面先白一块，同轻提示 fb6e2539），显形那一刻整扇 0.12 秒淡进来、出场从头演；
 // 收掉时整扇 0.15 秒淡掉（WindowFade），键盘在那之前就由会话还给前台程序了。减弱动态效果时直接出现、直接没。
@@ -26,6 +26,7 @@ using Windows.Graphics;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
+using PointerUpdateKind = Microsoft.UI.Input.PointerUpdateKind;
 
 namespace KittyTools;
 
@@ -133,7 +134,7 @@ internal sealed unsafe partial class StatusScreenPanel
     /// <summary>鼠标按住退出提示的命中范围（物理像素）：提示外扩 8 DIP；不遮屏是胶囊这一刻的矩形（收着时只有表情那一块，mac clearHit）。</summary>
     public PixelRect HintHit => _clear is not null ? _clearRect : StatusScreenRules.HintHitRect(ScreenRect, Scale, _hintWidth);
 
-    /// <summary>不遮屏、鼠标没拦着时胶囊窗自己收到的按下 / 松开（会话的 OnInput；拦着鼠标时钩子吞掉了，不会来）。</summary>
+    /// <summary>不遮屏、鼠标没拦着时胶囊窗自己收到的按下 / 松开 / 滚轮（会话的 OnInput；拦着鼠标时钩子吞掉了，不会来）。</summary>
     public Action<StatusInput>? OnPointer { get; set; }
 
     /// <summary>这块屏上我们自己的 WinUI 窗（自检截图只截它们）。</summary>
@@ -184,7 +185,14 @@ internal sealed unsafe partial class StatusScreenPanel
         _ring = parts.Ring;
         AutomationProperties.SetName(parts.Root, AccessibleName());
         parts.Root.PointerPressed += OnClearPressed;
+        parts.Root.PointerMoved += OnClearMoved;
         parts.Root.PointerReleased += (_, _) => ClearReleased();
+        // 在胶囊上滚滚轮也算碰了一下（mac sendEvent 的 scrollWheel；一秒最多算一次，ExitHold 管）。鼠标拦着时钩子吞掉了，到不了这里
+        parts.Root.PointerWheelChanged += (_, args) =>
+        {
+            args.Handled = true;
+            OnPointer?.Invoke(new StatusInput(StatusInputKind.Scroll));
+        };
         parts.Root.PointerCaptureLost += (_, _) => ClearReleased();
         var window = BareWindow(frame: true);
         _clearWindow = window;
@@ -306,10 +314,36 @@ internal sealed unsafe partial class StatusScreenPanel
             return;
         }
 
+        PressClear(sender, args);
+    }
+
+    private void PressClear(object sender, PointerRoutedEventArgs args)
+    {
         _clearPressing = true;
         (sender as UIElement)?.CapturePointer(args.Pointer);
         OnPointer?.Invoke(new StatusInput(
             StatusInputKind.LeftDown, X: _clearRect.X + _clearRect.Width / 2, Y: _clearRect.Y + _clearRect.Height / 2));
+    }
+
+    /// <summary>
+    /// 已经按着一个键时，别的键按下、先松开的那个，系统都报成「挪动」：照样当按下 / 松开算——按住胶囊时又按右键是取消（mac 每个键各报各的）。
+    /// 单纯的挪动不算碰。
+    /// </summary>
+    private void OnClearMoved(object sender, PointerRoutedEventArgs args)
+    {
+        switch (args.GetCurrentPoint(null).Properties.PointerUpdateKind)
+        {
+            case PointerUpdateKind.LeftButtonPressed:
+                PressClear(sender, args);
+                break;
+            case PointerUpdateKind.LeftButtonReleased:
+                ClearReleased();
+                break;
+            case PointerUpdateKind.RightButtonPressed or PointerUpdateKind.MiddleButtonPressed or
+                PointerUpdateKind.XButton1Pressed or PointerUpdateKind.XButton2Pressed:
+                OnPointer?.Invoke(new StatusInput(StatusInputKind.Touch));
+                break;
+        }
     }
 
     private void ClearReleased()
@@ -372,16 +406,17 @@ internal sealed unsafe partial class StatusScreenPanel
 
     private void PresentDim(bool key, string? footer, PixelRect? growFrom, bool fades, bool enters)
     {
-        // 从卡片长出来的：压暗层露面之前裁成卡片那一块、马上开始长、不淡（R107）；别的淡进来
+        // 从卡片长出来的：压暗层露面之前裁成卡片那一块、不淡（R107）；别的先全透明着。长开、淡入都等底板显形那一刻一起开始（mac 压暗和底板在
+        // 同一扇窗里）：建底板窗口、排那一列字占着界面线程，这会儿就开始的话开头几帧画不出来，桌面是一下子暗下去的
+        var began = System.Diagnostics.Stopwatch.GetTimestamp();
         Growth? growth = null;
         var alpha = StatusScreenView.ScrimAlpha(HighContrast());
         var scrimFades = fades && growFrom is null;
         _scrim = CreateScrim(Bounds, scrimFades ? (byte)0 : alpha, growFrom is { } card
             ? new Action<IntPtr>(hwnd => growth = new Growth(hwnd, null, card, Bounds, Scale, () => _closed))
             : null);
-        _scrimFade = new WindowFade(_scrim, alpha / 255.0, layered: true, shown: !scrimFades);
-        growth?.Start();
-        _scrimFade.In();
+        var scrimFade = new WindowFade(_scrim, alpha / 255.0, layered: true, shown: !scrimFades);
+        _scrimFade = scrimFade;
         // 底板连内边距不超过屏宽 80%（mac sign：左右各留屏宽 10% 的 padding 套在底板外面），那一列再减掉左右内边距
         var column = StatusScreenView.BuildColumn(_preset, _title, _width * 0.8 - _title * 1.4, _animates, footer);
         _column = column;
@@ -427,12 +462,16 @@ internal sealed unsafe partial class StatusScreenPanel
         _plateContent.Loaded += (_, _) => PlacePlate();
         RevealWhenDrawn(plate, plateHwnd, key, () => _closed, () =>
         {
-            // 底板 0.2 秒淡进来（mac StatusEntrance.boardSpan），里面同时开始出场
+            // 压暗 0.12 秒、底板 0.2 秒淡进来（mac StatusEntrance.boardSpan），里面同时开始出场
+            growth?.Start();
+            scrimFade.In();
             plateFade.In(StatusEntrance.BoardSpan);
             if (enters)
             {
                 StatusScreenView.PlayEntrance(column);
             }
+
+            Log.Info($"status.dim-shown wait={System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds:F0}ms grows={growth is not null}");
         });
     }
 
@@ -786,7 +825,8 @@ internal sealed unsafe partial class StatusScreenPanel
             if (peek is { } at && _eyesOut is false)
             {
                 _eyesOut = true;
-                _peeker ??= new PeekLayer(ScreenRect, Scale, _title, RaiseAll);
+                // 每次探头一扇：上一双还在往回缩时照样缩完（自己关），新的另从一边探出来（mac 也是两双各走各的）
+                _peeker = new PeekLayer(ScreenRect, Scale, _title, RaiseAll);
                 _peeker.Show(at);
             }
             else if (peek is null && _eyesOut)
@@ -863,7 +903,7 @@ internal sealed unsafe partial class StatusScreenPanel
         _closed = true;
         _clearSpring?.Stop();
         _plateSlide?.Stop();
-        _peeker?.Close();
+        var peeker = _peeker;
         _peeker = null;
         var windows = new[] { _surface, _plate, _hint?.Window, _prompt?.Window, _clearWindow }.OfType<Window>().ToList();
         var scrim = _scrim;
@@ -876,6 +916,7 @@ internal sealed unsafe partial class StatusScreenPanel
 
         void Drop()
         {
+            peeker?.Close();
             foreach (var window in windows)
             {
                 try
@@ -895,7 +936,8 @@ internal sealed unsafe partial class StatusScreenPanel
 
         if (fades && !Motion.Reduced)
         {
-            WindowFade.Vanish(shown, Drop);
+            // 透出的眼睛在自己那扇分层小窗里：跟着一起淡（mac 画在同一扇窗里）
+            WindowFade.Vanish(shown, Drop, left => peeker?.SetOpacity(left));
         }
         else
         {

@@ -1,6 +1,7 @@
 // 透出样式的那双眼睛（PLAN-v72，mac eyes(in:)）：透出后面是别人的窗口，眼睛的图四周是透明的，放进不透明的 WinUI 小窗里会带一块底——
 // 所以画在一扇点穿的分层小窗里（Recording/LayeredLayer：Win2D 画、逐像素透明地交给系统），垫在压暗层上面、退出提示下面。告示样式的眼睛照旧
 // 在整屏黑窗里（StatusScreenPanel.SetPeek）。
+// 每次探头一个（缩回去走完自己关）：缩到一半又被碰时，旧的那双接着缩、新的另从一边探。
 // 探出来 island、缩回去 retract，沿那条边的法线挪一个身位（FrameSpring，半路缩回去带着速度）；超出这块屏的裁掉，多屏时不会露到隔壁屏上。
 // 图是眼睛那张帧图集，按每帧的时长换格子；只在露着的那几秒有计时器，缩回去就停。
 using System.Numerics;
@@ -39,12 +40,12 @@ internal sealed class PeekLayer
             Paint();
             if (!_shown && !_slide!.IsRunning)
             {
-                Rest();
+                Close();
             }
         });
     }
 
-    /// <summary>从 at 探出来。图集第一次用时才读（约 0.1 MB 的 PNG）。</summary>
+    /// <summary>从 at 探出来（只调一次）。图集先从磁盘读一遍（约 0.1 MB 的 PNG）。</summary>
     public async void Show(Peek at)
     {
         (_at, _shown) = (at, true);
@@ -85,7 +86,7 @@ internal sealed class PeekLayer
         _slide.Start(1, 0, MotionCurves.Of(MotionCurve.Island)!.Value);
     }
 
-    /// <summary>缩回去；走完藏起来。</summary>
+    /// <summary>缩回去；走完自己关掉（还没探出来的当场关）。</summary>
     public void Leave()
     {
         _shown = false;
@@ -93,26 +94,33 @@ internal sealed class PeekLayer
         {
             _slide.Start(_outside, 1, MotionCurves.Of(MotionCurve.Retract)!.Value);
         }
+        else
+        {
+            Close();
+        }
     }
 
     public void Raise() => _layer?.Raise();
+
+    /// <summary>整层多不透明（状态屏收掉时跟着别的窗口一起淡）。</summary>
+    public void SetOpacity(double opacity)
+    {
+        if (!_closed)
+        {
+            (_layer ??= new LayeredLayer()).SetOpacity(opacity);
+        }
+    }
 
     public void Close()
     {
         _closed = true;
         _shown = false;
         _slide.Stop();
-        Rest();
+        _ticks?.Stop();
         _layer?.Close();
         _layer = null;
         _sheet?.Dispose();
         _sheet = null;
-    }
-
-    private void Rest()
-    {
-        _ticks?.Stop();
-        _layer?.Hide();
     }
 
     private DispatcherQueueTimer CreateTicks()

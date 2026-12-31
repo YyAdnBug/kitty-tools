@@ -87,7 +87,8 @@ internal static class ReminderScreen
     /// <summary>自己在关（Close）：只有这时底板才让关。</summary>
     private static bool _closing;
 
-    public static bool IsShowing => Screens.Count > 0;
+    /// <summary>按内容算（mac 同），不按窗口数：显示器全断开的那一会儿一扇都没有，屏回来还要再摆出来。</summary>
+    public static bool IsShowing => _content is not null;
 
     /// <summary>出来；已经在了就原地换内容（时长和那 1 秒都从这一刻重新数）。建不出来返回 false（已建的都撤掉，调用方退回底部的轻提醒）。</summary>
     /// <param name="onExpired">倒数到 0 自己收起时调（传出来了几秒），由 ReminderCenter 看有没有人碰过再定算不算「知道了」（E7）；没给就当「知道了」。</param>
@@ -103,7 +104,7 @@ internal static class ReminderScreen
             return true;
         }
 
-        var replacing = IsShowing;
+        var replacing = Screens.Count > 0;
         _content = content;
         _shownAt = Environment.TickCount64;
         _remaining = content.Seconds;
@@ -142,13 +143,15 @@ internal static class ReminderScreen
 
     /// <summary>
     /// 每块屏一张（mac arrangePanels）：位置、大小、缩放都没变的不动；变了的在新地方重摆、不重新淡入；多出来的屏补一张（淡入）；少了的收掉。
-    /// 鼠标所在那块拿前台（Enter / Esc 才有人收）；鼠标不在任何一块上时第一块拿。
+    /// 鼠标所在那块拿前台（Enter / Esc 才有人收）；鼠标不在任何一块上时第一块拿。拿着前台的那块屏拔掉了，由留下的那几块里该拿的拿回来（mac 同）。
     /// </summary>
     private static void Arrange(Content content)
     {
         var old = Screens.ToList();
         var before = old.Count;
         Screens.Clear();
+        var front = (IntPtr)Foreground.Get();
+        var held = old.Any(item => item.PlateHandle == front);
         Windows.Win32.PInvoke.GetCursorPos(out var cursor);
         var monitors = ScreenCapture.Monitors();
         var keyIndex = Math.Max(0, monitors.FindIndex(monitor =>
@@ -172,13 +175,27 @@ internal static class ReminderScreen
                 Screens.Add(screen);
                 Fill(screen, content);
                 // 先隐身露面、画上几帧再显形（同状态屏透出的底板）：不然先白一块半屏大的空窗，等排好才缩成底板。
-                StatusScreenPanel.RevealWhenDrawn(
-                    screen.Plate, screen.PlateHandle, key, () => !Screens.Contains(screen), () => screen.PlateFade.In());
+                // 压暗也等这一刻一起淡（mac 在同一扇窗里）：建窗口占着界面线程，早开始的话开头几帧画不出来，桌面是一下子暗下去的。
+                var began = System.Diagnostics.Stopwatch.GetTimestamp();
+                StatusScreenPanel.RevealWhenDrawn(screen.Plate, screen.PlateHandle, key, () => !Screens.Contains(screen), () =>
+                {
+                    screen.ScrimFade.In();
+                    screen.PlateFade.In();
+                    Log.Info($"reminder.screen-shown wait={System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds:F0}ms");
+                });
             }
         }
         finally
         {
             Drop(old, fades: false);
+        }
+
+        // 新摆的那块会自己拿前台；轮到留下来的那块拿、原来又是我们拿着的，补这一下——不然回车进了底下的程序
+        front = (IntPtr)Foreground.Get();
+        if (held && Screens.ElementAtOrDefault(keyIndex) is { } next && !Screens.Any(item => item.PlateHandle == front) && next.Root.IsLoaded)
+        {
+            Foreground.Restore(new Windows.Win32.Foundation.HWND(next.PlateHandle));
+            next.Root.Focus(FocusState.Programmatic);
         }
     }
 
@@ -368,10 +385,6 @@ internal static class ReminderScreen
     private static Screen Build(PixelBounds bounds, double scale, bool key, bool fades)
     {
         scale = scale <= 0 ? 1 : scale;
-        var alpha = StatusScreenView.ScrimAlpha(StatusScreenPanel.HighContrast());
-        var scrim = StatusScreenPanel.CreateScrim(bounds, fades ? (byte)0 : alpha);
-        var scrimFade = new WindowFade(scrim, alpha / 255.0, layered: true, shown: !fades);
-        scrimFade.In();
         var board = new Border { Background = new SolidColorBrush(StatusScreenView.HudFill) };
         var root = new UserControl
         {
@@ -411,9 +424,13 @@ internal static class ReminderScreen
             plateFade.Set(0);
         }
 
+        // 压暗层最后建：前面哪一步抛了都不会在屏上留一层收不掉、挡着鼠标的黑。底板露面时再提到它上面
+        var alpha = StatusScreenView.ScrimAlpha(StatusScreenPanel.HighContrast());
+        var scrim = StatusScreenPanel.CreateScrim(bounds, fades ? (byte)0 : alpha);
         return new Screen
         {
-            Scrim = scrim, ScrimFade = scrimFade, Plate = plate, PlateFade = plateFade, Root = root, Board = board, Bounds = bounds, Scale = scale, Key = key,
+            Scrim = scrim, ScrimFade = new WindowFade(scrim, alpha / 255.0, layered: true, shown: !fades),
+            Plate = plate, PlateFade = plateFade, Root = root, Board = board, Bounds = bounds, Scale = scale, Key = key,
         };
     }
 

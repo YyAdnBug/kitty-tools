@@ -1,7 +1,7 @@
 // 整扇窗口的淡入淡出（PLAN-v72）：状态屏的几扇窗、全屏提醒的压暗层和底板。mac 这几块面板进来时整扇 0 → 1（fadeIn 0.12），收掉时窗口当场交出键盘、
 // 画面由系统淡 0.15 s；这里用分层窗口的整体透明度（WS_EX_LAYERED + SetLayeredWindowAttributes，WinUI 窗口也认，同钉图的透明度），
 // 跟着屏幕刷新逐帧设。用得着时才给窗口加分层样式，加上以后不摘。
-// 只给不透明的窗口用：亚克力面板整扇淡的话底下的材质会先变样（那几块照旧，见 MAC-DIFF）。
+// 只给不透明的窗口用：亚克力面板整扇淡的话底下的材质会先变样，那几块用 Shell/PanelStandIn（照一张盖上去淡）。
 // 刷新的回调万一一直不来（窗口全被盖住、远程桌面切换），到时间照样停在终点：状态屏拦着键盘，窗口不能一直是透明的。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -128,9 +128,9 @@ internal sealed partial class WindowFade
 
     /// <summary>
     /// 这几扇一起收掉（mac orderOut 时系统淡的那 0.15 s，匀速）：先点得穿（这会儿的点击归底下的程序），从各自眼下的样子淡到没有，走完调 done
-    /// （调用方这时再关窗口）。键盘由调用方在这之前就还回去。
+    /// （调用方这时再关窗口）。键盘由调用方在这之前就还回去。along：每一帧还剩几成（1 → 0），给不归 WindowFade 管的那一层（眼睛）一起淡。
     /// </summary>
-    public static void Vanish(IReadOnlyList<WindowFade> fades, Action done)
+    public static void Vanish(IReadOnlyList<WindowFade> fades, Action done, Action<double>? along = null)
     {
         if (fades.Count == 0)
         {
@@ -167,11 +167,13 @@ internal sealed partial class WindowFade
 
         void Tick(object? sender, object args)
         {
-            var left = 1 - Stopwatch.GetElapsedTime(began).TotalSeconds / StatusScreenRules.VanishSeconds;
+            var left = Math.Max(0, 1 - Stopwatch.GetElapsedTime(began).TotalSeconds / StatusScreenRules.VanishSeconds);
             for (var index = 0; index < fades.Count; index++)
             {
-                fades[index].Apply(starts[index] * Math.Max(0, left));
+                fades[index].Apply(starts[index] * left);
             }
+
+            along?.Invoke(left);
 
             if (left <= 0)
             {

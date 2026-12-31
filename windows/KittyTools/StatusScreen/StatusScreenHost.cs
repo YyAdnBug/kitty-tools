@@ -10,7 +10,7 @@
 // 关了「显示时间」的告示 / 透出没有那行小字（Z2，mac efca5e46）。
 // 自动结束按钟点算（PLAN-v72，mac cabaef73）：睡着时定时器不走，每秒那一下和醒来那一下都看过没过点；锁着屏到点只放掉「不睡眠」，结束留给解锁。
 // 拦不住键盘了马上退出、说明原因（mac 是「辅助功能」授权中途被关掉）：前台换成以管理员身份运行的程序（低级钩子收不到发给它的键，先抢一次前台，
-// 抢不回来就结束）、钩子断了重新装不上。退出时键盘当场还给进来之前的那个程序，画面再淡 0.15 秒。
+// 抢不回来就结束；查不出是不是的按「是」算，用户 2026-12-31）、钩子断了重新装不上。退出时键盘当场还给进来之前的那个程序，画面再淡 0.15 秒。
 // **测试和自检绝不能真的进入**：RunProbeAsync 用 InputBlock 的 Probe 模式（只吞带标记的注入事件，真的键盘鼠标照常放行），
 // 只在自检档里、由 --status-screen-probe 打开（ShellRuntime）。
 using System.Runtime.InteropServices;
@@ -18,6 +18,9 @@ using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
 using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.Security;
+using Windows.Win32.System.Threading;
 
 namespace KittyTools;
 
@@ -26,6 +29,9 @@ internal static partial class StatusScreenHost
     private const uint EsContinuous = 0x80000000;
     private const uint EsSystemRequired = 0x00000001;
     private const uint EsDisplayRequired = 0x00000002;
+
+    /// <summary>隔几秒换一份新钩子。</summary>
+    private const int RenewSeconds = 5;
 
     private static readonly List<StatusScreenPanel> Panels = new();
     private static readonly Random Random = new();
@@ -49,7 +55,7 @@ internal static partial class StatusScreenHost
     private static double _travelled;
 
     /// <summary>进来之前的前台窗口：退出时键盘还给它。</summary>
-    private static Windows.Win32.Foundation.HWND _previous;
+    private static HWND _previous;
 
     /// <summary>正在等那一下抢前台的结果（GuardForeground）。</summary>
     private static bool _guarding;
@@ -125,7 +131,7 @@ internal static partial class StatusScreenHost
     /// 减弱动态效果时不长。previous：进来之前的前台窗口（选状态的面板自己占着前台，它记着原来的那个）；不给就是现在的前台。
     /// </summary>
     public static string? Enter(
-        StatusPreset preset, bool probe = false, bool quiet = false, PixelRect? growFrom = null, Windows.Win32.Foundation.HWND previous = default)
+        StatusPreset preset, bool probe = false, bool quiet = false, PixelRect? growFrom = null, HWND previous = default)
     {
         // 自带的状态没改过的按界面语言显示（PLAN-v37 E：存的照旧是中文），id 和别的字段不变
         preset = StatusPresets.Displayed(preset);
@@ -136,7 +142,7 @@ internal static partial class StatusScreenHost
 
         if (!probe && !Features.IsOn(Feature.StatusScreen))
         {
-            return T("状态屏在 设置 › 通用 › 功能 里关着");
+            return T("状态屏插件没添加");
         }
 
         if (ScreenshotSession.IsActive || ScrollingCapture.Active)
@@ -216,9 +222,9 @@ internal static partial class StatusScreenHost
         _drift = (0, 0);
         _guarding = false;
         _animates = StatusScreenRules.Animates(SettingsService.Current.StatusScreenAnimations, Motion.Reduced);
-        HidePanels();
         try
         {
+            HidePanels();
             // 不遮屏的胶囊不从卡片长出来（mac）
             ArrangePanels(Motion.Reduced || preset.Style == StatusPresets.Clear ? null : growFrom);
         }
@@ -296,7 +302,7 @@ internal static partial class StatusScreenHost
         return null;
     }
 
-    /// <summary>前台不是状态屏自己的窗口，而且是提权进程（本进程没提权时）。</summary>
+    /// <summary>前台不是状态屏自己的窗口，而且是提权进程、或者查不出是不是（本进程没提权时）：低级钩子多半收不到发给它的键。</summary>
     private static unsafe bool ElevatedForeground()
     {
         var foreground = (IntPtr)PInvoke.GetForegroundWindow().Value;
@@ -305,9 +311,43 @@ internal static partial class StatusScreenHost
             return false;
         }
 
-        var pid = Foreground.PidOf(new Windows.Win32.Foundation.HWND(foreground));
-        return pid != 0 && pid != (uint)Environment.ProcessId && Foreground.IsProcessElevated(pid)
-               && !Foreground.IsProcessElevated((uint)Environment.ProcessId);
+        var pid = Foreground.PidOf(new HWND(foreground));
+        return pid != 0 && pid != (uint)Environment.ProcessId && !Foreground.IsProcessElevated((uint)Environment.ProcessId) && MayBeElevated(pid);
+    }
+
+    /// <summary>
+    /// 是提权进程，或者查不出来。标准账户的电脑上 UAC 输的是另一个管理员账户的密码，那个程序跑在别的用户名下，普通权限连打开它都会被拒：
+    /// 宁可多退一次，不许盖着屏却拦不住（用户 2026-12-31）。Foreground.IsProcessElevated 查不出来算「不是」，粘贴、划词那些照旧用它。
+    /// </summary>
+    private static unsafe bool MayBeElevated(uint pid)
+    {
+        var process = PInvoke.OpenProcess(PROCESS_ACCESS_RIGHTS.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        HANDLE token = default;
+        try
+        {
+            var elevation = default(TOKEN_ELEVATION);
+            var size = (uint)sizeof(TOKEN_ELEVATION);
+            if (process == default || !PInvoke.OpenProcessToken(process, TOKEN_ACCESS_MASK.TOKEN_QUERY, &token) ||
+                !PInvoke.GetTokenInformation(token, TOKEN_INFORMATION_CLASS.TokenElevation, &elevation, size, &size))
+            {
+                Log.Warn($"status.elevation-unknown error={Marshal.GetLastWin32Error()}");
+                return true;
+            }
+
+            return elevation.TokenIsElevated != 0;
+        }
+        finally
+        {
+            if (token != default)
+            {
+                PInvoke.CloseHandle(token);
+            }
+
+            if (process != default)
+            {
+                PInvoke.CloseHandle(process);
+            }
+        }
     }
 
     /// <summary>收起剪贴板、启动器、翻译浮窗、主界面、选状态的面板（固定的也收）。</summary>
@@ -322,7 +362,7 @@ internal static partial class StatusScreenHost
     /// <summary>
     /// 每块屏一扇（进入时、显示器变了时）；鼠标所在那块拿前台。growFrom：卡片中心所在那块屏从卡片长出来（只在进入时给）。
     /// 换屏时（mac arrangePanels）：位置、大小、缩放都没变的那几块一点不动；变了的在新地方重摆，不淡入、不重演出场；多出来的屏照进入时那样出来；
-    /// 少了的收掉。
+    /// 少了的收掉。换完屏前台不在自己手里（拿着前台的那块屏拔掉了）就让鼠标所在那块拿回来（mac 同）。
     /// </summary>
     private static void ArrangePanels(PixelRect? growFrom = null)
     {
@@ -337,6 +377,7 @@ internal static partial class StatusScreenHost
         PInvoke.GetCursorPos(out var cursor);
         var footer = Footer();
         var before = old.Count;
+        var taken = before == 0;
         var monitors = ScreenCapture.Monitors().ToList();
         var growing = growFrom is { } card
             ? StatusScreenRules.GrowingIndex(card, monitors.Select(monitor => new PixelRect(
@@ -359,6 +400,8 @@ internal static partial class StatusScreenHost
                 var panel = new StatusScreenPanel(bounds, scale, preset, _animates, _passcode is not null) { OnPointer = OnInput };
                 Panels.Add(panel);
                 var again = index < before;
+                // 鼠标在新摆的这块上：它自己露面时会拿前台
+                taken |= panel.Contains(cursor.X, cursor.Y);
                 panel.Present(key: panel.Contains(cursor.X, cursor.Y), footer, index == growing ? growFrom : null, again);
                 panel.SetDrift(_drift, again: true);
             }
@@ -367,6 +410,23 @@ internal static partial class StatusScreenHost
         {
             // 少了的屏、挪了地方重摆过的那几扇；建到一半抛了也别把旧的留在屏上
             old.ForEach(panel => panel.Close());
+        }
+
+        if (!taken && !_probe)
+        {
+            TakeForeground();
+        }
+    }
+
+    /// <summary>前台不在状态屏自己的窗口上时，让鼠标所在那块屏的那一扇（没有就第一块）拿回来。不遮屏的胶囊从来不拿前台。</summary>
+    private static void TakeForeground()
+    {
+        PInvoke.GetCursorPos(out var cursor);
+        var key = (Panels.FirstOrDefault(panel => panel.Contains(cursor.X, cursor.Y)) ?? Panels.FirstOrDefault())?.KeyWindow ?? IntPtr.Zero;
+        var foreground = (IntPtr)Foreground.Get();
+        if (key != IntPtr.Zero && !Panels.Any(panel => panel.Handles.Contains(foreground)))
+        {
+            Foreground.Restore(new HWND(key));
         }
     }
 
@@ -399,7 +459,8 @@ internal static partial class StatusScreenHost
             : null;
 
     /// <summary>
-    /// 每秒：小字、窗口再提到最上面；跨了分钟时告示挪个位置（防残影）、换一份新钩子（系统万一摘了旧的）。
+    /// 每秒：小字、窗口再提到最上面；跨了分钟时告示挪个位置（防残影）；每 5 秒换一份新钩子（系统万一摘了旧的；按键漏过去当场换，见 InputBlock.Watch，
+    /// 滚轮、鼠标挪动看不出漏没漏，靠这一下）。
     /// 不显示时间的照旧每秒一拍（mac 一分钟一拍）：这一拍还管拦截的报平安（Heartbeat）和把窗口提到最上面，只是不换小字。
     /// </summary>
     private static void Tick()
@@ -420,6 +481,7 @@ internal static partial class StatusScreenHost
 
         GuardForeground();
         var minuteChanged = seconds / 60 != _elapsed / 60;
+        var renews = seconds / RenewSeconds != _elapsed / RenewSeconds;
         _elapsed = seconds;
         var footer = Footer();
         foreach (var panel in Panels)
@@ -439,7 +501,10 @@ internal static partial class StatusScreenHost
             {
                 panel.SetDrift(_drift);
             }
+        }
 
+        if (renews)
+        {
             InputBlock.Refresh();
         }
     }
@@ -447,7 +512,7 @@ internal static partial class StatusScreenHost
     /// <summary>进来多少秒了：按钟点（睡着的那一段也算；mac 按 startedAt 算）。系统时间往回调过的不算成负的。</summary>
     private static int Seconds() => (int)Math.Max(0, Math.Round((DateTime.UtcNow - _startedUtc).TotalSeconds));
 
-    private static void OnSystemMessage(uint message, Windows.Win32.Foundation.WPARAM wParam, Windows.Win32.Foundation.LPARAM lParam)
+    private static void OnSystemMessage(uint message, WPARAM wParam, LPARAM lParam)
     {
         // WM_POWERBROADCAST：7 = PBT_APMRESUMESUSPEND、0x12 = PBT_APMRESUMEAUTOMATIC
         if (message == 0x0218 && wParam.Value is 7 or 0x12)
@@ -507,13 +572,7 @@ internal static partial class StatusScreenHost
 
         _guarding = true;
         Log.Warn("status.elevated-foreground");
-        PInvoke.GetCursorPos(out var cursor);
-        var key = (Panels.FirstOrDefault(panel => panel.Contains(cursor.X, cursor.Y)) ?? Panels.FirstOrDefault())?.KeyWindow ?? IntPtr.Zero;
-        if (key != IntPtr.Zero)
-        {
-            Foreground.Restore(new Windows.Win32.Foundation.HWND(key));
-        }
-
+        TakeForeground();
         Timer(300, repeating: false, () =>
         {
             _guarding = false;
