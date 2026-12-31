@@ -3,9 +3,10 @@
 2026-12-31。总方案 `PLAN-v62.md`；规格 `reference/mac-0.12.1/pin.md`；清单 `reference/mac-0.12.1/points/pin.txt`（156 行，全部在 §7）。
 **状态：在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v62-pin-d4368a`，交接 R377–R386，手测 4460–4539（用满了）。
 **第二轮**（同日，在合并后的 `claude/win-v62` 上）：改复查找到的、接别的块留的话、补 mac 当天中午的两处（`09fd4633` 钉图缩放换成滑条、`dd4e9b07` 圆钮悬停底），逐条在 §8。
+**第三批**（同日）：总复查 `v62-audit/gap-5.md` 归 pin 的三条，和 40 行「没对上行号」的，在 §8 末尾。
 
 - 路径相对 `windows/`；没写目录的在 `KittyTools/Screenshot/`，`Core/` 指 `KittyTools.Core/`。对照的 mac 是 `41cd47d1`，加上 `09fd4633`、`dd4e9b07`。
-- **要和 island 第二轮一起并**：用了它新加的 `NoticeHost.ShowWith`（`00f947aa`），单编这条分支会缺这一个方法。
+- **要和 island、ocr 一起并**：用了 island 的 `NoticeHost.ShowWith`（`00f947aa`）、ocr 的 `OcrService.CopyText` 和 `SayNotInstalled`（`1cf3a11c`），单编这条分支会缺这三个方法。ocr 的 `3de9c784` 已经并进来了。
 - **设置同步表**：这一块加了 Shared 两个（`pinHidesFrame`、`screenshotFileName`），没有要迁移的；合并后 Shared 182、C 组 29。
 - 新设置行一行：`AddShotFileNameRow`（`Settings/SettingsWindow.NewPin.cs`），settings 块摆进页里了。新全局动作两个：`pinsToggle`、`pinsClose`，默认不设键。
 - 临时热键号：钉图停上去时挂 970–973、975–982（Esc 和带 Ctrl 的）；974（O）和第一轮用过的 990–992（A、方向键）都空出来了。
@@ -29,7 +30,7 @@
 | 旧 109 拖缩略图不闪退 | `afc387df` | 不会闪退：拖拽图一直是自己给的位图，没有 macOS 那条软件画玻璃的路 | 核过，不改 | — |
 | 旧 122 后半 删掉的原图不占地方 | `cabaef73` | 闪退、删到一半留下的一直在 | **照做**：启动时清没有记录的；库空过一次就留个记号，那之前的图以后也不清 | R383 |
 | 双击关等松手 | `765a21db` | 按下第二下就关 | **照做**：没拖开才关 | R378 |
-| 忽略划词软件代发的 ⌘C | `765a21db` | 临时热键只认真键盘按的（PLAN-v47 已有） | 核过，不改 | — |
+| 忽略划词软件代发的 ⌘C | `765a21db` | 临时热键只认真键盘按的（PLAN-v47 已有）；点过的钉图照样当真 | **照做**后一半：松手就来的 Ctrl+C 不理 | R378 |
 | 新 42 录屏卡露出「修剪…」 | `842a535e`（rec 块交过来的，PLAN-v66 §3.9） | 只在右键里 | **照做** | R381 |
 | 「钉住剪贴板内容」改名 | `842a535e` | 旧名字 | **照做** | R379 |
 | 没标注过的图右键菜单 | `commands` 1150–1240 | 少「标注…」「隐藏边框和阴影」 | 补上，先后逐项对过 | R377 R378 |
@@ -50,6 +51,7 @@
 4. **历史里 ↑ ↓ 找正上方 / 正下方那张**，不是数格子（mac 按一行几张数，跨组时会歪）。原来就这样，看着更对，没改回去。
 5. **样例里假装在用的程序写「记事本」**，mac 写「备忘录」：Windows 上没有备忘录。
 6. **滑块那一行是自己的一扇小窗口**，不是挂在钉图里的浮层：钉图跟着滑块一路改大小，挂在它里面的会跟着挪、可能当场收掉。样子照系统菜单（亚克力、圆角、阴影）。
+7. **历史窗口关着时点「撤销」，读屏开着才出一条「已恢复」**。mac 只播报、屏上没有；Windows 的播报要挂在一扇开着的窗口上，这时只有提示那扇。没开读屏的人看到的和 mac 一样。
 
 ## 3. 交接
 
@@ -60,7 +62,7 @@
   **先核对**：① 去边框 + 分层 + DWM 阴影三样同时在，阴影和圆角还画；② 4K 上半屏大的图弹出来不掉帧、右边下边不露底色；③ 隐藏边框以后真的没有阴影和细边（Win10、Win11 各看）；④ 撤销放回来的那一下不闪。
 - **R378 拖边、微调、标注**（`PinWindow.Frame.cs`、`PinWindow.cs`、`PinHost.TakesEdit`、`ShotHistory.UpdateAnnotations` 开头一行）。标注窗口回写时按编号的头 `pin:` 认出是钉图，换图、不碰历史。
   裁好的原图没编出来时，标好的那张就当原图（这一次画的改不了了）：不能退回裁之前的那张，打的码会露出来。
-  **核对**：没点过钉图时按 A、O、方向键都归前台程序，点一下以后才归钉图；换图以后识出来的字清掉重认。
+  **核对**：没点过钉图时按 A、O、方向键都归前台程序，点一下以后才归钉图；换图以后识出来的字清掉重认。识字、拷选中的字走 ocr 共用的 `SayIfSlowAsync` / `CopyText` / `SayNotInstalled`。
 - **R379 两个全局动作、撤销**（`PinHost.ToggleHidden` / `CloseAllByUser` / `Undo`、`HotKeyDefaults`、`ActionSections`、`ShellRuntime.RunAction`）。关掉的钉图先藏着，那条提示收了才真的关（`NoticeHost.ShowWith` 的 `gone`；再说一遍时前一条被换掉不算，`_undoTurn`）。托盘、主界面、快捷键页、启动器都认这两个编号。
   **核对**：别的程序全屏时提示不出，`gone` 当场就叫：钉图还在淡，要淡完再关（`Discard` 看 `_keep`）；点「撤销」是先放回来、后叫 `gone`。
 - **R380 截图文件名**（`Core/ShotFileName.cs`、`ScreenshotOutput.FileStem` / `QuickSavePngAsync` / `SavePngAsAsync`、`ShotHistory.SourceFor`）。程序名按图记着（`ConditionalWeakTable`，图放掉就没了），历史里再存用记录里的来源。
@@ -77,7 +79,7 @@
   **先核对**：① 用备份 → `damaged-…/shots` 里的文件数和原地一样，`fsutil hardlink list` 看得到两个名字；② 开着一个 `shots` 里的文件选「重新开始」→ 停下、原来的库还在；③ 正常退出再开，图一张不少。
 - **R384 晾衣绳**（`Clothesline*.cs`、`Core/ClotheslineLayout.cs`）。悬停抬起是逐帧改小窗大小，深的那层影画在绳子那扇分层窗口里；角标在摆着的卡上由分层窗口画，摆完换回卡片自己画；大图从卡片长出来、缩回去。
   **先核对**：① 抬起时卡片里的图和窗口一起大，不慢一帧露底色；② 角标换手那一下位置、字形对得上（差半个像素就看得出）；③ 大图是视频时长大的过程中不黑、不闪；④ 图还在解时连按两下空格 = 不开（`IsShowing` 没算解图那一段，键留不留看真机）。
-- **R386 滑块**（`PinWindow.Slider.cs`、`Core/PinFrame.ZoomRange` / `ZoomAt`、`PinWindow.OpacityMenu`）。缩放的刻度是倍数的对数，以右上角为准，拖着时圆钮和那一行都不动。右键「透明度 ▸」把滑块塞进菜单项的模板里，认不出模板就还是一行字、点了开小窗。
+- **R386 滑块**（`PinWindow.Slider.cs`、`Core/PinFrame.ZoomRange` / `ZoomAt` / `FitsZoomButton`、`PinWindow.OpacityMenu`）。缩放的刻度是倍数的对数，以右上角为准，拖着时圆钮和那一行都不动。右键「透明度 ▸」把滑块塞进菜单项的模板里，认不出模板就还是一行字、点了开小窗。
   **先核对**：① 菜单项模板的第一个孩子是不是 `Grid`（不是的话日志里没有异常，只是还是一行字）；在菜单里拖滑块，菜单不关；② 拖着缩放时那一行一动不动，钉图右上角不动；③ 点别处、Esc 都收，Esc 以后前台是钉图；④ 开着时再点那颗圆钮是收起，不会又开一次；
   ⑤ 键盘走到「透明度」按 Enter，小窗开得出来、没有当场收掉；⑥ 小窗最矮 40 DIP，系统没有把它撑高。
 - **R385 逐帧自检**：`--motion-screen-test=<目录>` + `KITTY_MOTION_ONLY=pin`，15 段 `pin-01`–`pin-08`、`pin-11`–`pin-17`，约 40 秒，期望值在 §4 末尾。会记进测试档的截图历史，跑完晾衣绳取空。
@@ -100,6 +102,7 @@
 
 - **island**：晾衣绳换成 `NoticeFullScreen.Covers` 以后，`NoticeHost.ForegroundBounds()` 和 `NoticeRules.HidesInFullScreen` 没有产品代码在用了（后者有单测），可以删。
 - **settings**：速查表「截图历史」组补一行 `Ctrl+Z`「撤销删除」；「钉图」组的「滚轮」那几行前面补「拖边、拖角 改大小」。都只是说明，不补也能用。
+- **主会话**：`gap-5.md` 第 6 条里 pin 的五处（`PinWindow.cs` 两处「没能钉到屏幕」、`ShotHistoryWindow.cs`「打不开这个文件」、`ScreenshotCard.cs`「没能复制」、`ScreenshotOutput.cs` 存储失败）没动：那一条要一个全 App 共用的函数，等定了归谁写再换。
 
 ## 4. 手测（4460–4539，写法照 `HANDTEST.md`；都**没测**）
 
@@ -155,7 +158,7 @@
 ### 截图历史
 
 4498. ★ **删了能撤销**：选三张按 Delete → 不问，当场没，顶上「已删除 3 条」带「撤销」；按 Ctrl+Z → 回来、选中着。连删两批，Ctrl+Z 两次 → 后删的先回来。
-4499. ★ **点提示上的撤销**：删一张，把历史窗口关了，再点提示上的「撤销」→ 再开窗口那张在。
+4499. ★ **点提示上的撤销**：删一张，把历史窗口关了，再点提示上的「撤销」→ 再开窗口那张在。讲述人开着时念「已恢复」（顶上也出这一句）；没开时屏上什么都不出。
 4500. **真的删了**：删一张，过 5 分钟按 Ctrl+Z → 没反应；数据目录 `shots` 里那张的文件没了。删一张马上退出 → 文件也没了。
 4501. **被挡住**：筛选停在「录屏」，撤销一张截图 → 说「已恢复 1 条，被搜索或筛选挡住了」。
 4502. **清空历史**：把「保留截图历史」关掉开窗口 → 「打开设置」上是手型光标。清空照旧先问，文字写着不能撤销；清空后 Ctrl+Z 没反应。
@@ -189,7 +192,10 @@
 4527. **滑条收起**：拖到很小以后点别处 → 滑条收了、圆钮跟着淡掉；窄于 90 的钉图只剩半圆和 ✕。开着时再点放大镜 → 收起，不会又开；按 Esc → 收起，再按一下 Esc 才关钉图。
 4528. **滑条在屏幕边**：钉图靠着屏幕右边、底边时点放大镜 → 整行都看得见。滚轮、Ctrl+= 缩放以后再点开 → 滑块停在当前倍数。
 4529. ★ **透明度**：点半圆 → 「━●━ 100%」，拖着时整张淡下去、透得出底下；右键 › 透明度 ▸ → 子菜单里就是滑块，拖着菜单不关。键盘走到那一项按 Enter → 出圆钮那一行。
-4530. **识字以后**：钉图上点一下按 O、历史里 Ctrl+O → 顶上「已复制识别的文字」带「对照着改」，点开左边是图、右边是字。
+4530. ★ **识字、拷贝**：钉图上点一下按 O、历史里 Ctrl+O → 顶上「已复制」和头几个字，带「对照着改」，点开左边是图、右边是字。很大的图 → 过 0.3 秒先说「识别中…」，识完原地换成结果；右键「翻译」同样，浮窗出来时它收掉。
+      没装识字组件 → 写着去哪装，带「打开设置」。
+      让别的程序占着剪贴板（写个小程序 `OpenClipboard` 后停几秒）→ 识字、拷钉图上选中的字、历史里拷一段录屏 / 拷好几张、角落录屏卡的「拷贝」都说「没能复制 · 剪贴板被别的程序占着，稍后再试」，不说已复制。
+      开着划词软件，在钉图上拖选几个字松手 → 不自己拷贝；自己按 Ctrl+C → 照常。
 4531. ★ **钉图打码**：钉图上标注打一块码，完成 → 再按 A，码还能挪、能删，挪开后底下的字还在（钉图只在内存里）；把这张钉图存储 → 存出来的是打过码的。
 4532. ★ **打码后马上删**：历史里给一张图打码，点完成立刻按 Delete、再 Ctrl+Z → 放回来的缩略图、大图、拖出去的都是打过码的。
 4533. **正标着就关全部**：钉图标到一半（裁掉一半）→ 托盘「关闭全部钉图」→ 标注窗口点完成 → 提示上点「撤销」→ 放回来的是标好、裁好的那张，比例对。
@@ -237,7 +243,7 @@
 
 | fix | 数据恢复时，截图历史的图挪不开就停下来、什么都不动，不会把图弄丢 | If screenshot history images can’t be set aside while recovering your data, recovery now stops and leaves everything untouched, so no images are lost |
 
-「录完的卡片上多了「修剪…」」rec 块（PLAN-v66 §5）写了，不重复。
+「剪贴板被别的程序占着时不再说已复制」ocr 块写了（PLAN-v64 §5），这边两处并进那一条就行；「录完的卡片上多了「修剪…」」rec 块（PLAN-v66 §5）写了，不重复。
 
 ## 6. `MAC-DIFF.md` 要加 / 要删的
 
@@ -345,18 +351,18 @@
 
 | mac 行 | 是什么 | Windows 现在 | 结果 | 改在哪 |
 |---|---|---|---|---|
-| 57 | ⌫ 删除（不问） | 只认 Delete、先问 | **改了**：Backspace 也行、不问 | `ShotHistoryWindow.Forget` |
-| 68 | 减弱时系统符号不动 | 图标本来不动 | 一样 | — |
-| 88、89、91、93 | ← → ↑ ↓ | 同；↑ ↓ 找正上方 / 正下方那张 | 一样（§2 第 4 条） | — |
-| 94、97、106、108、110、112、117 | ⌘A、⌘C、⌘S、⌘O、⇧⌘R、⌘F、⌘1–4 | 换成 Ctrl | 一样 | — |
-| 95 | ⌘Z 撤销删除 | 没有 | **做了** | `ShotHistoryWindow.UndoDelete` |
-| 100 | T 钉到屏幕 | P | 不一样，留着（§2 第 3 条） | — |
-| 104 | ↩ 改标注 / 打开，搜索框里也行 | 搜索框里不行 | **改了** | `OnPreviewKeyDown` |
-| 152 | 右键菜单 | 同 | 一样 | — |
-| 225 | 「打开设置」手型光标 | 普通光标 | **改了** | `ShotHistoryWindow` 的空状态 |
-| 273 | 右栏预览拖出去 | 同 | 一样 | — |
-| 505 | 网格里拖 6 点起拖，拖选中的全部 | 拖出去的样子只有一张图 | **改了**：摞成一叠带数字 | `ShotHistoryPile.cs` |
-| Window 536 | ⇧⌘S、⇧ + 方向键窗口自己认 | 连选的锚点会跟丢 | **改了** | `ShotHistoryWindow.Move` |
+| ShotHistoryView.swift:57 | ⌫ 删除（不问） | 只认 Delete、先问 | **改了**：Backspace 也行、不问 | `ShotHistoryWindow.Forget` |
+| ShotHistoryView.swift:68 | 减弱时系统符号不动 | 图标本来不动 | 一样 | — |
+| ShotHistoryView.swift:88、ShotHistoryView.swift:89、ShotHistoryView.swift:91、ShotHistoryView.swift:93 | ← → ↑ ↓ | 同；↑ ↓ 找正上方 / 正下方那张 | 一样（§2 第 4 条） | — |
+| ShotHistoryView.swift:94、ShotHistoryView.swift:97、ShotHistoryView.swift:106、ShotHistoryView.swift:108、ShotHistoryView.swift:110、ShotHistoryView.swift:112、ShotHistoryView.swift:117 | ⌘A、⌘C、⌘S、⌘O、⇧⌘R、⌘F、⌘1–4 | 换成 Ctrl | 一样 | — |
+| ShotHistoryView.swift:95 | ⌘Z 撤销删除 | 没有 | **做了** | `ShotHistoryWindow.UndoDelete` |
+| ShotHistoryView.swift:100 | T 钉到屏幕 | P | 不一样，留着（§2 第 3 条） | — |
+| ShotHistoryView.swift:104 | ↩ 改标注 / 打开，搜索框里也行 | 搜索框里不行 | **改了** | `OnPreviewKeyDown` |
+| ShotHistoryView.swift:152 | 右键菜单 | 同 | 一样 | — |
+| ShotHistoryView.swift:225 | 「打开设置」手型光标 | 普通光标 | **改了** | `ShotHistoryWindow` 的空状态 |
+| ShotHistoryView.swift:273 | 右栏预览拖出去 | 同 | 一样 | — |
+| ShotHistoryView.swift:505 | 网格里拖 6 点起拖，拖选中的全部 | 拖出去的样子只有一张图（多远起拖是系统定的，约 4 点） | **改了**：摞成一叠带数字 | `ShotHistoryPile.cs` |
+| ShotHistoryWindow.swift:536 | ⇧⌘S、⇧ + 方向键窗口自己认 | 连选的锚点会跟丢 | **改了** | `ShotHistoryWindow.Move` |
 
 mac 这扇窗口没有自己的动画，Windows 也没有；删、放回时没变的卡片接着用，不再整页闪一下（**改了**，`_look` / 重用那一段）。
 
@@ -364,22 +370,22 @@ mac 这扇窗口没有自己的动画，Windows 也没有；删、放回时没�
 
 | mac 行 | 是什么 | Windows 现在 | 结果 | 改在哪 |
 |---|---|---|---|---|
-| 34、36、308 | 悬停的那张 → 停够了接键盘 | 同 | 一样 | — |
-| 208、View 288、291 | 角标弹出来（pop）、停 1.3 秒、缩回去淡掉 | 拍进快照里直接出现，收的时候只淡 | **改了** | `ClotheslineCard.HeldBadge`、`Core/ClotheslineBadge` |
-| 297、1079、1100 | 每帧走一步，全停了就停表 | `CompositionTarget.Rendering`，停了就摘 | 一样 | — |
-| 379 | 单击拷贝，左右轮着轻推一下 | 同 | 一样 | — |
-| 561、View 45 | 取下：下坠 60 + 淡出，0.22 秒 easeIn | 缓入换了一条曲线 | **改了** | `Clothesline` 的 `EaseIn` |
-| 914、917 | 减弱时出来只淡入 0.12 秒 | 直接出现 | **改了**：整张连阴影淡进来 | `Clothesline`、`WindowReveal.WhenDrawn` |
-| 957 | 收起：从当时的高度滑回去，0.2 秒 easeIn | 正往下掉时先跳到底；缓入换了一条 | **改了** | `Core/ClotheslineLayout.TuckHeight` |
-| 1151、1153、1158 | 看指针移动和按下，不要授权 | 100 / 150 毫秒看一次 | 一样的规则（MAC-DIFF 已有） | — |
-| Motion 100、109、120、138、139、145、154 | 掉下、补位、接住、砸绳子、松开往上弹的弹簧 | `Core/ClotheslineMotion` 照搬，单测期望值照 mac | 一样 | — |
-| Motion 277、280、281 | 直接跑到静止（减弱、截图自检） | 同 | 一样 | — |
-| View 142、156、157 | 图钉和 ✕ 0.6 → 1 + 淡入；种类角标让开；减弱 0.12 秒 | 钮一样；种类角标当场没 | **改了**种类角标 | `ClotheslineCard.SetHover` |
-| View 150 附近 `lifted` | 以夹子为轴放大 3%、影子加深（glide） | 没有 | **做了** | `ClotheslineCard`、`ClotheslineLayer.DrawLift` |
-| View 162 | 读屏动作 | Shift + F10 弹右键那一套 | 一样（换了做法，MAC-DIFF 已有） | — |
-| View 177、472、485、499、527、534、535、536、541 | 指针进出、挪动都算停着 | 同；都停下来后按指针重认一次 | 一样 | — |
-| View 195 | 右键菜单 | 同（没有「转文字」，多「全部存储」） | 一样 | — |
-| View 544、545、549、561、566 | 按下、拖出去、松手单击拷贝、双击改标注 / 打开 | 同 | 一样 | — |
+| Clothesline.swift:34、Clothesline.swift:36、Clothesline.swift:308 | 悬停的那张 → 停够了接键盘 | 同 | 一样 | — |
+| Clothesline.swift:208、ClotheslineView.swift:288、ClotheslineView.swift:291 | 角标弹出来（pop）、停 1.3 秒、缩回去淡掉 | 拍进快照里直接出现，收的时候只淡 | **改了** | `ClotheslineCard.HeldBadge`、`Core/ClotheslineBadge` |
+| Clothesline.swift:297、Clothesline.swift:1079、Clothesline.swift:1100 | 每帧走一步，全停了就停表 | `CompositionTarget.Rendering`，停了就摘 | 一样 | — |
+| Clothesline.swift:379 | 单击拷贝，左右轮着轻推一下 | 同 | 一样 | — |
+| Clothesline.swift:561、ClotheslineView.swift:45 | 取下：下坠 60 + 淡出，0.22 秒 easeIn | 缓入换了一条曲线 | **改了** | `Clothesline` 的 `EaseIn` |
+| Clothesline.swift:914、Clothesline.swift:917 | 减弱时出来只淡入 0.12 秒 | 直接出现 | **改了**：整张连阴影淡进来 | `Clothesline`、`WindowReveal.WhenDrawn` |
+| Clothesline.swift:957 | 收起：从当时的高度滑回去，0.2 秒 easeIn | 正往下掉时先跳到底；缓入换了一条 | **改了** | `Core/ClotheslineLayout.TuckHeight` |
+| Clothesline.swift:1151、Clothesline.swift:1153、Clothesline.swift:1158 | 看指针移动和按下，不要授权 | 100 / 150 毫秒看一次 | 一样的规则（MAC-DIFF 已有） | — |
+| ClotheslineMotion.swift:100、ClotheslineMotion.swift:109、ClotheslineMotion.swift:120、ClotheslineMotion.swift:138、ClotheslineMotion.swift:139、ClotheslineMotion.swift:145、ClotheslineMotion.swift:154 | 掉下、补位、接住、砸绳子、松开往上弹的弹簧 | `Core/ClotheslineMotion` 照搬，单测期望值照 mac | 一样 | — |
+| ClotheslineMotion.swift:277、ClotheslineMotion.swift:280、ClotheslineMotion.swift:281 | 直接跑到静止（减弱、截图自检） | 同 | 一样 | — |
+| ClotheslineView.swift:142、ClotheslineView.swift:156、ClotheslineView.swift:157 | 图钉和 ✕ 0.6 → 1 + 淡入；种类角标让开；减弱 0.12 秒 | 钮一样；种类角标当场没 | **改了**种类角标 | `ClotheslineCard.SetHover` |
+| ClotheslineView.swift:150 附近 `lifted` | 以夹子为轴放大 3%、影子加深（glide） | 没有 | **做了** | `ClotheslineCard`、`ClotheslineLayer.DrawLift` |
+| ClotheslineView.swift:162 | 读屏动作 | Shift + F10 弹右键那一套 | 一样（换了做法，MAC-DIFF 已有） | — |
+| ClotheslineView.swift:177、ClotheslineView.swift:472、ClotheslineView.swift:485、ClotheslineView.swift:499、ClotheslineView.swift:527、ClotheslineView.swift:534、ClotheslineView.swift:535、ClotheslineView.swift:536、ClotheslineView.swift:541 | 指针进出、挪动都算停着 | 同；都停下来后按指针重认一次 | 一样 | — |
+| ClotheslineView.swift:195 | 右键菜单 | 同（没有「转文字」，多「全部存储」） | 一样 | — |
+| ClotheslineView.swift:544、ClotheslineView.swift:545、ClotheslineView.swift:549、ClotheslineView.swift:561、ClotheslineView.swift:566 | 按下、拖出去、松手单击拷贝、双击改标注 / 打开 | 同 | 一样 | — |
 
 清单里没有、顺着读到的：
 
@@ -413,7 +419,7 @@ mac 这扇窗口没有自己的动画，Windows 也没有；删、放回时没�
 | 恢复数据时图挪不开 | 抛出来、停下 | 同；「用备份」留的是硬链接 |
 | 提示上的图标 | 垃圾桶、划掉的图钉 | 同；「文件已经不在了」见 7.8 |
 
-### 7.8 做不到（10 处）
+### 7.8 做不到（11 处）
 
 | 哪里 | 为什么 |
 |---|---|
@@ -462,3 +468,17 @@ mac 这扇窗口没有自己的动画，Windows 也没有；删、放回时没�
 
 **写「一样」的行又回代码核了一遍**：钉图的弹簧和计时、`ClotheslineMotion` / `ClotheslineLayout` 的全部常数、角落卡停留 6 秒 / 移开 2.5 秒、接键盘 0.4 秒 / 1 秒、三条飞行弹簧、弹回和让位、角落卡 / 晾衣绳 / 截图历史三张右键菜单的先后和分节、截图历史的键、空状态、底栏文字，都对得上，也都有调用。
 不对的只有三处，改了：7.1 的 695 / 711 行（mac 停上去不接键盘）、「透明度滑块放不进菜单」、晾衣绳关了动画效果时「做不到」淡入。
+
+**第三批：总复查归 pin 的**（`v62-audit/gap-5.md`，照第一轮合并时的代码查的；三条都走通过，说得都对）：
+
+| 条 | 说什么 | 怎么改 |
+|---|---|---|
+| 2 | 钉图、历史里的识字和截图里的不是一套 | **改了**：慢了先说「识别中…」、没装识字组件写明去哪装，都用 ocr 共用的；「对照着改」第二轮就换上了。图解不开时也说「文字识别失败 · 请重试」（原来钉图上一声不吭） |
+| 3 | 剪贴板没写进去也说「已复制」 | **改了**：识字两处；钉图上拷选中的字原来没写成时一声不吭，也改了。别的写剪贴板的地方查了一遍：截图、录屏、好几张、上传的链接本来就看成没成，只有三处的话没说全，统一成一句 |
+| 12 | 历史窗口关着时点「撤销」没回应 | **改了**（§2 第 7 条） |
+
+顺带：`gap-4.md` 第 2 条末尾那句（钉图在前台时没认划词软件代发的 Ctrl+C），改了。
+
+**「没对上行号」的 40 行**（`v62-audit/miss-pin.txt`，`ClotheslineView` 20 行、`ShotHistoryView` 20 行）：**真漏 0 处**。都在 §7.5、§7.6 里，只是写成「View 45」、或者两个文件合一张表没带文件名，脚本认不出；现在每个行号都带上了文件名。40 行逐条又对了一遍 mac 和 Windows 的代码，结论不变，只补了一句「多远起拖是系统定的」。
+
+**单测**：照 mac 的 `pinZoomSlider`、`pinZoomButtonFoldsWhenNarrow` 补全（`PinFrameTests.ZoomSliderKeepsTheTopRightCorner`、`ZoomButtonFoldsWhenNarrow`）；没跑，算式另用 Python 走过一遍，每一步都对得上。

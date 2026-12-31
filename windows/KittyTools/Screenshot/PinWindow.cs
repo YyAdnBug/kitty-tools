@@ -454,9 +454,9 @@ internal sealed partial class PinWindow : Window
         return grid;
     }
 
-    /// <summary>缩放那颗：钉图（DIP）窄于 3 × 22 + 2 × 6 + 12 = 90 时收起（mac placeControls）。</summary>
+    /// <summary>缩放那颗：钉图太窄时收起（PinFrame.FitsZoomButton）。</summary>
     private void UpdateZoomButton(double widthDip)
-        => _zoomButton!.Visibility = widthDip >= 3 * 22 + 2 * 6 + 12 ? Visibility.Visible : Visibility.Collapsed;
+        => _zoomButton!.Visibility = PinFrame.FitsZoomButton(widthDip) ? Visibility.Visible : Visibility.Collapsed;
 
     // ---- 停在钉图上临时接键盘（复查 A4 / B8，mac PinView.takeKeyWhileHovering + HoverKeyPanel.takesKeyboard） ----
 
@@ -819,6 +819,7 @@ internal sealed partial class PinWindow : Window
 
     private void OnReleased(object sender, PointerRoutedEventArgs e)
     {
+        _releasedAt = Environment.TickCount64;
         if (_selecting)
         {
             _selecting = false;
@@ -1096,6 +1097,9 @@ internal sealed partial class PinWindow : Window
 
     private TextBlock? _badgeLabel;
 
+    /// <summary>上一次在钉图上松开鼠标（TickCount64；很久以前 = 还没有）。</summary>
+    private long _releasedAt = long.MinValue / 2;
+
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.KeyStatus.WasKeyDown && !IsArrow(e.Key))
@@ -1108,7 +1112,8 @@ internal sealed partial class PinWindow : Window
             .GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         var shift = Microsoft.UI.Input.InputKeyboardSource
             .GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
-        if (Perform(e.Key, control, shift))
+        // 拖完松手，划词软件替用户发的 Ctrl+C 不当真（mac performKeyEquivalent 先问 isStrayCopy）；临时热键那条路只认真键盘按的
+        if ((e.Key == VirtualKey.C && control && SelectionOverlayWindow.IsStrayCopy(_releasedAt)) || Perform(e.Key, control, shift))
         {
             e.Handled = true;
         }
@@ -1338,15 +1343,12 @@ internal sealed partial class PinWindow : Window
     private void CopySelected()
     {
         var text = _picker.SelectedText;
-        if (text.Length == 0 || !ClipboardWriter.WriteText(text))
+        if (text.Length == 0 || !OcrService.CopyText(text))
         {
             return;
         }
 
-        ClipboardService.Instance?.MarkOwnWrite();
-        ClipboardService.Instance?.Store.RecordOwnText(text);
-        var preview = text.Replace('\n', ' ').Trim();
-        NoticeHost.Show(T("已复制选中的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Success);
+        NoticeHost.Show(T("已复制选中的文字"), OcrService.Excerpt(text.Replace('\n', ' ').Trim(), 30), NoticeTone.Success);
     }
 
     private async Task CopyAsync()
@@ -1365,19 +1367,19 @@ internal sealed partial class PinWindow : Window
     {
         if (!OcrService.HasEngine)
         {
-            NoticeHost.Show(T("没装中文识字组件"), string.Empty, NoticeTone.Warning,
-                NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+            OcrService.SayNotInstalled();
             return null;
         }
 
         decoded ??= await ImageCodec.PngToBgraAsync(_png);
         if (decoded is not { } image)
         {
+            NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
             return null;
         }
 
-        var (text, lines) = await OcrService.RecognizeAsync(
-            image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines);
+        var (text, lines) = await OcrService.SayIfSlowAsync(OcrService.RecognizeAsync(
+            image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines));
         if (string.IsNullOrWhiteSpace(text))
         {
             NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
@@ -1394,6 +1396,7 @@ internal sealed partial class PinWindow : Window
         {
             if (await RecognizedTextAsync() is { } read)
             {
+                OcrService.HideSlowNotice();
                 TranslateHost.ShowRecognized(read.Text);
             }
         }
@@ -1412,7 +1415,7 @@ internal sealed partial class PinWindow : Window
             // 解好的像素接着交给识字，不再解一遍
             var png = _png;
             var decoded = await ImageCodec.PngToBgraAsync(png);
-            if (decoded is { } image && await OcrService.CopyBarcodesAsync(image.Bgra, image.Width, image.Height))
+            if (decoded is { } image && await OcrService.SayIfSlowAsync(OcrService.CopyBarcodesAsync(image.Bgra, image.Width, image.Height)))
             {
                 return;
             }
@@ -1423,13 +1426,10 @@ internal sealed partial class PinWindow : Window
             }
 
             var (text, lines, width, height) = read;
-            if (ClipboardWriter.WriteText(text))
+            if (OcrService.CopyText(text))
             {
-                ClipboardService.Instance?.MarkOwnWrite();
-                ClipboardService.Instance?.Store.RecordOwnText(text);
+                TextProofWindow.NotifyCopied(text, Task.FromResult<byte[]?>(png), width, height, lines);
             }
-
-            TextProofWindow.NotifyCopied(text, Task.FromResult<byte[]?>(png), width, height, lines);
         }
         catch (Exception ex)
         {

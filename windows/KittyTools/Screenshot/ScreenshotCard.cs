@@ -1461,7 +1461,7 @@ internal sealed partial class ScreenshotCard : Window
         }
         else
         {
-            NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
         }
     }
 

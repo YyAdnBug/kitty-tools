@@ -1543,7 +1543,7 @@ internal sealed partial class ShotHistoryWindow : Window
         }
         else
         {
-            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着"), NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
         }
     }
 
@@ -1635,35 +1635,31 @@ internal sealed partial class ShotHistoryWindow : Window
         }
 
         // 有二维码 / 条码就拷码的内容，不再识字（REVIEW R105，同 mac 截图历史的识字）；认码不用识字组件
-        if (await OcrService.CopyBarcodesAsync(image.Bgra, image.Width, image.Height))
+        if (await OcrService.SayIfSlowAsync(OcrService.CopyBarcodesAsync(image.Bgra, image.Width, image.Height)))
         {
             return;
         }
 
         if (!OcrService.HasEngine)
         {
-            NoticeHost.Show(T("没装中文识字组件"), string.Empty, NoticeTone.Warning,
-                NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+            OcrService.SayNotInstalled();
             return;
         }
 
         try
         {
-            var (text, lines) = await OcrService.RecognizeAsync(
-                image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines);
+            var (text, lines) = await OcrService.SayIfSlowAsync(OcrService.RecognizeAsync(
+                image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines));
             if (string.IsNullOrWhiteSpace(text))
             {
                 NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
                 return;
             }
 
-            if (ClipboardWriter.WriteText(text))
+            if (OcrService.CopyText(text))
             {
-                ClipboardService.Instance?.MarkOwnWrite();
-                ClipboardService.Instance?.Store.RecordOwnText(text);
+                TextProofWindow.NotifyCopied(text, Task.FromResult<byte[]?>(png), image.Width, image.Height, lines);
             }
-
-            TextProofWindow.NotifyCopied(text, Task.FromResult<byte[]?>(png), image.Width, image.Height, lines);
         }
         catch (Exception ex)
         {
@@ -1719,9 +1715,10 @@ internal sealed partial class ShotHistoryWindow : Window
             {
                 window.UndoDelete();
             }
-            else
+            else if (history.UndoRemove().Count > 0 && ScreenReader.IsOn)
             {
-                history.UndoRemove();
+                // 历史窗口关着，屏上看不出放回来了：读屏开着时借提示念一句（mac 只播报；播报要挂在一扇开着的窗口上，这时只有提示那扇）
+                NoticeHost.Show(T("已恢复"), string.Empty, NoticeTone.Normal);
             }
         }));
     }
@@ -2058,7 +2055,7 @@ internal sealed partial class ShotHistoryWindow : Window
         }
         else
         {
-            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着"), NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
         }
     }
 
