@@ -183,13 +183,8 @@ internal static class TranslateHost
     /// </summary>
     public static void ShowRecognized(string text)
     {
-        if (SettingsService.Current.TranslateCopyRecognized && ClipboardWriter.WriteText(text))
-        {
-            ClipboardService.Instance?.MarkOwnWrite();
-        }
-
         // 原文记进剪贴板历史（PLAN §9.4）；没开「复制识别出的原文」时不覆盖剪贴板。
-        ClipboardService.Instance?.Store.RecordOwnText(text);
+        OcrService.KeepRecognized(text);
         _window ??= new TranslateWindow();
         _window.ShowText(text, fromCopy: false);
     }

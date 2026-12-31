@@ -311,16 +311,10 @@ internal sealed partial class SelectionOverlayWindow
             return;
         }
 
-        if (ClipboardWriter.WriteText(_cardTranslation))
+        if (OcrService.CopyText(_cardTranslation))
         {
-            ClipboardService.Instance?.MarkOwnWrite();
-            ClipboardService.Instance?.Store.RecordOwnText(_cardTranslation);
             Flash(T("已拷贝译文"), 1500);
             Announce(T("已拷贝译文"));
-        }
-        else
-        {
-            Flash(T("拷贝失败"), 1500);
         }
     }
 

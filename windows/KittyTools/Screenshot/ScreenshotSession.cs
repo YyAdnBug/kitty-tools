@@ -1354,14 +1354,11 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
-        if (!ClipboardWriter.WriteText(text))
+        if (!OcrService.CopyText(text))
         {
-            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
             return;
         }
 
-        ClipboardService.Instance?.MarkOwnWrite();
-        ClipboardService.Instance?.Store.RecordOwnText(text);
         SaveLast(GlobalRect(screen, Selection));
         Outcome = "ocr";
         Finish();
@@ -1513,12 +1510,7 @@ internal sealed partial class ScreenshotSession
 
             if (!OcrService.HasEngine)
             {
-                // 不再自己弹系统设置（PLAN-v8 H14）：提示上给「打开设置」。
-                NoticeHost.Show(
-                    T("没装中文识字组件"),
-                    T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
-                    NoticeTone.Warning,
-                    NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+                OcrService.SayNotInstalled();
                 return;
             }
 
@@ -1531,10 +1523,9 @@ internal sealed partial class ScreenshotSession
                 return;
             }
 
-            if (ClipboardWriter.WriteText(text))
+            if (!OcrService.CopyText(text))
             {
-                ClipboardService.Instance?.MarkOwnWrite();
-                ClipboardService.Instance?.Store.RecordOwnText(text);
+                return;
             }
 
             Log.Info($"screenshot.ocr-copied chars={text.Length}");
@@ -1559,11 +1550,7 @@ internal sealed partial class ScreenshotSession
         Outcome = "translate";
         if (!OcrService.HasEngine)
         {
-            NoticeHost.Show(
-                T("没装中文识字组件"),
-                T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
-                NoticeTone.Warning,
-                NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+            OcrService.SayNotInstalled();
             Finish();
             return;
         }

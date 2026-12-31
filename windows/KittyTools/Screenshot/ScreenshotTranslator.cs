@@ -220,12 +220,7 @@ internal static class ScreenshotTranslator
         }
 
         // 原文记进剪贴板历史；开着「截图翻译时复制识别出的原文」就当复制一次
-        if (SettingsService.Current.TranslateCopyRecognized && ClipboardWriter.WriteText(text))
-        {
-            ClipboardService.Instance?.MarkOwnWrite();
-        }
-
-        ClipboardService.Instance?.Store.RecordOwnText(text);
+        OcrService.KeepRecognized(text);
 
         // 先按闭合容器和字色分段（标签、按钮不并进正文），每段顺手量好；只读选区的像素，扫一遍图放后台
         var segments = await Task.Run(() => ScreenshotOverlay.Prepare(lines, masked), cancellationToken);

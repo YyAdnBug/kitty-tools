@@ -292,6 +292,11 @@ internal sealed partial class LongAnnotateWindow
         };
         WindowRelease.OnActivated(_window, state =>
         {
+            if (state != WindowActivationState.Deactivated)
+            {
+                StayOnTop(true);
+            }
+
             // 按着空格切走，松手的那一下收不到
             if (state == WindowActivationState.Deactivated && _spaceDown)
             {
@@ -382,6 +387,20 @@ internal sealed partial class LongAnnotateWindow
 
         open._window.Activate();
         return true;
+    }
+
+    /// <summary>
+    /// 要开别的窗口（对照原图改字、系统设置）之前：这扇盖满整屏、又压在所有窗口上面，不让开的话新开的在底下看不见。先不置顶，
+    /// 点回来再置顶（mac 的标注遮罩没让，新窗口被它盖着）。
+    /// </summary>
+    internal static void StepBack() => _instance?.StayOnTop(false);
+
+    private void StayOnTop(bool on)
+    {
+        if (_window.AppWindow.Presenter is OverlappedPresenter presenter && presenter.IsAlwaysOnTop != on)
+        {
+            presenter.IsAlwaysOnTop = on;
+        }
     }
 
     /// <summary>截图功能关掉时收起（mac applyFeatures）。</summary>
@@ -1090,7 +1109,17 @@ internal sealed partial class LongAnnotateWindow
         }
 
         SetBusy(false);
-        NoticeHost.Show(T("没能拷贝"), T("再试一次，或者先存储"), NoticeTone.Warning);
+        // 剪贴板被别的程序占着的，CopyPngAsync 自己说过了，别盖掉那一句
+        SayIfNotEncoded(png);
+    }
+
+    /// <summary>图没编成：说一声（mac「截图编码失败 · 请重试」），窗口留着。</summary>
+    private static void SayIfNotEncoded(byte[]? png)
+    {
+        if (png is null)
+        {
+            NoticeHost.Show(T("截图编码失败"), T("请重试"), NoticeTone.Error);
+        }
     }
 
     /// <summary>截完自动上传（PLAN-v51）：刚拼好的长截图在这里出图也算；从截图历史打开改的不传（mac !fromHistory）。</summary>
@@ -1157,7 +1186,7 @@ internal sealed partial class LongAnnotateWindow
 
             if (!OcrService.HasEngine)
             {
-                NoticeHost.Show(T("没装中文识字组件"), string.Empty, NoticeTone.Warning, NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+                OcrService.SayNotInstalled();
                 return;
             }
 
@@ -1168,10 +1197,9 @@ internal sealed partial class LongAnnotateWindow
                 return;
             }
 
-            if (ClipboardWriter.WriteText(text))
+            if (!OcrService.CopyText(text))
             {
-                ClipboardService.Instance?.MarkOwnWrite();
-                ClipboardService.Instance?.Store.RecordOwnText(text);
+                return;
             }
 
             Log.Info($"long-annotate.ocr-copied chars={text.Length}");
@@ -1227,6 +1255,7 @@ internal sealed partial class LongAnnotateWindow
         if (!_closed)
         {
             SetBusy(false);
+            SayIfNotEncoded(png);
         }
         else if (png is not null && _uploads && ScreenshotOutput.SaveAsCancelled)
         {

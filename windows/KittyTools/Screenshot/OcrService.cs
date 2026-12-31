@@ -229,8 +229,58 @@ internal static class OcrService
     public static void HideSlowNotice() => NoticeHost.HideIfShowing(T("识别中…"));
 
     /// <summary>
+    /// 没装识字组件：说一声、写明去哪装，按钮「打开设置」（不自己弹系统设置，PLAN-v8 H14）。识字的每个入口都用这一句。
+    /// 截图遮罩和长图标注盖满整屏、压在所有窗口上面：点了先让开，不然系统设置开在底下看不见。
+    /// </summary>
+    public static void SayNotInstalled()
+    {
+        var open = NoticeActions.SystemSettings("ms-settings:regionlanguage");
+        NoticeHost.Show(
+            T("没装中文识字组件"),
+            T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
+            NoticeTone.Warning,
+            open with
+            {
+                Run = () =>
+                {
+                    ScreenshotSession.FinishCurrent();
+                    LongAnnotateWindow.StepBack();
+                    open.Run();
+                },
+            });
+    }
+
+    /// <summary>
+    /// 本 App 认出来的字写进剪贴板、记进剪贴板历史。剪贴板被别的程序占着没写成：说一声、交回 false，调用方就此停下，别再说「已复制」。
+    /// </summary>
+    public static bool CopyText(string text, string? html = null)
+    {
+        if (!ClipboardWriter.WriteText(text, html))
+        {
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
+            return false;
+        }
+
+        ClipboardService.Instance?.MarkOwnWrite();
+        ClipboardService.Instance?.Store.RecordOwnText(text);
+        return true;
+    }
+
+    /// <summary>
+    /// 截图翻译、右键「翻译图中文字」认出来的原文：开着「复制识别出的原文」就当复制一次，没开的只记进剪贴板历史。
+    /// 没写成也说一声，照样记、照样翻。
+    /// </summary>
+    public static void KeepRecognized(string text)
+    {
+        if (!SettingsService.Current.TranslateCopyRecognized || !CopyText(text))
+        {
+            ClipboardService.Instance?.Store.RecordOwnText(text);
+        }
+    }
+
+    /// <summary>
     /// 识字前先认码（REVIEW R105，同 mac 识字的「二维码优先」）：图里有二维码 / 条码，就把内容（几个码一行一个）拷进剪贴板、
-    /// 记进剪贴板历史、提示「已复制二维码」，返回 true，不再识字；没有码返回 false，调用方照旧识字。
+    /// 记进剪贴板历史、提示「已复制二维码」（没写进去就说没写进去），返回 true，不再识字；没有码返回 false，调用方照旧识字。
     /// 认码不用识字组件，所以放在「没装识字组件」的检查之前。在后台线程认，最多 1.5 秒（BarcodeReader 自己卡）。
     /// </summary>
     public static async Task<bool> CopyBarcodesAsync(byte[] bgra, int width, int height)
@@ -254,10 +304,10 @@ internal static class OcrService
             return false;
         }
 
-        if (ClipboardWriter.WriteText(text))
+        if (!CopyText(text))
         {
-            ClipboardService.Instance?.MarkOwnWrite();
-            ClipboardService.Instance?.Store.RecordOwnText(text);
+            // 有码，只是没拷成：不再识字
+            return true;
         }
 
         Log.Info($"ocr.codes-copied count={codes.Count} chars={text.Length}");

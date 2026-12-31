@@ -190,9 +190,12 @@ internal sealed partial class SelectionOverlayWindow
         catch (ScreenshotTranslator.Failure failure)
         {
             hints = new[] { failure.Message };
-            // 识字出错、没认出字、没有要翻的、没开服务、合成失败：遮罩顶上说一句，提示里也说（PLAN-v42 R220，mac 遮罩上和岛上各一遍）
+            // 没装识字组件、识字出错、没认出字、没有要翻的、没开服务、合成失败：遮罩顶上说一句，提示里也说（PLAN-v42 R220，mac 遮罩上和岛上各一遍）
             switch (failure.Kind)
             {
+                case ScreenshotTranslator.FailureKind.NoEngine:
+                    OcrService.SayNotInstalled();
+                    break;
                 case ScreenshotTranslator.FailureKind.Recognize:
                     NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
                     break;

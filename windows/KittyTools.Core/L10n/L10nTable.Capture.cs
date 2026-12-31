@@ -43,7 +43,6 @@ public static partial class L10nTable
         ("工具栏回到选区旁", "Toolbar is back beside the selection"),
         ("Shift+{0} 向上", "Shift+{0} up"),
         ("{0} 自动滚", "{0} auto-scroll"),
-        ("拷贝失败", "Couldn’t copy"),
 
         // 截图历史窗口
         ("搜索截图历史", "Search Screenshot History"),
@@ -76,7 +75,6 @@ public static partial class L10nTable
         ("标注打不开", "Couldn’t open the image for annotation"),
         ("可以先拷贝或钉出来看", "You can copy it or pin it to view it first"),
         ("没能拷贝", "Couldn’t copy"),
-        ("再试一次，或者先存储", "Try again, or save it first"),
         ("没能存回", "Couldn’t save back"),
         ("再试一次，或者先拷贝", "Try again, or copy it first"),
 

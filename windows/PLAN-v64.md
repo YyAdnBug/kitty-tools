@@ -1,8 +1,8 @@
 # Kitty Tools Windows 版：第六十四版方案（PLAN-v62「ocr」块：截图里的识字、打码、盖回原图、长截图）
 
 2026-12-31。总方案 `PLAN-v62.md`；规格 `reference/mac-0.12.1/ocr.md`；清单 `reference/mac-0.12.1/points/ocr.txt`（69 行，全部在 §7）。
-**状态：在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v62-ocr-afe9ce`，交接 R367–R376，手测 4380–4454（到 4459 空着）。
-第二轮（2026-12-31，合并之后）：复查的 14 条和别的块留的话都处理了，写在 §8；mac 当天中午的 `dd4e9b07` 也跟上了。
+**状态：在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v62-ocr-afe9ce`，交接 R367–R376，手测 4380–4459（用满）。
+第二轮（2026-12-31，合并之后）：复查的 14 条和别的块留的话都处理了，写在 §8；mac 当天中午的 `dd4e9b07` 也跟上了；之后查漏归这一块的几处也补了（§8 末尾）。
 
 - 路径相对 `windows/`，`Screenshot/` 指 `KittyTools/Screenshot/`，`Core/` 指 `KittyTools.Core/`。对照的 mac 是 `41cd47d1`，`dd4e9b07` 归这一块的两处另加。
 - **设置同步表：Shared +1**（`translateOverlayService`；合并后一共 182），C 组 +0；导出文件也带它（键名同 mac）。没有新设置行；退役两行（见 R372）。
@@ -78,6 +78,7 @@
 9. **长图标注 Ctrl + 滚轮以指针为中心缩放**；mac 只有捏合这样，没有滚轮缩放。
 10. **跨屏时撤销、重做也不能用**（响一声、说为什么，两颗钮变淡）：跨屏的图不带标注，放回来的打码屏上看着盖了、出去的图没盖。mac 没有跨屏选区。
 11. **长图标注「另存为」取消**：只有刚拼好的长图给「拷贝 / 继续标注」；从截图历史、钉图打开的不提示，图还在原处（mac 的注释也这么写，代码只认了历史）。
+    从它打开别的窗口时它先让到后面（mac 的一直在最上面，新窗口被盖着）。
 12. **剪贴板里已经识过的旧图不重识**：搜的时候把中文之间的空格去掉就搜得到；旧的那几条「复制图中文字」拷出来照旧带空格。
 13. 截图里的 HUD（译文卡片、菜单）字号照 mac 原数，不加 1，和这一层别的字一致。
 
@@ -96,6 +97,7 @@
   不高的图也走同一条路：一个字没有、又高过 384 行就切两半再认。盖回原图时，一行只有一个字、比正文高 1.3 倍、近似方的（图标认成的字）不要（`OcrText.DroppingIconLines`）。
   剪贴板历史的图片（`Clipboard/OcrQueue.cs`）走 `ShotHistory.RecognizeFileAsync`：长图按段解码，存着换行；搜索和摘要去掉中文之间的空格（`OcrHit.Searchable`），旧的那几条也搜得到。
   识得慢（过 0.3 秒）出一条「识别中…」（`OcrService.SayIfSlowAsync`），出了结果就换掉；对照改字开窗、译文贴上之前自己收（`HideSlowNotice`）。
+  三份共用的（都在 `OcrService`，别再各写各的）：`SayNotInstalled()` 没装识字组件时说去哪装、带「打开设置」；`CopyText(text, html = null)` 写剪贴板 + 记历史，没写进去就说「没能复制 · 剪贴板被别的程序占着，稍后再试」、交回 false，调用方就此停下；`KeepRecognized(text)` 截图翻译认出的原文，按「复制识别出的原文」拷或只记历史。
   **核对**：日志 `ocr.bands count=… lines=…`；4K 整屏的识字时间不比原来慢（切成两三段并行，应该更快）；代码识出来的缩进对不对（引擎给的词框贴着墨迹，和 mac 的行框不一样，要是整体偏一格，调 `OcrCode` 里取字宽的分位数）。
 - **R368 打码认密钥**（`Core/Redaction.cs`、`SelectionOverlayWindow.Redact.cs`、`LongAnnotateWindow.Canvas.cs`）。规则、正则照 mac 抄，期望值照 mac 的 `RedactionTests`。
   正在识字找要打码的内容时，拷贝、识字、翻译先挡住：响一声、说「正在打码，稍等再出图」（`RefusedByRedaction`，截图遮罩和长图标注各一个）；截图里的存储、钉图、贴进 App 由 shot 用同一个挡。
@@ -120,18 +122,22 @@
   接上了 shot 的接口：标注待在裁剪框 / 图里、荧光笔贴着字行、「更多样式」、握手和竖条光标、托盘和菜单的影子跟着动。
   正在一键打码时拷贝、存储、识字、「完成」响一声、不出（`RefusedByRedaction`）；松开鼠标就来的 Ctrl + C 不当真（`IsStrayCopy`：别的程序发的 0.25 秒内、键盘来的 0.15 秒内，这扇窗口里按钮上松的也算）；
   刚拼好的长图「另存为」点了取消 → `ScreenshotSession.SaveAsCancelledAsync` 那条提示，「继续标注」打开的是没打码的原图加全部标注。
+  从这里点「对照着改」「打开设置」时，这扇窗口先不置顶（`LongAnnotateWindow.StepBack`），点回来再置顶：它盖满整屏，不让开的话新窗口开在底下看不见。
+  **核对**：先取消置顶、再开新窗口，新窗口应该在上面；没在上面就改成把新窗口也置顶。拷贝、存储时图没编成说「截图编码失败 · 请重试」。
 - **R376 逐帧自检**（`App/OverlayScreenProbe.Ocr.cs`）：`--overlay-screen-test=<目录>` + `KITTY_OVERLAY_ONLY=ocr`，九步，期望值在 §7.7；长截图面板看原有的 `scroll` 段。用这一套是因为 `MotionScreenProbe` 每段开头会把底板提到最前，盖住截图遮罩。
 
 ### 3.9 给别的块
 
 合并时的三处冲突、`v62-ocr-after-shot.patch` 都已经做进 `claude/win-v62`。现在还剩的：
 
-- **shot**：① 截图里的存储、另存为、钉图在一键打码时先挡住；② 有标注时按右键不停掉正在翻的（复查第 5 条，说好归 shot）；③ `CaretPair` 的整块悬停底、窄栏调透。三样 2026-12-31 14:20 看它的检出都在写，还没提交；和这条分支试合过，不冲突。
+- **shot 都接了**（它的 `0495f668`，合进来就有）：截图里的拷贝、存储、另存为、钉图在一键打码时先挡住；有标注时按右键不停掉正在翻的（复查第 5 条）；`CaretPair` 的整块悬停底。和这条分支试合过，不冲突。
 - **shot / pin / input**：`ShotHistoryWindow.cs`、`PinWindow.cs`（识字拷贝那处）、`ExplorerMenu/ExplorerMenuHost.cs`（`CopyImageTextAsync`、`TranslateImageTextAsync`）的 `OcrService.RecognizeAsync` 外面包一层 `OcrService.SayIfSlowAsync(…)` 就有「识别中…」（mac 这几处都有）；自己不出结果提示的，做完调 `OcrService.HideSlowNotice()`。
+  没装识字组件那句换成 `OcrService.SayNotInstalled()`（钉图、截图历史现在说明是空的，右键那两处自己写了一遍）；识字拷贝那几行换成 `if (!OcrService.CopyText(text)) return;`（钉图、截图历史没写进去时现在还说「已复制」）。`SayIfSlowAsync`、`NotifyCopied` 的签名没动。
+- **shot**：取色 `ScreenshotSession.CopyColor` 没写进剪贴板时一声不吭就收遮罩，查漏第 3 条归 shot，也可以用 `OcrService.CopyText(hex)`。
 - **settings / trans / pin 交过来的都做了**：旧说明文字删了、`TranslateOverlayShot` 和 `ShowRecognized` 的 `shot` 参数删了、钉图上画的打码完成以后还能再改、从钉图开的不再说「已存回截图历史」。截图历史、钉图识字拷贝完的「对照着改」（`TextProofWindow.NotifyCopied`）pin 正在接（同一时刻看它的检出，还没提交）。
 - **input 说的整扇淡入淡出、手形链接按钮，这一块没有要接的**：mac 的 `AnnotateOverlay`、`ScrollCapture` 收起都是当场没（`orderOut`），`TextProofWindow` 是普通窗口；这几处也没有 `.pointerStyle(.link)`。
 
-## 4. 手测（4380–4454，写法照 `HANDTEST.md`；都**没测**）
+## 4. 手测（4380–4459，写法照 `HANDTEST.md`；都**没测**）
 
 慢放：手机 240 帧拍屏，或者录屏后逐帧看。标 ★ 的先走。
 
@@ -237,6 +243,14 @@
 4453. **改字窗口左图**：开一张比左栏宽的图 → 一开就按宽放下；拉宽窗口图跟着变宽，Ctrl + 滚轮放大过以后不再跟。
 4454. **长截图面板的存储、译文卡片的小钮**：指针在存储和 ▾ 之间来回 → 两半是一整块底、指着的那半亮一点，按下一起缩（要 shot 那份合进来）；译文卡片右上角几颗小钮的悬停底是小圆角方块，不是圆。
 
+### 查漏补的
+
+4455. ★ **剪贴板被占着**（开一个一直占着剪贴板的小程序，占一秒多）：识字拷贝、长图标注按 O、框一个二维码、对照改字里「拷贝全部」、译文卡片「拷贝译文」、图上选字按 Ctrl + C → 都说「没能复制 · 剪贴板被别的程序占着，稍后再试」，不出现「已复制」。
+4456. **复制识别出的原文**：开着这个设置、剪贴板被占着时点截图翻译 → 说没能复制，译文照出，原文照样在剪贴板历史里；关着设置 → 剪贴板不动。右键「翻译图中文字」同样。
+4457. **没装识字组件**：识字、对照原图改字、截图翻译（盖回原图、走浮窗两种）、长图标注按 O → 都写着去哪装；点「打开设置」→ 系统设置在最前面，截图遮罩收起、长图标注留在后面。
+4458. ★ **长图标注里对照着改**：长图标注按 O → 提示上点「对照着改」→ 改字窗口在最前面、能打字；点回长图标注 → 它回到最前面、盖住任务栏，标注都在；关掉改字窗口 → 也回来。
+4459. **长图标注出图没成**：没有现成的办法触发，看代码：拷贝、存储拿不到图都说「截图编码失败 · 请重试」，窗口不关。
+
 ## 5. 更新日志建议（0.8.0）
 
 | type | 中文 | English |
@@ -259,6 +273,7 @@
 | fix | 长截图自动滚动时，遇到几段一样的内容不再接反 | Scrolling captures no longer join content backwards when a page repeats the same lines during auto-scroll |
 | fix | 剪贴板里的图片，图里的中文现在搜得到了；长截图从头到尾都识，复制出来的字带换行 | Chinese text inside images in the clipboard history can now be found by searching. Tall screenshots are read from top to bottom, and copied text keeps its line breaks |
 | fix | 选区跨两块屏时不能再把撤销掉的打码重做回来：那样屏幕上看着盖住了，存出去的图里却没有 | You can no longer redo a blur while the selection spans two displays. It looked covered on screen but was missing from the saved image |
+| fix | 识字、复制二维码、拷贝译文时，如果剪贴板正被别的软件占着，会告诉你没复制成，不再照样显示「已复制」 | If another app is holding the clipboard when you capture text, copy a QR code or copy a translation, you’re now told it wasn’t copied instead of seeing “Copied” |
 | ui | 识字慢的时候会提示「识别中…」；长截图标注完点「另存为」又取消，图不会丢，可以接着标或直接拷贝 | A “Recognizing…” notice now appears when text recognition takes a while. If you cancel Save As after annotating a scrolling capture, you can keep annotating or copy it instead of losing it |
 | ui | 长图标注：双击改字松手才算，按住拖开就是挪；裁剪后框外的标注不再露着；Ctrl + 滚轮以指针为中心缩放 | Annotating long screenshots: a double-click edits text only when you release without dragging, annotations outside the crop are hidden, and Ctrl + scroll zooms around the pointer |
 
@@ -271,7 +286,7 @@
 - 218 高度数字：保留「Segoe UI 半粗（Windows 没有 mac 的圆体）」，后面补「等宽数字、淡变同 mac」。
 - 550 「一键打码途中出图等它做完（mac 提示音、不出）」→ 整句删掉：截图里的由 shot、长图标注的由这一块，都照 mac 做了。
 - 552 删掉「长截图面板的存储 ▾、右键是系统菜单（面板放不下 HUD 菜单）」里「存储 ▾」那半句（换成 HUD 菜单了，在 216 宽里截断）；「看原文的眼睛没有实心的字形，用染色分」留着。
-- 554 标注窗口：补「Ctrl + 滚轮以指针为中心缩放（mac 只有捏合）；从钉图打开的「另存为」取消不提示（图还在钉图上）」。
+- 554 标注窗口：补「Ctrl + 滚轮以指针为中心缩放（mac 只有捏合）；从钉图打开的「另存为」取消不提示（图还在钉图上）；从它打开「对照着改」、系统设置时先让到后面（mac 一直在最上面）」。
 
 **加**（「在图上选字」那条旁边）：
 
@@ -353,10 +368,10 @@
 
 | mac 行 | 是什么 | Windows 现在 | 结果 | 改在哪 |
 |---|---|---|---|---|
-| View 40、41 | 「拷贝全部」⌘↩，悬停说快捷键 | 没有这扇窗口 | **做了**（Ctrl + Enter，提示写着） | `TextProofWindow` |
-| View 127、129 | ⌘ 滚轮以指针为中心缩放，不按 ⌘ 照旧滚 | 没有 | **做了**（Ctrl + 滚轮、捏合） | `TextProofPicture` |
-| View 191 | 点图上一行 → 右边选中那一行 | 没有 | **做了** | 同上 |
-| Window 18、54、93 | 「表格」这一档：出 TSV、不标行 | 没有 | **做了** | `Core/OcrProof.cs` |
+| TextProofView.swift:40、TextProofView.swift:41 | 「拷贝全部」⌘↩，悬停说快捷键 | 没有这扇窗口 | **做了**（Ctrl + Enter，提示写着） | `TextProofWindow` |
+| TextProofView.swift:127、TextProofView.swift:129 | ⌘ 滚轮以指针为中心缩放，不按 ⌘ 照旧滚 | 没有 | **做了**（Ctrl + 滚轮、捏合） | `TextProofPicture` |
+| TextProofView.swift:191 | 按下就算：点图上一行 → 右边选中那一行（手指按下多半要拖，点一下才算） | 没有 | **做了** | 同上 |
+| TextProofWindow.swift:18、:54、:93 | 「表格」这一档：出 TSV、不标行 | 没有 | **做了** | `Core/OcrProof.cs` |
 
 窗口出现、换档、标记换行都没有动画（mac 也没有）。
 
@@ -439,7 +454,7 @@
 | 2 | 打码 → 撤销 → 拖成跨屏 → 重做，屏上盖着、出去的图没盖 | 改了：`StepHistory` 开头挡住，两颗钮一起变淡；选区整个挪到别的屏时也不放回来 |
 | 3 | 不高的图一个字没认出来时不切半 | 改了：单段也走 `RecognizeRowsAsync` |
 | 4 | 长图标注正在打码时出图，干等着不说话 | 改了：拷贝、存储、识字、「完成」响一声、不出 |
-| 5 | 有标注时按右键，正在翻的被停了 | **归 shot**（说好的，这一块没动那几行） |
+| 5 | 有标注时按右键，正在翻的被停了 | **shot 改了**（说好的，它的 `0495f668`：先看有没有标注再停） |
 | 6 | 分行那一档改过的字，换到「表格」变回去 | 改了：`OcrProof.Edit` 跟着改行里的词，表格重认 |
 | 7 | 扫光、压暗是直角 | 改了；图上选字的压暗同样 |
 | 8 | 对照改字没拿到图时一声不吭 | 改了；识字拷贝、走浮窗的翻译同样 |
@@ -454,3 +469,12 @@
 另外找到、一起改了的：长图标注把划词软件发的 Ctrl + C 当真；长图「另存为」取消图就没了；§7 有一行写错（抖的是那行状态字，不是整个面板）。
 
 **检查**：静态检查（基准 `claude/win-v62`）、`--leaks` 都过；新加 4 条单测（`OcrTextGroupTests` 两条、`OcrProofTests`、`PlanV3Batch4Tests`）。**照旧没编译、没跑单测、没上机。**
+
+### 查漏（同一天，第二轮之后）
+
+- `v62-audit/gap-5.md` 第 3 条（没写进剪贴板照样说「已复制」）：识字拷贝、长图标注的识字、复制二维码三处是真的，改了；译文卡片的「拷贝译文」只说「拷贝失败」、不说为什么，换成同一句；截图翻译和右键「翻译图中文字」开着「复制识别出的原文」时没写进去一声不吭，补上（`TranslateHost.ShowRecognized` 改一处，两边共用）；对照改字、图上选字本来就对，改成共用的一份。截图「拷贝」、长截图本来就说。
+- 长图标注的「拷贝」没写进去时，后面一句「没能拷贝 · 再试一次」把真正的原因盖掉了；存储拿不到图时什么都不说。都改了。
+- 第 2 条里归这一块的：没装识字组件那句做成一份 `OcrService.SayNotInstalled()`，长图标注接上；盖回原图那条以前只在遮罩顶上说，也接上。
+- **顺着看到的**：长图标注置顶、盖满整屏，从它点「对照着改」，改字窗口开在它底下，等于没反应（第一轮就有）。改成先让到后面。
+- `v62-audit/miss-ocr.txt` 的 3 处（`TextProofView.swift` 127、129、191）**不是漏**：§7.4 有，行号写成了「View 127、129」，这次写全。代码又看了一遍：Ctrl + 滚轮以指针为中心缩放，不按 Ctrl 照旧滚，鼠标按下就选那一行。
+- `dd4e9b07` 的长截图面板 ▾：`3de9c784` 已经换成共用的 `CaretPair`；shot 提交了的那份（`0495f668`）签名没变，合进来就是一整块悬停底、按下一起缩。mac 的面板本身照旧用深一档的底，没有要调的。
