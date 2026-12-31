@@ -25,6 +25,18 @@ struct RowPressTests {
     return window
   }
 
+  /// 等到 condition 成立（按墙上的钟最多 120 秒：全量跑时主线程排队很久，固定等多少毫秒都可能不够，同 HoldToTalkTests）；
+  /// 等不到就算没过——不然白等两分钟、后面碰巧还过得去，看不出条件写错了
+  private func eventually(
+    sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool
+  ) async {
+    let deadline = ContinuousClock.now + .seconds(120)
+    while !condition(), ContinuousClock.now < deadline {
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(condition(), "等不到", sourceLocation: sourceLocation)
+  }
+
   /// 按下 → 挪过这几点 → 松手（坐标从左上角量）。先变成 NSApp.currentEvent 再投给窗口：点按里看的是它的连击数和修饰键
   private func press(
     _ window: NSWindow, at start: CGPoint, moves: [CGSize] = [], clicks: Int = 1,
@@ -198,15 +210,16 @@ struct RowPressTests {
 
     // ↑ 从第一行绕到最后一行：列表滚到底
     #expect(model.handleCommand(#selector(NSResponder.moveUp(_:))))
-    try await Task.sleep(for: .milliseconds(600))
+    await eventually { model.shortcutBase > 20 }
     #expect(model.selection == 41 && model.shortcutBase > 20)
     try await press(window, at: header)
     #expect(showsHidden && model.results.count == 43 && model.selectedItem?.title == "z")
     try await press(window, at: header)
+    await eventually { model.shortcutBase > 20 }
     #expect(!showsHidden && model.shortcutBase > 20)
     // ↓ 绕回第一行：回到顶上
     #expect(model.handleCommand(#selector(NSResponder.moveDown(_:))))
-    try await Task.sleep(for: .milliseconds(600))
+    await eventually { model.shortcutBase == 1 }
     #expect(model.selection == 0 && model.shortcutBase == 1)
 
     let field = try #require(textField(in: window.contentView))
@@ -231,9 +244,11 @@ struct RowPressTests {
     editor.setSelectedRange(NSRange(location: end - 1, length: 0))
     try delete()
     #expect(model.query == root.path + "/i/")
+    // 界面先跟上这一下再改回去：同一轮里改过去又改回来，SwiftUI 看着没变，输入框里就一直是「/i/」
+    window.contentView?.layoutSubtreeIfNeeded()
     model.query = root.path + "/in/"
     await model.pathLookup()
-    try await Task.sleep(for: .milliseconds(100))
+    await eventually { editor.string == model.query }
     editor.setSelectedRange(NSRange(location: end, length: 0))
     try delete()
     await model.pathLookup()
