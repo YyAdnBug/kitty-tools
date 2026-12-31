@@ -801,18 +801,49 @@ internal sealed class NoteCaptureWindow : Window
         return tokens.Select(token => NoteImages.Match(token, 0)?.Image.Id).OfType<Guid>().ToList();
     }
 
-    /// <summary>Ctrl+V：剪贴板里只有图（没有字）时存成便签的图、排在正文下面；有字照常粘字。</summary>
+    /// <summary>看过了、剪贴板里那段字不是图的网址：这一下照系统的粘。</summary>
+    private bool _pastesText;
+
+    /// <summary>Ctrl+V：剪贴板里只有图（没有字，或者字只是这张图的网址）时存成便签的图、排在正文下面；有字照常粘字。</summary>
     private void OnBodyPaste(object sender, TextControlPasteEventArgs e)
     {
         var content = Clipboard.GetContent();
-        if (content.Contains(StandardDataFormats.Text) ||
-            !(content.Contains(StandardDataFormats.StorageItems) || content.Contains(StandardDataFormats.Bitmap)))
+        if (_pastesText || !(content.Contains(StandardDataFormats.StorageItems) || content.Contains(StandardDataFormats.Bitmap)))
         {
             return;
         }
 
-        e.Handled = true;
-        _ = AddImagesAsync(content);
+        if (!content.Contains(StandardDataFormats.Text))
+        {
+            e.Handled = true;
+            _ = AddImagesAsync(content);
+        }
+        else if (content.Contains(StandardDataFormats.Bitmap) &&
+                 (content.Contains(StandardDataFormats.WebLink) || content.Contains(StandardDataFormats.Html)))
+        {
+            // 「复制图片」顺带的网址不算字：要读了才知道，先拦下
+            e.Handled = true;
+            _ = PasteImageOrTextAsync(content);
+        }
+    }
+
+    private async Task PasteImageOrTextAsync(DataPackageView content)
+    {
+        if (await NoteEditor.IsImageWithAddressAsync(content))
+        {
+            await AddImagesAsync(content);
+            return;
+        }
+
+        _pastesText = true;
+        try
+        {
+            _body.PasteFromClipboard();
+        }
+        finally
+        {
+            _pastesText = false;
+        }
     }
 
     private async Task AddImagesAsync(DataPackageView content)

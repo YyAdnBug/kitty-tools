@@ -925,6 +925,9 @@ public sealed class NoteMarkdownTests
         // 正常的一段照样能拼出来
         Assert.AreEqual(new Edit("a**2b3**c", R(3, 3)), Wrapped(Wrap.Bold, "a2b3c", R(1, 3)));
         Assert.AreEqual("a **b** c", Wrapped(Wrap.Bold, "a b c", R(2, 1))?.Text);
+        // 别处手写着的、包着行内代码的删除线不能悄悄没了
+        var struck = Wrapped(Wrap.Bold, "~~`x`~~ *己庚辛好*", R(11, 2));
+        Assert.IsTrue(struck is null || struck.Text.Contains("~~`x`~~", StringComparison.Ordinal), struck?.Text);
     }
 
     [TestMethod]
@@ -1002,6 +1005,86 @@ public sealed class NoteMarkdownTests
         Assert.AreEqual("# 标题", Cleared("# **标题**", R(0, 10))?.Text);
         Assert.AreEqual("红色", Cleared("[红]{red}色", R(0, 9))?.Text);
         Assert.IsNull(Cleared("没有格式", R(0, 4)));
+        // 一段格式里有空格、只清一个词；粗体套着删除线、套着颜色；同一行别处有套着的（mac 0.12.0，notes-A3）
+        Assert.AreEqual("**hello** world", Cleared("**hello world**", R(8, 5))?.Text);
+        Assert.AreEqual("**周报** 第三版", Cleared("**周报 第三版**", R(5, 3))?.Text);
+        Assert.AreEqual("hello *world*", Cleared("*hello world*", R(1, 5))?.Text);
+        Assert.AreEqual("甲~~**乙**~~", Cleared("**~~甲乙~~**", R(4, 1))?.Text);
+        Assert.AreEqual("甲[**乙**]{red}", Cleared("**[甲乙]{red}**", R(3, 1))?.Text);
+        Assert.AreEqual("~~**甲**~~ 普通 丙丁", Cleared("**~~甲~~** 普通 **丙丁**", R(15, 2))?.Text);
+        // 选中的本来就没有格式：不动，也不把同一行别处的改写法
+        Assert.IsNull(Cleared("**~~甲~~** 普通", R(10, 2)));
+    }
+
+    /// <summary>斜体里选后半截、中间加粗，粗体里加斜体，又粗又斜的去掉一半：都加得上，原来就行的写法不变（期望值照 mac emphasisInsideEmphasis）。</summary>
+    [TestMethod]
+    public void EmphasisInsideEmphasis()
+    {
+        Assert.AreEqual("*己庚****辛好***", Wrapped(Wrap.Bold, "*己庚辛好*", R(3, 2))?.Text);
+        Assert.AreEqual("*己****庚辛****好*", Wrapped(Wrap.Bold, "*己庚辛好*", R(2, 2))?.Text);
+        Assert.AreEqual("**己庚*****辛好***", Wrapped(Wrap.Italic, "**己庚辛好**", R(4, 2))?.Text);
+        Assert.AreEqual("*己庚****辛好***", Wrapped(Wrap.Bold, "***己庚辛好***", R(3, 2))?.Text);
+    }
+
+    /// <summary>随机给几个字加减格式、清除格式：有能加的字就一定做得成（不会只响一声），做完那一段真的是 / 不是那种格式
+    /// （照 mac randomFormattingNeverFails；种子写死）。</summary>
+    [TestMethod]
+    public void RandomFormattingNeverFails()
+    {
+        var random = new Random(20_261_225);
+        var inks = new NoteColor?[] { NoteColor.Red, NoteColor.Blue, null };
+        var wraps = new[] { Wrap.Bold, Wrap.Italic, Wrap.Strike };
+        foreach (var start in new[] { "己庚辛好", "ab cd ef", "- 买 菜，(顺路) 取件", "字`码`字 [链](https://a.b) 尾" })
+        {
+            for (var round = 0; round < 60; round++)
+            {
+                var text = start;
+                for (var step = 0; step < 12; step++)
+                {
+                    // 只选中行首的「-」没有字可改
+                    var lower = random.Next(start.StartsWith("- ", StringComparison.Ordinal) ? 2 : 0, text.Length);
+                    var selection = R(lower, random.Next(1, text.Length - lower + 1));
+                    var choice = random.Next(5);
+                    if (choice == 4)
+                    {
+                        text = Tinted(inks[random.Next(inks.Length)], text, selection)?.Text ?? text;
+                        continue;
+                    }
+
+                    if (choice == 3)
+                    {
+                        var formatted = wraps.Any(wrap => NoteMarkdown.IsFormatted(wrap, text, selection) == true);
+                        var cleared = Cleared(text, selection);
+                        if (!formatted && cleared is null)
+                        {
+                            continue;
+                        }
+
+                        Assert.IsNotNull(cleared, $"清不掉：{text} {selection}");
+                        foreach (var wrap in wraps)
+                        {
+                            Assert.AreNotEqual<bool?>(
+                                true, NoteMarkdown.IsFormatted(wrap, cleared.Text, cleared.Selection), $"{text} {selection} → {cleared.Text}");
+                        }
+
+                        text = cleared.Text;
+                        continue;
+                    }
+
+                    var kind = wraps[choice];
+                    if (NoteMarkdown.IsFormatted(kind, text, selection) is not { } before)
+                    {
+                        continue;
+                    }
+
+                    var after = Wrapped(kind, text, selection);
+                    Assert.IsNotNull(after, $"加不上：{kind} {text} {selection}");
+                    Assert.AreEqual<bool?>(
+                        !before, NoteMarkdown.IsFormatted(kind, after.Text, after.Selection), $"{kind} {text} {selection} → {after.Text}");
+                    text = after.Text;
+                }
+            }
+        }
     }
 
     [TestMethod]

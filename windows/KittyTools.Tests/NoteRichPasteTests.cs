@@ -44,7 +44,38 @@ public sealed class NoteRichPasteTests
     public void NestedAndOrderedLists()
     {
         const string html = "<ol><li><p>一</p><ul><li>里面</li></ul></li><li>二</li></ol>";
-        Assert.AreEqual("1. 一\n  - 里面\n1. 二", NoteRichPaste.Markdown(html));
+        Assert.AreEqual("1. 一\n  - 里面\n2. 二", NoteRichPaste.Markdown(html));
+    }
+
+    /// <summary>有序列表：每层自己数、从起始编号起，字母的也写成数字；一段粗体里有换行时两边各包一次（期望值照 mac orderedListsKeepNumbersAndBreaksSplitMarks）。</summary>
+    [TestMethod]
+    public void OrderedListsKeepNumbersAndBreaksSplitMarks()
+    {
+        Assert.AreEqual("1. 买菜\n2. 洗菜\n3. 做饭", NoteRichPaste.Markdown("<ol><li>买菜</li><li>洗菜</li><li>做饭</li></ol>"));
+        Assert.AreEqual("5. 五\n6. 六", NoteRichPaste.Markdown("<ol start=5><li>五</li><li>六</li></ol>"));
+        // 整项是代码的照样数进去
+        Assert.AreEqual(
+            "1. 安装\n2. `npm i`\n3. 启动", NoteRichPaste.Markdown("<ol><li>安装</li><li><code>npm i</code></li><li>启动</li></ol>"));
+        Assert.AreEqual(
+            "1. 一\n  1. 甲\n  2. 乙\n2. 二\n  1. 丙\n1. 另一个",
+            NoteRichPaste.Markdown(
+                "<ol><li>一<ol type=a><li>甲</li><li>乙</li></ol></li><li>二<ol><li>丙</li></ol></li></ol><ol><li>另一个</li></ol>"));
+        Assert.AreEqual("- 点", NoteRichPaste.Markdown("<ul><li>点</li></ul>"));
+        Assert.AreEqual("**第一行**\n**第二行**", NoteRichPaste.Markdown("<b>第一行<br>第二行</b>"));
+        Assert.AreEqual("**第一行**\n**第二行**", NoteRichPaste.Markdown("<b>第一行&#8232;第二行</b>"));
+    }
+
+    /// <summary>「复制图片」顺带的网址不算文字（mac notes-A6）：按链接、按 HTML 里唯一那张图认；图旁边还有字的照样是文字。</summary>
+    [TestMethod]
+    public void ImageAddressIsNotText()
+    {
+        const string address = "https://a.b/图%20一.png";
+        Assert.IsTrue(NoteRichPaste.IsImageAddress(address, "https://a.b/%E5%9B%BE%20%E4%B8%80.png", null));
+        Assert.IsTrue(NoteRichPaste.IsImageAddress(address + "\n", null, $"<html><body><!--StartFragment--><img src=\"{address}\" alt=\"x\"/><!--EndFragment--></body></html>"));
+        Assert.IsFalse(NoteRichPaste.IsImageAddress(address, null, $"<p>说明</p><img src=\"{address}\">"));
+        Assert.IsFalse(NoteRichPaste.IsImageAddress("别的字", address, $"<img src=\"{address}\">"));
+        Assert.IsFalse(NoteRichPaste.IsImageAddress(null, address, null));
+        Assert.IsFalse(NoteRichPaste.IsImageAddress(address, null, null));
     }
 
     [TestMethod]
