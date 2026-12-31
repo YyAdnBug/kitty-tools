@@ -55,6 +55,9 @@ internal static unsafe partial class ShelfCatcher
     private static readonly delegate* unmanaged[Stdcall]<HWND, uint, WPARAM, LPARAM, LRESULT> WndProcPtr = &WndProc;
 
     private static HINSTANCE _instance;
+    /// <summary>拖着的指针这会儿在小窗上（就是在那一格上）。</summary>
+    public static bool IsInside => _receiving && _inside;
+
     private static IntPtr _hook;
     private static IntPtr _hwnd;
 

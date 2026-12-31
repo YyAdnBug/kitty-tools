@@ -114,17 +114,8 @@ internal sealed partial class NoticeHost
             return;
         }
 
+        // 接着的时候排着的那条提示，Hide 自己换上
         host._hovered = false;
-        // 接着的时候排着的那条提示：现在换上
-        if (host._pending is { } pending)
-        {
-            host._pending = null;
-            if (pending())
-            {
-                return;
-            }
-        }
-
         host.Hide();
     }
 
@@ -201,7 +192,10 @@ internal sealed partial class NoticeHost
     {
         var open = _cardId == ShelfId;
         _shelfOnly = !open;
-        _shelfReceiving = _shelfTargeted = _shelfHeld = true;
+        _shelfReceiving = _shelfHeld = true;
+        // 开出来先是暗的，下一拍再亮、图标弹一下（mac：指针真进了那一格才亮）
+        _shelfTargeted = false;
+        _ = _window.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => TargetShelf(ShelfCatcher.IsInside));
         if (open)
         {
             FillCard(ShelfActivity());

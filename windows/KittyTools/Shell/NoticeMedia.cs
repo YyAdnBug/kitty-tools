@@ -42,7 +42,7 @@ internal sealed unsafe partial class NoticeHost
     private NoticeLyricRow _mediaLine = null!;
     private NoticeLyricRow _mediaNextLine = null!;
     private Grid _mediaProgress = null!;
-    private Slider _mediaSlider = null!;
+    private MediaSeek _mediaSlider = null!;
     private MediaTrack _mediaTrack = null!;
     private TextBlock _mediaElapsed = null!;
     private TextBlock _mediaRemaining = null!;
@@ -55,9 +55,8 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>卡片上现在是第几首：拖着进度条时换了歌，这一下作废（mac 按第几首认手势）。</summary>
     private int _mediaTrackNumber = -1;
 
-    /// <summary>正在拖进度条：拖着时不往回写位置、不到点合回胶囊；程序自己改位置时 ValueChanged 不当成拖。</summary>
+    /// <summary>正在拖进度条：拖着时不往回写位置、不到点合回胶囊。</summary>
     private bool _scrubbing;
-    private bool _settingSlider;
 
     /// <summary>卡片上的歌词什么时候换下一句。</summary>
     private DispatcherQueueTimer? _lyricTurn;
@@ -143,7 +142,7 @@ internal sealed unsafe partial class NoticeHost
     {
         _mediaElapsed = TimeLabel();
         _mediaRemaining = TimeLabel();
-        _mediaSlider = new Slider { Minimum = 0, Maximum = 1, StepFrequency = 1, IsThumbToolTipEnabled = false };
+        _mediaSlider = new MediaSeek { Minimum = 0, Maximum = 1, StepFrequency = 1, IsThumbToolTipEnabled = false };
         _mediaTrack = new MediaTrack(_mediaSlider) { Margin = new Thickness(8, 0, 8, 0) };
         _mediaSlider.GotFocus += (_, _) => LiftTrack();
         _mediaSlider.LostFocus += (_, _) => LiftTrack();
@@ -158,11 +157,12 @@ internal sealed unsafe partial class NoticeHost
         _mediaSlider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) => EndScrub()), true);
         _mediaSlider.ValueChanged += (_, args) =>
         {
-            if (_settingSlider)
+            if (_mediaSlider.Following)
             {
                 return;
             }
 
+            _mediaSlider.At = args.NewValue;
             _mediaTrack.Show(args.NewValue / _mediaSlider.Maximum, glides: false);
             if (_scrubbing)
             {
@@ -175,7 +175,15 @@ internal sealed unsafe partial class NoticeHost
             }
             else
             {
-                SeekCard(args.NewValue);
+                // 按下那一刻 Slider 自己先改值、我们才听到按下：晚一拍再看是不是拖着，免得按下跳一次、松手又跳一次。键盘、读屏调的照跳
+                var seconds = args.NewValue;
+                _ = _window.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (!_scrubbing)
+                    {
+                        SeekCard(seconds);
+                    }
+                });
             }
         };
         _mediaProgress = new Grid();
@@ -351,13 +359,8 @@ internal sealed unsafe partial class NoticeHost
             return;
         }
 
-        _settingSlider = true;
-        _mediaSlider.Maximum = Math.Max(duration, 1);
-        // 键盘、读屏调一下：时长的 5%、至少 5 秒（mac seekStep）
-        _mediaSlider.SmallChange = _mediaSlider.LargeChange = Math.Max(duration * 0.05, 5);
-        _mediaSlider.Value = Math.Clamp(position, 0, duration);
-        _settingSlider = false;
-        _mediaTrack.Show(_mediaSlider.Value / _mediaSlider.Maximum, glides: true);
+        _mediaSlider.Follow(position, duration, closely: _hovered);
+        _mediaTrack.Show(_mediaSlider.At / _mediaSlider.Maximum, glides: true);
         _mediaElapsed.Text = MediaRules.Clock(position);
         _mediaRemaining.Text = MediaRules.Remaining(position, duration);
     }
@@ -527,6 +530,8 @@ internal sealed unsafe partial class NoticeHost
         if (!_glance || text != _glanceText)
         {
             DropGlanceLine();
+            // 只糊垂下来的那一条，两边的封面、跳动条不动
+            _haze.Play(GlanceArea, leaves: _glance, Motion.IslandEmergeHaze, IslandHaze.Content);
             var line = GlanceLine(title, artist);
             _glanceRow.Children.Add(line);
             _glanceRow.Visibility = Visibility.Visible;
@@ -551,6 +556,8 @@ internal sealed unsafe partial class NoticeHost
         _glanceTimer.Start();
         return true;
     }
+
+    private Windows.Foundation.Rect GlanceArea => new(0, StageTop + IslandRules.NotchHeight, StageWidth, IslandRules.GlanceHeight);
 
     /// <summary>垂着的那一行退场：0.18 秒淡掉，之后拿走。</summary>
     private void DropGlanceLine()
@@ -580,6 +587,7 @@ internal sealed unsafe partial class NoticeHost
         _glanceText = null;
         _glanceTimer?.Stop();
         DropGlanceLine();
+        _haze.Play(GlanceArea, leaves: true, comes: null, IslandHaze.Content);
         PlaceSecond();
         return true;
     }

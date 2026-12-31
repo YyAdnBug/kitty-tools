@@ -44,8 +44,7 @@
 //   说明里写什么都冒充不了它（说明最多 4 行，来源不在说明里）。问「允许 / 不允许」那条两个按钮一开始就并排露着、没有 ×（mac isPinned）。
 // - 收着那一行的详情放不下时中间截断（mac truncationMode(.middle)）；岛上的按钮按下缩到 0.96、淡到 0.8，点胶囊展开时整座缩一下（mac Press）。
 // - 触控板两指往上滑（滚轮报的不是 120 的整数倍、或者指明是触控板）= 推回去：同 ×，挂着的提醒算「知道了」（mac 两指上滑 swipeAway）。
-// - 内容进出没有 mac 那层模糊（blur 8 → 0）：WinUI 给一块 XAML 加模糊要先把它抓成表面（CompositionVisualSurface）再套 Win2D 的高斯模糊画刷、
-//   原件藏起来，每次换内容都要重抓；同状态屏标题那条（MAC-DIFF），这里只淡入淡出。
+// - 内容进出带一层模糊（mac blur 8 ↔ 0）：上面盖一个精灵把身后的糊一下，内容自己不动（Motion.Island.cs IslandHazeLayer）。
 using System.Numerics;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -302,6 +301,8 @@ internal sealed unsafe partial class NoticeHost
         }
     }, () => TurnActivity(1));
 
+    private readonly IslandHazeLayer _haze;
+
     private readonly HWND _hwnd;
     private readonly DispatcherQueueTimer _hideTimer;
 
@@ -366,14 +367,27 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>正露着的是 Kitty 自己问「允许 / 不允许」的哪一条（ShowAsk 给的记号）；不是就是 null。</summary>
     private object? _askToken;
 
-    /// <summary>排着的那一条是哪一次问的（同上）。</summary>
-    private object? _pendingToken;
     private long _contentChangedAt;
     private long _hideDeadline;
     private long _remainingMs;
 
-    /// <summary>鼠标在上面时来的那一条（H13，只留最新一条）：离开时原样再出一次（停多久、外来的、来源、按钮的排法、前导的小图都带着）。</summary>
-    private Func<bool>? _pending;
+    /// <summary>
+    /// 鼠标、键盘在上面时，或者那一张开着时来的那一条（H13，只留最新一条）：离开、收起、点了按钮时原样换上（停多久、外来的、来源、按钮的排法、
+    /// 前导的小图都带着）。Token：哪一次问的（ShowAsk），没有就是 null。
+    /// </summary>
+    private (Func<bool> Show, object? Token, string Title, Action? Gone)? _pending;
+
+    /// <summary>露着的这一条不再露着时叫一次（ShowWith）。</summary>
+    private Action? _gone;
+
+    /// <summary>正跑着按钮的动作：它弹的提示不排队（Run）。</summary>
+    private bool _performing;
+
+    /// <summary>露着的这一条的全部内容：卡片和一行交叉淡变时另填一套控件（CrossFade）。</summary>
+    private Shown? _shown;
+
+    private sealed record Shown(
+        string Title, string Detail, NoticeTone Tone, double? Fraction, NoticeSource? Source, ImageSource? Image, string? Glyph);
 
     private NoticeHost()
     {
@@ -398,6 +412,9 @@ internal sealed unsafe partial class NoticeHost
         _stage = new Grid();
         _stage.Children.Add(backdrop);
         _stage.Children.Add(_cardHost);
+        // 换内容时盖在上面的那层模糊（IslandHazeLayer）
+        var haze = new Grid { IsHitTestVisible = false };
+        _stage.Children.Add(haze);
         // 黑底上的字、按钮：不管 App 深浅色一律按深色
         _stage.RequestedTheme = ElementTheme.Dark;
         _root = new Grid
@@ -438,6 +455,7 @@ internal sealed unsafe partial class NoticeHost
         stack.Children.InsertAtTop(shapes);
         ElementCompositionPreview.SetElementChildVisual(backdrop, stack);
         ElementCompositionPreview.GetElementVisual(_cardHost).Clip = compositor.CreateGeometricClip(_clipGeometry);
+        _haze = new IslandHazeLayer(haze, _clipGeometry);
         _hoverWatch = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
         _hoverWatch.Interval = TimeSpan.FromMilliseconds(120);
         _hoverWatch.IsRepeating = true;
@@ -668,6 +686,12 @@ internal sealed unsafe partial class NoticeHost
             host._generation++;
             host.Hide();
         }
+        else if (_current is { _pending: { } queued } waiting && queued.Title == title)
+        {
+            // 还排着没露面的：不出了（mac dismiss(ifShowing:)）
+            waiting._pending = null;
+            queued.Gone?.Invoke();
+        }
 
         if (_running?.Title == title)
         {
@@ -815,6 +839,23 @@ internal sealed unsafe partial class NoticeHost
         _current.ShowCore(title, detail, tone, null, actions, image: image);
     }
 
+    /// <summary>同 Show，前导是 source 的图标、右下角挂语气角标：Kitty 说某个程序的事（发得太频繁，PublicLinks）。不是它发来的，卡片上没有来源那一行。</summary>
+    public static void ShowFrom(string title, NoticeTone tone, NoticeSource source)
+    {
+        _current ??= new NoticeHost();
+        _current.ShowCore(title, string.Empty, tone, null, Array.Empty<NoticeAction>(), source: source);
+    }
+
+    /// <summary>
+    /// 同 Show，前导换成 glyph（语气色的圆底不变；mac symbol:，删除是垃圾桶这种），gone 在这一条不再露着时叫一次（到点、点了 ×、点了按钮、
+    /// 被别的换掉、排着没轮到就被顶掉都算）：撤销留多久可以跟着提示走（钉图，PLAN-v65 §3.9）。
+    /// </summary>
+    public static void ShowWith(string title, string detail, NoticeTone tone, string? glyph, Action? gone, params NoticeAction[] actions)
+    {
+        _current ??= new NoticeHost();
+        _current.ShowCore(title, detail, tone, null, actions, glyph: glyph, gone: gone);
+    }
+
     /// <summary>
     /// 外来的提示（PublicLinks，PLAN-v45 R241）：同 ShowFor，只是露着时不算 HoldsOutside——下一条外来的直接换上（mac Island.holdsOutside
     /// 不算 origin 不空的）；自家的进行中 / 带按钮 / 挂着的照旧挡外来的。前导是 source 的图标（成功以外的语气挂角标），
@@ -840,7 +881,7 @@ internal sealed unsafe partial class NoticeHost
 
     /// <summary>那一次问的（ShowAsk 的 token）还露着，或者还排着（鼠标在别的提示上）。</summary>
     public static bool IsAsking(object token)
-        => _current is { } host && ((host._visible && ReferenceEquals(host._askToken, token)) || (host._pending is not null && ReferenceEquals(host._pendingToken, token)));
+        => _current is { } host && ((host._visible && ReferenceEquals(host._askToken, token)) || (host._pending is { } queued && ReferenceEquals(queued.Token, token)));
 
     /// <summary>岛上正开着东西（提示、卡片、那一张；收着的两边不算）。</summary>
     public static bool IsBusy => _current is { _visible: true };
@@ -904,6 +945,7 @@ internal sealed unsafe partial class NoticeHost
         }
 
         _running = _running is null ? null : _running with { Detail = detail, Fraction = fraction };
+        host._shown = host._shown is null ? null : host._shown with { Detail = detail, Fraction = fraction };
         host.SetDetail(detail);
         _ = host.SetFraction(fraction, animate: true);
         host.Place(host._expanded, snap: true);
@@ -919,11 +961,12 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>
     /// 换上这一条；false = 「全屏时藏起来」没出（悬停着排队的算出了）。source：前导画它的图标；outside 的另在卡片最下面写来源、mute 是「不再接收」；
     /// buttonsOut：按钮一开始就全露着（问「允许 / 不允许」那条；挂着的提醒自己就是）；image：前导换成这张小图（修剪、转 GIF 的结果带封面，PLAN-v43）；
-    /// glyph：前导换成这个符号、一直呼吸（进行中的，ShowProgress）。
+    /// glyph：前导换成这个符号（进行中的一直呼吸，ShowProgress）；gone：不再露着时叫一次（ShowWith）；queued：排过队、现在换上来的（已经记过，也不再排）。
     /// </summary>
     private bool ShowCore(
         string title, string detail, NoticeTone tone, double? fraction, NoticeAction[] actions, double? seconds = null, bool outside = false,
-        NoticeSource? source = null, Action? mute = null, bool buttonsOut = false, ImageSource? image = null, string? glyph = null, object? token = null)
+        NoticeSource? source = null, Action? mute = null, bool buttonsOut = false, ImageSource? image = null, string? glyph = null, object? token = null,
+        bool queued = false, Action? gone = null)
     {
         var quiet = fraction is not null && _progress && _visible && _title.Text == title;
         if (fraction is { } step && !quiet && IsTucked && _running?.Title == title)
@@ -933,18 +976,32 @@ internal sealed unsafe partial class NoticeHost
             return true;
         }
 
-        // H13：鼠标在上面时来的新提示先排着（只留最新一条），离开时原样再出一次；进行中那条的进度和结果原地换。
-        if ((_hovered || _keyboard) && !_progress)
+        // 挂着的提醒（要不要等由 ShowPinned 看，记进最近的提示由 Pin 做）
+        var isPin = _pin is { } held && held.Title == title && held.Detail == detail;
+        if (fraction is null && !queued && !isPin)
         {
-            _pending = () => ShowCore(title, detail, tone, fraction, actions, seconds, outside, source, mute, buttonsOut, image, glyph, token);
-            _pendingToken = token;
+            // 结果来了：缩着的那件让开，它再走一格时自己回来（mac endProgress）。先记进最近的提示，再看排不排（排着的可能到最后也没露过面）
+            _ = Activities.RemoveAll(item => item.Id == ProgressId);
+            if (!outside)
+            {
+                Remember(title, detail, tone, actions);
+            }
+        }
+
+        // H13：鼠标、键盘正在上面、那一张开着时来的新提示先排着（只留最新一条），离开、收起时原样换上；进行中那条的进度和结果原地换。
+        // 按钮自己弹的结果当场换（mac perform 先收起再跑）
+        if (!queued && !isPin && !_performing && ((_visible && _cardId == ShelfId) || ((_hovered || _keyboard) && !_progress)))
+        {
+            _pending?.Gone?.Invoke();
+            _pending = (() => ShowCore(title, detail, tone, fraction, actions, seconds, outside, source, mute, buttonsOut, image, glyph, token, queued: true, gone: gone), token, title, gone);
             return true;
         }
 
         // 「全屏时藏起来」（PLAN-v29 G1）：提示要出的那块屏上前台正全屏就不出；挂着的提醒照常（mac：到点的提醒照常出现）
-        if (HidesForFullScreen(pinned: _pin is { } held && held.Title == title && held.Detail == detail))
+        if (HidesForFullScreen(pinned: isPin))
         {
             Log.Info("notice.hidden-fullscreen");
+            gone?.Invoke();
             return false;
         }
 
@@ -970,22 +1027,17 @@ internal sealed unsafe partial class NoticeHost
         {
             _running = quiet && _running is { } same ? same with { Detail = detail, Fraction = started } : new Running(title, detail, started, glyph, actions);
         }
-        else
-        {
-            // 别的提示来了：缩着的那件让开，它再走一格时自己回来（mac endProgress）
-            _ = Activities.RemoveAll(item => item.Id == ProgressId);
-            if (!outside)
-            {
-                Remember(title, detail, tone, actions);
-            }
-        }
 
         if (!quiet)
         {
+            // 换了一条：键盘还回去（mac apply）
+            ReleaseKeyboard();
             // 「所有显示器」：先把家挪到指针那块屏，提示从那块屏的刘海长出来
             FollowHome();
         }
 
+        // 上一条正收到一半：接着用这扇窗口，形体从眼下的大小弹过去
+        var resumed = Resume();
         // 露在主显示器的刘海上、鼠标在别的屏：提示出在鼠标那块，从头出场
         var jump = _wings && _onScreen && Displays.AtCursor() != Displays.AtWindow(_hwnd);
         if (jump)
@@ -994,9 +1046,14 @@ internal sealed unsafe partial class NoticeHost
         }
 
         EndGlance();
+        if (!quiet)
+        {
+            Left();
+            _gone = gone;
+        }
+
         SwapFace(quiet);
         _generation++;
-        _pending = null;
         _question = null;
         _askToken = token;
         _progress = fraction is not null;
@@ -1007,47 +1064,10 @@ internal sealed unsafe partial class NoticeHost
         _mute = outside ? mute : null;
         // 挂着的那条原样再出一次（同标题同说明、正露着）不晃闹钟；弹出来、换了内容才晃（mac 那张卡按标题 + 说明认，换了才是新的一张）
         var samePin = _showingPin && _visible && _title.Text == title && _detailFull.Text == detail;
-        _showingPin = _pin is { } pin && pin.Title == title && pin.Detail == detail;
+        _showingPin = isPin;
         _buttonsOut = _showingPin || buttonsOut;
-        BuildButtons();
-        _title.Text = title;
-        SetDetail(detail);
-        FillOrigin();
-        var secondary = DetailBrush;
-        _detail.Foreground = secondary;
-        _detailFull.Foreground = secondary;
-        if (fraction is { } value)
-        {
-            SetFraction(value, animate: quiet);
-        }
-        else
-        {
-            _face.Bar.Visibility = Visibility.Collapsed;
-        }
-
-        ApplyTone(tone);
-        if (source is not null)
-        {
-            SetSourceLeading(source, tone);
-        }
-        else if (image is not null)
-        {
-            SetThumbnailLeading(image);
-        }
-        else if (_progress)
-        {
-            // 进行中的：「…」（mac ellipsis.circle.fill），调用方给了符号就用它的；一直轻轻呼吸
-            SetLeading(glyph ?? Glyphs.More, Theme.AccentColor, Theme.OnAccentColor, PlateGlyphSize);
-        }
-
-        Breathe(_progress && image is null && source is null);
-        if (_showingPin)
-        {
-            // 挂着的提醒：闹钟（mac alarm.fill），弹出来、换了内容、每次催促时晃两下（PLAN-v45 R244，mac 7ec614cc 手感 G4；
-            // 只晃符号、圆底不动，关了动画效果时不晃）。晃在 Place 之后：符号刚换了字号，排过版中心才对
-            SetLeading(AlarmGlyph, Theme.AccentColor, Theme.OnAccentColor, PlateGlyphSize);
-        }
-
+        _shown = new Shown(title, detail, tone, fraction, source, image, glyph);
+        FillFace(_shown, quiet);
         var dwell = seconds ?? NoticeRules.Seconds(_progress, error: tone == NoticeTone.Error, warning: tone == NoticeTone.Warning,
             hasDetail: !string.IsNullOrEmpty(detail), hasActions: actions.Length > 0, length: SettingsService.Current.NoticeLength);
         _contentChangedAt = Environment.TickCount64;
@@ -1083,7 +1103,7 @@ internal sealed unsafe partial class NoticeHost
         if (!_visible)
         {
             _visible = true;
-            if (!fromActivity || jump)
+            if ((!fromActivity && !resumed) || jump)
             {
                 Reveal();
             }
@@ -1092,6 +1112,12 @@ internal sealed unsafe partial class NoticeHost
         if (!quiet)
         {
             ArmTuck(_progress);
+            // 托盘图标跟着：进行中一直呼吸，做成了弹一下（mac StatusItem.reflect）
+            Tray.Working(_progress);
+            if (tone == NoticeTone.Success && !_progress)
+            {
+                Tray.Pop();
+            }
         }
 
         if (_showingPin)
@@ -1123,6 +1149,57 @@ internal sealed unsafe partial class NoticeHost
         }
 
         return true;
+    }
+
+    /// <summary>露着的那一条走了：告诉挂它的那一头。</summary>
+    private void Left()
+    {
+        var gone = _gone;
+        _gone = null;
+        gone?.Invoke();
+    }
+
+    /// <summary>把这一条填进眼下这一套控件：按钮、标题、说明、来源那一行、进度条、前导。quiet：进度原地走一格。</summary>
+    private void FillFace(Shown shown, bool quiet)
+    {
+        BuildButtons();
+        _title.Text = shown.Title;
+        SetDetail(shown.Detail);
+        FillOrigin();
+        var secondary = DetailBrush;
+        _detail.Foreground = secondary;
+        _detailFull.Foreground = secondary;
+        if (shown.Fraction is { } value)
+        {
+            SetFraction(value, animate: quiet);
+        }
+        else
+        {
+            _face.Bar.Visibility = Visibility.Collapsed;
+        }
+
+        ApplyTone(shown.Tone, _progress ? null : shown.Glyph);
+        if (shown.Source is not null)
+        {
+            SetSourceLeading(shown.Source, shown.Tone);
+        }
+        else if (shown.Image is not null)
+        {
+            SetThumbnailLeading(shown.Image);
+        }
+        else if (_progress)
+        {
+            // 进行中的：「…」（mac ellipsis.circle.fill），调用方给了符号就用它的；一直轻轻呼吸
+            SetLeading(shown.Glyph ?? Glyphs.More, Theme.AccentColor, Theme.OnAccentColor, PlateGlyphSize);
+        }
+
+        Breathe(_progress && shown.Image is null && shown.Source is null);
+        if (_showingPin)
+        {
+            // 挂着的提醒：闹钟（mac alarm.fill），弹出来、换了内容、每次催促时晃两下（PLAN-v45 R244，mac 7ec614cc 手感 G4；
+            // 只晃符号、圆底不动，关了动画效果时不晃）。晃在 Place 之后：符号刚换了字号，排过版中心才对
+            SetLeading(AlarmGlyph, Theme.AccentColor, Theme.OnAccentColor, PlateGlyphSize);
+        }
     }
 
     /// <summary>
@@ -1479,10 +1556,12 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>点了按钮：执行，然后收起（按钮自己又弹了新提示的话不收，比如「撤销」之后的「已撤销」）。</summary>
     private void Run(NoticeAction action)
     {
-        // 先当成不在悬停：按钮自己弹的新提示要马上换上，不能排队（H13 的队只给别处来的）。
+        // 先当成不在悬停：按钮自己弹的新提示要马上换上，不能排队（H13 的队只给别处来的）。排着的那条先拿在手里，让给按钮自己的结果（mac perform）。
         _hovered = false;
+        var queued = _pending;
         _pending = null;
         var generation = _generation;
+        _performing = true;
         try
         {
             action.Run();
@@ -1491,10 +1570,28 @@ internal sealed unsafe partial class NoticeHost
         {
             Log.Warn($"notice.action-failed {ex.GetType().Name}");
         }
-
-        if (generation == _generation)
+        finally
         {
+            _performing = false;
+        }
+
+        if (generation == _generation && _visible)
+        {
+            // 按钮没出新的：收起，有排着的就直接换上它
+            _pending = queued;
             Hide();
+        }
+        else if (queued is { } waiting)
+        {
+            // 按钮自己收掉了：换上排着的；出了新的：等它收起再出
+            if (_visible)
+            {
+                _pending ??= waiting;
+            }
+            else
+            {
+                _ = waiting.Show();
+            }
         }
     }
 
@@ -1575,33 +1672,95 @@ internal sealed unsafe partial class NoticeHost
             _contentChangedAt = Environment.TickCount64;
         }
 
-        // 卡片往下长成展开的样子，标题那一行不动
+        // 一行 → 卡片：两份交叉淡变（mac .transition(.opacity)）；挂着的那条第一行一直不动，只往下长
+        CrossFade(Motion.IslandBloom);
         Place(expanded: true);
         // 往下长的卡片可能伸到别的置顶窗口（晾衣绳、拖到顶上的控制条）底下：提到最前面，悬停着的这张整张看得见
         PInvoke.SetWindowPos(_hwnd, (HWND)new IntPtr(-1) /* HWND_TOPMOST */, 0, 0, 0, 0,
             SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-        // 展开才露出来的：完整详情、来源那一行、其余按钮、×，跟形体同一条弹簧淡进来（mac 卡片那一块 .transition(.opacity) 走 bloom）
-        void Appear(FrameworkElement element) => Motion.IslandFollow(ElementCompositionPreview.GetElementVisual(element), 1f, Motion.IslandBloom, from: 0f);
-        Appear(_detailFull);
-        if (_origin is not null)
-        {
-            Appear(_originRow);
-        }
-
         if (_buttonsOut)
         {
             // 挂着的那张、问「允许 / 不允许」那条按钮本来就全露着、没有 ×：只长出完整说明
+            Appear(_detailFull, Motion.IslandBloom);
+        }
+    }
+
+    private static void Appear(FrameworkElement element, SpringSpec spring)
+        => Motion.IslandFollow(ElementCompositionPreview.GetElementVisual(element), 1f, spring, from: 0f);
+
+    /// <summary>展开着的合回一行（进行中的、挂着的提醒，指针离开、键盘放开时）：形体缩回去，多出来的那些原地淡掉。</summary>
+    private void Collapse()
+    {
+        _expanded = false;
+        _contentChangedAt = Environment.TickCount64;
+        CrossFade(MotionCurves.Of(MotionCurve.Retract)!.Value);
+        Place(expanded: false);
+        if (_buttonsOut && _detail.Visibility == Visibility.Visible)
+        {
+            Appear(_detail, MotionCurves.Of(MotionCurve.Retract)!.Value);
+        }
+    }
+
+    /// <summary>
+    /// 卡片 ↔ 一行（mac 两个视图、.transition(.opacity)，跟着形体那条弹簧）：另一套控件填上同样的内容淡进来，眼下这一套留在原地淡掉。
+    /// 挂着的那条在 mac 是同一个视图、第一行一直不动：不换控件，只把收走的那段说明抄一份留在原地淡掉。
+    /// </summary>
+    private void CrossFade(SpringSpec spring)
+    {
+        if (_shown is not { } shown || !_onScreen || _cloaked || !ReferenceEquals(_content.Child, _face.Layout))
+        {
             return;
         }
 
-        Appear(_close);
-        for (var index = 1; index < _buttons.Children.Count; index++)
+        void Fade(FrameworkElement ghost) => Motion.IslandFollow(ElementCompositionPreview.GetElementVisual(ghost), 0f, spring);
+        if (_buttonsOut)
         {
-            if (_buttons.Children[index] is FrameworkElement button)
+            // 收走的只有那段说明：展开时行里的那句，合回时下面的整段
+            if (CopyOf(_expanded ? _detail : _detailFull) is { } copy)
             {
-                Appear(button);
+                LeaveGhost(copy, Fade, spring.SettleSeconds);
             }
+
+            return;
         }
+
+        var old = _face.Layout;
+        _face = ReferenceEquals(_face, _faces[0]) ? _faces[1] : _faces[0];
+        LeaveGhost(old, Fade, spring.SettleSeconds);
+        // 先记下换过了：填的时候图标不再单独弹一下
+        _swapped = true;
+        FillFace(shown, quiet: false);
+        _content.Child = _face.Layout;
+        Still(_content);
+        Appear(_content, spring);
+    }
+
+    /// <summary>一段字原样抄一份，摆在它现在的位置（内容的坐标）；没露着是 null。</summary>
+    private Canvas? CopyOf(TextBlock text)
+    {
+        if (text.Visibility != Visibility.Visible || text.ActualWidth <= 0 || _content.Child is null)
+        {
+            return null;
+        }
+
+        var at = text.TransformToVisual(_content).TransformPoint(default);
+        var copy = new TextBlock
+        {
+            Text = text.Text,
+            FontSize = text.FontSize,
+            FontWeight = text.FontWeight,
+            Foreground = text.Foreground,
+            TextWrapping = text.TextWrapping,
+            TextTrimming = text.TextTrimming,
+            MaxLines = text.MaxLines,
+            Width = text.ActualWidth,
+        };
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(copy, FontNumeralAlignment.Tabular);
+        AutomationProperties.SetAccessibilityView(copy, AccessibilityView.Raw);
+        // 那一层的内边距跟着内容（LeaveGhost），先减掉
+        Canvas.SetLeft(copy, at.X - _content.Padding.Left);
+        Canvas.SetTop(copy, at.Y - _content.Padding.Top);
+        return new Canvas { Children = { copy } };
     }
 
     private void HoverEnd()
@@ -1621,10 +1780,11 @@ internal sealed unsafe partial class NoticeHost
 
         _hovered = false;
         // 鼠标在上面时排着的那条：现在原样换上（「全屏时藏起来」没换上的，手上这条照常合上、接着走时间）
-        if (_pending is { } pending)
+        // 那一张开着时不换：它收起时自己换上（mac）
+        if (_pending is { } pending && _cardId != ShelfId)
         {
             _pending = null;
-            if (pending())
+            if (pending.Show())
             {
                 return;
             }
@@ -1639,9 +1799,7 @@ internal sealed unsafe partial class NoticeHost
         // 进行中的、挂着的提醒合回一行、继续挂着；别的照旧展开着直到收起（mac：离开后照旧开着），接着走剩下的时间，至少 1.5 s
         if ((_progress || _showingPin) && _question is null && _expanded)
         {
-            _expanded = false;
-            _contentChangedAt = Environment.TickCount64;
-            Place(expanded: false);
+            Collapse();
         }
 
         if (!_showingPin)
@@ -1655,9 +1813,9 @@ internal sealed unsafe partial class NoticeHost
     /// 语气图标：信息 / 进行中用强调色，做成了绿、警告橙、错误红（Windows 的 InfoBar 也是这几种颜色）。照 mac 画成语气色的圆底 + 符号：
     /// 做成了、警告、出错的符号是白的，信息的底是强调色、符号用强调色上的那个颜色（亮的强调色上是深色，mac IslandLeading）。
     /// </summary>
-    private void ApplyTone(NoticeTone tone)
+    private void ApplyTone(NoticeTone tone, string? glyph = null)
     {
-        var (symbol, size) = ToneSymbol(tone);
+        var (symbol, size) = glyph is null ? ToneSymbol(tone) : (glyph, PlateGlyphSize);
         SetLeading(symbol, ToneColor(tone), tone == NoticeTone.Normal ? Theme.OnAccentColor : Microsoft.UI.Colors.White, size);
     }
 
@@ -1989,10 +2147,10 @@ internal sealed unsafe partial class NoticeHost
         DwmSetWindowAttribute((IntPtr)_hwnd.Value, 13 /* DWMWA_CLOAK */, ref value, sizeof(int));
     }
 
-    /// <summary>挂着的那条露着、指针换了屏（或那块屏拔掉了）：挪到指针那块屏上重新摆（E3）。鼠标在提示上时不挪。</summary>
+    /// <summary>挂着的那条露着、指针换了屏（或那块屏拔掉了）：挪到指针那块屏上重新摆（E3）。鼠标、键盘在提示上时不挪。</summary>
     private void FollowPointer()
     {
-        if (!_visible || !_showingPin || _hovered)
+        if (!_visible || !_showingPin || _hovered || _keyboard)
         {
             return;
         }
@@ -2008,8 +2166,9 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>
-    /// 收起：缩回 0.6、淡掉，走完再藏窗口；系统关了动画效果时只淡出（ExitSeconds）。
-    /// animated = false 马上藏（延时截图到点、截图冻结前）。状态当场清掉：收起动画中途来了新提示照常出（Reveal 叫停收起）。
+    /// 收起：有排着的直接换上它，有挂着的（提醒、提问）换回它，还有活动就合回两边，都没有才真退场（mac dismiss）。退场：缩回 0.6、淡掉，
+    /// 走完再藏窗口；系统关了动画效果时只淡出（ExitSeconds）。
+    /// animated = false 马上藏（延时截图到点、截图冻结前）。状态当场清掉：收起动画中途来了新提示，从眼下的样子接着来（Resume）。
     /// </summary>
     private void Hide(bool animated = true)
     {
@@ -2021,14 +2180,42 @@ internal sealed unsafe partial class NoticeHost
         _release?.Stop();
         WatchOutside(false);
         ReleaseKeyboard();
-        // 打开那一张时排着的提示：列着最近的提示就不用再弹（那里看得到），不列就接着弹（mac）
-        var held = _cardId == ShelfId && !SettingsService.Current.IslandShowsHistory ? _pending : null;
-        if (held is not null)
+        ForgetShelf();
+        var queued = _pending;
+        _pending = null;
+        if (animated)
         {
-            _window.DispatcherQueue.TryEnqueue(() => _ = held());
+            _hovered = false;
+            if (queued is { } waiting && waiting.Show())
+            {
+                return;
+            }
+
+            if (_visible && _onScreen && !_showingPin && (_pin is not null || _pinnedQuestion is not null))
+            {
+                ShowPinned(closing: true);
+                return;
+            }
+
+            if (!_visible && !_wings && _exitTimer.IsRunning)
+            {
+                // 已经在退场了：别把它截断
+                return;
+            }
+        }
+        else
+        {
+            queued?.Gone?.Invoke();
         }
 
-        ForgetShelf();
+        if (!_echo)
+        {
+            // 托盘图标不再跟着呼吸
+            Tray.Working(false);
+        }
+
+        Left();
+
         // 还有活动（PLAN-v34）：不收窗口，原地换回胶囊
         if (FallBackToWings())
         {
@@ -2055,7 +2242,7 @@ internal sealed unsafe partial class NoticeHost
         {
             // 照 mac（Presence + curve）：内容当场开始退，30 毫秒以后整座缩回 0.6、淡掉，顶边正中不动，走 retract 弹簧
             var retract = MotionCurves.Of(MotionCurve.Retract)!.Value;
-            Motion.IslandLeave(_content, _cardRect.Width / 2, Inset);
+            LeaveContent();
             var visual = ElementCompositionPreview.GetElementVisual(_stage);
             var top = CardTop();
             visual.CenterPoint = new Vector3(top.X, top.Y, 0);
@@ -2086,7 +2273,6 @@ internal sealed unsafe partial class NoticeHost
         _expanded = false;
         _question = null;
         _askToken = null;
-        _pending = null;
         _shakeOnReveal = false;
         _stance = Stance.None;
         // 按钮留着跟整条一起退场，下一条自己重建（BuildButtons）
@@ -2100,8 +2286,35 @@ internal sealed unsafe partial class NoticeHost
         _showingPin = false;
         if (reshow)
         {
+            // 当场藏的（截图要冻结画面）：下一拍再出来
             _window.DispatcherQueue.TryEnqueue(ShowPin);
         }
+    }
+
+    /// <summary>
+    /// 正收到一半（退场动画还在走）、要出的又在这块屏上：叫停，窗口接着用，形体、内容从眼下的样子接着来（mac：同一个视图，弹簧接着弹）。
+    /// 返回接没接上；没接上的照常从藏着出场（Reveal）。
+    /// </summary>
+    private bool Resume(bool atHome = false)
+    {
+        if (_visible || _wings || !_exitTimer.IsRunning || _cloaked || (atHome ? !AtHome : Displays.AtCursor() != Displays.AtWindow(_hwnd)))
+        {
+            return false;
+        }
+
+        _exitTimer.Stop();
+        _goHome = false;
+        _onScreen = _resumed = true;
+        _cardHost.IsHitTestVisible = true;
+        // 胶囊形态、关了动画效果时整座在缩、在淡：弹回来
+        var visual = ElementCompositionPreview.GetElementVisual(_stage);
+        Motion.IslandFollow(visual, 1f, Motion.IslandGrow);
+        if (!Motion.Reduced)
+        {
+            visual.StartAnimation("Scale", Motion.CurveTo(visual.Compositor, Vector3.One, Motion.IslandGrow));
+        }
+
+        return true;
     }
 
     /// <summary>真藏窗口；还隐身着等第一帧就收了：不再等帧，下次露面重新隐身。</summary>
@@ -2111,6 +2324,7 @@ internal sealed unsafe partial class NoticeHost
         // 走完退场才停呼吸：一开始就停，前导会先亮一下再淡掉
         Breathe(false);
         _window.AppWindow.Hide();
+        _haze.Hide();
         CompositionTarget.Rendering -= OnRenderingWhileCloaked;
         _cloakFallback?.Stop();
         _fullScreenHidden = false;
@@ -2133,11 +2347,26 @@ internal sealed unsafe partial class NoticeHost
     /// </summary>
     public static void Pin(string title, string detail, Action dismiss, params NoticeAction[] actions)
     {
-        _current ??= new NoticeHost();
-        _current._pin = (title, detail, actions, dismiss);
+        var host = _current ??= new NoticeHost();
+        var same = host._pin is { } old && old.Title == title && old.Detail == detail;
+        host._pin = (title, detail, actions, dismiss);
         // 只有一个位置：别的程序问的那句让出去，处理完提醒它自己再挂上来（PublicLinks.Tend）
-        _current._pinnedQuestion = null;
-        _current.ShowPin();
+        host._pinnedQuestion = null;
+        if (same && host._showingPin && host._visible)
+        {
+            // 内容一样、正露着：只换按钮（mac pin）
+            host._actions = actions;
+            host.BuildButtons();
+            host.Place(host._expanded);
+            return;
+        }
+
+        if (!same)
+        {
+            Remember(title, detail, NoticeTone.Normal, actions);
+        }
+
+        host.ShowPin();
     }
 
     /// <summary>撤下挂着的那一条（处理过了、功能关了）；正露着就收起。</summary>
@@ -2177,21 +2406,30 @@ internal sealed unsafe partial class NoticeHost
             return;
         }
 
-        // 没露着：再出一次（会晃闹钟）；露着的是别处来的提示时 ShowPin 不换上来，等它收起（不晃别人那条）
+        // 没露着：再出一次（会晃闹钟）；指针、键盘正在别的提示上时 ShowPin 不换上来，等它收起（不晃别人那条）
         host.ShowPin();
     }
 
-    private void ShowPin()
+    private void ShowPin() => ShowPinned(closing: false);
+
+    /// <summary>
+    /// 把挂着的那条（提醒，没有就是别的程序问的那一问）换上来。那一张开着、指针或键盘正在别的那条上时先不换，它收起时自己换上来
+    /// （closing = true：就是它在收）；别的当场换掉（mac pin）。
+    /// </summary>
+    private void ShowPinned(bool closing)
     {
-        if (_pin is null)
+        if (!closing && _visible && !_showingPin && (_cardId == ShelfId || _hovered || _keyboard))
         {
-            ShowQuestion();
             return;
         }
 
-        if (_pin is { } pin && !(_visible && !_showingPin))
+        if (_pin is { } pin)
         {
             ShowCore(pin.Title, pin.Detail, NoticeTone.Normal, null, pin.Actions);
+        }
+        else
+        {
+            ShowQuestion();
         }
     }
 

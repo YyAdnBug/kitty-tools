@@ -62,6 +62,8 @@ internal static partial class PublicLinks
         {
             // 第一条带「必须是头一个」：名字已经被别的程序占着就不听，不和它混着用
             var first = PipeOptions.FirstPipeInstance;
+            // 建不起来时隔多久再试：从半秒翻倍到 5 秒（开关关了马上又开，旧的还没放手）。只记第一次，建成了再从头来
+            var wait = TimeSpan.Zero;
             while (!stop.IsCancellationRequested)
             {
                 NamedPipeServerStream? pipe = null;
@@ -70,6 +72,7 @@ internal static partial class PublicLinks
                     pipe = new NamedPipeServerStream(name, PipeDirection.InOut, PeerLimit + 1, PipeTransmissionMode.Byte,
                         PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | first, inBufferSize: NotifyAsk.MaxMessage, outBufferSize: 256);
                     first = PipeOptions.None;
+                    wait = TimeSpan.Zero;
                     await pipe.WaitForConnectionAsync(stop);
                     var peer = pipe;
                     pipe = null;
@@ -84,10 +87,15 @@ internal static partial class PublicLinks
                 {
                     // 满了（PeerLimit 条都连着）、名字被占着：等一会儿再试
                     pipe?.Dispose();
-                    Log.Warn($"links.ask-pipe-failed {ex.GetType().Name} 0x{ex.HResult:X8}");
+                    if (wait == TimeSpan.Zero)
+                    {
+                        Log.Warn($"links.ask-pipe-failed {ex.GetType().Name} 0x{ex.HResult:X8}");
+                    }
+
+                    wait = TimeSpan.FromSeconds(Math.Clamp(wait.TotalSeconds * 2, 0.5, 5));
                     try
                     {
-                        await Task.Delay(TimeSpan.FromSeconds(5), stop);
+                        await Task.Delay(wait, stop);
                     }
                     catch (OperationCanceledException)
                     {

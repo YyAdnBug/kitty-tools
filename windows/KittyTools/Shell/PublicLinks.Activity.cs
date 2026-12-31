@@ -239,6 +239,11 @@ internal static partial class PublicLinks
                     Hung[key] = sender = sender with { Pid = pid };
                     Watch(sender);
                 }
+                else if (Questions.Find(question => question.Sender.Key == key) is { } asking)
+                {
+                    // 只在问、没挂东西的也接着盯
+                    Watch(asking.Sender with { Pid = pid });
+                }
 
                 return;
             }

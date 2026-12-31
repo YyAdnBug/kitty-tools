@@ -84,8 +84,8 @@ internal static partial class PublicLinks
         _tending.Start();
     }
 
-    /// <summary>屏幕没锁（切到别的用户也算锁着）。ponytail: 屏幕熄着、没锁时照问，超时会收；要认熄屏再接 GUID_CONSOLE_DISPLAY_STATE</summary>
-    private static bool IsAwake => SessionLock.IsLocked() != true;
+    /// <summary>有人看得见屏幕：没锁、没切到别的用户、显示器没熄。不然不问，挂着的那一问当场算没有选择（mac ScreenWake）。</summary>
+    private static bool IsAwake => ScreenWake.IsAwake;
 
     /// <summary>等着的那一头断开了：没有人要结果了。</summary>
     private static void Abandon(AskPeer peer)

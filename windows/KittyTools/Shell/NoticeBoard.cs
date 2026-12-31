@@ -100,11 +100,15 @@ internal sealed unsafe partial class NoticeHost
             Tuck();
         }
 
-        // 别的提示还在排着的留着（_pending 由 ExpandActivity 清，这里先接过来）
-        var waiting = _pending;
         ReleaseKeyboard();
+        if (SettingsService.Current.IslandShowsHistory)
+        {
+            // 排着的那条已经在这张的列表里了，不用再弹；不列时留到这张收起再出（mac openBoard）
+            _pending?.Gone?.Invoke();
+            _pending = null;
+        }
+
         ExpandActivity(ShelfActivity(), summoned, curve);
-        _pending = waiting;
         Log.Info($"island.board keyboard={byKeyboard}");
         if (byKeyboard)
         {
@@ -550,6 +554,9 @@ internal sealed unsafe partial class NoticeHost
 
     // ---- 点外面收起
 
+    /// <summary>上一次因为点在外面收起是什么时候（那一下可能正点在别的屏的刘海上，不再当成打开）。</summary>
+    private static long _closedOutsideAt;
+
     /// <summary>卡片、那一张开着时看着鼠标：在外面按下就收（mac 全局的点按监听）。ponytail: 60 ms 看一眼，只在开着时转；要更灵就挂鼠标钩子。</summary>
     private void WatchOutside(bool on)
     {
@@ -566,7 +573,7 @@ internal sealed unsafe partial class NoticeHost
             _outsideWatch.Interval = TimeSpan.FromMilliseconds(60);
             _outsideWatch.Tick += (_, _) =>
             {
-                var down = (GetAsyncKeyState(0x01) & 0x8000) != 0 || (GetAsyncKeyState(0x02) & 0x8000) != 0;
+                var down = PressedSinceLastLook();
                 if (!down || _pressedOutside)
                 {
                     _pressedOutside = down;
@@ -577,15 +584,22 @@ internal sealed unsafe partial class NoticeHost
                 if (_visible && _cardId is not null && !_shelfHeld && !_scrubbing && !PointerOnCard())
                 {
                     _hovered = false;
+                    _closedOutsideAt = Environment.TickCount64;
                     Hide();
                 }
             };
         }
 
-        // 打开它的那一下还按着时不算
+        // 打开它的那一下（还按着、刚松开）不算
+        _ = PressedSinceLastLook();
         _pressedOutside = true;
         _outsideWatch.Start();
     }
+
+    /// <summary>鼠标左键、右键这会儿按着，或者上次看过以后按过（低位）：触控板轻点按下到松开常常不到 60 毫秒，只看按着没有会漏掉。</summary>
+    private static bool PressedSinceLastLook()
+        // 两个都要问：问一次就把「按过」清掉
+        => ((GetAsyncKeyState(0x01) | GetAsyncKeyState(0x02)) & 0x8001) != 0;
 
     [LibraryImport("user32.dll")]
     private static partial short GetAsyncKeyState(int key);

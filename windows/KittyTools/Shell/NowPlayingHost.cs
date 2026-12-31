@@ -6,7 +6,7 @@
 // - 快照 → 一个活动（Core CapsuleActivityKind.Media，类别最低）：在播时上胶囊（封面 + 跳动条）；从在播变成暂停后胶囊上再留 30 秒，之后只在卡片里轮得到；
 //   会话没了（程序关了）活动结束。歌名、艺人不进日志。
 // - 封面：会话的缩略图流读成字节（最多 4 MB），一份解成 104 宽给胶囊和卡片用，一份缩成 24 × 24 数主色（Core MediaRules.Dominant，同 mac ArtworkTint）；
-//   同一首（标题 + 艺人 + 专辑）不重复解。颜色跟 设置「跳动条和进度条的颜色」（封面 / 强调色 / 白，mac islandMediaColor）。
+//   会话每报一次「歌名、封面有变化」就读一遍，字节和上次一样的不重解。颜色跟 设置「跳动条和进度条的颜色」（封面 / 强调色 / 白，mac islandMediaColor）。
 // - 按钮和进度条：TryTogglePlayPauseAsync / TrySkipPreviousAsync / TrySkipNextAsync / TryChangePlaybackPositionAsync；跳过之后 2 秒内先顶着跳到的位置
 //   （Core MediaRules.Holding，同 mac：播放器报回来之前进度条不闪回去）。
 // - 第几首（Core MediaRules.Track，PLAN-v67）：有的播放器把歌词逐句写进歌名，不能一句算一首——封面、垂下来的歌名、歌词、跳动条都按它认。
@@ -68,10 +68,15 @@ internal static class NowPlayingHost
     private static DateTime? _pausedSince;
     private static DispatcherQueueTimer? _linger;
 
-    /// <summary>解好的封面和主色（0xRRGGBB），按这一首认。</summary>
-    private static (string Key, ImageSource? Image, uint? Tint)? _cover;
-    private static string? _coverKey;
-    private static int _coverTries;
+    /// <summary>解好的封面和主色（0xRRGGBB），和它原来的字节长什么样（一样就是同一张，不重解、不翻面）。</summary>
+    private static (ImageSource Image, uint? Tint)? _cover;
+    private static (int Length, int Hash)? _coverMark;
+
+    /// <summary>
+    /// 会话说歌名、封面有变化，图还没重读过。有的程序先报新歌名、图下好了再报图，中间那一会儿给的还是上一首的图——所以每报一次都读一遍，
+    /// 不按第几首记「读过了」（mac 按图自己的编号认，也和第几首无关）。
+    /// </summary>
+    private static bool _coverStale;
 
     /// <summary>照设置起 / 停（启动时、设置变了时）；开着没变就按新颜色重画一次。</summary>
     public static void Apply()
@@ -134,7 +139,6 @@ internal static class NowPlayingHost
 
         _manager = null;
         Attach(null);
-        _cover = null;
         _hold = null;
         _linger?.Stop();
         _holdExpiry?.Stop();
@@ -147,7 +151,9 @@ internal static class NowPlayingHost
         _snapshot = _shown = _lastPlaying = null;
         _track = null;
         _stoppedAt = _pausedSince = null;
-        _coverKey = null;
+        _cover = null;
+        _coverMark = null;
+        _coverStale = true;
         NoticeLyrics.Want(null, Render);
         NoticeAudio.Play(null);
         Sing();
@@ -165,6 +171,7 @@ internal static class NowPlayingHost
         }
 
         _session = session;
+        _coverStale = true;
         _hold = null;
         if (session is not null)
         {
@@ -186,7 +193,11 @@ internal static class NowPlayingHost
         });
 
     private static void OnMediaPropertiesChanged(GlobalSystemMediaTransportControlsSession sender, MediaPropertiesChangedEventArgs args)
-        => _queue?.TryEnqueue(Refresh);
+        => _queue?.TryEnqueue(() =>
+        {
+            _coverStale = true;
+            Refresh();
+        });
 
     private static void OnPlaybackInfoChanged(GlobalSystemMediaTransportControlsSession sender, PlaybackInfoChangedEventArgs args)
         => _queue?.TryEnqueue(Refresh);
@@ -214,23 +225,21 @@ internal static class NowPlayingHost
     private static async Task ReadLoopAsync()
     {
         _reading = true;
-        try
+        do
         {
-            do
+            _again = false;
+            try
             {
-                _again = false;
                 await ReadAsync();
             }
-            while (_again && _on);
+            catch (Exception ex)
+            {
+                // 读到一半程序关了、换了会话：排着的那一遍照样读，不然关掉的播放器会一直挂着
+                Log.Warn($"nowplaying.read-failed {ex.GetType().Name}");
+            }
         }
-        catch (Exception ex)
-        {
-            Log.Warn($"nowplaying.read-failed {ex.GetType().Name}");
-        }
-        finally
-        {
-            _reading = false;
-        }
+        while (_again && _on);
+        _reading = false;
     }
 
     private static async Task ReadAsync()
@@ -318,31 +327,27 @@ internal static class NowPlayingHost
             NoticeHost.PeekTrack(next.Title, next.Artist);
         }
 
-        var key = string.Join('\u001F', next.Source, _track.Number, next.Album);
-        // 封面常常比歌名晚到一步：这一首还没有封面就再看一次（解不出来的最多看三次）
-        if (_coverKey != key || (_cover?.Key != key && properties?.Thumbnail is not null && _coverTries < 3))
+        if (_coverStale)
         {
-            _coverTries = _coverKey == key ? _coverTries + 1 : 1;
-            _coverKey = key;
+            _coverStale = false;
             // 新封面解好之前先留着上一首的（一般几十毫秒）：换歌时封面才有得翻（mac 歌名和封面是一起到的）。没有封面、解不出来的清掉
-            if (properties?.Thumbnail is { } thumbnail)
-            {
-                Render();
-                await LoadCoverAsync(thumbnail, key, generation);
-            }
-
-            if (_coverKey == key && _cover?.Key != key)
-            {
-                _cover = null;
-            }
+            Render();
+            await LoadCoverAsync(properties?.Thumbnail, generation);
         }
 
         Render();
     }
 
     /// <summary>读封面：一份给界面（104 宽，52 的卡片在 200% 屏上也清楚），一份缩成 24 × 24 数主色。解不出来就没有封面（画音符）。</summary>
-    private static async Task LoadCoverAsync(IRandomAccessStreamReference thumbnail, string key, int generation)
+    private static async Task LoadCoverAsync(IRandomAccessStreamReference? thumbnail, int generation)
     {
+        if (thumbnail is null)
+        {
+            _cover = null;
+            _coverMark = null;
+            return;
+        }
+
         try
         {
             byte[] bytes;
@@ -350,6 +355,8 @@ internal static class NowPlayingHost
             {
                 if (stream.Size == 0 || stream.Size > MaxCoverBytes)
                 {
+                    _cover = null;
+                    _coverMark = null;
                     return;
                 }
 
@@ -359,7 +366,10 @@ internal static class NowPlayingHost
                 reader.ReadBytes(bytes);
             }
 
-            if (generation != _generation || _coverKey != key)
+            var hash = new HashCode();
+            hash.AddBytes(bytes);
+            var mark = (bytes.Length, hash.ToHashCode());
+            if (generation != _generation || _coverMark == mark)
             {
                 return;
             }
@@ -386,13 +396,16 @@ internal static class NowPlayingHost
                 }
             }
 
-            if (generation == _generation && _coverKey == key)
+            if (generation == _generation)
             {
-                _cover = (key, image, tint);
+                _cover = (image, tint);
+                _coverMark = mark;
             }
         }
         catch (Exception ex)
         {
+            _cover = null;
+            _coverMark = null;
             Log.Warn($"nowplaying.cover-failed {ex.GetType().Name}");
         }
     }
@@ -493,7 +506,7 @@ internal static class NowPlayingHost
         var rest = IslandLyrics.UntilNext(lines, playing, now);
         if (index >= 0)
         {
-            NoticeHost.SingLine(SessionLock.IsLocked() == true ? null : lines[index].Text, IslandLyrics.Stay(rest));
+            NoticeHost.SingLine(ScreenWake.IsAwake ? lines[index].Text : null, IslandLyrics.Stay(rest));
         }
 
         if (rest is { } seconds)

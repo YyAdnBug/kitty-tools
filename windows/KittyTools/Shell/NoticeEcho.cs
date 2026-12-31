@@ -93,6 +93,29 @@ internal sealed unsafe partial class NoticeHost
     private bool EchoCovered
         => _echo && _current is { } host && host._window.AppWindow.IsVisible && host.StageScreen == _echoScreen;
 
+    /// <summary>
+    /// 点在副本上。真的那座收着（没别的东西）：换过来再开（触屏直接点的，指针进来时没换成）。它在别的屏上开着活动的卡片、那一张：这一下是点在
+    /// 外面，只收起；露着提示、提问：不管，别把它的按钮顶掉（mac notchClick）。
+    /// </summary>
+    private static void TapEcho(bool onNotch)
+    {
+        if (_current is not { } host || Environment.TickCount64 - _closedOutsideAt < 700)
+        {
+            // 按下的那一刻 WatchOutside 已经把卡片收了
+            return;
+        }
+
+        if (host._cardId is not null)
+        {
+            host.Hide();
+        }
+        else if (!host._visible)
+        {
+            FollowHome();
+            _ = host.OpenFromRest(onNotch);
+        }
+    }
+
     /// <summary>「所有显示器」：指针到了别的屏，家跟过去，收着的岛一起挪。只在能展开的那座上做。</summary>
     private static void FollowHome()
     {

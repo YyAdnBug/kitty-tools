@@ -169,7 +169,15 @@ internal sealed unsafe partial class NoticeHost
         _onScreen = _visible = _progress = _hovered = _showingPin = _buttonsOut = _expanded = _peeking = false;
         _question = null;
         _askToken = null;
+        Left();
+        _pending?.Gone?.Invoke();
         _pending = null;
+        if (!_echo)
+        {
+            Tray.Working(false);
+        }
+
+        _haze.Hide();
         _actions = Array.Empty<NoticeAction>();
         HideWindow();
         if (pinned)
@@ -362,7 +370,7 @@ internal sealed unsafe partial class NoticeHost
             SlideContent(_swapped ? 0 : was.X - _cardRect.X, was.Y - _cardRect.Y, _swapped ? null : spring);
         }
 
-        _swapped = false;
+        _swapped = _resumed = false;
         // 阴影：开着（提示那一行、卡片、一瞥）时有，收着的没有（mac 只在岛开着时有，耳朵不算）。
         // 先定阴影再定点击范围：停着时的范围要不要连阴影看它
         SetShadow(!_wings || _glance, spring, stance == Stance.Rest && from != Stance.Rest ? Motion.IslandRetractLag : 0);
@@ -534,11 +542,19 @@ internal sealed unsafe partial class NoticeHost
         visual.StartAnimation("Translation", Motion.CurveTo(visual.Compositor, Vector3.Zero, motion));
     }
 
-    /// <summary>推上去、没拉开的那一下：内容已经跟着手淡掉了，收的时候不再从头淡一遍。</summary>
-    private bool _pulledAway;
+    /// <summary>推上去、没拉开的那一下：内容已经跟着手淡掉了几成（0–1），收的时候从那儿接着淡，不从头来。</summary>
+    private double _pulledBy;
+
+    private bool _pulledAway => _pulledBy > 0;
+
+    /// <summary>整块舞台（模糊那一层盖的范围）。</summary>
+    private Windows.Foundation.Rect WholeStage => new(0, 0, StageWidth, StageHeight);
 
     /// <summary>刚换了一样内容，下一次 Place 不滑（新的自己放大着来）。</summary>
     private bool _swapped;
+
+    /// <summary>刚从退场里叫回来（Resume）：旧的已经淡了一半，不再留一份从头淡；用到下一次 Place。</summary>
+    private bool _resumed;
 
     /// <summary>这一次是点刘海、往下滑打开的：内容跟形体同一条弹簧亮起来，不另外晚一拍（mac settling）。用一次就清。</summary>
     private SpringSpec? _openWith;
@@ -557,10 +573,14 @@ internal sealed unsafe partial class NoticeHost
         if (ReferenceEquals(_content.Child, child))
         {
             _content.Padding = padding;
+            if (_resumed)
+            {
+                Arrive();
+            }
+
             return;
         }
 
-        DropGhost();
         var old = _content.Child;
         if (ReferenceEquals(old, _mediaPanel))
         {
@@ -573,25 +593,19 @@ internal sealed unsafe partial class NoticeHost
             _mediaByline.Thaw();
         }
 
-        _content.Child = null;
-        if (_onScreen && !_cloaked && old is not null && !_pulledAway)
+        var leaves = _onScreen && !_cloaked && old is not null && !_resumed;
+        if (leaves && ReferenceEquals(old, _wingsPanel))
         {
-            _ghost.Child = old;
-            _ghost.Margin = new Thickness(_cardRect.X, _cardRect.Y, 0, 0);
-            _ghost.Width = _cardRect.Width;
-            _ghost.Height = _cardRect.Height;
-            _ghost.Padding = _content.Padding;
-            Still(_ghost);
-            Motion.IslandLeave(_ghost, _cardRect.Width / 2, Inset);
-            if (_ghostTimer is null)
-            {
-                _ghostTimer = _window.DispatcherQueue.CreateTimer();
-                _ghostTimer.IsRepeating = false;
-                _ghostTimer.Interval = TimeSpan.FromSeconds(Motion.IslandLeaveSeconds + 0.03);
-                _ghostTimer.Tick += (_, _) => DropGhost();
-            }
-
-            _ghostTimer.Start();
+            // 两边挂的是刘海那一行里的小东西：原地缩着淡掉（mac melt）
+            LeaveGhost(old!, ghost => Motion.IslandMeltAway(ghost, _cardRect.Width / 2, _cardRect.Height / 2), MotionCurves.Of(MotionCurve.Settle)!.Value.SettleSeconds);
+        }
+        else if (leaves)
+        {
+            LeaveGhost(old!, ghost => Motion.IslandLeave(ghost, _cardRect.Width / 2, Inset), Motion.IslandLeaveSeconds);
+        }
+        else
+        {
+            DropGhost();
         }
 
         _content.Child = child;
@@ -599,8 +613,36 @@ internal sealed unsafe partial class NoticeHost
         _swapped = true;
         if (_onScreen)
         {
-            Arrive();
+            Arrive(leaves);
         }
+    }
+
+    /// <summary>旧的挪到底下那一层，留在原地退场（leave），seconds 秒后拆掉。</summary>
+    private void LeaveGhost(UIElement old, Action<FrameworkElement> leave, double seconds)
+    {
+        DropGhost();
+        if (ReferenceEquals(_content.Child, old))
+        {
+            _content.Child = null;
+        }
+
+        _ghost.Child = old;
+        _ghost.Margin = new Thickness(_cardRect.X, _cardRect.Y, 0, 0);
+        _ghost.Width = _cardRect.Width;
+        _ghost.Height = _cardRect.Height;
+        _ghost.Padding = _content.Padding;
+        Still(_ghost, (float)Math.Max(0, 1 - 1.8 * _pulledBy));
+        ElementCompositionPreview.GetElementVisual(_ghost).Scale = new Vector3((float)(1 - 0.1 * _pulledBy), (float)(1 - 0.1 * _pulledBy), 1);
+        leave(_ghost);
+        if (_ghostTimer is null)
+        {
+            _ghostTimer = _window.DispatcherQueue.CreateTimer();
+            _ghostTimer.IsRepeating = false;
+            _ghostTimer.Tick += (_, _) => DropGhost();
+        }
+
+        _ghostTimer.Interval = TimeSpan.FromSeconds(seconds + 0.03);
+        _ghostTimer.Start();
     }
 
     private void DropGhost()
@@ -611,18 +653,21 @@ internal sealed unsafe partial class NoticeHost
 
     /// <summary>
     /// 新内容来：晚 60 ms，从 0.9 放大、淡入，顶边正中不动（mac Emerge）；点刘海打开的跟形体同一条弹簧（_openWith）；
-    /// 两边挂的各自从 0.85 化出来（mac Melt，settle）。关了动画效果时只淡入。
+    /// 两边挂的整排从 0.85 化出来（mac Melt，settle，绕着刘海正中）。都从糊到清楚。关了动画效果时只淡入。
+    /// leaves：旧的正在底下退（两份的模糊合成一层）。
     /// </summary>
-    private void Arrive()
+    private void Arrive(bool leaves = false)
     {
         var with = _openWith;
         _openWith = null;
+        var stage = WholeStage;
         if (ReferenceEquals(_content.Child, _wingsPanel))
         {
             Still(_content);
-            Motion.IslandMelt(_wingLeft, _wingLeft.Width / 2, _wingLeft.Height / 2);
-            Motion.IslandMelt(_wingRight, IslandRules.Wing / 2, _wingRight.Height / 2);
-            Motion.IslandMelt(_wingSecond, _wingSecond.Width / 2, _wingSecond.Height / 2);
+            var (width, height) = _notch ? (_wingsPanel.Width, IslandRules.NotchHeight) : (_cardRect.Width, WingsHeight);
+            Motion.IslandMelt(_wingsPanel, (width + (_notch ? SlotWidth : 0)) / 2, height / 2);
+            _haze.Play(leaves ? stage : stage with { Height = StageTop + height + IslandRules.PeekDrop }, leaves,
+                new HazeArrival(MotionCurves.Of(MotionCurve.Settle)!.Value), IslandHaze.Mark);
             return;
         }
 
@@ -631,10 +676,12 @@ internal sealed unsafe partial class NoticeHost
         if (with is { } spring && !Motion.Reduced)
         {
             Motion.IslandPullIn(_content, spring, center, Inset);
+            _haze.Play(stage, leaves, new HazeArrival(spring, Hidden: 0.8), IslandHaze.Content);
         }
         else
         {
             Motion.IslandEmerge(_content, center, Inset);
+            _haze.Play(stage, leaves, Motion.IslandEmergeHaze, IslandHaze.Content);
         }
     }
 
@@ -678,15 +725,22 @@ internal sealed unsafe partial class NoticeHost
         Settle(spring.SettleSeconds);
     }
 
+    /// <summary>整座要收了：内容当场开始退（缩着、糊着淡掉）。</summary>
+    private void LeaveContent()
+    {
+        Motion.IslandLeave(_content, _cardRect.Width / 2, Inset);
+        if (!_pulledAway)
+        {
+            // 推着收的已经糊着了，就那样淡掉（HideWindow 拿走）
+            _haze.Play(WholeStage, leaves: true, comes: null, IslandHaze.Content);
+        }
+    }
+
     /// <summary>刘海形态收起：内容先走，形体晚一拍缩回顶边那条线；返回走多久。</summary>
     private double TuckIn()
     {
         var retract = MotionCurves.Of(MotionCurve.Retract)!.Value;
-        if (!_pulledAway)
-        {
-            Motion.IslandLeave(_content, _cardRect.Width / 2, Inset);
-        }
-
+        LeaveContent();
         SetShadow(false, retract, Motion.IslandRetractLag);
         Morph(Tucked(), retract, Motion.IslandRetractLag);
         return retract.SettleSeconds + Motion.IslandRetractLag / 1000.0;
@@ -871,6 +925,7 @@ internal sealed unsafe partial class NoticeHost
         visual.Opacity = (float)Math.Max(0, 1 - 1.8 * away);
         var scale = (float)(1 - 0.1 * away);
         visual.Scale = new Vector3(scale, scale, 1);
+        _haze.Hold(WholeStage, IslandHaze.Content * away);
         if (amount >= 1)
         {
             EndPull();
@@ -904,20 +959,24 @@ internal sealed unsafe partial class NoticeHost
         // 往哪个方向推都按「往那个方向走了多少」算；停住再松手是 0
         var points = pull.Opens ? _down : -_down;
         var speed = ShelfSwipe.Velocity(_pullSamples, _gestureAt / 1000.0) * (pull.Opens ? 1 : -1);
+        // 松手时内容藏了几成（Pull 里的 away）
+        var amount = travel <= 0 ? 1 : IslandRules.Pulled(points, travel) / travel;
+        var away = pull.Opens ? 1 - amount : amount;
         if (IslandRules.Commits(IslandRules.Pulled(points, travel), travel, speed) == pull.Opens)
         {
             // 停在开着的样子（拉开了，或者没推够）
             var spring = MotionCurves.Of(pull.Opens ? MotionCurve.Island : MotionCurve.Pop)!.Value;
             Morph(_form, spring);
             Settled(spring);
-            if (!_hovered && _pin is null)
+            // 挂着的（提醒、提问）不计时，进行中的照旧等它做完
+            if (!_hovered && _pin is null && _pinnedQuestion is null)
             {
-                StartHideTimer(1500);
+                StartHideTimer(_progress ? 60_000 : 1500);
             }
         }
         else
         {
-            _pulledAway = true;
+            _pulledBy = Math.Max(away, 0.001);
             if (pull.Opens)
             {
                 Hide();
@@ -927,7 +986,7 @@ internal sealed unsafe partial class NoticeHost
                 Dismiss();
             }
 
-            _pulledAway = false;
+            _pulledBy = 0;
         }
 
         void Settled(SpringSpec spring)
@@ -936,6 +995,7 @@ internal sealed unsafe partial class NoticeHost
             var visual = ElementCompositionPreview.GetElementVisual(_content);
             visual.StartAnimation("Scale", Motion.CurveTo(visual.Compositor, Vector3.One, spring));
             Motion.IslandFollow(visual, 1f, spring);
+            _haze.Play(WholeStage, leaves: false, new HazeArrival(spring), IslandHaze.Content * away);
             Settle(spring.SettleSeconds);
         }
     }
@@ -987,6 +1047,8 @@ internal sealed unsafe partial class NoticeHost
         _skipArrow.Glyph = next ? NextGlyph : PreviousGlyph;
         _skipArrow.Margin = new Thickness(next ? _form.X + _form.Width + 3.5 : _form.X - 14.5, _form.Y + Math.Min(_form.Height, IslandRules.NotchHeight) / 2 - 5.5, 0, 0);
         Motion.IslandMelt(_skipArrow, 5.5, 5.5);
+        var around = new Windows.Foundation.Rect(_skipArrow.Margin.Left - 6, _skipArrow.Margin.Top - 6, 23, 23);
+        _haze.Play(around, leaves: false, new HazeArrival(MotionCurves.Of(MotionCurve.Settle)!.Value), IslandHaze.Mark);
         Settle(0.24 + Curve().SettleSeconds);
         if (_skipBack is null)
         {
@@ -995,7 +1057,7 @@ internal sealed unsafe partial class NoticeHost
             _skipBack.Interval = TimeSpan.FromSeconds(0.24);
             _skipBack.Tick += (_, _) =>
             {
-                Motion.IslandLeave(_skipArrow, 5.5, 5.5, 0.85f);
+                Motion.IslandMeltAway(_skipArrow, 5.5, 5.5);
                 if (_onScreen)
                 {
                     Morph(_form, Curve());
