@@ -811,37 +811,46 @@ internal sealed partial class ClipRowView : Grid
 
     /// <summary>
     /// 透明色块 / 图片后面的棋盘格（mac Checkerboard：主文字色 0.04 铺底，左上角起隔一格再盖 0.08；行图标 4 一格，别处 8）。
-    /// 一行一条、横着重复的硬边渐变：一格一个方块的话，放大预览那么大一张要几万个。
+    /// 一整条路径，一行一根横线，虚线的一段正好是一格：一格一个方块的话，放大预览那么大一张要几万个。
+    /// 别换回「重复的硬边渐变」（GradientSpreadMethod.Repeat）：WinUI 画它的时候会把同一个滚动区里先画的东西一起冲淡一半，列表里露出一条
+    /// 带透明度的颜色，整列的字和高亮就都淡了（0.8.0 屏上逐帧自检量到的，--motion-screen-test 的 clip-04、05）。
     /// </summary>
     public static FrameworkElement Checker(double width, double height, double cell = 4)
     {
         var ink = Theme.Value(0x000000, 0xFFFFFF);
-        var filled = Color.FromArgb(20, ink.R, ink.G, ink.B);
-        var bare = Color.FromArgb(0, ink.R, ink.G, ink.B);
-        LinearGradientBrush Stripes(Color first, Color second) => new()
-        {
-            MappingMode = BrushMappingMode.Absolute,
-            EndPoint = new Windows.Foundation.Point(cell * 2, 0),
-            SpreadMethod = GradientSpreadMethod.Repeat,
-            GradientStops =
-            {
-                new GradientStop { Color = first, Offset = 0 },
-                new GradientStop { Color = first, Offset = 0.5 },
-                new GradientStop { Color = second, Offset = 0.5 },
-                new GradientStop { Color = second, Offset = 1 },
-            },
-        };
-        var even = Stripes(filled, bare);
-        var odd = Stripes(bare, filled);
-        var canvas = new Canvas { Width = width, Height = height, Background = new SolidColorBrush(Color.FromArgb(10, ink.R, ink.G, ink.B)) };
+        var lines = new PathGeometry();
         for (var row = 0; row * cell < height; row++)
         {
-            var line = new Rectangle { Width = width, Height = cell, Fill = row % 2 == 0 ? even : odd };
-            Canvas.SetTop(line, row * cell);
-            canvas.Children.Add(line);
+            // 隔行错开一格；虚线从每根线的起点重新数
+            var from = row % 2 * cell;
+            if (from < width)
+            {
+                var y = (row + 0.5) * cell;
+                lines.Figures.Add(new PathFigure
+                {
+                    StartPoint = new Windows.Foundation.Point(from, y),
+                    Segments = { new LineSegment { Point = new Windows.Foundation.Point(width, y) } },
+                });
+            }
         }
 
-        return canvas;
+        return new Canvas
+        {
+            Width = width,
+            Height = height,
+            Background = new SolidColorBrush(Color.FromArgb(10, ink.R, ink.G, ink.B)),
+            Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, width, height) },
+            Children =
+            {
+                new Microsoft.UI.Xaml.Shapes.Path
+                {
+                    Data = lines,
+                    Stroke = new SolidColorBrush(Color.FromArgb(20, ink.R, ink.G, ink.B)),
+                    StrokeThickness = cell,
+                    StrokeDashArray = [1, 1],
+                },
+            },
+        };
     }
 }
 
