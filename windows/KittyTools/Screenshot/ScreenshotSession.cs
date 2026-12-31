@@ -1589,7 +1589,6 @@ internal sealed partial class ScreenshotSession
             // 识字这一下按 Esc 收起了截图、动了选区：不翻了，浮窗不弹
             if (_finished || cancellationToken.IsCancellationRequested)
             {
-                OcrService.HideSlowNotice();
                 EndOutput();
                 return;
             }
@@ -1601,7 +1600,6 @@ internal sealed partial class ScreenshotSession
                 return;
             }
 
-            OcrService.HideSlowNotice();
             Finish();
             // 原文记进剪贴板历史（开了「复制识别出的原文」就当复制一次），浮窗照「浮窗位置」放（PLAN-v9-translate F6、D2）。
             TranslateHost.ShowRecognized(text);
@@ -1611,6 +1609,11 @@ internal sealed partial class ScreenshotSession
             Log.Error("screenshot.translate-failed", ex);
             NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
             Finish();
+        }
+        finally
+        {
+            // 结果在浮窗里，不另出提示：「识别中…」还露着就在这里收（换成了别的提示就不动）
+            OcrService.HideSlowNotice();
         }
     }
 }
