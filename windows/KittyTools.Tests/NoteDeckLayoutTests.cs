@@ -151,7 +151,7 @@ public sealed class NoteDeckLayoutTests
     {
         var pop = MotionCurves.Of(MotionCurve.Pop)!.Value;
         Assert.AreEqual(NoteDeckLayout.RevealDelay(NoteDeckLayout.RevealCap), NoteDeckLayout.RevealDelay(40));
-        Assert.AreEqual(TimeSpan.FromMilliseconds(315) + pop.Period, NoteDeckLayout.RevealLength(pop));
+        Assert.AreEqual(TimeSpan.FromMilliseconds(315) + pop.Settle, NoteDeckLayout.RevealLength(pop));
         // 还没开始：等剩下的、整段都在边外、透明
         Assert.AreEqual((TimeSpan.FromMilliseconds(90), 1.0, 0.0), NoteDeckLayout.RevealAt(2, TimeSpan.Zero, pop, 0.12));
         Assert.AreEqual(TimeSpan.FromMilliseconds(50), NoteDeckLayout.RevealAt(2, TimeSpan.FromMilliseconds(40), pop, 0.12).Wait);

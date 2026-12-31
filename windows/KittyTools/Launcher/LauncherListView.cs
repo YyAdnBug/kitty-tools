@@ -198,7 +198,7 @@ internal sealed partial class LauncherListView : Grid
         }
     }
 
-    /// <summary>每帧按曲线走一步滚动位置、高亮高度（同 OverlayWindow.StepHeight 的做法）；都走完就不再挂着。</summary>
+    /// <summary>每帧按曲线走一步滚动位置、高亮高度；都走完就不再挂着。</summary>
     private void OnRendering(object? sender, object e)
     {
         var busy = false;
@@ -228,10 +228,8 @@ internal sealed partial class LauncherListView : Grid
 
     private static (double Value, bool Done) Step((SpringSpec Spring, double From, double To, long Start) animation)
     {
-        var t = Stopwatch.GetElapsedTime(animation.Start).TotalSeconds / Math.Max(0.001, animation.Spring.Duration);
-        return t >= 1
-            ? (animation.To, true)
-            : (animation.From + (animation.To - animation.From) * SpringEase.Progress(t, animation.Spring.Bounce), false);
+        var seconds = Stopwatch.GetElapsedTime(animation.Start).TotalSeconds;
+        return (SpringEase.Lerp(animation.From, animation.To, animation.Spring, seconds), seconds >= animation.Spring.SettleSeconds);
     }
 
     /// <summary>某一行现在建好的视图（换副标题、键帽用）；不在可见区附近时 null。</summary>

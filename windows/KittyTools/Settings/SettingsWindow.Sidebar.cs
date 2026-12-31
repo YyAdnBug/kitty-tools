@@ -976,7 +976,7 @@ internal sealed partial class SettingsWindow
         Motion.SlideTo(card, 0, -SheetTravel(card), MotionCurve.Settle);
         var timer = DispatcherQueue.CreateTimer();
         timer.IsRepeating = false;
-        timer.Interval = curve.Period;
+        timer.Interval = curve.Settle;
         timer.Tick += (_, _) => Remove();
         timer.Start();
 

@@ -745,8 +745,8 @@ public static class StatusScreenRules
     /// <summary>底栏「直接进入」后面的键帽：有几张写到几（最多 9；只有一张就是「1」，mac digitsCap）。</summary>
     public static string PickerDigitsCap(int count) => count > 1 ? $"1–{Math.Min(count, 9)}" : "1";
 
-    /// <summary>卡片长成整屏走多久：island 曲线的时长（mac StatusScreenPanel.grow，约 0.42 s）。</summary>
-    public const double GrowSeconds = 0.42;
+    /// <summary>卡片长成整屏走多久：island 那根弹簧停稳为止（mac StatusScreenPanel.grow 的 settlingDuration）。</summary>
+    public static double GrowSeconds => MotionCurves.Of(MotionCurve.Island)!.Value.SettleSeconds;
 
     /// <summary>卡片（缩小的画面）的圆角，DIP（StatusScreenView.Preview 的 8）。</summary>
     public const double CardRadius = 8;
@@ -761,16 +761,16 @@ public static class StatusScreenRules
     }
 
     /// <summary>
-    /// 长到第 t 刻（0–1，线性的时刻）画面占屏幕的哪一块、圆角多大（R107，mac grow：island 曲线，圆角另走不回弹的那条）：
+    /// 长了 seconds 秒时画面占屏幕的哪一块、圆角多大（R107，mac grow：island 曲线，圆角另走不回弹的那条）：
     /// 位置和大小从卡片按 island 插到整屏（略冲过头再回来），圆角从卡片的 radius 收到 0。Scale：画面要缩成多少（横竖各缩各的，
     /// 卡片 1.6 的比例和屏幕差一点）；Offset：画面左上角相对整屏左上角挪多少（物理像素）。
     /// </summary>
     public static (double X, double Y, double Width, double Height, double Radius, double ScaleX, double ScaleY) GrowFrame(
-        PixelRect card, PixelRect full, double t, double radius)
+        PixelRect card, PixelRect full, double seconds, double radius)
     {
         var spring = MotionCurves.Of(MotionCurve.Island)!.Value;
-        var p = SpringEase.Progress(t, spring.Bounce);
-        var round = SpringEase.Progress(t, 0);
+        var p = SpringEase.At(spring, seconds);
+        var round = SpringEase.At(spring with { Bounce = 0 }, seconds);
         double Lerp(double from, double to) => from + (to - from) * p;
         var x = Lerp(card.X, full.X);
         var y = Lerp(card.Y, full.Y);

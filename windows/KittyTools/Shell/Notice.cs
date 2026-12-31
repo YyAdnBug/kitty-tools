@@ -2024,7 +2024,7 @@ internal sealed unsafe partial class NoticeHost
             visual.Scale = new Vector3(0.6f, 0.6f, 1f);
             visual.StartAnimation("Scale", Motion.CurveTo(visual.Compositor, Vector3.One, IslandGrow));
             Motion.FadeIn(_stage, IslandGrow.Duration / 2);
-            Settle(IslandGrow.Duration);
+            Settle(IslandGrow.SettleSeconds);
             // 出错的抖和放大一起（mac 同一拍：放大不动位移，抖接过去不打架）
             if (_shakeOnReveal)
             {

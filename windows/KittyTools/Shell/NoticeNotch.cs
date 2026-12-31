@@ -375,7 +375,7 @@ internal sealed unsafe partial class NoticeHost
         SetShadow(!_wings || _glance);
         if (spring is { } motion)
         {
-            Settle(motion.Duration + DipSeconds);
+            Settle(motion.SettleSeconds + DipSeconds);
         }
         else if (moved && _onScreen)
         {
@@ -665,7 +665,7 @@ internal sealed unsafe partial class NoticeHost
         Morph(Tucked(), null);
         Morph(_form, _stance == Stance.Card ? IslandBloom : IslandGrow);
         Arrive();
-        Settle(IslandGrow.Duration);
+        Settle(IslandGrow.SettleSeconds);
     }
 
     /// <summary>刘海形态收起：内容先走，形体晚一拍缩回顶边那条线；返回走多久。</summary>
@@ -679,7 +679,7 @@ internal sealed unsafe partial class NoticeHost
 
         SetShadow(false);
         Morph(Tucked(), retract, CloseDelayMs);
-        return retract.Duration + CloseDelayMs / 1000.0;
+        return retract.SettleSeconds + CloseDelayMs / 1000.0;
     }
 
     // ---- 触控板两指：往下拉开、往上推回，跟着手走（mac Island+Pull）；左右滑切歌
@@ -904,7 +904,7 @@ internal sealed unsafe partial class NoticeHost
             var visual = ElementCompositionPreview.GetElementVisual(_content);
             visual.StartAnimation("Scale", Motion.CurveTo(visual.Compositor, Vector3.One, new SpringSpec(0.2, 0)));
             visual.StartAnimation("Opacity", Motion.CurveTo(visual.Compositor, 1f, new SpringSpec(0.2, 0)));
-            Settle(spring.Duration);
+            Settle(spring.SettleSeconds);
         }
     }
 

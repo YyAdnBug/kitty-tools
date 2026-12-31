@@ -368,6 +368,9 @@ public sealed class MotionCurveTests
         Assert.AreEqual(new SpringSpec(0.32, 0.25), MotionCurves.Of(MotionCurve.Pop));
         Assert.AreEqual(new SpringSpec(0.42, 0.22), MotionCurves.Of(MotionCurve.Island));
         Assert.AreEqual(new SpringSpec(0.34, 0), MotionCurves.Of(MotionCurve.Retract));
+        // 拖动中跟手（mac interactiveSpring，PLAN-v62）
+        Assert.AreEqual(new SpringSpec(0.15, 0.14), MotionCurves.Of(MotionCurve.Track));
+        Assert.IsFalse(MotionCurves.RunsWhenReduced(MotionCurve.Track));
         // 第八条（mac 0.11.0 手感 R0）：周期 0.5 s、阻尼比 0.45
         Assert.AreEqual(new SpringSpec(0.5, 0.55), MotionCurves.Of(MotionCurve.Swing));
         Assert.AreEqual(0.45, MotionCurves.Of(MotionCurve.Swing)!.Value.DampingRatio, 1e-9);

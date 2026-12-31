@@ -1,5 +1,8 @@
-// 动效：mac 的七条弹簧在 Windows 上的做法（参数和规则的纯数据在 Core 的 MotionCurves）。
-// 位移走 CurveTo：把 Core 的 SpringEase 曲线采样成 Composition 关键帧（合成器里跑，不占主线程）。
+// 动效：mac 的几条弹簧在 Windows 上的做法（参数和规则的纯数据在 Core 的 MotionCurves）。
+// 位移走 CurveTo：把 Core 的 SpringEase（SwiftUI 那根弹簧的解析解）采样成 Composition 关键帧（合成器里跑，不占主线程）；改宽高这类 XAML 依赖动画
+// 用 SpringFrames；窗口的高这种只能逐帧设的用 FrameSpring。动画的时长一律是弹簧停稳的 SettleSeconds，不是 Duration。
+// 淡入 easeOut、淡出 easeIn、减弱动画时 easeInOut（mac Style.fadeIn / fadeOut / Curve.reduced），都从 Easing 拿。
+// 哪个界面要自己的一种动法：写在自己的 Motion.<块>.cs 里（partial），别往这份里加。
 // 读 UISettings.AnimationsEnabled，系统关了动画效果时只留淡入淡出（snap / glide 的入场直接出现，同 mac）。
 // 「从小放大」照 mac 逐处定（PLAN-v54，用户 2026-12-22「整个样式和布局都要对齐 macOS」；推翻 0.1.0 的「Windows 版全 App 不要这种效果」）：
 // 面板整块照旧只淡入（mac 2026-12-21 起也是）；浮在面板上的小东西——菜单、标签、徽章、键帽、勾——从小放大弹出来，锚在它来的那一边。
@@ -23,7 +26,7 @@ using Windows.UI.ViewManagement;
 
 namespace KittyTools;
 
-internal static class Motion
+internal static partial class Motion
 {
     private static bool? _animationsEnabled;
 
@@ -268,7 +271,7 @@ internal static class Motion
             if (fades)
             {
                 var fade = compositor.CreateScalarKeyFrameAnimation();
-                fade.InsertKeyFrame(1f, 1f);
+                fade.InsertKeyFrame(1f, 1f, Easing(compositor, 1f));
                 fade.Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds);
                 fade.DelayTime = delay;
                 visual.StartAnimation("Opacity", fade);
@@ -385,7 +388,7 @@ internal static class Motion
                 return;
             }
 
-            StartFade(visual, shown ? 1f : 0f, spring.Value.Duration);
+            visual.StartAnimation("Opacity", CurveTo(visual.Compositor, shown ? 1f : 0f, spring.Value));
             visual.StartAnimation("Scale", CurveTo(visual.Compositor, new Vector3(small, small, 1), spring.Value));
         });
 
@@ -442,16 +445,17 @@ internal static class Motion
 
     /// <summary>
     /// 选中高亮滑动：把一块高亮从当前位置（正在滑的话从滑到的地方）挪到目标位置；
-    /// Instant 或减弱动画时直接跳过去，并停掉还在跑的那一段。
+    /// Instant 或减弱动画时直接跳过去，并停掉还在跑的那一段。半路又换目标（连着按方向键、指针扫过一排）时带着眼下的速度接着走，
+    /// 不会每换一次顿一下（SwiftUI 弹簧的样子）。
     /// </summary>
     public static void SlideTo(FrameworkElement element, double x, double y, MotionCurve curve = MotionCurve.Glide)
     {
-        var turn = Slides.GetValue(element, static _ => new System.Runtime.CompilerServices.StrongBox<int>());
-        var mine = ++turn.Value;
+        var slide = Slides.GetValue(element, static _ => new Sliding());
+        var mine = ++slide.Turn;
         WhenReady(element, visual =>
         {
             // 等 Loaded 的那一次可能排在后来直接摆的后面：不是最后一次就不算，不然又把它拉回旧位置
-            if (turn.Value != mine)
+            if (slide.Turn != mine)
             {
                 return;
             }
@@ -463,15 +467,31 @@ internal static class Motion
             {
                 visual.StopAnimation("Translation");
                 visual.Properties.InsertVector3("Translation", target);
+                slide.X = slide.Y = null;
                 return;
             }
 
-            visual.StartAnimation("Translation", CurveTo(visual.Compositor, target, spring.Value));
+            // 合成器不报正在跑的动画走到哪、多快：按上一段用解析解算；没有上一段就是静止在属性里那个值
+            var seconds = System.Diagnostics.Stopwatch.GetElapsedTime(slide.Started).TotalSeconds;
+            visual.Properties.TryGetVector3("Translation", out var rest);
+            slide.X = slide.X?.Turn(spring.Value, x, seconds) ?? new SpringRun(spring.Value, rest.X, x);
+            slide.Y = slide.Y?.Turn(spring.Value, y, seconds) ?? new SpringRun(spring.Value, rest.Y, y);
+            slide.Started = System.Diagnostics.Stopwatch.GetTimestamp();
+            var velocity = new Vector3((float)slide.X.Value.Velocity, (float)slide.Y.Value.Velocity, 0);
+            visual.StartAnimation("Translation", CurveTo(visual.Compositor, target, spring.Value, velocity));
         });
     }
 
-    /// <summary>每个元素 SlideTo 到第几次了。</summary>
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, System.Runtime.CompilerServices.StrongBox<int>> Slides = new();
+    /// <summary>一个元素的 SlideTo：到第几次了、正在走的那一段（横、竖）和它开始的时刻。</summary>
+    private sealed class Sliding
+    {
+        public int Turn;
+        public SpringRun? X;
+        public SpringRun? Y;
+        public long Started;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, Sliding> Slides = new();
 
     /// <summary>
     /// 已经摆到新位置的元素从旧位置滑过来（截图样式托盘换工具，PLAN-v11 C4）：Translation 先设成旧位置减新位置、再沿曲线回到 0。
@@ -540,14 +560,7 @@ internal static class Motion
             element.MinHeight = 0;
         }
 
-        var animation = new DoubleAnimation
-        {
-            From = from,
-            To = to,
-            Duration = new Duration(spring.Value.Period),
-            EnableDependentAnimation = true,
-            EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 5 },
-        };
+        var animation = SpringFrames(from, to, spring.Value);
         Storyboard.SetTarget(animation, element);
         Storyboard.SetTargetProperty(animation, property);
         var storyboard = new Storyboard();
@@ -693,50 +706,75 @@ internal static class Motion
     }
 
     /// <summary>
-    /// 弹簧曲线采样成关键帧（Core 的 SpringEase，时长 = 曲线的 duration）：每一帧是
-    /// this.StartingValue + (target − this.StartingValue) × p，被打断时从当前值接着走。
+    /// 弹簧曲线采样成关键帧（Core 的 SpringEase，时长 = 弹簧停稳的 SettleSeconds）：每一帧是
+    /// this.StartingValue + (target − this.StartingValue) × p，被打断时从当前值接着走；velocity 是接上来时已经有的速度（每秒），不给就是从静止起步。
     /// ponytail: 不用 CreateSpring*Animation——第七版第 3 批实测轻提示几何上的 Composition 弹簧 2 秒多还在
     /// 一像素一像素地爬；采样 24 帧肉眼看不出折线。要换回真弹簧先用 --notice-anim-test 量。
     /// </summary>
-    public static Vector3KeyFrameAnimation CurveTo(Compositor compositor, Vector3 target, SpringSpec spec)
+    public static Vector3KeyFrameAnimation CurveTo(Compositor compositor, Vector3 target, SpringSpec spec, Vector3 velocity = default)
     {
         var animation = compositor.CreateVector3KeyFrameAnimation();
         animation.SetVector3Parameter("target", target);
-        FillCurve(compositor, animation, spec);
+        animation.SetVector3Parameter("velocity", velocity);
+        FillCurve(compositor, animation, spec, velocity != default);
         return animation;
     }
 
-    /// <inheritdoc cref="CurveTo(Compositor, Vector3, SpringSpec)"/>
+    /// <inheritdoc cref="CurveTo(Compositor, Vector3, SpringSpec, Vector3)"/>
     public static Vector2KeyFrameAnimation CurveTo(Compositor compositor, Vector2 target, SpringSpec spec)
     {
         var animation = compositor.CreateVector2KeyFrameAnimation();
         animation.SetVector2Parameter("target", target);
-        FillCurve(compositor, animation, spec);
+        FillCurve(compositor, animation, spec, false);
         return animation;
     }
 
-    /// <inheritdoc cref="CurveTo(Compositor, Vector3, SpringSpec)"/>
+    /// <inheritdoc cref="CurveTo(Compositor, Vector3, SpringSpec, Vector3)"/>
     public static ScalarKeyFrameAnimation CurveTo(Compositor compositor, float target, SpringSpec spec)
     {
         var animation = compositor.CreateScalarKeyFrameAnimation();
         animation.SetScalarParameter("target", target);
-        FillCurve(compositor, animation, spec);
+        FillCurve(compositor, animation, spec, false);
         return animation;
     }
 
-    private static void FillCurve(Compositor compositor, KeyFrameAnimation animation, SpringSpec spec)
+    /// <summary>把弹簧采样填进动画（参数 target、要带速度时还有 velocity 由调用方先设好）。</summary>
+    public static void FillCurve(Compositor compositor, KeyFrameAnimation animation, SpringSpec spec, bool moving)
     {
-        const int steps = 24;
-        animation.Duration = spec.Period;
+        animation.Duration = spec.Settle;
         var linear = compositor.CreateLinearEasingFunction();
-        for (var step = 1; step <= steps; step++)
+        foreach (var sample in SpringEase.Samples(spec))
         {
-            var t = step / (double)steps;
-            var progress = SpringEase.Progress(t, spec.Bounce).ToString("0.####", CultureInfo.InvariantCulture);
+            var carry = moving ? $" + velocity * {Text(sample.Carry)}" : "";
             animation.InsertExpressionKeyFrame(
-                (float)t, $"this.StartingValue + (target - this.StartingValue) * {progress}", linear);
+                (float)sample.At, $"this.StartingValue + (target - this.StartingValue) * {Text(sample.Progress)}{carry}", linear);
         }
+
+        static string Text(double value) => $"({value.ToString("0.######", CultureInfo.InvariantCulture)})";
     }
+
+    /// <summary>弹簧采样成 XAML 的依赖动画（宽、高、Canvas.Left 这些合成器动不了的属性）：从 from 走到 to，时长 = 弹簧停稳。</summary>
+    public static DoubleAnimationUsingKeyFrames SpringFrames(double from, double to, SpringSpec spec)
+    {
+        var frames = new DoubleAnimationUsingKeyFrames { EnableDependentAnimation = true };
+        frames.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = from });
+        foreach (var sample in SpringEase.Samples(spec))
+        {
+            frames.KeyFrames.Add(new LinearDoubleKeyFrame
+            {
+                KeyTime = TimeSpan.FromSeconds(sample.At * spec.SettleSeconds),
+                Value = from + (to - from) * sample.Progress,
+            });
+        }
+
+        return frames;
+    }
+
+    /// <summary>淡变的缓动：淡入 easeOut、淡出 easeIn（mac Style.fadeIn / fadeOut）；减弱动画时 easeInOut（Curve.reduced）。</summary>
+    private static CompositionEasingFunction Easing(Compositor compositor, float to)
+        => Reduced ? compositor.CreateCubicBezierEasingFunction(new Vector2(0.42f, 0f), new Vector2(0.58f, 1f))
+            : to >= 1f ? compositor.CreateCubicBezierEasingFunction(new Vector2(0f, 0f), new Vector2(0.58f, 1f))
+            : compositor.CreateCubicBezierEasingFunction(new Vector2(0.42f, 0f), new Vector2(1f, 1f));
 
     /// <summary>
     /// 单独一次淡入 / 淡出（轻提示的内容晚 60 ms 淡入用）。<paramref name="delayMs"/> 是延迟。
@@ -752,7 +790,7 @@ internal static class Motion
         WhenReady(element, visual =>
         {
             var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
-            fade.InsertKeyFrame(1f, to);
+            fade.InsertKeyFrame(1f, to, Easing(visual.Compositor, to));
             fade.Duration = TimeSpan.FromSeconds(seconds);
             if (delayMs > 0)
             {
@@ -769,9 +807,10 @@ internal static class Motion
     /// </summary>
     public static void FadeOnCollapse(FrameworkElement element, double seconds)
     {
-        var fade = ElementCompositionPreview.GetElementVisual(element).Compositor.CreateScalarKeyFrameAnimation();
+        var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
+        var fade = compositor.CreateScalarKeyFrameAnimation();
         fade.Target = "Opacity";
-        fade.InsertKeyFrame(1f, 0f);
+        fade.InsertKeyFrame(1f, 0f, Easing(compositor, 0f));
         fade.Duration = TimeSpan.FromSeconds(seconds);
         ElementCompositionPreview.SetImplicitHideAnimation(element, fade);
     }
@@ -794,7 +833,7 @@ internal static class Motion
             visual.Opacity = 0f;
             var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
             fade.InsertKeyFrame(0f, 0f);
-            fade.InsertKeyFrame(1f, 1f);
+            fade.InsertKeyFrame(1f, 1f, Easing(visual.Compositor, 1f));
             fade.Duration = TimeSpan.FromSeconds(Math.Max(0.001, seconds));
             if (delayMs > 0)
             {
@@ -818,7 +857,7 @@ internal static class Motion
     private static void StartFade(Visual visual, float target, double seconds)
     {
         var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
-        fade.InsertKeyFrame(1f, target);
+        fade.InsertKeyFrame(1f, target, Easing(visual.Compositor, target));
         fade.Duration = TimeSpan.FromSeconds(seconds);
         visual.StartAnimation("Opacity", fade);
     }

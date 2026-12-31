@@ -1,6 +1,6 @@
-// 动效的八条曲线（纯数据，配单测）：参数照 mac 的 Style.swift `Motion` 搬过来（第八条 swing 是 mac 0.11.0 手感 R0 加的）。
-// duration / bounce 是感知参数；Windows 的 Composition 弹簧用
-// DampingRatio = 1 − bounce、Period = duration（近似换算，肉眼对一下）。
+// 动效的九条曲线（纯数据，配单测）：参数照 mac 的 Style.swift `Motion` 搬过来（swing 是 mac 0.11.0 手感 R0 加的，track 是 PLAN-v62 补的）。
+// duration / bounce 同 SwiftUI 的 Spring(duration:bounce:)：固有周期 duration、阻尼比 1 − bounce。duration 是「感知时长」，
+// 那时候还没停稳；动画跑多久、什么时候算走完用 SpringSpec.SettleSeconds。怎么采样成动画在 SpringEase。
 // 减弱动态效果时：snap / glide / swing 直接不做动画，其余只留 0.2 s 的淡入淡出。
 namespace KittyTools.Core;
 
@@ -8,6 +8,8 @@ public enum MotionCurve
 {
     /// <summary>按键连发、结果刷新、拖动、放大镜跟随、粘贴时收起面板：不做动画。</summary>
     Instant,
+    /// <summary>拖动中跟着手走（mac interactiveSpring，几乎是瞬时的）：用它而不是不动画，松手时接上的那条弹簧才带得上拖动的速度。</summary>
+    Track,
     /// <summary>键盘驱动的选中高亮、范围胶囊、键帽依次出现。</summary>
     Snap,
     /// <summary>指针驱动的位移：截图悬停洞、工具滑块、语言胶囊互换。</summary>
@@ -35,6 +37,23 @@ public readonly record struct SpringSpec(double Duration, double Bounce)
     public double DampingRatio => 1 - Bounce;
 
     public TimeSpan Period => TimeSpan.FromSeconds(Duration);
+
+    /// <summary>
+    /// 从静止出发走到离终点不到千分之一（以后都不再超出）要几秒：动画的时长、「走完了再收起 / 拿掉」都用它，不用 Duration
+    /// （bounce 0 时 Duration 那一刻还差 1.4%，有回弹的那时候正冲过头）。snap 0.23、settle 0.35、glide 0.36、pop 0.50、island 0.63、swing 1.24。
+    /// </summary>
+    public double SettleSeconds
+    {
+        get
+        {
+            var natural = 2 * Math.PI / Math.Max(Duration, 1e-4);
+            var zeta = Math.Clamp(DampingRatio, 0.05, 1);
+            // 临界阻尼：(1 + x)·e^(−x) = 0.001 的 x；欠阻尼：包络 e^(−ζωt) / √(1 − ζ²) = 0.001（阻尼比贴近 1 时那个分母趋于 0，按临界的算）
+            return (zeta > 0.99 ? 9.2334 : Math.Log(1000 / Math.Sqrt(1 - zeta * zeta)) / zeta) / natural;
+        }
+    }
+
+    public TimeSpan Settle => TimeSpan.FromSeconds(SettleSeconds);
 }
 
 public static class MotionCurves
@@ -52,6 +71,7 @@ public static class MotionCurves
     public static SpringSpec? Of(MotionCurve curve) => curve switch
     {
         MotionCurve.Instant => null,
+        MotionCurve.Track => new SpringSpec(0.15, 0.14),
         MotionCurve.Snap => new SpringSpec(0.16, 0.15),
         MotionCurve.Glide => new SpringSpec(0.26, 0.10),
         MotionCurve.Settle => new SpringSpec(0.24, 0),
@@ -62,9 +82,12 @@ public static class MotionCurves
         _ => null,
     };
 
-    /// <summary>减弱动态效果时这条曲线还动不动（snap / glide / swing 变成直接设值，其余只淡入淡出）。</summary>
+    /// <summary>减弱动态效果时这条曲线还动不动（track / snap / glide / swing 变成直接设值，其余只淡入淡出）。</summary>
     public static bool RunsWhenReduced(MotionCurve curve)
-        => curve is not (MotionCurve.Instant or MotionCurve.Snap or MotionCurve.Glide or MotionCurve.Swing);
+        => curve is not (MotionCurve.Instant or MotionCurve.Track or MotionCurve.Snap or MotionCurve.Glide or MotionCurve.Swing);
+
+    /// <summary>面板跟着内容改高的那根（mac Style.Curve.panelTaller / panelShorter）：变高 0.18 s、变矮 0.14 s，不回弹。</summary>
+    public static SpringSpec PanelHeight(double from, double to) => new(to >= from ? 0.18 : 0.14, 0);
 
     /// <summary>要用的弹簧；减弱动态效果时一律返回 null（调用方只做淡入淡出 / 直接设值）。</summary>
     public static SpringSpec? Effective(MotionCurve curve, bool reduced)

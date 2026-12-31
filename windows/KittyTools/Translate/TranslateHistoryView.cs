@@ -955,9 +955,9 @@ internal sealed partial class TranslateHistoryView : Grid
     {
         if (_scrollAnimation is { } scroll)
         {
-            var t = Stopwatch.GetElapsedTime(scroll.Start).TotalSeconds / Math.Max(0.001, scroll.Spring.Duration);
-            var done = t >= 1;
-            var value = done ? scroll.To : scroll.From + ((scroll.To - scroll.From) * SpringEase.Progress(t, scroll.Spring.Bounce));
+            var seconds = Stopwatch.GetElapsedTime(scroll.Start).TotalSeconds;
+            var done = seconds >= scroll.Spring.SettleSeconds;
+            var value = SpringEase.Lerp(scroll.From, scroll.To, scroll.Spring, seconds);
             _scroll.ChangeView(null, value, null, disableAnimation: true);
             _scrollAnimation = done ? null : scroll;
             if (!done)

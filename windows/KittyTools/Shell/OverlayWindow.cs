@@ -36,7 +36,9 @@ internal sealed unsafe class OverlayWindow : Window
 
     /// <summary>这次的宽（DIP）：设置里记着的（拖左右边改的），夹在 560–1200 和工作区里；没记过 720。</summary>
     private double _widthDip = PanelMetrics.DefaultPanelWidth;
-    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _heightTimer;
+
+    /// <summary>面板跟着内容改高的那根弹簧（mac setContentHeight）。</summary>
+    private readonly FrameSpring _heightSpring;
 
     private ClipboardPanel? _clipboard;
     private LauncherPanel? _launcher;
@@ -61,9 +63,6 @@ internal sealed unsafe class OverlayWindow : Window
     private bool _dragging;
     private System.Drawing.Point _dragStartCursor;
     private PointInt32 _dragStartWindow;
-    private double _heightFrom;
-    private double _heightTo;
-    private long _heightStarted;
 
     public OverlayWindow()
     {
@@ -90,16 +89,17 @@ internal sealed unsafe class OverlayWindow : Window
             HideOverlay(restoreForeground: true);
         };
 
-        _heightTimer = DispatcherQueue.CreateTimer();
-        _heightTimer.Interval = TimeSpan.FromMilliseconds(16);
-        _heightTimer.IsRepeating = true;
-        _heightTimer.Tick += (_, _) => StepHeight();
+        _heightSpring = new FrameSpring(height =>
+        {
+            _heightDip = height;
+            ApplyHeight(height);
+        });
         _hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
         Activated += OnActivated;
         _resize = new PanelResize(_hwnd, SizeLimits);
         _resize.Started += () =>
         {
-            _heightTimer.Stop();
+            _heightSpring.Stop();
             _heightRequestedWhileSizing = false;
         };
         _resize.Ended += OnResized;
@@ -246,7 +246,7 @@ internal sealed unsafe class OverlayWindow : Window
         }
 
         // 收起前改高度的弹簧可能还没走完（变高 0.18 s）：停掉它，不然露出来以后被拖回上一次要的高度（PLAN-v41 R214，mac b8668fe0 / 3bc57bae）
-        _heightTimer.Stop();
+        _heightSpring.Stop();
         _host.Children.Clear();
         if (kind == OverlayKind.Clipboard && ClipboardService.Instance is not null)
         {
@@ -449,41 +449,20 @@ internal sealed unsafe class OverlayWindow : Window
 
         // 弹簧还在走：眼下的高度是半路上的，和这次要的一样也照改——往高里刚起步又要回原来的高度时，按眼下的高度比就跳过了，
         // 弹簧接着走完、停在高的那头，下面留一大块空白（PLAN-v41 R214，mac 17c8252b：启动器打 z 马上删掉）
-        if (!_visible || (Math.Abs(dip - _heightDip) < 1 && !_heightTimer.IsRunning))
+        if (!_visible || (Math.Abs(dip - _heightDip) < 1 && !_heightSpring.IsRunning))
         {
             return;
         }
 
         if (!animated || Motion.Reduced)
         {
-            _heightTimer.Stop();
+            _heightSpring.Stop();
             _heightDip = dip;
             ApplyHeight(dip);
             return;
         }
 
-        _heightFrom = _heightDip;
-        _heightTo = dip;
-        _heightStarted = Environment.TickCount64;
-        _heightTimer.Start();
-    }
-
-    private void StepHeight()
-    {
-        // 变高 0.18 s、变矮 0.14 s，不回弹（mac panelTaller / panelShorter）
-        var duration = _heightTo >= _heightFrom ? 0.18 : 0.14;
-        var t = (Environment.TickCount64 - _heightStarted) / 1000.0 / duration;
-        if (t >= 1)
-        {
-            _heightTimer.Stop();
-            _heightDip = _heightTo;
-            ApplyHeight(_heightTo);
-            return;
-        }
-
-        var height = SpringEase.Lerp(_heightFrom, _heightTo, t, 0);
-        _heightDip = height;
-        ApplyHeight(height);
+        _heightSpring.Start(_heightDip, dip, MotionCurves.PanelHeight(_heightDip, dip));
     }
 
     private void ApplyHeight(double dip)

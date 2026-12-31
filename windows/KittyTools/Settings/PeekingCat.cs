@@ -11,7 +11,6 @@
 //   Nod（引导里打上一个勾）：绕脖子 7° → −2.5° → 0，耳朵跟着晃
 // 开销：只动几层手递 visual 的位移 / 缩放 / 旋转 / 透明度（合成器里跑），不逐帧重画；一直有的只有眨眼的计时，卸载时停、再进树时起。
 // 系统关了动画效果（Motion.Reduced）时全不动，直接是趴好的样子。装饰，读屏不读。
-using System.Globalization;
 using System.Numerics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -169,7 +168,7 @@ internal sealed class PeekingCat
         _look = look;
         var lean = Movable(_lean);
         lean.StartAnimation("Translation", Motion.CurveTo(lean.Compositor, new Vector3(look.X * 6 * _scale, 0, 0), CatLook));
-        lean.StartAnimation("RotationAngleInDegrees", SpringTo(lean.Compositor, look.X * 2, CatLook));
+        lean.StartAnimation("RotationAngleInDegrees", Motion.CurveTo(lean.Compositor, look.X * 2, CatLook));
         if (_pupils is not null)
         {
             var pupils = Movable(_pupils);
@@ -430,24 +429,6 @@ internal sealed class PeekingCat
         }
 
         animation.Duration = TimeSpan.FromSeconds(total);
-        return animation;
-    }
-
-    /// <summary>标量版的 Motion.CurveTo（它只有向量版；同 NoteMotion.Fill 的采样）：被打断时从现在的角度接着走</summary>
-    private static ScalarKeyFrameAnimation SpringTo(Compositor compositor, float target, SpringSpec spec)
-    {
-        const int steps = 24;
-        var animation = compositor.CreateScalarKeyFrameAnimation();
-        animation.SetScalarParameter("target", target);
-        animation.Duration = spec.Period;
-        var linear = compositor.CreateLinearEasingFunction();
-        for (var step = 1; step <= steps; step++)
-        {
-            var t = step / (double)steps;
-            var progress = SpringEase.Progress(t, spec.Bounce).ToString("0.####", CultureInfo.InvariantCulture);
-            animation.InsertExpressionKeyFrame((float)t, $"this.StartingValue + (target - this.StartingValue) * {progress}", linear);
-        }
-
         return animation;
     }
 

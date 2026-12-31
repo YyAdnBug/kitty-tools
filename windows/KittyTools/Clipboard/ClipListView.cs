@@ -507,13 +507,7 @@ internal sealed partial class ClipListView : Grid
     /// <summary>走到哪了。start 是 0 = 还没画过一帧（曲线从画出来的第一帧算起：换选中到第一帧要几十 ms，从按键算会让前三四成直接跳过）。</summary>
     private static double SlideProgress(SpringSpec spring, long start)
     {
-        if (start == 0)
-        {
-            return 0;
-        }
-
-        var t = Stopwatch.GetElapsedTime(start).TotalSeconds / Math.Max(0.001, spring.Duration);
-        return t >= 1 ? 1 : SpringEase.Progress(t, spring.Bounce);
+        return start == 0 ? 0 : SpringEase.At(spring, Stopwatch.GetElapsedTime(start).TotalSeconds);
     }
 
     private void StartTicking()
@@ -543,15 +537,16 @@ internal sealed partial class ClipListView : Grid
 
         if (_scrollAnimation is { } scroll)
         {
-            var t = Stopwatch.GetElapsedTime(scroll.Start).TotalSeconds / Math.Max(0.001, scroll.Spring.Duration);
-            var value = t >= 1 ? scroll.To : scroll.From + (scroll.To - scroll.From) * SpringEase.Progress(t, scroll.Spring.Bounce);
+            var seconds = Stopwatch.GetElapsedTime(scroll.Start).TotalSeconds;
+            var done = seconds >= scroll.Spring.SettleSeconds;
+            var value = SpringEase.Lerp(scroll.From, scroll.To, scroll.Spring, seconds);
             _scroll.ChangeView(null, value, null, disableAnimation: true);
             offset = value;
-            _scrollAnimation = t >= 1 ? null : scroll;
-            busy |= t < 1;
+            _scrollAnimation = done ? null : scroll;
+            busy |= !done;
         }
 
-        if (_slide is { } slide && Stopwatch.GetElapsedTime(slide.Start).TotalSeconds >= slide.Spring.Duration)
+        if (_slide is { } slide && Stopwatch.GetElapsedTime(slide.Start).TotalSeconds >= slide.Spring.SettleSeconds)
         {
             _slide = null;
         }

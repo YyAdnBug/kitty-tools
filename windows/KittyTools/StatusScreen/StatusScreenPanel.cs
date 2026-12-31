@@ -1010,20 +1010,20 @@ internal sealed unsafe partial class StatusScreenPanel
 
         private void OnRendering(object? sender, object args)
         {
-            var t = System.Diagnostics.Stopwatch.GetElapsedTime(_started).TotalSeconds / StatusScreenRules.GrowSeconds;
-            if (_closed() || t >= 1)
+            var seconds = System.Diagnostics.Stopwatch.GetElapsedTime(_started).TotalSeconds;
+            if (_closed() || seconds >= StatusScreenRules.GrowSeconds)
             {
                 CompositionTarget.Rendering -= OnRendering;
                 Finish();
                 return;
             }
 
-            Apply(t);
+            Apply(seconds);
         }
 
-        private void Apply(double t)
+        private void Apply(double seconds)
         {
-            var frame = StatusScreenRules.GrowFrame(_card, _full, t, StatusScreenRules.CardRadius * _scale);
+            var frame = StatusScreenRules.GrowFrame(_card, _full, seconds, StatusScreenRules.CardRadius * _scale);
             var left = (int)Math.Round(frame.X) - _origin.X;
             var top = (int)Math.Round(frame.Y) - _origin.Y;
             var diameter = (int)Math.Round(frame.Radius * 2);

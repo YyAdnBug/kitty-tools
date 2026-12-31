@@ -355,7 +355,7 @@ public sealed record NoteDeckLayout
     public static TimeSpan RevealDelay(int index) => RevealStagger * Math.Clamp(index, 0, RevealCap);
 
     /// <summary>出场从开始到最后一张停稳要多久（spring 是出场用的那条弹簧，pop）。</summary>
-    public static TimeSpan RevealLength(SpringSpec spring) => RevealDelay(RevealCap) + spring.Period;
+    public static TimeSpan RevealLength(SpringSpec spring) => RevealDelay(RevealCap) + spring.Settle;
 
     /// <summary>
     /// 出场进行到 elapsed 时第 index 张到哪了：还要等多久才开始、还剩边外那段距离的几分之几（弹簧冲过头时是负的）、透明度（淡入 fadeSeconds 秒）。
@@ -370,8 +370,7 @@ public sealed record NoteDeckLayout
         }
 
         var run = (elapsed - start).TotalSeconds;
-        var progress = SpringEase.Progress(Math.Min(run / spring.Duration, 1), spring.Bounce);
-        return (TimeSpan.Zero, 1 - progress, Math.Min(run / Math.Max(fadeSeconds, 0.001), 1));
+        return (TimeSpan.Zero, 1 - SpringEase.At(spring, run), Math.Min(run / Math.Max(fadeSeconds, 0.001), 1));
     }
 
     /// <summary>朝屏幕边是 x 的哪个方向：右边缘 +1、左边缘 −1（滑出 / 滑回、打开的便签的出场偏移乘它；探出乘它的负数）。</summary>

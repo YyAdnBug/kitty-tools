@@ -2,10 +2,9 @@
 // mac 0.11.0 的便签手感也用它：便签墙拖着的那张摆（Swing：swing 那根真弹簧，换目标带着速度）、纸条落进药丸（PopFrom、Swell）、点方框（PopFrom、RevealFromLeft）。
 // 只动窗口里的内容（Composition 的手递 visual：Translation、RotationAngleInDegrees、Scale、Opacity、裁切），窗口本身不挪：
 // 动画在合成器线程上跑，主线程正忙着排便签正文的那一下也不掉帧；画面上的变换不改布局和点击区（同 mac「只转画面」）。
-// 曲线照 Shell/Motion.cs 的做法采样成关键帧（this.StartingValue 起：被打断时从现在的值接着走）；单独一份是为了不碰全 App 共用的 Motion.cs。
+// 曲线走 Shell/Motion.cs 的 FillCurve / SpringFrames（this.StartingValue 起：被打断时从现在的值接着走）。
 // 系统关了动画效果（Motion.Reduced）时：位移、倾斜直接设到终点，淡入淡出也不做（同 mac：标签直接出现 / 消失）。
 // 例外 FrameTo（便签墙编辑卡那块纸长出来 / 缩回去）：要真的改大小（圆角、描边、阴影不变形），是 XAML 的依赖动画，在界面线程上跑。
-using System.Globalization;
 using System.Numerics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -18,8 +17,6 @@ namespace KittyTools;
 
 internal static class NoteMotion
 {
-    private const int Steps = 24;
-
     /// <summary>这一下动不动画：系统开着动画效果，曲线不是 Instant。</summary>
     public static bool Animates(MotionCurve curve) => MotionCurves.Effective(curve, Motion.Reduced) is not null;
 
@@ -270,17 +267,7 @@ internal static class NoteMotion
                      ("Height", from.Height, to.Height),
                  })
         {
-            var frames = new DoubleAnimationUsingKeyFrames { EnableDependentAnimation = true };
-            for (var step = 1; step <= Steps; step++)
-            {
-                var t = step / (double)Steps;
-                frames.KeyFrames.Add(new LinearDoubleKeyFrame
-                {
-                    KeyTime = TimeSpan.FromSeconds(spec.Duration * t),
-                    Value = start + (end - start) * SpringEase.Progress(t, spec.Bounce),
-                });
-            }
-
+            var frames = Motion.SpringFrames(start, end, spec);
             Storyboard.SetTarget(frames, element);
             Storyboard.SetTargetProperty(frames, property);
             storyboard.Children.Add(frames);
@@ -365,21 +352,13 @@ internal static class NoteMotion
     private static CompositionEasingFunction EaseOut(Compositor compositor)
         => compositor.CreateCubicBezierEasingFunction(new Vector2(0, 0), new Vector2(0.58f, 1));
 
-    /// <summary>弹簧曲线（Core 的 SpringEase）采样成 Steps 个关键帧：this.StartingValue + (target − this.StartingValue) × p。</summary>
+    /// <summary>弹簧曲线（Motion.FillCurve），晚 delay 开始。</summary>
     private static void Fill(Compositor compositor, KeyFrameAnimation animation, SpringSpec spec, TimeSpan delay)
     {
-        animation.Duration = spec.Period;
+        Motion.FillCurve(compositor, animation, spec, false);
         if (delay > TimeSpan.Zero)
         {
             animation.DelayTime = delay;
-        }
-
-        var linear = compositor.CreateLinearEasingFunction();
-        for (var step = 1; step <= Steps; step++)
-        {
-            var t = step / (double)Steps;
-            var progress = SpringEase.Progress(t, spec.Bounce).ToString("0.####", CultureInfo.InvariantCulture);
-            animation.InsertExpressionKeyFrame((float)t, $"this.StartingValue + (target - this.StartingValue) * {progress}", linear);
         }
     }
 }

@@ -1158,7 +1158,7 @@ internal sealed partial class TranslateCardView
     private Microsoft.UI.Xaml.Media.Animation.Storyboard? _bodyHeight;
 
     /// <summary>
-    /// 正文格的高从 from 走到 to（settle 的时长、同 Motion.HeightFrom 的缓出），走完调 done；系统关了动画效果时直接到 to 再调 done。
+    /// 正文格的高从 from 走到 to（settle 那根弹簧，同 Motion.HeightFrom），走完调 done；系统关了动画效果时直接到 to 再调 done。
     /// 只认这一次（generation 对得上）的结束。
     /// </summary>
     private void AnimateBodyHeight(double from, double to, int generation, Action done)
@@ -1170,18 +1170,7 @@ internal sealed partial class TranslateCardView
             return;
         }
 
-        var animation = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
-        {
-            From = from,
-            To = to,
-            Duration = new Duration(spring.Period),
-            EnableDependentAnimation = true,
-            EasingFunction = new Microsoft.UI.Xaml.Media.Animation.ExponentialEase
-            {
-                EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut,
-                Exponent = 5,
-            },
-        };
+        var animation = Motion.SpringFrames(from, to, spring);
         Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(animation, _bodyFrame);
         Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(animation, "Height");
         var storyboard = new Microsoft.UI.Xaml.Media.Animation.Storyboard();

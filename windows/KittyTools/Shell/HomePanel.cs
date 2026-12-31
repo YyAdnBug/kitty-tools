@@ -93,21 +93,16 @@ internal sealed partial class HomePanel : Window
     /// <summary>这次打开摆在哪：给一个高（物理像素）算客户区。从托盘打开的贴着任务栏的那条边不动，别的入口顶边不动，都夹进工作区。</summary>
     private Func<int, PixelRect> _frameFor = height => new PixelRect(0, 0, 0, height);
 
-    /// <summary>改高的那一段（mac setContentHeight）：眼下多高、从多高到多高（DIP）、开始的时刻。</summary>
-    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _heightTimer;
+    /// <summary>改高的那根弹簧（mac setContentHeight）；眼下多高、要到多高（DIP）。</summary>
+    private readonly FrameSpring _heightSpring;
     private double _height;
-    private double _heightFrom;
     private double _heightTo;
-    private long _heightStarted;
 
     private HomePanel()
     {
         Title = T("{0} 主界面", Paths.ProductName);
         _layers.Children.Add(_content);
-        _heightTimer = DispatcherQueue.CreateTimer();
-        _heightTimer.Interval = TimeSpan.FromMilliseconds(16);
-        _heightTimer.IsRepeating = true;
-        _heightTimer.Tick += (_, _) => StepHeight();
+        _heightSpring = new FrameSpring(ApplyHeight);
         _keys = new UserControl
         {
             Content = _layers,
@@ -284,7 +279,7 @@ internal sealed partial class HomePanel : Window
             _frameFor = height => MonitorLayout.Clamp(rect with { Height = height }, at.Work);
         }
 
-        _heightTimer.Stop();
+        _heightSpring.Stop();
         _heightTo = heightDip;
         ApplyHeight(heightDip);
         return taskbar;
@@ -307,28 +302,15 @@ internal sealed partial class HomePanel : Window
             return;
         }
 
-        _heightFrom = _height;
         _heightTo = height;
         if (Motion.Reduced)
         {
-            _heightTimer.Stop();
+            _heightSpring.Stop();
             ApplyHeight(height);
             return;
         }
 
-        _heightStarted = Environment.TickCount64;
-        _heightTimer.Start();
-    }
-
-    private void StepHeight()
-    {
-        var t = (Environment.TickCount64 - _heightStarted) / 1000.0 / (_heightTo >= _heightFrom ? 0.18 : 0.14);
-        if (t >= 1)
-        {
-            _heightTimer.Stop();
-        }
-
-        ApplyHeight(SpringEase.Lerp(_heightFrom, _heightTo, t, 0));
+        _heightSpring.Start(_height, height, MotionCurves.PanelHeight(_height, height));
     }
 
     private void ApplyHeight(double heightDip)
@@ -367,7 +349,7 @@ internal sealed partial class HomePanel : Window
             _hiddenAt = Environment.TickCount64;
             // 展开着的端口 / IP 那一页：停掉刷新，下次打开是格子（mac 面板收起时 closeDetail）
             StopDetail();
-            _heightTimer.Stop();
+            _heightSpring.Stop();
             AppWindow.Hide();
             // 换面换到一半就收起的：垫在底下的那一面拿掉，下次打开不带着它
             while (_layers.Children.Count > 1)

@@ -668,7 +668,7 @@ internal sealed partial class TranslateWindow : Window
                 ShowHistory(false);
             }
 
-            _heightTimer?.Stop();
+            _heightSpring?.Stop();
             SaveGeometry();
             _coordinator.Hidden = true;
             if (!_coordinator.Incremental)
@@ -734,7 +734,7 @@ internal sealed partial class TranslateWindow : Window
     {
         IdleReclaimer.Cancel();
         // 收起前改高度的弹簧没走完：停掉，不然露出来以后被拖回上一次的位置和高度（同 mac 3bc57bae）
-        _heightTimer?.Stop();
+        _heightSpring?.Stop();
         _root.RequestedTheme = Theme.ElementTheme;
         var before = Foreground.Get();
         _previousForeground = before != default && !Foreground.IsOurs(before) ? before : default;
@@ -1928,29 +1928,19 @@ internal sealed partial class TranslateWindow : Window
         return (desired, mustFit);
     }
 
-    /// <summary>浮窗改高度的那段弹簧（PLAN-v41 样式对齐，mac 浮窗高度：变高 0.18 s、变矮 0.14 s，不回弹）：起点、终点、开始的时刻。</summary>
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _heightTimer;
-    private RectInt32 _heightFrom;
+    /// <summary>浮窗改高度的那根弹簧（PLAN-v41 样式对齐，mac 浮窗高度：变高 0.18 s、变矮 0.14 s，不回弹；走的是物理像素）和这一段的终点。</summary>
+    private FrameSpring? _heightSpring;
     private RectInt32 _heightTo;
     private WorkArea _heightWork;
-    private long _heightStarted;
 
     /// <summary>出字时（有卡片在生成中、而且已经有字）浮窗跟着字一行行长，不带动画（mac：出字时和变化不到 8 pt 时直接到位）。</summary>
     private bool Streaming => _coordinator.Cards.Any(card => card.State == CardState.Running && card.Text.Length > 0);
 
-    private void StepHeight()
+    private void ApplyHeight(double pixels)
     {
-        var duration = _heightTo.Height >= _heightFrom.Height ? 0.18 : 0.14;
-        var t = (Environment.TickCount64 - _heightStarted) / 1000.0 / duration;
-        var p = t >= 1 ? 1 : SpringEase.Progress(t, 0);
-        if (t >= 1)
-        {
-            _heightTimer?.Stop();
-        }
-
         // 只插高度；位置每帧读眼下的（PLAN-v41 复查 B2，同 OverlayWindow.ApplyHeight）：弹簧走着时拖顶栏挪了窗口不被拽回开始那一刻的位置，
         // 长出工作区底边就整块往上挪
-        var height = (int)Math.Round(_heightFrom.Height + (_heightTo.Height - _heightFrom.Height) * p);
+        var height = (int)Math.Round(pixels);
         _resizing = true;
         try
         {
@@ -1960,7 +1950,7 @@ internal sealed partial class TranslateWindow : Window
         }
         catch (Exception ex)
         {
-            _heightTimer?.Stop();
+            _heightSpring?.Stop();
             Log.Warn($"translate.resize-step-failed {ex.GetType().Name}");
         }
         finally
@@ -1973,7 +1963,7 @@ internal sealed partial class TranslateWindow : Window
     {
         if (!_visible || _resize.IsSizing)
         {
-            _heightTimer?.Stop();
+            _heightSpring?.Stop();
             return;
         }
 
@@ -1991,7 +1981,7 @@ internal sealed partial class TranslateWindow : Window
             var widthPx = MonitorLayout.Pixels(_widthDip, display.Scale);
             var heightPx = MonitorLayout.Pixels(heightDip, display.Scale);
             // 弹簧还在走时按它的终点比（眼下的帧是半路上的；按眼下的比，往高里刚起步又要回原来的高度会被跳过，停在高的那头，同 mac 17c8252b）
-            var current = _heightTimer?.IsRunning == true ? (_heightTo.Width, _heightTo.Height) : (AppWindow.Size.Width, AppWindow.Size.Height);
+            var current = _heightSpring?.IsRunning == true ? (_heightTo.Width, _heightTo.Height) : (AppWindow.Size.Width, AppWindow.Size.Height);
             if (Math.Abs(current.Item2 - heightPx) < 2 && Math.Abs(current.Item1 - widthPx) < 2)
             {
                 return;
@@ -2007,23 +1997,14 @@ internal sealed partial class TranslateWindow : Window
                 Math.Abs(from.Height - target.Height) >= MonitorLayout.Pixels(8, display.Scale))
             {
                 // 正在走的那段：从眼下的帧接着走到新的终点
-                _heightFrom = from;
                 _heightTo = target;
                 _heightWork = display.Work;
-                _heightStarted = Environment.TickCount64;
-                if (_heightTimer is null)
-                {
-                    _heightTimer = DispatcherQueue.CreateTimer();
-                    _heightTimer.Interval = TimeSpan.FromMilliseconds(16);
-                    _heightTimer.IsRepeating = true;
-                    _heightTimer.Tick += (_, _) => StepHeight();
-                }
-
-                _heightTimer.Start();
+                _heightSpring ??= new FrameSpring(ApplyHeight);
+                _heightSpring.Start(from.Height, target.Height, MotionCurves.PanelHeight(from.Height, target.Height));
                 return;
             }
 
-            _heightTimer?.Stop();
+            _heightSpring?.Stop();
             _resizing = true;
             AppWindow.MoveAndResize(target);
         }

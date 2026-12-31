@@ -59,11 +59,8 @@ internal sealed class NoteCaptureWindow : Window
     /// <summary>底栏右边的「记下」：没东西可记、图还在存时变灰（mac canSave）。</summary>
     private Button? _save;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _draftTimer;
-    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _heightTimer;
+    private readonly FrameSpring _heightSpring;
     private double _height;
-    private double _heightFrom;
-    private double _heightTo;
-    private long _heightStarted;
     private long _typedAt;
     private string? _destination;
     private bool _visible;
@@ -251,9 +248,7 @@ internal sealed class NoteCaptureWindow : Window
         _draftTimer.Interval = TimeSpan.FromMilliseconds(NoteCaptureRules.DraftDelayMs);
         _draftTimer.IsRepeating = false;
         _draftTimer.Tick += (_, _) => SaveDraft();
-        _heightTimer = DispatcherQueue.CreateTimer();
-        _heightTimer.Interval = TimeSpan.FromMilliseconds(16);
-        _heightTimer.Tick += (_, _) => StepHeight();
+        _heightSpring = new FrameSpring(ApplyHeight);
 
         if (ReadDraft() is { } saved)
         {
@@ -354,7 +349,7 @@ internal sealed class NoteCaptureWindow : Window
         try
         {
             _visible = false;
-            _heightTimer.Stop();
+            _heightSpring.Stop();
             if (clear)
             {
                 Reset();
@@ -393,32 +388,18 @@ internal sealed class NoteCaptureWindow : Window
         var height = 44 + text + 36 + (_images.Count + _storing > 0 ? StripRowDip : 0);
         if (snap || Motion.Reduced || LauncherListLayout.IsTyping(_typedAt, Environment.TickCount64))
         {
-            _heightTimer.Stop();
+            _heightSpring.Stop();
             ApplyHeight(height);
             return;
         }
 
         // 动画还在走时眼下的高是半路上的，和这次要的一样也照改（同 OverlayWindow.RequestHeight）
-        if (Math.Abs(height - _height) < 1 && !_heightTimer.IsRunning)
+        if (Math.Abs(height - _height) < 1 && !_heightSpring.IsRunning)
         {
             return;
         }
 
-        _heightFrom = _height;
-        _heightTo = height;
-        _heightStarted = Environment.TickCount64;
-        _heightTimer.Start();
-    }
-
-    private void StepHeight()
-    {
-        var t = (Environment.TickCount64 - _heightStarted) / 1000.0 / (_heightTo >= _heightFrom ? 0.18 : 0.14);
-        if (t >= 1)
-        {
-            _heightTimer.Stop();
-        }
-
-        ApplyHeight(SpringEase.Lerp(_heightFrom, _heightTo, t, 0));
+        _heightSpring.Start(_height, height, MotionCurves.PanelHeight(_height, height));
     }
 
     /// <summary>按这么高摆好：顶边不动，放不下就整体往上挪。</summary>

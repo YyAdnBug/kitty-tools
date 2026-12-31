@@ -90,10 +90,12 @@ public sealed class StatusMotionTests
         Assert.AreEqual(250.0 / 2560, start.ScaleX, 1e-9, "横竖各缩各的");
         Assert.AreEqual(156.0 / 1600, start.ScaleY, 1e-9);
 
-        var end = StatusScreenRules.GrowFrame(card, full, 1, 10);
+        // 时刻是秒（PLAN-v62）：island 停稳 0.63 s
+        var end = StatusScreenRules.GrowFrame(card, full, StatusScreenRules.GrowSeconds, 10);
         Assert.AreEqual((0.0, 0.0, 2560.0, 1600.0, 0.0, 1.0, 1.0), end);
+        Assert.AreEqual(0.63, StatusScreenRules.GrowSeconds, 0.01);
 
-        var middle = StatusScreenRules.GrowFrame(card, full, 0.5, 10);
+        var middle = StatusScreenRules.GrowFrame(card, full, 0.1, 10);
         Assert.IsTrue(middle.Width > 250 && middle.Radius is > 0 and < 10);
         // island 有一点回弹：中途会略冲过整屏；圆角不回弹，一直不小于 0
         var frames = Enumerable.Range(0, 101).Select(step => StatusScreenRules.GrowFrame(card, full, step / 100.0, 10)).ToList();
