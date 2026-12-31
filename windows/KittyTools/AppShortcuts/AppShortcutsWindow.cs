@@ -378,8 +378,8 @@ internal sealed partial class AppShortcutsWindow : Window
         => PInvoke.GetWindowRect(_hwnd, out var rect) && x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
 
     /// <summary>
-    /// 按着那个键时又按住的修饰键（「Shift」「Alt」）：只亮带着它们的行（mac F2）；空的都亮。亮暗之间 0.12 s 淡过去（mac Style.Curve.fadeIn）。
-    /// 行的透明度只放在合成层上（Motion.Fade），XAML 的 Opacity 一直是 1：两份是相乘的，混着用会暗成 0.35 × 0.35。
+    /// 按着那个键时又按住的修饰键（「Shift」「Alt」）：只亮带着它们的行（mac F2）；空的都亮。亮、暗都是 easeOut 0.12 s（mac Style.Curve.fadeIn）。
+    /// 行的透明度只放在合成层上（Motion.EaseOut），XAML 的 Opacity 一直是 1：两份是相乘的，混着用会暗成 0.35 × 0.35。
     /// </summary>
     public void SetHeldModifiers(IReadOnlySet<string> held)
     {
@@ -391,7 +391,7 @@ internal sealed partial class AppShortcutsWindow : Window
         _held = held;
         foreach (var (row, item) in _rows.Values)
         {
-            Motion.Fade(row, AppShortcutsLayout.Lit(item, _holdName, _held) ? 1f : 0.35f, MotionCurves.FadeInSeconds);
+            Motion.EaseOut(row, AppShortcutsLayout.Lit(item, _holdName, _held) ? 1f : 0.35f, MotionCurves.FadeInSeconds);
         }
     }
 
@@ -564,9 +564,18 @@ internal sealed partial class AppShortcutsWindow : Window
             });
         }
 
+        // 悬停底单独一块（左右探到行的边上），进出都是 easeOut 0.10（mac Style.Curve.hover）；选中的底直接画在行上、瞬时
+        var hover = new Border
+        {
+            Margin = new Thickness(-6, 0, -6, 0),
+            CornerRadius = Theme.Corner("Kitty.Corner.Control"),
+            Background = Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0)),
+            IsHitTestVisible = false,
+        };
+        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(hover).Opacity = 0f;
         var row = new Border
         {
-            Child = grid,
+            Child = new Grid { Children = { hover, grid } },
             Height = AppShortcutsLayout.RowHeight,
             Padding = new Thickness(6, 0, 6, 0),
             Margin = new Thickness(-6, 0, -6, 0),
@@ -584,16 +593,10 @@ internal sealed partial class AppShortcutsWindow : Window
         {
             if (_selection != item.Id)
             {
-                row.Background = Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0));
+                Motion.Hover(hover, true);
             }
         };
-        row.PointerExited += (_, _) =>
-        {
-            if (_selection != item.Id)
-            {
-                row.Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
-            }
-        };
+        row.PointerExited += (_, _) => Motion.Hover(hover, false);
         row.PointerPressed += (_, _) => _rowPressed = true;
         row.Tapped += (_, args) =>
         {
@@ -691,6 +694,11 @@ internal sealed partial class AppShortcutsWindow : Window
     {
         foreach (var (id, (row, _)) in _rows)
         {
+            if (id == _selection && row.Child is Grid content && content.Children[0] is Border hover)
+            {
+                Motion.Hover(hover, false);
+            }
+
             row.Background = id == _selection
                 ? Theme.Brush("Kitty.Fill.Selected", Theme.Argb(0x12, 0, 0, 0))
                 : new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
