@@ -1594,8 +1594,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
         if (!OcrService.HasEngine)
         {
-            NoticeHost.Show(T("没装中文识字组件"), string.Empty, NoticeTone.Warning,
-                NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+            OcrService.ShowMissing();
             return;
         }
 

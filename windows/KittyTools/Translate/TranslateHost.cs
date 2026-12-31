@@ -265,11 +265,7 @@ internal static class TranslateHost
                     break;
                 // 没装识字组件：和截图翻译入口同一种说法、同一颗打开系统设置的按钮（ScreenshotSession.TranslateSelectionAsync）
                 case ScreenshotTranslator.FailureKind.NoEngine:
-                    NoticeHost.Show(
-                        T("没装中文识字组件"),
-                        T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
-                        NoticeTone.Warning,
-                        NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+                    OcrService.ShowMissing();
                     break;
                 // 没有启用的翻译服务：原因原样说
                 default:

@@ -54,7 +54,7 @@ internal static class OcrQueue
                     break;
                 }
 
-                _engine ??= OcrEngine.TryCreateFromUserProfileLanguages();
+                _engine ??= OcrService.PickEngine();
                 if (_engine is null)
                 {
                     // 没装识字组件：这一轮停下，不把图记成「识过」，装上以后下次 Kick 照样能识。

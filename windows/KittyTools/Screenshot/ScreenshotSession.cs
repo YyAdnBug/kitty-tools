@@ -1365,12 +1365,7 @@ internal sealed partial class ScreenshotSession
 
             if (!OcrService.HasEngine)
             {
-                // 不再自己弹系统设置（PLAN-v8 H14）：提示上给「打开设置」。
-                NoticeHost.Show(
-                    T("没装中文识字组件"),
-                    T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
-                    NoticeTone.Warning,
-                    NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+                OcrService.ShowMissing();
                 return;
             }
 
@@ -1417,11 +1412,7 @@ internal sealed partial class ScreenshotSession
         Outcome = "translate";
         if (!OcrService.HasEngine)
         {
-            NoticeHost.Show(
-                T("没装中文识字组件"),
-                T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
-                NoticeTone.Warning,
-                NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+            OcrService.ShowMissing();
             Finish();
             return;
         }

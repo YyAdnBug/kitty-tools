@@ -796,8 +796,7 @@ internal static partial class ExplorerMenuHost
 
             if (!OcrService.HasEngine)
             {
-                NoticeHost.Show(T("没装中文识字组件"), T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"), NoticeTone.Warning,
-                    NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+                OcrService.ShowMissing();
                 return;
             }
 
@@ -881,8 +880,7 @@ internal static partial class ExplorerMenuHost
 
         if (!OcrService.HasEngine)
         {
-            NoticeHost.Show(T("没装中文识字组件"), T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"), NoticeTone.Warning,
-                NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+            OcrService.ShowMissing();
             return;
         }
 

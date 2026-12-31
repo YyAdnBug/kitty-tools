@@ -52,7 +52,7 @@ Windows 识字的毛病：中文形近字（「周五送到」→「周而讠关
 | `ShotHistoryWindow`（识字并拷贝）、`ShotHistory`（后台补字，搜图里的字） | 字 |
 | `ExplorerMenuHost`：资源管理器右键「拷贝图中文字」 | 字 |
 | `App/OverlayTranslateProbe`（自检） | 行框、词框 |
-| `Clipboard/OcrQueue`（剪贴板图片后台识字）——**不走 OcrService**，自己 `OcrEngine.TryCreateFromUserProfileLanguages()` | 字 |
+| `Clipboard/OcrQueue`（剪贴板图片后台识字）——**不走 `OcrService.RecognizeAsync`**，引擎从 `OcrService.PickEngine()` 拿、自己识（R357） | 字 |
 
 `HasEngine` 为 false 时各处提示「没装中文识字组件」+「打开设置」（`ms-settings:regionlanguage`）。
 
@@ -153,7 +153,7 @@ Windows 识字的毛病：中文形近字（「周五送到」→「周而讠关
 
 ### 3.4 `OcrService` 接进来
 
-- **挑引擎**：设置里翻译的第一、第二语言（`NeededTags()`，没设 = 简体中文 + 英文）都在模型认得的范围里 → PP-OCR；有一个不在 → 整个走 Windows 识字（和现在一模一样）。
+- **挑引擎**：设置里翻译的第一、第二语言（`OcrService.Languages()`，没设 = 简体中文 + 英文；系统引擎怎么挑在 Core `OcrLanguages`，REVIEW R357）都在模型认得的范围里 → PP-OCR；有一个不在 → 整个走 Windows 识字（和现在一模一样）。
   模型认得的：`zh`（简繁都算）、`en`、`ja`、`fr`、`de`、`es`、`it`、`pt`、`nl`（按语言的主标签比；韩文、俄文这类模型的字表里没有）。测试档的 `KITTY_OCR_ENGINE` 能强制一边（Q3）。
 - **退路**：PP-OCR 不可用 → Windows；某一次出错 → 这一次换 Windows 再认一遍（记 `ocr.paddle-failed`）。两边都没有 → 现在的「没装中文识字组件」提示。
 - `HasEngine` = PP-OCR 可用（文件在、这次运行没判过不可用）**或者** Windows 挑得到引擎。各处「没装中文识字组件」的检查不用改，只是 PP-OCR 在时不会再走到。
