@@ -53,7 +53,7 @@ internal sealed unsafe partial class NoticeHost
     {
         _current ??= new NoticeHost();
         _current._pinnedQuestion = question;
-        _current.ShowQuestion();
+        _current.ShowPin();
     }
 
     /// <summary>不再挂着：正露着就收。只动提问的那一条，提醒的不管。</summary>
@@ -93,10 +93,10 @@ internal sealed unsafe partial class NoticeHost
         Foreground = new SolidColorBrush(semibold ? IslandTitle : Windows.UI.Color.FromArgb(178, 255, 255, 255)),
     };
 
-    /// <summary>把挂着的那一问换上来；正露着别的提示就等它收起（Hide 里再叫）。</summary>
+    /// <summary>把挂着的那一问换上来（要不要先等等由 ShowPinned 看）。</summary>
     private void ShowQuestion()
     {
-        if (_pinnedQuestion is not { } question || (_visible && _question is null))
+        if (_pinnedQuestion is not { } question)
         {
             return;
         }
@@ -107,7 +107,7 @@ internal sealed unsafe partial class NoticeHost
         ArmTuck(false);
         FollowHome();
         // 露在主显示器的刘海上、鼠标在别的屏：出在鼠标那块，从头出场
-        var shown = (_visible || _wings) && !(_wings && _onScreen && Displays.AtCursor() != Displays.AtWindow(_hwnd));
+        var shown = Resume() || ((_visible || _wings) && !(_wings && _onScreen && Displays.AtCursor() != Displays.AtWindow(_hwnd)));
         if (!shown)
         {
             _onScreen = false;
@@ -116,10 +116,12 @@ internal sealed unsafe partial class NoticeHost
         _wings = _peeking = _progress = _buttonsOut = _outside = _hovered = false;
         _cardId = null;
         _generation++;
-        _pending = null;
+        Left();
         _askToken = null;
         Breathe(false);
         _source = _origin = null;
+        _filledCard = null;
+        _shown = null;
         _mute = question.Mute;
         _question = question;
         _showingPin = _visible = _expanded = true;

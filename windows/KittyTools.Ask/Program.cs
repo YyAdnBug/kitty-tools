@@ -117,11 +117,18 @@ internal static partial class Program
             session = self.SessionId;
         }
 
-        await using var pipe = new NamedPipeClientStream(".", NotifyAsk.PipeName(DataFolder + Suffix(), session), PipeDirection.InOut,
+        var name = NotifyAsk.PipeName(DataFolder + Suffix(), session);
+        if (!WaitNamedPipe(@"\\.\pipe\" + name, 1) && Marshal.GetLastPInvokeError() == 2 /* ERROR_FILE_NOT_FOUND */)
+        {
+            // Kitty Tools 没开着：不等，当场算没有选择
+            return NotifyAsk.Line(NotifyAsk.Refusal.Unavailable);
+        }
+
+        await using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         try
         {
-            // 没开着就当场算没有选择；开着的话几毫秒就连上（都连着时等一会儿）
+            // 几毫秒就连上（都连着时等一会儿）
             await pipe.ConnectAsync(1000, limit);
             // 对面真的是旁边那个 KittyTools.exe 才把问题交过去、才信它的回答
             if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle.DangerousGetHandle(), out var server) ||
@@ -281,6 +288,10 @@ internal static partial class Program
             CloseHandle(process);
         }
     }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "WaitNamedPipeW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool WaitNamedPipe(string name, uint timeout);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -683,7 +683,7 @@ internal static partial class PublicLinks
                 if (!quiet)
                 {
                     var title = sender.Name is { } name ? T("「{0}」发得太频繁，先停 1 分钟", name) : T("命令行程序发得太频繁，先停 1 分钟");
-                    WhenFree(() => NoticeHost.Show(title, string.Empty, NoticeTone.Warning));
+                    WhenFree(() => NoticeHost.ShowFrom(title, NoticeTone.Warning, new NoticeSource(sender.Name, sender.Path)));
                 }
 
                 return;

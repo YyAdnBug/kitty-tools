@@ -1,10 +1,12 @@
 // 刘海岛自己的几种动法（PLAN-v67；曲线和数值照 mac Shell/Style.swift 的 Curve.island…、IslandView.swift）。都在合成器里跑。
 // - 弹簧的定义在这里（Bloom / Grow / Resize / EmergeSpring …），用在 Notice*.cs；mac 的 .smooth(duration: d) = 弹簧 d / 0。
 // - 内容进出：Emerge / Leave（.9 倍、顶边正中不动），刘海那一行里的小东西 Melt（.85 倍、原地），跟着手推完那一下 PullIn（mac PullFade 反着走）。
-//   mac 都还有一层模糊（8 / 6 → 0），这里没有（MAC-DIFF）：WinUI 要先把内容抓成表面再套效果画刷，抓的那帧不同步就闪，做坏了提示整个空白。
+// - mac 进出都带一层模糊（内容 8、刘海那一行里的小东西 6）：IslandHazeLayer 在上面盖一个精灵，画的是它身后的东西过一道高斯模糊（同状态屏标题的
+//   BlurGlyphs），内容自己不动。每一刻糊多少在 Core IslandHaze。建不起来、关了动画效果时就只有缩放和淡变。
 using System.Globalization;
 using System.Numerics;
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Hosting;
@@ -24,12 +26,15 @@ internal static partial class Motion
     public const int IslandRetractLag = 30;
 
     /// <summary>内容离开多久（秒，easeIn）。</summary>
-    public const double IslandLeaveSeconds = 0.18;
+    public const double IslandLeaveSeconds = IslandHaze.LeaveSeconds;
 
     /// <summary>大面自己展开前先缩一下的那一拍（秒，easeIn）。</summary>
     public const double IslandDipSeconds = 0.085;
 
     private static readonly SpringSpec IslandEmergeSpring = new(0.28, 0);
+
+    /// <summary>内容来的那一下糊多少（和 IslandEmerge 同一条弹簧、同样晚）。</summary>
+    public static readonly HazeArrival IslandEmergeHaze = new(IslandEmergeSpring, IslandEmergeDelay / 1000.0);
 
     private static CompositionEasingFunction EaseIn(Compositor compositor)
         => compositor.CreateCubicBezierEasingFunction(new Vector2(0.42f, 0f), new Vector2(1f, 1f));
@@ -102,6 +107,19 @@ internal static partial class Motion
         shrink.InsertKeyFrame(1f, new Vector3(to, to, 1), ease);
         shrink.Duration = TimeSpan.FromSeconds(IslandLeaveSeconds);
         visual.StartAnimation("Scale", shrink);
+    }
+
+    /// <summary>刘海那一行里的小东西走：淡掉、原地缩到 .85，settle 弹簧（mac Melt 反着走）。</summary>
+    public static void IslandMeltAway(FrameworkElement element, double centerX, double centerY)
+    {
+        var spring = MotionCurves.Of(MotionCurve.Settle)!.Value;
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        IslandFollow(visual, 0f, spring);
+        if (!Reduced)
+        {
+            visual.CenterPoint = new Vector3((float)centerX, (float)centerY, 0);
+            visual.StartAnimation("Scale", CurveTo(visual.Compositor, new Vector3(0.85f, 0.85f, 1), spring));
+        }
     }
 
     /// <summary>
@@ -248,5 +266,128 @@ internal static partial class Motion
         animation.InsertKeyFrame(1f, to, EaseIn(compositor));
         animation.Duration = TimeSpan.FromSeconds(IslandDipSeconds);
         return animation;
+    }
+}
+
+/// <summary>
+/// 盖在刘海岛内容上面的那层模糊：一个精灵，刷子是「身后的东西 → 高斯模糊」，裁在形体里（和形体用同一份几何，形体怎么弹它怎么弹）。只在换内容的
+/// 那几百毫秒里有，走完就藏。精灵挂在自己的元素上（host，没有不透明度、缩放的动画）：挂在正淡着的那一层里，取到的「身后」就只剩那一层自己。
+/// ponytail: 没在透明窗口里看过（不闪、不露方框才算成），第一次建不起来以后就不再试
+/// </summary>
+internal sealed class IslandHazeLayer(FrameworkElement host, CompositionGeometry shape)
+{
+    private const string Amount = "Blur.BlurAmount";
+
+    private SpriteVisual? _sprite;
+    private CompositionEffectBrush? _brush;
+    private CompositionGeometricClip? _clip;
+    private bool _broken;
+    private int _run;
+
+    /// <summary>area：糊哪一块（host 的坐标）。leaves：有旧的在退；comes：新的怎么来。</summary>
+    public void Play(Windows.Foundation.Rect area, bool leaves, HazeArrival? comes, double radius)
+    {
+        var (seconds, keys) = IslandHaze.Frames(leaves, comes, radius);
+        if (seconds <= 0 || Motion.Reduced || !Show(area))
+        {
+            return;
+        }
+
+        var compositor = _sprite!.Compositor;
+        var linear = compositor.CreateLinearEasingFunction();
+        var blur = compositor.CreateScalarKeyFrameAnimation();
+        foreach (var (at, amount) in keys)
+        {
+            blur.InsertKeyFrame((float)at, (float)amount, linear);
+        }
+
+        blur.Duration = TimeSpan.FromSeconds(seconds);
+        var run = ++_run;
+        var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+        _brush!.StartAnimation(Amount, blur);
+        batch.End();
+        batch.Completed += (_, _) =>
+        {
+            // 中途又换了一次：由后面那次收
+            if (run == _run)
+            {
+                Hide();
+            }
+        };
+    }
+
+    /// <summary>跟着手糊（两指推着的时候，mac PullFade）：直接到这个数；0 = 不糊了。</summary>
+    public void Hold(Windows.Foundation.Rect area, double amount)
+    {
+        if (amount <= 0.01)
+        {
+            Hide();
+            return;
+        }
+
+        if (Motion.Reduced || !Show(area))
+        {
+            return;
+        }
+
+        _run++;
+        _brush!.StopAnimation(Amount);
+        _brush.Properties.InsertScalar(Amount, (float)amount);
+    }
+
+    public void Hide()
+    {
+        _run++;
+        if (_sprite is not null)
+        {
+            _sprite.IsVisible = false;
+        }
+    }
+
+    private bool Show(Windows.Foundation.Rect area)
+    {
+        if (_broken || area.Width <= 0 || area.Height <= 0 || (_sprite is null && !Build()))
+        {
+            return false;
+        }
+
+        _sprite!.Offset = new Vector3((float)area.X, (float)area.Y, 0);
+        _sprite.Size = new Vector2((float)area.Width, (float)area.Height);
+        // 形体的几何是 host 的坐标，精灵挪到了 area：裁切反着挪回去
+        _clip!.Offset = new Vector2((float)-area.X, (float)-area.Y);
+        _sprite.IsVisible = true;
+        return true;
+    }
+
+    private bool Build()
+    {
+        try
+        {
+            var compositor = ElementCompositionPreview.GetElementVisual(host).Compositor;
+            // 效果描述只在建工厂时读一次（不在显卡上实现，不用放）
+            var effect = new Microsoft.Graphics.Canvas.Effects.GaussianBlurEffect
+            {
+                Name = "Blur",
+                BlurAmount = 0,
+                BorderMode = Microsoft.Graphics.Canvas.Effects.EffectBorderMode.Hard,
+                Source = new CompositionEffectSourceParameter("backdrop"),
+            };
+            _brush = compositor.CreateEffectFactory(effect, new[] { Amount }).CreateBrush();
+            _brush.SetSourceParameter("backdrop", compositor.CreateBackdropBrush());
+            _sprite = compositor.CreateSpriteVisual();
+            _sprite.Brush = _brush;
+            // 裁切直接挂在精灵上，不挂在它外面一层：外面那层一裁，「身后」可能就只剩那一层里的东西
+            _clip = compositor.CreateGeometricClip(shape);
+            _sprite.Clip = _clip;
+            ElementCompositionPreview.SetElementChildVisual(host, _sprite);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _broken = true;
+            _sprite = null;
+            Log.Warn($"island.blur-failed {ex.GetType().Name} 0x{ex.HResult:X8}");
+            return false;
+        }
     }
 }

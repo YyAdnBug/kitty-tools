@@ -175,7 +175,15 @@ internal sealed unsafe partial class NoticeHost
             }
             else
             {
-                SeekCard(args.NewValue);
+                // 按下那一刻 Slider 自己先改值、我们才听到按下：晚一拍再看是不是拖着，免得按下跳一次、松手又跳一次。键盘、读屏调的照跳
+                var seconds = args.NewValue;
+                _ = _window.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (!_scrubbing)
+                    {
+                        SeekCard(seconds);
+                    }
+                });
             }
         };
         _mediaProgress = new Grid();
@@ -527,6 +535,8 @@ internal sealed unsafe partial class NoticeHost
         if (!_glance || text != _glanceText)
         {
             DropGlanceLine();
+            // 只糊垂下来的那一条，两边的封面、跳动条不动
+            _haze.Play(GlanceArea, leaves: _glance, Motion.IslandEmergeHaze, IslandHaze.Content);
             var line = GlanceLine(title, artist);
             _glanceRow.Children.Add(line);
             _glanceRow.Visibility = Visibility.Visible;
@@ -551,6 +561,8 @@ internal sealed unsafe partial class NoticeHost
         _glanceTimer.Start();
         return true;
     }
+
+    private Windows.Foundation.Rect GlanceArea => new(0, StageTop + IslandRules.NotchHeight, StageWidth, IslandRules.GlanceHeight);
 
     /// <summary>垂着的那一行退场：0.18 秒淡掉，之后拿走。</summary>
     private void DropGlanceLine()
@@ -580,6 +592,7 @@ internal sealed unsafe partial class NoticeHost
         _glanceText = null;
         _glanceTimer?.Stop();
         DropGlanceLine();
+        _haze.Play(GlanceArea, leaves: true, comes: null, IslandHaze.Content);
         PlaceSecond();
         return true;
     }

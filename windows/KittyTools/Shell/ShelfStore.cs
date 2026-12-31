@@ -49,6 +49,12 @@ internal static partial class ShelfStore
     public static int Add(IReadOnlyList<string> files)
     {
         var before = new HashSet<string>(_items, StringComparer.OrdinalIgnoreCase);
+        // 重新放进来的按现在这块盘记（同一个路径、换了一支 U 盘）：旧的忘掉，核的时候再记
+        foreach (var file in files)
+        {
+            Volumes.Remove(file);
+        }
+
         Set(IslandShelf.Adding(files, _items));
         Refresh();
         return files.Distinct(StringComparer.OrdinalIgnoreCase).Count(file => !before.Contains(file));

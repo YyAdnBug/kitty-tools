@@ -188,6 +188,7 @@ internal sealed unsafe partial class NoticeHost
                 host.FollowFullScreen();
             }
         };
+        ScreenWake.Listen();
         NowPlayingHost.Apply();
         OnRecordingChanged();
         // 文件暂存（PLAN-v57 R321）：上次放着的读回来、有就挂上；开始认有没有人拖着文件过来
@@ -613,6 +614,8 @@ internal sealed unsafe partial class NoticeHost
         if (!inPlace && !_echo)
         {
             FollowHome();
+            // 上一条正收到一半：两边挂的从眼下的形体接着长出来
+            inPlace = Resume(atHome: true);
         }
 
         var second = activity is null ? null : SecondVisible();
@@ -952,13 +955,14 @@ internal sealed unsafe partial class NoticeHost
             SwapFace(quiet: false);
         }
 
-        var shown = _visible || _wings;
+        var shown = _visible || _wings || Resume(atHome: IslandOn && !_shelfOnly);
         _wings = false;
         _peeking = false;
         _cardId = activity.Id;
         _turnedAt = Environment.TickCount64;
         _generation++;
-        _pending = null;
+        Left();
+        // 排着的那条留着：这张收起时换上它（mac）
         _progress = false;
         Breathe(false);
         _showingPin = false;
@@ -1160,13 +1164,11 @@ internal sealed unsafe partial class NoticeHost
         args.Handled = true;
         if (_echo)
         {
-            // 触屏直接点在副本上：先换成真的那座再开
-            FollowHome();
+            TapEcho(OnNotch(args.GetPosition(_root)));
         }
-
-        if (!IsInsideButton(args.OriginalSource as DependencyObject))
+        else if (!IsInsideButton(args.OriginalSource as DependencyObject))
         {
-            _ = _current?.OpenFromRest(OnNotch(args.GetPosition(_root)));
+            _ = OpenFromRest(OnNotch(args.GetPosition(_root)));
         }
 
         return true;
@@ -1260,7 +1262,6 @@ internal sealed unsafe partial class NoticeHost
         _visible = false;
         _progress = false;
         _hovered = false;
-        _pending = null;
         _actions = Array.Empty<NoticeAction>();
         _showingPin = false;
         _buttonsOut = false;

@@ -1,7 +1,7 @@
 // 跳动条听声音的那一头（PLAN-v67，mac Shell/AudioLevels.swift；设置 › 刘海岛 › 正在播放「跳动条跟着声音跳」，默认开）：
 // 用系统的进程回环（WASAPI「VAD\Process_Loopback」，Win10 2004 起能用、微软写的是 20348 起）只听正在放歌的那个程序和它的子进程，
 // 算出五根条的高低（Core SoundBands、BarLevels）就扔：不存、不发、不进日志。
-// - 什么时候听：正在放（NowPlayingHost 给 Play）、屏上真有条在画（NoticeBars 自己登记；全屏藏着、换成别的、系统关了动画效果时没有）、没锁屏。缺一样就停。
+// - 什么时候听：正在放（NowPlayingHost 给 Play）、屏上真有条在画（NoticeBars 自己登记；全屏藏着、换成别的、系统关了动画效果时没有）、没锁屏没熄屏。缺一样就停。
 // - 一份听一次开一条后台线程：找进程、开采集、每 50 毫秒取一次（静了一阵改成一秒 4 次），全在那条线程上；只把五个高低投回界面线程。
 // - 和 mac 不一样的：Windows 不要授权、没有录音标记，也就没有「没授权」这种静；进程回环不挂在哪个输出设备上，换耳机不用重开。
 // - 换歌、听着听着哑了重开一份（放歌的程序重启过、出声的换了一棵进程树）。这台系统开不了进程回环：这次运行不再试，条摆着不动。
@@ -67,10 +67,24 @@ internal static unsafe partial class NoticeAudio
         }
     }
 
-    /// <summary>锁屏了、解锁了没有（岛每秒那一跳叫）。</summary>
+    /// <summary>「没听到声音」「开不了」变了没有（设置里那一行橙字跟着出、跟着没）。只在界面线程上来。</summary>
+    public static event Action? HearingChanged;
+
+    private static (bool Nothing, bool Unsupported) _told;
+
+    private static void TellHearing()
+    {
+        if (_told != (HearsNothing, Unsupported))
+        {
+            _told = (HearsNothing, Unsupported);
+            HearingChanged?.Invoke();
+        }
+    }
+
+    /// <summary>锁屏、熄屏了没有（岛每秒那一跳叫）。</summary>
     public static void Refresh() => Sync();
 
-    private static bool Wanted => _source is not null && _source != _gaveUp && !Unsupported && Viewers.Count > 0 && SessionLock.IsLocked() != true;
+    private static bool Wanted => _source is not null && _source != _gaveUp && !Unsupported && Viewers.Count > 0 && ScreenWake.IsAwake;
 
     private static void Sync()
     {
@@ -162,6 +176,8 @@ internal static unsafe partial class NoticeAudio
             from.Stale = true;
             Sync();
         }
+
+        TellHearing();
     }
 
     private static void Failed(Listener from, bool unsupported)
@@ -172,6 +188,7 @@ internal static unsafe partial class NoticeAudio
             Unsupported |= unsupported;
             HearsNothing = !_heard;
             _gaveUp = _source;
+            TellHearing();
             Show(null);
         }
     }

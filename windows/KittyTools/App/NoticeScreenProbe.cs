@@ -209,6 +209,16 @@ internal static class NoticeScreenProbe
                 "「记事本」在问你", "要推送到主分支吗？", "git push origin main", "回答会交还给「记事本」", new[] { "允许", "拒绝" },
                 new NoticeSource("记事本", Path.Combine(Environment.SystemDirectory, "notepad.exe")), _ => { }, () => { }, () => { })), 1800);
             await Step("V12-答完收起", () => { NoticeHost.UnpinQuestion(); NoticeHost.EndActivity("probe-work"); }, 1000);
+            // 复查改的（PLAN-v67 §8）：换回挂着的提醒不闪、合回一行多出来的是淡掉的、收到一半来新的接着弹、内容进出带模糊
+            await Step("V13-挂着提醒", () => NoticeHost.Pin("喝水", "10:30 的提醒，说明长一点，停上去才看得全", NoticeHost.Unpin,
+                new NoticeAction("知道了", () => { }), new NoticeAction("稍后", () => { })), 1100);
+            await Step("V14-提醒挂着时来一条", () => NoticeHost.Show("已复制到剪贴板", "3 条记录已合并", NoticeTone.Success), 1000);
+            await Step("V15-那条收起，原地换回提醒", NoticeHost.HideForProbe, 1000);
+            await Step("V16-停上去长出说明", NoticeHost.ExpandForProbe, 900);
+            await Step("V17-离开，说明淡掉", NoticeHost.CollapseForProbe, 900);
+            await Step("V18-撤下，退到一半来新的", () => _ = InterruptAsync(), 1500);
+            await Step("V19-停上去，一行和卡片交叉淡变", NoticeHost.ExpandForProbe, 900);
+            await Step("V20-收掉", NoticeHost.HideForProbe, 900);
 
             var frames = await strip.StopAsync();
             report.Append("状态：\n\n" + string.Join("\n", states) + "\n\n");
@@ -283,6 +293,14 @@ internal static class NoticeScreenProbe
         }
 
         return right < 0 ? ("—", 0) : ($"{left},{top},{right},{bottom}", sum / count);
+    }
+
+    /// <summary>撤下提醒，退场走到一半（150 毫秒）来一条新的：形体应该从眼下的大小接着弹，不闪。</summary>
+    private static async Task InterruptAsync()
+    {
+        NoticeHost.Unpin();
+        await Task.Delay(150);
+        NoticeHost.Show("图片已保存", "桌面", NoticeTone.Success, new NoticeAction("打开", () => { }, Opens: true));
     }
 
     /// <summary>别的程序挂上来的一件事（V7 起）。</summary>
