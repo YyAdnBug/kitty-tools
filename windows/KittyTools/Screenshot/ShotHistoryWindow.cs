@@ -1476,7 +1476,13 @@ internal sealed partial class ShotHistoryWindow : Window
             await history.WritesDone(item.Id);
         }
 
-        return await Task.Run(() => ShotHistory.ReadOutput(item.Id));
+        var png = await Task.Run(() => ShotHistory.ReadOutput(item.Id));
+        if (png is not null)
+        {
+            ShotHistory.RememberSource(png, item.Source);
+        }
+
+        return png;
     }
 
     /// <summary>成品；没了就说一声、交回 null。</summary>

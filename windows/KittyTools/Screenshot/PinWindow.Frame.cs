@@ -520,8 +520,11 @@ internal sealed partial class PinWindow
         var perDip = PixelsPerDip;
         // 裁好的原图没编出来：标好的这张就当原图（再标时改不了这一次画的）。退回裁之前的那张，标注对不上位置，打的码会露出来
         var lost = original is not null && redone is null;
+        var source = ShotHistory.SourceFor(_png);
         _original = lost ? png : redone ?? _original ?? _png;
+        ShotHistory.RememberSource(_original, source);
         _annotations = lost ? Array.Empty<ShotAnnotationData>() : annotations;
+        ShotHistory.RememberSource(png, source);
         _png = png;
         if (cropped)
         {

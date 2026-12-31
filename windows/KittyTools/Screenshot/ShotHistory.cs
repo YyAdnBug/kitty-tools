@@ -177,6 +177,15 @@ internal sealed class ShotHistory
         }
     }
 
+    /// <summary>同一张截图又出了一份新的（从历史里重新读出来、钉图标过一遍）：来源跟过去，不然存的时候文件名里写成眼下的前台。</summary>
+    public static void RememberSource(byte[] png, string? source)
+    {
+        if (source is not null)
+        {
+            Sources.AddOrUpdate(png, source);
+        }
+    }
+
     public static string ImagePath(string id) => Path.Combine(Folder, id + ".png");
 
     public static string ThumbnailPath(string id) => Path.Combine(Folder, id + "-t.png");
@@ -587,8 +596,17 @@ internal sealed class ShotHistory
 
     public ShotItem? Find(string id) => _items.FirstOrDefault(item => item.Id == id);
 
-    /// <summary>原图（截图 / 长截图才有）；文件没了返回 null。</summary>
-    public static byte[]? ReadImage(string id) => ReadFile(ImagePath(id));
+    /// <summary>原图（截图 / 长截图才有），来源一起记上（改标注时存储要）；文件没了返回 null。UI 线程上调。</summary>
+    public static byte[]? ReadImage(string id)
+    {
+        var png = ReadFile(ImagePath(id));
+        if (png is not null)
+        {
+            RememberSource(png, Instance?.Find(id)?.Source);
+        }
+
+        return png;
+    }
 
     /// <summary>拷贝 / 存储 / 钉图用的成品：画了标注的是「编号-c.png」，没画的就是原图。</summary>
     public static byte[]? ReadOutput(string id) => ReadFile(ComposedPath(id)) ?? ReadFile(ImagePath(id));
@@ -943,11 +961,12 @@ internal sealed class ShotHistory
     /// <summary>
     /// 闲着（mac shotTextReader 的 isIdle + recorder == nil）：没在框选、长截图、录屏（连倒数）、录音（连待录），转 GIF / 压缩没在跑，
     /// 剪贴板的后台识字没在跑，启动器 / 剪贴板、翻译浮窗、主界面都收着（复查 C14），没开省电模式（同 mac 的低电量模式）。不闲就再等一轮。
-    /// 录屏的收尾（停下、写完文件）在 RecordingHost.StopCore 里是同步做完的，没有单独的「收尾中」（复查 A23）。
+    /// 停下以后还在存的录像、录音也算在忙（PLAN-v66 RecordingSaves；mac 存好才放掉 recorder）。
     /// </summary>
     private static bool Idle
         => !ScreenshotSession.IsActive && !ScrollingCapture.Active &&
            !RecordingHost.IsRecording && !RecordingCountdown.Active && !AudioHost.IsRecording && !AudioHost.IsArmed &&
+           !RecordingSaves.Busy &&
            !GifService.IsRunning && !CompressionService.IsRunning && !OcrQueue.Running &&
            !OverlayHost.IsVisible && !TranslateHost.IsVisible && !HomePanel.IsVisible && !SavingEnergy();
 

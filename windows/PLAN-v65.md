@@ -3,10 +3,10 @@
 2026-12-31。总方案 `PLAN-v62.md`；规格 `reference/mac-0.12.1/pin.md`；清单 `reference/mac-0.12.1/points/pin.txt`（156 行，全部在 §7）。
 **状态：在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v62-pin-d4368a`，交接 R377–R386，手测 4460–4539（用满了）。
 **第二轮**（同日，在合并后的 `claude/win-v62` 上）：改复查找到的、接别的块留的话、补 mac 当天中午的两处（`09fd4633` 钉图缩放换成滑条、`dd4e9b07` 圆钮悬停底），逐条在 §8。
-**第三批**（同日）：总复查 `v62-audit/gap-5.md` 归 pin 的三条，和 40 行「没对上行号」的，在 §8 末尾。
+**第三、四批**（同日）：总复查 `v62-audit/gap-5.md`、`gap-4.md` 归 pin 的几条，40 行「没对上行号」的，和别的块留给 pin 的逐条接在哪，在 §8 末尾。
 
 - 路径相对 `windows/`；没写目录的在 `KittyTools/Screenshot/`，`Core/` 指 `KittyTools.Core/`。对照的 mac 是 `41cd47d1`，加上 `09fd4633`、`dd4e9b07`。
-- **要和 island、ocr 一起并**：用了 island 的 `NoticeHost.ShowWith`（`00f947aa`）、ocr 的 `OcrService.CopyText` 和 `SayNotInstalled`（`1cf3a11c`），单编这条分支会缺这三个方法。ocr 的 `3de9c784` 已经并进来了。
+- **要和 island、ocr 一起并**：用了 island 的 `NoticeHost.ShowWith`（`00f947aa`）、ocr 的 `OcrService.CopyText` 和 `SayNotInstalled`（`1cf3a11c`），单编这条分支会缺这三个方法；还用了 rec 的 `RecordingSaves.Busy`（`211ee71e`），也要一起并。ocr 的 `3de9c784` 已经并进来了。
 - **设置同步表**：这一块加了 Shared 两个（`pinHidesFrame`、`screenshotFileName`），没有要迁移的；合并后 Shared 182、C 组 29。
 - 新设置行一行：`AddShotFileNameRow`（`Settings/SettingsWindow.NewPin.cs`），settings 块摆进页里了。新全局动作两个：`pinsToggle`、`pinsClose`，默认不设键。
 - 临时热键号：钉图停上去时挂 970–973、975–982（Esc 和带 Ctrl 的）；974（O）和第一轮用过的 990–992（A、方向键）都空出来了。
@@ -65,7 +65,7 @@
   **核对**：没点过钉图时按 A、O、方向键都归前台程序，点一下以后才归钉图；换图以后识出来的字清掉重认。识字、拷选中的字走 ocr 共用的 `SayIfSlowAsync` / `CopyText` / `SayNotInstalled`。
 - **R379 两个全局动作、撤销**（`PinHost.ToggleHidden` / `CloseAllByUser` / `Undo`、`HotKeyDefaults`、`ActionSections`、`ShellRuntime.RunAction`）。关掉的钉图先藏着，那条提示收了才真的关（`NoticeHost.ShowWith` 的 `gone`；再说一遍时前一条被换掉不算，`_undoTurn`）。托盘、主界面、快捷键页、启动器都认这两个编号。
   **核对**：别的程序全屏时提示不出，`gone` 当场就叫：钉图还在淡，要淡完再关（`Discard` 看 `_keep`）；点「撤销」是先放回来、后叫 `gone`。
-- **R380 截图文件名**（`Core/ShotFileName.cs`、`ScreenshotOutput.FileStem` / `QuickSavePngAsync` / `SavePngAsAsync`、`ShotHistory.SourceFor`）。程序名按图记着（`ConditionalWeakTable`，图放掉就没了），历史里再存用记录里的来源。
+- **R380 截图文件名**（`Core/ShotFileName.cs`、`ScreenshotOutput.FileStem` / `QuickSavePngAsync` / `SavePngAsAsync`、`ShotHistory.SourceFor`）。程序名按图记着（`ConditionalWeakTable`，图放掉就没了），历史里再存用记录里的来源；从历史读出来的、钉图标过一遍换上来的是新的一份，来源跟过去（`ShotHistory.RememberSource`），所以钉图、角落卡存的时候不用另传 `app`。
   **核对**：拖出去、拷贝成文件、共享三条路也用上了规则；另存为的建议名对。
 - **R381 角落缩略图**（`ShotToss.cs` 的三条路 `Toss` / `Glide` / `Pop`、`Core/ShotTossPath.cs`、`ScreenshotCard.cs`）。飞行卡片离落点不到一个像素就交接（最早 0.45 秒、最晚 0.75 秒）。
   **先核对**：① `--clothesline-screen-test` 的 ⑥、`--overlay-screen-test` 的 card 段，交接那一帧没有跳；② GIF 转完弹出来——图是 GIF 字节直接给 `CanvasBitmap.LoadAsync`，只要第一帧；③ 同时压两段，关掉一张卡只停那一段（`CompressionService.Cancel(路径)`）。
@@ -102,6 +102,8 @@
 
 - **island**：晾衣绳换成 `NoticeFullScreen.Covers` 以后，`NoticeHost.ForegroundBounds()` 和 `NoticeRules.HidesInFullScreen` 没有产品代码在用了（后者有单测），可以删。
 - **settings**：速查表「截图历史」组补一行 `Ctrl+Z`「撤销删除」；「钉图」组的「滚轮」那几行前面补「拖边、拖角 改大小」。都只是说明，不补也能用。
+- **ocr**：标注窗口里存储、另存为没带来源：出的图是新的一份，前台又是标注窗口自己，文件名里的「App」会空着。`LongAnnotateWindow.Save` 那三处加上 `app: _png is null ? null : ShotHistory.SourceFor(_png)` 就行：两个 `SavePngAsAsync` 都收 `app` 了，从历史、钉图、角落卡打开的那张图也都记着来源（`ShotHistory.ReadImage` 顺手记的，`ScreenshotSession.StartEditing` 不用改）。
+- **shot**：`ScreenshotSession.ForegroundAppName` 里「任务栏在前台」那个条件加上 `|| PinHost.Owns(hwnd)`：点过的钉图自己成了前台，存一张没有来源的（剪贴板里钉的图、文字卡片）时「App」会空着；mac 点钉图不换前台，写的是正在用的那个程序。
 - **主会话**：`gap-5.md` 第 6 条里 pin 的五处（`PinWindow.cs` 两处「没能钉到屏幕」、`ShotHistoryWindow.cs`「打不开这个文件」、`ScreenshotCard.cs`「没能复制」、`ScreenshotOutput.cs` 存储失败）没动：那一条要一个全 App 共用的函数，等定了归谁写再换。
 
 ## 4. 手测（4460–4539，写法照 `HANDTEST.md`；都**没测**）
@@ -139,7 +141,7 @@
 
 4484. ★ **设置行**（settings 块摆好以后）：设置 › 截图 › 高级 › 截图文件名 → 小字边打边变；「插入」点「{时间}」→ 空着时先填默认的那一句再接上；拨「存成 JPG」→ 小字的扩展名跟着变。
 4485. ★ **五条路**：规则写 `{App} {日期}`，在浏览器里截一张 → 存储、另存为的建议名、从角落卡拖到桌面、拷贝成文件后在文件夹里粘贴、共享，名字都是「浏览器名 日期」。
-4486. **历史里再存**：隔一阵从截图历史存那一张 → 还是当时的程序，日期是现在的。
+4486. **历史里再存**：隔一阵从截图历史存那一张 → 还是当时的程序，日期是现在的。从历史、晾衣绳把它钉出来，换到别的程序再在钉图上 Ctrl+S、「另存为…」→ 也是当时的程序；钉图标过一遍、裁过再存同样。
 4487. **重名、怪字符**：一秒内存两张 → 第二张后面是「 2」；规则写 `a/b:c?` → 「a-b-c-」；只写 `CON` → 存得下来。
 4488. **录屏不跟**：录一段 → 还是「录屏 日期 时间」。
 4489. **英文界面**：规则里的中文词照样认；换成英文界面后「插入」给的是英文词。
@@ -482,3 +484,25 @@ mac 这扇窗口没有自己的动画，Windows 也没有；删、放回时没�
 **「没对上行号」的 40 行**（`v62-audit/miss-pin.txt`，`ClotheslineView` 20 行、`ShotHistoryView` 20 行）：**真漏 0 处**。都在 §7.5、§7.6 里，只是写成「View 45」、或者两个文件合一张表没带文件名，脚本认不出；现在每个行号都带上了文件名。40 行逐条又对了一遍 mac 和 Windows 的代码，结论不变，只补了一句「多远起拖是系统定的」。
 
 **单测**：照 mac 的 `pinZoomSlider`、`pinZoomButtonFoldsWhenNarrow` 补全（`PinFrameTests.ZoomSliderKeepsTheTopRightCorner`、`ZoomButtonFoldsWhenNarrow`）；没跑，算式另用 Python 走过一遍，每一步都对得上。
+
+**第四批**（`v62-audit/gap-4.md` 归 pin 的两件，和别的块 §3.9 里点名给 pin 的）：
+
+- **第 2 条末尾，钉图在前台时的 Ctrl+C**：上一批改了，`PinWindow.OnKeyDown` 先问 `SelectionOverlayWindow.IsStrayCopy`（里面就是 Core `ShotKeys.IsStrayCopy`，外加认是不是别的程序发的）。
+- **存储时的程序名**：`PinWindow` 三处、`ScreenshotCard` 两处没传 `app`，但来源按图记着，刚截的那张本来就查得到。真跟丢的是**换了一份图**的两条路：从历史、晾衣绳钉出来的（从文件重新读的），钉图标过一遍的（换成标好的那张）。在读图、换图的地方把来源跟过去，五处都对了，不用一处一处传。`SavePngAsAsync(PixelBounds …)` 加了 `app`。没有来源的（剪贴板里钉的图、文字卡片）照旧看存的那一刻在用哪个程序，同 mac。
+
+| 谁留的 | 说什么 | 接在哪 |
+|---|---|---|
+| ocr（PLAN-v64） | 识字外面包 `SayIfSlowAsync`、不出结果的调 `HideSlowNotice` | `PinWindow.RecognizedTextAsync`、`RecognizeAsync`、右键「翻译」；`ShotHistoryWindow.RecognizeAsync` |
+| ocr（PLAN-v64） | `SayNotInstalled`、`CopyText`、`NotifyCopied` | 同上，加 `PinWindow.CopySelected` |
+| rec（PLAN-v66） | 录屏卡右下角的「修剪…」 | `ScreenshotCard` 四角那一段（`Trim(video)`） |
+| rec（PLAN-v66） | 取消只停这一段 | `ScreenshotCard.Compress`（`CompressionService.Cancel(video)`），转 GIF 同样 |
+| rec（PLAN-v66） | 「一次只做一段」的注释 | `ScreenshotCard.ConvertToGif` 上面，改了 |
+| rec（PLAN-v66） | 停下以后录像还在存时，不算闲着 | **这批补的**：`ShotHistory.Idle`（写着「pin / shot」，两边都没接） |
+| island（PLAN-v67） | 晾衣绳认全屏换 `NoticeFullScreen.Covers` | `Clothesline.Suppressed` |
+| island（PLAN-v67） | `NoticeHost.ShowWith` | `PinHost` 关闭全部、`ShotHistoryWindow.Forget`、`ScreenshotCard` 移到回收站 |
+| input（PLAN-v74） | 收起时整扇淡出用 `PanelStandIn.Cover` | **不用**：钉图自己连着缩小一起整扇淡（`PinWindow.FadeOut`）；晾衣绳是滑走的，关了动画效果时露面用 `WindowReveal.WhenDrawn(fades: true)`；截图历史是普通窗口，系统自己淡；角落卡、大图「不进截图」，照不出自己（§7.8） |
+| input（PLAN-v74） | 分段在后台退灰 | `ShotHistoryWindow.OnActivated` |
+| input（PLAN-v74） | 卡片落地 `Tray.Pop()` | shot 接了（它的 `Clothesline.cs` 两处、`ScreenshotCard.cs` 一处），这边不再接 |
+| input（PLAN-v74） | 钉图两项登记成全局动作 | `PinHost.ToggleHidden`、`CloseAllByUser`（R379） |
+| calm（PLAN-v71） | 恢复数据时 `shots` 一起挪 | `Storage/Recovery.cs` |
+| shot（PLAN-v63） | 圆钮同心、`NotifyCopied`、它动过的三个文件 | 本来就同心；接了；留着它的 |
