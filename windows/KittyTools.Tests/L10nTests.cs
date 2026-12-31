@@ -467,6 +467,15 @@ public sealed class L10nTests
             "中文示例便签里的「左 / 右」边缘（英文那份另写）；自动备份的文件名永远不翻"),
         ("KittyTools/Recording/AudioDevices.cs", new[] { "免提" }, false, "认蓝牙耳机的麦克风（设备名里的「免提」，PLAN-v43 第 66 条）：只用来判断，不显示"),
         ("KittyTools/Recording/WasaCapture.cs", new[] { "不支持的采样位数" }, false, "异常只用来跳出，界面上说的是错误码"),
+        ("KittyTools/Clipboard/SnippetTyping.cs", new[] { "没有焦点元素", "控件种类 {0}", "，第一段 {0} 个字" }, false,
+            "--platform-probe 的报告（DescribeForProbe），不显示"),
+        ("KittyTools/Screenshot/PinWindow.Slider.cs",
+            new[]
+            {
+                "**不对** ", "点放大镜没弹出滑块", "钉图 {0},{1}", "从最小拖到最大", "那一行最多挪", "一路变大，没有回头", "点百分比回到", "收起以后没留着",
+                "右键菜单没开出来", "「透明度 ▸」里是滑块", "拖到 40% 钉图跟着变",
+            }, false,
+            "--pin-text-probe 的报告（ProbeSlidersAsync），不显示"),
         ("KittyTools/Screenshot/LongAnnotateWindow.cs", new[] { "原来的字", "改过的字", "电话 138", "邮箱 zhang", "身份证 110" }, false, "截图自检的样例"),
         ("KittyTools/Screenshot/ScreenshotTranslator.cs", new[] { "Ag国" }, false, "量字高用的字，不显示"),
         ("KittyTools/Screenshot/SelectionOverlayWindow.TranslationCard.cs", new[] { "识别元素的默认值改为关闭", "设置 › 截图 › 截图翻译时" }, false,

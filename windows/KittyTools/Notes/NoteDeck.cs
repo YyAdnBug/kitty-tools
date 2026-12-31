@@ -969,6 +969,13 @@ internal sealed partial class NoteDeckBay
     {
         _summonedFrom = PInvoke.GetForegroundWindow();
         Activity();
+        // 有程序全屏盖着时快捷键照样叫得出来（mac 那一列的窗口带 fullScreenAuxiliary；「一直展开」又没开「盖在全屏程序上」的除外）。
+        // 这一列一拿到键盘，前台就是我们自己、不再算盖着；收回去键盘还给那个程序，看前台的那一下（CheckFullScreen）再算回来
+        if (!NoteDeck.Options.AlwaysFanned)
+        {
+            _covered = false;
+        }
+
         Send(NoteDeckEvent.PillEntered(dragKeyDown: false, allowed: true));
         if (_state.Phase != NoteDeckPhase.Fanned || Tabs.Count == 0)
         {

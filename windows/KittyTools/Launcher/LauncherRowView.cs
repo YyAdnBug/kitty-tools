@@ -197,10 +197,25 @@ internal sealed partial class LauncherRowView : Grid
 
     public int Index { get; }
 
+    public bool Hovered => _hovered;
+
     public void SetHovered(bool hovered)
     {
         _hovered = hovered;
         ApplyHover();
+    }
+
+    /// <summary>
+    /// 换了一批结果、整行是新建的，而指针一直停在这个位置：悬停底一出来就在，不从头淡一遍（mac 行按 id 认、跨更新是同一行）。
+    /// 要在 SetSelected 之前调：还没进可视树时排着的淡入淡出都按这个状态走。
+    /// </summary>
+    public void KeepHovered(bool selected)
+    {
+        _hovered = true;
+        if (!selected)
+        {
+            ElementCompositionPreview.GetElementVisual(_hover).Opacity = 1f;
+        }
     }
 
     public void SetMarked(bool marked)
@@ -269,7 +284,8 @@ internal sealed partial class LauncherRowView : Grid
     /// 按住 Ctrl 150 ms：种类换成「Ctrl+N」键帽（看得见的前九行，每行错开 15 ms；slot 是从看得见的第一行数起第几行，PLAN-v26 L6）；松开换回。
     /// 露着的时候列表滚了，只换编号、不再淡一遍。
     /// </summary>
-    public void SetShortcutShown(bool shown, int slot)
+    /// <param name="animate">false = 露着的时候新建出来的行（换了结果、滚进来的）：直接是键帽，不再淡一遍（mac 新行一出来就是那个样子）。</param>
+    public void SetShortcutShown(bool shown, int slot, bool animate = true)
     {
         if (slot is < 0 or >= 9)
         {
@@ -293,9 +309,18 @@ internal sealed partial class LauncherRowView : Grid
         // 种类淡出，键帽从 0.9 长出来（mac KeyCap .scaleEffect(0.9)）；来回都是 easeOut 0.12（mac Curve.fadeIn）
         var delay = Motion.Reduced ? 0 : Math.Max(0, slot) * 15;
         var label = (FrameworkElement?)_trailingButton ?? _kind;
-        Motion.EaseOut(label, shown ? 0 : 1, MotionCurves.FadeInSeconds, delay);
+        if (animate)
+        {
+            Motion.EaseOut(label, shown ? 0 : 1, MotionCurves.FadeInSeconds, delay);
+            Motion.KeyHint(_shortcut, shown, delay);
+        }
+        else
+        {
+            ElementCompositionPreview.GetElementVisual(label).Opacity = shown ? 0f : 1f;
+            ElementCompositionPreview.GetElementVisual(_shortcut).Opacity = shown ? 1f : 0f;
+        }
+
         label.IsHitTestVisible = !shown;
-        Motion.KeyHint(_shortcut, shown, delay);
 
         if (_hotKey is not null)
         {

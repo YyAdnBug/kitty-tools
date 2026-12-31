@@ -208,7 +208,8 @@ internal sealed class NoteSheetView
         header.Background = new SolidColorBrush(Colors.Transparent);
         header.PointerPressed += (_, e) =>
         {
-            if (ReferenceEquals(e.OriginalSource, header))
+            // 只认左键：右键、中键进了系统的挪窗口循环，等不到松开左键，窗口会一直粘在鼠标上（mac 也只有左键拖得动）
+            if (ReferenceEquals(e.OriginalSource, header) && e.GetCurrentPoint(header).Properties.IsLeftButtonPressed)
             {
                 _host.GripPressed?.Invoke(e);
             }

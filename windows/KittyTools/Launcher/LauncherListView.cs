@@ -11,6 +11,7 @@ using System.Diagnostics;
 using KittyTools.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.UI;
@@ -36,6 +37,12 @@ internal sealed partial class LauncherListView : Grid
     private LauncherListLayout _layout = new(Array.Empty<double>(), Array.Empty<int>());
     private Func<int, LauncherRowView> _build = _ => throw new InvalidOperationException();
     private int _selected = -1;
+
+    /// <summary>换了一批结果时接着算悬停的那一行：系统还没给它发过「移入」，所以也不会发「移出」，指针一动自己核一遍。</summary>
+    private LauncherRowView? _keptHover;
+
+    /// <summary>换之前悬停着的那一行（行号、是哪一项）：换完还在原处的那一行接着算；-1 = 没有。</summary>
+    private (int Index, string Id) _hoverBefore = (-1, string.Empty);
 
     /// <summary>上一下点中的那一项：双击要两下都点在它上面（点箭头换了一批结果，第二下落在新的一行上不能把它打开）。</summary>
     private string? _lastTapped;
@@ -84,6 +91,12 @@ internal sealed partial class LauncherListView : Grid
         Children.Add(_scroll);
 
         _scroll.ViewChanged += (_, _) => Realize();
+        AddHandler(PointerMovedEvent, new PointerEventHandler((_, args) => CheckKeptHover(args)), true);
+        PointerExited += (_, _) =>
+        {
+            _keptHover?.SetHovered(false);
+            _keptHover = null;
+        };
         // 用户自己滚了：不再追选中（mac RevealsSelection：拖、滚时放弃待滚的目标）
         _scroll.AddHandler(PointerWheelChangedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => _scrollAnimation = null), true);
         SizeChanged += (_, args) =>
@@ -128,6 +141,12 @@ internal sealed partial class LauncherListView : Grid
         var oldPath = _rows.TryGetValue(0, out var first) && first.Item.ShowsHidden is not null ? first.Item : null;
         // 计算卡那一行跨按键是同一行（mac rowID「calculation」）：记下旧的结果，新行建好后从它淡变过去
         var oldResult = _rows.Values.FirstOrDefault(row => row.Item.Kind == LauncherKind.Calculation)?.Item.Title;
+        // 指针底下那一行也是：换完还在原来的位置、一样高，悬停底接着在，不灭一下再亮（手测 5374）
+        var hovered = _rows.Values.FirstOrDefault(row => row.Hovered);
+        _hoverBefore = hovered is not null && hovered.Index < layout.Count && _layout.Pinned == layout.Pinned
+                       && layout.Top(hovered.Index) == _layout.Top(hovered.Index) && layout.Height(hovered.Index) == _layout.Height(hovered.Index)
+            ? (hovered.Index, hovered.Item.Id)
+            : (-1, string.Empty);
         _layout = layout;
         _build = build;
         _selected = selected;
@@ -161,6 +180,7 @@ internal sealed partial class LauncherListView : Grid
         }
 
         Realize(force: true);
+        _hoverBefore = (-1, string.Empty);
         MoveHighlight(MotionCurve.Instant);
         if (oldResult is not null)
         {
@@ -235,9 +255,26 @@ internal sealed partial class LauncherListView : Grid
     /// <summary>拖起来了、面板收了：各行去掉悬停底（拖着的时候系统不发「移出」，不清的话底色会留在那一行）。</summary>
     public void ResetHover()
     {
+        _keptHover = null;
         foreach (var row in _rows.Values)
         {
             row.SetHovered(false);
+        }
+    }
+
+    /// <summary>指针动了：接着算悬停的那一行其实不在指针底下了（一步跳到了别处），把它的悬停底收掉。</summary>
+    private void CheckKeptHover(PointerRoutedEventArgs args)
+    {
+        if (_keptHover is not { } kept)
+        {
+            return;
+        }
+
+        var at = args.GetCurrentPoint(kept).Position;
+        if (kept.Parent is null || at.X < 0 || at.Y < 0 || at.X >= kept.ActualWidth || at.Y >= kept.ActualHeight)
+        {
+            _keptHover = null;
+            kept.SetHovered(false);
         }
     }
 
@@ -304,6 +341,9 @@ internal sealed partial class LauncherListView : Grid
 
     /// <summary>自检：像滚轮那样带惯性滚到 offset。</summary>
     internal void WheelForProbe(double offset) => _scroll.ChangeView(null, offset, null, disableAnimation: false);
+
+    /// <summary>自检（MotionScreenProbe.Launch）：当成指针停在第 index 行上。</summary>
+    internal void HoverForProbe(int index) => RowAt(index)?.SetHovered(true);
 
     private void ScrollNow(double offset)
     {
@@ -408,13 +448,20 @@ internal sealed partial class LauncherListView : Grid
             {
                 row = _build(index);
                 Hook(row);
+                // 滚下去过的时候只认同一项：换成别的结果会滚回顶上，指针底下就不是它了
+                if (index == _hoverBefore.Index && (top < 0.5 || pinned || row.Item.Id == _hoverBefore.Id))
+                {
+                    row.KeepHovered(index == _selected);
+                    _keptHover = row;
+                }
+
                 row.SetSelected(index == _selected);
                 _rows[index] = row;
                 (pinned ? _pinned : _canvas).Children.Add(row);
                 if (_shortcutsShown)
                 {
                     // 放进列表以后再露键帽：还没进可视树时那一下淡入要等到 Loaded，中间松开 Ctrl 的话，它会把收掉的键帽又放出来
-                    row.SetShortcutShown(true, index - _shortcutBase);
+                    row.SetShortcutShown(true, index - _shortcutBase, animate: false);
                 }
             }
             else if (!force)

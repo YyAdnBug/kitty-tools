@@ -4,6 +4,7 @@
 // - launch-05（拨眼睛）：只有眼睛那一小块在动（pop），列表当场换好；
 // - launch-06（从第一行绕到最后一行）：面包屑那一行原地不动，只有它下面的在滚（snap）；它的选中底当场没、列表里的当场在最后一行；
 // - launch-07（拿掉一行）：那一行在原处淡掉、下面的往上走 40，settle；选中底不动；
+// - launch-09 / 10（指针停在一行上、按着 Ctrl，结果又来了一遍）：一个像素都不变，悬停底和键帽不灭一下再亮。
 // - launch-08（打不开）：28 高的一行淡入，下面的同时往下让，settle。
 using KittyTools.Core;
 
@@ -49,6 +50,15 @@ internal static partial class MotionScreenProbe
         await Task.Delay(300);
         await SegmentAsync("launch-07-remove", area, launcher.ProbeRemoveSelected, 800);
         await SegmentAsync("launch-08-error", area, launcher.ProbeError, 800);
+        SetLauncher(@"C:\Windows\");
+        await Task.Delay(900);
+        launcher.ProbeHover(3, keys: false);
+        await Task.Delay(400);
+        await SegmentAsync("launch-09-refresh-hover", area, launcher.ProbeRefresh, 500);
+        launcher.ProbeHover(3, keys: true);
+        await Task.Delay(500);
+        await SegmentAsync("launch-10-refresh-keys", area, launcher.ProbeRefresh, 500);
+        launcher.ProbeHover(3, keys: false);
         OverlayHost.Hide(restoreForeground: false);
         await Task.Delay(300);
     }

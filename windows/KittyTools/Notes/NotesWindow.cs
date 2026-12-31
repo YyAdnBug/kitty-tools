@@ -607,6 +607,7 @@ internal sealed class NotesWindow : Window
         WindowRelease.OnActivated(this, state =>
         {
             _active = state != WindowActivationState.Deactivated;
+            _sheet.Editor.WindowActive = _cardSheet.Editor.WindowActive = _active;
             if (!_active)
             {
                 NoteStore.Instance?.Flush();

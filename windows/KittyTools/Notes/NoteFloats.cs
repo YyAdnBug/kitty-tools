@@ -392,6 +392,7 @@ internal sealed partial class NoteFloatWindow : Window
         };
         WindowRelease.OnActivated(this, state =>
         {
+            Sheet.Editor.WindowActive = state != WindowActivationState.Deactivated;
             if (state != WindowActivationState.Deactivated)
             {
                 NoteFloats.Touch(_id);

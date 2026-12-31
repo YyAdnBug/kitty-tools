@@ -56,6 +56,11 @@ internal static class NotesUiProbe
             }
 
             await Task.Delay(800);
+            if (Environment.GetEnvironmentVariable("KITTY_NOTES_UI_PROBE") == "cover")
+            {
+                await CoverAsync(store, report);
+                return;
+            }
 
             // 快速记一条
             NoteCaptureWindow.Toggle();
@@ -222,6 +227,70 @@ internal static class NotesUiProbe
 
         store.Flush();
         return ids;
+    }
+
+    /// <summary>
+    /// KITTY_NOTES_UI_PROBE=cover（手测 5366、5369）：浮着的便签光标停在有标记的一行，换到自己的另一扇窗口 → 标记当场藏起来，
+    /// 换回来又露出来；当成有程序全屏盖着，叫「屏幕边缘的便签」→ 那一列出得来、拿得到键盘，再叫一次收回。
+    /// 不真的铺一扇满屏窗口（用户可能正用着电脑）：盖没盖着直接置上，后面走的是同一条路。
+    /// </summary>
+    private static async Task CoverAsync(NoteStore store, StringBuilder report)
+    {
+        static unsafe IntPtr Front() => (IntPtr)Windows.Win32.PInvoke.GetForegroundWindow().Value;
+
+        static async Task<bool> BringAsync(Window window)
+        {
+            var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
+            for (var tries = 0; tries < 10 && Front() != handle; tries++)
+            {
+                window.Activate();
+                Windows.Win32.PInvoke.SetForegroundWindow(new Windows.Win32.Foundation.HWND(handle));
+                await Task.Delay(200);
+            }
+
+            await Task.Delay(300);
+            return Front() == handle;
+        }
+
+        var note = store.Create("**粗体**\n第二行", "标记");
+        NotesWindow.ShowWindow();
+        NotesWindow.ProbeInstance?.AppWindow.MoveAndResize(new RectInt32(40, 40, 900, 600));
+        NoteFloats.Float(note.Id, null, dragging: false);
+        await Task.Delay(900);
+        if (NoteFloats.ProbeWindows.OfType<NoteFloatWindow>().LastOrDefault() is not { } floating || NotesWindow.ProbeInstance is not { } other)
+        {
+            report.Append("- 窗口没出来\n");
+            return;
+        }
+
+        var front = await BringAsync(floating);
+        floating.Sheet.FocusBody();
+        floating.Sheet.Editor.Select(new NoteRange(2, 0));
+        await Task.Delay(400);
+        report.Append($"- 浮动便签在前台 {front}，露着标记 {floating.Sheet.Editor.ShownLinesForProbe} 行（期望 1）\n");
+        front = await BringAsync(other);
+        report.Append($"- 换到全部便签窗口 {front}，浮着的那张露着标记 {floating.Sheet.Editor.ShownLinesForProbe} 行（期望 0）\n");
+        front = await BringAsync(floating);
+        report.Append($"- 换回来 {front}，露着标记 {floating.Sheet.Editor.ShownLinesForProbe} 行（期望 1）\n");
+        if (NoteDeck.ProbeBay is not { } bay)
+        {
+            report.Append("- 屏幕边缘那叠没建\n");
+            return;
+        }
+
+        string Shown() => string.Join('、', bay.ProbeWindows().Where(part => part.Window.AppWindow.IsVisible).Select(part => part.Name));
+        NoteDeckBay.ProbeHold = true;
+        bay.SetCovered(true);
+        await Task.Delay(300);
+        report.Append($"- 当成被全屏盖着：露着的 [{Shown()}]（期望没有）\n");
+        NoteDeck.Summon();
+        await Task.Delay(700);
+        var column = bay.ProbeWindows().Select(part => part.Window).OfType<NoteDeckColumnWindow>().FirstOrDefault();
+        report.Append($"- 叫出来：露着的 [{Shown()}]（期望标签列），键盘在它那儿 {column is not null && Front() == WinRT.Interop.WindowNative.GetWindowHandle(column)}\n");
+        NoteDeck.Summon();
+        await Task.Delay(700);
+        report.Append($"- 再叫一次：露着的 [{Shown()}]（前台是自己，期望只有药丸）\n");
+        NoteDeckBay.ProbeHold = false;
     }
 
     private static async Task ShootBay(NoteDeckBay bay, string directory, string name, StringBuilder report)

@@ -214,13 +214,20 @@ internal static partial class Thumbnails
                 IsHitTestVisible = false,
             };
             var label = new TextBlock { Text = names[at], FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis };
-            var stack = new StackPanel { Spacing = spacing, Children = { new Grid { Children = { frame, ring } }, label } };
+            // 圈贴着图：名字比图宽时（英文）不跟着撑宽（mac 的圈是图的 overlay）；大卡的图不定宽，铺满一格
+            var picture = new Grid
+            {
+                Children = { frame, ring },
+                HorizontalAlignment = double.IsNaN(frame.Width) ? HorizontalAlignment.Stretch : HorizontalAlignment.Center,
+            };
+            var stack = new StackPanel { Spacing = spacing, Children = { picture, label } };
             var button = new Button
             {
                 Content = stack,
                 Padding = new Thickness(0),
                 BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(10),
+                // 按钮按这个圆角裁内容：跟着选中圈写 10 的话，底下那行字长一点（英文的 Elements in Windows）两头就被切掉一两个像素
+                CornerRadius = new CornerRadius(4),
             };
             SettingsUi.Plain(button);
             // 读屏念「行名，选项」（mac 一排是一组、组名是行名：「截完图放哪，角落的缩略图，已选中」）

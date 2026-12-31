@@ -712,6 +712,15 @@ public sealed partial class LauncherPanel : UserControl
 
     internal void WheelForProbe(double offset) => _list.WheelForProbe(offset);
 
+    /// <summary>自检（MotionScreenProbe.Launch）：当成指针停在第 index 行上、按住了 Ctrl；再用同一批结果重画一遍列表。</summary>
+    internal void ProbeHover(int index, bool keys)
+    {
+        _list.HoverForProbe(index);
+        SetKeyHints(keys);
+    }
+
+    internal void ProbeRefresh() => Render(_selectedId, resetScroll: false);
+
     /// <summary>Enter（没有修饰键）。</summary>
     /// <summary>自检：开 / 关 Ctrl+K 菜单（同按 Ctrl+K，PLAN-v20 L2）。</summary>
     internal void ProbeActions() => ToggleActions();

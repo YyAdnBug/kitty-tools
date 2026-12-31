@@ -73,6 +73,9 @@ internal sealed class VideoTrimWindow : Window
     private double _end;
     private Drag _drag;
 
+    /// <summary>按下去的那一点离把手的线多远（拖着时一直保持）。</summary>
+    private double _grab;
+
     /// <summary>正放着：播放头挂在屏幕刷新上。</summary>
     private bool _rolling;
 
@@ -442,6 +445,8 @@ internal sealed class VideoTrimWindow : Window
         _drag = Math.Abs(x - left) <= HandleWidth && Math.Abs(x - left) <= Math.Abs(x - right) ? Drag.Start
             : Math.Abs(x - right) <= HandleWidth ? Drag.End
             : Drag.Playhead;
+        // 按在把手的哪儿就一直是那儿：按住不动首尾不跳（系统的修剪条也是），拖多少挪多少
+        _grab = _drag switch { Drag.Start => x - X(_start), Drag.End => x - X(_end), _ => 0 };
         _marks.CapturePointer(e.Pointer);
         Move(x);
         e.Handled = true;
@@ -458,7 +463,7 @@ internal sealed class VideoTrimWindow : Window
     /// <summary>拖着：开头不越过结尾（反过来也一样），画面跳到拖到的那一帧；挪播放头只在留下的那一段里。</summary>
     private void Move(double x)
     {
-        var at = Seconds(x);
+        var at = Seconds(x - _grab);
         switch (_drag)
         {
             case Drag.Start:

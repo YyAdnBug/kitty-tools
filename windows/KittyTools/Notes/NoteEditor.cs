@@ -85,6 +85,9 @@ internal sealed partial class NoteEditor
     /// <summary>上次排的时候代码块里每一行的角色（现在的位置：改字时跟着挪）；mac 记在字上的 roleKey。</summary>
     private List<(NoteRange Range, NoteMarkdown.Role Role)> _roles = new();
     private HashSet<int> _shownLines = new();
+
+    /// <summary>自检（NotesUiProbe）：现在露着 Markdown 标记的有几行。</summary>
+    internal int ShownLinesForProbe => _shownLines.Count;
     private int _styledUntil;
     private int _applyingDepth;
     private bool _readOnly;
@@ -249,6 +252,25 @@ internal sealed partial class NoteEditor
     public bool HasFocus => _box.FocusState != FocusState.Unfocused;
 
     public void Focus() => _box.Focus(FocusState.Programmatic);
+
+    /// <summary>
+    /// 这扇窗口在不在前台（窗口的 Activated 告诉它）。窗口退到后台时 WinUI 的正文框不算失焦，露着的 Markdown 标记要靠它藏回去
+    /// （mac 窗口不是 key 时一样不露）；回到前台再露出来。
+    /// </summary>
+    public bool WindowActive
+    {
+        get => _windowActive;
+        set
+        {
+            if (_windowActive != value)
+            {
+                _windowActive = value;
+                SyncMarkers();
+            }
+        }
+    }
+
+    private bool _windowActive = true;
 
     /// <summary>正文的字离左右多远（和标题、底下小字同一条边线：那叠 / 浮动便签 14，全部便签窗口 20，同 mac）；滚动条照旧贴右边。</summary>
     public void SetMargin(double margin) => _box.Padding = new Thickness(margin, 8, margin, 16);
@@ -1315,14 +1337,14 @@ internal sealed partial class NoteEditor
 
         // 左键还按着（点进来的那一下、正在拖选）：先不露，露出来字会在鼠标底下挪，点中的就不是想点的那一行、拖选也选不准
         // （mac setSelectedRanges 的 stillSelecting、syncUnlessClicking）。点了别处丢了焦点的照旧当场藏
-        if (HasFocus && (Windows.Win32.PInvoke.GetAsyncKeyState(LaunchSteal.PrimaryButton) & 0x8000) != 0)
+        if (HasFocus && _windowActive && (Windows.Win32.PInvoke.GetAsyncKeyState(LaunchSteal.PrimaryButton) & 0x8000) != 0)
         {
             SyncWhenReleased();
             return;
         }
 
         var wanted = new HashSet<int>();
-        if (HasFocus && _markdown)
+        if (HasFocus && _windowActive && _markdown)
         {
             var selection = Selection;
             var lines = NoteText.LineRange(_text, selection);

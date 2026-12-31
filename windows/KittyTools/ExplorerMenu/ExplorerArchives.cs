@@ -472,7 +472,7 @@ internal static partial class ExplorerArchives
                     var unpacked = await Task.Run(() => Unpack(archive, argument, destination, password, trash, progress, token));
                     result = unpacked;
                     Log.Info($"explorer.extracted ok={unpacked.Result is not null} stopped={unpacked.Stopped} unwritable={unpacked.Unwritable} asks={unpacked.AsksPassword}");
-                    return unpacked.AsksPassword ? null : () => ReportUnpack(unpacked, archive, trash);
+                    return unpacked.AsksPassword ? null : () => ReportUnpack(unpacked, archive, destination, trash);
                 });
                 return result;
             },
@@ -601,7 +601,7 @@ internal static partial class ExplorerArchives
         }
     }
 
-    private static void ReportUnpack(Unpacked result, string archive, bool trash)
+    private static void ReportUnpack(Unpacked result, string archive, string destination, bool trash)
     {
         var name = Path.GetFileName(archive);
         if (result.Stopped)
@@ -612,9 +612,10 @@ internal static partial class ExplorerArchives
 
         if (result.Unwritable)
         {
-            // 同 mac 拍板 B1：只读的盘、没有写权限的文件夹，换个地方再做
-            NoticeHost.Show(T("放不到压缩包旁边"), T("这个位置是只读的，或者没有权限写"), NoticeTone.Warning,
-                Elsewhere(Path.GetDirectoryName(archive) ?? archive, place => _ = ExtractOneAsync(archive, place, trash)));
+            // 同 mac 拍板 B1：只读的盘、没有写权限的文件夹，换个地方再做。说的是这一次写不了的那个位置（另选的也写不了时
+            // 不能还说「压缩包旁边」），写不了的就是下载文件夹时不再给「放到下载」
+            NoticeHost.Show(T("没有解压「{0}」", name), T("这个位置是只读的，或者没有权限写"), NoticeTone.Warning,
+                Elsewhere(destination, place => _ = ExtractOneAsync(archive, place, trash)));
             return;
         }
 

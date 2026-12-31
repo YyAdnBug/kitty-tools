@@ -307,7 +307,6 @@ public static partial class L10nTable
         ("正在解压", "Extracting"),
         ("「{0}」的名字里有系统 tar 认不了的字，先改个名再解压", "“{0}” has characters in its name that the system’s tar can’t handle. Rename it, then extract"),
         ("压缩包里是空的", "The archive is empty"),
-        ("放不到压缩包旁边", "Can’t put it next to the archive"),
         ("这个位置是只读的，或者没有权限写", "This location is read-only, or you don’t have permission to write to it"),
         ("压缩包移到了回收站", "archive moved to the Recycle Bin"),
         ("压缩包没能移到回收站", "archive couldn’t be moved to the Recycle Bin"),

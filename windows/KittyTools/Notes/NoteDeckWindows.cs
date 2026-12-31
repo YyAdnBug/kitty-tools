@@ -1733,6 +1733,7 @@ internal sealed partial class NoteDeckSheetWindow : Window
         WindowRelease.OnActivated(this, state =>
         {
             HasKey = state != WindowActivationState.Deactivated;
+            Sheet.Editor.WindowActive = HasKey;
             if (!HasKey)
             {
                 NoteStore.Instance?.Flush();
