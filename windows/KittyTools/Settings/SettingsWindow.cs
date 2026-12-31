@@ -3964,7 +3964,7 @@ internal sealed partial class SettingsWindow : Window
             draft.Fallback = fallback.IsOn;
             Validate();
         };
-        AddDetailDelete(T("删除"), !WebSearch.IsPreset(engine.Id), T("删除「{0}」？", WebSearch.Title(engine)), T("自定义的名称、关键词和网址删掉就找不回来了。"), () =>
+        AddDetailDelete(T("删除"), () => WebSearch.IsPreset(engine.Id) ? null : T("删除「{0}」？", WebSearch.Title(engine)), T("自定义的名称、关键词和网址删掉就找不回来了。"), () =>
         {
             var settings = SettingsService.Current;
             settings.LauncherSearchEngines = (settings.LauncherSearchEngines ?? WebSearch.Defaults()).Where(item => item.Id != engine.Id).Select(Copy).ToList();
@@ -5181,13 +5181,21 @@ internal sealed partial class SettingsWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
         };
         _hotKeyBoxes[action] = box;
-        // 录着时按空格 / Enter 也会触发 Click：只在没在录这一行时才开始录。
+        // 录着时再点一下 = 不录了（mac HotKeyRecorder.toggle）。空格 / Enter 也会触发 Click，那是在录的键：只认按下时就录着的那一下鼠标
+        var stops = false;
+        box.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => stops = _recordingAction == action), handledEventsToo: true);
         box.Click += (_, _) =>
         {
             if (_recordingAction != action)
             {
                 BeginRecording(action);
             }
+            else if (stops)
+            {
+                StopRecording(action, null);
+            }
+
+            stops = false;
         };
         // 点到别处 = 不录了（mac 录制框失去焦点时同样取消）。
         box.LostFocus += (_, _) =>
@@ -5993,6 +6001,7 @@ internal sealed partial class SettingsWindow : Window
                 Style = Theme.Style("AccentButtonStyle"),
                 IsEnabled = !blocked,
             };
+            Motion.PressScale(install);
             install.Click += (_, _) =>
             {
                 if (obstacle is null)

@@ -324,17 +324,19 @@ internal sealed class NoteCaptureWindow : Window
         _entrance.Stop();
         Resize(snap: true);
         // 隐身着拿前台、画上几帧再显形，整扇（连亚克力、阴影）淡进来；开了「呼出面板时挤压弹开」时整扇挤压弹开（同 OverlayWindow.Enter）
+        // （刚淡出的替身还在时直接盖住它，不再淡一遍、不再入场，mac present）
+        var appears = !PanelStandIn.JustDismissed(this);
         WindowReveal.WhenDrawn(this, () =>
         {
             Activate();
             Foreground.Restore(_hwnd);
         }, () =>
         {
-            if (_visible && SettingsService.Current.PanelSqueezeEntrance)
+            if (_visible && appears && SettingsService.Current.PanelSqueezeEntrance)
             {
                 _entrance.Squeeze();
             }
-        }, fades: true);
+        }, fades: appears);
         DispatcherQueue.TryEnqueue(() =>
         {
             _body.Focus(FocusState.Programmatic);

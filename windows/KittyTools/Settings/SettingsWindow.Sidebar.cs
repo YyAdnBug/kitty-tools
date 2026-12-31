@@ -813,6 +813,7 @@ internal sealed partial class SettingsWindow
             BorderThickness = new Thickness(0, 1, 0, 1),
         };
         var done = new Button { Content = T("完成"), Style = Theme.Style("AccentButtonStyle"), MinWidth = 72 };
+        Motion.PressScale(done);
         done.Click += (_, _) => OpenSubpage(page, null);
         var bar = new Grid { Height = 52, Padding = new Thickness(20, 0, 20, 0) };
         if (ResetButton(page, SettingsIndex.Advanced) is { } reset)

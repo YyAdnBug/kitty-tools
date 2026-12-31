@@ -310,6 +310,8 @@ internal sealed unsafe class OverlayWindow : Window
             // 先隐身、画上几帧再露面（WindowReveal；2026-12-12 --motion-screen-test 逐帧量到：藏过的面板每次呼出，这一次的第一帧画出来之前
             // 窗口整块是白的，100 ms 上下，深色也是）；显形时整扇淡入，入场从那一刻开始
             Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(panel).Opacity = 1f;
+            // 刚淡出的替身还在时直接盖住它，不再淡一遍、不再入场（mac present）
+            var appears = !PanelStandIn.JustDismissed(this);
             _revealing = true;
             WindowReveal.WhenDrawn(this, () =>
             {
@@ -318,11 +320,11 @@ internal sealed unsafe class OverlayWindow : Window
             }, () =>
             {
                 _revealing = false;
-                if (_visible)
+                if (_visible && appears)
                 {
                     Enter();
                 }
-            }, fades: true, rises: Cards);
+            }, fades: appears, rises: Cards);
         }
 
         if (kind == OverlayKind.Clipboard)

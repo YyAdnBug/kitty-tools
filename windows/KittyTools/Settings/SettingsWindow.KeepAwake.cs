@@ -175,7 +175,7 @@ internal sealed partial class SettingsWindow
         AddPluginAbout(Feature.KeepAwake);
     }
 
-    /// <summary>「自动停」（PLAN-v56，mac KeepAwakeTab.stopsSection）：锁屏后停（只在「屏幕也不熄」那一档起作用）、电量低时停（阈值几档）；都默认开。</summary>
+    /// <summary>「自动停」（PLAN-v56，mac KeepAwakeTab.stopsSection）：锁屏后停（只在「屏幕也不熄」那一档起作用）、电量低时停（阈值几档，默认开）。</summary>
     private void BuildKeepAwakeStops()
     {
         var settings = SettingsService.Current;

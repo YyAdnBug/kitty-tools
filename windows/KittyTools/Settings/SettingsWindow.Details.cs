@@ -108,19 +108,21 @@ internal sealed partial class SettingsWindow
 
     /// <summary>
     /// 详情页最下面的删除（危险色）：自己一节、在框里（mac 单独一个 Section 里的 DangerButton）；没改过的自带项直接删，别的先问。
+    /// question：问的那句，null = 直接删（没改过的）。点的那一刻现算：在这一页里改过了的就得问、写的是新名字（mac 读的是存着的那一条）；
+    /// 返回的那个动作把字后面的「…」照它重写一遍，存下改动之后调。
     /// enabled = false 时灰着、框下面写 footnote（状态只剩一个时「至少留一个状态。」）。
     /// </summary>
-    private void AddDetailDelete(string title, bool ask, string question, string message, Action remove, bool enabled = true, string? footnote = null)
+    private Action AddDetailDelete(string title, Func<string?> question, string message, Action remove, bool enabled = true, string? footnote = null)
     {
         var button = new Button
         {
-            Content = ask ? title + "…" : title,
+            Content = Label(),
             Foreground = Theme.Critical(),
             IsEnabled = enabled,
         };
         button.Click += async (_, _) =>
         {
-            if (ask && !await ConfirmDeleteAsync(question, message))
+            if (question() is { } asked && !await ConfirmDeleteAsync(asked, message))
             {
                 return;
             }
@@ -136,6 +138,10 @@ internal sealed partial class SettingsWindow
         {
             _content.Children.Add(SettingsUi.Footnote(footnote));
         }
+
+        return () => button.Content = Label();
+
+        string Label() => question() is null ? title : title + "…";
     }
 
     private async Task<bool> ConfirmDeleteAsync(string question, string message)

@@ -28,6 +28,16 @@ internal static partial class PanelStandIn
     /// <summary>四周多照多宽（DIP）：系统画的阴影大约这么宽。</summary>
     private const double Margin = 40;
 
+    /// <summary>最近一次淡出着收起的是哪扇窗口、什么时候。</summary>
+    private static (IntPtr Window, long At) _dismissed;
+
+    /// <summary>
+    /// 这扇刚淡出着收起、替身还在：又呼出时直接盖住它，不再淡入、不再挤压 / 升起（mac OverlayPanel.present 的 fades；不然连按两下快捷键，
+    /// 旧的在淡出、新的又从透明淡进来，中间暗一下）。在 WindowReveal.WhenDrawn 之前问：等到显形就过了 150 毫秒了。
+    /// </summary>
+    public static bool JustDismissed(Window window)
+        => _dismissed.Window == WinRT.Interop.WindowNative.GetWindowHandle(window) && Environment.TickCount64 - _dismissed.At <= 150;
+
     /// <summary>
     /// 收起一扇面板窗口：fades 时先盖上替身。sinks：同时往下沉（贴着屏幕底边的卡片样式，mac 沉四成高、时长两倍）。
     /// </summary>
@@ -35,6 +45,7 @@ internal static partial class PanelStandIn
     {
         if (fades)
         {
+            _dismissed = (WinRT.Interop.WindowNative.GetWindowHandle(window), Environment.TickCount64);
             Cover(window, sinks);
         }
 

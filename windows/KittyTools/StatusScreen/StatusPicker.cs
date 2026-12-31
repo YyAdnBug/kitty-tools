@@ -194,7 +194,7 @@ internal sealed class StatusPicker : Window
         {
             Activate();
             Foreground.Restore(_hwnd);
-        }, fades: true);
+        }, fades: !PanelStandIn.JustDismissed(this));
         // 刚呼出：先滚到选中的那一行（看得见就在顶上），按排出来的大小算、不等量
         var selection = StatusScreenRules.DefaultIndex(_presets, SettingsService.Current.StatusScreenLastPreset);
         var initial = layout.Scrolls ? StatusScreenRules.PickerInitialScroll(selection, layout.Height) : 0;

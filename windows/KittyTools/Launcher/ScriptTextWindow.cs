@@ -69,6 +69,7 @@ internal sealed class ScriptTextWindow : Window
         if (accent)
         {
             button.Style = Theme.Style("AccentButtonStyle");
+            Motion.PressScale(button);
         }
 
         button.Click += (_, _) => run();

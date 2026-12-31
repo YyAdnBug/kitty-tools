@@ -680,9 +680,7 @@ internal sealed partial class TranslateWindow : Window
             OutsideClickHook.Uninstall();
             Speech.Stop();
             // 先收窗口再让内容复位（替身照的是屏幕上此刻的样子；下面 Cancel 会把卡片标成「已中断」）；还隐身着等第一帧的没有样子可照
-            fades &= !_revealing;
-            PanelStandIn.Hide(this, fades);
-            _dismissedAt = fades ? Environment.TickCount64 : 0;
+            PanelStandIn.Hide(this, fades && !_revealing);
             _heightSpring?.Stop();
             // 弹到一半就收了：摆到停稳的地方再记位置
             _entrance.Finish();
@@ -787,7 +785,7 @@ internal sealed partial class TranslateWindow : Window
             _visible = true;
             // 内容刚刷新过，直接露面的第一帧偶尔是窗口的底色（浅色一块白、深色一块黑，--overlay-screen-test 量到）：
             // 隐身着露面、画上之后再显形，整扇淡入从显形开始（WindowReveal）。刚淡出的替身还在时直接盖住它，不再淡一遍（mac present）
-            var appears = Environment.TickCount64 - _dismissedAt > 150;
+            var appears = !PanelStandIn.JustDismissed(this);
             _revealing = true;
             WindowReveal.WhenDrawn(this, () =>
             {
@@ -838,9 +836,6 @@ internal sealed partial class TranslateWindow : Window
 
     /// <summary>正隐身着等第一帧（WindowReveal 还没显形）。</summary>
     private bool _revealing;
-
-    /// <summary>最近一次淡出着收起是什么时候；当场收的是 0。</summary>
-    private long _dismissedAt;
 
     /// <summary>
     /// 慢程序启动时抢走前台的那一下（PLAN-v41 复查 C3，同 OverlayWindow.Reclaim）：前台先还给呼出前的程序（慢程序开在它后面，

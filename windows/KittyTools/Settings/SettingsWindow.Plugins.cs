@@ -150,6 +150,7 @@ internal sealed partial class SettingsWindow
         if (!added)
         {
             var add = new Button { Content = T("添加"), Style = Theme.Style("AccentButtonStyle"), VerticalAlignment = VerticalAlignment.Center };
+            Motion.PressScale(add);
             AutomationProperties.SetName(add, T("添加「{0}」", title));
             add.Click += (_, _) => AddPlugin(plugin);
             Grid.SetColumn(add, 1);
@@ -199,6 +200,7 @@ internal sealed partial class SettingsWindow
         else
         {
             action = new Button { Content = T("添加"), Style = Theme.Style("AccentButtonStyle") };
+            Motion.PressScale(action);
             AutomationProperties.SetName(action, T("添加「{0}」", Features.Title(plugin)));
             action.Click += (_, _) => AddPlugin(plugin);
         }

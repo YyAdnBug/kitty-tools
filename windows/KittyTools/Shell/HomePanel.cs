@@ -220,11 +220,19 @@ internal sealed partial class HomePanel : Window
         _visible = true;
         // 内容重建过，直接露面的第一帧是窗口的底色（浅色一块白、深色一块黑，--overlay-screen-test 每次都量到一帧）：
         // 隐身着拿前台、画上之后再显形，整扇淡入从显形开始（WindowReveal）
+        // （刚淡出的替身还在时直接盖住它，不再淡一遍、不再入场，mac present）
+        var appears = !PanelStandIn.JustDismissed(this);
         WindowReveal.WhenDrawn(this, () =>
         {
             Activate();
             Foreground.Restore(_hwnd);
-        }, () => Enter(edge), fades: true);
+        }, () =>
+        {
+            if (appears)
+            {
+                Enter(edge);
+            }
+        }, fades: appears);
         DispatcherQueue.TryEnqueue(() => _keys.Focus(FocusState.Programmatic));
         Log.Info($"home.show tray={tray is not null} tiles={_tiles.Count} off={_offCount}");
     }
@@ -815,6 +823,7 @@ internal sealed partial class HomePanel : Window
         // 同步停了、该让人知道了（PLAN-v26 I4，同 mac 0.10.1 U1）：「设置」挂一个小橙点，好了自己收；不然设置里有新的（只在那里才有入口的）
         // 挂强调色小圆点（mac barButton 的 isNew）
         var attention = Syncer.Instance?.Status.NeedsAttention == true;
+        FollowSync(attention);
         var spoken = attention ? T("{0}，{1}", T("设置"), T("同步停了")) : T("设置");
         var settings = BarButton(T("设置"), "Ctrl+,", _settingsIsNew ? T("{0}，{1}", spoken, Core.WhatsNew.Spoken) : spoken,
             () => ShellRuntime.Instance?.ShowSettings(welcome: false),
@@ -829,6 +838,29 @@ internal sealed partial class HomePanel : Window
         Grid.SetColumn(actions, 1);
         bar.Children.Add(actions);
         return bar;
+    }
+
+    /// <summary>底栏眼下画没画同步的橙点；null = 还没挂上（同步起得比这扇窗晚，画到了才挂）。</summary>
+    private bool? _syncAttention;
+
+    /// <summary>面板开着时同步停了、好了，橙点当场出现、收起（mac 读的是被观察的 syncer）；每轮都报 Changed，只在点要变时重排。</summary>
+    private void FollowSync(bool attention)
+    {
+        if (_syncAttention is null && Syncer.Instance is { } syncer)
+        {
+            syncer.Changed += () =>
+            {
+                if (syncer.Status.NeedsAttention != _syncAttention)
+                {
+                    OnRecordingChanged();
+                }
+            };
+            _syncAttention = attention;
+        }
+        else if (_syncAttention is not null)
+        {
+            _syncAttention = attention;
+        }
     }
 
     private static Microsoft.UI.Xaml.Shapes.Ellipse AttentionDot() => new()

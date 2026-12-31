@@ -304,7 +304,7 @@ internal sealed partial class AppShortcutsWindow : Window
                 SetNoActivate(true);
                 PInvoke.ShowWindow(_hwnd, (SHOW_WINDOW_CMD)4); // SW_SHOWNOACTIVATE
             }
-        }, () => _revealing = false, fades: true);
+        }, () => _revealing = false, fades: !PanelStandIn.JustDismissed(this));
 
         // 弹出来时读屏说「程序名，N 个快捷键」（mac Island.announce）
         Announce(T("{0}，{1} 个快捷键", _name.Text, count));

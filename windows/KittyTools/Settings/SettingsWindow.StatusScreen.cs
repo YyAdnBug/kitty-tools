@@ -252,7 +252,13 @@ internal sealed partial class SettingsWindow
         AddDetailSection(null, powers.View, ends.View,
             SettingsUi.Footnote(T("电源只管闲置的时候：屏幕锁定后照常熄灭，合上盖子照样睡眠。屏幕常亮时电脑也不睡眠。")));
         // 只剩一个时删除照样画、灰着，下面说为什么（mac .disabled(isOnly) + 页脚）
-        AddDetailDelete(T("删除"), !StatusPresets.IsPristine(stored), T("删除「{0}」？", StatusPresets.DisplayTitle(stored)), T("自己加的、改过的状态删掉就找不回来了。"), () =>
+        var relabelDelete = AddDetailDelete(T("删除"), () =>
+        {
+            // 照眼下这一条（标题空着的是原来的那个）
+            var now = draft.Copy();
+            now.Title = lastTitle;
+            return StatusPresets.IsPristine(now) ? null : T("删除「{0}」？", StatusPresets.DisplayTitle(now));
+        }, T("自己加的、改过的状态删掉就找不回来了。"), () =>
         {
             var settings = SettingsService.Current;
             settings.StatusScreenPresets = StatusPresets.Sanitized(StatusPresets.Removing(stored.Id, StatusScreenHost.Presets));
@@ -321,6 +327,7 @@ internal sealed partial class SettingsWindow
                 settings.StatusScreenPresets = StatusPresets.Sanitized(StatusPresets.Updating(list, saving));
                 _shownStatuses = settings.StatusScreenPresets;
                 SaveOwn();
+                relabelDelete();
             });
         }
 

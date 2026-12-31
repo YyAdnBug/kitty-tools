@@ -422,6 +422,7 @@ internal sealed partial class SettingsWindow
         var hint = T("* 代表任意几个字；几个名字用逗号隔开，一次加进去");
         var note = new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, FontSize = Theme.FontSize("Kitty.FontSize.Label"), Foreground = Theme.SecondaryText() };
         var confirm = new Button { Content = T("添加"), Style = Theme.Style("AccentButtonStyle"), IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Right };
+        Motion.PressScale(confirm);
         var form = new StackPanel { Spacing = 8, Width = 280 };
         form.Children.Add(new TextBlock { Text = T("跳过叫这个名字的文件和文件夹"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         form.Children.Add(box);

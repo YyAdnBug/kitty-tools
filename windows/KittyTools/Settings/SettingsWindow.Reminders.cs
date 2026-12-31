@@ -268,6 +268,7 @@ internal sealed partial class SettingsWindow
         {
             // 还没存的：页头行尾一颗品牌色「添加」（mac DetailHeader trailing 的 BrandButtonStyle），点了存进列表、回列表；没有「取消」，返回就不留
             addButton = new Button { Content = T("添加"), Style = Theme.Style("AccentButtonStyle"), CornerRadius = new CornerRadius(16) };
+            Motion.PressScale(addButton);
             addButton.Click += (_, _) => AddPendingReminder();
         }
 
@@ -366,6 +367,7 @@ internal sealed partial class SettingsWindow
         if (!Features.IsOn(Feature.StatusScreen))
         {
             var turnOn = new Button { Content = T("添加状态屏"), Style = Theme.Style("AccentButtonStyle") };
+            Motion.PressScale(turnOn);
             turnOn.Click += (_, _) =>
             {
                 Features.Set(Feature.StatusScreen, true);
@@ -555,16 +557,30 @@ internal sealed partial class SettingsWindow
 
         alertRows.AddRange(new UIElement[] { fullRow, statusRow, duringCallsRow, alertNote });
         Later(() => AddDetailSection(L10n.Id("reminders.alertSection", "提醒方式"), alertRows.ToArray()));
+        // 还没存的没有可删的（返回就不留），第一次改动存进列表后就有了（mac !unsaved 是现算的）
+        var deleteRows = new List<UIElement>();
+        Action relabelDelete = static () => { };
+        void ShowDelete()
+        {
+            foreach (var row in deleteRows)
+            {
+                row.Visibility = _pendingReminder?.Id == stored.Id ? Visibility.Collapsed : Visibility.Visible;
+            }
+
+            relabelDelete();
+        }
+
         Later(() =>
         {
             AddDetailSection(T("声音和催促"), sound.View, chimeRow, nagRow, nagCustomRow);
-            // 还没存的没有可删的（返回就不留，mac 同）
-            if (unsaved)
+            var from = _content.Children.Count;
+            relabelDelete = AddDetailDelete(T("删除"), () =>
             {
-                return;
-            }
-
-            AddDetailDelete(T("删除"), !Reminders.IsPristine(stored), T("删除「{0}」？", Reminders.DisplayTitle(stored)), T("自己加的、改过的提醒删掉就找不回来了。"), () =>
+                // 照眼下这一条（标题空着的是原来的那个）
+                var now = draft.Copy();
+                now.Title = lastTitle;
+                return Reminders.IsPristine(now) ? null : T("删除「{0}」？", Reminders.DisplayTitle(now));
+            }, T("自己加的、改过的提醒删掉就找不回来了。"), () =>
             {
                 StopPreviews();
                 var settings = SettingsService.Current;
@@ -572,6 +588,8 @@ internal sealed partial class SettingsWindow
                 SaveOwn();
                 BuildPage("reminders");
             });
+            deleteRows.AddRange(_content.Children.Skip(from));
+            ShowDelete();
         });
 
         // 一次性的选到比下一个整分还早：夹回那一刻（mac DatePicker 的下限 Reminder.earliestPick，夹住时也不带秒）。只在改日期 / 时刻时夹：
@@ -796,6 +814,7 @@ internal sealed partial class SettingsWindow
 
                 _shownReminders = settings.Reminders;
                 SaveOwn();
+                ShowDelete();
             });
         }
 

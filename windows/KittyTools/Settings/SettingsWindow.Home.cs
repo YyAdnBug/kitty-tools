@@ -32,7 +32,7 @@ internal sealed partial class SettingsWindow
         var settings = SettingsService.Current;
         var catalog = HomeTiles.Catalog();
         var layout = HomeTiles.Arrangement();
-        AddSubpageHeader("general", "home", HomeLayout.Summary(settings.HomeHidden, CatalogIds(catalog)));
+        AddSubpageHeader("general", "home", () => new SettingsSummary.RowValue(HomeLayout.Summary(settings.HomeHidden, CatalogIds(catalog))));
 
         _content.Children.Add(SettingsUi.Section(T("托盘图标")));
         var sketches = new List<Border>();
