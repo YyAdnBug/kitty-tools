@@ -1375,7 +1375,7 @@ internal sealed partial class ScreenshotSession
             }
 
             // PLAN-v9 V2：识字看设置（默认不接行，和 mac 一样）；截图翻译那一处（下面）也看这个设置。
-            var (text, _) = await OcrService.RecognizeAsync(
+            var (text, lines) = await OcrService.RecognizeAsync(
                 image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines);
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -1390,18 +1390,12 @@ internal sealed partial class ScreenshotSession
             }
 
             Log.Info($"screenshot.ocr-copied chars={text.Length}");
-            var preview = text.Replace('\n', ' ').Trim();
-            if (preview.Length > 30)
-            {
-                preview = preview[..30] + "…";
-            }
-
-            NoticeHost.Show(T("已复制识别的文字"), preview, NoticeTone.Success);
+            TextProofWindow.NotifyCopied(text, Task.FromResult(png), image.Width, image.Height, lines);
         }
         catch (Exception ex)
         {
             Log.Error("screenshot.ocr-failed", ex);
-            NoticeHost.Show(T("识字失败"), ex.Message, NoticeTone.Error);
+            NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
         }
 
         Finish();

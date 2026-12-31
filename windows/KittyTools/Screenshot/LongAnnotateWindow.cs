@@ -1072,7 +1072,7 @@ internal sealed partial class LongAnnotateWindow
                 return;
             }
 
-            var (text, _) = await OcrService.RecognizeAsync(bgra, width, height, SettingsService.Current.OcrJoinLines);
+            var (text, lines) = await OcrService.RecognizeAsync(bgra, width, height, SettingsService.Current.OcrJoinLines);
             if (string.IsNullOrWhiteSpace(text))
             {
                 NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
@@ -1085,13 +1085,14 @@ internal sealed partial class LongAnnotateWindow
                 ClipboardService.Instance?.Store.RecordOwnText(text);
             }
 
-            var preview = text.Replace('\n', ' ').Trim();
-            NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Success);
+            Log.Info($"long-annotate.ocr-copied chars={text.Length}");
+            // 长图编成 PNG 要一会儿：先说已复制，边说边编，点「对照着改」时再等它
+            TextProofWindow.NotifyCopied(text, ImageCodec.BgraToPngAsync(width, height, bgra), width, height, lines);
         }
         catch (Exception ex)
         {
             Log.Error("long-annotate.ocr-failed", ex);
-            NoticeHost.Show(T("识字失败"), ex.Message, NoticeTone.Error);
+            NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
         }
         finally
         {

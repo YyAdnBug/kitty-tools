@@ -2,7 +2,9 @@
 // 改字时格子之间用 Tab 隔开，拷贝时另带一份 HTML，粘进表格软件、文档里就是真的表格。
 // Windows 没有 mac 26 那个自己认得出表格的系统接口（RecognizeDocumentsRequest），一律走 mac 在 15 上用的按位置排；
 // 识字引擎有时把隔得很远的几格认成一行，先按大空隙拆开（ScreenshotOverlay.SplitWideGaps）。
+using System.Globalization;
 using System.Net;
+using System.Text;
 
 namespace KittyTools.Core;
 
@@ -66,9 +68,29 @@ public static class OcrTable
     public static List<List<string>> Parse(string tsv)
         => tsv.ReplaceLineEndings("\n").Split('\n').Select(row => row.Split('\t').ToList()).ToList();
 
-    /// <summary>剪贴板里 HTML 那一份的正文（App 再包成 CF_HTML）。</summary>
+    /// <summary>剪贴板里 HTML 那一份的正文。</summary>
     public static string Html(IEnumerable<IReadOnlyList<string>> rows)
         => "<table>" + string.Concat(rows.Select(row => "<tr>" + string.Concat(row.Select(cell => $"<td>{WebUtility.HtmlEncode(cell)}</td>")) + "</tr>")) + "</table>";
+
+    /// <summary>
+    /// 剪贴板「HTML Format」那一份（CF_HTML）：前面一段头写着正文从第几个字节到第几个字节（UTF-8 的字节，不是字数）。
+    /// </summary>
+    public static string ClipboardHtml(IEnumerable<IReadOnlyList<string>> rows)
+    {
+        const string Before = "<html><body>\r\n<!--StartFragment-->";
+        const string After = "<!--EndFragment-->\r\n</body></html>";
+        static string Header(int startHtml, int endHtml, int startFragment, int endFragment)
+            => string.Create(
+                CultureInfo.InvariantCulture,
+                $"Version:0.9\r\nStartHTML:{startHtml:D10}\r\nEndHTML:{endHtml:D10}\r\nStartFragment:{startFragment:D10}\r\nEndFragment:{endFragment:D10}\r\n");
+
+        var fragment = Html(rows);
+        // 几个数都写满十位，头有多长先量得出来
+        var start = Header(0, 0, 0, 0).Length;
+        var from = start + Before.Length;
+        var to = from + Encoding.UTF8.GetByteCount(fragment);
+        return Header(start, to + After.Length, from, to) + Before + fragment + After;
+    }
 
     /// <summary>第一行当表头；各行补到一样多的格子，空行不要。</summary>
     public static string Markdown(IEnumerable<IReadOnlyList<string>> source)

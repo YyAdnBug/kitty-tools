@@ -1,5 +1,7 @@
 // 识字结果还原成表格（Core OcrTable）。样本和期望值照 mac TextProofTests（41cd47d1：rowsFromPositions、tableFormats）；最后一条是 Windows 才有的：
 // 引擎把几格认成一行时先按大空隙拆开。
+using System.Globalization;
+using System.Text;
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -37,6 +39,19 @@ public sealed class OcrTableTests
         Assert.AreEqual("<table><tr><td>a&lt;b</td><td>&amp;</td></tr></table>", OcrTable.Html(new[] { new[] { "a<b", "&" } }));
         Assert.AreEqual("| 名称 | 数 |\n| --- | --- |\n| x\\|y |  |", OcrTable.Markdown(new[] { new[] { "名称", "数" }, new[] { "x|y" }, new[] { "" } }));
         Assert.AreEqual("", OcrTable.Markdown(new[] { new[] { "" } }));
+    }
+
+    /// <summary>CF_HTML 头上写的位置是 UTF-8 的字节，照它切出来的正好是那张表。</summary>
+    [TestMethod]
+    public void ClipboardHtmlOffsetsPointAtTheTable()
+    {
+        var rows = new[] { new[] { "名称", "a" } };
+        var bytes = Encoding.UTF8.GetBytes(OcrTable.ClipboardHtml(rows));
+        var html = Encoding.UTF8.GetString(bytes);
+        int At(string key) => int.Parse(html.Substring(html.IndexOf(key, StringComparison.Ordinal) + key.Length, 10), CultureInfo.InvariantCulture);
+        Assert.AreEqual(OcrTable.Html(rows), Encoding.UTF8.GetString(bytes[At("StartFragment:")..At("EndFragment:")]));
+        Assert.AreEqual("<html>", Encoding.UTF8.GetString(bytes[At("StartHTML:")..(At("StartHTML:") + 6)]));
+        Assert.AreEqual(bytes.Length, At("EndHTML:"));
     }
 
     [TestMethod]
