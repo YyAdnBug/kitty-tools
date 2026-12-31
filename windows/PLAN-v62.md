@@ -8,7 +8,7 @@
 最后收 `REVIEW.md`、`HANDTEST.md`、`MAC-DIFF.md`、`STATUS.md`、`changelog.json`。版本：**0.8.0**。
 
 - **每块两件事，一样重要**：① mac 新改动跟上（§1）；② **这一片界面的动画和交互，拿 mac 源码一处一处对，不一样的全改掉**（§3 第 3 条），不只看这几天改了的。
-- **mac 的参照**：`41cd47d1`（分支 `claude/v0120`，0.12.1 写完）。上一轮对齐到 `9405a9fe`。同一件事常常先加后改再删：**以 `41cd47d1` 现在的样子为准**。
+- **mac 的参照**：`41cd47d1`（分支 `claude/v0120`，0.12.1 写完）。上一轮对齐到 `9405a9fe`。写的当天中午 mac 又进了三处（`09fd4633` 钉图缩放滑条、`0eed7e1c` 启动器地址行固定、`dd4e9b07` 工具栏悬停底和便签多选条），也在这一轮里，参照 `e1117d8a`。同一件事常常先加后改再删：**以 `41cd47d1` 现在的样子为准**。
   读法：`git show 41cd47d1:macos/KittyTools/<路径>`、`git log --no-merges 9405a9fe..41cd47d1 -- macos/KittyTools/<目录>`、`git diff 9405a9fe 41cd47d1 -- <路径>`。
   整棵树也能直接读 `/Users/yy/Desktop/yy/Codes/Tauri/kitty-tools-v0120`（别的会话在用，**只读**；它可能往前走，对不上时以 `41cd47d1` 为准）。
 - **对照的 Windows**：`claude/win-v62` = `origin/windows` `21550c23`（0.7.5 已发布）+ 底子（§4）。路径相对 `windows/`。
