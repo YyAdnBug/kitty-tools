@@ -125,7 +125,7 @@ internal sealed partial class SelectionOverlayWindow
         }
 
         // 这一次改走翻译浮窗（能对比几个服务、收藏、朗读；PLAN-v49，mac f1cd7768）
-        var panel = CardButton(Glyphs.OpenInNewWindow, T("在浮窗里看"));
+        var panel = CardButton(Glyphs.Window, T("在浮窗里看"));
         panel.Click += (_, _) => TranslateInPanelOnce();
         buttons.Children.Add(panel);
         var copy = CardButton(Glyphs.Copy, T("拷贝译文"));

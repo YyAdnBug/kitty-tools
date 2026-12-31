@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <g transform="matrix(1.0012 0 0 1.0012 -0.039 -0.014)">
+    <rect fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" x="2.1" y="4.4" width="19.8" height="15.2" rx="2.2"/>
+    <rect fill="currentColor" x="2.9" y="5.2" width="3.64" height="4.533" rx="0"/>
+    <rect fill="currentColor" x="2.9" y="14.266" width="3.64" height="4.533" rx="0"/>
+    <rect fill="currentColor" x="6.54" y="9.733" width="3.64" height="4.533" rx="0"/>
+    <rect fill="currentColor" x="10.18" y="5.2" width="3.64" height="4.533" rx="0"/>
+    <rect fill="currentColor" x="10.18" y="14.266" width="3.64" height="4.533" rx="0"/>
+    <rect fill="currentColor" x="13.82" y="9.733" width="3.64" height="4.533" rx="0"/>
+    <rect fill="currentColor" x="17.46" y="5.2" width="3.64" height="4.533" rx="0"/>
+    <rect fill="currentColor" x="17.46" y="14.266" width="3.64" height="4.533" rx="0"/>
+  </g>
+</svg>

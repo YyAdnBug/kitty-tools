@@ -192,7 +192,7 @@ internal sealed partial class TranslateCardView
         }
 
         // 右上角四颗按钮一直是这四个对象（PLAN-v41 复查 T9 T26 T29：箭头要转过去、对勾要弹出来、喇叭要轮换波纹，重建就没有过渡了）
-        _speakIcon = new FontIcon { Glyph = Glyphs.Volume, FontSize = 13 };
+        _speakIcon = new FontIcon { Glyph = Glyphs.VolumeOutline, FontSize = 13 };
         _speakButton = IconAction(_speakIcon, T("朗读"), () => Speech.Toggle(SpeechOf(_last), _language?.Code()));
         _copyIcon = new FontIcon { Glyph = Glyphs.Copy, FontSize = 13 };
         _copyButton = IconAction(_copyIcon, T("复制"), _copy);
@@ -872,7 +872,7 @@ internal sealed partial class TranslateCardView
         var tint = config ? Theme.Caution() : missing ? Theme.SecondaryText() : Theme.Critical();
         var icon = new FontIcon
         {
-            Glyph = config ? Glyphs.Key : missing ? Glyphs.Search : Glyphs.Warning,
+            Glyph = config ? Glyphs.Key : missing ? Glyphs.Search : Glyphs.WarningFilled,
             FontSize = 13,
             Foreground = tint,
             VerticalAlignment = VerticalAlignment.Top,
@@ -1650,8 +1650,8 @@ internal sealed partial class TranslateCardView
 }
 
 /// <summary>
-/// 朗读中喇叭的波纹（PLAN-v41 复查 T26，mac symbolEffect(.variableColor.iterative.reversing)：一道一道亮起来再退回去）：Segoe 没有能
-/// 分层上色的喇叭，用 Volume1 / Volume2 / Volume3 轮换（1 → 2 → 3 → 2 → 1…），一格 0.2 s；平时是 Volume。翻译浮窗原文那一排、
+/// 朗读中喇叭的波纹（PLAN-v41 复查 T26，mac symbolEffect(.variableColor.iterative.reversing)：一道一道亮起来再退回去）：字体没有能
+/// 分层上色的喇叭，用 Volume1 / Volume2 / Volume3 轮换（1 → 2 → 3 → 2 → 1…），一格 0.2 s；平时是 VolumeOutline。翻译浮窗原文那一排、
 /// 卡片右上角、读音行的小喇叭共用一个计时器，没有在读的就停。关了动画效果时停在三道波上。
 /// ponytail: 一格多久是对着 mac 录屏估的，没量；Speech.Changed 时浮窗先 Reset，重建掉的读音小喇叭不会一直留在表里。
 /// </summary>
@@ -1667,7 +1667,7 @@ internal static class SpeakerWave
         if (!speaking)
         {
             Icons.Remove(icon);
-            icon.Glyph = Glyphs.Volume;
+            icon.Glyph = Glyphs.VolumeOutline;
             if (Icons.Count == 0)
             {
                 _timer?.Stop();

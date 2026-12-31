@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <g transform="matrix(0.9579 0 0 0.9579 0.6248 0.5051)">
+    <path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M1.8 6.8H4.6A5 5 0 0 1 8.4 8.6L14.6 15.4A5 5 0 0 0 18.4 17.2M1.8 17.2H4.6A5 5 0 0 0 8.4 15.4L14.6 8.6A5 5 0 0 1 18.4 6.8"/>
+    <path fill="currentColor" d="M18.6 4L22.2 6.8L18.6 9.6Z"/>
+    <path fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" d="M18.6 4L22.2 6.8L18.6 9.6Z"/>
+    <path fill="currentColor" d="M18.6 14.4L22.2 17.2L18.6 20Z"/>
+    <path fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" d="M18.6 14.4L22.2 17.2L18.6 20Z"/>
+  </g>
+</svg>

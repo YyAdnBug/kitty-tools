@@ -1,6 +1,21 @@
 {
   "entries": [
     {
+      "version": "0.8.1",
+      "date": "2027-01-01",
+      "summary": "整套图标重画了一遍：设置、菜单、截图工具栏、提示、右键菜单和应用图标现在是同一个风格，和 Mac 版一样。",
+      "summaryEn": "Every icon is redrawn. Settings, menus, the screenshot toolbar, notices, the context menu, and the app icon now share one style, matching the Mac version.",
+      "items": [
+        {
+          "type": "ui",
+          "scope": "界面",
+          "scopeEn": "Interface",
+          "text": "整套图标重画了一遍：设置、菜单、截图工具栏、屏幕顶部的提示、右键菜单和应用图标现在是同一个风格，和 Mac 版一样",
+          "textEn": "Every icon is redrawn: settings, menus, the screenshot toolbar, notices at the top of the screen, the context menu, and the app icon now share one style, matching the Mac version"
+        }
+      ]
+    },
+    {
       "version": "0.8.0",
       "date": "2026-12-31",
       "summary": "识字换成了随包自带的识别模型，中文、小字、照片都认得准多了，也不用再装系统的识字组件。截图能一键贴进别的程序、把几扇窗口截成一张、对着原图改识别出来的字，表格能还原成真表格；录屏时能在画面上画；刘海岛能显示在所有屏幕上、能看歌词，跳动条真的跟着声音走；启动器里能一级一级点着浏览文件夹；资源管理器右键能跑自己的脚本；便签里能直接裁图；滚轮连着快拨会越滚越远。整个程序的动画和交互逐处重做了一遍，还修了一大批小毛病。",

@@ -672,7 +672,7 @@ internal sealed partial class NoteEditor
                     VerticalAlignment = VerticalAlignment.Center,
                     Children =
                     {
-                        new FontIcon { Glyph = "\uE91B", FontSize = 15, Foreground = ink },
+                        new FontIcon { Glyph = Glyphs.Image, FontSize = 15, Foreground = ink },
                         new TextBlock { Text = T("图片找不到了"), FontSize = 11, Foreground = ink, VerticalAlignment = VerticalAlignment.Center },
                     },
                 },

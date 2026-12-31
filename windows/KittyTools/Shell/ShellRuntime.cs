@@ -83,7 +83,7 @@ internal sealed class ShellRuntime
                 Clipboard = ClipboardService.Start(database, new ImageStore(Paths.ImagesDirectory));
                 Clipboard.Suspended = !Features.IsOn(Feature.Clipboard);
                 // 「忽略下一次复制」用掉了（PLAN-v40 R202）：顶部说一声
-                Clipboard.SkippedNext += () => NoticeHost.Show(T("这一次复制没有记录"), T("之后照常记录"), NoticeTone.Normal);
+                Clipboard.SkippedNext += () => NoticeHost.ShowWith(T("这一次复制没有记录"), T("之后照常记录"), NoticeTone.Normal, Glyphs.Hide, null);
                 // 自检用：不记剪贴板（同步冒烟、内存探针这类不该把用户此刻复制的东西录进测试库）。
                 Clipboard.Paused = Paths.IsTestProfile && Environment.GetCommandLineArgs()
                     .Contains("--clipboard-paused", StringComparer.OrdinalIgnoreCase);
@@ -1368,7 +1368,7 @@ internal sealed class ShellRuntime
         if (!quiet)
         {
             var on = SettingsService.Current.CopyTranslate;
-            NoticeHost.Show(on ? T("已开启复制即译") : T("已关闭复制即译"), on ? T("复制文字后会弹出翻译") : string.Empty, NoticeTone.Normal,
+            NoticeHost.ShowWith(on ? T("已开启复制即译") : T("已关闭复制即译"), on ? T("复制文字后会弹出翻译") : string.Empty, NoticeTone.Normal, on ? Glyphs.TextTranslateFilled : Glyphs.TextTranslate, null,
                 new NoticeAction(T("撤销"), () => ToggleCopyTranslate()));
         }
     }
@@ -1398,7 +1398,7 @@ internal sealed class ShellRuntime
         SetClipboardPaused(false);
         if (!quiet)
         {
-            NoticeHost.Show(T("已恢复记录剪贴板"), string.Empty, NoticeTone.Normal, new NoticeAction(T("撤销"), () => PauseClipboard(remaining)));
+            NoticeHost.ShowWith(T("已恢复记录剪贴板"), string.Empty, NoticeTone.Normal, Glyphs.PlayCircle, null, new NoticeAction(T("撤销"), () => PauseClipboard(remaining)));
         }
     }
 
@@ -1433,7 +1433,7 @@ internal sealed class ShellRuntime
         var detail = _clipboardResumeAt is { } resumes
             ? T("复制的内容不进历史，{0:t} 自动恢复", resumes.ToLocalTime())
             : T("复制的内容不进历史，再点一次恢复");
-        NoticeHost.Show(T("已暂停记录剪贴板"), detail, NoticeTone.Normal, new NoticeAction(T("撤销"), () =>
+        NoticeHost.ShowWith(T("已暂停记录剪贴板"), detail, NoticeTone.Normal, Glyphs.PauseCircle, null, new NoticeAction(T("撤销"), () =>
         {
             if (Clipboard?.Paused == true)
             {
@@ -1490,7 +1490,7 @@ internal sealed class ShellRuntime
         }
 
         SetClipboardPaused(false);
-        NoticeHost.Show(T("已恢复记录剪贴板"), T("暂停的时间到了"), NoticeTone.Normal);
+        NoticeHost.ShowWith(T("已恢复记录剪贴板"), T("暂停的时间到了"), NoticeTone.Normal, Glyphs.PlayCircle, null);
     }
 
     /// <summary>醒来时当场看一眼定时暂停到点没有（PLAN-v40 C6）：睡着的时间也算，到了就恢复，不等每分钟那一下。</summary>
@@ -1499,7 +1499,7 @@ internal sealed class ShellRuntime
         if (_clipboardResumeAt is { } at && DateTime.UtcNow >= at && Clipboard?.Paused == true)
         {
             SetClipboardPaused(false);
-            NoticeHost.Show(T("已恢复记录剪贴板"), T("暂停的时间到了"), NoticeTone.Normal);
+            NoticeHost.ShowWith(T("已恢复记录剪贴板"), T("暂停的时间到了"), NoticeTone.Normal, Glyphs.PlayCircle, null);
         }
     }
 
@@ -1514,11 +1514,11 @@ internal sealed class ShellRuntime
         clipboard.SkipsNextCopy = !clipboard.SkipsNextCopy;
         if (!clipboard.SkipsNextCopy)
         {
-            NoticeHost.Show(T("照常记录剪贴板"), string.Empty, NoticeTone.Normal);
+            NoticeHost.ShowWith(T("照常记录剪贴板"), string.Empty, NoticeTone.Normal, Glyphs.ClipboardHistory, null);
             return;
         }
 
-        NoticeHost.Show(T("下一次复制不记录"), T("复制一次之后照常记录"), NoticeTone.Normal,
+        NoticeHost.ShowWith(T("下一次复制不记录"), T("复制一次之后照常记录"), NoticeTone.Normal, Glyphs.Hide, null,
             new NoticeAction(T("撤销"), () => clipboard.SkipsNextCopy = false));
     }
 

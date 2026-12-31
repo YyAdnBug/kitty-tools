@@ -1,7 +1,7 @@
 // 托盘菜单项前面的家族色符号（PLAN-v40 C3，mac 菜单项的 SF 符号）、托盘图标（PLAN-v54：单色剪影 / 彩色应用图标，加上录制、状态屏、粘贴队列、
 // 暂停记录的角标和有新版本的小圆点，mac StatusItem；原来录制、暂停是两张现成的 .ico）。
-// Win32 的菜单和托盘图标只认位图：功能图标的路径数据（FeatureIcons，"F1 …"）、圆点由 Core 的 IconRaster 算覆盖度（抗锯齿），
-// Segoe 字形和数字用 GDI 画在黑底上取亮度当覆盖度（ANTIALIASED_QUALITY 是灰度抗锯齿），再按覆盖度把颜色叠上去。
+// Win32 的菜单和托盘图标只认位图：功能图标的路径数据（FeatureIcons、IconPaths，"F1 …"）、圆点由 Core 的 IconRaster 算覆盖度（抗锯齿），
+// 数字用 GDI 画在黑底上取亮度当覆盖度（ANTIALIASED_QUALITY 是灰度抗锯齿），再按覆盖度把颜色叠上去。
 // - 菜单项的位图是 32 位预乘 alpha（themed 菜单按 AC_SRC_ALPHA 贴），调用方在菜单销毁后 DeleteObject。
 // - 托盘图标：剪影直接画；彩色的从应用图标取出直通 alpha 的 BGRA（GetIconInfo + GetDIBits），叠上角标，CreateIconIndirect 生成新的 HICON，调用方 DestroyIcon。
 // 出错（GDI 句柄用光、取不出像素）一律返回 0，调用方照旧用没有符号 / 应用图标的样子。
@@ -35,10 +35,7 @@ internal static unsafe partial class MenuBitmaps
 
     private static readonly Dictionary<string, PathDataResult> Parsed = new(StringComparer.Ordinal);
 
-    /// <summary>Segoe 的图标字体：Windows 11 是 Segoe Fluent Icons，Windows 10 是 Segoe MDL2 Assets（两者的码位大都一样）。</summary>
-    private static string IconFont => Environment.OSVersion.Version.Build >= 22000 ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
-
-    /// <summary>菜单项前面的符号：size×size、32 位预乘 alpha 的 HBITMAP；glyph 是功能图标的路径数据或 Segoe 字形。取不到是 0。</summary>
+    /// <summary>菜单项前面的符号：size×size、32 位预乘 alpha 的 HBITMAP；glyph 是功能图标的路径数据或图标字体里的字。取不到是 0。</summary>
     public static IntPtr Symbol(string glyph, Color color, int size)
     {
         if (size <= 0 || string.IsNullOrEmpty(glyph))
@@ -46,17 +43,14 @@ internal static unsafe partial class MenuBitmaps
             return IntPtr.Zero;
         }
 
-        byte[] coverage;
-        if (glyph.StartsWith("F1 ", StringComparison.Ordinal) || glyph.StartsWith("F0 ", StringComparison.Ordinal))
+        // 功能图标 24 格画得满，四边各留一成；图标字体里的自己留着边（字号等于 size 时就是这么大）
+        var shape = glyph.StartsWith("F1 ", StringComparison.Ordinal) ? glyph : IconPaths.Of(glyph);
+        if (shape is null)
         {
-            // 功能图标 24 格：四边各留一成（同色块里的 0.6 太小，菜单里直接是符号）
-            coverage = IconRaster.Path(PathOf(glyph), size, 24, size * 0.08);
-        }
-        else
-        {
-            coverage = TextCoverage(glyph, IconFont, size, size, 400, 0, 0, size, size);
+            return IntPtr.Zero;
         }
 
+        var coverage = IconRaster.Path(PathOf(shape), size, 24, ReferenceEquals(shape, glyph) ? size * 0.08 : 0);
         var pixels = new byte[size * size * 4];
         IconRaster.Over(pixels, coverage, color.R, color.G, color.B, premultiplied: true);
         return Bitmap(pixels, size, out _);
@@ -125,7 +119,7 @@ internal static unsafe partial class MenuBitmaps
                     // 举手占圆底的七成多，摆在正中
                     var hand = diameter * 0.76;
                     var inset = left + (diameter - hand) / 2;
-                    IconRaster.Over(pixels, IconRaster.Placed(PathOf(StatusScreenView.RaisedHand), size, inset, inset, hand / 24), 255, 255, 255, premultiplied: false);
+                    IconRaster.Over(pixels, IconRaster.Placed(PathOf(IconPaths.Of(Glyphs.RaisedHand)!), size, inset, inset, hand / 24), 255, 255, 255, premultiplied: false);
                     break;
             }
         }

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <g transform="matrix(0.8559 0 0 0.8559 1.7046 1.7296)">
+    <rect fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" x="3" y="3" width="6.6" height="6.6" rx="1.1"/>
+    <rect fill="currentColor" x="5.1" y="5.1" width="2.4" height="2.4" rx="0.3"/>
+    <rect fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" x="14.4" y="3" width="6.6" height="6.6" rx="1.1"/>
+    <rect fill="currentColor" x="16.5" y="5.1" width="2.4" height="2.4" rx="0.3"/>
+    <rect fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" x="3" y="14.4" width="6.6" height="6.6" rx="1.1"/>
+    <rect fill="currentColor" x="5.1" y="16.5" width="2.4" height="2.4" rx="0.3"/>
+    <rect fill="currentColor" x="13.6" y="13.6" width="2.7" height="2.7" rx="0.3"/>
+    <rect fill="currentColor" x="19" y="13.6" width="2.7" height="2.7" rx="0.3"/>
+    <rect fill="currentColor" x="16.3" y="16.3" width="2.7" height="2.7" rx="0.3"/>
+    <rect fill="currentColor" x="13.6" y="19" width="2.7" height="2.7" rx="0.3"/>
+    <rect fill="currentColor" x="19" y="19" width="2.7" height="2.7" rx="0.3"/>
+  </g>
+</svg>

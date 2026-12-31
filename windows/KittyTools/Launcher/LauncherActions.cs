@@ -127,7 +127,7 @@ internal static class LauncherActions
         if (Features.IsOn(Feature.Clipboard))
         {
             items.Add(Item(
-                new(PauseClipboard, "暂停记录剪贴板", "Pause Clipboard Recording", Glyphs.Pause, "clipboard"),
+                new(PauseClipboard, "暂停记录剪贴板", "Pause Clipboard Recording", Glyphs.PauseCircle, "clipboard"),
                 runtime?.Clipboard?.Paused == true ? T("已暂停") : T("正在记录")));
             // 忽略下一次复制（PLAN-v40 R202）：暂停着时没有意义，不列
             if (runtime?.Clipboard is { Paused: false } clipboard)
@@ -138,7 +138,7 @@ internal static class LauncherActions
 
             if (PasteQueueHost.IsActive)
             {
-                items.Add(Item(new(StopPasteQueue, "停止粘贴队列", "Stop Paste Queue", Glyphs.Stop, "clipboard")));
+                items.Add(Item(new(StopPasteQueue, "停止粘贴队列", "Stop Paste Queue", Glyphs.StopCircle, "clipboard")));
             }
         }
 
@@ -161,7 +161,7 @@ internal static class LauncherActions
             items.Add(Item(new(Screenshot, "截图", "Screenshot Capture", FeatureIcons.Screenshot, "capture", HotKeyActions.Screenshot,
                 Id: "action.screenshot")));
             items.Add(Item(new(ScreenshotLast, "截取上次区域", "Capture Last Region", FeatureIcons.ScreenshotLast, "capture", HotKeyActions.ScreenshotLast)));
-            items.Add(Item(new(DelayedScreenshot, "延时截图", "Delayed Screenshot Timer Self-timer 延时 定时 倒计时", Glyphs.Clock, "capture",
+            items.Add(Item(new(DelayedScreenshot, "延时截图", "Delayed Screenshot Timer Self-timer 延时 定时 倒计时", Glyphs.Timer, "capture",
                 HotKeyActions.DelayedScreenshot)));
             items.Add(Item(new(ScrollScreenshot, "长截图", "Scrolling Screenshot Long Full Page 滚动截图 滚动截屏 整页截图 长图", Glyphs.LongScreenshot,
                 "capture", HotKeyActions.ScrollScreenshot)));
@@ -181,7 +181,7 @@ internal static class LauncherActions
             if (RecordingHost.IsRecording || (AudioHost.IsRecording && !AudioHost.IsArmed))
             {
                 items.Add(Item(new(RecordPause, paused ? "继续录制" : "暂停录制", "Pause Resume Recording 暂停录屏 继续录屏 暂停录音 继续录音",
-                    Glyphs.Pause, "capture", HotKeyActions.RecordPause)));
+                    Glyphs.PauseCircle, "capture", HotKeyActions.RecordPause)));
             }
         }
 
@@ -265,8 +265,8 @@ internal static class LauncherActions
         // 脚本命令的两条（mac LauncherItem.scriptActions）：脚本命令关着时不列
         if (Features.IsOn(Feature.Launcher) && SettingsService.Current.LauncherScripts)
         {
-            items.Add(Item(new(ScriptNew, "新建脚本", "New Script Command 脚本命令", Glyphs.Add, "launcher")));
-            items.Add(Item(new(ScriptGuide, "复制脚本写法说明（给 AI）", "Copy Script Guide AI 脚本写法 提示词", Glyphs.ClipboardHistory, "launcher")));
+            items.Add(Item(new(ScriptNew, "新建脚本", "New Script Command 脚本命令", Glyphs.AddFilled, "launcher")));
+            items.Add(Item(new(ScriptGuide, "复制脚本写法说明（给 AI）", "Copy Script Guide AI 脚本写法 提示词", Glyphs.ClipboardFilled, "launcher")));
         }
 
         // 刘海岛（插件，PLAN-v61，mac 内置动作 island）：打开那一张；文件暂存另列一行，直接看架子
@@ -284,8 +284,8 @@ internal static class LauncherActions
         items.Add(Item(new(Settings, "设置", "Settings Preferences", Glyphs.Settings, "general")));
         items.Add(Item(new(Shortcuts, "快捷键速查表", "Keyboard Shortcuts", Glyphs.Keyboard, "shortcut")));
         items.Add(Item(new(About, "关于 Kitty Tools", "About Kitty Tools", Glyphs.Info, "general")));
-        items.Add(Item(new(Logs, "查看日志", "View Logs Log Viewer", Glyphs.File, "general")));
-        items.Add(Item(new(Diagnostics, "导出诊断包", "Export Diagnostics Logs", Glyphs.ZipFolder, "general")));
+        items.Add(Item(new(Logs, "查看日志", "View Logs Log Viewer", Glyphs.FileSearch, "general")));
+        items.Add(Item(new(Diagnostics, "导出诊断包", "Export Diagnostics Logs", Glyphs.Archive, "general")));
         items.Add(Item(new(Update, "检查更新", "Check for Updates", Glyphs.Update, "general"),
             // 行上没有悬停说明：原地换不了的原因写在副标题里
             subtitle: UpdateService.OfferedVersion is null ? "Kitty Tools" : AutoUpdater.Obstacle ?? "Kitty Tools",
@@ -377,22 +377,22 @@ internal static class LauncherActions
 
     /// <summary>
     /// 行里色块的符号。对得上全局快捷动作的用和 mac 共用的功能图标（同快捷键页，mac HotKeyAction.symbol）；
-    /// 其余（暂停记录、复制即译、钉图开关、设置、速查表、关于、更新、退出）是 Segoe 字形，和托盘菜单里那一项同一个（mac MenuExtra.symbol）。
+    /// 其余（暂停记录、复制即译、钉图开关、设置、速查表、关于、更新、退出）是图标字体里的字，和托盘菜单里那一项同一个（mac MenuExtra.symbol）。
     /// 新加的动作这里和 FamilyOf 都要写：漏了是灰底的齿轮。
     /// </summary>
     public static string GlyphOf(string target) => target switch
     {
         Clipboard => FeatureIcons.Clipboard,
-        PauseClipboard => Glyphs.Pause,
+        PauseClipboard => Glyphs.PauseCircle,
         SkipNextCopy => Glyphs.Hide,
         PasteNext => Glyphs.Queue,
-        StopPasteQueue => Glyphs.Stop,
+        StopPasteQueue => Glyphs.StopCircle,
         Snippets => FeatureIcons.Snippets,
         Translate => FeatureIcons.TranslateInput,
         CopyTranslate => Glyphs.Copy,
         Screenshot => FeatureIcons.Screenshot,
         // 自画的那套里没有计时器、暂停（mac 用系统符号 timer、pause.circle）：和截图、录屏分得开
-        DelayedScreenshot => Glyphs.Clock,
+        DelayedScreenshot => Glyphs.Timer,
         ScrollScreenshot => Glyphs.LongScreenshot,
         PickColor => Glyphs.Eyedropper,
         ScreenshotLast => FeatureIcons.ScreenshotLast,
@@ -404,7 +404,7 @@ internal static class LauncherActions
         PinsToggle => Glyphs.Pin,
         PinsClose => Glyphs.Unpin,
         Record => FeatureIcons.Record,
-        RecordPause => Glyphs.Pause,
+        RecordPause => Glyphs.PauseCircle,
         Audio => FeatureIcons.RecordAudio,
         FileShelf => Glyphs.Shelf,
         Island => FeatureIcons.Island,
@@ -416,8 +416,8 @@ internal static class LauncherActions
         NoteDeck => Glyphs.DockRight,
         NoteFromSelection => Glyphs.NoteFromSelection,
         ReminderNew => FeatureIcons.Reminders,
-        ScriptNew => Glyphs.Add,
-        ScriptGuide => Glyphs.ClipboardHistory,
+        ScriptNew => Glyphs.AddFilled,
+        ScriptGuide => Glyphs.ClipboardFilled,
         KeepAwake => FeatureIcons.KeepAwake,
         AppShortcuts => FeatureIcons.AppShortcuts,
         _ when KeepAwakeLauncher.IsKeepAwake(target) => FeatureIcons.KeepAwake,
@@ -438,8 +438,8 @@ internal static class LauncherActions
             _ => FeatureIcons.KeepAwake,
         },
         About => Glyphs.Info,
-        Logs => Glyphs.File,
-        Diagnostics => Glyphs.ZipFolder,
+        Logs => Glyphs.FileSearch,
+        Diagnostics => Glyphs.Archive,
         Update => Glyphs.Update,
         Quit => Glyphs.Shutdown,
         _ when IsStatusPreset(target) => FeatureIcons.StatusScreen,

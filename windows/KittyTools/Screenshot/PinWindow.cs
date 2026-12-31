@@ -401,7 +401,7 @@ internal sealed partial class PinWindow : Window
 
         FontIcon Symbol(string glyph) => new() { Glyph = glyph, FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
         _zoomButton = Action(Symbol(Glyphs.ZoomIn), T("缩放"), ShowZoomSlider);
-        Action(HalfFilledCircle(), T("透明度"), (button, look) => ShowOpacitySlider(button, look));
+        Action(Symbol(Glyphs.Contrast), T("透明度"), (button, look) => ShowOpacitySlider(button, look));
         Action(Symbol(Glyphs.Close), T("关闭"), (_, _) => FadeOut());
         var bar = row;
         _hoverTimer = WindowRelease.CreateTimer(this, () =>
@@ -431,27 +431,6 @@ internal sealed partial class PinWindow : Window
             }
         };
         return bar;
-    }
-
-    /// <summary>
-    /// 透明度钮的符号：左半实心的圆（mac circle.lefthalf.filled）。不猜 Segoe 的码点，直接画：10 × 10 的圆圈 + 左半边填满。
-    /// </summary>
-    private static Grid HalfFilledCircle()
-    {
-        var ink = new SolidColorBrush(Theme.Shot.HudLabel);
-        var half = new PathFigure { StartPoint = new Windows.Foundation.Point(5, 0.6), IsClosed = true, IsFilled = true };
-        half.Segments.Add(new ArcSegment
-        {
-            Point = new Windows.Foundation.Point(5, 9.4),
-            Size = new Windows.Foundation.Size(4.4, 4.4),
-            SweepDirection = SweepDirection.Counterclockwise,
-        });
-        var geometry = new PathGeometry();
-        geometry.Figures.Add(half);
-        var grid = new Grid { Width = 10, Height = 10, IsHitTestVisible = false };
-        grid.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 10, Height = 10, Stroke = ink, StrokeThickness = 1.2 });
-        grid.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = geometry, Fill = ink });
-        return grid;
     }
 
     /// <summary>缩放那颗：钉图太窄时收起（PinFrame.FitsZoomButton）。</summary>

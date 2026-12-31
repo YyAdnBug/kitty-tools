@@ -804,7 +804,8 @@ internal sealed partial class ClipRowView : Grid
     public static string FormGlyph(ContentForm? form) => form switch
     {
         ContentForm.Color => Glyphs.Palette,
-        ContentForm.Json or ContentForm.Code => Glyphs.Code,
+        ContentForm.Json => Glyphs.Braces,
+        ContentForm.Code => Glyphs.Code,
         ContentForm.Link => Glyphs.Link,
         _ => Glyphs.Text,
     };

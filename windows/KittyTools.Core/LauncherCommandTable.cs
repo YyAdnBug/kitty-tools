@@ -81,21 +81,21 @@ public static class LauncherCommandTable
     /// <summary>表里「内置」那一组（mac builtIns；eject 不做，Windows 的 hide 是最小化）。</summary>
     public static readonly LauncherBuiltIn[] BuiltIns =
     {
-        new("builtin:open", "搜索文件并打开", "open", ""),
-        new("builtin:find", "搜索文件并在资源管理器中显示", "find", ""),
-        new("builtin:quit", "退出应用", "quit", ""),
-        new("builtin:hide", "最小化应用", "hide", ""),
-        new("builtin:forcequit", "强制退出应用", "forcequit", ""),
-        new("builtin:kill", "结束进程", "kill", ""),
-        new("builtin:port", "查看端口占用", "port", ""),
-        new("builtin:ip", "IP 地址", "ip", ""),
-        new("builtin:cb", "在剪贴板历史里搜索", "cb", ""),
+        new("builtin:open", "搜索文件并打开", "open", "\uE608"),
+        new("builtin:find", "搜索文件并在资源管理器中显示", "find", "\uE608"),
+        new("builtin:quit", "退出应用", "quit", "\uE60E"),
+        new("builtin:hide", "最小化应用", "hide", "\uED1A"),
+        new("builtin:forcequit", "强制退出应用", "forcequit", "\uE60F"),
+        new("builtin:kill", "结束进程", "kill", "\uE618"),
+        new("builtin:port", "查看端口占用", "port", "\uE968"),
+        new("builtin:ip", "IP 地址", "ip", "\uE968"),
+        new("builtin:cb", "在剪贴板历史里搜索", "cb", "\uE736"),
         // 片段（PLAN-v29 C1，mac builtin:sn）：sn = snippet
         new("builtin:sn", "在片段里搜索", "sn", "\uE70B"),
-        new("builtin:fy", "翻译", "fy", ""),
+        new("builtin:fy", "翻译", "fy", "\uE64C"),
         // 默认别名一律英文（不用切输入法，mac 15bcac45）。中文的「提醒」「汇率」和 tx、huilv 这些照旧认
-        new("builtin:reminder", "新建提醒", "remind", ""),
-        new("builtin:currency", "汇率换算", "currency", ""),
+        new("builtin:reminder", "新建提醒", "remind", "\uEA8F"),
+        new("builtin:currency", "汇率换算", "currency", "\uE8C7"),
     };
 
     public static string SystemId(string keyword) => "system:" + keyword;

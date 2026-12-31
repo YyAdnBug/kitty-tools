@@ -74,7 +74,7 @@ internal static class NotesTransfer
                 detail += " · " + T("{0} 张图片不在，没导出", result.MissingImages);
             }
 
-            NoticeHost.Show(T("已导出 {0} 条便签", result.Count), detail, NoticeTone.Success, NoticeActions.Reveal(result.Folder!));
+            NoticeHost.ShowWith(T("已导出 {0} 条便签", result.Count), detail, NoticeTone.Success, Glyphs.Export, null, NoticeActions.Reveal(result.Folder!));
         }
         catch (Exception ex)
         {
@@ -234,7 +234,7 @@ internal static class NotesTransfer
                 parts.Add(T("{0} 张图片不在，没导出", result.MissingImages));
             }
 
-            NoticeHost.Show(T("已导出「{0}」", name), string.Join(" · ", parts), NoticeTone.Success, NoticeActions.Reveal(path));
+            NoticeHost.ShowWith(T("已导出「{0}」", name), string.Join(" · ", parts), NoticeTone.Success, Glyphs.Export, null, NoticeActions.Reveal(path));
         }
         catch (Exception ex)
         {
@@ -365,17 +365,17 @@ internal static class NotesTransfer
             {
                 if (fresh.Count > 0)
                 {
-                    NoticeHost.Show(title, detail ?? string.Empty, warning ? NoticeTone.Warning : NoticeTone.Success,
+                    NoticeHost.ShowWith(title, detail ?? string.Empty, warning ? NoticeTone.Warning : NoticeTone.Success, warning ? null : Glyphs.Import, null,
                         new NoticeAction(T("撤回导入"), () =>
                         {
                             // 已经永久删了的不算；放进最近删除，30 天里还能放回
                             var count = NoteStore.Instance?.Batch(fresh, (book, id, at) => book.Delete(id, at)) ?? 0;
-                            NoticeHost.Show(T("已撤回导入的 {0} 条", count), T("在最近删除里"), NoticeTone.Success);
+                            NoticeHost.ShowWith(T("已撤回导入的 {0} 条", count), T("在最近删除里"), NoticeTone.Success, Glyphs.Delete, null);
                         }));
                 }
                 else
                 {
-                    NoticeHost.Show(title, detail ?? string.Empty, warning ? NoticeTone.Warning : NoticeTone.Success);
+                    NoticeHost.ShowWith(title, detail ?? string.Empty, warning ? NoticeTone.Warning : NoticeTone.Success, warning ? null : Glyphs.Import, null);
                 }
             }
 

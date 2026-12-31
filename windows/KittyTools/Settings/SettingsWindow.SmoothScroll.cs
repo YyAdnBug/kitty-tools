@@ -133,7 +133,7 @@ internal sealed partial class SettingsWindow
 
             Put(defaults.Mode, defaults.Strength, defaults.Speed);
             Log.Info($"settings.reset smoothScroll keys={count}");
-            NoticeHost.Show(T("已恢复默认"), T("{0}改回了 {1} 项", $"{SettingsIndex.PageTitle("smoothScroll")} › {T("滚动")}", count), NoticeTone.Success,
+            NoticeHost.ShowWith(T("已恢复默认"), T("{0}改回了 {1} 项", $"{SettingsIndex.PageTitle("smoothScroll")} › {T("滚动")}", count), NoticeTone.Success, Glyphs.Reset, null,
                 new NoticeAction(T("撤销"), () =>
                 {
                     // 只放回现在还是默认的那几项（恢复之后又改过的、同步落下的不盖，同 mac SettingsReset.restore）

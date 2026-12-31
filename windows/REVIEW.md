@@ -8,6 +8,19 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
+## R479 图标和 mac 统一成一套（2027-01-01，PLAN-v75，审查方在 Mac 上写的，**没编译**；用户「macOS 的 icon 跟 Windows 的 icon 都没有对齐」）
+
+在 `windows` 上（接在 0.8.0 发布之后），版本 **0.8.1**，版本号和更新日志写好了。改了什么在 `PLAN-v75.md` §2。**先编过、单测过、在屏上看过，再打包发布**（用户「让 Windows 发一个新包」）。先核这几处：
+
+1. **字体载没载上**（最可能断）：`App.xaml` 的 `ms-appx:///Resources/KittyIcons.ttf#Kitty Icons, Segoe Fluent Icons, …`。不打包的程序里没人试过；载不上不报错，会悄悄退回系统的图标，E6 开头的变成方框。
+   跑 `--ui-snapshots` 看「图标字体」那张表：243 格都有图、和 mac 一样粗。`FontIcon` 的隐式样式管不到自己写了 `FontFamily` 的地方（没搜到有），系统控件（下拉箭头、勾、搜索框的叉）也要是这套。
+2. **编译**：`WindowLayoutGlyphs.cs`、`Glyphs.cs`、`IconShape.cs` 是重写的，删掉的常量（`Camera` `Screenshot` `Stop` `TabKey` `Home` ……）已经按名字搜过没有剩的；九十来处 `NoticeHost.Show` 改成 `ShowWith(标题, 说明, 语气, 图标, null, 按钮…)`。没用到的 `using` 可能要删。
+3. 单测新加 `IconFontTests`（源码里写的码点都在字体里、路径都在 24 格里），`WindowPlacementTests.GlyphsAreDistinct` 只剩查两两不同。
+4. `ExplorerIcons` 的缓存文件夹换成 `explorer-icons-2`：升级后右键菜单第一次出来就是新图标。
+5. `AppIcon.ico` 换了图，资源管理器、任务栏会缓存旧的：看之前先清图标缓存，或换个路径装。
+
+手测 5393–5404。
+
 ## 0.8.0 发布（2026-12-31，Claude 在 Windows 上；用户「不需要的话就合并所有代码发布0.8.0」）
 
 - **内容**：PLAN-v62–v74（跟上 mac 0.12.1，动画和交互逐处对齐）、PLAN-v59 随包识字（原来的 0.7.6，没单独发）、R356 R478 和核验里修掉的。更新日志 197 条，带英文。

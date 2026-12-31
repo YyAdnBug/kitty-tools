@@ -82,14 +82,14 @@ internal sealed partial class SettingsWindow
                     Width = 20,
                     Height = 20,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Child = new FontIcon { Glyph = Glyphs.App, FontSize = 16, Foreground = Theme.SecondaryText() },
+                    Child = new FontIcon { Glyph = Glyphs.AppPlaceholder, FontSize = 16, Foreground = Theme.SecondaryText() },
                 };
                 _ = LoadAppIconAsync(icon, exe);
                 leading = icon;
             }
             else
             {
-                leading = KindTile.Create("general", Glyphs.CommandPrompt, 20);
+                leading = KindTile.Create("general", Glyphs.TerminalFilled, 20);
             }
 
             var card = SettingsUi.Card(title, detail, allow, leading: leading);

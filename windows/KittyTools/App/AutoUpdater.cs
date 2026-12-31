@@ -682,7 +682,7 @@ internal static class AutoUpdater
                 ReleaseSummary() is { } summary ? SelectionAnnouncement.Excerpt(summary) : null,
                 SettingsService.KeptChinese ? T("现在也有英文界面了，在 设置 › 通用「语言」里换") : null,
             };
-            NoticeHost.Show(T("已更新到 {0}", WhatsNewHost.Version), L10n.Clauses(detail.OfType<string>()), NoticeTone.Success,
+            NoticeHost.ShowWith(T("已更新到 {0}", WhatsNewHost.Version), L10n.Clauses(detail.OfType<string>()), NoticeTone.Success, Glyphs.Sparkles, null,
                 NoticeActions.AppSettings("about", T("看更新了什么")));
         }
 
@@ -877,7 +877,7 @@ internal static class AutoUpdater
             return;
         }
 
-        NoticeHost.ShowProgress(ProgressTitle(found), detail, percent < 0 ? double.NaN : percent / 100.0,
+        NoticeHost.ShowProgress(ProgressTitle(found), detail, percent < 0 ? double.NaN : percent / 100.0, Glyphs.Download,
             percent < 100 ? new[] { new NoticeAction(T("取消"), Cancel) } : Array.Empty<NoticeAction>());
     }
 

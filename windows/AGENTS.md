@@ -107,6 +107,8 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
     `PLAN-v62.md` 是总表，分十二块（截图、识字、钉图、录制、刘海岛、剪贴板、启动器、翻译、便签和同步、状态屏和提醒、设置、滚动和窗口）。**审查方在 Mac 上写的代码，没编译**，在 `claude/win-v62` 上并好了；
     你们负责编译、单测、逐帧自检和真机，照 `REVIEW.md` 顶上「PLAN-v62」的顺序（R357–R478，手测 4295–5374）。做成 0.8.0，核完就停、**不发布**。
     **2026-12-31 在 Windows 上编过、单测全过、逐帧和逐块核过**，同日用户说发布，已发 0.8.0；结果和没测的在 `REVIEW.md`「0.8.0 发布」「Windows 上的核验结果」。
+46. `PLAN-v75.md`（图标和 mac 统一成一套，2027-01-01 用户「macOS 的 icon 跟 Windows 的 icon 都没有对齐……可能是两套 icon」）：自己画的图标字体换掉 Segoe，色块颜色、App 图标一起对齐。
+    **审查方在 Mac 上写的，没编译、没在 Windows 上看过**，2027-01-01 用户「直接提交到 Windows 分支，让 Windows 发一个新包」，已在 `windows` 上，做成 **0.8.1**：你们先编译、单测、在屏上看过再发；交接 `REVIEW.md` R479，手测 5393–5404。
 
 `PLAN.md` 是第一版的规格，后面几版没提到的地方照它。
 
@@ -203,6 +205,8 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
 - **品牌**：App 图标、角色、品牌粉、家族色、翻译服务的标识色和 logo。
 - **功能和行为**：怎么去重、怎么排序、怎么出结果、有哪些快捷动作、怎么撤销，以及各项默认值。
 - **布局**：剪贴板是单列透镜，启动器是单行，翻译浮窗分三层，还有搜索线、「动词 + 键帽」的底栏、两段式截图工具栏。
+- **图标**（PLAN-v75）：每个图标和 mac 那处是同一个意思、同一个样子。全部从 `Shell/Glyphs.cs` 取（每个常量写着对应的 mac 符号），字在随包的 `Resources/KittyIcons.ttf`（App.xaml 的 `SymbolThemeFontFamily`）；不走 XAML 字体的用 `Shell/IconShape.cs` 或 `MenuBitmaps` 照 `Shell/IconPaths.cs` 画。色块里的功能图标照旧是两边共用的 `Shell/FeatureIcons.cs`。
+  **不要直接写 Segoe 的码点，也不要在代码里另画**：字体里没有的先在 Mac 上加（`icons/ui/<名字>.svg` + `codepoints.txt` 一行，跑 `swift -O icons/build-icons.swift ui`），单测 `IconFontTests` 会查。SF 符号只许用在 Apple 平台，新图标自己画，不描它的轮廓。
 - **刻度**：间距、各种文字用多大的字、颜色的值、强调色 8 色，以及强调色只用在哪些地方。
 - **动效**：七条曲线和它们的用法；回弹（bounce）不超过 0.25；系统关了动画效果时只留淡入淡出。
 - **文案**：功能名、设置项的名字和分组、提示语、更新日志的写法。同一个动作，全 App 用同一个名字、同一个图标。
@@ -213,7 +217,7 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
 - **窗口外壳**：DWM 画的 8 圆角、系统阴影、亚克力 / Mica；窗口退场不淡出（PLAN-v7 §1）。
 - ~~**设置窗的外壳**：Windows 11 设置的样子，NavigationView + 设置卡（U6）；里面的内容对齐 mac。~~ 2026-12-11 作废，改成 mac 的侧栏 + 分组表单（见上）。
 - **字体**：Segoe UI Variable、Cascadia Mono。
-- **图标字体**：Segoe Fluent Icons。每个符号照 mac 的图标表一一对应，意思和 mac 一样，字形用 Windows 的。**例外（2026-10-30）**：色块里的功能图标（设置侧栏和页头、功能开关、快捷键页、速查表组头、主界面、启动器里对得上全局快捷动作的那几项）用和 mac 共用的那一套 `Shell/FeatureIcons.cs`（生成的，别手改；源在仓库根 `icons/feature/`，在 Mac 上跑 `swift icons/build-icons.swift windows`），`Ui/KindTile.cs` 认出 `"F1 "` 开头的路径数据就画成路径；按钮、菜单里的通用操作照旧 Segoe（PLAN-v10 §6）。
+- ~~**图标字体**：Segoe Fluent Icons。~~ 2027-01-01 作废（PLAN-v75，用户要两边是一套图标）：图标跟 mac 走，见上面。
 - **常驻入口**：托盘，不是菜单栏。刘海岛 2026-12-30 起照 mac 做（PLAN-v61）：插件「刘海岛」，外形能选刘海或胶囊。
 - **快捷键**：写成 `Ctrl + Shift + S`，不写 ⌘ ⌥ 这些符号。默认键避开 Windows 和常用软件已经占用的组合，PLAN.md 里定过的照旧。
 - **系统自己的东西**：右键菜单、文件对话框、通知、开始菜单、读屏（UIA），都用系统的。
@@ -278,8 +282,9 @@ powershell -ExecutionPolicy Bypass -File windows/tools/hdr-shader.ps1
 在 Mac 上生成好、提交进来的素材（Windows 上不用、也没法重新生成）：
 
 - 拼音表 `KittyTools.Core/Resources/pinyin.txt`（`swift windows/tools/pinyin-table.swift`）；
-- 应用图标 `KittyTools/Resources/AppIcon.ico`（`swift windows/tools/app-icon.swift`）；录制中、状态屏、粘贴队列、暂停记录的角标和有新版本的小圆点不出图，运行时画在托盘图标上（`Shell/MenuBitmaps.cs` 画、`Shell/Tray.cs` 换）；
+- 应用图标 `KittyTools/Resources/AppIcon.ico` 和 `installer/wizard-*.png`（`swift windows/tools/app-icon.swift`，要 Xcode；源是 mac 的 `AppIcon.icon`）；录制中、状态屏、粘贴队列、暂停记录的角标和有新版本的小圆点不出图，运行时画在托盘图标上（`Shell/MenuBitmaps.cs` 画、`Shell/Tray.cs` 换）；
 - 单色的托盘图标：`KittyTools/Shell/TrayGlyph.cs` 里那段路径（`swift windows/tools/tray-icon.swift`，照 mac 的菜单栏剪影算出一行 "F1 M…"，贴进去，别手改）；
 - 同步格式样本 `KittyTools.Tests/Fixtures/sync-golden.json`（`swift windows/tools/sync-golden.swift`，第五版用）。
+- 图标字体 `KittyTools/Resources/KittyIcons.ttf` 和同一批图标的路径 `KittyTools/Shell/IconPaths.cs`（在仓库根跑 `swift -O icons/build-icons.swift ui`，源是 `icons/ui/`；PLAN-v75）。
 - 功能图标 `KittyTools/Shell/FeatureIcons.cs`（在仓库根跑 `swift icons/build-icons.swift windows`，源是 `icons/feature/*.svg`，和 mac 共用；2026-10-30）。
 - 识字认码的单测图 `KittyTools.Tests/Fixtures/barcodes/`（`swift windows/tools/barcode-fixtures.swift`，CoreImage 生成、Vision 核对；REVIEW R105）。

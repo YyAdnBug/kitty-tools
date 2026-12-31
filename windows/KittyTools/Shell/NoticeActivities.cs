@@ -56,7 +56,7 @@ internal sealed record CapsuleMedia(MediaSnapshot Snapshot, ImageSource? Cover, 
 
 /// <summary>
 /// 一个活动（mac Island.Activity 里 Windows 用得到的）：同一个 Id 再 SetActivity 一次 = 原地换，开始的时刻不变。
-/// Glyph 是 Segoe 字形；Tint 是左边图标、最后一分钟读数的颜色（null = 强调色）；Actions 第一个最主要。
+/// Glyph 是 Glyphs 里的字形；Tint 是左边图标、最后一分钟读数的颜色（null = 强调色）；Actions 第一个最主要。
 /// </summary>
 internal sealed record CapsuleActivity(string Id, CapsuleActivityKind Kind, string Title, string Glyph)
 {
@@ -109,11 +109,11 @@ internal sealed unsafe partial class NoticeHost
     private const string ScreenRecordId = "screen-record";
     private const string AudioRecordId = "audio-record";
 
-    // Segoe Fluent Icons / MDL2 都有的几个字形（Glyphs.cs 里没有的）
+    // mac backward.fill / forward.fill / music.note / alarm.fill
     private const string PreviousGlyph = "\uE892";
     private const string NextGlyph = "\uE893";
-    internal const string MusicGlyph = "\uEC4F";
-    internal const string AlarmGlyph = "\uEA8F";
+    internal const string MusicGlyph = Glyphs.Music;
+    internal const string AlarmGlyph = Glyphs.AlarmFilled;
 
     /// <summary>录制的红（mac 深色里的 systemRed：黑底上比提示出错的红亮）。</summary>
     private static readonly Color RecordRed = Color.FromArgb(255, 255, 69, 58);

@@ -2,14 +2,19 @@
 // 这里把每个图标里的填充、线条和虚线都描成面、合成一条路径，再出两边要的格式：
 //   mac      → macos/KittyTools/Resources/Assets.xcassets/FeatureIcons/<名字>.symbolset（自定义符号模板，只放 Regular-M）
 //   windows  → windows/KittyTools/Shell/FeatureIcons.cs（24 格坐标的路径数据）
-// 用法（仓库根目录）：swift icons/build-icons.swift mac | windows | mac windows
+//   ui       → icons/ui/*.svg + icons/finder/*.svg，照 icons/ui/codepoints.txt 的码点做成 Windows 的图标字体
+//              （按钮、菜单、色块里别的那些；自己画的，和 mac 上的符号一一对应、大小和位置照它）
+//              → windows/KittyTools/Resources/KittyIcons.ttf + windows/KittyTools/Shell/IconPaths.cs（不走字体的地方用的路径）
+// 用法（仓库根目录）：swift icons/build-icons.swift mac | windows | ui（可以几个一起）
 // （main 上的 windows/ 是旧快照，只在 windows-wip 上出 windows 那份）
 // 只用 Foundation + CoreGraphics（路径的并集要 macOS 13）。自检：每个图标合成后的路径和逐个元素直接画的样子逐像素比，
 // 再比非零 / 奇偶两种填充规则，差太多就报错退出。
 // SVG 只认这套图标用到的：path（M L H V C Q A Z，大小写都认）、rect、circle、g；fill / stroke / stroke-width /
-// stroke-linecap / stroke-linejoin / stroke-dasharray / fill-rule，写在 g 上也继承；transform 只认 rotate(a [cx cy])。
+// stroke-linecap / stroke-linejoin / stroke-dasharray / fill-rule，写在 g 上也继承；transform 只认 rotate(a [cx cy])
+// 和等比的 matrix(k 0 0 k x y)。白色（#fff）的一笔是从它下面的里挖掉。
 
 import CoreGraphics
+import CoreText
 import Foundation
 
 func fail(_ message: String) -> Never {
@@ -26,6 +31,7 @@ struct Paint {
   var join = CGLineJoin.miter
   var dash: [CGFloat] = []
   var evenOdd = false
+  var cut = false  // 白色：挖掉
   var transform = CGAffineTransform.identity
 }
 
@@ -83,22 +89,30 @@ final class Reader: NSObject, XMLParserDelegate {
 
   private func add(_ path: CGPath, _ paint: Paint) {
     var transform = paint.transform
+    var paint = paint
+    paint.width *= sqrt(abs(transform.a * transform.d - transform.b * transform.c))
     pieces.append(Piece(path: path.copy(using: &transform) ?? path, paint: paint))
   }
 
   private func apply(_ a: [String: String], to paint: inout Paint) {
     if let v = a["fill"] { paint.fill = v != "none" }
+    if a["fill"] != nil || a["stroke"] != nil { paint.cut = a["fill"] == "#fff" || a["stroke"] == "#fff" }
     if let v = a["stroke"] { paint.stroke = v != "none" }
     if let v = a["stroke-width"] { paint.width = number(v) }
     if let v = a["stroke-linecap"] { paint.cap = ["round": .round, "square": .square][v] ?? .butt }
     if let v = a["stroke-linejoin"] { paint.join = ["round": .round, "bevel": .bevel][v] ?? .miter }
     if let v = a["stroke-dasharray"] { paint.dash = numbers(v) }
     if let v = a["fill-rule"] { paint.evenOdd = v == "evenodd" }
-    if let v = a["transform"] { paint.transform = rotation(v).concatenating(paint.transform) }
+    if let v = a["transform"] { paint.transform = transform(v).concatenating(paint.transform) }
   }
 
-  private func rotation(_ text: String) -> CGAffineTransform {
-    guard text.hasPrefix("rotate(") else { fail("transform 只认 rotate：\(text)") }
+  private func transform(_ text: String) -> CGAffineTransform {
+    if text.hasPrefix("matrix(") {
+      let v = numbers(String(text.dropFirst("matrix(".count).dropLast()))
+      guard v.count == 6, v[0] == v[3], v[1] == 0, v[2] == 0 else { fail("matrix 只认等比缩放：\(text)") }
+      return CGAffineTransform(a: v[0], b: 0, c: 0, d: v[3], tx: v[4], ty: v[5])
+    }
+    guard text.hasPrefix("rotate(") else { fail("transform 只认 rotate、matrix：\(text)") }
     let v = numbers(String(text.dropFirst("rotate(".count).dropLast()))
     let (cx, cy) = v.count == 3 ? (v[1], v[2]) : (0, 0)
     return CGAffineTransform(translationX: -cx, y: -cy)
@@ -309,40 +323,48 @@ func outlines(_ piece: Piece) -> [CGPath] {
 }
 
 func merge(_ pieces: [Piece]) -> CGPath {
-  let shapes = pieces.flatMap(outlines)
-  guard var merged = shapes.first else { fail("空图标") }
-  for shape in shapes.dropFirst() { merged = merged.union(shape) }
+  var merged: CGPath?
+  for piece in pieces {
+    for shape in outlines(piece) {
+      guard let below = merged else {
+        merged = shape
+        continue
+      }
+      merged = piece.paint.cut ? below.subtracting(shape) : below.union(shape)
+    }
+  }
+  guard let merged else { fail("空图标") }
   return merged
 }
 
-/// 画成 240 × 240 的黑白图（不抗锯齿），返回每个像素有没有墨
-func coverage(_ draw: (CGContext) -> Void) -> [Bool] {
+/// 画成 240 × 240 的图，返回每个像素有多少墨（0–255）
+func coverage(_ draw: (CGContext) -> Void) -> [Int] {
   let side = 240
   let context = CGContext(
     data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
     space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
   context.setFillColor(gray: 1, alpha: 1)
   context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-  context.setShouldAntialias(false)
   context.scaleBy(x: 10, y: 10)
   context.setFillColor(gray: 0, alpha: 1)
   context.setStrokeColor(gray: 0, alpha: 1)
   draw(context)
   let pixels = context.data!.assumingMemoryBound(to: UInt8.self)
-  return (0..<side * side).map { pixels[$0] < 128 }
+  return (0..<side * side).map { 255 - Int(pixels[$0]) }
 }
 
-/// 两张图差了几成（按两张里有墨的像素算）
-func mismatch(_ a: [Bool], _ b: [Bool]) -> Double {
-  let differ = zip(a, b).filter { $0 != $1 }.count
-  let ink = zip(a, b).filter { $0 || $1 }.count
-  return ink == 0 ? 1 : Double(differ) / Double(ink)
+/// 两张图差了几成（按墨的多少算）
+func mismatch(_ a: [Int], _ b: [Int]) -> Double {
+  let ink = zip(a, b).reduce(0) { $0 + max($1.0, $1.1) }
+  return ink == 0 ? 1 : Double(zip(a, b).reduce(0) { $0 + abs($1.0 - $1.1) }) / Double(ink)
 }
 
 func check(_ name: String, _ pieces: [Piece], _ merged: CGPath) {
   let reference = coverage { context in
     for piece in pieces {
       let paint = piece.paint
+      context.setFillColor(gray: paint.cut ? 1 : 0, alpha: 1)
+      context.setStrokeColor(gray: paint.cut ? 1 : 0, alpha: 1)
       if paint.fill {
         context.addPath(piece.path)
         context.fillPath(using: paint.evenOdd ? .evenOdd : .winding)
@@ -369,19 +391,19 @@ func check(_ name: String, _ pieces: [Piece], _ merged: CGPath) {
 
 // MARK: 输出
 
-func format(_ value: CGFloat) -> String {
-  var text = String(format: "%.3f", Double(value))
+func format(_ value: CGFloat, digits: Int = 3) -> String {
+  var text = String(format: "%.\(digits)f", Double(value))
   while text.contains("."), text.hasSuffix("0") { text.removeLast() }
   if text.hasSuffix(".") { text.removeLast() }
   return text == "-0" ? "0" : text
 }
 
 /// 路径 → SVG / XAML 都认的路径数据（M L Q C Z），每个点先过 map
-func pathData(_ path: CGPath, map: (CGPoint) -> CGPoint = { $0 }) -> String {
+func pathData(_ path: CGPath, digits: Int = 3, map: (CGPoint) -> CGPoint = { $0 }) -> String {
   var parts: [String] = []
   func p(_ point: CGPoint) -> String {
     let q = map(point)
-    return "\(format(q.x)) \(format(q.y))"
+    return "\(format(q.x, digits: digits)) \(format(q.y, digits: digits))"
   }
   path.applyWithBlock { element in
     let e = element.pointee
@@ -494,12 +516,329 @@ func writeWindows(_ icons: [(name: String, title: String, path: CGPath)]) throws
   print("windows: \(icons.count) 个 → \(file.path)")
 }
 
+// MARK: 图标字体（ui）
+
+/// TrueType 的一个字：二次曲线的轮廓，坐标已经是字体单位
+struct FontGlyph {
+  let code: UInt16
+  let advance: Int
+  var contours: [[(x: Int, y: Int, on: Bool)]] = []
+}
+
+let unitsPerEm = 2048
+
+/// 24 格 → 字体单位：格子正好是一个字身，基线在格子底边（同 Segoe 的图标字体）。画得比格子宽的，字宽跟着加宽、左右居中
+func fontGlyph(_ code: UInt16, _ path: CGPath) -> FontGlyph {
+  let unit = CGFloat(unitsPerEm) / 24
+  let box = path.boundingBoxOfPath
+  let extra = max(0, -box.minX, box.maxX - 24)
+  var glyph = FontGlyph(code: code, advance: Int(((24 + extra * 2) * unit).rounded()))
+  var contour: [(x: Int, y: Int, on: Bool)] = []
+  var current = CGPoint.zero
+  func add(_ p: CGPoint, _ on: Bool) {
+    let point = (x: Int(((p.x + extra) * unit).rounded()), y: Int(((24 - p.y) * unit).rounded()), on: on)
+    if on, let last = contour.last, last.on, last.x == point.x, last.y == point.y { return }
+    contour.append(point)
+  }
+  func finish() {
+    if contour.count > 1, let a = contour.first, let b = contour.last, a.on, b.on, a.x == b.x, a.y == b.y {
+      contour.removeLast()
+    }
+    if contour.count > 2 { glyph.contours.append(contour) }
+    contour = []
+  }
+  path.applyWithBlock { element in
+    let e = element.pointee
+    switch e.type {
+    case .moveToPoint:
+      finish()
+      add(e.points[0], true)
+      current = e.points[0]
+    case .addLineToPoint:
+      add(e.points[0], true)
+      current = e.points[0]
+    case .addQuadCurveToPoint:
+      add(e.points[0], false)
+      add(e.points[1], true)
+      current = e.points[1]
+    case .addCurveToPoint:
+      // 三次 → 几段二次，差不超过 0.01 格（不到一个字体单位）
+      let (p0, p1, p2, p3) = (current, e.points[0], e.points[1], e.points[2])
+      let bend = hypot(p3.x - 3 * p2.x + 3 * p1.x - p0.x, p3.y - 3 * p2.y + 3 * p1.y - p0.y)
+      let count = max(1, Int(ceil(cbrt(bend * sqrt(3) / 36 / 0.01))))
+      func at(_ t: CGFloat) -> CGPoint {
+        let m = 1 - t
+        let (a, b, c, d) = (m * m * m, 3 * m * m * t, 3 * m * t * t, t * t * t)
+        return CGPoint(
+          x: a * p0.x + b * p1.x + c * p2.x + d * p3.x, y: a * p0.y + b * p1.y + c * p2.y + d * p3.y)
+      }
+      func slope(_ t: CGFloat) -> CGPoint {
+        let m = 1 - t
+        let (a, b, c) = (3 * m * m, 6 * m * t, 3 * t * t)
+        return CGPoint(
+          x: a * (p1.x - p0.x) + b * (p2.x - p1.x) + c * (p3.x - p2.x),
+          y: a * (p1.y - p0.y) + b * (p2.y - p1.y) + c * (p3.y - p2.y))
+      }
+      let h = 1 / CGFloat(count)
+      for i in 0..<count {
+        let (t0, t1) = (CGFloat(i) * h, CGFloat(i + 1) * h)
+        let (a, b, da, db) = (at(t0), at(t1), slope(t0), slope(t1))
+        // 控制点：两头切线各推一次、取中间
+        let control = CGPoint(
+          x: (a.x + b.x) / 2 + h / 4 * (da.x - db.x), y: (a.y + b.y) / 2 + h / 4 * (da.y - db.y))
+        add(control, false)
+        add(i == count - 1 ? p3 : b, true)
+      }
+      current = p3
+    case .closeSubpath: finish()
+    @unknown default: fail("不认识的路径元素")
+    }
+  }
+  finish()
+  return glyph
+}
+
+/// 大端写字节
+struct Bytes {
+  var data = Data()
+  mutating func u8(_ v: Int) { data.append(UInt8(truncatingIfNeeded: v)) }
+  mutating func u16(_ v: Int) { u8(v >> 8); u8(v) }
+  mutating func u32(_ v: Int) { u16(v >> 16); u16(v) }
+  mutating func text(_ v: String) { data.append(contentsOf: v.utf8) }
+  mutating func pad(_ size: Int) { while data.count % size != 0 { u8(0) } }
+}
+
+func checksum(_ data: Data) -> Int {
+  var sum: UInt32 = 0
+  for (i, byte) in data.enumerated() { sum &+= UInt32(byte) << UInt32(24 - i % 4 * 8) }
+  return Int(sum)
+}
+
+/// 最小的 TrueType：DirectWrite 要的那十张表。glyphs 按码点从小到大
+func trueType(family: String, _ glyphs: [FontGlyph]) -> Data {
+  let postscript = family.replacingOccurrences(of: " ", with: "")
+  let count = glyphs.count + 1  // 0 号是「没有这个字」，空的
+  var glyf = Bytes()
+  var loca = Bytes()
+  var hmtx = Bytes()
+  var (minX, minY, maxX, maxY, maxPoints, maxContours) = (Int.max, Int.max, Int.min, Int.min, 0, 0)
+  loca.u32(0)
+  loca.u32(0)
+  hmtx.u16(unitsPerEm)
+  hmtx.u16(0)
+  for glyph in glyphs {
+    let points = glyph.contours.flatMap { $0 }
+    let (xs, ys) = (points.map(\.x), points.map(\.y))
+    let (x0, y0, x1, y1) = (xs.min()!, ys.min()!, xs.max()!, ys.max()!)
+    (minX, minY, maxX, maxY) = (min(minX, x0), min(minY, y0), max(maxX, x1), max(maxY, y1))
+    (maxPoints, maxContours) = (max(maxPoints, points.count), max(maxContours, glyph.contours.count))
+    hmtx.u16(glyph.advance)
+    hmtx.u16(x0)
+    glyf.u16(glyph.contours.count)
+    for v in [x0, y0, x1, y1] { glyf.u16(v) }
+    var end = -1
+    for contour in glyph.contours {
+      end += contour.count
+      glyf.u16(end)
+    }
+    glyf.u16(0)  // 没有微调指令
+    var (flags, xBytes, yBytes) = (Bytes(), Bytes(), Bytes())
+    var (px, py) = (0, 0)
+    for point in points {
+      var flag = point.on ? 1 : 0
+      func delta(_ d: Int, _ out: inout Bytes, short: Int, same: Int) {
+        if d == 0 {
+          flag |= same
+        } else if abs(d) < 256 {
+          flag |= short | (d > 0 ? same : 0)
+          out.u8(abs(d))
+        } else {
+          out.u16(d)
+        }
+      }
+      delta(point.x - px, &xBytes, short: 2, same: 16)
+      delta(point.y - py, &yBytes, short: 4, same: 32)
+      flags.u8(flag)
+      (px, py) = (point.x, point.y)
+    }
+    glyf.data += flags.data + xBytes.data + yBytes.data
+    glyf.pad(4)
+    loca.u32(glyf.data.count)
+  }
+
+  // cmap 格式 4：连着的码点一段
+  var runs: [(first: Int, last: Int, glyph: Int)] = []
+  for (i, glyph) in glyphs.enumerated() {
+    let code = Int(glyph.code)
+    if let run = runs.last, run.last + 1 == code { runs[runs.count - 1].last = code } else { runs.append((code, code, i + 1)) }
+  }
+  runs.append((0xFFFF, 0xFFFF, 0))
+  let segments = runs.count
+  let power = Int(log2(Double(segments)))
+  var cmap = Bytes()
+  for v in [0, 2, 0, 3] { cmap.u16(v) }
+  cmap.u32(20)
+  for v in [3, 1] { cmap.u16(v) }
+  cmap.u32(20)
+  for v in [4, 16 + segments * 8, 0, segments * 2, 2 << power, power, segments * 2 - (2 << power)] { cmap.u16(v) }
+  for run in runs { cmap.u16(run.last) }
+  cmap.u16(0)
+  for run in runs { cmap.u16(run.first) }
+  for run in runs { cmap.u16(run.glyph == 0 ? 1 : run.glyph - run.first) }
+  for _ in runs { cmap.u16(0) }
+
+  var head = Bytes()
+  for v in [0x10000, 0x10000, 0, 0x5F0F_3CF5] { head.u32(v) }
+  head.u16(3)
+  head.u16(unitsPerEm)
+  for _ in 0..<2 { head.u32(0); head.u32(0xE300_0000) }  // 建 / 改的时刻写死：同样的图标出来的文件一个字节不差
+  for v in [minX, minY, maxX, maxY, 0, 8, 2, 1, 0] { head.u16(v) }
+
+  let widest = glyphs.map(\.advance).max()!
+  var hhea = Bytes()
+  hhea.u32(0x10000)
+  for v in [unitsPerEm, 0, 0, widest, minX, 0, maxX, 1, 0, 0, 0, 0, 0, 0, 0, count] { hhea.u16(v) }
+
+  var maxp = Bytes()
+  maxp.u32(0x10000)
+  for v in [count, maxPoints, maxContours, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0] { maxp.u16(v) }
+
+  let names = [
+    (0, "Copyright 2026 Kitty Tools"), (1, family), (2, "Regular"), (3, "\(postscript) 1.0"), (4, family), (5, "Version 1.0"), (6, postscript),
+  ].map { ($0.0, Data($0.1.utf16.flatMap { [UInt8($0 >> 8), UInt8($0 & 255)] })) }
+  var name = Bytes()
+  for v in [0, names.count, 6 + names.count * 12] { name.u16(v) }
+  var offset = 0
+  for (id, text) in names {
+    for v in [3, 1, 0x409, id, text.count, offset] { name.u16(v) }
+    offset += text.count
+  }
+  for (_, text) in names { name.data += text }
+
+  var os2 = Bytes()
+  for v in [4, unitsPerEm, 400, 5, 0] { os2.u16(v) }
+  for v in [1434, 1331, 0, 287, 1434, 1331, 0, 977, 102, 512, 0] { os2.u16(v) }  // 上下标、删除线：用不到，给常见的数
+  for _ in 0..<10 { os2.u8(0) }
+  for v in [0, 1 << 28, 0, 0] { os2.u32(v) }  // 自用区
+  os2.text("KITY")
+  for v in [0x40, Int(glyphs.first!.code), Int(glyphs.last!.code), unitsPerEm, 0, 0, unitsPerEm, 0] { os2.u16(v) }
+  for v in [1, 0] { os2.u32(v) }
+  for v in [1024, unitsPerEm, 0, 32, 0] { os2.u16(v) }
+
+  var post = Bytes()
+  for v in [0x30000, 0] { post.u32(v) }
+  for v in [-205, 102] { post.u16(v) }
+  for _ in 0..<5 { post.u32(0) }
+
+  let tables: [(String, Data)] = [
+    ("OS/2", os2.data), ("cmap", cmap.data), ("glyf", glyf.data), ("head", head.data), ("hhea", hhea.data),
+    ("hmtx", hmtx.data), ("loca", loca.data), ("maxp", maxp.data), ("name", name.data), ("post", post.data),
+  ]
+  var font = Bytes()
+  font.u32(0x10000)
+  for v in [tables.count, 128, 3, tables.count * 16 - 128] { font.u16(v) }
+  var at = 12 + tables.count * 16
+  var headAt = 0
+  for (tag, data) in tables {
+    if tag == "head" { headAt = at }
+    font.text(tag)
+    for v in [checksum(data), at, data.count] { font.u32(v) }
+    at += (data.count + 3) / 4 * 4
+  }
+  for (_, data) in tables {
+    font.data += data
+    font.pad(4)
+  }
+  var adjust = Bytes()
+  adjust.u32((0xB1B0_AFBA - checksum(font.data)) & 0xFFFF_FFFF)
+  font.data.replaceSubrange(headAt + 8..<headAt + 12, with: adjust.data)
+  return font.data
+}
+
+func writeUI() throws {
+  let family = "Kitty Icons"
+  let shell = URL(fileURLWithPath: "windows/KittyTools/Shell")
+  guard FileManager.default.fileExists(atPath: shell.path) else { fail("没有 windows/KittyTools/Shell/") }
+  let table = try String(contentsOf: URL(fileURLWithPath: "icons/ui/codepoints.txt"), encoding: .utf8)
+    .split(separator: "\n").filter { !$0.hasPrefix("#") }.map { line -> (code: UInt16, name: String) in
+      let parts = line.split(separator: " ")
+      guard parts.count == 2, let code = UInt16(parts[0], radix: 16) else { fail("codepoints.txt 读不懂：\(line)") }
+      return (code, String(parts[1]))
+    }.sorted { $0.code < $1.code }
+  guard Set(table.map(\.code)).count == table.count else { fail("codepoints.txt 里有重复的码点") }
+  let paths = Dictionary(
+    uniqueKeysWithValues: Set(table.map(\.name)).map { name in
+      let folder = name.hasPrefix("kitty.finder.") ? "finder" : "ui"
+      return (name, read(URL(fileURLWithPath: "icons/\(folder)/\(name).svg")).path)
+    })
+  let glyphs = table.map { fontGlyph($0.code, paths[$0.name]!) }
+  let data = trueType(family: family, glyphs)
+
+  // 自检：用系统的字体引擎把每个字画出来，和原来的路径逐像素比
+  guard let descriptor = CTFontManagerCreateFontDescriptorFromData(data as CFData) else { fail("做出来的字体系统读不了") }
+  let font = CTFontCreateWithFontDescriptor(descriptor, 24, nil)
+  guard CTFontCopyFamilyName(font) as String == family else { fail("字体的名字不对") }
+  for (entry, glyph) in zip(table, glyphs) {
+    var (code, index) = (entry.code, CGGlyph(0))
+    guard CTFontGetGlyphsForCharacters(font, &code, &index, 1), index != 0 else { fail("\(entry.name)：字体里找不到") }
+    let extra = (CGFloat(glyph.advance) / CGFloat(unitsPerEm) * 24 - 24) / 2
+    var flip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: -extra, ty: 24)
+    guard let drawn = CTFontCreatePathForGlyph(font, index, &flip) else { fail("\(entry.name)：是空的") }
+    let path = paths[entry.name]!
+    let drift = mismatch(
+      coverage { $0.addPath(path); $0.fillPath(using: .winding) },
+      coverage { $0.addPath(drawn); $0.fillPath(using: .winding) })
+    guard drift < 0.02 else { fail("\(entry.name)：字体里的样子差 \(drift)") }
+    let box = path.boundingBoxOfPath
+    guard box.minY > -0.6, box.maxY < 24.6 else { fail("\(entry.name)：上下出格 \(box)") }
+  }
+  try data.write(to: URL(fileURLWithPath: "windows/KittyTools/Resources/KittyIcons.ttf"))
+
+  var lines = [
+    "// 生成的文件，别手改：源在仓库根的 icons/ui/，改完在 Mac 上跑 swift icons/build-icons.swift ui。",
+    "// 图标字体（Resources/KittyIcons.ttf）里每个字的路径，24 × 24 格：托盘菜单、资源管理器右键、晾衣绳这些自己画、不走 XAML 字体的地方用。",
+    "// 画得比格子宽的缩到格子里。",
+    "namespace KittyTools;",
+    "",
+    "internal static class IconPaths",
+    "{",
+    "    /// <summary>这个字的路径；图标字体里没有的给 null。</summary>",
+    "    public static string? Of(string glyph) => glyph switch",
+    "    {",
+  ]
+  for entry in table {
+    let path = paths[entry.name]!
+    let box = path.boundingBoxOfPath
+    let k = min(1, 12 / max(12 - box.minX, box.maxX - 12))
+    let data = pathData(path, digits: 2) { CGPoint(x: 12 + ($0.x - 12) * k, y: 12 + ($0.y - 12) * k) }
+    lines.append("        // \(entry.name)")
+    lines.append(String(format: "        \"\\u%04X\" => \"F1 %@\",", Int(entry.code), data))
+  }
+  lines += ["        _ => null,", "    };", "}"]
+  try (lines.joined(separator: "\n") + "\n").write(
+    to: shell.appending(path: "IconPaths.cs"), atomically: true, encoding: .utf8)
+  print("ui: \(table.count) 个字、\(paths.count) 个图标 → KittyIcons.ttf（\(data.count / 1024) KB）+ IconPaths.cs")
+}
+
 // MARK: 主流程
 
-let targets = Set(CommandLine.arguments.dropFirst())
-guard !targets.isEmpty, targets.isSubset(of: ["mac", "windows"]) else {
-  fail("用法：swift icons/build-icons.swift mac | windows | mac windows（在仓库根目录跑）")
+func read(_ file: URL) -> (title: String, path: CGPath) {
+  let name = file.deletingPathExtension().lastPathComponent
+  let reader = Reader()
+  guard let parser = XMLParser(contentsOf: file) else { fail("找不到 \(file.relativePath)") }
+  parser.delegate = reader
+  guard parser.parse() else { fail("\(name)：SVG 读不了 \(parser.parserError.map { "\($0)" } ?? "")") }
+  let merged = merge(reader.pieces)
+  check(name, reader.pieces, merged)
+  return (reader.title.trimmingCharacters(in: .whitespacesAndNewlines), merged)
 }
+
+let targets = Set(CommandLine.arguments.dropFirst())
+guard !targets.isEmpty, targets.isSubset(of: ["mac", "windows", "ui"]) else {
+  fail("用法：swift icons/build-icons.swift mac | windows | ui（可以几个一起；在仓库根目录跑）")
+}
+if targets.contains("ui") { try writeUI() }
+if targets == ["ui"] { exit(0) }
 let source = URL(fileURLWithPath: "icons/feature")
 guard
   let files = try? FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
@@ -510,13 +849,8 @@ else { fail("找不到 icons/feature/*.svg（要在仓库根目录跑）") }
 let icons = files.map { file -> (name: String, title: String, path: CGPath) in
   let name = file.deletingPathExtension().lastPathComponent
   guard name.hasPrefix("kitty.") else { fail("\(name)：文件名要以 kitty. 开头") }
-  let reader = Reader()
-  let parser = XMLParser(contentsOf: file)!
-  parser.delegate = reader
-  guard parser.parse() else { fail("\(name)：SVG 读不了 \(parser.parserError.map { "\($0)" } ?? "")") }
-  let merged = merge(reader.pieces)
-  check(name, reader.pieces, merged)
-  return (name, reader.title.trimmingCharacters(in: .whitespacesAndNewlines), merged)
+  let icon = read(file)
+  return (name, icon.title, icon.path)
 }
 if targets.contains("mac") { try writeMac(icons) }
 if targets.contains("windows") { try writeWindows(icons) }

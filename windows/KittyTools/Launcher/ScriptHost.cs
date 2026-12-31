@@ -120,7 +120,7 @@ internal static class ScriptHost
         {
             if (!finished)
             {
-                NoticeHost.Show(progress, string.Empty, NoticeTone.Normal, new NoticeAction(T("停止"), stop.Cancel));
+                NoticeHost.ShowWith(progress, string.Empty, NoticeTone.Normal, Glyphs.TerminalFilled, null, new NoticeAction(T("停止"), stop.Cancel));
             }
         }), TaskScheduler.Default);
 
@@ -179,7 +179,7 @@ internal static class ScriptHost
                 }
                 else
                 {
-                    NoticeHost.Show(T("已运行「{0}」", script.Title), string.Empty, NoticeTone.Success);
+                    NoticeHost.ShowWith(T("已运行「{0}」", script.Title), string.Empty, NoticeTone.Success, Glyphs.TerminalFilled, null);
                 }
 
                 break;

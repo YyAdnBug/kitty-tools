@@ -75,7 +75,7 @@ internal static partial class SmoothScrollHost
         if (SettingsService.Current.OnboardingScreen is null && RunningOtherTools(ScrollSmoothing.OtherTools).FirstOrDefault() is { } other)
         {
             Log.Info("smooth-scroll.other-tool");
-            NoticeHost.Show(T("「{0}」也在处理鼠标滚轮", other), T("两边一起开会平滑两次、反向两次：留一边就好"), NoticeTone.Warning);
+            NoticeHost.ShowWith(T("「{0}」也在处理鼠标滚轮", other), T("两边一起开会平滑两次、反向两次：留一边就好"), NoticeTone.Warning, Glyphs.Mouse, null);
         }
     }
 
@@ -257,7 +257,7 @@ internal static partial class SmoothScrollHost
             return;
         }
 
-        NoticeHost.ShowProgress(T("亮度"), value + "%", value / 100.0);
+        NoticeHost.ShowProgress(T("亮度"), value + "%", value / 100.0, Glyphs.Brightness);
         if (_brightnessHide is null)
         {
             _brightnessHide = DispatcherQueue.GetForCurrentThread().CreateTimer();

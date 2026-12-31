@@ -1597,7 +1597,7 @@ internal sealed class NoteDeckPreviewWindow : Window
 
         if (note.IsPinned)
         {
-            _meta.Children.Add(new FontIcon { Glyph = "\uE841", FontSize = 10, Foreground = ink, VerticalAlignment = VerticalAlignment.Center });
+            _meta.Children.Add(new FontIcon { Glyph = Glyphs.Pinned, FontSize = 10, Foreground = ink, VerticalAlignment = VerticalAlignment.Center });
         }
 
         AutomationProperties.SetName(_paper, _title.Text);

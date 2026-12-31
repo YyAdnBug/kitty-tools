@@ -15,7 +15,7 @@ internal static class Diagnostics
     /// </summary>
     public static async Task ExportAsync(Action<bool>? then = null)
     {
-        NoticeHost.ShowProgress(T("正在导出诊断包…"), string.Empty, double.NaN);
+        NoticeHost.ShowProgress(T("正在导出诊断包…"), string.Empty, double.NaN, Glyphs.ArchiveFilled);
         var exported = false;
         try
         {
@@ -27,7 +27,7 @@ internal static class Diagnostics
             exported = true;
             Log.Info($"app.diagnostics kb={new FileInfo(zip).Length >> 10} feedback={ShellLog.YesNo(then is not null)}");
             NoticeActions.RevealInExplorer(zip);
-            NoticeHost.Show(T("已导出诊断包"), Path.GetFileName(zip), NoticeTone.Success, NoticeActions.Reveal(zip));
+            NoticeHost.ShowWith(T("已导出诊断包"), Path.GetFileName(zip), NoticeTone.Success, Glyphs.ArchiveFilled, null, NoticeActions.Reveal(zip));
         }
         catch (Exception ex)
         {

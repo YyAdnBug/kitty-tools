@@ -1,7 +1,7 @@
 // 种类色块（PLAN-v7 §2.1）：家族色从上往下 0.95 → 0.75 的渐变，白色符号，0.5 px 内描边。
 // 24 / 32 两档；取代以前的「家族色 12% 淡底 + 彩色符号」。启动器各种结果的家族色和符号照 mac（PLAN-v9-launcher V8）。
 // 功能图标（2026-10-30，PLAN-v10 §6）：和 mac 共用的那一套是路径数据（FeatureIcons，"F1 M…"），这里解析（Core 的 PathData）后画成路径；
-// 别的符号照旧是 Segoe 字形。调用的地方传哪种都行，一个入口分开画。
+// 别的符号是图标字体的字形（Glyphs）。调用的地方传哪种都行，一个入口分开画。
 using KittyTools.Core;
 using Microsoft.UI;
 using Microsoft.UI.Text;
@@ -33,7 +33,7 @@ internal static class KindTile
 
     /// <summary>
     /// 色块里的符号：功能图标（<see cref="FeatureIcons"/>）画成路径，24 格放进色块的 0.6（同 mac KindTile：20 → 12、24 → 14.4、
-    /// 32 → 19.2）；Segoe 字形照旧，字号是色块的一半。
+    /// 32 → 19.2）；图标字体里的按 mac 的「符号字号是色块的一半」换算：mac 1 点的符号字号 ≈ 字体 1.29。
     /// </summary>
     internal static FrameworkElement Symbol(string glyph, double size, Color ink)
     {
@@ -43,7 +43,7 @@ internal static class KindTile
             return new FontIcon
             {
                 Glyph = glyph,
-                FontSize = size * 0.5,
+                FontSize = size * 0.645,
                 Foreground = white,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -73,7 +73,7 @@ internal static class KindTile
 
     /// <summary>
     /// 路径数据拼成 PathGeometry。不用 XamlReader.Load：Native AOT 里它拿回来的对象转不成 Path
-    /// （0.1.1 Release 实测一打开设置窗就 InvalidCastException），解析在 Core 的 PathData。状态屏不遮屏胶囊的举手也用（PLAN-v45 块 7 复查）。
+    /// （0.1.1 Release 实测一打开设置窗就 InvalidCastException），解析在 Core 的 PathData。
     /// </summary>
     internal static PathGeometry Geometry(string data)
     {
@@ -177,21 +177,21 @@ internal static class KindTile
     public static string GlyphOf(LauncherKind kind) => kind switch
     {
         LauncherKind.App => Glyphs.App,
-        LauncherKind.Setting => Glyphs.Settings,
+        LauncherKind.Setting => Glyphs.SettingsFilled,
         LauncherKind.Command => Glyphs.Shutdown,
-        LauncherKind.Action => Glyphs.Settings,
+        LauncherKind.Action => Glyphs.SettingsFilled,
         LauncherKind.Url => Glyphs.Globe,
-        LauncherKind.Path => Glyphs.File,
+        LauncherKind.Path => Glyphs.FileFilled,
         LauncherKind.Search or LauncherKind.Prompt => Glyphs.Search,
         LauncherKind.Calculation => Glyphs.EqualTo,
         LauncherKind.Clip => FeatureIcons.Clipboard,
         LauncherKind.Translate => FeatureIcons.Translate,
-        LauncherKind.Process => Glyphs.CommandPrompt,
+        LauncherKind.Process => Glyphs.TerminalFilled,
         LauncherKind.Ip => Glyphs.Port,
-        LauncherKind.Script => Glyphs.CommandPrompt,
+        LauncherKind.Script => Glyphs.TerminalFilled,
         LauncherKind.MenuItem => FeatureIcons.AppShortcuts,
         // 字体图标（mac macwindow）：Ctrl+K 的动作表也画它，那里画不了功能图标的路径
-        LauncherKind.Window => Glyphs.WindowStack,
+        LauncherKind.Window => Glyphs.Window,
         _ => Glyphs.App,
     };
 
@@ -219,27 +219,27 @@ internal static class KindTile
     {
         LauncherKind.Action => LauncherActions.GlyphOf(target),
         LauncherKind.Command => SystemCommands.GlyphOf(target),
-        LauncherKind.Path when target.EndsWith('\\') => Glyphs.Folder,
-        // ip：外网是地球、VPN 是锁、局域网是网络（mac globe / lock.shield / network）。
-        LauncherKind.Ip when target.StartsWith("public", StringComparison.Ordinal) => Glyphs.Globe,
-        LauncherKind.Ip when target.StartsWith("vpn:", StringComparison.Ordinal) => Glyphs.Lock,
+        LauncherKind.Path when target.EndsWith('\\') => Glyphs.OpenFolder,
+        // ip：外网是地球、VPN 是带锁的盾、局域网是网络（mac globe.asia.australia.fill / lock.shield.fill / network）。
+        LauncherKind.Ip when target.StartsWith("public", StringComparison.Ordinal) => Glyphs.GlobeFilled,
+        LauncherKind.Ip when target.StartsWith("vpn:", StringComparison.Ordinal) => Glyphs.Vpn,
         LauncherKind.Prompt => target switch
         {
-            "file-open" or "file-find" => Glyphs.Search,
-            // 「在文件里搜「x」」（PLAN-v41 复查 A4，mac doc.text.magnifyingglass；Segoe 没有带放大镜的文档，用文档）
-            FileSearchHints.FallbackTarget => Glyphs.File,
+            "file-open" or "file-find" => Glyphs.FileSearch,
+            // 「在文件里搜「x」」（PLAN-v41 复查 A4，mac doc.text.magnifyingglass）
+            FileSearchHints.FallbackTarget => Glyphs.FileSearch,
             // 「打开 Windows 搜索设置」（mac gearshape.fill）
-            FileSearchHints.SettingsTarget => Glyphs.Settings,
-            "system-quit" => Glyphs.Close,
-            "system-hide" => Glyphs.Minimize,
-            "system-forcequit" => Glyphs.Error,
-            "system-kill" => Glyphs.Stop,
+            FileSearchHints.SettingsTarget => Glyphs.SettingsFilled,
+            "system-quit" => Glyphs.QuitApp,
+            "system-hide" => Glyphs.Hide,
+            "system-forcequit" => Glyphs.ForceQuit,
+            "system-kill" => Glyphs.StopCircle,
             "system-port" => Glyphs.Port,
             "translate-fy" => FeatureIcons.Translate,
             ReminderLauncher.HintTarget or ReminderLauncher.KeywordTarget or ReminderLauncher.RepeatTarget => FeatureIcons.Reminders,
-            // 汇率的用法提示同计算行；货币候选 mac 是钞票，Segoe 没有，用计算器
+            // 汇率的用法提示同计算行；货币候选是钞票（mac banknote）
             ExchangeRates.PromptTarget => Glyphs.EqualTo,
-            _ when target.StartsWith(ExchangeRates.SuggestionPrefix, StringComparison.Ordinal) => Glyphs.Calculator,
+            _ when target.StartsWith(ExchangeRates.SuggestionPrefix, StringComparison.Ordinal) => Glyphs.Banknote,
             _ when KeepAwakeLauncher.IsKeepAwake(target) => FeatureIcons.KeepAwake,
             // 「添加…插件」：那个插件自己的图标（同 LauncherActions 那一张，PLAN-v31 / v32）
             _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => LauncherActions.GlyphOf(target),

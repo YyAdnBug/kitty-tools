@@ -652,7 +652,7 @@ internal static class ShortcutsSheet
         }),
 
         // Core/LauncherCommands.cs、WebSearch.cs。
-        new("launcher", "启动器 · 输入", "launcher", Glyphs.CommandPrompt, Array.Empty<string>(), new ShortcutEntry[]
+        new("launcher", "启动器 · 输入", "launcher", Glyphs.PickText, Array.Empty<string>(), new ShortcutEntry[]
         {
             new("空格", "开头打一个空格：搜文件"),
             new("open", "find", "搜文件并打开 / 在资源管理器中显示（后面不打字列最近打开的）"),
@@ -744,7 +744,7 @@ internal static class ShortcutsSheet
                 new("Esc", "逐级退出：收下正在输入的文字、取消选中的标注、收起工具，最后退出截图"),
                 new("Ctrl+W", "退出截图"),
             }, new[] { Feature.Screenshot, Feature.Translate, Feature.Recording }), // 截图翻译、录屏也用这一层框选（mac 同）
-        new("screenshot", "截图 · 标注", "capture", Glyphs.Edit, Array.Empty<string>(), ShotToolRows().Concat(new ShortcutEntry[]
+        new("screenshot", "截图 · 标注", "capture", Glyphs.Annotate, Array.Empty<string>(), ShotToolRows().Concat(new ShortcutEntry[]
         {
             new(Shot("crop"), "裁剪"),
             new("Shift", "拖的时候按住：正方形 / 正圆、线吸到 45°"),
@@ -772,7 +772,7 @@ internal static class ShortcutsSheet
         }),
 
         // ScrollingCapture.cs（长截图期间临时注册的键）、PinWindow.cs、RecordingCountdown.cs。
-        new("screenshot", "长截图", "capture", Glyphs.Down, Array.Empty<string>(), new ShortcutEntry[]
+        new("screenshot", "长截图", "capture", Glyphs.LongScreenshot, Array.Empty<string>(), new ShortcutEntry[]
         {
             new("滚轮", "往哪边滚就往哪边接（自动滚动时不用动）"),
             new("空格", "自动滚动 / 停下"),
@@ -813,7 +813,7 @@ internal static class ShortcutsSheet
         }),
 
         // 标注窗口（长截图按「标注」、截图历史改标注，mac 的「标注」组）：Screenshot/LongAnnotateWindow.cs。
-        new("screenshot", "标注", "capture", Glyphs.Edit, Array.Empty<string>(), new ShortcutEntry[]
+        new("screenshot", "标注", "capture", Glyphs.Annotate, Array.Empty<string>(), new ShortcutEntry[]
         {
             // 键照截图时的键走（窗口按改过的键认，REVIEW R97：原来写死）
             ShotKeys.ToolsAreDefault(SettingsService.Current.ScreenshotKeys)
@@ -883,7 +883,7 @@ internal static class ShortcutsSheet
                 new("Ctrl+2–9", "快速记一条里：接在最近改过的某一条便签后面"),
                 new("Esc", "快速记一条里：清空并关闭（点外面、再按一次全局快捷键、Ctrl+W 也是关闭，写了一半的留着）"),
             }),
-        new("notes", "便签 · 屏幕边缘", "notes", FeatureIcons.Notes, Array.Empty<string>(), new ShortcutEntry[]
+        new("notes", "便签 · 屏幕边缘", "notes", Glyphs.DockRight, Array.Empty<string>(), new ShortcutEntry[]
         {
             new("Esc", "Ctrl+W", "关掉打开的便签，那一列标签也一起收回"),
             new("Ctrl+P", "固定 / 取消固定（固定的便签点别处不收起；浮在屏幕上的便签固定后重启还回到原处）"),
@@ -911,7 +911,7 @@ internal static class ShortcutsSheet
             new("Ctrl+K", "操作菜单里的「收回边缘」；别的键同屏幕边缘里打开的便签"),
             new("Ctrl+,", "打开 设置 › 便签"),
         }),
-        new("notes", "便签 · 全部便签", "notes", FeatureIcons.Notes, Array.Empty<string>(), new ShortcutEntry[]
+        new("notes", "便签 · 全部便签", "notes", Glyphs.Columns, Array.Empty<string>(), new ShortcutEntry[]
         {
             new("Ctrl+1", "Ctrl+2", "便签墙 / 列表（同工具栏上的切换；下次打开是上次用的那种）"),
             new("Esc", "便签墙上：收回编辑卡（点旁边变暗的地方也行）"),

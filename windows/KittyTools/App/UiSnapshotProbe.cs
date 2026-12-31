@@ -163,7 +163,7 @@ internal static partial class UiSnapshotProbe
                 // 0.1.1 功能图标：左栏五类、截图那一类的组头（框选 / 钉图 / 录制换了，标注 / 出图 / 长截图照旧）。
                 await SafeRenderAsync(root, () => ShortcutsSheet.ProbeSheet("screenshot"), "shortcuts-sheet", dark, directory);
                 await SafeRenderAsync(root, IconScaleView, "icons-scale", dark, directory);
-                // PLAN-v27 W-2：用到的全部 Segoe 图标码点（Win10 上退到 MDL2，缺的是空白）
+                // 图标字体里的字（PLAN-v75）
                 await SafeRenderAsync(root, GlyphSheetView, "glyphs", dark, directory);
                 await SafeRenderShotHistoryAsync(dark, directory);
                 await SafeRenderLogAsync(dark, directory);
@@ -770,19 +770,10 @@ internal static partial class UiSnapshotProbe
     }
 
     /// <summary>
-    /// PLAN-v27 W-2：用到的全部 Segoe 图标码点排成一张（152 个，带十六进制号）。Win11 上是 Segoe Fluent Icons，Win10 上 WinUI 退到 Segoe MDL2 Assets，
-    /// 缺的字形是空白——Win10 虚拟机、Win11 各出一张对着看（2026-11-26 对过微软的 MDL2 图标表：这些码点 2019 年起都在，最低 2004 应该一个不缺）。
-    /// ponytail: 码点是写方案时 grep 出来的表，新加的图标不会自己进来；加了新码点顺手补一个。
+    /// 图标字体里的字排成一张（带十六进制号，PLAN-v75）：看字体装没装上、有没有缺的——没装上时一半变成系统的图标、E6 开头的是方框或空白。
     /// </summary>
     private static FrameworkElement GlyphSheetView()
     {
-        const string codes =
-            "E700 E706 E708 E70B E70D E70E E70F E710 E711 E712 E713 E718 E71A E71B E71C E71D E71F E720 E721 E722 E72A E72C E72D E72E E734 E735 E736 E738 " +
-            "E739 E73A E73E E73F E740 E74A E74B E74D E74E E74F E751 E753 E756 E75C E765 E767 E768 E769 E76B E76C E76E E774 E77A E77B E77F E783 E785 E790 " +
-            "E792 E7A6 E7A7 E7A8 E7AC E7B8 E7BA E7C3 E7C8 E7C9 E7E6 E7E8 E7F4 E7FB E7FD E80A E80F E81C E81E E823 E82D E838 E840 E841 E890 E892 E893 E894 " +
-            "E895 E896 E898 E8A3 E8A5 E8A7 E8AB E8AC E8AD E8B5 E8B7 E8B9 E8BD E8C1 E8C6 E8C7 E8C8 E8CB E8CE E8D2 E8D3 E8D7 E8D9 E8DE E8E4 E8E7 E8E8 E8EF " +
-            "E8F4 E8FD E90A E90D E921 E923 E924 E92E E943 E946 E94E E962 E968 E97E E993 E994 E995 E9D5 EA0C EA18 EA39 EA3A EA86 EA8F EB9F EC32 EC4F EC54 " +
-            "EC61 EC8F ECC9 ECE4 ED1A EDA2 EDE1 EF3C F012 F0E2 F463 F714";
         var grid = new VariableSizedWrapGrid
         {
             Orientation = Orientation.Horizontal,
@@ -791,11 +782,17 @@ internal static partial class UiSnapshotProbe
             MaximumRowsOrColumns = 12,
             Margin = new Thickness(0, 8, 0, 0),
         };
-        foreach (var code in codes.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        for (var code = 0xE000; code < 0xF8FF; code++)
         {
+            var symbol = ((char)code).ToString();
+            if (IconPaths.Of(symbol) is null)
+            {
+                continue;
+            }
+
             var cell = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-            cell.Children.Add(new FontIcon { Glyph = ((char)Convert.ToInt32(code, 16)).ToString(), FontSize = 20, Foreground = Theme.PrimaryText() });
-            cell.Children.Add(new TextBlock { Text = code, FontSize = 10, Foreground = Theme.SecondaryText(), HorizontalAlignment = HorizontalAlignment.Center });
+            cell.Children.Add(new FontIcon { Glyph = symbol, FontSize = 20, Foreground = Theme.PrimaryText() });
+            cell.Children.Add(new TextBlock { Text = code.ToString("X4"), FontSize = 10, Foreground = Theme.SecondaryText(), HorizontalAlignment = HorizontalAlignment.Center });
             grid.Children.Add(cell);
         }
 

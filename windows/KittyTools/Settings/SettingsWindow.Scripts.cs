@@ -217,7 +217,7 @@ internal sealed partial class SettingsWindow
             Stroke = Theme.SecondaryText(),
             IsHitTestVisible = false,
         };
-        var icon = new FontIcon { Glyph = "\uE896", FontSize = 14, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
+        var icon = new FontIcon { Glyph = Glyphs.Download, FontSize = 14, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         var text = new TextBlock
         {

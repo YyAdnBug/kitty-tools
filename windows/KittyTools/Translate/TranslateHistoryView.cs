@@ -1016,7 +1016,7 @@ internal sealed partial class TranslateHistoryView : Grid
             ? EmptyState.Create(Glyphs.Search, T("没有匹配的记录"), string.Empty)
             : _favoritesOnly
                 ? EmptyState.Create(Glyphs.Star, T("还没有收藏"), T("翻译完按 Ctrl+D 收藏，收藏就是生词本"))
-                : EmptyState.Create(Glyphs.History, T("还没有翻译历史"), T("翻译过的原文和译文会记在这里"));
+                : EmptyState.Create(Glyphs.Clock, T("还没有翻译历史"), T("翻译过的原文和译文会记在这里"));
         // 四周留白同浮窗的结果区（mac emptyStateInset；EmptyState 自己留的是 24）
         empty.Padding = new Thickness(20);
         _empty = empty;
@@ -1095,7 +1095,7 @@ internal sealed partial class TranslateHistoryView : Grid
         MoveSelectionAway(entry);
         TranslationHistory.Instance?.Delete(entry.Id);
         Refresh(keepSelection: true, animate: true);
-        NoticeHost.Show(T("已删除"), T("Ctrl+Z 可以撤销"), NoticeTone.Normal, new NoticeAction(T("撤销"), UndoDelete));
+        NoticeHost.ShowWith(T("已删除"), T("Ctrl+Z 可以撤销"), NoticeTone.Normal, Glyphs.Delete, null, new NoticeAction(T("撤销"), UndoDelete));
     }
 
     private void UndoDelete()
@@ -1125,18 +1125,18 @@ internal sealed partial class TranslateHistoryView : Grid
     private List<PaletteItem> Actions(TranslationEntry entry)
     {
         var exports = HistoryMenu.Exports
-            .Select(export => new PaletteItem(export.Title, export.FavoritesOnly ? Glyphs.Star : Glyphs.History, 0,
+            .Select(export => new PaletteItem(export.Title, export.FavoritesOnly ? Glyphs.Star : Glyphs.Clock, 0,
                 () => _ = ExportAsync(export.FavoritesOnly, export.Anki)))
             .ToList();
         var items = new List<PaletteItem>
         {
             new(T("重新翻译"), Glyphs.Refresh, 0, () => _retranslate(entry), "Enter"),
             new(T("复制译文"), Glyphs.Copy, 0, () => Copy(entry, source: false), "Ctrl+C"),
-            new(T("复制原文"), Glyphs.Text, 0, () => Copy(entry, source: true), "Ctrl+Shift+C"),
+            new(T("复制原文"), Glyphs.Quote, 0, () => Copy(entry, source: true), "Ctrl+Shift+C"),
             new(entry.Favorite ? T("取消收藏") : T("收藏"), entry.Favorite ? Glyphs.StarOff : Glyphs.Star, 0,
                 () => ToggleFavorite(entry), "Ctrl+D"),
             new(T("删除"), Glyphs.Delete, 0, () => Delete(entry), "Ctrl+Delete", Danger: true),
-            new(T("导出"), Glyphs.Save, 1, null, Submenu: exports),
+            new(T("导出"), Glyphs.Export, 1, null, Submenu: exports),
         };
         // 记成便签（PLAN-v29 N1，mac 4322f41d）：原文记成一条新便签，排在「复制原文」后面；跟着便签的开关
         if (Features.IsOn(Feature.Notes))
@@ -1147,7 +1147,7 @@ internal sealed partial class TranslateHistoryView : Grid
         var (total, favorites) = TranslationHistory.Instance?.Counts() ?? (0, 0);
         if (total > favorites)
         {
-            items.Add(new PaletteItem(T("清空历史…"), Glyphs.Delete, 1, () => _ = ClearAsync(), Danger: true));
+            items.Add(new PaletteItem(T("清空历史…"), Glyphs.ClearAll, 1, () => _ = ClearAsync(), Danger: true));
         }
 
         return items;

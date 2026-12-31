@@ -527,7 +527,7 @@ internal sealed partial class LauncherModel
         if (page is { IsReview: false, IsRunning: true, Stop: { } stop })
         {
             _detachedPages.Add(page);
-            NoticeHost.Show(T("正在运行「{0}」", page.Script.Title), string.Empty, NoticeTone.Normal, new NoticeAction(T("停止"), stop.Cancel));
+            NoticeHost.ShowWith(T("正在运行「{0}」", page.Script.Title), string.Empty, NoticeTone.Normal, Glyphs.TerminalFilled, null, new NoticeAction(T("停止"), stop.Cancel));
         }
     }
 }

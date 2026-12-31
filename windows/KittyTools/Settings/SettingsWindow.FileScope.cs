@@ -121,7 +121,7 @@ internal sealed partial class SettingsWindow
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line.Children.Add(new FontIcon
         {
-            Glyph = !connected || FileScope.IsDrive(path) || IsRemovable(path) ? Glyphs.Drive : Glyphs.Folder,
+            Glyph = !connected || FileScope.IsDrive(path) || IsRemovable(path) ? Glyphs.Drive : Glyphs.OpenFolder,
             FontSize = 14,
             Foreground = Theme.SecondaryText(),
             HorizontalAlignment = HorizontalAlignment.Center,

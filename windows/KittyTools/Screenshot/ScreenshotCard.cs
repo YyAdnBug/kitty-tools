@@ -704,7 +704,7 @@ internal sealed partial class ScreenshotCard : Window
             IsHitTestVisible = false,
         });
 
-        // 卡片窄了、矮了（mac compact：高 < 90 或宽 < 150）就只留图标的圆（复查 A24：原来按 Segoe 的字宽留了 196 / 168）。
+        // 卡片窄了、矮了（mac compact：高 < 90 或宽 < 150）就只留图标的圆（复查 A24：原来按图标字体的字宽留了 196 / 168）。
         var withText = height >= 90 && width >= 150;
         var center = new StackPanel
         {
@@ -722,7 +722,7 @@ internal sealed partial class ScreenshotCard : Window
             // 截图这个功能关掉之后还留在角落的没有这个钮（mac Feature.screenshot）
             if (Features.IsOn(Feature.Screenshot))
             {
-                center.Children.Add(HudButton(Glyphs.Edit, T("改标注"), false, EditAnnotations));
+                center.Children.Add(HudButton(Glyphs.Annotate, T("改标注"), false, EditAnnotations));
             }
         }
         else if (_file is { } recording)
@@ -821,7 +821,7 @@ internal sealed partial class ScreenshotCard : Window
             return true;
         }
 
-        NoticeHost.Show(T("文件已不存在"), Path.GetFileName(path), NoticeTone.Warning);
+        NoticeHost.ShowWith(T("文件已不存在"), Path.GetFileName(path), NoticeTone.Warning, Glyphs.MissingFolder, null);
         return false;
     }
 
@@ -921,28 +921,9 @@ internal sealed partial class ScreenshotCard : Window
             });
         }
 
-        // 录音卡左上 18 的波形记号（mac waveform 标记，HUD 底圆；三根竖条画的，Segoe 没有这个符号）
+        // 录音卡左上 18 的波形记号（mac waveform 标记，HUD 底圆）
         if (kind == ShotKind.Audio)
         {
-            var wave = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Spacing = 1.5,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            foreach (var height in new[] { 4.0, 8.0, 5.0 })
-            {
-                wave.Children.Add(new Border
-                {
-                    Width = 1.5,
-                    Height = height,
-                    CornerRadius = new CornerRadius(0.75),
-                    Background = text,
-                    VerticalAlignment = VerticalAlignment.Center,
-                });
-            }
-
             marks.Children.Add(new Border
             {
                 Width = 18,
@@ -954,7 +935,15 @@ internal sealed partial class ScreenshotCard : Window
                 BorderThickness = thin,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
-                Child = wave,
+                Child = new FontIcon
+                {
+                    Glyph = Glyphs.Waveform,
+                    FontSize = 11.6,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = text,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
             });
         }
 
@@ -1150,7 +1139,7 @@ internal sealed partial class ScreenshotCard : Window
         if (where is { } saved)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            row.Children.Add(new FontIcon { Glyph = Glyphs.Folder, FontSize = 11, Foreground = on });
+            row.Children.Add(new FontIcon { Glyph = Glyphs.OpenFolder, FontSize = 11, Foreground = on });
             var directory = Path.GetDirectoryName(saved);
             // ponytail: SHGetFileInfo 在界面线程上同步调，存到的是本机的快速保存文件夹；放到卡住的网络盘上时这一下会等，要挪就挪到 SaveAsync 里先取好
             var folder = string.IsNullOrEmpty(directory) ? string.Empty : ShellIcons.DisplayName(directory);

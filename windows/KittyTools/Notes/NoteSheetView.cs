@@ -56,7 +56,7 @@ internal sealed class NoteSheetView
     /// <summary>头部图标钮停着 / 按着时垫的底（墨 10% / 16%）、上面的字色：每扇便签一份，换纸色时改颜色（模板里认的是这几个画刷本身）。</summary>
     private readonly SolidColorBrush _hoverFill = new(Colors.Transparent);
 
-    /// <summary>实心的图钉（Segoe Fluent PinFill，mac pin.fill）：头部的固定钮固定着时用。</summary>
+    /// <summary>实心的图钉（mac pin.fill）：头部的固定钮固定着时用。</summary>
     private const string PinFilled = "\uE841";
     private readonly SolidColorBrush _pressFill = new(Colors.Transparent);
     private readonly SolidColorBrush _inkBrush = new(Colors.Black);
@@ -164,7 +164,7 @@ internal sealed class NoteSheetView
                 e.Handled = true;
             }
         };
-        _task = HeaderButton("\uE9D5", NotesWindowRules.TaskHelp, () => Editor.ToggleTask());
+        _task = HeaderButton(Glyphs.Tasks, NotesWindowRules.TaskHelp, () => Editor.ToggleTask());
         _pin = HeaderButton(Glyphs.Pin, T("固定（Ctrl+P）"), TogglePin);
         _more = HeaderButton(Glyphs.More, T("操作（Ctrl+K）"), ShowActions);
         _close = HeaderButton(Glyphs.Close, T("关闭（Esc）"), () => _host.Close(false));
@@ -223,7 +223,7 @@ internal sealed class NoteSheetView
         };
         _warning = new FontIcon
         {
-            Glyph = "\uE814", // IncidentTriangle（实心三角感叹号，mac exclamationmark.triangle.fill）
+            Glyph = Glyphs.WarningFilled,
             FontSize = 11,
             Foreground = new SolidColorBrush(Theme.Family.For("warning")),
             Margin = new Thickness(0, 0, 6, 0),
@@ -696,22 +696,22 @@ internal sealed class NoteSheetView
 
         var menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
         Item(menu.Items, NotesWindowRules.PinTitle(note), note.IsPinned ? Glyphs.Unpin : Glyphs.Pin, "Ctrl+P", TogglePin);
-        var colors = new MenuFlyoutSubItem { Text = NotesWindowRules.ColorTitle, Icon = new FontIcon { Glyph = "\uE790" } };
+        var colors = new MenuFlyoutSubItem { Text = NotesWindowRules.ColorTitle, Icon = new FontIcon { Glyph = Glyphs.Palette } };
         FillColors(colors.Items, note, _dot, glyphs: true);
         menu.Items.Add(colors);
-        Item(menu.Items, NotesWindowRules.TaskTitle, "\uE9D5", "Ctrl+T", () => Editor.ToggleTask(), note.DeletedAt is null);
+        Item(menu.Items, NotesWindowRules.TaskTitle, Glyphs.Tasks, "Ctrl+T", () => Editor.ToggleTask(), note.DeletedAt is null);
         menu.Items.Add(new MenuFlyoutSeparator());
-        Item(menu.Items, NotesWindowRules.ArchiveTitle(note), "\uE7B8", "Ctrl+Shift+A", ToggleArchive);
+        Item(menu.Items, NotesWindowRules.ArchiveTitle(note), Glyphs.Archive, "Ctrl+Shift+A", ToggleArchive);
         var delete = Item(menu.Items, NotesWindowRules.DeleteTitle, Glyphs.Delete, "Ctrl+Shift+Delete", Delete);
         delete.Foreground = Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28));
         menu.Items.Add(new MenuFlyoutSeparator());
         if (_host.ToggleFloating is { } toggle)
         {
-            Item(menu.Items, NotesWindowRules.FloatTitle(_host.IsFloating(), SettingsService.Current.NotesDeckEnabled), "\uE8A7", null, toggle);
+            Item(menu.Items, NotesWindowRules.FloatTitle(_host.IsFloating(), SettingsService.Current.NotesDeckEnabled), Glyphs.WindowStack, null, toggle);
         }
 
-        Item(menu.Items, NotesWindowRules.OpenInWindowTitle, "\uE8A5", null, () => OpenInWindow(note.Id));
-        Item(menu.Items, NotesWindowRules.SingleExportTitle, Glyphs.Save, null, () => _ = NotesTransfer.ExportOneAsync(note.Id, _more.XamlRoot));
+        Item(menu.Items, NotesWindowRules.OpenInWindowTitle, Glyphs.Window, null, () => OpenInWindow(note.Id));
+        Item(menu.Items, NotesWindowRules.SingleExportTitle, Glyphs.Export, null, () => _ = NotesTransfer.ExportOneAsync(note.Id, _more.XamlRoot));
         menu.Items.Add(new MenuFlyoutSeparator());
         Item(menu.Items, T("便签设置…"), Glyphs.Settings, "Ctrl+,", OpenSettings);
         menu.Closed += (_, _) => Editor.Focus();
@@ -789,7 +789,7 @@ internal sealed class NoteSheetView
             }
             else
             {
-                item.Icon = glyphs ? new FontIcon { Glyph = "\uEF3C" } : null;
+                item.Icon = glyphs ? new FontIcon { Glyph = Glyphs.Eyedropper } : null;
                 item.Click += (_, _) => NoteColorFlyout.Show(note.Id, anchor);
             }
 

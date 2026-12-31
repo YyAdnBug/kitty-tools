@@ -135,7 +135,7 @@ internal static class SettingsSyncState
                 }
                 else if (pruned > 0)
                 {
-                    NoticeHost.Show(T("同步换了剪贴板的保留设置"), T("按新的设置清掉了 {0} 条历史", pruned), NoticeTone.Normal);
+                    NoticeHost.ShowWith(T("同步换了剪贴板的保留设置"), T("按新的设置清掉了 {0} 条历史", pruned), NoticeTone.Normal, Glyphs.Update, null);
                 }
             });
         }

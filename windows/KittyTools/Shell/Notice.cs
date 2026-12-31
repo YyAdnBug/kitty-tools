@@ -1829,10 +1829,10 @@ internal sealed unsafe partial class NoticeHost
 
     private static string ToneGlyph(NoticeTone tone) => tone switch
     {
-        NoticeTone.Warning => Glyphs.Warning,
+        NoticeTone.Warning => Glyphs.WarningFilled,
         NoticeTone.Error => Glyphs.Error,
         NoticeTone.Success => Glyphs.Check,
-        _ => Glyphs.Info,
+        _ => Glyphs.InfoFilled,
     };
 
     private static Windows.UI.Color ToneColor(NoticeTone tone) => tone switch
@@ -1887,7 +1887,7 @@ internal sealed unsafe partial class NoticeHost
             image.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(41, 255, 255, 255));
             image.Child = new FontIcon
             {
-                Glyph = Glyphs.CommandPrompt,
+                Glyph = Glyphs.TerminalFilled,
                 FontSize = 11,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = ink,
@@ -1918,7 +1918,7 @@ internal sealed unsafe partial class NoticeHost
         }
 
         image.Background = null;
-        image.Child = new FontIcon { Glyph = Glyphs.App, FontSize = 16, Foreground = ink };
+        image.Child = new FontIcon { Glyph = Glyphs.AppPlaceholder, FontSize = 16, Foreground = ink };
     }
 
     /// <summary>一个程序的图标：取过的当场给；没取过的给 null、在后台取，取到了叫 later（同一个程序只取一次）。</summary>

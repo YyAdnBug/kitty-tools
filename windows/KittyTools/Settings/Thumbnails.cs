@@ -863,7 +863,7 @@ internal static partial class Thumbnails
 
     /// <summary>
     /// 状态屏「电源」（normal / awake / displayOn，mac StatusPowerThumbnail）：照常（屏幕熄了、电脑睡了：月亮）/ 不睡眠（屏幕熄了、电脑醒着：咖啡杯）/
-    /// 屏幕常亮（亮着：太阳）。符号是 Segoe 里意思对得上的那个。
+    /// 屏幕常亮（亮着：太阳）。符号照 mac。
     /// </summary>
     public static FrameworkElement StatusPower(string power)
     {
@@ -882,7 +882,7 @@ internal static partial class Thumbnails
             Background = new SolidColorBrush(White(on ? 0.85 : 0.12)),
             Child = new FontIcon
             {
-                Glyph = on ? Glyphs.Brightness : power == Core.StatusPresets.Awake ? "\uEC32" : Glyphs.Sleep,
+                Glyph = on ? Glyphs.Brightness : power == Core.StatusPresets.Awake ? Glyphs.CafeFilled : Glyphs.Sleep,
                 FontSize = 15,
                 Foreground = new SolidColorBrush(on ? Theme.AccentColor : White(0.9)),
             },

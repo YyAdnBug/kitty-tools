@@ -234,7 +234,7 @@ internal sealed class NotesWindow : Window
         SearchLine.HideClearButton(_search);
         var clearSearch = new Button
         {
-            Content = new FontIcon { Glyph = Glyphs.Error, FontSize = 12, Foreground = Theme.TertiaryText() },
+            Content = new FontIcon { Glyph = Glyphs.ClearInput, FontSize = 12, Foreground = Theme.TertiaryText() },
             Padding = new Thickness(2),
             MinWidth = 0,
             MinHeight = 0,
@@ -980,7 +980,7 @@ internal sealed class NotesWindow : Window
         // 顺序同 mac 的工具栏：显示方式（分段）｜排序｜固定、归档、任务、颜色、浮在屏幕上、删除（危险色）、新建、便签设置；
         // 最近删除里是 放回、永久删除…（危险色）、新建、便签设置（清空最近删除在列表 / 墙下面那一行）
         var layout = Segmented(
-            new object[] { new FontIcon { Glyph = "\uF0E2", FontSize = 14 }, new FontIcon { Glyph = "\uE8FD", FontSize = 14 } },
+            new object[] { new FontIcon { Glyph = Glyphs.Grid, FontSize = 14 }, new FontIcon { Glyph = Glyphs.List, FontSize = 14 } },
             new[] { T("便签墙（Ctrl+1）"), T("列表（Ctrl+2）") }, _wallMode ? 0 : 1, index =>
             {
                 if ((index == 0) != _wallMode)
@@ -996,7 +996,7 @@ internal sealed class NotesWindow : Window
 
         // 排序（N4，mac X19）：只在「全部」里能换，别处置灰
         Button? sort = null;
-        sort = AddAction("\uE8CB", T("排序"), () =>
+        sort = AddAction(Glyphs.Sort, T("排序"), () =>
         {
             var menu = new MenuFlyout();
             foreach (var (value, title) in new[] { ((string?)null, T("手动顺序")), ("modified", T("最近修改")) })
@@ -1018,20 +1018,20 @@ internal sealed class NotesWindow : Window
         if (_scope == NotesScope.Trash)
         {
             AddAction(Glyphs.Undo, NotesWindowRules.RestoreTitle, RestoreTargets, hasNote);
-            Danger(AddAction("\uE74D", NotesWindowRules.EraseTitle, EraseTargets, hasNote, T("永久删除（Ctrl+Shift+Delete）")));
+            Danger(AddAction(Glyphs.EmptyRecycleBin, NotesWindowRules.EraseTitle, EraseTargets, hasNote, T("永久删除（Ctrl+Shift+Delete）")));
         }
         else
         {
             var pin = NotesWindowRules.PinTitle(single);
             AddAction(single?.IsPinned == true ? Glyphs.Unpin : Glyphs.Pin, pin, PinTargets, hasNote, T("{0}（Ctrl+P）", pin));
             var archive = marked > 1 ? ArchiveTargetsTitle : NotesWindowRules.ArchiveTitle(note);
-            AddAction("\uE7B8", archive, ArchiveTargets, hasNote, T("{0}（Ctrl+Shift+A）", archive));
-            AddAction("\uE9D5", NotesWindowRules.TaskTitle, ToggleTask, canTask, NotesWindowRules.TaskHelp);
+            AddAction(Glyphs.Archive, archive, ArchiveTargets, hasNote, T("{0}（Ctrl+Shift+A）", archive));
+            AddAction(Glyphs.Tasks, NotesWindowRules.TaskTitle, ToggleTask, canTask, NotesWindowRules.TaskHelp);
             // 换颜色（REVIEW G10，mac 工具栏的调色板）：弹出和右键「颜色 ›」同一份纸色菜单；多选时选一种全换上
             Button? palette = null;
             palette = AddAction(Glyphs.Palette, NotesWindowRules.ColorTitle, () => ShowColorTargets(palette!), hasNote, T("换颜色（Ctrl+. 换下一种）"));
             // 浮着时：有屏幕边缘那叠就是朝那条边的「收回边缘」，没有是「取消浮动」（mac floatSymbol：sidebar.left / right、xmark.rectangle）
-            AddAction(!floating ? "\uE8A7" : !hasEdge ? "\uE711" : SettingsService.Current.NotesDeckEdge == "left" ? "\uE90C" : "\uE90D",
+            AddAction(!floating ? Glyphs.WindowStack : !hasEdge ? Glyphs.Close : SettingsService.Current.NotesDeckEdge == "left" ? Glyphs.DockLeft : Glyphs.DockRight,
                 NotesWindowRules.FloatTitle(floating, hasEdge), FloatSelected, single is { IsActive: true });
             Danger(AddAction(Glyphs.Delete, NotesWindowRules.DeleteTitle, DeleteTargets, hasNote, T("删除（Ctrl+Shift+Delete），进「最近删除」")));
         }
@@ -1105,7 +1105,7 @@ internal sealed class NotesWindow : Window
         if (_scope != NotesScope.All)
         {
             Show(_scope == NotesScope.Archive
-                ? EmptyState.Create("\uE7B8", T("归档是空的"), T("暂时不看的便签可以归档，要用时再取消归档"))
+                ? EmptyState.Create(Glyphs.Archive, T("归档是空的"), T("暂时不看的便签可以归档，要用时再取消归档"))
                 : EmptyState.Create(Glyphs.Delete, T("最近删除是空的"), T("删掉的便签在这里留 {0} 天", NoteBook.TrashDays)));
             return;
         }
@@ -1562,7 +1562,7 @@ internal sealed class NotesWindow : Window
         var meta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         if (note.IsPinned)
         {
-            meta.Children.Add(new FontIcon { Glyph = "\uE841", FontSize = 10, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+            meta.Children.Add(new FontIcon { Glyph = Glyphs.Pinned, FontSize = 10, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
         }
 
         meta.Children.Add(new TextBlock
@@ -1603,7 +1603,7 @@ internal sealed class NotesWindow : Window
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(new FontIcon
         {
-            Glyph = progress.Done >= progress.Total ? "\uE73A" : "\uE739",
+            Glyph = progress.Done >= progress.Total ? Glyphs.TaskDone : Glyphs.TaskOpen,
             FontSize = 10,
             Foreground = ink,
             VerticalAlignment = VerticalAlignment.Center,
@@ -1977,7 +1977,7 @@ internal sealed class NotesWindow : Window
         else
         {
             _batchRow.Children.Add(BatchButton(Glyphs.Pin, NotesWindowRules.PinTitle(null), PinTargets));
-            _batchRow.Children.Add(BatchButton("\uE7B8", ArchiveTargetsTitle, ArchiveTargets));
+            _batchRow.Children.Add(BatchButton(Glyphs.Archive, ArchiveTargetsTitle, ArchiveTargets));
             Button? palette = null;
             palette = BatchButton(Glyphs.Palette, NotesWindowRules.ColorTitle, () => ShowColorTargets(palette!));
             _batchRow.Children.Add(palette);
@@ -3499,7 +3499,7 @@ internal sealed class NotesWindow : Window
             // 右上角 10 的实心图钉、次要的墨（mac pin.fill）
             var pin = new FontIcon
             {
-                Glyph = "\uE841",
+                Glyph = Glyphs.Pinned,
                 FontSize = 10,
                 Foreground = secondary,
                 HorizontalAlignment = HorizontalAlignment.Right,

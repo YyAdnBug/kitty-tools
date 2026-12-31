@@ -210,7 +210,7 @@ internal static partial class KeepAwakeHost
             return;
         }
 
-        NoticeHost.SetActivity(new CapsuleActivity(IslandActivity, CapsuleActivityKind.Awake, T("保持唤醒"), Glyphs.Cafe)
+        NoticeHost.SetActivity(new CapsuleActivity(IslandActivity, CapsuleActivityKind.Awake, T("保持唤醒"), Glyphs.CafeFilled)
         {
             Detail = session.Display ? T("屏幕也不熄") : T("屏幕照常熄"),
             Reading = session.End == DateTime.MaxValue ? default : CapsuleReading.Until(session.End),
@@ -313,7 +313,7 @@ internal static partial class KeepAwakeHost
     }
 
     /// <summary>提示前面是杯子（mac 同），不是通用的「i」。</summary>
-    private static void Say(string title, string detail) => NoticeHost.ShowWith(title, detail, NoticeTone.Normal, Glyphs.Cafe, null);
+    private static void Say(string title, string detail) => NoticeHost.ShowWith(title, detail, NoticeTone.Normal, Glyphs.CafeFilled, null);
 
     /// <summary>停掉手动的那一段（定时的时段里照样保持唤醒，说清楚）。</summary>
     public static void End()

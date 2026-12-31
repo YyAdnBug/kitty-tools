@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <g transform="matrix(0.9517 0 0 0.9517 0.5552 0.5802)">
+    <rect fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" x="4.6" y="3.2" width="14.8" height="18.8" rx="2.8"/>
+    <rect fill="#fff" x="8.9" y="0.4" width="6.2" height="7.6" rx="2.8"/>
+    <path fill="currentColor" d="M10.2 3A1.8 1.8 0 0 1 13.8 3V5.6A1.8 1.8 0 0 1 10.2 5.6Z"/>
+    <circle fill="#fff" cx="12" cy="5.4" r="0.75"/>
+    <rect fill="currentColor" x="9.7" y="8.9" width="2.7" height="1.35" rx="0.3"/>
+    <rect fill="currentColor" x="11.6" y="10.8" width="2.7" height="1.35" rx="0.3"/>
+    <rect fill="currentColor" x="9.7" y="12.7" width="2.7" height="1.35" rx="0.3"/>
+    <rect fill="currentColor" x="11.6" y="14.6" width="2.7" height="1.35" rx="0.3"/>
+    <rect fill="currentColor" x="9.7" y="16.5" width="2.7" height="1.35" rx="0.3"/>
+  </g>
+</svg>

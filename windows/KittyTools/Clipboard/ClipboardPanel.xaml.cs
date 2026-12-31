@@ -3121,7 +3121,7 @@ public sealed partial class ClipboardPanel : UserControl
 
         foreach (var (exe, name, count) in Sources())
         {
-            items.Add(new PaletteItem(name, Glyphs.App, 2, () =>
+            items.Add(new PaletteItem(name, Glyphs.AppPlaceholder, 2, () =>
             {
                 _sourceFilter = _sourceFilter == exe ? null : exe;
                 Refresh(restart: true);
@@ -3131,7 +3131,7 @@ public sealed partial class ClipboardPanel : UserControl
 
         if (_mode.ShowsHistory)
         {
-            items.Add(new PaletteItem(T("管理收藏夹…"), Glyphs.Settings, 3, () => ShowManageGroups()));
+            items.Add(new PaletteItem(T("管理收藏夹…"), Glyphs.ManageFolders, 3, () => ShowManageGroups()));
         }
 
         return items;
@@ -3163,7 +3163,7 @@ public sealed partial class ClipboardPanel : UserControl
         };
         if (formatted)
         {
-            items.Add(new PaletteItem(DefaultPlain ? T("保留格式粘贴") : T("粘贴为纯文本"), DefaultPlain ? Glyphs.RichText : Glyphs.Text, 0, () => Paste(!DefaultPlain), "Shift+Enter"));
+            items.Add(new PaletteItem(DefaultPlain ? T("保留格式粘贴") : T("粘贴为纯文本"), DefaultPlain ? Glyphs.RichText : Glyphs.PlainText, 0, () => Paste(!DefaultPlain), "Shift+Enter"));
         }
 
         items.Add(new PaletteItem(T("仅复制"), Glyphs.Copy, 0, CopySelected, "Ctrl+Enter"));
@@ -3203,7 +3203,7 @@ public sealed partial class ClipboardPanel : UserControl
             }
             else if (single.Kind == ClipKind.Text && ContentForms.FirstLink(single.Text) is not null)
             {
-                items.Add(new PaletteItem(T("打开链接"), Glyphs.Globe, 1, () => OpenTarget(single), "Ctrl+O"));
+                items.Add(new PaletteItem(T("打开链接"), Glyphs.Browser, 1, () => OpenTarget(single), "Ctrl+O"));
             }
 
             // 图片和不只是空白的文字都能钉（PLAN-v16 S4：文字排成卡片），在「翻译」前面
@@ -3214,12 +3214,12 @@ public sealed partial class ClipboardPanel : UserControl
 
             if (CanTranslate(single))
             {
-                items.Add(new PaletteItem(T("翻译"), Glyphs.Translate, 1, () => TranslateEntry(single), "Ctrl+T"));
+                items.Add(new PaletteItem(T("翻译"), Glyphs.TextTranslate, 1, () => TranslateEntry(single), "Ctrl+T"));
             }
 
             if (single.Form == ContentForm.Json)
             {
-                items.Add(new PaletteItem(_prettyJson ? T("显示原文") : T("美化 JSON"), Glyphs.Code, 1, () =>
+                items.Add(new PaletteItem(_prettyJson ? T("显示原文") : T("美化 JSON"), Glyphs.Braces, 1, () =>
                 {
                     _prettyJson = !_prettyJson;
                     Select(_selected, MotionCurve.Instant);
@@ -3266,7 +3266,7 @@ public sealed partial class ClipboardPanel : UserControl
         var snippets = targets.Where(entry => entry.Snippet).ToList();
         if (_mode.ShowsHistory && _mode.ShowsSnippets && snippets.Count > 0)
         {
-            items.Add(new PaletteItem(T("移出片段"), Glyphs.RemoveFrom, 2, () => RemoveSnippets(snippets)));
+            items.Add(new PaletteItem(T("移出片段"), Glyphs.SnippetRemove, 2, () => RemoveSnippets(snippets)));
         }
 
         if (single is not null)
@@ -3287,7 +3287,7 @@ public sealed partial class ClipboardPanel : UserControl
         // 4 整个普通历史（PLAN-v29 C2，issue #62，mac a42b9b3e）：「全部」范围里、剪贴板开着、还有普通历史时才给
         if (_scope == ClipScope.All && _mode.ShowsHistory && Store is { } store && store.Items.Any(entry => !ClipboardStore.IsRetained(entry)))
         {
-            items.Add(new PaletteItem(T("清空普通历史…"), Glyphs.ClearInput, 4, ConfirmClearHistory, Danger: true));
+            items.Add(new PaletteItem(T("清空普通历史…"), Glyphs.ClearAll, 4, ConfirmClearHistory, Danger: true));
         }
 
         return items;
@@ -3321,17 +3321,21 @@ public sealed partial class ClipboardPanel : UserControl
             .ToList();
     }
 
-    /// <summary>子列表每一项的符号（mac 是 SF 符号，这里取意思相近的 Segoe 字形）。</summary>
+    /// <summary>子列表每一项的符号（mac TextTransform.symbol）。</summary>
     private static string TransformGlyph(TextTransformKind kind) => kind switch
     {
-        TextTransformKind.Uppercase => "\uE8E8",
-        TextTransformKind.Lowercase => "\uE8E7",
-        TextTransformKind.Capitalized => Glyphs.Text,
-        TextTransformKind.Tidy => "\uE75C",
-        TextTransformKind.OneLine => "\uE8E4",
-        TextTransformKind.Simplified or TextTransformKind.Traditional => Glyphs.Language,
-        TextTransformKind.UrlEncode or TextTransformKind.UrlDecode => Glyphs.Link,
-        _ => Glyphs.Code,
+        TextTransformKind.Uppercase => Glyphs.Uppercase,
+        TextTransformKind.Lowercase => Glyphs.Lowercase,
+        TextTransformKind.Capitalized => Glyphs.Capitalized,
+        TextTransformKind.Tidy => Glyphs.Tidy,
+        TextTransformKind.OneLine => Glyphs.OneLine,
+        TextTransformKind.Simplified or TextTransformKind.Traditional => Glyphs.Chinese,
+        TextTransformKind.UrlEncode => Glyphs.Percent,
+        TextTransformKind.UrlDecode => Glyphs.Link,
+        TextTransformKind.Base64Encode => Glyphs.Number,
+        TextTransformKind.Base64Decode => Glyphs.PlainText,
+        TextTransformKind.CompactJson => Glyphs.CompactLines,
+        _ => Glyphs.Braces,
     };
 
     /// <summary>
@@ -3445,10 +3449,10 @@ public sealed partial class ClipboardPanel : UserControl
             var removed = store.ClearOrdinary();
             Refresh();
             // 提示走顶部的提示（mac 走刘海岛，PLAN-v39 对齐：Windows 的岛就是这个）
-            NoticeHost.Show(
+            NoticeHost.ShowWith(
                 removed > 0 ? T("已清空普通历史") : T("没有可清空的普通历史"),
                 removed > 0 ? T("删了 {0} 条，收藏和片段留着", removed) : string.Empty,
-                removed > 0 ? NoticeTone.Success : NoticeTone.Normal);
+                removed > 0 ? NoticeTone.Success : NoticeTone.Normal, Glyphs.Delete, null);
         });
         OnDialogOpened();
         // 卡里没有输入框：焦点留在搜索框，Enter / Esc 才到得了面板（从右键菜单点进来时焦点可能不在这里）
@@ -3571,7 +3575,7 @@ public sealed partial class ClipboardPanel : UserControl
         {
             if (files)
             {
-                NoticeHost.Show(T("文件已不存在"), T("已被移走或删除"), NoticeTone.Warning);
+                NoticeHost.ShowWith(T("文件已不存在"), T("已被移走或删除"), NoticeTone.Warning, Glyphs.MissingFolder, null);
             }
 
             return files;
@@ -3600,7 +3604,7 @@ public sealed partial class ClipboardPanel : UserControl
         var files = entry.Files.Where(OnDisk).Select(path => Path.TrimEndingDirectorySeparator(path)).ToList();
         if (files.Count == 0)
         {
-            NoticeHost.Show(T("文件已不存在"), T("已被移走或删除"), NoticeTone.Warning);
+            NoticeHost.ShowWith(T("文件已不存在"), T("已被移走或删除"), NoticeTone.Warning, Glyphs.MissingFolder, null);
             return;
         }
 
@@ -3815,12 +3819,12 @@ public sealed partial class ClipboardPanel : UserControl
         {
             ClipKind.Files => ((Action<ClipEntry>?)RevealFiles, T("在资源管理器中显示"), Glyphs.Folder),
             ClipKind.Image when CanPin => (item => _ = PinImagesAsync(new[] { item }), T("钉到屏幕"), Glyphs.Pin),
-            _ when entry.Form == ContentForm.Link => (item => OpenTarget(item), T("打开"), Glyphs.Globe),
+            _ when entry.Form == ContentForm.Link => (item => OpenTarget(item), T("打开"), Glyphs.Browser),
             _ when entry.Form == ContentForm.Json => (_ =>
             {
                 _prettyJson = !_prettyJson;
                 Select(_selected, MotionCurve.Instant);
-            }, _prettyJson ? T("原文") : T("美化"), Glyphs.Code),
+            }, _prettyJson ? T("原文") : T("美化"), Glyphs.Braces),
             // 收藏是剪贴板的：只剩片段时页脚没有第 3 个（PLAN-v29 C1）
             _ when !_mode.ShowsHistory => (null, string.Empty, string.Empty),
             // 只改大卡里的这一条，不管列表里勾着什么（mac）；库一改列表就刷新，Refresh 看到收藏变了把大卡重画一次
@@ -3921,7 +3925,7 @@ public sealed partial class ClipboardPanel : UserControl
             Refresh(entry.Id);
             if (_visible.All(item => item.Id != entry.Id))
             {
-                NoticeHost.Show(T("已存为片段"), SelectionAnnouncement.Excerpt(body), NoticeTone.Success);
+                NoticeHost.ShowWith(T("已存为片段"), SelectionAnnouncement.Excerpt(body), NoticeTone.Success, Glyphs.Snippet, null);
             }
         });
         OnDialogOpened();

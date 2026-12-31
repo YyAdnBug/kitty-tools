@@ -1224,8 +1224,8 @@ internal sealed partial class ShotHistoryWindow : Window
         KeepFocus(_actions);
         _actions.Children.Clear();
         _preview.Source = null;
-        _previewGlyph.Glyph = Glyphs.Copy;
-        _previewGlyph.FontSize = 26;
+        _previewGlyph.Glyph = Glyphs.Stack;
+        _previewGlyph.FontSize = 33;
         _previewGlyph.Visibility = Visibility.Visible;
         _previewCount.Text = T("已选 {0} 项", items.Count);
         _previewCount.Visibility = Visibility.Visible;
@@ -1342,7 +1342,7 @@ internal sealed partial class ShotHistoryWindow : Window
         {
             var recording = new List<(string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger)>
             {
-                (Glyphs.OpenInNewWindow, T("打开"), "Enter", () => Open(item), true, false),
+                (Glyphs.OpenVideo, T("打开"), "Enter", () => Open(item), true, false),
                 (Glyphs.Copy, T("拷贝"), "Ctrl+C", () => CopyFile(item), true, false),
                 (Glyphs.Share, T("共享…"), null, () => _ = ShareAsync(item), true, false),
             };
@@ -1368,7 +1368,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
         var actions = new List<(string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger)>
         {
-            (Glyphs.Edit, T("改标注"), "Enter", () => Edit(item), true, false),
+            (Glyphs.Annotate, T("改标注"), "Enter", () => Edit(item), true, false),
             (Glyphs.Copy, T("拷贝"), "Ctrl+C", () => _ = CopyAsync(item), true, false),
             (Glyphs.Save, ScreenshotOutput.SaveTitle, "Ctrl+S", () => _ = SaveAsync(item, saveAs: false), true, false),
             (Glyphs.SaveAs, T("另存为…"), "Ctrl+Shift+S", () => _ = SaveAsync(item, saveAs: true), true, false),
@@ -1456,7 +1456,7 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
         {
-            NoticeHost.Show(T("文件已经不在了"), string.Empty, NoticeTone.Warning);
+            NoticeHost.ShowWith(T("文件已经不在了"), string.Empty, NoticeTone.Warning, Glyphs.MissingFolder, null);
             return;
         }
 
@@ -1468,7 +1468,7 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
         {
-            NoticeHost.Show(T("文件已经不在了"), string.Empty, NoticeTone.Warning);
+            NoticeHost.ShowWith(T("文件已经不在了"), string.Empty, NoticeTone.Warning, Glyphs.MissingFolder, null);
             return;
         }
 
@@ -1486,7 +1486,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
         if (!ShotHistory.FileExists(item))
         {
-            NoticeHost.Show(T("文件已经不在了"), string.Empty, NoticeTone.Warning);
+            NoticeHost.ShowWith(T("文件已经不在了"), string.Empty, NoticeTone.Warning, Glyphs.MissingFolder, null);
             return;
         }
 
@@ -1575,7 +1575,7 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if (!ShotHistory.FileExists(item) || item.FilePath is not { } path)
         {
-            NoticeHost.Show(T("文件已经不在了"), string.Empty, NoticeTone.Warning);
+            NoticeHost.ShowWith(T("文件已经不在了"), string.Empty, NoticeTone.Warning, Glyphs.MissingFolder, null);
             return;
         }
 
@@ -1612,7 +1612,7 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if (await DragFileAsync(item) is not { } path)
         {
-            NoticeHost.Show(T("文件已经不在了"), string.Empty, NoticeTone.Warning);
+            NoticeHost.ShowWith(T("文件已经不在了"), string.Empty, NoticeTone.Warning, Glyphs.MissingFolder, null);
             return;
         }
 
@@ -1722,7 +1722,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
         if (!File.Exists(path))
         {
-            NoticeHost.Show(T("文件已经不在了"), string.Empty, NoticeTone.Warning);
+            NoticeHost.ShowWith(T("文件已经不在了"), string.Empty, NoticeTone.Warning, Glyphs.MissingFolder, null);
             return;
         }
 
@@ -2199,10 +2199,10 @@ internal sealed partial class ShotHistoryWindow : Window
 
     private static string KindGlyph(ShotKind kind) => kind switch
     {
-        ShotKind.Video => Glyphs.Record,
-        ShotKind.Audio => Glyphs.Microphone,
-        ShotKind.Gif => Glyphs.Image,
-        _ => Glyphs.Screenshot,
+        ShotKind.Video => Glyphs.Video,
+        ShotKind.Audio => Glyphs.Waveform,
+        ShotKind.Gif => Glyphs.Gif,
+        _ => Glyphs.Image,
     };
 
     private static DateTime LocalTime(long unixMs) => DateTimeOffset.FromUnixTimeMilliseconds(unixMs).LocalDateTime;

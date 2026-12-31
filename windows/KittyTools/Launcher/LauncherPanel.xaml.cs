@@ -1428,7 +1428,7 @@ public sealed partial class LauncherPanel : UserControl
     {
         var title = LauncherActions.UpdateTitle(version);
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        content.Children.Add(new FontIcon { Glyph = "\uE896", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        content.Children.Add(new FontIcon { Glyph = Glyphs.Download, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
         content.Children.Add(new TextBlock
         {
             Text = title,
@@ -1593,7 +1593,7 @@ public sealed partial class LauncherPanel : UserControl
         Footer.SetLeading(new Border
         {
             Width = 24,
-            Child = page.IsReview ? KindTile.Create("shortcut", Glyphs.Shield, 16) : KindTile.Create("command", Glyphs.CommandPrompt, 16),
+            Child = page.IsReview ? KindTile.Create("shortcut", Glyphs.Shield, 16) : KindTile.Create("command", Glyphs.TerminalFilled, 16),
         });
         Footer.Status = page.IsReview ? T("从网上下载的脚本") : T("脚本输出");
         if (page.IsReview)
@@ -1690,11 +1690,11 @@ public sealed partial class LauncherPanel : UserControl
     /// <summary>底栏左边 16 色块的符号：只看种类（mac familySymbol）。</summary>
     private static string FooterGlyph(LauncherItem item) => item.Kind switch
     {
-        LauncherKind.App => Glyphs.App,
-        LauncherKind.Path => item.IsFolder ? Glyphs.Folder : Glyphs.File,
+        LauncherKind.App => Glyphs.GridFilled,
+        LauncherKind.Path => item.IsFolder ? Glyphs.OpenFolder : Glyphs.FileFilled,
         LauncherKind.Action => LauncherActions.IsStatusPreset(item.Target) ? FeatureIcons.StatusScreen : Glyphs.Command,
         LauncherKind.Command => Glyphs.Shutdown,
-        LauncherKind.Setting => Glyphs.Settings,
+        LauncherKind.Setting => Glyphs.SettingsFilled,
         // sn 那一行（PLAN-v29 C1）
         LauncherKind.Clip when LauncherCommands.IsSnippetsClip(item) => FeatureIcons.Snippets,
         _ => KindTile.GlyphOf(item.Kind, item.Target),

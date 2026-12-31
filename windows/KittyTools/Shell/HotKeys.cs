@@ -507,9 +507,9 @@ internal sealed class HotKeyManager
         }
 
         Log.Info($"hotkeys.warned count={failed.Count}");
-        NoticeHost.Show(
+        NoticeHost.ShowWith(
             failed.Count == 1 ? T("「{0}」快捷键没注册上", SettingsDefaults.RowTitleShown(failed[0])) : T("有 {0} 个快捷键没注册上", failed.Count),
-            T("到 设置 › 快捷键 里看原因、换一个组合"), NoticeTone.Warning, NoticeActions.AppSettings("hotkeys"));
+            T("到 设置 › 快捷键 里看原因、换一个组合"), NoticeTone.Warning, Glyphs.Keyboard, null, NoticeActions.AppSettings("hotkeys"));
     }
 
     /// <summary>

@@ -52,7 +52,7 @@ internal static class HistoryMenu
                 .ToList();
             var text = anki ? HistoryExport.AnkiTsv(rows) : HistoryExport.Bom + HistoryExport.Csv(rows);
             await File.WriteAllTextAsync(file.Path, text, new System.Text.UTF8Encoding(false));
-            NoticeHost.Show(T("已导出 {0} 条", entries.Count), Path.GetFileName(file.Path), NoticeTone.Success,
+            NoticeHost.ShowWith(T("已导出 {0} 条", entries.Count), Path.GetFileName(file.Path), NoticeTone.Success, Glyphs.Export, null,
                 NoticeActions.Reveal(file.Path));
         }
         catch (Exception ex)
@@ -87,6 +87,6 @@ internal static class HistoryMenu
 
         var kept = history.Counts().Favorites;
         history.ClearNonFavorites();
-        NoticeHost.Show(T("已清空翻译历史"), kept > 0 ? T("保留了 {0} 条收藏", kept) : string.Empty, NoticeTone.Success);
+        NoticeHost.ShowWith(T("已清空翻译历史"), kept > 0 ? T("保留了 {0} 条收藏", kept) : string.Empty, NoticeTone.Success, Glyphs.Delete, null);
     }
 }

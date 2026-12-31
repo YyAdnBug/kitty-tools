@@ -490,7 +490,7 @@ internal static partial class TrayMenu
             Core.TrayMenuLayout.PinsToggle => Sym(new Item(PinHost.AllHidden ? T("显示全部钉图") : T("隐藏全部钉图"), runtime?.HotKeys.ShortcutFor("pinsToggle"), PinHost.ToggleHidden),
                 Glyphs.Pin, "capture"),
             Core.TrayMenuLayout.PinsClose => Sym(new Item(T("关闭全部钉图"), runtime?.HotKeys.ShortcutFor("pinsClose"), PinHost.CloseAllByUser), Glyphs.Unpin, "capture"),
-            Core.TrayMenuLayout.StopPasteQueue => Sym(new Item(T("停止粘贴队列"), null, PasteQueueHost.StopByUser), Glyphs.Stop, "clipboard"),
+            Core.TrayMenuLayout.StopPasteQueue => Sym(new Item(T("停止粘贴队列"), null, PasteQueueHost.StopByUser), Glyphs.StopCircle, "clipboard"),
             Core.TrayMenuLayout.CopyTranslate => Sym(new Item(
                 T("复制即译"), null, () => runtime?.ToggleCopyTranslate(), runtime is not null, SettingsService.Current.CopyTranslate),
                 Glyphs.Copy, "translate"),
@@ -522,18 +522,18 @@ internal static partial class TrayMenu
         if (clipboard is null || clipboard.Paused)
         {
             return Sym(new Item(T("暂停记录剪贴板"), null, () => runtime?.TogglePauseClipboard(), clipboard is not null, clipboard?.Paused == true),
-                Glyphs.Pause, "clipboard");
+                Glyphs.PauseCircle, "clipboard");
         }
 
         var children = new List<Item>
         {
             Sym(new(T("忽略下一次复制"), null, () => runtime?.ToggleSkipNextCopy(), Checked: clipboard.SkipsNextCopy), Glyphs.Hide, "clipboard"),
             new(null, null, static () => { }),
-            Sym(new(T("15 分钟"), null, () => runtime?.PauseClipboard(TimeSpan.FromMinutes(15))), Glyphs.Clock, "clipboard"),
+            Sym(new(T("15 分钟"), null, () => runtime?.PauseClipboard(TimeSpan.FromMinutes(15))), Glyphs.Timer, "clipboard"),
             Sym(new(T("1 小时"), null, () => runtime?.PauseClipboard(TimeSpan.FromHours(1))), Glyphs.Clock, "clipboard"),
-            Sym(new(T("直到我恢复"), null, () => runtime?.PauseClipboard(null)), Glyphs.Pause, "clipboard"),
+            Sym(new(T("直到我恢复"), null, () => runtime?.PauseClipboard(null)), Glyphs.PauseCircle, "clipboard"),
         };
-        return Sym(new Item(T("暂停记录剪贴板"), null, static () => { }, Children: children), Glyphs.Pause, "clipboard");
+        return Sym(new Item(T("暂停记录剪贴板"), null, static () => { }, Children: children), Glyphs.PauseCircle, "clipboard");
     }
 
     /// <summary>检查更新…（mac MenuExtra.updates）：有新版本、下载中的那一行在菜单最上面（Build）；这里是再查一次，正在更新时把进度再亮一次。</summary>
@@ -565,10 +565,10 @@ internal static partial class TrayMenu
         if (ReminderCenter.CurrentNotice is { } notice)
         {
             children.Add(Sym(new Item(notice.Title, null, static () => { }, Enabled: false), FeatureIcons.Reminders, "reminders"));
-            children.Add(Sym(new Item(T("知道了"), null, ReminderCenter.Acknowledge), Glyphs.Check, "reminders"));
+            children.Add(Sym(new Item(T("知道了"), null, ReminderCenter.Acknowledge), Glyphs.CheckRing, "reminders"));
             if (notice.Snoozes)
             {
-                children.Add(Sym(new Item(T("稍后 {0} 分钟", ReminderCenter.SnoozeMinutes), null, () => ReminderCenter.Snooze(null)), Glyphs.Clock, "reminders"));
+                children.Add(Sym(new Item(T("稍后 {0} 分钟", ReminderCenter.SnoozeMinutes), null, () => ReminderCenter.Snooze(null)), Glyphs.History, "reminders"));
             }
 
             children.Add(new Item(null, null, static () => { }));
@@ -600,7 +600,7 @@ internal static partial class TrayMenu
                         Kind = Core.ReminderSchedule.Once, Date = Core.ReminderTime.FromUtc(DateTime.UtcNow.AddMinutes(minutes)),
                     },
                 });
-            }), Glyphs.Clock, "reminders"));
+            }), Glyphs.Timer, "reminders"));
         }
 
         children.Add(new Item(null, null, static () => { }));
@@ -614,7 +614,7 @@ internal static partial class TrayMenu
             {
                 ReminderCenter.Pause(null);
                 NoticeHost.Show(T("提醒恢复了"), string.Empty, NoticeTone.Success);
-            }), Glyphs.Play, "reminders"));
+            }), Glyphs.PlayCircle, "reminders"));
         }
         else
         {
@@ -632,7 +632,7 @@ internal static partial class TrayMenu
                     var local = pauseUntil.ToLocalTime();
                     NoticeHost.Show(local.Date == DateTime.Today ? T("提醒暂停到 {0:H:mm}", local) : T("提醒暂停到明天 {0:H:mm}", local),
                         T("这期间到点的，之后合成一条告诉你"), NoticeTone.Normal);
-                }), Glyphs.Pause, "reminders"));
+                }), Glyphs.PauseCircle, "reminders"));
             }
         }
 
@@ -653,8 +653,8 @@ internal static partial class TrayMenu
         var children = new List<Item>();
         if (!entersFirst)
         {
-            // mac square.grid.2x2.fill：Segoe 的 GridView
-            children.Add(Sym(Make(T("选择状态…"), HotKeyActions.StatusScreen, StatusPicker.ToggleOrEnterFirst), "\uE80A", "statusScreen"));
+            // mac square.grid.2x2.fill
+            children.Add(Sym(Make(T("选择状态…"), HotKeyActions.StatusScreen, StatusPicker.ToggleOrEnterFirst), Glyphs.GridFilled, "statusScreen"));
             children.Add(new Item(null, null, static () => { }));
         }
 
@@ -687,7 +687,7 @@ internal static partial class TrayMenu
         var children = new List<Item>();
         if (KeepAwakeHost.HasSession)
         {
-            children.Add(Sym(new Item(T("停止保持唤醒"), shortcut, KeepAwakeHost.End), Glyphs.Stop, "keepAwake"));
+            children.Add(Sym(new Item(T("停止保持唤醒"), shortcut, KeepAwakeHost.End), Glyphs.StopCircle, "keepAwake"));
         }
         else
         {
@@ -696,7 +696,7 @@ internal static partial class TrayMenu
             if (KeepAwakeHost.InSchedule || KeepAwakeHost.ByApp is not null)
             {
                 children.Add(Sym(new Item(KeepAwakeHost.Status(), null, static () => { }, Enabled: false),
-                    KeepAwakeHost.InSchedule ? Glyphs.Clock : Glyphs.App, "keepAwake"));
+                    KeepAwakeHost.InSchedule ? Glyphs.Clock : Glyphs.AppOutline, "keepAwake"));
                 children.Add(new Item(null, null, static () => { }));
             }
 
@@ -704,7 +704,7 @@ internal static partial class TrayMenu
             {
                 // 几档的名字在 Core KeepAwakePlan.Presets（中文，也是开始时提示里的字）：显示时 T
                 children.Add(Sym(new Item(minutes is null ? T("开始（无限期）") : T(title), minutes is null ? shortcut : null,
-                    () => KeepAwakeHost.Begin(minutes is { } value ? DateTime.UtcNow.AddMinutes(value) : null, T(title))), Glyphs.Clock, "keepAwake"));
+                    () => KeepAwakeHost.Begin(minutes is { } value ? DateTime.UtcNow.AddMinutes(value) : null, T(title))), Glyphs.Timer, "keepAwake"));
             }
         }
 
@@ -728,11 +728,11 @@ internal static partial class TrayMenu
             HotKeyBlocker.Toggle(app.Exe);
             if (app.Blocked)
             {
-                NoticeHost.Show(T("「{0}」里恢复了快捷键", app.Name), string.Empty, NoticeTone.Success);
+                NoticeHost.ShowWith(T("「{0}」里恢复了快捷键", app.Name), string.Empty, NoticeTone.Success, Glyphs.Keyboard, null);
             }
             else
             {
-                NoticeHost.Show(T("「{0}」里不再响应快捷键", app.Name), T("按键交给它；设置 › 快捷键 里可以改"), NoticeTone.Success);
+                NoticeHost.ShowWith(T("「{0}」里不再响应快捷键", app.Name), T("按键交给它；设置 › 快捷键 里可以改"), NoticeTone.Success, Glyphs.Keyboard, null);
             }
         }), Glyphs.Keyboard, "general");
     }

@@ -38,7 +38,7 @@ internal static class LauncherCommandKeys
     private static IEnumerable<LauncherBuiltIn> ScriptRowsWhere(bool bundled)
         => SettingsService.Current.LauncherScripts
             ? ScriptLibrary.Scripts.Where(script => script.IsBundled == bundled)
-                .Select(script => new LauncherBuiltIn(ScriptId(script), script.Title, script.Keyword ?? string.Empty, Glyphs.CommandPrompt))
+                .Select(script => new LauncherBuiltIn(ScriptId(script), script.Title, script.Keyword ?? string.Empty, Glyphs.TerminalFilled))
             : Enumerable.Empty<LauncherBuiltIn>();
 
     public static string ScriptId(ScriptCommand script) => "script:" + script.Path;

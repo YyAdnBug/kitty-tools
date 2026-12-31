@@ -472,16 +472,8 @@ internal static unsafe partial class CameraBubble
         }
         else if (symbol)
         {
-            using var format = new CanvasTextFormat
-            {
-                // 同 MenuBitmaps：Win11 是 Segoe Fluent Icons，Win10 是 Segoe MDL2 Assets，两套都有这个字
-                FontFamily = Environment.OSVersion.Version.Build >= 22000 ? "Segoe Fluent Icons" : "Segoe MDL2 Assets",
-                // 摄像机约占直径的三分之一宽（mac 占 0.32；这个字左右各空一点）
-                FontSize = diameter * 0.34f,
-                HorizontalAlignment = CanvasHorizontalAlignment.Center,
-                VerticalAlignment = CanvasVerticalAlignment.Center,
-            };
-            ds.DrawText(Glyphs.VideoFilled, box, Theme.Shot.HudTertiaryLabel, format);
+            // 摄像机约占直径的三分之一宽（mac 占 0.32；这个图标左右各空一点）
+            IconShape.Draw(ds, Glyphs.VideoFilled, center, diameter * 0.34f, Theme.Shot.HudTertiaryLabel);
         }
 
         ds.DrawCircle(center, radius - 0.5f, Rim, 1);

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <g transform="matrix(0.9152 0 0 0.9152 1.0178 0.9492)">
+    <path fill="currentColor" d="M3.3 6.6A2.8 2.8 0 0 1 7.6 3.1Z"/>
+    <path fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M3.3 6.6A2.8 2.8 0 0 1 7.6 3.1Z"/>
+    <path fill="currentColor" d="M20.7 6.6A2.8 2.8 0 0 0 16.4 3.1Z"/>
+    <path fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M20.7 6.6A2.8 2.8 0 0 0 16.4 3.1Z"/>
+    <circle fill="#fff" cx="12" cy="13" r="10.4"/>
+    <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5.7 19.4L4 21.3M18.3 19.4L20 21.3"/>
+    <circle fill="currentColor" cx="12" cy="13" r="9.2"/>
+    <path fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M12 7.4V13.2H8"/>
+  </g>
+</svg>

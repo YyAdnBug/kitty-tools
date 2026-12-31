@@ -77,7 +77,7 @@ internal static class HomeTiles
             // 排着粘贴队列：「停止粘贴队列」接在剪贴板那一节末尾（主界面不摆「粘贴下一条」，HomeLayout.Unlisted）；开始 / 停了面板跟着重排（PasteQueueHost.Changed）
             if (live && section.Actions.Contains(HotKeyActions.Clipboard) && PasteQueueHost.IsActive)
             {
-                tiles.Add(new HomeTile(StopPasteQueue, T("停止粘贴队列"), Glyphs.Stop, "clipboard"));
+                tiles.Add(new HomeTile(StopPasteQueue, T("停止粘贴队列"), Glyphs.StopCircle, "clipboard"));
             }
 
             // 插件（便签、保持唤醒这些）收进最后一节「插件」（REVIEW R88）。看这一节原本打头的那一项（ActionSections.Lead）：
@@ -164,22 +164,6 @@ internal static class HomeTiles
         return tiles;
     }
 
-    /// <summary>命令格子的符号：表里自己带的（系统命令、脚本）；关键词命令在表里没有，用启动器里它那一行的符号。</summary>
-    private static string CommandGlyph(LauncherBuiltIn row) => row.Glyph.Length > 0
-        ? row.Glyph
-        : row.Id switch
-        {
-            "builtin:port" => Glyphs.Port,
-            "builtin:ip" => Glyphs.Globe,
-            "builtin:kill" => Glyphs.Stop,
-            "builtin:quit" => Glyphs.Close,
-            "builtin:hide" => Glyphs.Minimize,
-            "builtin:forcequit" => Glyphs.Error,
-            "builtin:open" or "builtin:find" => Glyphs.Search,
-            "builtin:cb" => FeatureIcons.Clipboard,
-            "builtin:fy" => FeatureIcons.Translate,
-            "builtin:reminder" => FeatureIcons.Reminders,
-            "builtin:currency" => Glyphs.Calculator,
-            _ => Glyphs.Command,
-        };
+    /// <summary>命令格子的符号：表里自己带的。</summary>
+    private static string CommandGlyph(LauncherBuiltIn row) => row.Glyph.Length > 0 ? row.Glyph : Glyphs.Command;
 }

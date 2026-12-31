@@ -42,7 +42,7 @@ internal static class HudParts
     /// <summary>不透明的 HUD 深色（mac HUD.solidFill，white 0.11）：录音的波形图、摄像头小窗的底。</summary>
     public static readonly Color Solid = Color.FromArgb(255, 28, 28, 28);
 
-    /// <summary>图标钮：32 × 32、16 号 Segoe Fluent 图标、白色；不抢焦点（HUD 本来就不激活）。</summary>
+    /// <summary>图标钮：32 × 32、16 号图标、白色；不抢焦点（HUD 本来就不激活）。</summary>
     public static Button Icon(string glyph, string tooltip, string name)
     {
         var button = new Button

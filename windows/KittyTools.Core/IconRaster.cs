@@ -1,6 +1,6 @@
 // 小图标的光栅化（PLAN-v40 C2 C3）：单色托盘图标和各种角标（PLAN-v54，mac StatusItem 的 StatusIcon、BadgeDot）、托盘菜单项前面家族色的符号
-// （mac 菜单项的 SF 符号）。Win32 的托盘图标和菜单只认位图，这里把功能图标的路径数据（FeatureIcons，24 格）、圆点算成每个像素的覆盖度
-// （每像素 4×4 采样，抗锯齿），再按覆盖度把一种颜色叠到 BGRA 上。GDI 的 FillPath 不抗锯齿，所以自己算；Segoe 字形和数字由 App 用 GDI 画字
+// （mac 菜单项的 SF 符号）。Win32 的托盘图标和菜单只认位图，这里把图标的路径数据（FeatureIcons、IconPaths，24 格）、圆点算成每个像素的覆盖度
+// （每像素 4×4 采样，抗锯齿），再按覆盖度把一种颜色叠到 BGRA 上。GDI 的 FillPath 不抗锯齿，所以自己算；数字由 App 用 GDI 画字
 // 拿到覆盖度（Shell/MenuBitmaps.cs）。纯函数，配单测 PlanV40Tests。
 namespace KittyTools.Core;
 

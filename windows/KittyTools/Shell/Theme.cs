@@ -102,28 +102,29 @@ internal static class Theme
     }
 
     /// <summary>
-    /// 功能家族色（PLAN-v7 §2.1）：只用在图标块上。颜色取苹果系统色，浅 / 深各一档。
+    /// 功能家族色（PLAN-v7 §2.1）：只用在图标块上。颜色取苹果系统色，浅 / 深各一档
+    /// （PLAN-v75 按 macOS 26 起的那一套取的：系统色改过一次，蓝、紫、橙、青、靛、棕都不是老的那个值了）。
     /// 启动器里每种行再细分一档浅色块（不透明度的衬底），也在这一处。
     /// </summary>
     public static class Family
     {
-        public static Color Clipboard => Value(0x007AFF, 0x0A84FF);
-        public static Color Launcher => Value(0xAF52DE, 0xBF5AF2);
+        public static Color Clipboard => Value(0x0088FF, 0x0091FF);
+        public static Color Launcher => Value(0xCB30E0, 0xDB34F2);
         public static Color Capture => Value(0xFF2D55, 0xFF375F);
         public static Color Translate => Value(0x34C759, 0x30D158);
-        public static Color Shortcut => Value(0xFF9500, 0xFF9F0A);
+        public static Color Shortcut => Value(0xFF8D28, 0xFF9230);
         public static Color General => Value(0x8E8E93, 0x98989D);
-        public static Color Url => Value(0x30B0C7, 0x40C8E0);
-        public static Color Search => Value(0x5856D6, 0x5E5CE6);
+        public static Color Url => Value(0x00C3D0, 0x00D2E0);
+        public static Color Search => Value(0x6155F5, 0x6D7CFF);
 
         /// <summary>状态屏：告示牌的木色（mac systemBrown）。</summary>
-        public static Color StatusScreen => Value(0xA2845E, 0xAC8E68);
+        public static Color StatusScreen => Value(0xAC7F5E, 0xB78A66);
 
         /// <summary>提醒：自定义的琥珀色（mac 系统色用完了、红是危险色）。</summary>
         public static Color Reminders => Value(0xE69914, 0xF5AD38);
 
         /// <summary>便签：系统黄（mac Style.Family.notes = systemYellow）；色块上的符号用黑（mac onTile）。</summary>
-        public static Color Notes => Value(0xFFCC00, 0xFFD60A);
+        public static Color Notes => Value(0xFFCC00, 0xFFD600);
 
         /// <summary>保持唤醒：自定义的靛紫（mac Style.Family.keepAwake，夜里也醒着；比系统靛蓝偏紫、比启动器的紫偏蓝）。</summary>
         public static Color KeepAwake => Value(0x6B5CDB, 0x998CFF);
@@ -141,10 +142,7 @@ internal static class Theme
         public static Color WindowLayout => Value(0xC26142, 0xEB8F6E);
 
         /// <summary>窗口切换器：系统青（mac Style.Family.dockPreview——它在 mac 上归程序坞预览）。</summary>
-        public static Color WindowSwitcher => Value(0x32ADE6, 0x64D2FF);
-
-        /// <summary>刘海岛：深灰，像那块黑（Windows 自己定的）。</summary>
-        public static Color Island => Value(0x3A3A3C, 0x636366);
+        public static Color WindowSwitcher => Value(0x00C0E8, 0x3CD3FE);
 
         public static Color For(string key) => key switch
         {
@@ -167,7 +165,6 @@ internal static class Theme
             "finderMenu" => FinderMenu,
             "windowLayout" => WindowLayout,
             "windowSwitcher" => WindowSwitcher,
-            "island" => Island,
             // 搜到「关于」页的几行（mac SettingsPage.about 的品牌粉）
             "about" => BrandPink,
             _ => General,

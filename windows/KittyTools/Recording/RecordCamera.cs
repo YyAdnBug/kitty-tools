@@ -249,7 +249,7 @@ internal static class RecordCamera
         Close();
         if (RecordingHost.IsRecording || RecordingCountdown.Active)
         {
-            NoticeHost.Show(T("摄像头断开了"), T("后面的画面里没有摄像头小窗"), NoticeTone.Warning);
+            NoticeHost.ShowWith(T("摄像头断开了"), T("后面的画面里没有摄像头小窗"), NoticeTone.Warning, Glyphs.VideoOff, null);
         }
     }
 
@@ -365,10 +365,10 @@ internal static class RecordCamera
                 break;
             case CameraStart.NoCamera:
                 Save(on: false);
-                NoticeHost.Show(T("找不到摄像头"), T("这段录屏不带摄像头"), NoticeTone.Warning);
+                NoticeHost.ShowWith(T("找不到摄像头"), T("这段录屏不带摄像头"), NoticeTone.Warning, Glyphs.VideoOff, null);
                 break;
             default:
-                NoticeHost.Show(T("摄像头这会儿开不了"), T("可能被别的 App 占着，这段录屏不带摄像头"), NoticeTone.Warning);
+                NoticeHost.ShowWith(T("摄像头这会儿开不了"), T("可能被别的 App 占着，这段录屏不带摄像头"), NoticeTone.Warning, Glyphs.VideoOff, null);
                 break;
         }
     }
@@ -445,11 +445,11 @@ internal static class RecordCamera
         }
         else if (start == CameraStart.NoCamera)
         {
-            NoticeHost.Show(T("找不到摄像头"), T("接上摄像头再试"), NoticeTone.Warning);
+            NoticeHost.ShowWith(T("找不到摄像头"), T("接上摄像头再试"), NoticeTone.Warning, Glyphs.VideoOff, null);
         }
         else
         {
-            NoticeHost.Show(T("摄像头这会儿开不了"), T("可能被别的 App 占着，等一下再试"), NoticeTone.Warning);
+            NoticeHost.ShowWith(T("摄像头这会儿开不了"), T("可能被别的 App 占着，等一下再试"), NoticeTone.Warning, Glyphs.VideoOff, null);
         }
     }
 

@@ -271,7 +271,7 @@ internal sealed partial class TranslateWindow : Window
             Visibility = Visibility.Collapsed,
         };
 
-        _speakIcon = new FontIcon { Glyph = Glyphs.Volume, FontSize = 13 };
+        _speakIcon = new FontIcon { Glyph = Glyphs.VolumeOutline, FontSize = 13 };
         _speakSource = IconButton(_speakIcon, T("朗读原文"));
         // 原文是一个英文词时放真人发音（设置里的口音，PLAN-v14 V7），别的用系统声音
         _speakSource.Click += (_, _) =>
@@ -1693,9 +1693,9 @@ internal sealed partial class TranslateWindow : Window
         if (mode is "none" or "dictionaries")
         {
             // 「只能查单词」（PLAN-v41，mac 第五轮体检 U8）：原文不是单词、启用的服务都只能查词，下面一句说明再给同一颗按钮
-            // 「只能查单词」是一本书（PLAN-v41 复查 A5，mac character.book.closed → Segoe Dictionary）
+            // 「只能查单词」是一本书（PLAN-v41 复查 A5，mac character.book.closed）
             var panel = mode == "none"
-                ? EmptyState.Create(Glyphs.Translate, T("没有启用的翻译服务"), string.Empty)
+                ? EmptyState.Create(Glyphs.TextTranslate, T("没有启用的翻译服务"), string.Empty)
                 : EmptyState.Create(Glyphs.Dictionary, T("启用的服务只能查单词"), T("翻译句子要再启用一个翻译服务"));
             // 结果区四周已经留了 20（mac EmptyState 自己不留边）
             panel.Padding = new Thickness(0);
@@ -1726,7 +1726,7 @@ internal sealed partial class TranslateWindow : Window
             return panel;
         }
 
-        var empty = EmptyState.Create(Glyphs.Translate, T("划词、截图或输入后开始翻译"), string.Empty);
+        var empty = EmptyState.Create(Glyphs.TextTranslate, T("划词、截图或输入后开始翻译"), string.Empty);
         empty.Padding = new Thickness(0);
         // 三行快捷键之间 6（mac TranslatePanelView 空状态）
         var rows = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };

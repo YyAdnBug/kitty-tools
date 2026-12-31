@@ -220,7 +220,7 @@ internal sealed unsafe partial class NoticeHost
         {
             var title = SettingsDefaults.RowTitleShown(action);
             var circle = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Background = new SolidColorBrush(White(31)) };
-            // 15 的符号：KindTile.Symbol 的路径图标是色块的 0.6、字形是 0.5
+            // mac 15 点的符号：KindTile.Symbol 的功能图标是色块的 0.6，图标字体里的按「色块的一半」换算
             var glyph = SettingsWindow.HotKeyGlyph(action);
             circle.Child = KindTile.Symbol(glyph, glyph.StartsWith("F1 ", StringComparison.Ordinal) ? 28 : 30, White(235));
             var ring = new Border { Width = 42, Height = 42, Margin = new Thickness(-3), CornerRadius = new CornerRadius(21), BorderThickness = new Thickness(2), Visibility = Visibility.Collapsed };

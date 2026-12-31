@@ -529,7 +529,7 @@ internal sealed partial class ClotheslineCard : Window
                 Orientation = Orientation.Horizontal, Spacing = 4,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             };
-            row.Children.Add(new FontIcon { Glyph = Glyphs.Folder, FontSize = 11, Foreground = on });
+            row.Children.Add(new FontIcon { Glyph = Glyphs.OpenFolder, FontSize = 11, Foreground = on });
             if (ResultFolder() is { Length: > 0 } folder)
             {
                 row.Children.Add(new TextBlock

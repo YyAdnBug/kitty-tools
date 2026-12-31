@@ -15,5 +15,6 @@
     <None Include="..\KittyTools\Resources\StatusEmoji\emoji-pack.json" Link="Fixtures\emoji-pack.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- 生成的功能图标路径数据（只有常量），PathDataTests 逐个解析。 -->
     <Compile Include="..\KittyTools\Shell\FeatureIcons.cs" Link="FeatureIcons.cs" />
+    <Compile Include="..\KittyTools\Shell\IconPaths.cs" Link="IconPaths.cs" />
   </ItemGroup>
 </Project>

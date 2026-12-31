@@ -139,7 +139,7 @@ internal sealed class NoteCaptureWindow : Window
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var icon = new FontIcon
         {
-            Glyph = Glyphs.Edit,
+            Glyph = Glyphs.Compose,
             FontSize = 17,
             Width = 22,
             Margin = new Thickness(0, 0, 4, 0),
@@ -889,7 +889,7 @@ internal sealed class NoteCaptureWindow : Window
         Hide(clear: true, fades: true);
         if (!cleared.IsEmpty)
         {
-            NoticeHost.Show(T("已清空草稿"), T("几秒内点「恢复」能放回来"), NoticeTone.Success,
+            NoticeHost.ShowWith(T("已清空草稿"), T("几秒内点「恢复」能放回来"), NoticeTone.Success, Glyphs.Delete, null,
                 new NoticeAction(T("恢复"), () => Restore(cleared)));
         }
     }

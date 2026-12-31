@@ -331,7 +331,7 @@ internal sealed partial class LauncherModel
             Completion = script.TakesInput ? (alias ?? script.Title) + " " : null,
             // 头部写的图标（PLAN-v20 L1，mac scriptIcon）：表情照画、脚本旁边的图片读进来；深色下有 iconDark 用它。
             // https 网址第一次要画时在后台下载一次、下到了换上（PLAN-v41 复查 MD:76，mac ScriptIcons.fetch）；
-            // Segoe 图标名（mac 是 SF 符号名，Windows 没有对照）照旧画统一的脚本图标
+            // 图标名（mac 是 SF 符号名）照旧画统一的脚本图标
             Emoji = ScriptLibrary.IconFor(script) is ScriptIcon.Emoji emoji && StatusEmojiCatalog.IsCustom(emoji.Text.TrimEnd('\uFE0F')) ? emoji.Text : null,
             IconData = ScriptLibrary.IconFor(script) switch
             {
@@ -1545,8 +1545,8 @@ internal sealed partial class LauncherModel
         var undo = moved.Count == 0
             ? Array.Empty<NoticeAction>()
             : new[] { new NoticeAction(T("撤销"), () => PutBackAll(moved)) };
-        NoticeHost.Show(error is null ? T("已把 {0} 项移到回收站", removed.Count) : T("移到回收站 {0} 项，有的没删成", removed.Count),
-            error ?? (moved.Count == 0 ? T("在回收站里能还原") : string.Empty), error is null ? NoticeTone.Success : NoticeTone.Warning, undo);
+        NoticeHost.ShowWith(error is null ? T("已把 {0} 项移到回收站", removed.Count) : T("移到回收站 {0} 项，有的没删成", removed.Count),
+            error ?? (moved.Count == 0 ? T("在回收站里能还原") : string.Empty), error is null ? NoticeTone.Success : NoticeTone.Warning, error is null ? Glyphs.Delete : null, null, undo);
     }
 
     /// <summary>多选「移到回收站」的「撤销」：能放回的都放回，原处有同名的、原来的文件夹不在了的跳过并说一声（mac 同）。</summary>
@@ -1555,7 +1555,7 @@ internal sealed partial class LauncherModel
         var back = moved.Count(item => LauncherOpeners.PutBack(item) is null);
         if (back == moved.Count)
         {
-            NoticeHost.Show(T("已放回 {0} 项", back), string.Empty, NoticeTone.Success);
+            NoticeHost.ShowWith(T("已放回 {0} 项", back), string.Empty, NoticeTone.Success, Glyphs.Undo, null);
         }
         else
         {
@@ -2338,7 +2338,7 @@ internal sealed partial class LauncherModel
         }
         else if (mode == LauncherMode.Kill || force)
         {
-            NoticeHost.Show(T("已结束 {0}", process.Label), $"PID {process.Pid}", NoticeTone.Success);
+            NoticeHost.ShowWith(T("已结束 {0}", process.Label), $"PID {process.Pid}", NoticeTone.Success, Glyphs.StopCircle, null);
         }
     }
 
@@ -2737,10 +2737,10 @@ internal sealed partial class LauncherModel
             var title = LauncherCommands.VerbTitle(mode);
             var glyph = mode switch
             {
-                LauncherMode.Hide => Glyphs.Minimize,
-                LauncherMode.Quit => Glyphs.Close,
-                LauncherMode.ForceQuit => Glyphs.Error,
-                _ => Glyphs.Stop,
+                LauncherMode.Hide => Glyphs.Hide,
+                LauncherMode.Quit => Glyphs.QuitApp,
+                LauncherMode.ForceQuit => Glyphs.ForceQuit,
+                _ => Glyphs.StopCircle,
             };
             return (confirming ? T("确认{0}", title) : title, glyph,
                 confirming || mode is LauncherMode.Kill or LauncherMode.ForceQuit);
@@ -2749,7 +2749,7 @@ internal sealed partial class LauncherModel
         // Ctrl+K 里按过「强制退出」的应用（PLAN-v29 L2）
         if (item.Kind == LauncherKind.App && confirming)
         {
-            return (T("确认强制退出"), Glyphs.Error, true);
+            return (T("确认强制退出"), Glyphs.ForceQuit, true);
         }
 
         if (RevealsOnReturn(item))
@@ -2760,15 +2760,15 @@ internal sealed partial class LauncherModel
         // 「提醒 …」的行（PLAN-v12 N6）：建好提醒 / 暂停 / 打开 / 改一下再建。
         if (item.Kind == LauncherKind.Action && ReminderLauncher.IsReminder(item.Target))
         {
-            // 图标给 Segoe 的（动作菜单里是字体图标，画不了功能图标的路径）。
-            return item.Target == ReminderLauncher.NewTarget ? (T("建好提醒"), Glyphs.Clock, false)
-                : item.Payload == "on" ? (T("暂停"), Glyphs.Pause, false)
-                : (T("打开"), Glyphs.Play, false);
+            // 图标给字体里的（动作菜单里是字体图标，画不了功能图标的路径）。
+            return item.Target == ReminderLauncher.NewTarget ? (T("建好提醒"), Glyphs.Alarm, false)
+                : item.Payload == "on" ? (T("暂停"), Glyphs.PauseCircle, false)
+                : (T("打开"), Glyphs.PlayCircle, false);
         }
 
         if (item.Kind == LauncherKind.Prompt && item.Target == ReminderLauncher.HintTarget)
         {
-            return (T("改一下再建"), Glyphs.Edit, false);
+            return (T("改一下再建"), Glyphs.PickText, false);
         }
 
         // 设置项那一行（PLAN-v41 R209）：「打开设置」、齿轮（mac act("打开设置", "gearshape")）
@@ -2786,7 +2786,7 @@ internal sealed partial class LauncherModel
         // 「提醒 每天9点 吃药」（PLAN-v29 E1，mac 4322f41d）
         if (item.Kind == LauncherKind.Prompt && item.Target == ReminderLauncher.RepeatTarget)
         {
-            return (T("在设置里确认"), Glyphs.Clock, false);
+            return (T("在设置里确认"), Glyphs.Alarm, false);
         }
 
         // 状态那一行「进入状态屏」；要参数的脚本只打了关键词时「补全关键词」，必填的没填够「先填参数」（mac primaryAction，REVIEW R92）
@@ -2800,7 +2800,7 @@ internal sealed partial class LauncherModel
         {
             return ListLine(item) switch
             {
-                { OpensUrl: not null } => (T("打开"), Glyphs.Globe, false),
+                { OpensUrl: not null } => (T("打开"), Glyphs.Browser, false),
                 { OpensFile: not null } => (T("打开"), Glyphs.OpenInNewWindow, false),
                 _ => (T("粘贴"), Glyphs.ReturnKey, false),
             };
@@ -2811,12 +2811,12 @@ internal sealed partial class LauncherModel
         {
             if (script.TakesInput && item.Payload is null)
             {
-                return (T("补全关键词"), Glyphs.Edit, false);
+                return (T("补全关键词"), Glyphs.PickText, false);
             }
 
             if (IsMissingArguments(item))
             {
-                return (T("先填参数"), Glyphs.Edit, false);
+                return (T("先填参数"), Glyphs.PickText, false);
             }
         }
 
@@ -2826,7 +2826,7 @@ internal sealed partial class LauncherModel
 
     /// <summary>
     /// 主动作的图标（mac primaryAction 的 act(…, symbol)）：画的是「做什么」，不是那一行的色块。Ctrl+K 和右键菜单里是字体图标，
-    /// 只能给 Segoe 的码点——以前直接用色块的，内置动作那几行给的是功能图标的路径数据，菜单第一行把「F1 M…」当字画了出来。
+    /// 只能给字体里的码点——以前直接用色块的，内置动作那几行给的是功能图标的路径数据，菜单第一行把「F1 M…」当字画了出来。
     /// </summary>
     private static string ActionGlyph(LauncherItem item) => item.Kind switch
     {
@@ -2834,21 +2834,23 @@ internal sealed partial class LauncherModel
         LauncherKind.Action => Glyphs.Command,
         LauncherKind.Calculation or LauncherKind.Ip => Glyphs.ReturnKey,
         LauncherKind.Clip => Glyphs.ClipboardHistory,
-        LauncherKind.Translate => Glyphs.Translate,
-        LauncherKind.Process => Glyphs.Stop,
-        LauncherKind.Script => Glyphs.Play,
+        LauncherKind.Translate => Glyphs.TextTranslate,
+        LauncherKind.Process => Glyphs.StopCircle,
+        LauncherKind.Script => Glyphs.PlayOutline,
         LauncherKind.MenuItem => Glyphs.Menu,
-        LauncherKind.Prompt when item.Target == KeepAwakeLauncher.Prefix + "stop" => Glyphs.Stop,
-        LauncherKind.Prompt when item.Target == KeepAwakeLauncher.Prefix + "hint" => Glyphs.Edit,
+        LauncherKind.Prompt when item.Target == KeepAwakeLauncher.Prefix + "stop" => Glyphs.StopCircle,
+        LauncherKind.Prompt when item.Target == KeepAwakeLauncher.Prefix + "hint" => Glyphs.PickText,
         LauncherKind.Prompt when KeepAwakeLauncher.IsKeepAwake(item.Target) => Glyphs.Cafe,
         LauncherKind.Prompt when item.Target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => Glyphs.Puzzle,
-        LauncherKind.Prompt when item.Target == FileSearchHints.FallbackTarget => Glyphs.File,
+        LauncherKind.Prompt when item.Target == FileSearchHints.FallbackTarget => Glyphs.FileSearch,
         LauncherKind.Prompt when item.Target == FileSearchHints.SettingsTarget => Glyphs.Settings,
-        LauncherKind.Prompt when item.Target == FileSearchHints.ServiceTarget => Glyphs.Play,
+        LauncherKind.Prompt when item.Target == FileSearchHints.ServiceTarget => Glyphs.PlayOutline,
         LauncherKind.Prompt when item.Target == FileSearchHints.NoneTarget => Glyphs.Check,
         // 补全关键词、填进示例、补全货币、选这个：都是往搜索框里填字
-        LauncherKind.Prompt => Glyphs.Edit,
-        // 网址、搜索、Windows 设置的页、系统命令：和色块是同一个 Segoe 图标
+        LauncherKind.Prompt => Glyphs.PickText,
+        LauncherKind.Url => Glyphs.Browser,
+        LauncherKind.Setting => Glyphs.Settings,
+        // 搜索、开着的窗口、系统命令：和色块是同一个图标
         _ => Ui.KindTile.GlyphOf(item.Kind, item.Target),
     };
 
@@ -2874,13 +2876,13 @@ internal sealed partial class LauncherModel
         var confirming = _armed is { CommandKey: true } armed && armed.Id == item.Id;
         if (InTargetMode(item))
         {
-            return CanForceQuit(item) ? (confirming ? T("确认强制退出") : T("强制退出"), Glyphs.Error, true) : null;
+            return CanForceQuit(item) ? (confirming ? T("确认强制退出") : T("强制退出"), Glyphs.ForceQuit, true) : null;
         }
 
         if (LauncherText.IsWebLink(item))
         {
             return LauncherOpeners.OtherBrowsers().FirstOrDefault() is { } browser
-                ? (T("用「{0}」打开", browser.Name), Glyphs.Globe, false)
+                ? (T("用「{0}」打开", browser.Name), Glyphs.Browser, false)
                 : null;
         }
 
@@ -2960,7 +2962,7 @@ internal sealed partial class LauncherModel
             var first = true;
             foreach (var browser in LauncherOpeners.OtherBrowsers())
             {
-                actions.Add(new PaletteItem(T("用「{0}」打开", browser.Name), Glyphs.Globe, 1, () => OpenWithBrowser(item, browser),
+                actions.Add(new PaletteItem(T("用「{0}」打开", browser.Name), Glyphs.Browser, 1, () => OpenWithBrowser(item, browser),
                     first ? "Ctrl+Enter" : null, IconExe: browser.ExePath));
                 first = false;
             }
@@ -3007,8 +3009,8 @@ internal sealed partial class LauncherModel
 
         if (web)
         {
-            actions.Add(new PaletteItem(T("复制为 Markdown 链接"), Glyphs.Code, 2, () => Copy(item, CopyFormat.Markdown), "Ctrl+Shift+C"));
-            actions.Add(new PaletteItem(T("复制标题"), Glyphs.Text, 2, () => Copy(item, CopyFormat.Title)));
+            actions.Add(new PaletteItem(T("复制为 Markdown 链接"), Glyphs.MarkdownLink, 2, () => Copy(item, CopyFormat.Markdown), "Ctrl+Shift+C"));
+            actions.Add(new PaletteItem(T("复制标题"), Glyphs.Quote, 2, () => Copy(item, CopyFormat.Title)));
         }
 
         if (item.Kind == LauncherKind.Calculation && Calculator.ResultFor(item.Target, Rates, HomeCurrency) is { } result)
@@ -3023,7 +3025,7 @@ internal sealed partial class LauncherModel
         var completesOnReturn = item.Kind == LauncherKind.Prompt || (item.Kind == LauncherKind.Script && item.Payload is null);
         if (!completesOnReturn && LauncherText.Completion(item) is not null)
         {
-            actions.Add(new PaletteItem(T("补全到搜索框"), Glyphs.TabKey, 3, () => Complete(item), "Tab"));
+            actions.Add(new PaletteItem(T("补全到搜索框"), Glyphs.PickText, 3, () => Complete(item), "Tab"));
         }
 
         if (FinderSearchTitle is { } finder)
@@ -3046,7 +3048,7 @@ internal sealed partial class LauncherModel
 
         if (IsCommon(item))
         {
-            actions.Add(new PaletteItem(T("从常用中移除"), Glyphs.Remove, 4, () => Forget(item), "Ctrl+Delete"));
+            actions.Add(new PaletteItem(T("从常用中移除"), Glyphs.Forget, 4, () => Forget(item), "Ctrl+Delete"));
         }
 
         // 就地设快捷键（PLAN-v69，mac 4a16eba2）：右边小字写现在的键；会消失的（文件、窗口…）没有这一项
@@ -3069,7 +3071,7 @@ internal sealed partial class LauncherModel
 
         if (item.Kind == LauncherKind.App)
         {
-            actions.Add(new PaletteItem(T("从启动器里隐藏"), Glyphs.Remove, 4, () => HideApp(item)));
+            actions.Add(new PaletteItem(T("从启动器里隐藏"), Glyphs.Hide, 4, () => HideApp(item)));
         }
 
         // 系统命令、关键词命令的改别名（脚本的在上面脚本那一组）
@@ -3087,7 +3089,7 @@ internal sealed partial class LauncherModel
             {
                 SettingsService.Current.HomeCommands = HomeLayout.SetPinned(SettingsService.Current.HomeCommands, homeId, !pinned);
                 SettingsService.Save();
-                NoticeHost.Show(pinned ? T("已从主界面拿掉") : T("已放到主界面"), string.Empty, NoticeTone.Success);
+                NoticeHost.ShowWith(pinned ? T("已从主界面拿掉") : T("已放到主界面"), string.Empty, NoticeTone.Success, Glyphs.Grid, null);
             }));
         }
 
@@ -3507,12 +3509,12 @@ internal sealed partial class LauncherModel
 
         if (recycled is null)
         {
-            NoticeHost.Show(T("已移到回收站「{0}」", item.Title), T("在回收站里能还原"), NoticeTone.Success);
+            NoticeHost.ShowWith(T("已移到回收站「{0}」", item.Title), T("在回收站里能还原"), NoticeTone.Success, Glyphs.Delete, null);
         }
         else
         {
             var name = Path.GetFileName(recycled.Original);
-            NoticeHost.Show(T("已移到回收站「{0}」", item.Title), string.Empty, NoticeTone.Success, new NoticeAction(T("撤销"), () =>
+            NoticeHost.ShowWith(T("已移到回收站「{0}」", item.Title), string.Empty, NoticeTone.Success, Glyphs.Delete, null, new NoticeAction(T("撤销"), () =>
             {
                 if (LauncherOpeners.PutBack(recycled) is { } problem)
                 {
@@ -3520,7 +3522,7 @@ internal sealed partial class LauncherModel
                     return;
                 }
 
-                NoticeHost.Show(T("已放回「{0}」", name), string.Empty, NoticeTone.Success);
+                NoticeHost.ShowWith(T("已放回「{0}」", name), string.Empty, NoticeTone.Success, Glyphs.Undo, null);
                 AfterPutBack();
             }));
         }

@@ -48,13 +48,13 @@ internal sealed partial class LauncherModel
         var explorer = string.Equals(running.Name, "explorer", StringComparison.OrdinalIgnoreCase);
         if (!explorer)
         {
-            yield return new PaletteItem(T("退出"), Glyphs.Close, 1, () => Control(item, LauncherMode.Quit));
+            yield return new PaletteItem(T("退出"), Glyphs.QuitApp, 1, () => Control(item, LauncherMode.Quit));
         }
 
-        yield return new PaletteItem(T("最小化"), Glyphs.Minimize, 1, () => Control(item, LauncherMode.Hide));
+        yield return new PaletteItem(T("最小化"), Glyphs.Hide, 1, () => Control(item, LauncherMode.Hide));
         if (!explorer)
         {
-            yield return new PaletteItem(T("强制退出"), Glyphs.Error, 1, () => Control(item, LauncherMode.ForceQuit), Danger: true);
+            yield return new PaletteItem(T("强制退出"), Glyphs.ForceQuit, 1, () => Control(item, LauncherMode.ForceQuit), Danger: true);
         }
     }
 

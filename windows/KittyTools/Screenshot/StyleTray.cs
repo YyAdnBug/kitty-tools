@@ -25,8 +25,8 @@ internal sealed partial class StyleTray : Grid
         Action<Func<AnnotationStyle, AnnotationStyle>> Restyle, Action<int> Step, Action<FrameworkElement> FontMenu,
         Action<int> Renumber, Action Redact, Action Pick, Action<FrameworkElement>? More = null);
 
-    /// <summary>「更多样式」的图标（mac slider.horizontal.3）：Segoe 的 Equalizer 是竖着的三条，转 90° 就是横的。</summary>
-    private const string MoreGlyph = "\uE9E9";
+    /// <summary>「更多样式」的图标（mac slider.horizontal.3）。</summary>
+    private const string MoreGlyph = Glyphs.StyleSliders;
 
     private readonly Actions _actions;
     private readonly StackPanel _row = new()

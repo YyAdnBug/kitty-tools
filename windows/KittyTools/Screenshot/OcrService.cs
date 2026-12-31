@@ -310,7 +310,7 @@ internal static class OcrService
         }
 
         var title = T("识别中…");
-        NoticeHost.ShowProgress(title, string.Empty, double.NaN);
+        NoticeHost.ShowProgress(title, string.Empty, double.NaN, Glyphs.Ocr);
         using var cancelled = cancellationToken.Register(HideSlowNotice);
         var bumped = false;
         while (await Task.WhenAny(work, Task.Delay(1000)) != work && !cancellationToken.IsCancellationRequested)
@@ -322,7 +322,7 @@ internal static class OcrService
             else if (bumped)
             {
                 bumped = false;
-                NoticeHost.ShowProgress(title, string.Empty, double.NaN);
+                NoticeHost.ShowProgress(title, string.Empty, double.NaN, Glyphs.Ocr);
             }
             else
             {
@@ -397,7 +397,7 @@ internal static class OcrService
         }
 
         Log.Info($"ocr.codes-copied count={codes.Count} chars={text.Length}");
-        NoticeHost.Show(T("已复制二维码"), Excerpt(text.Replace('\n', ' ').Trim(), 30), NoticeTone.Success);
+        NoticeHost.ShowWith(T("已复制二维码"), Excerpt(text.Replace('\n', ' ').Trim(), 30), NoticeTone.Success, Glyphs.QrCode, null);
         return true;
     }
 

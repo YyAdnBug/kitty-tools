@@ -285,7 +285,7 @@ internal sealed partial class SettingsWindow
 
             // 「自定菜单…」紧接着，不画分隔线：写进注册表的级联里也没有（同 mac 不加分隔线）；灰方块
             second.Children.Add(ExplorerMenuRow(T("自定菜单…"),
-                icons ? ExplorerTile(ExplorerMenuRules.GreyTint, Glyphs.Settings, 16) : null, submenu: false, highlighted: false));
+                icons ? ExplorerTile(ExplorerMenuRules.GreyTint, Glyphs.StyleSliders, 16) : null, submenu: false, highlighted: false));
             var frame = ExplorerMenuFrame(second);
             frame.Margin = new Thickness(0, first.Children.Count > 1 ? (first.Children.Count - 1) * ExplorerRowHeight : 0, 0, 0);
             columns.Children.Add(frame);

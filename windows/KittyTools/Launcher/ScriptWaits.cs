@@ -29,7 +29,7 @@ internal static class ScriptWaits
             var read = ScriptLibrary.RefreshAsync(Limit, isReady);
             if (await Task.WhenAny(read, Task.Delay(1000)) != read)
             {
-                NoticeHost.Show(progress, string.Empty, NoticeTone.Normal);
+                NoticeHost.ShowWith(progress, string.Empty, NoticeTone.Normal, Glyphs.TerminalFilled, null);
             }
 
             complete = await read;

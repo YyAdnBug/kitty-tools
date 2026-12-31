@@ -490,32 +490,15 @@ internal static class StatusScreenView
         public required StackPanel Hint { get; init; }
     }
 
-    /// <summary>
-    /// 举手（mac hand.raised.fill，不遮屏的胶囊没选表情时画它）：SF 符号在 Windows 上不能用、Segoe Fluent Icons 里没有举手，照它的样子自己画的
-    /// 路径（24 格：四根手指 + 手掌 + 斜伸出去的拇指，非零填充并成一块）。
-    /// </summary>
-    internal const string RaisedHand =
-        "F1 M9.3 5.15Q9.3 3.9 10.55 3.9Q11.8 3.9 11.8 5.15L11.8 12.4L9.3 12.4Z M12.1 3.85Q12.1 2.6 13.35 2.6Q14.6 2.6 14.6 3.85L14.6 12.4L12.1 12.4Z " +
-        "M14.9 4.85Q14.9 3.6 16.15 3.6Q17.4 3.6 17.4 4.85L17.4 12.4L14.9 12.4Z M17.7 7Q17.7 5.8 18.9 5.8Q20.1 5.8 20.1 7L20.1 12.4L17.7 12.4Z " +
-        "M10.3 10.4L19.1 10.4Q20.1 10.4 20.1 11.4L20.1 16.4Q20.1 21.4 15.1 21.4L14.3 21.4Q9.3 21.4 9.3 16.4L9.3 11.4Q9.3 10.4 10.3 10.4Z " +
-        "M9.35 16.36L4.95 11.96Q3.99 11 4.95 10.04Q5.9 9.09 6.85 10.04L11.26 14.45Z";
-
-    /// <summary>举手的符号（主文字色）：side 是 24 格缩成多大（手本身约占八成高；19 ≈ mac 14 号的符号）。</summary>
-    private static FrameworkElement RaisedHandIcon(double side) => new Viewbox
+    /// <summary>举手的符号（mac hand.raised.fill 14 号，不遮屏的胶囊没选表情时画它；主文字色）。</summary>
+    private static FrameworkElement RaisedHandIcon() => new FontIcon
     {
-        Width = side,
-        Height = side,
+        Glyph = Glyphs.RaisedHand,
+        FontSize = 18,
+        Foreground = new SolidColorBrush(HudText),
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center,
         IsHitTestVisible = false,
-        Child = new Microsoft.UI.Xaml.Shapes.Path
-        {
-            Data = KindTile.Geometry(RaisedHand),
-            Fill = new SolidColorBrush(HudText),
-            Width = 24,
-            Height = 24,
-            Stretch = Stretch.None,
-        },
     };
 
     /// <summary>
@@ -526,7 +509,7 @@ internal static class StatusScreenView
     {
         FrameworkElement emoji = preset.Symbol.Length > 0
             ? StatusEmoji.Create(preset.Symbol, 22, animated)
-            : RaisedHandIcon(19);
+            : RaisedHandIcon();
         emoji.HorizontalAlignment = HorizontalAlignment.Center;
         emoji.VerticalAlignment = VerticalAlignment.Center;
         var ring = new HoldRing(30, track: null);

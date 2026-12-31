@@ -137,7 +137,7 @@ internal sealed partial class SettingsWindow
         var dark = _content.ActualTheme == ElementTheme.Dark || Theme.EffectiveTheme == ElementTheme.Dark;
         FrameworkElement leading = preset.Symbol.Length > 0
             ? StatusEmoji.Still(preset.Symbol, 24, dark)
-            : KindTile.Create("statusScreen", "\uE8E4", 24);
+            : KindTile.Create("statusScreen", FeatureIcons.StatusScreen, 24);
 
         void EditAsync() => OpenDetail("statusScreen", preset.Id);
 
@@ -237,7 +237,7 @@ internal sealed partial class SettingsWindow
         void SelectIcon(string id)
         {
             draft.Symbol = id;
-            headerIcon.Content = id.Length > 0 ? StatusEmoji.Still(id, 40, dark) : KindTile.Create("statusScreen", "\uE8E4", 40);
+            headerIcon.Content = id.Length > 0 ? StatusEmoji.Still(id, 40, dark) : KindTile.Create("statusScreen", FeatureIcons.StatusScreen, 40);
             icons.Show(id);
             redrawStyles();
             Refresh();

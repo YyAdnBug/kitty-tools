@@ -163,7 +163,7 @@ internal static partial class NoteDeck
 
         SettingsService.Current.NotesDeckHintShown = true;
         SettingsService.Save();
-        NoticeHost.Show(edge == NoteDeckEdge.Right ? T("便签在屏幕右边缘") : T("便签在屏幕左边缘"), T("鼠标靠过去就能看到"), NoticeTone.Normal);
+        NoticeHost.ShowWith(edge == NoteDeckEdge.Right ? T("便签在屏幕右边缘") : T("便签在屏幕左边缘"), T("鼠标靠过去就能看到"), NoticeTone.Normal, Glyphs.Comment, null);
     }
 
     // ---- 浮动便签、几叠之间 ----

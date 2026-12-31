@@ -294,7 +294,7 @@ internal sealed class VideoTrimWindow : Window
 
         if (!File.Exists(source))
         {
-            NoticeHost.Show(T("文件已经不在了"), System.IO.Path.GetFileName(source), NoticeTone.Warning);
+            NoticeHost.ShowWith(T("文件已经不在了"), System.IO.Path.GetFileName(source), NoticeTone.Warning, Glyphs.MissingFolder, null);
             return;
         }
 

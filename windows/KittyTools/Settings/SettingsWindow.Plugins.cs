@@ -56,9 +56,9 @@ internal sealed partial class SettingsWindow
         // 页底两行（mac PluginsPage）：功能的开关在哪、自己写小命令的脚本命令（换到启动器页，mac D2）；页脚在它们下面
         _content.Children.Add(new Border { Height = 8 });
         _content.Children.Add(SettingsUi.PushRow(T("功能"), T("剪贴板、启动器、翻译、截图、录制的开关"), null, false, () => OpenFeaturesPage(true),
-            leading: PushTile("general", "")));
+            leading: PushTile("general", Glyphs.GridFilled)));
         _content.Children.Add(SettingsUi.PushRow(T("脚本命令"), T("想自己写个小命令，在启动器里跑"), null, false, () => OpenLauncherSubpage(null),
-            leading: PushTile("launcher", Glyphs.CommandPrompt)));
+            leading: PushTile("launcher", Glyphs.TerminalFilled)));
         _content.Children.Add(SettingsUi.Footnote(
             T("新装时插件都没添加。添加了才出现在托盘、主界面、快捷键和启动器里，设置在这一页点进去；移除了设置和数据都留着，再添加就回来。")));
     }

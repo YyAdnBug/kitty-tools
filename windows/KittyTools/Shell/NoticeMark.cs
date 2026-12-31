@@ -111,7 +111,7 @@ internal sealed partial class NoticeMark : NoticeSpot
         {
             _icon.Width = _icon.Height = Math.Min(16, outer - 6);
             _icon.Background = icon is null ? null : new ImageBrush { ImageSource = icon, Stretch = Stretch.Uniform };
-            _icon.Child = icon is null ? new FontIcon { Glyph = Glyphs.App, FontSize = 13, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) } : null;
+            _icon.Child = icon is null ? new FontIcon { Glyph = Glyphs.AppPlaceholder, FontSize = 13, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) } : null;
         }
 
         var rings = progress is not null && activity.Media is null && emoji is null;

@@ -37,9 +37,9 @@ internal static partial class SystemCommands
         new(Lock, "锁定", "lock", "Lock Screen", new[] { "锁屏", "锁定屏幕" }, Glyphs.Lock, null),
         new(Sleep, "睡眠", "sleep", "Sleep", new[] { "休眠" }, Glyphs.Sleep, null),
         new(SleepDisplays, "关闭显示器", "sleepdisplays", "Sleep Displays Turn Off Display", new[] { "息屏", "关屏", "显示器睡眠" }, Glyphs.Monitor, null),
-        new(ScreenSaver, "屏幕保护程序", "screensaver", "Screen Saver", new[] { "屏保" }, Glyphs.Image, null),
+        new(ScreenSaver, "屏幕保护程序", "screensaver", "Screen Saver", new[] { "屏保" }, Glyphs.ScreenSaver, null),
         new(Trash, "打开回收站", "trash", "Show Recycle Bin", new[] { "回收站", "废纸篓" }, Glyphs.Recycle, null),
-        new(EmptyRecycleBin, "清空回收站", "emptytrash", "Empty Recycle Bin", new[] { "清倒废纸篓", "清空废纸篓" }, Glyphs.Recycle,
+        new(EmptyRecycleBin, "清空回收站", "emptytrash", "Empty Recycle Bin", new[] { "清倒废纸篓", "清空废纸篓" }, Glyphs.EmptyRecycleBin,
             "再按 Enter 清空回收站，不能撤销"),
         new(SignOut, "注销", "logout", "Sign Out Log Out", new[] { "退出登录", "登出" }, Glyphs.SignOut, "再按 Enter 注销，没存的内容会丢失"),
         new(Restart, "重启", "restart", "Restart", new[] { "重新启动" }, Glyphs.Refresh, "再按 Enter 重启，没存的内容会丢失"),
@@ -47,7 +47,7 @@ internal static partial class SystemCommands
         new(VolumeUp, "调高音量", "volup", "Volume Up", new[] { "音量加", "大声" }, Glyphs.VolumeUp, null),
         new(VolumeDown, "调低音量", "voldown", "Volume Down", new[] { "音量减", "小声" }, Glyphs.VolumeDown, null),
         new(Mute, "切换静音", "mute", "Toggle Mute", new[] { "静音", "取消静音" }, Glyphs.VolumeOff, null),
-        new(DarkMode, "切换深色模式", "dark", "Toggle Dark Mode Appearance", new[] { "深色模式", "浅色模式", "暗色模式", "夜间模式" }, Glyphs.Brightness, null),
+        new(DarkMode, "切换深色模式", "dark", "Toggle Dark Mode Appearance", new[] { "深色模式", "浅色模式", "暗色模式", "夜间模式" }, Glyphs.Contrast, null),
     };
 
     // 第一次用到时才建（标题按界面语言翻：别在 L10n.Start 之前建）
@@ -171,7 +171,7 @@ internal static partial class SystemCommands
         Log.Info($"launcher.empty-recycle items={count} code=0x{result:X8}");
         if (result == unchecked((int)0x8000FFFF))
         {
-            NoticeHost.Show(T("回收站是空的"), string.Empty, NoticeTone.Normal);
+            NoticeHost.ShowWith(T("回收站是空的"), string.Empty, NoticeTone.Normal, Glyphs.Delete, null);
         }
         else if (Marshal.GetExceptionForHR(result) is { } problem)
         {
@@ -179,7 +179,7 @@ internal static partial class SystemCommands
         }
         else
         {
-            NoticeHost.Show(T("已清空回收站"), count > 0 ? T("{0} 个项目", count) : string.Empty, NoticeTone.Success);
+            NoticeHost.ShowWith(T("已清空回收站"), count > 0 ? T("{0} 个项目", count) : string.Empty, NoticeTone.Success, Glyphs.Delete, null);
         }
     }
 

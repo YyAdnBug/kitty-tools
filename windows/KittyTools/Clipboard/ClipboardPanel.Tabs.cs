@@ -253,7 +253,7 @@ public sealed partial class ClipboardPanel
         {
             ClipScope.Favorites => Glyphs.Star,
             ClipScope.Snippets => Glyphs.Snippet,
-            _ => Glyphs.Paste,
+            _ => Glyphs.TrayFull,
         };
 
     /// <summary>点一个标签：范围换范围（收藏夹筛选清掉），收藏夹 = 范围「全部」里按这个收藏夹筛（mac selectTab）。</summary>

@@ -346,24 +346,12 @@ public sealed class WindowPlacementTests
         Assert.AreEqual(60, Found("放大", WindowLayoutActions.Maximize));
     }
 
-    /// <summary>十九个动作的符号两两不同（期望照 mac hotKeySymbols）；画的那些解析得了、都在 24 格里。</summary>
+    /// <summary>十九个动作的符号两两不同（期望照 mac hotKeySymbols）；在不在图标字体里见 IconFontTests。</summary>
     [TestMethod]
     public void GlyphsAreDistinct()
     {
         var glyphs = WindowLayoutActions.Ids.Select(WindowLayoutGlyphs.For).Append(WindowLayoutGlyphs.Plugin).ToList();
         Assert.AreEqual(20, glyphs.Distinct().Count());
-        foreach (var glyph in glyphs.Where(glyph => glyph.StartsWith("F1 ", StringComparison.Ordinal)))
-        {
-            var parsed = PathData.Parse(glyph);
-            Assert.IsTrue(parsed.NonZero);
-            foreach (var figure in parsed.Figures)
-            {
-                Assert.IsTrue(figure.Closed);
-                Assert.IsTrue(figure.StartX is >= 0 and <= 24 && figure.StartY is >= 0 and <= 24, glyph);
-                Assert.IsTrue(figure.Segments.All(segment => segment.X1 is >= 0 and <= 24 && segment.Y1 is >= 0 and <= 24 &&
-                    segment.X2 is >= 0 and <= 24 && segment.Y2 is >= 0 and <= 24), glyph);
-            }
-        }
     }
 
     [TestMethod]

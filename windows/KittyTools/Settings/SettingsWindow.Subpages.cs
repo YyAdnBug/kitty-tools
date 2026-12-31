@@ -107,42 +107,39 @@ internal sealed partial class SettingsWindow
 
     /// <summary>
     /// 推进行行首的色块（mac SettingsSubpage.symbol / color：颜色见 SubpageFamily，各自换符号）。
-    /// 符号是 Segoe 里意思对得上的那个（mac 的 SF 符号在 Windows 上不能用）。
+    /// 符号和 mac 同一个意思、同一个样子（Glyphs.cs）。
     /// </summary>
     private static (string Family, string Glyph) SubpageLook(string page, string sub) => (SubpageFamily(page, sub), (page, sub) switch
     {
-        ("general", "features") => "\uE80A",
-        // 权限（mac hand.raised.fill）：Segoe 的 Permissions
-        ("general", "permissions") => "\uE8D7",
+        ("general", "features") => Glyphs.GridFilled,
+        ("general", "permissions") => Glyphs.RaisedHand,
         ("general", "sync") => Glyphs.Update,
         ("general", "backup") => Glyphs.History,
-        ("general", "home") => Glyphs.Home,
-        // 其他 App 发来的提示（mac app.badge.fill）：Segoe 的 Ringer（铃铛）
-        ("general", "external") => "\uEA8F",
-        // 框选与截取（mac viewfinder）：Segoe 的 FullScreen（四个角）
-        ("screenshot", "capture") => "\uE740",
+        ("general", "home") => FeatureIcons.Home,
+        // 其他 App 发来的提示
+        ("general", "external") => Glyphs.AppBadge,
+        ("screenshot", "capture") => Glyphs.Viewfinder,
         ("screenshot", "history") => FeatureIcons.ScreenshotHistory,
-        // 翻译服务（mac square.stack.3d.up.fill，叠着的几层）：Segoe 的 MapLayers
-        ("translate", "services") => "\uE81E",
-        ("translate", "lookup") => "\uE82D",
-        ("translate", "history") => Glyphs.Clock,
-        ("launcher", "apps") => Glyphs.App,
+        ("translate", "services") => Glyphs.Layers,
+        ("translate", "lookup") => Glyphs.DictionaryFilled,
+        ("translate", "history") => Glyphs.ClockFilled,
+        ("launcher", "apps") => Glyphs.GridFilled,
         ("launcher", "web") => Glyphs.Search,
-        ("launcher", "scripts") => Glyphs.CommandPrompt,
-        ("launcher", "script-guide") => "\uE736",
+        ("launcher", "scripts") => Glyphs.TerminalFilled,
+        ("launcher", "script-guide") => Glyphs.ClipboardFilled,
         ("launcher", "commands") => Glyphs.Keyboard,
         // 搜索范围（mac externaldrive.fill）
         ("launcher", FileScopeSub) => Glyphs.Drive,
         ("notes", "deck") => Glyphs.DockRight,
-        ("finderMenu", "skip") => "\uF012",
+        ("finderMenu", "skip") => Glyphs.ZipFolder,
         // 自己的脚本（mac terminal.fill）：和启动器的「脚本命令」同一个
-        ("finderMenu", ExplorerScriptsSub) => Glyphs.CommandPrompt,
-        // 外观与窗口（mac rectangle.on.rectangle）：Segoe 的一叠窗口
-        ("windowSwitcher", "windows") => Glyphs.WindowStack,
-        // 刘海岛的快捷动作（mac square.grid.2x2.fill）：Segoe 的 GridView
-        ("island", "actions") => "\uF0E2",
-        // 正在播放（mac music.note）：Segoe 的 MusicNote
-        ("island", "media") => "\uEC4F",
+        ("finderMenu", ExplorerScriptsSub) => Glyphs.TerminalFilled,
+        // 外观与窗口（mac rectangle.on.rectangle）
+        ("windowSwitcher", "windows") => Glyphs.Cascade,
+        // 刘海岛的快捷动作（mac bolt.fill）
+        ("island", "actions") => Glyphs.Bolt,
+        // 正在播放（mac music.note）
+        ("island", "media") => Glyphs.Music,
         _ => Pages.FirstOrDefault(entry => entry.Tag == page).Glyph ?? FeatureIcons.General,
     });
 
@@ -220,7 +217,7 @@ internal sealed partial class SettingsWindow
             SettingsService.Save();
             Log.Info($"settings.reset {page}.{sub} keys={before.Count}");
             RebuildIfShowing(page, sub);
-            NoticeHost.Show(T("已恢复默认"), T("{0}改回了 {1} 项", SettingsIndex.Location(page, sub), before.Count), NoticeTone.Success,
+            NoticeHost.ShowWith(T("已恢复默认"), T("{0}改回了 {1} 项", SettingsIndex.Location(page, sub), before.Count), NoticeTone.Success, Glyphs.Reset, null,
                 new NoticeAction(T("撤销"), () =>
                 {
                     var back = SettingsReset.Undoable(before, key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField);

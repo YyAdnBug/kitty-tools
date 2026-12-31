@@ -715,7 +715,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         {
             var mark = Mark(new FontIcon
             {
-                Glyph = entry.State == SwitcherState.Minimized ? Glyphs.Remove : Glyphs.WindowStack,
+                Glyph = entry.State == SwitcherState.Minimized ? Glyphs.Remove : Glyphs.Stack,
                 FontSize = 9,
                 FontWeight = FontWeights.Bold,
                 Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
@@ -804,7 +804,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         {
             var missing = new FontIcon
             {
-                Glyph = Glyphs.App,
+                Glyph = Glyphs.AppPlaceholder,
                 FontSize = side,
                 Foreground = Theme.TertiaryText(),
                 HorizontalAlignment = HorizontalAlignment.Center,

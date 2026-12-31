@@ -330,7 +330,7 @@ internal static class AudioHost
 
         if (missing)
         {
-            NoticeHost.Show(T("选的麦克风不在"), AudioCaptureSet.MicrophoneFallbackText, NoticeTone.Warning);
+            NoticeHost.ShowWith(T("选的麦克风不在"), AudioCaptureSet.MicrophoneFallbackText, NoticeTone.Warning, Glyphs.MicrophoneOff, null);
         }
         else if (silent)
         {

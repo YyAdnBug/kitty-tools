@@ -28,7 +28,7 @@
             MinHeight="28"
             Padding="16,0,16,0"
             Visibility="Collapsed">
-            <FontIcon x:Name="ErrorIcon" Glyph="&#xE7BA;" FontSize="12" VerticalAlignment="Center" />
+            <FontIcon x:Name="ErrorIcon" Glyph="&#xE814;" FontSize="12" VerticalAlignment="Center" />
             <TextBlock x:Name="ErrorText" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         </StackPanel>
 

@@ -673,7 +673,7 @@ internal sealed partial class RecordingHud
             if (note == AudioCaptureSet.MicrophoneFallbackText)
             {
                 // 选的麦克风没连着、用了系统默认的（F12，mac 开录时岛上「选的麦克风不在」）：照样在录，图标不染橙
-                NoticeHost.Show(T("选的麦克风不在"), note, NoticeTone.Warning);
+                NoticeHost.ShowWith(T("选的麦克风不在"), note, NoticeTone.Warning, Glyphs.MicrophoneOff, null);
             }
             else if (!string.IsNullOrEmpty(note))
             {

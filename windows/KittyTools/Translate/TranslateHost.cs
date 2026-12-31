@@ -294,7 +294,7 @@ internal static class TranslateHost
     {
         if (CopyResult(text))
         {
-            NoticeHost.Show(T("已复制译文"), reason, tone);
+            NoticeHost.ShowWith(T("已复制译文"), reason, tone, Glyphs.Copy, null);
         }
         else
         {
@@ -359,7 +359,7 @@ internal static class TranslateHost
         }
 
         Log.Warn("translate.replace-unchanged");
-        NoticeHost.Show(T("已复制译文"), T("这里粘不进去，原文没有变"), NoticeTone.Warning);
+        NoticeHost.ShowWith(T("已复制译文"), T("这里粘不进去，原文没有变"), NoticeTone.Warning, Glyphs.Copy, null);
         return false;
     }
 
@@ -383,7 +383,7 @@ internal static class TranslateHost
         {
             running.Cancel();
             _replace = null;
-            NoticeHost.Show(T("已取消划词翻译并替换"), string.Empty, NoticeTone.Normal);
+            NoticeHost.ShowWith(T("已取消划词翻译并替换"), string.Empty, NoticeTone.Normal, Glyphs.Close, null);
             return;
         }
 
@@ -447,7 +447,7 @@ internal static class TranslateHost
             }
 
             // 进行中的提示：一直挂到出结果（最多 60 秒），慢的服务几秒就收走的话看着像没在翻（mac tone: .progress）
-            NoticeHost.ShowProgress(T("翻译中…"), T("再按一次快捷键取消"), double.NaN, Glyphs.Translate,
+            NoticeHost.ShowProgress(T("翻译中…"), T("再按一次快捷键取消"), double.NaN, Glyphs.TextTranslateFilled,
                 new NoticeAction(T("取消"), () =>
                 {
                     if (_replace == cts)

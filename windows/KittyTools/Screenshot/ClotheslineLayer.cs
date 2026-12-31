@@ -343,16 +343,6 @@ internal static unsafe partial class ClotheslineLayer
         try
         {
             var device = CanvasDevice.GetSharedDevice();
-            // 同 MenuBitmaps：Win11 是 Segoe Fluent Icons，Win10 是 Segoe MDL2 Assets
-            using var icon = new CanvasTextFormat
-            {
-                FontFamily = Environment.OSVersion.Version.Build >= 22000 ? "Segoe Fluent Icons" : "Segoe MDL2 Assets",
-                FontSize = 11,
-                FontWeight = saved ? Microsoft.UI.Text.FontWeights.Normal : Microsoft.UI.Text.FontWeights.Bold,
-                HorizontalAlignment = CanvasHorizontalAlignment.Center,
-                VerticalAlignment = CanvasVerticalAlignment.Center,
-                WordWrapping = CanvasWordWrapping.NoWrap,
-            };
             using var font = new CanvasTextFormat
             {
                 FontFamily = WindowsVersions.FontFor("Segoe UI Variable Text"),
@@ -385,8 +375,9 @@ internal static unsafe partial class ClotheslineLayer
 
             ds.FillRoundedRectangle(body, 11, 11, Theme.Shot.Accent);
             ds.TextAntialiasing = CanvasTextAntialiasing.Grayscale;
-            var slot = saved ? new Windows.Foundation.Rect(BadgeRoom + 8, BadgeRoom, 11, 22) : body;
-            ds.DrawText(saved ? Glyphs.Folder : Glyphs.Check, slot, Theme.Shot.OnAccent, icon);
+            IconShape.Draw(
+                ds, saved ? Glyphs.OpenFolder : Glyphs.Check,
+                new Vector2((float)(BadgeRoom + (saved ? 8 + 5.5 : 11)), (float)(BadgeRoom + 11)), 11, Theme.Shot.OnAccent);
             if (textWidth > 0)
             {
                 ds.DrawTextLayout(text, (float)(BadgeRoom + 8 + 11 + 4), (float)BadgeRoom, Theme.Shot.OnAccent);

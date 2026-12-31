@@ -112,7 +112,7 @@ internal static class PasteQueueHost
     {
         if (_queue is not { } queue)
         {
-            NoticeHost.Show(T("没有排着的粘贴队列"), T("在剪贴板历史里多选几条，Ctrl+K「排成队列」"), NoticeTone.Normal);
+            NoticeHost.ShowWith(T("没有排着的粘贴队列"), T("在剪贴板历史里多选几条，Ctrl+K「排成队列」"), NoticeTone.Normal, Glyphs.Queue, null);
             return;
         }
 
@@ -252,7 +252,7 @@ internal static class PasteQueueHost
                     // 写不进去：文件条目的文件都没了说没了，别的是剪贴板被占着
                     var reason = _entries[queue.Index].Gone?.Invoke() ?? T("剪贴板被别的程序占着，稍后再试");
                     Stop(End.Quiet);
-                    NoticeHost.Show(T("粘贴队列已停止"), reason, NoticeTone.Error);
+                    NoticeHost.ShowWith(T("粘贴队列已停止"), reason, NoticeTone.Error, Glyphs.Queue, null);
                 }
 
                 break;
@@ -315,16 +315,16 @@ internal static class PasteQueueHost
         switch (end)
         {
             case End.Finished:
-                NoticeHost.Show(T("粘贴队列已粘完"), T("{0} 条", queue.Count), NoticeTone.Success);
+                NoticeHost.ShowWith(T("粘贴队列已粘完"), T("{0} 条", queue.Count), NoticeTone.Success, Glyphs.Queue, null);
                 break;
             case End.LastReady:
-                NoticeHost.Show(T("粘贴队列到最后一条了"), PasteQueue.Excerpt(last), NoticeTone.Success);
+                NoticeHost.ShowWith(T("粘贴队列到最后一条了"), PasteQueue.Excerpt(last), NoticeTone.Success, Glyphs.Queue, null);
                 break;
             case End.Replaced:
-                NoticeHost.Show(T("粘贴队列已停止"), T("剪贴板换成了别的内容"), NoticeTone.Normal);
+                NoticeHost.ShowWith(T("粘贴队列已停止"), T("剪贴板换成了别的内容"), NoticeTone.Normal, Glyphs.Queue, null);
                 break;
             case End.Stopped:
-                NoticeHost.Show(T("粘贴队列已停止"), string.Empty, NoticeTone.Normal);
+                NoticeHost.ShowWith(T("粘贴队列已停止"), string.Empty, NoticeTone.Normal, Glyphs.Queue, null);
                 break;
         }
     }
@@ -346,6 +346,6 @@ internal static class PasteQueueHost
             : ModifierTapListener.IsListening
                 ? T("每按一次 Ctrl+V 粘一条，粘完自动换下一条")
                 : T("现在听不到 Ctrl+V，用「粘贴下一条」换下一条");
-        NoticeHost.Show(T("粘贴队列 {0}", queue.Position), detail, NoticeTone.Normal, new NoticeAction(T("停止"), StopByUser));
+        NoticeHost.ShowWith(T("粘贴队列 {0}", queue.Position), detail, NoticeTone.Normal, Glyphs.Queue, null, new NoticeAction(T("停止"), StopByUser));
     }
 }

@@ -1879,7 +1879,7 @@ internal static partial class Clothesline
         _holdUntil = Environment.TickCount64 + 60_000;
         if (await ShotHistoryWindow.DragFileAsync(item) is not { } path)
         {
-            NoticeHost.Show(T("文件已经不在了"), string.Empty, NoticeTone.Warning);
+            NoticeHost.ShowWith(T("文件已经不在了"), string.Empty, NoticeTone.Warning, Glyphs.MissingFolder, null);
             return;
         }
 

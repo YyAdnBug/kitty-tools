@@ -109,7 +109,7 @@ internal sealed partial class SettingsWindow : Window
         ("screenshot", "截图", FeatureIcons.Screenshot),
         ("record", "录制", FeatureIcons.Record),
         // 插件（PLAN-v28 D2，同 mac 0.10.3）：侧栏只留一行「插件」，点进去是全部插件；便签、提醒、状态屏、保持唤醒这些插件的页从那里推进去
-        ("plugins", "插件", "\uEA86"),
+        ("plugins", "插件", Glyphs.PuzzleFilled),
         // 片段（PLAN-v29 C1，mac SnippetsTab；PLAN-v48 起是插件，同 mac 排在插件最前面）
         ("snippets", "片段", FeatureIcons.Snippets),
         ("notes", "便签", FeatureIcons.Notes),
@@ -1173,7 +1173,7 @@ internal sealed partial class SettingsWindow : Window
         var addedPlugins = Features.Plugins.Where(Features.IsOn).Select(Features.Title).ToList();
         // 小字写添加了几个（mac GeneralTab：「添加了 N 个」/「还没添加；…都在里面」，行尾不写）
         Anchor("general.plugins", AddSubpageRow(T("插件"), addedPlugins.Count == 0 ? T("还没添加；便签、提醒、保持唤醒这些都在里面") : T("添加了 {0} 个", addedPlugins.Count),
-            () => BuildPage("plugins"), look: ("general", "\uEA86")));
+            () => BuildPage("plugins"), look: ("general", Glyphs.PuzzleFilled)));
         AddHomeRow(); // 主界面 ›（PLAN-v29 M1，SettingsWindow.Home.cs）
         BuildGeneralRest(missing);
     }
@@ -1225,7 +1225,7 @@ internal sealed partial class SettingsWindow : Window
         // 第二组「插件 ›」（mac FeaturesPage）：功能和插件互相指一下
         _content.Children.Add(new Border { Height = 8 });
         _content.Children.Add(SettingsUi.PushRow(T("插件"), T("便签、提醒、保持唤醒这些在「插件」里添加"), null, false, () => BuildPage("plugins"),
-            leading: PushTile("general", "\uEA86")));
+            leading: PushTile("general", Glyphs.PuzzleFilled)));
     }
 
     /// <summary>
@@ -1351,7 +1351,7 @@ internal sealed partial class SettingsWindow : Window
     /// </remarks>
     private FontIcon PermissionMark(string kind, bool granted)
     {
-        static string Glyph(bool allowed) => allowed ? Glyphs.CheckCircle : "\uE783";
+        static string Glyph(bool allowed) => allowed ? Glyphs.CheckCircle : Glyphs.Error;
         var mark = new FontIcon
         {
             Glyph = Glyph(granted),
@@ -1521,7 +1521,7 @@ internal sealed partial class SettingsWindow : Window
             var dialog = new ContentDialog
             {
                 RequestedTheme = Theme.ElementTheme,
-                Title = SettingsUi.Header(T("导出设置与数据"), T("勾选要写进文件的内容。"), "\uEDE1", "general"),
+                Title = SettingsUi.Header(T("导出设置与数据"), T("勾选要写进文件的内容。"), Glyphs.Export, "general"),
                 PrimaryButtonText = T("导出…"),
                 CloseButtonText = T("取消"),
                 DefaultButton = ContentDialogButton.Primary,
@@ -1575,7 +1575,7 @@ internal sealed partial class SettingsWindow : Window
             };
             if (await dialog.ShowAsync() == ContentDialogResult.Primary && written is not null)
             {
-                NoticeHost.Show(T("已导出"), Path.GetFileName(written), NoticeTone.Success, NoticeActions.Reveal(written));
+                NoticeHost.ShowWith(T("已导出"), Path.GetFileName(written), NoticeTone.Success, Glyphs.Export, null, NoticeActions.Reveal(written));
             }
         }
         catch (Exception ex)
@@ -1912,7 +1912,7 @@ internal sealed partial class SettingsWindow : Window
             RequestedTheme = Theme.ElementTheme,
             // 页头照 mac ImportSheet：「导入设置与数据」（下面一句是哪来的）/「从备份恢复」（下面一句是哪一份），40 色块
             Title = restoring is null
-                ? SettingsUi.Header(T("导入设置与数据"), source, "\uE8B5", "general")
+                ? SettingsUi.Header(T("导入设置与数据"), source, Glyphs.Import, "general")
                 : SettingsUi.Header(T("从备份恢复"), restoring, Glyphs.History, "general"),
             PrimaryButtonText = restoring is null ? T("导入") : T("恢复"),
             CloseButtonText = T("取消"),
@@ -1990,7 +1990,7 @@ internal sealed partial class SettingsWindow : Window
             return;
         }
 
-        NoticeHost.Show(
+        NoticeHost.ShowWith(
             restoring is null ? T("已导入") : T("已恢复"),
             T("{0} 类", chosen.Count - (outcome.NotesSkipped ? 1 : 0)) + (outcome.Secrets > 0 ? T("，含密钥") : string.Empty) +
             (pruned > 0 && chosen.Contains(ArchiveSection.Preferences) ? T("，清理了 {0} 条历史", pruned) : string.Empty) +
@@ -2002,7 +2002,7 @@ internal sealed partial class SettingsWindow : Window
                     : outcome.NotesAdded + outcome.NotesUpdated > 0
                         ? T("，便签新增 {0} 条、更新 {1} 条", outcome.NotesAdded, outcome.NotesUpdated)
                         : string.Empty),
-            outcome.NotesSkipped || outcome.NotesUnsaved ? NoticeTone.Warning : NoticeTone.Success);
+            outcome.NotesSkipped || outcome.NotesUnsaved ? NoticeTone.Warning : NoticeTone.Success, Glyphs.Import, null);
         BuildPage("general");
     }
 
@@ -2085,7 +2085,7 @@ internal sealed partial class SettingsWindow : Window
         {
             // 不去碰那个文件夹（可能是卡住的网络盘）：名字只取路径最后一段，图标用符号（同 mac）。
             var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-            name.Children.Add(new FontIcon { Glyph = "\uE8B7", FontSize = 14, Foreground = Theme.SecondaryText() });
+            name.Children.Add(new FontIcon { Glyph = Glyphs.OpenFolder, FontSize = 14, Foreground = Theme.SecondaryText() });
             name.Children.Add(new TextBlock
             {
                 Text = Path.GetFileName(folder.TrimEnd('\\', '/')) is { Length: > 0 } last ? last : folder,
@@ -2221,7 +2221,7 @@ internal sealed partial class SettingsWindow : Window
             var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
             name.Children.Add(new FontIcon
             {
-                Glyph = server is null ? Glyphs.Folder : Glyphs.Server,
+                Glyph = server is null ? Glyphs.OpenFolder : Glyphs.Server,
                 FontSize = 14,
                 Foreground = Theme.SecondaryText(),
             });
@@ -2239,7 +2239,7 @@ internal sealed partial class SettingsWindow : Window
             {
                 // 没加密的连接（mac 0.10.1 U2）：密码和同步的内容在网上都是明文。带开锁的符号（mac lock.open）：别和旁边能点的「停止同步…」看成一样的文字按钮
                 var plain = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-                plain.Children.Add(new FontIcon { Glyph = "\uE785", FontSize = 12, Foreground = Theme.Caution() });
+                plain.Children.Add(new FontIcon { Glyph = Glyphs.Unlocked, FontSize = 12, Foreground = Theme.Caution() });
                 plain.Children.Add(new TextBlock { Text = T("未加密"), FontSize = 12, Foreground = Theme.Caution() });
                 ToolTipService.SetToolTip(plain, T("这个服务器的地址是 http，密码和同步的内容在网上都是明文的"));
                 AutomationProperties.SetName(plain, T("未加密"));
@@ -2820,11 +2820,11 @@ internal sealed partial class SettingsWindow : Window
             // 同 mac：一条都没有时不说「已清空」（PLAN-v23 L6）
             if (removed > 0)
             {
-                NoticeHost.Show(T("已清空普通历史"), T("删了 {0} 条，收藏和片段留着", removed), NoticeTone.Success);
+                NoticeHost.ShowWith(T("已清空普通历史"), T("删了 {0} 条，收藏和片段留着", removed), NoticeTone.Success, Glyphs.Delete, null);
             }
             else
             {
-                NoticeHost.Show(T("没有可清空的普通历史"), string.Empty, NoticeTone.Normal);
+                NoticeHost.ShowWith(T("没有可清空的普通历史"), string.Empty, NoticeTone.Normal, Glyphs.Delete, null);
             }
 
             BuildPage("clipboard");
@@ -3004,7 +3004,7 @@ internal sealed partial class SettingsWindow : Window
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var icon = new Border { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center, Child = new FontIcon { Glyph = "\uE7C3", FontSize = 14, Foreground = Theme.SecondaryText() } };
+        var icon = new Border { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center, Child = new FontIcon { Glyph = Glyphs.File, FontSize = 14, Foreground = Theme.SecondaryText() } };
         if (path is not null)
         {
             _ = LoadAppIconAsync(icon, path);
@@ -3421,7 +3421,7 @@ internal sealed partial class SettingsWindow : Window
             }
 
             LauncherUsageStore.Instance?.Clear();
-            NoticeHost.Show(T("已清空"), T("「常用」从头开始学"), NoticeTone.Success);
+            NoticeHost.ShowWith(T("已清空"), T("「常用」从头开始学"), NoticeTone.Success, Glyphs.History, null);
         };
         // 「使用记录」单独一组：危险色的「清空使用记录…」、行尾 ⓘ + 页脚（mac LauncherTab advanced，复查启动器 8、L917）；管数据，功能关着也能清
         _content.Children.Add(Ungated(SettingsUi.Section(T("使用记录"))));
@@ -4832,7 +4832,7 @@ internal sealed partial class SettingsWindow : Window
     private static FrameworkElement FolderLabel(string title, string folder)
     {
         var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        name.Children.Add(new FontIcon { Glyph = "\uE8B7", FontSize = 14, Foreground = Theme.SecondaryText() });
+        name.Children.Add(new FontIcon { Glyph = Glyphs.OpenFolder, FontSize = 14, Foreground = Theme.SecondaryText() });
         name.Children.Add(new TextBlock
         {
             Text = ShellIcons.DisplayName(folder),
@@ -4932,7 +4932,7 @@ internal sealed partial class SettingsWindow : Window
     {
         if (removed > 0)
         {
-            NoticeHost.Show(T("已按新上限清理"), T("删了 {0} 条旧记录", removed), NoticeTone.Normal);
+            NoticeHost.ShowWith(T("已按新上限清理"), T("删了 {0} 条旧记录", removed), NoticeTone.Normal, Glyphs.Delete, null);
         }
     }
 
@@ -5230,7 +5230,7 @@ internal sealed partial class SettingsWindow : Window
 
         var clear = new Button
         {
-            Content = new FontIcon { Glyph = "\uE711", FontSize = 10 },
+            Content = new FontIcon { Glyph = Glyphs.Close, FontSize = 10 },
             Padding = new Thickness(6),
             Margin = new Thickness(0, 0, 3, 0),
             MinWidth = 0,
@@ -6618,9 +6618,9 @@ internal sealed partial class SettingsWindow : Window
             HotKeyActions.InputTranslate => FeatureIcons.TranslateInput,
             HotKeyActions.ScreenshotTranslate => FeatureIcons.TranslateScreenshot,
             HotKeyActions.ScreenshotLast => FeatureIcons.ScreenshotLast,
-            // 共用的那套功能图标里没有计时、暂停、侧栏（mac 同，用 SF 的 timer、pause.circle、sidebar.right）
-            HotKeyActions.DelayedScreenshot => Glyphs.Clock,
-            // 长截图同截图工具栏那颗；取色是吸管；隐藏 / 关闭全部钉图是图钉和划掉的图钉（mac 都用 SF 的）
+            // 共用的那套功能图标里没有计时、暂停、侧栏（mac 同：timer、pause.circle、sidebar.right）
+            HotKeyActions.DelayedScreenshot => Glyphs.Timer,
+            // 长截图同截图工具栏那颗；取色是吸管；隐藏 / 关闭全部钉图是图钉和划掉的图钉
             HotKeyActions.ScrollScreenshot => Glyphs.LongScreenshot,
             HotKeyActions.PickColor => Glyphs.Eyedropper,
             HotKeyActions.PinsToggle => Glyphs.Pin,
@@ -6631,7 +6631,7 @@ internal sealed partial class SettingsWindow : Window
             HotKeyActions.Clothesline => FeatureIcons.Clothesline,
             HotKeyActions.TranslateReplace => FeatureIcons.TranslateReplace,
             HotKeyActions.Audio => FeatureIcons.RecordAudio,
-            HotKeyActions.RecordPause => Glyphs.Pause,
+            HotKeyActions.RecordPause => Glyphs.PauseCircle,
             HotKeyActions.PinClipboard => FeatureIcons.Pin,
             HotKeyActions.Home => FeatureIcons.Home,
             HotKeyActions.StatusScreen => FeatureIcons.StatusScreen,
@@ -6644,7 +6644,7 @@ internal sealed partial class SettingsWindow : Window
             HotKeyActions.AppShortcuts => FeatureIcons.AppShortcuts,
             HotKeyActions.Snippets => FeatureIcons.Snippets,
             HotKeyActions.NoteFromSelection => Glyphs.NoteFromSelection,
-            // 共用的那套功能图标里没有队列（mac 同，用 SF 的 list.number）
+            // 共用的那套功能图标里没有队列（mac 同：list.number）
             HotKeyActions.PasteNext => Glyphs.Queue,
             // 窗口切换器用程序坞预览那个图标（mac 的「切换窗口」就是它），只看当前程序的是一叠窗口；窗口布局每个动作自己画（PLAN-v55）
             HotKeyActions.WindowSwitcher => FeatureIcons.DockPreview,

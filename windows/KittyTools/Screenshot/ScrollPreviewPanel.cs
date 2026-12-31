@@ -139,7 +139,7 @@ internal sealed partial class ScrollPreviewPanel
             play.Margin = PlayShift(running: false);
         }
 
-        var annotate = SelectionOverlayWindow.ToolbarButton(Glyphs.Edit, T("标注（A）"), T("标注"));
+        var annotate = SelectionOverlayWindow.ToolbarButton(Glyphs.Annotate, T("标注（A）"), T("标注"));
         annotate.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Annotate);
         var save = SelectionOverlayWindow.ToolbarButton(
             Glyphs.Save, L10n.Id("shot.keyTip", "{0}（{1}）", ScreenshotOutput.SaveTitle, "Ctrl+S"), T("存储"));

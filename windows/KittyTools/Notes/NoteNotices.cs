@@ -25,8 +25,8 @@ internal static class NoteNotices
     {
         // 这一串里已经放回 / 永久删了的不算（mac deletions.add().filter）
         var ids = Merge(Deleted, ref _deletedAt, id).Where(each => NoteStore.Instance?.Book.Find(each)?.DeletedAt is not null).ToList();
-        NoticeHost.Show(NotesWindowRules.DeletedTitle(ids.Count),
-            undoKey ? T("Ctrl+Z 撤销，或到「最近删除」里放回") : T("到「全部便签」的「最近删除」里放回"), NoticeTone.Success,
+        NoticeHost.ShowWith(NotesWindowRules.DeletedTitle(ids.Count),
+            undoKey ? T("Ctrl+Z 撤销，或到「最近删除」里放回") : T("到「全部便签」的「最近删除」里放回"), NoticeTone.Success, Glyphs.Delete, null,
             new NoticeAction(T("放回"), () =>
             {
                 var back = Restored(ids, note => note.DeletedAt is not null, (store, each) => store.Restore(each));
@@ -40,8 +40,8 @@ internal static class NoteNotices
     {
         var ids = Merge(Archived, ref _archivedAt, id)
             .Where(each => NoteStore.Instance?.Book.Find(each) is { DeletedAt: null, IsArchived: true }).ToList();
-        NoticeHost.Show(NotesWindowRules.ArchivedTitle(ids.Count),
-            undoKey ? T("Ctrl+Z 撤销，或到「归档」里找回") : T("到「全部便签」的「归档」里找回"), NoticeTone.Success,
+        NoticeHost.ShowWith(NotesWindowRules.ArchivedTitle(ids.Count),
+            undoKey ? T("Ctrl+Z 撤销，或到「归档」里找回") : T("到「全部便签」的「归档」里找回"), NoticeTone.Success, Glyphs.Archive, null,
             new NoticeAction(T("取消归档"), () =>
             {
                 var back = Restored(ids, note => note is { DeletedAt: null, IsArchived: true }, (store, each) => store.SetArchived(each, false, toFront: false));
@@ -69,8 +69,8 @@ internal static class NoteNotices
 
     /// <summary>全部便签窗口里多选一起删的 / 一起归档的那一批（mac deleteTargets / archiveTargets）：按钮整批放回，不和连着删的合在一起。</summary>
     public static void ShowBatch(IReadOnlyList<string> ids, bool archived)
-        => NoticeHost.Show(archived ? NotesWindowRules.ArchivedTitle(ids.Count) : NotesWindowRules.DeletedTitle(ids.Count),
-            archived ? T("Ctrl+Z 撤销，或到「归档」里找回") : T("Ctrl+Z 撤销，或到「最近删除」里放回"), NoticeTone.Success,
+        => NoticeHost.ShowWith(archived ? NotesWindowRules.ArchivedTitle(ids.Count) : NotesWindowRules.DeletedTitle(ids.Count),
+            archived ? T("Ctrl+Z 撤销，或到「归档」里找回") : T("Ctrl+Z 撤销，或到「最近删除」里放回"), NoticeTone.Success, archived ? Glyphs.Archive : Glyphs.Delete, null,
             new NoticeAction(archived ? T("取消归档") : T("放回"), () =>
             {
                 if (NoteStore.Instance is not { } store)
@@ -97,7 +97,7 @@ internal static class NoteNotices
             return;
         }
 
-        NoticeHost.Show(back.Count > 1 ? many(back.Count) : one(first.DisplayTitle), string.Empty, NoticeTone.Success);
+        NoticeHost.ShowWith(back.Count > 1 ? many(back.Count) : one(first.DisplayTitle), string.Empty, NoticeTone.Success, Glyphs.Undo, null);
     }
 
     /// <summary>读屏开着时从 from 这儿念一句（结果就在眼前、不出提示的那几样：固定、换颜色、浮出来、收回；mac Island.announce）。</summary>

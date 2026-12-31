@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <g transform="matrix(0.9786 0 0 0.9786 0.2565 0.2815)">
+    <path fill="currentColor" d="M6.8 4H17.2A2.2 2.2 0 0 1 19.2 5.4L21.5 11.4C20.8 11.1 20.2 11 19.4 11H4.6C3.8 11 3.2 11.1 2.5 11.4L4.8 5.4A2.2 2.2 0 0 1 6.8 4Z"/>
+    <rect fill="currentColor" x="1.6" y="12.5" width="20.8" height="7.5" rx="3"/>
+    <circle fill="#fff" cx="18.4" cy="16.3" r="1.15"/>
+  </g>
+</svg>

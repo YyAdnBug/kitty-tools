@@ -10,6 +10,12 @@
                 <ResourceDictionary Source="ms-appx:///Shell/Styles.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
+            <!-- 图标字体（PLAN-v75，和 mac 同一套图标，Shell/Glyphs.cs）：我们的 FontIcon 和系统控件自己的图标都从这里取；字体里没有的字退回系统的。 -->
+            <FontFamily x:Key="SymbolThemeFontFamily">ms-appx:///Resources/KittyIcons.ttf#Kitty Icons, Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+            <Style TargetType="FontIcon">
+                <Setter Property="FontFamily" Value="{StaticResource SymbolThemeFontFamily}" />
+            </Style>
+
             <!-- REVIEW R10：导航项和菜单项不再画系统键盘焦点框（用鼠标打开时也看不到那圈框）。 -->
             <Style TargetType="NavigationViewItem">
                 <Setter Property="UseSystemFocusVisuals" Value="False" />

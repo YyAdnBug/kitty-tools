@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <g transform="matrix(0.8367 0 0 0.8367 1.7711 1.9594)">
+    <circle fill="currentColor" cx="3.5" cy="5" r="1.5"/>
+    <circle fill="currentColor" cx="3.5" cy="12" r="1.5"/>
+    <circle fill="currentColor" cx="3.5" cy="19" r="1.5"/>
+    <path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M8.6 5H21.6M8.6 12H21.6M8.6 19H21.6"/>
+  </g>
+</svg>

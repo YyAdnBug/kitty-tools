@@ -118,7 +118,7 @@ internal sealed partial class SettingsWindow
         SettingsDefaults.Apply(settings);
         settings.ScreenshotKeys = null;
         SaveHotKeys($"settings.hotkeys-reset keys={count}");
-        NoticeHost.Show(T("已恢复默认"), T("{0} 个快捷键", count), NoticeTone.Success, new NoticeAction(T("撤销"), () =>
+        NoticeHost.ShowWith(T("已恢复默认"), T("{0} 个快捷键", count), NoticeTone.Success, Glyphs.Reset, null, new NoticeAction(T("撤销"), () =>
         {
             foreach (var (action, binding) in globals)
             {
@@ -165,7 +165,7 @@ internal sealed partial class SettingsWindow
             "crop" => Glyphs.Crop,
             "undo" => Glyphs.Undo,
             "redo" => Glyphs.Redo,
-            "lastRegion" => Glyphs.History,
+            "lastRegion" => Glyphs.Reset,
             "pickColor" => Glyphs.Eyedropper,
             "hideBars" => Glyphs.Hide,
             _ => Glyphs.Keyboard,

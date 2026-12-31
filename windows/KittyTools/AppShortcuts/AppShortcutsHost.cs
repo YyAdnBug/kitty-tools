@@ -432,7 +432,7 @@ internal static partial class AppShortcutsHost
         var window = ToggleTarget();
         if (window == IntPtr.Zero)
         {
-            NoticeHost.Show(T("先切到要看的程序，再打开 App 快捷键"), string.Empty, NoticeTone.Normal);
+            NoticeHost.ShowWith(T("先切到要看的程序，再打开 App 快捷键"), string.Empty, NoticeTone.Normal, Glyphs.Menu, null);
             return;
         }
 

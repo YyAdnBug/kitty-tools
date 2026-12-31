@@ -530,7 +530,7 @@ internal sealed partial class LauncherRowView : Grid
         row.Children.Add(_subtitle);
         var arrow = new FontIcon
         {
-            Glyph = "",
+            Glyph = "\uE72A",
             FontSize = 11,
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,

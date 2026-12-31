@@ -69,7 +69,7 @@ internal static class LauncherDrag
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.Children.Add(icon is null
-            ? KindTile.Create(KindTile.FamilyOf(item.Kind, item.Target), item.IsFolder ? Glyphs.Folder : Glyphs.File, 24)
+            ? KindTile.Create(KindTile.FamilyOf(item.Kind, item.Target), item.IsFolder ? Glyphs.OpenFolder : Glyphs.FileFilled, 24)
             : new Image { Source = icon, Width = 24, Height = 24, Stretch = Stretch.Uniform });
         var title = new TextBlock
         {

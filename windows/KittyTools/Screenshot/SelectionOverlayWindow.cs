@@ -1180,7 +1180,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
     }
 
-    /// <summary>工具栏上的图标：Fluent 字形；序号没有合适的，写带圈的 1。</summary>
+    /// <summary>工具栏上的图标（mac Annotation.Tool.symbol）。</summary>
     internal static string ToolGlyph(AnnotationKind kind) => kind switch
     {
         AnnotationKind.Rectangle => Glyphs.ToolRectangle,
@@ -1190,7 +1190,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         AnnotationKind.Pen => Glyphs.ToolPen,
         AnnotationKind.Highlighter => Glyphs.ToolHighlighter,
         AnnotationKind.Text => Glyphs.ToolText,
-        AnnotationKind.Counter => "①",
+        AnnotationKind.Counter => Glyphs.ToolCounter,
         AnnotationKind.Mosaic => Glyphs.ToolMosaic,
         _ => Glyphs.ToolSpotlight,
     };
@@ -1208,7 +1208,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                     Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
                 }
                 : label.Length == 0
-                    ? new FontIcon { Glyph = "\uE790", FontSize = 14 }
+                    ? new FontIcon { Glyph = Glyphs.Palette, FontSize = 14 }
                     : new TextBlock
                     {
                         Text = label,
@@ -1230,22 +1230,6 @@ internal sealed partial class SelectionOverlayWindow : Window
             // 不抢焦点：按键都挂在画布上，按钮拿了焦点数字键、Esc 就没反应了，空格 / Enter 还会再点一下它
             AllowFocusOnInteraction = false,
         };
-        if (label == ToolGlyph(AnnotationKind.Counter) && button.Content is TextBlock number)
-        {
-            // ① 是字不是图标：17 号才和旁边 16 号的图标一样大；按行高居中时落在基线附近，比旁边低 4（用户 2026-11-17）。
-            // 行框收紧到字形再居中，圈的下沿还比基线低一点，下边距 4 再往上抬 2（屏外截图逐像素量过，和圆、A、网格同一条中线）。
-            // 截图和长图标注的工具栏都走这里
-            number.FontSize = 17;
-            number.TextLineBounds = TextLineBounds.Tight;
-            number.Margin = new Thickness(0, 0, 0, 4);
-        }
-        else if (label == Glyphs.ToolLine && button.Content is FontIcon line)
-        {
-            // Fluent 没有斜线：横线转 −45°
-            line.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
-            line.RenderTransform = new RotateTransform { Angle = -45 };
-        }
-
         Dress(button);
         ToolTipService.SetToolTip(button, tooltip);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, automationName);
@@ -2809,10 +2793,10 @@ internal sealed partial class SelectionOverlayWindow : Window
             always: () => input is { Bluetooth: true } ? T("蓝牙耳机麦克风会变成通话音质") : string.Empty));
         bar.Children.Add(Toggle(
             T("显示点按"), () => settings.RecordClicks, value => settings.RecordClicks = value,
-            on => Icon(on, Glyphs.TouchPointer, Glyphs.Mouse), () => string.Empty));
+            on => Icon(on, Glyphs.TouchPointer, Glyphs.Cursor), () => string.Empty));
         bar.Children.Add(Toggle(
             T("显示按键"), () => settings.RecordKeys, value => settings.RecordKeys = value,
-            on => Icon(on, Glyphs.Keyboard, Glyphs.KeyboardOutline),
+            on => Icon(on, Glyphs.KeyboardFilled, Glyphs.Keyboard),
             () => settings.RecordKeysShortcutsOnly ? T("只显示快捷键，打字不进画面") : T("按下的键会录进画面，要输密码先关掉")));
         // 摄像头小窗（PLAN-v52）：GIF 开着时照常能开（GIF 只是没有声音）；开、关之后重画一次，小窗跟着出来、收掉
         bar.Children.Add(Toggle(

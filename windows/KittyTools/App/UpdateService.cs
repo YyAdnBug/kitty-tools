@@ -415,7 +415,7 @@ internal static class UpdateService
             var update = obstacle is null
                 ? new NoticeAction(T("更新"), () => _ = AutoUpdater.StartAsync())
                 : new NoticeAction(T("打开发布页"), OpenAvailable, Opens: true);
-            NoticeHost.Show(T("有新版本 {0}", version), detail, NoticeTone.Normal,
+            NoticeHost.ShowWith(T("有新版本 {0}", version), detail, NoticeTone.Normal, Glyphs.Download, null,
                 skipped ? new[] { update } : new[] { update, new NoticeAction(T("跳过这个版本"), SkipAvailable) });
         }
         else if (tell && version is null)
