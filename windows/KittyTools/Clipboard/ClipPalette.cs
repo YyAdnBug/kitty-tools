@@ -185,6 +185,7 @@ internal sealed partial class ClipPalette : Grid
         Visibility = Visibility.Visible;
         Scrim.Visibility = Visibility.Visible;
         Render();
+        Ui.ScrollHome.Reset(_scroll);
         AnimateIn();
     }
 
@@ -273,6 +274,7 @@ internal sealed partial class ClipPalette : Grid
         _filter = filter;
         _selected = 0;
         Render();
+        Ui.ScrollHome.Reset(_scroll);
     }
 
     public void Move(int delta)
@@ -404,7 +406,7 @@ internal sealed partial class ClipPalette : Grid
         _selected = 0;
         FilterReset?.Invoke();
         Render();
-        _scroll.ChangeView(null, 0, null, disableAnimation: true);
+        Ui.ScrollHome.Reset(_scroll);
         Motion.FadeUp(_header, MotionCurve.Settle);
         Resize(from);
     }

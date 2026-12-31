@@ -198,8 +198,12 @@ internal sealed class StatusPicker : Window
         // 刚呼出：先滚到选中的那一行（看得见就在顶上），按排出来的大小算、不等量
         var selection = StatusScreenRules.DefaultIndex(_presets, SettingsService.Current.StatusScreenLastPreset);
         var initial = layout.Scrolls ? StatusScreenRules.PickerInitialScroll(selection, layout.Height) : 0;
-        _scroll.UpdateLayout();
-        _scroll.ChangeView(null, initial, null, disableAnimation: true);
+        ScrollHome.Reset(_scroll);
+        if (initial > 0)
+        {
+            _scroll.ChangeView(null, initial, null, disableAnimation: true);
+        }
+
         // 滚动位置要到下一拍才换上：先按要滚到的算，Select 就不会再滚一次
         _scrollTarget = initial;
         Select(selection, MotionCurve.Instant);

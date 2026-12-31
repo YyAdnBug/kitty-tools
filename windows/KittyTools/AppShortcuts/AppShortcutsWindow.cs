@@ -279,6 +279,7 @@ internal sealed partial class AppShortcutsWindow : Window
         AppWindow.MoveAndResize(HudFrame.WithFrame(this, new RectInt32(
             display.Work.Left + (display.Work.Width - width) / 2, display.Work.Top + (display.Work.Height - height) / 2, width, height)));
         _root.UpdateLayout();
+        ScrollToTop();
         _prepared = true;
     }
 
@@ -674,6 +675,16 @@ internal sealed partial class AppShortcutsWindow : Window
             : AppShortcutsLayout.Fitting(AppShortcutsLayout.Lines(_found), _opened.Columns.Count, _opened.Base, _opened.Width, _opened.Height);
         _selection = _query.Length == 0 ? null : _found.FirstOrDefault()?.Items.FirstOrDefault()?.Id;
         Render();
+        ScrollToTop();
+    }
+
+    /// <summary>换了一批（呼出、搜索）：从头看。一条都没有时滚动区没挂上，下次有了再回。</summary>
+    private void ScrollToTop()
+    {
+        if (_found.Count > 0)
+        {
+            ScrollHome.Reset(_scroll);
+        }
     }
 
     private void Move(int step)

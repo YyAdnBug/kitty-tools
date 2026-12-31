@@ -185,6 +185,13 @@ public partial class App : Application
                 return;
             }
 
+            if (ListTopProbe.DirectoryFrom(commandLine) is { } listTop)
+            {
+                // 2026-12-31：面板每次呼出列表都要在最顶上（只在测试档），跑完就退。
+                _ = ListTopProbe.RunAsync(listTop);
+                return;
+            }
+
             if (TranslateAppendProbe.DirectoryFrom(commandLine) is { } appendProbe)
             {
                 // PLAN-v60：增量翻译、附加请求参数的自检（只在测试档，要先起本机的假服务），跑完就退。

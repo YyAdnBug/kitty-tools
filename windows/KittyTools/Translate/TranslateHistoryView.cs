@@ -216,7 +216,15 @@ internal sealed partial class TranslateHistoryView : Grid
         TranslationHistory.Instance?.ClearUndo();
         UpdateScope();
         Refresh(keepSelection: false);
-        _scroll.ChangeView(null, 0, null, disableAnimation: true);
+        ScrollToTop();
+    }
+
+    /// <summary>换了一整批（打开、搜索、换范围）：从头看。</summary>
+    private void ScrollToTop()
+    {
+        _scrollAnimation = null;
+        ScrollHome.Reset(_scroll);
+        Realize();
     }
 
     public void FocusSearch() => _search.Focus(FocusState.Programmatic);
@@ -331,7 +339,7 @@ internal sealed partial class TranslateHistoryView : Grid
         _pages = 1;
         _selectedId = null;
         Refresh(keepSelection: false);
-        _scroll.ChangeView(null, 0, null, disableAnimation: true);
+        ScrollToTop();
     }
 
     /// <summary>程序自己改搜索框里的字（菜单开关时换过滤词）：TextChanged 之后照样来，OnSearchChanged 认「字其实没变」。</summary>
@@ -356,7 +364,7 @@ internal sealed partial class TranslateHistoryView : Grid
         Crossfade(() =>
         {
             Refresh(keepSelection: false);
-            _scroll.ChangeView(null, 0, null, disableAnimation: true);
+            ScrollToTop();
         });
     }
 

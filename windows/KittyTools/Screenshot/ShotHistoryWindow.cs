@@ -761,6 +761,12 @@ internal sealed partial class ShotHistoryWindow : Window
             _groups.Children.Add(more);
         }
 
+        // 搜索、换筛选：新的一批从头看（「再显示」、删了几张、来了新的不动）
+        if (resetPaging)
+        {
+            ScrollHome.Reset(_scroll);
+        }
+
         // 删掉的、筛掉的不留在选中里；一张都不剩就是没选中（右边那一栏收起，mac 不替人选）。
         var listed = _listed.Select(item => item.Id).ToHashSet();
         var kept = _picked.Where(listed.Contains).ToList();

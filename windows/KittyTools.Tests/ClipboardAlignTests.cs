@@ -270,6 +270,10 @@ public sealed class ClipboardAlignTests
         // 看得见就不滚；第一条往上滚到顶。
         Assert.IsNull(layout.Reveal(4000, down, 400));
         Assert.AreEqual(0, layout.Reveal(0, 300, 400));
+        // 视口比这一行还矮（呼出那一刻还是上次收起时的高度）：第一条不往下滚，别的露出行顶。
+        Assert.IsNull(layout.Reveal(0, 0, 131));
+        Assert.AreEqual(up, layout.Reveal(4000, 0, 131)!.Value, 1e-9);
+        Assert.IsNull(layout.Reveal(4000, up, 131));
     }
 
     [TestMethod]
