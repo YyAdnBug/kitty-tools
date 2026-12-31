@@ -89,13 +89,16 @@ extension LauncherModel {
     guard let output, !output.isRunning, runningScripts[output.script.path] == nil else {
       return NSSound.beep()
     }
-    guard let script = activeScripts.first(where: { $0.path == output.script.path }),
+    guard
+      var script = (activeScripts + finderScripts()).first(where: { $0.path == output.script.path }
+      ),
       !script.isDownloaded || approvedScripts.contains(script.path)
     else {
       island?.show("「\(output.script.title)」不在了", detail: "脚本被删掉、关掉或者换过了", tone: .info)
       return NSSound.beep()
     }
     guard script.confirmation == nil else { return NSSound.beep() }
+    script.directory = output.script.directory  // 右键脚本：还在原来那个文件夹里跑
     startFull(script, arguments: output.arguments)
   }
 
@@ -289,7 +292,9 @@ extension LauncherModel {
       return NSSound.beep()
     }
     if script.mode == .list { return search() }
-    record(script, LauncherItem.script(script, alias: scriptAlias(script)))
+    if script.finder == nil {
+      record(script, LauncherItem.script(script, alias: scriptAlias(script)))
+    }
     start(script, arguments: arguments)
   }
 

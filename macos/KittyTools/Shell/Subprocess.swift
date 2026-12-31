@@ -33,12 +33,26 @@ enum Subprocess {
   /// 停掉：先 SIGTERM，1 秒后还在就 SIGKILL
   private static func stop(_ process: Process) {
     guard process.isRunning else { return }
-    process.terminate()
-    let pid = process.processIdentifier
+    signal(process, SIGTERM)
     Task {
       try? await Task.sleep(for: .seconds(1))
-      if process.isRunning, process.processIdentifier == pid { kill(pid, SIGKILL) }
+      if process.isRunning { signal(process, SIGKILL) }
     }
+  }
+
+  /// 连它起的命令一起：Process 起的子进程自成一组（2026-12-31 实测，组号就是它的进程号）。只停它自己的话，脚本里正跑着的
+  /// python3 -m http.server 会留下来占着端口。不是自成一组的只停它自己——组里可能有本 App
+  private static func signal(_ process: Process, _ number: Int32) {
+    let pid = process.processIdentifier
+    kill(getpgid(pid) == pid ? -pid : pid, number)
+  }
+
+  /// 退出 App 时要停掉的（stopsOnQuit）
+  private static var stopping: [ObjectIdentifier: Process] = [:]
+
+  /// 退出 App：还在跑的脚本停掉——没有上限的（timeout 0）不停就没有地方能停它了
+  static func stopOnQuit() {
+    for process in stopping.values where process.isRunning { signal(process, SIGTERM) }
   }
 
   /// captures = false 时输出直接丢掉。要的输出写进临时文件、结束后一次读完：管道缓冲只有 64 KB，
@@ -47,7 +61,7 @@ enum Subprocess {
   /// 主线程卡着时会晚到，只当兜底用）；
   /// quality：子进程的优先级（不急的活给 .utility）；directory：工作目录（不给就继承）；
   /// stopsOnCancel：调用它的任务被取消时停掉子进程（SIGTERM；脚本的「停止」、列表打字时撤掉上一次）——别的调用方
-  /// 照旧跑完（应用内更新解包、验签那一两秒不能停）；outputLimit：输出只读前这么多字节；
+  /// 照旧跑完（应用内更新解包、验签那一两秒不能停）；stopsOnQuit：退出 App 时停掉它（脚本）；outputLimit：输出只读前这么多字节；
   /// live：边跑边拿输出（要和 captures、outputLimit 一起给）：错误输出并进标准输出，结果的 error 是空的；
   /// watch：跑着的时候每 0.25 秒叫一次，给子进程的进程号和标准错误里新写完的几行（要 captures、不给 live；半行留到下一次）；
   /// input：起来之后写进它的标准输入、写完就关（几个字节的密码这类，管子的缓冲放得下；不给就是空设备）
@@ -55,7 +69,7 @@ enum Subprocess {
     _ tool: String, _ arguments: [String], captures: Bool = false,
     environment: [String: String]? = nil, timeout: Duration? = nil,
     quality: QualityOfService = .default, directory: URL? = nil, stopsOnCancel: Bool = false,
-    outputLimit: Int? = nil, live: ((String) -> Void)? = nil,
+    stopsOnQuit: Bool = false, outputLimit: Int? = nil, live: ((String) -> Void)? = nil,
     watch: ((pid_t, String) -> Void)? = nil, input: Data? = nil
   ) async throws -> Result {
     let running = Running()
@@ -63,7 +77,8 @@ enum Subprocess {
       try await run(
         tool, arguments, captures: captures, environment: environment, timeout: timeout,
         quality: quality, directory: directory, outputLimit: outputLimit, live: live,
-        running: running, stopsOnCancel: stopsOnCancel, watch: watch, input: input)
+        running: running, stopsOnCancel: stopsOnCancel, stopsOnQuit: stopsOnQuit, watch: watch,
+        input: input)
     } onCancel: {
       if stopsOnCancel { Task { @MainActor in running.process.map(stop) } }
     }
@@ -72,7 +87,7 @@ enum Subprocess {
   private static func run(
     _ tool: String, _ arguments: [String], captures: Bool, environment: [String: String]?,
     timeout: Duration?, quality: QualityOfService, directory: URL?, outputLimit: Int?,
-    live: ((String) -> Void)?, running: Running, stopsOnCancel: Bool,
+    live: ((String) -> Void)?, running: Running, stopsOnCancel: Bool, stopsOnQuit: Bool,
     watch: ((pid_t, String) -> Void)?, input: Data?
   ) async throws -> Result {
     let process = Process()
@@ -166,6 +181,7 @@ enum Subprocess {
       do {
         try process.run()
         running.process = process
+        if stopsOnQuit { stopping[ObjectIdentifier(process)] = process }
         if let input, let pipe {
           // 子进程已经退出、没人读了时，写管子默认会收到 SIGPIPE、把整个 App 带走：这一端关掉 SIGPIPE，写不进去只是个错误
           _ = fcntl(pipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
@@ -180,6 +196,7 @@ enum Subprocess {
       }
     }
     running.process = nil
+    stopping[ObjectIdentifier(process)] = nil
     // 只关自己开的（nullDevice 是共用的，关了别处就写不进去了；边跑边看的两路是同一个，关一次）
     if captures {
       for handle in Set(

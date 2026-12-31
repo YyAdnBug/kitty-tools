@@ -14,6 +14,8 @@ struct FinderMenuPreview: View {
   let group: [FinderMenuItem.Entry]
   /// 「在 App 中打开」列的 App（bundle id），和 Entry.index 对应
   let apps: [String]
+  /// 右键脚本，和 Entry.index 对应
+  var scripts: [FinderScript] = []
   /// 菜单里带不带图标（Prefs.finderMenuIcons）
   var icons = true
 
@@ -89,6 +91,9 @@ struct FinderMenuPreview: View {
             .resizable().frame(width: 16, height: 16)
         }
       }
+    } else if entry.item == .scripts, scripts.indices.contains(entry.index) {
+      let script = scripts[entry.index]
+      MenuRow(title: "\(script.title)", showsIcon: icons) { FinderScriptIcon(icon: script.icon) }
     } else {
       MenuRow(title: entry.title, submenu: entry.item.hasSubmenu, showsIcon: icons) {
         FinderMenuTile(symbol: entry.symbol, color: entry.item.tint)
@@ -99,7 +104,7 @@ struct FinderMenuPreview: View {
 
 extension FinderMenuPreview {
   /// App 在访达里的名字（同扩展的 openTitle：去掉 .app）
-  fileprivate static func name(of app: URL?) -> String? {
+  static func name(of app: URL?) -> String? {
     guard let app else { return nil }
     var name = FileManager.default.displayName(atPath: app.path(percentEncoded: false))
     if name.hasSuffix(".app") { name.removeLast(4) }
@@ -179,18 +184,20 @@ struct FinderMenuTile: View {
 
 extension FinderMenuItem {
   /// 菜单里有子菜单（预览画行尾 ›）
-  var hasSubmenu: Bool { [.newFile, .transfer, .copyTo, .compress, .hash].contains(self) }
+  var hasSubmenu: Bool {
+    [.newFile, .newBeside, .transfer, .copyTo, .compress, .hash].contains(self)
+  }
 
   /// 菜单里的颜色（同扩展的 Tint：取浅色外观的系统色，深浅色同一份）
   var tint: Color {
     switch self {
     case .copyPath, .copyName, .copyText, .scanCode: Self.rgb(0, 122, 255)
-    case .newFile: Self.rgb(52, 199, 89)
+    case .newFile, .newBeside: Self.rgb(52, 199, 89)
     case .transfer, .copyTo, .cut: Self.rgb(255, 149, 0)
     case .compress, .extract: Self.rgb(162, 132, 94)
     case .fixNames: Self.rgb(175, 82, 222)
     case .hash: Self.rgb(48, 176, 199)
-    case .hide, .showHidden, .openWith, .cleanUp: Self.greyTint
+    case .hide, .showHidden, .openWith, .cleanUp, .scripts: Self.greyTint
     case .deskAlias: Self.rgb(88, 86, 214)
     case .erase: Self.rgb(255, 59, 48)
     case .transcribe: Self.rgb(255, 45, 85)
@@ -212,6 +219,7 @@ extension FinderMenuItem.Entry {
   var title: LocalizedStringResource {
     // 三目里的两个字只有第一个抽得进目录（TRANSLATION.md 二）：分开写
     if item == .cut { return "剪切" }
+    if item == .newBeside { return "在旁边新建文件" }
     if item == .hide, index == 1 { return "隐藏扩展名" }
     if item == .hide { return "隐藏" }
     return item.title
@@ -241,6 +249,8 @@ extension FinderMenuItem.Entry {
     case .translateText: "translate"
     case .pin: "pin.fill"
     case .cleanUp: "square.grid.3x3.fill"
+    case .newBeside: "kitty.finder.new.file"
+    case .scripts: "terminal.fill"
     }
   }
 }

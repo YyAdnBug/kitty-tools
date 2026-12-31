@@ -24,7 +24,7 @@ struct FeatureTests {
   }
 
   /// 每个动作恰好归一个功能，就是它所在那一节里的；每个功能至少一个动作（程序坞预览 2026-12-14 起有窗口切换器的两个键；
-  /// 访达右键没有，入口在访达里；睡眠关蓝牙也是，跟着睡眠自己动；平滑滚动也是，跟着滚轮自己动；键位映射也是）；
+  /// 访达右键 2026-12-31 起有「弹出访达右键菜单」；睡眠关蓝牙没有，跟着睡眠自己动；平滑滚动也是，跟着滚轮自己动；键位映射也是）；
   /// 和设置页同名。打开主界面（全部功能的入口，2026-10-29）不归哪个功能；
   /// 打开刘海岛 2026-11-13 起归刘海岛插件（原来不归哪个功能）
   @Test func everyActionBelongsToOneFeature() {
@@ -32,8 +32,7 @@ struct FeatureTests {
       #expect(
         HotKeyAction.allCases.contains { $0.feature == feature }
           == ![
-            .finderMenu, .bluetoothSnooze, .smoothScroll, .keyRemapping,
-            .trackpadGestures,
+            .bluetoothSnooze, .smoothScroll, .keyRemapping, .trackpadGestures,
           ].contains(feature))
       #expect(feature.page.rawValue == feature.rawValue)
     }
@@ -109,7 +108,9 @@ struct FeatureTests {
     #expect(HotKeyAction.primary(of: .translate) == .selectionTranslate)
     #expect(HotKeyAction.primary(of: .screenshot) == .screenshot)
     #expect(HotKeyAction.primary(of: .record) == .screenRecord)
-    #expect(HotKeyAction.primary(of: .finderMenu) == nil)
+    #expect(HotKeyAction.primary(of: .finderMenu) == .finderPopup)
+    #expect(HotKeyAction.finderPopup.defaultHotKey == nil)
+    #expect(HotKeyAction.primary(of: .bluetoothSnooze) == nil)
   }
 
   /// 启动器的内置动作（和菜单栏同一份）：关掉的功能的动作、它那一节的菜单栏项、状态屏的各个状态都不列；

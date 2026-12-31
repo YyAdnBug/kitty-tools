@@ -5,7 +5,7 @@
 //   issue #54，extensionState）时那一行是橙色 !、按钮「去重新打开…」，页脚说怎么放行、能拷贝扩展的位置，另有「重新启动访达…」
 //   （12-09 C1，先问一遍）。「控制访达」（2026-11-17 拍板 A1）：访达工具栏按钮在 iCloud 云盘、网盘的文件夹里要它问访达选中了什么
 //   ——没问过点「授权…」让系统问，拒绝过点「去打开…」，页脚说去哪打开、列表里没有时的 tccutil 命令；桌面或文稿同步在 iCloud 里时
-//   多一行橙字（那里右键没有这些项）。
+//   多一行橙字（那里右键没有这些项）。「弹出访达右键菜单」的快捷键（2026-12-31，FinderMenuPopup）：那些地方按它就有菜单。
 // 「右键菜单」——上面一块预览（FinderMenuPreview：切换右键文件 / 图片 / 压缩包 / 空白处，画出第一层和「Kitty Tools ▸」），接着一行
 //   「菜单里显示图标」（Prefs.finderMenuIcons，issue #85，默认开；关掉后预览也不画图标），下面每一项一行：菜单里的图标和名字、ⓘ（做法、规则）、三选一（第一层 / 收进「Kitty Tools」/ 不显示，FinderMenuItem），改了预览跟着变。
 //   「压缩为」下面一行「压缩时跳过 ›」（2026-11-13 拍板 Z1，Prefs.finderCompressSkip）推进 CompressSkipPage；页头画在自己的
@@ -33,6 +33,8 @@ struct FinderMenuTab: View {
   var accessibilityTrusted: Bool?
   /// 「⌘X 剪切、⌘V 移动」授权有、拦截却没建起来（AppDelegate 给：FinderKeys.hasFailed）
   var keysFailed: () -> Bool = { false }
+  /// 脚本库（右键里自己的脚本；截图自检给固定的）
+  var library: ScriptLibrary?
   /// 截图自检：直接画「高级…」表单本身（sheet 画不进屏外截图）
   var drawsAdvanced = false
   /// 预览读每一项放哪的偏好域（截图自检传临时的，同页面的 defaultAppStorage）
@@ -63,6 +65,10 @@ struct FinderMenuTab: View {
   @AppStorage(Prefs.finderTrashAfterExtract) private var trashAfterExtract = false
   @AppStorage(Prefs.finderMenuKeys) private var keys = false
   @AppStorage(Prefs.finderMenuIcons) private var icons = true
+  @AppStorage(Prefs.launcherCommandsOff) private var commandsOff = ""
+  @AppStorage(Prefs.launcherScripts) private var scriptsOn = true
+  /// 「弹出菜单」那一行的录制框（SettingsRoot 注入；截图自检里没有）
+  @Environment(HotKeyCenter.self) private var center: HotKeyCenter?
   /// 设置窗重新当 key 时 +1：从系统设置给完辅助功能回来，「没有授权」那一行跟着重查
   @State private var accessChecks = 0
   /// 推进「压缩时跳过」用（截图自检单独画这一页时没有）
@@ -89,6 +95,7 @@ struct FinderMenuTab: View {
     .navigationDestination(for: String.self) { route in
       Group {
         if route == CompressSkipPage.route { CompressSkipPage() }
+        if route == FinderScriptsPage.route { FinderScriptsPage(library: library) }
       }
     }
   }
@@ -107,17 +114,21 @@ struct FinderMenuTab: View {
         .gated(by: .finderMenu)
         PermissionRow(
           title: "控制访达",
-          detail: "「吸附到网格并整理」要它；访达工具栏上的「Kitty Tools」按钮在 iCloud 云盘、网盘的文件夹里也要它，才知道你选中了什么",
+          detail: "「吸附到网格并整理」、用快捷键弹出菜单要它；访达工具栏上的「Kitty Tools」按钮在 iCloud 云盘、网盘的文件夹里也要它，才知道你选中了什么",
           symbol: "gearshape.2.fill", color: Style.Family.finderMenu,
           granted: (finderAutomation ?? system?.automation).map { $0 == .granted },
           button: automationButton
         ) { requestFinderAutomation() }
         .gated(by: .finderMenu)
+        if let center {
+          HotKeyRow(target: .global(.finderPopup), center: center)
+            .gated(by: .finderMenu)
+        }
       } header: {
         InfoHeader(
           "访达右键",
           info:
-            "在访达里右键文件、文件夹，或者文件夹窗口的空白处，就有下面开着的这几项；也能把「Kitty Tools」按钮放到访达的工具栏上（访达 › 显示 › 自定工具栏…，把它拖上去），点它是同样的几项。iCloud 云盘（包括同步到 iCloud 的桌面、文稿）和网盘的文件夹里，系统不在右键里显示这些项，用工具栏按钮。"
+            "在访达里右键文件、文件夹，或者文件夹窗口的空白处，就有下面开着的这几项；也能把「Kitty Tools」按钮放到访达的工具栏上（访达 › 显示 › 自定工具栏…，把它拖上去），点它是同样的几项。iCloud 云盘（包括同步到 iCloud 的桌面、文稿）和网盘的文件夹里，系统不在右键里显示这些项：设一个快捷键，按了在鼠标旁边弹出同样的几项，或者用工具栏按钮。"
         )
         .settingsAnchor(.finderMenu)
       } footer: {
@@ -135,14 +146,15 @@ struct FinderMenuTab: View {
       }
       Section {
         let installed = installedApps
-        let menu = layout(apps: installed.count)
+        let scripts = shownScripts
+        let menu = layout(apps: installed.count, scripts: scripts)
         FinderMenuPreview(
           target: Binding {
             previewTarget
           } set: {
             chosenTarget = $0
           }, top: menu.top,
-          group: menu.group, apps: installed, icons: icons)
+          group: menu.group, apps: installed, scripts: scripts, icons: icons)
         // 第一次读到权限时还要换掉进度指示器，先只补开关和前几行。后面两张列表各一批。
         let items = Self.rows
         LaterSections {
@@ -282,14 +294,26 @@ struct FinderMenuTab: View {
         .padding(.leading, 24)
         .settingsAnchor(.finderCompressSkip)
       }
+      if item == .scripts {
+        SettingsPushRow(
+          title: "管理脚本", symbol: "terminal.fill", color: Style.Family.finderMenu,
+          detail:
+            "\(FinderScriptsPage.summary(library?.finderScripts ?? [], offText: commandsOff))"
+        ) {
+          navigation?.path = [FinderScriptsPage.route]
+        }
+        .padding(.leading, 24)
+        .settingsAnchor(.finderScripts)
+      }
     }
   }
 
   /// 一项一行，顺序同菜单里（扩展的 build）；归别的功能的那几项，那个功能开着才列（扩展也只在开着时出）
   private static var rows: [FinderMenuItem] {
     [
-      .newFile, .copyPath, .copyName, .copyText, .scanCode, .translateText, .pin, .transcribe,
-      .transfer, .copyTo, .cut, .compress, .extract, .fixNames, .openWith, .hash, .hide,
+      .newFile, .newBeside, .copyPath, .copyName, .copyText, .scanCode,
+      .translateText, .pin, .transcribe,
+      .transfer, .copyTo, .cut, .compress, .extract, .fixNames, .openWith, .scripts, .hash, .hide,
       .deskAlias, .showHidden, .cleanUp, .erase,
     ].filter { featureOn($0) }
   }
@@ -300,6 +324,7 @@ struct FinderMenuTab: View {
     case .translateText: Feature.translate.isOn
     case .pin: Feature.screenshot.isOn
     case .transcribe: Feature.transcribe.isOn
+    case .scripts: Feature.launcher.isOn
     default: true
     }
   }
@@ -316,10 +341,29 @@ struct FinderMenuTab: View {
     apps.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
   }
 
+  /// 右键里会列的脚本（开着的）
+  private var shownScripts: [FinderScript] {
+    guard scriptsOn else { return [] }
+    let settings = LauncherCommands.Settings(aliasesText: "", offText: commandsOff)
+    return (library?.finderScripts ?? []).filter {
+      settings.isOn(LauncherCommands.scriptID($0))
+    }.compactMap { FinderScript($0) }
+  }
+
   /// 预览里我们那几项怎么摆
-  private func layout(apps: Int) -> (top: [FinderMenuItem.Entry], group: [FinderMenuItem.Entry]) {
+  private func layout(apps: Int, scripts: [FinderScript]) -> (
+    top: [FinderMenuItem.Entry], group: [FinderMenuItem.Entry]
+  ) {
     let placements = placements ?? Self.placements(defaults)
-    return FinderMenuItem.layout(previewTarget, apps: apps) {
+    let kinds: [(ext: String, isFolder: Bool)] =
+      switch previewTarget {
+      case .file: [("txt", false)]
+      case .image: [("png", false)]
+      case .archive: [("zip", false)]
+      case .blank: []
+      }
+    let matching = scripts.indices.filter { ScriptScope.matches(scripts[$0].when, kinds) }
+    return FinderMenuItem.layout(previewTarget, apps: apps, scripts: matching) {
       Self.featureOn($0) ? placements[$0] ?? .off : .off
     }
   }
@@ -573,7 +617,7 @@ struct FinderMenuTab: View {
   }
 
   private var iCloudHint: some View {
-    Text("你的桌面、文稿同步在 iCloud 里：那里右键没有这些项，把「Kitty Tools」按钮放到访达工具栏上用。")
+    Text("你的桌面、文稿同步在 iCloud 里：那里右键没有这些项，用上面的快捷键弹出菜单，或者把「Kitty Tools」按钮放到访达工具栏上。")
       .font(.caption)
       .foregroundStyle(Color(nsColor: .systemOrange))
       .frame(maxWidth: .infinity, alignment: .leading)

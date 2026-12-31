@@ -348,6 +348,7 @@ extension AppDelegate {
     case .menuBarTidyProfile: menuBarTidy.cycleProfile()
     case .menuBarTidyPresent: menuBarTidy.togglePresenting()
     case .pasteNext: pasteNextInQueue()
+    case .finderPopup: Task { await FinderMenuPopup.show(island: island) }
     case .layoutLeftHalf, .layoutRightHalf, .layoutTopHalf, .layoutBottomHalf, .layoutTopLeft,
       .layoutTopRight, .layoutBottomLeft, .layoutBottomRight, .layoutFirstThird, .layoutCenterThird,
       .layoutLastThird, .layoutFirstTwoThirds, .layoutLastTwoThirds, .layoutMaximize,

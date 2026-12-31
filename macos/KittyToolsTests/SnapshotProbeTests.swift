@@ -7732,6 +7732,43 @@ struct SnapshotProbeTests {
           dark: dark, to: "\(out)/finder-skip-form-\(state)\(dark ? "-dark" : "").png")
       }
     }
+    // 自己的脚本（issue #126）：右键菜单那一行、预览里的两条，推进去的页（有脚本 / 一个都没有）、新建的小表单
+    let scripts = [
+      "# @kitty.title 在这里起个服务\n# @kitty.icon 🌐\n# @kitty.finder folders blank",
+      "# @kitty.title 缩小图片\n# @kitty.icon photo\n# @kitty.finder png jpg",
+      "# @kitty.title 名字特别长的一条脚本命令看看这一行放不放得下会不会把按钮挤出去\n# @kitty.finder",
+    ].enumerated().compactMap { index, head in
+      try? ScriptCommand.parse("#!/bin/sh\n" + head, path: "/tmp/s/\(index).sh")?.get()
+    }
+    let library = ScriptLibrary(scripts: scripts)
+    for dark in [false, true] {
+      let suffix = dark ? "-dark" : ""
+      for (state, target) in [("image", FinderMenuItem.Target.image), ("blank", .blank)] {
+        try snapshot(
+          FinderMenuTab(
+            extensionEnabled: true, finderAutomation: .granted, desktopInICloud: true,
+            library: library, defaults: prefs, startTarget: target
+          )
+          .settingsDefaults(prefs)
+          .environment(HotKeyCenter()),
+          size: NSSize(width: 640, height: 1700), dark: dark,
+          to: "\(out)/finder-settings-scripts-\(state)\(suffix).png")
+      }
+      try snapshot(
+        NavigationStack { FinderScriptsPage(library: library) }.settingsDefaults(prefs),
+        size: NSSize(width: 640, height: 560), dark: dark,
+        to: "\(out)/finder-scripts\(suffix).png")
+      try snapshot(
+        NewScriptSheet(forFinder: true, created: { _, _ in }, cancel: {}),
+        size: NSSize(width: 420, height: 330), dark: dark,
+        to: "\(out)/finder-scripts-new\(suffix).png")
+    }
+    prefs.set(false, forKey: Prefs.launcherScripts)
+    try snapshot(
+      NavigationStack { FinderScriptsPage(library: ScriptLibrary(scripts: [])) }
+        .settingsDefaults(prefs),
+      size: NSSize(width: 640, height: 440), dark: false, to: "\(out)/finder-scripts-off.png")
+    prefs.removeObject(forKey: Prefs.launcherScripts)
     // 「压缩为 ▸ 其他格式和选项…」的小面板（格式扩充第 2 批）：选了几样、上次是 ZIP；只选了一样、上次是 TAR（级别变灰）。系统画的确认框，
     // 屏外照同样的搭法画
     let samples: [(String, [URL], CompressOptions.Choice)] = [
@@ -9080,7 +9117,7 @@ struct SnapshotProbeTests {
         to: "\(out)/launcher-scripts-choices\(suffix).png")
       // 新建脚本的小表单（第三轮 D2）
       try snapshot(
-        NewScriptSheet(created: { _ in }, cancel: {}), size: NSSize(width: 420, height: 330),
+        NewScriptSheet(created: { _, _ in }, cancel: {}), size: NSSize(width: 420, height: 330),
         dark: dark, to: "\(out)/launcher-scripts-new\(suffix).png")
       model.query = "json "
       if let item = model.results.first { model.execute(item) }

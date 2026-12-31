@@ -67,6 +67,10 @@ struct SettingsIndexTests {
   @Test func searchRanksAndLimits() {
     #expect(SettingsItem.matching("强调色", hidden: []).first == .generalAccent)
     #expect(SettingsItem.matching("透镜", hidden: []).first == .clipboardLens)
+    // issue #126、#129 和同类工具里问得最多的「网盘里没有右键」
+    #expect(SettingsItem.matching("自定义脚本", hidden: []).contains(.finderScripts))
+    #expect(SettingsItem.matching("OneDrive", hidden: []).contains(.finderMenu))
+    #expect(SettingsItem.matching("分身", hidden: []).contains(.finderItems))
     #expect(SettingsItem.matching("晾衣绳", hidden: []).contains(.screenshotPlacement))
     // 两页都有「面板位置」：剪贴板在启动器前面（侧栏的页序）
     let position = SettingsItem.matching("面板位置", hidden: [])

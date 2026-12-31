@@ -230,6 +230,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case finderOpenWith = "finderMenu.openWith"
   case finderNewFile = "finderMenu.newFile"
   case finderKeys = "finderMenu.keys"
+  case finderScripts = "finderMenu.scripts"
   case finderTrashAfterExtract = "finderMenu.trashAfterExtract"
   // 保持唤醒
   case keepAwakeNow = "keepAwake.now"
@@ -1422,14 +1423,22 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .finderMenu:
       Self.row(
         .finderMenu, "访达右键",
-        LocalizedStringResource("search.finderMenu.menu", defaultValue: "右键菜单,子菜单,扩展"))
+        LocalizedStringResource(
+          "search.finderMenu.menu",
+          defaultValue: "右键菜单,子菜单,扩展,iCloud,云盘,网盘,OneDrive,右键没有,快捷键,弹出菜单"))
+    case .finderScripts:
+      Self.row(
+        .finderMenu, "管理脚本",
+        LocalizedStringResource(
+          "search.finderMenu.scripts",
+          defaultValue: "自己的脚本,自定义脚本,自定义菜单,自定义命令,python,http.server,命令,shell,右键运行"))
     case .finderItems:
       Self.row(
         .finderMenu, "右键菜单",
         LocalizedStringResource(
           "search.finderMenu.items",
           defaultValue:
-            "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标,识别二维码,扫码,条码"
+            "第一层,子菜单,拷贝路径,原件路径,替身路径,分身,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标,识别二维码,扫码,条码,在旁边新建"
         ))
     case .finderIcons:
       Self.row(

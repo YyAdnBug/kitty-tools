@@ -103,6 +103,10 @@ nonisolated struct ScriptCommand: Hashable, Sendable {
   var isBundled = false
   /// 列表脚本只跑一次、打的字由启动器过滤（第三轮 B3，@kitty.filter）：不收参数
   var filters = false
+  /// 列在访达右键里、不进启动器（@kitty.finder，issue #126）：什么时候出（ScriptScope，空的哪里都出）；nil = 不是右键脚本
+  var finder: [String]?
+  /// 在哪个文件夹里跑（右键脚本跑之前填上）；nil = 脚本所在的文件夹
+  var directory: String?
 
   static let defaultTimeout = 60
   /// 只读开头这么多字节找元数据（几家的头部都在前几十行）
@@ -190,6 +194,13 @@ nonisolated struct ScriptCommand: Hashable, Sendable {
     script.arguments = arguments(fields)
     script.confirmation = fields["confirm"].flatMap { confirmation($0, title: title) }
     script.timeout = fields["timeout"].flatMap { Int($0) }.map { min(max($0, 0), 3600) }
+    // 右键脚本：参数就是选中的东西，不收打的字；访达里没有地方粘贴、也不列结果，换成复制、看全部输出
+    if let value = fields["finder"] {
+      script.finder = ScriptScope.parse(value)
+      script.arguments = []
+      if script.mode == .paste { script.mode = .copy }
+      if script.mode == .list { script.mode = .full }
+    }
     if script.mode == .list, script.confirmation != nil { return .failure(.confirmInList) }
     // 只有列表脚本能写；写了就不收参数（打的字是拿来过滤的）
     if script.mode == .list, let value = fields["filter"], isYes(value) {

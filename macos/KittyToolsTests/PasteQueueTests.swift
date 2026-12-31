@@ -123,7 +123,7 @@ struct PasteQueueTests {
   @Test func pasteNextAction() throws {
     // 2026-12-19 窗口布局的十九个、2026-12-24 钉图的两项、长截图和取色又接在最后
     #expect(
-      HotKeyAction.allCases.dropLast(HotKeyAction.windowLayoutActions.count + 4).suffix(3).first
+      HotKeyAction.allCases.dropLast(HotKeyAction.windowLayoutActions.count + 5).suffix(3).first
         == .pasteNext)
     #expect(
       HotKeyAction.pasteNext.feature == .clipboard && HotKeyAction.pasteNext.defaultHotKey == nil)

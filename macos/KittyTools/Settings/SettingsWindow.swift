@@ -455,8 +455,10 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   /// 「新建脚本」的小表单（脚本命令第三轮 D2：设置里的按钮、启动器里的「新建脚本」都打开它；挂在窗口根上，同速查表——
   /// 第 3 批评审：挂在启动器页那一节上时，那一节不在屏上就出不来、标记一直留着）
   var showsNewScript = false
+  /// 这张小表单从「访达右键 › 自己的脚本」打开的：「用在哪」先选好访达右键
+  var newScriptForFinder = false
   /// 新建好了（文件的位置）：AppDelegate 重读脚本、岛上说一声
-  @ObservationIgnored var newScriptCreated: (URL) -> Void = { _ in }
+  @ObservationIgnored var newScriptCreated: (URL, _ forFinder: Bool) -> Void = { _, _ in }
   /// 设置窗是 key（SettingsWindow 的窗口代理写）。开着 sheet（确认框、速查表、引导）或别的面板在前时不是
   var isKey = false
   /// 新功能标记（Shell/WhatsNew.swift）：设置窗里此刻要标的那几个（WhatsNew.Entry.id）——侧栏那一行、收起的组、页里那一节。
@@ -911,10 +913,12 @@ struct SettingsRoot: View {
     .sheet(isPresented: $navigation.showsShortcuts) {
       ShortcutsButton.sheet().symbolEffectsRemoved(reduceMotion).appAccent()
     }
-    .sheet(isPresented: $navigation.showsNewScript) {
-      NewScriptSheet { url in
+    .sheet(
+      isPresented: $navigation.showsNewScript, onDismiss: { navigation.newScriptForFinder = false }
+    ) {
+      NewScriptSheet(forFinder: navigation.newScriptForFinder) { url, forFinder in
         navigation.showsNewScript = false
-        navigation.newScriptCreated(url)
+        navigation.newScriptCreated(url, forFinder)
       } cancel: {
         navigation.showsNewScript = false
       }

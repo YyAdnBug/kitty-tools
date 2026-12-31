@@ -3,7 +3,7 @@
 // 环境只给几样（ScriptCommand.environment），PATH 用用户终端里的：第一次用到时用登录 shell（$SHELL -l -i）读一遍，记在偏好里
 // （这台电脑自己的，不注册默认值、不导出；设置页能「重新读取」），3 秒没读到就用固定目录（同 Alfred 5），这次运行里不再试。
 // 从网上下载的（带隔离标记）在主线程外看、确认过之后去掉标记（B5）。结果怎么交出去（岛 / 粘贴 / 复制）在 LauncherModel。
-// ponytail: 超时、停止只给脚本本身发 SIGTERM，它起的子进程（sleep、curl）可能留着跑完；真碰上了再按进程组结束。
+// 超时、停止连它起的命令（sleep、curl、python3 -m http.server）一起停（Subprocess.stop 按进程组）；退出 App 时还在跑的也停掉。
 
 import Foundation
 
@@ -58,8 +58,8 @@ enum ScriptRunner {
         tool, Array(script.interpreter.dropFirst()) + [script.path] + script.passed(arguments),
         captures: true,
         environment: environment, timeout: limit > 0 ? .seconds(limit) : nil,
-        quality: .userInitiated, directory: URL(filePath: script.folder), stopsOnCancel: true,
-        outputLimit: outputLimit, live: live)
+        quality: .userInitiated, directory: URL(filePath: script.directory ?? script.folder),
+        stopsOnCancel: true, stopsOnQuit: true, outputLimit: outputLimit, live: live)
       if Task.isCancelled {
         return Outcome(end: .stopped, output: result.output, error: result.error)
       }

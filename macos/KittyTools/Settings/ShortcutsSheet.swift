@@ -781,6 +781,14 @@ struct ShortcutsSheet: View {
           Entry(text: "滚轮上下翻排；悬停卡片时角上能关闭、最小化、进出全屏"),
           Entry("Esc", text: "不切了，收起"),
         ]),
+      // 访达右键（2026-12-31）：弹出的菜单，FinderMenu/FinderMenuPopup
+      Group(
+        title: "访达右键", symbol: HotKeyAction.finderPopup.symbol, color: Style.Family.finderMenu,
+        globals: [.finderPopup],
+        entries: [
+          Entry(text: "对着选中的东西；没选中时对着打开的文件夹，鼠标在桌面上时对着桌面"),
+          Entry("⌥", text: "按住：拷贝路径换成终端写法、拷贝名称不带扩展名、解压到…自己选位置"),
+        ]),
       // 保持唤醒（第一个插件，2026-11-12）：插件排在功能后面；没添加时这一组不列（按全局键的功能算）
       Group(
         title: "保持唤醒", symbol: HotKeyAction.keepAwake.symbol, color: Style.Family.keepAwake,

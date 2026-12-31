@@ -865,6 +865,17 @@ struct SubprocessStopTests {
     #expect(chatty.overflowed && chatty.output.utf8.count == 1024)
   }
 
+  /// 停脚本时它起的命令一起停（python3 -m http.server 不留在后台占着端口）：孙子进程的进程号写出来，停了以后看它还在不在
+  @Test func stopsWhatTheScriptStarted() async throws {
+    let result = try await Subprocess.run(
+      "/bin/sh", ["-c", "sleep 600 & echo $!; wait"], captures: true, timeout: .milliseconds(500))
+    #expect(result.signaled)
+    let child = try #require(
+      pid_t(result.output.trimmingCharacters(in: .whitespacesAndNewlines)))
+    for _ in 0..<50 where kill(child, 0) == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(kill(child, 0) == -1 && errno == ESRCH)
+  }
+
   @Test func scansSymlinkedScripts() async throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: "kitty-link-\(UUID())")
     let other = FileManager.default.temporaryDirectory.appending(path: "kitty-real-\(UUID())")
@@ -919,7 +930,7 @@ struct SubprocessStopTests {
     // 写法说明里要有代码认的每个字段、每种结果方式（改了写法要同步改说明）
     for field in [
       "title", "keyword", "mode", "argument1", "description", "icon", "confirm", "timeout",
-      "filter",
+      "filter", "finder",
     ] {
       #expect(guide.contains("@kitty.\(field)"), "说明里缺 @kitty.\(field)")
     }
@@ -1293,6 +1304,124 @@ struct SubprocessStopTests {
     #expect(model.review?.isRunnable == false)
     model.approveReview()
     #expect(ran == 0)
+  }
+}
+
+/// 访达右键「自己的脚本」（issue #126，2026-12-31）：@kitty.finder 怎么读、名单、在哪个文件夹跑、点了怎么跑
+@MainActor struct FinderScriptTests {
+  private func parse(_ lines: String, name: String = "a.sh") throws -> ScriptCommand {
+    try #require(ScriptCommand.parse("#!/bin/sh\n" + lines, path: "/tmp/s/" + name)).get()
+  }
+
+  @Test func readsTheField() throws {
+    #expect(try parse("# @kitty.title A").finder == nil)
+    #expect(try parse("# @kitty.finder").finder == [])
+    #expect(try parse("# @kitty.finder any png").finder == [])
+    #expect(
+      try parse("# @kitty.finder file, folder .PNG、jpg").finder
+        == ["files", "folders", "png", "jpg"])
+    // 右键里没有地方填参数、没有地方粘贴，也不列结果来挑
+    let odd = try parse(
+      """
+      # @kitty.finder blank
+      # @kitty.mode paste
+      # @kitty.argument1 { "type": "text", "placeholder": "x" }
+      """)
+    #expect(odd.arguments.isEmpty && odd.mode == .copy && odd.finder == ["blank"])
+    #expect(try parse("# @kitty.finder\n# @kitty.mode list").mode == .full)
+  }
+
+  @Test func scope() {
+    let txt = (ext: "txt", isFolder: false)
+    let png = (ext: "png", isFolder: false)
+    let folder = (ext: "", isFolder: true)
+    #expect(ScriptScope.matches([], []) && ScriptScope.matches([], [txt, folder]))
+    #expect(ScriptScope.matches(["blank"], []) && !ScriptScope.matches(["files"], []))
+    #expect(ScriptScope.matches(["files"], [txt, png]))
+    #expect(!ScriptScope.matches(["files"], [txt, folder]))
+    #expect(ScriptScope.matches(["files", "folders"], [txt, folder]))
+    #expect(ScriptScope.matches(["png"], [png]) && !ScriptScope.matches(["png"], [png, txt]))
+  }
+
+  @Test func listAndLibrary() throws {
+    let suite = TestDefaults.name("FinderScripts")
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(suite) }
+    let plain = try parse("# @kitty.title 启动器的", name: "p.sh")
+    let one = try parse("# @kitty.title 起个服务\n# @kitty.icon 🌐\n# @kitty.finder folders blank")
+    FinderScript.publish([plain, one], to: defaults)
+    let saved = FinderScript.saved(defaults)
+    #expect(saved == [try #require(FinderScript(one))])
+    #expect(saved[0].title == "起个服务" && saved[0].icon == "🌐")
+    #expect(saved[0].when == ["folders", "blank"])
+    FinderScript.publish([], to: defaults)
+    #expect(FinderScript.saved(defaults).isEmpty)
+    // 右键用的不进启动器，也不算「没有自己的脚本」
+    let library = ScriptLibrary(scripts: [plain, one])
+    #expect(library.scripts == [plain] && library.finderScripts == [one])
+    #expect(!ScriptLibrary(scripts: [one]).hasNoOwnScripts)
+  }
+
+  /// 真的跑一遍：带空格、引号、$ 的名字原样当参数，工作目录是选中的东西所在的文件夹；选中一个文件夹、空白处就在它里面
+  @Test func runsOnTheSelection() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(
+      path: "kitty finder \(UUID().uuidString)", directoryHint: .isDirectory)
+    let inside = folder.appending(path: "子 文件夹", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: inside, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let odd = folder.appending(path: "a \"b\" $HOME 'c'.txt")
+    try Data().write(to: odd)
+    let file = folder.appending(path: "s.sh")
+    let text = "#!/bin/sh\n# @kitty.finder\npwd -P\nprintf '%s\\n' \"$@\"\n"
+    try Data(text.utf8).write(to: file)
+    var script = try #require(ScriptCommand.parse(text, path: file.path)).get()
+    let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
+    model.finderScripts = { [script] }
+    var output: [String] = []
+    model.runScript = { script, arguments, live in
+      let result = await ScriptRunner.run(script, arguments: arguments, live: live)
+      output = result.output.split(separator: "\n").map(String.init)
+      return result
+    }
+    let real = { (url: URL) in
+      (url.path(percentEncoded: false) as NSString).resolvingSymlinksInPath
+    }
+    let path = { (text: String?) in (text.map { $0 as NSString })?.resolvingSymlinksInPath }
+
+    model.runFromFinder(script.path, files: [odd, inside], blank: false)
+    await model.scriptRun(script.path)
+    #expect(path(output.first) == real(folder))
+    #expect(
+      output.dropFirst().map { path($0) } == [real(odd), real(inside)])
+    model.runFromFinder(script.path, files: [inside], blank: false)
+    await model.scriptRun(script.path)
+    #expect(path(output.first) == real(inside) && output.count == 2)
+    model.runFromFinder(script.path, files: [inside], blank: true)
+    await model.scriptRun(script.path)
+    #expect(path(output.first) == real(inside) && output.count == 1)
+    // 写明只管 png 的：别的不跑（菜单弹出来之后脚本改了）
+    output = []
+    script.finder = ["png"]
+    model.runFromFinder(script.path, files: [odd], blank: false)
+    #expect(output.isEmpty && model.runningScripts.isEmpty)
+  }
+
+  /// 「新建脚本」给右键的那一份：读得回来、几种语言都标着 @kitty.finder、没有关键词；示例跑得起来
+  @Test func template() async throws {
+    for language in ScriptLibrary.Language.allCases {
+      for english in [false, true] {
+        let text = ScriptLibrary.template(
+          title: "数一数", keyword: "sys", mode: .island, language: language, finder: true,
+          english: english)
+        let script = try #require(ScriptCommand.parse(text, path: "/tmp/s/a.sh")).get()
+        #expect(script.finder == [] && script.keyword == nil && script.confirmation == nil)
+        #expect(script.title == "数一数" && script.mode == .island)
+      }
+    }
+    let sample = ScriptLibrary.finderSample(.island, .zsh)
+    let result = try await Subprocess.run(
+      "/bin/zsh", ["-c", sample, "zsh", "/a b", "/c"], captures: true)
+    #expect(result.output == "/a b\n/c\n选中的项数：2\n")
   }
 }
 

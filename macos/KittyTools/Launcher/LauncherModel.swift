@@ -338,6 +338,8 @@ import UniformTypeIdentifiers
   @ObservationIgnored var scripts: () -> [ScriptCommand] = { [] }
   /// 设置 › 启动器「脚本命令」开着：「新建脚本」「复制脚本写法说明」两条内置动作跟着它
   @ObservationIgnored var scriptsOn: () -> Bool = { true }
+  /// 访达右键里的脚本（开着的；FinderMenu/FinderScripts）
+  @ObservationIgnored var finderScripts: () -> [ScriptCommand] = { [] }
   /// 脚本文件夹都读过一遍了（App 刚重新打开时还没有）
   @ObservationIgnored var scriptsLoaded: () -> Bool = { true }
   /// 重读脚本，等到要的那条读到了、或者都读完；false = 到点还有没读完的（文件夹卡住了）。AppDelegate 接
