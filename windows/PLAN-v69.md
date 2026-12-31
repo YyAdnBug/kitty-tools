@@ -132,7 +132,7 @@
 - 空白处的命令行脚本路径在前、`"%V"` 在最后：盘根的 `%V` 是 `D:\`，后面还跟着参数的话 `\"` 会把引号转义掉。单测 `CommandLinesSurviveSplitting` 照系统的拆法拆一遍。
 - 批处理的参数里 `%` 写成 `%%cd:~,%`、命令行加 `/v:off`，名字里有 `%TEMP%` 这种也原样到脚本手里；网络路径里的批处理不跑、说明白（cmd 不认 `\\` 开头的当前目录，会换到 Windows 目录里跑）。
 - 命令行太长（cmd 8191、别的 32767）先算好，说「选的太多，一次交不过去：分几次选」；一次选的分两批到时，后到的排着，跑完接着跑一次。
-- 设置页没接上（见 §3.9 settings）：接上之前，脚本能在菜单里用，只是没有地方管理。
+- 设置页在 settings 那边（§3.9）：没并进来之前，脚本能在菜单里用，只是没有地方管理。
 
 ### R425 右键的其余几项
 
@@ -142,7 +142,7 @@
 
 ### R426 接线和表
 
-- `SettingsIndex` 登记了 `finderMenu.scripts`、`hotkeys.custom` 和子页 `finderMenu › scripts`；这两行的控件在 `SettingsWindow.NewLaunch.cs`，settings 在接（§3.9）。**我这条分支上单看还没有这两行。**
+- `SettingsIndex` 登记了 `finderMenu.scripts`、`hotkeys.custom` 和子页 `finderMenu › scripts`；这两行的控件在 `SettingsWindow.NewLaunch.cs`，settings 摆上了（§3.9），我这条分支单看还没有这两行。
 - 启动器里多了「长截图」「取色」（`action:scroll-screenshot`、`action:pick-color`，先后和搜索词同 mac）；钉图两项接上全局动作，能就地设快捷键；「钉住剪贴板内容」改名「钉住剪贴板里的图或文字」。
 - 英文表：Windows 自己的话在 `L10nTable.Launch.cs`；`Kept`、`Panels`、`Notes` 里各删掉了不再用的旧句子。`l10n-mac.py --leaks` 没有输出。
 - 我动过的别人的接线文件：`ShellRuntime.cs`（退出时停脚本、应用目录变了重注册）、`SettingsSyncHost.cs`、`SettingsSyncFields.cs`、`ArchiveService.cs`、`SettingsSyncMap.cs`、`SettingsWindow.cs`（书签那一行字）、`MotionScreenProbe.cs`（多跑一段），各加几行。
@@ -151,13 +151,13 @@
 
 | 给谁 | 什么 | 接了没有 |
 |---|---|---|
-| settings | 摆上 `AddCustomHotKeys`、`AddExplorerScriptsRow`、`BuildExplorerScripts`；子页图标 | 在接，**还没提交**：它把 `SettingsWindow.NewLaunch.cs` 整个改写了（用设置窗自己的录制框），清掉、换走、扫完都会重列，复查第 14 条和 19 条的前半句也在里面。这个文件和那一句英文我这边没动，并的时候取它的 |
-| settings | `CommandOwners()` 换成 `LauncherCommandKeys.Owners()`；录制框「改给这个」 | 在接，没提交 |
-| settings | `@kitty.finder` 写进「怎么写脚本」；新建脚本能选右键用 | 在接，没提交 |
-| settings | 快捷键页「长截图」「取色」、钉图两项的图标；速查表截图组补这几项；速查表启动器一节补「回到上一级」「显示 / 不显示隐藏的项目」 | 在接，没提交 |
+| settings | 摆上 `AddCustomHotKeys`、`AddExplorerScriptsRow`、`BuildExplorerScripts`；子页图标 | 接了（它的 `8cb562c4`）：`SettingsWindow.NewLaunch.cs` 整个改写成用设置窗自己的录制框，清掉、换走、扫完都会重列，复查第 14 条和 19 条的前半句也在里面。这个文件我第二轮没动，试并没有冲突 |
+| settings | `CommandOwners()` 换成 `LauncherCommandKeys.Owners()`；录制框「改给这个」 | 接了（`8cb562c4`） |
+| settings | `@kitty.finder` 写进「怎么写脚本」；新建脚本能选右键用 | 接了（`8cb562c4`） |
+| settings | 快捷键页「长截图」「取色」、钉图两项的图标；速查表截图组补这几项；速查表启动器一节补「回到上一级」「显示 / 不显示隐藏的项目」 | 接了（`8cb562c4`） |
 | pin | 钉图两项成了全局动作以后接上 | 成了，我这边接上了 |
 | input | 底栏提示换上换下的曲线，种类、「已选 N 个」一起淡 | 接了一半：提示退掉时左边一起淡回来，提示出来那一下原来的字当场没 |
-| input | 路径模式多出来的那条线算进拖下边的行数 | 接了：`HeightRange` / `RowsFor` 多一个参数、面板多一个 `DividerCount`。我后来把那条线改成固定行（多 13，不是 9），**签名照它的写**，`OverlayWindow.cs` 不用改；`LauncherListLayout.cs`、`LauncherPanel.xaml.cs` 并的时候会撞两小段，都取我这边的 |
+| input | 路径模式多出来的那条线算进拖下边的行数 | 接了：`HeightRange` / `RowsFor` 多一个参数、面板多一个 `DividerCount`。我后来把那条线改成固定行（多 13，不是 9），**签名照它的写**，`OverlayWindow.cs` 不用改；`LauncherListLayout.cs`、`LauncherPanel.xaml.cs` 并的时候会撞（试并过），冲突里都取我这边的；**`LauncherPanel.xaml.cs` 冲突下面还留着它那个 `DividerCount`（数 `Title is null` 的），要一起删掉**，不然重名 |
 | 主会话 | 别的界面的悬停底用 `Motion.Hover`、数字键帽用 `Motion.KeyHint` | 没接（只有启动器和 App 快捷键面板在用） |
 
 ### 3.10 别的块写给这一块的，接了没有
@@ -212,7 +212,7 @@
 4806. 网页搜索「g」那一行、一条快捷链接、「暂停记录剪贴板」、一个状态各设一个 → 分别是打开启动器填好「g 」、直接打开、直接做、进状态屏。
 4807. 文件、窗口、剪贴板那一行、书签的 Ctrl+K 里没有「设置快捷键…」。
 4808. 卸掉一个设了快捷键的应用、重新打开 App → 过半分钟按它不响应，那个组合别的程序能用了。
-4809.（settings 接上后）设置 › 快捷键 › 通用「自己加的」列着上面几个，能改能清；清掉、被「改给这个」换走 → 那一行当场没；不在了的写橙字「…可以清掉」。
+4809.（settings 并进来后）设置 › 快捷键 › 通用「自己加的」列着上面几个，能改能清；清掉、被「改给这个」换走 → 那一行当场没；不在了的写橙字「…可以清掉」。
 
 **脚本**
 4810. 给一个脚本设快捷键，退出再打开 App，马上按 → 跑了。
@@ -255,7 +255,7 @@
 4841. U 盘改名，切到资源管理器窗口再右键 →「移动到 ▸」里是新名字。
 4842. Mac 上打的含「が」「한글」文件名的 zip 解压 → 名字是合好的，按正常打法搜得到。
 4843. zip 里有 `Readme.md` 和 `README.md` → 解压后橙色说有 1 个重名，开着「解压后移到回收站」时原包还在。
-4844.（settings 接上后）设置 › 资源管理器右键 › 管理脚本：开关、编辑、显示、新建、打开文件夹、复制写法说明。
+4844.（settings 并进来后）设置 › 资源管理器右键 › 管理脚本：开关、编辑、显示、新建、打开文件夹、复制写法说明。
 
 **动画自检**（`KITTY_MOTION_ONLY=launch-`）
 4845. `launch-02-hotkey-open` / `03-close`：中间帧两边都看得见，外框一路变矮 / 变高，没有一帧全空。
@@ -429,7 +429,7 @@
 | 11 | Shift+↑↓ 的条件 | 改了 |
 | 12 | 后台重搜丢掉先按下的 Enter | 改了 |
 | 13 | 单独的 `~`、`~\` 往上走 | 改了 |
-| 14 | 「自己加的」清掉后那一行还在 | settings 接手改写了这个文件，清掉、换走都会重列（**它还没提交，并的时候要确认进来了**） |
+| 14 | 「自己加的」清掉后那一行还在 | settings 接手改写了这个文件，清掉、换走都会重列（`8cb562c4`） |
 | 15 | 去不掉下载标记的脚本来回要求看 | 改了：这次运行里看过就记着，内容改过的重新看 |
 | 16 | 后台跑的全部输出，点「停止」没有回话 | 改了：说「停了」 |
 | 17 | 重名只数 zip | **不改**：别的格式要先让系统的 tar 把清单列一遍，大包要多等好几秒，只为一种少见的包；原包在回收站里找得回来 |
