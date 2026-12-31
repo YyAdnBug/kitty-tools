@@ -52,8 +52,15 @@ internal static partial class MotionScreenProbe
         await Task.Delay(300);
         await Step("settings-17-rows-fold", () => settings.ToggleRowForMotion("screenshot.history"), 600);
         await Step("settings-18-rows-unfold", () => settings.ToggleRowForMotion("screenshot.history"), 600);
-        // 提醒列表整个空着：探头猫趴在框沿上（探头、眨眼）
+        // 提醒列表整个空着：探头猫趴在框沿上（探头、眨眼）。新的配置里自带三条示例，这一段先当没有（只改内存里的，录完放回去）
+        var reminders = SettingsService.Current.Reminders;
+        SettingsService.Current.Reminders = [];
+        // 设置窗不在前台时猫直接摆好、不动：录的时候别的程序可能正拿着焦点，这一段当它在前台
+        var active = PeekingCat.Active;
+        PeekingCat.Active = () => true;
         await Step("settings-15-cat", () => settings.SelectPageForMotion("reminders"), 2600);
+        PeekingCat.Active = active;
+        SettingsService.Current.Reminders = reminders;
         // 新装的引导：从顶上滑下来的表单（只看出来，不点「开始使用」，不改开机启动）
         await Step("settings-16-welcome", () => shell.ShowSettings(welcome: true), 1200);
         settings.CloseDialogsForProbe();

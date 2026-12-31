@@ -3448,6 +3448,8 @@ internal sealed partial class SettingsWindow : Window
             CanReorderItems = moved is not null,
             AllowDrop = moved is not null,
             Padding = new Thickness(0),
+            // 换页时整张列表当场在那儿；只留拖动排序时别的行让位
+            ItemContainerTransitions = new() { new Microsoft.UI.Xaml.Media.Animation.ReorderThemeTransition() },
         };
         ScrollViewer.SetVerticalScrollMode(list, ScrollMode.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Disabled);

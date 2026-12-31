@@ -107,7 +107,7 @@ internal sealed class LogWindow : Window
         Grid.SetColumn(_search, 2);
         top.Children.Add(_search);
 
-        _list = new ListView { SelectionMode = ListViewSelectionMode.Extended, Padding = new Thickness(0, 4, 0, 4) };
+        _list = new ListView { SelectionMode = ListViewSelectionMode.Extended, Padding = new Thickness(0, 4, 0, 4), ItemContainerTransitions = new() };
         _list.Resources["ListViewItemSelectionIndicatorVisualEnabled"] = false;
         _list.ItemTemplate = Theme.Template("Kitty.LogRow");
         AutomationProperties.SetName(_list, T("日志"));

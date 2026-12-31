@@ -262,7 +262,15 @@ internal static partial class Thumbnails
                 _labels[i].Foreground = on ? Theme.PrimaryText() : Theme.SecondaryText();
                 AutomationProperties.SetItemStatus(_buttons[i], on ? T("已选中") : string.Empty);
                 // 选中圈只淡入 / 淡出（mac fadeIn），不做别的动画
-                Motion.Fade(_rings[i], on ? 1f : 0f, animate ? Core.MotionCurves.FadeInSeconds : 0.001);
+                if (animate)
+                {
+                    Motion.Fade(_rings[i], on ? 1f : 0f, Core.MotionCurves.FadeInSeconds);
+                }
+                else
+                {
+                    // 刚建好当场定：放一段极短的动画也要到下一帧才生效，换页那一帧每一格都闪出圈
+                    Motion.Crossfade(_rings[i], on, fromZero: false, animate: false);
+                }
             }
         }
 
