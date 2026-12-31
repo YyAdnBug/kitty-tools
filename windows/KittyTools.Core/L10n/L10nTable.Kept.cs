@@ -11,8 +11,6 @@ public static partial class L10nTable
         ("钉住剪贴板内容", "Pin Clipboard Content"),
         ("这个文件夹", "This folder"),
         ("{0} · 这个文件夹", "{0} · This folder"),
-        ("翻译：盖回原图", "Translate: On the Image"),
-        ("翻译：在浮窗里看", "Translate: In the Panel"),
         ("删掉 {0} 条？", "{0|Delete {0} item?|Delete {0} items?}"),
         ("历史里这几条连同留着的原图一起删掉，不能撤销；已经存到文件夹里的文件不动。", "These history items and their originals will be deleted. This can’t be undone. Files already saved to folders aren’t affected."),
         ("找出手机号、邮箱、银行卡号、身份证号，自动打码", "Finds phone numbers, emails, bank card numbers, and ID numbers and blurs them"),

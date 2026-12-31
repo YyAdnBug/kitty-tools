@@ -1,8 +1,9 @@
 // 长图标注窗口的图（PLAN-v50，mac ScrollCanvas.swift）：画、鼠标、裁剪框、打字、样式、一键打码、自动滚；窗口和栏在 LongAnnotateWindow.cs。
 // 坐标都是图的像素，1 个像素 = _unit DIP；标注的粗细、字号按 _scale（截图那块屏的缩放）从 DIP 换成像素，所以缩放着看不影响画好的标注。
 // 选中框、手柄、裁剪框按屏幕上的 DIP 画，缩小了看也一样大、一样好点。
-// 按下时谁优先（同 mac mouseDown）：开着的菜单 → 打着的字（这一下只收下）→ 按住空格平移 → 裁剪 → 取色 → 双击弯曲手柄拉直 → 双击文字重新编辑 →
-// 选中那条的手柄 → 点中的标注（Alt 复制一份）→ 当前工具 → 取消选中。
+// 按下时谁优先（同 mac mouseDown）：开着的菜单 → 打着的字（这一下只收下）→ 按住空格平移 → 裁剪 → 取色 → 选中那条的手柄 →
+// 点中的标注（Alt 复制一份）→ 当前工具 → 取消选中。双击弯曲手柄拉直、双击文字重新编辑：第二下松手时没拖开才算（mac doubleClick），拖开了就是普通的拖。
+// 收下裁剪以后框外的标注不画、点不中，也不在框外起笔（mac area）；正调着框时照旧全画，好对着它们挑范围。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.Graphics.Canvas;
@@ -63,6 +64,9 @@ internal sealed partial class LongAnnotateWindow
     private VectorD _grabOffset;
     private Guid? _bendPressed;
 
+    /// <summary>双击的第二下还按着：松手时没拖开就做它（拉直、改字）。</summary>
+    private Action? _secondClick;
+
     /// <summary>上一下按下的时间和位置（认双击）、最近一次指针在图上的位置（DIP）。</summary>
     private long _clickedAt;
     private Windows.Foundation.Point _clickedPoint;
@@ -91,6 +95,12 @@ internal sealed partial class LongAnnotateWindow
 
     /// <summary>出图的那一块（整数像素）。</summary>
     private CropRect Area => _crop is { } crop ? ImageCrop.Clamp(crop, _width, _height) : new CropRect(0, 0, _width, _height);
+
+    /// <summary>标注待在哪一块里（mac area）：收下的裁剪框，没裁、正调着框时是整张图。</summary>
+    private RectD Kept => _cropping || _crop is null ? new RectD(0, 0, _width, _height) : new RectD(Area.Left, Area.Top, Area.Width, Area.Height);
+
+    /// <summary>点中的标注；框外的不画，也点不中。</summary>
+    private Annotation? HitAt(PointD point) => Kept.Contains(point) ? Annotation.Topmost(_document.Items, point, _scale) : null;
 
     private PointD ToImage(Windows.Foundation.Point point) => new(point.X / _unit, point.Y / _unit);
 
@@ -125,7 +135,7 @@ internal sealed partial class LongAnnotateWindow
     }
 
     /// <summary>
-    /// 画一条：这一条的原图 + 裁在这一条里的标注（荧光笔垫的就是这一条的位图）。一条一条拼起来就是整张。
+    /// 画一条：这一条的原图 + 裁在这一条里（收下裁剪以后还裁在框里）的标注（荧光笔垫的就是这一条的位图）。一条一条拼起来就是整张。
     /// origin / unit / strokeScale 同 AnnotationRenderer.Draw。
     /// </summary>
     private void DrawBand(
@@ -135,9 +145,12 @@ internal sealed partial class LongAnnotateWindow
         var rows = (int)band.SizeInPixels.Height;
         var destination = new Windows.Foundation.Rect(
             -origin.X * unit, (bandTop - origin.Y) * unit, _width * unit, rows * unit);
+        var kept = Kept;
         using (ds.CreateLayer(1, destination))
         {
             ds.DrawImage(band, destination);
+            using var inside = ds.CreateLayer(1, new Windows.Foundation.Rect(
+                (kept.X - origin.X) * unit, (kept.Y - origin.Y) * unit, kept.Width * unit, kept.Height * unit));
             AnnotationRenderer.Draw(
                 ds, items, _source, band, origin, unit, strokeScale, new RectD(0, 0, _width, _height), new PointD(0, bandTop));
         }
@@ -306,20 +319,18 @@ internal sealed partial class LongAnnotateWindow
         _before = _document.Items;
         var pressedBend = _bendPressed;
         _bendPressed = null;
+        _secondClick = null;
         var grip = HandleAt(point);
-        if (grip is { } bend && bend.Handle == AnnotationHandle.Bend && twice && bend.Annotation.Id == pressedBend)
+        var hit = HitAt(point);
+        if (twice && grip is { } bend && bend.Handle == AnnotationHandle.Bend && bend.Annotation.Id == pressedBend)
         {
             // 双击弯曲手柄：拉直（第一下也得按在它上面；本来就直的不记撤销）
             var straight = bend.Annotation.Straightened;
-            _document.Commit(_document.Items.Select(item => item.Id == straight.Id ? straight : item));
-            return;
+            _secondClick = () => _document.Commit(_document.Items.Select(item => item.Id == straight.Id ? straight : item));
         }
-
-        var hit = Annotation.Topmost(_document.Items, point, _scale);
-        if (twice && hit is { Kind: AnnotationKind.Text } text)
+        else if (twice && hit is { Kind: AnnotationKind.Text } text)
         {
-            ShowText(new PointD(text.Rect.X, text.Rect.Y), text);
-            return;
+            _secondClick = () => ShowText(new PointD(text.Rect.X, text.Rect.Y), text);
         }
 
         if (grip is { } held)
@@ -342,7 +353,7 @@ internal sealed partial class LongAnnotateWindow
         if (hit is not null)
         {
             var target = hit;
-            if (SelectionOverlayWindow.IsDown(VirtualKey.Menu))
+            if (_secondClick is null && SelectionOverlayWindow.IsDown(VirtualKey.Menu))
             {
                 // Alt：拖的是复制出来的那份，原件不动
                 target = Duplicate(hit, 0);
@@ -358,6 +369,8 @@ internal sealed partial class LongAnnotateWindow
         switch (_tool)
         {
             case null:
+            case not null when !Kept.Contains(point):
+                // 没选工具，或者按在裁掉的那一片上：只取消选中
                 break;
             case AnnotationKind.Text:
                 ShowText(point);
@@ -408,6 +421,17 @@ internal sealed partial class LongAnnotateWindow
     /// <summary>拖着的时候指针挪到了图上的 point（指针动、自动滚每一拍、按下 / 松开 Shift 和 Alt 都走这里）。</summary>
     private void DragTo(PointD point)
     {
+        if (_secondClick is not null)
+        {
+            // 双击的第二下：屏幕上拖开 3 才算拖
+            if (Distance(point, _start) * _unit < 3)
+            {
+                return;
+            }
+
+            _secondClick = null;
+        }
+
         var shift = SelectionOverlayWindow.IsDown(VirtualKey.Shift);
         var alt = SelectionOverlayWindow.IsDown(VirtualKey.Menu);
         switch (_drag)
@@ -464,6 +488,16 @@ internal sealed partial class LongAnnotateWindow
 
         _drag = Drag.None;
         _view?.ReleasePointerCaptures();
+        if (_secondClick is { } second)
+        {
+            // 双击，没拖开：标注没动过，做双击的那件事
+            _secondClick = null;
+            _grabbed = null;
+            second();
+            Changed();
+            return;
+        }
+
         switch (drag)
         {
             case Drag.Crop when _cropFresh && _crop is { } drawn && Math.Min(drawn.Width, drawn.Height) < ImageCrop.MinimumSide * _scale:
@@ -574,7 +608,7 @@ internal sealed partial class LongAnnotateWindow
             return SelectionOverlayWindow.HandleCursor(grip);
         }
 
-        return Annotation.Topmost(_document.Items, point, _scale) is not null ? InputSystemCursorShape.SizeAll : _tool switch
+        return HitAt(point) is not null ? InputSystemCursorShape.SizeAll : _tool switch
         {
             null => InputSystemCursorShape.Arrow,
             AnnotationKind.Text => InputSystemCursorShape.IBeam,

@@ -435,22 +435,31 @@ internal sealed partial class LongAnnotateWindow
         _backdrop?.Invalidate();
     }
 
-    /// <summary>换缩放（null = 适合宽度），画面中间那一点不动。</summary>
-    private void SetZoom(double? zoom)
+    /// <summary>换缩放（null = 适合宽度）：滚动框里 at 那一点底下的图不动，不给是画面正中（键盘）。</summary>
+    private void SetZoom(double? zoom, Windows.Foundation.Point? at = null)
     {
         var (width, height) = (_scroller.ViewportWidth, _scroller.ViewportHeight);
-        var x = (_scroller.HorizontalOffset + width / 2 - Math.Max(0, (width - _page.Width) / 2)) / _unit;
-        var y = (_scroller.VerticalOffset + height / 2 - Math.Max(0, (height - _page.Height) / 2)) / _unit;
+        var fixedAt = at ?? new Windows.Foundation.Point(width / 2, height / 2);
+        var x = (_scroller.HorizontalOffset + fixedAt.X - Math.Max(0, (width - _page.Width) / 2)) / _unit;
+        var y = (_scroller.VerticalOffset + fixedAt.Y - Math.Max(0, (height - _page.Height) / 2)) / _unit;
         _zoom = zoom;
         Fit();
         _scroller.UpdateLayout();
-        _scroller.ChangeView(Math.Max(0, x * _unit - width / 2), Math.Max(0, y * _unit - height / 2), null, true);
+        _scroller.ChangeView(
+            Math.Max(0, x * _unit + Math.Max(0, (width - _page.Width) / 2) - fixedAt.X),
+            Math.Max(0, y * _unit + Math.Max(0, (height - _page.Height) / 2) - fixedAt.Y), null, true);
+        if (at is not null)
+        {
+            // 指针没动，它底下还是图上那一点
+            _lastViewPoint = new Windows.Foundation.Point(x * _unit, y * _unit);
+        }
+
         UpdateCursor();
     }
 
     private void Zoom(bool up) => SetZoom(ZoomSteps.Next(_unit * _scale, up));
 
-    /// <summary>Ctrl+滚轮：一格 1.25 倍；触控板捏合发的是一串小格，按比例走。</summary>
+    /// <summary>Ctrl+滚轮、触控板捏合（发的是一串小格，按比例走）：一格 1.25 倍，指针底下那一点不动（mac 捏合同样）。</summary>
     private void OnWheel(object sender, PointerRoutedEventArgs e)
     {
         if (!SelectionOverlayWindow.IsDown(VirtualKey.Control))
@@ -460,7 +469,9 @@ internal sealed partial class LongAnnotateWindow
 
         e.Handled = true;
         var delta = e.GetCurrentPoint(_view).Properties.MouseWheelDelta;
-        SetZoom(Math.Clamp(_unit * _scale * Math.Pow(1.25, delta / 120.0), ZoomSteps.Smallest, ZoomSteps.Largest));
+        SetZoom(
+            Math.Clamp(_unit * _scale * Math.Pow(1.25, delta / 120.0), ZoomSteps.Smallest, ZoomSteps.Largest),
+            e.GetCurrentPoint(_scroller).Position);
     }
 
     /// <summary>看得见的那块图（_root 的 DIP，对到整像素）：外面那道描边贴着它。</summary>

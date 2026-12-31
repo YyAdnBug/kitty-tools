@@ -1,6 +1,6 @@
 // 长截图面板上长图的高度读数（照 mac ScrollCapture.swift 的 HeightReadingView）：上面 22 号半粗的高度数字，下面一行
-// 12 号「像素高 · 宽 N」（mac 10 号，Windows 最小的说明字 12），居中。数字变了整串交叉淡过去（mac contentTransition(.opacity)，
-// 写明故意不逐位滚）：两块字叠着轮流用，新的淡入、旧的同时淡出，Composition 做，不占主线程。
+// 11 号「像素高 · 宽 N」（mac 10），居中。数字变了整串交叉淡过去（mac contentTransition(.opacity) + Motion.snap 的 0.16 秒，
+// 写明故意不逐位滚），等宽数字（位数不变时不左右晃）：两块字叠着轮流用，新的淡入、旧的同时淡出，Composition 做，不占主线程。
 // 第一次显示、系统关了动画效果（同 mac 减弱动态效果）时直接换。读屏读一整句（两块字和说明那行都不进读屏树）。
 using System.Globalization;
 using KittyTools.Core;
@@ -15,9 +15,12 @@ namespace KittyTools;
 
 internal sealed partial class ScrollHeightReading : StackPanel
 {
+    /// <summary>淡过去多久（mac Motion.snap 的时长）。</summary>
+    private const double FadeSeconds = 0.16;
+
     private readonly TextBlock _caption = new()
     {
-        FontSize = 12,
+        FontSize = 11,
         Foreground = new SolidColorBrush(Theme.Shot.HudTertiaryLabel),
         HorizontalAlignment = HorizontalAlignment.Center,
     };
@@ -55,14 +58,14 @@ internal sealed partial class ScrollHeightReading : StackPanel
 
         // 上一次还没淡完又变了（手动滚得快时几十毫秒一个数）：只换字、接着淡，次次从头淡的话一直到不了实的
         var now = Environment.TickCount64;
-        var fades = _height >= 0 && !Motion.Reduced && now - _fadedAt >= MotionCurves.FadeInSeconds * 1000;
+        var fades = _height >= 0 && !Motion.Reduced && now - _fadedAt >= FadeSeconds * 1000;
         _height = height;
         if (fades)
         {
             _fadedAt = now;
             (_number, _previous) = (_previous, _number);
-            Motion.FadeIn(_number, MotionCurves.FadeInSeconds);
-            Motion.Fade(_previous, 0, MotionCurves.FadeInSeconds);
+            Motion.FadeIn(_number, FadeSeconds);
+            Motion.Fade(_previous, 0, FadeSeconds);
         }
 
         _number.Text = heightText;
@@ -77,6 +80,7 @@ internal sealed partial class ScrollHeightReading : StackPanel
             Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
             HorizontalAlignment = HorizontalAlignment.Center,
         };
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(number, FontNumeralAlignment.Tabular);
         AutomationProperties.SetAccessibilityView(number, AccessibilityView.Raw);
         return number;
     }
