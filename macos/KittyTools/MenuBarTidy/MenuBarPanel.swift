@@ -636,17 +636,20 @@ struct MenuBarItemIcon: View {
 }
 
 /// 系统菜单的符号（面板、搜索结果、刘海岛那一排、设置页三排共用）：公开的照 Image(systemName:) 画，蓝牙这几个系统私有的
-/// 从系统的符号包里取、按同样的字号画（MenuBarItems.systemGlyph），取不到画公开的替身
+/// 从系统的符号包里取、按同样的字号画（MenuBarItems.systemGlyph），取不到画公开的替身。声音、电池、专注模式画此刻的样子
+/// （MenuBarLiveIcons）
 struct MenuBarSymbol: View {
   let name: String
   let size: CGFloat
 
   var body: some View {
+    let name = MenuBarLiveIcons.shared.symbol(name)
     if let image = MenuBarItems.systemGlyph(name, pointSize: size) {
       Image(nsImage: image).renderingMode(.template)
     } else {
       Image(systemName: MenuBarItems.publicSymbol(name))
-        .symbolRenderingMode(.hierarchical)
+        // 带闪电的电池分层画时外壳是淡的，像用不了；菜单栏上是实心的
+        .symbolRenderingMode(name.hasSuffix(".bolt") ? .monochrome : .hierarchical)
         .font(.system(size: size, weight: .medium))
     }
   }

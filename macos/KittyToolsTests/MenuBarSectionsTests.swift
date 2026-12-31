@@ -658,6 +658,22 @@ struct MenuBarSectionsTests {
     #expect(!MenuBarItems.isInstalled("com.example.kitty.never-installed"))
   }
 
+  /// 菜单栏上会变的那几格（2026-12-31 用户：菜单栏上是耳机、设置里是喇叭）：电池照电量和充没充电；别的符号原样。
+  /// 换出来的名字系统里都得有，不然那一格是空的
+  @Test @MainActor func liveSystemIcons() {
+    typealias Live = MenuBarLiveIcons
+    #expect(Live.batterySymbol((plugged: true, percent: 30)) == "battery.100percent.bolt")
+    #expect(Live.batterySymbol((plugged: false, percent: 30)) == "battery.25percent")
+    #expect(Live.batterySymbol((plugged: false, percent: 100)) == Live.battery)
+    #expect(Live.batterySymbol(nil) == Live.battery)
+    #expect(Live.shared.symbol("wifi") == "wifi")
+    for name in [Live.sound, Live.battery, Live.focus] {
+      #expect(
+        NSImage(systemSymbolName: Live.shared.symbol(name), accessibilityDescription: nil) != nil)
+    }
+    #expect(MenuBarItems.Extra.resolve(identifier: "sound", label: nil)?.symbol == Live.sound)
+  }
+
   /// 27 上系统菜单栏进程托管的系统图标（2026-12-20 用户「27 上不展示系统的图标」）：一个图标一格、固定在「一直显示」，名单里
   /// 记过它在别的段也不算；它没在跑时也不当成「没在运行」接在后面。别的 App 照旧一个 App 一格、能拖
   @Test func systemIconsListedOneByOneOn27() {

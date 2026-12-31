@@ -64,6 +64,15 @@ struct HeadphonesTests {
     #expect(Headphones.symbol(named: "Beats Studio") == "beats.headphones")
     #expect(Headphones.symbol(named: "WH-1000XM5") == "headphones")
     #expect(Headphones.symbol(named: nil) == "headphones")
+    // 型号先于名字：改过名的 AirPods 照样认得（2026-12-31 用户的就是「2024 4c」）；不是苹果的、认不出的看名字
+    #expect(Headphones.symbol(named: "小黑", model: "2024 4c") == "airpodspro")
+    #expect(Headphones.symbol(named: "小黑", model: "2013 4c") == "airpods")
+    #expect(Headphones.symbol(named: "小黑", model: "200a 4c") == "airpodsmax")
+    #expect(Headphones.symbol(named: "小黑", model: "2011 4c") == "beats.headphones")
+    #expect(Headphones.symbol(named: "AirPods Pro", model: "ffff 4c") == "airpodspro")
+    for model in ["2024 5b", "2024", "", "Speaker", "zz 4c"] {
+      #expect(Headphones.kind(model: model) == nil)
+    }
     // 岛上那一条：还没读到电量时是 nil，读到了是 0…1；读屏里念名字和电量
     var level = Island.Level(kind: .device, fraction: -1, label: "AirPods Pro", glyph: "airpodspro")
     #expect(level.battery == nil && level.symbol == "airpodspro" && level.title == "已连接")

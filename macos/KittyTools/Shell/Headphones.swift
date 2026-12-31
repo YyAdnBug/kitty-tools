@@ -8,6 +8,7 @@
 // ponytail: 刚连上的那一下系统还没拿到电量（键不在）：调用方过一会儿再读一次；再没有就不显示电量
 
 import Foundation
+import UniformTypeIdentifiers
 
 nonisolated enum Headphones {
   /// 一副耳机的电量（0…1）：左右耳各一个（AirPods 这类），或者整机一个；充电盒不算
@@ -77,14 +78,28 @@ nonisolated enum Headphones {
     return parts.joined(separator: ":").uppercased()
   }
 
-  /// 照名字挑图标（系统符号，用 macOS 15 就有的那几个名字）
-  static func symbol(named name: String?) -> String {
-    let name = (name ?? "").lowercased()
+  /// 挑图标（系统符号，用 macOS 15 就有的那几个名字）：先看型号，认不出再看名字——改过名的 AirPods 名字里没有这几个字
+  /// （2026-12-31 用户的就是）
+  static func symbol(named name: String?, model: String? = nil) -> String {
+    let name = (model.flatMap(kind(model:)) ?? name ?? "").lowercased()
     if name.contains("airpods max") { return "airpodsmax" }
     if name.contains("airpods pro") { return "airpodspro" }
     if name.contains("airpods") { return "airpods" }
     if name.contains("beats") { return "beats.headphones" }
     return "headphones"
+  }
+
+  /// 音频设备的型号（苹果的蓝牙耳机是十六进制的「产品号 厂商号」，如「2024 4c」）→ 系统的类型表里它是哪一种
+  /// （「com.apple.airpods pro gen2 2023」）。编号不自己记：系统自己认得（CoreTypes 的设备型号「Device1,8228」），出了新款跟着系统走。
+  /// 不是苹果的、表里没有的（27.3 上是 AirPods 1、2 和第一代 Pro）是 nil
+  static func kind(model: String) -> String? {
+    let parts = model.split(separator: " ")
+    guard parts.count == 2, parts[1].lowercased() == "4c", let product = Int(parts[0], radix: 16),
+      let type = UTType(
+        tag: "Device1,\(product)", tagClass: UTTagClass(rawValue: "com.apple.device-model-code"),
+        conformingTo: nil), !type.isDynamic
+    else { return nil }
+    return type.identifier.replacingOccurrences(of: "-", with: " ")
   }
 
   /// 读这副耳机现在的电量（进程外，约 60 ms；读不到是 nil）
