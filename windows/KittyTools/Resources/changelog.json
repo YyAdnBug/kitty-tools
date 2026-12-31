@@ -1,6 +1,42 @@
 {
   "entries": [
     {
+      "version": "0.7.6",
+      "date": "2026-12-31",
+      "summary": "识字换成了随包自带的识别模型，中文、中英混排、小字和手机拍的图都认得准多了，也不用再装系统的识字组件。",
+      "summaryEn": "Text recognition now uses a built-in model. It’s far more accurate on Chinese, mixed Chinese and English, small text, and photos, and you no longer need to install the Windows OCR component.",
+      "items": [
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "识字换成随包的识别模型：中文、中英混排、小字、表格和手机拍的图都认得准多了，也不用再装系统的中文识字组件；截图翻译、钉图选字、一键打码跟着一起变准",
+          "textEn": "Text recognition now uses a bundled model: far more accurate on Chinese, mixed Chinese and English, small text, tables, and photos, with no need for the Windows OCR language pack. Screenshot translation, selecting text on pinned images, and auto-redact benefit too"
+        },
+        {
+          "type": "feat",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "在剪贴板和截图历史里搜图里的字更准了（从这一版起新存的图）",
+          "textEn": "Searching for text inside images in clipboard and screenshot history is more accurate, for images saved from this version on"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "电脑上同时装了英文和中文识字组件时，截图识字不再把中文认成乱码",
+          "textEn": "Text recognition no longer garbles Chinese on PCs that also have the English recognition component"
+        },
+        {
+          "type": "fix",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "剪贴板、启动器、翻译浮窗等面板每次打开都从最顶上看起",
+          "textEn": "Clipboard, launcher, translation, and other panels always open at the top of the list"
+        }
+      ]
+    },
+    {
       "version": "0.7.5",
       "date": "2026-12-30",
       "summary": "屏幕顶部多了一块刘海岛：空闲时也在，点开就是常用动作，录制、提醒和正在播放都挂在上面，外形能选刘海或胶囊。做成了的提示换成绿色对勾，还补上了一批小动画。",
