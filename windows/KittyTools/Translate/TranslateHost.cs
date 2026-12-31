@@ -114,6 +114,7 @@ internal static class TranslateHost
         if (_selectionBusy || ScreenshotSession.IsActive)
         {
             Log.Info("translate.selection-busy");
+            BeepIfCapturing();
             return;
         }
 
@@ -125,12 +126,16 @@ internal static class TranslateHost
             // 取词时的前台：替换原文要粘回它，粘之前核对进程还是不是它（PLAN-v9-translate B7）。
             // 前台是便签、正文里选了字（PLAN-v13 第 8 批，同 mac「便签里划词」）：直接读选区，不发 Ctrl+C；替换照常粘回那扇便签窗口。
             var source = Foreground.Get();
-            var note = NoteEditing.Focused() is { } editor && editor.SelectedText.Length > 0 ? NoteSelection(editor) : null;
-            var target = Foreground.IsOurs(source) && note is null ? null : new ReplaceTarget(string.Empty, source, Foreground.PidOf(source));
+            // 便签正文里没有选中的字：当没取到，不去读（那边的 Ctrl+C 不是选中的字）
+            var editor = NoteEditing.Focused();
+            var note = editor is { SelectedText.Length: > 0 } ? NoteSelection(editor) : null;
+            var target = Foreground.IsOurs(source) && note is null
+                ? null
+                : new ReplaceTarget(string.Empty, source, Foreground.PidOf(source), note is null ? null : NoteReplacement(editor!));
             // 读别的程序的选区花了多久（慢了记日志，PLAN-v41 R212）
             long? reading = null;
             string? text = note;
-            if (text is null)
+            if (editor is null)
             {
                 var started = Environment.TickCount64;
                 text = await SelectionReader.ReadAsync(CancellationToken.None);
@@ -176,7 +181,7 @@ internal static class TranslateHost
     /// <summary>
     /// 截图翻译：原文按设置记进剪贴板历史、或当成复制一次（F6）；浮窗照「浮窗位置」放（跟随鼠标 / 上次位置，D2 照 mac）。
     /// </summary>
-    /// <param name="shot">截图翻译、截图工具栏的「翻译」交过来的那块图（浮窗上给「盖回原图」，PLAN-v41 R210）；钉图上的翻译没有。</param>
+    /// <param name="shot">不用了（0.12.1 起浮窗上没有「盖回原图」，PLAN-v70 R431）：截图那边还在传，等它不传了连同 TranslateOverlayShot 一起删。</param>
     public static void ShowRecognized(string text, TranslateOverlayShot? shot = null)
     {
         if (SettingsService.Current.TranslateCopyRecognized && ClipboardWriter.WriteText(text))
@@ -188,116 +193,6 @@ internal static class TranslateHost
         ClipboardService.Instance?.Store.RecordOwnText(text);
         _window ??= new TranslateWindow();
         _window.ShowText(text, fromCopy: false);
-        // 钉图归截图这个功能：截图关着时不给（mac translateInPanel）；增量翻译接起来的不止这一张图，也不给
-        if (shot is not null && !_window.IsIncremental && Features.IsOn(Feature.Screenshot))
-        {
-            _window.SetOverlayShot(shot);
-        }
-    }
-
-    /// <summary>
-    /// 翻译浮窗上的「盖回原图」（PLAN-v41 R210，mac bbf72a35 / 6931460b overlayInPlace）：用截图翻译交过来的那张图走截图页里就地翻的同一套
-    /// （ScreenshotTranslator），钉在框选的原处。原文在浮窗那一次已经记过历史，这次不再记、不再写剪贴板。慢了（0.3 s，mac showIfSlow）提示上说「正在盖回原图…」；
-    /// 提示上的「以后都这样」才打开设置里的选单，不替人改设置（设置里已经是盖回时不给）。
-    /// </summary>
-    public static async void OverlayInPlace(TranslateOverlayShot shot)
-    {
-        // 浮窗开着时关掉了截图（钉图归它）：钉不上，别白翻一遍
-        if (!Features.IsOn(Feature.Screenshot))
-        {
-            SystemSound.Beep();
-            return;
-        }
-
-        _window?.Hide(restoreForeground: true);
-        var finished = false;
-        _ = SlowNoticeAsync();
-        try
-        {
-            var outcome = await ScreenshotTranslator.TranslateAsync(
-                shot.Bgra, shot.Width, shot.Height, shot.Scale, (_, _) => { }, CancellationToken.None, records: false);
-            finished = true;
-            // 合成要几秒：这期间又开始了截图，等框选收了再钉（同 mac untilCaptureEnds）
-            while (ScreenshotSession.IsActive)
-            {
-                await Task.Delay(100);
-            }
-
-            if (outcome.Image is not { } image)
-            {
-                NoticeHost.Show(T("没盖回去"), T("{0} 段都放不下", outcome.Leftovers.Count), NoticeTone.Warning);
-                return;
-            }
-
-            if (await ImageCodec.BgraToPngAsync(shot.Width, shot.Height, image) is not { } png)
-            {
-                NoticeHost.Show(T("合成失败"), string.Empty, NoticeTone.Error);
-                return;
-            }
-
-            PinHost.Show(png, shot.Bounds);
-            // 放不下的段没盖上：截图页里列在译文卡片上，钉图没有那张卡，只说一声
-            var detail = outcome.Leftovers.Count == 0 ? T("钉在框选的原处") : T("有 {0} 段放不下，没盖上", outcome.Leftovers.Count);
-            var settings = SettingsService.Current;
-            var always = new NoticeAction(T("以后都这样"), () =>
-            {
-                settings.TranslateScreenshotOverlay = true;
-                SettingsService.Save();
-            });
-            NoticeHost.Show(T("已盖回原图"), detail, NoticeTone.Success,
-                settings.TranslateScreenshotOverlay ? Array.Empty<NoticeAction>() : new[] { always });
-        }
-        // 没成的原因照 mac overlayTranslate 的说法（每种只说一次）：没识别到字（警告 + 怎么办）、合成失败、翻译失败（带原因）
-        catch (ScreenshotTranslator.Failure failure)
-        {
-            finished = true;
-            switch (failure.Kind)
-            {
-                case ScreenshotTranslator.FailureKind.NoText:
-                    NoticeHost.Show(T("没有识别到文字"), T("可以把选区框大一些再试"), NoticeTone.Warning);
-                    break;
-                // 识字出错（块 4 PLAN-v42 R220 分出来的一种，说法同截图页）
-                case ScreenshotTranslator.FailureKind.Recognize:
-                    NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
-                    break;
-                case ScreenshotTranslator.FailureKind.Compose:
-                    NoticeHost.Show(T("合成失败"), string.Empty, NoticeTone.Error);
-                    break;
-                // 没装识字组件：和截图翻译入口同一种说法、同一颗打开系统设置的按钮（ScreenshotSession.TranslateSelectionAsync）
-                case ScreenshotTranslator.FailureKind.NoEngine:
-                    NoticeHost.Show(
-                        T("没装中文识字组件"),
-                        T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
-                        NoticeTone.Warning,
-                        NoticeActions.SystemSettings("ms-settings:regionlanguage"));
-                    break;
-                // 没有启用的翻译服务：原因原样说
-                default:
-                    NoticeHost.Show(T("翻译失败"), failure.Message, NoticeTone.Error);
-                    break;
-            }
-        }
-        catch (TranslateError error)
-        {
-            finished = true;
-            NoticeHost.Show(T("翻译失败"), error.Message, NoticeTone.Error);
-        }
-        catch (Exception ex)
-        {
-            finished = true;
-            Log.Error("translate.overlay-in-place-failed", ex);
-            NoticeHost.Show(T("合成失败"), string.Empty, NoticeTone.Error);
-        }
-
-        async Task SlowNoticeAsync()
-        {
-            await Task.Delay(300);
-            if (!finished)
-            {
-                // 进行中：一直挂着、带一条走动的进度条，直到结果那条换上（mac island.showIfSlow 是进度态，不是几秒就收的普通提示）
-                NoticeHost.ShowProgress(T("正在盖回原图…"), string.Empty, double.NaN);
-            }
-        }
     }
 
     /// <param name="ends">用户特意关的（见 TranslateWindow.Hide）；别的面板打开、开始截图这些让它让路的不算。</param>
@@ -347,6 +242,120 @@ internal static class TranslateHost
     private static string NoteSelection(NoteEditor editor) => NoteImages.Stripping(editor.SelectedText);
 
     /// <summary>
+    /// 便签里划的词换成译文（一步撤销，换的是存的形式）：还是那条便签、选的还是那段字才换，不然给 false（同 mac NoteSelection.replace）。
+    /// </summary>
+    private static Func<string, bool> NoteReplacement(NoteEditor editor)
+    {
+        var (id, selected) = (editor.NoteId, editor.SelectedText);
+        return text =>
+        {
+            if (id is null || editor.NoteId != id || editor.SelectedText != selected)
+            {
+                return false;
+            }
+
+            editor.InsertText(text);
+            return true;
+        };
+    }
+
+    /// <summary>译文写进剪贴板、记进剪贴板历史。</summary>
+    private static bool CopyResult(string text)
+    {
+        if (!ClipboardWriter.WriteText(text))
+        {
+            return false;
+        }
+
+        ClipboardService.Instance?.MarkOwnWrite();
+        ClipboardService.Instance?.Store.RecordOwnText(text);
+        return true;
+    }
+
+    /// <summary>没换成：译文留在剪贴板，说一声为什么。</summary>
+    private static bool CopyInstead(string text, string reason, NoticeTone tone)
+    {
+        if (CopyResult(text))
+        {
+            NoticeHost.Show(T("已复制译文"), reason, tone);
+        }
+        else
+        {
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着"), NoticeTone.Error);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 用译文换掉取词时选中的那段（浮窗「替换原文」、划词翻译并替换共用，PLAN-v70 R430，照 mac pasteBack）：便签里的直接换；别的程序切回去、
+    /// 核对选中的还是原来那段（等译文的几秒里点到了别处，会粘进别的输入框）再粘，粘完看那段还选不选着（只读的网页、文档粘不进去）。
+    /// UIA 读不到的程序照旧直接粘、当作成了。返回换成了没有；没换成的这里已经说过原因、译文也已经拷好。
+    /// </summary>
+    public static async Task<bool> ReplaceAsync(string text, ReplaceTarget target)
+    {
+        if (target.Note is { } replace)
+        {
+            return replace(text) || CopyInstead(text, T("便签里的原文已经改了，没有替换"), NoticeTone.Normal);
+        }
+
+        bool IsThere() => Foreground.PidOf(Foreground.Get()) == target.ProcessId;
+
+        if (target.Window == default || Foreground.PidOf(target.Window) != target.ProcessId)
+        {
+            return CopyInstead(text, T("取词的窗口已经关了，没有替换"), NoticeTone.Normal);
+        }
+
+        // 浮窗收起后前台可能还没还回去；切不回去的交给 Paster 说（管理员窗口、没能切回）
+        var before = IsThere() || Foreground.Restore(target.Window) ? await SelectionReader.CurrentAsync() : (SelectionReadKind.Unknown, null);
+        if (!SelectionRead.StillSelects(target.Text, before.Kind, before.Text))
+        {
+            // 前台刚还回去，那边的焦点可能还没落好：等一下再认一次
+            await Task.Delay(100);
+            before = await SelectionReader.CurrentAsync();
+        }
+
+        if (!SelectionRead.StillSelects(target.Text, before.Kind, before.Text))
+        {
+            Log.Info("translate.replace-changed");
+            return CopyInstead(text, T("选中的文字已经变了，没有替换"), NoticeTone.Warning);
+        }
+
+        if (!Paster.Paste(target.Window, () => CopyResult(text), ClipboardService.Instance))
+        {
+            return false;
+        }
+
+        if (before.Kind == SelectionReadKind.Unknown || text == target.Text)
+        {
+            return true;
+        }
+
+        // 粘完那段还原样选着 = 没粘进去。读到变了就是成了，最多看 0.8 秒；用户换去别处就不看了
+        for (var round = 0; round < 8; round++)
+        {
+            await Task.Delay(100);
+            if (!IsThere() || await SelectionReader.CurrentAsync() != before)
+            {
+                return true;
+            }
+        }
+
+        Log.Warn("translate.replace-unchanged");
+        NoticeHost.Show(T("已复制译文"), T("这里粘不进去，原文没有变"), NoticeTone.Warning);
+        return false;
+    }
+
+    /// <summary>被「正在截图」拦下的响一声。</summary>
+    private static void BeepIfCapturing()
+    {
+        if (ScreenshotSession.IsActive)
+        {
+            SystemSound.Beep();
+        }
+    }
+
+    /// <summary>
     /// 划词翻译并替换（静默，照 mac translateAndReplace，PLAN-v9-translate F7）：取词 → 第一个启用的服务翻译（等完整结果）→
     /// 补回原选区首尾的空白 → 粘回替换选区。不开浮窗，用轻提示报进度和结果；翻译期间再按一次热键取消。默认不设快捷键。
     /// 等结果的几秒里前台换了程序、或自家窗口到了前台，就只复制不粘（免得粘进别处）。
@@ -363,40 +372,50 @@ internal static class TranslateHost
 
         if (_selectionBusy || ScreenshotSession.IsActive)
         {
+            BeepIfCapturing();
             return;
         }
 
-        // 前台是便签、正文里选了字（PLAN-v13 第 8 批）：读选区、译完直接换掉选区（不经剪贴板）
-        if (NoteEditing.Focused() is { } noteEditor && noteEditor.SelectedText.Length > 0)
-        {
-            await ReplaceInNoteAsync(noteEditor);
-            return;
-        }
-
+        // 前台是便签（PLAN-v13 第 8 批）：直接读选区、译完换掉选区，不经剪贴板；没选字的不去读
+        var editor = NoteEditing.Focused();
         // 自家浮层在前台时先收起、把前台还给原来的程序：不然读到的、粘进去的都是自己。
         // 固定着的翻译浮窗收起后，替换完（成没成都算）不抢焦点地原样露回来（PLAN-v11 C5，同 mac）。
-        OverlayHost.Hide(restoreForeground: true);
         var reappear = false;
-        if (_window is { IsVisible: true } window && Foreground.IsOurs(Foreground.Get()))
+        if (editor is null)
         {
-            reappear = SettingsService.Current.TranslatePinned;
-            window.Hide(restoreForeground: true);
+            OverlayHost.Hide(restoreForeground: true);
+            if (_window is { IsVisible: true } window && Foreground.IsOurs(Foreground.Get()))
+            {
+                reappear = SettingsService.Current.TranslatePinned;
+                window.Hide(restoreForeground: true);
+            }
         }
 
+        // 取词期间再按一次就取消了，所以取词之前就放上去
+        var cts = new CancellationTokenSource();
+        _replace = cts;
         try
         {
             var source = Foreground.Get();
-            var pid = Foreground.PidOf(source);
+            var target = new ReplaceTarget(
+                string.Empty, source, Foreground.PidOf(source), editor is { SelectedText.Length: > 0 } ? NoteReplacement(editor) : null);
             string? text;
             _selectionBusy = true;
             try
             {
-                text = await SelectionReader.ReadAsync(CancellationToken.None);
+                text = editor is null
+                    ? await SelectionReader.ReadAsync(CancellationToken.None)
+                    : target.Note is null ? null : NoteSelection(editor);
             }
             finally
             {
                 // 取完词就放开，等网络时不挡别的热键。
                 _selectionBusy = false;
+            }
+
+            if (cts.IsCancellationRequested)
+            {
+                return;
             }
 
             if (string.IsNullOrWhiteSpace(text))
@@ -405,8 +424,6 @@ internal static class TranslateHost
                 return;
             }
 
-            var cts = new CancellationTokenSource();
-            _replace = cts;
             NoticeHost.Show(T("翻译中…"), T("再按一次快捷键取消"), NoticeTone.Normal,
                 new NoticeAction(T("取消"), () =>
                 {
@@ -415,58 +432,47 @@ internal static class TranslateHost
                         TranslateAndReplace();
                     }
                 }));
-            try
+            var result = TranslateSession.Rewrap(await TranslateCoordinator.TranslateOnceAsync(text, cts.Token), text);
+            if (cts.IsCancellationRequested)
             {
-                var result = TranslateSession.Rewrap(await TranslateCoordinator.TranslateOnceAsync(text, cts.Token), text);
-                if (cts.IsCancellationRequested)
-                {
-                    return;
-                }
-
-                var now = Foreground.Get();
-                if (source == default || Foreground.IsOurs(now) || Foreground.PidOf(now) != pid)
-                {
-                    if (ClipboardWriter.WriteText(result))
-                    {
-                        ClipboardService.Instance?.MarkOwnWrite();
-                        ClipboardService.Instance?.Store.RecordOwnText(result);
-                    }
-
-                    NoticeHost.Show(T("已复制译文"), T("前台已不是取词的程序，没有替换"), NoticeTone.Normal);
-                    return;
-                }
-
-                // 失败时 Paster 自己会说原因（切不回去 / 管理员窗口 / 剪贴板被占）。
-                if (Paster.Paste(source, () => ClipboardWriter.WriteText(result), ClipboardService.Instance))
-                {
-                    ClipboardService.Instance?.Store.RecordOwnText(result);
-                    NoticeHost.Show(T("已替换为译文"), TranslateSession.Excerpt(result), NoticeTone.Success);
-                }
+                return;
             }
-            catch (OperationCanceledException) when (cts.IsCancellationRequested)
-            {
-                // 取消时提示已经换成「已取消」了。
-            }
-            catch (Exception ex)
-            {
-                if (!cts.IsCancellationRequested)
-                {
-                    // 重试 = 再划一次：前台还是取词的程序（点提示不激活本 App），选区多半还在。
-                    NoticeHost.Show(T("翻译失败"), ex.Message, NoticeTone.Error, new NoticeAction(T("重试"), TranslateAndReplace));
-                }
-            }
-            finally
-            {
-                if (_replace == cts)
-                {
-                    _replace = null;
-                }
 
-                cts.Dispose();
+            // 往下是粘贴和核对：再按一次快捷键就是新的一次，不算取消
+            _replace = null;
+            // 等结果的几秒里前台换了程序、或自家窗口到了前台：只复制，不把那个程序拉回来
+            var now = Foreground.Get();
+            if (target.Note is null && (source == default || Foreground.IsOurs(now) || Foreground.PidOf(now) != target.ProcessId))
+            {
+                CopyInstead(result, T("前台已不是取词的程序，没有替换"), NoticeTone.Normal);
+                return;
+            }
+
+            if (await ReplaceAsync(result, target with { Text = text }))
+            {
+                NoticeHost.Show(T("已替换为译文"), TranslateSession.Excerpt(result), NoticeTone.Success);
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // 取消时提示已经换成「已取消」了。
+        }
+        catch (Exception ex)
+        {
+            if (!cts.IsCancellationRequested)
+            {
+                // 重试 = 再划一次：前台还是取词的程序（点提示不激活本 App），选区多半还在。
+                NoticeHost.Show(T("翻译失败"), ex.Message, NoticeTone.Error, new NoticeAction(T("重试"), TranslateAndReplace));
             }
         }
         finally
         {
+            if (_replace == cts)
+            {
+                _replace = null;
+            }
+
+            cts.Dispose();
             if (reappear)
             {
                 _window?.Reappear();
@@ -500,62 +506,5 @@ internal static class TranslateHost
         }
 
         ShowText(text, fromCopy: true);
-    }
-
-    /// <summary>便签里的「划词翻译并替换」：译完时还是那条便签、选的还是那段字才换（一步撤销，换的是存的形式）；不然只复制译文。</summary>
-    private static async Task ReplaceInNoteAsync(NoteEditor editor)
-    {
-        var noteId = editor.NoteId;
-        var selected = editor.SelectedText;
-        var text = NoteSelection(editor);
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            NoticeHost.Show(T("没有选中文字"), string.Empty, NoticeTone.Warning);
-            return;
-        }
-
-        var cts = new CancellationTokenSource();
-        _replace = cts;
-        NoticeHost.Show(T("翻译中…"), T("再按一次快捷键取消"), NoticeTone.Normal);
-        try
-        {
-            var result = TranslateSession.Rewrap(await TranslateCoordinator.TranslateOnceAsync(text, cts.Token), text);
-            if (cts.IsCancellationRequested)
-            {
-                return;
-            }
-
-            if (editor.NoteId == noteId && editor.SelectedText == selected)
-            {
-                editor.InsertText(result);
-                ClipboardService.Instance?.Store.RecordOwnText(result);
-                NoticeHost.Show(T("已替换为译文"), TranslateSession.Excerpt(result), NoticeTone.Success);
-            }
-            else if (ClipboardWriter.WriteText(result))
-            {
-                ClipboardService.Instance?.MarkOwnWrite();
-                ClipboardService.Instance?.Store.RecordOwnText(result);
-                NoticeHost.Show(T("已复制译文"), T("选区已经变了，没有替换"), NoticeTone.Normal);
-            }
-        }
-        catch (OperationCanceledException) when (cts.IsCancellationRequested)
-        {
-        }
-        catch (Exception ex)
-        {
-            if (!cts.IsCancellationRequested)
-            {
-                NoticeHost.Show(T("翻译失败"), ex.Message, NoticeTone.Error);
-            }
-        }
-        finally
-        {
-            if (_replace == cts)
-            {
-                _replace = null;
-            }
-
-            cts.Dispose();
-        }
     }
 }

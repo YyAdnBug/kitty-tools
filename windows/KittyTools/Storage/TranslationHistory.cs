@@ -112,7 +112,7 @@ internal sealed class TranslationHistory
         var trimmed = query.Trim();
         if (trimmed.Length > 0)
         {
-            conditions.Add("(source LIKE $q OR result LIKE $q)");
+            conditions.Add(@"(source LIKE $q ESCAPE '\' OR result LIKE $q ESCAPE '\')");
         }
 
         if (favoritesOnly)
@@ -129,7 +129,8 @@ internal sealed class TranslationHistory
         using var statement = _database.Connection.Prepare(sql);
         if (trimmed.Length > 0)
         {
-            statement.BindText(1, "%" + trimmed + "%");
+            // % 和 _ 是用户要找的字，不是通配符（PLAN-v70 R433，mac 同）
+            statement.BindText(1, "%" + trimmed.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%");
         }
 
         while (statement.Step())
@@ -240,6 +241,7 @@ internal sealed class TranslationHistory
     /// <summary>开 / 关历史列表时清掉撤销栈（mac HistoryList.reset）：上一次打开时删的不能在这一次撤回来。</summary>
     public void ClearUndo() => _deleted.Clear();
 
+    /// <summary>撤销删除：按原样插回（同一个编号、时间、收藏）；这期间又翻过同一句（同原文 + 同目标的那条已经在了）就不插（mac restore）。</summary>
     public TranslationEntry? Undo()
     {
         if (_deleted.Count == 0)
@@ -249,6 +251,11 @@ internal sealed class TranslationHistory
 
         var entry = _deleted[^1];
         _deleted.RemoveAt(_deleted.Count - 1);
+        if (Find(entry.Source, entry.TargetLang) is { } newer)
+        {
+            return newer;
+        }
+
         Insert(entry.Id, entry.Source, entry.SourceLang, entry.TargetLang, entry.Result, entry.Service,
             entry.CreatedAt, entry.Favorite);
         Changed?.Invoke();
@@ -293,7 +300,8 @@ internal sealed class TranslationHistory
 
             var id = Guid.NewGuid().ToString("D").ToUpperInvariant();
             Insert(id, stored, null, target, result, word.Service ?? "unknown",
-                word.CreatedAt?.ToUnixTimeMilliseconds() ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                // 不晚于现在：那台电脑的钟快时，不然它一直排在最上面（mac 同）
+                Math.Min(word.CreatedAt?.ToUnixTimeMilliseconds() ?? long.MaxValue, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()),
                 favorite: true);
             added++;
         }
@@ -455,5 +463,12 @@ internal sealed class TranslationHistory
         Favorite = statement.GetInt32(7) == 1,
     };
 
-    private static string Stored(string source) => source.Trim('\r', '\n', ' ', '\t');
+    /// <summary>存进库里的原文：去首尾空白、最多 1 万字（同 mac；记、找、收藏按同一个规则认同一条）。不切开一个代理对。</summary>
+    private static string Stored(string source)
+    {
+        var text = source.Trim();
+        return text.Length <= MaxSource ? text : text[..(char.IsHighSurrogate(text[MaxSource - 1]) ? MaxSource - 1 : MaxSource)];
+    }
+
+    private const int MaxSource = 10_000;
 }

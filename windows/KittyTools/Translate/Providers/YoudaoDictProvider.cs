@@ -29,7 +29,7 @@ internal static class YoudaoDictProvider
 
         if (string.IsNullOrEmpty(entry))
         {
-            throw new TranslateError(T("有道词典里没有这个词"));
+            throw new TranslateError(T("有道词典里没有这个词"), TranslateErrorKind.NotFound);
         }
 
         yield return entry;

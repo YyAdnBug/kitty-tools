@@ -140,6 +140,17 @@ public static class TranslateSession
         return head.Length < trimmed.Length ? head + "…" : head;
     }
 
+    /// <summary>
+    /// 主结果出来时读屏念什么（PLAN-v70 R435，mac announcement）：服务名 + 译文开头两句，最多 80 个字。焦点在原文框里，结果出来了读屏不知道。
+    /// </summary>
+    public static string Announcement(string service, string text)
+    {
+        var sentences = text.Split('\n').SelectMany(line => LongText.Sentences(line + "\n")).Where(sentence => !string.IsNullOrWhiteSpace(sentence));
+        var head = new System.Globalization.StringInfo(string.Concat(sentences.Take(2)).Trim());
+        var shown = head.LengthInTextElements > 80 ? head.SubstringByTextElements(0, 80) + "…" : head.String;
+        return T("{0}：{1}", service, shown);
+    }
+
     /// <summary>浮窗最矮多高（也是拖下边的下限）。</summary>
     public const double MinHeight = 220;
 

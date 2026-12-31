@@ -2,10 +2,11 @@
 // 思考参数被拒降一档、max_tokens 被拒去掉它，判断在 Core AiEndpoint.Retry；正文已经露出来以后不重发）。
 // 成功的带法按「地址 + 模型 + 附加请求参数」记在内存里，下次直接从它开始。
 // 附加请求参数（PLAN-v60 §2）最后并进去：重发时去掉的只是程序自己带的，用户写的一直在；服务端不认就照原话报。
-// 输出到上限（finish_reason = length / stop_reason = max_tokens）时先给半截、再抛 Truncated。
+// 没翻完的（输出到上限，或服务中途停下，Core AiReply.Ending）先给半截、再抛 Truncated / Stopped；停下时一个字都没有的抛 Refused（PLAN-v70 R427）。
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 
 namespace KittyTools;
 
@@ -47,13 +48,15 @@ internal static class AiStreamRunner
             }
 
             ExtraBody.Merge(request, extra);
-            var text = new StreamingText();
-            var truncated = false;
+            // 要翻的那段（最后一条消息）：清洗译文时看引号、</think> 是不是原文带来的
+            var source = ((body["messages"] as JsonArray)?.LastOrDefault() as JsonObject)?["content"]?.GetValue<string>() ?? string.Empty;
+            var text = new StreamingText(source);
+            var ending = AiEnding.None;
             var changed = false;
             string? shown = null;
             AiAttempt? retry = null;
 
-            var events = TranslateHttp.StreamAsync(url, headers, request, cancellationToken)
+            var events = TranslateHttp.StreamAsync(url, headers, request, cancellationToken, patient: ExtraBody.OwnsThinking(extra))
                 .GetAsyncEnumerator(cancellationToken);
             try
             {
@@ -83,13 +86,14 @@ internal static class AiStreamRunner
                     }
                     catch (JsonException)
                     {
+                        Log.Warn($"translate.bad-chunk chars={events.Current.Length}");
                         continue;
                     }
 
                     using (document)
                     {
                         var root = document.RootElement;
-                        var serverMessage = TranslateHttp.ServerMessage(root);
+                        var serverMessage = AiReply.Message(root);
                         if (serverMessage is not null)
                         {
                             // 流里报的错（状态码是 200）：正文还没露出来、说的是不认的参数时同样换一种带法重发
@@ -104,12 +108,22 @@ internal static class AiStreamRunner
                         }
 
                         var piece = delta(root);
+                        if (piece.IsWhole)
+                        {
+                            text = new StreamingText(source);
+                        }
+
                         if (piece.Text is { } content)
                         {
                             text.Append(content);
                         }
 
-                        truncated |= piece.IsTruncated;
+                        ending = ending == AiEnding.None ? piece.Ending : ending;
+                        if (piece.OddEnding is { } odd)
+                        {
+                            Log.Info($"translate.odd-ending reason={odd}");
+                        }
+
                         var visible = text.Visible;
                         if ((visible.Length > 0 || piece.IsThinking || text.IsThinking) && visible != shown)
                         {
@@ -139,7 +153,7 @@ internal static class AiStreamRunner
             var final = text.Final;
             if (final.Length == 0)
             {
-                throw TranslateError.EmptyResult;
+                throw ending == AiEnding.Stopped ? TranslateError.Refused : TranslateError.EmptyResult;
             }
 
             if (!changed || shown != final)
@@ -147,83 +161,12 @@ internal static class AiStreamRunner
                 yield return final;
             }
 
-            if (truncated)
+            if (ending != AiEnding.None)
             {
-                throw TranslateError.Truncated;
+                throw ending == AiEnding.Stopped ? TranslateError.Stopped : TranslateError.Truncated;
             }
 
             yield break;
-        }
-    }
-
-    public static StreamDelta OpenAiDelta(JsonElement root)
-    {
-        if (root.ValueKind != JsonValueKind.Object ||
-            !root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array ||
-            choices.GetArrayLength() == 0)
-        {
-            return default;
-        }
-
-        var choice = choices[0];
-        var thinking = false;
-        string? text = null;
-        if (choice.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object)
-        {
-            if (delta.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String)
-            {
-                text = content.GetString();
-            }
-
-            foreach (var name in new[] { "reasoning_content", "reasoning" })
-            {
-                if (delta.TryGetProperty(name, out var reasoning) && reasoning.ValueKind == JsonValueKind.String &&
-                    !string.IsNullOrEmpty(reasoning.GetString()))
-                {
-                    thinking = true;
-                }
-            }
-        }
-
-        var truncated = choice.TryGetProperty("finish_reason", out var finish) &&
-                        finish.ValueKind == JsonValueKind.String && finish.GetString() == "length";
-        return new StreamDelta(text, thinking, truncated);
-    }
-
-    public static StreamDelta AnthropicDelta(JsonElement root)
-    {
-        if (root.ValueKind != JsonValueKind.Object ||
-            !root.TryGetProperty("type", out var type) || type.ValueKind != JsonValueKind.String)
-        {
-            return default;
-        }
-
-        switch (type.GetString())
-        {
-            case "content_block_delta":
-                if (root.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object &&
-                    delta.TryGetProperty("type", out var deltaType) && deltaType.ValueKind == JsonValueKind.String)
-                {
-                    return deltaType.GetString() switch
-                    {
-                        "text_delta" => new StreamDelta(
-                            delta.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String
-                                ? text.GetString()
-                                : null),
-                        "thinking_delta" => new StreamDelta(null, true),
-                        _ => default,
-                    };
-                }
-
-                return default;
-            case "message_delta":
-                var truncated = root.TryGetProperty("delta", out var messageDelta) &&
-                                messageDelta.ValueKind == JsonValueKind.Object &&
-                                messageDelta.TryGetProperty("stop_reason", out var stop) &&
-                                stop.ValueKind == JsonValueKind.String && stop.GetString() == "max_tokens";
-                return new StreamDelta(null, false, truncated);
-            default:
-                return default;
         }
     }
 }

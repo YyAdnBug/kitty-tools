@@ -3,7 +3,7 @@
 // key 是公开的固定值，不是密钥：不进凭据管理器、设置里没有密钥那一节。提示词用智谱那份（ZhipuProvider.Messages：中文 system +
 // <原文> 标签；mac 实测官方 README 那句「请将以下文本翻译为…」的写法，原文是问句、指令时它会去回答）。
 // 关思考照官方脚本传 chat_template_kwargs.enable_thinking = false，temperature 0。只有这一档：开着思考时正文前面多一段只有闭标签的
-// </think>（mac 实测），StreamingText 去不掉；哪天不认这个参数报 400 就照常报错，不退到不关思考那一档出脏字。
+// </think>（mac 实测），整段想的字都会先露出来；哪天不认这个参数报 400 就照常报错，不退到不关思考那一档出脏字。
 using System.Text.Json.Nodes;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -49,7 +49,7 @@ internal static class BiliIndexProvider
             },
         };
         await foreach (var piece in AiStreamRunner.RunAsync(
-                           Endpoint, headers, body, tiers, model, AiStreamRunner.OpenAiDelta, cancellationToken))
+                           Endpoint, headers, body, tiers, model, AiReply.OpenAi, cancellationToken))
         {
             yield return piece;
         }

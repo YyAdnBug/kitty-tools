@@ -20,7 +20,8 @@ using Windows.Win32.Foundation;
 namespace KittyTools;
 
 /// <summary>
-/// 截图翻译交给浮窗的那块图（PLAN-v41 R210）：选区连标注合成的 BGRA（和冻结帧 1:1）、它在屏幕上的位置（物理像素）、那块屏每 DIP 几个像素。
+/// 截图翻译交给浮窗的那块图（PLAN-v41 R210；浮窗 0.12.1 起不用它了，PLAN-v70 R431，等截图那边不传了就删）：选区连标注合成的 BGRA
+/// （和冻结帧 1:1）、它在屏幕上的位置（物理像素）、那块屏每 DIP 几个像素。
 /// </summary>
 internal sealed record TranslateOverlayShot(byte[] Bgra, int Width, int Height, PixelBounds Bounds, double Scale);
 
@@ -51,8 +52,11 @@ internal sealed class TranslateCard
     public bool Explained { get; set; }
 }
 
-/// <summary>划词来的会话：取到的原文（不去首尾空白，替换时照它补回）、取词时的前台窗口和它的进程（粘之前核对）。</summary>
-internal sealed record ReplaceTarget(string Text, HWND Window, uint ProcessId);
+/// <summary>
+/// 划词来的会话：取到的原文（不去首尾空白，替换时照它补回）、取词时的前台窗口和它的进程（粘之前核对）。
+/// Note：便签里划的词，直接换掉那段字（一步撤销、不经剪贴板）；那段字已经改了给 false（PLAN-v70 R430）。
+/// </summary>
+internal sealed record ReplaceTarget(string Text, HWND Window, uint ProcessId, Func<string, bool>? Note = null);
 
 internal sealed class TranslateCoordinator
 {
@@ -92,6 +96,9 @@ internal sealed class TranslateCoordinator
 
     /// <summary>给读屏的播报（焦点一直在原文框，卡上的对勾、星标读屏看不到）。</summary>
     public event Action<string>? Announce;
+
+    /// <summary>主结果定下来了，要念的那句（服务名 + 开头两句；浮窗在前台才念，PLAN-v70 R435）。</summary>
+    public event Action<string>? Settled;
 
     public IReadOnlyList<TranslateCard> Cards => _cards;
 
@@ -148,12 +155,6 @@ internal sealed class TranslateCoordinator
     public Lang? AbandonedTarget { get; private set; }
 
     public ReplaceTarget? Replace { get; private set; }
-
-    /// <summary>
-    /// 这次原文来自截图翻译、知道选区在哪（截图翻译、截图工具栏的「翻译」；PLAN-v41 R210，mac bbf72a35 可发现性 H1）：原文那一排多一颗
-    /// 「盖回原图」，点了把译文盖回这张图、钉在框选的原处。别的来源开始翻译、清空、浮窗收起时清掉（整块选区的像素，不一直留着）。
-    /// </summary>
-    public TranslateOverlayShot? OverlayShot { get; set; }
 
     /// <summary>
     /// 这次的原文不是单词、启用的服务却都只能查词（有道词典）：一张卡都没开，结果区说「启用的服务只能查单词」、带「打开翻译设置」，
@@ -228,7 +229,6 @@ internal sealed class TranslateCoordinator
         MissedSelection = missedSelection;
         TranslatedSource = null;
         Replace = null;
-        OverlayShot = null;
         OnlyDictionaries = false;
         _copiedSource = null;
         _entry = null;
@@ -300,8 +300,6 @@ internal sealed class TranslateCoordinator
     {
         SourceText = text;
         Replace = replace;
-        // 截图翻译在这之后另设（TranslateHost.ShowRecognized）
-        OverlayShot = null;
         _copiedSource = fromCopy ? text.Trim() : null;
         _entry = null;
         Start();
@@ -326,9 +324,8 @@ internal sealed class TranslateCoordinator
                            !TranslateKinds.IsDictionary(card.Service.Kind))
             .ToDictionary(card => card.Service.Id, card => card.Text);
         SourceText = TranslateAppend.Source(SourceText, text);
-        // 替换、盖回只管得了一段原文：接过以后都不给
+        // 替换只管得了一段原文：接过以后不给
         Replace = null;
-        OverlayShot = null;
         _copiedSource = fromCopy ? SourceText : null;
         Start(earlier: earlier);
         return step;
@@ -436,6 +433,8 @@ internal sealed class TranslateCoordinator
             StopRun(serviceId);
             _cards.RemoveAt(index);
             Changed?.Invoke();
+            // 收掉的那张排在前面、后面的已经翻好了：主结果轮到后面那张
+            SettlePrimary();
             return;
         }
 
@@ -575,7 +574,8 @@ internal sealed class TranslateCoordinator
 
     /// <summary>
     /// 静默替换（划词翻译并替换）：不开浮窗、不动当前会话，按顺序用启用的服务（没折叠的先试）、等完整结果；记历史（开着的话）。
-    /// 一个服务失败就试下一个（第四轮体检 U14，同 mac）；取消、截断不换（截断的半截不该悄悄换成别家的全文）。
+    /// 一个服务失败就试下一个（第四轮体检 U14，同 mac）；取消、截断不换（截断的半截不该悄悄换成别家的全文），服务中途停下的照样换
+    /// （内容审核一家一个样，PLAN-v70 R427）。
     /// 不接行、不用单词模式：要替换回去的是译文、段落得保住。
     /// </summary>
     public static async Task<string> TranslateOnceAsync(string source, CancellationToken cancellationToken)
@@ -788,6 +788,12 @@ internal sealed class TranslateCoordinator
                 return;
             }
 
+            // 摆着上一次的译文时，一个字没出不能悄悄当成翻完了（PLAN-v70 R428）
+            if (latest.Length == 0 && card.Earlier.Length > 0)
+            {
+                throw TranslateError.EmptyResult;
+            }
+
             Log.Info($"translate.done kind={card.Service.Kind} ms={Environment.TickCount64 - started} chars={latest.Length}");
             card.State = CardState.Done;
             card.Text = latest;
@@ -807,12 +813,20 @@ internal sealed class TranslateCoordinator
                 return;
             }
 
-            // 截断：半截照常显示、另写一行说明；不写历史、不自动复制（主结果不认它）。
+            // 截断、服务中途停下：半截照常显示、另写一行说明；不写历史、不自动复制（主结果不认它）。
             var error = ex as TranslateError ?? new TranslateError(T("翻译失败，请重试"));
-            Log.Warn($"translate.failed kind={card.Service.Kind} ms={Environment.TickCount64 - started} " +
-                     $"error={(ex is TranslateError ? error.Kind.ToString() : ex.GetType().Name)} status={error.Status?.ToString() ?? "-"} " +
-                     $"truncated={error == TranslateError.Truncated}");
-            var truncated = error == TranslateError.Truncated && latest.Length > 0;
+            if (error.Kind == TranslateErrorKind.NotFound)
+            {
+                Log.Info($"translate.not-found kind={card.Service.Kind}");
+            }
+            else
+            {
+                Log.Warn($"translate.failed kind={card.Service.Kind} ms={Environment.TickCount64 - started} " +
+                         $"error={(ex is TranslateError ? error.Kind.ToString() : ex.GetType().Name)} status={error.Status?.ToString() ?? "-"} " +
+                         $"truncated={error == TranslateError.Truncated} stopped={error == TranslateError.Stopped}");
+            }
+
+            var truncated = error.KeepsHalf && latest.Length > 0;
             card.State = truncated ? CardState.Truncated : CardState.Failed;
             card.Earlier = truncated ? string.Empty : card.Earlier;
             card.Text = truncated ? latest : card.Earlier;
@@ -856,6 +870,10 @@ internal sealed class TranslateCoordinator
         }
 
         _recordedPrimary = primary.Service.Id;
+        // 增量翻译接上来的：开头那几段念过了，念最后一段
+        Settled?.Invoke(TranslateSession.Announcement(
+            TranslateCardView.DisplayName(primary.Service.Name),
+            primary.Appended ? primary.Text.Split(TranslateAppend.Separator)[^1] : primary.Text));
         var settings = SettingsService.Current;
         // 接过几段的只留整篇那一条（_entry）；关着历史、但收藏过的也跟到整篇
         if (TranslationHistory.Instance is { } history &&

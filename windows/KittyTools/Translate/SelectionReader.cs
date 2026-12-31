@@ -1,6 +1,8 @@
 // 划词取词：先用 UI Automation 读焦点元素的选中文字（MTA 线程，500 ms 超时）；
 // 读不到再「备份剪贴板 → 发 Ctrl+C → 等剪贴板序号变化（最多 500 ms）→ 读文本 → 还原」。
 // UIA 明确说「焦点在系统的输入框里、选中的是空的」时就是没选中，不发 Ctrl+C 白等（PLAN-v41 R211，mac 11c0fc8a，issue #81；判断在 Core SelectionRead）。
+// 0.12.1 起（PLAN-v70 R429 R430）：网页里会丢段落的先 Ctrl+C、拿不到再用 UIA 读到的；UIA 报空但信不过的只等 250 ms；密码框当没选中；
+// 拷来的是文件、是编辑器没选中时拷的整行，不拿去翻；CurrentAsync 只看 UIA（译文粘回去前后核对选区用，不碰剪贴板）。
 // 调用方保证：取到词之前不显示翻译浮窗（先显示会抢走原窗口的焦点，选区就没了）。
 // ponytail: UIA 的超时只是不再等结果，卡住的 COM 调用要等它自己返回；第一版接受。
 using KittyTools.Core;
@@ -18,7 +20,8 @@ internal static class SelectionReader
     {
         // 原样返回（不去首尾空白）：替换原文时照它补回原选区首尾的空白和换行（PLAN-v9-translate B7），判空交给调用方。
         var read = await ReadViaUiaAsync(cancellationToken);
-        switch (SelectionRead.Outcome(read.ControlType, read.Framework, read.Text))
+        var kind = Outcome(read);
+        switch (kind)
         {
             case SelectionReadKind.Text:
                 Log.Info($"selection.uia chars={read.Text!.Trim().Length}");
@@ -29,13 +32,31 @@ internal static class SelectionReader
                 return null;
         }
 
-        var copied = await ReadViaClipboardAsync(cancellationToken);
+        var copied = await ReadViaClipboardAsync(SelectionRead.CopyWait(read.Text), cancellationToken);
+        if (copied is null && kind == SelectionReadKind.Web)
+        {
+            Log.Info($"selection.uia-web chars={read.Text!.Trim().Length}");
+            return read.Text;
+        }
+
         Log.Info(copied is null ? "selection.none" : $"selection.clipboard chars={copied.Length}");
         return copied;
     }
 
-    /// <summary>UIA 读到的：选中的字（读失败 null；有文字模式、没选中是 ""）、焦点元素的控件类型和框架（读不到 null）。</summary>
-    private readonly record struct UiaRead(string? Text, int? ControlType, string? Framework);
+    /// <summary>现在选中的是什么，只问 UIA、不碰剪贴板（译文粘回去前后核对用）。</summary>
+    public static async Task<(SelectionReadKind Kind, string? Text)> CurrentAsync()
+    {
+        var read = await ReadViaUiaAsync(CancellationToken.None);
+        return (Outcome(read), read.Text);
+    }
+
+    private static SelectionReadKind Outcome(UiaRead read)
+        => read.IsPassword ? SelectionReadKind.Empty : SelectionRead.Outcome(read.ControlType, read.Framework, read.Text);
+
+    /// <summary>
+    /// UIA 读到的：选中的字（读失败 null；有文字模式、没选中是 ""）、焦点元素的控件类型和框架（读不到 null）；密码框不读字。
+    /// </summary>
+    private readonly record struct UiaRead(string? Text, int? ControlType, string? Framework, bool IsPassword = false);
 
     private static async Task<UiaRead> ReadViaUiaAsync(CancellationToken cancellationToken)
     {
@@ -87,6 +108,12 @@ internal static class SelectionReader
                     string? framework = null;
                     try
                     {
+                        // 密码框里的字绝不读出来，也不发 Ctrl+C
+                        if (focused->CurrentIsPassword)
+                        {
+                            return new UiaRead(null, null, null, IsPassword: true);
+                        }
+
                         type = (int)focused->CurrentControlType;
                         var id = focused->CurrentFrameworkId;
                         try
@@ -196,7 +223,25 @@ internal static class SelectionReader
         }
     }
 
-    private static async Task<string?> ReadViaClipboardAsync(CancellationToken cancellationToken)
+    /// <summary>按格式名登记过的号（系统范围内同名同号）。</summary>
+    private static readonly uint WebCustomData = Register(SelectionRead.WebCustomData);
+    private static readonly uint[] LineCopies = SelectionRead.LineCopyFormats.Select(Register).ToArray();
+
+    private static unsafe uint Register(string name)
+    {
+        fixed (char* p = name)
+        {
+            return PInvoke.RegisterClipboardFormat(new PCWSTR(p));
+        }
+    }
+
+    /// <summary>刚拷来的其实不是选中的字：编辑器里什么都没选、拷了整行（文件由 ReadPlainText 认，给 null）。</summary>
+    private static bool IsWholeLine()
+        => LineCopies.Any(format => format != 0 && PInvoke.IsClipboardFormatAvailable(format)) ||
+           (WebCustomData != 0 && PInvoke.IsClipboardFormatAvailable(WebCustomData) &&
+            ClipboardFormats.ReadForProbe(WebCustomData)?[WebCustomData] is { } data && SelectionRead.IsEmptyEditorSelection(data));
+
+    private static async Task<string?> ReadViaClipboardAsync(int wait, CancellationToken cancellationToken)
     {
         var service = ClipboardService.Instance;
         var target = Foreground.Get();
@@ -232,7 +277,7 @@ internal static class SelectionReader
                 return null;
             }
 
-            var deadline = Environment.TickCount64 + 500;
+            var deadline = Environment.TickCount64 + wait;
             while (Environment.TickCount64 < deadline)
             {
                 if (PInvoke.GetClipboardSequenceNumber() != before)
@@ -255,7 +300,28 @@ internal static class SelectionReader
                 return null;
             }
 
+            // 有的程序先清空再写：动了却还没有字的，再看两回
             var text = ClipboardFormats.ReadPlainText();
+            for (var round = 0; text is null && round < 2; round++)
+            {
+                try
+                {
+                    await Task.Delay(12, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    return null;
+                }
+
+                text = ClipboardFormats.ReadPlainText();
+            }
+
+            if (!string.IsNullOrWhiteSpace(text) && IsWholeLine())
+            {
+                Log.Info("selection.whole-line");
+                return null;
+            }
+
             return string.IsNullOrWhiteSpace(text) ? null : text;
         }
         finally

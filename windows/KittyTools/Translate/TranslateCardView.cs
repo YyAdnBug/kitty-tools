@@ -1,10 +1,10 @@
 // 一个翻译服务的结果卡（照 mac ProviderCardView，PLAN-v9-translate 8c）：标题行 18 = 服务方块 18 + 服务名 12 semibold（去掉「（免费）」
 // 这种括号）+ 大模型的模型名 11 tertiary，右边一组图标：朗读（开关）、复制（Ctrl+N，复制后换对勾）、重新翻译、收起 / 展开（按服务记住）；
 // 每格 20 × 18、间距 4、平时 0.45 透明（复制换对勾淡变、朗读中喇叭波纹轮换 SpeakerWave）。正文：等待是两根骨架条 + 扫光（模型在思考时上面多一行「思考中」，字上同一种扫光）；生成中新字直接出现、末尾一根
-// 光标；截断的照常显示、下面一行说明；出错只显示错误行（配置问题橙色钥匙 + 「打开设置」直达这个服务，网络 / 服务问题红色三角 + 「重试」，
+// 光标；截断的照常显示、下面一行说明；出错只显示错误行（词典里没有的词是一行灰字、不染色；配置问题橙色钥匙 + 「打开设置」直达这个服务，网络 / 服务问题红色三角 + 「重试」，
 // 只有这一家启用时再给「换一个免费服务」（PLAN-v29 T4），自建 AI 另给「打开设置」），整张卡染橙 / 红。
 // 大模型生成中边框上一段强调色光绕行（2.4 s 一圈，同一条描边上叠几层虚线、合成器上动），完成时整圈闪一下；
-// 复制时整卡闪一下；折叠着（= 不自动翻译，PLAN-v22）不画彗星、不闪完成那一圈。换状态时正文淡变 0.18 s；重新翻译时骨架先撑到上次正文的高。正文最多 8 行，再长在卡里滚、上下一行高渐隐（UpdateFade）。收起 / 展开时正文滑出滑进、箭头转半圈（ApplyCollapse）。
+// 复制时整卡闪一下；折叠着（= 不自动翻译，PLAN-v22）不画彗星、不闪完成那一圈。换状态时新旧叠着淡变 0.18 s（SwapPiece，PLAN-v70 R432）；重新翻译时骨架先撑到上次正文的高。正文最多 8 行，再长在卡里滚、上下一行高渐隐（UpdateFade）。收起 / 展开时正文滑出滑进、箭头转半圈（ApplyCollapse）。
 // 大模型的结果有 Markdown 时按 Markdown 显示（Core 的 InlineMarkdown：行内记号 + 标题、列表、引用、代码块）。
 // 单词卡（大模型单词模式、有道词典，PLAN-v14 V5 V6）：右上角的喇叭只读第一行释义；第一行整行是「美 /…/ 英 /…/」时换成一行
 // 「美 /rʌn/ 🔊  英 /rʌn/ 🔊」，小喇叭放那个口音的真人发音（Speech.ToggleWord），正文从第二行起。
@@ -69,6 +69,18 @@ internal sealed partial class TranslateCardView
     private readonly StackPanel _textPanel;
     private readonly StackPanel _phonetics;
     private readonly Grid _truncated;
+    private readonly TextBlock _truncatedText;
+
+    /// <summary>滚动区单放一格：上下渐隐的两块表面挂在它身上，换状态时整格淡进淡出。</summary>
+    private readonly Grid _textHost;
+    private readonly Grid _textLayer;
+
+    /// <summary>正在淡出的那一块（换状态，SwapPiece）。</summary>
+    private FrameworkElement? _leaving;
+    private int _leavingGeneration;
+
+    /// <summary>错误行上次照哪个错误建的：没变就不重建（别的卡在出字时每来一段都会 Update，重建会把晃动截断、按下的按钮换掉）。</summary>
+    private (TranslateError? Error, bool Free, ElementTheme Theme, Color Accent) _failureKey;
 
     /// <summary>正文跟着末尾走（ScrollToEnd）；用户自己往上翻就不跟（NoteScrolled）。</summary>
     private bool _following;
@@ -186,10 +198,7 @@ internal sealed partial class TranslateCardView
         _copyButton = IconAction(_copyIcon, T("复制"), _copy);
         _retryButton = IconAction(new FontIcon { Glyph = Glyphs.Refresh, FontSize = 13 }, T("重新翻译"), _retry);
         AutomationProperties.SetName(_retryButton, T("用{0}重新翻译", DisplayName(service.Name)));
-        // 点一下图标转一圈（mac symbolEffect(.rotate)）；连着点就从眼下的角度接着转
-        var turns = 0;
-        _retryButton.Click += (_, _) =>
-            Motion.RotateTo((FontIcon)_retryButton.Content, 360f * ++turns, MotionCurve.Settle, new SpringSpec(0.6, 0));
+        _retryButton.Click += (_, _) => SpinRetry();
         // 一个朝下的箭头，展开着转 180°（mac chevron.down + rotationEffect，settle）
         _chevron = new FontIcon { Glyph = Glyphs.ChevronDown, FontSize = 13 };
         _collapseButton = IconAction(_chevron, T("收起：以后不自动翻译，点开再翻"), _toggleCollapse);
@@ -230,27 +239,27 @@ internal sealed partial class TranslateCardView
             IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
         };
-        var textLayer = new Grid();
-        textLayer.Children.Add(_text);
-        textLayer.Children.Add(_cursor);
+        _textLayer = new Grid();
+        _textLayer.Children.Add(_text);
+        _textLayer.Children.Add(_cursor);
         // 两列而不是横排的 StackPanel：那里面的字不会折行，英文的说明会被切掉
         _truncated = new Grid { ColumnSpacing = 8, Visibility = Visibility.Collapsed };
         _truncated.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _truncated.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _truncated.Children.Add(new FontIcon { Glyph = Glyphs.Warning, FontSize = 11, Width = IconSlot, Foreground = Theme.SecondaryText() });
-        var truncatedText = new TextBlock
+        // 哪一种没翻完：到了单次输出的上限，或者服务中途停下（内容审核、出错）——照错误自己的话写（Update）
+        _truncatedText = new TextBlock
         {
-            Text = T("只翻了前一部分：超出这个服务单次输出上限"),
             FontSize = 11,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         };
-        Grid.SetColumn(truncatedText, 1);
-        _truncated.Children.Add(truncatedText);
+        Grid.SetColumn(_truncatedText, 1);
+        _truncated.Children.Add(_truncatedText);
         _textPanel = new StackPanel { Spacing = 6, Padding = new Thickness(SideInset, 0, SideInset, 0) };
         _phonetics = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Visibility = Visibility.Collapsed };
         _textPanel.Children.Add(_phonetics);
-        _textPanel.Children.Add(textLayer);
+        _textPanel.Children.Add(_textLayer);
         _textPanel.Children.Add(_truncated);
         _scroll = new ScrollViewer
         {
@@ -310,7 +319,9 @@ internal sealed partial class TranslateCardView
         _body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(_failure, 1);
-        _body.Children.Add(_scroll);
+        _textHost = new Grid();
+        _textHost.Children.Add(_scroll);
+        _body.Children.Add(_textHost);
         _body.Children.Add(_failure);
         _body.Children.Add(_skeleton);
         _body.Children.Add(_idleHint);
@@ -384,7 +395,8 @@ internal sealed partial class TranslateCardView
         TranslateCard card, int index, double fontScale, bool collapsed, bool copied, Lang? language,
         bool wordStyle = false, string? pronounce = null, Action? useFree = null)
     {
-        var previous = _last?.State;
+        // 卡是原地改的，_last 里的已经是新状态：上一次是什么看 _shownState（原来看 _last，翻完闪一圈、出错晃一下从来没触发过）
+        var previous = _shownState;
         _last = card;
         _useFree = useFree;
         _language = language;
@@ -425,19 +437,37 @@ internal sealed partial class TranslateCardView
         var failed = card.State == CardState.Failed;
 
         var follow = _following || IsNearBottom();
-        _scroll.Visibility = phase is 1 or 2 ? Visibility.Visible : Visibility.Collapsed;
-        _skeleton.Visibility = phase == 0 ? Visibility.Visible : Visibility.Collapsed;
-        _failure.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
-        _failure.Margin = new Thickness(0, hasText ? 6 : 0, 0, 0);
-        _idleHint.Visibility = phase == 4 ? Visibility.Visible : Visibility.Collapsed;
-        _truncated.Visibility = card.State == CardState.Truncated ? Visibility.Visible : Visibility.Collapsed;
-        _thinkingHost.Visibility = card.Thinking ? Visibility.Visible : Visibility.Collapsed;
-        // 读音行：流式中第一行没出完照原样
-        var phonetic = pronounce is not null && phase is 1 or 2 ? SpeechText.PhoneticLine(card.Text) : null;
-        _shownPhonetics = phonetic?.Phonetics ?? System.Array.Empty<Phonetic>();
-        BuildPhonetics();
+        var swaps = phase != _phase && _phase >= 0 && !_collapsed;
+        var from = _phase;
+        _phase = phase;
+        if (swaps)
+        {
+            SwapPiece(from, phase);
+        }
+
+        Place(_textHost, phase is 1 or 2);
+        Place(_skeleton, phase == 0);
+        Place(_failure, failed);
+        Place(_idleHint, phase == 4);
+        if (failed)
+        {
+            _failure.Margin = new Thickness(0, hasText ? 6 : 0, 0, 0);
+        }
+
+        // 正在淡出的那一块停在原来的样子，只改露着的
+        if (phase == 0)
+        {
+            _thinkingHost.Visibility = card.Thinking ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         if (phase is 1 or 2)
         {
+            _truncated.Visibility = card.State == CardState.Truncated ? Visibility.Visible : Visibility.Collapsed;
+            _truncatedText.Text = (card.Error ?? TranslateError.Truncated).Message;
+            // 读音行：流式中第一行没出完照原样
+            var phonetic = pronounce is not null ? SpeechText.PhoneticLine(card.Text) : null;
+            _shownPhonetics = phonetic?.Phonetics ?? System.Array.Empty<Phonetic>();
+            BuildPhonetics();
             SetText(phonetic?.Body ?? card.Text, markdown);
             // 只有大模型的跟着末尾走（分段出来的长文从头看）；最后一段和「完成」常在同一次更新里到，那一次也滚到底（mac follow）
             // 增量翻译接上了一段：开始时先滚到底，新的译文从那里出来；这时别的服务也跟着
@@ -455,23 +485,16 @@ internal sealed partial class TranslateCardView
         {
             BuildFailure(error, appeared: previous != CardState.Failed);
         }
+        else
+        {
+            _failureKey = default;
+        }
 
         // 重新翻译：骨架先撑到上次正文的高，浮窗不先缩再一行行长回来。
         _skeleton.MinHeight = phase == 0 ? Math.Min(_settledHeight, BodyCap) : 0;
         if (card.State == CardState.Done && _scroll.ActualHeight > 0)
         {
             _settledHeight = _scroll.ActualHeight;
-        }
-
-        // 换状态时正文淡变 0.18 s（生成中到完成还是同一种，不淡）；正在收起时不抢收起的淡出。
-        if (phase != _phase)
-        {
-            if (_phase >= 0 && !_collapsed)
-            {
-                Motion.FadeIn(_body, 0.18);
-            }
-
-            _phase = phase;
         }
 
         UpdateFade();
@@ -484,7 +507,7 @@ internal sealed partial class TranslateCardView
         }
 
         SetBlink(generating);
-        SetShimmer(phase == 0);
+        SetShimmer(phase == 0 || _leaving == _skeleton);
         // 折叠着不画彗星、不闪完成那一圈（看不到正文，闪了像在偷偷翻，PLAN-v22 D7）；失败的底色、复制的闪照旧
         SetComet(IsStreaming && pending && !_collapsed);
         if (IsStreaming && !_collapsed && card.State == CardState.Done && previous is CardState.Waiting or CardState.Running)
@@ -495,6 +518,126 @@ internal sealed partial class TranslateCardView
         ApplyTint(card);
         BuildActions(card, index, copied);
         _copied = copied;
+    }
+
+    /// <summary>点一下「重新翻译」「重试」图标转一圈（mac symbolEffect(.rotate)）；连着点就从眼下的角度接着转。</summary>
+    private void SpinRetry() => Motion.RotateTo((FontIcon)_retryButton.Content, 360f * ++_turns, MotionCurve.Settle, new SpringSpec(0.6, 0));
+
+    private int _turns;
+
+    // ---- 换状态：新旧叠着淡变（mac ProviderCardView.content：ZStack 里各分支的透明度转场，Curve.crossfade）
+
+    /// <summary>这种状态露着的是哪一块。</summary>
+    private FrameworkElement Piece(int phase) => phase switch
+    {
+        0 => _skeleton,
+        1 or 2 => _textHost,
+        3 => _failure,
+        _ => _idleHint,
+    };
+
+    private void Place(FrameworkElement piece, bool shown)
+    {
+        if (shown && _leaving == piece)
+        {
+            EndLeaving();
+        }
+
+        if (_leaving != piece)
+        {
+            piece.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>
+    /// 新的一块淡进来，旧的那块原地淡出、0.18 s 后才拿掉。旧的不再占地方（下边距是负的自己的高），卡片当场就是新的那块的高，同 mac。
+    /// 同一块字换画法（照原样 ↔ 按 Markdown）时旧的是一份影子。
+    /// </summary>
+    private void SwapPiece(int from, int to)
+    {
+        var (old, next) = (Piece(from), Piece(to));
+        // 正在淡出的又要回来：从眼下的透明度接着淡回来
+        var back = _leaving == next;
+        EndLeaving(keepOpacity: back);
+        if (old == next)
+        {
+            GhostText();
+            return;
+        }
+
+        if (old.ActualHeight > 0)
+        {
+            _leaving = old;
+            var generation = ++_leavingGeneration;
+            var top = old.Margin.Top;
+            old.IsHitTestVisible = false;
+            old.VerticalAlignment = VerticalAlignment.Top;
+            old.Height = old.ActualHeight;
+            old.Margin = new Thickness(0, top, 0, -old.ActualHeight - top);
+            Grid.SetRow(old, 0);
+            Motion.Dissolve(old, false, done: () =>
+            {
+                if (generation == _leavingGeneration)
+                {
+                    EndLeaving();
+                }
+            });
+        }
+
+        Motion.Dissolve(next, true, fromZero: !back);
+    }
+
+    /// <summary>淡出的那一块收走、放回原来的摆法。</summary>
+    private void EndLeaving(bool keepOpacity = false)
+    {
+        _leavingGeneration++;
+        if (_leaving is not { } old)
+        {
+            return;
+        }
+
+        _leaving = null;
+        old.Visibility = Visibility.Collapsed;
+        old.IsHitTestVisible = true;
+        old.ClearValue(FrameworkElement.VerticalAlignmentProperty);
+        old.Height = double.NaN;
+        old.Margin = new Thickness(0);
+        Grid.SetRow(old, old == _failure ? 1 : 0);
+        if (!keepOpacity)
+        {
+            Motion.Unfade(old);
+        }
+
+        SetShimmer(_phase == 0);
+        UpdateFade();
+    }
+
+    /// <summary>眼下这段字的影子叠在上面淡出、新画的淡进来。ponytail: 两千字以上不做（影子要另排一遍字），直接换。</summary>
+    private void GhostText()
+    {
+        if (_textKey.Length is <= 2 or > 2000 || _text.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        var paragraph = new Paragraph();
+        Fill(paragraph, _textKey[2..], _textKey[0] == 'm');
+        var ghost = new RichTextBlock
+        {
+            Width = _text.ActualWidth,
+            FontSize = _text.FontSize,
+            LineHeight = _text.LineHeight,
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = false,
+        };
+        ghost.Blocks.Add(paragraph);
+        AutomationProperties.SetAccessibilityView(ghost, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        // 画布不给孩子量尺寸，影子多高都不撑开这一格
+        var layer = new Canvas { Height = 0, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
+        layer.Children.Add(ghost);
+        _textLayer.Children.Add(layer);
+        Motion.Dissolve(ghost, false, done: () => _textLayer.Children.Remove(layer));
+        Motion.Dissolve(_text, true);
     }
 
     /// <summary>朗读开始 / 结束时只换朗读按钮（Speech.Changed）。</summary>
@@ -639,6 +782,8 @@ internal sealed partial class TranslateCardView
             BorderThickness = new Thickness(0),
             IsTabStop = false,
         };
+        // 悬停、按下不冒灰底（mac .borderless）
+        TranslateWindow.Plain(button, null);
         button.Click += (_, _) => run();
         ToolTipService.SetToolTip(button, name);
         AutomationProperties.SetName(button, name);
@@ -655,9 +800,14 @@ internal sealed partial class TranslateCardView
 
         _textKey = key;
         _paragraph.Inlines.Clear();
+        Fill(_paragraph, text, markdown);
+    }
+
+    private static void Fill(Paragraph paragraph, string text, bool markdown)
+    {
         if (!markdown)
         {
-            _paragraph.Inlines.Add(new Run { Text = text });
+            paragraph.Inlines.Add(new Run { Text = text });
             return;
         }
 
@@ -688,28 +838,39 @@ internal sealed partial class TranslateCardView
             {
                 var hyperlink = new Hyperlink { NavigateUri = uri };
                 hyperlink.Inlines.Add(run);
-                _paragraph.Inlines.Add(hyperlink);
+                paragraph.Inlines.Add(hyperlink);
             }
             else
             {
-                _paragraph.Inlines.Add(run);
+                paragraph.Inlines.Add(run);
             }
         }
     }
 
     /// <summary>
     /// 错误行：配置类橙色钥匙 + 只给「打开设置」；网络 / 服务类红色三角（出现时晃一下）+「重试」，只有这一家启用时再给「换一个免费服务」
-    /// （PLAN-v29 T4，同 mac 的位置），自建 AI 另给「打开设置」。
+    /// （PLAN-v29 T4，同 mac 的位置），自建 AI 另给「打开设置」；词典里没有这个词是放大镜 + 一行灰字，不晃、不给「重试」（PLAN-v70 R427）。
     /// </summary>
     private void BuildFailure(TranslateError error, bool appeared)
     {
+        // 主题、强调色也算：颜色是建的时候取的
+        var free = _useFree is not null;
+        if (ReferenceEquals(_failureKey.Error, error) && _failureKey.Free == free && _failureKey.Theme == Theme.EffectiveTheme &&
+            _failureKey.Accent.Equals(Theme.AccentTextColor))
+        {
+            return;
+        }
+
+        _failureKey = (error, free, Theme.EffectiveTheme, Theme.AccentTextColor);
         _failure.Children.Clear();
         var config = error.Kind == TranslateErrorKind.Config;
+        var missing = error.Kind == TranslateErrorKind.NotFound;
+        var tint = config ? Theme.Caution() : missing ? Theme.SecondaryText() : Theme.Critical();
         var icon = new FontIcon
         {
-            Glyph = config ? Glyphs.Key : Glyphs.Warning,
+            Glyph = config ? Glyphs.Key : missing ? Glyphs.Search : Glyphs.Warning,
             FontSize = 13,
-            Foreground = config ? Theme.Caution() : Theme.Critical(),
+            Foreground = tint,
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 2, 0, 0),
         };
@@ -721,25 +882,39 @@ internal sealed partial class TranslateCardView
         };
         if (!config)
         {
-            message.Foreground = Theme.Critical();
+            message.Foreground = tint;
         }
 
-        // 按钮之间 8（PLAN-v41 样式对齐，mac ProviderCardView 错误卡）
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Top };
-        if (!config)
+        // 按钮之间 8，离字至少 24（PLAN-v41 样式对齐，mac ProviderCardView 错误卡：一排间距 8、中间另有最少 8 的空）
+        var buttons = new StackPanel
         {
-            buttons.Children.Add(LinkButton(T("重试"), _retry));
+            Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Top,
+            // 上面 1：12 号字和 13 号的说明按基线对齐
+            Margin = new Thickness(16, 1, 0, 0),
+        };
+        void Dot() => buttons.Children.Add(new TextBlock { Text = "·", FontSize = 12, Foreground = Theme.TertiaryText() });
+        if (!config && !missing)
+        {
+            buttons.Children.Add(LinkButton(T("重试"), () =>
+            {
+                SpinRetry();
+                _retry();
+            }));
         }
 
-        if (_useFree is { } useFree)
+        if (_useFree is not null)
         {
-            buttons.Children.Add(new TextBlock { Text = "·", FontSize = 12, Foreground = Theme.TertiaryText() });
-            buttons.Children.Add(LinkButton(T("换一个免费服务"), useFree));
+            if (!missing)
+            {
+                Dot();
+            }
+
+            buttons.Children.Add(LinkButton(T("换一个免费服务"), () => _useFree?.Invoke()));
         }
 
         if (!config && _service.Kind == TranslateKinds.Ai)
         {
-            buttons.Children.Add(new TextBlock { Text = "·", FontSize = 12, Foreground = Theme.TertiaryText() });
+            Dot();
         }
 
         if (config || _service.Kind == TranslateKinds.Ai)
@@ -751,34 +926,36 @@ internal sealed partial class TranslateCardView
         Grid.SetColumn(buttons, 2);
         _failure.Children.Add(icon);
         _failure.Children.Add(message);
-        _failure.Children.Add(buttons);
-        if (appeared && !Motion.Reduced)
+        if (buttons.Children.Count > 0)
+        {
+            _failure.Children.Add(buttons);
+        }
+
+        if (appeared && !missing && !Motion.Reduced)
         {
             Wiggle(icon);
         }
     }
 
-    private static Button LinkButton(string text, Action run)
+    /// <summary>错误行后面的链接：强调色的字，鼠标移上去是手形（mac pointerStyle(.link)）——用正文里的超链接做，按钮换不了光标。</summary>
+    private static TextBlock LinkButton(string text, Action run)
     {
-        var button = new Button
+        var link = new Hyperlink
         {
-            Content = text,
-            FontSize = 12,
-            Padding = new Thickness(0),
-            MinWidth = 0,
-            MinHeight = 0,
-            Background = new SolidColorBrush(Colors.Transparent),
-            BorderThickness = new Thickness(0),
+            UnderlineStyle = UnderlineStyle.None,
             Foreground = new SolidColorBrush(Theme.AccentTextColor),
         };
-        button.Click += (_, _) => run();
-        return button;
+        link.Inlines.Add(new Run { Text = text });
+        link.Click += (_, _) => run();
+        var block = new TextBlock { FontSize = 12 };
+        block.Inlines.Add(link);
+        return block;
     }
 
-    /// <summary>错误卡整张染色：配置类橙、网络 / 服务类红（0.05 底、0.18 描边）。</summary>
+    /// <summary>错误卡整张染色：配置类橙、网络 / 服务类红（0.05 底、0.18 描边）；词典里没有这个词不是出错，不染。</summary>
     private void ApplyTint(TranslateCard card)
     {
-        if (card.State == CardState.Failed && card.Error is { } error)
+        if (card.State == CardState.Failed && card.Error is { } error && error.Kind != TranslateErrorKind.NotFound)
         {
             var config = error.Kind == TranslateErrorKind.Config;
             _card.Background = Theme.Brush(config ? "Kitty.WarningFill" : "Kitty.ErrorFill", Theme.Argb(13, 196, 43, 28));
@@ -824,7 +1001,7 @@ internal sealed partial class TranslateCardView
         _scroll.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             _settling = false;
-            if (_following && _scroll.Visibility == Visibility.Visible && !IsNearBottom())
+            if (_following && _textHost.Visibility == Visibility.Visible && !IsNearBottom())
             {
                 _scroll.UpdateLayout();
                 _scroll.ChangeView(null, _scroll.ScrollableHeight, null, disableAnimation: true);
@@ -849,7 +1026,7 @@ internal sealed partial class TranslateCardView
     }
 
     /// <summary>自检用（TranslateAppendProbe）：离底下还有多远。</summary>
-    internal double BelowForProbe => _scroll.Visibility == Visibility.Visible ? _scroll.ScrollableHeight - _scroll.VerticalOffset : 0;
+    internal double BelowForProbe => _textHost.Visibility == Visibility.Visible ? _scroll.ScrollableHeight - _scroll.VerticalOffset : 0;
 
     /// <summary>自检用：像用户那样往上翻到顶。</summary>
     internal void ScrollToTopForProbe() => _scroll.ChangeView(null, 0, null, disableAnimation: true);
@@ -1023,7 +1200,7 @@ internal sealed partial class TranslateCardView
         var width = (float)_scroll.ActualWidth;
         var height = (float)_scroll.ActualHeight;
         var strip = (float)SideInset;
-        var overflow = _scroll.Visibility == Visibility.Visible && _scroll.ScrollableHeight > 0.5 && width > strip && height > 0;
+        var overflow = _textHost.Visibility == Visibility.Visible && _scroll.ScrollableHeight > 0.5 && width > strip && height > 0;
         try
         {
             var scrollVisual = ElementCompositionPreview.GetElementVisual(_scroll);
@@ -1031,7 +1208,7 @@ internal sealed partial class TranslateCardView
             {
                 if (_fadeOn)
                 {
-                    ElementCompositionPreview.SetElementChildVisual(_body, null);
+                    ElementCompositionPreview.SetElementChildVisual(_textHost, null);
                     scrollVisual.Opacity = 1;
                     _fadeOn = false;
                 }
@@ -1070,7 +1247,7 @@ internal sealed partial class TranslateCardView
 
             if (!_fadeOn)
             {
-                ElementCompositionPreview.SetElementChildVisual(_body, _fadeRoot);
+                ElementCompositionPreview.SetElementChildVisual(_textHost, _fadeRoot);
                 scrollVisual.Opacity = 0;
                 _fadeOn = true;
             }
@@ -1236,9 +1413,10 @@ internal sealed partial class TranslateCardView
         if (on && !Motion.Reduced)
         {
             var blink = visual.Compositor.CreateScalarKeyFrameAnimation();
+            var sine = visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(0.37f, 0f), new Vector2(0.63f, 1f));
             blink.InsertKeyFrame(0f, 1f);
-            blink.InsertKeyFrame(0.5f, 0.35f);
-            blink.InsertKeyFrame(1f, 1f);
+            blink.InsertKeyFrame(0.5f, 0.35f, sine);
+            blink.InsertKeyFrame(1f, 1f, sine);
             blink.Duration = TimeSpan.FromSeconds(1.1);
             blink.IterationBehavior = AnimationIterationBehavior.Forever;
             visual.StartAnimation("Opacity", blink);
@@ -1281,7 +1459,8 @@ internal sealed partial class TranslateCardView
         {
             _cometSince = 0;
             var fade = _comet.Compositor.CreateScalarKeyFrameAnimation();
-            fade.InsertKeyFrame(1f, 0f);
+            // mac Curve.glowOut：easeOut 0.35 s
+            fade.InsertKeyFrame(1f, 0f, _comet.Compositor.CreateCubicBezierEasingFunction(Vector2.Zero, new Vector2(0.58f, 1f)));
             fade.Duration = TimeSpan.FromSeconds(0.35);
             _comet.StartAnimation("Opacity", fade);
         }
@@ -1354,7 +1533,7 @@ internal sealed partial class TranslateCardView
 
         var flash = _doneFlash.Compositor.CreateScalarKeyFrameAnimation();
         flash.InsertKeyFrame(0f, 0.45f);
-        flash.InsertKeyFrame(1f, 0f);
+        flash.InsertKeyFrame(1f, 0f, _doneFlash.Compositor.CreateLinearEasingFunction());
         flash.Duration = TimeSpan.FromSeconds(0.6);
         _doneFlash.StartAnimation("Opacity", flash);
     }
@@ -1370,9 +1549,10 @@ internal sealed partial class TranslateCardView
         var visual = ElementCompositionPreview.GetElementVisual(_copyFlash);
         _copyFlash.Opacity = 1;
         var flash = visual.Compositor.CreateScalarKeyFrameAnimation();
+        var linear = visual.Compositor.CreateLinearEasingFunction();
         flash.InsertKeyFrame(0f, 0f);
-        flash.InsertKeyFrame(0.375f, 0.12f);
-        flash.InsertKeyFrame(1f, 0f);
+        flash.InsertKeyFrame(0.375f, 0.12f, linear);
+        flash.InsertKeyFrame(1f, 0f, linear);
         flash.Duration = TimeSpan.FromSeconds(0.4);
         visual.StartAnimation("Opacity", flash);
     }
