@@ -314,7 +314,6 @@ public static partial class L10nTable
         ("{0} 翻译", "{0} Translate"),
         ("复制即译已开启，点一下关闭", "Translate on Copy is on. Click to turn it off"),
         ("收藏这次翻译（Ctrl+D），在历史里可以只看收藏", "Favorite this translation (Ctrl+D). History can show only favorites"),
-        ("用第一个翻译成功的服务的译文替换原文", "Replace the original with the first successful translation"),
         ("已固定：点别处不收起（Ctrl+P）", "Pinned: stays open when you click elsewhere (Ctrl+P)"),
         ("固定浮窗（Ctrl+P）", "Pin Window (Ctrl+P)"),
         ("翻译改过的原文（Enter）", "Translate the edited text (Enter)"),
