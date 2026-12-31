@@ -62,10 +62,14 @@ public sealed class NoteCaptureRulesTests
     public void WindowSelectionAndDragLanding()
     {
         var ids = new[] { "A", "B", "C" };
-        Assert.AreEqual("B", NotesWindowRules.SelectionAfterRemoving("A", ids));
-        Assert.AreEqual("B", NotesWindowRules.SelectionAfterRemoving("C", ids));
-        Assert.IsNull(NotesWindowRules.SelectionAfterRemoving("A", new[] { "A" }));
-        Assert.IsNull(NotesWindowRules.SelectionAfterRemoving("Z", ids));
+        Assert.AreEqual("B", NotesWindowRules.SelectionAfterRemovingAll(new[] { "A" }, ids));
+        Assert.AreEqual("B", NotesWindowRules.SelectionAfterRemovingAll(new[] { "C" }, ids));
+        Assert.IsNull(NotesWindowRules.SelectionAfterRemovingAll(new[] { "A" }, new[] { "A" }));
+        Assert.IsNull(NotesWindowRules.SelectionAfterRemovingAll(new[] { "Z" }, ids));
+        // 一批：最后一条拿走的下面第一条，没有就上面最近留下的一条，全拿走了不选
+        Assert.AreEqual("C", NotesWindowRules.SelectionAfterRemovingAll(new[] { "A", "B" }, ids));
+        Assert.AreEqual("B", NotesWindowRules.SelectionAfterRemovingAll(new[] { "A", "C" }, ids));
+        Assert.IsNull(NotesWindowRules.SelectionAfterRemovingAll(ids, ids));
         Assert.AreEqual("A", NotesWindowRules.SelectionKeeping("Z", ids));
         Assert.AreEqual("C", NotesWindowRules.SelectionKeeping("C", ids));
         Assert.IsNull(NotesWindowRules.SelectionKeeping("A", Array.Empty<string>()));

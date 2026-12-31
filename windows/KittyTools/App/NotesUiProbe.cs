@@ -115,15 +115,14 @@ internal static class NotesUiProbe
                 await Task.Delay(1200);
                 await Shoot(notes, directory, $"notes-list-{theme}", report);
 
-                // 裁切对话框（第 7 批）：挂在全部便签窗口上，拍完关窗口
+                // 裁切层（第 7 批）：盖在全部便签窗口右栏的正文上
                 var png = Path.Combine(directory, "crop-source.png");
                 await File.WriteAllBytesAsync(png, await Gradient(480, 300));
-                if (await NoteImageStore.ReadSizeAsync(png) is { } size && notes.Content?.XamlRoot is { } root)
+                await notes.ProbeCrop(await File.ReadAllBytesAsync(png), 480, 300, async () =>
                 {
-                    _ = NoteImageCrop.AskAsync(root, await File.ReadAllBytesAsync(png), size);
                     await Task.Delay(1000);
                     await Shoot(notes, directory, $"notes-crop-{theme}", report);
-                }
+                });
 
                 notes.ProbeToggleLayout();
                 notes.Close();

@@ -5,7 +5,8 @@
 // - 上面一层（字的前面）：任务方框自己画（mac NoteTaskBox：圆角方框，待办只描边、进行中左半边填实、紧急红底感叹号、完成色条色底对勾、
 //   取消变淡加一道横线）——RichEdit 里那个字照旧占位、照旧能点（点方框在 NoteEditor.Input），上面先垫一块纸色挡住它再画方框；
 //   选中的图一圈强调色（2 宽、贴着图往外 1.5），选中或鼠标停在图上时右下角一个 12 的把手（强调色圆角方块 + 两条白斜线），
-//   按着把手拖改宽度（拖的时候画一个新大小的框，松手才换，一步撤销，最小 40、最宽这一行的可用宽）。
+//   按着把手拖改宽度（图跟着手变大小、下面的字跟着挪，松手才写进正文，一步撤销；Esc 回到原来的大小；最小 40、最宽这一行的可用宽）。
+//   方框、按着 Ctrl 时的链接上光标换成手（mac setsCursor）：RichEdit 自己的光标换不了，在那儿盖一小块带光标的，点它等于点下面的字。
 // 两层都和正文框同一格；位置按 RichEdit 给的字的框（ITextRange.GetRect，正文 ScrollViewer 内容的坐标）算，只排可见的那一段上下各多一屏；
 // 滚动时合成器拿正文 ScrollViewer 的滚动量直接挪这两层（表达式动画），不在界面线程上重排，滚停了再按新的一段排一遍。
 // 正文改了、选区变了、正文框改了大小、排完一段样式、图片换上来：排一遍（同一拍里只排一次）。
@@ -14,6 +15,7 @@
 using KittyTools.Core;
 using KittyTools.Core.Notes;
 using KittyTools.Infrastructure;
+using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -44,16 +46,24 @@ internal sealed partial class NoteEditor
     private FrameworkElement? _handle;
     private ImageDrag? _imageDrag;
 
-    /// <summary>拖把手改宽度的那一下：第几张图、在正文里哪、按下时指针的横坐标、图原来多宽、宽高比、新大小的框。</summary>
-    private sealed class ImageDrag(int index, int position, double startX, double startWidth, double ratio, Border preview)
+    /// <summary>按着 Ctrl 停在链接上时垫在指针下面的那一小块（光标是手，点它打开链接）。</summary>
+    private CursorHost? _linkPad;
+
+    /// <summary>拖把手改宽度的那一下：第几张图、在正文里哪、按下时指针的横坐标、图原来多宽、宽高比、跟着手变大小的那张图。</summary>
+    private sealed class ImageDrag(int index, int position, double startX, double startWidth, double ratio, Grid preview)
     {
         public int Index { get; } = index;
         public int Position { get; } = position;
         public double StartX { get; } = startX;
         public double StartWidth { get; } = startWidth;
         public double Ratio { get; } = ratio;
-        public Border Preview { get; } = preview;
+        public Grid Preview { get; } = preview;
         public double Width { get; set; } = startWidth;
+
+        /// <summary>正文里那张图现在按多宽放着、上次放的时刻和花了多久（放一次要解一遍图，隔够了再放）。</summary>
+        public double Placed { get; set; } = startWidth;
+        public long PlacedAt { get; set; }
+        public double Cost { get; set; }
     }
 
     /// <summary>建上下两层（构造时调，正文框已经放进 _root 那一格）。</summary>
@@ -90,6 +100,7 @@ internal sealed partial class NoteEditor
         _root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnDecorPointerMoved), handledEventsToo: true);
         _root.PointerExited += (_, _) =>
         {
+            HideLinkPad();
             if (_imageDrag is null && _hoveredImage is not null)
             {
                 _hoveredImage = null;
@@ -368,11 +379,109 @@ internal sealed partial class NoteEditor
         }
 
         var (cell, box) = placed;
-        // 垫的那块左右各收 1：光标竖线在这一格的边上时不被挡住
-        Put(_over!, new Border { Width = Math.Max(cell.Width - 2, 1), Height = cell.Height, Background = paper, IsHitTestVisible = false },
-            cell.X + 1, cell.Y);
-        var (view, _) = TaskBoxView(state, box);
+        // 垫的那块左右各收 1：光标竖线在这一格的边上时不被挡住。它带着手的光标，点它、右键它、在它上面滚都等于在下面的正文上
+        var pad = Pad(e =>
+        {
+            if (BoxAt(position) == position)
+            {
+                FlipBox(position);
+                e.Handled = true;
+            }
+        });
+        pad.IsHitTestVisible = !_readOnly;
+        pad.Width = Math.Max(cell.Width - 2, 1);
+        pad.Height = cell.Height;
+        pad.Background = paper;
+        pad.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (e.GetCurrentPoint(pad).Properties.IsRightButtonPressed)
+            {
+                _menuAt = (position, null);
+            }
+        }), handledEventsToo: true);
+        pad.ContextFlyout = _box.ContextFlyout;
+        Put(_over!, pad, cell.X + 1, cell.Y);
+        var (view, _) = NoteTaskBox.Create(state, box, _paper, _dark, _contrast);
         Put(_over!, view, box.Rect.X, box.Rect.Y);
+    }
+
+    /// <summary>盖在正文上的一小块：光标是手，左键按下做 press，滚轮还给正文。</summary>
+    private CursorHost Pad(Action<PointerRoutedEventArgs> press)
+    {
+        var pad = new CursorHost();
+        pad.Loaded += (_, _) => pad.SetCursor(Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.Hand));
+        pad.PointerPressed += (_, e) =>
+        {
+            if (e.GetCurrentPoint(pad).Properties.IsLeftButtonPressed)
+            {
+                press(e);
+            }
+        };
+        pad.PointerWheelChanged += ForwardWheel;
+        return pad;
+    }
+
+    /// <summary>滚轮落在盖着的小块上（方框、链接、把手）：还给正文滚。</summary>
+    private void ForwardWheel(object sender, PointerRoutedEventArgs e)
+    {
+        if (_scroller is { } scroller)
+        {
+            scroller.ChangeView(null, scroller.VerticalOffset - e.GetCurrentPoint(scroller).Properties.MouseWheelDelta, null);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>按着 Ctrl 停在链接上：指针下面垫一小块带手的光标的，点它打开链接（mac 按着 ⌘）；不是了就拿掉。</summary>
+    private void ShowLinkPad(PointerRoutedEventArgs e)
+    {
+        if (_overHost is null)
+        {
+            return;
+        }
+
+        var at = e.GetCurrentPoint(_overHost).Position;
+        var over = false;
+        try
+        {
+            over = Down(Windows.System.VirtualKey.Control) && LinkAt(Position(TextPoint(e.GetCurrentPoint(_box).Position))) is not null;
+        }
+        catch (Exception)
+        {
+            // 字正在换（还没排好）：当不在链接上
+        }
+
+        if (!over)
+        {
+            HideLinkPad();
+            return;
+        }
+
+        if (_linkPad is null)
+        {
+            _linkPad = Pad(press =>
+            {
+                if (LinkAt(Position(TextPoint(press.GetCurrentPoint(_box).Position))) is { } url)
+                {
+                    _ = Windows.System.Launcher.LaunchUriAsync(url);
+                    press.Handled = true;
+                }
+            });
+            (_linkPad.Width, _linkPad.Height) = (24, 24);
+            (_linkPad.HorizontalAlignment, _linkPad.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Top);
+            _linkPad.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            _overHost.Children.Add(_linkPad);
+        }
+
+        _linkPad.Margin = new Thickness(at.X - 12, at.Y - 12, 0, 0);
+    }
+
+    private void HideLinkPad()
+    {
+        if (_linkPad is not null)
+        {
+            _overHost?.Children.Remove(_linkPad);
+            _linkPad = null;
+        }
     }
 
     /// <summary>position 那个方框字的那一格和方框（上面那层的坐标）；拿不到给 null。点方框弹一下也用它（NoteEditor.TaskPop，传它自己那层）。</summary>
@@ -388,91 +497,6 @@ internal sealed partial class NoteEditor
         var shift = cell.Y - rect.Y;
         var box = NoteStyles.TaskBoxGeometry(_fontSize, cell.X, cell.Width, baseline + shift, _fontSize * CapHeightRatio, scale);
         return (cell, box);
-    }
-
-    /// <summary>
-    /// 画一个方框（mac NoteTaskBox.draw，box 是外沿、圆角、描边、记号的线宽）：待办、进行中只描边（墨 72%），进行中左半边填实；紧急红底
-    /// 白（或墨）感叹号；完成色条色底对勾；取消变淡的墨描边加一道横线。返回整块和那个记号（点方框变完成时对勾从左往右画出来用）。
-    /// </summary>
-    private (FrameworkElement View, FrameworkElement? Mark) TaskBoxView(NoteTaskState state, NoteStyles.TaskBox box)
-    {
-        var side = box.Rect.Width;
-        var color = new SolidColorBrush(state switch
-        {
-            NoteTaskState.Urgent => Shade(NotePaper.TextColor(NoteColor.Red, _dark, faded: false, _contrast)),
-            NoteTaskState.Done => Shade(_paper.TaskDone(_dark, _contrast)),
-            NoteTaskState.Cancelled => Shade(_paper.FadedInk(_dark, _contrast)),
-            _ => Shade(_paper.TaskStroke(_dark, _contrast)),
-        });
-        var filled = state is NoteTaskState.Urgent or NoteTaskState.Done;
-        var grid = new Grid { Width = side, Height = side, IsHitTestVisible = false };
-        grid.Children.Add(new Border
-        {
-            CornerRadius = new CornerRadius(box.Corner),
-            Background = filled ? color : null,
-            BorderBrush = filled ? null : color,
-            BorderThickness = new Thickness(filled ? 0 : box.Stroke),
-        });
-        if (state == NoteTaskState.Doing)
-        {
-            // 左半边填实（连描边那一圈）
-            grid.Children.Add(new Border
-            {
-                Width = side / 2,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                CornerRadius = new CornerRadius(box.Corner, 0, 0, box.Corner),
-                Background = color,
-            });
-        }
-
-        Point At(double x, double y) => new(side * x, side * y);
-        Polyline Stroke(Brush ink, params Point[] points)
-        {
-            var line = new Polyline
-            {
-                Stroke = ink,
-                StrokeThickness = box.Mark,
-                StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round,
-                StrokeLineJoin = PenLineJoin.Round,
-                Points = new PointCollection(),
-            };
-            foreach (var point in points)
-            {
-                line.Points.Add(point);
-            }
-
-            return line;
-        }
-
-        FrameworkElement? mark = null;
-        switch (state)
-        {
-            case NoteTaskState.Done:
-                mark = Stroke(new SolidColorBrush(Rgb(_paper.TaskDoneMark(_dark, _contrast))), At(0.27, 0.52), At(0.43, 0.68), At(0.74, 0.35));
-                grid.Children.Add(mark);
-                break;
-            case NoteTaskState.Urgent:
-                var ink = new SolidColorBrush(Rgb(_paper.TaskUrgentMark(_dark)));
-                grid.Children.Add(Stroke(ink, At(0.5, 0.25), At(0.5, 0.55)));
-                var dot = box.Mark * 1.1;
-                var center = At(0.5, 0.75);
-                grid.Children.Add(new Ellipse
-                {
-                    Width = dot,
-                    Height = dot,
-                    Fill = ink,
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    VerticalAlignment = VerticalAlignment.Top,
-                    Margin = new Thickness(center.X - dot / 2, center.Y - dot / 2, 0, 0),
-                });
-                break;
-            case NoteTaskState.Cancelled:
-                grid.Children.Add(Stroke(color, At(0.3, 0.5), At(0.7, 0.5)));
-                break;
-        }
-
-        return (grid, mark);
     }
 
     // ---- 图片：选中的一圈、把手、拖把手改宽度 ----
@@ -529,8 +553,9 @@ internal sealed partial class NoteEditor
                 var bounds = image;
                 handle.PointerPressed += (_, e) => StartImageDrag(handle, e, imageIndex, imagePosition, bounds);
                 handle.PointerMoved += (_, e) => MoveImageDrag(e);
-                handle.PointerReleased += (_, e) => EndImageDrag(handle, e, apply: true);
-                handle.PointerCaptureLost += (_, _) => EndImageDrag(handle, null, apply: false);
+                handle.PointerReleased += (_, _) => EndImageDrag(apply: true);
+                handle.PointerCaptureLost += (_, _) => EndImageDrag(apply: false);
+                handle.PointerWheelChanged += ForwardWheel;
                 // 右下角里侧 1
                 Put(_over!, handle, image.X + image.Width - 13, image.Y + image.Height - 13);
                 _handle = handle;
@@ -583,23 +608,51 @@ internal sealed partial class NoteEditor
         return handle;
     }
 
-    private void StartImageDrag(UIElement handle, PointerRoutedEventArgs e, int index, int position, Rect image)
+    private void StartImageDrag(FrameworkElement handle, PointerRoutedEventArgs e, int index, int position, Rect image)
     {
         if (_readOnly || _overHost is null || _over is null || !e.GetCurrentPoint(_overHost).Properties.IsLeftButtonPressed)
         {
             return;
         }
 
-        // 拖的时候画一个新大小的框（2 宽的强调色描边），松手才换
-        var preview = new Border
+        if (index >= _images.Count || !_imageBytes.TryGetValue(_images[index].Id, out var bytes))
+        {
+            return;
+        }
+
+        // 选中它（mac setSelectedRange）；盖一张跟着手变大小的，外面一圈选中的描边
+        SetSelection(new NoteRange(position, 1));
+        Focus();
+        for (var each = _over.Children.Count - 1; each >= 0; each--)
+        {
+            // 把手留着（按着它呢），别的——方框、描边——拖着时不画：字在挪
+            if (!ReferenceEquals(_over.Children[each], handle))
+            {
+                _over.Children.RemoveAt(each);
+            }
+        }
+
+        var picture = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+        _ = picture.SetSourceAsync(new MemoryStream(bytes, writable: false).AsRandomAccessStream());
+        var preview = new Grid
         {
             Width = image.Width,
             Height = image.Height,
-            BorderThickness = new Thickness(2),
-            BorderBrush = new SolidColorBrush(Theme.AccentColor),
             IsHitTestVisible = false,
+            Children =
+            {
+                new Image { Source = picture, Stretch = Stretch.Fill },
+                new Border
+                {
+                    Margin = new Thickness(-3.5),
+                    BorderThickness = new Thickness(2),
+                    BorderBrush = new SolidColorBrush(Theme.AccentColor),
+                    CornerRadius = new CornerRadius(4),
+                },
+            },
         };
         Put(_over, preview, image.X, image.Y);
+        Canvas.SetZIndex(handle, 1);
         _imageDrag = new ImageDrag(index, position, e.GetCurrentPoint(_overHost).Position.X, image.Width,
             image.Width / Math.Max(image.Height, 1), preview);
         handle.CapturePointer(e.Pointer);
@@ -613,39 +666,81 @@ internal sealed partial class NoteEditor
             return;
         }
 
-        var width = Math.Clamp(drag.StartWidth + e.GetCurrentPoint(_overHost).Position.X - drag.StartX, ImageMinWidth, Math.Max(AvailableWidth, ImageMinWidth));
+        var width = Math.Clamp(Math.Round(drag.StartWidth + e.GetCurrentPoint(_overHost).Position.X - drag.StartX, MidpointRounding.AwayFromZero),
+            ImageMinWidth, Math.Max(AvailableWidth, ImageMinWidth));
+        e.Handled = true;
+        if (width.Equals(drag.Width))
+        {
+            return;
+        }
+
         drag.Width = width;
         drag.Preview.Width = width;
         drag.Preview.Height = width / drag.Ratio;
-        e.Handled = true;
+        if (_handle is { } handle)
+        {
+            Canvas.SetLeft(handle, Canvas.GetLeft(drag.Preview) + width - 13);
+            Canvas.SetTop(handle, Canvas.GetTop(drag.Preview) + drag.Preview.Height - 13);
+        }
+
+        // 下面的字跟着挪：正文里那张也按新的宽放。放一次 RichEdit 要解一遍图：歇够它花的三倍、至少 50 ms 再放下一次
+        if (System.Diagnostics.Stopwatch.GetElapsedTime(drag.PlacedAt).TotalMilliseconds >= Math.Max(50, drag.Cost * 3))
+        {
+            PlaceDragged(drag, (int)width);
+        }
     }
 
-    /// <summary>松手：按拖到的宽改这张图（令牌里的宽度，一步撤销）；被系统收回指针就当没拖。</summary>
-    private void EndImageDrag(UIElement handle, PointerRoutedEventArgs? e, bool apply)
+    /// <summary>拖着时正文里那张图按 width 放（null = 原来那样）：只改显示，图片表、正文都不动。</summary>
+    private void PlaceDragged(ImageDrag drag, int? width)
+    {
+        if (drag.Index >= _images.Count || drag.Position >= _text.Length || _text[drag.Position] != ObjectChar)
+        {
+            return;
+        }
+
+        var image = _images[drag.Index];
+        if (Images?.CachedSize(image.Id) is not { } size || !_imageBytes.TryGetValue(image.Id, out var bytes))
+        {
+            return;
+        }
+
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        PlaceImage(drag.Position, width is { } live ? image with { Width = live } : image, size, bytes);
+        drag.Placed = width ?? drag.StartWidth;
+        drag.PlacedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        drag.Cost = System.Diagnostics.Stopwatch.GetElapsedTime(started, drag.PlacedAt).TotalMilliseconds;
+    }
+
+    /// <summary>松手：按拖到的宽改这张图（令牌里的宽度，一步撤销）；被系统收回指针、按了 Esc 就回到原来的大小。</summary>
+    private void EndImageDrag(bool apply)
     {
         if (_imageDrag is not { } drag)
         {
             return;
         }
 
+        // 先清掉再放开指针：放开时同步来的「丢了指针」不再当成取消
         _imageDrag = null;
-        if (e is not null)
-        {
-            handle.ReleasePointerCapture(e.Pointer);
-            e.Handled = true;
-        }
-
+        _handle?.ReleasePointerCaptures();
         if (apply && Math.Abs(drag.Width - drag.StartWidth) >= 1)
         {
-            SetImageWidth((int)Math.Round(drag.Width), new[] { (drag.Index, drag.Position) });
+            SetImageWidth((int)drag.Width, new[] { (drag.Index, drag.Position) });
+        }
+        else if (!drag.Placed.Equals(drag.StartWidth))
+        {
+            PlaceDragged(drag, null);
         }
 
         QueueDecor();
     }
 
+    /// <summary>Esc、换了一条、便签收起。</summary>
+    private void CancelImageDrag() => EndImageDrag(apply: false);
+
     /// <summary>鼠标在正文上挪：停在哪张图上（停到把手上不算离开）。</summary>
     private void OnDecorPointerMoved(object sender, PointerRoutedEventArgs e)
     {
+        ShowLinkPad(e);
         if (_images.Count == 0 || _imageDrag is not null)
         {
             return;

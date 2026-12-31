@@ -137,12 +137,8 @@ public sealed class NoteDeckLayoutTests
         Assert.AreEqual(0, NoteDeckLayout.Reach(isOpen: false, isRaised: false));
         Assert.AreEqual(1, NoteDeckLayout.Outward(NoteDeckEdge.Right));
         Assert.AreEqual(-1, NoteDeckLayout.Outward(NoteDeckEdge.Left));
-        // 打开的便签离标签列 NoteGap：标签列那扇窗朝里多出来的正好挨上它
-        // 两个都是常量（MSTEST0032）；留着是为了有人只改其中一个时这里先红。
-#pragma warning disable MSTEST0032
-        Assert.AreEqual(NoteDeckLayout.NoteGap, NoteDeckLayout.ColumnRoom);
-#pragma warning restore MSTEST0032
-        Assert.AreEqual(38, Layout(3, 0, 40, 875).ColumnWidth);
+        // 标签列那扇透明窗朝里多出来 20：装得下探出的 8 和阴影
+        Assert.AreEqual(50, Layout(3, 0, 40, 875).ColumnWidth);
     }
 
     /// <summary>R108 审查：出场错开到第 7 张封顶；出场途中重建的标签从「如果一直在」的进度接着走——没轮到的接着等、走完的已经到位、走到一半的在半路。</summary>
@@ -197,21 +193,20 @@ public sealed class NoteDeckLayoutTests
         CollectionAssert.AreEqual(new double[] { 0, 0, 0, 0, 0 }, Shifts(2, 2));
     }
 
-    /// <summary>标签在标签列那扇窗里：贴屏幕边那一侧（绕着斜的点）正好在窗口外缘，多画的那截伸到窗口外；探出 8 正好贴上窗口内缘。</summary>
+    /// <summary>标签在标签列那扇窗里：贴屏幕边那一侧（绕着斜的点）正好在窗口外缘，多画的那截伸到窗口外；探出 8 之后朝里还剩 12 给阴影。</summary>
     [TestMethod]
     public void TabSlotHugsTheScreenEdge()
     {
         var layout = Layout(3, 0, 40, 875);
         var right = layout.TabSlot(NoteDeckEdge.Right);
-        Assert.AreEqual((8.0, 44.0, 30.0, 0.0), right);
-        // 右边缘：窗口宽 38，绕的点在 8 + 30 = 38（窗口右缘）；朝里的边在 8，探出 8 到 0
+        Assert.AreEqual((20.0, 44.0, 30.0, 0.0), right);
+        // 右边缘：窗口宽 50，绕的点在 20 + 30 = 50（窗口右缘）
         Assert.AreEqual(layout.ColumnWidth, right.Left + right.Pivot);
-        Assert.AreEqual(NoteDeckLayout.OpenReach, right.Left);
         var left = layout.TabSlot(NoteDeckEdge.Left);
         Assert.AreEqual((-14.0, 44.0, 14.0, 14.0), left);
-        // 左边缘：绕的点在 −14 + 14 = 0（窗口左缘）；朝里的边在 −14 + 44 = 30，探出 8 到 38（窗口右缘）
+        // 左边缘：绕的点在 −14 + 14 = 0（窗口左缘）；朝里的边在 −14 + 44 = 30
         Assert.AreEqual(0, left.Left + left.Pivot);
-        Assert.AreEqual(layout.ColumnWidth, left.Left + left.Width + NoteDeckLayout.OpenReach);
+        Assert.AreEqual(layout.ColumnWidth, left.Left + left.Width + NoteDeckLayout.ColumnRoom);
     }
 
     // ---- 尺寸和排法 ----

@@ -1,6 +1,6 @@
 // 便签正文里点任务方框时那一下（mac 0.11.0 手感 G3，Notes/NoteTaskPop.swift；长相在 mac-whisker/notes.md「任务」）：新状态的方框从 0.85 倍
 // 弹回原大（pop），变成「完成」时对勾从左往右画出来（晚 0.05 s，用 0.2 s）。只动方框——删除线、变淡照旧当场换。
-// 方框是自己画的（NoteEditor.Decor.TaskBoxView，同 mac NoteTaskBox；PLAN-v45 复查）。做法同 mac「在方框的位置盖一小块、只播一次」：正文框上面
+// 方框是自己画的（NoteTaskBox，同 mac NoteTaskBox；PLAN-v45 复查）。做法同 mac「在方框的位置盖一小块、只播一次」：正文框上面
 // 一层不接鼠标的画布，盖一小块纸色挡住那一格（叠着画的方框这时已经是新的状态），上面摆一个新状态的方框弹一下；完成的那个对勾挂一个裁切
 // 从左往右露出来（对勾的线本来就是从左往右画的，同 816fac93 修过的方向）。
 // 播完拆掉；正文一改动（打字：OnTextChanging；我们自己改字：ApplyChange；换了一条、撤销、同步或外面换了正文：Replace）当场拆掉。
@@ -54,7 +54,7 @@ internal sealed partial class NoteEditor
             }
 
             var (cell, geometry) = placed;
-            var (view, mark) = TaskBoxView(state, geometry);
+            var (view, mark) = NoteTaskBox.Create(state, geometry, _paper, _dark, _contrast);
             // 底下垫纸色挡住正文里那一格（叠着画的方框已经是新的状态了），上面是新的方框；画布不裁里面的东西，冲过原大那一下不会被切掉
             var backing = new Border
             {

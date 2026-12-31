@@ -70,6 +70,39 @@ internal static class NoteMotion
         visual.StartAnimation("Translation", animation);
     }
 
+    /// <summary>
+    /// 元素的布局位置刚挪开了 -shift：从它**现在画在**的地方（正走着的位移 + shift）沿 curve 滑回 0。连着重排几次、让位滑到一半就松手，
+    /// 都从半路接着走，不跳。不动画时直接在新位置。
+    /// </summary>
+    public static void SlideFrom(UIElement element, Vector2 shift, MotionCurve curve)
+    {
+        if (VisualOf(element, translation: true) is not { } visual)
+        {
+            return;
+        }
+
+        if (MotionCurves.Effective(curve, Motion.Reduced) is not { } spec)
+        {
+            visual.StopAnimation("Translation");
+            visual.Properties.InsertVector3("Translation", Vector3.Zero);
+            return;
+        }
+
+        var compositor = visual.Compositor;
+        var animation = compositor.CreateVector3KeyFrameAnimation();
+        animation.SetVector3Parameter("shift", new Vector3(shift, 0));
+        animation.Duration = spec.Settle;
+        var linear = compositor.CreateLinearEasingFunction();
+        animation.InsertExpressionKeyFrame(0f, "this.StartingValue + shift", linear);
+        foreach (var sample in SpringEase.Samples(spec))
+        {
+            var left = (1 - sample.Progress).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+            animation.InsertExpressionKeyFrame((float)sample.At, $"(this.StartingValue + shift) * ({left})", linear);
+        }
+
+        visual.StartAnimation("Translation", animation);
+    }
+
     /// <summary>位移按 fadeOut 那条 easeIn 走到 target（收回时标签滑回边外，同 mac：收回不用弹簧）；不动画时直接设。</summary>
     public static void TranslateOut(UIElement element, Vector3 target, double seconds)
     {
@@ -111,6 +144,34 @@ internal static class NoteMotion
         animation.SetScalarParameter("target", degrees);
         Fill(visual.Compositor, animation, spec, TimeSpan.Zero);
         visual.StartAnimation("RotationAngleInDegrees", animation);
+    }
+
+    /// <summary>
+    /// 绕 center 摆成一个姿势：转到 degrees、竖直挪 y、放大到 scale，三样一起沿 curve 走（便签墙的卡片立正、抬起来、斜回去，mac WallCard：
+    /// 悬停 / 拖着是 glide、选中是 snap）；curve 是 null、不动画时直接摆好。
+    /// </summary>
+    public static void PoseTo(UIElement element, float degrees, float y, float scale, Vector2 center, MotionCurve? curve)
+    {
+        var motion = curve ?? MotionCurve.Instant;
+        RotateTo(element, degrees, center, motion, animated: true);
+        TranslateTo(element, new Vector3(0, y, 0), motion);
+        if (VisualOf(element, translation: false) is not { } visual)
+        {
+            return;
+        }
+
+        var target = new Vector3(scale, scale, 1);
+        if (MotionCurves.Effective(motion, Motion.Reduced) is not { } spec)
+        {
+            visual.StopAnimation("Scale");
+            visual.Scale = target;
+            return;
+        }
+
+        var animation = visual.Compositor.CreateVector3KeyFrameAnimation();
+        animation.SetVector3Parameter("target", target);
+        Fill(visual.Compositor, animation, spec, TimeSpan.Zero);
+        visual.StartAnimation("Scale", animation);
     }
 
     /// <summary>每个在摆的元素这一段弹簧从哪、带着多大的速度、几时出发、往哪摆（换目标时按 MotionCurves.SpringState 算出这一刻的角度和速度）。</summary>
@@ -239,7 +300,7 @@ internal static class NoteMotion
 
     /// <summary>
     /// 摆在 Canvas 里的一块从 from 长 / 缩到 to（位置和大小一起，沿 curve 的弹簧；是真的改大小，不是缩放：圆角、描边、阴影不跟着变形），
-    /// fadeOut 时同时淡掉（easeIn）：便签墙的编辑卡那块纸从卡片长到中央、收回时缩回去（mac NotesWallView WallSheetPaper）。
+    /// fadeOut 时同时沿同一条弹簧淡掉：便签墙的编辑卡那块纸从卡片长到中央、收回时缩回去（mac NotesWallView WallSheetPaper）。
     /// XAML 的依赖动画（Canvas.Left / Top、Width、Height 在界面线程上跑：只有一块纯色的纸，不排字）；系统关了动画效果、curve 是 Instant 时直接到 to。
     /// 透明度走 XAML 的 Opacity（这块纸用着 XAML 的 Translation 投阴影，合成器那边一样不碰，PLAN-v45 复查 B1）。
     /// </summary>
@@ -275,12 +336,7 @@ internal static class NoteMotion
 
         if (fadeOut)
         {
-            var fade = new DoubleAnimation
-            {
-                To = 0,
-                Duration = new Duration(spec.Period),
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn },
-            };
+            var fade = Motion.SpringFrames(1, 0, spec);
             Storyboard.SetTarget(fade, element);
             Storyboard.SetTargetProperty(fade, "Opacity");
             storyboard.Children.Add(fade);
@@ -345,6 +401,41 @@ internal static class NoteMotion
 
         visual.StartAnimation("Opacity", animation);
     }
+
+    /// <summary>透明度沿 curve 走到 to（增删时进来 / 走掉的那几张、交叉淡变：mac 默认的淡入淡出跟着那条弹簧）；系统关了动画效果时
+    /// 换成 0.2 s 的 easeInOut（fadesWhenReduced，mac Style.Curve.reduced：全部便签窗口里的）或直接设（那叠里的）。</summary>
+    public static void FadeAlong(UIElement element, float to, MotionCurve curve, bool fadesWhenReduced = false)
+    {
+        if (VisualOf(element, translation: false) is not { } visual)
+        {
+            return;
+        }
+
+        if (MotionCurves.Effective(curve, Motion.Reduced) is not { } spec)
+        {
+            visual.StopAnimation("Opacity");
+            if (!fadesWhenReduced || !Motion.Reduced)
+            {
+                visual.Opacity = to;
+                return;
+            }
+
+            var plain = visual.Compositor.CreateScalarKeyFrameAnimation();
+            plain.InsertKeyFrame(1f, to, visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(0.42f, 0), new Vector2(0.58f, 1)));
+            plain.Duration = TimeSpan.FromSeconds(MotionCurves.ReducedFadeSeconds);
+            visual.StartAnimation("Opacity", plain);
+            return;
+        }
+
+        var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
+        animation.SetScalarParameter("target", to);
+        Fill(visual.Compositor, animation, spec, TimeSpan.Zero);
+        visual.StartAnimation("Opacity", animation);
+    }
+
+    /// <summary>上面那条走完要多久（拆掉、收起要等它）：弹簧停稳为止，系统关了动画效果时 0.2 s。</summary>
+    public static double Seconds(MotionCurve curve)
+        => MotionCurves.Effective(curve, Motion.Reduced)?.SettleSeconds ?? (Motion.Reduced ? MotionCurves.ReducedFadeSeconds : 0);
 
     private static CompositionEasingFunction EaseIn(Compositor compositor)
         => compositor.CreateCubicBezierEasingFunction(new Vector2(0.42f, 0), new Vector2(1, 1));

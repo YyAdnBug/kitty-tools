@@ -80,16 +80,20 @@ public static class NotesWindowRules
     public static string? SelectionKeeping(string? id, IReadOnlyList<string> ids)
         => id is not null && ids.Contains(id) ? id : ids.Count > 0 ? ids[0] : null;
 
-    /// <summary>一条从列表里拿走之后选中谁：顶上来的那条，它是最后一条就选上一条；它本来就不在列表里给 null。</summary>
-    public static string? SelectionAfterRemoving(string id, IReadOnlyList<string> ids)
+    /// <summary>几条从列表里拿走之后选中谁：最后一条拿走的下面第一条留下的，没有就上面最近的一条留下的；本来就不在列表里给 null
+    /// （mac selection(afterRemoving:) / selection(afterRemovingAll:)）。</summary>
+    public static string? SelectionAfterRemovingAll(IReadOnlyCollection<string> removed, IReadOnlyList<string> ids)
     {
-        var index = ids.ToList().IndexOf(id);
-        if (index < 0)
+        var last = -1;
+        for (var index = 0; index < ids.Count; index++)
         {
-            return null;
+            if (removed.Contains(ids[index]))
+            {
+                last = index;
+            }
         }
 
-        return index + 1 < ids.Count ? ids[index + 1] : index > 0 ? ids[index - 1] : null;
+        return last < 0 ? null : ids.Skip(last + 1).FirstOrDefault() ?? ids.Take(last).LastOrDefault(id => !removed.Contains(id));
     }
 
     /// <summary>挪顺序：从 from 拖到 destination（插在 destination 之前的那个位置），落下之后它是第几个。</summary>

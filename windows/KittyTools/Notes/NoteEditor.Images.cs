@@ -2,10 +2,10 @@
 // - 载入：正文里每张图先是一个占位的 U+FFFC，图片目录里读到了就换成 RichEdit 的图片对象（InsertImage，宽高按令牌里的宽度或原图大小、
 //   不超过这一行的可用宽）；读不到的留着空位（同 mac 的占位框）。
 // - 插图：粘贴、拖进来、菜单「插入图片…」：先存进图片目录（线程池上），再插进正文——每张图独占一行，插完光标落到图下一行的行首
-//   （NoteImages.InsertionPlan）；一步撤销。
-// - 第 7 批：右键点一张图是它自己的小菜单——宽度五档（小 / 中 / 大 / 铺满 / 原始大小，令牌里的宽度，一步撤销）、裁切…（一个对话框里拖出要留下的
-//   那块，另存一张新图换上去，令牌的宽度按裁下来的比例换算；原图没人用 30 天后清掉）、拷贝（转成 PNG 写剪贴板）。
-//   拖图片右下角的把手改宽（叠在正文框上面画的，NoteEditor.Decor.cs）；mac 在原地盖一层裁，Windows 的裁切是对话框（MAC-DIFF）。
+//   （NoteImages.InsertionPlan）；一步撤销。从别的程序拖进来的图落在指针那儿（OnDrop）。
+// - 第 7 批：右键点一张图是它自己的小菜单——宽度五档（小 / 中 / 大 / 铺满 / 原始大小，令牌里的宽度，一步撤销）、裁切…（正文框上原地盖一层拖出要留下的
+//   那块，NoteImageCropLayer；另存一张新图换上去，令牌的宽度按裁下来的比例换算；原图没人用 30 天后清掉）、拷贝（转成 PNG 写剪贴板）。
+//   拖图片右下角的把手改宽（叠在正文框上面画的，NoteEditor.Decor.cs）。
 using System.Runtime.InteropServices.WindowsRuntime;
 using KittyTools.Core.Notes;
 using KittyTools.Infrastructure;
@@ -178,6 +178,7 @@ internal sealed partial class NoteEditor
             return false;
         }
 
+        var noteId = NoteId;
         var results = new List<NoteImageStore.StoreResult>();
         if (content.Contains(StandardDataFormats.StorageItems))
         {
@@ -208,13 +209,56 @@ internal sealed partial class NoteEditor
             NoticeHost.Show(NoteImageRules.NoticeTitle(rejection), NoteImageRules.NoticeDetail(rejection), NoticeTone.Warning);
         }
 
+        // 等存图的这一会儿换了一条、收起了：不插（存下的文件没人用，30 天后清掉），mac 也是按「哪条便签」落
         var stored = results.Select(result => result.Stored).OfType<NoteImageStore.Stored>().ToList();
-        if (stored.Count > 0)
+        if (stored.Count > 0 && NoteId == noteId)
         {
             InsertImages(stored);
         }
 
         return true;
+    }
+
+    /// <summary>从别的程序拖到正文上：图片（文件、位图）、一段字收下，别的不收。</summary>
+    private void OnDragOver(object sender, DragEventArgs args)
+    {
+        var data = args.DataView;
+        args.AcceptedOperation = !_readOnly && !IsCropping && (data.Contains(StandardDataFormats.Text)
+                                                               || (Images is not null && (data.Contains(StandardDataFormats.StorageItems) || data.Contains(StandardDataFormats.Bitmap))))
+            ? DataPackageOperation.Copy
+            : DataPackageOperation.None;
+        args.Handled = true;
+    }
+
+    /// <summary>落下：光标先放到指针那儿，图片同粘贴那条路（每张独占一行、一步撤销），没有图的插那段字。</summary>
+    private async void OnDrop(object sender, DragEventArgs args)
+    {
+        args.Handled = true;
+        if (_readOnly || IsCropping || NoteId is not { } noteId)
+        {
+            return;
+        }
+
+        var deferral = args.GetDeferral();
+        try
+        {
+            var position = Position(TextPoint(args.GetPosition(_box)));
+            Focus();
+            SetSelection(new NoteRange(position, 0));
+            if (!await PasteImagesAsync(args.DataView) && args.DataView.Contains(StandardDataFormats.Text)
+                && await args.DataView.GetTextAsync() is { Length: > 0 } text && NoteId == noteId)
+            {
+                InsertText(text);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"notes.drop-failed {ex.GetType().Name}");
+        }
+        finally
+        {
+            deferral.Complete();
+        }
     }
 
     internal static bool IsImageFile(string path)
@@ -410,10 +454,63 @@ internal sealed partial class NoteEditor
         }
     }
 
-    /// <summary>裁切：对话框里拖出要留下的那块，另存一张新图换上去（一步撤销，撤回原图）。</summary>
+    private NoteImageCropLayer? _crop;
+
+    /// <summary>正在裁图：窗口的撤销、删除这时什么都不动（mac holdsKeyboard）。</summary>
+    public bool IsCropping => _crop is not null;
+
+    /// <summary>在正文框那一格上盖裁切层，等它交回要留下的那一块（取消、没裁是 null）；收起后键盘还给正文。</summary>
+    internal async Task<(int X, int Y, int Width, int Height)?> AskCropAsync(byte[] bytes, int width, int height)
+    {
+        CancelCrop();
+        var layer = new NoteImageCropLayer(bytes, width, height);
+        Grid.SetRow(layer.View, 1);
+        _root.Children.Add(layer.View);
+        _crop = layer;
+        _hoveredImage = null;
+        layer.View.UpdateLayout();
+        layer.Focus();
+        var rect = await layer.Result;
+        // 键盘还在这一层上才还给正文；去了标题框、别处的不抢
+        var held = layer.HoldsKeyboard;
+        _root.Children.Remove(layer.View);
+        if (ReferenceEquals(_crop, layer))
+        {
+            _crop = null;
+        }
+
+        if (held)
+        {
+            Focus();
+        }
+
+        return rect;
+    }
+
+    /// <summary>换了一条、便签收起：裁到一半的当取消。</summary>
+    internal void CancelCrop() => _crop?.Cancel();
+
+    /// <summary>裁完回来换哪一张（mac cropTarget）：正文没变就是原来那张；变了，同一张图（编号、宽度都一样）在正文里只剩一处就换它，
+    /// 几处（分不清是哪个）、没了都不换。</summary>
+    private int? CropTarget(NoteImages.Image image, int index, string? noteId, string captured)
+    {
+        if (NoteId != noteId || _readOnly)
+        {
+            return null;
+        }
+
+        if (Body == captured)
+        {
+            return index < _images.Count && _images[index] == image ? index : null;
+        }
+
+        return _images.Count(each => each == image) == 1 ? _images.IndexOf(image) : null;
+    }
+
+    /// <summary>裁切：盖一层拖出要留下的那块，另存一张新图换上去（一步撤销，撤回原图）。</summary>
     private async Task CropImageAsync((int Index, int Position) picked)
     {
-        if (_readOnly || Images is not { } store || picked.Index >= _images.Count || _box.XamlRoot is not { } root)
+        if (_readOnly || _composing || IsCropping || Images is not { } store || picked.Index >= _images.Count)
         {
             return;
         }
@@ -426,7 +523,10 @@ internal sealed partial class NoteEditor
             return;
         }
 
-        if (await NoteImageCrop.AskAsync(root, bytes, size) is not { } rect)
+        var rotated = size.Orientation is >= 5 and <= 8;
+        var (fullWidth, fullHeight) = rotated ? (size.PixelHeight, size.PixelWidth) : (size.PixelWidth, size.PixelHeight);
+        var (noteId, captured) = (NoteId, Body);
+        if (fullWidth <= 0 || fullHeight <= 0 || await AskCropAsync(bytes, fullWidth, fullHeight) is not { } rect)
         {
             return;
         }
@@ -439,23 +539,21 @@ internal sealed partial class NoteEditor
             return;
         }
 
-        // 等对话框的这一会儿正文可能改过：还是同一张图、还在那个位置才换
-        if (picked.Index >= _images.Count || _images[picked.Index] != image || picked.Position >= _text.Length
-            || _text[picked.Position] != ObjectChar)
+        store.Remember(stored);
+        // 等存图的这一会儿正文可能改过、换了一条：认得出是哪张才换（没换成的新文件没人用，30 天后清掉）
+        if (CropTarget(image, picked.Index, noteId, captured) is not { } target)
         {
             return;
         }
 
-        store.Remember(stored);
-        var fullWidth = size.Orientation is >= 5 and <= 8 ? size.PixelHeight : size.PixelWidth;
         var replaced = stored.Image with { Width = NoteImages.CroppedWidth(image.Width, fullWidth, rect.Width) };
         _undo.Command(Snapshot());
-        _images[picked.Index] = replaced;
-        if (await BytesAsync(store, replaced) is { } croppedBytes && picked.Position < _text.Length && _text[picked.Position] == ObjectChar)
-        {
-            PlaceImage(picked.Position, replaced, stored.Size, croppedBytes);
-        }
-
+        _images[target] = replaced;
         Publish();
+        if (await BytesAsync(store, replaced) is { } croppedBytes && target < _images.Count && _images[target] == replaced
+            && ObjectPosition(target) is var position and >= 0)
+        {
+            PlaceImage(position, replaced, stored.Size, croppedBytes);
+        }
     }
 }

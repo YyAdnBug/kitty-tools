@@ -135,13 +135,14 @@ internal sealed partial class NoteEditor
         }
 
         _box.Document.UndoLimit = 0;
-        // R73：正文框里不许拖放。RichEdit 的内部拖动是先插后删，插进去的 U+FFFC 被当成别处来的对象排队删，
-        // 紧接着删原位置时图片表就错一格（往前拖丢后一张的记录，往后拖之后的字都不交）。Windows 这边本来就不支持往便签里拖文件。
+        // R73：正文框自己不许拖放。RichEdit 的内部拖动是先插后删，插进去的 U+FFFC 被当成别处来的对象排队删，
+        // 紧接着删原位置时图片表就错一格（往前拖丢后一张的记录，往后拖之后的字都不交）。从别的程序拖进来的图和字由外面那层接
+        // （OnDragOver / OnDrop，同粘贴那条路）。
         _box.AllowDrop = false;
         _box.CanDrag = false;
         _box.DragStarting += (_, args) => args.Cancel = true;
-        _box.AddHandler(UIElement.DragOverEvent, new DragEventHandler(RefuseDrop), handledEventsToo: true);
-        _box.AddHandler(UIElement.DropEvent, new DragEventHandler(RefuseDrop), handledEventsToo: true);
+        _box.AddHandler(UIElement.DragOverEvent, new DragEventHandler(OnDragOver), handledEventsToo: true);
+        _box.AddHandler(UIElement.DropEvent, new DragEventHandler(OnDrop), handledEventsToo: true);
         _box.TextChanging += OnTextChanging;
         _box.SelectionChanged += (_, _) => OnSelectionChanged();
         _box.GotFocus += (_, _) => SyncMarkers();
@@ -183,6 +184,9 @@ internal sealed partial class NoteEditor
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         Grid.SetRow(_box, 1);
         _root.Children.Add(_box);
+        _root.AllowDrop = true;
+        _root.DragOver += OnDragOver;
+        _root.Drop += OnDrop;
         // 代码块的底、引用的竖线、自己画的任务方框、图片的选中圈和把手（NoteEditor.Decor）
         BuildDecor();
         NoteEditing.Register(this);
@@ -247,6 +251,8 @@ internal sealed partial class NoteEditor
         {
             // 换一条之前把上一条还没交出去的那点交出去（组字中也交：换走之后就没机会了）
             PublishPending();
+            CancelCrop();
+            CancelImageDrag();
             _imageBytes.Clear();
         }
 
@@ -269,18 +275,14 @@ internal sealed partial class NoteEditor
         }
 
         PublishPending();
+        CancelCrop();
+        CancelImageDrag();
         NoteId = null;
         _published = string.Empty;
         _undo.Clear();
         _imageBytes.Clear();
         _composeStart = null;
         Replace(string.Empty, Array.Empty<NoteImages.Image>(), new NoteRange(0, 0));
-    }
-
-    private static void RefuseDrop(object sender, DragEventArgs args)
-    {
-        args.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.None;
-        args.Handled = true;
     }
 
     /// <summary>图片表和正文对不上、改动交不出去（R73：底行写一句，别无声地丢字）。</summary>
@@ -449,6 +451,9 @@ internal sealed partial class NoteEditor
             return NoteRange.Of(start, end);
         }
     }
+
+    /// <summary>把光标 / 选区放到 range（便签从那叠里浮出去时接着原来的地方打）。</summary>
+    public void Select(NoteRange range) => SetSelection(range);
 
     private void SetSelection(NoteRange range)
     {
@@ -826,6 +831,9 @@ internal sealed partial class NoteEditor
 
     private NoteUndo<NoteImages.Image>.State Snapshot() => new(_text, _images.ToList(), Selection);
 
+    /// <summary>自己这条里还有可撤销的（全部便签窗口按 Ctrl+Z 时先问它，没有才放回删掉的便签）。</summary>
+    public bool CanUndo => !_readOnly && _undo.CanUndo;
+
     public void Undo()
     {
         if (_readOnly)
@@ -1057,19 +1065,12 @@ internal sealed partial class NoteEditor
         // 有图的行按「至少」：定死的行高不会为图长高，图会被压在一行里（mac 有图的行跟着图高）
         var hasImage = _text.AsSpan(start, Math.Max(contentsEnd - start, 0)).Contains(ObjectChar);
         paragraph.SetLineSpacing(hasImage ? LineSpacingRule.AtLeast : LineSpacingRule.Exactly, (float)(lineHeight * PointsPerDip));
-        var before = shape.Kind switch
-        {
-            NoteStyles.ShapeKind.Heading => size * NoteStyles.HeadingBefore,
-            NoteStyles.ShapeKind.Quote or NoteStyles.ShapeKind.Code when IsBlockEdge(start, shape, above: true) => _fontSize * NoteStyles.BlockMargin,
-            _ => 0,
-        };
-        var after = shape.Kind switch
-        {
-            NoteStyles.ShapeKind.Heading => size * NoteStyles.HeadingAfter,
-            NoteStyles.ShapeKind.Quote or NoteStyles.ShapeKind.Code when IsBlockEdge(start, shape, above: false) => _fontSize * NoteStyles.BlockMargin,
-            _ => 0,
-        };
-        paragraph.SpaceBefore = (float)(before * PointsPerDip);
+        var isQuote = shape.Kind == NoteStyles.ShapeKind.Quote;
+        var (before, after) = NoteStyles.ParagraphSpacing(
+            shape, isQuote && IsBlockEdge(start, shape, above: true), isQuote && IsBlockEdge(start, shape, above: false),
+            NoteStyles.LineHeight(_fontSize, _spacing));
+        // 正文第一行的段前不给（TextKit 本来就不给，RichEdit 会给）
+        paragraph.SpaceBefore = (float)((start == 0 ? 0 : before) * PointsPerDip);
         paragraph.SpaceAfter = (float)(after * PointsPerDip);
         var indent = shape.Kind switch
         {
@@ -1122,12 +1123,11 @@ internal sealed partial class NoteEditor
             }
 
             var ink = look.Color is { } color
-                ? Shade(NotePaper.TextColor(color, _dark, look.IsDone, _contrast))
+                ? Shade(NotePaper.TextColor(color, _dark, look.IsDone || look.IsBullet, _contrast))
                 : look.IsDone
                     ? Shade(_paper.FadedInk(_dark, _contrast))
-                    : look.IsBullet || look.IsFence
-                        ? Shade(_paper.SecondaryInk(_dark, _contrast))
-                        : (Color?)null;
+                    // 列表符号和做完的任务一样淡；围栏行是墨（次要的墨压在代码的底上不到 4.5:1，mac）
+                    : look.IsBullet ? Shade(_paper.FadedInk(_dark, _contrast)) : (Color?)null;
             if (ink is { } value)
             {
                 format.ForegroundColor = value;

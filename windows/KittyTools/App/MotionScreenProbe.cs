@@ -109,6 +109,11 @@ internal static partial class MotionScreenProbe
                 await SettingsAsync();
             }
 
+            if (Wanted("notes"))
+            {
+                await NotesAsync();
+            }
+
             exitCode = 0;
         }
         catch (Exception ex)

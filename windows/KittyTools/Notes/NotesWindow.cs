@@ -45,6 +45,9 @@ internal sealed class NotesWindow : Window
     private readonly Grid _scopes;
     private readonly TextBox _search;
     private readonly Grid _searchField;
+
+    /// <summary>搜索框连外面的焦点环（搬来搬去的是它，PlaceChrome）。</summary>
+    private readonly Grid _searchFrame;
     private readonly Grid _trashBar;
     private readonly Grid _side;
     private readonly StackPanel _sideHeader;
@@ -60,8 +63,9 @@ internal sealed class NotesWindow : Window
     private readonly Grid _sheetHost;
     private readonly Grid _batchBar;
 
-    /// <summary>整批那一条正在退场。</summary>
-    private bool _batchLeaving;
+    /// <summary>整批那一条出没出来（退场的动画走着时已经算收了）、出 / 收过几次（退场走完时认它，这时又出来了就不拆）。</summary>
+    private bool _batchShown;
+    private int _batchSerial;
     private readonly StackPanel _batchRow;
     private readonly Grid _editCard;
     private readonly Border _dim;
@@ -88,9 +92,8 @@ internal sealed class NotesWindow : Window
     private string? _selection;
     private bool _wallMode;
 
-    // 这次打开以来删进「最近删除」的（Ctrl+Z 一条条放回，同 mac）。
-    /// <summary>刚删的（Ctrl+Z 放回）：一次删的一批算一项（N3 整批删的一次放回）。</summary>
-    private readonly List<IReadOnlyList<string>> _deleted = new();
+    /// <summary>这次打开以来刚删的、刚归档的（后做的在后）：Ctrl+Z 一项项放回原处，一起删 / 归档的一批算一项（mac undoStack）。</summary>
+    private readonly List<(IReadOnlyList<string> Ids, bool Archived)> _removals = new();
 
     /// <summary>多选勾上的（N3）：两条以上才算在多选。</summary>
     private readonly HashSet<string> _marked = new(StringComparer.Ordinal);
@@ -107,17 +110,39 @@ internal sealed class NotesWindow : Window
     private const double SideMin = 260;
     private const double SideMax = 380;
 
-    /// <summary>排过一次了（第一次打开时空状态不淡入）。</summary>
-    private bool _shownOnce;
+    /// <summary>现在画的是空状态吗（null = 还没排过：第一次打开时不淡）、换过几次（淡完时认它）。</summary>
+    private bool? _showsEmpty;
+    private int _emptySerial;
+    private bool _emptyFading;
+
+    /// <summary>工具栏、分段上次按什么画的：没变就不重建（打字、换一条便签时多半没变，mac ToolbarState）。</summary>
+    private string? _actionsState;
+    private string? _scopesState;
 
     private NotesWindow()
     {
         MemoryProbe.Watch(this);
         Title = T("全部便签");
         SystemBackdrop = new MicaBackdrop();
-        // 约 940 × 580、最小 720 × 420（同 mac NotesWindow）
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(
-            (int)(940 * Displays.SystemScale), (int)(580 * Displays.SystemScale)));
+        // 约 940 × 580、最小 720 × 420，关掉时记住在哪、多大（同 mac NotesWindow）
+        if (!RestoreBounds())
+        {
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(
+                (int)(940 * Displays.SystemScale), (int)(580 * Displays.SystemScale)));
+            var work = Displays.AtCursor().Work;
+            AppWindow.Move(new Windows.Graphics.PointInt32(
+                work.Left + (work.Width - AppWindow.Size.Width) / 2, work.Top + (work.Height - AppWindow.Size.Height) / 2));
+        }
+
+        AppWindow.Changed += (_, args) =>
+        {
+            if ((args.DidPositionChange || args.DidSizeChange) && AppWindow.IsVisible &&
+                AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
+            {
+                var (at, size) = (AppWindow.Position, AppWindow.Size);
+                _bounds = new Windows.Graphics.RectInt32(at.X, at.Y, size.Width, size.Height);
+            }
+        };
         if (AppWindow.Presenter is OverlappedPresenter overlapped)
         {
             overlapped.PreferredMinimumWidth = (int)(720 * Displays.SystemScale);
@@ -194,7 +219,7 @@ internal sealed class NotesWindow : Window
         };
         SearchLine.MakePlain(_search);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_search, T("搜索便签"));
-        _search.TextChanged += (_, _) => Populate();
+        _search.TextChanged += (_, _) => Populate(reconcile: true);
         _search.KeyDown += (_, e) =>
         {
             if (e.Key == VirtualKey.Escape && _search.Text.Length > 0)
@@ -209,9 +234,15 @@ internal sealed class NotesWindow : Window
             Height = 28,
             Padding = new Thickness(8, 0, 8, 0),
             ColumnSpacing = 6,
-            CornerRadius = Theme.Corner("Kitty.Corner.Control"),
+            // 卡片圆角、平时一圈发丝线，拿着焦点时换成强调色的焦点环（mac InputBox，同翻译历史的搜索框）
+            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
             Background = Theme.Brush("Kitty.Input", Theme.Argb(11, 0, 0, 0)),
+            BorderBrush = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(1),
         };
+        (_searchFrame, var ring) = InputRing.Wrap(_searchField, Theme.Corner("Kitty.Corner.Card").TopLeft);
+        _search.GotFocus += (_, _) => ring(true);
+        _search.LostFocus += (_, _) => ring(false);
         _searchField.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _searchField.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _searchField.Children.Add(new FontIcon
@@ -269,6 +300,8 @@ internal sealed class NotesWindow : Window
         {
             SelectionMode = ListViewSelectionMode.Extended,
             Padding = new Thickness(0, 0, 0, 8),
+            // 行的增删、换位置当场就位（mac 的 List 不带动画；系统默认每加一行都滑进来）
+            ItemContainerTransitions = new Microsoft.UI.Xaml.Media.Animation.TransitionCollection(),
         };
         // 选中是中性的高亮（mac：列表选中不用强调色）：不要 Windows 11 列表左边那道强调色竖条
         _rows.Resources["ListViewItemSelectionIndicatorVisualEnabled"] = false;
@@ -280,38 +313,31 @@ internal sealed class NotesWindow : Window
                 return;
             }
 
-            // 系统多选（N3）：两条以上换成整批的工具栏，一条照旧打开它
+            // 系统多选（N3，mac setListSelection）：两条以上算勾上，一条就是打开它；Ctrl 点掉最后一条时还是原来那条
             var ids = _rows.SelectedItems.OfType<FrameworkElement>().Select(item => item.Tag).OfType<string>().ToList();
-            var was = Marking;
-            _marked.Clear();
             if (ids.Count > 1)
             {
-                _marked.UnionWith(ids);
-                BuildActions();
+                Mark(ids, _selection is { } current && ids.Contains(current) ? current : Notes.Select(note => note.Id).FirstOrDefault(ids.Contains));
                 return;
             }
 
+            _marked.Clear();
+            AllowReorder();
             if (ids.Count == 1)
             {
                 Select(ids[0]);
             }
 
-            if (was)
-            {
-                BuildActions();
-            }
+            SyncRowSelection();
+            ShowDetail();
+            BuildActions();
         };
         _rows.DragItemsCompleted += OnRowsReordered;
         _rows.KeyDown += (_, e) =>
         {
-            if (e.Key == VirtualKey.Delete && Marking)
+            if (e.Key is VirtualKey.Delete or VirtualKey.Back)
             {
-                DeleteMarked();
-                e.Handled = true;
-            }
-            else if (e.Key == VirtualKey.Delete && _selection is { } id)
-            {
-                RemoveSelected(id);
+                DeleteTargets();
                 e.Handled = true;
             }
         };
@@ -411,6 +437,8 @@ internal sealed class NotesWindow : Window
         };
         // 先于 ScrollViewer 自己处理方向键（不然方向键只是滚动）
         _wallScroll.PreviewKeyDown += OnWallKeyDown;
+        // 用户自己滚了：选中跟随滚动不再追（handledEventsToo：ScrollViewer 已经把滚轮标成处理过）
+        _wallScroll.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, _) => _wallScrolling = null), true);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_wallScroll, T("便签墙：方向键挑一张，Enter 打开"));
         Grid.SetRow(_wallScroll, 1);
         _wall.Children.Add(_wallScroll);
@@ -449,7 +477,7 @@ internal sealed class NotesWindow : Window
         });
         // 最近删除里的编辑卡右下角多「放回」「永久删除…」（mac WallEditor：小号、右边 20、高 28 对着底下那行小字）
         var restore = new Button { Content = NotesWindowRules.RestoreTitle, FontSize = 12, Padding = new Thickness(8, 2, 8, 3), MinHeight = 0 };
-        restore.Click += (_, _) => Run(id => NoteStore.Instance?.Restore(id));
+        restore.Click += (_, _) => RestoreTargets();
         var erase = new Button
         {
             Content = NotesWindowRules.EraseTitle,
@@ -483,6 +511,15 @@ internal sealed class NotesWindow : Window
         // 空状态、最近删除那一行之后才搬进来：编辑卡和它的暗压在它们上面
         Canvas.SetZIndex(_editCard, 10);
         _wall.Children.Add(_editCard);
+        // 开着编辑卡时改窗口大小：编辑区和那块纸跟着变（mac GeometryReader），不动画
+        _wall.SizeChanged += (_, _) =>
+        {
+            if (_editing)
+            {
+                var target = SizeEditor();
+                NoteMotion.FrameTo(_growPaper, target, target, MotionCurve.Instant);
+            }
+        };
 
         Grid.SetRow(_list, 1);
         Grid.SetRow(_wall, 1);
@@ -515,6 +552,7 @@ internal sealed class NotesWindow : Window
         Grid.SetRow(_batchBar, 1);
         Canvas.SetZIndex(_batchBar, 20);
         _root.Children.Add(_batchBar);
+        _root.PreviewKeyDown += OnPreviewKeyDown;
         _root.KeyDown += OnKeyDown;
         Content = _root;
         // 标题那一块是拖得动的那一块（内容放进窗口之后再定）
@@ -526,10 +564,9 @@ internal sealed class NotesWindow : Window
             {
                 NoteStore.Instance?.Flush();
             }
-            else if (_accent != Theme.AccentColor)
+            else
             {
                 // 在设置里换了强调色再回到这扇窗：两排分段（选中的是强调色）重画
-                _accent = Theme.AccentColor;
                 BuildScopes();
                 BuildActions();
             }
@@ -547,6 +584,9 @@ internal sealed class NotesWindow : Window
                 store.Changed -= OnStoreChanged;
             }
 
+            SaveBounds();
+            // 逐帧跟滚的那个是静态事件，还挂着的话窗口放不掉
+            StopWallScroll();
             _instance = null;
             IdleReclaimer.Schedule();
         });
@@ -556,7 +596,32 @@ internal sealed class NotesWindow : Window
         }
 
         BuildScopes();
-        Populate();
+        Populate(reconcile: true);
+    }
+
+    /// <summary>照上次记的位置和大小摆；没记过、标题栏那一条不在任何一块屏上返回 false。</summary>
+    private bool RestoreBounds()
+    {
+        if (SettingsService.Current.NotesWindowBounds is not [var x, var y, var width, var height] || width <= 0 || height <= 0 ||
+            DisplayArea.GetFromRect(new Windows.Graphics.RectInt32(x, y, width, Math.Min(height, 40)), DisplayAreaFallback.None) is null)
+        {
+            return false;
+        }
+
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, width, height));
+        return true;
+    }
+
+    /// <summary>挪过、拉过大小（AppWindow.Changed）：关窗时存一次；最大化、最小化着的不记。</summary>
+    private Windows.Graphics.RectInt32? _bounds;
+
+    private void SaveBounds()
+    {
+        if (_bounds is { } at)
+        {
+            SettingsService.Current.NotesWindowBounds = new List<int> { at.X, at.Y, at.Width, at.Height };
+            SettingsService.Save();
+        }
     }
 
     /// <summary>打开（已经开着就拿到前面）。</summary>
@@ -577,31 +642,42 @@ internal sealed class NotesWindow : Window
     /// <summary>便签功能关掉时：开着就关（同 mac：最小化着的也关）。</summary>
     public static void CloseIfOpen() => _instance?.Close();
 
-    /// <summary>打开并选中这一条（属于哪个视图就切到哪个视图）。</summary>
-    public static void ShowNote(string id)
+    /// <summary>从别处打开这一条（属于哪个视图就切到哪个视图）：选中它、列表滚到它，便签墙上放大成编辑卡。焦点不进正文（mac reveal）。</summary>
+    public static void ShowNote(string id) => Open(id, focus: false);
+
+    private static void Open(string id, bool focus)
     {
+        var fresh = _instance is null;
         ShowWindow();
         if (_instance is not { } window || NoteStore.Instance?.Book.Find(id) is not { } note)
         {
             return;
         }
 
+        if (window._editing && window._cardSheet.NoteId == id)
+        {
+            // 开着的就是它
+            return;
+        }
+
+        window.CollapseCard();
+        window._marked.Clear();
         window._scope = note.DeletedAt is not null ? NotesScope.Trash : note.IsArchived ? NotesScope.Archive : NotesScope.All;
         window._search.Text = string.Empty;
-        window._selection = id;
+        window.Select(id);
         window.BuildScopes();
         window.Populate();
         if (window._wallMode)
         {
-            window.ExpandCard(id);
+            window.ExpandCard(id, focus, grown: fresh);
         }
-        else
+        else if (focus)
         {
             window._sheet.FocusBody();
         }
     }
 
-    /// <summary>新建一条（复用本机建的空白便签）并在窗口里打开。</summary>
+    /// <summary>新建一条（复用本机建的空白便签）并在窗口里打开、焦点进正文。</summary>
     public static void NewNote()
     {
         if (NoteStore.Instance is not { } store)
@@ -611,8 +687,11 @@ internal sealed class NotesWindow : Window
         }
 
         var note = store.BlankOrNew();
-        ShowNote(note.Id);
+        Open(note.Id, focus: true);
     }
+
+    /// <summary>键盘焦点在哪（窗口还没载入时是 null）。</summary>
+    private object? Focused => Content?.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
 
     private void BringToFront()
     {
@@ -620,8 +699,8 @@ internal sealed class NotesWindow : Window
         Foreground.Restore(hwnd);
     }
 
-    // 仓库变了：攒 250 ms 再整页重排（打一个字就是一次变化；每次都重建列表 / 便签墙太重，列表还会跳回顶上）
-    // ponytail: 还是整页重建；要更省就只换打字的那一行 / 那一张卡。
+    // 仓库变了：正在打字时攒 250 ms 再重排（打一个字就是一次变化），别的变化（删、归档、固定、换色、挪顺序、同步来的）当场重排。
+    // 重排只换变了的那几行 / 那几张卡片（FillRows、Materialize）。
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _populateTimer;
 
     private void OnStoreChanged() => DispatcherQueue.TryEnqueue(() =>
@@ -632,9 +711,15 @@ internal sealed class NotesWindow : Window
             return;
         }
 
+        if (!_sheet.Editor.HasFocus && !_cardSheet.Editor.HasFocus && Focused is not TextBox)
+        {
+            Populate();
+            return;
+        }
+
         if (_populateTimer is null)
         {
-            _populateTimer = WindowRelease.CreateTimer(this, Populate);
+            _populateTimer = WindowRelease.CreateTimer(this, () => Populate());
             _populateTimer.Interval = TimeSpan.FromMilliseconds(250);
             _populateTimer.IsRepeating = false;
         }
@@ -645,26 +730,29 @@ internal sealed class NotesWindow : Window
 
     // ---- 视图、工具栏 ----
 
-    /// <summary>两排分段是按哪个强调色画的（换了、窗口再拿到前面时重画，见 Activated）。</summary>
-    private Color _accent = Theme.AccentColor;
-
     /// <summary>分段「全部 N / 归档 N / 最近删除 N」（0 条不写数，mac scopePicker）。</summary>
     private void BuildScopes()
     {
-        _scopes.Children.Clear();
         var scopes = new[] { NotesScope.All, NotesScope.Archive, NotesScope.Trash };
         var titles = scopes.Select(scope =>
         {
             var count = NoteStore.Instance is { } store ? NotesWindowRules.List(store.Book, scope).Count : 0;
             return count > 0 ? $"{NotesWindowRules.SegmentTitle(scope)} {count}" : NotesWindowRules.SegmentTitle(scope); // 0 条不写数字（同 mac，REVIEW R99）
         }).ToArray();
+        var state = $"{string.Join('|', titles)}|{_scope}|{_wallMode}|{Theme.AccentColor}|{Theme.EffectiveTheme}";
+        if (state == _scopesState)
+        {
+            return;
+        }
+
+        _scopesState = state;
+        _scopes.Children.Clear();
         // 列表时铺满左栏、三段一样宽（系统分段在 VStack 里的样子）；便签墙时按字的宽（mac .fixedSize()）
         _scopes.Children.Add(Segmented(titles, titles, Array.IndexOf(scopes, _scope), index =>
         {
             _scope = scopes[index];
             CollapseCard();
-            BuildScopes();
-            Populate();
+            Populate(reconcile: true);
         }, fill: !_wallMode));
     }
 
@@ -755,8 +843,8 @@ internal sealed class NotesWindow : Window
         {
             Move(_scopes, _sideHeader, _wallHeader);
             Grid.SetColumn(_scopes, 0);
-            Move(_searchField, _sideHeader, _wallHeader);
-            Grid.SetColumn(_searchField, 2);
+            Move(_searchFrame, _sideHeader, _wallHeader);
+            Grid.SetColumn(_searchFrame, 2);
             Move(_empty, _side, _wall);
             Move(_trashBar, _side, _wall);
             _trashBar.Padding = new Thickness(NoteWall.Margin, 0, NoteWall.Margin, 0);
@@ -764,7 +852,7 @@ internal sealed class NotesWindow : Window
         else
         {
             Move(_scopes, _wallHeader, _sideHeader);
-            Move(_searchField, _wallHeader, _sideHeader);
+            Move(_searchFrame, _wallHeader, _sideHeader);
             Move(_empty, _wall, _side);
             Move(_trashBar, _wall, _side);
             _trashBar.Padding = new Thickness(10, 0, 10, 0);
@@ -776,13 +864,26 @@ internal sealed class NotesWindow : Window
 
     private void BuildActions()
     {
-        _actions.Children.Clear();
         // 多选（N3，mac X6）：工具栏不变，删除、归档、固定、换色对着勾上的那几条（mac NotesWindowModel.targets）；
         // 窗口底部另浮一条整批的（BuildBatchBar）。任务、浮在屏幕上只管一条，多选时置灰
         var marked = Marking ? MarkedIds.Count : 0;
         var note = SelectedNote;
         var hasNote = note is not null || marked > 1;
         var single = marked < 2 ? note : null;
+        var canTask = single is not null && single.DeletedAt is null && (!_wallMode || _editing);
+        var floating = single is not null && NoteFloats.IsFloating(single.Id);
+        var hasEdge = SettingsService.Current.NotesDeckEnabled;
+        var state = $"{_wallMode}|{_scope}|{hasNote}|{marked}|{SortedByModified}|{canTask}|{single?.IsPinned}|{note?.IsArchived}|{single?.IsActive}"
+                    + $"|{floating}|{hasEdge}|{SettingsService.Current.NotesDeckEdge}|{Theme.AccentColor}|{Theme.EffectiveTheme}";
+        if (state == _actionsState)
+        {
+            // 名字、符号、能不能点都没变：不重建（重建的话鼠标停着的那个钮会闪一下）
+            ShowMarking();
+            return;
+        }
+
+        _actionsState = state;
+        _actions.Children.Clear();
 
         // 顺序同 mac 的工具栏：显示方式（分段）｜排序｜固定、归档、任务、颜色、浮在屏幕上、删除（危险色）、新建、便签设置；
         // 最近删除里是 放回、永久删除…（危险色）、新建、便签设置（清空最近删除在列表 / 墙下面那一行）
@@ -802,48 +903,78 @@ internal sealed class NotesWindow : Window
 
         // 排序（N4，mac X19）：只在「全部」里能换，别处置灰
         Button? sort = null;
-        sort = AddAction("\uE8CB", SortedByModified ? T("排序：最近修改") : T("排序：手动"), () =>
+        sort = AddAction("\uE8CB", T("排序"), () =>
         {
             var menu = new MenuFlyout();
-            foreach (var (value, title) in new[] { ((string?)null, T("手动（能拖动排序）")), ("modified", T("最近修改")) })
+            foreach (var (value, title) in new[] { ((string?)null, T("手动顺序")), ("modified", T("最近修改")) })
             {
                 var item = new ToggleMenuFlyoutItem { Text = title, IsChecked = (SettingsService.Current.NotesWindowSort ?? "manual") == (value ?? "manual") };
                 item.Click += (_, _) =>
                 {
                     SettingsService.Current.NotesWindowSort = value;
                     SettingsService.Save();
-                    BuildActions();
-                    Populate();
+                    Populate(reconcile: true);
                 };
                 menu.Items.Add(item);
             }
 
             menu.ShowAt(sort!);
-        }, _scope == NotesScope.All);
+        }, _scope == NotesScope.All, T("排序：手动顺序 / 最近修改"));
         sort.Margin = new Thickness(0, 0, GroupGap, 0);
 
         if (_scope == NotesScope.Trash)
         {
             AddAction(Glyphs.Undo, NotesWindowRules.RestoreTitle, RestoreTargets, hasNote);
-            Danger(AddAction("\uE74D", NotesWindowRules.EraseTitle, EraseTargets, hasNote));
+            Danger(AddAction("\uE74D", NotesWindowRules.EraseTitle, EraseTargets, hasNote, T("永久删除（Ctrl+Shift+Delete）")));
         }
         else
         {
-            AddAction(single?.IsPinned == true ? Glyphs.Unpin : Glyphs.Pin, NotesWindowRules.PinTitle(single), PinTargets, hasNote);
-            AddAction("\uE7B8", marked > 1 ? ArchiveTargetsTitle : NotesWindowRules.ArchiveTitle(note), ArchiveTargets, hasNote);
-            AddAction("\uE9D5", NotesWindowRules.TaskHelp, () => (_wallMode ? _cardSheet : _sheet).Editor.ToggleTask(),
-                single is not null && single.DeletedAt is null && (!_wallMode || _editing));
+            var pin = NotesWindowRules.PinTitle(single);
+            AddAction(single?.IsPinned == true ? Glyphs.Unpin : Glyphs.Pin, pin, PinTargets, hasNote, T("{0}（Ctrl+P）", pin));
+            var archive = marked > 1 ? ArchiveTargetsTitle : NotesWindowRules.ArchiveTitle(note);
+            AddAction("\uE7B8", archive, ArchiveTargets, hasNote, T("{0}（Ctrl+Shift+A）", archive));
+            AddAction("\uE9D5", NotesWindowRules.TaskTitle, ToggleTask, canTask, NotesWindowRules.TaskHelp);
             // 换颜色（REVIEW G10，mac 工具栏的调色板）：弹出和右键「颜色 ›」同一份纸色菜单；多选时选一种全换上
             Button? palette = null;
-            palette = AddAction(Glyphs.Palette, T("换颜色（Ctrl+. 换下一种）"), () => ShowColorTargets(palette!), hasNote);
-            AddAction("\uE8A7", NotesWindowRules.FloatTitle(single is not null && NoteFloats.IsFloating(single.Id),
-                SettingsService.Current.NotesDeckEnabled), FloatSelected, single is { IsActive: true });
-            Danger(AddAction(Glyphs.Delete, NotesWindowRules.DeleteTitle, DeleteTargets, hasNote));
+            palette = AddAction(Glyphs.Palette, NotesWindowRules.ColorTitle, () => ShowColorTargets(palette!), hasNote, T("换颜色（Ctrl+. 换下一种）"));
+            // 浮着时：有屏幕边缘那叠就是朝那条边的「收回边缘」，没有是「取消浮动」（mac floatSymbol：sidebar.left / right、xmark.rectangle）
+            AddAction(!floating ? "\uE8A7" : !hasEdge ? "\uE711" : SettingsService.Current.NotesDeckEdge == "left" ? "\uE90C" : "\uE90D",
+                NotesWindowRules.FloatTitle(floating, hasEdge), FloatSelected, single is { IsActive: true });
+            Danger(AddAction(Glyphs.Delete, NotesWindowRules.DeleteTitle, DeleteTargets, hasNote, T("删除（Ctrl+Shift+Delete），进「最近删除」")));
         }
 
-        AddAction(Glyphs.Add, T("{0}（Ctrl+N）", NotesWindowRules.NewTitle), NewNote, true);
-        AddAction(Glyphs.Settings, NotesWindowRules.SettingsTitle, () => ShellRuntime.Instance?.ShowSettingsItem("notes.fontSize"), true);
+        // 「新建便签」是便签那一族自己的图标（mac kitty.notes.new），不是一个加号
+        AddAction(new Viewbox { Width = 16, Height = 16, Child = FeatureIcon(FeatureIcons.NotesNew, Theme.PrimaryText()) }, NotesWindowRules.NewTitle, NewNote, true,
+            T("{0}（Ctrl+N）", NotesWindowRules.NewTitle));
+        AddAction(Glyphs.Settings, NotesWindowRules.SettingsTitle, OpenSettings, true, T("{0}（Ctrl+,）", NotesWindowRules.SettingsTitle));
         ShowMarking();
+    }
+
+    /// <summary>一个功能图标（FeatureIcons，24 格的路径），外面套 Viewbox 定大小。</summary>
+    private static Microsoft.UI.Xaml.Shapes.Path FeatureIcon(string data, Brush ink) => new()
+    {
+        Data = KindTile.Geometry(data),
+        Fill = ink,
+        Width = 24,
+        Height = 24,
+        Stretch = Stretch.None,
+    };
+
+    /// <summary>「便签设置」（Ctrl+,）：攒着的改动先落下去，再打开设置窗的「便签」页。</summary>
+    private static void OpenSettings()
+    {
+        NoteStore.Instance?.Flush();
+        ShellRuntime.Instance?.ShowSettingsItem("notes.fontSize");
+    }
+
+    /// <summary>现在看着的那条的编辑区（便签墙上是编辑卡，列表里是右栏）。</summary>
+    private NoteEditor CurrentEditor => (_wallMode ? _cardSheet : _sheet).Editor;
+
+    /// <summary>「任务」（Ctrl+T）：正文里光标所在的那一行在普通行和任务之间切换，焦点进正文（mac toggleTask）。</summary>
+    private void ToggleTask()
+    {
+        CurrentEditor.ToggleTask();
+        CurrentEditor.Focus();
     }
 
     /// <summary>工具栏三组之间多出来的空（加上钮之间的 2 是 12）。</summary>
@@ -892,7 +1023,9 @@ internal sealed class NotesWindow : Window
             hints.Children.Add(KeyHint(T("在任何地方{0}", T("快速记一条")), capture));
         }
 
-        var empty = EmptyState.Create(Glyphs.NoteFromSelection, T("还没有便签"), string.Empty);
+        // 便签自己的图标（mac kitty.notes）：EmptyState 只画字体里的符号，换掉它
+        var empty = EmptyState.Create(string.Empty, T("还没有便签"), string.Empty);
+        empty.Children[0] = new Viewbox { Width = 28, Height = 28, Child = FeatureIcon(FeatureIcons.Notes, Theme.TertiaryText()) };
         empty.Children.Add(hints);
         Show(empty);
 
@@ -913,11 +1046,15 @@ internal sealed class NotesWindow : Window
         return row;
     }
 
-    private Button AddAction(string glyph, string name, Action action, bool enabled)
+    private Button AddAction(string glyph, string name, Action action, bool enabled, string? help = null)
+        => AddAction(new FontIcon { Glyph = glyph, FontSize = 16 }, name, action, enabled, help);
+
+    /// <summary>工具栏的一个钮；help：悬停提示（带键位），不给就是名字。</summary>
+    private Button AddAction(FrameworkElement icon, string name, Action action, bool enabled, string? help)
     {
         var button = new Button
         {
-            Content = new FontIcon { Glyph = glyph, FontSize = 16 },
+            Content = icon,
             Width = 36,
             Height = 32,
             Padding = new Thickness(0),
@@ -926,18 +1063,10 @@ internal sealed class NotesWindow : Window
             BorderThickness = new Thickness(0),
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
-        ToolTipService.SetToolTip(button, name);
+        ToolTipService.SetToolTip(button, help ?? name);
         button.Click += (_, _) => action();
         _actions.Children.Add(button);
         return button;
-    }
-
-    private void Run(Action<string> action)
-    {
-        if (_selection is { } id)
-        {
-            action(id);
-        }
     }
 
     private Note? SelectedNote
@@ -955,91 +1084,262 @@ internal sealed class NotesWindow : Window
 
     private bool CanReorder => _scope == NotesScope.All && !SortedByModified && Core.Search.Tokens(_search.Text).Length == 0 && !_wallMode;
 
-    /// <summary>列表 / 墙按现在的视图和搜索词重排；选中的还在就不动，不在了选第一条。</summary>
-    private void Populate()
+    /// <summary>
+    /// 列表 / 墙按现在的视图和搜索词重排，只换变了的。reconcile：换了视图、搜索词、排序（mac reconcile）——选中的不在里面了就选第一条、
+    /// 勾上的只留看得见的；仓库变了时不挪选中的（正在改的那条被搜索词筛掉时右栏还是它）。
+    /// </summary>
+    private void Populate(bool reconcile = false)
     {
         if (NoteStore.Instance is not { } store)
         {
             return;
         }
 
+        _populateTimer?.Stop();
         var notes = Notes;
         var ids = notes.Select(note => note.Id).ToList();
-        var previous = _selection;
-        _selection = NotesWindowRules.SelectionKeeping(_selection, ids);
-        if (previous is not null && previous != _selection)
+        if (reconcile && NotesWindowRules.SelectionKeeping(_selection, ids) is var kept && kept != _selection)
         {
-            store.Left(previous);
+            if (_selection is { } left)
+            {
+                store.Flush();
+                store.Left(left);
+            }
+
+            _selection = kept;
+        }
+
+        _marked.IntersectWith(ids);
+        if (_marked.Count < 2)
+        {
+            _marked.Clear();
         }
 
         PlaceChrome();
         _list.Visibility = _wallMode ? Visibility.Collapsed : Visibility.Visible;
         _wall.Visibility = _wallMode ? Visibility.Visible : Visibility.Collapsed;
-        // 有便签 ↔ 空的样子换的那一下，换上来的淡进来（mac 5b C9 是交叉淡变，这里只淡入新的那个）
-        var wasEmpty = _empty.Visibility == Visibility.Visible;
-        _empty.Visibility = notes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        _rows.Visibility = notes.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (wasEmpty != (notes.Count == 0) && _shownOnce && !Motion.Reduced)
-        {
-            var shown = notes.Count == 0 ? _empty : _wallMode ? (FrameworkElement)_wallScroll : _rows;
-            NoteMotion.SetOpacity(shown, 0);
-            NoteMotion.FadeTo(shown, 1, MotionCurves.Of(MotionCurve.Settle)!.Value.Duration, easeIn: false);
-        }
-
-        _shownOnce = true;
+        ShowContent(notes.Count == 0);
         _trashBar.Visibility = _scope == NotesScope.Trash && store.Book.Trashed.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _noSelection.Visibility = !_wallMode && notes.Count > 0 && _selection is null && !Marking ? Visibility.Visible : Visibility.Collapsed;
-        if (notes.Count == 0)
-        {
-            ShowEmpty();
-        }
         if (_wallMode)
         {
-            // 顺序变了（固定、删除、在别处挪了、搜索词筛掉了几张）：卡片滑到新位置（同 mac settle）；只是打字、换时间不动
+            // 顺序变了（固定、删除、在别处挪了、搜索词筛掉了几张）：卡片滑到新位置、新来的淡进来、走掉的淡掉（settle）；只是打字、换时间不动
             var before = _wallSections.SelectMany(section => section.Ids).ToList();
             BuildWallSections();
-            ArrangeWall(animate: before.Count > 0 && !before.SequenceEqual(_wallSections.SelectMany(section => section.Ids)));
+            ArrangeWall(before.Count > 0 && !before.SequenceEqual(_wallSections.SelectMany(section => section.Ids)) ? MotionCurve.Settle : null);
             if (_editing)
             {
-                _cardSheet.Show(SelectedNote?.Id);
-                if (SelectedNote is null)
+                // 开着的那条在别处没了、不是选中的了：收回（mac 看着 current 的变化）
+                if (SelectedNote is { } open && open.Id == _cardSheet.NoteId)
                 {
-                    CollapseCard();
+                    _cardSheet.Show(open.Id);
+                    PaintEditCard();
                 }
                 else
                 {
-                    PaintEditCard();
+                    CollapseCard();
                 }
+            }
+
+            if (_selection != _wallRevealed)
+            {
+                RevealWall(MotionCurve.Snap);
             }
         }
         else
         {
             FillRows(notes, store);
-            _sheet.Show(_selection);
+            _sheet.Show(SelectedNote?.Id);
         }
 
+        ShowDetail();
         BuildActions();
         BuildScopes();
     }
 
+    /// <summary>
+    /// 有便签 ↔ 空的样子交叉淡变（mac 5b C9，settle）：列表连着走掉的那几行一起淡掉、淡完再清；便签墙走掉的卡片自己淡（Materialize），
+    /// 回来时整面墙淡进来。换了搜索词、换了视图空的样子不同时当场换里面的字。
+    /// </summary>
+    private void ShowContent(bool empty)
+    {
+        var content = _wallMode ? (FrameworkElement)_wallScroll : _rows;
+        if (empty)
+        {
+            ShowEmpty();
+        }
+
+        if (_showsEmpty == empty)
+        {
+            return;
+        }
+
+        var animates = _showsEmpty is not null;
+        _showsEmpty = empty;
+        var serial = ++_emptySerial;
+        _wallScroll.Visibility = Visibility.Visible;
+        if (!animates)
+        {
+            _empty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+            _rows.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+            return;
+        }
+
+        var (leaving, coming) = empty ? (content, (FrameworkElement)_empty) : (_empty, content);
+        if (!_emptyFading)
+        {
+            // 淡到一半又变回来的从半路接着走
+            NoteMotion.SetOpacity(coming, 0);
+        }
+
+        _emptyFading = true;
+
+        _empty.Visibility = Visibility.Visible;
+        _rows.Visibility = Visibility.Visible;
+        _empty.IsHitTestVisible = empty;
+        NoteMotion.FadeAlong(coming, 1, MotionCurve.Settle, fadesWhenReduced: true);
+        if (!_wallMode || !empty)
+        {
+            NoteMotion.FadeAlong(leaving, 0, MotionCurve.Settle, fadesWhenReduced: true);
+        }
+
+        After(NoteMotion.Seconds(MotionCurve.Settle), () =>
+        {
+            if (serial != _emptySerial)
+            {
+                return;
+            }
+
+            _emptyFading = false;
+            _empty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+            if (empty)
+            {
+                _rows.Visibility = Visibility.Collapsed;
+                ClearRows();
+            }
+
+            // 收着的那几个放回不透明：下次换显示方式、换回来时直接就是好的
+            NoteMotion.SetOpacity(_empty, 1);
+            NoteMotion.SetOpacity(_rows, 1);
+            NoteMotion.SetOpacity(_wallScroll, 1);
+        });
+    }
+
+    /// <summary>右栏（mac detail）：多选时只写「已选 N 条便签」；有便签但没选中时一行字；列表是空的时留白（左边已经说了）。</summary>
+    private void ShowDetail()
+    {
+        var count = Marking ? _marked.Count : 0;
+        _sheetHost.Visibility = count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        _noSelection.Text = count > 0 ? T("已选 {0} 条便签", count) : T("没有选中的便签");
+        _noSelection.Visibility = !_wallMode && (count > 0 || (SelectedNote is null && _showsEmpty == false)) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ---- 列表的行 ----
+
+    /// <summary>一行画出来的东西：没变就不重画。</summary>
+    private readonly record struct RowKey(string Title, string Preview, (int Done, int Total)? Progress, bool Pinned, int Color, string Ago, bool Dark, bool Contrast);
+
+    /// <summary>建着的行（按便签编号；行是 ListView 里的那一项，内容变了只换里面的，项不换——选中、滚动位置不丢）、现在列表里从上到下是哪几条。</summary>
+    private readonly Dictionary<string, (RowKey Key, Grid Host)> _rowViews = new(StringComparer.Ordinal);
+    private readonly List<string> _rowOrder = new();
+
+    /// <summary>上次滚到过的那一条（连「最近修改」排时它改的时间）：变了才滚过去。</summary>
+    private (string? Id, long Modified) _rowRevealed;
+
     private void FillRows(List<Note> notes, NoteStore store)
+    {
+        if (notes.Count == 0)
+        {
+            // 空了：留着让它们跟着列表淡掉（ShowContent 淡完再清）
+            return;
+        }
+
+        AllowReorder();
+        var dark = Theme.EffectiveTheme == ElementTheme.Dark;
+        _populating = true;
+        try
+        {
+            var wanted = notes.Select(note => note.Id).ToHashSet(StringComparer.Ordinal);
+            for (var index = _rowOrder.Count - 1; index >= 0; index--)
+            {
+                if (!wanted.Contains(_rowOrder[index]))
+                {
+                    _rows.Items.RemoveAt(index);
+                    _rowViews.Remove(_rowOrder[index]);
+                    _rowOrder.RemoveAt(index);
+                }
+            }
+
+            for (var index = 0; index < notes.Count; index++)
+            {
+                var id = notes[index].Id;
+                var host = RowOf(notes[index], store.Book.SummaryOf(notes[index]), dark);
+                if (index < _rowOrder.Count && _rowOrder[index] == id)
+                {
+                    continue;
+                }
+
+                if (_rowOrder.IndexOf(id) is var old and >= 0)
+                {
+                    _rows.Items.RemoveAt(old);
+                    _rowOrder.RemoveAt(old);
+                }
+
+                _rows.Items.Insert(index, host);
+                _rowOrder.Insert(index, id);
+            }
+        }
+        finally
+        {
+            _populating = false;
+        }
+
+        SyncRowSelection();
+        RevealRow();
+    }
+
+    /// <summary>能不能拖动排序：多选时不能（一次只挪得了一行，mac onMove）。</summary>
+    private void AllowReorder()
+    {
+        var allowed = CanReorder && !Marking;
+        _rows.CanReorderItems = allowed;
+        _rows.AllowDrop = allowed;
+        _rows.CanDragItems = allowed;
+    }
+
+    private void ClearRows()
     {
         _populating = true;
         try
         {
-            _rows.CanReorderItems = CanReorder;
-            _rows.AllowDrop = CanReorder;
-            _rows.CanDragItems = CanReorder;
             _rows.Items.Clear();
-            var dark = Theme.EffectiveTheme == ElementTheme.Dark;
-            foreach (var note in notes)
+        }
+        finally
+        {
+            _populating = false;
+        }
+
+        _rowViews.Clear();
+        _rowOrder.Clear();
+    }
+
+    /// <summary>列表里亮着的对上现在选中的 / 勾上的。</summary>
+    private void SyncRowSelection()
+    {
+        var wanted = Marking ? _marked : _selection is { } id ? new HashSet<string>(StringComparer.Ordinal) { id } : new HashSet<string>(StringComparer.Ordinal);
+        var shown = _rows.SelectedItems.OfType<FrameworkElement>().Select(item => item.Tag).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        wanted = wanted.Where(_rowViews.ContainsKey).ToHashSet(StringComparer.Ordinal);
+        if (shown.SetEquals(wanted))
+        {
+            return;
+        }
+
+        _populating = true;
+        try
+        {
+            _rows.SelectedItems.Clear();
+            foreach (var each in wanted)
             {
-                var row = Row(note, store.Book.SummaryOf(note), dark);
-                _rows.Items.Add(row);
-                if (note.Id == _selection)
-                {
-                    _rows.SelectedItem = row;
-                }
+                _rows.SelectedItems.Add(_rowViews[each].Host);
             }
         }
         finally
@@ -1049,13 +1349,66 @@ internal sealed class NotesWindow : Window
     }
 
     /// <summary>
+    /// 程序改的选中（新建、从别处打开、删掉一条顶上来的）、按最近修改排时改了选中的那条（挪到最前）：滚到看得见，已经看得见的不动。
+    /// 只是位置变了（同步来了一条插在前面）不滚：人可能正看着别处（mac 对标排查 notes-windows-A3）。
+    /// </summary>
+    private void RevealRow()
+    {
+        var now = (_selection, SortedByModified && SelectedNote is { } note ? note.ModifiedAt : 0);
+        if (now == _rowRevealed || _selection is not { } id || !_rowViews.TryGetValue(id, out var row))
+        {
+            return;
+        }
+
+        _rowRevealed = now;
+        // 晚一拍：刚插进去的行、刚打开的窗口还没排过，当场滚不准
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_instance == this && _rowViews.TryGetValue(id, out var still) && ReferenceEquals(still.Host, row.Host))
+            {
+                _rows.ScrollIntoView(row.Host);
+            }
+        });
+    }
+
+    /// <summary>这条便签在列表里的那一项；画出来的东西变了就换掉里面的。</summary>
+    private Grid RowOf(Note note, NoteBook.Summary summary, bool dark)
+    {
+        var key = new RowKey(summary.Title, summary.Preview, summary.Progress, note.IsPinned, note.Color,
+            NotesWindowRules.Ago(note, NoteStore.Now, TimeZoneInfo.Local), dark, Theme.IsHighContrast);
+        var known = _rowViews.TryGetValue(note.Id, out var row);
+        if (known && row.Key == key)
+        {
+            return row.Host;
+        }
+
+        var host = known ? row.Host : new Grid { Tag = note.Id, ContextFlyout = ContextMenu(note) };
+        host.Children.Clear();
+        host.Children.Add(Row(note, summary, dark, key.Ago));
+        // 念的一句：标题、已固定、纸色、任务做到哪、时间；预览在帮助文字里（mac accessibilityLabel / accessibilityValue）
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(host, Spoken(note, summary) + SelectionAnnouncement.Comma + key.Ago);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(host, summary.Preview);
+        _rowViews[note.Id] = (key, host);
+        return host;
+    }
+
+    /// <summary>读屏念一条便签：标题、已固定、纸色、任务做到哪（列表行、墙上的卡片同一句，后面再接上时间）。</summary>
+    private static string Spoken(Note note, NoteBook.Summary summary) => string.Join(SelectionAnnouncement.Comma, new[]
+    {
+        summary.Title,
+        note.IsPinned ? T("已固定") : string.Empty,
+        T(NotePaper.Of(note).Name),
+        summary.Progress is { } done ? Note.ProgressSpoken(done) : string.Empty,
+    }.Where(part => part.Length > 0));
+
+    /// <summary>
     /// 列表的一行（mac NoteRow）：12 的纸色圆点对着标题那一行；标题 body medium 单行，右边固定的带 10 的实心图钉（secondary）+ 相对时间
     /// caption tertiary；下面一行预览 caption secondary 单行（没有时「没有更多内容」tertiary），有任务的右边写进度（勾选框 + 「2 / 5」）；上下各 4。
     /// </summary>
-    private FrameworkElement Row(Note note, NoteBook.Summary summary, bool dark)
+    private static Grid Row(Note note, NoteBook.Summary summary, bool dark, string ago)
     {
         var tone = NotePaper.Of(note).Tone(dark);
-        var grid = new Grid { Tag = note.Id, Padding = new Thickness(0, 4, 0, 4), ColumnSpacing = 8 };
+        var grid = new Grid { Padding = new Thickness(0, 4, 0, 4), ColumnSpacing = 8 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var dot = new Ellipse
@@ -1090,7 +1443,7 @@ internal sealed class NotesWindow : Window
 
         meta.Children.Add(new TextBlock
         {
-            Text = NotesWindowRules.Ago(note, NoteStore.Now, TimeZoneInfo.Local),
+            Text = ago,
             FontSize = 11,
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,
@@ -1117,8 +1470,6 @@ internal sealed class NotesWindow : Window
 
         Grid.SetColumn(lines, 1);
         grid.Children.Add(lines);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(grid, summary.Title);
-        grid.ContextFlyout = ContextMenu(note);
         return grid;
     }
 
@@ -1160,17 +1511,10 @@ internal sealed class NotesWindow : Window
         }
 
         _selection = id;
-        if (_wallMode)
+        if (!_wallMode)
         {
-            // 编辑卡收着时不往里放（收着的编辑卡拿着编号，空白便签就删不掉）；放大时 ExpandCard 再放
-            if (_editing)
-            {
-                _cardSheet.Show(id);
-            }
-        }
-        else
-        {
-            _sheet.Show(id);
+            // 便签墙上不往编辑卡里放：收着的编辑卡拿着编号，空白便签就删不掉；放大时 ExpandCard 再放
+            _sheet.Show(SelectedNote?.Id);
             RevealSearchHit(_sheet);
         }
 
@@ -1207,10 +1551,16 @@ internal sealed class NotesWindow : Window
             return;
         }
 
-        var index = _rows.Items.IndexOf(args.Items[0]);
-        if (index >= 0)
+        // 列表自己已经挪好了：记着的顺序跟上，再写回仓库
+        for (var index = 0; index < _rows.Items.Count; index++)
         {
-            store.Move(id, index);
+            if (_rows.Items[index] is FrameworkElement { Tag: string each } && each == id)
+            {
+                _rowOrder.Remove(id);
+                _rowOrder.Insert(Math.Min(index, _rowOrder.Count), id);
+                store.Move(id, index);
+                return;
+            }
         }
     }
 
@@ -1228,8 +1578,7 @@ internal sealed class NotesWindow : Window
     {
         _scope = scope;
         _search.Text = search;
-        BuildScopes();
-        Populate();
+        Populate(reconcile: true);
     }
 
     /// <summary>自检（N3）：勾上这几条（墙上），工具栏换成整批的；null 清掉。</summary>
@@ -1241,19 +1590,26 @@ internal sealed class NotesWindow : Window
             return;
         }
 
-        _marked.Clear();
-        _marked.UnionWith(ids);
-        MarkWallFocus(bringIntoView: false);
-        BuildActions();
+        Mark(ids, ids[0]);
     }
 
-    internal void ProbeExpand(string id) => ExpandCard(id);
+    /// <summary>自检（第 7 批）：在编辑卡 / 右栏的正文上盖裁切层，拍完（shoot）收起。</summary>
+    internal async Task ProbeCrop(byte[] bytes, int width, int height, Func<Task> shoot)
+    {
+        var editor = CurrentEditor;
+        var asked = editor.AskCropAsync(bytes, width, height);
+        await shoot();
+        editor.CancelCrop();
+        await asked;
+    }
+
+    internal void ProbeExpand(string id) => ExpandCard(id, focus: true);
 
     internal void ProbeCollapse() => CollapseCard();
 
     /// <summary>
     /// 便签墙 ↔ 列表（Ctrl+1 / Ctrl+2、工具栏的分段）：交叉淡变（mac 2026-12-09 设置焕新 5b A4，settle；不做形变）——走的那个淡掉、
-    /// 不接鼠标，来的那个淡进来；淡完再拆墙上建着的卡片。系统关了动画效果时直接换。
+    /// 不接鼠标，来的那个淡进来；淡完再拆墙上建着的卡片。系统关了动画效果时 0.2 s 淡变。
     /// </summary>
     private void ToggleLayout()
     {
@@ -1262,34 +1618,44 @@ internal sealed class NotesWindow : Window
         SettingsService.Current.NotesWindowLayout = _wallMode ? "wall" : "list";
         SettingsService.Save();
         CollapseCard();
+        // 换过来的那个从头开始（mac 是新建的视图）：墙从顶上，列表滚到选中的那条
+        if (_wallMode)
+        {
+            StopWallScroll();
+            _wallScroll.ChangeView(null, 0, null, disableAnimation: true);
+            _wallBand = 0;
+            _wallRevealed = _selection;
+        }
+        else
+        {
+            _rowRevealed = default;
+        }
+
         Populate();
         FrameworkElement coming = _wallMode ? _wall : _list;
         var mode = _wallMode;
-        if (Motion.Reduced)
-        {
-            if (!mode)
-            {
-                ClearWall();
-            }
-
-            return;
-        }
-
-        var settle = MotionCurves.Of(MotionCurve.Settle)!.Value.Duration;
         leaving.Visibility = Visibility.Visible;
         leaving.IsHitTestVisible = false;
-        NoteMotion.FadeTo(leaving, 0, settle, easeIn: true);
-        NoteMotion.SetOpacity(coming, 0);
-        NoteMotion.FadeTo(coming, 1, settle, easeIn: false);
-        After(settle + 0.02, () =>
+        coming.IsHitTestVisible = true;
+        NoteMotion.FadeAlong(leaving, 0, MotionCurve.Settle, fadesWhenReduced: true);
+        if (!_layoutFading)
         {
-            leaving.IsHitTestVisible = true;
-            NoteMotion.SetOpacity(leaving, 1);
+            // 连着换两次的从半路接着走
+            NoteMotion.SetOpacity(coming, 0);
+        }
+
+        _layoutFading = true;
+        NoteMotion.FadeAlong(coming, 1, MotionCurve.Settle, fadesWhenReduced: true);
+        After(NoteMotion.Seconds(MotionCurve.Settle), () =>
+        {
             if (_wallMode != mode)
             {
                 return;
             }
 
+            _layoutFading = false;
+            leaving.IsHitTestVisible = true;
+            NoteMotion.SetOpacity(leaving, 1);
             leaving.Visibility = Visibility.Collapsed;
             if (!mode)
             {
@@ -1298,6 +1664,9 @@ internal sealed class NotesWindow : Window
         });
     }
 
+    /// <summary>便签墙 ↔ 列表正在交叉淡变。</summary>
+    private bool _layoutFading;
+
     private void ToggleArchive(string id)
     {
         if (NoteStore.Instance is not { } store || store.Book.Find(id) is not { } note)
@@ -1305,21 +1674,97 @@ internal sealed class NotesWindow : Window
             return;
         }
 
-        var next = NotesWindowRules.SelectionAfterRemoving(id, Notes.Select(item => item.Id).ToList());
         var archiving = !note.IsArchived;
-        store.SetArchived(id, archiving);
-        _selection = next;
-        CollapseCard();
-        // 归档的按钮叫「取消归档」、连着归档的合并（同 mac，REVIEW R99）
+        Removing(new[] { id }, () => store.SetArchived(id, archiving));
         if (archiving)
         {
-            NoteNotices.ShowArchived(id, note.DisplayTitle);
+            _removals.Add((new[] { id }, Archived: true));
+            NoteNotices.ShowArchived(id, undoKey: true);
         }
         else
         {
-            NoticeHost.Show(T("已取消归档"), note.DisplayTitle, NoticeTone.Success,
-                new NoticeAction(T("撤销"), () => store.SetArchived(id, true, toFront: false)));
+            // 结果就在眼前（它从归档里走了）：只念一句（mac Island.announce）
+            NoteNotices.Announce(_root, T("已取消归档"));
         }
+    }
+
+    /// <summary>
+    /// 把这几条从现在的列表里拿走（change 里做真的改动）：选中的在里面就挪到旁边那条、不再多选（mac removing）。编辑卡开着的那条被拿走时由
+    /// Populate 收回（它的卡片已经不在墙上了：那块纸在中央淡掉）。
+    /// </summary>
+    private void Removing(IReadOnlyCollection<string> ids, Action change)
+    {
+        NoteStore.Instance?.Flush();
+        var next = NotesWindowRules.SelectionAfterRemovingAll(ids, Notes.Select(note => note.Id).ToList());
+        change();
+        if (ids.Count > 1)
+        {
+            _marked.Clear();
+        }
+
+        if (_selection is { } id && ids.Contains(id))
+        {
+            NoteStore.Instance?.Left(id);
+            _selection = next;
+        }
+
+        Populate();
+    }
+
+    /// <summary>放回最近删的 / 归档的那一项并选中它（mac undoRemoval）：已经自己放回了、永久删了的跳过；归档的回到原来的位置。返回放没放回。</summary>
+    private bool UndoRemoval()
+    {
+        while (_removals.Count > 0 && NoteStore.Instance is { } store)
+        {
+            var (ids, archived) = _removals[^1];
+            _removals.RemoveAt(_removals.Count - 1);
+            var back = ids.Where(id => store.Book.Find(id) is { } note && (archived ? note is { DeletedAt: null, IsArchived: true } : note.DeletedAt is not null)).ToList();
+            if (back.Count == 0)
+            {
+                continue;
+            }
+
+            store.Batch(back, (book, id, now) => archived ? book.SetArchived(id, false, now, toFront: false) : book.Restore(id, now));
+            SelectRestored(back, archived);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>提示上的「放回」「取消归档」已经放回了这几条：撤销栈里里面全是它们的那几项去掉，选中最后那条（mac restoreDeleted / restoreArchived）。</summary>
+    public static void PutBack(IReadOnlyList<string> back, bool archived)
+    {
+        if (_instance is { } window && back.Count > 0)
+        {
+            window._removals.RemoveAll(item => item.Archived == archived && item.Ids.All(back.Contains));
+            window.SelectRestored(back, archived);
+        }
+    }
+
+    /// <summary>放回之后选中最后那条：去它在的那个视图，搜索词筛掉了它就清掉搜索；结果就在列表上，只念一句。</summary>
+    private void SelectRestored(IReadOnlyList<string> back, bool archived)
+    {
+        if (NoteStore.Instance?.Book.Find(back[^1]) is not { } note)
+        {
+            return;
+        }
+
+        _scope = note.IsArchived ? NotesScope.Archive : NotesScope.All;
+        if (Notes.All(each => each.Id != note.Id))
+        {
+            _search.Text = string.Empty;
+        }
+
+        Select(note.Id);
+        Populate();
+        NoteNotices.Announce(_root, (archived, back.Count) switch
+        {
+            (true, > 1) => T("已取消归档 {0} 条", back.Count),
+            (true, _) => T("已取消归档「{0}」", note.DisplayTitle),
+            (false, > 1) => T("已放回 {0} 条", back.Count),
+            _ => T("已放回「{0}」", note.DisplayTitle),
+        });
     }
 
     // ---- 多选（N3）----
@@ -1334,32 +1779,24 @@ internal sealed class NotesWindow : Window
     private void ShowMarking()
     {
         var ids = Marking ? MarkedIds : new List<string>();
-        var marking = ids.Count > 1;
-        _sheetHost.Visibility = marking ? Visibility.Collapsed : Visibility.Visible;
-        if (marking && !_wallMode)
+        if (ids.Count < 2)
         {
-            _noSelection.Text = T("已选 {0} 条便签", ids.Count);
-            _noSelection.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            _noSelection.Text = T("没有选中的便签");
-            _noSelection.Visibility = !_wallMode && _rows.Items.Count > 0 && _selection is null ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        if (!marking)
-        {
-            if (_batchBar.Visibility == Visibility.Visible && !_batchLeaving)
+            if (_batchShown)
             {
-                // 降下去、淡掉（mac 同一条过渡的退场）；走到一半又勾上了就不收
-                _batchLeaving = true;
+                // 降到窗口底边外面、淡掉（mac .move(edge: .bottom) + opacity 的退场，settle）；走到一半又勾上了就不拆
+                _batchShown = false;
+                var serial = ++_batchSerial;
                 _batchBar.IsHitTestVisible = false;
-                Motion.SlideTo(_batchBar, 0, Motion.Reduced ? 0 : 24, MotionCurve.Settle);
-                Motion.Crossfade(_batchBar, show: false, fromZero: false, animate: true, done: () =>
+                if (!Motion.Reduced)
                 {
-                    if (_batchLeaving)
+                    NoteMotion.TranslateTo(_batchBar, new Vector3(0, BatchTravel, 0), MotionCurve.Settle);
+                }
+
+                NoteMotion.FadeAlong(_batchBar, 0, MotionCurve.Settle, fadesWhenReduced: true);
+                After(NoteMotion.Seconds(MotionCurve.Settle), () =>
+                {
+                    if (serial == _batchSerial)
                     {
-                        _batchLeaving = false;
                         _batchBar.Visibility = Visibility.Collapsed;
                     }
                 });
@@ -1368,6 +1805,12 @@ internal sealed class NotesWindow : Window
             return;
         }
 
+        if (_batchShown && _batchRow.Children.Count > 0 && _batchRow.Children[0] is TextBlock said && said.Text == T("已选 {0} 条", ids.Count) && _batchScope == _scope)
+        {
+            return;
+        }
+
+        _batchScope = _scope;
         _batchRow.Children.Clear();
         var count = new TextBlock
         {
@@ -1396,15 +1839,29 @@ internal sealed class NotesWindow : Window
         _batchRow.Children.Add(BatchDivider());
         _batchRow.Children.Add(BatchButton(null, T("取消选择"), ClearMarks));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_batchBar, T("已选 {0} 条便签", ids.Count));
-        if (_batchBar.Visibility != Visibility.Visible || _batchLeaving)
+        if (!_batchShown)
         {
-            _batchLeaving = false;
+            // 从窗口底边升上来、淡入（settle）；系统关了动画效果时只淡入
+            _batchShown = true;
+            _batchSerial++;
             _batchBar.IsHitTestVisible = true;
-            _batchBar.Visibility = Visibility.Visible;
-            // 从底下升上来、淡入（mac .move(edge: .bottom) + opacity，settle）；关了动画效果时只淡入
-            Motion.Entrance(_batchBar, MotionCurve.Settle, rise: 24);
+            if (_batchBar.Visibility != Visibility.Visible)
+            {
+                NoteMotion.SetTranslation(_batchBar, new Vector3(0, Motion.Reduced ? 0 : BatchTravel, 0));
+                NoteMotion.SetOpacity(_batchBar, 0);
+                _batchBar.Visibility = Visibility.Visible;
+            }
+
+            NoteMotion.TranslateTo(_batchBar, Vector3.Zero, MotionCurve.Settle);
+            NoteMotion.FadeAlong(_batchBar, 1, MotionCurve.Settle, fadesWhenReduced: true);
         }
     }
+
+    /// <summary>整批那一条从多低的地方升上来：它自己 40 高 + 离窗口底边 14。</summary>
+    private const float BatchTravel = 54;
+
+    /// <summary>整批那一条是按哪个视图建的（最近删除里的钮不一样）。</summary>
+    private NotesScope _batchScope;
 
     /// <summary>整批那一条上的一个钮（无边框，13 号字；有符号的符号 + 字，危险色的字和符号都染）。</summary>
     private static Button BatchButton(string? glyph, string title, Action action, bool danger = false)
@@ -1447,18 +1904,18 @@ internal sealed class NotesWindow : Window
 
     private void RestoreTargets()
     {
-        if (Marking && MarkedIds is { Count: > 1 } ids)
+        if (NoteStore.Instance is not { } store || Targets is not { Count: > 0 } ids)
         {
-            RunBatch(ids, (book, id, now) => book.Restore(id, now), T("已放回 {0} 条", ids.Count));
             return;
         }
 
-        Run(id => NoteStore.Instance?.Restore(id));
+        Removing(ids, () => store.Batch(ids, (book, id, now) => book.Restore(id, now)));
+        NoteNotices.Announce(_root, ids.Count > 1 ? T("已放回 {0} 条", ids.Count) : T("已放回"));
     }
 
     private void EraseTargets()
     {
-        if (Marking && MarkedIds is { Count: > 1 } ids)
+        if (Targets is { Count: > 1 } ids)
         {
             _ = EraseMarkedAsync(ids);
             return;
@@ -1467,50 +1924,93 @@ internal sealed class NotesWindow : Window
         _ = EraseSelectedAsync();
     }
 
-    /// <summary>固定：多选时有没固定的就全固定，都固定着就全取消（mac pinTargets）。</summary>
+    /// <summary>删除、归档、固定、换色对着谁：多选时是勾上的（按列表顺序），否则右边 / 编辑卡上那一条（mac targets）。</summary>
+    private List<string> Targets => Marking ? MarkedIds : SelectedNote is { } note ? new List<string> { note.Id } : new List<string>();
+
+    /// <summary>固定：多选时有没固定的就全固定，都固定着就全取消（mac pinTargets）；勾着的还勾着。</summary>
     private void PinTargets()
     {
-        if (Marking && MarkedIds is { Count: > 1 } ids)
+        if (_scope == NotesScope.Trash || NoteStore.Instance is not { } store || Targets is not { Count: > 0 } ids)
         {
-            var pins = ids.Any(id => NoteStore.Instance?.Book.Find(id) is { IsPinned: false });
-            RunBatch(ids, (book, id, now) => book.SetPinned(id, pins, now), null);
             return;
         }
 
-        if (SelectedNote is { } note)
-        {
-            NoteStore.Instance?.SetPinned(note.Id, !note.IsPinned);
-        }
+        var pins = ids.Any(id => store.Book.Find(id) is { IsPinned: false });
+        store.Batch(ids, (book, id, now) => book.SetPinned(id, pins, now));
+        Populate();
     }
 
-    /// <summary>归档：多选时整批归档（归档里是整批取消归档）；最近删除里没有归档。</summary>
+    /// <summary>归档：多选时整批归档（归档里是整批取消归档，回到原来的位置）；最近删除里没有归档，响一声。</summary>
     private void ArchiveTargets()
     {
         if (_scope == NotesScope.Trash)
         {
+            SystemSound.Beep();
             return;
         }
 
-        if (Marking && MarkedIds is { Count: > 1 } ids)
+        if (NoteStore.Instance is not { } store || Targets is not { Count: > 0 } ids)
         {
-            var archiving = _scope != NotesScope.Archive;
-            RunBatch(ids, (book, id, now) => book.SetArchived(id, archiving, now), archiving ? T("已归档 {0} 条", ids.Count) : T("已取消归档 {0} 条", ids.Count),
-                () => NoteStore.Instance?.Batch(ids, (book, id, now) => book.SetArchived(id, !archiving, now, toFront: false)));
             return;
         }
 
-        Run(ToggleArchive);
+        if (ids.Count == 1)
+        {
+            ToggleArchive(ids[0]);
+            return;
+        }
+
+        var archiving = _scope != NotesScope.Archive;
+        Removing(ids, () => store.Batch(ids, (book, id, now) => book.SetArchived(id, archiving, now, toFront: false)));
+        if (archiving)
+        {
+            _removals.Add((ids, Archived: true));
+            NoteNotices.ShowBatch(ids, archived: true);
+        }
+        else
+        {
+            NoteNotices.Announce(_root, T("已取消归档 {0} 条", ids.Count));
+        }
     }
 
+    /// <summary>删除：多选时整批进「最近删除」（一次 Ctrl+Z、提示上的「放回」整批放回）；最近删除里是永久删除，先确认（mac deleteTargets）。</summary>
     private void DeleteTargets()
     {
-        if (Marking && MarkedIds.Count > 1)
+        if (_scope == NotesScope.Trash)
         {
-            DeleteMarked();
+            EraseTargets();
             return;
         }
 
-        Run(RemoveSelected);
+        if (NoteStore.Instance is not { } store || Targets is not { Count: > 0 } ids)
+        {
+            return;
+        }
+
+        if (ids.Count == 1)
+        {
+            RemoveSelected(ids[0]);
+            return;
+        }
+
+        Removing(ids, () => store.Batch(ids, (book, id, now) => book.Delete(id, now)));
+        _removals.Add((ids, Archived: false));
+        NoteNotices.ShowBatch(ids, archived: false);
+    }
+
+    /// <summary>Ctrl+.：轮到下一种纸色（多选时按第一条的颜色往下轮，全都换成它，mac cycleColorTargets）。</summary>
+    private void CycleColorTargets()
+    {
+        if (Targets is { Count: > 0 } ids && NoteStore.Instance?.Book.Find(ids[0]) is { DeletedAt: null } first)
+        {
+            SetColor(ids, Note.NextPreset(first.Color));
+        }
+    }
+
+    private void SetColor(IReadOnlyList<string> ids, int color)
+    {
+        NoteStore.Instance?.Batch(ids, (book, id, now) => book.SetColor(id, color, now));
+        Populate();
     }
 
     /// <summary>颜色菜单：一条时和右键「颜色 ›」同一份（8 种｜自定义的｜其他颜色…）；多选时选一种全换上（没有「其他颜色…」：取色面板一次改一条）。</summary>
@@ -1539,7 +2039,7 @@ internal sealed class NotesWindow : Window
                 }
 
                 var item = new MenuFlyoutItem { Text = choice.Title, Icon = NoteSheetView.Swatch(NotePaper.Of(color).Tone(dark)) };
-                item.Click += (_, _) => RunBatch(ids, (book, id, now) => book.SetColor(id, color, now), null);
+                item.Click += (_, _) => SetColor(ids, color);
                 items.Add(item);
             }
         }
@@ -1549,62 +2049,17 @@ internal sealed class NotesWindow : Window
         }
     }
 
-    /// <summary>对勾上的那几条整批做一件事：一次落盘；做完清掉勾选，要的话底部说一句（带「撤销」）。</summary>
-    private void RunBatch(IReadOnlyList<string> ids, Func<NoteBook, string, long, bool> change, string? said, Action? undo = null)
-    {
-        if (NoteStore.Instance is not { } store)
-        {
-            return;
-        }
-
-        var count = store.Batch(ids, change);
-        ClearMarks();
-        Log.Info($"notes.batch count={count}");
-        if (said is not null && count > 0)
-        {
-            if (undo is not null)
-            {
-                NoticeHost.Show(said, string.Empty, NoticeTone.Success, new NoticeAction(T("撤销"), undo));
-            }
-            else
-            {
-                NoticeHost.Show(said, string.Empty, NoticeTone.Success);
-            }
-        }
-    }
-
-    /// <summary>整批删除（进最近删除）：一次 Ctrl+Z / 提示上的「撤销」整批放回。</summary>
-    private void DeleteMarked()
-    {
-        var ids = MarkedIds;
-        if (ids.Count == 0 || NoteStore.Instance is not { } store)
-        {
-            return;
-        }
-
-        CollapseCard();
-        store.Batch(ids, (book, id, now) => book.Delete(id, now));
-        _deleted.Add(ids);
-        ClearMarks();
-        NoticeHost.Show(T("已删除 {0} 条", ids.Count), T("在最近删除里留 {0} 天", NoteBook.TrashDays), NoticeTone.Success,
-            new NoticeAction(T("撤销"), () =>
-            {
-                _deleted.Remove(ids);
-                NoteStore.Instance?.Batch(ids, (book, id, now) => book.Restore(id, now));
-            }));
-    }
-
     private async Task EraseMarkedAsync(List<string> ids)
     {
-        if (await ConfirmAsync(T("永久删除这 {0} 条便签？", ids.Count), T("它们会被永久删除，不能撤销。"), T("永久删除")))
+        if (await ConfirmAsync(T("永久删除这 {0} 条便签？", ids.Count), T("这些便签会被永久删除，不能撤销。"), T("永久删除")))
         {
             // 确认框开着时别处放回了的不删
             var still = ids.Where(id => NoteStore.Instance?.Book.Find(id) is { DeletedAt: not null }).ToList();
-            NoteStore.Instance?.Erase(still);
-            ClearMarks();
+            Removing(still, () => NoteStore.Instance?.Erase(still));
         }
     }
 
+    /// <summary>Esc、「取消选择」、不带修饰键点了一条：不再多选。</summary>
     private void ClearMarks()
     {
         if (_marked.Count == 0)
@@ -1613,66 +2068,75 @@ internal sealed class NotesWindow : Window
         }
 
         _marked.Clear();
-        _populating = true;
-        try
+        ShowMarks();
+    }
+
+    /// <summary>勾上这几条（mac mark）：收回编辑卡；不到两条不算多选、就是选中它；focus 是勾完之后选中的那条。</summary>
+    private void Mark(IReadOnlyCollection<string> ids, string? focus)
+    {
+        CollapseCard();
+        _marked.Clear();
+        if (ids.Count > 1)
         {
-            if (_rows.SelectedItems.Count > 1)
-            {
-                _rows.SelectedItems.Clear();
-            }
-        }
-        finally
-        {
-            _populating = false;
+            _marked.UnionWith(ids);
         }
 
+        if ((ids.Count == 1 ? ids.First() : focus) is { } id)
+        {
+            Select(id);
+        }
+
+        ShowMarks();
+    }
+
+    private void ShowMarks()
+    {
         if (_wallMode)
         {
-            MarkWallFocus(bringIntoView: false);
+            MarkWall();
+        }
+        else
+        {
+            AllowReorder();
+            SyncRowSelection();
         }
 
+        ShowDetail();
         BuildActions();
     }
 
     /// <summary>Ctrl+A（N3）：看得见的全勾上。</summary>
     private void MarkAll()
     {
-        if (_wallMode)
+        var ids = Notes.Select(note => note.Id).ToList();
+        if (ids.Count > 1)
         {
-            _marked.Clear();
-            _marked.UnionWith(_wallIds);
-            MarkWallFocus(bringIntoView: false);
-            BuildActions();
-        }
-        else
-        {
-            _rows.SelectAll();
+            Mark(ids, _selection);
         }
     }
 
-    /// <summary>墙上 Ctrl 点 / Shift 点一张（N3）：Ctrl 勾上 / 去掉，Shift 从选中的那张勾到这张（屏上的顺序）。</summary>
+    /// <summary>墙上 Ctrl 点 / Shift 点一张（N3，mac click）：Ctrl 勾上 / 去掉（去掉的正好是选中的那条时，选中挪到还勾着的第一条），
+    /// Shift 从选中的那张勾到这张（屏上的顺序）。</summary>
     private void MarkWallCard(string id, bool range)
     {
-        if (range && _wallIds.IndexOf(_wallFocus ?? _selection ?? id) is var from and >= 0 && _wallIds.IndexOf(id) is var to and >= 0)
+        if (range && _selection is { } anchor && _wallIds.IndexOf(anchor) is var from and >= 0 && _wallIds.IndexOf(id) is var to and >= 0)
         {
-            _marked.Clear();
-            _marked.UnionWith(_wallIds.GetRange(Math.Min(from, to), Math.Abs(to - from) + 1));
-        }
-        else
-        {
-            if (_marked.Count == 0 && (_wallFocus ?? _selection) is { } current && current != id)
-            {
-                _marked.Add(current);
-            }
-
-            if (!_marked.Remove(id))
-            {
-                _marked.Add(id);
-            }
+            Mark(_wallIds.GetRange(Math.Min(from, to), Math.Abs(to - from) + 1), id);
+            return;
         }
 
-        MarkWallFocus(bringIntoView: false);
-        BuildActions();
+        var next = Marking ? MarkedIds.ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal);
+        if (!Marking && _selection is { } current)
+        {
+            next.Add(current);
+        }
+
+        if (!next.Remove(id))
+        {
+            next.Add(id);
+        }
+
+        Mark(next, next.Contains(id) ? id : _selection is { } kept && next.Contains(kept) ? kept : _wallIds.FirstOrDefault(next.Contains));
     }
 
     private void RemoveSelected(string id)
@@ -1682,17 +2146,14 @@ internal sealed class NotesWindow : Window
             return;
         }
 
-        var next = NotesWindowRules.SelectionAfterRemoving(id, Notes.Select(item => item.Id).ToList());
         if (note.DeletedAt is not null)
         {
-            _ = EraseSelectedAsync();
+            _ = EraseAsync(note);
             return;
         }
 
-        store.Delete(id);
-        _deleted.Add(new[] { id });
-        _selection = next;
-        CollapseCard();
+        Removing(new[] { id }, () => store.Delete(id));
+        _removals.Add((new[] { id }, Archived: false));
         NoteNotices.ShowDeleted(id, undoKey: true);
     }
 
@@ -1705,18 +2166,15 @@ internal sealed class NotesWindow : Window
         }
     }
 
-    private async Task EraseSelectedAsync()
-    {
-        if (_selection is not { } id || NoteStore.Instance is not { } store || store.Book.Find(id) is not { } note)
-        {
-            return;
-        }
+    private Task EraseSelectedAsync() => SelectedNote is { } note ? EraseAsync(note) : Task.CompletedTask;
 
-        if (await ConfirmAsync(T("永久删除「{0}」？", note.DisplayTitle), T("这条便签会被永久删除，不能撤销。"), T("永久删除")))
+    /// <summary>永久删除一条，先确认。</summary>
+    private async Task EraseAsync(Note note)
+    {
+        if (await ConfirmAsync(T("永久删除「{0}」？", note.DisplayTitle), T("这条便签会被永久删除，不能撤销。"), T("永久删除"))
+            && NoteStore.Instance is { } store && store.Book.Find(note.Id) is { DeletedAt: not null })
         {
-            var next = NotesWindowRules.SelectionAfterRemoving(id, Notes.Select(item => item.Id).ToList());
-            store.Erase(id);
-            _selection = next;
+            Removing(new[] { note.Id }, () => store.Erase(note.Id));
         }
     }
 
@@ -1795,13 +2253,9 @@ internal sealed class NotesWindow : Window
 
             if (current.DeletedAt is not null)
             {
-                Add(NotesWindowRules.RestoreTitle, () => NoteStore.Instance?.Restore(current.Id));
+                Add(NotesWindowRules.RestoreTitle, () => Removing(new[] { current.Id }, () => NoteStore.Instance?.Restore(current.Id)));
                 menu.Items.Add(new MenuFlyoutSeparator());
-                Add(NotesWindowRules.EraseTitle, () =>
-                {
-                    _selection = current.Id;
-                    _ = EraseSelectedAsync();
-                }, danger: true);
+                Add(NotesWindowRules.EraseTitle, () => _ = EraseAsync(current), danger: true);
                 Add(NotesWindowRules.EmptyTrashTitle, () => _ = EmptyTrashAsync(), danger: true);
                 return;
             }
@@ -1834,14 +2288,15 @@ internal sealed class NotesWindow : Window
     // 拖到可见区外不会自己滚（同 mac 的 ponytail）。
     // 拖着的那张像捏着一张纸（mac 0.11.0 手感 F4）：绕按下的那一点按横向手速歪（NoteWall.Lever / Swing，每 1000 DIP/秒 6°、最多 8°），
     // swing 那根真弹簧追（换目标带着速度，NoteMotion.Swing）；停手 60 ms 回 0（冲过一点再摆正），松手 / 被取消后同一根弹簧摆停。转的是外层 holder 的手递 visual（Composition，合成器里跑）：
-    // 卡片本身的 Rotation 给排法的倾斜和立正用（XAML 的 Rotation 和 Composition 的转动不能用在同一个元素上），两层叠起来。
+    // 卡片自己的姿势（倾斜、立正、抬起来、放大）在里面那一层（Pose），两层叠起来；卡片本身只留 XAML 的 Translation 给阴影用，三层各动各的。
     // 支点各认各的：刚松手、还在摆的上一张留着它自己 visual 上的支点摆回 0，不会被新拖的那张换掉。系统关了动画效果时不歪。
 
-    /// <summary>卡片的高看的东西：显示的标题、正文、固定（标题让出图钉的位置）、在不在最近删除（那里显示原文）、顶上那张缩略图多高（0 = 没有）。</summary>
-    private readonly record struct CardKey(string Title, string Body, bool Pinned, bool Deleted, double Thumbnail);
+    /// <summary>卡片的高看的东西：显示的标题、正文、固定（标题让出图钉的位置）、在不在最近删除（那里显示原文）、顶上那张缩略图多高（0 = 没有）、
+    /// 「Markdown 样式」开没开。</summary>
+    private readonly record struct CardKey(string Title, string Body, bool Pinned, bool Deleted, double Thumbnail, bool Markdown);
 
     private CardKey KeyOf(NoteStore store, Note note, NoteBook.Summary summary)
-        => new(summary.Title, note.Body, note.IsPinned, note.DeletedAt is not null, ThumbnailOf(store, note));
+        => new(summary.Title, note.Body, note.IsPinned, note.DeletedAt is not null, ThumbnailOf(store, note), SettingsService.Current.NotesMarkdown);
 
     // 问过宽高的（读不出来的也在里面，不反复试；同步把图拿下来了再问一遍，ImagesArrived）、还在读几张
     private readonly HashSet<Guid> _thumbnailsAsked = new();
@@ -1893,23 +2348,26 @@ internal sealed class NotesWindow : Window
         }
     }
 
-    /// <summary>墙上建着的一张：外层 holder（摆在墙上、拖动让位时 Composition 挪它）、卡片本身（纸、倾斜、挑中时的描边）、底下那行小字（每次重排换一下时间）。
-    /// Offset 是 holder 现在被挪向的位移（拖动让位时不为 0）。</summary>
-    private sealed class WallCard(CardKey key, int color, bool dark, Grid holder, Border card, TextBlock footer)
+    /// <summary>墙上建着的一张：外层 holder（摆在墙上、拖动让位时 Composition 挪它、进来走掉时淡它）、选中底、姿势那一层（倾斜、立正、抬起来、放大）、
+    /// 卡片本身（纸和阴影）、底下那行小字（每次重排换一下时间）。Offset 是 holder 现在被挪向的位移（拖动让位时不为 0）。</summary>
+    private sealed class WallCard(CardKey key, int color, bool dark, Grid holder, Border plate, Grid pose, Border card, TextBlock footer)
     {
         public CardKey Key { get; } = key;
         public int Color { get; } = color;
         public bool Dark { get; } = dark;
         public Grid Holder { get; } = holder;
+        public Border Plate { get; } = plate;
+        public Grid Pose { get; } = pose;
         public Border Card { get; } = card;
         public TextBlock Footer { get; } = footer;
         public Vector2 Offset { get; set; }
         public bool Placed { get; set; }
 
-        /// <summary>排法给它的倾斜（不悬停、没拖着、没挑中时就这么斜）、鼠标在不在上面、是不是方向键挑中的那张。</summary>
+        /// <summary>排法给它的倾斜（不悬停、没拖着、没挑中时就这么斜）、鼠标在不在上面、是不是选中的 / 勾上的、现在摆成的（正走向的）姿势。</summary>
         public double Tilt { get; set; }
         public bool Hovered { get; set; }
         public bool Selected { get; set; }
+        public (float Angle, float Rise, float Scale, Vector2 Center)? Posed { get; set; }
 
         /// <summary>放大成了编辑卡、自己淡掉了（mac OpenFade）。</summary>
         public bool Hidden { get; set; }
@@ -1932,7 +2390,7 @@ internal sealed class NotesWindow : Window
 
     private readonly Dictionary<string, (CardKey Key, double Height)> _cardHeights = new(StringComparer.Ordinal);
     private readonly Dictionary<string, WallCard> _wallViews = new(StringComparer.Ordinal);
-    private readonly List<TextBlock> _wallHeaders = new();
+    private readonly Dictionary<string, TextBlock> _wallHeaders = new(StringComparer.Ordinal);
     private readonly HashSet<string> _pendingHeights = new(StringComparer.Ordinal);
     private List<(string? Title, IReadOnlyList<string> Ids)> _wallSections = new();
     private Dictionary<string, Note> _wallNotes = new(StringComparer.Ordinal);
@@ -1980,10 +2438,10 @@ internal sealed class NotesWindow : Window
     }
 
     /// <summary>
-    /// 排墙、建看得见的卡片。animate：位置变了的卡片从原来画在的地方滑过去（顺序变了、拖完落下；同 mac：窗口改宽、打字变高、滚动不动画）。
-    /// 拖着一张时墙上是让过位的样子（各段的张数不变，只在同一段里挪）。
+    /// 排墙、建看得见的卡片。motion：沿哪条弹簧——位置变了的卡片从原来画在的地方滑过去、新来的淡进来、走掉的淡掉（顺序变了是 settle、
+    /// 拖完落下是 glide；同 mac：窗口改宽、打字变高、滚动不动画，是 null）。拖着一张时墙上是让过位的样子（各段的张数不变，只在同一段里挪）。
     /// </summary>
-    private void ArrangeWall(bool animate = false)
+    private void ArrangeWall(MotionCurve? motion = null)
     {
         if (!_wallMode || NoteStore.Instance is not { } store)
         {
@@ -1991,7 +2449,11 @@ internal sealed class NotesWindow : Window
         }
 
         var width = _wallScroll.ActualWidth > 0 ? _wallScroll.ActualWidth : 1000;
-        animate &= Math.Abs(width - _wallWidth) < 0.5;
+        if (Math.Abs(width - _wallWidth) >= 0.5)
+        {
+            motion = null;
+        }
+
         _wallWidth = width;
         var ordered = _wallSections.SelectMany(section => section.Ids).ToList();
         var reach = NoteWall.Reach(_wallBand, WallViewport);
@@ -2020,9 +2482,8 @@ internal sealed class NotesWindow : Window
         _wallIds = shown.Ids.ToList();
         _wallCanvas.Height = shown.Height;
         _wallCanvas.Width = width;
-        PlaceHeaders(shown);
-        Materialize(store, shown, dark, built, animate);
-        MarkWallFocus(bringIntoView: false);
+        PlaceHeaders(shown, motion);
+        Materialize(store, shown, dark, built, motion);
         if (_pendingHeights.Count > 0)
         {
             StartMeasuring();
@@ -2133,17 +2594,25 @@ internal sealed class NotesWindow : Window
         ArrangeWall();
     }
 
-    private void PlaceHeaders(NoteWall.Layout layout)
+    /// <summary>段的小标题（「已固定」「其他」）：跟着卡片一起滑；多出来的淡进来、没了的淡掉。</summary>
+    private void PlaceHeaders(NoteWall.Layout layout, MotionCurve? motion)
     {
-        foreach (var old in _wallHeaders)
+        foreach (var gone in _wallHeaders.Keys.Where(title => layout.Headers.All(header => header.Title != title)).ToList())
         {
-            _wallCanvas.Children.Remove(old);
+            FadeAway(_wallHeaders[gone], motion);
+            _wallHeaders.Remove(gone);
         }
 
-        _wallHeaders.Clear();
         foreach (var header in layout.Headers)
         {
-            var label = new TextBlock
+            var target = new Vector2((float)header.Frame.X, (float)header.Frame.Y + 4);
+            if (_wallHeaders.TryGetValue(header.Title, out var label))
+            {
+                Slide(label, target, motion);
+                continue;
+            }
+
+            label = new TextBlock
             {
                 Text = header.Title,
                 FontSize = 12,
@@ -2151,17 +2620,18 @@ internal sealed class NotesWindow : Window
                 Foreground = Theme.TertiaryText(),
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(label, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
-            Canvas.SetLeft(label, header.Frame.X);
-            Canvas.SetTop(label, header.Frame.Y + 4);
+            Canvas.SetLeft(label, target.X);
+            Canvas.SetTop(label, target.Y);
+            _wallHeaders[header.Title] = label;
             _wallCanvas.Children.Add(label);
-            _wallHeaders.Add(label);
+            FadeInto(label, motion);
         }
     }
 
     /// <summary>建 NoteWall.Visible 那几张（留着的视图照用、换一下底下的时间；改过的重建），摆到排法给的位置，滚出去的拆掉。</summary>
-    private void Materialize(NoteStore store, NoteWall.Layout layout, bool dark, Dictionary<string, WallCard> built, bool animate)
+    private void Materialize(NoteStore store, NoteWall.Layout layout, bool dark, Dictionary<string, WallCard> built, MotionCurve? motion)
     {
-        var visible = NoteWall.Visible(layout, _wallBand, WallViewport, new[] { _wallFocus, _wallDrag?.Id });
+        var visible = NoteWall.Visible(layout, _wallBand, WallViewport, new[] { _selection, _wallDrag?.Id });
         var wanted = new HashSet<string>(StringComparer.Ordinal);
         foreach (var index in visible)
         {
@@ -2176,13 +2646,10 @@ internal sealed class NotesWindow : Window
             var key = KeyOf(store, note, summary);
             // 按着 / 拖着的那张不重建（R108 审查：拆了它的 holder 指针就丢了，「丢了指针」又会排一遍墙，画布上多出一张孤儿卡片）；松手后再换
             var held = id == _wallPressed || id == _wallDrag?.Id;
+            var isNew = false;
             if (!_wallViews.TryGetValue(id, out var view) || (!held && (view.Key != key || view.Color != note.Color || view.Dark != dark)))
             {
-                if (view is not null)
-                {
-                    _wallCanvas.Children.Remove(view.Holder);
-                }
-
+                var old = view;
                 if (built.TryGetValue(id, out var fresh) && fresh.Key == key)
                 {
                     view = fresh;
@@ -2192,6 +2659,21 @@ internal sealed class NotesWindow : Window
                     var made = Card(note, summary, key, dark);
                     view = made.Card;
                     _cardHeights[id] = (key, made.Height);
+                }
+
+                isNew = true;
+                if (old is not null)
+                {
+                    // 同一张只是内容变了（固定、换色、打了字）：从原来画在的地方接着，不当成新来的
+                    Canvas.SetLeft(view.Holder, Canvas.GetLeft(old.Holder));
+                    Canvas.SetTop(view.Holder, Canvas.GetTop(old.Holder));
+                    (view.Offset, view.Placed, view.Hovered) = (old.Offset, old.Placed, old.Hovered);
+                    if (old.Offset != Vector2.Zero)
+                    {
+                        NoteMotion.SetTranslation(view.Holder, new Vector3(old.Offset, 0));
+                    }
+
+                    _wallCanvas.Children.Remove(old.Holder);
                 }
 
                 _wallViews[id] = view;
@@ -2208,24 +2690,27 @@ internal sealed class NotesWindow : Window
             view.Card.Width = frame.Width;
             view.Card.Height = frame.Height;
             var dragged = _wallDrag?.Id == id;
-            // 倾斜不是动效：系统关了动画效果也照样斜（同 mac）；拖着的、鼠标停着的那张立正、抬起来，方向键挑中的只立正
+            // 倾斜不是动效：系统关了动画效果也照样斜（同 mac）；拖着的、鼠标停着的那张立正、抬起来，选中的只立正
             view.Tilt = layout.Tilts[index];
-            // 挑中的、勾上的（多选）都立正（mac isSelected 含勾上的）
-            view.Selected = id == _wallFocus || (Marking && _marked.Contains(id));
-            view.Card.CenterPoint = new Vector3((float)(frame.Width / 2), (float)(frame.Height / 2), 0);
-            Pose(view, raised: dragged || view.Hovered);
-            Canvas.SetZIndex(view.Holder, dragged ? 10_000 : 0);
+            Select(view, id == _selection || (Marking && _marked.Contains(id)), animated: !isNew);
+            Pose(view, raised: dragged || view.Hovered, isNew ? null : motion);
+            Canvas.SetZIndex(view.Holder, dragged ? 10_000 : view.Hovered ? 1 : 0);
             if (dragged)
             {
                 continue;
             }
 
-            Put(view, new Vector2((float)frame.X, (float)frame.Y), animate);
+            var arrived = !view.Placed;
+            Put(view, new Vector2((float)frame.X, (float)frame.Y), motion);
+            if (arrived)
+            {
+                FadeInto(view.Holder, motion);
+            }
         }
 
         foreach (var gone in _wallViews.Keys.Where(id => !wanted.Contains(id)).ToList())
         {
-            _wallCanvas.Children.Remove(_wallViews[gone].Holder);
+            FadeAway(_wallViews[gone].Holder, motion);
             _wallViews.Remove(gone);
         }
 
@@ -2236,71 +2721,110 @@ internal sealed class NotesWindow : Window
         }
     }
 
-    /// <summary>把一张摆到 target（墙的坐标）：animate 时从它现在画在的地方（位置 + 正被挪向的位移）滑过去（glide），不然直接到。</summary>
-    private static void Put(WallCard view, Vector2 target, bool animate)
+    /// <summary>新来的淡进来（mac 插入的默认过渡，跟着那条弹簧）；motion 是 null 时（滚进来的、第一次排）直接在那儿。</summary>
+    private static void FadeInto(FrameworkElement element, MotionCurve? motion)
     {
-        var current = new Vector2((float)Canvas.GetLeft(view.Holder), (float)Canvas.GetTop(view.Holder)) + view.Offset;
-        Canvas.SetLeft(view.Holder, target.X);
-        Canvas.SetTop(view.Holder, target.Y);
-        var from = current - target;
-        if (animate && view.Placed && from.Length() > 0.5f)
+        if (motion is { } curve)
         {
-            NoteMotion.SetTranslation(view.Holder, new Vector3(from, 0));
-            NoteMotion.TranslateTo(view.Holder, Vector3.Zero, MotionCurve.Glide);
+            NoteMotion.SetOpacity(element, 0);
+            NoteMotion.FadeAlong(element, 1, curve, fadesWhenReduced: true);
         }
-        else if (view.Offset != Vector2.Zero)
+    }
+
+    /// <summary>从墙上拿走：淡掉、淡完再拆（在别的卡片下面、点不到）；motion 是 null 时（滚出去的）当场拆。</summary>
+    private void FadeAway(FrameworkElement element, MotionCurve? motion)
+    {
+        if (motion is not { } curve)
         {
-            NoteMotion.SetTranslation(view.Holder, Vector3.Zero);
+            _wallCanvas.Children.Remove(element);
+            return;
+        }
+
+        element.IsHitTestVisible = false;
+        Canvas.SetZIndex(element, -1);
+        NoteMotion.FadeAlong(element, 0, curve, fadesWhenReduced: true);
+        After(NoteMotion.Seconds(curve), () => _wallCanvas.Children.Remove(element));
+    }
+
+    /// <summary>把一张摆到 target（墙的坐标）：给了曲线时从它现在画在的地方滑过去，不然直接到。</summary>
+    private static void Put(WallCard view, Vector2 target, MotionCurve? motion)
+    {
+        if (view.Placed)
+        {
+            Slide(view.Holder, target, motion, view.Offset != Vector2.Zero);
+        }
+        else
+        {
+            Canvas.SetLeft(view.Holder, target.X);
+            Canvas.SetTop(view.Holder, target.Y);
         }
 
         view.Offset = Vector2.Zero;
         view.Placed = true;
     }
 
-    /// <summary>
-    /// 一张卡片的姿势（mac WallCard）：悬停 / 拖着的立正、放大到 1.02（NoteWall.LiftScale，绕卡片中心）、往上抬 2、阴影加深（ThemeShadow 跟着
-    /// Translation 的 z 走），挑中 / 勾上的只立正（view.Selected，R108 审查），别的时候按排法斜着（NoteWall.Pose）。
-    /// animated：第一次要动画时给卡片挂上 XAML 的隐式过渡（旋转、位移、缩放各 0.26 s），之后姿势变了都过渡过去——不在建卡片时就挂：
-    /// 新建、滚进来的卡片摆初始姿势时不该从 0 转过来。系统关了动画效果时摘掉、直接到位（同 mac）。
-    /// 卡片本身只用 XAML 的门面属性（Rotation / Translation / Scale / CenterPoint）；合成器里动的是外层 holder（位置、摆），两层不混用。
-    /// ponytail: 隐式过渡用的是系统的缓动，不是 glide 那条弹簧；要一模一样得换成 Composition 动画（卡片的 Translation 已经给阴影用了，得再套一层）。
-    /// </summary>
-    private static void Pose(WallCard view, bool raised, bool animated = false)
+    /// <summary>挪到 target，沿 motion 滑过去；shifted：身上带着让位的位移（要放回 0）。没给曲线时直接在新位置（正滑着的接着滑完）。</summary>
+    private static void Slide(FrameworkElement element, Vector2 target, MotionCurve? motion, bool shifted = false)
     {
-        var card = view.Card;
-        if (Motion.Reduced)
+        var moved = new Vector2((float)Canvas.GetLeft(element), (float)Canvas.GetTop(element)) - target;
+        if (moved == Vector2.Zero && !shifted)
         {
-            card.RotationTransition = null;
-            card.TranslationTransition = null;
-            card.ScaleTransition = null;
-        }
-        else if (animated && card.RotationTransition is null)
-        {
-            var duration = MotionCurves.Of(MotionCurve.Glide)?.Period ?? TimeSpan.FromMilliseconds(260);
-            card.RotationTransition = new ScalarTransition { Duration = duration };
-            card.TranslationTransition = new Vector3Transition { Duration = duration };
-            card.ScaleTransition = new Vector3Transition { Duration = duration };
+            return;
         }
 
+        Canvas.SetLeft(element, target.X);
+        Canvas.SetTop(element, target.Y);
+        if (motion is { } curve)
+        {
+            NoteMotion.SlideFrom(element, moved, curve);
+        }
+        else if (shifted)
+        {
+            NoteMotion.SetTranslation(element, Vector3.Zero);
+        }
+    }
+
+    /// <summary>选中 / 勾上：后面那块中性的选中底淡进来（snap），卡片立正；挑走的淡掉、斜回去（mac isSelected）。</summary>
+    private void Select(WallCard view, bool selected, bool animated)
+    {
+        if (selected == view.Selected)
+        {
+            return;
+        }
+
+        view.Selected = selected;
+        if (animated)
+        {
+            NoteMotion.FadeAlong(view.Plate, selected ? 1 : 0, MotionCurve.Snap);
+            Pose(view, raised: view.Hovered, MotionCurve.Snap);
+        }
+        else
+        {
+            NoteMotion.SetOpacity(view.Plate, selected ? 1 : 0);
+        }
+    }
+
+    /// <summary>
+    /// 一张卡片的姿势（mac WallCard）：悬停 / 拖着的立正、放大到 1.02（NoteWall.LiftScale，绕卡片中心）、往上抬 2、阴影加深（ThemeShadow 跟着卡片
+    /// Translation 的 z 走），选中 / 勾上的只立正，别的时候按排法斜着（NoteWall.Pose）。motion：沿哪条弹簧过去（悬停、拖起来是 glide，
+    /// 选中是 snap，跟着重排是那一下的），null 直接摆好（新建、滚进来的不该从 0 转过来）。已经是（正走向）这个姿势就不动，不打断在走的。
+    /// ponytail: 阴影的深浅走 XAML 的隐式过渡（同样长、系统的缓动）：ThemeShadow 只认 XAML 的 Translation，那条弹簧加不上去。
+    /// </summary>
+    private static void Pose(WallCard view, bool raised, MotionCurve? motion)
+    {
         var (angle, rise, depth) = NoteWall.Pose(view.Tilt, raised, view.Selected);
-        var rotation = (float)angle;
-        var translation = new Vector3(0, -(float)rise, (float)depth);
-        var size = raised ? (float)NoteWall.LiftScale : 1f;
-        var scale = new Vector3(size, size, 1);
-        if (card.Rotation != rotation)
+        var pose = ((float)angle, -(float)rise, raised ? (float)NoteWall.LiftScale : 1f, new Vector2((float)view.Card.Width / 2, (float)view.Card.Height / 2));
+        if (view.Posed == pose)
         {
-            card.Rotation = rotation;
+            return;
         }
 
-        if (card.Translation != translation)
-        {
-            card.Translation = translation;
-        }
-
-        if (card.Scale != scale)
-        {
-            card.Scale = scale;
-        }
+        view.Posed = pose;
+        NoteMotion.PoseTo(view.Pose, pose.Item1, pose.Item2, pose.Item3, pose.Item4, motion);
+        view.Card.TranslationTransition = motion is { } curve && MotionCurves.Effective(curve, Motion.Reduced) is { } spec
+            ? new Vector3Transition { Duration = spec.Period }
+            : null;
+        view.Card.Translation = new Vector3(0, 0, (float)depth);
     }
 
     /// <summary>鼠标进出一张卡片：立正、抬起来 / 斜回去。触屏不算悬停；编辑卡开着时后面的卡片不认（被那层暗盖着，进来的也不算）。</summary>
@@ -2315,7 +2839,7 @@ internal sealed class NotesWindow : Window
         view.Hovered = inside && !_editing;
         if (_wallDrag?.Id != id)
         {
-            Pose(view, raised: view.Hovered, animated: true);
+            Pose(view, raised: view.Hovered, MotionCurve.Glide);
             // 放大的那一点压在旁边那张上面
             Canvas.SetZIndex(view.Holder, view.Hovered ? 1 : 0);
         }
@@ -2327,7 +2851,7 @@ internal sealed class NotesWindow : Window
         foreach (var view in _wallViews.Values.Where(view => view.Hovered))
         {
             view.Hovered = false;
-            Pose(view, raised: false, animated: true);
+            Pose(view, raised: false, MotionCurve.Glide);
         }
     }
 
@@ -2376,7 +2900,7 @@ internal sealed class NotesWindow : Window
                 // 抬起来：立正、阴影加深（glide）、压在别的上面，跟着指针走（位置不做动画）
                 NoteMotion.SetTranslation(lifted.Holder, Vector3.Zero);
                 lifted.Offset = Vector2.Zero;
-                Pose(lifted, raised: true, animated: true);
+                Pose(lifted, raised: true, MotionCurve.Glide);
                 Canvas.SetZIndex(lifted.Holder, 10_000);
                 // 拖着摆：绕按下的那一点（上一张还在摆的话它留着自己的支点摆完）
                 _swingHolder = lifted.Holder;
@@ -2458,7 +2982,7 @@ internal sealed class NotesWindow : Window
                 }
 
                 ClearMarks();
-                ExpandCard(id);
+                ExpandCard(id, focus: true);
             }
 
             return;
@@ -2474,7 +2998,7 @@ internal sealed class NotesWindow : Window
         }
 
         // 落下：被拖的那张从松手的地方、让过位的从让到的地方滑到排好的位置（glide）
-        ArrangeWall(animate: true);
+        ArrangeWall(MotionCurve.Glide);
     }
 
     /// <summary>
@@ -2548,7 +3072,7 @@ internal sealed class NotesWindow : Window
             // 被系统取消了：当没拖，都滑回原位。推到下一拍再排：「丢了指针」可能是在排墙的半路上同步来的，不在里面再排一遍
             _wallDrag = null;
             SettleSwing();
-            DispatcherQueue.TryEnqueue(() => ArrangeWall(animate: true));
+            DispatcherQueue.TryEnqueue(() => ArrangeWall(MotionCurve.Glide));
         }
     }
 
@@ -2556,9 +3080,6 @@ internal sealed class NotesWindow : Window
 
     private NoteWall.Layout? _wallLayout;
     private List<string> _wallIds = new();
-
-    /// <summary>方向键挑中的那张（便签编号；墙重排后照样认得）。</summary>
-    private string? _wallFocus;
 
     private void OnWallKeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -2577,78 +3098,117 @@ internal sealed class NotesWindow : Window
         };
         if (direction is { } way)
         {
-            MoveWallFocus(way, layout);
+            MoveWallSelection(way, layout, e.KeyStatus.WasKeyDown);
             e.Handled = true;
         }
-        else if (e.Key is VirtualKey.Enter or VirtualKey.Space && _wallFocus is { } id && _wallIds.Contains(id))
+        else if (e.Key is VirtualKey.Enter or VirtualKey.Space && !Marking && _selection is { } id && _wallIds.Contains(id))
         {
-            ExpandCard(id);
+            ExpandCard(id, focus: true);
             e.Handled = true;
         }
-        else if (e.Key is VirtualKey.Delete or VirtualKey.Back && _wallFocus is { } target && _wallIds.Contains(target))
+        else if (e.Key is VirtualKey.Delete or VirtualKey.Back)
         {
-            // 墙上挑中的那张按 Delete / Backspace 删（同 mac ⌘⌫ / ⌫，REVIEW R99；以前只有列表认 Delete）；多选时删勾上的（mac deleteTargets）
-            if (Marking && MarkedIds.Count > 1)
-            {
-                DeleteMarked();
-                e.Handled = true;
-                return;
-            }
-
-            RemoveSelected(target);
-            _wallFocus = _selection;
+            // 墙上选中的 / 勾上的按 Delete / Backspace 删（mac ⌘⌫ / ⌫，REVIEW R99）
+            DeleteTargets();
             e.Handled = true;
         }
     }
 
-    /// <summary>往 direction 挑下一张（还没挑过的先挑第一张）；走不动就不动。挑中的那张没建（在可见区外）就先建出来再滚过去。</summary>
-    private void MoveWallFocus(NoteWall.Direction direction, NoteWall.Layout layout)
+    /// <summary>往 direction 挑下一张（没有选中的先挑第一张）、不再多选；走不动就不动。挑中的那张没建（在可见区外）就先建出来再滚过去；
+    /// 按着不放时一下一下直接到、不做滚动动画（mac press.phase == .repeat）。</summary>
+    private void MoveWallSelection(NoteWall.Direction direction, NoteWall.Layout layout, bool repeat)
     {
-        var current = _wallFocus is { } id ? _wallIds.IndexOf(id) : -1;
+        _marked.Clear();
+        var current = _selection is { } id ? _wallIds.IndexOf(id) : -1;
         var next = current < 0 ? 0 : NoteWall.Neighbor(current, direction, layout);
         if (next is not { } index || index >= _wallIds.Count)
         {
+            ShowMarks();
             return;
         }
 
-        _wallFocus = _wallIds[index];
-        if (!_wallViews.ContainsKey(_wallFocus))
+        Select(_wallIds[index]);
+        if (_selection is { } picked && !_wallViews.ContainsKey(picked))
         {
             ArrangeWall();
         }
 
-        MarkWallFocus(bringIntoView: true);
+        ShowMarks();
+        RevealWall(repeat ? MotionCurve.Instant : MotionCurve.Snap);
+        if (_selection is { } said && _wallViews.TryGetValue(said, out var view))
+        {
+            NoteNotices.Announce(_wallScroll, Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(view.Card) + SelectionAnnouncement.Comma + view.Footer.Text);
+        }
     }
 
-    /// <summary>挑中的那张垫上选中底、立正（别的去掉、斜回去），要的话滚进视野；读屏念它的标题、固定、纸色、进度、时间。</summary>
-    private void MarkWallFocus(bool bringIntoView)
+    /// <summary>选中的、勾上的垫上选中底、立正，别的去掉、斜回去。</summary>
+    private void MarkWall()
     {
         foreach (var (id, view) in _wallViews)
         {
-            var focused = id == _wallFocus;
-            var marked = Marking && _marked.Contains(id);
-            // 挑中的、勾上的（N3）：后面垫一块中性的选中底（mac：不用强调色、不描色条色的边；纸色是内容的颜色）
-            if (view.Holder.Children[0] is Border plate)
+            Select(view, id == _selection || (Marking && _marked.Contains(id)), animated: true);
+        }
+    }
+
+    // ---- 选中跟随滚动（mac RevealsSelection）
+
+    /// <summary>上次为它滚过的那条（选中的没变就不再滚：人可能正看着别处）。</summary>
+    private string? _wallRevealed;
+
+    /// <summary>正在走的那一段跟随滚动（逐帧采样）：曲线、起点、终点、开始的时刻；用户自己滚了就作废。</summary>
+    private (SpringSpec Spring, double From, double To, long Start)? _wallScrolling;
+    private bool _wallTicking;
+
+    /// <summary>选中的那张被挡住时滚到看得见（Core NoteWall.Reveal：连它那一段的小标题，四边留一格），沿 curve 的弹簧（键盘 snap、点开 glide、连发直接到）；
+    /// 看不看得见按还在走的那一段的终点判断。ScrollViewer 自己的滚动动画不是这条曲线，所以逐帧按 SpringEase 采样。</summary>
+    private void RevealWall(MotionCurve curve)
+    {
+        _wallRevealed = _selection;
+        if (_wallLayout is not { } layout || _selection is not { } id || layout.IndexOf(id) is not { } index
+            || NoteWall.Reveal(layout, index, _wallScrolling?.To ?? _wallScroll.VerticalOffset, WallViewport) is not { } target)
+        {
+            return;
+        }
+
+        if (MotionCurves.Effective(curve, Motion.Reduced) is not { } spring)
+        {
+            StopWallScroll();
+            // 墙刚重排、变高了：布局没跟上时滚不到新的底
+            _wallScroll.UpdateLayout();
+            _wallScroll.ChangeView(null, target, null, disableAnimation: true);
+            return;
+        }
+
+        _wallScrolling = (spring, _wallScroll.VerticalOffset, target, System.Diagnostics.Stopwatch.GetTimestamp());
+        if (!_wallTicking)
+        {
+            _wallTicking = true;
+            CompositionTarget.Rendering += OnWallRendering;
+        }
+    }
+
+    private void OnWallRendering(object? sender, object e)
+    {
+        if (_wallScrolling is { } scroll)
+        {
+            var seconds = System.Diagnostics.Stopwatch.GetElapsedTime(scroll.Start).TotalSeconds;
+            _wallScroll.ChangeView(null, SpringEase.Lerp(scroll.From, scroll.To, scroll.Spring, seconds), null, disableAnimation: true);
+            if (seconds < scroll.Spring.SettleSeconds)
             {
-                plate.Visibility = focused || marked ? Visibility.Visible : Visibility.Collapsed;
-            }
-            // 挑中的、勾上的立正，挑走的、去掉勾的斜回去（同 mac：isSelected 含勾上的，NotesWallView card(isSelected:)；R108 审查）
-            var selected = focused || marked;
-            if (selected != view.Selected)
-            {
-                view.Selected = selected;
-                Pose(view, raised: view.Hovered || _wallDrag?.Id == id, animated: true);
+                return;
             }
         }
 
-        if (bringIntoView && _wallFocus is { } focus && _wallViews.TryGetValue(focus, out var target))
+        StopWallScroll();
+    }
+
+    private void StopWallScroll()
+    {
+        _wallScrolling = null;
+        if (_wallTicking)
         {
-            target.Holder.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = !Motion.Reduced, VerticalAlignmentRatio = 0.5 });
-            Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(_wallScroll)?.RaiseNotificationEvent(
-                Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.ActionCompleted,
-                Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.MostRecent,
-                Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(target.Card) + SelectionAnnouncement.Comma + target.Footer.Text,
-                "notes-wall-focus");
+            _wallTicking = false;
+            CompositionTarget.Rendering -= OnWallRendering;
         }
     }
 
@@ -2657,10 +3217,10 @@ internal sealed class NotesWindow : Window
     {
         if (_wallLayout is { } layout)
         {
-            MoveWallFocus(direction, layout);
+            MoveWallSelection(direction, layout, repeat: false);
         }
 
-        return _wallFocus;
+        return _selection;
     }
 
     /// <summary>离开便签墙（换成列表）：建着的卡片都拆掉（记下的高留着，换回来不用再量）。</summary>
@@ -2671,19 +3231,18 @@ internal sealed class NotesWindow : Window
         _wallPressed = null;
         _swingRelax?.Stop();
         _swingHolder = null;
-        foreach (var view in _wallViews.Values)
-        {
-            _wallCanvas.Children.Remove(view.Holder);
-        }
-
+        StopWallScroll();
+        _wallCanvas.Children.Clear();
+        _wallHeaders.Clear();
         _wallViews.Clear();
+        _wallSections = new List<(string? Title, IReadOnlyList<string> Ids)>();
     }
 
     private static Color Shade(NoteShade shade, int paper) => Rgb(NotePaper.Mix(shade.Rgb, paper, shade.Opacity));
 
     /// <summary>
     /// 墙上的一张卡片：色条、标题（一两行）、开头几行字（超出的截断、底下渐隐）、底下的相对时间；量好的高。外面套一层 holder（摆在墙上、
-    /// 拖动让位时 Composition 挪它），卡片本身的姿势（倾斜、抬起、阴影深浅）用它自己的 Rotation / Translation（Pose）。
+    /// 拖动让位时 Composition 挪它），里面是选中底和姿势那一层（倾斜、立正、抬起来、放大，Pose），再里面才是卡片。
     /// 按下 / 拖动 / 松手走墙的拖动排序（OnCard*）；鼠标进出是悬停（HoverCard）；触屏不拖，点一下开编辑卡。
     /// </summary>
     private (WallCard Card, double Height) Card(Note note, NoteBook.Summary summary, CardKey key, bool dark)
@@ -2692,7 +3251,7 @@ internal sealed class NotesWindow : Window
         var tone = paper.Tone(dark);
         var ink = new SolidColorBrush(Rgb(tone.Ink));
         var secondary = new SolidColorBrush(Rgb(NotePaper.Mix(tone.Ink, tone.Paper, NotePaper.SecondaryOpacity)));
-        var (title, body, metrics) = CardText(note, summary, key, paper, tone, dark, ink);
+        var (title, body, metrics) = CardText(note, summary, key, paper, dark, ink);
         var stack = new StackPanel { Spacing = NoteWall.TitleGap, Padding = new Thickness(NoteWall.Padding, NoteWall.TopInset, NoteWall.Padding, 0) };
         if (metrics.ThumbnailHeight > 0 && NoteStore.Instance?.Images is { } images && NoteImages.First(note.Body) is { } image)
         {
@@ -2788,14 +3347,9 @@ internal sealed class NotesWindow : Window
             Translation = new Vector3(0, 0, (float)NoteWall.RestDepth),
             Shadow = new ThemeShadow(),
         };
-        // 念的一句（方向键挑中时，MarkWallFocus 再接上时间）：标题、已固定、纸色、任务做到哪（mac accessibilityLabel）
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card, string.Join(SelectionAnnouncement.Comma, new[]
-        {
-            summary.Title,
-            note.IsPinned ? T("已固定") : string.Empty,
-            T(paper.Name),
-            summary.Progress is { } done ? Note.ProgressSpoken(done) : string.Empty,
-        }.Where(part => part.Length > 0)));
+        // 念的一句（方向键挑中时再接上时间，MoveWallSelection）；开头几行在帮助文字里（mac accessibilityLabel / accessibilityValue）
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card, Spoken(note, summary));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(card, summary.Preview);
         var id = note.Id;
         card.PointerPressed += (_, e) => OnCardPressed(id, card, e);
         card.PointerMoved += (_, e) => OnCardMoved(id, e);
@@ -2808,11 +3362,11 @@ internal sealed class NotesWindow : Window
         {
             if (e.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch)
             {
-                ExpandCard(id);
+                ExpandCard(id, focus: true);
             }
         };
         card.ContextFlyout = ContextMenu(note);
-        // 选中底（MarkWallFocus 开关）：比卡片四周各大 6、圆角卡片 + 6、中性的选中色；增强对比度时加一圈强调色 0.6 的 1 像素描边（mac）
+        // 选中底（Select 淡进淡出，平时透明）：比卡片四周各大 6、圆角卡片 + 6、中性的选中色；增强对比度时加一圈强调色 0.6 的 1 像素描边（mac）
         var plate = new Border
         {
             Margin = new Thickness(-6),
@@ -2822,19 +3376,20 @@ internal sealed class NotesWindow : Window
                 ? new SolidColorBrush(Color.FromArgb(153, Theme.AccentColor.R, Theme.AccentColor.G, Theme.AccentColor.B))
                 : null,
             BorderThickness = new Thickness(Theme.IsHighContrast ? 1 : 0),
-            Visibility = Visibility.Collapsed,
             IsHitTestVisible = false,
         };
-        var holder = new Grid { Children = { plate, card } };
-        return (new WallCard(key, note.Color, dark, holder, card, footer), metrics.Height);
+        NoteMotion.SetOpacity(plate, 0);
+        var pose = new Grid { Children = { card } };
+        var holder = new Grid { Children = { plate, pose } };
+        return (new WallCard(key, note.Color, dark, holder, plate, pose, card, footer), metrics.Height);
     }
 
     /// <summary>
-    /// 卡片上的字：标题（一两行）和正文那一块（NoteWall.CardLines 排的；最近删除里是原文），按卡片的宽量好，给出卡片的尺寸（NoteWall.Card）。
+    /// 卡片上的字：标题（一两行）和正文那一块（NoteCardText；最近删除里是原文），按卡片的宽量好，给出卡片的尺寸（NoteWall.Card）。
     /// 建卡片和后台分批量高都从这里来：只量高时不建纸、色条、底下那行和事件（MeasureCard，R108 审查）。
     /// </summary>
     private static (TextBlock Title, StackPanel? Body, NoteWall.CardMetrics Metrics) CardText(
-        Note note, NoteBook.Summary summary, CardKey key, NotePaper paper, NoteTone tone, bool dark, Brush ink)
+        Note note, NoteBook.Summary summary, CardKey key, NotePaper paper, bool dark, Brush ink)
     {
         var title = new TextBlock
         {
@@ -2848,7 +3403,9 @@ internal sealed class NotesWindow : Window
             Foreground = ink,
             Width = NoteWall.TitleWidthFor(note.IsPinned),
         };
-        var body = note.DeletedAt is null ? CardBody(note, paper, tone, dark, ink) : DeletedBody(note, ink);
+        var body = note.DeletedAt is null
+            ? NoteCardText.Body(note, paper, dark, Theme.IsHighContrast, key.Markdown)
+            : NoteCardText.Deleted(note, paper, dark);
         title.Measure(new Windows.Foundation.Size(title.Width, double.PositiveInfinity));
         body?.Measure(new Windows.Foundation.Size(NoteWall.TextWidth, double.PositiveInfinity));
         return (title, body, NoteWall.Card(note.IsPinned, title.DesiredSize.Height, body?.DesiredSize.Height ?? 0, key.Thumbnail));
@@ -2858,78 +3415,7 @@ internal sealed class NotesWindow : Window
     private static double MeasureCard(Note note, NoteBook.Summary summary, CardKey key, bool dark)
     {
         var paper = NotePaper.Of(note);
-        var tone = paper.Tone(dark);
-        return CardText(note, summary, key, paper, tone, dark, new SolidColorBrush(Rgb(tone.Ink))).Metrics.Height;
-    }
-
-    /// <summary>
-    /// 卡片上那段字：标题之后的开头几行（NoteWall.CardLines，PLAN-v16 V2）——标题按几级标题的字号加粗（同正文编辑器）、
-    /// 无序列表的符号照原样画成淡色（R108，同 mac「列表符号变淡」：墨的 50%，高对比度 75%）、别的行去掉行内标记；
-    /// 代码块里的行用等宽字、垫代码的底（R108，同 mac：逐行铺满字的宽，墨的 8%；不是正文编辑器里那块圆角的底）。
-    /// 连着的普通行排在一个 TextBlock 里，连着的代码行排在一块垫了底的 TextBlock 里，从上到下摞起来。没有字返回 null。
-    /// </summary>
-    private static StackPanel? CardBody(Note note, NotePaper paper, NoteTone tone, bool dark, Brush ink)
-    {
-        var contrast = Theme.IsHighContrast;
-        var faded = new SolidColorBrush(Shade(paper.FadedInk(dark, contrast), tone.Paper));
-        var codeFill = new SolidColorBrush(Shade(paper.CodeFill(dark), tone.Paper));
-        var mono = new FontFamily("Cascadia Mono, Consolas");
-        var panel = new StackPanel { Width = NoteWall.TextWidth };
-        TextBlock? text = null;
-        TextBlock? code = null;
-        foreach (var line in NoteWall.CardLines(note))
-        {
-            if (line.Kind == NoteWall.CardLineKind.Code)
-            {
-                text = null;
-                if (code is null)
-                {
-                    var size = NoteStyles.CodeSize(NoteWall.BodySize);
-                    code = CardLines(size, ink);
-                    code.FontFamily = mono;
-                    panel.Children.Add(new Border { Background = codeFill, Child = code });
-                }
-                else
-                {
-                    code.Inlines.Add(new Microsoft.UI.Xaml.Documents.LineBreak());
-                }
-
-                code.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = line.Text });
-                continue;
-            }
-
-            code = null;
-            if (text is null)
-            {
-                text = CardLines(NoteWall.BodySize, ink);
-                panel.Children.Add(text);
-            }
-            else
-            {
-                text.Inlines.Add(new Microsoft.UI.Xaml.Documents.LineBreak());
-            }
-
-            switch (line.Kind)
-            {
-                case NoteWall.CardLineKind.Heading:
-                    text.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run
-                    {
-                        Text = line.Text,
-                        FontSize = NoteStyles.HeadingSize(line.Level, NoteWall.BodySize),
-                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    });
-                    break;
-                case NoteWall.CardLineKind.Bullet:
-                    text.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = new string(' ', line.Indent) + line.Lead, Foreground = faded });
-                    text.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = line.Text });
-                    break;
-                default:
-                    text.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = line.Text });
-                    break;
-            }
-        }
-
-        return panel.Children.Count > 0 ? panel : null;
+        return CardText(note, summary, key, paper, dark, new SolidColorBrush(Rgb(paper.Tone(dark).Ink))).Metrics.Height;
     }
 
     /// <summary>
@@ -2951,39 +3437,19 @@ internal sealed class NotesWindow : Window
         };
     }
 
-    /// <summary>卡片上的一段字：行距是正文编辑器「标准」那一档（同 mac；里面有大一号的标题时那一行自己撑高）。</summary>
-    private static TextBlock CardLines(double size, Brush ink, string text = "") => new()
-    {
-        Text = text,
-        FontSize = size,
-        LineHeight = NoteStyles.LineHeight(size, NoteSpacing.Standard),
-        TextWrapping = TextWrapping.Wrap,
-        Foreground = ink,
-    };
-
-    /// <summary>最近删除里的卡片：原文（令牌换成「[图片]」），不加样式。没有字返回 null。</summary>
-    private static StackPanel? DeletedBody(Note note, Brush ink)
-        => NoteImages.Display(note.Body) is { Length: > 0 } text
-            ? new StackPanel
-            {
-                Width = NoteWall.TextWidth,
-                Children = { CardLines(NoteWall.BodySize, ink, text) },
-            }
-            : null;
-
     /// <summary>
-    /// 放大成编辑卡（mac NotesWallView.editorLayer + expandedChanged）：暗的一层淡进来；一块纸从那张卡片**现在**在窗口里的位置长到中央（glide，
-    /// NoteWall.PaperRect：卡片滚出了可见区就从中央略小一圈长出来），那张卡片自己淡掉；编辑区晚 0.08 s 用 0.12 s 淡入（编辑区里是 RichEditBox，
-    /// 不拿它做缩放）。系统关了动画效果时纸直接在中央、都直接出现。
+    /// 放大成编辑卡（mac NotesWallView.editorLayer + expandedChanged）：暗的一层跟着 glide 淡进来；一块纸从那张卡片**现在**在窗口里的位置长到
+    /// 中央（glide，NoteWall.PaperRect：卡片滚出了可见区就从中央略小一圈长出来），那张卡片自己淡掉（settle）；编辑区晚 0.08 s 用 0.12 s 淡入
+    /// （里面是 RichEditBox，不拿它做缩放）。系统关了动画效果时纸直接在中央，整层 0.2 s 淡进来。
+    /// focus：焦点进正文；从别处打开的、最近删除里只读的不进，焦点给墙（它的 Esc 能收回）。grown：窗口一出来编辑卡就开着，什么都不长、不淡。
     /// </summary>
-    private void ExpandCard(string id)
+    private void ExpandCard(string id, bool focus, bool grown = false)
     {
         Select(id);
-        _wallFocus = id;
+        MarkWall();
+        RevealWall(focus && !grown ? MotionCurve.Glide : MotionCurve.Snap);
         ClearCardHover();
-        var size = NoteWall.EditorSize((_wall.ActualWidth > 0 ? _wall.ActualWidth : 1000, _wall.ActualHeight > 0 ? _wall.ActualHeight : 600));
-        _cardSheet.View.Width = size.Width;
-        _cardSheet.View.Height = size.Height;
+        var target = SizeEditor();
         _cardSheet.Show(id);
         var from = PaperSource(id);
         _editing = true;
@@ -2992,26 +3458,41 @@ internal sealed class NotesWindow : Window
         _editCard.Visibility = Visibility.Visible;
         _editCard.IsHitTestVisible = true;
         PaintEditCard();
-        var target = EditorRect(size);
-        if (Motion.Reduced)
+        if (grown || Motion.Reduced)
         {
             NoteMotion.FrameTo(_growPaper, target, target, MotionCurve.Instant);
             NoteMotion.SetOpacity(_dim, 1);
             NoteMotion.SetOpacity(_cardFrame, 1);
+            NoteMotion.SetOpacity(_editCard, grown ? 1 : 0);
+            NoteMotion.FadeAlong(_editCard, 1, MotionCurve.Glide, fadesWhenReduced: !grown);
         }
         else
         {
+            NoteMotion.SetOpacity(_editCard, 1);
             NoteMotion.FrameTo(_growPaper, from ?? Inset(target, NoteWall.PaperInset), target, MotionCurve.Glide);
             NoteMotion.SetOpacity(_dim, 0);
-            NoteMotion.FadeTo(_dim, 1, MotionCurves.Of(MotionCurve.Glide)!.Value.Duration, easeIn: false);
+            NoteMotion.FadeAlong(_dim, 1, MotionCurve.Glide);
             NoteMotion.SetOpacity(_cardFrame, 0);
             NoteMotion.FadeTo(_cardFrame, 1, MotionCurves.FadeInSeconds, easeIn: false, TimeSpan.FromSeconds(0.08));
         }
 
-        HideOpenedCard(fade: true);
+        HideOpenedCard(fade: !grown);
         DispatcherQueue.TryEnqueue(() =>
         {
-            _cardSheet.FocusBody();
+            if (!_editing || _cardSheet.NoteId != id)
+            {
+                return;
+            }
+
+            if (focus && SelectedNote is { DeletedAt: null })
+            {
+                _cardSheet.FocusBody();
+            }
+            else
+            {
+                _wallScroll.Focus(FocusState.Programmatic);
+            }
+
             RevealSearchHit(_cardSheet);
         });
         BuildActions();
@@ -3020,7 +3501,7 @@ internal sealed class NotesWindow : Window
     /// <summary>
     /// 收回（不管从哪条路：Esc、点暗处、Ctrl+W、删除 / 归档 / 放回、换视图、在别处没了）：编辑区 0.1 s 淡掉、放掉那条（落盘、空白便签交给仓库删）；
     /// 那块纸缩回那张卡片**收回这一刻**在窗口里的位置（settle；按这一刻的排法和滚动位置，卡片滚走了、被筛掉了、删了就在中央略小一圈淡掉），
-    /// 卡片淡回来，暗淡掉；焦点回到墙上。墙当场就能点（这一层不接鼠标了），动画放完再拆。系统关了动画效果时当场收。
+    /// 卡片淡回来，暗跟着 settle 淡掉；焦点回到墙上。墙当场就能点（这一层不接鼠标了），动画走完再拆。系统关了动画效果时整层 0.2 s 淡掉。
     /// </summary>
     private void CollapseCard()
     {
@@ -3034,45 +3515,44 @@ internal sealed class NotesWindow : Window
         var serial = ++_editSerial;
         _editCard.IsHitTestVisible = false;
         var id = _cardSheet.NoteId;
-        _wallFocus = id ?? _wallFocus;
-        var settle = MotionCurves.Of(MotionCurve.Settle)!.Value.Duration;
+        var sheetGone = NoteMotion.Seconds(MotionCurve.Settle);
         if (Motion.Reduced)
         {
-            _editCard.Visibility = Visibility.Collapsed;
-            _cardSheet.Show(null);
+            NoteMotion.FadeAlong(_editCard, 0, MotionCurve.Settle, fadesWhenReduced: true);
         }
         else
         {
             var target = EditorRect((_cardSheet.View.Width, _cardSheet.View.Height));
             var to = id is null ? null : PaperSource(id);
             NoteMotion.FadeTo(_cardFrame, 0, MotionCurves.FadeOutSeconds, easeIn: true);
-            NoteMotion.FadeTo(_dim, 0, settle, easeIn: false);
+            NoteMotion.FadeAlong(_dim, 0, MotionCurve.Settle);
             NoteMotion.FrameTo(_growPaper, target, to ?? Inset(target, NoteWall.PaperInset), MotionCurve.Settle, fadeOut: to is null);
-            // 编辑区淡完再放掉那条（放掉时编辑区整块收起，不等的话淡不出来）；纸缩完再拆这一层
-            After(MotionCurves.FadeOutSeconds, () =>
-            {
-                if (serial == _editSerial)
-                {
-                    _cardSheet.Show(null);
-                }
-            });
-            After(settle + 0.05, () =>
-            {
-                if (serial == _editSerial)
-                {
-                    _editCard.Visibility = Visibility.Collapsed;
-                }
-            });
+            sheetGone = MotionCurves.FadeOutSeconds;
         }
 
-        HideOpenedCard(fade: false);
+        // 编辑区淡完再放掉那条（放掉时编辑区整块收起，不等的话淡不出来）；纸缩完再拆这一层
+        After(sheetGone, () =>
+        {
+            if (serial == _editSerial)
+            {
+                _cardSheet.Show(null);
+            }
+        });
+        After(NoteMotion.Seconds(MotionCurve.Settle), () =>
+        {
+            if (serial == _editSerial)
+            {
+                _editCard.Visibility = Visibility.Collapsed;
+            }
+        });
+        HideOpenedCard(fade: true);
         BuildActions();
         // 焦点回到墙上，方向键接着从这张走（PLAN-v20 N3）
-        _wallScroll.Focus(FocusState.Keyboard);
-        MarkWallFocus(bringIntoView: false);
+        _wallScroll.Focus(FocusState.Programmatic);
+        MarkWall();
     }
 
-    /// <summary>编辑卡开着时放大的那张淡掉（mac OpenFade：纸从它这里长出去），收回时别的都淡回来（settle）；fade 是 false 时只淡回来。
+    /// <summary>编辑卡开着时放大的那张淡掉（mac OpenFade：纸从它这里长出去），收回时淡回来（settle）；fade 是 false 时直接藏 / 露。
     /// 墙重排、卡片重建以后也调一次（新建的 holder 是不透明的）。</summary>
     private void HideOpenedCard(bool fade)
     {
@@ -3086,13 +3566,13 @@ internal sealed class NotesWindow : Window
             }
 
             view.Hidden = hidden;
-            if (fade || !hidden)
+            if (fade)
             {
-                NoteMotion.FadeTo(view.Holder, hidden ? 0 : 1, MotionCurves.Of(MotionCurve.Settle)!.Value.Duration, easeIn: false);
+                NoteMotion.FadeAlong(view.Holder, hidden ? 0 : 1, MotionCurve.Settle, fadesWhenReduced: true);
             }
             else
             {
-                NoteMotion.SetOpacity(view.Holder, 0);
+                NoteMotion.SetOpacity(view.Holder, hidden ? 0 : 1);
             }
         }
     }
@@ -3112,6 +3592,15 @@ internal sealed class NotesWindow : Window
         _growPaper.BorderBrush = new SolidColorBrush(Shade(paper.Rule(dark, Theme.IsHighContrast), tone.Paper));
         _growStrip.Background = new SolidColorBrush(Rgb(tone.Strip));
         _cardTrash.Visibility = note.DeletedAt is not null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>编辑区按现在的墙定大小，返回它在这一层里的框（打开时、开着的时候改了窗口大小）。</summary>
+    private RectD SizeEditor()
+    {
+        var size = NoteWall.EditorSize((_wall.ActualWidth > 0 ? _wall.ActualWidth : 1000, _wall.ActualHeight > 0 ? _wall.ActualHeight : 600));
+        _cardSheet.View.Width = size.Width;
+        _cardSheet.View.Height = size.Height;
+        return EditorRect(size);
     }
 
     /// <summary>编辑区在这一层（墙连顶上那一条）里的框：正中（mac target，取整）。</summary>
@@ -3152,59 +3641,129 @@ internal sealed class NotesWindow : Window
     private static bool Down(VirtualKey key)
         => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
+    /// <summary>
+    /// 窗口的快捷键（mac NotesWindowView.shortcuts + NotesWindow.handlesKeyDown）：先于输入框和便签自己接，焦点在哪都一样——删除、归档、固定、
+    /// 换色对着多选勾上的那几条或者现在这条。Ctrl+Z / Ctrl+A 焦点在输入框里时归输入框。
+    /// </summary>
+    private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        // Ctrl+Alt 是 AltGr（打字用的），不接
+        if (!Down(VirtualKey.Control) || Down(VirtualKey.Menu))
+        {
+            return;
+        }
+
+        if (CurrentEditor.IsCropping && e.Key is VirtualKey.Z or VirtualKey.Y or VirtualKey.Delete)
+        {
+            // 正在裁图：不改藏着的正文、不放回也不删便签（mac holdsKeyboard）
+            SystemSound.Beep();
+            e.Handled = true;
+            return;
+        }
+
+        var typing = CurrentEditor.HasFocus || Focused is TextBox;
+        e.Handled = (e.Key, Down(VirtualKey.Shift)) switch
+        {
+            (VirtualKey.N, false) => Do(NewNote),
+            (VirtualKey.F, false) => Do(Find),
+            (VirtualKey.T, false) => Do(() =>
+            {
+                // 墙上没开编辑卡时没有「光标所在的那一行」：同工具栏的「任务」置灰（mac canTask）
+                if (!Marking && SelectedNote is { DeletedAt: null } && (!_wallMode || _editing))
+                {
+                    ToggleTask();
+                }
+            }),
+            (VirtualKey.P, false) => Do(PinTargets),
+            (VirtualKey.A, true) => Do(ArchiveTargets),
+            (VirtualKey.Delete, true) => Do(DeleteTargets),
+            ((VirtualKey)190, false) => Do(CycleColorTargets),
+            ((VirtualKey)188, false) => Do(OpenSettings),
+            // Ctrl+1 便签墙、Ctrl+2 列表（同工具栏上的切换）
+            (VirtualKey.Number1, false) => Do(() => SetLayout(wall: true)),
+            (VirtualKey.Number2, false) => Do(() => SetLayout(wall: false)),
+            // 开着编辑卡时先收回它，不关窗口（同 mac ⌘W，REVIEW R99）
+            (VirtualKey.W, false) => Do(() =>
+            {
+                if (_editing)
+                {
+                    CollapseCard();
+                }
+                else
+                {
+                    Close();
+                }
+            }),
+            (VirtualKey.Z, false) => Undo(),
+            (VirtualKey.Y, false) or (VirtualKey.Z, true) => !typing && Do(CurrentEditor.Redo),
+            (VirtualKey.A, false) => !typing && !_editing && Do(MarkAll),
+            _ => false,
+        };
+    }
+
+    private static bool Do(Action action)
+    {
+        action();
+        return true;
+    }
+
+    private void SetLayout(bool wall)
+    {
+        if (_wallMode != wall)
+        {
+            ToggleLayout();
+        }
+    }
+
+    /// <summary>Ctrl+F：编辑卡开着、焦点在正文里是便签内查找，否则去搜索框（mac find；编辑卡开着时搜索框被那层暗盖着）。</summary>
+    private void Find()
+    {
+        if (_editing || CurrentEditor.HasFocus || CurrentEditor.IsFinding)
+        {
+            CurrentEditor.ShowFind();
+            return;
+        }
+
+        _search.Focus(FocusState.Keyboard);
+        _search.SelectAll();
+    }
+
+    /// <summary>
+    /// Ctrl+Z（mac undo）：焦点所在的输入框（正文、标题、搜索框）自己还有可撤销的打字就归它；否则放回刚删的 / 刚归档的；都没有再看正文里打的字。
+    /// 返回接没接。
+    /// </summary>
+    private bool Undo()
+    {
+        var editor = CurrentEditor;
+        if (Focused is TextBox { CanUndo: true } || (editor.HasFocus && editor.CanUndo))
+        {
+            return false;
+        }
+
+        if (!UndoRemoval())
+        {
+            // 没有可撤销的它自己会响一声
+            editor.Undo();
+        }
+
+        return true;
+    }
+
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        var control = Down(VirtualKey.Control);
-        if (control && e.Key == VirtualKey.N)
+        if (e.Key != VirtualKey.Escape)
         {
-            NewNote();
-            e.Handled = true;
+            return;
         }
-        else if (control && e.Key == VirtualKey.F && !(_sheet.Editor.HasFocus || _cardSheet.Editor.HasFocus))
-        {
-            _search.Focus(FocusState.Keyboard);
-            _search.SelectAll();
-            e.Handled = true;
-        }
-        else if (control && e.Key is VirtualKey.Number1 or VirtualKey.Number2)
-        {
-            // Ctrl+1 便签墙、Ctrl+2 列表（同工具栏上的切换）。
-            if (_wallMode != (e.Key == VirtualKey.Number1))
-            {
-                ToggleLayout();
-            }
 
-            e.Handled = true;
-        }
-        else if (control && e.Key == VirtualKey.Z && !Down(VirtualKey.Shift) && FocusManager.GetFocusedElement(Content.XamlRoot) is not TextBox
-                 && !(_sheet.Editor.HasFocus || _cardSheet.Editor.HasFocus) && _deleted.Count > 0)
-        {
-            // 焦点不在输入框里：放回刚删的那条（连着删了几条就一条条放回；整批删的一次放回，N3）。
-            var ids = _deleted[^1];
-            _deleted.RemoveAt(_deleted.Count - 1);
-            NoteStore.Instance?.Batch(ids, (book, id, now) => book.Restore(id, now));
-            e.Handled = true;
-        }
-        else if (control && e.Key == VirtualKey.A && FocusManager.GetFocusedElement(Content.XamlRoot) is not TextBox
-                 && !(_sheet.Editor.HasFocus || _cardSheet.Editor.HasFocus) && !_editing)
-        {
-            MarkAll();
-            e.Handled = true;
-        }
-        else if (e.Key == VirtualKey.Escape && _marked.Count > 0 && !_editing)
-        {
-            ClearMarks();
-            e.Handled = true;
-        }
-        else if (e.Key == VirtualKey.Escape && _editing)
+        if (_editing)
         {
             CollapseCard();
             e.Handled = true;
         }
-        else if (control && e.Key == VirtualKey.W && !_editing)
+        else if (_marked.Count > 0)
         {
-            // 没开编辑卡时 Ctrl+W 关窗（同 mac ⌘W，REVIEW R99）
-            Close();
+            ClearMarks();
             e.Handled = true;
         }
     }

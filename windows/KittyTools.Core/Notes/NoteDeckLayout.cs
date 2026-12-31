@@ -337,9 +337,11 @@ public sealed record NoteDeckLayout
     public const double OpenReach = 8;
     public const double RaisedReach = 4;
 
-    /// <summary>标签列那扇窗比标签宽出来的一截（朝屏幕里面）：装得下打开的那张探出来的 8 和斜着的角。
-    /// Windows 自己定（mac 是一整块透明面板，标签探到哪都画得出来）；= 打开的便签离标签列的 NoteGap，窗口正好挨上便签。</summary>
-    public const double ColumnRoom = OpenReach;
+    /// <summary>标签列那扇透明的窗比标签宽出来的一截（朝屏幕里面）：装得下打开的那张探出来的 8、斜着的角和阴影（mac scrollBleed 20）。</summary>
+    public const double ColumnRoom = 20;
+
+    /// <summary>那扇窗上下各多出来的一截：第一张、最后一张的阴影和斜着的角不被窗口裁掉。</summary>
+    public const double ColumnBleed = 12;
 
     /// <summary>出场：标签（连「+N」「+」）一张接一张从边外滑进来，每张晚 45 ms；从边外多远 = 标签宽 + 24。</summary>
     public static readonly TimeSpan RevealStagger = TimeSpan.FromMilliseconds(45);
@@ -404,7 +406,7 @@ public sealed record NoteDeckLayout
     /// <summary>
     /// 一张标签在标签列那扇窗里摆在哪：Left 离窗口左边多远；Width = 标签宽 + 朝屏幕边多画出去的 TiltBleed（那一截在窗口外、被裁掉，
     /// 斜了之后贴边的角不露缝）；Pivot 斜着时绕的点离标签左边多远（贴屏幕边那一侧，竖直方向在中点）；Label 竖排标题那一格
-    /// （TabWidth 宽，不算多画的那截）离标签左边多远。没探出时标签朝里的那条边离窗口内缘 ColumnRoom，探出 OpenReach 正好贴上内缘。
+    /// （TabWidth 宽，不算多画的那截）离标签左边多远。没探出时标签朝里的那条边离窗口内缘 ColumnRoom。
     /// </summary>
     public (double Left, double Width, double Pivot, double Label) TabSlot(NoteDeckEdge edge)
     {

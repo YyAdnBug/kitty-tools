@@ -5,9 +5,8 @@
 // - 方向键在卡片之间怎么走、指针下面是哪张、拖动排序落到哪（只看拖动开始时那份排法）、落成仓库的哪个下标；
 //   编辑卡多大、它那块纸从哪长出来 / 缩回哪。
 // - 卡片上那段字（Excerpt：标题之后的开头几行 + 这一段里的代码块）和卡片多高（Card：字的高由窗口代码量好传进来——
-//   mac 用 NSFont 量，这里不碰字体）。卡片上的字一行一种（CardLines，PLAN-v16 V2）：标题去掉 # 记号、按几级标题的字号画，
-//   无序列表的符号照原样（R108：窗口代码画成淡色，同 mac 的「-」），代码块的围栏行不要、块里的行原样（窗口代码垫代码的底），
-//   别的行去掉行内标记；字号和颜色在窗口代码里。
+//   mac 用 NSFont 量，这里不碰字体）。卡片上的字一行一行给（CardLines）：样式和正文编辑器同一份（NoteStyles 的
+//   Spans / Runs：任务方框、标题、粗体斜体、代码、链接、引用、颜色），藏着的标记和代码块的围栏行删掉；字号和颜色在窗口代码里。
 // - 只建可见区附近的卡片（R108，mac ListWindow + NotesWallView.visible）：滚动位置按段记，量准哪些（Reach）、建哪些（Visible）。
 // 坐标：墙的坐标，滚动内容的左上角是原点、y 向下（mac 也是这么算的，不用换算）。
 using System.Text;
@@ -324,6 +323,43 @@ public static class NoteWall
 
     // ---- 拖动排序 ----
 
+    /// <summary>选中的那张被挡住时要滚到哪（mac span + ListReveal.target）：它是一段的第一排时连那一段的小标题一起露出来，上下各留一格边（Margin）；
+    /// 已经露全了给 null；离顶不到两格边时直接回到 0，顶上不留一条缝。</summary>
+    public static double? Reveal(Layout layout, int index, double offset, double viewport)
+    {
+        if (index < 0 || index >= layout.Frames.Count || viewport <= 0)
+        {
+            return null;
+        }
+
+        var frame = layout.Frames[index];
+        var top = frame.Y;
+        foreach (var header in layout.Headers)
+        {
+            if (Math.Abs(header.Frame.Bottom - frame.Y) < 1)
+            {
+                top = header.Frame.Y;
+                break;
+            }
+        }
+
+        double target;
+        if (top - Margin < offset)
+        {
+            target = top - Margin;
+        }
+        else if (frame.Bottom > offset + viewport)
+        {
+            target = frame.Bottom + Margin - viewport;
+        }
+        else
+        {
+            return null;
+        }
+
+        return target < Margin * 2 ? 0 : target;
+    }
+
     /// <summary>指针下面是哪张：point 落在它里面（四边各往里收 inset × 边长；拖动时用 DragInset）。左、上边算里面，右、下边不算。</summary>
     public static int? ItemAt(PointD point, Layout layout, double inset = 0)
     {
@@ -440,57 +476,50 @@ public static class NoteWall
         return ExcerptScan;
     }
 
-    public enum CardLineKind
-    {
-        Plain,
-        Heading,
-        Bullet,
-        Code,
-    }
-
-    /// <summary>卡片上的一行：哪种、几级标题（Heading）、列表符号前面缩进几个空白（Bullet）、去掉记号之后的字、
-    /// 列表符号原样连它后面的空白（Bullet，「- 」「* 」；窗口代码画成淡色）。</summary>
-    public readonly record struct CardLine(CardLineKind Kind, string Text, int Level = 0, int Indent = 0, string Lead = "");
+    /// <summary>卡片上的一行：段落上是哪种（标题几级 / 引用 / 代码块里 / 普通）、删掉藏着的标记之后的字、字上一段段的样子（位置相对删掉之后的字）。</summary>
+    public sealed record CardLine(NoteStyles.Shape Shape, string Text, IReadOnlyList<NoteStyles.Run> Runs);
 
     /// <summary>
-    /// 卡片上那段字一行一行（照 mac NoteWallCard.make：样式同正文编辑器，藏着的标记和代码块的围栏行删掉）：标题行去掉 # 和后面的空白、
-    /// 行内的标记照样去；无序列表的 - * + 原样留在 Lead 里（窗口代码画淡色，同 mac；PLAN-v16 V2 当时要的圆点 R108 改回来了）；代码块里的行原样；
-    /// 别的行同列表里的摘要（NoteMarkdown.Plain，引用的 &gt; 也去）。
+    /// 卡片上那段字一行一行（照 mac NoteWallCard.make：样式和正文编辑器同一份——任务的方框和划线、标题、粗体斜体、代码、链接、引用、文字颜色，
+    /// markdown 关着时只有任务和颜色）：藏着的标记、代码块的围栏行删掉（编辑器里标记是藏起来的字，这里直接画字，不删就露出来），
+    /// 列表符号照原样（画成淡色）。末尾删剩下的空行不要，不然多出一行空的高。
     /// </summary>
-    public static List<CardLine> CardLines(Note note)
+    public static List<CardLine> CardLines(Note note, bool markdown = true)
     {
-        var (text, blocks) = Excerpt(note);
+        var (text, found) = Excerpt(note);
+        var blocks = markdown ? found : Array.Empty<NoteMarkdown.CodeBlock>();
         var lines = new List<CardLine>();
         foreach (var (start, contentsEnd, _) in NoteText.Lines(text))
         {
             var line = text[start..contentsEnd];
-            switch (NoteMarkdown.RoleAt(start, blocks))
+            var role = NoteMarkdown.RoleAt(start, blocks);
+            if (role is NoteMarkdown.Role.Open or NoteMarkdown.Role.Close)
             {
-                case NoteMarkdown.Role.Open or NoteMarkdown.Role.Close:
-                    continue;
-                case NoteMarkdown.Role.Content:
-                    lines.Add(new CardLine(CardLineKind.Code, line));
-                    continue;
+                continue;
             }
 
-            if (NoteMarkdown.Heading(line) is { } heading)
+            var spans = role is { } inBlock ? NoteStyles.BlockSpans(line, inBlock) : NoteStyles.Spans(line, markdown);
+            var kept = new StringBuilder();
+            var runs = new List<NoteStyles.Run>();
+            var at = 0;
+            foreach (var run in NoteStyles.Runs(spans))
             {
-                lines.Add(new CardLine(CardLineKind.Heading, NoteMarkdown.Plain(line[heading.Marker.End..], blocks: false), heading.Level));
+                kept.Append(line, at, run.Range.Location - at);
+                at = run.Range.End;
+                if (run.Look.IsMarker)
+                {
+                    continue;
+                }
+
+                runs.Add(new NoteStyles.Run(new NoteRange(kept.Length, run.Range.Length), run.Look));
+                kept.Append(line, run.Range.Location, run.Range.Length);
             }
-            else if (NoteTasks.PrefixOf(line) is { Lead.Kind: NoteTasks.LeadKind.Bullet } prefix)
-            {
-                lines.Add(new CardLine(
-                    CardLineKind.Bullet, NoteMarkdown.Plain(line[prefix.ContentStart..], blocks: false), Indent: prefix.Indent,
-                    Lead: line[prefix.Indent..prefix.ContentStart]));
-            }
-            else
-            {
-                lines.Add(new CardLine(CardLineKind.Plain, NoteMarkdown.Plain(line, blocks: true)));
-            }
+
+            kept.Append(line, at, line.Length - at);
+            lines.Add(new CardLine(NoteStyles.ShapeOf(line, markdown, role), kept.ToString(), runs));
         }
 
-        // 末尾的空行不要（收尾的围栏删了之后，不然多出一行空的高）
-        while (lines.Count > 0 && lines[^1].Kind != CardLineKind.Code && lines[^1].Text.Length == 0)
+        while (lines.Count > 0 && lines[^1].Text.Length == 0)
         {
             lines.RemoveAt(lines.Count - 1);
         }

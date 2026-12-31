@@ -44,6 +44,14 @@ internal sealed partial class NoteEditor
     {
         // 接下来的右键菜单是键盘叫的：看光标，不看上一次右键点在哪
         _menuAt = null;
+        if (_imageDrag is not null && e.Key == VirtualKey.Escape)
+        {
+            // 正拖着把手：回到原来的大小
+            CancelImageDrag();
+            e.Handled = true;
+            return;
+        }
+
         if (_composing)
         {
             return;
@@ -551,11 +559,7 @@ internal sealed partial class NoteEditor
 
         if (BoxAt(position) is { } box)
         {
-            var flipped = NoteTasks.Flipped(_text[box]);
-            SetBox(box, flipped);
-            // 方框弹一下、完成的对勾画出来（mac 0.11.0 手感 G3，NoteEditor.TaskPop.cs）；读屏念新的状态
-            PopTaskBox(box, flipped);
-            AnnounceTask(box);
+            FlipBox(box);
             e.Handled = true;
             return;
         }
@@ -565,6 +569,15 @@ internal sealed partial class NoteEditor
             _ = Windows.System.Launcher.LaunchUriAsync(url);
             e.Handled = true;
         }
+    }
+
+    /// <summary>点了方框：待办 ↔ 完成，方框弹一下、完成的对勾画出来（mac 0.11.0 手感 G3，NoteEditor.TaskPop.cs）；读屏念新的状态。</summary>
+    private void FlipBox(int box)
+    {
+        var flipped = NoteTasks.Flipped(_text[box]);
+        SetBox(box, flipped);
+        PopTaskBox(box, flipped);
+        AnnounceTask(box);
     }
 
     // ---- 右键菜单 ----
@@ -700,7 +713,7 @@ internal sealed partial class NoteEditor
 
     // ---- 查找 ----
 
-    private void ShowFind()
+    public void ShowFind()
     {
         if (_find is null)
         {

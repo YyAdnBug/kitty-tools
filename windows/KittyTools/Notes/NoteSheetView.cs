@@ -48,6 +48,10 @@ internal sealed class NoteSheetView
     private readonly Button _more;
     private readonly Button _close;
     private readonly TextBlock _footnote;
+    private readonly FontIcon _warning;
+
+    /// <summary>刚才那次输入会超过一条便签的上限、没记进去：底下那行小字换成警告，再改一个字就收。</summary>
+    private bool _overLimit;
 
     /// <summary>头部图标钮停着 / 按着时垫的底（墨 10% / 16%）、上面的字色：每扇便签一份，换纸色时改颜色（模板里认的是这几个画刷本身）。</summary>
     private readonly SolidColorBrush _hoverFill = new(Colors.Transparent);
@@ -99,9 +103,19 @@ internal sealed class NoteSheetView
     {
         _host = host;
         Editor = new NoteEditor();
-        Editor.BodyChanged += (id, body) => NoteStore.Instance?.SetBody(id, body);
+        Editor.BodyChanged += (id, body) =>
+        {
+            _overLimit = false;
+            NoteStore.Instance?.SetBody(id, body);
+        };
         Editor.CloseRequested += () => _host.Close(true);
-        Editor.Overflowed += () => NoticeHost.Show(NotesWindowRules.OverLimitText, string.Empty, NoticeTone.Warning);
+        // 打到上限：底下那行小字换成警告（mac NoteFootnote），再改一个字就收
+        Editor.Overflowed += () =>
+        {
+            _overLimit = true;
+            ShowFootnote();
+            NoteNotices.Announce(_footnote, NotesWindowRules.OverLimitText);
+        };
         Editor.UnsavedChanged += ShowFootnote;
 
         // 标题、正文、底下小字共用的左右边线：那叠 / 浮动便签 14，全部便签窗口 20（同 mac）
@@ -130,7 +144,7 @@ internal sealed class NoteSheetView
         };
         _title.KeyDown += (_, e) =>
         {
-            if (e.Key is VirtualKey.Enter or VirtualKey.Tab)
+            if (e.Key is VirtualKey.Enter or VirtualKey.Tab or VirtualKey.Down)
             {
                 Editor.Focus();
                 e.Handled = true;
@@ -192,8 +206,23 @@ internal sealed class NoteSheetView
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
+        _warning = new FontIcon
+        {
+            Glyph = "\uE814", // IncidentTriangle（实心三角感叹号，mac exclamationmark.triangle.fill）
+            FontSize = 11,
+            Foreground = new SolidColorBrush(Theme.Family.For("warning")),
+            Margin = new Thickness(0, 0, 6, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed,
+        };
+        var footnoteLine = new Grid();
+        footnoteLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        footnoteLine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(_footnote, 1);
+        footnoteLine.Children.Add(_warning);
+        footnoteLine.Children.Add(_footnote);
         // 底下那行小字：那叠 / 浮动便签高 26，全部便签窗口高 28，和正文同一条左边线
-        var footnoteBar = new Border { Height = host.Chrome ? 26 : 28, Padding = new Thickness(margin, 0, margin, 0), Child = _footnote };
+        var footnoteBar = new Border { Height = host.Chrome ? 26 : 28, Padding = new Thickness(margin, 0, margin, 0), Child = footnoteLine };
         Editor.SetMargin(margin);
         _layout = new Grid();
         _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -373,6 +402,7 @@ internal sealed class NoteSheetView
         }
 
         _id = id;
+        _overLimit = false;
         if (id is null)
         {
             // 放掉编辑器里的那条（藏着的窗口里的编辑器还算「开着」，空白便签就删不掉了）
@@ -460,18 +490,27 @@ internal sealed class NoteSheetView
             new[] { 13, 15, 17, 20 }.Contains(settings.NotesFontSize) ? settings.NotesFontSize : 15,
             settings.NotesMarkdown, NoteStyles.SpacingFromName(settings.NotesLineSpacing) ?? NoteSpacing.Standard);
         Editor.Load(note);
-        _footnote.Foreground = new SolidColorBrush(Shade(paper.SecondaryInk(dark, contrast), tone.Paper));
+        _footnoteInk = new SolidColorBrush(Shade(paper.SecondaryInk(dark, contrast), tone.Paper));
         _footnoteText = NotesWindowRules.Footnote(note, NoteStore.Now, TimeZoneInfo.Local);
         ShowFootnote();
     }
 
     private string _footnoteText = string.Empty;
 
-    /// <summary>底行：改于 · 字数；改动交不出去（R73）、落盘一直失败（R75）时前面先写一句。</summary>
+    private Brush? _footnoteInk;
+
+    /// <summary>底行：改于 · 字数；改动交不出去（R73）、落盘一直失败（R75）、打到上限时整行换成警告——只染三角，字用墨色
+    /// （橙字在纸上对比度不够，mac NoteFootnote）。没存上的先说。</summary>
     private void ShowFootnote()
-        => _footnote.Text = Editor.Unsaved ? NotesWindowRules.UnsavedText + " · " + _footnoteText
-            : NoteStore.Instance?.SaveProblem is not null ? NotesWindowRules.SaveRetryText + " · " + _footnoteText
-            : _footnoteText;
+    {
+        var warning = Editor.Unsaved ? NotesWindowRules.UnsavedText
+            : NoteStore.Instance?.SaveProblem is not null ? NotesWindowRules.SaveRetryText
+            : _overLimit ? NotesWindowRules.OverLimitText
+            : null;
+        _warning.Visibility = warning is null ? Visibility.Collapsed : Visibility.Visible;
+        _footnote.Text = warning ?? _footnoteText;
+        _footnote.Foreground = warning is null ? _footnoteInk : _inkBrush;
+    }
 
     internal static Color Rgb(int rgb) => Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
@@ -531,8 +570,15 @@ internal sealed class NoteSheetView
             (VirtualKey.P, false) => Run(TogglePin),
             (VirtualKey.A, true) => Run(ToggleArchive),
             (VirtualKey.Delete, true) => Run(Delete),
-            ((VirtualKey)190, false) => Run(() => NoteStore.Instance?.SetColor(id, Core.Notes.Note.NextPreset(Note?.Color ?? 0))),
-            ((VirtualKey)188, false) => Run(() => ShellRuntime.Instance?.ShowSettingsItem("notes.fontSize")),
+            ((VirtualKey)190, false) => Run(() => CycleColor(id)),
+            ((VirtualKey)188, false) => Run(OpenSettings),
+            // 光标在标题框里也管用（正文里是编辑器自己接的，mac 是整块面板接）
+            (VirtualKey.T, false) => Run(() =>
+            {
+                Editor.ToggleTask();
+                Editor.Focus();
+            }),
+            (VirtualKey.F, false) => Run(Editor.ShowFind),
             (VirtualKey.W, false) => Run(() => _host.Close(true)),
             _ => false,
         };
@@ -551,7 +597,37 @@ internal sealed class NoteSheetView
         if (Note is { } note)
         {
             NoteStore.Instance?.SetPinned(note.Id, !note.IsPinned);
+            NoteNotices.Announce(_pin, note.IsPinned ? T("已取消固定") : T("已固定"));
         }
+    }
+
+    private void CycleColor(string id)
+    {
+        var next = Core.Notes.Note.NextPreset(Note?.Color ?? 0);
+        NoteStore.Instance?.SetColor(id, next);
+        NoteNotices.Announce(_paper, T(NotePaper.Of(next).Name));
+    }
+
+    /// <summary>「便签设置…」：那叠里打开的先收起（它压在设置窗上面），浮着的留着（人自己放在屏幕上的，同 mac）。</summary>
+    private void OpenSettings()
+    {
+        if (_host.Chrome && !_host.IsFloating())
+        {
+            _host.Close(true);
+        }
+
+        ShellRuntime.Instance?.ShowSettingsItem("notes.fontSize");
+    }
+
+    /// <summary>「在全部便签里打开」：那叠里的先收起，浮着的留着（同 mac）。</summary>
+    private void OpenInWindow(string id)
+    {
+        if (_host.Chrome && !_host.IsFloating())
+        {
+            _host.Close(false);
+        }
+
+        NotesWindow.ShowNote(id);
     }
 
     private void ToggleArchive()
@@ -566,8 +642,7 @@ internal sealed class NoteSheetView
         if (archiving)
         {
             _host.Close(false);
-            NoticeHost.Show(NotesWindowRules.ArchivedTitle(1), note.DisplayTitle, NoticeTone.Success,
-                new NoticeAction(T("取消归档"), () => NoteStore.Instance?.SetArchived(note.Id, false, toFront: false)));
+            NoteNotices.ShowArchived(note.Id, undoKey: false);
         }
     }
 
@@ -607,11 +682,10 @@ internal sealed class NoteSheetView
             Item(menu.Items, NotesWindowRules.FloatTitle(_host.IsFloating(), SettingsService.Current.NotesDeckEnabled), "\uE8A7", null, toggle);
         }
 
-        Item(menu.Items, NotesWindowRules.OpenInWindowTitle, "\uE8A5", null, () => NotesWindow.ShowNote(note.Id));
+        Item(menu.Items, NotesWindowRules.OpenInWindowTitle, "\uE8A5", null, () => OpenInWindow(note.Id));
         Item(menu.Items, NotesWindowRules.SingleExportTitle, Glyphs.Save, null, () => _ = NotesTransfer.ExportOneAsync(note.Id, _more.XamlRoot));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Item(menu.Items, T("便签设置…"), Glyphs.Settings, "Ctrl+,",
-            () => ShellRuntime.Instance?.ShowSettingsItem("notes.fontSize"));
+        Item(menu.Items, T("便签设置…"), Glyphs.Settings, "Ctrl+,", OpenSettings);
         menu.Closed += (_, _) => Editor.Focus();
         menu.ShowAt(_more);
     }
@@ -676,7 +750,14 @@ internal sealed class NoteSheetView
             if (choice.Color is { } color)
             {
                 item.Icon = Swatch(NotePaper.Of(color).Tone(dark));
-                item.Click += (_, _) => NoteStore.Instance?.SetColor(note.Id, color);
+                item.Click += (_, _) =>
+                {
+                    NoteStore.Instance?.SetColor(note.Id, color);
+                    if (anchor is not null)
+                    {
+                        NoteNotices.Announce(anchor, choice.Title);
+                    }
+                };
             }
             else
             {
