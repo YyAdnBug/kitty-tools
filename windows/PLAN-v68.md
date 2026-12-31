@@ -123,9 +123,9 @@
 3. **卡片样式升起 / 沉下** input 已经做成整扇窗口的了（PLAN-v74：`PanelEntrance.Rise()`、`PanelStandIn.Hide(…, sinks: Cards)`），这边没有要接的。
 4. **launch / trans**：`ClipPalette` 的改动（R414）启动器的 Ctrl+K、翻译历史的菜单都会看到，别另写一套。
 
-## 4. 手测（`HANDTEST.md` 新一节「PLAN-v68：剪贴板跟上 mac 0.12.1」，4700–4777）
+## 4. 手测（`HANDTEST.md` 新一节「PLAN-v68：剪贴板跟上 mac 0.12.1」，4700–4778）
 
-审查方写的，没上机。**看动画的几条**：先正常速度看一遍，再录屏逐帧放；写了「慢放看」的，看的就是那几件事。4769 起是第二轮补的；4778、4779 空着。
+审查方写的，没上机。**看动画的几条**：先正常速度看一遍，再录屏逐帧放；写了「慢放看」的，看的就是那几件事。4769 起是第二轮补的；4779 空着。
 
 ### 粘贴（R407）
 4700. 记事本、Word、浏览器输入框、Windows 终端：从面板 Enter 粘贴、Ctrl+1 粘贴、双击粘贴 → 都粘得进去，不多打一个 v。
@@ -226,6 +226,7 @@
 4775. 大卡开着按 Ctrl+K，和点大卡页脚的「操作」→ 大卡当场没、菜单长出来，大卡不往回缩；从菜单开「备注…」同样。
 4776. 固定面板（Ctrl+P）、打开大卡，用鼠标点一下别的窗口 → 大卡淡掉、面板留着；换成 Alt+Tab 切走 → 大卡留着（同 mac）。
 4777. 大卡开着换一条 → 慢放看：旧的正文和新的交叉着淡，没有一帧空白。
+4778. 开着讲述人，用扫描模式走到一条放进收藏夹、带格式、收藏了的片段 → 一句念完：标题、备注（或来源和多久前）、收藏夹名、带格式、片段、已收藏；往下走到展开的那块 → 「类型 · 开头那段字」；识过字的图片（「列表里直接显示图片」选「只有图标」）→ 念图里的字。
 
 ## 5. 更新日志建议（0.8.0，主会话收进 `changelog.json`）
 
@@ -237,6 +238,7 @@
 { "type": "fix", "scope": "剪贴板", "text": "有的程序分两步写剪贴板，复制的内容偶尔没记下来；刚复制完马上划词翻译，那一次复制也没记下来", "textEn": "Copies were sometimes missed when an app writes to the clipboard in two steps, or when you translated a selection right after copying" },
 { "type": "fix", "scope": "剪贴板", "text": "截图工具、聊天软件复制的图片记成图片，不再记成一个临时文件", "textEn": "Images copied from screenshot tools and chat apps are now saved as images instead of temporary files" },
 { "type": "fix", "scope": "剪贴板", "text": "撤销删除时，恢复的条目被搜索或筛选挡住会说一声", "textEn": "When you undo a delete and the current search or filter hides the restored items, the panel now tells you" },
+{ "type": "fix", "scope": "剪贴板", "text": "用讲述人走剪贴板列表时，会念出收藏夹、带格式、片段、已收藏这些标记，展开的图片会念识别出的字", "textEn": "Narrator now reads an item’s collection and its Formatted, Snippet, and Favorited markers in the clipboard list, and the recognized text of an expanded image" },
 { "type": "ui", "scope": "剪贴板", "text": "剪贴板面板的动画重新调过：换选中、删除、置顶、多选、换标签、菜单和对话框都更顺，不再又急又抖", "textEn": "Clipboard panel animations have been reworked: selecting, deleting, pinning to the top, multi-select, tabs, menus, and dialogs all move more smoothly" },
 { "type": "ui", "scope": "剪贴板", "text": "放大预览从选中的那一条长出来，收起时缩回去；换条目时窗口平顺地变大变小", "textEn": "The enlarged preview now grows out of the selected item and shrinks back when closed, and resizes smoothly as you move between items" }
 ```
@@ -309,6 +311,7 @@
 | 同上（身份是「哪天 + 哪条」） | 挪进「今天」、置顶：旧行缩掉、新行滑入 | 整行从旧位置滑过去 | 改了 | `RowKey` |
 | ClipboardPanelView:889、945、948 | 透镜进来：淡入 + 从下 4 pt 升上来，easeOut 0.16 | 升 4、淡入有，走的是 snap 弹簧 | 改了 | `Motion.RiseIn(4, LensSeconds)` |
 | ClipboardPanelView:949 | 透镜出去：easeIn 0.10 淡出，裁在收起的行里 | 当场没 | 改了 | `SetLensElement` / `PlaceUnder` / `RemoveLens` |
+| ClipboardPanelView:913、915；LensView:67 | 读屏：整行合成一句（标题、右侧小字、收藏夹、标记、已收藏）；展开的另念「类型 · 前 200 字」，图片念识别出的字 | 只有标题和右侧小字，标记不念；展开的图片念「图片 宽×高」 | 改了 | `ClipRowView` `spoken`、`BuildLens` |
 | ClipboardPanelView:917、918；ClipCard:82、83 | 读屏：「按下」只选中；自定义动作 粘贴 / 放大预览 / 收藏 | 按下只选中；没有自定义动作 | 近似（§6 第 7 条） | — |
 | ClipboardPanelView:930；ClipCard:93 | 右键菜单，和 Ctrl+K 同一份 | 同（右键勾着的行管全部勾着的，MAC-DIFF 已有） | 一样 | — |
 | ClipboardPanelView:1057 | 吸顶标题：跟着滚动贴顶、被下一组顶走 | 同 | 一样 | — |
@@ -464,3 +467,5 @@
 - 选中的那条不在眼前时，mac 是整扇窗口淡掉，这边是分层窗口淡 0.24 秒 → 换成 input 的 `PanelStandIn`（input 留的话，PLAN-v74）。
 
 **别的块留给 clip 的**：input 的大卡那条（上一行）做了；launch 的 `ClipListView.DimWhilePressed` 签名没动；notes 的 `shots/` 一起挪进 `damaged-…/` pin 已经做好（`Storage/Recovery.cs`）。
+
+**查漏补的（第三份，gap-5 第 14 条）**：列表的行读屏只念标题和右侧小字 → 收藏夹、带格式、片段、已收藏接在后面一起念。展开的那块本来就另念「类型 · 前 200 字」（名字挂在透镜那层上，WinUI 会补读屏对象），不对的只有图片：念的是「图片 宽×高」，改成念识别出的字。

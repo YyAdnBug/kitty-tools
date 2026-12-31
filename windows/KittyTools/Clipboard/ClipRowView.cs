@@ -149,9 +149,13 @@ internal sealed partial class ClipRowView : Grid
             HorizontalAlignment = HorizontalAlignment.Right,
         });
 
+        // 整行合着念的那一句：标题、备注（来源 · 多久前），后面跟着画出来的标记，顺序同右侧（mac accessibilityElement(children: .combine)）
+        var spoken = new List<string> { TitleText(entry), hasNote ? entry.Note! : Trailing(entry) };
+
         // 标记（收藏夹胶囊、带格式、片段、星），各连它前面的间距；没收藏时星连间距都不占。
         if (context.ShowsGroupPill && ClipboardService.Instance?.Store.GroupName(entry.GroupId) is { } group)
         {
+            spoken.Add(group);
             right.Children.Add(new Border
             {
                 Margin = new Thickness(Spacing, 0, 0, 0),
@@ -166,16 +170,19 @@ internal sealed partial class ClipRowView : Grid
 
         if (entry.Rich)
         {
+            spoken.Add(T("带格式"));
             right.Children.Add(Marker(Glyphs.RichText, Tertiary(), T("带格式"), tip: true));
         }
 
         if (entry.Snippet)
         {
+            spoken.Add(T("片段"));
             right.Children.Add(Marker(Glyphs.Snippet, Theme.SecondaryText(), T("片段"), tip: true));
         }
 
         if (entry.Favorite)
         {
+            spoken.Add(T("已收藏"));
             right.Children.Add(Marker(Glyphs.StarFilled, Theme.Brush("Kitty.Favorite", Color.FromArgb(255, 255, 204, 0)), T("已收藏")));
         }
 
@@ -190,7 +197,7 @@ internal sealed partial class ClipRowView : Grid
         SetColumn(right, 2);
         Children.Add(right);
 
-        AutomationProperties.SetName(this, $"{TitleText(entry)}，{(hasNote ? entry.Note : Trailing(entry))}");
+        AutomationProperties.SetName(this, string.Join("，", spoken));
         BackgroundTransition = HoverFade();
         ApplyBackground();
 

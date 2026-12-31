@@ -1676,10 +1676,15 @@ public sealed partial class ClipboardPanel : UserControl
             });
         Grid.SetRow(meta, 1);
         host.Children.Add(meta);
-        var preview = entry.Kind == ClipKind.Text ? ClipLens.TextTitle(entry.Text) : ClipRowView.TitleText(entry);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
-            host,
-            body > 0 ? $"{ClipLensView.TypeTitle(entry, form)} · {(preview.Length > 200 ? preview[..200] : preview)}" : ClipLensView.TypeTitle(entry, form));
+        // 读屏：「类型 · 前 200 字」，图片念识别出的字；没有正文区的只说类型（行标题已经把全文念过了，mac Lens.accessibilityValue）
+        var preview = body <= 0 ? string.Empty : entry.Kind switch
+        {
+            ClipKind.Text => ClipLens.TextTitle(entry.Text),
+            ClipKind.Image => ClipLens.TextTitle(entry.OcrText),
+            _ => ClipRowView.TitleText(entry),
+        };
+        var type = ClipLensView.TypeTitle(entry, form);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(host, preview.Length > 0 ? $"{type} · {preview}" : type);
         return (host, ClipLens.HeadOf(entry.Kind, ImageRows) + body + ClipLens.Meta + ClipLens.Bottom);
     }
 
