@@ -485,6 +485,9 @@ internal sealed partial class ScreenshotSession
 
     private static (int Left, int Top, int Right, int Bottom) Box(PixelBounds bounds) => (bounds.Left, bounds.Top, bounds.Right, bounds.Bottom);
 
+    /// <summary>「长截图」那个快捷键开的（mac autoScrolls）：框完松手、单击选中就直接开始滚。</summary>
+    public bool AutoScroll { get; private set; }
+
     /// <summary>单击选中的那扇窗口（本 App 自己的、元素层、拖出来的选区是 0）。</summary>
     public IntPtr PickedWindow { get; private set; }
 
@@ -1116,19 +1119,23 @@ internal sealed partial class ScreenshotSession
         var masks = overlay?.HasMosaics == true;
         // 跨屏的（PLAN-v30 §4）是拼出来的整张；跨屏时没有标注，原图就是成品
         var rect = OutputPixels(screen, selection);
-        var original = annotations.Count == 0 && !masks ? null : overlay!.OriginalForHistory(rect);
+        // 按窗口的形状出的（PLAN-v63）：打码已经打在里面；画了标注的另有没画标注的那张，也带着阴影边
+        var dressed = overlay?.Dressed;
+        var original = dressed is not null || (annotations.Count == 0 && !masks) ? null : overlay!.OriginalForHistory(rect);
         var frame = GlobalRect(screen, selection);
         var scale = screen.Scale;
+        var grown = (dressed?.Margin ?? 0) * 2;
         return RecordAsync();
 
         async Task<string?> RecordAsync()
         {
-            var png = original is null ? composed : await ImageCodec.BgraToPngAsync(rect.Width, rect.Height, original);
+            var plain = dressed?.Original;
+            var png = plain ?? (original is null ? composed : await ImageCodec.BgraToPngAsync(rect.Width, rect.Height, original));
             return png is null
                 ? null
                 : await ShotHistory.RecordAsync(
-                    png, rect.Width, rect.Height, scale, ShotKind.Shot, annotations,
-                    original is null ? null : composed, pinned, frame, _sourceName);
+                    png, rect.Width + grown, rect.Height + grown, scale, ShotKind.Shot, annotations,
+                    original is null && plain is null ? null : composed, pinned, frame, _sourceName);
         }
     }
 

@@ -471,7 +471,8 @@ internal sealed partial class SelectionOverlayWindow
             return;
         }
 
-        var yielding = _drag is DragKind.Draw or DragKind.Resize or DragKind.Move;
+        // 按在选区里 / 边上还没拖开不算，不然单击一下栏就闪一下（mac movesSelection）
+        var yielding = _drag == DragKind.Draw || (_drag is DragKind.Resize or DragKind.Move && _session.LocalTo(_screen) != _original);
         // 本来藏着的（第一次框选、刚切过来）在让位和等长出来期间接着藏：先露出来再淡出会闪一下
         if (_toolbar.Visibility != Visibility.Visible && !(yielding || _toolbarYielding || _toolbarPending))
         {
@@ -767,7 +768,7 @@ internal sealed partial class SelectionOverlayWindow
 
     private bool OnScreen(PointD cursor) => cursor.X >= 0 && cursor.Y >= 0 && cursor.X < _screen.Width && cursor.Y < _screen.Height;
 
-    /// <summary>Ctrl + 方向键把那条边往外推、Alt + 方向键往里收（Shift 10 DIP，短边不小于 8 DIP；mac ⌘ / ⌥ + 方向键）。</summary>
+    /// <summary>Ctrl + 方向键把那条边往外推、Alt + 方向键往里收（1 个冻结帧像素、Shift 10 个，短边不小于 8 DIP；mac ⌘ / ⌥ + 方向键）。</summary>
     private void PushEdge(Windows.System.VirtualKey key, bool outward)
     {
         if (_drag != DragKind.None || _session.SelectionScreen != _screen || !_session.HasSelection)
@@ -782,13 +783,13 @@ internal sealed partial class SelectionOverlayWindow
             Windows.System.VirtualKey.Up => SelectionHandle.Top,
             _ => SelectionHandle.Bottom,
         };
-        var step = (IsDown(Windows.System.VirtualKey.Shift) ? 10 : 1) * _scale;
+        double step = IsDown(Windows.System.VirtualKey.Shift) ? 10 : 1;
         _session.SetSelection(_screen, SelectionChrome.Pushed(
             _session.Selection, edge, outward ? step : -step, DragBounds(), RegionMath.MinimumSide * _scale));
     }
 
-    /// <summary>十字准线：按着 Ctrl，放大镜该在的时候（mac updateCrosshair；设置里关了放大镜也有）。</summary>
-    private bool ShowsCrosshair => IsDown(Windows.System.VirtualKey.Control) && MagnifierMoment(_cursor);
+    /// <summary>十字准线：按着 Ctrl，放大镜该在的时候（mac updateCrosshair；设置里关了放大镜也有）；已经点选了几扇窗口时不画。</summary>
+    private bool ShowsCrosshair => IsDown(Windows.System.VirtualKey.Control) && MagnifierMoment(_cursor) && _group.Count == 0;
 
     /// <summary>横竖两条贯穿整屏的线，对齐到整 DIP：白线压在光标那一点上，旁边一条深色的（白底上也看得见）。</summary>
     private void DrawCrosshair(Microsoft.Graphics.Canvas.CanvasDrawingSession ds, float width, float height)

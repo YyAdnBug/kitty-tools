@@ -134,22 +134,28 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>
-    /// 把 content 套进一层能设光标的面板（PointerMoved 从按钮上照样冒上来）：没按钮的地方是四向箭头，按钮、能选的字上是它们自己的。
+    /// 把 content 套进一层能设光标的面板（PointerMoved 从按钮上照样冒上来）：没按钮的地方是张开的手、按下去握着（mac HUDBar），按钮、
+    /// 能选的字上是它们自己的。
     /// </summary>
     private static CursorHost DragSurface(UIElement content, Thickness padding = default)
     {
         var surface = new CursorHost { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Padding = padding };
         surface.Children.Add(content);
-        InputSystemCursorShape? shown = null;
-        surface.PointerMoved += (_, e) =>
+        InputCursor? shown = null;
+        void Follow(PointerRoutedEventArgs e)
         {
-            var shape = IsBlank(e.OriginalSource, surface) ? InputSystemCursorShape.SizeAll : InputSystemCursorShape.Arrow;
-            if (shape != shown)
+            var cursor = !IsBlank(e.OriginalSource, surface) ? ShotCursors.System(InputSystemCursorShape.Arrow)
+                : ShotCursors.Hand(e.GetCurrentPoint(surface).Properties.IsLeftButtonPressed, surface.XamlRoot?.RasterizationScale ?? 1);
+            if (!ReferenceEquals(cursor, shown))
             {
-                shown = shape;
-                surface.SetCursor(InputSystemCursor.Create(shape));
+                shown = cursor;
+                surface.SetCursor(cursor);
             }
-        };
+        }
+
+        surface.PointerMoved += (_, e) => Follow(e);
+        surface.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) => Follow(e)), handledEventsToo: true);
+        surface.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) => Follow(e)), handledEventsToo: true);
         return surface;
     }
 
