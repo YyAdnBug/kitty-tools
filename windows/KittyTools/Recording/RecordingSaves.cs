@@ -214,7 +214,8 @@ internal static partial class RecordingSaves
     {
         var screen = RecordingHost.IsRecording && !RecordingHost.IsPaused;
         var audio = AudioHost.IsRecording && !AudioHost.IsPaused;
-        var flags = EsContinuous;
+        // 状态屏的「不睡眠 / 屏幕常亮」也在这里合上（同一个线程的同一份状态）
+        var flags = EsContinuous | StatusScreenHost.PowerFlags;
         if (screen || audio || Busy)
         {
             flags |= EsSystemRequired;

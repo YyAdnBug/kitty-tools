@@ -672,7 +672,9 @@ internal sealed partial class LongAnnotateWindow
         }
         else if (rebuilt)
         {
-            Motion.SlideFrom(_tray, oldFrame.X - x, oldFrame.Y - y, MotionCurve.Settle);
+            // 影子跟着滑（同截图遮罩的样式托盘）：上一段没滑完又换工具，从眼下的位置接着走
+            var (dx, dy, speed) = _trayShade.Slide(new RectD(oldFrame.X, oldFrame.Y, oldWidth, size.Height), _trayFrame);
+            Motion.SlideFrom(_tray, dx, dy, MotionCurve.Settle, speed);
             Motion.WidthFrom(_tray, oldWidth, size.Width, MotionCurve.Settle);
         }
     }

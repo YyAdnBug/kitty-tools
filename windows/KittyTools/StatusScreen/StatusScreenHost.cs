@@ -26,7 +26,6 @@ namespace KittyTools;
 
 internal static partial class StatusScreenHost
 {
-    private const uint EsContinuous = 0x80000000;
     private const uint EsSystemRequired = 0x00000001;
     private const uint EsDisplayRequired = 0x00000002;
 
@@ -1058,12 +1057,18 @@ internal static partial class StatusScreenHost
 
     /// <summary>照常不拦；不睡眠只防系统闲置睡眠；屏幕常亮连显示器闲置熄灭一起防（同录屏）。</summary>
     private static void SetPower(string power)
-        => SetThreadExecutionState(power switch
+    {
+        PowerFlags = power switch
         {
-            StatusPresets.DisplayOn => EsContinuous | EsSystemRequired | EsDisplayRequired,
-            StatusPresets.Awake => EsContinuous | EsSystemRequired,
-            _ => EsContinuous,
-        });
+            StatusPresets.DisplayOn => EsSystemRequired | EsDisplayRequired,
+            StatusPresets.Awake => EsSystemRequired,
+            _ => 0,
+        };
+        RecordingSaves.KeepAwake();
+    }
+
+    /// <summary>状态屏这会儿要的那几位。SetThreadExecutionState 一个线程只有一份、后设的盖掉先设的，录制也在界面线程上设：合在 RecordingSaves.KeepAwake 一处设。</summary>
+    internal static uint PowerFlags { get; private set; }
 
     private static DispatcherQueueTimer Timer(int milliseconds, bool repeating, Action action)
     {
@@ -1162,9 +1167,6 @@ internal static partial class StatusScreenHost
             }
         }
     }
-
-    [LibraryImport("kernel32.dll")]
-    private static partial uint SetThreadExecutionState(uint flags);
 
     // ---- 鼠标指针
 

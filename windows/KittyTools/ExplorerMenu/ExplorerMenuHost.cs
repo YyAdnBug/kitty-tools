@@ -956,8 +956,7 @@ internal static partial class ExplorerMenuHost
                 codesOnly = false;
                 if (!OcrService.HasEngine)
                 {
-                    return () => NoticeHost.Show(T("没装中文识字组件"), T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"), NoticeTone.Warning,
-                        NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+                    return OcrService.SayNotInstalled;
                 }
 
                 try
@@ -1157,8 +1156,7 @@ internal static partial class ExplorerMenuHost
 
         if (!OcrService.HasEngine)
         {
-            NoticeHost.Show(T("没装中文识字组件"), T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"), NoticeTone.Warning,
-                NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+            OcrService.SayNotInstalled();
             return;
         }
 
@@ -1170,13 +1168,15 @@ internal static partial class ExplorerMenuHost
 
         try
         {
-            var (text, _) = await OcrService.RecognizeAsync(pixels.Bgra, pixels.Width, pixels.Height, joined: SettingsService.Current.OcrJoinLines);
+            var (text, _) = await OcrService.SayIfSlowAsync(
+                OcrService.RecognizeAsync(pixels.Bgra, pixels.Width, pixels.Height, joined: SettingsService.Current.OcrJoinLines));
             if (string.IsNullOrWhiteSpace(text))
             {
                 NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
                 return;
             }
 
+            OcrService.HideSlowNotice();
             TranslateHost.ShowRecognized(text.Trim());
         }
         catch (Exception ex)
