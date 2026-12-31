@@ -102,6 +102,9 @@ internal sealed partial class SettingsWindow
                 MinWidth = 36,
                 Padding = new Thickness(6, 4, 6, 4),
             };
+            // 定时关着时整行一起变淡（mac disabledOpacity）：勾着的几天照旧是强调色，系统「停用」那一套是白字压浅灰，浅色下看不见
+            toggle.Resources["ToggleButtonBackgroundCheckedDisabled"] = AccentFill();
+            toggle.Resources["ToggleButtonForegroundCheckedDisabled"] = OnAccentInk();
             AutomationProperties.SetName(toggle, KeepAwakeSchedule.DayName(day));
             var weekday = day;
             toggle.Click += (_, _) =>

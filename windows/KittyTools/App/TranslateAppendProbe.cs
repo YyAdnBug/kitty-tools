@@ -6,6 +6,7 @@
 // KITTY_APPEND_ROLE 另有三份走同步（同步文件夹是 KITTY_APPEND_SYNC 给的临时文件夹，两个测试档、不用假服务）：sync-a 建一个带参数的服务、合上去，
 // 查文件夹里没有参数；sync-b（另一个测试档）收下来、改模型、自己另写参数；sync-a2（回到第一个测试档）查模型跟过来了、自己写的参数还在。
 // KITTY_APPEND_ROLE=live：用内置的免费智谱真翻（要联网、不用假服务，请求一个个来、别并发，会撞频率限制）：后一段单独翻、接在前一段后面整篇翻，译文写进 report.md 给人看。
+// KITTY_APPEND_ROLE=endings：没翻完的几种结束、流里夹的错误、回网页、引号、思考（PLAN-v70 R427 R428），每种截一张；另加 KITTY_APPEND_NET=1 再查两条要联网的。
 // 截图存 <目录>\*.png，结果写 report.md，跑完就退（有不对的退出码 1）。剪贴板先备份、跑完写回去。
 using System.Text;
 using System.Text.Json;
@@ -54,6 +55,10 @@ internal static class TranslateAppendProbe
             if (role == "live")
             {
                 await RunLiveAsync();
+            }
+            else if (role == "endings")
+            {
+                await RunEndingsAsync();
             }
             else if (role is { Length: > 0 })
             {
@@ -316,6 +321,61 @@ internal static class TranslateAppendProbe
         await ShootAsync(window, "6-rejected");
         TranslateHost.Hide(ends: true);
         alpha.ExtraBody = null;
+    }
+
+    /// <summary>没翻完的几种结束、流里夹的错误、网页、引号和思考（PLAN-v70 R427 R428，手测 4860–4867）：假服务按原文里的记号答，每种截一张。</summary>
+    private static async Task RunEndingsAsync()
+    {
+        var store = TranslateServiceStore.Instance!;
+        var history = TranslationHistory.Instance!;
+        store.Services.Clear();
+        history.ClearNonFavorites();
+        Add(store, "Alpha", "alpha", "openai", null);
+        Add(store, "Gamma", "gamma", "anthropic", null);
+        store.Save();
+        SettingsService.Current.TranslateHistoryEnabled = true;
+        SettingsService.Current.TranslateAutoCopy = true;
+        SettingsService.Current.TranslateCollapsedServices = new List<string>();
+        foreach (var mark in new[] { "HALF", "CUT", "NONE", "MIDERR", "PAGE", "WHOLE", "QUOTED", "THINK" })
+        {
+            ClipboardWriter.WriteText("没有动过");
+            var before = history.Counts().Total;
+            TranslateHost.ShowTextKeepOverlay($"The river flooded last night {mark}.");
+            var window = (TranslateWindow)TranslateHost.WindowForProbe!;
+            var session = window.CoordinatorForProbe;
+            var ended = await UntilAsync(() => session.Cards.Count > 0 && !session.IsRunning, 20);
+            await ShootAsync(window, "end-" + mark.ToLowerInvariant());
+            Report.Append($"- {mark}：结束 {ended}，历史 +{history.Counts().Total - before}，剪贴板动过 {ClipboardFormats.ReadPlainText() != "没有动过"}\n");
+            foreach (var card in session.Cards)
+            {
+                Report.Append($"  - {card.Service.Name} {card.State}：「{card.Text.ReplaceLineEndings("⏎")}」 错误 {card.Error?.Kind.ToString() ?? "—"}「{card.Error?.Message}」\n");
+            }
+        }
+
+        // 要联网的两条（手测 4865、4918），平时不跑：词典里没有的词、证书过期的站
+        if (Environment.GetEnvironmentVariable("KITTY_APPEND_NET") == "1")
+        {
+            store.Services.Clear();
+            var expired = Add(store, "Expired", "alpha", "openai", null);
+            expired.BaseUrl = "https://expired.badssl.com/v1";
+            // 这个测试档自己的凭据名，随手编的，看完就删
+            store.SetSecret(expired, "not-a-key");
+            store.AddBuiltin(TranslateKinds.YoudaoDict).Enabled = true;
+            store.Save();
+            TranslateHost.ShowTextKeepOverlay("asdfgh");
+            var window = (TranslateWindow)TranslateHost.WindowForProbe!;
+            var session = window.CoordinatorForProbe;
+            await UntilAsync(() => session.Cards.Count > 0 && !session.IsRunning, 40);
+            await ShootAsync(window, "end-net");
+            foreach (var card in session.Cards)
+            {
+                Report.Append($"- 联网 {card.Service.Name} {card.State}：错误 {card.Error?.Kind.ToString() ?? "—"}「{card.Error?.Message}」\n");
+            }
+
+            store.SetSecret(expired, null);
+        }
+
+        TranslateHost.Hide(ends: true);
     }
 
     private static async Task RunLiveAsync()

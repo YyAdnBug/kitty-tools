@@ -215,6 +215,16 @@ internal static partial class Recovery
             catch (Exception ex)
             {
                 Log.Error("recovery.shots-stuck", ex);
+                try
+                {
+                    // 什么都没动，别留一个空的 damaged-…；留到一半的那份硬链接 / 拷贝也不要（原图都在原地）。整个挪的那条路只删空的
+                    Directory.Delete(folder, recursive: !everything);
+                }
+                catch (Exception leftover)
+                {
+                    Log.Warn($"recovery.aside-left {leftover.GetType().Name}");
+                }
+
                 return false;
             }
         }

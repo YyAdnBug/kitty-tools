@@ -1,6 +1,7 @@
 // 自检档（Debug，或 Release 带 KITTY_PROBE_PROFILE）：`--launcher-script=<步骤>` 照脚本操作启动器，量每一步里 UI 线程最多卡了多久。
 // 不合成按键：改搜索框的字走 TextChanged（和打字同一条路），挪选中、Enter 直接调面板里键盘处理用的那几个方法。
 // 步骤用「;」隔开：show、hide、type:<字>（一个字一个字地加，120 ms 一个；␣ 是空格）、back:<个数>（一个一个删）、
+// set:<字>（一次换成这一整串，同粘贴）、goup（路径模式退一级，同 Ctrl+↑）、eye（路径模式的眼睛）、
 // down、up、enter、menu（开 / 关 Ctrl+K 菜单）、wait:<毫秒>、shot:<名字>（抓浮层窗口存到数据目录的 probe-<名字>.png）、
 // rows（一行日志 launcher.probe-rows：每一行的种类和标题的短哈希，不记字；标题是 Unix 秒数的另记它比现在早几秒，看结果是不是旧的）。
 // 每步一行日志 launcher.probe，跑完一行 launcher.probe-done（带全程最长的一次卡顿）。
@@ -70,6 +71,15 @@ internal static class LauncherProbe
                     await Task.Delay(120);
                 }
 
+                break;
+            case "set":
+                OverlayHost.VisibleLauncher?.ProbeType(argument.Replace('␣', ' '));
+                break;
+            case "goup":
+                OverlayHost.VisibleLauncher?.ProbeGoUp();
+                break;
+            case "eye":
+                OverlayHost.VisibleLauncher?.ProbeToggleHidden();
                 break;
             case "back":
                 for (var count = int.TryParse(argument, out var value) ? value : 1; count > 0; count--)

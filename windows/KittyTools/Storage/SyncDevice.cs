@@ -50,7 +50,8 @@ internal sealed class SyncDevice
         Library = library;
         using var statement = _database.Connection.Prepare(
             "UPDATE sync_device SET library = $library WHERE id = $id;");
-        statement.BindText(1, library);
+        // 这一列不许空：没认过文件夹存空串（读的时候当 null）。写 null 会抛，「停止同步」、换文件夹、连服务器就都走不完
+        statement.BindText(1, library ?? string.Empty);
         statement.BindText(2, Id);
         statement.Step();
     }

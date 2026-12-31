@@ -10,7 +10,7 @@
 // 7. 移到回收站再撤销（R129）：报告目录里自己建的一个文件、一个文件夹，移进回收站、按删除记录（$I）找回来、放回原处；系统文件夹不给移。
 // 8. 真程序读菜单（0.6.0 真机反馈 App 快捷键「每个应用都读不到」）：自己起记事本、画图、资源管理器（开报告目录里的空文件夹）、计算器，
 //    找到新冒出来的那扇窗口、不激活地露出来，MenuReader 直接读（不用按住键），记走了哪一路、各路几条、前几条；资源管理器再执行一次
-//    「刷新」按钮（UI Automation Invoke）。完了 WM_CLOSE 关掉这几扇窗口（资源管理器的窗口在用户的 explorer.exe 里：只关窗口），
+//    「刷新」按钮（UI Automation Invoke）；另外各单独抓一张，和边框比大小（0.8.0，R358 一次截几扇窗口）。完了 WM_CLOSE 关掉这几扇窗口（资源管理器的窗口在用户的 explorer.exe 里：只关窗口），
 //    自己起的进程还在的按 PID 结束。自带表那几行执行时发按键，这里不试（留给手测）。
 // 9. AOT 下才会悄悄变的（0.6.0 真机反馈后的 AOT 核查）：从资源字典取值再转型（Theme.Corner / FontSize / Style、提示圆底上的符号，
 //    取不到会退回兜底值、不报错）、WinTrust 读 exe 的签名者、录音设备带属性地列（蓝牙麦克风那句）、设置窗的分组框在建页中途 GC 之后
@@ -19,6 +19,9 @@
 //    自己开一扇小窗，弹一个右键菜单、展开一个下拉框，逐扇记类名和扩展样式。
 // 11. 跳动条听声音（0.8.0，R402）：自己小声放一段纯音（不进系统媒体会话），走真的那条路（NoticeAudio → 进程回环）听自己：有高低、停了落到底、
 //    换一首接着听、条没了 1 秒后那条线程自己收掉。会听到约 3 秒很轻的「嘟」。
+// 12. 光标前的字（0.8.0，R410 打关键词展开）：自己起一个记事本、一个用临时资料夹的 Chrome（输入框、可编辑的正文各一次），光标用 UI Automation 放到末尾，
+//    SnippetTyping 那条路读得出刚打的几个字、量多久；选着一段时给 null（不展开）。前台不是自己起的那扇就不读。开着记事本时跳过它（新记事本会接上用户的标签页）。
+//    **不用 Edge**：临时资料夹也会自动登录 Windows 里的微软账号、开同步，把真实账号带进来；Chrome 用访客模式、关同步，跑完把临时资料夹删掉。
 // 只跑其中几步：再加 `--platform-probe-only=<步名里的一段>`（比如 `apps` 只跑第 8 步）。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -31,6 +34,7 @@ using Microsoft.Win32;
 using Windows.Devices.Radios;
 using Windows.Graphics.Imaging;
 using Windows.Media.Control;
+using Windows.Win32.Foundation;
 
 namespace KittyTools;
 
@@ -92,6 +96,8 @@ internal static partial class PlatformProbe
         await Step("AOT 下的转型和签名 aot", () => AotAsync(Check, Note));
         await Step("弹出来的窗口 popups", () => PopupsAsync(Check, Note));
         await Step("跳动条听声音 bars", () => BarsAsync(directory, Check, Note));
+
+        await Step("光标前的字 caret", () => CaretAsync(directory, Check, Note));
 
         report.Append($"\n不对的：{failures}\n");
         File.WriteAllText(Path.Combine(directory, "report.md"), report.ToString());
@@ -713,6 +719,15 @@ internal static partial class PlatformProbe
                     check(read.ButtonsSeen > 0, $"{app.Exe}：UI Automation 读到窗口里带快捷键的按钮（{read.ButtonsSeen} 个）");
                 }
 
+                // 一次截几扇窗口（R358）：单独抓的那张和 DWM 报的边框差不过 2 像素、像一扇窗口，被挡住的那块才换得上。只比大小，不存图
+                if (RecordingFrame.WindowBounds(window) is { } frame)
+                {
+                    using var alone = await WindowShadowShot.GrabAsync(window);
+                    var fits = alone is not null && WindowGroup.Fits(WindowGroup.AlphaGrid(WindowShadowShot.Pixels(alone), alone.PixelWidth, alone.PixelHeight));
+                    check(alone is not null && Math.Abs(alone.PixelWidth - (frame.Right - frame.Left)) <= 2 && Math.Abs(alone.PixelHeight - (frame.Bottom - frame.Top)) <= 2 && fits,
+                        $"{app.Exe}：单独抓的 {alone?.PixelWidth}×{alone?.PixelHeight}，边框 {frame.Right - frame.Left}×{frame.Bottom - frame.Top}，像一扇窗口 {fits}");
+                }
+
                 // 资源管理器：留下来的按钮（「详细信息」这种单选的视图按钮）再走一趟找回来、按一下（Select；不发按键）
                 if (app.Exe == "explorer.exe" && shortcuts.FirstOrDefault(item => item.Source == MenuSource.Control) is { } button)
                 {
@@ -741,6 +756,131 @@ internal static partial class PlatformProbe
             {
                 // 已经退了
             }
+        }
+    }
+
+    private static async Task CaretAsync(string directory, Action<bool, string> check, Action<string> note)
+    {
+        const string Typed = "cap/";
+        var folder = Path.GetFullPath(Path.Combine(directory, "KittyProbeCaret"));
+        Directory.CreateDirectory(folder);
+        var text = Path.Combine(folder, "caret.txt");
+        File.WriteAllText(text, "第一行\r\n开头 " + Typed);
+        string Page(string name, string body)
+        {
+            var path = Path.Combine(folder, name);
+            File.WriteAllText(path, "<!DOCTYPE html><meta charset=utf-8><title>Kitty Tools 光标自检</title>" + body);
+            return new Uri(path).AbsoluteUri;
+        }
+
+        var box = Page("box.html", $"<textarea id=t rows=5 cols=40 autofocus>第一行\n开头 {Typed}</textarea><script>t.focus();t.setSelectionRange(t.value.length,t.value.length)</script>");
+        var rich = Page("rich.html", $"<div id=t contenteditable style='border:1px solid;padding:20px'>开头 {Typed}</div><script>t.focus();getSelection().selectAllChildren(t);getSelection().collapseToEnd()</script>");
+        var chrome = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
+        string Browser(string url, string profile)
+            => $"--user-data-dir=\"{Path.Combine(folder, profile)}\" --guest --disable-sync --no-first-run --no-default-browser-check --new-window \"{url}\"";
+        foreach (var (name, exe, arguments, type, select) in new[]
+                 {
+                     ("记事本", "notepad.exe", $"\"{text}\"", "Notepad", true),
+                     ("Chrome 输入框", chrome, Browser(box, "a"), "Chrome_WidgetWin_1", false),
+                     ("Chrome 可编辑的正文", chrome, Browser(rich, "b"), "Chrome_WidgetWin_1", false),
+                 })
+        {
+            var before = TopWindows(type);
+            if (type == "Notepad" && before.Any(IsWindowVisible))
+            {
+                note($"{name}：用户开着，跳过");
+                continue;
+            }
+
+            if (Path.IsPathRooted(exe) && !File.Exists(exe))
+            {
+                note($"{name}：没装，跳过");
+                continue;
+            }
+
+            using var process = Process.Start(new ProcessStartInfo(exe, arguments) { UseShellExecute = true });
+            var window = IntPtr.Zero;
+            for (var waited = 0; waited < 15000 && window == IntPtr.Zero; waited += 200)
+            {
+                await Task.Delay(200);
+                window = waited < 1000 ? IntPtr.Zero : TopWindows(type).FirstOrDefault(handle => !before.Contains(handle) && IsWindowVisible(handle));
+            }
+
+            try
+            {
+                await Task.Delay(2500);
+                if (window != IntPtr.Zero && (IntPtr)Foreground.Get() != window)
+                {
+                    // 不用 Foreground.Restore：它拿不到时会点一下 Alt，自检不发按键
+                    Windows.Win32.PInvoke.SetForegroundWindow(new HWND(window));
+                    await Task.Delay(500);
+                }
+
+                if (window == IntPtr.Zero || (IntPtr)Foreground.Get() != window)
+                {
+                    note($"{name}：窗口没出来 / 没拿到前台，跳过");
+                    continue;
+                }
+
+                if (select)
+                {
+                    check(await Task.Run(() => SnippetTyping.CaretToEndForProbe(0)), $"{name}：光标放到末尾");
+                }
+
+                // 第一次读要让那边把无障碍树建起来，单独记；后面几次才是平常的
+                var times = new List<long>();
+                string? read = null;
+                for (var round = 0; round < 6 || (round < 60 && read != Typed); round++)
+                {
+                    var watch = Stopwatch.StartNew();
+                    read = await Task.Run(() => SnippetTyping.BeforeCaretForProbe(Typed.Length));
+                    times.Add(watch.ElapsedMilliseconds);
+                    await Task.Delay(100);
+                    if (round is 0 or 6 or 20 or 59)
+                    {
+                        note($"{name}：第 {round} 次之后，{await Task.Run(SnippetTyping.DescribeForProbe)}");
+                    }
+                }
+
+                await WindowShot.SaveAsync(window, Path.Combine(directory, $"caret-{Array.IndexOf(new[] { "记事本", "Chrome 输入框", "Chrome 可编辑的正文" }, name)}.png"));
+                check(read == Typed, $"{name}：读出光标前的 {Typed.Length} 个字（{(read is null ? "读不到" : read == Typed ? "对" : $"{read.Length} 个字、不对")}），{string.Join('、', times.Take(12))} ms、共 {times.Count} 次（一次最多等 300）");
+                note($"{name}：{await Task.Run(SnippetTyping.DescribeForProbe)}");
+                if (select)
+                {
+                    await Task.Run(() => SnippetTyping.CaretToEndForProbe(2));
+                    await Task.Delay(200);
+                    check(await Task.Run(() => SnippetTyping.BeforeCaretForProbe(Typed.Length)) is null, $"{name}：选着一段时给 null（不展开）");
+                }
+            }
+            finally
+            {
+                if (window != IntPtr.Zero)
+                {
+                    PostMessageW(window, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+                }
+
+                await Task.Delay(1500);
+                try
+                {
+                    if (process is { HasExited: false })
+                    {
+                        process.Kill(entireProcessTree: true);
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    // 已经退了
+                }
+            }
+        }
+
+        try
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            note("临时资料夹还占着，没删掉");
         }
     }
 

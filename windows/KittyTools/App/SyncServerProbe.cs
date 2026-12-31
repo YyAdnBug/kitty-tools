@@ -1,6 +1,6 @@
 // PLAN-v19 核验用的自检（只在测试档）：`--sync-server-probe=<目录>`，连 KITTY_SYNC_PROBE 给的 WebDAV 服务器（「地址|用户名|密码|文件夹」，
 // 只给本机的测试服务器，不用真账号），走真的 Syncer.EnableServerAsync / RoundAsync。KITTY_SYNC_PROBE_NOTE 给了就先建一条这样的便签，
-// KITTY_SYNC_PROBE_IMAGE=1 时便签里再放一张小图（图片走 images\ 的临时名 + MOVE），KITTY_SYNC_PROBE_NOTES=N 再多建 N 条。之后合 KITTY_SYNC_PROBE_ROUNDS 轮（默认 3 轮、
+// KITTY_SYNC_PROBE_IMAGE=1 时便签里再放一张小图（图片走 images\ 的临时名 + MOVE；写成路径就放那张，传得慢的用它，手测 5007），KITTY_SYNC_PROBE_NOTES=N 再多建 N 条。之后合 KITTY_SYNC_PROBE_ROUNDS 轮（默认 3 轮、
 // 隔 4 秒），每轮把状态写进 <目录>\report.md：状态、没拿下来 / 没传上去几个、便签几条、带「probe」的便签正文、图片几张、镜像里还是占位
 // （带「脱机」属性）的文件几个。跑完就退；连过的服务器、凭据（Dev 版前缀）由调用方停同步或删档收拾。
 using System.Text;
@@ -66,9 +66,9 @@ internal static class SyncServerProbe
             if (Environment.GetEnvironmentVariable("KITTY_SYNC_PROBE_NOTE") is { Length: > 0 } text && NoteStore.Instance is { } store)
             {
                 var body = text;
-                if (Environment.GetEnvironmentVariable("KITTY_SYNC_PROBE_IMAGE") == "1" && store.Images is { } images)
+                if (Environment.GetEnvironmentVariable("KITTY_SYNC_PROBE_IMAGE") is { Length: > 0 } picture && store.Images is { } images)
                 {
-                    var stored = await NoteImageStore.StoreBytesAsync(SamplePng(), images.Directory);
+                    var stored = await NoteImageStore.StoreBytesAsync(picture == "1" ? SamplePng() : File.ReadAllBytes(picture), images.Directory);
                     if (stored.Stored is { } image)
                     {
                         images.Remember(image);

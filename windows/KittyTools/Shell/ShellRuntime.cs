@@ -354,6 +354,15 @@ internal sealed class ShellRuntime
 
                 TestPatternWindow.Show();
                 await Task.Delay(1200);
+                // PLAN-v66 R391：--record-size=1235x801 先把图案窗改成这么大再录（宽高是奇数的窗口不该走缩放）
+                var sizeArg = Environment.GetCommandLineArgs()
+                    .FirstOrDefault(arg => arg.StartsWith("--record-size=", StringComparison.OrdinalIgnoreCase))?["--record-size=".Length..].Split('x');
+                if (sizeArg is { Length: 2 } && int.TryParse(sizeArg[0], out var patternWidth) && int.TryParse(sizeArg[1], out var patternHeight))
+                {
+                    TestPatternWindow.Resize(patternWidth, patternHeight);
+                    await Task.Delay(600);
+                }
+
                 var handle = TestPatternWindow.Handle;
                 if (handle != IntPtr.Zero)
                 {

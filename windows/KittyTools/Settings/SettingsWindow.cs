@@ -3465,6 +3465,8 @@ internal sealed partial class SettingsWindow : Window
             list.Resources[key] = clear;
         }
 
+        // 行按圆角裁出来的四个小缺口（行和行交界处框的左右两边断一下）：模板读的是这个键，不读 ListViewItem 自己的 CornerRadius
+        list.Resources["ListViewItemCornerRadius"] = new CornerRadius(0);
         AutomationProperties.SetName(list, name);
         var focus = _listFocus is { } wanted && wanted.Name == name ? Math.Clamp(wanted.Index, 0, Math.Max(0, rows.Count - 1)) : -1;
         if (focus >= 0)

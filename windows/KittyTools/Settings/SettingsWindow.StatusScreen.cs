@@ -359,8 +359,8 @@ internal sealed partial class SettingsWindow
             return SettingsUi.Card(T("退出密码"), T("已设置。按住满两秒之后，还要输入它才能退出。"), remove);
         }
 
-        var first = new PasswordBox { PlaceholderText = T("4–8 位数字"), Width = 120, MaxLength = Passcode.MaxLength };
-        var second = new PasswordBox { PlaceholderText = T("再输一次"), Width = 120, MaxLength = Passcode.MaxLength, Visibility = Visibility.Collapsed };
+        var first = new PasswordBox { PlaceholderText = T("4–8 位数字"), Width = 120, MaxLength = Passcode.MaxLength, VerticalAlignment = VerticalAlignment.Center };
+        var second = new PasswordBox { PlaceholderText = T("再输一次"), Width = 120, MaxLength = Passcode.MaxLength, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
         AutomationProperties.SetName(first, T("退出密码"));
         AutomationProperties.SetName(second, T("再输一次退出密码"));
         // 「设置」是动词（设好这个密码），英文 Set，不是页名 Settings（mac 显式键 statusScreen.setPasscode）

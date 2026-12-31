@@ -185,6 +185,103 @@ internal sealed partial class PinWindow
         return row;
     }
 
+    /// <summary>
+    /// 自检用（PinTextProbe）：点缩放那颗圆钮，把滑块从头拖到尾，每一步记钉图右上角、那一行、圆钮在屏幕上挪了几像素；再开右键菜单，
+    /// 看「透明度 ▸」里是不是那一行滑块、拖它时菜单还开着。
+    /// </summary>
+    internal async Task<List<string>> ProbeSlidersAsync()
+    {
+        var said = new List<string>();
+        void Check(bool ok, string what) => said.Add((ok ? "ok " : "**不对** ") + what);
+        _hover.Opacity = 1;
+        _hover.IsHitTestVisible = true;
+        await Task.Delay(300);
+        var buttons = Descendants<Button>(_hover).ToList();
+        PixelBounds Bounds(Window window) => Recording(WinRT.Interop.WindowNative.GetWindowHandle(window));
+        static PixelBounds Recording(IntPtr window) => RecordingFrame.WindowBounds(window) ?? default;
+        static void Press(Button button)
+            => ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(button)).Invoke();
+        Press(buttons[0]);
+        await Task.Delay(700);
+        if (_slider is not { } window || Descendants<Slider>(window.Content).FirstOrDefault() is not { } slider)
+        {
+            Check(false, "点放大镜没弹出滑块");
+            return said;
+        }
+
+        var (pin, row) = (Bounds(this), Bounds(window));
+        said.Add($"钉图 {pin.Left},{pin.Top},{pin.Right},{pin.Bottom}，那一行 {row.Left},{row.Top} {row.Right - row.Left}×{row.Bottom - row.Top}，倍数 {slider.Minimum:F2}…{slider.Maximum:F2}（对数）");
+        var (cornerOff, rowOff, buttonOff, sizes) = (0, 0, 0.0, new List<int>());
+        double ButtonX() => Bounds(this).Left + (buttons[0].TransformToVisual(_root).TransformPoint(default).X * DisplayScale);
+        var buttonAt = ButtonX();
+        for (var step = 0; step <= 60; step++)
+        {
+            slider.Value = slider.Minimum + ((slider.Maximum - slider.Minimum) * step / 60);
+            await Task.Delay(30);
+            _root.UpdateLayout();
+            var (now, line) = (Bounds(this), Bounds(window));
+            cornerOff = Math.Max(cornerOff, Math.Max(Math.Abs(now.Right - pin.Right), Math.Abs(now.Top - pin.Top)));
+            rowOff = Math.Max(rowOff, Math.Max(Math.Abs(line.Left - row.Left), Math.Abs(line.Top - row.Top)));
+            buttonOff = _zoomButton!.Visibility == Visibility.Visible ? Math.Max(buttonOff, Math.Abs(ButtonX() - buttonAt)) : buttonOff; // 太窄时那颗收着
+            sizes.Add(now.Right - now.Left);
+        }
+
+        Check(cornerOff <= 1, $"从最小拖到最大，右上角最多挪 {cornerOff} 像素；宽 {sizes[0]} → {sizes[^1]}");
+        Check(rowOff == 0 && buttonOff <= 1, $"那一行最多挪 {rowOff} 像素，圆钮最多挪 {buttonOff:F1} 像素");
+        Check(sizes.Zip(sizes.Skip(1)).All(pair => pair.Second >= pair.First), "一路变大，没有回头");
+        var percent = Descendants<Button>(window.Content).Last();
+        Press(percent);
+        await Task.Delay(200);
+        Check(Math.Abs(_scale - 1) < 0.001, $"点百分比回到 {_scale * 100:F0}%");
+        window.Dismiss();
+        await Task.Delay(500);
+        Check(_slider is null, "收起以后没留着");
+
+        ShowMenu(new Windows.Foundation.Point(20, 20));
+        await Task.Delay(600);
+        var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot);
+        var sub = popups.SelectMany(popup => Descendants<MenuFlyoutSubItem>(popup.Child)).FirstOrDefault(item => item.Text == T("透明度"));
+        if (sub is null)
+        {
+            Check(false, $"右键菜单没开出来（浮层 {popups.Count} 个）");
+            return said;
+        }
+
+        (Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(sub)
+            .GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.ExpandCollapse) as Microsoft.UI.Xaml.Automation.Provider.IExpandCollapseProvider)?.Expand();
+        await Task.Delay(700);
+        popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot);
+        var inside = popups.SelectMany(popup => Descendants<Slider>(popup.Child)).FirstOrDefault();
+        Check(inside is { ActualWidth: > 60 }, $"「透明度 ▸」里是滑块（宽 {inside?.ActualWidth:F0}，浮层 {popups.Count} 个）");
+        if (inside is not null)
+        {
+            inside.Value = 40;
+            await Task.Delay(300);
+            Check(Math.Abs(_opacity - 0.4) < 0.01 && VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Count == popups.Count,
+                $"拖到 40% 钉图跟着变（{_opacity * 100:F0}%），菜单还开着");
+            SetOpacity(1);
+        }
+
+        return said;
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject? root) where T : DependencyObject
+    {
+        for (var index = 0; root is not null && index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T hit)
+            {
+                yield return hit;
+            }
+
+            foreach (var deeper in Descendants<T>(child))
+            {
+                yield return deeper;
+            }
+        }
+    }
+
     /// <summary>那一行里的钮：没有底和边（mac isBordered = false），22 高。</summary>
     private static Button Bare(FrameworkElement content, string name, double width, Action run)
     {
@@ -227,6 +324,9 @@ internal sealed partial class PinSliderWindow : Window
     private readonly Action _dismissed;
     private bool _active;
     private bool _done;
+
+    /// <summary>自检用（PinTextProbe）：只露出来，不要前台（不抢用户的键盘）。</summary>
+    internal static bool Quiet;
 
     /// <summary>left、top：左上角（物理像素）；dismissed：收起那一刻调一次。</summary>
     public PinSliderWindow(Grid row, string name, HWND pin, double left, double top, Action dismissed)
@@ -287,6 +387,12 @@ internal sealed partial class PinSliderWindow : Window
         AppWindow.MoveAndResize(HudFrame.WithFrame(this, new RectInt32(left, top, width, height)));
         WindowReveal.WhenDrawn(this, () =>
         {
+            if (Quiet)
+            {
+                AppWindow.Show(activateWindow: false);
+                return;
+            }
+
             Activate();
             Foreground.Restore(_hwnd);
         }, () => _row.Children.OfType<Slider>().FirstOrDefault()?.Focus(FocusState.Programmatic)); // 方向键能直接调

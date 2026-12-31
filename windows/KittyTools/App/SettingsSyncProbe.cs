@@ -5,6 +5,8 @@
 // - mac：在文件夹里照 mac 的规矩写一台假 Mac 的 settings.json（Core 的 SyncRunner + 一个照 mac 合的内存仓库，不起同步），
 //   有一项 Mac 独有的、一个 mac 写法的快捷键、主题是浅色；
 // - a2：再合两轮，查跟着 Mac 换了主题、Mac 独有的那两项透传进了自己那份 settings.json、Windows 的快捷键没变。
+// - guard：同步文件夹出了事时停不停得住（PLAN-v71 手测 5008–5010、5013）：合好以后挪空、挪回来、标记换成别组的、整个删掉、停止同步换一个文件夹，
+//   每一步查说了什么、空文件夹里没冒出新东西、本机的便签和设置一项没动。只动 KITTY_SYNC_SETTINGS_FOLDER 和它旁边两个（名字后面加 -away、-new）。
 // 启动器收藏（第 3 批）：a 收藏两个、挪一下顺序，b 查顺序一样；假 Mac 另写一份 launcher.json，a2 查它一个字节都没变（Windows 不读不写）。
 // 每份把结果写进 <目录>\report-<角色>.md（每轮多久、各项的值、对照表有没有没接上读写的），跑完就退。
 using System.Diagnostics;
@@ -74,6 +76,12 @@ internal static class SettingsSyncProbe
             if (Syncer.Instance is not { } syncer)
             {
                 Check(false, "没有 Syncer");
+                return;
+            }
+
+            if (role == "guard")
+            {
+                await RunGuardAsync(syncer, folder, Check, text => report.Append("- ").Append(text).Append('\n'));
                 return;
             }
 
@@ -167,6 +175,102 @@ internal static class SettingsSyncProbe
             Log.Info($"settings-sync-probe done role={role} failures={failures}");
             Environment.Exit(failures == 0 ? 0 : 1);
         }
+    }
+
+    private static async Task RunGuardAsync(Syncer syncer, string folder, Action<bool, string> check, Action<string> note)
+    {
+        var settings = SettingsService.Current;
+        var store = NoteStore.Instance!;
+        var away = folder + "-away";
+        var fresh = folder + "-new";
+        if (Directory.EnumerateFileSystemEntries(folder).Any() || Directory.Exists(away) || Directory.Exists(fresh))
+        {
+            check(false, "要一个空文件夹，旁边不能有 -away、-new");
+            return;
+        }
+
+        settings.SyncFolder = folder;
+        settings.SyncEnabled = true;
+        settings.SyncSettings = true;
+        settings.SyncLauncher = true;
+        settings.Theme = "dark";
+        SettingsService.Save();
+        for (var index = 0; index < 8; index++)
+        {
+            store.Create($"守门自检 {index}");
+        }
+
+        store.Flush();
+        int Notes() => store.Book.All.Count(item => item.DeletedAt is null);
+        static int Files(string path) => Directory.Exists(path) ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Count() : -1;
+        async Task<string> RoundAsync(string what)
+        {
+            await syncer.RoundAsync(manual: true);
+            await Task.Delay(500);
+            note($"{what}：{syncer.Status.State}「{syncer.Status.Message}」，便签 {Notes()} 条，文件夹里 {Files(folder)} 个文件");
+            return syncer.Status.Message ?? string.Empty;
+        }
+
+        await RoundAsync("第一轮");
+        await RoundAsync("第二轮");
+        var notes = Notes();
+        var files = Files(folder);
+        var stamp = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).ToDictionary(path => path, File.GetLastWriteTimeUtc);
+        check(notes >= 8 && files >= 8, $"合好了：便签 {notes} 条、文件 {files} 个");
+
+        // 5008：挪空，留一个空文件夹
+        Directory.Move(folder, away);
+        Directory.CreateDirectory(folder);
+        var emptied = await RoundAsync("挪空以后");
+        await RoundAsync("再来一轮");
+        check(emptied.Contains("同步记录被换掉或删了", StringComparison.Ordinal), "说同步记录被换掉或删了");
+        check(Files(folder) == 0, "空文件夹里没冒出新东西");
+        check(Notes() == notes && settings.Theme == "dark" && settings.SyncEnabled, "本机的便签、设置没动，同步还开着");
+        Directory.Delete(folder);
+        Directory.Move(away, folder);
+        await RoundAsync("挪回来");
+        check(syncer.Status.Message.Length == 0 && Notes() == notes, "接着同步");
+
+        // 5009：标记换成别的一组的
+        var marker = Path.Combine(folder, SyncFolderRules.MarkerFile);
+        var original = File.ReadAllText(marker);
+        var library = System.Text.RegularExpressions.Regex.Match(original, "[0-9A-F]{8}-[0-9A-F-]{27}").Value;
+        File.WriteAllText(marker, original.Replace(library, Guid.NewGuid().ToString("D").ToUpperInvariant(), StringComparison.Ordinal));
+        store.Create("换了标记以后写的");
+        store.Flush();
+        var swapped = await RoundAsync("标记换成别组的");
+        check(library.Length > 0 && swapped.Contains("同步记录被换掉或删了", StringComparison.Ordinal), "同样停住");
+        check(Files(folder) == files && Notes() == notes + 1 && settings.Theme == "dark", "文件夹、便签、设置都没动");
+        File.WriteAllText(marker, original);
+
+        // 5010：整个删掉（挪走，效果一样）
+        Directory.Move(folder, away);
+        var gone = await RoundAsync("整个没了");
+        check(!Directory.Exists(folder), "没有自己建回来");
+        check(gone.Length > 0 && Notes() == notes + 1, "停下来说了原因，便签没动");
+
+        // 5013：正合着就停止同步，换一个空文件夹（照设置页那两处的做法）
+        Directory.Move(away, folder);
+        var running = syncer.RoundAsync(manual: true);
+        syncer.ForgetServer();
+        settings.SyncEnabled = false;
+        SettingsService.Save();
+        await running;
+        var before = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).ToDictionary(path => path, File.GetLastWriteTimeUtc);
+        Directory.CreateDirectory(fresh);
+        syncer.ForgetServer();
+        settings.SyncFolder = fresh;
+        settings.SyncEnabled = true;
+        SettingsService.Save();
+        store.Create("换了文件夹以后写的");
+        store.Flush();
+        await syncer.RoundAsync();
+        await syncer.RoundAsync();
+        await Task.Delay(500);
+        var after = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).ToDictionary(path => path, File.GetLastWriteTimeUtc);
+        note($"换文件夹：{syncer.Status.State}「{syncer.Status.Message}」，新的里 {Files(fresh)} 个文件，旧的里 {after.Count} 个（停之前 {stamp.Count}）");
+        check(before.Count == after.Count && before.All(item => after.TryGetValue(item.Key, out var time) && time == item.Value), "旧文件夹里不再动");
+        check(Files(fresh) >= notes + 2, "新文件夹里全写上了");
     }
 
     /// <summary>照 mac 的规矩写一台假 Mac：一项一条、第一次合跟着已有的（这里它是第一台）。</summary>

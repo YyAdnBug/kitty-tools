@@ -365,6 +365,62 @@ internal static partial class SnippetTyping
         }
     }
 
+    /// <summary>自检用（--platform-probe 第 12 步）：同一条路读光标前面 length 个字；调的那边先看前台是不是自己起的那扇窗口。</summary>
+    internal static string? BeforeCaretForProbe(int length) => TextBeforeCaret(length);
+
+    /// <summary>自检用：焦点元素是什么、有没有文字模式、几段选区、选中的那段多长（不读别的字）。</summary>
+    internal static unsafe string DescribeForProbe()
+    {
+        PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED);
+        if (CUIAutomation.CreateInstance<IUIAutomation>(out var automation).Failed || automation is null || automation->GetFocusedElement() is var focused && focused is null)
+        {
+            return "没有焦点元素";
+        }
+
+        var type = (int)focused->CurrentControlType;
+        var unknown = focused->GetCurrentPattern(UIA_PATTERN_ID.UIA_TextPatternId);
+        if (unknown is null || unknown->QueryInterface(out IUIAutomationTextPattern* pattern).Failed || pattern is null)
+        {
+            return $"控件种类 {type}，没有文字模式";
+        }
+
+        var ranges = pattern->GetSelection();
+        var count = ranges is null ? -1 : ranges->Length;
+        return $"控件种类 {type}，选区 {count} 段" + (count > 0 ? $"，第一段 {Text(ranges->GetElement(0), 40).Length} 个字" : string.Empty);
+    }
+
+    /// <summary>自检用：把焦点元素的光标放到全文末尾（UIA 的 Select，不发按键）；selected 大于 0 时从末尾往回选中这么多字。</summary>
+    internal static unsafe bool CaretToEndForProbe(int selected)
+    {
+        PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED);
+        if (CUIAutomation.CreateInstance<IUIAutomation>(out var automation).Failed || automation is null)
+        {
+            return false;
+        }
+
+        var focused = automation->GetFocusedElement();
+        var unknown = focused is null ? null : focused->GetCurrentPattern(UIA_PATTERN_ID.UIA_TextPatternId);
+        if (unknown is null || unknown->QueryInterface(out IUIAutomationTextPattern* pattern).Failed || pattern is null)
+        {
+            return false;
+        }
+
+        var all = pattern->DocumentRange;
+        all->MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, all, TextPatternRangeEndpoint.TextPatternRangeEndpoint_End);
+        if (selected > 0)
+        {
+            all->MoveEndpointByUnit(TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, TextUnit.TextUnit_Character, -selected);
+        }
+
+        all->Select();
+        Release(all);
+        Release(pattern);
+        Release(unknown);
+        Release(focused);
+        Release(automation);
+        return true;
+    }
+
     private static unsafe string Text(IUIAutomationTextRange* range, int length)
     {
         var text = range->GetText(length);

@@ -741,6 +741,8 @@ public sealed partial class LauncherPanel : UserControl
 
     internal void ProbeToggleHidden() => TogglePathHidden();
 
+    internal void ProbeGoUp() => GoUp();
+
     /// <summary>自检：把选中的那一行从列表里拿掉（同移到回收站之后，不碰文件）。</summary>
     internal void ProbeRemoveSelected()
     {

@@ -45,6 +45,10 @@ internal static class PinTextProbe
             Log.Info($"pin-text-probe words={pin.ProbeWordCount} all-match={Squash(all) == expected} all-length={all.Length} " +
                      $"chinese-match={Squash(all.Split('\n')[0]) == Squash(Sample.Split('\n')[0])} " +
                      $"second-is-line-two={all.Split('\n').Length == 2 && second == all.Split('\n')[1]}");
+
+            // 圆钮点开的那一行滑块、右键「透明度 ▸」（PLAN-v65 R386）：不要前台
+            PinSliderWindow.Quiet = true;
+            await File.WriteAllLinesAsync(Path.Combine(directory, "pin-slider.md"), await pin.ProbeSlidersAsync());
         }
         catch (Exception ex)
         {
