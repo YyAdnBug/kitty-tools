@@ -59,7 +59,9 @@ internal sealed partial class TranslateHistoryView : Grid
     private int _copyTick;
     private int _hovered = -1;
     private string _savedQuery = string.Empty;
-    private bool _quiet;
+
+    /// <summary>列表现在照着排的搜索词。</summary>
+    private string _searched = string.Empty;
 
     /// <summary>正在走的选中跟随滚动（逐帧采样）：曲线、起点、终点、开始的时刻。</summary>
     private (SpringSpec Spring, double From, double To, long Start)? _scrollAnimation;
@@ -206,6 +208,7 @@ internal sealed partial class TranslateHistoryView : Grid
     {
         _palette.Close();
         SetSearchQuietly(string.Empty);
+        _searched = string.Empty;
         _favoritesOnly = false;
         _pages = 1;
         _selectedId = null;
@@ -233,7 +236,7 @@ internal sealed partial class TranslateHistoryView : Grid
     {
         if (_palette.IsOpen)
         {
-            return HandlePaletteKey(e, control);
+            return HandlePaletteKey(e, control, shift);
         }
 
         switch (e.Key)
@@ -311,29 +314,31 @@ internal sealed partial class TranslateHistoryView : Grid
 
     private void OnSearchChanged()
     {
-        if (_quiet)
-        {
-            return;
-        }
-
         if (_palette.IsOpen)
         {
             _palette.SetFilter(_search.Text);
             return;
         }
 
+        // 字和列表现在照着排的一样就不重搜（启动器、剪贴板同款）：WinUI 的 TextChanged 是之后才发的，关掉菜单把搜索词放回去那一下
+        // 到这里时菜单早关了——当成用户改了字的话，选中跳回第一条
+        if (_search.Text == _searched)
+        {
+            return;
+        }
+
+        _searched = _search.Text;
         _pages = 1;
         _selectedId = null;
         Refresh(keepSelection: false);
         _scroll.ChangeView(null, 0, null, disableAnimation: true);
     }
 
+    /// <summary>程序自己改搜索框里的字（菜单开关时换过滤词）：TextChanged 之后照样来，OnSearchChanged 认「字其实没变」。</summary>
     private void SetSearchQuietly(string text)
     {
-        _quiet = true;
         _search.Text = text;
         _search.SelectionStart = text.Length;
-        _quiet = false;
     }
 
     private void SetScope(bool favoritesOnly)
@@ -1191,8 +1196,11 @@ internal sealed partial class TranslateHistoryView : Grid
         FocusSearch();
     }
 
-    /// <summary>菜单开着时的按键（同启动器）：↑↓ 选、Enter 执行、→ 进子列表、过滤词为空时 ← / Esc 回上一级再关。</summary>
-    private bool HandlePaletteKey(KeyRoutedEventArgs e, bool control)
+    /// <summary>
+    /// 菜单开着时的按键（同启动器）：↑↓ 选、Enter 执行、→ 进子列表、过滤词为空时 ← / Esc 回上一级再关；菜单行右边写着的 Ctrl 组合键
+    /// 先关菜单再照常做。false = 归过滤框。
+    /// </summary>
+    private bool HandlePaletteKey(KeyRoutedEventArgs e, bool control, bool shift)
     {
         switch (e.Key)
         {
@@ -1224,6 +1232,13 @@ internal sealed partial class TranslateHistoryView : Grid
             case VirtualKey.K when control:
                 _palette.Close();
                 return true;
+            // 过滤框里有字时 Ctrl+Delete、Ctrl+Z 是在改过滤词，选中了几个字时 Ctrl+C 是在拷过滤词（mac HistoryList.handleKeyEquivalent）
+            case VirtualKey.C when control && (shift || _search.SelectionLength == 0):
+            case VirtualKey.D when control:
+            case VirtualKey.Delete when control && _search.Text.Length == 0:
+            case VirtualKey.Z when control && _search.Text.Length == 0 && TranslationHistory.Instance?.CanUndo == true:
+                _palette.Close();
+                return HandleKey(e, control, shift);
         }
 
         return false;
