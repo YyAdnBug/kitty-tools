@@ -39,8 +39,6 @@ internal static partial class Program
 
     private static int Main(string[] args)
     {
-        // 编号都是英文字母数字；不带 BOM，管道那头按字节比
-        Console.OutputEncoding = new UTF8Encoding(false);
         _isHook = args is ["hook"];
         try
         {

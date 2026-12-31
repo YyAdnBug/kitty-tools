@@ -166,6 +166,14 @@ foreach ($target in $targets) {
         throw "$($target.Rid) 发布失败"
     }
 
+    # 命令行小工具 kitty-ask.exe（PLAN-v67）：和主程序放在一起，两头互相核对位置
+    & dotnet publish (Join-Path $root 'KittyTools.Ask/KittyTools.Ask.csproj') `
+        -c $Configuration -r $target.Rid -o "$stage/Kitty Tools" `
+        "-p:InformationalVersion=$informational" -p:IncludeSourceRevisionInInformationalVersion=false
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$stage/Kitty Tools/kitty-ask.exe")) {
+        throw "$($target.Rid) 的 kitty-ask 发布失败"
+    }
+
     # App 从这里读自己是哪一版、是不是测试版，更新时拿它核下好的包：对不上的包发出去谁都装不上
     $stamped = (Get-Item "$stage/Kitty Tools/KittyTools.exe").VersionInfo.ProductVersion
     if ($stamped -cne $informational) {

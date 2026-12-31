@@ -249,8 +249,8 @@ public sealed class NotifyLinkTests
     public void SettingsExamplesWork()
     {
         const string prefix = "kittytools://notify?";
-        var examples = NotifyExamples.All("kittytools");
-        CollectionAssert.AreEqual(new[] { "powershell", "cmd", "claude", "codex", "url" }, examples.Select(example => example.Id).ToArray());
+        var examples = NotifyExamples.All("kittytools", @"C:\Program Files\Kitty Tools\kitty-ask.exe");
+        CollectionAssert.AreEqual(new[] { "powershell", "cmd", "activity", "ask", "claude-ask", "claude", "codex", "url" }, examples.Select(example => example.Id).ToArray());
         var count = 0;
         foreach (var example in examples)
         {
@@ -281,6 +281,12 @@ public sealed class NotifyLinkTests
             var line = $"{{\"cwd\":\"{cwd}\",\"message\":\"Claude needs your permission to use Bash\",\"title\":\"t\"}}";
             Assert.AreEqual("Claude needs your permission to use Bash", Regex.Match(line, pattern).Groups[1].Value);
         }
+
+        // 批准命令：合法的 JSON，跑的是带引号的小工具路径（bash 认正斜杠），只认要跑命令的那两样
+        using var hooks = JsonDocument.Parse(examples.First(example => example.Id == "claude-ask").Code);
+        var request = hooks.RootElement.GetProperty("hooks").GetProperty("PermissionRequest")[0];
+        Assert.AreEqual("Bash|PowerShell", request.GetProperty("matcher").GetString());
+        Assert.AreEqual("\"C:/Program Files/Kitty Tools/kitty-ask.exe\" hook", request.GetProperty("hooks")[0].GetProperty("command").GetString());
 
         // Codex 把一段 JSON 接在最后：前面的 # 让它变成注释
         StringAssert.EndsWith(examples.First(example => example.Id == "codex").Code, " #\"]");

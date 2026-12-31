@@ -633,6 +633,8 @@ internal static class ArchiveService
             writer.WriteString("launcherPanelPosition", settings.LauncherPanelPosition);
             writer.WriteBoolean("launcherShowsFrequent", settings.LauncherShowsFrequent); // PLAN-v16 L1，键名同 mac
             writer.WriteBoolean("launcherUseEverything", settings.LauncherUseEverything); // PLAN-v25 F11，Windows 自己的
+            writer.WriteString("islandDisplay", settings.IslandDisplay); // PLAN-v67，这两项键名和值同 mac：不同步、照常导出
+            writer.WriteBoolean("islandLiveBars", settings.IslandLiveBars);
             writer.WriteString("screenshotToolbarAlign", settings.ScreenshotToolbarAlign);
             writer.WriteString("screenshotCopyAs", settings.ScreenshotCopyAs); // PLAN-v15，键名和值同 mac
             // PLAN-v16 S1 / S2，键名同 mac
@@ -906,6 +908,12 @@ internal static class ArchiveService
                     break;
                 case "launcherUseEverything" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.LauncherUseEverything = value.GetBoolean();
+                    break;
+                case "islandDisplay" when value.ValueKind == JsonValueKind.String && value.GetString() is "main" or "all":
+                    settings.IslandDisplay = value.GetString()!;
+                    break;
+                case "islandLiveBars" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.IslandLiveBars = value.GetBoolean();
                     break;
                 case "screenshotToolbarAlign" when value.ValueKind == JsonValueKind.String && value.GetString() is "right" or "center":
                     settings.ScreenshotToolbarAlign = value.GetString()!;

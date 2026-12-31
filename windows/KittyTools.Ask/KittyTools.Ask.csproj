@@ -30,4 +30,12 @@
   <ItemGroup>
     <ProjectReference Include="..\KittyTools.Core\KittyTools.Core.csproj" />
   </ItemGroup>
+  <!-- 开发时：编完放到主程序旁边（两头核对的就是「在同一个文件夹里」）。主程序还没编过就没地方放，编完它再编一次。发布版由 build-release.ps1 放 -->
+  <Target Name="CopyNextToApp" AfterTargets="Build" Condition="'$(Configuration)' == 'Debug'">
+    <ItemGroup>
+      <_App Include="..\KittyTools\bin\**\Debug\**\KittyTools.exe" />
+      <_AskOutput Include="$(OutDir)kitty-ask.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_AskOutput)" DestinationFolder="%(_App.RootDir)%(_App.Directory)" SkipUnchangedFiles="true" ContinueOnError="true" Condition="'@(_App)' != ''" />
+  </Target>
 </Project>

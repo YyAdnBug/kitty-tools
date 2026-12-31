@@ -89,6 +89,13 @@ public static class ImportReview
             losses.Add(T("会自动下载挑的表情的动画"));
         }
 
+        // 歌词从不显示变成显示 = 放的每首歌的歌名、艺人都发出去（PLAN-v67）
+        var (lyrics, shown) = settings.Text("islandLyrics");
+        if (lyrics == IslandLyrics.Off && shown != IslandLyrics.Off)
+        {
+            losses.Add(T("会打开歌词（放的歌的歌名和艺人会发给 lrclib.net）"));
+        }
+
         if (settings.TurnsOn("updateEarlyAccess"))
         {
             losses.Add(T("会打开抢先体验"));
@@ -156,6 +163,13 @@ public static class ImportReview
 
         public bool TurnsOff(string key, string? legacy = null)
             => Now(key, legacy) && Values(incoming, key, legacy).Any(value => !value.Flag);
+
+        /// <summary>一项选单导入前后各是什么；没有的当默认值 off。</summary>
+        public (string Now, string After) Text(string key)
+        {
+            var now = Values(current, key, null).FirstOrDefault()?.Text ?? IslandLyrics.Off;
+            return (now, Values(incoming, key, null).FirstOrDefault()?.Text ?? now);
+        }
 
         /// <summary>上限变小了：新的上限；没变小是 null。0 = 不限（两边都是）。</summary>
         public long? Smaller(string key, string? legacy = null)
