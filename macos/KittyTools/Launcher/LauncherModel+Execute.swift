@@ -589,13 +589,14 @@ extension LauncherModel {
     NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: item.target)])
   }
 
-  /// ⌥↩ / ⌃↩ 搜的文字：文件搜索时去掉关键词、fy 时是要翻译的那段；cb、系统命令是指令，没有可搜的
+  /// ⌥↩ / ⌃↩ 搜的文字：文件搜索时去掉关键词、fy 时是要翻译的那段；cb、系统命令是指令，路径模式里是一条路径，没有可搜的
   private var searchText: String {
     let features = features
     if features.contains(.translate), let text = Self.translateQuery(query) { return text }
     let query = query.trimmingCharacters(in: .whitespaces)
     guard !features.contains(.clipboard) || Self.clipQuery(query) == nil,
-      !features.contains(.snippets) || Self.snippetQuery(query) == nil, commandRequest == nil
+      !features.contains(.snippets) || Self.snippetQuery(query) == nil, commandRequest == nil,
+      pathRequest == nil
     else { return "" }
     return fileRequest.map { $0.terms.joined(separator: " ") } ?? query
   }

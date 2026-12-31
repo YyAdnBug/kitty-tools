@@ -39,6 +39,10 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
   case cleanUp = "CleanUp"
   /// 识别二维码（issue #109，2026-12-24 用户拍板「默认不打开」：选中的都是图片时出现，只认码、不识字）
   case scanCode = "ScanCode"
+  /// 选中东西时也能新建文件（2026-12-31）：选中的是一个文件夹就建在它里面，别的建在旁边
+  case newBeside = "NewBeside"
+  /// 自己的脚本（issue #126，2026-12-31）：开头写了 @kitty.finder 的，一个脚本一项；归「启动器」的脚本命令
+  case scripts = "Scripts"
 
   /// 「钉到屏幕」一次最多钉几张
   static let maxPins = 5
@@ -60,8 +64,9 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
   /// 没存过时放不放第一层（12-09 A2）：按类型才出的几项（用得上才出现）和新建文件、拷贝路径、移动到、压缩为在第一层；
   /// 「在“终端”中打开」这类写代码的人用的、默认关着的收进去
   var defaultTop: Bool {
-    [.newFile, .copyPath, .copyText, .transfer, .compress, .extract, .fixNames, .transcribe]
-      .contains(self)
+    [
+      .newFile, .copyPath, .copyText, .transfer, .compress, .extract, .fixNames, .transcribe,
+    ].contains(self)
   }
 
   /// 设置里那一行：就是菜单里的叫法
@@ -88,6 +93,8 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     case .pin: "钉到屏幕"
     case .cleanUp: "吸附到网格并整理"
     case .scanCode: "识别二维码"
+    case .newBeside: "选中时也能新建文件"
+    case .scripts: "自己的脚本"
     }
   }
 
@@ -120,6 +127,8 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     case .cleanUp:
       "文件夹窗口和桌面的空白处右键：图标改成吸附到网格，再按名称从角上排满；按住 ⌥ 右键是按修改日期，最新的在前。只有图标视图能整理。要「控制访达」授权，第一次用时系统会问；刘海岛上能撤销。"
     case .scanCode: "只在选中的都是图片时出现：把二维码、条码的内容拷进剪贴板，是网址的在刘海岛上能点开。"
+    case .newBeside: "选中一个文件夹时建在它里面，选中别的建在旁边；能建的和空白处的「新建文件」一样。"
+    case .scripts: "每个右键脚本一项，选中的东西交给它处理。脚本开头写一行「@kitty.finder」就会列在这里。"
     }
   }
 
@@ -159,7 +168,10 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     case .compress: target == .file || target == .image
     // 只在音频、视频上 / 名字像乱码时才出：四种里都没有
     case .transcribe, .fixNames: false
-    case .copyName, .transfer, .copyTo, .cut, .hash, .hide, .deskAlias, .erase: target != .blank
+    // 哪种右键里出是每个脚本自己写的（layout 的 scripts 给的就是这种右键里有的那几个）
+    case .scripts: true
+    case .copyName, .transfer, .copyTo, .cut, .hash, .hide, .deskAlias, .erase, .newBeside:
+      target != .blank
     }
   }
 
@@ -178,15 +190,25 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
   }
 
   /// 右键 target 时我们那几项怎么摆（同扩展的 build，那边改了这里跟着改）：第一层的（按类型才出的排最前）和收进
-  /// 「Kitty Tools ▸」的；顺序是菜单里的顺序，出不出看 appears。apps 是「在 App 中打开」列了几个
-  static func layout(_ target: Target, apps: Int, placement: (FinderMenuItem) -> Placement)
-    -> (top: [Entry], group: [Entry])
-  {
-    let open = (0..<apps).map { Entry(item: .openWith, index: $0) }
-    let order =
+  /// 「Kitty Tools ▸」的；顺序是菜单里的顺序，出不出看 appears。apps 是「在 App 中打开」列了几个，scripts 是这种右键里有的
+  /// 脚本（在脚本列表里的序号）
+  static func layout(
+    _ target: Target, apps: Int, scripts: [Int] = [], placement: (FinderMenuItem) -> Placement
+  ) -> (top: [Entry], group: [Entry]) {
+    arrange(
+      order(apps: apps, scripts: scripts).filter { $0.item.appears(in: target) },
+      placement: placement)
+  }
+
+  /// 菜单里的先后（同扩展的 build）
+  static func order(apps: Int, scripts: [Int]) -> [Entry] {
+    let open =
+      (0..<apps).map { Entry(item: .openWith, index: $0) }
+      + scripts.map { Entry(item: .scripts, index: $0) }
+    return
       [
-        newFile, copyPath, copyName, copyText, scanCode, translateText, pin, transcribe, transfer,
-        copyTo, cut,
+        newFile, newBeside, copyPath, copyName, copyText, scanCode, translateText,
+        pin, transcribe, transfer, copyTo, cut,
       ]
       .map { Entry(item: $0) }
       + [Entry(item: .compress), Entry(item: .extract), Entry(item: .fixNames)] + open
@@ -195,10 +217,16 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
         Entry(item: .deskAlias), Entry(item: .showHidden), Entry(item: .cleanUp),
         Entry(item: .erase),
       ]
+  }
+
+  /// 按放哪分成两层：第一层里按类型才出的排在最前
+  static func arrange(_ entries: [Entry], placement: (FinderMenuItem) -> Placement) -> (
+    top: [Entry], group: [Entry]
+  ) {
     var typed: [Entry] = []
     var top: [Entry] = []
     var group: [Entry] = []
-    for entry in order where entry.item.appears(in: target) {
+    for entry in entries {
       switch placement(entry.item) {
       case .top where entry.item.isTypeSpecific: typed.append(entry)
       case .top: top.append(entry)

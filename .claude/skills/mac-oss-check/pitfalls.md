@@ -343,6 +343,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 中文被切成半个字（SwiftBar PR #502）→ `Subprocess.swift`
 - 输出太多，内存涨到几 GB（SwiftBar #605、xbar #629、SuperCmd #560）→ 1 MB 上限、4 倍就停，`ScriptRunner.swift`、`Subprocess.swift`
 - 停不掉不理 SIGTERM 的脚本（SwiftBar #604）→ `Subprocess.swift`
+- 停了脚本，它起的命令还在跑（SwiftBar PR #629）→ 按进程组停、退出 App 时也停，`Subprocess.signal` / `stopOnQuit`；发之前核对它自成一组，不然会停到自己
 - 找不到 Homebrew 的命令（SwiftBar #77、#79、#307，xbar #36、#207、#531，hammerspoon #3599）→ 读登录 shell 的 PATH，再补 `/opt/homebrew/bin` 和 `/usr/local/bin`，`ScriptCommand.swift`
 - `.zshrc` 里打印的东西混进 PATH（SwiftBar #176、#269、#407）→ `ScriptCommand.swift`
 - 没有 LANG，中文乱码（xbar #141、#146、#369）→ `ScriptCommand.swift`
@@ -670,7 +671,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - #42 #146 重启后文件夹授权失效：主 App 不开沙盒，动作都在 App 里做
 - #126 探测完全磁盘访问时弹框：我们没有这种探测（grep 过）
 - #110 扩展不在跑：`FinderMenuTab.swift`；#26 #95 系统设置里没有入口： 给命令
-- #37 #55 #86 #90 #104 #105 iCloud、网盘文件夹里没菜单（系统限制）：设置页第一行说明 + 橙字 + 工具栏按钮
+- #37 #55 #86 #90 #104 #105 iCloud、网盘文件夹里没菜单（系统限制）：设置页第一行说明 + 橙字 + 工具栏按钮；2026-12-31 起按快捷键在鼠标旁边弹出同样的几项（`FinderMenuPopup.swift`）
 - #124 发布包里扩展没带沙盒：`build-dmg.sh` 自检
 - #179 两份同时跑：`AppDelegate+Startup.swift`
 - 撞名覆盖：`FileMoves.swift` 不覆盖地改名；跨盘拷完数一遍再删

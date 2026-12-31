@@ -95,7 +95,7 @@ extension SnapshotProbeTests {
         size: NSSize(width: 590, height: 600), dark: dark,
         to: "\(out)/settings-demo-page-commands\(suffix).png")
       try snapshot(
-        NewScriptSheet(created: { _ in }, cancel: {}), size: NSSize(width: 420, height: 400),
+        NewScriptSheet(created: { _, _ in }, cancel: {}), size: NSSize(width: 420, height: 400),
         dark: dark, to: "\(out)/settings-demo-page-new-script\(suffix).png")
     }
   }

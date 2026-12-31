@@ -34,6 +34,7 @@ nonisolated enum ScriptAIGuide {
       - `@kitty.confirm` 一句确认的话。**会删文件、改系统设置、关机、发消息这类，必须写**：用户要按两次回车才运行。列表（`list`）打字时就会运行，确认不了，写了 confirm 的列表脚本不会出现。
       - `@kitty.timeout` 超时秒数，不写是 60；只有确实要跑很久时才写。
       - `@kitty.filter` 只给列表（`list`）用，见下面「列表」。
+      - `@kitty.finder` 写了这一行，脚本就列在访达的右键菜单里（不进启动器，不用写 keyword 和 argument）：用户选中的文件、文件夹的完整路径是参数，一个一个，用 `"$@"` 遍历（路径里会有空格和中文，一定加双引号）；工作目录是它们所在的文件夹，只选中一个文件夹时就是那个文件夹。在空白处右键时没有参数，工作目录是当前文件夹。后面可以写什么时候出：`files`、`folders`、`blank`（空白处），或者扩展名，如 `@kitty.finder png jpg`；不写就都出。mode 只能是 `island`、`copy`、`full`、`none`。
 
     ## 列表（mode 是 list 时）
 
@@ -97,6 +98,7 @@ nonisolated enum ScriptAIGuide {
       - `@kitty.confirm` A confirmation sentence. **Required for anything that deletes files, changes system settings, shuts down, or sends messages**: the user has to press Return twice to run it. A list (`list`) runs as you type and can’t confirm; list scripts with confirm don’t show up.
       - `@kitty.timeout` Timeout in seconds, 60 if not written; only write it when it really runs long.
       - `@kitty.filter` For lists (`list`) only; see “Lists” below.
+      - `@kitty.finder` With this line the script is listed in Finder’s right-click menu (not in the Launcher; leave out keyword and argument): the full paths of the files and folders the user selected are the arguments, one each; loop over `"$@"` (paths contain spaces, so always double-quote). The working directory is the folder they’re in, or the folder itself when just one folder is selected. When the user right-clicks empty space there are no arguments and the working directory is the current folder. After it you can say when to show: `files`, `folders`, `blank` (empty space), or extensions, like `@kitty.finder png jpg`; nothing means always. The mode can only be `island`, `copy`, `full`, or `none`.
 
     ## Lists (when mode is list)
 

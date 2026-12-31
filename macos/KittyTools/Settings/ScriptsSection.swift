@@ -44,6 +44,7 @@ struct ScriptsSection: View {
       if isTemplate { return String(localized: "填好里面要填的值、把名字里的 .template. 去掉，才会列在启动器里") }
       switch parsed {
       case .success(let script)?:
+        if script.finder != nil { return String(localized: "在访达里右键就有它") }
         return script.keyword.map { String(localized: "在启动器里输 \($0) 试试") }
           ?? String(localized: "在启动器里按名字找它")
       case .failure(let problem)?: return String(localized: "现在还跑不了：\(problem.text)；改好就能用")

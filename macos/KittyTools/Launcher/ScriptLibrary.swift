@@ -26,6 +26,8 @@ import UniformTypeIdentifiers
   }
 
   private(set) var scripts: [ScriptCommand] = []
+  /// 写了 @kitty.finder 的：列在访达右键里，不进启动器、命令表、手势这些（FinderMenu/FinderScripts）
+  private(set) var finderScripts: [ScriptCommand] = []
   private(set) var problems: [Problem] = []
   /// 读过一遍了（设置页在第一遍读完之前不说「没有脚本」）
   private(set) var isLoaded = false
@@ -51,7 +53,8 @@ import UniformTypeIdentifiers
 
   /// 截图自检：固定的脚本和问题，不读文件夹
   init(scripts: [ScriptCommand], problems: [Problem] = []) {
-    self.scripts = scripts
+    self.scripts = scripts.filter { $0.finder == nil }
+    finderScripts = scripts.filter { $0.finder != nil }
     self.problems = problems
     isLoaded = true
     isComplete = true
@@ -112,8 +115,11 @@ import UniformTypeIdentifiers
   private func publish() {
     let order: [URL?] = folders + [nil]
     let scan = Self.merged(order.compactMap { scans[$0] })
-    let changed = scan.scripts != scripts || scan.problems != problems
-    scripts = scan.scripts
+    let own = scan.scripts.filter { $0.finder == nil }
+    let finder = scan.scripts.filter { $0.finder != nil }
+    let changed = own != scripts || finder != finderScripts || scan.problems != problems
+    scripts = own
+    finderScripts = finder
     problems = scan.problems
     // 默认文件夹和自带的都读过才算：另外添加的可能一直不回来
     if [folders.first, nil].allSatisfy({ scans[$0] != nil }) { isLoaded = true }
@@ -297,9 +303,33 @@ extension ScriptLibrary {
   /// english：提示和示例写英文（新建那一刻界面的语言；写进文件就是用户自己的，以后不跟着换）。纯函数，配单测
   nonisolated static func template(
     title: String, keyword: String?, mode: ScriptCommand.Mode, language: Language,
-    english: Bool = InterfaceLanguage.isEnglish
+    finder: Bool = false, english: Bool = InterfaceLanguage.isEnglish
   ) -> String {
     let c = language.comment
+    if finder {
+      let hints =
+        english
+        ? [
+          "\(c) @kitty.description What this script does",
+          c,
+          "\(c) It’s listed when you right-click in Finder. After @kitty.finder you can say when: files, folders, blank (empty space), or extensions like png jpg",
+          "\(c) What you selected comes in as arguments, one path each; it runs in the folder they’re in",
+          "\(c) To confirm before running, add “\(c) @kitty.confirm Really run it?”",
+        ]
+        : [
+          "\(c) @kitty.description 这一行写它是做什么的",
+          c,
+          "\(c) 在访达里右键时列出来；@kitty.finder 后面能写什么时候出：files 选中文件、folders 选中文件夹、blank 空白处，或者扩展名，如 png jpg",
+          "\(c) 选中的东西是参数，一个一个路径；在它们所在的文件夹里跑",
+          "\(c) 要先确认再跑就加一行「\(c) @kitty.confirm 真的要跑吗？」",
+        ]
+      return
+        ([
+          language.shebang, "\(c) @kitty.title \(title)", "\(c) @kitty.finder",
+          "\(c) @kitty.mode \(mode.rawValue)",
+        ] + hints + ["", finderSample(mode, language, english: english), ""]).joined(
+          separator: "\n")
+    }
     var lines = [language.shebang, "\(c) @kitty.title \(title)"]
     if let keyword { lines.append("\(c) @kitty.keyword \(keyword)") }
     if english {
@@ -336,6 +366,21 @@ extension ScriptLibrary {
       if mode == .list { lines.append("\(c) 每行一条结果：标题、一个 Tab、说明；↩ 粘贴选中那条的标题") }
     }
     return (lines + ["", sample(mode, language, english: english), ""]).joined(separator: "\n")
+  }
+
+  /// 右键脚本能直接跑的示例：说选中了几项
+  nonisolated static func finderSample(
+    _ mode: ScriptCommand.Mode, _ language: Language, english: Bool = false
+  ) -> String {
+    if mode == .none { return sample(mode, language, english: english) }
+    let label = english ? "Items selected: " : "选中的项数："
+    return switch language {
+    case .zsh:
+      "for file in \"$@\"; do\n  print -r -- \"$file\"\ndone\nprint -r -- \"\(label)$#\""
+    case .javascript: "function run(argv) {\n  return `\(label)${argv.length}`\n}"
+    case .applescript: "on run argv\n  return \"\(label)\" & (count of argv)\nend run"
+    case .python: "import sys\n\nprint(f\"\(label){len(sys.argv) - 1}\")"
+    }
   }
 
   /// 能直接跑的示例：岛上 / 粘贴 / 复制 / 全文打一句话，列表列两条，不显示的放一声提示音
@@ -441,15 +486,19 @@ extension ScriptLibrary {
   }
 
   /// 读完了、一个自己的脚本都没有（自带的不算）：设置里出「还没有自己的脚本」那一行
-  var hasNoOwnScripts: Bool { isLoaded && !scripts.contains { !$0.isBundled } }
+  var hasNoOwnScripts: Bool {
+    isLoaded && finderScripts.isEmpty && !scripts.contains { !$0.isBundled }
+  }
 
   /// 新建一个脚本（表单填的），存进默认文件夹（重名加数字）、用编辑器打开；返回它的位置
   static func newScript(
-    title: String, keyword: String?, mode: ScriptCommand.Mode, language: Language
+    title: String, keyword: String?, mode: ScriptCommand.Mode, language: Language,
+    finder: Bool = false
   ) -> URL? {
     let name = newFileName(title: title, keyword: keyword, language: language)
     let url = freeURL(in: ensureDefaultFolder(), name: name)
-    let text = template(title: title, keyword: keyword, mode: mode, language: language)
+    let text = template(
+      title: title, keyword: keyword, mode: mode, language: language, finder: finder)
     guard (try? text.write(to: url, atomically: true, encoding: .utf8)) != nil else { return nil }
     edit(url.path(percentEncoded: false))
     return url

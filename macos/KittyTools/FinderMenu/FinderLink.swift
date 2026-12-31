@@ -7,7 +7,8 @@
 // 超过上限，扩展交过来让 App 说一声，不带文件）、fixnames（修复乱码文件名）、hiddenfiles（切换隐藏文件）、hide / ext（on=1 / 0：隐藏、取消隐藏、隐藏 / 显示扩展名）、
 // hash（algo=sha256 / md5 / sha1）、erase（彻底删除，先问）、settings（「Kitty Tools ▸」最后的「自定菜单…」：打开 设置 › 访达右键，不带文件；
 // 2026-12-09「访达右键下一版」A4）、translate（翻译图中文字，E1）、pin（钉到屏幕，E2）、cleanup（吸附到网格并整理，2026-12-18：file 是右键的文件夹，
-// by=name / date，at=x,y 是右键那一刻的鼠标位置，交给 IconCleanup）。move / copyto 的 to 也可以是插着的外接盘（D1）。
+// by=name / date，at=x,y 是右键那一刻的鼠标位置，交给 IconCleanup）、script（自己的脚本，issue #126：script=脚本的路径，blank=1 是在空白处
+// 点的、file 是那个文件夹，交给 FinderScripts）。move / copyto 的 to 也可以是插着的外接盘（D1）。
 // 解析、拷贝的文字、交给别的 App 打开哪些都是纯函数（FinderLinkTests）；perform 做那一步：拷贝路径 / 名称走 Paster.write 并记进
 // 剪贴板历史（mac-native §5：算本 App 生成的新文字），用 App 打开交给 NSWorkspace，新建文件交给 NewFile，整理文件交给 FileMoves，
 // 压缩和解压交给 Archives，修复乱码文件名交给 NameRepair，隐藏的几样交给 FileFlags，哈希交给 FileHash。
@@ -77,6 +78,8 @@ nonisolated struct FinderLink: Equatable {
     case pinImages
     /// 吸附到网格并整理 files 那一个文件夹的窗口（或桌面）；at：右键那一刻的鼠标位置（主屏左上角原点）
     case cleanUp(byDate: Bool, at: CGPoint?)
+    /// 自己的脚本（FinderScripts）；blank：在空白处点的，files 是那个文件夹
+    case script(path: String, blank: Bool)
 
     /// 对应设置里的哪一项（nil：不归哪一项管，「在“X”中打开」跟着 App 列表）
     var item: FinderMenuItem? {
@@ -90,6 +93,7 @@ nonisolated struct FinderLink: Equatable {
       case .translateImageText: .translateText
       case .pinImages: .pin
       case .cleanUp: .cleanUp
+      case .script: .scripts
       case .tooMany, .customize: nil
       case .newFile, .customSuffix, .showTemplates, .newFromClipboard: .newFile
       case .transfer(let move, _): move ? .transfer : .copyTo
@@ -103,6 +107,12 @@ nonisolated struct FinderLink: Equatable {
       case .copyHash: .hash
       case .erase: .erase
       }
+    }
+
+    /// 设置里开着没有。新建文件有两项（空白处的、选中时的），开着一项就认：网址里不分是从哪一项点的
+    @MainActor var isAllowed: Bool {
+      guard let item else { return true }
+      return item.isOn || (item == .newFile && FinderMenuItem.newBeside.isOn)
     }
   }
 
@@ -121,6 +131,8 @@ nonisolated struct FinderLink: Equatable {
   /// 「翻译图中文字」「钉到屏幕」交给 App（识字、翻译浮窗、钉图都在 AppDelegate；单测里是 nil）
   @MainActor static var translateImageText: ((URL) -> Void)?
   @MainActor static var pinImages: (([URL]) -> Void)?
+  /// 自己的脚本交给启动器跑（LauncherModel.runFromFinder；单测里是 nil）
+  @MainActor static var runScript: ((_ path: String, _ files: [URL], _ blank: Bool) -> Void)?
   /// 一次最多这么多个：访达里全选几万个文件再右键，网址长得离谱，拷贝的字也没人要
   static let maxFiles = 2000
 
@@ -234,6 +246,10 @@ nonisolated struct FinderLink: Equatable {
       let by = one("by")
       guard by == nil || by == "name" || by == "date" else { return nil }
       action = .cleanUp(byDate: by == "date", at: one("at").flatMap(point))
+    case "script" where !files.isEmpty:
+      // 是不是脚本文件夹里的、写没写 @kitty.finder，跑之前再认（runFromFinder）
+      guard let path = one("script"), path.hasPrefix("/"), !path.contains("\0") else { return nil }
+      action = .script(path: path, blank: one("blank") == "1")
     default:
       return nil
     }
@@ -506,12 +522,14 @@ nonisolated struct FinderLink: Equatable {
   }
 
   /// 换上问到的文件：去掉 finder，后面接 file（和扩展交过来的写法一样，接着照常核对）
-  static func withFiles(_ url: URL, _ paths: [String]) -> URL? {
+  /// blank：没选中东西，换上的是前面那个窗口的文件夹（右键脚本要分得清）
+  static func withFiles(_ url: URL, _ paths: [String], blank: Bool = false) -> URL? {
     guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
       return nil
     }
     components.queryItems =
       (components.queryItems ?? []).filter { $0.name != "finder" && $0.name != "file" }
+      + (blank ? [URLQueryItem(name: "blank", value: "1")] : [])
       + paths.map { URLQueryItem(name: "file", value: $0) }
     return components.url
   }
@@ -523,6 +541,7 @@ nonisolated struct FinderLink: Equatable {
   static let finderScript = """
     tell application "Finder"
       set folderPath to ""
+      if (count of Finder windows) is 0 then set folderPath to "\(noWindowMark)"
       try
         set folderPath to POSIX path of ((target of Finder window 1) as alias)
       end try
@@ -537,6 +556,8 @@ nonisolated struct FinderLink: Equatable {
     end tell
     """
 
+  /// 一个访达窗口都没开着时 finderScript 在文件夹那里写的（不是路径：不以 / 开头）
+  static let noWindowMark = "kitty-no-window"
   /// 选中的太多时 finderScript 回的那一句
   static let tooManyMark = "kitty-too-many"
 
@@ -551,50 +572,24 @@ nonisolated struct FinderLink: Equatable {
   @MainActor private static var askingFinder = false
 
   /// osascript 的输出拆成文件夹（空的是 nil）和选中的，路径结尾的「/」去掉；结尾 osascript 自己加的换行去掉
-  static func finderAnswer(_ output: String) -> (folder: String?, selection: [String]) {
+  static func finderAnswer(_ output: String) -> FinderAnswer {
     var text = Substring(output)
     if text.hasSuffix("\n") { text = text.dropLast() }
     let parts = text.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
-    guard let first = parts.first else { return (nil, []) }
-    return (first.isEmpty ? nil : plain(first), parts.dropFirst().filter { !$0.isEmpty }.map(plain))
+    guard let first = parts.first else { return (nil, [], true) }
+    return (
+      first.hasPrefix("/") ? plain(first) : nil,
+      parts.dropFirst().filter { !$0.isEmpty }.map(plain), first != noWindowMark
+    )
   }
+
+  /// folder：前面那个窗口显示的文件夹（不是文件夹、没有窗口是 nil）；hasWindow：开着访达窗口
+  typealias FinderAnswer = (folder: String?, selection: [String], hasWindow: Bool)
 
   /// 问访达选中了什么、前面那个窗口是哪个文件夹，按 scope 挑出文件，换上再照常做（见文件头「工具栏按钮」）
   @MainActor static func performAskingFinder(_ url: URL, scope: FinderScope, island: Island?) async
   {
-    guard !askingFinder else { return }
-    askingFinder = true
-    defer { askingFinder = false }
-    // 第一次时系统的授权框要等用户点：给足时间（苹果事件自己 2 分钟超时）
-    guard
-      let result = try? await Subprocess.run(
-        "/usr/bin/osascript", ["-e", finderScript], captures: true, timeout: .seconds(150))
-    else {
-      island?.show("没能问访达选中了什么", tone: .error)
-      return
-    }
-    // 到点被停掉（授权框一直没人点、访达卡住）：标准错误是空的，单独说
-    if result.signaled {
-      island?.show("访达一直没有回答", detail: "系统问要不要允许控制访达的话，点允许再试一次", tone: .warning)
-      return
-    }
-    if result.output.hasPrefix(tooManyMark) {
-      island?.show("一次最多 \(maxFiles) 项", detail: "少选一些再点", tone: .warning)
-      return
-    }
-    guard result.status == 0 else {
-      if result.error.contains("-1743") || result.error.contains("-1744") {
-        island?.show(
-          "没有控制访达的授权",
-          detail: "工具栏按钮要它才知道你选中了什么：在 系统设置 › \(Permissions.privacyPane) › 自动化 里打开",
-          tone: .warning, actions: [.settings(for: .automation)])
-      } else if !result.error.contains("-128") {
-        island?.show(
-          "没能问访达选中了什么", detail: "\(Island.excerpt(result.error))", tone: .error)
-      }
-      return
-    }
-    let answer = finderAnswer(result.output)
+    guard let answer = await askFinder(island: island) else { return }
     let paths: [String] =
       switch scope {
       case .items: answer.selection
@@ -611,8 +606,46 @@ nonisolated struct FinderLink: Equatable {
       island?.show("一次最多 \(maxFiles) 项", detail: "少选一些再点", tone: .warning)
       return
     }
-    guard let rebuilt = withFiles(url, paths) else { return }
+    guard let rebuilt = withFiles(url, paths, blank: scope == .auto && answer.selection.isEmpty)
+    else { return }
     perform(rebuilt, island: island)
+  }
+
+  /// 问访达选中了什么、前面那个窗口是哪个文件夹（工具栏按钮、弹出的菜单）；没问成的岛上说原因，是 nil
+  @MainActor static func askFinder(island: Island?) async -> FinderAnswer? {
+    guard !askingFinder else { return nil }
+    askingFinder = true
+    defer { askingFinder = false }
+    // 第一次时系统的授权框要等用户点：给足时间（苹果事件自己 2 分钟超时）
+    guard
+      let result = try? await Subprocess.run(
+        "/usr/bin/osascript", ["-e", finderScript], captures: true, timeout: .seconds(150))
+    else {
+      island?.show("没能问访达选中了什么", tone: .error)
+      return nil
+    }
+    // 到点被停掉（授权框一直没人点、访达卡住）：标准错误是空的，单独说
+    if result.signaled {
+      island?.show("访达一直没有回答", detail: "系统问要不要允许控制访达的话，点允许再试一次", tone: .warning)
+      return nil
+    }
+    if result.output.hasPrefix(tooManyMark) {
+      island?.show("一次最多 \(maxFiles) 项", detail: "少选一些再点", tone: .warning)
+      return nil
+    }
+    guard result.status == 0 else {
+      if result.error.contains("-1743") || result.error.contains("-1744") {
+        island?.show(
+          "没有控制访达的授权",
+          detail: "要它才知道你在访达里选中了什么：在 系统设置 › \(Permissions.privacyPane) › 自动化 里打开",
+          tone: .warning, actions: [.settings(for: .automation)])
+      } else if !result.error.contains("-128") {
+        island?.show(
+          "没能问访达选中了什么", detail: "\(Island.excerpt(result.error))", tone: .error)
+      }
+      return nil
+    }
+    return finderAnswer(result.output)
   }
 
   @MainActor static func perform(_ url: URL, island: Island?) {
@@ -631,17 +664,24 @@ nonisolated struct FinderLink: Equatable {
         url, scheme: Bundle.main.bundleIdentifier ?? "",
         key: UserDefaults.standard.string(forKey: Prefs.finderMenuKey), apps: openWithApps,
         folders: FileMoves.folders, isVolume: FileMoves.isExternalVolume),
-      link.action.item?.isOn != false
+      link.action.isAllowed
     else {
       island?.show("这一项没做成", detail: "设置刚改过的话，再右键一次", tone: .warning)
       return
     }
+    link.run(island: island)
+  }
+
+  /// 做这一项（右键交过来、核对过的，或者自己弹出的菜单里点的）
+  @MainActor func run(island: Island?) {
+    let link = self
+    let maxFiles = Self.maxFiles
     Log.finderMenu.info("右键：\(Log.caseName(link.action)) · \(link.files.count) 个")
     switch link.action {
     case .copyPaths(let shell):
-      Task { await copyPaths(link.files, shell: shell, island: island) }
+      Task { await Self.copyPaths(link.files, shell: shell, island: island) }
     case .copyNames(let stem):
-      let text = nameText(link.files, stem: stem) {
+      let text = Self.nameText(link.files, stem: stem) {
         let values = try? $0.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
         return values?.isDirectory == true && values?.isPackage != true
       }
@@ -662,7 +702,7 @@ nonisolated struct FinderLink: Equatable {
         island?.show("选中的东西不在了", detail: "可能刚被移走或删掉", tone: .warning)
         return
       }
-      Task { await open(existing, with: app, island: island) }
+      Task { await Self.open(existing, with: app, island: island) }
     case .newFile(let name, let mine):
       NewFile.create(template: name, mine: mine, in: link.files[0], island: island)
     case .customSuffix:
@@ -692,11 +732,11 @@ nonisolated struct FinderLink: Equatable {
         Archives.extract(link.files, island: island)
       }
     case .copyImageText:
-      copyImageText?(link.files)
+      Self.copyImageText?(link.files)
     case .scanCodes:
-      scanCodes?(link.files)
+      Self.scanCodes?(link.files)
     case .transcribe:
-      transcribe?(link.files)
+      Self.transcribe?(link.files)
     case .fixNames:
       NameRepair.fix(link.files, island: island)
     case .toggleHiddenFiles:
@@ -710,25 +750,31 @@ nonisolated struct FinderLink: Equatable {
     case .erase:
       FileMoves.erase(link.files, island: island)
     case .customize:
-      customize?()
+      Self.customize?()
     // 翻译图中文字归翻译、钉到屏幕归截图：功能关着不做（扩展本来就不出，菜单弹出来之后才关的）
     case .translateImageText:
       guard Feature.translate.isOn else {
         island?.show("这一项没做成", detail: "「翻译」在 Kitty Tools 里关着", tone: .warning)
         return
       }
-      translateImageText?(link.files[0])
+      Self.translateImageText?(link.files[0])
     case .pinImages:
       guard Feature.screenshot.isOn else {
         island?.show("这一项没做成", detail: "「截图」在 Kitty Tools 里关着", tone: .warning)
         return
       }
-      pinImages?(link.files)
+      Self.pinImages?(link.files)
     case .cleanUp(let byDate, let point):
       Task {
         await IconCleanup.run(
           folder: link.files[0], at: point, order: byDate ? .date : .name, island: island)
       }
+    case .script(let path, let blank):
+      guard Feature.launcher.isOn, AppDelegate.scriptsOn else {
+        island?.show("这一项没做成", detail: "「脚本命令」在 Kitty Tools 里关着", tone: .warning)
+        return
+      }
+      Self.runScript?(path, link.files, blank)
     }
   }
 }

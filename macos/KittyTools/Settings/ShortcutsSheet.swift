@@ -382,6 +382,8 @@ struct ShortcutsSheet: View {
           Entry("⌃↩", text: "用第一个网页搜索搜输入的文字"),
           Entry("⌘K", "→", text: "打开 / 关闭操作菜单：选中项的全部操作（→ 要在搜索词末尾按；右键同一份）"),
           Entry("Tab", text: "补全（计算结果接着算、目录接着往下找）"),
+          Entry("⇧Tab", "⌘↑", "⌫", text: "列文件夹时：回到上一级（⌫ 要在路径末尾的 / 后面按）"),
+          Entry("⇧⌘.", text: "列文件夹时：显示 / 不显示隐藏的项目"),
           // 第七轮体检 N3：计算器那一行也算时区和日期（TimeQuery）；例子要真能解析（LocalizationTests.examplesParse）
           Entry("↩", text: "时区和日期：直接输「东京时间」「伦敦 3pm 是北京几点」「今天 + 30 天」「12月25日 星期几」，↩ 粘贴结果"),
           Entry("⌘C", text: "复制路径、网址或计算结果"),
@@ -780,6 +782,14 @@ struct ShortcutsSheet: View {
           Entry("`", "↓", text: "App 图标样式里同一个 App 合成一格时：在它的窗口里挑"),
           Entry(text: "滚轮上下翻排；悬停卡片时角上能关闭、最小化、进出全屏"),
           Entry("Esc", text: "不切了，收起"),
+        ]),
+      // 访达右键（2026-12-31）：弹出的菜单，FinderMenu/FinderMenuPopup
+      Group(
+        title: "访达右键", symbol: HotKeyAction.finderPopup.symbol, color: Style.Family.finderMenu,
+        globals: [.finderPopup],
+        entries: [
+          Entry(text: "对着选中的东西；没选中时对着打开的文件夹，鼠标在桌面上时对着桌面"),
+          Entry("⌥", text: "按住：拷贝路径换成终端写法、拷贝名称不带扩展名、解压到…自己选位置"),
         ]),
       // 保持唤醒（第一个插件，2026-11-12）：插件排在功能后面；没添加时这一组不列（按全局键的功能算）
       Group(

@@ -756,6 +756,9 @@ import AppKit
   /// 剪切了、剪贴板还没换过
   static var hasCut: Bool { cutChange == NSPasteboard.general.changeCount && !cutList.isEmpty }
 
+  /// 剪切了几项（作废了是 0）
+  static var cutCount: Int { hasCut ? cutList.count : 0 }
+
   /// 忘掉剪切（粘贴之后、App 启动时：剪贴板的 changeCount 每次登录从头数，留着的会在几天后「复活」）
   static func forgetCut() {
     cutList = []

@@ -11,7 +11,7 @@ extension LauncherModel {
   }
 
   /// 列表里的分组标题：空查询「收藏」「常用」，文件搜索只输了关键词时「最近打开和下载的文件」，
-  /// 系统命令只输了关键词时「正在运行的 App」/「可推出的磁盘」，路径模式列文件夹时见 showPath
+  /// 系统命令只输了关键词时「正在运行的 App」/「可推出的磁盘」
   var groups: [Group] {
     if isShowingRecent {
       var groups: [Group] = []
@@ -30,7 +30,7 @@ extension LauncherModel {
     if let commandRequest, commandRequest.terms.isEmpty {
       return [Group(row: 0, title: commandRequest.verb.groupTitle)]
     }
-    guard fileRequest?.terms.isEmpty == true else { return pathGroups }
+    guard fileRequest?.terms.isEmpty == true else { return [] }
     // 还没问过授权时那一行排在最前（产品体检 B2）：分组标题接在它下面，只剩它一行时不要标题
     let row = results.first?.target == FileSearch.accessTarget ? 1 : 0
     return row < max(results.count, 1)
@@ -255,9 +255,6 @@ extension LauncherModel {
     pathPending = false
     pathWait?.cancel()
     pathWait = nil
-    // 换目录时先留着（要的目录没读到之前，看得见的还是上一次的行）
-    let request = PathBrowser.request(for: query)
-    if request == nil { pathGroups = [] }
     armed = nil
     listTask?.cancel()
     listTask = nil
@@ -304,9 +301,9 @@ extension LauncherModel {
       return
     }
     // 以 / 或 ~/ 开头：路径模式，只出路径的行（2026-11-18，PathBrowser）
-    if let request {
-      pathRequest = request
-      showPath(request)
+    pathRequest = PathBrowser.request(for: query)
+    if let pathRequest {
+      showPath(pathRequest)
       return
     }
     emptyText = String(localized: "没有匹配的结果")
@@ -704,7 +701,6 @@ extension LauncherModel {
     pathWait = nil
     pathPending = false
     var rows: [LauncherItem] = []
-    pathGroups = []
     if let problem = listing.problem {
       // 不在了的文件夹不出面包屑那一行
       if filter.isEmpty, problem != .missing { rows.append(pathFolderRow(directory, typed: typed)) }
@@ -720,8 +716,6 @@ extension LauncherModel {
       if filter.isEmpty {
         let hasHidden = PathBrowser.hasHidden(listing.entries)
         rows.append(pathFolderRow(directory, typed: typed, showsHidden: hasHidden ? shows : nil))
-        // 面包屑和里面的东西之间一条线
-        if !picked.entries.isEmpty { pathGroups = [Group(row: 1, title: nil)] }
       }
       rows += picked.entries.map { pathRow($0, in: directory, typed: typed) }
       let more = picked.total - picked.entries.count
@@ -763,7 +757,6 @@ extension LauncherModel {
     pathWait = Task {
       try? await Task.sleep(for: .milliseconds(150))
       guard !Task.isCancelled, pathRequest != nil else { return }
-      pathGroups = []
       results = []
       emptyText = String(localized: "正在读取…")
     }
@@ -795,10 +788,19 @@ extension LauncherModel {
     if let keep { _ = reselect(keep) }
   }
 
-  /// 点面包屑的一截、文件夹行尾的箭头：换到那个文件夹。开着的 ⌘K 菜单说的是原来那一行，先收起
+  /// 点面包屑的一截、文件夹行尾的箭头，和往上走的几个键：换到那个文件夹。往上走时选中来的那一支，Tab 就能回去。
+  /// 开着的 ⌘K 菜单说的是原来那一行，先收起
   func goToPath(_ path: String) {
     showsActions = false
+    let from = pathRequest.map {
+      $0.name.isEmpty ? $0.directory : PathBrowser.child($0.name, of: $0.directory)
+    }
     query = path
+    guard let from, let directory = pathRequest?.directory,
+      let branch = PathBrowser.branch(to: from, in: directory)
+    else { return }
+    let id = LauncherItem(kind: .path, target: branch, title: "", subtitle: "").id
+    if pathPending { resumedSelection = id } else { reselect(id) }
   }
 
   /// 第一行末尾有没有那只眼睛：在筛选、里面没有隐藏的、读不出来时没有，⇧⌘. 也就不管用
@@ -883,12 +885,18 @@ extension LauncherModel {
   static let accessTargets = Set(
     [FileSearch.accessTarget] + Browsers.all.map { browserAccessPrefix + $0.id })
 
-  /// ⇧Tab：路径模式里回到上一级
+  /// ⇧Tab、⌘↑、⌫（goesUpOnDelete）：路径模式里回到上一级
   func goUpPath() {
     guard pathRequest != nil, let up = PathBrowser.parentQuery(of: query) else {
       return NSSound.beep()
     }
-    query = up
+    goToPath(up)
+  }
+
+  /// ⌫ 退一级：列着一个文件夹、路径以 / 结尾时（只删掉那个 / 的话列表不变，等于白按）。「~/」「/」照常删字，按住不放能清空
+  var goesUpOnDelete: Bool {
+    pinnedRows > 0 && query.hasSuffix("/") && query != "~/"
+      && PathBrowser.parentQuery(of: query) != nil
   }
 
   /// 收藏、常用里的文件、应用程序目录以外的 App 还在不在：在主线程外查（卡住的盘不能冻住 App），查完有变化就重列
@@ -1487,7 +1495,12 @@ extension LauncherModel {
   }
 
   @discardableResult private func reselect(_ id: String) -> Bool {
-    guard let index = results.firstIndex(where: { $0.id == id }) else { return false }
+    // 手打的路径大小写可以和盘上的不一样
+    guard
+      let index = results.firstIndex(where: { $0.id == id })
+        ?? (pathRequest == nil
+          ? nil : results.firstIndex { $0.id.caseInsensitiveCompare(id) == .orderedSame })
+    else { return false }
     selection = index
     // 文件搜索的后续批次到了也留在这一项上
     userMovedSelection = true

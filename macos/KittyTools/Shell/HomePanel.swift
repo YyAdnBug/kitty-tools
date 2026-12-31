@@ -102,11 +102,12 @@ enum Home {
   /// 窗口切换器的两项（2026-12-14）：按住修饰键连按、松开就切，点格子没有可松的键
   /// 窗口布局的十九项（2026-12-19）：插件那一节会多出一大片；它们在右键菜单的「窗口布局」子菜单、启动器、快捷键里
   /// 长截图、取色（2026-12-24）：点「截图」进去按 S / C 就是，截图那一节已经两行
+  /// 弹出访达右键菜单（2026-12-31）：菜单弹在鼠标旁边，从主界面点的话鼠标不在访达里
   static let unlisted = Set<HotKeyAction>(
     [
       .home, .pinClipboard, .noteFromSelection, .transcribe, .menuBarTidyAll,
       .menuBarTidyPanel, .menuBarTidyProfile, .menuBarTidyPresent, .pasteNext, .windowSwitcher,
-      .windowSwitcherApp, .scrollScreenshot, .pickColor,
+      .windowSwitcherApp, .scrollScreenshot, .pickColor, .finderPopup,
     ] + HotKeyAction.windowLayoutActions)
 
   /// 不让藏、不让排的：钉图那两项只在有钉图时才出现（设置里的列表、快捷键页右键「在主界面显示」都不列）

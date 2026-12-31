@@ -84,6 +84,14 @@ import UniformTypeIdentifiers
     let none = FinderLink.finderAnswer("\0\n")
     #expect(none.folder == nil && none.selection.isEmpty)
     #expect(FinderLink.finderAnswer("").folder == nil)
+    // 一个访达窗口都没开着：弹出的菜单当桌面；窗口显示的不是文件夹的（搜索结果）分得开
+    #expect(none.hasWindow)
+    let closed = FinderLink.finderAnswer("\(FinderLink.noWindowMark)\0\n")
+    #expect(!closed.hasWindow && closed.folder == nil && closed.selection.isEmpty)
+    // 右键脚本在没选中东西时点的：换上文件夹，另标 blank
+    let script = link("do=script&key=K-123&script=/s/a.sh&finder=auto")
+    let blank = try #require(FinderLink.withFiles(script, ["/a"], blank: true))
+    #expect(parse(blank)?.action == .script(path: "/s/a.sh", blank: true))
     // 选中的文件夹也去掉结尾的「/」（同右键）；根目录留着
     let folders = FinderLink.finderAnswer("/\0/Users/x/项目/\0\n")
     #expect(folders.folder == "/" && folders.selection == ["/Users/x/项目"])
@@ -91,6 +99,57 @@ import UniformTypeIdentifiers
     #expect(
       FinderLink.finderScript.contains(
         "> \(FinderLink.maxFiles) then return \"\(FinderLink.tooManyMark)\""))
+  }
+
+  /// 自己的脚本（issue #126）的网址
+  @Test func scriptParse() {
+    let script = parse(link("do=script&key=K-123&script=/s/a%20b.sh&file=/x&file=/y"))
+    #expect(script?.action == .script(path: "/s/a b.sh", blank: false) && script?.files.count == 2)
+    #expect(parse(link("do=script&key=K-123&script=a.sh&file=/x")) == nil)
+    #expect(parse(link("do=script&key=K-123&file=/x")) == nil)
+    #expect(parse(link("do=script&key=K-123&script=/s/a.sh")) == nil)
+    #expect(parse(link("do=script&key=wrong&script=/s/a.sh&file=/x")) == nil)
+  }
+
+  /// 弹出的菜单（FinderMenuPopup）：对着什么出哪几项、放哪；点下去的动作不在这里跑（单测里不碰剪贴板和文件）
+  @Test func popupMenu() throws {
+    let suite = TestDefaults.name("FinderPopup")
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(suite) }
+    for item in FinderMenuItem.allCases {
+      defaults.set(item.defaultOn, forKey: item.prefsKey)
+      defaults.set(item.defaultTop, forKey: item.topKey)
+    }
+    let titles = { (picked: FinderMenuPopup.Picked) in
+      FinderMenuPopup.menu(for: picked, defaults: defaults, island: nil).items
+        .filter { !$0.isAlternate }.map { $0.isSeparatorItem ? "-" : $0.title }
+    }
+    let home = URL(filePath: "/tmp/云盘", directoryHint: .isDirectory)
+    let file = titles(.init(files: [URL(filePath: "/tmp/云盘/a.txt")], folder: home))
+    #expect(Array(file.prefix(5)) == ["a.txt", "拷贝路径", "移动到", "压缩为", "-"])
+    #expect(file.contains("在旁边新建文件") && !file.contains("新建文件"))
+    #expect(!file.contains("解压到这里"))
+    #expect(file.last == "自定菜单…")
+    let zip = titles(.init(files: [URL(filePath: "/tmp/a.zip")], folder: home))
+    #expect(zip[1] == "解压到这里" && !zip.contains("压缩为"))
+    let two = titles(
+      .init(files: [URL(filePath: "/tmp/a"), URL(filePath: "/tmp/b")], folder: home))
+    #expect(two.prefix(2) == ["选中的 2 项", "拷贝路径"])
+    let blank = titles(.init(files: [], folder: home))
+    #expect(Array(blank.prefix(4)) == ["文件夹「云盘」", "新建文件", "拷贝路径", "-"])
+    #expect(blank.contains("吸附到网格并整理") && !blank.contains("移动到"))
+    // 关掉的不出；按住 ⌥ 换的那几项跟在原来那项后面
+    defaults.set(false, forKey: FinderMenuItem.copyPath.prefsKey)
+    #expect(!titles(.init(files: [], folder: home)).contains("拷贝路径"))
+    let menu = FinderMenuPopup.menu(
+      for: .init(files: [URL(filePath: "/tmp/a.zip")], folder: home), defaults: defaults,
+      island: nil)
+    #expect(menu.items[2].isAlternate && menu.items[2].title == "解压到…")
+    // 每一项都有图标、点得动（有子菜单的除外）
+    for item in menu.items.dropFirst() where !item.isSeparatorItem {
+      #expect(item.image != nil, "\(item.title)")
+      #expect(item.submenu != nil || item.action != nil, "\(item.title)")
+    }
   }
 
   @Test func copyAndOpenParse() {
@@ -548,10 +607,16 @@ import UniformTypeIdentifiers
     }
     let items = { (entries: [FinderMenuItem.Entry]) in entries.map(\.item) }
     let image = FinderMenuItem.layout(.image, apps: 1, placement: defaults)
-    #expect(items(image.group) == [.copyName, .translateText, .pin, .copyTo, .cut, .openWith])
+    #expect(
+      items(image.group) == [
+        .newBeside, .copyName, .translateText, .pin, .copyTo, .cut, .openWith,
+      ])
     let file = FinderMenuItem.layout(.file, apps: 1, placement: defaults)
     #expect(items(file.top) == [.copyPath, .transfer, .compress])
-    #expect(items(file.group) == [.copyName, .copyTo, .cut, .openWith])
+    #expect(items(file.group) == [.newBeside, .copyName, .copyTo, .cut, .openWith])
+    // 自己的脚本（issue #126）：列得出几个就几项，跟在「在“X”中打开」后面
+    let scripted = FinderMenuItem.layout(.file, apps: 1, scripts: [0, 2], placement: defaults)
+    #expect(scripted.group.map(\.id).suffix(3) == ["OpenWith.0", "Scripts.0", "Scripts.2"])
     #expect(
       items(FinderMenuItem.layout(.image, apps: 1, placement: defaults).top) == [
         .copyText, .copyPath, .transfer, .compress,
@@ -577,7 +642,7 @@ import UniformTypeIdentifiers
     #expect(grouped.top.isEmpty)
     #expect(
       items(grouped.group) == [
-        .copyPath, .copyName, .transfer, .copyTo, .cut, .compress, .openWith,
+        .newBeside, .copyPath, .copyName, .transfer, .copyTo, .cut, .compress, .openWith,
       ])
     // 默认关的打开、放第一层：排在按类型的后面、照菜单里的顺序
     let erase = FinderMenuItem.layout(.archive, apps: 0) { $0 == .erase ? .top : defaults($0) }
@@ -589,7 +654,7 @@ import UniformTypeIdentifiers
     #expect(FinderMenuItem.cut.absence(in: .blank) != nil)
     #expect(FinderMenuItem.openWith.absence(in: .blank) == nil)
     for target in FinderMenuItem.Target.allCases {
-      let shown = Set(items(FinderMenuItem.layout(target, apps: 1) { _ in .top }.top))
+      let shown = Set(items(FinderMenuItem.layout(target, apps: 1, scripts: [0]) { _ in .top }.top))
       for item in FinderMenuItem.allCases {
         #expect(shown.contains(item) == item.appears(in: target), "\(item) \(target)")
       }
@@ -810,17 +875,24 @@ import UniformTypeIdentifiers
       String($0.output.1)
     }
     #expect(listed == Archives.suffixes)
-    // 乱码判断两份逐字一样
-    let app = try String(
-      contentsOf: root.appending(path: "KittyTools/FinderMenu/NameRepair.swift"), encoding: .utf8)
-    let block = { (text: String) -> Substring? in
-      guard let start = text.range(of: "// BEGIN NameRepair"),
-        let end = text.range(of: "// END NameRepair")
-      else { return nil }
-      return text[start.lowerBound..<end.upperBound]
+    // 乱码判断、右键脚本什么时候出：两份逐字一样
+    for (name, file) in [("NameRepair", "NameRepair"), ("ScriptScope", "FinderScripts")] {
+      let app = try String(
+        contentsOf: root.appending(path: "KittyTools/FinderMenu/\(file).swift"), encoding: .utf8)
+      let block = { (text: String) -> Substring? in
+        guard let start = text.firstRange(of: "// BEGIN \(name)"),
+          let from = text[start.upperBound...].firstIndex(of: "\n"),
+          let end = text.range(of: "// END \(name)")
+        else { return nil }
+        return text[from..<end.upperBound]
+      }
+      #expect(block(app) != nil)
+      #expect(block(app) == block(source), "\(name)")
     }
-    #expect(block(app) != nil)
-    #expect(block(app) == block(source))
+    // 右键脚本的名单、两个开关的键名
+    for key in [Prefs.finderScripts, Prefs.launcherScripts, Feature.launcher.prefsKey] {
+      #expect(source.contains("\"\(key)\""), "\(key)")
+    }
   }
 
   /// 设置页那一行的三种样子（issue #54）：系统里打开着、访达也开着，扩展却没在跑 = 被拦下了；访达没开着看不出来，当没事

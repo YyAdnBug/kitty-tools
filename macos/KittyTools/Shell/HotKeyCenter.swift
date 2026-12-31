@@ -464,7 +464,9 @@ enum HotKeyAction: String, CaseIterable {
     // 钉图两项（2026-12-24 用户：一键快捷键取消所有钉图；原来只是菜单项 MenuExtra）
     pinsToggle, pinsClose,
     // 长截图、取色（2026-12-24「自己设快捷键」）：原来只能进了截图再按 S / C
-    scrollScreenshot, pickColor
+    scrollScreenshot, pickColor,
+    // 在访达里弹出右键里的那几项（2026-12-31，FinderMenu/FinderMenuPopup）
+    finderPopup
 
   var title: String { String(localized: titleResource) }
 
@@ -536,6 +538,7 @@ enum HotKeyAction: String, CaseIterable {
     case .layoutRestore: "还原窗口"
     case .layoutPreviousDisplay: "移到上一块屏幕"
     case .layoutNextDisplay: "移到下一块屏幕"
+    case .finderPopup: "弹出访达右键菜单"
     }
   }
 
@@ -543,6 +546,7 @@ enum HotKeyAction: String, CaseIterable {
   var rowNote: LocalizedStringResource? {
     switch self {
     case .pasteNext: "剪贴板 ⌘K「排成队列」后按它粘下一条；授权了辅助功能，直接按 ⌘V 就会自动换下一条"
+    case .finderPopup: "在访达里按它，鼠标旁边弹出右键里的那几项；iCloud 云盘、网盘的文件夹里也能用"
     default: nil
     }
   }
@@ -614,6 +618,8 @@ enum HotKeyAction: String, CaseIterable {
     case .pinsToggle, .pinsClose: nil
     // 长截图、取色（2026-12-24）不设默认键：截图里按 S / C 就有，常用的人自己设
     case .scrollScreenshot, .pickColor: nil
+    // 弹出访达右键菜单（2026-12-31）不设默认键：右键出得来的地方用不着它，常待在网盘文件夹里的人自己设
+    case .finderPopup: nil
     // 截图历史（2026-10-26 拍板 C2）：不占默认键，要的人自己设
     case .shotHistory: nil
     // 晾衣绳（第十族，2026-10-26 拍板 C1）：主入口是鼠标停到菜单栏那一条上，键给要的人自己设
@@ -843,6 +849,7 @@ enum HotKeyAction: String, CaseIterable {
     // 「打开刘海岛」2026-11-13 起归刘海岛插件（原来 nil、一直在）；岛上的提示不归它
     case .island: .island
     case .home: nil
+    case .finderPopup: .finderMenu
     case .layoutLeftHalf, .layoutRightHalf, .layoutTopHalf, .layoutBottomHalf, .layoutTopLeft,
       .layoutTopRight, .layoutBottomLeft, .layoutBottomRight, .layoutFirstThird, .layoutCenterThird,
       .layoutLastThird, .layoutFirstTwoThirds, .layoutLastTwoThirds, .layoutMaximize,
@@ -926,6 +933,8 @@ enum HotKeyAction: String, CaseIterable {
     ("启动台", [.launchpad]),
     // 窗口切换器（2026-12-14）归程序坞预览：节名同设置页
     ("程序坞预览", [.windowSwitcher, .windowSwitcherApp]),
+    // 访达右键（2026-12-31）：同设置侧栏，排在程序坞预览后面
+    ("访达右键", [.finderPopup]),
     // 插件排在功能后面（同设置侧栏）。保持唤醒：菜单栏里同提醒，只有一项带子菜单（AppDelegate.addKeepAwakeMenu）
     ("保持唤醒", [.keepAwake]),
     // App 快捷键（插件，2026-11-17）：排在启动台后面、刘海岛前面（同设置侧栏）
@@ -1058,6 +1067,7 @@ enum HotKeyAction: String, CaseIterable {
     case .layoutRestore: "arrow.uturn.backward"
     case .layoutPreviousDisplay: "rectangle.lefthalf.inset.filled.arrow.left"
     case .layoutNextDisplay: "rectangle.righthalf.inset.filled.arrow.right"
+    case .finderPopup: SettingsPage.finderMenu.symbol
     }
   }
 
@@ -1084,6 +1094,7 @@ enum HotKeyAction: String, CaseIterable {
       .menuBarTidyPresent:
       Style.Family.menuBarTidy
     case .island, .home: Style.Family.general
+    case .finderPopup: Style.Family.finderMenu
     case .layoutLeftHalf, .layoutRightHalf, .layoutTopHalf, .layoutBottomHalf, .layoutTopLeft,
       .layoutTopRight, .layoutBottomLeft, .layoutBottomRight, .layoutFirstThird, .layoutCenterThird,
       .layoutLastThird, .layoutFirstTwoThirds, .layoutLastTwoThirds, .layoutMaximize,
