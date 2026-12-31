@@ -1,6 +1,6 @@
 // 平滑滚动（PLAN-v31、PLAN-v56，照 mac SmoothScrollTests：f9252831、bd4141a8、28ba3264，0.12.0 的 d59a20eb、4f332c22、5367d9a3）的纯函数：
 // 哪些滚轮归它管（触控板和高分辨率滚轮分开）、修饰键和反向、滚多远、怎么滑（两级低通、整数单位不丢、换地方扔掉剩下的）、滚轮抖一下不理、
-// 停用的程序、设置页的橙字、屏幕边上的滚轮。钩子、注入、亮度和音量不测（HANDTEST 2430 起、PLAN-v56 §4）。
+// 停用的程序、设置页的橙字、屏幕边上的滚轮。钩子、注入、亮度和音量不测（HANDTEST 2430 起、PLAN-v56 §4）。柔和模式的曲线在 ScrollModeTests。
 // 期望值照 mac：那边一行 40 点，这边一格 120 个滚轮单位，倍数一样。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -379,9 +379,43 @@ public sealed class SmoothScrollTests
 
         Assert.AreEqual(-120, sent);
         motion.Add(30, -10);
-        motion.Add(-5, 0);
+        motion.Add(-5, -10);
         Assert.AreEqual(-5.0, motion.RemainingX);
-        Assert.AreEqual(-10.0, motion.RemainingY);
+        Assert.AreEqual(-20.0, motion.RemainingY);
+    }
+
+    /// <summary>上下滑到一半改拨左右：剩下的扔掉，不斜着走；改回来同样（mac motionDropsOtherAxis，期望值照 mac）。</summary>
+    [TestMethod]
+    public void MotionDropsOtherAxis()
+    {
+        var tau = Defaults.Tau;
+        var motion = new ScrollMotion();
+        for (var i = 0; i < 5; i++)
+        {
+            motion.Add(0, -40);
+        }
+
+        for (var i = 0; i < 6; i++)
+        {
+            motion.Step(1.0 / 60, tau);
+        }
+
+        Assert.IsTrue(motion.RemainingY < -40);
+        motion.Add(40, 0);
+        Assert.AreEqual(40.0, motion.RemainingX);
+        Assert.AreEqual(0.0, motion.RemainingY);
+        var sent = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            var (dx, dy) = motion.Step(1.0 / 60, tau);
+            Assert.AreEqual(0, dy);
+            sent += dx;
+        }
+
+        Assert.IsTrue(sent > 0 && motion.RemainingX > 0);
+        motion.Add(0, 40);
+        Assert.AreEqual(0.0, motion.RemainingX);
+        Assert.AreEqual(40.0, motion.RemainingY);
     }
 
     /// <summary>再拨一格换了地方（mac issue #50）：原来没滚完的扔掉、新地方只滚新拨的这一格；同一扇窗口里手晃几个像素接着叠。</summary>
@@ -417,6 +451,102 @@ public sealed class SmoothScrollTests
         var step = motion.Step(5, 0.12).Dy;
         Assert.IsTrue(step is > 0 and < 400, $"{step}");
         Assert.AreEqual(0, motion.Step(-1, 0.12).Dy);
+    }
+
+    /// <summary>连着快拨：第三下起一下比一下远；慢慢翻、拨得少、停久了、一直不抬手、换方向换地方都是 1 倍（mac flicksReachFurther，期望值照 mac）。</summary>
+    [TestMethod]
+    public void FlicksReachFurther()
+    {
+        var flicks = new WheelFlicks();
+        CollectionAssert.AreEqual(new[] { 1, 1, 1.5, 2.25 }, Roll(ref flicks, 4));
+        flicks = default;
+        Assert.AreEqual(WheelFlicks.Limit, Roll(ref flicks, 20)[^1]);
+        foreach (var (notches, step, rest) in new[] { (1, 0.0, 0.2), (2, 0.03, 0.25), (6, 0.1, 0.25), (5, 0.03, 0.5) })
+        {
+            flicks = default;
+            Assert.IsTrue(Roll(ref flicks, 8, notches, step, rest).All(factor => factor == 1), $"{notches} 格、{step} 秒、停 {rest} 秒");
+        }
+
+        flicks = default;
+        CollectionAssert.AreEqual(new[] { 1.0 }, Roll(ref flicks, 1, notches: 200));
+        foreach (var (dx, dy, target) in new[] { (0.0, 40.0, default(ScrollTarget)), (-40.0, 0.0, default(ScrollTarget)), (0.0, -40.0, new ScrollTarget(7, 7)) })
+        {
+            flicks = default;
+            Assert.AreEqual(3.375, Roll(ref flicks, 5)[^1]);
+            Assert.AreEqual(1.0, flicks.Factor(dx, dy, 101.7, target));
+        }
+
+        // Windows 上把几格并成一个事件的鼠标：两个事件四格也算一下快拨
+        flicks = default;
+        var time = 0.0;
+        var last = 0.0;
+        for (var i = 0; i < 3; i++, time += 0.25)
+        {
+            flicks.Factor(0, -240, time, notches: 2);
+            time += 0.03;
+            last = flicks.Factor(0, -240, time, notches: 2);
+        }
+
+        Assert.AreEqual(1.5, last);
+    }
+
+    /// <summary>拨 count 下，每下 notches 格、格与格 step 秒、两下之间停 rest 秒；返回每一下最后一格的倍数。</summary>
+    private static double[] Roll(ref WheelFlicks flicks, int count, int notches = 5, double step = 0.03, double rest = 0.25)
+    {
+        var time = 100.0;
+        var factors = new double[count];
+        for (var i = 0; i < count; i++)
+        {
+            for (var notch = 0; notch < notches; notch++)
+            {
+                time += notch > 0 ? step : 0;
+                factors[i] = flicks.Factor(0, -40, time);
+            }
+
+            time += rest;
+        }
+
+        return factors;
+    }
+
+    /// <summary>按住 Ctrl 平滑缩放：只认单独按着 Ctrl 的上下滚轮，往前拨一律放大，不管反向（mac commandZooms；mac 的 0.1 对数 = 这里的一格）。</summary>
+    [TestMethod]
+    public void ControlZooms()
+    {
+        var settings = Defaults with { CtrlZooms = true, ReverseVertical = true, Speed = 300 };
+        int? Zoom(WheelInput wheel, bool excluded = false) => ScrollSmoothing.ZoomStep(wheel, settings, excluded);
+        Assert.IsNull(ScrollSmoothing.ZoomStep(new WheelInput(120, Control: true), Defaults, excluded: false));
+        Assert.AreEqual(120, Zoom(new WheelInput(120, Control: true)));
+        Assert.AreEqual(-120, Zoom(new WheelInput(-120, Control: true)));
+        Assert.IsNull(Zoom(new WheelInput(120, Control: true), excluded: true));
+        foreach (var wheel in new[]
+                 {
+                     new WheelInput(120), new WheelInput(120, Horizontal: true, Control: true), new WheelInput(0, Control: true),
+                     new WheelInput(120, Alt: true, Control: true), new WheelInput(120, Shift: true, Control: true),
+                     new WheelInput(120, Control: true, Win: true), new WheelInput(30, Control: true, Touchpad: true),
+                     new WheelInput(30, Control: true, Injected: true),
+                 })
+        {
+            Assert.IsNull(Zoom(wheel), $"{wheel}");
+        }
+
+        // 高分辨率滚轮照它自己的零头，一下最多一格
+        Assert.AreEqual(30, Zoom(new WheelInput(30, Control: true)));
+        Assert.AreEqual(-120, Zoom(new WheelInput(-1210, Control: true)));
+    }
+
+    [TestMethod]
+    public void FrameRateFollowsTheScreen()
+    {
+        foreach (var (hertz, rate) in new[] { (0u, 60.0), (1u, 60.0), (50u, 50.0), (60u, 60.0), (75u, 75.0), (144u, 144.0), (360u, 240.0) })
+        {
+            Assert.AreEqual(rate, ScrollSmoothing.FrameRate(hertz), $"{hertz}");
+        }
+
+        Assert.IsTrue(ScrollSmoothing.IsMenuClass("#32768") && ScrollSmoothing.IsMenuClass("ComboLBox"));
+        Assert.IsFalse(ScrollSmoothing.IsMenuClass("Chrome_WidgetWin_1") || ScrollSmoothing.IsMenuClass(null));
+        Assert.AreEqual(ScrollMode.Soft, ScrollSmoothing.ParseMode("soft"));
+        Assert.AreEqual(ScrollMode.Classic, ScrollSmoothing.ParseMode("别的"));
     }
 
     /// <summary>一串里夹的单独一格反向不理；连着两格反向才认（只丢第一格）；隔得久的反向马上认（同 mac bounceIsIgnored）。</summary>

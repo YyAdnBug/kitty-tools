@@ -298,6 +298,9 @@ public static class SettingsSyncMap
         Flag("smoothScrollHorizontal", "SmoothScrollHorizontal");
         Choice("smoothScrollOptionAction", "SmoothScrollOptionAction", "raw", "fast", "slow");
         Choice("smoothScrollControlAction", "SmoothScrollControlAction", "raw", "fast", "slow");
+        // PLAN-v74（mac 0.12.1）：滚动模式、按住 Ctrl（mac 的 ⌘）平滑缩放
+        Choice("smoothScrollMode", "SmoothScrollMode", "classic", "soft");
+        Flag("smoothScrollCommandZooms", "SmoothScrollCommandZooms");
         Flag("keepAwakeStopOnLock", "KeepAwakeStopOnLock");
         Flag("keepAwakeStopOnLowBattery", "KeepAwakeStopOnLowBattery");
         Number("keepAwakeBatteryThreshold", "KeepAwakeBatteryThreshold");

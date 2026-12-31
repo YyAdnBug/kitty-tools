@@ -256,6 +256,8 @@ internal static class SettingsSyncFields
         Flag("SmoothScrollHorizontal", s => s.SmoothScrollHorizontal, (s, v) => s.SmoothScrollHorizontal = v);
         Text("SmoothScrollOptionAction", s => s.SmoothScrollOptionAction, (s, v) => s.SmoothScrollOptionAction = v ?? "raw");
         Text("SmoothScrollControlAction", s => s.SmoothScrollControlAction, (s, v) => s.SmoothScrollControlAction = v ?? "raw");
+        Text("SmoothScrollMode", s => s.SmoothScrollMode, (s, v) => s.SmoothScrollMode = v ?? "classic");
+        Flag("SmoothScrollCommandZooms", s => s.SmoothScrollCommandZooms, (s, v) => s.SmoothScrollCommandZooms = v);
         List("SmoothScrollExcludedApps", s => s.SmoothScrollExcludedApps, (s, v) => s.SmoothScrollExcludedApps = v ?? new List<string>());
         Flag("BluetoothSnoozeLidOnly", s => s.BluetoothSnoozeLidOnly, (s, v) => s.BluetoothSnoozeLidOnly = v);
         Flag("BluetoothSnoozeReopen", s => s.BluetoothSnoozeReopen, (s, v) => s.BluetoothSnoozeReopen = v);

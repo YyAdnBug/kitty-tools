@@ -5,21 +5,32 @@
 //   别的程序注入的（LLMHF_INJECTED：远程控制、自动化、我们自己发的帧）原样放过。
 //   停用的程序里不平滑、照样反向（PLAN-v45 R245，mac issue #89；反向是这只鼠标的方向，哪个程序里都一样），按**指针下面**那扇窗口的程序算
 //   （mac 0.12.0 同）。我们自己的截图框选、长截图按物理方向换层 / 滚动，那时整个放过（执行层不交给 Decide）。
-// - 修饰键：Ctrl 按着时不平滑（缩放交给程序；mac 是 ⌘），不能改。Shift 按着时照样平滑、仍是竖着的滚轮：Windows 上「Shift + 滚轮 = 左右滚」
+// - 修饰键：Ctrl 按着时不平滑（缩放交给程序；mac 是 ⌘）；设了「平滑缩放」时换成一小步一小步的 Ctrl + 滚轮（ZoomStep，PLAN-v74，mac 2026-12-30）。Shift 按着时照样平滑、仍是竖着的滚轮：Windows 上「Shift + 滚轮 = 左右滚」
 //   是各个程序自己做的（浏览器、Office、资源管理器），发出去的每一帧 Shift 还按着，程序照它自己的习惯左右滚。
 //   Alt、Win 各自可选（mac 的 ⌥、⌃，设置的键名照旧）：原样（默认，临时不平滑）、滚快 4 倍、滚慢 4 倍。反向不看修饰键，照样反。
 //   平滑程度拉到 0 = 不平滑、只反向（按着设了滚快 / 滚慢的修饰键时照样放大缩小，一帧放完）。
 //   「左右滚动也平滑」关着时，滚出来是左右的那一下（横着的滚轮、按着 Shift 拨的）照原样、只反向。
 // - 滚多远：一格（120）× 「滚动距离」（50–300%）。系统设置里「一次滚动多少行」照常起作用（程序按 delta / 120 × 行数滚）。Windows 不给鼠标滚轮
 //   加速，拨得快时有的鼠标把几格并成一个事件：「快速拨时滚得更远」开着照算，关着一下最多一格；高分辨率滚轮不管这一项。
+//   开着时连着快拨几下，第三下起还会一下比一下远（WheelFlicks，PLAN-v74，mac 2026-12-30）：长文档拨到底。
 // - 怎么滑（Motion）：每格加进「还没滚完的」，一帧帧放出去，每帧放剩下的 1 - e^(-dt/τ)（先快后慢），τ 由「平滑程度」定；放出来的再过一道
 //   很短的低通（EaseIn，约一帧半）才发，起步是软的、不是第一帧就最大的那一步；剩不到 1 个单位就一次放完、停下。滚轮单位只能整数地发，
-//   零头攒着下一帧补：放出去的加起来一点不差。往回拨一格把没滚完的扔掉、马上往回走；紧跟在一串里的单独一格反向当成滚轮抖了一下，不理（Bounce）。
+//   零头攒着下一帧补：放出去的加起来一点不差。「滚动模式」是柔和时中段更平、末段匀着收（Filter、Coast，mac 2026-12-28）。往回拨一格把没滚完的扔掉、马上往回走；紧跟在一串里的单独一格反向当成滚轮抖了一下，不理（Bounce）。
 // - 投给谁（Target，mac issue #50）：每格记下光标下的顶层窗口和位置；再拨一格换了地方（另一个顶层窗口、同一扇里挪开 40 像素以上）
-//   原来没滚完的扔掉。滑着时光标挪到别的窗口，剩下那段投回原来的窗口（执行层：PostMessage 给拨那一格时光标下的窗口），不跟着光标走。
+//   原来没滚完的扔掉；换了轴的也扔（上下滑到一半改拨左右，不斜着走，mac 0.12.1）。滑着时光标挪到别的窗口，剩下那段投回原来的窗口（执行层：PostMessage 给拨那一格时光标下的窗口），不跟着光标走。
 // - 屏幕边上的滚轮（mac issue #71，EdgeStep / EdgeAt）：指针顶在设了动作的那条外沿上时，一格一格的滚轮换成调一档亮度或音量
 //   （按着修饰键、停用的程序、触控板、高分辨率滚轮照常）。往前拨（远离自己，delta 为正）是调高。
 namespace KittyTools.Core;
+
+/// <summary>滚动模式（设置里存 mac ScrollSmoothing.Mode 的原始值 classic / soft；认不出的当经典）。</summary>
+public enum ScrollMode
+{
+    /// <summary>经典：先快后慢。</summary>
+    Classic,
+
+    /// <summary>柔和：起步和中段压平、末段匀着收，更平缓、没经典跟手。</summary>
+    Soft,
+}
 
 /// <summary>按住 Alt / Win 拨滚轮时做什么（设置里存 mac ModifierAction 的原始值；认不出的当原样）。</summary>
 public enum WheelModifierAction
@@ -36,12 +47,13 @@ public enum WheelModifierAction
 
 /// <summary>
 /// 设置（UI 线程读设置拼好，交给钩子线程；键名同 mac Prefs.smoothScroll*）。Accelerates：快速拨时滚得更远；SmoothsHorizontal：左右滚动也平滑；
-/// AltAction / WinAction：按住 Alt / Win 时（mac 的 ⌥ / ⌃）。
+/// AltAction / WinAction：按住 Alt / Win 时（mac 的 ⌥ / ⌃）；Mode：滚动模式；CtrlZooms：按住 Ctrl 拨滚轮平滑缩放（mac 的 ⌘，关着 = 交给程序）。
 /// </summary>
 public sealed record ScrollSettings(
     int Strength = 50, int Speed = 100, bool ReverseVertical = false, bool ReverseHorizontal = false,
     bool Accelerates = true, bool SmoothsHorizontal = true,
-    WheelModifierAction AltAction = WheelModifierAction.Raw, WheelModifierAction WinAction = WheelModifierAction.Raw)
+    WheelModifierAction AltAction = WheelModifierAction.Raw, WheelModifierAction WinAction = WheelModifierAction.Raw,
+    ScrollMode Mode = ScrollMode.Classic, bool CtrlZooms = false)
 {
     public const int MinSpeed = 50;
     public const int MaxSpeed = 300;
@@ -57,6 +69,30 @@ public sealed record ScrollSettings(
 
     /// <summary>拨一格大约滑多久（秒，滑完九成五：两级低通 ≈ 3τ + EaseIn），设置页那一行写出来。</summary>
     public double GlideSeconds => Smooths ? 3 * Tau + ScrollMotion.EaseIn : 0;
+
+    /// <summary>这一下按哪种模式滑：柔和只管一格一格的滚轮，高分辨率滚轮、平滑程度 0 一律经典（同 mac Settings.mode(for:)）。</summary>
+    public ScrollMode ModeFor(bool notched) => Smooths && notched ? Mode : ScrollMode.Classic;
+
+    /// <summary>
+    /// 设置页「拨一格约滑几秒」（mac SmoothScrollTab.glide）：经典按 GlideSeconds；柔和照 60 帧把一格放一遍，数到滑完九成五的那一帧。
+    /// </summary>
+    public double PreviewSeconds()
+    {
+        if (ModeFor(notched: true) == ScrollMode.Classic)
+        {
+            return GlideSeconds;
+        }
+
+        var motion = new ScrollMotion();
+        motion.Add(0, UnitsPerNotch);
+        var frames = 0;
+        for (var sent = 0; sent * 100 < UnitsPerNotch * 95 && frames < 600; frames++)
+        {
+            sent += motion.Step(1.0 / 60, Tau, Mode).Dy;
+        }
+
+        return (frames - 1) / 60.0;
+    }
 
     /// <summary>一格放出去多少滚轮单位（120 × 滚动距离；同步、导入来的值夹进 50–300%）。</summary>
     public double UnitsPerNotch => ScrollSmoothing.Notch * Math.Clamp(Speed, MinSpeed, MaxSpeed) / 100.0;
@@ -178,6 +214,37 @@ public static class ScrollSmoothing
         return new WheelDecision(WheelAction.Smooth, notches * settings.UnitsPerNotch * factor);
     }
 
+    // ---- 按住 Ctrl 平滑缩放
+
+    /// <summary>
+    /// 这一格要不要换成平滑缩放：返回要发的「Ctrl + 滚轮」单位（往前拨为正 = 放大），null = 照常（一整格交给程序）。只认单独按着 Ctrl、拨上下
+    /// 那个滚轮的。往前拨一律是放大，不管「上下反向」（同 mac zoomStep、EdgeStep）；一格就是一格，不乘「滚动距离」和连着快拨的倍数（拨得快
+    /// 本来格数就多，再乘会一下缩到底）；高分辨率滚轮照它自己的零头，一下最多算一格。
+    /// </summary>
+    public static int? ZoomStep(WheelInput wheel, ScrollSettings settings, bool excluded)
+    {
+        if (!settings.CtrlZooms || excluded || wheel.Injected || wheel.Touchpad || wheel.Horizontal || wheel.Delta == 0 ||
+            !wheel.Control || wheel.Alt || wheel.Shift || wheel.Win)
+        {
+            return null;
+        }
+
+        return wheel.Notched ? wheel.Delta : Math.Clamp(wheel.Delta, -Notch, Notch);
+    }
+
+    /// <summary>设置里存的滚动模式；认不出的当经典。</summary>
+    public static ScrollMode ParseMode(string? value) => value == "soft" ? ScrollMode.Soft : ScrollMode.Classic;
+
+    public static string ModeValue(ScrollMode mode) => mode == ScrollMode.Soft ? "soft" : "classic";
+
+    /// <summary>
+    /// 一秒发几帧：拨滚轮的那块屏的刷新率，最多 240；读不到（0）、系统写「默认」（1）时按 60（同 mac ScrollClock：低于 60 的屏照它自己的）。
+    /// </summary>
+    public static double FrameRate(uint hertz) => hertz > 1 ? Math.Min(hertz, 240) : 60;
+
+    /// <summary>菜单、下拉列表的窗口类：它们一格挪一项，几十个小步会跳过几十项。</summary>
+    public static bool IsMenuClass(string? name) => name is "#32768" or "ComboLBox";
+
     /// <summary>按着这样设了的修饰键时一格滚几倍远。</summary>
     public static double Factor(WheelModifierAction action) => action switch
     {
@@ -217,6 +284,9 @@ public static class ScrollSmoothing
         "vmware.exe", "vmplayer.exe", "VirtualBoxVM.exe", "VirtualBox.exe", "TeamViewer.exe", "AnyDesk.exe",
         "vncviewer.exe", "tvnviewer.exe", "parsecd.exe", "Moonlight.exe", "wfica32.exe", "CDViewer.exe",
         "rustdesk.exe", "ToDesk.exe", "SunloginClient.exe",
+        // PLAN-v74（mac 2026-12-25 补的那几样）：UU 远程（它在 Windows 上叫 GameViewer）、向日葵国际版、CrossDesk、Splashtop；
+        // 手机连接的手机投屏（mac 是 iPhone 镜像：平滑过去手机上一格滑太远）
+        "GameViewer.exe", "AweSun.exe", "crossdesk.exe", "strwinclt.exe", "PhoneExperienceHost.exe",
     };
 
     /// <summary>指针下面的程序停没停用平滑（反向照旧）：用户的名单（exe 名，不分大小写）、自带的那几个、全屏游戏 / 放映。</summary>
@@ -332,6 +402,8 @@ public readonly record struct ScrollTarget(nint Root = 0, nint Window = 0, int X
 /// <summary>
 /// 正在滑的那一段：还没放出去的距离、整数单位的零头、投给谁（同 mac ScrollSmoothing.Motion）。两级：拨下去的先进第一级，每帧按 τ 放一份进第二级，
 /// 第二级再按 EaseIn 放出去发掉——起步是软的（第一帧不是最大的那一步），之后照 τ 先快后慢。
+/// 柔和模式（PLAN-v74，mac 2026-12-28）：第一级的速度随剩下的线性下降、最后由最低速度接管（Coast），第二级压平大步（Filter）；不到 35 点的
+/// 短距离照经典。mac 的常数是「点」（一格 40 点），这里一格 120 个单位：都乘 PointUnits，曲线一模一样，只是整数单位比整数像素细三倍。
 /// </summary>
 public struct ScrollMotion
 {
@@ -340,6 +412,25 @@ public struct ScrollMotion
 
     /// <summary>第二级的时间常数（秒）：约一帧半，起步多大约一帧的延迟（不超过 τ：平滑程度很轻时不拖）。</summary>
     public const double EaseIn = 0.012;
+
+    /// <summary>mac 的一个点是几个滚轮单位（120 / 40）。</summary>
+    public const double PointUnits = 3;
+
+    /// <summary>柔和模式第二级的时间常数。</summary>
+    private const double SoftEaseIn = 0.048;
+
+    /// <summary>小幅定位（点）仍用经典曲线，两个轴各看各的。</summary>
+    private const double MinimumSoftDistance = 35;
+
+    // 柔和模式第一级：默认 τ 为 120 ms 时 9 点 / τ 正好 75 点每秒；短行程放慢中段，末段快停时才到匀速
+    private const double CoastPoints = 9;
+    private const double DecayScale = 1.25;
+    private const double ShortGlidePoints = 52;
+    private const double EndSpeedFraction = 0.35;
+    private const double ReferenceRate = 75;
+    private const double MinimumRate = 60;
+    private const double MaxCoastSpeed = 180;
+    private const double ResponsiveSpeed = 120;
 
     private Axis _x;
     private Axis _y;
@@ -355,7 +446,8 @@ public struct ScrollMotion
 
     /// <summary>
     /// 再拨了一格：换了地方先把没滚完的扔掉（原来那截不跟着鼠标过去、新地方只滚新拨的这一格）；方向反了的也先扔掉
-    /// （往下滑着时往上拨一格，马上往上走）。之后的帧投到最近这一格（同一个地方里手晃的那几个像素跟着走）。
+    /// （往下滑着时往上拨一格，马上往上走）；换了轴的也是（上下滑到一半改拨左右：另一个轴剩下的不接着滚，不然画面斜着走；两个轴都有的
+    /// 各管各的）。之后的帧投到最近这一格（同一个地方里手晃的那几个像素跟着走）。
     /// </summary>
     public void Add(double dx, double dy, ScrollTarget target = default)
     {
@@ -365,27 +457,104 @@ public struct ScrollMotion
         }
 
         Target = target;
+        if (dx == 0)
+        {
+            _x = default;
+        }
+
+        if (dy == 0)
+        {
+            _y = default;
+        }
+
         _x.Add(dx);
         _y.Add(dy);
     }
 
-    /// <summary>放一帧：dt 是离上一帧多久（秒），返回这一帧发出去的整数单位（左右、上下）；都是 0 时这一帧不用发。τ 是 0 时一帧放完。</summary>
-    public (int Dx, int Dy) Step(double dt, double tau)
+    /// <summary>
+    /// 放一帧：dt 是离上一帧多久（秒），返回这一帧发出去的整数单位（左右、上下）；都是 0 时这一帧不用发。τ 是 0 时一帧放完。
+    /// interval：这块屏一帧多久（柔和模式按它选末速，真实 dt 只决定这一步放多少，抖动时不换曲线），null = 就用 dt。
+    /// point：一个点几个单位（单测照 mac 的数跑时给 1）。
+    /// </summary>
+    public (int Dx, int Dy) Step(double dt, double tau, ScrollMode mode = ScrollMode.Classic, double? interval = null, double point = PointUnits)
     {
         var elapsed = Math.Clamp(dt, 0, MaxStep);
         var share = Share(elapsed, tau);
-        var ease = Share(elapsed, Math.Min(EaseIn, tau));
-        return (_x.Step(share, ease), _y.Step(share, ease));
+        var filter = new Filter(mode, elapsed, tau, point);
+        Coast? coast = mode == ScrollMode.Soft && tau > 0 ? new Coast(interval ?? dt, elapsed, tau, point) : null;
+        return (_x.Step(share, filter, coast), _y.Step(share, filter, coast));
     }
 
     private static double Share(double elapsed, double tau) => tau > 0 ? 1 - Math.Exp(-elapsed / tau) : 1;
 
-    /// <summary>一个轴：还在第一级的、第二级里的、整数单位的零头。</summary>
+    /// <summary>第二级：小步照原来的响应，大步额外压平；切换点两边的输出是连着的。</summary>
+    private readonly struct Filter
+    {
+        private readonly double _slow;
+        private readonly double _allowance;
+
+        public Filter(ScrollMode mode, double elapsed, double tau, double point)
+        {
+            var fastTime = Math.Min(EaseIn, tau);
+            Fast = Share(elapsed, fastTime);
+            var slowTime = Math.Min(SoftEaseIn, tau);
+            _slow = mode == ScrollMode.Classic || slowTime <= fastTime ? Fast : Share(elapsed, slowTime);
+            _allowance = ResponsiveSpeed * point * elapsed;
+            Shortest = MinimumSoftDistance * point;
+        }
+
+        public double Fast { get; }
+
+        /// <summary>这一段短过它（单位）就照经典。</summary>
+        public double Shortest { get; }
+
+        public double Output(double staged, bool starting)
+        {
+            var original = staged * Fast;
+            if (_slow >= Fast)
+            {
+                return original;
+            }
+
+            var filtered = Math.Abs(staged) * _slow + _allowance;
+            // 还没发过、压平会让第一个整数单位推迟的：按原来的响应攒
+            return starting && filtered < 1 ? original : Math.CopySign(Math.Min(Math.Abs(original), filtered), staged);
+        }
+    }
+
+    /// <summary>第一级：速度随剩下的线性下降、按真实 dt 积分，最后由最低速度接管。</summary>
+    private readonly struct Coast
+    {
+        private readonly double _speed;
+        private readonly double _scale;
+        private readonly double _elapsed;
+        private readonly double _tau;
+        private readonly double _point;
+
+        public Coast(double interval, double elapsed, double tau, double point)
+        {
+            var rate = interval > 0 ? 1 / interval : ReferenceRate;
+            (_elapsed, _tau, _point) = (elapsed, tau, point);
+            _scale = Math.Min(1, Math.Max(MinimumRate, rate) / ReferenceRate);
+            _speed = Math.Min(MaxCoastSpeed, CoastPoints * _scale / tau) * point;
+        }
+
+        public double Release(double distance, double start)
+        {
+            var duration = _tau * (DecayScale + ShortGlidePoints * _point * _scale / start);
+            var offset = duration * _speed * EndSpeedFraction;
+            return Math.Max(_speed * _elapsed, (distance + offset) * (1 - Math.Exp(-_elapsed / duration)));
+        }
+    }
+
+    /// <summary>一个轴：还在第一级的、第二级里的、整数单位的零头、这一段从多远开始滑、发过没有。</summary>
     private struct Axis
     {
         private double _pending;
         private double _staged;
         private double _carry;
+        private double _start;
+        private bool _sent;
 
         public readonly double Remaining => _pending + _staged;
 
@@ -397,28 +566,99 @@ public struct ScrollMotion
             }
 
             _pending += distance;
+            _start = Math.Abs(_pending);
         }
 
-        /// <summary>放一帧：第一级放 share 进第二级，第二级放 ease 出去；剩不到 1 个单位就一次放完。</summary>
-        public int Step(double share, double ease)
+        /// <summary>放一帧：第一级放一份进第二级，第二级放一份出去；剩不到 1 个单位就一次放完。</summary>
+        public int Step(double share, Filter filter, Coast? coast)
         {
             if (Remaining == 0)
             {
                 return 0;
             }
 
-            var part = Math.Abs(_pending) < 1 ? _pending : _pending * share;
+            var soft = coast is not null && _start >= filter.Shortest;
+            var part = Release(share, soft ? coast : null);
             _pending -= part;
             _staged += part;
-            var sent = _pending == 0 && Math.Abs(_staged) < 1 ? _staged : _staged * ease;
+            var sent = _pending == 0 && Math.Abs(_staged) < 1 ? _staged : soft ? filter.Output(_staged, starting: !_sent) : _staged * filter.Fast;
             _staged -= sent;
             // 整数单位才发得出去：零头记着下一帧补，这一段放完了就四舍五入一起发掉
             var last = Remaining == 0;
             var total = sent + _carry;
             var whole = last ? Math.Round(total, MidpointRounding.AwayFromZero) : Math.Truncate(total);
             _carry = last ? 0 : total - whole;
+            _sent |= whole != 0;
             return (int)whole;
         }
+
+        private readonly double Release(double share, Coast? coast)
+        {
+            var distance = Math.Abs(_pending);
+            // 短距离和第一次真的发出去之前照经典
+            return coast is { } soft && _sent
+                ? Math.CopySign(Math.Min(distance, soft.Release(distance, _start)), _pending)
+                : distance < 1 ? _pending : _pending * share;
+        }
+    }
+}
+
+/// <summary>
+/// 连着快拨（拨一下、手指抬回来、再拨一下……）：第三下起一下比一下远，长文档、长列表里拨到底（PLAN-v74，照 mac ScrollSmoothing.Flicks，
+/// 2026-12-30）。只看一格一格的滚轮；停一会儿、拨慢了、换方向、换地方就从头算。一下 = 同方向、两格之间不超过 Gap 秒的一串；至少 MinNotches 格、
+/// 快过 MinSpeed 才算快拨，慢慢翻着读的、一次拨一两格的不算。
+/// ponytail: 几个数照 mac，都没拿真鼠标量过；拨着拨着突然窜出去就调大 MinNotches、调小 Pause，够不着底就调大 Growth / Limit。
+/// </summary>
+public struct WheelFlicks
+{
+    public const double Gap = 0.16;
+
+    /// <summary>两下之间最多停多久（秒）。</summary>
+    public const double Pause = 0.4;
+
+    public const int MinNotches = 3;
+
+    /// <summary>一下里每秒至少几格。</summary>
+    public const double MinSpeed = 16;
+
+    /// <summary>从第三下起每下再乘多少，最多几倍。</summary>
+    public const double Growth = 1.5;
+
+    public const double Limit = 8;
+
+    private ScrollTarget _target;
+
+    /// <summary>上一格的方向：上下 ±1、左右 ±2；0 = 还没有。</summary>
+    private int _direction;
+
+    private double _start;
+    private double _last;
+    private int _notches;
+
+    /// <summary>这一下之前已经连着快拨了几下。</summary>
+    private int _streak;
+
+    /// <summary>
+    /// 来了一格（dx、dy 是要滑的距离，time 是事件的时刻，秒）：返回这一格该乘几倍。notches：Windows 不加速，有的鼠标拨快了把几格并成一个事件，
+    /// 那是真的几格（mac 一个事件一格）。
+    /// </summary>
+    public double Factor(double dx, double dy, double time, ScrollTarget target = default, int notches = 1)
+    {
+        var direction = dy != 0 ? (dy > 0 ? 1 : -1) : dx > 0 ? 2 : -2;
+        var idle = time - _last;
+        if (direction != _direction || idle > Pause || !target.IsSamePlace(_target))
+        {
+            (_streak, _notches, _start) = (0, 0, time);
+        }
+        else if (idle > Gap)
+        {
+            var fast = _notches >= MinNotches && _notches - 1 >= MinSpeed * (_last - _start);
+            (_streak, _notches, _start) = (fast ? _streak + 1 : 0, 0, time);
+        }
+
+        (_target, _direction, _last) = (target, direction, time);
+        _notches += Math.Max(1, notches);
+        return Math.Min(Math.Pow(Growth, Math.Max(_streak - 1, 0)), Limit);
     }
 }
 

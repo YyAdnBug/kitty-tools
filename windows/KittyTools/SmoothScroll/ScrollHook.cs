@@ -13,6 +13,12 @@
 // - 停用：**指针下面**那扇窗口的程序在名单里、是自带的虚拟机远程桌面、是前台的全屏游戏 / 放映（SHQueryUserNotificationState，注入线程最多
 //   一秒查一次），或者这台电脑正被远程桌面连着（对面已经平滑过）时，不平滑、反向照旧（PLAN-v45 R245，mac issue #89）；我们自己的截图框选
 //   和长截图（它们按一格一格的滚轮换层、按物理方向算）时一概原样放过。
+// - 有菜单开着（前台程序在菜单里，或指针下面就是菜单、下拉列表）时不平滑、反向照旧：它们一格挪一项，几十个小步会跳过几十项；滑着时菜单
+//   弹出来，剩下那截扔掉（PLAN-v74，mac 2026-12-25）。
+// - 按住 Ctrl 平滑缩放（设置里选了才有，PLAN-v74，mac 2026-12-30 的 ⌘）：这一格吞掉，换成一小步一小步的滚轮——Ctrl 还真按着，程序收到的就是
+//   「Ctrl + 一小格」，加起来正好一格。认零头的程序（地图、设计工具、看图、网页自己处理缩放的）连着变，按整格攒的（浏览器缩放整页）和原来一样
+//   一档一档。mac 发的是触控板捏合；Windows 上注入触控板手势要 Windows 11 新加的接口、会和真的触控板抢，注入触摸会把指针藏起来，都没用。
+//   松开 Ctrl 剩下那截不发（发出去就成滚动了；mac 能滑完）；挪到别的窗口从头来；自己的窗口照旧原样。
 // - 修饰键：帧是注入的，程序读到的修饰键就是此刻按着的那几个，没有公开的办法去掉（mac 的帧能清空）。所以滑到一半按下 Ctrl 就停
 //   （接着发就成缩放了）；按着 Alt / Win 滚快滚慢时补敲一下没人用的键，松开时不激活菜单栏、不弹开始菜单。
 using System.Collections.Concurrent;
@@ -38,12 +44,14 @@ internal static unsafe partial class ScrollHook
         Halt,
         Flip,
         Smooth,
+        Zoom,
         GameCheck,
     }
 
-    /// <summary>Front：那一格落在前台窗口上（全屏游戏只管前台那一扇）；Held：按着 Alt / Win 拨的；Shift：按着 Shift 拨的（左右滚）。</summary>
+    /// <summary>Front：那一格落在前台窗口上（全屏游戏只管前台那一扇）；Held：按着 Alt / Win 拨的；Shift：按着 Shift 拨的（左右滚）；Notches：几格（0 = 高分辨率滚轮）。</summary>
     private readonly record struct Command(
-        CommandKind Kind, bool Horizontal = false, double Amount = 0, int X = 0, int Y = 0, uint Time = 0, bool Front = false, bool Held = false, bool Shift = false);
+        CommandKind Kind, bool Horizontal = false, double Amount = 0, int X = 0, int Y = 0, uint Time = 0, bool Front = false, bool Held = false, bool Shift = false,
+        int Notches = 0);
 
     private const uint WmMouseWheel = 0x020A;
     private const uint WmMouseHWheel = 0x020E;
@@ -68,6 +76,10 @@ internal static unsafe partial class ScrollHook
     // 注入线程自己的（只在那条线程上碰）
     private static ScrollMotion _motion;
     private static WheelBounce _bounce;
+    private static WheelFlicks _flicks;
+    private static ScrollMode _mode;
+    private static bool _zooming;
+    private static int _zoomNotches;
     private static double _frameSeconds = 1.0 / 60;
     private static IntPtr _monitor;
     private static long _monitorAt;
@@ -188,8 +200,8 @@ internal static unsafe partial class ScrollHook
         }
 
         // 停用的程序只是不平滑，反向照旧（PLAN-v45 R245，mac issue #89）。我们自己的窗口照常平滑；这台电脑正被远程桌面连着时，
-        // 送来的滚轮对面已经平滑过了
-        var excluded = GetSystemMetrics(0x1000 /* SM_REMOTESESSION */) != 0 ||
+        // 送来的滚轮对面已经平滑过了；菜单、下拉列表开着时一格原样给它
+        var excluded = GetSystemMetrics(0x1000 /* SM_REMOTESESSION */) != 0 || under.Menu || MouseHook.MenuIsOpen() ||
                        (!under.IsOurs && (ScrollSmoothing.IsExcluded(under.Inner, state.Excluded, game) ||
                                           ScrollSmoothing.IsExcluded(under.Outer, state.Excluded, game)));
 
@@ -198,6 +210,13 @@ internal static unsafe partial class ScrollHook
             ScrollSmoothing.EdgeAt(info->X, info->Y, state.Displays, state.Edges) is { } edge)
         {
             _queue?.TryEnqueue(() => _edgeScrolled?.Invoke(edge, step));
+            return true;
+        }
+
+        var notches = wheel.Notched ? Math.Abs(delta) / ScrollSmoothing.Notch : 0;
+        if (!under.IsOurs && ScrollSmoothing.ZoomStep(wheel, state.Settings, excluded) is { } zoom)
+        {
+            Post(new Command(CommandKind.Zoom, Amount: zoom, X: info->X, Y: info->Y, Time: info->Time, Front: under.IsFront, Notches: notches));
             return true;
         }
 
@@ -214,7 +233,7 @@ internal static unsafe partial class ScrollHook
 
         Post(new Command(
             decision.Action == WheelAction.Flip ? CommandKind.Flip : CommandKind.Smooth, horizontal, decision.Amount, info->X, info->Y, info->Time,
-            under.IsFront, wheel.Alt || wheel.Win, wheel.Shift));
+            under.IsFront, wheel.Alt || wheel.Win, wheel.Shift, notches));
         return true;
     }
 
@@ -256,6 +275,8 @@ internal static unsafe partial class ScrollHook
 
         _motion = default;
         _bounce = default;
+        _flicks = default;
+        (_zooming, _zoomNotches) = (false, 0);
         try
         {
             while (_running)
@@ -263,6 +284,12 @@ internal static unsafe partial class ScrollHook
                 if (_motion.IsIdle)
                 {
                     _sliding = false;
+                    if (_zoomNotches > 0)
+                    {
+                        Log.Info($"smooth-scroll.zoom notches={_zoomNotches}");
+                        _zoomNotches = 0;
+                    }
+
                     Wake.WaitOne();
                 }
 
@@ -326,27 +353,64 @@ internal static unsafe partial class ScrollHook
                         Keyboard.TapUnassigned();
                     }
 
-                    if (command.Shift != _shift)
+                    if (command.Shift != _shift || _zooming)
                     {
-                        // 方向换了（按下、松开了 Shift）：上一段剩下的不和这一格加在一起
+                        // 方向换了（按下、松开了 Shift）、刚才是缩放：上一段剩下的不和这一格加在一起
                         _motion = default;
-                        _shift = command.Shift;
+                        (_shift, _zooming) = (command.Shift, false);
                     }
 
-                    _frameSeconds = FrameSecondsAt(command.X, command.Y);
-                    var wasIdle = _motion.IsIdle;
-                    _motion.Add(command.Horizontal ? command.Amount : 0, command.Horizontal ? 0 : command.Amount, TargetAt(command.X, command.Y));
-                    if (wasIdle)
+                    var settings = _state.Settings;
+                    var target = TargetAt(command.X, command.Y);
+                    var (dx, dy) = command.Horizontal ? (command.Amount, 0.0) : (0.0, command.Amount);
+                    // 连着快拨越滚越远：高分辨率滚轮能自己转很久、按着滚快 / 滚慢的已经定了倍数，都不再加
+                    var boost = settings.Accelerates && command.Notches > 0 && !command.Held
+                        ? _flicks.Factor(dx, dy, command.Time / 1000.0, target, command.Notches)
+                        : 1;
+                    _mode = settings.ModeFor(command.Notches > 0);
+                    Slide(command, dx * boost, dy * boost, target);
+                    break;
+                case CommandKind.Zoom:
+                    CheckGame();
+                    if (_game && command.Front)
                     {
-                        // 从停着开始滑：这一帧当场放（拨下去马上动）
-                        _lastTick = Stopwatch.GetTimestamp() - (long)(_frameSeconds * Stopwatch.Frequency);
+                        _motion = default;
+                        break;
                     }
 
+                    if (!_bounce.Accept(false, command.Amount, command.Time / 1000.0))
+                    {
+                        break;
+                    }
+
+                    if (!_zooming)
+                    {
+                        // 滑着时按下 Ctrl 拨的：上一段滚动剩下的扔掉
+                        _motion = default;
+                        (_shift, _zooming) = (false, true);
+                    }
+
+                    // 缩放一直用经典曲线：柔和那条是按滚动的点数调的
+                    _mode = ScrollMode.Classic;
+                    _zoomNotches += Math.Max(1, command.Notches);
+                    Slide(command, 0, command.Amount, TargetAt(command.X, command.Y));
                     break;
                 case CommandKind.GameCheck:
                     CheckGame();
                     break;
             }
+        }
+    }
+
+    /// <summary>装进这一格；从停着开始滑的，第一帧当场放（拨下去马上动）。</summary>
+    private static void Slide(Command command, double dx, double dy, ScrollTarget target)
+    {
+        _frameSeconds = FrameSecondsAt(command.X, command.Y);
+        var wasIdle = _motion.IsIdle;
+        _motion.Add(dx, dy, target);
+        if (wasIdle)
+        {
+            _lastTick = Stopwatch.GetTimestamp() - (long)(_frameSeconds * Stopwatch.Frequency);
         }
     }
 
@@ -364,8 +428,9 @@ internal static unsafe partial class ScrollHook
     }
 
     /// <summary>
-    /// 多久一帧：跟着拨滚轮的那块屏的刷新率（mac 取最快那块屏），夹在每秒 60–240 帧里，读不到按 60。同一块屏 10 秒内不重查——
-    /// 换了刷新率、醒来都跟得上，不用听通知。
+    /// 多久一帧：跟着拨滚轮的那块屏的刷新率（ScrollSmoothing.FrameRate，mac 0.12.1 同）。同一块屏 10 秒内不重查——换了刷新率、醒来都跟得上，
+    /// 不用听通知。ponytail: 按这块屏的周期自己计时，没有对齐它的垂直同步（mac 柔和模式跟着显示器的刷新信号）；放多少按真实 dt 算，不会累积。
+    /// 真机看出隔几秒顿一下，再换成等这块屏的 D3DKMTWaitForVerticalBlankEvent。
     /// </summary>
     private static double FrameSecondsAt(int x, int y)
     {
@@ -380,14 +445,15 @@ internal static unsafe partial class ScrollHook
         var info = new MonitorInfoEx { Size = (uint)sizeof(MonitorInfoEx) };
         var mode = new DevMode { Size = (ushort)sizeof(DevMode) };
         var known = GetMonitorInfoW(monitor, &info) != 0 && EnumDisplaySettingsW(&info.Device, 0xFFFFFFFF /* ENUM_CURRENT_SETTINGS */, &mode) != 0;
-        return 1 / Math.Clamp(known ? mode.Frequency : 0.0, 60, 240);
+        return 1 / ScrollSmoothing.FrameRate(known ? mode.Frequency : 0);
     }
 
     private static void Tick()
     {
-        if (Down(0x11 /* VK_CONTROL */) || Down(0x10 /* VK_SHIFT */) != _shift)
+        if (Down(0x11 /* VK_CONTROL */) != _zooming || Down(0x10 /* VK_SHIFT */) != _shift || MouseHook.MenuIsOpen())
         {
-            // 滑到一半按下 Ctrl：剩下那截不接着发（发出去就成缩放了）；按下、松开 Shift 同样停（上下、左右是程序看此刻的 Shift 定的，会往另一边窜）
+            // 滑到一半按下 Ctrl：剩下那截不接着发（发出去就成缩放了；反过来缩放到一半松开，发出去就成滚动了）；按下、松开 Shift 同样停
+            // （上下、左右是程序看此刻的 Shift 定的，会往另一边窜）；菜单弹出来了也停
             _motion = default;
             return;
         }
@@ -395,7 +461,7 @@ internal static unsafe partial class ScrollHook
         var now = Stopwatch.GetTimestamp();
         var dt = (double)(now - _lastTick) / Stopwatch.Frequency;
         _lastTick = now;
-        var (dx, dy) = _motion.Step(dt, _state.Settings.Tau);
+        var (dx, dy) = _motion.Step(dt, _state.Settings.Tau, _mode, _frameSeconds);
         if (dy != 0)
         {
             Emit(false, dy);
@@ -443,6 +509,13 @@ internal static unsafe partial class ScrollHook
         {
             var under = WindowFromPoint(cursor);
             var root = under == IntPtr.Zero ? IntPtr.Zero : GetAncestor(under, 2);
+            if (root != target.Root && _zooming)
+            {
+                // 缩放到一半挪到别的窗口上：剩下的不要（投回去的话按着的 Ctrl 不一定认）
+                _motion = default;
+                return;
+            }
+
             if (root != target.Root && target.Window != 0)
             {
                 // wParam：高 16 位 delta、低 16 位按着的键（只可能是 Shift：按着 Ctrl 的不平滑，这里没有 Alt、Win 的位）；lParam：屏幕坐标
@@ -466,7 +539,11 @@ internal static unsafe partial class ScrollHook
             dwFlags = horizontal ? MOUSE_EVENT_FLAGS.MOUSEEVENTF_HWHEEL : MOUSE_EVENT_FLAGS.MOUSEEVENTF_WHEEL,
             dwExtraInfo = Marker,
         };
-        PInvoke.SendInput(1, &input, Marshal.SizeOf<INPUT>());
+        if (PInvoke.SendInput(1, &input, Marshal.SizeOf<INPUT>()) == 0)
+        {
+            // 发不出去了（切到了锁屏、管理员授权那个桌面）：剩下的不攒着，回来时不再接着滚
+            _motion = default;
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]

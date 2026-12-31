@@ -673,6 +673,8 @@ internal static class ArchiveService
             writer.WriteBoolean("smoothScrollHorizontal", settings.SmoothScrollHorizontal);
             writer.WriteString("smoothScrollOptionAction", ScrollSmoothing.ModifierValue(ScrollSmoothing.ParseModifier(settings.SmoothScrollOptionAction)));
             writer.WriteString("smoothScrollControlAction", ScrollSmoothing.ModifierValue(ScrollSmoothing.ParseModifier(settings.SmoothScrollControlAction)));
+            writer.WriteString("smoothScrollMode", ScrollSmoothing.ModeValue(ScrollSmoothing.ParseMode(settings.SmoothScrollMode)));
+            writer.WriteBoolean("smoothScrollCommandZooms", settings.SmoothScrollCommandZooms);
             writer.WriteString("mouseButtonWinBindings", settings.MouseButtonBindings);
             writer.WriteBoolean("smoothScrollReverseVertical", settings.SmoothScrollReverseVertical);
             writer.WriteBoolean("smoothScrollReverseHorizontal", settings.SmoothScrollReverseHorizontal);
@@ -980,6 +982,12 @@ internal static class ArchiveService
                     break;
                 case "smoothScrollControlAction" when value.ValueKind == JsonValueKind.String:
                     settings.SmoothScrollControlAction = ScrollSmoothing.ModifierValue(ScrollSmoothing.ParseModifier(value.GetString()));
+                    break;
+                case "smoothScrollMode" when value.ValueKind == JsonValueKind.String:
+                    settings.SmoothScrollMode = ScrollSmoothing.ModeValue(ScrollSmoothing.ParseMode(value.GetString()));
+                    break;
+                case "smoothScrollCommandZooms" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.SmoothScrollCommandZooms = value.GetBoolean();
                     break;
                 case "mouseButtonWinBindings" when value.ValueKind == JsonValueKind.String && value.GetString() is { Length: <= MouseButtonBindings.MaxLength } buttons:
                     // 读一遍再存：不成样子的行丢掉，认不出的动作原样留着（按不响，同设置文件里的）

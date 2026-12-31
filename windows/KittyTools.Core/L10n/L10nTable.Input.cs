@@ -38,6 +38,12 @@ public static partial class L10nTable
             "When you scroll with a modifier held: Shift still glides, and the app does the sideways scrolling (browsers, Office, and File Explorer all support it); Ctrl lets the app handle it (zooming and the like). These two can’t be changed."),
         ("按住 Alt 时", "While Holding Alt"),
         ("按住 Win 时", "While Holding Win"),
+        // PLAN-v74：滚动模式、按住 Ctrl 平滑缩放
+        ("按住 Ctrl 时", "While Holding Ctrl"),
+        ("交给程序（缩放这类）", "Let the app handle it (zooming and the like)"),
+        ("search.smoothScroll.commandKey", "Modifier,Ctrl,Wheel zoom,Smooth zoom,Zoom in,Zoom out,Pinch"),
+        ("按住修饰键拨滚轮时：Shift 照样平滑，左右滚由程序自己做（浏览器、Office、资源管理器都认），这个不能改。Ctrl 选了平滑缩放之后，一格拆成几十小步发给程序，往前拨是放大：地图、设计工具、看图这类跟着连续变，浏览器的整页缩放照旧一档一档。哪个程序缩放得太快，把它加进下面停用的名单，或者换回交给程序。",
+            "When you scroll with a modifier held: Shift still glides, and the app does the sideways scrolling (browsers, Office, and File Explorer all support it); this can’t be changed. With Smooth zoom chosen for Ctrl, each notch reaches the app as many small steps, and rolling forward zooms in: maps, design tools, and image viewers zoom continuously, while browsers still zoom the whole page level by level. If an app zooms too fast, add it to the list below, or let the app handle it again."),
         ("鼠标指针顶在屏幕的某条边上时拨滚轮，一格调一档亮度或音量，往前拨是调高。几块屏时只认外沿，两块屏相接的那一段照常滚。只管一格一格的鼠标滚轮：按着 Ctrl、Alt、Shift、Win 时、在下面停用的程序里照常滚。音量出系统的音量浮窗；亮度调指针下那块屏（笔记本自己的屏，或在显示器菜单里打开了 DDC/CI 的外接屏），调完出一条提示写百分比。",
             "With the pointer against an edge of the screen, each wheel notch changes brightness or volume by one step; rolling forward turns it up. With several screens, only the outer edges count; where two screens meet, the wheel scrolls as usual. Only notched mouse wheels: with Ctrl, Alt, Shift, or Win held, or in the apps excluded below, the wheel scrolls as usual. Volume shows the system volume flyout; brightness changes the screen under the pointer (a laptop’s own screen, or an external display with DDC/CI turned on in its menu) and shows the percentage in a notice."),
         ("指针在列表里的程序上时不平滑，上面的反向照旧。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动不平滑，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时照系统原样（也不反向）：系统不让普通程序碰它们的输入。",
