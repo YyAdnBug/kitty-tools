@@ -271,8 +271,9 @@ internal static unsafe partial class ClotheslineLayer
     {
         var rect = Rect(card.Rect);
         var opacity = (float)Math.Clamp(card.Opacity, 0, 1);
-        using (var mask = new CanvasCommandList(ds))
+        if (SystemShadow.On)
         {
+            using var mask = new CanvasCommandList(ds);
             using (var inner = mask.CreateDrawingSession())
             {
                 inner.FillRoundedRectangle(rect, CardCorner, CardCorner, Color.FromArgb(255, 0, 0, 0));

@@ -207,7 +207,12 @@ internal sealed class NotesWindow : Window
             }
         }
 
-        _root.Loaded += (_, _) => FitCaption();
+        _root.Loaded += (_, _) =>
+        {
+            FitCaption();
+            // 一打开键盘就在墙上（mac NotesWallView 的 onAppear）。要等载入：早给的不成，系统随后会给标题栏上第一个按钮
+            FocusWall();
+        };
         _root.SizeChanged += (_, _) => FitCaption();
 
         // 分段「全部 N / 归档 N / 最近删除 N」和搜索框（mac NotesWindowView.scopePicker / searchField）：列表时在左栏顶上，
@@ -457,7 +462,14 @@ internal sealed class NotesWindow : Window
         _wall.Children.Add(_wallHeader);
         // 靠左上角摆：定了高的内容比可见区矮时，默认会被放到正中（mac alignment: .topLeading）
         _wallCanvas = new Canvas { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-        _wallScroll = new ScrollViewer { Content = _wallCanvas, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = true };
+        // 整面墙拿着键盘时不画那一圈焦点框（mac focusEffectDisabled）：选中的那张自己描着边
+        _wallScroll = new ScrollViewer
+        {
+            Content = _wallCanvas,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            IsTabStop = true,
+            UseSystemFocusVisuals = false,
+        };
         _wallScroll.SizeChanged += (_, _) => ArrangeWall();
         // 滚动位置按段记：跨段才重排、建新露出来的卡片（R108）
         _wallScroll.ViewChanged += (_, _) =>
@@ -675,7 +687,6 @@ internal sealed class NotesWindow : Window
         // 固定着的也收（mac hidePanels：打开设置、打开全部便签）
         OverlayHost.Hide(restoreForeground: false);
         TranslateHost.Hide(restoreForeground: false);
-        var fresh = _instance is null;
         _instance ??= new NotesWindow();
         // 最小化着的先还原（最大化过的回到最大化）：Activate 只在任务栏上闪一下
         if (_instance.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
@@ -685,12 +696,6 @@ internal sealed class NotesWindow : Window
 
         _instance.Activate();
         _instance.BringToFront();
-        if (fresh)
-        {
-            // 窗口载入之后再给
-            _instance.DispatcherQueue.TryEnqueue(_instance.FocusWall);
-        }
-
         // 打开时合一轮：看到的是别的电脑的最新样子（mac showNotes）
         _ = Syncer.Instance?.RoundAsync();
     }
@@ -1678,6 +1683,9 @@ internal sealed class NotesWindow : Window
     internal static NotesWindow? ProbeInstance => _instance;
 
     internal bool ProbeWall => _wallMode;
+
+    /// <summary>自检：键盘在不在墙上。</summary>
+    internal bool ProbeWallFocused => ReferenceEquals(Focused, _wallScroll);
 
     internal void ProbeToggleLayout() => ToggleLayout();
 

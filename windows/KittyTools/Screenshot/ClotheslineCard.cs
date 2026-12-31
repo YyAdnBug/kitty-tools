@@ -53,6 +53,9 @@ internal sealed partial class ClotheslineCard : Window
 
     /// <summary>角标等着跟快照一起摆（画在分层窗口里）、从哪一刻开始弹的、画好的那张图。</summary>
     private double? _heldSince;
+
+    /// <summary>角标弹完以后，卡片上（被快照盖着）先放好同样的一个：停稳换回小窗的那一帧它已经在了，不缺一帧。</summary>
+    private bool _heldPlaced;
     private Microsoft.Graphics.Canvas.CanvasBitmap? _heldImage;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _resultTimer;
     private ShotItem _item;
@@ -434,6 +437,7 @@ internal sealed partial class ClotheslineCard : Window
 
         _resultHeld = true;
         _heldSince = null;
+        _heldPlaced = false;
         // 兜底：一直没摆起来（快照没拍、位置变了）就照常在卡上弹
         StartResultTimer(4);
     }
@@ -452,6 +456,12 @@ internal sealed partial class ClotheslineCard : Window
             return null;
         }
 
+        if (!_heldPlaced && now - _heldSince.Value is > 0.5 and < ClotheslineBadge.HoldSeconds)
+        {
+            _heldPlaced = true;
+            AddResult(pops: false, ClotheslineBadge.HoldSeconds - (now - _heldSince.Value));
+        }
+
         _heldImage ??= ClotheslineLayer.Badge(_resultPath is { Length: > 0 }, ResultFolder(), ResultTextWidth, scale);
         return _heldImage is { } image ? new ClotheslineLayerBadge(image, pose.Scale, pose.Opacity) : null;
     }
@@ -465,9 +475,14 @@ internal sealed partial class ClotheslineCard : Window
         }
 
         _resultHeld = false;
-        _resultTimer?.Stop();
         _heldImage?.Dispose();
         _heldImage = null;
+        if (_heldPlaced)
+        {
+            return;
+        }
+
+        _resultTimer?.Stop();
         var left = _heldSince is { } since
             ? ClotheslineBadge.HoldSeconds - (System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency - since)
             : ClotheslineBadge.HoldSeconds;
@@ -582,9 +597,14 @@ internal sealed partial class ClotheslineCard : Window
                 if (_heldSince is null)
                 {
                     ReleaseResult();
+                    return;
                 }
 
-                return;
+                // 摆着的时候就到点了：底下先放好的那个也跟着收
+                if (!_heldPlaced)
+                {
+                    return;
+                }
             }
 
             if (_result is null)

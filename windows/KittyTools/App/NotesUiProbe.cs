@@ -76,12 +76,18 @@ internal static class NotesUiProbe
             if (NotesWindow.ProbeInstance is { } notes)
             {
                 notes.AppWindow.MoveAndResize(new RectInt32(40, 40, 1100, 760));
+                var opened = notes.ProbeWall ? $"一打开{(notes.ProbeWallFocused ? "在" : "不在")}墙上" : "打开是列表";
                 if (!notes.ProbeWall)
                 {
                     notes.ProbeToggleLayout();
                 }
 
                 await Task.Delay(1200);
+                notes.ProbeToggleLayout();
+                await Task.Delay(600);
+                notes.ProbeToggleLayout();
+                await Task.Delay(600);
+                report.Append($"- 键盘：{opened}，换到墙以后{(notes.ProbeWallFocused ? "在" : "不在")}墙上\n");
                 await Shoot(notes, directory, $"notes-wall-{theme}", report);
                 notes.ProbeExpand(ids[2]);
                 await Task.Delay(1000);

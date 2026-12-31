@@ -169,6 +169,8 @@ internal static class TranslateAppendProbe
         Check(session.Incremental && TranslateHost.IsIncremental, "点一下按钮就亮了");
         // 原文框空着时接上的是第一段，和平常翻一段一样，不算接上来的
         session.BeginInput();
+        // 历史也清掉：以前翻过的同一句是沿用原来那条，接长时不改它、另记一条，下面就数不出「还是一条」了
+        history.ClearNonFavorites();
         TranslateHost.ShowTextKeepOverlay("Hello one.");
         Check(session.Cards.Count == 3 && session.Cards.All(card => !card.Appended), "清空后的第一段：卡片从开头看");
         Check(await Settled(), "清空后的第一段翻完");

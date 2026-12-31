@@ -365,7 +365,7 @@ internal sealed partial class ShotToss
         {
             ds.Clear(Color.FromArgb(0, 0, 0, 0));
             ds.Antialiasing = CanvasAntialiasing.Antialiased;
-            if (grow > 0.001)
+            if (grow > 0.001 && SystemShadow.On)
             {
                 using var mask = new CanvasCommandList(ds);
                 using (var inner = mask.CreateDrawingSession())

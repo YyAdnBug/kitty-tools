@@ -3,12 +3,12 @@
 // 中间 6 列大格子从头滚到尾（「常用」= 最近挑过的、最多三行，再是表情与人物、动物与自然、食物、活动、旅行与地点、物品、旗帜，段之间空一点、
 // 不写标题），底下一排分类图标（点了跳过去，滚到哪一段哪个亮）。格子画表情的系统样子（mac 是包里带的缩略图，Windows 不带：见 EmojiPack.cs），
 // 名字在悬停提示里；格子不动（mac：挑上之后详情页的大预览自己放）。点一格就选上、浮层收起：自带的 28 个之一存自带的 id，别的存「pack:编号」，
-// 第一次用到时下载。746 格不一次建完：先建开头一段，其余在 UI 线程空下来时一小批一小批补；点分类时先把那一段之前的补齐再跳。
+// 第一次用到时下载。746 格只建看得见的和上下各一屏（mac LazyVGrid）：系统画一个彩色表情约 6 ms、屏外的也照画，一次建完要卡四五秒
+// （2026-12-31 自检抓到：刚打开就点最后一段）。每段的高先占好，位置从头到尾不变；缺的每帧补一行，离眼前最近的先补。
 // 对照表读不出来（EmojiPack.Catalog 是 null）时这一格不出。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -26,13 +26,27 @@ internal static class AnimatedEmojiPicker
     private const int Columns = 6;
     private const double Cell = 48;
     private const double Spacing = 4;
-    private const int Batch = 72;
-
     /// <summary>mac Style.Curve.tab：easeOut 0.2 秒。</summary>
     private const double TabSeconds = 0.2;
 
-    /// <summary>露出来的那一块（约 340 高）放得下几个、再多一行：跳到一段时它后面至少补这么多，不然停不到那一段的顶上。</summary>
-    private const int Screenful = 8 * Columns;
+    /// <summary>露出来的那一块约多高：一打开当场建好这么多，前后也各多备这么多。</summary>
+    private const double Screenful = 340;
+
+    private const double SectionSpacing = 14;
+
+    /// <summary>一行格子：在哪块画布上、是哪一段的第几行、离内容顶上多远；建好了没有。</summary>
+    private sealed class Row(Canvas host, IReadOnlyList<EmojiPackEntry> entries, int index, double top)
+    {
+        public Canvas Host { get; } = host;
+
+        public IReadOnlyList<EmojiPackEntry> Entries { get; } = entries;
+
+        public int Index { get; } = index;
+
+        public double Top { get; } = top;
+
+        public bool Built { get; set; }
+    }
 
     /// <summary>底下那排分类的图标（同系统表情面板；Segoe UI Symbol 的单色字，跟着字色）：顺序同 EmojiPackCatalog.Categories。</summary>
     private static readonly Dictionary<string, string> CategoryGlyphs = new(StringComparer.Ordinal)
@@ -95,7 +109,7 @@ internal static class AnimatedEmojiPicker
         var recent = EmojiPackCatalog.ParseRecent(settings.EmojiPackRecent);
         var search = new TextBox { PlaceholderText = T("搜索"), Margin = new Thickness(12) };
         AutomationProperties.SetName(search, T("搜索动画表情"));
-        var sections = new StackPanel { Spacing = 14, Margin = new Thickness(12, 0, 12, 8) };
+        var sections = new StackPanel { Spacing = SectionSpacing, Margin = new Thickness(12, 0, 12, 8) };
         var results = new StackPanel { Margin = new Thickness(12, 0, 12, 8), Visibility = Visibility.Collapsed };
         var content = new StackPanel { Children = { sections, results } };
         var scroll = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -121,50 +135,86 @@ internal static class AnimatedEmojiPicker
             pick(EmojiPackCatalog.SymbolFor(entry.Id));
         }
 
-        // 不搜时的几段：每段一块格子，先建空的，按顺序一小批一小批补
+        // 不搜时的几段：每段一块画布，高先占好
         var shown = catalog.Sections(recent);
-        var grids = shown.Select(_ => NewGrid()).ToList();
-        foreach (var grid in grids)
+        var browse = new List<Row>();
+        var tops = new List<double>();
+        var height = 0.0;
+        foreach (var section in shown)
         {
-            sections.Children.Add(grid);
+            tops.Add(height);
+            sections.Children.Add(NewGrid(section.Entries, height, browse));
+            height += GridHeight(section.Entries.Count) + SectionSpacing;
         }
 
-        var filled = shown.Select(_ => 0).ToList();
+        // 眼下要补的那些行：几段的，或者搜出来的
+        var rows = browse;
         // 点了底下哪一段（-1 = 没点、或者已经自己滚开了）
         var wanted = -1;
-        // 正滚去点了的那一段
+        // 正滚去点了的那一段；滚的时候先补要去的那一屏
         var jumping = false;
-        var dispatcher = DispatcherQueue.GetForCurrentThread();
+        var pumping = false;
 
-        // 补到第 upTo 段为止（含）；batch 给了就只补这么多个
-        bool FillSections(int upTo, int batch)
+        // 离 at 那一屏最近的、还没建的一行；一屏以外的先不建
+        Row? Missing(double at, double within)
         {
-            for (var index = 0; index <= upTo && index < shown.Count; index++)
+            Row? nearest = null;
+            var best = within;
+            foreach (var row in rows)
             {
-                var entries = shown[index].Entries;
-                while (filled[index] < entries.Count)
+                var away = Math.Max(0, Math.Max(at - (row.Top + Cell), row.Top - (at + Screenful)));
+                if (!row.Built && away < best)
                 {
-                    grids[index].Children.Add(CellButton(entries[filled[index]], current, Choose));
-                    filled[index]++;
-                    if (--batch == 0)
-                    {
-                        return false;
-                    }
+                    (nearest, best) = (row, away);
                 }
             }
 
-            return true;
+            return nearest;
         }
 
-        void Continue()
+        void Build(Row row)
         {
-            if (root.XamlRoot is not null && !FillSections(shown.Count - 1, Batch))
+            row.Built = true;
+            for (var column = 0; column < Columns && row.Index * Columns + column < row.Entries.Count; column++)
             {
-                dispatcher?.TryEnqueue(DispatcherQueuePriority.Low, Continue);
+                var button = CellButton(row.Entries[row.Index * Columns + column], current, Choose);
+                button.TabIndex = row.Index * Columns + column;
+                Canvas.SetLeft(button, column * (Cell + Spacing));
+                Canvas.SetTop(button, row.Index * (Cell + Spacing));
+                row.Host.Children.Add(button);
             }
         }
 
-        FillSections(0, Batch * 2);
+        // 当场建好 at 那一屏
+        void BuildScreen(double at)
+        {
+            while (Missing(at, within: 1) is { } row)
+            {
+                Build(row);
+            }
+        }
+
+        void Pump(object? sender, object args)
+        {
+            var at = jumping && wanted >= 0 ? Math.Min(tops[wanted], scroll.ScrollableHeight) : scroll.VerticalOffset;
+            if (root.XamlRoot is not null && Missing(at, Screenful) is { } row)
+            {
+                Build(row);
+                return;
+            }
+
+            pumping = false;
+            CompositionTarget.Rendering -= Pump;
+        }
+
+        void Fill()
+        {
+            if (!pumping)
+            {
+                pumping = true;
+                CompositionTarget.Rendering += Pump;
+            }
+        }
 
         // 底下那排分类
         var buttons = new List<(string Id, Button Button)>();
@@ -224,31 +274,25 @@ internal static class AnimatedEmojiPicker
 
         void Jump(int index, bool animated)
         {
-            if (index < 0 || index >= grids.Count)
+            if (index < 0 || index >= tops.Count)
             {
                 return;
             }
 
-            // 前面几段没补完的话位置还会变：先补齐到这一段，后面再补够一屏
-            var last = index;
-            for (var ahead = shown[index].Entries.Count; ahead < Screenful && last < shown.Count - 1; ahead += shown[last].Entries.Count)
-            {
-                last++;
-            }
-
-            FillSections(last, int.MaxValue);
             wanted = index;
-            scroll.UpdateLayout();
-            var top = grids[index].TransformToVisual(content).TransformPoint(default).Y;
+            var top = tops[index];
             if (animated)
             {
                 // mac withAnimation(Style.Curve.tab)：滚和底下那颗亮起来都是 0.2 秒；途中只有要去的那一段亮着，不一段段亮过去
                 Motion.StopScroll(scroll);
                 jumping = true;
                 Motion.ScrollTo(scroll, top, TabSeconds, done: () => jumping = false);
+                Fill();
             }
             else
             {
+                scroll.UpdateLayout();
+                BuildScreen(Math.Min(top, scroll.ScrollableHeight));
                 scroll.ChangeView(null, top, null, disableAnimation: true);
             }
 
@@ -270,6 +314,7 @@ internal static class AnimatedEmojiPicker
         scroll.DirectManipulationStarted += (_, _) => TakeOver();
         scroll.ViewChanged += (_, args) =>
         {
+            Fill();
             if (results.Visibility == Visibility.Visible || jumping)
             {
                 return;
@@ -277,9 +322,9 @@ internal static class AnimatedEmojiPicker
 
             // 滚到哪一段：顶边已经过了的最后一段
             var active = 0;
-            for (var index = 0; index < grids.Count; index++)
+            for (var index = 0; index < tops.Count; index++)
             {
-                if (grids[index].TransformToVisual(content).TransformPoint(default).Y <= scroll.VerticalOffset + 4)
+                if (tops[index] <= scroll.VerticalOffset + 4)
                 {
                     active = index;
                 }
@@ -288,8 +333,7 @@ internal static class AnimatedEmojiPicker
             // 滚到底了：最后几段太短、顶边到不了那里——刚点的是哪一段就亮哪一段，自己滚到底的亮最后一段
             if (scroll.VerticalOffset >= scroll.ScrollableHeight - 1)
             {
-                var end = shown.Count - 1;
-                active = wanted > active ? wanted : filled[end] == shown[end].Entries.Count ? end : active;
+                active = wanted > active ? wanted : shown.Count - 1;
             }
             else if (!args.IsIntermediate)
             {
@@ -300,12 +344,10 @@ internal static class AnimatedEmojiPicker
         };
         Highlight(0);
 
-        // 搜：结果一块格子（同样一小批一小批补）；没写词回到分段
-        var generation = 0;
+        // 搜：结果一块格子（同样每帧补一行）；没写词回到分段
         search.TextChanged += (_, _) =>
         {
             var query = search.Text.Trim();
-            generation++;
             results.Children.Clear();
             var searching = query.Length > 0;
             sections.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
@@ -314,8 +356,10 @@ internal static class AnimatedEmojiPicker
             bar.IsHitTestVisible = !searching;
             Motion.StopScroll(scroll);
             scroll.ChangeView(null, 0, null, true);
+            rows = browse;
             if (!searching)
             {
+                Fill();
                 return;
             }
 
@@ -332,53 +376,50 @@ internal static class AnimatedEmojiPicker
                 return;
             }
 
-            var grid = NewGrid();
-            results.Children.Add(grid);
-            var mine = generation;
-            var next = 0;
-            void More()
-            {
-                if (mine != generation || root.XamlRoot is null)
-                {
-                    return;
-                }
-
-                for (var count = 0; count < Batch && next < found.Count; count++, next++)
-                {
-                    grid.Children.Add(CellButton(found[next], current, Choose));
-                }
-
-                if (next < found.Count)
-                {
-                    dispatcher?.TryEnqueue(DispatcherQueuePriority.Low, More);
-                }
-            }
-
-            More();
+            rows = new List<Row>();
+            results.Children.Add(NewGrid(found, 0, rows));
+            Fill();
         };
 
-        // 挂上之后：搜索框拿焦点、开始补后面的格子、停在选着的那个所在的那一段（mac section）。放在最后：Jump 用到的都建好了（不然 CS0165）。
+        // 挂上之后：搜索框拿焦点、停在选着的那个所在的那一段（mac section），开始备后面一屏
         root.Loaded += (_, _) =>
         {
             search.Focus(FocusState.Programmatic);
-            dispatcher?.TryEnqueue(DispatcherQueuePriority.Low, Continue);
             if (EmojiPack.DownloadableId(current) is { } id && catalog.Find(id) is { } entry)
             {
                 Jump(shown.ToList().FindIndex(section => section.Id == entry.Group), animated: false);
             }
+            else
+            {
+                BuildScreen(0);
+            }
+
+            Fill();
         };
         return root;
     }
 
-    private static VariableSizedWrapGrid NewGrid() => new()
+    /// <summary>n 个格子排成几行、一共多高（行间有缝，最后一行底下没有）。</summary>
+    private static double GridHeight(int count) => Math.Max(0, (count + Columns - 1) / Columns * (Cell + Spacing) - Spacing);
+
+    /// <summary>一段的画布：大小先占好，里面的行记进 rows，等着建。</summary>
+    private static Canvas NewGrid(IReadOnlyList<EmojiPackEntry> entries, double top, List<Row> rows)
     {
-        Orientation = Orientation.Horizontal,
-        MaximumRowsOrColumns = Columns,
-        ItemWidth = Cell + Spacing,
-        ItemHeight = Cell + Spacing,
-        // 最后一格右边的那条缝往外露：不然宽差 4，一行只排得下 5 个
-        Margin = new Thickness(0, 0, -Spacing, 0),
-    };
+        var host = new Canvas
+        {
+            Width = Columns * (Cell + Spacing) - Spacing,
+            Height = GridHeight(entries.Count),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            // 行不按先后建，Tab 照格子的先后走（CellButton 的 TabIndex）
+            TabFocusNavigation = KeyboardNavigationMode.Local,
+        };
+        for (var index = 0; index * Columns < entries.Count; index++)
+        {
+            rows.Add(new Row(host, entries, index, top + index * (Cell + Spacing)));
+        }
+
+        return host;
+    }
 
     /// <summary>一格：表情的系统样子；选着的那个外面一圈强调色。名字在悬停提示和读屏里。</summary>
     private static Button CellButton(EmojiPackEntry entry, string current, Action<EmojiPackEntry> choose)

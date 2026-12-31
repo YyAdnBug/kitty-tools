@@ -95,7 +95,7 @@ internal static class SettingsProbe
             }
             else if (role == "j")
             {
-                await RunLeftoversAsync(shell, Check);
+                await RunLeftoversAsync(shell, Check, directory);
             }
             else if (role == "s")
             {
@@ -730,7 +730,7 @@ internal static class SettingsProbe
     }
 
     /// <summary>「合并后复查补的」里设置窗口那几条：4145–4148、4179、4183。</summary>
-    private static async Task RunLeftoversAsync(ShellRuntime shell, Action<bool, string> check)
+    private static async Task RunLeftoversAsync(ShellRuntime shell, Action<bool, string> check, string directory)
     {
         static string Name(Microsoft.UI.Xaml.DependencyObject element) => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(element);
         static void Toggle(Microsoft.UI.Xaml.Controls.Primitives.ToggleButton button)
@@ -887,8 +887,20 @@ internal static class SettingsProbe
         List<Button> Categories() => All<Button>(Panel()).Where(button => button.ActualWidth is > 29 and < 31).ToList();
         string Active() => string.Join(",", Categories().Where(button => Microsoft.UI.Xaml.Automation.AutomationProperties.GetItemStatus(button).Length > 0).Select(Name));
         var last = Categories()[^1];
+        // 屏外的表情不许一次画完：滚过去的时候最久的一帧（原来一次画 746 个、卡住四五秒）
+        var longest = 0.0;
+        var before = System.Diagnostics.Stopwatch.GetTimestamp();
+        void Watch(object? sender, object args)
+        {
+            longest = Math.Max(longest, System.Diagnostics.Stopwatch.GetElapsedTime(before).TotalMilliseconds);
+            before = System.Diagnostics.Stopwatch.GetTimestamp();
+        }
+
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += Watch;
         Invoke(last);
         await Task.Delay(1500);
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= Watch;
+        check(longest is > 0 and < 250, $"4179 滚过去不卡（最久一帧 {longest:F0} ms）");
         check(Active() == Name(last), $"4179 刚打开就点最后一段：停下来亮的是它（{Active()}）");
         var scroll = All<ScrollViewer>(Panel()).First(viewer => viewer.ScrollableHeight > 100);
         var where = scroll.VerticalOffset;
@@ -905,6 +917,7 @@ internal static class SettingsProbe
         var cells = All<Button>(Panel()).Where(button => button.ActualWidth is > 47 and < 49).ToList();
         var tops = cells.Take(18).Select(cell => cell.TransformToVisual(Panel()).TransformPoint(default)).GroupBy(point => Math.Round(point.Y)).ToList();
         var row = tops[0].Select(point => point.X).ToList();
+        await WindowShot.SaveAsync(WinRT.Interop.WindowNative.GetWindowHandle(window), Path.Combine(directory, "emoji.png"));
         check(row.Count == 6, $"4179 一行 {row.Count} 个");
         check(Math.Abs(row[0] - (Panel().ActualWidth - row[^1] - 48)) <= 2, $"4179 左右留白：{row[0]:F0} / {Panel().ActualWidth - row[^1] - 48:F0}");
     }

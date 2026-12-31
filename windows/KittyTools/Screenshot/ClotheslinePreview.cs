@@ -36,7 +36,7 @@ internal static partial class ClotheslinePreview
     private const double UnzoomSeconds = 0.24;
 
     /// <summary>长出来时逐帧摆窗口（从卡片的框到大图的框，物理像素）。</summary>
-    private static readonly FrameSpring Frames = new(progress => MoveTo(_window, PinFrame.Lerp(_from, _to, progress)));
+    private static readonly FrameSpring Frames = new(progress => MoveTo(_window, PinFrame.Lerp(_from, _to, progress), grows: true));
     private static RectD _from;
     private static RectD _to;
 
@@ -132,7 +132,8 @@ internal static partial class ClotheslinePreview
             {
                 if (_window == window)
                 {
-                    Frames.Start(0, 1, Grow);
+                    var lead = WindowStage.Hold(window, target.Width * 1.05, target.Height * 1.05);
+                    Frames.Start(0, 1, Grow, lead);
                 }
             });
         }
@@ -241,14 +242,31 @@ internal static partial class ClotheslinePreview
         CompositionTarget.Rendering += Step;
     }
 
-    /// <summary>摆窗口（物理像素）；窗口已经关了交回 false。</summary>
-    private static bool MoveTo(Window? window, RectD frame)
+    /// <summary>
+    /// 摆窗口（物理像素）；窗口已经关了交回 false。grows：放大那一路让图先按新大小排好、窗口晚一帧跟过去（WindowStage），
+    /// 不然右边、下边每帧露一条底色。
+    /// </summary>
+    private static bool MoveTo(Window? window, RectD frame, bool grows = false)
     {
+        var rect = new RectInt32(
+            (int)Math.Round(frame.X), (int)Math.Round(frame.Y), (int)Math.Round(frame.Width), (int)Math.Round(frame.Height));
         try
         {
-            window?.AppWindow.MoveAndResize(new RectInt32(
-                (int)Math.Round(frame.X), (int)Math.Round(frame.Y), (int)Math.Round(frame.Width), (int)Math.Round(frame.Height)));
-            return window is not null;
+            if (window is null)
+            {
+                return false;
+            }
+
+            if (grows)
+            {
+                WindowStage.Place(window, rect);
+            }
+            else
+            {
+                window.AppWindow.MoveAndResize(rect);
+            }
+
+            return true;
         }
         catch (Exception ex)
         {

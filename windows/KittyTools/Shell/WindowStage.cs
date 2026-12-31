@@ -159,7 +159,10 @@ internal sealed unsafe partial class WindowStage
                 return null;
             }
 
-            Stages[bridge] = stage = new WindowStage(window, bridge, pin, right);
+            var made = stage = new WindowStage(window, bridge, pin, right);
+            Stages[bridge] = made;
+            // 一开始关就放手：Close 里面系统还会接着派消息，那时到点的计时器去改正在拆的内容就是闪退（0xC000027B，屏上自检抓到的）
+            WindowRelease.OnClosed(window, made.Drop);
         }
 
         return stage;
@@ -181,6 +184,15 @@ internal sealed unsafe partial class WindowStage
         _timer.Tick += (_, _) => Release();
         _timer.Start();
         return _width > wasWidth || _height > wasHeight;
+    }
+
+    /// <summary>窗口要关了：什么都不再动它。</summary>
+    private void Drop()
+    {
+        _timer?.Stop();
+        _timer = null;
+        Forget();
+        Stages.Remove(_bridge);
     }
 
     /// <summary>子窗口回到和窗口一样大，内容照旧铺满。</summary>
