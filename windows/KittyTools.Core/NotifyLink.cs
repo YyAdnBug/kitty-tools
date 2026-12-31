@@ -256,6 +256,9 @@ public sealed class ExternalSource
 
     public bool Allowed { get; set; }
 
+    /// <summary>能不能带按钮问你（PLAN-v67，mac Source.asks）：单独问过才有，null = 还没问过。Allowed 关着时不算数。</summary>
+    public bool? Asks { get; set; }
+
     /// <summary>上次发来（问过、允许过、显示过、被挡下）的时刻（Unix 毫秒）。</summary>
     public long LastSeen { get; set; }
 }
@@ -378,10 +381,11 @@ public static class PublicLinkRules
     public static bool IsBroker(string exePath) => BrokerNames.Contains(System.IO.Path.GetFileName(exePath), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>问过以后记下允许 / 不允许（同 mac record）：同一个来源先去掉旧的；名单按上次发来的先后、最多 MaxSources 个。</summary>
-    public static List<ExternalSource> Record(IEnumerable<ExternalSource>? sources, string key, string? name, string? path, bool allowed, long now)
+    public static List<ExternalSource> Record(
+        IEnumerable<ExternalSource>? sources, string key, string? name, string? path, bool allowed, long now, bool? asks = null)
     {
         var list = (sources ?? Enumerable.Empty<ExternalSource>()).Where(source => source.Key != key).ToList();
-        list.Add(new ExternalSource { Key = key, Name = name, Path = path, Allowed = allowed, LastSeen = now });
+        list.Add(new ExternalSource { Key = key, Name = name, Path = path, Allowed = allowed, Asks = asks, LastSeen = now });
         return Trim(list);
     }
 
@@ -398,7 +402,7 @@ public static class PublicLinkRules
         }
 
         var list = sources.Select(source => source.Key == key
-            ? new ExternalSource { Key = key, Name = name, Path = path, Allowed = source.Allowed, LastSeen = now }
+            ? new ExternalSource { Key = key, Name = name, Path = path, Allowed = source.Allowed, Asks = source.Asks, LastSeen = now }
             : source).ToList();
         return Trim(list);
     }
