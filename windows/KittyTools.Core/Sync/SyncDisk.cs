@@ -85,12 +85,18 @@ public sealed class SyncDisk(string root)
         }
     }
 
+    /// <summary>写一个文件。文件夹自己不在了（拔了盘、网络盘断了）不替用户建回来：建出来的是原路径上一个假的（mac write 的 guard isDirectory）。</summary>
     public bool WriteText(string relative, string text)
     {
         var path = Path.Combine(Root, relative);
         var temporary = path + ".tmp";
         try
         {
+            if (!IsUsable)
+            {
+                return false;
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(temporary, text);
             File.Move(temporary, path, overwrite: true);
@@ -106,22 +112,42 @@ public sealed class SyncDisk(string root)
         ? SyncFolderRules.ParseMarker(text)
         : null;
 
-    public List<string> DeviceIds()
+    /// <summary>有哪几台电脑；列不出来当没有（要分清的用 ListDevices）。</summary>
+    public List<string> DeviceIds() => ListDevices() ?? new List<string>();
+
+    /// <summary>有哪几台电脑：还没有 devices/ 是空的；**有却列不出来是 null**——那不是「没有别的电脑」，按没有算的话共用的图全成了没人引用。</summary>
+    public List<string>? ListDevices()
     {
         var folder = Path.Combine(Root, SyncFolderRules.DevicesFolder);
         try
         {
-            return Directory.Exists(folder)
-                ? Directory.EnumerateDirectories(folder)
-                    .Select(Path.GetFileName)
-                    .Where(name => name is not null && SyncFolderRules.IsDeviceName(name))
-                    .Select(name => name!)
-                    .ToList()
-                : new List<string>();
+            return Directory.EnumerateDirectories(folder)
+                .Select(Path.GetFileName)
+                .Where(name => name is not null && SyncFolderRules.IsDeviceName(name))
+                .Select(name => name!)
+                .ToList();
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Directory.Exists 在没有权限、网络盘断了时也说「不在」，所以不先问它：真的没有才走到这里。整个文件夹没了的不算「没有电脑」
+            return IsUsable ? new List<string>() : null;
         }
         catch
         {
-            return new List<string>();
+            return null;
+        }
+    }
+
+    /// <summary>刚改过（离现在不到 2 秒，或者写着以后的时刻）：可能正写到一半、同一刻里还会再改，这一轮不能算读清楚了（mac NoteSyncDisk.read 的 stamp）。</summary>
+    public static bool JustChanged(string path)
+    {
+        try
+        {
+            return DateTime.UtcNow - File.GetLastWriteTimeUtc(path) <= TimeSpan.FromSeconds(2);
+        }
+        catch
+        {
+            return true;
         }
     }
 

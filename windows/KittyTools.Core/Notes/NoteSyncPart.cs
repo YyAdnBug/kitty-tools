@@ -69,7 +69,8 @@ public sealed class NoteSyncSnapshot
 {
     public NoteSyncFolder.Folder Folder { get; } = new();
 
-    /// <summary>有占位文件（还没下载完的）、列不出来的目录：这一轮共用的图一张不删。</summary>
+    /// <summary>没读清楚：有占位文件（还没下载完的）、列不出来的目录、刚改过的文件、读不出来的 device.json（后面这样由 SyncRunner 记进来）——
+    /// 这一轮共用的图一张不删、账也不动（mac 的 unsettled）。</summary>
     public bool Pending { get; set; }
 
     /// <summary>标记文件有、却读不出来。</summary>
@@ -84,7 +85,7 @@ public static class NoteSyncDisk
 
     private static string ErasedPath(string device) => Path.Combine(NoteSyncFolder.DevicesName, device, NoteSyncFolder.ErasedName);
 
-    /// <summary>读一个文件的字节：不在、占位文件、超过 limit、读不了都给 null；pending 记下是不是占位文件。</summary>
+    /// <summary>读一个文件的字节：不在、占位文件、超过 limit、读不了都给 null；pending 记下没读清楚（占位文件、读不了、刚改过）。</summary>
     private static byte[]? Bytes(string path, long limit, ref bool pending)
     {
         try
@@ -100,10 +101,18 @@ public static class NoteSyncDisk
                 return null;
             }
 
-            return new FileInfo(path).Length > limit ? null : File.ReadAllBytes(path);
+            pending |= SyncDisk.JustChanged(path);
+            if (new FileInfo(path).Length <= limit)
+            {
+                return File.ReadAllBytes(path);
+            }
+
+            pending = true;
+            return null;
         }
         catch
         {
+            pending = true;
             return null;
         }
     }
@@ -138,30 +147,31 @@ public static class NoteSyncDisk
             var folder = Path.Combine(disk.Root, NotesFolder(id));
             try
             {
-                if (Directory.Exists(folder))
+                foreach (var path in Directory.EnumerateFiles(folder))
                 {
-                    foreach (var path in Directory.EnumerateFiles(folder))
+                    var name = Path.GetFileName(path);
+                    if (NoteSyncFolder.NoteId(name) is not { } noteId)
                     {
-                        var name = Path.GetFileName(path);
-                        if (NoteSyncFolder.NoteId(name) is not { } noteId)
-                        {
-                            continue;
-                        }
+                        continue;
+                    }
 
-                        var text = Bytes(path, NoteSyncFolder.MaxNoteFileBytes, ref pending) is { } bytes
-                            ? NoteFileHeader.Decode(bytes)
-                            : null;
-                        if (text is not null && NoteSyncFolder.Parse(text, noteId) is { } parsed)
-                        {
-                            device.Notes[noteId] = parsed.Note;
-                            device.Hashes[noteId] = parsed.Hash;
-                        }
-                        else
-                        {
-                            device.Unreadable.Add(noteId);
-                        }
+                    var text = Bytes(path, NoteSyncFolder.MaxNoteFileBytes, ref pending) is { } bytes
+                        ? NoteFileHeader.Decode(bytes)
+                        : null;
+                    if (text is not null && NoteSyncFolder.Parse(text, noteId) is { } parsed)
+                    {
+                        device.Notes[noteId] = parsed.Note;
+                        device.Hashes[noteId] = parsed.Hash;
+                    }
+                    else
+                    {
+                        device.Unreadable.Add(noteId);
                     }
                 }
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // 这台还没写过便签。不先问 Directory.Exists：没有权限、网络盘断了时它也说「不在」
             }
             catch
             {
@@ -191,7 +201,8 @@ public static class NoteSyncDisk
             pending = true;
         }
 
-        snapshot.Pending = pending;
+        // 读到一半文件夹没了（拔了盘、网络盘断了）：上面那些「没有」都不算数
+        snapshot.Pending = pending || !disk.IsUsable;
         return snapshot;
     }
 
@@ -229,6 +240,12 @@ public static class NoteSyncDisk
         var downloaded = new HashSet<Guid>();
         var purged = new List<string>();
         var ok = true;
+        // 读完到写之间文件夹没了：不替它建回来（SyncDisk.WriteText）
+        if (!disk.IsUsable)
+        {
+            return (false, written, downloaded, purged);
+        }
+
         foreach (var note in plan.Writes)
         {
             if (disk.WriteText(Path.Combine(NotesFolder(me), NoteSyncFolder.FileName(note.Id)), NoteSyncFolder.Text(note, zone)))
@@ -255,7 +272,7 @@ public static class NoteSyncDisk
 
         if (plan.Erased is { } erased)
         {
-            ok &= WriteBytes(Path.Combine(disk.Root, ErasedPath(me)), NoteSyncFolder.ErasedData(erased));
+            ok &= disk.IsUsable && WriteBytes(Path.Combine(disk.Root, ErasedPath(me)), NoteSyncFolder.ErasedData(erased));
         }
 
         if (imagesDirectory is not null)
@@ -263,7 +280,7 @@ public static class NoteSyncDisk
             var shared = Path.Combine(disk.Root, NoteSyncFolder.ImagesName);
             foreach (var image in plan.Uploads)
             {
-                ok &= CopyIn(Path.Combine(imagesDirectory, image.FileName), Path.Combine(shared, image.FileName));
+                ok &= disk.IsUsable && CopyIn(Path.Combine(imagesDirectory, image.FileName), Path.Combine(shared, image.FileName));
             }
 
             foreach (var image in plan.Downloads)

@@ -17,7 +17,7 @@ internal sealed class MemoryDevice : ISyncDevice
 
     public int Rotations { get; set; }
 
-    public void SetLibrary(string library) => Library = library;
+    public void SetLibrary(string? library) => Library = library;
 
     public void Rotate()
     {

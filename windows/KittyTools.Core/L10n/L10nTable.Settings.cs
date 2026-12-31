@@ -708,7 +708,6 @@ public static partial class L10nTable
         ("同步文件夹还没下载完", "The sync folder hasn’t finished downloading"),
         ("同步文件夹写不进去", "Couldn’t write to the sync folder"),
         ("同步要删掉 {0} 条，等你确认", "{0|Sync would delete {0} item; waiting for you to confirm|Sync would delete {0} items; waiting for you to confirm}"),
-        ("这个文件夹不是这一组同步用的", "This folder belongs to a different sync group"),
         ("网络出错", "Network error"),
         ("服务器让改用别的地址，检查地址是不是写全了", "The server asks to use another address; check that the address is complete"),
         ("这台电脑上的同步副本写不进去（磁盘满了，或者被别的程序占着）", "Couldn’t write the sync copy on this PC (the disk is full, or another app is using it)"),
