@@ -32,6 +32,9 @@ internal sealed partial class ClipRowView : Grid
     private readonly Border _keyCap;
     private readonly StackPanel _lead;
 
+    /// <summary>标题那一格（图片行是图 + 宽×高）：勾选圈出来时它和图标块一起让开。</summary>
+    private readonly FrameworkElement _middle;
+
     /// <summary>右侧那一格（备注 / 时间、标记、键帽）。留着引用：元素的 Parent 读出来可能是空的（2026-12-24 真机，列表一动就断）。</summary>
     private readonly StackPanel _right;
     private readonly double _scale;
@@ -115,6 +118,7 @@ internal sealed partial class ClipRowView : Grid
             middle.Children.Add(captionCell);
             SetColumn(middle, 1);
             Children.Add(middle);
+            _middle = middle;
             _cells = new FrameworkElement[] { _lead, captionCell, right };
             foreach (var cell in _cells)
             {
@@ -128,6 +132,7 @@ internal sealed partial class ClipRowView : Grid
         {
             SetColumn(title, 1);
             Children.Add(title);
+            _middle = title;
         }
 
         // 右侧：有备注写备注，没有就写「来源 · 多久前」
@@ -220,20 +225,52 @@ internal sealed partial class ClipRowView : Grid
         AutomationProperties.SetItemStatus(this, selected ? T("已选中") : string.Empty);
     }
 
-    /// <summary>多选：null = 不在多选状态（勾选圈收起）。</summary>
-    public void SetChecked(bool? isChecked)
+    /// <summary>
+    /// 多选：null = 不在多选状态（勾选圈收起）。进出多选时勾选圈淡进淡出、图标块和标题沿 curve 让开 / 合拢（mac HStack 里的 if，跟着换选中那次 transaction）；
+    /// 勾上、去掉时圈换个样子（mac symbolEffect(.replace)）。
+    /// </summary>
+    public void SetChecked(bool? isChecked, MotionCurve curve)
     {
-        var fresh = isChecked == true && !_checked;
+        var multi = isChecked is not null;
+        var modeChanged = multi != (_check.Visibility == Visibility.Visible);
+        var swapped = multi && !modeChanged && (isChecked == true) != _checked;
+        var moves = XamlRoot is not null && MotionCurves.Effective(curve, Motion.Reduced) is not null;
         _checked = isChecked == true;
-        _multi = isChecked is not null;
-        _check.Visibility = isChecked is null ? Visibility.Collapsed : Visibility.Visible;
+        _multi = multi;
+        if (modeChanged && moves)
+        {
+            Motion.FadeOnCollapse(_check, MotionCurves.Of(curve)!.Value.Duration);
+        }
+        else if (modeChanged)
+        {
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetImplicitHideAnimation(_check, null);
+        }
+
+        _check.Visibility = multi ? Visibility.Visible : Visibility.Collapsed;
+        if (modeChanged && multi)
+        {
+            Motion.Unfade(_check);
+        }
+
+        if (modeChanged && moves)
+        {
+            const double room = 15 + Spacing;
+            var from = multi ? -room : room;
+            Motion.SlideFrom((FrameworkElement)_lead.Children.Last(), from, 0, curve);
+            Motion.SlideFrom(_middle, from, 0, curve);
+            if (multi)
+            {
+                Motion.FadeUp(_check, curve);
+            }
+        }
+
         var accent = Theme.AccentColor;
         _check.Background = new SolidColorBrush(_checked ? accent : Colors.Transparent);
         _check.BorderBrush = _checked ? new SolidColorBrush(accent) : Theme.SecondaryText();
         _check.Child.Visibility = _checked ? Visibility.Visible : Visibility.Collapsed;
-        if (fresh && XamlRoot is not null)
+        if (swapped && XamlRoot is not null)
         {
-            Motion.Grow((FrameworkElement)_check.Child, 0.6f);
+            Motion.Grow(_check, 0.6f);
         }
 
         ApplyKeyHint();
@@ -246,8 +283,35 @@ internal sealed partial class ClipRowView : Grid
         ApplyKeyHint();
     }
 
-    /// <summary>键帽从 0.9 长出来，每行错开 15 ms（mac）。</summary>
-    private void ApplyKeyHint() => Motion.Toggle(_keyCap, _keyHinted && !_multi && Index < 9, 0.9f, spring: Motion.KeyCap, delayMs: Index * 15);
+    /// <summary>键帽从 0.9 长出来，每行错开 15 ms，它左边那几样同时让开 / 合拢（mac）。</summary>
+    private void ApplyKeyHint()
+    {
+        var shown = _keyHinted && !_multi && Index < 9;
+        if (shown == (_keyCap.Visibility == Visibility.Visible && _keyCap.IsHitTestVisible))
+        {
+            return;
+        }
+
+        // 缩回去的那一会儿不占地方：左边那几样当场就到位，从原处滑过去
+        var width = _keyCap.ActualWidth;
+        _keyCap.Margin = new Thickness(shown ? Spacing : -width, 0, 0, 0);
+        Motion.Toggle(_keyCap, shown, 0.9f, spring: Motion.KeyCap, delayMs: Index * 15);
+        if (XamlRoot is null)
+        {
+            return;
+        }
+
+        if (shown)
+        {
+            _keyCap.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            width = _keyCap.DesiredSize.Width - Spacing;
+        }
+
+        foreach (var neighbour in _right.Children.OfType<FrameworkElement>().TakeWhile(child => !ReferenceEquals(child, _keyCap)))
+        {
+            Motion.SlideFrom(neighbour, (shown ? 1 : -1) * (width + Spacing), Motion.KeyCap, Index * 15);
+        }
+    }
 
     /// <summary>链接的预览取到了（带网站图标）：图标块重画一次。</summary>
     public void RefreshIcon()
@@ -388,7 +452,7 @@ internal sealed partial class ClipRowView : Grid
         }
         else
         {
-            Motion.Grow(star, 0.4f);
+            Motion.CheerIn(star, 0.4f);
         }
 
         foreach (var neighbour in markers.OfType<FrameworkElement>().TakeWhile(child => !ReferenceEquals(child, star) && !ReferenceEquals(child, _keyCap)))

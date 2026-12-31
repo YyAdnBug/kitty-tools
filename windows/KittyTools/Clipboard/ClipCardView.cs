@@ -276,45 +276,19 @@ internal sealed partial class ClipCardView : Grid
         ApplyOverlay();
     }
 
-    /// <summary>
-    /// 选中 / 不选中。curve 是换卡的那条（键盘 snap、点选 glide）：选中圈跟着它淡入、旧的那张淡出（mac 选中圈是卡上的 if，
-    /// 换卡时在 selectionMotion 下默认透明度过渡）；连发、换列表、关了动画效果时直接换。
-    /// </summary>
-    public void SetSelected(bool selected, MotionCurve curve = MotionCurve.Instant)
+    /// <summary>选中 / 不选中：选中圈当场换（mac 换选中不带动画，带动画的只有把那张滚进来，ClipShelfView.Reveal）。</summary>
+    public void SetSelected(bool selected)
     {
-        var changed = _selected != selected;
         _selected = selected;
         _ring.BorderBrush = new SolidColorBrush(Theme.AccentColor);
-        if (changed && MotionCurves.Effective(curve, Motion.Reduced) is { } spring)
-        {
-            // 淡出的那张留着、透明度停在 0（不接点击，不碍事）；下次选中时从 0 淡入
-            _ring.Visibility = Visibility.Visible;
-            if (selected)
-            {
-                Motion.FadeIn(_ring, spring.Duration);
-            }
-            else
-            {
-                Motion.Fade(_ring, 0f, spring.Duration);
-            }
-        }
-        else
-        {
-            _ring.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
-            if (selected)
-            {
-                Motion.Fade(_ring, 1f, 0.001);
-            }
-        }
-
+        _ring.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetItemStatus(this, selected ? T("已选中") : string.Empty);
         ApplyOverlay();
     }
 
-    /// <summary>多选：null = 不在多选状态（勾选圈收起）。</summary>
+    /// <summary>多选：null = 不在多选状态（勾选圈收起）。圈、对勾、底都当场换（mac 同）。</summary>
     public void SetChecked(bool? isChecked)
     {
-        var fresh = isChecked == true && _checked != true;
         _checked = isChecked;
         _check.Visibility = isChecked is null ? Visibility.Collapsed : Visibility.Visible;
         _titles.Margin = new Thickness(isChecked is null ? 0 : 24, 0, 0, 0);
@@ -323,11 +297,6 @@ internal sealed partial class ClipCardView : Grid
         // 没勾的圈用色带上字的颜色（深色色带上是白的，mac ink）
         _check.BorderBrush = isChecked == true ? new SolidColorBrush(accent) : _ink;
         _check.Child.Visibility = isChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        if (fresh && XamlRoot is not null)
-        {
-            Motion.Grow((FrameworkElement)_check.Child, 0.6f);
-        }
-
         ApplyOverlay();
     }
 

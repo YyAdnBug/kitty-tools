@@ -1,6 +1,7 @@
 // Ctrl+Y 放大预览（照 mac QuickLookView / PreviewView enlarged、mac-whisker-clipboard「⌘Y 放大卡」，PLAN-v9-clipboard D3）：
 // 单独一扇置顶、不激活的窗口（WS_EX_NOACTIVATE + SW_SHOWNOACTIVATE），归剪贴板面板所有（点面板也压不到它），键盘一直归剪贴板面板：↑↓ 照样换条目、它跟着换；
-// Ctrl+Y / Esc 收起。以剪贴板面板为中心、夹在可见区、最大屏幕 90%；出现只淡入 + 落 8（真窗口，不从透镜长出来）。
+// Ctrl+Y / Esc 收起。以剪贴板面板为中心、夹在可见区、最大屏幕 90%；从选中的那一条（透镜 / 卡）长出来、换条目时大小走 settle、
+// 收起时缩回那一条并淡出（PLAN-v68，mac OverlayPanel.zoom / unzoom；以前只淡入 + 落 8）。
 // 内容（PLAN-v48 照 mac PreviewView 重排）：窗口里内缩 6 的一张卡，卡里只有一条左右边线 = 12。来源程序彩色页眉 40（图标的主色，白字不够 4.5:1 时压暗或
 // 改黑字；认不出来源的是系统蓝，**只在这里**，主界面保持中性）写程序名和「类型 · 大小 · 精确时间」；主体按类型出大预览（字号 ×1.2、文字能选中）：
 // 颜色 = 大色块 + 四种写法点一下复制，代码 / JSON 着色、自动换行，链接 = 头图 300 的链接卡，图片 = 棋盘格上整张 + 右上角宽×高 + 识别文字，
@@ -14,6 +15,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics;
@@ -38,10 +40,26 @@ internal sealed partial class ClipQuickLook : Window
 
     private readonly Grid _root;
     private readonly HWND _hwnd;
+    private readonly IntPtr _handle;
     private TextBlock? _selectable;
     private bool _shown;
     private long _entryId = -1;
     private HWND _owner;
+
+    /// <summary>长出来的弹簧（mac Style.Curve.islandGrow）；缩回去多久（mac Style.Beat.unzoom）。</summary>
+    private static readonly SpringSpec Grow = new(0.42, 0.12);
+    private const double UnzoomSeconds = 0.24;
+
+    /// <summary>窗口此刻的左、上、宽、高（物理像素）：四根弹簧各走一样，最后一根走完这一步才挪窗口。</summary>
+    private readonly double[] _frame = new double[4];
+    private readonly FrameSpring[] _springs;
+    private RectInt32 _target;
+
+    /// <summary>选中的那一条现在在屏幕上的哪儿（面板给的）：收起时缩回去。</summary>
+    private Func<RectInt32?>? _source;
+
+    /// <summary>正在缩回去：从哪一块、到哪一块、什么时候开始。</summary>
+    private (double[] From, double[] To, long Start)? _leaving;
 
     /// <summary>正画着的页眉和它的来源：换到另一个来源时，它的底盖在新的上面淡出。</summary>
     private (Grid Header, string? Exe)? _header;
@@ -49,6 +67,14 @@ internal sealed partial class ClipQuickLook : Window
     public ClipQuickLook()
     {
         Title = T("{0} 放大预览", Paths.ProductName);
+        _springs = Enumerable.Range(0, 4).Select(side => new FrameSpring(value =>
+        {
+            _frame[side] = value;
+            if (side == 3)
+            {
+                ApplyFrame();
+            }
+        })).ToArray();
         _root = new Grid { RequestedTheme = Theme.ElementTheme };
         Content = _root;
         SystemBackdrop = new AcrylicBackdrop();
@@ -66,10 +92,10 @@ internal sealed partial class ClipQuickLook : Window
             args.Cancel = true;
             Hide();
         };
-        var handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        _hwnd = (HWND)handle;
-        var style = GetWindowLong(handle, -20);
-        SetWindowLong(handle, -20, style | 0x08000000); // WS_EX_NOACTIVATE：点它不抢剪贴板面板的键盘
+        _handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        _hwnd = (HWND)_handle;
+        var style = GetWindowLong(_handle, -20);
+        SetWindowLong(_handle, -20, style | 0x08000000); // WS_EX_NOACTIVATE：点它不抢剪贴板面板的键盘
     }
 
     public bool IsOpen => _shown;
@@ -91,10 +117,15 @@ internal sealed partial class ClipQuickLook : Window
 
     /// <summary>
     /// 打开或换成另一条：按内容算大小，以剪贴板面板为中心摆好。abovePanel：卡片样式（PLAN-v39，mac bb05dc9b「⌘Y 大卡的上限和位置是面板上面那块」）——
-    /// 面板横跨在屏幕底部，大卡摆在它上面那块里、以那块为中心，不盖住卡。animated：开着时换成另一条，内容淡入（按住 ↑↓ 连发时不）。
+    /// 面板横跨在屏幕底部，大卡摆在它上面那块里、以那块为中心，不盖住卡。source：选中的那一条现在在屏幕上的哪儿（长出来、缩回去都问它，
+    /// 没有就从面板长出来、原地淡出）。animated：开着时换成另一条，内容淡入、大小走 settle（按住 ↑↓ 连发时不）。
     /// </summary>
-    public void Show(ClipEntry entry, string query, string displayText, QuickLookActions actions, HWND panel, bool abovePanel = false, bool animated = true)
+    public void Show(
+        ClipEntry entry, string query, string displayText, QuickLookActions actions, HWND panel, Func<RectInt32?> source,
+        bool abovePanel = false, bool animated = true)
     {
+        StopLeaving();
+        _source = source;
         _root.RequestedTheme = Theme.ElementTheme;
         var display = Displays.AtWindow(panel);
         var scale = display.Scale <= 0 ? 1 : display.Scale;
@@ -122,8 +153,8 @@ internal sealed partial class ClipQuickLook : Window
         _root.Children.Add(card);
         if (other && animated)
         {
-            // 开着时换条目：内容淡入、上浮 4（mac .transition(.opacity + offset y 4)）；连发、关了动画效果时直接换
-            Motion.Entrance(content, MotionCurve.Snap, rise: 4);
+            // 开着时换条目：内容淡入、上浮 4，easeOut 0.12（mac .transition(.opacity + offset y 4)）；连发、关了动画效果时直接换
+            Motion.RiseIn(content, 4, MotionCurves.FadeInSeconds);
         }
 
         if (starred && _third is { } star)
@@ -140,7 +171,13 @@ internal sealed partial class ClipQuickLook : Window
         var centerY = abovePanel ? (work.Top + work.Bottom) / 2 : anchor.Y + anchor.Height / 2;
         var left = Math.Clamp(centerX - widthPx / 2, work.Left, Math.Max(work.Left, work.Right - widthPx));
         var top = Math.Clamp(centerY - heightPx / 2, work.Top, Math.Max(work.Top, work.Bottom - heightPx));
-        AppWindow.MoveAndResize(new RectInt32(left, top, widthPx, heightPx));
+        var target = new RectInt32(left, top, widthPx, heightPx);
+        _target = target;
+        if (_shown)
+        {
+            MoveTo(target, animated ? MotionCurves.Effective(MotionCurve.Settle, Motion.Reduced) : null);
+        }
+
         if (_owner != panel)
         {
             // 归剪贴板面板所有（owner）：两扇都是置顶窗口，以前谁被点谁在上，点一下后面的面板，放大卡就一直压在它下面
@@ -148,15 +185,33 @@ internal sealed partial class ClipQuickLook : Window
             _owner = panel;
             unsafe
             {
-                SetWindowLongPtr((IntPtr)_hwnd.Value, -8 /* GWLP_HWNDPARENT */, (IntPtr)panel.Value);
+                SetWindowLongPtr(_handle, -8 /* GWLP_HWNDPARENT */, (IntPtr)panel.Value);
             }
         }
 
         if (!_shown)
         {
-            PInvoke.ShowWindow(_hwnd, (SHOW_WINDOW_CMD)4); // SW_SHOWNOACTIVATE
+            // 从选中的那一条长到目标大小、内容同时淡入 0.12 秒（mac zoom）；关了动画效果时在目标位置只淡入
+            var grows = !Motion.Reduced;
+            var from = source() ?? new RectInt32(anchor.X, anchor.Y, anchor.Width, anchor.Height);
             _shown = true;
-            Motion.Entrance(_root, MotionCurve.Glide, rise: -8);
+            MoveTo(grows ? from : target, null);
+            WindowReveal.WhenDrawn(
+                this,
+                () =>
+                {
+                    ElementCompositionPreview.GetElementVisual(_root).Opacity = 0f;
+                    PInvoke.ShowWindow(_hwnd, (SHOW_WINDOW_CMD)4); // SW_SHOWNOACTIVATE
+                },
+                () =>
+                {
+                    Motion.Appear(_root);
+                    // 还没露面就收起了就不长；这期间又换了条目的长到新的那个大小
+                    if (_shown && grows)
+                    {
+                        MoveTo(_target, Grow);
+                    }
+                });
         }
 
         Log.Info($"clipboard.quicklook kind={entry.Kind}");
@@ -180,10 +235,16 @@ internal sealed partial class ClipQuickLook : Window
         });
     }
 
-    public void Hide()
+    /// <summary>收起。animated：缩回选中的那一条（Ctrl+Y、Esc、开菜单）；面板自己收起时当场收，不留它一个在屏幕上缩。</summary>
+    public void Hide(bool animated = true)
     {
         if (!_shown)
         {
+            if (!animated && _leaving is not null)
+            {
+                Collapse();
+            }
+
             return;
         }
 
@@ -191,8 +252,106 @@ internal sealed partial class ClipQuickLook : Window
         _selectable = null;
         Link = null;
         _header = null;
-        AppWindow.Hide();
+        foreach (var spring in _springs)
+        {
+            spring.Stop();
+        }
+
+        if (!animated)
+        {
+            Collapse();
+            return;
+        }
+
+        // 缩回选中的那一条、整扇淡出，0.24 秒先慢后快再慢（mac unzoom）；关了动画效果、那一条不在了：原地淡出。这一会儿点不到它
+        var from = (double[])_frame.Clone();
+        var to = !Motion.Reduced && _source?.Invoke() is { } source
+            ? new double[] { source.X, source.Y, source.Width, source.Height }
+            : from;
+        _leaving = (from, to, System.Diagnostics.Stopwatch.GetTimestamp());
+        SetWindowLong(_handle, -20, GetWindowLong(_handle, -20) | 0x00080000 | 0x00000020); // WS_EX_LAYERED | WS_EX_TRANSPARENT
+        SetLayeredWindowAttributes(_handle, 0, 255, 0x2 /* LWA_ALPHA */);
+        CompositionTarget.Rendering += OnLeaving;
+    }
+
+    /// <summary>缩回去的每一帧：大小和整扇的不透明度一起走（窗口的底是系统画的亚克力，只淡内容的话会剩一块空板）。</summary>
+    private void OnLeaving(object? sender, object e)
+    {
+        if (_leaving is not { } leaving)
+        {
+            return;
+        }
+
+        var part = Math.Min(1, System.Diagnostics.Stopwatch.GetElapsedTime(leaving.Start).TotalSeconds
+            / (Motion.Reduced ? MotionCurves.ReducedFadeSeconds : UnzoomSeconds));
+        if (part >= 1)
+        {
+            Collapse();
+            return;
+        }
+
+        var eased = part < 0.5 ? 2 * part * part : 1 - 2 * (1 - part) * (1 - part);
+        for (var side = 0; side < 4; side++)
+        {
+            _frame[side] = leaving.From[side] + (leaving.To[side] - leaving.From[side]) * eased;
+        }
+
+        ApplyFrame();
+        SetLayeredWindowAttributes(_handle, 0, (byte)Math.Round(255 * (1 - eased)), 0x2 /* LWA_ALPHA */);
+    }
+
+    /// <summary>藏起来、拆掉内容。</summary>
+    private void Collapse()
+    {
+        // 先藏、再摘掉整扇透明那一档：反过来会闪一帧实的
+        WindowReveal.HideNow(this);
+        StopLeaving();
         _root.Children.Clear();
+    }
+
+    /// <summary>不缩了（缩完了，或者缩到一半又打开）。</summary>
+    private void StopLeaving()
+    {
+        if (_leaving is null)
+        {
+            return;
+        }
+
+        _leaving = null;
+        CompositionTarget.Rendering -= OnLeaving;
+        WindowReveal.HideNow(this);
+        SetWindowLong(_handle, -20, GetWindowLong(_handle, -20) & ~(0x00080000 | 0x00000020));
+    }
+
+    /// <summary>窗口挪到、改到 target：spring 是 null 时当场到，不然从眼下的样子走过去（正走着的带着速度换目标）。</summary>
+    private void MoveTo(RectInt32 target, SpringSpec? spring)
+    {
+        var to = new double[] { target.X, target.Y, target.Width, target.Height };
+        for (var side = 0; side < 4; side++)
+        {
+            if (spring is { } spec)
+            {
+                _springs[side].Start(_frame[side], to[side], spec);
+            }
+            else
+            {
+                _springs[side].Stop();
+                _frame[side] = to[side];
+            }
+        }
+
+        if (spring is null)
+        {
+            ApplyFrame();
+        }
+    }
+
+    /// <summary>四条边各取整（宽高单独取整的话，走动时右边、下边会一抖一抖）。</summary>
+    private void ApplyFrame()
+    {
+        var (left, top) = ((int)Math.Round(_frame[0]), (int)Math.Round(_frame[1]));
+        AppWindow.MoveAndResize(new RectInt32(
+            left, top, Math.Max(1, (int)Math.Round(_frame[0] + _frame[2]) - left), Math.Max(1, (int)Math.Round(_frame[1] + _frame[3]) - top)));
     }
 
     /// <summary>整张卡，和里面换条目时要淡入的那块内容。</summary>
@@ -825,6 +984,10 @@ internal sealed partial class ClipQuickLook : Window
 
     [System.Runtime.InteropServices.LibraryImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
     private static partial int SetWindowLong(IntPtr hwnd, int index, int value);
+
+    [System.Runtime.InteropServices.LibraryImport("user32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static partial bool SetLayeredWindowAttributes(IntPtr hwnd, uint key, byte alpha, uint flags);
 
     [System.Runtime.InteropServices.LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
     private static partial IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);

@@ -40,6 +40,9 @@ internal sealed partial class ClipGroupList : Grid
     private readonly bool _animatesHeight;
 
     private readonly StackPanel _list = new();
+
+    /// <summary>正在淡出的那几行（垫在列表底下）。</summary>
+    private readonly Canvas _gone = new() { IsHitTestVisible = false };
     private readonly ScrollViewer _scroll;
     private readonly TextBlock _empty;
     private readonly List<Grid> _rows = new();
@@ -66,7 +69,10 @@ internal sealed partial class ClipGroupList : Grid
             TextWrapping = TextWrapping.Wrap,
         };
         // 卡片左右内边距 14：滚动条撑到卡边上
-        _scroll = EdgeScroll.ToRightEdge(new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, IsTabStop = false }, 14);
+        var content = new Grid();
+        content.Children.Add(_gone);
+        content.Children.Add(_list);
+        _scroll = EdgeScroll.ToRightEdge(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, IsTabStop = false }, 14);
         Children.Add(_empty);
         Children.Add(_scroll);
         // 按下记在行上，后面几样挂在整张列表上：甩得快、指针先到了别的行也接得住
@@ -104,7 +110,7 @@ internal sealed partial class ClipGroupList : Grid
         Refresh(animated: true);
         if (_rows.Count > 0)
         {
-            Motion.FadeIn(_rows[^1], MotionCurves.FadeInSeconds);
+            Motion.SettleIn(_rows[^1]);
         }
 
         return true;
@@ -185,7 +191,15 @@ internal sealed partial class ClipGroupList : Grid
 
         _model.Delete(id, name);
         _selected = index;
+        var gone = _rows[index];
         Refresh(animated: true);
+        // 删掉的那一行在原处淡出，下面的从它上面收过来（mac settle）
+        gone.IsHitTestVisible = false;
+        gone.Width = _list.ActualWidth;
+        Canvas.SetTop(gone, index * ClipGroups.RowHeight);
+        SpokenGroup.Silence(gone);
+        _gone.Children.Add(gone);
+        Motion.FadeTo(gone, 0f, MotionCurve.Settle, () => _gone.Children.Remove(gone));
         for (var at = index; at < _rows.Count; at++)
         {
             SlideRow(at, ClipGroups.RowHeight, MotionCurve.Settle);
@@ -456,7 +470,8 @@ internal sealed partial class ClipGroupList : Grid
         var was = ClipGroups.DropIndex(drag.From, drag.Delta, _rows.Count);
         var to = ClipGroups.DropIndex(drag.From, delta, _rows.Count);
         _drag = (drag.From, drag.Start, delta, true);
-        Motion.SlideTo(row, 0, delta, MotionCurve.Instant);
+        // 跟手是 track（mac）：头一下从 4 之外滑到手底下，不跳
+        Motion.SlideTo(row, 0, delta, MotionCurve.Track);
         if (to != was)
         {
             MakeWay(drag.From, to);
@@ -487,9 +502,10 @@ internal sealed partial class ClipGroupList : Grid
         }
 
         _selected = to;
+        var at = Motion.SlidY(_rows[drag.From]);
         Refresh(animated: false);
-        // 松手的那一行从手底下滑到落点；让位的那几行本来就在新位置上
-        SlideRow(to, drag.Delta - (to - drag.From) * ClipGroups.RowHeight, MotionCurve.Snap);
+        // 松手的那一行从它这时摆着的地方滑到落点；让位的那几行本来就在新位置上
+        SlideRow(to, at - (to - drag.From) * ClipGroups.RowHeight, MotionCurve.Snap);
         _focusInput();
     }
 

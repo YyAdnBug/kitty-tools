@@ -56,6 +56,9 @@ public sealed partial class ClipboardPanel : UserControl
     private string? _sourceFilter;
     /// <summary>⌫ 第一下：最后一个标签待删。</summary>
     private bool _pendingChip;
+
+    /// <summary>上一次摆标签时底色加深着的那枚（没有就是 null）：待删进出时底色淡过去。</summary>
+    private string? _pendingShown;
     private readonly List<(string Name, Action Remove)> _chipRemovers = new();
     /// <summary>
     /// 面板里复制的那一份（mac pendingCopy）：列表这时不动，收起面板时剪贴板还是它（序号没变），就把原来那条挪到最前 / 把合成的记成一条新历史。
@@ -69,6 +72,8 @@ public sealed partial class ClipboardPanel : UserControl
     private ClipPanelMode _mode = ClipPanelMode.Both;
     private string? _groupFilterId;
     private int _selected = -1;
+    /// <summary>上一次换选中用的曲线（mac selectionMotion）：Esc 退多选、Ctrl+A 沿用它。</summary>
+    private MotionCurve _selectionCurve = MotionCurve.Instant;
     /// <summary>Shift 单击 / Shift+↑↓ 整段选的起点。</summary>
     private long? _anchorId;
     private bool _active;
@@ -405,16 +410,19 @@ public sealed partial class ClipboardPanel : UserControl
         _checked.Clear();
         _anchorId = null;
         _selected = -1;
+        _selectionCurve = MotionCurve.Instant;
+        _list.Untrack();
         _linkLens = null;
         _palette.Close();
         _dialogs.Close();
-        _quickLook?.Hide();
+        _quickLook?.Hide(animated: false);
         _savedQuery = null;
         _groupFilterId = null;
         _kindFilter = null;
         _formFilter = null;
         _sourceFilter = null;
         _pendingChip = false;
+        _pendingShown = null;
         _prettyJson = true;
         _prettyCache.Clear();
         _transformCache = null;
@@ -490,6 +498,11 @@ public sealed partial class ClipboardPanel : UserControl
         if (restart)
         {
             _browsing = false;
+        }
+
+        if (restart || toFirst)
+        {
+            _selectionCurve = MotionCurve.Instant;
         }
 
         // 摆着范围标签时：筛着的收藏夹被删了（同步删的、管理收藏夹里删的）标签回到「全部」（mac shelfTab；没摆标签的列表照旧留着那个筛选，同 mac）
@@ -618,6 +631,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         _selected = index;
+        _selectionCurve = curve;
         if (_cards && _shelf is { } shelf)
         {
             shelf.SetSelection(index, Motion.Reduced ? MotionCurve.Instant : curve);
@@ -661,7 +675,7 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>勾选变了：行上的勾选圈跟着换，透镜在多选时收起。</summary>
     private void CheckedChanged(MotionCurve curve)
     {
-        SetViewChecked(CheckedOrNull());
+        SetViewChecked(CheckedOrNull(), curve);
         Select(_selected, curve);
     }
 
@@ -736,7 +750,7 @@ public sealed partial class ClipboardPanel : UserControl
             _checked.Clear();
         }
 
-        SetViewChecked(CheckedOrNull());
+        SetViewChecked(CheckedOrNull(), MotionCurve.Glide);
         Select(index, MotionCurve.Glide);
         FocusSearch();
     }
@@ -865,7 +879,7 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>底栏左边现在是哪一种（"" 条数、"multi" 多选动词、"shift" / "control" 替代动作）。</summary>
     private string _footerLeft = string.Empty;
 
-    /// <summary>左边换成另一种时淡入（mac blurReplace；这里只淡、不带模糊）。条数自己变数字不算（FadeStatus）。</summary>
+    /// <summary>左边换成另一种时沿 settle 淡入（mac blurReplace + settle；这里只淡、不带模糊，旧的那种当场拿掉）。条数自己变数字不算（FadeStatus）。</summary>
     private void FadeFooterLeft(string state)
     {
         if (state != _footerLeft)
@@ -874,7 +888,7 @@ public sealed partial class ClipboardPanel : UserControl
             // 就地提示正摆在左边（按着 Ctrl 复制完再松手）：不对着它再淡入一次，它收走时照当时的状态画
             if (!Footer.HasNotice)
             {
-                Motion.FadeIn(Footer.Left, MotionCurves.FadeInSeconds);
+                Motion.FadeUp(Footer.Left, MotionCurve.Settle);
             }
         }
     }
@@ -1191,7 +1205,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         _checked.Clear();
-        CheckedChanged(MotionCurve.Instant);
+        CheckedChanged(_selectionCurve);
     }
 
     /// <summary>操作对象（mac targets）：勾选项里看得见的、按复制先后；没有勾选时是选中项。</summary>
@@ -1434,8 +1448,8 @@ public sealed partial class ClipboardPanel : UserControl
 
             if (showed && fades)
             {
-                Motion.FadeIn(_list, MotionCurves.FadeInSeconds);
-                Motion.ShrinkOut(EmptyHost, 1f, Collapse);
+                Motion.FadeUp(_list, MotionCurve.Settle);
+                Motion.FadeTo(EmptyHost, 0f, MotionCurve.Settle, Collapse);
             }
             else if (showed)
             {
@@ -1449,12 +1463,12 @@ public sealed partial class ClipboardPanel : UserControl
         EmptyHost.Children.Clear();
         if (!showed && fades)
         {
-            Motion.FadeIn(EmptyHost, MotionCurves.FadeInSeconds);
+            Motion.FadeUp(EmptyHost, MotionCurve.Settle);
         }
         else if (!showed)
         {
             // 上一次是淡出去收的，透明度停在 0：放回来
-            Motion.Fade(EmptyHost, 1f, 0.001);
+            Motion.FadeTo(EmptyHost, 1f, MotionCurve.Instant);
         }
 
         // 同 mac isEmptyGroup：只按一个收藏夹筛、它里面一条都没有时教怎么放进来，不给「清除」（一点连收藏夹筛选也清了）
@@ -1894,7 +1908,7 @@ public sealed partial class ClipboardPanel : UserControl
                 {
                     _checked.Clear();
                     _checked.UnionWith(_visible.Select(entry => entry.Id));
-                    CheckedChanged(MotionCurve.Instant);
+                    CheckedChanged(_selectionCurve);
                 }
 
                 break;
@@ -2266,6 +2280,7 @@ public sealed partial class ClipboardPanel : UserControl
             return;
         }
 
+        var curve = repeat ? MotionCurve.Instant : MotionCurve.Snap;
         if (extending)
         {
             if (_anchorId is null || _checked.Count == 0)
@@ -2280,15 +2295,15 @@ public sealed partial class ClipboardPanel : UserControl
                 _checked.Add(_visible[at].Id);
             }
 
-            SetViewChecked(CheckedOrNull());
+            SetViewChecked(CheckedOrNull(), curve);
         }
         else if (_checked.Count > 0)
         {
             _checked.Clear();
-            SetViewChecked(null);
+            SetViewChecked(null, curve);
         }
 
-        Select(next, repeat ? MotionCurve.Instant : MotionCurve.Snap);
+        Select(next, curve);
         // 焦点一直在搜索框：说出选中了什么（PLAN-v30 §3，mac A1；图片的标题本来就是「图片 宽×高」，不再说一遍种类）
         var entry = _visible[next];
         ScreenReader.AnnounceSettled(this, () => ClipRowView.TitleText(entry),
@@ -2880,7 +2895,7 @@ public sealed partial class ClipboardPanel : UserControl
         {
             _browsing = true;
             _checked.Clear();
-            SetViewChecked(null);
+            SetViewChecked(null, MotionCurve.Glide);
             Select(index, MotionCurve.Glide);
         }
 
@@ -3667,12 +3682,29 @@ public sealed partial class ClipboardPanel : UserControl
                     OpenFilterPalette();
                 }
             };
-            if (_pendingChip && index == chips.Count - 1)
+            // 待删（⌫ 第一下）底色 0.12 → 0.30，不删了再淡回去，snap（mac TokenChip）
+            var armed = _pendingChip && index == chips.Count - 1;
+            if (armed != (_pendingShown == text))
+            {
+                var accent = Theme.AccentColor;
+                var armedFill = new SolidColorBrush(Windows.UI.Color.FromArgb(77, accent.R, accent.G, accent.B));
+                var to = armed ? armedFill : chip.Background;
+                if (!armed)
+                {
+                    chip.Background = armedFill;
+                }
+
+                chip.BackgroundTransition = new BrushTransition { Duration = TimeSpan.FromSeconds(MotionCurves.Of(MotionCurve.Snap)!.Value.Duration) };
+                chip.Loaded += (_, _) => chip.Background = to;
+            }
+            else if (armed)
             {
                 var accent = Theme.AccentColor;
                 chip.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(77, accent.R, accent.G, accent.B));
             }
         }
+
+        _pendingShown = _pendingChip && chips.Count > 0 ? chips[^1].Text : null;
 
         if (!_palette.IsOpen)
         {
@@ -3787,8 +3819,27 @@ public sealed partial class ClipboardPanel : UserControl
                     OpenActionPalette();
                 }),
             panel,
+            () => SelectedOnScreen(panel),
             abovePanel: _cards,
             animated: animated);
+    }
+
+    /// <summary>选中的那一条在屏幕上的哪一块（物理像素）：放大预览从它长出来、缩回它（mac cardScreenFrame）；面板收起了、滚出可见区了是 null。</summary>
+    private unsafe RectInt32? SelectedOnScreen(Windows.Win32.Foundation.HWND panel)
+    {
+        FrameworkElement view = _cards && _shelf is not null ? _shelf : _list;
+        if (!_active || view.XamlRoot is not { } root || (_cards && _shelf is { } shelf ? shelf.SelectedRect() : _list.SelectedRect()) is not { } rect)
+        {
+            return null;
+        }
+
+        var at = view.TransformToVisual(null).TransformBounds(rect);
+        var origin = default(System.Drawing.Point);
+        PInvoke.ClientToScreen(panel, &origin);
+        var scale = root.RasterizationScale;
+        return new RectInt32(
+            origin.X + (int)Math.Round(at.X * scale), origin.Y + (int)Math.Round(at.Y * scale),
+            (int)Math.Round(at.Width * scale), (int)Math.Round(at.Height * scale));
     }
 
     // ---- 对话框（画在面板里，PLAN-v9-clipboard D2）

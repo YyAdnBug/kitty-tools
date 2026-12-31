@@ -1,6 +1,7 @@
 // 剪贴板卡片样式（PLAN-v39，mac issue #88 ClipShelfStrip）下面那一排卡：一个横向 ScrollViewer 里一块 Canvas，卡等宽，第 i 张就在
 // Core ClipShelfLayout.X(i, topped)（置顶的那几张之后隔一道竖线），只建可见区前后各多 2 张；竖着拨鼠标滚轮也横着走（普通鼠标没有左右滚）。
 // 选中的卡出了可见区时跟着滚（RevealTarget）。焦点一直在面板的搜索框：点、双击、右键、拖出去都转成事件交给面板（同 ClipListView）。
+using System.Diagnostics;
 using KittyTools.Core;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -25,6 +26,10 @@ internal sealed partial class ClipShelfView : Grid
     private int _topped;
     private int _selected = -1;
     private int _lastTapped = -1;
+
+    /// <summary>滚到选中的那张：从哪到哪、哪条弹簧、什么时候开始（0 = 下一帧才算起）。</summary>
+    private (double From, double To, SpringSpec Spring, long Start)? _scrollAnimation;
+    private bool _ticking;
 
     public ClipShelfView()
     {
@@ -75,6 +80,7 @@ internal sealed partial class ClipShelfView : Grid
     /// <summary>换一批条目（搜索、筛选、换标签、增删）：重建可见区的卡。topped = 开头几张是置顶的。</summary>
     public void SetItems(IReadOnlyList<ClipEntry> items, int topped, ClipRowContext context, IReadOnlySet<long>? checkedIds, int selected)
     {
+        _scrollAnimation = null;
         _items = items;
         _topped = topped;
         _context = context;
@@ -103,13 +109,13 @@ internal sealed partial class ClipShelfView : Grid
     {
         if (_selected != selected && _realized.TryGetValue(_selected, out var old))
         {
-            old.SetSelected(false, curve);
+            old.SetSelected(false);
         }
 
         _selected = selected;
         if (_realized.TryGetValue(selected, out var current))
         {
-            current.SetSelected(true, curve);
+            current.SetSelected(true);
         }
 
         Reveal(selected, curve);
@@ -144,17 +150,70 @@ internal sealed partial class ClipShelfView : Grid
         }
 
         _scroll.UpdateLayout();
-        _scroll.ChangeView(target, null, null, disableAnimation: curve == MotionCurve.Instant || Motion.Reduced);
+        if (MotionCurves.Effective(curve, Motion.Reduced) is { } spring && XamlRoot is not null)
+        {
+            // 走那条曲线（系统自带的滚动动画不是弹簧）：半路又换了一张就从眼下的地方接着走
+            _scrollAnimation = (_scroll.HorizontalOffset, target, spring, 0);
+            if (!_ticking)
+            {
+                _ticking = true;
+                CompositionTarget.Rendering += OnRendering;
+            }
+
+            return;
+        }
+
+        _scrollAnimation = null;
+        _scroll.ChangeView(target, null, null, disableAnimation: true);
         Realize(offset: target);
+    }
+
+    /// <summary>每帧往选中的那张滚一步（同 ClipListView.OnRendering）；到了、或者用户自己拨了滚轮，就不再挂着。</summary>
+    private void OnRendering(object? sender, object e)
+    {
+        if (_scrollAnimation is { } scroll)
+        {
+            var now = Stopwatch.GetTimestamp();
+            if (scroll.Start == 0)
+            {
+                scroll = scroll with { Start = now };
+            }
+
+            var seconds = Stopwatch.GetElapsedTime(scroll.Start, now).TotalSeconds;
+            var value = SpringEase.Lerp(scroll.From, scroll.To, scroll.Spring, seconds);
+            _scroll.ChangeView(value, null, null, disableAnimation: true);
+            Realize(offset: value);
+            _scrollAnimation = seconds >= scroll.Spring.SettleSeconds ? null : scroll;
+        }
+
+        if (_scrollAnimation is null)
+        {
+            CompositionTarget.Rendering -= OnRendering;
+            _ticking = false;
+        }
     }
 
     public void ScrollToStart()
     {
+        _scrollAnimation = null;
         _scroll.ChangeView(0, null, null, disableAnimation: true);
         Realize(offset: 0);
     }
 
-    /// <summary>某一张现在建好的卡（Ctrl+K 锚点、放大预览从哪儿长出来）；不在可见区附近时 null。</summary>
+    /// <summary>选中的那张卡露出来的那一块，在这个视图的坐标里（同 ClipListView.SelectedRect）；滚出可见区了是 null。</summary>
+    public Rect? SelectedRect()
+    {
+        if (_selected < 0 || _selected >= _items.Count)
+        {
+            return null;
+        }
+
+        var left = ClipShelfLayout.X(_selected, _topped) - _scroll.HorizontalOffset;
+        var (from, to) = (Math.Max(0, left), Math.Min(ViewportWidth, left + ClipShelfLayout.CardWidth));
+        return to - from < 1 ? null : new Rect(from, ClipShelfLayout.StripPadding, to - from, ClipShelfLayout.CardHeight);
+    }
+
+    /// <summary>某一张现在建好的卡（Ctrl+K 锚点）；不在可见区附近时 null。</summary>
     public FrameworkElement? CardElement(int index) => _realized.TryGetValue(index, out var card) ? card : null;
 
     private double ViewportWidth => _scroll.ViewportWidth > 0 ? _scroll.ViewportWidth : ActualWidth > 0 ? ActualWidth : 1454;
@@ -227,6 +286,8 @@ internal sealed partial class ClipShelfView : Grid
 
     private void OnWheel(object sender, PointerRoutedEventArgs e)
     {
+        // 用户自己拨了：不再追选中的那张
+        _scrollAnimation = null;
         // ScrollViewer 自己已经横着滚了（它在竖向关着时会不会转，没上机看过）就不再滚一遍
         var point = e.GetCurrentPoint(this);
         if (e.Handled || point.Properties.IsHorizontalMouseWheel)

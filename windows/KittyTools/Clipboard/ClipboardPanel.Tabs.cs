@@ -125,18 +125,25 @@ public sealed partial class ClipboardPanel
 
     private Button TabButton(ShelfTab tab, bool on, bool fades)
     {
-        var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(11, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center };
-        label.Children.Add(new FontIcon { Glyph = TabGlyph(tab), FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-        label.Children.Add(new TextBlock
+        StackPanel Label(bool lit)
         {
-            Text = TabTitle(tab),
-            FontSize = 14,
-            FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
-            MaxWidth = 120,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        var button = Pill(label, on, fades);
+            var ink = PillInk(lit);
+            var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(11, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center };
+            label.Children.Add(new FontIcon { Glyph = TabGlyph(tab), FontSize = 12, Foreground = ink, VerticalAlignment = VerticalAlignment.Center });
+            label.Children.Add(new TextBlock
+            {
+                Text = TabTitle(tab),
+                FontSize = 14,
+                Foreground = ink,
+                FontWeight = lit ? FontWeights.SemiBold : FontWeights.Normal,
+                MaxWidth = 120,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            return label;
+        }
+
+        var button = Pill(Label(on), on, fades ? Label(!on) : null);
         button.Tag = tab;
         AutomationProperties.SetName(button, TabTitle(tab));
         AutomationProperties.SetItemStatus(button, on ? T("已选中") : string.Empty);
@@ -154,21 +161,38 @@ public sealed partial class ClipboardPanel
         return button;
     }
 
-    /// <summary>一格的外形（标签、「更多 ▾」共用）：高 26 的胶囊；停着的强调色字 + 0.14 底。fades：这一格刚换过来 / 刚离开，底 snap 淡进 / 淡出。</summary>
-    private static Button Pill(FrameworkElement label, bool on, bool fades)
+    /// <summary>一格的字色：停着的是强调色字。</summary>
+    private static Brush PillInk(bool on) => on ? new SolidColorBrush(Theme.AccentTextColor) : Theme.SecondaryText();
+
+    /// <summary>
+    /// 一格的外形（标签、「更多 ▾」共用）：高 26 的胶囊；停着的强调色字 + 0.14 底。before = 这一格刚换过来 / 刚离开时它原来的字：
+    /// 底、字色、粗细一起 snap 淡过去（mac ClipTabs 整排一条 .animation(snap)）。
+    /// </summary>
+    private static Button Pill(FrameworkElement label, bool on, FrameworkElement? before)
     {
         var accent = Theme.AccentColor;
-        var spring = fades ? MotionCurves.Effective(MotionCurve.Snap, Motion.Reduced) : null;
+        var fades = before is not null && MotionCurves.Effective(MotionCurve.Snap, Motion.Reduced) is not null;
         var fill = new Border
         {
             CornerRadius = new CornerRadius(13),
             Background = new SolidColorBrush(Color.FromArgb(36, accent.R, accent.G, accent.B)),
             // 刚离开的那格留着底淡出去；下次换标签时整排重建，不用收
-            Visibility = on || spring is not null ? Visibility.Visible : Visibility.Collapsed,
+            Visibility = on || fades ? Visibility.Visible : Visibility.Collapsed,
         };
         var content = new Grid();
         content.Children.Add(fill);
         content.Children.Add(label);
+        if (fades && before is { } old)
+        {
+            // 装在画布里：原来的字不撑开这一格（量宽按现在的字）
+            old.Height = 26;
+            old.VerticalAlignment = VerticalAlignment.Top;
+            var layer = new Canvas { IsHitTestVisible = false };
+            layer.Children.Add(old);
+            content.Children.Add(layer);
+            SpokenGroup.Silence(layer);
+        }
+
         var button = new Button
         {
             Content = content,
@@ -179,19 +203,21 @@ public sealed partial class ClipboardPanel
             CornerRadius = new CornerRadius(13),
             BorderThickness = new Thickness(0),
             IsTabStop = false,
-            Foreground = on ? new SolidColorBrush(Theme.AccentTextColor) : Theme.SecondaryText(),
+            Foreground = PillInk(on),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
         Plain(button);
-        if (spring is { } curve)
+        if (fades)
         {
+            Motion.FadeUp(label, MotionCurve.Snap);
+            Motion.FadeTo(before!, 0f, MotionCurve.Snap);
             if (on)
             {
-                Motion.FadeIn(fill, curve.Duration);
+                Motion.FadeUp(fill, MotionCurve.Snap);
             }
             else
             {
-                Motion.Fade(fill, 0f, curve.Duration);
+                Motion.FadeTo(fill, 0f, MotionCurve.Snap);
             }
         }
 
@@ -364,7 +390,7 @@ public sealed partial class ClipboardPanel
             Margin = new Thickness(9, 0, 9, 0),
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
-        }, on, fades: false);
+        }, on, before: null);
         button.Flyout = menu;
         AutomationProperties.SetName(button, title);
         return button;
