@@ -31,6 +31,9 @@ internal static class ExplorerIcons
         ExplorerItem.CopyPath => Glyphs.Link,
         ExplorerItem.CopyName => Glyphs.Copy,
         ExplorerItem.CopyText => Glyphs.Ocr,
+        ExplorerItem.ScanCode => "\uED14", // QRCode
+        ExplorerItem.NewBeside => Glyphs.File,
+        ExplorerItem.Scripts => Glyphs.CommandPrompt,
         ExplorerItem.TranslateText => Glyphs.Translate,
         ExplorerItem.Pin => Glyphs.Pin,
         ExplorerItem.Transfer => Glyphs.MoveToFolder,
@@ -52,9 +55,12 @@ internal static class ExplorerIcons
     }
 
     /// <summary>缺哪个画哪个（线程池里画、写盘；都在就什么都不做）。ExplorerMenuHost 问完 tar 时等它一次，再写菜单。</summary>
-    public static Task EnsureAsync() => Task.Run(async () =>
+    public static Task EnsureAsync(IEnumerable<string>? emoji = null) => Task.Run(async () =>
     {
-        var missing = All().Where(each => !File.Exists(PathOf(each.Key))).ToList();
+        // 自己的脚本用表情当图标的（mac 扩展直接画表情）：一个表情一个 .ico，键里带着它的码点（ExplorerMenuRules.EmojiIcon）
+        var wanted = All().Concat((emoji ?? Array.Empty<string>()).Distinct()
+            .Select(key => (key, ExplorerMenuRules.GreyTint, ExplorerMenuRules.EmojiOf(key) ?? string.Empty)).Where(each => each.Item3.Length > 0));
+        var missing = wanted.Where(each => !File.Exists(PathOf(each.Item1))).ToList();
         if (missing.Count == 0)
         {
             return;
@@ -73,7 +79,9 @@ internal static class ExplorerIcons
                 var images = new List<(int Size, byte[] Png)>();
                 foreach (var size in Sizes)
                 {
-                    images.Add((size, await RenderAsync(device, font, size, tint, glyph)));
+                    images.Add((size, ExplorerMenuRules.EmojiOf(key) is { } text
+                        ? await RenderEmojiAsync(device, size, text)
+                        : await RenderAsync(device, font, size, tint, glyph)));
                 }
 
                 // 先写临时名再换上：写到一半退出时下次还当它缺
@@ -127,6 +135,34 @@ internal static class ExplorerIcons
             ds.DrawText(glyph, tile, Color.FromArgb(255, 255, 255, 255), format);
         }
 
+        return await PngAsync(target);
+    }
+
+    /// <summary>一个表情（彩色字形，不垫方块）：字号占边长的 0.78，正好不出边。</summary>
+    private static async Task<byte[]> RenderEmojiAsync(CanvasDevice device, int size, string emoji)
+    {
+        using var target = new CanvasRenderTarget(device, size, size, 96);
+        using (var ds = target.CreateDrawingSession())
+        {
+            ds.Clear(Color.FromArgb(0, 0, 0, 0));
+            using var format = new CanvasTextFormat
+            {
+                FontFamily = "Segoe UI Emoji",
+                FontSize = size * 0.78f,
+                HorizontalAlignment = CanvasHorizontalAlignment.Center,
+                VerticalAlignment = CanvasVerticalAlignment.Center,
+                WordWrapping = CanvasWordWrapping.NoWrap,
+                Options = CanvasDrawTextOptions.EnableColorFont,
+            };
+            ds.TextAntialiasing = CanvasTextAntialiasing.Grayscale;
+            ds.DrawText(emoji, new Windows.Foundation.Rect(0, 0, size, size), Color.FromArgb(255, 0, 0, 0), format);
+        }
+
+        return await PngAsync(target);
+    }
+
+    private static async Task<byte[]> PngAsync(CanvasRenderTarget target)
+    {
         using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
         await target.SaveAsync(stream, CanvasBitmapFileFormat.Png);
         var bytes = new byte[stream.Size];

@@ -15,8 +15,10 @@
 // - 进度：看 tar 进程读了多少字节（GetProcessIoCounters）：压缩时对着要读的文件总大小，解压、检查时对着压缩包的大小（mac 看 tar -v 和读到包的第几个字节）。
 // - 名字：系统 tar 按 ANSI 代码页读命令行和清单（Core TarArchives 文件头）：tar 的当前目录用进程的工作目录给（Unicode 的），命令行里只剩相对的名字；
 //   代码页里没有的字（emoji 这类）先查出来、照实说「先改个名」。「压缩时跳过」里带这种字的路径交不过去，那几样照压不跳。
-// ponytail: 解压时只差大小写的两份（src\Readme.md 和 src\README.md）只剩后一个、tar 照样说成功（mac 会另存一份「 2」）；
-//   Windows 自带的解压会问替不替换。有人碰到再照 mac 的 caseClashes 做。
+// - 名字（PLAN-v69，mac formClashes / NameRepair）：Mac 打的包里拆开存的字（「が」「한」）解出来合回一个字的写法（Core Recomposed，逐层改、不跟链接、
+//   已经有同名的就不动）；zip 里只差大小写的两份（src\Readme.md 和 src\README.md）NTFS 上只剩后一个、tar 照样说成功：数出来照实说一句，
+//   这时开着「解压后移到回收站」也不移原包。
+// ponytail: 只数 zip 的（目录一次就读得出来）；tar 那几种要整个解一遍才列得出，不数。mac 会把被盖掉的另存一份「 2」，这里只说一声。
 // ponytail: 密码放在 tar 的命令行上（--passphrase，同 mac：tar 只认它和终端输入），本机同一个用户的进程看得到。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -36,7 +38,7 @@ internal static partial class ExplorerArchives
     /// <summary>一个包的结果：成了的包、原件移到回收站的那几样；没成的原因；原件没动的原因。</summary>
     private sealed record Packed(string? Archive, string? Failure, List<RecycledItem> Recycled, string? Kept, bool Stopped);
 
-    private sealed record Unpacked(string? Result, string? Failure, bool AsksPassword, bool Unwritable, bool Stopped, RecycledItem? Recycled, bool ArchiveKept);
+    private sealed record Unpacked(string? Result, string? Failure, bool AsksPassword, bool Unwritable, bool Stopped, RecycledItem? Recycled, bool ArchiveKept, int Clashes = 0);
 
     private static readonly EnumerationOptions Everything = new() { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = true };
 
@@ -452,6 +454,7 @@ internal static partial class ExplorerArchives
             }
 
             MarkOfTheWeb(archive, work);
+            Recompose(work);
             var entries = Directory.EnumerateFileSystemEntries(work).ToList();
             if (entries.Count == 0)
             {
@@ -471,6 +474,7 @@ internal static partial class ExplorerArchives
                 // 几样：临时文件夹就是结果，改成包的名字
                 File.SetAttributes(work, FileAttributes.Directory);
                 var stem = TarArchives.Stem(name, suffixes);
+                stem = TarArchives.Recomposed(stem) ?? stem;
                 result = ExplorerFiles.Land(work, Path.Combine(destination, ExplorerFiles.FreeName(stem, destination, isDir: true)), isDir: true);
                 keep = result is not null;
             }
@@ -480,14 +484,16 @@ internal static partial class ExplorerArchives
                 return new Unpacked(null, T("没能放到压缩包旁边"), false, false, false, null, false);
             }
 
+            var clashes = CountClashes(archive);
             RecycledItem? recycled = null;
             var archiveKept = false;
-            if (trash)
+            // 有被盖掉的：原包里才有全的，不移走
+            if (trash && clashes == 0)
             {
                 archiveKept = LauncherOpeners.Recycle(archive, out recycled) is not null;
             }
 
-            return new Unpacked(result, null, false, false, false, recycled, archiveKept);
+            return new Unpacked(result, null, false, false, false, recycled, archiveKept, clashes);
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
@@ -545,7 +551,85 @@ internal static partial class ExplorerArchives
             detail += " · " + T("压缩包没能移到回收站");
         }
 
-        NoticeHost.Show(T("已解压"), detail, result.ArchiveKept ? NoticeTone.Warning : NoticeTone.Success, actions.ToArray());
+        if (result.Clashes > 0)
+        {
+            detail = T("有 {0} 个文件在这块盘上和别的重名，只留下了一个", result.Clashes);
+        }
+
+        NoticeHost.Show(T("已解压"), detail, result.ArchiveKept || result.Clashes > 0 ? NoticeTone.Warning : NoticeTone.Success, actions.ToArray());
+    }
+
+    /// <summary>zip 里只差大小写、解出来只剩一个的有几个（Core CaseClashes）；不是 zip、读不出目录的是 0。</summary>
+    private static int CountClashes(string archive)
+    {
+        if (!archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        try
+        {
+            using var zip = System.IO.Compression.ZipFile.OpenRead(archive);
+            return TarArchives.CaseClashes(zip.Entries.Select(entry => entry.FullName.Replace('\\', '/')));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException)
+        {
+            Log.Warn($"explorer.clashes-failed {ex.GetType().Name}");
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// 解出来的名字里拆开存的字合回去（Core Recomposed）：先里后外，一层一层改；链接只改它自己的名字、不进去（它指着的在临时文件夹外面）；
+    /// 旁边已经有合好的同名的不动。改不了的跳过。
+    /// </summary>
+    private static void Recompose(string folder)
+    {
+        List<FileSystemInfo> entries;
+        try
+        {
+            entries = new DirectoryInfo(folder).EnumerateFileSystemInfos().ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        foreach (var entry in entries)
+        {
+            var isFolder = (entry.Attributes & FileAttributes.Directory) != 0;
+            if (isFolder && (entry.Attributes & FileAttributes.ReparsePoint) == 0)
+            {
+                Recompose(entry.FullName);
+            }
+
+            if (TarArchives.Recomposed(entry.Name) is not { } name)
+            {
+                continue;
+            }
+
+            var target = Path.Combine(folder, name);
+            if (ExplorerMenuHost.Exists(target))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (isFolder)
+                {
+                    Directory.Move(entry.FullName, target);
+                }
+                else
+                {
+                    File.Move(entry.FullName, target);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn($"explorer.recompose-failed {ex.GetType().Name}");
+            }
+        }
     }
 
     /// <summary>

@@ -10,6 +10,10 @@
 //   变了就重写菜单；同 mac 挂上、推出时跟着换），点了先核对送到的那个还在列着（Targets）。问 tar、列盘、画图标都在第一次写菜单之前（ProbeAsync）。
 // - Receive：右键起的「KittyTools.exe --explorer 动作 "%1"」一样一个进程，都经单实例管道转到这里（第一个起来的那个自己的那份在 Pending），
 //   攒 0.3 秒（ExplorerMenuRules.BatchMilliseconds：上一个转来之后这么久没有新的）合成一批再做。插件没添加时交过来的不做、说一声。
+// - PLAN-v69（mac 0.12.1）：自己的脚本（ScriptLibrary.FinderScripts，issue #126）一个一项，读到了、改了、开关了都重写菜单（MenuScripts）；点了交给
+//   LauncherModel.RunFromExplorer——只认脚本文件夹里读到的那几个，别人拼的命令行带别的路径不跑。选中时也能新建（选中一个文件夹在它里面，别的在
+//   旁边）；图片「识别二维码」（默认不显示，只认码）；「拷贝路径」把快捷方式换成原身的；外接盘改名、换盘符后菜单跟着换（切到资源管理器时再问一遍盘，
+//   最多 5 秒一次——改卷标不发 WM_DEVICECHANGE）。
 // - 拷贝路径 / 名称、新建文本文件、拷贝图中文字在这里；移动复制在 ExplorerFiles，压缩解压在 ExplorerArchives，排队和进度在 ExplorerQueue，
 //   对话框在 ExplorerDialogs。日志只记动作和个数，不记路径。
 using System.Diagnostics;
@@ -69,6 +73,8 @@ internal static partial class ExplorerMenuHost
             SettingsService.Changed += Apply;
             // 插上 / 拔掉 U 盘（隐藏窗口是顶层窗口，收得到 WM_DEVICECHANGE 的广播）
             HiddenWindow.Message += OnHiddenMessage;
+            ScriptLibrary.Changed += () => _ = ScriptsChangedAsync();
+            HotKeyBlocker.ForegroundChanged += _ => OnForegroundChanged();
         }
 
         if (!Features.IsOn(Feature.FinderMenu))
@@ -101,7 +107,13 @@ internal static partial class ExplorerMenuHost
     private static async Task ProbeAsync()
     {
         _drives = DriveTargets(await Task.Run(() => ListDrives()));
-        await ExplorerIcons.EnsureAsync();
+        // 自己的脚本先读到（最多等 5 秒：另加的文件夹可能在断开的网络盘上）再写第一次：不然每次启动都先把上次那几项拿掉、再放回来
+        if (Listed(ExplorerItem.Scripts))
+        {
+            await ScriptLibrary.RefreshAsync(TimeSpan.FromSeconds(5), () => ScriptLibrary.IsComplete);
+        }
+
+        await ExplorerIcons.EnsureAsync(ScriptEmoji());
         var (missing, text) = await Task.Run<(bool Missing, string? Text)>(() =>
         {
             if (!File.Exists(TarPath))
@@ -170,6 +182,9 @@ internal static partial class ExplorerMenuHost
         ExplorerItem.CopyTo => settings.FinderMenuCopyTo,
         ExplorerItem.TranslateText => settings.FinderMenuTranslateText,
         ExplorerItem.Pin => settings.FinderMenuPin,
+        ExplorerItem.ScanCode => settings.FinderMenuScanCode,
+        ExplorerItem.NewBeside => settings.FinderMenuNewBeside,
+        ExplorerItem.Scripts => settings.FinderMenuScripts,
         _ => settings.FinderMenuExtract,
     };
 
@@ -193,8 +208,44 @@ internal static partial class ExplorerMenuHost
         ExplorerItem.TranslateText => Features.IsOn(Feature.Translate),
         ExplorerItem.Pin => Features.IsOn(Feature.Screenshot),
         ExplorerItem.Compress or ExplorerItem.Extract => !TarMissing,
+        // 自己的脚本归启动器的「脚本命令」
+        ExplorerItem.Scripts => ScriptsOn,
         _ => true,
     };
+
+    /// <summary>「脚本命令」开着（启动器开着、设置里没关）：关着时右键里没有自己的脚本，设置那一页说一声、带「去打开」。</summary>
+    public static bool ScriptsOn => Features.IsOn(Feature.Launcher) && SettingsService.Current.LauncherScripts;
+
+    /// <summary>现在列在右键里的脚本：读到的、开着的（开没开在「命令」表那份设置里，同 mac AppDelegate.finderScripts）。</summary>
+    public static IReadOnlyList<ExplorerScript> MenuScripts()
+    {
+        if (!ScriptsOn)
+        {
+            return Array.Empty<ExplorerScript>();
+        }
+
+        var settings = LauncherCommandKeys.Settings;
+        return ScriptLibrary.FinderScripts.Where(script => settings.IsOn(LauncherCommandKeys.ScriptId(script)))
+            .Select(script => new ExplorerScript(script.Path, script.Title, script.Finder ?? Array.Empty<string>(),
+                script.Icon is ScriptIcon.Emoji emoji ? ExplorerMenuRules.EmojiIcon(emoji.Text) : ExplorerMenuRules.ScriptIcon))
+            .ToList();
+    }
+
+    private static List<string> ScriptEmoji()
+        => MenuScripts().Select(script => script.Icon).Where(key => ExplorerMenuRules.EmojiOf(key) is not null).ToList();
+
+    /// <summary>脚本读完一遍、有变化：新出现的表情图标画好，菜单跟着重写。</summary>
+    private static async Task ScriptsChangedAsync()
+    {
+        if (!Probed || !Features.IsOn(Feature.FinderMenu))
+        {
+            return;
+        }
+
+        await ExplorerIcons.EnsureAsync(ScriptEmoji());
+        Apply();
+        Changed?.Invoke();
+    }
 
     /// <summary>现在放哪（右键菜单和设置页的预览都读它）：设置里的三选一，这台电脑上此刻不能有的（Listed）当「不显示」。</summary>
     public static ExplorerPlacement Placement(ExplorerItem item) => Listed(item) ? SettingPlacement(item) : ExplorerPlacement.Off;
@@ -256,6 +307,15 @@ internal static partial class ExplorerMenuHost
             case ExplorerItem.Pin:
                 settings.FinderMenuPin = on;
                 break;
+            case ExplorerItem.ScanCode:
+                settings.FinderMenuScanCode = on;
+                break;
+            case ExplorerItem.NewBeside:
+                settings.FinderMenuNewBeside = on;
+                break;
+            case ExplorerItem.Scripts:
+                settings.FinderMenuScripts = on;
+                break;
             default:
                 settings.FinderMenuExtract = on;
                 break;
@@ -266,7 +326,7 @@ internal static partial class ExplorerMenuHost
     {
         var keys = ExplorerMenuRules.Layout(Paths.RunValueName, Paths.ProductName, Paths.ExecutablePath, Placement,
             TarArchives.Writable(Caps).Contains(ArchiveFormat.SevenZip), TarArchives.ExtractExtensions(Caps), Targets(),
-            SettingsService.Current.FinderMenuIcons ? IconValue : null);
+            SettingsService.Current.FinderMenuIcons ? IconValue : null, MenuScripts());
         var signature = string.Join('\n', keys.SelectMany(key => key.Values.Select(pair => key.Path + "|" + pair.Key + "=" + pair.Value)));
         if (signature == _written)
         {
@@ -445,17 +505,56 @@ internal static partial class ExplorerMenuHost
         }
     }
 
-    private static async Task RefreshDrivesAsync()
+    /// <summary>上一次因为切到资源管理器问盘的时刻、正在问。</summary>
+    private static long _drivesAskedAt;
+    private static bool _askingDrives;
+
+    /// <summary>问着的时候又插上 / 拔掉了：问完再问一遍。</summary>
+    private static bool _askDrivesAgain;
+
+    /// <summary>
+    /// 切到资源管理器：再问一遍盘（在里面改了 U 盘的名字、换了盘符，系统不通知我们），右键时菜单里已经是新名字。最多 5 秒一次，插件移除着、
+    /// 没有列着外接盘时不问。
+    /// </summary>
+    private static void OnForegroundChanged()
     {
-        var drives = DriveTargets(await Task.Run(() => ListDrives()));
-        if (drives.SequenceEqual(_drives))
+        if (!Probed || _drives.Count == 0 || !Features.IsOn(Feature.FinderMenu) || Environment.TickCount64 - _drivesAskedAt < 5000)
         {
             return;
         }
 
-        _drives = drives;
-        Log.Info($"explorer.drives count={drives.Count}");
-        Apply();
+        _drivesAskedAt = Environment.TickCount64;
+        _ = RefreshDrivesAsync();
+    }
+
+    private static async Task RefreshDrivesAsync()
+    {
+        if (_askingDrives)
+        {
+            _askDrivesAgain = true;
+            return;
+        }
+
+        _askingDrives = true;
+        try
+        {
+            do
+            {
+                _askDrivesAgain = false;
+                var drives = DriveTargets(await Task.Run(() => ListDrives()));
+                if (!drives.SequenceEqual(_drives))
+                {
+                    _drives = drives;
+                    Log.Info($"explorer.drives count={drives.Count}");
+                    Apply();
+                }
+            }
+            while (_askDrivesAgain);
+        }
+        finally
+        {
+            _askingDrives = false;
+        }
     }
 
     /// <summary>
@@ -603,6 +702,13 @@ internal static partial class ExplorerMenuHost
             return;
         }
 
+        if (action is ExplorerMenuRules.Script or ExplorerMenuRules.ScriptHere && !ScriptsOn)
+        {
+            NoticeHost.Show(T("这一项没做成"), T("「脚本命令」在 Kitty Tools 里关着"), NoticeTone.Warning);
+            Apply();
+            return;
+        }
+
         if (ItemFor(action) is { } item && !IsOn(item))
         {
             // 菜单还没跟上设置（刚关掉这一项）：同 mac 那一句
@@ -614,7 +720,16 @@ internal static partial class ExplorerMenuHost
         switch (action)
         {
             case ExplorerMenuRules.CopyPath:
-                Copy(ExplorerMenuRules.PathText(paths), T("已拷贝路径"), ExplorerMenuRules.CopiedDetail(paths, "路径"));
+                _ = CopyPathsAsync(paths);
+                break;
+            case ExplorerMenuRules.NewBeside:
+                _ = NewBesideAsync(paths);
+                break;
+            case ExplorerMenuRules.ScanCode:
+                _ = ScanCodesAsync(paths);
+                break;
+            case ExplorerMenuRules.Script or ExplorerMenuRules.ScriptHere when to is { } script:
+                LauncherModel.Instance?.RunFromExplorer(script, paths, blank: action == ExplorerMenuRules.ScriptHere);
                 break;
             case ExplorerMenuRules.CopyName:
                 var names = ExplorerMenuRules.NameText(paths);
@@ -675,6 +790,9 @@ internal static partial class ExplorerMenuHost
         ExplorerMenuRules.CopyName => ExplorerItem.CopyName,
         ExplorerMenuRules.CopyText => ExplorerItem.CopyText,
         ExplorerMenuRules.NewText => ExplorerItem.NewFile,
+        ExplorerMenuRules.NewBeside => ExplorerItem.NewBeside,
+        ExplorerMenuRules.ScanCode => ExplorerItem.ScanCode,
+        ExplorerMenuRules.Script or ExplorerMenuRules.ScriptHere => ExplorerItem.Scripts,
         ExplorerMenuRules.MoveTo => ExplorerItem.Transfer,
         ExplorerMenuRules.CopyTo => ExplorerItem.CopyTo,
         ExplorerMenuRules.TranslateText => ExplorerItem.TranslateText,
@@ -687,7 +805,7 @@ internal static partial class ExplorerMenuHost
     // MARK: 拷贝、新建
 
     /// <summary>拷进剪贴板、记进剪贴板历史（mac Paster.write(record: true)），底部说一声（拷贝是转一手做的，资源管理器那边看不出成没成）。</summary>
-    private static void Copy(string text, string title, string detail)
+    private static void Copy(string text, string title, string detail, NoticeTone tone = NoticeTone.Success, NoticeAction[]? actions = null)
     {
         if (!ClipboardWriter.WriteText(text))
         {
@@ -697,7 +815,124 @@ internal static partial class ExplorerMenuHost
 
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
-        NoticeHost.Show(title, LauncherText.MiddleEllipsis(detail, 80), NoticeTone.Success);
+        NoticeHost.Show(title, LauncherText.MiddleEllipsis(detail, 80), tone, actions ?? Array.Empty<NoticeAction>());
+    }
+
+    /// <summary>
+    /// 「拷贝路径」：快捷方式换成它的原身（mac copyPaths，issue #129：.lnk 自己的路径在终端、编辑器里用不了）；找不到原身的照给它自己的、说一声。
+    /// 在线程池里解（快捷方式可能在网络盘上）。
+    /// </summary>
+    private static async Task CopyPathsAsync(List<string> paths)
+    {
+        var (resolved, found, lost) = await Task.Run(() =>
+        {
+            var list = new List<string>(paths.Count);
+            var hits = 0;
+            var misses = 0;
+            foreach (var path in paths)
+            {
+                if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+                {
+                    list.Add(path);
+                    continue;
+                }
+
+                string? target = null;
+                try
+                {
+                    target = Shortcuts.ResolveTarget(path) is { Length: > 0 } raw ? Environment.ExpandEnvironmentVariables(raw) : null;
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"explorer.shortcut-failed {ex.GetType().Name}");
+                }
+
+                if (target is not null && Exists(target))
+                {
+                    list.Add(target);
+                    hits++;
+                }
+                else
+                {
+                    list.Add(path);
+                    misses++;
+                }
+            }
+
+            return (list, hits, misses);
+        });
+        var title = ExplorerMenuRules.CopiedPathTitle(paths.Count, found, lost);
+        Copy(ExplorerMenuRules.PathText(resolved), title, lost > 0 ? T("找不到原身") : ExplorerMenuRules.CopiedDetail(resolved, "路径"),
+            lost > 0 ? NoticeTone.Warning : NoticeTone.Success);
+    }
+
+    /// <summary>选中时「在旁边新建文本文件」「新建文本文件到这个文件夹」：选中一个文件夹建在它里面，别的建在第一样旁边。</summary>
+    private static async Task NewBesideAsync(List<string> paths)
+    {
+        var folder = await Task.Run(() => ExplorerMenuRules.BesideFolder(paths, Directory.Exists));
+        if (folder is not null)
+        {
+            NewTextFile(folder);
+        }
+    }
+
+    /// <summary>
+    /// 「识别二维码」（mac copyRecognizedText(onlyCodes:)，issue #109）：只认码、不识字，一张张认，一个码一行；正好认出一个网址时提示上多一个
+    /// 「打开 域名」，点了才打开（码是别人给的，不自动开）。没有码、读不了的说清楚。一次最多 50 张（同 mac）。
+    /// </summary>
+    private static async Task ScanCodesAsync(List<string> paths)
+    {
+        const int limit = 50;
+        var images = paths.Where(IsImage).ToList();
+        if (images.Count == 0)
+        {
+            NoticeHost.Show(T("选中的不是图片"), T("右键 PNG、JPG 这类图片再试"), NoticeTone.Warning);
+            return;
+        }
+
+        var picked = images.Take(limit).ToList();
+        var codes = new List<string>();
+        var unread = 0;
+        foreach (var path in picked)
+        {
+            if (await ReadImageAsync(path) is not { } png || await ImageCodec.PngToBgraAsync(png.Png) is not { } image)
+            {
+                unread++;
+                continue;
+            }
+
+            try
+            {
+                var found = await Task.Run(() => Core.Barcodes.BarcodeReader.Read(image.Bgra, image.Width, image.Height));
+                // 码里可以有 U+0000：剪贴板的文字在它那里就断了（同 OcrService.CopyBarcodesAsync）
+                codes.AddRange(found.Select(code => code.Replace("\0", string.Empty, StringComparison.Ordinal)).Where(code => code.Length > 0));
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"explorer.scan-failed {ex.GetType().Name}");
+                unread++;
+            }
+        }
+
+        Log.Info($"explorer.scanned images={picked.Count} codes={codes.Count} unread={unread}");
+        if (codes.Count == 0)
+        {
+            NoticeHost.Show(unread < picked.Count ? T("没有识别到二维码") : picked.Count == 1 ? T("没能读这张图") : T("这几张图都没能读"),
+                string.Empty, NoticeTone.Warning);
+            return;
+        }
+
+        var capped = images.Count > picked.Count;
+        var text = string.Join("\r\n", codes);
+        var detail = unread > 0 && capped ? T("有 {0} 张没能读；一次最多认 {1} 张，后面的没认", unread, limit)
+            : unread > 0 ? T("有 {0} 张没能读（读不了、文件太大，或者还没从云盘下载）", unread)
+            : capped ? T("一次最多认 {0} 张，后面的没认", limit)
+            : LauncherText.FirstLine(text);
+        var actions = ExplorerMenuRules.OnlyWebLink(codes) is { } link
+            ? new[] { new NoticeAction(T("打开 {0}", ExplorerMenuRules.HostLabel(link)), () => LauncherOpeners.Start(link), Opens: true) }
+            : Array.Empty<NoticeAction>();
+        Copy(text, codes.Count > 1 ? T("已复制 {0} 个二维码", codes.Count) : T("已复制二维码"), detail,
+            unread > 0 || capped ? NoticeTone.Warning : NoticeTone.Success, actions);
     }
 
     /// <summary>
