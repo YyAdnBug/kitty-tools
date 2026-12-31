@@ -44,6 +44,14 @@ internal sealed partial class NoteEditor
     {
         // 接下来的右键菜单是键盘叫的：看光标，不看上一次右键点在哪
         _menuAt = null;
+        if (_imageDrag is not null && e.Key == VirtualKey.Escape)
+        {
+            // 正拖着把手：回到原来的大小
+            CancelImageDrag();
+            e.Handled = true;
+            return;
+        }
+
         if (_composing)
         {
             return;
@@ -392,6 +400,29 @@ internal sealed partial class NoteEditor
         _ = PasteAsync();
     }
 
+    /// <summary>剪贴板里同时有图和字、而那段字只是这张图的网址（Core NoteRichPaste.IsImageAddress，mac Paster.isImageWithAddress）。</summary>
+    internal static async Task<bool> IsImageWithAddressAsync(DataPackageView content)
+    {
+        if (!content.Contains(StandardDataFormats.Bitmap) || !content.Contains(StandardDataFormats.Text) ||
+            !(content.Contains(StandardDataFormats.WebLink) || content.Contains(StandardDataFormats.Html)))
+        {
+            return false;
+        }
+
+        try
+        {
+            var link = content.Contains(StandardDataFormats.WebLink) ? (await content.GetWebLinkAsync())?.OriginalString : null;
+            var html = content.Contains(StandardDataFormats.Html) ? await content.GetHtmlFormatAsync() : null;
+            return NoteRichPaste.IsImageAddress(await content.GetTextAsync(), link, html);
+        }
+        catch (Exception ex)
+        {
+            // 读不出来当成普通的字
+            Log.Warn($"notes.paste-address-failed {ex.GetType().Name}");
+            return false;
+        }
+    }
+
     private async Task PasteAsync(bool plain = false)
     {
         try
@@ -401,9 +432,9 @@ internal sealed partial class NoteEditor
                 return;
             }
 
-            // 先后同 mac：图片文件 → 有字就粘字 → 位图（表格软件复制的单元格同时带字和位图，要的是字）
+            // 先后同 mac：图片文件 → 有字就粘字 → 位图（表格软件复制的单元格同时带字和位图，要的是字；「复制图片」顺带的网址不算字）
             var content = Clipboard.GetContent();
-            var hasText = content.Contains(StandardDataFormats.Text);
+            var hasText = content.Contains(StandardDataFormats.Text) && !await IsImageWithAddressAsync(content);
             if ((content.Contains(StandardDataFormats.StorageItems) || (!hasText && content.Contains(StandardDataFormats.Bitmap)))
                 && await PasteImagesAsync(content))
             {
@@ -528,11 +559,7 @@ internal sealed partial class NoteEditor
 
         if (BoxAt(position) is { } box)
         {
-            var flipped = NoteTasks.Flipped(_text[box]);
-            SetBox(box, flipped);
-            // 方框弹一下、完成的对勾画出来（mac 0.11.0 手感 G3，NoteEditor.TaskPop.cs）；读屏念新的状态
-            PopTaskBox(box, flipped);
-            AnnounceTask(box);
+            FlipBox(box);
             e.Handled = true;
             return;
         }
@@ -542,6 +569,15 @@ internal sealed partial class NoteEditor
             _ = Windows.System.Launcher.LaunchUriAsync(url);
             e.Handled = true;
         }
+    }
+
+    /// <summary>点了方框：待办 ↔ 完成，方框弹一下、完成的对勾画出来（mac 0.11.0 手感 G3，NoteEditor.TaskPop.cs）；读屏念新的状态。</summary>
+    private void FlipBox(int box)
+    {
+        var flipped = NoteTasks.Flipped(_text[box]);
+        SetBox(box, flipped);
+        PopTaskBox(box, flipped);
+        AnnounceTask(box);
     }
 
     // ---- 右键菜单 ----
@@ -677,7 +713,7 @@ internal sealed partial class NoteEditor
 
     // ---- 查找 ----
 
-    private void ShowFind()
+    public void ShowFind()
     {
         if (_find is null)
         {

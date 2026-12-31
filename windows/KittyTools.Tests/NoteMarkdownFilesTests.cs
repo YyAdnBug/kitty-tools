@@ -93,6 +93,10 @@ public sealed class NoteMarkdownFilesTests
         // 重名（不分大小写、Unicode 规范化后比）加 2、3
         var notes = new[] { Make("Report", title: "Report"), Make("report", title: "report"), Make("REPORT"), Make("Report") };
         CollectionAssert.AreEqual(new[] { "Report", "report 2", "REPORT 3", "Report 4" }, Md.FileNames(notes));
+        // 按完整的大小写折叠算同名的（期望值照 mac，notes-windows-A2：后一个会盖掉前一个）；İ 和 i 是两个名字
+        CollectionAssert.AreEqual(
+            new[] { "Straße", "STRASSE 2", "\u00B5s", "\u03BCs 2", "\uFB01le", "file 2", "İ", "i" },
+            Md.FileNames(new[] { "Straße", "STRASSE", "\u00B5s", "\u03BCs", "\uFB01le", "file", "İ", "i" }.Select(title => Make(string.Empty, title: title)).ToList()));
         // 截断之后加序号也不超过 80 个字
         var longName = new string('字', 100);
         var names = Md.FileNames(new[] { Make(string.Empty, title: longName), Make(string.Empty, title: longName) });
@@ -434,6 +438,22 @@ public sealed class NoteMarkdownFilesTests
         Assert.AreEqual(Modified, close.Note.ModifiedAt);
     }
 
+    /// <summary>标准 Markdown 的图片写法：带标题、尖括号、反斜杠转义，Windows 写的路径；先按写着的原样找（期望值照 mac imageFile，notes-windows-A5）。</summary>
+    [TestMethod]
+    public void ImagePathsStripMarkdownSyntax()
+    {
+        CollectionAssert.AreEqual(new[] { "a.png \"说明\"", "a.png" }, Md.ImagePaths("a.png \"说明\""));
+        CollectionAssert.AreEqual(new[] { "a.png '说明'", "a.png" }, Md.ImagePaths("a.png '说明'"));
+        CollectionAssert.AreEqual(new[] { "a.png (说明)", "a.png" }, Md.ImagePaths("a.png (说明)"));
+        CollectionAssert.AreEqual(new[] { "<b c.png>", "b c.png" }, Md.ImagePaths("<b c.png>"));
+        CollectionAssert.AreEqual(new[] { "<b c.png> \"说明\"", "b c.png" }, Md.ImagePaths("<b c.png> \"说明\""));
+        CollectionAssert.AreEqual(new[] { "b\\ c.png", "b c.png", "b/ c.png" }, Md.ImagePaths("b\\ c.png"));
+        CollectionAssert.AreEqual(new[] { "\\_d.png", "_d.png", "/_d.png" }, Md.ImagePaths("\\_d.png"));
+        CollectionAssert.AreEqual(new[] { "images\\w.png", "images/w.png" }, Md.ImagePaths("images\\w.png"));
+        CollectionAssert.AreEqual(new[] { "attachments/a.png" }, Md.ImagePaths("attachments/a.png"));
+        CollectionAssert.AreEqual(new[] { "图(1).png" }, Md.ImagePaths("图(1).png"));
+    }
+
     /// <summary>跳过的原因分开数；岛上那句话：新增 / 更新 / 没有变化 / 全被跳过时写原因 / 没有 .md。</summary>
     [TestMethod]
     public void SkipReasonsAndIslandMessage()
@@ -446,24 +466,28 @@ public sealed class NoteMarkdownFilesTests
         Assert.AreEqual(2, skipped.Reasons.Count);
         Assert.AreEqual(1, skipped.Reasons[Md.Skip.TooLarge]);
         Assert.AreEqual(1, skipped.Reasons[Md.Skip.NotText]);
-        Says("没有导入", "全部跳过了：1 个太大（超过 4 MB）、1 个不是 UTF-8 文本", true, Md.ImportMessage(2, skipped, 0, 0));
-        Says("没有导入", "选的地方没有 .md 文件", true, Md.ImportMessage(0, new Md.ImportResult(), 0, 0));
+        Says("没有导入", "全部跳过了：1 个太大（超过 4 MB）、1 个不是 UTF-8 文本", true, Md.ImportMessage(2, skipped, new NoteBook.Adoption(0, 0)));
+        Says("没有导入", "选的地方没有 .md 文件", true, Md.ImportMessage(0, new Md.ImportResult(), new NoteBook.Adoption(0, 0)));
         var read = new Md.ImportResult();
         read.Notes.AddRange(new[] { Make("一"), Make("二"), Make("三") });
-        Says("没有变化", "3 条和现在的一样", false, Md.ImportMessage(3, read, 0, 0));
-        Assert.AreEqual("已导入 3 条新便签", Md.ImportMessage(3, read, 3, 0).Title);
-        Says("已更新 1 条便签", "2 条和现在的一样", false, Md.ImportMessage(3, read, 0, 1));
+        Says("没有变化", "3 条和现在的一样", false, Md.ImportMessage(3, read, new NoteBook.Adoption(0, 0)));
+        Assert.AreEqual("已导入 3 条新便签", Md.ImportMessage(3, read, new NoteBook.Adoption(3, 0)).Title);
+        Says("已更新 1 条便签", "2 条和现在的一样", false, Md.ImportMessage(3, read, new NoteBook.Adoption(0, 1)));
+        // 没动的写清为什么（期望值照 mac，notes-windows-A4）
+        Says(
+            "没有变化", "1 条不比现在的新，没动 · 1 条写着以后的时间，没动 · 1 条在「最近删除」里，没动", false,
+            Md.ImportMessage(3, read, new NoteBook.Adoption(0, 0, Older: 1, Ahead: 1, Trashed: 1)));
         read.Add(Md.Skip.TooLarge);
         read.MissingImages = 2;
         Says(
             "已导入：新增 1 条，更新 1 条", "1 条和现在的一样 · 跳过 1 个太大（超过 4 MB） · 2 张图片没导进来", false,
-            Md.ImportMessage(4, read, 1, 1));
+            Md.ImportMessage(4, read, new NoteBook.Adoption(1, 1)));
         // 超过 2000 个：只说「只导了前 2000 个」，不再算进跳过
         read.Add(Md.Skip.OverLimit, 7);
         read.LimitHit = true;
         Assert.AreEqual(
             "1 条和现在的一样 · 跳过 1 个太大（超过 4 MB） · 2 张图片没导进来 · 只导了前 2000 个",
-            Md.ImportMessage(2007, read, 1, 1).Detail);
+            Md.ImportMessage(2007, read, new NoteBook.Adoption(1, 1)).Detail);
         Assert.AreEqual("超过一条便签 1 MB 的上限", Md.SkipText(Md.Skip.TooLong));
     }
 

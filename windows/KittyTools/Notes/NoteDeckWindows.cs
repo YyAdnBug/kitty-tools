@@ -7,14 +7,15 @@
 // - 预览卡：标签旁边的一张小纸（标题 + 开头几行），鼠标挪上去不收、点它打开。
 // - 打开的便签：挨着标签列，里面是 NoteSheetView（同全部便签窗口、浮动便签）。要打字，所以拿前台；失去前台 = 点了别处（没固定的收起）。
 //   按住头部空白处往外拖过一段 = 浮到屏幕上（NoteFloats，接着由系统挪窗口）。
-// 只用到系统画的东西：圆角、阴影是 DWM 的（药丸和标签列用 NoteDeckUi.Shell；预览卡、打开的便签用系统边框的外壳），都不要 DWM 那圈细边框
-// （NoteDeckUi.NoOutline，同 mac 没有描边），菜单是 MenuFlyout。
-// 动效（R108，照 mac NoteDeckView）：标签一张接一张从边外滑出来、收回时一起滑回去淡掉，标签斜 3°（打开的那张立正、探出 8，停着 / 拖着的探出 4），
-// 拖动排序时别的让位，打开的便签从边缘那侧滑出来、从 0.97 放回原大、淡入，它自己带着一张标签（NoteSheetView 的 TabSide），预览卡里的字从边那侧偏 8 淡入（snap）。**窗口都不挪**：每扇窗摆在动画的终点，
-// 动的是里面的内容（NoteMotion，Composition，合成器线程上跑）——窗口的外缘就是工作区的边，标签从外缘之外滑进来，看上去就是从屏幕边上出来。
-// 不按显示器刷新挪窗口：滑到工作区外会压到任务栏 / 隔壁那块屏，每帧 SetWindowPos 在主线程上，打开便签那一下主线程正排正文，最容易掉帧。
-// 代价：标签列那扇窗（亚克力）一露出来就是整条，标签随后滑进来；打开的便签、预览卡那扇窗先出纸，里面的东西随后滑进来、淡入（mac 是整张纸一起）；
-// 窗口退场照旧不淡出（PLAN-v7 §1）。
+// 药丸和标签列是**透明舞台**（PLAN-v71，NoteDeckUi.Stage：TransparentBackdrop + 没有系统边框 + 「玻璃框」扩到整个客户区，同 Notice、NoteFly）：
+// 看得见的只有自己画的——两头全圆的药丸、一张张纸色标签和它们的阴影，没有原来那条亚克力底板。预览卡、打开的便签还是不透明的小窗，
+// 圆角、阴影是 DWM 的，不要 DWM 那圈细边框（NoteDeckUi.NoOutline，同 mac 没有描边），整扇淡入淡出、滑一小段走 NoteWindowFade。菜单是 MenuFlyout。
+// 动效（R108、PLAN-v71，照 mac NoteDeckView / NoteDeckPill）：药丸在那叠展开时淡掉（0.10 s easeIn）、收回后淡回来（0.12 s easeOut）；
+// 标签一张接一张从边外滑出来（每张晚 45 ms，pop）、收回时一起滑回去淡掉，标签斜 3°（打开的那张立正、探出 8，停着 / 拖着的探出 4，glide），
+// 拖动排序时别的让位（glide），增删时剩下的滑到新位置、新来的淡入、走掉的淡出（settle）；预览卡整张从边那侧偏 8 滑回、淡入，收起反过来，
+// 换到旁边那张标签时滑过去（snap）；打开的便签整张从边缘那侧偏 24、里面从 0.97 放回原大、淡入（glide），关掉淡出 0.10 s；
+// 它自己带着一张标签（NoteSheetView 的 TabSide）。系统关了动画效果时都直接出现 / 消失。
+// 标签列、药丸的动画在合成器线程上（NoteMotion），窗口不挪；预览卡、打开的便签挪的是窗口本身（最多 24，离屏幕边还有标签列那么宽，不会压到任务栏 / 隔壁屏）。
 // 快速记一条的纸条落进药丸（mac 0.11.0 手感 F3）：落点那一道先藏着，落进来时从 0.3 倍弹出来、那排色条顺着长边鼓一下
 // （NoteDeckPillWindow.AwaitArrival / Arrive；纸条本身在 NoteFly.cs）。
 using System.Numerics;
@@ -149,7 +150,11 @@ internal static partial class NoteDeckUi
         var store = NoteStore.Instance;
         var id = note.Id;
         var menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
-        Add(menu.Items, NotesWindowRules.PinTitle(note), () => store?.SetPinned(id, !note.IsPinned));
+        Add(menu.Items, NotesWindowRules.PinTitle(note), () =>
+        {
+            store?.SetPinned(id, !note.IsPinned);
+            NoteNotices.Announce(anchor, note.IsPinned ? T("已取消固定") : T("已固定"));
+        });
         var colors = new MenuFlyoutSubItem { Text = NotesWindowRules.ColorTitle };
         NoteSheetView.FillColors(colors.Items, note, anchor);
         menu.Items.Add(colors);
@@ -168,7 +173,7 @@ internal static partial class NoteDeckUi
         Add(menu.Items, NotesWindowRules.ArchiveTitle(note), () =>
         {
             store?.SetArchived(id, true);
-            NoteNotices.ShowArchived(id, note.DisplayTitle);
+            NoteNotices.ShowArchived(id, undoKey: false);
         });
         var delete = Add(menu.Items, NotesWindowRules.DeleteTitle, () =>
         {
@@ -209,9 +214,9 @@ internal static partial class NoteDeckUi
     /// <summary>
     /// 药丸和标签列的外壳（PLAN-v16 V1）：没有系统边框和标题栏（带边框、内容伸进标题栏的窗口有系统和 WinUI 定的最小宽，
     /// 12 宽的药丸会被撑成一张小卡、三十来宽的标签列会撑到七十、往屏幕外伸）；置顶、不能改大小、不进 Alt+Tab、不抢焦点，
-    /// DWM 的圆角和阴影、不要细边框（NoOutline），最小宽高放开（NoteDeckTiny）。返回窗口句柄。
+    /// 不要细边框（NoOutline），最小宽高放开（NoteDeckTiny）。返回窗口句柄。
     /// </summary>
-    public static IntPtr Shell(Window window, bool small)
+    private static IntPtr Shell(Window window)
     {
         window.AppWindow.IsShownInSwitchers = false;
         var presenter = OverlappedPresenter.Create();
@@ -223,13 +228,59 @@ internal static partial class NoteDeckUi
         window.AppWindow.SetPresenter(presenter);
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
         SetWindowLong(hwnd, -20, GetWindowLong(hwnd, -20) | 0x08000000 /* WS_EX_NOACTIVATE */);
-        // small：药丸只有 12 宽，DWM 的大圆角（8）超过了一半宽，用小圆角（4）；标签列用大圆角
-        var round = small ? 3 /* DWMWCP_ROUNDSMALL */ : 2 /* DWMWCP_ROUND */;
-        DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref round, sizeof(int));
         NoOutline(hwnd);
         NoteDeckTiny.Allow(hwnd);
         return hwnd;
     }
+
+    /// <summary>
+    /// 透明舞台（药丸、标签列）：在 Shell 上再把窗口底换成全透明的，去掉 DWM 的圆角和阴影，形状、阴影都自己画。做法同 Notice、NoteFly：
+    /// 透明处要透出下面，得把「玻璃框」扩到整个客户区；**根元素一直用深色主题**（浅色主题时整块舞台画成白的，NoteFly 量到的），
+    /// 真正的主题放在里面的东西上。
+    /// </summary>
+    public static IntPtr Stage(Window window)
+    {
+        var hwnd = Shell(window);
+        window.SystemBackdrop = new TransparentBackdrop();
+        var square = 1; // DWMWCP_DONOTROUND
+        DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref square, sizeof(int));
+        var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+        DwmExtendFrameIntoClientArea(hwnd, ref margins);
+        return hwnd;
+    }
+
+    /// <summary>窗口只剩 rect 这一块（窗口自己的物理像素），外面点穿、不画；null = 整扇都在。</summary>
+    public static void Clip(IntPtr hwnd, RectInt32? rect)
+    {
+        var region = rect is { } keep ? CreateRectRgn(keep.X, keep.Y, keep.X + keep.Width, keep.Y + keep.Height) : IntPtr.Zero;
+        // 成功后区域归系统管，失败（返回 0）时自己删
+        if (SetWindowRgn(hwnd, region, true) == 0 && region != IntPtr.Zero)
+        {
+            DeleteObject(region);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Margins
+    {
+        public int Left;
+        public int Right;
+        public int Top;
+        public int Bottom;
+    }
+
+    [LibraryImport("dwmapi.dll", EntryPoint = "DwmExtendFrameIntoClientArea")]
+    private static partial int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins margins);
+
+    [LibraryImport("gdi32.dll")]
+    private static partial IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+    [LibraryImport("user32.dll")]
+    private static partial int SetWindowRgn(IntPtr hwnd, IntPtr region, [MarshalAs(UnmanagedType.Bool)] bool redraw);
+
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DeleteObject(IntPtr handle);
 
     /// <summary>
     /// 不要 DWM 在 Windows 11 上给圆角窗口画的那圈 1 像素细边框：深色下是一圈发白的线、四个角最明显（2026-11-12 用户反馈，
@@ -259,10 +310,18 @@ internal sealed class NoteDeckPillWindow : Window
 {
     private readonly NoteDeckBay _bay;
     private readonly Grid _root;
+
+    /// <summary>画出来的那颗药丸：HUD 皮肤的深底、两头全圆、一道发丝线（mac Style.HUD.applySkin）。淡入淡出、鼓一下动的是它，窗口不动。</summary>
+    private readonly Border _plate;
     private readonly StackPanel _dashes;
     private readonly IntPtr _hwnd;
     private readonly IntPtr _sense;
     private RectInt32 _senseFrame;
+    private DispatcherQueueTimer? _fading;
+    private DispatcherQueueTimer? _swelling;
+
+    /// <summary>露过面了：第一次出现不做动画（mac 同）。</summary>
+    private bool _appeared;
     private bool _shown;
     private bool _hides;
     private bool _dragging;
@@ -280,7 +339,7 @@ internal sealed class NoteDeckPillWindow : Window
         MemoryProbe.Watch(this);
         _bay = bay;
         Title = T("{0} 便签", Paths.ProductName);
-        _hwnd = NoteDeckUi.Shell(this, small: true);
+        _hwnd = NoteDeckUi.Stage(this);
         _sense = NoteDeckSense.Create(() =>
         {
             if (!_dragging)
@@ -294,14 +353,17 @@ internal sealed class NoteDeckPillWindow : Window
             NoteDeckSense.Destroy(_sense);
         });
         _dashes = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        _root = NoteDeckUi.Root();
-        // 药丸是 HUD 皮肤、永远深色（mac Style.HUD）：亚克力跟着内容的深浅走，这里定成深的；增强对比度时跟系统
-        if (!Theme.IsHighContrast)
+        _plate = new Border
         {
-            _root.RequestedTheme = ElementTheme.Dark;
-        }
-
-        _root.Children.Add(_dashes);
+            Background = new SolidColorBrush(Theme.Shot.HudBackground),
+            BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
+            BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
+            Child = _dashes,
+        };
+        // 舞台的根一直是深色（NoteDeckUi.Stage）；药丸是 HUD 皮肤，本来就永远深色
+        _root = NoteDeckUi.Root();
+        _root.RequestedTheme = ElementTheme.Dark;
+        _root.Children.Add(_plate);
         AutomationProperties.SetName(_root, T("便签：鼠标靠过来展开，按住 Alt 拖动换位置"));
         _root.PointerEntered += (_, _) =>
         {
@@ -320,8 +382,21 @@ internal sealed class NoteDeckPillWindow : Window
             NoteDeckUi.ShowEdgeMenu(_bay, _root, e.GetPosition(_root));
         };
         Content = _root;
-        // 亚克力放在 Content 之后：AcrylicBackdrop 连上时按内容的 ActualTheme 定深浅、挂主题变化；先设它的话那时还没有内容，深色下也是浅的（Windows 核验 PLAN-v13）
-        SystemBackdrop = new AcrylicBackdrop();
+    }
+
+    /// <summary>窗口比药丸上下各多出来多少（物理像素）：鼓到 1.12 倍时不被窗口裁掉。平时这两截裁成点穿的（NoteDeckUi.Clip）。</summary>
+    private static int SwellRoom(RectInt32 body) => (int)Math.Ceiling(body.Height * (NoteDeckLayout.ArrivalSwell - 1) / 2) + 1;
+
+    /// <summary>把窗口摆到药丸那里（上下多出 SwellRoom），药丸画在正中，外面点穿。</summary>
+    private void PlaceBody()
+    {
+        var room = SwellRoom(_body);
+        AppWindow.MoveAndResize(new RectInt32(_body.X, _body.Y - room, _body.Width, _body.Height + 2 * room));
+        var scale = _root.XamlRoot?.RasterizationScale ?? _bay.Scale;
+        _plate.Margin = new Thickness(0, room / scale, 0, room / scale);
+        _plate.CornerRadius = new CornerRadius(_body.Width / scale / 2);
+        _swelling?.Stop();
+        NoteDeckUi.Clip(_hwnd, new RectInt32(0, room, _body.Width, _body.Height));
     }
 
     /// <summary>摆好（sense：感应范围那块，body：药丸本身，物理像素）、画上每条便签的色块（hides：不显示药丸，只留看不见的感应条）。</summary>
@@ -331,8 +406,8 @@ internal sealed class NoteDeckPillWindow : Window
         _senseFrame = sense;
         _body = body;
         _count = colors.Count;
-        AppWindow.MoveAndResize(body);
-        ApplyShown();
+        PlaceBody();
+        ApplyShown(animated: false);
         _dashes.Children.Clear();
         if (hides)
         {
@@ -345,13 +420,13 @@ internal sealed class NoteDeckPillWindow : Window
         for (var index = 0; index < shown + (colors.Count > NoteDeckLayout.MaxDashes ? 1 : 0); index++)
         {
             // 深底上用这条便签深色那套的色条（mac NotePaper.brightStrip）；超过的那些合成一道灰的（mac HUD.tertiaryText）
-            var fill = index < shown ? NotePaper.Of(colors[index]).BrightStrip : 0x8A8A8A;
+            var fill = index < shown ? NoteDeckUi.Brush(NotePaper.Of(colors[index]).BrightStrip) : new SolidColorBrush(Theme.Shot.HudTertiaryLabel);
             _dashes.Children.Add(new Border
             {
                 Width = metrics.DashWidth,
                 Height = metrics.DashHeight,
                 CornerRadius = new CornerRadius(metrics.DashWidth / 2),
-                Background = NoteDeckUi.Brush(fill),
+                Background = fill,
                 Opacity = index == _awaited ? 0 : 1,
             });
         }
@@ -394,8 +469,8 @@ internal sealed class NoteDeckPillWindow : Window
             Math.Max((int)Math.Round(dash.Width * scale), 1), Math.Max((int)Math.Round(dash.Height * scale), 1));
     }
 
-    /// <summary>纸条落进来（mac NoteDeckPill.arrive）：那一道从 0.3 倍弹出来（pop），那排色条顺着长边鼓一下再落回（0.4 s）。
-    /// 药丸是一扇亚克力小窗，窗口本身鼓不了，鼓的是里面那排色条。系统关了动画效果时只露出来。</summary>
+    /// <summary>纸条落进来（mac NoteDeckPill.arrive）：那一道从 0.3 倍弹出来（pop），药丸顺着长边鼓一下再落回（0.4 s）。
+    /// 系统关了动画效果时只露出来。</summary>
     public void Arrive(int index)
     {
         _awaited = null;
@@ -414,30 +489,29 @@ internal sealed class NoteDeckPillWindow : Window
 
         var metrics = new NoteDeckMetrics(_bay.Options.Size.Scale());
         NoteMotion.PopFrom(dash, 0.3f, new Vector2((float)metrics.DashWidth / 2, (float)metrics.DashHeight / 2), MotionCurve.Pop);
+        // 鼓的这一会儿窗口整扇都在，鼓完再裁回药丸那么大
+        NoteDeckUi.Clip(_hwnd, null);
         NoteMotion.Swell(
-            _dashes, (float)NoteDeckLayout.ArrivalSwell, new Vector2((float)_dashes.ActualWidth / 2, (float)_dashes.ActualHeight / 2),
+            _plate, (float)NoteDeckLayout.ArrivalSwell, new Vector2((float)_plate.ActualWidth / 2, (float)_plate.ActualHeight / 2),
             NoteDeckLayout.ArrivalSwellSeconds);
+        if (_swelling is null)
+        {
+            _swelling = WindowRelease.CreateTimer(this, () =>
+                NoteDeckUi.Clip(_hwnd, new RectInt32(0, SwellRoom(_body), _body.Width, _body.Height)));
+            _swelling.Interval = TimeSpan.FromSeconds(NoteDeckLayout.ArrivalSwellSeconds + 0.05);
+            _swelling.IsRepeating = false;
+        }
+
+        _swelling.Stop();
+        _swelling.Start();
     }
 
     /// <summary>读屏开着时念一句（快速记一条的纸条落进来之后）：药丸露在屏上，从它这里发的通知读屏念得出来。</summary>
     public void Announce(string text)
     {
-        if (_closed || !ScreenReader.IsOn)
+        if (!_closed)
         {
-            return;
-        }
-
-        try
-        {
-            var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(_root)
-                       ?? Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(_root);
-            peer?.RaiseNotificationEvent(
-                Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.ActionCompleted,
-                Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.ImportantMostRecent, text, "notes.flew");
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"notes.fly-announce-failed {ex.GetType().Name}");
+            NoteNotices.Announce(_root, text);
         }
     }
 
@@ -446,11 +520,12 @@ internal sealed class NoteDeckPillWindow : Window
     {
         _senseFrame = sense;
         _body = body;
-        AppWindow.MoveAndResize(body);
+        PlaceBody();
         NoteDeckSense.Place(_sense, _senseFrame, _hwnd, _shown);
     }
 
-    public void SetShown(bool shown)
+    /// <summary>露出 / 收起。animated：那叠展开时淡掉、收回后淡回来（mac setBodyShown）；被叫停、被全屏盖住、长截图让开时当场藏。</summary>
+    public void SetShown(bool shown, bool animated)
     {
         if (shown == _shown)
         {
@@ -458,19 +533,61 @@ internal sealed class NoteDeckPillWindow : Window
         }
 
         _shown = shown;
-        ApplyShown();
+        ApplyShown(animated && _appeared && !Motion.Reduced);
+        _appeared |= shown;
     }
 
-    private void ApplyShown()
+    private void ApplyShown(bool animated)
     {
         var visible = _shown && !_hides;
+        _fading?.Stop();
         if (visible && !AppWindow.IsVisible)
         {
-            AppWindow.Show(activateWindow: false);
+            // 画上之后再显形：透明舞台头一帧是白的（同 NoteFly）
+            NoteMotion.SetOpacity(_plate, animated ? 0 : 1);
+            WindowReveal.WhenDrawn(this, () => AppWindow.Show(activateWindow: false), () =>
+            {
+                if (_shown && !_hides && animated)
+                {
+                    NoteMotion.FadeTo(_plate, 1, MotionCurves.FadeInSeconds, easeIn: false);
+                }
+            });
         }
-        else if (!visible && AppWindow.IsVisible)
+        else if (visible)
         {
-            AppWindow.Hide();
+            if (animated)
+            {
+                NoteMotion.FadeTo(_plate, 1, MotionCurves.FadeInSeconds, easeIn: false);
+            }
+            else
+            {
+                NoteMotion.SetOpacity(_plate, 1);
+            }
+        }
+        else if (AppWindow.IsVisible)
+        {
+            if (!animated)
+            {
+                AppWindow.Hide();
+            }
+            else
+            {
+                NoteMotion.FadeTo(_plate, 0, MotionCurves.FadeOutSeconds, easeIn: true);
+                if (_fading is null)
+                {
+                    _fading = WindowRelease.CreateTimer(this, () =>
+                    {
+                        if (!_shown || _hides)
+                        {
+                            AppWindow.Hide();
+                        }
+                    });
+                    _fading.Interval = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds);
+                    _fading.IsRepeating = false;
+                }
+
+                _fading.Start();
+            }
         }
 
         NoteDeckSense.Place(_sense, _senseFrame, _hwnd, _shown);
@@ -520,10 +637,11 @@ internal sealed class NoteDeckPillWindow : Window
 }
 
 /// <summary>
-/// 扇出的那一列标签。动效（R108，照 mac NoteDeckView；做法见 NoteMotion）：这扇窗摆在终点不动、外缘贴着工作区的边，
-/// 动的是里面的东西——标签从窗口外缘之外滑进来，看上去就是从屏幕边上出来的。每张标签两层：外层（slot）管出场 / 收回（左右滑、淡入淡出）
+/// 扇出的那一列标签（透明舞台，NoteDeckUi.Stage：看得见的只有标签、「+N」「+」和它们的阴影）。
+/// 动效（R108，照 mac NoteDeckView；做法见 NoteMotion）：这扇窗摆在终点不动、外缘贴着工作区的边，动的是里面的东西——标签从窗口外缘之外滑进来，看上去就是从屏幕边上出来的。每张标签两层：外层（slot）管出场 / 收回（左右滑、淡入淡出）
 /// 和拖动排序时的让位（上下），里层那张纸管探出（打开的 8、停着 / 拖着的 4）和倾斜（3°，打开的那张立正）。
-/// 这扇窗比标签宽 ColumnRoom（朝屏幕里面），装得下探出来的那一截和斜着的角；纸朝屏幕边多画出去 TiltBleed，那一截在窗口外、被裁掉。
+/// 这扇窗比标签宽 ColumnRoom（朝屏幕里面）、上下各多 ColumnBleed，装得下探出来的那一截、斜着的角和阴影；纸朝屏幕边多画出去 TiltBleed，
+/// 那一截在窗口外、被裁掉。
 /// </summary>
 internal sealed class NoteDeckColumnWindow : Window
 {
@@ -554,12 +672,15 @@ internal sealed class NoteDeckColumnWindow : Window
     private string? _drawn;
 
     /// <summary>一张标签：外层 slot、里层的纸、朝里那条边上的竖条（开着 / 浮着），和它现在让到哪、探出多少、斜多少、鼠标在不在上面。</summary>
-    private sealed class Tab(string id, int index, Grid slot, Border paper, Border mark)
+    private sealed class Tab(string id, int index, NoteSheetTab slot, Grid paper, Border caster, Border mark)
     {
         public string Id { get; } = id;
         public int Index { get; } = index;
-        public Grid Slot { get; } = slot;
-        public Border Paper { get; } = paper;
+        public NoteSheetTab Slot { get; } = slot;
+
+        /// <summary>探出、倾斜动的那一层：纸和垫在它下面投阴影的那一块。</summary>
+        public Grid Paper { get; } = paper;
+        public Border Caster { get; } = caster;
         public Border Mark { get; } = mark;
         public double Shift { get; set; }
         public double Reach { get; set; } = double.NaN;
@@ -572,10 +693,12 @@ internal sealed class NoteDeckColumnWindow : Window
         MemoryProbe.Watch(this);
         _bay = bay;
         Title = T("{0} 便签", Paths.ProductName);
-        // 一列标签只有三十来宽：用带边框的外壳（HudFrame）时窗口被撑到七十（以前一百三十六）、往屏幕外伸，居中的标签整列落到屏幕外面，
-        // 边上只剩一块空的亚克力（2026-11-08 用户反馈「便签看不到、点不了」）
-        NoteDeckUi.Shell(this, small: false);
+        // 一列标签只有三十来宽：用带边框的外壳（HudFrame）时窗口被撑到七十（以前一百三十六）、往屏幕外伸，居中的标签整列落到屏幕外面
+        // （2026-11-08 用户反馈「便签看不到、点不了」）
+        NoteDeckUi.Stage(this);
+        // 舞台的根一直是深色，标签那一层照 App 的深浅（Rebuild）
         _root = NoteDeckUi.Root();
+        _root.RequestedTheme = ElementTheme.Dark;
         _root.RightTapped += (_, e) =>
         {
             if (!e.Handled)
@@ -596,8 +719,6 @@ internal sealed class NoteDeckColumnWindow : Window
             }
         });
         Content = _root;
-        // 亚克力放在 Content 之后：AcrylicBackdrop 连上时按内容的 ActualTheme 定深浅、挂主题变化；先设它的话那时还没有内容，深色下也是浅的（Windows 核验 PLAN-v13）
-        SystemBackdrop = new AcrylicBackdrop();
         // 关掉了（这块屏不放了）：收回动画的计时别再来碰已经关了的窗口
         WindowRelease.OnClosed(this, () => _shown = false);
     }
@@ -831,9 +952,14 @@ internal sealed class NoteDeckColumnWindow : Window
             var floating = NoteFloats.IsFloating(tab.Id);
             var lifted = _dragging && ReferenceEquals(_pressed, tab);
             tab.Mark.Visibility = open || floating ? Visibility.Visible : Visibility.Collapsed;
-            var title = book is not null && book.Find(tab.Id) is { } note ? book.SummaryOf(note).Title : string.Empty;
-            AutomationProperties.SetName(tab.Paper, floating ? T("{0}（浮在屏幕上）", title) : open ? T("{0}（打开着）", title) : title);
+            if (book?.Find(tab.Id) is { } note)
+            {
+                // 读法同 mac：标题，已固定，浮在屏幕上，颜色名，任务进度（打开着的另说一句）
+                AutomationProperties.SetName(tab.Slot, Spoken(note, book.SummaryOf(note), open, floating));
+            }
 
+            // 拿起来的那张阴影深一档（mac 0.30 / r10 / y4，平时 0.18 / r5 / y1）
+            tab.Caster.Translation = new Vector3(0, 0, lifted ? 20 : 8);
             var reach = NoteDeckLayout.Reach(open, tab.Hovered || lifted);
             if (reach != tab.Reach)
             {
@@ -859,6 +985,15 @@ internal sealed class NoteDeckColumnWindow : Window
         }
     }
 
+    private static string Spoken(Note note, NoteBook.Summary summary, bool open, bool floating)
+        => string.Join(SelectionAnnouncement.Comma, new[]
+        {
+            floating ? T("{0}（浮在屏幕上）", summary.Title) : open ? T("{0}（打开着）", summary.Title) : summary.Title,
+            note.IsPinned ? T("已固定") : string.Empty,
+            T(NotePaper.Of(note).Name),
+            summary.Progress is { } progress ? Note.ProgressSpoken(progress) : string.Empty,
+        }.Where(part => part.Length > 0));
+
     /// <summary>一段字占多长（正着放的一格按这个字的宽算——中日韩文字是方的；转着放的是这段横排的宽）。</summary>
     public static double Advance(NoteDeckLabel.Run run, double fontSize) => NoteDeckUi.Advance(run, fontSize);
 
@@ -869,29 +1004,55 @@ internal sealed class NoteDeckColumnWindow : Window
     private void Rebuild(NoteDeckLayout layout, bool slides)
     {
         var last = slides ? _tabs.ToDictionary(tab => tab.Id, tab => tab.Index * _builtStep + tab.Shift) : null;
+        var before = _tabs.ToList();
         _tabs.Clear();
         _buttons.Clear();
         _root.Children.Clear();
         _builtStep = layout.Step;
         var right = OnRight;
         var slot = layout.TabSlot(_bay.Edge);
-        var column = new StackPanel { Width = layout.ColumnWidth, HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left };
+        var column = new StackPanel
+        {
+            Width = layout.ColumnWidth,
+            HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+            Margin = new Thickness(0, NoteDeckLayout.ColumnBleed, 0, 0),
+            RequestedTheme = Theme.ElementTheme,
+        };
         var notes = _bay.Tabs;
         var host = new Canvas { Width = layout.ColumnWidth, Height = layout.StackHeight };
         for (var index = 0; index < notes.Count; index++)
         {
             var tab = MakeTab(notes[index], index, layout, slot);
-            // 外层连朝里多出来的 ColumnRoom 一起占（接点击：探出来的那一截也点得到，R108 审查）
-            Canvas.SetLeft(tab.Slot, right ? slot.Left - NoteDeckLayout.ColumnRoom : slot.Left);
+            // 外层比纸宽出探出的那 8（接点击：探出来的那一截也点得到，R108 审查）
+            Canvas.SetLeft(tab.Slot, right ? slot.Left - NoteDeckLayout.OpenReach : slot.Left);
             Canvas.SetTop(tab.Slot, index * layout.Step);
             Canvas.SetZIndex(tab.Slot, index);
             host.Children.Add(tab.Slot);
             _tabs.Add(tab);
-            if (last is not null && last.TryGetValue(tab.Id, out var was) && Math.Abs(was - index * layout.Step) > 0.5)
+            if (last is null)
+            {
+                continue;
+            }
+
+            if (!last.TryGetValue(tab.Id, out var was))
+            {
+                // 新来的淡入（mac ForEach 的增删，跟着 settle）；「+N」展开成几百张时只淡前面看得见的那些
+                if (index < 24)
+                {
+                    NoteMotion.SetOpacity(tab.Slot, 0);
+                    NoteMotion.FadeAlong(tab.Slot, 1, MotionCurve.Settle);
+                }
+            }
+            else if (Math.Abs(was - index * layout.Step) > 0.5)
             {
                 NoteMotion.SetTranslation(tab.Slot, new Vector3(0, (float)(was - index * layout.Step), 0));
                 NoteMotion.TranslateTo(tab.Slot, Vector3.Zero, MotionCurve.Settle);
             }
+        }
+
+        if (last is not null && NoteMotion.Animates(MotionCurve.Settle))
+        {
+            FadeOutGone(before.Where(old => _tabs.All(tab => tab.Id != old.Id)).Take(24).ToList(), last, host);
         }
 
         column.Children.Add(layout.Viewport is { } viewport
@@ -962,6 +1123,39 @@ internal sealed class NoteDeckColumnWindow : Window
         column.Children.Add(plus);
         _buttons.Add(plus);
         _root.Children.Add(column);
+    }
+
+    /// <summary>走掉的那几张（删了、归档了、收进「+N」）留在原来的地方、垫在最下面淡掉（settle），淡完拿走。</summary>
+    private void FadeOutGone(List<Tab> gone, Dictionary<string, double> last, Canvas host)
+    {
+        if (gone.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var tab in gone)
+        {
+            (tab.Slot.Parent as Panel)?.Children.Remove(tab.Slot);
+            tab.Slot.IsHitTestVisible = false;
+            Canvas.SetTop(tab.Slot, last[tab.Id]);
+            Canvas.SetZIndex(tab.Slot, -1);
+            NoteMotion.SetTranslation(tab.Slot, Vector3.Zero);
+            host.Children.Add(tab.Slot);
+            NoteMotion.FadeAlong(tab.Slot, 0, MotionCurve.Settle);
+        }
+
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = MotionCurves.Of(MotionCurve.Settle)!.Value.Settle;
+        timer.IsRepeating = false;
+        timer.Tick += (sender, _) =>
+        {
+            sender.Stop();
+            foreach (var tab in gone)
+            {
+                host.Children.Remove(tab.Slot);
+            }
+        };
+        timer.Start();
     }
 
     private string Signature(NoteDeckLayout layout)
@@ -1038,7 +1232,22 @@ internal sealed class NoteDeckColumnWindow : Window
         // 描边（同 mac）：带标题的描一道墨 14% 的发丝线（高对比度 45%），只有色块的描 1.5 的色条色（只有底的话浅纸在浅色桌面上看不见）
         var paperColor = NotePaper.Of(note);
         var rule = paperColor.Rule(Theme.EffectiveTheme == ElementTheme.Dark, Theme.IsHighContrast);
-        var paper = new Border
+        var side = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        // 阴影（mac black 0.18 / r5 / y1，「一张压一张」读得出来的那点层次）：垫一块和纸一样的底投下去（ThemeShadow 只能挂在不做合成动画的元素上，
+        // 所以不挂在 body 上）。「+N」展开成一长列时不投（几百块阴影太重），靠描边读
+        var caster = new Border
+        {
+            Width = slot.Width,
+            Height = layout.ItemHeight,
+            Background = NoteDeckUi.Brush(tone.Paper),
+            CornerRadius = inward,
+            HorizontalAlignment = side,
+            Translation = new Vector3(0, 0, 8),
+            TranslationTransition = new Vector3Transition { Duration = MotionCurves.Of(MotionCurve.Glide)!.Value.Settle },
+            Shadow = layout.Count <= 2 * NoteDeckLayout.FanLimit ? new ThemeShadow() : null,
+            IsHitTestVisible = false,
+        };
+        var sheet = new Border
         {
             Width = slot.Width,
             Height = layout.ItemHeight,
@@ -1047,22 +1256,25 @@ internal sealed class NoteDeckColumnWindow : Window
             BorderThickness = new Thickness(chips ? 1.5 : 1),
             CornerRadius = inward,
             Child = face,
-            HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+            HorizontalAlignment = side,
         };
-        // 外层（slot）比纸宽 ColumnRoom、垫一层透明的底：探出是 Composition 的位移，点击区不跟着走，探出来的那一截靠它接住点击和悬停
-        var holder = new Grid
+        var paper = new Grid { Width = slot.Width, Height = layout.ItemHeight, HorizontalAlignment = side, Children = { caster, sheet } };
+        // 外层（slot）比纸宽出探出的那 8、垫一层透明的底：探出是 Composition 的位移，点击区不跟着走，探出来的那一截靠它接住点击和悬停。
+        // 读屏把它当一颗按钮，「调用」= 点一下（mac .isButton + accessibilityAction）
+        var holder = new NoteSheetTab
         {
-            Width = slot.Width + NoteDeckLayout.ColumnRoom,
+            Width = slot.Width + NoteDeckLayout.OpenReach,
             Height = layout.ItemHeight,
             Background = new SolidColorBrush(Colors.Transparent),
             Children = { paper },
+            Invoked = () => _bay.TapTab(note.Id),
         };
-        var tab = new Tab(note.Id, index, holder, paper, mark);
+        var tab = new Tab(note.Id, index, holder, paper, caster, mark);
         Wire(tab);
         return tab;
     }
 
-    /// <summary>点击、悬停、拖动、右键都挂在外层（slot）上：它比纸宽出朝里的 ColumnRoom，探出来的那一截也接得住。</summary>
+    /// <summary>点击、悬停、拖动、右键都挂在外层（slot）上：它比纸宽出朝里的 8，探出来的那一截也接得住。</summary>
     private void Wire(Tab tab)
     {
         var hit = tab.Slot;
@@ -1260,6 +1472,8 @@ internal sealed class NoteDeckPreviewWindow : Window
     private readonly TextBlock _title;
     private readonly TextBlock _body;
     private readonly StackPanel _meta;
+    private readonly NoteWindowFade _fade;
+    private RectInt32 _placed;
     private string? _id;
     private bool _shown;
 
@@ -1267,6 +1481,7 @@ internal sealed class NoteDeckPreviewWindow : Window
     {
         MemoryProbe.Watch(this);
         _bay = bay;
+        _fade = new NoteWindowFade(this);
         Title = T("{0} 便签", Paths.ProductName);
         HudFrame.Apply(this);
         NoteDeckUi.NoOutline(WinRT.Interop.WindowNative.GetWindowHandle(this));
@@ -1306,23 +1521,6 @@ internal sealed class NoteDeckPreviewWindow : Window
 
     public void Show(Note note, RectInt32 frame)
     {
-        // 露出来 / 换了一条（R108，mac snap：淡入 + 从边那侧偏 8）：纸（这扇窗）不动，动里面的字（同打开的便签，见文件头）
-        if (!_shown || _id != note.Id)
-        {
-            if (NoteMotion.Animates(MotionCurve.Snap))
-            {
-                NoteMotion.SetTranslation(_content, new Vector3((float)NoteDeckLayout.Outward(_bay.Edge) * 8, 0, 0));
-                NoteMotion.SetOpacity(_content, 0);
-                NoteMotion.TranslateTo(_content, Vector3.Zero, MotionCurve.Snap);
-                NoteMotion.FadeTo(_content, 1, MotionCurves.FadeInSeconds, easeIn: false);
-            }
-            else
-            {
-                NoteMotion.SetTranslation(_content, Vector3.Zero);
-                NoteMotion.SetOpacity(_content, 1);
-            }
-        }
-
         _id = note.Id;
         var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         var paper = NotePaper.Of(note);
@@ -1360,19 +1558,71 @@ internal sealed class NoteDeckPreviewWindow : Window
         }
 
         // 排出来的是客户区的大小，系统的边另外加：不加的话纸窄一圈、矮一截，第二行摘要只剩上半截
-        AppWindow.MoveAndResize(HudFrame.WithFrame(this, frame));
-        if (!_shown)
+        var placed = HudFrame.WithFrame(this, frame);
+        if (_shown && placed.Equals(_placed))
         {
-            _shown = true;
+            return;
+        }
+
+        _placed = placed;
+        var rest = new PointInt32(placed.X, placed.Y);
+        var spring = MotionCurves.Effective(MotionCurve.Snap, Motion.Reduced);
+        if (_shown && spring is { } glide)
+        {
+            // 换到旁边那张标签：同一张卡滑过去，字当场换（mac：同一个视图，.animation(snap, value: preview)）
+            AppWindow.Resize(new SizeInt32(placed.Width, placed.Height));
+            _fade.SlideTo(rest, glide);
+            return;
+        }
+
+        if (_shown || spring is not { } snap)
+        {
+            _fade.Reset();
+            AppWindow.MoveAndResize(placed);
+            if (!_shown)
+            {
+                _shown = true;
+                AppWindow.Show(activateWindow: false);
+            }
+
+            return;
+        }
+
+        // 出来：整张从边那侧偏 8 滑回、淡入（snap）。正往回收的从眼下的样子接着走
+        _shown = true;
+        if (!AppWindow.IsVisible)
+        {
+            _fade.Conceal();
+            AppWindow.MoveAndResize(placed);
             AppWindow.Show(activateWindow: false);
         }
+        else
+        {
+            AppWindow.Resize(new SizeInt32(placed.Width, placed.Height));
+            _fade.SlideTo(rest, snap);
+            return;
+        }
+
+        _fade.Enter(rest, Aside, snap);
     }
 
-    public void Hide()
+    /// <summary>进出场往边那侧偏多少（物理像素，mac 8）。</summary>
+    private int Aside => (int)Math.Round(NoteDeckLayout.Outward(_bay.Edge) * 8 * _bay.Scale);
+
+    /// <summary>收起：淡掉、往边那侧滑 8（snap，同进场反过来）；animated 是 false（被叫停、被全屏盖住、长截图让开）时当场收走。</summary>
+    public void Hide(bool animated = true)
     {
-        if (_shown)
+        if (_shown && animated && MotionCurves.Effective(MotionCurve.Snap, Motion.Reduced) is { } snap)
         {
             _shown = false;
+            _fade.Leave(Aside, snap, 0, () => AppWindow.Hide());
+            return;
+        }
+
+        if (_shown || (!animated && _fade.IsLeaving))
+        {
+            _shown = false;
+            _fade.Reset();
             AppWindow.Hide();
         }
     }
@@ -1384,6 +1634,8 @@ internal sealed partial class NoteDeckSheetWindow : Window
     private readonly NoteDeckBay _bay;
     private readonly Grid _root;
     private readonly IntPtr _hwnd;
+    private readonly NoteWindowFade _fade;
+    private RectInt32 _frame;
     private string? _id;
     private bool _closing;
     private DispatcherQueueTimer? _grip;
@@ -1406,6 +1658,7 @@ internal sealed partial class NoteDeckSheetWindow : Window
         AppWindow.IsShownInSwitchers = false;
         _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         NoteDeckUi.NoOutline(_hwnd);
+        _fade = new NoteWindowFade(this);
         Sheet = new NoteSheetView(new NoteSheetView.Host
         {
             Close = byKeyboard => _bay.CloseSheet(byKeyboard),
@@ -1442,16 +1695,29 @@ internal sealed partial class NoteDeckSheetWindow : Window
     /// <summary>拿着前台（键盘在它这儿）。</summary>
     public bool HasKey { get; private set; }
 
-    /// <summary>在屏幕上的位置（物理像素）。</summary>
-    public RectD Frame => new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+    /// <summary>在屏幕上的位置（物理像素；出场还在滑时也是终点）。</summary>
+    public RectD Frame => new(_frame.X, _frame.Y, _frame.Width, _frame.Height);
 
     public void Place(RectInt32 frame, string id)
     {
+        // 正在淡出的（刚关掉又点开）：先收完，再从头出场
+        if (_fade.IsLeaving)
+        {
+            FinishLeaving();
+        }
+
         // 它带着的那张标签在朝屏幕里面的那一侧（右边缘时在左）
         Sheet.SetTab(
             _bay.Edge == NoteDeckEdge.Right ? NoteSheetView.TabSide.Leading : NoteSheetView.TabSide.Trailing,
             new NoteDeckMetrics(_bay.Options.Size.Scale()));
-        AppWindow.MoveAndResize(frame);
+        // 出场还在滑的时候又来摆一遍、位置没变：别把它拽到终点
+        if (!frame.Equals(_frame))
+        {
+            _frame = frame;
+            _fade.Reset();
+            AppWindow.MoveAndResize(frame);
+        }
+
         if (_id != id)
         {
             _id = id;
@@ -1460,9 +1726,7 @@ internal sealed partial class NoteDeckSheetWindow : Window
     }
 
     /// <summary>
-    /// 露出来；takesKey：拿前台、焦点进正文（悬停打开的不拿）。
-    /// 这扇窗口就是那张纸（圆角、阴影由 DWM 画），出场时里面的东西从边缘那侧滑回、淡入：窗口底下垫这条便签的纸色，
-    /// 不然滑开、淡着的那几帧露出的是窗口的底色（浅色一块白、深色一块黑，--overlay-screen-test 量到）。
+    /// 露出来；takesKey：拿前台、焦点进正文（悬停打开的不拿）。窗口底下垫这条便签的纸色：里面从 0.97 放回原大的那几帧四周露出来的是纸。
     /// 还没露着时画上第一帧再显形、再出场（WindowReveal：第一次打开时先是几帧空白）。
     /// </summary>
     public void Present(bool takesKey)
@@ -1488,34 +1752,58 @@ internal sealed partial class NoteDeckSheetWindow : Window
 
         if (AppWindow.IsVisible)
         {
-            Emerge();
+            // 换一条（开着一条时点了别的标签）：一扇窗，纸当场换成新的那张，里面的东西滑进来、淡入
+            // （mac 是旧的那张淡掉、新的那张整张出来，两张会叠一小会儿）
+            Emerge(whole: false);
             Show();
             return;
         }
 
-        NoteMotion.SetOpacity(Sheet.MotionTarget, 0);
-        WindowReveal.WhenDrawn(this, Show, Emerge);
+        if (NoteMotion.Animates(MotionCurve.Glide))
+        {
+            _fade.Conceal();
+        }
+
+        WindowReveal.WhenDrawn(this, Show, () =>
+        {
+            // 显形之前又关掉了：不再出场
+            if (_id is not null && !_fade.IsLeaving)
+            {
+                Emerge(whole: true);
+            }
+        });
     }
 
     /// <summary>
-    /// 出场（mac NoteEmerge）：里面的东西从边缘那侧偏 24、缩到 0.97（锚在边缘那一侧的竖直正中）滑回原位、放回原大（glide）、淡入（0.12 s）——
-    /// 纸（这扇窗）本身不动，见文件头。系统关了动画效果时直接出现。换一条便签时也来一遍（同 mac：一条一块）。
+    /// 出场（mac NoteEmerge，glide）：整张从边缘那侧偏 24 滑回、淡入（whole：动的是这扇窗，圆角、阴影一起），里面的东西同时从 0.97
+    /// （锚在边缘那一侧的竖直正中）放回原大。系统关了动画效果时直接出现。
     /// </summary>
-    private void Emerge()
+    private void Emerge(bool whole)
     {
         var target = Sheet.MotionTarget;
-        if (!NoteMotion.Animates(MotionCurve.Glide))
+        NoteMotion.SetTranslation(target, Vector3.Zero);
+        if (MotionCurves.Effective(MotionCurve.Glide, Motion.Reduced) is not { } glide)
         {
-            NoteMotion.SetTranslation(target, Vector3.Zero);
+            _fade.Reset();
             NoteMotion.SetOpacity(target, 1);
             NoteMotion.PopFrom(target, 1, Vector2.Zero, MotionCurve.Instant);
             return;
         }
 
-        NoteMotion.SetTranslation(target, new Vector3((float)(NoteDeckLayout.Outward(_bay.Edge) * NoteDeckLayout.EmergeOffset), 0, 0));
-        NoteMotion.SetOpacity(target, 0);
-        NoteMotion.TranslateTo(target, Vector3.Zero, MotionCurve.Glide);
-        NoteMotion.FadeTo(target, 1, MotionCurves.FadeInSeconds, easeIn: false);
+        var aside = NoteDeckLayout.Outward(_bay.Edge) * NoteDeckLayout.EmergeOffset;
+        if (whole)
+        {
+            NoteMotion.SetOpacity(target, 1);
+            _fade.Enter(new PointInt32(_frame.X, _frame.Y), (int)Math.Round(aside * _bay.Scale), glide);
+        }
+        else
+        {
+            NoteMotion.SetTranslation(target, new Vector3((float)aside, 0, 0));
+            NoteMotion.SetOpacity(target, 0);
+            NoteMotion.TranslateTo(target, Vector3.Zero, MotionCurve.Glide);
+            NoteMotion.FadeAlong(target, 1, MotionCurve.Glide);
+        }
+
         // 锚在边缘那一侧：那叠在右边缘时是右边（同 mac anchor: .trailing / .leading）
         var width = target.ActualWidth > 0 ? target.ActualWidth : AppWindow.Size.Width / _bay.Scale;
         var height = target.ActualHeight > 0 ? target.ActualHeight : AppWindow.Size.Height / _bay.Scale;
@@ -1526,20 +1814,46 @@ internal sealed partial class NoteDeckSheetWindow : Window
     /// <summary>打开的便签出场时从多大放回原大（mac NoteEmerge 0.97；PLAN-v45 复查用户定：Windows 照做）。</summary>
     private const float EmergeScale = 0.97f;
 
-    /// <summary>收起（留着下次用）。里面的便签放掉：藏着的窗口里的编辑器仍算「开着」，空白便签就删不掉了。</summary>
-    public void HideQuietly()
+    /// <summary>
+    /// 收起（留着下次用）：整张淡掉（fadeOut 0.10 s，easeIn，mac removal），淡完再藏、再放掉里面的便签；键盘由调用方当场还回去，不等它。
+    /// animated 是 false（被叫停、浮到屏幕上去了）、系统关了动画效果时当场收走。
+    /// </summary>
+    public void HideQuietly(bool animated)
     {
         _grip?.Stop();
-        _id = null;
-        Sheet.Show(null);
         HasKey = false;
+        if (_id is null && !_fade.IsLeaving)
+        {
+            return;
+        }
+
+        _id = null;
+        if (!animated || Motion.Reduced || !AppWindow.IsVisible)
+        {
+            FinishLeaving();
+        }
+        else if (!_fade.IsLeaving)
+        {
+            _root.IsHitTestVisible = false;
+            _fade.Leave(0, null, MotionCurves.FadeOutSeconds, FinishLeaving);
+        }
+    }
+
+    /// <summary>淡完了（或者不等它淡完）：藏起来，里面的便签放掉——藏着的窗口里的编辑器仍算「开着」，空白便签就删不掉了。</summary>
+    private void FinishLeaving()
+    {
+        _fade.Stop();
         AppWindow.Hide();
+        _fade.Reset();
+        _root.IsHitTestVisible = true;
+        Sheet.Show(null);
     }
 
     public void CloseQuietly()
     {
         _closing = true;
         _grip?.Stop();
+        _fade.Stop();
         WindowReveal.HideNow(this);
         Close();
     }

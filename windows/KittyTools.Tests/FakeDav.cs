@@ -1,7 +1,7 @@
 // 测试用的 WebDAV 服务器（PLAN-v19 D3）：一个 HttpMessageHandler，拿临时文件夹当服务器真读真写，不开端口、不弹防火墙。
 // 认 PROPFIND（只认 Depth 1）、GET、PUT（If-None-Match: *）、DELETE、MKCOL、MOVE（Overwrite: F），带 Basic 认证；
 // https://dav.test/dav/ 对应 Root。能按请求插话（Intercept：回 429 / 503、跳转这些）、能断网（Offline）、能当成不支持 MOVE，
-// 记下每个请求（「方法 路径」，路径相对 Root）。ETag 按内容算（不按改动时间：NTFS 的时间戳一次写不到毫秒，连着写两遍会撞上）。
+// 能分页列目录（Page：坚果云一页 750 个，下一页在 Link 响应头里），记下每个请求（「方法 路径?查询」，路径相对 Root）。ETag 按内容算（不按改动时间：NTFS 的时间戳一次写不到毫秒，连着写两遍会撞上）。
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -25,6 +25,9 @@ internal sealed class FakeDav(string root) : HttpMessageHandler
     public bool Offline { get; set; }
 
     public bool SupportsMove { get; set; } = true;
+
+    /// <summary>列目录一页几个（连文件夹自己）：后面的在 Link 响应头给的下一页（?from=N）里。</summary>
+    public int? Page { get; set; }
 
     /// <summary>插话：返回非 null 就直接回它（第二个参数是相对 Root 的路径）。</summary>
     public Func<HttpRequestMessage, string, HttpResponseMessage?>? Intercept { get; set; }
@@ -63,7 +66,7 @@ internal sealed class FakeDav(string root) : HttpMessageHandler
         var relative = Relative(request.RequestUri!);
         lock (Log)
         {
-            Log.Add($"{request.Method.Method} {relative ?? "?"}");
+            Log.Add($"{request.Method.Method} {relative ?? "?"}{request.RequestUri!.Query}");
         }
 
         if (Intercept?.Invoke(request, relative ?? string.Empty) is { } intercepted)
@@ -145,6 +148,15 @@ internal sealed class FakeDav(string root) : HttpMessageHandler
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         }
 
+        string? next = null;
+        if (Page is { } page)
+        {
+            var query = request.RequestUri!.Query;
+            var from = query.StartsWith("?from=", StringComparison.Ordinal) ? int.Parse(query["?from=".Length..], CultureInfo.InvariantCulture) : 0;
+            next = from + page < entries.Count ? $"<{request.RequestUri.AbsolutePath}?from={from + page}>; rel=\"next\"" : null;
+            entries = entries.Skip(from).Take(page).ToList();
+        }
+
         var xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:multistatus xmlns:D=\"DAV:\">");
         foreach (var (path, file) in entries)
         {
@@ -170,10 +182,16 @@ internal sealed class FakeDav(string root) : HttpMessageHandler
         }
 
         xml.Append("</D:multistatus>");
-        return new HttpResponseMessage((HttpStatusCode)207)
+        var reply = new HttpResponseMessage((HttpStatusCode)207)
         {
             Content = new StringContent(xml.ToString(), Encoding.UTF8, "application/xml"),
         };
+        if (next is not null)
+        {
+            reply.Headers.TryAddWithoutValidation("Link", next);
+        }
+
+        return reply;
     }
 
     private static HttpResponseMessage Put(HttpRequestMessage request, string local, byte[] body)

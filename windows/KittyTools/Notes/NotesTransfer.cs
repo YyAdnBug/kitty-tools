@@ -346,11 +346,11 @@ internal static class NotesTransfer
             // 读出来的都是没删的：和设置导出文件同一个换法（自定义纸色拆成预设 + 色值）；在别处改过的那几条只取内容
             var entries = result.Notes.Select(NoteEntry.From).OfType<NoteEntry>().ToList();
             var before = entries.Where(entry => store.Book.Find(entry.Id) is not null).Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
-            var (added, updated, saved) = entries.Count == 0 ? (0, 0, true) : store.Adopt(entries, result.EditedElsewhere);
+            var adoption = entries.Count == 0 ? new NoteBook.Adoption(0, 0) : store.Adopt(entries, result.EditedElsewhere);
             // 新加进来的那几条（PLAN-v26 N3，同 mac「撤回导入」）：提示上一键整批放进最近删除
             var fresh = entries.Select(entry => entry.Id).Where(id => !before.Contains(id) && store.Book.Find(id) is { DeletedAt: null }).Distinct().ToList();
-            var (title, detail, warning) = NoteMarkdownFiles.ImportMessage(sources.Count, result, added, updated);
-            if (!saved)
+            var (title, detail, warning) = NoteMarkdownFiles.ImportMessage(sources.Count, result, adoption);
+            if (!adoption.Saved)
             {
                 NoticeHost.Show(T("便签没存上"), T("导入的内容在内存里，稍后会自动再试"), NoticeTone.Warning);
             }
@@ -372,7 +372,7 @@ internal static class NotesTransfer
                 }
             }
 
-            Log.Info($"notes.imported files={sources.Count} added={added} updated={updated} skipped={result.Skipped}");
+            Log.Info($"notes.imported files={sources.Count} added={adoption.Added} updated={adoption.Updated} skipped={result.Skipped}");
         }
         catch (Exception ex)
         {
@@ -501,7 +501,8 @@ internal static class NotesTransfer
     /// <summary>一张图 → 令牌：认得出是仓库里已有的那张、字节也一样就沿用编号；否则存一份新的。路径不合法、不在、存不进去给 null。</summary>
     private static async Task<string?> StoreAsync(NoteMarkdownFiles.MarkdownImage image, string root, string directory)
     {
-        if (ImagePath(image.Path, root) is not { } path)
+        // 先拿写着的原样去找，找不到再照标准 Markdown 剥一遍（标题、尖括号、反斜杠转义）
+        if (NoteMarkdownFiles.ImagePaths(image.Path).Select(raw => ImagePath(raw, root)).FirstOrDefault(found => found is not null) is not { } path)
         {
             return null;
         }

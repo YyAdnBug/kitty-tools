@@ -508,6 +508,20 @@ public static class NoteStyles
     /// <summary>引用块、代码块整块的上下各留多少（同上）。</summary>
     public const double BlockMargin = 0.25;
 
+    /// <summary>一行的段前段后（mac NoteStyles.metrics）：都按正文一行的行高算、取整点；引用只在整块的两头给（isFirst / isLast），代码块在开头、
+    /// 收尾那两行给，从画出来的底算起（底比围栏行多出 CodePadding）。</summary>
+    public static (double Before, double After) ParagraphSpacing(Shape shape, bool isFirst, bool isLast, double bodyLineHeight)
+    {
+        var margin = Rounded(bodyLineHeight * BlockMargin);
+        return shape.Kind switch
+        {
+            ShapeKind.Heading => (Rounded(bodyLineHeight * HeadingBefore), Rounded(bodyLineHeight * HeadingAfter)),
+            ShapeKind.Quote => (isFirst ? margin : 0, isLast ? margin : 0),
+            ShapeKind.Code => (shape.Role == NoteMarkdown.Role.Open ? margin + CodePadding : 0, shape.Role == NoteMarkdown.Role.Close ? margin + CodePadding : 0),
+            _ => (0, 0),
+        };
+    }
+
     /// <summary>代码块里的字离那块底的左右边多远；那块底比开头、收尾两行再往上下各多出多少；Tab 是几个空格那么宽。</summary>
     public const double CodeInset = 8;
 

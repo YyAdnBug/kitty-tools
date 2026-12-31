@@ -229,22 +229,22 @@ public sealed class NoteFloatLayoutTests
         var external = Screen("副屏", x: 1440);
         var both = new[] { laptop, external };
         var spot = Mac(2000, 300, 460, 380);
-        Assert.AreEqual("副屏", NoteFloatLayout.Display(spot, null, both));
-        Assert.AreEqual("主屏", NoteFloatLayout.Display(spot, MacPoint(10, 10), both));
-        Assert.IsNull(NoteFloatLayout.Display(spot, null, Array.Empty<NoteDeckScreen>()));
+        Assert.AreEqual<NoteDeckScreen?>(external, NoteFloatLayout.Screen(spot, null, both));
+        Assert.AreEqual<NoteDeckScreen?>(laptop, NoteFloatLayout.Screen(spot, MacPoint(10, 10), both));
+        Assert.IsNull(NoteFloatLayout.Screen(spot, null, Array.Empty<NoteDeckScreen>()));
         // 两块都在：就在原处
-        Assert.AreEqual(spot, NoteFloatLayout.Placed(spot, "副屏", both));
+        Assert.AreEqual(spot, NoteFloatLayout.Placed(spot, "副屏", null, both));
         // 拔了：挤进主屏的工作区
-        var squeezed = NoteFloatLayout.Placed(spot, "副屏", new[] { laptop });
+        var squeezed = NoteFloatLayout.Placed(spot, "副屏", null, new[] { laptop });
         Assert.AreEqual(Mac(1440 - 460, 300, 460, 380), squeezed);
         // 插回来：同一个记录算出来的又是原处
-        Assert.AreEqual(spot, NoteFloatLayout.Placed(spot, "副屏", both));
+        Assert.AreEqual(spot, NoteFloatLayout.Placed(spot, "副屏", null, both));
         // 插回来的那块屏换了位置（排在左边）：还是回到那块屏上（夹进它的工作区）
         var movedExternal = Screen("副屏", x: -1440);
         static bool Within(RectD outer, RectD inner)
             => inner.X >= outer.X && inner.Y >= outer.Y && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom;
         Assert.IsTrue(Within(external.WorkArea, spot));
-        Assert.IsTrue(Within(movedExternal.WorkArea, NoteFloatLayout.Placed(spot, "副屏", new[] { laptop, movedExternal })));
+        Assert.IsTrue(Within(movedExternal.WorkArea, NoteFloatLayout.Placed(spot, "副屏", null, new[] { laptop, movedExternal })));
         // 重启时那块屏不在：先在主屏，记录照旧
         var note = Pinned();
         var place = new NoteFloatLayout.Place("甲", spot, "副屏");
@@ -254,8 +254,36 @@ public sealed class NoteFloatLayoutTests
         // 存取带着屏；没记屏的读出来是 null，算法同 Settled
         Assert.AreEqual(place, NoteFloatLayout.Place.FromStored(place.ToStored()));
         Assert.IsNull(NoteFloatLayout.Place.FromStored(new Dictionary<string, string> { ["id"] = "甲", ["frame"] = NoteFloatLayout.FrameText(spot) })?.Display);
-        Assert.AreEqual(squeezed, NoteFloatLayout.Placed(spot, null, new[] { laptop }));
-        Assert.AreEqual(spot, NoteFloatLayout.Placed(spot, "早就没了的屏", both));
+        Assert.AreEqual(squeezed, NoteFloatLayout.Placed(spot, null, null, new[] { laptop }));
+        Assert.AreEqual(spot, NoteFloatLayout.Placed(spot, "早就没了的屏", null, both));
+    }
+
+    /// <summary>全局坐标的原点跟着主显示器走：插上外接屏当主显示器、把屏幕挪个位置，便签在它那块屏上的位置都不变；没记原点的（旧记录）
+    /// 照旧夹进去；读不出来的原点当没记（期望值照 mac floatKeepsItsSpotWhenTheMainDisplayChanges；y 向下，竖直方向反号）。</summary>
+    [TestMethod]
+    public void FloatKeepsItsSpotWhenTheMainDisplayChanges()
+    {
+        var laptop = Screen("内建", width: 1512, height: 982);
+        var spot = Mac(512, 300, 460, 380);
+        var origin = new PointD(laptop.Frame.X, laptop.Frame.Y);
+        var place = new NoteFloatLayout.Place("甲", spot, "内建", origin);
+        Assert.AreEqual(place, NoteFloatLayout.Place.FromStored(place.ToStored()));
+        var broken = place.ToStored();
+        broken["origin"] = "乱写";
+        Assert.IsNull(NoteFloatLayout.Place.FromStored(broken)?.Origin);
+        Assert.AreEqual(spot, NoteFloatLayout.Placed(spot, "内建", origin, new[] { laptop }));
+        // 外接是主显示器，内建在它左边 / 正下方
+        var external = Screen("外接", width: 2560, height: 1440);
+        var left = Screen("内建", x: -1512, y: 100, width: 1512, height: 982);
+        Assert.AreEqual(spot.Offset(-1512, -100), NoteFloatLayout.Placed(spot, "内建", origin, new[] { external, left }));
+        var below = Screen("内建", x: 524, y: -982, width: 1512, height: 982);
+        Assert.AreEqual(spot.Offset(524, 982), NoteFloatLayout.Placed(spot, "内建", origin, new[] { external, below }));
+        // 没记原点的：夹到边上（以前的样子）
+        Assert.AreEqual(0, NoteFloatLayout.Placed(spot, "内建", null, new[] { external, left }).Right);
+        // 物理像素的屏：从那叠里按菜单浮出来往里挪的 48 跟着缩放走
+        var size = (460.0, 380.0);
+        var sheet = Mac(900, 300, 460, 380);
+        Assert.AreEqual(sheet.X - 72, NoteFloatLayout.Placed(size, sheet, NoteDeckEdge.Right, new PointD(0, 0), new[] { Screen() }, 1.5).X);
     }
 
     // ---- 状态机 ----

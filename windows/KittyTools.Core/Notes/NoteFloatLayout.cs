@@ -1,8 +1,9 @@
 // 浮动便签（PLAN-v13 第 6 批要用的纯函数；照 mac Notes/NoteFloatLayout.swift、NoteFloatState.swift、NoteFloat.swift 里的 effects、
 // NoteFloats.swift 里的集合规则）：
 // - 拖出来：按着把手挪过多远算脱出、没挪开算点了一下、脱出那一刻摆在哪（带着标签的那一侧的上角不动）、之后怎么跟着鼠标走；
-// - 落下、屏幕变了：算在哪块屏、整块夹进那块屏的工作区；人放下它的地方连那块屏的名字一起记，拔了那块屏被挤到别处时只挪窗口、
-//   不改记录，那块屏回来就放回原处；
+// - 落下、屏幕变了：算在哪块屏、整块夹进那块屏的工作区；人放下它的地方连那块屏的名字和当时的原点一起记，拔了那块屏被挤到别处时
+//   只挪窗口、不改记录，那块屏回来就放回原处；全局坐标的原点跟着主显示器走，主显示器换了、屏幕重新排过，按原点挪了多少平移
+//   （mac 0.12.0，notes-windows-A1）；
 // - 不靠拖浮出来时摆在哪、按菜单浮出来的和已经浮着的错开、收回时替身朝哪边滑；哪些便签能浮着；
 // - 记下的大小、固定着的每一张的位置（设置里存的格式见 Place / StoredSize）；
 // - 状态机（一张一份）和状态变了该做的事；同时浮几张（上限 5，再浮一张时最久没碰的收回）。
@@ -93,13 +94,14 @@ public static class NoteFloatLayout
     public static RectD Settled(RectD frame, PointD? pointer, IReadOnlyList<NoteDeckScreen> screens)
         => Home(frame, pointer, screens) is { } index ? Clamped(frame, screens[index].WorkArea) : frame;
 
-    /// <summary>这块面板算在哪块屏上，那块屏的名字（同那叠「指定的那一块」的认法）；一块屏都没有是 null。</summary>
-    public static string? Display(RectD frame, PointD? pointer, IReadOnlyList<NoteDeckScreen> screens)
-        => Home(frame, pointer, screens) is { } index ? screens[index].Name : null;
+    /// <summary>这块面板算在哪块屏上（记它的名字——同那叠「指定的那一块」的认法——和原点）；一块屏都没有是 null。</summary>
+    public static NoteDeckScreen? Screen(RectD frame, PointD? pointer, IReadOnlyList<NoteDeckScreen> screens)
+        => Home(frame, pointer, screens) is { } index ? screens[index] : null;
 
     /// <summary>人放下它的地方（frame，在 display 那块屏上）现在该摆在哪：那块屏还接着就回到它上面（夹进它的工作区）；不在了按 Settled
-    /// 挤到别的屏——调用方不改记录，那块屏插回来再算一遍就回到原处。没记屏的同 Settled。</summary>
-    public static RectD Placed(RectD frame, string? display, IReadOnlyList<NoteDeckScreen> screens)
+    /// 挤到别的屏——调用方不改记录，那块屏插回来再算一遍就回到原处。没记屏的同 Settled。origin 是记的时候那块屏的原点：现在挪了多少就跟着
+    /// 平移多少（没记的不平移，照旧）。</summary>
+    public static RectD Placed(RectD frame, string? display, PointD? origin, IReadOnlyList<NoteDeckScreen> screens)
     {
         if (display is not null)
         {
@@ -107,7 +109,8 @@ public static class NoteFloatLayout
             {
                 if (screen.Name == display)
                 {
-                    return Clamped(frame, screen.WorkArea);
+                    var old = origin ?? new PointD(screen.Frame.X, screen.Frame.Y);
+                    return Clamped(frame.Offset(screen.Frame.X - old.X, screen.Frame.Y - old.Y), screen.WorkArea);
                 }
             }
         }
@@ -116,14 +119,14 @@ public static class NoteFloatLayout
     }
 
     /// <summary>不靠拖浮出来（操作菜单、全部便签窗口）摆在哪：从那叠里出来的（sheet 是它在那叠里的位置）比原处往屏幕里面挪 FloatInset；
-    /// 没有原处的摆在鼠标所在屏工作区的正中。都夹进工作区。</summary>
+    /// 没有原处的摆在鼠标所在屏工作区的正中。都夹进工作区。scale：给的是物理像素时那块屏的缩放（FloatInset 是 DIP）。</summary>
     public static RectD Placed(
-        (double Width, double Height) size, RectD? sheet, NoteDeckEdge edge, PointD mouse, IReadOnlyList<NoteDeckScreen> screens)
+        (double Width, double Height) size, RectD? sheet, NoteDeckEdge edge, PointD mouse, IReadOnlyList<NoteDeckScreen> screens, double scale = 1)
     {
         if (sheet is { } origin)
         {
             var start = Lifted(origin, size, edge == NoteDeckEdge.Right);
-            return Settled(start.Offset(edge == NoteDeckEdge.Right ? -FloatInset : FloatInset, 0), null, screens);
+            return Settled(start.Offset((edge == NoteDeckEdge.Right ? -FloatInset : FloatInset) * scale, 0), null, screens);
         }
 
         static RectD Centered(RectD area, (double Width, double Height) box)
@@ -257,8 +260,9 @@ public static class NoteFloatLayout
     }
 
     /// <summary>固定着浮在屏幕上的一张：哪条便签、在哪、在哪块屏上（设置里存一组，这台电脑自己的状态、不导出）。
-    /// 存的样子（ToStored）：{"id": 编号, "frame": FrameText(位置), "display": 屏的名字（没有就不写）}——同 mac 的那一组字典。</summary>
-    public readonly record struct Place(string Id, RectD Frame, string? Display = null)
+    /// 存的样子（ToStored）：{"id": 编号, "frame": FrameText(位置), "display": 屏的名字, "origin": 那块屏当时的原点「x,y」}（后两样没有就不写）
+    /// ——同 mac 的那一组字典。</summary>
+    public readonly record struct Place(string Id, RectD Frame, string? Display = null, PointD? Origin = null)
     {
         /// <summary>读设置里的一项。不是这个样子的（没有编号、位置读不出来、宽高不大于 0）是 null。</summary>
         public static Place? FromStored(IReadOnlyDictionary<string, string>? stored)
@@ -270,7 +274,11 @@ public static class NoteFloatLayout
             }
 
             var display = stored.TryGetValue("display", out var name) && name.Length > 0 ? name : null;
-            return new Place(id, frame, display);
+            // 读不出来的原点当没记：不平移，照旧夹进去
+            var origin = stored.TryGetValue("origin", out var point) && Numbers(point, 2) is { } at && at.All(double.IsFinite)
+                ? new PointD(at[0], at[1])
+                : (PointD?)null;
+            return new Place(id, frame, display, origin);
         }
 
         public Dictionary<string, string> ToStored()
@@ -281,20 +289,25 @@ public static class NoteFloatLayout
                 stored["display"] = Display;
             }
 
+            if (Origin is { } origin)
+            {
+                stored["origin"] = string.Join(',', Number(origin.X), Number(origin.Y));
+            }
+
             return stored;
         }
     }
 
     /// <summary>现在该记什么：浮着、已经落下、而且这条便签固定着，就记它在哪（人放下它的地方和那块屏）；别的时候不记（null = 把记着的删掉）。
     /// mac NoteFloatLayout.place。</summary>
-    public static Place? Remembered(string? id, bool isDragging, Note? note, RectD frame, string? display = null)
+    public static Place? Remembered(string? id, bool isDragging, Note? note, RectD frame, string? display = null, PointD? origin = null)
     {
         if (id is null || isDragging || note is null || note.Id != id || !Floats(note) || !note.IsPinned)
         {
             return null;
         }
 
-        return new Place(id, frame, display);
+        return new Place(id, frame, display, origin);
     }
 
     /// <summary>重启后要不要让它回来、回到哪：记着的那条便签还在、没归档没删、还固定着才回来；记着的那块屏接着就回到它上面，不在了挤到现在
@@ -306,7 +319,7 @@ public static class NoteFloatLayout
             return null;
         }
 
-        return Placed(stored.Frame, stored.Display, screens);
+        return Placed(stored.Frame, stored.Display, stored.Origin, screens);
     }
 }
 

@@ -168,30 +168,76 @@ public sealed class NoteWallTests
         Assert.IsNull(NoteWall.Neighbor(9, NoteWall.Direction.Down, layout));
     }
 
+    /// <summary>选中跟随滚动（mac span + ListReveal.target）：看得全的不滚；挡在上面的滚到它上面留一格边（一段的第一排连小标题一起、离顶不到两格边就回到 0），
+    /// 挡在下面的滚到它下面留一格边。</summary>
+    [TestMethod]
+    public void RevealScrollsOnlyWhenCovered()
+    {
+        // 两列：左列 a 20–220、c 236–436、e 452–652
+        var layout = NoteWall.Arrange(new[] { Section(new[] { "a", "b", "c", "d", "e", "f" }, new double[] { 200, 200, 200, 200, 200, 200 }) }, 520);
+        double? To(string id, double offset) => NoteWall.Reveal(layout, layout.IndexOf(id)!.Value, offset, 300);
+
+        var (a, c, e) = (layout.Frames[0], layout.Frames[2], layout.Frames[4]);
+        Assert.AreEqual((a.X, a.X), (c.X, e.X), "a、c、e 在同一列");
+        Assert.IsNull(To("a", 0));
+        Assert.AreEqual(c.Bottom + NoteWall.Margin - 300, To("c", 0));
+        Assert.AreEqual(e.Bottom + NoteWall.Margin - 300, To("e", 0));
+        Assert.AreEqual(c.Y - NoteWall.Margin, To("c", 400));
+        Assert.AreEqual(0, To("a", 400), "离顶不到两格边：回到 0");
+        Assert.IsNull(NoteWall.Reveal(layout, 9, 0, 300));
+
+        // 第二段的第一排：连「其他」那行小标题一起露出来（小标题 156–180，卡片从 180 起）
+        var sections = NoteWall.Arrange(
+            new[] { Section(new[] { "p" }, new double[] { 100 }, "已固定"), Section(new[] { "x" }, new double[] { 100 }, "其他") }, 940);
+        Assert.AreEqual(180, sections.Frames[1].Y);
+        Assert.AreEqual(136, NoteWall.Reveal(sections, 1, 180, 150));
+    }
+
     // ---- 拖动排序 ----
 
+    /// <summary>卡片上的字和正文编辑器同一份样式（mac NoteWallCard.make）：藏着的标记、围栏行删掉，列表符号、任务方框的字留着。</summary>
     [TestMethod]
-    public void CardLinesDrawHeadingsAndBulletsWithoutMarkers()
+    public void CardLinesKeepTheEditorsLookWithoutMarkers()
     {
-        // PLAN-v16 V2：标题去掉 # 按几级画、代码块的围栏行不要、块里的行原样、别的行去掉行内标记；
-        // 列表符号照原样（R108：同 mac 画成淡色的「-」，不再换成圆点），缩进留着
+        static NoteStyles.Run Run(int location, int length, NoteStyles.Look look) => new(new NoteRange(location, length), look);
+        static string Show(NoteWall.CardLine line) => $"{line.Shape.Kind}{(line.Shape.Level > 0 ? line.Shape.Level : string.Empty)}|{line.Text}";
+
         var lines = NoteWall.CardLines(Make("# 周末\n- 前端改两处\n  * 子项 **粗**\n## 行李\n> 记得同步\n```\ngit log -5\n```\n普通 `代码`\n", "会议纪要"));
-        CollectionAssert.AreEqual(new[]
-        {
-            new NoteWall.CardLine(NoteWall.CardLineKind.Heading, "周末", Level: 1),
-            new NoteWall.CardLine(NoteWall.CardLineKind.Bullet, "前端改两处", Lead: "- "),
-            new NoteWall.CardLine(NoteWall.CardLineKind.Bullet, "子项 粗", Indent: 2, Lead: "* "),
-            new NoteWall.CardLine(NoteWall.CardLineKind.Heading, "行李", Level: 2),
-            new NoteWall.CardLine(NoteWall.CardLineKind.Plain, "记得同步"),
-            new NoteWall.CardLine(NoteWall.CardLineKind.Code, "git log -5"),
-            new NoteWall.CardLine(NoteWall.CardLineKind.Plain, "普通 代码"),
-        }, lines);
-        // 没自己起标题时第一行当标题，卡片上不重复；「#标签」不是标题、任务行原样
-        CollectionAssert.AreEqual(new[]
-        {
-            new NoteWall.CardLine(NoteWall.CardLineKind.Plain, "#标签"),
-            new NoteWall.CardLine(NoteWall.CardLineKind.Plain, "☐ 买菜"),
-        }, NoteWall.CardLines(Make("# 标题\n#标签\n☐ 买菜")));
+        CollectionAssert.AreEqual(
+            new[] { "Heading1|周末", "Plain|- 前端改两处", "Plain|  * 子项 粗", "Heading2|行李", "Quote|记得同步", "Code|git log -5", "Plain|普通 代码" },
+            lines.Select(Show).ToArray());
+        CollectionAssert.AreEqual(new[] { Run(0, 2, new NoteStyles.Look(Heading: 1)) }, lines[0].Runs.ToArray());
+        CollectionAssert.AreEqual(new[] { Run(0, 1, new NoteStyles.Look(IsBullet: true)) }, lines[1].Runs.ToArray());
+        CollectionAssert.AreEqual(
+            new[] { Run(2, 1, new NoteStyles.Look(IsBullet: true)), Run(7, 1, new NoteStyles.Look(IsBold: true)) }, lines[2].Runs.ToArray());
+        CollectionAssert.AreEqual(new[] { Run(0, 4, new NoteStyles.Look(IsQuote: true)) }, lines[4].Runs.ToArray());
+        CollectionAssert.AreEqual(new[] { Run(3, 2, new NoteStyles.Look(IsCode: true)) }, lines[6].Runs.ToArray());
+
+        // 没自己起标题时第一行当标题，卡片上不重复；「#标签」不是标题；任务行带方框的状态，做完的整段划线
+        lines = NoteWall.CardLines(Make("# 标题\n#标签\n☐ 买菜\n☑ 交房租"));
+        CollectionAssert.AreEqual(new[] { "Plain|#标签", "Plain|☐ 买菜", "Plain|☑ 交房租" }, lines.Select(Show).ToArray());
+        CollectionAssert.AreEqual(new[] { Run(0, 1, new NoteStyles.Look(BoxState: NoteTaskState.Todo)) }, lines[1].Runs.ToArray());
+        CollectionAssert.AreEqual(
+            new[] { Run(0, 1, new NoteStyles.Look(BoxState: NoteTaskState.Done)), Run(2, 3, new NoteStyles.Look(IsDone: true)) }, lines[2].Runs.ToArray());
+
+        // Markdown 样式关着：标记原样露着，只认任务和颜色；末尾的空行不要
+        lines = NoteWall.CardLines(Make("标题\n# 周末 **粗**\n```\n☐ 买菜\n\n"), markdown: false);
+        CollectionAssert.AreEqual(new[] { "Plain|# 周末 **粗**", "Plain|```", "Plain|☐ 买菜" }, lines.Select(Show).ToArray());
+        Assert.AreEqual(0, lines[0].Runs.Count);
+    }
+
+    /// <summary>段前段后都按正文一行的行高算（mac NoteStyles.metrics：15 号标准行距的行高 24 时，标题上 12 下 6、引用两头 6、代码块两头 6 + 3）。</summary>
+    [TestMethod]
+    public void ParagraphSpacingFollowsTheBodyLine()
+    {
+        Assert.AreEqual((12d, 6d), NoteStyles.ParagraphSpacing(NoteStyles.Shape.Heading(1), false, false, 24));
+        Assert.AreEqual((12d, 6d), NoteStyles.ParagraphSpacing(NoteStyles.Shape.Heading(4), false, false, 24));
+        Assert.AreEqual((6d, 0d), NoteStyles.ParagraphSpacing(NoteStyles.Shape.Quote, true, false, 24));
+        Assert.AreEqual((0d, 6d), NoteStyles.ParagraphSpacing(NoteStyles.Shape.Quote, false, true, 24));
+        Assert.AreEqual((9d, 0d), NoteStyles.ParagraphSpacing(NoteStyles.Shape.Code(NoteMarkdown.Role.Open), false, false, 24));
+        Assert.AreEqual((0d, 0d), NoteStyles.ParagraphSpacing(NoteStyles.Shape.Code(NoteMarkdown.Role.Content), true, true, 24));
+        Assert.AreEqual((0d, 9d), NoteStyles.ParagraphSpacing(NoteStyles.Shape.Code(NoteMarkdown.Role.Close), false, false, 24));
+        Assert.AreEqual((0d, 0d), NoteStyles.ParagraphSpacing(NoteStyles.Shape.Plain, true, true, 24));
     }
 
     private static NoteWall.Layout TwoSections() => NoteWall.Arrange(new[]

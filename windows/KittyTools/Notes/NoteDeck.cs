@@ -48,6 +48,13 @@ internal static partial class NoteDeck
     /// <summary>自检（NotesUiProbe）：第一块屏的那一叠。</summary>
     internal static NoteDeckBay? ProbeBay => Bays.FirstOrDefault();
 
+    /// <summary>
+    /// 屏幕边缘的那叠实际在哪条边（mac NoteEdge.homeEdge）：frame（物理像素）所在的那块屏放了就是那块屏的，没放用放了的第一块的；
+    /// 一块都没放（总开关关着、没有便签）是 null。不从那叠里出来的浮动便签按它定标签在哪一侧、收回往哪边滑。
+    /// </summary>
+    public static NoteDeckEdge? HomeEdge(RectD frame)
+        => (Bays.FirstOrDefault(bay => NoteGeometry.OverlapArea(bay.ScreenFrame, frame) > 0) ?? Bays.FirstOrDefault())?.Edge;
+
     /// <summary>有展开着的（扇着、开着便签）：空闲回收看它。</summary>
     public static bool IsExpanded => Bays.Any(bay => bay.IsExpanded);
 
@@ -97,8 +104,8 @@ internal static partial class NoteDeck
         var appeared = Bays.Count == 0 && placed.Count > 0;
         Bays.Clear();
         Bays.AddRange(placed);
-        // 浮动便签带着的那张标签跟着那叠在哪条边、多大（设置变了也跟，R108 审查）
-        NoteFloats.UpdateTabs();
+        // 浮动便签带着的那张标签跟着那叠在哪条边、多大（设置变了也跟，R108 审查）；屏幕变了的话位置也重算
+        NoteFloats.Update(screens);
         UpdateHook();
         if (appeared)
         {
@@ -166,7 +173,7 @@ internal static partial class NoteDeck
     {
         foreach (var bay in Bays.Where(bay => bay.OpenId == id))
         {
-            bay.Send(NoteDeckEvent.Close);
+            bay.Lift();
         }
     }
 
@@ -221,7 +228,20 @@ internal static partial class NoteDeck
 
         PInvoke.GetCursorPos(out var cursor);
         var bay = Bays.FirstOrDefault(bay => bay.ContainsScreenPoint(cursor.X, cursor.Y)) ?? Bays[0];
-        bay.Summon();
+        // 快捷键叫出来的还开着、或者鼠标所在屏的那叠展开着（鼠标扇出来的、打开着便签的也算）：收回它（mac NoteEdge.summon）；
+        // 别的屏上固定着打开的便签不动
+        if (Bays.FirstOrDefault(each => each.IsSummoned) is { } summoned)
+        {
+            summoned.Dismiss();
+        }
+        else if (bay.IsExpanded)
+        {
+            bay.Dismiss();
+        }
+        else
+        {
+            bay.Summon();
+        }
     }
 
     /// <summary>在鼠标所在屏的那叠里打开 id 这条（它正浮着就叫到前面）；null = 新建一条。</summary>
@@ -428,6 +448,7 @@ internal static partial class NoteDeck
 internal sealed partial class NoteDeckBay
 {
     private static readonly TimeSpan WatchInterval = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan PressInterval = TimeSpan.FromMilliseconds(30);
     private static readonly TimeSpan PreviewDelay = TimeSpan.FromMilliseconds(180);
     private static readonly TimeSpan PreviewLinger = TimeSpan.FromMilliseconds(150);
     private static readonly TimeSpan HoverOpenDelay = TimeSpan.FromMilliseconds(400);
@@ -435,9 +456,8 @@ internal sealed partial class NoteDeckBay
     private NoteDeckState _state;
     private NoteDeckOptions _options = new();
 
-    // 快捷键叫出来的（N5）：拿着键盘、鼠标离开不收；↑↓ 选到第几张、叫之前前台是谁（Esc 还回去）
+    // 快捷键叫出来的（N5）：拿着键盘、鼠标不在上面不收（进来过一次以后照鼠标的规矩）；叫之前前台是谁（Esc 还回去）
     private bool _summoned;
-    private int _keyIndex;
     private Windows.Win32.Foundation.HWND _summonedFrom;
     private NoteDeckScreen _screen;
     private RectD _screenPixels;
@@ -461,8 +481,14 @@ internal sealed partial class NoteDeckBay
     /// <summary>长截图时让开着（NoteDeck.StepAside）。</summary>
     private bool _aside;
     private bool _suspending;
+
+    /// <summary>开着的这条正浮到屏幕上去（Lift）。</summary>
+    private bool _lifting;
     private bool _takesKey = true;
     private bool _buttonWasDown;
+
+    /// <summary>便签开着时在别的程序里按下了左键的地方（物理像素），等松开再判。</summary>
+    private PointD? _press;
     private long _lastActivity;
     private long _outsideSince;
     private (int X, int Y) _lastCursor;
@@ -802,6 +828,7 @@ internal sealed partial class NoteDeckBay
             _summoned = false;
         }
 
+        var animated = !_suspending && !_covered && !_aside;
         var effects = NoteDeckState.EffectsOf(old, _state);
         if (effects.HasFlag(NoteDeckEffects.Flush))
         {
@@ -816,7 +843,8 @@ internal sealed partial class NoteDeckBay
         var sheetHadKey = _sheet?.HasKey == true;
         if (effects.HasFlag(NoteDeckEffects.Hide) || effects.HasFlag(NoteDeckEffects.ReleaseKey))
         {
-            _sheet?.HideQuietly();
+            // 浮到屏幕上去了的当场收（同 mac liftedID：这一份不露出来），别的淡掉
+            _sheet?.HideQuietly(animated && !_lifting);
             if (sheetHadKey && _previous != default)
             {
                 Foreground.Restore(_previous);
@@ -839,7 +867,7 @@ internal sealed partial class NoteDeckBay
         {
             // 标签滑回边外、淡掉，0.14 s 后窗口收走（R108）；被叫停时当场收走
             _column?.Conceal(animated: !_suspending);
-            _preview?.Hide();
+            _preview?.Hide(animated);
             IdleReclaimer.Schedule();
         }
 
@@ -862,22 +890,25 @@ internal sealed partial class NoteDeckBay
         }
     }
 
-    private void UpdatePill() => _pill?.SetShown(_state.Phase == NoteDeckPhase.Rest && !_covered && !_aside);
+    private void UpdatePill()
+        => _pill?.SetShown(_state.Phase == NoteDeckPhase.Rest && !_covered && !_aside, animated: !_covered && !_aside && !_suspending);
 
-    /// <summary>重画标签列（扇着、开着时露出来）、摆预览卡。标签列那扇窗比标签宽 ColumnRoom（朝屏幕里面，装探出和斜着的角，R108）。</summary>
+    /// <summary>重画标签列（扇着、开着时露出来）、摆预览卡。标签列那扇透明的窗比标签宽 ColumnRoom、上下各多 ColumnBleed（装探出、斜着的角和阴影）。</summary>
     private void Render()
     {
         if (_state.Phase == NoteDeckPhase.Rest || _covered || _aside)
         {
             // 被全屏盖住、长截图时让开、被叫停：当场收走；平常收回带动画（Conceal 自己认正在收的）
-            _column?.Conceal(animated: !_covered && !_aside && !_suspending);
-            _preview?.Hide();
+            var animated = !_covered && !_aside && !_suspending;
+            _column?.Conceal(animated);
+            _preview?.Hide(animated);
             return;
         }
 
         var layout = Layout();
         var top = ColumnTop(layout);
-        var frame = NoteDeckLayout.ColumnFrame(_panel, _edge, top, layout.ColumnHeight, layout.ColumnWidth);
+        var frame = NoteDeckLayout.ColumnFrame(
+            _panel, _edge, top - NoteDeckLayout.ColumnBleed, layout.ColumnHeight + 2 * NoteDeckLayout.ColumnBleed, layout.ColumnWidth);
         _column ??= new NoteDeckColumnWindow(this);
         _column.Render(layout, Pixels(frame));
         if (_previewId is { } preview && Store?.Book.Find(preview) is { } note)
@@ -906,6 +937,13 @@ internal sealed partial class NoteDeckBay
         {
             _previous = foreground;
         }
+        else if (_takesKey && _summonedFrom != default)
+        {
+            // 快捷键叫出来、按 Enter 打开的：键盘这时在我们那一列上，关掉以后还给叫出来之前的程序
+            _previous = _summonedFrom;
+        }
+
+        _summonedFrom = default;
 
         _sheet ??= new NoteDeckSheetWindow(this);
         _sheet.Place(Pixels(SheetFrame()), id);
@@ -914,99 +952,114 @@ internal sealed partial class NoteDeckBay
 
     // ---- 标签上的动作（标签列的窗口调）----
 
-    /// <summary>点了一张标签：打开它；打开着的就是它 = 关（回到扇出）。它正浮在屏幕上：把浮着的那张叫到前面。</summary>
-    /// <summary>快捷键叫出来（N5）：扇出、那一列拿键盘、选中第一张；已经是叫出来的就收回。</summary>
+    /// <summary>快捷键叫出来的、还扇着。</summary>
+    public bool IsSummoned => _summoned;
+
+    /// <summary>快捷键叫出来（N5）：扇出、那一列拿键盘；先不停在哪一张上，↓ 从第一张起、↑ 从最后一张起（同 mac）。</summary>
     public void Summon()
     {
-        if (_summoned && _state.Phase == NoteDeckPhase.Fanned)
-        {
-            Dismissed(restore: true);
-            return;
-        }
-
-        if (_state.Phase == NoteDeckPhase.Open)
-        {
-            Send(NoteDeckEvent.Close);
-        }
-
         _summonedFrom = PInvoke.GetForegroundWindow();
         Activity();
-        if (_state.Phase != NoteDeckPhase.Fanned)
-        {
-            Send(NoteDeckEvent.PillEntered(dragKeyDown: false, allowed: true));
-        }
-
+        Send(NoteDeckEvent.PillEntered(dragKeyDown: false, allowed: true));
         if (_state.Phase != NoteDeckPhase.Fanned || Tabs.Count == 0)
         {
             return;
         }
 
         _summoned = true;
-        _keyIndex = 0;
         _column?.TakeKeys();
-        _column?.MarkKeyed(Tabs[0].Id);
         Log.Info("notes.deck-summoned");
     }
 
-    /// <summary>叫出来的那一列上按了键：↑↓ 选、Enter 打开、Esc 收回。认了返回 true。</summary>
+    /// <summary>
+    /// 叫出来的那一列上按了键（mac handleFanKey）：↑↓ 在标签间挪、转圈（停着的那张同鼠标悬停的样子，开着悬停预览就出预览卡），
+    /// Enter 打开停着的那张，Esc、Ctrl+W 收回。认了返回 true。
+    /// </summary>
     public bool ColumnKey(Windows.System.VirtualKey key)
     {
-        if (!_summoned)
+        if (_state.Phase != NoteDeckPhase.Fanned)
         {
             return false;
         }
 
-        var tabs = Tabs;
-        if (tabs.Count == 0)
-        {
-            return false;
-        }
-
+        var ids = Tabs.Select(note => note.Id).ToList();
         switch (key)
         {
-            case Windows.System.VirtualKey.Up or Windows.System.VirtualKey.Down:
-                var delta = key == Windows.System.VirtualKey.Down ? 1 : -1;
-                _keyIndex = ((_keyIndex + delta) % tabs.Count + tabs.Count) % tabs.Count;
-                _column?.MarkKeyed(tabs[_keyIndex].Id);
+            case Windows.System.VirtualKey.Up or Windows.System.VirtualKey.Down when ids.Count > 0:
+                var step = key == Windows.System.VirtualKey.Down ? 1 : -1;
+                var at = _hovered is { } current ? ids.IndexOf(current) : -1;
+                var next = ids[at >= 0 ? (at + step + ids.Count) % ids.Count : step > 0 ? 0 : ids.Count - 1];
+                _hoverTimer?.Stop();
+                _hovered = next;
+                _column?.MarkKeyed(next);
+                if (_options.ShowsPreview)
+                {
+                    SetPreview(next);
+                }
+
                 Activity();
                 return true;
-            case Windows.System.VirtualKey.Enter:
-                var id = tabs[Math.Clamp(_keyIndex, 0, tabs.Count - 1)].Id;
-                _summoned = false;
+            case Windows.System.VirtualKey.Enter when _hovered is { } id && ids.Contains(id):
                 _column?.MarkKeyed(null);
                 TapTab(id);
                 return true;
             case Windows.System.VirtualKey.Escape:
-                Dismissed(restore: true);
+            case Windows.System.VirtualKey.W when NoteDeckUi.KeyDown(0x11 /* VK_CONTROL */):
+                Dismiss();
+                return true;
+            case (Windows.System.VirtualKey)188 when NoteDeckUi.KeyDown(0x11 /* Ctrl + , */):
+                _summonedFrom = default;
+                Dismiss();
+                ShellRuntime.Instance?.ShowSettingsItem("notes.fontSize");
                 return true;
         }
 
         return false;
     }
 
-    /// <summary>那一列丢了键盘（点了别处）：不再算叫出来的，鼠标不在上面就照常收。</summary>
+    /// <summary>那一列丢了键盘（点了别的程序）：叫出来的、还扇着的跟着收回（mac onResignKey）；点的是自己的窗口（右键菜单）不收。</summary>
     public void ColumnDeactivated()
     {
-        if (_summoned)
+        if (!_summoned || _state.Phase != NoteDeckPhase.Fanned || MenuOpen || ProbeHold || Foreground.IsOurs(Foreground.Get()))
         {
-            _summoned = false;
-            _column?.MarkKeyed(null);
-        }
-    }
-
-    private void Dismissed(bool restore)
-    {
-        _summoned = false;
-        _column?.MarkKeyed(null);
-        Send(NoteDeckEvent.Left);
-        if (restore && _summonedFrom != default)
-        {
-            PInvoke.SetForegroundWindow(_summonedFrom);
+            return;
         }
 
         _summonedFrom = default;
+        _column?.MarkKeyed(null);
+        Send(NoteDeckEvent.Dismiss);
+        _summoned = false;
     }
 
+    /// <summary>用键盘收回：那一列（连打开着的便签）一起收，键盘还给叫出来之前的程序。「一直展开」时那一列还在、键盘照样还。</summary>
+    public void Dismiss()
+    {
+        var from = _summoned ? _summonedFrom : default;
+        _summoned = false;
+        _summonedFrom = default;
+        _column?.MarkKeyed(null);
+        Send(NoteDeckEvent.Dismiss);
+        if (from != default)
+        {
+            PInvoke.SetForegroundWindow(from);
+        }
+    }
+
+    /// <summary>正开着的这条浮到屏幕上去了：这一叠里的当场收掉，不淡出（同一条便签不留两个正文框）。</summary>
+    public void Lift()
+    {
+        _lifting = true;
+        try
+        {
+            Send(NoteDeckEvent.Close);
+        }
+        finally
+        {
+            _lifting = false;
+        }
+    }
+
+    /// <summary>点了一张标签：打开它；打开着的就是它 = 关（回到扇出）。它正浮在屏幕上：把浮着的那张叫到前面。</summary>
     public void TapTab(string id)
     {
         Activity();
@@ -1117,7 +1170,7 @@ internal sealed partial class NoteDeckBay
         if (_previewId is not null)
         {
             _previewId = null;
-            _preview?.Hide();
+            _preview?.Hide(animated: !_suspending);
         }
     }
 
@@ -1201,14 +1254,30 @@ internal sealed partial class NoteDeckBay
 
         // 前台换成了自己的窗口（剪贴板面板、启动器、翻译浮窗……）：不收——从它们粘回这条便签要它还在（第 8 批）。
         // 之后在别处按了左键由 Watch 收（那时它已经没拿键盘）
-        if (Foreground.IsOurs(Foreground.Get()))
+        if (Foreground.IsOurs(Foreground.Get()) || _state.Phase != NoteDeckPhase.Open)
         {
             return;
         }
 
-        if (_state.Phase == NoteDeckPhase.Open)
+        // 别的程序里左键正按着：先不收，等松开再判（mac installMonitors，第四轮体检 U4）——从资源管理器、浏览器往开着的便签里拖图，
+        // 按下的那一下在别的程序里，按下就收的话图还没拖到便签就没了。挪开过、松在这叠上的都不收，只有在别处点了一下才收
+        if ((GetAsyncKeyState(0x01 /* VK_LBUTTON */) & 0x8000) != 0)
         {
-            Send(NoteDeckEvent.ClickedOutside(Current?.IsPinned ?? false));
+            PInvoke.GetCursorPos(out var cursor);
+            Press(new PointD(cursor.X, cursor.Y));
+            return;
+        }
+
+        Send(NoteDeckEvent.ClickedOutside(Current?.IsPinned ?? false));
+    }
+
+    /// <summary>在别的程序里按下了左键（物理像素）：松开前看得勤一点，松开那一刻就判。</summary>
+    private void Press(PointD at)
+    {
+        _press = at;
+        if (_watch is { } watch)
+        {
+            watch.Interval = PressInterval;
         }
     }
 
@@ -1222,15 +1291,7 @@ internal sealed partial class NoteDeckBay
 
         // 键盘交给浮出去的那张，不还给原来的程序（还回去再抢回来会被系统的前台锁拦住）
         _previous = default;
-        var frame = _sheet.Frame;
-        if (!dragging)
-        {
-            // 从菜单浮出去：往屏幕里面挪 48（同 mac），一眼看得出它离开了边缘
-            var inset = 48 * _scale;
-            frame = frame with { X = frame.X + (_edge == NoteDeckEdge.Right ? -inset : inset), Y = frame.Y + inset };
-        }
-
-        NoteFloats.Float(id, from: frame, dragging);
+        NoteFloats.Float(id, _sheet.Frame, dragging, _edge, _sheet.Sheet.Editor.Selection);
     }
 
     // ---- 看着：离开热区、4 秒没动静、没拿键盘的便签点了别处 ----
@@ -1249,6 +1310,8 @@ internal sealed partial class NoteDeckBay
             _lastActivity = Now;
             _outsideSince = 0;
             _buttonWasDown = true;
+            _press = null;
+            _watch.Interval = WatchInterval;
             _watch.Start();
         }
     }
@@ -1274,15 +1337,17 @@ internal sealed partial class NoteDeckBay
             _lastCursor = (cursor.X, cursor.Y);
             if (IsInside(cursor.X, cursor.Y))
             {
+                // 叫出来的：鼠标进来过一次以后照鼠标的规矩（mac pointerMoved）
+                _summoned = false;
                 Activity();
             }
         }
 
         var inside = IsInside(cursor.X, cursor.Y);
         var now = Now;
-        if (_state.Phase == NoteDeckPhase.Fanned && !MenuOpen && !_state.IsDragging && !_summoned)
+        if (_state.Phase == NoteDeckPhase.Fanned && !MenuOpen && !_state.IsDragging)
         {
-            if (inside)
+            if (inside || _summoned)
             {
                 _outsideSince = 0;
             }
@@ -1296,18 +1361,40 @@ internal sealed partial class NoteDeckBay
                 return;
             }
 
-            if (now - _lastActivity >= (long)NoteDeckState.IdleDelay.TotalMilliseconds)
+            // 快捷键叫出来的：按键之间多给些工夫看（还是会收，mac idleWait）
+            if (now - _lastActivity >= (long)NoteDeckState.IdleDelay.TotalMilliseconds * (_summoned ? 3 : 1))
             {
                 Send(NoteDeckEvent.Idle);
                 return;
             }
         }
 
-        // 悬停打开的（没拿键盘）：失去前台的事件来不了，这里看左键在别处按下
-        var down = (GetAsyncKeyState(0x01 /* VK_LBUTTON */) & 0x8000) != 0;
-        if (_state.Phase == NoteDeckPhase.Open && _sheet?.HasKey != true && down && !_buttonWasDown && !inside)
+        // 没拿键盘的便签（悬停打开的、点过别处的）：看左键在别处按下，松开时再判（最低那一位：上次看过之后按过，快速的一下也认得）
+        var key = GetAsyncKeyState(0x01 /* VK_LBUTTON */);
+        var down = (key & 0x8000) != 0;
+        if (_state.Phase == NoteDeckPhase.Open && _sheet?.HasKey != true)
         {
-            SheetDeactivated();
+            var point = new PointD(cursor.X, cursor.Y);
+            if (_press is null && !_buttonWasDown && (down || (key & 1) != 0) && !inside)
+            {
+                Press(point);
+            }
+
+            if (_press is { } press && !down)
+            {
+                _press = null;
+                _watch!.Interval = WatchInterval;
+                var moved = NoteFloatLayout.Moved(new PointD(press.X / _scale, press.Y / _scale), new PointD(point.X / _scale, point.Y / _scale));
+                if (!moved && !inside)
+                {
+                    SheetDeactivated();
+                }
+            }
+        }
+        else if (_press is not null)
+        {
+            _press = null;
+            _watch!.Interval = WatchInterval;
         }
 
         _buttonWasDown = down;

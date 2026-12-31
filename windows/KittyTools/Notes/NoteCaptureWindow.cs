@@ -467,22 +467,32 @@ internal sealed class NoteCaptureWindow : Window
     {
         var list = Destinations;
         var selected = Target is { } target ? list.FindIndex(note => note.Id == target.Id) + 1 : 0;
-        if (rebuild || !_listed.SequenceEqual(list.Select(note => note.Id)))
+        var rebuilt = rebuild || !_listed.SequenceEqual(list.Select(note => note.Id));
+        if (rebuilt)
         {
             _hovered = null;
             _listed = list.Select(note => note.Id).ToList();
             _rings.Clear();
             _dots.Children.Clear();
-            _dots.Children.Add(Dot(null, 0, selected == 0));
+            _dots.Children.Add(Dot(null, 0));
             for (var index = 0; index < list.Count; index++)
             {
-                _dots.Children.Add(Dot(list[index], index + 1, selected == index + 1));
+                _dots.Children.Add(Dot(list[index], index + 1));
             }
         }
 
         for (var index = 0; index < _rings.Count; index++)
         {
-            _rings[index].Opacity = index == selected ? 1 : 0;
+            // 选中圈淡进淡出跟着 snap（mac .transition(.opacity) + snap）；整排刚建的直接就位
+            if (rebuilt)
+            {
+                NoteMotion.SetOpacity(_rings[index], index == selected ? 1 : 0);
+            }
+            else
+            {
+                NoteMotion.FadeAlong(_rings[index], index == selected ? 1 : 0, MotionCurve.Snap);
+            }
+
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(
                 _dots.Children[index], index == selected ? T("已选中") : string.Empty);
         }
@@ -494,7 +504,7 @@ internal sealed class NoteCaptureWindow : Window
     /// 一个目的地（mac NoteCaptureView.destination）：新便签是 18 的圆（控件底 + 发丝线）里一个加号，已有的是它 18 的纸色圆点
     /// （纸色的底 + 2 的色条色圈）；外面留 4，选中的外面隔 2 一圈 2 的强调色（生效的范围）。停着不垫底。
     /// </summary>
-    private FrameworkElement Dot(Note? note, int index, bool selected)
+    private FrameworkElement Dot(Note? note, int index)
     {
         var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         FrameworkElement face;
@@ -535,16 +545,14 @@ internal sealed class NoteCaptureWindow : Window
             };
         }
 
-        // 透明度先定好再挂过渡：刚建的不淡进来，只有换选中时淡
+        // 露不露由 RefreshHeader 定（合成器的透明度，不用 XAML 的 OpacityTransition：它是系统的缓动、不是 snap）
         var ring = new Ellipse
         {
             Width = 26,
             Height = 26,
             Stroke = new SolidColorBrush(Theme.AccentColor),
             StrokeThickness = 2,
-            Opacity = selected ? 1 : 0,
         };
-        ring.OpacityTransition = new ScalarTransition { Duration = MotionCurves.Of(MotionCurve.Snap)?.Period ?? TimeSpan.Zero };
         _rings.Add(ring);
         var clear = new SolidColorBrush(Colors.Transparent);
         var button = new Button
@@ -651,9 +659,9 @@ internal sealed class NoteCaptureWindow : Window
 
     private void OnTitleKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key is VirtualKey.Enter or VirtualKey.Tab)
+        if (e.Key is VirtualKey.Enter or VirtualKey.Tab or VirtualKey.Down)
         {
-            // Enter 不保存，回正文
+            // Enter 不保存，回正文（↓ 也是，同 mac）
             _body.Focus(FocusState.Keyboard);
             e.Handled = true;
         }
@@ -801,18 +809,49 @@ internal sealed class NoteCaptureWindow : Window
         return tokens.Select(token => NoteImages.Match(token, 0)?.Image.Id).OfType<Guid>().ToList();
     }
 
-    /// <summary>Ctrl+V：剪贴板里只有图（没有字）时存成便签的图、排在正文下面；有字照常粘字。</summary>
+    /// <summary>看过了、剪贴板里那段字不是图的网址：这一下照系统的粘。</summary>
+    private bool _pastesText;
+
+    /// <summary>Ctrl+V：剪贴板里只有图（没有字，或者字只是这张图的网址）时存成便签的图、排在正文下面；有字照常粘字。</summary>
     private void OnBodyPaste(object sender, TextControlPasteEventArgs e)
     {
         var content = Clipboard.GetContent();
-        if (content.Contains(StandardDataFormats.Text) ||
-            !(content.Contains(StandardDataFormats.StorageItems) || content.Contains(StandardDataFormats.Bitmap)))
+        if (_pastesText || !(content.Contains(StandardDataFormats.StorageItems) || content.Contains(StandardDataFormats.Bitmap)))
         {
             return;
         }
 
-        e.Handled = true;
-        _ = AddImagesAsync(content);
+        if (!content.Contains(StandardDataFormats.Text))
+        {
+            e.Handled = true;
+            _ = AddImagesAsync(content);
+        }
+        else if (content.Contains(StandardDataFormats.Bitmap) &&
+                 (content.Contains(StandardDataFormats.WebLink) || content.Contains(StandardDataFormats.Html)))
+        {
+            // 「复制图片」顺带的网址不算字：要读了才知道，先拦下
+            e.Handled = true;
+            _ = PasteImageOrTextAsync(content);
+        }
+    }
+
+    private async Task PasteImageOrTextAsync(DataPackageView content)
+    {
+        if (await NoteEditor.IsImageWithAddressAsync(content))
+        {
+            await AddImagesAsync(content);
+            return;
+        }
+
+        _pastesText = true;
+        try
+        {
+            _body.PasteFromClipboard();
+        }
+        finally
+        {
+            _pastesText = false;
+        }
     }
 
     private async Task AddImagesAsync(DataPackageView content)

@@ -859,6 +859,9 @@ public static class NoteMarkdown
         _ => 0x0400,
     };
 
+    /// <summary>粗体、斜体、删除线那三位。</summary>
+    private const int EmphasisFlags = 0x0380;
+
     /// <summary>一行开头的块标记（标题的 #、引用的 >、列表的符号和任务的方框，连后面的空白）到哪为止：加标记从这后面算起。</summary>
     public static int ContentStart(string units)
     {
@@ -1508,12 +1511,36 @@ public static class NoteMarkdown
             return new LineOutcome(null, first, last);
         }
 
-        if (!FormatMatches(analyzed, newUnits, desired, wrap))
+        if (FormatMatches(analyzed, newUnits, desired, wrap))
         {
-            return null;
+            return new LineOutcome(replacements, first, last);
         }
 
-        return new LineOutcome(replacements, first, last);
+        // 就地加读不回来（斜体的后半截加粗写成 `*己庚**辛好***`，就近配对配错了）：这一行的强调换统一的写法重写一遍（mac 0.12.0，notes-A4）
+        var styles = StyleMarkers(spans);
+        var whole = Scan(units, new HashSet<NoteRange>(styles));
+        var tints = ColorsAt(units, spans);
+        for (var index = 0; index < count; index++)
+        {
+            // 行内代码、图片外面手写着强调 / 颜色的：重写时加不回去，会悄悄没了，不改
+            if (whole.Blocked[index] && ((whole.Flags[index] & EmphasisFlags) != 0 || tints[index] is not null))
+            {
+                return null;
+            }
+        }
+
+        var flags = (int[])whole.Flags.Clone();
+        for (var index = start; index < end; index++)
+        {
+            if (!whole.Hidden[index] && !whole.Blocked[index])
+            {
+                flags[index] = want ? flags[index] | flag : flags[index] & ~flag;
+            }
+        }
+
+        return Rewritten(units, whole, styles, whole.Blocked, flags, tints, whole.Links) is { } rewritten
+            ? new LineOutcome(rewritten, first, last)
+            : null;
     }
 
     /// <summary>重建之后认一遍：看得见的字一样、别的格式一样、链接一样、这种格式每个能加的字都对。</summary>
@@ -1971,8 +1998,8 @@ public static class NoteMarkdown
         return new NoteTasks.Change(replacements, new NoteRange(mappedStart, mappedEnd - mappedStart));
     }
 
-    /// <summary>一行里清除格式：删掉这一行三种强调和颜色的全部标记、碰到（和选区有交集）的行内代码 / 链接的标记，按「选区里的字去掉、
-    /// 选区外照旧」一串串重新加；拼完认一遍。</summary>
+    /// <summary>一行里清除格式：选区里的强调和颜色去掉、碰到（和选区有交集）的行内代码 / 链接整段去掉标记，选区外照旧；这一行的强调和颜色
+    /// 重写一遍（Rewritten）。</summary>
     private static (List<NoteTasks.Replacement> Replacements, int First, int Last)? ClearLine(
         string units, int sectionLower, int sectionUpper)
     {
@@ -1997,317 +2024,201 @@ public static class NoteMarkdown
 
         var spans = Inline(units, content, count);
         var markerRanges = MarkerRanges(spans);
-        var sectionRange = NoteRange.Of(start, end);
-        var emphasis = MarkersOf(Wrap.Bold, spans).Concat(MarkersOf(Wrap.Italic, spans)).Concat(MarkersOf(Wrap.Strike, spans))
-            .OrderBy(r => r.Location).ToList();
-        var colorSegments = ColorRuns(spans);
-        var colorMarkers = colorSegments.SelectMany(run => new[] { run.Open, run.Close }).OrderBy(r => r.Location).ToList();
+        var section = NoteRange.Of(start, end);
 
         // 碰到的行内代码、链接：整段去掉标记
-        (NoteRange Open, NoteRange Close)? Pair(Span span)
+        var touched = spans
+            .Where(span => span.Kind.Tag is KindTag.Code or KindTag.Link && span.Range.Intersection(section).Length > 0).ToList();
+        var syntax = new List<NoteRange>();
+        foreach (var span in touched)
         {
             var range = span.Range;
-            if (First(markerRanges, m => m.End == range.Location) is not { } open ||
-                First(markerRanges, m => m.Location == range.End) is not { } close)
+            if (First(markerRanges, m => m.End == range.Location) is { } open &&
+                First(markerRanges, m => m.Location == range.End) is { } close)
             {
-                return null;
-            }
-
-            return (open, close);
-        }
-
-        var codeRanges = new List<NoteRange>();
-        var linkRanges = new List<NoteRange>();
-        var syntax = new List<NoteRange>();
-        foreach (var span in spans)
-        {
-            if (span.Range.Intersection(sectionRange).Length <= 0)
-            {
-                continue;
-            }
-
-            if (span.Kind.Tag is not (KindTag.Code or KindTag.Link))
-            {
-                continue;
-            }
-
-            if (span.Kind.Tag == KindTag.Code)
-            {
-                codeRanges.Add(span.Range);
-            }
-            else
-            {
-                linkRanges.Add(span.Range);
-            }
-
-            if (Pair(span) is { } found)
-            {
-                syntax.Add(found.Open);
-                syntax.Add(found.Close);
+                syntax.Add(open);
+                syntax.Add(close);
             }
         }
 
-        var deletions = emphasis.Concat(colorMarkers).Concat(syntax).OrderBy(r => r.Location).ToList();
+        var deletions = StyleMarkers(spans).Concat(syntax).OrderBy(range => range.Location).ToList();
         var analyzed = Scan(units, new HashSet<NoteRange>(deletions));
         var blocked = (bool[])analyzed.Blocked.Clone();
-        var codeFlag = new bool[count];
-        foreach (var range in codeRanges)
+        var flags = (int[])analyzed.Flags.Clone();
+        var links = (string?[])analyzed.Links.Clone();
+        foreach (var span in touched)
         {
-            for (var index = range.Location; index < range.End && index < count; index++)
+            for (var index = span.Range.Location; index < span.Range.End && index < count; index++)
             {
-                blocked[index] = false;
-                codeFlag[index] = true;
+                if (span.Kind.Tag == KindTag.Code)
+                {
+                    blocked[index] = false;
+                    flags[index] &= ~Flag(Wrap.Code);
+                }
+                else
+                {
+                    links[index] = null;
+                }
             }
         }
 
-        // 要哪种格式：选区里去掉、选区外照旧
-        var boldFlag = Flag(Wrap.Bold);
-        var italicFlag = Flag(Wrap.Italic);
-        var strikeFlag = Flag(Wrap.Strike);
-        var bold = analyzed.Flags.Select(value => (value & boldFlag) != 0).ToArray();
-        var italic = analyzed.Flags.Select(value => (value & italicFlag) != 0).ToArray();
-        var strike = analyzed.Flags.Select(value => (value & strikeFlag) != 0).ToArray();
-        var desiredColors = new NoteColor?[count];
-        foreach (var run in colorSegments)
-        {
-            for (var index = run.Range.Location; index < run.Range.End && index < count; index++)
-            {
-                desiredColors[index] = run.Color;
-            }
-        }
-
+        // 选区里去掉、选区外照旧
+        var tints = ColorsAt(units, spans);
+        var changes = syntax.Count > 0;
         var first = int.MaxValue;
         var last = 0;
         for (var index = start; index < end; index++)
         {
-            if (!analyzed.Hidden[index] && !blocked[index] && !IsBlank(units[index]))
+            if (analyzed.Hidden[index] || blocked[index])
+            {
+                continue;
+            }
+
+            if (!IsBlank(units[index]))
             {
                 first = Math.Min(first, index);
                 last = Math.Max(last, index + 1);
+                changes |= (flags[index] & EmphasisFlags) != 0 || tints[index] is not null;
             }
+
+            flags[index] &= ~EmphasisFlags;
+            tints[index] = null;
         }
 
-        if (first == int.MaxValue)
-        {
-            return null;
-        }
+        return changes && first != int.MaxValue && Rewritten(units, analyzed, deletions, blocked, flags, tints, links) is { } replacements
+            ? (replacements, first, last)
+            : null;
+    }
 
-        for (var index = start; index < end; index++)
+    /// <summary>一行里粗体、斜体、删除线、颜色的全部标记，从前到后。</summary>
+    private static List<NoteRange> StyleMarkers(List<Span> spans)
+        => MarkersOf(Wrap.Bold, spans).Concat(MarkersOf(Wrap.Italic, spans)).Concat(MarkersOf(Wrap.Strike, spans))
+            .Concat(ColorRuns(spans).SelectMany(run => new[] { run.Open, run.Close }))
+            .OrderBy(range => range.Location).ToList();
+
+    /// <summary>
+    /// 一行的强调和颜色重写一遍（清除格式；就地加减读不回来时。mac 0.12.0，notes-A3 / A4）：去掉 deletions（old 扫的时候当透明的那些标记），
+    /// 按每个字要成的样子（flags、tints、links，位置是 old 的）重新包。写法只有一种——颜色包最外面，删除线在中间，粗斜按「粗斜一样的
+    /// 一小段」各包各的（`*己庚****辛好***`），两头的空白留在标记外面：一层套一层、不交叉，就近配对读得回来。
+    /// 拼完还是用扫描器认一遍，认不对给 null。
+    /// </summary>
+    private static List<NoteTasks.Replacement>? Rewritten(
+        string units, Scanned old, List<NoteRange> deletions, bool[] blocked, int[] flags, NoteColor?[] tints, string?[] links)
+    {
+        // 连着的、value 一样的字一串串：两头的空白不算在里面，不能加格式的字断开，要去掉的旧标记跨过去
+        List<(int Lower, int Upper, T Value)> Runs<T>(int lower, int upper, Func<int, T> value)
         {
-            if (!analyzed.Hidden[index] && !blocked[index])
+            var found = new List<(int Lower, int Upper, T Value)>();
+            var isOpen = false;
+            for (var index = lower; index < upper; index++)
             {
-                bold[index] = false;
-                italic[index] = false;
-                strike[index] = false;
-                desiredColors[index] = null;
+                if (blocked[index])
+                {
+                    isOpen = false;
+                    continue;
+                }
+
+                if (old.Hidden[index])
+                {
+                    continue;
+                }
+
+                var current = value(index);
+                if (isOpen && EqualityComparer<T>.Default.Equals(found[^1].Value, current))
+                {
+                    found[^1] = (found[^1].Lower, index + 1, current);
+                }
+                else
+                {
+                    found.Add((index, index + 1, current));
+                    isOpen = true;
+                }
             }
+
+            var solid = new List<(int Lower, int Upper, T Value)>();
+            foreach (var run in found)
+            {
+                var (head, tail) = (run.Lower, run.Upper);
+                while (head < tail && (old.Hidden[head] || IsBlank(units[head])))
+                {
+                    head++;
+                }
+
+                while (tail > head && (old.Hidden[tail - 1] || IsBlank(units[tail - 1])))
+                {
+                    tail--;
+                }
+
+                if (head < tail)
+                {
+                    solid.Add((head, tail, run.Value));
+                }
+            }
+
+            return solid;
         }
 
         var insertions = new List<(int Location, string Text)>();
-        foreach (var (wrap, desired) in new[] { (Wrap.Bold, bold), (Wrap.Italic, italic), (Wrap.Strike, strike) })
+        void Insert(int location, string text)
         {
-            foreach (var run in FlaggedRuns(desired, units, blocked, analyzed.Hidden))
+            if (text.Length > 0)
             {
-                insertions.Add((run.Lower, Marker(wrap)));
-                insertions.Add((run.Upper, Marker(wrap)));
+                insertions.Add((location, text));
             }
         }
 
-        foreach (var run in TintedRuns(desiredColors, units, blocked, analyzed.Hidden))
+        var strikeFlag = Flag(Wrap.Strike);
+        foreach (var tint in Runs(0, units.Length, index => tints[index]))
         {
-            insertions.Add((run.Lower, "["));
-            insertions.Add((run.Upper, $"]{{{NoteColors.Name(run.Color)}}}"));
+            Insert(tint.Lower, tint.Value is null ? string.Empty : "[");
+            foreach (var strike in Runs(tint.Lower, tint.Upper, index => (flags[index] & strikeFlag) != 0))
+            {
+                var line = strike.Value ? Marker(Wrap.Strike) : string.Empty;
+                Insert(strike.Lower, line);
+                foreach (var run in Runs(strike.Lower, strike.Upper, index => flags[index] & EmphasisFlags & ~strikeFlag))
+                {
+                    var marker = ((run.Value & Flag(Wrap.Bold)) != 0 ? Marker(Wrap.Bold) : string.Empty) +
+                                 ((run.Value & Flag(Wrap.Italic)) != 0 ? Marker(Wrap.Italic) : string.Empty);
+                    Insert(run.Lower, marker);
+                    Insert(run.Upper, marker);
+                }
+
+                Insert(strike.Upper, line);
+            }
+
+            Insert(tint.Upper, tint.Value is { } color ? $"]{{{NoteColors.Name(color)}}}" : string.Empty);
         }
 
-        // 同一处的插入按加进来的先后（稳定排序）
-        var ordered = insertions.OrderBy(item => item.Location).ToList();
-        var (replacements, newUnits) = Edits(units, deletions, ordered);
+        var (replacements, newUnits) = Edits(units, deletions, insertions);
         if (newUnits == units || replacements.Count == 0)
         {
             return null;
         }
 
-        // 认一遍：看得见的字一样、别的格式一样、链接该没的没了、这种格式每个能加的字都对、颜色也对
+        // 认一遍：看得见的字、链接、样子、颜色都是要的（空白带不带强调看不出来，行内代码、图片上加不了：不比）
         var newSpans = Inline(newUnits, ContentStart(newUnits), newUnits.Length);
         var shown = Visible(newUnits, newSpans);
-        if (analyzed.Shown != shown.Units)
+        if (old.Shown != shown.Units)
         {
             return null;
         }
 
         var shapes = Shapes(newUnits, newSpans);
-        var newColors = ColorsAt(newUnits, newSpans);
-        var formatMask = boldFlag | italicFlag | strikeFlag;
-        var codeMask = Flag(Wrap.Code);
-        for (var offset = 0; offset < analyzed.Visible.Length; offset++)
+        var newTints = ColorsAt(newUnits, newSpans);
+        for (var offset = 0; offset < old.Visible.Length; offset++)
         {
-            var oldIndex = analyzed.Visible[offset];
-            var newIndex = shown.Indices[offset];
-            var expected = analyzed.Flags[oldIndex] & ~formatMask;
-            if (codeFlag[oldIndex])
-            {
-                expected &= ~codeMask;
-            }
-
-            if (expected != (shapes.Flags[newIndex] & ~formatMask))
-            {
-                return null;
-            }
-
-            var gone = linkRanges.Any(range => range.Contains(oldIndex));
-            if ((gone ? null : analyzed.Links[oldIndex]) != shapes.Links[newIndex])
-            {
-                return null;
-            }
-
-            if (analyzed.Hidden[oldIndex] || blocked[oldIndex])
-            {
-                continue;
-            }
-
-            if (((shapes.Flags[newIndex] & boldFlag) != 0) != bold[oldIndex] ||
-                ((shapes.Flags[newIndex] & italicFlag) != 0) != italic[oldIndex] ||
-                ((shapes.Flags[newIndex] & strikeFlag) != 0) != strike[oldIndex] ||
-                newColors[newIndex] != desiredColors[oldIndex])
+            var index = old.Visible[offset];
+            var now = shown.Indices[offset];
+            var loose = blocked[index] || IsBlank(units[index]);
+            var mask = loose ? ~EmphasisFlags : ~0;
+            if (links[index] != shapes.Links[now] || (flags[index] & mask) != (shapes.Flags[now] & mask) ||
+                (!loose && tints[index] != newTints[now]))
             {
                 return null;
             }
         }
 
-        for (var index = 0; index < newUnits.Length; index++)
-        {
-            if (newUnits[index] == '\uFFFC' && newColors[index] is not null)
-            {
-                return null;
-            }
-        }
-
-        return (replacements, first, last);
-    }
-
-    /// <summary>一种格式要加的地方：连着的、要它的字一串串，两头不能是空白；别的标记 / 代码 / 图片断开，透明的旧标记（藏着但没挡着）跨过去。</summary>
-    private static List<(int Lower, int Upper)> FlaggedRuns(bool[] desired, string units, bool[] blocked, bool[] hidden)
-    {
-        var runs = new List<(int Lower, int Upper)>();
-        var count = units.Length;
-        var index = 0;
-        while (index < count)
-        {
-            if (hidden[index] && !blocked[index])
-            {
-                index++;
-                continue;
-            }
-
-            if (hidden[index] || blocked[index] || !desired[index])
-            {
-                index++;
-                continue;
-            }
-
-            var tail = index + 1;
-            var lastDesired = index;
-            while (tail < count)
-            {
-                if (hidden[tail] && !blocked[tail])
-                {
-                    tail++;
-                    continue;
-                }
-
-                if (hidden[tail] || blocked[tail] || !desired[tail])
-                {
-                    break;
-                }
-
-                lastDesired = tail;
-                tail++;
-            }
-
-            var lower = index;
-            while (lower <= lastDesired && IsBlank(units[lower]))
-            {
-                lower++;
-            }
-
-            var upper = lastDesired;
-            while (upper >= lower && IsBlank(units[upper]))
-            {
-                upper--;
-            }
-
-            if (lower <= upper)
-            {
-                runs.Add((lower, upper + 1));
-            }
-
-            index = lastDesired + 1;
-        }
-
-        return runs;
-    }
-
-    /// <summary>颜色要加的地方（同 FlaggedRuns，一串同一种颜色）。</summary>
-    private static List<(int Lower, int Upper, NoteColor Color)> TintedRuns(
-        NoteColor?[] desired, string units, bool[] blocked, bool[] hidden)
-    {
-        var runs = new List<(int Lower, int Upper, NoteColor Color)>();
-        var count = units.Length;
-        var index = 0;
-        while (index < count)
-        {
-            if (hidden[index] && !blocked[index])
-            {
-                index++;
-                continue;
-            }
-
-            if (hidden[index] || blocked[index] || desired[index] is not { } ink)
-            {
-                index++;
-                continue;
-            }
-
-            var tail = index + 1;
-            var lastDesired = index;
-            while (tail < count)
-            {
-                if (hidden[tail] && !blocked[tail])
-                {
-                    tail++;
-                    continue;
-                }
-
-                if (hidden[tail] || blocked[tail] || desired[tail] != ink)
-                {
-                    break;
-                }
-
-                lastDesired = tail;
-                tail++;
-            }
-
-            var lower = index;
-            while (lower <= lastDesired && IsBlank(units[lower]))
-            {
-                lower++;
-            }
-
-            var upper = lastDesired;
-            while (upper >= lower && IsBlank(units[upper]))
-            {
-                upper--;
-            }
-
-            if (lower <= upper)
-            {
-                runs.Add((lower, upper + 1, ink));
-            }
-
-            index = lastDesired + 1;
-        }
-
-        return runs;
+        return replacements;
     }
 
     // ---- 代码块（右键「格式」的「代码块」那一项）----

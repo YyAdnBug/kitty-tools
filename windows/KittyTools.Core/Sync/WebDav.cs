@@ -7,6 +7,7 @@
 // - 共用的 HttpClient（WebDavTransport.CreateDefault）：不跟 Cookie、不自动跳转（3xx 当错：自动跳转会把 PUT 的内容带到别的主机，
 //   WebDAV 的跳转多半是地址少写了 /）、每台服务器最多 2 条连接、单个请求 30 秒。代理、证书照系统的（自己签的证书装进系统的
 //   「受信任的根证书颁发机构」就认，同 mac 在钥匙串访问里设成信任）。
+// - 列目录会接着取分页（Link 响应头，坚果云一页 750 个），列不全就报错，不当成「没了」。
 // - 出错分几种（WebDavFailure），界面上的话在 Message、照 mac 原文；里面不带网址、主机名（系统给的异常文字可能带，不用它）。
 // - multistatus 用 XmlReader 解（不认 DTD；命名空间按 DAV: 认、不按前缀；根不是 multistatus 的不认），只认状态 200 那组 propstat
 //   里的属性；href 有的是整个网址、有的是绝对路径，解码后按路径认出「自己」那一项，名字取最后一段。
@@ -53,6 +54,9 @@ public enum WebDavError
     Status,
     Invalid,
 
+    /// <summary>文件夹里的东西太多，服务器没列全。</summary>
+    Incomplete,
+
     /// <summary>本机的镜像写不进去（磁盘满了、被占着）。</summary>
     Disk,
 }
@@ -71,6 +75,7 @@ public sealed record WebDavFailure(WebDavError Error, string? Reason = null, int
         WebDavError.Full => T("服务器上的空间满了"),
         WebDavError.Moved => T("服务器让改用别的地址，检查地址是不是写全了"),
         WebDavError.Status => T("服务器出错（HTTP {0}）", Status),
+        WebDavError.Incomplete => T("文件太多，服务器没有全部列出来，先不同步"),
         WebDavError.Disk => T("这台电脑上的同步副本写不进去（磁盘满了，或者被别的程序占着）"),
         _ => T("服务器回的东西看不懂，可能不是 WebDAV 地址"),
     };
@@ -268,28 +273,93 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
 
     // ---- 请求 ----
 
-    /// <summary>列一层：不在是 null（文件夹本身不算在里面）。</summary>
+    /// <summary>
+    /// 列一层：不在是 null（文件夹本身不算在里面）。东西多时服务器分页给（坚果云一页 750 个，https://help.jianguoyun.com/?p=2064，
+    /// 响应头 Link: &lt;网址&gt;; rel="next"），接着取完再返回；列不全就抛 Incomplete——调用方把没列出来的当成服务器上没了（mac 0.12.0，misc-A3）。
+    /// 没有 Link 就是列完了：正好满一页时不能当没列全，停下来的话那个数不会再变、永远停着。
+    /// </summary>
     public async Task<List<WebDavItem>?> ListAsync(IReadOnlyList<string> path)
     {
         var target = Url(path, folder: true);
-        var reply = await SendAsync(
-            Propfind, target,
-            () => new ByteArrayContent(PropfindBody)
+        var items = new List<WebDavItem>();
+        var page = target;
+        // 最多 100 页（七万多个）：防服务器一直给下一页
+        for (var count = 0; count < 100; count++)
+        {
+            var reply = await SendAsync(
+                Propfind, page,
+                () => new ByteArrayContent(PropfindBody)
+                {
+                    Headers = { ContentType = new MediaTypeHeaderValue("application/xml") { CharSet = "utf-8" } },
+                },
+                ("Depth", "1"));
+            if (count == 0 && reply.Status is 404 or 410)
             {
-                Headers = { ContentType = new MediaTypeHeaderValue("application/xml") { CharSet = "utf-8" } },
-            },
-            ("Depth", "1"));
-        if (reply.Status is 404 or 410)
+                return null;
+            }
+
+            if (reply.Status != 207)
+            {
+                throw new WebDavException(WebDavFailure.FromStatus(reply.Status, reply.RetryAfter));
+            }
+
+            items.AddRange(ParseListing(reply.Body, target) ?? throw new WebDavException(new WebDavFailure(WebDavError.Invalid)));
+            if (NextLink(reply.Link) is not { } link)
+            {
+                return items;
+            }
+
+            if (NextPage(link, page) is not { } next || next.AbsoluteUri == page.AbsoluteUri)
+            {
+                break;
+            }
+
+            page = next;
+        }
+
+        throw new WebDavException(new WebDavFailure(WebDavError.Incomplete));
+    }
+
+    /// <summary>Link 响应头里 rel 是 next 的那个网址（RFC 8288：几条用逗号隔开，网址在尖括号里）。</summary>
+    public static string? NextLink(string? header)
+    {
+        for (var start = header?.IndexOf('<') ?? -1; start >= 0;)
+        {
+            var end = header!.IndexOf('>', start);
+            if (end < 0)
+            {
+                return null;
+            }
+
+            var following = header.IndexOf('<', end);
+            var parameters = (following < 0 ? header[(end + 1)..] : header[(end + 1)..following])
+                .ToLowerInvariant().Replace("\"", string.Empty, StringComparison.Ordinal).Replace(" ", string.Empty, StringComparison.Ordinal);
+            if (parameters.Split(';', ',').Contains("rel=next"))
+            {
+                return header[(start + 1)..end];
+            }
+
+            start = following;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 下一页的网址：主机得和这一页一样（请求上带着密码），协议、端口也照这一页的（反向代理后面的服务器写的可能是里面那层的）。
+    /// 路径还是这个文件夹的就用这一页的写法：坚果云给的可能多编码了一层（它官方的插件拿到先解一次），照着请求会找不到。
+    /// </summary>
+    public static Uri? NextPage(string link, Uri page)
+    {
+        if (!Uri.TryCreate(page, link, out var url) || !string.Equals(url.IdnHost, page.IdnHost, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        if (reply.Status != 207)
-        {
-            throw new WebDavException(WebDavFailure.FromStatus(reply.Status, reply.RetryAfter));
-        }
-
-        return ParseListing(reply.Body, target) ?? throw new WebDavException(new WebDavFailure(WebDavError.Invalid));
+        var own = Uri.UnescapeDataString(page.AbsolutePath).TrimEnd('/');
+        var given = Uri.UnescapeDataString(url.AbsolutePath).TrimEnd('/');
+        var path = given == own || Uri.UnescapeDataString(given) == own ? page.AbsolutePath : url.AbsolutePath;
+        return Uri.TryCreate(page.GetLeftPart(UriPartial.Authority) + path + url.Query, UriKind.Absolute, out var next) ? next : null;
     }
 
     /// <summary>读一个文件：不在是 null。</summary>
@@ -382,7 +452,7 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
         }
     }
 
-    private readonly record struct Reply(int Status, byte[] Body, TimeSpan? RetryAfter, bool WantsDigest);
+    private readonly record struct Reply(int Status, byte[] Body, TimeSpan? RetryAfter, bool WantsDigest, string? Link);
 
     /// <summary>发一个请求：401 而且服务器要 Digest 时换 Digest 的 client 重发一次；还是 401 就是用户名密码不对；3xx 当错。</summary>
     private async Task<Reply> SendAsync(
@@ -455,7 +525,9 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
 
         var wantsDigest = response.Headers.WwwAuthenticate.Any(
             challenge => string.Equals(challenge.Scheme, "Digest", StringComparison.OrdinalIgnoreCase));
-        return new Reply((int)response.StatusCode, body, retryAfter, wantsDigest);
+        // 分页的下一页（ListAsync）；几条 Link 头合成一条看
+        var link = response.Headers.TryGetValues("Link", out var links) ? string.Join(", ", links) : null;
+        return new Reply((int)response.StatusCode, body, retryAfter, wantsDigest, link);
     }
 
     /// <summary>等太久没回应。</summary>

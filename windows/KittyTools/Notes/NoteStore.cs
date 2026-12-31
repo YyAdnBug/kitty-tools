@@ -434,12 +434,12 @@ internal sealed class NoteStore : IDisposable
     }
 
     /// <summary>导入（设置的导出 / 导入、Markdown 导入）。没落下去时 Saved 是 false（内容在内存里、留着重试）。</summary>
-    public (int Added, int Updated, bool Saved) Adopt(IReadOnlyList<NoteEntry> entries, IReadOnlySet<string>? contentOnly = null)
+    public NoteBook.Adoption Adopt(IReadOnlyList<NoteEntry> entries, IReadOnlySet<string>? contentOnly = null)
     {
         var adoption = Book.Adopt(entries, Now, contentOnly);
         var saved = Flush();
         Notify();
-        return (adoption.Added, adoption.Updated, saved);
+        return adoption with { Saved = saved };
     }
 
     /// <summary>把一轮同步合并的结果落下去。返回落没落下去（没落下去的留在内存里、照常重试）。</summary>

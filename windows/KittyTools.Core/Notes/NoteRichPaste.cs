@@ -3,7 +3,8 @@
 // 只在设置里的 Markdown 开着、光标不在代码块里时这么粘（NoteEditor.PasteAsync）；一个标记都没转出来就照旧粘纯文本。
 // Ctrl+Alt+Shift+V「粘贴为纯文本」总是粘纯文本。
 // mac 交给系统把 HTML 解析成富文本再看字体；Windows 没有 AOT 能用的同款，这里自己扫标签（容错，不建 DOM）：
-// - 块：p / div / li / h1–h6 / pre / tr / blockquote / br 各起一行；li 按外面套了几层 ul / ol 缩进（每层两格），ol 写「1. 」；
+// - 块：p / div / li / h1–h6 / pre / tr / blockquote / br 各起一行；li 按外面套了几层 ul / ol 缩进（每层两格），ol 写「1. 」「2. 」…：
+//   每层自己数、从 start 起，字母、罗马数字的也写成数字（mac 0.12.0，notes-A5）；一段粗体里有换行（U+2028 / U+2029）时两边各包一次标记；
 // - 行内：b / strong、i / em、s / strike / del、code / kbd / samp、a href，加上 style 里的 font-weight / font-style / text-decoration /
 //   font-family（谷歌文档整段包在 <b style="font-weight:normal"> 里、Word 用 span 的 style 标粗体，都按 style 算）；
 // - 整段等宽（pre，或整行都在 code / 等宽字体里）：一行的写成行内代码，连着几行包成代码块（中间的空行留在块里）；
@@ -85,7 +86,8 @@ public static partial class NoteRichPaste
         var source = Cleaned(html);
         var lines = new List<Line>();
         var effects = new List<Effect>();
-        var lists = new List<bool>();
+        // 外面套着的几层列表：有序的记着下一项是几，无序的是 null
+        var lists = new List<int?>();
         var pre = 0;
         var heading = 0;
         Line? line = null;
@@ -235,7 +237,9 @@ public static partial class NoteRichPaste
                     }
                     else
                     {
-                        lists.Add(name == "ol");
+                        lists.Add(name == "ol"
+                            ? Start().Match(attributes) is { Success: true } start && int.TryParse(start.Groups[1].Value, out var number) ? number : 1
+                            : null);
                     }
 
                     continue;
@@ -245,7 +249,12 @@ public static partial class NoteRichPaste
                     {
                         var item = Open();
                         item.Kind = Kind.Item;
-                        item.Marker = new string(' ', 2 * Math.Max(0, lists.Count - 1)) + (lists.Count > 0 && lists[^1] ? "1. " : "- ");
+                        item.Marker = new string(' ', 2 * Math.Max(0, lists.Count - 1)) +
+                                      (lists.Count > 0 && lists[^1] is { } next ? $"{Math.Max(next, 0)}. " : "- ");
+                        if (lists.Count > 0)
+                        {
+                            lists[^1] += 1;
+                        }
                     }
 
                     continue;
@@ -472,6 +481,39 @@ public static partial class NoteRichPaste
         return (string.Join("\n", output).Replace((char)0x2028, '\n').Replace((char)0x2029, '\n'), marked);
     }
 
+    private static readonly char[] LineSeparators = [(char)0x2028, (char)0x2029];
+
+    /// <summary>
+    /// 浏览器里「复制图片」：剪贴板里有图，带的那段字只是这张图的网址——是图，不是文字（mac Paster.isImageWithAddress，notes-A6）。
+    /// 是不是按同一次复制里的链接（link）或者 HTML 里唯一那张 &lt;img&gt; 的 src 认；HTML 里还有别的字的不算。
+    /// </summary>
+    public static bool IsImageAddress(string? text, string? link, string? html)
+    {
+        var address = text?.Trim();
+        if (string.IsNullOrEmpty(address))
+        {
+            return false;
+        }
+
+        if (Same(address, link?.Trim()))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrEmpty(html))
+        {
+            return false;
+        }
+
+        var fragment = Comments().Replace(Fragment(html), string.Empty);
+        return ImageSource().Matches(fragment) is { Count: 1 } images && Tag().Replace(fragment, string.Empty).Trim().Length == 0 &&
+               Same(address, WebUtility.HtmlDecode(images[0].Groups[2].Value.Length > 0 ? images[0].Groups[2].Value : images[0].Groups[3].Value).Trim());
+
+        static bool Same(string typed, string? source)
+            => !string.IsNullOrEmpty(source) &&
+               (typed == source || Uri.UnescapeDataString(typed) == Uri.UnescapeDataString(source));
+    }
+
     /// <summary>行内代码：字里有反引号就用两个包、两头留空格。</summary>
     private static string InlineCode(string code) => code.Contains('`') ? "`` " + code + " ``" : "`" + code + "`";
 
@@ -480,9 +522,16 @@ public static partial class NoteRichPaste
     {
         var marked = false;
         var builder = new StringBuilder();
-        foreach (var (look, text) in runs)
+        // 标记不跨行：字里的换行（U+2028 / U+2029）两边各包一次
+        foreach (var (look, text, newline) in runs.SelectMany(run => run.Text.Split(LineSeparators)
+                     .Select((piece, index) => (run.Look, piece, index > 0))))
         {
-            static bool IsSpace(char c) => char.IsWhiteSpace(c) && c != '\n' && c != '\r';
+            static bool IsSpace(char c) => char.IsWhiteSpace(c);
+            if (newline)
+            {
+                builder.Append('\n');
+            }
+
             var leading = new string(text.TakeWhile(IsSpace).ToArray());
             var rest = text[leading.Length..];
             var trailing = new string(rest.Reverse().TakeWhile(IsSpace).Reverse().ToArray());
@@ -540,6 +589,12 @@ public static partial class NoteRichPaste
 
     [GeneratedRegex(@"<(img|link|iframe|video|audio|source|object|embed|meta)\b[^>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex Remote();
+
+    [GeneratedRegex(@"\bstart\s*=\s*[""']?(-?\d+)", RegexOptions.IgnoreCase)]
+    private static partial Regex Start();
+
+    [GeneratedRegex(@"<img\b[^>]*?\bsrc\s*=\s*(""([^""]*)""|'([^']*)')", RegexOptions.IgnoreCase)]
+    private static partial Regex ImageSource();
 
     [GeneratedRegex(@"\bhref\s*=\s*(""([^""]*)""|'([^']*)')", RegexOptions.IgnoreCase)]
     private static partial Regex Href();
