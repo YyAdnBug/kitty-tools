@@ -3,6 +3,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -514,7 +515,11 @@ internal static class TranslateHttp
             };
         }
 
-        return new TranslateError(T("网络不可用"), TranslateErrorKind.Network);
+        // 证书过期、不受信任、主机名对不上，和握手谈不拢都是它（mac HTTP.userFacing 同一句）；握手中途被掐断的里层是 IOException，
+        // 不是证书的事，走最后那句。系统给的文字可能带主机名，不显示。
+        return ex.InnerException is AuthenticationException
+            ? new TranslateError(T("HTTPS 连接失败（证书问题）"), TranslateErrorKind.Network)
+            : new TranslateError(T("网络错误，请检查连接"), TranslateErrorKind.Network);
     }
 
     private static JsonNode? ToNode(object? value) => value switch

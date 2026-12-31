@@ -85,6 +85,9 @@ internal sealed class TranslateCoordinator
 
     public event Action? Changed;
 
+    /// <summary>要摆这一次的内容了（开始翻译、接上一段、清空等输入、再打开浮窗）：开着的历史让开（mac 这四处都有 showsHistory = false）。</summary>
+    public event Action? Restarting;
+
     /// <summary>复制了一张卡（服务 id）：卡上换对勾、整张卡闪一下。</summary>
     public event Action<string>? Copied;
 
@@ -218,6 +221,7 @@ internal sealed class TranslateCoordinator
     /// <summary>清空上一次的内容等输入（划词没取到文字、浮窗里的「清空」）。输入翻译热键不走这里（保留上次的，见 ResumeInput）。</summary>
     public void BeginInput(bool missedSelection = false)
     {
+        Restarting?.Invoke();
         Cancel();
         SourceText = string.Empty;
         MissedSelection = missedSelection;
@@ -243,6 +247,7 @@ internal sealed class TranslateCoordinator
     /// </summary>
     public void ResumeInput()
     {
+        Restarting?.Invoke();
         Notice = null;
         MissedSelection = false;
         if (LanguageChanged && SourceText.Trim().Length > 0)
@@ -305,6 +310,7 @@ internal sealed class TranslateCoordinator
     /// </summary>
     public AppendStep Append(string text, bool fromCopy = false)
     {
+        Restarting?.Invoke();
         var step = TranslateAppend.Plan(SourceText, text, CopyTranslateRules.MaxSourceBytes);
         Log.Info($"translate.append step={step} chars={text.Length} cards={_cards.Count}");
         if (step != AppendStep.Append)
@@ -312,11 +318,13 @@ internal sealed class TranslateCoordinator
             return step;
         }
 
-        // 上一次的译文先摆着。原文框空着（前面的不相干了）、换过语言、前面出的不是译文（查词、讲解、词典）时不摆
-        var earlier = _cards
-            .Where(card => SourceText.Trim().Length > 0 && !LanguageChanged && !IsWordLookup && !card.Explained &&
-                           !TranslateKinds.IsDictionary(card.Service.Kind))
-            .ToDictionary(card => card.Service.Id, card => card.Text);
+        // 原文框空着：这是第一段，和平常翻一段一样（卡片从开头看、读屏从开头念）。接上来的，上一次的译文先摆着；
+        // 换过语言、前面出的不是译文（查词、讲解、词典）时不摆
+        var earlier = SourceText.Trim().Length == 0
+            ? null
+            : _cards
+                .Where(card => !LanguageChanged && !IsWordLookup && !card.Explained && !TranslateKinds.IsDictionary(card.Service.Kind))
+                .ToDictionary(card => card.Service.Id, card => card.Text);
         SourceText = TranslateAppend.Source(SourceText, text);
         // 替换只管得了一段原文：接过以后不给
         Replace = null;
@@ -341,6 +349,7 @@ internal sealed class TranslateCoordinator
     /// </summary>
     public void Start(bool fresh = false, IReadOnlyDictionary<string, string>? earlier = null)
     {
+        Restarting?.Invoke();
         LanguageChanged = false;
         StopRuns();
         if (!Incremental)
@@ -583,7 +592,10 @@ internal sealed class TranslateCoordinator
         var services = ReplaceServices();
         if (services.Count == 0)
         {
-            throw TranslateError.Config(T("没有启用的翻译服务"));
+            // 只启用了词典（有道词典）：它们只查单词，替换不了一段话
+            throw TranslateError.Config(TranslateServiceStore.Instance?.Enabled.Any(service => TranslateKinds.IsRunnable(service.Kind)) == true
+                ? T("启用的服务只能查单词，翻译句子要再启用一个翻译服务")
+                : T("没有启用的翻译服务"));
         }
 
         var request = PlanFor(text, wordMode: false).Request;

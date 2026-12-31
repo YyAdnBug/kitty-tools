@@ -3,9 +3,9 @@
 2026-12-31。总方案 `PLAN-v62.md` 分给 trans 块的：mac 更新日志新 11、12、77、85、92、93，旧 106、118，加上翻译那一片动画和交互的逐处对照。
 规格 `reference/mac-0.12.1/trans.md`，清单 `reference/mac-0.12.1/points/trans.txt`（100 行）。mac 一律用提交 `41cd47d1`，上次对到 `9405a9fe`；mac 路径省略 `macos/KittyTools/`，Windows 路径相对 `windows/KittyTools/`，`Core/` 指 `windows/KittyTools.Core/`。
 
-**状态：在 Mac 上写的，没编译、没跑单测、没上机。** 只跑过静态检查脚本和漏翻检查（`tools/l10n-mac.py --leaks`，没有输出）。
+**状态：在 Mac 上写的，没编译、没跑单测、没上机。** 只跑过静态检查脚本和漏翻检查（`tools/l10n-mac.py --leaks`，没有输出）。独立复查过一轮，改了什么在 §8；本文其余各节已经是改完以后的样子。
 
-分支 `claude/win-v62-trans-9e0d04`（从 `claude/win-v62` 的 `ba5a83d3` 切）：`7f2a10ad`（规格）、`d2f4d043`（错误、流、划词、替换、历史）、`96a3a860`（浮窗和卡片的动画）、最后一个（这份方案）。
+分支 `claude/win-v62-trans-9e0d04`（从 `claude/win-v62` 的 `ba5a83d3` 切）：`7f2a10ad`（规格）、`d2f4d043`（错误、流、划词、替换、历史）、`96a3a860`（浮窗和卡片的动画）、`85ed9743`（这份方案）；第二轮从并好的 `claude/win-v62`（`2a6017b3`）接着做，一个提交（复查、接上别的块）。
 
 交接 R427–R436（§3），手测 4860–4899（§4）。设置同步：**Shared +0、C 组 +0**，没有新设置、没有迁移（`Settings.Version`、`Schema.Steps` 没动），`NativeMethods.txt` 没加。
 
@@ -22,15 +22,16 @@
 | — | 只有闭标签的 `</think>`、译文外面的引号（`cabaef73`） | 只认成对的；译文首尾是引号就去 | **照做**：取最后一个 `</think>` 之后的，原文里本来就有的不动；原文自己带引号的译文引号留着 | R428 |
 | — | 有道签名按 UTF-16 数（`cabaef73`） | C# 的字符串本来就按 UTF-16 数，签名是对的 | 不用改，加了单测（带换行、带表情） | R428 |
 | — | 切行只认 `\n`，U+2028 这类留在行里（`cabaef73`） | `StreamReader.ReadLine` 只认 `\r` `\n`，不拆 U+2028 | 不用改 | — |
-| 85 | 没选中文字时划词更快、不误翻（`a83789f1` `a1eba924` `224c4815`） | 系统输入框报空时不等；别的一律 Ctrl+C 等 500 ms；VS Code 里没选中时拷来的整行、资源管理器里拷来的文件都拿去翻 | **照做**：见 R429 | R429 |
+| 85 | 没选中文字时划词更快、不误翻（`a83789f1` `a1eba924` `224c4815`） | 系统输入框报空时不等；别的一律 Ctrl+C 等 500 ms；VS Code 里没选中时拷来的整行、资源管理器里拷来的文件都拿去翻 | **不误翻照做**；**更快只做到系统输入框**（原来就有），别的照旧等 500 ms（看不到「拷贝」菜单灰没灰）。另加：剪贴板没动就不写回去、存不全不借、Ctrl+C 晚到了再放回一次 | R429 |
 | — | 自家窗口的选区直接读（`224c4815`） | 便签正文已有这条路 | 核过；密码框当没选中（原来没拦） | R429 |
 | 106 | 替换前核对选中还在不在、粘不进去时说没替换（`a83789f1` `7b7b679b`） | 浮窗「替换原文」和「划词翻译并替换」各写各的，粘了就算成 | **照做**，两条合成一条路 | R430 |
 | — | 浮窗去掉「盖回原图」（`3f5dfef9`） | 有 | **跟着去掉**，整条路和 12 句英文一起删 | R431 |
 | 118 | 历史搜索里的 `%` `_`、撤销不盖新的（`cabaef73`） | `%` `_` 当通配符；撤销会把刚翻的新一条盖掉 | **照做**；另加存 1 万字、导入时间不晚于现在 | R433 |
 | 77 | 内容很长时浮窗被改了大小能自己恢复 | 下一次内容变化才改回来，内容不变就一直错着 | **照做** | R434 |
-| — | 动画和交互逐处（§7） | 见 §7 | 找到 15 处不一样或缺的，都改了 | R432 |
+| — | 动画和交互逐处（§7） | 见 §7 | 第一轮找到 15 处不一样或缺的；第二轮又改了出入场、方向小字、几处「滑到一半又变」 | R432 |
 | — | 结果出来时读屏念服务名和开头两句（U12） | 不念 | **照做**；增量翻译念最后一段 | R435 |
 | — | 朗读（`Speech`） | 一样 | 核过没有要改的 | — |
+| — | 小图标钮的悬停底圆角写死 12，24 的钮上成了个圆、▾ 上两头尖（`dd4e9b07`，2026-12-31 中午） | 翻译浮窗、历史、卡片上的钮悬停都不出底（mac 也不出），没有这个毛病；**截图翻译的译文卡片有**：24 的钮用了工具栏的 12 | trans 的文件不用改；译文卡片那一处 ocr 块已经在自己的工作树里改成 6（`CardButton`），这边不重复改 | — |
 
 **不跟的**
 
@@ -41,7 +42,8 @@
 
 ## 2. 替用户定的
 
-1. **辅助功能报了空、但不敢信的（网页、Word 这类），Ctrl+C 只等 250 毫秒**，读不到的才等 500。原来一律 500。mac 靠看菜单灰没灰省时间，Windows 没有，就用「它自己说空」当半个依据。慢的程序万一超过 250 毫秒才写剪贴板，会当成没选中：手测 4872 专看这个。
+1. **划词发了 Ctrl+C、剪贴板 500 毫秒没动，放手以后再盯 1.5 秒**：这期间取词的那个程序写了剪贴板、用户没按过 Ctrl+C / X / Insert，就当是晚到的那一下，把用户原来的再放回去，不记进历史、不触发复制即译。
+   代价：划完词 1.5 秒内在同一个程序里**用鼠标点菜单**复制，会被当成晚到的放回去（键盘复制听得到，鼠标点菜单认不出来）。mac 没有这一段。
 2. **翻译浮窗的字号不加 1**。总方案说字号 = mac + 1，但翻译浮窗、卡片、历史在 PLAN-v41 §1.3 已经按 mac 原数对齐并验收过（15 / 13 / 12 / 11 / 10），这次不再动，免得一块里两种规矩。
 3. **方向小字出现时，原文框的底当场长高，下面的图标和卡片滑下去**。mac 是框的底一起长。底色很淡，看不出差别；要一起长得让整个窗口跟着逐帧重排。
 4. **两千字以上的译文，从「正在写」换成 Markdown 排版时直接换，不叠着淡**。叠着淡要另排一遍同样的字，长文会顿一下。
@@ -63,16 +65,22 @@
 - 改了：`Core/StreamingText.cs` 收原文当参数（引号、`</think>` 都要看原文里有没有）；自己管思考的附加参数超时 180 秒；摆着上一次译文时新的一次空着回来算错。
 - 要做：4866、4867。
 
-### R429 划词不误翻、更快
+### R429 划词不误翻、不动用户的剪贴板
 
-- 改了：`Core/SelectionRead.cs`（网页一类、等多久、认编辑器的空选区）、`Translate/SelectionReader.cs`。
+- 改了：`Core/SelectionRead.cs`（网页一类、认编辑器的空选区）、`Translate/SelectionReader.cs`、`Clipboard/ClipboardService.cs`（「划词的 Ctrl+C 晚到」一段）、新 `Clipboard/ClipboardFormats.Selection.cs`（`ClipboardFormats` 的另一半：借着没有、不借了、重新算借着、是不是那个程序写的）。
   - 系统输入框报空 → 当没选中，不发 Ctrl+C（原来就有）；密码框一律当没选中。
   - Firefox 的网页正文：多于一个词时先 Ctrl+C，再用辅助功能读到的（它把几段接在一起）。
   - 拷来的是文件（资源管理器、桌面）→ 当没选中。
   - 拷来的带着 VS Code 一家的「空选区」记号（`vscode-editor-data`，或包在 Chromium 的 `Chromium Web Custom MIME Data Format` 里）→ 当没选中。
   - 剪贴板变了却没有字的，再看两眼（有的程序先清空再写）。
+  - 剪贴板没动（没选中）→ 不清空、不写回，用户那一份原样留着；只有里面还是上一条片段（没放回）时才放回原来的。
+  - `CaptureSnapshot()` 给 null（存不全）→ 不发 Ctrl+C，当没选中。
+  - 放回没成（剪贴板打不开）→ 交给 `ClipboardService.ReturnLaterAsync` 接着放。
+  - 没等到的那一下 → `WatchLateCopyAsync` 盯 1.5 秒，晚到了就再放回一次（§2 第 1 条）。上一次的还没到又划一次词，取到字以后也接着盯。
+- 先核对：晚到那一下走的是 `OnClipboardUpdate` 开头的 `NoteLateCopy`（在粘贴队列看之前就标成「借着」，队列不会停），等它写完（`SettleThenProcessAsync`）再由 `Process` 放回；日志是 `selection.late-copy same=… returned=…`。
+- 先核对：`ClipboardFormats.Selection.cs` 用到 clip 那一半的 `Lent`、`_borrowedAt`、`_borrowFrom`，改名就编不过。
 - 先核对：VS Code 在这台机器上没选中时按 Ctrl+C，剪贴板里到底有哪几个格式、记号在哪一个里（临时打一行格式名就够，不打内容，查完删掉）。和代码里认的名字不一样就改 `SelectionReader.LineCopyFormats`。
-- 要做：4868–4875。JetBrains 一家没有这种记号，认不出（mac 也认不出）。
+- 要做：4868–4875、4900–4904。JetBrains 一家没有这种记号，认不出（mac 也认不出）。
 
 ### R430 替换原文：粘之前核对、粘完看一眼
 
@@ -87,18 +95,23 @@
 
 ### R432 动画（§7 里写「改了」的）
 
-- 改了：`TranslateCardView.cs`、`TranslateWindow.cs`、新 `Shell/Motion.Trans.cs`（一个 `Dissolve`）。
+- 改了：`TranslateCardView.cs`、`TranslateWindow.cs`、`TranslateHistoryView.cs`、新 `Shell/Motion.Trans.cs`（`Dissolve`；`SlideOn` / `ShiftOf`：滑到一半又挪了一次，从看得见的位置接着走）。
+- **出入场**（接 PLAN-v74）：露面整扇淡入（`WindowReveal.WhenDrawn(fades: true)`），用户关掉的整扇淡出（`PanelStandIn.Hide(fades: true)`：Esc、Ctrl+W、Alt+F4、再按一次快捷键、点别处），粘贴、替换、打开设置、划下一段当场没；
+  「呼出面板时挤压弹开」动的是窗口本身（`PanelEntrance`）。淡出着又呼出（0.15 秒内）不再淡一遍；已经开着的再呼出不重播入场（原来每次都淡一遍，这是错的）。
+  - 先核对：收起的次序是先收窗口、再摆到停稳的框、再记位置、最后才 `Cancel()`——替身照的不能是「已中断」的红字；挤压弹开时宽变窄一成，不能被当成用户拖窄了（`OnWindowChanged` 里看 `_entrance.IsRunning`、`Enter` 里的 `_resizing`）。
 - **最要紧的一处**：翻完闪一圈、出错图标晃一下，代码一直在，**从来没触发过**——卡片是原地改的，拿来当「上一次」的那份和这一次是同一个。
 - 先核对编译和崩溃风险：
   - `Motion.Dissolve` 用元素视觉的 `Opacity`；`_textHost`、`_skeleton`、`_failure`、`_idleHint`、`_text` 上不能另有 `OpacityTransition`（PLAN-v47 §5 第 1 条会崩），我查过没有。
   - 淡出的那一块靠「下边距 = 负的自己的高」不占地方；看 `StackPanel` / `Grid` 量出来的卡片高对不对、会不会闪一下高度。
   - 上下渐隐的两块合成表面从 `_body` 换挂到 `_textHost`。
-- 要做：`--motion-screen-test` 跑一遍 translate 各段，逐帧看 02（翻完那一下有没有一圈光、字有没有闪没）、05（互换）；再走 4883–4893。截图自检 `translate-done` 现在多了两张卡（服务中途停下、词典里没有的词）。
+- 要做：`--motion-screen-test` 跑一遍 translate 各段，逐帧看 01（整扇淡进来）、02（翻完那一下有没有一圈光、字有没有闪没）、05（互换）、08（整扇淡出去）；再走 4883–4893、4905–4911。截图自检 `translate-done` 现在多了两张卡（服务中途停下、词典里没有的词）。
 
 ### R433 翻译历史
 
 - 改了：`Storage/TranslationHistory.cs`：搜索里的 `%` `_` `\` 当普通字；撤销删除时这期间又翻过同一句的不插回；原文只存去掉首尾空白的前 1 万字；导入时比现在晚的时间收成现在。没有改表。
-- 要做：4894、4895。
+- 第三轮（§8 末尾）：⌘K 菜单里一条都没搜到时按 Enter 响一声；悬停底、「✓ 已复制」淡掉的曲线改成 easeOut；「全部 / 收藏」的底单独一层、透明度走 snap 弹簧（`Motion.FadeAlong`），字色用 `Motion.InkTo`；搜索框和原文框的焦点环也是 easeOut（`InputRing`，便签窗口的搜索框也用它）。
+  - 先核对：`StyleCapsule` 里的列表模式 `Grid { Children: [Border fill, TextBlock text] }` 编不编得过；`InputRing` 的几层只动合成层的 `Opacity`，上面不能再加 `OpacityTransition`；历史刚打开时生效的那枚胶囊底色在不在。
+- 要做：4894、4895、4914–4916。
 
 ### R434 浮窗的高自己恢复
 
@@ -108,24 +121,53 @@
 ### R435 读屏
 
 - 改了：结果出来时（浮窗在前台）念「服务名：译文开头两句」，最多 80 个字；划词没取到时念占位那句。
-- 要做：4897。
+- 历史里选中的那一行、生效的范围说「已选中」（`SetItemStatus`，mac `.isSelected`）。
+- 等第一个字时骨架叫「翻译中」（mac `Skeleton` 的 `accessibilityLabel`；开了思考的上面照旧有「思考中」）。
+- 要做：4897、4917、4919。
 
 ### R436 其余
 
 - 语言名放不下时截短（长的先截），不把复制即译、图钉挤出去；讲解卡不给「替换原文」；「翻译 ↩」补了读屏说明。
-- 要做：4898、4899。
+- 增量翻译亮着、原文框空着时来的是**第一段**，和平常翻一段一样：卡片从开头看、读屏从开头念（`TranslateCoordinator.Append`）。`--translate-append-probe` 自检里加了一条。
+- 只启用了词典时按「划词翻译并替换」，提示「启用的服务只能查单词，翻译句子要再启用一个翻译服务」，不说「没有启用的翻译服务」。
+- 截图翻译不再把那块图传给浮窗：`TranslateOverlayShot`、`ShowRecognized` 的 `shot`、`ScreenshotSession.cs` 里算它的那两行都删了。
+- HTTPS 证书有问题时说「HTTPS 连接失败（证书问题）」，原来说成「网络不可用」；别的认不出的说「网络错误，请检查连接」。「网络不可用」只留给真断网（`TranslateHttp.NetworkError`）。握手中途被掐断的算后一句，不说成证书。
+- 历史的 Ctrl+K 菜单开着时，菜单行右边写着的 Ctrl+C、Ctrl+Shift+C、Ctrl+D、Ctrl+Delete 照样按得动（先关菜单再做），Ctrl+Z 撤销删除同样；过滤框里有字时 Ctrl+Delete、Ctrl+Z 归过滤框，选中了几个字时 Ctrl+C 归过滤框（`TranslateHistoryView.HandlePaletteKey`）。
+- 搜着词时关掉菜单，选中不再跳回第一条（原来那个「安静地改字」的开关拦不住晚到的 `TextChanged`，换成启动器、剪贴板同款的比字）。
+- 历史开着、焦点在原文框里：键归原文框，Esc 先关历史。原来在原文里按 Ctrl+Delete 删掉的是历史、按 Enter 翻的是选中的那条。
+- 开始翻译、接上一段、清空、再打开浮窗时，开着的历史让开（`TranslateCoordinator.Restarting`，mac 这四处都有 `showsHistory = false`）。原来固定着浮窗、开着历史时来了新的一段，译文被历史盖着；按 Ctrl+R 也是。
+  - 先核对：浮窗不在前台时只关历史、不动焦点（`ShowHistory(false, focus: …)`）。
+- 要做：4898、4899、4912、4913、4918、4920–4923。
 
 ### 3.9 给别的块
 
-- **ocr / 截图**：
-  - `Screenshot/ScreenshotSession.cs` 1459–1462 还在算 `TranslateOverlayShot` 传给 `TranslateHost.ShowRecognized`，浮窗已经不用了。去掉那一步以后，把 `Translate/TranslateCoordinator.cs` 开头的 `TranslateOverlayShot` 和 `ShowRecognized` 的 `shot` 参数删掉。
-  - `Screenshot/ScreenshotTranslator.cs` 254 行只认 `TranslateError.Truncated` 才拆小重试；现在多了 `Stopped`，要不要一起重试由你们定（两种都是 `KeepsHalf`）。
-  - 同一个文件的 `records` 参数只剩 `true` 一种传法，可以去掉。
-- **input**：浮窗、剪贴板面板、启动器收起时都是当场没，mac 是原地淡出 0.10 秒（`OverlayPanel.fadeOutStandIn`：盖一扇同样材质的替身窗口去淡）。Windows 上不透明的 DWM 窗口整窗淡不了，MAC-DIFF 记着是长期例外；要做就在 `OverlayWindow` 一处做，翻译浮窗跟着用。
-- **主会话**：我改了 `Storage/TranslationHistory.cs`，它不在 PLAN-v62 §3 分给 trans 的文件里（写的是 `Translate/`、`Shell/Speech`、Core 里翻译那些）；它只管翻译历史，§3 也没有分给别的块。不认就退掉这一个文件，R433 的几处跟着没有，别的不受影响。静态检查里的 `NoteSpacing` 是重名误报。
+- **clip**：我加了 `Clipboard/ClipboardFormats.Selection.cs`（你那个文件没动），用到 `Lent`、`_borrowedAt`、`_borrowFrom` 三个私有成员，改名要一起改（已经跟 clip 会话说过）。`ClipboardService.cs` 里 `_selectionPaused` 前后和「划词的 Ctrl+C 晚到」一段是我的。
+- **notes / 主会话**：翻译浮窗不用 `Motion.SqueezeIn` 了，全仓库只剩便签的快速记一条（`NoteCaptureWindow.cs`）在用；它也换成 `PanelEntrance` 以后可以删。
+- **clip**：关了系统动画效果时，`ClipPalette` 出来是 0.2 秒（`Motion.Grow` 的退路），mac 的动作菜单是 0.12 秒 easeOut（`HistoryView.swift` 452、`ActionMenu` 的 `appear`）。剪贴板、启动器、翻译历史同一份，要改在 `AnimateIn` 里改。
+- **launch**：启动器的动作菜单里一条都没搜到时按 Enter 不响（`LauncherPanel.xaml.cs` 里 `_palette.Activate()` 的返回值没用上），mac 响一声（`runSelectedAction`）；剪贴板那边本来就响。
 - **主会话**：`HANDTEST.md` 4201 里「截图翻译来的也没有『盖回原图』」那半句可以删；`Core/L10n/L10nTable.Panels.cs` 我删了 13 行没人用的，别的块也改它时留意。
 
-## 4. 手测（4860–4899，进 `HANDTEST.md` 时放在「PLAN-v70 翻译」一节；4900–4939 空着）
+**别的块点名给 trans 的，逐条勾**（v68、v74 按 clip、input 各自分支上最新的 §3.9，比并进来的那份新）：
+
+| 来源 | 要接什么 | 接在哪 | 结果 |
+|---|---|---|---|
+| v74 | 露面整扇淡入，内容不先压成透明 | `TranslateWindow.ShowCore` 的 `WindowReveal.WhenDrawn(…, fades: appears)`；刚淡出 0.15 秒内又呼出时不再淡 | 接了 |
+| v74 | 用户关掉的淡出 | `TranslateWindow.Hide` 的 `PanelStandIn.Hide(this, fades)`；给 `fades: true` 的六处：Alt+F4、Esc、Ctrl+W、再按一次输入翻译的快捷键、点别处（激活着的、不激活的各一处） | 接了 |
+| v74 | 程序自己收的当场没 | 替换原文（`ReplaceOriginal`）、打开设置、划下一段（`TranslateHost`），截图、状态屏、便签、别的面板打开时（各自调 `TranslateHost.Hide`）都不给 `fades` | 接了 |
+| v74 | 挤压弹开动窗口本身，`PanelEntrance` 建一次留着 | 构造里建 `_entrance`，`TranslateWindow.Enter` 里 `Squeeze()`（开了「呼出面板时挤压弹开」才走） | 接了 |
+| v74 | 走着时改高写 `End` | `TranslateWindow.ResizeToContent` | 接了 |
+| v74 | 用户拖之前 `Finish()` | 拖顶栏（`OnTopBarPointerPressed`）、拖边（`_resize.Started`） | 接了 |
+| v74 | 收走之前 `Stop()` | 下次露面前 `Stop()`（`ShowCore`）；收的时候用的是 `Finish()`：紧接着要记位置，停在半路会把窄一成的框记下来，这时窗口已经藏了，看不见 | 接了，写法不同 |
+| v74 | 不再用 `Motion.SqueezeIn` | 翻译这边没有了 | 接了 |
+| v74 | 文字链接用手形光标 | `TranslateCardView.LinkButton`（重试、换一个免费服务、打开设置）：正文里的 `Hyperlink`，自带手形；没换 `HyperlinkButton`，讲述人念的是「链接」、不是「按钮」 | 光标接了 |
+| v68 ① | `CaptureSnapshot()` 给 null 就别发 Ctrl+C | `SelectionReader` 的 Ctrl+C 兜底：记 `reason=no-backup`、当没取到 | 接了 |
+| v68 ② | 序号没变、又不是接手上一条片段的，不用放回 | 同一处的 `finally`：`untouched && !lent` 时只 `EndBorrow()` | 接了 |
+| v68 ③ | `RestoreSnapshot` 给 false 交给 `ReturnLaterAsync` | 同一处；晚到的那一下放回失败时也是（`ClipboardService` 的「划词的 Ctrl+C 晚到」一段） | 接了 |
+| v68 | 按住说话借剪贴板用 `ReturnLaterAsync` | **没有地方接**：Windows 没有「转文字」（MAC-DIFF「用户拍板不跟的」）。以后做的时候写进去等对方粘的走 `ClipboardService.ReturnLaterAsync(snapshot, written)`，不自己定时 | 不适用 |
+| v68 | `ClipPalette` 用同一份 | `TranslateHistoryView._palette`，没有另写 | 接了 |
+| v64 | 删掉 `TranslateOverlayShot` 和 `ShowRecognized` 的 `shot` | 见 R436。ocr 的分支上也删了同样的几行，合并时 `Translate/` 下留 trans 这份（里面还有别的改动） | 接了 |
+
+## 4. 手测（4860–4923，进 `HANDTEST.md` 时放在「PLAN-v70 翻译」一节；4924–4939 空着）
 
 ### 没翻完、出错（R427 R428）
 
@@ -143,11 +185,16 @@
 4868. **VS Code 里没选中**：光标停在一行中间，按划词翻译 → 当没选中（原文框占位写「没取到选中的文字，可以直接输入或粘贴」），不把整行拿去翻；剪贴板里原来的东西还在。
 4869. **VS Code 里选中半行**：→ 只翻选中的。
 4870. **资源管理器选着文件**：→ 当没选中，不翻文件名；剪贴板没变。桌面上同样。
-4871. **没选中时快不快**：在 Edge 网页空白处、记事本空的光标处按 → 浮窗马上出来（记事本不等，Edge 不到 0.3 秒）。
-4872. **慢的程序**：Word、大的 PDF 阅读器里选中一段 → 取得到；连试五次没有一次变成「没取到」。取不到就把 §2 第 1 条的 250 调大。
+4871. **没选中时快不快**：记事本空的光标处按 → 浮窗马上出来；Edge 网页空白处按 → 半秒左右出来（要等满 Ctrl+C 的 0.5 秒）。
+4872. **慢的程序**：Word、大的 PDF 阅读器里选中一段 → 取得到；连试五次没有一次变成「没取到」。
 4873. **Firefox 选三段**：→ 原文分成三段，段和段之间有空行，不连成一片。
 4874. **密码框**：在网页密码框里选中密码按划词 → 当没选中，浮窗里不出现密码。
 4875. **先清空再写的程序**（微信、部分 Java 程序）：选中一段 → 取得到。
+4900. **晚到的 Ctrl+C**：先在记事本复制「甲」；再到一个慢的程序（大文档的 Word、远程桌面里的程序）选一段按划词，出现「没取到」→ 等两秒，在别处粘贴出来还是「甲」；剪贴板历史里没有多出刚才选的那段，开着复制即译也没有再弹一次。不好碰到时用小脚本：收到 Ctrl+C 后睡 0.8 秒再写剪贴板。
+4901. **自己接着复制**：没选中按划词 → 一秒内在同一个程序里选一段、按 Ctrl+C → 粘贴出来是刚复制的，历史里有它（没有被当成晚到的放回去）。
+4902. **没选中、剪贴板原样**：Excel 里复制几个带公式的单元格 → 到网页空白处按划词 → 回 Excel 粘贴：公式和格式都在。资源管理器里剪切一个文件 → 网页空白处按划词 → 粘贴：是移动，不是复制。
+4903. **片段没放回时划词**：打关键词展开一条片段，一秒内按划词（没选中）→ 粘贴出来是展开之前剪贴板里的，不是片段。
+4904. **粘贴队列开着时划词**：队列里有几条 → 划一次词（选中、没选中各一次）→ 队列没有停。
 
 ### 替换原文（R430 R431）
 
@@ -172,6 +219,13 @@
 4891. **互换语言**：连点三下 → 箭头接着转，两枚语言滑着换位，最后一次停住时有一点点回弹。
 4892. **卡片上的按钮**：鼠标停在朗读、复制、重新翻译、收起上 → 不冒灰底；停在「重试」「打开设置」上 → 光标变手形。
 4893. **关掉系统动画效果**：→ 上面几条只剩淡变，图标不晃不转，彗星不转、翻完不闪。
+4905. **整扇淡进淡出**：划词 → 浮窗连同底板、阴影一起淡进来（0.12 秒），没有先闪一块底色；按 Esc、点别处 → 整扇原地淡掉（0.10 秒），键盘马上能在原来的程序里打字。
+4906. **程序自己收的不淡**：「替换原文」、打开设置、开始截图 → 浮窗当场没，截图的画面里没有半透明的残影。
+4907. **开着时再划一段**（固定着）→ 内容换掉，浮窗不重新淡一遍、不闪。
+4908. **刚关掉又打开**（Esc 以后马上再按快捷键）→ 直接在原处，不闪、不淡第二遍。
+4909. **挤压弹开**：打开「呼出面板时挤压弹开」→ 浮窗整扇（连外框）从窄一点、矮一截弹开，冲过头一点再停；这时译文正在长 → 停在该有的高，不来回跳。弹着的时候按住顶栏拖、拖边 → 马上停稳跟着手走。关掉再开，宽没有变窄。
+4910. **翻着的时候按 Esc** → 淡出去的那张画面里没有「已中断」的红字；再打开时第一眼也没有。
+4911. **滑到一半又变**：历史里连着按 Delete 删三条 → 下面的行接着往上滑，不跳回去；源语言在两种之间快速来回换 → 方向小字和下面的卡片接着走，不闪没、不先跳。
 
 ### 历史、窗口、读屏（R433–R436）
 
@@ -181,16 +235,31 @@
 4897. **讲述人**：开着讲述人翻一句 → 念「服务名：译文开头」；增量翻译接上一段 → 念新的那段。
 4898. **窄的顶栏**：界面换英文、打开复制即译、两边选「Indonesian」「Portuguese」、浮窗拖到最窄 → 语言名末尾变省略号，复制即译、图钉、「⋯」都看得见点得到。
 4899. **讲解卡**：开着讲解的模型讲一句 → 没有「替换原文」。
+4912. **增量翻译的第一段**：点亮增量翻译 → 清空 → 划一篇长的（微软、谷歌的卡会超过 8 行）→ 卡片停在开头，讲述人从开头念；再划一段 → 停在末尾，念新的那段。
+4913. **只有词典**：只启用有道词典，选一句按「划词翻译并替换」→ 提示「启用的服务只能查单词，翻译句子要再启用一个翻译服务」；一个都不启用 → 「没有启用的翻译服务」。
+4914. **菜单里回车**：历史里按 Ctrl+K，打一串搜不到的字 → 按 Enter 响一声，菜单不关；清空过滤词按 ← 或 Esc 关菜单；进了「导出 ›」再按 ← 或 Esc 是先回上一级。
+4915. **范围胶囊**：来回点「全部 / 收藏」、按 Shift+Tab → 强调色的底一枚淡掉、一枚淡出来，不闪、不是一下子换；刚打开历史时生效的那枚就有底；换深浅色、换强调色以后再点，颜色跟着换。
+4916. **悬停和焦点环**：鼠标快速划过一排历史 → 悬停底跟着淡进淡出，不留残影；点进、点出搜索框和原文框 → 焦点环淡进淡出，平时那圈细线还在；便签窗口的搜索框同样。
+4917. **讲述人念选中**：讲述人的扫描模式停到历史的一行 → 选中的那行说「已选中」；「全部 / 收藏」生效的那枚同样。
+4918. **证书有问题**：加一个自定义大模型服务，地址填 `https://expired.badssl.com/v1`（证书过期的测试站），密钥随便写 → 翻译：卡片说「HTTPS 连接失败（证书问题）」，有「重试」；换成 `https://self-signed.badssl.com/v1`、`https://wrong.host.badssl.com/v1` 同样。拔掉网线 → 「网络不可用」；地址填一个不存在的域名 → 「连不上服务地址」。
+4919. **讲述人念「翻译中」**：讲述人的扫描模式停到正在等的卡片 → 念服务名，往下一格念「翻译中」；出字以后再走一遍，没有「翻译中」了。
+4920. **历史菜单开着时的快捷键**：历史里选第三条，Ctrl+K → 依次试 Ctrl+C（拷的是译文）、Ctrl+Shift+C（原文）、Ctrl+D（星标变）、Ctrl+Delete（删掉、选中挪到下一条），每次菜单先收起、做的是第三条；删完再 Ctrl+K、Ctrl+Z → 菜单收起、删掉的回来。菜单里打「复」→ Ctrl+Delete、Ctrl+Z 改的是过滤的字，历史一条没少；把「复」选中按 Ctrl+C → 拷的是「复」，菜单还在。
+4921. **搜着词时开关菜单**：历史里搜一个词，↓ 到第三条，Ctrl+K 再 Esc → 选中还在第三条，列表没跳回顶上；Ctrl+K 里打几个字再 Esc、再按 Ctrl+D 收藏，同样。接着改搜索词 → 照常重搜、选中回到第一条。
+4922. **历史开着时在原文框里**：开着历史，点进原文框 → ↑↓、Ctrl+C、Ctrl+Delete、Ctrl+Z 都是在改原文，历史一条没动；按 Enter → 历史收起、翻的是原文；再开历史、点进原文框按 Esc → 只关历史，浮窗还在。点回搜索框 → 各个键照旧管历史。
+4923. **新的一段来了，历史让开**：固定浮窗、打开历史、开着复制即译，到别的程序里复制一段 → 历史淡掉、露出译文，键盘还在那个程序里；历史开着时按 Ctrl+R、换语言、点「清空」同样让开。
 
 ## 5. 更新日志建议
 
 | type | 中文 | English |
 |---|---|---|
 | fix | 大模型被内容审核拦下、或者中途出错停下时，不再当成翻完：出来的部分照常显示，下面写明原因，不进翻译历史，不自动复制，也不会拿去替换原文 | When a model is stopped by content moderation or an error, the result is no longer treated as finished: the part that arrived stays with the reason below it, and it isn’t saved, copied or used to replace your text |
-| fix | 代码编辑器里没选中文字、资源管理器里选着文件时按划词翻译，不再把整行或文件名拿去翻；没选中时也更快 | Translating with nothing selected in a code editor, or with files selected in File Explorer, no longer translates the whole line or the file name, and it responds faster |
+| fix | 代码编辑器里没选中文字、资源管理器里选着文件时按划词翻译，不再把整行或文件名拿去翻 | Translating with nothing selected in a code editor, or with files selected in File Explorer, no longer translates the whole line or the file name |
+| fix | 划词翻译不再动剪贴板里原来的东西：没选中文字时原样留着（Excel 的公式、剪切的文件都在），反应慢的程序晚一步才拷过来时也会换回去 | Translating a selection no longer disturbs your clipboard: nothing changes when no text is selected, and what you had is put back even if a slow app copies late |
 | fix | 替换原文之前先确认选中的还是那一段；粘不进去时会说没有替换，译文已经拷好 | Replacing the original now checks that the same text is still selected, and says so when it can’t paste, with the translation already copied |
 | fix | 翻译出错时能说出服务给的真正原因；有道词典里没有的词只写一行灰字，不当成出错 | Translation errors now show the service’s own reason, and a word missing from Youdao Dictionary is a quiet note instead of an error |
-| ui | 翻译卡片的动画更顺：翻完时边框亮一圈，出错时图标晃一下，等待、出字、排版之间叠着淡变 | Smoother translation cards: the border glows when a translation finishes, the icon shakes on an error, and each state fades into the next |
+| ui | 翻译浮窗的动画更顺：打开、关掉时整扇淡入淡出，翻完时边框亮一圈，出错时图标晃一下，等待、出字、排版之间叠着淡变 | Smoother translation window: it fades in and out as a whole, the border glows when a translation finishes, the icon shakes on an error, and each state fades into the next |
+| fix | 翻译历史的操作菜单开着时，菜单里写着的快捷键也能直接按；搜着词时关掉菜单，选中的那条不再跳走 | Shortcuts shown in the translation history’s action menu now work while it’s open, and closing the menu during a search keeps your selection |
+| fix | 翻译历史开着时，在原文框里按键不再动到历史；来了新的翻译，历史会自己让开 | With translation history open, keys pressed in the source box no longer act on the history, and history steps aside when a new translation arrives |
 | fix | 翻译历史里能搜 % 和 _；撤销删除不会盖掉刚翻的新译文 | Translation history can search for % and _, and undoing a deletion no longer overwrites a newer translation |
 
 ## 6. `MAC-DIFF.md` 要改的
@@ -198,7 +267,8 @@
 **改 / 删**
 
 - 「翻译浮窗的『增量翻译』」「附加请求参数」两条（现在的 296、297 行）：mac 0.12.1 两样都有了、也都不进同步，**删掉**。
-- 「划词不白等」（469 行）：换成「**划词**：系统控件框架里编辑框报空的不等；网页、Word 这类报空的 Ctrl+C 只等 250 毫秒，读不到的等 500（mac 另看『拷贝』菜单灰没灰，Windows 没有统一的菜单可读）；Firefox 的网页多于一个词时先 Ctrl+C」。
+- 「划词不白等」（469 行）：末尾加「一律等满 500 毫秒（mac 另看『拷贝』菜单灰没灰、灰的少等，Windows 没有统一的菜单可读）；没等到的再盯 1.5 秒，晚到了放回原来的（mac 没有这一段；这期间在同一个程序里用鼠标点菜单复制会被当成晚到的）；Firefox 的网页多于一个词时先 Ctrl+C」。
+- 470 行里「退场不淡出（要放弃系统亚克力）、挤压入场只缩放内容（DWM 的外框跟不上逐帧改尺寸）」：两样都照 mac 做了（PLAN-v74、R432），删掉这两句。
 - 473 行末尾「曲线是缓出、不是弹簧」：弹簧换成 mac 同一根以后不成立了，删掉这半句。
 
 **加**（PLAN-v70 的长期例外）
@@ -206,7 +276,7 @@
 - 历史行上没有读屏的「重新翻译 / 复制译文 / 收藏 / 删除」四个具名动作：WinUI 的辅助功能没有自定义动作，用右键菜单和快捷键。
 - 图标的转一圈、晃一下、星标弹一下、喇叭波纹是照着数做的，不是系统符号动画（Segoe 图标没有分层动画）。
 - 方向小字出现时原文框的底当场长高，下面的滑过去；两千字以上的译文换排版时不叠着淡。
-- 历史页「全部 / 收藏」两枚胶囊换底色是 0.16 秒匀速，不是弹簧（WinUI 的画刷过渡没有曲线可选；颜色的回弹看不出来）。
+- 历史页「全部 / 收藏」两枚胶囊的字色按弹簧的时长缓出（画刷的颜色走不了弹簧）；底色是同一条弹簧。
 
 ## 7. 动画和交互对照表
 
@@ -216,41 +286,41 @@
 
 | mac | 是什么 | Windows 现在 | 结果 | 改在哪 |
 |---|---|---|---|---|
-| OverlayPanel `present` | 出现：原地淡入 0.12 s easeOut；开了「挤压弹开」走 island | `Enter()`：`Motion.Appear` / `SqueezeIn` | 一样 | — |
-| OverlayPanel `dismiss` 543–600 | 收起：替身窗口原地淡出 0.10 s easeIn，键盘马上还给原程序 | 当场没，键盘马上还 | **做不到**（不透明的 DWM 窗口整窗淡不了；长期例外，§3.9 给 input） | — |
-| OverlayPanel 905–950 | 变高 0.18 s、变矮 0.14 s 不回弹；差不到 8、正在出字、关了动画时直接到位；半路换终点接着走；长出屏幕底往上挪 | `ResizeToContent` + `FrameSpring`，同样的数 | 一样 | — |
+| OverlayPanel `present` | 出现：整扇原地淡入 0.12 s easeOut；开了「挤压弹开」走 island；已经开着的、0.15 s 内刚关掉的不再淡 | 原来只淡内容、挤压只缩内容，开着时再呼出又淡一遍 | 改了 | `ShowCore`、`Enter`（`WindowReveal` 的 fades、`PanelEntrance`） |
+| OverlayPanel `dismiss` 543–600 | 收起：替身窗口原地淡出 0.10 s easeIn，键盘马上还给原程序 | 原来当场没；键盘马上还原来就是 | 改了（用户关掉的淡，程序自己收的当场没，同 mac 的 dismiss / hide） | `Hide`（`PanelStandIn`） |
+| OverlayPanel 905–950 | 变高 0.18 s、变矮 0.14 s 不回弹；差不到 8、正在出字、关了动画时直接到位；半路换终点接着走；长出屏幕底往上挪 | `ResizeToContent` + `FrameSpring`，同样的数；挤压弹开走着时改它的终点 | 一样 | — |
 | OverlayPanel 245–266 `repairFrame` | 帧被别的东西改了，对回去一次 | 原来要等下一次内容变化 | 改了 | `TranslateWindow.OnWindowChanged` |
 | 70、72、76、77 | 结果 ↔ 历史：交叉淡变，settle 0.24 | `ShowPane` → `Motion.Crossfade` | 一样 | — |
 | 80 | 空状态 / 提示 / 卡片互换：交叉淡变，settle | 同上 | 一样 | — |
 | 172、196、197 | 复制即译胶囊：从 0.85 + 透明度，出来 pop、收走 settle；减弱时只淡 | `Motion.Toggle(_copyBadge, on, 0.85f)` | 一样 | — |
 | 180、185 | 图钉换实心 / 空心：图标替换；说明「已固定：点别处不收起」「固定浮窗」 | `Motion.SwapGlyph`；说明同样，带 Ctrl+P | 一样（图标替换近似） | — |
 | 259 | 语言胶囊的说明「源语言」「目标语言」 | 有，读屏名同样 | 一样 | — |
-| 268、283 | 互换：箭头转 180°、两枚换位，glide 0.26 / 0.10；说明「交换语言」；两边都自动时灰掉 0.35 | 同样；曲线原来是写死的数，换成从曲线表取 | 一样 | `SwapLanguages` |
+| 268、283 | 互换：箭头转 180°、两枚换位，glide 0.26 / 0.10；说明「交换语言」；两边都自动时灰掉 0.35 | 同样；曲线原来写死，换成从曲线表取；连着点时胶囊原来先跳回头再滑 | 改了（从半路接着走） | `SwapLanguages`、`Motion.SlideOn` |
 | 163–170 `ViewThatFits`、633 | 放不下时两枚一起收掉「自动」，再不够截断语言名（从中间） | 收「自动」有；语言名原来不截断、会压到右边的按钮 | 改了；从中间省略**做不到**（WinUI 只有末尾省略） | `UpdateHeader`、`SetPill` |
 | 633 | 语言名换字：跟着所在动画淡变，平时直接换 | 直接换；互换时跟着胶囊滑 | 一样 | — |
 | 347–355 | 占位字：组字时藏起来；没取到选中的字时换一句 | WinUI 的输入框组字时自己藏；换句有 | 一样 | — |
-| 363、457 | 方向小字：出、收、换字淡变 settle，下面的东西跟着展开 | 原来只有出现时淡入，下面的一下子推下去，收走当场没 | 改了（原文框的底当场长高，近似） | `RefreshDirectionNote` |
+| 363、457 | 方向小字：出、收、换字淡变 settle，下面的东西跟着展开 | 原来只有出现时淡入，下面的一下子推下去，收走当场没 | 改了（原文框的底当场长高，近似）；还在的那一行只换字，淡到一半又回来的接着淡 | `RefreshDirectionNote`、`SlideBelowNote` |
 | 383 | 朗读原文：喇叭波纹轮换 | `SpeakerWave`，三个字形 0.2 s 一格 | 近似 | — |
 | 402 | 增量翻译的说明随开关换；开着时强调色 | 同样 | 一样 | — |
 | 416、417、419 | 星标：替换 + 弹一下，黄色；说明带快捷键 | `Motion.SwapCheer` | 近似 | — |
 | 422–428 | 「替换原文」：查词、讲解、增量时不出现；没有结果时灰 | 原来讲解卡上露着、灰的；说明短一句 | 改了 | `RefreshSourceArea` |
-| 435、446、447、745 | 「翻译 ↩」：从右边 0.6 倍 + 透明度，出来 pop、收走 settle；旁边的图标让位；说明「翻译改过的原文」 | `ShowTranslateCapsule`，图标 `SlideFrom` 同一条曲线 | 一样；补了读屏说明 | `TranslateCapsule` |
+| 435、446、447、745 | 「翻译 ↩」：从右边 0.6 倍 + 透明度，出来 pop、收走 settle；旁边的图标让位；说明「翻译改过的原文」 | `ShowTranslateCapsule`，图标 `SlideOn` 同一条曲线；滑到一半又收走的原来会跳一下 | 改了；补了读屏说明 | `TranslateCapsule` |
 | 548、591、592 | 系统词典卡从上面滑下来 + 淡入，settle | 没有系统词典卡 | **做不到**（没有系统词典接口） | — |
 | 671、679、695 | 「⋯」菜单：翻译历史 ⌘Y、设置 ⌘,；说明「更多：…」 | Ctrl+H、Ctrl+,（Ctrl+Y 在 Windows 是重做）；菜单由系统画 | 一样 | — |
 | 721 | 复制即译胶囊的说明，点一下关 | 同样 | 一样 | — |
 | `PressScale` 各处 | 按下 0.97，0.10 s easeOut | `Motion.PressScale` | 一样 | — |
-| `InputBox` | 焦点环 0.12 s；点过或打过字才亮 | `InputRing`，0.12 s | 一样 | — |
+| `InputBox` | 焦点环 0.12 s easeOut；点过或打过字才亮 | `InputRing`，时长对，曲线原来没写 | 改了 | `InputRing` |
 
 ### 原文框、取词（`SourceTextView.swift`、`SelectionReader.swift`）
 
 | mac | 是什么 | Windows 现在 | 结果 | 改在哪 |
 |---|---|---|---|---|
 | SourceTextView 34、139 | Enter 翻译、Shift+Enter 换行、组字中的 Enter 归输入法 | `OnSourceKeyDown` | 一样 | — |
-| 153、157 | Esc 往外退：历史里的菜单 → 清搜索 → 关历史 → 关浮窗 | `HandleKey` → `Escape` | 一样 | — |
+| 153、157 | Esc 往外退：历史里的菜单 → 清搜索 → 关历史 → 关浮窗；焦点在原文框里时直接关历史 | `HandleKey` → `Escape`；原文框里原来也先清搜索 | 改了 | `OnRootPreviewKeyDown` |
 | 172、174 | 点一下原文框就算「在改」，焦点环亮 | 同样 | 一样 | — |
 | 202–212 | 浮在输入框上面的东西上，光标是箭头 | WinUI 按最上面的元素给光标 | 一样 | — |
 | SelectionReader 150、151 | 发 ⌘C 的按键 | `SendInput`；先松开还按着的修饰键 | 一样 | — |
-| 同文件其余 | 没选中更快、不误翻 | 见 R429 | 改了；看「拷贝」菜单灰没灰**做不到** | `SelectionReader.cs`、`SelectionRead.cs` |
+| 同文件其余 | 没选中更快、不误翻；用户的剪贴板一样不少地放回 | 见 R429 | 改了；看「拷贝」菜单灰没灰**做不到**（没选中时等满 0.5 s） | `SelectionReader.cs`、`SelectionRead.cs` |
 
 ### 卡片（`ProviderCardView.swift`）
 
@@ -288,18 +358,28 @@
 | mac | 是什么 | Windows 现在 | 结果 | 改在哪 |
 |---|---|---|---|---|
 | 26、520 | 选中底：键盘 snap、点选 glide、按住连发和搜索瞬时；滚动跟同一条 | `MoveHighlight`、`Reveal` | 一样 | — |
-| 140、152、187、556、569 | 删、撤销、取消收藏：settle；插回的从上滑下 + 淡入，拿掉的淡出 + 缩到 0.96 靠左；减弱时只淡 | `SlideFrom` / `SettleIn` / `ShrinkOut(0.96)` | 一样 | — |
-| 334、TranslateCoordinator 988 | Esc：先清搜索，再关历史 | `HandleKey` | 一样 | — |
+| 140、152、187、556、569 | 删、撤销、取消收藏：settle；插回的从上滑下 + 淡入，拿掉的淡出 + 缩到 0.96 靠左；减弱时只淡 | `SlideOn` / `SettleIn` / `ShrinkOut(0.96)`；连着删时没滑完的行原来跳回去重滑 | 改了 | `Refresh` |
+| 334 | 动作菜单开着时的键：↑↓ 循环选、↩ 执行（一条都没有时响一声）、→ 进子列表、过滤词空着时 ← 和 Esc 先回上一级再关菜单 | 都有；**没有东西可执行时原来不响** | 改了（这一行原来写成了下面 988 的事） | `HandlePaletteKey` |
+| `TranslateCoordinator.swift` 988 | 菜单没开时的 Esc：先清搜索，再关历史 | `HandleKey` | 一样 | — |
 | 436、438 | 换「全部 / 收藏」：整张交叉淡变 settle | 旧列表留影子淡出、新的 `SettleIn` | 一样 | — |
-| 445、451、452 | 动作菜单（⌘K）：从右下角 0.92 倍 snap 出来，收起淡出 0.10 s；鼠标停在哪条选哪条 | `ClipPalette`（clip 块） | 一样 | — |
-| 526 | 悬停底 0.10 s easeOut，选中的不画 | `SetHover` | 一样 | — |
+| 445 | 动作菜单里鼠标真的动了、停在哪条选哪条；点一下执行；进了子列表顶上「‹ 标题」点一下回去；最多 8 行半 | `ClipPalette`：`PointAt`、`Activate`、`HeaderRow`、`PaletteLayout` | 一样 | — |
+| 451 | 动作菜单（⌘K）出来：从右下角 0.92 倍 snap + 淡入；收起淡出 0.10 s | `ClipPalette.AnimateIn` / `Close` | 一样（淡入是 0.12 s easeOut，`Motion.Grow` 全 App 同一份） | — |
+| 452 | 关了动画效果时：只淡入，0.12 s easeOut | 只淡入，0.2 s | 差 0.08 秒，在 clip 的文件里，记在 §3.9 | — |
+| 526 | 悬停底进出都是 0.10 s easeOut，选中的不画 | 原来淡掉那一半是 easeIn | 改了 | `ShowHover`（`Motion.Hover`） |
 | 555 | 右键菜单和 ⌘K 同一份动作 | 同样，另外右键会先选中那条 | 一样（Windows 右键先选中是系统习惯） | — |
-| 560、563、564、565 | 读屏的四个具名动作 | 没有 | **做不到**（WinUI 没有自定义动作；右键菜单、快捷键都能做） | — |
-| 824、832 | 时间 ↔「✓ 已复制」：交叉淡变 0.12 s easeOut，停 1.2 s | 两份叠着淡 | 一样 | — |
+| 559 | 读屏：选中的那行说「已选中」 | 原来没有（清单里没有这一行，对 560 时看到的） | 改了 | `SpeakSelected` |
+| 560 | 读屏的具名动作「重新翻译」 | 没有 | **做不到**（WinUI 没有自定义动作；Enter、右键菜单能做） | — |
+| 563 | 读屏的具名动作「复制译文」 | 没有 | **做不到**（同上；Ctrl+C） | — |
+| 564 | 读屏的具名动作「收藏 / 取消收藏」 | 没有 | **做不到**（同上；Ctrl+D） | — |
+| 565 | 读屏的具名动作「删除」 | 没有 | **做不到**（同上；Ctrl+Delete） | — |
+| 824 | 时间 ↔「✓ 已复制」：交叉淡变 | 两份叠着淡，停 1.2 s | 一样 | — |
+| 832 | 上一行的曲线：0.12 s easeOut | 原来淡掉的那一份是 easeIn | 改了 | `Row`（`Motion.EaseOut`） |
 | 829 | 行上的星标：缩放 + 淡变，settle | `Grow` / `ShrinkOut`，settle | 一样 | — |
-| 864、865 | 范围胶囊换选中：snap；说明「范围（⇧Tab 切换）」 | 底色 0.16 s 匀速、字色同样 | 近似 | — |
+| 864 | 范围胶囊换选中：底色、字色 snap；生效的那枚读屏说「已选中」 | 原来底色、字色都是 0.16 s 匀速，读屏没有 | 改了：底色同一条弹簧；字色按它的时长缓出（近似） | `ScopeCapsule`、`StyleCapsule` |
+| 865 | 说明「范围（⇧Tab 切换）」 | 「范围（Shift+Tab 切换）」 | 一样 | — |
+| `InputBox`（`Style.swift` 943） | 搜索框的焦点环 0.12 s easeOut | 时长对，曲线原来没写 | 改了 | `InputRing` |
 
-清单 100 行全在上面（脚本对过行号）。**「做不到」共 5 处**：系统词典卡（清单里 7 行）、历史行的读屏具名动作（4 行），另外三处不在清单里——收起时淡出、语言名从中间省略、看「拷贝」菜单灰没灰。
+清单 100 行全在上面（脚本对过行号；历史页的 16 行第三轮拆开重写，见 §8 末尾）。**「做不到」共 4 处**：系统词典卡（清单里 7 行）、历史行的读屏具名动作（4 行），另外两处不在清单里——语言名从中间省略、看「拷贝」菜单灰没灰。
 
 ### 新功能的细节
 
@@ -314,3 +394,56 @@
 | 增量翻译接不上、没取到、开关时念的话 | 见规格 §6 | 同样 | 一样 |
 | 附加请求参数的五句报错 | 见规格 §7 | 同样 | 一样 |
 | 历史存 1 万字、搜索的普通字符 | 是 | 是 | 改了 |
+
+## 8. 复查（第二轮，2026-12-31）
+
+报告是只读看代码写的，每条都在代码里走了一遍，**没有一条是报告看错的**。
+
+| 来源 | 是什么 | 结果 |
+|---|---|---|
+| trans 必修 1 | 等到点以后才到的 Ctrl+C 盖掉用户的剪贴板，还记进历史、触发复制即译 | **改了**：等待回到 500 ms，放手后再盯 1.5 秒、晚到了再放回（R429，手测 4900、4901） |
+| trans 该修 2 | 增量翻译的第一段被当成「接上来的」，卡片停在最后、读屏念最后一段 | **改了**（R436，4912）。这一段只在 App 工程里，单测只引 Core，够不着：检查加在 `--translate-append-probe` 自检里 |
+| trans 该修 3 | 只启用了词典时替换原文，提示说错 | **改了**（R436，4913） |
+| trans 该修 4 | 方向小字换字、淡到一半又回来时闪、下面的先跳 | **改了**（R432，4911） |
+| trans 可不修 1 | 老历史里超过 1 万字的原文认不出来 | **没改**：只影响升级前翻过超长原文又再翻同一篇，多一条、不丢东西；要改就得给老行迁移一次，不值 |
+| trans 可不修 2 | 流式时不修正高度 | **没改**：mac 也是定下来才量 |
+| trans 可不修 3 | 点选时悬停底当场收掉 | **没改**：mac 选中的行也不画悬停底，差 0.1 秒 |
+| clip 1（划词那一半） | 放回只试一次、不看返回值 | **改了**：没成交给 `ClipboardService.ReturnLaterAsync` |
+| clip 2（划词那一半） | 存不成照样借 | **改了**：null 就不发 Ctrl+C、当没选中 |
+| clip 4 | 没选中也清空剪贴板、写回缩水的一份 | **改了**：没动就不写；里面还是没放回的片段时才放（4902、4903） |
+
+顺着「写着一样、其实不一样」又查了一遍同类的，另外改了四处（§7 里已经改成「改了」）：
+
+- 浮窗开着时再呼出，内容又从透明淡一遍（mac 只有新出现才有入场）。
+- 互换语言连着点、「翻译 ↩」刚出来又收走、历史里连着删：上一段没滑完时先跳回去再滑，改成从看得见的位置接着走。只接位置、不接速度，换向那一下比 mac 硬一点点（代码里写了 `ponytail:`）。
+- 结果、空状态、历史三块在 0.24 秒内连换两次时，头一块当场没；改成接着淡完。
+- 第一轮写的「收起淡出做不到」不成立了：input 做出了 `PanelStandIn`，已接上。
+
+### 第三轮：清单里没对上行号的 16 处（2026-12-31）
+
+都在 `HistoryView.swift`。逐条对着两边的代码看了一遍：
+
+| 结果 | 几处 | 哪些 |
+|---|---|---|
+| **真漏了** | 1 | 334（动作菜单的键）：表里那一行写的是另一件事（`TranslateCoordinator.swift` 988）。对下来差一声响，补了 |
+| 表里有，但结果写错了 | 3 | 526、832 淡掉那一半的曲线是反的，改了；452 关了动画效果时差 0.08 秒，在 clip 的文件里，记给它 |
+| 表里写「近似」，其实能做到 | 1 | 864：底色改成同一条弹簧 |
+| 只是几个行号写在一行里 | 11 | 436、438、445、451、824、829、865 一样；560、563、564、565 做不到 |
+
+另外看到清单外的两处，一起改了：历史里选中的行、生效的范围读屏没说「已选中」（559、`ScopeCapsule`）；焦点环的曲线（`InputBox`）。
+
+### 第三份查漏里归 trans 的两处
+
+| 来源 | 是什么 | 结果 |
+|---|---|---|
+| gap-5 第 5 条 | 证书有问题说成「网络不可用」 | **改了**（R436，4918） |
+| gap-5 第 13 条 | 等第一个字时读屏不知道在翻译 | **改了**（R435，4919） |
+
+### 第四份查漏归 trans 的一处
+
+| 来源 | 是什么 | 结果 |
+|---|---|---|
+| gap-4 第 1 条 | 历史的 Ctrl+K 菜单开着时，菜单里写着的键按了没反应 | **改了**（R436，4920） |
+| 改它时看到的 | 搜着词时关菜单，选中跳回第一条 | **改了**（R436，4921） |
+| 对 mac 那个函数时看到的 | 历史开着、焦点在原文框时，键被历史抢走（Ctrl+Delete 会删历史） | **改了**，单独一个提交（R436，4922） |
+| 同上 | 开始翻译时历史不让开，译文被盖着 | **改了**，和上一行同一个提交（R436，4923） |

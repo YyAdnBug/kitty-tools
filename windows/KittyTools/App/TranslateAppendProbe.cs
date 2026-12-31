@@ -167,6 +167,11 @@ internal static class TranslateAppendProbe
             .GetPattern(PatternInterface.Invoke)).Invoke();
         await UntilAsync(() => session.Incremental, 2);
         Check(session.Incremental && TranslateHost.IsIncremental, "点一下按钮就亮了");
+        // 原文框空着时接上的是第一段，和平常翻一段一样，不算接上来的
+        session.BeginInput();
+        TranslateHost.ShowTextKeepOverlay("Hello one.");
+        Check(session.Cards.Count == 3 && session.Cards.All(card => !card.Appended), "清空后的第一段：卡片从开头看");
+        Check(await Settled(), "清空后的第一段翻完");
         await RequestsAsync("reset");
         TranslateHost.ShowTextKeepOverlay("Second part.\r\nTwo lines.");
         Check(session.Cards.All(card => card.State == CardState.Running && card.Text == "译：HELLO ONE."), "接上时上一次的译文还摆着，没回到骨架");

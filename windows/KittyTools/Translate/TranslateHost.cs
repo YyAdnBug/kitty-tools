@@ -190,7 +190,8 @@ internal static class TranslateHost
     }
 
     /// <param name="ends">用户特意关的（见 TranslateWindow.Hide）；别的面板打开、开始截图这些让它让路的不算。</param>
-    public static void Hide(bool restoreForeground = false, bool ends = false) => _window?.Hide(restoreForeground, ends);
+    /// <param name="fades">原地淡出：只给「用户关掉」（自检用；程序自己收的当场没）。</param>
+    public static void Hide(bool restoreForeground = false, bool ends = false, bool fades = false) => _window?.Hide(restoreForeground, ends, fades);
 
     /// <summary>长截图开始：固定着、压在选区上的浮窗先藏起来，拍完放回（CoveringWindows）；正在翻译的照常翻完。</summary>
     public static void StepAside(PixelBounds rect)

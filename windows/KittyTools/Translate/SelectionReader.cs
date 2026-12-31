@@ -1,7 +1,8 @@
 // 划词取词：先用 UI Automation 读焦点元素的选中文字（MTA 线程，500 ms 超时）；
 // 读不到再「备份剪贴板 → 发 Ctrl+C → 等剪贴板序号变化（最多 500 ms）→ 读文本 → 还原」。
 // UIA 明确说「焦点在系统的输入框里、选中的是空的」时就是没选中，不发 Ctrl+C 白等（PLAN-v41 R211，mac 11c0fc8a，issue #81；判断在 Core SelectionRead）。
-// 0.12.1 起（PLAN-v70 R429 R430）：网页里会丢段落的先 Ctrl+C、拿不到再用 UIA 读到的；UIA 报空但信不过的只等 250 ms；密码框当没选中；
+// 剪贴板没动（没选中）就不写回去；没等到的那一下可能晚到，放手后再盯 1.5 秒（ClipboardService.WatchLateCopyAsync，PLAN-v70 §8）。
+// 0.12.1 起（PLAN-v70 R429 R430）：网页里会丢段落的先 Ctrl+C、拿不到再用 UIA 读到的；密码框当没选中；
 // 拷来的是文件、是编辑器没选中时拷的整行，不拿去翻；CurrentAsync 只看 UIA（译文粘回去前后核对选区用，不碰剪贴板）。
 // 调用方保证：取到词之前不显示翻译浮窗（先显示会抢走原窗口的焦点，选区就没了）。
 // ponytail: UIA 的超时只是不再等结果，卡住的 COM 调用要等它自己返回；第一版接受。
@@ -32,7 +33,7 @@ internal static class SelectionReader
                 return null;
         }
 
-        var copied = await ReadViaClipboardAsync(SelectionRead.CopyWait(read.Text), cancellationToken);
+        var copied = await ReadViaClipboardAsync(cancellationToken);
         if (copied is null && kind == SelectionReadKind.Web)
         {
             Log.Info($"selection.uia-web chars={read.Text!.Trim().Length}");
@@ -241,7 +242,10 @@ internal static class SelectionReader
            (WebCustomData != 0 && PInvoke.IsClipboardFormatAvailable(WebCustomData) &&
             ClipboardFormats.ReadForProbe(WebCustomData)?[WebCustomData] is { } data && SelectionRead.IsEmptyEditorSelection(data));
 
-    private static async Task<string?> ReadViaClipboardAsync(int wait, CancellationToken cancellationToken)
+    /// <summary>发了 Ctrl+C 最多等剪贴板动多久（毫秒）。mac 看「拷贝」菜单是灰的就少等，Windows 没有统一的菜单可读，一律等满。</summary>
+    private const int CopyWaitMs = 500;
+
+    private static async Task<string?> ReadViaClipboardAsync(CancellationToken cancellationToken)
     {
         var service = ClipboardService.Instance;
         var target = Foreground.Get();
@@ -265,19 +269,32 @@ internal static class SelectionReader
             return null;
         }
 
+        // 上一次划词的 Ctrl+C 还没等到：对面欠着两下，取到字以后另一下还会来
+        var owed = service.AwaitingLateCopy;
         service.PauseForSelection();
         // 停在晾衣绳 / 角落卡 / 钉图上临时挂着的 Ctrl+C 先撤掉，不然这一下落到卡片上、拷的是截图（块 4 复查 B8，mac HoverKeyPanel.releaseAll）
         KeyActivity.ReleaseAll();
-        var backup = ClipboardFormats.CaptureSnapshot();
+        var lent = ClipboardFormats.Lending;
+        if (ClipboardFormats.CaptureSnapshot() is not { } backup)
+        {
+            // 原来的内容存不全：不借，不然放不回去（v62-review-clip 第 2 条）
+            Log.Info("selection.skip-clipboard reason=no-backup");
+            ClipboardFormats.EndBorrow();
+            service.ResumeAfterSelection();
+            return null;
+        }
+
+        var before = PInvoke.GetClipboardSequenceNumber();
+        var sent = false;
         try
         {
-            var before = PInvoke.GetClipboardSequenceNumber();
-            if (!Keyboard.SendCtrlC())
+            sent = Keyboard.SendCtrlC();
+            if (!sent)
             {
                 return null;
             }
 
-            var deadline = Environment.TickCount64 + wait;
+            var deadline = Environment.TickCount64 + CopyWaitMs;
             while (Environment.TickCount64 < deadline)
             {
                 if (PInvoke.GetClipboardSequenceNumber() != before)
@@ -326,12 +343,22 @@ internal static class SelectionReader
         }
         finally
         {
-            if (backup is not null)
+            var untouched = PInvoke.GetClipboardSequenceNumber() == before;
+            if (untouched && !lent)
             {
-                ClipboardFormats.RestoreSnapshot(backup);
+                // 剪贴板没动：里面还是用户那一份，写回去反而少了各家自己的格式（Excel 的单元格、剪切的文件）
+                ClipboardFormats.EndBorrow();
+            }
+            else if (!ClipboardFormats.RestoreSnapshot(backup))
+            {
+                _ = ClipboardService.ReturnLaterAsync(backup, PInvoke.GetClipboardSequenceNumber());
             }
 
             service.ResumeAfterSelection();
+            if (sent && (untouched || owed))
+            {
+                _ = service.WatchLateCopyAsync(backup, target);
+            }
         }
     }
 }

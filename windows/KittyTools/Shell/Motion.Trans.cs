@@ -43,4 +43,48 @@ internal static partial class Motion
                 done?.Invoke();
             }
         });
+
+    /// <summary>一个元素正从旧位置滑过来的那一段（<see cref="SlideOn"/>）。</summary>
+    private sealed class Shift
+    {
+        public SpringRun X;
+        public SpringRun Y;
+        public long Started;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, Shift> Shifts = new();
+
+    /// <summary>
+    /// 同 SlideFrom（布局已经摆好，从差多少的地方滑过来），另外记下这一段：没滑完又挪了一次，起点加上 <see cref="ShiftOf"/>，
+    /// 就从眼下看得见的位置接着走，不先跳回去（mac 的弹簧半路换终点）。
+    /// ponytail: 只接着位置、不接着速度，换向那一下比 mac 硬一点点；看得出来再给 SlideFrom 加速度。
+    /// </summary>
+    public static void SlideOn(FrameworkElement element, double dx, double dy, MotionCurve curve)
+    {
+        if (MotionCurves.Effective(curve, Reduced) is { } spring)
+        {
+            var shift = Shifts.GetValue(element, static _ => new Shift());
+            shift.X = new SpringRun(spring, dx, 0);
+            shift.Y = new SpringRun(spring, dy, 0);
+            shift.Started = System.Diagnostics.Stopwatch.GetTimestamp();
+        }
+        else
+        {
+            Shifts.Remove(element);
+        }
+
+        SlideFrom(element, dx, dy, curve);
+    }
+
+    /// <summary>这个元素眼下还差多少没滑到（没在滑是 0）。</summary>
+    public static (double X, double Y) ShiftOf(FrameworkElement? element)
+    {
+        if (element is null || !Shifts.TryGetValue(element, out var shift))
+        {
+            return (0, 0);
+        }
+
+        var seconds = System.Diagnostics.Stopwatch.GetElapsedTime(shift.Started).TotalSeconds;
+        return (shift.X.At(seconds).Value, shift.Y.At(seconds).Value);
+    }
 }

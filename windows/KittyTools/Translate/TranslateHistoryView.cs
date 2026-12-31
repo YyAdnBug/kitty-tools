@@ -21,7 +21,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Windows.System;
 
 namespace KittyTools;
@@ -60,7 +59,9 @@ internal sealed partial class TranslateHistoryView : Grid
     private int _copyTick;
     private int _hovered = -1;
     private string _savedQuery = string.Empty;
-    private bool _quiet;
+
+    /// <summary>列表现在照着排的搜索词。</summary>
+    private string _searched = string.Empty;
 
     /// <summary>正在走的选中跟随滚动（逐帧采样）：曲线、起点、终点、开始的时刻。</summary>
     private (SpringSpec Spring, double From, double To, long Start)? _scrollAnimation;
@@ -207,6 +208,7 @@ internal sealed partial class TranslateHistoryView : Grid
     {
         _palette.Close();
         SetSearchQuietly(string.Empty);
+        _searched = string.Empty;
         _favoritesOnly = false;
         _pages = 1;
         _selectedId = null;
@@ -234,7 +236,7 @@ internal sealed partial class TranslateHistoryView : Grid
     {
         if (_palette.IsOpen)
         {
-            return HandlePaletteKey(e, control);
+            return HandlePaletteKey(e, control, shift);
         }
 
         switch (e.Key)
@@ -312,29 +314,31 @@ internal sealed partial class TranslateHistoryView : Grid
 
     private void OnSearchChanged()
     {
-        if (_quiet)
-        {
-            return;
-        }
-
         if (_palette.IsOpen)
         {
             _palette.SetFilter(_search.Text);
             return;
         }
 
+        // 字和列表现在照着排的一样就不重搜（启动器、剪贴板同款）：WinUI 的 TextChanged 是之后才发的，关掉菜单把搜索词放回去那一下
+        // 到这里时菜单早关了——当成用户改了字的话，选中跳回第一条
+        if (_search.Text == _searched)
+        {
+            return;
+        }
+
+        _searched = _search.Text;
         _pages = 1;
         _selectedId = null;
         Refresh(keepSelection: false);
         _scroll.ChangeView(null, 0, null, disableAnimation: true);
     }
 
+    /// <summary>程序自己改搜索框里的字（菜单开关时换过滤词）：TextChanged 之后照样来，OnSearchChanged 认「字其实没变」。</summary>
     private void SetSearchQuietly(string text)
     {
-        _quiet = true;
         _search.Text = text;
         _search.SelectionStart = text.Length;
-        _quiet = false;
     }
 
     private void SetScope(bool favoritesOnly)
@@ -413,6 +417,16 @@ internal sealed partial class TranslateHistoryView : Grid
             }
         }
 
+        // 上一次删 / 撤销还没滑完的（连着按删除）：新的一行接着旧的那一行眼下的位置走
+        var sliding = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var piece in _rows.Values.Concat(_headers))
+        {
+            if (piece.Tag is string key && Motion.ShiftOf(piece).Y is var rest && Math.Abs(rest) > 0.5)
+            {
+                sliding[key] = rest;
+            }
+        }
+
         _entries = entries;
         if (!keepSelection || _entries.All(entry => entry.Id != _selectedId))
         {
@@ -468,9 +482,9 @@ internal sealed partial class TranslateHistoryView : Grid
             {
                 Motion.SettleIn(header);
             }
-            else if (Math.Abs(was - top) > 0.5)
+            else if (was - top + sliding.GetValueOrDefault(title) is var moved && Math.Abs(moved) > 0.5)
             {
-                Motion.SlideFrom(header, 0, was - top, MotionCurve.Settle);
+                Motion.SlideOn(header, 0, moved, MotionCurve.Settle);
             }
         }
 
@@ -484,12 +498,12 @@ internal sealed partial class TranslateHistoryView : Grid
                 if (!oldTops.TryGetValue(_entries[index].Id, out var was))
                 {
                     // 新出现的（撤销删除插回的）：从上面一行高的地方滑下来、淡入（mac .move(edge: .top) + .opacity）
-                    Motion.SlideFrom(row, 0, -HistoryListLayout.RowHeight, MotionCurve.Settle);
+                    Motion.SlideOn(row, 0, -HistoryListLayout.RowHeight, MotionCurve.Settle);
                     Motion.SettleIn(row);
                 }
-                else if (Math.Abs(was - top) > 0.5)
+                else if (was - top + sliding.GetValueOrDefault(_entries[index].Id) is var moved && Math.Abs(moved) > 0.5)
                 {
-                    Motion.SlideFrom(row, 0, was - top, MotionCurve.Settle);
+                    Motion.SlideOn(row, 0, moved, MotionCurve.Settle);
                 }
             }
         }
@@ -741,7 +755,7 @@ internal sealed partial class TranslateHistoryView : Grid
             var before = TimeLabel(entry, !copied);
             time.Children.Add(before);
             Motion.FadeIn(label, MotionCurves.FadeInSeconds);
-            Motion.Fade(before, 0f, MotionCurves.FadeInSeconds);
+            Motion.EaseOut(before, 0f, MotionCurves.FadeInSeconds);
         }
 
         Grid.SetColumn(time, 1);
@@ -780,6 +794,7 @@ internal sealed partial class TranslateHistoryView : Grid
         AutomationProperties.SetName(row, entry.Favorite
             ? T("{0}，译文：{1}，已收藏", entry.Source, entry.Result)
             : T("{0}，译文：{1}", entry.Source, entry.Result));
+        SpeakSelected(row, entry.Id == Selected?.Id);
 
         row.PointerEntered += (_, _) => SetHover(index, true);
         row.PointerExited += (_, _) => SetHover(index, false);
@@ -843,7 +858,7 @@ internal sealed partial class TranslateHistoryView : Grid
 
         if (fade)
         {
-            Motion.Fade(hover, shown ? 1f : 0f, MotionCurves.FadeOutSeconds);
+            Motion.Hover(hover, shown);
         }
         else
         {
@@ -910,6 +925,11 @@ internal sealed partial class TranslateHistoryView : Grid
     private void MoveHighlight(MotionCurve curve)
     {
         var index = _entries.FindIndex(entry => entry.Id == Selected?.Id);
+        foreach (var (at, row) in _rows)
+        {
+            SpeakSelected(row, at == index);
+        }
+
         if (index < 0)
         {
             _highlight.Visibility = Visibility.Collapsed;
@@ -1176,8 +1196,11 @@ internal sealed partial class TranslateHistoryView : Grid
         FocusSearch();
     }
 
-    /// <summary>菜单开着时的按键（同启动器）：↑↓ 选、Enter 执行、→ 进子列表、过滤词为空时 ← / Esc 回上一级再关。</summary>
-    private bool HandlePaletteKey(KeyRoutedEventArgs e, bool control)
+    /// <summary>
+    /// 菜单开着时的按键（同启动器）：↑↓ 选、Enter 执行、→ 进子列表、过滤词为空时 ← / Esc 回上一级再关；菜单行右边写着的 Ctrl 组合键
+    /// 先关菜单再照常做。false = 归过滤框。
+    /// </summary>
+    private bool HandlePaletteKey(KeyRoutedEventArgs e, bool control, bool shift)
     {
         switch (e.Key)
         {
@@ -1196,7 +1219,12 @@ internal sealed partial class TranslateHistoryView : Grid
                 _palette.Move(1);
                 return true;
             case VirtualKey.Enter:
-                _palette.Activate();
+                // 一条都没搜到：响一声，菜单留着（mac handleMenuCommand）
+                if (!_palette.Activate())
+                {
+                    SystemSound.Beep();
+                }
+
                 return true;
             case VirtualKey.Right when CaretAtEnd:
                 _palette.EnterSelected();
@@ -1204,6 +1232,13 @@ internal sealed partial class TranslateHistoryView : Grid
             case VirtualKey.K when control:
                 _palette.Close();
                 return true;
+            // 过滤框里有字时 Ctrl+Delete、Ctrl+Z 是在改过滤词，选中了几个字时 Ctrl+C 是在拷过滤词（mac HistoryList.handleKeyEquivalent）
+            case VirtualKey.C when control && (shift || _search.SelectionLength == 0):
+            case VirtualKey.D when control:
+            case VirtualKey.Delete when control && _search.Text.Length == 0:
+            case VirtualKey.Z when control && _search.Text.Length == 0 && TranslationHistory.Instance?.CanUndo == true:
+                _palette.Close();
+                return HandleKey(e, control, shift);
         }
 
         return false;
@@ -1259,6 +1294,10 @@ internal sealed partial class TranslateHistoryView : Grid
 
     // ---- 小零件
 
+    /// <summary>读屏的「已选中」（mac .isSelected）：选中的那一行、生效的范围。</summary>
+    private static void SpeakSelected(FrameworkElement element, bool on)
+        => AutomationProperties.SetItemStatus(element, on ? T("已选中") : string.Empty);
+
     private void Announce(string text)
     {
         var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(_search)
@@ -1272,24 +1311,21 @@ internal sealed partial class TranslateHistoryView : Grid
 
     /// <summary>
     /// 范围胶囊（22 高，mac ScopeCapsule）：选中的强调色 0.16 底 + 强调色字，没选中的无底 secondary 字；plain——系统按钮模板的
-    /// 悬停 / 按下底色都不要，按下缩到 0.97（PressScale）；换选中时底色、字色 snap（0.16 s，关了动画效果直接换）。
+    /// 悬停 / 按下底色都不要，按下缩到 0.97（PressScale）；换选中时底色、字色 snap（关了动画效果直接换）。底单独一层，透明度走弹簧。
     /// </summary>
     private static Button ScopeCapsule(string title, Action select)
     {
-        var pill = new Border
+        var pill = new Grid { Height = 22 };
+        pill.Children.Add(new Border { CornerRadius = new CornerRadius(11) });
+        pill.Children.Add(new TextBlock
         {
-            Height = 22,
-            Padding = new Thickness(10, 0, 10, 0),
-            CornerRadius = new CornerRadius(11),
-            Child = new TextBlock
-            {
-                Text = title,
-                FontSize = 12,
-                FontWeight = FontWeights.Medium,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Theme.SecondaryText(),
-            },
-        };
+            Text = title,
+            FontSize = 12,
+            FontWeight = FontWeights.Medium,
+            Margin = new Thickness(10, 0, 10, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = Theme.SecondaryText(),
+        });
         var button = new Button
         {
             Content = pill,
@@ -1316,38 +1352,24 @@ internal sealed partial class TranslateHistoryView : Grid
 
     private static void StyleCapsule(Button button, bool on)
     {
-        if (button.Content is not Border { Child: TextBlock text } pill)
+        if (button.Content is not Grid { Children: [Border fill, TextBlock text] })
         {
             return;
         }
 
+        SpeakSelected(button, on);
         var accent = Theme.AccentColor;
-        var fill = on ? Theme.Argb(41, accent.R, accent.G, accent.B) : Theme.Argb(0, accent.R, accent.G, accent.B);
-        var ink = on ? Theme.AccentTextColor : (Theme.SecondaryText() as SolidColorBrush)?.Color ?? Colors.Gray;
-        var animate = button.IsLoaded && !Motion.Reduced;
-        var snap = TimeSpan.FromSeconds(MotionCurves.Of(MotionCurve.Snap)?.Duration ?? 0.16);
-        pill.BackgroundTransition = animate ? new BrushTransition { Duration = snap } : null;
-        pill.Background = new SolidColorBrush(fill);
-        if (!animate)
+        fill.Background = new SolidColorBrush(Theme.Argb(41, accent.R, accent.G, accent.B));
+        if (button.IsLoaded)
         {
-            text.Foreground = on ? new SolidColorBrush(ink) : Theme.SecondaryText();
-            return;
+            Motion.FadeAlong(fill, on ? 1f : 0f, MotionCurve.Snap);
+        }
+        else
+        {
+            ElementCompositionPreview.GetElementVisual(fill).Opacity = on ? 1f : 0f;
         }
 
-        // 字色同一条 snap 走过去：动的是这枚自己的一份画刷（主题画刷是全 App 共用的，不能动它）；走完换回主题画刷（跟着深浅色变）
-        var brush = new SolidColorBrush((text.Foreground as SolidColorBrush)?.Color ?? ink);
-        text.Foreground = brush;
-        var change = new ColorAnimation { To = ink, Duration = new Duration(snap), EnableDependentAnimation = true };
-        Storyboard.SetTarget(change, brush);
-        Storyboard.SetTargetProperty(change, "Color");
-        var storyboard = new Storyboard();
-        storyboard.Children.Add(change);
-        storyboard.Completed += (_, _) =>
-        {
-            storyboard.Stop();
-            text.Foreground = on ? new SolidColorBrush(ink) : Theme.SecondaryText();
-        };
-        storyboard.Begin();
+        Motion.InkTo(text, on ? new SolidColorBrush(Theme.AccentTextColor) : Theme.SecondaryText(), MotionCurve.Snap);
     }
 
     /// <summary>分组标题：24 高、11 semibold tertiary，缩进 10（行内边距）、贴底留 2。</summary>

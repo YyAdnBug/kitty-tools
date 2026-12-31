@@ -4,6 +4,7 @@ using KittyTools.Core;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 
 namespace KittyTools;
@@ -29,11 +30,11 @@ internal static class InputRing
         // 平时那圈线、焦点环、外面一圈光各是一层。光画在框底下（框底是半透明的，里面那一半也透出来），线叠在框上
         var rest = Ring(corner, 0);
         rest.BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 128, 128, 128));
-        rest.OpacityTransition = Fade();
         var focused = Ring(corner, 0);
-        focused.Opacity = 0;
-        focused.OpacityTransition = Fade();
-        var glow = new Grid { IsHitTestVisible = false, Opacity = 0, OpacityTransition = Fade() };
+        var glow = new Grid { IsHitTestVisible = false };
+        // 透明度都放在合成层上（XAML 的 Opacity 不碰），淡变是 mac 的 easeOut
+        ElementCompositionPreview.GetElementVisual(focused).Opacity = 0f;
+        ElementCompositionPreview.GetElementVisual(glow).Opacity = 0f;
         var layers = GlowRings.Select(item => (Ring: Ring(corner, item.Inset), item.Alpha)).ToArray();
         foreach (var (ring, _) in layers)
         {
@@ -58,15 +59,13 @@ internal static class InputRing
                 }
             }
 
-            focused.Opacity = on ? 1 : 0;
-            glow.Opacity = on ? 1 : 0;
-            rest.Opacity = on ? 0 : 1;
+            Motion.EaseOut(focused, on ? 1f : 0f, MotionCurves.FadeInSeconds);
+            Motion.EaseOut(glow, on ? 1f : 0f, MotionCurves.FadeInSeconds);
+            Motion.EaseOut(rest, on ? 0f : 1f, MotionCurves.FadeInSeconds);
         }
 
         return (frame, Show);
     }
-
-    private static ScalarTransition Fade() => new() { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) };
 
     /// <summary>1 DIP 的一圈：inset 往里缩（负数往外放），圆角跟着。</summary>
     private static Border Ring(double corner, double inset) => new()
