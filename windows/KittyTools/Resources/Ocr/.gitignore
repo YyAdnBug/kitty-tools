@@ -1,0 +1,3 @@
+# 识字模型不进仓库（一个版本 31 MB）：跑 windows/tools/fetch-ocr-models.ps1 按固定版本号拉到这里
+*.onnx
+*.partial

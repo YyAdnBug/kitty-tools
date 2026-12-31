@@ -7,14 +7,13 @@
 // 「保留截图历史」关掉或截图功能关掉时不记、已记的留着。
 // 图不进每日备份、历史不进同步。写图在线程池，库只在 UI 线程上碰（和别的几个 store 共用主库连接）。
 // 图里的字（PLAN-v42 R216，mac 75fdf28e N2）：截图、长截图记下来以后，闲下来 5 秒（没在框选、长截图、录制，没开省电模式）一条一条在
-// 后台识（OcrService.RecognizeAsync，和「识字」同一条路：小字放大重认、词拼回一行；长截图按段解码，复查 C9），旧的也补；录屏、录音、GIF 不识。
-// 没装识字组件时这一轮停下、不记成识不成（复查 B11，同 OcrQueue），新截一张、重启、打开截图功能时再试。存在 shots 表的 ocr_text（null = 还没识，
+// 后台识（OcrService.RecognizeFileAsync，和「识字」同一条路；长截图按段解码，复查 C9），旧的也补，识过的不重识（PLAN-v59 Q4）；录屏、录音、GIF 不识。
+// 没有能用的识字引擎时这一轮停下、不记成识不成（复查 B11，同 OcrQueue），新截一张、重启、打开截图功能时再试。存在 shots 表的 ocr_text（null = 还没识，
 // "" = 识过、图里没字），历史窗口按它搜、命中时卡片底下露一行摘录。原图换过（马赛克打进原图、裁过）就清掉重识：打码底下的字不能留在库里。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
 using Windows.Graphics.Imaging;
-using Windows.Media.Ocr;
 using Windows.Storage;
 
 namespace KittyTools;
@@ -851,109 +850,13 @@ internal sealed class ShotHistory
         ScheduleText();
     }
 
-    /// <summary>每次解码、识字的那一段有多少行（复查 C9）：4K 宽的长截图一段约 30 MB，原来整张 / 一万行一解要上百 MB。</summary>
-    private const int TextBandRows = 2000;
-
     /// <summary>
-    /// 识一张原图（线程池上）：识不了（文件没了、解不开）返回 null，没字返回 ""；没装识字组件时 OcrService 抛 InvalidOperationException
-    /// （ReadNextText 认出来停下）。和「识字」同一条路（OcrService.RecognizeAsync：小字放大重认、词拼回一行、中日韩之间的空格去掉，复查 A7）。
-    /// 先整个读进内存（带 FILE_SHARE_DELETE，读完就放手：打码回写原图的 File.Move 不撞，复查 B3）。宽过识字上限的按比例缩到上限；
-    /// 长截图按段解码（复查 C9，BitmapTransform.Bounds 一次只解 TextBandRows 行），段尾往上 400 行里找一行空白切（同
-    /// OcrService.RecognizeTallAsync / OcrScale.Bands 的口径，找不到硬切），攒够 MaxTextCharacters 个字就停（库里也只留这么多）。
+    /// 识一张原图（线程池上）：识不了（文件没了、解不开）返回 null，没字返回 ""；一个引擎都没有时抛 InvalidOperationException
+    /// （ReadNextText 认出来停下）。先整个读进内存（带 FILE_SHARE_DELETE，读完就放手：打码回写原图的 File.Move 不撞，复查 B3）；
+    /// 攒够 MaxTextCharacters 个字就停（库里也只留这么多）。
     /// </summary>
     private static async Task<string?> RecognizeFileAsync(string path)
-    {
-        if (ReadFile(path) is not { } bytes)
-        {
-            return null;
-        }
-
-        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-        using (var writer = new Windows.Storage.Streams.DataWriter(stream))
-        {
-            writer.WriteBytes(bytes);
-            await writer.StoreAsync();
-            writer.DetachStream();
-        }
-
-        stream.Seek(0);
-        var decoder = await BitmapDecoder.CreateAsync(stream);
-        var max = OcrEngine.MaxImageDimension;
-        var width = decoder.PixelWidth;
-        var height = decoder.PixelHeight;
-        if (width > max)
-        {
-            height = (uint)Math.Max(1, Math.Round(height * (double)max / width));
-            width = max;
-        }
-
-        var parts = new List<string>();
-        var characters = 0;
-        var stride = (int)width * 4;
-        for (uint top = 0; top < height && characters < ShotHistoryRules.MaxTextCharacters;)
-        {
-            var rows = Math.Min((uint)TextBandRows, height - top);
-            using var bitmap = await decoder.GetSoftwareBitmapAsync(
-                BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
-                new BitmapTransform
-                {
-                    ScaledWidth = width,
-                    ScaledHeight = height,
-                    InterpolationMode = BitmapInterpolationMode.Fant,
-                    Bounds = new BitmapBounds { X = 0, Y = top, Width = width, Height = rows },
-                },
-                ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
-            var pixels = new byte[stride * (int)rows];
-            var buffer = new Windows.Storage.Streams.Buffer((uint)pixels.Length);
-            bitmap.CopyToBuffer(buffer);
-            using (var reader = Windows.Storage.Streams.DataReader.FromBuffer(buffer))
-            {
-                reader.ReadBytes(pixels);
-            }
-
-            // 不是最后一段：从段尾往上 400 行里找一行空白，在那儿切（别把一行字切成两半），下一段从切口接着解
-            var cut = (int)rows;
-            if (top + rows < height)
-            {
-                for (var row = cut - 1; row > Math.Max(0, cut - 400); row--)
-                {
-                    if (IsBlankRow(pixels, stride, row))
-                    {
-                        cut = row + 1;
-                        break;
-                    }
-                }
-            }
-
-            var slice = cut == rows ? pixels : pixels[..(cut * stride)];
-            var (text, _) = await OcrService.RecognizeAsync(slice, (int)width, cut, joined: false);
-            if (text.Trim() is { Length: > 0 } found)
-            {
-                parts.Add(found);
-                characters += found.Length;
-            }
-
-            top += (uint)cut;
-        }
-
-        return string.Join('\n', parts);
-    }
-
-    /// <summary>这一行是不是一种颜色（同 OcrService.RecognizeTallAsync 的 IsBlank）。</summary>
-    private static bool IsBlankRow(byte[] bgra, int stride, int row)
-    {
-        var start = row * stride;
-        for (var offset = 4; offset < stride; offset += 4)
-        {
-            if (bgra[start + offset] != bgra[start] || bgra[start + offset + 1] != bgra[start + 1] ||
-                bgra[start + offset + 2] != bgra[start + 2])
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+        => ReadFile(path) is { } bytes ? await OcrService.RecognizeFileAsync(bytes, ShotHistoryRules.MaxTextCharacters) : null;
 
     private static PixelBounds? ParseFrame(string? text)
     {

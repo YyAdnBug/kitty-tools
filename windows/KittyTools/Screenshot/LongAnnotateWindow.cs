@@ -1091,7 +1091,7 @@ internal sealed partial class LongAnnotateWindow
         catch (Exception ex)
         {
             Log.Error("long-annotate.ocr-failed", ex);
-            NoticeHost.Show(T("识字失败"), ex.Message, NoticeTone.Error);
+            OcrService.ShowFailed(ex);
         }
         finally
         {

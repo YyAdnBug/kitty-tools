@@ -34,6 +34,7 @@ internal static partial class MemoryProbe
             if (Fast)
             {
                 IdleReclaimer.DelaySeconds = 5;
+                PaddleOcr.IdleSeconds = 8;
             }
 
             Log.Info($"memprobe.begin fast={Fast} wait={IdleSeconds}s settle={SettleSeconds}s");
@@ -183,6 +184,13 @@ internal static partial class MemoryProbe
             await Task.Delay(IdleSeconds * 1000);
             Report("pin-window");
 
+            // PLAN-v59 §3.7：识完字、会话还留着时一次；放掉（最后一次用完 60 秒）再歇够了一次，要回到识字之前 +5 MB 以内
+            await ProbeOcrAsync();
+            await Task.Delay(IdleSeconds * 1000);
+            Report("ocr");
+            await Task.Delay((Math.Max(0, PaddleOcr.IdleSeconds - IdleSeconds) + SettleSeconds) * 1000);
+            Report("ocr-settled");
+
             ShellRuntime.Instance?.ShowSettings(welcome: false);
             await Task.Delay(1500);
             ShellRuntime.Instance?.CloseSettings();
@@ -322,6 +330,24 @@ internal static partial class MemoryProbe
         catch (Exception ex)
         {
             Log.Warn($"memprobe.pin-failed {ex.GetType().Name}");
+        }
+    }
+
+    /// <summary>识三遍探针自己画的图（不碰用户的东西），走真的 OcrService。</summary>
+    private static async Task ProbeOcrAsync()
+    {
+        try
+        {
+            var (bgra, width, height) = OcrProbe.DrawSample(1280, 800);
+            for (var run = 0; run < 3; run++)
+            {
+                var (_, lines) = await OcrService.RecognizeAsync(bgra, width, height);
+                Log.Info($"memprobe.ocr-run lines={lines.Count}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"memprobe.ocr-failed {ex.GetType().Name}");
         }
     }
 

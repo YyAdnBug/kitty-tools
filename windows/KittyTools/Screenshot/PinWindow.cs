@@ -1413,7 +1413,7 @@ internal sealed partial class PinWindow : Window
         catch (Exception ex)
         {
             Log.Error("pin.translate-failed", ex);
-            NoticeHost.Show(T("识字失败"), ex.GetType().Name, NoticeTone.Error);
+            OcrService.ShowFailed(ex);
         }
     }
 
@@ -1447,7 +1447,7 @@ internal sealed partial class PinWindow : Window
         catch (Exception ex)
         {
             Log.Error("pin.ocr-failed", ex);
-            NoticeHost.Show(T("识字失败"), ex.Message, NoticeTone.Error);
+            OcrService.ShowFailed(ex);
         }
     }
 

@@ -15,6 +15,7 @@ public static class AutomatedRunRules
         "--update-e2e",
         "--notice-anim-test",
         "--height-anim-test",
+        "--ocr-probe",
     };
 
     private static readonly string[] Variables =

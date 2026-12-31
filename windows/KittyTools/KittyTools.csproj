@@ -64,6 +64,8 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.1.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.5.1" />
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
+    <!-- 识字用的 PP-OCRv6 在它上面跑（PLAN-v59，Screenshot/PaddleOcr.cs），只用 CPU。升级时 Resources\Ocr\LICENSE.txt 里的许可跟着换 -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.367">
@@ -99,6 +101,9 @@
     <Content Include="Resources\notes-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- 窗口布局的公式改写自 Rectangle（MIT，PLAN-v55）：同上，和 mac 同一份 -->
     <Content Include="Resources\rectangle-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 识字的模型（PP-OCRv6 small，PLAN-v59）：两个 .onnx 不进仓库，tools\fetch-ocr-models.ps1 按固定版本号拉；字表和许可在仓库里 -->
+    <Content Include="Resources\Ocr\*.onnx" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Resources\Ocr\*.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="NativeMethods.txt" />
     <None Include="NativeMethods.json" />
   </ItemGroup>
@@ -136,5 +141,52 @@
     <Error
       Condition="!Exists('$(PublishDir)Microsoft.UI.Xaml.Controls.pri')"
       Text="发布目录里没有 Microsoft.UI.Xaml.Controls.pri：NavigationView 等控件的样式会缺失。" />
+  </Target>
+  <!--
+    识字的模型没拉（PLAN-v59 §3.1）：Debug 照样能编、能跑，识字走系统的，只提一句；Release 发布直接失败，
+    不然发出去的包安静地退回系统识字，看起来像没换。
+  -->
+  <PropertyGroup>
+    <OcrModelsMissing Condition="!Exists('Resources\Ocr\ppocrv6_small_det.onnx') Or !Exists('Resources\Ocr\ppocrv6_small_rec.onnx')">true</OcrModelsMissing>
+  </PropertyGroup>
+  <Target Name="NoteMissingOcrModels" BeforeTargets="CoreCompile" Condition="'$(OcrModelsMissing)' == 'true'">
+    <Message Importance="high" Text="识字的模型还没拉，这次编出来的识字走系统的：跑 windows/tools/fetch-ocr-models.ps1" />
+  </Target>
+  <Target Name="RequireOcrModels" BeforeTargets="PrepareForPublish" Condition="'$(Configuration)' == 'Release' And '$(OcrModelsMissing)' == 'true'">
+    <Error Text="识字的模型没拉，不能发布：先跑 windows/tools/fetch-ocr-models.ps1（PLAN-v59 §3.1）。" />
+  </Target>
+  <!--
+    onnxruntime.dll 依赖 VC++ 运行库这四个 DLL（App 别的 DLL 都不依赖），没装的电脑上加载不了、会安静地退回系统识字（REVIEW R337）。
+    微软允许它们随程序分发：从本机 VS 的 VC\Redist 里拷默认的那一版到 exe 旁边（找 DLL 时程序目录先于 System32），找不到就发布失败。
+    onnxruntime 包里用不上的顺手删掉：.lib（azure 那个 20.9 MB）、只有 GPU 才用的 onnxruntime_providers_shared.dll。
+  -->
+  <Target Name="CopyVcRuntimeToPublish" AfterTargets="Publish">
+    <PropertyGroup>
+      <VsWhereExe>$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe</VsWhereExe>
+      <VcRuntimeArch>x64</VcRuntimeArch>
+      <VcRuntimeArch Condition="'$(RuntimeIdentifier)' == 'win-arm64'">arm64</VcRuntimeArch>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(VsWhereExe)')" Text="找不到 $(VsWhereExe)：VC++ 运行库要从 Visual Studio / Build Tools 里拷（PLAN-v59 §3.1）。" />
+    <Exec Command="&quot;$(VsWhereExe)&quot; -latest -products * -find VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt" ConsoleToMSBuild="true" StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="VcRedistVersionFile" />
+    </Exec>
+    <Error Condition="!Exists('$(VcRedistVersionFile)')" Text="Visual Studio 里没有 VC++ 运行库（$(VcRedistVersionFile)）：装「使用 C++ 的桌面开发」。" />
+    <PropertyGroup>
+      <VcRedistDir>$([System.IO.Path]::GetDirectoryName('$(VcRedistVersionFile)'))\..\..\Redist\MSVC\$([System.IO.File]::ReadAllText('$(VcRedistVersionFile)').Trim())\$(VcRuntimeArch)</VcRedistDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <VcRuntimeDll Include="$(VcRedistDir)\Microsoft.VC*.CRT\msvcp140.dll;$(VcRedistDir)\Microsoft.VC*.CRT\msvcp140_1.dll;$(VcRedistDir)\Microsoft.VC*.CRT\vcruntime140.dll;$(VcRedistDir)\Microsoft.VC*.CRT\vcruntime140_1.dll" />
+      <UnusedOrtFile Include="$(PublishDir)onnxruntime*.lib;$(PublishDir)onnxruntime_providers_shared.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(VcRuntimeDll)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Delete Files="@(UnusedOrtFile)" />
+  </Target>
+  <Target Name="VerifyOcrInPublish" AfterTargets="CopyVcRuntimeToPublish">
+    <ItemGroup>
+      <OcrPublishFile Include="onnxruntime.dll;msvcp140.dll;msvcp140_1.dll;vcruntime140.dll;vcruntime140_1.dll;Resources\Ocr\ppocrv6_small_dict.txt;Resources\Ocr\LICENSE.txt" />
+      <OcrPublishFile Include="Resources\Ocr\ppocrv6_small_det.onnx;Resources\Ocr\ppocrv6_small_rec.onnx" Condition="'$(Configuration)' == 'Release'" />
+      <OcrPublishMissing Include="@(OcrPublishFile)" Condition="!Exists('$(PublishDir)%(Identity)')" />
+    </ItemGroup>
+    <Error Condition="'@(OcrPublishMissing)' != ''" Text="发布目录里缺识字要用的文件：@(OcrPublishMissing, '、')（PLAN-v59 §3.1）。" />
   </Target>
 </Project>

@@ -17,6 +17,15 @@ public sealed class OcrScaleTests
     }
 
     [TestMethod]
+    public void BlankRow_IsOneColorAllTheWay()
+    {
+        // 3 像素宽、两行：第一行一种颜色（透明度不管），第二行最后一个像素差一点
+        byte[] bgra = [9, 8, 7, 255, 9, 8, 7, 0, 9, 8, 7, 255, 9, 8, 7, 255, 9, 8, 7, 255, 9, 8, 6, 255];
+        Assert.IsTrue(OcrScale.IsBlankRow(bgra, 12, 0));
+        Assert.IsFalse(OcrScale.IsBlankRow(bgra, 12, 1));
+    }
+
+    [TestMethod]
     public void PadsWithTheMostCommonEdgeColor()
     {
         // 3 × 2，左上角一个别的颜色：四周补成多数的那种，原图原样在中间（REVIEW R350）

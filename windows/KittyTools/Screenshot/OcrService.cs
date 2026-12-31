@@ -1,7 +1,10 @@
-// 识字：Windows.Media.Ocr。超过 MaxImageDimension 先等比缩小；字太小时放大再认一遍、框得太小时补一圈背景（OcrScale，同 Text Grab）；中日韩文字之间的空格去掉；
-// 按行框切段、段内接行交给 Core 的 OcrText（和 mac 的 OCR.paragraphs / joiningLines 同一套规则）。
-// 引擎按「设置里的第一 / 第二语言」挑（Core OcrLanguages）：用户语言的识字引擎里只有英文时，中文是识别不出来的，
-// 要按没装组件处理，而不是随便拿一个引擎硬认（第二版 §2 P3）。剪贴板图片的后台识字（OcrQueue）也从这里挑。
+// 识字的唯一入口。两个引擎：
+// 1. 随包的 PP-OCRv6（PaddleOcr，PLAN-v59）：设置里的第一、第二语言它都认得就用它，不用装任何系统组件；
+// 2. 系统的 Windows.Media.Ocr：退路——模型加载不了、这一次出错、用户的语言模型认不了（韩文、俄文……）时用。
+//    超过 MaxImageDimension 先等比缩小；字太小时放大再认一遍、框得太小时补一圈背景（OcrScale，同 Text Grab）；中日韩文字之间的空格去掉。
+//    引擎按「设置里的第一 / 第二语言」挑（Core OcrLanguages）：用户语言的识字引擎里只有英文时，中文是识别不出来的，
+//    要按没装组件处理，而不是随便拿一个引擎硬认（第二版 §2 P3）。
+// 两个给的都是（字，行框 + 词框），按行框切段、段内接行交给 Core 的 OcrText（和 mac 的 OCR.paragraphs / joiningLines 同一套规则）。
 // 识字的几个入口（框选识字、截图工具栏、钉图、截图历史、长图标注）先过 CopyBarcodesAsync：有二维码 / 条码就拷码的内容（REVIEW R105）。
 using KittyTools.Core;
 using KittyTools.Core.Barcodes;
@@ -16,14 +19,36 @@ namespace KittyTools;
 
 internal static class OcrService
 {
-    public static bool HasEngine => PickEngine() is not null;
+    /// <summary>有没有能用的引擎；随包的那个只看文件在不在、坏没坏，不为了判断去加载。</summary>
+    public static bool HasEngine => UsesPaddle || PickEngine() is not null;
+
+    /// <summary>这次识字用随包的引擎。测试档能用 KITTY_OCR_ENGINE=windows / paddle 强制一边（自检、排查用）。</summary>
+    public static bool UsesPaddle
+    {
+        get
+        {
+            var forced = Paths.IsTestProfile ? Environment.GetEnvironmentVariable("KITTY_OCR_ENGINE") : null;
+            var (first, second) = Languages();
+            return forced != "windows" && PaddleOcr.Available &&
+                   (forced == "paddle" || (OcrLanguages.BundledReads(first) && OcrLanguages.BundledReads(second)));
+        }
+    }
+
+    /// <summary>马上要识字了（识字、截图翻译一开始框选）：先在后台把随包的引擎加载好。</summary>
+    public static void Prewarm()
+    {
+        if (UsesPaddle)
+        {
+            PaddleOcr.Prewarm();
+        }
+    }
 
     /// <summary>装没装能用的识字组件，装着就记住（截图遮罩每次框选要问，建一个引擎十几毫秒；没装的每次重看，装好了马上认得）。</summary>
     public static bool Installed => _installed || (_installed = HasEngine);
     private static bool _installed;
 
-    /// <summary>挑一个读得了用户语言的引擎（规则在 Core OcrLanguages，REVIEW R357）；没装返回 null，提示用 <see cref="ShowMissing"/>。</summary>
-    public static OcrEngine? PickEngine()
+    /// <summary>挑一个读得了用户语言的系统引擎（规则在 Core OcrLanguages，REVIEW R357）；没装返回 null，提示用 <see cref="ShowMissing"/>。</summary>
+    private static OcrEngine? PickEngine()
     {
         try
         {
@@ -66,6 +91,21 @@ internal static class OcrService
             NoticeActions.SystemSettings("ms-settings:regionlanguage"));
     }
 
+    /// <summary>
+    /// 识字抛了错：半路发现一个引擎都没有（随包的加载不了、系统的又没装）就照「没装」提示，别的说「识字失败」。
+    /// </summary>
+    public static void ShowFailed(Exception ex)
+    {
+        if (HasEngine)
+        {
+            NoticeHost.Show(T("识字失败"), ex.Message, NoticeTone.Error);
+        }
+        else
+        {
+            ShowMissing();
+        }
+    }
+
     private static (Lang First, Lang Second) Languages()
         => Langs.Pair(SettingsService.Current.TranslateFirstLanguage, SettingsService.Current.TranslateSecondLanguage);
 
@@ -76,9 +116,24 @@ internal static class OcrService
         bool joined = true,
         string separator = "\n")
     {
-        // 拿字的入口都先看 HasEngine；走到这里还没有合适的，是一键打码：号码、邮箱用哪个引擎都认得，有就用
-        var engine = PickEngine() ?? OcrEngine.TryCreateFromUserProfileLanguages()
-            ?? throw new InvalidOperationException(T("没装可用的识字组件"));
+        var lines = UsesPaddle ? await PaddleOcr.RecognizeAsync(bgra, width, height) : null;
+        if (lines is null)
+        {
+            // 拿字的入口都先看 HasEngine；走到这里还没有合适的，是一键打码：号码、邮箱用哪个引擎都认得，有就用
+            var engine = PickEngine() ?? OcrEngine.TryCreateFromUserProfileLanguages();
+            lines = engine is not null
+                ? await RecognizeWithSystemAsync(engine, bgra, width, height)
+                : await PaddleOcr.RecognizeAsync(bgra, width, height)
+                  ?? throw new InvalidOperationException(T("没装可用的识字组件"));
+        }
+
+        return (OcrText.Text(lines, joined, separator), lines);
+    }
+
+    /// <summary>系统的识字。</summary>
+    private static async Task<IReadOnlyList<CoreOcrLine>> RecognizeWithSystemAsync(OcrEngine engine, byte[] bgra, int width, int height)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var maximum = (int)OcrEngine.MaxImageDimension;
         var (pixels, scaledWidth, scaledHeight) = Fit(bgra, width, height, maximum);
         // 框得很小：先补一圈背景（OcrScale.Pad），框最后挪回来
@@ -162,7 +217,8 @@ internal static class OcrService
             lines.Add(new CoreOcrLine(text, Back(box), words));
         }
 
-        return (OcrText.Text(lines, joined, separator), lines);
+        Log.Info($"ocr.recognize engine=windows ms={clock.ElapsedMilliseconds} size={width}x{height} lines={lines.Count}");
+        return lines;
     }
 
     /// <summary>
@@ -226,22 +282,8 @@ internal static class OcrService
         }
 
         var stride = width * 4;
-        bool IsBlank(int row)
-        {
-            var start = row * stride;
-            for (var offset = 4; offset < stride; offset += 4)
-            {
-                if (bgra[start + offset] != bgra[start] || bgra[start + offset + 1] != bgra[start + 1] || bgra[start + offset + 2] != bgra[start + 2])
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
         var parts = new List<string>();
-        foreach (var (top, rows) in OcrScale.Bands(height, maximum, 400, IsBlank))
+        foreach (var (top, rows) in OcrScale.Bands(height, maximum, 400, row => OcrScale.IsBlankRow(bgra, stride, row)))
         {
             var slice = new byte[rows * stride];
             System.Buffer.BlockCopy(bgra, top * stride, slice, 0, slice.Length);
@@ -253,6 +295,86 @@ internal static class OcrService
         }
 
         return string.Join("\n", parts);
+    }
+
+    /// <summary>每次解码、识字的那一段有多少行（截图历史复查 C9）：4K 宽的长截图一段约 30 MB，整张解要上百 MB。</summary>
+    private const int FileBandRows = 2000;
+
+    /// <summary>
+    /// 后台识字用（剪贴板的图片、截图历史）：file 是 PNG / JPG 的全部字节，按段解码、一段一段认，行首尾接上；攒够 maxCharacters 个字就停。
+    /// 解不开、认的时候出错就抛出去。宽过系统识字上限的按比例缩到上限；段尾往上 400 行里找一行空白切（同 RecognizeTallAsync，找不到硬切）。
+    /// </summary>
+    public static async Task<string> RecognizeFileAsync(byte[] file, int maxCharacters)
+    {
+        using var stream = new InMemoryRandomAccessStream();
+        using (var writer = new DataWriter(stream))
+        {
+            writer.WriteBytes(file);
+            await writer.StoreAsync();
+            writer.DetachStream();
+        }
+
+        stream.Seek(0);
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        var max = OcrEngine.MaxImageDimension;
+        var width = decoder.PixelWidth;
+        var height = decoder.PixelHeight;
+        if (width > max)
+        {
+            height = (uint)Math.Max(1, Math.Round(height * (double)max / width));
+            width = max;
+        }
+
+        var parts = new List<string>();
+        var characters = 0;
+        var stride = (int)width * 4;
+        for (uint top = 0; top < height && characters < maxCharacters;)
+        {
+            var rows = Math.Min((uint)FileBandRows, height - top);
+            using var bitmap = await decoder.GetSoftwareBitmapAsync(
+                BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
+                new BitmapTransform
+                {
+                    ScaledWidth = width,
+                    ScaledHeight = height,
+                    InterpolationMode = BitmapInterpolationMode.Fant,
+                    Bounds = new BitmapBounds { X = 0, Y = top, Width = width, Height = rows },
+                },
+                ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
+            var pixels = new byte[stride * (int)rows];
+            var buffer = new Windows.Storage.Streams.Buffer((uint)pixels.Length);
+            bitmap.CopyToBuffer(buffer);
+            using (var reader = DataReader.FromBuffer(buffer))
+            {
+                reader.ReadBytes(pixels);
+            }
+
+            // 不是最后一段：从段尾往上 400 行里找一行空白，在那儿切（别把一行字切成两半），下一段从切口接着解
+            var cut = (int)rows;
+            if (top + rows < height)
+            {
+                for (var row = cut - 1; row > Math.Max(0, cut - 400); row--)
+                {
+                    if (OcrScale.IsBlankRow(pixels, stride, row))
+                    {
+                        cut = row + 1;
+                        break;
+                    }
+                }
+            }
+
+            var slice = cut == rows ? pixels : pixels[..(cut * stride)];
+            var (text, _) = await RecognizeAsync(slice, (int)width, cut, joined: false);
+            if (text.Trim() is { Length: > 0 } found)
+            {
+                parts.Add(found);
+                characters += found.Length;
+            }
+
+            top += (uint)cut;
+        }
+
+        return string.Join('\n', parts);
     }
 
     private static async Task<OcrResult> RecognizeOnceAsync(OcrEngine engine, byte[] pixels, int width, int height)

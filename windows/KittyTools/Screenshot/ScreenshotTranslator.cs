@@ -75,7 +75,9 @@ internal static class ScreenshotTranslator
         catch (Exception ex) when (ex is not OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             Log.Warn($"screenshot.overlay-ocr-failed {ex.GetType().Name}");
-            throw new Failure(FailureKind.Recognize, T("识别失败"));
+            throw OcrService.HasEngine
+                ? new Failure(FailureKind.Recognize, T("识别失败"))
+                : new Failure(FailureKind.NoEngine, T("没装可用的识字组件"));
         }
 
         cancellationToken.ThrowIfCancellationRequested();

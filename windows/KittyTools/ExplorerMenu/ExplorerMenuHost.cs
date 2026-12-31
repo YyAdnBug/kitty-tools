@@ -811,6 +811,11 @@ internal static partial class ExplorerMenuHost
             catch (Exception ex)
             {
                 Log.Warn($"explorer.ocr-failed {ex.GetType().Name}");
+                if (!OcrService.HasEngine)
+                {
+                    OcrService.ShowMissing();
+                    return;
+                }
             }
         }
 
@@ -904,7 +909,7 @@ internal static partial class ExplorerMenuHost
         catch (Exception ex)
         {
             Log.Warn($"explorer.translate-failed {ex.GetType().Name}");
-            NoticeHost.Show(T("识字失败"), ex.GetType().Name, NoticeTone.Error);
+            OcrService.ShowFailed(ex);
         }
     }
 

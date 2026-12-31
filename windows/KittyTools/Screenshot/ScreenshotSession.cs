@@ -141,6 +141,7 @@ internal sealed partial class ScreenshotSession
         // 遮罩一拿前台，没固定的面板照旧自己收起（失去激活就收），冻结帧里还是有它。
         if (mode is ScreenshotMode.Ocr or ScreenshotMode.Translate)
         {
+            OcrService.Prewarm();
             // ponytail: OverlayHost 读不到剪贴板面板固定没固定，固定着的也收；要分就给 OverlayHost 加 IsPinned
             OverlayHost.Hide(restoreForeground: false);
             if (!SettingsService.Current.TranslatePinned)
@@ -1396,7 +1397,7 @@ internal sealed partial class ScreenshotSession
         catch (Exception ex)
         {
             Log.Error("screenshot.ocr-failed", ex);
-            NoticeHost.Show(T("识字失败"), ex.Message, NoticeTone.Error);
+            OcrService.ShowFailed(ex);
         }
 
         Finish();
@@ -1455,7 +1456,15 @@ internal sealed partial class ScreenshotSession
         catch (Exception ex)
         {
             Log.Error("screenshot.translate-failed", ex);
-            NoticeHost.Show(T("截图翻译失败"), ex.Message, NoticeTone.Error);
+            if (OcrService.HasEngine)
+            {
+                NoticeHost.Show(T("截图翻译失败"), ex.Message, NoticeTone.Error);
+            }
+            else
+            {
+                OcrService.ShowMissing();
+            }
+
             Finish();
         }
     }
