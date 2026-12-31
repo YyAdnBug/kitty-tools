@@ -26,16 +26,23 @@ internal sealed record ClipboardRead(
 /// 所以这次没记下来（PLAN-v29 C3：下次打开剪贴板面板时底栏说一声）。
 /// </summary>
 /// ImageTooLarge：有图、但超过大小上限读不出来（PLAN-v40 R203，计进「上次以来 N 条没记录」）。
-internal sealed record ClipboardCapture(bool IsPrivate, ClipboardRead? Content, bool TextTooLarge = false, bool ImageTooLarge = false);
+/// Unread：写着有文字 / 文件、要却没给（写入方还没放好）：不当成看过了，过一会儿再读（PLAN-v68，mac ClipboardWatcher 的三轮）。
+internal sealed record ClipboardCapture(
+    bool IsPrivate, ClipboardRead? Content, bool TextTooLarge = false, bool ImageTooLarge = false, bool Unread = false);
 
-/// <summary>划词取词的 Ctrl+C 兜底：只备份这几样常用格式，还原时再写回去。</summary>
+/// <summary>
+/// 借剪贴板之前存下的原样（划词取词的 Ctrl+C 兜底、片段展开）：只备份这几样常用格式，还原时再写回去。Private：原来带着「不要记录」的标记，
+/// 放回时一起放回去。Word、Excel 的链接格式（Link Source、ObjectLink……）从来不要：要了它就在文档里插书签，没动过的文档变成「已修改」
+/// （mac Paster.borrowable）。
+/// </summary>
 internal sealed record ClipboardSnapshot(
     string? Text,
     string? Html,
     string? Rtf,
     byte[]? Png,
     byte[]? Dib,
-    IReadOnlyList<string> Files);
+    IReadOnlyList<string> Files,
+    bool Private = false);
 
 internal static unsafe partial class ClipboardFormats
 {
@@ -63,6 +70,12 @@ internal static unsafe partial class ClipboardFormats
     public static readonly uint ExcludeFromMonitorFormat = Register("ExcludeClipboardContentFromMonitorProcessing");
     public static readonly uint ClipboardViewerIgnoreFormat = Register("Clipboard Viewer Ignore");
     public static readonly uint CanIncludeInHistoryFormat = Register("CanIncludeInClipboardHistory");
+
+    /// <summary>「复制图片」时有的程序单独放的那个网址（ClipboardSourceRules.IsImageAddress）。</summary>
+    private static readonly uint UrlFormat = Register("UniformResourceLocatorW");
+
+    /// <summary>上一次 <see cref="Capture"/> 读完、还没关剪贴板那一刻的序号（这时别的程序写不进来）。</summary>
+    public static uint ReadSequence { get; private set; }
 
     /// <summary>密码管理器等打的「不要记录」标记。</summary>
     public static bool IsPrivate()
@@ -106,17 +119,25 @@ internal static unsafe partial class ClipboardFormats
                 return new ClipboardCapture(false, ReadTextOnly());
             }
 
-            var content = ReadCore(out var tooLarge, out var imageTooLarge);
-            return new ClipboardCapture(false, content, TextTooLarge: tooLarge && content is null, ImageTooLarge: imageTooLarge && content is null);
+            var content = ReadCore(out var tooLarge, out var imageTooLarge, out var unread);
+            return new ClipboardCapture(
+                false, content, TextTooLarge: tooLarge && content is null, ImageTooLarge: imageTooLarge && content is null, Unread: unread && content is null);
         }
         finally
         {
+            ReadSequence = PInvoke.GetClipboardSequenceNumber();
             PInvoke.CloseClipboard();
         }
     }
 
     private static bool IsPrivateCore()
     {
+        // 我们自己放回去的那一份都带「不进系统历史」的标记：按原来有没有标记算，不然划过一次词，{clipboard}、「钉住剪贴板内容」就读不到东西了
+        if (Restored is { } restored && restored.To == PInvoke.GetClipboardSequenceNumber())
+        {
+            return _restoredPrivate;
+        }
+
         if (Has(ExcludeFromMonitorFormat) || Has(ClipboardViewerIgnoreFormat))
         {
             return true;
@@ -168,8 +189,12 @@ internal static unsafe partial class ClipboardFormats
     [LibraryImport("user32.dll")]
     private static partial int GetClipboardFormatNameW(uint format, char* name, int size);
 
+    /// <summary>借着还没放回的那一份（Core ClipboardBorrow：谁先存的、什么时候放回）。</summary>
+    private static readonly ClipboardBorrow<ClipboardSnapshot> Lent = new();
+
     private static uint _borrowFrom;
     private static long? _borrowedAt;
+    private static bool _restoredPrivate;
 
     /// <summary>
     /// 最近一次借剪贴板（CaptureSnapshot → RestoreSnapshot：划词取字、片段展开）是把借之前的序号（From）放回成了哪个序号（To）
@@ -180,9 +205,18 @@ internal static unsafe partial class ClipboardFormats
     /// <summary>正借着剪贴板（备份了、还没放回）：这期间剪贴板变了是 Kitty 自己借的。3 秒没放回就不算了（借的那一路出了错没走到放回）。</summary>
     public static bool Borrowing => _borrowedAt is { } at && Environment.TickCount64 - at < 3000;
 
-    /// <summary>备份常用格式（划词时 Ctrl+C 会覆盖剪贴板）。借之前先看 <see cref="SnapshotLoses"/>。</summary>
+    /// <summary>
+    /// 备份常用格式（划词时 Ctrl+C 会覆盖剪贴板）。借之前先看 <see cref="SnapshotLoses"/>。上一次借的还没放回、剪贴板里还是我们写的那一份时，
+    /// 拿到的是头一次存下的（mac Paster.borrow），上一次的等待作废。
+    /// </summary>
     public static ClipboardSnapshot? CaptureSnapshot()
     {
+        if (Lent.Take(PInvoke.GetClipboardSequenceNumber()) is { } earlier)
+        {
+            _borrowedAt = Environment.TickCount64;
+            return earlier;
+        }
+
         if (!OpenClipboard())
         {
             return null;
@@ -200,12 +234,54 @@ internal static unsafe partial class ClipboardFormats
                 : Has(CF_DIB) ? ReadBlobWithin(CF_DIB, MaxImageBytes)
                 : null;
             var files = Has(CF_HDROP) ? ReadFiles() : new List<string>();
-            return new ClipboardSnapshot(text, html, rtf, png, dib, files);
+            return new ClipboardSnapshot(text, html, rtf, png, dib, files, IsPrivateCore());
         }
         finally
         {
             PInvoke.CloseClipboard();
         }
+    }
+
+    /// <summary>写好了，等着放回（ClipboardService.ReturnLaterAsync 到点来 <see cref="ReturnDue"/>）；written 是我们写完那一刻的序号。</summary>
+    public static int Lend(ClipboardSnapshot snapshot, uint written)
+    {
+        _borrowedAt = Environment.TickCount64;
+        return Lent.Lend(snapshot, written);
+    }
+
+    /// <summary>到点放回：这期间剪贴板被别人写过就留着别人的，又有人来借就归那一次放。</summary>
+    public static void ReturnDue(int round)
+    {
+        if (!Lent.IsCurrent(round))
+        {
+            return;
+        }
+
+        if (Lent.Take(PInvoke.GetClipboardSequenceNumber()) is { } due)
+        {
+            PutBack(due);
+            return;
+        }
+
+        // 别人写过：不再算借着；粘贴队列当时当成是我们借的、没停，现在再看一眼
+        _borrowedAt = null;
+        PasteQueueHost.ClipboardChanged();
+    }
+
+    /// <summary>借着的现在就放回去（mac Paster.returnBorrowed）：退出、粘贴队列要核对剪贴板之前。没借着、别人写过了就什么都不做。</summary>
+    public static void ReturnBorrowed()
+    {
+        if (Lent.Take(PInvoke.GetClipboardSequenceNumber()) is { } snapshot)
+        {
+            PutBack(snapshot);
+        }
+    }
+
+    private static void PutBack(ClipboardSnapshot snapshot)
+    {
+        var ok = RestoreSnapshot(snapshot);
+        ClipboardService.Instance?.MarkOwnWrite();
+        Log.Info($"clipboard.returned ok={ok}");
     }
 
     /// <summary>把备份写回去；同时打上「不要进系统剪贴板历史」的标记，免得 Win+V 里多一份。</summary>
@@ -255,10 +331,17 @@ internal static unsafe partial class ClipboardFormats
                 SetBytes(CF_HDROP, BuildDropFiles(snapshot.Files));
             }
 
-            if (CanIncludeInHistoryFormat != 0)
+            // 借之前就是空的：清空就行，不留一个只有标记的剪贴板
+            var empty = snapshot is { Text: null, Html: null, Rtf: null, Png: null, Dib: null, Files.Count: 0 };
+            if (CanIncludeInHistoryFormat != 0 && !empty)
             {
                 var marker = new byte[4];
                 SetBytes(CanIncludeInHistoryFormat, marker);
+            }
+
+            if (ExcludeFromMonitorFormat != 0 && snapshot.Private)
+            {
+                SetBytes(ExcludeFromMonitorFormat, new byte[4]);
             }
 
             restored = true;
@@ -271,6 +354,7 @@ internal static unsafe partial class ClipboardFormats
             if (restored)
             {
                 Restored = (_borrowFrom, PInvoke.GetClipboardSequenceNumber());
+                _restoredPrivate = snapshot.Private;
             }
 
             _borrowedAt = null;
@@ -324,23 +408,42 @@ internal static unsafe partial class ClipboardFormats
     [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
     private static partial IntPtr SendMessageTimeoutW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
 
-    /// <summary>调用方已经打开着剪贴板。tooLarge：有文字、但超过 5 MB 没读（接着照样看有没有图）；imageTooLarge：有图、但超过上限没读。</summary>
-    private static ClipboardRead? ReadCore(out bool tooLarge, out bool imageTooLarge)
+    /// <summary>
+    /// 调用方已经打开着剪贴板。tooLarge：有文字、但超过 5 MB 没读（接着照样看有没有图）；imageTooLarge：有图、但超过上限没读；
+    /// unread：写着有文字 / 文件、要却没给。图片和文件一起来、文件只是陪衬时（ClipboardSourceRules.PrefersImage）记图，
+    /// 路径放在 FilePaths 里：图存不成时退回记文件。
+    /// </summary>
+    private static ClipboardRead? ReadCore(out bool tooLarge, out bool imageTooLarge, out bool unread)
     {
         tooLarge = false;
         imageTooLarge = false;
+        unread = false;
+        var hasImage = (PngFormat != 0 && Has(PngFormat)) || Has(CF_DIBV5) || Has(CF_DIB);
+        ClipboardRead? files = null;
         if (Has(CF_HDROP))
         {
             var paths = ReadFiles();
+            unread = paths.Count == 0;
             if (paths.Count > 0)
             {
-                return new ClipboardRead(ClipKind.Files, null, string.Join('\n', paths), null, null, null, false);
+                files = new ClipboardRead(ClipKind.Files, null, string.Join('\n', paths), null, null, null, false);
+                if (!ClipboardSourceRules.PrefersImage(paths, Has(CF_UNICODETEXT), hasImage))
+                {
+                    return files;
+                }
             }
         }
 
         if (Has(CF_UNICODETEXT))
         {
             var text = ReadText();
+            unread |= text is null;
+            if (hasImage && Has(UrlFormat) && ClipboardSourceRules.IsImageAddress(text, ReadText(UrlFormat)))
+            {
+                // 「复制图片」带的那段字只是这张图的网址：是图（mac Paster.isImageWithAddress）
+                text = null;
+            }
+
             tooLarge = !string.IsNullOrWhiteSpace(text) && Encoding.UTF8.GetByteCount(text) > MaxTextBytes;
             if (!string.IsNullOrEmpty(text) && !string.IsNullOrWhiteSpace(text) && !tooLarge)
             {
@@ -356,7 +459,7 @@ internal static unsafe partial class ClipboardFormats
             var png = ReadBlobWithin(PngFormat, MaxImageBytes);
             if (png is { Length: > 0 })
             {
-                return new ClipboardRead(ClipKind.Image, null, null, null, null, png, true);
+                return new ClipboardRead(ClipKind.Image, null, files?.FilePaths, null, null, png, true);
             }
         }
 
@@ -365,12 +468,12 @@ internal static unsafe partial class ClipboardFormats
             var dib = ReadBlobWithin(Has(CF_DIBV5) ? CF_DIBV5 : CF_DIB, MaxImageBytes);
             if (dib is { Length: > 0 })
             {
-                return new ClipboardRead(ClipKind.Image, null, null, null, null, dib, false);
+                return new ClipboardRead(ClipKind.Image, null, files?.FilePaths, null, null, dib, false);
             }
         }
 
-        imageTooLarge = (PngFormat != 0 && Has(PngFormat)) || Has(CF_DIBV5) || Has(CF_DIB);
-        return null;
+        imageTooLarge = hasImage;
+        return files;
     }
 
     /// <summary>复制的图片文件认这些扩展名（「钉住剪贴板里的图」，同 mac PinBoard.clipboardImage 的 file 那一支）。</summary>
@@ -420,9 +523,17 @@ internal static unsafe partial class ClipboardFormats
     /// 标了隐私的（密码管理器：ExcludeClipboardContentFromMonitorProcessing、CanIncludeInClipboardHistory = 0）不钉，不把密码明着摆在
     /// 屏幕上（同剪贴板历史不记它）；首尾空行去掉、缩进留着，只有空白 → null。只读。
     /// </summary>
-    /// <summary>剪贴板里此刻的文字（片段的 {clipboard}，同 mac 读 NSPasteboard 的字符串）；密码管理器标了不记录的不读。</summary>
+    /// <summary>
+    /// 剪贴板里此刻的文字（片段的 {clipboard}，同 mac 读 NSPasteboard 的字符串）；密码管理器标了不记录的不读。上一条片段刚展开、剪贴板还没放回时
+    /// 是用户原来的那份，不是刚粘出去的片段。
+    /// </summary>
     public static string? CurrentText()
     {
+        if (Lent.Held(PInvoke.GetClipboardSequenceNumber()) is { } held)
+        {
+            return held.Private ? null : held.Text;
+        }
+
         if (!OpenClipboard())
         {
             return null;
@@ -679,9 +790,10 @@ internal static unsafe partial class ClipboardFormats
         return (void*)GlobalLock(local);
     }
 
-    private static string? ReadText()
+    /// <summary>UTF-16 的文字格式（不给就是 CF_UNICODETEXT）；要却没给是 null。</summary>
+    private static string? ReadText(uint format = CF_UNICODETEXT)
     {
-        var pointer = Lock(CF_UNICODETEXT, out var size, out var local);
+        var pointer = Lock(format, out var size, out var local);
         if (pointer is null)
         {
             return null;

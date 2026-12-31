@@ -3,10 +3,14 @@
 // - 听键盘复用连按修饰键那一份 Raw Input（ModifierTapListener.RawKey：只听不拦，不装低级键盘钩子），**只在开关开着、片段这个功能开着（PLAN-v29 C1：剪贴板关着照常）、
 //   至少一条片段有关键词时才注册**——没设关键词的人零开销（日志 snippet-typing.listening=False）。
 // - 虚拟键按前台线程的键盘布局（ToUnicodeEx，不改系统的死键状态）换成字，只在内存里记最近几个字（Core SnippetKeyBuffer），
-//   不存盘、不进日志；换了前台窗口就清空。前台输入法在中文模式（打的是拼音）时不记。自己 SendInput 发的键 hDevice 是 0，Raw Input 那边已经滤掉。
+//   不存盘、不进日志；换了前台窗口就清空。自己 SendInput 发的键 hDevice 是 0，Raw Input 那边已经滤掉。
+// - 前台输入法在中文（日文、韩文）模式（PLAN-v68，mac 0.12.1；以前这时一概不记）：以字母结尾的关键词打完还在组字，不展开；cap/ 这种字母会先攒着、
+//   和最后那个符号一起上屏的，等屏幕上光标前面真是这几个字才展开（SnippetKeyword.MayCommitEarly + UIA，最多 16 次 × 20 ms），
+//   读不到就不展开；全是符号、数字的照常。
+// - 认出来之后、删字之前又按了别的键就不展开：照键数退格会删错字。
 // - 认出来：不展开的——设置 › 片段 › 高级「在这些应用里不展开片段」里的程序（PLAN-v30 §1；原来借剪贴板「不记录」那张）、焦点是密码框（UIA IsPassword）、提权的窗口（UIPI，发不过去，什么都不做）、
-//   我们自己的窗口（便签里的展开没做，ponytail）；展开：SendInput 退格删掉关键词 → 写剪贴板、Ctrl+V → {cursor} 往左挪 → 还原原来的剪贴板
-//   （不记历史）。带 {input} 的：退格之后打开剪贴板面板、选中这条、在面板里填空再粘（目标还是原来那扇窗口）。
+//   我们自己的窗口（便签里的展开没做，ponytail）；展开：SendInput 退格删掉关键词 → 写剪贴板、Ctrl+V → {cursor} 往左挪 → 1 秒后还原原来的剪贴板
+//   （不记历史；这期间别人写过就不还原，ClipboardService.ReturnLaterAsync）。带 {input} 的：退格之后打开剪贴板面板、选中这条、在面板里填空再粘（目标还是原来那扇窗口）。
 // ponytail: 不听鼠标，点到别处接着打不清空（换窗口才清）；同一扇窗口里换了输入框也不清。要准就加鼠标的 Raw Input 只看按键位。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -25,6 +29,13 @@ internal static partial class SnippetTyping
     private static HWND _window;
     private static bool _listening;
     private static bool _expanding;
+
+    /// <summary>真键盘按下了几次（修饰键不算）：认出关键词之后又按过就不删字。</summary>
+    private static int _presses;
+
+    /// <summary>等输入法把字都上屏：看几次、隔多久（mac SnippetExpander.waitTyped）。</summary>
+    private const int TypedChecks = 16;
+    private const int TypedCheckMs = 20;
 
     /// <summary>设置、片段、功能开关变了时重新看要不要听键盘（ShellRuntime 在启动和这几样变化时调）。</summary>
     public static void Refresh()
@@ -57,6 +68,12 @@ internal static partial class SnippetTyping
 
     private static unsafe void OnKey(uint key, bool up)
     {
+        // 只按 Shift、Ctrl、Alt、Win、Caps Lock 不出字
+        if (!up && key is not (>= 0x10 and <= 0x12 or 0x14 or 0x5B or 0x5C or >= 0xA0 and <= 0xA5))
+        {
+            _presses++;
+        }
+
         if (up || _expanding)
         {
             return;
@@ -75,23 +92,24 @@ internal static partial class SnippetTyping
         }
 
         var thread = PInvoke.GetWindowThreadProcessId(window, null);
-        if (ChineseImeMode(window))
-        {
-            Buffer.Reset();
-            return;
-        }
-
+        var composing = ChineseImeMode(window);
         var control = Down(0x11);
         var alt = Down(0x12);
         var win = Down(0x5B) || Down(0x5C);
         var characters = Characters(key, thread);
         if (Buffer.Press(SnippetKeyBuffer.Classify(key, control, alt, win, characters), _keywords) is { } keyword)
         {
-            _ = ExpandAsync(keyword, window);
+            // 输入法里以字母结尾的：打完还在组字，屏幕上不是这几个字
+            if (!composing || !char.IsLetter(keyword[^1]))
+            {
+                _ = ExpandAsync(keyword, window, _presses, checksScreen: composing && SnippetKeyword.MayCommitEarly(keyword));
+            }
         }
     }
 
-    private static async Task ExpandAsync(string keyword, HWND window)
+    /// <param name="presses">认出关键词那一刻的 <see cref="_presses"/>。</param>
+    /// <param name="checksScreen">删字之前先看光标前面真是这几个字（开着输入法、字母可能还没上屏）。</param>
+    private static async Task ExpandAsync(string keyword, HWND window, int presses, bool checksScreen)
     {
         if (ClipboardService.Instance?.Store is not { } store ||
             store.Items.FirstOrDefault(item => item is { Kind: ClipKind.Text, Snippet: true } && item.Keyword == keyword) is not { } entry)
@@ -127,9 +145,23 @@ internal static partial class SnippetTyping
             return;
         }
 
+        if (checksScreen && !await WaitTypedAsync(keyword))
+        {
+            Log.Info("snippet-typing.skip reason=not-on-screen");
+            return;
+        }
+
+        if (_presses != presses)
+        {
+            Log.Info("snippet-typing.skip reason=typed-on");
+            return;
+        }
+
         _expanding = true;
         try
         {
+            // 刚复制完就打关键词：那一次复制先记进历史，再借剪贴板
+            ClipboardService.Instance.RecordPending();
             // 修饰键还按着（Shift 打的分号）就等它松开，免得退格变成 Shift+Backspace
             Keyboard.WaitAndReleaseModifiers(300);
             Keyboard.SendBackspaces(keyword.Length);
@@ -149,7 +181,22 @@ internal static partial class SnippetTyping
             }
 
             var backup = ClipboardFormats.CaptureSnapshot();
-            var pasted = Paster.Paste(window, () => ClipboardWriter.WriteText(expanded.Text), ClipboardService.Instance);
+            var written = 0u;
+            var pasted = Paster.Paste(
+                window,
+                () =>
+                {
+                    var wrote = ClipboardWriter.WriteText(expanded.Text);
+                    written = wrote ? PInvoke.GetClipboardSequenceNumber() : 0;
+                    return wrote;
+                },
+                ClipboardService.Instance);
+            if (backup is not null && (pasted || written == 0))
+            {
+                // 等目标程序把剪贴板里的读走再还原；没粘成、却写进去了的留着，提示让用户自己粘
+                _ = ClipboardService.ReturnLaterAsync(backup, written == 0 ? PInvoke.GetClipboardSequenceNumber() : written);
+            }
+
             if (pasted && expanded.CursorBackChars > 0)
             {
                 await Task.Delay(80);
@@ -157,15 +204,6 @@ internal static partial class SnippetTyping
             }
 
             store.Bump(entry.Id);
-            // 等目标程序把剪贴板里的读走再还原（同划词取字）；还原的不记历史
-            await Task.Delay(400);
-            if (backup is not null)
-            {
-                ClipboardService.Instance.MarkOwnWrite();
-                ClipboardFormats.RestoreSnapshot(backup);
-                ClipboardService.Instance.MarkOwnWrite();
-            }
-
             Log.Info($"snippet-typing.expand ok={pasted} to={Log.Exe(ClipboardFormats.ProcessImage(pid))} cursor={expanded.CursorBackChars > 0}");
         }
         catch (Exception ex)
@@ -176,6 +214,105 @@ internal static partial class SnippetTyping
         {
             _expanding = false;
             Buffer.Reset();
+        }
+    }
+
+    /// <summary>等光标前面变成这个关键词（键先到这里、后到那个程序，输入法还要上屏）；读不到那几个字马上是 false。</summary>
+    private static async Task<bool> WaitTypedAsync(string keyword)
+    {
+        for (var check = 0; check < TypedChecks; check++)
+        {
+            if (await Task.Run(() => TextBeforeCaret(keyword.Length)) is not { } typed)
+            {
+                return false;
+            }
+
+            if (typed == keyword)
+            {
+                return true;
+            }
+
+            await Task.Delay(TypedCheckMs);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 焦点元素光标前面 length 个字（UIA 的文字模式）；选中了一段、读不到是 null，前面还没有这么多字是空的（最后那个键可能还没到）。在线程池里调。
+    /// </summary>
+    private static unsafe string? TextBeforeCaret(int length)
+    {
+        var initialized = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED).Succeeded;
+        IUIAutomation* automation = null;
+        IUIAutomationElement* focused = null;
+        IUnknown* unknown = null;
+        IUIAutomationTextPattern* pattern = null;
+        IUIAutomationTextRangeArray* ranges = null;
+        IUIAutomationTextRange* range = null;
+        try
+        {
+            if (CUIAutomation.CreateInstance<IUIAutomation>(out automation).Failed || automation is null)
+            {
+                return null;
+            }
+
+            focused = automation->GetFocusedElement();
+            unknown = focused is null ? null : focused->GetCurrentPattern(UIA_PATTERN_ID.UIA_TextPatternId);
+            if (unknown is null || unknown->QueryInterface(out pattern).Failed || pattern is null)
+            {
+                return null;
+            }
+
+            ranges = pattern->GetSelection();
+            range = ranges is null || ranges->Length <= 0 ? null : ranges->GetElement(0);
+            // 有一段选中的字：不知道打的字在哪一头
+            if (range is null || Text(range, 1).Length > 0)
+            {
+                return null;
+            }
+
+            var moved = range->MoveEndpointByUnit(
+                TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, TextUnit.TextUnit_Character, -length);
+            return moved == -length ? Text(range, length) : string.Empty;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            Release(range);
+            Release(ranges);
+            Release(pattern);
+            Release(unknown);
+            Release(focused);
+            Release(automation);
+            if (initialized)
+            {
+                PInvoke.CoUninitialize();
+            }
+        }
+    }
+
+    private static unsafe string Text(IUIAutomationTextRange* range, int length)
+    {
+        var text = range->GetText(length);
+        try
+        {
+            return text.ToString() ?? string.Empty;
+        }
+        finally
+        {
+            PInvoke.SysFreeString(text);
+        }
+    }
+
+    private static unsafe void Release(void* com)
+    {
+        if (com is not null)
+        {
+            ((IUnknown*)com)->Release();
         }
     }
 
@@ -198,7 +335,7 @@ internal static partial class SnippetTyping
 
     private static bool Down(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
 
-    /// <summary>前台的输入法开着、在中文（本地语言）模式：打的是拼音，不记。问不到时当不是。</summary>
+    /// <summary>前台的输入法开着、在中文（本地语言）模式：字母先攒着组字。问不到时当不是。</summary>
     private static unsafe bool ChineseImeMode(HWND window)
     {
         var ime = ImmGetDefaultIMEWnd((IntPtr)window.Value);

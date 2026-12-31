@@ -2734,9 +2734,18 @@ public sealed partial class ClipboardPanel : UserControl
         switch (store.Undo())
         {
             case { Kind: ClipUndoKind.Deleted, Entries: { Count: > 0 } restored }:
-                // 删掉的回来后选中这批里最靠前的（mac）。
-                Refresh(FirstInList(restored));
-                ScreenReader.AnnounceSettled(this, () => T("已恢复 {0} 条", restored.Count));
+                // 删掉的回来后选中这批里最靠前的（库一改 OnStoreChanged 已经刷新过，_visible 是新的）
+                var back = restored.Select(entry => entry.Id).ToHashSet();
+                if (_visible.Find(entry => back.Contains(entry.Id)) is { } first)
+                {
+                    Refresh(first.Id);
+                    ScreenReader.AnnounceSettled(this, () => T("已恢复 {0} 条", restored.Count));
+                    break;
+                }
+
+                // 搜着别的词、停在别的标签：回来的都看不到，说一声（mac undoDelete；原来像是没撤）
+                Refresh();
+                ShowPanelNotice(T("已恢复 {0} 条，现在的筛选里看不到", restored.Count));
                 break;
             case { Kind: ClipUndoKind.Group } group:
                 RefreshGroups();
@@ -2749,10 +2758,6 @@ public sealed partial class ClipboardPanel : UserControl
                 break;
         }
     }
-
-    /// <summary>撤销回来的那批里排在列表最前的一条。</summary>
-    private static long FirstInList(IReadOnlyList<ClipEntry> restored)
-        => restored.OrderByDescending(entry => entry.CopiedAt).ThenByDescending(entry => entry.Id).First().Id;
 
     private void FavoriteSelected()
     {

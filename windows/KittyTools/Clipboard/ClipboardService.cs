@@ -14,11 +14,17 @@ internal sealed class ClipboardService
     /// <summary>剪贴板变了以后先等这么久，期间又变了就再等（同类工具的「更新后延迟读取」，约 100 ms 起）。</summary>
     private const int SettleMs = 150;
 
+    /// <summary>说有内容、要却没给：隔 SettleMs 再读，最多这么多轮（mac ClipboardWatcher 的 3 轮）。</summary>
+    private const int MaxUnreadRounds = 3;
+
     /// <summary>写入方一直忙、剪贴板一直在变：最多等这么久，过了这一次不读（读一个卡住的程序的延迟格式会把界面一起卡住）。</summary>
     private const int MaxSettleMs = 5000;
 
     private Database? _database;
     private long _ownSequence;
+
+    /// <summary>已经看过的那一份的序号（记了、跳过了都算）：<see cref="RecordPending"/> 靠它认出还没看的那一次。</summary>
+    private long _seenSequence;
     private bool _selectionPaused;
     private bool _settling;
     private HWND _foregroundAtCopy;
@@ -85,6 +91,7 @@ internal sealed class ClipboardService
 
         service.Store.EnforceLimits();
         service._ownSequence = PInvoke.GetClipboardSequenceNumber();
+        service._seenSequence = service._ownSequence;
         Instance = service;
         Log.Info($"clipboard.ready items={service.Store.Count}");
         return service;
@@ -116,7 +123,15 @@ internal sealed class ClipboardService
     {
         // 粘贴队列（PLAN-v40 R201）：剪贴板换成了不是队列写的那一份就停；暂停记录、剪贴板关着时照样要看，放在最前面
         PasteQueueHost.ClipboardChanged();
-        if (!Wanted() || PInvoke.GetClipboardSequenceNumber() == _ownSequence)
+        var sequence = PInvoke.GetClipboardSequenceNumber();
+        if (!Wanted())
+        {
+            // 暂停时复制的：恢复以后也不算
+            _seenSequence = sequence;
+            return;
+        }
+
+        if (sequence == _ownSequence || sequence == _seenSequence)
         {
             return;
         }
@@ -148,11 +163,13 @@ internal sealed class ClipboardService
         try
         {
             var seen = PInvoke.GetClipboardSequenceNumber();
+            var unread = 0;
             for (var waited = 0; ; waited += SettleMs)
             {
                 if (waited >= MaxSettleMs)
                 {
                     // ponytail: 5 秒还没等到就放过这一次，不重试；真有程序一次复制要忙更久再按它的进程放宽
+                    _seenSequence = PInvoke.GetClipboardSequenceNumber();
                     Log.Info("clipboard.skip-unsettled");
                     return;
                 }
@@ -166,13 +183,18 @@ internal sealed class ClipboardService
                 }
 
                 // 发一个空消息最多等 100 ms，在后台线程等，不卡界面
-                if (!await Task.Run(() => ClipboardFormats.OwnerBusy()))
+                if (await Task.Run(() => ClipboardFormats.OwnerBusy()))
                 {
-                    break;
+                    continue;
+                }
+
+                // 打不开（别的剪贴板工具正读着）、说有却没给（分两步写的程序）：不当成看过了，过一会儿再读
+                // （以前这一次就没记下来；mac ClipboardWatcher：什么都没读到不认账，连着 3 轮都空才算）
+                if (Process(lastTry: ++unread >= MaxUnreadRounds))
+                {
+                    return;
                 }
             }
-
-            Process();
         }
         catch (Exception ex)
         {
@@ -185,14 +207,29 @@ internal sealed class ClipboardService
         }
     }
 
-    private void Process()
+    /// <summary>看一次剪贴板：该记的记、该译的译。读不出来、又不是最后一次时返回 false（调用方过一会儿再来）。</summary>
+    private bool Process(bool translates = true, bool lastTry = true)
     {
-        // 等的这段时间里可能暂停了、开始划词了、功能关了，或者是本 App 刚写的：再看一遍。
-        if (!Wanted() || PInvoke.GetClipboardSequenceNumber() == _ownSequence)
+        // 等的这段时间里可能暂停了、开始划词了、功能关了，或者是本 App 刚写的、划词之前已经补看过的：再看一遍。
+        var sequence = PInvoke.GetClipboardSequenceNumber();
+        if (!Wanted() || sequence == _ownSequence || sequence == _seenSequence)
         {
-            return;
+            _seenSequence = sequence;
+            return true;
         }
 
+        var looked = Look(translates, lastTry);
+        if (looked)
+        {
+            // 延迟渲染的内容要的时候才算写进去，那一下序号也会加：按读完、还没关剪贴板那一刻的算
+            _seenSequence = Math.Max(sequence, ClipboardFormats.ReadSequence);
+        }
+
+        return looked;
+    }
+
+    private bool Look(bool translates, bool lastTry)
+    {
         var records = !Suspended;
 
         // 「忽略下一次复制」（PLAN-v40 R202，mac 8dc4b540 U6）：在排除的应用、隐私标记之前看——点了它再去密码管理器里复制密码（正是要用它的时候），
@@ -202,7 +239,7 @@ internal sealed class ClipboardService
             SkipsNextCopy = false;
             Log.Info("clipboard.skip-next");
             SkippedNext?.Invoke();
-            return;
+            return true;
         }
 
         // 来源和排除的应用排在打开剪贴板之前：排除的应用复制的东西一个格式都不读，不让它现画图（issue #68）。
@@ -210,20 +247,25 @@ internal sealed class ClipboardService
         if (IsExcluded(exe))
         {
             Log.Info($"clipboard.skip-excluded from={Log.Exe(exe)}");
-            return;
+            return true;
         }
 
         // 一次更新只开一次剪贴板：隐私标记和内容一起读（第二版 §2 P3）。只为复制即译时只读文字。
         var capture = ClipboardFormats.Capture(textOnly: !records);
-        if (capture is null)
+        if (capture is null || capture.Unread)
         {
-            return;
+            if (lastTry)
+            {
+                Log.Info($"clipboard.skip-unread opened={capture is not null}");
+            }
+
+            return lastTry;
         }
 
         if (capture.IsPrivate)
         {
             Log.Info("clipboard.skip-private");
-            return;
+            return true;
         }
 
         var read = capture.Content;
@@ -240,7 +282,7 @@ internal sealed class ClipboardService
                 Log.Info("clipboard.skip-image-too-large");
             }
 
-            return;
+            return true;
         }
 
         // 在本 App 自己的窗口里复制的：没有来源、不触发复制即译（mac-clipboard §2「来源」）。
@@ -264,7 +306,7 @@ internal sealed class ClipboardService
                         _skippedSensitive++;
                     }
 
-                    return;
+                    return true;
                 }
 
                 if (records)
@@ -279,7 +321,7 @@ internal sealed class ClipboardService
                     }, read.Html, read.Rtf);
                 }
 
-                if (!ownWindow)
+                if (!ownWindow && translates)
                 {
                     TextCopied?.Invoke(text);
                 }
@@ -309,13 +351,41 @@ internal sealed class ClipboardService
                 _ = SaveImageAsync(read, exe, name);
                 break;
         }
+
+        return true;
     }
 
     /// <summary>本 App 刚写进剪贴板：监听收到同一个序号就跳过。</summary>
     public void MarkOwnWrite() => _ownSequence = PInvoke.GetClipboardSequenceNumber();
 
     /// <summary>划词取词期间暂停（那次 Ctrl+C 和还原都不是用户的复制）。</summary>
-    public void PauseForSelection() => _selectionPaused = true;
+    public void PauseForSelection()
+    {
+        RecordPending();
+        _selectionPaused = true;
+    }
+
+    /// <summary>
+    /// 借剪贴板之前补看一眼：刚复制、还在等它稳下来的那一次先记下，不触发复制即译。不然借完放回去的那一份算自己写的，刚复制的就再也进不了历史
+    /// （mac ClipboardWatcher.pause → poll(translates: false)）。
+    /// </summary>
+    public void RecordPending()
+    {
+        if (!_settling)
+        {
+            _foregroundAtCopy = Foreground.Get();
+        }
+
+        Process(translates: false);
+    }
+
+    /// <summary>借来写了自己的东西之后 1 秒，把原来的放回去（mac Paster.restoreLater，三处共用：片段展开、划词、按住说话）。</summary>
+    public static async Task ReturnLaterAsync(ClipboardSnapshot snapshot, uint written)
+    {
+        var round = ClipboardFormats.Lend(snapshot, written);
+        await Task.Delay(ClipboardBorrow<ClipboardSnapshot>.RestoreDelayMs);
+        ClipboardFormats.ReturnDue(round);
+    }
 
     public void ResumeAfterSelection()
     {
@@ -338,17 +408,28 @@ internal sealed class ClipboardService
             png ? await ImageCodec.ReadPngAsync(data) : await ImageCodec.DibToPngAsync(data));
         if (decoded is not { } image)
         {
-            _skippedImages++;
             Log.Warn("clipboard.image-decode-failed");
-            return;
         }
-
-        if (!await Store.RecordImageAsync(image.Png, image.Width, image.Height, exe, name))
+        else if (await Store.RecordImageAsync(image.Png, image.Width, image.Height, exe, name))
         {
-            _skippedImages++;
+            OcrQueue.Kick();
             return;
         }
 
-        OcrQueue.Kick();
+        if (read.FilePaths is { } files)
+        {
+            // 图和文件一起来、图没存成：退回记文件，不能两头都没记（mac ClipboardWatcher）
+            Store.Record(new ClipEntry
+            {
+                Kind = ClipKind.Files,
+                FilePaths = files,
+                SourceExe = exe,
+                SourceName = name,
+                CopiedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            });
+            return;
+        }
+
+        _skippedImages++;
     }
 }
