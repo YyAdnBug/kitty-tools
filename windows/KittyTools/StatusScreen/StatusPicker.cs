@@ -41,6 +41,7 @@ internal sealed class StatusPicker : Window
     private readonly UserControl _keys;
     private readonly Grid _grid;
     private readonly ScrollViewer _scroll;
+    private readonly FrameSpring _scrollSpring;
     private readonly HWND _hwnd;
     private readonly StackPanel _hints;
     private readonly List<Border> _cards = new();
@@ -71,9 +72,11 @@ internal sealed class StatusPicker : Window
             HorizontalAlignment = HorizontalAlignment.Center,
         };
         _scroll = new ScrollViewer { Content = _grid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        _scrollSpring = new FrameSpring(offset => _scroll.ChangeView(null, offset, null, disableAnimation: true));
         _scroll.ViewChanged += (_, args) =>
         {
-            if (!args.IsIntermediate)
+            // 弹簧每一帧都摆一次位置，每次都报「滚停了」
+            if (!args.IsIntermediate && !_scrollSpring.IsRunning)
             {
                 _scrollTarget = null;
             }
@@ -195,7 +198,8 @@ internal sealed class StatusPicker : Window
         _scrollTarget = initial;
         Select(selection, MotionCurve.Instant);
         DispatcherQueue.TryEnqueue(() => _keys.Focus(FocusState.Programmatic));
-        Motion.Appear(_scroll);
+        // 整块一起淡进来（mac 面板入场），底栏也算
+        Motion.Appear(_keys);
         Log.Info($"status.picker-show count={_presets.Count}");
     }
 
@@ -210,6 +214,7 @@ internal sealed class StatusPicker : Window
         try
         {
             _visible = false;
+            _scrollSpring.Stop();
             AppWindow.Hide();
             // 卡片里的预览放掉（下次打开按那时的列表重建）。
             _grid.Children.Clear();
@@ -405,12 +410,20 @@ internal sealed class StatusPicker : Window
 
         PaintHover();
 
-        // 选中的那一行被挡住才滚（mac RevealsSelection）：键盘换选中带动画（snap 那一下），打开、连发直接到位，减弱动态效果时不动画
+        // 选中的那一行被挡住才滚（mac RevealsSelection）：键盘换选中跟着同一条 snap，打开、连发直接到位，减弱动态效果时不动画
         var offset = _scrollTarget ?? _scroll.VerticalOffset;
         if (StatusScreenRules.PickerReveal(_selection, offset, _scroll.ViewportHeight) is { } target && Math.Abs(target - offset) >= 1)
         {
             _scrollTarget = target;
-            _scroll.ChangeView(null, target, null, disableAnimation: curve == MotionCurve.Instant || Motion.Reduced);
+            if (MotionCurves.Effective(curve, Motion.Reduced) is { } spring)
+            {
+                _scrollSpring.Start(_scroll.VerticalOffset, target, spring);
+            }
+            else
+            {
+                _scrollSpring.Stop();
+                _scroll.ChangeView(null, target, null, disableAnimation: true);
+            }
         }
 
         AutomationProperties.SetName(_keys, T("选一个状态进入：{0}", StatusPresets.DisplayTitle(_presets[_selection])));
