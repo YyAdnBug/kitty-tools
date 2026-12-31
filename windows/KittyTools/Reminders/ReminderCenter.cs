@@ -187,7 +187,10 @@ internal static partial class ReminderCenter
         Check();
     }
 
-    /// <summary>暂停全部提醒到 untilUtc（托盘，null = 恢复）：这期间一条都不响，之后晚了 5 分钟以内照常响、更晚的合成「错过了」。</summary>
+    /// <summary>
+    /// 暂停全部提醒到 untilUtc（托盘，null = 恢复）：这期间一条都不响，之后晚了 5 分钟以内照常响、更晚的合成「错过了」。
+    /// 自己点「恢复」同暂停到点：间隔类从这一刻重新数（mac pause，E6）——不然暂停前数到一半的、暂停里过了点的当场就响。
+    /// </summary>
     public static void Pause(DateTime? untilUtc)
     {
         if (!_running)
@@ -197,6 +200,11 @@ internal static partial class ReminderCenter
 
         _state.PausedUntil = untilUtc is { } until ? ReminderTime.FromUtc(until) : null;
         Log.Info($"reminder.pause on={untilUtc is not null} minutes={(untilUtc is { } end ? (end - DateTime.UtcNow).TotalMinutes : 0):F0}");
+        if (untilUtc is null)
+        {
+            RestartIntervals(DateTime.UtcNow);
+        }
+
         SaveState();
         Check();
     }
@@ -208,14 +216,14 @@ internal static partial class ReminderCenter
     /// <summary>「暂停到明天」暂停到哪一刻：明天第一个时段开始，没设时段的到 8:00（PLAN-v26 E1，mac 0.10.1 E6）。</summary>
     public static DateTime PauseUntilTomorrow() => ReminderCheck.PauseUntilTomorrow(_list, DateTime.UtcNow, Zone);
 
-    /// <summary>下一条要响的是哪条、几点（托盘「下一个」）；正挂着的不算，暂停着时间隔类不列（暂停结束重新数，E6）。</summary>
+    /// <summary>下一条要响的是哪条、几点（托盘「下一个」）；正挂着的不算，暂停着时间隔类不列、推后过的也不列（暂停结束重新数、推后的作废，E6）。</summary>
     public static (Reminder Reminder, DateTime At)? NextUp()
     {
         var now = DateTime.UtcNow;
         var showing = Showing();
         var paused = PausedUntil is not null;
         return _list.Where(reminder => reminder.IsOn && !showing.Contains(reminder.Id) &&
-                                       !(paused && reminder.Schedule.Kind == ReminderSchedule.Interval && !_state.Snoozed.ContainsKey(reminder.Id)))
+                                       !(paused && reminder.Schedule.Kind == ReminderSchedule.Interval))
             .Select(reminder => (Reminder: reminder, At: ReminderCheck.Due(reminder, _state, Anchors, Zone)))
             .Where(item => item.At is { } at && at > now)
             .OrderBy(item => item.At)

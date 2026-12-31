@@ -60,6 +60,7 @@ internal static unsafe class InputBlock
     private static Microsoft.UI.Dispatching.DispatcherQueue? _queue;
     private static Action<StatusInput>? _onInput;
     private static Action<int, int>? _onMove;
+    private static Action? _onLost;
     private static readonly ManualResetEventSlim Ready = new();
 
     /// <summary>UI 线程上记着哪些键按着：算连发、算有没有修饰键（LL 钩子不给这两样）；5 秒没动静的不算（R70）。</summary>
@@ -72,9 +73,11 @@ internal static unsafe class InputBlock
 
     /// <summary>
     /// 在 UI 线程上调：装上钩子，之后每个拦下的事件在 UI 线程上交给 onInput、鼠标移动（每 16 ms 最多一次）交给 onMove。
-    /// pointer = false：只装键盘钩子（鼠标不拦、onMove 不会来）。装不上返回 false（会话就不进入）。
+    /// pointer = false：只装键盘钩子（鼠标不拦、onMove 不会来）。装不上返回 false（会话就不进入）。lost：中途换新钩子（Refresh）装不上了，
+    /// 在 UI 线程上说一声（会话马上退出：旧的那个多半也已经被系统摘了）。
     /// </summary>
-    public static bool Start(Action<StatusInput> onInput, Action<int, int> onMove, bool probe = false, bool pointer = true)
+    public static bool Start(
+        Action<StatusInput> onInput, Action<int, int> onMove, bool probe = false, bool pointer = true, Action? lost = null)
     {
         if (_running)
         {
@@ -84,6 +87,7 @@ internal static unsafe class InputBlock
         _queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _onInput = onInput;
         _onMove = onMove;
+        _onLost = lost;
         _probe = probe;
         _pointer = pointer;
         Down.Clear();
@@ -126,6 +130,7 @@ internal static unsafe class InputBlock
         _threadId = 0;
         _onInput = null;
         _onMove = null;
+        _onLost = null;
         Down.Clear();
         Log.Info($"status.block-stop swallowed={Swallowed}");
     }
@@ -208,6 +213,13 @@ internal static unsafe class InputBlock
                     if (_mouseHook != IntPtr.Zero && _mouseHook != oldMouse)
                     {
                         UnhookWindowsHookEx(oldMouse);
+                    }
+
+                    if (_keyboardHook == oldKeyboard || (_pointer && _mouseHook == oldMouse))
+                    {
+                        // Install 装不上时字段留着旧的
+                        Log.Warn("status.block-refresh-failed");
+                        _queue?.TryEnqueue(() => _onLost?.Invoke());
                     }
 
                     break;

@@ -115,6 +115,13 @@ public sealed class EmojiPackTests
         Assert.AreEqual(4, sheet.Rows);
         Assert.AreEqual(84 * 16 + 42, sheet.Total);
         Assert.AreEqual("160\t5\t17\t84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,42", sheet.Encode());
+        // 自己逐帧画的（透出样式的眼睛）：从第一帧起，过了 84 毫秒换下一格，播完从头来
+        Assert.AreEqual(0, sheet.IndexAt(0));
+        Assert.AreEqual(0, sheet.IndexAt(83));
+        Assert.AreEqual(1, sheet.IndexAt(84));
+        Assert.AreEqual(16, sheet.IndexAt(sheet.Total - 1));
+        Assert.AreEqual(0, sheet.IndexAt(sheet.Total));
+        Assert.AreEqual(0, sheet.IndexAt(-5));
         CollectionAssert.AreEqual(new[] { 10, 2000 }, EmojiSheet.Decode("160\t2\t2\t1,99999")!.Durations.ToList(), "夹到 10–2000");
         foreach (var bad in new[]
                  {

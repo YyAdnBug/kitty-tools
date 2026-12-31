@@ -3,6 +3,14 @@
 
 namespace KittyTools.Core;
 
+/// <summary>睡下去的那一刻：什么都不做、只留着「我们关掉的」那一笔、记下并关掉。</summary>
+public enum BluetoothSleepStep
+{
+    Nothing,
+    Keep,
+    TurnOff,
+}
+
 public static class BluetoothSnoozeRules
 {
     /// <summary>
@@ -10,6 +18,14 @@ public static class BluetoothSnoozeRules
     /// </summary>
     public static bool ShouldTurnOff(bool lidOnly, bool lidClosed, bool externalDisplay, bool bluetoothOn)
         => bluetoothOn && !externalDisplay && (!lidOnly || lidClosed);
+
+    /// <summary>
+    /// 睡下去的那一刻做什么（mac sleepStep，对标排查 input-A3）。held：上次醒来叫它打开、还没看到开起来就又睡了（合盖马上又开、又合）——
+    /// 读到的「关着」不算数，照样再关一次；这一次不用关的（接着外接屏、盖子开着）那一笔留着，醒来接着等它开起来。
+    /// </summary>
+    public static BluetoothSleepStep SleepStep(bool held, bool lidOnly, bool lidClosed, bool externalDisplay, bool bluetoothOn)
+        => ShouldTurnOff(lidOnly, lidClosed, externalDisplay, bluetoothOn || held) ? BluetoothSleepStep.TurnOff
+            : held ? BluetoothSleepStep.Keep : BluetoothSleepStep.Nothing;
 
     /// <summary>DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL（0x80000000）、DISPLAYPORT_EMBEDDED（11）、UDI_EMBEDDED（13）：电脑自己的屏。</summary>
     public static bool IsBuiltIn(int outputTechnology) => outputTechnology is int.MinValue or 11 or 13; // int.MinValue = 0x80000000

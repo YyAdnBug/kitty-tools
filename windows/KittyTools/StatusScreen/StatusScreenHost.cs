@@ -8,6 +8,9 @@
 // 不遮屏（PLAN-v29 Z1，mac fe1bfc8f / f48e8317）：每块屏顶上一枚胶囊，不藏指针、不冒眼睛、不从卡片长出来；一进来先展开；「鼠标和触控板也拦」
 // 关着时只拦键盘（InputBlock 不装鼠标钩子），按住胶囊的那一下由胶囊窗自己报上来。在状态屏里点托盘图标退出（RequestExit，Tray）。
 // 关了「显示时间」的告示 / 透出没有那行小字（Z2，mac efca5e46）。
+// 自动结束按钟点算（PLAN-v72，mac cabaef73）：睡着时定时器不走，每秒那一下和醒来那一下都看过没过点；锁着屏到点只放掉「不睡眠」，结束留给解锁。
+// 拦不住键盘了马上退出、说明原因（mac 是「辅助功能」授权中途被关掉）：前台换成以管理员身份运行的程序（低级钩子收不到发给它的键，先抢一次前台，
+// 抢不回来就结束）、钩子断了重新装不上。退出时键盘当场还给进来之前的那个程序，画面再淡 0.15 秒。
 // **测试和自检绝不能真的进入**：RunProbeAsync 用 InputBlock 的 Probe 模式（只吞带标记的注入事件，真的键盘鼠标照常放行），
 // 只在自检档里、由 --status-screen-probe 打开（ShellRuntime）。
 using System.Runtime.InteropServices;
@@ -29,7 +32,7 @@ internal static partial class StatusScreenHost
 
     private static StatusPreset? _preset;
     private static DateTime _startedAt;
-    private static long _startedTick;
+    private static DateTime _startedUtc;
     private static int _elapsed;
     private static int _touches;
     private static ExitHold _hold = new();
@@ -44,6 +47,15 @@ internal static partial class StatusScreenHost
     private static PeekEdge? _lastPeekEdge;
     private static (int X, int Y, long At)? _lastMouse;
     private static double _travelled;
+
+    /// <summary>进来之前的前台窗口：退出时键盘还给它。</summary>
+    private static Windows.Win32.Foundation.HWND _previous;
+
+    /// <summary>正在等那一下抢前台的结果（GuardForeground）。</summary>
+    private static bool _guarding;
+
+    /// <summary>告示那一列现在挪开了多少（换屏重摆时照着摆）。</summary>
+    private static (double X, double Y) _drift;
 
     private static DispatcherQueueTimer? _tickTimer;
     private static DispatcherQueueTimer? _autoEndTimer;
@@ -110,9 +122,10 @@ internal static partial class StatusScreenHost
     /// 拦截建不起来、窗口建不出来都不进。probe：自检（只拦带标记的注入事件，不记「上次进入」）。
     /// 返回进不去的原因（null = 进去了 / 本来就在里面）；quiet：不响、不出提示（提醒「进入状态屏」进不去时退成全屏、把原因写在全屏上）。
     /// growFrom：从选状态的面板进来时那张卡片在屏幕上的位置（物理像素）——它所在那块屏的画面从它长到整屏（R107，mac Z14a），其余照常；
-    /// 减弱动态效果时不长。
+    /// 减弱动态效果时不长。previous：进来之前的前台窗口（选状态的面板自己占着前台，它记着原来的那个）；不给就是现在的前台。
     /// </summary>
-    public static string? Enter(StatusPreset preset, bool probe = false, bool quiet = false, PixelRect? growFrom = null)
+    public static string? Enter(
+        StatusPreset preset, bool probe = false, bool quiet = false, PixelRect? growFrom = null, Windows.Win32.Foundation.HWND previous = default)
     {
         // 自带的状态没改过的按界面语言显示（PLAN-v37 E：存的照旧是中文），id 和别的字段不变
         preset = StatusPresets.Displayed(preset);
@@ -166,8 +179,10 @@ internal static partial class StatusScreenHost
 
         // 密码趁键盘鼠标还没被拦先读好。
         var passcode = probe ? null : LoadPasscode();
+        var front = Foreground.Get();
+        _previous = previous != default ? previous : front != default && !Foreground.IsOurs(front) ? front : default;
         _hold = new ExitHold();
-        if (!InputBlock.Start(OnInput, OnMouseMoved, probe, pointer: StatusPresets.StopsPointer(preset)))
+        if (!InputBlock.Start(OnInput, OnMouseMoved, probe, pointer: StatusPresets.StopsPointer(preset), lost: OnBlockLost))
         {
             if (!quiet)
             {
@@ -178,7 +193,11 @@ internal static partial class StatusScreenHost
         }
 
         Active = true;
-        StartLockPoll();
+        if (!HiddenWindow.SessionNotices)
+        {
+            StartLockPoll();
+        }
+
         _probe = probe;
         _preset = preset;
         _passcode = passcode;
@@ -192,8 +211,10 @@ internal static partial class StatusScreenHost
         _lastMouse = null;
         _travelled = 0;
         _startedAt = DateTime.Now;
-        _startedTick = Environment.TickCount64;
+        _startedUtc = DateTime.UtcNow;
         _elapsed = 0;
+        _drift = (0, 0);
+        _guarding = false;
         _animates = StatusScreenRules.Animates(SettingsService.Current.StatusScreenAnimations, Motion.Reduced);
         HidePanels();
         try
@@ -238,9 +259,22 @@ internal static partial class StatusScreenHost
         _tickTimer = Timer(1000, repeating: true, Tick);
         if (preset.AutoEndMinutes > 0)
         {
-            _autoEndTimer = Timer(preset.AutoEndMinutes * 60_000, repeating: false, () => Exit(StatusExitReason.AutoEnd));
+            _autoEndTimer = Timer(preset.AutoEndMinutes * 60_000, repeating: false, () =>
+            {
+                if (_locked)
+                {
+                    // 锁着屏到点：结束留给解锁（锁着时结束，「状态屏已结束」没人看到），但别再拦着电脑睡觉
+                    SetPower(StatusPresets.Normal);
+                }
+                else
+                {
+                    Exit(StatusExitReason.AutoEnd);
+                }
+            });
         }
 
+        HiddenWindow.Message += OnSystemMessage;
+        HotKeyBlocker.ForegroundChanged += OnForegroundChanged;
         ScheduleIdlePeek();
         // 不遮屏：一进来先展开一会儿，说清楚怎么退出（mac）
         if (preset.Style == StatusPresets.Clear)
@@ -285,33 +319,54 @@ internal static partial class StatusScreenHost
         StatusPicker.Hide();
     }
 
-    /// <summary>每块屏一扇（进入时、显示器变了时）；鼠标所在那块拿前台。growFrom：卡片中心所在那块屏从卡片长出来（只在进入时给）。</summary>
+    /// <summary>
+    /// 每块屏一扇（进入时、显示器变了时）；鼠标所在那块拿前台。growFrom：卡片中心所在那块屏从卡片长出来（只在进入时给）。
+    /// 换屏时（mac arrangePanels）：位置、大小、缩放都没变的那几块一点不动；变了的在新地方重摆，不淡入、不重演出场；多出来的屏照进入时那样出来；
+    /// 少了的收掉。
+    /// </summary>
     private static void ArrangePanels(PixelRect? growFrom = null)
     {
-        foreach (var panel in Panels)
-        {
-            panel.Close();
-        }
-
+        var old = Panels.ToList();
         Panels.Clear();
         if (_preset is not { } preset)
         {
+            old.ForEach(panel => panel.Close());
             return;
         }
 
         PInvoke.GetCursorPos(out var cursor);
         var footer = Footer();
+        var before = old.Count;
         var monitors = ScreenCapture.Monitors().ToList();
         var growing = growFrom is { } card
             ? StatusScreenRules.GrowingIndex(card, monitors.Select(monitor => new PixelRect(
                 monitor.Bounds.Left, monitor.Bounds.Top, monitor.Bounds.Width, monitor.Bounds.Height)).ToList())
             : -1;
-        for (var index = 0; index < monitors.Count; index++)
+        try
         {
-            var (bounds, scale) = monitors[index];
-            var panel = new StatusScreenPanel(bounds, scale, preset, _animates, _passcode is not null) { OnPointer = OnInput };
-            Panels.Add(panel);
-            panel.Present(key: panel.Contains(cursor.X, cursor.Y), footer, index == growing ? growFrom : null);
+            for (var index = 0; index < monitors.Count; index++)
+            {
+                var (bounds, scale) = monitors[index];
+                // 不遮屏的胶囊还跟着工作区走（任务栏挪了、换了主屏）：换屏时一律重摆
+                var kept = preset.Style == StatusPresets.Clear ? null : old.FirstOrDefault(item => item.Bounds == bounds && Math.Abs(item.Scale - scale) < 0.001);
+                if (kept is not null)
+                {
+                    old.Remove(kept);
+                    Panels.Add(kept);
+                    continue;
+                }
+
+                var panel = new StatusScreenPanel(bounds, scale, preset, _animates, _passcode is not null) { OnPointer = OnInput };
+                Panels.Add(panel);
+                var again = index < before;
+                panel.Present(key: panel.Contains(cursor.X, cursor.Y), footer, index == growing ? growFrom : null, again);
+                panel.SetDrift(_drift, again: true);
+            }
+        }
+        finally
+        {
+            // 少了的屏、挪了地方重摆过的那几扇；建到一半抛了也别把旧的留在屏上
+            old.ForEach(panel => panel.Close());
         }
     }
 
@@ -351,12 +406,19 @@ internal static partial class StatusScreenHost
     {
         // 报平安：UI 线程卡住超过 5 秒拦截自己放行（InputBlock.Heartbeat）。
         InputBlock.Heartbeat();
-        if (!Active || _locked)
+        if (!Active || _locked || _preset is not { } preset)
         {
             return;
         }
 
-        var seconds = (int)Math.Round((Environment.TickCount64 - _startedTick) / 1000.0);
+        var seconds = Seconds();
+        if (StatusScreenRules.IsOver(seconds, preset.AutoEndMinutes))
+        {
+            Exit(StatusExitReason.AutoEnd);
+            return;
+        }
+
+        GuardForeground();
         var minuteChanged = seconds / 60 != _elapsed / 60;
         _elapsed = seconds;
         var footer = Footer();
@@ -372,14 +434,94 @@ internal static partial class StatusScreenHost
 
         if (minuteChanged)
         {
-            var drift = StatusScreenRules.Drift(seconds / 60);
+            _drift = StatusScreenRules.Drift(seconds / 60);
             foreach (var panel in Panels)
             {
-                panel.SetDrift(drift);
+                panel.SetDrift(_drift);
             }
 
             InputBlock.Refresh();
         }
+    }
+
+    /// <summary>进来多少秒了：按钟点（睡着的那一段也算；mac 按 startedAt 算）。系统时间往回调过的不算成负的。</summary>
+    private static int Seconds() => (int)Math.Max(0, Math.Round((DateTime.UtcNow - _startedUtc).TotalSeconds));
+
+    private static void OnSystemMessage(uint message, Windows.Win32.Foundation.WPARAM wParam, Windows.Win32.Foundation.LPARAM lParam)
+    {
+        // WM_POWERBROADCAST：7 = PBT_APMRESUMESUSPEND、0x12 = PBT_APMRESUMEAUTOMATIC
+        if (message == 0x0218 && wParam.Value is 7 or 0x12)
+        {
+            Woke();
+        }
+    }
+
+    /// <summary>
+    /// 电脑醒了（mac woke）：睡过了点就结束；没过的换一份新钩子、小字当场跟上。醒来是锁着的不管（锁屏那条通知可能还没到），解锁就结束——
+    /// 只是过了点就别再拦着它睡。
+    /// </summary>
+    private static void Woke()
+    {
+        if (!Active || _preset is not { } preset)
+        {
+            return;
+        }
+
+        if (_locked || SessionLock.IsLocked() == true)
+        {
+            if (StatusScreenRules.IsOver(Seconds(), preset.AutoEndMinutes))
+            {
+                SetPower(StatusPresets.Normal);
+            }
+
+            return;
+        }
+
+        InputBlock.Refresh();
+        Tick();
+    }
+
+    // ---- 拦不住了（mac revoked）
+
+    /// <summary>键盘鼠标的钩子断了、重新装不上：马上退出，不留一块拦不住键盘的告示。</summary>
+    private static void OnBlockLost()
+    {
+        if (Active && !_locked)
+        {
+            Exit(StatusExitReason.HookLost);
+        }
+    }
+
+    private static void OnForegroundChanged(IntPtr hwnd) => GuardForeground();
+
+    /// <summary>
+    /// 前台换成了以管理员身份运行的程序（弹出来的安装程序、任务管理器；不遮屏里自己点过去的）：低级钩子收不到发给它的键，挡不住、按住 Esc 也退不出。
+    /// 先把前台抢回来（告示、透出、熄屏；不遮屏的胶囊从来不拿前台），0.3 秒后还在它那儿就结束、说为什么。前台一换就看，每秒那一下兜底。
+    /// </summary>
+    private static void GuardForeground()
+    {
+        if (!Active || _locked || _probe || _guarding || !ElevatedForeground())
+        {
+            return;
+        }
+
+        _guarding = true;
+        Log.Warn("status.elevated-foreground");
+        PInvoke.GetCursorPos(out var cursor);
+        var key = (Panels.FirstOrDefault(panel => panel.Contains(cursor.X, cursor.Y)) ?? Panels.FirstOrDefault())?.KeyWindow ?? IntPtr.Zero;
+        if (key != IntPtr.Zero)
+        {
+            Foreground.Restore(new Windows.Win32.Foundation.HWND(key));
+        }
+
+        Timer(300, repeating: false, () =>
+        {
+            _guarding = false;
+            if (Active && !_locked && ElevatedForeground())
+            {
+                Exit(StatusExitReason.Elevated);
+            }
+        });
     }
 
     // ---- 事件
@@ -593,7 +735,7 @@ internal static partial class StatusScreenHost
     // ---- 退出提示和眼睛
 
     /// <summary>
-    /// 退出提示浮出 3 秒（设置里关了就不出，只剩按住 Esc）；告示样式冒眼睛、和它同起同落。密码框开着时都不出。
+    /// 退出提示浮出 3 秒（设置里关了就不出，只剩按住 Esc）；告示、透出冒眼睛、和它同起同落。密码框开着时都不出。
     /// 不遮屏的胶囊就是提示：设置里关了也照样展开（不然屏幕上什么都看不出来，mac 同）。
     /// </summary>
     private static void RevealHint()
@@ -695,17 +837,16 @@ internal static partial class StatusScreenHost
 
     private static DispatcherQueueTimer? _lockPoll;
 
+    /// <summary>锁屏之后确实看到过「锁着」：轮询只在看到过之后才认「解锁了」（mac sawAway；刚锁的那一下读到的可能还是没锁）。</summary>
+    private static bool _sawAway;
+
     /// <summary>
-    /// 收不到锁屏 / 解锁的通知时（REVIEW R79：WTSRegisterSessionNotification 失败）每 2 秒查一次（SessionLock），照通知那样让开、结束；
-    /// 收得到通知时什么都不跑。退出时停（StopLockPoll）。
+    /// 每 2 秒查一次锁没锁（SessionLock），照通知那样让开、结束。两种时候跑：收不到锁屏 / 解锁的通知时（REVIEW R79：
+    /// WTSRegisterSessionNotification 失败）从进来就跑；锁屏之后都跑（mac awayTimer：解锁的通知万一没到，画面收着、没有别的路能退出）。
+    /// 退出时停。
     /// </summary>
     private static void StartLockPoll()
     {
-        if (HiddenWindow.SessionNotices)
-        {
-            return;
-        }
-
         if (_lockPoll is null)
         {
             _lockPoll = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
@@ -716,8 +857,12 @@ internal static partial class StatusScreenHost
                 {
                     case true when !_locked:
                         Locked();
+                        _sawAway = true;
                         break;
-                    case false when _locked:
+                    case true:
+                        _sawAway = true;
+                        break;
+                    case false when _locked && _sawAway:
                         Unlocked();
                         break;
                 }
@@ -728,7 +873,10 @@ internal static partial class StatusScreenHost
         Log.Info("status.lock-poll on");
     }
 
-    /// <summary>锁屏、会话切走（WTS_SESSION_LOCK）：不拦输入、窗口收起；「屏幕常亮」降成只防睡眠（不然锁屏界面一直亮着）。</summary>
+    /// <summary>
+    /// 锁屏、会话切走（WTS_SESSION_LOCK）：不拦输入、窗口收掉（解锁就结束，不会再露出来：画面、表情的帧当场放掉）；「屏幕常亮」降成只防睡眠
+    /// （不然锁屏界面一直亮着）。每秒那一下也停（mac 设置焕新 5b E4），到点自动结束的那个留着：锁着时到点只放掉防睡眠。
+    /// </summary>
     public static void Locked()
     {
         if (!Active || _locked)
@@ -737,19 +885,24 @@ internal static partial class StatusScreenHost
         }
 
         _locked = true;
+        _sawAway = SessionLock.IsLocked() == true;
         InputBlock.Pause();
         _hold.Reset();
         SyncHold();
         _hintTimer?.Stop();
         _peekTimer?.Stop();
+        _tickTimer?.Stop();
+        StartLockPoll();
         _showsHint = false;
         _peek = null;
         ClosePrompt();
         _lastMouse = null;
         foreach (var panel in Panels)
         {
-            panel.Hide();
+            panel.Close();
         }
+
+        Panels.Clear();
 
         if (_preset?.Power == StatusPresets.DisplayOn)
         {
@@ -780,7 +933,9 @@ internal static partial class StatusScreenHost
         Active = false;
         Tray.Refresh();
         _lockPoll?.Stop();
-        var seconds = (int)((Environment.TickCount64 - _startedTick) / 1000);
+        HiddenWindow.Message -= OnSystemMessage;
+        HotKeyBlocker.ForegroundChanged -= OnForegroundChanged;
+        var seconds = Seconds();
         foreach (var timer in new[] { _tickTimer, _autoEndTimer, _holdTimer, _hintTimer, _promptTimer, _peekTimer })
         {
             timer?.Stop();
@@ -790,9 +945,16 @@ internal static partial class StatusScreenHost
         _asking = false;
         _passcode = null;
         SetPower(StatusPresets.Normal);
+        // 键盘先还回去再淡（mac orderOut：窗口当场移走、画面由系统淡出）：淡的这一会儿接着打的字不会被吞
+        if (reason != StatusExitReason.Quit && _previous != default && Foreground.IsOurs(Foreground.Get()))
+        {
+            Foreground.Restore(_previous);
+        }
+
+        _previous = default;
         foreach (var panel in Panels)
         {
-            panel.Close();
+            panel.Close(fades: reason != StatusExitReason.Quit);
         }
 
         Panels.Clear();
@@ -803,8 +965,8 @@ internal static partial class StatusScreenHost
             _hold.Handle(new StatusInput(StatusInputKind.LeftUp), Environment.TickCount64);
         }
 
-        // 按着的键（按住退出的 Esc / 左键）还没松：拦截留到松开，最多 2 秒；App 要退出、没有键按着就当场撤。
-        if (reason == StatusExitReason.Quit || !_hold.IsAnythingDown(Environment.TickCount64))
+        // 按着的键（按住退出的 Esc / 左键）还没松：拦截留到松开，最多 2 秒；App 要退出、拦不住了、没有键按着就当场撤。
+        if (reason == StatusExitReason.Quit || StatusScreenRules.LostBlock(reason) || !_hold.IsAnythingDown(Environment.TickCount64))
         {
             EndLinger();
         }
@@ -820,7 +982,8 @@ internal static partial class StatusScreenHost
         }
 
         NoticeHost.Show(
-            T("状态屏已结束"), StatusScreenRules.Summary(reason, seconds, _touches, preset.AutoEndMinutes), NoticeTone.Normal);
+            T("状态屏已结束"), StatusScreenRules.Summary(reason, seconds, _touches, preset.AutoEndMinutes),
+            StatusScreenRules.LostBlock(reason) ? NoticeTone.Warning : NoticeTone.Normal);
         Exited?.Invoke();
     }
 

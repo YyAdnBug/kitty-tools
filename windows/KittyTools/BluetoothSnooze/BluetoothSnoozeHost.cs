@@ -7,7 +7,8 @@
 //   ponytail: 开着盖子先睡着、之后才合上的，那一次没有睡前通知，不关（同 mac；要每次都关就关掉「只在合上盖子时」）。
 // - 「醒来时重新打开蓝牙」（默认开）：只打开我们关掉的——关之前在设置里记一笔（BluetoothSnoozeHeld，先记再关），醒来（PBT_APMRESUMEAUTOMATIC /
 //   PBT_APMRESUMESUSPEND）、插件启动（睡着时退出 / 重启过）、插件移除时看这一笔；用户本来就关着的不碰。关机不管。
-//   醒来打开后 5 秒还没开就再试一次，再 5 秒还没开，顶部轻提示说一声（mac 刘海岛）。
+//   这一笔看到蓝牙真开起来了才清（PLAN-v72，mac cabaef73）：合上马上又打开、又合上时，读到的「关着」「开着」都可能是还没做完的那一下，
+//   清早了就没人再管它——一直关着，或者整晚开着。每半秒看一次，5 秒没开再试一次，再 5 秒还没开，顶部轻提示说一声（mac 刘海岛）。
 // - 开关蓝牙用 Windows.Devices.Radios（Radio.RequestAccessAsync / GetRadiosAsync / SetStateAsync，同 设置 › 蓝牙 的开关）。
 //   没有包身份的桌面程序也能用（PowerShell 里常见的那段开关蓝牙的脚本就是这么调的）；要的是 设置 › 隐私和安全性 › 无线电
 //   「允许应用控制设备无线电」开着，关着时 RequestAccessAsync 给 DeniedByUser，这个插件什么都不做，设置页「去打开」。
@@ -31,6 +32,12 @@ internal static partial class BluetoothSnoozeHost
     private static bool _lidClosed;
     private static Radio? _radio;
     private static int _generation;
+
+    /// <summary>醒来正在打开、还没看到开起来。</summary>
+    private static bool _restoring;
+
+    /// <summary>发出去的那一下开 / 关（做完了就是完成的）。</summary>
+    private static Task _switching = Task.CompletedTask;
 
     /// <summary>这台电脑有没有盖子（启动时算一次；台式机没有这个插件）。</summary>
     public static readonly bool HasLid = ReadHasLid();
@@ -86,6 +93,7 @@ internal static partial class BluetoothSnoozeHost
 
         _running = false;
         _generation++;
+        _restoring = false;
         if (_lidNotification != IntPtr.Zero)
         {
             UnregisterPowerSettingNotification(_lidNotification);
@@ -93,7 +101,7 @@ internal static partial class BluetoothSnoozeHost
         }
 
         // 插件移除时：我们关掉的先打开（开着「醒来时重新打开」时）
-        _ = RestoreAsync(check: false);
+        _ = RestoreAsync();
         Log.Info("bluetooth-snooze.stop");
     }
 
@@ -125,7 +133,7 @@ internal static partial class BluetoothSnoozeHost
 
         if (restore)
         {
-            await RestoreAsync(check: true);
+            await RestoreAsync();
         }
     }
 
@@ -152,26 +160,29 @@ internal static partial class BluetoothSnoozeHost
             case 4: // PBT_APMSUSPEND
                 WillSleep();
                 break;
-            case 7 or 0x12: // PBT_APMRESUMESUSPEND / PBT_APMRESUMEAUTOMATIC（两个都可能来：RestoreAsync 第二次时那一笔已经清了）
-                _ = RestoreAsync(check: true);
+            case 7 or 0x12: // PBT_APMRESUMESUSPEND / PBT_APMRESUMEAUTOMATIC（两个都可能来：RestoreAsync 正在办时第二条不管）
+                _ = RestoreAsync();
                 break;
         }
     }
 
     private static unsafe void WillSleep()
     {
-        _generation++; // 醒来后的核对（5 秒后看开没开）不再接着
+        _generation++; // 醒来后的核对（开没开起来）不再接着
+        _restoring = false;
         var settings = SettingsService.Current;
         if (!Ready || _radio is not { } radio)
         {
             return;
         }
 
+        var held = settings.BluetoothSnoozeHeld;
         var on = radio.State == RadioState.On;
         var external = BluetoothSnoozeRules.HasExternalDisplay(ActiveOutputTechnologies());
-        if (!BluetoothSnoozeRules.ShouldTurnOff(settings.BluetoothSnoozeLidOnly, _lidClosed, external, on))
+        var step = BluetoothSnoozeRules.SleepStep(held, settings.BluetoothSnoozeLidOnly, _lidClosed, external, on);
+        if (step != BluetoothSleepStep.TurnOff)
         {
-            Log.Info($"bluetooth-snooze.keep lid={_lidClosed} external={external} on={on}");
+            Log.Info($"bluetooth-snooze.keep step={step} lid={_lidClosed} external={external} on={on} held={held}");
             return;
         }
 
@@ -179,72 +190,115 @@ internal static partial class BluetoothSnoozeHost
         settings.BluetoothSnoozeHeld = true;
         settings.BluetoothSnoozeOffAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
         SettingsService.Save();
-        _ = radio.SetStateAsync(RadioState.Off);
-        Log.Info("bluetooth-snooze.off");
+        _switching = SwitchAsync(radio, RadioState.Off);
+        Log.Info($"bluetooth-snooze.off held={held} on={on}");
     }
 
-    /// <summary>上次是我们关的：清掉那一笔；开着「醒来时重新打开」就打开（check：之后 5 秒、10 秒各看一次开没开）。</summary>
-    private static async Task RestoreAsync(bool check)
+    /// <summary>
+    /// 上次是我们关的（插件起来、移除、醒来）：开着「醒来时重新打开」就打开。那一笔（Held）看到蓝牙真开起来了才清（mac settle，对标排查 input-A3）：
+    /// 这之前又睡下去，WillSleep 照它再关一次。每半秒看一次、最多 5 秒，没开再发一次；还不行说一声、交给用户（留着这一笔的话，
+    /// 用户后来自己关着蓝牙、睡一觉又被打开）。
+    /// </summary>
+    private static async Task RestoreAsync()
     {
         var settings = SettingsService.Current;
-        if (!settings.BluetoothSnoozeHeld || !Ready || _radio is not { } radio)
+        // 正在办：醒来会来两条消息（自己醒的、有人碰的），第二条来时那一笔还没清
+        if (!settings.BluetoothSnoozeHeld || !Ready || _radio is not { } radio || _restoring)
         {
             return;
         }
 
-        settings.BluetoothSnoozeHeld = false;
         // 关了「醒来时重新打开」：这一笔清掉就完了，蓝牙一直关着等你自己开
         if (!settings.BluetoothSnoozeReopen)
         {
-            SettingsService.Save();
+            Settle();
+            Log.Info("bluetooth-snooze.left-off");
             return;
         }
 
+        _restoring = true;
+        var generation = ++_generation;
         settings.BluetoothSnoozeOnAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
         SettingsService.Save();
-        // 用户在这之前自己打开了就什么都不用做
-        if (radio.State != RadioState.Off)
+        try
         {
-            return;
-        }
-
-        var generation = ++_generation;
-        await TurnOnAsync(radio);
-        if (!check)
-        {
-            return;
-        }
-
-        for (var attempt = 0; attempt < 2; attempt++)
-        {
-            await Task.Delay(TimeSpan.FromSeconds(5));
-            if (generation != _generation || radio.State != RadioState.Off)
+            // 合上马上又打开：关掉的那一下发出去还没做完。等它回来再看——这时读到的「开着」是假的，转眼又关上，之后就没人打开了
+            await Task.WhenAny(_switching, Task.Delay(TimeSpan.FromSeconds(3)));
+            if (generation != _generation)
             {
                 return;
             }
 
-            if (attempt == 0)
+            if (radio.State == RadioState.On)
             {
-                await TurnOnAsync(radio);
+                // 用户在这之前自己打开了
+                Settle();
+                return;
             }
-            else
+
+            for (var attempt = 0; attempt < 2; attempt++)
             {
-                NoticeHost.Show(T("蓝牙没能重新打开"), T("在 设置 › 蓝牙和设备 里打开"), NoticeTone.Warning,
-                    NoticeActions.SystemSettings("ms-settings:bluetooth"));
+                if (attempt == 1)
+                {
+                    // 有的蓝牙模块醒来重新接上，换了一个无线电：第二次按现在的来
+                    await PrepareAsync();
+                    if (generation != _generation)
+                    {
+                        return;
+                    }
+
+                    radio = _radio ?? radio;
+                }
+
+                _switching = SwitchAsync(radio, RadioState.On);
+                for (var tick = 0; tick < 10; tick++)
+                {
+                    await Task.Delay(500);
+                    if (generation != _generation)
+                    {
+                        return;
+                    }
+
+                    if (radio.State == RadioState.On)
+                    {
+                        Settle();
+                        Log.Info($"bluetooth-snooze.back attempt={attempt} ticks={tick + 1}");
+                        return;
+                    }
+                }
+            }
+
+            Settle();
+            Log.Warn("bluetooth-snooze.not-back");
+            NoticeHost.Show(T("蓝牙没能重新打开"), T("在 设置 › 蓝牙和设备 里打开"), NoticeTone.Warning,
+                NoticeActions.SystemSettings("ms-settings:bluetooth"));
+        }
+        finally
+        {
+            if (generation == _generation)
+            {
+                _restoring = false;
             }
         }
     }
 
-    private static async Task TurnOnAsync(Radio radio)
+    /// <summary>我们关掉的那一笔了结了。</summary>
+    private static void Settle()
+    {
+        SettingsService.Current.BluetoothSnoozeHeld = false;
+        SettingsService.Save();
+    }
+
+    private static async Task SwitchAsync(Radio radio, RadioState state)
     {
         try
         {
-            var result = await radio.SetStateAsync(RadioState.On);
-            Log.Info($"bluetooth-snooze.on {result}");
+            var result = await radio.SetStateAsync(state);
+            Log.Info($"bluetooth-snooze.switch to={state} result={result}");
         }
         catch (Exception ex)
         {
-            Log.Warn($"bluetooth-snooze.on-failed {ex.GetType().Name} 0x{ex.HResult:X8}");
+            Log.Warn($"bluetooth-snooze.switch-failed to={state} {ex.GetType().Name} 0x{ex.HResult:X8}");
         }
     }
 

@@ -22,6 +22,19 @@ public sealed class BluetoothSnoozeTests
     }
 
     [TestMethod]
+    public void SleepAgainBeforeItReopens()
+    {
+        // 期望值照 mac sleepAgainBeforeItReopens：醒来叫它打开、还没开起来就又睡了
+        static BluetoothSleepStep Step(bool held, bool lidOnly, bool lidClosed, bool external, bool on)
+            => BluetoothSnoozeRules.SleepStep(held, lidOnly, lidClosed, external, on);
+        Assert.AreEqual(BluetoothSleepStep.TurnOff, Step(true, true, true, false, false));
+        Assert.AreEqual(BluetoothSleepStep.Keep, Step(true, true, true, true, false));
+        Assert.AreEqual(BluetoothSleepStep.Keep, Step(true, true, false, false, true));
+        Assert.AreEqual(BluetoothSleepStep.Nothing, Step(false, true, true, false, false));
+        Assert.AreEqual(BluetoothSleepStep.TurnOff, Step(false, true, true, false, true));
+    }
+
+    [TestMethod]
     public void ExternalDisplaysAreTheNonBuiltInOnes()
     {
         const int Internal = int.MinValue; // DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL

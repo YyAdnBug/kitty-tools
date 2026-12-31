@@ -103,7 +103,9 @@ internal static unsafe partial class ReminderGlow
         _breath.Start();
     }
 
-    /// <summary>显示器插拔、改分辨率（E13）：亮着就按现在的屏重摆一圈。</summary>
+    /// <summary>
+    /// 显示器插拔、改分辨率（E13）：亮着就按现在的屏重摆一圈，呼吸接着原来的那一口（mac 已有的窄窗口挪过去、动画不断），不重新亮起一次。
+    /// </summary>
     public static void DisplaysChanged()
     {
         if (!IsShowing)
@@ -111,8 +113,14 @@ internal static unsafe partial class ReminderGlow
             return;
         }
 
+        var shownAt = _shownAt;
         Dismiss();
         Show();
+        if (IsShowing)
+        {
+            _shownAt = shownAt;
+            Breathe();
+        }
     }
 
     public static void Dismiss()

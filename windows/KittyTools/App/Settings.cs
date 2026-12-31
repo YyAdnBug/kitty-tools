@@ -10,7 +10,7 @@ namespace KittyTools.Infrastructure;
 
 internal sealed partial class Settings
 {
-    public int Version { get; set; } = 5;
+    public int Version { get; set; } = 6;
 
     public string Theme { get; set; } = "system";
 
@@ -1017,6 +1017,13 @@ internal static class SettingsService
 
                 // 5 原来是把没改过的「提示显示在」换到顶部；2026-12-30 起一律在顶部，那一项删了（旧文件里的 NoticePosition 读的时候丢掉）
                 _current.Version = Math.Max(_current.Version, 5);
+
+                // 「锁屏后停」改成默认关（PLAN-v72，mac 27f3a799）：没动过的跟着关，动过的不变
+                if (_current.Version < 6)
+                {
+                    _current.KeepAwakeStopOnLock = Core.KeepAwakePlan.StopOnLockAfterUpgrade(_current.KeepAwakeStopOnLock, _current.SyncStoredKeys);
+                    _current.Version = 6;
+                }
 
                 // 帧率只剩 30 / 60（PLAN-v9 V3）：以前存的 15 读成 30。
                 _current.RecordFps = Core.RecorderRules.NormalizeFps(_current.RecordFps);

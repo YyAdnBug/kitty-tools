@@ -128,6 +128,7 @@ internal static partial class ReminderCenter
 
     /// <summary>
     /// 压着的挂到顶部胶囊上（mac presentHeld）：只在「只挂在顶部胶囊上」时——左边闹钟、右边几条，点开是卡片（知道了 / 稍后）；
+    /// 单独一类（HeldReminder）：已经到点了，比倒数、保持唤醒、别的程序挂上来的都先露。
     /// 「开完再响」、挂不上、没有压着的时候收掉。
     /// </summary>
     private static void PresentHeld()
@@ -146,7 +147,7 @@ internal static partial class ReminderCenter
             actions.Add(new NoticeAction(T("稍后 {0} 分钟", SnoozeMinutes), SnoozeHeld));
         }
 
-        NoticeHost.SetActivity(new CapsuleActivity(HeldActivity, CapsuleActivityKind.Reminder, notice.Title, NoticeHost.AlarmGlyph)
+        NoticeHost.SetActivity(new CapsuleActivity(HeldActivity, CapsuleActivityKind.HeldReminder, notice.Title, NoticeHost.AlarmGlyph)
         {
             Detail = notice.Detail ?? string.Empty,
             Reading = CapsuleReading.Fixed((fired.Count + lost.Count).ToString(CultureInfo.CurrentCulture)),

@@ -5,6 +5,7 @@
 // - 手动的一段不跨重启（免得忘了一直亮着）；定时那一段开着就跟着时段走，手动开的优先（时段结束时手动的还没到点就接着）。
 // - 没开、没在时段里时什么都不跑：只有一个等到「下一次要变」的计时器（手动那段到点、时段的下一个边界），醒来（PBT_APMRESUMESUSPEND）、
 //   改系统时间 / 时区（WM_TIMECHANGE）、设置变了（定时、屏幕熄不熄）重新算一遍（ShellRuntime 调 Evaluate）。
+// - 手动开着的一段挂在刘海两边倒数（SyncIsland，PLAN-v72 照 mac）。
 // - 插件移除 = Stop()：停掉、不再听；手动开着一段时说一声。开始 / 结束 / 到点 / 进出时段在顶部轻提示说一声（mac 在刘海岛）。
 // - 「这些 App 开着时」（PLAN-v45 R242，mac 第七轮体检 N7）：设置里一张 exe 名单（KeepAwakeApps，跟着这台电脑），任何一个开着就保持唤醒，
 //   都退出了照常；和手动、定时三样任何一个要开就开。状态那句手动 > 定时 > App（「「Visual Studio」开着」）；开始 / 结束说一声（手动开着、
@@ -12,7 +13,7 @@
 //   进程快照（Toolhelp，一次一两毫秒）；名单空着时不拍。ponytail: 要更省再换成 RegisterShellHookWindow 的窗口建 / 毁消息触发。
 //   快照是全机的：只认跑在本会话里的（ProcessIdToSessionId，复查 A19：别的已登录用户开着的不算）。认出来的那个进程另盯着它退出
 //   （Process.Exited = 系统线程池上的 RegisterWaitForSingleObject，回 UI 线程再算），退出当场知道、不等下一个 5 秒；打不开它（权限）就照旧等 5 秒。
-// - 自动停（PLAN-v56，mac 71ee1c3a、57a57ac7；判断是纯函数 KeepAwakePlan.Pause）：锁屏（KeepAwakeStopOnLock，只在「屏幕也不熄」那一档算）、
+// - 自动停（PLAN-v56，mac 71ee1c3a、57a57ac7；判断是纯函数 KeepAwakePlan.Pause）：锁屏（KeepAwakeStopOnLock，2026-12-31 起默认关、只在「屏幕也不熄」那一档算）、
 //   没接电源时开着节能模式或电量低于阈值（KeepAwakeStopOnLowBattery、KeepAwakeBatteryThreshold，有 2 个百分点的回差；没有电池的电脑
 //   不算）时停着（Paused）：手动那一段直接停掉（不会自己回来），定时和程序那两样先不保持唤醒、原因没了接着来。停的那一刻提示为什么；
 //   锁着屏时提示看不见，等解锁再说。新开一段时正赶上就不开、说为什么。
@@ -178,8 +179,43 @@ internal static partial class KeepAwakeHost
         _appsTimer?.Stop();
         Unwatch();
         Apply(false);
+        SyncIsland();
         Changed?.Invoke();
         Log.Info("keep-awake.stop");
+    }
+
+    // ---- 刘海两边的倒数（mac KeepAwake.activity / syncIsland，PLAN-v72）
+
+    private const string IslandActivity = "keep-awake";
+
+    /// <summary>上次挂上去的样子（null = 没挂）：设置每变一次都会重算，样子没变就不重挂——不然读数的秒拍每次重来。</summary>
+    private static (DateTime End, bool Display)? _hung;
+
+    /// <summary>
+    /// 手动开着的一段挂在刘海两边：左边咖啡杯，右边还剩多久（无限期不写数），点开是卡片，一个「停止」。定时、程序开着的那两样不挂（同 mac）。
+    /// 插件「刘海岛」没添加时照存着，NoticeHost 自己看挂不挂得出来。
+    /// </summary>
+    private static void SyncIsland()
+    {
+        (DateTime End, bool Display)? wanted = _sessionEnd is { } end ? (end, SettingsService.Current.KeepAwakeDisplay) : null;
+        if (wanted == _hung)
+        {
+            return;
+        }
+
+        _hung = wanted;
+        if (wanted is not { } session)
+        {
+            NoticeHost.EndActivity(IslandActivity);
+            return;
+        }
+
+        NoticeHost.SetActivity(new CapsuleActivity(IslandActivity, CapsuleActivityKind.Awake, T("保持唤醒"), Glyphs.Cafe)
+        {
+            Detail = session.Display ? T("屏幕也不熄") : T("屏幕照常熄"),
+            Reading = session.End == DateTime.MaxValue ? default : CapsuleReading.Until(session.End),
+            Actions = new[] { new NoticeAction(T("停止"), End) },
+        });
     }
 
     // ---- 自动停（PLAN-v56）
@@ -412,6 +448,7 @@ internal static partial class KeepAwakeHost
         }
 
         Apply(IsActive);
+        SyncIsland();
         var next = new[] { _sessionEnd == DateTime.MaxValue ? null : _sessionEnd, plan.NextChange(now, Zone) }
             .OfType<DateTime>().DefaultIfEmpty(DateTime.MaxValue).Min();
         if (next == DateTime.MaxValue)

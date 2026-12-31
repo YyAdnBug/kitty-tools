@@ -331,6 +331,14 @@ public sealed class StatusScreenTests
         Assert.AreEqual("持续不到 1 分钟", StatusScreenRules.Summary(StatusExitReason.Held, 30, 0, 0));
         Assert.AreEqual("持续 1 小时 23 分 · 挡下 12 次触碰", StatusScreenRules.Summary(StatusExitReason.Unlocked, 4985, 12, 0));
         Assert.AreEqual("到 5 分钟自动结束", StatusScreenRules.Summary(StatusExitReason.AutoEnd, 300, 0, 5));
+        // 拦不住了才结束的只说为什么（mac revoked）
+        Assert.AreEqual("前台换成了以管理员身份运行的程序，键盘拦不住", StatusScreenRules.Summary(StatusExitReason.Elevated, 4985, 12, 0));
+        Assert.AreEqual("键盘鼠标的拦截断了，没能重新装上", StatusScreenRules.Summary(StatusExitReason.HookLost, 300, 0, 5));
+        Assert.IsFalse(StatusScreenRules.LostBlock(StatusExitReason.AutoEnd));
+        // 睡过了点：醒来按钟点看；没定的永远不到（期望值照 mac isOver）
+        Assert.IsFalse(StatusScreenRules.IsOver(299, 5));
+        Assert.IsTrue(StatusScreenRules.IsOver(300, 5));
+        Assert.IsFalse(StatusScreenRules.IsOver(40_000, 0));
         Assert.AreEqual("按住 Esc 两秒，再输入密码退出", StatusScreenRules.ExitWording(true));
     }
 
@@ -413,10 +421,10 @@ public sealed class StatusScreenTests
         Assert.IsTrue(StatusScreenRules.Animates(true, false));
         Assert.IsFalse(StatusScreenRules.Animates(true, true));
         Assert.IsFalse(StatusScreenRules.Peeks("blackout", true));
-        Assert.IsFalse(StatusScreenRules.Peeks("dim", true), "Windows 的透出不冒眼睛");
+        Assert.IsTrue(StatusScreenRules.Peeks("dim", true), "透出也冒（PLAN-v72：眼睛画在一扇分层小窗里）");
         Assert.IsTrue(StatusScreenRules.Peeks("sign", true));
         Assert.AreEqual(0, StatusScreenRules.EmojiToLoad(list[0], true).Count, "熄屏什么都不显示");
-        CollectionAssert.AreEqual(new[] { "raised-hand" }, StatusScreenRules.EmojiToLoad(list[1], true).ToList());
+        CollectionAssert.AreEqual(new[] { "raised-hand", "eyes" }, StatusScreenRules.EmojiToLoad(list[1], true).ToList());
         CollectionAssert.AreEqual(new[] { "alarm-clock", "eyes" }, StatusScreenRules.EmojiToLoad(list[2], true).ToList());
         Assert.AreEqual(0, StatusScreenRules.EmojiToLoad(list[2], false).Count);
         Assert.AreEqual(2, StatusScreenRules.DefaultIndex(list, "back"));
