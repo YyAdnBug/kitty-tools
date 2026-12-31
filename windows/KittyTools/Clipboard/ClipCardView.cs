@@ -28,6 +28,7 @@ internal sealed partial class ClipCardView : Grid
 
     private readonly Border _ring;
     private readonly Border _hover;
+    private readonly Border _marked;
     private readonly Border _tint;
     private readonly Border _check;
     private readonly StackPanel _titles;
@@ -238,7 +239,10 @@ internal sealed partial class ClipCardView : Grid
         card.Children.Add(_keyCap);
         SetKeyHint(context.ShowsKeyHints);
 
-        // 悬停 / 勾中的那层底（盖在纸上、不接点击）
+        // 勾中的、悬停的两层底（盖在纸上、不接点击）：勾中的当场换，悬停的淡（mac 也是两层叠着）
+        _marked = new Border { CornerRadius = corner, IsHitTestVisible = false };
+        SetRowSpan(_marked, 3);
+        card.Children.Add(_marked);
         _hover = new Border { CornerRadius = corner, IsHitTestVisible = false, BackgroundTransition = ClipRowView.HoverFade() };
         SetRowSpan(_hover, 3);
         card.Children.Add(_hover);
@@ -310,20 +314,12 @@ internal sealed partial class ClipCardView : Grid
 
     private void ApplyOverlay()
     {
-        if (_checked == true)
-        {
-            var accent = Theme.AccentColor;
-            _hover.Background = new SolidColorBrush(Color.FromArgb(36, accent.R, accent.G, accent.B));
-        }
-        else if (_hovered && !_selected)
-        {
-            _hover.Background = Theme.Brush("Kitty.Fill.Hover", Color.FromArgb(10, 0, 0, 0));
-        }
-        else
-        {
-            // 透明的刷子、不是 null：淡进淡出要有东西可过渡
-            _hover.Background = new SolidColorBrush(Colors.Transparent);
-        }
+        var accent = Theme.AccentColor;
+        _marked.Background = _checked == true ? new SolidColorBrush(Color.FromArgb(36, accent.R, accent.G, accent.B)) : null;
+        // 透明的刷子、不是 null：淡进淡出要有东西可过渡
+        _hover.Background = _hovered && !_selected
+            ? Theme.Brush("Kitty.Fill.Hover", Color.FromArgb(10, 0, 0, 0))
+            : new SolidColorBrush(Colors.Transparent);
     }
 
     /// <summary>

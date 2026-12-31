@@ -1145,8 +1145,9 @@ internal sealed partial class NoteEditor
             shape, isQuote && IsBlockEdge(start, shape, above: true), isQuote && IsBlockEdge(start, shape, above: false),
             NoteStyles.LineHeight(_fontSize, _spacing));
         // 正文第一行的段前不给（TextKit 本来就不给，RichEdit 会给）
-        paragraph.SpaceBefore = (float)((start == 0 ? 0 : before) * PointsPerDip);
-        paragraph.SpaceAfter = (float)(after * PointsPerDip);
+        var padding = hasImage ? NoteStyles.ImagePadding : 0;
+        paragraph.SpaceBefore = (float)(((start == 0 ? 0 : before) + padding) * PointsPerDip);
+        paragraph.SpaceAfter = (float)((after + padding) * PointsPerDip);
         var indent = shape.Kind switch
         {
             NoteStyles.ShapeKind.Quote => NoteStyles.QuoteIndent,

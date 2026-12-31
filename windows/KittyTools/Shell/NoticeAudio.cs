@@ -84,6 +84,11 @@ internal static unsafe partial class NoticeAudio
     /// <summary>锁屏、熄屏了没有（岛每秒那一跳叫）。</summary>
     public static void Refresh() => Sync();
 
+    private static int _threads;
+
+    /// <summary>自检：这会儿有几条线程在听。</summary>
+    internal static int ThreadsForProbe => Volatile.Read(ref _threads);
+
     private static bool Wanted => _source is not null && _source != _gaveUp && !Unsupported && Viewers.Count > 0 && ScreenWake.IsAwake;
 
     private static void Sync()
@@ -219,6 +224,7 @@ internal static unsafe partial class NoticeAudio
         private void Run()
         {
             var tracks = new List<Tap>();
+            Interlocked.Increment(ref _threads);
             try
             {
                 var roots = NowPlayingApp.Processes(app);
@@ -254,6 +260,8 @@ internal static unsafe partial class NoticeAudio
                 {
                     tap.Dispose();
                 }
+
+                Interlocked.Decrement(ref _threads);
             }
         }
 

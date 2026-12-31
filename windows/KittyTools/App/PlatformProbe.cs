@@ -17,6 +17,8 @@
 //    还连不连得上（SettingsUi.Keep）。Debug 和 Release 各跑一遍对数。
 // 10. 菜单、下拉框弹出来的窗口（0.8.0，R477 第二遍）：WinUI 把它们放在单独的顶层窗口里，便签那叠靠 RunningProcesses.IsPanel 认「这是浮层、不收」；
 //    自己开一扇小窗，弹一个右键菜单、展开一个下拉框，逐扇记类名和扩展样式。
+// 11. 跳动条听声音（0.8.0，R402）：自己小声放一段纯音（不进系统媒体会话），走真的那条路（NoticeAudio → 进程回环）听自己：有高低、停了落到底、
+//    换一首接着听、条没了 1 秒后那条线程自己收掉。会听到约 3 秒很轻的「嘟」。
 // 只跑其中几步：再加 `--platform-probe-only=<步名里的一段>`（比如 `apps` 只跑第 8 步）。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -89,6 +91,7 @@ internal static partial class PlatformProbe
         await Step("真程序读菜单 apps", () => AppsAsync(directory, Check, Note));
         await Step("AOT 下的转型和签名 aot", () => AotAsync(Check, Note));
         await Step("弹出来的窗口 popups", () => PopupsAsync(Check, Note));
+        await Step("跳动条听声音 bars", () => BarsAsync(directory, Check, Note));
 
         report.Append($"\n不对的：{failures}\n");
         File.WriteAllText(Path.Combine(directory, "report.md"), report.ToString());
@@ -368,6 +371,94 @@ internal static partial class PlatformProbe
         {
             var sessions = manager.GetSessions();
             note($"现在的媒体会话：{sessions.Count} 个，当前会话：{(manager.GetCurrentSession() is null ? "没有" : "有")}");
+        }
+    }
+
+    private static async Task BarsAsync(string directory, Action<bool, string> check, Action<string> note)
+    {
+        // 三个泛音的长音：五根条里至少两三根有高低
+        const int rate = 44_100;
+        var path = Path.Combine(directory, "bars-tone.wav");
+        using (var writer = new BinaryWriter(File.Create(path)))
+        {
+            var samples = rate * 12;
+            writer.Write("RIFF"u8);
+            writer.Write(36 + samples * 2);
+            writer.Write("WAVEfmt "u8);
+            writer.Write(16);
+            writer.Write((short)1);
+            writer.Write((short)1);
+            writer.Write(rate);
+            writer.Write(rate * 2);
+            writer.Write((short)2);
+            writer.Write((short)16);
+            writer.Write("data"u8);
+            writer.Write(samples * 2);
+            for (var index = 0; index < samples; index++)
+            {
+                var at = 2 * Math.PI * index / rate;
+                writer.Write((short)((Math.Sin(at * 220) + Math.Sin(at * 880) + Math.Sin(at * 3520)) * 6_000));
+            }
+        }
+
+        var player = new Windows.Media.Playback.MediaPlayer { Volume = 0.05 };
+        player.CommandManager.IsEnabled = false;
+        player.Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(path));
+        var bars = new NoticeBars();
+        var window = new Window { Content = new Grid { Children = { bars } } };
+        window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(-3000, -3000, 200, 120));
+        window.AppWindow.Show(activateWindow: false);
+        try
+        {
+            await Task.Delay(400);
+            var app = Path.GetFileName(Paths.ExecutablePath);
+            var before = NoticeAudio.ThreadsForProbe;
+            player.Play();
+            bars.Show(moving: true, shown: true, Microsoft.UI.Colors.White);
+            NoticeAudio.Play((app, 1));
+            check(bars.WantsSound, "条露着、要听");
+            var loudest = await PeakAsync(2500);
+            note($"放着时五根最高：{string.Join("、", loudest.Select(value => value.ToString("0.00")))}");
+            check(loudest.Max() > 0.3, "放着的时候条有高低");
+            check(!NoticeAudio.Unsupported && !NoticeAudio.HearsNothing, "没说开不了、没说听不到");
+
+            player.Pause();
+            await Task.Delay(1500);
+            var quiet = await PeakAsync(500);
+            check(quiet.Max() < 0.2, $"停了以后落到底（{quiet.Max():0.00}）");
+
+            player.Play();
+            NoticeAudio.Play((app, 2));
+            check((await PeakAsync(1500)).Max() > 0.3, "换了一首接着听");
+            check(NoticeAudio.ThreadsForProbe == before + 1, $"只有一条线程在听（{NoticeAudio.ThreadsForProbe - before}）");
+
+            bars.Show(moving: false, shown: true, Microsoft.UI.Colors.White);
+            NoticeAudio.Play(null);
+            player.Pause();
+            await Task.Delay(1800);
+            check(NoticeAudio.ThreadsForProbe == before, $"条不要了，那条线程收掉了（还有 {NoticeAudio.ThreadsForProbe - before}）");
+            check(NoticeAudio.Current is null, "不听了，条摆回静止的样子");
+        }
+        finally
+        {
+            NoticeAudio.Play(null);
+            window.Close();
+            player.Dispose();
+        }
+
+        async Task<double[]> PeakAsync(int milliseconds)
+        {
+            var peak = new double[SoundBands.Count];
+            for (var until = Environment.TickCount64 + milliseconds; Environment.TickCount64 < until;)
+            {
+                await Task.Delay(30);
+                for (var band = 0; NoticeAudio.Current is { } heights && band < peak.Length; band++)
+                {
+                    peak[band] = Math.Max(peak[band], heights[band]);
+                }
+            }
+
+            return peak;
         }
     }
 

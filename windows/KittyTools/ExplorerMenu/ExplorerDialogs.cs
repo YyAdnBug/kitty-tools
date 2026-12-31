@@ -1,6 +1,6 @@
 // 资源管理器右键的几个框（PLAN-v33）：选文件夹（系统的，挂在 HiddenWindow 上，同截图「另存为」）、「其他格式和选项…」（照 mac CompressOptions：
 // 格式、级别、分别压缩、压完把原件移到回收站；上次选的格式、级别、分别压缩记着，移到回收站不记）、解压的密码。
-// 后两个用「小窗口 + ContentDialog」（同 Recovery.PromptAsync）：右键交过来时设置窗多半没开。
+// 后两个用 AskWindow（同 Recovery.PromptAsync）：右键交过来时设置窗多半没开。
 // ponytail: 框挂在隐藏窗口 / 新开的小窗口上，从资源管理器点过来能不能到最前看系统让不让（转请求的那个进程调了 AllowSetForegroundWindow）；不到最前再改。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -117,7 +117,7 @@ internal static class ExplorerDialogs
         var panel = new StackPanel { Spacing = 10 };
         panel.Children.Add(new TextBlock { Text = T("输入解压的密码。") });
         panel.Children.Add(box);
-        var ok = await ShowAsync(wrong ? T("密码不对，再输一次") : T("「{0}」有密码", name), panel, T("解压"));
+        var ok = await ShowAsync(wrong ? T("密码不对，再输一次") : T("「{0}」有密码", name), panel, T("解压"), box);
         return ok && box.Password.Length > 0 ? box.Password : null;
     }
 
@@ -125,45 +125,7 @@ internal static class ExplorerDialogs
     public static Task<bool> AskRunAsync(string title, string detail)
         => ShowAsync(T("运行「{0}」？", title), new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap, MaxWidth = 360 }, T("运行"));
 
-    /// <summary>小窗口 + ContentDialog（XamlRoot 要等内容 Loaded 以后才有）；按了主按钮给 true。</summary>
-    private static async Task<bool> ShowAsync(string title, UIElement content, string primary)
-    {
-        var window = new Window { Title = Paths.ProductName };
-        try
-        {
-            var root = new Grid();
-            var loaded = new TaskCompletionSource();
-            root.Loaded += (_, _) => loaded.TrySetResult();
-            window.Content = root;
-            window.Activate();
-            await loaded.Task;
-            var dialog = new ContentDialog
-            {
-                RequestedTheme = Theme.ElementTheme,
-                Title = title,
-                Content = content,
-                PrimaryButtonText = primary,
-                CloseButtonText = T("取消"),
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = root.XamlRoot,
-            };
-            return await dialog.ShowAsync() == ContentDialogResult.Primary;
-        }
-        catch (Exception ex)
-        {
-            Log.Error("explorer.dialog-failed", ex);
-            return false;
-        }
-        finally
-        {
-            try
-            {
-                window.Close();
-            }
-            catch
-            {
-                // 关不掉就算了。
-            }
-        }
-    }
+    /// <summary>单独弹一个框（资源管理器里没有我们的窗口可挂）；按了主按钮给 true。</summary>
+    private static async Task<bool> ShowAsync(string title, UIElement content, string primary, Control? focus = null)
+        => await KittyTools.Ui.AskWindow.AskAsync(title, content, [primary, T("取消")], focus) == 0;
 }

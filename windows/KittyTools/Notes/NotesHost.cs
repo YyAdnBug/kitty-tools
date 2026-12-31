@@ -46,9 +46,9 @@ internal static partial class NotesHost
         }
         else if (NotesRecovery.Unavailable is not null)
         {
-            // 更新版本写的（退回了旧版本）：不问，启动时说一次，不然便签全没了像是丢了（mac openNotes）
-            queue.TryEnqueue(() => NoticeHost.Show(T("便签这次用不了"), T("数据是更新版本写的，更新后照常可用"), NoticeTone.Warning,
-                NoticeActions.Open(Paths.DataDirectory) with { Title = T("打开文件夹") }));
+            // 更新版本写的（退回了旧版本）：不问，启动时说一次，不然便签全没了像是丢了（mac openNotes）。
+            // 不带按钮（mac 同）：带了的话一行放不下，后半句「更新后照常可用」从中间被省掉
+            queue.TryEnqueue(() => NoticeHost.Show(T("便签这次用不了"), T("数据是更新版本写的，更新后照常可用"), NoticeTone.Warning));
         }
     }
 

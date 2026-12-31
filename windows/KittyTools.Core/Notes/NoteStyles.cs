@@ -508,6 +508,9 @@ public static class NoteStyles
     /// <summary>引用块、代码块整块的上下各留多少（同上）。</summary>
     public const double BlockMargin = 0.25;
 
+    /// <summary>有图的行，图上、下各留多少（mac NoteImageLayout.padding）：不留的话选中那一圈压到上一行的字。</summary>
+    public const double ImagePadding = 4;
+
     /// <summary>一行的段前段后（mac NoteStyles.metrics）：都按正文一行的行高算、取整点；引用只在整块的两头给（isFirst / isLast），代码块在开头、
     /// 收尾那两行给，从画出来的底算起（底比围栏行多出 CodePadding）。</summary>
     public static (double Before, double After) ParagraphSpacing(Shape shape, bool isFirst, bool isLast, double bodyLineHeight)

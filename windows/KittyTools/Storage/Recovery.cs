@@ -127,20 +127,12 @@ internal static partial class Recovery
         // 设置与数据的每日自动备份（JSON）：片段、文字收藏、生词本在里面还有一份，重新开始以后从它导回来
         var settingsDay = ArchiveService.BackupFiles(ImportReview.DailyPrefix + "*.json").Select(ImportReview.DailyDay).FirstOrDefault(day => day is not null);
         var wording = BackupPlan.Wording(reason, backupDay, lost, Paths.DataDirectory, settingsDay, DateTime.Now);
-        var primary = backupDay is not null ? wording.Buttons[0] : T("重新开始");
-        var secondary = backupDay is not null ? T("重新开始") : T("退出");
-        var close = backupDay is not null ? T("退出") : string.Empty;
-        var choice = await PromptAsync(wording.Title, wording.Text, primary, secondary, close);
         if (backupDay is null)
         {
-            return choice switch
-            {
-                0 => Choice.StartFresh,
-                _ => Choice.Quit,
-            };
+            return await PromptAsync(wording.Title, wording.Text, T("重新开始"), T("退出")) == 0 ? Choice.StartFresh : Choice.Quit;
         }
 
-        return choice switch
+        return await PromptAsync(wording.Title, wording.Text, wording.Buttons[0], T("重新开始"), T("退出")) switch
         {
             0 => Choice.Restore,
             1 => Choice.StartFresh,
@@ -148,62 +140,19 @@ internal static partial class Recovery
         };
     }
 
-    /// <summary>用一个小窗口 + ContentDialog 问（按钮顺序固定）。XamlRoot 要等内容 Loaded 以后才有。</summary>
-    private static async Task<int> PromptAsync(string title, string text, string primary, string secondary, string close)
+    /// <summary>单独弹一个框问（按钮顺序固定）；关掉算最后一颗。</summary>
+    private static Task<int> PromptAsync(string title, string text, params string[] buttons)
     {
-        var window = new Window { Title = Paths.ProductName };
-        try
-        {
-            var root = new Grid();
-            var loaded = new TaskCompletionSource();
-            root.Loaded += (_, _) => loaded.TrySetResult();
-            window.Content = root;
-            window.Activate();
-            await loaded.Task;
-            var content = new StackPanel { Spacing = 8, MaxWidth = 560 };
-            content.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap });
-            var open = new HyperlinkButton { Content = T("打开文件夹"), Padding = new Thickness(0) };
-            open.Click += (_, _) => SettingsWindow.OpenDataDirectory();
-            content.Children.Add(open);
-            var dialog = new ContentDialog
+        var open = new HyperlinkButton { Content = T("打开文件夹"), Padding = new Thickness(0) };
+        open.Click += (_, _) => SettingsWindow.OpenDataDirectory();
+        return KittyTools.Ui.AskWindow.AskAsync(
+            title,
+            new StackPanel
             {
-                RequestedTheme = Theme.ElementTheme,
-                Title = title,
-                Content = KittyTools.Ui.EdgeScroll.ToRightEdge(new ScrollViewer
-                {
-                    Content = content,
-                    MaxHeight = 420,
-                }),
-                PrimaryButtonText = primary,
-                SecondaryButtonText = secondary,
-                CloseButtonText = close,
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = root.XamlRoot,
-            };
-            var result = await dialog.ShowAsync();
-            return result switch
-            {
-                ContentDialogResult.Primary => 0,
-                ContentDialogResult.Secondary => 1,
-                _ => 2,
-            };
-        }
-        catch (Exception ex)
-        {
-            Log.Error("recovery.prompt-failed", ex);
-            return 2;
-        }
-        finally
-        {
-            try
-            {
-                window.Close();
-            }
-            catch
-            {
-                // 关不掉就算了。
-            }
-        }
+                Spacing = 8,
+                Children = { new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, open },
+            },
+            buttons);
     }
 
     private static void Show(string title, string text) => NoticeHost.Show(title, text, NoticeTone.Error);

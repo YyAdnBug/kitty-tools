@@ -175,7 +175,7 @@ internal static partial class MotionScreenProbe
         _subject = OverlayHost.HandleForProbe;
         OverlayHost.Hide(restoreForeground: false);
         await Task.Delay(500);
-        // 列表样式：窗口四周留 24、下面再留 80（换范围长高）；卡片样式横跨整屏：只抓左边 1400（选中、置顶、删除都在前几张），菜单那几段抓整宽
+        // 列表样式：窗口四周留 24、下面再留 80（换范围长高）；卡片样式横跨整屏：前几段只抓左边 1400，取消置顶以后选中的那张回到右边，后面抓整宽
         var around = Inflate(rect, 24, 24, 24, cards ? 24 : 80);
         var left = cards ? around with { Width = Math.Min(around.Width, 1400) } : around;
 
@@ -205,20 +205,20 @@ internal static partial class MotionScreenProbe
         }, 400);
         await SegmentAsync($"{prefix}-05-up", left, () => panel.MotionStep("up"), 500);
         await SegmentAsync($"{prefix}-06-top", left, () => panel.MotionStep("top"), 800);
-        await SegmentAsync($"{prefix}-07-untop", left, () => panel.MotionStep("top"), 800);
+        await SegmentAsync($"{prefix}-07-untop", around, () => panel.MotionStep("top"), 800);
         await SegmentAsync($"{prefix}-08-menu", around, () => panel.MotionStep("menu"), 500);
         await SegmentAsync($"{prefix}-09-submenu", around, () => panel.MotionStep("submenu"), 500);
         await SegmentAsync($"{prefix}-10-back", around, () => panel.MotionStep("back"), 400);
         await SegmentAsync($"{prefix}-11-menu-close", around, () => panel.MotionStep("close-menu"), 500);
-        await SegmentAsync($"{prefix}-12-extend", left, async () =>
+        await SegmentAsync($"{prefix}-12-extend", around, async () =>
         {
             panel.MotionStep("extend");
             await Task.Delay(90);
             panel.MotionStep("extend");
         }, 500);
-        await SegmentAsync($"{prefix}-13-uncheck", left, () => panel.MotionStep("uncheck"), 400);
-        await SegmentAsync($"{prefix}-14-delete", left, () => panel.MotionStep("delete"), 800);
-        await SegmentAsync($"{prefix}-15-undo", left, () => panel.MotionStep("undo"), 800);
+        await SegmentAsync($"{prefix}-13-uncheck", around, () => panel.MotionStep("uncheck"), 400);
+        await SegmentAsync($"{prefix}-14-delete", around, () => panel.MotionStep("delete"), 800);
+        await SegmentAsync($"{prefix}-15-undo", around, () => panel.MotionStep("undo"), 800);
         if (!cards)
         {
             await SegmentAsync($"{prefix}-16-favorites", around, () => panel.MotionStep("favorites"), 700);

@@ -1,5 +1,5 @@
 // 便签正文编辑器的自检（PLAN-v13 第 4 批「要特别看的」7 条 + 审查方复查 VERIFY 1，Windows 核验时加的）：
-// 第 8 条是 PLAN-v57 R326 的有序列表编号，第 9 条是方框和链接点在哪算点中（R477）。`--note-editor-probe=<目录>`（只在测试档）开一扇自己的窗口放一个 NoteEditor，用 TOM（SetText / TypeText / SetRange / 改格式）
+// 第 8 条是 PLAN-v57 R326 的有序列表编号，第 9 条是方框和链接点在哪算点中（R477），第 10 条是来回拖图片的宽（R445：屏上逐帧看图闪不闪、内存回不回来）。`--note-editor-probe=<目录>`（只在测试档）开一扇自己的窗口放一个 NoteEditor，用 TOM（SetText / TypeText / SetRange / 改格式）
 // 走那几条 RichEdit 的行为，结果写 <目录>\report.md；再按浅色 / 深色 / 增强对比度各出一张正文的图（WindowShot，只抓这扇窗）。
 // 不发按键：Ctrl+B 这类要真按键的那条（第 6 条）留给手测。窗口会拿一下前台（同 --ui-snapshots），跑完就退。
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -306,6 +306,112 @@ internal static class NoteEditorProbe
             FindScroller(editor.Box)?.ChangeView(null, 400, null, disableAnimation: true);
             await Task.Delay(400);
             Hits("滚过 400");
+
+            // 10. 拖图片右下角的把手（R445，HANDTEST 4982）：宽度来回拖 3 秒，屏上逐帧看：图闪不闪白、下面的字跟不跟；完了内存回不回来
+            var photo = Path.Combine(images, "photo.png");
+            await WritePng(photo, 1600, 1000);
+            editor.Load(book.Create(now, "上面一行\n"));
+            editor.Box.Document.Selection.SetRange(5, 5);
+            if ((await NoteImageStore.StoreFileAsync(photo, images)).Stored is { } kept)
+            {
+                editor.InsertImages([kept], (editor.Body, new NoteRange(5, 0)));
+            }
+
+            editor.InsertText("图下面的字，跟着图的高挪\n再下面一行");
+            await Task.Delay(800);
+            var spot = Read().IndexOf(ObjectChar);
+            doc.Selection.SetRange(spot, spot + 1);
+            await Task.Delay(400);
+            var picture = editor.HandleImageForProbe;
+            string Span(int position) => editor.CellForProbe(position) is { } cell ? $"{cell.Y:0.0}…{cell.Y + cell.Height:0.0}" : "—";
+            Line($"10 上一行 {Span(0)}，图那个字 {Span(spot)}，图画在 {picture.Y:0.0}…{picture.Y + picture.Height:0.0}，下一行 {Span(spot + 2)}，图上下各空 4（mac 同）");
+            if (spot < 0 || picture.Width < 100)
+            {
+                Line("10 图没放进去");
+            }
+            else
+            {
+                async Task DragAsync(int milliseconds, bool apply)
+                {
+                    if (!editor.StartImageDragForProbe(spot))
+                    {
+                        Line("10 拖不起来");
+                        return;
+                    }
+
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    double worst = 0;
+                    while (watch.ElapsedMilliseconds < milliseconds)
+                    {
+                        worst = Math.Max(worst, editor.DragImageForProbe(-120 + 100 * Math.Cos(watch.ElapsedMilliseconds / 250.0)));
+                        await Task.Delay(8);
+                    }
+
+                    editor.EndImageDragForProbe(apply);
+                    Line($"10 放一次图最慢 {worst:0.0} ms");
+                }
+
+                long Bytes()
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    return System.Diagnostics.Process.GetCurrentProcess().PrivateMemorySize64;
+                }
+
+                var before = Bytes();
+                var frames = Path.Combine(directory, "drag");
+                Directory.CreateDirectory(frames);
+                using (var strip = ScreenStrip.Start(new RectInt32(8, 8, 560, 720)))
+                {
+                    await Task.Delay(200);
+                    await DragAsync(3000, apply: true);
+                    await Task.Delay(500);
+                    var shots = await strip.StopAsync();
+                    // 图左上角那一块（拖到最窄也盖着）：第一帧是什么颜色，每一帧都该差不多——变成纸的颜色就是闪了
+                    var (x, y) = ((int)picture.X + 40, (int)picture.Y + 12);
+                    double Off(ScreenStrip.Frame shot)
+                    {
+                        double sum = 0;
+                        for (var row = 0; row < 8; row++)
+                        {
+                            for (var column = 0; column < 8; column++)
+                            {
+                                var here = ((y + row) * strip.Width + x + column) * 4;
+                                sum += Math.Abs(shot.Pixels[here] - shots[0].Pixels[here]) + Math.Abs(shot.Pixels[here + 1] - shots[0].Pixels[here + 1])
+                                    + Math.Abs(shot.Pixels[here + 2] - shots[0].Pixels[here + 2]);
+                            }
+                        }
+
+                        return sum / 64 / 3;
+                    }
+
+                    var off = shots.Select(Off).ToList();
+                    Line($"10 {shots.Count} 帧，图左上角和第一帧最多差 {off.Max():0}（超过 60 就是闪白），超过的 {off.Count(value => value > 60)} 帧");
+                    for (var index = 0; index < shots.Count; index += Math.Max(1, shots.Count / 24))
+                    {
+                        await ScreenStrip.SavePngAsync(Path.Combine(frames, $"{index:000}-{shots[index].Ms:0000}.png"), shots[index].Pixels, strip.Width, strip.Height);
+                    }
+
+                    foreach (var index in Enumerable.Range(0, off.Count).Where(index => off[index] > 60).Take(6))
+                    {
+                        await ScreenStrip.SavePngAsync(Path.Combine(frames, $"bad-{index:000}.png"), shots[index].Pixels, strip.Width, strip.Height);
+                    }
+
+                    shots.Clear();
+                }
+
+                var after = Bytes();
+                for (var round = 0; round < 4; round++)
+                {
+                    await DragAsync(3000, apply: false);
+                    await Task.Delay(300);
+                }
+
+                var later = Bytes();
+                Line($"10 内存：拖之前 {before >> 20} MB，拖 3 秒后 {after >> 20} MB，再拖 4 次 {later >> 20} MB");
+                Line($"10 拖完正文里那张图的宽记下了：{editor.Body.Contains("|", StringComparison.Ordinal) || editor.Body.Contains("width", StringComparison.OrdinalIgnoreCase)}");
+            }
 
             Line($"日志里的 notes.editor-images-misaligned：去看 Log（自检本身没法读）");
         }

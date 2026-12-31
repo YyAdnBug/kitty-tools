@@ -603,7 +603,7 @@ internal sealed partial class NoteEditor
                 handle.PointerWheelChanged += ForwardWheel;
                 // 右下角里侧 1
                 Put(_over!, handle, image.X + image.Width - HandleSide - 1, image.Y + image.Height - HandleSide - 1);
-                _handle = handle;
+                (_handle, HandleImageForProbe) = (handle, image);
             }
         }
     }
@@ -750,14 +750,21 @@ internal sealed partial class NoteEditor
 
     private void StartImageDrag(FrameworkElement handle, PointerRoutedEventArgs e, int index, int position, Rect image)
     {
-        if (_readOnly || _overHost is null || _over is null || !e.GetCurrentPoint(_overHost).Properties.IsLeftButtonPressed)
+        if (_readOnly || _overHost is null || !e.GetCurrentPoint(_overHost).Properties.IsLeftButtonPressed ||
+            !BeginImageDrag(handle, index, position, image, e.GetCurrentPoint(_overHost).Position.X))
         {
             return;
         }
 
-        if (index >= _images.Count || !_imageBytes.TryGetValue(_images[index].Id, out var bytes))
+        handle.CapturePointer(e.Pointer);
+        e.Handled = true;
+    }
+
+    private bool BeginImageDrag(FrameworkElement handle, int index, int position, Rect image, double x)
+    {
+        if (_over is null || index >= _images.Count || !_imageBytes.TryGetValue(_images[index].Id, out var bytes))
         {
-            return;
+            return false;
         }
 
         // 选中它（mac setSelectedRange）；盖一张跟着手变大小的，外面一圈选中的描边
@@ -787,23 +794,24 @@ internal sealed partial class NoteEditor
         Canvas.SetZIndex(preview, 1);
         Canvas.SetZIndex(handle, 2);
         _handle = handle;
-        _imageDrag = new ImageDrag(index, position, e.GetCurrentPoint(_overHost).Position.X, image.Width,
-            image.Width / Math.Max(image.Height, 1), preview);
+        _imageDrag = new ImageDrag(index, position, x, image.Width, image.Width / Math.Max(image.Height, 1), preview);
         QueueDecor();
-        handle.CapturePointer(e.Pointer);
-        e.Handled = true;
+        return true;
     }
 
     private void MoveImageDrag(PointerRoutedEventArgs e)
     {
-        if (_imageDrag is not { } drag || _overHost is null)
+        if (_imageDrag is { } drag && _overHost is not null)
         {
-            return;
+            e.Handled = true;
+            DragImageTo(drag, e.GetCurrentPoint(_overHost).Position.X);
         }
+    }
 
-        var width = Math.Clamp(Math.Round(drag.StartWidth + e.GetCurrentPoint(_overHost).Position.X - drag.StartX, MidpointRounding.AwayFromZero),
+    private void DragImageTo(ImageDrag drag, double x)
+    {
+        var width = Math.Clamp(Math.Round(drag.StartWidth + x - drag.StartX, MidpointRounding.AwayFromZero),
             ImageMinWidth, Math.Max(AvailableWidth, ImageMinWidth));
-        e.Handled = true;
         if (width.Equals(drag.Width))
         {
             return;
@@ -851,6 +859,26 @@ internal sealed partial class NoteEditor
         drag.PlacedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         drag.Cost = System.Diagnostics.Stopwatch.GetElapsedTime(started, drag.PlacedAt).TotalMilliseconds;
     }
+
+    /// <summary>自检：第一张图选中着时，拿它的把手开始拖 / 拖到比原来宽 delta / 松手；走的就是上面那几个，只是不经过指针。</summary>
+    internal bool StartImageDragForProbe(int position)
+        => _handle is { } handle && BeginImageDrag(handle, 0, position, HandleImageForProbe, 0);
+
+    /// <summary>自检：把手挂在哪张图上（图那一块，把手在它右下角里侧）。</summary>
+    internal Rect HandleImageForProbe { get; private set; }
+
+    internal double DragImageForProbe(double delta)
+    {
+        if (_imageDrag is { } drag)
+        {
+            DragImageTo(drag, delta);
+            return drag.Cost;
+        }
+
+        return -1;
+    }
+
+    internal void EndImageDragForProbe(bool apply) => EndImageDrag(apply);
 
     /// <summary>松手：按拖到的宽改这张图（令牌里的宽度，一步撤销）；被系统收回指针、按了 Esc 就回到原来的大小。</summary>
     private void EndImageDrag(bool apply)

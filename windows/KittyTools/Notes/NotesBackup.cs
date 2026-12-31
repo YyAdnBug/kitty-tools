@@ -487,66 +487,20 @@ internal static class NotesRecovery
         }
     }
 
-    /// <summary>用一个小窗口 + ContentDialog 问（同 Recovery.PromptAsync）；返回按的是第几个按钮（关掉 = 最后一个）。正文底下有「打开文件夹」：
+    /// <summary>单独弹一个框问；返回按的是第几个按钮（关掉 = 最后一个）。正文底下有「打开文件夹」：
     /// 数据目录在 AppData 里，照着路径找不容易；点了弹框还在。</summary>
-    private static async Task<int> PromptAsync(string title, string text, string[] buttons)
+    private static Task<int> PromptAsync(string title, string text, string[] buttons)
     {
-        var window = new Window { Title = Paths.ProductName };
-        try
-        {
-            var root = new Grid();
-            var loaded = new TaskCompletionSource();
-            root.Loaded += (_, _) => loaded.TrySetResult();
-            window.Content = root;
-            window.Activate();
-            await loaded.Task;
-            // 弹框打开后才能用 Tab 走到：不然一开始的焦点在它上面，Enter 就不是默认那颗按钮了
-            var reveal = new HyperlinkButton { Content = T("打开文件夹"), Padding = new Thickness(0, 4, 0, 4), IsTabStop = false };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationControlType(reveal, Microsoft.UI.Xaml.Automation.Peers.AutomationControlType.Button);
-            reveal.Click += (_, _) => OpenDataFolder();
-            var dialog = new ContentDialog
+        var reveal = new HyperlinkButton { Content = T("打开文件夹"), Padding = new Thickness(0, 4, 0, 4) };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationControlType(reveal, Microsoft.UI.Xaml.Automation.Peers.AutomationControlType.Button);
+        reveal.Click += (_, _) => OpenDataFolder();
+        return KittyTools.Ui.AskWindow.AskAsync(
+            title,
+            new StackPanel
             {
-                RequestedTheme = Theme.ElementTheme,
-                Title = title,
-                Content = KittyTools.Ui.EdgeScroll.ToRightEdge(new ScrollViewer
-                {
-                    Content = new StackPanel
-                    {
-                        Spacing = 8,
-                        Children = { new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 560 }, reveal },
-                    },
-                    MaxHeight = 420,
-                }),
-                PrimaryButtonText = buttons.Length > 1 ? buttons[0] : string.Empty,
-                SecondaryButtonText = buttons.Length > 2 ? buttons[1] : string.Empty,
-                CloseButtonText = buttons[^1],
-                DefaultButton = buttons.Length > 1 ? ContentDialogButton.Primary : ContentDialogButton.Close,
-                XamlRoot = root.XamlRoot,
-            };
-            dialog.Opened += (_, _) => reveal.IsTabStop = true;
-            var result = await dialog.ShowAsync();
-            return result switch
-            {
-                ContentDialogResult.Primary => 0,
-                ContentDialogResult.Secondary => 1,
-                _ => buttons.Length - 1,
-            };
-        }
-        catch (Exception ex)
-        {
-            Log.Error("recovery.notes-prompt-failed", ex);
-            return buttons.Length - 1;
-        }
-        finally
-        {
-            try
-            {
-                window.Close();
-            }
-            catch
-            {
-                // 关不掉就算了。
-            }
-        }
+                Spacing = 8,
+                Children = { new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, reveal },
+            },
+            buttons);
     }
 }
