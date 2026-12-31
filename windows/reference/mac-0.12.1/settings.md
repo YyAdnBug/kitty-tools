@@ -105,7 +105,7 @@ follow smooth .18、crossfade easeInOut .18、highlightOut easeOut .3、rowFlash
 | 换页、推进子页、返回 | **瞬时**，没有淡入 |
 | 开关带出来的行 | `revealsRows`：settle 改高度 + 淡入 |
 | 「高级…」表单、别的表单 | 系统表单（从标题栏下面滑下来）；480 × 480；Enter「完成」、Esc 关 |
-| 搜到一项、落到那一行 | 描 2 pt 强调色圈；出现瞬时，2.2 秒后 highlightOut 淡掉 |
+| 搜到一项、落到那一行 | 描 2 pt 强调色圈（往外 6、圆角 card）；出来、2.2 秒后收掉都是 highlightOut；减弱动态效果时当场变 |
 | 按到哪个快捷键那一行闪 | 出现瞬时，rowFlash 1.2 秒淡掉 |
 | 选中的缩略图 | 圈 fadeIn 淡；说明字 fadeIn 换 |
 | 行尾 ▶ 试听 | 点一下 pulsing 350 ms：强调色、1.12 倍，pop |

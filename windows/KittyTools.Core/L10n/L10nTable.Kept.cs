@@ -37,8 +37,6 @@ public static partial class L10nTable
         ("和别的窗口一样按顺序列", "In order like any other window"),
         ("淡一点，排在最后面", "Dimmed, at the end"),
         ("切换器里看不到它们", "They don’t appear in the switcher"),
-        ("{0}插件没添加，先不同步；到 设置 › 插件 里添加就接着同步", "The {0} plugin isn’t added, so it isn’t synced for now; add it in Settings › Plugins to resume"),
-        ("{0}关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步", "{0} is off, so it isn’t synced for now; turn it on in Settings › General › Features to resume"),
         ("关掉就是纯列表，一屏多露出几行。", "Turn it off for a plain list that shows more rows."),
         ("图片条目显示成一张小图，选中时原地放大", "Image entries show a small picture that enlarges in place when selected"),
         ("关掉就和别的条目一样，行首一个小方块，一屏多露出几行。", "Turn it off to show images like other entries, as a small square, so more rows fit."),

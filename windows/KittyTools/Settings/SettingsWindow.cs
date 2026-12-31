@@ -1169,7 +1169,7 @@ internal sealed partial class SettingsWindow : Window
         AddSubpageHeader("general", "features", T("不用的整个关掉，用的时候再打开"));
         foreach (var feature in Features.Listed)
         {
-            _content.Children.Add(SettingsUi.Card(
+            var card = SettingsUi.Card(
                 Features.Title(feature),
                 Features.Blurb(feature),
                 SettingsUi.Toggle(Features.IsOn(feature), isOn =>
@@ -1180,7 +1180,10 @@ internal sealed partial class SettingsWindow : Window
                     Features.Set(feature, isOn);
                     RebuildSidebar();
                 }, Features.Title(feature)),
-                leading: FeatureTile(feature)));
+                leading: FeatureTile(feature));
+            // 同步里「去打开」过来描这一行
+            card.Tag = "feature:" + Features.Key(feature);
+            _content.Children.Add(card);
         }
 
         _content.Children.Add(SettingsUi.Footnote(
@@ -2135,7 +2138,7 @@ internal sealed partial class SettingsWindow : Window
         var settings = SettingsService.Current;
         // 组标题的 ⓘ 照 mac SyncSection 原句（密钥不同步写在「翻译服务」那一行）
         _content.Children.Add(SettingsUi.Section(T("同步"), null,
-            T("勾上的几类在几台电脑之间保持一样，取消一类只是不再同步它。每台电脑只往自己的那份里写、读所有电脑的，改动一般几十秒到几分钟传过去（看同步盘多快；连服务器时大约一分钟一轮）。两台都改了同一条时，后改的留下（便签的另一版放进「最近删除」）；别处删掉的片段、收藏和生词，这台电脑上只是不再收藏；一轮要删的太多会先停下来问。停止同步后，文件夹里的东西留着，这台电脑上的也不动。")));
+            T("勾上的几类在几台电脑之间保持一样，取消一类只是不再同步它。每台电脑只往自己的那份里写、读所有电脑的，改动一般几十秒到几分钟传过去（看同步盘多快；连服务器时大约一分钟一轮，三台起慢一些）。两台都改了同一条时，后改的留下（便签的另一版放进「最近删除」）；别处删掉的片段、收藏和生词，这台电脑上只是不再收藏；一轮要删的太多会先停下来问。停止同步后，文件夹里的东西留着，这台电脑上的也不动。")));
         var status = Syncer.Instance?.Status;
         if (!settings.SyncEnabled || string.IsNullOrEmpty(settings.SyncFolder))
         {
@@ -2292,34 +2295,45 @@ internal sealed partial class SettingsWindow : Window
         _content.Children.Add(SettingsUi.Footnote(T("同步文件夹（连服务器时是服务器上那个文件夹）里是不加密的文本文件和图片，能打开它的人都看得到。")));
     }
 
-    /// <summary>同步的一类：勾上才同步；它跟着的功能关着时说一声（勾着也先不同步，Syncer 里同样这么判断）。</summary>
     /// <summary>
+    /// 同步的一类：勾上才同步；它跟着的功能关着时说一声（勾着也先不同步，Syncer 里同样这么判断）。
     /// 勾上一类会是它第一次合、文件夹里又已经有别的电脑时，先问「合在一起？」（同 mac SyncSection.part）；不合就把开关拨回去。
     /// </summary>
     /// <remarks>also：这一类还跟着的另一个功能（片段与收藏跟着剪贴板、片段，PLAN-v29 C1）：哪个开着都同步，都关着才说先不同步。</remarks>
     private void AddSyncPart(string kind, string title, string detail, Feature feature, bool value, Action<bool> set, int others, Feature? also = null,
         string? info = null)
-        => AddToggle(title,
-            SyncPartDetail(detail, feature, also),
-            value,
-            async isOn =>
+    {
+        var toggle = SettingsUi.Toggle(value, async isOn =>
+        {
+            if (isOn && others > 0 && Syncer.Instance?.Joins(kind) == true &&
+                !await ConfirmJoinAsync(T("「{0}」和已经在同步的电脑合在一起？", title), null))
             {
-                if (isOn && others > 0 && Syncer.Instance?.Joins(kind) == true &&
-                    !await ConfirmJoinAsync(T("「{0}」和已经在同步的电脑合在一起？", title), null))
-                {
-                    BuildPage("general");
-                    return;
-                }
+                BuildPage("general");
+                return;
+            }
 
-                set(isOn);
-                SettingsService.Save();
-                if (isOn)
-                {
-                    _ = Syncer.Instance?.RoundAsync();
-                }
-            }, info);
+            set(isOn);
+            SettingsService.Save();
+            if (isOn)
+            {
+                _ = Syncer.Instance?.RoundAsync();
+            }
+        }, title);
+        FrameworkElement control = toggle;
+        // 跟着的那一个关着：开关左边一颗小按钮直接过去（mac d6f136a3；跟着两个的「片段和收藏」说不清去哪一个，照 mac 不给）
+        if (also is null && !Features.IsOn(feature))
+        {
+            var plugin = Features.IsPlugin(feature);
+            var go = new Button { Content = plugin ? T("去添加") : T("去打开"), Padding = new Thickness(8, 2, 8, 3), FontSize = 12, MinHeight = 0, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(go, T("{0}：{1}", Features.Title(feature), plugin ? T("去添加") : T("去打开")));
+            go.Click += (_, _) => OpenRow(plugin ? "plugins" : "general", plugin ? null : "features", (plugin ? "plugin:" : "feature:") + Features.Key(feature));
+            control = SettingsUi.Beside(go, toggle);
+        }
 
-    /// <summary>同步一类的那一句：跟着的功能都关着时说先不同步、去哪打开（mac SyncSection.partDetail / clipsDetail）。</summary>
+        AddCard(SettingsUi.Card(title, SyncPartDetail(detail, feature, also), control, info: info));
+    }
+
+    /// <summary>同步一类的那一句：跟着的功能都关着时说先不同步，去哪打开是开关左边的按钮（mac SyncSection.partDetail / clipsDetail）。</summary>
     private static string SyncPartDetail(string detail, Feature feature, Feature? also)
     {
         if (Features.IsOn(feature) || (also is { } other && Features.IsOn(other)))
@@ -2332,8 +2346,8 @@ internal sealed partial class SettingsWindow : Window
             ? T("剪贴板关着、片段插件没添加，先不同步；打开剪贴板或添加片段插件就接着同步")
             : Features.IsPlugin(feature)
                 // 便签、提醒、状态屏是插件（PLAN-v44 复查，mac partDetail 插件那句）
-                ? T("{0}插件没添加，先不同步；到 设置 › 插件 里添加就接着同步", Features.Title(feature))
-                : T("{0}关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步", Features.Title(feature));
+                ? T("{0}插件没添加，先不同步", Features.Title(feature))
+                : T("{0}关着，先不同步", Features.Title(feature));
     }
 
     /// <summary>

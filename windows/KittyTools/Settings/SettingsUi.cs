@@ -15,7 +15,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace KittyTools;
 
-internal static class SettingsUi
+internal static partial class SettingsUi
 {
     /// <summary>变灰的行、关着的功能的透明度（mac Style.disabledOpacity 0.35；PLAN-v44 照 mac，原来 0.55 / 0.45）。</summary>
     public const double DisabledOpacity = 0.35;
@@ -71,6 +71,7 @@ internal static class SettingsUi
                 Foreground = problem ? Theme.Caution() : Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
+            SyncPaths(text, problem ? description : null);
         }
 
         // 没有身份图标时不建那一列：空列也会吃一份 ColumnSpacing，标题就缩进去了。
@@ -561,6 +562,7 @@ internal static class SettingsUi
                 label.Visibility = Visibility.Collapsed;
             }
 
+            SyncPaths(text, null);
             return;
         }
 
@@ -572,6 +574,12 @@ internal static class SettingsUi
                 TextWrapping = TextWrapping.Wrap,
             };
             text.Children.Add(label);
+        }
+
+        // 同一句不动：下面那排按钮重建会丢焦点
+        if (label.Text != description || label.Visibility != Visibility.Visible)
+        {
+            SyncPaths(text, problem ? description : null);
         }
 
         label.Text = description;
@@ -953,8 +961,8 @@ internal static class SettingsUi
     {
         switch (row)
         {
-            case Button { Tag: InfoTag, Flyout: Flyout { Content: TextBlock body } } button:
-                body.Text = text;
+            case Button { Tag: InfoTag, Flyout: Flyout flyout } button:
+                flyout.Content = InfoBody(text, flyout);
                 AutomationProperties.SetHelpText(button, text);
                 break;
             case Panel panel:
@@ -971,20 +979,13 @@ internal static class SettingsUi
     }
 
     /// <summary>
-    /// 行尾、组标题旁边的 ⓘ（PLAN-v28 X6，mac InfoButton）：Segoe 的信息符号、次要字色、没有底；点开一个浮层，里面的字能选（宽 280，内边距是系统浮层自己的），只有一句说明，
-    /// 不演什么。读屏名「「行名」的说明」，HelpText 是全文：不点开也听得到。平时藏着、位置照占，由 RevealsInfo 露出来；没挂它的地方一直露着。
+    /// 行尾、组标题旁边的 ⓘ（PLAN-v28 X6，mac InfoButton）：Segoe 的信息符号、次要字色、没有底；点开一个浮层，里面的字能选（宽 280，内边距是系统浮层自己的），只有一句说明、
+    /// 下面是说明里写到的地方（PathButtons，PLAN-v73），不演什么。读屏名「「行名」的说明」，HelpText 是全文：不点开也听得到。平时藏着、位置照占，由 RevealsInfo 露出来；没挂它的地方一直露着。
     /// </summary>
     public static Button InfoButton(string rowTitle, string text)
     {
-        var body = new TextBlock
-        {
-            Text = text,
-            TextWrapping = TextWrapping.Wrap,
-            IsTextSelectionEnabled = true,
-            Width = 280,
-            FontSize = 13,
-        };
-        var flyout = new Flyout { Content = body, Placement = FlyoutPlacementMode.Bottom };
+        var flyout = new Flyout { Placement = FlyoutPlacementMode.Bottom };
+        flyout.Content = InfoBody(text, flyout);
         var button = new Button
         {
             Tag = InfoTag,

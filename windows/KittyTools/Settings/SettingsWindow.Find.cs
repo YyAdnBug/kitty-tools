@@ -138,6 +138,50 @@ internal sealed partial class SettingsWindow
         }
     }
 
+    /// <summary>
+    /// 点了说明下面的那颗小按钮（SettingsUi.PathButtons，PLAN-v73 R457，mac SettingsPaths.open）：系统设置的交给系统打开；自己的换到那一页、那一行；
+    /// 没添加的插件没有自己的页，去插件页、描出它那一行。
+    /// </summary>
+    internal void OpenPath(SettingsPathLink link)
+    {
+        if (link.Uri is { } uri)
+        {
+            LauncherOpeners.Start(uri);
+            return;
+        }
+
+        if ((link.Page ?? SettingsIndex.Find(link.SettingId ?? string.Empty)?.Page) is not { } page)
+        {
+            return;
+        }
+
+        if (AbsentPlugins().Contains(page))
+        {
+            OpenRow("plugins", null, "plugin:" + page);
+        }
+        else if (link.SettingId is { } id)
+        {
+            OpenItem(id);
+        }
+        else
+        {
+            OpenSubpage(page, null);
+        }
+    }
+
+    /// <summary>换到那一页 / 子页，描出标着 tag 的那一行两秒（没登记进搜索的行：插件页的一行、通用 › 功能 的一行）。</summary>
+    private void OpenRow(string page, string? sub, string tag)
+    {
+        if (_recordingAction is not null || HasOpenPopups())
+        {
+            return;
+        }
+
+        _detail = null;
+        OpenSubpage(page, sub);
+        RingTag(tag);
+    }
+
     private bool HasOpenPopups() => _content.XamlRoot is { } root && VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Count > 0;
 
     /// <summary>

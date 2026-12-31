@@ -313,9 +313,12 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>插件页上那个插件的一行描两秒强调色（同搜索落行的 Ring；晚一拍，页面刚建好时还没排好）。</summary>
-    private void RingPlugin(string key)
+    private void RingPlugin(string key) => RingTag("plugin:" + key);
+
+    /// <summary>页面上标着 tag 的那一行描两秒。</summary>
+    private void RingTag(string tag)
     {
-        if (_content.Children.OfType<FrameworkElement>().FirstOrDefault(row => row.Tag as string == "plugin:" + key) is not { } target)
+        if (_content.Children.OfType<FrameworkElement>().FirstOrDefault(row => row.Tag as string == tag) is not { } target)
         {
             return;
         }
