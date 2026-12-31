@@ -1,6 +1,6 @@
 // 屏上逐帧自检（MotionScreenProbe）的截图遮罩那几段（PLAN-v63）：合成的冻结帧、两块假窗口，不抓桌面、不挪真的光标。
 // 压暗淡入 → 悬停到左边那扇（从光标那一点长出来）→ 滑到右边那扇 → 回到桌面（缩回去）→ 单击选中（手柄依次弹出、40 ms 后工具栏长出来）→
-// 样式托盘长出来 / 换工具滑过去 / 淡掉 → 工具栏藏起（影子一起淡掉）/ 叫回来。看什么、期望多少写在 PLAN-v63 §7「自检」。遮罩会盖住主屏十来秒。
+// 样式托盘长出来 / 换工具滑过去 / 淡掉 → 工具栏藏起（影子一起淡掉）/ 叫回来 → 取消（整扇淡掉）。看什么、期望多少写在 PLAN-v63 §7「自检」。遮罩会盖住主屏十来秒。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Windows.Graphics;
@@ -51,6 +51,7 @@ internal static partial class MotionScreenProbe
             await SegmentAsync("shot-08-tray-leave", area, overlay.ProbeNoTool, 500);
             await SegmentAsync("shot-09-bars-leave", area, overlay.ProbeToggleBars, 500);
             await SegmentAsync("shot-10-bars-back", area, overlay.ProbeToggleBars, 800);
+            await SegmentAsync("shot-11-cancel", area, () => session?.Cancel(), 400);
         }
         finally
         {

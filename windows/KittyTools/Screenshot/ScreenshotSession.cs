@@ -156,6 +156,7 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
+        SelectionOverlayWindow.EndLeaving();
         // 截图历史记来源（PLAN-v9 S13）：开遮罩之前、我们的面板还没收起时记下前台是谁（前台是我们自己就不记）。
         var source = ForegroundAppName();
         // 便签屏幕边缘那叠（PLAN-v13 第 6 批）：扇着的收起；打开着的便签框选 / 录屏时留着（它是内容），识字、截图翻译时没固定的收。
@@ -1411,7 +1412,13 @@ internal sealed partial class ScreenshotSession
         NoticeHost.ShowWithImage(T("已复制色值"), hex, NoticeTone.Success, swatch is null ? null : ScreenshotOutput.NoticeImage(swatch));
     }
 
-    public void Finish()
+    /// <summary>开遮罩之前的前台：取消时先把键盘还给它，遮罩才在上面慢慢淡掉。</summary>
+    private readonly Windows.Win32.Foundation.HWND _opener = Foreground.Get();
+
+    /// <summary>用户取消（Esc、✕、右键、点了没冻住的屏）：遮罩淡掉（mac finish(nil)）。出图、出错、换了显示器照旧当场没。</summary>
+    public void Cancel() => Finish(fades: true);
+
+    public void Finish(bool fades = false)
     {
         if (_finished)
         {
@@ -1422,22 +1429,37 @@ internal sealed partial class ScreenshotSession
         var box = HasSelection ? GlobalRect(SelectionScreen!, Selection) : default;
         Log.Info($"screenshot.end result={Outcome} mode={Mode} {box.Width}x{box.Height} ms={Environment.TickCount64 - BeganAt}");
         _current = null;
+        // 键盘还不回去（原来那扇不在了）就不淡：遮罩拿着键盘慢慢淡的话，接着打的字全被吞掉
+        var fading = fades && !Motion.Reduced && _overlays.Count > 0 &&
+                     (!Foreground.IsOurs(Foreground.Get()) || Foreground.Restore(_opener));
         foreach (var overlay in _overlays)
         {
-            overlay.CloseCloaked();
+            if (fading)
+            {
+                overlay.CloseFading();
+            }
+            else
+            {
+                overlay.CloseCloaked();
+            }
         }
 
         _overlays.Clear();
         // 冻结帧（每块屏「宽 × 高 × 4」字节）和遮罩上的 CanvasBitmap 都在大对象堆里：
         // 会话结束就把像素放掉、引用清空，再延后一拍做一次带大对象堆压缩的 GC
         // （Close 之后 WinUI 还要把窗口从内部列表里放掉，紧接着 GC 收不到）。
-        foreach (var screen in Screens)
+        // 淡着的遮罩可能还要再画一帧：像素由它淡完自己放（CloseCloaked）。
+        if (!fading)
         {
-            screen.ReleasePixels();
+            foreach (var screen in Screens)
+            {
+                screen.ReleasePixels();
+            }
+
+            Screens.Clear();
+            Windows.Clear();
         }
 
-        Screens.Clear();
-        Windows.Clear();
         ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
         ReleaseCapturedMemory();
         // 两分钟后空闲回收：放掉遮罩的 Win2D 设备等（REVIEW R27，之前截图之后从不回收）。

@@ -178,7 +178,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         AppWindow.Closing += (_, args) =>
         {
             args.Cancel = true;
-            _session.Finish();
+            _session.Cancel();
         };
 
         _hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -840,7 +840,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
                 if (!_session.HasSelection && front != IntPtr.Zero && !ElementFinder.IsOwn(front))
                 {
-                    _session.Finish();
+                    _session.Cancel();
                 }
             });
         }
@@ -2094,7 +2094,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         if (!_session.HasSelection || _session.Mode is ScreenshotMode.Ocr or ScreenshotMode.Translate)
         {
-            _session.Finish();
+            _session.Cancel();
             return;
         }
 
@@ -3020,7 +3020,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 break;
             case Windows.System.VirtualKey.W when control:
                 e.Handled = true;
-                _session.Finish();
+                _session.Cancel();
                 break;
         }
     }
@@ -3064,7 +3064,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             screen.Bounds.Top + (int)Math.Round(selection.Bottom));
         var margin = Dressed?.Margin ?? 0;
         _ = _session.RecordHistory(screen, selection, png, pinned: true);
-        _session.Finish();
+        _session.Cancel();
         ShotFeedback.PlayShutter();
         PinHost.Show(png, global, margin);
     }
@@ -3269,6 +3269,12 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// </summary>
     public unsafe void CloseCloaked()
     {
+        if (Leaving.Remove(this))
+        {
+            CompositionTarget.Rendering -= OnLeaveFrame;
+            _screen.ReleasePixels();
+        }
+
         CompositionTarget.Rendering -= OnRenderingWhileCloaked;
         // 收起遮罩的每条路都停掉就地翻译（还在排队的那几段别再往服务发请求）
         CancelTranslation();
@@ -3276,6 +3282,61 @@ internal sealed partial class SelectionOverlayWindow : Window
         var value = 1;
         DwmSetWindowAttribute(_hwnd, 13 /* DWMWA_CLOAK */, &value, sizeof(int));
         Close();
+    }
+
+    /// <summary>取消时整扇淡掉要多久（mac 是系统的 utilityWindow 退场：在 macOS 27 上量的，0.15 秒、匀速）。</summary>
+    private const double LeaveSeconds = 0.15;
+    private static readonly List<SelectionOverlayWindow> Leaving = new();
+    private long _leavingAt;
+
+    /// <summary>又要截图了：还在淡的当场收掉，不拍进冻结帧。</summary>
+    public static void EndLeaving()
+    {
+        foreach (var overlay in Leaving.ToList())
+        {
+            overlay.CloseCloaked();
+        }
+    }
+
+    /// <summary>
+    /// 取消时的收起：停在最后一帧整扇淡掉（窗口的透明度，同 PinWindow.SetWindowAlpha），点按从这一刻起就漏给底下的程序。
+    /// 键盘由会话先还回去（ScreenshotSession.Finish）。
+    /// </summary>
+    public void CloseFading()
+    {
+        if (_cloaked)
+        {
+            CloseCloaked();
+            return;
+        }
+
+        CancelTranslation();
+        StopAnimating();
+        _timer?.Stop();
+        _toolbarTimer?.Stop();
+        _canvas.PointerExited -= OnPointerExited;
+        SetWindowLong(_hwnd, -20 /* GWL_EXSTYLE */, GetWindowLong(_hwnd, -20) | 0x00080000 /* WS_EX_LAYERED */ | 0x00000020 /* WS_EX_TRANSPARENT */);
+        if (!SetLayeredWindowAttributes(_hwnd, 0, 255, 0x2 /* LWA_ALPHA */))
+        {
+            CloseCloaked();
+            return;
+        }
+
+        Leaving.Add(this);
+        _leavingAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        CompositionTarget.Rendering += OnLeaveFrame;
+    }
+
+    private void OnLeaveFrame(object? sender, object args)
+    {
+        var alpha = 1 - Since(_leavingAt) / LeaveSeconds;
+        if (alpha <= 0)
+        {
+            CloseCloaked();
+            return;
+        }
+
+        SetLayeredWindowAttributes(_hwnd, 0, (byte)Math.Round(alpha * 255), 0x2 /* LWA_ALPHA */);
     }
 
     private unsafe void SetCloaked(bool cloaked)
@@ -3491,6 +3552,16 @@ internal sealed partial class SelectionOverlayWindow : Window
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool ShowWindow(IntPtr hwnd, int command);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static partial int GetWindowLong(IntPtr hwnd, int index);
+
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongW")]
+    private static partial int SetWindowLong(IntPtr hwnd, int index, int value);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetLayeredWindowAttributes(IntPtr hwnd, uint key, byte alpha, uint flags);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -134,7 +134,7 @@ internal sealed partial class SelectionOverlayWindow
         _picking = false;
         if (_session.PicksColor)
         {
-            _session.Finish();
+            _session.Cancel();
             return true;
         }
 
