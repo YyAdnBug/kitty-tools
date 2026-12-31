@@ -626,6 +626,8 @@ internal static class ShortcutsSheet
             new("Shift+Enter", "用兜底搜索在网上搜输入的字"),
             new("Ctrl+Shift+Enter", "以管理员身份运行（应用）"),
             new("Tab", "补全到搜索框（计算结果接着算，文件夹接着往下找）"),
+            new(new[] { "Shift+Tab", "Ctrl+↑", "Backspace" }, "列文件夹时：回到上一级（Backspace 要在路径末尾的 \\ 后面按）"),
+            new("Ctrl+Shift+.", "列文件夹时：显示 / 不显示隐藏的项目"),
             new("Ctrl+C", "复制路径、网址或结果"),
             new("Ctrl+Shift+C", "网址复制为 Markdown 链接"),
             new("Ctrl+D", "加入 / 取消收藏（最多 8 个）"),
@@ -700,7 +702,11 @@ internal static class ShortcutsSheet
 
         // Screenshot/SelectionOverlayWindow.cs 的 OnKeyDown 和鼠标处理。
         new("screenshot", "截图 · 框选", "capture", FeatureIcons.Screenshot,
-            new[] { HotKeyActions.Screenshot, HotKeyActions.ScreenshotLast, HotKeyActions.DelayedScreenshot, HotKeyActions.Ocr },
+            new[]
+            {
+                HotKeyActions.Screenshot, HotKeyActions.ScreenshotLast, HotKeyActions.DelayedScreenshot, HotKeyActions.ScrollScreenshot,
+                HotKeyActions.Ocr, HotKeyActions.PickColor,
+            },
             new ShortcutEntry[]
             {
                 new("Shift", "拉框时锁定成正方形（尺寸胶囊锁了比例时按那个比例）"),
@@ -761,8 +767,8 @@ internal static class ShortcutsSheet
             new("Ctrl+Shift+S", "另存为…"),
             new("Esc", "放弃（拼长了要按两下）"),
         }),
-        // 全局的「钉住剪贴板内容」（PLAN-v9 F3）不设默认键，没设时那一行写「未设置」（同 mac）。
-        new("screenshot", "钉图", "capture", FeatureIcons.Pin, new[] { HotKeyActions.PinClipboard }, new ShortcutEntry[]
+        // 全局的三项（钉住剪贴板内容、隐藏 / 显示全部、关闭全部）不设默认键，没设时那一行写「未设置」（同 mac）。
+        new("screenshot", "钉图", "capture", FeatureIcons.Pin, new[] { HotKeyActions.PinClipboard, HotKeyActions.PinsToggle, HotKeyActions.PinsClose }, new ShortcutEntry[]
         {
             new("滚轮", "缩放（10%–500%）"),
             new("触控板捏合", "缩放（两指上下滑不缩放）"),
@@ -828,6 +834,7 @@ internal static class ShortcutsSheet
             new("Ctrl+F", "跳到搜索框"),
             new("Ctrl+1–4", "全部 / 截图 / 长截图 / 录制"),
             new("Delete", "删掉选中的（Ctrl+Z 撤销）"),
+            new("拖出去", "发一份到别的程序或文件夹（历史里那条还在）"),
         }),
 
         // 晾衣绳（PLAN-v35 D4，mac ShortcutsSheet 的「晾衣绳」组）：全局的「晾衣绳」不设默认键，没设时那一行写「未设置」。

@@ -911,7 +911,6 @@ public static partial class L10nTable
         ("search.record.keysMode", "Shortcuts Only"),
         ("search.record.hideDesktop", "Desktop Icons,Hide"),
         ("search.notes.deckSense", "Sensitivity,Mouse"),
-        ("search.notes.deckAlwaysFanned", "Expand"),
         ("search.notes.deckPreview", "Preview"),
         ("search.notes.deckOpensOnHover", "Hover"),
         ("search.notes.deckNoteSize", "Size"),
@@ -1004,6 +1003,8 @@ public static partial class L10nTable
         ("把那条边往外推（按住 Shift 10 像素）", "Push that edge out (10 pixels with Shift)"),
         ("把那条边往里收（按住 Shift 10 像素）", "Pull that edge in (10 pixels with Shift)"),
         ("微调位置（按住 Shift 一下 10 像素）", "Nudge the pin (hold Shift for 10 pixels)"),
+        ("列文件夹时：回到上一级（Backspace 要在路径末尾的 \\ 后面按）", "When browsing a folder: go up a level (press Backspace right after the \\ at the end of the path)"),
+        ("发一份到别的程序或文件夹（历史里那条还在）", "Send a copy to another app or folder (the one in history stays)"),
         ("删掉选中的（Ctrl+Z 撤销）", "Delete the selected items (Ctrl+Z to undo)"),
     ];
 }
