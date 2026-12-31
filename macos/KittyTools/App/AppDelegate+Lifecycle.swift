@@ -45,6 +45,24 @@ extension AppDelegate {
     // 访达右键「翻译图中文字」「钉到屏幕」（2026-12-09 E1 E2）
     FinderLink.translateImageText = { [unowned self] url in translateText(inImage: url) }
     FinderLink.pinImages = { [unowned self] urls in pinImages(inFiles: urls) }
+    // 访达右键里自己的脚本（issue #126）：启动器的模型在建面板时接好（同命令的快捷键）
+    FinderLink.runScript = { [unowned self] path, files, blank in
+      _ = launcherPanel
+      launcherModel.runFromFinder(path, files: files, blank: blank)
+    }
+    // 右键脚本的名单由 App 写给扩展：访达到前台时重读一遍脚本文件夹（主线程外），刚加的、刚改的下一次右键就有
+    NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+    ) { [weak self] note in
+      let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+      let isFinder = app?.bundleIdentifier == "com.apple.finder"
+      MainActor.assumeIsolated {
+        guard isFinder, Feature.finderMenu.isOn, Feature.launcher.isOn, Self.scriptsOn else {
+          return
+        }
+        self?.scriptLibrary.refresh()
+      }
+    }
     // 本 App 生成的新文字写剪贴板时同时记进历史（Paster.write(string:record:)，mac-native §5）；暂停记录、剪贴板关着时不记
     Paster.recordText = { [unowned self] in
       if recordsClipboard { clipboardStore.recordOwnText($0) }
@@ -360,6 +378,7 @@ extension AppDelegate {
         self.mouseButtons.apply()
         if Feature.keyRemapping.isOn { self.keyRemapping.defaultsChanged() }
         self.finderKeys.apply()
+        self.publishFinderScripts()
         self.snippetExpander.apply()
         self.holdToTalk.apply()
         // 命令的快捷键跟着「命令和别名」的开关和别名、脚本命令总开关、⌘K「关掉这条命令」走（第 4 批评审：只在那一页的
@@ -884,6 +903,7 @@ extension AppDelegate {
     isTerminating = true
     applyCommandTab()
     applyLaunchpadKey()
+    Subprocess.stopOnQuit()  // 还在跑的脚本停掉（连它起的命令）
     FileMoves.forgetCut()  // 访达右键剪切的清单只在内存里：退出后扩展别再列「粘贴」
     statusScreen.exit(.quit)  // 在状态屏里被要求退出（远程、脚本）：拦截当场撤掉
     SystemFocus.shared.terminate()  // 读专注模式的 log stream 当场停掉，不留给 launchd（评审）

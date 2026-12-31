@@ -681,6 +681,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let library = ScriptLibrary()
     library.onChange = { [unowned self] in
       launcherModel.scriptsChanged()
+      publishFinderScripts()
       // 脚本加了 / 删了：给它们设的快捷键跟着注册 / 注销（第三轮 D1）
       hotKeys.reloadCommandsIfChanged()
       // 主界面开着：放在上面的脚本格子补上 / 去掉
@@ -688,6 +689,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     return library
   }()
+
+  /// 访达右键里的脚本：写了 @kitty.finder、在设置里开着的
+  var finderScripts: [ScriptCommand] {
+    let settings = LauncherModel.savedCommandSettings()
+    return scriptLibrary.finderScripts.filter { settings.isOn(LauncherCommands.scriptID($0)) }
+  }
+
+  /// 把右键脚本的名单写给访达扩展；默认文件夹还没读过时不写（会把上次的名单清空）
+  func publishFinderScripts() {
+    if scriptLibrary.isLoaded { FinderScript.publish(finderScripts) }
+  }
 
   /// 设置 › 启动器「脚本命令」开着（关着时自带的和自己的脚本都不出现）
   static var scriptsOn: Bool { UserDefaults.standard.bool(forKey: Prefs.launcherScripts) }
@@ -991,6 +1003,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.perform = { [unowned self] in SystemControl.perform($0, island: island) }
     model.island = island
     model.scripts = { [unowned self] in Self.scriptsOn ? scriptLibrary.scripts : [] }
+    model.finderScripts = { [unowned self] in Self.scriptsOn ? finderScripts : [] }
     model.scriptsOn = { Self.scriptsOn }
     model.scriptsLoaded = { [unowned self] in scriptLibrary.isComplete }
     // 5 秒：本机的几个文件读一遍几毫秒，等到这时是文件夹在断开的网络盘上
@@ -1317,10 +1330,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func makeSettingsWindow() -> SettingsWindow {
-    settingsNavigation.newScriptCreated = { [unowned self] url in
+    settingsNavigation.newScriptCreated = { [unowned self] url, forFinder in
       scriptLibrary.refresh()
+      let next: LocalizedStringResource =
+        forFinder ? "改好保存，在访达里右键就有它" : "改好保存，下次呼出启动器就能用"
       island.show(
-        "已新建「\(url.lastPathComponent)」", detail: "改好保存，下次呼出启动器就能用",
+        "已新建「\(url.lastPathComponent)」", detail: next,
         actions: [.reveal(url)])
     }
     // 新功能标记：换到一页（打开设置窗也算）时重算设置窗里该标哪几个。光打开不算碰过（拨了那一节 / 那一行开关才算，2026-11-06），
@@ -1404,7 +1419,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .reminders: AnyView(RemindersTab())
       case .dockPreview: AnyView(DockPreviewTab())
       case .finderMenu:
-        AnyView(FinderMenuTab(keysFailed: { [unowned self] in finderKeys.hasFailed }))
+        AnyView(
+          FinderMenuTab(
+            keysFailed: { [unowned self] in finderKeys.hasFailed }, library: scriptLibrary))
       case .keepAwake: AnyView(KeepAwakeTab(keepAwake: keepAwake))
       case .transcribe: AnyView(TranscribeTab(center: transcribeCenter, hotKeys: hotKeys))
       case .bluetoothSnooze:

@@ -236,21 +236,7 @@ extension LauncherModel {
       if unreviewed || script.takesInput || script.confirmation != nil {
         return showAndExecute(item, word: scriptAlias(script) ?? script.title)
       }
-      if script.mode == .full {
-        guard showPanel() else { return }
-        showsActions = false
-        // 它自己还在跑：start 会在岛上说「还在运行」，不动眼前那一页（清空搜索框会停掉它）
-        if runningScripts[script.path] == nil {
-          // 别的全文脚本的那一页还在跑：交给岛（跑完说一声带「看输出」），不停掉它（第 4 批评审）
-          if let current = output, current.isRunning {
-            output = nil
-            detach(current.script)
-          }
-          query = ""
-        }
-      }
-      usage.record(item, query: "")
-      runWithoutPanel { start(script, arguments: []) }
+      if startWithoutPanel(script, arguments: []) { usage.record(item, query: "") }
       return
     }
     if let builtIn = LauncherCommands.builtIns.first(where: { $0.id == id }),
@@ -275,9 +261,38 @@ extension LauncherModel {
     }
   }
 
+  /// 不经过启动器跑一条脚本（快捷键、访达右键）：全文输出的打开启动器看输出，别的直接跑。false = 启动器叫不出来、没跑
+  @discardableResult func startWithoutPanel(_ script: ScriptCommand, arguments: [String]) -> Bool {
+    if script.mode == .full {
+      guard showPanel() else { return false }
+      showsActions = false
+      // 它自己还在跑：start 会在岛上说「还在运行」，不动眼前那一页（清空搜索框会停掉它）
+      if runningScripts[script.path] == nil {
+        // 别的全文脚本的那一页还在跑：交给岛（跑完说一声带「看输出」），不停掉它（第 4 批评审）
+        if let current = output, current.isRunning {
+          output = nil
+          detach(current.script)
+        }
+        query = ""
+      }
+    }
+    runWithoutPanel { start(script, arguments: arguments) }
+    return true
+  }
+
+  private func runAfterReading(_ id: String) {
+    afterReading(id, title: Self.commandTitle(id)) { [unowned self] in
+      canRunHotKey(id)
+    } run: { [unowned self] in
+      runHotKey(id)
+    }
+  }
+
   /// 先读脚本，读完接着跑一次。等着时再按同一条不算；超过 1 秒岛上说在读。到点还没读完（rereadScripts 的上限）就说清楚、这次
   /// 不跑了——过了很久才突然跑起来更吓人；读完了还是没有，说它不在了
-  private func runAfterReading(_ id: String) {
+  func afterReading(
+    _ id: String, title: String, isReady: @escaping () -> Bool, run: @escaping () -> Void
+  ) {
     guard awaitingScripts[id] == nil else { return }
     let progress: LocalizedStringResource = "正在读取脚本…"
     awaitingScripts[id] = Task { [weak self] in
@@ -285,13 +300,12 @@ extension LauncherModel {
       let isRead = await Island.whenSlow(after: .seconds(1)) { [weak self] in
         self?.island?.show(progress, tone: .progress, symbol: "terminal.fill")
       } work: {
-        await self.rereadScripts { self.canRunHotKey(id) }
+        await self.rereadScripts(isReady)
       }
       awaitingScripts[id] = nil
       island?.dismiss(ifShowing: progress)
-      if canRunHotKey(id) { return runHotKey(id) }
+      if isReady() { return run() }
       NSSound.beep()
-      let title = Self.commandTitle(id)
       if isRead {
         island?.show("「\(title)」不在了", detail: "脚本被删掉、改了名，或者那块盘没接上", tone: .warning)
       } else {

@@ -6,8 +6,10 @@
 import SwiftUI
 
 struct NewScriptSheet: View {
-  /// 建好了（文件的位置）
-  let created: (URL) -> Void
+  /// 用在哪：访达右键（写上 @kitty.finder），还是启动器
+  @State var forFinder = false
+  /// 建好了（文件的位置、是不是右键用的）
+  let created: (URL, Bool) -> Void
   let cancel: () -> Void
   @State private var title = ""
   @State private var keyword = ""
@@ -33,6 +35,11 @@ struct NewScriptSheet: View {
     return text.isEmpty ? ScriptLibrary.untitled : text
   }
 
+  /// 右键脚本没有地方粘贴、也不列结果来挑（ScriptCommand.parse 里写了也换掉）
+  private var modes: [ScriptCommand.Mode] {
+    ScriptCommand.Mode.allCases.filter { !forFinder || ($0 != .paste && $0 != .list) }
+  }
+
   /// 关键词只取第一个词、折成小写（同读脚本时）
   private var folded: String? { ScriptCommand.keyword(keyword) }
 
@@ -41,9 +48,18 @@ struct NewScriptSheet: View {
       Text("新建脚本").font(.headline)
       Form {
         TextField("名字", text: $title, prompt: Text("新脚本"))
-        TextField("关键词", text: $keyword, prompt: Text("可以不填，如 hello"))
+        // 访达右键插件没添加时没有这一行：写了也没地方出
+        if Feature.finderMenu.isOn || forFinder {
+          Picker("用在哪", selection: $forFinder) {
+            Text("启动器").tag(false)
+            Text("访达右键").tag(true)
+          }
+        }
+        if !forFinder {
+          TextField("关键词", text: $keyword, prompt: Text("可以不填，如 hello"))
+        }
         Picker("结果给谁", selection: $mode) {
-          ForEach(ScriptCommand.Mode.allCases, id: \.self) { mode in
+          ForEach(modes, id: \.self) { mode in
             Text(Self.modeTitle(mode)).tag(mode)
           }
         }
@@ -54,6 +70,7 @@ struct NewScriptSheet: View {
         }
       }
       .formStyle(.columns)
+      .onChange(of: forFinder) { if !modes.contains(mode) { mode = .island } }
       Text(verbatim: help)
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
@@ -75,7 +92,9 @@ struct NewScriptSheet: View {
   /// 表单下面那句：建好以后怎么跑（写了关键词的说打它，用 Python 的提一句要装 python3）
   private var help: String {
     let next =
-      folded.map { String(localized: "在启动器里输 \($0) 就能跑。") } ?? String(localized: "在启动器里按名字找它。")
+      forFinder
+      ? String(localized: "在访达里右键就有它。")
+      : folded.map { String(localized: "在启动器里输 \($0) 就能跑。") } ?? String(localized: "在启动器里按名字找它。")
     let python = language == .python ? String(localized: "Python 要先装好 python3。") : ""
     return String(localized: "建好后用编辑器打开，里面有一段能直接跑的示例；改好保存，\(next)\(python)")
   }
@@ -83,11 +102,12 @@ struct NewScriptSheet: View {
   private func create() {
     guard
       let url = ScriptLibrary.newScript(
-        title: name, keyword: folded, mode: mode, language: language)
+        title: name, keyword: forFinder ? nil : folded, mode: mode, language: language,
+        finder: forFinder)
     else {
       failed = true
       return
     }
-    created(url)
+    created(url, forFinder)
   }
 }

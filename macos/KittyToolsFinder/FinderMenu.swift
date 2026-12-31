@@ -112,6 +112,20 @@ nonisolated enum NameRepair {
 }
 // END NameRepair
 
+// BEGIN ScriptScope（抄的 App 的 FinderMenu/FinderScripts.swift，逐字一样，FinderLinkTests 比对）
+/// 右键脚本什么时候出：when 是 @kitty.finder 后面写的（files、folders、blank 和扩展名）
+nonisolated enum ScriptScope {
+  /// 空的哪里都出；空白处（selected 是空的）看有没有写 blank；选中的每一样都要对得上
+  static func matches(_ when: [String], _ selected: [(ext: String, isFolder: Bool)]) -> Bool {
+    if when.isEmpty { return true }
+    if selected.isEmpty { return when.contains("blank") }
+    return selected.allSatisfy {
+      $0.isFolder ? when.contains("folders") : when.contains("files") || when.contains($0.ext)
+    }
+  }
+}
+// END ScriptScope
+
 final class FinderMenu: FIFinderSync {
   /// App 的 id：扩展的 id 是 App 的 id 加 .finder（Debug、Release 各认各的），App 拿它当网址的 scheme
   private static let appID =
@@ -329,6 +343,37 @@ final class FinderMenu: FIFinderSync {
   }
   private static var appURLs: [String: URL] = [:]
 
+  /// App 写给这里的右键脚本（App 的 FinderScript：path、title、icon、when）；启动器、脚本命令关着时没有
+  private static var scripts: [(path: String, title: String, icon: String?, when: [String])] {
+    guard featureOn("feature.launcher"), shows("launcherScripts", default: true) else { return [] }
+    return (appDefaults?.array(forKey: "finderScripts") as? [[String: Any]] ?? []).compactMap {
+      guard let path = $0["path"] as? String, let title = $0["title"] as? String,
+        let when = $0["when"] as? [String]
+      else { return nil }
+      return (path, title, $0["icon"] as? String, when)
+    }
+  }
+
+  /// 脚本的图标：SF 符号画成方块，emoji 直接画，没写、不认识的是终端那个
+  private static func scriptIcon(_ name: String?) -> NSImage? {
+    guard let name else { return tile("terminal.fill", color: Tint.hide) }
+    if let symbol = tile(name, color: Tint.hide) { return symbol }
+    guard name.unicodeScalars.contains(where: { $0.value >= 0x2100 }) else {
+      return tile("terminal.fill", color: Tint.hide)
+    }
+    return icon("emoji:" + name) {
+      let size = NSSize(width: 16, height: 16)
+      let art = NSImage(size: size, flipped: false) { rect in
+        let text = NSAttributedString(
+          string: name, attributes: [.font: NSFont.systemFont(ofSize: 13)])
+        let box = text.size()
+        text.draw(at: NSPoint(x: (rect.width - box.width) / 2, y: (rect.height - box.height) / 2))
+        return true
+      }
+      return bitmap(art, size: size, template: false)
+    }
+  }
+
   override init() {
     super.init()
     Self.watchVolumes()
@@ -519,6 +564,12 @@ final class FinderMenu: FIFinderSync {
       && UTType(filenameExtension: url.pathExtension).map { $0.conforms(to: .package) } != true
   }
 
+  /// 选中东西时新建在哪：选中一个文件夹（不算 App 这类包）就是它里面，别的是第一个所在的文件夹
+  private static func besideFolder(of selected: [URL]) -> URL? {
+    if selected.count == 1, isFolder(selected[0]) { return selected[0] }
+    return selected.first?.deletingLastPathComponent()
+  }
+
   /// 是音频或视频（只看扩展名，不碰文件）。nonisolated：交给 allSatisfy 的函数引用不在主线程隔离里（第七轮体检 H2 的警告）
   nonisolated private static func isMedia(_ url: URL) -> Bool {
     guard !url.hasDirectoryPath, let type = UTType(filenameExtension: url.pathExtension) else {
@@ -602,6 +653,18 @@ final class FinderMenu: FIFinderSync {
             "粘贴 \(Self.cutCount) 项", #selector(paste(_:)), symbol: "doc.on.clipboard.fill",
             color: Tint.organize), .top)
       }
+    }
+    // 选中东西时也能新建（2026-12-31）：选中的是一个文件夹就建在它里面，别的建在旁边
+    if items, !blind, !inPanel, let folder = Self.besideFolder(of: selected), !inTrash(folder),
+      let slot = slot(
+        "finderMenuNewBeside", default: true, "finderMenuTopNewBeside", default: false)
+    {
+      let inside = selected.count == 1 && folder == selected[0]
+      let new = NSMenuItem(
+        title: inside ? text("新建文件到这个文件夹") : text("在旁边新建文件"), action: nil, keyEquivalent: "")
+      new.submenu = Self.newFileMenu(beside: true)
+      new.image = Self.tile("kitty.finder.new.file", custom: true, color: Tint.create)
+      put(new, slot)
     }
     // 按住 ⌥ 右键：拷贝路径换成终端里能直接用的写法、拷贝名称不带扩展名（同访达按住 ⌥ 换项的习惯；菜单项跨进程交出去不带
     // 「备选项」，只能在搭菜单这一刻看修饰键）
@@ -717,6 +780,18 @@ final class FinderMenu: FIFinderSync {
       item.tag = container + index
       item.image = Self.fileIcon(app.url.path)
       put(item, openWith)
+    }
+    // 自己的脚本（issue #126）：App 写在偏好里的名单（FinderScripts），一个脚本一项；空白处、选中的是什么照脚本写的
+    if let slot = slot("finderMenuScripts", default: true, "finderMenuTopScripts", default: false) {
+      let picked = selected.map { ($0.pathExtension.lowercased(), Self.isFolder($0)) }
+      for (index, script) in Self.scripts.enumerated()
+      where blind || ScriptScope.matches(script.when, picked) {
+        let item = NSMenuItem(
+          title: script.title, action: #selector(runScript(_:)), keyEquivalent: "")
+        item.tag = container + index
+        item.image = Self.scriptIcon(script.icon)
+        put(item, slot)
+      }
     }
     if blind || (!selected.isEmpty && !selected.contains(where: \.hasDirectoryPath)) {
       let kinds = NSMenu()
@@ -993,12 +1068,14 @@ final class FinderMenu: FIFinderSync {
     return path.lowercased()
   }
 
-  /// 「新建文件 ▸」：自带五种（图标按类型取）、模板文件夹里的（图标按文件取）、自定义后缀、打开模板文件夹
-  private static func newFileMenu() -> NSMenu {
+  /// 「新建文件 ▸」：自带五种（图标按类型取）、模板文件夹里的（图标按文件取）、自定义后缀、打开模板文件夹。
+  /// beside：选中东西时的那一份（建在哪看 besideFolder），记在 tag 里
+  private static func newFileMenu(beside: Bool = false) -> NSMenu {
     let menu = NSMenu()
+    let base = beside ? besideTag : 0
     let add = { (title: String, tag: Int, icon: NSImage?) in
       let item = menu.addItem(withTitle: title, action: #selector(create(_:)), keyEquivalent: "")
-      item.tag = tag
+      item.tag = base + tag
       item.image = icon
     }
     for (index, ext) in builtIn.enumerated() {
@@ -1015,12 +1092,14 @@ final class FinderMenu: FIFinderSync {
       add(title, mineTag + index, fileIcon(mine[index].path))
     }
     // 剪贴板里有什么由 App 看（扩展不读剪贴板的内容）
-    menu.addItem(
-      withTitle: text("从剪贴板新建"), action: #selector(createFromClipboard(_:)), keyEquivalent: ""
-    ).image = tile("doc.on.clipboard.fill", color: Tint.create)
-    menu.addItem(
-      withTitle: text("自定义后缀…"), action: #selector(createCustom(_:)), keyEquivalent: ""
-    ).image = tile("character.cursor.ibeam", color: Tint.create)
+    let clip = menu.addItem(
+      withTitle: text("从剪贴板新建"), action: #selector(createFromClipboard(_:)), keyEquivalent: "")
+    clip.tag = base
+    clip.image = tile("doc.on.clipboard.fill", color: Tint.create)
+    let custom = menu.addItem(
+      withTitle: text("自定义后缀…"), action: #selector(createCustom(_:)), keyEquivalent: "")
+    custom.tag = base
+    custom.image = tile("character.cursor.ibeam", color: Tint.create)
     menu.addItem(
       withTitle: text("打开模板文件夹"), action: #selector(showTemplates(_:)), keyEquivalent: ""
     ).image = icon("type:folder") {
@@ -1052,6 +1131,9 @@ final class FinderMenu: FIFinderSync {
   /// 空白处那份菜单的 tag 从这里起（App 不会有这么多个）
   private static let containerTag = 10_000
 
+  /// 选中东西时「新建文件 ▸」里的 tag 从这里起
+  private static let besideTag = 20_000
+
   /// 右键对着的东西：在选中的东西上右键是选中的那几样；空白处是这个文件夹
   private static func targets(container: Bool) -> [URL] {
     let controller = FIFinderSyncController.default()
@@ -1062,6 +1144,21 @@ final class FinderMenu: FIFinderSync {
   @objc private func copyPath(_ sender: AnyObject?) {
     let tag = (sender as? NSMenuItem)?.tag ?? 0
     hand("copy", app: nil, container: tag >= Self.containerTag)
+  }
+
+  /// 自己的脚本：交过去的是它的路径，App 只认脚本文件夹里的那几个
+  @objc private func runScript(_ sender: AnyObject?) {
+    guard let tag = (sender as? NSMenuItem)?.tag else { return }
+    let container = tag >= Self.containerTag
+    let index = container ? tag - Self.containerTag : tag
+    let scripts = Self.scripts
+    // 菜单弹出来之后名单变了（同新建文件）
+    guard scripts.indices.contains(index), scripts[index].title == (sender as? NSMenuItem)?.title
+    else { return hand("stale", files: []) }
+    hand(
+      "script",
+      extra: [URLQueryItem(name: "script", value: scripts[index].path)]
+        + (container ? [URLQueryItem(name: "blank", value: "1")] : []), container: container)
   }
 
   @objc private func open(_ sender: AnyObject?) {
@@ -1153,7 +1250,7 @@ final class FinderMenu: FIFinderSync {
   }
 
   @objc private func createFromClipboard(_ sender: AnyObject?) {
-    hand("clip", container: true)
+    handNew("clip", sender)
   }
 
   @objc private func alias(_ sender: AnyObject?) {
@@ -1242,8 +1339,18 @@ final class FinderMenu: FIFinderSync {
     hand("fixnames", container: false)
   }
 
+  /// 新建文件的那几样：建在右键的文件夹里，或者（选中东西时的那一份）建在选中的旁边、里面
+  private func handNew(_ action: String, _ sender: AnyObject?, extra: [URLQueryItem] = []) {
+    guard let tag = (sender as? NSMenuItem)?.tag, tag >= Self.besideTag else {
+      return hand(action, extra: extra, container: true)
+    }
+    let folder = Self.besideFolder(of: Self.targets(container: false))
+    hand(action, extra: extra, files: folder.map { [$0] } ?? [])
+  }
+
   @objc private func create(_ sender: AnyObject?) {
-    guard let tag = (sender as? NSMenuItem)?.tag else { return }
+    guard var tag = (sender as? NSMenuItem)?.tag else { return }
+    if tag >= Self.besideTag { tag -= Self.besideTag }
     let name: String
     var extra = [URLQueryItem]()
     if tag >= Self.mineTag {
@@ -1262,12 +1369,12 @@ final class FinderMenu: FIFinderSync {
       guard Self.builtIn.indices.contains(tag) else { return }
       name = Self.builtIn[tag]
     }
-    hand("new", extra: [URLQueryItem(name: "template", value: name)] + extra, container: true)
+    handNew("new", sender, extra: [URLQueryItem(name: "template", value: name)] + extra)
   }
 
   /// 问后缀的框由 App 弹（扩展是后台进程，弹不出窗口）：要激活 App，框才能直接打字
   @objc private func createCustom(_ sender: AnyObject?) {
-    hand("suffix", container: true)
+    handNew("suffix", sender)
   }
 
   @objc private func showTemplates(_ sender: AnyObject?) {
@@ -1279,7 +1386,8 @@ final class FinderMenu: FIFinderSync {
   ) {
     // 工具栏按钮在访达不告诉扩展的位置（blind）：不带文件，让 App 去问访达。切换隐藏文件不看文件，照常交
     if Self.blind, action != "hiddenfiles" {
-      let scope = ["copy", "open"].contains(action) ? "auto" : container ? "folder" : "items"
+      let scope =
+        ["copy", "open", "script"].contains(action) ? "auto" : container ? "folder" : "items"
       hand(action, app: app, extra: extra + [URLQueryItem(name: "finder", value: scope)], files: [])
       return
     }

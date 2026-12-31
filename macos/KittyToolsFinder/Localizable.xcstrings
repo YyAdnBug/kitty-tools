@@ -151,6 +151,16 @@
         }
       }
     },
+    "在旁边新建文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New File Alongside"
+          }
+        }
+      }
+    },
     "复制到" : {
       "localizations" : {
         "en" : {
@@ -267,6 +277,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New File"
+          }
+        }
+      }
+    },
+    "新建文件到这个文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New File in This Folder"
           }
         }
       }

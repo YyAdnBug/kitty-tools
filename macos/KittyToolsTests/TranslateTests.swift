@@ -639,9 +639,9 @@ struct HistoryStoreTests {
     // 暂停 / 继续录制（issue #48，不设默认键）接在后面，记下选中的字（产品体检 C7，不设默认键）接在后面，
     // 片段（2026-12-05，不设默认键）、转文字接在后面，菜单栏收纳的五项（2026-12-09，不设默认键）、粘贴下一条（第七轮体检 N9，
     // 不设默认键），窗口切换器的两项（2026-12-14，默认 ⌥Tab、⌥`），窗口布局的十九个（2026-12-19，一整套 ⌃⌥），
-    // 隐藏 / 关闭全部钉图（2026-12-24，不设默认键）接在最后
+    // 隐藏 / 关闭全部钉图（2026-12-24，不设默认键）、弹出访达右键菜单（2026-12-31，不设默认键）接在最后
     #expect(
-      Array(HotKeyAction.allCases.dropLast(HotKeyAction.windowLayoutActions.count + 4).suffix(30))
+      Array(HotKeyAction.allCases.dropLast(HotKeyAction.windowLayoutActions.count + 5).suffix(30))
         == [
           .translateReplace, .screenRecord, .audioRecord, .pinClipboard, .statusScreen,
           .noteCapture,

@@ -788,6 +788,9 @@ enum Prefs {
   /// 访达右键「解压到这里」解成功后把压缩包移到废纸篓（设置 › 访达右键「压缩和解压」，2026-11-17 拍板 B2，默认关；同系统归档实用工具的
   /// 「展开后：将归档移到废纸篓」）。只有 App 读；注册了默认值，跟着导出、同步
   nonisolated static let finderTrashAfterExtract = "finderTrashAfterExtract"
+  /// 列在访达右键里的脚本（issue #126，FinderMenu/FinderScripts：一条是 path、title、icon、when）：App 写、扩展读。
+  /// 照着这台电脑的脚本文件夹写的、**不注册默认值**：不导出、不同步
+  nonisolated static let finderScripts = "finderScripts"
   /// 访达右键里每一项显示不显示、放不放第一层：键是「finderMenu<名字>」「finderMenuTop<名字>」，见 FinderMenu/FinderMenuItem
   /// （默认值按项，下面 defaults 里一起注册）。
   /// 访达右键「移动到」「复制到」的常用文件夹（~ 开头的写法；设置 › 访达右键，没存过是桌面、文稿、下载）。这台电脑自己的、

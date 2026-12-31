@@ -7592,13 +7592,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "top level,submenu,copy path,copy name,move,copy,cut,paste,compress,extract,garbled,terminal,hide,hash,alias,delete immediately,snap to grid,clean up,align icons,arrange icons,scan QR code,barcode"
+            "value" : "top level,submenu,copy path,copy name,move,copy,cut,paste,compress,extract,garbled,terminal,hide,hash,alias,delete immediately,snap to grid,clean up,align icons,arrange icons,scan QR code,barcode,new file next to"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标,识别二维码,扫码,条码"
+            "value" : "第一层,子菜单,拷贝路径,原身路径,原件路径,替身路径,分身,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标,识别二维码,扫码,条码,在旁边新建"
           }
         }
       }
@@ -7626,13 +7626,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Context Menu,Submenu,Extension"
+            "value" : "Context Menu,Submenu,Extension,iCloud,cloud drive,OneDrive,Dropbox,no menu,missing menu,shortcut,pop up menu"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "右键菜单,子菜单,扩展"
+            "value" : "右键菜单,子菜单,扩展,iCloud,云盘,网盘,OneDrive,右键没有,快捷键,弹出菜单"
           }
         }
       }
@@ -7667,6 +7667,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "终端,编辑器,打开方式"
+          }
+        }
+      }
+    },
+    "search.finderMenu.scripts" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "scripts,custom script,custom menu,custom command,python,http.server,command,shell,run on right-click"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "自己的脚本,自定义脚本,自定义菜单,自定义命令,python,http.server,命令,shell,右键运行"
           }
         }
       }
@@ -13669,6 +13686,16 @@
         }
       }
     },
+    "「%@」不处理选中的东西" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” doesn’t handle what you selected"
+          }
+        }
+      }
+    },
     "「%@」不是「%@」能选的：%@" : {
       "localizations" : {
         "en" : {
@@ -14367,12 +14394,12 @@
         }
       }
     },
-    "「吸附到网格并整理」要它；访达工具栏上的「Kitty Tools」按钮在 iCloud 云盘、网盘的文件夹里也要它，才知道你选中了什么" : {
+    "「吸附到网格并整理」、用快捷键弹出菜单要它；访达工具栏上的「Kitty Tools」按钮在 iCloud 云盘、网盘的文件夹里也要它，才知道你选中了什么" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“Snap to Grid and Clean Up” needs it. The Kitty Tools button in the Finder toolbar also needs it to know what you’ve selected in iCloud Drive and cloud storage folders"
+            "value" : "Needed for “Snap to Grid and Clean Up” and for opening the menu with a shortcut. The Kitty Tools button in the Finder toolbar also needs it in iCloud Drive and other cloud folders, to know what you’ve selected"
           }
         }
       }
@@ -14449,6 +14476,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Translate is turned off in Kitty Tools"
+          }
+        }
+      }
+    },
+    "「脚本命令」关着，右键里不出这些脚本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script Commands is turned off, so these scripts don’t appear when you right-click"
+          }
+        }
+      }
+    },
+    "「脚本命令」在 Kitty Tools 里关着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script Commands is turned off in Kitty Tools"
           }
         }
       }
@@ -17362,12 +17409,12 @@
         }
       }
     },
-    "你的桌面、文稿同步在 iCloud 里：那里右键没有这些项，把「Kitty Tools」按钮放到访达工具栏上用。" : {
+    "你的桌面、文稿同步在 iCloud 里：那里右键没有这些项，用上面的快捷键弹出菜单，或者把「Kitty Tools」按钮放到访达工具栏上。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your Desktop and Documents sync with iCloud, so right-clicking there won’t show these items. Add the Kitty Tools button to the Finder toolbar and use that instead."
+            "value" : "Your Desktop and Documents sync with iCloud, so right-clicking there won’t show these items. Use the shortcut above to open the menu, or add the Kitty Tools button to the Finder toolbar."
           }
         }
       }
@@ -18584,6 +18631,16 @@
         }
       }
     },
+    "先切到访达" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to Finder first"
+          }
+        }
+      }
+    },
     "先在设置 › 插件里添加「转文字」" : {
       "localizations" : {
         "en" : {
@@ -18762,6 +18819,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quit a few menu bar apps first, then move it"
+          }
+        }
+      }
+    },
+    "先选中文件再按" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select files first, then press it again"
           }
         }
       }
@@ -19758,6 +19825,16 @@
         }
       }
     },
+    "其他格式和选项…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other Formats and Options…"
+          }
+        }
+      }
+    },
     "其他电脑" : {
       "localizations" : {
         "en" : {
@@ -20150,6 +20227,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t write (you may not have permission)"
+          }
+        }
+      }
+    },
+    "写了就不进启动器，改在访达里右键时出现；选中的东西一个一个是参数（`\"$@\"`），在它们所在的文件夹里跑。后面能写什么时候出：`files`、`folders`、`blank`（空白处），或者扩展名（`png jpg`）；要先添加「访达右键」插件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lists the script in Finder’s right-click menu instead of the Launcher. Each selected item is one argument (`\"$@\"`), and the script runs in the folder they’re in. After it you can say when to show: `files`, `folders`, `blank` (empty space), or extensions (`png jpg`). Requires the Finder Menu plugin"
           }
         }
       }
@@ -20684,6 +20771,16 @@
         }
       }
     },
+    "列上自己写的脚本；网盘的文件夹里没有右键项，用快捷键弹出同样的菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List your own scripts; in cloud folders, where these items don’t appear, open the same menu with a shortcut"
+          }
+        }
+      }
+    },
     "列出几条结果来挑" : {
       "localizations" : {
         "en" : {
@@ -20830,6 +20927,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When browsing a folder: show or hide hidden items"
+          }
+        }
+      }
+    },
+    "列在访达右键里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List in Finder Menu"
           }
         }
       }
@@ -23586,6 +23693,16 @@
         }
       }
     },
+    "取消隐藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unhide"
+          }
+        }
+      }
+    },
     "取消（Esc）" : {
       "localizations" : {
         "en" : {
@@ -23868,12 +23985,12 @@
         }
       }
     },
-    "只在你右键时动；打开了「⌘X 剪切、⌘V 移动」才看着按给访达的这两个键，别的键不看、不记" : {
+    "只在你右键、按快捷键时动；打开了「⌘X 剪切、⌘V 移动」才看着按给访达的这两个键，别的键不看、不记" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Runs only when you right-click. With “Use ⌘X to cut and ⌘V to move” on, it also watches those two keys in Finder; other keys aren’t looked at or recorded"
+            "value" : "Works only when you right-click or press the shortcut. It watches the two keys sent to Finder only when “⌘X to cut, ⌘V to move” is on, and never looks at or records other keys"
           }
         }
       }
@@ -24860,6 +24977,16 @@
         }
       }
     },
+    "右键哪里都出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always shown"
+          }
+        }
+      }
+    },
     "右键图标" : {
       "localizations" : {
         "en" : {
@@ -24936,6 +25063,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No Kitty Tools items"
+          }
+        }
+      }
+    },
+    "右键里的脚本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scripts in the Menu"
           }
         }
       }
@@ -25764,6 +25901,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eyedropper: pick a color from the screenshot"
+          }
+        }
+      }
+    },
+    "吸附到网格并按修改日期整理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snap to Grid and Clean Up by Date Modified"
           }
         }
       }
@@ -27258,6 +27405,16 @@
         }
       }
     },
+    "在右键里显示「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show “%@” when you right-click"
+          }
+        }
+      }
+    },
     "在后台下载新版本，退出时安装" : {
       "localizations" : {
         "en" : {
@@ -27538,6 +27695,16 @@
         }
       }
     },
+    "在旁边新建文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New File Alongside"
+          }
+        }
+      }
+    },
     "在时段里自动开始、出了时段自动停；手动开的那一段优先" : {
       "localizations" : {
         "en" : {
@@ -27696,6 +27863,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show icon in Dock"
+          }
+        }
+      }
+    },
+    "在空白处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in empty space"
           }
         }
       }
@@ -27912,12 +28089,42 @@
         }
       }
     },
-    "在访达里右键文件、文件夹，或者文件夹窗口的空白处，就有下面开着的这几项；也能把「Kitty Tools」按钮放到访达的工具栏上（访达 › 显示 › 自定工具栏…，把它拖上去），点它是同样的几项。iCloud 云盘（包括同步到 iCloud 的桌面、文稿）和网盘的文件夹里，系统不在右键里显示这些项，用工具栏按钮。" : {
+    "在访达里右键就有它" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Right-click files, folders, or empty space in a folder window in Finder to see the items turned on below. You can also add the Kitty Tools button to the Finder toolbar (Finder › View › Customize Toolbar…, then drag it in) for the same items. macOS doesn’t show them when you right-click in iCloud Drive (including a Desktop and Documents synced with iCloud) or other cloud storage folders; use the toolbar button there."
+            "value" : "Right-click in Finder to find it"
+          }
+        }
+      }
+    },
+    "在访达里右键就有它。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-click in Finder to find it."
+          }
+        }
+      }
+    },
+    "在访达里右键就能对选中的东西跑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-click in Finder to run them on the selected items"
+          }
+        }
+      }
+    },
+    "在访达里右键文件、文件夹，或者文件夹窗口的空白处，就有下面开着的这几项；也能把「Kitty Tools」按钮放到访达的工具栏上（访达 › 显示 › 自定工具栏…，把它拖上去），点它是同样的几项。iCloud 云盘（包括同步到 iCloud 的桌面、文稿）和网盘的文件夹里，系统不在右键里显示这些项：设一个快捷键，按了在鼠标旁边弹出同样的几项，或者用工具栏按钮。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-click a file, a folder, or empty space in a folder window to see the items turned on below. You can also add the Kitty Tools button to the Finder toolbar (Finder › View › Customize Toolbar…, then drag it up) for the same items. In iCloud Drive (including a Desktop and Documents synced with iCloud) and other cloud folders, macOS doesn’t show these items when you right-click: set a shortcut that opens the same items next to the pointer, or use the toolbar button."
           }
         }
       }
@@ -27958,6 +28165,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Press ⌘V in Finder to paste them"
+          }
+        }
+      }
+    },
+    "在访达里按它，鼠标旁边弹出右键里的那几项；iCloud 云盘、网盘的文件夹里也能用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press it in Finder to show the right-click items next to the pointer. Works in iCloud Drive and other cloud folders too"
           }
         }
       }
@@ -29411,6 +29628,16 @@
         }
       }
     },
+    "它只在写明的几种文件上用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It only works with the kinds of files it lists"
+          }
+        }
+      }
+    },
     "它可能正忙，再点一次试试" : {
       "localizations" : {
         "en" : {
@@ -29457,6 +29684,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "It’s dimmed in the menu"
+          }
+        }
+      }
+    },
+    "它对访达里选中的东西、打开的文件夹用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It works on the items selected or the folder open in Finder"
           }
         }
       }
@@ -29921,6 +30158,16 @@
         }
       }
     },
+    "对着选中的东西；没选中时对着打开的文件夹，鼠标在桌面上时对着桌面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works on the selection. With nothing selected, it works on the open folder, or on the desktop when the pointer is over it"
+          }
+        }
+      }
+    },
     "导入" : {
       "localizations" : {
         "en" : {
@@ -30343,6 +30590,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Select fewer and right-click again"
+          }
+        }
+      }
+    },
+    "少选一些再按" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select fewer and press it again"
           }
         }
       }
@@ -30845,16 +31102,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Toolbar hidden"
-          }
-        }
-      }
-    },
-    "工具栏按钮要它才知道你选中了什么：在 系统设置 › %@ › 自动化 里打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The toolbar button needs it to know what you’ve selected. Turn it on in System Settings › %@ › Automation"
           }
         }
       }
@@ -35145,6 +35392,16 @@
         }
       }
     },
+    "弹出访达右键菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Finder Menu at Pointer"
+          }
+        }
+      }
+    },
     "强" : {
       "localizations" : {
         "en" : {
@@ -37966,6 +38223,16 @@
         }
       }
     },
+    "打开模板文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Templates Folder"
+          }
+        }
+      }
+    },
     "打开片段" : {
       "localizations" : {
         "en" : {
@@ -38032,6 +38299,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Translate Settings"
+          }
+        }
+      }
+    },
+    "打开脚本文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Scripts Folder"
           }
         }
       }
@@ -39314,6 +39591,16 @@
         }
       }
     },
+    "拷贝名称（不带扩展名）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Name Without Extension"
+          }
+        }
+      }
+    },
     "拷贝命令" : {
       "localizations" : {
         "en" : {
@@ -39440,6 +39727,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy Path"
+          }
+        }
+      }
+    },
+    "拷贝路径（终端写法）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Path for Terminal"
           }
         }
       }
@@ -40152,6 +40449,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold the key while you talk, then let go"
+          }
+        }
+      }
+    },
+    "按住：拷贝路径换成终端写法、拷贝名称不带扩展名、解压到…自己选位置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold it to copy paths for Terminal, copy names without the extension, or choose where to extract"
           }
         }
       }
@@ -42964,6 +43271,16 @@
         }
       }
     },
+    "改好保存，在访达里右键就有它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit and save it, then right-click in Finder to find it"
+          }
+        }
+      }
+    },
     "改少了，每页挤不下的顺到下一页开头" : {
       "localizations" : {
         "en" : {
@@ -43772,6 +44089,16 @@
         }
       }
     },
+    "文件夹「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder “%@”"
+          }
+        }
+      }
+    },
     "文件夹原样交给 App；文件交给认得它的 App，不认得的改成打开它所在的文件夹。脚本和可执行文件只交给编辑器，交给终端的是它所在的文件夹，不会运行它。选了几样时编辑器全打开，终端只开第一个。" : {
       "localizations" : {
         "en" : {
@@ -44314,6 +44641,16 @@
         }
       }
     },
+    "新建右键脚本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Finder Menu Script"
+          }
+        }
+      }
+    },
     "新建提醒" : {
       "localizations" : {
         "en" : {
@@ -44370,6 +44707,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New File"
+          }
+        }
+      }
+    },
+    "新建文件到这个文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New File in This Folder"
           }
         }
       }
@@ -45176,6 +45523,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show or Hide Menu Bar Icons (Option-click for Always Hidden)"
+          }
+        }
+      }
+    },
+    "显示扩展名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Extension"
           }
         }
       }
@@ -49200,6 +49557,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You’re asked the first time each app sends one. Links opened from a browser are ignored. During a Focus, notices are kept in recent notices instead of showing."
+          }
+        }
+      }
+    },
+    "每个右键脚本一项，选中的东西交给它处理。脚本开头写一行「@kitty.finder」就会列在这里。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One item per script, which gets the selected items to work on. Add a line “@kitty.finder” at the top of a script to list it here."
           }
         }
       }
@@ -54456,6 +54823,16 @@
         }
       }
     },
+    "用在哪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use in"
+          }
+        }
+      }
+    },
     "用备份：便签回到 %@备份时的样子，那之后写的、改的不在里面。" : {
       "localizations" : {
         "en" : {
@@ -55992,12 +56369,12 @@
         }
       }
     },
-    "移动、复制到常用的位置，压缩和解压" : {
+    "移动、复制到常用的位置（也能用 ⌘X、⌘V），压缩和解压" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Move or copy to places you use often, and compress or extract archives"
+            "value" : "Move or copy to favorite places (⌘X and ⌘V work too), compress and extract"
           }
         }
       }
@@ -56877,6 +57254,16 @@
         }
       }
     },
+    "管理脚本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage scripts"
+          }
+        }
+      }
+    },
     "箭头" : {
       "localizations" : {
         "en" : {
@@ -56953,6 +57340,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paste"
+          }
+        }
+      }
+    },
+    "粘贴 %lld 项" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Paste %lld Item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Paste %lld Items"
+                }
+              }
+            }
           }
         }
       }
@@ -58966,16 +59375,6 @@
         }
       }
     },
-    "能在访达里用 ⌘X 剪切、⌘V 移动" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cut with ⌘X and move with ⌘V in Finder"
-          }
-        }
-      }
-    },
     "能带按钮问你" : {
       "localizations" : {
         "en" : {
@@ -59082,6 +59481,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Script Commands"
+          }
+        }
+      }
+    },
+    "脚本开头加一行「# @kitty.finder」就列在访达右键里、不再进启动器。后面能写什么时候出：files 选中文件时，folders 选中文件夹时，blank 在空白处，或者几个扩展名（png jpg）；不写就都出。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a line “# @kitty.finder” at the top of a script to list it in Finder Menu instead of the Launcher. After it you can say when to show it: files for files, folders for folders, blank for empty space, or extensions (png jpg). Leave it empty to always show it."
           }
         }
       }
@@ -59443,6 +59852,16 @@
         }
       }
     },
+    "自定义后缀…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom Extension…"
+          }
+        }
+      }
+    },
     "自定义搜索或快捷链接…" : {
       "localizations" : {
         "en" : {
@@ -59509,6 +59928,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Statuses you added or changed can’t be recovered once deleted."
+          }
+        }
+      }
+    },
+    "自己的脚本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Scripts"
           }
         }
       }
@@ -60358,6 +60787,16 @@
         }
       }
     },
+    "要它才知道你在访达里选中了什么：在 系统设置 › %@ › 自动化 里打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It’s needed to know what you’ve selected in Finder. Turn it on in System Settings › %@ › Automation"
+          }
+        }
+      }
+    },
     "要带 ⌘、⌃ 或 ⌥（F1–F20 可以单独用）" : {
       "localizations" : {
         "en" : {
@@ -60636,6 +61075,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Extract"
+          }
+        }
+      }
+    },
+    "解压到…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extract To…"
           }
         }
       }
@@ -63149,6 +63598,16 @@
         }
       }
     },
+    "运行「%@」？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Run “%@”?"
+          }
+        }
+      }
+    },
     "运行不了「%@」" : {
       "localizations" : {
         "en" : {
@@ -63609,6 +64068,16 @@
         }
       }
     },
+    "还没有右键用的脚本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Finder Menu scripts yet"
+          }
+        }
+      }
+    },
     "还没有备份" : {
       "localizations" : {
         "en" : {
@@ -63785,6 +64254,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "None yet. Click “+” at the top right to add a name"
+          }
+        }
+      }
+    },
+    "还没有：自己写一个，或者让 AI 写" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None yet: write one, or have AI write it"
           }
         }
       }
@@ -65841,6 +66320,26 @@
         }
       }
     },
+    "选中 %@ 时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ files"
+          }
+        }
+      }
+    },
+    "选中一个文件夹时建在它里面，选中别的建在旁边；能建的和空白处的「新建文件」一样。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creates the file inside when one folder is selected, or next to anything else you select. The choices are the same as New File in empty space."
+          }
+        }
+      }
+    },
     "选中一段字时粘贴一个网址：粘成链接，字不变" : {
       "localizations" : {
         "en" : {
@@ -65881,6 +66380,36 @@
         }
       }
     },
+    "选中文件夹时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "folders"
+          }
+        }
+      }
+    },
+    "选中文件时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "files"
+          }
+        }
+      }
+    },
+    "选中时也能新建文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New File with a Selection"
+          }
+        }
+      }
+    },
     "选中时原地展开预览" : {
       "localizations" : {
         "en" : {
@@ -65897,6 +66426,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Select an item and press ⌘D to favorite it; favorites aren’t affected by how long history is kept"
+          }
+        }
+      }
+    },
+    "选中的 %lld 项" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld selected item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld selected items"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "选中的 %lld 项会交给它。" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld selected item will be passed to it."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld selected items will be passed to it."
+                }
+              }
+            }
           }
         }
       }
@@ -65927,6 +66500,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The selected items no longer exist, or the desktop can’t be written to"
+          }
+        }
+      }
+    },
+    "选中的东西按顺序交给脚本（$1、$2…），在它们所在的文件夹里跑；选中一个文件夹时就在它里面跑。脚本以你的身份运行，只放信得过的。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected items are passed to the script in order ($1, $2…), and it runs in the folder they’re in, or inside the folder when just one folder is selected. Scripts run as you, so only add ones you trust."
           }
         }
       }
@@ -66605,6 +67188,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No haptics here: Settings › General › Trackpad haptics is off"
+          }
+        }
+      }
+    },
+    "都关着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All off"
           }
         }
       }
