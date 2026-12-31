@@ -661,7 +661,19 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 
 ## `finder`
 
-还没修的：排查报告 `misc.md`、`plugins.md` 的 A、B 节。已经挡住的：
+还没修的：排查报告 `misc.md`、`plugins.md` 的 A、B 节。
+
+还没定原因的：
+
+- 右键里我们的整组项连着出现两遍（issue #130，macOS 15.8.3，刚从 0.12.0 升到测试版）。`build` 一次只出一份，是访达拿到了两份完整的菜单。
+  苹果开发者论坛 126701（2019，FB7611511，没有结论）报过一样的：升级、重装时菜单重复，同时有两个扩展进程，launchd 启动了两次；苹果工程师说像系统的 bug。
+  27.3 上看系统日志（2026-12-31，App 内更新一次）：换好以后 75 秒里系统把 App 重新登记了三次（重开时一次，后两次是系统的 `siriknowledged`），
+  每次扩展都换新的 UUID，访达拆掉旧的、起新的，两者只差几毫秒；27.3 上每次都拆干净了，15 上会不会漏拆没有机器看。
+  再有人报先要这两行的输出（**重启访达之前**）：`pluginkit -mADvvv -i com.yy.kitty-tools.native.finder`（登记了几份、在哪）、
+  `ps -axo pid,lstart,command | grep '[K]ittyToolsFinder'`（几个进程、什么时候起的；开着「打开」「存储」面板时多一个是正常的）。
+  别按「有几个进程」就让其中一个退出：面板里的那个也是同一个 id。
+
+已经挡住的：
 
 **访达右键（RClick）**
 
