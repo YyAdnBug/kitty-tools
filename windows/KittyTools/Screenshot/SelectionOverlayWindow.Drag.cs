@@ -5,7 +5,8 @@
 // - 译文卡片：边距、标题、原文那行按住拖，双击回到贴着选区；按钮、能选的译文、滚动条自己接。拖着时尺寸胶囊让着它。
 // - 尺寸胶囊：调整选区时整块按住拖；没拖开就松手才算点——左半边改宽、右半边改高，比例钮（左边外扩 3）弹菜单。没有「双击回去」（双击是点数字）。
 // 拖开 3 DIP 才算拖；都夹在屏内 10（SelectionChrome.DraggedToolbar）。拖到的位置只管这个选区：挪选区、改大小不跳；选区没了、重新框、
-// 选上次区域作废。拖得动的地方光标是四向箭头（mac 是张开的手 / 握拳，Windows 没有这两个系统光标），尺寸胶囊上是普通箭头（同 mac）。
+// 选上次区域作废。拖得动的地方光标是张开的手、按住握着（ShotCursors 自己画的，Windows 没有这两个系统光标）；尺寸胶囊上平时是普通箭头、
+// 拖起来才握着（同 mac）。
 using KittyTools.Core;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -52,7 +53,7 @@ internal sealed partial class SelectionOverlayWindow
         FrameworkElement element, Func<bool> ready, Action<PointD> move,
         Action? dropped = null, Action? home = null, Action<Windows.Foundation.Point>? click = null)
     {
-        (Windows.Foundation.Point Start, PointD Origin)? press = null;
+        (Windows.Foundation.Point Start, PointD Origin, UIElement Held)? press = null;
         var dragging = false;
         long pressedAt = 0;
         long clickedAt = 0;
@@ -73,10 +74,12 @@ internal sealed partial class SelectionOverlayWindow
                 return;
             }
 
-            press = (point.Position, new PointD(Canvas.GetLeft(element), Canvas.GetTop(element)));
+            // 捏在带光标的那一层上（事件照样冒到 element）：拖出去以后光标还是它的
+            UIElement held = CursorLayer(e.OriginalSource, element) ?? (UIElement)element;
+            press = (point.Position, new PointD(Canvas.GetLeft(element), Canvas.GetTop(element)), held);
             dragging = false;
             pressedAt = Environment.TickCount64;
-            element.CapturePointer(e.Pointer);
+            held.CapturePointer(e.Pointer);
         }), handledEventsToo: true);
         element.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
         {
@@ -98,14 +101,14 @@ internal sealed partial class SelectionOverlayWindow
         }), handledEventsToo: true);
         element.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
         {
-            if (press is null)
+            if (press is not { } pressed)
             {
                 return;
             }
 
             press = null;
             _draggingChrome = false;
-            element.ReleasePointerCaptures();
+            pressed.Held.ReleasePointerCaptures();
             e.Handled = true;
             if (dragging)
             {
@@ -159,6 +162,20 @@ internal sealed partial class SelectionOverlayWindow
         return surface;
     }
 
+    /// <summary>source 往上、container 以内最近的那一层能设光标的面板。</summary>
+    private static CursorHost? CursorLayer(object source, DependencyObject container)
+    {
+        for (var node = source as DependencyObject; node is not null && !ReferenceEquals(node, container); node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is CursorHost host)
+            {
+                return host;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>这一下落在 container 里没有控件的地方（mac isBlank）：按钮、滚动条、能选的字不算空白。</summary>
     private static bool IsBlank(object source, DependencyObject container)
     {
@@ -199,14 +216,16 @@ internal sealed partial class SelectionOverlayWindow
             });
 
     /// <summary>尺寸胶囊接上拖和点（BuildSizeCapsule 调）：数字、比例钮不接指针（读屏、键盘照常按得动），点在哪由位置分。</summary>
-    private void DragSizeCapsule(Border capsule, FrameworkElement times)
+    private void DragSizeCapsule(Border capsule, CursorHost surface, FrameworkElement times)
         => DragBy(capsule, () => _sizeInteractive && !_sizeEditing,
             at =>
             {
                 DismissMenu(); // 比例菜单挂在胶囊上，不跟着走
+                surface.SetCursor(ShotCursors.Hand(true, _scale));
                 _sizeOrigin = at;
                 UpdateSizeCapsule();
             },
+            dropped: () => surface.SetCursor(ShotCursors.System(InputSystemCursorShape.Arrow)),
             click: point =>
             {
                 if (_ratioButton.Visibility == Visibility.Visible &&

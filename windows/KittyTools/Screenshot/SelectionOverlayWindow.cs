@@ -1259,8 +1259,19 @@ internal sealed partial class SelectionOverlayWindow : Window
         button.IsEnabledChanged += (_, _) => Dim();
         // 还没进窗口就禁用的（刚建好的撤销、GIF 开着时的声音）不一定有上面那个事件
         button.Loaded += (_, _) => Dim();
+        HoverFade(button, MotionCurves.FadeOutSeconds);
         Motion.PressScale(button, 0.90f, MotionCurves.FadeInSeconds);
     }
+
+    /// <summary>悬停底换过去用多久（mac Beat.hover 0.10；菜单里的行当场换 = 0）：系统的钮自带 0.083 秒的，模板套上以后改掉。</summary>
+    internal static void HoverFade(Button button, double seconds)
+        => button.Loaded += (_, _) =>
+        {
+            if (VisualTreeHelper.GetChildrenCount(button) > 0 && VisualTreeHelper.GetChild(button, 0) is ContentPresenter presenter)
+            {
+                presenter.BackgroundTransition = seconds > 0 ? new BrushTransition { Duration = TimeSpan.FromSeconds(seconds) } : null;
+            }
+        };
 
     internal static void SetHovers(Button button, bool on)
     {
@@ -2260,6 +2271,9 @@ internal sealed partial class SelectionOverlayWindow : Window
         _session.SetSelection(_screen, new RectD(_cursor.X, _cursor.Y, 0, 0));
     }
 
+    /// <summary>自检：单击选中悬停着的那一块。</summary>
+    internal void ProbePick() => PickHovered();
+
     /// <summary>自检：松手（只结束拖动、工具栏长回来；不出图）。</summary>
     internal void ProbeRelease()
     {
@@ -2887,7 +2901,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         switch (e.Key)
         {
-            // PLAN-v9 S4：Ctrl + 方向键把那条边往外推、Alt + 方向键往里收（Shift 10 DIP；mac ⌘ / ⌥）
+            // PLAN-v9 S4：Ctrl + 方向键把那条边往外推、Alt + 方向键往里收（Shift 10 像素；mac ⌘ / ⌥）
             case Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right or Windows.System.VirtualKey.Up
                 or Windows.System.VirtualKey.Down when control != alt:
                 e.Handled = true;

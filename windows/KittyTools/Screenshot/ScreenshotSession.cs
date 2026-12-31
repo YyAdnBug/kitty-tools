@@ -258,8 +258,10 @@ internal sealed partial class ScreenshotSession
     /// <summary>按下快捷键的那一刻（TickCount64；遮罩露出来时记日志用）。</summary>
     public long BeganAt { get; private init; } = Environment.TickCount64;
 
-    /// <summary>自检（ShotPerfProbe，issue #80）：用给的（合成的）冻结帧开一次截图，不抓桌面、不列窗口、不选区。用完调 FinishCurrent。</summary>
-    internal static ScreenshotSession? StartProbe(List<FrozenScreen> screens)
+    /// <summary>
+    /// 自检（ShotPerfProbe，issue #80）：用给的（合成的）冻结帧开一次截图，不抓桌面、不列窗口（windows 给几块假的）、不选区。用完调 FinishCurrent。
+    /// </summary>
+    internal static ScreenshotSession? StartProbe(List<FrozenScreen> screens, List<SnapWindow>? windows = null)
     {
         if (_current is not null)
         {
@@ -267,7 +269,7 @@ internal sealed partial class ScreenshotSession
         }
 
         ShellRuntime.Instance?.HotKeys.UnregisterAll();
-        var session = new ScreenshotSession(ScreenshotMode.Capture, screens, new List<SnapWindow>());
+        var session = new ScreenshotSession(ScreenshotMode.Capture, screens, windows ?? new List<SnapWindow>());
         _current = session;
         session.ShowOverlays();
         Log.Info($"screenshot.overlays-built ms={Environment.TickCount64 - session.BeganAt}");

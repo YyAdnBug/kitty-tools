@@ -2,7 +2,7 @@
 // 那条边、顶部提示、放大镜和色值卡；单击选中也在这里（选的就是画出来的那一块）。
 // - 平时有变化才重画（issue #80）；要动的那一小段（压暗换深浅、手柄弹出、提示浮上来和淡出、放大镜出现和翻边）才按屏幕刷新连着重画
 //   （Animate），到点就停。各样只记自己从哪一刻开始，画的时候现算走到哪。
-// - 悬停的洞在窗口之间直接跳、不滑（0.1.0 用户定，见 UpdateHover）。手柄从 0、放大镜从 0.7 弹出照 mac（PLAN-v50 §2）。
+// - 悬停的洞在窗口之间滑过去（PLAN-v63，见 MoveHole）。手柄从 0、放大镜从 0.7 弹出照 mac（PLAN-v50 §2）。
 // - 减弱动态效果：不位移、不放大，手柄、放大镜、提示只淡入 0.2 秒；压暗照旧（同 mac）。
 using System.Diagnostics;
 using System.Numerics;
@@ -160,29 +160,33 @@ internal sealed partial class SelectionOverlayWindow
 
     /// <summary>
     /// 浮着的几样底下的影子（mac HUDBar / SizeField 的 applyShadow）：工具栏两段 / 录制条、样式托盘、尺寸胶囊、译文卡片、菜单。它们的底是半透明的，
-    /// 垫一块不透明的投影会透出来，所以画在画布上。栏让位、还没长出来、藏起来时没有。
-    /// ponytail: 影子不跟着栏淡入淡出（0.1 秒的事）；要跟就给它一条和 Motion.Fade 同步的曲线。
+    /// 垫一块不透明的投影会透出来，所以画在画布上。栏让位、收起时跟着淡掉，长出来时跟着长（BarShade）。
     /// </summary>
     private void DrawBarShadows(CanvasDrawingSession ds)
     {
         void Shade(RectD rect, double radius) => DrawSoftShadow(ds, rect, radius, 9, 6, 0.35);
-        if (_toolbar.Visibility == Visibility.Visible && !_toolbarYielding && !_toolbarPending)
+        var bars = _toolbar.Visibility == Visibility.Visible && !_toolbarYielding && !_toolbarPending;
+        if (bars)
         {
             // 各段的宽从量好的取，不等排版
+            _toolbarShade.Rects.Clear();
             var x = Canvas.GetLeft(_toolbar);
             var y = Canvas.GetTop(_toolbar);
             foreach (var capsule in _capsules)
             {
-                Shade(new RectD(x, y, capsule.DesiredSize.Width, capsule.DesiredSize.Height), 16);
+                _toolbarShade.Rects.Add(new RectD(x, y, capsule.DesiredSize.Width, capsule.DesiredSize.Height));
                 x += capsule.DesiredSize.Width + BarGap;
-            }
-
-            if (_styleTray.Visibility == Visibility.Visible)
-            {
-                Shade(_trayFrame, 10);
             }
         }
 
+        var tray = bars && _styleTray.Visibility == Visibility.Visible;
+        if (tray)
+        {
+            _trayShade.Rects.Clear();
+            _trayShade.Rects.Add(_trayFrame);
+        }
+
+        var moving = Math.Max(_toolbarShade.Draw(ds, bars, 16), _trayShade.Draw(ds, tray, 10));
         if (_sizeCapsule.Visibility == Visibility.Visible)
         {
             Shade(_sizeFrame, 6);
@@ -195,9 +199,18 @@ internal sealed partial class SelectionOverlayWindow
 
         if (_menu is { } menu)
         {
-            Shade(menu.Frame, 10);
+            moving = Math.Max(moving, menu.Shade.Draw(ds, shown: true, 10));
+        }
+
+        if (moving > 0)
+        {
+            Animate(moving);
         }
     }
+
+    /// <summary>工具栏（录制条）、样式托盘的影子：数和 GrowToolbar、GrowTray 一样。</summary>
+    private readonly BarShade _toolbarShade = new(0.94, 8, BarPop, BarFadeSeconds);
+    private readonly BarShade _trayShade = new(0.9, 6, BarPop, BarFadeSeconds);
 
     // ---- 压暗、悬停框
 
@@ -755,11 +768,11 @@ internal sealed partial class SelectionOverlayWindow
 
         var since = Since(_hintShownAt);
         var enter = Math.Min(1, since / (Motion.Reduced ? MotionCurves.ReducedFadeSeconds : MotionCurves.FadeInSeconds));
-        var opacity = 1 - (1 - enter) * (1 - enter);
+        var opacity = Motion.Reduced ? ScrollPreview.CubicBezier(0.42, 0, 0.58, 1, enter) : ScrollPreview.EaseOut(enter);
         if (_hintLeftAt != 0)
         {
             var leaving = Math.Min(1, Since(_hintLeftAt) / MotionCurves.FadeOutSeconds);
-            opacity *= 1 - leaving * leaving;
+            opacity *= 1 - ScrollPreview.CubicBezier(0.42, 0, 1, 1, leaving);
         }
 
         if (opacity <= 0)

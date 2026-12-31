@@ -73,6 +73,9 @@ internal sealed partial class HudMenu : Grid
     /// <summary>占着的地方（host 的坐标，DIP）。</summary>
     public RectD Frame { get; private set; }
 
+    /// <summary>底下的影子（开着它的窗口画在画布上）：跟着一起长出来，收起时一起拿掉。</summary>
+    public BarShade Shade { get; } = new(0.94, 0, MotionCurves.Of(MotionCurve.Snap)!.Value, 0);
+
     /// <summary>再按一下会自己收起它的那一块（开它的 ▾、数字钮），和认的是左键还是右键：按在这里不先收，留给那颗钮。</summary>
     public RectD Owner { get; set; }
 
@@ -91,6 +94,8 @@ internal sealed partial class HudMenu : Grid
         Canvas.SetLeft(this, x);
         Canvas.SetTop(this, y);
         Frame = new RectD(x, y, size.Width, size.Height);
+        Shade.Rects.Add(Frame);
+        Shade.Grow(size.Width <= 0 ? 0 : Math.Clamp(anchor.MidX - x, 0, size.Width) / size.Width, below);
         if (!Motion.Reduced)
         {
             // ponytail: 合并 calm 那一块以后换成 Motion.Grow（同样是从锚点放大 + 淡入）
@@ -198,6 +203,7 @@ internal sealed partial class HudMenu : Grid
         button.Resources["ButtonBackgroundPressed"] = hover;
         button.Resources["ButtonBorderBrushPointerOver"] = clear;
         button.Resources["ButtonBorderBrushPressed"] = clear;
+        SelectionOverlayWindow.HoverFade(button, 0);
         AutomationProperties.SetName(button, entry.Title);
         AutomationProperties.SetHelpText(button, entry.Key);
         AutomationProperties.SetItemStatus(button, entry.Checked ? T("已选中") : string.Empty);
