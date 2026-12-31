@@ -8,6 +8,14 @@ public static class OverlayPage
     /// <summary>译文卡片最窄多少（DIP，mac TranslationCard.minWidth：多了一颗「语言和服务」，240 放不下五颗钮和标题）。</summary>
     public const double CardMinWidth = 280;
 
+    /// <summary>这条标注把底下的字整个盖住的地方（打码、不透明的矩形和椭圆）：截图翻译不认、不发出去、不往里排译文（mac Annotation.cover）。</summary>
+    public static RectD? Cover(Annotation annotation) => annotation.Kind switch
+    {
+        AnnotationKind.Mosaic => annotation.Rect,
+        AnnotationKind.Rectangle or AnnotationKind.Ellipse when annotation.Style.Option == 2 => annotation.Rect,
+        _ => null,
+    };
+
     /// <summary>屏幕上盖着字的一块 → 截下来那块图里的像素；不在选区里的没有，跨出去的截到图里。</summary>
     public static OverlayRect? Covered(RectD cover, RectD selection)
     {

@@ -81,6 +81,8 @@ internal sealed partial class SelectionOverlayWindow : Window
     private DragKind _drag;
     private PointD _anchor;
     private PointD _pressed;
+    /// <summary>按在翻好的一段上（.Translate.cs）：没拖开就松手时做它。</summary>
+    private Action? _pressedBlock;
     private RectD _original;
     private SelectionHandle _handle;
     private bool _key;
@@ -885,7 +887,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             actionItems.Add((Glyphs.Ocr, T("识字并拷贝"), T("识字并拷贝"), "recognize", RecognizeSelection));
             if (Features.IsOn(Feature.Translate))
             {
-                actionItems.Add((Glyphs.Translate, T("翻译"), T("截图翻译"), "translate", () => _ = _session.TranslateSelectionAsync()));
+                actionItems.Add((Glyphs.Translate, T("翻译"), T("翻译"), "translate", TranslateSelection));
             }
 
             actionItems.Add((Glyphs.LongScreenshot, T("长截图"), T("长截图"), "scroll", () => StartScrolling()));
@@ -902,7 +904,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             var button = ShotButton(item.Glyph, item.Tip, item.Name, item.ShotId);
             var run = item.Run;
             button.Click += Act(run);
-            // 识字、翻译右边各一颗 ▾（PLAN-v50，mac 0.12.0；在 .PickText.cs）：换这一次和以后的方式；翻译算不算「跨屏不能用」跟着方式走（RefreshModes）
+            // 识字、翻译右边各一颗 ▾（PLAN-v50，mac 0.12.0；在 .PickText.cs）：换这一次的方式、译成什么语言和先用哪家服务（.Translate.cs）
             if (item.ShotId == "recognize")
             {
                 _recognizeButton = button;
@@ -1457,6 +1459,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             if (owns)
             {
                 DrawPickedText(ds);
+                DrawShownBlock(ds);
                 _textEditor?.Draw(ds);
             }
 
@@ -1713,7 +1716,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        ForgetInterruptedTranslation();
+        _pressedBlock = null;
         if (_menu is not null)
         {
             // 开着菜单点了外面：只收菜单（mac mouseDown）；右键收了接着往下走
@@ -1938,6 +1941,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         {
             _document.SelectedId = null;
             _drag = DragKind.Move;
+            _pressedBlock = BlockPress(point);
             _original = area;
             UpdateToolbarChrome();
             _canvas.Invalidate();
@@ -1993,7 +1997,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
-        CancelTranslation();
+        AbandonTranslation();
 
         if (HasAnnotations || _session.HasAnnotations(besides: this))
         {
@@ -2222,6 +2226,17 @@ internal sealed partial class SelectionOverlayWindow : Window
             ForgetDragged();
         }
 
+        if (_drag == DragKind.Move && _pressedBlock is not null)
+        {
+            // 按在翻好的一段上：拖开 3 DIP 才算挪选区（选区一挪译文就没了），没拖开松手是点它
+            if (Math.Sqrt(Math.Pow(point.X - _pressed.X, 2) + Math.Pow(point.Y - _pressed.Y, 2)) < 3 * _scale)
+            {
+                return;
+            }
+
+            _pressedBlock = null;
+        }
+
         if (_drag is DragKind.Move or DragKind.Resize && point == _pressed && _session.LocalTo(_screen) == _original)
         {
             // 按下还没拖开：不动选区。PollCursor 每 20 毫秒走到这里，原来单击一下栏就闪一次、边跳到光标上，单击选中的窗口也不认了
@@ -2406,12 +2421,15 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
 
         var wasDraw = _drag == DragKind.Draw;
+        var clickedBlock = _drag == DragKind.Move ? _pressedBlock : null;
+        _pressedBlock = null;
         var restore = _restore;
         _restore = null;
         _canvas.ReleasePointerCaptures();
         _drag = DragKind.None;
         // 松手：工具栏从选区那条边长回来、尺寸胶囊能点了（下面改了选区的话 SetSelection 也会排一次）
         DispatcherQueue.TryEnqueue(Invalidate);
+        clickedBlock?.Invoke();
         // 跨屏拖完、选区归了别的屏（PLAN-v30 §4，X5）：键盘交给那块屏（工具栏在它上面，钉图、存储这些键对着它）
         if (_session.SelectionScreen is { } owner && owner != _screen && _session.HasSelection)
         {
@@ -2429,8 +2447,8 @@ internal sealed partial class SelectionOverlayWindow : Window
                 _session.SetWindowSelection(previous.Screen, previous.Rect, previous.Window);
                 if (previous.Screen == _screen)
                 {
-                    // 误拖打断了正在翻的那次、又退回翻的那个选区：截图翻译时接着翻（PLAN-v42 R220，mac E6 评审）
-                    ResumeInterruptedTranslation(previous.Rect);
+                    // 误拖打断了正在翻的那次、又退回翻的那个选区：接着翻（PLAN-v42 R220，mac E6 评审）
+                    ResumeInterruptedTranslation();
                 }
                 else
                 {
@@ -2449,6 +2467,8 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         if (wasDraw)
         {
+            // 另框了一个新的：不接着翻（截图翻译的下面照常自动翻）
+            StopRetranslation();
             _session.LogSelected();
             AnnounceSelection();
         }
@@ -2710,10 +2730,10 @@ internal sealed partial class SelectionOverlayWindow : Window
 
                 break;
             case Windows.System.VirtualKey.Escape:
-                // 照 mac：取色 → 选中的字 / 选字 → 列着放不下的段的译文卡片 → 打字中的文字 → 选中的标注 → 选中的工具 → 退出截图（免得一下把画好的标注全丢了）。
+                // 照 mac：取色 → 选中的字 / 选字 → 单独看着的一段 → 列着放不下的段的译文卡片 → 打字中的文字 → 选中的标注 → 选中的工具 → 退出截图（免得一下把画好的标注全丢了）。
                 // 有选区、没选工具时按一下就退出，不先清选区（0.1.0 用户反馈：以前要按两下）。只有一条译文窄栏时不拦 Esc。
                 e.Handled = true;
-                if (CancelPicking() || EscapePickingText())
+                if (CancelPicking() || EscapePickingText() || EscapeShownBlock())
                 {
                 }
                 else if (_card is not null && _cardLeftovers > 0)
@@ -3165,6 +3185,12 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (inside && _session.Mode == ScreenshotMode.Capture && _tool is { } tool)
         {
             return tool == AnnotationKind.Text ? InputSystemCursorShape.IBeam : InputSystemCursorShape.Cross;
+        }
+
+        if (inside && BlockAt(point) is not null)
+        {
+            // 翻好的一段：点它看原文（mac pointingHand）
+            return InputSystemCursorShape.Hand;
         }
 
         return inside ? InputSystemCursorShape.SizeAll : InputSystemCursorShape.Cross;

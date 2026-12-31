@@ -43,6 +43,31 @@ public sealed class OverlayPageTests
             new[] { "有 2 段没翻成，点「翻译」再试一次", "有 1 段放不下，译文放在卡片里" }, OverlayPage.Hints(1, 2, drewAny: true));
     }
 
+    /// <summary>打码、不透明的矩形和椭圆算盖住了底下的字；空心、半透明的填色不算。</summary>
+    [TestMethod]
+    public void OnlyOpaqueAnnotationsCover()
+    {
+        var rect = new RectD(10, 20, 30, 40);
+        Annotation Make(AnnotationKind kind, int option)
+            => new() { Kind = kind, Rect = rect, Style = AnnotationStyle.Default with { Option = option } };
+        Assert.AreEqual(rect, OverlayPage.Cover(Make(AnnotationKind.Mosaic, 0)));
+        Assert.AreEqual(rect, OverlayPage.Cover(Make(AnnotationKind.Rectangle, 2)));
+        Assert.AreEqual(rect, OverlayPage.Cover(Make(AnnotationKind.Ellipse, 2)));
+        Assert.IsNull(OverlayPage.Cover(Make(AnnotationKind.Rectangle, 1)));
+        Assert.IsNull(OverlayPage.Cover(Make(AnnotationKind.Ellipse, 0)));
+        Assert.IsNull(OverlayPage.Cover(Make(AnnotationKind.Spotlight, 2)));
+    }
+
+    /// <summary>上下都放不下的长菜单（语言「更多…」）夹在屏里，盖住一点锚点（mac HUDMenu.present）。</summary>
+    [TestMethod]
+    public void LongMenuStaysOnScreen()
+    {
+        var anchor = new RectD(300, 500, 44, 32);
+        Assert.AreEqual((300.0, 538.0, true), SelectionChrome.Menu(anchor, 130, 120, 1280, 720));
+        Assert.AreEqual((300.0, 374.0, false), SelectionChrome.Menu(anchor, 130, 120, 1280, 650));
+        Assert.AreEqual((300.0, 6.0, false), SelectionChrome.Menu(anchor, 130, 624, 1280, 720));
+    }
+
     /// <summary>盖回原图、在图上选字成了默认：没动过的跟着开，特意关过的（存过的键里有它）不变。</summary>
     [TestMethod]
     public void NewDefaultLeavesDeliberateChoicesAlone()

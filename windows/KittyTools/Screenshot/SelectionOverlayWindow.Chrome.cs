@@ -676,7 +676,7 @@ internal sealed partial class SelectionOverlayWindow
         StopPickingText();
         CommitText();
         EndSizeEditing(commit: false);
-        CloseTranslationCard();
+        ForgetTranslation();
         _tool = null;
         _chipTool = null;
         _document.SelectedId = null;

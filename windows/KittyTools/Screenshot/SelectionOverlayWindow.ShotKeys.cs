@@ -372,7 +372,7 @@ internal sealed partial class SelectionOverlayWindow
                 RecognizeSelection();
                 return true;
             case "translate":
-                _ = _session.TranslateSelectionAsync();
+                TranslateSelection();
                 return true;
             case "scroll" or "autoScroll":
                 // 长截图（第三版 §7）：向下，加 Shift 向上；自动滚同样

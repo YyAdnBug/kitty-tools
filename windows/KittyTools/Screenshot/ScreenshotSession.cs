@@ -1250,8 +1250,8 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
-        // 开着「把译文直接盖回截图上」：留在截图页里就地翻（PLAN-v16 S1）；关着照旧交给翻译浮窗
-        if (SettingsService.Current.TranslateScreenshotOverlay &&
+        // 留在截图页里就地翻（PLAN-v16 S1，2026-12-30 起默认）；特意选过在浮窗里看的、浮窗开着增量翻译（PLAN-v60）的交给翻译浮窗
+        if (SettingsService.Current.TranslateScreenshotOverlay && !TranslateHost.IsIncremental &&
             _overlays.FirstOrDefault(item => item.Screen == screen) is { } overlay)
         {
             overlay.TranslateInPlace();
