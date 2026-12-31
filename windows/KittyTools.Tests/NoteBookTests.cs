@@ -656,6 +656,22 @@ public sealed class NoteBookTests
     }
 
     [TestMethod]
+    public void RecoveryDialogSaysWhereTheFilesAre()
+    {
+        // 期望值照 mac NotesRecovery.wording：挪开的文件写出数据目录在哪，原因排在最后
+        var now = new DateTime(2026, 11, 5, 10, 0, 0);
+        const string Place = @"C:\Users\me\AppData\Roaming\kitty";
+        foreach (var backup in new DateTime?[] { null, now.Date })
+        {
+            var wording = NotesBackupPlan.Wording("库坏了", backup, lost: false, exported: null, Place, now);
+            StringAssert.Contains(wording.Text, $"挪开的文件不会删，在数据目录（{Place}）里");
+            StringAssert.Contains(wording.Text, "原因：库坏了");
+            Assert.AreEqual(wording.Buttons.Length, wording.Choices.Length);
+            Assert.AreEqual(NotesBackupPlan.Choice.Skip, wording.Choices[^1]);
+        }
+    }
+
+    [TestMethod]
     public void BackupsKeepSevenAndSampleOnlyOnce()
     {
         Assert.AreEqual("notes-2026-10-12", NotesBackupPlan.Name(new DateTime(2026, 10, 12)));

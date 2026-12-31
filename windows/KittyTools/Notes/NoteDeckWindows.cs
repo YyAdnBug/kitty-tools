@@ -364,7 +364,7 @@ internal sealed class NoteDeckPillWindow : Window
         _root = NoteDeckUi.Root();
         _root.RequestedTheme = ElementTheme.Dark;
         _root.Children.Add(_plate);
-        AutomationProperties.SetName(_root, T("便签：鼠标靠过来展开，按住 Alt 拖动换位置"));
+        AutomationProperties.SetHelpText(_root, T("便签：鼠标靠过来展开，按住 Alt 拖动换位置"));
         _root.PointerEntered += (_, _) =>
         {
             if (!_dragging)
@@ -406,6 +406,7 @@ internal sealed class NoteDeckPillWindow : Window
         _senseFrame = sense;
         _body = body;
         _count = colors.Count;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_root, T("便签，{0} 条", _count));
         PlaceBody();
         ApplyShown(animated: false);
         _dashes.Children.Clear();
@@ -1049,6 +1050,8 @@ internal sealed class NoteDeckColumnWindow : Window
             RequestedTheme = Theme.ElementTheme,
         };
         var notes = _bay.Tabs;
+        // 念的是一共几条，不是露出来几张（mac model.notes.count）
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(column, T("便签，{0} 条", notes.Count + layout.Hidden));
         var host = new Canvas { Width = layout.ColumnWidth, Height = layout.StackHeight };
         for (var index = 0; index < notes.Count; index++)
         {

@@ -115,7 +115,7 @@ internal sealed partial class NoteEditor
             {
                 // 文件不在（同步还没拿下来、被删了）、读不出来：占住「图片找不到了」那块的地方，框和字由 NoteEditor.Decor 画
                 _missing.Add(image.Id);
-                Place(position, (int)Math.Min(MissingWidth, AvailableWidth), MissingHeight, PlaceholderPng);
+                Place(position, (int)Math.Min(MissingWidth, AvailableWidth), MissingHeight, PlaceholderPng, T("图片找不到了"));
             }
         }
     }
@@ -177,10 +177,10 @@ internal sealed partial class NoteEditor
     private void PlaceImage(int position, NoteImages.Image image, NoteImageRules.ImageSize size, byte[] bytes)
     {
         var (width, height) = DisplaySize(image, size);
-        Place(position, width, height, bytes);
+        Place(position, width, height, bytes, T("图片"));
     }
 
-    private void Place(int position, int width, int height, byte[] bytes)
+    private void Place(int position, int width, int height, byte[] bytes, string spoken)
     {
         var stream = new MemoryStream(bytes, writable: false).AsRandomAccessStream();
         _applying = true;
@@ -188,7 +188,7 @@ internal sealed partial class NoteEditor
         {
             var selection = Selection;
             _box.Document.GetRange(position, position + 1).InsertImage(
-                width, height, (int)(height * 0.8), VerticalCharacterAlignment.Baseline, T("图片"), stream);
+                width, height, (int)(height * 0.8), VerticalCharacterAlignment.Baseline, spoken, stream);
             SetSelection(selection);
         }
         catch (Exception ex)

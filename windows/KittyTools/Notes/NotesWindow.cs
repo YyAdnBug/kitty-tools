@@ -336,8 +336,9 @@ internal sealed class NotesWindow : Window
             BuildActions();
         };
         _rows.DragItemsCompleted += OnRowsReordered;
-        // 右键菜单挂在整行上：行边上的空处、选中一行按菜单键 / Shift+F10 也出（菜单本身在 RowOf 里，随便签）
-        _rows.ContainerContentChanging += (_, args) => args.ItemContainer.ContextFlyout = (args.Item as FrameworkElement)?.ContextFlyout;
+        // 右键菜单挂在整行上：行边上的空处、选中一行按菜单键 / Shift+F10 也出（菜单本身在 RowOf 里，随便签）。键盘和读屏停在这一层上，
+        // 念的也挂过来
+        _rows.ContainerContentChanging += (_, args) => Dress(args.ItemContainer, args.Item as FrameworkElement);
         _rows.KeyDown += (_, e) =>
         {
             if (e.Key is VirtualKey.Delete or VirtualKey.Back)
@@ -1040,6 +1041,8 @@ internal sealed class NotesWindow : Window
         {
             var none = EmptyState.Create(Glyphs.Search, T("没有匹配的便签"), string.Empty);
             var clear = new HyperlinkButton { Content = T("清除搜索"), HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(4, 2, 4, 2) };
+            // 手形光标是链接钮自带的；念的是按钮（PLAN-v74 §3.9）
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationControlType(clear, Microsoft.UI.Xaml.Automation.Peers.AutomationControlType.Button);
             clear.Click += (_, _) => _search.Text = string.Empty;
             none.Children.Add(clear);
             Show(none);
@@ -1428,7 +1431,26 @@ internal sealed class NotesWindow : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(host, Spoken(note, summary) + SelectionAnnouncement.Comma + key.Ago);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(host, summary.Preview);
         _rowViews[note.Id] = (key, host);
+        if (_rows.ContainerFromItem(host) is { } container)
+        {
+            Dress(container, host);
+        }
+
         return host;
+    }
+
+    /// <summary>列表的一行外面系统那一层：右键菜单、念的名字和预览都照里面那一行（row 是 null = 这一层空出来了）。</summary>
+    private static void Dress(DependencyObject container, FrameworkElement? row)
+    {
+        if (container is Control control)
+        {
+            control.ContextFlyout = row?.ContextFlyout;
+        }
+
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
+            container, row is null ? string.Empty : Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(row));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(
+            container, row is null ? string.Empty : Microsoft.UI.Xaml.Automation.AutomationProperties.GetHelpText(row));
     }
 
     /// <summary>读屏念一条便签：标题、已固定、纸色、任务做到哪（列表行、墙上的卡片同一句，后面再接上时间）。</summary>

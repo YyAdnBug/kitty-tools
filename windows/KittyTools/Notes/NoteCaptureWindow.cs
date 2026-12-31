@@ -175,6 +175,7 @@ internal sealed class NoteCaptureWindow : Window
         header.Children.Add(_targetTitle);
         // 目的地一排：每个 18 的圆点外面留 4 给选中圈、间隔 8；整排往右让 4，最后一个圆点自己的右边对着底栏「记下」的右边线（mac）
         _dots = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, -4, 0) };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_dots, T("记到哪"));
         Grid.SetColumn(_dots, 3);
         header.Children.Add(_dots);
         _root.Children.Add(header);
@@ -660,7 +661,14 @@ internal sealed class NoteCaptureWindow : Window
             return;
         }
 
-        if (e.Key == VirtualKey.Enter && !Down(VirtualKey.Shift) && !Down(VirtualKey.Control))
+        if (e.Key == VirtualKey.Enter && Down(VirtualKey.Control))
+        {
+            // Ctrl+Enter 也是换行（mac ⌘↩）：系统的输入框收不收说不准，自己插
+            _body.SelectedText = "\r";
+            _body.Select(_body.SelectionStart + _body.SelectionLength, 0);
+            e.Handled = true;
+        }
+        else if (e.Key == VirtualKey.Enter && !Down(VirtualKey.Shift))
         {
             Save();
             e.Handled = true;

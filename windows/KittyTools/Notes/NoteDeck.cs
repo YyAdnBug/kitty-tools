@@ -216,7 +216,8 @@ internal static partial class NoteDeck
 
         if (Bays.Count == 0)
         {
-            NoticeHost.Show(T("还没有便签"), string.Empty, NoticeTone.Normal, new NoticeAction(T("新建便签"), () => NotesHost.NewNote()));
+            NoticeHost.Show(T("还没有便签"), T("记下第一条，屏幕边缘就会出现"), NoticeTone.Normal,
+                new NoticeAction(T("新建便签"), () => NotesHost.NewNote()));
             return;
         }
 

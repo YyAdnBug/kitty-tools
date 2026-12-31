@@ -65,15 +65,10 @@ public static partial class L10nTable
         ("「{0}」写不进去（{1}）", "Couldn’t write “{0}” ({1})"),
         ("没能新建导出文件夹", "Couldn’t create the export folder"),
         ("没能新建导出文件夹（{0}）", "Couldn’t create the export folder ({0})"),
+        ("正被别的程序占着", "In use by another app"),
         ("在最近删除里", "They’re in Recently Deleted"),
         ("便签有改动没存上（{0}）。\n点「继续」退出的话，这些改动会丢。",
             "Some note changes weren’t saved ({0}).\nIf you click “Continue” to quit, these changes will be lost."),
-        ("便签这次用不了，下次打开 Kitty Tools 时再试。剪贴板、翻译和别的功能不受影响。已经挪开的文件没有删，在数据目录的「damaged-日期-时间」文件夹里。",
-            "Notes are unavailable this time. Kitty Tools tries again the next time it opens. Clipboard, Translate, and other features aren’t affected. The files that were moved aside weren’t deleted; they’re in a “damaged-date-time” folder in the data folder."),
-        ("挪开的文件不会删，在数据目录里一个「damaged-日期-时间」的文件夹里。",
-            "The moved files aren’t deleted. They’re in a “damaged-date-time” folder in the data folder."),
-        ("选了重新开始，便签的文字之后还能导回来：到 设置 › 通用 点「从备份恢复」，选 {0}那份，只勾「便签」（{1} 条；图片和「最近删除」里的不在里面）。",
-            "If you start over, you can bring the note text back later: in Settings › General, click “Restore from Backup”, choose the {0} backup, and check only “Notes” ({1|{1} note|{1} notes}; images and items in Recently Deleted aren’t included)."),
 
         // ---- 提醒 ----
         ("轻提醒", "Notice"),

@@ -90,6 +90,18 @@
 - settings：全部便签窗口在后台时两排分段退成中性灰（`ShowSegmentsActive` → `SettingsUi.SegmentActive`）。
 - trans：搜索框的焦点环走 `InputRing`，便签窗口的搜索框本来就用它，不用另改。
 
+照 PLAN-v74 §3.9、PLAN-v73 逐条勾过：
+
+| 哪条 | 接在哪 |
+|---|---|
+| v74 露面整扇淡入（`WindowReveal.WhenDrawn(…, fades: true)`） | `NoteCaptureWindow.cs`；内容自己没有再压成透明 |
+| v74 用户关掉的整扇淡出（`PanelStandIn.Hide(this, fades: true)`） | `NoteCaptureWindow.Hide(clear, fades)`：Esc、点别处、再按一次快捷键给 true；记下以后（纸条要飞走）给 false |
+| v74 挤压弹开换 `PanelEntrance.Squeeze()` | `NoteCaptureWindow.cs`；`Notes/` 里没有 `Motion.SqueezeIn` 了 |
+| v74 打开的便签、那叠、预览卡 | 不接 `Cover`，用 `NoteWindowFade`（v74 也写了不用接） |
+| v74、v73 分段在后台退灰 | `NotesWindow.ShowSegmentsActive`，两排都是 |
+| v74 mac 写 `.pointerStyle(.link)` 的文字按钮要手形 | 便签里只有「清除搜索」一处（`NotesWindow.ShowEmpty`）：本来就是 `HyperlinkButton`，查漏这次补上念成「按钮」 |
+| v73 「平时显示」写哪两个键 | 设置那边写的还是 `NotesDeckAlwaysFanned`、`NotesDeckHidesPill`，`NoteDeck` 读法没变，不用改 |
+
 **留给主会话的**：
 - `Motion.SqueezeIn` 在便签这边没人用了，翻译那边也换了：两个分支都并进来以后可以删。
 - `Core/Notes/NotesWindowRules.LandingIndex` 早就没人用（只有单测），可以删。
@@ -180,6 +192,14 @@
 4998. 从 0.7.5 升级：固定着的浮动便签、便签墙 / 列表的选择、「一直展开」都还在。
 4999. 和一台 0.12.1 的 Mac 互相改、删、加图片一轮 → 两边一样（合并规则没动，走一遍防万一）。
 
+查漏补的（§9）：
+5014. ★ 快速记一条：正文里按 Ctrl+Enter → 换一行、光标到下一行，没有记下；选中几个字再按 → 换掉那几个字。Shift+Enter 一样是换行，Enter 才记下。
+5015. ★ 新建一条便签 → 正文有「写点什么…」，标题是「标题」；八种纸色、浅色深色各看一眼都看得清；打第一个字时字不往上下跳；打拼音时占位不和拼音叠着。
+5016. 同步的便签里图还没传到（或者把 `notes-images/` 里那张挪走再打开）→ 虚线框「图片找不到了」，讲述人念「图片找不到了」；挪回来、或者同步传到 → 换成图。
+5017. 便签一条都没有时按叫出那叠的快捷键 → 「还没有便签 · 记下第一条，屏幕边缘就会出现」，带「新建便签」。
+5018. 用专门的测试数据目录：① 把便签库的 `user_version` 改大，启动 → 提示「便签这次用不了 · 数据是更新版本写的，更新后照常可用」，只说一次，别的功能照常；② 把便签库写坏，启动 → 弹框写着数据目录在哪，「打开文件夹」点了打开它、弹框还在；一打开直接按 Enter 走的是第一颗按钮，不是「打开文件夹」。
+5019. 讲述人走一遍：屏幕边缘药丸「便签，N 条」、展开后那一列同样；打开一条「便签「标题」」、正文「正文」；快速记一条右上那排「记到哪」；全部便签列表用方向键走 → 每行念标题、已固定、纸色、几项、时间，再念预览。
+
 下面几条用**专门建的测试文件夹、测试账号**，别拿正在用的那份试：
 5007. ★ 连 WebDAV，把上传限到 100 KB/s 左右，粘一张十几 MB 的图 → 传得完（两分多钟，中间不报错）；传到一半拔网线 → 半分钟左右报出错，插回来自己接上。
 5008. ★ 同步开着，把同步文件夹里的东西全挪走（留一个空文件夹）→ 设置里橙字说同步记录被换掉或删了，空文件夹里没冒出新东西，本机便签一条没少；东西挪回来 → 接着同步。
@@ -205,6 +225,8 @@
 | fix | 便签 | 换了主显示器，固定着的浮动便签还在原来的位置 | Pinned floating notes stay put when you change the main display |
 | fix | 便签 | 在叠着的格式里清除、加粗、斜体不再留下多余的星号；粘贴网页列表编号正确，网页图片粘进来是图片 | Clearing or toggling nested formatting no longer leaves stray asterisks. Pasted web lists keep their numbers, and copied web images paste as images |
 | fix | 便签 | 导入时说清哪些没动、为什么；路径带空格或标题的图片也能带进来 | Import now explains which notes were left alone and why, and finds images whose links contain spaces or titles |
+| fix | 便签 | 图片文件找不到时显示「图片找不到了」，不再什么都没有；空白便签里有「写点什么…」，深色纸上也看得清 | Missing images now show an “Image not found” box instead of nothing, and empty notes show a “Write something…” hint that’s readable on dark paper |
+| fix | 便签 | 便签数据打不开、或者是更新版本写的时候说清楚：文件在哪、为什么，能一键打开文件夹 | When note data can’t be opened or was written by a newer version, Kitty Tools now says why and where the files are, with a button to open the folder |
 | fix | 同步 | 网慢时大图也能传完，不再每 30 秒断一次重来 | Large images finish uploading on slow connections instead of restarting every 30 seconds |
 | fix | 同步 | 同步文件夹被清空、换成别的记录时先停下来说清楚，不会自己合进去，也不会误删别的电脑还在用的图片 | Sync now stops and explains when its folder is emptied or replaced, instead of merging into it, and never removes images other computers still use |
 | fix | 同步 | WebDAV 文件多于 750 个、经过反向代理时也能同步；电脑多时自动放慢，不再被服务器限流 | WebDAV sync handles folders with more than 750 files and servers behind a reverse proxy, and slows down with more computers to stay under rate limits |
@@ -226,6 +248,7 @@
 - 拖把手时下面的字每 50 ms 起跟一次（mac 每一帧）。
 - 减弱动态效果时便签墙重排直接到位（mac 走 0.2 秒）。
 - 便签多选时底下那一条是不透明的卡片（mac 在 macOS 26 上是玻璃）。
+- 恢复便签的弹框多一个「打开文件夹」（mac 只写路径）。
 - 全部便签窗口没有全屏（mac ⌃⌘F）：用最大化。
 
 ## 7. 动画和交互对照表
@@ -403,3 +426,21 @@
 - 文件找不到的图什么都不画；mac 是虚线框「图片找不到了」。
 - 拖标签没换格子松手，滑回去走的是 settle，mac 是 glide。
 - §7 有三行当时写了「一样」其实不一样：标签的出场曲线、拖卡片松手、没换格子滑回去。照这三行把别的「一样」又对了一遍 mac 原文，没有再发现错的。
+
+## 9. 查漏
+
+主会话的两份查漏报告（`v62-audit/gap-4.md`、`gap-5.md`）里归便签的，加上单独说的一行。没编译、没上机。
+
+| 哪条 | 结果 |
+|---|---|
+| 单独说的那一行 = gap-5 第 16 条 一条便签都没有时叫出那叠，小字是空的 | 补了（`NoteDeck.cs`），英文 mac 表里就有 |
+| gap-4 第 17 条 正文的菜单键 | 代码不用改：菜单键 / Shift+F10 是系统自带的，能出右键菜单。速查表要不要写一句归 settings |
+| gap-4 第 18 条 Ctrl+Enter 换行 | 改了（`NoteCaptureWindow.OnBodyKeyDown`）：自己插一个换行 |
+| gap-5 第 6 条 提示里露出异常类名 | 便签的六处都改了（`NotesTransfer.Why`）：磁盘空间不够了 / 没有权限 / 正被别的程序占着 / 文件不在了，认不出的写「原因不明」，类名和代码进日志。分类用现成的 `Core/UpdateFailure.Classify`。别的块要是也各写了一个，主会话并的时候可以收成一份 |
+| gap-5 第 7 条 图片文件不见了什么都不画 | 报告看的是 `5dcc31f4`，框在后一个提交 `ca3d1760` 就画了（虚线框、图标、「图片找不到了」，图到了换回来，令牌不动）。这次补替代文字：以前念的是「图片」 |
+| gap-5 第 8 条 正文的占位和读屏名 | 改了：「写点什么…」、读屏名「正文」；正文、标题两个框的占位都换成这张纸的墨 35%（以前是系统的灰，深色纸上看不清）。标题空着时以前拿正文第一行当占位，mac 一直是「标题」，一起改了 |
+| gap-5 第 11 条 数据是更新版本写的 | 改了（`NotesHost.Start`）：启动时说一次。以前一声不吭，便签全没了像是丢了 |
+| gap-5 第 15 条 读屏名 | 打开的便签「便签「标题」」、药丸和展开的那一列「便签，N 条」（靠过来展开、按住 Alt 拖那句挪到帮助文字）、快速记一条「记到哪」都补了。全部便签的行：名字和预览早就写了，但写在里面那层，键盘停的是外面系统那层，所以念不到——两层都写上 |
+| gap-5 第 17 条 恢复便签的弹框 | 写出数据目录在哪，多一个「打开文件夹」（mac 没有，Windows 的数据目录在 AppData 里不好找）；「便签还是打不开」从会自己收走的提示改成弹框，写目录和原因。顺带把「到 设置 › 通用 点…」改成现在的位置「设置 › 通用 › 备份与导出导入」。单测 1 条 |
+
+没动的：`SyncFolder.cs` 停下那句、`WebDav.cs`「让改用别的地址」两句（都归 settings）。

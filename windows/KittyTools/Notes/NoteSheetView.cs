@@ -99,6 +99,15 @@ internal sealed class NoteSheetView
 
     private readonly Host _host;
 
+    /// <summary>输入框占位字的颜色：标题框、正文框都换成这张纸的墨 35%（mac NotePlaceholder）。</summary>
+    internal static readonly string[] PlaceholderKeys =
+    {
+        "TextControlPlaceholderForeground", "TextControlPlaceholderForegroundPointerOver",
+        "TextControlPlaceholderForegroundFocused", "TextControlPlaceholderForegroundDisabled",
+    };
+
+    private readonly SolidColorBrush _placeholder = new();
+
     public NoteSheetView(Host host)
     {
         _host = host;
@@ -134,6 +143,11 @@ internal sealed class NoteSheetView
         };
         SearchLine.MakePlain(_title);
         SearchLine.HideClearButton(_title);
+        foreach (var key in PlaceholderKeys)
+        {
+            _title.Resources[key] = _placeholder;
+        }
+
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_title, T("便签标题"));
         _title.TextChanged += (_, _) =>
         {
@@ -424,6 +438,10 @@ internal sealed class NoteSheetView
             return;
         }
 
+        // 读屏进到这张里先念是哪条（mac NoteSheet）
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_paper,
+            T("便签「{0}」", NoteStore.Instance?.Book.SummaryOf(note).Title ?? note.DisplayTitle));
+
         var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         var contrast = Theme.IsHighContrast;
         var paper = NotePaper.Of(note);
@@ -436,6 +454,7 @@ internal sealed class NoteSheetView
         DrawTab();
         var ink = new SolidColorBrush(Rgb(tone.Ink));
         _title.Foreground = ink;
+        _placeholder.Color = Shade(new NoteShade(tone.Ink, 0.35), tone.Paper);
         foreach (var key in new[] { "TextControlForeground", "TextControlForegroundPointerOver", "TextControlForegroundFocused" })
         {
             _title.Resources[key] = ink;
@@ -483,7 +502,6 @@ internal sealed class NoteSheetView
             _settingTitle = false;
         }
 
-        _title.PlaceholderText = note.Title.Length == 0 ? note.DisplayTitle : T("标题");
         var settings = SettingsService.Current;
         Editor.Images = NoteStore.Instance?.Images;
         Editor.Configure(paper, dark, contrast,
