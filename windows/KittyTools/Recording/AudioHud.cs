@@ -274,8 +274,7 @@ internal sealed partial class AudioHud
         }
         _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, new RectInt32(x, y, width, height)));
         // 从底边长出来（mac grow(from: .bottom)）。画上第一帧再露面、再开始长（WindowReveal：第一次打开时先黑一块、之后一跳）
-        HudParts.Hide(_content);
-        WindowReveal.WhenDrawn(_window, () => _window.AppWindow.Show(false), () => HudParts.AppearFromBottom(_window, _content));
+        WindowReveal.WhenDrawn(_window, () => _window.AppWindow.Show(false), () => HudParts.AppearFromBottom(_window, _content), fades: true);
 
         _tick = WindowRelease.CreateTimer(_window, Refresh);
         // 20 Hz（mac meterRate）：每 50 ms 取一次这段时间最响的那一块，2.5 个样本一根（AudioLevels）

@@ -108,7 +108,10 @@ internal sealed partial class CameraControls
         }
     }
 
-    /// <summary>露出来：内容淡入（mac fadeIn 0.12 秒）；已经露着什么都不做。</summary>
+    /// <summary>
+    /// 露出来：淡入 0.12 秒（mac fadeIn）；已经露着什么都不做。没在录时连底板一起淡（PanelStandIn），录着时只淡里面的——盖上去的那张照片
+    /// 不在「不录进去」里，会录进视频。
+    /// </summary>
     public void Show()
     {
         if (IsShown)
@@ -125,11 +128,22 @@ internal sealed partial class CameraControls
             return;
         }
 
-        HudParts.Hide(_content);
-        WindowReveal.WhenDrawn(_window, () => _window.AppWindow.Show(false), () => Motion.FadeIn(_content, MotionCurves.FadeInSeconds));
+        if (RecordingHost.IsRecording)
+        {
+            HudParts.Hide(_content);
+            WindowReveal.WhenDrawn(_window, () => _window.AppWindow.Show(false), () => Motion.FadeIn(_content, MotionCurves.FadeInSeconds));
+            return;
+        }
+
+        // 上次收起时里面的是淡掉的
+        Motion.Unfade(_content);
+        WindowReveal.WhenDrawn(_window, () => _window.AppWindow.Show(false), fades: true);
     }
 
-    /// <summary>收起：指针离开的淡出（animated），停录、截图、藏小窗时当场没。</summary>
+    /// <summary>
+    /// 收起：指针离开的淡出（animated），停录、截图、藏小窗时当场没。只淡里面的、底板最后一下才没：这扇窗设了「不录进去」，
+    /// PanelStandIn.Cover 从屏幕上照不到它。
+    /// </summary>
     public void Hide(bool animated = false)
     {
         if (animated && IsShown)

@@ -46,7 +46,7 @@ internal static class TrimService
         }
 
         // 先登记再 await（同一段在等的空档里再点会被挡住）
-        if (!VideoJobs.TryBegin(source, T("正在修剪…"), Cancel))
+        if (!VideoJobs.TryBegin(source, T("正在修剪…"), Glyphs.Cut, Cancel))
         {
             return null;
         }
@@ -112,7 +112,7 @@ internal static class TrimService
 
             // 名字到最后才挑（这期间别处存了同名的就接着编号），不覆盖
             var final = TrimRules.OutputPath(source);
-            File.Move(temporary, final);
+            await Task.Run(() => File.Move(temporary, final));
             var kept = (long)Math.Round(end - start);
             Log.Info($"video.trimmed size={new FileInfo(final).Length} progress-max={progressMax:0.##}");
             _ = ShotHistory.RecordFileAsync(final, ShotKind.Video);

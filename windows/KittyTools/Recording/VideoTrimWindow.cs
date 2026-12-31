@@ -64,6 +64,7 @@ internal sealed class VideoTrimWindow : Window
     private readonly TextBlock _times = new() { VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(HudParts.Secondary) };
     private readonly Button _play;
     private readonly Button _trim;
+    private readonly Button _cancel;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _tick;
     private double _start;
     private double _end;
@@ -157,8 +158,8 @@ internal sealed class VideoTrimWindow : Window
         _marks.PointerReleased += (_, _) => _drag = Drag.None;
         _marks.PointerCaptureLost += (_, _) => _drag = Drag.None;
 
-        var cancel = new Button { Content = T("取消"), MinWidth = 72, VerticalAlignment = VerticalAlignment.Center };
-        cancel.Click += (_, _) => Close();
+        _cancel = new Button { Content = T("取消"), MinWidth = 72, VerticalAlignment = VerticalAlignment.Center };
+        _cancel.Click += (_, _) => Close();
         _trim = new Button
         {
             Content = T("修剪"),
@@ -176,7 +177,7 @@ internal sealed class VideoTrimWindow : Window
         Place(bar, _play, 0);
         Place(bar, strip, 1);
         Place(bar, _times, 2);
-        Place(bar, cancel, 3);
+        Place(bar, _cancel, 3);
         Place(bar, _trim, 4);
 
         var root = new Grid
@@ -191,7 +192,8 @@ internal sealed class VideoTrimWindow : Window
         var barBack = new Border { Background = new SolidColorBrush(Color.FromArgb(255, 30, 30, 30)), Child = bar };
         Grid.SetRow(barBack, 1);
         root.Children.Add(barBack);
-        root.KeyDown += OnKeyDown;
+        // 先于按钮收（复查 8）：窗口一打开焦点就在 ▶ 上，Enter、空格会被按钮自己吃掉——Enter 成了播放、不是修剪
+        root.PreviewKeyDown += OnKeyDown;
         Content = root;
 
         // 窗口内容 = 画面（按比例缩进 800 × 500、不放大、不小于 520 × 260）+ 修剪条；能拉大，最小同 mac
@@ -521,6 +523,12 @@ internal sealed class VideoTrimWindow : Window
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        // Tab 走到「取消」上按的：照按钮的来
+        if (e.Key is VirtualKey.Enter or VirtualKey.Space && _cancel.FocusState == FocusState.Keyboard)
+        {
+            return;
+        }
+
         switch (e.Key)
         {
             case VirtualKey.Escape:

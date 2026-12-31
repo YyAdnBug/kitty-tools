@@ -48,8 +48,13 @@ internal static class AudioHost
     /// <summary>麦克风真的在录（选了、也打开了；「没听到声音」只在这时提示，同 mac listens）。</summary>
     public static bool RecordsMicrophone => _recorder is { RecordsMicrophone: true, MicrophoneDenied: false };
 
-    /// <summary>录这一路有没有系统声音（只录麦克风时锁屏照录，R11）。</summary>
-    public static bool RecordsSystemAudio => _recorder?.RecordsSystemAudio == true;
+    /// <summary>录这一路有没有系统声音（只录麦克风时锁屏照录，R11）；设备还在开的那一小会儿看要开的是哪几路——以前当没有，锁屏刚好落在这时就照开不停。</summary>
+    public static bool RecordsSystemAudio => _recorder?.RecordsSystemAudio ?? (_starting && _opensSystemAudio);
+
+    private static bool _opensSystemAudio;
+
+    /// <summary>正在开的那一路（开好交给 StartAsync 就清掉）。</summary>
+    private static Task<(AudioRecorder? Recorder, string? Error, string? Note)>? _opening;
 
     /// <summary>计时「0:42」「1:02:03」（同 mac ScreenRecorder.clock、顶部胶囊；以前过了一小时写成「75:03」）。</summary>
     public static string Elapsed => CapsuleActivities.Clock(ElapsedMs / 1000);
@@ -208,12 +213,39 @@ internal static class AudioHost
     }
 
     /// <summary>开录音机要等采集线程把设备打开（平常零点几秒，最多 8 秒）：在线程池上等。</summary>
-    private static Task<(AudioRecorder? Recorder, string? Error, string? Note)> OpenAsync(string folder, bool system, bool microphone, string? device)
-        => Task.Run(() =>
+    private static async Task<(AudioRecorder? Recorder, string? Error, string? Note)> OpenAsync(
+        string folder, bool system, bool microphone, string? device)
+    {
+        _opensSystemAudio = system;
+        var opening = Task.Run(() =>
         {
             var recorder = AudioRecorder.Start(folder, system, microphone, device, out var error, out var note);
             return (recorder, error, note);
         });
+        _opening = opening;
+        try
+        {
+            return await opening;
+        }
+        finally
+        {
+            // 叫停以后马上又开了一次：记着的已经是新的那一路
+            if (_opening == opening)
+            {
+                _opening = null;
+            }
+        }
+    }
+
+    /// <summary>退出时设备还在开：等它开完，录下的那一点删掉（不然存的文件夹里留一个点开头的小文件，没人清）。</summary>
+    internal static void DropOpening()
+    {
+        if (_opening is { } opening && RecordWait.Awake(3, ms => opening.Wait(ms)) && opening.Result.Recorder is { } recorder)
+        {
+            recorder.Output.Discard();
+            recorder.Stop();
+        }
+    }
 
     private static async Task StartAsync(int attempt)
     {
@@ -235,10 +267,10 @@ internal static class AudioHost
 
         if (attempt != _attempt)
         {
-            // 开着的时候点了 ✕、锁屏、退出：这一路不要了，录下的那一点删掉
-            if (recorder is { } unwanted)
+            // 开着的时候点了 ✕、锁屏：这一路不要了，录下的那一点删掉
+            if (recorder is not null)
             {
-                await Task.Run(() => Discard(unwanted));
+                await DropAsync(recorder);
             }
 
             return;
@@ -273,8 +305,8 @@ internal static class AudioHost
         _pausedAt = 0;
         _pausedTotal = 0;
         Levels = new AudioLevels();
-        SettingsService.Current.AudioTempPath = recorder.TemporaryPath;
-        SettingsService.Save();
+        RecordingSaves.Begin(recorder.Output, screen: false);
+        RecordingSaves.KeepAwake();
         IsArmed = false;
         DropEscape();
         AudioHud.MarkStarted();
@@ -333,6 +365,7 @@ internal static class AudioHost
         }
 
         _recorder.Pause();
+        RecordingSaves.KeepAwake();
         _pausedAt = Environment.TickCount64;
         Changed?.Invoke();
         Log.Info("audio.paused");
@@ -346,6 +379,7 @@ internal static class AudioHost
         }
 
         _recorder.Resume();
+        RecordingSaves.KeepAwake();
         _pausedTotal += Environment.TickCount64 - _pausedAt;
         _pausedAt = 0;
         Changed?.Invoke();
@@ -403,32 +437,27 @@ internal static class AudioHost
 
     private static async Task CheckDiskAsync(AudioRecorder recorder)
     {
-        if (await DiskRoom.IsLowAsync(recorder.TemporaryPath) && ReferenceEquals(_recorder, recorder))
+        if (await DiskRoom.IsLowAsync(recorder.Output.Temporary) && ReferenceEquals(_recorder, recorder))
         {
             Log.Info("audio.interrupted disk");
             StopCore(T("磁盘剩余不到 1 GB，已自动停止"));
         }
     }
 
-    /// <summary>停掉、写到一半的和存好的都删掉（放弃、开到一半不要了）。</summary>
-    private static void Discard(AudioRecorder recorder)
+    /// <summary>不要了（放弃、开到一半不要了）：叫停、删掉文件，界面不等。</summary>
+    private static async Task DropAsync(AudioRecorder recorder)
     {
-        var path = recorder.Stop();
-        recorder.Dispose();
-        foreach (var file in new[] { path, recorder.TemporaryPath })
+        recorder.Output.Discard();
+        var saved = RecordingSaves.WaitAsync(recorder.Output, screen: false);
+        recorder.RequestStop();
+        if (await saved is { } path)
         {
-            try
-            {
-                if (file is not null && File.Exists(file))
-                {
-                    File.Delete(file);
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warn($"audio.abandon-delete {ex.GetType().Name}");
-            }
+            // 不要的那一刻刚好已经存完了（录音线程自己先停的）
+            await Task.Run(() => RecordingFile.Delete(path));
         }
+
+        recorder.Dispose();
+        IdleReclaimer.Schedule();
     }
 
     /// <summary>放弃这段录音（控制条上的 ✕ 点两下，R9）：停止、删掉文件。</summary>
@@ -445,16 +474,13 @@ internal static class AudioHost
         IsArmed = false;
         DropEscape();
         AudioHud.Hide();
-        Discard(recorder);
-        IdleReclaimer.Schedule();
-        SettingsService.Current.AudioTempPath = null;
-        SettingsService.Save();
+        _ = DropAsync(recorder);
         Changed?.Invoke();
         Log.Info("audio.abandoned");
         NoticeHost.Show(T("已放弃录音"), T("没有保存"), NoticeTone.Normal);
     }
 
-    private static void StopCore(string? reason)
+    private static async void StopCore(string? reason)
     {
         if (_recorder is not { } recorder)
         {
@@ -489,25 +515,27 @@ internal static class AudioHost
         DropEscape();
         var hud = FlightStart();
         AudioHud.Hide();
-        var path = recorder.Stop();
+        LastPath = null;
+        // 界面不等它存（同录屏，RecordingSaves）；没存成的「进行中」还记着，下次启动接着存
+        var saved = RecordingSaves.WaitAsync(recorder.Output, screen: false);
+        recorder.RequestStop();
+        Changed?.Invoke();
+        var path = await saved;
         recorder.Dispose();
         IdleReclaimer.Schedule();
-        // 没存成的记着临时文件，下次启动找回（同录屏）
-        SettingsService.Current.AudioTempPath = path is null ? recorder.TemporaryPath : null;
-        SettingsService.Save();
-        LastPath = path;
-        Changed?.Invoke();
         if (path is null)
         {
             Log.Error("audio.no-file");
-            RecordingHost.NotSaved(screen: false, recorder.TemporaryPath, reason);
+            RecordingHost.NotSaved(screen: false, recorder.Output.Temporary, reason);
             return;
         }
 
-        Log.Info($"audio.saved clock={clock} reason={L10n.SourceOf(reason)} size={new FileInfo(path).Length}");
+        LastPath = path;
+        Changed?.Invoke();
+        Log.Info($"audio.saved clock={clock} reason={L10n.SourceOf(reason)} size={recorder.Output.Bytes}");
         // 同 mac（RecorderRules.ResultText）：正常停「已保存录音 · 文件名 · 时长」，中途出事「已保存已录的部分 · 原因 · 时长」（警告）
         var (title, detail, warning) = RecorderRules.ResultText(false, Path.GetFileName(path), reason, lostMicrophone, clock);
-        _ = LandAsync(path, envelope, hud, title, detail, warning);
+        await LandAsync(path, envelope, hud, title, detail, warning);
     }
 
     /// <summary>
@@ -539,47 +567,5 @@ internal static class AudioHost
         var width = (int)Math.Round(height * ShelfCardRules.AudioSize.Width / ShelfCardRules.AudioSize.Height);
         var left = (bar.left + bar.right - width) / 2;
         return new PixelBounds(left, bar.top, left + width, bar.bottom);
-    }
-
-    /// <summary>上次录音闪退：把临时分段 MP4 重封装成 .m4a 并提示（R28，照 R23）。</summary>
-    /// <summary>上次录到一半的录音（闪退恢复）：同录屏，重封装在线程池上做（REVIEW R51）。</summary>
-    public static async Task RecoverOnStartupAsync()
-    {
-        var temporary = SettingsService.Current.AudioTempPath;
-        if (string.IsNullOrEmpty(temporary) || !File.Exists(temporary))
-        {
-            return;
-        }
-
-        try
-        {
-            var folder = RecordingHost.Folder;
-            var final = Path.Combine(folder, RecorderRules.FileName(DateTime.Now, audio: true));
-            await Task.Run(() =>
-            {
-                Directory.CreateDirectory(folder);
-                if (!Mp4Remux.TryRemuxWithTimeout(temporary, final))
-                {
-                    File.Move(temporary, final, overwrite: true);
-                }
-                else
-                {
-                    File.Delete(temporary);
-                }
-            });
-
-            if (SettingsService.Current.AudioTempPath == temporary)
-            {
-                SettingsService.Current.AudioTempPath = null;
-                SettingsService.Save();
-            }
-
-            Log.Info($"audio.recovered size={(File.Exists(final) ? new FileInfo(final).Length : 0)}");
-            NoticeHost.Show(T("上次录音没有正常结束，已保存"), Path.GetFileName(final), NoticeTone.Normal, NoticeActions.Reveal(final));
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"audio.recover-failed {ex.GetType().Name}");
-        }
     }
 }

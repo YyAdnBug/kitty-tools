@@ -40,7 +40,7 @@ internal static class CompressionService
         var temporary = VideoJobs.Temporary("compress", ".mp4");
         // 登记在最后一个可能抛的地方之后，finally 里一定 End
         var stop = new CancellationTokenSource();
-        if (!VideoJobs.TryBegin(source, T("正在压缩…"), stop.Cancel))
+        if (!VideoJobs.TryBegin(source, T("正在压缩…"), Glyphs.Compress, stop.Cancel))
         {
             return null;
         }
@@ -121,7 +121,8 @@ internal static class CompressionService
 
             // 名字到最后才挑（这期间别处存了同名的就接着编号），不覆盖
             var final = CompressionRules.OutputPath(source);
-            File.Move(temporary, final);
+            // 临时文件在 %TEMP%，录像多半在别的盘：挪过去是整份拷贝，别占着界面线程（复查 11；GIF、修剪同）
+            await Task.Run(() => File.Move(temporary, final));
             var size = new FileInfo(final).Length;
             var percent = original == 0 ? 0 : size * 100 / original;
             Log.Info($"video.compressed from={original} to={size} percent={percent}");

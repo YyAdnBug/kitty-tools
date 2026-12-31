@@ -44,7 +44,7 @@ internal static class GifService
     public static async Task<string?> ConvertAsync(string source, string? note = null, bool showCard = true)
     {
         var cancel = new CancellationTokenSource();
-        if (!VideoJobs.TryBegin(source, T("正在转成 GIF…"), cancel.Cancel))
+        if (!VideoJobs.TryBegin(source, T("正在转成 GIF…"), Glyphs.Gif, cancel.Cancel))
         {
             return null;
         }
@@ -95,7 +95,9 @@ internal static class GifService
                     var bgra = await DecodeAsync(image, target.Width, target.Height);
                     if (bgra is null)
                     {
-                        continue;
+                        // 少一帧时间轴就短一截，录成 GIF 的那条路接着还会删掉原来的录像：有一帧解不出来就算没转成（复查 6，同 mac）
+                        Log.Warn($"video.gif-frame-lost index={index} of={frames}");
+                        throw new InvalidDataException(T("没能写入 GIF 文件"));
                     }
 
                     var (indices, palette) = OctreeQuantizer.Quantize(bgra, target.Width, target.Height);
@@ -120,7 +122,7 @@ internal static class GifService
 
             // 存成「<原名>.gif」，重名加序号（同 mac savedURL），不覆盖别人的文件
             var final = GifRules.OutputPath(source);
-            File.Move(temporary, final);
+            await Task.Run(() => File.Move(temporary, final));
             var size = new FileInfo(final).Length;
             Log.Info($"video.gif size={size}");
             _ = ShotHistory.RecordFileAsync(final, ShotKind.Gif);
