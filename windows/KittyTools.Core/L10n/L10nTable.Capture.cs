@@ -78,6 +78,8 @@ public static partial class L10nTable
         ("没能拷贝", "Couldn’t copy"),
         ("再试一次，或者先存储", "Try again, or save it first"),
         ("没能存回", "Couldn’t save back"),
+        ("截图历史的图挪不开，数据都没有动。看看磁盘是不是满了、有没有窗口开着数据文件夹，再重新打开 Kitty Tools。",
+            "The screenshot history images couldn’t be moved aside, so nothing was changed. Check that the disk isn’t full and no window has the data folder open, then reopen Kitty Tools."),
         ("再试一次，或者先拷贝", "Try again, or copy it first"),
 
         // 钉图、角落缩略图
@@ -90,7 +92,6 @@ public static partial class L10nTable
         ("用{0}搜索「{1}」", "Search {0} for “{1}”"),
         ("透明度 {0}%…", "Opacity {0}%…"),
         ("Alt+滚轮", "Alt+Scroll"),
-        ("钉图透明度", "Pin opacity"),
         ("已复制选中的文字", "Copied the selected text"),
         ("读不出「{0}」", "Couldn’t read “{0}”"),
         ("排不出这段文字", "Couldn’t lay out this text"),

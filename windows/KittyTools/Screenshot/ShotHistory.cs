@@ -394,7 +394,7 @@ internal sealed class ShotHistory
         (int Width, int Height)? croppedSize = null)
     {
         // 标的是一张钉图（A、右键「标注…」）：换到钉图上，不进历史
-        if (PinHost.TakesEdit(id, annotations, composedPng, maskedOriginal, croppedSize is not null) || Find(id) is null)
+        if (PinHost.TakesEdit(id, annotations, composedPng, maskedOriginal, croppedSize is not null) || Kept(id) is null)
         {
             return;
         }
@@ -428,7 +428,7 @@ internal sealed class ShotHistory
                     await Task.Run(() => ReplaceAsync(ImagePath(id), masked));
                 }
 
-                if (Find(id) is not null)
+                if (Kept(id) is not null)
                 {
                     if (masked is null)
                     {
@@ -442,9 +442,10 @@ internal sealed class ShotHistory
                 }
             }
 
-            if (Find(id) is not { } item)
+            // 删掉了、还放得回来的照样换完（库里没有它，下面的 UPDATE 改不到什么）：不然撤销以后拿到的是打码之前的成品
+            if (Kept(id) is not { } item)
             {
-                EraseIfForgotten(id);
+                Erase(id);
                 return;
             }
 
@@ -476,9 +477,9 @@ internal sealed class ShotHistory
             }
 
             var bytes = await Task.Run(() => BytesOnDisk(id));
-            if (Find(id) is null)
+            if (Kept(id) is null)
             {
-                EraseIfForgotten(id);
+                Erase(id);
                 return;
             }
 
@@ -496,7 +497,7 @@ internal sealed class ShotHistory
         {
             // 新原图没换过去的走这里：旧标注、旧成品照旧
             Log.Error("shots.rewrite-failed", ex);
-            if (Find(id) is not null)
+            if (Kept(id) is not null)
             {
                 ShowWriteFailed();
             }
@@ -739,14 +740,8 @@ internal sealed class ShotHistory
         ForgetRemoved();
     }
 
-    /// <summary>写的这一会儿这一条被删了：还放得回来的留着，不然刚写的也删掉。</summary>
-    private void EraseIfForgotten(string id)
-    {
-        if (!_undoable.Any(batch => batch.Any(item => item.Id == id)))
-        {
-            Erase(id);
-        }
-    }
+    /// <summary>这一条还要不要：在历史里，或者删了还放得回来。</summary>
+    private ShotItem? Kept(string id) => Find(id) ?? _undoable.SelectMany(batch => batch).FirstOrDefault(item => item.Id == id);
 
     private static void EraseAll(List<string> ids) => _ = Task.Run(() => ids.ForEach(Erase));
 
@@ -768,7 +763,8 @@ internal sealed class ShotHistory
 
     /// <summary>
     /// 目录里有、库里没有的图删掉，启动时做一次，只删这次启动之前就有的（ShotHistoryRules.Orphans）。直接问库里有哪些编号，不看 _items：
-    /// 它不含这一版不认识的种类（更新版本写的）。一条记录都没有时不清：库丢了、重建成空的也是这样，图还能自己捡回来（mac 同）。
+    /// 它不含这一版不认识的种类（更新版本写的）。一条记录都没有时不清：库丢了、重建成空的也是这样，图还能自己捡回来（mac 同）；
+    /// 那一次还留一个记号，以后有了新记录，那之前的图也不清——不然再截一张、下次启动就把旧的全删了。
     /// </summary>
     private void RemoveOrphans(DateTime startedAt)
     {
@@ -784,17 +780,26 @@ internal sealed class ShotHistory
             }
         }
 
-        if (known.Count == 0)
-        {
-            return;
-        }
-
+        // 图不在了的记录（用备份恢复的库里有备份那天以后删掉的）：看不了、标不了，跟着清掉；录制的认它自己的文件，不算
+        var shots = _items.Where(item => !ShotHistoryRules.IsRecording(item.Kind)).Select(item => item.Id).ToList();
+        // 记号：修改时间以前的图不认得是谁的，不动
+        var mark = new FileInfo(Path.Combine(Folder, ".keep"));
         _ = Task.Run(() =>
         {
             try
             {
                 var files = new DirectoryInfo(Folder).EnumerateFiles().Select(file => (file.Name, file.CreationTimeUtc)).ToList();
-                var orphans = ShotHistoryRules.Orphans(files, known, startedAt);
+                if (known.Count == 0)
+                {
+                    if (files.Count > 0)
+                    {
+                        File.WriteAllBytes(mark.FullName, Array.Empty<byte>());
+                    }
+
+                    return;
+                }
+
+                var orphans = ShotHistoryRules.Orphans(files, known, mark.Exists ? mark.LastWriteTimeUtc : DateTime.MinValue, startedAt);
                 foreach (var name in orphans)
                 {
                     TryDelete(Path.Combine(Folder, name));
@@ -803,6 +808,14 @@ internal sealed class ShotHistory
                 if (orphans.Count > 0)
                 {
                     Log.Info($"shots.orphans-removed count={orphans.Count}");
+                }
+
+                // 目录里一张都没有 = 整个目录被挪走了，记录先留着
+                var empty = files.Count == 0 ? new List<string>() : shots.Where(id => !File.Exists(ImagePath(id))).ToList();
+                if (empty.Count > 0)
+                {
+                    Log.Info($"shots.empty-removed count={empty.Count}");
+                    _queue.TryEnqueue(() => Remove(empty));
                 }
             }
             catch (Exception ex)
@@ -1027,7 +1040,7 @@ internal sealed class ShotHistory
     {
         _versions[id] = VersionOf(id) + 1;
         _textFailed.Remove(id);
-        if (Find(id) is { Text: not null } item)
+        if (Kept(id) is { Text: not null } item)
         {
             item.Text = null;
             Execute("UPDATE shots SET ocr_text = NULL WHERE id = $id;", id);

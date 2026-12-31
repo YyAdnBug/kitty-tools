@@ -60,11 +60,15 @@ public sealed class ShotHistoryTests
             (kept + ".png", old), (kept + "-t.png", old), (kept + "-c.png", old),
             (lost + ".png", old), (lost + "-t.png", old), (lost + "-c.png", old),
             (fresh + ".png", started.AddSeconds(1)), ("笔记.png", old), (lost + ".txt", old), (lost + "-x.png", old),
+            (kept + "-c.png.new", old), ("笔记.png.new", old),
         };
         // 库里的编号大小写不一样也算有记录
         var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { kept.ToLowerInvariant() };
         CollectionAssert.AreEqual(
-            new[] { lost + ".png", lost + "-t.png", lost + "-c.png" }, ShotHistoryRules.Orphans(files, known, started));
+            new[] { lost + ".png", lost + "-t.png", lost + "-c.png", kept + "-c.png.new" },
+            ShotHistoryRules.Orphans(files, known, DateTime.MinValue, started));
+        // 库是空的那一次留的记号之前的：不认得是谁的，一张不动
+        Assert.AreEqual(0, ShotHistoryRules.Orphans(files, known, old, started).Count);
     }
 
     [TestMethod]

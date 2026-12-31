@@ -41,12 +41,19 @@ public static class ShotHistoryRules
 
     /// <summary>
     /// 目录里没有记录的那几张图的文件名（启动时清，mac removeOrphans）：名字得是「编号.png」「编号-t.png」「编号-c.png」、编号不在库里、
-    /// startedUtc（这次启动）之前就有的。别的名字（用户自己放进来的）、刚写的不动。known 要不分大小写地比。
+    /// keptUtc 之后、startedUtc（这次启动）之前写的。别的名字（用户自己放进来的）、刚写的不动。known 要不分大小写地比。
+    /// 回写到一半退出留下的临时名「….png.new」不管有没有记录都清：换名字之前原来那张还在。
     /// </summary>
     public static List<string> Orphans(
-        IEnumerable<(string Name, DateTime CreatedUtc)> files, IReadOnlySet<string> known, DateTime startedUtc)
-        => files.Where(file => file.CreatedUtc < startedUtc && IdOf(file.Name) is { } id && !known.Contains(id))
+        IEnumerable<(string Name, DateTime CreatedUtc)> files, IReadOnlySet<string> known, DateTime keptUtc, DateTime startedUtc)
+        => files.Where(file => file.CreatedUtc > keptUtc && file.CreatedUtc < startedUtc && IsOrphan(file.Name, known))
             .Select(file => file.Name).ToList();
+
+    private static bool IsOrphan(string name, IReadOnlySet<string> known)
+    {
+        var unfinished = name.EndsWith(".new", StringComparison.OrdinalIgnoreCase);
+        return IdOf(unfinished ? name[..^4] : name) is { } id && (unfinished || !known.Contains(id));
+    }
 
     private static string? IdOf(string name)
     {
@@ -446,20 +453,11 @@ public static class ShotHistoryRules
 
     /// <summary>
     /// 点了一张以后选中哪些（照 mac 1ec2ca9a，同资源管理器）：单点 = 只选它；Ctrl 点 = 加选或去掉；Shift 点 = 从锚点连到它
-    /// （Ctrl 点出来的零散的不丢）。锚点：单点、Ctrl 点换成它，Shift 点不动。ids 是现在列出来的顺序。
+    /// （Ctrl 点出来的零散的不丢）；Ctrl + Shift 一起按着算 Ctrl 点（mac 先看 ⌘）。锚点：单点、Ctrl 点换成它，Shift 点不动。ids 是现在列出来的顺序。
     /// </summary>
     public static (HashSet<string> Picked, string? Anchor) Click(
         IReadOnlyList<string> ids, IReadOnlyCollection<string> picked, string? anchor, string id, bool control, bool shift)
     {
-        var from = anchor is null ? -1 : IndexOf(ids, anchor);
-        var to = IndexOf(ids, id);
-        if (shift && from >= 0 && to >= 0)
-        {
-            var result = new HashSet<string>(picked);
-            result.UnionWith(Span(ids, from, to));
-            return (result, anchor);
-        }
-
         if (control)
         {
             var result = new HashSet<string>(picked);
@@ -469,6 +467,15 @@ public static class ShotHistoryRules
             }
 
             return (result, id);
+        }
+
+        var from = anchor is null ? -1 : IndexOf(ids, anchor);
+        var to = IndexOf(ids, id);
+        if (shift && from >= 0 && to >= 0)
+        {
+            var result = new HashSet<string>(picked);
+            result.UnionWith(Span(ids, from, to));
+            return (result, anchor);
         }
 
         return (new HashSet<string> { id }, id);
