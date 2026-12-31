@@ -483,20 +483,39 @@ internal sealed partial class NoteEditor
         Publish();
     }
 
-    /// <summary>拷贝一张图：转成 PNG 写剪贴板（同截图、钉图那一路）。</summary>
-    private async Task CopyImageAsync(NoteImages.Image image)
+    /// <summary>拷贝一张图：转成 PNG 写剪贴板（同截图、钉图那一路），贴回便签还是这张。cut：写好了再从正文里拿掉。</summary>
+    private async Task CopyImageAsync(NoteImages.Image image, bool cut = false)
     {
-        if (Images is not { } store || await NoteImageStore.PngOfAsync(store.PathFor(image)) is not { } png)
+        var (noteId, text, selection) = (NoteId, _text, Selection);
+        var png = Images is { } store ? NoteImageStore.PngOfAsync(store.PathFor(image)) : Task.FromResult<byte[]?>(null);
+        if (!await NoteClipboard.WriteImageAsync(NoteImages.Token(image), png))
         {
-            NoticeHost.Show(T("读不出这张图片"), string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着"), NoticeTone.Warning);
             return;
         }
 
-        var prepared = await ClipboardWriter.PrepareImageAsync(png);
-        if (!ClipboardWriter.WriteImagePng(prepared.Png, prepared.Dib))
+        if (await png is null)
         {
-            NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着"), NoticeTone.Warning);
+            NoticeHost.Show(T("读不出这张图片"), string.Empty, NoticeTone.Warning);
         }
+
+        // 转图的这一会儿换了一条、改了字、挪了选区（马上又贴回来了）：不剪
+        if (cut && !_composing && NoteId == noteId && _text == text && Selection == selection)
+        {
+            CutSelection(selection);
+        }
+    }
+
+    /// <summary>正文里正显示着的一张图：原文件和显示的大小（拷成 RTF 用）；还没读进来、读不到是 null。</summary>
+    private (byte[] Bytes, int Width, int Height)? LoadedPicture(NoteImages.Image image)
+    {
+        if (!_imageBytes.TryGetValue(image.Id, out var bytes) || Images?.CachedSize(image.Id) is not { } size)
+        {
+            return null;
+        }
+
+        var (width, height) = DisplaySize(image, size);
+        return (bytes, width, height);
     }
 
     private NoteImageCropLayer? _crop;

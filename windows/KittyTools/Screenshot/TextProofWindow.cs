@@ -505,6 +505,9 @@ internal sealed class TextProofWindow : Window
 
     private void Select(int start, int length)
     {
+        // 查找时焦点留在查找框里：正文没焦点时的选区系统默认不画，找到了也看不见。每次现取：强调色、浅深可能刚换过
+        var accent = Theme.AccentColor;
+        _box.SelectionHighlightColorWhenNotFocused = new SolidColorBrush(Theme.Argb(102, accent.R, accent.G, accent.B));
         _box.Document.Selection.SetRange(start, start + length);
         _box.Document.Selection.ScrollIntoView(PointOptions.None);
     }

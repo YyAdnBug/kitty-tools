@@ -159,7 +159,11 @@ internal sealed partial class NoteEditor
         _box.AddHandler(UIElement.DropEvent, new DragEventHandler(OnDrop), handledEventsToo: true);
         _box.TextChanging += OnTextChanging;
         _box.SelectionChanged += (_, _) => OnSelectionChanged();
-        _box.GotFocus += (_, _) => SyncMarkers();
+        _box.GotFocus += (_, _) =>
+        {
+            PutBackSelection();
+            SyncMarkers();
+        };
         _box.LostFocus += (_, _) =>
         {
             _undo.Break();
@@ -357,6 +361,8 @@ internal sealed partial class NoteEditor
         _box.Foreground = new SolidColorBrush(Ink(1));
         _placeholder.Color = Ink(0.35);
         _box.SelectionHighlightColor = new SolidColorBrush(Shade(new NoteShade(_paper.Tone(_dark).Strip, 0.35)));
+        // 焦点不在正文里时系统默认不画选区：查找条里找到的、从搜索结果打开标出来的都看不见
+        _box.SelectionHighlightColorWhenNotFocused = _box.SelectionHighlightColor;
         _box.FontSize = fontSize;
         foreach (var key in new[] { "TextControlForeground", "TextControlForegroundPointerOver", "TextControlForegroundFocused" })
         {
@@ -481,6 +487,8 @@ internal sealed partial class NoteEditor
         var start = Math.Clamp(range.Location, 0, _text.Length);
         var end = Math.Clamp(range.End, start, _text.Length);
         _box.Document.Selection.SetRange(start, end);
+        // 查找、撤销这些自己挪了选区：搜索命中不再标着（RevealMatch 挪完再记）
+        _revealed = null;
     }
 
     /// <summary>选中的字（存的形式里的那一段：图片换回令牌）；划词翻译读它。</summary>
@@ -792,8 +800,9 @@ internal sealed partial class NoteEditor
         Publish();
     }
 
-    /// <summary>在一段字上做一次改动（NoteTasks / NoteMarkdown 给的 Change；位置相对 baseOffset）：一步撤销。</summary>
-    private void ApplyChange(NoteTasks.Change change, int baseOffset)
+    /// <summary>在一段字上做一次改动（NoteTasks / NoteMarkdown 给的 Change；位置相对 baseOffset）：一步撤销。
+    /// inserted：换上来的字里那几个 U+FFFC 是这几张图（粘贴进来的，只有一处替换）；不给就是被换掉的那一段里原来的。</summary>
+    private void ApplyChange(NoteTasks.Change change, int baseOffset, IReadOnlyList<NoteImages.Image>? inserted = null)
     {
         if (_readOnly)
         {
@@ -815,7 +824,7 @@ internal sealed partial class NoteEditor
             var kept = replacement.Text.AsSpan().Count(ObjectChar);
             var removed = images.Skip(at).Take(gone).ToList();
             images.RemoveRange(Math.Min(at, images.Count), Math.Min(gone, Math.Max(images.Count - at, 0)));
-            images.InsertRange(Math.Min(at, images.Count), removed.Take(kept));
+            images.InsertRange(Math.Min(at, images.Count), inserted ?? removed.Take(kept));
             placeholders |= kept > 0;
             next.Remove(start, replacement.Range.Length).Insert(start, replacement.Text);
         }
@@ -875,14 +884,15 @@ internal sealed partial class NoteEditor
         Settle();
     }
 
-    /// <summary>在光标处插一段字（剪贴板 / 启动器粘贴落进便签、划词翻译替换回便签）：一步撤销。</summary>
+    /// <summary>在光标处插一段字（便签里拷的贴回来、剪贴板 / 启动器粘贴落进便签、划词翻译替换回便签）：一步撤销。
+    /// 字里有图片的令牌时当场变成图（引用同一个文件），不等下次打开。</summary>
     public void InsertText(string text)
     {
         var selection = Selection;
-        var clean = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Replace(ObjectChar, ' ');
+        var (clean, images) = EditorForm(text);
         ApplyChange(new NoteTasks.Change(
             new[] { new NoteTasks.Replacement(new NoteRange(0, selection.Length), clean) },
-            new NoteRange(clean.Length, 0)), selection.Location);
+            new NoteRange(clean.Length, 0)), selection.Location, images);
     }
 
     // ---- 撤销 ----
@@ -1053,7 +1063,14 @@ internal sealed partial class NoteEditor
                 return;
             }
 
+            // 标着的搜索命中还没补到样式：补过它的这一次再滚一遍——上面的行高变了，它会被挤出去
+            var reveals = _revealed is { } shown && _styledUntil < shown.Hit.End && Selection == shown.Hit;
             StyleRange(_styledUntil, Math.Min(_styledUntil + StyleChunk, _text.Length));
+            if (reveals)
+            {
+                _box.Document.Selection.ScrollIntoView(PointOptions.None);
+            }
+
             QueueRestOfStyling();
         }, low: true);
     }

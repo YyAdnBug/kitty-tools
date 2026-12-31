@@ -11,6 +11,9 @@
 //   在 kitty.sqlite3 的 sync_device 里，同步的各类共用）。
 // - 导出文件的第七类「便签」：Exportable 是没删的全部，Adopt 按编号合并——本机被换掉的那一版不丢，另存一条进「最近删除」。
 // 线程：只在 UI 线程上用（同 mac 的 MainActor）。
+using System.Globalization;
+using System.Text;
+
 namespace KittyTools.Core.Notes;
 
 public sealed class NoteBook
@@ -589,6 +592,82 @@ public sealed class NoteBook
         var key = Core.Search.FoldBytes(SearchText(note));
         _folded[note.Id] = (note.Title, note.Body, key);
         return key;
+    }
+
+    /// <summary>
+    /// 正文里第一处命中（全部便签窗口从搜索结果打开一条时标出来，mac NoteStore.firstMatch）：口径同 Search——在去掉图片（令牌，或编辑器里
+    /// 代替它的 U+FFFC）、颜色标记之后的字上找每个词，取最靠前的一处，再换回 text 里的位置（夹在中间的标记算在里面）。
+    /// text 是存的正文、编辑器里的字都行；没有词、只在标题里命中是 null。
+    /// </summary>
+    public static NoteRange? FirstMatch(string query, string text)
+    {
+        var tokens = Core.Search.Tokens(query);
+        if (tokens.Length == 0)
+        {
+            return null;
+        }
+
+        var images = NoteImages.Matches(text).Select(image => image.Range).ToList();
+        for (var at = text.IndexOf('\uFFFC'); at >= 0; at = text.IndexOf('\uFFFC', at + 1))
+        {
+            images.Add(new NoteRange(at, 1));
+        }
+
+        images.Sort((a, b) => a.Location.CompareTo(b.Location));
+        // 颜色在去了图的字上认（同 SearchText：先去图、再去色）
+        var plain = Without(text, images);
+        var colors = NoteMarkdown.ColorMarkers(plain);
+        var bare = Without(plain, colors);
+        // 比较规则同 Core.Search.HitRanges；不用它：它把全文每一处都找出来、挨着的还并成一段，这里只要第一处
+        const CompareOptions Options = CompareOptions.IgnoreCase | CompareOptions.IgnoreWidth | CompareOptions.IgnoreNonSpace;
+        NoteRange? hit = null;
+        foreach (var token in tokens)
+        {
+            var found = CultureInfo.InvariantCulture.CompareInfo.IndexOf(bare, token, Options, out var length);
+            if (found >= 0 && length > 0 && (hit is not { } best || found < best.Location))
+            {
+                hit = new NoteRange(found, length);
+            }
+        }
+
+        return hit is { } match ? NoteRange.Of(Source(match.Location), Source(match.End - 1) + 1) : null;
+
+        int Source(int index) => SourcePosition(SourcePosition(index, colors), images);
+    }
+
+    /// <summary>text 去掉这几段（从前到后、不重叠）之后的字。</summary>
+    private static string Without(string text, IReadOnlyList<NoteRange> ranges)
+    {
+        if (ranges.Count == 0)
+        {
+            return text;
+        }
+
+        var builder = new StringBuilder(text.Length);
+        var last = 0;
+        foreach (var range in ranges)
+        {
+            builder.Append(text, last, range.Location - last);
+            last = range.End;
+        }
+
+        return builder.Append(text, last, text.Length - last).ToString();
+    }
+
+    /// <summary>去掉那几段之后的位置 → 去掉之前的位置。</summary>
+    private static int SourcePosition(int position, IReadOnlyList<NoteRange> removed)
+    {
+        foreach (var range in removed)
+        {
+            if (range.Location > position)
+            {
+                break;
+            }
+
+            position += range.Length;
+        }
+
+        return position;
     }
 
     // ---- 导出文件 ----

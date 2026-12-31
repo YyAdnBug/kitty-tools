@@ -254,12 +254,6 @@ internal static partial class NoteDeck
             return false;
         }
 
-        if (id is not null && NoteFloats.IsFloating(id))
-        {
-            NoteFloats.Float(id, from: null, dragging: false);
-            return true;
-        }
-
         id ??= store.BlankOrNew().Id;
         Refresh();
         PInvoke.GetCursorPos(out var cursor);
@@ -269,7 +263,7 @@ internal static partial class NoteDeck
             return false;
         }
 
-        home.Send(NoteDeckEvent.Created(id));
+        home.OpenCreated(id);
         return true;
     }
 
@@ -496,7 +490,6 @@ internal sealed partial class NoteDeckBay
     private long _lastActivity;
     private long _outsideSince;
     private (int X, int Y) _lastCursor;
-    private Windows.Win32.Foundation.HWND _previous;
 
     /// <summary>自检（NotesUiProbe）：扇着、开着时不看鼠标（真的鼠标不在那叠上，不然 150 ms 就收回），也不因为失去前台收起。</summary>
     internal static bool ProbeHold { get; set; }
@@ -862,12 +855,13 @@ internal sealed partial class NoteDeckBay
                 _spareSheet?.HideQuietly(animated: false);
             }
 
-            if (sheetHadKey && _previous != default)
+            // 键盘还给这会儿在用的程序，不是打开便签那一刻的（固定着的便签开着时人会在几个程序之间来回）：我们自己的浮层不算，
+            // 人在全部便签、设置窗口里时留在那扇窗口（mac returnKeyboard 只让面板放手，回到哪由此刻的前台定）。
+            // 浮到屏幕上去的不还：键盘交给浮出去的那张，还回去再抢回来会被系统的前台锁拦住
+            if (sheetHadKey && !_lifting)
             {
-                Foreground.Restore(_previous);
+                Foreground.Restore(HotKeyBlocker.FrontBefore);
             }
-
-            _previous = default;
         }
 
         if (effects.HasFlag(NoteDeckEffects.Focus) && _state.OpenId is { } id)
@@ -949,17 +943,6 @@ internal sealed partial class NoteDeckBay
 
     private void OpenSheet(string id)
     {
-        var foreground = Foreground.Get();
-        if (_takesKey && !Foreground.IsOurs(foreground))
-        {
-            _previous = foreground;
-        }
-        else if (_takesKey && _summonedFrom != default)
-        {
-            // 快捷键叫出来、按 Enter 打开的：键盘这时在我们那一列上，关掉以后还给叫出来之前的程序
-            _previous = _summonedFrom;
-        }
-
         _summonedFrom = default;
 
         // 开着一条、再点另一张标签：旧的那张 0.10 s 淡掉，新的那张整张从边上出来（mac 一条便签一块视图，.id(note.id)）
@@ -1242,7 +1225,27 @@ internal sealed partial class NoteDeckBay
     {
         if (Store is { } store)
         {
-            Send(NoteDeckEvent.Created(store.BlankOrNew().Id));
+            OpenCreated(store.BlankOrNew().Id);
+        }
+    }
+
+    /// <summary>
+    /// 在这叠里打开刚建的那条（全局动作「新建便签」也走这里，mac open(created:)）。它本来就开着（复用的空白便签）时状态没变、键盘却可能
+    /// 在别的程序里（在那边按的快捷键）：照样拿前台、焦点放进正文。复用的那条正浮在屏幕上：叫到前面就行。
+    /// </summary>
+    public void OpenCreated(string id)
+    {
+        if (NoteFloats.IsFloating(id))
+        {
+            NoteFloats.Float(id, from: null, dragging: false);
+            return;
+        }
+
+        var wasOpen = _state.OpenId == id;
+        Send(NoteDeckEvent.Created(id));
+        if (wasOpen)
+        {
+            _sheet?.Present(takesKey: true);
         }
     }
 
@@ -1324,8 +1327,6 @@ internal sealed partial class NoteDeckBay
             return;
         }
 
-        // 键盘交给浮出去的那张，不还给原来的程序（还回去再抢回来会被系统的前台锁拦住）
-        _previous = default;
         NoteFloats.Float(id, _sheet.Frame, dragging, _edge, _sheet.Sheet.Editor.Selection);
     }
 

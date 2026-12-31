@@ -837,9 +837,27 @@ internal sealed class NoteCaptureWindow : Window
     /// <summary>看过了、剪贴板里那段字不是图的网址：这一下照系统的粘。</summary>
     private bool _pastesText;
 
-    /// <summary>Ctrl+V：剪贴板里只有图（没有字，或者字只是这张图的网址）时存成便签的图、排在正文下面；有字照常粘字。</summary>
+    /// <summary>Ctrl+V：剪贴板里只有图（没有字，或者字只是这张图的网址）时存成便签的图、排在正文下面；有字照常粘字。
+    /// 便签里拷的一段照存的形式：图还是原来那几张、一样排在正文下面，字里的颜色标记留着（这里看得见，记下以后变成颜色）。</summary>
     private void OnBodyPaste(object sender, TextControlPasteEventArgs e)
     {
+        if (!_pastesText && NoteClipboard.Stored is { } stored)
+        {
+            e.Handled = true;
+            var text = NoteImages.Stripping(stored);
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                _body.SelectedText = text.Replace('\n', '\r');
+                _body.Select(_body.SelectionStart + _body.SelectionLength, 0);
+            }
+
+            _images.AddRange(NoteImages.Matches(stored).Select(match => NoteImages.Token(match.Image)));
+            RenderStrip();
+            DraftChanged();
+            Resize();
+            return;
+        }
+
         var content = Clipboard.GetContent();
         if (_pastesText || !(content.Contains(StandardDataFormats.StorageItems) || content.Contains(StandardDataFormats.Bitmap)))
         {

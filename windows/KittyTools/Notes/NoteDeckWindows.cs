@@ -1369,8 +1369,9 @@ internal sealed class NoteDeckColumnWindow : Window
                 // 换了格子：仓库改顺序 → 同步来的 Render 重建这一列，被拖的那张从松手的地方落进新格子
                 _bay.DragEnded(id, tab.Index, target);
             }
-            else
+            else if (Math.Abs(Offset()) <= NoteDeckLayout.DragSlop)
             {
+                // 按着挪开了才松手的不算点（mac dragEnded）：开着一条便签时标签排不了序，挪开松手不该把它换掉、收回去
                 _bay.TapTab(id);
             }
         };
@@ -1566,8 +1567,8 @@ internal sealed class NoteDeckPreviewWindow : Window
         var preview = summary?.Preview ?? note.Preview;
         _title.Text = summary?.Title ?? note.DisplayTitle;
         _title.Foreground = ink;
-        // 只有一行字的便签（没自己起标题、第一行之后没有别的）：只写标题、让它折到三行；自己起了标题、没有正文的写「没有更多内容」（墨 35%）
-        var titleOnly = preview.Length == 0 && note.Title.Length == 0;
+        // 只有一行字的便签（没自己起标题、第一行之后没有别的）：只写标题、让它折到三行；自己起了标题、没有正文的和空便签写「没有更多内容」（墨 35%）
+        var titleOnly = preview.Length == 0 && NoteText.TrimSpacesAndNewlines(note.Title).Length == 0 && _title.Text != Note.Untitled;
         _title.MaxLines = titleOnly ? 3 : 1;
         _body.Visibility = titleOnly ? Visibility.Collapsed : Visibility.Visible;
         _body.Text = preview.Length > 0 ? preview : T("没有更多内容");
@@ -1580,8 +1581,9 @@ internal sealed class NoteDeckPreviewWindow : Window
 
         if (note.IsPinned)
         {
-            _meta.Children.Add(new FontIcon { Glyph = "\uE841", FontSize = 10, Foreground = secondary, VerticalAlignment = VerticalAlignment.Center });
+            _meta.Children.Add(new FontIcon { Glyph = "\uE841", FontSize = 10, Foreground = ink, VerticalAlignment = VerticalAlignment.Center });
         }
+
         AutomationProperties.SetName(_paper, _title.Text);
         // 卡片贴着内容高（mac）：PreviewFrame 的高只用来不出面板，短的便签底下不留一大块空纸
         _paper.Measure(new Windows.Foundation.Size(NoteDeckLayout.PreviewWidth, double.PositiveInfinity));

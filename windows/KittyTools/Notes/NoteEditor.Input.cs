@@ -371,7 +371,8 @@ internal sealed partial class NoteEditor
 
     // ---- 粘贴 ----
 
-    /// <summary>拷贝 / 剪切：拷的是存的形式（Markdown 的标记、图片的令牌都在，贴回便签原样回来）；剪切一步撤销。</summary>
+    /// <summary>拷贝 / 剪切（mac writeNoteSelection）：贴回便签图和颜色原样回来；给别的程序的是去掉颜色标记的字，夹着图时另有一份带图的 RTF，
+    /// 正好选着一张图时只有那张图（NoteClipboard）。剪切一步撤销。</summary>
     private bool CopySelection(bool cut)
     {
         var selection = Selection;
@@ -380,22 +381,32 @@ internal sealed partial class NoteEditor
             return true;
         }
 
+        if (selection.Length == 1 && SelectedImages() is [var picked])
+        {
+            _ = CopyImageAsync(_images[picked.Index], cut);
+            return true;
+        }
+
         // 剪贴板被别的程序占着时不抛出去（不然在按键处理里就是一个没接住的异常），也不剪
-        if (!ClipboardWriter.WriteText(SelectedText))
+        var stored = SelectedText;
+        if (!NoteClipboard.WriteText(stored, NoteRichCopy.Rtf(stored, LoadedPicture)))
         {
             SystemSound.Beep();
             return true;
         }
 
-        if (cut && !_readOnly)
+        if (cut)
         {
-            ApplyChange(new NoteTasks.Change(
-                new[] { new NoteTasks.Replacement(new NoteRange(0, selection.Length), string.Empty) },
-                new NoteRange(0, 0)), selection.Location);
+            CutSelection(selection);
         }
 
         return true;
     }
+
+    private void CutSelection(NoteRange selection)
+        => ApplyChange(new NoteTasks.Change(
+            new[] { new NoteTasks.Replacement(new NoteRange(0, selection.Length), string.Empty) },
+            new NoteRange(0, 0)), selection.Location);
 
     private void OnPaste(object sender, TextControlPasteEventArgs e)
     {
@@ -437,8 +448,15 @@ internal sealed partial class NoteEditor
 
             // 剪贴板给得慢时这一会儿可能换了一条：等完都核对一下，别贴进另一条
             var noteId = NoteId;
-            // 先后同 mac：图片文件 → 有字就粘字 → 位图（表格软件复制的单元格同时带字和位图，要的是字；「复制图片」顺带的网址不算字）
+            // 先后同 mac：便签里拷的（存的形式）→ 图片文件 → 有字就粘字 → 位图（表格软件复制的单元格同时带字和位图，要的是字；
+            // 「复制图片」顺带的网址不算字）。「粘贴为纯文本」有字时只要字
             var content = Clipboard.GetContent();
+            if (NoteClipboard.Stored is { } stored && (!plain || !content.Contains(StandardDataFormats.Text)))
+            {
+                InsertText(stored);
+                return;
+            }
+
             var hasText = content.Contains(StandardDataFormats.Text) && !await IsImageWithAddressAsync(content);
             if ((content.Contains(StandardDataFormats.StorageItems) || (!hasText && content.Contains(StandardDataFormats.Bitmap)))
                 && await PasteImagesAsync(content))
@@ -818,11 +836,36 @@ internal sealed partial class NoteEditor
         _box.Document.Selection.ScrollIntoView(PointOptions.None);
     }
 
-    /// <summary>在正文里标出第一处命中（全部便签窗口从搜索结果打开一条时）。</summary>
-    public void Reveal(NoteRange range)
+    /// <summary>标着的搜索命中和标之前的选区：正文没拿着焦点时标的才记。</summary>
+    private (NoteRange Hit, NoteRange Before)? _revealed;
+
+    /// <summary>
+    /// 从搜索结果打开这条（mac revealMatch）：正文里第一处命中滚进来、标出来，不拿焦点；在编辑器现在的字上现找。
+    /// mac 闪系统的查找高亮、正文没拿着焦点就不动选区；RichEdit 没有不动选区的高亮，这里标的就是选区（没焦点时照样画着），
+    /// 原来的选区记下来，正文拿到焦点时放回去——不然 Tab 进正文一打字就把命中的那几个字换掉了。
+    /// </summary>
+    public void RevealMatch(string query)
     {
-        SetSelection(range);
+        if (NoteBook.FirstMatch(query, _text) is not { } hit)
+        {
+            return;
+        }
+
+        var before = Selection;
+        SetSelection(hit);
         _box.Document.Selection.ScrollIntoView(PointOptions.None);
+        _revealed = HasFocus ? null : (hit, before);
+    }
+
+    /// <summary>正文拿到焦点：标着的命中还原样选着就换回标之前的选区（点进来的光标已经放在点的地方，不动它）。</summary>
+    private void PutBackSelection()
+    {
+        if (_revealed is { } shown && Selection == shown.Hit)
+        {
+            SetSelection(shown.Before);
+        }
+
+        _revealed = null;
     }
 
     // ---- 图片 ----

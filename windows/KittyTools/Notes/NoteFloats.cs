@@ -1,6 +1,6 @@
 // 浮动便签（PLAN-v13 第 6 批，照 mac Notes/NoteFloat.swift + NoteFloatPanel.swift + NoteFloats.swift；规则在 Core 的 NoteFloatLayout / NoteFloatSet）：
 // - 一张一扇窗：没有标题栏、系统边框能拉大小（最小 320 × 220）、置顶、不进 Alt+Tab；里面画的是 NoteSheetView（和那叠、全部便签窗口同一套）。
-//   要打字，所以点了会拿前台（Windows 没有「当键盘焦点又不激活」）；Esc / Ctrl+W 收回（只收这一张），键盘还给浮出来之前的程序。
+//   要打字，所以点了会拿前台（Windows 没有「当键盘焦点又不激活」）；Esc / Ctrl+W 收回（只收这一张），键盘还给这会儿在用的程序。
 // - 同时最多 5 张（NoteFloatSet.Limit）：再浮一张时最久没碰的那张收回边缘（轻提示说是哪张）；按菜单浮出来的和已经浮着的错开 24 往右下
 //   （NoteFloatLayout.Cascaded），从那叠里拖出来的就落在鼠标那儿。
 // - 按住头部空白处拖 = 系统的挪窗口（WM_NCLBUTTONDOWN + HTCAPTION，同标题栏）；松手后夹进那块屏的工作区（Settled）。
@@ -341,8 +341,6 @@ internal sealed partial class NoteFloatWindow : Window
     private bool _moving;
     private bool _resized;
 
-    /// <summary>浮出来、被叫到前面之前前台是谁：收回时键盘还给它。</summary>
-    private Windows.Win32.Foundation.HWND _previous;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _settle;
 
     public NoteFloatWindow(string id, NoteDeckEdge? edge)
@@ -363,8 +361,6 @@ internal sealed partial class NoteFloatWindow : Window
         _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         _fade = new NoteWindowFade(this);
         NoteDeckUi.NoOutline(_hwnd);
-        var foreground = Foreground.Get();
-        _previous = Foreground.IsOurs(foreground) ? default : foreground;
         Sheet = new NoteSheetView(new NoteSheetView.Host
         {
             Close = _ => NoteFloats.Tuck(_id),
@@ -508,7 +504,7 @@ internal sealed partial class NoteFloatWindow : Window
     }
 
     /// <summary>
-    /// 收回：键盘当场还给原来的程序，这一扇朝 edge 那条边滑 48、边滑边淡（retract），走完再关；edge 是 null（没有边可回、便签不在了）
+    /// 收回：键盘当场还给这会儿在用的程序，这一扇朝 edge 那条边滑 48、边滑边淡（retract），走完再关；edge 是 null（没有边可回、便签不在了）
     /// 只淡 0.10 s。走的这一会儿点不到、不再算浮着。
     /// </summary>
     public void Leave(NoteDeckEdge? edge)
@@ -529,9 +525,10 @@ internal sealed partial class NoteFloatWindow : Window
 
         // 这一会儿敲的字不进正文
         Sheet.Editor.ReadOnly = true;
-        if (_previous != default && Foreground.Get() == new Windows.Win32.Foundation.HWND(_hwnd))
+        if (Foreground.Get() == new Windows.Win32.Foundation.HWND(_hwnd))
         {
-            Foreground.Restore(_previous);
+            // 它会在屏幕上浮很久：还给最后在用的那扇窗口，不是浮出来那一刻的；我们自己的浮层不算（另一张浮动便签、那叠，mac returnKeyboard）
+            Foreground.Restore(HotKeyBlocker.FrontBefore);
         }
 
         var slide = (int)Math.Round(NoteFloatLayout.TuckOffset(edge) * ScaleAt(_rest));

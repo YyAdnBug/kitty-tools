@@ -307,6 +307,29 @@ public sealed class NoteBookTests
     }
 
     [TestMethod]
+    public void FirstMatchMapsBackToTheText()
+    {
+        const string Token = "![image|240](kitty-note-image://0D8F2A11-1B7C-4F26-9C41-2E3B4C5D6E7F.png)";
+        // 前面有图：存的正文里是令牌，编辑器里是一个 U+FFFC
+        Assert.AreEqual(new NoteRange(Token.Length + 3, 2), NoteBook.FirstMatch("周报", Token + "\n本周周报"));
+        Assert.AreEqual(new NoteRange(4, 2), NoteBook.FirstMatch("周报", "\uFFFC\n本周周报"));
+        // 图夹在字中间也算一处（搜索看的是去了图的字）
+        Assert.AreEqual(new NoteRange(0, 3), NoteBook.FirstMatch("周报", "周\uFFFC报"));
+        // 有颜色：标记不算字，跨着标记的那一处把它包在里面
+        Assert.AreEqual(new NoteRange(2, 2), NoteBook.FirstMatch("重要", "\uFFFC[重要]{red}的事"));
+        const string Colored = "看[重要]{red}的周报";
+        Assert.AreEqual(new NoteRange(3, "要]{red}的".Length), NoteBook.FirstMatch("要的", Colored));
+        Assert.AreEqual(new NoteRange(Colored.Length - 2, 2), NoteBook.FirstMatch("周报", Colored));
+        Assert.IsNull(NoteBook.FirstMatch("red", Colored));
+        // 几个词取最靠前的一处；大小写、全半角不分；没有词、没命中是 null
+        Assert.AreEqual(new NoteRange(0, 2), NoteBook.FirstMatch("鸡蛋 牛奶", "牛奶两斤 鸡蛋"));
+        Assert.AreEqual(new NoteRange(5, 2), NoteBook.FirstMatch("香蕉 鸡蛋", "牛奶两斤 鸡蛋"));
+        Assert.AreEqual(new NoteRange(1, 5), NoteBook.FirstMatch("apple", "买ＡＰＰＬＥ"));
+        Assert.IsNull(NoteBook.FirstMatch("  ", "牛奶"));
+        Assert.IsNull(NoteBook.FirstMatch("香蕉", "牛奶"));
+    }
+
+    [TestMethod]
     public void SearchIgnoresImageTokensAndColors()
     {
         var book = Book();

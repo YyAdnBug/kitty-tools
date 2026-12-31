@@ -642,9 +642,17 @@ internal sealed class NotesWindow : Window
             return;
         }
 
+        // 固定着的也收（mac hidePanels：打开设置、打开全部便签）
         OverlayHost.Hide(restoreForeground: false);
+        TranslateHost.Hide(restoreForeground: false);
         var fresh = _instance is null;
         _instance ??= new NotesWindow();
+        // 最小化着的先还原（最大化过的回到最大化）：Activate 只在任务栏上闪一下
+        if (_instance.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
+        {
+            presenter.Restore();
+        }
+
         _instance.Activate();
         _instance.BringToFront();
         if (fresh)
@@ -1585,24 +1593,20 @@ internal sealed class NotesWindow : Window
     /// <summary>在搜着的时候换了一条：正文里标出第一处命中（mac revealSearchHit）。</summary>
     private void RevealSearchHit(NoteSheetView sheet)
     {
-        var query = _search.Text;
-        var tokens = Core.Search.Tokens(query);
-        if (tokens.Length == 0)
+        var (query, id) = (_search.Text, sheet.NoteId);
+        if (string.IsNullOrWhiteSpace(query))
         {
             return;
         }
 
-        var body = sheet.Editor.Body;
-        foreach (var token in tokens)
+        // 晚一拍：刚换上的字排好了才滚得到；这一拍里又换了一条就不管了（那一条自己会来）
+        DispatcherQueue.TryEnqueue(() =>
         {
-            var index = body.IndexOf(token, StringComparison.CurrentCultureIgnoreCase);
-            if (index >= 0)
+            if (sheet.NoteId == id)
             {
-                // ponytail: 用存的正文里的位置（图片令牌在前面时会偏）；mac 去掉令牌和颜色标记再换算回来（NoteStore.firstMatch）。
-                DispatcherQueue.TryEnqueue(() => sheet.Editor.Reveal(new NoteRange(index, token.Length)));
-                return;
+                sheet.Editor.RevealMatch(query);
             }
-        }
+        });
     }
 
     private void OnRowsReordered(ListViewBase sender, DragItemsCompletedEventArgs args)

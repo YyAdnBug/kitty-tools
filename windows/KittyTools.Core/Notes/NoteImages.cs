@@ -266,7 +266,8 @@ public static class NoteImages
     /// <summary>令牌整段去掉（字数、搜索用：一张图不算字）。</summary>
     public static string Stripping(string text) => Replace(text, string.Empty);
 
-    private static string Replace(string text, string with)
+    /// <summary>每个令牌换成 with。</summary>
+    internal static string Replace(string text, string with)
     {
         var matches = Matches(text);
         if (matches.Count == 0)
