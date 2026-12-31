@@ -77,7 +77,7 @@ internal static unsafe partial class ScrollHook
     private static ScrollMotion _motion;
     private static WheelBounce _bounce;
     private static WheelFlicks _flicks;
-    private static ScrollMode _mode;
+    private static GlideMode _mode;
     private static bool _zooming;
     private static int _zoomNotches;
     private static double _frameSeconds = 1.0 / 60;
@@ -391,7 +391,7 @@ internal static unsafe partial class ScrollHook
                     }
 
                     // 缩放一直用经典曲线：柔和那条是按滚动的点数调的
-                    _mode = ScrollMode.Classic;
+                    _mode = GlideMode.Classic;
                     _zoomNotches += Math.Max(1, command.Notches);
                     Slide(command, 0, command.Amount, TargetAt(command.X, command.Y));
                     break;

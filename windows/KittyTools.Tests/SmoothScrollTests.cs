@@ -545,8 +545,8 @@ public sealed class SmoothScrollTests
 
         Assert.IsTrue(ScrollSmoothing.IsMenuClass("#32768") && ScrollSmoothing.IsMenuClass("ComboLBox"));
         Assert.IsFalse(ScrollSmoothing.IsMenuClass("Chrome_WidgetWin_1") || ScrollSmoothing.IsMenuClass(null));
-        Assert.AreEqual(ScrollMode.Soft, ScrollSmoothing.ParseMode("soft"));
-        Assert.AreEqual(ScrollMode.Classic, ScrollSmoothing.ParseMode("别的"));
+        Assert.AreEqual(GlideMode.Soft, ScrollSmoothing.ParseMode("soft"));
+        Assert.AreEqual(GlideMode.Classic, ScrollSmoothing.ParseMode("别的"));
     }
 
     /// <summary>一串里夹的单独一格反向不理；连着两格反向才认（只丢第一格）；隔得久的反向马上认（同 mac bounceIsIgnored）。</summary>

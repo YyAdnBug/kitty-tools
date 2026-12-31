@@ -90,7 +90,8 @@ internal static class BarNotice
                 content.Children.Add(KeyCap.Create(actionKey));
             }
 
-            var button = new Button
+            // HyperlinkButton 自带手形光标（mac .pointerStyle(.link)；WinUI 的 HyperlinkButton::Initialize），普通按钮要设光标得另写子类
+            var button = new HyperlinkButton
             {
                 Content = content,
                 Padding = new Thickness(2, 0, 2, 0),
@@ -99,6 +100,7 @@ internal static class BarNotice
                 VerticalAlignment = VerticalAlignment.Center,
             };
             AutomationProperties.SetName(button, actionText);
+            AutomationProperties.SetAutomationControlType(button, Microsoft.UI.Xaml.Automation.Peers.AutomationControlType.Button);
             button.Click += (_, _) => action();
             row.Children.Add(button);
         }

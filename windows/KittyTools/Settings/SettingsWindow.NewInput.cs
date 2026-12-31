@@ -17,7 +17,7 @@ internal sealed partial class SettingsWindow
         var card = AddCombo(T("滚动模式"), T("柔和更平缓，但没经典跟手"), new[] { T("经典"), T("柔和") },
             (int)ScrollSmoothing.ParseMode(settings.SmoothScrollMode), index =>
             {
-                settings.SmoothScrollMode = ScrollSmoothing.ModeValue(index == 1 ? ScrollMode.Soft : ScrollMode.Classic);
+                settings.SmoothScrollMode = ScrollSmoothing.ModeValue(index == 1 ? GlideMode.Soft : GlideMode.Classic);
                 SettingsService.Save();
                 changed();
             });

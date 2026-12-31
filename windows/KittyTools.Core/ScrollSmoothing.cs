@@ -23,7 +23,7 @@
 namespace KittyTools.Core;
 
 /// <summary>滚动模式（设置里存 mac ScrollSmoothing.Mode 的原始值 classic / soft；认不出的当经典）。</summary>
-public enum ScrollMode
+public enum GlideMode
 {
     /// <summary>经典：先快后慢。</summary>
     Classic,
@@ -53,7 +53,7 @@ public sealed record ScrollSettings(
     int Strength = 50, int Speed = 100, bool ReverseVertical = false, bool ReverseHorizontal = false,
     bool Accelerates = true, bool SmoothsHorizontal = true,
     WheelModifierAction AltAction = WheelModifierAction.Raw, WheelModifierAction WinAction = WheelModifierAction.Raw,
-    ScrollMode Mode = ScrollMode.Classic, bool CtrlZooms = false)
+    GlideMode Mode = GlideMode.Classic, bool CtrlZooms = false)
 {
     public const int MinSpeed = 50;
     public const int MaxSpeed = 300;
@@ -71,14 +71,14 @@ public sealed record ScrollSettings(
     public double GlideSeconds => Smooths ? 3 * Tau + ScrollMotion.EaseIn : 0;
 
     /// <summary>这一下按哪种模式滑：柔和只管一格一格的滚轮，高分辨率滚轮、平滑程度 0 一律经典（同 mac Settings.mode(for:)）。</summary>
-    public ScrollMode ModeFor(bool notched) => Smooths && notched ? Mode : ScrollMode.Classic;
+    public GlideMode ModeFor(bool notched) => Smooths && notched ? Mode : GlideMode.Classic;
 
     /// <summary>
     /// 设置页「拨一格约滑几秒」（mac SmoothScrollTab.glide）：经典按 GlideSeconds；柔和照 60 帧把一格放一遍，数到滑完九成五的那一帧。
     /// </summary>
     public double PreviewSeconds()
     {
-        if (ModeFor(notched: true) == ScrollMode.Classic)
+        if (ModeFor(notched: true) == GlideMode.Classic)
         {
             return GlideSeconds;
         }
@@ -233,9 +233,9 @@ public static class ScrollSmoothing
     }
 
     /// <summary>设置里存的滚动模式；认不出的当经典。</summary>
-    public static ScrollMode ParseMode(string? value) => value == "soft" ? ScrollMode.Soft : ScrollMode.Classic;
+    public static GlideMode ParseMode(string? value) => value == "soft" ? GlideMode.Soft : GlideMode.Classic;
 
-    public static string ModeValue(ScrollMode mode) => mode == ScrollMode.Soft ? "soft" : "classic";
+    public static string ModeValue(GlideMode mode) => mode == GlideMode.Soft ? "soft" : "classic";
 
     /// <summary>
     /// 一秒发几帧：拨滚轮的那块屏的刷新率，最多 240；读不到（0）、系统写「默认」（1）时按 60（同 mac ScrollClock：低于 60 的屏照它自己的）。
@@ -476,12 +476,12 @@ public struct ScrollMotion
     /// interval：这块屏一帧多久（柔和模式按它选末速，真实 dt 只决定这一步放多少，抖动时不换曲线），null = 就用 dt。
     /// point：一个点几个单位（单测照 mac 的数跑时给 1）。
     /// </summary>
-    public (int Dx, int Dy) Step(double dt, double tau, ScrollMode mode = ScrollMode.Classic, double? interval = null, double point = PointUnits)
+    public (int Dx, int Dy) Step(double dt, double tau, GlideMode mode = GlideMode.Classic, double? interval = null, double point = PointUnits)
     {
         var elapsed = Math.Clamp(dt, 0, MaxStep);
         var share = Share(elapsed, tau);
         var filter = new Filter(mode, elapsed, tau, point);
-        Coast? coast = mode == ScrollMode.Soft && tau > 0 ? new Coast(interval ?? dt, elapsed, tau, point) : null;
+        Coast? coast = mode == GlideMode.Soft && tau > 0 ? new Coast(interval ?? dt, elapsed, tau, point) : null;
         return (_x.Step(share, filter, coast), _y.Step(share, filter, coast));
     }
 
@@ -493,12 +493,12 @@ public struct ScrollMotion
         private readonly double _slow;
         private readonly double _allowance;
 
-        public Filter(ScrollMode mode, double elapsed, double tau, double point)
+        public Filter(GlideMode mode, double elapsed, double tau, double point)
         {
             var fastTime = Math.Min(EaseIn, tau);
             Fast = Share(elapsed, fastTime);
             var slowTime = Math.Min(SoftEaseIn, tau);
-            _slow = mode == ScrollMode.Classic || slowTime <= fastTime ? Fast : Share(elapsed, slowTime);
+            _slow = mode == GlideMode.Classic || slowTime <= fastTime ? Fast : Share(elapsed, slowTime);
             _allowance = ResponsiveSpeed * point * elapsed;
             Shortest = MinimumSoftDistance * point;
         }

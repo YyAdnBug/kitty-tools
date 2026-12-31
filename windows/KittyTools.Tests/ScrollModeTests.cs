@@ -10,10 +10,10 @@ public sealed class ScrollModeTests
 {
     private static readonly int[] Rates = { 60, 75, 90, 120, 144, 165, 240 };
 
-    private static (int Dx, int Dy) Step(ref ScrollMotion motion, double dt, double tau, ScrollMode mode, double? interval = null)
+    private static (int Dx, int Dy) Step(ref ScrollMotion motion, double dt, double tau, GlideMode mode, double? interval = null)
         => motion.Step(dt, tau, mode, interval, point: 1);
 
-    private static List<int> Replay(int hertz, ScrollMode mode, int points = 40, double tau = 0.12)
+    private static List<int> Replay(int hertz, GlideMode mode, int points = 40, double tau = 0.12)
     {
         var motion = new ScrollMotion();
         motion.Add(0, points);
@@ -31,11 +31,11 @@ public sealed class ScrollModeTests
     public void OnlyNotchedWheelsAreSoft()
     {
         var settings = new ScrollSettings();
-        Assert.AreEqual(ScrollMode.Classic, settings.ModeFor(notched: true));
-        settings = settings with { Mode = ScrollMode.Soft };
-        Assert.AreEqual(ScrollMode.Soft, settings.ModeFor(notched: true));
-        Assert.AreEqual(ScrollMode.Classic, settings.ModeFor(notched: false));
-        Assert.AreEqual(ScrollMode.Classic, (settings with { Strength = 0 }).ModeFor(notched: true));
+        Assert.AreEqual(GlideMode.Classic, settings.ModeFor(notched: true));
+        settings = settings with { Mode = GlideMode.Soft };
+        Assert.AreEqual(GlideMode.Soft, settings.ModeFor(notched: true));
+        Assert.AreEqual(GlideMode.Classic, settings.ModeFor(notched: false));
+        Assert.AreEqual(GlideMode.Classic, (settings with { Strength = 0 }).ModeFor(notched: true));
     }
 
     /// <summary>每 47 毫秒拨一格、快慢交替：柔和的帧与帧之间突变更少，总和一样。</summary>
@@ -44,11 +44,11 @@ public sealed class ScrollModeTests
     {
         foreach (var hertz in new[] { 60, 75, 120, 144 })
         {
-            Assert.IsTrue(Sustained(ScrollMode.Soft, hertz) < Sustained(ScrollMode.Classic, hertz), $"{hertz}");
+            Assert.IsTrue(Sustained(GlideMode.Soft, hertz) < Sustained(GlideMode.Classic, hertz), $"{hertz}");
         }
     }
 
-    private static int Sustained(ScrollMode mode, int hertz)
+    private static int Sustained(GlideMode mode, int hertz)
     {
         var motion = new ScrollMotion();
         var dt = 1.0 / hertz;
@@ -85,12 +85,12 @@ public sealed class ScrollModeTests
     {
         var motion = new ScrollMotion();
         motion.Add(0, 400);
-        Step(ref motion, 0.016, 0.12, ScrollMode.Soft);
+        Step(ref motion, 0.016, 0.12, GlideMode.Soft);
         motion.Add(0, -80);
         Assert.AreEqual(-80.0, motion.RemainingY);
         motion.Add(40, 0, new ScrollTarget(123, 123));
         Assert.AreEqual(0.0, motion.RemainingY);
-        Assert.AreEqual(40, Step(ref motion, 0.01, 0, ScrollMode.Soft).Dx);
+        Assert.AreEqual(40, Step(ref motion, 0.01, 0, GlideMode.Soft).Dx);
         Assert.IsTrue(motion.IsIdle);
     }
 
@@ -98,17 +98,17 @@ public sealed class ScrollModeTests
     [TestMethod]
     public void GlidePreview()
     {
-        Assert.AreEqual(0.0, new ScrollSettings(0, Mode: ScrollMode.Soft).PreviewSeconds());
+        Assert.AreEqual(0.0, new ScrollSettings(0, Mode: GlideMode.Soft).PreviewSeconds());
         Assert.AreEqual(new ScrollSettings().GlideSeconds, new ScrollSettings().PreviewSeconds());
         foreach (var speed in new[] { 50, 80, 90, 100, 300 })
         {
-            var settings = new ScrollSettings(50, speed, Mode: ScrollMode.Soft);
+            var settings = new ScrollSettings(50, speed, Mode: GlideMode.Soft);
             var motion = new ScrollMotion();
             motion.Add(0, settings.UnitsPerNotch);
             var frames = new List<int>();
             while (!motion.IsIdle && frames.Count < 600)
             {
-                frames.Add(motion.Step(1.0 / 60, settings.Tau, ScrollMode.Soft).Dy);
+                frames.Add(motion.Step(1.0 / 60, settings.Tau, GlideMode.Soft).Dy);
             }
 
             var frame = (int)Math.Round(settings.PreviewSeconds() * 60);
@@ -122,8 +122,8 @@ public sealed class ScrollModeTests
     {
         foreach (var hertz in Rates)
         {
-            var classic = Replay(hertz, ScrollMode.Classic);
-            var soft = Replay(hertz, ScrollMode.Soft);
+            var classic = Replay(hertz, GlideMode.Classic);
+            var soft = Replay(hertz, GlideMode.Soft);
             Assert.AreEqual(40, soft.Sum());
             Assert.IsTrue(soft.Count(frame => frame == 0) < classic.Count(frame => frame == 0), $"{hertz}");
             Assert.IsTrue(LongestGap(soft) < LongestGap(classic), $"{hertz}");
@@ -152,8 +152,8 @@ public sealed class ScrollModeTests
             {
                 foreach (var points in new[] { 5, 10, 20, 30, 34, 35, 36, 40, 80, 120, 160, 480 })
                 {
-                    var classic = Replay(hertz, ScrollMode.Classic, points, tau);
-                    var soft = Replay(hertz, ScrollMode.Soft, points, tau);
+                    var classic = Replay(hertz, GlideMode.Classic, points, tau);
+                    var soft = Replay(hertz, GlideMode.Soft, points, tau);
                     var what = $"{hertz} {tau} {points}";
                     Assert.AreEqual(points, soft.Sum(), what);
                     Assert.AreEqual(classic.FindIndex(frame => frame != 0), soft.FindIndex(frame => frame != 0), what);
@@ -172,7 +172,7 @@ public sealed class ScrollModeTests
     {
         foreach (var hertz in new[] { 60, 75 })
         {
-            var soft = Replay(hertz, ScrollMode.Soft);
+            var soft = Replay(hertz, GlideMode.Soft);
             Assert.IsFalse(soft.Contains(0), $"{hertz}");
             Assert.IsTrue(soft.TakeLast(10).All(frame => frame == 1), $"{hertz}");
         }
@@ -188,7 +188,7 @@ public sealed class ScrollModeTests
                 while (!motion.IsIdle && frames.Count < 120)
                 {
                     var jitter = frames.Count % 2 == 0 ? 0.0003 : -0.0003;
-                    var (dx, dy) = Step(ref motion, 1 / rate + jitter, 0.12, ScrollMode.Soft, 1 / rate);
+                    var (dx, dy) = Step(ref motion, 1 / rate + jitter, 0.12, GlideMode.Soft, 1 / rate);
                     Assert.AreEqual(dx, -dy);
                     frames.Add(dx);
                 }
@@ -213,15 +213,15 @@ public sealed class ScrollModeTests
                 foreach (var distance in new[] { 40, 40, 140, 200 })
                 {
                     motion.Add(0, distance * sign);
-                    total += Step(ref motion, 1 / rate, 0.12, ScrollMode.Soft).Dy;
-                    total += Step(ref motion, 1 / rate, 0.12, ScrollMode.Soft).Dy;
+                    total += Step(ref motion, 1 / rate, 0.12, GlideMode.Soft).Dy;
+                    total += Step(ref motion, 1 / rate, 0.12, GlideMode.Soft).Dy;
                 }
 
                 var speeds = new List<double>();
                 while (!motion.IsIdle && speeds.Count < 120)
                 {
                     var before = motion.RemainingY;
-                    total += Step(ref motion, 1 / rate, 0.12, ScrollMode.Soft).Dy;
+                    total += Step(ref motion, 1 / rate, 0.12, GlideMode.Soft).Dy;
                     speeds.Add(Math.Abs(before - motion.RemainingY) * rate);
                 }
 
@@ -247,8 +247,8 @@ public sealed class ScrollModeTests
                 var changed = false;
                 for (var i = 0; i < hertz && !(classic.IsIdle && soft.IsIdle); i++)
                 {
-                    var a = Step(ref classic, 1 / hertz, 0.12, ScrollMode.Classic);
-                    var b = Step(ref soft, 1 / hertz, 0.12, ScrollMode.Soft);
+                    var a = Step(ref classic, 1 / hertz, 0.12, GlideMode.Classic);
+                    var b = Step(ref soft, 1 / hertz, 0.12, GlideMode.Soft);
                     Assert.AreEqual(a.Dx, b.Dx);
                     Assert.AreEqual(classic.RemainingX, soft.RemainingX);
                     changed |= a.Dy != b.Dy;
@@ -262,15 +262,15 @@ public sealed class ScrollModeTests
         motion.Add(0, 40);
         for (var i = 0; i < 32; i++)
         {
-            Step(ref motion, 1.0 / 120, 0.12, ScrollMode.Soft);
+            Step(ref motion, 1.0 / 120, 0.12, GlideMode.Soft);
         }
 
         motion.Add(0, 5);
         var original = motion;
         for (var i = 0; i < 120 && !motion.IsIdle; i++)
         {
-            var a = Step(ref original, 1.0 / 120, 0.12, ScrollMode.Classic);
-            var b = Step(ref motion, 1.0 / 120, 0.12, ScrollMode.Soft);
+            var a = Step(ref original, 1.0 / 120, 0.12, GlideMode.Classic);
+            var b = Step(ref motion, 1.0 / 120, 0.12, GlideMode.Soft);
             Assert.AreEqual(a.Dy, b.Dy);
             Assert.AreEqual(original.RemainingY, motion.RemainingY);
         }
@@ -285,7 +285,7 @@ public sealed class ScrollModeTests
         var intervals = new[] { 0.007, 0.012, 0.016, 0.08, 0.004 };
         foreach (var tau in new[] { 0.0, 0.0416, 0.12, 0.2 })
         {
-            foreach (var mode in new[] { ScrollMode.Classic, ScrollMode.Soft })
+            foreach (var mode in new[] { GlideMode.Classic, GlideMode.Soft })
             {
                 var motion = new ScrollMotion();
                 var (x, y) = (0, 0);
@@ -322,7 +322,7 @@ public sealed class ScrollModeTests
                         motion.Add(scale * distances[i / 3], -scale * distances[i / 3]);
                     }
 
-                    var (dx, dy) = Step(ref motion, i == 17 ? 0.08 : 1.0 / hertz, 0.12, ScrollMode.Soft);
+                    var (dx, dy) = Step(ref motion, i == 17 ? 0.08 : 1.0 / hertz, 0.12, GlideMode.Soft);
                     Assert.IsTrue(dx >= 0 && dy == -dx);
                     total += dx;
                 }
