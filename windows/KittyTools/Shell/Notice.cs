@@ -707,6 +707,23 @@ internal sealed unsafe partial class NoticeHost
           $"rect={host._cardRect.X:0},{host._cardRect.Y:0},{host._cardRect.Width:0},{host._cardRect.Height:0} " +
           $"outsideCard={host.HitOutsideCard()} onCard={host.HitOnCard()}";
 
+    /// <summary>
+    /// --notice-screen-test 用：眼下露着哪一条，进行中的缩到刘海两边也算，被别的窗口盖住的标出来；什么都没有是空的。
+    /// 盖住它的是自检自己的底板 ground（点到了底板、前台换了都会把它提上来）就放回提示下面，不算。
+    /// </summary>
+    internal static string ShowingForProbe(IntPtr ground)
+    {
+        var what = _current is { _visible: true } shown ? $"露着「{shown._title.Text}」" : IsTucked ? $"缩在两边「{_running?.Title}」" : string.Empty;
+        if (what.Length == 0 || _current is not { _onScreen: true } host || host.HitOnCard() == "notice")
+        {
+            return what;
+        }
+
+        PInvoke.SetWindowPos((HWND)ground, host._hwnd, 0, 0, 0, 0,
+            SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+        return host.HitOnCard() == "notice" ? what : what + "（被盖住）";
+    }
+
     /// <summary>舞台里、点击范围外面一点（卡片、开着阴影时连阴影，再往外 6 像素）最上面是不是这扇窗口：不该是（透明舞台不挡点击）。</summary>
     private string HitOutsideCard()
     {
@@ -1005,6 +1022,13 @@ internal sealed unsafe partial class NoticeHost
             ReleaseKeyboard();
             // 「所有显示器」：先把家挪到指针那块屏，提示从那块屏的刘海长出来
             FollowHome();
+            // 空闲时也露着的那一条一直在屏上，后来建的置顶窗口（截图遮罩、钉图）会压住它：换上新的一条就提到最前面，不然看不见。
+            // 状态屏要盖住一切，它开着时不提
+            if (!StatusScreenHost.Active)
+            {
+                PInvoke.SetWindowPos(_hwnd, (HWND)new IntPtr(-1) /* HWND_TOPMOST */, 0, 0, 0, 0,
+                    SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+            }
         }
 
         // 上一条正收到一半：接着用这扇窗口，形体从眼下的大小弹过去

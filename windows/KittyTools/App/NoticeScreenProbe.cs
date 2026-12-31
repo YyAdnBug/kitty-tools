@@ -6,6 +6,7 @@
 // 接着走一遍出错晃一下、带缩略图的结果提示、挂着的提醒（催一下、撤下）；
 // 后面再加活动胶囊几段：挂上录屏计时的胶囊 → 停上去鼓开 → 离开缩回 → 点开成卡片 → 合回胶囊 → 来一条提示顶替 → 提示收起回到胶囊 → 活动结束胶囊收起。
 // 最后是刘海岛（PLAN-v61，N 开头）：一直显示的空刘海、鼓起、快捷动作、提示、进行中缩到两边、触控板。KITTY_ISLAND_SHAPE=capsule 换成胶囊形态。
+// KITTY_NOTICE_STEPS=R 只看识字慢时的「识别中…」（PLAN-v59、PLAN-v64，SlowReadsAsync）；KITTY_NOTICE_ISLAND=0 是刘海岛关着时。
 // 底板被别的置顶窗口盖住时抓到的就是别的程序：那几张只在本机看，不推。
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
@@ -80,6 +81,13 @@ internal static class NoticeScreenProbe
             var area = new RectInt32(work.Left + (work.Width - width) / 2, work.Top, width, height);
             backdrop = ScreenStrip.ShowBackdrop(area, ColorHelper.FromArgb(255, Ground.R, Ground.G, Ground.B));
             await Task.Delay(900);
+
+            if (Environment.GetEnvironmentVariable("KITTY_NOTICE_STEPS") == "R")
+            {
+                await SlowReadsAsync(area, WinRT.Interop.WindowNative.GetWindowHandle(backdrop), directory, report);
+                exitCode = 0;
+                return;
+            }
 
             using var strip = ScreenStrip.Start(area);
             var events = new List<(string Name, double At)>();
@@ -250,6 +258,120 @@ internal static class NoticeScreenProbe
             backdrop?.Close();
             Environment.Exit(exitCode);
         }
+    }
+
+    /// <summary>
+    /// 识字慢时的「识别中…」：每种情形从开始认到提示收干净，每 20 ms 记一次露着哪一条、有没有被盖住（变了才写）；抓到的帧每种拼一张图，
+    /// 挑开始、0.3 秒后、缩到两边、换成结果前后那几帧。一种单独抓一段：一直抓着的话，呼吸的图标让每帧都存，几十秒就是几个 G。
+    /// 「空闲时也显示」照新装的开着。头两种是真的引擎，后面几种拿等一会儿代替。
+    /// </summary>
+    private static async Task SlowReadsAsync(RectInt32 area, IntPtr ground, string directory, StringBuilder report)
+    {
+        var island = Environment.GetEnvironmentVariable("KITTY_NOTICE_ISLAND") != "0";
+        (SettingsService.Current.Features ??= new Dictionary<string, bool>())[Features.Key(Feature.Island)] = island;
+        SettingsService.Current.IslandAlwaysShown = Environment.GetEnvironmentVariable("KITTY_NOTICE_IDLE") != "0";
+        NoticeHost.ActivitySettingsChangedForProbe();
+        var dense = OcrProbe.DrawDense();
+        var small = OcrProbe.DrawSample(640, 180);
+        await OcrService.RecognizeAsync(small.Bgra, small.Width, small.Height);
+        await Task.Delay(600);
+        static double Now() => System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        static void Copied((string Text, IReadOnlyList<OcrLine> Lines) read)
+            => TextProofWindow.NotifyCopied(read.Text, Task.FromResult<byte[]?>(null), 1, 1, read.Lines);
+        static async Task<(string, IReadOnlyList<OcrLine>)> Wait(int milliseconds, bool fails = false)
+        {
+            await Task.Delay(milliseconds);
+            return fails ? throw new InvalidOperationException("probe") : ("认出来的一句话", Array.Empty<OcrLine>());
+        }
+
+        async Task Case(string name, Func<Task<(string, IReadOnlyList<OcrLine>)>> work, Action<(string, IReadOnlyList<OcrLine>)> finish, CancellationToken token = default)
+        {
+            using var strip = ScreenStrip.Start(area);
+            await Task.Delay(200);
+            var seen = new List<(double At, string What)>();
+            var from = Now();
+            var over = false;
+            var done = 0.0;
+            async Task RunAsync()
+            {
+                try
+                {
+                    var read = await OcrService.SayIfSlowAsync(work(), token);
+                    done = Now();
+                    finish(read);
+                }
+                catch (InvalidOperationException)
+                {
+                    done = Now();
+                    OcrService.ShowFailed();
+                }
+
+                over = true;
+            }
+
+            var running = RunAsync();
+            var stall = 0.0;
+            var tick = Now();
+            // 收干净、再等 0.6 秒才算完；最多 40 秒（一直不收就看得出来）
+            for (var idle = 0.0; Now() - from < 40_000 && !(over && idle > 600);)
+            {
+                var what = NoticeHost.ShowingForProbe(ground);
+                if (seen.Count == 0 || seen[^1].What != what)
+                {
+                    seen.Add((Now(), what));
+                }
+
+                idle = what.Length == 0 && over ? Now() - seen[^1].At : 0;
+                await Task.Delay(20);
+                stall = Math.Max(stall, Now() - tick);
+                tick = Now();
+            }
+
+            await running;
+            var frames = await strip.StopAsync();
+            report.Append($"## {name}\n\n认了 {done - from:0} ms，UI 线程最长一次卡了 {stall:0} ms，抓到 {frames.Count} 帧。露着的（从开始认算起）：\n\n");
+            foreach (var (at, what) in seen)
+            {
+                report.Append($"- {at - from:0} ms {(what.Length == 0 ? "没有" : what)}\n");
+            }
+
+            report.Append('\n');
+            // 每个时刻屏上的样子 = 它之前最后合成的那一帧（不动就没有新帧）
+            var length = done - from;
+            var picks = new[] { 100, 350, 450, 700, 2000, 3150, 3400, 4000, length - 50, length + 60, length + 150, length + 400 }
+                .Where(at => at <= length + 400).Distinct().Order()
+                .Select(at => frames.LastOrDefault(frame => frame.Shown <= from + at)).OfType<ScreenStrip.Frame>().ToList();
+            await ScreenStrip.SaveSheetAsync(Path.Combine(directory, name.Replace(' ', '-') + ".png"), picks, strip.Width, strip.Height, 4);
+        }
+
+        await Case("R1-整屏密字", () => OcrService.RecognizeAsync(dense.Bgra, dense.Width, dense.Height), Copied);
+        await Case("R2-小图", () => OcrService.RecognizeAsync(small.Bgra, small.Width, small.Height), Copied);
+        await Case("R3-0.4 秒，拷贝", () => Wait(400), Copied);
+        await Case("R4-0.4 秒，交给翻译浮窗", () => Wait(400), _ => OcrService.HideSlowNotice());
+        await Case("R5-0.6 秒，交给翻译浮窗", () => Wait(600), _ => OcrService.HideSlowNotice());
+        await Case("R6-4.5 秒，交给翻译浮窗", () => Wait(4500), _ => OcrService.HideSlowNotice());
+        await Case("R7-1.5 秒，没有字", () => Wait(1500), _ => NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning));
+
+        // 缩到两边以后别处来了一条：那条走了要再出来（不能认到一半就没了）
+        async Task<(string, IReadOnlyList<OcrLine>)> Interrupted()
+        {
+            await Task.Delay(4200);
+            NoticeHost.Show("图片已保存", "桌面", NoticeTone.Success);
+            return await Wait(5000);
+        }
+
+        await Case("R8-认到一半来了别的提示", Interrupted, Copied);
+        await Case("R9-4.5 秒，失败", () => Wait(4500, fails: true), _ => { });
+        using var cancel = new CancellationTokenSource();
+        // 同产品里：取消是在 UI 线程上点的（带时限的 CTS 在线程池上叫，碰不了控件）
+        async Task<(string, IReadOnlyList<OcrLine>)> Cancelled()
+        {
+            await Task.Delay(2000);
+            cancel.Cancel();
+            return await Wait(1000);
+        }
+
+        await Case("R10-认到 2 秒取消", Cancelled, _ => { }, cancel.Token);
     }
 
     /// <summary>结果提示上那张缩略图：蓝色渐变。</summary>

@@ -171,6 +171,25 @@ internal static class OcrProbe
         return (target.GetPixelBytes(), width, height);
     }
 
+    /// <summary>整屏密字（2560 × 1440、58 行长句）：认得最慢的那种，--notice-screen-test 的「识别中…」拿它量。</summary>
+    public static (byte[] Bgra, int Width, int Height) DrawDense()
+    {
+        const int width = 2560, height = 1440;
+        const string sentence = "整屏密字 The quick brown fox jumps over 13 lazy dogs，每行都写满：日志 2026-12-31 17:44:27 smoke.ok；";
+        using var target = new CanvasRenderTarget(CanvasDevice.GetSharedDevice(), width, height, 96, DirectXPixelFormat.B8G8R8A8UIntNormalized, CanvasAlphaMode.Premultiplied);
+        using (var session = target.CreateDrawingSession())
+        using (var format = new CanvasTextFormat { FontFamily = "Microsoft YaHei UI", FontSize = 15, WordWrapping = CanvasWordWrapping.NoWrap })
+        {
+            session.Clear(Color.FromArgb(255, 255, 255, 255));
+            for (var line = 0; line < 58; line++)
+            {
+                session.DrawText($"{line:00} " + sentence + sentence + sentence, 20, 12 + line * 24, Color.FromArgb(255, 32, 32, 32), format);
+            }
+        }
+
+        return (target.GetPixelBytes(), width, height);
+    }
+
     private static void Force(string engine) => Environment.SetEnvironmentVariable("KITTY_OCR_ENGINE", engine);
 
     private static async Task<List<Picture>> LoadAsync(string directory)

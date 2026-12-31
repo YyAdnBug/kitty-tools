@@ -41,4 +41,44 @@ internal static partial class OverlayScreenProbe
             }
         });
     }
+
+    /// <summary>
+    /// 遮罩和「识别中…」：交给翻译浮窗的那条路是认完才收遮罩，提示要在遮罩上面；识字并拷贝是先收遮罩再认，提示要在收起后约 0.3 秒出来。
+    /// 识字拿等一会儿代替，只看提示和遮罩的先后。
+    /// </summary>
+    private static async Task SlowReadAsync()
+    {
+        var (screen, monitor) = GroundFrozen();
+        var area = new RectInt32(monitor.Left + monitor.Width / 4, monitor.Top, monitor.Width / 2, monitor.Height * 4 / 10);
+        static async Task<bool> Wait(int milliseconds)
+        {
+            await Task.Delay(milliseconds);
+            return true;
+        }
+
+        static async Task ReadAsync(int milliseconds)
+        {
+            await OcrService.SayIfSlowAsync(Wait(milliseconds));
+            OcrService.HideSlowNotice();
+        }
+
+        await RecordAsync("slowread", "遮罩和「识别中…」", area, async take =>
+        {
+            try
+            {
+                ScreenshotSession.StartSynthetic(screen);
+                await Task.Delay(1200);
+                await take.Step("1-遮罩开着时认", () => _ = ReadAsync(900), 1500);
+                await take.Step("2-收了遮罩再认", () =>
+                {
+                    ScreenshotSession.FinishCurrent();
+                    _ = ReadAsync(900);
+                }, 1500);
+            }
+            finally
+            {
+                ScreenshotSession.FinishCurrent();
+            }
+        });
+    }
 }

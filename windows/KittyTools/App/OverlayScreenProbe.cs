@@ -9,7 +9,8 @@
 // 图应正好盖在钉的位置，量图那一块的范围）、delayed 延时截图倒数（屏幕底部正中那一条）、shot 截图遮罩（冻结帧就是底板的绿：遮罩出现、两段式工具栏、
 // 放大镜、关掉）、status 状态屏「不遮屏」（自检模式进：只吞带标记的注入事件，真的键盘鼠标照常放行）、deck 便签屏幕边缘那叠、float 浮动便签、
 // capture 快速记一条 → 纸条飞进药丸（NoteFly 的透明舞台）、translate 翻译浮窗、home 主界面、appshortcuts App 快捷键面板、
-// scroll 长截图的预览条（出现 → 第一张 → 拼上一段 → 关掉，再来一遍）、ocr 截图翻译盖回原图和图上选字（OverlayScreenProbe.Ocr.cs）。
+// scroll 长截图的预览条（出现 → 第一张 → 拼上一段 → 关掉，再来一遍）、ocr 截图翻译盖回原图和图上选字、
+// slowread 遮罩和「识别中…」（OverlayScreenProbe.Ocr.cs）。
 // KITTY_APP_THEME=dark|light 换深浅；挡截图的几扇（录制条、角落卡、胶囊）靠 KITTY_HUD_CAPTURE=1 放开（这里自己设），真挡着时的样子只能用眼睛看。
 // 底板被别的窗口盖住时抓到的就是别的程序：那几张只在本机看，不推。跑完就退。
 using System.Runtime.InteropServices;
@@ -77,7 +78,7 @@ internal static partial class OverlayScreenProbe
             {
                 ("audio", AudioAsync), ("record", RecordAsync), ("card", CardAsync), ("video", VideoAsync), ("pin", PinAsync),
                 ("delayed", DelayedAsync), ("shot", ShotAsync), ("status", StatusAsync), ("deck", DeckAsync), ("float", FloatAsync),
-                ("capture", CaptureAsync), ("translate", TranslateAsync), ("home", HomeAsync), ("appshortcuts", AppShortcutsAsync), ("scroll", ScrollAsync), ("ocr", OcrAsync),
+                ("capture", CaptureAsync), ("translate", TranslateAsync), ("home", HomeAsync), ("appshortcuts", AppShortcutsAsync), ("scroll", ScrollAsync), ("ocr", OcrAsync), ("slowread", SlowReadAsync),
                 ("shotloop", ShotLoopAsync),
             };
             foreach (var (name, run) in sections.Where(section => Wanted(section.Name)))

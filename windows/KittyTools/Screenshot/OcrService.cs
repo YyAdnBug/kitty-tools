@@ -300,6 +300,7 @@ internal static class OcrService
     /// <summary>
     /// 等识字：过了 0.3 秒还没好，提示里先说「识别中…」（mac showIfSlow，常见的选区不到 0.2 秒，不闪这一下）。做完接着出结果提示的，原地换掉它；
     /// 不出结果提示的自己收（HideSlowNotice）。取消了当场收。UI 线程上调。
+    /// 满屏密字要认十来秒：每秒报一次还在认（不报的话 60 秒兜底会收掉它），中间被别的提示顶掉的，等那条走了再出来。
     /// </summary>
     public static async Task<TResult> SayIfSlowAsync<TResult>(Task<TResult> work, CancellationToken cancellationToken = default)
     {
@@ -308,8 +309,27 @@ internal static class OcrService
             return await work;
         }
 
-        NoticeHost.ShowProgress(T("识别中…"), string.Empty, double.NaN);
+        var title = T("识别中…");
+        NoticeHost.ShowProgress(title, string.Empty, double.NaN);
         using var cancelled = cancellationToken.Register(HideSlowNotice);
+        var bumped = false;
+        while (await Task.WhenAny(work, Task.Delay(1000)) != work && !cancellationToken.IsCancellationRequested)
+        {
+            if (!NoticeHost.IsFreeFor(title))
+            {
+                bumped = true;
+            }
+            else if (bumped)
+            {
+                bumped = false;
+                NoticeHost.ShowProgress(title, string.Empty, double.NaN);
+            }
+            else
+            {
+                NoticeHost.UpdateProgress(title, string.Empty, double.NaN);
+            }
+        }
+
         return await work;
     }
 
