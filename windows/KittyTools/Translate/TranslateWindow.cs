@@ -756,7 +756,8 @@ internal sealed partial class TranslateWindow : Window
         IdleReclaimer.Cancel();
         // 收起前改高度的弹簧没走完：停掉，不然露出来以后被拖回上一次的位置和高度（同 mac 3bc57bae）
         _heightSpring?.Stop();
-        _entrance.Stop();
+        // 正挤压着弹开时又来一次：摆到终点，不停在半路（已经开着的下面不再摆位置）
+        _entrance.Finish();
         _root.RequestedTheme = Theme.ElementTheme;
         var before = Foreground.Get();
         _previousForeground = before != default && !Foreground.IsOurs(before) ? before : default;

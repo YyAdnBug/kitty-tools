@@ -186,10 +186,16 @@ internal sealed partial class NoteEditor
         _applying = true;
         try
         {
-            var selection = Selection;
+            var (selection, revealed) = (Selection, _revealed);
             _box.Document.GetRange(position, position + 1).InsertImage(
                 width, height, (int)(height * 0.8), VerticalCharacterAlignment.Baseline, spoken, stream);
             SetSelection(selection);
+            // 图是一张张晚到的：标着的搜索命中接着标，上面的图撑高了行就再滚一遍
+            _revealed = revealed;
+            if (revealed is { } shown && selection == shown.Hit && position < selection.Location)
+            {
+                _box.Document.Selection.ScrollIntoView(PointOptions.None);
+            }
         }
         catch (Exception ex)
         {
@@ -488,7 +494,13 @@ internal sealed partial class NoteEditor
     {
         var (noteId, text, selection) = (NoteId, _text, Selection);
         var png = Images is { } store ? NoteImageStore.PngOfAsync(store.PathFor(image)) : Task.FromResult<byte[]?>(null);
-        if (!await NoteClipboard.WriteImageAsync(NoteImages.Token(image), png))
+        if (await NoteClipboard.WriteImageAsync(NoteImages.Token(image), png) is not { } written)
+        {
+            // 转图的这一会儿又拷了别的：那一份留着，这张不写、也不剪
+            return;
+        }
+
+        if (!written)
         {
             NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着"), NoticeTone.Warning);
             return;

@@ -61,6 +61,10 @@ internal sealed partial class LongAnnotateWindow
 
     /// <summary>记好了的那一条（没记历史、没记成是 null）：刚拼好的长截图是边开窗边记的，回写标注、记存到哪都等它，不另记一条。</summary>
     private readonly Task<string?> _recorded;
+
+    /// <summary>这一条（这张钉图）的原图出图时已经换成裁过的、打过码的：没出成又接着标，取消了裁剪、删了马赛克也要再换回来。</summary>
+    private bool _cut;
+    private bool _masked;
     private readonly FrozenScreen _source;
 
     /// <summary>打开时的标注：和它一样就是没改过。</summary>
@@ -1324,6 +1328,7 @@ internal sealed partial class LongAnnotateWindow
 
         next._document.Commit(_document.Items);
         next._crop = _crop;
+        (next._cut, next._masked) = (_cut, _masked);
         next.Changed();
     }
 
@@ -1371,9 +1376,11 @@ internal sealed partial class LongAnnotateWindow
         var area = Area;
         var cropped = _crop is not null;
         var burns = !IsPin(id);
-        var redone = cropped || (burns && _document.Items.Any(item => item.Kind == AnnotationKind.Mosaic));
-        (int, int)? resized = cropped ? (area.Width, area.Height) : null;
-        history.UpdateAnnotations(id, Marks(mosaics: !burns), composed, redone ? OriginalAsync() : null, resized);
+        _cut |= cropped;
+        // 打开时就带着马赛克的（「另存为」点了取消、接着标）：盘上的原图里已经烧着它
+        _masked |= burns && _document.Items.Concat(_opened).Any(item => item.Kind == AnnotationKind.Mosaic);
+        (int, int)? resized = _cut ? (area.Width, area.Height) : null;
+        history.UpdateAnnotations(id, Marks(mosaics: !burns), composed, _cut || _masked ? OriginalAsync() : null, resized);
         return id;
 
         async Task<byte[]?> OriginalAsync()

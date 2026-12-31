@@ -3225,7 +3225,7 @@ internal sealed partial class LauncherModel
 
         // 列表：filter 的一次呼出只跑一次（不带参数）、按打的字过滤；别的每搜一次跑一遍，跑完之前先列着这条脚本上一次的，
         // 多打一个字换了参数也一样（mac kept）：不然每打一个字列表塌成「正在运行…」一行再长回来
-        var key = script.Filters ? script.Path : script.Path + ListKeySeparator + string.Join(ListKeySeparator, invocation.Arguments);
+        var key = ListKey(invocation);
         var cached = _listResult?.Key == key ? _listResult : null;
         var run = ScriptText.ListRunFor(cached is not null, script.Filters, cached?.Show == _showCount, _listArriving);
         if (run == ListRun.Rerun)
@@ -3286,6 +3286,12 @@ internal sealed partial class LauncherModel
         return (new List<LauncherItem> { ListNote(script, T("正在运行…")) }, false);
     }
 
+    /// <summary>列表脚本的一次结果认什么：自己过滤的只认是哪条脚本，别的连参数一起认。</summary>
+    private static string ListKey(ScriptInvocation invocation)
+        => invocation.Script.Filters
+            ? invocation.Script.Path
+            : invocation.Script.Path + ListKeySeparator + string.Join(ListKeySeparator, invocation.Arguments);
+
     /// <summary>按打的字过滤用的叫法（标题、说明、拼音、首字母，同搜应用）；没打字时不去算。</summary>
     private static (List<string> Names, List<string> Initials) SearchTerms(string filter, string title, string? subtitle = null)
         => filter.Length > 0
@@ -3308,7 +3314,7 @@ internal sealed partial class LauncherModel
     };
 
     /// <summary>
-    /// 停 0.15 s（还在打字就撤掉，mac listDelay）跑列表脚本，跑完记下结果、还是这一句就重搜；同一组参数再跑（重新呼出、重搜）同样等。
+    /// 停 0.15 s（还在打字就撤掉，mac listDelay）跑列表脚本，跑完记下结果、眼下要的还是它就重搜；同一组参数再跑（重新呼出、重搜）同样等。
     /// </summary>
     private void StartList(ScriptCommand script, IReadOnlyList<string> arguments, string key)
     {
@@ -3321,7 +3327,6 @@ internal sealed partial class LauncherModel
         var cts = new CancellationTokenSource();
         _listRun = cts;
         _listPending = key;
-        var query = Query;
         var show = _showCount;
         // 列表每跑一次最多等 10 秒（mac listTimeout）：打字时一直在重跑，慢的不能挂着；没跑完说的秒数也是这次真用的
         script = script with { Timeout = script.Limit == 0 ? ListLimit : Math.Min(script.Limit, ListLimit) };
@@ -3348,7 +3353,8 @@ internal sealed partial class LauncherModel
 
                     _listPending = null;
                     _listResult = (script.Path, key, lines, failure, show);
-                    if (_shown && Query == query)
+                    // 等的时候接着打了字（过滤的字、末尾一个空格）、要的还是这一次的结果就重搜；已经不是在用这条脚本了：结果记着，不动眼前的列表
+                    if (_shown && ScriptText.InvocationFor(Query, Scripts, ScriptAlias) is { } now && ListKey(now) == key)
                     {
                         // 结果到之前按了 Enter：执行这次的第一条
                         var runs = _runsWhenListed;

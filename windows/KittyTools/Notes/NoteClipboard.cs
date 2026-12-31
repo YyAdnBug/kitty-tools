@@ -51,20 +51,28 @@ internal static class NoteClipboard
 
     /// <summary>
     /// 写一张图：别的程序拿到的只有图、没有字（同时有字和图时多数程序先拿字，贴出来就是「[图片]」）。png 要转一会儿，这会儿就贴回便签的
-    /// 先按存的形式给。png 是 null（文件不在了）时退回写字。
+    /// 先按存的形式给。png 是 null（文件不在了）时退回写字。转图的这一会儿剪贴板里换了别的（哪个程序拷的都算）、或者又拷了便签里的
+    /// 另一段：不盖掉后来的，交回 null。
     /// </summary>
-    public static async Task<bool> WriteImageAsync(string stored, Task<byte[]?> png)
+    public static async Task<bool?> WriteImageAsync(string stored, Task<byte[]?> png)
     {
         var waiting = new Copied(PInvoke.GetClipboardSequenceNumber(), null, stored);
         _copied = waiting;
         if (await png is not { } bytes)
         {
-            return WriteText(stored, rtf: null);
+            return Overtaken() ? null : WriteText(stored, rtf: null);
         }
 
         var prepared = await ClipboardWriter.PrepareImageAsync(bytes);
+        if (Overtaken())
+        {
+            return null;
+        }
+
         var written = ClipboardWriter.WriteImagePng(prepared.Png, prepared.Dib);
         _copied = written ? waiting with { Sequence = PInvoke.GetClipboardSequenceNumber() } : null;
         return written;
+
+        bool Overtaken() => _copied != waiting || PInvoke.GetClipboardSequenceNumber() != waiting.Sequence;
     }
 }
