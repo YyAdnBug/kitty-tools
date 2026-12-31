@@ -226,7 +226,8 @@ internal static partial class Thumbnails
             // 读屏念「行名，选项」（mac 一排是一组、组名是行名：「截完图放哪，角落的缩略图，已选中」）
             AutomationProperties.SetName(button, T("{0}，{1}", title, names[at]));
             button.Click += (_, _) => Pick(at);
-            // 按下去整张淡一点（mac ThumbnailButtonStyle 0.75），不缩放
+            // 按下去整张淡一点（mac ThumbnailButtonStyle 0.75、hover 0.1 s），不缩放
+            stack.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(0.1) };
             button.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => stack.Opacity = 0.75), handledEventsToo: true);
             button.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => stack.Opacity = 1), handledEventsToo: true);
             button.PointerCaptureLost += (_, _) => stack.Opacity = 1;

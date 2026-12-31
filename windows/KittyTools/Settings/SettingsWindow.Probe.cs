@@ -202,6 +202,17 @@ internal sealed partial class SettingsWindow
         }
     }
 
+    /// <summary>拨锚点那一行的开关（带出子行的那几个：展开、收起各录一遍）。</summary>
+    internal void ToggleRowForMotion(string anchor)
+    {
+        var controls = new List<Control>();
+        CollectControls(_anchors.GetValueOrDefault(anchor), controls);
+        if (controls.OfType<ToggleSwitch>().FirstOrDefault() is { } toggle)
+        {
+            toggle.IsOn = !toggle.IsOn;
+        }
+    }
+
     // ---- 盖在页面上的表单（「高级…」、欢迎引导）：画在哪就得点得到哪（2026-12-28 用户报「打开高级弹窗就卡死」）
 
     /// <summary>

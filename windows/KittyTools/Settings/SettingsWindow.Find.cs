@@ -229,7 +229,7 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 滚到视野里、描两秒强调色（mac settingsHighlight：2 粗、往外 6、圆角 card、淡进淡出）。推进行是外面包着一张卡的按钮：描里面那张卡；
+    /// 滚到正中（mac scrollTo(anchor: .center)，不带动画）、描两秒强调色（mac settingsHighlight：2 粗、往外 6、圆角 card、淡进淡出）。推进行是外面包着一张卡的按钮：描里面那张卡；
     /// 组标题（整张列表登记在它上面）描标题那一块。
     /// </summary>
     private void Ring(FrameworkElement element)
@@ -238,7 +238,7 @@ internal sealed partial class SettingsWindow
         _ringTimer?.Stop();
         _ringRestore?.Invoke();
         _ringRestore = null;
-        element.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.3, AnimationDesired = !Motion.Reduced });
+        element.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5, AnimationDesired = false });
         var accent = new SolidColorBrush(Theme.AccentColor);
         var corner = Theme.Corner("Kitty.Corner.Card");
         Action restore;

@@ -110,9 +110,15 @@ internal sealed class PeekingCat
 
         _queue = DispatcherQueue.GetForCurrentThread();
         // 卸载时停眨眼的计时；窗口在后台、藏着、锁屏时计时照排、到点不眨（Animates）。
-        root.Loaded += (_, _) => Safely(OnLoaded);
+        root.Loaded += (_, _) =>
+        {
+            Resting -= Rest;
+            Resting += Rest;
+            Safely(OnLoaded);
+        };
         root.Unloaded += (_, _) =>
         {
+            Resting -= Rest;
             _blink?.Stop();
             _blink = null;
         };
@@ -127,6 +133,13 @@ internal sealed class PeekingCat
     public static Func<bool>? Active { get; set; }
 
     private static bool Animates => !Motion.Reduced && (Active?.Invoke() ?? true);
+
+    private static event Action? Resting;
+
+    /// <summary>设置窗退到后台了：指针还停在框里也不看了，眼睛回正。</summary>
+    public static void RestAll() => Resting?.Invoke();
+
+    private void Rest() => LookAt(null);
 
     /// <summary>width × HeightFor(width) 的一块</summary>
     public FrameworkElement View { get; }
@@ -152,7 +165,8 @@ internal sealed class PeekingCat
     /// <summary>指针相对猫眼睛的位置（−1…1）；null = 不在框里，回正。眼睛跟手、头慢半拍（眼睛先到、头后到，看着像在看）</summary>
     public void LookAt(Point? gaze) => Safely(() =>
     {
-        if (!Animates || !_ready)
+        // 回正不看能不能动：窗口退到后台时眼睛不停在原来的地方（mac look = animates ? gaze : .zero）
+        if (!_ready || (gaze is not null && !Animates))
         {
             return;
         }
@@ -225,10 +239,7 @@ internal sealed class PeekingCat
         paws.Properties.InsertVector3("Translation", new Vector3(0, Reach * _scale, 0));
         paws.StartAnimation("Translation", Delay(Motion.CurveTo(compositor, Vector3.Zero, CatGrip), 290));
         paws.StartAnimation("Scale", Delay(Motion.CurveTo(compositor, Vector3.One, CatGrip), 290));
-        var fade = compositor.CreateScalarKeyFrameAnimation();
-        fade.InsertKeyFrame(1f, 1f);
-        fade.Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds);
-        paws.StartAnimation("Opacity", Delay(fade, 290));
+        paws.StartAnimation("Opacity", Delay(Motion.CurveTo(compositor, 1f, CatGrip), 290));
         Twitch(410);
     }
 

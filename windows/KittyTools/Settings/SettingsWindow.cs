@@ -401,6 +401,11 @@ internal sealed partial class SettingsWindow : Window
         _active = args.WindowActivationState != WindowActivationState.Deactivated;
         // 侧栏选中块：在前台是强调色、在后台退成中性浅灰（mac controlActiveState）
         UpdateNavSelection();
+        if (!_active)
+        {
+            PeekingCat.RestAll();
+        }
+
         // 设置窗失去前台就不录了（PLAN-v23 H2，mac didResignKey）：XAML 的焦点不因窗口失活而丢，不停的话热键一直停着
         if (!_active && _recordingAction is { } recording)
         {
@@ -1230,7 +1235,6 @@ internal sealed partial class SettingsWindow : Window
 
                 _login = LoginState();
                 ShowBlocked();
-                Reveal(blocked);
             }));
         ShowBlocked();
         _content.Children.Add(blocked);
@@ -1980,8 +1984,7 @@ internal sealed partial class SettingsWindow : Window
                 // 不整页重建：「另存一份到」跟着露出 / 收起（mac $backsUp.revealsRows）
                 if (mirror is not null)
                 {
-                    mirror.Visibility = isOn ? Visibility.Visible : Visibility.Collapsed;
-                    Reveal(mirror);
+                    ShowRows(animate: true, (mirror, isOn));
                 }
             }, T("导入前也会先存一份，设置和快捷键导错了能换回去。不含密钥。")));
 
@@ -4101,7 +4104,6 @@ internal sealed partial class SettingsWindow : Window
                 if (clotheslineReveal is not null)
                 {
                     ShowClotheslineReveal(clotheslineReveal, placements[index]);
-                    Reveal(clotheslineReveal);
                 }
             })));
         ShowHistoryOff(settings.ShotPlacement);
@@ -4335,9 +4337,8 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Save();
                 if (daysCard is not null && sizeCard is not null)
                 {
-                    daysCard.Visibility = sizeCard.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
-                    // 开关带出的子行淡入（设置焕新 A7，mac $x.revealsRows）
-                    Reveal(daysCard, sizeCard);
+                    // 开关带出的子行（设置焕新 A7，mac $x.revealsRows）
+                    ShowRows(animate: true, (daysCard, value), (sizeCard, value));
                 }
             }, T("截图、长截图、录屏录音都留在这里；打码会直接打进存下的图。历史只在这台电脑上，不跟着同步。"))));
         // 两个上限：换到会删掉历史的那一档先问，取消回原值（第四轮体检 E24，同剪贴板 E4）。管数据的：功能关着也能改（PLAN-v28：不进恢复默认）
@@ -4475,9 +4476,17 @@ internal sealed partial class SettingsWindow : Window
             {
                 settings.OcrJoinLines = value;
                 SettingsService.Save();
+                var before = joinPreview.ActualHeight;
                 joinSample.Text = OcrText.Text(JoinLinesSample, value);
                 AutomationProperties.SetHelpText(joinPreview, joinSample.Text);
-                Motion.Appear(joinSample);
+                // 字淡过去、框的高 settle 跟上（mac contentTransition(.opacity) + settle）
+                Motion.SettleIn(joinSample);
+                if (before > 0)
+                {
+                    joinPreview.Height = double.NaN;
+                    joinPreview.Measure(new Windows.Foundation.Size(joinPreview.ActualWidth, double.PositiveInfinity));
+                    Motion.HeightFrom(joinPreview, before, joinPreview.DesiredSize.Height, MotionCurve.Settle);
+                }
             }, T("段和段之间保留换行：中文、日文的行直接接上，其它文字之间加空格。识字和截图翻译都看这个；只在本机用 Windows 的识字组件。框选里有二维码或条码时复制它的内容。")));
         _content.Children.Add(SettingsUi.Row(joinPreview));
         Anchor("screenshot.pinText", AddToggle(T("钉图上的字可以直接选"), string.Empty,
@@ -5548,10 +5557,10 @@ internal sealed partial class SettingsWindow : Window
         => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
     /// <summary>关于页那一行更新状态（原地换，不重画整页）。</summary>
-    private Border? _updateRow;
+    private Grid? _updateRow;
 
     /// <summary>那一行画的是哪种状态：换了一种才淡入（mac .animation(value: updater.state)），录制开始 / 结束这类原样重画的不闪。</summary>
-    private (bool Updating, UpdateService.CheckState State, string? Available, string? Offered) _updateRowState;
+    private (bool Updating, UpdateService.CheckState State, string? Available, string? Offered, string? Installed) _updateRowState;
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _updateTicker;
 
@@ -5574,8 +5583,6 @@ internal sealed partial class SettingsWindow : Window
         var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         var hero = new StackPanel { Spacing = 12, Padding = new Thickness(0, 36, 0, 24) };
         var icon = AppIconImage(128);
-        AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content);
-        AutomationProperties.SetName(icon, T("Kitty Tools 图标"));
         hero.Children.Add(BrandIcon(icon, 128));
         hero.Children.Add(new TextBlock
         {
@@ -5601,7 +5608,7 @@ internal sealed partial class SettingsWindow : Window
                 IsTextSelectionEnabled = true,
             },
         });
-        _updateRow = new Border { HorizontalAlignment = HorizontalAlignment.Center, MinHeight = 24, Child = UpdateRow() };  // mac AboutTab 定高 24
+        _updateRow = new Grid { HorizontalAlignment = HorizontalAlignment.Center, MinHeight = 24, Children = { UpdateRow() } };  // mac AboutTab 定高 24
         // 更新那一行（连摘要、原因）和三个勾选框一组，中间隔 8（mac updateRow）
         var updates = new StackPanel { Spacing = 8, Children = { _updateRow } };
         hero.Children.Add(updates);
@@ -5717,7 +5724,7 @@ internal sealed partial class SettingsWindow : Window
         {
             Text = T("状态屏的动画表情来自 Microsoft Fluent Emoji（MIT 许可）"),
             FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-            Foreground = Theme.SecondaryText(),
+            Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
         var license = new HyperlinkButton { Content = T("许可全文"), Padding = new Thickness(4, 0, 4, 0) };
@@ -5731,7 +5738,7 @@ internal sealed partial class SettingsWindow : Window
         {
             Text = T("便签的交互参考了 Noty（MIT 许可）"),
             FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-            Foreground = Theme.SecondaryText(),
+            Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
         var noteLicense = new HyperlinkButton { Content = T("许可全文"), Padding = new Thickness(4, 0, 4, 0) };
@@ -5746,7 +5753,7 @@ internal sealed partial class SettingsWindow : Window
         {
             Text = T("窗口布局的位置算法改写自 Rectangle（MIT 许可）"),
             FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-            Foreground = Theme.SecondaryText(),
+            Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
         var layoutLicense = new HyperlinkButton { Content = T("许可全文"), Padding = new Thickness(4, 0, 4, 0) };
@@ -5757,8 +5764,8 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 关于页的品牌大图标（mac BrandIcon）：点一下绕底边摇一摇（−9° / 8° / −5° / 2° / 0，约 0.6 s），悬停时跟着指针 3D 倾斜（最多 6°，
-    /// 离开时回正）；系统关了动画效果时都不做。摇在外面那层（合成器的旋转，中心在底边），倾斜在图标自己身上（PlaneProjection 自带透视），
+    /// 关于页的品牌大图标（mac BrandIcon）：点一下绕底边摇一摇（−9° / 8° / −5° / 2° / 0，约 0.6 s），悬停时跟着指针 3D 倾斜（最多 6°，跟手 follow、
+    /// 离开时 settle 回正，Motion.Tilt）；系统关了动画效果时都不做。摇在外面那层（合成器的旋转，中心在底边），倾斜在图标自己身上（PlaneProjection 自带透视），
     /// 两样不抢同一个视觉。读屏照旧是一张图片。
     /// </summary>
     private static Grid BrandIcon(Image icon, double size)
@@ -5766,8 +5773,9 @@ internal sealed partial class SettingsWindow : Window
         var holder = new Grid { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center, Background = new SolidColorBrush(Colors.Transparent) };
         var projection = new PlaneProjection();
         icon.Projection = projection;
+        AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content);
+        AutomationProperties.SetName(icon, T("Kitty Tools 图标"));
         holder.Children.Add(icon);
-        Microsoft.UI.Xaml.Media.Animation.Storyboard? settle = null;
         holder.Tapped += (_, _) =>
         {
             if (Motion.Reduced)
@@ -5786,48 +5794,9 @@ internal sealed partial class SettingsWindow : Window
             shake.Duration = TimeSpan.FromMilliseconds(600);
             visual.StartAnimation("RotationAngleInDegrees", shake);
         };
-        holder.PointerMoved += (_, e) =>
-        {
-            if (Motion.Reduced)
-            {
-                return;
-            }
-
-            settle?.Stop();
-            settle = null;
-            var point = e.GetCurrentPoint(holder).Position;
-            // 指针在图标上的位置 −1…1（中心为 0），转成两轴各最多 6°（同 mac 的正负）
-            projection.RotationY = Math.Clamp(point.X / size * 2 - 1, -1, 1) * 6;
-            projection.RotationX = -Math.Clamp(point.Y / size * 2 - 1, -1, 1) * 6;
-        };
-        holder.PointerExited += (_, _) =>
-        {
-            if (projection.RotationX == 0 && projection.RotationY == 0)
-            {
-                return;
-            }
-
-            // 回正（mac settle）：先把本地值记成 0，再从刚才的角度动画过去；再指上来时停掉动画，接着跟指针
-            var storyboard = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-            foreach (var (property, from) in new[] { ("RotationX", projection.RotationX), ("RotationY", projection.RotationY) })
-            {
-                var back = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
-                {
-                    From = from,
-                    To = 0,
-                    Duration = new Duration(TimeSpan.FromMilliseconds(350)),
-                    EnableDependentAnimation = true,
-                    EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut },
-                };
-                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(back, projection);
-                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(back, property);
-                storyboard.Children.Add(back);
-            }
-
-            projection.RotationX = projection.RotationY = 0;
-            settle = storyboard;
-            storyboard.Begin();
-        };
+        // 指针在图标上的位置 −1…1（中心为 0），转成两轴各最多 6°（同 mac 的正负）
+        Motion.Tilt(holder, projection, point => (
+            -Math.Clamp(point.Y / size * 2 - 1, -1, 1) * 6, Math.Clamp(point.X / size * 2 - 1, -1, 1) * 6));
         return holder;
     }
 
@@ -5837,7 +5806,7 @@ internal sealed partial class SettingsWindow : Window
     /// </summary>
     private FrameworkElement UpdateRow()
     {
-        _updateRowState = (AutoUpdater.IsBusy, UpdateService.State, UpdateService.AvailableVersion, UpdateService.OfferedVersion);
+        _updateRowState = (AutoUpdater.IsBusy, UpdateService.State, UpdateService.AvailableVersion, UpdateService.OfferedVersion, AutoUpdater.Installed);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         TextBlock Text(string text, Brush? brush = null) => new()
         {
@@ -5873,6 +5842,16 @@ internal sealed partial class SettingsWindow : Window
             row.Children.Add(_updateProgressText);
             row.Children.Add(_updateCancel);
             StartUpdateTicker();
+        }
+        else if (AutoUpdater.Installed is { } installed)
+        {
+            // 装好了、没能自己重开（mac .installed）
+            row.Children.Add(new FontIcon
+            {
+                Glyph = Glyphs.CheckCircle, FontSize = 14, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center,
+            });
+            row.Children.Add(Text(T("新版本 {0} 已装好，{1}", installed, T("退出后重新打开即生效"))));
+            row.Children.Add(Link(T("现在重新打开"), AutoUpdater.Reopen));
         }
         else if (UpdateService.State == UpdateService.CheckState.Checking)
         {
@@ -6001,10 +5980,21 @@ internal sealed partial class SettingsWindow : Window
 
         var before = _updateRowState;
         var row = UpdateRow();
-        _updateRow.Child = row;
-        if (_updateRowState != before && !Motion.Reduced)
+        // 换了状态：旧的那行淡出、新的淡入（mac .animation(settle, value: updater.state)）；百分比这类只换内容。摘要、原因那几行长的直接换
+        var leaving = _updateRowState == before ? null : _updateRow.Children.LastOrDefault() as FrameworkElement;
+        _updateRow.Children.Clear();
+        if (leaving is { ActualHeight: < 40 })
         {
-            Motion.FadeIn(row, 0.18);
+            var host = _updateRow;
+            leaving.IsHitTestVisible = false;
+            host.Children.Add(leaving);
+            Motion.Crossfade(leaving, show: false, fromZero: false, animate: true, done: () => host.Children.Remove(leaving));
+        }
+
+        _updateRow.Children.Add(row);
+        if (leaving is not null)
+        {
+            Motion.SettleIn(row);
         }
     }
 
@@ -6073,7 +6063,7 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>
     /// 更新日志时间线（mac ReleaseView）：左边竖线 + 圆点（当前版本强调色），右边一行标题（版本号、「当前版本」、日期、展开三角，整行能点）。
     /// PLAN-v16 G1（mac 02e74ee1）：只展开当前版本（changelog 里没有当前版本号就展开最新那条），别的折叠成一行——摘要截成一行夹在版本号和
-    /// 日期中间，条目不排，点开才排；再点收起。读屏念「已展开 / 已折叠」。减弱动态效果时只换不淡。
+    /// 日期中间，条目不排，点开才排；再点收起。读屏念「已展开 / 已折叠」。
     /// </summary>
     private static UIElement ChangelogBlock(string currentVersion)
     {
@@ -6146,7 +6136,7 @@ internal sealed partial class SettingsWindow : Window
 
                 release.Children.Add(rail);
 
-                var body = new StackPanel { Spacing = 8, Padding = new Thickness(0, 0, 0, expanded ? 22 : 12) };
+                var body = new StackPanel { Spacing = 8, Padding = new Thickness(0, 0, 0, 12) };
                 var head = new Grid { ColumnSpacing = 8 };
                 head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -6217,7 +6207,8 @@ internal sealed partial class SettingsWindow : Window
                 body.Children.Add(toggle);
 
                 // 展开的部分：摘要 + 逐条改动；折叠的那几版点开才排
-                var details = new StackPanel { Spacing = 8, Visibility = expanded ? Visibility.Visible : Visibility.Collapsed };
+                // 展开时和下一版离 22、折叠时 12：多的 10 在它身上，跟着一起收放
+                var details = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 0, 10), Visibility = expanded ? Visibility.Visible : Visibility.Collapsed };
                 var built = false;
                 void Build()
                 {
@@ -6288,15 +6279,13 @@ internal sealed partial class SettingsWindow : Window
                         Build();
                     }
 
-                    details.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-                    oneLine.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
+                    // 条目展开 / 收起、一行的摘要淡出 / 淡入、三角转过去，都是 settle（mac withAnimation(settle)）
+                    Motion.Fold(details, expanded, animate: true);
+                    oneLine.Visibility = Visibility.Visible;
+                    Motion.Crossfade(oneLine, show: !expanded, fromZero: false, animate: true,
+                        done: () => oneLine.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible);
                     Motion.RotateTo(chevron, expanded ? 90 : 0, MotionCurve.Settle);
-                    body.Padding = new Thickness(0, 0, 0, expanded ? 22 : 12);
                     AutomationProperties.SetName(toggle, ChangelogRules.AccessibleName(version, date, current, expanded));
-                    if (expanded && !Motion.Reduced)
-                    {
-                        Motion.FadeIn(details, 0.18);
-                    }
                 };
 
                 Grid.SetColumn(body, 1);
@@ -6649,7 +6638,6 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>
     /// 外观：三张 58 × 38 的缩略图（mac AppearancePicker：小桌面 + 从左上角露出来的小窗口——标题栏条 + 两条内容 + 一个强调色小点；
     /// 跟随系统一半浅一半深），选中的样子同别的缩略图行（2.5 强调色圈、名字半粗），没有说明小字。
-    /// ponytail: mac 的跟随系统沿斜线分成两半，这里竖着分（XAML 的 Clip 只认矩形）。
     /// </summary>
     private Border AppearanceRow()
     {
@@ -6671,47 +6659,54 @@ internal sealed partial class SettingsWindow : Window
             width: 58, height: 38);
     }
 
-    /// <summary>外观缩略图的一张：壁纸渐变 + 左上角露出来的小窗口（标题栏条、两条内容、一个强调色小点）。</summary>
-    private static Canvas AppearanceDesk(bool dark)
+    /// <summary>
+    /// 外观缩略图的一张（mac AppearanceThumbnail）：壁纸渐变 + 从左上角 (10, 8) 露出来的小窗口（标题栏条、一个强调色小点 + 一条字、再一条字）。
+    /// half：只画斜线右边的那一半（跟随系统的深色那半，叠在浅色那张上；XAML 的 Clip 只认矩形，所以每一块都直接画成切好的多边形）。
+    /// </summary>
+    private static Canvas AppearanceDesk(bool dark, bool half = false)
     {
+        const double width = 58;
+        const double height = 38;
         var (top, bottom) = Thumbnails.Wallpaper(dark);
-        var desk = new Canvas
+        var desk = new Canvas { Width = width, Height = height };
+
+        // 斜线：顶边 62%、底边 38%
+        double Cut(double y) => half ? width * (0.62 - 0.24 * y / height) : 0;
+        void Block(double left, double from, double right, double to, Brush fill) => desk.Children.Add(new Microsoft.UI.Xaml.Shapes.Polygon
         {
-            Width = 58,
-            Height = 38,
-            Background = new LinearGradientBrush
+            Fill = fill,
+            Points = new PointCollection
             {
-                StartPoint = new Windows.Foundation.Point(0, 0),
-                EndPoint = new Windows.Foundation.Point(0, 1),
-                GradientStops = { new GradientStop { Color = top, Offset = 0 }, new GradientStop { Color = bottom, Offset = 1 } },
+                new Windows.Foundation.Point(Math.Max(left, Cut(from)), from),
+                new Windows.Foundation.Point(right, from),
+                new Windows.Foundation.Point(right, to),
+                new Windows.Foundation.Point(Math.Max(left, Cut(to)), to),
             },
-        };
-        var window = new StackPanel
+        });
+
+        Block(0, 0, width, height, new LinearGradientBrush
         {
-            Width = 46,
-            Height = 30,
-            Spacing = 4,
-            Background = new SolidColorBrush(dark ? Theme.Argb(255, 46, 46, 46) : Theme.Argb(255, 255, 255, 255)),
-            CornerRadius = new CornerRadius(4, 0, 0, 0),
-        };
-        window.Children.Add(new Border { Height = 7, Background = new SolidColorBrush(dark ? Theme.Argb(255, 61, 61, 61) : Theme.Argb(255, 232, 232, 232)) });
+            StartPoint = new Windows.Foundation.Point(0, 0),
+            EndPoint = new Windows.Foundation.Point(0, 1),
+            GradientStops = { new GradientStop { Color = top, Offset = 0 }, new GradientStop { Color = bottom, Offset = 1 } },
+        });
+        Block(10, 8, width, height, new SolidColorBrush(dark ? Theme.Argb(255, 41, 41, 41) : Theme.Argb(255, 255, 255, 255)));
+        Block(10, 8, width, 15, new SolidColorBrush(dark ? Theme.Argb(255, 61, 61, 61) : Theme.Argb(255, 232, 232, 232)));
         var ink = new SolidColorBrush(dark ? Theme.Argb(56, 255, 255, 255) : Theme.Argb(33, 0, 0, 0));
-        window.Children.Add(new Border { Width = 26, Height = 3, CornerRadius = new CornerRadius(1.5), Background = ink, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(5, 0, 0, 0) });
-        var last = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(5, 0, 0, 0) };
-        last.Children.Add(new Border { Width = 18, Height = 3, CornerRadius = new CornerRadius(1.5), Background = ink, VerticalAlignment = VerticalAlignment.Center });
-        last.Children.Add(new Border { Width = 5, Height = 5, CornerRadius = new CornerRadius(2.5), Background = new SolidColorBrush(Theme.AccentColor) });
-        window.Children.Add(last);
-        Thumbnails.Place(desk, window, 12, 8);
+        Block(23, 20, 43, 23, ink);
+        Block(15, 28, 43, 31, ink);
+        if (!half)
+        {
+            // 小点整个在斜线左边：深色那半没有它
+            Thumbnails.Place(desk, new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 5, Height = 5, Fill = new SolidColorBrush(Theme.AccentColor) }, 15, 19);
+        }
+
         return desk;
     }
 
-    /// <summary>跟随系统：左半浅、右半深。</summary>
+    /// <summary>跟随系统：沿斜线左半浅、右半深。</summary>
     private static Grid AppearanceSplit()
-    {
-        var dark = AppearanceDesk(dark: true);
-        dark.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(29, 0, 29, 38) };
-        return new Grid { Width = 58, Height = 38, Children = { AppearanceDesk(dark: false), dark } };
-    }
+        => new() { Width = 58, Height = 38, Children = { AppearanceDesk(dark: false), AppearanceDesk(dark: true, half: true) } };
 
     /// <summary>
     /// PLAN-v7 U5：跟随系统 + 8 个色点，选中的中间有白点（mac AccentPicker）。跟随系统画成一圈彩虹（mac 系统「多色」那样的角向渐变；
@@ -6785,7 +6780,7 @@ internal sealed partial class SettingsWindow : Window
             // 名字挂在色点正下方：负的左右边距让字比 28 宽也居中、不把这一格撑宽
             var cell = new StackPanel { Width = 28 };
             cell.Children.Add(button);
-            cell.Children.Add(new TextBlock
+            var label = new TextBlock
             {
                 Text = selected ? name : string.Empty,
                 FontSize = 12,
@@ -6795,7 +6790,13 @@ internal sealed partial class SettingsWindow : Window
                 TextWrapping = TextWrapping.NoWrap,
                 Margin = new Thickness(-40, 0, -40, 0),
                 IsHitTestVisible = false,
-            });
+            };
+            if (selected && !was && _accentBefore is not null)
+            {
+                Motion.FadeIn(label, MotionCurves.FadeInSeconds);
+            }
+
+            cell.Children.Add(label);
             row.Children.Add(cell);
         }
 

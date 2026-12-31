@@ -11,6 +11,8 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+using Windows.UI;
 
 namespace KittyTools;
 
@@ -68,10 +70,38 @@ internal static partial class EmojiChoice
         button.BorderBrush = ring;
     }
 
-    /// <summary>这一格选没选中：外面一圈强调色，读屏念「已选」。</summary>
+    /// <summary>这一格选没选中：外面一圈强调色，读屏念「已选」。换了的淡进淡出（mac Style.fadeIn，0.12 s）；刚建的、关了动画效果的直接换。</summary>
     public static void Ring(Button button, bool selected)
     {
-        ((SolidColorBrush)button.BorderBrush).Color = selected ? Theme.AccentColor : Colors.Transparent;
+        var ring = (SolidColorBrush)button.BorderBrush;
+        var accent = Theme.AccentColor;
+        var target = selected ? accent : Color.FromArgb(0, accent.R, accent.G, accent.B);
+        if (button.XamlRoot is null || Motion.Reduced)
+        {
+            ring.Color = target;
+        }
+        else if (selected || ring.Color.A > 0)
+        {
+            // 从透明的强调色淡到强调色：透明的白 / 黑混在半路上会发灰
+            if (ring.Color.A == 0)
+            {
+                ring.Color = Color.FromArgb(0, accent.R, accent.G, accent.B);
+            }
+
+            var fade = new ColorAnimation
+            {
+                To = target,
+                Duration = new Duration(TimeSpan.FromSeconds(MotionCurves.FadeInSeconds)),
+                EnableDependentAnimation = true,
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+            };
+            Storyboard.SetTarget(fade, ring);
+            Storyboard.SetTargetProperty(fade, "Color");
+            var storyboard = new Storyboard();
+            storyboard.Children.Add(fade);
+            storyboard.Begin();
+        }
+
         AutomationProperties.SetItemStatus(button, selected ? Core.L10n.Id("statusEmoji.chosen", "已选") : string.Empty);
     }
 

@@ -329,13 +329,25 @@ internal sealed partial class SettingsWindow
             VerticalAlignment = VerticalAlignment.Center,
         };
         AutomationProperties.SetName(slider, T("译文字号"));
+        // 卡片里的字跟着滑块长大、变小（mac .animation(follow, value: fontScale)）；关了动画效果时当场换
+        var follow = new FrameSpring(Preview);
+        preview.Root.Unloaded += (_, _) => follow.Stop();
         slider.ValueChanged += (_, args) =>
         {
+            var before = settings.TranslateFontScale;
             var scale = Math.Round(args.NewValue, 1);
             settings.TranslateFontScale = scale;
             SettingsService.Save();
             percent.Text = $"{scale:P0}";
-            Preview(scale);
+            if (Motion.Reduced || preview.Root.XamlRoot is null)
+            {
+                follow.Stop();
+                Preview(scale);
+            }
+            else
+            {
+                follow.Start(before, scale, Motion.Follow);
+            }
         };
         var sizeControls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         sizeControls.Children.Add(slider);

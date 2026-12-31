@@ -718,7 +718,7 @@ internal sealed partial class SettingsWindow
             draft.NagMinutes = customNag ? CustomNag() : nagChoices[Math.Max(0, nag.SelectedIndex)];
 
             // 按种类露出要填的那几样（mac ScheduleSection 的 switch、alertSection / soundSection 的 if）
-            ShowRows(ready,
+            ShowRows(animate: false,
                 (monthDayRow, next.Kind == ReminderSchedule.Monthly),
                 (everyRow, next.Kind == ReminderSchedule.Interval),
                 (daysRow, repeat is ReminderRepeat.Weekly or ReminderRepeat.Interval),

@@ -284,7 +284,7 @@ internal sealed partial class SettingsWindow
             }
 
             draft.ShowsTime = showsTime.IsOn;
-            ShowRows(ready, (blocksRow, draft.Style == StatusPresets.Clear), (showsTimeRow, StatusPresets.HasClock(draft.Style)));
+            ShowRows(animate: false, (blocksRow, draft.Style == StatusPresets.Clear), (showsTimeRow, StatusPresets.HasClock(draft.Style)));
             // 预览里表情也动（G9；减弱动态效果时静止）
             previewHost.Child = StatusScreenView.Preview(draft, 288, 180, animated: !Motion.Reduced);
 

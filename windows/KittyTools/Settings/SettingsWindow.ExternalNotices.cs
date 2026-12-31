@@ -157,15 +157,10 @@ internal sealed partial class SettingsWindow
 
         head.Click += (_, _) =>
         {
-            var open = rows[0].Visibility != Visibility.Visible;
+            var open = !Motion.IsUnfolded(rows[0]);
             Motion.RotateTo(chevron, open ? 90 : 0, MotionCurve.Settle);
             AutomationProperties.SetItemStatus(head, open ? T("已展开") : string.Empty);
-            foreach (var row in rows)
-            {
-                row.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            }
-
-            Reveal(rows);
+            ShowRows(animate: true, rows.Select(row => ((FrameworkElement)row, open)).ToArray());
         };
     }
 

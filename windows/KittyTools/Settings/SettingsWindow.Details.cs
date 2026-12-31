@@ -394,40 +394,4 @@ internal sealed partial class SettingsWindow
     /// <summary>Card 那一行的名字（文字那一栏的第一行；行首没有身份图标时文字栏是行里第一个 StackPanel）。</summary>
     private static TextBlock? RowHeading(Border row)
         => row.Child is Grid grid && grid.Children.OfType<StackPanel>().FirstOrDefault() is { } text ? text.Children.FirstOrDefault() as TextBlock : null;
-
-    /// <summary>
-    /// 详情页里跟着选项露出 / 收起的行（mac Form 里的 if）：显隐真变了才动，变了就把这一页的框重连一遍（GroupCards 只盯建页时露着的行），
-    /// animate 时新露出来的那几行淡入（Reveal）。
-    /// </summary>
-    private void ShowRows(bool animate, params (UIElement Row, bool Shown)[] rows)
-    {
-        var appeared = new List<UIElement>();
-        var changed = false;
-        foreach (var (row, shown) in rows)
-        {
-            var visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-            if (row.Visibility == visibility)
-            {
-                continue;
-            }
-
-            row.Visibility = visibility;
-            changed = true;
-            if (shown)
-            {
-                appeared.Add(row);
-            }
-        }
-
-        if (!changed)
-        {
-            return;
-        }
-
-        SettingsUi.GroupCards(_content, _content.Spacing);
-        if (animate && appeared.Count > 0)
-        {
-            Reveal(appeared.ToArray());
-        }
-    }
 }

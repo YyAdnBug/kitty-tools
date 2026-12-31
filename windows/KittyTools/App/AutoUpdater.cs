@@ -352,7 +352,27 @@ internal static class AutoUpdater
         SetupRecord.AfterUpdate(installDir, found.Version);
         // 没拉起来、用户自己再打开的那次没有 --updated：靠它清 *.old
         LeaveMarker(found);
-        var exe = Path.Combine(installDir, "KittyTools.exe");
+        await ReopenAsync(Path.Combine(installDir, "KittyTools.exe"), found.Name);
+    }
+
+    /// <summary>装好了、没能自己重开的那一版（mac .installed）：关于页写「已装好」和「现在重新打开」。</summary>
+    public static string? Installed => _installed?.Name;
+
+    private static (string Exe, string Name)? _installed;
+
+    /// <summary>关于页的「现在重新打开」：再走一遍重开。</summary>
+    public static void Reopen()
+    {
+        if (_installed is { } installed)
+        {
+            _installed = null;
+            UpdateService.NotifyChanged();
+            _ = ReopenAsync(installed.Exe, installed.Name);
+        }
+    }
+
+    private static async Task ReopenAsync(string exe, string name)
+    {
         // 先把互斥量和转发服务让出来，不然新进程会以为自己才是第二个实例、转发完就退出。
         SingleInstance.Release();
         TryDeleteFile(RelaunchRecord);
@@ -390,7 +410,9 @@ internal static class AutoUpdater
             return;
         }
 
-        NoticeHost.Show(T("新版本 {0} 已装好", found.Name), T("退出后重新打开即生效"), NoticeTone.Success);
+        _installed = (exe, name);
+        UpdateService.NotifyChanged();
+        NoticeHost.Show(T("新版本 {0} 已装好", name), T("退出后重新打开即生效"), NoticeTone.Success);
     }
 
     /// <summary>重新打开的每一步记在这里（Core UpdateRelaunch），新开的读完就删。</summary>

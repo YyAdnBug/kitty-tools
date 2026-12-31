@@ -50,7 +50,7 @@ internal sealed partial class SettingsWindow
                 Text = text,
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-                Foreground = Theme.SecondaryText(),
+                Foreground = Theme.TertiaryText(),
             });
         }
 
