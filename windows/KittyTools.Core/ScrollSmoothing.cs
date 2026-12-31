@@ -240,7 +240,22 @@ public static class ScrollSmoothing
     /// <summary>
     /// 一秒发几帧：拨滚轮的那块屏的刷新率，最多 240；读不到（0）、系统写「默认」（1）时按 60（同 mac ScrollClock：低于 60 的屏照它自己的）。
     /// </summary>
-    public static double FrameRate(uint hertz) => hertz > 1 ? Math.Min(hertz, 240) : 60;
+    public static double FrameRate(uint hertz) => hertz > 1 ? Math.Min(hertz, MaxFrameRate) : 60;
+
+    /// <summary>一秒最多发几帧。比它还快的屏不跟刷新信号，按它用定时器（信号一秒来几百次，每次都发太密）。</summary>
+    public const uint MaxFrameRate = 240;
+
+    /// <summary>屏幕刷新之后过几成帧长再发这一帧（mac ScrollClock.deliveryPhase）：正好压在刷新那一刻发，程序一会儿收到零个、一会儿收到两个。</summary>
+    public const double DeliveryPhase = 0.3;
+
+    /// <summary>
+    /// 刷新信号来了，这一拍要不要跳过（离上一帧还不到半帧长，elapsed、interval 是秒）：第一帧是拨下去当场发的，紧跟着的那次刷新不再发一帧
+    /// （mac ScrollClock.pulse）。
+    /// </summary>
+    public static bool SkipsPulse(double elapsed, double interval) => elapsed + (interval * DeliveryPhase) < interval * 0.5;
+
+    /// <summary>等刷新信号最多等多久（秒），过了由定时器接手；给刷新率会变的屏留够（mac ScrollClock.timeout）。</summary>
+    public static double PulseTimeout(double interval) => Math.Max(interval * 2.5, 1.0 / 30);
 
     /// <summary>菜单、下拉列表的窗口类：它们一格挪一项，几十个小步会跳过几十项。</summary>
     public static bool IsMenuClass(string? name) => name is "#32768" or "ComboLBox";

@@ -2,9 +2,9 @@
 // - 钩子线程（Shell/MouseHook 的那一条，和鼠标按键共用）：滚轮按纯函数（ScrollSmoothing）定吞不吞，吞的交给注入线程；鼠标按下只看一眼
 //   「在滑吗」，在滑就投一个「停」，点击照常放行（mac 0.10.5 企业微信点卡片卡顿的教训：钩子里任何一点耽搁都会让每一下点击跟着晚）。
 //   这里不发事件、不碰窗口、不算帧。
-// - 注入线程（kitty-smooth-scroll-frames）：拿钩子投来的指令（滑一格、反向的一格、停），一帧帧（高精度的可等待计时器，多快一帧看拨滚轮的
-//   那块屏的刷新率，60–240）用 SendInput 发滚轮，dwExtraInfo 带记号 'KTSC'。注入的事件回到钩子里带 LLMHF_INJECTED，原样放过，不会平滑两遍。
-//   没在滑时它停在一个事件上等，不占 CPU。
+// - 注入线程（kitty-smooth-scroll-frames）：拿钩子投来的指令（滑一格、反向的一格、停），一帧帧（跟着拨滚轮的那块屏的垂直同步，ScreenPulse；
+//   等不到时用高精度的可等待计时器按它的刷新率走，最多 240）用 SendInput 发滚轮，dwExtraInfo 带记号 'KTSC'。注入的事件回到钩子里带 LLMHF_INJECTED，原样放过，不会平滑两遍。
+//   没在滑时它停在一个事件上等，不占 CPU。它出错退出了，钩子马上不再吞滚轮（没人发了），UI 线程重起一次（SmoothScrollHost）。
 // - 投给谁（mac issue #50）：每格记下光标下的顶层窗口；光标还在那扇窗口上时帧走 SendInput（系统照常送到光标下，触控板风格的程序、
 //   WinUI 也认）；滑着时光标挪到了别的窗口，剩下那段改成 PostMessage(WM_MOUSEWHEEL) 投回拨那一格时光标下的那个窗口，不跟着光标走
 //   （老式 Win32、浏览器认投来的滚轮；不认的程序剩下那截就停了，也不会滚到别的窗口里去）。
@@ -68,6 +68,7 @@ internal static unsafe partial class ScrollHook
     private static readonly AutoResetEvent Wake = new(false);
     private static Microsoft.UI.Dispatching.DispatcherQueue? _queue;
     private static Action<ScreenEdge, int>? _edgeScrolled;
+    private static Action? _failed;
 
     // 钩子线程自己的（只在那条线程上碰）
     private static WheelOrigin _origin;
@@ -84,6 +85,7 @@ internal static unsafe partial class ScrollHook
     private static IntPtr _monitor;
     private static long _monitorAt;
     private static long _lastTick;
+    private static bool _clockLogged;
     private static long _lastGameQuery;
     private static long _lastTap;
     private static bool _shift;
@@ -100,9 +102,9 @@ internal static unsafe partial class ScrollHook
 
     /// <summary>
     /// 在 UI 线程上调：要钩子、起注入线程。edgeScrolled 在 UI 线程上调（屏幕边上拨了一格：哪条边、调高 +1 / 调低 -1）。
-    /// 钩子装不上返回 false。
+    /// failed 也在 UI 线程上调：注入线程出错退出了，这时滚轮已经原样放过，要调用方 Stop 再决定起不起。钩子装不上返回 false。
     /// </summary>
-    public static bool Start(State state, Action<ScreenEdge, int> edgeScrolled)
+    public static bool Start(State state, Action<ScreenEdge, int> edgeScrolled, Action failed)
     {
         if (_running)
         {
@@ -110,7 +112,7 @@ internal static unsafe partial class ScrollHook
         }
 
         _queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        _edgeScrolled = edgeScrolled;
+        (_edgeScrolled, _failed) = (edgeScrolled, failed);
         _state = state;
         Commands.Clear();
         _seen = 0;
@@ -129,7 +131,8 @@ internal static unsafe partial class ScrollHook
 
     public static void Stop()
     {
-        if (!_running)
+        // 不看 _running：注入线程出错退出时它已经是 false，钩子那一份还没还
+        if (_frameThread is null)
         {
             return;
         }
@@ -166,8 +169,9 @@ internal static unsafe partial class ScrollHook
     /// <summary>一个滚轮事件：吞不吞（吞的已经投给注入线程或 UI 线程）。</summary>
     internal static bool Swallows(bool horizontal, MouseHook.MsllHookStruct* info)
     {
-        // 注入的（我们自己的帧、别的程序发的）原样放过：不平滑、不反向、不停
-        if ((info->Flags & (LlmhfInjected | LlmhfLowerIlInjected)) != 0)
+        // 注入线程没在跑（出错退出了，等着重起）：吞了也没人发，原样放过，滚轮不能跟着失灵。
+        // 注入的（我们自己的帧、别的程序发的）也原样放过：不平滑、不反向、不停
+        if (!_running || (info->Flags & (LlmhfInjected | LlmhfLowerIlInjected)) != 0)
         {
             return false;
         }
@@ -276,7 +280,7 @@ internal static unsafe partial class ScrollHook
         _motion = default;
         _bounce = default;
         _flicks = default;
-        (_zooming, _zoomNotches) = (false, 0);
+        (_zooming, _zoomNotches, _clockLogged) = (false, 0, false);
         try
         {
             while (_running)
@@ -306,7 +310,10 @@ internal static unsafe partial class ScrollHook
         }
         catch (Exception ex)
         {
+            // 先不吞滚轮（Swallows 看这一个），再叫 UI 线程收拾
+            _running = false;
             Log.Warn($"smooth-scroll.frames-failed {ex.GetType().Name}");
+            _queue?.TryEnqueue(() => _failed?.Invoke());
         }
         finally
         {
@@ -429,8 +436,7 @@ internal static unsafe partial class ScrollHook
 
     /// <summary>
     /// 多久一帧：跟着拨滚轮的那块屏的刷新率（ScrollSmoothing.FrameRate，mac 0.12.1 同）。同一块屏 10 秒内不重查——换了刷新率、醒来都跟得上，
-    /// 不用听通知。ponytail: 按这块屏的周期自己计时，没有对齐它的垂直同步（mac 柔和模式跟着显示器的刷新信号）；放多少按真实 dt 算，不会累积。
-    /// 真机看出隔几秒顿一下，再换成等这块屏的 D3DKMTWaitForVerticalBlankEvent。
+    /// 不用听通知。这块屏的刷新信号也在这里跟上（ScreenPulse）；比 MaxFrameRate 还快的不跟。
     /// </summary>
     private static double FrameSecondsAt(int x, int y)
     {
@@ -445,6 +451,7 @@ internal static unsafe partial class ScrollHook
         var info = new MonitorInfoEx { Size = (uint)sizeof(MonitorInfoEx) };
         var mode = new DevMode { Size = (ushort)sizeof(DevMode) };
         var known = GetMonitorInfoW(monitor, &info) != 0 && EnumDisplaySettingsW(&info.Device, 0xFFFFFFFF /* ENUM_CURRENT_SETTINGS */, &mode) != 0;
+        ScreenPulse.Follow(known && mode.Frequency <= ScrollSmoothing.MaxFrameRate ? new string((char*)&info.Device) : null);
         return 1 / ScrollSmoothing.FrameRate(known ? mode.Frequency : 0);
     }
 
@@ -473,7 +480,33 @@ internal static unsafe partial class ScrollHook
         }
     }
 
+    /// <summary>
+    /// 等到该发下一帧：跟着这块屏的垂直同步，刷新之后过三成帧长再发（mac ScrollClock 同）——自己计时的话和刷新错着走，每隔一阵有一帧没动、下一帧
+    /// 动两份。信号没来（屏灭了、虚拟机、远程）由定时器接手，按这块屏的周期自己走；放多少一直按真实 dt 算，两种来回换也不会累积。
+    /// </summary>
     private static void WaitFrame(IntPtr timer)
+    {
+        bool followed;
+        do
+        {
+            followed = ScreenPulse.Wait(TimeSpan.FromSeconds(ScrollSmoothing.PulseTimeout(_frameSeconds)));
+        }
+        while (followed && ScrollSmoothing.SkipsPulse(SinceTick(), _frameSeconds));
+
+        if (!_clockLogged)
+        {
+            _clockLogged = true;
+            Log.Info($"smooth-scroll.clock vsync={followed} hz={1 / _frameSeconds:F0}");
+        }
+
+        // 用定时器走时，发这一帧用掉的时间扣掉，免得一帧比一帧晚
+        Pause(timer, followed ? _frameSeconds * ScrollSmoothing.DeliveryPhase : Math.Clamp(_frameSeconds - SinceTick(), 0.0005, _frameSeconds));
+    }
+
+    /// <summary>离上一帧多少秒。</summary>
+    private static double SinceTick() => (double)(Stopwatch.GetTimestamp() - _lastTick) / Stopwatch.Frequency;
+
+    private static void Pause(IntPtr timer, double seconds)
     {
         if (timer == IntPtr.Zero)
         {
@@ -481,9 +514,8 @@ internal static unsafe partial class ScrollHook
             return;
         }
 
-        // 相对时间，100 ns 为单位；发这一帧用掉的时间扣掉，免得一帧比一帧晚
-        var left = _frameSeconds - (double)(Stopwatch.GetTimestamp() - _lastTick) / Stopwatch.Frequency;
-        var due = -(long)(Math.Clamp(left, 0.0005, _frameSeconds) * 10_000_000);
+        // 负的是相对时间，100 ns 为单位
+        var due = -(long)(seconds * 10_000_000);
         if (SetWaitableTimer(timer, &due, 0, IntPtr.Zero, IntPtr.Zero, 0) != 0)
         {
             WaitForSingleObject(timer, 100);

@@ -332,4 +332,21 @@ public sealed class ScrollModeTests
             }
         }
     }
+
+    // 跟着屏幕刷新信号出帧（mac ScrollClockTests.pulseTiming）
+    [TestMethod]
+    public void PulsesFollowTheScreen()
+    {
+        foreach (var hertz in new[] { 60, 75, 120, 144, 240 })
+        {
+            var interval = 1.0 / hertz;
+            // 第一帧是拨下去当场发的：紧跟着的那次刷新不再发；过了投递偏移已经超过半帧的照发
+            Assert.IsTrue(ScrollSmoothing.SkipsPulse(interval * 0.1, interval), $"{hertz}");
+            Assert.IsFalse(ScrollSmoothing.SkipsPulse(interval * 0.25, interval), $"{hertz}");
+            // 稳着走时：上一帧晚发了三成，离下一次刷新约七成帧长
+            Assert.IsFalse(ScrollSmoothing.SkipsPulse(interval * (1 - ScrollSmoothing.DeliveryPhase), interval), $"{hertz}");
+            Assert.IsTrue(ScrollSmoothing.PulseTimeout(interval) > interval * 2, $"{hertz}");
+            Assert.IsTrue(ScrollSmoothing.PulseTimeout(interval) <= ScrollMotion.MaxStep, $"{hertz}");
+        }
+    }
 }
