@@ -91,7 +91,6 @@ public static partial class L10nTable
         ("点开能提前结束、推后 5 分钟", "Click to end early or push back 5 minutes"),
         ("只算一次性的提醒。十分钟以上只写分钟，最后十分钟按秒走。",
             "Only one-time reminders count. It shows minutes until the last ten minutes, then counts seconds."),
-        ("点开能暂停、切歌、拖进度", "Click to pause, skip, or scrub"),
         ("封面的颜色跟着每首歌变，封面太灰时用强调色。", "Artwork color changes with each song, and uses the accent color when the artwork is too gray."),
 
         // SettingsSummary：行尾的状态（日期按界面语言的 Culture）
@@ -171,8 +170,8 @@ public static partial class L10nTable
         ("上次：{0}", "Last: {0}"),
         ("关掉的不再显示；右键移除，下次发来时再问。", "Sources turned off are no longer shown. Right-click to remove one; you’ll be asked again next time it sends."),
         ("怎么发", "How to Send"),
-        ("title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页）",
-            "title is required; optional: body, level (info / success / warning / error), duration (2–30 seconds), sound (1 plays the sound chosen above, or give a sound name), openUrl (a web page to open on click)"),
+        ("title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页，或已安装 App 自己的链接）",
+            "title is required; optional: body, level (info / success / warning / error), duration (2–30 seconds), sound (1 plays the sound chosen above, or give a sound name), openUrl (a web page or an installed app’s own link to open on click)"),
         ("不响", "None"),
         ("没能用这个文件", "Couldn’t use this file"),
         ("网址里带 sound=1 的提示才响；自己选的音频（20 MB 以内）提示出来时最多放 {0} 秒",

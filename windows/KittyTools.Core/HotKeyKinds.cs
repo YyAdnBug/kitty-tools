@@ -33,7 +33,7 @@ public static class HotKeyKinds
             };
 
     /// <summary>快捷键页的设置项（SettingsIndex 的 id）在哪一类：直达那一行时先换过去。</summary>
-    public static HotKeyKind OfItem(string id) => id is "hotkeys.shotTools" or "hotkeys.shotOutput" ? HotKeyKind.Capture : HotKeyKind.General;
+    public static HotKeyKind OfItem(string id) => id is "hotkeys.pinsClose" or "hotkeys.shotTools" or "hotkeys.shotOutput" ? HotKeyKind.Capture : HotKeyKind.General;
 
     /// <summary>此刻出哪几类：有快捷键的那几类（filled）；通用一直有；截图开着时截图与录制至少有「截图时」两组。</summary>
     public static List<HotKeyKind> Shown(IEnumerable<HotKeyKind> filled, bool screenshotOn)

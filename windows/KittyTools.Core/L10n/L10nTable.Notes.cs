@@ -180,7 +180,7 @@ public static partial class L10nTable
         // ---- 平滑滚动 ----
         ("拨一格滚多远；跟着 设置 › 蓝牙和其他设备 › 鼠标 里「一次滚动多少行」一起变",
             "How far one notch scrolls; changes with “Lines to scroll at a time” in Settings › Bluetooth & devices › Mouse"),
-        ("恢复默认（平滑程度、滚动距离）", "Restore Defaults (Smoothness, Scroll Distance)"),
+        ("恢复默认（滚动模式、平滑程度、滚动距离）", "Restore Defaults (Scrolling Mode, Smoothness, Scroll Distance)"),
         ("横向的滚轮（左右拨）；按住 Shift 拨的还是上下那个滚轮，跟着上面那一项",
             "The horizontal wheel (tilting left and right); rolling the vertical wheel with Shift held follows the setting above"),
         ("右边常贴着窗口的滚动条；下边（任务栏）最不容易碰到。这台电脑的屏调不了亮度，所以没有「亮度」。",

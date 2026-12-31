@@ -30,12 +30,8 @@ public static partial class L10nTable
         // ---- 平滑滚动
         ("平滑只管鼠标的滚轮，一格一格的和高分辨率的都算；精确式触控板本来就滑着滚，照系统的。按住修饰键时做什么在「修饰键」里。滑着的时候点一下鼠标就停下。",
             "Smoothing only affects mouse wheels, both notched and high-resolution; precision touchpads already scroll smoothly and work the way the system does. What holding a modifier key does is under “Modifier Keys”. Click the mouse to stop a glide."),
-        ("有的鼠标拨快了一下发好几格，照着滚；关掉后一下只滚一格",
-            "Some mice send several notches at once when you spin fast, and all of them count; turn off to scroll one notch at a time"),
         ("横着的滚轮、按住 Shift 拨的；关掉后左右照系统原样，反向照旧",
             "The horizontal wheel and scrolling with Shift held; turn off to scroll sideways the way the system does, still reversed if set"),
-        ("按住修饰键拨滚轮时：Shift 照样平滑，左右滚由程序自己做（浏览器、Office、资源管理器都认）；Ctrl 交给程序（缩放这类）。这两个不能改。",
-            "When you scroll with a modifier held: Shift still glides, and the app does the sideways scrolling (browsers, Office, and File Explorer all support it); Ctrl lets the app handle it (zooming and the like). These two can’t be changed."),
         ("按住 Alt 时", "While Holding Alt"),
         ("按住 Win 时", "While Holding Win"),
         // PLAN-v74：滚动模式、按住 Ctrl 平滑缩放
@@ -48,8 +44,8 @@ public static partial class L10nTable
             "With the pointer against an edge of the screen, each wheel notch changes brightness or volume by one step; rolling forward turns it up. With several screens, only the outer edges count; where two screens meet, the wheel scrolls as usual. Only notched mouse wheels: with Ctrl, Alt, Shift, or Win held, or in the apps excluded below, the wheel scrolls as usual. Volume shows the system volume flyout; brightness changes the screen under the pointer (a laptop’s own screen, or an external display with DDC/CI turned on in its menu) and shows the percentage in a notice."),
         ("指针在列表里的程序上时不平滑，上面的反向照旧。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动不平滑，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时照系统原样（也不反向）：系统不让普通程序碰它们的输入。",
             "While the pointer is over an app in this list, scrolling isn’t smoothed, but the reversing above still applies. Common virtual machines, remote desktop and remote control apps, full-screen games, and presentations aren’t smoothed automatically; add other games and apps that manage the wheel themselves. When an app running as administrator is in front, the wheel works the way the system does (no reversing either): Windows doesn’t let ordinary apps touch its input."),
-        ("普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调，按住 Alt 或 Win 能滚快、滚慢",
-            "An ordinary mouse wheel glides like a touchpad; adjust how long it glides and how far each notch goes, and hold Alt or Win to scroll faster or slower"),
+        ("普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调，按住 Alt 或 Win 能滚快、滚慢，按住 Ctrl 能平滑缩放",
+            "An ordinary mouse wheel glides like a touchpad; adjust how long it glides and how far each notch goes, hold Alt or Win to scroll faster or slower, and hold Ctrl to zoom smoothly"),
         ("在游戏、虚拟机、远程桌面这类自己管滚轮的程序里自动不平滑（反向照旧），也能自己加",
             "Automatically stops smoothing in apps that handle the wheel themselves, like games, virtual machines, and Remote Desktop (reversing still applies), and you can add your own"),
         // 英文搜索词：mac 那一串说的是 Option / Control

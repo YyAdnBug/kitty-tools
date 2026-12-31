@@ -1150,6 +1150,18 @@ internal static partial class SettingsUi
         return button;
     }
 
+    /// <summary>推进行行尾的状态原地换一句（PushRow 建的时候给过 value 的才有那一格）。</summary>
+    public static void SetPushValue(Button row, Core.SettingsSummary.RowValue value)
+    {
+        if (row.Content is Border { Child: Grid grid } &&
+            grid.Children.OfType<StackPanel>().LastOrDefault()?.Children.FirstOrDefault() is TextBlock label)
+        {
+            label.Text = value.Text;
+            label.Foreground = value.Problem ? Theme.Caution() : Theme.SecondaryText();
+            AutomationProperties.SetItemStatus(row, value.Text);
+        }
+    }
+
     /// <summary>
     /// 按钮去掉 Windows 指上去 / 按下去的底和描边（轻量样式的几个键，PLAN-v44）：推进行、侧栏的行、工具栏的 ‹ 用。
     /// 换成 hover / pressed 给的颜色（不给 = 透明）。border：指上去、按下去时的描边（不给 = 透明）。

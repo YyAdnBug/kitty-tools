@@ -96,6 +96,8 @@ public static class SettingsIndex
         new SettingsSubpage("windowSwitcher", "windows", "外观与窗口"),
         // PLAN-v61（mac SettingsSubpage.islandActions）
         new SettingsSubpage("island", "actions", "快捷动作"),
+        // mac SettingsSubpage.islandMedia
+        new SettingsSubpage("island", "media", "正在播放"),
     };
 
     /// <summary>子页的上一层（怎么写脚本 → 脚本命令；别的都回到页本身 = null）。</summary>
@@ -502,7 +504,7 @@ public static class SettingsIndex
         // 其他 App 发来的提示（PLAN-v45，id 和搜索词同 mac；设置是这台电脑自己的，不登记设置键）
         Row("general.externalNotices", "external", "接收其他 App 发来的提示", "外部推送,推送,通知,脚本,AI,命令行,kittytools,网址,url scheme,钩子,hooks");
         Row("general.externalSound", "external", "提示音", "声音,铃声,sound,外部推送");
-        Row("general.externalFormat", "external", "怎么发", "网址,格式,例子,notify,url scheme,start,PowerShell,Claude Code,Codex,hooks,脚本,命令行");
+        Row("general.externalFormat", "external", "怎么发", "网址,格式,例子,notify,activity,url scheme,start,PowerShell,Claude Code,Codex,hooks,脚本,命令行,进度,实时活动,按钮,等待,问我,确认,批准");
         // 权限（PLAN-v44 复查，mac GeneralPermissionsPage）：推进去的子页，Windows 只有麦克风这一行
         Row("general.microphone", "permissions", "麦克风", "权限,授权,隐私");
         Row("general.sync", "sync", "在几台电脑之间同步", "OneDrive,云盘,WebDAV,服务器,多台,几台,另一台,同步文件夹");
@@ -557,7 +559,7 @@ public static class SettingsIndex
         // 先后照页面（复查启动器 15：面板位置是页上第一行）；搜索词补齐 mac 的
         Row("launcher.panelPosition", null, "面板位置", "位置,跟随鼠标,上次位置,屏幕上方", "LauncherPanelPosition");
         Row("launcher.frequent", null, "空搜索框里列出常用", "常用,最近,使用记录,收藏", "LauncherShowsFrequent");
-        Row("launcher.browsers", null, "浏览器书签与历史", "书签,浏览历史,浏览器,Edge,Chrome,Firefox,Brave");
+        Row("launcher.browsers", null, "浏览器书签与历史", "书签,浏览历史,浏览器,Edge,Chrome,Firefox,Brave,没找到书签");
         Row("launcher.fileSearch", null, "建了索引的位置", "文件,文件搜索,搜文件,找文件,open,find,空格开头,索引,Windows 搜索,默认搜文件,直接搜文件");
         Row("launcher.everything", null, "装了 Everything 并且它在运行时用它搜", "Everything,文件搜索", "LauncherUseEverything");
         // 名单是用户攒的、只留这台电脑：不登记设置键（不归「恢复默认」管）
@@ -707,7 +709,7 @@ public static class SettingsIndex
         // PLAN-v56「自动停」（id 同 mac）
         Row("keepAwake.stopOnLock", null, "锁屏后停", "锁屏,离开,自动停,合盖,盒盖,合上盖子,lid closed,clamshell", "KeepAwakeStopOnLock");
         Row("keepAwake.lowBattery", null, "电量低时停", "电量,电池,节能模式,节电模式,省电,自动停", "KeepAwakeStopOnLowBattery", "KeepAwakeBatteryThreshold");
-        // PLAN-v31 插件（id 同 mac SettingsIndex：bluetoothSnooze.*、smoothScroll.*）；反向、边上的滚轮、停用名单不进恢复默认（同 mac resetKeys 只管两条滑块）
+        // PLAN-v31 插件（id 同 mac SettingsIndex：bluetoothSnooze.*、smoothScroll.*）；反向、边上的滚轮、停用名单不进恢复默认（同 mac resetKeys 只管滚动模式和两条滑块）
         Row("bluetoothSnooze.lidOnly", null, "只在合上盖子时关", "合盖,盖子", "BluetoothSnoozeLidOnly");
         Row("bluetoothSnooze.reopen", null, "醒来时重新打开蓝牙", "唤醒", "BluetoothSnoozeReopen");
         Row("smoothScroll.mode", null, "滚动模式", "经典,柔和,刷新率", "SmoothScrollMode");
@@ -746,8 +748,8 @@ public static class SettingsIndex
         Row("windowLayout.hotKeys", null, "快捷键", "左半屏,右半屏,上半屏,下半屏,四分之一,三分之一,三分之二,最大化,居中,还原,换屏,分屏");
         // 刘海岛（插件，PLAN-v61；id 照 mac SettingsIndex island.*，「顶部胶囊」一组 2026-12-30 从通用页搬来，那几句叫法照旧认）
         Row("island.shape", null, "外形", "形态,刘海,胶囊,灵动岛,顶部胶囊,样式,外观", "IslandShape");
-        Row("island.display", null, "显示在", "主显示器,所有显示器,外接显示器,多显示器,多屏,每块屏,显示器", "IslandDisplay");
-        Row("island.idleNotch", null, "空闲时也显示", "一直显示,常驻,常显,挡住,顶部胶囊,灵动岛,关闭刘海,关掉刘海", "IslandAlwaysShown");
+        Row("island.display", null, "显示在", "主显示器,所有显示器,外接显示器,多显示器,多屏,每块屏,显示器,没有刘海,假刘海", "IslandDisplay");
+        Row("island.idleNotch", null, "空闲时也显示", "一直显示,常驻,常显,挡住,顶部胶囊,灵动岛,假刘海,黑色刘海,关闭刘海,关掉刘海", "IslandAlwaysShown");
         Row("island.notchClicks", null, "点刘海打开", "点击,打开,展开,误触", "IslandNotchClicks");
         Row("island.hoverExpands", null, "停在刘海上自动展开", "顶部胶囊,灵动岛,悬停,停上去,自动展开", "IslandHoverExpands");
         Row("island.hoverDelay", null, "停多久展开", "悬停,自动展开,多久", "IslandHoverDelay");
@@ -756,10 +758,10 @@ public static class SettingsIndex
         Row("island.actions", "actions", "快捷动作", "截图,录屏,录音,识字,排序,顺序,那一排", "IslandActionOrder", "IslandActionsOff");
         Row("island.recording", null, "录屏、录音的计时", "顶部胶囊,灵动岛,活动,录屏,录音,计时", "CapsuleRecording");
         Row("island.reminder", null, "一小时内的提醒倒数", "顶部胶囊,灵动岛,活动,提醒,倒数", "CapsuleReminder");
-        Row("island.nowPlaying", null, "正在播放", "顶部胶囊,灵动岛,活动,音乐,歌,媒体,播放", "CapsuleNowPlaying");
-        Row("island.liveBars", null, "跳动条跟着声音跳", "波形,频谱,节奏,音乐,动画", "IslandLiveBars");
-        Row("island.lyrics", null, "歌词", "歌词,唱到哪,逐句,桌面歌词,音乐", "IslandLyrics");
-        Row("island.mediaColor", null, "跳动条和进度条的颜色", "正在播放,封面,颜色", "CapsuleMediaColor");
+        Row("island.nowPlaying", "media", "在刘海上显示正在播放", "顶部胶囊,灵动岛,活动,音乐,歌,媒体,播放,封面,切歌", "CapsuleNowPlaying");
+        Row("island.liveBars", "media", "跳动条跟着声音跳", "波形,频谱,节奏,音乐,动画", "IslandLiveBars");
+        Row("island.lyrics", "media", "歌词", "歌词,唱到哪,逐句,桌面歌词,音乐", "IslandLyrics");
+        Row("island.mediaColor", "media", "跳动条和进度条的颜色", "正在播放,封面,颜色", "CapsuleMediaColor");
         // PLAN-v33 插件；PLAN-v45 照 mac 2026-12-09「访达右键下一版」改成这几行（id 同 mac SettingsIndex：finderMenu.menu / items / icons /
         // compressSkip / trashAfterExtract；Windows 没有 folders、openWith、newFile 模板、keys）
         Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,子菜单,扩展,tar");
@@ -784,7 +786,7 @@ public static class SettingsIndex
             // 后半是用户找「截图翻译」「识字」那两行时会打的词：两行去掉了开关，搜它们落到这里改键（mac 0.12.1 同）
             "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素,贴进应用,截图自动粘贴,截图翻译,截图工具栏,翻译按钮,提取文字,图上选字,盖回原图,原图翻译,覆盖,原位");
         // 自己加的（PLAN-v69，搜索词同 mac）。不登记设置键：「恢复默认」不清它们（同 mac 全部恢复默认）
-        Row("hotkeys.custom", null, "自己加的", "自定义快捷键,应用快捷键,打开应用,启动应用,命令快捷键,脚本快捷键,搜索快捷键");
+        Row("hotkeys.custom", null, "自己加的", "自定义快捷键,应用快捷键,打开程序的快捷键,给程序设快捷键,打开应用,启动应用,命令快捷键,脚本快捷键,搜索快捷键");
         // 全屏游戏时停用快捷键（Windows 独有，mac「输密码时加按 ⌃」那个位置：截图时的两组和面板里的按键之间，单独一组）
         Row("hotkeys.fullscreen", null, "全屏游戏时停用快捷键", "全屏,游戏,演示,不响应,没反应", "HotKeyBlockFullscreen");
         Row("hotkeys.panels", null, "面板里的按键", "速查,恢复默认,全部恢复默认,还原快捷键");

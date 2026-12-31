@@ -49,6 +49,22 @@ public sealed class WebDavTests
         Assert.IsNull(WebDav.Folder("https://dav.example.com/", "../别处"), "文件夹里不许有 . / ..");
     }
 
+    /// <summary>被转到别的主机时说是哪台（只写主机名，不带路径和账号）；还是同一台、没说转到哪的照旧。</summary>
+    [TestMethod]
+    public void RedirectNamesTheOtherHost()
+    {
+        var from = new Uri("https://dav.example.com/dav/sync/");
+        Assert.AreEqual(
+            "连不上服务器：转到了 files.example.net:8443，请直接填这个地址",
+            WebDavFailure.Redirected(302, from, new Uri("https://me:pw@files.example.net:8443/login?next=x")).Message);
+        foreach (var same in new[] { new Uri("https://DAV.example.com/other/"), new Uri("/other/", UriKind.Relative), null })
+        {
+            var failure = WebDavFailure.Redirected(301, from, same);
+            Assert.AreEqual(WebDavError.Moved, failure.Error);
+            Assert.AreEqual("服务器让改用别的地址，检查地址是不是写全了", failure.Message);
+        }
+    }
+
     [TestMethod]
     public void ItemUrl()
     {

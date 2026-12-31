@@ -83,13 +83,76 @@ public sealed class BackupPlanTests
     public void WordingMatchesChoices()
     {
         var now = new DateTime(2026, 10, 5);
-        var (title, _, buttons) = BackupPlan.Wording("坏了", now.AddDays(-1), lost: false, now);
+        var (title, _, buttons) = BackupPlan.Wording("坏了", now.AddDays(-1), lost: false, @"C:\data", null, now);
         Assert.AreEqual("数据打不开了", title);
         Assert.AreEqual(3, buttons.Length);
         Assert.IsTrue(buttons[0].Contains("10 月 4 日", StringComparison.Ordinal));
 
-        var none = BackupPlan.Wording("坏了", null, lost: false, now);
+        var none = BackupPlan.Wording("坏了", null, lost: false, @"C:\data", null, now);
         Assert.AreEqual(2, none.Buttons.Length);
+    }
+}
+
+[TestClass]
+public sealed class ArchiveLimitTests
+{
+    private static List<SettingsArchive.ArchiveClip> Clips(int count, int length = 1)
+        => Enumerable.Range(0, count).Select(index => new SettingsArchive.ArchiveClip { Text = new string('x', length) + index }).ToList();
+
+    private static JsonElement Note(int bytes)
+    {
+        using var document = JsonDocument.Parse("{\"body\":\"" + new string('x', bytes) + "\"}");
+        return document.RootElement.Clone();
+    }
+
+    [TestMethod]
+    public void ExportSaysWhichPartIsTooMuch()
+    {
+        Assert.IsNull(new SettingsArchive { Clips = Clips(SettingsArchive.MaxClips), Notes = new List<JsonElement> { Note(1 << 20) } }.ExportProblem());
+        Assert.AreEqual("片段和文字收藏超过 5000 条，先取消勾选「片段与收藏」", new SettingsArchive { Clips = Clips(SettingsArchive.MaxClips + 1) }.ExportProblem());
+        Assert.AreEqual("收藏夹超过 200 个，先取消勾选「片段与收藏」",
+            new SettingsArchive { ClipGroups = Enumerable.Range(0, SettingsArchive.MaxGroups + 1).Select(index => "g" + index).ToList() }.ExportProblem());
+        Assert.AreEqual("生词本超过 20000 条，先取消勾选「生词本」",
+            new SettingsArchive { Vocabulary = Enumerable.Range(0, SettingsArchive.MaxWords + 1).Select(_ => new SettingsArchive.ArchiveWord()).ToList() }.ExportProblem());
+        Assert.AreEqual("有便签的正文超过 1 MB，先取消勾选「便签」", new SettingsArchive { Notes = new List<JsonElement> { Note((1 << 20) + 1) } }.ExportProblem());
+        Assert.AreEqual("内容太多，先取消勾选「片段与收藏」", new SettingsArchive { Clips = Clips(34, 1 << 20) }.ExportProblem());
+    }
+
+    [TestMethod]
+    public void BackupDropsWholePartsAndSaysSo()
+    {
+        var fits = new SettingsArchive { Clips = Clips(3), Vocabulary = new List<SettingsArchive.ArchiveWord>() };
+        Assert.IsNull(fits.FitForBackup());
+        Assert.AreEqual(3, fits.Clips!.Count);
+
+        // 条数超了：整类不带，别的照备
+        var many = new SettingsArchive { Clips = Clips(SettingsArchive.MaxClips + 1), Notes = new List<JsonElement> { Note(10) } };
+        Assert.AreEqual("片段与收藏太多，自动备份里没带，可以手动导出", many.FitForBackup());
+        Assert.IsNull(many.Clips);
+        Assert.AreEqual(1, many.Notes!.Count);
+
+        // 有一条正文太长：说法不一样（这种手动也导不出）
+        var longNote = new SettingsArchive { Notes = new List<JsonElement> { Note((1 << 20) + 1) } };
+        Assert.AreEqual("有便签的正文超过 1 MB，自动备份里没带便签", longNote.FitForBackup());
+        Assert.IsNull(longNote.Notes);
+
+        // 整个文件太大：先去掉最大的那一类，够了就停；空着的不会被说成太多
+        var big = new SettingsArchive { Clips = Clips(3), Vocabulary = new List<SettingsArchive.ArchiveWord>(), Notes = Enumerable.Range(0, 33).Select(_ => Note(1 << 20)).ToList() };
+        Assert.AreEqual("便签太多，自动备份里没带，可以手动导出", big.FitForBackup());
+        Assert.AreEqual(3, big.Clips!.Count);
+        Assert.IsNull(big.Notes);
+    }
+
+    [TestMethod]
+    public void RecoveryTellsWhereTheTextCopiesAre()
+    {
+        var now = new DateTime(2026, 10, 8, 16, 0, 0);
+        var with = BackupPlan.Wording("x", null, lost: false, @"C:\data", now.Date.AddDays(-1), now).Text;
+        StringAssert.Contains(with, @"C:\data");
+        StringAssert.Contains(with, "凭据管理器");
+        StringAssert.Contains(with, "没有可用的数据库备份");
+        StringAssert.Contains(with, "选 10 月 7 日（昨天）那一份");
+        Assert.IsFalse(BackupPlan.Wording("x", null, lost: false, @"C:\data", null, now).Text.Contains("从备份恢复", StringComparison.Ordinal));
     }
 }
 

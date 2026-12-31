@@ -47,9 +47,12 @@ internal static class UpdateService
     /// <summary>发现的新版本怎么写：正式版是版本号，测试版带构建号（跳过、提示过也按它记）。</summary>
     public static string? AvailableVersion => Available?.Name;
 
-    /// <summary>托盘、主界面、启动器底栏挂不挂「更新到 x」：有新版本、而且没被「跳过这个版本」跳过（关于页照样写有新版本）。</summary>
+    /// <summary>
+    /// 托盘、主界面、启动器底栏挂不挂「更新到 x」：有新版本、而且没被「跳过这个版本」跳过（关于页照样写有新版本）；
+    /// 已经装好、只差重新打开时也没有（mac available(_:after: .installed)），后台下载跟着它，也不会把装好的那一版再下一遍。
+    /// </summary>
     public static string? OfferedVersion
-        => Available is { } found && found.Name != SettingsService.Current.UpdateSkippedVersion &&
+        => AutoUpdater.Installed is null && Available is { } found && found.Name != SettingsService.Current.UpdateSkippedVersion &&
            UpdateReleases.Counts(found.Prerelease, SettingsService.Current.UpdateEarlyAccess)
             ? found.Name
             : null;
@@ -207,6 +210,17 @@ internal static class UpdateService
             return;
         }
 
+        // 已经装好、只差重新打开：不再查，点了菜单的说一声（mac check .installed）
+        if (AutoUpdater.Installed is not null)
+        {
+            if (userInitiated)
+            {
+                AutoUpdater.ShowInstalled();
+            }
+
+            return;
+        }
+
         if (State == CheckState.Checking)
         {
             _menuWaiting |= userInitiated;
@@ -263,9 +277,9 @@ internal static class UpdateService
 
         var tell = userInitiated || _menuWaiting;
         _menuWaiting = false;
-        if (AutoUpdater.IsBusy)
+        if (AutoUpdater.IsBusy || AutoUpdater.Installed is not null)
         {
-            // 查着的时候点了「更新到 x」（入口在复查期间留着）：已经在装了，这次的结果不要（mac）
+            // 查着的时候点了「更新到 x」（入口在复查期间留着）：已经在装了、装好了，这次的结果不要（mac）
             SetState(CheckState.Idle);
             return;
         }

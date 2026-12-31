@@ -61,7 +61,7 @@ public sealed class SettingsIndexTests
                  {
                      ("general", "permissions"), ("general", "sync"), ("general", "backup"), ("screenshot", "capture"), ("screenshot", "history"),
                      ("translate", "services"), ("translate", "lookup"), ("translate", "history"), ("notes", "deck"),
-                     ("launcher", "fileScope"), ("screenshot", "upload"), ("windowSwitcher", "windows"),
+                     ("launcher", "fileScope"), ("screenshot", "upload"), ("windowSwitcher", "windows"), ("island", "media"),
                  })
         {
             Assert.IsTrue(SettingsIndex.In(page, sub).Any(), $"{page}.{sub}");
@@ -159,12 +159,26 @@ public sealed class SettingsIndexTests
         Assert.AreEqual(HotKeyKind.Plugins, HotKeyKinds.Of("keepAwake"));
         Assert.AreEqual(HotKeyKind.Capture, HotKeyKinds.OfItem("hotkeys.shotTools"));
         Assert.AreEqual(HotKeyKind.Capture, HotKeyKinds.OfItem("hotkeys.shotOutput"));
+        Assert.AreEqual(HotKeyKind.Capture, HotKeyKinds.OfItem("hotkeys.pinsClose"));
         Assert.AreEqual(HotKeyKind.General, HotKeyKinds.OfItem("hotkeys.blocked"));
+        Assert.AreEqual(HotKeyKind.General, HotKeyKinds.OfItem("hotkeys.custom"));
 
         CollectionAssert.AreEqual(new[] { HotKeyKind.Text, HotKeyKind.General }, HotKeyKinds.Shown(new[] { HotKeyKind.Text }, screenshotOn: false));
         CollectionAssert.AreEqual(new[] { HotKeyKind.Capture, HotKeyKind.General }, HotKeyKinds.Shown(Array.Empty<HotKeyKind>(), screenshotOn: true));
         CollectionAssert.AreEqual(new[] { HotKeyKind.Text, HotKeyKind.Capture, HotKeyKind.Plugins, HotKeyKind.General },
             HotKeyKinds.Shown(new[] { HotKeyKind.Plugins, HotKeyKind.Capture, HotKeyKind.Text }, screenshotOn: false), "先后固定");
+    }
+
+    /// <summary>登记了的每一项在设置窗里都有人挂（搜到了点进去才到得了那一行）；快捷键页的直接写成 Anchor("…")。扫源码：挂的地方在 App 工程，单测够不着。</summary>
+    [TestMethod]
+    public void EveryItemIsAnchoredSomewhere()
+    {
+        var source = string.Concat(Directory.GetFiles(Path.Combine(L10nTests.WindowsRoot(), "KittyTools", "Settings"), "*.cs")
+            .Where(file => !file.EndsWith("SettingsWindow.Find.cs", StringComparison.Ordinal))
+            .Select(File.ReadAllText));
+        var missing = SettingsIndex.Items.Select(item => item.Id)
+            .Where(id => !source.Contains((id.StartsWith("hotkeys.", StringComparison.Ordinal) ? "Anchor(" : string.Empty) + "\"" + id + "\"", StringComparison.Ordinal));
+        Assert.AreEqual(string.Empty, string.Join(", ", missing));
     }
 
     /// <summary>行很多的表分批建（PLAN-v53，mac LauncherCommandsPage.limit）：第一屏先建，剩下的均分，不为最后一行单独排一次版。</summary>

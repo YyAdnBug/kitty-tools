@@ -33,6 +33,9 @@ public sealed class SyncRoundResult
     /// <summary>刹车停下的几类：类别 → 这一轮要删几条（点「继续」时记成额度）。</summary>
     public Dictionary<string, int> Waiting { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>等着确认的只有便签。</summary>
+    public bool OnlyNotesWait => Waiting.Count == 1 && Waiting.ContainsKey(NoteSyncFolder.NotesPart);
+
     /// <summary>别的电脑（device.json 里的名字，读不到名字就是编号）。</summary>
     public List<string> Devices { get; set; } = new();
 
@@ -244,7 +247,7 @@ public sealed class SyncRunner(
         result.FolderOk = true;
         result.Peers = snapshot.Peers
             .Where(peer => peer.Key != device.Id)
-            .Select(peer => new SyncPeer(peer.Value.Name ?? peer.Key, peer.Value.Seen))
+            .Select(peer => new SyncPeer(peer.Value.Name is { Length: > 0 } name ? name : T("没写名字的一台"), peer.Value.Seen))
             .OrderBy(peer => peer.Name, StringComparer.CurrentCulture)
             .ToList();
         result.Devices = result.Peers.Select(peer => peer.Name).ToList();
@@ -361,7 +364,11 @@ public sealed class SyncRunner(
         if (result.Waiting.Count > 0)
         {
             result.State = "confirm";
-            result.Message = T("同步要删掉 {0} 条，等你确认", result.Waiting.Values.Sum());
+            // 便签是放进「最近删除」、不是删掉，单独一种说法（mac NoteSyncer 的两处 wait）
+            var count = result.Waiting.Values.Sum();
+            result.Message = result.OnlyNotesWait
+                ? T("这一轮要把 {0} 条便签放进「最近删除」", count)
+                : T("这一轮要删掉 {0} 条{1}里的东西", count, L10n.List(result.Waiting.Keys.Select(Title).Distinct()));
             return result;
         }
 

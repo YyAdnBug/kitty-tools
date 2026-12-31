@@ -536,22 +536,20 @@ internal static class SettingsProbe
         window = await ShowAsync(shell, "notes");
         window.OpenSubpageForMotion("notes", "deck");
         await Task.Delay(300);
-        check(Find<Border>(window.ContentForProbe, "不显示药丸") is not null && Find<Border>(window.ContentForProbe, "悬停预览") is null, "D1 「悬停预览」没改过：页面上没有这一行");
+        check(Find<Border>(window.ContentForProbe, "悬停预览") is null, "D1 「悬停预览」没改过：页面上没有这一行");
         settings.NotesDeckPreview = false;
         SettingsService.Save();
         window.RebuildPageForProbe();
         await Task.Delay(300);
-        check(Find<Border>(window.ContentForProbe, "不显示药丸") is { } pill && SettingsUi.IsOff(pill) &&
-              Find<Border>(window.ContentForProbe, "悬停预览") is { } preview && !SettingsUi.IsOff(preview),
-            "L5 「一直展开」开着：「不显示药丸」灰、改过的「悬停预览」列出来、能拨");
+        check(Find<Border>(window.ContentForProbe, "悬停预览") is { } preview && !SettingsUi.IsOff(preview),
+            "L5 改过的「悬停预览」列出来、能拨");
         settings.NotesDeckAlwaysFanned = false;
         settings.NotesDeckOpensOnHover = true;
         SettingsService.Save();
         window.RebuildPageForProbe();
         await Task.Delay(300);
-        check(Find<Border>(window.ContentForProbe, "不显示药丸") is { } shownPill && !SettingsUi.IsOff(shownPill) &&
-              Find<Border>(window.ContentForProbe, "悬停预览") is { } offPreview && SettingsUi.IsOff(offPreview),
-            "L5 「悬停即打开」开着：「悬停预览」灰、「不显示药丸」能拨");
+        check(Find<Border>(window.ContentForProbe, "悬停预览") is { } offPreview && SettingsUi.IsOff(offPreview),
+            "L5 「悬停即打开」开着：「悬停预览」灰");
 
         // REVIEW R100：建好了能从外面直接打开那一条的编辑框；满 50 条不加
         var reminder = new Reminder

@@ -228,9 +228,9 @@ public sealed class PanelSizeTests
         Assert.AreEqual(14.5, LauncherListLayout.RowsFor(max, 2));
         Assert.AreEqual(8.5, LauncherListLayout.RowsFor(min + 2.2 * LauncherListLayout.RowHeight, 2));
         Assert.AreEqual(14.5, LauncherListLayout.RowsFor(10_000, 2));
-        // 路径模式那条 9 高的线也算：半行以内差这 9 就会吸到另一档
+        // 路径模式固定着的那一行多 13（它自己的上下内缩 + 一条线）也算：半行以内差这么多就会吸到另一档
         Assert.AreEqual(8.5, LauncherListLayout.RowsFor(LauncherListLayout.HeightRange(0, 1).Min + 2 * LauncherListLayout.RowHeight, 0, 1));
-        Assert.AreEqual(9, LauncherListLayout.ListChrome(1, 1) - LauncherListLayout.ListChrome(1));
+        Assert.AreEqual(LauncherListLayout.PinnedChrome, LauncherListLayout.ListChrome(1, 1) - LauncherListLayout.ListChrome(1));
         // 默认 8.5 行和原来一样；拖到 10.5 行就多露两行
         var rows = Enumerable.Repeat(LauncherListLayout.RowHeight, 30).ToList();
         Assert.AreEqual(2 * 6 + 8.5 * 40, LauncherListLayout.ListHeight(rows, 0));

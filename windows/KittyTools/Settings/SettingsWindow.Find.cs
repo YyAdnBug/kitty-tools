@@ -38,7 +38,8 @@ internal sealed partial class SettingsWindow
     internal static bool Shown(SettingsItem item) => SettingsIndex.IsListed(item, IsChanged) && item.Id switch
     {
         "notes.deckDisplay" => Displays.All().Count > 1,
-        "hotkeys.shotTools" or "hotkeys.shotOutput" => Features.IsOn(Feature.Screenshot),
+        "hotkeys.pinsClose" or "hotkeys.shotTools" or "hotkeys.shotOutput" => Features.IsOn(Feature.Screenshot),
+        "hotkeys.custom" or "finderMenu.scripts" => Features.IsOn(Feature.Launcher),
         // 以前单独选过录屏文件夹的才有这一行（录制页「保存到」下面）
         "record.separateFolder" => !string.IsNullOrWhiteSpace(SettingsService.Current.RecordDirectory),
         _ => true,
@@ -314,14 +315,9 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        var fade = new DoubleAnimation
-        {
-            From = from,
-            To = to,
-            Duration = new Duration(TimeSpan.FromSeconds(0.3)),
-            EnableDependentAnimation = true,
-            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
-        };
+        var fade = new DoubleAnimationUsingKeyFrames { EnableDependentAnimation = true };
+        fade.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = from });
+        fade.KeyFrames.Add(new SplineDoubleKeyFrame { KeyTime = TimeSpan.FromSeconds(0.3), Value = to, KeySpline = Motion.OutSpline() });
         Storyboard.SetTarget(fade, ring);
         Storyboard.SetTargetProperty(fade, "Opacity");
         var storyboard = new Storyboard();

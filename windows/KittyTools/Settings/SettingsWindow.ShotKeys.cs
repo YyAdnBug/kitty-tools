@@ -57,52 +57,11 @@ internal sealed partial class SettingsWindow
     {
         var action = ShotPrefix + entry.Id;
         var current = ShotKeys.Current(entry.Id, SettingsService.Current.ScreenshotKeys);
-        var box = new Button
-        {
-            MinWidth = 180,
-            MinHeight = 32,
-            Padding = new Thickness(10, 2, 30, 2),
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        _hotKeyBoxes[action] = box;
-        box.Click += (_, _) =>
-        {
-            if (_recordingAction != action)
-            {
-                BeginRecording(action);
-            }
-        };
-        box.LostFocus += (_, _) =>
-        {
-            if (_recordingAction == action)
-            {
-                StopRecording(action, null);
-            }
-        };
         var restore = new MenuFlyoutItem { Text = T("恢复默认"), IsEnabled = current != entry.Default };
         restore.Click += (_, _) => RestoreHotKey(action);
-        var clearItem = new MenuFlyoutItem { Text = T("清除"), IsEnabled = current is not null };
-        clearItem.Click += (_, _) => ClearHotKey(action);
-        box.ContextFlyout = new MenuFlyout { Items = { restore, clearItem } };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(box, T("点一下后按新的键；右键可恢复默认"));
-
-        var clear = new Button
-        {
-            Content = new FontIcon { Glyph = "", FontSize = 10 },
-            Padding = new Thickness(6),
-            Margin = new Thickness(0, 0, 3, 0),
-            MinWidth = 0,
-            MinHeight = 0,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center,
-            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            BorderThickness = new Thickness(0),
-        };
-        AddClearButton(box, clear, action);
-        var recorder = new Grid { VerticalAlignment = VerticalAlignment.Center };
-        recorder.Children.Add(box);
-        recorder.Children.Add(clear);
+        var clear = new MenuFlyoutItem { Text = T("清除"), IsEnabled = current is not null };
+        clear.Click += (_, _) => ClearHotKey(action);
+        var recorder = RecorderBox(action, T("点一下后按新的键；右键可恢复默认"), restore, clear);
         var card = SettingsUi.Card(T(entry.Title), string.Empty, recorder, leading: KindTile.Create("capture", ShotKeyGlyph(entry), 20));
         _hotKeyCards[action] = card;
         return card;
@@ -198,6 +157,7 @@ internal sealed partial class SettingsWindow
             "save" => Glyphs.Save,
             "saveAs" => Glyphs.SaveAs,
             "pin" => Glyphs.Pin,
+            "paste" => Glyphs.OpenInNewWindow,
             "recognize" => Glyphs.Ocr,
             "translate" => Glyphs.Translate,
             "scroll" or "autoScroll" => Glyphs.LongScreenshot,
@@ -231,6 +191,7 @@ internal sealed partial class SettingsWindow
             {
                 SettingsService.Current.ScreenshotKeys = ShotKeys.Set(SettingsService.Current.ScreenshotKeys, owner.Id, null);
                 SettingsService.Save();
+                RedrawBinding(ShotPrefix + owner.Id);
                 Log.Info("settings.hotkey-reassign from=shot");
                 RecordShotKey(action, key, modifiers);
             });

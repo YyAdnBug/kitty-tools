@@ -1696,10 +1696,6 @@ internal sealed class ShellRuntime
             {
                 archive = ArchiveService.Build(Enum.GetValues<ArchiveSection>(), password: null);
             }
-            else if (daily)
-            {
-                ArchiveService.DailyProblem = null; // 今天那份已经有了
-            }
         }
         catch (Exception ex)
         {
@@ -1716,10 +1712,8 @@ internal sealed class ShellRuntime
                 NotesHost.BackupIfDue(directory, DateTime.Now);
                 if (dailyPath is not null && archive is not null)
                 {
-                    // 没写成的原因给设置页（mac backUpLocal 记进 settingsBackupProblem）
-                    ArchiveService.DailyProblem = ArchiveService.WriteDaily(dailyPath, archive) is null
-                        ? T("没能备份：写不进数据目录（盘满了，或者文件被占着）")
-                        : null;
+                    // 没写成的原因、哪一类太多没带给设置页（mac backUpLocal 记进 settingsBackupProblem）
+                    ArchiveService.DailyProblem = ArchiveService.WriteDaily(dailyPath, archive);
                 }
 
                 if (!string.IsNullOrEmpty(copyFolder))
@@ -1763,11 +1757,12 @@ internal sealed class ShellRuntime
     /// 安装程序 / 卸载叫退（--quit）、数据库恢复后重开、更新后重开都不装：装进马上要被覆盖或删掉的目录只会留下 *.old。
     /// relaunch：退出后再打开一个（换了界面语言的「现在重新打开」，PLAN-v37）：便签问过、收尾做完才起新进程，新进程带 --restarted
     /// 等这个放掉单实例（同数据库恢复后重开）；便签那一问选了取消就都不做。
+    /// confirmed：便签已经问过了（更新后重开：新进程起来之前就得问完，AutoUpdater.ReopenAsync）。
     /// </summary>
-    public void Exit(bool installUpdate = false, bool relaunch = false)
+    public void Exit(bool installUpdate = false, bool relaunch = false, bool confirmed = false)
     {
         // 便签有改动落不下去：先问（同 mac）；选了取消就不退
-        if (!NotesHost.ConfirmQuit())
+        if (!confirmed && !NotesHost.ConfirmQuit())
         {
             return;
         }

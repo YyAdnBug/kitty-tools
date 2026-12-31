@@ -258,6 +258,12 @@ internal sealed partial class SettingsWindow
         // 新功能标记：换到这一页时算一遍（看着的这页原来标着的留着，换页才没）
         _whatsNewShown = WhatsNew.Shown(_currentPage, WhatsNewHost.Current(), _whatsNewShown);
         RebuildSidebar();
+        if (!_active && _everShown)
+        {
+            // 在后台重建的（同步改了设置）：新建的分段也是中性灰，回到前台才换回强调色
+            MarkSegments();
+        }
+
         if (_later.Count > 0)
         {
             StartLater();

@@ -180,8 +180,4 @@ public sealed record NoteEntry
         CanonicalJson.WriteString(Title, builder);
         return builder.Append('}').ToString();
     }
-
-    /// <summary>导出时能不能带「便签」这一类（mac notesFit）：条数不超过上限、每条正文不超过单条上限。</summary>
-    public static bool Fit(IReadOnlyCollection<NoteEntry> notes)
-        => notes.Count <= MaxNotes && notes.All(note => Encoding.UTF8.GetByteCount(note.Body) <= Note.MaxBodyBytes);
 }

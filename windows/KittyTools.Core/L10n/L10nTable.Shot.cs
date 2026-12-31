@@ -18,15 +18,6 @@ public static partial class L10nTable
         ("已拷贝，按 Ctrl+V 粘贴", "Copied. Press Ctrl+V to paste"),
 
         // ---- 晾衣绳从哪里叫出来（mac 说菜单栏、刘海，Windows 说屏幕最上沿、顶部胶囊）
-        ("停在屏幕顶边左半边", "Hover on the left half of the top edge"),
-        ("停在屏幕顶边右半边", "Hover on the right half of the top edge"),
-        ("停在屏幕顶边任意处", "Hover anywhere on the top edge"),
-        ("屏幕最上沿从左边到正中", "The very top of the screen, from the left to the middle"),
-        ("屏幕最上沿从正中到右边，最大化窗口的关闭按钮在这边，容易误触",
-            "The very top of the screen, from the middle to the right, where a maximized window’s Close button is, so it triggers more easily"),
-        ("屏幕最上沿哪儿都行，刘海岛除外", "Anywhere along the very top of the screen except the Notch"),
-        ("指针在那一段上停住一会儿，绳子就从屏幕顶上滑下来；停多久在「高级」里改。在最上沿按过鼠标、菜单开着时不出来，刘海岛占着的那一块归胶囊。也能在快捷键页设一个快捷键，或者从主界面叫出来。",
-            "Rest the pointer there and the line slides down from the top of the screen; change how long in “Advanced”. It stays up after you click along the top edge and while a menu is open, and the part under the top capsule belongs to the capsule. You can also set a shortcut on the Shortcuts page or bring it down from Home."),
         ("指针在屏幕最上沿停住这么久，晾衣绳才滑下来", "How long the pointer rests at the very top of the screen before Clothesline slides down"),
         ("挪动了就重新计时，所以沿着屏幕顶边划过去不会叫出来。", "Moving the pointer restarts the wait, so sweeping along the top edge won’t bring it down."),
         // 标注窗口、速查表

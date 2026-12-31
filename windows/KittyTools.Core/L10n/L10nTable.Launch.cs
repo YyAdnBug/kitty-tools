@@ -38,7 +38,7 @@ public static partial class L10nTable
         // ---- 设置 › 快捷键「自己加的」
         ("在启动器里选中应用、命令、网页搜索这些，按 Ctrl+K 选「设置快捷键…」，就会列在这里。",
             "In the Launcher, select an app, command, or web search, press Ctrl+K, and choose “Set Shortcut…”. It will be listed here."),
-        ("这台电脑上没有它，按了不会响应", "Not on this PC, so pressing it does nothing"),
+        ("这台电脑上找不到它了，按了没反应，可以清掉", "No longer on this PC, so it does nothing. You can clear it."),
         // ---- 资源管理器右键：新的几项（mac 说的是访达、替身、刘海岛，这里另写）
         ("在旁边新建文本文件", "New Text File Next to It"),
         ("新建文本文件到这个文件夹", "New Text File in This Folder"),
@@ -59,10 +59,13 @@ public static partial class L10nTable
             "Add a line “# @kitty.finder” at the top of a script to list it in File Explorer’s context menu instead of the Launcher. After it, you can say when it appears: files, folders, blank (empty space), or extensions such as png jpg. Leave it bare to always show it."),
         ("选中的东西按顺序交给脚本（PowerShell 里是 $args），在它们所在的文件夹里跑；选中一个文件夹时就在它里面跑。脚本以你的身份运行，只放信得过的。",
             "Selected items are passed to the script in order ($args in PowerShell). It runs in their folder, or inside the folder if only one is selected. Scripts run as you, so add only ones you trust."),
-        ("建好后用编辑器打开，里面有一段能直接跑的示例；改好保存，在资源管理器里右键就有它。",
-            "It opens in an editor with a working sample. Edit and save it, and it’s there when you right-click in File Explorer."),
+        ("在资源管理器里右键就有它。", "Right-click in File Explorer to find it."),
+        ("列在资源管理器右键里", "List in Explorer Menu"),
+        ("写了就不进启动器，改在资源管理器里右键时出现；选中的东西一个一个是参数（PowerShell 里是 $args），在它们所在的文件夹里跑。后面能写什么时候出：files、folders、blank（空白处），或者扩展名（png jpg）；要先添加「资源管理器右键」插件",
+            "Lists the script in File Explorer’s right-click menu instead of the Launcher. Each selected item is one argument ($args in PowerShell), and the script runs in the folder they’re in. After it you can say when to show: files, folders, blank (empty space), or extensions (png jpg). Requires the Explorer Menu plugin"),
         ("改好保存，在资源管理器里右键试试", "Edit and save it, then try it by right-clicking in File Explorer"),
         ("新建右键脚本", "New Context Menu Script"),
+        ("点一下后按新的组合；右键可清除", "Click, then press a new combination; right-click to clear it"),
         ("还没有右键用的脚本", "No context menu scripts yet"),
 
         // ---- PLAN-v69 §3.11 查漏那一批。出错的原因（ErrorText.For，全 App 共用；没有句号，接在标题下面）

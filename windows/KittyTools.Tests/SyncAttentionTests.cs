@@ -43,6 +43,20 @@ public sealed class SyncAttentionTests
         Assert.IsFalse(attention.Stopped(null, Minutes(100)), "从这一次停下开始数，不是从上一段");
     }
 
+    /// <summary>设置页那一行橙字：短句换成写了怎么办的，已经写全的原样，只有原因的前面接「上一轮没同步成」。</summary>
+    [TestMethod]
+    public void Detail_SaysWhatToDo()
+    {
+        Assert.AreEqual("找不到同步文件夹：没接上、被挪走或删了，找到了自己接着同步", SyncAttention.Detail(T("文件夹不在了"), server: false));
+        StringAssert.StartsWith(SyncAttention.Detail(T("同步文件夹还没下载完"), server: false), "同步文件夹里有文件还没下载到这台电脑");
+        StringAssert.StartsWith(SyncAttention.Detail(T("同步文件夹还没下载完"), server: true), "服务器上有文件还没拿下来");
+        StringAssert.Contains(SyncAttention.Detail(T(SyncRunner.NewerFormat), server: false), "先更新这台电脑上的");
+        StringAssert.Contains(SyncAttention.Detail(T(SyncRunner.ForeignFolder), server: false), "先停止同步");
+        Assert.AreEqual("上一轮没同步成：同步文件夹写不进去", SyncAttention.Detail(T("同步文件夹写不进去"), server: false));
+        var busy = T("服务器说请求太多，{0:HH:mm} 后接着同步", new DateTime(2026, 12, 31, 9, 30, 0));
+        Assert.AreEqual(busy, SyncAttention.Detail(busy, server: true));
+    }
+
     [TestMethod]
     public void Classify_RunnerMessages()
     {

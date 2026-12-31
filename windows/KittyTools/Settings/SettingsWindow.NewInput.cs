@@ -1,4 +1,4 @@
-// input 块（PLAN-v74）这一轮新加的设置行：一行一个方法，由 settings 块放进各页（PLAN-v62 §3 第 6 条、PLAN-v74 §3.9）。行为在 SmoothScroll/。
+// 平滑滚动页 PLAN-v74 加的两行和几句小字（.SmoothScroll.cs 里摆）。行为在 SmoothScroll/。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Xaml.Controls;
@@ -47,7 +47,7 @@ internal sealed partial class SettingsWindow
     /// <summary>「快速拨时滚得更远」的小字（mac 0.12.1 换的说法：连着快拨几下会越滚越远）。</summary>
     private static string ScrollAccelerationHint() => T("连着快拨几下会越滚越远；关掉后每一格一样远");
 
-    /// <summary>「平滑程度」的小字：拨一格大约滑几秒，跟着模式和距离变（代替只看平滑程度的 StrengthHint）。</summary>
+    /// <summary>「平滑程度」的小字：拨一格大约滑几秒，跟着模式和距离变。</summary>
     private static string SmoothGlideHint(Settings settings)
         => settings.SmoothScrollStrength > 0
             ? T("拨一格约滑 {0} 秒，越往右越久", SmoothScrollHost.ReadSettings(settings).PreviewSeconds().ToString("0.0", L10n.Culture))

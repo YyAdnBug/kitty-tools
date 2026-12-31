@@ -45,6 +45,8 @@ internal sealed partial class SettingsWindow
         ("@kitty.icon", T("图标"), T("一个 emoji、同一个文件夹里的图片文件名，或者 https 开头的图片网址（第一次用时下载一次，以后不再联网）；深色主题换一张写在 @kitty.iconDark；写 SF 符号名的照旧画脚本的图标")),
         ("@kitty.confirm", T("先确认再跑"), T("写一句话：Enter 第一下只显示这句，再按一次才跑；列表脚本打字时就跑，不能写")),
         ("@kitty.timeout", T("超时"), T("秒数，不写是 60 秒，写 0 不限")),
+        ("@kitty.finder", T("列在资源管理器右键里"),
+            T("写了就不进启动器，改在资源管理器里右键时出现；选中的东西一个一个是参数（PowerShell 里是 $args），在它们所在的文件夹里跑。后面能写什么时候出：files、folders、blank（空白处），或者扩展名（png jpg）；要先添加「资源管理器右键」插件")),
         ("@kitty.filter", T("只跑一次"), T("列表脚本才写：打完「关键词 空格」时跑一次，之后打的字由启动器按标题、说明过滤（认拼音、首字母），脚本收不到参数")),
     };
 
@@ -544,18 +546,39 @@ internal sealed partial class SettingsWindow
         ReviewAndSave(found.Text, ScriptTemplates.SuggestedName(found.Text, found.Language), found.Language);
     }
 
-    /// <summary>新来的一段脚本（从剪贴板新建、拖进来导入）：先给看一眼全文、说存成什么、接下来怎么用，点了才存。</summary>
+    /// <summary>新来的一段脚本（从剪贴板新建、拖进来导入）：先给看一眼全文、说存成什么、接下来怎么用，点了才存。不是脚本的不给存（存了哪儿都不列）。</summary>
     private void ReviewAndSave(string text, string name, ScriptLanguage language)
     {
-        var summary = ScriptCommand.Parse(text, Path.Combine(ScriptLibrary.DefaultFolder, name), ScriptLibrary.PythonAvailable()) switch
+        var parsed = ScriptCommand.Parse(text, Path.Combine(ScriptLibrary.DefaultFolder, name), ScriptLibrary.PythonAvailable());
+        if (parsed is null && !IsScriptTemplate(name))
         {
+            NoticeHost.Show(T("「{0}」不是脚本，不能导入", name), ScriptCommand.ProblemText(ScriptProblem.Unsupported), NoticeTone.Warning);
+            return;
+        }
+
+        var summary = parsed switch
+        {
+            { Script: { Finder: not null } } => T("存成「{0}」，在资源管理器里右键就有它", name),
             { Script: { Keyword: { } keyword } } => T("存成「{0}」，在启动器里输 {1} 试试", name, keyword),
             { Script: { } script } => T("存成「{0}」，在启动器里按名字「{1}」找它", name, script.Title),
             { Problem: { } problem } => T("存成「{0}」，现在还跑不了：{1}", name, ScriptCommand.ProblemText(problem)),
-            _ => T("存成「{0}」", name),
+            _ => T("存成「{0}」。名字里带 .template.：这是要先填值的模板，不会列在启动器里；填好、把名字里的 .template. 去掉才会列出来", name),
         };
         ScriptTextWindow.ReviewNew(name, text, summary, () => SaveScript(text, name, language, edit: false));
     }
+
+    /// <summary>文件名带 .template. 的：要先填值，不列出来（ScriptCommand.Parse 是 null）。</summary>
+    private static bool IsScriptTemplate(string name) => name.Contains(".template.", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>存好之后提示里那一句：接下来怎么用（mac ScriptCandidate.nextStep）。</summary>
+    private static string ScriptNextStep(string text, string path) => ScriptCommand.Parse(text, path, ScriptLibrary.PythonAvailable()) switch
+    {
+        { Script: { Finder: not null } } => T("在资源管理器里右键就有它"),
+        { Script: { Keyword: { } keyword } } => T("在启动器里输 {0} 试试", keyword),
+        { Problem: { } problem } => T("现在还跑不了：{0}；改好就能用", ScriptCommand.ProblemText(problem)),
+        null => T("填好里面要填的值、把名字里的 .template. 去掉，才会列在启动器里"),
+        _ => T("在启动器里按名字找它"),
+    };
 
     private void NewScriptExample()
     {
@@ -577,9 +600,7 @@ internal sealed partial class SettingsWindow
             ScriptLibrary.Edit(path);
         }
 
-        var keyword = text.Split('\n').Take(40).Select(ScriptCommand.Field).OfType<(string Prefix, string Key, string Value)>()
-            .FirstOrDefault(field => field.Key == "keyword").Value;
-        NoticeHost.Show(T("已存成「{0}」", Path.GetFileName(path)), next ?? (keyword is { Length: > 0 } ? T("在启动器里输 {0} 试试", keyword) : T("在启动器里按名字找它")),
+        NoticeHost.Show(T("已存成「{0}」", Path.GetFileName(path)), next ?? ScriptNextStep(text, path),
             NoticeTone.Success, new NoticeAction(T("在资源管理器中显示"), () => LauncherOpeners.Reveal(path), Opens: true));
         if (_currentPage == "launcher")
         {
@@ -587,7 +608,6 @@ internal sealed partial class SettingsWindow
         }
     }
 
-    /// <summary>「新建脚本」的小对话框（mac NewScriptSheet）：名字、关键词、结果给谁、用什么写；建好用编辑器打开。</summary>
     /// <summary>启动器「新建脚本」：停在脚本命令那一页、弹新建的小表单（同 mac 的 NewScriptSheet 从启动器打开）。</summary>
     internal void NewScriptFromLauncher()
     {
@@ -601,13 +621,19 @@ internal sealed partial class SettingsWindow
         _ = NewScriptAsync();
     }
 
-    private async Task NewScriptAsync()
+    /// <summary>
+    /// 「新建脚本」的小对话框（mac NewScriptSheet）：名字、用在哪（添加了「资源管理器右键」插件才有这一行）、关键词、结果给谁、用什么写；建好用编辑器打开。
+    /// forFinder：从「自己的脚本」那一页点的「新建右键脚本」——先选好右键。右键脚本没有关键词，也没有粘贴、列出来挑（没有地方出）。
+    /// </summary>
+    private async Task NewScriptAsync(bool forFinder = false)
     {
         TouchScriptsNew();
         // 占位字照 mac NewScriptSheet：名字空着就叫「新脚本」，关键词「可以不填，如 hello」（复查启动器 14）
         var title = new TextBox { Header = T("名字"), PlaceholderText = T("新脚本"), MaxLength = 60 };
         var keyword = new TextBox { Header = T("关键词"), PlaceholderText = T("可以不填，如 hello"), MaxLength = 24 };
-        var mode = new ComboBox { Header = T("结果给谁"), ItemsSource = ScriptModeTitles.Select(item => item.Title).ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var place = new ComboBox { Header = T("用在哪"), ItemsSource = new List<string> { T("启动器"), T("资源管理器右键") }, SelectedIndex = forFinder ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var modes = ScriptModeTitles.ToList();
+        var mode = new ComboBox { Header = T("结果给谁"), HorizontalAlignment = HorizontalAlignment.Stretch };
         var python = ScriptLibrary.PythonAvailable();
         var languages = new List<(ScriptLanguage Language, string Title)> { (ScriptLanguage.PowerShell, T("PowerShell（.ps1）")), (ScriptLanguage.Batch, T("批处理（.cmd）")) };
         if (python)
@@ -617,11 +643,17 @@ internal sealed partial class SettingsWindow
 
         var language = new ComboBox { Header = T("用什么写"), ItemsSource = languages.Select(item => item.Title).ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(title, T("脚本名字"));
+        AutomationProperties.SetName(place, T("用在哪"));
         AutomationProperties.SetName(keyword, T("关键词"));
         AutomationProperties.SetName(mode, T("结果给谁"));
         AutomationProperties.SetName(language, T("用什么写"));
         var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
         panel.Children.Add(title);
+        if (forFinder || Features.IsOn(Feature.FinderMenu))
+        {
+            panel.Children.Add(place);
+        }
+
         panel.Children.Add(keyword);
         panel.Children.Add(mode);
         panel.Children.Add(language);
@@ -633,11 +665,24 @@ internal sealed partial class SettingsWindow
         {
             var word = Word();
             help.Text = T("建好后用编辑器打开，里面有一段能直接跑的示例；改好保存，{0}{1}",
-                word.Length > 0 ? T("在启动器里输 {0} 就能跑。", word) : T("在启动器里按名字找它。"), string.Empty);
+                forFinder ? T("在资源管理器里右键就有它。") : word.Length > 0 ? T("在启动器里输 {0} 就能跑。", word) : T("在启动器里按名字找它。"), string.Empty);
         }
 
+        // 换了用在哪：关键词那一格、能选的结果方式跟着换；选着的右键里没有就回到第一种
+        void Place()
+        {
+            forFinder = place.SelectedIndex == 1;
+            keyword.Visibility = forFinder ? Visibility.Collapsed : Visibility.Visible;
+            var chosenMode = modes[Math.Max(0, mode.SelectedIndex)].Mode;
+            modes = ScriptModeTitles.Where(item => !forFinder || item.Mode is not (ScriptMode.Paste or ScriptMode.List)).ToList();
+            mode.ItemsSource = modes.Select(item => item.Title).ToList();
+            mode.SelectedIndex = Math.Max(0, modes.FindIndex(item => item.Mode == chosenMode));
+            Help();
+        }
+
+        place.SelectionChanged += (_, _) => Place();
         keyword.TextChanged += (_, _) => Help();
-        Help();
+        Place();
         panel.Children.Add(help);
         if (!python)
         {
@@ -661,9 +706,10 @@ internal sealed partial class SettingsWindow
 
         var chosen = languages[Math.Max(0, language.SelectedIndex)].Language;
         var name = title.Text.Trim() is { Length: > 0 } typed ? typed : T("新脚本");
-        var word = Word();
-        var text = ScriptTemplates.Template(name, word.Length == 0 ? null : word, ScriptModeTitles[Math.Max(0, mode.SelectedIndex)].Mode, chosen);
+        var word = forFinder ? string.Empty : Word();
+        var text = ScriptTemplates.Template(name, word.Length == 0 ? null : word, modes[Math.Max(0, mode.SelectedIndex)].Mode, chosen, forFinder);
         SaveScript(text, ScriptTemplates.NewFileName(name, word, chosen), chosen, edit: true,
-            next: word.Length > 0 ? T("改好保存，在启动器里输 {0} 试试", word) : T("改好保存，在启动器里按名字「{0}」找它", name));
+            next: forFinder ? T("改好保存，在资源管理器里右键试试")
+                : word.Length > 0 ? T("改好保存，在启动器里输 {0} 试试", word) : T("改好保存，在启动器里按名字「{0}」找它", name));
     }
 }

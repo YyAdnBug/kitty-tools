@@ -1,4 +1,4 @@
-// pin 块（PLAN-v65）这一轮新加的设置行：一行一个方法，由 settings 块放进页里（PLAN-v62 §3 第 6 条）。规则在 Core 的 ShotFileName。
+// PLAN-v65 加的设置行「截图文件名」。规则在 Core 的 ShotFileName。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Xaml;
@@ -10,7 +10,7 @@ namespace KittyTools;
 internal sealed partial class SettingsWindow
 {
     /// <summary>
-    /// 放在：截图 › 高级 ›「存出去的文件」›「高缩放的屏按 100% 大小存」后面（mac ScreenshotTab.advanced「截图文件名」）。
+    /// 截图 › 高级 ›「存出去的文件」最后一行（mac ScreenshotTab.advanced「截图文件名」）。
     /// 小字是照现在的规则起的一个名字，边打边变；「插入」把那个词接在最后。交回的是重写小字：同一组「存成 JPG」拨了以后调它（扩展名跟着变）。
     /// </summary>
     private Action AddShotFileNameRow()

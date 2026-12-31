@@ -124,7 +124,9 @@ internal static partial class Recovery
     /// <summary>弹框：按钮和 choices 一一对应；没有可用备份时只有「重新开始 / 退出」。</summary>
     private static async Task<Choice> AskAsync(string reason, DateTime? backupDay, bool lost)
     {
-        var wording = BackupPlan.Wording(reason, backupDay, lost, DateTime.Now);
+        // 设置与数据的每日自动备份（JSON）：片段、文字收藏、生词本在里面还有一份，重新开始以后从它导回来
+        var settingsDay = ArchiveService.BackupFiles(ImportReview.DailyPrefix + "*.json").Select(ImportReview.DailyDay).FirstOrDefault(day => day is not null);
+        var wording = BackupPlan.Wording(reason, backupDay, lost, Paths.DataDirectory, settingsDay, DateTime.Now);
         var primary = backupDay is not null ? wording.Buttons[0] : T("重新开始");
         var secondary = backupDay is not null ? T("重新开始") : T("退出");
         var close = backupDay is not null ? T("退出") : string.Empty;
@@ -158,18 +160,18 @@ internal static partial class Recovery
             window.Content = root;
             window.Activate();
             await loaded.Task;
+            var content = new StackPanel { Spacing = 8, MaxWidth = 560 };
+            content.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap });
+            var open = new HyperlinkButton { Content = T("打开文件夹"), Padding = new Thickness(0) };
+            open.Click += (_, _) => SettingsWindow.OpenDataDirectory();
+            content.Children.Add(open);
             var dialog = new ContentDialog
             {
                 RequestedTheme = Theme.ElementTheme,
                 Title = title,
                 Content = KittyTools.Ui.EdgeScroll.ToRightEdge(new ScrollViewer
                 {
-                    Content = new TextBlock
-                    {
-                        Text = text,
-                        TextWrapping = TextWrapping.Wrap,
-                        MaxWidth = 560,
-                    },
+                    Content = content,
                     MaxHeight = 420,
                 }),
                 PrimaryButtonText = primary,
@@ -277,6 +279,10 @@ internal static partial class Recovery
                 if (Directory.Exists(from))
                 {
                     Directory.Move(from, to);
+                    if (name == BackupPlan.FolderName)
+                    {
+                        BringBackSettingsBackups(to, from);
+                    }
                 }
                 else
                 {
@@ -344,6 +350,26 @@ internal static partial class Recovery
         catch
         {
             // 删不掉也没关系（恢复时会被覆盖）。
+        }
+    }
+
+    /// <summary>
+    /// 重新开始时 backups\ 整个挪走了：里面设置与数据的自动备份（JSON，每天的和导入前的）拷一份回原处，设置里「从备份恢复」直接选得到
+    /// （mac bringBackSettingsBackups）。一份拷不成不连累别的；挪开的那份还在。
+    /// </summary>
+    private static void BringBackSettingsBackups(string aside, string folder)
+    {
+        foreach (var file in Directory.EnumerateFiles(aside, "*.json").Where(file => ImportReview.BackupTitle(file, DateTime.Now) is not null))
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"recovery.settings-backup-not-back {ex.GetType().Name}");
+            }
         }
     }
 }

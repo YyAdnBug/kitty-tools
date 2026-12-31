@@ -1,8 +1,8 @@
 // 设置 › 通用 › 其他 App 发来的提示（PLAN-v45 R241，照 mac Settings/ExternalNoticesPage.swift）：从「提示」一组最下面推进来。
 // 开关（默认关，开着才登记 kittytools:// 网址）、提示音（选单同提醒：不响 / 系统的 / 自己选过的文件 / 选择文件…，选了就试听）、
-// 来源（问过的程序和命令行，各一个开关，右键移除；关掉的不再显示，移除的下次发来时再问）、怎么发（例子能拷贝、字段说明）。
+// 来源（问过的程序和命令行，各一个开关，问过能不能带按钮的下面再一个，右键移除；关掉的不再显示，移除的下次发来时再问）、怎么发（例子能拷贝、字段说明）。
 // 开关、名单、提示音是这台电脑自己的（不导出、不同步，同 mac 不注册默认值）。行为在 Shell/PublicLinks.cs。
-// 「怎么发」下面默认收起的「更多例子」（PLAN-v58）：PowerShell、命令提示符、Claude Code、Codex、别的程序各一段，文字在 Core NotifyExamples。
+// 「怎么发」下面默认收起的「更多例子」（PLAN-v58）：PowerShell、命令提示符、带进度的任务、等你点一下、Claude Code（批准命令、提醒）、Codex、别的程序各一段，文字在 Core NotifyExamples。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -95,6 +95,7 @@ internal sealed partial class SettingsWindow
             var card = SettingsUi.Card(title, detail, allow, leading: leading);
             card.ContextFlyout = new MenuFlyout { Items = { remove } };
             _content.Children.Add(card);
+            AddExternalAsks(source);
         }
 
         if (sources.Count > 0)
@@ -115,7 +116,7 @@ internal sealed partial class SettingsWindow
         });
         format.Children.Add(new TextBlock
         {
-            Text = T("title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页）"),
+            Text = T("title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页，或已安装 App 自己的链接）"),
             FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
