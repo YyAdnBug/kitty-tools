@@ -129,6 +129,11 @@ internal static partial class MotionScreenProbe
                 await NotesAsync();
             }
 
+            if (Wanted("pin"))
+            {
+                await PinAsync();
+            }
+
             exitCode = 0;
         }
         catch (Exception ex)

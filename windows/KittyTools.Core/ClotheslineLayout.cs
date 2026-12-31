@@ -147,6 +147,27 @@ public static class ClotheslineLayout
     /// <summary>收起时往上滑多久（mac 0.2 s 缓入）。</summary>
     public const double HideSeconds = 0.2;
 
+    /// <summary>
+    /// 收起滑到一半（progress 0–1）时整排在多高（DIP）：从收起那一刻的高度（还在往下掉时不是 0）缓入滑到 height，
+    /// 不先跳到底（mac hide 的 tuck：fromValue 是 motion.lifted、easeIn）。
+    /// </summary>
+    public static double TuckHeight(double lifted, double height, double progress)
+        => lifted + (height - lifted) * ShelfCardRules.EaseIn(progress);
+
+    /// <summary>悬停时放大多少（mac hoverLift）。</summary>
+    public const double HoverLift = 1.03;
+
+    /// <summary>
+    /// 悬停抬起 amount（0–1，弹簧会冲过一点）时卡片的框：以夹子夹着的那一点为轴放大（mac scaleEffect，锚点 (0.5 + clip, 0)），
+    /// 夹子、顶边不动。
+    /// </summary>
+    public static RectD Lifted(RectD rect, string id, double amount)
+    {
+        var scale = 1 + (HoverLift - 1) * amount;
+        var pin = PinX(id, rect);
+        return new RectD(pin - (pin - rect.X) * scale, rect.Y, rect.Width * scale, rect.Height * scale);
+    }
+
     /// <summary>出来往下掉之前在多高（整块在屏幕顶边上面藏着，mac startFalling(from: 面板高 + 12)）。</summary>
     public static double FallHeight(double width) => PanelHeight(width) + 12;
 
@@ -318,7 +339,7 @@ public static class ClotheslineLayout
 
     /// <summary>
     /// 空格看大图的框（mac previewFrame）：按原图的 DIP 尺寸，放不下等比缩到可见区的 PreviewShare，最小 PreviewMin*，摆在可见区正中。
-    /// visible 是 DIP（Windows 传卡片下面那一块工作区，大图不压卡片）。
+    /// visible 是 DIP（绳子那一整排下面的工作区，mac 同：挂着的卡会压住大图的上沿）。
     /// </summary>
     public static RectD PreviewFrame(int pixelWidth, int pixelHeight, double scale, RectD visible)
     {
@@ -488,6 +509,32 @@ public struct ClotheslineLinger
         }
 
         return nowMs - left >= ClotheslineLayout.LingerMs;
+    }
+}
+
+/// <summary>
+/// 挂上来那一下右上角的结果角标（mac CardBadge：scale 0.4 + 淡入 / 淡出，都走 pop；停 badgeHold）：卡片摆着的时候画在分层窗口里，
+/// 逐帧来问这一刻多大、多透。
+/// </summary>
+public static class ClotheslineBadge
+{
+    /// <summary>弹出来以后停多久开始收（秒，mac badgeHold）。</summary>
+    public const double HoldSeconds = 1.3;
+
+    /// <summary>从多大弹出来、收的时候缩回多大。</summary>
+    public const double SmallScale = 0.4;
+
+    /// <summary>露面 elapsed 秒时的大小和不透明度；收完了交回 null。</summary>
+    public static (double Scale, double Opacity)? Pose(double elapsed)
+    {
+        var pop = MotionCurves.Of(MotionCurve.Pop)!.Value;
+        if (elapsed >= HoldSeconds + pop.SettleSeconds)
+        {
+            return null;
+        }
+
+        var shown = elapsed < HoldSeconds ? SpringEase.At(pop, elapsed) : 1 - SpringEase.At(pop, elapsed - HoldSeconds);
+        return (SmallScale + (1 - SmallScale) * shown, Math.Clamp(shown, 0, 1));
     }
 }
 

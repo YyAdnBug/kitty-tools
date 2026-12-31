@@ -20,7 +20,6 @@ public static partial class L10nTable
         ("转成 GIF（10 fps，长边 800）", "Convert to GIF (10 fps, 800 px Long Side)"),
         ("压缩（不超过 60%）", "Compress (to 60% or Less)"),
         ("全部存储（{0} 张）", "{0|Save All ({0} Image)|Save All ({0} Images)}"),
-        ("从历史里删掉…", "Delete from History…"),
         ("JPG 图片", "JPG Image"),
         ("PNG 图片", "PNG Image"),
 
@@ -65,18 +64,9 @@ public static partial class L10nTable
         ("没装中文识字组件", "The Chinese text recognition component isn’t installed"),
         ("已复制识别的文字", "Copied the recognized text"),
         ("识字失败", "Text recognition failed"),
-        ("这张还没存成文件", "This one isn’t saved as a file yet"),
-        ("先点「存储」", "Click “Save” first"),
-        ("从历史里删掉这一条？", "Delete This Item from History?"),
         ("删除这张截图？", "Delete This Screenshot?"),
         ("录制的文件不动，只是不在历史里了。", "The recording file stays; it just won’t be in history."),
         ("原图和标注都会删掉，已经存成文件的不动。", "The original and its annotations will be deleted. Files you’ve already saved aren’t affected."),
-        ("没有能拷贝的文件", "No files to copy"),
-        ("选中的原图和录制文件都不在了", "The selected originals and recording files are all gone"),
-        ("能在资源管理器、聊天窗口里粘贴", "You can paste them in File Explorer or a chat window"),
-        ("一张都没存成", "Nothing was saved"),
-        ("原图不在了，或者截图文件夹写不进去", "The originals are gone, or the screenshot folder can’t be written to"),
-        ("选中的都还没存成文件", "None of the selected items are saved as files yet"),
         ("删除这 {0} 项？", "{0|Delete {0} Item?|Delete {0} Items?}"),
         ("截图的原图和标注会删掉，已经存成文件的不动；录制的文件也不动，只是不在历史里了。", "Screenshot originals and annotations will be deleted; saved files aren’t affected. Recording files stay too; they just won’t be in history."),
 
@@ -289,5 +279,7 @@ public static partial class L10nTable
         ("在 设置 › 隐私和安全性 › 相机 里打开「允许桌面应用访问你的相机」", "Turn on “Let desktop apps access your camera” in Settings › Privacy & security › Camera"),
         ("录下的还在，下次打开 Kitty Tools 时再存一次", "What you recorded is still there. Kitty Tools tries to save it again the next time it opens."),
         ("这段录音不带系统声音", "This audio recording won’t include system audio"),
+        // 截图文件名那一行的样例里假装正在用的程序（PLAN-v65；mac 写的是「备忘录」）
+        ("记事本", "Notepad"),
     ];
 }

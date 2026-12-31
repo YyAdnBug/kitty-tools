@@ -172,7 +172,7 @@ internal static partial class ScreenshotOutput
 
             var folder = Path.Combine(TempFolder, "copy", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
-            var path = Path.Combine(folder, FileStem(DateTime.Now) + format.Extension);
+            var path = Path.Combine(folder, FileStem(DateTime.Now, AppFor(png)) + format.Extension);
             await File.WriteAllBytesAsync(path, data);
             return path;
         }
@@ -290,8 +290,9 @@ internal static partial class ScreenshotOutput
     /// <summary>
     /// quiet：存成了不出提示（截图历史一起存好几张时最后只说一句；刚截完的由卡片的角标说，ShotFeedback）；出错照样提示（SaveFailedAsync）。
     /// 存的是 Format 那样的（PLAN-v29 S5：存成 JPG、按 100% 存，scale 是截的那块屏的显示缩放）。
+    /// app：文件名里「App」填谁（截图历史给记下来的那个）；没给就是截的时候在用的程序，再没有就是现在的前台程序。
     /// </summary>
-    public static async Task<string?> QuickSavePngAsync(byte[] png, bool quiet = false, double scale = 1)
+    public static async Task<string?> QuickSavePngAsync(byte[] png, bool quiet = false, double scale = 1, string? app = null)
     {
         var folder = SaveFolder;
         try
@@ -313,7 +314,7 @@ internal static partial class ScreenshotOutput
             return null;
         }
 
-        var path = UniquePath(folder, FileStem(DateTime.Now) + format.Extension);
+        var path = UniquePath(folder, FileStem(DateTime.Now, app ?? AppFor(png)) + format.Extension);
         try
         {
             await File.WriteAllBytesAsync(path, data);
@@ -335,11 +336,12 @@ internal static partial class ScreenshotOutput
 
     /// <summary>另存为，从自家的窗口里点的（钉图、截图历史）：不置顶的窗口借置顶的隐藏窗口当主人，关掉以后前台还给它（HiddenWindow.PickerOwner）。
     /// 指针停在钉图上点的，前台本来是别的程序：还给那个程序，不把钉图提成前台。</summary>
-    public static async Task<string?> SavePngAsAsync(Microsoft.UI.Windowing.AppWindow appWindow, byte[] png, double scale = 1)
+    public static async Task<string?> SavePngAsAsync(
+        Microsoft.UI.Windowing.AppWindow appWindow, byte[] png, double scale = 1, string? app = null)
     {
         var id = appWindow.Id;
         var front = Foreground.Get();
-        var path = await SavePngAsAsync(HiddenWindow.PickerOwner(id), png, scale);
+        var path = await SavePngAsAsync(HiddenWindow.PickerOwner(id), png, scale, app);
         HiddenWindow.AfterPicker(front == default ? id : Microsoft.UI.Win32Interop.GetWindowIdFromWindow(front));
         return path;
     }
@@ -352,7 +354,7 @@ internal static partial class ScreenshotOutput
     {
         var front = Foreground.Get();
         PlaceOwner(near);
-        var path = await SavePngAsAsync(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(HiddenWindow.Hwnd), png, scale);
+        var path = await SavePngAsAsync(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(HiddenWindow.Hwnd), png, scale, null);
         PlaceOwner(default);
         // 主人看不见，系统可能把前台给了钉图这些自家的窗口；已经切到别的程序的不动
         var now = Foreground.Get();
@@ -372,14 +374,14 @@ internal static partial class ScreenshotOutput
     /// <summary>
     /// 另存为：对话框挂在 owner 这扇窗口上。存的是 Format 那样的，对话框只给那一种类型（PLAN-v29 S5，同 mac）。
     /// </summary>
-    private static async Task<string?> SavePngAsAsync(Microsoft.UI.WindowId owner, byte[] png, double scale)
+    private static async Task<string?> SavePngAsAsync(Microsoft.UI.WindowId owner, byte[] png, double scale, string? app)
     {
         try
         {
             var format = Format;
             var picker = new FileSavePicker(owner)
             {
-                SuggestedFileName = FileStem(DateTime.Now),
+                SuggestedFileName = FileStem(DateTime.Now, app ?? AppFor(png)),
                 DefaultFileExtension = format.Extension,
             };
             picker.FileTypeChoices.Add(format.TypeTitle, new List<string> { format.Extension });
@@ -439,13 +441,14 @@ internal static partial class ScreenshotOutput
             Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
     }
 
-    /// <summary>
-    /// 存出去的截图叫什么（不带扩展名）：「截图 2026-10-25 18.15.46」，前缀跟着存的那一刻的界面语言（mac shot.fileName：Screenshot）；
-    /// 存下来就是用户的文件名，之后不拿它认东西。
-    /// </summary>
-    internal static string FileStem(DateTime now)
-        => L10n.Id("shot.fileName", "截图") + " " + now.ToString("yyyy-MM-dd HH.mm.ss", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>存出去的截图叫什么（不带扩展名）：照设置 › 截图 › 高级「截图文件名」的规则（Core ShotFileName），留空是「截图 2026-10-25 18.15.46」。</summary>
+    internal static string FileStem(DateTime date, string? app)
+        => ShotFileName.Name(SettingsService.Current.ScreenshotFileName, date, app);
 
+    /// <summary>这张图截的时候在用哪个程序（截图历史收下时记的）；没经过历史的（钉着的剪贴板图、文字卡）是现在的前台程序，自家的不算。</summary>
+    private static string? AppFor(byte[] png) => ShotHistory.SourceFor(png) ?? ScreenshotSession.ForegroundAppName();
+
+    /// <summary>同名的后面加「 2」「 3」（mac 同；原来是「 (2)」）。</summary>
     private static string UniquePath(string folder, string fileName)
     {
         var path = Path.Combine(folder, fileName);
@@ -454,11 +457,11 @@ internal static partial class ScreenshotOutput
             return path;
         }
 
-        var name = Path.GetFileNameWithoutExtension(fileName);
         var extension = Path.GetExtension(fileName);
+        var name = Path.GetFileNameWithoutExtension(fileName);
         for (var index = 2; index < 1000; index++)
         {
-            path = Path.Combine(folder, $"{name} ({index}){extension}");
+            path = Path.Combine(folder, $"{name} {index}{extension}");
             if (!File.Exists(path))
             {
                 return path;

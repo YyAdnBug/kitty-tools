@@ -10,6 +10,8 @@
 // 后台识（OcrService.RecognizeAsync，和「识字」同一条路：小字放大重认、词拼回一行；长截图按段解码，复查 C9），旧的也补；录屏、录音、GIF 不识。
 // 没装识字组件时这一轮停下、不记成识不成（复查 B11，同 OcrQueue），新截一张、重启、打开截图功能时再试。存在 shots 表的 ocr_text（null = 还没识，
 // "" = 识过、图里没字），历史窗口按它搜、命中时卡片底下露一行摘录。原图换过（马赛克打进原图、裁过）就清掉重识：打码底下的字不能留在库里。
+// 用户删掉的放得回来（PLAN-v65，mac 9a833139）：记录当场出库、图先留着，UndoRemove 放回来；5 分钟里没再删、清空历史、退出时才真删图。
+// 启动时清一次没有记录的图（RemoveOrphans，mac cabaef73）：删到一半退出、写好图还没入库就闪退留下的，界面里看不到、也不算进上限。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
@@ -90,9 +92,11 @@ internal sealed class ShotHistory
     {
         _database = database;
         _queue = queue;
+        var startedAt = DateTime.UtcNow;
         Directory.CreateDirectory(Folder);
         Reload();
         Prune();
+        RemoveOrphans(startedAt);
         // 还没识过字的（旧的、上次没识完的）：闲下来时一条一条补
         ScheduleText();
     }
@@ -160,6 +164,11 @@ internal sealed class ShotHistory
     /// <summary>这份 PNG 是（或将是）历史里的哪一条：记好了的，或者正在记的；历史关着、没交给历史时是 null。</summary>
     public static string? ReservedIdFor(byte[] png) => IdFor(png) ?? (Reserved.TryGetValue(png, out var id) ? id : null);
 
+    /// <summary>这份 PNG 截的时候在用哪个程序（按引用，图被回收了跟着没）。</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], string> Sources = new();
+
+    public static string? SourceFor(byte[] png) => Sources.TryGetValue(png, out var source) ? source : null;
+
     private static void Remember(string id, byte[]? png)
     {
         if (png is not null)
@@ -191,6 +200,16 @@ internal sealed class ShotHistory
         PixelBounds? frame = null,
         string? source = null)
     {
+        // 文件名里的「App」要它（ScreenshotOutput.AppFor）：不记历史也留着，跟着图走
+        if (source is not null)
+        {
+            Sources.AddOrUpdate(originalPng, source);
+            if (composedPng is not null)
+            {
+                Sources.AddOrUpdate(composedPng, source);
+            }
+        }
+
         if (Instance is not { } history || !IsOn)
         {
             return null;
@@ -374,7 +393,8 @@ internal sealed class ShotHistory
         string id, IReadOnlyList<ShotAnnotationData> annotations, byte[] composedPng, Task<byte[]?>? maskedOriginal = null,
         (int Width, int Height)? croppedSize = null)
     {
-        if (Find(id) is null)
+        // 标的是一张钉图（A、右键「标注…」）：换到钉图上，不进历史
+        if (PinHost.TakesEdit(id, annotations, composedPng, maskedOriginal, croppedSize is not null) || Find(id) is null)
         {
             return;
         }
@@ -424,8 +444,7 @@ internal sealed class ShotHistory
 
             if (Find(id) is not { } item)
             {
-                // 写的这一会儿这一条被删了：刚写的也删掉
-                Erase(id);
+                EraseIfForgotten(id);
                 return;
             }
 
@@ -459,7 +478,7 @@ internal sealed class ShotHistory
             var bytes = await Task.Run(() => BytesOnDisk(id));
             if (Find(id) is null)
             {
-                Erase(id);
+                EraseIfForgotten(id);
                 return;
             }
 
@@ -605,8 +624,18 @@ internal sealed class ShotHistory
     public static bool FileExists(ShotItem item)
         => (item.FilePath ?? item.SavedPath) is { Length: > 0 } path && File.Exists(path);
 
-    /// <summary>删掉几条：记录和图都删，录制的文件不动（它归保存的文件夹管）。</summary>
-    public void Remove(IReadOnlyCollection<string> ids)
+    // ---- 删
+
+    /// <summary>用户删掉、还放得回来的那几批，后删的在后面（mac undoable）。</summary>
+    private readonly List<List<ShotItem>> _undoable = new();
+
+    private DispatcherQueueTimer? _forgetTimer;
+
+    /// <summary>
+    /// 删掉几条：记录当场删，录制的文件不动（它归保存的文件夹管）。<paramref name="undoable"/>：用户自己删的，图留 5 分钟、
+    /// UndoRemove 放得回来（mac undoWindow）；过期清理、清空历史的图当场删。
+    /// </summary>
+    public void Remove(IReadOnlyCollection<string> ids, bool undoable = false)
     {
         if (ids.Count == 0)
         {
@@ -614,11 +643,17 @@ internal sealed class ShotHistory
         }
 
         var doomed = new HashSet<string>(ids);
+        var batch = _items.Where(item => doomed.Contains(item.Id)).ToList();
         _items.RemoveAll(item => doomed.Contains(item.Id));
+        InTransaction(() =>
+        {
+            foreach (var id in doomed)
+            {
+                Execute("DELETE FROM shots WHERE id = $id;", id);
+            }
+        });
         foreach (var id in doomed)
         {
-            Execute("DELETE FROM shots WHERE id = $id;", id);
-            Erase(id);
             _versions.Remove(id);
             _textFailed.Remove(id);
             if (WritesDone(id).IsCompleted)
@@ -627,8 +662,154 @@ internal sealed class ShotHistory
             }
         }
 
-        Log.Info($"shots.removed count={doomed.Count}");
+        if (!undoable)
+        {
+            EraseAll(doomed.ToList());
+        }
+        else if (batch.Count > 0)
+        {
+            _undoable.Add(batch);
+            if (_forgetTimer is null)
+            {
+                _forgetTimer = _queue.CreateTimer();
+                _forgetTimer.Interval = TimeSpan.FromMinutes(5);
+                _forgetTimer.IsRepeating = false;
+                _forgetTimer.Tick += (_, _) => ForgetRemoved();
+            }
+
+            // 每删一次重新计时（mac 同）
+            _forgetTimer.Stop();
+            _forgetTimer.Start();
+        }
+
+        Log.Info($"shots.removed count={doomed.Count} undoable={undoable}");
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// 把最近删的那一批放回来，交回放回来的编号（没有能放回来的是空的）。不当场按上限清：刚放回来就被清掉等于没放（mac undoRemove）。
+    /// 晾衣绳上原来挂着的不跟着挂回去（mac 同）。
+    /// </summary>
+    public List<string> UndoRemove()
+    {
+        if (_undoable.Count == 0)
+        {
+            return new List<string>();
+        }
+
+        var batch = _undoable[^1];
+        InTransaction(() => batch.ForEach(Insert));
+        _undoable.RemoveAt(_undoable.Count - 1);
+        var items = _items.Concat(batch).OrderByDescending(item => item.CreatedAt).ToList();
+        _items.Clear();
+        _items.AddRange(items);
+        Log.Info($"shots.restored count={batch.Count}");
+        Changed?.Invoke();
+        if (NextUnread() is not null)
+        {
+            ScheduleText();
+        }
+
+        return batch.Select(item => item.Id).ToList();
+    }
+
+    /// <summary>
+    /// 放不回来了：图真的删掉（5 分钟到了、清空历史、退出）。<paramref name="quitting"/>：退出那一刻线程池上的活跑不完，当场删
+    /// （ShellRuntime.FinishSession）。
+    /// </summary>
+    public void ForgetRemoved(bool quitting = false)
+    {
+        _forgetTimer?.Stop();
+        var ids = _undoable.SelectMany(batch => batch).Select(item => item.Id).ToList();
+        _undoable.Clear();
+        if (quitting)
+        {
+            ids.ForEach(Erase);
+        }
+        else if (ids.Count > 0)
+        {
+            EraseAll(ids);
+        }
+    }
+
+    /// <summary>清空整个历史：记录和图都删，刚删掉还能撤销的那几批也一起（mac clear）；录制的文件不动。</summary>
+    public void Clear()
+    {
+        Remove(_items.Select(item => item.Id).ToList());
+        ForgetRemoved();
+    }
+
+    /// <summary>写的这一会儿这一条被删了：还放得回来的留着，不然刚写的也删掉。</summary>
+    private void EraseIfForgotten(string id)
+    {
+        if (!_undoable.Any(batch => batch.Any(item => item.Id == id)))
+        {
+            Erase(id);
+        }
+    }
+
+    private static void EraseAll(List<string> ids) => _ = Task.Run(() => ids.ForEach(Erase));
+
+    /// <summary>一起成、一起不成（几条一批，不一条一条各自落盘；mac 第三轮体检 B9）。</summary>
+    private void InTransaction(Action run)
+    {
+        _database.BeginTransaction();
+        try
+        {
+            run();
+            _database.Commit();
+        }
+        catch
+        {
+            _database.Rollback();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// 目录里有、库里没有的图删掉，启动时做一次，只删这次启动之前就有的（ShotHistoryRules.Orphans）。直接问库里有哪些编号，不看 _items：
+    /// 它不含这一版不认识的种类（更新版本写的）。一条记录都没有时不清：库丢了、重建成空的也是这样，图还能自己捡回来（mac 同）。
+    /// </summary>
+    private void RemoveOrphans(DateTime startedAt)
+    {
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var statement = _database.Connection.Prepare("SELECT id FROM shots;"))
+        {
+            while (statement.Step())
+            {
+                if (statement.GetText(0) is { } id)
+                {
+                    known.Add(id);
+                }
+            }
+        }
+
+        if (known.Count == 0)
+        {
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var files = new DirectoryInfo(Folder).EnumerateFiles().Select(file => (file.Name, file.CreationTimeUtc)).ToList();
+                var orphans = ShotHistoryRules.Orphans(files, known, startedAt);
+                foreach (var name in orphans)
+                {
+                    TryDelete(Path.Combine(Folder, name));
+                }
+
+                if (orphans.Count > 0)
+                {
+                    Log.Info($"shots.orphans-removed count={orphans.Count}");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("shots.orphans-failed", ex);
+            }
+        });
     }
 
     /// <summary>过期的、超总量的清掉（启动时、每记一条之后）。</summary>
@@ -650,38 +831,42 @@ internal sealed class ShotHistory
         Math.Max(0, days),
         Math.Max(0, megabytes) * 1_048_576L);
 
+    /// <summary>写进库里（新记的一条、撤销删除放回来的）。</summary>
+    private void Insert(ShotItem item)
+    {
+        using var statement = _database.Connection.Prepare(
+            $"INSERT INTO shots({Columns}) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);");
+        statement.BindText(1, item.Id);
+        statement.BindText(2, ShotHistoryRules.StorageName(item.Kind));
+        statement.BindInt64(3, item.CreatedAt);
+        statement.BindInt64(4, item.PixelWidth);
+        statement.BindInt64(5, item.PixelHeight);
+        statement.BindInt64(6, (long)Math.Round(item.Scale * 100));
+        statement.BindText(7, item.Source);
+        statement.BindText(8, item.SavedPath);
+        statement.BindText(9, item.FilePath);
+        statement.BindText(10, ShotHistoryRules.EncodeAnnotations(item.Annotations));
+        if (item.PinnedAt is { } pinned)
+        {
+            statement.BindInt64(11, pinned);
+        }
+        else
+        {
+            statement.BindNull(11);
+        }
+
+        statement.BindInt64(12, item.Bytes);
+        statement.BindText(13, item.Frame is { } frame
+            ? $"{frame.Left},{frame.Top},{frame.Right},{frame.Bottom}"
+            : null);
+        statement.BindText(14, item.Text);
+        statement.Step();
+    }
+
     private void Add(ShotItem item)
     {
         _items.Insert(0, item);
-        using (var statement = _database.Connection.Prepare(
-            $"INSERT INTO shots({Columns}) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);"))
-        {
-            statement.BindText(1, item.Id);
-            statement.BindText(2, ShotHistoryRules.StorageName(item.Kind));
-            statement.BindInt64(3, item.CreatedAt);
-            statement.BindInt64(4, item.PixelWidth);
-            statement.BindInt64(5, item.PixelHeight);
-            statement.BindInt64(6, (long)Math.Round(item.Scale * 100));
-            statement.BindText(7, item.Source);
-            statement.BindText(8, item.SavedPath);
-            statement.BindText(9, item.FilePath);
-            statement.BindText(10, ShotHistoryRules.EncodeAnnotations(item.Annotations));
-            if (item.PinnedAt is { } pinned)
-            {
-                statement.BindInt64(11, pinned);
-            }
-            else
-            {
-                statement.BindNull(11);
-            }
-
-            statement.BindInt64(12, item.Bytes);
-            statement.BindText(13, item.Frame is { } frame
-                ? $"{frame.Left},{frame.Top},{frame.Right},{frame.Bottom}"
-                : null);
-            statement.BindText(14, item.Text);
-            statement.Step();
-        }
+        Insert(item);
 
         // 日志可记 StorageName：图片、视频、GIF 这几种
         Log.Info($"shots.recorded kind={ShotHistoryRules.StorageName(item.Kind)} bytes={item.Bytes}");

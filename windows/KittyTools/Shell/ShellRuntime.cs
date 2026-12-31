@@ -1851,6 +1851,8 @@ internal sealed class ShellRuntime
         // 片段展开借着的剪贴板还没放回去就退出：现在放回
         ClipboardFormats.ReturnBorrowed();
         Clipboard?.CommitDeletion();
+        // 截图历史里刚删的：不能撤销了，图一起删掉（PLAN-v65）
+        ShotHistory.Instance?.ForgetRemoved(quitting: true);
         if (SettingsService.Current.ClipboardClearOnQuit && Clipboard?.Store is { } quitting)
         {
             Log.Info($"clipboard.cleared-on-quit count={quitting.ClearOrdinary()}");
@@ -2128,6 +2130,12 @@ internal sealed class ShellRuntime
                 break;
             case HotKeyActions.PinClipboard:
                 _ = PinHost.PinClipboardAsync();
+                break;
+            case HotKeyActions.PinsToggle:
+                PinHost.ToggleHidden();
+                break;
+            case HotKeyActions.PinsClose:
+                PinHost.CloseAllByUser();
                 break;
             case HotKeyActions.Home:
                 HomePanel.Toggle();

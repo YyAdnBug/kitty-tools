@@ -4,7 +4,7 @@
 // 弹簧夹、绳子画在盖在卡片上面的那层分层窗口里（ClotheslineLayer，块 4 复查 C1）；卡片在摆的时候，那层画它的快照转着摆
 // （CaptureFaceAsync），这扇小窗按转过的形状裁小（Clip）、被快照整个盖住，点它照样点在这里。
 // 悬停：右上角的图钉（固定 / 取消固定，mac cf6fd34f d1f37877）和 ✕ 从 0.6 弹到 1（系统关了动画效果时只出现），图不压暗（mac 第 2 批）；
-// mac 的「放大 3%、阴影变深」做不到（窗口不能逐帧改大小）。
+// 整张以夹子为轴放大 3%、影子加深（mac hoverLift，PLAN-v65：窗口逐帧改大小，深的那一层影画在 ClotheslineLayer 里）。
 // 单击当场拷贝（不等双击间隔，mac 4e49d698；双击的第一下也拷了）、双击改标注（录制的是打开）、拖出去是一个文件、右键一整套菜单（ClotheslineLayout.Menu），
 // 键盘 / 讲述人的上下文菜单键也弹这一套（mac 是读屏的自定义动作，WinUI 没有，块 4 复查 A11）。
 // 拖进文件夹就取下（mac 第 3 批）：拖的都是拖出目录里另做的一份——截图是拷贝，录制在同一块盘上是硬链接（常数时间，mac 克隆，块 4 复查 C3），
@@ -48,6 +48,12 @@ internal sealed partial class ClotheslineCard : Window
     private readonly TaskCompletionSource _imageReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _kept;
     private Grid? _result;
+    private Grid? _resultPop;
+    private string? _resultPath;
+
+    /// <summary>角标等着跟快照一起摆（画在分层窗口里）、从哪一刻开始弹的、画好的那张图。</summary>
+    private double? _heldSince;
+    private Microsoft.Graphics.Canvas.CanvasBitmap? _heldImage;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _resultTimer;
     private ShotItem _item;
     private string? _dragCopy;
@@ -56,12 +62,21 @@ internal sealed partial class ClotheslineCard : Window
     private bool _resultHeld;
     private SizeInt32 _clientSize;
 
+    /// <summary>悬停时像被拿起来一点（mac hoverLift，glide）：0 = 挂着，1 = 抬起，窗口跟着它逐帧变大。</summary>
+    private readonly FrameSpring _lift;
+    private bool _lifted;
+
     public ClotheslineCard(ShotItem item, bool kept)
     {
         MemoryProbe.Watch(this);
         _item = item;
         _kept = kept;
         _widthDip = ClotheslineLayout.CardWidth(item.PixelWidth, item.PixelHeight);
+        _lift = new FrameSpring(amount =>
+        {
+            LiftAmount = amount;
+            Clothesline.CardLifted();
+        });
         _root = new Grid
         {
             // HUD 一律深色（同角落缩略图）
@@ -78,7 +93,7 @@ internal sealed partial class ClotheslineCard : Window
 
         if (item.Kind != ShotKind.Shot)
         {
-            // 种类角标：HUD 胶囊（mac KindBadge：HUD 底、10 号半粗白字、左右 6 上下 2、没有外圈描边）
+            // 种类角标：HUD 胶囊（mac KindBadge：HUD 底、10 号半粗白字、左右 6 上下 2、没有外圈描边）；悬停时跟着图钉和 ✕ 一起淡掉
             _badge = new Border
             {
                 Background = new SolidColorBrush(Theme.Shot.HudFill),
@@ -88,10 +103,11 @@ internal sealed partial class ClotheslineCard : Window
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Bottom,
                 IsHitTestVisible = false,
+                OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) },
                 Child = new TextBlock
                 {
                     Text = ShotHistoryRules.Title(item.Kind),
-                    FontSize = 10,
+                    FontSize = 11,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
                 },
@@ -243,6 +259,22 @@ internal sealed partial class ClotheslineCard : Window
         }
     }
 
+    /// <summary>此刻抬起来多少（0–1，弹簧会冲过一点）。</summary>
+    public double LiftAmount { get; private set; }
+
+    /// <summary>挪到这个位置、改成这么大（物理像素，客户区）：逐帧调。大小没变只挪；抬起、放下那几帧一次设完，不先挪再变。</summary>
+    public void Place(int x, int y, int width, int height)
+    {
+        if (_clientSize.Width == width && _clientSize.Height == height)
+        {
+            MoveTo(x, y);
+            return;
+        }
+
+        _clientSize = new SizeInt32(width, height);
+        AppWindow.MoveAndResize(new RectInt32(x, y, width + FrameX, height + FrameY));
+    }
+
     /// <summary>露出来但不抢前台。</summary>
     public void Show() => AppWindow.Show(activateWindow: false);
 
@@ -376,28 +408,98 @@ internal sealed partial class ClotheslineCard : Window
            y >= AppWindow.Position.Y && y < AppWindow.Position.Y + AppWindow.Size.Height;
 
     /// <summary>
-    /// 挂上去那一下右上角弹出的结果角标（mac ClotheslineView 的 badge，b489ebd7）：拷贝的是 22 的强调色圆 + ✓，存过的是高 22 的胶囊
+    /// 挂上去那一下右上角弹出的结果角标（mac ClotheslineView 的 CardBadge，b489ebd7）：拷贝的是 22 的强调色圆 + ✓，存过的是高 22 的胶囊
     /// 文件夹 + 文件夹名（资源管理器里的名字：「桌面」不是「Desktop」，块 4 复查 A20）；投影 black 0.25、半径 3、往下 1（mac FlyCard）；
-    /// 从 0.4 弹到 1（pop）、淡入，停 1.3 s 淡掉。离右上各 6（mac 伸出卡片，不透明窗口画不出去）。
+    /// 从 0.4 弹到 1（pop）、淡入，停 1.3 s 缩回 0.4、淡掉。离右上各 6（mac 伸出卡片，不透明窗口画不出去）。
     /// 悬停出图钉和 ✕ 时先藏起来（都在右上）。系统关了动画效果时只淡入淡出。
-    /// hold：挂上来那一下要摆（Clothesline）——角标直接出来（不弹、不淡入），好一起拍进摆的快照里、跟着卡片一起摆；摆完
-    /// （ReleaseResult）再算 1.3 秒，最多等 4 秒。
+    /// hold：挂上来那一下要摆（Clothesline）——小窗这时被转着的快照盖着，角标由分层窗口按同一条时间线画在快照上（HeldBadge），
+    /// 摆完（ReleaseResult）还没到 1.3 秒就换回这里画。
     /// </summary>
     public void ShowResult(string? savedPath, bool hold = false)
+    {
+        _resultPath = savedPath;
+        if (!hold)
+        {
+            AddResult(pops: true, ClotheslineBadge.HoldSeconds);
+            return;
+        }
+
+        _resultHeld = true;
+        _heldSince = null;
+        // 兜底：一直没摆起来（快照没拍、位置变了）就照常在卡上弹
+        StartResultTimer(4);
+    }
+
+    /// <summary>摆着的时候分层窗口来要这一刻的角标（没有、收完了是 null）：第一次来要的那一刻起弹。</summary>
+    public ClotheslineLayerBadge? HeldBadge(double now, double scale)
+    {
+        if (!_resultHeld)
+        {
+            return null;
+        }
+
+        _heldSince ??= now;
+        if (ClotheslineBadge.Pose(now - _heldSince.Value) is not { } pose)
+        {
+            return null;
+        }
+
+        _heldImage ??= ClotheslineLayer.Badge(_resultPath is { Length: > 0 }, ResultFolder(), ResultTextWidth, scale);
+        return _heldImage is { } image ? new ClotheslineLayerBadge(image, pose.Scale, pose.Opacity) : null;
+    }
+
+    /// <summary>摆完了（或者这一次不转了）：角标换回卡片自己画，接着停剩下的那一截；还没弹过的照常弹。</summary>
+    public void ReleaseResult()
+    {
+        if (!_resultHeld)
+        {
+            return;
+        }
+
+        _resultHeld = false;
+        _resultTimer?.Stop();
+        _heldImage?.Dispose();
+        _heldImage = null;
+        var left = _heldSince is { } since
+            ? ClotheslineBadge.HoldSeconds - (System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency - since)
+            : ClotheslineBadge.HoldSeconds;
+        if (left > 0)
+        {
+            AddResult(pops: _heldSince is null, left);
+        }
+    }
+
+    /// <summary>存过的那份在哪个文件夹（拷贝的、说不出名字的是空的）。</summary>
+    private string ResultFolder()
+        => _resultPath is { Length: > 0 } path && Path.GetDirectoryName(path) is { Length: > 0 } directory
+            ? ShellIcons.DisplayName(directory)
+            : string.Empty;
+
+    /// <summary>文件夹名最多多宽：卡片窄了跟着收。</summary>
+    private double ResultTextWidth => Math.Max(40, _widthDip - 40);
+
+    private void AddResult(bool pops, double seconds)
     {
         if (_result is not null)
         {
             _root.Children.Remove(_result);
         }
 
-        var accent = Theme.Shot.Accent;
+        // 图钉和 ✕ 正露着：都在右上角，让给它们
+        if (_buttons.IsHitTestVisible)
+        {
+            _result = null;
+            return;
+        }
+
         var on = new SolidColorBrush(Theme.Shot.OnAccent);
+        var saved = _resultPath is { Length: > 0 };
         UIElement content = new FontIcon
         {
             Glyph = Glyphs.Check, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = on,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         };
-        if (savedPath is { Length: > 0 })
+        if (saved)
         {
             var row = new StackPanel
             {
@@ -405,13 +507,12 @@ internal sealed partial class ClotheslineCard : Window
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             };
             row.Children.Add(new FontIcon { Glyph = Glyphs.Folder, FontSize = 11, Foreground = on });
-            var folder = Path.GetDirectoryName(savedPath) is { Length: > 0 } directory ? ShellIcons.DisplayName(directory) : string.Empty;
-            if (folder.Length > 0)
+            if (ResultFolder() is { Length: > 0 } folder)
             {
                 row.Children.Add(new TextBlock
                 {
-                    Text = folder, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = on,
-                    MaxWidth = Math.Max(40, _widthDip - 40), TextTrimming = TextTrimming.CharacterEllipsis,
+                    Text = folder, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = on,
+                    MaxWidth = ResultTextWidth, TextTrimming = TextTrimming.CharacterEllipsis,
                     VerticalAlignment = VerticalAlignment.Center,
                 });
             }
@@ -423,52 +524,43 @@ internal sealed partial class ClotheslineCard : Window
         {
             Height = 22,
             MinWidth = 22,
-            Padding = savedPath is { Length: > 0 } ? new Thickness(8, 0, 8, 0) : new Thickness(0),
+            Padding = saved ? new Thickness(8, 0, 8, 0) : new Thickness(0),
             CornerRadius = new CornerRadius(11),
-            Background = new SolidColorBrush(accent),
+            Background = new SolidColorBrush(Theme.Shot.Accent),
             Child = content,
         };
         // 垫一块同样大小的黑圆角矩形给投影当形状（同角落缩略图的角标）
         var shape = new Microsoft.UI.Xaml.Shapes.Rectangle { RadiusX = 11, RadiusY = 11, Fill = new SolidColorBrush(Microsoft.UI.Colors.Black) };
-        // 外层管淡掉（XAML 的透明度过渡），里面那一层做弹出来的缩放（同 _buttons：一个元素不能两样都用）
-        var pop = new Grid { Children = { shape, badge } };
+        // 外层管淡掉（XAML 的透明度过渡），里面那一层做弹出来、缩回去的缩放（同 _buttons：一个元素不能两样都用）
+        _resultPop = new Grid { Children = { shape, badge } };
         var holder = new Grid
         {
-            Margin = new Thickness(6),
+            Margin = new Thickness(ClotheslineLayer.BadgeInset),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false,
-            OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(0.12) },
-            Children = { pop },
+            // 缩回去的那根弹簧（pop）约 0.18 秒走完，淡掉跟着它
+            OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.CrossfadeSeconds) },
+            Children = { _resultPop },
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(holder, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         ScreenshotCard.AddShadow(shape);
         _result = holder;
         _root.Children.Add(holder);
-        _resultHeld = hold;
-        if (!hold)
+        if (pops)
         {
-            Motion.Grow(pop, 0.4f);
+            Motion.Grow(_resultPop, (float)ClotheslineBadge.SmallScale);
             ScreenshotCard.CheerBadge(content);
         }
 
-        _resultTimer ??= CreateResultTimer();
-        _resultTimer.Stop();
-        _resultTimer.Interval = TimeSpan.FromMilliseconds(hold ? 4000 : 1300);
-        _resultTimer.Start();
+        StartResultTimer(seconds);
     }
 
-    /// <summary>挂上来那一下摆完了：拍进快照里的结果角标从这时起再停 1.3 秒淡掉。</summary>
-    public void ReleaseResult()
+    private void StartResultTimer(double seconds)
     {
-        if (!_resultHeld || _resultTimer is null)
-        {
-            return;
-        }
-
-        _resultHeld = false;
+        _resultTimer ??= CreateResultTimer();
         _resultTimer.Stop();
-        _resultTimer.Interval = TimeSpan.FromMilliseconds(1300);
+        _resultTimer.Interval = TimeSpan.FromSeconds(seconds);
         _resultTimer.Start();
     }
 
@@ -476,12 +568,28 @@ internal sealed partial class ClotheslineCard : Window
     {
         var timer = WindowRelease.CreateTimer(this, () =>
         {
-            if (_result is not null)
+            if (_resultHeld)
             {
-                _result.Opacity = 0;
+                // 还摆着的等它摆完（DropFace）；一直没摆起来的照常弹
+                if (_heldSince is null)
+                {
+                    ReleaseResult();
+                }
+
+                return;
+            }
+
+            if (_result is null)
+            {
+                return;
+            }
+
+            _result.Opacity = 0;
+            if (!Motion.Reduced && _resultPop is { } pop)
+            {
+                Motion.Zoom(pop, (float)ClotheslineBadge.SmallScale, MotionCurve.Pop);
             }
         });
-        timer.Interval = TimeSpan.FromMilliseconds(1300);
         timer.IsRepeating = false;
         return timer;
     }
@@ -521,12 +629,20 @@ internal sealed partial class ClotheslineCard : Window
         _buttons.Opacity = on ? 1 : 0;
         if (_badge is not null)
         {
-            _badge.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+            _badge.Opacity = on ? 0 : 1;
         }
 
         if (on && _result is not null)
         {
             _result.Opacity = 0;
+        }
+
+        // 以夹子为轴抬起来一点、影子加深（影子画在绳子那一层，ClotheslineLayer.DrawLift）；关了动画效果时不抬（mac lifted）
+        var lifts = on && !Motion.Reduced;
+        if (lifts != _lifted)
+        {
+            _lifted = lifts;
+            _lift.Start(LiftAmount, lifts ? 1 : 0, MotionCurves.Of(MotionCurve.Glide)!.Value);
         }
 
         if (!Motion.Reduced && _buttonRow.ActualWidth > 0)
@@ -544,6 +660,10 @@ internal sealed partial class ClotheslineCard : Window
     public void CloseCard()
     {
         _resultTimer?.Stop();
+        _lift.Stop();
+        _heldImage?.Dispose();
+        _heldImage = null;
+        _resultHeld = false;
         try
         {
             AppWindow.Hide();

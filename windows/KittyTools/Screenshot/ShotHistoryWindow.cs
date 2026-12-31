@@ -19,6 +19,8 @@
 // 搜图里的字（PLAN-v42 R216，mac 75fdf28e N2）：搜索按空白切词、每个词都要命中、可以落在不同的地方（来源、种类、文件名、图里的字；
 // 复查 C14 起不搜日期，同 mac）；命中了图里的字的卡片底下露一行摘录，命中的词标黄底（同剪贴板透镜，深浅两档 systemYellow）。
 // 识出一条字时（TextRead）只动那一张：它现在才命中、原来不在网格里才重排，已经在的只换摘录（复查 A6）。
+// PLAN-v65（mac 9a833139）：删除不再问，提示上「撤销」或窗口里 Ctrl+Z 放回来、顺手选中（5 分钟里、没退出）；被搜索或筛选挡住时说一声。
+// 重排时没变的卡接着用（mac LazyVGrid 只动变了的）：删一条、放回来、记进新的一条，别的缩略图不闪。
 using System.Globalization;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -202,18 +204,7 @@ internal sealed partial class ShotHistoryWindow : Window
         _empty = new Grid { Margin = new Thickness(16, 0, 16, 0), Visibility = Visibility.Collapsed };
 
         // 图四边让 4（mac .padding(4)，复查 A8 H9）
-        _preview = new Image { Stretch = Stretch.Uniform, CanDrag = true, Margin = new Thickness(4) };
-        _preview.DragStarting += (_, args) =>
-        {
-            if (OnlyPicked() is { } item)
-            {
-                OnDragStarting(item, args);
-            }
-            else
-            {
-                args.Cancel = true;
-            }
-        };
+        _preview = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(4) };
         _previewGlyph = new FontIcon
         {
             FontSize = 28,
@@ -245,11 +236,24 @@ internal sealed partial class ShotHistoryWindow : Window
             CornerRadius = new CornerRadius(CardRadius),
             Background = Theme.Brush("Kitty.Fill.Control", Color.FromArgb(15, 0, 0, 0)),
             Child = previewFill,
+            // 整块都能拖（没有图的录音也能，mac onDrag 挂在整块上），拖着的就是这块的样子
+            CanDrag = true,
+        };
+        previewBox.DragStarting += (_, args) =>
+        {
+            if (OnlyPicked() is { } item)
+            {
+                OnDragStarting(item, args, pile: false);
+            }
+            else
+            {
+                args.Cancel = true;
+            }
         };
         // 第一行正文（时间 · 尺寸 · 来源）；第二行说明档 secondary、没东西写时整行收起（复查 A8 H11 / H12；字号 PLAN-v50 照 mac 六档）
         _infoTime = new TextBlock
         {
-            FontSize = 12,
+            FontSize = Theme.FontSize("Kitty.FontSize.Subtitle"),
             TextWrapping = TextWrapping.Wrap,
         };
         _infoState = new TextBlock
@@ -535,33 +539,6 @@ internal sealed partial class ShotHistoryWindow : Window
         Log.Info("shots.window");
     }
 
-    /// <summary>
-    /// 打开历史窗口、在那里问「删不删这一条」（晾衣绳卡片上的「从历史里删掉…」，PLAN-v35 D4，mac actions.forget = showShotHistory(deleting:)）：
-    /// 照历史的规矩问一次。窗口刚建、内容还没载入时等载入了再问（确认框要窗口的 XamlRoot）。
-    /// </summary>
-    public static void ShowWindow(string forgetId)
-    {
-        ShowWindow();
-        if (_current is not { } window || window._history.Find(forgetId) is not { } item)
-        {
-            return;
-        }
-
-        if (window._root.XamlRoot is not null)
-        {
-            _ = window.ForgetAsync(item);
-            return;
-        }
-
-        RoutedEventHandler? loaded = null;
-        loaded = (_, _) =>
-        {
-            window._root.Loaded -= loaded;
-            _ = window.ForgetAsync(item);
-        };
-        window._root.Loaded += loaded;
-    }
-
     /// <summary>--ui-snapshots：开一扇不激活的（左上角，按当前外观新建；出完图由自检关掉）。</summary>
     internal static Window? OpenForProbe()
     {
@@ -621,8 +598,16 @@ internal sealed partial class ShotHistoryWindow : Window
 
     private void OnThumbnailChanged(string id)
     {
+        // 图换过了：这一张不接着用，重建一张
+        _stale.Add(id);
         Rebuild(resetPaging: false);
     }
+
+    /// <summary>缩略图重做过、下次重排要重建的那几张。</summary>
+    private readonly HashSet<string> _stale = new();
+
+    /// <summary>现在这些卡是照哪一套颜色建的。</summary>
+    private (ElementTheme, Color) _look;
 
     private IEnumerable<ShotItem> Filtered()
     {
@@ -670,6 +655,25 @@ internal sealed partial class ShotHistoryWindow : Window
         }
 
         KeepFocus(_groups);
+        // 没变的卡接着用：重建的话缩略图要重新解、整片闪一下。换过深浅、强调色的颜色是建的时候取的，那次整片重建
+        var look = (_root.ActualTheme, Theme.AccentColor);
+        var same = look == _look;
+        _look = look;
+        var before = new Dictionary<string, (ContentControl Card, Border Mark)>();
+        foreach (var (id, card) in _cards)
+        {
+            if (same && !_stale.Contains(id) && _marks.TryGetValue(id, out var mark))
+            {
+                before[id] = (card, mark);
+            }
+        }
+
+        _stale.Clear();
+        foreach (var grid in _grids)
+        {
+            grid.Children.Clear();
+        }
+
         _groups.Children.Clear();
         _headers.Clear();
         _empty.Children.Clear();
@@ -702,7 +706,18 @@ internal sealed partial class ShotHistoryWindow : Window
             var count = 0;
             foreach (var item in group)
             {
-                var card = Card(item);
+                ContentControl card;
+                if (before.TryGetValue(item.Id, out var old) && ReferenceEquals(old.Card.Tag, item))
+                {
+                    card = old.Card;
+                    _marks[item.Id] = old.Mark;
+                    ShowExcerpt(card, item, _search.Text.Trim());
+                }
+                else
+                {
+                    card = Card(item);
+                }
+
                 grid.Children.Add(card);
                 _cards[item.Id] = card;
                 _listed.Add(item);
@@ -821,9 +836,12 @@ internal sealed partial class ShotHistoryWindow : Window
         {
             empty = EmptyState.Create(Glyphs.History, T("截图历史已关闭"),
                 T("在 设置 › 截图 › 截图历史 里打开「保留截图历史」，截图、长截图和录屏录音就会留在这里"));
-            var open = new HyperlinkButton { Content = T("打开设置"), HorizontalAlignment = HorizontalAlignment.Center };
+            var open = new HyperlinkButton { Content = T("打开设置") };
             open.Click += (_, _) => ShellRuntime.Instance?.ShowSettingsItem("screenshot.history");
-            empty.Children.Add(open);
+            // 手型光标（mac pointerStyle(.link)）
+            var hand = new CursorHost { HorizontalAlignment = HorizontalAlignment.Center, Children = { open } };
+            hand.SetCursor(Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.Hand));
+            empty.Children.Add(hand);
             // 说明那句最宽 360（mac frame(maxWidth: 360)），加上 EmptyState 自己左右各 24
             empty.MaxWidth = 408;
         }
@@ -900,7 +918,7 @@ internal sealed partial class ShotHistoryWindow : Window
                 Child = new TextBlock
                 {
                     Text = ShotHistoryRules.Title(item.Kind),
-                    FontSize = 10,
+                    FontSize = Theme.FontSize("Kitty.FontSize.GroupHeader"),
                     FontWeight = FontWeights.SemiBold,
                     Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
                 },
@@ -924,7 +942,7 @@ internal sealed partial class ShotHistoryWindow : Window
         stack.Children.Add(new TextBlock
         {
             Text = LocalTime(item.CreatedAt).ToString("t", L10n.Culture),
-            FontSize = 11,
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             Foreground = Theme.SecondaryText(),
             HorizontalAlignment = HorizontalAlignment.Center,
         });
@@ -940,10 +958,10 @@ internal sealed partial class ShotHistoryWindow : Window
         };
         ShowExcerpt(cell, item, _search.Text.Trim());
         cell.Tapped += (_, _) => OnCardTapped(cell, item);
-        cell.DoubleTapped += (_, _) => Open(item);
+        cell.DoubleTapped += (_, _) => Edit(item);
         cell.ContextFlyout = Menu(item);
         cell.CanDrag = true;
-        cell.DragStarting += (_, args) => OnDragStarting(item, args);
+        cell.DragStarting += (_, args) => OnDragStarting(item, args, pile: true);
         return cell;
     }
 
@@ -969,7 +987,7 @@ internal sealed partial class ShotHistoryWindow : Window
             var line = new TextBlock
             {
                 Text = excerpt,
-                FontSize = 11,
+                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
                 Margin = new Thickness(0, -3, 0, 0),
                 Foreground = Theme.SecondaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -1062,6 +1080,11 @@ internal sealed partial class ShotHistoryWindow : Window
         _detailPane.Visibility = next.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (moved && _cards.TryGetValue(cursor!, out var target))
         {
+            if (target.ActualHeight <= 0)
+            {
+                _scroll.UpdateLayout();
+            }
+
             // 上面多留吸顶标题那么高，不然滚上来的那张压在它底下
             target.StartBringIntoView(new BringIntoViewOptions
             {
@@ -1127,10 +1150,12 @@ internal sealed partial class ShotHistoryWindow : Window
             };
         // 没有图（录音、文件不在了）时画种类符号（复查 A8 H10）
         _previewGlyph.Glyph = KindGlyph(item.Kind);
+        _previewGlyph.FontSize = 28;
         _previewGlyph.Visibility = previewPath is null ? Visibility.Visible : Visibility.Collapsed;
 
         _infoTime.Text = Caption(item);
         _infoState.Text = Details(item);
+        _infoState.FontSize = Theme.FontSize("Kitty.FontSize.Meta");
         _infoState.Visibility = _infoState.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         foreach (var action in Actions(item))
@@ -1146,10 +1171,13 @@ internal sealed partial class ShotHistoryWindow : Window
         _actions.Children.Clear();
         _preview.Source = null;
         _previewGlyph.Glyph = Glyphs.Copy;
+        _previewGlyph.FontSize = 26;
         _previewGlyph.Visibility = Visibility.Visible;
         _previewCount.Text = T("已选 {0} 项", items.Count);
         _previewCount.Visibility = Visibility.Visible;
         _infoTime.Visibility = Visibility.Collapsed;
+        // 小结比单条的第二行大一档（mac 12 / 11）
+        _infoState.FontSize = Theme.FontSize("Kitty.FontSize.Subtitle");
         _infoState.Text = ShotHistoryRules.Summary(items.Select(item => (item.Kind, SizeOf(item))).ToList());
         _infoState.Visibility = Visibility.Visible;
         // 右边那列不带条数（同单条的叫法；条数只在右键菜单里写，复查 A8 H23）
@@ -1250,12 +1278,12 @@ internal sealed partial class ShotHistoryWindow : Window
 
     /// <summary>
     /// 一条能做的操作（右边那一列和右键菜单是同一份），后面写着它的键。顺序、叫法照 mac（复查 A8 H16 / H17）：录制的是打开、拷贝、共享…、
-    /// 转成 GIF、压缩（压缩出来的那段没有）、修剪…、在资源管理器中显示、删除；没存成文件的「在资源管理器中显示」灰着（mac hasFile）；删除就叫「删除」（确认框里再说清楚）。
+    /// 转成 GIF、压缩（压缩出来的那段没有）、修剪…、在资源管理器中显示、删除；没存成文件的「在资源管理器中显示」灰着（mac hasFile）；删除就叫「删除」（不问，放得回来）。
     /// </summary>
     private List<(string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger)> Actions(ShotItem item)
     {
         var reveal = (Glyphs.Folder, T("在资源管理器中显示"), (string?)"Ctrl+Shift+R", (Action)(() => Reveal(item)), HasFile(item), false);
-        var delete = (Glyphs.Delete, T("删除"), (string?)"Delete", (Action)(() => _ = ForgetAsync(item)), true, true);
+        var delete = (Glyphs.Delete, T("删除"), (string?)"Delete", (Action)(() => Forget(new[] { item })), true, true);
         if (ShotHistoryRules.IsRecording(item.Kind))
         {
             var recording = new List<(string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger)>
@@ -1286,7 +1314,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
         var actions = new List<(string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger)>
         {
-            (Glyphs.Edit, T("改标注"), "Enter", () => Open(item), true, false),
+            (Glyphs.Edit, T("改标注"), "Enter", () => Edit(item), true, false),
             (Glyphs.Copy, T("拷贝"), "Ctrl+C", () => _ = CopyAsync(item), true, false),
             (Glyphs.Save, ScreenshotOutput.SaveTitle, "Ctrl+S", () => _ = SaveAsync(item, saveAs: false), true, false),
             (Glyphs.SaveAs, T("另存为…"), "Ctrl+Shift+S", () => _ = SaveAsync(item, saveAs: true), true, false),
@@ -1323,7 +1351,7 @@ internal sealed partial class ShotHistoryWindow : Window
             (Glyphs.Save, menu ? T("存储 {0} 项到「{1}」", count, ScreenshotOutput.SaveFolderName) : ScreenshotOutput.SaveTitle,
                 "Ctrl+S", () => _ = SaveManyAsync(items), items.Any(item => !ShotHistoryRules.IsRecording(item.Kind)), false),
             (Glyphs.Folder, T("在资源管理器中显示"), "Ctrl+Shift+R", () => RevealMany(items), true, false),
-            (Glyphs.Delete, menu ? T("删除 {0} 项", count) : T("删除"), "Delete", () => _ = ForgetManyAsync(items), true, true),
+            (Glyphs.Delete, menu ? T("删除 {0} 项", count) : T("删除"), "Delete", () => Forget(items), true, true),
         };
     }
 
@@ -1374,7 +1402,7 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
         {
-            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(item.FilePath ?? string.Empty), NoticeTone.Warning);
+            NoticeHost.Show(T("文件已经不在了"), string.Empty, NoticeTone.Warning);
             return;
         }
 
@@ -1386,7 +1414,7 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
         {
-            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(item.FilePath ?? string.Empty), NoticeTone.Warning);
+            NoticeHost.Show(T("文件已经不在了"), string.Empty, NoticeTone.Warning);
             return;
         }
 
@@ -1404,7 +1432,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
         if (!ShotHistory.FileExists(item))
         {
-            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(item.FilePath ?? string.Empty), NoticeTone.Warning);
+            NoticeHost.Show(T("文件已经不在了"), string.Empty, NoticeTone.Warning);
             return;
         }
 
@@ -1441,10 +1469,20 @@ internal sealed partial class ShotHistoryWindow : Window
         var png = await ReadAsync(item);
         if (png is null)
         {
-            NoticeHost.Show(T("这张图已经不在了"), T("历史里的原图被清掉了"), NoticeTone.Warning);
+            Missing();
         }
 
         return png;
+    }
+
+    /// <summary>历史里那条的原图读不出来（盘上被清了、坏了，mac missingShot）。</summary>
+    private static void Missing() => NoticeHost.Show(T("这张图已经不在了"), T("历史里的原图被清掉了"), NoticeTone.Warning);
+
+    /// <summary>双击、「改标注」、Enter：选中它再开（mac edit）。</summary>
+    private void Edit(ShotItem item)
+    {
+        Apply(new[] { item.Id }, item.Id, item.Id);
+        Open(item);
     }
 
     internal static async Task CopyAsync(ShotItem item)
@@ -1501,8 +1539,8 @@ internal sealed partial class ShotHistoryWindow : Window
         }
 
         var path = saveAs
-            ? await ScreenshotOutput.SavePngAsAsync(AppWindow, png, item.Scale)
-            : await ScreenshotOutput.QuickSavePngAsync(png, scale: item.Scale);
+            ? await ScreenshotOutput.SavePngAsAsync(AppWindow, png, item.Scale, item.Source)
+            : await ScreenshotOutput.QuickSavePngAsync(png, scale: item.Scale, app: item.Source);
         if (path is not null)
         {
             _history.MarkSaved(item.Id, path);
@@ -1550,7 +1588,7 @@ internal sealed partial class ShotHistoryWindow : Window
         _picked.Clear();
         _anchor = null;
         _cursor = null;
-        _history.Remove(_history.Items.Select(item => item.Id).ToList());
+        _history.Clear();
         NoticeHost.Show(T("已清空截图历史"), string.Empty, NoticeTone.Success);
     }
 
@@ -1576,7 +1614,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
         if (await ImageCodec.PngToBgraAsync(png) is not { } image)
         {
-            NoticeHost.Show(T("这张图已经不在了"), T("历史里的原图被清掉了"), NoticeTone.Warning);
+            Missing();
             return;
         }
 
@@ -1623,13 +1661,13 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if ((item.FilePath ?? item.SavedPath) is not { Length: > 0 } path)
         {
-            NoticeHost.Show(T("这张还没存成文件"), T("先点「存储」"), NoticeTone.Normal);
+            NoticeHost.Show(T("这张还没存成文件，先存储一下"), string.Empty, NoticeTone.Normal);
             return;
         }
 
         if (!File.Exists(path))
         {
-            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(path), NoticeTone.Warning);
+            NoticeHost.Show(T("文件已经不在了"), string.Empty, NoticeTone.Warning);
             return;
         }
 
@@ -1648,8 +1686,58 @@ internal sealed partial class ShotHistoryWindow : Window
         }
     }
 
-    /// <summary>删一条（右边那列、右键、Delete、晾衣绳卡片上的「从历史里删掉…」）：同几条一起删，问同一句。</summary>
-    private Task ForgetAsync(ShotItem item) => ForgetManyAsync(new List<ShotItem> { item });
+    /// <summary>
+    /// 删掉几条（右边那列、右键、Delete、晾衣绳卡片上的「从历史里删掉」）：不问，提示上「撤销」放回来——历史窗口开着时由它放、顺手选中，
+    /// 窗口里也能按 Ctrl+Z（mac delete + shotDeleted）。
+    /// </summary>
+    internal static void Forget(IReadOnlyCollection<ShotItem> items)
+    {
+        if (ShotHistory.Instance is not { } history || items.Count == 0)
+        {
+            return;
+        }
+
+        history.Remove(items.Select(item => item.Id).ToList(), undoable: true);
+        NoticeHost.Show(T("已删除 {0} 条", items.Count), string.Empty, NoticeTone.Normal, new NoticeAction(T("撤销"), () =>
+        {
+            if (_current is { } window)
+            {
+                window.UndoDelete();
+            }
+            else
+            {
+                history.UndoRemove();
+            }
+        }));
+    }
+
+    /// <summary>把最近删的那一批放回来、选中（mac undoDelete）；没有能放回来的什么都不做。放回来的被搜索词、筛选挡着看不见时说一声。</summary>
+    private void UndoDelete()
+    {
+        var ids = _history.UndoRemove();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var visible = Filtered().Select((item, index) => (item.Id, Index: index)).Where(entry => ids.Contains(entry.Id)).ToList();
+        if (visible.Count == 0)
+        {
+            Apply(Array.Empty<string>(), null, null);
+            NoticeHost.Show(T("已恢复 {0} 条，被搜索或筛选挡住了", ids.Count), string.Empty, NoticeTone.Normal);
+            return;
+        }
+
+        // 排在这一页后面的：多排几张，露得出来
+        if (visible[^1].Index >= _shown)
+        {
+            _shown = visible[^1].Index + 1;
+            Rebuild(resetPaging: false);
+        }
+
+        Apply(visible.Select(entry => entry.Id), visible[0].Id, visible[0].Id);
+        ScreenReader.AnnounceSettled(_root, () => T("已恢复"));
+    }
 
     // ---- 按键（照 mac 933c1dd9；先于网格看到，方向键不让滚动区拿去滚）
 
@@ -1681,6 +1769,12 @@ internal sealed partial class ShotHistoryWindow : Window
         {
             RevealMany(PickedItems());
         }
+        else if (!control && !shift && key == Windows.System.VirtualKey.Enter && ReferenceEquals(e.OriginalSource, _search) &&
+                 OnlyPicked() is { } found)
+        {
+            // 搜索框里 Enter 也打开选中的那张（mac ↩ 不看光标在哪）
+            Edit(found);
+        }
         else if (busy)
         {
             // 搜索框里 Esc 先清掉搜的字，再按回到网格
@@ -1707,17 +1801,21 @@ internal sealed partial class ShotHistoryWindow : Window
         {
             Apply(Ids(), _listed.FirstOrDefault()?.Id, _cursor);
         }
+        else if (control && !shift && key == Windows.System.VirtualKey.Z)
+        {
+            UndoDelete();
+        }
         else if (control && key == Windows.System.VirtualKey.C)
         {
             CopySelection();
         }
         else if (!control && key == Windows.System.VirtualKey.Enter && OnlyPicked() is { } item)
         {
-            Open(item);
+            Edit(item);
         }
-        else if (!control && key == Windows.System.VirtualKey.Delete && _picked.Count > 0)
+        else if (!control && key is Windows.System.VirtualKey.Delete or Windows.System.VirtualKey.Back && _picked.Count > 0)
         {
-            ForgetSelection();
+            Forget(PickedItems());
         }
         else if (!control && Direction(key) is { } step)
         {
@@ -1740,11 +1838,12 @@ internal sealed partial class ShotHistoryWindow : Window
         _ => null,
     };
 
-    /// <summary>方向键挑图（一行几张按网格宽度量）；按着 Shift 是从锚点连着选。挪到的那张滚进眼前、拿到焦点（读屏跟着念）。</summary>
+    /// <summary>方向键挑图（一行几张按网格宽度量）；按着 Shift 是连着选。挪到的那张滚进眼前、拿到焦点（读屏跟着念）。</summary>
     private void Move(int dx, int dy, bool shift)
     {
         var ids = Ids();
-        var current = _cursor is { } cursor ? ids.IndexOf(cursor) : -1;
+        // 从锚点出发，没有锚点从选中的第一张（mac move）
+        var current = (_anchor ?? _listed.FirstOrDefault(item => _picked.Contains(item.Id))?.Id) is { } from ? ids.IndexOf(from) : -1;
         // 一行几张和 ShotGridPanel 排的一样算
         var columns = ShotGridPanel.ColumnsFor(_grids.FirstOrDefault()?.ActualWidth ?? 0, CardWidth);
         if (ShotHistoryRules.Moved(current < 0 ? null : current, dx, dy, _groupSizes, columns) is not { } next)
@@ -1761,8 +1860,8 @@ internal sealed partial class ShotHistoryWindow : Window
 
         if (shift)
         {
-            var anchor = _anchor is { } from && ids.IndexOf(from) is var index and >= 0 ? index : Math.Max(current, 0);
-            Apply(ShotHistoryRules.Span(ids, anchor, next), ids[anchor], target);
+            // 从锚点连过去、和选着的并起来，锚点跟着走（mac：往回按不会去掉）
+            Apply(_picked.Union(ShotHistoryRules.Span(ids, Math.Max(current, 0), next)), target, target);
         }
         else
         {
@@ -1809,19 +1908,6 @@ internal sealed partial class ShotHistoryWindow : Window
         }
     }
 
-    private void ForgetSelection()
-    {
-        var items = PickedItems();
-        if (items.Count > 1)
-        {
-            _ = ForgetManyAsync(items);
-        }
-        else if (items.Count == 1)
-        {
-            _ = ForgetAsync(items[0]);
-        }
-    }
-
     // ---- 拖出去、一起拷贝 / 存储 / 显示 / 删除
 
     /// <summary>
@@ -1856,10 +1942,9 @@ internal sealed partial class ShotHistoryWindow : Window
             var folder = Path.Combine(ScreenshotOutput.TempFolder, "history", item.Id,
                 File.GetLastWriteTimeUtc(source).Ticks.ToString("x", CultureInfo.InvariantCulture), format.Folder);
             Directory.CreateDirectory(folder);
-            var created = LocalTime(item.CreatedAt).ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture);
             var name = item.SavedPath is { Length: > 0 } saved
                 ? Path.GetFileNameWithoutExtension(saved)
-                : $"{ShotHistoryRules.Title(item.Kind)} {created}";
+                : ScreenshotOutput.FileStem(LocalTime(item.CreatedAt), item.Source);
             var path = Path.Combine(folder, name + format.Extension);
             if (!File.Exists(path))
             {
@@ -1886,8 +1971,11 @@ internal sealed partial class ShotHistoryWindow : Window
         }
     }
 
-    /// <summary>按住的是选中的之一就拖全部选中的，不然只拖它（不改选中）。</summary>
-    private async void OnDragStarting(ShotItem item, DragStartingEventArgs args)
+    /// <summary>
+    /// 按住的是选中的之一就拖全部选中的，不然只拖它（不改选中）。<paramref name="pile"/>：跟着指针的是拖的那几张的缩略图摞成的一叠
+    /// （网格里拖的，mac dragPreview）；大预览拖的就是那块的样子。
+    /// </summary>
+    private async void OnDragStarting(ShotItem item, DragStartingEventArgs args, bool pile)
     {
         // REVIEW R11：不在 UI 线程上同步等异步，用 deferral + await（同角落卡）。
         var deferral = args.GetDeferral();
@@ -1895,11 +1983,13 @@ internal sealed partial class ShotHistoryWindow : Window
         {
             var items = _picked.Count > 1 && _picked.Contains(item.Id) ? PickedItems() : new List<ShotItem> { item };
             var files = new List<IStorageItem>();
+            var dragged = new List<ShotItem>();
             foreach (var each in items)
             {
                 if (await DragFileAsync(each) is { } path)
                 {
                     files.Add(await StorageFile.GetFileFromPathAsync(path));
+                    dragged.Add(each);
                 }
             }
 
@@ -1912,6 +2002,11 @@ internal sealed partial class ShotHistoryWindow : Window
             args.Data.SetStorageItems(files);
             args.Data.RequestedOperation = DataPackageOperation.Copy;
             args.Data.Properties.Title = files.Count == 1 ? files[0].Name : T("{0} 项", files.Count);
+            if (pile && await ShotHistoryPile.DrawAsync(dragged, _root.XamlRoot?.RasterizationScale ?? 1) is { } picture)
+            {
+                args.DragUI.SetContentFromSoftwareBitmap(picture.Bitmap, picture.Anchor);
+            }
+
             Log.Info($"shots.drag count={files.Count}");
         }
         catch (Exception ex)
@@ -1939,11 +2034,11 @@ internal sealed partial class ShotHistoryWindow : Window
 
         if (paths.Count == 0)
         {
-            NoticeHost.Show(T("没有能拷贝的文件"), T("选中的原图和录制文件都不在了"), NoticeTone.Warning);
+            Missing();
         }
         else if (ClipboardWriter.WriteFiles(paths))
         {
-            NoticeHost.Show(T("已复制 {0} 项", paths.Count), T("能在资源管理器、聊天窗口里粘贴"), NoticeTone.Success);
+            NoticeHost.Show(T("已复制 {0} 项", paths.Count), Path.GetFileName(paths[0]), NoticeTone.Success);
         }
         else
         {
@@ -1959,7 +2054,7 @@ internal sealed partial class ShotHistoryWindow : Window
         foreach (var item in items.Where(item => !ShotHistoryRules.IsRecording(item.Kind)))
         {
             if (await ReadAsync(item) is not { } png ||
-                await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: item.Scale) is not { } path)
+                await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: item.Scale, app: item.Source) is not { } path)
             {
                 continue;
             }
@@ -1971,7 +2066,8 @@ internal sealed partial class ShotHistoryWindow : Window
 
         if (last is null)
         {
-            NoticeHost.Show(T("一张都没存成"), T("原图不在了，或者截图文件夹写不进去"), NoticeTone.Warning);
+            // 写不进文件夹的那几张 QuickSavePngAsync 安静地跳过了；多半是原图不在了（mac 同一句）
+            Missing();
             return;
         }
 
@@ -1991,7 +2087,7 @@ internal sealed partial class ShotHistoryWindow : Window
         var paths = items.Select(item => item.FilePath ?? item.SavedPath).OfType<string>().Where(File.Exists).ToList();
         if (paths.Count == 0)
         {
-            NoticeHost.Show(T("选中的都还没存成文件"), T("先点「存储」"), NoticeTone.Normal);
+            NoticeHost.Show(T("这几条都还没存成文件，先存储一下"), string.Empty, NoticeTone.Normal);
             return;
         }
 
@@ -2028,28 +2124,6 @@ internal sealed partial class ShotHistoryWindow : Window
             {
                 ILFree(parent);
             }
-        }
-    }
-
-    /// <summary>
-    /// 删前问一次（照 mac：一条几条都是这一句，复查 A8 H25）。截图的记录和原图、标注删掉；录制的只是不在历史里了，文件不动；
-    /// 已经存到文件夹里的都不动。
-    /// </summary>
-    private async Task ForgetManyAsync(List<ShotItem> items)
-    {
-        var dialog = new ContentDialog
-        {
-            RequestedTheme = Theme.ElementTheme,
-            Title = T("删掉 {0} 条？", items.Count),
-            Content = T("历史里这几条连同留着的原图一起删掉，不能撤销；已经存到文件夹里的文件不动。"),
-            PrimaryButtonText = T("删除"),
-            CloseButtonText = T("取消"),
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = _root.XamlRoot,
-        };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-        {
-            _history.Remove(items.Select(item => item.Id).ToList());
         }
     }
 

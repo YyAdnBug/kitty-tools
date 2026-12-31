@@ -1,7 +1,7 @@
 // 截图历史的纯规则（PLAN-v8 H1–H4，照 mac ShotHistory.swift）：种类、该清掉哪些（30 天 / 2 GB，最新那条不按总量删）、
 // 标注的 JSON（Windows 自己的格式：tool 名和字段名进了磁盘，以后别改）、缩略图尺寸、按天分组的标题。配单测 ShotHistoryTests。
 // 历史窗口的多选（Ctrl / Shift 点、Shift + 方向键）、方向键挑图、多选时的那一行小结（照 mac 1ec2ca9a / 933c1dd9），配单测 ShotHistorySelectionTests。
-// 临时文件夹里一天以前的那些（StaleTemp，PLAN-v15）。
+// 临时文件夹里一天以前的那些（StaleTemp，PLAN-v15）；没有记录的图（Orphans，PLAN-v65）。
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -36,6 +36,31 @@ public static class ShotHistoryRules
     public const int DefaultDays = 30;
 
     public const long DefaultBytes = 2L * 1024 * 1024 * 1024;
+
+    /// <summary>
+    /// 目录里没有记录的那几张图的文件名（启动时清，mac removeOrphans）：名字得是「编号.png」「编号-t.png」「编号-c.png」、编号不在库里、
+    /// startedUtc（这次启动）之前就有的。别的名字（用户自己放进来的）、刚写的不动。known 要不分大小写地比。
+    /// </summary>
+    public static List<string> Orphans(
+        IEnumerable<(string Name, DateTime CreatedUtc)> files, IReadOnlySet<string> known, DateTime startedUtc)
+        => files.Where(file => file.CreatedUtc < startedUtc && IdOf(file.Name) is { } id && !known.Contains(id))
+            .Select(file => file.Name).ToList();
+
+    private static string? IdOf(string name)
+    {
+        if (!name.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var stem = name[..^4];
+        if (stem.EndsWith("-t", StringComparison.OrdinalIgnoreCase) || stem.EndsWith("-c", StringComparison.OrdinalIgnoreCase))
+        {
+            stem = stem[..^2];
+        }
+
+        return Guid.TryParseExact(stem, "D", out _) ? stem : null;
+    }
 
     /// <summary>缩略图最长边（历史窗口的网格用；本来就小的不放大）。</summary>
     public const int ThumbnailSide = 480;

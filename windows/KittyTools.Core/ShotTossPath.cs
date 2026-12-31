@@ -63,8 +63,8 @@ public readonly struct ShotTossPath
     /// <summary>尺寸从选区缩到落地那么大走了多少（0…1，三次缓出）。</summary>
     public static double Shrink(double t) => 1 - Math.Pow(1 - Math.Clamp(t / ShrinkSeconds, 0, 1), 3);
 
-    /// <summary>圆角、投影长出来多少（0…1，缓出）。</summary>
-    public static double Grow(double t) => 1 - Math.Pow(1 - Math.Clamp(t / GrowSeconds, 0, 1), 2);
+    /// <summary>圆角、投影长出来多少（0…1，mac flyShrink：easeOut 0.18 s）。</summary>
+    public static double Grow(double t) => ScrollPreview.EaseOut(t / GrowSeconds);
 
     /// <summary>跟上绳子起伏的份量（0…1）：最后 FollowShare 的时间里平滑地从 0 到 1（smoothstep）。</summary>
     public static double Follow(double t)
@@ -82,8 +82,9 @@ public readonly struct ShotTossPath
 
 /// <summary>
 /// 截完图飞到角落缩略图那一路（照 mac FlyCardView、Style.Curve.fly*）：两轴弹簧时长不同走出一道弧线——x spring(0.42, 回弹 0.10)、
-/// y spring(0.50, 回弹 0.10)，尺寸 spring(0.45, 不回弹)，圆角和投影 0.18 s 缓出（同 ShotTossPath.Grow）。弹簧都静下来（HandOff 秒，
-/// 剩下的不到半个像素）再交给角落那张卡。
+/// y spring(0.50, 回弹 0.10)，尺寸 spring(0.45, 不回弹)，圆角和投影 0.18 s 缓出（同 ShotTossPath.Grow）。过了 mac 落地的那一刻
+/// （0.45 s）、离终点不到一个像素就交给角落那张卡（Lands），最晚 HandOff 秒。
+/// 转出来、压出来、剪出来的没有起点，在角落里整张从 PopFrom 弹到原大（PopScale，mac popsIn：pop 0.85 → 1 + 淡入）。
 /// </summary>
 public static class ShotGlide
 {
@@ -95,8 +96,18 @@ public static class ShotGlide
 
     public const double Bounce = 0.10;
 
-    /// <summary>交接的时刻：mac 0.45 s 落地、角标弹完再停 0.4 s 交给常驻缩略图；这里弹簧静下来就交，角标交给卡片自己弹。</summary>
+    /// <summary>最晚这时候交接：mac 0.45 s 落地、角标弹完再停 0.4 s 交给常驻缩略图；这里弹簧静下来就交，角标交给卡片自己弹。</summary>
     public const double HandOff = 0.75;
+
+    /// <summary>角落里弹出来的从多大起（mac popsIn 0.85）。</summary>
+    public const double PopFrom = 0.85;
+
+    /// <summary>t 秒时能不能交接：过了 earliest 秒，最远的那一样（中心的横、竖，宽，高）离终点不到一个像素（还有 remaining 像素）。</summary>
+    public static bool Lands(double t, double remaining, double earliest = FrameSeconds) => t >= HandOff || (t >= earliest && remaining < 1);
+
+    /// <summary>角落里弹出来的 t 秒时多大（原大的几倍，pop 弹簧）。</summary>
+    public static double PopScale(double t)
+        => MotionCurves.Of(MotionCurve.Pop) is { } pop ? SpringEase.Lerp(PopFrom, 1, pop, t) : 1;
 
     /// <summary>
     /// SwiftUI spring(duration, bounce) 从 0 走到 1 的进度（阻尼比 1 − bounce；回弹时会略冲过 1 再回来）：

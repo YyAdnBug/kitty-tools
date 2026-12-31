@@ -225,6 +225,7 @@ public static class SettingsSyncMap
         Flag("screenshotShowsHint", "ScreenshotShowsHint");
         Flag("screenshotFindsWebElements", "ScreenshotFindsWebElements");
         Flag("pinSelectsText", "PinSelectsText");
+        Flag("pinHidesFrame", "PinHidesFrame"); // PLAN-v65（mac 27cc67f3）：钉图不带边框和阴影
         Choice("screenshotLoupe", "ScreenshotLoupe", "full", "loupe", "off");
         Flag("screenshotWindowShadow", "ScreenshotWindowShadow");
         keys.Add(new(PrefPrefix + "screenshotDelay", "ScreenshotDelay", SettingType.Int, true, Same,
@@ -238,6 +239,8 @@ public static class SettingsSyncMap
         // PLAN-v29 S5（mac 0.10.5 10921d2b）：存成 JPG、高缩放的屏按 100% 大小存
         Flag("screenshotSavesJPEG", "ScreenshotSavesJpeg");
         Flag("screenshotSavesOneX", "ScreenshotSavesOneX");
+        // PLAN-v65（mac ba14e287）：截图文件名的规则；词两种语言都认（ShotFileName），语言不一样的电脑照样能用
+        keys.Add(new(PrefPrefix + "screenshotFileName", "ScreenshotFileName", SettingType.Text, true, Same, ShortText));
         // PLAN-v50（mac 0.12.0）：在图上选字、晾衣绳从哪里叫出来、停多久（mac 0.11.0 存过 middle：认不得的原样透传，两边都按左半边用）
         Flag("screenshotPicksText", "ScreenshotPicksText");
         Choice("clotheslineReveal", "ClotheslineReveal", ClotheslineLayout.Reveals);
