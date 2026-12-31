@@ -267,8 +267,8 @@ internal sealed unsafe partial class NoticeHost
         return !IslandOn ? new List<CapsuleActivity>() : Activities.Where(activity => activity.Kind switch
         {
             CapsuleActivityKind.Record => settings.CapsuleRecording,
-            CapsuleActivityKind.Reminder => settings.CapsuleReminder,
-            CapsuleActivityKind.Progress or CapsuleActivityKind.External => true,
+            CapsuleActivityKind.Reminder or CapsuleActivityKind.HeldReminder => settings.CapsuleReminder,
+            CapsuleActivityKind.Progress or CapsuleActivityKind.External or CapsuleActivityKind.Awake => true,
             _ => settings.CapsuleNowPlaying,
         }).ToList();
     }

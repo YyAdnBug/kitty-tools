@@ -6,8 +6,8 @@
 namespace KittyTools.Core;
 
 /// <summary>
-/// 活动的类别，也是先后：后面的先露（mac Island.Activity.Kind 里 Windows 做的这几样，录制 &gt; 提醒倒数 &gt; 正在播放；
-/// 文件暂存排最后：mac 平时没有记号、点刘海看，Windows 没有那一张，挂在胶囊上但谁都比它要紧，PLAN-v57 §2）。
+/// 活动的类别，也是先后：后面的先露（mac Island.Activity.Kind 里 Windows 做的这几样，先后同 mac：录制 &gt; 进行中 &gt; 压着的提醒 &gt;
+/// 别的程序的 &gt; 保持唤醒 &gt; 提醒倒数 &gt; 正在播放；专注、日程 Windows 没有）；文件暂存排最后：mac 平时没有记号、点刘海看，Windows 没有那一张，挂在胶囊上但谁都比它要紧，PLAN-v57 §2）。
 /// </summary>
 public enum CapsuleActivityKind
 {
@@ -15,11 +15,17 @@ public enum CapsuleActivityKind
     Media,
     Reminder,
 
+    /// <summary>保持唤醒（KeepAwake）：一挂几个小时，读数是倒数（无限期的没有读数）。</summary>
+    Awake,
+
     /// <summary>
     /// 别的程序挂上来的（PLAN-v67，mac issue #112，PublicLinks）：排在自家等不得的几样（长任务、录制）后面，免得被外面的挤掉；
     /// 盖过提醒倒数和正在播放（mac 同）。
     /// </summary>
     External,
+
+    /// <summary>开会、通话时到点先压着没弹的提醒：已经到点了，比倒数、保持唤醒、别的程序的都要紧（mac heldReminder）。</summary>
+    HeldReminder,
 
     /// <summary>进行中的提示缩过来的（一圈进度 + 百分比），比录制低、比提醒高（mac 同）。</summary>
     Progress,

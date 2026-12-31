@@ -50,6 +50,7 @@
   `kitty-ask.exe` 必须和 `KittyTools.exe` 在同一个文件夹：Debug 由 `KittyTools.Ask.csproj` 的 `CopyNextToApp` 拷过去（主程序先编过才有地方拷），发布由 `build-release.ps1` 编进去（安装包、zip 都带）。
 - **R399 形体和内容**：`--notice-screen-test=<目录>`，逐帧看 1–10、N1–N18。重点：展开成大面时**先往里缩 85 毫秒**再弹开（只在自己展开、点两边时；点刘海、两指推开的不缩）；收起时内容当场退、形体晚 30 毫秒；阴影一直贴着形体。
 - **R400 两件事**：同一个自检的 V1、V2。第二件在左边外面多一格时，刘海正中不挪；录屏（没有读数）时第二件放右边。
+  `CapsuleActivityKind` 后来加了两档给 calm 块：`Awake`（保持唤醒，没有开关、一直挂得出来）和 `HeldReminder`（开会、通话时压着的提醒，跟「一小时内的提醒倒数」的开关）；先后同 mac，单测 `KindsRankLikeTheMac`。
 - **R401 播放卡片**：`IsShuffleActive`、`AutoRepeatMode`、`TryChange…Async` 各个播放器支持得不一样，不支持的那颗不出来。`SourceAppUserModelId` 认程序的规矩在 Core `MediaPlayers`（单测 `MediaPlayersTests`），认错了的把编号的样子补进单测。
 - **R402 跳动条**：`Shell/NoticeAudio.cs` 开头写了怎么开。先核对：`ActivateAudioInterfaceAsync` 在 Win10 19045 和 Win11 上都能开、`Initialize` 的参数（照微软 ApplicationLoopback 例子：44.1 kHz / 16 位 / 双声道，LOOPBACK + EVENTCALLBACK）；只有正在播放的程序被听（同时放两个程序的声音，条跟着媒体会话那个）；暂停、收进全屏、锁屏后线程停（日志 `island.bars-listening` 之后没有新的）。
 - **R403 歌词**：真的查一首；断网、查不到、浏览器里放的都不显示。`IslandLyricsTests` 期望值照 mac。日志里没有歌名。
@@ -61,6 +62,7 @@
 
 - **settings**：四行新控件在 `Settings/SettingsWindow.NewIsland.cs`，每个方法上写着放在哪：`AddIslandDisplay()`、`AddIslandMediaRows()`（两三行，返回的交给「正在播放」的开关一起变灰）、`AddExternalAsks(source)`。摆好后「空闲时也显示」的副标题「一直留在主显示器顶上正中」在选了所有显示器时不对，改成「一直留在屏幕顶上正中」。
   「怎么发」那行里 `openUrl（点一下打开的网页）` 换成 mac 的「点一下打开的网页，或已安装 App 自己的链接」（英文表里有整句）。
+- **calm**：保持唤醒用 `CapsuleActivityKind.Awake` 挂；`ReminderCenter.Calls.cs` 压着的那一件换成 `HeldReminder`（现在用的 `Reminder` 会排在别的程序的后面）。
 - **launch**：`ExplorerMenu/ExplorerArchives.cs` 的 `CompressAsync` 加了可不给的参数 `done`（暂存压缩用），别的调用不变。
 - **pin**：晾衣绳 `Clothesline.cs` 的 `Suppressed` 还在用 `NoticeHost.ForegroundBounds()` + `NoticeRules.HidesInFullScreen`：任务栏自动隐藏时放大到底的普通窗口会被当成全屏，前台在别的屏上时认不出这块屏。换成 `NoticeFullScreen.Covers(monitor)` 就一样了，换完那两个旧方法可以删。
 - **input**：`App/SingleInstance.cs` 把转发的行数上限换成 `PublicLinks.PipeLines`（多带进程号和时刻两行），一处。

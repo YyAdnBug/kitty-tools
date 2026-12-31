@@ -28,6 +28,16 @@ public sealed class IslandV67Tests
         Assert.AreEqual("progress", CapsuleActivities.Top(new[] { build, Slot("progress", CapsuleActivityKind.Progress) }));
     }
 
+    /// <summary>先后照 mac Kind 的排法（media, reminder, awake, external, heldReminder, progress, record）；暂存垫底。</summary>
+    [TestMethod]
+    public void KindsRankLikeTheMac()
+    {
+        var slots = Enum.GetValues<CapsuleActivityKind>().Select(kind => Slot(kind.ToString(), kind)).Reverse();
+        CollectionAssert.AreEqual(
+            new[] { "Record", "Progress", "HeldReminder", "External", "Awake", "Reminder", "Media", "Shelf" },
+            CapsuleActivities.Ranked(slots).Select(slot => slot.Id).ToArray());
+    }
+
     [TestMethod]
     public void SecondSitsWhereThereIsRoom()
     {
