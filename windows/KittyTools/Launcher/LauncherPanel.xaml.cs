@@ -3,6 +3,8 @@
 // LauncherListLayout.PanelHeight），顶边不动。按住 Ctrl 150 ms 后前九行的种类换成「Ctrl+N」键帽；按住 Ctrl / Alt / Shift 时
 // 选中行的副标题换成替代动作。Ctrl+K（或光标在末尾时 →）开面板里的操作菜单（剪贴板的 ClipPalette），开着时搜索框用来过滤；
 // 右键是同一份动作的系统菜单（不带图标、不写键位，同 mac）。底栏左边是种类，右边「主动作 ↩」「操作 Ctrl+K」，有新版本时多一枚「更新到 x」。
+// PLAN-v69（mac 0.12.1）：列表能原地换成脚本那一页、录快捷键那一页（两边同时 settle 交叉淡变，Present）；路径模式的面包屑、箭头、眼睛
+// （Ctrl+Shift+.）；文件行拖出去（LauncherDrag）；移到回收站的行淡掉、下面的顶上来，选中停在原来的位置。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -25,6 +27,10 @@ public sealed partial class LauncherPanel : UserControl
 
     /// <summary>脚本的一整页（看全文 / 全部输出）：开着时原地换掉列表（PLAN-v41 复查 MD:74）。</summary>
     private readonly ScriptPageView _page = new() { Visibility = Visibility.Collapsed };
+    private readonly LauncherHotKeyPage _hotKeyPage = new() { Visibility = Visibility.Collapsed };
+
+    /// <summary>列表、脚本那一页、录快捷键那一页里现在在前面的那一块（Present 换）。</summary>
+    private FrameworkElement _front;
     private readonly ClipPalette _palette = new();
     private readonly Dictionary<string, BitmapImage> _icons = new();
     private readonly Dictionary<string, byte[]?> _pathIcons = new(StringComparer.OrdinalIgnoreCase);
@@ -51,6 +57,7 @@ public sealed partial class LauncherPanel : UserControl
     public LauncherPanel()
     {
         InitializeComponent();
+        _front = _list;
         SearchLineControl.ExtendHairline();
         // 底栏左边：色块（自己包在 24 宽的格子里）和种类名间距 10（PLAN-v41 复查 B1，mac resultBar 只在启动器这么摆）
         Footer.Left.Spacing = 10;
@@ -77,6 +84,23 @@ public sealed partial class LauncherPanel : UserControl
 
         ListHost.Children.Insert(0, _list);
         ListHost.Children.Insert(1, _page);
+        ListHost.Children.Insert(2, _hotKeyPage);
+        _hotKeyPage.Changed += () =>
+        {
+            if (!_active)
+            {
+                return;
+            }
+
+            _footerKey = string.Empty;
+            UpdateFooter();
+            if (_hotKeyPage.Recorder is { IsRecording: false })
+            {
+                // 录上了 / 停了：键盘还给搜索框（打字照常回到结果，Esc、Enter 回列表）
+                FocusSearch();
+            }
+        };
+        _hotKeyPage.Escaped += () => Model?.CloseHotKeyEdit();
         // 菜单下面垫一层：点到菜单外面只关菜单，不落到后面的结果上（剪贴板那边用户报过点击穿透）。
         ListHost.Children.Add(_palette.Scrim);
         ListHost.Children.Add(_palette);
@@ -91,6 +115,14 @@ public sealed partial class LauncherPanel : UserControl
             }
 
             // 多选（L3）：Ctrl 点勾上 / 去掉一行，Shift 点从起点勾到这一行；平常的点清掉勾选
+            if (_marked.Count > 0 && (IsDown(VirtualKey.Control) || IsDown(VirtualKey.Shift)) && !CanMark(index))
+            {
+                // 勾着几个时按着 Ctrl / Shift 点到不能勾的行：响一声，勾留着（mac）
+                SystemSound.Beep();
+                FocusSearch();
+                return;
+            }
+
             if (IsDown(VirtualKey.Control) && CanMark(index))
             {
                 var marks = _marked.Count == 0 && CanMark(_selected) && _selected != index ? new HashSet<string> { Model!.Results[_selected].Id } : new HashSet<string>(_marked);
@@ -119,9 +151,9 @@ public sealed partial class LauncherPanel : UserControl
             // 焦点不在搜索框，点选之后按 Enter 就不一定打得开（issue #66）。
             FocusSearch();
         };
-        _list.ItemDoubleTapped += index =>
+        _list.ItemDoubleTapped += id =>
         {
-            if (Model is { } model && index < model.Results.Count)
+            if (Model is { } model && model.Results.FindIndex(item => item.Id == id) is >= 0 and var index)
             {
                 Select(index, MotionCurve.Instant);
                 model.KeyRepeat = false;
@@ -130,6 +162,26 @@ public sealed partial class LauncherPanel : UserControl
             }
         };
         _list.ItemRightTapped += OnItemRightTapped;
+        _list.ItemDragStarting += (index, args) =>
+        {
+            if (Model is { } model && index < model.Results.Count)
+            {
+                var item = model.Results[index];
+                LauncherDrag.Start(args, ListHost, LauncherModel.Dragged(item, MarkedItems), IconFor(item));
+            }
+            else
+            {
+                args.Cancel = true;
+            }
+        };
+        // 放成了（对方收了）才收起；拖回来、Esc、对方不收都不收面板（mac）
+        _list.ItemDropCompleted += result =>
+        {
+            if (result != Windows.ApplicationModel.DataTransfer.DataPackageOperation.None)
+            {
+                Model?.DidDrop();
+            }
+        };
 
         // 空闲两分钟后放掉缓存的图标位图，下次打开再按需解码。
         IdleReclaimer.Register(ReleaseCaches);
@@ -175,23 +227,29 @@ public sealed partial class LauncherPanel : UserControl
                 return LauncherListLayout.SearchHeight;
             }
 
-            // 脚本那一页：搜索线 + 320 + 底栏（mac height(for:) 的 review / output）
+            // 脚本那一页：搜索线 + 320 + 底栏（mac height(for:) 的 review / output）；录快捷键那一页是 104
             if (model.Page is not null)
             {
                 return LauncherListLayout.SearchHeight + LauncherListLayout.PageHeight + LauncherListLayout.BarHeight;
             }
 
+            if (model.HotKeyEdit is not null)
+            {
+                return LauncherListLayout.SearchHeight + LauncherListLayout.HotKeyHeight + LauncherListLayout.BarHeight;
+            }
+
             var heights = model.Results.Select(item => LauncherListLayout.HeightOf(item.Kind)).ToList();
             // 拖下边定的最多几行（PLAN-v14 V10，null = 默认 8.5）；打不开那一行另加 28（mac height(for:)）
             return LauncherListLayout.PanelHeight(
-                heights, model.Groups.Count, model.ShowsEmptyText, _palette.IsOpen ? _paletteHeight : 0,
-                PanelMetrics.StoredRows(SettingsService.Current.LauncherPanelRows) ?? LauncherListLayout.VisibleRows) +
+                heights, GroupCount, model.ShowsEmptyText, _palette.IsOpen ? _paletteHeight : 0,
+                PanelMetrics.StoredRows(SettingsService.Current.LauncherPanelRows) ?? LauncherListLayout.VisibleRows,
+                model.Groups.Count(group => group.Title is null)) +
                 (model.Error is null ? 0 : LauncherListLayout.ErrorHeight);
         }
     }
 
-    /// <summary>这次结果的分组数（拖下边换算行数用）。</summary>
-    public int GroupCount => Model?.Groups.Count ?? 0;
+    /// <summary>这次结果有标题的分组数（拖下边换算行数用；路径模式那条线只有 9 高，差这一点不算）。</summary>
+    public int GroupCount => Model?.Groups.Count(group => group.Title is not null) ?? 0;
 
     /// <summary>
     /// 底栏露不露：空首页（第一次用、收藏和常用都没有）没有选中项可说，留着就是搜索线下面一截空白，整条收起、
@@ -199,7 +257,7 @@ public sealed partial class LauncherPanel : UserControl
     /// </summary>
     private bool ShowsBar => Model is not { } model || model.Results.Count > 0 || model.ShowsEmptyText || _palette.IsOpen ||
                              Footer.HasNotice || UpdateService.OfferedVersion is not null || model.Error is not null ||
-                             model.Page is not null;
+                             model.Page is not null || model.HotKeyEdit is not null;
 
     /// <summary>
     /// 打不开那一行（PLAN-v41 复查 L23，mac model.error）：出现时 settle 淡入，清掉时直接收（打字是热路径）。
@@ -221,7 +279,9 @@ public sealed partial class LauncherPanel : UserControl
         ErrorRow.Visibility = Visibility.Visible;
         if (!shown)
         {
-            Motion.FadeIn(ErrorRow, MotionCurves.Of(MotionCurve.Settle)!.Value.Duration);
+            // 淡入，下面的让位，都是 settle（mac .transition(.opacity) + animation(settle, value: error)）
+            Motion.Crossfade(ErrorRow, show: true, fromZero: true, animate: true);
+            Motion.HeightFrom(ErrorRow, 0, LauncherListLayout.ErrorHeight, MotionCurve.Settle);
             Announce(error);
         }
     }
@@ -260,6 +320,18 @@ public sealed partial class LauncherPanel : UserControl
         };
         model.Announce = Announce;
         model.PageChanged = OnPageChanged;
+        model.HotKeyEditChanged = OnHotKeyEditChanged;
+        model.RowsRemoving = removed => _list.BeginRemoving(removed);
+        model.RowsRemoved = () =>
+        {
+            if (_active)
+            {
+                // 选中停在原来的位置：删的是它，就是顶上来的那一行（mac selection 不动）
+                var index = Math.Min(_selected, model.Results.Count - 1);
+                Render(index >= 0 ? model.Results[index].Id : null, resetScroll: false);
+                _list.EndRemoving();
+            }
+        };
         model.ResultsChanged = keep =>
         {
             if (_active)
@@ -304,14 +376,151 @@ public sealed partial class LauncherPanel : UserControl
         SetSearchQuietly(string.Empty);
         _selected = -1;
         _selectedId = null;
-        _list.SetItems(new LauncherListLayout(Array.Empty<double>(), Array.Empty<int>()), new Dictionary<int, string>(), -1,
+        _list.SetItems(new LauncherListLayout(Array.Empty<double>(), Array.Empty<int>()), new Dictionary<int, string?>(), -1,
             _ => throw new InvalidOperationException());
         _keyHintTimer.Stop();
         _shiftTimer.Stop();
         _showKeyHints = false;
-        _page.Hide();
-        _page.Visibility = Visibility.Collapsed;
+        Present(_list, animate: false);
         Footer.HideNotice();
+    }
+
+    /// <summary>
+    /// 列表、脚本那一页、录快捷键那一页互相换（mac pagePhase + .transition(.opacity)，settle）：来的从 0 淡入、走的同时淡出，走完再收掉。
+    /// </summary>
+    private void Present(FrameworkElement view, bool animate)
+    {
+        var old = _front;
+        _front = view;
+        view.IsHitTestVisible = true;
+        if (old == view)
+        {
+            return;
+        }
+
+        // 还在淡出的（换过去马上又换回来）从眼下的样子接着走
+        var fresh = view.Visibility != Visibility.Visible;
+        view.Visibility = Visibility.Visible;
+        old.IsHitTestVisible = false;
+        // 走的那一页先停手（录制框恢复热键、输出页的计时停下），样子留着淡完
+        if (old == _hotKeyPage)
+        {
+            _hotKeyPage.Recorder?.Stop();
+        }
+
+        Motion.Crossfade(view, show: true, fromZero: fresh, animate);
+        Motion.Crossfade(old, show: false, fromZero: false, animate, () =>
+        {
+            if (_front == old)
+            {
+                return;
+            }
+
+            old.Visibility = Visibility.Collapsed;
+            if (old == _page)
+            {
+                _page.Hide();
+            }
+            else if (old == _hotKeyPage)
+            {
+                _hotKeyPage.Hide();
+            }
+        });
+    }
+
+    /// <summary>录快捷键那一页开了 / 关了（mac hotKeyEdit）：一出来就在录，键盘交给录制框；关了还给搜索框。</summary>
+    private void OnHotKeyEditChanged()
+    {
+        if (!_active || Model is not { } model)
+        {
+            return;
+        }
+
+        if (model.HotKeyEdit is not { } edit)
+        {
+            if (_front == _hotKeyPage)
+            {
+                Present(_list, animate: true);
+                Render(_selectedId, resetScroll: false);
+                FocusSearch();
+            }
+
+            return;
+        }
+
+        CloseMenu();
+        ClearMarks();
+        var context = new LauncherRowContext(edit.Item.Subtitle, false, false, KindName(edit.Item), null, IconFor(edit.Item));
+        _hotKeyPage.Show(edit, new LauncherRowView(edit.Item, 0, context));
+        Present(_hotKeyPage, animate: true);
+        EmptyText.Visibility = Visibility.Collapsed;
+        _footerKey = string.Empty;
+        UpdateFooter();
+        ApplyBar();
+        HeightRequested?.Invoke(ContentHeightDip, true);
+        // 菜单收起时会把键盘还给搜索框，排在它后面再开始录
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (Model?.HotKeyEdit == edit)
+            {
+                _hotKeyPage.Begin();
+            }
+        });
+    }
+
+    private bool FromHotKeyPage(RoutedEventArgs e)
+    {
+        for (var node = e.OriginalSource as DependencyObject; node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node == _hotKeyPage)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 录快捷键那一页的按键（mac handleHotKeyCommand）：录着时都归录制框；没在录时 Esc、Enter 回列表，↑↓ Tab 不做事，打字照常（回到结果）。
+    /// 返回 true = 别再当列表的键。
+    /// </summary>
+    private bool HandleHotKeyPageKey(KeyRoutedEventArgs e, LauncherModel model, bool control)
+    {
+        if (model.HotKeyEdit is null)
+        {
+            return false;
+        }
+
+        if (_hotKeyPage.Recorder is { IsRecording: true })
+        {
+            return true;
+        }
+
+        switch (e.Key)
+        {
+            case VirtualKey.Enter when _hotKeyPage.Recorder?.Reassign is { } reassign:
+                e.Handled = true;
+                reassign();
+                return true;
+            // 录上的那一下、Esc 停录的那一下还没松手时的自动连发不算
+            case VirtualKey.Escape or VirtualKey.Enter:
+                e.Handled = true;
+                if (!e.KeyStatus.WasKeyDown)
+                {
+                    model.CloseHotKeyEdit();
+                }
+
+                return true;
+            case VirtualKey.Up or VirtualKey.Down or VirtualKey.Tab:
+                e.Handled = true;
+                return true;
+            case VirtualKey.W when control:
+            case (VirtualKey)188 when control:
+                return false;
+            default:
+                return true;
+        }
     }
 
     /// <summary>
@@ -324,16 +533,13 @@ public sealed partial class LauncherPanel : UserControl
             return;
         }
 
-        var settle = MotionCurves.Of(MotionCurve.Settle)!.Value.Duration;
-        var was = _page.Visibility == Visibility.Visible;
+        var was = _front == _page;
         if (model.Page is not { } page)
         {
             if (was)
             {
-                _page.Hide();
-                _page.Visibility = Visibility.Collapsed;
+                Present(_list, animate: true);
                 Render(_selectedId, resetScroll: false);
-                Motion.FadeIn(_list, settle);
                 FocusSearch();
             }
 
@@ -342,13 +548,8 @@ public sealed partial class LauncherPanel : UserControl
 
         CloseMenu();
         _page.Show(page);
-        _page.Visibility = Visibility.Visible;
-        _list.Visibility = Visibility.Collapsed;
+        Present(_page, animate: true);
         EmptyText.Visibility = Visibility.Collapsed;
-        if (!was)
-        {
-            Motion.FadeIn(_page, settle);
-        }
 
         _footerKey = string.Empty;
         UpdateFooter();
@@ -418,7 +619,12 @@ public sealed partial class LauncherPanel : UserControl
                 return true;
             case VirtualKey.R when control && !page.IsReview:
                 e.Handled = true;
-                model.RerunOutput();
+                // 按住不放的自动连发不算：一秒起十几个进程（mac 同）
+                if (!e.KeyStatus.WasKeyDown)
+                {
+                    model.RerunOutput();
+                }
+
                 return true;
             case VirtualKey.Up or VirtualKey.Down:
                 e.Handled = true;
@@ -428,8 +634,15 @@ public sealed partial class LauncherPanel : UserControl
                 e.Handled = true;
                 _page.Scroll(e.Key == VirtualKey.PageDown ? 2 : -2);
                 return true;
-            default:
+            case VirtualKey.Tab:
+                e.Handled = true;
+                return true;
+            case VirtualKey.W when control:
+            case (VirtualKey)188 when control:
                 return false;
+            default:
+                // Ctrl+1–9、Ctrl+D、Ctrl+T 这些对着藏在后面的行的键都不做；打字、剪切复制粘贴照常归搜索框（mac handleKeyEquivalent）
+                return true;
         }
     }
 
@@ -481,6 +694,35 @@ public sealed partial class LauncherPanel : UserControl
 
         model.KeyRepeat = false;
         model.Execute(item);
+        AfterAction();
+    }
+
+    /// <summary>自检：给选中的那一行开录快捷键页 / 关掉（MotionScreenProbe.Launch）。</summary>
+    internal void ProbeEditHotKey()
+    {
+        if (Model is { } model && SelectedItem is { } item && model.HotKeyTarget(item) is { } edit)
+        {
+            model.EditHotKey(edit);
+        }
+    }
+
+    internal void ProbeCloseHotKey() => Model?.CloseHotKeyEdit();
+
+    internal void ProbeToggleHidden() => TogglePathHidden();
+
+    /// <summary>自检：把选中的那一行从列表里拿掉（同移到回收站之后，不碰文件）。</summary>
+    internal void ProbeRemoveSelected()
+    {
+        if (Model is { } model && SelectedItem is { } item)
+        {
+            model.RemoveRows(new HashSet<string> { item.Id });
+        }
+    }
+
+    /// <summary>自检：搜索线下面那一行「打不开」（同地址不成样子时）。</summary>
+    internal void ProbeError()
+    {
+        Model?.ProbeError();
         AfterAction();
     }
 
@@ -611,8 +853,10 @@ public sealed partial class LauncherPanel : UserControl
             Footer.HideNotice();
         }
 
-        // 看全文那一页开着时打了字：回到结果（不跑）
+        // 看全文、录快捷键、全部输出那一页开着时打了字：回到结果（看全文的不跑；还在跑的停掉，同 Esc，mac 清搜索框时同）
         model.CancelReview();
+        model.CloseOutput();
+        model.CloseHotKeyEdit();
         model.UserMovedSelection = false;
         ClearMarks();
         _typedAt = Environment.TickCount64;
@@ -649,8 +893,10 @@ public sealed partial class LauncherPanel : UserControl
 
         var results = model.Results;
         var heights = results.Select(item => LauncherListLayout.HeightOf(item.Kind)).ToList();
-        var layout = new LauncherListLayout(heights, model.Groups.Select(group => group.Row).ToList());
-        var titles = new Dictionary<int, string>();
+        var layout = new LauncherListLayout(
+            heights, model.Groups.Select(group => group.Row).ToList(),
+            model.Groups.Where(group => group.Title is null).Select(group => group.Row).ToList());
+        var titles = new Dictionary<int, string?>();
         foreach (var group in model.Groups)
         {
             titles.TryAdd(group.Row, group.Title);
@@ -670,16 +916,20 @@ public sealed partial class LauncherPanel : UserControl
         }
 
         _list.SetItems(layout, titles, _selected, BuildRow);
-        if (model.Page is null && _page.Visibility == Visibility.Visible)
+        // 那一页已经不在了（收起、粘贴、复制时模型直接清掉的）
+        if (model.Page is null && model.HotKeyEdit is null)
         {
-            // 那一页已经不在了（收起、粘贴、复制时模型直接清掉的）
-            _page.Hide();
-            _page.Visibility = Visibility.Collapsed;
+            Present(_list, animate: true);
         }
 
-        _list.Visibility = results.Count > 0 && model.Page is null ? Visibility.Visible : Visibility.Collapsed;
+        var listed = _front == _list;
+        if (listed)
+        {
+            _list.Visibility = results.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         EmptyText.Text = model.EmptyText;
-        EmptyText.Visibility = model.ShowsEmptyText && model.Page is null ? Visibility.Visible : Visibility.Collapsed;
+        EmptyText.Visibility = model.ShowsEmptyText && listed ? Visibility.Visible : Visibility.Collapsed;
         if (resetScroll)
         {
             _list.ScrollToTop();
@@ -702,7 +952,7 @@ public sealed partial class LauncherPanel : UserControl
     private LauncherRowView BuildRow(int index)
     {
         var item = Model!.Results[index];
-        var row = new LauncherRowView(item, index, Context(item, index));
+        var row = new LauncherRowView(item, index, Context(item, index), GoToPath, TogglePathHidden) { CanDrag = LauncherModel.CanDrag(item) };
         if (_marked.Contains(item.Id))
         {
             row.SetMarked(true);
@@ -721,6 +971,47 @@ public sealed partial class LauncherPanel : UserControl
         }
 
         return row;
+    }
+
+    /// <summary>点面包屑的一截、文件夹行尾的箭头：搜索框换成那个文件夹（开着的 Ctrl+K 菜单说的是原来那一行，先收起，mac goToPath）。</summary>
+    private void GoToPath(string path)
+    {
+        CloseMenu();
+        _list.ForgetTap();
+        SearchBox.Text = path;
+        SearchBox.SelectionStart = path.Length;
+        FocusSearch();
+    }
+
+    /// <summary>行尾的眼睛 / Ctrl+Shift+.：选中留在原来那一项。</summary>
+    private void TogglePathHidden()
+    {
+        CloseMenu();
+        _list.ForgetTap();
+        Model?.TogglePathHidden(_selectedId);
+        FocusSearch();
+    }
+
+    /// <summary>
+    /// 按快捷键跑一条要在启动器里接着做的（LauncherCommandKeys）：选中那一行、按一下 Enter（上膛、补关键词、先看全文都在模型的 Execute 里）。
+    /// </summary>
+    internal void ExecuteRow(LauncherKind kind, string target)
+    {
+        if (Model is not { } model)
+        {
+            return;
+        }
+
+        var index = model.Results.FindIndex(item => item.Kind == kind && string.Equals(item.Target, target, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            return;
+        }
+
+        Select(index, MotionCurve.Instant);
+        model.KeyRepeat = false;
+        model.Execute(model.Results[index]);
+        AfterAction();
     }
 
     private LauncherRowContext Context(LauncherItem item, int index)
@@ -1102,6 +1393,12 @@ public sealed partial class LauncherPanel : UserControl
             return;
         }
 
+        if (model.HotKeyEdit is not null)
+        {
+            UpdateHotKeyFooter(model);
+            return;
+        }
+
         var primary = item is null ? default : model.PrimaryAction(item);
         var inert = item is not null && model.IsMissingArguments(item);
         var marked = MarkedItems;
@@ -1224,6 +1521,32 @@ public sealed partial class LauncherPanel : UserControl
         Footer.AddVerb(T("返回"), "Esc", primary: false, model.CloseOutput);
     }
 
+    /// <summary>录快捷键那一页的底栏（mac hotKeyBar）：左边橙色键盘色块「设置快捷键」，右边撞了键时「改给这个 ↩」、「返回 Esc」。</summary>
+    private void UpdateHotKeyFooter(LauncherModel model)
+    {
+        var reassign = _hotKeyPage.Recorder?.Reassign;
+        var key = $"hotkey|{reassign is not null}";
+        if (key == _footerKey)
+        {
+            return;
+        }
+
+        _footerKey = key;
+        Footer.ClearActions();
+        Footer.SetExtra(null);
+        Footer.SetLeading(new Border { Width = 24, Child = KindTile.Create("shortcut", Glyphs.Keyboard, 16) });
+        Footer.Status = T("设置快捷键");
+        if (reassign is not null)
+        {
+            // 现取：撞着的可能已经换了一个
+            var button = Footer.AddVerb(T("改给这个"), "↩", primary: true, () => _hotKeyPage.Recorder?.Reassign?.Invoke());
+            button.AllowFocusOnInteraction = false;
+            ToolTipService.SetToolTip(button, T("清掉原来的，把这个组合设给这一个（↩）"));
+        }
+
+        Footer.AddVerb(T("返回"), "Esc", primary: false, () => model.CloseHotKeyEdit());
+    }
+
     /// <summary>
     /// 状态字后面那一格：多选时的「取消 Esc」、有新版本时的「更新到 x」；和状态字隔 12（mac 底栏 HStack(spacing: 12)，
     /// 左边一排的间距是 10，再补 2；没有选中项时前面没有字，贴着左边线）。两样都没有是 null。
@@ -1272,7 +1595,8 @@ public sealed partial class LauncherPanel : UserControl
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (!_active || Model is not { } model)
+        // 录制框接过的那一下还会冒泡到这里（handledEventsToo）：不再当列表的键，不然 Esc 停录之后接着清掉搜索词
+        if (!_active || Model is not { } model || (e.Handled && FromHotKeyPage(e)))
         {
             return;
         }
@@ -1281,6 +1605,11 @@ public sealed partial class LauncherPanel : UserControl
         var shift = IsDown(VirtualKey.Shift);
         var alt = IsDown(VirtualKey.Menu);
         var repeat = e.KeyStatus.WasKeyDown;
+        if (HandleHotKeyPageKey(e, model, control))
+        {
+            return;
+        }
+
         switch (e.Key)
         {
             case VirtualKey.Control:
@@ -1440,6 +1769,11 @@ public sealed partial class LauncherPanel : UserControl
                 e.Handled = true;
                 ToggleActions();
                 break;
+            // Ctrl+Shift+.（mac ⇧⌘.）：路径模式里收起 / 列出隐藏的项；没有那只眼睛时响一声
+            case (VirtualKey)190 when control && shift && !alt:
+                e.Handled = true;
+                TogglePathHidden();
+                break;
             // Ctrl+E（mac ⌘E）：编辑选中的脚本（REVIEW R92）
             case VirtualKey.E when control && !shift && item is { Kind: LauncherKind.Script }:
                 e.Handled = true;
@@ -1546,16 +1880,18 @@ public sealed partial class LauncherPanel : UserControl
 
     // ---- 多选（PLAN-v26 L3，同 mac 0.10.3 c38685f0）：文件搜索、路径模式里 Shift+↑↓、Ctrl 点、Shift 点勾好几行
 
-    /// <summary>勾上的那几行（结果的编号）和 Shift 扩选的起点。</summary>
+    /// <summary>勾上的那几行（结果的编号）、勾的先后，和 Shift 扩选的起点。</summary>
     private readonly HashSet<string> _marked = new();
+    private readonly List<string> _markOrder = new();
     private int _markAnchor = -1;
 
-    private List<LauncherItem> MarkedItems => Model?.Results.Where(item => _marked.Contains(item.Id)).ToList() ?? new List<LauncherItem>();
+    /// <summary>勾着的、现在看得见的，按勾的先后（mac checkedItems：一起打开、拷贝、拖出去都照这个顺序）。</summary>
+    private List<LauncherItem> MarkedItems => Model is not { } model || _marked.Count == 0 ? new List<LauncherItem>()
+        : _markOrder.Where(_marked.Contains).Select(id => model.Results.Find(item => item.Id == id)).OfType<LauncherItem>().ToList();
 
-    /// <summary>能勾的：文件搜索、路径模式里的文件 / 文件夹行。</summary>
+    /// <summary>能勾的：文件、文件夹的行（文件搜索、路径模式、收藏和常用里的，mac isCheckable）。</summary>
     private bool CanMark(int index)
-        => Model is { } model && index >= 0 && index < model.Results.Count && (model.Mode.IsFileMode() || model.InPathMode) &&
-           model.Results[index].IsFileResult && LauncherModel.IsFileRow(model.Results[index]);
+        => Model is { } model && index >= 0 && index < model.Results.Count && LauncherModel.IsFileRow(model.Results[index]);
 
     private void MarkRange(int from, int to)
     {
@@ -1584,10 +1920,13 @@ public sealed partial class LauncherPanel : UserControl
     {
         _marked.Clear();
         _marked.UnionWith(marks);
+        _markOrder.RemoveAll(id => !marks.Contains(id));
         if (Model is not { } model)
         {
             return;
         }
+
+        _markOrder.AddRange(model.Results.Where(item => marks.Contains(item.Id) && !_markOrder.Contains(item.Id)).Select(item => item.Id).ToList());
 
         for (var index = 0; index < model.Results.Count; index++)
         {
@@ -1659,8 +1998,8 @@ public sealed partial class LauncherPanel : UserControl
             return;
         }
 
-        // 脚本那一页开着时没有操作菜单（底栏就是那一页的几样，mac reviewBar / outputBar）
-        if (Model is not { } model || SelectedItem is not { } item || model.Page is not null)
+        // 脚本、录快捷键那一页开着时没有操作菜单（底栏就是那一页的几样，mac reviewBar / outputBar）
+        if (Model is not { } model || SelectedItem is not { } item || model.Page is not null || model.HotKeyEdit is not null)
         {
             return;
         }
@@ -1779,7 +2118,10 @@ public sealed partial class LauncherPanel : UserControl
         return false;
     }
 
-    /// <summary>右键（mac：和 Ctrl+K 同一份动作，对着被点的那一行）：用系统的菜单，节和节之间一条分隔线，不写键位。</summary>
+    /// <summary>
+    /// 右键（mac：和 Ctrl+K 同一份动作，对着被点的那一行）：用系统的菜单，节和节之间一条分隔线，不写键位。不改选中、不撤上膛（mac contextMenu 不动选中，
+    /// PLAN-v69；以前右键会把选中挪过去）。
+    /// </summary>
     private void OnItemRightTapped(int index, FrameworkElement row, Windows.Foundation.Point position)
     {
         if (Model is not { } model || index >= model.Results.Count)
@@ -1788,7 +2130,6 @@ public sealed partial class LauncherPanel : UserControl
         }
 
         CloseMenu();
-        Select(index, MotionCurve.Glide);
         var item = model.Results[index];
         var menu = new MenuFlyout();
         var lastSection = int.MinValue;

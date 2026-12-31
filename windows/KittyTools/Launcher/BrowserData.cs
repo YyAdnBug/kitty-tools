@@ -4,6 +4,8 @@
 // AccountBookmarks 里，Bookmarks 可能没有）；History、Firefox 的 places.sqlite 拷到临时目录再只读打开，读完删。
 // 读完换上一份不可变的快照，回 UI 线程通知；之后按「开关 + 各文件的修改时间」判断要不要重读，没变就不读。
 // 浏览历史只要「去过两次以上或手输过的」（同 mac），各家合起来按网址去重留最近的。
+// 读不到分清原因（PLAN-v69，照 mac 36e492d1）：没有文件 / 没权限或读坏了 / 浏览器占着；没读成的不缓存，下次呼出就再读（不等 10 分钟）。
+// 一家有几个配置时，有一个读成了就算读到。读的时候允许别人同时写、改名（浏览器开着就在写这些文件）。
 // 网站图标（D8）：Chromium 系的 Favicons 库也拷一份，按主机查一张 ≤ 64 的图，查过的按主机缓存（SiteIcons）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -17,6 +19,12 @@ internal enum BrowserReadState
     Reading,
     Read,
     NoFile,
+
+    /// <summary>文件在，读不了：没有权限，或者读出来是坏的。</summary>
+    Unreadable,
+
+    /// <summary>文件在，正被浏览器独占着。</summary>
+    Busy,
 }
 
 internal readonly record struct BrowserStatus(BrowserReadState State, int Count);
@@ -117,7 +125,11 @@ internal static class BrowserIndex
     private sealed record Snapshot(
         IReadOnlyList<LauncherItem> Bookmarks,
         IReadOnlyList<LauncherItem> History,
-        IReadOnlyDictionary<string, BrowserStatus> Status);
+        IReadOnlyDictionary<string, BrowserStatus> Status)
+    {
+        /// <summary>有哪个文件在、却没读成：下次呼出就再读一遍。</summary>
+        public bool HasFailure { get; init; }
+    }
 
     private static volatile Snapshot _current = new(
         Array.Empty<LauncherItem>(), Array.Empty<LauncherItem>(), new Dictionary<string, BrowserStatus>());
@@ -142,6 +154,14 @@ internal static class BrowserIndex
     /// <summary>某家书签 / 历史读到了几条（设置页那一行说明）；没读过是 null。</summary>
     public static BrowserStatus? Status(string browserId, bool history)
         => _current.Status.TryGetValue(Key(browserId, history), out var status) ? status : null;
+
+    /// <summary>设置页那一行：文件在却读不了时写什么；别的状态给 null（各自的话在设置页）。</summary>
+    public static string? ProblemText(BrowserReadState state) => state switch
+    {
+        BrowserReadState.Unreadable => T("读不了它的数据，检查文件夹的读取权限"),
+        BrowserReadState.Busy => T("它的数据正被浏览器占着：关掉浏览器，或者过一会儿再打开启动器"),
+        _ => null,
+    };
 
     /// <summary>
     /// 该重读就在线程池里读（开关变了、文件改过了）；读完换上、回 UI 线程发 Changed。返回换没换。
@@ -175,7 +195,13 @@ internal static class BrowserIndex
 
                 var started = Environment.TickCount64;
                 _current = Read(installed, bookmarks, history);
-                _signature = signature;
+                // 没读成的不记签名、也不等 10 分钟：下次呼出就再读
+                _signature = _current.HasFailure ? string.Empty : signature;
+                if (_current.HasFailure)
+                {
+                    _checkedAt = 0;
+                }
+
                 SiteIcons.Reset(installed.Where(browser => !browser.IsFirefox && bookmarks.Contains(browser.Id)).ToList());
                 Log.Info($"launcher.browsers-loaded ms={Environment.TickCount64 - started} bookmarks={_current.Bookmarks.Count} " +
                          $"history={_current.History.Count} thread={Environment.CurrentManagedThreadId}");
@@ -255,75 +281,80 @@ internal static class BrowserIndex
         var bookmarks = new List<LauncherItem>();
         var history = new List<LauncherItem>();
         var status = new Dictionary<string, BrowserStatus>();
+        var hasFailure = false;
         foreach (var browser in installed.Where(browser => bookmarkIds.Contains(browser.Id)))
         {
             var wantsHistory = historyIds.Contains(browser.Id);
             var foundBookmarks = false;
             var foundHistory = false;
+            // 文件在却没读成的原因（书签、历史分开记）
+            BrowserReadState? bookmarkProblem = null;
+            BrowserReadState? historyProblem = null;
             var firstBookmark = bookmarks.Count;
             var historyCount = 0;
             foreach (var profile in Browsers.Profiles(browser))
             {
-                try
+                if (browser.IsFirefox)
                 {
-                    if (browser.IsFirefox)
+                    var places = Path.Combine(profile, "places.sqlite");
+                    if (!File.Exists(places))
                     {
-                        var places = Path.Combine(profile, "places.sqlite");
-                        if (!File.Exists(places))
-                        {
-                            continue;
-                        }
-
-                        foundBookmarks = true;
-                        foundHistory |= wantsHistory;
-                        WithCopy(places, connection =>
-                        {
-                            ReadFirefoxBookmarks(connection, browser, bookmarks);
-                            if (wantsHistory)
-                            {
-                                historyCount += ReadHistory(connection, browser, history, firefox: true);
-                            }
-                        });
                         continue;
                     }
 
-                    foreach (var name in Browsers.ChromiumBookmarkFiles)
+                    var problem = Try(browser, () => WithCopy(places, connection =>
                     {
-                        var file = Path.Combine(profile, name);
-                        if (!File.Exists(file))
+                        ReadFirefoxBookmarks(connection, browser, bookmarks);
+                        if (wantsHistory)
                         {
-                            continue;
+                            historyCount += ReadHistory(connection, browser, history, firefox: true);
                         }
+                    }));
+                    foundBookmarks |= problem is null;
+                    foundHistory |= problem is null;
+                    bookmarkProblem ??= problem;
+                    historyProblem ??= problem;
+                    continue;
+                }
 
-                        foundBookmarks = true;
-                        foreach (var bookmark in ChromiumBookmarks.Parse(File.ReadAllText(file), browser.Name))
+                foreach (var name in Browsers.ChromiumBookmarkFiles)
+                {
+                    var file = Path.Combine(profile, name);
+                    if (!File.Exists(file))
+                    {
+                        continue;
+                    }
+
+                    var problem = Try(browser, () =>
+                    {
+                        foreach (var bookmark in ChromiumBookmarks.Parse(ReadShared(file), browser.Name))
                         {
                             bookmarks.Add(Bookmark(bookmark.Title, bookmark.Url, browser));
                         }
-                    }
-
-                    var historyFile = Path.Combine(profile, "History");
-                    if (wantsHistory && File.Exists(historyFile))
-                    {
-                        foundHistory = true;
-                        WithCopy(historyFile, connection =>
-                            historyCount += ReadHistory(connection, browser, history, firefox: false));
-                    }
+                    });
+                    foundBookmarks |= problem is null;
+                    bookmarkProblem ??= problem;
                 }
-                catch (Exception ex)
+
+                var historyFile = Path.Combine(profile, "History");
+                if (wantsHistory && File.Exists(historyFile))
                 {
-                    Log.Warn($"launcher.browser-read-failed {browser.Id} {ex.GetType().Name}");
+                    var problem = Try(browser, () => WithCopy(historyFile, connection =>
+                        historyCount += ReadHistory(connection, browser, history, firefox: false)));
+                    foundHistory |= problem is null;
+                    historyProblem ??= problem;
                 }
             }
 
+            hasFailure |= bookmarkProblem is not null || (wantsHistory && historyProblem is not null);
             status[Key(browser.Id, false)] = new BrowserStatus(
-                foundBookmarks ? BrowserReadState.Read : BrowserReadState.NoFile,
+                foundBookmarks ? BrowserReadState.Read : bookmarkProblem ?? BrowserReadState.NoFile,
                 // 同一家里去重后的条数（本机和账号里的书签常有重的，几个配置之间也是）。
                 bookmarks.Skip(firstBookmark).Select(item => item.Target).Distinct(StringComparer.OrdinalIgnoreCase).Count());
             if (wantsHistory)
             {
                 status[Key(browser.Id, true)] = new BrowserStatus(
-                    foundHistory ? BrowserReadState.Read : BrowserReadState.NoFile, historyCount);
+                    foundHistory ? BrowserReadState.Read : historyProblem ?? BrowserReadState.NoFile, historyCount);
             }
         }
 
@@ -336,7 +367,31 @@ internal static class BrowserIndex
             .Select(group => group.OrderByDescending(item => item.VisitedAt ?? 0).First())
             .OrderByDescending(item => item.VisitedAt ?? 0)
             .ToList();
-        return new Snapshot(uniqueBookmarks, uniqueHistory, status);
+        return new Snapshot(uniqueBookmarks, uniqueHistory, status) { HasFailure = hasFailure };
+    }
+
+    /// <summary>读一个文件：成了给 null，没成给原因（独占着是 Busy，别的都是 Unreadable）。</summary>
+    private static BrowserReadState? Try(BrowserInfo browser, Action read)
+    {
+        try
+        {
+            read();
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"launcher.browser-read-failed {browser.Id} {ex.GetType().Name}");
+            // ERROR_SHARING_VIOLATION、ERROR_LOCK_VIOLATION
+            return ex is IOException && (ex.HResult & 0xFFFF) is 32 or 33 ? BrowserReadState.Busy : BrowserReadState.Unreadable;
+        }
+    }
+
+    /// <summary>读一份书签：浏览器开着时正拿着它写，File.ReadAllText 不让别人同时写、会打不开。</summary>
+    private static string ReadShared(string path)
+    {
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(input);
+        return reader.ReadToEnd();
     }
 
     private static LauncherItem Bookmark(string title, string url, BrowserInfo browser)

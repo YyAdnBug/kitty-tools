@@ -8,7 +8,8 @@
 // （都在后台列、异步到）。不可撤销的（清空回收站、注销、重启、关机、结束进程、强制退出）第一下只上膛（选中行的副标题换成
 // 确认提示），同一个键再按一次才执行；打字、移动选中、Esc、收起都撤掉。打开应用 / 文件 / 网址先收起面板、再交给系统，
 // 打开成功才记使用。没执行就收起的、打开了文件（文件搜索、路径模式）的，90 秒内再呼出保留查询和选中项（PLAN-v26 L4）。
-// Ctrl+K 的动作表在 ActionsFor（右键同一份）。输入以 C:\、~\、%变量%\、\\服务器\共享\ 开头时是路径模式（PLAN-v26 L1，Core/PathBrowse）。
+// Ctrl+K 的动作表在 ActionsFor（右键同一份）。输入以 C:\、~\、%变量%\、\\服务器\共享\ 开头时是路径模式（PLAN-v26 L1，Core/PathBrowse）：
+// 第一行是能点的面包屑，隐藏的项照原位排、能收起（PLAN-v69）。文件、列表脚本的结果到之前按 Enter 先记下、到了执行第一条（_runsWhenListed）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 
@@ -36,14 +37,28 @@ internal sealed partial class LauncherModel
     /// <summary>这次执行的是文件搜索 / 路径模式里的一行（打开了也留着查询，L4）。</summary>
     private bool _executedFile;
 
-    // 路径模式（L1）：读到的那个文件夹（展开后的）、读到的东西、读不出来的原因；读在线程池上。
-    private CancellationTokenSource? _pathCts;
-    private string? _pathFolder;
-    private List<PathBrowse.Entry>? _pathEntries;
-    private string? _pathProblem;
+    /// <summary>路径模式里读过的一个文件夹（L1）：排好序的东西；读不出来时是原因（Missing = 没有这个文件夹）。</summary>
+    private sealed record PathListing(IReadOnlyList<PathBrowse.Entry>? Entries, string? Problem = null, bool Missing = false);
+
+    /// <summary>这次呼出里读过的文件夹（mac pathListings）；删了、放回了东西、收起时整个作废。</summary>
+    private readonly Dictionary<string, PathListing> _pathListings = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>正在线程池上读的；作废一次换一批（读完的认自己那一批）。</summary>
+    private HashSet<string> _pathReads = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>路径模式要的文件夹还没读到时：0.15 s 后才清空、写「正在读取…」（mac waitForPath）。</summary>
     private CancellationTokenSource? _pathWaitCts;
+
+    /// <summary>要的文件夹还没读到：看得见的还是上一次的行，Enter 只响一声（mac pathPending）。</summary>
+    private bool _pathPending;
+
+    /// <summary>
+    /// 结果到之前按了 Enter（文件搜索换了词、列表脚本还在跑）：到了就执行第一条；打字、收起就作罢（mac runsWhenListed）。
+    /// </summary>
+    private bool _runsWhenListed;
+
+    /// <summary>这次输入里有密码参数：没跑就收起的也不留（mac holdsSecret）。</summary>
+    private bool _holdsSecret;
 
     /// <summary>这次 Search 之前的分组（路径模式等着读时连同结果一起先留着）。</summary>
     private List<LauncherGroup> _groupsBefore = new();
@@ -72,6 +87,9 @@ internal sealed partial class LauncherModel
     private CancellationTokenSource? _targetsCts;
     private CancellationTokenSource? _filesCts;
     private string? _filesQuery;
+
+    /// <summary>眼前这些行是哪一次文件搜索的（_filesQuery 那种键）：和现在要的不一样 = 还是上一个词的（mac listedFileRequest）。</summary>
+    private string? _filesListed;
 
     // 「ip」这次呼出里的结果（收起、再呼出时全清：这期间可能换了网络）：本机那几行、两家查询服务各自查到没有、还在查的。
     private List<LauncherItem>? _ipLocal;
@@ -116,6 +134,11 @@ internal sealed partial class LauncherModel
     /// <summary>读屏播报（上膛的确认提示）。</summary>
     public Action<string> Announce { get; set; } = _ => { };
 
+    /// <summary>有几行要从列表里拿掉（移到回收站）：之前（这几行还在 Results 里）、之后各叫一次，面板把这一下做成动画。</summary>
+    public Action<IReadOnlySet<string>> RowsRemoving { get; set; } = _ => { };
+
+    public Action RowsRemoved { get; set; } = () => { };
+
     /// <summary>结果换了（异步到的进程 / 文件 / 浏览器数据，或收藏、移除之后）：面板重画，选中留在 keepId 那一项上。</summary>
     public Action<string?> ResultsChanged { get; set; } = _ => { };
 
@@ -143,6 +166,9 @@ internal sealed partial class LauncherModel
     /// 每次搜索、呼出都清掉。收起之后才打不开的（系统拒绝）照旧是右下角的提示。
     /// </summary>
     public string? Error { get; private set; }
+
+    /// <summary>自检（MotionScreenProbe.Launch）：摆出打不开那一行。</summary>
+    internal void ProbeError() => Error = T("打不开搜索页");
 
     /// <summary>空查询：「收藏」+「常用」。</summary>
     public bool IsShowingHome => Mode == LauncherMode.Normal && Query.Trim().Length == 0;
@@ -331,18 +357,24 @@ internal sealed partial class LauncherModel
         _filesCts?.Cancel();
         _targets = null;
         _targetsMode = LauncherMode.Normal;
+        // 新的词还没查到、眼前还是上一个词的文件：再呼出不接着用它选中的那一行（mac isStale）
+        if (_filesQuery is not null && _filesListed != _filesQuery)
+        {
+            selectedId = null;
+        }
+
         _filesQuery = null;
+        _filesListed = null;
+        _runsWhenListed = false;
+        CloseHotKeyEdit(redraw: false);
         // 还在跑的列表脚本不要了（同 mac 收起时撤 listTask）；跑出来的留着，再呼出时先列着、马上重跑
         _listRun?.Cancel();
         _listRun = null;
         _listPending = null;
-        _pathCts?.Cancel();
-        _pathFolder = null;
-        _pathEntries = null;
-        _pathProblem = null;
+        ForgetPaths();
         StopPathWait();
         ResetIp();
-        if ((Executed && !_executedFile) || Query.Trim().Length == 0)
+        if ((Executed && !_executedFile) || Query.Trim().Length == 0 || _holdsSecret)
         {
             _keptAt = 0;
             _keptQuery = string.Empty;
@@ -379,6 +411,8 @@ internal sealed partial class LauncherModel
         Error = null;
         _armed = null;
         _forgotten = null;
+        _runsWhenListed = false;
+        _holdsSecret = false;
         FavoriteCount = 0;
         _groupsBefore = Groups;
         Groups = new List<LauncherGroup>();
@@ -412,6 +446,7 @@ internal sealed partial class LauncherModel
         {
             _filesCts?.Cancel();
             _filesQuery = null;
+            _filesListed = null;
         }
 
         // 打字路过 ip（「iphone」）时还没查完的不要了。
@@ -434,10 +469,6 @@ internal sealed partial class LauncherModel
             return;
         }
 
-        _pathCts?.Cancel();
-        _pathFolder = null;
-        _pathEntries = null;
-        _pathProblem = null;
         StopPathWait();
 
         if (mode.IsFileMode())
@@ -520,7 +551,7 @@ internal sealed partial class LauncherModel
         var invocation = ScriptText.InvocationFor(original, Scripts, ScriptAlias);
         var (scriptRows, scriptFailed) = invocation is null ? (new List<LauncherItem>(), false) : ScriptRows(invocation);
         // 参数里有密码：不出网页搜索的行（mac 第七轮体检 E10：兜底、关键词那一行的标题都是整句明文）
-        var secret = invocation?.HoldsSecret == true;
+        var secret = _holdsSecret = invocation?.HoldsSecret == true;
         var command = query.Trim();
         var trimmed = original.Trim();
         if (trimmed.Length == 0)
@@ -1037,87 +1068,135 @@ internal sealed partial class LauncherModel
         => PathBrowse.Parse(query, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetEnvironmentVariable);
 
     /// <summary>
-    /// 列出输入的那个文件夹（PLAN-v41 复查 L24，mac showPath）：读过就按没打完的那段筛，没读过先在后台读（读好了重搜一遍）；
-    /// 第一行是这个文件夹自己（Enter 打开它），没有分组标题，副标题写所在位置，最多 50 行、多的最后一行「还有 N 项」。
-    /// 还没读到时先留着上一次的结果，0.15 s 还没到才清空、写「正在读取…」。
+    /// 列出输入的那个文件夹（PLAN-v41 复查 L24、PLAN-v69，mac showPath）：读过就按没打完的那段筛，没读过先在后台读（读好了重搜一遍）；没打完的那段
+    /// 正好是里面的一个文件夹就当进到它里面。列整个文件夹时第一行是面包屑（Enter 打开它），下面一条线隔开；都不写副标题和种类，最多 200 行、
+    /// 多的最后一行「还有 N 项」。还没读到时先留着上一次的结果，0.15 s 还没到才清空、写「正在读取…」。
     /// </summary>
     private void BrowsePath(PathBrowse.Parsed browse)
     {
-        if (!string.Equals(_pathFolder, browse.Folder, StringComparison.OrdinalIgnoreCase))
+        if (ListingOf(browse.Folder) is not { } listing)
         {
-            ReadFolder(browse);
+            KeepWhileReading();
+            return;
         }
 
-        if (_pathEntries is not { } entries)
+        var (folder, typed, partial) = (browse.Folder, browse.Typed, browse.Partial);
+        if (listing.Entries is { } siblings && PathBrowse.FolderNamed(partial, siblings) is { } inside)
         {
-            if (_pathProblem is { } problem)
+            folder += inside.Name + "\\";
+            typed += inside.Name + "\\";
+            partial = string.Empty;
+            if (ListingOf(folder) is not { } inner)
             {
-                StopPathWait();
-                Results = new List<LauncherItem>();
-                EmptyText = problem;
+                KeepWhileReading();
                 return;
             }
 
-            Groups = _groupsBefore;
-            WaitForPath();
-            return;
+            listing = inner;
         }
 
         StopPathWait();
         var rows = new List<LauncherItem>();
-        if (browse.Partial.Length == 0)
+        if (listing.Entries is not { } entries)
         {
-            rows.Add(PathFolderRow(browse));
+            // 不在了的文件夹不出面包屑那一行；没有权限、没反应的到资源管理器里看（它会问要不要用管理员权限继续）
+            if (!listing.Missing)
+            {
+                if (partial.Length == 0)
+                {
+                    rows.Add(PathFolderRow(folder, typed, showsHidden: null));
+                }
+
+                rows.Add(new LauncherItem
+                {
+                    Kind = LauncherKind.Prompt,
+                    Target = PathBrowse.OpenPrefix + folder,
+                    Title = listing.Problem ?? T("读不出这个文件夹"),
+                });
+            }
+
+            Results = rows;
+            EmptyText = T("找不到「{0}」", PathBrowse.Location(typed));
+            return;
         }
 
-        var location = LauncherText.MiddleEllipsis(PathBrowse.Location(browse.Folder));
-        var (picked, total) = PathBrowse.Pick(entries, browse.Partial);
+        var showsHidden = SettingsService.Current.LauncherPathHidden;
+        var (picked, total) = PathBrowse.Pick(entries, partial, folder, showsHidden);
+        if (partial.Length == 0)
+        {
+            rows.Add(PathFolderRow(folder, typed, PathBrowse.HasHidden(entries) ? showsHidden : null));
+            // 面包屑和里面的东西之间一条线
+            if (picked.Count > 0)
+            {
+                Groups = new List<LauncherGroup> { new(1, null) };
+            }
+        }
+
         rows.AddRange(picked.Select(entry => new LauncherItem
         {
             Kind = LauncherKind.Path,
-            Target = browse.Folder + entry.Name,
+            Target = folder + entry.Name,
             Title = entry.Name,
-            // 种类（文件夹、「PDF 文件」）在右边那一格，副标题写所在位置（mac pathRow：FileSearch.location(of: directory)）
-            Subtitle = location,
-            Completion = PathBrowse.Completion(browse, entry),
+            Completion = PathBrowse.Completion(typed, entry),
             IsFileResult = true,
             IsFolder = entry.IsFolder,
+            IsPathEntry = true,
+            IsHiddenEntry = entry.IsHidden,
         }));
         if (total > picked.Count)
         {
             rows.Add(new LauncherItem
             {
                 Kind = LauncherKind.Prompt,
-                Target = PathBrowse.OpenPrefix + browse.Folder,
+                Target = PathBrowse.OpenPrefix + folder,
                 Title = T("还有 {0} 项", total - picked.Count),
-                Subtitle = T("接着输入名字筛选；Enter 在资源管理器中打开"),
             });
         }
 
         Results = rows;
-        EmptyText = T("没有名字里有「{0}」的项", browse.Partial);
+        EmptyText = T("没有名字里有「{0}」的项", partial);
     }
 
-    /// <summary>
-    /// 第一行：这个文件夹自己（mac pathFolderRow）：标题是文件夹名（根是「C:\」），副标题「上一级 · 这个文件夹」（根只写「这个文件夹」）。
-    /// </summary>
-    private static LauncherItem PathFolderRow(PathBrowse.Parsed browse)
+    /// <summary>第一行：这个文件夹自己（mac pathFolderRow），行里画面包屑；showsHidden 给 null 时行尾没有眼睛。</summary>
+    private static LauncherItem PathFolderRow(string folder, string typed, bool? showsHidden)
     {
-        var trimmed = browse.Folder.TrimEnd('\\');
-        var name = Path.GetFileName(trimmed);
-        var parent = name.Length == 0 ? null : Path.GetDirectoryName(trimmed);
+        var crumbs = PathBrowse.Crumbs(folder, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         return new LauncherItem
         {
             Kind = LauncherKind.Path,
-            Target = browse.Folder,
-            Title = name.Length > 0 ? name : browse.Folder,
-            Subtitle = string.IsNullOrEmpty(parent)
-                ? T("这个文件夹")
-                : T("{0} · 这个文件夹", LauncherText.MiddleEllipsis(PathBrowse.Location(parent))),
-            Completion = browse.Typed,
+            Target = folder,
+            Title = crumbs.Count > 0 ? crumbs[^1].Name : folder,
+            Completion = typed,
             IsFileResult = true,
             IsFolder = true,
+            Crumbs = crumbs,
+            ShowsHidden = showsHidden,
         };
+    }
+
+    /// <summary>第一行末尾有没有那只眼睛：在筛选、里面没有隐藏的、读不出来时没有，Ctrl+Shift+. 也就不管用（mac offersPathHidden）。</summary>
+    public bool OffersPathHidden => InPathMode && Results.Count > 0 && Results[0].ShowsHidden is not null;
+
+    /// <summary>拨那只眼睛 / Ctrl+Shift+.：收起或列出隐藏的项，记住；选中留在原来那一项（keep）上，收起来了就回到第一行。</summary>
+    public void TogglePathHidden(string? keep)
+    {
+        if (!OffersPathHidden)
+        {
+            Beep();
+            return;
+        }
+
+        SettingsService.Current.LauncherPathHidden = !SettingsService.Current.LauncherPathHidden;
+        SettingsService.Save();
+        Search(Query);
+        ResultsChanged(keep);
+    }
+
+    private void KeepWhileReading()
+    {
+        Groups = _groupsBefore;
+        _pathPending = true;
+        WaitForPath();
     }
 
     /// <summary>要的文件夹还没读到：结果先不动，0.15 s 还没读到才清空、写「正在读取…」（mac waitForPath）。</summary>
@@ -1150,68 +1229,74 @@ internal sealed partial class LauncherModel
     {
         _pathWaitCts?.Cancel();
         _pathWaitCts = null;
+        _pathPending = false;
+    }
+
+    /// <summary>读过的文件夹作废（里面的东西可能变了）；还在读的不要了。</summary>
+    private void ForgetPaths()
+    {
+        _pathListings.Clear();
+        _pathReads = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
-    /// 在线程池上读文件夹（不卡打字）：读好了回界面线程、还是这个文件夹就重搜。网络路径（\\）1 秒没回就不等了（L1）。
+    /// 这个文件夹读到的东西；没读过就在线程池上读（不卡打字，读到了重搜），先交回 null。网络路径（\\）1 秒没回就不等了（L1）。
     /// </summary>
-    private void ReadFolder(PathBrowse.Parsed browse)
+    private PathListing? ListingOf(string folder)
     {
-        _pathCts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _pathCts = cts;
-        var folder = browse.Folder;
-        _pathFolder = folder;
-        _pathEntries = null;
-        _pathProblem = null;
-        var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        void Done(List<PathBrowse.Entry>? entries, string? problem) => dispatcher?.TryEnqueue(() =>
+        if (_pathListings.TryGetValue(folder, out var known))
         {
-            if (cts.IsCancellationRequested || !string.Equals(_pathFolder, folder, StringComparison.OrdinalIgnoreCase) ||
-                _pathEntries is not null || _pathProblem is not null)
+            return known;
+        }
+
+        var reads = _pathReads;
+        if (!reads.Add(folder))
+        {
+            return null;
+        }
+
+        var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        void Done(PathListing listing) => dispatcher?.TryEnqueue(() =>
+        {
+            // 作废过了、超时那一份先到了的不要
+            if (reads != _pathReads || !reads.Remove(folder))
             {
                 return;
             }
 
-            _pathEntries = entries;
-            _pathProblem = entries is null ? problem ?? T("读不出这个文件夹") : null;
+            _pathListings[folder] = listing;
             if (_shown && InPathMode)
             {
+                // 选回哪一行：回到原来的路径模式时收起前那一行；等着读的时候挪过选中的，留在挪到的那一行（面板按 null 自己留）
                 Search(Query);
                 ResultsChanged(KeptRow);
             }
         });
 
-        _ = Task.Run(() => ReadEntries(folder), cts.Token)
-            .ContinueWith(task => Done(task.IsCompletedSuccessfully ? task.Result.Entries : null,
-                task.IsCompletedSuccessfully ? task.Result.Problem : null), TaskScheduler.Default);
-        if (browse.IsNetwork)
+        _ = Task.Run(() => Done(ReadEntries(folder)));
+        if (folder.StartsWith(@"\\", StringComparison.Ordinal))
         {
-            _ = Task.Delay(1000, cts.Token).ContinueWith(task =>
-            {
-                if (!task.IsCanceled)
-                {
-                    Done(null, T("这个网络文件夹 1 秒内没有回应"));
-                }
-            }, TaskScheduler.Default);
+            _ = Task.Delay(1000).ContinueWith(_ => Done(new PathListing(null, T("这个网络文件夹 1 秒内没有回应"))), TaskScheduler.Default);
         }
+
+        return null;
     }
 
-    private static (List<PathBrowse.Entry>? Entries, string? Problem) ReadEntries(string folder)
+    private static PathListing ReadEntries(string folder)
     {
         try
         {
             if (!Directory.Exists(folder))
             {
-                return (null, T("没有这个文件夹"));
+                return new PathListing(null, Missing: true);
             }
 
             var entries = new List<PathBrowse.Entry>();
-            var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 };
+            var options = new EnumerationOptions { IgnoreInaccessible = false, AttributesToSkip = 0 };
             foreach (var info in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options))
             {
                 entries.Add(new PathBrowse.Entry(info.Name, (info.Attributes & FileAttributes.Directory) != 0,
-                    PathBrowse.IsHidden(info.Name, info.Attributes)));
+                    PathBrowse.IsHidden(info.Name, info.Attributes), PathBrowse.IsProtected(info.Attributes)));
                 // ponytail：几万项的文件夹只读前两万项（筛之前），再多的要换成边读边列
                 if (entries.Count >= 20_000)
                 {
@@ -1219,16 +1304,16 @@ internal sealed partial class LauncherModel
                 }
             }
 
-            return (entries, null);
+            return new PathListing(PathBrowse.Sorted(entries));
         }
         catch (UnauthorizedAccessException)
         {
-            return (null, T("没有权限读这个文件夹"));
+            return new PathListing(null, T("没有权限查看「{0}」里的东西", Path.GetFileName(folder.TrimEnd('\\')) is { Length: > 0 } name ? name : folder));
         }
         catch (Exception ex)
         {
             Log.Warn($"launcher.path-read {ex.GetType().Name}");
-            return (null, T("读不出这个文件夹"));
+            return new PathListing(null, T("读不出这个文件夹"));
         }
     }
 
@@ -1254,13 +1339,22 @@ internal sealed partial class LauncherModel
 
     // ---- 文件的几样（PLAN-v26 L2、L3）：在终端中打开、拷贝文件、复制 PowerShell 写法的路径，多选时一起打开 / 显示 / 复制 / 删
 
-    /// <summary>这一行是能在终端里打开、拷贝成文件的东西（存在的文件 / 文件夹）。</summary>
-    public static bool IsFileRow(LauncherItem item)
-        => item.Kind == LauncherKind.Path && (File.Exists(item.Target) || Directory.Exists(item.Target));
+    /// <summary>
+    /// 这一行是文件、文件夹（mac isPathRow）：能在终端里打开、拷贝成文件、拖出去、勾上。不碰盘（可能在断开的网络盘上）：用过的、收藏的看后台
+    /// 查过的那一份（PathFacts），真不在了的做的时候再说。
+    /// </summary>
+    public static bool IsFileRow(LauncherItem item) => item.Kind == LauncherKind.Path && !PathFacts.IsMissing(item.Target);
+
+    /// <summary>
+    /// 对着文件搜索、路径模式里的一行做了事（打开、显示、在终端中打开、复制、拷贝、拖出去）：收起后 90 秒内再呼出回到原来的搜索——
+    /// 同一次搜索常要连开几个（mac ranFile）。
+    /// </summary>
+    private void RanOn(LauncherItem item) => _executedFile = item.Kind == LauncherKind.Path && (Mode.IsFileMode() || InPathMode);
 
     /// <summary>Ctrl+T：在终端中打开（文件夹就是它，文件是它所在的文件夹）。</summary>
     public void OpenInTerminal(LauncherItem item)
     {
+        RanOn(item);
         var folder = Directory.Exists(item.Target) ? item.Target : Path.GetDirectoryName(item.Target);
         if (folder is null)
         {
@@ -1291,6 +1385,7 @@ internal sealed partial class LauncherModel
             return;
         }
 
+        RanOn(items[0]);
         Close();
         NoticeHost.Show(paths.Count == 1 ? T("已拷贝文件") : T("已拷贝 {0} 个文件", paths.Count),
             paths.Count == 1 ? Path.GetFileName(paths[0].TrimEnd('\\')) : T("到资源管理器里粘贴"), NoticeTone.Success);
@@ -1299,14 +1394,19 @@ internal sealed partial class LauncherModel
     /// <summary>Ctrl+Alt+C：复制 PowerShell 写法的路径（单引号括起，多个用空格隔开）。</summary>
     public void CopyShellPaths(IReadOnlyList<LauncherItem> items)
         => CopyText(string.Join(" ", items.Where(item => item.Kind == LauncherKind.Path).Select(item => PathBrowse.PowerShellQuoted(item.Target))),
-            "复制终端写法的路径");
+            "复制终端写法的路径", items.FirstOrDefault());
 
     /// <summary>多选时 Ctrl+C：一行一个路径。</summary>
     public void CopyPaths(IReadOnlyList<LauncherItem> items)
-        => CopyText(string.Join("\r\n", items.Where(item => item.Kind == LauncherKind.Path).Select(item => item.Target)), "复制路径");
+        => CopyText(string.Join("\r\n", items.Where(item => item.Kind == LauncherKind.Path).Select(item => item.Target)), "复制路径", items.FirstOrDefault());
 
-    private void CopyText(string text, string title)
+    private void CopyText(string text, string title, LauncherItem? item = null)
     {
+        if (item is not null)
+        {
+            RanOn(item);
+        }
+
         if (text.Length == 0)
         {
             Beep();
@@ -1353,7 +1453,7 @@ internal sealed partial class LauncherModel
     private void OpenAll(IReadOnlyList<LauncherItem> items)
     {
         var query = Query;
-        _executedFile = true;
+        RanOn(items[0]);
         Close();
         var failed = 0;
         foreach (var item in items)
@@ -1378,7 +1478,7 @@ internal sealed partial class LauncherModel
     private void RevealAll(IReadOnlyList<LauncherItem> items, bool record)
     {
         var query = Query;
-        _executedFile = true;
+        RanOn(items[0]);
         Close();
         foreach (var item in items)
         {
@@ -1423,9 +1523,8 @@ internal sealed partial class LauncherModel
         }
 
         // 读过的文件夹内容作废（删的可能就在正在列的文件夹里）
-        _pathFolder = null;
-        Results = Results.Where(result => !removed.Contains(result.Id)).ToList();
-        ResultsChanged(null);
+        ForgetPaths();
+        RemoveRows(removed);
         var undo = moved.Count == 0
             ? Array.Empty<NoticeAction>()
             : new[] { new NoticeAction(T("撤销"), () => PutBackAll(moved)) };
@@ -1452,7 +1551,7 @@ internal sealed partial class LauncherModel
     /// <summary>放回之后：读过的文件夹作废；开着就按现在的查询重搜（收起着不搜，下次呼出自己会搜，同「关掉这条命令」的撤销）。</summary>
     private void AfterPutBack()
     {
-        _pathFolder = null;
+        ForgetPaths();
         if (_shown)
         {
             Search(Query);
@@ -1492,6 +1591,7 @@ internal sealed partial class LauncherModel
         {
             _filesCts?.Cancel();
             _filesQuery = null;
+            _filesListed = null;
             Results = new List<LauncherItem>();
             EmptyText = LauncherCommands.EmptyText(Mode, terms, loading: false);
             return;
@@ -1531,7 +1631,9 @@ internal sealed partial class LauncherModel
             }
 
             ShowFiles(mode, terms, items, loading);
+            _filesListed = key;
             ResultsChanged(KeptRow);
+            RunFirstIfWaiting();
         });
         _ = Task.Run(async () =>
         {
@@ -1570,6 +1672,22 @@ internal sealed partial class LauncherModel
             Show(items, loading: false);
         });
     }
+
+    /// <summary>查到之前按过 Enter：执行这次的第一条（只有提示行时接着等下一批，mac runFirstIfWaiting）。</summary>
+    private void RunFirstIfWaiting()
+    {
+        if (!_runsWhenListed || Results.FirstOrDefault() is not { Kind: not LauncherKind.Prompt } first)
+        {
+            return;
+        }
+
+        _runsWhenListed = false;
+        Execute(first);
+    }
+
+    /// <summary>眼前的第一条还是上一个词的文件：新的还没查到（mac isStaleFile）。自己挪过选中的是看着它按的，不算。</summary>
+    private bool IsStaleFile(LauncherItem item)
+        => LauncherStale.IsStale(_filesQuery, _filesListed, UserMovedSelection, Results.Count > 0 && Results[0].Id == item.Id);
 
     /// <summary>应用目录，起了别名的把别名加进能搜的名字（PLAN-v27 B5，同 mac：打别名的开头、拼音也能搜到；输完整的别名照旧排第一）。</summary>
     private static IEnumerable<LauncherItem> AppsWithAliases(AppCatalog catalog)
@@ -1736,6 +1854,33 @@ internal sealed partial class LauncherModel
         HidePanel();
     }
 
+    /// <summary>不经过启动器做的事（快捷键）：它开着就收起、这次的查询不留；没开着不动（mac runWithoutPanel）。</summary>
+    public void CloseIfShown()
+    {
+        if (_shown)
+        {
+            Close();
+        }
+    }
+
+    // ---- 拖出去（PLAN-v69，mac 11555c43 dragged / didDrop）
+
+    /// <summary>
+    /// 拖起这一行时一起拖的（mac dragged）：它是勾着的之一 = 勾着的全部，否则只它自己；拖不了的（应用、网址、整块盘）给空表。不改选中、不改勾。
+    /// </summary>
+    public static List<LauncherItem> Dragged(LauncherItem item, IReadOnlyList<LauncherItem> marked)
+        => (marked.Any(other => other.Id == item.Id) ? marked : new[] { item }).Where(CanDrag).ToList();
+
+    /// <summary>拖得出去的：文件、文件夹的行；一块盘的根拖不出去。</summary>
+    public static bool CanDrag(LauncherItem item) => IsFileRow(item) && Path.GetPathRoot(item.Target) != item.Target;
+
+    /// <summary>放成了：收起启动器，搜索词照「文件结果例外」留 90 秒，不记使用；拖回来、Esc、对方不收都不走这里。</summary>
+    public void DidDrop()
+    {
+        _executedFile = true;
+        Close();
+    }
+
     private bool InTargetMode(LauncherItem item)
         => item.Kind == LauncherKind.Process && (Mode.ListsProcesses() || Mode.ListsApps());
 
@@ -1750,8 +1895,22 @@ internal sealed partial class LauncherModel
     {
         // 只记哪一类、第几条、打了几个字、带不带命令（mac 8598600b）：不记标题、目标、搜的词
         Log.Info($"launcher.execute kind={item.Kind} row={Results.FindIndex(row => row.Id == item.Id) + 1}/{Results.Count} chars={Query.Length} mode={Mode}");
+        // 要的文件夹还没读到、看得见的是上一次的行：不打开它（mac pathPending）
+        if (_pathPending)
+        {
+            Beep();
+            return;
+        }
+
+        // 文件还没查到、列表脚本还在跑：先记下这一下，到了执行第一条（mac runsWhenListed）
+        if (IsStaleFile(item) || (_listPending is not null && item.Target.StartsWith("scriptline:", StringComparison.Ordinal)))
+        {
+            _runsWhenListed = true;
+            return;
+        }
+
         // 打开了文件搜索 / 路径模式里的一行：收起后 90 秒内再呼出回到原来的搜索和那一行（L4）
-        _executedFile = item.IsFileResult;
+        RanOn(item);
         if (InTargetMode(item))
         {
             RunTarget(item, LauncherCommands.RowMode(Mode, item.Process), commandKey: false);
@@ -2014,6 +2173,14 @@ internal sealed partial class LauncherModel
     /// quit / hide / port 里有窗口的程序强制退出（上膛）。没有这个动作时响一声。</summary>
     public void CommandReturn(LauncherItem item)
     {
+        // 还没读到的文件夹、上一个词的文件：不对着它做（mac 只响一声）
+        if (_pathPending || IsStaleFile(item))
+        {
+            Beep();
+            return;
+        }
+
+        RanOn(item);
         if (InTargetMode(item))
         {
             if (CanForceQuit(item))
@@ -2383,6 +2550,7 @@ internal sealed partial class LauncherModel
     /// <summary>复制路径 / 网址 / 结果（Ctrl+Enter 的计算也走这里）；网址另有 Markdown 链接、标题。面板收起，轻提示说复制了什么。</summary>
     public void Copy(LauncherItem item, CopyFormat format = CopyFormat.Value, CalcCopy? calculation = null)
     {
+        RanOn(item);
         if (item.Kind == LauncherKind.Calculation && item.Payload is null && calculation is null)
         {
             Beep();
@@ -2762,7 +2930,7 @@ internal sealed partial class LauncherModel
                 first = false;
             }
         }
-        else if (item.Kind == LauncherKind.Path && File.Exists(item.Target))
+        else if (IsFileRow(item) && !item.IsFolder && !PathFacts.IsFolder(item.Target))
         {
             actions.Add(new PaletteItem(T("打开方式…"), Glyphs.OpenWith, 1, () =>
             {
@@ -2844,6 +3012,12 @@ internal sealed partial class LauncherModel
         if (IsCommon(item))
         {
             actions.Add(new PaletteItem(T("从常用中移除"), Glyphs.Remove, 4, () => Forget(item), "Ctrl+Delete"));
+        }
+
+        // 就地设快捷键（PLAN-v69，mac 4a16eba2）：右边小字写现在的键；会消失的（文件、窗口…）没有这一项
+        if (HotKeyTarget(item) is { } hotKey)
+        {
+            actions.Add(new PaletteItem(T("设置快捷键…"), Glyphs.Keyboard, 4, () => EditHotKey(hotKey), Detail: hotKey.Current));
         }
 
         // 系统文件夹本身、Windows / Program Files 里的不给（PLAN-v30 §3，mac canTrash）
@@ -2942,7 +3116,7 @@ internal sealed partial class LauncherModel
 
     /// <summary>
     /// 「别名 空格 参数」那几行（排在普通结果前面，Assemble 里接普通结果）：正在打的参数是下拉的列出选项（Enter / Tab 补进去）；
-    /// 列表脚本（mode list）停 0.25 s 跑一遍、每行一条结果（filter 的只跑一次、按打的字过滤），没跑成是一行错误（Failed）、
+    /// 列表脚本（mode list）停 0.15 s 跑一遍、每行一条结果（filter 的只跑一次、按打的字过滤），没跑成是一行错误（Failed）、
     /// 跑出来一行都没有就不出行（同 mac：下面照常是普通结果）；从网上下载、还没看过的不跑，是脚本那一行（Enter 先看全文）；
     /// 别的就是脚本那一行。
     /// </summary>
@@ -2998,7 +3172,7 @@ internal sealed partial class LauncherModel
         var run = ScriptText.ListRunFor(cached is not null, script.Filters, cached?.Show == _showCount, _listArriving);
         if (run == ListRun.Rerun)
         {
-            StartList(script, invocation.Arguments, key, delayMs: 0);
+            StartList(script, invocation.Arguments, key);
         }
 
         if (cached is { } result)
@@ -3070,9 +3244,9 @@ internal sealed partial class LauncherModel
     };
 
     /// <summary>
-    /// 停 0.25 s（还在打字就撤掉）跑列表脚本，跑完记下结果、还是这一句就重搜；同一组参数再跑（ListRun.Rerun：重新呼出、重搜）不用等停手。
+    /// 停 0.15 s（还在打字就撤掉，mac listDelay）跑列表脚本，跑完记下结果、还是这一句就重搜；同一组参数再跑（重新呼出、重搜）同样等。
     /// </summary>
-    private void StartList(ScriptCommand script, IReadOnlyList<string> arguments, string key, int delayMs = 250)
+    private void StartList(ScriptCommand script, IReadOnlyList<string> arguments, string key)
     {
         if (_listPending == key)
         {
@@ -3090,7 +3264,7 @@ internal sealed partial class LauncherModel
         {
             try
             {
-                await Task.Delay(delayMs, cts.Token);
+                await Task.Delay(150, cts.Token);
                 var outcome = await ScriptRunner.RunAsync(script, script.Filters ? Array.Empty<string>() : arguments, cts.Token);
                 if (cts.IsCancellationRequested)
                 {
@@ -3112,6 +3286,8 @@ internal sealed partial class LauncherModel
                     _listResult = (key, lines, failure, show);
                     if (_shown && Query == query)
                     {
+                        // 结果到之前按了 Enter：执行这次的第一条
+                        var runs = _runsWhenListed;
                         _listArriving = true;
                         try
                         {
@@ -3123,6 +3299,10 @@ internal sealed partial class LauncherModel
                         }
 
                         ResultsChanged(null);
+                        if (runs && Results.FirstOrDefault() is { } first && first.Target.StartsWith("scriptline:", StringComparison.Ordinal))
+                        {
+                            Execute(first);
+                        }
                     }
                 });
             }
@@ -3277,8 +3457,23 @@ internal sealed partial class LauncherModel
         }
 
         // 读过的文件夹内容作废（删的可能就在正在列的文件夹里，mac pathListings = [:]）
-        _pathFolder = null;
-        Results = Results.Where(result => result.Id != item.Id).ToList();
-        ResultsChanged(null);
+        ForgetPaths();
+        RemoveRows(new HashSet<string> { item.Id });
+    }
+
+    /// <summary>
+    /// 移到回收站了的几行从列表里拿掉（mac withAnimation(settle)）：那几行淡掉、下面的顶上来，选中停在原来的位置（面板 RowsRemoved 里做）。
+    /// </summary>
+    internal void RemoveRows(HashSet<string> removed)
+    {
+        RowsRemoving(removed);
+        // 前面删掉几行，分组标题跟着往前挪；一组里一行都不剩了就不出它
+        var before = Results;
+        Results = before.Where(result => !removed.Contains(result.Id)).ToList();
+        FavoriteCount -= before.Take(FavoriteCount).Count(result => removed.Contains(result.Id));
+        Groups = Groups
+            .Select(group => group with { Row = group.Row - before.Take(group.Row).Count(result => removed.Contains(result.Id)) })
+            .Where(group => group.Row < Results.Count).ToList();
+        RowsRemoved();
     }
 }

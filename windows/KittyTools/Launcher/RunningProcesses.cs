@@ -368,7 +368,8 @@ internal static unsafe partial class RunningProcesses
 
     /// <summary>
     /// 启动器应用那一行的 Ctrl+K（PLAN-v29 L2，mac SystemCommands.running(at:)）：这个 exe 正在运行、有应用窗口时是那个进程，没有给 null。
-    /// 本 App 自己、商店应用（不是 .exe 的目标；窗口挂在 ApplicationFrameHost 名下）不算。UI 线程上调：只枚举窗口、查有窗口的那几个进程的路径。
+    /// 本 App 自己、商店应用（不是 .exe 的目标；窗口挂在 ApplicationFrameHost 名下）不算。开着几份（几个进程各有窗口）也给 null：分不清说的是哪一份，
+    /// 去 quit / forcequit 里挑，那里一份一行（mac running(at:)，PLAN-v69）。UI 线程上调：只枚举窗口、查有窗口的那几个进程的路径。
     /// </summary>
     public static LauncherProcess? RunningApp(string? exe)
     {
@@ -377,17 +378,23 @@ internal static unsafe partial class RunningProcesses
             return null;
         }
 
+        LauncherProcess? running = null;
         foreach (var (pid, _) in AppWindows())
         {
             if (ClipboardFormats.ProcessImage((uint)pid) is { } path && string.Equals(path, exe, StringComparison.OrdinalIgnoreCase))
             {
+                if (running is not null)
+                {
+                    return null;
+                }
+
                 var name = Path.GetFileNameWithoutExtension(path);
                 var label = ClipboardFormats.DisplayName(path);
-                return new LauncherProcess(pid, name, string.IsNullOrWhiteSpace(label) ? name : label, 0, Array.Empty<int>(), true, path);
+                running = new LauncherProcess(pid, name, string.IsNullOrWhiteSpace(label) ? name : label, 0, Array.Empty<int>(), true, path);
             }
         }
 
-        return null;
+        return running;
     }
 
     /// <summary>退出：给它每一扇应用窗口发 WM_CLOSE（有没存的内容它自己会问）。成功返回 null，否则给用户看的原因。</summary>

@@ -3677,6 +3677,7 @@ internal sealed partial class SettingsWindow : Window
             null or { State: BrowserReadState.Reading } => (T("正在读取…"), false),
             { State: BrowserReadState.Read, Count: > 0 } read => (history ? T("已读到 {0} 条历史", read.Count) : T("已读到 {0} 条书签", read.Count), false),
             { State: BrowserReadState.Read } => (empty, true),
+            { State: var state } when BrowserIndex.ProblemText(state) is { } problem => (problem, true),
             _ => (missing, true),
         };
 

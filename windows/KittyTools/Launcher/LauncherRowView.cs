@@ -4,6 +4,8 @@
 // 全局快捷键键帽。计算卡 64 高、一行：算式（等宽 13 secondary）→ 结果（28 semibold，放不下先缩、最多缩到一半再截，换字淡变）。
 // 没选中的行悬停铺 Fill.Hover（0.10 s，圆角 10）。多选时行首一格勾选圆（15 号；勾上的是强调色实心对勾、底铺强调色 0.14），
 // 不能勾的行留同样宽的空位（PLAN-v41 复查 L18，mac LauncherRow.check）。
+// 路径模式（PLAN-v69，mac pathRole）：第一行是面包屑（LauncherCrumbs）、行尾一只眼睛；文件夹行尾是进去的箭头，文件行尾空着；隐藏的项图标 0.5、
+// 名字次要色。文件、文件夹的行能按住拖出去（CanDrag，列表那边接）；拖起来时去掉悬停底。
 using KittyTools.Core;
 using KittyTools.Ui;
 using Microsoft.UI;
@@ -53,8 +55,10 @@ internal sealed partial class LauncherRowView : Grid
     private FrameworkElement? _hotKey;
     private bool _hovered;
     private bool _selected;
+    private LauncherPathButton? _eye;
 
-    public LauncherRowView(LauncherItem item, int index, LauncherRowContext context)
+    public LauncherRowView(
+        LauncherItem item, int index, LauncherRowContext context, Action<string>? go = null, Action? toggleHidden = null)
     {
         Item = item;
         Index = index;
@@ -89,12 +93,19 @@ internal sealed partial class LauncherRowView : Grid
         AutomationProperties.SetAccessibilityView(_check, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         var icon = Icon(item, context.Icon);
         icon.VerticalAlignment = VerticalAlignment.Center;
+        if (item.IsHiddenEntry)
+        {
+            icon.Opacity = 0.5;
+        }
+
         var lead = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         lead.Children.Add(_check);
         lead.Children.Add(icon);
         content.Children.Add(lead);
 
-        var middle = item.Kind == LauncherKind.Calculation ? Calculation(item, context) : Line(item, context);
+        var middle = item.Kind == LauncherKind.Calculation ? Calculation(item, context)
+            : item.Crumbs is { Count: > 0 } crumbs ? PathLine(crumbs, context, go ?? (_ => { }))
+            : Line(item, context);
         SetColumn(middle, 1);
         content.Children.Add(middle);
 
@@ -110,6 +121,20 @@ internal sealed partial class LauncherRowView : Grid
         _shortcut = ShortcutCap(index);
         var kindHost = _kindHost = new Grid { VerticalAlignment = VerticalAlignment.Center };
         kindHost.Children.Add(_kind);
+        // 路径模式里右边是能点的（mac typeLabel），文件的行尾空着（图标已经说了）：种类那几个字收起
+        if (item.IsPathEntry || item.Crumbs is not null)
+        {
+            _kind.Visibility = Visibility.Collapsed;
+        }
+
+        if (PathTrailing(item, go, toggleHidden) is { } button)
+        {
+            button.HorizontalAlignment = HorizontalAlignment.Right;
+            button.Margin = new Thickness(0, 0, -6, 0);
+            kindHost.Children.Add(button);
+            _trailingButton = button;
+        }
+
         kindHost.Children.Add(_shortcut);
         // 一行里所有元素间距 10（PLAN-v41 样式对齐，mac LauncherRow HStack(spacing: 10)）
         _trailing = new StackPanel
@@ -128,10 +153,42 @@ internal sealed partial class LauncherRowView : Grid
             ? $"{item.Title}，{context.KindName}"
             : $"{item.Title}，{context.Subtitle}，{context.KindName}");
 
-        // 名字已经是整行合着念的一句：里面的字不再单独念一遍
-        foreach (var child in Children)
+        // 名字已经是整行合着念的一句：里面的字不再单独念一遍（路径模式的行里有能点的，留着）
+        if (item.Crumbs is null && _trailingButton is null)
         {
-            SpokenGroup.Silence(child);
+            foreach (var child in Children)
+            {
+                SpokenGroup.Silence(child);
+            }
+        }
+    }
+
+    /// <summary>行尾能点的（眼睛、进去的箭头）；没有是 null。</summary>
+    private readonly LauncherPathButton? _trailingButton;
+
+    private LauncherPathButton? PathTrailing(LauncherItem item, Action<string>? go, Action? toggleHidden)
+    {
+        if (item.ShowsHidden is { } shows)
+        {
+            return _eye = new LauncherPathButton(EyeGlyph(shows), 13, bold: false, EyeHelp(shows), () => toggleHidden?.Invoke());
+        }
+
+        return item is { IsPathEntry: true, IsFolder: true, Completion: { } inside }
+            ? new LauncherPathButton(Glyphs.ChevronRight, 11, bold: true, T("进入（Tab）"), () => go?.Invoke(inside))
+            : null;
+    }
+
+    private static string EyeGlyph(bool shows) => shows ? Glyphs.View : Glyphs.Hide;
+
+    private static string EyeHelp(bool shows) => shows ? T("不列隐藏的项目（Ctrl+Shift+.）") : T("列出隐藏的项目（Ctrl+Shift+.）");
+
+    /// <summary>拨了眼睛、整行重建了：从原来那只换过来（mac contentTransition(.symbolEffect(.replace))）。</summary>
+    public void SwapEyeFrom(LauncherItem before)
+    {
+        if (_eye is { } eye && before.ShowsHidden is { } was && Item.ShowsHidden is { } now && was != now)
+        {
+            eye.ShowGlyph(EyeGlyph(was));
+            eye.SwapGlyph(EyeGlyph(now));
         }
     }
 
@@ -171,11 +228,11 @@ internal sealed partial class LauncherRowView : Grid
 
     /// <summary>
     /// 计算卡的结果换了字（打字时每次重建整行）：旧字叠在上面淡出、新字淡入，snap 的时长（mac contentTransition(.opacity)
-    /// + Style.Motion.snap）；关了系统动画直接换。
+    /// + Style.Motion.snap）；关了系统动画照样淡 0.2 s（mac Curve.reduced）。
     /// </summary>
     public void FadeResultFrom(string previous)
     {
-        if (_result is null || _resultStack is not { } stack || Motion.Reduced)
+        if (_result is null || _resultStack is not { } stack)
         {
             return;
         }
@@ -183,18 +240,8 @@ internal sealed partial class LauncherRowView : Grid
         var old = ResultText(previous);
         old.MaxWidth = _result.MaxWidth;
         stack.Children.Add(old);
-        var seconds = MotionCurves.Of(MotionCurve.Snap)!.Value.Duration;
-        Motion.Fade(old, 0, seconds);
-        Motion.FadeIn(_result, seconds);
-        var timer = DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromSeconds(seconds + 0.05);
-        timer.IsRepeating = false;
-        timer.Tick += (sender, _) =>
-        {
-            sender.Stop();
-            stack.Children.Remove(old);
-        };
-        timer.Start();
+        Motion.SpringFade(old, 1, 0, MotionCurve.Snap, () => stack.Children.Remove(old));
+        Motion.SpringFade(_result, 0, 1, MotionCurve.Snap);
     }
 
     public void SetSelected(bool selected)
@@ -230,17 +277,12 @@ internal sealed partial class LauncherRowView : Grid
             _shortcutSlot = slot;
         }
 
-        // 种类淡出，键帽从 0.9 长出来（mac KeyCap .scaleEffect(0.9)）
+        // 种类淡出，键帽从 0.9 长出来（mac KeyCap .scaleEffect(0.9)）；来回都是 easeOut 0.12（mac Curve.fadeIn）
         var delay = Motion.Reduced ? 0 : Math.Max(0, slot) * 15;
-        Motion.Fade(_kind, shown ? 0 : 1, 0.12, delay);
-        if (shown)
-        {
-            Motion.Grow(_shortcut, 0.9f, spring: Motion.KeyCap, delayMs: delay);
-        }
-        else
-        {
-            Motion.ShrinkOut(_shortcut, 0.9f, () => { }, 0.5, Motion.KeyCap, delay);
-        }
+        var label = (FrameworkElement?)_trailingButton ?? _kind;
+        Motion.EaseOut(label, shown ? 0 : 1, MotionCurves.FadeInSeconds, delay);
+        label.IsHitTestVisible = !shown;
+        Motion.KeyHint(_shortcut, shown, delay);
 
         if (_hotKey is not null)
         {
@@ -295,15 +337,8 @@ internal sealed partial class LauncherRowView : Grid
     {
         // 勾上的铺强调色 0.14（选中着也铺），没勾的悬停铺 Fill.Hover（mac LauncherRow 的 background）
         _hover.Background = _marked ? MarkedFill() : Theme.Brush("Kitty.Fill.Hover", Color.FromArgb(10, 0, 0, 0));
-        var target = (_hovered && !_selected) || _marked ? 1 : 0;
-        if (Motion.Reduced)
-        {
-            ElementCompositionPreview.GetElementVisual(_hover).Opacity = target;
-        }
-        else
-        {
-            Motion.Fade(_hover, target, 0.10);
-        }
+        // 进出同一条 easeOut 0.10（mac Style.Curve.hover）
+        Motion.Hover(_hover, (_hovered && !_selected) || _marked);
     }
 
     private static SolidColorBrush MarkedFill()
@@ -378,6 +413,7 @@ internal sealed partial class LauncherRowView : Grid
             Text = item.Title,
             FontSize = Theme.FontSize("Kitty.FontSize.RowTitle"),
             FontWeight = FontWeights.Medium,
+            Foreground = item.IsHiddenEntry ? Theme.SecondaryText() : Theme.PrimaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
             MaxLines = 1,
@@ -403,6 +439,27 @@ internal sealed partial class LauncherRowView : Grid
             Foreground = SubtitleBrush(context.SubtitleIsAlternate, context.Armed),
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
+            MaxLines = 1,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = context.Subtitle.Length == 0 ? Visibility.Collapsed : Visibility.Visible,
+        };
+        SetColumn(_subtitle, 1);
+        line.Children.Add(_subtitle);
+        return line;
+    }
+
+    /// <summary>路径模式第一行：面包屑；按住修饰键时后面接替代动作的字（mac LauncherRow 的 .current）。</summary>
+    private FrameworkElement PathLine(IReadOnlyList<PathBrowse.Crumb> crumbs, LauncherRowContext context, Action<string> go)
+    {
+        var line = new Grid { VerticalAlignment = VerticalAlignment.Center, ColumnSpacing = 10 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.Children.Add(new LauncherCrumbs(crumbs, go));
+        _subtitle = new TextBlock
+        {
+            Text = context.Subtitle,
+            FontSize = Theme.FontSize("Kitty.FontSize.Subtitle"),
+            Foreground = SubtitleBrush(context.SubtitleIsAlternate, context.Armed),
             MaxLines = 1,
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = context.Subtitle.Length == 0 ? Visibility.Collapsed : Visibility.Visible,

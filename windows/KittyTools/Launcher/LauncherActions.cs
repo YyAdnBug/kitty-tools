@@ -185,8 +185,9 @@ internal static class LauncherActions
             if (PinHost.Count > 0)
             {
                 items.Add(Item(new(PinsToggle, PinHost.AllHidden ? "显示全部钉图" : "隐藏全部钉图", "Show Hide All Pins",
-                    Glyphs.Pin, "capture")));
-                items.Add(Item(new(PinsClose, "关闭全部钉图", "Close All Pins", Glyphs.Unpin, "capture")));
+                    Glyphs.Pin, "capture", Aliases: new[] { "隐藏钉图", "显示钉图", "贴图" })));
+                items.Add(Item(new(PinsClose, "关闭全部钉图", "Close All Pins Unpin Dismiss", Glyphs.Unpin, "capture",
+                    Aliases: new[] { "关闭钉图", "取消钉图", "取消所有钉图", "一键关闭钉图", "贴图" })));
             }
         }
 
@@ -284,6 +285,59 @@ internal static class LauncherActions
 
     /// <summary>收藏、常用按 id 还原；关着的功能的动作还原不出来，收藏只是藏起来、不删（打开功能就回来，同 mac）。</summary>
     public static LauncherItem? Find(string target) => Items().FirstOrDefault(item => item.Target == target);
+
+    // ---- 就地设快捷键（PLAN-v69，mac LauncherHotKeyItem .action）：没有全局动作的内置动作按编号认，编号去掉「action:」那一截
+
+    /// <summary>
+    /// 能设的那几条（mac MenuExtra + scriptActions）：归哪个功能（null = 不归哪个、一直有）、名字。此刻列不列看 Items（暂停着时没有「忽略下一次复制」）。
+    /// 有全局动作的不在这里，直接设全局快捷键；钉图两项等它们成了全局动作（mac 就是）再接，先不给设。
+    /// </summary>
+    private static readonly Dictionary<string, (string Title, Feature? Feature)> Extras = new(StringComparer.Ordinal)
+    {
+        [PauseClipboard] = ("暂停记录剪贴板", Feature.Clipboard),
+        [SkipNextCopy] = ("忽略下一次复制", Feature.Clipboard),
+        [StopPasteQueue] = ("停止粘贴队列", Feature.Clipboard),
+        [CopyTranslate] = ("复制即译", Feature.Translate),
+        [FileShelf] = ("文件暂存", Feature.Island),
+        [ScriptNew] = ("新建脚本", Feature.Launcher),
+        [ScriptGuide] = ("复制脚本写法说明（给 AI）", Feature.Launcher),
+        [Settings] = ("设置", null),
+        [Shortcuts] = ("快捷键速查表", null),
+        [About] = ("关于 Kitty Tools", null),
+        [Logs] = ("查看日志", null),
+        [Diagnostics] = ("导出诊断包", null),
+        [Update] = ("检查更新", null),
+        [Quit] = ("退出 Kitty Tools", null),
+    };
+
+    private const string ActionPrefix = "action:";
+
+    /// <summary>快捷键编号里的那一段 → 动作的编号（状态屏的状态自己带前缀，别的都是 action:…）。</summary>
+    public static string TargetOf(string value) => IsStatusPreset(value) ? value : ActionPrefix + value;
+
+    /// <summary>能就地设快捷键的内置动作 → 快捷键编号里的那一段；不能设的 null。</summary>
+    public static string? HotKeyValue(string target)
+        => !IsKnown(target) ? null : IsStatusPreset(target) ? target : target[ActionPrefix.Length..];
+
+    /// <summary>有这一条（功能关着、此刻没列出来的也算；删掉的状态不算）。</summary>
+    public static bool IsKnown(string target) => IsStatusPreset(target) ? PresetFor(target) is not null : Extras.ContainsKey(target);
+
+    /// <summary>它归的功能开着。</summary>
+    public static bool FeatureIsOn(string target) => target switch
+    {
+        ScriptNew or ScriptGuide => SettingsService.Current.LauncherScripts,
+        _ when IsStatusPreset(target) => Features.IsOn(Feature.StatusScreen),
+        _ => Extras.GetValueOrDefault(target).Feature is not { } feature || Features.IsOn(feature),
+    };
+
+    /// <summary>给人看的名字；没有这一条给 null。</summary>
+    public static string? TitleOf(string target)
+        => IsStatusPreset(target) ? PresetFor(target) is { } preset ? StatusPresets.DisplayTitle(preset) : null
+            : Extras.TryGetValue(target, out var extra) ? T(extra.Title)
+            : null;
+
+    private static StatusPreset? PresetFor(string target)
+        => StatusScreenHost.Presets.FirstOrDefault(preset => preset.Id == target[StatusPrefix.Length..]);
 
     /// <summary>行里色块的家族色（mac：跟着菜单里所在那一节）。</summary>
     public static string FamilyOf(string target) => target switch

@@ -158,8 +158,8 @@ internal sealed partial class ScriptPageView : Grid
     {
         var page = Math.Max(_scroller.ViewportHeight - 24, 48);
         var delta = (Math.Abs(step) == 1 ? 48 : page) * Math.Sign(step);
-        var target = Math.Clamp(_scroller.VerticalOffset + delta, 0, _scroller.ScrollableHeight);
-        _scroller.ChangeView(null, target, null, disableAnimation: Motion.Reduced);
+        // easeOut 0.15（mac Style.Curve.scroll）；减弱动画时瞬时
+        Motion.ScrollBy(_scroller, delta);
     }
 
     private void UpdateSubtitle()

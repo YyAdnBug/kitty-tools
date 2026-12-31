@@ -1,6 +1,7 @@
 // 跑一条脚本命令（PLAN-v18 L1 / D7，mac ScriptRunner + Subprocess）：按扩展名调解释器（ScriptCommand.Interpreter；.cmd / .bat 走
-// ScriptLaunch.CmdArguments），不开窗口、标准输入是空的、工作目录是脚本所在的文件夹，默认 60 秒超时；超时、停止、输出写太多（4 MB）
+// ScriptLaunch.CmdArguments），不开窗口、标准输入是空的、工作目录是脚本所在的文件夹（右键脚本是选中的东西所在的，script.Directory），默认 60 秒超时；超时、停止、输出写太多（4 MB）
 // 都是 Kill(entireProcessTree)——脚本起的子进程（ping、curl）一起停。输出只留前 1 MB；.py 按 UTF-8 读，别的按 OEM 代码页读。
+// 超时按醒着的时间算：.NET 的计时器不算睡着的那段（QueryUnbiasedInterruptTime），合盖再打开不会误报。退出 App 时还在跑的一起停（KillAll）。
 // 环境见 ScriptLaunch.Environment（PATH 每次从注册表重读）。下载来的（带 :Zone.Identifier）扫描之后才换上的不跑，先回去看全文。
 using System.Diagnostics;
 using System.Globalization;
@@ -106,7 +107,7 @@ internal static class ScriptRunner
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            WorkingDirectory = script.Folder,
+            WorkingDirectory = script.Directory ?? script.Folder,
         };
         var utf8File = ScriptLaunch.IsBatch(script.Path) && FileLooksUtf8(script.Path);
         var encoding = ScriptLaunch.OutputIsUtf8(script, utf8File)
@@ -146,7 +147,13 @@ internal static class ScriptRunner
             return new Outcome(End.FailedToStart, Reason: script.Interpreter[0] == "py.exe" ? T("没找到 Python（py.exe）") : T("起不来：{0}", ex.Message));
         }
 
+        lock (Live)
+        {
+            Live.Add(process);
+        }
+
         using (process)
+        using (new Forget(process))
         {
             process.StandardInput.Close();
             var output = new StringBuilder();
@@ -205,6 +212,33 @@ internal static class ScriptRunner
 
             return new Outcome(End.Finished, process.ExitCode, output.ToString(), error.ToString());
         }
+    }
+
+    /// <summary>正在跑的那几个进程：退出 App 时停掉。</summary>
+    private static readonly HashSet<Process> Live = new();
+
+    /// <summary>出了那个 using（跑完、停了、出错）就不再记着；排在 process 自己的 using 里面，先忘掉再释放。</summary>
+    private readonly struct Forget(Process process) : IDisposable
+    {
+        public void Dispose()
+        {
+            lock (Live)
+            {
+                Live.Remove(process);
+            }
+        }
+    }
+
+    /// <summary>退出 App：还在跑的连同它们起的子进程一起停（只按自己起的那几个 PID）。</summary>
+    public static void KillAll()
+    {
+        List<Process> running;
+        lock (Live)
+        {
+            running = Live.ToList();
+        }
+
+        running.ForEach(Kill);
     }
 
     private static bool FileLooksUtf8(string path)
