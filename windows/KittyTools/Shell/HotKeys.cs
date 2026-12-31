@@ -98,8 +98,8 @@ internal sealed class HotKeyManager
     {
         UnregisterAll();
         // 截图框选中（PLAN-v45 R247，mac 5e563b04 E13）：同步落下别的电脑改的快捷键、功能开关时不当场注册回来；框选结束
-        // （ScreenshotSession.Finish 先清 _current）再按当时的设置注册
-        if (_held || ScreenshotSession.IsActive)
+        // （ScreenshotSession.Finish 先清 _current）再按当时的设置注册。框完转去长截图时遮罩已经收了，不算
+        if (_held || ScreenshotSession.IsSelecting)
         {
             return;
         }

@@ -3122,6 +3122,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
 
         _session.Outcome = "pin";
+        _session.RememberRegion();
         var global = new PixelBounds(
             screen.Bounds.Left + (int)Math.Round(selection.X),
             screen.Bounds.Top + (int)Math.Round(selection.Y),

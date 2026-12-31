@@ -32,6 +32,9 @@ internal sealed class VideoTrimWindow : Window
     /// <summary>开着的修剪窗口，按文件认（同一个文件再点只拿到前面）。</summary>
     private static readonly Dictionary<string, VideoTrimWindow> Opened = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>藏起来以后、等系统收完窗口再真关的那一下（HideThenClose）。</summary>
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _closeTimer;
+
     /// <summary>内存探针：这一段正开着的那一扇。</summary>
     internal static Window? OpenedForProbe(string source) => Opened.GetValueOrDefault(source);
 
@@ -159,7 +162,7 @@ internal sealed class VideoTrimWindow : Window
         _marks.PointerCaptureLost += (_, _) => _drag = Drag.None;
 
         _cancel = new Button { Content = T("取消"), MinWidth = 72, VerticalAlignment = VerticalAlignment.Center };
-        _cancel.Click += (_, _) => Close();
+        _cancel.Click += (_, _) => HideThenClose();
         _trim = new Button
         {
             Content = T("修剪"),
@@ -207,16 +210,33 @@ internal sealed class VideoTrimWindow : Window
             overlapped.PreferredMinimumHeight = (int)Math.Round((TrimRules.MinHeight + BarHeight + 32) * scale);
         }
 
+        // 摆在鼠标那块屏的正中（mac window.center()）：不摆的话每次在系统随手给的位置
+        var work = Displays.AtCursor().Work;
+        AppWindow.Move(new Windows.Graphics.PointInt32(
+            work.Left + (work.Width - AppWindow.Size.Width) / 2, work.Top + (work.Height - AppWindow.Size.Height) / 2));
+
         AppWindow.SetIcon(Paths.AppIconFile);
         Theme.ApplyTitleBar(AppWindow);
 
+        // 点 × / Alt+F4 也先藏起来再关（同截图历史窗口）：直接关时内容先拆掉，系统收窗口的那一下淡掉的是一整块白底
+        _closeTimer = WindowRelease.CreateTimer(this, Close);
+        _closeTimer.Interval = TimeSpan.FromMilliseconds(300);
+        _closeTimer.IsRepeating = false;
+        AppWindow.Closing += (_, args) =>
+        {
+            if (AppWindow.IsVisible)
+            {
+                args.Cancel = true;
+                HideThenClose();
+            }
+        };
         _tick = WindowRelease.CreateTimer(this, Follow);
         _tick.Interval = TimeSpan.FromMilliseconds(50);
         _tick.IsRepeating = true;
         _tick.Start();
         WindowRelease.OnClosed(this, () =>
         {
-            Opened.Remove(_source);
+            Forget();
             Roll(false);
             // 播放器先和画面分开再关：连着关的话两边互相拿着，窗口和播放器用的显存都放不掉
             view.SetMediaPlayer(null);
@@ -229,6 +249,34 @@ internal sealed class VideoTrimWindow : Window
         _ = FillFramesAsync();
     }
 
+    private void HideThenClose()
+    {
+        // 藏着等关的这一会儿不算开着：又点一次「修剪」开一扇新的
+        Forget();
+        _player.Pause();
+        AppWindow.Hide();
+        _closeTimer.Start();
+    }
+
+    private void Forget()
+    {
+        if (Opened.GetValueOrDefault(_source) == this)
+        {
+            Opened.Remove(_source);
+        }
+    }
+
+    /// <summary>拿到前面；最小化着的先还原（Activate 只在任务栏上闪一下）。</summary>
+    private void Raise()
+    {
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
+        {
+            presenter.Restore();
+        }
+
+        Activate();
+    }
+
     /// <summary>
     /// 打开一段录屏的修剪窗口（已经开着就拿到前面）；读不出来的不开、说一声；正在转 GIF / 压缩 / 修剪的那一段说「这一段还没做完」、不开（同 mac）。
     /// showCard：从角落的视频卡、晾衣绳上打开的（修剪好了照「截完图放哪」多一张修剪版的卡）。
@@ -237,7 +285,7 @@ internal sealed class VideoTrimWindow : Window
     {
         if (Opened.TryGetValue(source, out var open))
         {
-            open.Activate();
+            open.Raise();
             return;
         }
 
@@ -267,7 +315,7 @@ internal sealed class VideoTrimWindow : Window
             // 读的这一会儿又点了一次：已经开出来的那扇拿到前面，不另开（同 mac VideoTrimWindow.open 读完再查一次）
             if (Opened.TryGetValue(source, out open))
             {
-                open.Activate();
+                open.Raise();
                 return;
             }
 
@@ -533,7 +581,7 @@ internal sealed class VideoTrimWindow : Window
         {
             case VirtualKey.Escape:
                 e.Handled = true;
-                Close();
+                HideThenClose();
                 break;
             case VirtualKey.Enter:
                 e.Handled = true;
@@ -583,7 +631,7 @@ internal sealed class VideoTrimWindow : Window
             return;
         }
 
-        Close();
+        HideThenClose();
         _ = TrimService.TrimAsync(_source, range.Start, range.End, _showCard);
     }
 }

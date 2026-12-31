@@ -162,7 +162,7 @@ internal static partial class KeepAwakeHost
         // 手动开着一段时移除插件：说一声，不悄悄停
         if (_sessionEnd is not null)
         {
-            NoticeHost.Show(T("已停止保持唤醒"), T("插件移除了，电脑会照常睡"), NoticeTone.Normal);
+            Say(T("已停止保持唤醒"), T("插件移除了，电脑会照常睡"));
         }
 
         IsRunning = false;
@@ -300,7 +300,7 @@ internal static partial class KeepAwakeHost
         _locked = SessionLock.IsLocked() ?? _locked;
         if (CurrentPause() is { } pause)
         {
-            NoticeHost.Show(T("没有开始保持唤醒"), T("{0} · 在保持唤醒设置里能改", pause.Reason), NoticeTone.Normal);
+            Say(T("没有开始保持唤醒"), T("{0} · 在保持唤醒设置里能改", pause.Reason));
             Log.Info($"keep-awake.begin-refused reason={pause.Kind}");
             return;
         }
@@ -308,9 +308,12 @@ internal static partial class KeepAwakeHost
         _sessionEnd = until ?? DateTime.MaxValue;
         Evaluate(announcing: false);
         var screen = SettingsService.Current.KeepAwakeDisplay ? T("屏幕也不熄") : T("屏幕照常熄");
-        NoticeHost.Show(T("保持唤醒 · {0}", label), until is null ? T("直到你停止 · {0}", screen) : screen, NoticeTone.Normal);
+        Say(T("保持唤醒 · {0}", label), until is null ? T("直到你停止 · {0}", screen) : screen);
         Log.Info($"keep-awake.begin indefinite={until is null} minutes={(until is { } end ? (end - DateTime.UtcNow).TotalMinutes : 0):F0}");
     }
+
+    /// <summary>提示前面是杯子（mac 同），不是通用的「i」。</summary>
+    private static void Say(string title, string detail) => NoticeHost.ShowWith(title, detail, NoticeTone.Normal, Glyphs.Cafe, null);
 
     /// <summary>停掉手动的那一段（定时的时段里照样保持唤醒，说清楚）。</summary>
     public static void End()
@@ -322,7 +325,7 @@ internal static partial class KeepAwakeHost
 
         _sessionEnd = null;
         Evaluate(announcing: false);
-        NoticeHost.Show(T("已停止保持唤醒"), AfterSession(DateTime.UtcNow), NoticeTone.Normal);
+        Say(T("已停止保持唤醒"), AfterSession(DateTime.UtcNow));
         Log.Info("keep-awake.end");
     }
 
@@ -386,7 +389,7 @@ internal static partial class KeepAwakeHost
         if (_stoppedByLock && !_locked)
         {
             _stoppedByLock = false;
-            NoticeHost.Show(T("锁屏时停了保持唤醒"), T("要接着保持唤醒就再开一次"), NoticeTone.Normal);
+            Say(T("锁屏时停了保持唤醒"), T("要接着保持唤醒就再开一次"));
         }
 
         if (newlyPaused && pause is { } reason)
@@ -400,12 +403,12 @@ internal static partial class KeepAwakeHost
             }
             else if (announcing && (wasActive || expired))
             {
-                NoticeHost.Show(T("已停止保持唤醒"), reason.Reason, NoticeTone.Normal);
+                Say(T("已停止保持唤醒"), reason.Reason);
             }
         }
         else if (expired)
         {
-            NoticeHost.Show(T("保持唤醒到点了"), AfterSession(now), NoticeTone.Normal);
+            Say(T("保持唤醒到点了"), AfterSession(now));
         }
         else if (pause is not null)
         {
@@ -413,13 +416,13 @@ internal static partial class KeepAwakeHost
         }
         else if (announcing && enteredOrLeft && !edited && _sessionEnd is null && app is null)
         {
-            NoticeHost.Show(inside ? T("按时段保持唤醒") : T("时段结束，不再保持唤醒"), inside ? plan.Summary : T("电脑会照常睡"), NoticeTone.Normal);
+            Say(inside ? T("按时段保持唤醒") : T("时段结束，不再保持唤醒"), inside ? plan.Summary : T("电脑会照常睡"));
         }
         else if (announcing && appCameOrWent && !appsEdited && _sessionEnd is null && !inside && (app ?? previousApp) is { } name)
         {
             // 因为某个程序开着才保持唤醒的开始 / 结束（mac N7）；手动开着、在时段里时本来就醒着，不说
-            NoticeHost.Show(app is not null ? T("保持唤醒 · {0}", AppOpen(name)) : T("「{0}」退出了，不再保持唤醒", name),
-                app is not null ? T("退出它之后电脑照常睡") : T("电脑会照常睡"), NoticeTone.Normal);
+            Say(app is not null ? T("保持唤醒 · {0}", AppOpen(name)) : T("「{0}」退出了，不再保持唤醒", name),
+                app is not null ? T("退出它之后电脑照常睡") : T("电脑会照常睡"));
         }
 
         // 名单不空才盯着正在运行的程序

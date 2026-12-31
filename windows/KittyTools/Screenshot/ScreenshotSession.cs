@@ -66,6 +66,11 @@ internal sealed partial class ScreenshotSession
 
     public static bool IsActive => _current is not null;
 
+    /// <summary>遮罩还开着（在框选、标注）；转去长截图以后 IsActive 还是 true，这个不是。</summary>
+    public static bool IsSelecting => _current is { _scrolling: false };
+
+    private bool _scrolling;
+
     /// <summary>结束当前会话（含内存探针这种没有遮罩交互的调用方）。</summary>
     public static void FinishCurrent() => _current?.Finish();
 
@@ -152,7 +157,12 @@ internal sealed partial class ScreenshotSession
     {
         if (_current is not null || TranslateHost.IsSelectionBusy)
         {
-            // 划词还在取词：不要叠一次截图（两边都要拿剪贴板 / 前台）。
+            // 划词还在取词：不要叠一次截图（两边都要拿剪贴板 / 前台）。已经在截（长截图滚着时快捷键照样在）：响一声（mac beginCapture）
+            if (_current is not null)
+            {
+                SystemSound.Beep();
+            }
+
             return;
         }
 
@@ -169,6 +179,8 @@ internal sealed partial class ScreenshotSession
         {
             OverlayHost.HideUnlessPinned();
             TranslateHost.HideUnlessPinned();
+            NoteCaptureWindow.HideIfOpen();
+            StatusPicker.Hide();
         }
 
         var began = Environment.TickCount64;
@@ -1015,6 +1027,7 @@ internal sealed partial class ScreenshotSession
     {
         if (_current is not null)
         {
+            SystemSound.Beep();
             return;
         }
 
@@ -1129,6 +1142,10 @@ internal sealed partial class ScreenshotSession
         }
 
         _overlays.Clear();
+        SaveLast(global);
+        // 遮罩收了，全局快捷键照常（mac 长截图时一直都在）：滚着的时候能呼出剪贴板、启动器，再按截图响一声
+        _scrolling = true;
+        ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
         ScrollingCapture.Start(
             screen,
             global,
@@ -1316,6 +1333,17 @@ internal sealed partial class ScreenshotSession
         SettingsService.Save();
     }
 
+    /// <summary>
+    /// 从截图的框选里钉图、识字、翻译也记成上次区域（mac handleCapture 出哪种图都记）；识字、截图翻译自己的那种框选（只有拖着框）不记。
+    /// </summary>
+    internal void RememberRegion()
+    {
+        if (Mode == ScreenshotMode.Capture && HasSelection)
+        {
+            SaveLast(GlobalRect(SelectionScreen!, Selection));
+        }
+    }
+
     private static PixelBounds GlobalRect(FrozenScreen screen, RectD selection) => new(
             screen.Bounds.Left + (int)Math.Round(selection.X),
             screen.Bounds.Top + (int)Math.Round(selection.Y),
@@ -1487,6 +1515,7 @@ internal sealed partial class ScreenshotSession
         }
 
         Outcome = "ocr";
+        RememberRegion();
         try
         {
             var png = await SelectionPngAsync();
@@ -1550,6 +1579,7 @@ internal sealed partial class ScreenshotSession
         }
 
         Outcome = "translate";
+        RememberRegion();
         if (!OcrService.HasEngine)
         {
             OcrService.ShowMissing();

@@ -111,6 +111,9 @@ internal sealed partial class ShotHistoryWindow : Window
     private readonly Border _detailPane;
     private readonly Image _preview;
 
+    /// <summary>右边大预览画的是哪个文件的哪一版（路径 + 修改时刻）。</summary>
+    private string? _previewStamp;
+
     /// <summary>选着几张时预览那块里写的「已选 N 项」。</summary>
     private readonly TextBlock _previewCount;
 
@@ -563,6 +566,15 @@ internal sealed partial class ShotHistoryWindow : Window
         // 刚点了 ×、还藏着等真关：不关了，拿回来
         _current?._closeTimer?.Stop();
         _current ??= new ShotHistoryWindow(history);
+        // 最小化着的先还原：Activate 只在任务栏上闪一下（同全部便签窗口）
+        if (_current.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter
+            {
+                State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized,
+            } presenter)
+        {
+            presenter.Restore();
+        }
+
         _current.Activate();
         Log.Info("shots.window");
     }
@@ -1119,9 +1131,10 @@ internal sealed partial class ShotHistoryWindow : Window
                 _scroll.UpdateLayout();
             }
 
-            // 上面多留吸顶标题那么高，不然滚上来的那张压在它底下
+            // 上面多留吸顶标题那么高，不然滚上来的那张压在它底下。当场到位（mac scrollTo 没带动画）：按着方向键连着走时滑动会落在后面
             target.StartBringIntoView(new BringIntoViewOptions
             {
+                AnimationDesired = false,
                 TargetRect = new Windows.Foundation.Rect(0, -StickyHeight, CardWidth, target.ActualHeight + StickyHeight),
             });
         }
@@ -1173,15 +1186,22 @@ internal sealed partial class ShotHistoryWindow : Window
             : File.Exists(ShotHistory.ImagePath(item.Id)) ? ShotHistory.ImagePath(item.Id)
             : File.Exists(ShotHistory.ThumbnailPath(item.Id)) ? ShotHistory.ThumbnailPath(item.Id)
             : null;
-        _preview.Source = previewPath is null
-            ? null
-            : new BitmapImage
-            {
-                DecodePixelType = DecodePixelType.Logical,
-                DecodePixelWidth = 248,
-                CreateOptions = BitmapCreateOptions.IgnoreImageCache,
-                UriSource = new Uri(previewPath),
-            };
+        // 还是那张图（存储、改收藏之后重排一遍）就不换：换一次先空一下再出来
+        var stamp = previewPath is null ? null : $"{previewPath}|{File.GetLastWriteTimeUtc(previewPath).Ticks}";
+        if (stamp is null || _preview.Source is null || stamp != _previewStamp)
+        {
+            _preview.Source = previewPath is null
+                ? null
+                : new BitmapImage
+                {
+                    DecodePixelType = DecodePixelType.Logical,
+                    DecodePixelWidth = 248,
+                    CreateOptions = BitmapCreateOptions.IgnoreImageCache,
+                    UriSource = new Uri(previewPath),
+                };
+        }
+
+        _previewStamp = stamp;
         // 没有图（录音、文件不在了）时画种类符号（复查 A8 H10）
         _previewGlyph.Glyph = KindGlyph(item.Kind);
         _previewGlyph.FontSize = 28;
@@ -1804,7 +1824,11 @@ internal sealed partial class ShotHistoryWindow : Window
         }
         else if (control && shift && key == Windows.System.VirtualKey.R)
         {
-            RevealMany(PickedItems());
+            // 一张都没选时不动（mac 那几个钮这时不在）
+            if (PickedItems() is { Count: > 0 } picked)
+            {
+                RevealMany(picked);
+            }
         }
         else if (!control && !shift && key == Windows.System.VirtualKey.Enter && ReferenceEquals(e.OriginalSource, _search) &&
                  OnlyPicked() is { } found)
@@ -2086,7 +2110,7 @@ internal sealed partial class ShotHistoryWindow : Window
     /// <summary>好几张一起存：一条条存到截图文件夹，最后只说一句（同 mac saveMany）；录制的本来就是文件，跳过。</summary>
     internal static async Task SaveManyAsync(List<ShotItem> items)
     {
-        string? last = null;
+        string? first = null;
         var saved = 0;
         foreach (var item in items.Where(item => !ShotHistoryRules.IsRecording(item.Kind)))
         {
@@ -2097,19 +2121,19 @@ internal sealed partial class ShotHistoryWindow : Window
             }
 
             ShotHistory.Instance?.MarkSaved(item.Id, path);
-            last = path;
+            first ??= path;
             saved++;
         }
 
-        if (last is null)
+        if (first is null)
         {
             // 写不进文件夹的那几张 QuickSavePngAsync 安静地跳过了；多半是原图不在了（mac 同一句）
             Missing();
             return;
         }
 
-        NoticeHost.Show(T("已存 {0} 张", saved), Path.GetFileName(Path.GetDirectoryName(last)) ?? last, NoticeTone.Success,
-            NoticeActions.Reveal(last));
+        NoticeHost.Show(T("已存 {0} 张", saved), Path.GetFileName(Path.GetDirectoryName(first)) ?? first, NoticeTone.Success,
+            NoticeActions.Reveal(first), NoticeActions.Open(first));
     }
 
     /// <summary>在资源管理器里选中这几个文件（同一个文件夹的一次选中；没存成文件的跳过）。</summary>

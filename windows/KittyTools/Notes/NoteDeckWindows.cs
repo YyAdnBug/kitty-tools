@@ -670,6 +670,9 @@ internal sealed class NoteDeckColumnWindow : Window
     private NoteDeckLayout? _layout;
     private double _builtStep;
 
+    /// <summary>标签太多、这一列自己滚的时候的那个（全部展开）；放得下时是 null。</summary>
+    private ScrollViewer? _scroller;
+
     // 上次建的那一列（标签的编号、颜色、标题、排法、哪条边、深浅）：一样就不重建，只更新开着 / 浮着 / 停着这些状态（带动画）——
     // 重建会拆掉正按着的那张标签（拖动排序、按下后才出的预览卡都会让它丢掉指针），打字时标题没变也不白重建
     private string? _drawn;
@@ -964,7 +967,8 @@ internal sealed class NoteDeckColumnWindow : Window
 
             // 拿起来的那张阴影深一档（mac 0.30 / r10 / y4，平时 0.18 / r5 / y1）
             tab.Caster.Translation = new Vector3(0, 0, lifted ? 20 : 8);
-            var reach = NoteDeckLayout.Reach(open, tab.Hovered || lifted);
+            // 开着一条时鼠标划过别的标签不探出来（mac hover 只在扇开时算）
+            var reach = NoteDeckLayout.Reach(open, (tab.Hovered && _bay.State.Phase == NoteDeckPhase.Fanned) || lifted);
             if (reach != tab.Reach)
             {
                 var target = new Vector3(-Outward * (float)reach, 0, 0);
@@ -1088,16 +1092,32 @@ internal sealed class NoteDeckColumnWindow : Window
             FadeOutGone(before.Where(old => _tabs.All(tab => tab.Id != old.Id)).Take(24).ToList(), last, host);
         }
 
-        column.Children.Add(layout.Viewport is { } viewport
-            ? new ScrollViewer
+        // 露着时重建（删一条、改了顺序）：滚到哪还在哪，不跳回最上面
+        var offset = slides ? _scroller?.VerticalOffset ?? 0 : 0;
+        _scroller = null;
+        if (layout.Viewport is { } viewport)
+        {
+            var scroller = new ScrollViewer
             {
                 Width = layout.ColumnWidth,
                 Height = viewport,
                 Content = host,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            };
+            if (offset > 0)
+            {
+                scroller.Loaded += (_, _) => scroller.ChangeView(null, offset, null, disableAnimation: true);
             }
-            : host);
+
+            column.Children.Add(scroller);
+            _scroller = scroller;
+        }
+        else
+        {
+            column.Children.Add(host);
+        }
+
         var metrics = layout.Metrics;
         var edgeSide = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         if (layout.Hidden > 0)

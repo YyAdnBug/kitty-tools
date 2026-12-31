@@ -1279,11 +1279,44 @@ internal sealed partial class NoteEditor
         SyncMarkers();
     }
 
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _releaseTimer;
+
+    /// <summary>左键松开了再排标记（SyncMarkers）。每次新建、用完就放手：一直拿着的话窗口关了放不掉（同 NoteEditor.TaskPop）。</summary>
+    private void SyncWhenReleased()
+    {
+        if (_releaseTimer is not null)
+        {
+            return;
+        }
+
+        var timer = _box.DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(30);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            _releaseTimer = null;
+            if (_box.IsLoaded)
+            {
+                SyncMarkers();
+            }
+        };
+        _releaseTimer = timer;
+        timer.Start();
+    }
+
     /// <summary>该露标记的行：拿着焦点时选区碰到的每一行。和上次不一样的那几行重排（只动这几行）。</summary>
     private void SyncMarkers()
     {
         if (_composing || _pending.Range is not null || _restyleQueued)
         {
+            return;
+        }
+
+        // 左键还按着（点进来的那一下、正在拖选）：先不露，露出来字会在鼠标底下挪，点中的就不是想点的那一行、拖选也选不准
+        // （mac setSelectedRanges 的 stillSelecting、syncUnlessClicking）。点了别处丢了焦点的照旧当场藏
+        if (HasFocus && (Windows.Win32.PInvoke.GetAsyncKeyState(0x01 /* VK_LBUTTON */) & 0x8000) != 0)
+        {
+            SyncWhenReleased();
             return;
         }
 

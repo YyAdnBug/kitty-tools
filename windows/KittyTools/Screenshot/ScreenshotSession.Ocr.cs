@@ -20,6 +20,7 @@ internal sealed partial class ScreenshotSession
         }
 
         Outcome = "ocr";
+        RememberRegion();
         try
         {
             var png = await SelectionPngAsync();

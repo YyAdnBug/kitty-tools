@@ -556,12 +556,13 @@ internal static class AudioHost
     /// </summary>
     private static async Task LandAsync(string path, float[] envelope, PixelBounds? hud, string title, string detail, bool warning)
     {
-        var flew = await ScreenshotCard.LandAsync(path, Core.ShotKind.Audio, hud, await Waveform.PosterAsync(envelope));
+        var poster = await Waveform.PosterAsync(envelope);
+        var flew = await ScreenshotCard.LandAsync(path, Core.ShotKind.Audio, hud, poster);
         if (!flew || warning)
         {
             // 不再自己弹资源管理器（PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。
-            NoticeHost.Show(title, detail, warning ? NoticeTone.Warning : NoticeTone.Success,
-                NoticeActions.Reveal(path), NoticeActions.Open(path));
+            NoticeHost.ShowWithImage(title, detail, warning ? NoticeTone.Warning : NoticeTone.Success,
+                warning || poster is null ? null : ScreenshotOutput.NoticeImage(poster), NoticeActions.Reveal(path), NoticeActions.Open(path));
         }
     }
 

@@ -661,8 +661,9 @@ internal static class RecordingHost
         var (title, detail, warning) = RecorderRules.ResultText(true, Path.GetFileName(path), reason, microphoneLost, clock);
         if (!flew || warning)
         {
-            NoticeHost.Show(title, detail, warning ? NoticeTone.Warning : NoticeTone.Success,
-                NoticeActions.Reveal(path), NoticeActions.Open(path));
+            // 前面是这一段的封面（mac Island.thumbnail(of: poster)）；中途出事的照旧是警告的符号
+            NoticeHost.ShowWithImage(title, detail, warning ? NoticeTone.Warning : NoticeTone.Success,
+                warning ? null : await VideoJobs.PosterAsync(path, gif: false), NoticeActions.Reveal(path), NoticeActions.Open(path));
         }
 
         RecordingAccess.OpenPendingPage();

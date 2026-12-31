@@ -1030,8 +1030,8 @@ internal static partial class ReminderCenter
 
     /// <summary>顶部提示说一声、带「撤销」（mac 刘海岛；带按钮的提示停 6 秒）。几条一起拿掉的，一次全回来。</summary>
     private static void OfferUndo(Removal removal)
-        => NoticeHost.Show(T("已从列表里拿掉"), string.Join(" · ", removal.Items.Select(item => Reminders.DisplayTitle(item.Reminder))), NoticeTone.Normal,
-            new NoticeAction(T("撤销"), () => Undo(removal)));
+        => NoticeHost.ShowWith(T("已从列表里拿掉"), string.Join(" · ", removal.Items.Select(item => Reminders.DisplayTitle(item.Reminder))), NoticeTone.Normal,
+            Glyphs.Check, null, new NoticeAction(T("撤销"), () => Undo(removal)));
 
     /// <summary>
     /// 撤销：放回原处（不是新建一条），连处理进度和推到的时刻（不然回到原来的时刻、当场就响）；原来挂着的原样挂回去——这一下不出声、不升方式。

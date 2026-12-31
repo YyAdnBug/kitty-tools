@@ -110,6 +110,9 @@ internal sealed class NotesWindow : Window
     /// <summary>列表左栏多宽（mac 260–380，默认 300）。ponytail: 只记在这次运行里（关了窗口再开还是这么宽）；要跨重启得加一个不同步的偏好键。</summary>
     private static double _sideWidth = 300;
 
+    /// <summary>上次关窗时在哪个视图、选着哪条、搜着什么：再打开还在那里（mac 的 NotesWindowModel 一直留着；撤销、勾选关窗照旧清）。只记在这次运行里。</summary>
+    private static (NotesScope Scope, string? Selection, string Query) _left = (NotesScope.All, null, string.Empty);
+
     private const double SideMin = 260;
     private const double SideMax = 380;
 
@@ -222,7 +225,28 @@ internal sealed class NotesWindow : Window
         };
         SearchLine.MakePlain(_search);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_search, T("搜索便签"));
-        _search.TextChanged += (_, _) => Populate(reconcile: true);
+        // 有字就有「×」，不看焦点在不在（mac「清除搜索」）：输入框自带的那个只在拿着焦点时出来，收起它、自己画
+        SearchLine.HideClearButton(_search);
+        var clearSearch = new Button
+        {
+            Content = new FontIcon { Glyph = Glyphs.Error, FontSize = 12, Foreground = Theme.TertiaryText() },
+            Padding = new Thickness(2),
+            MinWidth = 0,
+            MinHeight = 0,
+            Background = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+            AllowFocusOnInteraction = false,
+            Visibility = Visibility.Collapsed,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(clearSearch, T("清除搜索"));
+        ToolTipService.SetToolTip(clearSearch, T("清除搜索"));
+        clearSearch.Click += (_, _) => _search.Text = string.Empty;
+        _search.TextChanged += (_, _) =>
+        {
+            clearSearch.Visibility = _search.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Populate(reconcile: true);
+        };
         _search.KeyDown += (_, e) =>
         {
             if (e.Key == VirtualKey.Escape && _search.Text.Length > 0)
@@ -248,6 +272,9 @@ internal sealed class NotesWindow : Window
         _search.LostFocus += (_, _) => ring(false);
         _searchField.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _searchField.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _searchField.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(clearSearch, 2);
+        _searchField.Children.Add(clearSearch);
         _searchField.Children.Add(new FontIcon
         {
             Glyph = Glyphs.Search,
@@ -593,6 +620,7 @@ internal sealed class NotesWindow : Window
                 store.Changed -= OnStoreChanged;
             }
 
+            _left = (_scope, _selection, _search.Text);
             SaveBounds();
             // 逐帧跟滚的那个是静态事件，还挂着的话窗口放不掉
             StopWallScroll();
@@ -604,6 +632,7 @@ internal sealed class NotesWindow : Window
             notes.Changed += OnStoreChanged;
         }
 
+        (_scope, _selection, _search.Text) = _left;
         BuildScopes();
         Populate(reconcile: true);
     }
@@ -660,6 +689,9 @@ internal sealed class NotesWindow : Window
             // 窗口载入之后再给
             _instance.DispatcherQueue.TryEnqueue(_instance.FocusWall);
         }
+
+        // 打开时合一轮：看到的是别的电脑的最新样子（mac showNotes）
+        _ = Syncer.Instance?.RoundAsync();
     }
 
     /// <summary>键盘给墙（mac NotesWallView 的 onAppear）：一打开、一换到墙，方向键、Enter、Delete 就管用，不用先点一下。</summary>
@@ -689,6 +721,11 @@ internal sealed class NotesWindow : Window
         if (window._editing && window._cardSheet.NoteId == id)
         {
             // 开着的就是它
+            if (focus && note.DeletedAt is null)
+            {
+                window._cardSheet.FocusBody();
+            }
+
             return;
         }
 
@@ -831,6 +868,7 @@ internal sealed class NotesWindow : Window
                 Background = new SolidColorBrush(Colors.Transparent),
                 CornerRadius = Theme.Corner("Kitty.Corner.Control"),
                 HorizontalAlignment = fill ? HorizontalAlignment.Stretch : HorizontalAlignment.Left,
+                AllowFocusOnInteraction = false,
             };
             if (!Theme.IsHighContrast)
             {
@@ -1099,7 +1137,10 @@ internal sealed class NotesWindow : Window
     private Button AddAction(string glyph, string name, Action action, bool enabled, string? help = null)
         => AddAction(new FontIcon { Glyph = glyph, FontSize = 16 }, name, action, enabled, help);
 
-    /// <summary>工具栏的一个钮；help：悬停提示（带键位），不给就是名字。</summary>
+    /// <summary>
+    /// 工具栏的一个钮；help：悬停提示（带键位），不给就是名字。点它不拿走焦点（mac 的工具栏钮、分段都不拿）：点完正文、列表接着收键盘——
+    /// 拿走的话工具栏跟着重建，焦点就没了，方向键、Delete 按了没反应。Tab 照样走得到。
+    /// </summary>
     private Button AddAction(FrameworkElement icon, string name, Action action, bool enabled, string? help)
     {
         var button = new Button
@@ -1111,6 +1152,7 @@ internal sealed class NotesWindow : Window
             IsEnabled = enabled,
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
+            AllowFocusOnInteraction = false,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
         ToolTipService.SetToolTip(button, help ?? name);
@@ -1950,6 +1992,7 @@ internal sealed class NotesWindow : Window
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
+            AllowFocusOnInteraction = false,
         };
         if (danger)
         {

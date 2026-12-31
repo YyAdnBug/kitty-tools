@@ -1282,24 +1282,27 @@ internal sealed partial class NoteDeckBay
         }
     }
 
-    /// <summary>打开的便签失去了前台（点了别处）：没固定的收起。</summary>
-    public void SheetDeactivated()
+    /// <summary>打开的便签失去了前台（点了别处）：没固定的收起。clicked：Watch 看到在别处点了一下。</summary>
+    public void SheetDeactivated(bool clicked = false)
     {
-        if (ProbeHold)
+        if (ProbeHold || _state.Phase != NoteDeckPhase.Open)
         {
             return;
         }
 
-        // 前台换成了自己的窗口（剪贴板面板、启动器、翻译浮窗……）：不收——从它们粘回这条便签要它还在（第 8 批）。
-        // 之后在别处按了左键由 Watch 收（那时它已经没拿键盘）
-        if (Foreground.IsOurs(Foreground.Get()) || _state.Phase != NoteDeckPhase.Open)
+        var pressed = (GetAsyncKeyState(0x01 /* VK_LBUTTON */) & 0x8000) != 0;
+        // 前台换成了自己的浮层（剪贴板面板、启动器、翻译浮窗……）、选文件的对话框：不收——从它们粘回这条便签要它还在（第 8 批）。
+        // 设置、全部便签、截图历史这些普通窗口：点了它们才算点别处（mac isOutside），快捷键、菜单叫出来的不算
+        var front = Foreground.Get();
+        if (Foreground.IsOurs(front) &&
+            (!(clicked || pressed) || RunningProcesses.IsPanel((IntPtr)front.Value) || RunningProcesses.IsDialog((IntPtr)front.Value)))
         {
             return;
         }
 
         // 别的程序里左键正按着：先不收，等松开再判（mac installMonitors，第四轮体检 U4）——从资源管理器、浏览器往开着的便签里拖图，
         // 按下的那一下在别的程序里，按下就收的话图还没拖到便签就没了。挪开过、松在这叠上的都不收，只有在别处点了一下才收
-        if ((GetAsyncKeyState(0x01 /* VK_LBUTTON */) & 0x8000) != 0)
+        if (pressed)
         {
             PInvoke.GetCursorPos(out var cursor);
             Press(new PointD(cursor.X, cursor.Y));
@@ -1414,7 +1417,7 @@ internal sealed partial class NoteDeckBay
         {
             if ((others & 0x8001) != 0 && !inside)
             {
-                SheetDeactivated();
+                SheetDeactivated(clicked: true);
             }
 
             var point = new PointD(cursor.X, cursor.Y);
@@ -1430,7 +1433,7 @@ internal sealed partial class NoteDeckBay
                 var moved = NoteFloatLayout.Moved(new PointD(press.X / _scale, press.Y / _scale), new PointD(point.X / _scale, point.Y / _scale));
                 if (!moved && !inside)
                 {
-                    SheetDeactivated();
+                    SheetDeactivated(clicked: true);
                 }
             }
         }

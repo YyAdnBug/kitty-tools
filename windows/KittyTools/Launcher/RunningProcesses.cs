@@ -55,6 +55,13 @@ internal static unsafe partial class RunningProcesses
     /// <summary>本 App 的一扇窗口是不是浮层（面板、提示、钉图、录制条：置顶、或者不上任务栏）；设置、全部便签、截图历史这些普通窗口不是。</summary>
     public static bool IsPanel(IntPtr hwnd) => ((long)GetWindowLongPtrW(hwnd, GwlExStyle) & (WsExToolWindow | WsExTopmost)) != 0;
 
+    /// <summary>系统的对话框（选文件、存储这类，在本进程里开的）。</summary>
+    public static bool IsDialog(IntPtr hwnd)
+    {
+        char* buffer = stackalloc char[16];
+        return new ReadOnlySpan<char>(buffer, GetClassNameW(hwnd, buffer, 16)) is "#32770";
+    }
+
     /// <summary>
     /// z 序里最上面那扇应用窗口（同 Collect 的筛法：看得见、不是本 App、不是工具窗、没被藏、有标题、不是壳），没有返回 0。
     /// 主界面从托盘打开时前台是任务栏，拿它当「原来的那个程序」（划词翻译要从它取选中的字，PLAN-v10 §5）。UI 线程上调。

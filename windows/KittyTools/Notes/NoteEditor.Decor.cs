@@ -427,7 +427,7 @@ internal sealed partial class NoteEditor
         {
             if (e.GetCurrentPoint(pad).Properties.IsRightButtonPressed)
             {
-                _menuAt = (position, null);
+                _menuAt = (position, null, null);
             }
         }), handledEventsToo: true);
         pad.ContextFlyout = _box.ContextFlyout;
@@ -475,7 +475,7 @@ internal sealed partial class NoteEditor
         var over = false;
         try
         {
-            over = Down(Windows.System.VirtualKey.Control) && LinkAt(Position(TextPoint(e.GetCurrentPoint(_box).Position))) is not null;
+            over = Down(Windows.System.VirtualKey.Control) && LinkAtPointer(e) is not null;
         }
         catch (Exception)
         {
@@ -492,7 +492,7 @@ internal sealed partial class NoteEditor
         {
             _linkPad = Pad(press =>
             {
-                if (LinkAt(Position(TextPoint(press.GetCurrentPoint(_box).Position))) is { } url)
+                if (LinkAtPointer(press) is { } url)
                 {
                     _ = Windows.System.Launcher.LaunchUriAsync(url);
                     press.Handled = true;
@@ -505,6 +505,12 @@ internal sealed partial class NoteEditor
         }
 
         _linkPad.Margin = new Thickness(at.X - 12, at.Y - 12, 0, 0);
+    }
+
+    private Uri? LinkAtPointer(PointerRoutedEventArgs e)
+    {
+        var at = TextPoint(e.GetCurrentPoint(_box).Position);
+        return LinkAt(Position(at), at);
     }
 
     private void HideLinkPad()
@@ -632,7 +638,7 @@ internal sealed partial class NoteEditor
         {
             if (e.GetCurrentPoint(pad).Properties.IsRightButtonPressed)
             {
-                _menuAt = (position, position);
+                _menuAt = (null, position, null);
             }
         }), handledEventsToo: true);
         pad.ContextFlyout = _box.ContextFlyout;

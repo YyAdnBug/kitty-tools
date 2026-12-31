@@ -2387,8 +2387,11 @@ internal sealed unsafe partial class NoticeHost
             return;
         }
 
-        // 没露着：再出一次（会晃闹钟）；指针、键盘正在别的提示上时 ShowPin 不换上来，等它收起（不晃别人那条）
-        host.ShowPin();
+        // 正露着别的提示：不顶掉它（mac nudge 只管正显示着的那条），它收起时挂着的自己回来（ShowPinned closing）；什么都没露着才再出一次
+        if (!host._visible)
+        {
+            host.ShowPin();
+        }
     }
 
     private void ShowPin() => ShowPinned(closing: false);

@@ -1803,16 +1803,20 @@ internal static partial class Clothesline
                 _ = ShotHistoryWindow.PinAsync(item);
                 break;
             case ShelfCommand.Edit:
-            case ShelfCommand.Open:
                 // 改标注要开标注窗口：先收起，免得盖在上面
                 Hide(animated: false);
+                ShotHistoryWindow.Open(item);
+                break;
+            case ShelfCommand.Open:
+                // 打开录屏、截图历史：照平时那样滑走（mac 是指针离开时滑走），不是一整排当场没了
+                Hide();
                 ShotHistoryWindow.Open(item);
                 break;
             case ShelfCommand.Reveal:
                 ShotHistoryWindow.Reveal(item);
                 break;
             case ShelfCommand.History:
-                Hide(animated: false);
+                Hide();
                 ShotHistoryWindow.ShowWindow();
                 break;
             case ShelfCommand.Gif:

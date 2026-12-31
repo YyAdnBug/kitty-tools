@@ -338,11 +338,7 @@ internal static class LauncherCommandKeys
     private static void Record(LauncherItem item)
         => LauncherUsageStore.Instance?.Record(item, string.Empty, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
-    private static void Open(string query)
-    {
-        OverlayHost.SetLauncherQuery(query);
-        OverlayHost.Show(OverlayKind.Launcher);
-    }
+    private static void Open(string query) => OverlayHost.ShowLauncher(query);
 
     /// <summary>打开启动器、打 word、选中那一行按一下 Enter（上膛、补关键词、先看全文都在 Execute 里，mac showAndExecute）。</summary>
     private static void OpenAndExecute(LauncherKind kind, string target, string word)

@@ -273,8 +273,11 @@ internal sealed partial class NoteEditor
         ApplyChange(change, 0);
     }
 
-    /// <summary>position 落在的那个链接的地址；不在链接上是 null（按住 Ctrl 点、右键「打开链接」——键盘和读屏也打得开，REVIEW R98）。</summary>
-    private Uri? LinkAt(int position)
+    /// <summary>
+    /// position 落在的那个链接的地址；不在链接上是 null（按住 Ctrl 点、右键「打开链接」——键盘和读屏也打得开，REVIEW R98）。
+    /// 鼠标点的给 at（内容坐标）：要点在字上，行尾、正文下面的空白不算（mac link(at:)）。
+    /// </summary>
+    private Uri? LinkAt(int position, Windows.Foundation.Point? at = null)
     {
         var (start, _, contentsEnd) = NoteText.Line(_text, position);
         if (InCodeBlock(start))
@@ -288,7 +291,7 @@ internal sealed partial class NoteEditor
                 span.Range.Location <= position - start && position - start <= span.Range.End &&
                 NoteMarkdown.Url(address) is { } url)
             {
-                return url;
+                return at is not { } point || IsOver(new NoteRange(start + span.Range.Location, span.Range.Length), point) ? url : null;
             }
         }
 
@@ -302,6 +305,26 @@ internal sealed partial class NoteEditor
         return !InCodeBlock(start) && NoteTasks.Box(_text[start..contentsEnd]) is { } box && position - start - box is 0 or 1
             ? start + box
             : null;
+    }
+
+    /// <summary>鼠标点在 at（内容坐标）：四周放宽 4 × 3 落在方框上才算（mac box(at:) 的 boxSlop）；点在方框左边的空白、后面那个字的左半边是放光标。</summary>
+    private int? BoxAt(int position, Windows.Foundation.Point at)
+        => BoxAt(position) is { } box && IsOver(new NoteRange(box, 1), at, 4, 3) ? box : null;
+
+    /// <summary>
+    /// at（内容坐标）在不在这一段字上：从第一个字的左边到最后一个字的右边，折了行的中间几行整行都算；四周放宽 dx × dy。
+    /// 量不出来的（标记藏着、还没排好）当成在，不因为量不到就点不动。
+    /// </summary>
+    private bool IsOver(NoteRange range, Windows.Foundation.Point at, double dx = 0, double dy = 0)
+    {
+        if (CharRect(range.Location) is not { } first || CharRect(range.End - 1) is not { } last)
+        {
+            return true;
+        }
+
+        return at.Y >= first.Y - dy && at.Y <= last.Y + last.Height + dy &&
+               (at.Y > first.Y + first.Height + dy || at.X >= first.X - dx) &&
+               (at.Y < last.Y - dy || at.X <= last.X + last.Width + dx);
     }
 
     /// <summary>at 那个方框换成 box（一步撤销，光标和选区不动）；那里已经不是方框、或者本来就是它就不动。</summary>
@@ -561,8 +584,8 @@ internal sealed partial class NoteEditor
         return null;
     }
 
-    /// <summary>右键按下的地方：正文里的位置，和点着的那张图。菜单打开之前 RichEdit 会挪选区，按下的那一刻就记；null = 不是鼠标叫的菜单。</summary>
-    private (int Position, int? Image)? _menuAt;
+    /// <summary>右键按下时点着的方框、图、链接（都不是就全空）。菜单打开之前 RichEdit 会挪选区、字会跟着动，按下的那一刻就认；null = 不是鼠标叫的菜单。</summary>
+    private (int? Box, int? Image, Uri? Link)? _menuAt;
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
@@ -575,13 +598,14 @@ internal sealed partial class NoteEditor
         }
 
         int position;
+        Windows.Foundation.Point point;
         try
         {
-            var point = TextPoint(press.Position);
+            point = TextPoint(press.Position);
             position = Position(point);
             if (press.Properties.IsRightButtonPressed)
             {
-                _menuAt = (position, ImageAt(point));
+                _menuAt = (BoxAt(position, point), ImageAt(point), LinkAt(position, point));
                 return;
             }
         }
@@ -591,14 +615,14 @@ internal sealed partial class NoteEditor
         }
 
         // 组字没确认时不翻（mac hasMarkedText）：这一下当成点在字上，由正文框收掉组字
-        if (!_composing && BoxAt(position) is { } box)
+        if (!_composing && BoxAt(position, point) is { } box)
         {
             FlipBox(box);
             e.Handled = true;
             return;
         }
 
-        if (Down(VirtualKey.Control) && LinkAt(position) is { } url)
+        if (Down(VirtualKey.Control) && LinkAt(position, point) is { } url)
         {
             _ = Windows.System.Launcher.LaunchUriAsync(url);
             e.Handled = true;
@@ -631,7 +655,7 @@ internal sealed partial class NoteEditor
             }
 
             // 点在方框上：只有五种状态，选了就改这一行
-            if (!_composing && at is { } press && BoxAt(press.Position) is { } box)
+            if (!_composing && at?.Box is { } box && box < _text.Length && NoteTasks.StateOf(_text[box]) is not null)
             {
                 AddStates(menu.Items, NoteTasks.StateOf(_text[box]), state => SetBox(box, NoteTasks.Character(state)));
                 return;
@@ -645,7 +669,7 @@ internal sealed partial class NoteEditor
                 return;
             }
 
-            if (LinkAt(at?.Position ?? selection.Location) is { } link)
+            if ((at is { } mouse ? mouse.Link : LinkAt(selection.Location)) is { } link)
             {
                 Add(menu.Items, T("打开链接"), () => _ = Windows.System.Launcher.LaunchUriAsync(link));
             }

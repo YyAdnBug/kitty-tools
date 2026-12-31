@@ -214,7 +214,7 @@ internal static partial class Motion
         CompositionTarget.Rendering += Step;
     }
 
-    /// <summary>正在逐帧滚着的停在眼下（用户自己滚了）；没在滚什么都不做。</summary>
+    /// <summary>正在逐帧滚着的停在眼下（用户自己滚了；自己要定位之前也调，不然剩下的那段接着把它拉走）；没在滚什么都不做。</summary>
     public static void StopScroll(ScrollViewer scroller)
     {
         if (Scrolls.TryGetValue(scroller, out var running))

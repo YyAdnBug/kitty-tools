@@ -204,7 +204,9 @@ internal sealed class NoteCaptureWindow : Window
         _body.TextCompositionStarted += (_, _) => _composing = true;
         _body.TextCompositionEnded += (_, _) => _composing = false;
         _body.PreviewKeyDown += OnBodyKeyDown;
-        _body.Paste += OnBodyPaste;
+        _body.Paste += OnPaste;
+        // 光标在标题框里贴图也收（mac 的 ⌘V 是整个面板接的）
+        _title.Paste += OnPaste;
         var middle = new Grid();
         middle.RowDefinitions.Add(_bodyRow);
         middle.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -242,6 +244,19 @@ internal sealed class NoteCaptureWindow : Window
         Grid.SetRow(_footer, 2);
         _root.Children.Add(_footer);
         _root.KeyDown += OnRootKeyDown;
+        // 背景哪里都拖得动（mac isMovableByWindowBackground）：只收没被控件处理掉的按下，挪动、松手连处理过的也收（同 OverlayWindow、翻译浮窗）
+        _root.Background = new SolidColorBrush(Colors.Transparent);
+        _root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnBackgroundPressed), handledEventsToo: false);
+        _root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnBackgroundMoved), handledEventsToo: true);
+        _root.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => EndDrag()), handledEventsToo: true);
+        _root.PointerCaptureLost += (_, e) =>
+        {
+            // 里面的控件丢了捕获也冒泡到这里，不算
+            if (ReferenceEquals(e.OriginalSource, _root))
+            {
+                EndDrag();
+            }
+        };
         Content = _root;
         // 亚克力放在 Content 之后：AcrylicBackdrop 连上时按内容的 ActualTheme 定深浅、挂主题变化；先设它的话那时还没有内容，深色下也是浅的（Windows 核验 PLAN-v13）
         SystemBackdrop = new AcrylicBackdrop();
@@ -380,6 +395,77 @@ internal sealed class NoteCaptureWindow : Window
         }
     }
 
+    // ---- 拖动挪面板 ----
+
+    /// <summary>用户拖到哪（左上角，物理像素）；null = 没拖过，在屏幕上方正中。只记在这次运行里（mac OverlayPanel.userFrame，这块面板没起存盘的名字）。</summary>
+    private PointInt32? _moved;
+
+    /// <summary>正按着准备拖 / 在拖：按下那一刻的光标和面板左上角。</summary>
+    private (System.Drawing.Point Cursor, PointInt32 Window)? _drag;
+    private bool _dragging;
+
+    private void OnBackgroundPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_visible || !e.GetCurrentPoint(_root).Properties.IsLeftButtonPressed || OverlayWindow.IsControl(e.OriginalSource as DependencyObject))
+        {
+            return;
+        }
+
+        _entrance.Finish();
+        PInvoke.GetCursorPos(out var cursor);
+        _drag = (cursor, AppWindow.Position);
+    }
+
+    private void OnBackgroundMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (_drag is not { } start)
+        {
+            return;
+        }
+
+        if (!e.GetCurrentPoint(_root).Properties.IsLeftButtonPressed)
+        {
+            EndDrag();
+            return;
+        }
+
+        PInvoke.GetCursorPos(out var cursor);
+        var (dx, dy) = (cursor.X - start.Cursor.X, cursor.Y - start.Cursor.Y);
+        if (!_dragging)
+        {
+            // 挪够 4 才算拖：点一下手抖不挪窗口
+            if (Math.Abs(dx) < 4 * _scale && Math.Abs(dy) < 4 * _scale)
+            {
+                return;
+            }
+
+            _dragging = true;
+            _root.CapturePointer(e.Pointer);
+        }
+
+        AppWindow.Move(new PointInt32(start.Window.X + dx, start.Window.Y + dy));
+    }
+
+    /// <summary>松手：拖过就记下，之后长高从这里往下长、按挪到的那块屏夹。</summary>
+    private void EndDrag()
+    {
+        var dragged = _dragging;
+        _drag = null;
+        _dragging = false;
+        if (!dragged)
+        {
+            return;
+        }
+
+        _root.ReleasePointerCaptures();
+        _moved = AppWindow.Position;
+        var display = Displays.AtWindow(_hwnd);
+        _work = display.Work;
+        _scale = display.Scale <= 0 ? 1 : display.Scale;
+        ApplyHeight(_height);
+        Log.Info("notes.capture-moved");
+    }
+
     // ---- 高度 ----
 
     /// <summary>
@@ -417,7 +503,10 @@ internal sealed class NoteCaptureWindow : Window
     private void ApplyHeight(double dip)
     {
         _height = dip;
-        var rect = MonitorLayout.Overlay(_work, _scale, WidthDip, dip, MonitorLayout.ClipboardTopFraction);
+        // 拖过的回到拖到的地方，这次开在别的屏上就换算到那块屏的同一相对位置；那块屏拔掉了回到上方正中（同 OverlayWindow.Position）
+        var rect = _moved is { } at && Displays.IsOnScreen(at.X, at.Y)
+            ? MonitorLayout.Relocate(at.X, at.Y, Displays.AtPoint(at.X, at.Y).Work, _work, MonitorLayout.Pixels(WidthDip, _scale), MonitorLayout.Pixels(dip, _scale))
+            : MonitorLayout.Overlay(_work, _scale, WidthDip, dip, MonitorLayout.ClipboardTopFraction);
         var target = new RectInt32(rect.X, rect.Y, rect.Width, rect.Height);
         if (_entrance.IsRunning)
         {
@@ -675,9 +764,19 @@ internal sealed class NoteCaptureWindow : Window
             Save();
             e.Handled = true;
         }
-        else if (e.Key == VirtualKey.Tab && !Down(VirtualKey.Shift) && Target is null)
+        else if (e.Key == VirtualKey.Tab && !Down(VirtualKey.Shift))
         {
-            _title.Focus(FocusState.Keyboard);
+            if (Target is null)
+            {
+                _title.Focus(FocusState.Keyboard);
+            }
+            else
+            {
+                // 记到已有的便签时没有标题框可去：打一个制表符（mac 同；Shift+Tab 照样走得出去）
+                _body.SelectedText = "\t";
+                _body.Select(_body.SelectionStart + _body.SelectionLength, 0);
+            }
+
             e.Handled = true;
         }
     }
@@ -703,6 +802,7 @@ internal sealed class NoteCaptureWindow : Window
 
         if (_storing > 0)
         {
+            SystemSound.Beep();
             _footer.ShowNotice(T("图片还没存好，稍等一下"), success: false);
             return;
         }
@@ -712,7 +812,7 @@ internal sealed class NoteCaptureWindow : Window
         var (outcome, body, notice) = NoteCaptureRules.Check(typed, _title.Text, target);
         if (outcome == NoteCaptureRules.Outcome.Empty)
         {
-            SystemSound.Beep();
+            // 什么都没写就按了 Enter：不动，也不响（同 mac）
             return;
         }
 
@@ -789,6 +889,15 @@ internal sealed class NoteCaptureWindow : Window
     private void Restore(NoteCaptureRules.Draft cleared)
     {
         Put(NoteCaptureRules.Restored(CurrentDraft, cleared));
+        if (_visible)
+        {
+            // 已经又呼出来了：只把草稿放回去，不再出现一遍
+            RefreshHeader(rebuild: true);
+            RefreshFooter();
+            Resize();
+            return;
+        }
+
         Show();
     }
 
@@ -839,9 +948,9 @@ internal sealed class NoteCaptureWindow : Window
 
     /// <summary>Ctrl+V：剪贴板里只有图（没有字，或者字只是这张图的网址）时存成便签的图、排在正文下面；有字照常粘字。
     /// 便签里拷的一段照存的形式：图还是原来那几张、一样排在正文下面，字里的颜色标记留着（这里看得见，记下以后变成颜色）。</summary>
-    private void OnBodyPaste(object sender, TextControlPasteEventArgs e)
+    private void OnPaste(object sender, TextControlPasteEventArgs e)
     {
-        if (!_pastesText && NoteClipboard.Stored is { } stored)
+        if (!_pastesText && ReferenceEquals(sender, _body) && NoteClipboard.Stored is { } stored)
         {
             e.Handled = true;
             var text = NoteImages.Stripping(stored);
@@ -874,11 +983,11 @@ internal sealed class NoteCaptureWindow : Window
         {
             // 「复制图片」顺带的网址不算字：要读了才知道，先拦下
             e.Handled = true;
-            _ = PasteImageOrTextAsync(content);
+            _ = PasteImageOrTextAsync(content, (TextBox)sender);
         }
     }
 
-    private async Task PasteImageOrTextAsync(DataPackageView content)
+    private async Task PasteImageOrTextAsync(DataPackageView content, TextBox box)
     {
         if (await NoteEditor.IsImageWithAddressAsync(content))
         {
@@ -889,7 +998,7 @@ internal sealed class NoteCaptureWindow : Window
         _pastesText = true;
         try
         {
-            _body.PasteFromClipboard();
+            box.PasteFromClipboard();
         }
         finally
         {

@@ -1753,6 +1753,7 @@ internal static partial class PinHost
                 return;
             }
 
+            SystemSound.Beep();
             NoticeHost.Show(T("剪贴板里没有图片或文字"), string.Empty, NoticeTone.Warning);
             return;
         }

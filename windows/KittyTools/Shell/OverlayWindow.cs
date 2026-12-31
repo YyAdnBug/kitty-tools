@@ -817,7 +817,7 @@ internal sealed unsafe class OverlayWindow : Window
     /// 按在输入框、按钮、滚动条这类控件上：不拖（它们一般自己处理掉了按下，这里再挡一道）。列表（ScrollViewer 里）和能拖出去的条目
     /// （CanDrag，剪贴板条目拖到别的 App）也不拖：行靠 Tapped、不处理按下，不挡的话按住一动就成了挪面板（mac 的列表行也挪不了面板）。
     /// </summary>
-    private static bool IsControl(DependencyObject? element)
+    internal static bool IsControl(DependencyObject? element)
     {
         while (element is not null)
         {
@@ -980,6 +980,15 @@ internal static class OverlayHost
         }
 
         PendingLauncherQuery = query;
+    }
+
+    /// <summary>
+    /// 打开启动器、填好 query（开着也重新填）。不能先 SetLauncherQuery 再 Show：剪贴板面板或启动器已经开着时字先填进去了，Show 又从空的开始。
+    /// </summary>
+    public static void ShowLauncher(string query)
+    {
+        PendingLauncherQuery = query;
+        Show(OverlayKind.Launcher);
     }
 
     internal static string? PendingLauncherQuery;

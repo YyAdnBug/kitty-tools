@@ -138,13 +138,4 @@ internal static partial class Motion
         Scrolls.AddOrUpdate(scroller, new Scrolling(to, Stop));
         CompositionTarget.Rendering += Step;
     }
-
-    /// <summary>ScrollBy 还没走完就停在眼下：自己要定位之前调（回到头上、追选中的那张），不然剩下的那段接着把它拉走。</summary>
-    public static void StopScroll(ScrollViewer scroller)
-    {
-        if (Scrolls.TryGetValue(scroller, out var running))
-        {
-            running.Stop();
-        }
-    }
 }

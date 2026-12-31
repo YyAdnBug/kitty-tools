@@ -164,7 +164,8 @@ internal static partial class StatusScreenHost
             return T("正在录屏");
         }
 
-        if (AudioHost.IsRecording || AudioHost.IsArmed)
+        // 录音条开着、还没开始录的不算（mac audioRecorder.isStarted）
+        if (AudioHost.IsRecording && !AudioHost.IsArmed)
         {
             if (!quiet)
             {
@@ -1039,9 +1040,9 @@ internal static partial class StatusScreenHost
             return;
         }
 
-        NoticeHost.Show(
+        NoticeHost.ShowWith(
             T("状态屏已结束"), StatusScreenRules.Summary(reason, seconds, _touches, preset.AutoEndMinutes),
-            StatusScreenRules.LostBlock(reason) ? NoticeTone.Warning : NoticeTone.Normal);
+            StatusScreenRules.LostBlock(reason) ? NoticeTone.Warning : NoticeTone.Normal, Glyphs.Monitor, null);
         Exited?.Invoke();
     }
 
