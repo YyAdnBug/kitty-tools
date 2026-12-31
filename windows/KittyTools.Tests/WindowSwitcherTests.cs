@@ -52,8 +52,34 @@ public sealed class WindowSwitcherTests
             "关掉了的 77 不占位置，没记到的最小化的没有名次");
         var recent = SwitcherRules.RecentApps(windows, ranks);
         CollectionAssert.AreEqual(new[] { "10", "20", "90", "30" }, recent);
-        Assert.AreEqual("1 4 2 9 3 5", Ids(SwitcherRules.Ordered(windows, ranks, recent)));
+        Assert.AreEqual("1 2 9 3 4 5", Ids(SwitcherRules.Ordered(windows, ranks, recent)), "最小化的 4 刚用过也不排在露着的前面");
         Assert.AreEqual("1 2 9 3 4 5", Ids(SwitcherRules.Ordered(windows, ranks, recent, tuckedLast: true)));
+    }
+
+    /// <summary>按窗口记的先后跨着桌面也算（mac orderedByLastUsedAcrossDesktops）。</summary>
+    [TestMethod]
+    public void OrdersByLastUsedAcrossDesktops()
+    {
+        nint Previous(SwitcherEntry[] windows, params nint[] used)
+        {
+            var ranks = SwitcherRules.Ranks(windows, used);
+            var ordered = SwitcherRules.Ordered(windows, ranks, SwitcherRules.RecentApps(windows, ranks));
+            return ordered[SwitcherRules.InitialSelection(ordered, windows.First(window => window.Id == used[0]).App)].Id;
+        }
+
+        // 桌面 1 开着同一个程序的两扇（1、2，一直在用 2），切到别的桌面的 3
+        var code = new[] { Window(1, 10, SwitcherState.Elsewhere), Window(2, 10, SwitcherState.Elsewhere), Window(3, 20) };
+        Assert.AreEqual((nint)2, Previous(code, 3, 2, 1));
+        // 从 1 切到另一个桌面上的 3（和 2 同一个程序）；那边还露着没用过的 4
+        var chrome = new[] { Window(1, 10, SwitcherState.Elsewhere), Window(2, 20, SwitcherState.Elsewhere), Window(3, 20), Window(4, 30) };
+        Assert.AreEqual((nint)1, Previous(chrome, 3, 1, 2, 4));
+        // 刚收起 1、露着 2，再换到 3：上一扇是 2，不是收起来的 1
+        var away = new[] { Window(1, 10, SwitcherState.Minimized), Window(2, 20, SwitcherState.Elsewhere), Window(3, 30) };
+        Assert.AreEqual((nint)2, Previous(away, 3, 1, 2));
+        // 刚最小化的（1）排在露着的后面；没记到的（5）最后
+        var tucked = new[] { Window(1, 10, SwitcherState.Minimized), Window(2, 20), Window(3, 30), Window(5, 40, SwitcherState.Elsewhere) };
+        var order = SwitcherRules.Ranks(tucked, new nint[] { 2, 1, 3 });
+        Assert.AreEqual("2 3 1 5", Ids(SwitcherRules.Ordered(tucked, order, SwitcherRules.RecentApps(tucked, order))));
     }
 
     [TestMethod]

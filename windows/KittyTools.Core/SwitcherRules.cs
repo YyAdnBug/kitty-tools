@@ -3,8 +3,8 @@
 // 和 mac 不一样的：
 // - 状态只有露着、已最小化、在别的桌面（Windows 没有「隐藏程序」，也没有「没有窗口的程序」）；
 // - 「同一个程序」按 App 这个键认（exe 路径，商店应用是 AUMID），不按进程：一个程序常常好几个进程，任务栏也是这么分组的；
-// - 最近用过：Ranks 把「前台换过来的先后」（精确到窗口，Kitty 开着之后记的）排在前面，没记到的露着的窗口按系统的前后跟在后面。
-//   mac 只有当前桌面上窗口的前后。置顶的窗口在系统的前后里永远在最前，只看前后会把它一直当成「刚用过的」。
+// - 最近用过：Ranks 把「前台换过来的先后」（精确到窗口，Kitty 开着之后记的）排在前面，没记到的露着的窗口按系统的前后跟在后面
+//   （mac 0.12.1 起也按窗口记，WindowRecency）。置顶的窗口在系统的前后里永远在最前，只看前后会把它一直当成「刚用过的」。
 namespace KittyTools.Core;
 
 public enum SwitcherState
@@ -90,6 +90,7 @@ public static class SwitcherRules
 
     /// <summary>
     /// 排：有名次的按名次，没有的（别的桌面、最小化）跟在后面，按程序最近用过的先后，同一个程序的保持给来的顺序。
+    /// 刚最小化掉的不排在用过的窗口前面（mac recentFirst：不然「上一扇」是刚收起来的那扇），挪到最后一扇用过的后面。
     /// tuckedLast：最小化的挪到最后。byApp：按程序分组。
     /// </summary>
     public static List<SwitcherEntry> Ordered(
@@ -103,6 +104,10 @@ public static class SwitcherRules
             .ThenBy(entry => ranks.GetValueOrDefault(entry.Id, int.MaxValue))
             .ThenBy(entry => ranks.ContainsKey(entry.Id) ? 0 : apps.GetValueOrDefault(entry.App, int.MaxValue))
             .ToList();
+        var last = tiered.FindLastIndex(entry =>
+            entry.State == SwitcherState.Shown || (entry.State == SwitcherState.Elsewhere && ranks.ContainsKey(entry.Id)));
+        // 排序是稳定的：最小化的挪到这一段的末尾，别的不动
+        tiered = tiered.Take(last + 1).OrderBy(entry => entry.State == SwitcherState.Minimized ? 1 : 0).Concat(tiered.Skip(last + 1)).ToList();
         return byApp ? Grouped(tiered) : tiered;
     }
 

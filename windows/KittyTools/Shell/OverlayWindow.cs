@@ -86,7 +86,7 @@ internal sealed unsafe class OverlayWindow : Window
         AppWindow.Closing += (_, args) =>
         {
             args.Cancel = true;
-            HideOverlay(restoreForeground: true);
+            HideOverlay(restoreForeground: true, fades: true);
         };
 
         _heightSpring = new FrameSpring(height =>
@@ -350,7 +350,11 @@ internal sealed unsafe class OverlayWindow : Window
     /// <summary>正隐身着等第一帧（WindowReveal 还没显形）：这时又呼出照旧当成没露面。</summary>
     private bool _revealing;
 
-    public void HideOverlay(bool restoreForeground)
+    /// <summary>
+    /// 收起。fades：用户关掉的（Esc、Ctrl+W、点别处、再按一次快捷键）——原地盖一张替身淡掉（PanelStandIn，mac OverlayPanel.dismiss；
+    /// 卡片样式的替身同时往下沉）；程序自己收的（粘贴、打开设置、截图）当场没（mac hide）。
+    /// </summary>
+    public void HideOverlay(bool restoreForeground, bool fades = false)
     {
         if (!_visible)
         {
@@ -365,9 +369,10 @@ internal sealed unsafe class OverlayWindow : Window
             _launchSteal?.End();
             _launchSteal = null;
             _foregroundTimer?.Stop();
+            // 先收窗口再让内容复位（替身照的是屏幕上此刻的样子）；还隐身着等第一帧的没有样子可照
+            PanelStandIn.Hide(this, fades && !_revealing, sinks: Cards);
             _clipboard?.OnHidden();
             _launcher?.OnHidden();
-            AppWindow.Hide();
             // 所有面板都收起两分钟后回收可以重建的缓存（第二版 §4.2）。
             IdleReclaimer.Schedule();
             Log.Info($"overlay.hide kind={_kind} restore={restoreForeground}");
@@ -406,7 +411,7 @@ internal sealed unsafe class OverlayWindow : Window
     private ClipboardPanel CreateClipboardPanel()
     {
         var panel = new ClipboardPanel();
-        panel.CloseRequested += () => HideOverlay(restoreForeground: true);
+        panel.CloseRequested += () => HideOverlay(restoreForeground: true, fades: true);
         // PLAN-v28 X9：齿轮 / Ctrl+, 落到「单击条目直接粘贴」（面板怎么用那一组的头一行），只剩片段时落到 设置 › 片段（PLAN-v29 C1）；
         // 底栏「没记下来」那句的「设置…」落到「不记录疑似密钥和银行卡号」（PLAN-v29 C3）。落到哪一行由面板给。
         panel.SettingsRequested += item =>
@@ -423,7 +428,9 @@ internal sealed unsafe class OverlayWindow : Window
     private LauncherPanel CreateLauncherPanel()
     {
         var panel = new LauncherPanel();
-        panel.CloseRequested += () => HideOverlay(restoreForeground: true);
+        // 启动器跑一条命令之前也从这里收起，那种要当场没（接着可能就是截图）：手上按着 Esc / W（Ctrl+W）的才是用户关掉
+        panel.CloseRequested += () => HideOverlay(
+            restoreForeground: true, fades: PInvoke.GetKeyState(0x1B /* VK_ESCAPE */) < 0 || PInvoke.GetKeyState('W') < 0);
         panel.SettingsRequested += () =>
         {
             HideOverlay(restoreForeground: false);
@@ -600,7 +607,7 @@ internal sealed unsafe class OverlayWindow : Window
                     return;
                 }
 
-                HideOverlay(restoreForeground: false);
+                HideOverlay(restoreForeground: false, fades: true);
             });
             return;
         }
@@ -819,7 +826,7 @@ internal static class OverlayHost
                 // 键盘不在面板里（固定着、点过别的程序）：这一下是拿回键盘，不是收起（mac OverlayPanel.toggle）
                 if (_window.HasKeyboard)
                 {
-                    _window.HideOverlay(restoreForeground: true);
+                    _window.HideOverlay(restoreForeground: true, fades: true);
                 }
                 else
                 {
@@ -851,7 +858,8 @@ internal static class OverlayHost
         _window.ShowOverlay(kind);
     }
 
-    public static void Hide(bool restoreForeground) => _window?.HideOverlay(restoreForeground);
+    /// <summary>收起；fades 见 OverlayWindow.HideOverlay（默认当场没：多半是别的界面要出来、要粘贴）。</summary>
+    public static void Hide(bool restoreForeground, bool fades = false) => _window?.HideOverlay(restoreForeground, fades);
 
     public static void AuditAccessibility() => _window?.AuditAccessibility();
 
@@ -910,7 +918,7 @@ internal static class OverlayHost
     {
         if (VisibleClipboard is { Scope: ClipScope.Snippets } && _window is { HasKeyboard: true })
         {
-            Hide(restoreForeground: true);
+            Hide(restoreForeground: true, fades: true);
             return;
         }
 

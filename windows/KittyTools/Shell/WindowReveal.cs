@@ -4,6 +4,7 @@
 //   （Debug）黑了 0.7 秒才出按钮、上升动画的计时被头一次排版卡住、之后一跳。同 Notice.Reveal、NoteFly、截图遮罩的 SetCloaked，抽成一处。
 // - HideNow：关窗口之前先关掉这扇窗口的 DWM 过渡、当场藏起来，再 Close。直接 Close 时内容先拆掉，系统收窗口的动画（约 130 ms 边缩边淡）
 //   拿到的是空窗口：钉图、浮动便签关掉时一块白（深色先黑一帧再灰）缩下去；只关过渡不先藏（原来的 HudFrame.Close），控制条关掉偶尔还白一帧。
+using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -95,19 +96,34 @@ internal static class WindowReveal
     }
 
     /// <summary>关掉这扇窗口的 DWM 过渡、当场藏起来（内容还在的时候）；接着就可以 Close。已经关了的窗口什么都不做。</summary>
-    public static unsafe void HideNow(Window window)
+    public static void HideNow(Window window)
     {
         try
         {
-            var hwnd = new HWND(WinRT.Interop.WindowNative.GetWindowHandle(window));
-            var disabled = 1;
-            PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_TRANSITIONS_FORCEDISABLED, &disabled, sizeof(int));
-            PInvoke.ShowWindow(hwnd, SHOW_WINDOW_CMD.SW_HIDE);
+            DisableTransitions(window);
+            PInvoke.ShowWindow(new HWND(WinRT.Interop.WindowNative.GetWindowHandle(window)), SHOW_WINDOW_CMD.SW_HIDE);
         }
         catch (Exception ex)
         {
             Log.Warn($"window.hide-now-failed {ex.GetType().Name}");
         }
+    }
+
+    /// <summary>关掉这扇窗口的 DWM 过渡（系统自己的「边缩边淡」）：收起、露面都是当场的，要淡我们自己淡。</summary>
+    public static unsafe void DisableTransitions(Window window)
+    {
+        var disabled = 1;
+        PInvoke.DwmSetWindowAttribute(
+            new HWND(WinRT.Interop.WindowNative.GetWindowHandle(window)), DWMWINDOWATTRIBUTE.DWMWA_TRANSITIONS_FORCEDISABLED, &disabled, sizeof(int));
+    }
+
+    /// <summary>窗口看得见的框（物理像素，不含四周拉大小用的透明边）；量不到是 null。</summary>
+    public static unsafe PixelRect? FrameOf(HWND hwnd)
+    {
+        RECT frame;
+        return PInvoke.DwmGetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_EXTENDED_FRAME_BOUNDS, &frame, (uint)sizeof(RECT)).Succeeded
+            ? new PixelRect(frame.left, frame.top, frame.right - frame.left, frame.bottom - frame.top)
+            : null;
     }
 
     /// <summary>藏起来 / 露出来，不动它的前台和大小（窗口切换器收起时先藏、把前台交出去再隐藏）。</summary>
