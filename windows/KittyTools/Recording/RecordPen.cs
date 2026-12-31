@@ -482,10 +482,10 @@ internal static unsafe partial class RecordPen
         return CanvasGeometry.CreatePath(builder);
     }
 
-    /// <summary>自检（--record-effects、--motion-screen-test 的 rec）：照真的一样画一笔画笔、一个箭头、一个矩形，马上松手。</summary>
+    /// <summary>自检（--record-effects、--motion-screen-test 的 rec）：照真的一样画一笔画笔、一个箭头、一个矩形，马上松手；上一回的还没淡完就不再画。</summary>
     internal static void InjectDemo()
     {
-        if (!_open)
+        if (!_open || Strokes.Count > 0)
         {
             return;
         }
