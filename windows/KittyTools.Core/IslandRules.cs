@@ -81,9 +81,6 @@ public static class IslandRules
     public const double TuckSeconds = 3;
     public const double StaleSeconds = 60;
 
-    /// <summary>一瞥露多久。</summary>
-    public const double GlanceSeconds = 2;
-
     /// <summary>轮换里「那一张」的名字（活动的 id 不会是它）。</summary>
     public const string Board = "";
 
@@ -185,9 +182,9 @@ public static class IslandRules
             : current >= 0 && current < count ? current
             : count > 0 ? 0 : -1;
 
-    /// <summary>键盘换选中的一格（到头绕回去）；没选中时往右是第一个、往左是最后一个。</summary>
+    /// <summary>键盘换选中的一格（到头绕回去）；还没选中时不管往哪边都是第一个（mac moved）。</summary>
     public static int Move(int selected, int step, int count)
-        => count <= 0 ? -1 : selected < 0 ? (step > 0 ? 0 : count - 1) : ((selected + step) % count + count) % count;
+        => count <= 0 ? -1 : selected < 0 ? 0 : ((selected + step) % count + count) % count;
 
     /// <summary>滚动的歌名：字比框多出多少（不到 1 当放得下：量出来的宽度有零头；mac IslandMarquee.overflow）。</summary>
     public static double MarqueeOverflow(double text, double box) => box > 0 && text - box >= 1 ? text - box : 0;

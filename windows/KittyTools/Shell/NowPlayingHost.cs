@@ -9,7 +9,10 @@
 //   同一首（标题 + 艺人 + 专辑）不重复解。颜色跟 设置「跳动条和进度条的颜色」（封面 / 强调色 / 白，mac islandMediaColor）。
 // - 按钮和进度条：TryTogglePlayPauseAsync / TrySkipPreviousAsync / TrySkipNextAsync / TryChangePlaybackPositionAsync；跳过之后 2 秒内先顶着跳到的位置
 //   （Core MediaRules.Holding，同 mac：播放器报回来之前进度条不闪回去）。
-// ponytail: 不做 mac 的换歌时垂下一小条歌名、±15 秒、随机 / 循环、收藏、「正在用放歌的程序时不显示」；有人要再加。
+// - 第几首（Core MediaRules.Track，PLAN-v67）：有的播放器把歌词逐句写进歌名，不能一句算一首——封面、垂下来的歌名、歌词、跳动条都按它认。
+// - 刚停下、播放器还没报停在哪时，停在停下那一刻播到的地方（MediaRules.Stopped），进度条不闪回去。
+// - 歌词（设置「歌词」，默认不显示）：NoticeLyrics.cs 去查；选了「在刘海下面」时这里按句把它垂下来（Sing）。跳动条听谁：NoticeAudio.cs。
+// ponytail: 不做 mac 的收藏（只有苹果的「音乐」有）、「正在用放歌的程序时不显示」；有人要再加。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
@@ -39,6 +42,22 @@ internal static class NowPlayingHost
     /// <summary>会话报的最近一份（收拾过的）；没有在播的是 null。</summary>
     private static MediaSnapshot? _snapshot;
 
+    /// <summary>岛上这一首。</summary>
+    private static MediaTrackMark? _track;
+
+    /// <summary>在播时报的最后一份，和之后第一次听说它停了的那一刻（MediaRules.Stopped）。</summary>
+    private static MediaSnapshot? _lastPlaying;
+    private static DateTime? _stoppedAt;
+
+    /// <summary>此刻画着的那一份（拖过进度条的先顶着）。</summary>
+    private static MediaSnapshot? _shown;
+
+    /// <summary>按句把歌词垂在刘海下面：睡到下一句开始。</summary>
+    private static DispatcherQueueTimer? _singing;
+
+    /// <summary>放歌那个程序的图标：没有封面时顶上；同一个程序只取一次。</summary>
+    private static (string Source, ImageSource? Image)? _appIcon;
+
     /// <summary>这一首的时间轴从哪开始（跳的时候加回去；一般是 0）。</summary>
     private static TimeSpan _startTime;
 
@@ -52,6 +71,7 @@ internal static class NowPlayingHost
     /// <summary>解好的封面和主色（0xRRGGBB），按这一首认。</summary>
     private static (string Key, ImageSource? Image, uint? Tint)? _cover;
     private static string? _coverKey;
+    private static int _coverTries;
 
     /// <summary>照设置起 / 停（启动时、设置变了时）；开着没变就按新颜色重画一次。</summary>
     public static void Apply()
@@ -114,13 +134,23 @@ internal static class NowPlayingHost
 
         _manager = null;
         Attach(null);
-        _snapshot = null;
         _cover = null;
-        _coverKey = null;
         _hold = null;
-        _pausedSince = null;
         _linger?.Stop();
         _holdExpiry?.Stop();
+        Clear();
+    }
+
+    /// <summary>没有在播的了：岛上收掉，词不查了，跳动条不听了。</summary>
+    private static void Clear()
+    {
+        _snapshot = _shown = _lastPlaying = null;
+        _track = null;
+        _stoppedAt = _pausedSince = null;
+        _coverKey = null;
+        NoticeLyrics.Want(null, Render);
+        NoticeAudio.Play(null);
+        Sing();
         NoticeHost.EndActivity(ActivityId);
     }
 
@@ -209,8 +239,7 @@ internal static class NowPlayingHost
         var session = _session;
         if (session is null)
         {
-            _snapshot = null;
-            Render();
+            Clear();
             return;
         }
 
@@ -224,15 +253,20 @@ internal static class NowPlayingHost
         var timeline = session.GetTimelineProperties();
         var duration = (timeline.EndTime - timeline.StartTime).TotalSeconds;
         var controls = playback?.Controls;
-        // 有的程序不报时间轴的更新时刻（0001 年）：当成刚读到的
-        var stamp = timeline.LastUpdatedTime.Year > 2000 ? timeline.LastUpdatedTime.UtcDateTime : DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        double? elapsed = duration > 0 ? (timeline.Position - timeline.StartTime).TotalSeconds : null;
+        // 有的程序不报时间轴的更新时刻（0001 年）：当成刚读到的；报的还是在播时那个位置就接着那一刻往前走
+        var stamp = timeline.LastUpdatedTime.Year > 2000 ? timeline.LastUpdatedTime.UtcDateTime
+            : _lastPlaying is { Timestamp: { } since } last && last.Elapsed == elapsed && last.Title == properties?.Title ? since : now;
         var next = MediaRules.Sanitized(new MediaSnapshot
         {
             Title = properties?.Title ?? string.Empty,
             Artist = string.IsNullOrWhiteSpace(properties?.Artist) ? null : properties?.Artist,
+            Album = string.IsNullOrWhiteSpace(properties?.AlbumTitle) ? null : properties?.AlbumTitle,
             App = MediaRules.AppLabel(session.SourceAppUserModelId),
+            Source = session.SourceAppUserModelId ?? string.Empty,
             Duration = duration > 0 ? duration : null,
-            Elapsed = duration > 0 ? (timeline.Position - timeline.StartTime).TotalSeconds : null,
+            Elapsed = elapsed,
             Timestamp = stamp,
             Rate = playback?.PlaybackRate ?? 1,
             IsPlaying = playback?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
@@ -240,20 +274,34 @@ internal static class NowPlayingHost
             CanNext = controls?.IsNextEnabled == true,
             CanSeek = controls?.IsPlaybackPositionEnabled == true,
             CanToggle = controls?.IsPlayPauseToggleEnabled != false,
+            Shuffle = controls?.IsShuffleEnabled == true ? (playback?.IsShuffleActive ?? false) : null,
+            Repeat = controls?.IsRepeatEnabled == true ? (MediaRepeat)(int)(playback?.AutoRepeatMode ?? Windows.Media.MediaPlaybackAutoRepeatMode.None) : null,
         });
         _startTime = timeline.StartTime;
         if (string.IsNullOrWhiteSpace(next.Title))
         {
             // 没有歌名的会话（刚打开、什么都没放）不算在播
-            _snapshot = null;
-            Render();
+            Clear();
             return;
         }
+
+        if (next.IsPlaying)
+        {
+            (_lastPlaying, _stoppedAt) = (next, null);
+        }
+        else if (_lastPlaying is { } playing)
+        {
+            _stoppedAt ??= now;
+            next = MediaRules.Stopped(next, playing, _stoppedAt.Value);
+        }
+
+        var before = _track;
+        _track = MediaRules.Track(before, _snapshot, next, now);
 
         // 从在播变成暂停：记下那一刻，30 秒后再画一次（胶囊收起）；又在播了清掉
         if (_snapshot?.IsPlaying == true && !next.IsPlaying)
         {
-            _pausedSince = DateTime.UtcNow;
+            _pausedSince = now;
             LingerLater();
         }
         else if (next.IsPlaying)
@@ -263,9 +311,18 @@ internal static class NowPlayingHost
         }
 
         _snapshot = next;
-        var key = string.Join('\u001F', next.Title, next.Artist, properties?.AlbumTitle);
-        if (_coverKey != key)
+        if (MediaRules.ChangedTrack(before, _track, next.IsPlaying))
         {
+            // 换了一首：先换上，再从两边底下垂一行歌名（mac glance）
+            Render();
+            NoticeHost.PeekTrack(next.Title, next.Artist);
+        }
+
+        var key = string.Join('\u001F', next.Source, _track.Number, next.Album);
+        // 封面常常比歌名晚到一步：这一首还没有封面就再看一次（解不出来的最多看三次）
+        if (_coverKey != key || (_cover?.Key != key && properties?.Thumbnail is not null && _coverTries < 3))
+        {
+            _coverTries = _coverKey == key ? _coverTries + 1 : 1;
             _coverKey = key;
             // 新封面解好之前先留着上一首的（一般几十毫秒）：换歌时封面才有得翻（mac 歌名和封面是一起到的）。没有封面、解不出来的清掉
             if (properties?.Thumbnail is { } thumbnail)
@@ -380,23 +437,107 @@ internal static class NowPlayingHost
             return;
         }
 
-        if (_snapshot is null)
+        if (_snapshot is null || _track is null)
         {
-            NoticeHost.EndActivity(ActivityId);
             return;
         }
 
+        var settings = SettingsService.Current;
         var now = DateTime.UtcNow;
         var shown = MediaRules.Holding(_hold, _snapshot, now) ?? _snapshot;
+        _shown = shown;
+        // 词按认出这一首那一刻的歌名查：歌词逐句写进歌名的播放器不能一句查一次
+        NoticeLyrics.Want(settings.IslandLyrics == IslandLyrics.Off ? null
+            : IslandLyrics.Query(_track.Title, _track.Artist, shown.Album, _track.Duration, IslandLyrics.IsBrowser(shown.Source)), Render);
+        NoticeAudio.Play(settings.IslandLiveBars && shown.IsPlaying && shown.Rate > 0 && shown.Source.Length > 0 ? (shown.Source, _track.Number) : null);
         // 刚换歌、新封面还没解好时这里还是上一首的（ReadAsync）
         var cover = _cover;
-        var tint = MediaRules.Tint(cover?.Tint, SettingsService.Current.CapsuleMediaColor);
+        if (cover?.Image is null)
+        {
+            _ = WantAppIconAsync(shown.Source);
+        }
+
+        var tint = MediaRules.Tint(cover?.Tint, settings.CapsuleMediaColor);
         NoticeHost.SetActivity(new CapsuleActivity(ActivityId, CapsuleActivityKind.Media, shown.Title, NoticeHost.MusicGlyph)
         {
             Detail = MediaRules.Byline(shown),
-            Media = new CapsuleMedia(shown, cover?.Image, tint is { } rgb ? Theme.ToColor(rgb) : null, Send, Seek),
+            Media = new CapsuleMedia(shown, cover?.Image, tint is { } rgb ? Theme.ToColor(rgb) : null, Send, Seek)
+            {
+                AppIcon = _appIcon is { } icon && icon.Source == shown.Source ? icon.Image : null,
+                Track = _track.Number,
+                Lyrics = NoticeLyrics.Lines,
+                Open = shown.Source.Length > 0 ? () => NowPlayingApp.Open(shown.Source) : null,
+            },
             OnWings = MediaRules.ShowsOnWings(shown.IsPlaying, _pausedSince is { } since ? now - since : null),
         });
+        Sing();
+    }
+
+    /// <summary>
+    /// 歌词一直垂在刘海下面（设置选了「在刘海下面」）：唱到一句换上一句，睡到下一句开始再来。暂停、缓冲、没有词、锁屏时收起；
+    /// 每画一次（跳了、暂停了、换歌、查到词）从头算一遍（mac NowPlaying.sing）。
+    /// </summary>
+    private static void Sing()
+    {
+        _singing?.Stop();
+        var lines = NoticeLyrics.Lines;
+        var now = DateTime.UtcNow;
+        if (SettingsService.Current.IslandLyrics != IslandLyrics.Always || lines.Count == 0 ||
+            _shown is not { IsPlaying: true, Rate: > 0 } playing || MediaRules.Position(playing, now) is not { } position)
+        {
+            NoticeHost.SingLine(null, 0);
+            return;
+        }
+
+        var index = IslandLyrics.Index(lines, position);
+        var rest = IslandLyrics.UntilNext(lines, playing, now);
+        if (index >= 0)
+        {
+            NoticeHost.SingLine(SessionLock.IsLocked() == true ? null : lines[index].Text, IslandLyrics.Stay(rest));
+        }
+
+        if (rest is { } seconds)
+        {
+            _singing ??= CreateTimer(TimeSpan.FromSeconds(1), Sing);
+            _singing.Interval = TimeSpan.FromSeconds(Math.Max(seconds, 0.05));
+            _singing.Start();
+        }
+    }
+
+    /// <summary>放歌那个程序的图标（没封面时画）：商店应用用启动器扫好的那一张，桌面程序从 exe 里取；取到了再画一次。</summary>
+    private static async Task WantAppIconAsync(string source)
+    {
+        if (source.Length == 0 || _appIcon?.Source == source)
+        {
+            return;
+        }
+
+        _appIcon = (source, null);
+        try
+        {
+            var bytes = NowPlayingApp.StoreLogo(source) ??
+                await Task.Run(() => NowPlayingApp.Executable(source) is { } path ? ShellIcons.LoadPng(path, 2, 52) : null);
+            if (bytes is null || _appIcon?.Source != source)
+            {
+                return;
+            }
+
+            var image = new BitmapImage();
+            using (var stream = await ToStreamAsync(bytes))
+            {
+                await image.SetSourceAsync(stream);
+            }
+
+            if (_appIcon?.Source == source)
+            {
+                _appIcon = (source, image);
+                Render();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"nowplaying.icon-failed {ex.GetType().Name}");
+        }
     }
 
     private static void Send(MediaCommand command) => _ = SendAsync(command);
@@ -417,6 +558,14 @@ internal static class NowPlayingHost
             else if (command == MediaCommand.Next)
             {
                 await session.TrySkipNextAsync();
+            }
+            else if (command == MediaCommand.Shuffle)
+            {
+                await session.TryChangeShuffleActiveAsync(_snapshot?.Shuffle != true);
+            }
+            else if (command == MediaCommand.Repeat)
+            {
+                await session.TryChangeAutoRepeatModeAsync((Windows.Media.MediaPlaybackAutoRepeatMode)(int)MediaRules.NextRepeat(_snapshot?.Repeat ?? MediaRepeat.None));
             }
             else
             {

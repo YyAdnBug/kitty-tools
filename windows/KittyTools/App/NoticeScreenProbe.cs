@@ -186,6 +186,29 @@ internal static class NoticeScreenProbe
             await Step("M8-卡片收起", NoticeHost.HideForProbe, 1000);
             await Step("M9-成功的对勾弹一下", () => NoticeHost.Show("已复制到剪贴板", "3 条记录已合并", NoticeTone.Success), 1100);
             await Step("M10-收掉", () => { NoticeHost.HideForProbe(); NoticeHost.EndActivity("probe-media"); }, 900);
+            // PLAN-v67：两件事同时露、别的程序的任务、换歌垂一行、歌词一句换一句、带按钮问的那张
+            await Step("V1-放歌时开始录屏（左边外面多一格）", () =>
+            {
+                Play("第一首", red);
+                NoticeHost.SetActivity(new CapsuleActivity("probe-record", CapsuleActivityKind.Record, "录屏中", Glyphs.Record) { Tint = Theme.Argb(255, 255, 69, 58) });
+            }, 1300);
+            await Step("V2-录完（封面回到左边）", () => NoticeHost.EndActivity("probe-record"), 1000);
+            await Step("V3-换歌垂一行", () => NoticeHost.PeekTrack("第二首", "艺人"), 1200);
+            await Step("V4-垂着的换成歌词", () => NoticeHost.SingLine("这一句正在唱", 4), 900);
+            await Step("V5-换下一句", () => NoticeHost.SingLine("接着是下一句", 4), 900);
+            await Step("V6-歌词收起", () => NoticeHost.SingLine(null, 0), 900);
+            await Step("V7-别的程序的任务", () =>
+            {
+                NoticeHost.EndActivity("probe-media");
+                Work(0.2);
+            }, 1100);
+            await Step("V8-进度往前走", () => Work(0.8), 700);
+            await Step("V9-自己展开成卡片（先缩一下再弹开）", () => NoticeHost.ExpandActivityForProbe("probe-work"), 1200);
+            await Step("V10-合回两边", NoticeHost.HideForProbe, 1000);
+            await Step("V11-带按钮问的那张", () => NoticeHost.PinQuestion(new NoticeQuestion(
+                "「记事本」在问你", "要推送到主分支吗？", "git push origin main", "回答会交还给「记事本」", new[] { "允许", "拒绝" },
+                new NoticeSource("记事本", Path.Combine(Environment.SystemDirectory, "notepad.exe")), _ => { }, () => { }, () => { })), 1800);
+            await Step("V12-答完收起", () => { NoticeHost.UnpinQuestion(); NoticeHost.EndActivity("probe-work"); }, 1000);
 
             var frames = await strip.StopAsync();
             report.Append("状态：\n\n" + string.Join("\n", states) + "\n\n");
@@ -261,6 +284,14 @@ internal static class NoticeScreenProbe
 
         return right < 0 ? ("—", 0) : ($"{left},{top},{right},{bottom}", sum / count);
     }
+
+    /// <summary>别的程序挂上来的一件事（V7 起）。</summary>
+    private static void Work(double fraction)
+        => NoticeHost.SetActivity(new CapsuleActivity("probe-work", CapsuleActivityKind.External, "正在备份", Glyphs.More)
+        {
+            Detail = "3 / 4", Reading = CapsuleReading.Of(fraction), Fraction = fraction,
+            Source = new NoticeSource("记事本", Path.Combine(Environment.SystemDirectory, "notepad.exe")), Mute = () => { },
+        });
 
     private static void Play(string title, ImageSource cover)
         => NoticeHost.SetActivity(new CapsuleActivity("probe-media", CapsuleActivityKind.Media, title, NoticeHost.MusicGlyph)

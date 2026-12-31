@@ -75,12 +75,16 @@ internal sealed unsafe partial class NoticeHost
         if (_visible && !_keyboard && !_fullScreenHidden && _actions.Count > 0)
         {
             TakeKeyboard();
-            if (_cardId is null && !_hovered)
+            if (_cardId is null && !_expanded)
             {
-                HoverStart();
+                Expand();
             }
 
-            Select(0);
+            // 别的程序问的：一开始哪个都不选中，顺手按的回车不会替你答应
+            Select(_question is null ? 0 : -1);
+            Announce(_question is not null ? T("{0}，左右键选按钮，回车执行，Esc 关闭", _question.Heading)
+                : _actions.Count == 1 ? T("{0}，回车「{1}」，Esc 关闭", _title.Text, _actions[0].Title)
+                : T("{0}，左右键选按钮，回车执行，Esc 关闭；现在是「{1}」", _title.Text, _actions[0].Title), string.Empty, bare: true);
             return;
         }
 
@@ -104,8 +108,9 @@ internal sealed unsafe partial class NoticeHost
         Log.Info($"island.board keyboard={byKeyboard}");
         if (byKeyboard)
         {
+            // 键盘叫出来的一开始就选中第一个（mac boardSelection = 0）
             TakeKeyboard();
-            Select(-1);
+            Select(_quick.Count > 0 ? 0 : -1);
         }
 
         SayBoard();
@@ -126,8 +131,8 @@ internal sealed unsafe partial class NoticeHost
 
         var name = parts.Count == 2 ? T("最近的提示和快捷动作") : parts.Count == 1 ? parts[0] : T("文件暂存");
         Announce(!_keyboard ? name
-            : _quick.Count > 0 ? T("{0}，左右键选快捷动作，回车执行，Esc 关闭", name)
-            : T("{0}，按 Esc 关闭", name), string.Empty);
+            : _quick.Count > 0 ? T("{0}，左右键选快捷动作，回车执行，Esc 关闭；现在是「{1}」", name, SettingsDefaults.RowTitleShown(_quick[0].Action))
+            : T("{0}，按 Esc 关闭", name), string.Empty, bare: true);
     }
 
     /// <summary>执行那一张上的动作：先收起、键盘还给原来的窗口，再做。</summary>
@@ -355,7 +360,7 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>记进最近的提示（进行中的、同一条又出一次的不记）。</summary>
-    private static void Remember(string title, string detail, NoticeTone tone, IReadOnlyList<NoticeAction> actions)
+    internal static void Remember(string title, string detail, NoticeTone tone, IReadOnlyList<NoticeAction> actions)
     {
         History.RemoveAll(told => told.Title == title && told.Detail == detail);
         History.Insert(0, new Told(title, detail, tone, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), actions.FirstOrDefault(action => action.Opens)));
@@ -487,15 +492,15 @@ internal sealed unsafe partial class NoticeHost
                 }
                 else
                 {
-                    Run(_actions[ActionAt(_selected)]);
+                    if (_question is null || IsSettled)
+                    {
+                        Run(_actions[_selected]);
+                    }
                 }
 
                 break;
         }
     }
-
-    /// <summary>选中的第几个（从最右边的主按钮数起）对应 _actions 里哪个：主按钮是第 0 个，它左边挨着的是最后一个。</summary>
-    private int ActionAt(int selected) => selected == 0 ? 0 : _actions.Count - selected;
 
     /// <summary>画选中的那一圈；读屏跟着焦点念。</summary>
     private void Select(int index)
@@ -516,12 +521,15 @@ internal sealed unsafe partial class NoticeHost
             }
         }
 
-        if (!_keyboard || _cardId == ShelfId || index < 0 || _buttons.Children.Count != _actions.Count + 1)
+        if (!_keyboard || _cardId == ShelfId || index < 0 || index >= _actions.Count)
         {
             return;
         }
 
-        if (_buttons.Children[_actions.Count - index] is Button chosen)
+        // 收着时露的那颗主按钮在第 0 格，展开的从右往左排（BuildButtons）；别的程序问的另有一排
+        var picked = _question is not null ? _questionButtons.ElementAtOrDefault(index)
+            : _buttons.Children.Count == _actions.Count + 1 ? _buttons.Children[_actions.Count - index] as Button : null;
+        if (picked is { } chosen)
         {
             chosen.FocusVisualPrimaryBrush = new SolidColorBrush(Theme.AccentColor);
             chosen.FocusVisualPrimaryThickness = new Thickness(2);

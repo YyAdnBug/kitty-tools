@@ -306,5 +306,5 @@ public static partial class IslandLyrics
     private static partial Regex Word();
 
     [GeneratedRegex("^[0-9a-f]{16}$", RegexOptions.CultureInvariant)]
-    private static partial Regex MozillaId();
+    internal static partial Regex MozillaId();
 }
