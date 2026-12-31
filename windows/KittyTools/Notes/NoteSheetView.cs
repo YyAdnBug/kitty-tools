@@ -553,9 +553,18 @@ internal sealed class NoteSheetView
     {
         if (!Down(VirtualKey.Control) || _id is not { } id)
         {
-            if (e.Key == VirtualKey.Escape && !Editor.IsFinding)
+            if (e.Key == VirtualKey.Escape)
             {
-                _host.Close(true);
+                // 查找条开着先关它（光标在标题里时也是），再按才关便签（mac closesFindBar）
+                if (Editor.IsFinding)
+                {
+                    Editor.HideFind();
+                }
+                else
+                {
+                    _host.Close(true);
+                }
+
                 e.Handled = true;
             }
 

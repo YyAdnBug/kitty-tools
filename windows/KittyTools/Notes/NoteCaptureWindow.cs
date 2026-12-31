@@ -60,6 +60,7 @@ internal sealed class NoteCaptureWindow : Window
     private Button? _save;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _draftTimer;
     private readonly FrameSpring _heightSpring;
+    private readonly PanelEntrance _entrance;
     private double _height;
     private long _typedAt;
     private string? _destination;
@@ -98,7 +99,7 @@ internal sealed class NoteCaptureWindow : Window
         AppWindow.Closing += (_, args) =>
         {
             args.Cancel = true;
-            Hide(clear: false);
+            Hide(clear: false, fades: true);
         };
         _hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
         NoteDeckUi.NoOutline(WinRT.Interop.WindowNative.GetWindowHandle(this));
@@ -111,7 +112,7 @@ internal sealed class NoteCaptureWindow : Window
                 {
                     if (_visible && PInvoke.GetForegroundWindow() != _hwnd)
                     {
-                        Hide(clear: false, restoreForeground: false);
+                        Hide(clear: false, restoreForeground: false, fades: true);
                     }
                 });
             }
@@ -249,6 +250,7 @@ internal sealed class NoteCaptureWindow : Window
         _draftTimer.IsRepeating = false;
         _draftTimer.Tick += (_, _) => SaveDraft();
         _heightSpring = new FrameSpring(ApplyHeight);
+        _entrance = new PanelEntrance(this);
 
         if (ReadDraft() is { } saved)
         {
@@ -263,7 +265,7 @@ internal sealed class NoteCaptureWindow : Window
     {
         if (IsOpen)
         {
-            _instance!.Hide(clear: false);
+            _instance!.Hide(clear: false, fades: true);
             return;
         }
 
@@ -318,27 +320,31 @@ internal sealed class NoteCaptureWindow : Window
         var display = Displays.AtCursor();
         _work = display.Work;
         _scale = display.Scale <= 0 ? 1 : display.Scale;
+        _entrance.Stop();
         Resize(snap: true);
-        Activate();
-        Foreground.Restore(_hwnd);
+        // 隐身着拿前台、画上几帧再显形，整扇（连亚克力、阴影）淡进来；开了「呼出面板时挤压弹开」时整扇挤压弹开（同 OverlayWindow.Enter）
+        WindowReveal.WhenDrawn(this, () =>
+        {
+            Activate();
+            Foreground.Restore(_hwnd);
+        }, () =>
+        {
+            if (_visible && SettingsService.Current.PanelSqueezeEntrance)
+            {
+                _entrance.Squeeze();
+            }
+        }, fades: true);
         DispatcherQueue.TryEnqueue(() =>
         {
             _body.Focus(FocusState.Programmatic);
             _body.SelectionStart = _body.Text.Length;
         });
-        if (SettingsService.Current.PanelSqueezeEntrance)
-        {
-            Motion.SqueezeIn(_root);
-        }
-        else
-        {
-            Motion.Appear(_root);
-        }
-
         Log.Info("notes.capture-show");
     }
 
-    private void Hide(bool clear, bool restoreForeground = true)
+    /// <summary>收起。fades：用户关掉的（Esc、Ctrl+W、点别处、再按一次快捷键），原地盖一张替身淡掉（PanelStandIn，mac OverlayPanel.dismiss）；
+    /// 记下的、别的面板要出来让开的当场没（mac hide：纸条马上从这里飞走）。</summary>
+    private void Hide(bool clear, bool restoreForeground = true, bool fades = false)
     {
         if (!_visible)
         {
@@ -350,13 +356,15 @@ internal sealed class NoteCaptureWindow : Window
         {
             _visible = false;
             _heightSpring.Stop();
+            _entrance.Stop();
+            // 先照下来再清：淡掉的是关之前的样子
+            PanelStandIn.Hide(this, fades);
             if (clear)
             {
                 Reset();
             }
 
             SaveDraft();
-            AppWindow.Hide();
             IdleReclaimer.Schedule();
             if (restoreForeground && _previousForeground != default)
             {
@@ -408,6 +416,13 @@ internal sealed class NoteCaptureWindow : Window
         _height = dip;
         var rect = MonitorLayout.Overlay(_work, _scale, WidthDip, dip, MonitorLayout.ClipboardTopFraction);
         var target = new RectInt32(rect.X, rect.Y, rect.Width, rect.Height);
+        if (_entrance.IsRunning)
+        {
+            // 还在挤压弹开：改它的终点，不另起一段和它抢
+            _entrance.End = target;
+            return;
+        }
+
         AppWindow.MoveAndResize(target);
         // 挪到缩放不同的屏上，第一次会碰上 WM_DPICHANGED，大小被按两块屏的缩放比改掉：再摆一次（同 NoticeHost.Place，R324）
         if (AppWindow.Size.Width != rect.Width || AppWindow.Size.Height != rect.Height)
@@ -628,7 +643,7 @@ internal sealed class NoteCaptureWindow : Window
         }
         else if (control && e.Key == VirtualKey.W)
         {
-            Hide(clear: false);
+            Hide(clear: false, fades: true);
             e.Handled = true;
         }
         else if (control && e.Key is >= VirtualKey.Number1 and <= VirtualKey.Number9)
@@ -711,6 +726,7 @@ internal sealed class NoteCaptureWindow : Window
         }
 
         Reset();
+        _entrance.Finish();
         // 收起之前记下面板在哪（收起只是藏起来，位置还在；纸条从这里的正文处起飞）
         var panel = new RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
         Hide(clear: false);
@@ -752,8 +768,7 @@ internal sealed class NoteCaptureWindow : Window
     private void Cancel()
     {
         var cleared = CurrentDraft;
-        Reset();
-        Hide(clear: false);
+        Hide(clear: true, fades: true);
         if (!cleared.IsEmpty)
         {
             NoticeHost.Show(T("已清空草稿"), T("几秒内点「恢复」能放回来"), NoticeTone.Success,

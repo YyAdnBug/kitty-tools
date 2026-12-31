@@ -360,10 +360,10 @@ public sealed record NoteDeckLayout
     public static TimeSpan RevealLength(SpringSpec spring) => RevealDelay(RevealCap) + spring.Settle;
 
     /// <summary>
-    /// 出场进行到 elapsed 时第 index 张到哪了：还要等多久才开始、还剩边外那段距离的几分之几（弹簧冲过头时是负的）、透明度（淡入 fadeSeconds 秒）。
+    /// 出场进行到 elapsed 时第 index 张到哪了：还要等多久才开始、还剩边外那段距离的几分之几（弹簧冲过头时是负的）、透明度（和位移同一条弹簧，mac NoteTabReveal）。
     /// 出场途中整列重建（比如新建的便签一打字标题就变了）时，新建的标签从这里接着走：不从头再来，也不一下跳到终点。
     /// </summary>
-    public static (TimeSpan Wait, double Away, double Opacity) RevealAt(int index, TimeSpan elapsed, SpringSpec spring, double fadeSeconds)
+    public static (TimeSpan Wait, double Away, double Opacity) RevealAt(int index, TimeSpan elapsed, SpringSpec spring)
     {
         var start = RevealDelay(index);
         if (elapsed <= start)
@@ -371,8 +371,8 @@ public sealed record NoteDeckLayout
             return (start - elapsed, 1, 0);
         }
 
-        var run = (elapsed - start).TotalSeconds;
-        return (TimeSpan.Zero, 1 - SpringEase.At(spring, run), Math.Min(run / Math.Max(fadeSeconds, 0.001), 1));
+        var at = SpringEase.At(spring, (elapsed - start).TotalSeconds);
+        return (TimeSpan.Zero, 1 - at, Math.Clamp(at, 0, 1));
     }
 
     /// <summary>朝屏幕边是 x 的哪个方向：右边缘 +1、左边缘 −1（滑出 / 滑回、打开的便签的出场偏移乘它；探出乘它的负数）。</summary>
@@ -402,6 +402,13 @@ public sealed record NoteDeckLayout
 
     /// <summary>标签列那扇窗多宽：标签 + ColumnRoom（外缘贴着工作区的边）。</summary>
     public double ColumnWidth => TabWidth + ColumnRoom;
+
+    /// <summary>
+    /// 标签列那扇窗里接鼠标（也只有这块画得出来）的一块，窗口自己的坐标：标签往里多 OpenReach（探出、斜着的角、阴影都在里面）、上下各多一半的
+    /// ColumnBleed。外面裁成点穿的，下面的程序照样点得到（mac 透明的地方系统自己点穿）。
+    /// </summary>
+    public RectD ColumnClip(NoteDeckEdge edge) => new(
+        edge == NoteDeckEdge.Right ? ColumnRoom - OpenReach : 0, ColumnBleed / 2, TabWidth + OpenReach, ColumnHeight + ColumnBleed);
 
     /// <summary>
     /// 一张标签在标签列那扇窗里摆在哪：Left 离窗口左边多远；Width = 标签宽 + 朝屏幕边多画出去的 TiltBleed（那一截在窗口外、被裁掉，

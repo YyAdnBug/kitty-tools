@@ -471,6 +471,9 @@ internal sealed partial class NoteDeckBay
     private NoteDeckColumnWindow? _column;
     private NoteDeckPreviewWindow? _preview;
     private NoteDeckSheetWindow? _sheet;
+
+    /// <summary>换一张标签时轮着用的另一扇：旧的那张在自己的窗里淡掉，新的那张从这一扇整张出来（OpenSheet）。</summary>
+    private NoteDeckSheetWindow? _spareSheet;
     private DispatcherQueueTimer? _watch;
     private DispatcherQueueTimer? _hoverTimer;
     private Action? _hoverWork;
@@ -518,6 +521,11 @@ internal sealed partial class NoteDeckBay
         if (_sheet is not null)
         {
             yield return ("sheet", _sheet);
+        }
+
+        if (_spareSheet is { AppWindow.IsVisible: true })
+        {
+            yield return ("sheet-leaving", _spareSheet);
         }
     }
 
@@ -719,6 +727,8 @@ internal sealed partial class NoteDeckBay
         _hoverTimer?.Stop();
         _sheet?.CloseQuietly();
         _sheet = null;
+        _spareSheet?.CloseQuietly();
+        _spareSheet = null;
         _column?.Close();
         _column = null;
         _preview?.Close();
@@ -755,6 +765,7 @@ internal sealed partial class NoteDeckBay
         }
 
         _aside = aside;
+        _spareSheet?.HideQuietly(animated: false);
         if (_state.Phase == NoteDeckPhase.Open && _sheet is { } sheet)
         {
             if (aside)
@@ -845,6 +856,11 @@ internal sealed partial class NoteDeckBay
         {
             // 浮到屏幕上去了的当场收（同 mac liftedID：这一份不露出来），别的淡掉
             _sheet?.HideQuietly(animated && !_lifting);
+            if (!animated)
+            {
+                _spareSheet?.HideQuietly(animated: false);
+            }
+
             if (sheetHadKey && _previous != default)
             {
                 Foreground.Restore(_previous);
@@ -945,9 +961,18 @@ internal sealed partial class NoteDeckBay
 
         _summonedFrom = default;
 
+        // 开着一条、再点另一张标签：旧的那张 0.10 s 淡掉，新的那张整张从边上出来（mac 一条便签一块视图，.id(note.id)）
+        if (_sheet is { NoteId: { } shown } leaving && shown != id)
+        {
+            _sheet = _spareSheet;
+            _spareSheet = leaving;
+        }
+
         _sheet ??= new NoteDeckSheetWindow(this);
         _sheet.Place(Pixels(SheetFrame()), id);
         _sheet.Present(_takesKey);
+        // 新的那张先拿走前台，旧的再走：反过来的话前台会先落到别的程序上一下
+        _spareSheet?.HideQuietly(animated: !_aside && !_covered);
     }
 
     // ---- 标签上的动作（标签列的窗口调）----
@@ -1243,6 +1268,15 @@ internal sealed partial class NoteDeckBay
 
     /// <summary>键盘关（Esc、Ctrl+W）= 连那一列一起收回；鼠标关（关闭钮）= 回到那一列。</summary>
     public void CloseSheet(bool byKeyboard) => Send(byKeyboard ? NoteDeckEvent.Dismiss : NoteDeckEvent.Close);
+
+    /// <summary>这扇窗丢了前台：只有开着的那扇算数（换了标签、正淡掉的那扇把前台交出去不算）。</summary>
+    public void SheetDeactivated(NoteDeckSheetWindow sheet)
+    {
+        if (ReferenceEquals(sheet, _sheet))
+        {
+            SheetDeactivated();
+        }
+    }
 
     /// <summary>打开的便签失去了前台（点了别处）：没固定的收起。</summary>
     public void SheetDeactivated()

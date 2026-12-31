@@ -81,6 +81,9 @@ internal sealed class NotesWindow : Window
     /// <summary>每开 / 收一次 +1：收回的动画放完时认它（这时又开了别的就不拆）。</summary>
     private int _editSerial;
 
+    /// <summary>那块纸上一次是从哪张卡片长出来的（它正缩回去时又点开同一张：从半路接着长）。</summary>
+    private string? _grownId;
+
     /// <summary>编辑卡是什么时候开的（双击卡片的第二下落在暗上不算收回）。</summary>
     private long _expandedAt;
 
@@ -446,11 +449,11 @@ internal sealed class NotesWindow : Window
         // （_growPaper：纸色、3 的色条、发丝线、浮起来的阴影）、纸上淡入的编辑区（列表右栏那一套，mac NoteEditor）。
         // 阴影和 z 在那块纸上（XAML 的 Translation / Shadow），编辑区只动合成器里的透明度（PLAN-v45 复查 B1：同一个元素不混用两套）。
         _editCard = new Grid { Visibility = Visibility.Collapsed };
-        _dim = new Border { Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(NoteWall.Dim * 255), 0, 0, 0)) };
+        _dim = new Border();
         // 双击一张卡片：第一下开了编辑卡，第二下落在这层暗上——不算收回（mac clickCount < 2）
-        _dim.PointerPressed += (_, _) =>
+        _dim.PointerPressed += (_, e) =>
         {
-            if (Environment.TickCount64 - _expandedAt > DoubleClickMs)
+            if (Environment.TickCount64 - _expandedAt > DoubleClickMs && !e.GetCurrentPoint(null).Properties.IsRightButtonPressed)
             {
                 CollapseCard();
             }
@@ -560,15 +563,18 @@ internal sealed class NotesWindow : Window
 
         WindowRelease.OnActivated(this, state =>
         {
-            if (state == WindowActivationState.Deactivated)
+            _active = state != WindowActivationState.Deactivated;
+            if (!_active)
             {
                 NoteStore.Instance?.Flush();
+                ShowSegmentsActive();
             }
             else
             {
                 // 在设置里换了强调色再回到这扇窗：两排分段（选中的是强调色）重画
                 BuildScopes();
                 BuildActions();
+                ShowSegmentsActive();
             }
         });
         WindowRelease.OnClosed(this, () =>
@@ -634,9 +640,24 @@ internal sealed class NotesWindow : Window
         }
 
         OverlayHost.Hide(restoreForeground: false);
+        var fresh = _instance is null;
         _instance ??= new NotesWindow();
         _instance.Activate();
         _instance.BringToFront();
+        if (fresh)
+        {
+            // 窗口载入之后再给
+            _instance.DispatcherQueue.TryEnqueue(_instance.FocusWall);
+        }
+    }
+
+    /// <summary>键盘给墙（mac NotesWallView 的 onAppear）：一打开、一换到墙，方向键、Enter、Delete 就管用，不用先点一下。</summary>
+    private void FocusWall()
+    {
+        if (_wallMode && !_editing)
+        {
+            _wallScroll.Focus(FocusState.Programmatic);
+        }
     }
 
     /// <summary>便签功能关掉时：开着就关（同 mac：最小化着的也关）。</summary>
@@ -754,6 +775,20 @@ internal sealed class NotesWindow : Window
             CollapseCard();
             Populate(reconcile: true);
         }, fill: !_wallMode));
+        ShowSegmentsActive();
+    }
+
+    /// <summary>这扇窗在前台。</summary>
+    private bool _active = true;
+
+    /// <summary>两排分段里选中的那一段：窗口在前台是强调色，退到后台退成中性灰（同设置窗，SettingsUi.SegmentActive）。</summary>
+    private void ShowSegmentsActive()
+    {
+        foreach (var button in _scopes.Children.Concat(_actions.Children).OfType<Border>().Select(segmented => segmented.Child).OfType<Grid>()
+                     .SelectMany(row => row.Children).OfType<ToggleButton>())
+        {
+            SettingsUi.SegmentActive(button, _active);
+        }
     }
 
     /// <summary>
@@ -900,6 +935,7 @@ internal sealed class NotesWindow : Window
         layout.Margin = new Thickness(0, 0, GroupGap, 0);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(layout, T("显示方式"));
         _actions.Children.Add(layout);
+        ShowSegmentsActive();
 
         // 排序（N4，mac X19）：只在「全部」里能换，别处置灰
         Button? sort = null;
@@ -1646,9 +1682,12 @@ internal sealed class NotesWindow : Window
 
         _layoutFading = true;
         NoteMotion.FadeAlong(coming, 1, MotionCurve.Settle, fadesWhenReduced: true);
+        FocusWall();
+        var serial = ++_layoutSerial;
         After(NoteMotion.Seconds(MotionCurve.Settle), () =>
         {
-            if (_wallMode != mode)
+            // 这中间又换过（哪怕又换回了这一个）：由后一次收尾
+            if (serial != _layoutSerial)
             {
                 return;
             }
@@ -1666,6 +1705,7 @@ internal sealed class NotesWindow : Window
 
     /// <summary>便签墙 ↔ 列表正在交叉淡变。</summary>
     private bool _layoutFading;
+    private int _layoutSerial;
 
     private void ToggleArchive(string id)
     {
@@ -2369,6 +2409,9 @@ internal sealed class NotesWindow : Window
         public bool Selected { get; set; }
         public (float Angle, float Rise, float Scale, Vector2 Center)? Posed { get; set; }
 
+        /// <summary>松手那一刻手的速度（落下的那一段弹簧带着它起步，用一次就清）。</summary>
+        public Vector2 Thrown { get; set; }
+
         /// <summary>放大成了编辑卡、自己淡掉了（mac OpenFade）。</summary>
         public bool Hidden { get; set; }
     }
@@ -2385,7 +2428,11 @@ internal sealed class NotesWindow : Window
 
         /// <summary>上一次量手速时指针的横坐标和时间戳（微秒，PointerPoint.Timestamp）；还没量过是 NaN。</summary>
         public double SpeedX { get; set; } = double.NaN;
+        public double SpeedY { get; set; }
         public ulong SpeedStamp { get; set; }
+
+        /// <summary>量到的手速（每秒多少像素）：横的拿去摆，松手时整个交给落下的那条弹簧。</summary>
+        public Vector2 Speed { get; set; }
     }
 
     private readonly Dictionary<string, (CardKey Key, double Height)> _cardHeights = new(StringComparer.Ordinal);
@@ -2751,7 +2798,7 @@ internal sealed class NotesWindow : Window
     {
         if (view.Placed)
         {
-            Slide(view.Holder, target, motion, view.Offset != Vector2.Zero);
+            Slide(view.Holder, target, motion, view.Offset != Vector2.Zero, view.Thrown);
         }
         else
         {
@@ -2760,11 +2807,12 @@ internal sealed class NotesWindow : Window
         }
 
         view.Offset = Vector2.Zero;
+        view.Thrown = Vector2.Zero;
         view.Placed = true;
     }
 
     /// <summary>挪到 target，沿 motion 滑过去；shifted：身上带着让位的位移（要放回 0）。没给曲线时直接在新位置（正滑着的接着滑完）。</summary>
-    private static void Slide(FrameworkElement element, Vector2 target, MotionCurve? motion, bool shifted = false)
+    private static void Slide(FrameworkElement element, Vector2 target, MotionCurve? motion, bool shifted = false, Vector2 speed = default)
     {
         var moved = new Vector2((float)Canvas.GetLeft(element), (float)Canvas.GetTop(element)) - target;
         if (moved == Vector2.Zero && !shifted)
@@ -2776,7 +2824,7 @@ internal sealed class NotesWindow : Window
         Canvas.SetTop(element, target.Y);
         if (motion is { } curve)
         {
-            NoteMotion.SlideFrom(element, moved, curve);
+            NoteMotion.SlideFrom(element, moved, curve, speed);
         }
         else if (shifted)
         {
@@ -2919,7 +2967,10 @@ internal sealed class NotesWindow : Window
             var origin = point - drag.Grab;
             Canvas.SetLeft(view.Holder, origin.X);
             Canvas.SetTop(view.Holder, origin.Y);
-            Lean(drag, point.X, current.Timestamp);
+            if (MeasureSpeed(drag, point, current.Timestamp))
+            {
+                Lean(drag);
+            }
         }
 
         if (_wallBase is not { } baseLayout)
@@ -2962,7 +3013,8 @@ internal sealed class NotesWindow : Window
             return;
         }
 
-        var position = e.GetCurrentPoint(_wallCanvas).Position;
+        var current = e.GetCurrentPoint(_wallCanvas);
+        var position = current.Position;
         var moved = (new Vector2((float)position.X, (float)position.Y) - _wallPressedAt).Length();
         var drag = _wallDrag;
         // 先清掉按着的状态再放开指针：放开时同步来的「丢了指针」就不再当成取消
@@ -2989,6 +3041,12 @@ internal sealed class NotesWindow : Window
         }
 
         SettleSwing();
+        // 甩着放手：落下的那条弹簧接上手的速度（停了 60 ms 以上再放的不算）
+        if (current.Timestamp - drag.SpeedStamp < 60_000 && _wallViews.TryGetValue(id, out var thrown))
+        {
+            thrown.Thrown = drag.Speed;
+        }
+
         if (drag.To != drag.From && NoteStore.Instance is { } store && _wallBase is { } based && based.SectionOf(drag.From) is { } section
             && NoteWall.StoreIndex(drag.Id, NoteWall.Moved(based.Ids, drag.From, drag.To), based.Sections[section],
                 store.Book.Active.Select(note => note.Id).ToList()) is { } at)
@@ -3002,33 +3060,40 @@ internal sealed class NotesWindow : Window
     }
 
     /// <summary>
-    /// 拖动中按横向手速定歪多少（swing 曲线追，每次从现在的角度接着走），停手 60 ms 没有新的挪动就回 0。手速按两次指针事件之间算，
-    /// 间隔不到 8 ms 的攒到一起再算（高回报率的鼠标一下只挪零点几，算出来全是噪声）；角度变化不到 0.2° 不重新起动画。系统关了动画效果时不歪。
+    /// 量手速：按两次指针事件之间算，间隔不到 8 ms 的攒到一起再算（高回报率的鼠标一下只挪零点几，算出来全是噪声）。量到新的返回 true。
     /// </summary>
-    private void Lean(WallDrag drag, double x, ulong stamp)
+    private static bool MeasureSpeed(WallDrag drag, Vector2 point, ulong stamp)
+    {
+        var seconds = stamp > drag.SpeedStamp ? (stamp - drag.SpeedStamp) / 1_000_000.0 : 0;
+        var first = double.IsNaN(drag.SpeedX) || seconds == 0;
+        if (!first && seconds < 0.008)
+        {
+            return false;
+        }
+
+        if (!first)
+        {
+            drag.Speed = new Vector2((float)((point.X - drag.SpeedX) / seconds), (float)((point.Y - drag.SpeedY) / seconds));
+        }
+
+        drag.SpeedX = point.X;
+        drag.SpeedY = point.Y;
+        drag.SpeedStamp = stamp;
+        return !first;
+    }
+
+    /// <summary>
+    /// 拖动中按横向手速定歪多少（swing 曲线追，每次从现在的角度接着走），停手 60 ms 没有新的挪动就回 0。角度变化不到 0.2° 不重新起动画。
+    /// 系统关了动画效果时不歪。
+    /// </summary>
+    private void Lean(WallDrag drag)
     {
         if (Motion.Reduced || _swingHolder is null)
         {
             return;
         }
 
-        if (double.IsNaN(drag.SpeedX) || stamp <= drag.SpeedStamp)
-        {
-            drag.SpeedX = x;
-            drag.SpeedStamp = stamp;
-            return;
-        }
-
-        var seconds = (stamp - drag.SpeedStamp) / 1_000_000.0;
-        if (seconds < 0.008)
-        {
-            return;
-        }
-
-        var angle = NoteWall.Swing((x - drag.SpeedX) / seconds, drag.Lever);
-        drag.SpeedX = x;
-        drag.SpeedStamp = stamp;
-        SwingTo(angle);
+        SwingTo(NoteWall.Swing(drag.Speed.X, drag.Lever));
         if (_swingRelax is null)
         {
             _swingRelax = WindowRelease.CreateTimer(this, () => SwingTo(0));
@@ -3451,7 +3516,10 @@ internal sealed class NotesWindow : Window
         ClearCardHover();
         var target = SizeEditor();
         _cardSheet.Show(id);
-        var from = PaperSource(id);
+        // 同一张正缩回去又点开：从半路接着长，暗也接着淡（mac 弹簧换目标）
+        var midway = !_editing && _grownId == id && _editCard.Visibility == Visibility.Visible;
+        var from = midway ? NoteMotion.FrameOf(_growPaper) : PaperSource(id);
+        _grownId = id;
         _editing = true;
         _editSerial++;
         _expandedAt = Environment.TickCount64;
@@ -3470,7 +3538,11 @@ internal sealed class NotesWindow : Window
         {
             NoteMotion.SetOpacity(_editCard, 1);
             NoteMotion.FrameTo(_growPaper, from ?? Inset(target, NoteWall.PaperInset), target, MotionCurve.Glide);
-            NoteMotion.SetOpacity(_dim, 0);
+            if (!midway)
+            {
+                NoteMotion.SetOpacity(_dim, 0);
+            }
+
             NoteMotion.FadeAlong(_dim, 1, MotionCurve.Glide);
             NoteMotion.SetOpacity(_cardFrame, 0);
             NoteMotion.FadeTo(_cardFrame, 1, MotionCurves.FadeInSeconds, easeIn: false, TimeSpan.FromSeconds(0.08));
@@ -3522,11 +3594,13 @@ internal sealed class NotesWindow : Window
         }
         else
         {
+            // 从纸这一刻画在的地方缩（长到一半就按 Esc 时是半路，不先跳到中央）
+            var now = NoteMotion.FrameOf(_growPaper);
             var target = EditorRect((_cardSheet.View.Width, _cardSheet.View.Height));
             var to = id is null ? null : PaperSource(id);
             NoteMotion.FadeTo(_cardFrame, 0, MotionCurves.FadeOutSeconds, easeIn: true);
             NoteMotion.FadeAlong(_dim, 0, MotionCurve.Settle);
-            NoteMotion.FrameTo(_growPaper, target, to ?? Inset(target, NoteWall.PaperInset), MotionCurve.Settle, fadeOut: to is null);
+            NoteMotion.FrameTo(_growPaper, now, to ?? Inset(target, NoteWall.PaperInset), MotionCurve.Settle, fadeOut: to is null);
             sheetGone = MotionCurves.FadeOutSeconds;
         }
 
@@ -3591,6 +3665,9 @@ internal sealed class NotesWindow : Window
         _growPaper.Background = new SolidColorBrush(Rgb(tone.Paper));
         _growPaper.BorderBrush = new SolidColorBrush(Shade(paper.Rule(dark, Theme.IsHighContrast), tone.Paper));
         _growStrip.Background = new SolidColorBrush(Rgb(tone.Strip));
+        // 后面那层暗：系统关了透明效果时深一档（mac reduceTransparency ? solidDim : dim）
+        _dim.Background = new SolidColorBrush(
+            Color.FromArgb((byte)Math.Round((Theme.ReduceTransparency ? NoteWall.SolidDim : NoteWall.Dim) * 255), 0, 0, 0));
         _cardTrash.Visibility = note.DeletedAt is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 

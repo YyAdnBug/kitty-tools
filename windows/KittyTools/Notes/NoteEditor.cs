@@ -90,6 +90,9 @@ internal sealed partial class NoteEditor
     private bool _readOnly;
     private bool _composing;
 
+    /// <summary>组字没确认时先欠着的几件（插图、裁好换图、图片换上来）：动字会打断组字，确认了再做（mac pendingImages / pendingCrop）。</summary>
+    private readonly List<Action> _afterComposing = new();
+
     // 组字这一回的第一下改字之前的样子（撤销只记这一份；确认后超了 1 MB 就退回它）
     private NoteUndo<NoteImages.Image>.State? _composeStart;
 
@@ -168,11 +171,13 @@ internal sealed partial class NoteEditor
                 DispatcherQueueSafe(() => Restore(start));
                 Overflowed?.Invoke();
                 SystemSound.Beep();
+                DoAfterComposing();
                 return;
             }
 
             Settle();
             QueueRestOfStyling();
+            DoAfterComposing();
         };
         _box.PreviewKeyDown += OnPreviewKeyDown;
         _box.Paste += OnPaste;
@@ -254,6 +259,8 @@ internal sealed partial class NoteEditor
             CancelCrop();
             CancelImageDrag();
             _imageBytes.Clear();
+            _missing.Clear();
+            _afterComposing.Clear();
         }
 
         NoteId = note.Id;
@@ -281,6 +288,8 @@ internal sealed partial class NoteEditor
         _published = string.Empty;
         _undo.Clear();
         _imageBytes.Clear();
+        _missing.Clear();
+        _afterComposing.Clear();
         _composeStart = null;
         Replace(string.Empty, Array.Empty<NoteImages.Image>(), new NoteRange(0, 0));
     }
@@ -481,6 +490,43 @@ internal sealed partial class NoteEditor
     }
 
     // ---- 改字 ----
+
+    /// <summary>现在就做；组字没确认时先欠着，确认了（这一回的字也排好了）再做。换了一条就不做了。</summary>
+    private void WhenComposed(Action step)
+    {
+        if (_composing)
+        {
+            _afterComposing.Add(step);
+        }
+        else
+        {
+            step();
+        }
+    }
+
+    private void DoAfterComposing()
+    {
+        if (_afterComposing.Count == 0)
+        {
+            return;
+        }
+
+        // 晚一拍：排在 Settle 后面
+        DispatcherQueueSafe(() =>
+        {
+            if (_composing)
+            {
+                return;
+            }
+
+            var steps = _afterComposing.ToList();
+            _afterComposing.Clear();
+            foreach (var step in steps)
+            {
+                step();
+            }
+        });
+    }
 
     private void OnTextChanging(RichEditBox sender, RichEditBoxTextChangingEventArgs args)
     {
