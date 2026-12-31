@@ -94,8 +94,9 @@ public static partial class Calculator
     /// <summary>
     /// 中文输入法打出来的算式：全角 ！-～（括号、数字、＋－＊／％、字母）转半角（同 mac 的 widthInsensitive，全角空格不动），
     /// × ✕ 换成 *、÷ 换成 /，去掉数字之间的千分位逗号（1,299 → 1299）。
+    /// decimalComma：这台电脑的区域用逗号当小数点（德、法、西……），1,5 是一点五（PLAN-v69，mac cabaef73）；不给就看系统区域。
     /// </summary>
-    public static string Normalize(string query)
+    public static string Normalize(string query, bool? decimalComma = null)
     {
         var characters = query.ToCharArray();
         for (var i = 0; i < characters.Length; i++)
@@ -114,7 +115,31 @@ public static partial class Calculator
             };
         }
 
-        return ThousandsRegex().Replace(new string(characters), "$1");
+        var text = new string(characters);
+        return decimalComma ?? CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator == ","
+            ? NumberRegex().Replace(text, match => DecimalPoint(match.Value))
+            : ThousandsRegex().Replace(text, "$1");
+    }
+
+    [GeneratedRegex(@"\d[\d.,，]*\d")]
+    private static partial Regex NumberRegex();
+
+    /// <summary>
+    /// 逗号当小数点的一个数 → 用点的：1,5 → 1.5，1.234,5 → 1234.5。不止一个逗号、逗号后面还有点的照英文的千分位；点只在后面跟着逗号、
+    /// 又三位一组时才当千分位——单独的 1.5 照旧是一点五（计算器自己复制出去的结果就用点）。
+    /// </summary>
+    private static string DecimalPoint(string number)
+    {
+        number = number.Replace('，', ',');
+        var parts = number.Split(',');
+        if (parts.Length != 2 || parts[1].Contains('.'))
+        {
+            return number.Replace(",", string.Empty, StringComparison.Ordinal);
+        }
+
+        var groups = parts[0].Split('.');
+        var grouped = groups[0].Length is >= 1 and <= 3 && groups.Skip(1).All(group => group.Length == 3);
+        return (grouped ? parts[0].Replace(".", string.Empty, StringComparison.Ordinal) : parts[0]) + "." + parts[1];
     }
 
     public static bool LooksLikeMath(string query)

@@ -34,44 +34,93 @@ public sealed class PathBrowseTests
         Assert.IsNull(Parse("1/2"), "除法不是路径");
     }
 
+    /// <summary>期望值照 mac PathBrowserTests.picksVisibleAndMatching（foldersFirst: true：资源管理器总是文件夹在前）。</summary>
     [TestMethod]
-    public void FiltersFoldersFirstAndHidesHidden()
+    public void PicksVisibleAndMatching()
     {
-        var entries = new[]
+        var entries = PathBrowse.Sorted(new[]
         {
-            new PathBrowse.Entry("zeta.txt", false, false),
-            new PathBrowse.Entry("Alpha", true, false),
-            new PathBrowse.Entry("beta", true, false),
-            new PathBrowse.Entry(".git", true, true),
-            new PathBrowse.Entry("alphabet.md", false, false),
-            new PathBrowse.Entry("desktop.ini", false, true),
+            new PathBrowse.Entry("usr", true, true), new PathBrowse.Entry("Users", true, false),
+            new PathBrowse.Entry(".zshrc", false, true), new PathBrowse.Entry("bin", true, true),
+            new PathBrowse.Entry("Applications", true, false), new PathBrowse.Entry("my-users.txt", false, false),
+        });
+        string[] Names(string partial, bool showsHidden = true, string folder = @"C:\")
+            => PathBrowse.Pick(entries, partial, folder, showsHidden).Entries.Select(entry => entry.Name).ToArray();
+        var all = new[] { "Applications", "bin", "Users", "usr", ".zshrc", "my-users.txt" };
+        CollectionAssert.AreEqual(all, Names(string.Empty), "隐藏的排在原位");
+        CollectionAssert.AreEqual(new[] { "Applications", "Users", "my-users.txt" }, Names(string.Empty, showsHidden: false), "关了眼睛就不列");
+        Assert.IsTrue(PathBrowse.HasHidden(entries));
+        CollectionAssert.AreEqual(new[] { "Users", "usr" }, Names("u"), "一个字只比开头，在全部里找");
+        CollectionAssert.AreEqual(new[] { "Users", "usr", "my-users.txt" }, Names("us"), "开头对上的在前，中间对上的在后");
+        Assert.AreEqual(0, Names("sr").Length, "中间对上的不带隐藏项");
+        CollectionAssert.AreEqual(new[] { "usr" }, Names("sr", folder: @"C:\Users\me\.config\"), "在隐藏文件夹里除外");
+        CollectionAssert.AreEqual(new[] { ".zshrc" }, Names("."));
+    }
+
+    [TestMethod]
+    public void ProtectedFilesOnlyWhenTyped()
+    {
+        var clutter = new[]
+        {
+            new PathBrowse.Entry("a.txt", false, false), new PathBrowse.Entry("desktop.ini", false, true, IsSystem: true),
         };
-        CollectionAssert.AreEqual(new[] { "Alpha", "beta", "alphabet.md", "zeta.txt" },
-            PathBrowse.Filter(entries, string.Empty).Select(entry => entry.Name).ToArray());
-        CollectionAssert.AreEqual(new[] { "Alpha", "alphabet.md" }, PathBrowse.Filter(entries, "al").Select(entry => entry.Name).ToArray());
-        CollectionAssert.AreEqual(new[] { "beta", "alphabet.md" }, PathBrowse.Filter(entries, "bet").Select(entry => entry.Name).ToArray(), "开头对上的和中间对上（至少两个字）的");
-        Assert.AreEqual(0, PathBrowse.Filter(entries, "t").Count, "一个字只认开头");
-        CollectionAssert.AreEqual(new[] { ".git" }, PathBrowse.Filter(entries, ".g").Select(entry => entry.Name).ToArray(), "打了点才列隐藏项");
+        var plain = PathBrowse.Pick(clutter, string.Empty, @"C:\tmp\");
+        Assert.AreEqual(1, plain.Total, "系统保护的没打字时不列、不算数");
+        Assert.IsFalse(PathBrowse.HasHidden(clutter));
+        Assert.AreEqual("desktop.ini", PathBrowse.Pick(clutter, "des", @"C:\tmp\").Entries.Single().Name, "打了字找得到");
         Assert.IsTrue(PathBrowse.IsHidden("desktop.ini", FileAttributes.Hidden | FileAttributes.System));
+        Assert.IsTrue(PathBrowse.IsProtected(FileAttributes.Hidden | FileAttributes.System | FileAttributes.Archive));
+        Assert.IsFalse(PathBrowse.IsProtected(FileAttributes.Hidden));
         Assert.IsTrue(PathBrowse.IsHidden(".vs", FileAttributes.Directory));
         Assert.IsFalse(PathBrowse.IsHidden("a", FileAttributes.Normal));
     }
 
     [TestMethod]
-    public void PicksFiftyAndCountsTheRest()
+    public void SortsNumbersBySize()
     {
-        // mac PathBrowser.pick：最多 50 行，另报一共对上几项（「还有 N 项」那一行用）
-        var entries = Enumerable.Range(0, 120).Select(i => new PathBrowse.Entry($"f{i:000}.txt", false, false)).ToList();
-        var (picked, total) = PathBrowse.Pick(entries, string.Empty);
-        Assert.AreEqual(PathBrowse.Limit, picked.Count);
-#pragma warning disable MSTEST0032 // 常量：钉住 mac 的 50，改了要有意
-        Assert.AreEqual(50, PathBrowse.Limit);
+        CollectionAssert.AreEqual(new[] { "a2", "a10", "b", "z.txt" }, PathBrowse.Sorted(new[]
+        {
+            new PathBrowse.Entry("z.txt", false, false), new PathBrowse.Entry("a10", true, false),
+            new PathBrowse.Entry("b", true, false), new PathBrowse.Entry("a2", true, false),
+        }).Select(entry => entry.Name).ToArray());
+    }
+
+    [TestMethod]
+    public void PicksUpToTheLimitAndCountsTheRest()
+    {
+        // mac PathBrowser.pick：最多 200 行，另报一共对上几项（「还有 N 项」那一行用）
+        var entries = Enumerable.Range(0, 320).Select(i => new PathBrowse.Entry($"f{i:000}.txt", false, false)).ToList();
+        var (picked, total) = PathBrowse.Pick(entries, string.Empty, @"C:\");
+#pragma warning disable MSTEST0032 // 常量：钉住 mac 的 200，改了要有意
+        Assert.AreEqual(200, PathBrowse.Limit);
 #pragma warning restore MSTEST0032
-        Assert.AreEqual(120, total);
+        Assert.AreEqual(PathBrowse.Limit, picked.Count);
+        Assert.AreEqual(320, total);
         Assert.AreEqual("f000.txt", picked[0].Name);
-        var (some, count) = PathBrowse.Pick(entries, "f01");
+        var (some, count) = PathBrowse.Pick(entries, "f01", @"C:\");
         Assert.AreEqual(10, some.Count);
         Assert.AreEqual(10, count);
+    }
+
+    /// <summary>照 mac crumbsWalkUp，换成 Windows 的路径。</summary>
+    [TestMethod]
+    public void CrumbsWalkUp()
+    {
+        static PathBrowse.Crumb[] Crumbs(string folder) => PathBrowse.Crumbs(folder, @"C:\Users\me").ToArray();
+        CollectionAssert.AreEqual(new[] { new PathBrowse.Crumb("C:", @"C:\") }, Crumbs(@"C:\"));
+        CollectionAssert.AreEqual(new[]
+        {
+            new PathBrowse.Crumb("D:", @"D:\"), new PathBrowse.Crumb("a", @"D:\a\"), new PathBrowse.Crumb("b c", @"D:\a\b c\"),
+        }, Crumbs(@"D:\a\b c\"));
+        CollectionAssert.AreEqual(new[]
+        {
+            new PathBrowse.Crumb("C:", @"C:\"), new PathBrowse.Crumb("Users", @"C:\Users\"), new PathBrowse.Crumb("me", @"~\"),
+            new PathBrowse.Crumb(".local", @"~\.local\"),
+        }, Crumbs(@"C:\Users\me\.local\"), "用户文件夹里的写成 ~，和自己输的一样");
+        CollectionAssert.AreEqual(new[]
+        {
+            new PathBrowse.Crumb(@"\\nas\share", @"\\nas\share\"), new PathBrowse.Crumb("dir", @"\\nas\share\dir\"),
+        }, Crumbs(@"\\nas\share\dir\"));
     }
 
     [TestMethod]
@@ -86,8 +135,8 @@ public sealed class PathBrowseTests
     public void CompletionKeepsTypedForm()
     {
         var parsed = Parse(@"~\Doc\a")!.Value;
-        Assert.AreEqual(@"~\Doc\Apps\", PathBrowse.Completion(parsed, new PathBrowse.Entry("Apps", true, false)));
-        Assert.AreEqual(@"~\Doc\a.txt", PathBrowse.Completion(parsed, new PathBrowse.Entry("a.txt", false, false)));
+        Assert.AreEqual(@"~\Doc\Apps\", PathBrowse.Completion(parsed.Typed, new PathBrowse.Entry("Apps", true, false)));
+        Assert.AreEqual(@"~\Doc\a.txt", PathBrowse.Completion(parsed.Typed, new PathBrowse.Entry("a.txt", false, false)));
     }
 
     [TestMethod]

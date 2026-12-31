@@ -247,6 +247,40 @@ public static class TarArchives
         return names.FirstOrDefault(name => !seen.Add(name.Normalize(NormalizationForm.FormC)));
     }
 
+    /// <summary>
+    /// 解到 Windows 上会撞的有几个（同名、只差大小写：NTFS 认成同一个，后一个盖掉前一个；mac formClashes 的 Windows 版，PLAN-v69）。
+    /// entries 是包里的名字（「/」分隔，文件夹带结尾的「/」）；文件夹、不要的杂文件不算。
+    /// </summary>
+    public static int CaseClashes(IEnumerable<string> entries)
+    {
+        var files = entries.Where(name => !name.EndsWith('/') && !name.Split('/').Any(part => part is "__MACOSX" or ".DS_Store" || part.StartsWith("._", StringComparison.Ordinal)))
+            .Distinct(StringComparer.Ordinal).ToList();
+        return files.Count - files.Distinct(StringComparer.OrdinalIgnoreCase).Count();
+    }
+
+    /// <summary>
+    /// Mac 打的包里名字是拆开存的（「が」存成「か」加一个浊点、「한」存成三个字母），解到 Windows 上看着散架、也搜不到：合回一个字的写法。
+    /// 本来就合着的、没有能合的给 null（只看带组合符号、韩文字母的名字：别的字不动，免得把兼容汉字换成另一个字）。
+    /// </summary>
+    public static string? Recomposed(string name)
+    {
+        if (!name.Any(ch => ch is >= '\u1100' and <= '\u11FF' || System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.NonSpacingMark))
+        {
+            return null;
+        }
+
+        try
+        {
+            var composed = name.Normalize(NormalizationForm.FormC);
+            return composed == name ? null : composed;
+        }
+        catch (ArgumentException)
+        {
+            // 名字里有半个代理对：不动
+            return null;
+        }
+    }
+
     /// <summary>打包、解包都不要的 Mac 杂文件（同 mac junk）。</summary>
     public static readonly IReadOnlyList<string> Junk = new[] { "__MACOSX", "._*", ".DS_Store" };
 

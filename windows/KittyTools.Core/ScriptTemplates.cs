@@ -38,10 +38,30 @@ public static class ScriptTemplates
     public static byte[] Bytes(string text, ScriptLanguage language)
         => new UTF8Encoding(language == ScriptLanguage.PowerShell).GetPreamble().Concat(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n").Replace("\n", "\r\n"))).ToArray();
 
-    /// <summary>新建脚本表单生成的文件：开头几行元数据、几行写法提示，和一段按语言、结果方式能直接跑的示例。</summary>
-    public static string Template(string title, string? keyword, ScriptMode mode, ScriptLanguage language)
+    /// <summary>
+    /// 新建脚本表单生成的文件：开头几行元数据、几行写法提示，和一段按语言、结果方式能直接跑的示例。
+    /// finder：列在资源管理器右键里的那种（写上 @kitty.finder，没有关键词和参数，示例说选中了几项；PLAN-v69，mac ac4e9f05）。
+    /// </summary>
+    public static string Template(string title, string? keyword, ScriptMode mode, ScriptLanguage language, bool finder = false)
     {
         var c = Comment(language);
+        if (finder)
+        {
+            var head = language == ScriptLanguage.Batch ? "@echo off\n" : string.Empty;
+            return head + string.Join("\n",
+                $"{c} @kitty.title {title}",
+                $"{c} @kitty.finder",
+                $"{c} @kitty.mode {mode.ToString().ToLowerInvariant()}",
+                $"{c} @kitty.description 这一行写它是做什么的",
+                c,
+                $"{c} 在资源管理器里右键时列出来；@kitty.finder 后面能写什么时候出：files 选中文件、folders 选中文件夹、blank 空白处，或者扩展名，如 png jpg",
+                $"{c} 选中的东西是参数，一个一个路径；在它们所在的文件夹里跑",
+                $"{c} 要先确认再跑就加一行「{c} @kitty.confirm 真的要跑吗？」",
+                string.Empty,
+                FinderSample(mode, language),
+                string.Empty);
+        }
+
         var lines = new List<string>();
         if (language == ScriptLanguage.Batch)
         {
@@ -77,6 +97,16 @@ public static class ScriptTemplates
         lines.Add(string.Empty);
         return string.Join("\n", lines);
     }
+
+    /// <summary>右键脚本能直接跑的示例：一行一个列出选中的，最后说选中了几项（mac finderSample）。</summary>
+    public static string FinderSample(ScriptMode mode, ScriptLanguage language) => mode == ScriptMode.None
+        ? Sample(mode, language)
+        : language switch
+        {
+            ScriptLanguage.Batch => "set /a count=0\nfor %%f in (%*) do (\n    echo %%~f\n    set /a count+=1\n)\necho 选中的项数：%count%",
+            ScriptLanguage.Python => "import sys\n\nfor path in sys.argv[1:]:\n    print(path)\nprint(f\"选中的项数：{len(sys.argv) - 1}\")",
+            _ => "foreach ($file in $args) { $file }\n\"选中的项数：$($args.Count)\"",
+        };
 
     /// <summary>能直接跑的示例：岛上 / 粘贴 / 复制 / 全文打一句话，列表列两条，不显示的响一声。</summary>
     public static string Sample(ScriptMode mode, ScriptLanguage language) => (language, mode) switch
@@ -245,6 +275,7 @@ public static class ScriptTemplates
           - `@kitty.confirm` 一句确认的话。**会删文件、改系统设置、关机、发消息这类，必须写**：用户要按两次 Enter 才运行。列表（`list`）打字时就会运行，确认不了，写了 confirm 的列表脚本不会出现。
           - `@kitty.timeout` 超时秒数，不写是 60；只有确实要跑很久时才写。
           - `@kitty.filter` 只给列表（`list`）用，见下面「列表」。
+          - `@kitty.finder` 写了这一行，脚本就列在资源管理器的右键菜单里（不进启动器，不用写 keyword 和 argument）：用户选中的文件、文件夹的完整路径是参数，一个一个，PowerShell 用 `foreach ($file in $args)` 遍历（路径里会有空格、中文和方括号，读写文件用 `-LiteralPath`）；工作目录是它们所在的文件夹，只选中一个文件夹时就是那个文件夹。在空白处右键时没有参数，工作目录是当前文件夹。后面可以写什么时候出：`files`、`folders`、`blank`（空白处），或者扩展名，如 `@kitty.finder png jpg`；不写就都出。mode 只能是 `island`、`copy`、`full`、`none`。
 
         ## 列表（mode 是 list 时）
 

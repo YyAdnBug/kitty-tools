@@ -632,6 +632,7 @@ internal static class ArchiveService
             writer.WriteBoolean("clipboardListTabs", settings.ClipboardListTabs); // PLAN-v48，键名同 mac
             writer.WriteString("launcherPanelPosition", settings.LauncherPanelPosition);
             writer.WriteBoolean("launcherShowsFrequent", settings.LauncherShowsFrequent); // PLAN-v16 L1，键名同 mac
+            writer.WriteBoolean("launcherPathHidden", settings.LauncherPathHidden); // PLAN-v69，键名同 mac
             writer.WriteBoolean("launcherUseEverything", settings.LauncherUseEverything); // PLAN-v25 F11，Windows 自己的
             writer.WriteString("screenshotToolbarAlign", settings.ScreenshotToolbarAlign);
             writer.WriteString("screenshotCopyAs", settings.ScreenshotCopyAs); // PLAN-v15，键名和值同 mac
@@ -901,6 +902,9 @@ internal static class ArchiveService
                 case "launcherPanelPosition" when value.ValueKind == JsonValueKind.String && value.GetString() is "top" or "mouse" or "last":
                     settings.LauncherPanelPosition = value.GetString()!;
                     break;
+                case "launcherPathHidden" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.LauncherPathHidden = value.GetBoolean();
+                    break;
                 case "launcherShowsFrequent" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.LauncherShowsFrequent = value.GetBoolean();
                     break;
@@ -1025,6 +1029,7 @@ internal static class ArchiveService
                 // PLAN-v33 资源管理器右键：mac 那几项里 Windows 有的才认（隐藏、哈希、彻底删除、替身、剪切、乱码文件名这些 Windows 没有，忽略）
                 case "finderMenuNewFile" or "finderMenuCopyPath" or "finderMenuCopyName" or "finderMenuCopyText" or "finderMenuTransfer"
                     or "finderMenuCompress" or "finderMenuExtract" or "finderMenuCopyTo" or "finderMenuTranslateText" or "finderMenuPin"
+                    or "finderMenuScanCode" or "finderMenuNewBeside" or "finderMenuScripts"
                     when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     ExplorerMenuHost.Put(settings, Enum.GetValues<ExplorerItem>().First(item => ExplorerMenuRules.MacKey(item) == key), value.GetBoolean());
                     break;

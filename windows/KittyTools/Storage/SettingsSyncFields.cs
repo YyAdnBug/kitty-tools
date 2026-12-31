@@ -286,6 +286,11 @@ internal static class SettingsSyncFields
         Flag("FinderMenuCopyTo", s => s.FinderMenuCopyTo, (s, v) => s.FinderMenuCopyTo = v);
         Flag("FinderMenuTranslateText", s => s.FinderMenuTranslateText, (s, v) => s.FinderMenuTranslateText = v);
         Flag("FinderMenuPin", s => s.FinderMenuPin, (s, v) => s.FinderMenuPin = v);
+        // PLAN-v69：识别二维码、选中时也能新建、自己的脚本；启动器路径模式的隐藏项
+        Flag("FinderMenuScanCode", s => s.FinderMenuScanCode, (s, v) => s.FinderMenuScanCode = v);
+        Flag("FinderMenuNewBeside", s => s.FinderMenuNewBeside, (s, v) => s.FinderMenuNewBeside = v);
+        Flag("FinderMenuScripts", s => s.FinderMenuScripts, (s, v) => s.FinderMenuScripts = v);
+        Flag("LauncherPathHidden", s => s.LauncherPathHidden, (s, v) => s.LauncherPathHidden = v);
         foreach (var item in Enum.GetValues<ExplorerItem>())
         {
             var each = item;

@@ -21,5 +21,39 @@ public static partial class L10nTable
         ("这台电脑的时间不准，校准后再试", "This PC’s clock is off. Correct it and try again."),
         // ---- 翻译历史：「全部 / 收藏」胶囊的悬停提示
         ("范围（Shift+Tab 切换）", "Scope (Shift+Tab to switch)"),
+
+        // ---- PLAN-v69（mac 0.12.1）。启动器：路径模式的眼睛；书签读不到
+        ("不列隐藏的项目（Ctrl+Shift+.）", "Hide hidden items (Ctrl+Shift+.)"),
+        ("列出隐藏的项目（Ctrl+Shift+.）", "Show hidden items (Ctrl+Shift+.)"),
+        ("它的数据正被浏览器占着：关掉浏览器，或者过一会儿再打开启动器", "The browser is using its data. Quit the browser, or open the Launcher again later"),
+        // ---- 设置 › 快捷键「自己加的」
+        ("在启动器里选中应用、命令、网页搜索这些，按 Ctrl+K 选「设置快捷键…」，就会列在这里。",
+            "In the Launcher, select an app, command, or web search, press Ctrl+K, and choose “Set Shortcut…”. It will be listed here."),
+        ("这台电脑上没有它，按了不会响应", "Not on this PC, so pressing it does nothing"),
+        // ---- 资源管理器右键：新的几项（mac 说的是访达、替身、刘海岛，这里另写）
+        ("在旁边新建文本文件", "New Text File Next to It"),
+        ("新建文本文件到这个文件夹", "New Text File in This Folder"),
+        ("选中一个文件夹时建在它里面，选中别的建在旁边；建的和空白处的「新建文本文件」一样。",
+            "With one folder selected, the file goes inside it; otherwise it goes next to what you selected. Same file as “New Text File” on empty space."),
+        ("只在选中的是图片时出现：把二维码、条码的内容拷进剪贴板，是网址的在顶部提示上能点开。",
+            "Shown only when images are selected: copies what’s in the QR codes and barcodes. If it’s a web address, you can open it from the notice."),
+        ("完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径，快捷方式是原身的路径。拷好后顶部提示说一声，剪贴板历史里也有。",
+            "Full paths without quotes, one per line; on empty space it’s this folder’s path, and for a shortcut it’s the original’s path. A notice confirms the copy, and it’s also in your clipboard history."),
+        ("已拷贝快捷方式自己的路径", "Copied the shortcut’s own path"),
+        ("已拷贝路径，有的是快捷方式自己的", "Copied paths; some are the shortcuts’ own"),
+        ("已拷贝路径，快捷方式换成了原身的", "Copied paths, with originals for shortcuts"),
+        ("有 {0} 张没能读（读不了、文件太大，或者还没从云盘下载）",
+            "{0|{0} image couldn’t be read (unreadable, too large, or not downloaded from the cloud yet)|{0} images couldn’t be read (unreadable, too large, or not downloaded from the cloud yet)}"),
+        // ---- 设置 › 资源管理器右键 › 自己的脚本
+        ("在资源管理器里右键就能对选中的东西跑", "Right-click in File Explorer to run them on the selected items"),
+        ("脚本开头加一行「# @kitty.finder」就列在资源管理器右键里、不再进启动器。后面能写什么时候出：files 选中文件时，folders 选中文件夹时，blank 在空白处，或者几个扩展名（png jpg）；不写就都出。",
+            "Add a line “# @kitty.finder” at the top of a script to list it in File Explorer’s context menu instead of the Launcher. After it, you can say when it appears: files, folders, blank (empty space), or extensions such as png jpg. Leave it bare to always show it."),
+        ("选中的东西按顺序交给脚本（PowerShell 里是 $args），在它们所在的文件夹里跑；选中一个文件夹时就在它里面跑。脚本以你的身份运行，只放信得过的。",
+            "Selected items are passed to the script in order ($args in PowerShell). It runs in their folder, or inside the folder if only one is selected. Scripts run as you, so add only ones you trust."),
+        ("建好后用编辑器打开，里面有一段能直接跑的示例；改好保存，在资源管理器里右键就有它。",
+            "It opens in an editor with a working sample. Edit and save it, and it’s there when you right-click in File Explorer."),
+        ("改好保存，在资源管理器里右键试试", "Edit and save it, then try it by right-clicking in File Explorer"),
+        ("新建右键脚本", "New Context Menu Script"),
+        ("还没有右键用的脚本", "No context menu scripts yet"),
     ];
 }

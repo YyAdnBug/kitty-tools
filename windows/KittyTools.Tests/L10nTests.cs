@@ -409,7 +409,7 @@ public sealed class L10nTests
             "提示音的中文叫法（显示时按 reminders.chime.<名> 取，ChimeTitle）；只在中文界面用的星期几单字"),
         ("KittyTools.Core/ReminderPhrase.cs", new[] { "早上|上午" }, true, "提醒那一句话里的时间说法、关键词：解析输入用（同 mac）"),
         ("KittyTools.Core/ScriptTemplates.cs",
-            new[] { "@kitty.", "怎么写脚本", "要先装好 Python", "每行一条结果", "第一条", "你好，", "查天气", "数字数" }, false,
+            new[] { "@kitty.", "怎么写脚本", "要先装好 Python", "每行一条结果", "第一条", "你好，", "查天气", "数字数", "选中的东西是参数", "选中的项数" }, false,
             "新建脚本的模板和两个样板：写进文件就是用户的（Windows 只有中文这一份；mac 按建的那一刻的界面语言写两份，MAC-DIFF）"),
         ("KittyTools.Core/SentenceExplain.cs",
             new[]
@@ -449,6 +449,7 @@ public sealed class L10nTests
             {
                 "贴图", "截完图", "划词", "选中", "防息屏", "防止睡眠", "快捷键列表", "菜单快捷键", "脚本命令", "脚本写法", "粘贴队列", "下一条",
                 "倒计时", "暂停录屏", "Capture 便签", "便签 侧边", "全部功能", "灵动岛",
+                "隐藏钉图", "显示钉图", "取消钉图", "取消所有钉图", "一键关闭钉图",
             }, false,
             "动作的英文别名后面另加的中文搜索词：只进搜索名（同 mac LauncherItem）"),
         ("KittyTools/Launcher/LauncherModel.cs", new[] { "保持唤醒 " }, false, "认行标题的中文前缀（界面语言的那个之外再认中文的）"),
@@ -535,6 +536,7 @@ public sealed class L10nTests
         ("KittyTools/App/KeepAwakeProbe.cs", "--keep-awake-probe"),
         ("KittyTools/App/MemoryProbe.cs", "内存探针"),
         ("KittyTools/App/MotionScreenProbe.Analysis.cs", "--motion-screen-test（各面板交互动画在屏上的逐帧自检）"),
+        ("KittyTools/App/MotionScreenProbe.Launch.cs", "--motion-screen-test（各面板交互动画在屏上的逐帧自检）"),
         ("KittyTools/App/MotionScreenProbe.Settings.cs", "--motion-screen-test（各面板交互动画在屏上的逐帧自检）"),
         ("KittyTools/App/MotionScreenProbe.Translate.cs", "--motion-screen-test（各面板交互动画在屏上的逐帧自检）"),
         ("KittyTools/App/MotionScreenProbe.cs", "--motion-screen-test（各面板交互动画在屏上的逐帧自检）"),

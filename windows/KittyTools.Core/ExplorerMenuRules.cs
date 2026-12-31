@@ -14,6 +14,9 @@
 // - 块 7 复查（PLAN-v45 §7.1）：每一项带自己那一类颜色的图标（Icon 指 App 画好的 .ico，同 mac 扩展的彩色方块，Tint）；「移动到 ▸」「复制到 ▸」
 //   是级联，列桌面、文档、下载、最近选过的 3 个文件夹、插着的 U 盘和外接盘，最后「选择文件夹…」（同 mac transferMenu，TransferTargets）；
 //   选中的都是压缩包时不出「压缩为」（AppliesTo 写 NOT）；「Kitty Tools ▸」里的项全只在某些文件上出时，它自己也只在那些文件上出（AnyOf）。
+// - PLAN-v69（mac 0.12.1）：自己的脚本（@kitty.finder，issue #126）一个脚本一个动词，什么时候出写成放在哪一处 shell 下 + AppliesTo 扩展名，
+//   命令行后面跟脚本的路径（App 只认脚本文件夹里读到的那几个）；空白处的动作是 script-here（没有参数、在那个文件夹里跑）。
+//   选中时也能新建（NewBeside）、只认二维码（ScanCode，默认不显示）；快捷方式的「拷贝路径」给原身的（CopiedPathTitle）。
 namespace KittyTools.Core;
 
 /// <summary>
@@ -33,7 +36,18 @@ public enum ExplorerItem
     CopyTo,
     TranslateText,
     Pin,
+
+    // PLAN-v69 加的三项（mac 2026-12-24、12-31）。只加在最后：名字拼进设置键
+    /// <summary>识别二维码：只认码、不识字；默认不显示。</summary>
+    ScanCode,
+    /// <summary>选中东西时也能新建文本文件：选中一个文件夹建在它里面，别的建在旁边。</summary>
+    NewBeside,
+    /// <summary>自己的脚本：一个脚本一项，归「启动器」的脚本命令。</summary>
+    Scripts,
 }
+
+/// <summary>右键里的一条脚本（mac FinderScript）：路径、名字、什么时候出（ScriptScope）、图标的键（ExplorerMenuRules.ScriptIcon 或带表情的那个）。</summary>
+public sealed record ExplorerScript(string Path, string Title, IReadOnlyList<string> When, string Icon);
 
 /// <summary>一项放哪（mac FinderMenuItem.Placement）。</summary>
 public enum ExplorerPlacement
@@ -143,8 +157,9 @@ public sealed record ExplorerRequest(string Action, IReadOnlyList<string> Paths,
         return paths.Count == 0 ? null : new ExplorerRequest(lines[0], paths, Carries(lines[0]) ? to : null);
     }
 
-    /// <summary>这个动作带不带「送到哪」（移动到、复制到）。</summary>
-    private static bool Carries(string action) => action is ExplorerMenuRules.MoveTo or ExplorerMenuRules.CopyTo;
+    /// <summary>这个动作带不带第二个路径：移动到、复制到是送到哪，自己的脚本是脚本文件。</summary>
+    private static bool Carries(string action) => action is ExplorerMenuRules.MoveTo or ExplorerMenuRules.CopyTo
+        or ExplorerMenuRules.Script or ExplorerMenuRules.ScriptHere;
 
     /// <summary>
     /// 资源管理器交过来的路径收拾一下：盘根的空白处 "%V" 是「C:\」，套上引号后结尾的「\"」被命令行当成转义的引号，进来的是「C:"」——换回「C:\」。
@@ -180,6 +195,12 @@ public static class ExplorerMenuRules
     public const string NewText = "new-text";
     public const string TranslateText = "translate-text";
     public const string Pin = "pin";
+    public const string ScanCode = "scan-code";
+    public const string NewBeside = "new-beside";
+
+    /// <summary>自己的脚本：选中的东西是参数；ScriptHere 是在空白处点的，没有参数、在那个文件夹里跑。</summary>
+    public const string Script = "script";
+    public const string ScriptHere = "script-here";
 
     /// <summary>「Kitty Tools ▸」末尾的「自定菜单…」：打开 设置 › 资源管理器右键（mac do=settings）。</summary>
     public const string Customize = "settings";
@@ -188,7 +209,7 @@ public static class ExplorerMenuRules
     public static readonly IReadOnlySet<string> Actions = new HashSet<string>(StringComparer.Ordinal)
     {
         CopyPath, CopyName, CopyText, MoveTo, CopyTo, Zip, TarGz, SevenZip, CompressMore, ExtractHere, ExtractTo, NewText,
-        TranslateText, Pin, Customize,
+        TranslateText, Pin, Customize, ScanCode, NewBeside, Script, ScriptHere,
     };
 
     /// <summary>「钉到屏幕」一次最多钉几张（同 mac FinderMenuItem.maxPins）。</summary>
@@ -197,8 +218,9 @@ public static class ExplorerMenuRules
     /// <summary>设置页里一项一行的顺序（同 mac FinderMenuTab.rows 里 Windows 有的那几项），也是菜单里的顺序。</summary>
     public static readonly IReadOnlyList<ExplorerItem> Rows = new[]
     {
-        ExplorerItem.NewFile, ExplorerItem.CopyPath, ExplorerItem.CopyName, ExplorerItem.CopyText, ExplorerItem.TranslateText, ExplorerItem.Pin,
-        ExplorerItem.Transfer, ExplorerItem.CopyTo, ExplorerItem.Compress, ExplorerItem.Extract,
+        ExplorerItem.NewFile, ExplorerItem.NewBeside, ExplorerItem.CopyPath, ExplorerItem.CopyName, ExplorerItem.CopyText, ExplorerItem.ScanCode,
+        ExplorerItem.TranslateText, ExplorerItem.Pin, ExplorerItem.Transfer, ExplorerItem.CopyTo, ExplorerItem.Compress, ExplorerItem.Extract,
+        ExplorerItem.Scripts,
     };
 
     /// <summary>一次最多这么多样（同 mac maxFiles；命令行动词本来一次只给 100 样）。</summary>
@@ -218,14 +240,16 @@ public static class ExplorerMenuRules
 
     /// <summary>
     /// 没存过时放不放第一层（同 mac defaultTop，12-09 A2）：按类型才出的几项和新建文件、拷贝路径、移动到、压缩为在第一层，其余收进去。
-    /// 显示不显示没存过时都是显示（mac defaultOn 里关着的那几项 Windows 没有）。
     /// </summary>
     public static bool DefaultTop(ExplorerItem item) => item is ExplorerItem.NewFile or ExplorerItem.CopyPath or ExplorerItem.CopyText
         or ExplorerItem.Transfer or ExplorerItem.Compress or ExplorerItem.Extract;
 
+    /// <summary>没存过时显示不显示（mac defaultOn）：识别二维码默认不显示——「拷贝图中文字」碰到二维码已经拷它的内容。</summary>
+    public static bool DefaultOn(ExplorerItem item) => item != ExplorerItem.ScanCode;
+
     /// <summary>按类型才出、放第一层时排在最前面的（同 mac isTypeSpecific）。</summary>
     public static bool IsTypeSpecific(ExplorerItem item)
-        => item is ExplorerItem.Extract or ExplorerItem.CopyText or ExplorerItem.TranslateText or ExplorerItem.Pin;
+        => item is ExplorerItem.Extract or ExplorerItem.CopyText or ExplorerItem.ScanCode or ExplorerItem.TranslateText or ExplorerItem.Pin;
 
     /// <summary>两个开关拼成三选一（同 mac placement()：关着就是不显示，开着看放不放第一层）。</summary>
     public static ExplorerPlacement Placement(bool on, bool top) => !on ? ExplorerPlacement.Off : top ? ExplorerPlacement.Top : ExplorerPlacement.Group;
@@ -242,13 +266,19 @@ public static class ExplorerMenuRules
         ExplorerItem.Transfer => T("移动到"),
         ExplorerItem.CopyTo => T("复制到"),
         ExplorerItem.Compress => T("压缩为"),
+        ExplorerItem.ScanCode => T("识别二维码"),
+        ExplorerItem.NewBeside => T("选中时也能新建文件"),
+        ExplorerItem.Scripts => T("自己的脚本"),
         _ => T("解压到这里、解压到…"),
     };
 
     /// <summary>菜单里这一项的几行字（解压是两行；移动到、复制到、压缩为下面还有一层，预览画成带 › 的一行）。</summary>
-    public static IReadOnlyList<string> MenuLabels(ExplorerItem item) => item == ExplorerItem.Extract
-        ? new[] { T("解压到这里"), T("解压到…") }
-        : new[] { Title(item) };
+    public static IReadOnlyList<string> MenuLabels(ExplorerItem item) => item switch
+    {
+        ExplorerItem.Extract => new[] { T("解压到这里"), T("解压到…") },
+        ExplorerItem.NewBeside => new[] { T("在旁边新建文本文件") },
+        _ => new[] { Title(item) },
+    };
 
     /// <summary>菜单里下面还有一层（预览画行尾 ›，同 mac hasSubmenu 里 Windows 有的）。</summary>
     public static bool HasSubmenu(ExplorerItem item) => item is ExplorerItem.Transfer or ExplorerItem.CopyTo or ExplorerItem.Compress;
@@ -259,7 +289,8 @@ public static class ExplorerMenuRules
     /// </summary>
     public static (byte R, byte G, byte B) Tint(ExplorerItem item) => item switch
     {
-        ExplorerItem.NewFile => (52, 199, 89),
+        ExplorerItem.NewFile or ExplorerItem.NewBeside => (52, 199, 89),
+        ExplorerItem.Scripts => GreyTint,
         ExplorerItem.Transfer or ExplorerItem.CopyTo => (255, 149, 0),
         ExplorerItem.Compress or ExplorerItem.Extract => (162, 132, 94),
         ExplorerItem.Pin => (88, 86, 214),
@@ -275,13 +306,45 @@ public static class ExplorerMenuRules
     public const string ChooseIcon = "Choose";
     public const string FolderIcon = "Folder";
 
+    /// <summary>脚本没写图标（或写的画不出来）时的那个：灰方块里一个命令提示符。写了表情的是 EmojiIcon。</summary>
+    public const string ScriptIcon = "Scripts";
+    private const string EmojiPrefix = "Emoji-";
+
+    /// <summary>表情画成的图标的键：码点拼起来（文件名用它，同一个表情只画一次）。</summary>
+    public static string EmojiIcon(string emoji) => EmojiPrefix + string.Join('-', emoji.EnumerateRunes().Select(rune => rune.Value.ToString("X")));
+
+    /// <summary>键 → 要画的表情；不是表情的键是 null。</summary>
+    public static string? EmojiOf(string key)
+    {
+        if (!key.StartsWith(EmojiPrefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var text = new System.Text.StringBuilder();
+        foreach (var part in key[EmojiPrefix.Length..].Split('-'))
+        {
+            if (!int.TryParse(part, System.Globalization.NumberStyles.HexNumber, null, out var value) || !System.Text.Rune.IsValid(value))
+            {
+                return null;
+            }
+
+            text.Append(new System.Text.Rune(value).ToString());
+        }
+
+        return text.ToString();
+    }
+
     /// <summary>行尾 ⓘ 里的说明（同 mac FinderMenuItem.info：做法、规则；在哪右键看上面的预览）。</summary>
     public static string Info(ExplorerItem item) => item switch
     {
         ExplorerItem.NewFile => T("建一个空的「文本文件.txt」，在资源管理器里选中它、直接改名；重名的自动加「 (2)」。"),
-        ExplorerItem.CopyPath => T("完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径。拷好后顶部提示说一声，剪贴板历史里也有。"),
+        ExplorerItem.CopyPath => T("完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径，快捷方式是原身的路径。拷好后顶部提示说一声，剪贴板历史里也有。"),
         ExplorerItem.CopyName => T("带扩展名，几样就一行一个。"),
         ExplorerItem.CopyText => T("只在选中的是图片时出现；有二维码就拷它的内容。"),
+        ExplorerItem.ScanCode => T("只在选中的是图片时出现：把二维码、条码的内容拷进剪贴板，是网址的在顶部提示上能点开。"),
+        ExplorerItem.NewBeside => T("选中一个文件夹时建在它里面，选中别的建在旁边；建的和空白处的「新建文本文件」一样。"),
+        ExplorerItem.Scripts => T("每个右键脚本一项，选中的东西交给它处理。脚本开头写一行「@kitty.finder」就会列在这里。"),
         ExplorerItem.TranslateText => T("只在选中一张图时出现：认出图里的字，在翻译浮窗里出译文；认出的原文也记进剪贴板历史。"),
         ExplorerItem.Pin => T("只在选中的是图片时出现：钉在鼠标所在屏幕的中央，几张依次错开，一次最多 {0} 张。", MaxPins),
         ExplorerItem.Transfer or ExplorerItem.CopyTo => T("送到桌面、文档、下载、最近选过的文件夹、插着的 U 盘和移动硬盘，或者另选一个。不会覆盖：重名的自动加「 (2)」；搬得久时顶部提示显示进度、能停下，做完能撤销：移动的挪回原处，复制的把复制出来的移到回收站。资源管理器的 Ctrl + Z 撤不回这里做的。"),
@@ -294,9 +357,10 @@ public static class ExplorerMenuRules
     /// </summary>
     public static bool Appears(ExplorerItem item, ExplorerTarget target) => item switch
     {
-        ExplorerItem.CopyPath => true,
+        // 脚本在哪种右键里出是它自己写的
+        ExplorerItem.CopyPath or ExplorerItem.Scripts => true,
         ExplorerItem.NewFile => target == ExplorerTarget.Blank,
-        ExplorerItem.CopyText or ExplorerItem.TranslateText or ExplorerItem.Pin => target == ExplorerTarget.Image,
+        ExplorerItem.CopyText or ExplorerItem.ScanCode or ExplorerItem.TranslateText or ExplorerItem.Pin => target == ExplorerTarget.Image,
         ExplorerItem.Extract => target == ExplorerTarget.Archive,
         ExplorerItem.Compress => target is ExplorerTarget.File or ExplorerTarget.Image,
         _ => target != ExplorerTarget.Blank,
@@ -306,7 +370,7 @@ public static class ExplorerMenuRules
     public static string? Absence(ExplorerItem item, ExplorerTarget target) => Appears(item, target) ? null : item switch
     {
         ExplorerItem.NewFile => T("空白处才有"),
-        ExplorerItem.CopyText or ExplorerItem.TranslateText or ExplorerItem.Pin => T("图片才有"),
+        ExplorerItem.CopyText or ExplorerItem.ScanCode or ExplorerItem.TranslateText or ExplorerItem.Pin => T("图片才有"),
         ExplorerItem.Extract => T("压缩包才有"),
         ExplorerItem.Compress when target == ExplorerTarget.Archive => T("压缩包不出"),
         _ => T("选中东西时才有"),
@@ -314,15 +378,15 @@ public static class ExplorerMenuRules
 
     /// <summary>
     /// 设置页的菜单预览：右键 target 时第一层的几项（按类型才出的排最前）和收进「Kitty Tools ▸」的几项（同 mac layout，和 Layout 一个排法）。
-    /// placement 是每一项现在放哪（功能关着的、tar 没有的由调用方给 Off）。
+    /// placement 是每一项现在放哪（功能关着的、tar 没有的由调用方给 Off）；scripts：这种右键里有自己的脚本（没有就不列那一项）。
     /// </summary>
     public static (IReadOnlyList<ExplorerItem> Top, IReadOnlyList<ExplorerItem> Group) Preview(
-        ExplorerTarget target, Func<ExplorerItem, ExplorerPlacement> placement)
+        ExplorerTarget target, Func<ExplorerItem, ExplorerPlacement> placement, bool scripts = false)
     {
         var typed = new List<ExplorerItem>();
         var top = new List<ExplorerItem>();
         var group = new List<ExplorerItem>();
-        foreach (var item in Rows.Where(item => Appears(item, target)))
+        foreach (var item in Rows.Where(item => Appears(item, target) && (scripts || item != ExplorerItem.Scripts)))
         {
             switch (placement(item))
             {
@@ -366,13 +430,13 @@ public static class ExplorerMenuRules
     /// sevenZip：这台电脑的 tar 写得了 7z，extractable：「解压」出现在哪些扩展名上（最后一段，.tar.gz 算 .gz；TarArchives.ExtractExtensions），
     /// targets：「移动到 ▸」「复制到 ▸」里列的文件夹和盘（TransferTargets；后面总跟一项「选择文件夹…」），
     /// icon：图标的键 → 注册表里的 Icon 值（每一项是 Key(item)，另有 GroupIcon、CustomizeIcon、ChooseIcon 和 targets 里的；给 null 的那一个不带）；
-    /// 整个是 null = 一个图标都不带（mac finderMenuIcons 关掉，issue #85）。
+    /// 整个是 null = 一个图标都不带（mac finderMenuIcons 关掉，issue #85）；scripts：自己的脚本（开着的，路径里有「%」的不列）。
     /// 第一层的键名「verb_a…」（按类型才出的）「verb_b…」，级联「verb_z」：资源管理器按键名排，按类型才出的在最前、「Kitty Tools ▸」在最后；
     /// 级联里的子项键名带两位序号。
     /// </summary>
     public static IReadOnlyList<MenuKey> Layout(
         string verb, string title, string exe, Func<ExplorerItem, ExplorerPlacement> placement, bool sevenZip, IReadOnlyList<string> extractable,
-        IReadOnlyList<TransferTarget>? targets = null, Func<string, string?>? icon = null)
+        IReadOnlyList<TransferTarget>? targets = null, Func<string, string?>? icon = null, IReadOnlyList<ExplorerScript>? scripts = null)
     {
         var keys = new List<MenuKey>();
         foreach (var context in Enum.GetValues<Context>())
@@ -380,6 +444,7 @@ public static class ExplorerMenuRules
             var shell = ShellKey(context);
             var placeholder = context == Context.Background ? "%V" : "%1";
             var entries = Entries(context, sevenZip, extractable, targets ?? Array.Empty<TransferTarget>());
+            entries.AddRange(ScriptEntries(context, scripts ?? Array.Empty<ExplorerScript>()));
             // 按类型才出的排最前（同 Preview）；OrderBy 是稳定的，同一档里照 Rows 的顺序
             var top = entries.Where(entry => placement(entry.Item) == ExplorerPlacement.Top)
                 .OrderBy(entry => IsTypeSpecific(entry.Item) ? 0 : 1).ToList();
@@ -570,7 +635,8 @@ public static class ExplorerMenuRules
     private sealed record Child(string Name, string Text, string Action, string? To = null, string? Icon = null);
 
     private sealed record Entry(
-        ExplorerItem Item, string Name, string Text, string Action, string? AppliesTo, bool Single, List<Child>? Children, string? Icon = null);
+        ExplorerItem Item, string Name, string Text, string Action, string? AppliesTo, bool Single, List<Child>? Children, string? Icon = null,
+        string? To = null);
 
     private static void AddEntry(List<MenuKey> keys, string key, Entry entry, string exe, string placeholder, Func<string, string?>? icon)
     {
@@ -594,7 +660,7 @@ public static class ExplorerMenuRules
         if (entry.Children is null)
         {
             keys.Add(new MenuKey(key, values));
-            keys.Add(new MenuKey(key + @"\command", new Dictionary<string, string> { [string.Empty] = Command(exe, entry.Action, placeholder) }));
+            keys.Add(new MenuKey(key + @"\command", new Dictionary<string, string> { [string.Empty] = Command(exe, entry.Action, placeholder, entry.To) }));
             return;
         }
 
@@ -639,12 +705,17 @@ public static class ExplorerMenuRules
         }
 
         var files = context == Context.Files;
+        // 选中时也能新建（PLAN-v69，mac finderMenuNewBeside）：静态动词的字定死，所以文件夹上只在选了一个时出「…到这个文件夹」
+        list.Add(files
+            ? new Entry(ExplorerItem.NewBeside, "01newBeside", T("在旁边新建文本文件"), NewBeside, null, false, null)
+            : new Entry(ExplorerItem.NewBeside, "01newBeside", T("新建文本文件到这个文件夹"), NewBeside, null, true, null));
         list.Add(new Entry(ExplorerItem.CopyPath, "02copyPath", T("拷贝路径"), CopyPath, null, false, null));
         list.Add(new Entry(ExplorerItem.CopyName, "03copyName", T("拷贝名称"), CopyName, null, false, null));
         if (files)
         {
             var images = AppliesTo(ImageExtensions);
             list.Add(new Entry(ExplorerItem.CopyText, "04copyText", T("拷贝图中文字"), CopyText, images, false, null));
+            list.Add(new Entry(ExplorerItem.ScanCode, "04scanCode", T("识别二维码"), ScanCode, images, false, null));
             list.Add(new Entry(ExplorerItem.TranslateText, "05translateText", T("翻译图中文字"), TranslateText, images, true, null));
             list.Add(new Entry(ExplorerItem.Pin, "06pin", T("钉到屏幕"), Pin, images, false, null));
         }
@@ -674,7 +745,72 @@ public static class ExplorerMenuRules
         return list;
     }
 
+    /// <summary>
+    /// 自己的脚本，一个一项（mac build 末尾那一段）：什么时候出换成放在哪一处 shell 下，只写了扩展名的再加 AppliesTo。
+    /// 选了几样时资源管理器只看右键的那一样，对不对得上 App 跑之前再核一遍（ScriptScope.Matches）。
+    /// </summary>
+    private static List<Entry> ScriptEntries(Context context, IReadOnlyList<ExplorerScript> scripts)
+    {
+        var list = new List<Entry>();
+        foreach (var script in scripts.Where(script => !script.Path.Contains('%') && ExplorerRequest.CleanPath(script.Path) is not null))
+        {
+            var extensions = ScriptScope.Extensions(script.When);
+            var anywhere = script.When.Count == 0;
+            var files = anywhere || script.When.Contains(ScriptScope.Files);
+            var shown = context switch
+            {
+                Context.Files => files || extensions.Count > 0,
+                Context.Folders => anywhere || script.When.Contains(ScriptScope.Folders),
+                _ => anywhere || script.When.Contains(ScriptScope.Blank),
+            };
+            if (!shown)
+            {
+                continue;
+            }
+
+            var applies = context == Context.Files && !files ? AppliesTo(extensions.Select(extension => "." + extension)) : null;
+            list.Add(new Entry(ExplorerItem.Scripts, $"12script{list.Count:00}", MenuText(script.Title),
+                context == Context.Background ? ScriptHere : Script, applies, false, null, script.Icon, script.Path));
+        }
+
+        return list;
+    }
+
+    /// <summary>选中东西时新建在哪（mac besideFolder）：只选中一个文件夹是它里面，别的是第一样所在的文件夹。</summary>
+    public static string? BesideFolder(IReadOnlyList<string> paths, Func<string, bool> isFolder) => ScriptScope.Directory(paths, isFolder);
+
+    /// <summary>
+    /// 「拷贝路径」拷完那一句（mac FinderLink.copiedTitle）：total 样里 found 样是快捷方式、换成了原身的，lost 样找不到原身、还是快捷方式自己的。
+    /// </summary>
+    public static string CopiedPathTitle(int total, int found, int lost)
+        => lost == total && total > 0 ? T("已拷贝快捷方式自己的路径")
+            : lost > 0 ? T("已拷贝路径，有的是快捷方式自己的")
+            : found == total && total > 0 ? T("已拷贝原身的路径")
+            : found > 0 ? T("已拷贝路径，快捷方式换成了原身的")
+            : T("已拷贝路径");
+
     /// <summary>「拷贝路径」拷进去的字：一行一个，不加引号（同 mac pathText）。</summary>
+    /// <summary>
+    /// 认出来的码里唯一的那个网址（mac onlyWebLink）：整个码就是一个 http / https 网址才算；几个不同的网址不知道开哪个，给 null。
+    /// 域名里有别的字符（写成 %2F、看不见的字混进来的）也不算：按钮上看着会像别家。
+    /// </summary>
+    public static string? OnlyWebLink(IReadOnlyList<string> codes)
+    {
+        var links = codes.Select(code => code.Trim())
+            .Where(code => !code.Any(char.IsWhiteSpace) && Uri.TryCreate(code, UriKind.Absolute, out var url) &&
+                           url.Scheme is "http" or "https" && url.IdnHost.Length > 0 &&
+                           url.IdnHost.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or ':' or '-'))
+            .Distinct(StringComparer.Ordinal).ToList();
+        return links.Count == 1 ? links[0] : null;
+    }
+
+    /// <summary>「打开 X」按钮上的域名（mac hostLabel）：中文域名写成 xn-- 那种（认得出长得像的假域名）；太长时留后半截——真正是谁家的在最后面。</summary>
+    public static string HostLabel(string url, int limit = 30)
+    {
+        var host = new Uri(url).IdnHost;
+        return host.Length <= limit ? host : "…" + host[^(limit - 1)..];
+    }
+
     public static string PathText(IEnumerable<string> paths) => string.Join("\r\n", paths);
 
     /// <summary>「拷贝名称」拷进去的字：一行一个、带扩展名（同 mac nameText）；盘根没有名字，拷它的写法「C:\」。</summary>
