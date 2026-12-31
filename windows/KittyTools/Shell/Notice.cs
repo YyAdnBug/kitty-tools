@@ -708,20 +708,20 @@ internal sealed unsafe partial class NoticeHost
           $"outsideCard={host.HitOutsideCard()} onCard={host.HitOnCard()}";
 
     /// <summary>
-    /// --notice-screen-test 用：眼下露着哪一条，进行中的缩到刘海两边也算，被别的窗口盖住的标出来；什么都没有是空的。
+    /// --notice-screen-test 用：眼下露着哪一条，进行中的缩到刘海两边也算（Tucked），被别的窗口盖住的是 Covered；什么都没有时标题是空的。
     /// 盖住它的是自检自己的底板 ground（点到了底板、前台换了都会把它提上来）就放回提示下面，不算。
     /// </summary>
-    internal static string ShowingForProbe(IntPtr ground)
+    internal static (string Title, bool Tucked, bool Covered) ShowingForProbe(IntPtr ground)
     {
-        var what = _current is { _visible: true } shown ? $"露着「{shown._title.Text}」" : IsTucked ? $"缩在两边「{_running?.Title}」" : string.Empty;
-        if (what.Length == 0 || _current is not { _onScreen: true } host || host.HitOnCard() == "notice")
+        var (title, tucked) = _current is { _visible: true } shown ? (shown._title.Text, false) : IsTucked ? (_running?.Title ?? string.Empty, true) : (string.Empty, false);
+        if (title.Length == 0 || _current is not { _onScreen: true } host || host.HitOnCard() == "notice")
         {
-            return what;
+            return (title, tucked, false);
         }
 
         PInvoke.SetWindowPos((HWND)ground, host._hwnd, 0, 0, 0, 0,
             SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-        return host.HitOnCard() == "notice" ? what : what + "（被盖住）";
+        return (title, tucked, host.HitOnCard() != "notice");
     }
 
     /// <summary>舞台里、点击范围外面一点（卡片、开着阴影时连阴影，再往外 6 像素）最上面是不是这扇窗口：不该是（透明舞台不挡点击）。</summary>

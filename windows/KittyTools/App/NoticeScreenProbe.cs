@@ -315,7 +315,8 @@ internal static class NoticeScreenProbe
             // 收干净、再等 0.6 秒才算完；最多 40 秒（一直不收就看得出来）
             for (var idle = 0.0; Now() - from < 40_000 && !(over && idle > 600);)
             {
-                var what = NoticeHost.ShowingForProbe(ground);
+                var (title, tucked, covered) = NoticeHost.ShowingForProbe(ground);
+                var what = title.Length == 0 ? string.Empty : $"{(tucked ? "缩在两边" : "露着")}「{title}」{(covered ? "（被盖住）" : string.Empty)}";
                 if (seen.Count == 0 || seen[^1].What != what)
                 {
                     seen.Add((Now(), what));
