@@ -2756,6 +2756,11 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
     屏幕录制点过「去授权」（系统不会再弹框）还没授权时，页脚说在系统设置里「−」删掉再「+」加回来。别的授权查过不缺：麦克风、日历、
     蓝牙、文件夹拒绝后都带去系统设置那一页；登录项「需要批准」有按钮；正在播放服务被拦有分布式通知的退路。手测 `HANDTEST.md`
     「访达扩展没在跑」。
+  - **诊断包带上访达扩展的情况**（issue #130，2026-12-31：App 内更新后右键里整组项出现两遍，诊断包里看不出系统登记了几份、几个进程
+    在跑，只能请人跑命令）：访达右键开着时 environment.txt 多一节「Finder extension」（`Diagnostics.finderExtensionLines`）——开没开
+    （`FinderSystemReader`）、登记了几份（只读的 `pluginkit -mADv`：标记、版本、在哪一类地方）、几个扩展进程（`ps`：在哪一类地方、
+    什么时候起的）、访达和本 App 什么时候起的。路径里有用户名，只写哪一类地方；哪一样查不到写 unknown 和原因，诊断包照样导出。
+    #130 的原因还没坐实，线索在 `mac-oss-check/pitfalls.md` 的 `finder` 一节。
   - **访达右键下一版：收敛**（2026-12-09，用户「访达右键也需要开始优化了，朝着好的方向优化一个版本」）。拍板页
     https://claude.ai/artifact/HGHY78HdP81WmwhVdXPwkM（源文件在 `kitty-tools-windows` 检出的
     `macos/build/research/finder-menu-v2-2026-12-09/decisions.html`），12 项用户「全部按推荐」。判断：一个月 7 轮做到 15 项，功能已经

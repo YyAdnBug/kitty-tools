@@ -131,6 +131,111 @@ struct LogTests {
     #expect(Diagnostics.baseName(date).hasSuffix("2026-12-14 0905"))
   }
 
+  /// 诊断包里访达扩展登记了几份：一份、两份、没有、认不出的；结果里没有用户名和完整路径
+  @MainActor @Test func finderRegistrations() {
+    let id = "com.yy.kitty-tools.native.finder"
+    let app = "/Applications/Kitty Tools.app"
+    func line(_ mark: String, _ version: String, _ folder: String) -> String {
+      "\(mark)    \(id)(\(version))\tB09BFEB7-53F6-438D-A97C-92BE716B8715\t2026-12-31 07:02:29 +0000\t"
+        + "\(folder)/Contents/PlugIns/KittyToolsFinder.appex\n"
+    }
+    func parse(_ output: String) -> [String]? {
+      Diagnostics.registrationLines(output, id: id, app: app, home: "/Users/someone")
+    }
+    #expect(
+      parse(line("+", "0.12.1", app) + " (1 plug-in)\n")
+        == ["registered: 1", "  [+] 0.12.1 · /Applications · this app"])
+    let two = parse(
+      line("+", "0.12.1", app)
+        + line(" ", "0.12.0", "/Users/someone/Downloads/我的文件夹/Kitty Tools.app") + " (2 plug-ins)\n")
+    #expect(
+      two == [
+        "registered: 2", "  [+] 0.12.1 · /Applications · this app", "  [ ] 0.12.0 · elsewhere",
+      ])
+    #expect(two?.contains { $0.contains("someone") || $0.contains("Kitty Tools.app") } == false)
+    #expect(parse("  (no matches)\n") == ["registered: 0"])
+    #expect(parse("") == nil)
+    #expect(parse("/Users/someone/x: something else\n (1 plug-in)\n") == nil)
+    #expect(parse(line("+", "0.12.1", app).replacing(id, with: "com.other.finder")) == nil)
+  }
+
+  /// 在哪一类地方：废纸篓（外接盘上的叫 .Trashes）、系统临时目录（从 DMG 直接打开时挪到的那里）、两个「应用程序」、别的盘
+  @MainActor @Test func finderExtensionPlaces() {
+    let expected = [
+      "/Applications/Kitty Tools.app/x": "/Applications · this app",
+      "/Applications/.Kitty Tools.app.before-update/x": "/Applications",
+      "/Users/someone/Applications/Kitty Tools.app/x": "~/Applications",
+      "/Volumes/Kitty Tools/Kitty Tools.app/x": "/Volumes",
+      "/Volumes/Disk/.Trashes/501/Kitty Tools.app/x": "Trash",
+      "/Users/someone/.Trash/Kitty Tools.app/x": "Trash",
+      "/private/var/folders/ab/T/AppTranslocation/1/d/Kitty Tools.app/x": "temporary folder",
+      "/Users/someone/Library/Caches/Kitty Tools.app/x": "temporary folder",
+      "/Users/someone/Desktop/Kitty Tools.app/x": "elsewhere",
+    ]
+    for (path, place) in expected {
+      #expect(
+        Diagnostics.place(path, app: "/Applications/Kitty Tools.app", home: "/Users/someone")
+          == place)
+    }
+  }
+
+  /// 诊断包里的扩展进程：两个、没有、访达没开；认不出本 App 那一行的不算数
+  @MainActor @Test func finderProcesses() {
+    let app = "/Applications/Kitty Tools.app"
+    let tail = "Contents/PlugIns/KittyToolsFinder.appex/Contents/MacOS/KittyToolsFinder"
+    let own = "62326 Thu Dec 31 16:02:29 2026     \(app)/Contents/MacOS/Kitty Tools\n"
+    let finder =
+      "  742 Fri Jan  1 12:53:46 2027     /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder\n"
+    func parse(_ output: String) -> [String]? {
+      Diagnostics.processLines(output, pid: 62326, app: app, home: "/Users/someone")
+    }
+    #expect(
+      parse(
+        finder + own + "    9 Thu Dec 31 16:02:30 2026     \(app)/\(tail)\n"
+          + "   10 Thu Dec 31 09:00:00 2026     /Users/someone/Desktop/Kitty Tools.app/\(tail)\n")
+        == [
+          "processes: 2", "  /Applications · this app · started Thu Dec 31 16:02:30 2026",
+          "  elsewhere · started Thu Dec 31 09:00:00 2026",
+          "Finder started: Fri Jan  1 12:53:46 2027", "this app started: Thu Dec 31 16:02:29 2026",
+        ])
+    #expect(
+      parse(own) == [
+        "processes: 0", "Finder started: not running", "this app started: Thu Dec 31 16:02:29 2026",
+      ])
+    #expect(parse(finder) == nil)
+    #expect(parse("62326 四 12月/31 16:02:29 2026   \(app)/Contents/MacOS/Kitty Tools\n") == nil)
+  }
+
+  /// 系统工具没跑成、报错、超时、认不出来：都是一行 unknown，不抛错；插件关着时整节不写
+  @MainActor @Test func finderExtensionUnknown() async {
+    func run(_ tool: String, _ arguments: [String] = []) async -> [String] {
+      await Diagnostics.lines("registered", tool, arguments, timeout: .milliseconds(200)) { _ in
+        nil
+      }.lines
+    }
+    #expect(await run("/usr/bin/false") == ["registered: unknown (exit 1)"])
+    #expect(await run("/usr/bin/true") == ["registered: unknown (unrecognized output)"])
+    #expect(await run("/bin/sleep", ["5"]) == ["registered: unknown (timed out)"])
+    let missing = await run("/no/such/someone")
+    #expect(missing.count == 1 && missing[0].hasPrefix("registered: unknown (NSCocoaErrorDomain"))
+    let text = {
+      Diagnostics.environmentText(
+        environment: "", screens: [], persistent: [:], finderExtension: $0)
+    }
+    #expect(!text([]).contains("Finder extension"))
+    #expect(
+      text(["registered: 1"]).contains("\n\nFinder extension:\nregistered: 1\n\nChanged settings"))
+  }
+
+  /// 真的问一遍这台 Mac（只读）：两个系统工具的输出认得出来，没有带出路径
+  @MainActor @Test func finderExtensionOnThisMac() async {
+    let lines = await Diagnostics.finderExtensionLines()
+    #expect(lines.first?.hasPrefix("enabled in System Settings: ") == true)
+    #expect(lines.contains { $0.wholeMatch(of: /registered: \d+/) != nil })
+    #expect(lines.contains { $0.hasPrefix("this app started: ") })
+    #expect(!lines.contains { $0.contains("/Users/") || $0.contains(NSHomeDirectory()) })
+  }
+
   /// 日志窗口的筛选：功能、只看问题、搜索（不分大小写，查话和功能）
   @MainActor @Test func viewerFilters() {
     let entries = [

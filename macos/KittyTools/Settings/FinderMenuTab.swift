@@ -832,15 +832,15 @@ private struct FolderRow: View {
   }
 }
 
-private nonisolated struct FinderSystemStatus: Sendable, Equatable {
+nonisolated struct FinderSystemStatus: Sendable, Equatable {
   let enabled: Bool
   let automation: Permissions.AutomationState
   let inICloud: Bool
 }
 
 /// 串行读系统状态，避免冷启动 FinderSync 的同步 IPC 挡住首帧，也避免来回切页时并发询问。
-/// 只返回值，不碰窗口、SwiftUI 或授权请求。已给定的值（截图、复查扩展）不再查。
-private actor FinderSystemReader {
+/// 只返回值，不碰窗口、SwiftUI 或授权请求。已给定的值（截图、复查扩展）不再查。诊断包也用它读开没开。
+actor FinderSystemReader {
   static let shared = FinderSystemReader()
 
   func read(enabled: Bool?, automation: Permissions.AutomationState?, inICloud: Bool?)
