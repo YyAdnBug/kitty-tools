@@ -181,8 +181,7 @@ internal static class TranslateHost
     /// <summary>
     /// 截图翻译：原文按设置记进剪贴板历史、或当成复制一次（F6）；浮窗照「浮窗位置」放（跟随鼠标 / 上次位置，D2 照 mac）。
     /// </summary>
-    /// <param name="shot">不用了（0.12.1 起浮窗上没有「盖回原图」，PLAN-v70 R431）：截图那边还在传，等它不传了连同 TranslateOverlayShot 一起删。</param>
-    public static void ShowRecognized(string text, TranslateOverlayShot? shot = null)
+    public static void ShowRecognized(string text)
     {
         if (SettingsService.Current.TranslateCopyRecognized && ClipboardWriter.WriteText(text))
         {

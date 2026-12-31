@@ -480,7 +480,7 @@ internal sealed partial class SelectionOverlayWindow
 
     private CanvasGeometry TextMask(ICanvasResourceCreator creator)
     {
-        var mask = CanvasGeometry.CreateRectangle(creator, ToDip(_pickedSelection));
+        var mask = CanvasGeometry.CreateRoundedRectangle(creator, ToDip(_pickedSelection), SelectionRadius, SelectionRadius);
         foreach (var box in _picker.LineBoxes)
         {
             using var hole = CanvasGeometry.CreateRoundedRectangle(creator, TextBlockRect(box, 3), 4, 4);

@@ -25,6 +25,9 @@ internal sealed class TextProofPicture
     /// <summary>一个像素摆成多少 DIP。</summary>
     private readonly double _unit;
     private double _fit;
+
+    /// <summary>用户自己缩放过（Ctrl + 滚轮、捏合）：没有就一直跟着窗口。只比倍数不行——系统还没照上一次的 ChangeView 改完、又变宽一次，会当成放大过。</summary>
+    private bool _zoomed;
     private IReadOnlyList<RectD> _highlighted = Array.Empty<RectD>();
 
     /// <summary>pick：在图上点了这里（图的像素）。</summary>
@@ -75,6 +78,11 @@ internal sealed class TextProofPicture
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
         _scroll.SizeChanged += (_, _) => Fit(width * _unit);
+        _scroll.AddHandler(
+            UIElement.PointerWheelChangedEvent,
+            new PointerEventHandler((_, args) => _zoomed |= args.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control)),
+            handledEventsToo: true);
+        _scroll.DirectManipulationStarted += (_, _) => _zoomed = true;
     }
 
     public FrameworkElement View => _scroll;
@@ -88,12 +96,19 @@ internal sealed class TextProofPicture
             return;
         }
 
-        var follows = _fit == 0 || _scroll.ZoomFactor <= _fit * 1.001;
+        var follows = !_zoomed || _scroll.ZoomFactor <= _fit * 1.001;
         _fit = next;
         _scroll.MinZoomFactor = (float)next;
-        if (follows)
+        if (!follows)
         {
-            _scroll.ChangeView(null, null, (float)next, disableAnimation: true);
+            return;
+        }
+
+        _zoomed = false;
+        if (!_scroll.ChangeView(null, null, (float)next, disableAnimation: true))
+        {
+            // 图还没排好，系统不理（交回 false）：下一拍再来一次
+            _ = _scroll.DispatcherQueue.TryEnqueue(() => _scroll.ChangeView(null, null, (float)_fit, disableAnimation: true));
         }
     }
 

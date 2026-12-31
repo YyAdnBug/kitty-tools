@@ -110,4 +110,13 @@ public sealed class MultiPasteTests
         Assert.IsNull(OcrHit.Snippet(null, new[] { "x" }));
         Assert.AreEqual("a b", OcrHit.Clean("a\n\t b"));
     }
+
+    [TestMethod]
+    public void OcrSearchIgnoresSpacesBetweenCjk()
+    {
+        // 旧版存下的：字和字之间有空格；新存的带换行
+        Assert.AreEqual("发票号码 12345678", OcrHit.Searchable("发 票 号 码 12345678"));
+        Assert.AreEqual("hello world 发票号码", OcrHit.Searchable("hello world\n发票\n号码"));
+        StringAssert.Contains(OcrHit.Snippet("上 面 的 字\n发 票 号 码 12345678", new[] { "发票" })!, "发票号码 12345678");
+    }
 }

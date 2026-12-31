@@ -47,7 +47,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     private Border _toolbar;
     private readonly StyleTray _styleTray;
     private readonly List<(AnnotationKind? Tool, Button Button)> _toolButtons = new();
-    /// <summary>跨屏时不能用的钮（PLAN-v30 §4，X2：裁剪、长截图、录屏、开着盖回截图时的翻译；十种工具另在 _toolButtons），和它们原来的悬停提示。</summary>
+    /// <summary>跨屏时不能用的钮（PLAN-v30 §4，X2：裁剪、撤销、重做、长截图、录屏、开着盖回截图时的翻译；十种工具另在 _toolButtons），和它们原来的悬停提示。</summary>
     private readonly List<Button> _singleScreenButtons = new();
     private readonly Dictionary<Button, object?> _spanTips = new();
     private bool _spanChrome;
@@ -717,13 +717,15 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     private void StepHistory(bool redo)
     {
-        if (IsDraggingAnnotation)
+        // 跨屏时出的图不带标注：撤销、重做把打码放回来的话，屏上盖着、出去的图没盖（PLAN-v64 §8）
+        if (IsDraggingAnnotation || RefusedBySpan())
         {
             return;
         }
 
         CommitText();
-        if (!(redo ? _document.Redo() : _document.Undo()))
+        // 选区已经挪到别的屏上去了：这块屏上画过的也不放回来
+        if (_session.SelectionScreen != _screen || !(redo ? _document.Redo() : _document.Undo()))
         {
             Beep();
             return;
@@ -891,9 +893,11 @@ internal sealed partial class SelectionOverlayWindow : Window
         extras.Children.Add(_cropButton);
         _undoButton = ShotButton(Glyphs.Undo, T("撤销"), T("撤销"), "undo");
         _undoButton.Click += Act(Undo);
+        _singleScreenButtons.Add(_undoButton);
         extras.Children.Add(_undoButton);
         _redoButton = ShotButton(Glyphs.Redo, T("重做"), T("重做"), "redo");
         _redoButton.Click += Act(Redo);
+        _singleScreenButtons.Add(_redoButton);
         extras.Children.Add(_redoButton);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
@@ -2857,10 +2861,10 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// 松开鼠标就来的 Ctrl+C（PLAN-v63，mac isStrayCopy；多久算、为什么在 Core ShotKeys.IsStrayCopy）。是不是别的程序发的问系统，
     /// 问不出来按键盘算。
     /// </summary>
-    private bool IsStrayCopy()
+    internal static bool IsStrayCopy(long releasedAt)
     {
         var injected = GetCurrentInputMessageSource(out var source) && source.Origin == 2 /* IMO_INJECTED */;
-        var stray = ShotKeys.IsStrayCopy((Environment.TickCount64 - _releasedAt) / 1000.0, injected);
+        var stray = ShotKeys.IsStrayCopy((Environment.TickCount64 - releasedAt) / 1000.0, injected);
         if (stray)
         {
             Log.Info($"screenshot.stray-copy injected={injected}");
@@ -2885,7 +2889,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         var control = IsDown(Windows.System.VirtualKey.Control);
         var shift = IsDown(Windows.System.VirtualKey.Shift);
         var alt = IsDown(Windows.System.VirtualKey.Menu);
-        if (e.Key == Windows.System.VirtualKey.C && control && !shift && !alt && IsStrayCopy())
+        if (e.Key == Windows.System.VirtualKey.C && control && !shift && !alt && IsStrayCopy(_releasedAt))
         {
             e.Handled = true;
             return;

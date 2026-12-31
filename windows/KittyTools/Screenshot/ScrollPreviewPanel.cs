@@ -142,18 +142,12 @@ internal sealed partial class ScrollPreviewPanel
         var annotate = SelectionOverlayWindow.ToolbarButton(Glyphs.Edit, T("标注（A）"), T("标注"));
         annotate.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Annotate);
         var save = SelectionOverlayWindow.ToolbarButton(
-            Glyphs.Save, L10n.Id("shot.keyTip", "{0}（{1}）", ScreenshotOutput.SaveTitle, "Ctrl+S"), T("存储"), width: 30);
+            Glyphs.Save, L10n.Id("shot.keyTip", "{0}（{1}）", ScreenshotOutput.SaveTitle, "Ctrl+S"), T("存储"));
         save.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Save);
-        var saveMenu = SelectionOverlayWindow.ToolbarButton(Glyphs.ChevronDown, T("{0} / 另存为…", ScreenshotOutput.SaveTitle), T("更多存储选项"), width: 14);
-        // 和存储贴着（mac 之间 0），小一号、次要色
-        saveMenu.Margin = new Thickness(-2, 0, 0, 0);
-        if (saveMenu.Content is FontIcon chevron)
-        {
-            chevron.FontSize = 9;
-            chevron.Foreground = new SolidColorBrush(Theme.Shot.HudSecondaryLabel);
-        }
-
-        saveMenu.Click += (_, _) => ToggleSaveMenu(save, saveMenu);
+        var saveMenu = SelectionOverlayWindow.ToolbarButton(Glyphs.ChevronDown, T("{0} / 另存为…", ScreenshotOutput.SaveTitle), T("更多存储选项"));
+        // 和截图工具栏同一种一对：▾ 小一号、次要色，悬停底是一整块（mac dd4e9b07，BarButton.join）
+        var savePair = SelectionOverlayWindow.CaretPair(save, saveMenu, _ => ToggleSaveMenu(save, saveMenu));
+        savePair.VerticalAlignment = VerticalAlignment.Center;
         var cancel = SelectionOverlayWindow.ToolbarButton(Glyphs.Close, T("取消（Esc）"), T("取消"));
         cancel.Click += (_, _) => ScrollingCapture.Cancel();
         var done = SelectionOverlayWindow.AccentCircleButton(
@@ -173,7 +167,7 @@ internal sealed partial class ScrollPreviewPanel
             HorizontalAlignment = HorizontalAlignment.Center,
             // 这一排 200 宽，比内容宽多 4：两边各探进边距 2（同 mac），不然会被裁
             Margin = new Thickness(-2, 6, -2, 0),
-            Children = { _auto, annotate, BarSeparator(), save, saveMenu, BarSeparator(), cancel, done },
+            Children = { _auto, annotate, BarSeparator(), savePair, BarSeparator(), cancel, done },
         };
         foreach (var child in buttons.Children)
         {
