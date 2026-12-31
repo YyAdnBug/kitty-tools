@@ -51,7 +51,8 @@ internal sealed class BarShade(double from, double away, SpringSpec spring, doub
 
         _leftAt = 0;
         var since = (Stopwatch.GetTimestamp() - _grewAt) / (double)Stopwatch.Frequency;
-        var settle = Motion.Reduced ? MotionCurves.ReducedFadeSeconds : spring.SettleSeconds;
+        // 减弱动画时栏淡入 0.2 秒，菜单（收起时当场没的那种）当场出来
+        var settle = !Motion.Reduced ? spring.SettleSeconds : leaves <= 0 ? 0 : MotionCurves.ReducedFadeSeconds;
         if (_grewAt == 0 || since >= settle)
         {
             Paint(ds, radius, 1, 0, 1);

@@ -633,6 +633,7 @@ internal sealed partial class ScreenshotSession
             return false;
         }
 
+        target.SelectedAnew();
         SetSelection(target.Screen, new RectD(left - bounds.Left, top - bounds.Top, right - left, bottom - top));
         GiveKeyboard(target);
         LogSelected();
@@ -817,10 +818,13 @@ internal sealed partial class ScreenshotSession
         }
     }
 
+    /// <summary>一键打码还在识字：这一次不出图，那块屏响一声、说一句（mac output；点哪颗钮、按哪个键、双击都走到这里）。</summary>
+    private bool RefusedByRedaction() => _overlays.Any(overlay => overlay.RefusedByRedaction());
+
     /// <param name="pasteInto">拷完切到这个程序、替用户贴上（ShotPaste）；null = 只拷贝。</param>
     public async Task CopySelectionAsync(ShotPaste.Target? pasteInto = null)
     {
-        if (!HasSelection || SelectionScreen is not { } screen || !TryBeginOutput())
+        if (!HasSelection || SelectionScreen is not { } screen || RefusedByRedaction() || !TryBeginOutput())
         {
             return;
         }
@@ -833,36 +837,42 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
-        string? copied = null;
         if (png is not null)
         {
             // 先进历史再写剪贴板（mac output）：剪贴板被别的程序占着、没拷成，图还在历史里
             _ = RecordHistory(screen, selection, png);
-            var rect = OutputPixels(screen, selection);
-            copied = await ScreenshotOutput.CopyQuietlyAsync(png, rect.Width, rect.Height, scale: screen.Scale);
         }
 
         var origin = GlobalRect(screen, selection);
         SaveLast(origin);
         Finish();
-        // 飞入 + 角落缩略图（PLAN-v2 §3.8 / D5）
-        if (copied is not null && png is not null)
+        // 遮罩一收就起飞（飞入 + 角落缩略图，PLAN-v2 §3.8 / D5），边飞边拷（PLAN-v63，mac output）。
+        // ponytail: 飞的那张从 PNG 解，所以还是编好了才收遮罩；mac 拿位图直接飞、编码也在飞的时候做，要跟上就让 ShotToss 收位图
+        if (png is null)
         {
-            ShotFeedback.Copied(png, origin, copied);
-            // 贴进 App（PLAN-v63）：排在自动上传前面，传完的链接会顶掉剪贴板里的图
-            if (pasteInto is not null)
-            {
-                await ShotPaste.PasteAsync(pasteInto);
-            }
-
-            // 截完自动上传（PLAN-v51，同 mac output）：拷成了才传。它拿这一刻的剪贴板号判断后来有没有被别处写过
-            ShotUploader.Auto(png, screen.Scale);
+            return;
         }
+
+        // 多大问图自己：带阴影边的窗口截图比选区大一圈
+        var (width, height) = PngInfo.Size(png) ?? (origin.Width, origin.Height);
+        if (await ShotFeedback.Copied(png, origin, () => ScreenshotOutput.CopyQuietlyAsync(png, width, height, scale: screen.Scale)) is null)
+        {
+            return;
+        }
+
+        // 贴进 App（PLAN-v63）：排在自动上传前面，传完的链接会顶掉剪贴板里的图
+        if (pasteInto is not null)
+        {
+            await ShotPaste.PasteAsync(pasteInto);
+        }
+
+        // 截完自动上传（PLAN-v51，同 mac output）：拷成了才传。它拿这一刻的剪贴板号判断后来有没有被别处写过
+        ShotUploader.Auto(png, screen.Scale);
     }
 
     public async Task SaveSelectionAsync(bool saveAs)
     {
-        if (!HasSelection || SelectionScreen is not { } screen || !TryBeginOutput())
+        if (!HasSelection || SelectionScreen is not { } screen || RefusedByRedaction() || !TryBeginOutput())
         {
             return;
         }
@@ -883,7 +893,7 @@ internal sealed partial class ScreenshotSession
 
         // 另存为点了取消还能接着标：没画标注的那张和画了哪些，趁冻结帧还在先取好（截图历史关着也要）
         var taken = saveAs ? Take(screen, selection, png) : null;
-        var recorded = taken is not null && ShotHistory.IsOn ? RecordAsync(taken) : RecordHistory(screen, selection, png);
+        var recorded = taken is not null && ShotHistory.IsOn ? RecordAsync(taken, png) : RecordHistory(screen, selection, png);
         var origin = GlobalRect(screen, selection);
         SaveLast(origin);
         Finish();
@@ -910,11 +920,7 @@ internal sealed partial class ScreenshotSession
         }
         else
         {
-            path = await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: scale);
-            if (path is not null)
-            {
-                ShotFeedback.Saved(png, origin, path);
-            }
+            path = await ShotFeedback.Saved(png, origin, () => ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: scale));
         }
 
         if (path is null)
@@ -988,6 +994,8 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
+        // 刚取消、还在淡的遮罩当场收：不然截进图里（Start 同）
+        SelectionOverlayWindow.EndLeaving();
         if (SavedRegion(recording: false) is not { } global)
         {
             NoticeHost.Show(T("还没有上次区域"), T("先截一次图，再按这个热键"), NoticeTone.Normal);
@@ -1055,9 +1063,9 @@ internal sealed partial class ScreenshotSession
                 // 先进历史再拷（同 CopySelectionAsync）：没拷成图也还在历史里
                 _ = ShotHistory.RecordAsync(png, global.Width, global.Height, screen.Scale, ShotKind.Shot, frame: global,
                     source: source);
-                if (await ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: screen.Scale) is { } copied)
+                if (await ShotFeedback.Copied(
+                        png, global, () => ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: screen.Scale)) is not null)
                 {
-                    ShotFeedback.Copied(png, global, copied);
                     ShotUploader.Auto(png, screen.Scale);
                 }
             }
@@ -1085,9 +1093,9 @@ internal sealed partial class ScreenshotSession
             {
                 // 先进历史再拷（同 CopySelectionAsync）：没拷成图也还在历史里
                 _ = ShotHistory.RecordAsync(png, global.Width, global.Height, scale, ShotKind.Shot, frame: global, source: source);
-                if (await ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: scale) is { } copied)
+                if (await ShotFeedback.Copied(
+                        png, global, () => ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: scale)) is not null)
                 {
-                    ShotFeedback.Copied(png, global, copied);
                     ShotUploader.Auto(png, scale);
                 }
             }
@@ -1203,20 +1211,19 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
-        string? copied = null;
-        if (png is not null && screen is not null)
+        Finish();
+        if (png is null || screen is null)
         {
-            _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, screen.Scale, ShotKind.Scroll, frame: global, source: _sourceName);
-            // REVIEW R62：宽高用拼好的那张长图的，不是选区那块（1440 × 12000 的长图
-            // 以前在剪贴板历史、预览角标、「已复制截图」里都写着选区的大小）。
-            copied = await ScreenshotOutput.CopyQuietlyAsync(png, frame.Width, frame.Height, scale: screen.Scale);
+            return;
         }
 
-        Finish();
-        if (copied is not null && png is not null)
+        _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, screen.Scale, ShotKind.Scroll, frame: global, source: _sourceName);
+        // REVIEW R62：宽高用拼好的那张长图的，不是选区那块（1440 × 12000 的长图
+        // 以前在剪贴板历史、预览角标、「已复制截图」里都写着选区的大小）。
+        if (await ShotFeedback.Copied(
+                png, global, () => ScreenshotOutput.CopyQuietlyAsync(png, frame.Width, frame.Height, scale: screen.Scale)) is not null)
         {
-            ShotFeedback.Copied(png, global, copied);
-            ShotUploader.Auto(png, screen?.Scale ?? 1);
+            ShotUploader.Auto(png, screen.Scale);
         }
     }
 
@@ -1225,7 +1232,16 @@ internal sealed partial class ScreenshotSession
     /// （没记成是 null），存成文件的等它记好再标存到哪。没有标注时成品就是原图，直接拿 <paramref name="composed"/> 存，不再编一遍。
     /// </summary>
     internal Task<string?> RecordHistory(FrozenScreen screen, RectD selection, byte[] composed, bool pinned = false)
-        => ShotHistory.IsOn ? RecordAsync(Take(screen, selection, composed), pinned) : Task.FromResult<string?>(null);
+    {
+        if (ShotHistory.IsOn)
+        {
+            return RecordAsync(Take(screen, selection, composed), composed, pinned);
+        }
+
+        // 历史关着也记下来源：文件名里的「App」要它
+        ShotHistory.Reserve(composed, _sourceName);
+        return Task.FromResult<string?>(null);
+    }
 
     /// <summary>
     /// 刚出的一张图拆开的样子：没画标注的原图（后台编着；没标注时就是成品）、成品（和原图是同一张时 null）、标注、多大、在屏幕上的哪。
@@ -1252,11 +1268,15 @@ internal sealed partial class ScreenshotSession
             GlobalRect(screen, selection));
     }
 
-    private async Task<string?> RecordAsync(Taken taken, bool pinned = false)
-        => await taken.Original is { } png
+    private async Task<string?> RecordAsync(Taken taken, byte[] composed, bool pinned = false)
+    {
+        // 编号、来源这一刻就跟着成品定下：下面等原图编好时卡片已经起飞了
+        var id = ShotHistory.Reserve(composed, _sourceName);
+        return await taken.Original is { } png
             ? await ShotHistory.RecordAsync(
-                png, taken.Width, taken.Height, taken.Scale, ShotKind.Shot, taken.Annotations, taken.Composed, pinned, taken.Frame, _sourceName)
+                png, taken.Width, taken.Height, taken.Scale, ShotKind.Shot, taken.Annotations, taken.Composed, pinned, taken.Frame, _sourceName, id)
             : null;
+    }
 
     /// <summary>
     /// 进遮罩那一刻前台窗口所属的程序名（截图历史的「来源」，PLAN-v9 S13）；是我们自己、拿不到时 null。
@@ -1331,7 +1351,7 @@ internal sealed partial class ScreenshotSession
             return null;
         }
 
-        // 一键打码还在识字：等它盖完再出图，号码不跟着图出去（PLAN-v18 S17）
+        // 兜底：一键打码还在识字就走到这里的（识字、交给翻译浮窗的别的路），等它盖完再出，号码不跟着图出去（PLAN-v18 S17）
         await overlay.RedactionDone;
         return await overlay.ExportPngAsync();
     }

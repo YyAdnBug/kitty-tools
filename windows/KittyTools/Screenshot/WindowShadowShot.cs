@@ -6,6 +6,7 @@
 // 窗口的圆角（CornerRadius）：Windows 11 默认 8 DIP，DWMWA_WINDOW_CORNER_PREFERENCE 说不要圆角的、最大化的、Windows 10 是直角，小圆角 4。
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
+using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Effects;
@@ -24,6 +25,18 @@ internal static partial class WindowShadowShot
 
     /// <summary>出图四周的阴影边多宽（物理像素；钉图按它切掉阴影边，块 4 复查 B5）。</summary>
     internal static int MarginPixels(double scale) => (int)Math.Round(Margin * (float)scale);
+
+    /// <summary>
+    /// 这张图在屏幕上占的那一块：四周带着阴影边的窗口截图比选区（窗口）大一圈，卡片从这么大的地方起飞、按它的比例排（mac 的 frame 就是这一圈）；
+    /// 别的就是选区。
+    /// </summary>
+    internal static PixelBounds Framed(byte[] png, PixelBounds region, double scale)
+    {
+        var (width, height) = PngInfo.Size(png) ?? default;
+        var margin = PinFrame.ShadowMargin(width, height, region.Width, region.Height, MarginPixels(scale));
+        return new PixelBounds(region.Left - margin, region.Top - margin, region.Right + margin, region.Bottom + margin);
+    }
+
     private const float OffsetY = 6;
     private const float Blur = 12;
 

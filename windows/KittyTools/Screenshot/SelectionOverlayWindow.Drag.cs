@@ -38,11 +38,18 @@ internal sealed partial class SelectionOverlayWindow
         _canvas.Invalidate();
     }
 
-    /// <summary>选区没了、重新框、选上次区域：拖开的都回到贴着选区。</summary>
+    /// <summary>选区没了、重新框：拖开的都回到贴着选区。</summary>
     private void ForgetDragged()
     {
         _toolbarOrigin = null;
         _sizeOrigin = null;
+    }
+
+    /// <summary>选区换成了上次区域、落在这块屏上（ScreenshotSession.SelectLastRegion）：拖开的回来，点过的那条边也不再粗着（mac select）。</summary>
+    internal void SelectedAnew()
+    {
+        ForgetDragged();
+        _activeHandle = null;
     }
 
     /// <summary>

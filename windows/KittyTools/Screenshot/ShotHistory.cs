@@ -169,6 +169,27 @@ internal sealed class ShotHistory
 
     public static string? SourceFor(byte[] png) => Sources.TryGetValue(png, out var source) ? source : null;
 
+    /// <summary>
+    /// 刚出的成品先把编号、来源定下（开始记之前）：画了标注的要先编没画标注的那张，等它的时候卡片已经起飞、文件名也在取了
+    /// （PLAN-v63，遮罩一收就起飞）。历史关着时只记来源，返回 null。编号交给 RecordAsync 的 id。
+    /// </summary>
+    public static string? Reserve(byte[] png, string? source)
+    {
+        if (source is not null)
+        {
+            Sources.AddOrUpdate(png, source);
+        }
+
+        if (!IsOn)
+        {
+            return null;
+        }
+
+        var id = NewId();
+        Reserved.AddOrUpdate(png, id);
+        return id;
+    }
+
     private static void Remember(string id, byte[]? png)
     {
         if (png is not null)
@@ -186,7 +207,7 @@ internal sealed class ShotHistory
 
     /// <summary>
     /// 截图 / 长截图：<paramref name="originalPng"/> 是没画标注的那张，<paramref name="composedPng"/> 是画了标注的成品
-    /// （缩略图画成品，历史里一眼看到的就是最后那张；没有标注时传 null）。返回这一条的编号，没记返回 null。
+    /// （缩略图画成品，历史里一眼看到的就是最后那张；没有标注时传 null）。id：编号先定好的（Reserve）。返回这一条的编号，没记返回 null。
     /// </summary>
     public static async Task<string?> RecordAsync(
         byte[] originalPng,
@@ -198,7 +219,8 @@ internal sealed class ShotHistory
         byte[]? composedPng = null,
         bool pinned = false,
         PixelBounds? frame = null,
-        string? source = null)
+        string? source = null,
+        string? id = null)
     {
         // 文件名里的「App」要它（ScreenshotOutput.AppFor）：不记历史也留着，跟着图走
         if (source is not null)
@@ -215,7 +237,7 @@ internal sealed class ShotHistory
             return null;
         }
 
-        var id = NewId();
+        id ??= NewId();
         Reserved.AddOrUpdate(originalPng, id);
         if (composedPng is not null)
         {

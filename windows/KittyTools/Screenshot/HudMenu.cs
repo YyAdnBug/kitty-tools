@@ -103,9 +103,10 @@ internal sealed partial class HudMenu : Grid
             visual.CenterPoint = new Vector3((float)Math.Clamp(anchor.MidX - x, 0, size.Width), below ? 0 : (float)size.Height, 0);
             visual.Scale = new Vector3(0.94f, 0.94f, 1);
             visual.StartAnimation("Scale", Motion.CurveTo(visual.Compositor, Vector3.One, MotionCurves.Of(MotionCurve.Snap)!.Value));
+            Motion.FadeIn(this, MotionCurves.FadeInSeconds);
         }
 
-        Motion.FadeIn(this, Motion.Reduced ? MotionCurves.ReducedFadeSeconds : MotionCurves.FadeInSeconds);
+        // 系统关了动画效果：当场出现，连淡入都没有（mac 的 snap 减弱时不做动画，HUDMenu.show）
     }
 
     public void Dismiss()

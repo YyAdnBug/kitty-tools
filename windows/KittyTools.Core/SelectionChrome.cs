@@ -347,18 +347,12 @@ public static class SelectionChrome
             Math.Clamp(Math.Round(height), 1, Math.Max(1, bounds.Bottom - top)));
     }
 
-    /// <summary>译文卡片的宽同选区、夹在这两个数之间（DIP，mac TranslationCard.minWidth / maxWidth）。</summary>
-    public const double CardMinWidth = 240;
-
+    /// <summary>译文卡片的宽同选区，不超过这么多（DIP，mac TranslationCard.maxWidth；最窄多少在 OverlayPage.CardMinWidth）。</summary>
     public const double CardMaxWidth = 420;
 
     /// <summary>译文卡片的标题（也是读屏名，PLAN-v18 S7 S9）：没有放不下的段时就是「译文」。</summary>
     public static string CardTitle(int leftovers)
         => leftovers > 1 ? T("放不下的 {0} 段译文", leftovers) : leftovers == 1 ? T("放不下的译文") : T("译文");
-
-    /// <summary>就地翻译完的顶部提示：到字号下限也放不下的段图上留着原文，译文在卡片里（mac translatedHint）。</summary>
-    public static string TranslatedHint(int leftovers, bool drewAny)
-        => leftovers == 0 ? T("已替换为译文") : drewAny ? T("有 {0} 段放不下，译文放在卡片里", leftovers) : T("选区太小，译文放在卡片里");
 
     /// <summary>
     /// 译文卡片放哪（mac cardPlacement，PLAN-v18 S7 / 拍板 B3；DIP、左上原点）：选区外、工具栏的另一侧（栏在下面挂上面、栏在上面挂下面），

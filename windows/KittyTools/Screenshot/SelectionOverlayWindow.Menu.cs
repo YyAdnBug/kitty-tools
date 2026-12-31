@@ -50,6 +50,14 @@ internal sealed partial class SelectionOverlayWindow
                 DismissMenu();
             }
         }), handledEventsToo: true);
+        // 松左键的时刻（IsStrayCopy）：按钮会把松手标成处理过的，所以挂在根上、处理过的也要
+        _root.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (e.GetCurrentPoint(_root).Properties.PointerUpdateKind == Microsoft.UI.Input.PointerUpdateKind.LeftButtonReleased)
+            {
+                _releasedAt = Environment.TickCount64;
+            }
+        }), handledEventsToo: true);
     }
 
     private static bool Within(object source, DependencyObject container)
