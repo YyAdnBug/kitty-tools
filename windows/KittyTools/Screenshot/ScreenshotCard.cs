@@ -1880,11 +1880,7 @@ internal sealed partial class ScreenshotCard : Window
         {
             // 系统关了动画效果：不滑，内容 0.2 s 淡掉再关窗口（mac 原地淡出；窗口自己淡不了，系统的细边框和阴影到关的那一刻才走，复查 C10）
             Motion.Fade(_root, 0, 0.2);
-            var later = DispatcherQueue.CreateTimer();
-            later.Interval = TimeSpan.FromSeconds(0.2);
-            later.IsRepeating = false;
-            later.Tick += (_, _) => CloseNow();
-            later.Start();
+            OneShotTimer.Run(DispatcherQueue, TimeSpan.FromSeconds(0.2), CloseNow);
             return;
         }
 
@@ -1893,17 +1889,13 @@ internal sealed partial class ScreenshotCard : Window
         var right = Displays.MonitorBoundsAt(_baseX, (int)Math.Round(_y)).Right;
         _exit = (right - _baseX) / _scale + (velocity is null ? 34 : 0);
         // 兜底：1.5 s 还没走完（帧不来了、屏幕睡了）照样关掉，卡片不会卡在屏外不关（mac 同）
-        var fallback = DispatcherQueue.CreateTimer();
-        fallback.Interval = TimeSpan.FromSeconds(1.5);
-        fallback.IsRepeating = false;
-        fallback.Tick += (_, _) =>
+        OneShotTimer.Run(DispatcherQueue, TimeSpan.FromSeconds(1.5), () =>
         {
             if (Moving.Contains(this))
             {
                 CloseNow();
             }
-        };
-        fallback.Start();
+        });
         if (velocity is { } speed)
         {
             _offsetVelocity = Math.Max(speed, ShelfSwipe.MinFling);

@@ -225,7 +225,7 @@ internal static partial class Motion
 
     /// <summary>
     /// 刚摆出来就是停稳的样子：WinUI 的开关第一次套模板时，「开」那一态也照放 0.1 秒左右的动画——换页、重建之后整页的开关先灰一下再变成强调色
-    /// （mac 换页是整页当场换好）。头一次排好版时把每组状态的动画跳到底，之后拨它照常动。
+    /// （mac 换页是整页当场换好）；分段里选中的那一段的底也是从没有淡成强调色的。头一次排好版时把每组状态的动画跳到底，之后点它照常动。
     /// </summary>
     public static T StartSettled<T>(T control) where T : Control
     {
@@ -246,10 +246,24 @@ internal static partial class Motion
             return;
         }
 
+        // 分段的底（ToggleButton 模板里的 BrushTransition）：先摘掉过渡再把现在这一态重走一遍，当场就是选中的颜色
+        var presenter = root as ContentPresenter;
+        var transition = presenter?.BackgroundTransition;
+        if (presenter is not null && transition is not null)
+        {
+            presenter.BackgroundTransition = null;
+        }
+
         foreach (var group in VisualStateManager.GetVisualStateGroups(root))
         {
             try
             {
+                if (transition is not null && group.CurrentState is { Name: var state } && state != "Normal")
+                {
+                    VisualStateManager.GoToState(control, "Normal", false);
+                    VisualStateManager.GoToState(control, state, false);
+                }
+
                 group.CurrentState?.Storyboard?.SkipToFill();
             }
             catch (Exception ex)
@@ -257,6 +271,11 @@ internal static partial class Motion
                 // 那一组没在放：没什么可跳的
                 Log.Warn($"motion.settle-failed {ex.GetType().Name}");
             }
+        }
+
+        if (presenter is not null && transition is not null)
+        {
+            presenter.BackgroundTransition = transition;
         }
     }
 

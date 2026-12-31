@@ -206,17 +206,13 @@ internal sealed unsafe partial class NoticeHost
         // 头 1 秒是淡的，之后 0.12 秒亮起来
         Motion.IslandDim(buttons, 0.4f, 0.001);
         var generation = _generation;
-        var ready = _window.DispatcherQueue.CreateTimer();
-        ready.IsRepeating = false;
-        ready.Interval = TimeSpan.FromMilliseconds(QuestionGuardMs);
-        ready.Tick += (_, _) =>
+        OneShotTimer.Run(_window.DispatcherQueue, TimeSpan.FromMilliseconds(QuestionGuardMs), () =>
         {
             if (generation == _generation)
             {
                 Motion.Fade(buttons, 1f, MotionCurves.FadeInSeconds);
             }
-        };
-        ready.Start();
+        });
 
         var rule = new Border { Height = 1, Background = new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255)) };
         var footer = new Grid();

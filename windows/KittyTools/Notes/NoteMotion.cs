@@ -298,66 +298,80 @@ internal static class NoteMotion
         clip.StartAnimation("RightInset", animation);
     }
 
-    /// <summary>每个在长 / 缩的元素正跑着的那一段（再来一段时先停掉它）。</summary>
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, Storyboard> Frames = new();
+    /// <summary>在长 / 缩的一块：左、上、宽、高和透明度各一根弹簧。</summary>
+    private sealed class Growing
+    {
+        private readonly double[] _sides = new double[4];
+
+        public Growing(FrameworkElement element)
+        {
+            // 弱引用：表里的值别抓着自己的键
+            var target = new WeakReference<FrameworkElement>(element);
+            Sides = Enumerable.Range(0, 4).Select(side => new FrameSpring(value =>
+            {
+                _sides[side] = value;
+                if (side == 3 && target.TryGetTarget(out var view))
+                {
+                    Place(view, new RectD(_sides[0], _sides[1], _sides[2], _sides[3]));
+                }
+            })).ToArray();
+            Fade = new FrameSpring(value =>
+            {
+                if (target.TryGetTarget(out var view))
+                {
+                    view.Opacity = Math.Clamp(value, 0, 1);
+                }
+            });
+        }
+
+        public FrameSpring[] Sides { get; }
+
+        public FrameSpring Fade { get; }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, Growing> Frames = new();
 
     /// <summary>
     /// 摆在 Canvas 里的一块从 from 长 / 缩到 to（位置和大小一起，沿 curve 的弹簧；是真的改大小，不是缩放：圆角、描边、阴影不跟着变形），
     /// fadeOut 时同时沿同一条弹簧淡掉：便签墙的编辑卡那块纸从卡片长到中央、收回时缩回去（mac NotesWallView WallSheetPaper）。
-    /// XAML 的依赖动画（Canvas.Left / Top、Width、Height 在界面线程上跑：只有一块纯色的纸，不排字）；系统关了动画效果、curve 是 Instant 时直接到 to。
+    /// 每帧自己设（FrameSpring），四个数在同一帧里一起到：交给 XAML 的动画时位置走合成器、大小走界面线程，头几帧位置还在半路、大小已经
+    /// 到头。from 就是眼下的位置时接着眼下的速度走（半路点开 / 收回，mac 弹簧换目标）。系统关了动画效果、curve 是 Instant 时直接到 to。
     /// 透明度走 XAML 的 Opacity（这块纸用着 XAML 的 Translation 投阴影，合成器那边一样不碰，PLAN-v45 复查 B1）。
     /// </summary>
     public static void FrameTo(FrameworkElement element, RectD from, RectD to, MotionCurve curve, bool fadeOut = false)
     {
-        if (Frames.TryGetValue(element, out var running))
+        var growing = Frames.GetValue(element, key => new Growing(key));
+        var spec = MotionCurves.Effective(curve, Motion.Reduced);
+        var midway = growing.Sides[0].IsRunning && from == FrameOf(element);
+        if (spec is null || !midway)
         {
-            running.Stop();
-            Frames.Remove(element);
+            foreach (var side in growing.Sides)
+            {
+                side.Stop();
+            }
         }
 
-        if (MotionCurves.Effective(curve, Motion.Reduced) is not { } spec)
+        growing.Fade.Stop();
+        element.Opacity = spec is null && fadeOut ? 0 : 1;
+        if (spec is not { } spring)
         {
             Place(element, to);
-            element.Opacity = fadeOut ? 0 : 1;
             return;
         }
 
         Place(element, from);
-        element.Opacity = 1;
-        var storyboard = new Storyboard();
-        foreach (var (property, start, end) in new[]
+        foreach (var (side, start, end) in new[]
                  {
-                     ("(Canvas.Left)", from.X, to.X), ("(Canvas.Top)", from.Y, to.Y), ("Width", from.Width, to.Width),
-                     ("Height", from.Height, to.Height),
+                     (0, from.X, to.X), (1, from.Y, to.Y), (2, from.Width, to.Width), (3, from.Height, to.Height),
                  })
         {
-            var frames = Motion.SpringFrames(start, end, spec);
-            Storyboard.SetTarget(frames, element);
-            Storyboard.SetTargetProperty(frames, property);
-            storyboard.Children.Add(frames);
+            growing.Sides[side].Start(start, end, spring);
         }
 
         if (fadeOut)
         {
-            var fade = Motion.SpringFrames(1, 0, spec);
-            Storyboard.SetTarget(fade, element);
-            Storyboard.SetTargetProperty(fade, "Opacity");
-            storyboard.Children.Add(fade);
+            growing.Fade.Start(1, 0, spring);
         }
-
-        // 停在终点（FillBehavior 默认 HoldEnd）；下一段开始前停掉它，属性回到本地值，所以本地值也先设成终点
-        storyboard.Completed += (_, _) =>
-        {
-            if (Frames.TryGetValue(element, out var current) && ReferenceEquals(current, storyboard))
-            {
-                Place(element, to);
-                element.Opacity = fadeOut ? 0 : 1;
-                storyboard.Stop();
-                Frames.Remove(element);
-            }
-        };
-        Frames.AddOrUpdate(element, storyboard);
-        storyboard.Begin();
     }
 
     /// <summary>这一刻画在哪、多大（FrameTo 走到一半时是半路的样子）：半路换目标时从这里接着走。</summary>

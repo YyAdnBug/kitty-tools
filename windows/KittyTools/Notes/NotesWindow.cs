@@ -455,7 +455,8 @@ internal sealed class NotesWindow : Window
         _wallHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _wallHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(240) });
         _wall.Children.Add(_wallHeader);
-        _wallCanvas = new Canvas();
+        // 靠左上角摆：定了高的内容比可见区矮时，默认会被放到正中（mac alignment: .topLeading）
+        _wallCanvas = new Canvas { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
         _wallScroll = new ScrollViewer { Content = _wallCanvas, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = true };
         _wallScroll.SizeChanged += (_, _) => ArrangeWall();
         // 滚动位置按段记：跨段才重排、建新露出来的卡片（R108）
@@ -1725,6 +1726,8 @@ internal sealed class NotesWindow : Window
         SettingsService.Current.NotesWindowLayout = _wallMode ? "wall" : "list";
         SettingsService.Save();
         CollapseCard();
+        // 分段、搜索框搬到列表那边去：墙顶上那一条留着原来的高，淡走的墙不往上跳
+        _wallHeader.MinHeight = _wallMode ? 0 : _wallHeader.ActualHeight;
         // 换过来的那个从头开始（mac 是新建的视图）：墙从顶上，列表滚到选中的那条
         if (_wallMode)
         {
@@ -3772,18 +3775,7 @@ internal sealed class NotesWindow : Window
         => new(rect.X + by, rect.Y + by, Math.Max(rect.Width - 2 * by, 1), Math.Max(rect.Height - 2 * by, 1));
 
     /// <summary>seconds 秒后在界面线程上做一次（编辑卡收回的动画放完时拆）。</summary>
-    private void After(double seconds, Action action)
-    {
-        var timer = DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromSeconds(seconds);
-        timer.IsRepeating = false;
-        timer.Tick += (sender, _) =>
-        {
-            sender.Stop();
-            action();
-        };
-        timer.Start();
-    }
+    private void After(double seconds, Action action) => OneShotTimer.Run(DispatcherQueue, TimeSpan.FromSeconds(seconds), action);
 
     // ---- 按键 ----
 

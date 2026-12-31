@@ -360,11 +360,7 @@ internal static class HudParts
                 spring?.Stop();
             }
         });
-        var wait = window.DispatcherQueue.CreateTimer();
-        wait.Interval = TimeSpan.FromMilliseconds(RiseDelayMs);
-        wait.IsRepeating = false;
-        wait.Tick += (_, _) => spring?.Start(offset, 0, Rise);
-        wait.Start();
+        OneShotTimer.Run(window.DispatcherQueue, TimeSpan.FromMilliseconds(RiseDelayMs), () => spring?.Start(offset, 0, Rise));
     }
 
     /// <summary>读屏念一句（开始、暂停、断了一路声音……；读屏没开时系统不念）。</summary>

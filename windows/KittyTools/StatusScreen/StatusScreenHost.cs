@@ -573,7 +573,7 @@ internal static partial class StatusScreenHost
         _guarding = true;
         Log.Warn("status.elevated-foreground");
         TakeForeground();
-        Timer(300, repeating: false, () =>
+        OneShotTimer.Run(DispatcherQueue.GetForCurrentThread()!, TimeSpan.FromMilliseconds(300), () =>
         {
             _guarding = false;
             if (Active && !_locked && ElevatedForeground())

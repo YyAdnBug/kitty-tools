@@ -2,8 +2,7 @@
 // Window 是原生对象：挂在它自己的 Closed / Activated 上、不摘的处理函数抓着窗口，或者窗口拿着计时器、计时器的 Tick 又抓着窗口
 // （停了也一样），都成了 .NET 认不出的环，关掉的窗口再也回收不了。XAML 控件的事件、AppWindow 的事件没有这个毛病。
 // 所以会关掉的窗口（不是藏起来留着下次用的那种），收尾、前台变化、自己的计时器都从这里走，关掉时一起摘掉。
-// 用完就扔的一次性计时器不用走这里，但它的 Tick 里别抓着它自己：要停用 sender.Stop()，不写 timer.Stop()。
-// （没到点的计时器没人拿着也照样会到：量过 40 个、中间一直强制回收，全到了。）
+// 用完就扔的一次性计时器走 OneShotTimer.Run（没到点的计时器没人拿着，垃圾回收一来就不触发了；自己拿着的，Tick 里要停用 sender.Stop()）。
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 

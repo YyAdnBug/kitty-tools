@@ -65,8 +65,6 @@ internal sealed class PeekingCat
     private readonly DispatcherQueue _queue;
     /// <summary>眨眼的计时，在界面上时才有：它是系统的对象，Tick 里抓着这只猫，一直拿着的话猫和它那几层图都放不掉。</summary>
     private DispatcherQueueTimer? _blink;
-    /// <summary>排着的「晚一拍再做」：留着引用直到走完，免得半路被回收</summary>
-    private readonly HashSet<DispatcherQueueTimer> _later = new();
     /// <summary>第一次进树了（锚点设好、探过头了）</summary>
     private bool _ready;
     private Vector2 _look;
@@ -353,17 +351,7 @@ internal sealed class PeekingCat
     /// <summary>晚 ms 毫秒再做（mac 的 Task.sleep 接着改状态）</summary>
     private void After(int ms, Action action)
     {
-        var timer = _queue.CreateTimer();
-        timer.Interval = TimeSpan.FromMilliseconds(ms);
-        timer.IsRepeating = false;
-        timer.Tick += (sender, _) =>
-        {
-            sender.Stop();
-            _later.Remove(sender);
-            Safely(action);
-        };
-        _later.Add(timer);
-        timer.Start();
+        OneShotTimer.Run(_queue, TimeSpan.FromMilliseconds(ms), () => Safely(action));
     }
 
     /// <summary>深色外观时头和爪子外面多一圈描边（深色底上看得出轮廓，同 mac）</summary>

@@ -586,19 +586,14 @@ public sealed partial class LauncherPanel : UserControl
         if (page.IsReview && !page.IsRunnable)
         {
             // 看全文刚出来那 1 秒「运行」是灰的：到点再画一次底栏（mac isSettled）
-            var timer = DispatcherQueue.CreateTimer();
-            timer.Interval = TimeSpan.FromMilliseconds(LauncherModel.ReviewDwellMs + 50);
-            timer.IsRepeating = false;
-            timer.Tick += (sender, _) =>
+            OneShotTimer.Run(DispatcherQueue, TimeSpan.FromMilliseconds(LauncherModel.ReviewDwellMs + 50), () =>
             {
-                sender.Stop();
                 if (Model?.Page == page)
                 {
                     _footerKey = string.Empty;
                     UpdateFooter();
                 }
-            };
-            timer.Start();
+            });
         }
     }
 

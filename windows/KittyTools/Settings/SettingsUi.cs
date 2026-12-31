@@ -852,6 +852,8 @@ internal static partial class SettingsUi
         {
             button.Resources[key] = ink;
         }
+
+        Motion.StartSettled(button);
     }
 
     /// <summary>窗口退到后台时分段里选中的那一段退成中性灰，回到前台换回强调色（macOS 26 起的系统分段控件）。改的是 SegmentLook 给这颗按钮自己建的画刷；高对比度不动。</summary>

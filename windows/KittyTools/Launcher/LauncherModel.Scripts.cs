@@ -337,19 +337,14 @@ internal sealed partial class LauncherModel
             if (!pending && Page == page)
             {
                 pending = true;
-                var timer = queue.CreateTimer();
-                timer.Interval = TimeSpan.FromMilliseconds(100);
-                timer.IsRepeating = false;
-                timer.Tick += (sender, _) =>
+                OneShotTimer.Run(queue, TimeSpan.FromMilliseconds(100), () =>
                 {
-                    sender.Stop();
                     pending = false;
                     if (Page == page)
                     {
                         PageChanged();
                     }
-                };
-                timer.Start();
+                });
             }
         });
 

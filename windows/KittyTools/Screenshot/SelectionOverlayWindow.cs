@@ -3430,15 +3430,11 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (cloaked)
         {
             // 万一第一帧一直不来（设备丢失之类），最多藏 300 ms，不能让遮罩隐身着吞掉输入。
-            var fallback = DispatcherQueue.CreateTimer();
-            fallback.Interval = TimeSpan.FromMilliseconds(300);
-            fallback.IsRepeating = false;
-            fallback.Tick += (_, _) =>
+            OneShotTimer.Run(DispatcherQueue, TimeSpan.FromMilliseconds(300), () =>
             {
                 CompositionTarget.Rendering -= OnRenderingWhileCloaked;
                 SetCloaked(false);
-            };
-            fallback.Start();
+            });
         }
         else if (_timer is not null)
         {

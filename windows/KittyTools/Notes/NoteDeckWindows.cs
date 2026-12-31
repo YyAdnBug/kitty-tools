@@ -1197,18 +1197,13 @@ internal sealed class NoteDeckColumnWindow : Window
             NoteMotion.FadeAlong(tab.Slot, 0, MotionCurve.Settle);
         }
 
-        var timer = DispatcherQueue.CreateTimer();
-        timer.Interval = MotionCurves.Of(MotionCurve.Settle)!.Value.Settle;
-        timer.IsRepeating = false;
-        timer.Tick += (sender, _) =>
+        OneShotTimer.Run(DispatcherQueue, MotionCurves.Of(MotionCurve.Settle)!.Value.Settle, () =>
         {
-            sender.Stop();
             foreach (var tab in gone)
             {
                 host.Children.Remove(tab.Slot);
             }
-        };
-        timer.Start();
+        });
     }
 
     private string Signature(NoteDeckLayout layout)

@@ -845,13 +845,7 @@ internal sealed unsafe partial class StatusScreenPanel
             var (outX, outY) = StatusScreenRules.Outward(_eyesEdge, _title);
             Motion.SlideTo(leaving, outX, outY, MotionCurve.Retract);
             // 缩完才拆：拆掉图层上就没有在播的动画了
-            var timer = DispatcherQueueTimer((int)Math.Ceiling(MotionCurves.Of(MotionCurve.Retract)!.Value.SettleSeconds * 1000));
-            timer.Tick += (sender, _) =>
-            {
-                sender.Stop();
-                _overlay?.Children.Remove(leaving);
-            };
-            timer.Start();
+            OneShotTimer.Run(leaving.DispatcherQueue, MotionCurves.Of(MotionCurve.Retract)!.Value.Settle, () => _overlay?.Children.Remove(leaving));
             return;
         }
 

@@ -567,11 +567,7 @@ internal sealed unsafe partial class NoticeHost
             // 正在退的记一下，别退两遍
             old.Tag = "leaving";
             Motion.IslandLeave(old, old.ActualWidth / 2, 0);
-            var gone = _window.DispatcherQueue.CreateTimer();
-            gone.IsRepeating = false;
-            gone.Interval = TimeSpan.FromSeconds(Motion.IslandLeaveSeconds + 0.03);
-            gone.Tick += (_, _) => _glanceRow.Children.Remove(old);
-            gone.Start();
+            OneShotTimer.Run(_window.DispatcherQueue, TimeSpan.FromSeconds(Motion.IslandLeaveSeconds + 0.03), () => _glanceRow.Children.Remove(old));
         }
     }
 

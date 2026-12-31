@@ -92,8 +92,10 @@ internal static partial class MotionScreenProbe
         bay.Hover(ids[1], inside: false);
         await SegmentAsync("notes-13-deck-open", area, () => bay.TapTab(ids[1]), 900);
         await SegmentAsync("notes-14-deck-close", area, () => bay.CloseSheet(byKeyboard: true), 900);
-        await SegmentAsync("notes-15-float", area, () => NoteFloats.Float(ids[3], from: null, dragging: false), 900);
-        await SegmentAsync("notes-16-tuck", area, () => NoteFloats.Tuck(ids[3]), 900);
+        // 从打开的便签里脱出来（右上角「浮在屏幕上」）：带着那张纸的位置，窗口就在那附近长出来
+        var screen = new RectInt32(_work.Left, _work.Top, _work.Width, _work.Height);
+        await SegmentAsync("notes-15-float", screen, () => NoteFloats.Float(ids[3], new Core.RectD(_work.Right - 520, 520, 440, 370), dragging: false), 900);
+        await SegmentAsync("notes-16-tuck", screen, () => NoteFloats.Tuck(ids[3]), 900);
         _backdrop = ground;
         NoteDeckBay.ProbeHold = false;
     }
