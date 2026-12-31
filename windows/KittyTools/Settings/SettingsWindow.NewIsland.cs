@@ -31,30 +31,41 @@ internal sealed partial class SettingsWindow
 
     /// <summary>
     /// 刘海岛 › 活动 ›「正在播放」的两行子行；返回的那个在「正在播放」拨了以后调：关着时两行变灰、橙字收起。跳动条听了又一直没声音时多一行橙字
-    /// （mac IslandMediaPage，正在播放、跳动条都开着才有）。
+    /// （mac IslandMediaPage，正在播放、跳动条都开着才有）。between：两行中间插什么（删掉了的「颜色」那一行，mac 排在歌词前面）。
     /// </summary>
-    private Action<bool> AddIslandMediaRows()
+    private Action<bool> AddIslandMediaRows(Action between)
     {
         var settings = SettingsService.Current;
-        Border? silent = null;
-        bool Warns() => settings.CapsuleNowPlaying && settings.IslandLiveBars && (NoticeAudio.Unsupported || NoticeAudio.HearsNothing);
+        Action<bool>? hearing = null;
         var rows = new List<Border>
         {
             Anchor("island.liveBars", AddToggle(T("跳动条跟着声音跳"), string.Empty, settings.IslandLiveBars, isOn =>
             {
                 settings.IslandLiveBars = isOn;
                 SettingsService.Save();
-                ShowRows(animate: true, (silent!, Warns()));
+                hearing?.Invoke(true);
             }, T("只听正在放歌的那个程序，算出高低就扔，不保存、不发送。"))),
         };
-        silent = AddCard(SettingsUi.Row(new TextBlock
-        {
-            Text = NoticeAudio.Unsupported ? T("这台电脑的 Windows 版本听不了单个程序的声音，条摆着不动") : T("没听到声音。换首歌再看"),
-            Foreground = Theme.Caution(),
-            TextWrapping = TextWrapping.Wrap,
-        }));
+        var deaf = new TextBlock { Foreground = Theme.Caution(), TextWrapping = TextWrapping.Wrap };
+        var silent = AddCard(SettingsUi.Row(deaf));
         SettingsUi.MarkChild(silent);
-        silent.Visibility = Warns() ? Visibility.Visible : Visibility.Collapsed;
+        void Hearing(bool animate)
+        {
+            deaf.Text = NoticeAudio.Unsupported ? T("这台电脑的 Windows 版本听不了单个程序的声音，条摆着不动") : T("没听到声音。换首歌再看");
+            var shown = settings.CapsuleNowPlaying && settings.IslandLiveBars && (NoticeAudio.Unsupported || NoticeAudio.HearsNothing);
+            if (animate)
+            {
+                ShowRows(animate: true, (silent, shown));
+            }
+            else
+            {
+                silent.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        Hearing(animate: false);
+        hearing = Hearing;
+        between();
 
         rows.Add(Anchor("island.lyrics", AddCard(Thumbnails.Row(T("歌词"), _ => T("歌名、艺人、专辑和时长会发给 lrclib.net 查词"),
             T("只查音乐 App 里放的歌，浏览器里放的不查。没有逐句时间的、查不到的歌不显示。选「在刘海下面」时一直垂着，指针碰到就收起让开。"),
@@ -78,7 +89,7 @@ internal sealed partial class SettingsWindow
                 SetCardEnabled(row, isOn);
             }
 
-            ShowRows(animate: true, (silent, Warns()));
+            Hearing(animate: true);
         };
     }
 

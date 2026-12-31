@@ -98,20 +98,22 @@ internal sealed partial class SettingsWindow
                     SetCardEnabled(color, isOn);
                 }
             });
-        media = AddIslandMediaRows();
-        // 「正在播放」下面的子行，删掉了的选项：改过才列
-        color = (Border?)RetiredRow("island.mediaColor", () => AddCombo(T("跳动条和进度条的颜色"), T("封面的颜色：跟着每首歌的封面变"),
-            new[] { T("封面的颜色"), T("强调色"), T("白色") }, Math.Max(Array.IndexOf(MediaRules.Colors, settings.CapsuleMediaColor), 0),
-            index =>
-            {
-                settings.CapsuleMediaColor = MediaRules.Colors[index];
-                SettingsService.Save();
-            }));
-        if (color is not null)
+        media = AddIslandMediaRows(() =>
         {
-            SettingsUi.MarkChild(color);
-            SetCardEnabled(color, settings.CapsuleNowPlaying);
-        }
+            // 删掉了的选项：改过才列
+            color = (Border?)RetiredRow("island.mediaColor", () => AddCombo(T("跳动条和进度条的颜色"), T("封面的颜色：跟着每首歌的封面变"),
+                new[] { T("封面的颜色"), T("强调色"), T("白色") }, Math.Max(Array.IndexOf(MediaRules.Colors, settings.CapsuleMediaColor), 0),
+                index =>
+                {
+                    settings.CapsuleMediaColor = MediaRules.Colors[index];
+                    SettingsService.Save();
+                }));
+            if (color is not null)
+            {
+                SettingsUi.MarkChild(color);
+                SetCardEnabled(color, settings.CapsuleNowPlaying);
+            }
+        });
 
         _content.Children.Add(HotKeysLink(HotKeyActions.Island));
         AddPluginAbout(Feature.Island);
