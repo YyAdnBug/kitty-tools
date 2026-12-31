@@ -51,7 +51,8 @@ final class SizeField: NSView, NSTextFieldDelegate {
       // 截图遮罩当 key：圆角外的黑边见 NSGlassEffectView.clipped
       let content = NSView()  // Style.HUD.glass 会给它图层：焦点环是加在它图层上的子图层
       content.autoresizingMask = [.width, .height]  // 玻璃按 Auto Layout 撑满它；掩码和那组约束一致
-      let effect = Style.HUD.glass(cornerRadius: Style.Radius.control, content: content)
+      let effect = Style.HUD.glass(
+        cornerRadius: Style.Radius.control, content: content, fill: Style.HUD.barFill)
       effect.autoresizingMask = [.width, .height]
       glassContent = content
       glass = effect

@@ -1050,13 +1050,16 @@ final class ScrollCaptureHUD: NSView {
         button.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
       }
       button.showsHover = !primary  // 粉圆是图，悬停底会在圆后面露出一块方角
+      if case .saveMenu = item, let body = buttons.last?.button {
+        row[row.count - 1] = body.join(button)  // 存储和它的 ▾ 拼成一颗（同截图工具栏）
+      } else {
+        row.append(button)
+      }
       buttons.append((item, button))
-      row.append(button)
     }
     autoButton = buttons[0].button
     let bar = NSStackView(views: row)
     bar.spacing = 2
-    bar.setCustomSpacing(0, after: buttons[2].button)  // 存储和它的 ▾ 贴着（同截图工具栏）
     bar.setCustomSpacing(4, after: buttons[4].button)  // 主圆钮前隔 4（同工具栏、录制条）
     // 按钮行就是内容那么宽。不设的话它在 centerX 对齐的竖栈里宽度不定（内容宽到面板内宽之间都满足约束，
     // hasAmbiguousLayout）：有时被拉满，按钮靠左排、整行偏左（截图自检里每次运行出现在不同的图上）

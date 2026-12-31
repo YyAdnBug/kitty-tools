@@ -256,6 +256,9 @@ struct ShotChromeTests {
       #expect(glass.cornerRadius == Style.Radius.panel && glass.contentView === bar.effect)
       #expect(glass.appearance?.name == .darkAqua)
       #expect(material.frame == bar.bounds)
+      // 垫的底：默认是 HUD 底色，截图那几条窄栏浅一档
+      #expect(bar.effect.layer?.backgroundColor == Style.HUD.fill.cgColor)
+      #expect(StyleBar().effect.layer?.backgroundColor == Style.HUD.barFill.cgColor)
       #expect(bar.layer?.borderWidth == 0 && bar.layer?.shadowPath == nil)
     } else {
       let effect = try #require(material as? NSVisualEffectView)
@@ -263,6 +266,79 @@ struct ShotChromeTests {
       #expect(material.frame == bar.bounds.insetBy(dx: 0.5, dy: 0.5))
       #expect(bar.layer?.borderWidth == 0.5 && bar.layer?.shadowPath != nil)
     }
+  }
+
+  // 窄栏的底调浅了也要看得清：玻璃「透明」时几乎全透，按垫的底直接压在白页面上算，主文字 ≥ 4.5:1；没选中的分段
+  // （坐在 chipFill 上）不比底是 0.82、字是 0.60 时差
+  @Test func barFillKeepsContrast() {
+    func contrast(fill: NSColor, chip: CGFloat, text: NSColor) -> Double {
+      func linear(_ c: Double) -> Double {
+        c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+      }
+      let page = fill.whiteComponent * fill.alphaComponent + (1 - fill.alphaComponent)
+      let base = page + (1 - page) * chip
+      let ink = text.alphaComponent + (1 - text.alphaComponent) * base
+      return (linear(ink) + 0.05) / (linear(base) + 0.05)
+    }
+    #expect(contrast(fill: Style.HUD.barFill, chip: 0, text: Style.HUD.text) >= 4.5)
+    let chip = Style.HUD.chipFill.alphaComponent
+    if #available(macOS 26, *) {
+      #expect(
+        contrast(fill: Style.HUD.barFill, chip: chip, text: Style.HUD.barSecondaryText)
+          >= contrast(fill: Style.HUD.fill, chip: chip, text: Style.HUD.secondaryText))
+    } else {
+      #expect(Style.HUD.barSecondaryText == Style.HUD.secondaryText)
+    }
+  }
+
+  // 栏按钮的悬停底要画得出圆角：圆角不超过短边的一半（▾ 只有 14 宽，12 的圆角画出来是两头尖的橄榄形）；拼成一颗的两半
+  // 自己不圆，由容器裁
+  @Test func barButtonHoverCornersFit() throws {
+    func all(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + all($0) } }
+    let card = TranslationCard(
+      [], translation: "x", toggles: true, service: nil, isBlock: false, width: 320, maxHeight: 200)
+    let tray = StyleBar()
+    tray.update(tool: .rectangle, style: .init(color: .pink, weight: .medium, option: 1))
+    for bar in [EditorToolbar(), EditorToolbar(mode: .longShot), ScrollCaptureHUD(), tray, card] {
+      let buttons = all(bar).compactMap { $0 as? BarButton }
+      try #require(!buttons.isEmpty)
+      for button in buttons {
+        let size = button.fittingSize
+        let radius = try #require(button.layer).cornerRadius
+        #expect(radius * 2 <= min(size.width, size.height), "\(button.toolTip ?? "")")
+        guard size.width == 14 else { continue }
+        let pair = try #require(button.superview)
+        #expect(pair.fittingSize == CGSize(width: 44, height: 32) && radius == 0)
+        #expect(pair.layer?.cornerRadius == Style.Shot.toolRadius)
+        #expect(pair.layer?.masksToBounds == true)
+      }
+    }
+  }
+
+  // 本体和它的 ▾ 是一颗钮：停在哪一半上两半都出底、指着的那半亮；移到另一半换过来，移出都收
+  @Test func caretSharesHoverWithItsButton() throws {
+    let bar = EditorToolbar()
+    let body = try #require(bar.button(for: .output(.save)))
+    let caret = try #require(bar.button(for: .saveMenu))
+    func move(_ type: NSEvent.EventType, _ button: NSButton) throws {
+      let event = try #require(
+        NSEvent.enterExitEvent(
+          with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+          context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+      if type == .mouseEntered {
+        button.mouseEntered(with: event)
+      } else {
+        button.mouseExited(with: event)
+      }
+    }
+    func fill(_ button: NSButton) -> CGFloat { button.layer?.backgroundColor?.alpha ?? 0 }
+    try move(.mouseEntered, caret)
+    #expect(fill(caret) > fill(body) && fill(body) > 0)
+    try move(.mouseExited, caret)
+    try move(.mouseEntered, body)
+    #expect(fill(body) > fill(caret) && fill(caret) > 0)
+    try move(.mouseExited, body)
+    #expect(fill(body) == 0 && fill(caret) == 0)
   }
 
   // 长截图面板：普通 NSView 包材质（15 毛玻璃，圆角裁切和描边在毛玻璃自己的图层上、外壳透明；26 液态玻璃），
