@@ -69,9 +69,13 @@
   - 主按钮按下都缩一点；设置详情页的「删除」每次现算问句（`AddDetailDelete` 收 `Func<string?>`），新建的提醒存上后才出「删除」；主界面底栏的同步橙点自己跟着变（`HomePanel.FollowSync`）；录快捷键时再点一下停录。
   - 启动器：带密码参数的脚本，密码不进 Shift / Alt+Enter 的搜索（`LauncherModel.SearchText`）、起跑前清空搜索框（`StartScript`）；列表脚本重跑时接着列上一次的（`ScriptRows` 里的 `cached`，`_listResult` 多记一个 `Path`），最多 10 秒。**核对**：清空搜索框走 `Search("")` + `ReplaceQuery("")`，WinUI 的 `TextChanged` 是晚一拍发的，靠 `SearchBox.Text == model.Query` 挡住；挡不住的话输出页会一出来就被关掉（手测 5266）。
   - 刘海岛「最近的提示」：外来的也记，每行前面画的和它出来时一样（`NoticeFace.MakeSourceBox` 拆出来两边共用）。
-  - 翻译浮窗、剪贴板面板固定着时不再互相收掉（`HideUnlessPinned`），划词前只收拿着键盘的那块（`HasKeyboard`），开着时不再重新摆位置（`TranslateWindow.ShowCore`）。**核对**：键盘在固定着的浮窗里时开剪贴板面板，粘贴落到 `HotKeyBlocker.LastAppWindow`（手测 5276）。
+  - 翻译浮窗、剪贴板面板固定着时不再互相收掉（`HideUnlessPinned`），划词前只收拿着键盘的那块（`HasKeyboard`），开着时不再重新摆位置（`TranslateWindow.ShowCore`）。**核对**：键盘在固定着的浮窗里时开剪贴板面板，粘贴落到 `HotKeyBlocker.LastAppWindow`（手测 5276）。从剪贴板面板粘才收它（`Paster.Paste` 的 `keepsPinned`）；打开设置、全部便签时固定着的都收。
+  - 延时截图的倒数换成录屏那一条的倒数态（`RecordingHud._shot`，和录屏的那条各是各的），不再是顶上的提示；倒数中手动框选就作废（`ScreenshotSession.Freeze`）。**核对**：`_countdownButton.MinWidth` 按第一个数定，10 → 9 栏不缩；录着屏时两条不叠（手测 5284）。
+  - 截图里打字、改宽高的输入框 `ContextFlyout`、`SelectionFlyout` 都设成 null。**核对**：本地设 null 真的盖得过控件样式里那一份（手测 5285、5286）；盖不过就在 `Loaded` 里再设一次。
+  - 长图标注：窗口先开、历史后面记（`_recorded`），出图一律先关窗再编（`Leave`），没成的提示带「拷贝」「继续标注」（`OfferAgain`、`Reopen`）。**核对**：窗口关了以后 `_document`、`_bgra`、`_crop` 还拿着、出完图放得掉（`MemoryProbe` 里这扇窗口不留）；关窗后马上从历史拖出去是打过码的那张（手测 5293）。
+  - 便签：没焦点时选区照样画（`SelectionHighlightColorWhenNotFocused`）；搜索命中在 `NoteBook.FirstMatch` 换算（新单测）；拷贝走 `NoteClipboard`——给别的程序的是纯文字 + 带 `\pict` 的 RTF（`NoteRichCopy`，新单测），贴回便签按剪贴板序号认、用存的形式；收起时键盘还给 `HotKeyBlocker.FrontBefore`。**核对**：RTF 里的 PNG 在 Word、写字板里真的显示（手测 5302）；`GotFocus` 里换回选区不打断点进来的光标（手测 5299）。
 - 删了没人用的：`Motion.SqueezeIn`、`NoticeHost.ForegroundBounds`、`NoticeRules.HidesInFullScreen`、`HudFrame.FitWidth`。
-- 手测 4295–4299、5260 起。
+- 手测 4295–4299、5260–5316。
 
 ### 替用户定的（各方案 §2 有全的，用户可能会问的是这几条）
 

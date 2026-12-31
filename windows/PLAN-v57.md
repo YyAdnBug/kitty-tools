@@ -136,7 +136,7 @@
 | 修剪 `Recording/TrimService.cs` | 61，`Glyphs.Cut` | 100 | |
 | 更新 `App/AutoUpdater.cs`（log） | 109、124、205、325，`Glyphs.Down` | `OnProgress` 里那一句 | 100% 那一格要去掉「取消」；`UpdateProgress` 不动按钮，那一格还得走 `ShowProgress` |
 | 右键队列 `ExplorerMenu/ExplorerQueue.cs` | 27 | 27 | 没有单独的第一下，要记露过没有。mac 每 50 秒在岛空着、或正是这一条时再露一次，关掉以后也还停得了（`FileMoves.enqueue`） |
-| 延时截图 `Screenshot/DelayedShot.cs` | 75 | 75，每秒一次 | 主会话没点到它，按钮也是每秒重建。换了以后被别的提示顶掉就不再回来，看不到还剩几秒，换不换主会话定 |
+| 延时截图 `Screenshot/DelayedShot.cs` | — | — | 不再是提示（0.8.0）：换成录屏控制条的倒数态，屏幕底部一条，见 REVIEW R477 |
 
 **先核**（`--ui-snapshots` 多一张 `island-top-progress-glyph.png`：箭头、「img.example.com · 42%」，不该有 99%；手测写在上传块的 3650–3709 里，4010–4069 已经用满）。传着一张大图时：
 

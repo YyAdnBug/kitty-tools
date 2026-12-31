@@ -39,7 +39,7 @@ internal sealed class NoteImageCropLayer
     private readonly ComboBox _ratios = new() { FontSize = 12, MinHeight = 0, Height = 28, Padding = new Thickness(10, 2, 0, 3), VerticalAlignment = VerticalAlignment.Center };
     private readonly int _width;
     private readonly int _height;
-    private readonly TaskCompletionSource<(int X, int Y, int Width, int Height)?> _result 
+    private readonly TaskCompletionSource<(int X, int Y, int Width, int Height)?> _result
         = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private RectD _crop;
     private double? _ratio;

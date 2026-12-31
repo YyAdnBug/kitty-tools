@@ -322,6 +322,34 @@
           "textEn": "If screenshot history images can’t be set aside while recovering your data, recovery now stops and leaves everything untouched, so no images are lost"
         },
         {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "延时截图的倒数换成屏幕底部的一小条，录着屏时也能用：点数字马上截，点 ✕ 或按 Esc 取消",
+          "textEn": "The timed screenshot countdown is now a small bar at the bottom of the screen that also works while recording: click the number to capture now, or click ✕ or press Esc to cancel"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图里打字、改选区宽高时按右键，不再冒出系统菜单、把打到一半的字收掉；按鼠标中键、侧键也不会误画",
+          "textEn": "Right-clicking while typing on a screenshot or editing its size no longer opens a system menu and ends your typing, and middle or side mouse buttons no longer draw by accident"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "在缩略图卡片、晾衣绳上连点两下按钮，不再误打开标注或文件",
+          "textEn": "Double-clicking a button on a thumbnail card or the Clothesline no longer opens the image by mistake"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "长图标注点拷贝、存储、完成后窗口马上关，不用等图做好；没拷成时，提示上能再拷一次或接着标",
+          "textEn": "Copy, Save, and Done now close the long-image editor right away instead of waiting for the image. If copying fails, the notice lets you copy again or keep annotating"
+        },
+        {
           "type": "feat",
           "scope": "录制",
           "scopeEn": "Recording",
@@ -915,6 +943,27 @@
           "scopeEn": "Notes",
           "text": "便签数据打不开、或者是更新版本写的时候说清楚：文件在哪、为什么，能一键打开文件夹",
           "textEn": "When note data can’t be opened or was written by a newer version, Kitty Tools now says why and where the files are, with a button to open the folder"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "从便签里拷出去的字不再带着图片和颜色的标记；夹着图的，贴到 Word 里是真的图。贴回便签，图和颜色都在",
+          "textEn": "Text copied from a note no longer carries image and color markup, pictures paste into Word as real images, and pasting back into a note keeps both images and colors"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "查找、搜索便签时，正文里命中的字现在看得见，前面有图片、有颜色的字时位置也不会偏",
+          "textEn": "Find and search now visibly highlight the match in the note, in the right place even after images or colored text"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "收起便签后，键盘回到你正在用的程序，不再跳回打开便签时的那个；全部便签窗口最小化着也能从托盘打开",
+          "textEn": "Closing a note returns the keyboard to the app you’re using now, not the one you opened it from, and a minimized All Notes window can be opened from the tray"
         },
         {
           "type": "feat",
