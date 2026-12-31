@@ -1740,11 +1740,23 @@ struct ScreenshotSnapshotTests {
       NSEvent.mouseEvent(
         with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
         context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-    for (percent, dark) in [(60, false), (60, true), (10, false)] {
-      panel.opacity = CGFloat(percent) / 100
-      let row = try #require(
-        pin.menu(for: event)?.items.first { $0.title == String(localized: "透明度") }?.submenu?.items
-          .first?.view)
+    // 缩放那一行（2026-12-31）同样垫着看：原大、放大两档
+    for (name, percent, dark) in [
+      ("opacity", 60, false), ("opacity", 60, true), ("opacity", 10, false),
+      ("zoom", 100, false), ("zoom", 100, true), ("zoom", 156, false),
+    ] {
+      let menu: NSMenu?
+      if name == "zoom" {
+        if percent > 100 {
+          for _ in 0..<2 { pin.perform(NSSelectorFromString("zoomIn")) }
+        }
+        menu = pin.perform(NSSelectorFromString("zoomMenu"))?.takeUnretainedValue() as? NSMenu
+      } else {
+        panel.opacity = CGFloat(percent) / 100
+        menu =
+          pin.menu(for: event)?.items.first { $0.title == String(localized: "透明度") }?.submenu
+      }
+      let row = try #require(menu?.items.first?.view)
       // 菜单上下各有约 5 pt 的内边距
       let size = NSSize(width: row.frame.width, height: row.frame.height + 10)
       let window = NSWindow(
@@ -1763,13 +1775,14 @@ struct ScreenshotSnapshotTests {
       let bitmap = try #require(material.bitmapImageRepForCachingDisplay(in: material.bounds))
       material.cacheDisplay(in: material.bounds, to: bitmap)
       try #require(bitmap.representation(using: .png, properties: [:]))
-        .write(to: URL(filePath: "\(out)/shot-pin-opacity-\(percent)\(dark ? "-dark" : "").png"))
+        .write(to: URL(filePath: "\(out)/shot-pin-\(name)-\(percent)\(dark ? "-dark" : "").png"))
       window.orderOut(nil)
     }
 
     // 缩放时钉图中央的百分比（和尺寸胶囊同一种小标签：高 26、圆角 6、SF Mono 12 semibold、字离两边约 13）：合成一下滚轮让它
     // 出来（钉图在屏外，跟着放大到 122%）；它 0.7 s 后自己淡出，所以只转两轮就出图
     panel.opacity = 1
+    pin.perform(NSSelectorFromString("actualSize"))
     let scroll = try #require(
       CGEvent(
         scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 20, wheel2: 0,
@@ -1789,7 +1802,7 @@ struct ScreenshotSnapshotTests {
     try #require(pin.layer).render(in: context)
     try write(try #require(bitmap.cgImage), to: "\(out)/shot-pin-zoom.png")
 
-    // 悬停后右上角的圆钮（2026-12-11 加了缩小、放大）：0.3 s 后淡入
+    // 悬停后右上角的三颗圆钮（缩放、透明度、关闭）：0.3 s 后淡入
     let entered = try #require(
       NSEvent.enterExitEvent(
         with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,

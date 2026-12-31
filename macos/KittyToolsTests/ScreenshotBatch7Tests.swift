@@ -573,6 +573,10 @@ struct ScreenshotBatch7Tests {
     #expect(abs(panel.frame.width - before.width / 1.25) <= 1.5, "⌘- 缩小")
   }
 
+  private static func first<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
+    view as? T ?? view.subviews.firstNonNil { first(type, in: $0) }
+  }
+
   // 透明度（2026-10-03 用户要求，原来点一下换一档）：右键「透明度 ▸」里是一行 10–100% 的滑块，拖到哪钉图就是多少（按整数
   // 百分比），旁边的百分比、滑块和钉图的旁白值跟着变，再打开时停在当前值；悬停圆钮弹出的是同一行（popUp 会卡住测试，不点）
   @Test func pinOpacitySlider() throws {
@@ -592,8 +596,8 @@ struct ScreenshotBatch7Tests {
       let row = try #require(
         menu.items.first { $0.title == "透明度" }?.submenu?.items.first?.view)
       return (
-        try #require(row.subviews.compactMap { $0 as? NSSlider }.first),
-        try #require(row.subviews.compactMap { $0 as? NSTextField }.first)
+        try #require(Self.first(NSSlider.self, in: row)),
+        try #require(Self.first(NSTextField.self, in: row))
       )
     }
     let (slider, label) = try row()

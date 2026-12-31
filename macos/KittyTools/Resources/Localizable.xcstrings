@@ -20911,6 +20911,16 @@
         }
       }
     },
+    "列在访达右键里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List in Finder Menu"
+          }
+        }
+      }
+    },
     "列文件夹时：回到上一级（⌫ 要在路径末尾的 / 后面按）" : {
       "localizations" : {
         "en" : {
@@ -20927,16 +20937,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When browsing a folder: show or hide hidden items"
-          }
-        }
-      }
-    },
-    "列在访达右键里" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "List in Finder Menu"
           }
         }
       }
@@ -58780,6 +58780,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Decrease font size"
+          }
+        }
+      }
+    },
+    "缩放" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom"
           }
         }
       }

@@ -175,16 +175,26 @@ struct PinLayoutTests {
     expectOnWindow("⌘0")
   }
 
-  /// 悬停圆钮（2026-12-11 加了缩小、放大）：放得下四颗时缩小、放大、透明度、关闭，太窄时只留透明度、关闭；圆钮栏跟着变窄、
-  /// 照旧贴右上角。点放大 / 缩小以右上角为锚点一下子变一档、连着点右上角不动
-  @Test func pinZoomButtonsFoldWhenNarrow() throws {
-    func stack(in view: NSView) -> NSStackView? {
-      view as? NSStackView ?? view.subviews.firstNonNil { stack(in: $0) }
-    }
-    func button(in view: NSView) -> NSButton? {
-      view as? NSButton ?? view.subviews.firstNonNil { button(in: $0) }
-    }
-    for (width, expected) in [(400.0, ["缩小", "放大", "透明度", "关闭"]), (100.0, ["透明度", "关闭"])] {
+  private static func all<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
+    (view as? T).map { [$0] } ?? view.subviews.flatMap { all(type, in: $0) }
+  }
+
+  private static func press(_ control: NSControl) throws {
+    NSApp.sendAction(try #require(control.action), to: control.target, from: control)
+  }
+
+  /// 缩放那一行滑块。圆钮的 popUp 会卡住测试，直接取它弹的那份菜单
+  private static func zoomRow(of view: NSView) throws -> NSView {
+    let menu = view.perform(NSSelectorFromString("zoomMenu"))?.takeUnretainedValue() as? NSMenu
+    return try #require(menu?.items.first?.view)
+  }
+
+  /// 悬停圆钮（2026-12-31 缩小、放大两颗合成一颗缩放）：放得下三颗时缩放、透明度、关闭，太窄时只留透明度、关闭；
+  /// 圆钮栏跟着变窄、照旧贴右上角
+  @Test func pinZoomButtonFoldsWhenNarrow() throws {
+    for (width, expected) in [
+      (400.0, ["缩放", "透明度", "关闭"]), (100, ["缩放", "透明度", "关闭"]), (80, ["透明度", "关闭"]),
+    ] {
       let board = PinBoard()
       board.pin(Self.image, frame: CGRect(x: -20000, y: -20000, width: width, height: 100))
       defer { board.closeAll() }
@@ -192,25 +202,67 @@ struct PinLayoutTests {
       panel.finishPopIn()
       let view = try #require(panel.contentView)
       let controls = try #require(view.subviews.first { !($0 is HUDBar) && $0.subviews.count > 0 })
-      let buttons = try #require(stack(in: controls)).arrangedSubviews.filter { !$0.isHidden }
-      let names = buttons.compactMap { button(in: $0)?.accessibilityLabel() }
+      let buttons = try #require(Self.all(NSStackView.self, in: controls).first)
+        .arrangedSubviews.filter { !$0.isHidden }
+      let names = buttons.compactMap { Self.all(NSButton.self, in: $0).first?.accessibilityLabel() }
       #expect(names == expected, "宽 \(width)：\(names)")
       #expect(abs(view.bounds.maxX - controls.frame.maxX - 6) <= 0.5, "宽 \(width)：贴右边")
-      guard width == 400, let zoomOut = button(in: buttons[0]), let zoomIn = button(in: buttons[1])
-      else { continue }
-      // 点按一下子到（不走动画，2026-12-12 用户：走 settle 时点减号边框在抖）；连着点，右上角每一下都不动
-      let start = panel.frame
-      for (index, button) in [zoomIn, zoomIn, zoomIn, zoomOut, zoomOut, zoomOut].enumerated() {
-        let before = panel.frame
-        NSApp.sendAction(try #require(button.action), to: button.target, from: button)
-        let step = button === zoomIn ? AnnotateOverlay.zoomStep : 1 / AnnotateOverlay.zoomStep
-        #expect(abs(panel.frame.width - before.width * step) <= 1, "第 \(index + 1) 下")
-        #expect(
-          abs(panel.frame.maxX - start.maxX) <= 1 && abs(panel.frame.maxY - start.maxY) <= 1,
-          "第 \(index + 1) 下右上角：\(start) → \(panel.frame)")
-      }
-      #expect(abs(panel.frame.width - start.width) <= 1, "三下放大、三下缩小回到原大")
     }
+  }
+
+  /// 缩放滑块（2026-12-31 用户要的，和透明度同一种）：10%–500%、每倍一样长；− / + 各变一档、点百分比回原始大小；
+  /// 怎么缩右上角都不动（弹出的那一行才一直在圆钮下面），到头了再点不动；一下子到（2026-12-12 用户：走 settle 时边框在抖）
+  @Test func pinZoomSlider() throws {
+    let board = PinBoard()
+    board.pin(Self.image, frame: CGRect(x: -20000, y: -20000, width: 400, height: 300))
+    defer { board.closeAll() }
+    let panel = try #require(board.panels.first)
+    panel.finishPopIn()
+    let view = try #require(panel.contentView)
+    let start = panel.frame
+    let row = try Self.zoomRow(of: view)
+    let slider = try #require(Self.all(NSSlider.self, in: row).first)
+    let buttons = Self.all(NSButton.self, in: row)
+    #expect(buttons.map { $0.accessibilityLabel() ?? "" } == ["缩小", "放大", "原始大小"])
+    let (zoomOut, zoomIn, percent) = (buttons[0], buttons[1], buttons[2])
+    func expect(_ scale: CGFloat, _ step: String) {
+      #expect(abs(panel.frame.width - start.width * scale) <= 1, "\(step)：宽 \(panel.frame.width)")
+      #expect(
+        abs(panel.frame.maxX - start.maxX) <= 1 && abs(panel.frame.maxY - start.maxY) <= 1,
+        "\(step)：右上角 \(start) → \(panel.frame)")
+      #expect(percent.title == "\(Int((scale * 100).rounded()))%", "\(step)：\(percent.title)")
+      #expect(slider.accessibilityValueDescription() == percent.title)
+    }
+    func drag(to fraction: Double) throws {
+      slider.doubleValue = slider.minValue + (slider.maxValue - slider.minValue) * fraction
+      try Self.press(slider)
+    }
+    expect(1, "刚打开")
+    #expect(abs(exp(slider.doubleValue) - 1) < 0.001 && slider.accessibilityLabel() == "缩放")
+    // 正中间是两头的几何平均：√(0.1 × 5) ≈ 0.71
+    try drag(to: 0.5)
+    expect(0.71, "拖到正中间")
+    try drag(to: 0)
+    expect(0.1, "拖到最左")
+    try Self.press(zoomOut)
+    expect(0.1, "到最小了再点缩小")
+    try drag(to: 1)
+    expect(5, "拖到最右")
+    #expect(percent.intrinsicContentSize.width <= 42 && percent.intrinsicContentSize.height < 24)
+    try Self.press(zoomIn)
+    expect(5, "到最大了再点放大")
+    try Self.press(percent)
+    expect(1, "点百分比")
+    #expect(abs(exp(slider.doubleValue) - 1) < 0.01, "滑块跟着回到 100%")
+    for _ in 0..<3 { try Self.press(zoomIn) }
+    expect(pow(AnnotateOverlay.zoomStep, 3), "放大三下")
+    for _ in 0..<3 { try Self.press(zoomOut) }
+    expect(1, "再缩小三下")
+    #expect(panel.frame == start, "来回一趟不漂")
+    // 别处缩放过再打开，停在当前倍数
+    view.perform(NSSelectorFromString("zoomOut"))
+    let again = try #require(Self.all(NSSlider.self, in: try Self.zoomRow(of: view)).first)
+    #expect(again.accessibilityValueDescription() == "80%")
   }
 
   /// 方向键微调（2026-12-30）：一下 1 点、按住 ⇧ 10 点，按住不放接着走，大小不变；带 ⌘ / ⌥ 的不管

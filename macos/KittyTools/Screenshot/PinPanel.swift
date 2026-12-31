@@ -15,7 +15,8 @@
 // 长截图时和选区相交的钉图让开（B40：不接鼠标、淡到 0.3，滚轮和自动滚动落到下面的窗口）。
 // 隐藏 / 显示、关闭全部是两个全局动作（HotKeyAction.pinsToggle / pinsClose，默认不设键；菜单栏、启动器、主界面里有钉图时列）；关闭全部之后
 // 岛上「撤销」原样放回（PinBoard.Closed）。
-// Whisker（mac-whisker §6 钉图）：圆角 10 + 系统阴影；钉上时窗口 1.04 → 1 弹簧回弹（超过半屏的只淡入）；悬停 0.3 s 后右上角淡入透明度 / 关闭两个
+// 缩放也有同样的一行滑块（2026-12-31 用户要的，原来是缩小、放大两颗圆钮）：两头 − / + 各变一档，点百分比回原始大小。
+// Whisker（mac-whisker §6 钉图）：圆角 10 + 系统阴影；钉上时窗口 1.04 → 1 弹簧回弹（超过半屏的只淡入）；悬停 0.3 s 后右上角淡入缩放 / 透明度 / 关闭三个
 // 22 pt HUD 圆钮；缩放时中央 HUD 显示百分比、按着 ⌘ 滚动时显示「透明度 N%」，停手 0.7 s 淡出；关闭时缩到 0.92 并淡出 0.16 s。
 // 不做点击穿透（穿透要全局抢一个热键才能再点回来）、不做钉图历史；钉图会出现在之后的截图里。
 // 「钉住剪贴板里的图」（第二轮体检 F1）：从剪贴板取图（只读）、解码、找钉的位置在这里，AppDelegate.pinClipboard 串起来。
@@ -612,20 +613,20 @@ private final class PinView: NSView {
   /// 不持有：单测里 board 先放掉、钉图窗口还在时，鼠标划过（mouseEntered）不能碰野指针（2026-12-14 测试进程崩过）
   private weak var board: PinBoard?
 
-  /// 悬停后右上角的圆钮（缩小、放大、透明度、关闭）：15 就是按钮栈，macOS 26 是包着它的玻璃容器（两块相邻的玻璃共用取样）
+  /// 悬停后右上角的圆钮（缩放、透明度、关闭）：15 就是按钮栈，macOS 26 是包着它的玻璃容器（两块相邻的玻璃共用取样）
   private let controls: NSView
   private let buttonStack = NSStackView()
-  /// 缩小、放大两颗（2026-12-11 用户要的）：钉图窄到放不下四颗时藏起来，只留透明度、关闭（placeControls）
-  private var zoomButtons: [NSView] = []
-  /// 四颗圆钮放得下的最窄宽度：4 × 22 + 3 × 6 的按钮栏，两边各让 6
-  private static let zoomButtonsWidth: CGFloat = 4 * 22 + 3 * 6 + 12
+  /// 缩放那颗：钉图窄到放不下三颗时藏起来，只留透明度、关闭（placeControls）
+  private var zoomButton: NSView?
+  /// 三颗圆钮放得下的最窄宽度：3 × 22 + 2 × 6 的按钮栏，两边各让 6
+  private static let allButtonsWidth: CGFloat = 3 * 22 + 2 * 6 + 12
   /// 缩放时中央的百分比
   private let zoomHUD = HUDBar(radius: Style.Radius.control, height: 26)
   private let zoomLabel = NSTextField(labelWithString: "")
   private var hovering = false
   /// 每次缩放加一；停手 0.7 s 后只有最后一次负责收起百分比
   private var zoomGeneration = 0
-  /// 选字层（系统的实况文本）：认出字以后才挂上，压在两个圆钮和缩放百分比下面
+  /// 选字层（系统的实况文本）：认出字以后才挂上，压在圆钮和缩放百分比下面
   private var textLayer: ImageAnalysisOverlayView?
   /// 认字（一张钉图只认一次，关钉图时取消）
   private var analyzing: Task<Void, Never>?
@@ -659,19 +660,16 @@ private final class PinView: NSView {
         NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "关闭"))!,
         tip: String(localized: "关闭"),
         action: #selector(close), size: CGSize(width: side, height: side)))
-    let zoomOut = circle(
+    let zoom = circle(
       barButton(
-        NSImage(systemSymbolName: "minus", accessibilityDescription: String(localized: "缩小"))!,
-        tip: String(localized: "缩小"), action: #selector(zoomOutFromButton),
+        NSImage(
+          systemSymbolName: "plus.magnifyingglass",
+          accessibilityDescription: String(localized: "缩放"))!,
+        tip: String(localized: "缩放"), action: #selector(showZoomSlider(_:)),
         size: CGSize(width: side, height: side)))
-    let zoomIn = circle(
-      barButton(
-        NSImage(systemSymbolName: "plus", accessibilityDescription: String(localized: "放大"))!,
-        tip: String(localized: "放大"), action: #selector(zoomInFromButton),
-        size: CGSize(width: side, height: side)))
-    zoomButtons = [zoomOut, zoomIn]
+    zoomButton = zoom
     buttons.spacing = 6
-    buttons.setViews([zoomOut, zoomIn, opacity, close], in: .trailing)
+    buttons.setViews([zoom, opacity, close], in: .trailing)
     // 圆钮贴右上角、各让 6，百分比在 showZoom 里居中；之后窗口改尺寸（回弹、缩放、原始大小）都靠掩码跟着走。
     // 别挪进 layout() 里摆（issue #6）：布局阶段改带 autoresizing 约束的子视图 frame 会让约束失效（layout() 的文档不许）；
     // super.layout() 又把它们吸到像素格上，居中落在半点时 1x 屏上吸到整点、再摆回半点，来回到 AppKit 抛异常闪退
@@ -733,6 +731,10 @@ private final class PinView: NSView {
     {
       return
     }
+    pointerLeft()
+  }
+
+  private func pointerLeft() {
     hovering = false
     needsDisplay = true
     if pull == nil { showResizeCursor(nil) }
@@ -990,7 +992,12 @@ private final class PinView: NSView {
     window.invalidateShadow()
   }
 
-  /// 缩放，保持宽高比：最小到原大的 10%、且宽高都不小于 24 点（原图本来更小就是原大），最大 5 倍。
+  /// 能缩放到原大的几倍：最小 10%、且宽高都不小于 24 点（原图本来更小就是原大），最大 5 倍
+  private var zoomRange: ClosedRange<CGFloat> {
+    max(min(1, max(0.1, 24 / originalSize.width)), min(1, 24 / originalSize.height))...5
+  }
+
+  /// 缩放，保持宽高比，夹在 zoomRange 里。
   /// 锚点（全局坐标）默认是鼠标（滚轮、捏合）；⌘+ / ⌘- 和菜单传钉图中心。
   /// 捏合、滚动经过 100% 不卡（2026-12-10 用户：0.11.0 手感 G1 加的卡位去掉，回到 0.10.6 的连续缩放——钉图的大小带小数、
   /// 窗口取整后比例不是正好 1，刚钉上往里捏第一下就被卡住，小幅度捏怎么都不动）
@@ -998,8 +1005,9 @@ private final class PinView: NSView {
     guard let window, factor.isFinite, factor > 0 else { return }
     panel?.finishPopIn()
     let frame = exactFrame(of: window)
-    let minimum = max(min(1, max(0.1, 24 / originalSize.width)), min(1, 24 / originalSize.height))
-    let scale = min(max(frame.width / originalSize.width * factor, minimum), 5)
+    let range = zoomRange
+    let scale = min(
+      max(frame.width / originalSize.width * factor, range.lowerBound), range.upperBound)
     let ratio = originalSize.width * scale / frame.width
     let anchor = anchor ?? NSEvent.mouseLocation
     let target = CGRect(
@@ -1036,10 +1044,10 @@ private final class PinView: NSView {
   /// 跟着走、离右上角的距离不变。建的时候和每次缩放完调（别挪进 layout()，见 init 里 issue #6 那段）
   private func placeControls(zoom: CGFloat? = nil) {
     let zoom = zoom ?? (originalSize.width > 0 ? bounds.width / originalSize.width : 1)
-    // 放不下四颗时只留透明度、关闭（按这次要到的宽度看；藏起来的不占位置：NSStackView 默认把藏起来的摘出排版）
-    let roomy = originalSize.width * zoom >= Self.zoomButtonsWidth
-    if zoomButtons.contains(where: { $0.isHidden == roomy }) {
-      for button in zoomButtons { button.isHidden = !roomy }
+    // 放不下三颗时只留透明度、关闭（按这次要到的宽度看；藏起来的不占位置：NSStackView 默认把藏起来的摘出排版）
+    let roomy = originalSize.width * zoom >= Self.allButtonsWidth
+    if let zoomButton, zoomButton.isHidden == roomy {
+      zoomButton.isHidden = !roomy
       controls.frame.size = buttonStack.fittingSize
     }
     let inset = shaped ? WindowShot.margins : NSEdgeInsets()
@@ -1331,20 +1339,45 @@ private final class PinView: NSView {
   @objc private func uploadImage() { board?.upload(image, scale) }
   @objc private func translateImage() { board?.output(.translate, image, scale) }
 
-  /// 只有一行透明度滑块的菜单：右键「透明度 ▸」的子菜单、圆钮弹出的都是它
-  private func opacityMenu() -> NSMenu {
+  /// 只有一行滑块的菜单
+  private func menu(_ row: PinSlider) -> NSMenu {
     let menu = NSMenu()
     let item = NSMenuItem()
-    item.view = OpacitySlider(panel: panel)
+    item.view = row
     menu.addItem(item)
     return menu
   }
 
-  /// 圆钮：在它下面弹出透明度滑块（同下拉菜单，左边对齐）；菜单开着时按钮保持按下的样子
-  @objc private func showOpacity(_ sender: NSButton) {
-    let anchor = convert(sender.bounds, from: sender)
-    opacityMenu().popUp(
-      positioning: nil, at: CGPoint(x: anchor.minX, y: anchor.minY - 4), in: self)
+  /// 透明度那一行：右键「透明度 ▸」的子菜单、圆钮弹出的都是它。最低 10%：到 0 钉图就看不见了，却还挡着下面的鼠标、
+  /// 悬停圆钮也跟着看不见，只能靠「关闭全部钉图」关掉
+  private func opacityMenu() -> NSMenu {
+    menu(
+      PinSlider(
+        title: String(localized: "透明度"), range: 0.1...1,
+        value: { [weak self] in self?.panel?.opacity ?? 1 },
+        set: { [weak self] in self?.panel?.opacity = $0 }))
+  }
+
+  /// 缩放那一行：刻度按倍数排（每倍一样长），两头 − / + 各变一档（同 ⌘- / ⌘+），点百分比回原始大小
+  @objc private func zoomMenu() -> NSMenu {
+    panel?.finishPopIn()  // 回弹没走完时量到的不是 100%
+    return
+      menu(
+        PinSlider(
+          title: String(localized: "缩放"), range: zoomRange, step: AnnotateOverlay.zoomStep,
+          value: { [weak self] in self?.zoomScale ?? 1 },
+          set: { [weak self] in self?.zoomAroundCorner(to: $0) }))
+  }
+
+  /// 圆钮：在它下面弹出那一行滑块（同下拉菜单，左边对齐）；菜单开着时按钮保持按下的样子
+  @objc private func showOpacity(_ sender: NSButton) { pop(opacityMenu(), under: sender) }
+  @objc private func showZoomSlider(_ sender: NSButton) { pop(zoomMenu(), under: sender) }
+
+  private func pop(_ menu: NSMenu, under button: NSButton) {
+    let anchor = convert(button.bounds, from: button)
+    menu.popUp(positioning: nil, at: CGPoint(x: anchor.minX, y: anchor.minY - 4), in: self)
+    // 菜单开着时鼠标归它，拖滑块拖出了钉图、或者钉图缩小了，不一定补报离开
+    if let window, hovering, !window.frame.contains(NSEvent.mouseLocation) { pointerLeft() }
   }
 
   /// ⌘+ / ⌘-：一下 1.25 倍（同标注遮罩），以钉图中心（按键时鼠标不一定在钉图上）
@@ -1358,14 +1391,19 @@ private final class PinView: NSView {
     return !event.isARepeat
   }
 
-  /// 圆钮上的放大 / 缩小：以钉图右上角为锚点（圆钮一直停在指针下面，能连着点），一下子到——点按不走动画（同 5b C12 的
-  /// 菜单、点按）：2026-12-12 用户报走 settle 时点减号边框在抖（动画中途每一帧的帧都取整，右上角差一个像素来回跳）
-  @objc private func zoomInFromButton() { zoomAroundCorner(by: AnnotateOverlay.zoomStep) }
-  @objc private func zoomOutFromButton() { zoomAroundCorner(by: 1 / AnnotateOverlay.zoomStep) }
+  /// 现在是原大的几倍
+  private var zoomScale: CGFloat {
+    (window.map(exactFrame(of:))?.width ?? originalSize.width) / originalSize.width
+  }
 
-  private func zoomAroundCorner(by factor: CGFloat) {
+  /// 滑块上的缩放：以钉图右上角为锚点（圆钮不动，弹出的那一行也就一直在它下面），一下子到——点按不走动画（同 5b C12 的
+  /// 菜单、点按）：2026-12-12 用户报走 settle 时点减号边框在抖（动画中途每一帧的帧都取整，右上角差一个像素来回跳）
+  private func zoomAroundCorner(to scale: CGFloat) {
     guard let frame = window.map(exactFrame(of:)) else { return }
-    zoom(by: factor, at: CGPoint(x: frame.maxX, y: frame.maxY))
+    zoom(by: scale / zoomScale, at: CGPoint(x: frame.maxX, y: frame.maxY))
+    // 百分比就在滑块右边，中央不再出一块
+    zoomGeneration += 1
+    zoomHUD.isHidden = true
   }
 
   private func zoomAroundCenter(by factor: CGFloat) {
@@ -1487,54 +1525,105 @@ extension PinView: ImageAnalysisOverlayViewDelegate {
   ) -> NSMenu { self.menu(for: event) ?? menu }
 }
 
-/// 菜单里的透明度一行：滑块 + 右边的百分比，拖动时钉图跟着变。最低 10%：到 0 钉图就看不见了，
-/// 却还挡着下面的鼠标、悬停圆钮也跟着看不见，只能靠「关闭全部钉图」关掉
-private final class OpacitySlider: NSView {
-  private weak var panel: PinPanel?
+/// 菜单里的一行滑块（透明度、缩放共用）：滑块 + 右边的百分比，拖动时钉图跟着变，按整数百分比设。
+/// step 给了（缩放）：刻度按倍数排，两头多 − / + 各变一档，百分比能点、回到 100%
+private final class PinSlider: NSView {
+  private let range: ClosedRange<CGFloat>
+  private let step: CGFloat?
+  private let value: () -> CGFloat
+  private let set: (CGFloat) -> Void
   private let slider: NSSlider
-  private let label = NSTextField(labelWithString: "")
+  private let percent: NSControl
 
-  init(panel: PinPanel?) {
-    self.panel = panel
-    // 这个构造出来是横的、连续的（拖动中一直发 action，钉图跟着手变）
+  init(
+    title: String, range: ClosedRange<CGFloat>, step: CGFloat? = nil,
+    value: @escaping () -> CGFloat, set: @escaping (CGFloat) -> Void
+  ) {
+    (self.range, self.step, self.value, self.set) = (range, step, value, set)
+    // 这个构造出来是横的、连续的（拖动中一直发 action，钉图跟着手变）。缩放的刻度是倍数的对数
+    let ends = [range.lowerBound, range.upperBound].map { step == nil ? $0 * 100 : log($0) }
     slider = NSSlider(
-      value: ((panel?.opacity ?? 1) * 100).rounded(), minValue: 10, maxValue: 100, target: nil,
-      action: nil)
-    super.init(frame: CGRect(x: 0, y: 0, width: 224, height: 30))
+      value: ends[1], minValue: ends[0], maxValue: ends[1], target: nil, action: nil)
+    percent = step == nil ? NSTextField(labelWithString: "") : NSButton()
+    super.init(frame: CGRect(x: 0, y: 0, width: step == nil ? 224 : 286, height: 30))
     slider.target = self
     slider.action = #selector(changed)
     // 跟随系统时系统自己取 AccentColor（品牌粉），选了 8 色之一时 AppKit 控件不跟，填充色单独给（mac-whisker §3「颜色」）
     slider.trackFillColor = NSColor(Style.brand)
-    slider.setAccessibilityLabel(String(localized: "透明度"))
-    label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-    label.textColor = .secondaryLabelColor
-    label.alignment = .right
-    for view in [slider, label] {
-      view.translatesAutoresizingMaskIntoConstraints = false
-      addSubview(view)
+    slider.setAccessibilityLabel(title)
+    percent.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+    (percent as? NSTextField)?.textColor = .secondaryLabelColor
+    percent.alignment = .right
+    var views: [NSView] = [slider, percent]
+    if let button = percent as? NSButton {
+      button.isBordered = false
+      button.lineBreakMode = .byClipping  // 不设的话放不下时折成两行
+      button.contentTintColor = .secondaryLabelColor
+      button.toolTip = String(localized: "原始大小")
+      button.setAccessibilityLabel(String(localized: "原始大小"))  // 几成由滑块读
+      button.target = self
+      button.action = #selector(reset)
+      views = [
+        end("minus", String(localized: "缩小"), #selector(stepDown)), slider,
+        end("plus", String(localized: "放大"), #selector(stepUp)), percent,
+      ]
     }
+    let row = NSStackView(views: views)
+    row.spacing = 8
+    row.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(row)
     // 左右各 14：和菜单项的文字对齐
     NSLayoutConstraint.activate([
-      slider.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-      slider.centerYAnchor.constraint(equalTo: centerYAnchor),
-      label.leadingAnchor.constraint(equalTo: slider.trailingAnchor, constant: 8),
-      label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-      label.widthAnchor.constraint(equalToConstant: 36),
-      label.centerYAnchor.constraint(equalTo: centerYAnchor),
+      row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+      row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+      row.centerYAnchor.constraint(equalTo: centerYAnchor),
+      percent.widthAnchor.constraint(equalToConstant: step == nil ? 36 : 42),
     ])
-    showValue()
+    refresh()
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  /// 按整数百分比设
-  @objc private func changed() {
-    panel?.opacity = slider.doubleValue.rounded() / 100
-    showValue()
+  /// 滑块两头的 − / +
+  private func end(_ symbol: String, _ title: String, _ action: Selector) -> NSButton {
+    let button = NSButton(
+      image: NSImage(systemSymbolName: symbol, accessibilityDescription: title)!, target: self,
+      action: action)
+    button.isBordered = false
+    button.symbolConfiguration = .init(pointSize: 12, weight: .medium)
+    button.contentTintColor = .secondaryLabelColor
+    button.toolTip = title
+    button.widthAnchor.constraint(equalToConstant: 18).isActive = true
+    button.heightAnchor.constraint(equalToConstant: 22).isActive = true
+    return button
   }
 
-  private func showValue() {
-    label.stringValue = "\(Int(slider.doubleValue.rounded()))%"
-    slider.setAccessibilityValueDescription(label.stringValue)
+  /// 拖着时只改百分比，不把滑块挪到整数百分比上（小倍数那头差一点就看得出跳）
+  @objc private func changed() {
+    let new = step == nil ? slider.doubleValue / 100 : exp(slider.doubleValue)
+    apply((new * 100).rounded() / 100)
+    showPercent()
+  }
+
+  @objc private func stepUp() { move(to: value() * (step ?? 1)) }
+  @objc private func stepDown() { move(to: value() / (step ?? 1)) }
+  @objc private func reset() { move(to: 1) }
+
+  private func move(to new: CGFloat) {
+    apply(new)
+    refresh()
+  }
+
+  private func apply(_ new: CGFloat) { set(min(max(new, range.lowerBound), range.upperBound)) }
+
+  private func refresh() {
+    slider.doubleValue = step == nil ? (value() * 100).rounded() : log(value())
+    showPercent()
+  }
+
+  private func showPercent() {
+    let text = "\(Int((value() * 100).rounded()))%"
+    if let button = percent as? NSButton { button.title = text } else { percent.stringValue = text }
+    slider.setAccessibilityValueDescription(text)
   }
 }
