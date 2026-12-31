@@ -1738,7 +1738,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
-        _session.Finish();
+        _session.Cancel();
     }
 
     /// <summary>截图圆角（DIP，设置 › 截图「截图圆角」，PLAN-v26 S4）。</summary>
@@ -1804,11 +1804,22 @@ internal sealed partial class SelectionOverlayWindow : Window
             }
         }
 
-        // 打着字点了输入框外面：这一下只把字收下，不做别的（mac mouseDown；以前会接着开一个新输入框或开始画）
+        // 打着字点了输入框外面：这一下只把字收下，不做别的（mac mouseDown；以前会接着开一个新输入框或开始画）。
+        // 右键不收：打了字的提示「有标注时右键不清空」，还没打字的回到待选（mac rightMouseDown）
         if (_textEditor is not null)
         {
-            CommitText();
             e.Handled = true;
+            var right = e.GetCurrentPoint(_canvas).Properties.IsRightButtonPressed;
+            if (!right || !HasAnnotations)
+            {
+                CommitText(); // 一个字没打的空输入框：收掉就没了，不留标注
+            }
+
+            if (right)
+            {
+                OnRightClick();
+            }
+
             return;
         }
 
@@ -3064,7 +3075,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             screen.Bounds.Top + (int)Math.Round(selection.Bottom));
         var margin = Dressed?.Margin ?? 0;
         _ = _session.RecordHistory(screen, selection, png, pinned: true);
-        _session.Cancel();
+        _session.Finish();
         ShotFeedback.PlayShutter();
         PinHost.Show(png, global, margin);
     }
@@ -3329,14 +3340,22 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     private void OnLeaveFrame(object? sender, object args)
     {
-        var alpha = 1 - Since(_leavingAt) / LeaveSeconds;
-        if (alpha <= 0)
+        var alpha = Math.Max(0, 1 - Since(_leavingAt) / LeaveSeconds);
+        SetLayeredWindowAttributes(_hwnd, 0, (byte)Math.Round(alpha * 255), 0x2 /* LWA_ALPHA */);
+        if (alpha > 0)
         {
-            CloseCloaked();
             return;
         }
 
-        SetLayeredWindowAttributes(_hwnd, 0, (byte)Math.Round(alpha * 255), 0x2 /* LWA_ALPHA */);
+        CompositionTarget.Rendering -= OnLeaveFrame;
+        // 别在画这一帧的回调里拆窗口（同 PinWindow）；等着的时候又开始截图，EndLeaving 已经收了
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (Leaving.Contains(this))
+            {
+                CloseCloaked();
+            }
+        });
     }
 
     private unsafe void SetCloaked(bool cloaked)
