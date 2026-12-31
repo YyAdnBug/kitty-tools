@@ -1,7 +1,7 @@
 // 设置 › 刘海岛（插件，PLAN-v61；照 mac Settings/IslandTab.swift + IslandPages.swift 的快捷动作子页）。
-// 四组：外观（刘海 / 胶囊、空闲时也显示——Windows 独有的两行，刘海是画出来的）、点刘海（打开、自动展开、停多久、最近的提示、文件暂存、
-// 快捷动作 ›）、活动（录制计时、提醒倒数、正在播放和它的颜色）、关于这个插件。2026-12-30 之前「活动」和自动展开、暂存在通用页的「顶部胶囊」。
-// 改了 SettingsService.Changed 自己跟上（Shell/NoticeNotch.cs、ShelfCatcher.cs、NowPlayingHost.cs）。mac 的显示器选单、日程、音量、专注模式这一轮不做。
+// 四组：外观（刘海 / 胶囊——Windows 独有的一行，刘海是画出来的；显示在、空闲时也显示）、点刘海（打开、自动展开、停多久、最近的提示、文件暂存、
+// 快捷动作 ›）、活动（录制计时、提醒倒数、正在播放和它的跳动条、歌词、颜色）、关于这个插件。2026-12-30 之前「活动」和自动展开、暂存在通用页的「顶部胶囊」。
+// 改了 SettingsService.Changed 自己跟上（Shell/NoticeNotch.cs、ShelfCatcher.cs、NowPlayingHost.cs）。mac 的日程、音量、专注模式这一轮不做。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -44,7 +44,8 @@ internal sealed partial class SettingsWindow
                 settings.IslandShape = IslandRules.Shapes[index];
                 SettingsService.Save();
             })));
-        Flag("island.idleNotch", T("空闲时也显示"), T("一直留在主显示器顶上正中"), settings.IslandAlwaysShown, isOn => settings.IslandAlwaysShown = isOn,
+        AddIslandDisplay();
+        Flag("island.idleNotch", T("空闲时也显示"), T("一直留在屏幕顶上正中"), settings.IslandAlwaysShown, isOn => settings.IslandAlwaysShown = isOn,
             T("关着时，有提示、挂着东西时才长出来。它会盖住最大化窗口标题栏正中的一小块；前台程序全屏时自动藏起。"));
 
         _content.Children.Add(SettingsUi.Section(T("点刘海")));
@@ -87,14 +88,17 @@ internal sealed partial class SettingsWindow
         Flag("island.reminder", T("一小时内的提醒倒数"), T("点开能提前结束、推后 5 分钟"), settings.CapsuleReminder, isOn => settings.CapsuleReminder = isOn,
             T("只算一次性的提醒。十分钟以上只写分钟，最后十分钟按秒走。"));
         Border? color = null;
+        Action<bool>? media = null;
         Flag("island.nowPlaying", T("正在播放"), T("点开能暂停、切歌、拖进度"), settings.CapsuleNowPlaying, isOn => settings.CapsuleNowPlaying = isOn,
             T("音乐、播客、浏览器里的视频都认（系统音量浮层里能看到的那一个）。暂停 30 秒后刘海两边收起。"), isOn =>
             {
+                media?.Invoke(isOn);
                 if (color is not null)
                 {
                     SetCardEnabled(color, isOn);
                 }
             });
+        media = AddIslandMediaRows();
         // 「正在播放」下面的子行，删掉了的选项：改过才列
         color = (Border?)RetiredRow("island.mediaColor", () => AddCombo(T("跳动条和进度条的颜色"), T("封面的颜色：跟着每首歌的封面变"),
             new[] { T("封面的颜色"), T("强调色"), T("白色") }, Math.Max(Array.IndexOf(MediaRules.Colors, settings.CapsuleMediaColor), 0),

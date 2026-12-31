@@ -30,12 +30,8 @@ public static partial class L10nTable
         // ---- 平滑滚动
         ("平滑只管鼠标的滚轮，一格一格的和高分辨率的都算；精确式触控板本来就滑着滚，照系统的。按住修饰键时做什么在「修饰键」里。滑着的时候点一下鼠标就停下。",
             "Smoothing only affects mouse wheels, both notched and high-resolution; precision touchpads already scroll smoothly and work the way the system does. What holding a modifier key does is under “Modifier Keys”. Click the mouse to stop a glide."),
-        ("有的鼠标拨快了一下发好几格，照着滚；关掉后一下只滚一格",
-            "Some mice send several notches at once when you spin fast, and all of them count; turn off to scroll one notch at a time"),
         ("横着的滚轮、按住 Shift 拨的；关掉后左右照系统原样，反向照旧",
             "The horizontal wheel and scrolling with Shift held; turn off to scroll sideways the way the system does, still reversed if set"),
-        ("按住修饰键拨滚轮时：Shift 照样平滑，左右滚由程序自己做（浏览器、Office、资源管理器都认）；Ctrl 交给程序（缩放这类）。这两个不能改。",
-            "When you scroll with a modifier held: Shift still glides, and the app does the sideways scrolling (browsers, Office, and File Explorer all support it); Ctrl lets the app handle it (zooming and the like). These two can’t be changed."),
         ("按住 Alt 时", "While Holding Alt"),
         ("按住 Win 时", "While Holding Win"),
         // PLAN-v74：滚动模式、按住 Ctrl 平滑缩放

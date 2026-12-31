@@ -38,7 +38,8 @@ internal sealed partial class SettingsWindow
     internal static bool Shown(SettingsItem item) => SettingsIndex.IsListed(item, IsChanged) && item.Id switch
     {
         "notes.deckDisplay" => Displays.All().Count > 1,
-        "hotkeys.shotTools" or "hotkeys.shotOutput" => Features.IsOn(Feature.Screenshot),
+        "hotkeys.pinsClose" or "hotkeys.shotTools" or "hotkeys.shotOutput" => Features.IsOn(Feature.Screenshot),
+        "hotkeys.custom" or "finderMenu.scripts" => Features.IsOn(Feature.Launcher),
         // 以前单独选过录屏文件夹的才有这一行（录制页「保存到」下面）
         "record.separateFolder" => !string.IsNullOrWhiteSpace(SettingsService.Current.RecordDirectory),
         _ => true,

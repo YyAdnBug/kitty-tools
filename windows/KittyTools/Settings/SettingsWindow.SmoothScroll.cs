@@ -1,7 +1,8 @@
 // 设置 › 平滑滚动（插件，PLAN-v31，照 mac Settings/SmoothScrollTab.swift）。从 设置 › 插件 推进来；顶上没有「启用」，页底「关于这个插件」（AddPluginAbout）。
-// 五组（PLAN-v56 照 mac 0.12.0 补齐）：「滚动」——平滑程度（轻 ↔ 重，小字写拨一格约滑几秒、跟着滑块变）、滚动距离（近 ↔ 远，旁边写百分比）、
-//   快速拨时滚得更远、左右滚动也平滑、两条滑块的「恢复默认」；
-// 「修饰键」——按住 Alt / Win 时各选原样、滚快、滚慢（mac 的 ⌥ / ⌃）；ⓘ 说 Shift、Ctrl 固定；
+// 五组（PLAN-v56 照 mac 0.12.0 补齐，滚动模式、按住 Ctrl 时是 PLAN-v74）：「滚动」——滚动模式（经典 / 柔和，平滑程度拉到最左时灰着）、平滑程度
+//   （轻 ↔ 重，小字写拨一格约滑几秒，跟着模式、程度、距离变）、滚动距离（近 ↔ 远，旁边写百分比）、快速拨时滚得更远、左右滚动也平滑、
+//   滚动模式和两条滑块的「恢复默认」；
+// 「修饰键」——按住 Alt / Win 时各选原样、滚快、滚慢（mac 的 ⌥ / ⌃），按住 Ctrl 时交给程序还是平滑缩放（mac 的 ⌘）；ⓘ 说 Shift 固定；
 // 「方向」——鼠标上下 / 左右反向（只反鼠标，触控板不变）；
 // 「鼠标按键 ›」——一行指到 快捷键 › 鼠标按键（.MouseButtons.cs；中键、侧键设动作不归这个插件）；
 // 「屏幕边上的滚轮」——画一块屏幕，四条边各挨着一个下拉（关 / 亮度 / 音量；这台电脑一块能调亮度的屏都没有时没有「亮度」）；
@@ -43,24 +44,37 @@ internal sealed partial class SettingsWindow
         // 滚动
         _content.Children.Add(SettingsUi.Section(T("滚动"), null,
             T("平滑只管鼠标的滚轮，一格一格的和高分辨率的都算；精确式触控板本来就滑着滚，照系统的。按住修饰键时做什么在「修饰键」里。滑着的时候点一下鼠标就停下。")));
-        // 两条滑块拖过就拖不回原来那一格（mac 2f28573d）：「滚动」组下面右边「恢复默认」只管这两条（mac ResetDefaultsButton、
-        // SmoothScrollTab.resetKeys）：一个都没改过时灰着、拖了当场亮；点了不先问，顶部提示「已恢复默认」带「撤销」
+        // 两条滑块拖过就拖不回原来那一格（mac 2f28573d）：「滚动」组下面右边「恢复默认」管滚动模式和这两条（mac ResetDefaultsButton、
+        // SmoothScrollTab.resetKeys）：一个都没改过时灰着、改了当场亮；点了不先问，顶部提示「已恢复默认」带「撤销」
         var defaults = new ScrollSettings();
         var reset = new Button { Content = L10n.Id("settings.restoreDefaults", "恢复默认"), HorizontalAlignment = HorizontalAlignment.Right };
-        AutomationProperties.SetName(reset, T("恢复默认（平滑程度、滚动距离）"));
-        void Recheck() => reset.IsEnabled = settings.SmoothScrollStrength != defaults.Strength || settings.SmoothScrollSpeed != defaults.Speed;
+        AutomationProperties.SetName(reset, T("恢复默认（滚动模式、平滑程度、滚动距离）"));
+        void Recheck() => reset.IsEnabled = ScrollSmoothing.ParseMode(settings.SmoothScrollMode) != defaults.Mode ||
+            settings.SmoothScrollStrength != defaults.Strength || settings.SmoothScrollSpeed != defaults.Speed;
         Border? strengthCard = null;
+        // 滑几秒跟着模式、程度、距离三样变
+        void Rehint()
+        {
+            if (strengthCard is not null)
+            {
+                SettingsUi.SetDescription(strengthCard, SmoothGlideHint(settings));
+            }
+        }
+
+        var modeCard = AddScrollModeRow(() =>
+        {
+            Recheck();
+            Rehint();
+        });
         var strengthRow = SmoothSlider(T("平滑程度"), 0, 100, 1, Math.Clamp(settings.SmoothScrollStrength, 0, 100), T("轻"), T("重"), null, value =>
         {
             settings.SmoothScrollStrength = value;
             SettingsService.Save();
             Recheck();
-            if (strengthCard is not null)
-            {
-                SettingsUi.SetDescription(strengthCard, StrengthHint(value));
-            }
+            Rehint();
+            SettingsUi.SetEnabled(modeCard, value > 0);
         });
-        strengthCard = SettingsUi.Card(T("平滑程度"), StrengthHint(settings.SmoothScrollStrength), strengthRow);
+        strengthCard = SettingsUi.Card(T("平滑程度"), SmoothGlideHint(settings), strengthRow);
         _content.Children.Add(Anchor("smoothScroll.strength", strengthCard));
         var speedRow = SmoothSlider(T("滚动距离"), ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed, 10,
             Math.Clamp(settings.SmoothScrollSpeed, ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed), T("近"), T("远"), value => value + "%", value =>
@@ -68,10 +82,11 @@ internal sealed partial class SettingsWindow
                 settings.SmoothScrollSpeed = value;
                 SettingsService.Save();
                 Recheck();
+                Rehint();
             });
         var speedCard = SettingsUi.Card(T("滚动距离"), T("拨一格滚多远；跟着 设置 › 蓝牙和其他设备 › 鼠标 里「一次滚动多少行」一起变"), speedRow);
         _content.Children.Add(Anchor("smoothScroll.distance", speedCard));
-        Anchor("smoothScroll.acceleration", AddToggle(T("快速拨时滚得更远"), T("连着快拨几下会越滚越远；关掉后每一格一样远"),
+        Anchor("smoothScroll.acceleration", AddToggle(T("快速拨时滚得更远"), ScrollAccelerationHint(),
             settings.SmoothScrollAccelerates, isOn =>
             {
                 settings.SmoothScrollAccelerates = isOn;
@@ -86,13 +101,15 @@ internal sealed partial class SettingsWindow
         var strengthSlider = strengthRow.Children.OfType<Slider>().First();
         var speedSlider = speedRow.Children.OfType<Slider>().First();
 
-        // 写进设置；这一页还开着时滑块跟上（滑块自己的 ValueChanged 照常存、改说明，不整页重建）
-        void Put(int strength, int speed)
+        // 写进设置；这一页还开着时滑块跟上（滑块自己的 ValueChanged 照常存、改说明，不整页重建；模式换了的下拉框跟着重画）
+        void Put(GlideMode mode, int strength, int speed)
         {
+            var same = ScrollSmoothing.ParseMode(settings.SmoothScrollMode) == mode;
+            settings.SmoothScrollMode = ScrollSmoothing.ModeValue(mode);
             settings.SmoothScrollStrength = strength;
             settings.SmoothScrollSpeed = speed;
             SettingsService.Save();
-            if (strengthSlider.IsLoaded)
+            if (same && strengthSlider.IsLoaded)
             {
                 strengthSlider.Value = strength;
                 speedSlider.Value = speed;
@@ -107,20 +124,22 @@ internal sealed partial class SettingsWindow
 
         reset.Click += (_, _) =>
         {
-            var (strength, speed) = (settings.SmoothScrollStrength, settings.SmoothScrollSpeed);
-            var count = (strength != defaults.Strength ? 1 : 0) + (speed != defaults.Speed ? 1 : 0);
+            var (mode, strength, speed) = (ScrollSmoothing.ParseMode(settings.SmoothScrollMode), settings.SmoothScrollStrength, settings.SmoothScrollSpeed);
+            var count = (mode != defaults.Mode ? 1 : 0) + (strength != defaults.Strength ? 1 : 0) + (speed != defaults.Speed ? 1 : 0);
             if (count == 0)
             {
                 return;
             }
 
-            Put(defaults.Strength, defaults.Speed);
+            Put(defaults.Mode, defaults.Strength, defaults.Speed);
             Log.Info($"settings.reset smoothScroll keys={count}");
             NoticeHost.Show(T("已恢复默认"), T("{0}改回了 {1} 项", $"{SettingsIndex.PageTitle("smoothScroll")} › {T("滚动")}", count), NoticeTone.Success,
                 new NoticeAction(T("撤销"), () =>
                 {
-                    // 只放回现在还是默认的那几项（恢复之后又拖过的、同步落下的不盖，同 mac SettingsReset.restore）
-                    Put(settings.SmoothScrollStrength == defaults.Strength ? strength : settings.SmoothScrollStrength,
+                    // 只放回现在还是默认的那几项（恢复之后又改过的、同步落下的不盖，同 mac SettingsReset.restore）
+                    var now = ScrollSmoothing.ParseMode(settings.SmoothScrollMode);
+                    Put(now == defaults.Mode ? mode : now,
+                        settings.SmoothScrollStrength == defaults.Strength ? strength : settings.SmoothScrollStrength,
                         settings.SmoothScrollSpeed == defaults.Speed ? speed : settings.SmoothScrollSpeed);
                     Log.Info($"settings.reset-undo smoothScroll keys={count}");
                 }));
@@ -128,11 +147,11 @@ internal sealed partial class SettingsWindow
         Recheck();
         _content.Children.Add(reset);
 
-        // 修饰键：mac 的 ⌥ / ⌃ 换成 Alt / Win（设置的键名照 mac）；Ctrl + 滚轮在 Windows 上是缩放，和 mac 的 ⌘ 一样固定交给程序
-        _content.Children.Add(SettingsUi.Section(T("修饰键"), null,
-            T("按住修饰键拨滚轮时：Shift 照样平滑，左右滚由程序自己做（浏览器、Office、资源管理器都认）；Ctrl 交给程序（缩放这类）。这两个不能改。")));
+        // 修饰键：mac 的 ⌥ / ⌃ / ⌘ 换成 Alt / Win / Ctrl（设置的键名照 mac）；Ctrl + 滚轮在 Windows 上是缩放，和 mac 的 ⌘ 一样
+        _content.Children.Add(SettingsUi.Section(T("修饰键"), null, ScrollModifiersInfo()));
         Anchor("smoothScroll.optionKey", AddWheelModifier(T("按住 Alt 时"), settings.SmoothScrollOptionAction, value => settings.SmoothScrollOptionAction = value));
         Anchor("smoothScroll.controlKey", AddWheelModifier(T("按住 Win 时"), settings.SmoothScrollControlAction, value => settings.SmoothScrollControlAction = value));
+        AddScrollZoomRow();
 
         // 方向
         _content.Children.Add(SettingsUi.Section(T("方向"), null, T("反向只管这台电脑接的鼠标，不跟着同步；下面停用的程序里照样反向。新一点的 Windows 11 在 设置 › 蓝牙和其他设备 › 鼠标 里也能改滚动方向：两边都反过来，就等于没反。")));
@@ -219,12 +238,6 @@ internal sealed partial class SettingsWindow
             BuildPage("smoothScroll");
         }
     }
-
-    /// <summary>「平滑程度」的小字：拨一格大约滑几秒（和滚动用的同一个算法）。</summary>
-    private static string StrengthHint(int strength)
-        => strength > 0
-            ? T("拨一格约滑 {0} 秒，越往右越久", new ScrollSettings(strength).GlideSeconds.ToString("0.0", L10n.Culture))
-            : T("拉到最左：不平滑，只按下面的开关反向");
 
     /// <summary>按住一个修饰键拨滚轮时做什么（设置里存 mac 的 raw / fast / slow，认不出的当原样）。</summary>
     private Border AddWheelModifier(string title, string stored, Action<string> store)

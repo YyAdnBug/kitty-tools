@@ -502,7 +502,7 @@ public static class SettingsIndex
         // 其他 App 发来的提示（PLAN-v45，id 和搜索词同 mac；设置是这台电脑自己的，不登记设置键）
         Row("general.externalNotices", "external", "接收其他 App 发来的提示", "外部推送,推送,通知,脚本,AI,命令行,kittytools,网址,url scheme,钩子,hooks");
         Row("general.externalSound", "external", "提示音", "声音,铃声,sound,外部推送");
-        Row("general.externalFormat", "external", "怎么发", "网址,格式,例子,notify,url scheme,start,PowerShell,Claude Code,Codex,hooks,脚本,命令行");
+        Row("general.externalFormat", "external", "怎么发", "网址,格式,例子,notify,activity,url scheme,start,PowerShell,Claude Code,Codex,hooks,脚本,命令行,进度,实时活动,按钮,等待,问我,确认,批准");
         // 权限（PLAN-v44 复查，mac GeneralPermissionsPage）：推进去的子页，Windows 只有麦克风这一行
         Row("general.microphone", "permissions", "麦克风", "权限,授权,隐私");
         Row("general.sync", "sync", "在几台电脑之间同步", "OneDrive,云盘,WebDAV,服务器,多台,几台,另一台,同步文件夹");
@@ -707,7 +707,7 @@ public static class SettingsIndex
         // PLAN-v56「自动停」（id 同 mac）
         Row("keepAwake.stopOnLock", null, "锁屏后停", "锁屏,离开,自动停,合盖,盒盖,合上盖子,lid closed,clamshell", "KeepAwakeStopOnLock");
         Row("keepAwake.lowBattery", null, "电量低时停", "电量,电池,节能模式,节电模式,省电,自动停", "KeepAwakeStopOnLowBattery", "KeepAwakeBatteryThreshold");
-        // PLAN-v31 插件（id 同 mac SettingsIndex：bluetoothSnooze.*、smoothScroll.*）；反向、边上的滚轮、停用名单不进恢复默认（同 mac resetKeys 只管两条滑块）
+        // PLAN-v31 插件（id 同 mac SettingsIndex：bluetoothSnooze.*、smoothScroll.*）；反向、边上的滚轮、停用名单不进恢复默认（同 mac resetKeys 只管滚动模式和两条滑块）
         Row("bluetoothSnooze.lidOnly", null, "只在合上盖子时关", "合盖,盖子", "BluetoothSnoozeLidOnly");
         Row("bluetoothSnooze.reopen", null, "醒来时重新打开蓝牙", "唤醒", "BluetoothSnoozeReopen");
         Row("smoothScroll.mode", null, "滚动模式", "经典,柔和,刷新率", "SmoothScrollMode");

@@ -4,7 +4,8 @@
 // 「右键菜单」——上面一块菜单预览（一句「右键 [文件 | 图片 | 压缩包 | 空白处] 时：」切换右键的是什么，画出第一层和「Kitty Tools ▸」展开的那一层，
 //   排法 ExplorerMenuRules.Preview，和写进注册表的 Layout 一个排法），接着「菜单里显示图标」，下面每一项一行：色块和名字、ⓘ（做法、规则）、
 //   三选一（第一层 / 收进「Kitty Tools」/ 不显示）；预览切到的那种右键里没有的那一项色块变淡、名字变浅、下面写它什么时候才有。改了预览当场跟着变。
-//   「压缩为」下面跟一行「压缩时跳过 ›」（推进去一页，同 mac CompressSkipPage）。
+//   「压缩为」下面跟一行「压缩时跳过 ›」（推进去一页，同 mac CompressSkipPage），「自己的脚本」下面跟一行「管理脚本 ›」（.NewLaunch.cs）；
+//   预览里脚本一个一行，只画这种右键里会出的（同 mac shownScripts）。
 //   色块就是右键菜单里那一项的图标：按类别上色（ExplorerMenuRules.Tint）、同一个符号（ExplorerIcons.Glyph），预览里也画它（PLAN-v45 复查 §7.1 #26 #29）；
 //   预览整块读屏读成「右键菜单预览」，里面一行行不单独读（同 mac children: .combine，复查 #27）。
 // 页底「高级」：「压缩和解压」一组里的解压后把压缩包移到回收站（mac 12-09 B2 挪进「高级…」，复查 #41 照 mac 套组标题）。行为在 ExplorerMenu/。
@@ -37,6 +38,12 @@ internal sealed partial class SettingsWindow
         if (_subpage == "skip")
         {
             BuildCompressSkip();
+            return;
+        }
+
+        if (_subpage == ExplorerScriptsSub)
+        {
+            BuildExplorerScripts();
             return;
         }
 
@@ -84,7 +91,8 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(_explorerPreview);
 
         // 归别的功能的：翻译图中文字跟着「翻译」、钉到屏幕跟着「截图」（同 mac featureOn）；没有 tar 时压缩解压不列
-        var items = ExplorerMenuRules.Rows.Where(ExplorerMenuHost.Listed).ToList();
+        // 自己的脚本归启动器：启动器开着就列（「脚本命令」关着时预览里没有，推进去的那一页说一声、带「去打开」，同 mac）
+        var items = ExplorerMenuRules.Rows.Where(item => item == ExplorerItem.Scripts ? Features.IsOn(Feature.Launcher) : ExplorerMenuHost.Listed(item)).ToList();
         _explorerRows.Clear();
         RefreshExplorerPreview();
         // 第一屏是上面那一组和预览；开关和头几行、别的行、页底分三批补（PLAN-v53，mac LaterSections）
@@ -107,7 +115,7 @@ internal sealed partial class SettingsWindow
         });
     }
 
-    /// <summary>接着加几项（一项一行）；「压缩为」下面跟一行「压缩时跳过 ›」。</summary>
+    /// <summary>接着加几项（一项一行）；「压缩为」下面跟一行「压缩时跳过 ›」，「自己的脚本」下面跟一行「管理脚本 ›」。</summary>
     private void AddExplorerItems(IEnumerable<ExplorerItem> items)
     {
         foreach (var item in items)
@@ -123,6 +131,10 @@ internal sealed partial class SettingsWindow
                 {
                     SettingsUi.MarkChild(skipCard);
                 }
+            }
+            else if (item == ExplorerItem.Scripts)
+            {
+                AddExplorerScriptsRow();
             }
         }
 
@@ -222,14 +234,24 @@ internal sealed partial class SettingsWindow
         var icons = SettingsService.Current.FinderMenuIcons;
         // 每一行的图标（关掉「菜单里显示图标」时一个都不画，同 Layout 一个 Icon 都不写）：每一项是它那一类颜色的方块，「Kitty Tools」是 App 图标
         FrameworkElement? Icon(ExplorerItem item) => icons ? ExplorerTile(ExplorerMenuRules.Tint(item), ExplorerIcons.Glyph(item), 16) : null;
-        var (top, group) = ExplorerMenuRules.Preview(_explorerTarget, ExplorerMenuHost.Placement);
+        // 自己的脚本：这种右键里会出的那几个，一个一行，写了表情的画表情（同 mac FinderScriptIcon）
+        var extension = _explorerTarget switch { ExplorerTarget.Image => "png", ExplorerTarget.Archive => "zip", _ => "txt" };
+        var selected = _explorerTarget == ExplorerTarget.Blank ? Array.Empty<(string, bool)>() : new[] { (extension, false) };
+        var scripts = ExplorerMenuHost.MenuScripts().Where(script => ScriptScope.Matches(script.When, selected)).ToList();
+        FrameworkElement ScriptTile(ExplorerScript script) => ExplorerMenuRules.EmojiOf(script.Icon) is { } emoji
+            ? new TextBlock { Text = emoji, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center }
+            : ExplorerTile(ExplorerMenuRules.GreyTint, ExplorerIcons.Glyph(ExplorerItem.Scripts), 16);
+        IEnumerable<FrameworkElement> Lines(ExplorerItem item) => item == ExplorerItem.Scripts
+            ? scripts.Select(script => ExplorerMenuRow(script.Title, icons ? ScriptTile(script) : null, submenu: false, highlighted: false))
+            : ExplorerMenuRules.MenuLabels(item).Select(label => ExplorerMenuRow(label, Icon(item), ExplorerMenuRules.HasSubmenu(item), highlighted: false));
+        var (top, group) = ExplorerMenuRules.Preview(_explorerTarget, ExplorerMenuHost.Placement, scripts.Count > 0);
         var columns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         var first = ExplorerMenuBox();
         foreach (var item in top)
         {
-            foreach (var label in ExplorerMenuRules.MenuLabels(item))
+            foreach (var line in Lines(item))
             {
-                first.Children.Add(ExplorerMenuRow(label, Icon(item), ExplorerMenuRules.HasSubmenu(item), highlighted: false));
+                first.Children.Add(line);
             }
         }
 
@@ -255,9 +277,9 @@ internal sealed partial class SettingsWindow
             var second = ExplorerMenuBox();
             foreach (var item in group)
             {
-                foreach (var label in ExplorerMenuRules.MenuLabels(item))
+                foreach (var line in Lines(item))
                 {
-                    second.Children.Add(ExplorerMenuRow(label, Icon(item), ExplorerMenuRules.HasSubmenu(item), highlighted: false));
+                    second.Children.Add(line);
                 }
             }
 

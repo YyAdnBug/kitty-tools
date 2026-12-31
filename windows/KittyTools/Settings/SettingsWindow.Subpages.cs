@@ -135,6 +135,8 @@ internal sealed partial class SettingsWindow
         ("launcher", FileScopeSub) => Glyphs.Drive,
         ("notes", "deck") => Glyphs.DockRight,
         ("finderMenu", "skip") => "\uF012",
+        // 自己的脚本（mac terminal.fill）：和启动器的「脚本命令」同一个
+        ("finderMenu", ExplorerScriptsSub) => Glyphs.CommandPrompt,
         // 外观与窗口（mac rectangle.on.rectangle）：Segoe 的一叠窗口
         ("windowSwitcher", "windows") => Glyphs.WindowStack,
         // 刘海岛的快捷动作（mac square.grid.2x2.fill）：Segoe 的 GridView

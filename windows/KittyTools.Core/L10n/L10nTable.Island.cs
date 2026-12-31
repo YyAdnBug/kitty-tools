@@ -19,7 +19,7 @@ public static partial class L10nTable
         ("胶囊", "Capsule"),
         ("离屏幕顶边一点，四角都圆", "Sits just below the top edge, rounded all around"),
         ("贴着屏幕顶边，内容从里面往下长", "Attached to the top edge; content grows down out of it"),
-        ("一直留在主显示器顶上正中", "Stays at the top center of the main display"),
+        ("一直留在屏幕顶上正中", "Stays at the top center of the screen"),
         ("关着时，有提示、挂着东西时才长出来。它会盖住最大化窗口标题栏正中的一小块；前台程序全屏时自动藏起。",
             "When off, it only grows out for notices and activities. It covers a small part of a maximized window’s title bar, and hides while an app is full screen."),
         ("在触控板上两指往下滑也行；刘海两边挂着东西时打开它的卡片，没有时是快捷动作。关掉以后，提示和挂在刘海两边的录制计时这些照常，快捷键照样能叫出快捷动作。",

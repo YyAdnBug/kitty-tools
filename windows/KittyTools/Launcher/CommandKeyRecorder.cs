@@ -2,8 +2,8 @@
 // 强调色焦点环，按住的修饰键实时变成键帽，按下组合就存下、重新注册；Esc 取消、Backspace / Delete 清除，右边 ⓧ 清除（录着时是取消）。
 // 录的是全局动作（action）或启动器里的一条（commandId，编号见 LauncherCommandKeys）；全局动作还认连按两下修饰键。录着时全局热键全停
 // （HotKeyManager.Hold）。撞了键说清和谁重复，另给「改给这个」（Reassign，录着时按 Enter 也行）：清掉对方的、存成这一个的，还有别的撞着就接着
-// 说下一个；启动器自己的键不给换。用在启动器就地录那一页（LauncherHotKeyPage）和 设置 › 快捷键 › 通用「自己加的」。
-// 提示、失败的原因由摆它的那一处写（Message / Failure）。快捷键页上别的行还是设置窗自己那套录制框（SettingsWindow.BeginRecording）。
+// 说下一个；启动器自己的键不给换。用在启动器就地录那一页（LauncherHotKeyPage）。
+// 提示、失败的原因由摆它的那一处写（Message / Failure）。设置窗里是它自己那套录制框（SettingsWindow.BeginRecording）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;

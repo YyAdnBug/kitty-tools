@@ -159,7 +159,9 @@ public sealed class SettingsIndexTests
         Assert.AreEqual(HotKeyKind.Plugins, HotKeyKinds.Of("keepAwake"));
         Assert.AreEqual(HotKeyKind.Capture, HotKeyKinds.OfItem("hotkeys.shotTools"));
         Assert.AreEqual(HotKeyKind.Capture, HotKeyKinds.OfItem("hotkeys.shotOutput"));
+        Assert.AreEqual(HotKeyKind.Capture, HotKeyKinds.OfItem("hotkeys.pinsClose"));
         Assert.AreEqual(HotKeyKind.General, HotKeyKinds.OfItem("hotkeys.blocked"));
+        Assert.AreEqual(HotKeyKind.General, HotKeyKinds.OfItem("hotkeys.custom"));
 
         CollectionAssert.AreEqual(new[] { HotKeyKind.Text, HotKeyKind.General }, HotKeyKinds.Shown(new[] { HotKeyKind.Text }, screenshotOn: false));
         CollectionAssert.AreEqual(new[] { HotKeyKind.Capture, HotKeyKind.General }, HotKeyKinds.Shown(Array.Empty<HotKeyKind>(), screenshotOn: true));

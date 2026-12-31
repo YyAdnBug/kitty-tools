@@ -762,7 +762,7 @@ internal sealed partial class SettingsWindow
         var text = HotKeyRules.Format(key, modifiers);
         var id = CommandId(action);
         // 和全局动作（关着的功能也算）、和别的命令重复（PLAN-v23 H3，mac saveCommand）
-        if (HotKeyConflicts.ForCommand(id, key, modifiers, GlobalOwners(), CommandOwners()) is { } conflict)
+        if (HotKeyConflicts.ForCommand(id, key, modifiers, GlobalOwners(), LauncherCommandKeys.Owners()) is { } conflict)
         {
             SetHotKeyConflict(action, conflict, () => RecordCommandKey(action, key, modifiers));
             return;
@@ -795,7 +795,7 @@ internal sealed partial class SettingsWindow
             ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
         }
 
-        BuildPage("launcher");
+        BuildPage(_currentPage);
     }
 
     /// <summary>

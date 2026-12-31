@@ -1,5 +1,5 @@
 // 设置 › 刘海岛 PLAN-v67 加的几行（mac 0.12.1 Settings/IslandTab.swift、IslandPages.swift、ExternalNoticesPage.swift）。
-// 一行一个方法，摆进页面由 settings 块做（PLAN-v62 §3）：每个方法上写着放在哪。锚点已经登记在 Core SettingsIndex。
+// 摆在 .Island.cs、.ExternalNotices.cs 里，锚点登记在 Core SettingsIndex。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -13,7 +13,7 @@ namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
-    /// <summary>放在：刘海岛 › 外观 ›「外形」后面、「空闲时也显示」前面。</summary>
+    /// <summary>刘海岛 › 外观 ›「显示在」。</summary>
     private void AddIslandDisplay()
     {
         var settings = SettingsService.Current;
@@ -30,29 +30,31 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 放在：刘海岛 › 活动 ›「正在播放」后面、「跳动条和进度条的颜色」前面，两行都是它的子行（MarkChild），正在播放关着时变灰（返回的那几行交给
-    /// 「正在播放」的开关去 SetCardEnabled）。跳动条听了又一直没声音时多一行橙字。
+    /// 刘海岛 › 活动 ›「正在播放」的两行子行；返回的那个在「正在播放」拨了以后调：关着时两行变灰、橙字收起。跳动条听了又一直没声音时多一行橙字
+    /// （mac IslandMediaPage，正在播放、跳动条都开着才有）。
     /// </summary>
-    private List<Border> AddIslandMediaRows()
+    private Action<bool> AddIslandMediaRows()
     {
         var settings = SettingsService.Current;
+        Border? silent = null;
+        bool Warns() => settings.CapsuleNowPlaying && settings.IslandLiveBars && (NoticeAudio.Unsupported || NoticeAudio.HearsNothing);
         var rows = new List<Border>
         {
             Anchor("island.liveBars", AddToggle(T("跳动条跟着声音跳"), string.Empty, settings.IslandLiveBars, isOn =>
             {
                 settings.IslandLiveBars = isOn;
                 SettingsService.Save();
+                ShowRows(animate: true, (silent!, Warns()));
             }, T("只听正在放歌的那个程序，算出高低就扔，不保存、不发送。"))),
         };
-        if (settings.CapsuleNowPlaying && settings.IslandLiveBars && (NoticeAudio.Unsupported || NoticeAudio.HearsNothing))
+        silent = AddCard(SettingsUi.Row(new TextBlock
         {
-            rows.Add(AddCard(SettingsUi.Row(new TextBlock
-            {
-                Text = NoticeAudio.Unsupported ? T("这台电脑的 Windows 版本听不了单个程序的声音，条摆着不动") : T("没听到声音。换首歌再看"),
-                Foreground = Theme.Caution(),
-                TextWrapping = TextWrapping.Wrap,
-            })));
-        }
+            Text = NoticeAudio.Unsupported ? T("这台电脑的 Windows 版本听不了单个程序的声音，条摆着不动") : T("没听到声音。换首歌再看"),
+            Foreground = Theme.Caution(),
+            TextWrapping = TextWrapping.Wrap,
+        }));
+        SettingsUi.MarkChild(silent);
+        silent.Visibility = Warns() ? Visibility.Visible : Visibility.Collapsed;
 
         rows.Add(Anchor("island.lyrics", AddCard(Thumbnails.Row(T("歌词"), _ => T("歌名、艺人、专辑和时长会发给 lrclib.net 查词"),
             T("只查音乐 App 里放的歌，浏览器里放的不查。没有逐句时间的、查不到的歌不显示。选「在刘海下面」时一直垂着，指针碰到就收起让开。"),
@@ -69,20 +71,24 @@ internal sealed partial class SettingsWindow
             SetCardEnabled(row, settings.CapsuleNowPlaying);
         }
 
-        return rows;
+        return isOn =>
+        {
+            foreach (var row in rows)
+            {
+                SetCardEnabled(row, isOn);
+            }
+
+            ShowRows(animate: true, (silent, Warns()));
+        };
     }
 
-    /// <summary>放在：通用 › 其他 App 发来的提示 › 来源，每个来源那一行后面；问过能不能带按钮、整个来源也开着的才有（不然是 null）。</summary>
-    private Border? AddExternalAsks(ExternalSource source)
+    /// <summary>通用 › 其他 App 发来的提示 › 来源，跟在一个来源后面的子行：问过能不能带按钮、整个来源也开着的才有。</summary>
+    private void AddExternalAsks(ExternalSource source)
     {
-        if (!source.Allowed || source.Asks is not { } asks)
+        if (source.Allowed && source.Asks is { } asks)
         {
-            return null;
+            SettingsUi.MarkChild(AddToggle(T("能带按钮问你"), string.Empty, asks, isOn => PublicLinks.SetAsks(source.Key, isOn)));
         }
-
-        var row = AddToggle(T("能带按钮问你"), string.Empty, asks, isOn => PublicLinks.SetAsks(source.Key, isOn));
-        SettingsUi.MarkChild(row);
-        return row;
     }
 
     /// <summary>「显示在」：两块显示器，刘海只在左边那块上 / 两块都有（mac IslandDisplayThumbnail，笔记本换成显示器）。</summary>

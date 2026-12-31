@@ -4432,7 +4432,7 @@ internal sealed partial class SettingsWindow : Window
                 return;
             }
 
-            history.Remove(history.Items.Select(item => item.Id).ToList());
+            history.Clear();
             NoticeHost.Show(T("已清空截图历史"), string.Empty, NoticeTone.Success);
             BuildPage("screenshot");
         };
@@ -4450,11 +4450,13 @@ internal sealed partial class SettingsWindow : Window
         var settings = SettingsService.Current;
         // 存出去的文件（PLAN-v29 S5，mac 10921d2b）：存储、另存为、拖出去、拷贝成文件、共享；截图历史里留的原图不跟
         _content.Children.Add(SettingsUi.Section(T("存出去的文件")));
+        Action? renamed = null;
         Anchor("screenshot.jpeg", AddToggle(T("存成 JPG"), T("透明的地方铺白"),
             settings.ScreenshotSavesJpeg, value =>
             {
                 settings.ScreenshotSavesJpeg = value;
                 SettingsService.Save();
+                renamed?.Invoke();
             }, T("存储、拖出去、拷贝成文件、共享的都是 JPG；拷贝的图像照旧是 PNG。截图历史里留的原图不变。")));
         Anchor("screenshot.oneX", AddToggle(T("高缩放的屏按 100% 大小存"), T("长宽按显示缩放缩回去"),
             settings.ScreenshotSavesOneX, value =>
@@ -4462,6 +4464,8 @@ internal sealed partial class SettingsWindow : Window
                 settings.ScreenshotSavesOneX = value;
                 SettingsService.Save();
             }, T("比如 150% 的屏，长宽各缩到三分之二。存储、拖出去、拷贝、共享的都按这个大小；截图历史里留的原图不变。")));
+        // 「存成 JPG」拨了，这一行小字里那个例子的扩展名跟着变
+        renamed = AddShotFileNameRow();
 
         _content.Children.Add(SettingsUi.Section(T("计时")));
         var delays = new[] { 5, 10 };
@@ -4868,7 +4872,7 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>
     /// 设置 › 快捷键（照 mac HotkeysTab）：顶上一排分段分四类（PLAN-v53，Core HotKeyKinds），每一类里按 剪贴板与启动器 / 翻译 / 截图与录制… 分组
     /// （只列开着的功能），每行 = 家族色块 + 动作名（出问题、录制时的提示用橙字写在下面）+ 输入框样子的录制框（点一下录，✕ 清除，右键「恢复默认」）。
-    /// 「截图与录制」下面接「截图时」两组；「通用」是打开主界面、全屏游戏时停用、面板里的按键（页脚「全部恢复默认」）、按应用停用。
+    /// 「截图与录制」下面接「截图时」两组；「通用」是打开主界面、自己加的、全屏游戏时停用、面板里的按键（页脚「全部恢复默认」）、鼠标按键、按应用停用。
     /// 先建前两组，剩下的全局快捷键、截图时的键、别的设置分开补：几十个录制框一次建出来要卡一下。
     /// </summary>
     private void BuildHotKeys()
@@ -4922,7 +4926,8 @@ internal sealed partial class SettingsWindow : Window
             _hotKeySections[action] = header;
             if (SettingsDefaults.Find(action) is { } definition)
             {
-                _content.Children.Add(HotKeyRow(definition));
+                var row = HotKeyRow(definition);
+                _content.Children.Add(action == HotKeyActions.PinsClose ? Anchor("hotkeys.pinsClose", row) : row);
             }
         }
     }
@@ -4930,6 +4935,8 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>「通用」那一类在打开主界面下面的几组（先后同 mac HotkeysTab.generalSections，REVIEW R90）。</summary>
     private void BuildHotKeyOptions()
     {
+        // 自己加的（PLAN-v69，.NewLaunch.cs）
+        AddCustomHotKeys();
         // 全屏游戏时停用快捷键（Windows 独有，默认开）：单独一组、没有组标题，同 mac「输密码时加按 ⌃」那个位置
         _content.Children.Add(new Border { Height = 8 });
         Anchor("hotkeys.fullscreen", AddToggle(T("全屏游戏时停用快捷键"), T("独占全屏的游戏和演示模式里不响应"),
@@ -4999,9 +5006,9 @@ internal sealed partial class SettingsWindow : Window
             }),
             (T("截图与录制"), new List<string>
             {
-                HotKeyActions.Screenshot, HotKeyActions.ScreenshotLast, HotKeyActions.DelayedScreenshot, HotKeyActions.Ocr, HotKeyActions.Record,
-                HotKeyActions.Audio, HotKeyActions.RecordPause, HotKeyActions.PinClipboard, HotKeyActions.ShotHistory,
-                HotKeyActions.Clothesline,
+                HotKeyActions.Screenshot, HotKeyActions.ScreenshotLast, HotKeyActions.DelayedScreenshot, HotKeyActions.ScrollScreenshot, HotKeyActions.Ocr,
+                HotKeyActions.PickColor, HotKeyActions.Record, HotKeyActions.Audio, HotKeyActions.RecordPause, HotKeyActions.PinClipboard,
+                HotKeyActions.ShotHistory, HotKeyActions.Clothesline, HotKeyActions.PinsToggle, HotKeyActions.PinsClose,
             }),
             // 便签（PLAN-v13）：三项同名同序（同 mac 那一节、托盘、速查表）。
             (T("便签"), new List<string>
@@ -5053,31 +5060,6 @@ internal sealed partial class SettingsWindow : Window
         // 看真正用的（插件的默认键让给了别处时当没设，PLAN-v55）
         var binding = SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
         var failure = binding.VirtualKey == 0 ? null : ShellRuntime.Instance?.HotKeys.FailureFor(action);
-        var box = new Button
-        {
-            MinWidth = 180,
-            MinHeight = 32,
-            Padding = new Thickness(10, 2, 30, 2),
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        _hotKeyBoxes[action] = box;
-        // 录着时按空格 / Enter 也会触发 Click：只在没在录这一行时才开始录。
-        box.Click += (_, _) =>
-        {
-            if (_recordingAction != action)
-            {
-                BeginRecording(action);
-            }
-        };
-        // 点到别处 = 不录了（mac 录制框失去焦点时同样取消）。
-        box.LostFocus += (_, _) =>
-        {
-            if (_recordingAction == action)
-            {
-                StopRecording(action, null);
-            }
-        };
         var restore = new MenuFlyoutItem
         {
             Text = T("恢复默认"),
@@ -5086,28 +5068,9 @@ internal sealed partial class SettingsWindow : Window
         };
         restore.Click += (_, _) => RestoreHotKey(action);
         // 「清除」也在右键菜单里（PLAN-v23 H7，mac contextMenu 两项）
-        var clearItem = new MenuFlyoutItem { Text = T("清除"), IsEnabled = binding.VirtualKey != 0 };
-        clearItem.Click += (_, _) => ClearHotKey(action);
-        box.ContextFlyout = new MenuFlyout { Items = { restore, clearItem } };
-        AutomationProperties.SetHelpText(box, T("点一下后按新的组合；右键可恢复默认"));
-
-        var clear = new Button
-        {
-            Content = new FontIcon { Glyph = "\uE711", FontSize = 10 },
-            Padding = new Thickness(6),
-            Margin = new Thickness(0, 0, 3, 0),
-            MinWidth = 0,
-            MinHeight = 0,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center,
-            Background = new SolidColorBrush(Colors.Transparent),
-            BorderThickness = new Thickness(0),
-        };
-        AddClearButton(box, clear, action);
-        var recorder = new Grid { VerticalAlignment = VerticalAlignment.Center };
-        recorder.Children.Add(box);
-        recorder.Children.Add(clear);
-
+        var clear = new MenuFlyoutItem { Text = T("清除"), IsEnabled = binding.VirtualKey != 0 };
+        clear.Click += (_, _) => ClearHotKey(action);
+        var recorder = RecorderBox(action, T("点一下后按新的组合；右键可恢复默认"), restore, clear);
         // 连按两下 Alt / Shift 的副作用、Ctrl+空格 占了输入法的切换，写在那一行下面（PLAN-v18 D6、issue #66）
         var hint = HotKeyRules.Hint(binding.VirtualKey, binding.Modifiers);
         // 要多说一句的（mac HotKeyAction.rowNote）：「粘贴下一条」什么时候用得着（PLAN-v40 R201）
@@ -5141,6 +5104,59 @@ internal sealed partial class SettingsWindow : Window
         return card;
     }
 
+    /// <summary>快捷键页一行行尾的录制框和它右边的 ⓧ；menu 是右键里的几项。</summary>
+    private Grid RecorderBox(string action, string help, params MenuFlyoutItem[] menu)
+    {
+        var box = new Button
+        {
+            MinWidth = 180,
+            MinHeight = 32,
+            Padding = new Thickness(10, 2, 30, 2),
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _hotKeyBoxes[action] = box;
+        // 录着时按空格 / Enter 也会触发 Click：只在没在录这一行时才开始录。
+        box.Click += (_, _) =>
+        {
+            if (_recordingAction != action)
+            {
+                BeginRecording(action);
+            }
+        };
+        // 点到别处 = 不录了（mac 录制框失去焦点时同样取消）。
+        box.LostFocus += (_, _) =>
+        {
+            if (_recordingAction == action)
+            {
+                StopRecording(action, null);
+            }
+        };
+        var flyout = new MenuFlyout();
+        foreach (var item in menu)
+        {
+            flyout.Items.Add(item);
+        }
+
+        box.ContextFlyout = flyout;
+        AutomationProperties.SetHelpText(box, help);
+
+        var clear = new Button
+        {
+            Content = new FontIcon { Glyph = "\uE711", FontSize = 10 },
+            Padding = new Thickness(6),
+            Margin = new Thickness(0, 0, 3, 0),
+            MinWidth = 0,
+            MinHeight = 0,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
+        };
+        AddClearButton(box, clear, action);
+        return new Grid { VerticalAlignment = VerticalAlignment.Center, Children = { box, clear } };
+    }
+
     /// <summary>录制框里显示的：录着时「按下快捷键」（强调色边），平时是键帽 / 未设置。</summary>
     private void ShowBinding(Button box, string action)
     {
@@ -5153,12 +5169,12 @@ internal sealed partial class SettingsWindow : Window
         // 鼠标键发送的快捷键（PLAN-v56）
         (string Name, string Shortcut)? mouse = IsMouse(action) ? MouseKeys(action) : null;
         var shot = IsShot(action) ? ShotKeys.Find(ShotId(action)) : null;
-        var command = IsCommand(action) ? LauncherCommandKeys.Rows.FirstOrDefault(row => row.Id == CommandId(action)) : null;
-        var name = mouse?.Name ?? (shot is null ? null : T(shot.Title)) ?? (command is null ? null : CommandTitle(command)) ?? SettingsDefaults.RowTitleShown(action);
+        var command = IsCommand(action) ? CommandId(action) : null;
+        var name = mouse?.Name ?? (shot is null ? null : T(shot.Title)) ?? (command is null ? null : LauncherCommandKeys.TitleOf(command)) ?? SettingsDefaults.RowTitleShown(action);
         var shortcut = mouse?.Shortcut ?? (shot is not null
             ? ShotKeys.Current(shot.Id, SettingsService.Current.ScreenshotKeys)?.Display ?? "未设置"
             : command is not null
-                ? CommandHotKey(command.Id) ?? "未设置"
+                ? CommandHotKey(command) ?? "未设置"
                 : HotKeyManager.FormatFor(action));
         var recording = _recordingAction == action;
         // ⓧ：录着时 = 取消录制，有键时 = 清除，都不是时不出（PLAN-v23 H6，mac 录制框右边那颗）
@@ -5291,8 +5307,8 @@ internal sealed partial class SettingsWindow : Window
             _reassign = null;
         }
 
-        // 命令那一行的橙字另写在行下面（PLAN-v18 L3，.LauncherCommands.cs）
-        if (IsCommand(action))
+        // 命令和别名那张表里，橙字另写在行下面（PLAN-v18 L3，.LauncherCommands.cs）；快捷键页「自己加的」和别的行一样写在这一行里
+        if (IsCommand(action) && _currentPage != "hotkeys")
         {
             SetCommandMessage(action, message);
             return;
@@ -5303,7 +5319,7 @@ internal sealed partial class SettingsWindow : Window
             return;
         }
 
-        var text = message ?? (IsShot(action) || SettingsDefaults.EffectiveBinding(SettingsService.Current, action).VirtualKey == 0
+        var text = message ?? (IsCommand(action) ? CustomHotKeyProblem(CommandId(action)) : IsShot(action) || SettingsDefaults.EffectiveBinding(SettingsService.Current, action).VirtualKey == 0
             ? null
             : ShellRuntime.Instance?.HotKeys.FailureFor(action));
         SettingsUi.SetDescription(card, text ?? string.Empty, problem: true);
@@ -5462,7 +5478,7 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>录下一个全局动作的键（连按两下是（键，无修饰））：和别的动作（关着的功能也算）、和启动器命令重复就不收，接着录（PLAN-v23 H3，mac HotKeyRecorder.save）。</summary>
     private void SaveGlobalKey(string action, uint key, HotKeyModifiers modifiers)
     {
-        if (HotKeyConflicts.ForGlobal(action, key, modifiers, GlobalOwners(), CommandOwners()) is { } conflict)
+        if (HotKeyConflicts.ForGlobal(action, key, modifiers, GlobalOwners(), LauncherCommandKeys.Owners()) is { } conflict)
         {
             SetHotKeyConflict(action, conflict, () => SaveGlobalKey(action, key, modifiers));
             return;
@@ -5489,19 +5505,6 @@ internal sealed partial class SettingsWindow : Window
             {
                 yield return new HotKeyOwner(definition.Action, SettingsDefaults.RowTitleShown(definition.Action), binding.VirtualKey, binding.Modifiers,
                     on ? null : Features.Title(Features.ForHotKey(definition.Action)));
-            }
-        }
-    }
-
-    /// <summary>启动器各条命令此刻的键（这台电脑上没有那一条的不算：没有那一行、清不掉，会一直挡着，同 mac knowsCommand）。</summary>
-    private static IEnumerable<CommandKeyOwner> CommandOwners()
-    {
-        var rows = LauncherCommandKeys.Rows.ToDictionary(row => row.Id, CommandTitle); // 撞键的橙字里显示，按界面语言
-        foreach (var (id, text) in SettingsService.Current.LauncherCommandHotKeys ?? new Dictionary<string, string>())
-        {
-            if (rows.TryGetValue(id, out var title) && HotKeyRules.TryParse(text, out var virtualKey, out var modifiers))
-            {
-                yield return new CommandKeyOwner(id, title, virtualKey, modifiers);
             }
         }
     }
@@ -5580,7 +5583,7 @@ internal sealed partial class SettingsWindow : Window
 
         // 默认键正被别处用着：说和谁撞了，不换（同录进去时，mac 恢复默认也走 save 查重）
         if (SettingsDefaults.Find(action) is { } definition &&
-            HotKeyConflicts.ForGlobal(action, definition.VirtualKey, definition.Modifiers, GlobalOwners(), CommandOwners()) is { } conflict)
+            HotKeyConflicts.ForGlobal(action, definition.VirtualKey, definition.Modifiers, GlobalOwners(), LauncherCommandKeys.Owners()) is { } conflict)
         {
             SetHotKeyConflict(action, conflict, () => RestoreHotKey(action));
             return;
@@ -6514,6 +6517,11 @@ internal sealed partial class SettingsWindow : Window
             HotKeyActions.ScreenshotLast => FeatureIcons.ScreenshotLast,
             // 共用的那套功能图标里没有计时、暂停、侧栏（mac 同，用 SF 的 timer、pause.circle、sidebar.right）
             HotKeyActions.DelayedScreenshot => Glyphs.Clock,
+            // 长截图同截图工具栏那颗；取色是吸管；隐藏 / 关闭全部钉图是图钉和划掉的图钉（mac 都用 SF 的）
+            HotKeyActions.ScrollScreenshot => Glyphs.LongScreenshot,
+            HotKeyActions.PickColor => Glyphs.Eyedropper,
+            HotKeyActions.PinsToggle => Glyphs.Pin,
+            HotKeyActions.PinsClose => Glyphs.Unpin,
             HotKeyActions.Ocr => FeatureIcons.ScreenshotText,
             HotKeyActions.Record => FeatureIcons.Record,
             HotKeyActions.ShotHistory => FeatureIcons.ScreenshotHistory,

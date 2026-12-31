@@ -1,6 +1,6 @@
-// launch 块（PLAN-v69）新加的设置行：各写成一个方法，注释里写「放在：哪一页 › 哪一组 › 哪一行后面」，由设置那一块摆上去（PLAN-v62 §3 第 6 条）。
+// PLAN-v69 加的设置行：
 // - AddCustomHotKeys：设置 › 快捷键「自己加的」（mac HotKeysTab.customSection，4a16eba2）：在启动器里用 Ctrl+K「设置快捷键…」给应用、命令、脚本、
-//   网页搜索、状态设的键，只列设过的，能改能清。录制框是启动器里那一个（CommandKeyRecorder）。
+//   网页搜索、状态设的键，只列设过的，能改能清。录制框、撞键、「改给这个」和同一页别的行是同一套（action 带 cmd: 前缀，同「命令和别名」那张表）。
 // - AddExplorerScriptsRow / BuildExplorerScripts：设置 › 资源管理器右键 ›「管理脚本 ›」和推进去的「自己的脚本」（mac FinderScriptsPage，ac4e9f05）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -21,8 +21,8 @@ internal sealed partial class SettingsWindow
     // ---- 自己加的
 
     /// <summary>
-    /// 放在：快捷键 › 通用那一类 ›「主界面」那一节后面、「全屏游戏时停用快捷键」前面（mac：打开主界面下面第一组）。启动器关着时整组不列。
-    /// 录上、清掉、给应用目录扫完之后，这一组原地重列（不整页重建：正在录的那一行不能没了）。
+    /// 快捷键 › 通用，「主界面」那一节后面（mac：打开主界面下面第一组）；启动器关着时整组不列。录上、清掉都重建这一页，这一组跟着重列；
+    /// 脚本、应用在后台读完一遍，名字、在不在变了也重建。
     /// </summary>
     private void AddCustomHotKeys()
     {
@@ -31,59 +31,121 @@ internal sealed partial class SettingsWindow
             return;
         }
 
+        ListenCustomHotKeys();
         _content.Children.Add(Anchor("hotkeys.custom", (FrameworkElement)SettingsUi.Section(T("自己加的"))));
-        var rows = CustomHotKeyRows();
-        if (rows.Count == 0)
+        _customHotKeys = CustomHotKeys();
+        if (_customHotKeys.Count == 0)
         {
-            _content.Children.Add(SettingsUi.Card(string.Empty, T("还没有自己加的快捷键")));
+            _content.Children.Add(SettingsUi.Row(new TextBlock { Text = T("还没有自己加的快捷键"), Foreground = Theme.SecondaryText() }));
         }
 
-        foreach (var (id, title) in rows)
+        foreach (var (id, title, here) in _customHotKeys)
         {
-            _content.Children.Add(CustomHotKeyRow(id, title));
+            _content.Children.Add(CustomHotKeyRow(id, title, here));
         }
 
         _content.Children.Add(SettingsUi.Footnote(T("在启动器里选中应用、命令、网页搜索这些，按 Ctrl+K 选「设置快捷键…」，就会列在这里。")));
     }
 
-    /// <summary>设过的那几条，按名字排（mac localizedStandardCompare）。</summary>
-    private static List<(string Id, string Title)> CustomHotKeyRows()
+    /// <summary>「自己加的」此刻列着的。</summary>
+    private List<(string Id, string Title, bool Here)> _customHotKeys = new();
+
+    /// <summary>设过的那几条，按名字排（mac localizedStandardCompare）；Here：这台电脑上有它（还没读过的脚本、没扫过的应用当它在）。</summary>
+    private static List<(string Id, string Title, bool Here)> CustomHotKeys()
         => (SettingsService.Current.LauncherCommandHotKeys?.Keys ?? Enumerable.Empty<string>())
-            .Select(id => (Id: id, Title: LauncherCommandKeys.TitleOf(id)))
+            .Select(id => (Id: id, Title: LauncherCommandKeys.TitleOf(id), Here: IsHere(id)))
             .OrderBy(row => row.Title, NaturalOrder.Instance)
             .ToList();
 
-    /// <summary>一行：色块、名字、录制框；下面橙字写录制时的提示、没注册上的原因、东西不在了。</summary>
-    private static Border CustomHotKeyRow(string id, string title)
+    private static bool IsHere(string id)
+        => LauncherCommandKeys.Knows(id) ||
+           LauncherCommandKeys.IsScript(id) && !ScriptLibrary.IsComplete ||
+           LauncherHotKeyItem.Parse(id) is { Kind: LauncherHotKeyKind.App } && AppCatalog.Instance?.HasScanned != true;
+
+    /// <summary>一行下面的橙字：没注册上的原因，或者东西不在了（卸掉的应用、删了的脚本、别的电脑同步来的）。</summary>
+    private static string? CustomHotKeyProblem(string id)
+        => ShellRuntime.Instance?.HotKeys.FailureFor(CommandPrefix + id) ?? (IsHere(id) ? null : T("这台电脑上找不到它了，按了没反应，可以清掉"));
+
+    /// <summary>一行：色块（应用是它自己的图标）、名字、和别的行一样的录制框；命令的右键有「在主界面显示」（mac HotKeyRow）。</summary>
+    private Border CustomHotKeyRow(string id, string title, bool here)
     {
-        var recorder = new CommandKeyRecorder(null, id, title);
+        var action = CommandPrefix + id;
+        var clear = new MenuFlyoutItem { Text = T("清除") };
+        clear.Click += (_, _) => ClearHotKey(action);
+        var item = LauncherHotKeyItem.Parse(id);
+        var icon = item is { Kind: LauncherHotKeyKind.App } app
+            ? AppCatalog.Instance?.Apps.FirstOrDefault(entry => string.Equals(entry.AliasKey, app.Value, StringComparison.OrdinalIgnoreCase))?.IconData
+            : null;
         var (family, glyph) = LauncherCommandKeys.TileOf(id);
-        // 撞了键时的「改给这个」（mac HotKeyNoteText）：放在录制框左边，录着时按 Enter 也行
-        var reassign = new Button { Content = T("改给这个"), Visibility = Visibility.Collapsed, AllowFocusOnInteraction = false, IsTabStop = false };
-        ToolTipService.SetToolTip(reassign, T("清掉原来的，把这个组合设给这一个（↩）"));
-        reassign.Click += (_, _) => recorder.Reassign?.Invoke();
-        var card = SettingsUi.Card(title, string.Empty, SettingsUi.Beside(reassign, recorder), leading: Ui.KindTile.Create(family, glyph, 24));
-        void Update()
+        FrameworkElement leading = icon is { Length: > 0 }
+            ? new Image { Width = 20, Height = 20, Source = IconSource(icon), VerticalAlignment = VerticalAlignment.Center }
+            : Ui.KindTile.Create(family, glyph, 20);
+        AutomationProperties.SetAccessibilityView(leading, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        var problem = CustomHotKeyProblem(id);
+        var card = SettingsUi.Card(title, problem ?? string.Empty, RecorderBox(action, T("点一下后按新的组合；右键可清除"), clear), leading: leading, problem: true);
+        _hotKeyCards[action] = card;
+        if (ShellRuntime.Instance?.HotKeys.FailureFor(action) is not null)
         {
-            var problem = recorder.Message ?? (recorder.IsRecording ? null : recorder.Failure);
-            // 这台电脑上没有它：卸掉的应用、删了的脚本、别的电脑同步来的
-            problem ??= LauncherCommandKeys.Knows(id) || LauncherCommandKeys.IsScript(id) && !ScriptLibrary.IsComplete
-                ? null
-                : T("这台电脑上没有它，按了不会响应");
-            SettingsUi.SetDescription(card, problem ?? string.Empty, problem: true);
-            reassign.Visibility = recorder.Reassign is null ? Visibility.Collapsed : Visibility.Visible;
+            _page.FailedKeys.Add(action);
         }
 
-        recorder.Changed += Update;
-        Update();
+        // 应用、网页搜索这些不是命令，主界面放不下它们（同 mac）
+        if (item is null && here)
+        {
+            var home = new ToggleMenuFlyoutItem { Text = T("在主界面显示") };
+            home.Click += (_, _) =>
+            {
+                SettingsService.Current.HomeCommands = HomeLayout.SetPinned(SettingsService.Current.HomeCommands, id, home.IsChecked);
+                SettingsService.Save();
+            };
+            var menu = new MenuFlyout { Items = { home } };
+            menu.Opening += (_, _) => home.IsChecked = HomeLayout.PinnedCommands(SettingsService.Current.HomeCommands).Contains(id);
+            card.ContextFlyout = menu;
+        }
+
         return card;
+    }
+
+    private bool _customHotKeysListening;
+
+    private void ListenCustomHotKeys()
+    {
+        if (_customHotKeysListening)
+        {
+            return;
+        }
+
+        _customHotKeysListening = true;
+        void Changed()
+        {
+            if (_currentPage == "hotkeys" && _hotKeyKind == HotKeyKind.General && !_customHotKeys.SequenceEqual(CustomHotKeys()))
+            {
+                RebuildIfShowing("hotkeys", null);
+            }
+        }
+
+        var catalog = AppCatalog.Instance;
+        ScriptLibrary.Changed += Changed;
+        if (catalog is not null)
+        {
+            catalog.Changed += Changed;
+        }
+
+        _releases.Add(() =>
+        {
+            ScriptLibrary.Changed -= Changed;
+            if (catalog is not null)
+            {
+                catalog.Changed -= Changed;
+            }
+        });
     }
 
     // ---- 资源管理器右键：自己的脚本
 
     /// <summary>
-    /// 放在：资源管理器右键 › 右键菜单 ›「自己的脚本」（ExplorerItem.Scripts）那一行后面、缩进到名字那一列（同「压缩为」下面的「压缩时跳过 ›」，
-    /// AddExplorerItems 里照它加一段）。小字写前 4 个名字 /「都关着」/「还没有…」。
+    /// 「自己的脚本」那一行后面、缩进到名字那一列（同「压缩为」下面的「压缩时跳过 ›」）。小字写前 4 个名字 /「都关着」/「还没有…」；
+    /// 脚本读完、开关了，ExplorerMenuHost.Changed 会重画这一页。
     /// </summary>
     private void AddExplorerScriptsRow()
     {
@@ -108,7 +170,6 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 放在：BuildExplorerMenu 里判断子页的那几句（和 _subpage == "skip" 并排）：_subpage == "scripts" 时建它、return。
     /// 写了 @kitty.finder 的脚本一行一个：什么时候出、编辑、在资源管理器中显示、开关（和启动器「命令和别名」存在一起）；「新建右键脚本」先出小对话框，
     /// 脚本文件夹、写法说明是启动器那一份。脚本命令、启动器关着时橙字说明、带「去打开」。
     /// </summary>
@@ -147,7 +208,7 @@ internal sealed partial class SettingsWindow
         }
 
         var create = new Button { Content = T("新建右键脚本"), IsEnabled = on };
-        create.Click += (_, _) => _ = NewExplorerScriptAsync();
+        create.Click += (_, _) => _ = NewScriptAsync(forFinder: true);
         var folder = new Button { Content = T("打开脚本文件夹"), IsEnabled = on };
         folder.Click += (_, _) => LauncherOpeners.Start(ScriptLibrary.EnsureDefaultFolder());
         var guide = new Button { Content = T("复制写法说明"), IsEnabled = on };
@@ -159,7 +220,7 @@ internal sealed partial class SettingsWindow
 
     private bool _explorerScriptsListening;
 
-    /// <summary>脚本读完换上时：正看着这一页（或外面那一行）就重画。</summary>
+    /// <summary>脚本读完换上时：正看着这一页就重画（外面那一行跟着 ExplorerMenuHost.Changed）。</summary>
     private void ListenExplorerScripts()
     {
         if (_explorerScriptsListening)
@@ -178,55 +239,5 @@ internal sealed partial class SettingsWindow
 
         ScriptLibrary.Changed += Changed;
         _releases.Add(() => ScriptLibrary.Changed -= Changed);
-    }
-
-    /// <summary>
-    /// 新建右键脚本（mac NewScriptSheet 选了「访达右键」）：名字、结果给谁（右键里没有粘贴和列表）、用什么写；没有关键词。建好用编辑器打开，里面是一段
-    /// 列出选中的东西的示例。
-    /// </summary>
-    private async Task NewExplorerScriptAsync()
-    {
-        var title = new TextBox { Header = T("名字"), PlaceholderText = T("新脚本"), MaxLength = 60 };
-        var modes = ScriptModeTitles.Where(item => item.Mode is not (ScriptMode.Paste or ScriptMode.List)).ToList();
-        var mode = new ComboBox { Header = T("结果给谁"), ItemsSource = modes.Select(item => item.Title).ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var languages = new List<(ScriptLanguage Language, string Title)> { (ScriptLanguage.PowerShell, T("PowerShell（.ps1）")), (ScriptLanguage.Batch, T("批处理（.cmd）")) };
-        if (ScriptLibrary.PythonAvailable())
-        {
-            languages.Add((ScriptLanguage.Python, T("Python（.py）")));
-        }
-
-        var language = new ComboBox { Header = T("用什么写"), ItemsSource = languages.Select(item => item.Title).ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(title, T("脚本名字"));
-        AutomationProperties.SetName(mode, T("结果给谁"));
-        AutomationProperties.SetName(language, T("用什么写"));
-        var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
-        panel.Children.Add(title);
-        panel.Children.Add(mode);
-        panel.Children.Add(language);
-        panel.Children.Add(new TextBlock
-        {
-            Text = T("建好后用编辑器打开，里面有一段能直接跑的示例；改好保存，在资源管理器里右键就有它。"),
-            Foreground = Theme.SecondaryText(),
-            TextWrapping = TextWrapping.Wrap,
-        });
-        var dialog = new ContentDialog
-        {
-            RequestedTheme = Theme.ElementTheme,
-            Title = T("新建右键脚本"),
-            Content = panel,
-            PrimaryButtonText = T("新建"),
-            CloseButtonText = T("取消"),
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = _content.XamlRoot,
-        };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
-        {
-            return;
-        }
-
-        var chosen = languages[Math.Max(0, language.SelectedIndex)].Language;
-        var name = title.Text.Trim() is { Length: > 0 } typed ? typed : T("新脚本");
-        SaveScript(ScriptTemplates.Template(name, null, modes[Math.Max(0, mode.SelectedIndex)].Mode, chosen, finder: true),
-            ScriptTemplates.NewFileName(name, string.Empty, chosen), chosen, edit: true, next: T("改好保存，在资源管理器里右键试试"));
     }
 }
