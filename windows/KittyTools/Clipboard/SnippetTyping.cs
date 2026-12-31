@@ -7,10 +7,11 @@
 // - 前台输入法在中文（日文、韩文）模式（PLAN-v68，mac 0.12.1；以前这时一概不记）：以字母结尾的关键词打完还在组字，不展开；cap/ 这种字母会先攒着、
 //   和最后那个符号一起上屏的，等屏幕上光标前面真是这几个字才展开（SnippetKeyword.MayCommitEarly + UIA，最多 16 次 × 20 ms），
 //   读不到就不展开；全是符号、数字的照常。
-// - 认出来之后、删字之前又按了别的键就不展开：照键数退格会删错字。
+// - 认出来之后、删字之前又按了别的键、换了前台窗口就不展开：照键数退格会删错字、删到别处去。
 // - 认出来：不展开的——设置 › 片段 › 高级「在这些应用里不展开片段」里的程序（PLAN-v30 §1；原来借剪贴板「不记录」那张）、焦点是密码框（UIA IsPassword）、提权的窗口（UIPI，发不过去，什么都不做）、
-//   我们自己的窗口（便签里的展开没做，ponytail）；展开：SendInput 退格删掉关键词 → 写剪贴板、Ctrl+V → {cursor} 往左挪 → 1 秒后还原原来的剪贴板
-//   （不记历史；这期间别人写过就不还原，ClipboardService.ReturnLaterAsync）。带 {input} 的：退格之后打开剪贴板面板、选中这条、在面板里填空再粘（目标还是原来那扇窗口）。
+//   我们自己的窗口（便签里的展开没做，ponytail）；展开：存下原来的剪贴板（存不全就不展开，提示一声）→ 写上片段（不进历史、Win+V、云剪贴板）→
+//   等修饰键松开 → 再核一次没接着打字、没换窗口 → SendInput 退格删掉关键词、Ctrl+V → {cursor} 往左挪 → 1 秒后把原来的放回去（这期间别人写过就不放）。
+//   慢的几步（开剪贴板、等修饰键）都在核之前：核完马上删。没粘成的当场放回。带 {input} 的：退格之后打开剪贴板面板、选中这条、在面板里填空再粘（目标还是原来那扇窗口）。
 // ponytail: 不听鼠标，点到别处接着打不清空（换窗口才清）；同一扇窗口里换了输入框也不清。要准就加鼠标的 Raw Input 只看按键位。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -36,6 +37,9 @@ internal static partial class SnippetTyping
     /// <summary>等输入法把字都上屏：看几次、隔多久（mac SnippetExpander.waitTyped）。</summary>
     private const int TypedChecks = 16;
     private const int TypedCheckMs = 20;
+
+    /// <summary>问一次光标前面的字最多等多久（mac 每次 0.1 秒；UIA 要跨进程走好几趟，放宽些）：那个程序没应声就当读不到。</summary>
+    private const int TypedAskMs = 300;
 
     /// <summary>设置、片段、功能开关变了时重新看要不要听键盘（ShellRuntime 在启动和这几样变化时调）。</summary>
     public static void Refresh()
@@ -151,21 +155,45 @@ internal static partial class SnippetTyping
             return;
         }
 
-        if (_presses != presses)
+        if (!StillThere(window, presses))
         {
-            Log.Info("snippet-typing.skip reason=typed-on");
             return;
         }
 
         _expanding = true;
+        int? borrowed = null;
         try
         {
-            // 刚复制完就打关键词：那一次复制先记进历史，再借剪贴板
-            ClipboardService.Instance.RecordPending();
+            var asks = Expander.InputsOf(entry).Count > 0;
+            var cursorBack = 0;
+            if (!asks)
+            {
+                // 刚复制完就打关键词：那一次复制先记进历史，再借剪贴板
+                ClipboardService.Instance.RecordPending();
+                if (Expander.Of(entry, store, new Dictionary<string, string>()) is not { } expanded)
+                {
+                    return;
+                }
+
+                cursorBack = expanded.CursorBackChars;
+                borrowed = Borrow(expanded.Text);
+                if (borrowed is null)
+                {
+                    return;
+                }
+            }
+
             // 修饰键还按着（Shift 打的分号）就等它松开，免得退格变成 Shift+Backspace
             Keyboard.WaitAndReleaseModifiers(300);
+            // 上面几步都卡着界面线程，这期间敲的键还排在队里：让它们先进来（WM_INPUT 排在投递的消息后面，Task.Yield 等不到它），再核一次，核完马上删
+            await Task.Delay(1);
+            if (!StillThere(window, presses))
+            {
+                return;
+            }
+
             Keyboard.SendBackspaces(keyword.Length);
-            if (Expander.InputsOf(entry).Count > 0)
+            if (asks)
             {
                 // 带 {input}：在剪贴板面板里填空再粘（面板记下的目标就是这扇窗口）
                 OverlayHost.Show(OverlayKind.Clipboard);
@@ -174,37 +202,28 @@ internal static partial class SnippetTyping
                 return;
             }
 
-            var expansion = Expander.Of(entry, store, new Dictionary<string, string>());
-            if (expansion is not { } expanded)
+            if (!Keyboard.SendCtrlV())
             {
+                Log.Warn("snippet-typing.paste-refused");
+                NoticeHost.Show(T("片段没展开"), T("系统没有接受 Ctrl+V"), NoticeTone.Error);
                 return;
             }
 
-            var backup = ClipboardFormats.CaptureSnapshot();
-            var written = 0u;
-            var pasted = Paster.Paste(
-                window,
-                () =>
-                {
-                    var wrote = ClipboardWriter.WriteText(expanded.Text);
-                    written = wrote ? PInvoke.GetClipboardSequenceNumber() : 0;
-                    return wrote;
-                },
-                ClipboardService.Instance);
-            if (backup is not null && (pasted || written == 0))
+            // 等目标程序把剪贴板里的读走再放回
+            if (borrowed is { } round)
             {
-                // 等目标程序把剪贴板里的读走再还原；没粘成、却写进去了的留着，提示让用户自己粘
-                _ = ClipboardService.ReturnLaterAsync(backup, written == 0 ? PInvoke.GetClipboardSequenceNumber() : written);
+                borrowed = null;
+                _ = ClipboardService.ReturnAgainAsync(round, ClipboardBorrow<ClipboardSnapshot>.RestoreDelayMs);
             }
 
-            if (pasted && expanded.CursorBackChars > 0)
+            if (cursorBack > 0)
             {
                 await Task.Delay(80);
-                Paster.SendLeft(expanded.CursorBackChars);
+                Paster.SendLeft(cursorBack);
             }
 
             store.Bump(entry.Id);
-            Log.Info($"snippet-typing.expand ok={pasted} to={Log.Exe(ClipboardFormats.ProcessImage(pid))} cursor={expanded.CursorBackChars > 0}");
+            Log.Info($"snippet-typing.expand ok=True to={Log.Exe(ClipboardFormats.ProcessImage(pid))} cursor={cursorBack > 0}");
         }
         catch (Exception ex)
         {
@@ -212,17 +231,68 @@ internal static partial class SnippetTyping
         }
         finally
         {
+            // 借了、没粘出去：当场放回（mac Paster.restore）
+            if (borrowed is not null)
+            {
+                ClipboardFormats.ReturnBorrowed();
+            }
+
             _expanding = false;
             Buffer.Reset();
         }
     }
 
-    /// <summary>等光标前面变成这个关键词（键先到这里、后到那个程序，输入法还要上屏）；读不到那几个字马上是 false。</summary>
+    /// <summary>认出关键词之后没再按过键、前台还是那扇窗口：这时照键数退格才删得对。</summary>
+    private static bool StillThere(HWND window, int presses)
+    {
+        var reason = _presses != presses ? "typed-on" : PInvoke.GetForegroundWindow() != window ? "switched" : null;
+        if (reason is not null)
+        {
+            Log.Info($"snippet-typing.skip reason={reason}");
+        }
+
+        return reason is null;
+    }
+
+    /// <summary>
+    /// 借剪贴板：存下用户原来的 → 写上这段 → 记上账，返回这一轮的号。存不全、写不进去都不借（提示过了），关键词还没删、原样留着。
+    /// </summary>
+    private static int? Borrow(string text)
+    {
+        if (ClipboardFormats.CaptureSnapshot() is not { } original)
+        {
+            Log.Info("snippet-typing.skip reason=not-saved");
+            NoticeHost.Show(T("片段没展开"), T("展开要借用剪贴板，里面原来的内容这次没存下来"), NoticeTone.Normal);
+            return null;
+        }
+
+        var wrote = ClipboardWriter.WriteText(text, borrowed: true);
+        int? round = null;
+        // 没写成、可是已经清空了的（剪贴板的主人成了我们）也算借了，下面当场放回；连打开都没打开的没动过，不用放
+        if (wrote || PInvoke.GetClipboardOwner() == HiddenWindow.Hwnd)
+        {
+            ClipboardService.Instance?.MarkOwnWrite();
+            round = ClipboardFormats.Lend(original, PInvoke.GetClipboardSequenceNumber());
+        }
+
+        if (wrote)
+        {
+            return round;
+        }
+
+        ClipboardFormats.ReturnBorrowed();
+        Log.Warn("snippet-typing.write-failed");
+        NoticeHost.Show(T("片段没展开"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
+        return null;
+    }
+
+    /// <summary>等光标前面变成这个关键词（键先到这里、后到那个程序，输入法还要上屏）；读不到那几个字、那个程序没应声马上是 false。</summary>
     private static async Task<bool> WaitTypedAsync(string keyword)
     {
         for (var check = 0; check < TypedChecks; check++)
         {
-            if (await Task.Run(() => TextBeforeCaret(keyword.Length)) is not { } typed)
+            var asked = Task.Run(() => TextBeforeCaret(keyword.Length));
+            if (await Task.WhenAny(asked, Task.Delay(TypedAskMs)) != asked || await asked is not { } typed)
             {
                 return false;
             }

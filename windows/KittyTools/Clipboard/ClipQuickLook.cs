@@ -1,7 +1,8 @@
 // Ctrl+Y 放大预览（照 mac QuickLookView / PreviewView enlarged、mac-whisker-clipboard「⌘Y 放大卡」，PLAN-v9-clipboard D3）：
 // 单独一扇置顶、不激活的窗口（WS_EX_NOACTIVATE + SW_SHOWNOACTIVATE），归剪贴板面板所有（点面板也压不到它），键盘一直归剪贴板面板：↑↓ 照样换条目、它跟着换；
 // Ctrl+Y / Esc 收起。以剪贴板面板为中心、夹在可见区、最大屏幕 90%；从选中的那一条（透镜 / 卡）长出来、换条目时大小走 settle、
-// 收起时缩回那一条并淡出（PLAN-v68，mac OverlayPanel.zoom / unzoom；以前只淡入 + 落 8）。
+// 收起时缩回那一条并淡出（PLAN-v68，mac OverlayPanel.zoom / unzoom；以前只淡入 + 落 8）；那一条不在眼前时、点了别处时原地整扇淡掉
+// （PanelStandIn，mac dismiss）；菜单、对话框出来和面板自己收起时当场没。
 // 内容（PLAN-v48 照 mac PreviewView 重排）：窗口里内缩 6 的一张卡，卡里只有一条左右边线 = 12。来源程序彩色页眉 40（图标的主色，白字不够 4.5:1 时压暗或
 // 改黑字；认不出来源的是系统蓝，**只在这里**，主界面保持中性）写程序名和「类型 · 大小 · 精确时间」；主体按类型出大预览（字号 ×1.2、文字能选中）：
 // 颜色 = 大色块 + 四种写法点一下复制，代码 / JSON 着色、自动换行，链接 = 头图 300 的链接卡，图片 = 棋盘格上整张 + 右上角宽×高 + 识别文字，
@@ -64,6 +65,9 @@ internal sealed partial class ClipQuickLook : Window
     /// <summary>正画着的页眉和它的来源：换到另一个来源时，它的底盖在新的上面淡出。</summary>
     private (Grid Header, string? Exe)? _header;
 
+    /// <summary>正画着的正文：换条目时垫在新的下面淡出。</summary>
+    private Border? _body;
+
     public ClipQuickLook()
     {
         Title = T("{0} 放大预览", Paths.ProductName);
@@ -118,11 +122,11 @@ internal sealed partial class ClipQuickLook : Window
     /// <summary>
     /// 打开或换成另一条：按内容算大小，以剪贴板面板为中心摆好。abovePanel：卡片样式（PLAN-v39，mac bb05dc9b「⌘Y 大卡的上限和位置是面板上面那块」）——
     /// 面板横跨在屏幕底部，大卡摆在它上面那块里、以那块为中心，不盖住卡。source：选中的那一条现在在屏幕上的哪儿（长出来、缩回去都问它，
-    /// 没有就从面板长出来、原地淡出）。animated：开着时换成另一条，内容淡入、大小走 settle（按住 ↑↓ 连发时不）。
+    /// 没有就从面板长出来、原地淡出）。animated：开着时换成另一条，内容淡入、大小走 settle（按住 ↑↓ 连发时不）；resizes：内容不淡，大小照样走。
     /// </summary>
     public void Show(
         ClipEntry entry, string query, string displayText, QuickLookActions actions, HWND panel, Func<RectInt32?> source,
-        bool abovePanel = false, bool animated = true)
+        bool abovePanel = false, bool animated = true, bool resizes = false)
     {
         StopLeaving();
         _source = source;
@@ -148,9 +152,20 @@ internal sealed partial class ClipQuickLook : Window
         var starred = _shown && !other && Favorite != entry.Favorite;
         _entryId = entry.Id;
         Favorite = entry.Favorite;
+        var oldBody = _body;
         _root.Children.Clear();
         var (card, content) = Build(entry, query, displayText, actions, scale, fadesHeader: other && animated);
         _root.Children.Add(card);
+        _body = content;
+        if (other && animated && !Motion.Reduced && oldBody?.Parent is Grid oldCard)
+        {
+            // 旧的正文垫在新的下面，一起 0.12 淡掉（mac 两块正文按编号换，进出是同一条过渡）
+            oldCard.Children.Remove(oldBody);
+            oldBody.IsHitTestVisible = false;
+            card.Children.Insert(0, oldBody);
+            Motion.FadeAway(oldBody, MotionCurves.FadeInSeconds, () => card.Children.Remove(oldBody));
+        }
+
         if (other && animated)
         {
             // 开着时换条目：内容淡入、上浮 4，easeOut 0.12（mac .transition(.opacity + offset y 4)）；连发、关了动画效果时直接换
@@ -175,7 +190,7 @@ internal sealed partial class ClipQuickLook : Window
         _target = target;
         if (_shown)
         {
-            MoveTo(target, animated ? MotionCurves.Effective(MotionCurve.Settle, Motion.Reduced) : null);
+            MoveTo(target, animated || resizes ? MotionCurves.Effective(MotionCurve.Settle, Motion.Reduced) : null);
         }
 
         if (_owner != panel)
@@ -195,6 +210,7 @@ internal sealed partial class ClipQuickLook : Window
             var grows = !Motion.Reduced;
             var from = source() ?? new RectInt32(anchor.X, anchor.Y, anchor.Width, anchor.Height);
             _shown = true;
+            HotKeyBlocker.ForegroundChanged += OnForegroundChanged;
             MoveTo(grows ? from : target, null);
             WindowReveal.WhenDrawn(
                 this,
@@ -224,6 +240,7 @@ internal sealed partial class ClipQuickLook : Window
         _selectable = null;
         Link = null;
         _header = null;
+        _body = null;
         _root.Children.Clear();
         _root.Children.Add(new TextBlock
         {
@@ -235,7 +252,23 @@ internal sealed partial class ClipQuickLook : Window
         });
     }
 
-    /// <summary>收起。animated：缩回选中的那一条（Ctrl+Y、Esc、开菜单）；面板自己收起时当场收，不留它一个在屏幕上缩。</summary>
+    /// <summary>
+    /// 点了别的窗口：大卡就收，面板固定着也一样（mac 大卡 autoHide: .clickOutside，不看固定）。整扇淡掉。只认鼠标点的：
+    /// Alt+Tab 换走、别的程序自己跳到前面都不算（mac 听的是鼠标按下）。
+    /// </summary>
+    private void OnForegroundChanged(IntPtr window)
+    {
+        if (!_shown || window == IntPtr.Zero || window == _handle || new HWND(window) == _owner
+            || !LaunchSteal.MouseButtonDown() || OverlayHost.KeepOpenForProbe)
+        {
+            return;
+        }
+
+        PanelStandIn.Cover(this);
+        Hide(animated: false);
+    }
+
+    /// <summary>收起。animated：缩回选中的那一条（Ctrl+Y、Esc）；开菜单、对话框和面板自己收起时当场收，不留它一个在屏幕上缩。</summary>
     public void Hide(bool animated = true)
     {
         if (!_shown)
@@ -249,9 +282,11 @@ internal sealed partial class ClipQuickLook : Window
         }
 
         _shown = false;
+        HotKeyBlocker.ForegroundChanged -= OnForegroundChanged;
         _selectable = null;
         Link = null;
         _header = null;
+        _body = null;
         foreach (var spring in _springs)
         {
             spring.Stop();
@@ -263,11 +298,22 @@ internal sealed partial class ClipQuickLook : Window
             return;
         }
 
-        // 缩回选中的那一条、整扇淡出，0.24 秒先慢后快再慢（mac unzoom）；关了动画效果、那一条不在了：原地淡出。这一会儿点不到它
+        // 缩回选中的那一条、整扇淡出，0.24 秒先慢后快再慢（mac unzoom）；关了动画效果时原地淡出。这一会儿点不到它
         var from = (double[])_frame.Clone();
-        var to = !Motion.Reduced && _source?.Invoke() is { } source
-            ? new double[] { source.X, source.Y, source.Width, source.Height }
-            : from;
+        var to = from;
+        if (!Motion.Reduced)
+        {
+            if (_source?.Invoke() is not { } source)
+            {
+                // 那一条不在眼前（滚出可见区了）：没地方缩，整扇原地淡掉（mac unzoom(to: nil) → dismiss）
+                PanelStandIn.Cover(this);
+                Collapse();
+                return;
+            }
+
+            to = new double[] { source.X, source.Y, source.Width, source.Height };
+        }
+
         _leaving = (from, to, System.Diagnostics.Stopwatch.GetTimestamp());
         SetWindowLong(_handle, -20, GetWindowLong(_handle, -20) | 0x00080000 | 0x00000020); // WS_EX_LAYERED | WS_EX_TRANSPARENT
         SetLayeredWindowAttributes(_handle, 0, 255, 0x2 /* LWA_ALPHA */);
@@ -355,7 +401,7 @@ internal sealed partial class ClipQuickLook : Window
     }
 
     /// <summary>整张卡，和里面换条目时要淡入的那块内容。</summary>
-    private (Grid Card, FrameworkElement Content) Build(
+    private (Grid Card, Border Content) Build(
         ClipEntry entry, string query, string displayText, QuickLookActions actions, double scale, bool fadesHeader)
     {
         var corner = Theme.Corner("Kitty.Corner.Card");

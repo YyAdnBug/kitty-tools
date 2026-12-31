@@ -54,7 +54,8 @@ internal static class ClipboardWriter
         };
     }
 
-    public static bool WriteText(string text, string? html = null, string? rtf = null)
+    /// <param name="borrowed">借剪贴板用一下、马上放回（片段展开）：标上不进 Win+V、不上云、别的剪贴板工具也别记（mac Paster.write 的 transient）。</param>
+    public static bool WriteText(string text, string? html = null, string? rtf = null, bool borrowed = false)
     {
         if (!ClipboardFormats.OpenClipboard())
         {
@@ -83,6 +84,11 @@ internal static class ClipboardWriter
             if (!string.IsNullOrEmpty(rtf))
             {
                 SetBytes(ClipboardFormats.RtfFormat, Encoding.ASCII.GetBytes(rtf));
+            }
+
+            if (borrowed)
+            {
+                ClipboardFormats.MarkQuiet(excluded: true);
             }
 
             return true;
@@ -308,8 +314,8 @@ internal static class ClipboardWriter
     }
 
     /// <summary>
-    /// 自检（--copy-file-probe，只在测试档）写的每一次都带上「别记」的两个标记：用户自己开着的 Kitty Tools 和 Win+V
-    /// 都不记自检写进系统剪贴板的东西（同 ClipboardFormats.IsPrivateCore 认的那两样）。
+    /// 自检（--copy-file-probe，只在测试档）写的每一次都带上「别记」的标记：用户自己开着的 Kitty Tools 和 Win+V
+    /// 都不记自检写进系统剪贴板的东西。
     /// </summary>
     internal static bool QuietForProbe { get; set; }
 
@@ -320,8 +326,7 @@ internal static class ClipboardWriter
             return;
         }
 
-        SetBytes(ClipboardFormats.ExcludeFromMonitorFormat, new byte[4]);
-        SetBytes(ClipboardFormats.CanIncludeInHistoryFormat, new byte[4]);
+        ClipboardFormats.MarkQuiet(excluded: true);
     }
 
     /// <summary>DROPFILES 头 + 宽字符文件表（双 \0 结尾）。</summary>

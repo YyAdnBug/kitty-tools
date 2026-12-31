@@ -379,6 +379,16 @@ internal sealed class ClipboardService
         Process(translates: false);
     }
 
+    /// <summary>
+    /// 过一会儿再看这一轮要不要放回：上一次没放成的、接手了又没用上的（ClipboardFormats.PutBack / CaptureSnapshot）。打不开剪贴板只试一下，不卡界面。
+    /// （ClipboardFormats 整个是 unsafe 的，里面不能 await。）
+    /// </summary>
+    internal static async Task ReturnAgainAsync(int round, int delay)
+    {
+        await Task.Delay(delay);
+        ClipboardFormats.ReturnDue(round, attempts: 1);
+    }
+
     /// <summary>借来写了自己的东西之后 1 秒，把原来的放回去（mac Paster.restoreLater，三处共用：片段展开、划词、按住说话）。</summary>
     public static async Task ReturnLaterAsync(ClipboardSnapshot snapshot, uint written)
     {

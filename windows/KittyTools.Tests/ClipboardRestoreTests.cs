@@ -14,6 +14,7 @@ public sealed class ClipboardRestoreTests
         Assert.IsTrue(ClipboardRestore.Loses(false, false, new[] { "AutoCAD.r25", "Embed Source", "Object Descriptor" }), "CAD 图元");
         Assert.IsTrue(ClipboardRestore.Loses(false, false, new[] { "Art::GVML ClipFormat", "PNG" }), "表格里的图表");
         Assert.IsTrue(ClipboardRestore.Loses(false, false, new[] { "FileGroupDescriptorW", "FileContents" }), "邮件里复制的附件（不是真文件）");
+        Assert.IsTrue(ClipboardRestore.Loses(false, false, Array.Empty<string>(), metafileOnly: true), "只有元文件：绘图软件的「复制图」");
     }
 
     [TestMethod]
@@ -25,5 +26,6 @@ public sealed class ClipboardRestoreTests
         Assert.IsFalse(ClipboardRestore.Loses(false, true, new[] { "Shell IDList Array", "Preferred DropEffect" }), "文件");
         Assert.IsFalse(ClipboardRestore.Loses(false, false, Array.Empty<string>()), "空的、只有系统格式的");
         Assert.IsFalse(ClipboardRestore.Loses(false, false, new[] { "html format" }), "不分大小写");
+        Assert.IsFalse(ClipboardRestore.Loses(true, false, Array.Empty<string>(), metafileOnly: true), "带文字的照旧借");
     }
 }

@@ -87,5 +87,8 @@ public static partial class L10nTable
         ("疑似密钥", "likely secrets"),
         ("超长文字", "huge text"),
         ("太大的图片", "large images"),
+
+        // ---- 打关键词展开片段：借剪贴板之前没存全（PLAN-v68 §8）
+        ("展开要借用剪贴板，里面原来的内容这次没存下来", "Expanding borrows the clipboard, and what’s on it couldn’t be saved this time"),
     ];
 }

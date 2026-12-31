@@ -239,7 +239,7 @@ internal sealed partial class ClipRowView : Grid
         _multi = multi;
         if (modeChanged && moves)
         {
-            Motion.FadeOnCollapse(_check, MotionCurves.Of(curve)!.Value.Duration);
+            Motion.FadeOnCollapse(_check, MotionCurves.Of(curve)!.Value.SettleSeconds);
         }
         else if (modeChanged)
         {

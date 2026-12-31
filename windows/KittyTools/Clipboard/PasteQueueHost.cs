@@ -122,8 +122,13 @@ internal static class PasteQueueHost
             return;
         }
 
-        // 用户这期间自己复制了别的：不粘、不换，停。片段展开借着的先放回来
-        ClipboardFormats.ReturnBorrowed();
+        // 用户这期间自己复制了别的：不粘、不换，停。片段展开借着的先放回来；放不回来时剪贴板里还是那条片段，不能粘出去
+        if (!ClipboardFormats.ReturnBorrowed())
+        {
+            NoticeHost.Show(T("没能粘贴"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
+            return;
+        }
+
         var sequence = PInvoke.GetClipboardSequenceNumber();
         queue.Adopt(ClipboardFormats.Restored, sequence);
         if (sequence != queue.Written)
@@ -226,7 +231,13 @@ internal static class PasteQueueHost
             return;
         }
 
-        ClipboardFormats.ReturnBorrowed();
+        // 片段展开借着、这会儿放不回来：剪贴板里不是队列那一条，也不是用户换的，过一会儿再看
+        if (!ClipboardFormats.ReturnBorrowed())
+        {
+            _ = SettleLaterAsync(queue);
+            return;
+        }
+
         var sequence = PInvoke.GetClipboardSequenceNumber();
         queue.Adopt(ClipboardFormats.Restored, sequence);
         switch (queue.Settle(sequence))
