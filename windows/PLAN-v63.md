@@ -1,14 +1,16 @@
 # Kitty Tools Windows 版：第六十三版方案（PLAN-v62「shot」块：截图的框选、标注）
 
 2026-12-31。总方案 `PLAN-v62.md`；规格 `reference/mac-0.12.1/shot.md`；清单 `reference/mac-0.12.1/points/shot.txt`（139 行，全部在 §7）。
-**状态：在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v62-shot-1faff6`，交接 R357–R366 和 §8，手测 4300–4378（4379 空着）。
+**状态：在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v62-shot-1faff6`，交接 R357–R366 和 §8，手测 4300–4379（用完了）。
 2026-12-31 补：各块合进 `claude/win-v62` 之后，用户定「触控板触感」要做，写在 §8（岛、缩略图、截图一起接），底子是合并后的 `f6bafcb1`。
 同日第二轮：接上别的块的话、改掉复查找到的问题、跟上 mac 当天中午的 `dd4e9b07`，逐条在 §9。
+同日第三轮查漏：没截成、没编成、取色没拷成都说一声，抓屏等 5 秒，样式托盘的影子跟着滑，在 §9.1。
 
 - 路径相对 `windows/`；没写目录的在 `KittyTools/Screenshot/`，`Core/` 指 `KittyTools.Core/`，「遮罩」= `SelectionOverlayWindow*.cs`（`.Frame.cs` 这类是它的分部）。对照的 mac 是 `41cd47d1`。
 - **设置同步表：Shared +1（`haptics`，§8）、C 组 +0**，没有要迁移的；新设置行一个：设置 › 通用 › 高级「触控板触感」。`ScreenshotPasteApps`（贴过哪几个程序）、`RecordingLastRegion`（录屏上次框的区域）是这台电脑自己的状态，不导出、不同步（mac 同）。
 - 新全局动作两个：`scrollScreenshot`「长截图」、`pickColor`「取色」，默认不设键（要 settings 补图标，§3.9）。截图时的键多一个 `paste`（V）。
 - 临时热键号没用（983–986 空着）。`NativeMethods.txt` 没加东西（P/Invoke 写在类里）。英文写在 `L10nTable.Shot.cs`，别的句子 `L10nTable.Mac.cs` 都有。
+- 第三轮在别的块的文件里动了：input 的 `Shell/Motion.cs`（`SlideFrom` 尾上一个可选参数 `speed`）和 clip 的 `Motion.clip.cs`（一处 `cref` 跟着改）；新文件 `Core/TimeLimit.cs`、`KittyTools.Tests/TimeLimitTests.cs`（3 条）。
 - 新文件：`SelectionOverlayWindow.WindowGroup.cs`（一次截几扇窗口）、`.Paste.cs`（贴进 App 的钮和菜单）、`ShotPaste.cs`（切过去、按 Ctrl+V）、`StylePanel.cs`（更多样式）、`ShotCursors.cs`（手形光标）、`BarShade.cs`（栏的影子）、
   `Core/TextRow.cs`、`Core/WindowGroup.cs`、`Core/ShotPasteRules.cs`、`App/MotionScreenProbe.Shot.cs`、`KittyTools.Tests/PlanV63ShotTests.cs`（23 条，期望值照 mac 的单测）。
 - 第二轮在别的块的文件里动了（都小，和 ocr、pin 正在改的那几份试合过，不冲突）：pin 的 `Clothesline.cs`、`ScreenshotCard.cs`、`ShotHistory.cs`（先起飞后拷贝，R364 下面那条）；
@@ -40,6 +42,8 @@
 | 触控板触感 | `Shell/Haptics.swift` | 没有，写成「没有接口」 | **照做**（§8，用户 2026-12-31 定） | §8 |
 | ▾ 和它的本体拼成一颗钮 | `dd4e9b07` | ▾ 宽 14、圆角 12，悬停底两头尖 | **照做**：`CaretPair` 一处，截图工具栏四处和长图标注都走它 | R364 |
 | 窄栏的底浅一档 | `dd4e9b07`（只在 macOS 26 起） | 和菜单一样浓 | **照做**（§2 第 12 条） | R364 |
+| 没截成、没编成、取色没拷成 | `ScreenshotController`、`SelectionView+Output` | 一声不吭 | **照做**：各说一句，还能重来的把遮罩留着 | §9.1 |
+| 抓屏卡住 5 秒就不等了 | `ScreenCapture.within` | 没有时限 | **照做** | §9.1 |
 | 每处动画和操作 | `41cd47d1` | — | 逐处对，改掉的在 §7 | R359–R366 |
 
 **不跟**：录屏时在画面上画（rec）；截图翻译、识字、打码的改动（ocr）；快门声走提示音服务（`NSSound` 的事）；⌃ 点 = 右键（Windows 没有这个习惯，Ctrl 归一次截几扇窗口用）。
@@ -101,6 +105,8 @@
   （现在落到最后一行，都是截图的图标；快捷键页、速查表、托盘菜单、主界面都走它）；`SettingsWindow.ShotKeys.cs` 的 `ShotKeyGlyph` 加 `"paste" => Glyphs.OpenInNewWindow`（现在是键盘图标）。
 - **ocr**：
   1. `LongAnnotateWindow.cs:594` 收起工具那一下换成 `SelectionOverlayWindow.ShrinkChip(_toolChip)`（mac 0.12 秒 easeIn，复查 6）。
+  1b. 同一个文件 649 行：换工具时托盘的影子没跟着滑，连着换会先跳到上一次的终点（截图遮罩这边补了，§9.1）。换成
+     `var (dx, dy, speed) = _trayShade.Slide(oldFrame with { Width = oldWidth }, _trayFrame);` 和 `Motion.SlideFrom(_tray, dx, dy, MotionCurve.Settle, speed);`，下一行 `WidthFrom` 不动。
   2. 长截图面板的「存储」和 ▾（`ScrollPreviewPanel.cs` 约 143–156 行）换成 `SelectionOverlayWindow.CaretPair(save, saveMenu, _ => ToggleSaveMenu(save, saveMenu))`，宽、字号、颜色那几行都省了（mac `dd4e9b07`）。
   3. 译文卡片上 24 的小钮圆角用 6（control），不是 12：12 画出来是个圆（同一个提交）。
   4. `TranslateOverlayShot` 你那边正在删，我没动，免得撞。
@@ -128,7 +134,7 @@
 | rec、settings（PLAN-v66、v73 §3.9） | 告知两句 | 不用改 |
 | input | 各自窗口换成整扇淡入淡出（`Cover`） | shot 没有这种窗口：遮罩取消时已经整扇淡（R365），出图当场没（mac 同），延时截图是提示条 |
 
-## 4. 手测（4300–4378，写法照 `HANDTEST.md`；都**没测**）
+## 4. 手测（4300–4379，写法照 `HANDTEST.md`；都**没测**）
 
 慢放：手机 240 帧拍屏，或者录屏后逐帧看。标 ★ 的先走。
 
@@ -243,6 +249,11 @@
 4377. **窄栏浅一档**：选区拖到满屏，让工具栏、样式托盘压在白网页上 → 比 ▾ 菜单看得出透一点，图标、托盘里没选中的字都看得清；开高对比度 → 和菜单一样浓。
 4378. **收起工具**：再点一次当前工具 → 它的底 0.12 秒缩到六成、淡掉，先慢后快；**慢放看**不是一下子缩下去再慢慢淡。
 
+### 第三轮（查漏）
+
+4379. ★ **没成的都说一声，换工具时影子跟着**：① 让一个小程序一直占着剪贴板（`OpenClipboard` 不关），截图里按 C 点一下取色 → 说「没能复制 · 剪贴板被别的程序占着，稍后再试」，遮罩还在；放开以后再点 → 拷贝成功、收起；
+   ② 截一次，再按「截取上次区域」，一块屏和跨两块屏各一次 → 照常出图；③ 「箭头」「文字」来回快按 → **慢放看**样式托盘和影子一起滑、一起变宽，连着按时不跳。
+
 **逐帧自检的期望值**（`KITTY_MOTION_ONLY=shot`；弹簧的数按 `Core/SpringEase` 同一个公式算的）：
 
 | 段 | 看什么 |
@@ -253,7 +264,7 @@
 | `shot-04-desktop` | 缩回指针那一点，时间同上；洞外 0.12 秒变回 0.18 |
 | `shot-05-pick` | 八个手柄从左上顺时针依次 0 → 1，隔 15 毫秒；每个 0.14 秒到九成、冲过头约 3%；第 40 毫秒起工具栏 0.94 → 1、往上 8 收到 0，0.12 秒淡入，影子同步 |
 | `shot-06-tray` | 托盘从箭头那颗按钮长出来：0.9 → 1、6 → 0，0.16 秒到九成；工具的底 0.6 → 1 |
-| `shot-07-switch` | 托盘位置和宽一起变，0.15 秒到九成、不冲过头；工具的底滑到打码那颗 |
+| `shot-07-switch` | 托盘的位置、宽和影子一起变，0.15 秒到九成、不冲过头；工具的底滑到打码那颗 |
 | `shot-08-tray-leave` | 0.10 秒淡掉，位置不动，影子一起 |
 | `shot-09-bars-leave` / `-10-bars-back` | 同 08 / 同 05 里工具栏那一半 |
 | `shot-11-cancel` | 整块区域（压暗、粉框、栏）一起匀着淡回底板，0.15 秒；没有黑帧、白帧 |
@@ -273,6 +284,7 @@
 | ui | 截图的动画更顺：悬停的框在窗口之间滑过去，工具栏和影子一起出入，取消时屏幕淡回来 | Smoother screenshot animations: the highlight glides between windows, toolbars move with their shadows, and canceling fades the screen back |
 | ui | 标注待在选区里，不再露出半截；放大镜会让开正在拖的选区 | Annotations stay inside the selection, and the magnifier keeps clear of the area you’re dragging |
 | perf | 截完图，卡片马上飞过去，不用等拷贝或存储做完 | The thumbnail flies off as soon as you capture, without waiting for the copy or save to finish |
+| fix | 没截成时会说一声、能马上再试，不再点了没反应；抓屏卡住 5 秒就提示，不用一直等 | If a screenshot fails, you now see a message and can try again right away. A capture that stops responding gives up after 5 seconds |
 | fix | 截图工具栏上小箭头的悬停底不再是两头尖的，和旁边的按钮拼成一颗 | The small arrows on the screenshot toolbar now share one rounded highlight with the button next to them |
 | fix | 带阴影的窗口截图：提示和剪贴板历史里的宽高和图对得上，飞过去时窗口不再缩一下 | Window screenshots with a shadow now show their real size and no longer shrink for a moment as they fly off |
 | fix | 「另存为」点了取消，图不再丢：提示上能接着拷贝或标注 | Canceling Save As no longer loses the screenshot. Copy it or keep annotating from the message |
@@ -342,7 +354,7 @@
 | 541、548 | 右键一颗钮改它的键；按在间隙里往上交给遮罩 | 同 | 一样 | `.ShotKeys.cs` |
 | 601、603、606、623、624、632、633、640、642 | 当前工具的底：无 → 有 0.6 弹出 + 淡入，有 → 无 0.12 秒 easeIn 缩回淡掉（减弱时只淡），换工具滑过去、带着速度 | 同；收起原来是一根弹簧，先快后慢 | 一样 / **改了**收起 | `.Chrome.cs` `UpdateToolChip`、`ShrinkChip` |
 | 932 | 录制条的开关换图 `.replace` | 换上的从 0.6 弹出来 | 一样 | 遮罩 `BuildRecordBar` |
-| 1315、1320 | 换工具时托盘位置、宽、影子一起 settle | 同；影子以前不跟 | 一样 / **改了**影子 | 遮罩 `UpdateStyleTray` |
+| 1315、1320 | 换工具时托盘位置、宽、影子一起 settle；没滑完又换从眼下的位置、带着速度接着走 | 影子当场跳过去；连着换先跳到上一次的终点（这一行原来写成改过了，其实没做，第三轮补的） | **改了** | 遮罩 `UpdateStyleTray`、`BarShade.Slide` |
 | 1438、1439、1443 | 选中的色点 1.1 倍（pop）、环 0.12 秒淡入 | 同 | 一样 | `StyleTray.cs` |
 | 1502、1503 | 菜单吞掉落在自己上面的点按 | 同 | 一样 | `HudMenu.cs` |
 | 1561、1572、1574、1576 | 菜单行：悬停当场换底、松手才执行 | 悬停有 0.083 秒的淡 | **改了** | `HudMenu.Row` |
@@ -482,3 +494,17 @@
 §7 点名的方法都查过真的存在、真的有人调。另外自己查到两处写错的：录制挂上绳子 mac 有角标、打码识着字时 mac 不出图，都改了，补在 §7.6。
 
 **检查**：`run.sh`（基准 `claude/win-v62`）除原有的 `Program.DataFolder x2` 外没有新问题；`tools/l10n-mac.py --leaks` 无输出；`git diff --check` 干净；和 ocr、pin 工作树里正在改的同名文件试合过，没有冲突。
+
+### 9.1 查漏（第三轮，2026-12-31）
+
+- **83 处动画没对上行号**（`v62-audit/miss-shot.txt`）：都在 §7 里，对不上是因为 §7 按「51、53–57」这样并着写。逐处回代码看过，**真漏的 1 处**：样式托盘换工具时影子没跟着滑（§7.3 那一行写成了改过），
+  顺着又看到连着换工具会先跳到上一次的终点，一起补了。托盘的宽只接位置、不接速度（XAML 的依赖动画带不了速度），0.24 秒里看不出来。§7 里别的「改了」「做了」也都回代码核过，都在。
+- **没截成**（`gap-5` 第 1 条，属实）：抓屏抛错、一块屏都没抓到 →「没能截图 · 抓不到屏幕内容」（`ScreenshotSession.Freeze`，框选和截取上次区域共用）。
+- **没编成**（同上）：拷贝、存储、另存为、截取上次区域（一块屏、跨屏）、长截图、钉到屏幕 →「截图编码失败 · 请重试」（`SayNotEncoded`）。`ExportPngAsync` 整段包进 try：以前裁图、拼跨屏时抛错会让「正在出图」一直占着，之后点什么都没反应。
+  钉图没编成时遮罩留着。取文字、翻译拿不到图那一半 ocr 已经做了，没碰。
+- **取色没拷成**（第 3 条，属实）：说「没能复制 · 剪贴板被别的程序占着，稍后再试」，遮罩留着，能再点一次；写成了才收起。
+- **抓屏的时限做成了**：几块屏一共 5 秒（`Core/TimeLimit`，抓取放到另一根线程上，到点不等了），说「截屏没有响应 · 请再试一次」。靠单测 `TimeLimitTests` 守着，真机上造不出卡住，手测里没有。上限三条：
+  等的时候界面线程停着（和原来抓屏时一样，最多 5 秒）；卡住的那根线程叫不停，留着等系统自己返回；藏桌面图标时等合成器那一下、长截图每一拍、录屏的退路不在时限里（mac 的长截图也没有）。
+- 顺手修的：列显示器用的静态表，录屏退路的线程和截图可能同时在用，改成每根线程一份。
+
+**检查**：同 §9（基准 `claude/win-v62`），三样都干净。没编译、没跑单测、没上机。

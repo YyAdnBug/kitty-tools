@@ -114,7 +114,6 @@ public static partial class L10nTable
         ("先截一次图，再按这个热键", "Take a screenshot first, then press this shortcut"),
         ("上次的区域不在屏幕上了", "The previous area is no longer on screen"),
         ("改成普通截图", "Taking a regular screenshot instead"),
-        ("长截图没拼成", "Couldn’t stitch the scrolling capture"),
         ("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别", "Settings › Time & language › Language & region › Chinese (Simplified) › Language options › Optical character recognition"),
         ("换个区域再试", "Try a different area"),
         ("没能保存", "Couldn’t save"),

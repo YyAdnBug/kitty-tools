@@ -106,16 +106,16 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>吸管：取截图上 point（这块屏的像素）的颜色给样式（取的是冻结帧本身，不含标注）。</summary>
     private void PickColor(PointD point)
     {
-        _picking = false;
         var x = Math.Clamp((int)point.X, 0, _screen.Width - 1);
         var y = Math.Clamp((int)point.Y, 0, _screen.Height - 1);
         if (_session.PicksColor)
         {
-            // 「取色」快捷键开的：复制色值就结束
+            // 「取色」快捷键开的：复制色值就结束；没拷成的接着取
             _session.CopyColor(_screen.HexAt(x, y));
             return;
         }
 
+        _picking = false;
         var index = (y * _screen.Width + x) * 4;
         var rgb = (_screen.Bgra[index + 2] << 16) | (_screen.Bgra[index + 1] << 8) | _screen.Bgra[index];
         Restyle(style => style with { Custom = rgb });

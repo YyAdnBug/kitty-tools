@@ -5,6 +5,7 @@
 // 带上鼠标指针（PLAN-v11 F5，mac X8，设置 › 截图，默认关）：按快捷键那一刻的指针，BitBlt 完画进鼠标所在那块屏的冻结帧
 // （GetCursorInfo + DrawIconEx，指针藏着时不画）。
 using System.Runtime.InteropServices;
+using KittyTools.Core;
 
 namespace KittyTools;
 
@@ -118,6 +119,7 @@ internal static unsafe partial class ScreenCapture
         }
 
         var screens = new List<FrozenScreen>();
+        var deadline = Environment.TickCount64 + FreezeTimeoutMs;
         var index = 0;
         foreach (var monitor in monitors)
         {
@@ -139,7 +141,11 @@ internal static unsafe partial class ScreenCapture
             }
 
             // 让开之后才开 HDR 那一路：它的第一帧就是让开以后合成的
-            var bgra = (hdr ? CaptureHdr(monitor, bounds, withCursor) : null) ?? Capture(bounds, cursor);
+            byte[]? Grab() => (hdr ? CaptureHdr(monitor, bounds, withCursor) : null) ?? Capture(bounds, cursor);
+            // 显卡驱动卡住时 BitBlt、开 HDR 那一路都可能不返回，在 UI 线程上直接调就整个程序跟着卡死：到点抛 TimeoutException。
+            // 录屏那条退路在自己的线程上一帧帧地抓，不设时限。
+            // ponytail: 等的时候 UI 线程停着（以前抓的时候也停着），最多 5 秒；要不停就得把 ScreenshotSession.Start 改成 async
+            var bgra = recording ? Grab() : TimeLimit.Within(deadline, Grab);
             if (bgra is null)
             {
                 continue;
@@ -162,7 +168,12 @@ internal static unsafe partial class ScreenCapture
         return screens.OrderBy(screen => screen.Bounds.Left).ThenBy(screen => screen.Bounds.Top).ToList();
     }
 
+    /// <summary>EnumDisplayMonitors 当场回调，一根线程一份：录屏的线程和截图可能同时在列。</summary>
+    [ThreadStatic]
     private static List<IntPtr>? _collected;
+
+    /// <summary>几块屏一共最多抓多久（mac ScreenCapture.freezeTimeout）。平常几十毫秒，HDR 屏一百多。</summary>
+    private const int FreezeTimeoutMs = 5000;
 
     /// <summary>
     /// 开着 HDR 的屏（HdrCapture）：指针由 WGC 自己画（withCursor）。没开 HDR、抓不到返回 null。

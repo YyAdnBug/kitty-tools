@@ -175,34 +175,14 @@ internal sealed partial class ScreenshotSession
             }
         }
 
-        List<FrozenScreen> screens;
         var began = Environment.TickCount64;
-        try
+        // 「只冻结鼠标所在的屏幕」开着时只有一块屏：别的屏照常显示，选区也跨不出这块屏（ScreenSpan 只认这一块）。
+        // 鼠标指针只给截图带上（mac captureShots）：识字、截图翻译里它挡字，取色里它挡着要取的那一点，录屏自己会录
+        if (Freeze(
+                mode == ScreenshotMode.Capture && !picksColor && SettingsService.Current.ScreenshotCursor,
+                SettingsService.Current.CaptureFreezesPointerScreen, hidesIcons: !picksColor) is not { } screens)
         {
-            // 设置开着时藏起桌面图标、带上鼠标指针（PLAN-v11 F5、F6）：只在截冻结帧的这一下。
-            // 露着的提示、活动照样拍进去（PLAN-v50，mac 57c22b2d；「截图、录屏时藏起来」开着的不进）
-            using (picksColor ? null : DesktopIcons.HideIfEnabled())
-            {
-                // 「只冻结鼠标所在的屏幕」开着时只有一块屏：别的屏照常显示，选区也跨不出这块屏（ScreenSpan 只认这一块）。
-                // 鼠标指针只给截图带上（mac captureShots）：识字、截图翻译里它挡字，取色里它挡着要取的那一点，录屏自己会录
-                screens = ScreenCapture.CaptureAll(
-                    mode == ScreenshotMode.Capture && !picksColor && SettingsService.Current.ScreenshotCursor,
-                    SettingsService.Current.CaptureFreezesPointerScreen, hdr: true);
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error("screenshot.capture-failed", ex);
             ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
-            TrayMenu.Close();
-            return;
-        }
-        if (screens.Count == 0)
-        {
-            NoticeHost.Show(T("没能截图"), T("抓不到屏幕内容"), NoticeTone.Error);
-            ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
-            // 没截成也收起开着的托盘菜单（mac 失败时同样收）
-            TrayMenu.Close();
             return;
         }
 
@@ -240,6 +220,47 @@ internal sealed partial class ScreenshotSession
             Log.Info($"screenshot.overlays-built ms={Environment.TickCount64 - began}");
         }
     }
+
+    /// <summary>
+    /// 截冻结帧（框选、截取上次区域共用，mac frozenSelection）。没截成就收起开着的托盘菜单、说一声，交回 null：抓屏 5 秒没回来
+    /// 「截屏没有响应」，出错、一块屏都没抓到「没能截图」。
+    /// 设置开着时藏起桌面图标、带上鼠标指针（PLAN-v11 F5、F6）：只在截的这一下。露着的提示、活动照样拍进去（PLAN-v50，mac 57c22b2d；
+    /// 「截图、录屏时藏起来」开着的不进）。
+    /// </summary>
+    private static List<FrozenScreen>? Freeze(bool cursor, bool pointerScreenOnly, bool hidesIcons)
+    {
+        var stuck = false;
+        try
+        {
+            using (hidesIcons ? DesktopIcons.HideIfEnabled() : null)
+            {
+                if (ScreenCapture.CaptureAll(cursor, pointerScreenOnly, hdr: true) is { Count: > 0 } screens)
+                {
+                    return screens;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            stuck = ex is TimeoutException;
+            Log.Error("screenshot.capture-failed", ex);
+        }
+
+        TrayMenu.Close();
+        if (stuck)
+        {
+            NoticeHost.Show(T("截屏没有响应"), T("请再试一次"), NoticeTone.Warning);
+        }
+        else
+        {
+            NoticeHost.Show(T("没能截图"), T("抓不到屏幕内容"), NoticeTone.Error);
+        }
+
+        return null;
+    }
+
+    /// <summary>图没编成（拷贝、存储、另存为、钉、长截图、截取上次区域都说这一句，mac encodePNG）。</summary>
+    internal static void SayNotEncoded() => NoticeHost.Show(T("截图编码失败"), T("请重试"), NoticeTone.Error);
 
     /// <summary>
     /// 开一张去改标注会不会被拒（E11）：标注窗口里正在改的那张改过了（标注变了、裁了、正打着字），就提到前面、说「先完成或放弃正在标的那张」，
@@ -850,6 +871,7 @@ internal sealed partial class ScreenshotSession
         // ponytail: 飞的那张从 PNG 解，所以还是编好了才收遮罩；mac 拿位图直接飞、编码也在飞的时候做，要跟上就让 ShotToss 收位图
         if (png is null)
         {
+            SayNotEncoded();
             return;
         }
 
@@ -888,6 +910,7 @@ internal sealed partial class ScreenshotSession
         if (png is null)
         {
             Finish();
+            SayNotEncoded();
             return;
         }
 
@@ -1004,20 +1027,8 @@ internal sealed partial class ScreenshotSession
         }
 
         var source = ForegroundAppName();
-        List<FrozenScreen> screens;
-        try
+        if (Freeze(SettingsService.Current.ScreenshotCursor, pointerScreenOnly: false, hidesIcons: true) is not { } screens)
         {
-            // 设置开着时藏起桌面图标、带上鼠标指针（PLAN-v11 F5、F6）：只在截冻结帧的这一下。
-            // 露着的提示、活动照样拍进去（PLAN-v50，mac 57c22b2d；「截图、录屏时藏起来」开着的不进）
-            using (DesktopIcons.HideIfEnabled())
-            {
-                screens = ScreenCapture.CaptureAll(SettingsService.Current.ScreenshotCursor, hdr: true);
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error("screenshot.last-failed", ex);
-            TrayMenu.Close();
             return;
         }
 
@@ -1034,7 +1045,7 @@ internal sealed partial class ScreenshotSession
             if (screens.Count > 1 && ScreenSpan.LastRegion(Box(global), boxes) is { } region &&
                 region.Right - region.Left >= 8 && region.Bottom - region.Top >= 8 && ScreenSpan.Owner(region, boxes) is { } owner)
             {
-                await CopySpanningLastAsync(screens, new PixelBounds(region.Left, region.Top, region.Right, region.Bottom), screens[owner].Scale, source);
+                await CopyLastAsync(screens, new PixelBounds(region.Left, region.Top, region.Right, region.Bottom), screens[owner].Scale, source);
                 return;
             }
 
@@ -1048,47 +1059,16 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
-        var local = new RectD(
-            global.Left - screen.Bounds.Left, global.Top - screen.Bounds.Top,
-            global.Width, global.Height);
-        // REVIEW R54：Crop 吃的是这块屏里的像素坐标，不是全局的，也不能从 (0, 0) 起。
-        var pixels = new PixelBounds(
-            (int)local.X, (int)local.Y, (int)local.X + global.Width, (int)local.Y + global.Height);
-        try
-        {
-            var bgra = screen.Crop(pixels);
-            var png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, bgra);
-            if (png is not null)
-            {
-                // 先进历史再拷（同 CopySelectionAsync）：没拷成图也还在历史里
-                _ = ShotHistory.RecordAsync(png, global.Width, global.Height, screen.Scale, ShotKind.Shot, frame: global,
-                    source: source);
-                if (await ShotFeedback.Copied(
-                        png, global, () => ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: screen.Scale)) is not null)
-                {
-                    ShotUploader.Auto(png, screen.Scale);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"screenshot.last-copy-failed {ex.GetType().Name}");
-        }
-        finally
-        {
-            foreach (var item in screens)
-            {
-                item.ReleasePixels();
-            }
-        }
+        await CopyLastAsync(screens, global, screen.Scale, source);
     }
 
-    /// <summary>「截取上次区域」那块跨了屏（PLAN-v30 §4）：从各块屏的冻结帧拼出来拷贝 + 飞入，同一块屏的那条路。用完放掉冻结帧。</summary>
-    private static async Task CopySpanningLastAsync(List<FrozenScreen> screens, PixelBounds global, double scale, string? source)
+    /// <summary>「截取上次区域」那块（跨了屏的也是，PLAN-v30 §4）从冻结帧里取出来，拷贝 + 飞入。没编成说一声。用完放掉冻结帧。</summary>
+    private static async Task CopyLastAsync(List<FrozenScreen> screens, PixelBounds global, double scale, string? source)
     {
+        byte[]? png = null;
         try
         {
-            var png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, ComposeSpan(screens, global));
+            png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, ComposeSpan(screens, global));
             if (png is not null)
             {
                 // 先进历史再拷（同 CopySelectionAsync）：没拷成图也还在历史里
@@ -1110,6 +1090,11 @@ internal sealed partial class ScreenshotSession
             {
                 item.ReleasePixels();
             }
+        }
+
+        if (png is null)
+        {
+            SayNotEncoded();
         }
     }
 
@@ -1173,15 +1158,15 @@ internal sealed partial class ScreenshotSession
 
         var png = await ImageCodec.BgraToPngAsync(frame.Width, frame.Height, bgra);
         var screen = SelectionScreen;
+        Finish();
+        if (png is null)
+        {
+            SayNotEncoded();
+            return;
+        }
+
         if (output is ScrollOutput.Save or ScrollOutput.SaveAs)
         {
-            Finish();
-            if (png is null)
-            {
-                NoticeHost.Show(T("长截图没拼成"), T("再试一次"), NoticeTone.Warning);
-                return;
-            }
-
             var recorded = ShotHistory.RecordAsync(
                 png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, frame: global, source: _sourceName);
             await StoreAsync(png, screen?.Scale ?? 1, global, output == ScrollOutput.SaveAs
@@ -1192,13 +1177,6 @@ internal sealed partial class ScreenshotSession
 
         if (output == ScrollOutput.Annotate)
         {
-            Finish();
-            if (png is null)
-            {
-                NoticeHost.Show(T("长截图没拼成"), T("再试一次"), NoticeTone.Warning);
-                return;
-            }
-
             var scale = screen?.Scale ?? 1;
             var id = ShotHistory.IsOn
                 ? await ShotHistory.RecordAsync(png, frame.Width, frame.Height, scale, ShotKind.Scroll, frame: global, source: _sourceName)
@@ -1211,8 +1189,7 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
-        Finish();
-        if (png is null || screen is null)
+        if (screen is null)
         {
             return;
         }
@@ -1413,14 +1390,17 @@ internal sealed partial class ScreenshotSession
 
     public void CopyColor(string hex)
     {
-        Outcome = "color";
-        if (ClipboardWriter.WriteText(hex))
+        if (!ClipboardWriter.WriteText(hex))
         {
-            ClipboardService.Instance?.MarkOwnWrite();
-            ClipboardService.Instance?.Store.RecordOwnText(hex);
-            ShowColor(hex);
+            // 遮罩留着，再取一次就行（同 FinishWithText）
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
+            return;
         }
 
+        Outcome = "color";
+        ClipboardService.Instance?.MarkOwnWrite();
+        ClipboardService.Instance?.Store.RecordOwnText(hex);
+        ShowColor(hex);
         Finish();
     }
 

@@ -100,7 +100,7 @@ internal static partial class Motion
         }
     }
 
-    /// <summary>同 <see cref="SlideFrom(FrameworkElement, double, double, MotionCurve)"/>，曲线自己给、可以晚一点开始（按住 Ctrl 时给键帽让位）。</summary>
+    /// <summary>同 <see cref="SlideFrom(FrameworkElement, double, double, MotionCurve, Vector3)"/>，曲线自己给、可以晚一点开始（按住 Ctrl 时给键帽让位）。</summary>
     public static void SlideFrom(FrameworkElement element, double dx, SpringSpec spring, int delayMs = 0)
         => WhenReady(element, visual =>
         {

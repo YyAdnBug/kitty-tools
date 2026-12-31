@@ -417,28 +417,23 @@ internal sealed partial class SelectionOverlayWindow : Window
         // 打着字就点了拷贝 / 保存 / 钉图：先把字收下（mac output 先 endEditing）
         CommitText();
         Dressed = null;
-        // 跨屏的选区（PLAN-v30 §4）：各块屏的冻结帧拼起来（跨屏时没有标注）
-        if (_session.Spans)
-        {
-            return await _session.SpanningPngAsync();
-        }
-
-        // 单击的整扇窗口（开着「窗口截图带阴影」）、按住 Ctrl 一起截的几扇：按窗口的形状出图；不成照旧裁
-        if (DressedWindows() is { } windows && await ExportWindowsAsync(windows) is { } dressed)
-        {
-            return dressed;
-        }
-
-        // 照旧裁的那条路也按框的形状裁（框是窗口的圆角就裁窗口的，块 4 复查 A9）
-        using var target = RenderSelection(_session.Selection, SelectionRadius * (float)_scale);
-        if (target is null)
-        {
-            return null;
-        }
-
         try
         {
-            return await WindowShadowShot.PngAsync(target);
+            // 跨屏的选区（PLAN-v30 §4）：各块屏的冻结帧拼起来（跨屏时没有标注）
+            if (_session.Spans)
+            {
+                return await _session.SpanningPngAsync();
+            }
+
+            // 单击的整扇窗口（开着「窗口截图带阴影」）、按住 Ctrl 一起截的几扇：按窗口的形状出图；不成照旧裁
+            if (DressedWindows() is { } windows && await ExportWindowsAsync(windows) is { } dressed)
+            {
+                return dressed;
+            }
+
+            // 照旧裁的那条路也按框的形状裁（框是窗口的圆角就裁窗口的，块 4 复查 A9）
+            using var target = RenderSelection(_session.Selection, SelectionRadius * (float)_scale);
+            return target is null ? null : await WindowShadowShot.PngAsync(target);
         }
         catch (Exception ex)
         {
@@ -1168,8 +1163,10 @@ internal sealed partial class SelectionOverlayWindow : Window
         UpdateSizeCapsule();
         if (rebuilt && wasShown && !double.IsNaN(oldLeft) && !double.IsNaN(oldTop))
         {
-            Motion.SlideFrom(_styleTray, oldLeft - x, oldTop - trayTop, MotionCurve.Settle);
+            var (dx, dy, speed) = _trayShade.Slide(new RectD(oldLeft, oldTop, oldWidth, size.Height), _trayFrame);
+            Motion.SlideFrom(_styleTray, dx, dy, MotionCurve.Settle, speed);
             Motion.WidthFrom(_styleTray, oldWidth, size.Width, MotionCurve.Settle);
+            _canvas.Invalidate();
         }
 
         _trayRoot = (Math.Clamp((center - x) / size.Width, 0, 1), trayTop > toolbarTop);
@@ -3095,7 +3092,9 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         if (png is null)
         {
+            // 遮罩留着，能再点一次
             _session.EndOutput();
+            ScreenshotSession.SayNotEncoded();
             return;
         }
 

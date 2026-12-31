@@ -218,7 +218,7 @@ internal sealed unsafe partial class HdrCapture : IDisposable
 
     /// <summary>
     /// 抓的那一块里的一块（屏：全局物理像素；窗口：窗口里的像素；夹进范围）→ BGRA（alpha 255）。还没有帧时最多等 timeoutMs；等不到、出错返回 null。
-    /// 只在一个线程上调（UI 线程）。
+    /// 只在一个线程上调。
     /// </summary>
     public byte[]? Read(PixelBounds rect, int timeoutMs = 1000)
     {

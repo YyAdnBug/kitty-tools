@@ -474,9 +474,9 @@ internal static partial class Motion
 
     /// <summary>
     /// 已经摆到新位置的元素从旧位置滑过来（截图样式托盘换工具，PLAN-v11 C4）：Translation 先设成旧位置减新位置、再沿曲线回到 0。
-    /// Instant 或减弱动画时直接停在新位置。
+    /// Instant 或减弱动画时直接停在新位置。speed 是一开始带着的速度（每秒）：上一段没滑完接着走时给。
     /// </summary>
-    public static void SlideFrom(FrameworkElement element, double dx, double dy, MotionCurve curve)
+    public static void SlideFrom(FrameworkElement element, double dx, double dy, MotionCurve curve, Vector3 speed = default)
         => WhenReady(element, visual =>
         {
             EnableTranslation(element);
@@ -489,7 +489,7 @@ internal static partial class Motion
             }
 
             visual.Properties.InsertVector3("Translation", new Vector3((float)dx, (float)dy, 0));
-            visual.StartAnimation("Translation", CurveTo(visual.Compositor, Vector3.Zero, spring.Value));
+            visual.StartAnimation("Translation", CurveTo(visual.Compositor, Vector3.Zero, spring.Value, speed));
         });
 
     /// <summary>
