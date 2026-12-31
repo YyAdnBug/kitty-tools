@@ -3,7 +3,7 @@
 参照 `41cd47d1`，上一轮对到 `9405a9fe`。路径相对 `macos/KittyTools/`。坐标没写明的都是 mac 的：归一化或像素、原点左下。
 Windows 这边怎么做、哪些不跟，在 `windows/PLAN-v64.md`。
 
-## 1. 识字（`Shell/OCR.swift`）
+## 1. 识字（`Clipboard/OCR.swift`）
 
 ### 1.1 长图切段（新 57）
 
@@ -56,7 +56,7 @@ Windows 这边怎么做、哪些不跟，在 `windows/PLAN-v64.md`。
 - 自动打码钮的说明加「密钥」：`自动打码：手机号、邮箱、卡号、身份证号、密钥`。
 - 单测 `RedactionTests`：findsSecrets、leavesOtherWordsAlone、findsSecretsAcrossRows（行高 20、行距 30、字宽 10）。
 
-## 3. 表格还原（新 6，`Shell/OCRTable.swift`）
+## 3. 表格还原（新 6，`Screenshot/OCRTable.swift`）
 
 - `rows(lines, size)`：中线从上到下；上下叠不少于较矮者的一半的同一行；列间隙 = 0.5 × 中位行高（横向投影上空过这么宽就是列缝）；至少 2 列、至少 2 行里各有 2 格有字，否则 nil。一格里几行用 `joinLine` 接。
 - `tsv`：格内 Tab 换成空格；`parse` 反过来。`html`：`<meta charset="utf-8"><table><tr><td>…</td></tr></table>`，转义 `& < >`。

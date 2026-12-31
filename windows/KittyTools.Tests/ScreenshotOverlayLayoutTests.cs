@@ -92,8 +92,9 @@ public sealed class ScreenshotOverlayLayoutTests
         => new() { Text = text, Box = box, LineHeight = lineHeight, LineCount = lineCount };
 
     private static (List<OverlaySpan> Spans, List<int> Leftovers) Layout(
-        OverlaySegment[] segments, string[] translations, double width, double height, double pixelsPerPoint = 1)
-        => ScreenshotOverlay.Layout(segments, translations, width, height, Measure, pixelsPerPoint);
+        OverlaySegment[] segments, string[] translations, double width, double height, double pixelsPerPoint = 1,
+        Func<OverlayRect, OverlayRect, OverlayRect, bool>? isBlank = null, OverlayRect[]? covered = null)
+        => ScreenshotOverlay.Layout(segments, translations, width, height, Measure, pixelsPerPoint, isBlank, covered);
 
     private static bool Intersects(OverlayRect a, OverlayRect b)
         => a.MinX < b.MaxX && a.MaxX > b.MinX && a.MinY < b.MaxY && a.MaxY > b.MinY;
@@ -140,15 +141,189 @@ public sealed class ScreenshotOverlayLayoutTests
         Assert.AreEqual(small.FontSize * 2, span.FontSize, 0.5);
     }
 
+    /// <summary>
+    /// 选区紧贴着一行字（期望值照 mac tightSelectionLeavesTheParagraphToTheCard，2026-12-30 改的）：再缩一轮，10 pt 排得下就贴上；
+    /// 三倍长的到 10 pt 也放不下，不画、不去字，交给卡片。假字体比 mac 的系统字体宽，图加宽到 640。
+    /// </summary>
     [TestMethod]
-    public void TightSelectionLeavesTheParagraphToTheCard()
+    [DataRow(1.0)]
+    [DataRow(2.0)]
+    public void TightSelectionIsSqueezedOrLeftToTheCard(double scale)
     {
-        // 选区紧贴着一行字：到 10 pt 也放不下，不再缩成看不清的小字——不画、不去字，交给截图页的卡片
-        var retina = Layout(new[] { Segment(Chinese, new OverlayRect(40, 4, 760, 40), 40) }, new[] { English }, 1200, 48, 2);
-        Assert.AreEqual(0, retina.Spans.Count);
-        CollectionAssert.AreEqual(new[] { 0 }, retina.Leftovers);
-        var oneX = Layout(new[] { Segment(Chinese, new OverlayRect(20, 2, 380, 20), 20) }, new[] { English }, 600, 24);
-        CollectionAssert.AreEqual(new[] { 0 }, oneX.Leftovers);
+        var line = Segment(Chinese, new OverlayRect(20 * scale, 2 * scale, 380 * scale, 20 * scale), 20 * scale);
+        var squeezed = Layout(new[] { line }, new[] { English }, 640 * scale, 24 * scale, scale);
+        Assert.AreEqual(0, squeezed.Leftovers.Count);
+        var span = squeezed.Spans.Single();
+        Assert.IsTrue(span.FontSize >= 10 * scale - 0.01, $"{span.FontSize}");
+        Assert.IsTrue(span.Scale < 0.75, $"{span.Scale}");
+        var tooLong = Layout(new[] { line }, new[] { string.Join(" ", Enumerable.Repeat(English, 3)) }, 640 * scale, 24 * scale, scale);
+        Assert.AreEqual(0, tooLong.Spans.Count);
+        CollectionAssert.AreEqual(new[] { 0 }, tooLong.Leftovers);
+    }
+
+    /// <summary>
+    /// 几乎占满一行的中文列表译成英文、上下两条挨得近（期望值照 mac fullWidthListItemsAreSqueezedInsteadOfLeftInTheOriginal）：放不下的再缩一轮、
+    /// 两行排紧，都贴得上；本来就放得下的那条和没有这一轮时一模一样；旁边有图标的只在原文那块里排。
+    /// </summary>
+    [TestMethod]
+    public void FullWidthListItemsAreSqueezedInsteadOfLeftInTheOriginal()
+    {
+        var items = new[]
+        {
+            Segment("启动台：在图标上点右键，把它拖进程序坞；默认是关的，要先在设置里打开。", new OverlayRect(90, 120, 1300, 38), 38),
+            Segment("菜单栏收纳：可以选新图标放在哪。", new OverlayRect(90, 70, 820, 38), 38),
+            Segment("刘海岛：在岛上批准命令、显示歌词、两边同时显示两件事、暂存的文件压缩。", new OverlayRect(90, 20, 1300, 38), 38),
+        };
+        var translations = new[]
+        {
+            "Launchpad: Right-click an icon to drag the app into the Dock; opening Launchpad with F4 is off by default and must be enabled in Settings first.",
+            "Menu Bar Organizer: You can choose where new icons are placed.",
+            "Notch Island: Approve commands on the island, show lyrics, display two things on both sides at once, and compress stashed files right there.",
+        };
+        var result = Layout(items, translations, 1500, 180, 2);
+        Assert.AreEqual(0, result.Leftovers.Count);
+        CheckInvariants(result, items, 1500, 180);
+        Assert.IsTrue(result.Spans.All(span => span.FontSize >= 20 - 0.01));
+        var easy = result.Spans.Single(span => span.Source == items[1].Box);
+        var alone = Layout(items, new[] { string.Empty, translations[1], string.Empty }, 1500, 180, 2).Spans.Single();
+        Assert.AreEqual(alone.FontSize, easy.FontSize, 0.001);
+        Assert.AreEqual(alone.Baseline, easy.Baseline, 0.001);
+        Assert.AreEqual(alone.Area, easy.Area);
+        var boxed = Layout(items, translations, 1500, 180, 2, (area, own, _) => own.Contains(area));
+        foreach (var span in boxed.Spans.Where(span => span.Source == items[0].Box))
+        {
+            Assert.IsTrue(Inset(items[0].Box, -6).Contains(span.Area), $"{span.Area}");
+        }
+    }
+
+    /// <summary>闭合容器里放不下的同样再缩一轮，不出容器（期望值照 mac containerTextIsSqueezedToo）。</summary>
+    [TestMethod]
+    public void ContainerTextIsSqueezedToo()
+    {
+        var container = new OverlayRect(20, 90, 1120, 80);
+        var line = Segment(Chinese, new OverlayRect(40, 110, 760, 40), 40) with { Container = container };
+        var result = Layout(new[] { line }, new[] { English + " Then restart the app." }, 1300, 260, 2, (area, _, _) => container.Contains(area));
+        Assert.AreEqual(0, result.Leftovers.Count);
+        var span = result.Spans.Single();
+        Assert.IsTrue(span.FontSize >= 20 - 0.01, $"{span.FontSize}");
+        Assert.IsTrue(container.Contains(span.Area), $"{span.Area}");
+    }
+
+    /// <summary>
+    /// 打码盖住的地方（期望值照 mac coveredTextIsNeitherReadNorDrawnOver 的排版那一半）：译文不排进去，字被压着的段进卡片；只蹭到行框边上的照常画。
+    /// </summary>
+    [TestMethod]
+    public void CoveredPlacesAreLeftAlone()
+    {
+        var line = Segment("短", new OverlayRect(20, 300, 60, 20), 20);
+        var redacted = Segment("Name:", new OverlayRect(20, 200, 300, 20), 20);
+        var covered = new[] { new OverlayRect(100, 190, 200, 40), new OverlayRect(200, 240, 390, 150) };
+        var result = Layout(new[] { line, redacted }, new[] { English, "名字：" }, 600, 400, covered: covered);
+        CollectionAssert.Contains(result.Leftovers, 1);
+        Assert.IsTrue(result.Spans.All(span => !covered.Any(cover => Intersects(span.Area, cover))));
+        var grazed = Layout(new[] { redacted }, new[] { "名字：" }, 600, 400, covered: new[] { new OverlayRect(0, 218, 400, 30) });
+        Assert.AreEqual(1, grazed.Spans.Count);
+    }
+
+    /// <summary>识字用的那张里盖住的字一笔都没有、别处一个像素不变（mac masked）；没有打码原样交回。</summary>
+    [TestMethod]
+    public void MaskedPaintsOverCoveredText()
+    {
+        const int width = 600;
+        const int height = 200;
+        var bgra = new byte[width * height * 4];
+        Array.Fill(bgra, (byte)255);
+        foreach (var left in new[] { 110, 400 })
+        {
+            for (var y = 90; y < 100; y++)
+            {
+                for (var x = left; x < left + 80; x++)
+                {
+                    var at = ((height - 1 - y) * width + x) * 4;
+                    bgra[at] = bgra[at + 1] = bgra[at + 2] = 0;
+                }
+            }
+        }
+
+        var image = new OverlayPixels(bgra, width, height, width * 4);
+        var masked = ScreenshotOverlay.Masked(image, new[] { new OverlayRect(100.5, 80.5, 100, 30) });
+        for (var x = 100; x < 201; x += 5)
+        {
+            Assert.AreEqual((255, 255, 255), masked.Raw(x, 95), $"x = {x}");
+        }
+
+        Assert.AreEqual((0, 0, 0), masked.Raw(440, 95));
+        Assert.AreEqual((0, 0, 0), image.Raw(150, 95), "原图不动");
+        Assert.AreSame(image, ScreenshotOverlay.Masked(image, Array.Empty<OverlayRect>()));
+    }
+
+    /// <summary>哪几段是代码（期望值照 mac sourceCodeIsLeftAlone）：注释自成一段的照翻；一两行又没有提示符的不算。</summary>
+    [TestMethod]
+    public void SourceCodeIsLeftAlone()
+    {
+        static bool[] Marked(params string[][] groups)
+        {
+            var segments = groups.Select(lines => Segment(string.Join("\n", lines), new OverlayRect(0, 0, 100, 20), 20, lines.Length) with
+            {
+                CodeLines = lines.Count(OcrCode.IsCodeLine),
+            }).ToList();
+            ScreenshotOverlay.MarkSourceCode(segments);
+            return segments.Select(segment => segment.IsSourceCode).ToArray();
+        }
+
+        CollectionAssert.AreEqual(new[] { false, false, true }, Marked(
+            new[] { "Add this to your config" }, new[] { "// how long to wait" },
+            new[] { "let timeout = 30", "let retries = 3", "start(timeout, retries)" }));
+        CollectionAssert.AreEqual(new[] { false, true }, Marked(new[] { "Run this command" }, new[] { "$ brew install wget" }));
+        CollectionAssert.AreEqual(new[] { false, false }, Marked(new[] { "2 file(s)" }, new[] { "Copied to the clipboard" }));
+    }
+
+    /// <summary>
+    /// 译文要伸过去的地方有个小图标（占整块不到 3%，原来算空、会盖上去；mac isBlank 的小格）：不盖它，译文换到原文那一栏里排。
+    /// </summary>
+    [TestMethod]
+    public void SmallIconBesideTheTextIsNotCovered()
+    {
+        const int width = 600;
+        const int height = 64;
+        var bgra = new byte[width * height * 4];
+        Array.Fill(bgra, (byte)255);
+        var icon = new OverlayRect(240, 44, 12, 12);
+        for (var y = 44; y < 56; y++)
+        {
+            for (var x = 240; x < 252; x++)
+            {
+                var at = ((height - 1 - y) * width + x) * 4;
+                (bgra[at], bgra[at + 1], bgra[at + 2]) = (230, 102, 51);
+            }
+        }
+
+        var before = (byte[])bgra.Clone();
+        var image = new OverlayPixels(bgra, width, height, width * 4);
+        var row = new OverlayRect(20, 40, 480, 20);
+        var own = new OverlayRect(18, 38, 204, 24);
+        Assert.IsFalse(image.IsBlank(row, own, OverlayRgb.Light, 8));
+        Assert.IsTrue(image.IsBlank(row, own, OverlayRgb.Light, 1000), "整块一起看看不出来");
+        var line = Segment("一行原文", new OverlayRect(20, 40, 200, 20), 20);
+        var translation = new[] { "A translated line that runs past the little icon" };
+        var (spans, leftovers) = ScreenshotOverlay.Compose(image, new[] { line }, translation, Measure);
+        Assert.AreEqual(0, leftovers.Count);
+        var span = spans.Single().Span;
+        Assert.IsFalse(Intersects(span.Area, icon), $"{span.Area}");
+        for (var y = 44; y < 56; y++)
+        {
+            for (var x = 240; x < 252; x++)
+            {
+                var at = ((height - 1 - y) * width + x) * 4;
+                Assert.AreEqual(before[at], bgra[at], $"图标在 {x},{y} 被动了");
+            }
+        }
+
+        // 点它看原文的那块：原文和译文占的地方合在一起
+        var block = ScreenshotOverlay.Blocks(new[] { line }, translation, new[] { span }).Single();
+        Assert.IsTrue(block.Area.Contains(span.Area) && block.Area.Contains(line.Box));
+        Assert.AreEqual("一行原文", block.Source);
+        Assert.AreEqual(0, ScreenshotOverlay.Blocks(new[] { line }, new[] { " " }, Array.Empty<OverlaySpan>()).Count);
     }
 
     [TestMethod]
