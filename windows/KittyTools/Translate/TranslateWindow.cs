@@ -1804,7 +1804,7 @@ internal sealed partial class TranslateWindow : Window
                     : (Action?)null;
                 view.Update(card, index, SettingsService.Current.TranslateFontScale, collapsed.Contains(card.Service.Id),
                     _coordinator.CopiedCard == card.Service.Id, _coordinator.Target, wordStyle,
-                    wordStyle ? SpeechText.EnglishWord(_coordinator.TranslatedSource, _coordinator.SourceLanguage) : null, useFree);
+                    wordStyle ? SpeechText.EnglishWord(_coordinator.TranslatedSource, _coordinator.SourceLanguage) : null, useFree, animate: _visible);
             }
         }
     }

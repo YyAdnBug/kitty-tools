@@ -396,7 +396,7 @@ internal sealed partial class TranslateCardView
     /// <param name="useFree">错误卡上的「换一个免费服务」（PLAN-v29 T4）；null = 不给。</param>
     public void Update(
         TranslateCard card, int index, double fontScale, bool collapsed, bool copied, Lang? language,
-        bool wordStyle = false, string? pronounce = null, Action? useFree = null)
+        bool wordStyle = false, string? pronounce = null, Action? useFree = null, bool animate = true)
     {
         // 卡是原地改的，_last 里的已经是新状态：上一次是什么看 _shownState（原来看 _last，翻完闪一圈、出错晃一下从来没触发过）
         var previous = _shownState;
@@ -440,7 +440,8 @@ internal sealed partial class TranslateCardView
         var failed = card.State == CardState.Failed;
 
         var follow = _following || IsNearBottom();
-        var swaps = phase != _phase && _phase >= 0 && !_collapsed;
+        // 浮窗还没露面时直接换好（animate 关着）：不然露出来的头几帧里还看得见上一次的译文在化掉
+        var swaps = phase != _phase && _phase >= 0 && !_collapsed && animate;
         var from = _phase;
         _phase = phase;
         if (swaps)

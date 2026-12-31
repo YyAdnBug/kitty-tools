@@ -34,6 +34,9 @@ internal static partial class MotionScreenProbe
         var slow = store.AddAi(preset);
         (slow.Name, slow.BaseUrl, slow.Model, slow.Enabled) = ("DeepSeek 2", server.Url, "probe-slow", true);
         SettingsService.Current.TranslateCollapsedServices = null;
+        // 两边都是「自动」时互换钮按不动：选定译成简体中文，05 才换得成
+        var languages = (SettingsService.Current.TranslateSource, SettingsService.Current.TranslateTarget);
+        (SettingsService.Current.TranslateSource, SettingsService.Current.TranslateTarget) = (null, "zh-Hans");
         try
         {
             // 先开一次量出窗口在哪、多高（出完字的高），收起再录。原文换一句：同一句 5 分钟内走短时缓存，录的那次就不流式出字了
@@ -63,6 +66,7 @@ internal static partial class MotionScreenProbe
         }
         finally
         {
+            (SettingsService.Current.TranslateSource, SettingsService.Current.TranslateTarget) = languages;
             store.Services.Remove(fast);
             store.Services.Remove(slow);
             foreach (var service in store.Services)
