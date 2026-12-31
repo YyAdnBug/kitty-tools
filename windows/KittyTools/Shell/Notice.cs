@@ -525,7 +525,7 @@ internal sealed unsafe partial class NoticeHost
         _window.AppWindow.IsShownInSwitchers = false;
         _hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(_window);
         // WinUI 还留着四边各 3 像素的系统框（舞台四周录到一圈白线、露面那一帧整块白）：客户区 = 整扇窗
-        Frameless.Apply((IntPtr)_hwnd.Value);
+        Frameless.Apply((IntPtr)_hwnd.Value, transparent: true);
 
         // 建好就把「不抢焦点」的样式挂上：第一次显示也不能激活，
         // 否则会在浮层里复制 / 删除之后把浮层抢掉（浮层失去激活就会收起）。

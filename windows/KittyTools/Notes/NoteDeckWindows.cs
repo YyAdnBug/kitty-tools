@@ -242,6 +242,7 @@ internal static partial class NoteDeckUi
     {
         var hwnd = Shell(window);
         window.SystemBackdrop = new TransparentBackdrop();
+        NoteDeckTiny.Allow(hwnd, transparent: true);
         var square = 1; // DWMWCP_DONOTROUND
         DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref square, sizeof(int));
         var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
@@ -1948,7 +1949,9 @@ internal static unsafe partial class NoteDeckTiny
     private const uint WmNcCalcSize = 0x0083;
 
     /// <param name="frameless">false：只放开最小宽，系统的细边框和圆角留着（状态屏不遮屏的胶囊，HudFrame 的窗）。</param>
-    public static void Allow(IntPtr hwnd, bool frameless = true) => SetWindowSubclass(hwnd, &Proc, 1, frameless ? 1u : 0u);
+    /// <param name="transparent">透明的窗口：放大窗口区域时系统不先刷一遍白底（同 Frameless.Apply）。</param>
+    public static void Allow(IntPtr hwnd, bool frameless = true, bool transparent = false)
+        => SetWindowSubclass(hwnd, &Proc, 1, (frameless ? 1u : 0u) | (transparent ? 2u : 0u));
 
     /// <summary>
     /// 摆位置和大小。系统还有一道最小宽，上面那一下放不开（2026-12-24 实测 51 宽的被撑成 70）：带着 SWP_NOSENDCHANGING 摆，系统就不改这个大小。
@@ -1964,7 +1967,12 @@ internal static unsafe partial class NoteDeckTiny
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvStdcall) })]
     private static IntPtr Proc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
     {
-        if (message == WmNcCalcSize && wParam != IntPtr.Zero && data != UIntPtr.Zero)
+        if (message == 0x0014 /* WM_ERASEBKGND */ && (data & 2) != 0)
+        {
+            return 1;
+        }
+
+        if (message == WmNcCalcSize && wParam != IntPtr.Zero && (data & 1) != 0)
         {
             // 建议的窗口矩形原样当客户区：没有任何边框
             return IntPtr.Zero;

@@ -10,12 +10,17 @@ namespace KittyTools;
 
 internal static unsafe partial class Frameless
 {
+    private const uint WmEraseBackground = 0x0014;
     private const uint WmNcCalcSize = 0x0083;
 
-    /// <summary>在 SetPresenter 之后、摆窗口之前调；立刻按新规矩重算一次非客户区。</summary>
-    public static void Apply(IntPtr hwnd)
+    /// <summary>
+    /// 在 SetPresenter 之后、摆窗口之前调；立刻按新规矩重算一次非客户区。
+    /// <paramref name="transparent"/>：透明舞台（TransparentBackdrop，靠 SetWindowRgn 露出一块）。放大区域时系统先用窗口类的白底把新露出来的
+    /// 那一圈刷一遍，下一帧才被清成透明——指针停上空着的刘海，外面闪一帧白框（2026-12-31 屏上自检抓到）。这一下不刷。
+    /// </summary>
+    public static void Apply(IntPtr hwnd, bool transparent = false)
     {
-        SetWindowSubclass(hwnd, &Proc, 0x3833 /* 本类自己的子类编号 */, 0);
+        SetWindowSubclass(hwnd, &Proc, 0x3833 /* 本类自己的子类编号 */, transparent ? 1u : 0u);
         var none = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE
         DwmSetWindowAttribute(hwnd, 34 /* DWMWA_BORDER_COLOR */, &none, sizeof(int));
         SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020 /* NOSIZE | NOMOVE | NOZORDER | NOACTIVATE | FRAMECHANGED */);
@@ -24,7 +29,9 @@ internal static unsafe partial class Frameless
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvStdcall) })]
     private static IntPtr Proc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
         // 建议的窗口矩形原样当客户区（wParam 真假都一样答 0）
-        => message == WmNcCalcSize ? IntPtr.Zero : DefSubclassProc(hwnd, message, wParam, lParam);
+        => message == WmNcCalcSize ? IntPtr.Zero
+            : message == WmEraseBackground && data != UIntPtr.Zero ? 1
+            : DefSubclassProc(hwnd, message, wParam, lParam);
 
     [LibraryImport("comctl32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

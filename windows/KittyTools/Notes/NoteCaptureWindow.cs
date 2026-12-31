@@ -843,13 +843,17 @@ internal sealed class NoteCaptureWindow : Window
         _entrance.Finish();
         // 收起之前记下面板在哪（收起只是藏起来，位置还在；纸条从这里的正文处起飞）
         var panel = new RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+        // 样子先留着，纸条显形的那一刻才拿掉：舞台要画上两帧，中间不能空
+        var drop = PanelStandIn.Hold(this);
         Hide(clear: false);
         if (store.SaveProblem is { } problem)
         {
+            drop();
             NoticeHost.Show(T("记下了，但还没存上"), problem, NoticeTone.Warning);
         }
-        else if (!FlyAway(id, panel, _scale))
+        else if (!FlyAway(id, panel, _scale, drop))
         {
+            drop();
             NoticeHost.Show(T("已记下"), store.Book.Find(id)?.DisplayTitle ?? string.Empty, NoticeTone.Success,
                 new NoticeAction(T("打开"), () => NotesHost.Open(id), Opens: true));
         }
@@ -859,9 +863,9 @@ internal sealed class NoteCaptureWindow : Window
     /// 存好后一张纸条从正文处飞进屏幕边那叠的药丸（mac 0.11.0 手感 F3，NoteFly）：看得见记到哪了，飞了就不再出「已记下」的提示（返回 true），
     /// 落进去时药丸给读屏念一句「已记下，在屏幕边缘的便签里」（mac Island.announce；读屏开着照样飞，PLAN-v45 复查定的）。
     /// 系统关了动画效果、面板所在的屏上没放那叠、药丸没露着（不显示药丸、一直展开、扇着、被全屏程序盖住）、这条归档了时不飞，
-    /// 照旧出提示。panel：面板收起前的框（物理像素）。
+    /// 照旧出提示。panel：面板收起前的框（物理像素）。begun：纸条露出来的那一刻做什么。
     /// </summary>
-    private static bool FlyAway(string id, RectInt32 panel, double scale)
+    private static bool FlyAway(string id, RectInt32 panel, double scale, Action begun)
     {
         if (Motion.Reduced || NoteStore.Instance is not { } store || store.Book.Find(id) is not { } note
             || NoteDeck.Landing(id, panel.X + panel.Width / 2, panel.Y + panel.Height / 2) is not { } target)
@@ -874,7 +878,7 @@ internal sealed class NoteCaptureWindow : Window
         var body = new RectD(panel.X, panel.Y + top, panel.Width, Math.Max(panel.Height - top - 36 * scale, 40 * scale));
         var end = new RectD(target.Rect.X, target.Rect.Y, target.Rect.Width, target.Rect.Height);
         var summary = store.Book.SummaryOf(note);
-        NoteFly.Fly(summary.Title, summary.Preview, note.Color, body, end, scale, target.Land);
+        NoteFly.Fly(summary.Title, summary.Preview, note.Color, body, end, scale, begun, target.Land);
         return true;
     }
 

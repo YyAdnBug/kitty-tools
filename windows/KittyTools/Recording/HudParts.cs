@@ -109,6 +109,24 @@ internal static class HudParts
     }
 
     /// <summary>
+    /// 换形态（待录 → 录着、倒数 → 录制）：收起的那一排在原位淡掉（右边对齐着，mac 整排的淡变转场）。收起以后系统按它最后的
+    /// 左边线画，里面跟着新的一排变宽、左边线往左挪，不补回来它会整排跳到左边。收起之前叫。
+    /// </summary>
+    public static void LeaveInPlace(FrameworkElement leaving, FrameworkElement content)
+    {
+        var width = content.ActualWidth;
+        ElementCompositionPreview.SetIsTranslationEnabled(leaving, true);
+        content.SizeChanged += Shift;
+
+        void Shift(object sender, SizeChangedEventArgs e)
+        {
+            content.SizeChanged -= Shift;
+            ElementCompositionPreview.GetElementVisual(leaving).Properties
+                .InsertVector3("Translation", new Vector3((float)(e.NewSize.Width - width), 0f, 0f));
+        }
+    }
+
+    /// <summary>
     /// 两样东西叠在同一处换着露（⏸ ↔ ▶、红点 ↔ 暂停记号）：交叉淡变 0.18 秒（mac crossfade 的 CATransition，不是 .replace）。
     /// 收起来的那样当场不占地方，淡是系统的隐式动画替它画的。
     /// </summary>

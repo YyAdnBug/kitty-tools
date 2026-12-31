@@ -497,6 +497,11 @@ internal sealed partial class AudioHud
 
     private void UpdateButtons()
     {
+        if (!_pending && _ready.Visibility == Visibility.Visible && _startedFromReady != 0)
+        {
+            HudParts.LeaveInPlace(_ready, _content);
+        }
+
         _ready.Visibility = _pending ? Visibility.Visible : Visibility.Collapsed;
         _recording.Visibility = _pending ? Visibility.Collapsed : Visibility.Visible;
         var (system, microphone) = RecorderRules.AudioSource(SettingsService.Current.AudioSource);

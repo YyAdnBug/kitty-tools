@@ -579,6 +579,11 @@ internal sealed partial class RecordingHud
         }
 
         _counting = false;
+        if (fromCountdown)
+        {
+            HudParts.LeaveInPlace(_countdownPanel, _content);
+        }
+
         _countdownPanel.Visibility = Visibility.Collapsed;
         _recordingPanel.Visibility = Visibility.Visible;
         _gifTag.Visibility = RecordingHost.AsGif ? Visibility.Visible : Visibility.Collapsed;

@@ -311,6 +311,15 @@ internal sealed partial class NoteEditor
     private int? BoxAt(int position, Windows.Foundation.Point at)
         => BoxAt(position) is { } box && IsOver(new NoteRange(box, 1), at, 4, 3) ? box : null;
 
+    /// <summary>自检：第 position 个字的框；点在 at（内容坐标，走鼠标那条路）点中哪个方框、哪个链接。</summary>
+    internal Windows.Foundation.Rect? CellForProbe(int position) => CharRect(position);
+
+    internal (int? Box, Uri? Link) HitForProbe(Windows.Foundation.Point at)
+    {
+        var position = Position(at);
+        return (BoxAt(position, at), LinkAt(position, at));
+    }
+
     /// <summary>
     /// at（内容坐标）在不在这一段字上：从第一个字的左边到最后一个字的右边，折了行的中间几行整行都算；四周放宽 dx × dy。
     /// 量不出来的（标记藏着、还没排好）当成在，不因为量不到就点不动。

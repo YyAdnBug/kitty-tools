@@ -190,7 +190,7 @@ internal static class NoticeScreenProbe
             await Step("M7c-滚到尾", () => { }, 2600);
             await Step("M7d-停上去进度条变粗", () => NoticeHost.HoverCardForProbe(true), 900);
             await Step("M7e-离开变回来", () => NoticeHost.HoverCardForProbe(false), 700);
-            await Step("M7f-滑动切歌封面闪箭头", () => NoticeHost.BoardForProbe("skip"), 1100);
+            await Step("M7f-滑动切歌封面闪箭头", () => NoticeHost.BoardForProbe("skip"), 700); // 离开满 2 秒卡片会自己收，别等到那时
             await Step("M8-卡片收起", NoticeHost.HideForProbe, 1000);
             await Step("M9-成功的对勾弹一下", () => NoticeHost.Show("已复制到剪贴板", "3 条记录已合并", NoticeTone.Success), 1100);
             await Step("M10-收掉", () => { NoticeHost.HideForProbe(); NoticeHost.EndActivity("probe-media"); }, 900);

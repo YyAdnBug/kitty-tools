@@ -403,7 +403,9 @@ internal sealed partial class ScrollPreviewPanel
         var chosen = new SolidColorBrush(Theme.Shot.Accent);
         var ink = new SolidColorBrush(Theme.Shot.HudLabel);
         var onChosen = new SolidColorBrush(SelectionOverlayWindow.OnShotAccent);
-        button.Background = clear;
+        // 选中的那段一露面就是粉的：底从透明起的话，系统会拿它淡 0.08 秒，刚打开时看着是灰的变粉
+        button.Background = button.IsChecked == true ? chosen : clear;
+        button.Loaded += (_, _) => button.Background = clear;
         button.Foreground = ink;
         foreach (var state in new[] { string.Empty, "PointerOver", "Pressed" })
         {

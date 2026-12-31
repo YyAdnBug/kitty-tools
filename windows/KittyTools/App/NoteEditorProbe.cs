@@ -1,5 +1,5 @@
 // 便签正文编辑器的自检（PLAN-v13 第 4 批「要特别看的」7 条 + 审查方复查 VERIFY 1，Windows 核验时加的）：
-// 第 8 条是 PLAN-v57 R326 的有序列表编号。`--note-editor-probe=<目录>`（只在测试档）开一扇自己的窗口放一个 NoteEditor，用 TOM（SetText / TypeText / SetRange / 改格式）
+// 第 8 条是 PLAN-v57 R326 的有序列表编号，第 9 条是方框和链接点在哪算点中（R477）。`--note-editor-probe=<目录>`（只在测试档）开一扇自己的窗口放一个 NoteEditor，用 TOM（SetText / TypeText / SetRange / 改格式）
 // 走那几条 RichEdit 的行为，结果写 <目录>\report.md；再按浅色 / 深色 / 增强对比度各出一张正文的图（WindowShot，只抓这扇窗）。
 // 不发按键：Ctrl+B 这类要真按键的那条（第 6 条）留给手测。窗口会拿一下前台（同 --ui-snapshots），跑完就退。
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -264,6 +264,48 @@ internal static class NoteEditorProbe
             editor.InsertText("\n9. ");
             await Task.Delay(200);
             Line($"8 位数变了 → {Shown(editor.Body)}（该 8. a⏎9. ⏎10. b⏎11. c）、光标 {doc.Selection.StartPosition}（该 8）");
+
+            // 9. 点中（HANDTEST 5325、5326）：方框点在自己身上才翻、链接点在字上才开，折了行、滚过一段以后都一样
+            const string wrapped = "这一条写得很长很长，长到一行放不下、要折成两行才写得完，看看折了行以后方框还点不点得准";
+            var linked = string.Concat(Enumerable.Repeat("折成两行的链接名字", 7));
+            var filler = string.Concat(Enumerable.Repeat("垫着的一行\n", 40));
+            var body9 = $"☐ 买菜\n☐ {wrapped}\n地址 [短的](https://example.com/a)\n[{linked}](https://example.com/b)\n{filler}☐ 滚下去的一条\n最后 [末尾的](https://example.com/z)\n";
+            editor.Load(book.Create(now, body9));
+            await Task.Delay(600);
+            void Hits(string where)
+            {
+                for (var index = 0; index < body9.Length; index++)
+                {
+                    if (NoteTasks.StateOf(body9[index]) is null || editor.CellForProbe(index) is not { } cell || editor.CellForProbe(index + 2) is not { } word)
+                    {
+                        continue;
+                    }
+
+                    var y = cell.Y + cell.Height / 2;
+                    int? At(double x) => editor.HitForProbe(new Windows.Foundation.Point(x, y)).Box;
+                    Line($"9 {where} 方框 {index}：正中 {At(cell.X + cell.Width / 2) == index}、左边 8 外 {At(cell.X - 8) is null}、后面那个字的左半边 {At(word.X + word.Width / 4) is null}（都该 True）");
+                }
+
+                foreach (System.Text.RegularExpressions.Match link in System.Text.RegularExpressions.Regex.Matches(body9, "(?<=\\[)[^\\]]+(?=\\]\\()"))
+                {
+                    if (editor.CellForProbe(link.Index) is not { } first || editor.CellForProbe(link.Index + link.Length - 1) is not { } last)
+                    {
+                        continue;
+                    }
+
+                    bool Opens(double x, double y) => editor.HitForProbe(new Windows.Foundation.Point(x, y)).Link is not null;
+                    Line($"9 {where} 链接 {link.Index}（{(last.Y > first.Y + 1 ? "折了行" : "一行")}）：头一个字 {Opens(first.X + 2, first.Y + first.Height / 2)}、"
+                        + $"最后一个字 {Opens(last.X + last.Width / 2, last.Y + last.Height / 2)}、右边的空白 {!Opens(last.X + last.Width + 12, last.Y + last.Height / 2)}（都该 True）");
+                }
+
+                var tail = editor.CellForProbe(body9.Length - 2);
+                Line($"9 {where} 正文最下面的空白不开链接：{tail is { } end && editor.HitForProbe(new Windows.Foundation.Point(end.X, end.Y + end.Height * 3)).Link is null}");
+            }
+
+            Hits("没滚");
+            FindScroller(editor.Box)?.ChangeView(null, 400, null, disableAnimation: true);
+            await Task.Delay(400);
+            Hits("滚过 400");
 
             Line($"日志里的 notes.editor-images-misaligned：去看 Log（自检本身没法读）");
         }

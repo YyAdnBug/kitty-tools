@@ -54,6 +54,35 @@ internal static partial class PanelStandIn
         window.AppWindow.Hide();
     }
 
+    /// <summary>
+    /// 收起之前盖一张它此刻的样子，定住不淡，调返回的动作才拿掉：接手的那扇窗口（快速记飞走的纸条）要画上几帧才露得出来，
+    /// 不留着的话中间空好几帧。减弱动态效果时、照不成时什么都不盖。
+    /// </summary>
+    public static Action Hold(Window window)
+    {
+        if (Motion.Reduced || Area(window, entering: false, ring: true) is not { } area)
+        {
+            return static () => { };
+        }
+
+        var layer = new SwitcherLayer(IntPtr.Zero);
+        if (!layer.CoverScreen(area, Above(window)))
+        {
+            layer.Dispose();
+            return static () => { };
+        }
+
+        var held = true;
+        return () =>
+        {
+            if (held)
+            {
+                held = false;
+                layer.Dispose();
+            }
+        };
+    }
+
     /// <summary>在这扇窗口此刻的位置盖一张它的样子、淡掉；调用方接着把窗口收走。减弱动态效果时、照不成时什么都不盖。</summary>
     public static void Cover(Window window, bool sinks = false)
     {

@@ -38,14 +38,14 @@ internal static partial class NoteFly
     private static readonly List<Stage> Idle = new();
 
     /// <summary>纸条从 start 飞到 end（物理像素：面板的正文那一块、药丸里那一道）。title / excerpt 是纸条上的两行，color 是纸色（Note.Color），
-    /// scale 是那块屏的缩放。落进去时调 land；舞台建不成时当场调（那一道照样弹出来）。</summary>
-    public static void Fly(string title, string excerpt, int color, RectD start, RectD end, double scale, Action land)
+    /// scale 是那块屏的缩放。露出来开始飞时调 begun（面板留着的样子这时拿掉），落进去时调 land；舞台建不成时当场调（那一道照样弹出来）。</summary>
+    public static void Fly(string title, string excerpt, int color, RectD start, RectD end, double scale, Action begun, Action land)
     {
         try
         {
             var stage = Idle.Count > 0 ? Idle[^1] : new Stage();
             Idle.Remove(stage);
-            stage.Fly(title, excerpt, color, start, end, scale, () =>
+            stage.Fly(title, excerpt, color, start, end, scale, begun, () =>
             {
                 Idle.Add(stage);
                 Land(land);
@@ -54,6 +54,7 @@ internal static partial class NoteFly
         catch (Exception ex)
         {
             Log.Warn($"notes.fly-failed {ex.GetType().Name}");
+            begun();
             Land(land);
         }
     }
@@ -92,6 +93,7 @@ internal static partial class NoteFly
         private Stopwatch? _clock;
         private int _frames;
         private long _shownAt;
+        private Action? _begun;
         private Action? _landed;
         private DispatcherQueueTimer? _fallback;
 
@@ -147,7 +149,7 @@ internal static partial class NoteFly
             _window.AppWindow.SetPresenter(presenter);
             _window.AppWindow.IsShownInSwitchers = false;
             _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(_window);
-            Frameless.Apply(_hwnd);
+            Frameless.Apply(_hwnd, transparent: true);
             SetWindowLong(_hwnd, GwlExStyle, GetWindowLong(_hwnd, GwlExStyle) | WsExFlags);
             var round = 1; // DWMWCP_DONOTROUND：形状自己画
             DwmSetWindowAttribute(_hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref round, sizeof(int));
@@ -156,10 +158,11 @@ internal static partial class NoteFly
             DwmExtendFrameIntoClientArea(_hwnd, ref margins);
         }
 
-        public void Fly(string title, string excerpt, int color, RectD start, RectD end, double scale, Action landed)
+        public void Fly(string title, string excerpt, int color, RectD start, RectD end, double scale, Action begun, Action landed)
         {
             _tone = NotePaper.Of(color).Tone(Theme.EffectiveTheme == ElementTheme.Dark);
             _scale = scale > 0 ? scale : 1;
+            _begun = begun;
             _landed = landed;
             _paper.RequestedTheme = Theme.ElementTheme;
             _caster.RequestedTheme = Theme.ElementTheme;
@@ -212,6 +215,7 @@ internal static partial class NoteFly
             }
 
             Cloak(false);
+            _frames = 0;
             _clock = Stopwatch.StartNew();
         }
 
@@ -227,6 +231,12 @@ internal static partial class NoteFly
                     }
 
                     return;
+                }
+
+                // 显形要到下一次合成才看得见：晚两帧再拿掉面板留着的样子，不然中间空一帧
+                if (_begun is not null && ++_frames >= 2)
+                {
+                    Began();
                 }
 
                 var seconds = _clock.Elapsed.TotalSeconds;
@@ -279,11 +289,19 @@ internal static partial class NoteFly
             }
         }
 
+        private void Began()
+        {
+            var begun = _begun;
+            _begun = null;
+            begun?.Invoke();
+        }
+
         /// <summary>落进去：藏起舞台（留着下次用），调落地。只做一次。</summary>
         private void Finish()
         {
             CompositionTarget.Rendering -= OnRendering;
             _fallback?.Stop();
+            Began();
             ShowWindow(_hwnd, 0 /* SW_HIDE */);
             _clock = null;
             var landed = _landed;
