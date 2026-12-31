@@ -436,7 +436,6 @@ public static partial class L10nTable
 
         // 速查表（ShortcutsSheet）
         ("换个关键词试试", "Try another search term"),
-        ("  全局", "  Global"),
         ("{0}，未设置", "{0}, not set"),
         (" 或 ", " or "),
         ("矩形 · 椭圆 · 箭头 · 直线 · 画笔", "Rectangle · Ellipse · Arrow · Line · Pen"),
@@ -494,10 +493,8 @@ public static partial class L10nTable
         ("没选工具时双击选区：拷贝（录屏时是开始录）", "Double-click the selection with no tool chosen: copy (when recording, start recording)"),
         ("右键", "Right-Click"),
         ("清掉选区；没有选区时退出（画了标注时不清）", "Clear the selection; with no selection, exit (not cleared once you’ve annotated)"),
-        ("挪选区（选中标注时挪标注）1 px，Shift 10 px", "Move the selection (or the selected annotation) 1 px, with Shift 10 px"),
         ("Ctrl+方向键", "Ctrl+Arrow"),
         ("Alt+方向键", "Alt+Arrow"),
-        ("那条边往外推 / 往里收", "Push that edge out / pull it in"),
         ("跳到上次截的区域", "Jump to the last captured area"),
         ("逐级退出：收下正在输入的文字、取消选中的标注、收起工具，最后退出截图", "Back out step by step: commit typed text, deselect the annotation, put the tool away, then exit the screenshot"),
         ("退出截图", "Exit the screenshot"),
@@ -536,7 +533,6 @@ public static partial class L10nTable
         ("拷贝（选着几张时拷成几个文件）", "Copy (several selected are copied as files)"),
         ("跳到搜索框", "Jump to the search box"),
         ("全部 / 截图 / 长截图 / 录制", "All / Screenshots / Scrolling Captures / Recordings"),
-        ("删掉选中的（先问一次）", "Delete the selected items (asks first)"),
         ("停在屏幕最上沿", "Rest at the very top of the screen"),
         ("那一排出来（移开收起；截完图挂上去时也会自己出来）", "The row appears (moves away to hide; it also shows by itself when a new screenshot is hung)"),
         ("改标注（录制的是打开）", "Edit annotations (recordings open)"),
@@ -995,5 +991,12 @@ public static partial class L10nTable
         ("没找到浏览历史文件", "No browsing history file found"),
         // 撞键「改给这个」（R462）
         ("清掉原来的，把这个组合设给这一个（Enter）", "Remove it there and use it here (Enter)"),
+        // 速查表（PLAN-v73 R466）
+        ("选几扇窗口，松开 Ctrl 一起截（空隙是透明的）", "Pick several windows; release Ctrl to capture them together (gaps are transparent)"),
+        ("移动选区 1 像素（按住 Shift 10 像素）；先点一下边或角，就只动它", "Move the selection 1 pixel (10 with Shift); click an edge or corner first to move only that"),
+        ("把那条边往外推（按住 Shift 10 像素）", "Push that edge out (10 pixels with Shift)"),
+        ("把那条边往里收（按住 Shift 10 像素）", "Pull that edge in (10 pixels with Shift)"),
+        ("微调位置（按住 Shift 一下 10 像素）", "Nudge the pin (hold Shift for 10 pixels)"),
+        ("删掉选中的（Ctrl+Z 撤销）", "Delete the selected items (Ctrl+Z to undo)"),
     ];
 }
