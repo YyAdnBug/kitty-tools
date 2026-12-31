@@ -46,6 +46,27 @@ public sealed class ShotTossTests
             "横着走得比竖着快：走出一道弧线");
     }
 
+    /// <summary>交接：mac 0.45 s 落地；那时候离终点还有一两个像素以上的再等一等，最晚 HandOff。角落里弹出来的不用等到 0.45 s。</summary>
+    [TestMethod]
+    public void HandsOffOnceItIsWithinAPixel()
+    {
+        Assert.IsFalse(ShotGlide.Lands(0.3, 0));
+        Assert.IsFalse(ShotGlide.Lands(0.5, 5));
+        Assert.IsTrue(ShotGlide.Lands(0.5, 0.5));
+        Assert.IsTrue(ShotGlide.Lands(ShotGlide.HandOff, 5));
+        Assert.IsTrue(ShotGlide.Lands(0.3, 0.5, 0.12));
+    }
+
+    /// <summary>角落里弹出来（mac popsIn：pop 0.85 → 1）：略冲过头一点点，停稳了正好是 1。</summary>
+    [TestMethod]
+    public void PopsFromEightyFivePercent()
+    {
+        Assert.AreEqual(0.85, ShotGlide.PopScale(0), 1e-9);
+        var peak = Enumerable.Range(1, 200).Select(step => ShotGlide.PopScale(step / 400.0)).Max();
+        Assert.IsTrue(peak is > 1.001 and < 1.02, $"pop 略冲过头：{peak}");
+        Assert.AreEqual(1, ShotGlide.PopScale(1), 1e-9);
+    }
+
     [TestMethod]
     public void CardShrinksGrowsCornersAndFollowsTheRopeLate()
     {

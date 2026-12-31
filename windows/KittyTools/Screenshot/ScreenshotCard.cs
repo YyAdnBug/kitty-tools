@@ -1,7 +1,8 @@
 // 截图后的角落缩略图（PLAN-v2 §3.8 / D5，mac 的常驻缩略图；PLAN-v9 S9 R1 R12 照 mac ShotShelf）：
 // 复制或快速保存之后，选区那张图飞到屏幕右下角缩成这张卡（用户 2026-12-15 定 PLAN-v42 Q1 照 mac 飞，推翻 0.1.0 的「不飞」；ShotToss.GlideAsync，
 // 卡片先隐身着露面、落到了显形）；长截图飞开头那一屏，录屏飞最后一帧、录音的波形图从控制条那里飞（LandAsync，mac landRecording，PLAN-v50）。
-// 关了动画效果、录屏开着时照旧直接在右下角淡入。「截完图放哪」选了「都不要」的照样飞过来，弹完角标停 0.9 秒自己滑走（_brief，mac 不给 linger）。
+// 转出来的 GIF、压缩版、剪出来的一段没有起点，整张在角落里从 0.85 弹出来（ShotToss.PopAsync，mac popsIn）。
+// 关了动画效果、录屏开着时照旧直接在右下角淡入（0.2 s）。「截完图放哪」选了「都不要」的照样飞过来，弹完角标停 0.9 秒自己滑走（_brief，mac 不给 linger）。
 // 卡片就是截图本身（按选区缩进 200 × 140、不放大，ShelfCardRules.Size，圆角和阴影是系统的）；悬停时盖一层 black 0.35 的蒙层，
 // 中间「复制」「保存」两个 HUD 胶囊，左上关闭、右上钉图两个圆钮（PLAN-v7 §3.6）。
 // 每块屏各叠各的、最多三张（S9；块 4 复查 A15，mac maxPerScreen）：最新的贴那块屏右下角，旧的往上叠，第四张来时那块屏上最旧那张收掉；
@@ -14,7 +15,7 @@
 // 不抢前台（复查 B1）：露出不激活；窗口被关掉（Alt+F4 之类）时逐帧那条路跟着停。
 // 录屏、录音、GIF 录完也出一张（R1，同一叠；PLAN-v43 R231 照 mac 视频卡 / 录音卡 / GIF 卡对齐）：录屏是封面、GIF 是它自己、录音是波形图
 // （画不出来时是麦克风图标 + 文件名）；常显左下角的时长胶囊（GIF 卡写「GIF」）、录屏中间一个播放记号，悬停时让出来；悬停中间「拷贝」（录屏另有
-// 「转成 GIF」）、左上关闭、左下在资源管理器中显示、右下压缩（录屏，压缩出来的那段没有）；右键「拷贝 / 共享… / 转成 GIF / 压缩 / 打开 / 修剪… /
+// 「转成 GIF」）、左上关闭、左下在资源管理器中显示、右下「修剪…」「压缩」两颗（录屏；压缩出来的那段没有压缩）；右键「拷贝 / 共享… / 转成 GIF / 压缩 / 打开 / 修剪… /
 // 在资源管理器中显示 / 在历史里看 ｜ 移到回收站 ｜ 关闭」（同 mac 的顺序）；拖出去的是那个文件。
 // 设 WDA_EXCLUDEFROMCAPTURE（R12）：录屏时不录进去（截图自检用 KITTY_HUD_CAPTURE=1 放开，同录制条）。
 // 右键「共享…」（PLAN-v29 S4，mac 10921d2b）：截图在「存储」后、录制卡在「拷贝」后，给的一律是文件（ShareSheet）；
@@ -26,7 +27,7 @@
 // 一开始横扫就挂一个 WH_MOUSE_LL 接住后面的横向滚动（卡片挪开、指针底下不是它了也接得住，mac swipeMonitors，复查 A12），松手就摘。
 // 样子对齐 mac（PLAN-v42）：HUD 底 #D11C1C1C、字 0.95、内描边 + 外圈 0.5 黑描边（外面套一层 Border）、悬停不变色、按下缩到 0.97（mac PressScale）；
 // 录屏卡中间是「拷贝 + 转成 GIF」、录音和 GIF 只有「拷贝」；
-// 四角：左上关闭、右下钉图（截图）/ 压缩（录屏）、左下在资源管理器中显示（存过的截图、录制卡）、右上是强调色的结果角标（拷贝 ✓ / 存过的文件夹名，
+// 四角：左上关闭、右下钉图（截图）/ 修剪和压缩（录屏）、左下在资源管理器中显示（存过的截图、录制卡）、右上是强调色的结果角标（拷贝 ✓ / 存过的文件夹名，
 // 资源管理器里显示的名字），出现时 0.4 → 1 弹出、带 black 0.25 半径 3 的投影（mac FlyCardBadge）。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -188,6 +189,8 @@ internal sealed partial class ScreenshotCard : Window
         if (file is not null)
         {
             _marks = BuildRecordingMarks(kind, compact: cardHeight < 90 || cardWidth < 150);
+            // 飞过来的第一帧要和录的那一块一模一样：播放记号和时长落到了才淡进来（mac 和角标同时）
+            _marks.Opacity = flying ? 0 : 1;
             _root.Children.Add(_marks);
         }
 
@@ -196,7 +199,7 @@ internal sealed partial class ScreenshotCard : Window
         // 右上角的结果角标（mac 落地交接的 ✓ / 存到的文件夹名，录制卡同样有）：一出来就有，飞过来的落到了才弹
         if (!flying)
         {
-            ShowResultBadge();
+            ShowResultBadge(cheers: false);
         }
 
         // 触控板横扫（PLAN-v42 R219）
@@ -323,7 +326,7 @@ internal sealed partial class ScreenshotCard : Window
     private static Displays.Display DisplayOf(PixelBounds region)
         => Displays.AtPoint((region.Left + region.Right) / 2, (region.Top + region.Bottom) / 2);
 
-    /// <summary>转出来、压出来、剪出来的（R1）：没有录的那一块，不飞，当场在鼠标那块屏的角落出现（或者挂上晾衣绳）。</summary>
+    /// <summary>转出来、压出来、剪出来的（R1）：没有录的那一块，不飞，在鼠标那块屏的角落里弹出来（或者挂上晾衣绳）。</summary>
     public static void ShowFile(string path, ShotKind kind) => _ = PlaceFileAsync(path, kind, null, null, null);
 
     /// <summary>
@@ -384,19 +387,21 @@ internal sealed partial class ScreenshotCard : Window
                 ShotKind.Gif => await File.ReadAllBytesAsync(path),
                 _ => null,
             };
+            // 弹出来的那扇小窗是分层窗口、录得进去：录着的时候直接淡入（同 Show）
+            var pops = !flies && poster is not null && !Motion.Reduced && !RecordingHost.IsRecording;
             var origin = from ?? (poster is not null && await ImageCodec.ReadPngAsync(poster) is { } decoded
                 ? new PixelBounds(0, 0, decoded.Width, decoded.Height)
                 : default);
             var card = new ScreenshotCard(
                 poster, path, kind, origin, from is { } region ? DisplayOf(region) : Displays.AtCursor(), null,
-                await SecondsAsync(path, kind), flying: flies, brief: brief);
+                await SecondsAsync(path, kind), flying: flies || pops, brief: brief);
             Add(card);
-            if (flies)
+            if (flies || pops)
             {
-                _ = card.FlyInAsync(poster!);
+                _ = card.FlyInAsync(poster!, pops);
             }
 
-            Log.Info($"screenshot.file-card {kind} flies={flies}");
+            Log.Info($"screenshot.file-card {kind} flies={flies} pops={pops}");
             return flies;
         }
         catch (Exception ex)
@@ -462,15 +467,23 @@ internal sealed partial class ScreenshotCard : Window
         KeyActivity.Watch(card, true);
         if (!card._flying)
         {
-            Motion.Appear(card._image);
+            // mac 没有飞行卡片交接时窗口淡入 0.2 s（cardFadeIn）
+            Motion.FadeIn(card._image, MotionCurves.ReducedFadeSeconds);
             card._hideTimer.Start();
         }
     }
 
-    /// <summary>飞过来（mac FlyCardView）：飞行卡片落到这张卡上图的那一块（窗口左上、客户区那么大），弹簧静下来那一帧显形、弹角标、开始计时。</summary>
-    private async Task FlyInAsync(byte[] png)
+    /// <summary>飞过来（mac FlyCardView）：飞行卡片落到这张卡上图的那一块（窗口左上、客户区那么大），弹簧静下来那一帧显形、弹角标、开始计时。
+    /// pops：没有起点的，在那儿从 0.85 弹出来（mac popsIn）。</summary>
+    private async Task FlyInAsync(byte[] png, bool pops = false)
     {
-        var flight = await ShotToss.GlideAsync(png, _origin, _scale, FlightTarget, Landed);
+        _pops = pops;
+        var flight = !pops
+            ? await ShotToss.GlideAsync(png, _origin, _scale, FlightTarget, Landed)
+            : FlightTarget() is { } at
+                ? await ShotToss.PopAsync(
+                    png, new PixelBounds((int)at.X, (int)at.Y, (int)at.X + at.Width, (int)at.Y + at.Height), _scale, FlightTarget, Landed)
+                : null;
         if (flight is null)
         {
             // 飞不起来（图解不出、显卡不给）：当场显形
@@ -512,8 +525,18 @@ internal sealed partial class ScreenshotCard : Window
         if (!_closed)
         {
             SetCloaked(Handle, false);
-            ShowResultBadge();
-            AnnounceResult();
+            if (_marks is not null && !_hovering)
+            {
+                _marks.Opacity = 1;
+            }
+
+            ShowResultBadge(cheers: !_pops);
+            if (!_pops)
+            {
+                // 转出来的那几样结果在提示里说过了
+                AnnounceResult();
+            }
+
             _hideTimer.Start();
         }
 
@@ -539,6 +562,9 @@ internal sealed partial class ScreenshotCard : Window
 
     /// <summary>飞过来的这张还在路上（隐身着）；飞行卡片（落到了显形时放掉）。</summary>
     private bool _flying;
+
+    /// <summary>不是飞过来的，在角落里弹出来的（转出来、压出来、剪出来的）。</summary>
+    private bool _pops;
 
     private ShotToss? _flight;
 
@@ -612,7 +638,7 @@ internal sealed partial class ScreenshotCard : Window
     /// <summary>
     /// 悬停层（照 mac ShotShelf 的卡片，PLAN-v42 样式对齐）：蒙层 + 中间的胶囊 + 角上的圆钮。平时透明、不接点击。
     /// 中间：截图「拷贝 / 存储 /（历史开着）改标注」，录屏「拷贝 / 转成 GIF」，录音、GIF 只「拷贝」（打开在双击和右键里）。
-    /// 四角（卡片小于 120 × 84 不画）：左上关闭；右下钉图（截图）/ 压缩（没压过的录屏）；左下在资源管理器中显示（存过的截图、录制卡）；
+    /// 四角（卡片小于 120 × 84 不画）：左上关闭；右下钉图（截图）/「修剪…」和「压缩」（录屏，压过的没有压缩）；左下在资源管理器中显示（存过的截图、录制卡）；
     /// 右上留给结果角标。
     /// </summary>
     private Grid BuildHoverLayer(double width, double height)
@@ -679,15 +705,27 @@ internal sealed partial class ScreenshotCard : Window
             close.VerticalAlignment = VerticalAlignment.Top;
             layer.Children.Add(close);
 
-            // 截图卡右下钉图（截图功能开着）；录制卡同 mac：左下在资源管理器中显示、右下压缩（录屏，压缩出来的那段没有）
+            // 截图卡右下钉图（截图功能开着）；录屏同 mac：右下「修剪…」「压缩」两颗、隔 4（压缩出来的那段没有压缩）
             FrameworkElement? corner = null;
             if (_file is null && Features.IsOn(Feature.Screenshot))
             {
                 corner = RoundButton(Glyphs.Pin, L10n.Id("shot.command.pin", "钉图"), Pin);
             }
-            else if (_kind == ShotKind.Video && _file is { } video && !CompressionRules.IsCompressed(video))
+            else if (_kind == ShotKind.Video && _file is { } video)
             {
-                corner = RoundButton(Glyphs.Compress, T("压缩"), () => Compress(video));
+                var pair = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(6) };
+                pair.Children.Add(RoundButton(Glyphs.Cut, T("修剪…"), () => Trim(video)));
+                if (!CompressionRules.IsCompressed(video))
+                {
+                    pair.Children.Add(RoundButton(Glyphs.Compress, T("压缩"), () => Compress(video)));
+                }
+
+                foreach (var button in pair.Children.OfType<FrameworkElement>())
+                {
+                    button.Margin = new Thickness(0);
+                }
+
+                corner = pair;
             }
 
             if (corner is not null)
@@ -1041,7 +1079,8 @@ internal sealed partial class ScreenshotCard : Window
     /// 出现时从 0.4 弹到 1（mac pop；系统关了动画效果时只淡入）；投影 black 0.25、半径 3、往下 1（mac .shadow）：DropShadowPanel 的做法，
     /// 角标后面垫一块同形状的黑色圆角矩形，拿它的 alpha 当投影的形状（角标是实心的，垫着的那块看不见）。
     /// </summary>
-    private void ShowResultBadge()
+    /// <param name="cheers">刚落地：里面的 ✓ / 文件夹再弹一下（mac drawsOn；再存一次、换了文件夹的不弹）。</param>
+    private void ShowResultBadge(bool cheers)
     {
         if (_resultBadge is not null)
         {
@@ -1122,7 +1161,10 @@ internal sealed partial class ScreenshotCard : Window
         _resultBadge = holder;
         _root.Children.Add(holder);
         Motion.Grow(holder, 0.4f);
-        CheerBadge(content);
+        if (cheers)
+        {
+            CheerBadge(content);
+        }
     }
 
     /// <summary>角标里的 ✓ / 文件夹弹一下（mac FlyCardBadge 的 symbolEffect(.bounce)；晾衣绳的角标也用）。</summary>
@@ -1247,8 +1289,14 @@ internal sealed partial class ScreenshotCard : Window
             return;
         }
 
+        // 存在同一个文件夹里的：角标不变，不再弹一遍（mac 按文件夹名换）
+        var moved = _savedPath is null || !string.Equals(Path.GetDirectoryName(_savedPath), Path.GetDirectoryName(path), StringComparison.OrdinalIgnoreCase);
         _savedPath = path;
-        ShowResultBadge();
+        if (moved)
+        {
+            ShowResultBadge(cheers: false);
+        }
+
         AddFolderButton();
         RebuildActions();
     }
@@ -1791,9 +1839,10 @@ internal sealed partial class ScreenshotCard : Window
             return;
         }
 
-        // 卡片左边到了屏幕右边就算走了（mac 1d07ba73：整扇窗口出了屏，逐帧可能就不来了，停在那儿到不了终点）
+        // 甩走的卡片左边到了屏幕右边就算走了（mac 1d07ba73：整扇窗口出了屏，逐帧可能就不来了，停在那儿到不了终点）；
+        // 滑走的再多走 34（mac 阴影边 24 + 10）：0.28 s 里走多远定了它走多快，左边那圈系统阴影也跟着出屏
         var right = Displays.MonitorBoundsAt(_baseX, (int)Math.Round(_y)).Right;
-        _exit = (right - _baseX) / _scale;
+        _exit = (right - _baseX) / _scale + (velocity is null ? 34 : 0);
         // 兜底：1.5 s 还没走完（帧不来了、屏幕睡了）照样关掉，卡片不会卡在屏外不关（mac 同）
         var fallback = DispatcherQueue.CreateTimer();
         fallback.Interval = TimeSpan.FromSeconds(1.5);

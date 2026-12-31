@@ -1,5 +1,6 @@
 // 截完图从选区飞上晾衣绳、飞到角落缩略图（用户 2026-12-15 拍板 PLAN-v42 Q1「照 mac 飞过去」；照 mac Screenshot/FlyCard.swift：挂到晾衣绳那一路
-// tossed / TossCardView，角落那一路 FlyCardView——两轴弹簧，Core ShotGlide，弹簧静下来交给角落那张卡，GlideAsync）：
+// tossed / TossCardView，角落那一路 FlyCardView——两轴弹簧，Core ShotGlide，弹簧静下来交给角落那张卡，GlideAsync；
+// 转出来、压出来、剪出来的没有起点，在角落里整张带着投影从 0.85 弹到原大，PopAsync）：
 // 遮罩一收起，选区那张图沿弹道（Core ShotTossPath）飞到绳子上给它留的位置：第一帧和选区一模一样，头 0.18 s 长出圆角和投影，0.45 s 缩到卡片那么大，
 // 最后三成的时间跟上绳子此刻的起伏，落到的那一帧正好在绳子上那张卡的位置——带着速度交给 Clothesline（landed），Clothesline 把卡片摆好、
 // 起摆以后 Release，这扇窗口当场藏掉（同一帧换成绳子上那张，不空一帧）。落到了、绳子上那张还没准备好（历史没记完、快照没拍好）时停在落点上跟着绳子。
@@ -59,7 +60,7 @@ internal sealed partial class ShotToss
     private readonly double _scale;
     private readonly Func<Landing?> _target;
     private readonly Action<VectorD> _landed;
-    private readonly bool _glide;
+    private readonly Route _route;
     private readonly long _started = Stopwatch.GetTimestamp();
     private IntPtr _hwnd;
     private CanvasRenderTarget? _canvas;
@@ -76,9 +77,20 @@ internal sealed partial class ShotToss
     /// <summary>拍屏时藏起来了（HideForCapture）。</summary>
     private bool _hidden;
 
-    private ShotToss(CanvasBitmap image, PixelBounds from, double scale, Func<Landing?> target, Action<VectorD> landed, bool glide)
+    /// <summary>整张卡的不透明度（只有角落里弹出来的那一路会动：0.12 s 淡进来）。</summary>
+    private double _opacity = 1;
+
+    /// <summary>怎么走：沿弹道落到绳子上 / 两轴弹簧飞到角落 / 在角落里弹出来。</summary>
+    private enum Route
     {
-        _glide = glide;
+        Toss,
+        Glide,
+        Pop,
+    }
+
+    private ShotToss(CanvasBitmap image, PixelBounds from, double scale, Func<Landing?> target, Action<VectorD> landed, Route route)
+    {
+        _route = route;
         _image = image;
         _from = from;
         _scale = scale <= 0 ? 1 : scale;
@@ -122,17 +134,21 @@ internal sealed partial class ShotToss
     /// landed 在落到的那一帧调、给落到时的速度（像素 / 秒，y 向下）。图解不出来、显卡不给时交回 null（调用方当没飞）。
     /// </summary>
     public static Task<ShotToss?> FlyAsync(byte[] png, PixelBounds from, double scale, Func<Landing?> target, Action<VectorD> landed)
-        => StartAsync(png, from, scale, target, landed, glide: false);
+        => StartAsync(png, from, scale, target, landed, Route.Toss);
 
     /// <summary>
     /// 飞到角落缩略图（mac FlyCardView）：target 是角落那张卡上图的那一块（OffsetY 不用），弹簧静下来（ShotGlide.HandOff）调 landed 交接，
     /// 交接好了调用方 Release。
     /// </summary>
     public static Task<ShotToss?> GlideAsync(byte[] png, PixelBounds from, double scale, Func<Landing?> target, Action landed)
-        => StartAsync(png, from, scale, target, _ => landed(), glide: true);
+        => StartAsync(png, from, scale, target, _ => landed(), Route.Glide);
+
+    /// <summary>在角落里弹出来（mac popsIn：整张 0.85 → 1 + 淡入）：at 是角落那张卡上图的那一块，停稳了调 landed 交接，交接好了调用方 Release。</summary>
+    public static Task<ShotToss?> PopAsync(byte[] png, PixelBounds at, double scale, Func<Landing?> target, Action landed)
+        => StartAsync(png, at, scale, target, _ => landed(), Route.Pop);
 
     private static async Task<ShotToss?> StartAsync(
-        byte[] png, PixelBounds from, double scale, Func<Landing?> target, Action<VectorD> landed, bool glide)
+        byte[] png, PixelBounds from, double scale, Func<Landing?> target, Action<VectorD> landed, Route route)
     {
         try
         {
@@ -140,7 +156,7 @@ internal sealed partial class ShotToss
             await stream.WriteAsync(png.AsBuffer());
             stream.Seek(0);
             var image = await DecodeAsync(stream, PngInfo.Size(png), from);
-            var toss = new ShotToss(image, from, scale, target, landed, glide);
+            var toss = new ShotToss(image, from, scale, target, landed, route);
             if (!toss.Ensure())
             {
                 image.Dispose();
@@ -213,9 +229,15 @@ internal sealed partial class ShotToss
             return;
         }
 
-        if (_glide)
+        if (_route == Route.Glide)
         {
             Glide(t, landing);
+            return;
+        }
+
+        if (_route == Route.Pop)
+        {
+            Pop(t, landing);
             return;
         }
 
@@ -256,23 +278,53 @@ internal sealed partial class ShotToss
     }
 
     /// <summary>
-    /// 飞到角落那一路的一帧（mac FlyCardView）：中心 x、y 各走一根弹簧（时长不同走出弧线），尺寸走一根不回弹的；弹簧静下来就交接，
+    /// 飞到角落那一路的一帧（mac FlyCardView）：中心 x、y 各走一根弹簧（时长不同走出弧线），尺寸走一根不回弹的；离落点不到一个像素就交接，
     /// 交接之前停在落点上。
     /// </summary>
     private void Glide(double t, Landing landing)
     {
         var (startX, startY) = (_from.Left + _from.Width / 2.0, _from.Top + _from.Height / 2.0);
         var (endX, endY) = (landing.X + landing.Width / 2.0, landing.Y + landing.Height / 2.0);
-        var settled = t >= ShotGlide.HandOff;
-        var size = settled ? 1 : ShotGlide.Progress(t, ShotGlide.FrameSeconds, 0);
+        var size = ShotGlide.Progress(t, ShotGlide.FrameSeconds, 0);
         var width = _from.Width + (landing.Width - _from.Width) * size;
         var height = _from.Height + (landing.Height - _from.Height) * size;
-        var x = settled ? endX : startX + (endX - startX) * ShotGlide.Progress(t, ShotGlide.SlideSeconds, ShotGlide.Bounce);
-        var y = settled ? endY : startY + (endY - startY) * ShotGlide.Progress(t, ShotGlide.RiseSeconds, ShotGlide.Bounce);
-        var (left, top) = settled ? (landing.X, landing.Y) : (x - width / 2, y - height / 2);
+        var x = startX + (endX - startX) * ShotGlide.Progress(t, ShotGlide.SlideSeconds, ShotGlide.Bounce);
+        var y = startY + (endY - startY) * ShotGlide.Progress(t, ShotGlide.RiseSeconds, ShotGlide.Bounce);
+        Place(t, ShotGlide.FrameSeconds, landing, x, y, width, height, ShotTossPath.Grow(t));
+    }
+
+    /// <summary>在角落里弹出来的一帧（mac ShelfCardView popsIn）：绕中心从 0.85 弹到原大（pop），头 0.12 s 淡进来；圆角和投影一直在。</summary>
+    private void Pop(double t, Landing landing)
+    {
+        // 越弹越大：画布一开始就按原大备好，不一帧一换
+        var margins = 2 * (int)Math.Ceiling(Margin * _scale) + 4;
+        if (!Reserve(landing.Width + margins, landing.Height + margins))
+        {
+            return;
+        }
+
+        var scale = ShotGlide.PopScale(t);
+        _opacity = ScrollPreview.EaseOut(t / MotionCurves.FadeInSeconds);
+        Place(
+            t, MotionCurves.FadeInSeconds, landing, landing.X + landing.Width / 2.0, landing.Y + landing.Height / 2.0,
+            landing.Width * scale, landing.Height * scale, 1);
+    }
+
+    /// <summary>角落那两路共用的后半：到了（ShotGlide.Lands，最早 earliest 秒）就摆正在落点上、交接一次；没到就画在 (x, y) 为中心的那一块。</summary>
+    private void Place(double t, double earliest, Landing landing, double x, double y, double width, double height, double grow)
+    {
+        var remaining = Math.Max(
+            Math.Max(Math.Abs(x - landing.X - landing.Width / 2.0), Math.Abs(y - landing.Y - landing.Height / 2.0)),
+            Math.Max(Math.Abs(width - landing.Width), Math.Abs(height - landing.Height)));
+        var settled = _landedCalled || ShotGlide.Lands(t, remaining, earliest);
+        if (settled)
+        {
+            (x, y, width, height) = (landing.X + landing.Width / 2.0, landing.Y + landing.Height / 2.0, landing.Width, landing.Height);
+        }
+
         try
         {
-            Draw(Math.Round(left), Math.Round(top), width, height, ShotTossPath.Grow(t));
+            Draw(Math.Round(x - width / 2), Math.Round(y - height / 2), width, height, grow);
         }
         catch (Exception ex)
         {
@@ -409,7 +461,7 @@ internal sealed partial class ShotToss
             var position = new Point32 { X = x, Y = y };
             var size = new Size32 { Width = width, Height = height };
             var source = new Point32();
-            var blend = new BlendFunction { SourceConstantAlpha = 255, AlphaFormat = 1 /* AC_SRC_ALPHA */ };
+            var blend = new BlendFunction { SourceConstantAlpha = (byte)Math.Round(255 * Math.Clamp(_opacity, 0, 1)), AlphaFormat = 1 /* AC_SRC_ALPHA */ };
             if (!UpdateLayeredWindow(_hwnd, screenDc, &position, &size, _memoryDc, &source, 0, &blend, 0x2 /* ULW_ALPHA */))
             {
                 Log.Warn($"shot-toss.update-failed {Marshal.GetLastWin32Error()}");
