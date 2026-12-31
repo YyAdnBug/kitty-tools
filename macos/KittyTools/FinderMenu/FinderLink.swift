@@ -321,10 +321,11 @@ nonisolated struct FinderLink: Equatable {
     defaults.set(UUID().uuidString, forKey: Prefs.finderMenuKey)
   }
 
-  /// 交过去会被运行的：脚本、可执行文件、终端的配置文件（里面能写启动时跑的命令）
+  /// 交过去会被运行的：脚本、可执行文件、终端的配置文件（里面能写启动时跑的命令）；还没解开的替身、符号链接看不出指着什么，也算
   static func runs(_ type: UTType?) -> Bool {
     guard let type else { return false }
     return type.conforms(to: .script) || type.conforms(to: .executable)
+      || type.conforms(to: .resolvable)
       || type.identifier == "com.apple.terminal.settings"
   }
 
@@ -349,6 +350,104 @@ nonisolated struct FinderLink: Equatable {
     files.count == 1
       ? (files[0].path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath
       : String(localized: "\(files.count) 个路径")
+  }
+
+  /// 替身换成原身以后的几条（originals）
+  struct Originals: Equatable {
+    /// 和选中的一一对应：替身换成了原身，找不到原身的还是替身自己
+    var files: [URL]
+    /// 换成了原身的有几个
+    var found = 0
+    /// 没换成的那几个（替身自己）
+    var lost: [URL] = []
+    /// 没换成是因为没有读替身的授权
+    var denied = false
+  }
+
+  /// 替身换成它的原身（issue #129：替身文件自己的路径在终端、编辑器里用不了）；符号链接照原样，它自己的路径哪儿都能用。
+  /// 在主线程外：替身在桌面上时第一次要等用户点系统的授权框，在网络盘上可能读很久
+  @concurrent static func originals(_ files: [URL]) async -> Originals {
+    var result = Originals(files: files)
+    for (index, file) in files.enumerated() {
+      do {
+        guard let target = try AppCatalog.aliasTarget(file.path(percentEncoded: false)) else {
+          continue
+        }
+        result.files[index] = URL(filePath: target)
+        result.found += 1
+      } catch {
+        result.lost.append(file)
+        // 读不了时系统报的是「不能写」那个码（27.3 实测），两个都认
+        let code = (error as? CocoaError)?.code
+        if code == .fileReadNoPermission || code == .fileWriteNoPermission { result.denied = true }
+      }
+    }
+    return result
+  }
+
+  /// 拷完刘海岛上那一句：换成了原身、还是只有替身自己的，要看得出来
+  static func copiedTitle(_ result: Originals, shell: Bool) -> LocalizedStringResource {
+    if result.lost.count == result.files.count { return "已拷贝替身自己的路径" }
+    if !result.lost.isEmpty { return "已拷贝路径，有的是替身自己的" }
+    if result.found == result.files.count { return "已拷贝原身的路径" }
+    if result.found > 0 { return "已拷贝路径，替身换成了原身的" }
+    return shell ? "已拷贝终端写法的路径" : "已拷贝路径"
+  }
+
+  @MainActor static func copyPaths(_ files: [URL], shell: Bool, island: Island?) async {
+    let result = await originals(files)
+    Paster.write(string: shell ? shellText(result.files) : pathText(result.files), record: true)
+    // 拷贝是转一手交给本 App 做的，访达那边看不出成没成：说一声（同几家成熟产品拷完的提示）
+    let title = copiedTitle(result, shell: shell)
+    if result.lost.isEmpty {
+      island?.show(title, detail: "\(copiedDetail(result.files))")
+    } else {
+      showLost(title, result, island: island)
+    }
+  }
+
+  /// 有替身没换成：说为什么，没授权的带「去授权」
+  @MainActor private static func showLost(
+    _ title: LocalizedStringResource, _ result: Originals, island: Island?
+  ) {
+    let reason: LocalizedStringResource = result.denied ? "没有读这个文件夹的授权" : "找不到原身"
+    island?.show(
+      title, detail: reason, tone: .warning,
+      actions: result.denied ? [.settings(for: .filesAndFolders)] : [])
+  }
+
+  /// 「在“X”中打开」：替身、符号链接都先换成它指着的那个，再看交什么。系统交给 App 时本来就会解开它们（27.3 实测），照替身、
+  /// 链接自己的类型看就看错了：指着脚本的会直接交给终端去跑，指着文件夹的让编辑器打开了替身所在的那个（issue #129）
+  @MainActor static func open(_ files: [URL], with app: URL, island: Island?) async {
+    let result = await originals(files.map(followingLink))
+    let found = result.files.filter { !result.lost.contains($0) }
+    if !result.lost.isEmpty {
+      showLost(found.isEmpty ? "没能打开" : "有的没能打开", result, island: island)
+    }
+    guard !found.isEmpty else { return }
+    NSWorkspace.shared.open(
+      targets(found, app: app), withApplicationAt: app, configuration: .init()
+    ) { _, error in
+      // 只记错误码：错误说明里带着路径
+      if let error { Log.finderMenu.error("用 App 打开失败：\(Log.reason(error))") }
+    }
+  }
+
+  /// 它自己是符号链接就换成指着的那个；只是在链接文件夹里面的照原样
+  static func followingLink(_ file: URL) -> URL {
+    let values = try? file.resourceValues(forKeys: [.isSymbolicLinkKey])
+    return values?.isSymbolicLink == true ? file.resolvingSymlinksInPath() : file
+  }
+
+  /// 这几个（已经不是替身、链接）交给这个 App 时给哪些：按系统登记的类型看
+  @MainActor static func targets(_ files: [URL], app: URL) -> [URL] {
+    let same = { (other: URL) in other.standardizedFileURL == app.standardizedFileURL }
+    return targets(
+      files,
+      isDirectory: { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true },
+      opens: { NSWorkspace.shared.urlsForApplications(toOpen: $0).contains(where: same) },
+      runs: { runs((try? $0.resourceValues(forKeys: [.contentTypeKey]))?.contentType) },
+      appEdits: NSWorkspace.shared.urlsForApplications(toOpen: .plainText).contains(where: same))
   }
 
   // MARK: 发送方
@@ -580,10 +679,7 @@ nonisolated struct FinderLink: Equatable {
     Log.finderMenu.info("右键：\(Log.caseName(link.action)) · \(link.files.count) 个")
     switch link.action {
     case .copyPaths(let shell):
-      Paster.write(
-        string: shell ? Self.shellText(link.files) : Self.pathText(link.files), record: true)
-      // 拷贝是转一手交给本 App 做的，访达那边看不出成没成：说一声（同几家成熟产品拷完的提示）
-      island?.show(shell ? "已拷贝终端写法的路径" : "已拷贝路径", detail: "\(Self.copiedDetail(link.files))")
+      Task { await Self.copyPaths(link.files, shell: shell, island: island) }
     case .copyNames(let stem):
       let text = Self.nameText(link.files, stem: stem) {
         let values = try? $0.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
@@ -606,17 +702,7 @@ nonisolated struct FinderLink: Equatable {
         island?.show("选中的东西不在了", detail: "可能刚被移走或删掉", tone: .warning)
         return
       }
-      let same = { (other: URL) in other.standardizedFileURL == app.standardizedFileURL }
-      let targets = Self.targets(
-        existing,
-        isDirectory: { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true },
-        opens: { NSWorkspace.shared.urlsForApplications(toOpen: $0).contains(where: same) },
-        runs: { Self.runs((try? $0.resourceValues(forKeys: [.contentTypeKey]))?.contentType) },
-        appEdits: NSWorkspace.shared.urlsForApplications(toOpen: .plainText).contains(where: same))
-      NSWorkspace.shared.open(targets, withApplicationAt: app, configuration: .init()) { _, error in
-        // 只记错误码：错误说明里带着路径
-        if let error { Log.finderMenu.error("用 App 打开失败：\(Log.reason(error))") }
-      }
+      Task { await Self.open(existing, with: app, island: island) }
     case .newFile(let name, let mine):
       NewFile.create(template: name, mine: mine, in: link.files[0], island: island)
     case .customSuffix:

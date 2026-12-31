@@ -1438,7 +1438,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.finderMenu.items",
           defaultValue:
-            "第一层,子菜单,拷贝路径,原件路径,替身路径,分身,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标,识别二维码,扫码,条码,在旁边新建"
+            "第一层,子菜单,拷贝路径,原身路径,原件路径,替身路径,分身,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标,识别二维码,扫码,条码,在旁边新建"
         ))
     case .finderIcons:
       Self.row(

@@ -414,6 +414,114 @@ import UniformTypeIdentifiers
     #expect(FinderLink.pathText([URL(filePath: "/a b/c"), URL(filePath: "/d")]) == "/a b/c\n/d")
   }
 
+  /// 「拷贝路径」碰到访达替身给原身的（issue #129）：替身的替身一路解到底，原身挪走了也找得到，指着文件夹的结尾不带「/」；
+  /// 符号链接照原样；原身没了、替身读不了的还是替身自己的，刘海岛说清楚
+  @Test func aliasesGiveOriginalPath() async throws {
+    let manager = FileManager.default
+    let made = manager.temporaryDirectory.appending(path: "kitty-alias-\(UUID().uuidString)")
+    try manager.createDirectory(
+      at: made.appending(path: "原件/夹子"), withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: made) }
+    let canonical = try made.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath
+    let root = URL(filePath: try #require(canonical))
+    func at(_ name: String) -> URL { root.appending(path: name, directoryHint: .notDirectory) }
+    func alias(_ name: String, to target: String) throws {
+      let data = try at(target).bookmarkData(
+        options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
+      try URL.writeBookmarkData(data, to: at(name))
+    }
+    for name in ["a b.txt", "没了.txt", "挪了.txt"] {
+      try Data("x".utf8).write(to: at("原件/" + name))
+    }
+    try manager.createSymbolicLink(at: at("链接"), withDestinationURL: at("原件/a b.txt"))
+    try alias("替身", to: "原件/a b.txt")
+    try alias("替身的替身", to: "替身")
+    try alias("夹子替身", to: "原件/夹子")
+    try alias("断的", to: "原件/没了.txt")
+    try manager.removeItem(at: at("原件/没了.txt"))
+    try alias("挪走的", to: "原件/挪了.txt")
+    try manager.moveItem(at: at("原件/挪了.txt"), to: at("原件/夹子/新名.txt"))
+    try alias("读不了的", to: "原件/a b.txt")
+    try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: at("读不了的").path)
+    func title(_ result: FinderLink.Originals, shell: Bool = false) -> String {
+      String(localized: FinderLink.copiedTitle(result, shell: shell))
+    }
+
+    let one = await FinderLink.originals([at("替身")])
+    #expect(one == .init(files: [at("原件/a b.txt")], found: 1))
+    #expect(title(one) == "已拷贝原身的路径")
+    #expect(FinderLink.shellText(one.files) == "'\(at("原件/a b.txt").path)'")
+    // 几个混着：一个对一个，顺序不变
+    let picked = ["链接", "替身的替身", "夹子替身", "原件/夹子", "挪走的"].map(at)
+    let mixed = await FinderLink.originals(picked)
+    #expect(mixed.found == 3 && mixed.lost.isEmpty)
+    #expect(
+      FinderLink.pathText(mixed.files)
+        == ["链接", "原件/a b.txt", "原件/夹子", "原件/夹子", "原件/夹子/新名.txt"].map { at($0).path }
+        .joined(separator: "\n"))
+    #expect(title(mixed) == "已拷贝路径，替身换成了原身的")
+    // 原身没了：给替身自己的，不当成没授权
+    let gone = await FinderLink.originals([at("断的")])
+    #expect(gone == .init(files: [at("断的")], lost: [at("断的")]))
+    #expect(title(gone, shell: true) == "已拷贝替身自己的路径")
+    // 替身读不了（没给文件夹授权也是这样报）
+    let denied = await FinderLink.originals([at("读不了的"), at("替身")])
+    #expect(denied.files == [at("读不了的"), at("原件/a b.txt")])
+    #expect(denied.denied && denied.lost == [at("读不了的")] && denied.found == 1)
+    #expect(title(denied) == "已拷贝路径，有的是替身自己的")
+    // 没有替身：和原来一样
+    let plain = await FinderLink.originals([at("链接"), at("原件/没有这个.txt")])
+    #expect(plain == .init(files: [at("链接"), at("原件/没有这个.txt")]))
+    #expect(title(plain) == "已拷贝路径" && title(plain, shell: true) == "已拷贝终端写法的路径")
+  }
+
+  /// 「在“X”中打开」碰到替身、符号链接（issue #129）：按指着的那个看。脚本不会因为隔了一层就交给终端去跑，
+  /// 编辑器打开的是原来的文件夹、文件，不是替身所在的那个。只问系统登记，什么都不打开
+  @Test func opensWhatAliasesPointTo() async throws {
+    let manager = FileManager.default
+    let made = manager.temporaryDirectory.appending(path: "kitty-open-\(UUID().uuidString)")
+    try manager.createDirectory(
+      at: made.appending(path: "原件/夹子"), withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: made) }
+    let root = made.resolvingSymlinksInPath()
+    func at(_ name: String) -> URL { root.appending(path: name, directoryHint: .notDirectory) }
+    try Data("x".utf8).write(to: at("原件/a.txt"))
+    try Data("#!/bin/sh\n".utf8).write(to: at("原件/跑.command"))
+    try manager.setAttributes(
+      [.posixPermissions: 0o755], ofItemAtPath: at("原件/跑.command").path)
+    for name in ["a.txt", "跑.command", "夹子"] {
+      let target = at("原件/" + name)
+      let data = try target.bookmarkData(
+        options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
+      try URL.writeBookmarkData(data, to: at("替身 " + name))
+      try manager.createSymbolicLink(at: at("链接 " + name), withDestinationURL: target)
+      try manager.createSymbolicLink(
+        at: at("替身的链接 " + name), withDestinationURL: at("替身 " + name))
+    }
+    let workspace = NSWorkspace.shared
+    let terminal = try #require(
+      workspace.urlForApplication(withBundleIdentifier: "com.apple.Terminal"))
+    let editor = try #require(
+      workspace.urlForApplication(withBundleIdentifier: "com.apple.TextEdit"))
+    func given(_ name: String, to app: URL) async -> [String] {
+      let result = await FinderLink.originals([FinderLink.followingLink(at(name))])
+      #expect(result.lost.isEmpty)
+      return FinderLink.targets(result.files, app: app).map {
+        $0.resolvingSymlinksInPath().path.replacing(root.path + "/", with: "")
+      }
+    }
+    for kind in ["替身 ", "链接 ", "替身的链接 "] {
+      #expect(await given(kind + "跑.command", to: terminal) == ["原件"])
+      #expect(await given(kind + "a.txt", to: terminal) == ["原件"])
+      #expect(await given(kind + "夹子", to: terminal) == ["原件/夹子"])
+      #expect(await given(kind + "跑.command", to: editor) == ["原件/跑.command"])
+      #expect(await given(kind + "a.txt", to: editor) == ["原件/a.txt"])
+      #expect(await given(kind + "夹子", to: editor) == ["原件/夹子"])
+    }
+    // 不是链接的照原样，不去解它上面几层
+    #expect(FinderLink.followingLink(at("原件/a.txt")) == at("原件/a.txt"))
+  }
+
   /// 文件夹原样给；App 认得的文件原样给，认不得的给所在文件夹，同一个文件夹只给一次
   @Test func openTargets() {
     let folder = URL(filePath: "/p/folder")
@@ -460,6 +568,7 @@ import UniformTypeIdentifiers
     #expect(FinderLink.runs(UTType(filenameExtension: "sh")))
     #expect(FinderLink.runs(UTType(filenameExtension: "terminal")))
     #expect(FinderLink.runs(.unixExecutable))
+    #expect(FinderLink.runs(.aliasFile) && FinderLink.runs(.symbolicLink))
     #expect(!FinderLink.runs(.plainText) && !FinderLink.runs(.png) && !FinderLink.runs(nil))
   }
 

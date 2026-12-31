@@ -7598,7 +7598,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "第一层,子菜单,拷贝路径,原件路径,替身路径,分身,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标,识别二维码,扫码,条码,在旁边新建"
+            "value" : "第一层,子菜单,拷贝路径,原身路径,原件路径,替身路径,分身,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标,识别二维码,扫码,条码,在旁边新建"
           }
         }
       }
@@ -29788,7 +29788,7 @@
         }
       }
     },
-    "完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径；选中替身时拷的是原件的路径；按住 ⌥ 右键是终端里能直接用的写法。拷好后刘海岛说一声，剪贴板历史里也有。" : {
+    "完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径，替身是原身的路径；按住 ⌥ 右键是终端里能直接用的写法。拷好后刘海岛说一声，剪贴板历史里也有。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -32982,6 +32982,16 @@
         }
       }
     },
+    "已拷贝原身的路径" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied the original’s path"
+          }
+        }
+      }
+    },
     "已拷贝名称" : {
       "localizations" : {
         "en" : {
@@ -33032,6 +33042,16 @@
         }
       }
     },
+    "已拷贝替身自己的路径" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied the alias’s own path"
+          }
+        }
+      }
+    },
     "已拷贝环境信息" : {
       "localizations" : {
         "en" : {
@@ -33068,6 +33088,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copied path"
+          }
+        }
+      }
+    },
+    "已拷贝路径，替身换成了原身的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied paths, with originals for aliases"
+          }
+        }
+      }
+    },
+    "已拷贝路径，有的是替身自己的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied paths, some for the aliases themselves"
           }
         }
       }
@@ -38473,6 +38513,16 @@
         }
       }
     },
+    "找不到原身" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The original can’t be found"
+          }
+        }
+      }
+    },
     "找不到同步文件夹：没接上、被挪走或删了，找到了自己接着同步" : {
       "localizations" : {
         "en" : {
@@ -39375,16 +39425,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Each notch glides for about %@ s; longer to the right"
-          }
-        }
-      }
-    },
-    "拷的是替身自己的路径" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copied the alias’s own path instead"
           }
         }
       }
@@ -46587,28 +46627,6 @@
         }
       }
     },
-    "有 %lld 个替身找不到原件" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Couldn’t find the original of %lld alias"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Couldn’t find the originals of %lld aliases"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "有 %lld 张没能读（读不了，或者还没从 iCloud 下载）" : {
       "localizations" : {
         "en" : {
@@ -47049,6 +47067,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Some already have an item with the same name in their place, or their original folder is gone"
+          }
+        }
+      }
+    },
+    "有的没能打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some items couldn’t be opened"
           }
         }
       }
@@ -51488,6 +51516,16 @@
         }
       }
     },
+    "没有读这个文件夹的授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No permission to read this folder"
+          }
+        }
+      }
+    },
     "没有跑成" : {
       "localizations" : {
         "en" : {
@@ -51964,6 +52002,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t force quit “%@”"
+          }
+        }
+      }
+    },
+    "没能打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t open"
           }
         }
       }

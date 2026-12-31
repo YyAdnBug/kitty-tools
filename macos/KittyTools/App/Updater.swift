@@ -448,6 +448,7 @@ import Synchronization
       try Self.relaunch(app)
       NSApp.terminate(nil)
       // 还走得到这里 = 退出被取消了（B5：原来一直显示「正在安装」）。等着本进程退出再重开的 sh 留着
+      Log.update.warning("换好了，退出被取消")
       quitCancelled(release, trigger: trigger)
     } catch {
       downloadTask = nil
@@ -578,6 +579,7 @@ import Synchronization
     do {
       try await Self.replace(target, with: release, zip: zip, response: nil)
       state = .installed(release)
+      Log.update.info("退出时装好了，不重开")
     } catch {
       Log.update.error("退出时没装上新版本：\(Log.reason(error))")
       state = .available(release)
@@ -1215,16 +1217,106 @@ import Synchronization
     try await URLSession.shared.download(from: url, delegate: DownloadWatcher(report: progress))
   }
 
-  /// 等本进程退出后重新打开：先开的话新实例会看到还没退的旧实例，按单实例规则自己退出（设置 › 通用换语言后也用它）
+  /// 等本进程退出后重新打开：先开的话新实例会看到还没退的旧实例，按单实例规则自己退出（设置 › 通用换语言后、岛上的
+  /// 「重新打开本 App」也用它）。怎么走的记在 relaunchRecord，下次启动时 reportRelaunch 写进日志
   static func relaunch(_ app: URL) throws {
+    let record = relaunchRecord
+    try? FileManager.default.createDirectory(
+      at: record.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? Data("start\n".utf8).write(to: record)
     let process = Process()
     process.executableURL = URL(filePath: "/bin/sh")
     process.arguments = [
-      "-c",
-      "while /bin/kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$0\"",
-      app.path,
+      "-c", relaunchScript(), app.path, "\(ProcessInfo.processInfo.processIdentifier)", record.path,
     ]
     try process.run()
+  }
+
+  /// $0 = App，$1 = 旧进程，$2 = 记录。open 要看退出码、没成再试：进程没了到 LaunchServices 把它注销之间隔着 10–210 毫秒
+  /// （2026-12-31 查用户 11 次更新的系统日志），正好落在中间时 open 去给死掉的旧实例发「重新打开」事件，得到 -609 / -600，什么都没打开。
+  /// 成了就停（不带 -n：已经开着时 open 只是叫它一声，不会开出两个）。记录只是尽量写：写不进去也照样 open；新开的 App 读完就删，
+  /// 删了的不再写回来
+  static func relaunchScript(open: String = "/usr/bin/open", pause: Double = 0.5) -> String {
+    """
+    record=$2
+    note() { [ -f "$record" ] && echo "$1" >>"$record"; } 2>/dev/null
+    while /bin/kill -0 "$1" 2>/dev/null; do /bin/sleep 0.2; done
+    note "gone $(/bin/date +%s)"
+    tries=0
+    while [ $tries -lt \(relaunchTries) ]; do
+      said=$(\(open) "$0" 2>&1); code=$?
+      note "exit $code $said"
+      [ $code -eq 0 ] && break
+      tries=$((tries + 1))
+      /bin/sleep \(pause)
+    done
+    """
+  }
+
+  static let relaunchTries = 20
+
+  private static var relaunchRecord: URL {
+    URL.cachesDirectory.appending(path: "\(Bundle.main.bundleIdentifier ?? bundleID)/relaunch")
+  }
+
+  /// 启动时调一次：上次是自己退出重开的话，记一行开得顺不顺，记录删掉
+  static func reportRelaunch() {
+    guard let record = try? String(contentsOf: relaunchRecord, encoding: .utf8) else { return }
+    try? FileManager.default.removeItem(at: relaunchRecord)
+    let relaunch = Relaunch(record: record, now: .now)
+    if relaunch.result == .reopened {
+      Log.update.info("重开成了：\(relaunch.logLabel)")
+    } else {
+      Log.update.error("上次重开没成：\(relaunch.logLabel)")
+    }
+  }
+
+  /// relaunchScript 留下的记录。只取退出码和错误代码：open 的原话里有路径，不进日志
+  struct Relaunch {
+    enum Result: String {
+      case reopened
+      /// 没等到旧进程退出（sh 半路没了、关机）
+      case neverExited
+      /// 每次 open 都报错
+      case openFailed
+      /// open 说打开了，App 没起来
+      case neverStarted
+      /// 试到一半断了，或者 open 一直没回话
+      case interrupted
+    }
+    let result: Result
+    /// 旧进程退出后几秒开起来的
+    var seconds: Int?
+    var failures = 0
+    var codes: [String] = []
+
+    init(record: String, now: Date) {
+      let lines = record.split(separator: "\n")
+      let exits = lines.compactMap {
+        $0.hasPrefix("exit ") ? Int($0.dropFirst(5).prefix(while: \.isNumber)) : nil
+      }
+      failures = exits.count { $0 != 0 }
+      codes = Set(record.matches(of: /(?:error |Code=)(-\d+)/).map { String($0.1) }).sorted()
+      guard let gone = lines.firstNonNil({ $0.hasPrefix("gone ") ? Double($0.dropFirst(5)) : nil })
+      else {
+        result = .neverExited
+        return
+      }
+      let seconds = Int(now.timeIntervalSince1970 - gone)
+      self.seconds = seconds
+      if failures >= Updater.relaunchTries {
+        result = .openFailed
+      } else if seconds <= 60 {
+        result = .reopened
+      } else {
+        // 过了一分钟才开起来的，是用户自己打开的
+        result = exits.last == 0 ? .neverStarted : .interrupted
+      }
+    }
+
+    var logLabel: String {
+      "\(result) · after \(seconds.map(String.init) ?? "-") s · open failed \(failures) \(codes.joined(separator: ","))"
+    }
   }
 
   /// 跑系统命令（ditto / codesign）：在进程外，等它结束，非 0 退出就抛 failure。最多等 2 分钟（退出时装更新也走这里，

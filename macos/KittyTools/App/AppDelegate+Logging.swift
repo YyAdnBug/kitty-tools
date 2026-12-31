@@ -12,6 +12,7 @@ extension AppDelegate {
     Log.app.info(
       "启动 \(AboutTab.version)（\(build)，\(Bundle.main.bundleIdentifier == Updater.bundleID ? "Release" : "Dev")）· macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion) · \(AboutTab.chip) · 界面 \(Bundle.main.preferredLocalizations.first ?? "-") · 功能 \(Feature.enabled.map(\.rawValue).sorted().joined(separator: ","))"
     )
+    Updater.reportRelaunch()
     logScreens()
     Log.app.info(
       "授权：辅助功能 \(Permissions.isAccessibilityTrusted ? "有" : Permissions.isLimitedToChosenApps ? "只给了几个 App" : "没有") · 屏幕录制 \(Permissions.isScreenRecordingAllowed ? "有" : "没有") · 麦克风 \(Self.microphoneState(Permissions.microphoneStatus))"

@@ -674,6 +674,8 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - #124 发布包里扩展没带沙盒：`build-dmg.sh` 自检
 - #179 两份同时跑：`AppDelegate+Startup.swift`
 - 撞名覆盖：`FileMoves.swift` 不覆盖地改名；跨盘拷完数一遍再删
+- OpenInTerminal #156 碰到访达替身时用的是替身自己、不是原身：「拷贝路径」「在“X”中打开」都换成原身（`FinderLink.originals`，issue #129）。
+  按类型判断「会不会被运行」「App 认不认得」之前先解开替身和符号链接：系统交过去时会自己解开，照壳子的类型看会漏掉脚本
 
 **Keka**
 
@@ -700,6 +702,7 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - #2946 关机途中装更新：原子替换 + 启动时清备份
 - #870 #2928 等着装时又出了更新的： 重查
 - #31 #1228 降级： 版本号再比构建号
+- 更新完没有自己打开（自家用户 2026-12-31）→ 旧进程没了，LaunchServices 晚 10–210 毫秒才注销它，这中间 `open` 去叫那个死掉的实例、报 -609 / -600，什么都没打开：`open` 要看退出码、没成再试（`Updater.relaunchScript`）。Sparkle 先等旧的退出再换包，中间隔着安装，碰不上；它的 #525 是换包后马上登记、`openFile` 打不开，#1116 是退出的通知会漏、2 秒后再看一眼
 - #1283 换证书后不认：只认团队（`Updater.requirement`）
 
 **登录项、状态栏**
