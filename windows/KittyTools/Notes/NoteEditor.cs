@@ -1314,7 +1314,7 @@ internal sealed partial class NoteEditor
 
         // 左键还按着（点进来的那一下、正在拖选）：先不露，露出来字会在鼠标底下挪，点中的就不是想点的那一行、拖选也选不准
         // （mac setSelectedRanges 的 stillSelecting、syncUnlessClicking）。点了别处丢了焦点的照旧当场藏
-        if (HasFocus && (Windows.Win32.PInvoke.GetAsyncKeyState(0x01 /* VK_LBUTTON */) & 0x8000) != 0)
+        if (HasFocus && (Windows.Win32.PInvoke.GetAsyncKeyState(LaunchSteal.PrimaryButton) & 0x8000) != 0)
         {
             SyncWhenReleased();
             return;

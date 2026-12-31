@@ -100,6 +100,10 @@ internal sealed unsafe partial class LaunchSteal
     public static bool MouseButtonDown()
         => PInvoke.GetAsyncKeyState(0x01) < 0 || PInvoke.GetAsyncKeyState(0x02) < 0 || PInvoke.GetAsyncKeyState(0x04) < 0;
 
+    /// <summary>主键（平常是左键）在 GetAsyncKeyState 里是哪一颗：它看的是物理上的左右，系统里对调过左右键的鼠标主键是右边那颗。</summary>
+    public static int PrimaryButton
+        => PInvoke.GetSystemMetrics(Windows.Win32.UI.WindowsAndMessaging.SYSTEM_METRICS_INDEX.SM_SWAPBUTTON) != 0 ? 0x02 : 0x01;
+
     private static void OnRawKey(uint key, bool up)
     {
         if (key is 0x5B or 0x5C)

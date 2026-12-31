@@ -123,7 +123,8 @@ internal sealed partial class WindowFade
             SetWindowLong(_hwnd, -20 /* GWL_EXSTYLE */, GetWindowLong(_hwnd, -20) | 0x00080000 /* WS_EX_LAYERED */);
         }
 
-        SetLayeredWindowAttributes(_hwnd, 0, (byte)Math.Round(255 * _full * Alpha), 0x2 /* LWA_ALPHA */);
+        // 最少留 1（看不出来）：真的是 0 时系统不画这扇窗口里的东西，淡进来的头几帧只有黑底，淡完才跳成内容（2026-12-31 逐帧自检）
+        SetLayeredWindowAttributes(_hwnd, 0, (byte)Math.Max(1, Math.Round(255 * _full * Alpha)), 0x2 /* LWA_ALPHA */);
     }
 
     /// <summary>

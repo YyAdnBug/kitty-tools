@@ -141,6 +141,8 @@ internal sealed unsafe partial class LayeredLayer
         return true;
     }
 
+    public IntPtr Handle => _hwnd;
+
     /// <summary>露着就提到最前面。</summary>
     public void Raise()
     {

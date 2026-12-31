@@ -334,8 +334,7 @@ internal static class ReminderScreen
                 countdown.Text = CountdownText();
             }
 
-            StatusScreenPanel.RaiseWindow(screen.Scrim);
-            StatusScreenPanel.RaiseWindow(screen.PlateHandle);
+            StatusScreenPanel.RaiseStack(screen.PlateHandle, screen.Scrim);
         }
     }
 
@@ -476,8 +475,9 @@ internal static class ReminderScreen
         {
             var root = screen.Root;
             root.Measure(new Windows.Foundation.Size(bounds.Width / scale * 0.8, double.PositiveInfinity));
-            var width = MonitorLayout.Pixels(root.DesiredSize.Width, scale);
-            var height = MonitorLayout.Pixels(root.DesiredSize.Height, scale);
+            // 多留两像素：排的时候四周的内边距要取整，和量的差一点就多折一行、沿边裁一刀（同 StatusScreenPanel.PlacePlate）
+            var width = (int)Math.Ceiling(root.DesiredSize.Width * scale) + 2;
+            var height = (int)Math.Ceiling(root.DesiredSize.Height * scale) + 2;
             screen.Plate.AppWindow.MoveAndResize(HudFrame.WithFrame(screen.Plate, new RectInt32(
                 bounds.Left + (bounds.Width - width) / 2, bounds.Top + (bounds.Height - height) / 2, width, height)));
             if (screen.Key)

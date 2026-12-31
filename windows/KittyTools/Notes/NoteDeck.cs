@@ -1290,12 +1290,12 @@ internal sealed partial class NoteDeckBay
             return;
         }
 
-        var pressed = (GetAsyncKeyState(0x01 /* VK_LBUTTON */) & 0x8000) != 0;
+        var pressed = (GetAsyncKeyState(LaunchSteal.PrimaryButton) & 0x8000) != 0;
         // 前台换成了自己的浮层（剪贴板面板、启动器、翻译浮窗……）、选文件的对话框：不收——从它们粘回这条便签要它还在（第 8 批）。
         // 设置、全部便签、截图历史这些普通窗口：点了它们才算点别处（mac isOutside），快捷键、菜单叫出来的不算
         var front = Foreground.Get();
-        if (Foreground.IsOurs(front) &&
-            (!(clicked || pressed) || RunningProcesses.IsPanel((IntPtr)front.Value) || RunningProcesses.IsDialog((IntPtr)front.Value)))
+        IntPtr handle = front;
+        if (Foreground.IsOurs(front) && (!(clicked || pressed) || RunningProcesses.IsPanel(handle) || RunningProcesses.IsDialog(handle)))
         {
             return;
         }
@@ -1409,10 +1409,11 @@ internal sealed partial class NoteDeckBay
         }
 
         // 没拿键盘的便签（悬停打开的、点过别处的）：看左键在别处按下，松开时再判（最低那一位：上次看过之后按过，快速的一下也认得）
-        var key = GetAsyncKeyState(0x01 /* VK_LBUTTON */);
+        var primary = LaunchSteal.PrimaryButton;
+        var key = GetAsyncKeyState(primary);
         var down = (key & 0x8000) != 0;
         // 右键、中键按下就判：只有左键可能是在往便签里拖东西（mac installMonitors）。每一趟都读，免得留着很早以前的那一下
-        var others = GetAsyncKeyState(0x02 /* VK_RBUTTON */) | GetAsyncKeyState(0x04 /* VK_MBUTTON */);
+        var others = GetAsyncKeyState(primary ^ 0x03 /* 另一颗：VK_LBUTTON ↔ VK_RBUTTON */) | GetAsyncKeyState(0x04 /* VK_MBUTTON */);
         if (_state.Phase == NoteDeckPhase.Open && _sheet?.HasKey != true)
         {
             if ((others & 0x8001) != 0 && !inside)

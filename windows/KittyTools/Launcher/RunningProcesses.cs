@@ -52,14 +52,20 @@ internal static unsafe partial class RunningProcesses
         => IsWindowVisible(hwnd) && !IsIconic(hwnd) &&
            (DwmGetWindowAttribute(hwnd, 14, out var cloaked, sizeof(int)) != 0 || cloaked == 0);
 
-    /// <summary>本 App 的一扇窗口是不是浮层（面板、提示、钉图、录制条：置顶、或者不上任务栏）；设置、全部便签、截图历史这些普通窗口不是。</summary>
-    public static bool IsPanel(IntPtr hwnd) => ((long)GetWindowLongPtrW(hwnd, GwlExStyle) & (WsExToolWindow | WsExTopmost)) != 0;
+    /// <summary>
+    /// 本 App 的一扇窗口是不是浮层：面板、提示、钉图、录制条（置顶、或者不上任务栏），还有菜单、下拉框弹出来的那扇——WinUI 把它们放在单独的
+    /// 顶层窗口里，开着时它是前台，扩展样式却和普通窗口一样（--platform-probe-only=popups）。设置、全部便签、截图历史这些普通窗口不是。
+    /// </summary>
+    public static bool IsPanel(IntPtr hwnd)
+        => ((long)GetWindowLongPtrW(hwnd, GwlExStyle) & (WsExToolWindow | WsExTopmost)) != 0 || IsClass(hwnd, "Microsoft.UI.Content.PopupWindowSiteBridge");
 
     /// <summary>系统的对话框（选文件、存储这类，在本进程里开的）。</summary>
-    public static bool IsDialog(IntPtr hwnd)
+    public static bool IsDialog(IntPtr hwnd) => IsClass(hwnd, "#32770");
+
+    private static bool IsClass(IntPtr hwnd, string name)
     {
-        char* buffer = stackalloc char[16];
-        return new ReadOnlySpan<char>(buffer, GetClassNameW(hwnd, buffer, 16)) is "#32770";
+        char* buffer = stackalloc char[64];
+        return new ReadOnlySpan<char>(buffer, GetClassNameW(hwnd, buffer, 64)).SequenceEqual(name);
     }
 
     /// <summary>

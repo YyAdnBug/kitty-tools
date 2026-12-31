@@ -435,7 +435,6 @@ internal sealed unsafe partial class StatusScreenPanel
         _plateContent = new Border
         {
             Background = new SolidColorBrush(StatusScreenView.HudFill),
-            Padding = StatusScreenView.PlatePadding(_title),
             RequestedTheme = ElementTheme.Dark,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
@@ -467,6 +466,7 @@ internal sealed unsafe partial class StatusScreenPanel
         {
             // 压暗 0.12 秒、底板 0.2 秒淡进来（mac StatusEntrance.boardSpan），里面同时开始出场
             growth?.Start();
+            RaiseAll();
             scrimFade.In();
             plateFade.In(StatusEntrance.BoardSpan);
             if (enters)
@@ -481,15 +481,17 @@ internal sealed unsafe partial class StatusScreenPanel
     /// <summary>透出：底板那扇窗按那一列量出来的大小摆到正中（再加上防残影的挪动）。</summary>
     private void PlacePlate()
     {
-        if (_plate is null || _plateContent is null || _closed)
+        if (_plate is null || _column is null || _closed)
         {
             return;
         }
 
-        _plateContent.Measure(new Windows.Foundation.Size(_width * 0.8, double.PositiveInfinity));
-        var size = _plateContent.DesiredSize;
-        var width = MonitorLayout.Pixels(size.Width, Scale);
-        var height = MonitorLayout.Pixels(size.Height, Scale);
+        // 量的是那一列、四周再加上内边距；不量带内边距的底板：排的时候内边距要取整，和量的差一两个像素，说明那行就多折一行、整列放不下，
+        // 系统沿着它的边裁一刀，表情落下来时上半截被切平（2026-12-31 逐帧自检）
+        _column.Root.Measure(new Windows.Foundation.Size(_width * 0.8, double.PositiveInfinity));
+        var (size, padding) = (_column.Root.DesiredSize, StatusScreenView.PlatePadding(_title));
+        var width = (int)Math.Ceiling((size.Width + padding.Left + padding.Right) * Scale);
+        var height = (int)Math.Ceiling((size.Height + padding.Top + padding.Bottom) * Scale);
         var x = Bounds.Left + (Bounds.Width - width) / 2 + (int)Math.Round(_drift.X * Scale);
         var y = Bounds.Top + (Bounds.Height - height) / 2 + (int)Math.Round(_drift.Y * Scale);
         _plate.AppWindow.MoveAndResize(HudFrame.WithFrame(_plate, new RectInt32(x, y, width, height)));
@@ -590,25 +592,8 @@ internal sealed unsafe partial class StatusScreenPanel
     }
 
     /// <summary>每秒把这几扇窗再提到最上面（任务栏、别的置顶窗口会自己往上冒）。眼睛垫在压暗层上面、底板和退出提示下面。</summary>
-    public void RaiseAll()
-    {
-        foreach (var hwnd in new[] { Handle(_surface), _scrim })
-        {
-            if (hwnd != IntPtr.Zero)
-            {
-                RaiseTopmost(hwnd);
-            }
-        }
-
-        _peeker?.Raise();
-        foreach (var hwnd in new[] { Handle(_plate), PodHandle(_hint), PodHandle(_prompt), Handle(_clearWindow) })
-        {
-            if (hwnd != IntPtr.Zero)
-            {
-                RaiseTopmost(hwnd);
-            }
-        }
-    }
+    public void RaiseAll() => RaiseStack(
+        Handle(_clearWindow), PodHandle(_prompt), PodHandle(_hint), Handle(_plate), _peeker?.Handle ?? IntPtr.Zero, _scrim, Handle(_surface));
 
     /// <summary>退出提示浮出 / 收起；holding：进度环 2 秒匀速走满（取消就缩回去）。不遮屏：提示浮着、按住时胶囊展开，平时收着。</summary>
     public void SetHint(bool shown, bool holding)
@@ -800,6 +785,7 @@ internal sealed unsafe partial class StatusScreenPanel
             pod.Drawn = true;
             if (pod.Shown)
             {
+                RaiseAll();
                 pod.Fade?.In(moved: alpha => MovePod(pod, alpha));
             }
             else
@@ -1152,7 +1138,22 @@ internal sealed unsafe partial class StatusScreenPanel
         }
     }
 
-    internal static void RaiseWindow(IntPtr hwnd) => RaiseTopmost(hwnd);
+    /// <summary>
+    /// 这几扇（从最上面那扇往下写，没有的写 0）一起提到最上面：先提最上面的，下面的一扇扇排到它后面。不从下往上一扇扇提——压暗层先提上来的话，
+    /// 底板、提示要被它盖住一帧，每秒黑着闪一下（2026-12-31 逐帧自检）。
+    /// </summary>
+    internal static void RaiseStack(params ReadOnlySpan<IntPtr> windows)
+    {
+        var above = new IntPtr(-1); // HWND_TOPMOST
+        foreach (var hwnd in windows)
+        {
+            if (hwnd != IntPtr.Zero)
+            {
+                SetWindowPos(hwnd, above, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 /* NOSIZE | NOMOVE | NOACTIVATE */);
+                above = hwnd;
+            }
+        }
+    }
 
     internal static bool HighContrast()
     {

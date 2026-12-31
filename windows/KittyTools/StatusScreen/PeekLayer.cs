@@ -100,7 +100,8 @@ internal sealed class PeekLayer
         }
     }
 
-    public void Raise() => _layer?.Raise();
+    /// <summary>画眼睛的那扇小窗（还没建是 0）：和底板、压暗层一起排先后（StatusScreenPanel.RaiseAll）。</summary>
+    public IntPtr Handle => _layer?.Handle ?? IntPtr.Zero;
 
     /// <summary>整层多不透明（状态屏收掉时跟着别的窗口一起淡）。</summary>
     public void SetOpacity(double opacity)

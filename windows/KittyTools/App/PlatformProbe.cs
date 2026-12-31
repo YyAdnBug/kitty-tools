@@ -15,6 +15,8 @@
 // 9. AOT 下才会悄悄变的（0.6.0 真机反馈后的 AOT 核查）：从资源字典取值再转型（Theme.Corner / FontSize / Style、提示圆底上的符号，
 //    取不到会退回兜底值、不报错）、WinTrust 读 exe 的签名者、录音设备带属性地列（蓝牙麦克风那句）、设置窗的分组框在建页中途 GC 之后
 //    还连不连得上（SettingsUi.Keep）。Debug 和 Release 各跑一遍对数。
+// 10. 菜单、下拉框弹出来的窗口（0.8.0，R477 第二遍）：WinUI 把它们放在单独的顶层窗口里，便签那叠靠 RunningProcesses.IsPanel 认「这是浮层、不收」；
+//    自己开一扇小窗，弹一个右键菜单、展开一个下拉框，逐扇记类名和扩展样式。
 // 只跑其中几步：再加 `--platform-probe-only=<步名里的一段>`（比如 `apps` 只跑第 8 步）。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -86,6 +88,7 @@ internal static partial class PlatformProbe
         await Step("移到回收站再撤销 recycle", () => RecycleAsync(directory, Check, Note));
         await Step("真程序读菜单 apps", () => AppsAsync(directory, Check, Note));
         await Step("AOT 下的转型和签名 aot", () => AotAsync(Check, Note));
+        await Step("弹出来的窗口 popups", () => PopupsAsync(Check, Note));
 
         report.Append($"\n不对的：{failures}\n");
         File.WriteAllText(Path.Combine(directory, "report.md"), report.ToString());
@@ -236,6 +239,46 @@ internal static partial class PlatformProbe
         finally
         {
             window.Close();
+        }
+    }
+
+    private static async Task PopupsAsync(Action<bool, string> check, Action<string> note)
+    {
+        const string popup = "Microsoft.UI.Content.PopupWindowSiteBridge";
+        var button = new Button { Content = "菜单" };
+        var choice = new ComboBox { ItemsSource = new[] { "一", "二", "三", "四", "五" }, SelectedIndex = 0 };
+        var root = new StackPanel { Children = { button, choice } };
+        var window = new Window { Title = "Kitty Tools 弹出窗口自检", Content = root };
+        var work = Displays.AtCursor().Work;
+        window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.Right - 260, work.Bottom - 160, 240, 140));
+        window.AppWindow.Show(activateWindow: false);
+        try
+        {
+            await Task.Delay(500);
+            var menu = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "第一项" }, new MenuFlyoutItem { Text = "第二项" } } };
+            menu.ShowAt(button);
+            await LookAsync("右键菜单");
+            menu.Hide();
+            await Task.Delay(300);
+            choice.IsDropDownOpen = true;
+            await LookAsync("下拉框");
+            choice.IsDropDownOpen = false;
+            await Task.Delay(300);
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        async Task LookAsync(string what)
+        {
+            await Task.Delay(400);
+            var shown = TopWindows(popup).Where(IsWindowVisible).ToList();
+            note($"{what}：看得见的弹出窗口 {shown.Count} 扇，前台是自己的 {Foreground.IsOurs(Foreground.Get())}");
+            foreach (var hwnd in shown.Where(hwnd => Foreground.IsOurs((Windows.Win32.Foundation.HWND)hwnd)))
+            {
+                check(RunningProcesses.IsPanel(hwnd), $"{what}的窗口算浮层");
+            }
         }
     }
 
