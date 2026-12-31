@@ -230,7 +230,9 @@ import Network
     let name = Self.name(of: device)
     let address = Self.uid(of: device).flatMap(Headphones.address(fromUID:))
     var level = Island.Level(
-      kind: .device, fraction: -1, label: name, glyph: Headphones.symbol(named: name),
+      kind: .device, fraction: -1, label: name,
+      glyph: Headphones.symbol(
+        named: name, model: OutputVolume.string(of: device, kAudioDevicePropertyModelUID)),
       stay: .seconds(3))
     let shown = name ?? String(localized: "耳机")
     guard !SystemFocus.shared.quietsNotices else { return }
@@ -286,27 +288,12 @@ import Network
   }
 
   private static func name(of device: AudioObjectID) -> String? {
-    string(of: device, kAudioObjectPropertyName)
+    OutputVolume.string(of: device, kAudioObjectPropertyName)
   }
 
   /// 音频设备的编号（蓝牙耳机的里面带着蓝牙地址，Headphones.address(fromUID:)）
   private static func uid(of device: AudioObjectID) -> String? {
-    string(of: device, kAudioDevicePropertyDeviceUID)
-  }
-
-  private static func string(
-    of device: AudioObjectID, _ selector: AudioObjectPropertySelector
-  ) -> String? {
-    var address = AudioObjectPropertyAddress(
-      mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
-      mElement: kAudioObjectPropertyElementMain)
-    var name: Unmanaged<CFString>?
-    var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-    let status = withUnsafeMutablePointer(to: &name) {
-      AudioObjectGetPropertyData(device, &address, 0, nil, &size, $0)
-    }
-    guard status == noErr else { return nil }
-    return name?.takeRetainedValue() as String?
+    OutputVolume.string(of: device, kAudioDevicePropertyDeviceUID)
   }
 
   // MARK: 网络

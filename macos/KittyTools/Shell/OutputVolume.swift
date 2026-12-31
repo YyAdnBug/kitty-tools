@@ -71,8 +71,20 @@ nonisolated enum OutputVolume {
       mElement: kAudioObjectPropertyElementMain)
   }
 
-  /// 现在这个输出设备的图标
-  static func symbol() -> String { symbol(transport: device().flatMap(transport(of:))) }
+  /// 现在这个输出设备的图标：耳机按型号画（AirPods 就是 AirPods），别的照怎么连的
+  static func symbol() -> String {
+    headphones() ?? symbol(transport: device().flatMap(transport(of:)))
+  }
+
+  /// 现在的输出是耳机时它的图标；扬声器、音箱、显示器是 nil。看的是输出流自己报的类型，蓝牙音箱不会认成耳机
+  static func headphones() -> String? {
+    guard let device = device(), terminal(of: device) == kAudioStreamTerminalTypeHeadphones else {
+      return nil
+    }
+    return Headphones.symbol(
+      named: string(of: device, kAudioObjectPropertyName),
+      model: string(of: device, kAudioDevicePropertyModelUID))
+  }
 
   /// 设备怎么连的 → 图标（纯函数）：蓝牙是耳机，隔空播放、显示器（HDMI / DisplayPort / 雷雳）、USB 各一个，
   /// 其余（内建的、认不出的）是扬声器
@@ -116,6 +128,37 @@ nonisolated enum OutputVolume {
     let status = AudioObjectGetPropertyData(
       AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device)
     return status == noErr && device != kAudioObjectUnknown ? device : nil
+  }
+
+  /// 第一条输出流接着什么（耳机、扬声器……）
+  private static func terminal(of device: AudioObjectID) -> UInt32? {
+    var address = AudioObjectPropertyAddress(
+      mSelector: kAudioDevicePropertyStreams, mScope: kAudioDevicePropertyScopeOutput,
+      mElement: kAudioObjectPropertyElementMain)
+    var stream = AudioObjectID(0)
+    var size = UInt32(MemoryLayout<AudioObjectID>.size)
+    guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &stream) == noErr, stream != 0
+    else { return nil }
+    address = AudioObjectPropertyAddress(
+      mSelector: kAudioStreamPropertyTerminalType, mScope: kAudioObjectPropertyScopeGlobal,
+      mElement: kAudioObjectPropertyElementMain)
+    var type = UInt32(0)
+    size = UInt32(MemoryLayout<UInt32>.size)
+    return AudioObjectGetPropertyData(stream, &address, 0, nil, &size, &type) == noErr ? type : nil
+  }
+
+  /// 设备的一样文字（名字、编号、型号）
+  static func string(of device: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+    var address = AudioObjectPropertyAddress(
+      mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+      mElement: kAudioObjectPropertyElementMain)
+    var text: Unmanaged<CFString>?
+    var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+    let status = withUnsafeMutablePointer(to: &text) {
+      AudioObjectGetPropertyData(device, &address, 0, nil, &size, $0)
+    }
+    guard status == noErr else { return nil }
+    return text?.takeRetainedValue() as String?
   }
 
   private static func transport(of device: AudioObjectID) -> UInt32? {

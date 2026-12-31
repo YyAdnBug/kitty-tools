@@ -47,20 +47,20 @@ nonisolated enum MenuBarItems {
       // 27.3 的写法带连字符（now-playing、screen-mirroring、keyboard-brightness），旧的连着写：去掉连字符一起认
       // （原来只认连着写的，27.3 上正在播放、屏幕镜像都落成灰格子，2026-12-21 用户「有些系统图标还是不会展示」）。
       // 符号照系统自己用的（控制中心可执行文件里的符号名，2026-12-21 本机 27.3 读的）；蓝牙、隔空投送、语音控制、能耗模式
-      // 系统用的是私有符号，名字照写，画的时候从系统的符号包里取（systemGlyph）。电池、时钟、天气、专注模式、能耗模式、
-      // 输入法在菜单栏上是活的（电量、时间、天气、当前模式），这里是固定的一个
+      // 系统用的是私有符号，名字照写，画的时候从系统的符号包里取（systemGlyph）。声音、电池、专注模式在菜单栏上是活的，
+      // 画的时候换成此刻的样子（MenuBarLiveIcons）；时钟、天气、能耗模式也是活的，这里是固定的一个
       let key = identifier?.lowercased().replacingOccurrences(of: "com.apple.menuextra.", with: "")
         .replacingOccurrences(of: "-", with: "")
       switch key {
-      case "battery": return named("电池", "battery.100percent")
+      case "battery": return named("电池", MenuBarLiveIcons.battery)
       case "wifi", "airport": return Self(name: "Wi-Fi", symbol: "wifi")
       case "bluetooth": return named("蓝牙", "bluetooth")
       case "volume", "sound":
-        return named("声音", "speaker.wave.2.fill")
+        return named("声音", MenuBarLiveIcons.sound)
       case "clock": return named("时钟", "clock")
       case "display": return named("显示器", "display")
       case "focusmode", "focus", "donotdisturb":
-        return named("专注模式", "moon.fill")
+        return named("专注模式", MenuBarLiveIcons.focus)
       case "nowplaying": return named("正在播放", "playpause.fill")
       case "screenmirroring", "airplay":
         return named("屏幕镜像", "rectangle.on.rectangle")
