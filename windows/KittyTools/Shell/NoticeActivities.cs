@@ -138,6 +138,7 @@ internal sealed unsafe partial class NoticeHost
     private TickerText _wingTicker = null!;
     private Viewbox _wingReading = null!;
     private Color _wingTickerColor;
+    private string? _wingTickerId;
 
     private MediaCover _wingCover => _wingLeft.Cover;
 
@@ -715,31 +716,28 @@ internal sealed unsafe partial class NoticeHost
         }.Where(part => !string.IsNullOrEmpty(part)));
 
     /// <summary>
-    /// 右边的字：胶囊上的写法（倒数一小时以上「N小时」、十分钟以上「N分」）；最后 1 分钟用活动的颜色，别的白 85%。数字等宽、变的那几位滚
-    /// （计时往上、倒数往下，mac 耳朵上的读数）。字数变了重新摆。
+    /// 右边的字：胶囊上的写法（倒数一小时以上「N小时」、十分钟以上「N分」）；最后 1 分钟、压着的提醒用活动的颜色，别的白 85%。数字等宽、变的那几位滚
+    /// （倒数往下，别的往上，mac 耳朵上的读数）。字数变了重新摆。
     /// </summary>
     private void FillWingReading(CapsuleActivity activity, DateTime now)
     {
         var text = CapsuleActivities.WingReading(activity.Reading, now) ?? string.Empty;
         var closing = CapsuleActivities.IsClosing(activity.Reading, now);
         var before = _wingTicker.Text;
-        // 耳朵上的字白 85%（mac reminders.md「耳朵上的倒数」）；换了颜色换一个新的读数（旧的位图是旧颜色画的）
-        var color = closing ? activity.Tint ?? Theme.AccentColor : WingInk;
-        if (!color.Equals(_wingTickerColor))
+        // 耳朵上的字白 85%（mac reminders.md「耳朵上的倒数」），压着的提醒那个「几条」用活动的颜色（mac tintsReading）；
+        // 换了颜色换一个新的读数（旧的位图是旧颜色画的）；换了一件也换新的，不从上一件的数字滚过来（mac .id(activity.id)）
+        var color = closing || activity.Kind == CapsuleActivityKind.HeldReminder ? activity.Tint ?? Theme.AccentColor : WingInk;
+        if (!color.Equals(_wingTickerColor) || _wingTickerId != activity.Id)
         {
             var fresh = NewWingTicker(color);
             fresh.Visibility = _wingTicker.Visibility;
             _wingReading.Child = fresh;
             _wingTicker = fresh;
-            _wingTickerColor = color;
+            (_wingTickerColor, _wingTickerId) = (color, activity.Id);
         }
 
-        _wingTicker.Direction = activity.Reading.Kind switch
-        {
-            CapsuleReadingKind.Elapsed => 1,
-            CapsuleReadingKind.Countdown => -1,
-            _ => 0,
-        };
+        // 倒数往下滚，别的（计时、百分比、几条）都往上滚（mac Ticker direction）
+        _wingTicker.Direction = activity.Reading.Kind == CapsuleReadingKind.Countdown ? -1 : 1;
         _wingTicker.Text = text;
         if (before.Length != text.Length && _wings && !_notch)
         {

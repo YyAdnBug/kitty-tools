@@ -250,7 +250,7 @@
 | IslandActivity.swift:308 | 暂停时封面暗一半，.2 秒 | 直接变 | 一样 | `NoticeMark.Show`、`Motion.IslandDim` |
 | IslandActivity.swift:326 | 第二件进出：淡 | 缺 | 一样 | `ShowWings` |
 | IslandActivity.swift:363 | 停上去跳动条换成播放钮，snap | 一样 | 一样；按下缩 .96 补上 | `ShowPlay`、`IslandPress` |
-| IslandActivity.swift:366、490 | 读数每秒走 | 一样 | 一样（字重改 medium） | `FillWingReading` |
+| IslandActivity.swift:366、490 | 读数每秒走；变的那几位滚，倒数往下、别的往上；压着的提醒那个「几条」用活动的颜色 | 百分比不滚、只有最后 1 分钟换色 | 一样（字重也改 medium） | `FillWingReading` |
 | IslandActivity.swift:477、480、522 | 进度圈出现 / 没了淡 .2；往前走 linear .2 | 缺 | 一样 | `NoticeRing` |
 
 ### 7.4 正在播放
