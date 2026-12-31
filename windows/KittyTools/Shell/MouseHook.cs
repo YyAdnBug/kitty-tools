@@ -38,8 +38,8 @@ internal static unsafe partial class MouseHook
         Watch = 4,
     }
 
-    /// <summary>指针下面那扇窗口是哪些程序的（exe 名）：最里面那层和它的顶层窗口，多半是同一个（UWP 的外框、网页内核是两个）；读不到是 null。</summary>
-    internal readonly record struct Under(string? Inner, string? Outer, bool IsFront, bool IsOurs);
+    /// <summary>指针下面那扇窗口是哪些程序的（exe 名）：最里面那层和它的顶层窗口，多半是同一个（UWP 的外框、网页内核是两个）；读不到是 null。Menu：那是一张菜单或下拉列表。</summary>
+    internal readonly record struct Under(string? Inner, string? Outer, bool IsFront, bool IsOurs, bool Menu = false);
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct MsllHookStruct
@@ -324,7 +324,25 @@ internal static unsafe partial class MouseHook
         _ = GetWindowThreadProcessId(window, out var inner);
         _ = GetWindowThreadProcessId(GetAncestor(window, 2 /* GA_ROOT */), out var outer);
         _ = GetWindowThreadProcessId(GetForegroundWindow(), out var front);
-        return new Under(Program(inner), Program(outer), front == inner || front == outer, inner == (uint)Environment.ProcessId);
+        return new Under(Program(inner), Program(outer), front == inner || front == outer, inner == (uint)Environment.ProcessId, IsMenu(window));
+    }
+
+    private static bool IsMenu(IntPtr window)
+    {
+        var name = stackalloc char[16];
+        var length = GetClassNameW(window, name, 16);
+        return ScrollSmoothing.IsMenuClass(new string(name, 0, length));
+    }
+
+    /// <summary>
+    /// 前台程序的菜单开着（菜单栏、右键菜单、系统菜单；mac 听系统的菜单开合通知）。只读共享的状态、不等那个程序，哪条线程都能调。
+    /// ponytail: 自己画菜单的程序（浏览器、WinUI）看不出来；它们的菜单按像素滚，平滑着也不会跳过几十项。
+    /// </summary>
+    internal static bool MenuIsOpen()
+    {
+        var info = new GuiThreadInfo { Size = (uint)sizeof(GuiThreadInfo) };
+        // GUI_INMENUMODE | GUI_SYSTEMMENUMODE | GUI_POPUPMENUMODE
+        return GetGUIThreadInfo(0, &info) != 0 && (info.Flags & 0x1C) != 0;
     }
 
     private static string? Program(uint process)
@@ -366,6 +384,14 @@ internal static unsafe partial class MouseHook
         public Point(int x, int y) => (X, Y) = (x, y);
     }
 
+    /// <summary>GUITHREADINFO（64 位）：只用得上大小和标志。</summary>
+    [StructLayout(LayoutKind.Sequential, Size = 72)]
+    private struct GuiThreadInfo
+    {
+        public uint Size;
+        public uint Flags;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct RawInputDevice
     {
@@ -401,6 +427,12 @@ internal static unsafe partial class MouseHook
 
     [LibraryImport("user32.dll")]
     private static partial IntPtr WindowFromPoint(Point point);
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetClassNameW(IntPtr hwnd, char* name, int capacity);
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetGUIThreadInfo(uint thread, GuiThreadInfo* info);
 
     [LibraryImport("user32.dll")]
     private static partial IntPtr GetAncestor(IntPtr hwnd, uint flags);

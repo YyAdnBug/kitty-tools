@@ -3,6 +3,9 @@
 // 切过去才点得着）；最后用过的是程序自己的浮动面板（工具窗）时往上算它的主人，不然主窗口跟着没了。工具窗、写明点了不激活的不列，
 // 写明要上任务栏的一律列。我们自己的浮层都是工具窗，设置、全部便签这些普通窗口照列（同 mac）。
 // 藏着的（DWM 的 cloaked）只列在别的虚拟桌面上的；商店应用挂起以后留着的空框也是藏着的，问系统它不在任何桌面上，不列。
+// 看不见的也不列：整扇全透明的、只有几个像素大的（有的程序拿这种窗口收消息，偏偏写明了要上任务栏）。
+// 列的时候一句都不问别的程序（标题、样式、框都是系统记着的），后台卡住的程序不会拖慢它。卡住的窗口系统另放一扇「没有响应」的替身盖在
+// 原来那扇上面（类名 Ghost，归 dwm.exe）：只列替身，程序、先后都按原来那扇认——不然一个程序时有两扇、时有个不认识的程序。
 // 同一个程序按 exe 的路径认，不按进程（一个程序常常好几个进程，任务栏也这么分组）；商店应用的框都属于 ApplicationFrameHost，按框上写的
 // 应用编号认。名字、商店应用的图标先用启动器扫好的那份（开始菜单里的名字：「记事本」「微信」），没有再读 exe 的说明。
 // 最近用过：插件添加着的时候记前台每换一次换到了谁（系统只给得出窗口的前后，置顶的永远在最前，说不准谁刚用过）。
@@ -34,6 +37,11 @@ internal static unsafe partial class OpenWindows
     private const long WsExToolWindow = 0x00000080;
     private const long WsExAppWindow = 0x00040000;
     private const long WsExNoActivate = 0x08000000;
+    private const long WsExLayered = 0x00080000;
+
+    /// <summary>边比这还短的（DIP）当看不见。mac 不到 100 的都不列，那是滤系统报上来的碎窗口；Windows 上有的播放器迷你条就这么矮，照系统列。</summary>
+    private const double SmallestSide = 16;
+
     private const uint WmClose = 0x0010;
     private const int SwMaximize = 3;
     private const int SwShowMinNoActive = 7;
@@ -108,7 +116,24 @@ internal static unsafe partial class OpenWindows
         return root == IntPtr.Zero ? null : windows.FirstOrDefault(entry => RootOf(entry.Id) == root);
     }
 
-    private static IntPtr RootOf(IntPtr window) => window == IntPtr.Zero ? IntPtr.Zero : GetAncestor(window, 3 /* GA_ROOTOWNER */);
+    private static IntPtr RootOf(IntPtr window) => window == IntPtr.Zero ? IntPtr.Zero : GetAncestor(Real(window), 3 /* GA_ROOTOWNER */);
+
+    /// <summary>「没有响应」的替身 → 它顶着的那扇；别的窗口给它自己。</summary>
+    private static IntPtr Real(IntPtr window) => Counterpart(window, ghost: true) is var real && real != IntPtr.Zero ? real : window;
+
+    /// <summary>ghost：window 是替身，问它顶着谁；不是：window 卡住了，问它的替身是谁。没有是 0。</summary>
+    private static IntPtr Counterpart(IntPtr window, bool ghost)
+    {
+        try
+        {
+            return ghost ? HungWindowFromGhostWindow(window) : GhostWindowFromHungWindow(window);
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // 系统没写在文档里的两个函数（Vista 起一直有）：哪天没了就当没有替身
+            return IntPtr.Zero;
+        }
+    }
 
     // ---- 列
 
@@ -128,18 +153,21 @@ internal static unsafe partial class OpenWindows
         {
             foreach (var window in found)
             {
-                if (!Switchable(window) || StateOf(window, ref desktops) is not { } state)
+                // 卡住的窗口由它的替身来列；替身列不列、算哪个程序照原来那扇
+                var real = Real(window);
+                if (Counterpart(window, ghost: false) != IntPtr.Zero || !Switchable(real) || IsClear(window) ||
+                    StateOf(window, ref desktops) is not { } state)
                 {
                     continue;
                 }
 
                 var frame = FrameOf(window);
-                if (state != SwitcherState.Minimized && (frame.Width <= 0 || frame.Height <= 0))
+                if (state != SwitcherState.Minimized && Math.Min(frame.Width, frame.Height) < SmallestSide * GetDpiForWindow(window) / 96)
                 {
                     continue;
                 }
 
-                var key = AppOf(window, processes, catalog);
+                var key = AppOf(real, processes, catalog);
                 var app = Apps[key];
                 if (!ClipboardSourceRules.IsExcluded(app.Exe, excluded))
                 {
@@ -213,6 +241,11 @@ internal static unsafe partial class OpenWindows
 
         return last == window;
     }
+
+    /// <summary>整扇全透明：看得见的样式、什么都看不见。</summary>
+    private static bool IsClear(IntPtr window)
+        => ((long)GetWindowLongPtrW(window, GwlExStyle) & WsExLayered) != 0 &&
+           GetLayeredWindowAttributes(window, out _, out var alpha, out var flags) && (flags & 0x2 /* LWA_ALPHA */) != 0 && alpha == 0;
 
     /// <summary>露着 / 已最小化 / 在别的桌面；藏着又不在别的桌面上的（商店应用的空框）给 null，不列。</summary>
     private static SwitcherState? StateOf(IntPtr window, ref void* desktops)
@@ -418,23 +451,87 @@ internal static unsafe partial class OpenWindows
     public static bool Exists(IntPtr window) => IsWindow(window);
 
     /// <summary>
-    /// 切过去：最小化着的先还原，在别的桌面上的系统会跟着换过去。窗口已经关了是 false。以管理员身份运行的窗口我们还原不了，
-    /// 换系统自己切窗口的那个接口。
+    /// 切过去：最小化着的先还原，在别的桌面上的系统会跟着换过去（没换的跟一会儿，见 Follow）。窗口已经关了是 false。以管理员身份运行的
+    /// 窗口我们还原不了，换系统自己切窗口的那个接口；普通办法没能把它拿到最前时也用它再来一次。
     /// </summary>
     public static bool Focus(IntPtr window)
     {
+        _following?.Stop();
         if (!IsWindow(window))
         {
             return false;
         }
 
+        var away = IsCloaked(window);
         if (IsIconic(window) && !ShowWindowAsync(window, SwRestore))
         {
             SwitchToThisWindow(window, 1);
         }
 
-        return Foreground.Restore(new HWND((void*)window));
+        var reached = Foreground.Restore(new HWND((void*)window));
+        if (!reached)
+        {
+            SwitchToThisWindow(window, 1);
+            reached = (IntPtr)Foreground.Get().Value == window;
+        }
+
+        if (_tracking && reached)
+        {
+            // 前台换过来的通知晚一点才到，马上又按一次时先后就对了（mac recency.used）
+            Touch(window);
+        }
+
+        if (away)
+        {
+            Follow(window);
+        }
+
+        return reached;
     }
+
+    private static Microsoft.UI.Dispatching.DispatcherQueueTimer? _following;
+
+    /// <summary>
+    /// 刚切到别的桌面上的一扇：每 0.1 秒看它露出来没有（照 mac WindowFollow）。0.6 秒还没露出来再切一次，1.5 秒还没有响一声；
+    /// 它到过前台、用户又去了别的窗口就不管了。
+    /// </summary>
+    private static void Follow(IntPtr window)
+    {
+        var tick = 0;
+        var wasFront = false;
+        _following?.Stop();
+        var timer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(100);
+        timer.Tick += (sender, _) =>
+        {
+            tick++;
+            var front = RootOf((IntPtr)Foreground.Get().Value) == RootOf(window);
+            if (!IsWindow(window) || !IsCloaked(window) || (wasFront && !front))
+            {
+                sender.Stop();
+                Log.Info($"windows.follow tick={tick} arrived={IsWindow(window) && !IsCloaked(window)}");
+                return;
+            }
+
+            wasFront |= front;
+            if (tick == 6)
+            {
+                SwitchToThisWindow(window, 1);
+            }
+            else if (tick >= 15)
+            {
+                sender.Stop();
+                Log.Warn($"windows.follow-stuck front={front}");
+                SystemSound.Beep();
+            }
+        };
+        _following = timer;
+        timer.Start();
+    }
+
+    /// <summary>系统把它藏着（在别的虚拟桌面上、商店应用挂起了）。</summary>
+    private static bool IsCloaked(IntPtr window)
+        => DwmGetWindowAttribute(window, 14 /* DWMWA_CLOAKED */, out int cloaked, sizeof(int)) == 0 && cloaked != 0;
 
     /// <summary>不切了，前台还给原来那扇；它已经关了、（刚才）最小化了就不管，由系统挑下一扇。</summary>
     public static void GiveBack(IntPtr window)
@@ -592,6 +689,16 @@ internal static unsafe partial class OpenWindows
 
     [LibraryImport("user32.dll")]
     private static partial void SwitchToThisWindow(IntPtr window, int altTab);
+
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr HungWindowFromGhostWindow(IntPtr ghost);
+
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr GhostWindowFromHungWindow(IntPtr window);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetLayeredWindowAttributes(IntPtr window, out uint key, out byte alpha, out uint flags);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

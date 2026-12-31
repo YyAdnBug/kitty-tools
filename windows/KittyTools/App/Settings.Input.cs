@@ -9,7 +9,7 @@ internal sealed partial class Settings
     /// </summary>
     public string MouseButtonBindings { get; set; } = string.Empty;
 
-    // 平滑滚动（插件）：四项都和 mac 同步、互认。
+    // 平滑滚动（插件）：这几项都和 mac 同步、互认。
 
     /// <summary>快速拨时滚得更远（默认开）；关掉 = 有的鼠标拨快了把几格并成一下，也只滚一格。</summary>
     public bool SmoothScrollAccelerates { get; set; } = true;
@@ -22,6 +22,12 @@ internal sealed partial class Settings
 
     /// <summary>按住 Win 拨滚轮时（mac 的 ⌃：Windows 上 Ctrl 加滚轮归程序缩放）：同上。</summary>
     public string SmoothScrollControlAction { get; set; } = "raw";
+
+    /// <summary>滚动模式（PLAN-v74）：classic（默认）/ soft，认不出的当 classic；平滑程度 0 时不起作用。</summary>
+    public string SmoothScrollMode { get; set; } = "classic";
+
+    /// <summary>按住 Ctrl 拨滚轮时平滑缩放（PLAN-v74，mac 是 ⌘；默认关 = 一整格交给程序）。</summary>
+    public bool SmoothScrollCommandZooms { get; set; }
 
     // 保持唤醒（插件）的「自动停」：三项都和 mac 同步、互认。
 

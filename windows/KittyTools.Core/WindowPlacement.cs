@@ -211,7 +211,10 @@ public static class WindowPlacement
 
     // ---- 几块屏
 
-    /// <summary>窗口算在哪块屏上（frames 是各屏的整块）：整个装得下的那块；都装不下就取盖住窗口面积最多的那块；一块都不沾是 null。</summary>
+    /// <summary>
+    /// 窗口算在哪块屏上（frames 是各屏的整块）：整个装得下的那块；跨着几块的看标题栏在哪块（上下摆的两块屏，标题栏在上面那块、身子大半在下面
+    /// 那块时，人觉得它在上面；mac 04818b54），标题栏哪块都不在才看盖住窗口面积最多的那块；一块都不沾是 null。
+    /// </summary>
     public static int? ScreenOf(RectD window, IReadOnlyList<RectD> frames)
     {
         for (var index = 0; index < frames.Count; index++)
@@ -223,22 +226,54 @@ public static class WindowPlacement
             }
         }
 
+        return LargestShare(TitleStrip(window), frames) ?? LargestShare(window, frames);
+    }
+
+    /// <summary>盖住 rect 面积最多的那块屏；一块都不沾是 null。</summary>
+    private static int? LargestShare(RectD rect, IReadOnlyList<RectD> frames)
+    {
         int? best = null;
         double most = 0;
         for (var index = 0; index < frames.Count; index++)
         {
-            var frame = frames[index];
-            var width = Math.Min(MaxX(window), MaxX(frame)) - Math.Max(window.X, frame.X);
-            var height = Math.Min(MaxY(window), MaxY(frame)) - Math.Max(window.Y, frame.Y);
-            var share = width > 0 && height > 0 ? width * height : 0;
-            if (share > most)
+            var (width, height) = Overlap(rect, frames[index]);
+            if (width > 0 && height > 0 && width * height > most)
             {
-                most = share;
+                most = width * height;
                 best = index;
             }
         }
 
         return best;
+    }
+
+    /// <summary>两个框叠着的那一块多宽多高（不叠的那个方向是 0 或负的）。</summary>
+    private static (double Width, double Height) Overlap(RectD a, RectD b)
+        => (Math.Min(MaxX(a), MaxX(b)) - Math.Max(a.X, b.X), Math.Min(MaxY(a), MaxY(b)) - Math.Max(a.Y, b.Y));
+
+    /// <summary>窗口最上面那一条，当标题栏用（同 mac 28；没有标题栏、标题栏更高的、缩放更大的屏也按这么高看，都还在标题栏里）。</summary>
+    private static RectD TitleStrip(RectD window)
+    {
+        var height = Math.Min(28, window.Height);
+        return window with { Y = MaxY(window) - height, Height = height };
+    }
+
+    /// <summary>标题栏至少露出这么宽才算够得着（同 mac 40）。</summary>
+    private const double ReachableWidth = 40;
+
+    /// <summary>
+    /// 「还原」该摆到哪：before 是摆之前的框。它的标题栏在现在的哪块屏上够得着，就原样回去；够不着（那块屏拔掉了、屏的摆法换了）就大小照旧、
+    /// 在 visible（窗口现在所在屏的工作区）里居中——照旧坐标写的话，窗口只剩一条边露在屏上，甚至整个看不见。
+    /// </summary>
+    public static RectD Restored(RectD before, IReadOnlyList<RectD> frames, RectD visible)
+    {
+        var strip = TitleStrip(before);
+        var reachable = frames.Any(frame =>
+        {
+            var (width, height) = Overlap(strip, frame);
+            return height > 0 && width >= Math.Min(ReachableWidth, strip.Width);
+        });
+        return reachable ? before : Centered(before, visible);
     }
 
     /// <summary>
@@ -334,7 +369,7 @@ public readonly record struct WindowFrame(RectD Rect, RectD? Restored = null)
 
 /// <summary>
 /// 「还原窗口」的记账（纯的，单测；Window 正式用窗口句柄、单测用数字；照 mac WindowRestores）：每扇窗口记摆之前的样子和上次摆完读回来的样子。
-/// 左半屏再右半屏、中间没动过：还原回到两次之前；手动挪过（现在的 ≠ 上次摆完的）就从现在重记；还原一次就忘掉；程序退了的扔掉；
+/// 左半屏再右半屏、中间没动过：还原回到两次之前；手动挪过（现在的 ≠ 上次摆完的）就从现在重记；还原成了就忘掉（没成的留着，能再按一次）；程序退了的扔掉；
 /// 最多 Limit 扇，多了扔最早摆的。
 /// </summary>
 public sealed class WindowRestores<TWindow>
@@ -342,8 +377,8 @@ public sealed class WindowRestores<TWindow>
 {
     public const int Limit = 64;
 
-    /// <summary>Owner：哪个进程的窗口（程序退了就扔）。</summary>
-    public sealed record Entry(TWindow Window, uint Owner, WindowFrame Before, WindowFrame Placed);
+    /// <summary>Owner：哪个进程的窗口（程序退了就扔）；Asked：上次要的框（Placed 是真给的）。</summary>
+    public sealed record Entry(TWindow Window, uint Owner, WindowFrame Before, WindowFrame Placed, RectD Asked);
 
     private readonly List<Entry> _entries = new();
 
@@ -355,29 +390,30 @@ public sealed class WindowRestores<TWindow>
         => _entries.FindLast(entry => entry.Window.Equals(window)) is { } last && last.Placed == current ? last.Before : current;
 
     /// <summary>摆完：记下（挪到最后），超过上限扔最早的。</summary>
-    public void Record(TWindow window, uint owner, WindowFrame before, WindowFrame placed)
+    public void Record(TWindow window, uint owner, WindowFrame before, WindowFrame placed, RectD asked)
     {
         _entries.RemoveAll(entry => entry.Window.Equals(window));
-        _entries.Add(new Entry(window, owner, before, placed));
+        _entries.Add(new Entry(window, owner, before, placed, asked));
         if (_entries.Count > Limit)
         {
             _entries.RemoveRange(0, _entries.Count - Limit);
         }
     }
 
-    /// <summary>还原：交回摆之前的样子并忘掉这扇；没摆过是 null。</summary>
-    public WindowFrame? Restore(TWindow window)
-    {
-        var index = _entries.FindLastIndex(entry => entry.Window.Equals(window));
-        if (index < 0)
-        {
-            return null;
-        }
+    /// <summary>
+    /// 这次用不用写大小（同一块屏里）：已经是这么大就不写；上次要的也是这么大、程序只差一点没给足的（按自己的格子取整）也不写，少闪一下。
+    /// 差的不止一点（最小尺寸、程序当时太忙）照写，再按一次能补上；不能光看「差不多大」：中间三分之一比两边宽一点，不写就留一条缝。
+    /// </summary>
+    public bool NeedsResize(TWindow window, WindowFrame current, RectD wanted)
+        => (current.Rect.Width != wanted.Width || current.Rect.Height != wanted.Height) &&
+           !_entries.Any(entry => entry.Window.Equals(window) && entry.Placed == current &&
+                                  entry.Asked.Width == wanted.Width && entry.Asked.Height == wanted.Height && WindowPlacement.SizeMatches(current.Rect, wanted));
 
-        var before = _entries[index].Before;
-        _entries.RemoveAt(index);
-        return before;
-    }
+    /// <summary>「还原」要的摆之前的样子；没摆过是 null。只看不忘：写成了再 Forget。</summary>
+    public WindowFrame? Saved(TWindow window) => _entries.FindLast(entry => entry.Window.Equals(window))?.Before;
+
+    /// <summary>还原成了，忘掉这扇。</summary>
+    public void Forget(TWindow window) => _entries.RemoveAll(entry => entry.Window.Equals(window));
 
     /// <summary>扔掉已经退出的程序的、已经关掉的窗口的（句柄会被系统再用给别的窗口）。</summary>
     public void Forget(Func<Entry, bool> gone) => _entries.RemoveAll(entry => gone(entry));

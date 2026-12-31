@@ -1,5 +1,5 @@
 // 面板底栏（PLAN-v7 §2.2）：高 36、顶上一条 hairline、左右 16、12 号字。
-// 左边是状态（启动器前面多一个 16 的种类色块）；有就地提示（BarNotice）时换成提示，5 s 后淡出换回状态，
+// 左边是状态（启动器前面多一个 16 的种类色块）；有就地提示（BarNotice）时换成提示，过一会儿淡出、状态淡回来，
 // 出现时发 UIA 通知让读屏软件播报。右边是「动词 + 键帽」和图标按钮：状态一变，面板 ClearActions 后整排重加。
 // 面板贴着窗口左右边，XAML 里用负的左右外边距把它撑到整宽（hairline 要通栏）。
 using KittyTools.Core;
@@ -149,7 +149,8 @@ public sealed partial class PanelFooter : Grid
         _leading.Visibility = Visibility.Collapsed;
         _extra.Visibility = Visibility.Collapsed;
         Left.Children.Add(notice);
-        Motion.FadeIn(notice, MotionCurves.FadeInSeconds);
+        Motion.Unfade(Left);
+        Motion.Grow(notice, BarNotice.LeavingScale, MotionCurve.Settle, anchorX: 0);
         // 提示顶掉整个左半（mac ClipBarStatus：有 toast 时只画它），左边那一组先藏着
         _leftGroup.Visibility = Visibility.Collapsed;
 
@@ -316,22 +317,21 @@ public sealed partial class PanelFooter : Grid
 
     private void OnNoticeTimer()
     {
-        if (_notice is null)
+        if (_notice is not { } notice || _noticeLeaving)
         {
             return;
         }
 
-        if (!_noticeLeaving)
+        // 先淡出，淡完换回状态字、淡进来
+        _noticeLeaving = true;
+        Motion.ShrinkOut(notice, BarNotice.LeavingScale, () =>
         {
-            // 先淡出，淡完再换回状态字。
-            _noticeLeaving = true;
-            Motion.Fade(_notice, 0, MotionCurves.FadeOutSeconds);
-            _noticeTimer.Interval = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds);
-            _noticeTimer.Start();
-            return;
-        }
-
-        RemoveNotice();
+            if (ReferenceEquals(_notice, notice))
+            {
+                RemoveNotice();
+                Motion.FadeIn(Left, MotionCurves.FadeInSeconds);
+            }
+        }, spring: Motion.KeyCap);
     }
 
     private void RemoveNotice()

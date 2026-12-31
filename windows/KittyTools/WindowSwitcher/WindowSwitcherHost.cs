@@ -338,8 +338,11 @@ internal static class WindowSwitcherHost
         panel?.Finish();
     }
 
-    /// <summary>收起、不切，前台还给原来那扇：Esc、按了本 App 别的快捷键、锁屏、换了显示器。没开着什么都不做。</summary>
-    public static void Close()
+    /// <summary>
+    /// 收起、不切，前台还给原来那扇：Esc、按了本 App 别的快捷键、锁屏、换了显示器。没开着什么都不做。
+    /// fades：用户在面板上关掉的（Esc、Ctrl+W）淡掉，别的当场没（mac dismiss / hide）。
+    /// </summary>
+    public static void Close(bool fades = false)
     {
         if (!_open)
         {
@@ -347,7 +350,7 @@ internal static class WindowSwitcherHost
         }
 
         var front = _front;
-        if (Clear() is { } panel)
+        if (Clear(fades) is { } panel)
         {
             OpenWindows.GiveBack(front);
             panel.Finish();
@@ -365,12 +368,12 @@ internal static class WindowSwitcherHost
 
         if (_open)
         {
-            Clear()?.Finish();
+            Clear(fades: true)?.Finish();
         }
     }
 
     /// <summary>收拾这一次的状态，面板从屏幕上藏掉。面板弹过的给出它：前台交出去以后调它的 Finish。</summary>
-    private static WindowSwitcherPanel? Clear()
+    private static WindowSwitcherPanel? Clear(bool fades = false)
     {
         _open = false;
         _captured = _holding = HotKeyModifiers.None;
@@ -388,7 +391,7 @@ internal static class WindowSwitcherHost
         _revealed = false;
         var panel = _shown ? _panel : null;
         _shown = false;
-        panel?.Vanish();
+        panel?.Vanish(fades);
         return panel;
     }
 
@@ -556,7 +559,7 @@ internal static class WindowSwitcherHost
                 Commit();
                 break;
             case SwitcherCommand.Cancel:
-                Close();
+                Close(fades: true);
                 break;
             case SwitcherCommand.Close:
                 CloseWindow(_selected);

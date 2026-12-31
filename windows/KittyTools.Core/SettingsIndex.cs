@@ -707,13 +707,15 @@ public static class SettingsIndex
         // PLAN-v31 插件（id 同 mac SettingsIndex：bluetoothSnooze.*、smoothScroll.*）；反向、边上的滚轮、停用名单不进恢复默认（同 mac resetKeys 只管两条滑块）
         Row("bluetoothSnooze.lidOnly", null, "只在合上盖子时关", "合盖,盖子", "BluetoothSnoozeLidOnly");
         Row("bluetoothSnooze.reopen", null, "醒来时重新打开蓝牙", "唤醒", "BluetoothSnoozeReopen");
+        Row("smoothScroll.mode", null, "滚动模式", "经典,柔和,刷新率", "SmoothScrollMode");
         Row("smoothScroll.strength", null, "平滑程度", "平滑,惯性", "SmoothScrollStrength");
         Row("smoothScroll.distance", null, "滚动距离", "速度,距离", "SmoothScrollSpeed");
         // PLAN-v56（id 同 mac；⌥ / ⌃ 在 Windows 上是 Alt / Win）
-        Row("smoothScroll.acceleration", null, "快速拨时滚得更远", "加速,滚轮加速,快速滚动", "SmoothScrollAccelerates");
+        Row("smoothScroll.acceleration", null, "快速拨时滚得更远", "加速,滚轮加速,快速滚动,连续快拨,越滚越快", "SmoothScrollAccelerates");
         Row("smoothScroll.horizontal", null, "左右滚动也平滑", "横向,左右,水平滚动", "SmoothScrollHorizontal");
         Row("smoothScroll.optionKey", null, "按住 Alt 时", "修饰键,快速滚动,精细滚动,滚慢", "SmoothScrollOptionAction");
         Row("smoothScroll.controlKey", null, "按住 Win 时", "修饰键,快速滚动,精细滚动,滚慢", "SmoothScrollControlAction");
+        Row("smoothScroll.commandKey", null, "按住 Ctrl 时", "修饰键,滚轮缩放,平滑缩放,放大缩小,双指捏合,捏合缩放", "SmoothScrollCommandZooms");
         Row("smoothScroll.reverseVertical", null, "鼠标上下反向", "反向,滚动方向,自然滚动,滚轮反向");
         Row("smoothScroll.reverseHorizontal", null, "鼠标左右反向", "反向,横向");
         Row("smoothScroll.excluded", null, "在这些程序里停用", "停用,游戏,虚拟机,远程桌面,缩放,放大缩小");

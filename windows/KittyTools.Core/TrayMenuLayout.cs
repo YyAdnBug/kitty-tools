@@ -94,9 +94,9 @@ public static class TrayMenuLayout
             result.AddRange(list);
         }
 
-        // 暂停 / 继续录制只在录着时列，粘贴下一条只在排着粘贴队列时列（mac ActionState.lists）
+        // 暂停 / 继续录制只在录着时列，粘贴下一条只在排着粘贴队列时列，钉图两项只在有钉图时列（mac ActionState.lists）
         bool Lists(string action) => !Unlisted.Contains(action) && (action != "recordPause" || state.Pauses) &&
-                                     (action != "pasteNext" || state.PasteQueue);
+                                     (action != "pasteNext" || state.PasteQueue) && (action is not ("pinsToggle" or "pinsClose") || state.Pins);
 
         // ① 正在进行的
         var live = state.Live.Select(action => new TrayEntry(TrayEntryKind.Action, action)).ToList();

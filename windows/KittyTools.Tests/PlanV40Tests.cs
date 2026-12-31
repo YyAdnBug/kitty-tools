@@ -349,6 +349,28 @@ public sealed class PlanV40Tests
         CollectionAssert.AreEqual(new byte[] { 10, 20, 30, 0, 40, 50, 60, 255 }, carved);
     }
 
+    /// <summary>托盘图标动画的一帧（PLAN-v74）：原大不透明就是原样；淡只动 alpha；缩小时四边空出来、颜色不混进黑。</summary>
+    [TestMethod]
+    public void DrawsTrayFrames()
+    {
+        var full = new byte[8 * 8 * 4];
+        for (var index = 0; index < full.Length; index += 4)
+        {
+            (full[index], full[index + 1], full[index + 2], full[index + 3]) = (10, 20, 200, 255);
+        }
+
+        CollectionAssert.AreEqual(full, IconRaster.Frame(full, 8, 1, 1));
+        var dim = IconRaster.Frame(full, 8, 1, 0.45);
+        CollectionAssert.AreEqual(new byte[] { 10, 20, 200, 115 }, dim[..4]);
+        var small = IconRaster.Frame(full, 8, 0.5, 1);
+        Assert.AreEqual(0, small[3], "角上空了");
+        CollectionAssert.AreEqual(new byte[] { 10, 20, 200, 255 }, small[((4 * 8 + 4) * 4)..((4 * 8 + 4) * 4 + 4)]);
+        for (var index = 0; index < small.Length; index += 4)
+        {
+            Assert.IsTrue(small[index + 3] == 0 || small[index + 2] == 200, "边上半透明的也还是那个颜色");
+        }
+    }
+
     // ---- 托盘（mac StatusMenuLayoutTests.statusMenuWhileQueued）
 
     private static List<ActionSection> Everything()

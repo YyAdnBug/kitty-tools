@@ -250,3 +250,5 @@ IDXGIAdapter
 IDXGIFactory2
 IDXGISwapChain1
 DXGI_USAGE
+// PLAN-v74：启动器收起时认是不是 Esc / Ctrl+W 按的
+GetKeyState

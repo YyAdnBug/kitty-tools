@@ -136,6 +136,42 @@ public sealed class WindowPlacementTests
         Assert.IsNull(WindowPlacement.ScreenOf(new RectD(9000, 0, 10, 10), frames));
     }
 
+    /// <summary>跨着上下两块屏：看标题栏在哪块，不看哪块盖得多；标题栏哪块都不在才看面积（mac screenFollowsTitleBar，期望值照 mac）。</summary>
+    [TestMethod]
+    public void ScreenFollowsTitleBar()
+    {
+        var frames = new[] { new RectD(0, 0, 1440, 900), new RectD(0, 900, 1440, 900) };
+        Assert.AreEqual(1, WindowPlacement.ScreenOf(new RectD(100, 400, 800, 600), frames));
+        var above = new RectD(100, 1300, 800, 600);
+        Assert.AreEqual(1, WindowPlacement.ScreenOf(above, frames));
+        Assert.IsNull(WindowPlacement.ScreenOf(above, frames[..1]));
+    }
+
+    /// <summary>还原：原来的地方还够得着就原样回去，那块屏拔掉了就在现在这块屏里居中（mac restoreWhenTheDisplayIsGone，期望值照 mac）。</summary>
+    [TestMethod]
+    public void RestoreWhenTheDisplayIsGone()
+    {
+        var visible = new RectD(0, 75, 1440, 800);
+        var laptop = new RectD(0, 0, 1440, 900);
+        var monitor = new RectD(1440, 0, 1920, 1080);
+        RectD Restored(RectD before, params RectD[] frames) => WindowPlacement.Restored(before, frames, visible);
+        var onMonitor = new RectD(1800, 300, 600, 400);
+        Assert.AreEqual(onMonitor, Restored(onMonitor, laptop, monitor));
+        var centered = new RectD(420, 275, 600, 400);
+        Assert.AreEqual(centered, Restored(onMonitor, laptop));
+        Assert.AreEqual(visible, Restored(monitor, laptop));
+        // 原来在左边、上边（标题栏刚好压着这块屏的上沿也不算露着）、下边那块屏；跨着两块、这边只露 10 点的也够不着
+        Assert.AreEqual(centered, Restored(new RectD(-1500, 300, 600, 400), laptop));
+        Assert.AreEqual(centered, Restored(new RectD(100, 528, 600, 400), laptop));
+        Assert.AreEqual(centered, Restored(new RectD(100, -600, 600, 400), laptop));
+        Assert.AreEqual(centered, Restored(new RectD(1430, 300, 600, 400), laptop));
+        // 自己拖到屏幕边、还露着 100 点标题栏的原样回去；本来就比 40 点窄的整个露着就行
+        var halfOut = new RectD(1340, 300, 600, 400);
+        Assert.AreEqual(halfOut, Restored(halfOut, laptop));
+        var tiny = new RectD(10, 300, 30, 30);
+        Assert.AreEqual(tiny, Restored(tiny, laptop));
+    }
+
     /// <summary>屏的先后：上面一排在前、每排从左到右；错落着摆的也排得出；只有一块屏没有上一块 / 下一块。</summary>
     [TestMethod]
     public void DisplayOrder()
@@ -187,7 +223,7 @@ public sealed class WindowPlacementTests
         Assert.IsFalse(WindowPlacement.IsFullScreen(new RectD(0, 0, 1920, 1040), screen, maximized: false, hasCaption: false));
     }
 
-    /// <summary>还原的记账：没动过接着用最早那一次之前的、手动挪过重记、还原后忘掉、程序退了扔掉、最多 64 扇。</summary>
+    /// <summary>还原的记账：没动过接着用最早那一次之前的、手动挪过重记、还原成了才忘掉、程序退了扔掉、最多 64 扇。</summary>
     [TestMethod]
     public void RestoreBookkeeping()
     {
@@ -197,10 +233,10 @@ public sealed class WindowPlacementTests
         var right = new WindowFrame(new RectD(720, 25, 720, 800));
         // 第一次摆：之前的就是现在的
         Assert.AreEqual(original, restores.Before(1, original));
-        restores.Record(1, 10, original, left);
+        restores.Record(1, 10, original, left, left.Rect);
         // 没动过再摆：接着用最早那一次之前的
         Assert.AreEqual(original, restores.Before(1, left));
-        restores.Record(1, 10, original, right);
+        restores.Record(1, 10, original, right, right.Rect);
         Assert.AreEqual(1, restores.Entries.Count);
         // 手动挪过：从现在重记
         var dragged = new WindowFrame(new RectD(300, 300, 720, 800));
@@ -209,23 +245,35 @@ public sealed class WindowPlacementTests
         var zoomed = right with { Restored = original.Rect };
         Assert.IsTrue(zoomed.Maximized);
         Assert.AreEqual(zoomed, restores.Before(1, zoomed));
-        // 还原一次就忘
-        Assert.AreEqual(original, restores.Restore(1));
-        Assert.IsNull(restores.Restore(1));
+        // 大小写不写：一样大不写；上次要的也是这么大、只少给 1 点的不写；要的换了（哪怕只差 1 点）、差得多的照写（期望值照 mac）
+        var shorter = new WindowFrame(new RectD(0, 25, 720, 799));
+        restores.Record(1, 10, original, shorter, left.Rect);
+        Assert.IsFalse(restores.NeedsResize(1, left, right.Rect));
+        Assert.IsFalse(restores.NeedsResize(1, shorter, right.Rect));
+        Assert.IsTrue(restores.NeedsResize(1, shorter, new RectD(720, 25, 721, 800)));
+        Assert.IsTrue(restores.NeedsResize(2, shorter, right.Rect));
+        var refused = new WindowFrame(new RectD(0, 25, 900, 800));
+        restores.Record(1, 10, original, refused, left.Rect);
+        Assert.IsTrue(restores.NeedsResize(1, refused, right.Rect));
+        // 只问不忘（没写成时能再按一次），成了才忘
+        Assert.AreEqual(original, restores.Saved(1));
+        Assert.AreEqual(original, restores.Saved(1));
+        restores.Forget(1);
+        Assert.IsNull(restores.Saved(1));
         // 程序退了的扔掉，别的留着
-        restores.Record(1, 10, original, left);
-        restores.Record(2, 20, original, right);
+        restores.Record(1, 10, original, left, left.Rect);
+        restores.Record(2, 20, original, right, right.Rect);
         restores.Forget(entry => entry.Owner == 10);
         CollectionAssert.AreEqual(new[] { 2 }, restores.Entries.Select(entry => entry.Window).ToArray());
         // 上限：扔最早摆的；又摆一次的挪到最后
         restores.ForgetAll();
         for (var window = 0; window < WindowRestores<int>.Limit; window++)
         {
-            restores.Record(window, 1, original, left);
+            restores.Record(window, 1, original, left, left.Rect);
         }
 
-        restores.Record(0, 1, original, right);
-        restores.Record(1000, 1, original, right);
+        restores.Record(0, 1, original, right, right.Rect);
+        restores.Record(1000, 1, original, right, right.Rect);
         Assert.AreEqual(WindowRestores<int>.Limit, restores.Entries.Count);
         Assert.AreEqual(2, restores.Entries[0].Window);
         Assert.AreEqual(1000, restores.Entries[^1].Window);

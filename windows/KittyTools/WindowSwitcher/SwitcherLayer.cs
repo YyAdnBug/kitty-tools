@@ -2,9 +2,11 @@
 // 在它们下面看不见，只好另画一层——一扇分层小窗（UpdateLayeredWindow，32 位预乘 alpha，同 Screenshot/ClotheslineLayer），内容用 Win2D 画。
 // 只管画：整扇点穿，鼠标落到下面面板里去。面板在同一个位置放着真的 XAML 钮（只是被缩略图盖着看不见），点、悬停、提示、读屏都归它们。
 // 角标一张卡一扇，悬停的三颗钮共用一扇（跟着鼠标换地方）。画好的那张位图（几 KB）留到下一次画或收起：淡入淡出时换个透明度再交一次，不重画。
+// 面板关掉时淡出的替身（Shell/PanelStandIn）也用它：不画，把屏幕上那一块照下来原地盖上（CoverScreen）。
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.Graphics.Canvas;
 using Windows.UI;
@@ -31,6 +33,9 @@ internal sealed unsafe partial class SwitcherLayer : IDisposable
     private IntPtr _dc;
     private IntPtr _bitmap;
     private Size32 _size;
+
+    /// <summary>位图里有没有每个像素自己的透明度（从屏幕照下来的没有）。</summary>
+    private byte _alphaFormat;
 
     /// <summary>owner：盖在哪扇窗口上面（面板）。</summary>
     public SwitcherLayer(IntPtr owner) => _owner = owner;
@@ -60,34 +65,18 @@ internal sealed unsafe partial class SwitcherLayer : IDisposable
             }
 
             var pixels = target.GetPixelBytes();
-            var info = new BitmapInfo
-            {
-                Size = 40, // sizeof(BITMAPINFOHEADER)
-                Width = width,
-                Height = -height,
-                Planes = 1,
-                BitCount = 32,
-            };
-            _bitmap = CreateDIBSection(screenDc, &info, 0, out var bits, IntPtr.Zero, 0);
-            if (_bitmap == IntPtr.Zero || bits == IntPtr.Zero)
+            var bits = NewBitmap(screenDc, width, height, 1 /* AC_SRC_ALPHA */);
+            if (bits == IntPtr.Zero)
             {
                 Hide();
                 return;
             }
 
             Marshal.Copy(pixels, 0, bits, Math.Min(pixels.Length, width * height * 4));
-            _dc = CreateCompatibleDC(screenDc);
-            SelectObject(_dc, _bitmap);
-            _size = new Size32 { Width = width, Height = height };
-            var position = new Point32 { X = x, Y = y };
-            if (!Submit(alpha, &position))
+            if (!Reveal(x, y, alpha))
             {
                 Hide();
-                return;
             }
-
-            // NOSIZE NOMOVE NOACTIVATE SHOWWINDOW NOOWNERZORDER
-            SetWindowPos(_hwnd, -1 /* HWND_TOPMOST */, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040 | 0x0200);
         }
         catch (Exception ex)
         {
@@ -101,13 +90,71 @@ internal sealed unsafe partial class SwitcherLayer : IDisposable
         }
     }
 
-    /// <summary>只换整块的透明度（淡入淡出的一步）；没画好过什么都不做。</summary>
-    public void Fade(byte alpha)
+    /// <summary>把屏幕上这一块（物理像素）此刻的样子照下来、原地盖上去；照不成是 false，不露面。</summary>
+    public bool CoverScreen(PixelRect area)
     {
-        if (_dc != IntPtr.Zero)
+        if (area.IsEmpty || !Ensure())
         {
-            Submit(alpha, null);
+            return false;
         }
+
+        Drop();
+        var screenDc = GetDC(IntPtr.Zero);
+        try
+        {
+            return NewBitmap(screenDc, area.Width, area.Height, 0) != IntPtr.Zero &&
+                   BitBlt(_dc, 0, 0, area.Width, area.Height, screenDc, area.X, area.Y, 0x00CC0020 /* SRCCOPY */) &&
+                   Reveal(area.X, area.Y, byte.MaxValue);
+        }
+        finally
+        {
+            ReleaseDC(IntPtr.Zero, screenDc);
+        }
+    }
+
+    /// <summary>只换整块的透明度（淡入淡出的一步），给了 at 时连位置一起挪；没画好过什么都不做。</summary>
+    public void Fade(byte alpha, (int X, int Y)? at = null)
+    {
+        if (_dc == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var position = new Point32 { X = at?.X ?? 0, Y = at?.Y ?? 0 };
+        Submit(alpha, at is null ? null : &position);
+    }
+
+    /// <summary>建一张空位图装进内存 DC（_bitmap、_dc、_size）；给出像素的地址，建不成是 0。</summary>
+    private IntPtr NewBitmap(IntPtr screenDc, int width, int height, byte alphaFormat)
+    {
+        var info = new BitmapInfo
+        {
+            Size = 40, // sizeof(BITMAPINFOHEADER)
+            Width = width,
+            Height = -height,
+            Planes = 1,
+            BitCount = 32,
+        };
+        _bitmap = CreateDIBSection(screenDc, &info, 0, out var bits, IntPtr.Zero, 0);
+        if (_bitmap == IntPtr.Zero || bits == IntPtr.Zero)
+        {
+            return IntPtr.Zero;
+        }
+
+        _dc = CreateCompatibleDC(screenDc);
+        SelectObject(_dc, _bitmap);
+        _size = new Size32 { Width = width, Height = height };
+        _alphaFormat = alphaFormat;
+        return bits;
+    }
+
+    /// <summary>把画好的那张摆到 (x, y)、提到最上面露出来。</summary>
+    private bool Reveal(int x, int y, byte alpha)
+    {
+        var position = new Point32 { X = x, Y = y };
+        // NOSIZE NOMOVE NOACTIVATE SHOWWINDOW NOOWNERZORDER
+        return Submit(alpha, &position) &&
+               SetWindowPos(_hwnd, -1 /* HWND_TOPMOST */, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040 | 0x0200);
     }
 
     /// <summary>把画好的那张交给系统；position 是 null 就留在原处。</summary>
@@ -115,7 +162,7 @@ internal sealed unsafe partial class SwitcherLayer : IDisposable
     {
         var size = _size;
         var source = new Point32();
-        var blend = new BlendFunction { SourceConstantAlpha = alpha, AlphaFormat = 1 /* AC_SRC_ALPHA */ };
+        var blend = new BlendFunction { SourceConstantAlpha = alpha, AlphaFormat = _alphaFormat };
         if (UpdateLayeredWindow(_hwnd, IntPtr.Zero, position, &size, _dc, &source, 0, &blend, 0x2 /* ULW_ALPHA */))
         {
             return true;
@@ -281,6 +328,10 @@ internal sealed unsafe partial class SwitcherLayer : IDisposable
 
     [LibraryImport("gdi32.dll")]
     private static partial IntPtr CreateCompatibleDC(IntPtr dc);
+
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool BitBlt(IntPtr target, int x, int y, int width, int height, IntPtr source, int sourceX, int sourceY, uint rop);
 
     [LibraryImport("gdi32.dll")]
     private static partial IntPtr CreateDIBSection(IntPtr dc, BitmapInfo* info, uint usage, out IntPtr bits, IntPtr section, uint offset);

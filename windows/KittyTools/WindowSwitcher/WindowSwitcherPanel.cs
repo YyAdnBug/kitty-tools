@@ -5,9 +5,12 @@
 // - 缩略图盖着 XAML，所以角标、悬停的 ✕ − 最大化由 SwitcherLayer 画在更上面；那三颗钮本身是放在同一个位置的真按钮（被盖着看不见），
 //   鼠标穿过两层小窗落到它们身上，点、提示、读屏都归它们。
 // - 悬停、滚轮、中键在整块面板上按位置算是哪一格；鼠标真的挪过才算（面板出来时停在哪、格子换了位置都不算）。
-// - 选中的底每格自己一块，换选中时淡入淡出，不滑动（mac 是一块底在格子间换，同样不滑）。
-// - 入场整块一起淡入（mac 所有面板都只淡入）：面板内容走合成层，缩略图、角标那些小窗同一段时间里跟着调透明度。悬停的三颗钮自己淡入淡出。
-// - 面板换大小当场到位（mac 有一段滑动）：小窗要跟着面板挪，滑着的时候对不齐。
+// - 选中的底每格自己一块，换选中时按 snap 淡入淡出，不滑动（mac 也是每格自己一块底换颜色）；按住连发、关了动画效果时当场换。
+// - 入场整扇一起淡入（mac 所有面板都只淡入）：面板连底板走 PanelStandIn.FadeIn，缩略图、角标那些小窗同一段时间里自己调透明度。悬停的三颗钮自己淡入淡出。
+// - 用户关掉（Esc、点外面）时替身淡掉（PanelStandIn）；切过去当场没。
+// - 关掉一扇、搜着少了几张：对着原来的中心缩小（settle，mac panel.move(animated:)）。每一步先挪窗口、再把盖在上面的小窗挪过去；横着的位置
+//   一直不变（内容居中，窗口两边一起收），只有竖着的跟着顶边走。
+// ponytail: 变大的（清掉搜索、换成全部窗口）当场到位：小窗不归面板裁，窗口还没长开时会伸到面板外面；要滑就给每张小窗按面板的框裁一刀。
 using System.Numerics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -101,6 +104,15 @@ internal sealed partial class WindowSwitcherPanel : Window
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _toolFade;
     private double _toolLevel;
 
+    /// <summary>按着的那颗钮缩到了哪（1 原大，0.97 按到底），和正在走的那一段。</summary>
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _toolPress;
+    private readonly double[] _toolScale = { 1, 1, 1 };
+
+    /// <summary>面板缩小的那根弹簧（0 是从多大来的，1 是要到多大），和那两头（像素）。</summary>
+    private readonly FrameSpring _sizing;
+    private SizeInt32 _sizeFrom;
+    private SizeInt32 _sizeTo;
+
     private SwitcherScene? _scene;
     private double _scale = 1;
     private int _centerX;
@@ -123,6 +135,13 @@ internal sealed partial class WindowSwitcherPanel : Window
     {
         MemoryProbe.Watch(this);
         Title = T("{0} 窗口切换器", Paths.ProductName);
+        _sizing = new FrameSpring(share =>
+        {
+            PutWindow(
+                (int)Math.Round(_sizeFrom.Width + ((_sizeTo.Width - _sizeFrom.Width) * share)),
+                (int)Math.Round(_sizeFrom.Height + ((_sizeTo.Height - _sizeFrom.Height) * share)));
+            Overlay(moving: true);
+        });
         _board = new Canvas();
 
         _headerIcon = new Image { Width = HeaderIcon, Height = HeaderIcon, VerticalAlignment = VerticalAlignment.Center };
@@ -193,7 +212,10 @@ internal sealed partial class WindowSwitcherPanel : Window
         }
 
         // 透明的底：空的地方也收得到鼠标
-        _canvas = new Canvas { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        _canvas = new Canvas
+        {
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), HorizontalAlignment = HorizontalAlignment.Center,
+        };
         foreach (var part in new FrameworkElement[] { _board, _header, _searchBox, _empty, _footer, _tools })
         {
             _canvas.Children.Add(part);
@@ -245,7 +267,9 @@ internal sealed partial class WindowSwitcherPanel : Window
             // 淡入淡出的计时每次新建一个，留着最后那个就放不掉这扇窗
             _fade?.Stop();
             _toolFade?.Stop();
-            (_fade, _toolFade) = (null, null);
+            _toolPress?.Stop();
+            _sizing.Stop();
+            (_fade, _toolFade, _toolPress) = (null, null, null);
         });
     }
 
@@ -300,7 +324,6 @@ internal sealed partial class WindowSwitcherPanel : Window
         ApplyBrushes();
         Render(scene);
         _keys.UpdateLayout();
-        ElementCompositionPreview.GetElementVisual(_canvas).Opacity = 0f;
         WindowReveal.WhenDrawn(this, TakeKeyboard, () =>
         {
             if (generation != _generation || !_open)
@@ -316,11 +339,10 @@ internal sealed partial class WindowSwitcherPanel : Window
 
             _revealed = true;
             Overlay();
-            Motion.Appear(_canvas);
             FadeIn();
             Announce();
             Revealed?.Invoke();
-        });
+        }, fades: true);
     }
 
     /// <summary>常驻的这几样每次打开重取颜色：收着的时候可能换过深浅色、高对比度（格子每次重画，不用管）。</summary>
@@ -332,16 +354,25 @@ internal sealed partial class WindowSwitcherPanel : Window
     }
 
     /// <summary>
-    /// 当场从屏幕上没了，但窗口还在、还占着前台：宿主接着把前台交给要去的窗口，再调 Finish——先隐藏的话，系统会把前台闪给别的窗口。
+    /// 从屏幕上没了，但窗口还在、还占着前台：宿主接着把前台交给要去的窗口，再调 Finish——先隐藏的话，系统会把前台闪给别的窗口。
+    /// fades：用户关掉的，原地盖一张替身淡掉。
     /// </summary>
-    public void Vanish()
+    public void Vanish(bool fades)
     {
+        if (fades && _revealed)
+        {
+            PanelStandIn.Cover(this);
+        }
+
         _open = false;
         _revealed = false;
         _level = 0;
         _hovered = -1;
         _fade?.Stop();
         _toolFade?.Stop();
+        _toolPress?.Stop();
+        _sizing.Stop();
+        Array.Fill(_toolScale, 1);
         _toolLevel = 0;
         // 正按着一颗钮时收起：它松开的那一下（IsPressed 变了）不能再画一遍
         _tools.Visibility = Visibility.Collapsed;
@@ -451,7 +482,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         }
     }
 
-    /// <summary>只换选中的那张：底淡入淡出（instant：按住方向键连发时当场到位），顶上、底下的字跟着换。</summary>
+    /// <summary>只换选中的那张：底按 snap 淡入淡出（instant：按住方向键连发时当场到位），顶上、底下的字跟着换。</summary>
     public void Select(int index, bool instant)
     {
         if (_scene is not { } scene || index == _selected)
@@ -459,23 +490,16 @@ internal sealed partial class WindowSwitcherPanel : Window
             return;
         }
 
-        var seconds = instant ? 0.001 : MotionCurves.FadeInSeconds;
+        // snap：关了动画效果时当场换，不留淡变（mac Motion.animation(reduced:)）
+        var moves = !instant && !Motion.Reduced;
         if (_highlights.ElementAtOrDefault(_selected) is { } before)
         {
-            Motion.Fade(before, 0f, seconds);
+            Motion.Trade(before, shown: false, 1f, moves);
         }
 
         if (_highlights.ElementAtOrDefault(index) is { } now)
         {
-            if (now.Visibility == Visibility.Collapsed)
-            {
-                now.Visibility = Visibility.Visible;
-                Motion.FadeIn(now, seconds);
-            }
-            else
-            {
-                Motion.Fade(now, 1f, seconds);
-            }
+            Motion.Trade(now, shown: true, 1f, moves);
         }
 
         _selected = index;
@@ -553,10 +577,28 @@ internal sealed partial class WindowSwitcherPanel : Window
         DispatcherQueue.TryEnqueue(TakeFocus);
     }
 
+    /// <summary>面板要这么大：露着又是变小就滑过去，别的当场到位。</summary>
     private void Place(double widthDip, double heightDip)
     {
+        _sizing.Stop();
+        _canvas.Width = widthDip;
         var width = MonitorLayout.Pixels(widthDip, _scale);
         var height = MonitorLayout.Pixels(heightDip, _scale);
+        var now = AppWindow.ClientSize;
+        if (_revealed && !Motion.Reduced && width <= now.Width && height <= now.Height && (width < now.Width || height < now.Height))
+        {
+            _sizeFrom = now;
+            _sizeTo = new SizeInt32(width, height);
+            _sizing.Start(0, 1, MotionCurves.Of(MotionCurve.Settle)!.Value);
+            return;
+        }
+
+        PutWindow(width, height);
+    }
+
+    /// <summary>窗口当场摆成这么大（像素），对着开的那块屏的正中。</summary>
+    private void PutWindow(int width, int height)
+    {
         var box = new RectInt32(_centerX - (width / 2), _centerY - (height / 2), width, height);
         AppWindow.MoveAndResize(HudFrame.WithFrame(this, box));
         // 从缩放不同的屏挪过来时，第一次的大小会被系统按两块屏的缩放比改掉；到了这块屏上再摆一次（同 StatusScreenPanel.PlaceAgain）
@@ -595,15 +637,20 @@ internal sealed partial class WindowSwitcherPanel : Window
     }
 
     /// <summary>中性的选中底；高对比度时多一圈描边（mac contrastSelectionBorder）。</summary>
-    private static Border Highlight(bool on) => new()
+    private static Border Highlight(bool on)
     {
-        CornerRadius = new CornerRadius(6),
-        Background = Theme.Brush("Kitty.Fill.Selected", Theme.Argb(0x12, 0, 0, 0)),
-        BorderBrush = Theme.PrimaryText(),
-        BorderThickness = new Thickness(Theme.IncreaseContrast ? 1 : 0),
-        IsHitTestVisible = false,
-        Visibility = on ? Visibility.Visible : Visibility.Collapsed,
-    };
+        var highlight = new Border
+        {
+            CornerRadius = Theme.Corner("Kitty.Corner.Control"),
+            Background = Theme.Brush("Kitty.Fill.Selected", Theme.Argb(0x12, 0, 0, 0)),
+            BorderBrush = Theme.PrimaryText(),
+            BorderThickness = new Thickness(Theme.IncreaseContrast ? 1 : 0),
+            IsHitTestVisible = false,
+        };
+        // 一直在树上，露不露看不透明度（Motion.Trade 从眼下的样子接着走，来回扫也不会重来）
+        ElementCompositionPreview.GetElementVisual(highlight).Opacity = on ? 1f : 0f;
+        return highlight;
+    }
 
     /// <summary>
     /// 缩略图卡片：上面是图（有活缩略图时留一块底和一圈发丝线，图由小窗盖上来；没有时是图标位），下面小图标 + 标题。
@@ -809,8 +856,11 @@ internal sealed partial class WindowSwitcherPanel : Window
         }
     }
 
-    /// <summary>把盖在上面的都摆到此刻的位置上，先后要对：缩略图、角标、悬停的钮。</summary>
-    private void Overlay()
+    /// <summary>
+    /// 把盖在上面的都摆到此刻的位置上，先后要对：缩略图、角标、悬停的钮。moving：面板正一步步缩小——角标、钮这时重画一遍跟着走
+    /// （一小块，几十微秒的事）。
+    /// </summary>
+    private void Overlay(bool moving = false)
     {
         var origin = Origin();
         foreach (var (id, box, _) in _pictures)
@@ -820,12 +870,22 @@ internal sealed partial class WindowSwitcherPanel : Window
                 var left = origin.X + Pixel(box.X);
                 var top = origin.Y + Pixel(box.Y);
                 thumbnail.Place(new PixelRect(left, top, origin.X + Pixel(box.Right) - left, origin.Y + Pixel(box.Bottom) - top));
-                thumbnail.Show(LiveThumbnail.TopMost);
+                if (!moving)
+                {
+                    thumbnail.Show(LiveThumbnail.TopMost);
+                }
             }
         }
 
         ShowBadges();
-        ShowTools();
+        if (moving)
+        {
+            PaintTools();
+        }
+        else
+        {
+            ShowTools();
+        }
     }
 
     private void FadeIn()
@@ -833,15 +893,16 @@ internal sealed partial class WindowSwitcherPanel : Window
         _fade?.Stop();
         _fade = Steps(MotionCurves.FadeInSeconds, share =>
         {
-            _level = share;
+            // easeOut，和面板那一层（PanelStandIn.FadeIn）同一条
+            _level = 1 - Math.Pow(1 - share, 1.7);
             foreach (var thumbnail in _thumbnails.Values)
             {
-                thumbnail.SetOpacity(Alpha(share));
+                thumbnail.SetOpacity(Alpha(_level));
             }
 
             foreach (var badge in _badges)
             {
-                badge.Fade(Alpha(share));
+                badge.Fade(Alpha(_level));
             }
 
             if (share >= 1)
@@ -851,15 +912,16 @@ internal sealed partial class WindowSwitcherPanel : Window
         });
     }
 
-    /// <summary>淡入淡出的计时：share 从 0 走到 1，15 毫秒一步。盖在上面的小窗不归合成层管，只好自己一步步调。</summary>
+    /// <summary>淡入淡出的计时：share 从 0 走到 1，约一帧一步。盖在上面的小窗不归合成层管，只好自己一步步调。</summary>
     private Microsoft.UI.Dispatching.DispatcherQueueTimer Steps(double seconds, Action<double> step)
     {
-        var started = Environment.TickCount64;
+        // 不用 TickCount64：它 15.6 毫秒才走一格，0.12 秒的淡入只剩七八步
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var timer = DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromMilliseconds(15);
+        timer.Interval = TimeSpan.FromMilliseconds(8);
         timer.Tick += (sender, _) =>
         {
-            var share = Math.Min((Environment.TickCount64 - started) / (seconds * 1000), 1);
+            var share = Math.Min(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds / seconds, 1);
             if (share >= 1)
             {
                 sender.Stop();
@@ -947,7 +1009,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         FadeTools(true);
     }
 
-    /// <summary>三颗钮淡入、淡出（mac transition(.opacity)）；露着的时候挪到另一张上不重来，减弱动态效果时当场到位。</summary>
+    /// <summary>三颗钮淡入、淡出（mac transition(.opacity)，走的是卡片那条 glide）；露着的时候挪到另一张上不重来，减弱动态效果时当场到位。</summary>
     private void FadeTools(bool show)
     {
         _toolFade?.Stop();
@@ -959,7 +1021,33 @@ internal sealed partial class WindowSwitcherPanel : Window
             return;
         }
 
-        _toolFade = Steps(show ? MotionCurves.FadeInSeconds : MotionCurves.FadeOutSeconds, share => SetToolLevel(from + ((to - from) * share)));
+        var glide = MotionCurves.Of(MotionCurve.Glide)!.Value;
+        _toolFade = Steps(
+            glide.SettleSeconds,
+            share => SetToolLevel(Math.Clamp(SpringEase.Lerp(from, to, glide, share * glide.SettleSeconds), 0, 1)));
+    }
+
+    /// <summary>按下的那颗缩到 0.97、松开回来（mac PressScale：easeOut 0.1 秒；减弱动态效果时不缩）。</summary>
+    private void PressTools()
+    {
+        if (Motion.Reduced || _tools.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+
+        _toolPress?.Stop();
+        var from = _toolScale.ToArray();
+        var to = _toolButtons.Select(button => button.IsPressed ? 0.97 : 1).ToArray();
+        _toolPress = Steps(MotionCurves.FadeOutSeconds, share =>
+        {
+            var eased = 1 - ((1 - share) * (1 - share));
+            for (var index = 0; index < to.Length; index++)
+            {
+                _toolScale[index] = from[index] + ((to[index] - from[index]) * eased);
+            }
+
+            PaintTools();
+        });
     }
 
     private void SetToolLevel(double level)
@@ -982,7 +1070,6 @@ internal sealed partial class WindowSwitcherPanel : Window
             return;
         }
 
-        var pressed = _toolButtons.Select(button => button.IsPressed).ToArray();
         var shown = Enumerable.Range(0, _toolButtons.Length).Where(index => _toolButtons[index].Visibility == Visibility.Visible).ToArray();
         var origin = Origin();
         _toolLayer ??= new SwitcherLayer(_handle);
@@ -993,15 +1080,17 @@ internal sealed partial class WindowSwitcherPanel : Window
                 for (var place = 0; place < shown.Length; place++)
                 {
                     var center = new Vector2((float)((place * (ToolSide + ToolGap)) + (ToolSide / 2)), (float)(ToolSide / 2));
-                    PaintTool(ds, center, shown[place], pressed[shown[place]]);
+                    PaintTool(ds, center, shown[place], (float)_toolScale[shown[place]]);
                 }
             });
     }
 
-    /// <summary>一颗圆钮（which 同 _toolButtons 的先后）：深色 HUD 底 + 内描边，符号约 10 号粗；按着的时候缩一点。</summary>
-    private static void PaintTool(CanvasDrawingSession ds, Vector2 center, int which, bool pressed)
+    /// <summary>一颗圆钮（which 同 _toolButtons 的先后）：深色 HUD 底 + 内描边，符号约 10 号粗；整颗绕中心缩放 scale。</summary>
+    private static void PaintTool(CanvasDrawingSession ds, Vector2 center, int which, float scale)
     {
-        var radius = (float)(ToolSide / 2) - (pressed ? 1 : 0);
+        var before = ds.Transform;
+        ds.Transform = Matrix3x2.CreateScale(scale, center) * before;
+        var radius = (float)(ToolSide / 2);
         var line = (float)Theme.Shot.HudStrokeWidth;
         ds.FillCircle(center, radius, Theme.Shot.HudFill);
         ds.DrawCircle(center, radius - (line / 2), Theme.Shot.HudStroke, line);
@@ -1029,6 +1118,8 @@ internal sealed partial class WindowSwitcherPanel : Window
 
                 break;
         }
+
+        ds.Transform = before;
     }
 
     /// <summary>悬停的一颗钮：看得见的样子由 SwitcherLayer 画，这里是同一个位置的真按钮。</summary>
@@ -1056,14 +1147,20 @@ internal sealed partial class WindowSwitcherPanel : Window
                 asked(_hovered);
             }
         };
-        button.RegisterPropertyChangedCallback(ButtonBase.IsPressedProperty, (_, _) => PaintTools());
+        button.RegisterPropertyChangedCallback(ButtonBase.IsPressedProperty, (_, _) => PressTools());
         return button;
     }
 
+    /// <summary>内容的左上角在屏幕上哪（像素）。面板正在缩小时窗口比内容宽，内容居中。</summary>
     private unsafe System.Drawing.Point Origin()
     {
         var origin = new System.Drawing.Point(0, 0);
         PInvoke.ClientToScreen((HWND)_handle, &origin);
+        if (_sizing.IsRunning)
+        {
+            origin.X += (AppWindow.ClientSize.Width - _sizeTo.Width) / 2;
+        }
+
         return origin;
     }
 

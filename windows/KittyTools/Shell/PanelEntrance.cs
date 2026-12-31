@@ -1,0 +1,146 @@
+// 入场时动窗口本身（PLAN-v74，照 mac OverlayPanel 的 squeezeIn / riseIn）：一根弹簧逐帧把窗口从 from 摆到 End，外框、阴影、亚克力一起走。
+// - Squeeze：从窄一成、矮四分之一（顶边不动、左右居中）弹开，冲过头一点再回来（island）。设置 › 通用 › 动效「呼出面板时挤压弹开」。
+// - Rise：剪贴板卡片样式从屏幕底边升起（glide），只挪不改大小。升着的时候排在任务栏后面，看着是从任务栏底下出来；停稳了再放回最前。
+// 走着的时候内容要改高：改 End（mac setContentHeight 的 running.end），别另起一段。整扇的淡入是 PanelStandIn.FadeIn。
+// 系统关了动画效果时两个都不动（mac 同：只淡入）。
+// ponytail: 没有照 mac 夹到 60 帧——那是 mac 窗口服务器每帧重分配缓冲贵；这里高刷屏上掉帧再夹。
+using System.Runtime.InteropServices;
+using KittyTools.Core;
+using Microsoft.UI.Xaml;
+using Windows.Graphics;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Gdi;
+using Windows.Win32.UI.WindowsAndMessaging;
+
+namespace KittyTools;
+
+internal sealed partial class PanelEntrance
+{
+    private readonly Window _window;
+    private readonly FrameSpring _spring;
+    private RectInt32 _from;
+    private bool _behindTaskbar;
+
+    public PanelEntrance(Window window)
+    {
+        _window = window;
+        _spring = new FrameSpring(share =>
+        {
+            // 最后一步：弹簧已经自己停了
+            if (!_spring!.IsRunning)
+            {
+                Stop();
+                _window.AppWindow.MoveAndResize(End);
+                return;
+            }
+
+            _window.AppWindow.MoveAndResize(new RectInt32(
+                At(_from.X, End.X, share), At(_from.Y, End.Y, share), At(_from.Width, End.Width, share), At(_from.Height, End.Height, share)));
+        });
+    }
+
+    public bool IsRunning => _spring.IsRunning;
+
+    /// <summary>要停在哪（窗口的外框，物理像素）。走着的时候可以改。</summary>
+    public RectInt32 End { get; set; }
+
+    /// <summary>挤压弹开到此刻的框。</summary>
+    public void Squeeze()
+    {
+        if (!Begin())
+        {
+            return;
+        }
+
+        var (width, height) = (End.Width * 9 / 10, End.Height * 3 / 4);
+        _from = new RectInt32(End.X + ((End.Width - width) / 2), End.Y, width, height);
+        Go(MotionCurve.Island);
+    }
+
+    /// <summary>从屏幕底边升到此刻的框。</summary>
+    public void Rise()
+    {
+        if (!Begin())
+        {
+            return;
+        }
+
+        var center = End.X + (End.Width / 2);
+        var screen = Displays.MonitorBoundsAt(center, End.Y + (End.Height / 2));
+        // 起点是整整往下一个面板高（离屏幕底边的那 8 还露在屏里）；下面另接着一块屏时只退到这块屏的底边，不闯到那块屏上去
+        var drop = Displays.IsOnScreen(center, screen.Bottom + 1) ? Math.Max(0, screen.Bottom - End.Y - End.Height) : End.Height;
+        _from = End with { Y = End.Y + drop };
+        if (TaskbarAt(center, End.Y) is var taskbar && taskbar != IntPtr.Zero)
+        {
+            _behindTaskbar = true;
+            Order((HWND)taskbar);
+        }
+
+        Go(MotionCurve.Glide);
+    }
+
+    /// <summary>当场摆到终点（开始拖、又呼出一次）；没在走就什么都不做。</summary>
+    public void Finish()
+    {
+        var running = _spring.IsRunning;
+        Stop();
+        if (running)
+        {
+            _window.AppWindow.MoveAndResize(End);
+        }
+    }
+
+    /// <summary>停在眼下（窗口马上要收走）。</summary>
+    public void Stop()
+    {
+        _spring.Stop();
+        if (_behindTaskbar)
+        {
+            _behindTaskbar = false;
+            Order((HWND)new IntPtr(-1) /* HWND_TOPMOST */);
+        }
+    }
+
+    private bool Begin()
+    {
+        Finish();
+        var (position, size) = (_window.AppWindow.Position, _window.AppWindow.Size);
+        End = new RectInt32(position.X, position.Y, size.Width, size.Height);
+        return !Motion.Reduced;
+    }
+
+    private void Go(MotionCurve curve)
+    {
+        _window.AppWindow.MoveAndResize(_from);
+        _spring.Start(0, 1, MotionCurves.Of(curve)!.Value);
+    }
+
+    private static int At(int from, int to, double share) => (int)Math.Round(from + ((to - from) * share));
+
+    private void Order(HWND after) => PInvoke.SetWindowPos(
+        new HWND(WinRT.Interop.WindowNative.GetWindowHandle(_window)), after, 0, 0, 0, 0,
+        SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+
+    /// <summary>这块屏上的任务栏（主显示器一条，别的屏各一条）；没有（没开「在所有显示器上显示」、换了别的外壳）是 0。</summary>
+    private static IntPtr TaskbarAt(int x, int y)
+    {
+        var monitor = PInvoke.MonitorFromPoint(new System.Drawing.Point(x, y), MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
+        foreach (var name in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
+        {
+            var window = IntPtr.Zero;
+            while ((window = FindWindowExW(IntPtr.Zero, window, name, null)) != IntPtr.Zero)
+            {
+                if (PInvoke.MonitorFromWindow((HWND)window, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST) == monitor)
+                {
+                    return window;
+                }
+            }
+        }
+
+        return IntPtr.Zero;
+    }
+
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial IntPtr FindWindowExW(IntPtr parent, IntPtr after, string? className, string? title);
+}

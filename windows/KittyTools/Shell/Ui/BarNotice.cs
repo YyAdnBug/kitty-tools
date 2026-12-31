@@ -11,6 +11,12 @@ namespace KittyTools.Ui;
 
 internal static class BarNotice
 {
+    /// <summary>
+    /// 换上、换下时缩到多小（mac 就地提示和左半换样子一律 .blurReplace：缩一点、糊一下、淡变）。
+    /// ponytail: 不做那一下模糊——0.2 s 里看不出来，WinUI 的模糊要另挂一层效果画刷；真要加就在这两处换掉 Grow / ShrinkOut。
+    /// </summary>
+    public const float LeavingScale = 0.96f;
+
     /// <param name="actionKey">动作的键（剪贴板的「撤销」是 Ctrl+Z）：画成键帽跟在动作后面，字和动作之间单独一个「·」（mac BarNoticeView.undo）。</param>
     public static StackPanel Create(
         string text, string? actionText = null, Action? action = null, bool success = true, bool warning = false, string? actionKey = null)
@@ -84,7 +90,8 @@ internal static class BarNotice
                 content.Children.Add(KeyCap.Create(actionKey));
             }
 
-            var button = new Button
+            // HyperlinkButton 自带手形光标（mac .pointerStyle(.link)；WinUI 的 HyperlinkButton::Initialize），普通按钮要设光标得另写子类
+            var button = new HyperlinkButton
             {
                 Content = content,
                 Padding = new Thickness(2, 0, 2, 0),
@@ -93,6 +100,7 @@ internal static class BarNotice
                 VerticalAlignment = VerticalAlignment.Center,
             };
             AutomationProperties.SetName(button, actionText);
+            AutomationProperties.SetAutomationControlType(button, Microsoft.UI.Xaml.Automation.Peers.AutomationControlType.Button);
             button.Click += (_, _) => action();
             row.Children.Add(button);
         }

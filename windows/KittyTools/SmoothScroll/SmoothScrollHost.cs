@@ -109,7 +109,9 @@ internal static partial class SmoothScrollHost
         settings.SmoothScrollAccelerates,
         settings.SmoothScrollHorizontal,
         ScrollSmoothing.ParseModifier(settings.SmoothScrollOptionAction),
-        ScrollSmoothing.ParseModifier(settings.SmoothScrollControlAction));
+        ScrollSmoothing.ParseModifier(settings.SmoothScrollControlAction),
+        ScrollSmoothing.ParseMode(settings.SmoothScrollMode),
+        settings.SmoothScrollCommandZooms);
 
     /// <summary>屏幕这条边上拨滚轮做什么（设置里存的）。</summary>
     public static EdgeEffect Effect(ScreenEdge edge) => ScrollSmoothing.ParseEffect(EdgeValue(SettingsService.Current, edge));

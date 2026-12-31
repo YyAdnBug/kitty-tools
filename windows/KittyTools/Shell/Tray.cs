@@ -121,24 +121,35 @@ internal static unsafe partial class Tray
             hIcon = icon,
         };
         SetText(ref data.szTip, look.Tip);
-        if (!PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_MODIFY, in data))
+        lock (MotionGate)
         {
-            Log.Warn($"tray.modify-failed {Marshal.GetLastWin32Error()}");
-            if (icon != default)
+            // 正在走的那一段动画是旧样子画的：作废（TrayMotion.cs）
+            _motion++;
+            if (!PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_MODIFY, in data))
             {
-                PInvoke.DestroyIcon(icon);
+                Log.Warn($"tray.modify-failed {Marshal.GetLastWin32Error()}");
+                if (icon != default)
+                {
+                    PInvoke.DestroyIcon(icon);
+                }
+
+                return;
             }
 
-            return;
+            if (_icon != default)
+            {
+                PInvoke.DestroyIcon(_icon);
+            }
+
+            _icon = icon;
+            _look = look;
         }
 
-        if (_icon != default)
+        if (_working)
         {
-            PInvoke.DestroyIcon(_icon);
+            Breathe();
         }
 
-        _icon = icon;
-        _look = look;
         Log.Info($"tray.look badge={look.Badge} color={look.Color} update={look.Accent is not null}");
     }
 
@@ -187,6 +198,10 @@ internal static unsafe partial class Tray
         PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_SETVERSION, in version);
         _added = true;
         Log.Info("tray.added");
+        if (_working)
+        {
+            Breathe();
+        }
 
         var identifier = new NOTIFYICONIDENTIFIER
         {
@@ -205,8 +220,7 @@ internal static unsafe partial class Tray
     /// <summary>照 look 画一张；单色 / 角标画不出来（取不到像素、句柄用光）时退回应用图标。</summary>
     private static HICON DrawIcon(Look look)
     {
-        // 按主显示器现在的缩放取托盘该用的那一档，不拿 32 px 的大图标硬缩（PLAN §5.2）。不问 SM_CXSMICON：它是进程起来那一刻的缩放，后来改了不跟着变
-        var size = Math.Max(16, Core.MonitorLayout.Pixels(16, Displays.AtPoint(0, 0).Scale));
+        var size = IconSize;
         if (look is { Color: true, Badge: TrayBadge.None, Accent: null })
         {
             return AppIcon(size);
@@ -228,7 +242,14 @@ internal static unsafe partial class Tray
         return (HICON)drawn;
     }
 
-    /// <summary>截图自检用：这一种样子的像素（直通 alpha 的 BGRA）；彩色的底是应用图标，取不出是 null。</summary>
+    /// <summary>
+    /// 按主显示器现在的缩放取托盘该用的那一档，不拿 32 px 的大图标硬缩（PLAN §5.2）。不问 SM_CXSMICON：它是进程起来那一刻的缩放，后来改了不跟着变。
+    /// </summary>
+    private static int IconSize => Math.Max(16, Core.MonitorLayout.Pixels(16, Displays.AtPoint(0, 0).Scale));
+
+    private static byte[]? PixelsOf(Look look) => PixelsForProbe(IconSize, look.Color, look.Ink, look.Badge, look.Count, look.Accent);
+
+    /// <summary>这一种样子的像素（直通 alpha 的 BGRA；截图自检、图标的动画用）；彩色的底是应用图标，取不出是 null。</summary>
     internal static byte[]? PixelsForProbe(int size, bool color, Windows.UI.Color ink, TrayBadge badge, int count, Windows.UI.Color? update)
     {
         var app = color ? AppIcon(size) : default;
@@ -302,6 +323,12 @@ internal static unsafe partial class Tray
 
     public static void Remove()
     {
+        lock (MotionGate)
+        {
+            // 动画还在走的话到这儿为止：图标没了，后台那一头别再碰 _icon
+            _motion++;
+        }
+
         if (_added)
         {
             var data = new NOTIFYICONDATAW

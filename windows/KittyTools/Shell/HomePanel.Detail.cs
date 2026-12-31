@@ -304,16 +304,22 @@ internal sealed partial class HomePanel
         _noticeTimer = OneShot(HomeDetail.NoticeMs, () =>
         {
             _detailNotice = null;
-            if (_detail is not null)
+            if (_detail is not null && _detailNoticeView is { } leaving)
             {
-                Render();
+                Motion.ShrinkOut(leaving, BarNotice.LeavingScale, () =>
+                {
+                    if (_detail is not null)
+                    {
+                        Render();
+                    }
+                }, spring: Motion.KeyCap);
             }
         });
         Render();
         // 底栏每次重画都是新的一块：只在刚出来的那一下淡入，每 2 秒的刷新不再淡
         if (appears && _detailNoticeView is { } view)
         {
-            Motion.Appear(view);
+            Motion.Grow(view, BarNotice.LeavingScale, MotionCurve.Settle, anchorX: 0);
         }
     }
 
