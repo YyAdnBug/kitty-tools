@@ -2006,9 +2006,9 @@ public sealed partial class ClipboardPanel : UserControl
                 e.Handled = true;
                 ToggleQuickLook();
                 break;
-            case VirtualKey.Space when !control && !shift && _wasEmpty:
+            case VirtualKey.Space when !control && !shift && (_wasEmpty || _quickLook?.SelectedText is not null):
                 // PLAN-v26 C3（mac 58a336b4）：搜索框空着时空格开关放大预览（有字时空格照常打进搜索框）；没有选中的也吞掉、响一声，
-                // 按住不放的连发吞掉、不来回开关
+                // 按住不放的连发吞掉、不来回开关。大卡里选着字时有搜索词也收回（mac 那时键盘在大卡的正文上，CopyPlainTextView.onSpace）
                 e.Handled = true;
                 if (!e.KeyStatus.WasKeyDown)
                 {

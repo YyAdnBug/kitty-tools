@@ -586,7 +586,7 @@ internal sealed partial class ClipDialogHost : Grid
         }
     }
 
-    private void Save()
+    internal void Save()
     {
         if (_canSave?.Invoke() == false || _save is not { } save)
         {

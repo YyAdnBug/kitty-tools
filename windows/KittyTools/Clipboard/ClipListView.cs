@@ -221,7 +221,7 @@ internal sealed partial class ClipListView : Grid
         _selected = selected;
         foreach (var (gone, _) in _leaving.ToList())
         {
-            Drop(gone);
+            RemoveLens(gone);
         }
 
         // 展开着的那一行还在、选中去了别处（撤销删除）：它的透镜在原处淡出；还是那一行的话只是重画，直接换
@@ -484,7 +484,7 @@ internal sealed partial class ClipListView : Grid
                 old.IsHitTestVisible = false;
                 Canvas.SetZIndex(old, 0);
                 _leaving.Add((old, leavesAt));
-                Motion.FadeAway(old, MotionCurves.FadeOutSeconds, () => Drop(old));
+                Motion.FadeAway(old, MotionCurves.FadeOutSeconds, () => RemoveLens(old));
             }
             else if (_lens is not null)
             {
@@ -503,7 +503,7 @@ internal sealed partial class ClipListView : Grid
     }
 
     /// <summary>淡完了（或者等不及、列表换了）：旧透镜拿掉。</summary>
-    private void Drop(FrameworkElement lens)
+    private void RemoveLens(FrameworkElement lens)
     {
         _leaving.RemoveAll(item => ReferenceEquals(item.Lens, lens));
         _canvas.Children.Remove(lens);
