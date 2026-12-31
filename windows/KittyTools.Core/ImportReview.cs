@@ -208,9 +208,7 @@ public static class ImportReview
     public static string? BackupTitle(string fileName, DateTime now)
     {
         var name = Path.GetFileNameWithoutExtension(fileName);
-        if (name.StartsWith(DailyPrefix, StringComparison.Ordinal) &&
-            DateTime.TryParseExact(name[DailyPrefix.Length..], "yyyy-MM-dd", CultureInfo.InvariantCulture,
-                DateTimeStyles.None, out var day))
+        if (DailyDay(fileName) is { } day)
         {
             return Day(day, now);
         }
@@ -223,6 +221,16 @@ public static class ImportReview
         }
 
         return null;
+    }
+
+    /// <summary>每天自动备份那一份是哪天的；不是（导入前的、另存的带编号的）给 null。</summary>
+    public static DateTime? DailyDay(string fileName)
+    {
+        var name = Path.GetFileNameWithoutExtension(fileName);
+        return name.StartsWith(DailyPrefix, StringComparison.Ordinal) &&
+            DateTime.TryParseExact(name[DailyPrefix.Length..], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+            ? day
+            : null;
     }
 
     /// <summary>「10 月 7 日（昨天）」：今天 / 昨天 / N 天前。</summary>

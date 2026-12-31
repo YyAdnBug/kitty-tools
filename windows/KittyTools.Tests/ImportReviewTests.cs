@@ -8,6 +8,14 @@ namespace KittyTools.Tests;
 [TestClass]
 public sealed class ImportReviewTests
 {
+    [TestMethod]
+    public void DailyDayOnlyForTheDailyCopies()
+    {
+        Assert.AreEqual(new DateTime(2026, 10, 8), ImportReview.DailyDay(@"Kitty Tools 自动备份 2026-10-08.json"));
+        Assert.IsNull(ImportReview.DailyDay("Kitty Tools 自动备份 2026-10-08 3F9A.json"), "另存到别处的带编号，不算");
+        Assert.IsNull(ImportReview.DailyDay("Kitty Tools 导入前 2026-10-08 15.30.12.json"));
+    }
+
     private static SettingsArchive Archive(string preferences, string platform = SettingsArchive.WindowsPlatform)
     {
         using var document = JsonDocument.Parse(preferences);

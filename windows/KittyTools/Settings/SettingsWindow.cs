@@ -623,6 +623,13 @@ internal sealed partial class SettingsWindow : Window
             return;
         }
 
+        if (_currentPage == "general")
+        {
+            // 通用页「同步 ›」那一行的行尾、同步那一页的页头和各行：原地重写（KeepSyncRowsFresh）
+            _page.Status?.Invoke();
+            return;
+        }
+
         var replaced = _currentPage switch
         {
             "launcher" => !ReferenceEquals(SettingsService.Current.LauncherSearchEngines, _shownEngines),
@@ -1279,7 +1286,8 @@ internal sealed partial class SettingsWindow : Window
     {
         AddSubpageRow(T("权限"), string.Empty, () => OpenSubpage("general", "permissions"),
             new SettingsSummary.RowValue(PermissionsValue(missing), missing > 0));
-        AddSubpageRow(T("同步"), string.Empty, () => OpenSubpage("general", "sync"), SyncValue());
+        var sync = AddSubpageRow(T("同步"), string.Empty, () => OpenSubpage("general", "sync"), SyncValue());
+        _page.Status += () => SettingsUi.SetPushValue(sync, SyncValue());
         AddSubpageRow(T("备份与导出导入"), string.Empty, () => OpenSubpage("general", "backup"), BackupValue());
     }
 
@@ -1572,7 +1580,9 @@ internal sealed partial class SettingsWindow : Window
     {
         try
         {
-            if (ArchiveService.ExportProblem(sections) is { } problem)
+            // 导入时不肯全收的别写出去（mac exportProblem）：说清哪一类多了、先取消勾选什么
+            var archive = ArchiveService.Build(sections, password);
+            if (archive.ExportProblem() is { } problem)
             {
                 NoticeHost.Show(T("没能导出"), problem, NoticeTone.Warning);
                 return null;
@@ -1590,12 +1600,12 @@ internal sealed partial class SettingsWindow : Window
                 return null;
             }
 
-            if (ArchiveService.WriteFile(file.Path, ArchiveService.Build(sections, password)) is { } path)
+            if (ArchiveService.WriteFile(file.Path, archive) is { } path)
             {
                 return path;
             }
 
-            NoticeHost.Show(T("没能导出"), T("文件写不进去，或者内容超过了上限"), NoticeTone.Error);
+            NoticeHost.Show(T("没能导出"), T("文件写不进去（盘满了、被占着，或者没有写那个文件夹的权限）"), NoticeTone.Error);
         }
         catch (Exception ex)
         {
@@ -1961,6 +1971,8 @@ internal sealed partial class SettingsWindow : Window
             return;
         }
 
+        // 照新的保留天数、图片上限当场清（mac transfer.applied）；只有这次导了设置才归到导入头上说
+        var pruned = ClipboardService.Instance?.EnforceLimits() ?? 0;
         // 只勾了便签、便签这次又用不了：一类都没导进去，不能说「已导入」（mac title / summary）
         if (outcome.NotesSkipped && chosen.Count == 1)
         {
@@ -1971,6 +1983,7 @@ internal sealed partial class SettingsWindow : Window
         NoticeHost.Show(
             restoring is null ? T("已导入") : T("已恢复"),
             T("{0} 类", chosen.Count - (outcome.NotesSkipped ? 1 : 0)) + (outcome.Secrets > 0 ? T("，含密钥") : string.Empty) +
+            (pruned > 0 && chosen.Contains(ArchiveSection.Preferences) ? T("，清理了 {0} 条历史", pruned) : string.Empty) +
             (outcome.ClipsAdded + outcome.WordsAdded > 0 ? T("，新增片段 / 收藏 {0} 条、生词 {1} 条", outcome.ClipsAdded, outcome.WordsAdded) : string.Empty) +
             (outcome.NotesUnsaved
                 ? T("；便签没存上，稍后会自动再试")
@@ -2135,21 +2148,22 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>
     /// 一行的副标题下面另起一行橙字（mac 行 label 里再一个 Text 染橙：状态和问题两行都在，同步那一行、备份的两行）；读屏的名字也带上它。
     /// </summary>
-    private static void AddProblemLine(Border card, string problem)
+    private static TextBlock AddProblemLine(Border card, string problem)
     {
-        if (SettingsUi.DescriptionLabel(card)?.Parent is not StackPanel lines)
-        {
-            return;
-        }
-
-        lines.Children.Add(new TextBlock
+        var line = new TextBlock
         {
             Text = problem,
             FontSize = Theme.FontSize("Kitty.FontSize.Label"),
             Foreground = Theme.Caution(),
             TextWrapping = TextWrapping.Wrap,
-        });
-        AutomationProperties.SetName(card, T("{0}，{1}", AutomationProperties.GetName(card), problem));
+        };
+        if (SettingsUi.DescriptionLabel(card)?.Parent is StackPanel lines)
+        {
+            lines.Children.Add(line);
+            AutomationProperties.SetName(card, T("{0}，{1}", AutomationProperties.GetName(card), problem));
+        }
+
+        return line;
     }
 
     /// <summary>
@@ -2239,83 +2253,52 @@ internal sealed partial class SettingsWindow : Window
                 BuildPage("general");
             };
             controls.Children.Add(stop);
-            if (server is not null && status?.NeedsPassword == true)
-            {
-                var update = new Button { Content = T("更新密码…") };
-                update.Click += (_, _) => _ = UpdateSyncPasswordAsync();
-                controls.Children.Add(update);
-            }
-            if (status?.State == "confirm")
-            {
-                // 刹车停下的那一类：用户看过要删几条之后放行这一轮。
-                var resume = new Button { Content = T("继续同步") };
-                resume.Click += (_, _) =>
-                {
-                    Syncer.Instance?.ConfirmDeletions();
-                    BuildPage("general");
-                };
-                controls.Children.Add(resume);
-            }
-            else
-            {
-                var now = new Button { Content = T("立即同步") };
-                now.Click += (_, _) => _ = Syncer.Instance?.RoundAsync(manual: true);
-                controls.Children.Add(now);
-            }
+            // 这三颗和橙字出不出、写什么都由 ShowSyncState 管
+            var update = new Button { Content = T("更新密码…"), Visibility = Visibility.Collapsed };
+            update.Click += (_, _) => _ = UpdateSyncPasswordAsync();
+            controls.Children.Add(update);
+            // 刹车停下的那一类：用户看过要删几条之后放行这一轮，和「立即同步」换着出
+            var resume = new Button { Content = T("继续同步"), Visibility = Visibility.Collapsed };
+            resume.Click += (_, _) => Syncer.Instance?.ConfirmDeletions();
+            controls.Children.Add(resume);
+            var now = new Button { Content = T("立即同步") };
+            now.Click += (_, _) => _ = Syncer.Instance?.RoundAsync(manual: true);
+            controls.Children.Add(now);
 
-            var message = status?.Message;
-            var trouble = status?.State switch
-            {
-                "confirm" => string.IsNullOrEmpty(message) ? T("这一轮要删的太多，先停下来等你确认") : message,
-                "stopped" => string.IsNullOrEmpty(message) ? T("上一轮没同步成") : message,
-                "busy" => message,
-                _ => null,
-            };
             // 状态一行，出问题时另起一行橙字（两行都在，mac folderRow）
-            var folderCard = SettingsUi.Card(server is null ? T("同步文件夹") : T("同步服务器"), SyncStatusLine(status), controls);
-            if (trouble is not null)
-            {
-                AddProblemLine(folderCard, trouble);
-            }
-
+            var title = server is null ? T("同步文件夹") : T("同步服务器");
+            var folderCard = SettingsUi.Card(title, SyncStatusLine(status), controls);
+            var trouble = AddProblemLine(folderCard, string.Empty);
+            trouble.Visibility = Visibility.Collapsed;
+            var peers = SettingsUi.Card(T("其他电脑"), SyncPeersLine(status, server is not null));
             _content.Children.Add(Anchor(SyncRow, folderCard));
+            KeepSyncRowsFresh(() => ShowSyncState(title, folderCard, trouble, peers, update, resume, now));
 
-            var others = status?.Devices.Count ?? 0;
             // 先后照 mac SyncSection：设置与快捷键排第一，再便签、片段和收藏、生词本、网页搜索、翻译服务、状态屏的状态、提醒、启动器收藏
-            AddSyncSettingsPart(others);
+            AddSyncSettingsPart();
             // 便签（PLAN-v13）：没有账本，第一次合在选文件夹时已经问过，勾上不再问
             AddSyncPart(Core.Notes.NoteSyncFolder.NotesPart, T("便签"), T("连同正文里的图片"), Feature.Notes,
-                settings.SyncNotes, value => settings.SyncNotes = value, 0);
+                settings.SyncNotes, value => settings.SyncNotes = value, asks: false);
             // 剪贴板开着、片段插件添加着，哪个都同步（PLAN-v29 C1、PLAN-v48，mac clipsDetail）
             AddSyncPart(Core.Sync.ClipSync.Kind, T("片段和收藏"), T("文字的片段、收藏和收藏夹；图片和文件的收藏不同步"), Feature.Clipboard,
-                settings.SyncClips, value => settings.SyncClips = value, others, also: Feature.Snippets);
+                settings.SyncClips, value => settings.SyncClips = value, also: Feature.Snippets);
             AddSyncPart(Core.Sync.VocabularySync.Kind, T("生词本"), T("翻译里收藏的词句"), Feature.Translate,
-                settings.SyncVocabulary, value => settings.SyncVocabulary = value, others);
+                settings.SyncVocabulary, value => settings.SyncVocabulary = value);
             AddSyncPart(Core.Sync.EngineSync.Kind, T("网页搜索与快捷链接"), T("启动器里的网页搜索和快捷链接"), Feature.Launcher,
-                settings.SyncEngines, value => settings.SyncEngines = value, others);
+                settings.SyncEngines, value => settings.SyncEngines = value);
             // 设置、翻译服务、提醒、启动器收藏四行是「短副标题 + ⓘ」（mac SyncSection.part 的 info）
             AddSyncPart(Core.Sync.ServiceSync.Kind, T("翻译服务"), T("服务、顺序和设置，密钥不同步"), Feature.Translate,
-                settings.SyncServices, value => settings.SyncServices = value, others, info: T("别的电脑上要自己填一次密钥。"));
+                settings.SyncServices, value => settings.SyncServices = value, info: T("别的电脑上要自己填一次密钥。"));
             AddSyncPart(Core.Sync.StatusPresetSync.Kind, T("状态屏的状态"), T("状态屏里自己写的那几个状态"), Feature.StatusScreen,
-                settings.SyncStatuses, value => settings.SyncStatuses = value, others);
+                settings.SyncStatuses, value => settings.SyncStatuses = value);
             AddSyncPart(Core.Sync.ReminderSync.Kind, T("提醒"), T("提醒和各自的时间，几台都会响"), Feature.Reminders,
-                settings.SyncReminders, value => settings.SyncReminders = value, others,
+                settings.SyncReminders, value => settings.SyncReminders = value,
                 info: T("有哪些提醒、各自的时间和方式都同步；几台都开着时几台都响。"));
             AddSyncPart(Core.Sync.LauncherFavoriteSync.Kind, T("启动器收藏"), T("空搜索框里收藏的那几个"), Feature.Launcher,
-                settings.SyncLauncher == true, value => settings.SyncLauncher = value, others,
+                settings.SyncLauncher == true, value => settings.SyncLauncher = value,
                 info: T("这台没装的应用不显示，装上就回来。只在 Windows 电脑之间同步。"));
 
-            // 其他电脑：名字（多久之前有改动）（mac peersLine；时刻是那台子文件夹里最后一次有文件变的时候）
-            var peers = status is { Peers.Count: > 0 }
-                ? L10n.List(status.Peers.Select(peer => peer.Seen > 0
-                    ? T("{0}（{1}有改动）", peer.Name, SyncAgo(DateTimeOffset.FromUnixTimeMilliseconds(peer.Seen).ToLocalTime()))
-                    : peer.Name))
-                : status is { LastSync: > 0 }
-                    ? server is null
-                        ? T("还没有——在另一台电脑的 设置 › 通用 › 同步 里选同一个文件夹")
-                        : T("还没有——在另一台电脑的 设置 › 通用 › 同步 里连同一个服务器上的同一个文件夹")
-                    : T("同步一轮之后列在这里");
-            _content.Children.Add(Anchor("general.syncPeers", SettingsUi.Card(T("其他电脑"), peers)));
+            _content.Children.Add(Anchor("general.syncPeers", peers));
         }
 
         // 页脚只留「文件不加密」这一句（PLAN-v28 X6：页脚只留三种）
@@ -2323,16 +2306,98 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
+    /// 开着同步的这一页跟着走（mac 看着 NoteSyncer 的状态和每分钟的 tick）：一轮开始、结束（OnSyncChanged），设置存过，和每过一分钟
+    /// （「3 分钟前」自己往前走）各重写一遍；同步在别处关掉了就整页重建。
+    /// </summary>
+    private void KeepSyncRowsFresh(Action show)
+    {
+        var page = _page;
+        show();
+        _page.Status += () =>
+        {
+            if (Syncer.Instance?.Enabled != false)
+            {
+                show();
+                return;
+            }
+
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (ReferenceEquals(page, _page))
+                {
+                    RebuildIfShowing("general", "sync");
+                }
+            });
+        };
+        var minute = DispatcherQueue.CreateTimer();
+        minute.Interval = TimeSpan.FromMinutes(1);
+        minute.Tick += (_, _) => page.Status?.Invoke();
+        minute.Start();
+        _pageStops.Add(minute.Stop);
+    }
+
+    /// <summary>文件夹 / 服务器那一行的状态、橙字、按钮和「其他电脑」照此刻的重写一遍（不重建：焦点、滚动都不动）。</summary>
+    private void ShowSyncState(string title, Border card, TextBlock trouble, Border peers, Button update, Button resume, Button now)
+    {
+        var status = Syncer.Instance?.Status;
+        var line = SyncStatusLine(status);
+        SettingsUi.SetDescription(card, line);
+        SettingsUi.SetDescription(peers, SyncPeersLine(status, Syncer.IsServer));
+        // 正合着的这一会儿橙字和按钮不动：停着的时候每 20 秒也合一轮，不然它们跟着闪
+        if (status?.State != "syncing")
+        {
+            var problem = status?.State switch
+            {
+                "confirm" => T("这一轮要删掉 {0} 条（便签是放进「最近删除」），先停下来等你确认", status.PendingDeletions),
+                "stopped" or "busy" => status.Detail,
+                _ => string.Empty,
+            };
+            trouble.Text = problem;
+            trouble.Visibility = problem.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            update.Visibility = Syncer.IsServer && status?.NeedsPassword == true ? Visibility.Visible : Visibility.Collapsed;
+            var waiting = status?.State == "confirm";
+            var (hidden, shown) = waiting ? (now, resume) : (resume, now);
+            var focused = hidden.FocusState;
+            hidden.Visibility = Visibility.Collapsed;
+            shown.Visibility = Visibility.Visible;
+            if (focused != FocusState.Unfocused)
+            {
+                // 藏起来的那颗拿着焦点：交给换上来的（晚一拍：刚露出来的还拿不到焦点）
+                DispatcherQueue.TryEnqueue(() => shown.Focus(focused));
+            }
+        }
+
+        AutomationProperties.SetName(card, trouble.Text.Length > 0 ? T("{0}，{1}", T("{0}，{1}", title, line), trouble.Text) : T("{0}，{1}", title, line));
+        AutomationProperties.SetName(peers, T("{0}，{1}", T("其他电脑"), SettingsUi.DescriptionOf(peers)));
+    }
+
+    /// <summary>其他电脑：名字（多久之前有改动）（mac peersLine；时刻是那台子文件夹里最后一次有文件变的时候）。</summary>
+    private static string SyncPeersLine(SyncStatus? status, bool server)
+        => status is { Peers.Count: > 0 }
+            ? L10n.List(status.Peers.Select(peer => peer.Seen > 0
+                ? T("{0}（{1}有改动）", peer.Name, SyncAgo(DateTimeOffset.FromUnixTimeMilliseconds(peer.Seen).ToLocalTime()))
+                : peer.Name))
+            : status is { LastSync: > 0 }
+                ? server
+                    ? T("还没有——在另一台电脑的 设置 › 通用 › 同步 里连同一个服务器上的同一个文件夹")
+                    : T("还没有——在另一台电脑的 设置 › 通用 › 同步 里选同一个文件夹")
+                : T("同步一轮之后列在这里");
+
+    /// <summary>已经有别的电脑在同步（勾上一类要不要先问一句；现看，开着这一页时第一轮才合完）。</summary>
+    private static bool HasSyncPeers => Syncer.Instance?.Status.Devices.Count > 0;
+
+    /// <summary>
     /// 同步的一类：勾上才同步；它跟着的功能关着时说一声（勾着也先不同步，Syncer 里同样这么判断）。
     /// 勾上一类会是它第一次合、文件夹里又已经有别的电脑时，先问「合在一起？」（同 mac SyncSection.part）；不合就把开关拨回去。
     /// </summary>
-    /// <remarks>also：这一类还跟着的另一个功能（片段与收藏跟着剪贴板、片段，PLAN-v29 C1）：哪个开着都同步，都关着才说先不同步。</remarks>
-    private void AddSyncPart(string kind, string title, string detail, Feature feature, bool value, Action<bool> set, int others, Feature? also = null,
-        string? info = null)
+    /// <remarks>also：这一类还跟着的另一个功能（片段与收藏跟着剪贴板、片段，PLAN-v29 C1）：哪个开着都同步，都关着才说先不同步。
+    /// asks：第一次合之前问一句「合在一起？」（便签在选文件夹时问过了，不再问）。</remarks>
+    private void AddSyncPart(string kind, string title, string detail, Feature feature, bool value, Action<bool> set, Feature? also = null,
+        string? info = null, bool asks = true)
     {
         var toggle = SettingsUi.Toggle(value, async isOn =>
         {
-            if (isOn && others > 0 && Syncer.Instance?.Joins(kind) == true &&
+            if (isOn && asks && HasSyncPeers && Syncer.Instance?.Joins(kind) == true &&
                 !await ConfirmJoinAsync(T("「{0}」和已经在同步的电脑合在一起？", title), null))
             {
                 BuildPage("general");
@@ -2381,7 +2446,7 @@ internal sealed partial class SettingsWindow : Window
     /// 「设置与快捷键」（PLAN-v21）：settings 和 windows-settings 两类一个开关，不跟着哪个功能。勾上时还没合过、文件夹里又有别的电脑，
     /// 先问：第一次合是整个跟着别的电脑（D7，同 mac）。升级上来、已经开着同步的人这一行先不勾（SyncSettings 是 null），说一句是新的。
     /// </summary>
-    private void AddSyncSettingsPart(int others)
+    private void AddSyncSettingsPart()
     {
         var settings = SettingsService.Current;
         // 短副标题 + ⓘ（mac：「各页的设置、快捷键和功能开关」，ⓘ 写跟着这台电脑的不同步）
@@ -2390,7 +2455,7 @@ internal sealed partial class SettingsWindow : Window
             : T("各页的设置、快捷键和功能开关");
         Anchor("general.syncSettings", AddToggle(T("设置与快捷键"), detail, settings.SyncSettings == true, async isOn =>
         {
-            if (isOn && others > 0 && Syncer.Instance?.Joins(Core.Sync.SettingsSync.WindowsKind) == true &&
+            if (isOn && HasSyncPeers && Syncer.Instance?.Joins(Core.Sync.SettingsSync.WindowsKind) == true &&
                 !await ConfirmJoinAsync(SettingsJoinTitle, null, SettingsJoinNote))
             {
                 BuildPage("general");
@@ -6466,7 +6531,7 @@ internal sealed partial class SettingsWindow : Window
         Microsoft.UI.Xaml.Application.Current.Exit();
     }
 
-    private void OpenDataDirectory()
+    internal static void OpenDataDirectory()
     {
         try
         {

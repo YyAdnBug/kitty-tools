@@ -14,9 +14,11 @@
 //   附加校验数据是各服务的「id、种类、协议、地址、走不走 DeepLX」，参数和 mac 一字不差，两边的文件才能互相解开。
 // 读文件当成不可信输入：不认识的、类型不对的、超出范围的项都丢掉；条数有上限（同 mac：收藏夹 200、条目 5000）。
 using System.Globalization;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using KittyTools.Core.Notes;
 
 namespace KittyTools.Core;
 
@@ -407,6 +409,100 @@ public sealed class SettingsArchive
         {
             return (null, ReadFailure.Unreadable);
         }
+    }
+
+    /// <summary>「便签」导入时肯不肯全收（mac notesFit）：条数、每条正文的大小都在上限里。</summary>
+    private bool NotesFit => Notes is null || Notes.Count <= NoteEntry.MaxNotes && !HasLongNote;
+
+    private bool HasLongNote => Notes is { } notes && notes.Any(note =>
+        note.TryGetProperty("body", out var body) && Encoding.UTF8.GetByteCount(body.GetString() ?? string.Empty) > Note.MaxBodyBytes);
+
+    private static int EncodedSize(SettingsArchive archive) => Encoding.UTF8.GetByteCount(Write(archive));
+
+    /// <summary>
+    /// 手动导出前查一遍（mac exportProblem）：导入时不肯全收的就别写出去，不然被悄悄截掉、没人知道少了。null = 没问题，否则是说给用户的一句。
+    /// </summary>
+    public string? ExportProblem()
+    {
+        if (Clips?.Count > MaxClips)
+        {
+            return T("片段和文字收藏超过 {0} 条，先取消勾选「片段与收藏」", MaxClips);
+        }
+
+        if (ClipGroups?.Count > MaxGroups)
+        {
+            return T("收藏夹超过 {0} 个，先取消勾选「片段与收藏」", MaxGroups);
+        }
+
+        if (Vocabulary?.Count > MaxWords)
+        {
+            return T("生词本超过 {0} 条，先取消勾选「生词本」", MaxWords);
+        }
+
+        if (Notes?.Count > NoteEntry.MaxNotes)
+        {
+            return T("便签超过 {0} 条，先取消勾选「便签」", NoteEntry.MaxNotes);
+        }
+
+        if (!NotesFit)
+        {
+            return T("有便签的正文超过 {0} MB，先取消勾选「便签」", Note.MaxBodyBytes >> 20);
+        }
+
+        return EncodedSize(this) <= MaxFileBytes ? null
+            : Notes is { Count: > 0 } ? T("内容太多，先取消勾选「片段与收藏」或「便签」")
+            : T("内容太多，先取消勾选「片段与收藏」");
+    }
+
+    /// <summary>
+    /// 备份用（每日一份、导入前一份；mac SettingsBackup.payload）：哪一类多到导入时不肯收就不带哪一类、别的照备；条数都没超、只是整个文件太大时，
+    /// 先去掉编出来最大的那一类，还大再去掉次大的。返回少了什么（设置页橙字），一类没少是 null；空着的、文件里本来就没有的不会被说成「太多」。
+    /// </summary>
+    public string? FitForBackup()
+    {
+        var longNote = Notes?.Count <= NoteEntry.MaxNotes && HasLongNote;
+        // 先后照表单上的顺序
+        var parts = new (string Title, bool Over, SettingsArchive Alone, Action Drop)[]
+        {
+            (T("片段与收藏"), Clips?.Count > MaxClips || ClipGroups?.Count > MaxGroups, new() { Clips = Clips, ClipGroups = ClipGroups },
+                () => (Clips, ClipGroups) = (null, null)),
+            (T("生词本"), Vocabulary?.Count > MaxWords, new() { Vocabulary = Vocabulary }, () => Vocabulary = null),
+            (T("便签"), !NotesFit, new() { Notes = Notes }, () => Notes = null),
+        };
+        var dropped = parts.Where(part => part.Over).Select(part => part.Title).ToHashSet(StringComparer.Ordinal);
+        foreach (var part in parts.Where(part => part.Over))
+        {
+            part.Drop();
+        }
+
+        if (EncodedSize(this) > MaxFileBytes)
+        {
+            foreach (var part in parts
+                         .Where(part => !part.Over && (part.Alone.Clips?.Count > 0 || part.Alone.Vocabulary?.Count > 0 || part.Alone.Notes?.Count > 0))
+                         .OrderByDescending(part => EncodedSize(part.Alone)))
+            {
+                part.Drop();
+                dropped.Add(part.Title);
+                if (EncodedSize(this) <= MaxFileBytes)
+                {
+                    break;
+                }
+            }
+        }
+
+        var names = parts.Select(part => part.Title).Where(title => dropped.Contains(title) && !(longNote && title == T("便签"))).ToList();
+        var notes = new List<string>();
+        if (names.Count > 0)
+        {
+            notes.Add(T("{0}太多，自动备份里没带，可以手动导出", L10n.List(names)));
+        }
+
+        if (longNote)
+        {
+            notes.Add(T("有便签的正文超过 {0} MB，自动备份里没带便签", Note.MaxBodyBytes >> 20));
+        }
+
+        return notes.Count == 0 ? null : L10n.Clauses(notes);
     }
 
     /// <summary>写成文件的文字（R85：中文、表情原样写，不转成 \uXXXX）。</summary>

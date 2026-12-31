@@ -1424,7 +1424,7 @@ internal static partial class UiSnapshotProbe
                 await SyncShotAsync("settings-sync-server-busy", 600);
                 // PLAN-v26 I4：服务器不认密码之后那一行（「更新密码…」）和换密码的对话框
                 syncer.Status.State = "stopped";
-                syncer.Status.Message = new WebDavFailure(WebDavError.Unauthorized).Message + "；先不再自动重试，点「更新密码…」或「立即同步」";
+                syncer.Status.Message = T("服务器不认这个用户名或密码，先不自动重试了（免得被当成在试密码）：点「更新密码…」填新的（有的服务要用网页上另外生成的应用密码）");
                 syncer.Status.NeedsPassword = true;
                 settings.RebuildForProbe();
                 settings.ScrollToSectionForProbe("同步");

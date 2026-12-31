@@ -185,6 +185,7 @@ public sealed class NoteSyncRunnerTests
             var braked = b.Round(folder, T0 + 400);
             Assert.AreEqual("confirm", braked.State);
             Assert.AreEqual(25, braked.Waiting[NoteSyncFolder.NotesPart]);
+            Assert.AreEqual("这一轮要把 25 条便签放进「最近删除」", braked.Message, "便签不是删掉");
             Assert.AreEqual(25, b.Book.Active.Count, "刹车时一条都不动");
             var confirmed = b.Round(folder, T0 + 500, braked.Waiting);
             Assert.AreNotEqual("confirm", confirmed.State);

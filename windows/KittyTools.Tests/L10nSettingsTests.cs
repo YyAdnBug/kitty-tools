@@ -40,7 +40,7 @@ public sealed class L10nSettingsTests
         Assert.AreEqual("Oct 3 (5 days ago)", ImportReview.BackupTitle("Kitty Tools 自动备份 2026-10-03.json", now));
         StringAssert.StartsWith(ImportReview.BackupTitle("Kitty Tools 导入前 2026-10-08 15.30.12.json", now), "Before Import · Oct 8 (Today) ");
         Assert.AreEqual("Oct 7 (Yesterday)", BackupPlan.Describe(now.AddDays(-1), now));
-        var (title, _, buttons) = BackupPlan.Wording("x", now.AddDays(-1), lost: false, now);
+        var (title, _, buttons) = BackupPlan.Wording("x", now.AddDays(-1), lost: false, @"C:\data", settingsDay: null, now);
         Assert.AreEqual("Data can’t be opened", title);
         Assert.AreEqual(3, buttons.Length);
     }

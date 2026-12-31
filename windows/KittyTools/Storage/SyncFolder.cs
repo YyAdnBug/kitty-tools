@@ -29,7 +29,24 @@ internal sealed class SyncStatus
 {
     public string State { get; set; } = "off";
 
-    public string Message { get; set; } = string.Empty;
+    private string _message = string.Empty;
+
+    /// <summary>停下、忙着、等确认时的那句（短，顶部提示用）。</summary>
+    public string Message
+    {
+        get => _message;
+        set
+        {
+            if (_message != value)
+            {
+                _message = value;
+                Detail = SyncAttention.Detail(value, Syncer.IsServer);
+            }
+        }
+    }
+
+    /// <summary>同一件事写全了的：为什么、能怎么办（设置 › 通用 › 同步那一行的橙字）。换了一句时当场算：靠刚翻出来的认是哪一句。</summary>
+    public string Detail { get; private set; } = string.Empty;
 
     public long LastSync { get; set; }
 
@@ -280,6 +297,7 @@ internal sealed partial class Syncer
         {
             StopTimer();
             _againManual = false;
+            _pending.Clear();
             if (Status.State != "off")
             {
                 Status.State = "off";
@@ -328,10 +346,11 @@ internal sealed partial class Syncer
         }
     }
 
-    /// <summary>刹车之后用户点了「照样同步」：下一轮放过不超过当时那么多条的删除。</summary>
+    /// <summary>刹车之后用户点了「继续」（设置页、顶部提示上的）：下一轮放过不超过当时那么多条的删除。点的时候可能正好在合下一轮，所以不看
+    /// Status.State，有等着的就算。</summary>
     public void ConfirmDeletions()
     {
-        if (Status.State == "confirm")
+        if (_pending.Count > 0)
         {
             _confirmed = new Dictionary<string, int>(_pending, StringComparer.Ordinal);
         }
@@ -484,7 +503,7 @@ internal sealed partial class Syncer
             Status.NeedsPassword = unauthorized;
             _problem = unauthorized ? SyncAttention.Unauthorized : SyncAttention.Forbidden;
             Halt("stopped", unauthorized
-                ? T("{0}；先不再自动重试，点「更新密码…」或「立即同步」", failure.Message)
+                ? T("服务器不认这个用户名或密码，先不自动重试了（免得被当成在试密码）：点「更新密码…」填新的（有的服务要用网页上另外生成的应用密码）")
                 : T("{0}；先不再自动重试，改好权限后点「立即同步」", failure.Message));
             Log.Info($"sync.server-rejected status={(unauthorized ? 401 : 403)}");
             return;
@@ -556,11 +575,18 @@ internal sealed partial class Syncer
         if (result.Waiting.Count > 0)
         {
             _pending = new Dictionary<string, int>(result.Waiting, StringComparer.Ordinal);
-            _confirmed = new Dictionary<string, int>(StringComparer.Ordinal);
+            // 合着的这一会儿点了「继续」的（_confirmed 换成了新的一份）留给接着的那一轮
+            if (ReferenceEquals(_confirmed, allowance))
+            {
+                _confirmed = new Dictionary<string, int>(StringComparer.Ordinal);
+            }
+
             // 条数变了才再提示一次（照 mac：每 20 秒弹一次太吵）。
             if (_braked != Status.PendingDeletions)
             {
-                NoticeHost.Show(T("同步先停下了"), T("{0}（设置 › 通用 › 同步）", result.Message), NoticeTone.Warning);
+                NoticeHost.Show(result.OnlyNotesWait ? T("便签同步先停下了") : T("同步先停下了"), result.Message, NoticeTone.Warning,
+                    new NoticeAction(T("继续"), ConfirmDeletions),
+                    NoticeActions.AppSettingsSubpage("general", "sync", T("打开同步设置")));
             }
 
             _braked = Status.PendingDeletions;

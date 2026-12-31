@@ -49,7 +49,7 @@ public enum WebDavError
     Busy,
     Full,
 
-    /// <summary>3xx：服务器让改用别的地址（不自动跳）。</summary>
+    /// <summary>3xx：服务器让改用别的地址（不自动跳）。转到别的主机时 Reason 是那台的主机名（带端口）：出错的话里只有它写主机名，要人照着填。</summary>
     Moved,
     Status,
     Invalid,
@@ -73,12 +73,19 @@ public sealed record WebDavFailure(WebDavError Error, string? Reason = null, int
         WebDavError.Exists => T("服务器上已经有同名的了"),
         WebDavError.Busy => T("服务器说请求太多，过一会儿再试"),
         WebDavError.Full => T("服务器上的空间满了"),
-        WebDavError.Moved => T("服务器让改用别的地址，检查地址是不是写全了"),
+        WebDavError.Moved => Reason is { } host
+            ? T("连不上服务器：{0}", T("转到了 {0}，请直接填这个地址", host))
+            : T("服务器让改用别的地址，检查地址是不是写全了"),
         WebDavError.Status => T("服务器出错（HTTP {0}）", Status),
         WebDavError.Incomplete => T("文件太多，服务器没有全部列出来，先不同步"),
         WebDavError.Disk => T("这台电脑上的同步副本写不进去（磁盘满了，或者被别的程序占着）"),
         _ => T("服务器回的东西看不懂，可能不是 WebDAV 地址"),
     };
+
+    /// <summary>服务器让换地址（3xx）：转到了哪台主机（mac WebDAV.Challenge.foreign）；还是这一台、没说转到哪的只说检查地址。</summary>
+    public static WebDavFailure Redirected(int status, Uri from, Uri? location)
+        => new(WebDavError.Moved, location is { IsAbsoluteUri: true, Authority: { Length: > 0 } host } &&
+            !string.Equals(host, from.Authority, StringComparison.OrdinalIgnoreCase) ? host : null, status);
 
     /// <summary>HTTP 状态码 → 出错（2xx 不该走到这里）。</summary>
     public static WebDavFailure FromStatus(int status, TimeSpan? retryAfter = null) => status switch
@@ -452,7 +459,7 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
         }
     }
 
-    private readonly record struct Reply(int Status, byte[] Body, TimeSpan? RetryAfter, bool WantsDigest, string? Link);
+    private readonly record struct Reply(int Status, byte[] Body, TimeSpan? RetryAfter, bool WantsDigest, string? Link, Uri? Location);
 
     /// <summary>发一个请求：401 而且服务器要 Digest 时换 Digest 的 client 重发一次；还是 401 就是用户名密码不对；3xx 当错。</summary>
     private async Task<Reply> SendAsync(
@@ -474,7 +481,7 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
 
             if (reply.Status is >= 300 and < 400)
             {
-                throw new WebDavException(WebDavFailure.FromStatus(reply.Status));
+                throw new WebDavException(WebDavFailure.Redirected(reply.Status, url, reply.Location));
             }
 
             return reply;
@@ -527,7 +534,7 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
             challenge => string.Equals(challenge.Scheme, "Digest", StringComparison.OrdinalIgnoreCase));
         // 分页的下一页（ListAsync）；几条 Link 头合成一条看
         var link = response.Headers.TryGetValues("Link", out var links) ? string.Join(", ", links) : null;
-        return new Reply((int)response.StatusCode, body, retryAfter, wantsDigest, link);
+        return new Reply((int)response.StatusCode, body, retryAfter, wantsDigest, link, response.Headers.Location);
     }
 
     /// <summary>等太久没回应。</summary>

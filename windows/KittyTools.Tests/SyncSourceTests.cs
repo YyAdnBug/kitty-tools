@@ -448,6 +448,8 @@ public sealed class SyncSourceTests
         var result = node.Round(folder, ref now, confirmBrakes: false);
         Assert.AreEqual("confirm", result.State);
         Assert.AreEqual(25, result.Waiting[ClipSync.Kind]);
+        Assert.IsFalse(result.OnlyNotesWait);
+        Assert.AreEqual("这一轮要删掉 25 条片段与收藏里的东西", result.Message);
         Assert.AreEqual(published, File.ReadAllText(ownPath), "没确认之前不把删除写出去");
         Assert.AreEqual(ledger, clips.LedgerText, "账本也不动");
         Assert.IsTrue(File.ReadAllText(Path.Combine(folder, SyncDisk.KindPath("WIN-A", VocabularySync.Kind)))

@@ -51,7 +51,8 @@ internal static class ArchiveService
     public static volatile string? CopyProblem;
 
     /// <summary>
-    /// 这台电脑上今天那份没写成的原因（设置页「已有的备份」下面的橙字，mac Prefs.settingsBackupProblem）；写成了、今天已经有了就清掉。
+    /// 这台电脑上今天那份没写成的原因，或者写成了但哪一类太多没带（设置页「已有的备份」下面的橙字，mac Prefs.settingsBackupProblem）；
+    /// 下一次写成了、一类没少就清掉。
     /// 同 CopyProblem 只记在这次运行里（mac 记在偏好里，重开还在：ponytail，要跨重启再记进设置）。
     /// </summary>
     public static volatile string? DailyProblem;
@@ -132,23 +133,6 @@ internal static class ArchiveService
         Notes = sections.Contains(ArchiveSection.Notes) ? archive.Notes : null,
     };
 
-    /// <summary>手动导出前先看能不能带便签（mac exportProblem 的便签那两句）；null = 没问题。</summary>
-    public static string? ExportProblem(IReadOnlyCollection<ArchiveSection> sections)
-    {
-        if (!sections.Contains(ArchiveSection.Notes) || NoteStore.Instance is not { } notes)
-        {
-            return null;
-        }
-
-        var entries = notes.Book.Exportable.Select(NoteEntry.From).OfType<NoteEntry>().ToList();
-        if (entries.Count > NoteEntry.MaxNotes)
-        {
-            return T("便签超过 {0} 条，先取消勾选「便签」", NoteEntry.MaxNotes);
-        }
-
-        return NoteEntry.Fit(entries) ? null : T("有便签的正文超过 1 MB，先取消勾选「便签」");
-    }
-
     /// <summary>写成文件的文字（Core SettingsArchive.Write：mac 读得了的写法，中文不转义）。</summary>
     public static string Encode(SettingsArchive archive) => SettingsArchive.Write(archive);
 
@@ -157,7 +141,10 @@ internal static class ArchiveService
     /// <summary>App 的版本（文件里的 version，mac 必填）。</summary>
     private static string AppVersion => typeof(ArchiveService).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
-    /// <summary>按勾选的类别从本机组一份文件；<paramref name="password"/> 不为空时把密钥加密带上。</summary>
+    /// <summary>
+    /// 按勾选的类别从本机组一份文件；<paramref name="password"/> 不为空时把密钥加密带上。有多少装多少，不在这里截：
+    /// 超了上限的，手动导出前 <see cref="SettingsArchive.ExportProblem"/> 拦下来说清楚，备份由 <see cref="SettingsArchive.FitForBackup"/> 整类去掉并说一声。
+    /// </summary>
     public static SettingsArchive Build(
         IReadOnlyCollection<ArchiveSection> sections,
         string? password = null)
@@ -223,7 +210,6 @@ internal static class ArchiveService
         {
             archive.Clips = clips.Items
                 .Where(entry => entry.Kind == ClipKind.Text && ClipboardStore.IsRetained(entry))
-                .Take(SettingsArchive.MaxClips)
                 .Select(entry => new SettingsArchive.ArchiveClip
                 {
                     Text = entry.Text,
@@ -239,7 +225,6 @@ internal static class ArchiveService
             archive.ClipGroups = clips.Groups
                 .OrderBy(group => group.Position)
                 .Select(group => group.Name)
-                .Take(SettingsArchive.MaxGroups)
                 .ToList();
         }
 
@@ -258,19 +243,14 @@ internal static class ArchiveService
                 .ToList();
         }
 
-        // 便签（PLAN-v13）：这次用不了（库没开成）就不带这一类（null），不能写一份空的；条数、单条正文超了上限也不带
-        // （手动导出时 ExportProblem 先拦下来说清楚）。
+        // 便签（PLAN-v13）：这次用不了（库没开成）就不带这一类（null），不能写一份空的。
         if (sections.Contains(ArchiveSection.Notes) && NoteStore.Instance is { } notes)
         {
-            var entries = notes.Book.Exportable.Select(NoteEntry.From).OfType<NoteEntry>().ToList();
-            if (NoteEntry.Fit(entries))
+            archive.Notes = notes.Book.Exportable.Select(NoteEntry.From).OfType<NoteEntry>().Select(entry =>
             {
-                archive.Notes = entries.Select(entry =>
-                {
-                    using var document = JsonDocument.Parse(entry.Json());
-                    return document.RootElement.Clone();
-                }).ToList();
-            }
+                using var document = JsonDocument.Parse(entry.Json());
+                return document.RootElement.Clone();
+            }).ToList();
         }
 
         if (!string.IsNullOrEmpty(password) && archive.TranslateServices is { } services)
@@ -404,18 +384,25 @@ internal static class ArchiveService
     }
 
     /// <summary>
-    /// 每天一份自动备份（留 7 份），返回写好的路径。archive 要先在 UI 线程上 <see cref="Build"/> 好
-    /// （REVIEW R47：剪贴板列表和翻译历史的库连接只许 UI 线程碰）；这里只序列化、写文件、轮换，可以在后台线程上调。
+    /// 每天一份自动备份（留 7 份）。返回要给人看的话：没写成的原因，或者写成了但哪一类太多没带；都好是 null（mac backUpLocal）。
+    /// archive 要先在 UI 线程上 <see cref="Build"/> 好（REVIEW R47：剪贴板列表和翻译历史的库连接只许 UI 线程碰）；
+    /// 这里只序列化、写文件、轮换，可以在后台线程上调。
     /// </summary>
     public static string? WriteDaily(string path, SettingsArchive archive)
     {
-        var written = WriteFile(path, Fitted(archive), "daily");
-        if (written is not null)
+        var missing = archive.FitForBackup();
+        if (missing is not null)
         {
-            Rotate(Folder, "Kitty Tools 自动备份 *.json", DailyKeep, written);
+            Log.Warn("archive.backup-short"); // 带上了哪几类看下面 archive.written 那行
         }
 
-        return written;
+        if (WriteFile(path, archive, "daily") is not { } written)
+        {
+            return T("没能备份：写不进数据目录（盘满了，或者文件被占着）");
+        }
+
+        Rotate(Folder, "Kitty Tools 自动备份 *.json", DailyKeep, written);
+        return missing;
     }
 
     /// <summary>导入前另存一份（留 3 份）。</summary>
@@ -423,7 +410,9 @@ internal static class ArchiveService
     {
         var path = Path.Combine(
             Folder, $"Kitty Tools 导入前 {DateTime.Now:yyyy-MM-dd HH.mm.ss}.json");
-        var written = WriteFile(path, Fitted(Build(Enum.GetValues<ArchiveSection>(), password: null)), "before-import");
+        var archive = Build(Enum.GetValues<ArchiveSection>(), password: null);
+        archive.FitForBackup();
+        var written = WriteFile(path, archive, "before-import");
         if (written is not null)
         {
             Rotate(Folder, "Kitty Tools 导入前 *.json", BeforeImportKeep, written);
@@ -459,46 +448,6 @@ internal static class ArchiveService
                 Log.Warn($"archive.rotate-failed {ex.GetType().Name}");
             }
         }
-    }
-
-    /// <summary>备份用（每日一份、导入前一份）：整个文件超过上限时，先去掉编出来最大的那一类，还大再去掉次大的（同 mac「每天自动备份」；
-    /// 便签加进来之后几千条长便签就可能超）。只记真去掉的（日志里只写类别名）。手动导出不走这里：超了由 ExportProblem 拦。</summary>
-    public static SettingsArchive Fitted(SettingsArchive archive)
-    {
-        if (Encoding.UTF8.GetByteCount(Encode(archive)) <= SettingsArchive.MaxFileBytes)
-        {
-            return archive;
-        }
-
-        var parts = new List<(string Name, Func<int> Size, Action Drop)>
-        {
-            ("notes", () => archive.Notes is { Count: > 0 } notes ? notes.Sum(note => note.GetRawText().Length) : 0, () => archive.Notes = null),
-            ("clips", () => archive.Clips is { Count: > 0 } clips ? clips.Sum(clip => (clip.Text?.Length ?? 0) + (clip.Note?.Length ?? 0)) : 0,
-                () =>
-                {
-                    archive.Clips = null;
-                    archive.ClipGroups = null;
-                }),
-            ("vocabulary", () => archive.Vocabulary is { Count: > 0 } words
-                ? words.Sum(word => (word.Source?.Length ?? 0) + (word.Result?.Length ?? 0)) : 0, () => archive.Vocabulary = null),
-        };
-        foreach (var part in parts.OrderByDescending(part => part.Size()))
-        {
-            if (part.Size() == 0)
-            {
-                continue;
-            }
-
-            part.Drop();
-            // 日志可记 Name：哪一类（notes、clips、vocabulary）
-            Log.Warn($"archive.backup-dropped kind={part.Name}");
-            if (Encoding.UTF8.GetByteCount(Encode(archive)) <= SettingsArchive.MaxFileBytes)
-            {
-                break;
-            }
-        }
-
-        return archive;
     }
 
     /// <summary>写一份文件；purpose 只给日志：手动导出、每天自动备份、导入前那一份。</summary>

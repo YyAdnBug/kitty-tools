@@ -66,7 +66,42 @@ public sealed class SyncAttention
         NeedsAttention = false;
     }
 
-    /// <summary>轻提示上那一句（短；为什么、怎么办设置页那一行写全了）。</summary>
+    /// <summary>
+    /// 设置页那一行的橙字：为什么停、能怎么办（mac SyncSection.trouble）。message 是停下时的那句（刚 T 出来的：靠 L10n.SourceOf 认），
+    /// server：连着服务器、不是同步文件夹。已经写了怎么办的原样，只写了原因的前面接「上一轮没同步成」。
+    /// </summary>
+    public static string Detail(string message, bool server)
+    {
+        if (message == T("文件夹不在了") && !server)
+        {
+            return T("找不到同步文件夹：没接上、被挪走或删了，找到了自己接着同步");
+        }
+
+        if (message == T("同步文件夹还没下载完"))
+        {
+            return server
+                ? T("服务器上有文件还没拿下来，拿下来了自己接着同步")
+                : T("同步文件夹里有文件还没下载到这台电脑，下载完自己接着同步");
+        }
+
+        if (Classify(message) == Newer)
+        {
+            return T("文件夹里有更新版本的 Kitty Tools 写的东西，先更新这台电脑上的 Kitty Tools");
+        }
+
+        if (message == T(SyncRunner.ForeignFolder))
+        {
+            return T("同步文件夹里的同步记录被换掉或删了：先停止同步，再选一个新的空文件夹（每台电脑都换过去）");
+        }
+
+        var source = L10n.SourceOf(message);
+        return source.Contains("接着同步", StringComparison.Ordinal) || source.Contains("停止同步", StringComparison.Ordinal) ||
+               source.Contains("点「", StringComparison.Ordinal)
+            ? message
+            : T("上一轮没同步成：{0}", message);
+    }
+
+    /// <summary>轻提示上那一句（短；为什么、怎么办设置页那一行写全了，Detail）。</summary>
     public static string Notice(string? problem, string message) => problem switch
     {
         Unauthorized => T("服务器不认这个密码，先不再自动重试"),

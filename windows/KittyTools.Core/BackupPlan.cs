@@ -94,20 +94,31 @@ public static class BackupPlan
     /// <summary>库文件不见了 / 是空的，而备份还在：当成出了问题（同 mac 的 lostDatabase）。</summary>
     public static bool LooksLost(long? size, bool hasUsableBackup) => (size is null or 0) && hasUsableBackup;
 
-    /// <summary>恢复时的问题描述（对话框里的文字；纯函数，配单测）。</summary>
+    /// <summary>
+    /// 恢复时的问题描述（对话框里的文字；纯函数，配单测）。directory：数据目录，写出来好找；settingsDay：设置与数据的每日自动备份最近那份是哪天的——
+    /// 有的话多说一段选了重新开始以后片段、文字收藏、生词本怎么导回来（mac 2026-10-08）。点名那一天：重新开始之后当天还会再备一份空的。
+    /// </summary>
     public static (string Title, string Text, string[] Buttons) Wording(
-        string reason, DateTime? backupDay, bool lost, DateTime now)
+        string reason, DateTime? backupDay, bool lost, string directory, DateTime? settingsDay, DateTime now)
     {
         // 给人看的都按界面语言（PLAN-v37 B）：整句带参数，几段之间的换行照旧在代码里接
         var fresh = T("重新开始：全部从空的开始；现在的数据库文件、图片和备份一起挪开留着。");
-        var tail = T("挪开的文件不会删，在数据目录里一个「damaged-日期-时间」的文件夹里。设置和钥匙串里的密钥不受影响。");
+        var tail = T("挪开的文件不会删，在数据目录（{0}）里一个「damaged-日期-时间」的文件夹里。设置和凭据管理器里的密钥不受影响。", directory);
+        if (settingsDay is { } saved)
+        {
+            tail += "\n\n" + T("选了重新开始，片段、文字收藏和生词本之后还能导回来：每天的自动备份会留一份在原处，到 设置 › 通用 › 备份与导出导入 点「从备份恢复」，选 {0}那一份。", Describe(saved, now));
+        }
+
         if (backupDay is not { } day)
         {
             return (
                 T("数据打不开了"),
                 string.Join(
                     "\n\n",
-                    T("Kitty Tools 的数据库读不出来了。也没有可用的备份。"), fresh, tail, T("原因：{0}", reason)),
+                    settingsDay is null
+                        ? T("Kitty Tools 的数据库读不出来了。也没有可用的备份。")
+                        : T("Kitty Tools 的数据库读不出来了。也没有可用的数据库备份。"),
+                    fresh, tail, T("原因：{0}", reason)),
                 new[] { T("重新开始"), T("退出") });
         }
 
