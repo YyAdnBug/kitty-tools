@@ -98,6 +98,26 @@ public sealed class NotifyLinkTests
             "名字以 Windows 开头的别的文件夹不算");
     }
 
+    /// <summary>命令行发来的（PLAN-v67，mac issue #113）：装在装程序的地方的开得了；系统的协议、系统也认领的、下载文件夹里的不行。</summary>
+    [TestMethod]
+    public void CommandLineOpensInstalledApps()
+    {
+        var own = new HashSet<string>(StringComparer.Ordinal) { "kittytools" };
+        var folders = new[] { @"C:\Program Files", @"C:\Users\a\AppData\Local\Programs" };
+        const string windows = @"C:\Windows";
+        bool Opens(string url, string? handler, bool claimed = false) => NotifyLink.Opens(new Uri(url), handler, null, own, windows, folders, claimed);
+        Assert.IsTrue(Opens("kettu://session/1", @"C:\Program Files\Kettu\Kettu.exe"));
+        Assert.IsTrue(Opens("kettu://session/1", @"C:\Users\a\AppData\Local\Programs\Kettu\Kettu.exe"));
+        Assert.IsFalse(Opens("kettu://session/1", @"C:\Users\a\Downloads\Kettu.exe"));
+        Assert.IsFalse(Opens("kettu://session/1", null));
+        Assert.IsFalse(Opens("kittytools://notify?title=x", @"C:\Program Files\Kettu\Kettu.exe"));
+        Assert.IsFalse(Opens("ssh://host", @"C:\Program Files\PuTTY\putty.exe"));
+        Assert.IsFalse(Opens("ms-settings:privacy", @"C:\Program Files\Kettu\Kettu.exe"));
+        Assert.IsFalse(Opens("kettu://session/1", @"C:\Program Files\Kettu\Kettu.exe", claimed: true));
+        Assert.IsFalse(Opens("kettu://session/1", @"C:\Windows\System32\x.exe"));
+        Assert.IsFalse(Opens("file:///C:/x.exe", @"C:\Program Files\Kettu\Kettu.exe"));
+    }
+
     [TestMethod]
     public void ThrottleLimitsBursts()
     {
