@@ -346,7 +346,7 @@ public sealed class NoteBookTests
         };
         var importedAt = At(120);
         var outcome = book.Adopt(entries, importedAt);
-        Assert.AreEqual(new NoteBook.Adoption(1, 1), outcome);
+        Assert.AreEqual(new NoteBook.Adoption(1, 1, Older: 2, Trashed: 1), outcome);
 
         var added = book.Find(fresh)!;
         Assert.AreEqual(
@@ -374,7 +374,8 @@ public sealed class NoteBookTests
         Assert.AreEqual(2, book.Trashed.Count);
 
         var settled = book.All.OrderBy(note => note.Id, StringComparer.Ordinal).ToList();
-        Assert.AreEqual(new NoteBook.Adoption(0, 0), book.Adopt(entries, At(240)));
+        // 没动的说得出为什么（期望值照 mac）：两条不比本机的新、一条在「最近删除」里；另外两条第一遍已经落下、内容一样
+        Assert.AreEqual(new NoteBook.Adoption(0, 0, Older: 2, Trashed: 1), book.Adopt(entries, At(240)));
         CollectionAssert.AreEqual(settled, book.All.OrderBy(note => note.Id, StringComparer.Ordinal).ToList());
     }
 
@@ -421,7 +422,7 @@ public sealed class NoteBookTests
             Entry(mine.Id, "钟快的电脑上的一版", T0 + 86_400_000),
         };
         var importedAt = At(60);
-        Assert.AreEqual(new NoteBook.Adoption(1, 0), book.Adopt(entries, importedAt));
+        Assert.AreEqual(new NoteBook.Adoption(1, 0, Ahead: 1), book.Adopt(entries, importedAt));
         var note = book.Find(id)!;
         Assert.AreEqual("钟快的电脑写的", note.Body);
         Assert.AreEqual(Note.ColorCount - 1, note.Color);
@@ -431,7 +432,7 @@ public sealed class NoteBookTests
 
         foreach (var later in new[] { importedAt, At(3_600), At(7_200) })
         {
-            Assert.AreEqual(new NoteBook.Adoption(0, 0), book.Adopt(entries, later));
+            Assert.AreEqual(new NoteBook.Adoption(0, 0, Ahead: 1), book.Adopt(entries, later));
         }
 
         Assert.AreEqual(0, book.Trashed.Count);
@@ -460,8 +461,14 @@ public sealed class NoteBookTests
         Assert.AreEqual(1, book.Adopt(duplicates, At(60), new HashSet<string> { note.Id }).Updated);
         var after = book.Find(note.Id)!;
         Assert.IsTrue(after.Body == "新的一份" && after.IsPinned && !after.IsArchived && after.Order != 9);
-        Assert.AreEqual(0, book.Adopt(new List<NoteEntry> { Entry(note.Id, "新的一份", stamp + 5_000, archived: true, order: 3) }, At(60)).Updated);
+        var same = new List<NoteEntry> { Entry(note.Id, "新的一份", stamp + 5_000, archived: true, order: 3) };
+        Assert.AreEqual(new NoteBook.Adoption(0, 0), book.Adopt(same, At(60)));
         Assert.AreEqual(after, book.Find(note.Id));
+        // 没动的分清为什么：内容不一样、比本机旧；写着以后的时间；本机那条在「最近删除」里（期望值照 mac，notes-windows-A4）
+        Assert.AreEqual(new NoteBook.Adoption(0, 0, Older: 1), book.Adopt(new List<NoteEntry> { Entry(note.Id, "更早导出的", stamp - 1_000) }, At(60)));
+        Assert.AreEqual(new NoteBook.Adoption(0, 0, Ahead: 1), book.Adopt(new List<NoteEntry> { Entry(note.Id, "钟快的", At(6_000)) }, At(60)));
+        book.Delete(note.Id, At(70));
+        Assert.AreEqual(new NoteBook.Adoption(0, 0, Trashed: 1), book.Adopt(same, At(80)));
     }
 
     [TestMethod]

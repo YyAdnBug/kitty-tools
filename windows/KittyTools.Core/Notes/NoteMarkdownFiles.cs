@@ -143,18 +143,37 @@ public static class NoteMarkdownFiles
         return Truncate(name, Math.Max(MaxNameLength - suffix.Length, 0), MaxNameBytes - suffix.Length) + suffix;
     }
 
-    /// <summary>名字比较用的规范形：Unicode 规范化 + 小写。规范化不了的（落单的代理项，别处的文件名里可能有）只转小写。</summary>
+    /// <summary>
+    /// 名字比较用的规范形：Unicode 规范化 + 按完整的大小写折叠（`Straße` 和 `STRASSE`、`µs` 和 `μs`、`ﬁle` 和 `file` 都是同一个名字；
+    /// mac 0.12.0，notes-windows-A2：后一个会盖掉前一个）。NTFS 自己只按一个字对一个字折叠、分得开它们，照样加序号：导出的文件夹会拷到
+    /// Mac、U 盘上。规范化不了的（落单的代理项，别处的文件名里可能有）只转小写。
+    /// ponytail: 完整折叠只补了会碰上的几个（德文 ß、拉丁连字、微符号、希腊词尾 σ、长 s），亚美尼亚连字这些没补。
+    /// </summary>
     private static string Normalized(string name)
     {
+        string text;
         try
         {
-            return name.Normalize(NormalizationForm.FormC).ToLowerInvariant();
+            text = name.Normalize(NormalizationForm.FormC).ToLowerInvariant();
         }
         catch (ArgumentException)
         {
-            return name.ToLowerInvariant();
+            text = name.ToLowerInvariant();
         }
+
+        foreach (var (composed, plain) in Folds)
+        {
+            text = text.Replace(composed, plain, StringComparison.Ordinal);
+        }
+
+        return text;
     }
+
+    private static readonly (string Composed, string Plain)[] Folds =
+    [
+        ("\u1E9E", "ss"), ("\u00DF", "ss"), ("\u00B5", "\u03BC"), ("\u03C2", "\u03C3"), ("\u017F", "s"),
+        ("\uFB00", "ff"), ("\uFB01", "fi"), ("\uFB02", "fl"), ("\uFB03", "ffi"), ("\uFB04", "ffl"), ("\uFB05", "st"), ("\uFB06", "st"),
+    ];
 
     /// <summary>Windows 的设备名（CON、PRN、AUX、NUL、COM0–9、LPT0–9，带不带扩展名都算）：拿它当文件名建不出来。</summary>
     private static bool IsDeviceName(string name)
@@ -587,6 +606,51 @@ public static class NoteMarkdownFiles
         return found;
     }
 
+    /// <summary>
+    /// 图片指的那个文件，挨个试的写法（mac imageFile）：先是写着的原样，再照标准 Markdown 剥一遍——外面的尖括号、末尾的标题
+    /// （`a.png "说明"`）、反斜杠转义；最后把 `\` 换成 `/`（mac 上认 Windows 写的路径用的，这里换了也是同一个文件）。
+    /// </summary>
+    public static List<string> ImagePaths(string path)
+    {
+        var bare = NoteText.TrimSpaces(path);
+        if (bare.StartsWith('<') && bare.IndexOf('>') is var end and > 0)
+        {
+            bare = bare[1..end];
+        }
+        else
+        {
+            bare = WithoutTitle(bare);
+        }
+
+        var unescaped = new StringBuilder(bare.Length);
+        for (var index = 0; index < bare.Length; index++)
+        {
+            if (bare[index] == '\\' && index + 1 < bare.Length &&
+                bare[index + 1] is ' ' or (>= '!' and <= '/') or (>= ':' and <= '@') or (>= '[' and <= '`') or (>= '{' and <= '~'))
+            {
+                index++;
+            }
+
+            unescaped.Append(bare[index]);
+        }
+
+        return new List<string> { path, unescaped.ToString(), bare.Replace('\\', '/') }.Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>去掉末尾的标题：空白 + "…" / '…' / (…)（里面不能再有同一种引号 / 括号）。</summary>
+    private static string WithoutTitle(string path)
+    {
+        if (path.Length < 3 || path[^1] is not ('"' or '\'' or ')'))
+        {
+            return path;
+        }
+
+        var open = path.LastIndexOf(path[^1] == ')' ? '(' : path[^1], path.Length - 2);
+        return open > 0 && char.IsWhiteSpace(path[open - 1]) && !(path[^1] == ')' && path[open..^1].Contains(')'))
+            ? path[..open].TrimEnd()
+            : path;
+    }
+
     /// <summary>一条便签在导出文件里的全文（文件头 + 空行 + 正文）和用到的图片。整个文件夹导出和单条导出共用这一份，两边一字不差。</summary>
     public static (string Text, List<NoteImages.Image> Images) FileText(Note note, TimeZoneInfo zone)
     {
@@ -727,10 +791,11 @@ public static class NoteMarkdownFiles
     public static bool EditedElsewhere(long header, long? file, bool? bodyChanged)
         => file is { } time && (bodyChanged ?? time - header > EditedSlackMs);
 
-    /// <summary>导入完岛上怎么说：files 是选中的地方里有几个能导的文件；added / updated 是合并的结果。标题按新增 / 更新写，都是 0 说
-    /// 「没有变化」；一条都没读出来时写清为什么（没有 .md、全都被跳过了及原因）。</summary>
-    public static (string Title, string? Detail, bool Warning) ImportMessage(int files, ImportResult result, int added, int updated)
+    /// <summary>导入完岛上怎么说：files 是选中的地方里有几个能导的文件；adoption 是合并的结果。标题按新增 / 更新写，都是 0 说
+    /// 「没有变化」，没动的写清为什么没动；一条都没读出来时写清为什么（没有 .md、全都被跳过了及原因）。</summary>
+    public static (string Title, string? Detail, bool Warning) ImportMessage(int files, ImportResult result, NoteBook.Adoption adoption)
     {
+        var (added, updated) = (adoption.Added, adoption.Updated);
         if (files <= 0)
         {
             return (T("没有导入"), T("选的地方没有 .md 文件"), true);
@@ -749,10 +814,25 @@ public static class NoteMarkdownFiles
             _ => T("已导入：新增 {0} 条，更新 {1} 条", added, updated),
         };
         var parts = new List<string>();
-        var same = result.Notes.Count - added - updated;
+        var same = result.Notes.Count - added - updated - adoption.Older - adoption.Ahead - adoption.Trashed;
         if (same > 0)
         {
             parts.Add(T("{0} 条和现在的一样", same));
+        }
+
+        if (adoption.Older > 0)
+        {
+            parts.Add(T("{0} 条不比现在的新，没动", adoption.Older));
+        }
+
+        if (adoption.Ahead > 0)
+        {
+            parts.Add(T("{0} 条写着以后的时间，没动", adoption.Ahead));
+        }
+
+        if (adoption.Trashed > 0)
+        {
+            parts.Add(T("{0} 条在「最近删除」里，没动", adoption.Trashed));
         }
 
         // 超过 MaxFiles 个：只说「只导了前 2000 个」那一句，不再算进跳过

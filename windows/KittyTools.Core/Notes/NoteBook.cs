@@ -593,7 +593,11 @@ public sealed class NoteBook
 
     // ---- 导出文件 ----
 
-    public readonly record struct Adoption(int Added, int Updated);
+    /// <param name="Older">内容和本机的不一样、又没动的，为什么：不比本机的新（mac 0.12.0，notes-windows-A4：原来都说成「和现在的一样」）。</param>
+    /// <param name="Ahead">同上：文件里写着以后的时间。</param>
+    /// <param name="Trashed">同上：本机那条在「最近删除」里（内容一样不一样都算）。</param>
+    /// <param name="Saved">落没落下去（NoteStore.Adopt 填）：没落下去的还在内存里、留着重试，但这时不能说「导入好了」。</param>
+    public readonly record struct Adoption(int Added, int Updated, int Older = 0, int Ahead = 0, int Trashed = 0, bool Saved = true);
 
     /// <summary>导入（设置的导出 / 导入里「便签」那一类；entries 是读文件时查过的）。按编号合并，规则同 mac NoteStore.adopt：
     /// 本机没有的加进来（时间不晚于现在，钟接着墓碑往上数）；本机有的，文件里那条改得更晚才整条换（修订号取两边大的再 +1），
@@ -601,7 +605,7 @@ public sealed class NoteBook
     /// 本机那条在「最近删除」里的不动。contentOnly：这几条只取内容。调用方随后 Flush。</summary>
     public Adoption Adopt(IReadOnlyList<NoteEntry> entries, long now, IReadOnlySet<string>? contentOnly = null)
     {
-        var (added, updated) = (0, 0);
+        var (added, updated, older, ahead, trashed) = (0, 0, 0, 0, 0);
         var offsets = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var index = 0; index < _notes.Count; index++)
         {
@@ -646,13 +650,27 @@ public sealed class NoteBook
             }
 
             var old = _notes[offset];
-            if (old.DeletedAt is not null || isAhead || modified <= old.ModifiedAt)
+            if (old.DeletedAt is not null)
+            {
+                trashed++;
+                continue;
+            }
+
+            // 和本机的一模一样（只是「改于」晚：拷来拷去、被别的程序碰过的文件，E18）：整条不动
+            if (title == old.Title && body == old.Body && color == old.Color)
             {
                 continue;
             }
 
-            if (title == old.Title && body == old.Body && color == old.Color)
+            if (isAhead)
             {
+                ahead++;
+                continue;
+            }
+
+            if (modified <= old.ModifiedAt)
+            {
+                older++;
                 continue;
             }
 
@@ -710,7 +728,7 @@ public sealed class NoteBook
             Changed();
         }
 
-        return new Adoption(added, updated);
+        return new Adoption(added, updated, older, ahead, trashed);
     }
 
     /// <summary>同一个编号来了几条：只留「改于」最晚的那条，一样晚留前面那条；顺序照留下的那几条在原来的位置。</summary>
