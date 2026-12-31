@@ -76,6 +76,26 @@ public sealed class StatusMotionTests
     }
 
     [TestMethod]
+    public void ShakeAndFlickFollowTheMac()
+    {
+        // 左右晃：mac 五段直线的拐点，之后停在原位
+        Assert.AreEqual(-7, StatusScreenRules.At(StatusScreenRules.ShakeKeys, 0.07), 1e-9);
+        Assert.AreEqual(-0.5, StatusScreenRules.At(StatusScreenRules.ShakeKeys, 0.11), 1e-9, "−7 到 6 的正中");
+        Assert.AreEqual(0, StatusScreenRules.At(StatusScreenRules.ShakeKeys, 0.4), 1e-9);
+        Assert.AreEqual(0, StatusScreenRules.At(StatusScreenRules.ShakeKeys, 9), 1e-9);
+        // 甩一下：mac 实际画出来的（源码写的 −12° / 1.12 走不到）
+        var angles = Enumerable.Range(0, 60).Select(step => StatusScreenRules.At(StatusScreenRules.FlickAngles, step / 100.0)).ToList();
+        Assert.AreEqual(-4.75, angles.Min(), 0.01);
+        Assert.AreEqual(1.63, angles.Max(), 0.01);
+        Assert.AreEqual(1.068, StatusScreenRules.FlickScales.Max(key => key.Value), 1e-9);
+        foreach (var keys in new[] { StatusScreenRules.ShakeKeys, StatusScreenRules.FlickAngles, StatusScreenRules.FlickScales })
+        {
+            Assert.IsTrue(keys.Zip(keys.Skip(1)).All(pair => pair.First.Seconds < pair.Second.Seconds), "时刻从小到大");
+            Assert.AreEqual(keys[0].Value, keys[^1].Value, 1e-9, "最后回到原样");
+        }
+    }
+
+    [TestMethod]
     public void CardGrowsToTheScreen()
     {
         var screens = new[] { new PixelRect(0, 0, 2560, 1600), new PixelRect(2560, 0, 1920, 1080) };

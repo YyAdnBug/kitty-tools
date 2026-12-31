@@ -430,6 +430,16 @@ public static class KeepAwakePlan
     /// <summary>因为电量低停了以后，要回到阈值 + 这么多个百分点（或接上电源）才接着来：读数在阈值上下跳时不反复停开。</summary>
     public const int BatteryHysteresis = 2;
 
+    /// <summary>
+    /// 「锁屏后停」2026-12-31 起默认关（mac 27f3a799：0.12.0 默认开，升级上来的人一锁屏手动那一段就停、接着电源合盖也睡）。没动过这个开关的
+    /// 跟着变成关，动过的不变。「动过」= SyncStoredKeys 里有它：值和默认不一样过就一直记着（mac 是偏好里存着这个键）——默认还是「开」的时候
+    /// 关过又打开的在里面；开着、不在里面的就是从没碰过。记录还没有过的（很旧的版本）当没碰过。
+    /// </summary>
+    public static bool StopOnLockAfterUpgrade(bool stored, IReadOnlyCollection<string>? touched)
+        => stored && touched?.Contains(StopOnLockField) == true;
+
+    public const string StopOnLockField = "KeepAwakeStopOnLock";
+
     /// <summary>存的阈值不在那几档里（导入的、手改过的 settings.json）按默认的 20。</summary>
     public static int Threshold(int stored) => Array.IndexOf(BatteryThresholds, stored) >= 0 ? stored : 20;
 

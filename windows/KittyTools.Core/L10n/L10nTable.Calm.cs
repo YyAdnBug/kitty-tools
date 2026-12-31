@@ -16,6 +16,10 @@ public static partial class L10nTable
         ("合上盖子睡下去时关掉蓝牙，放进包里不会被蓝牙鼠标、键盘弄醒",
             "Turns Bluetooth off when you close the lid, so Bluetooth mice and keyboards can’t wake your PC in a bag"),
 
+        // 状态屏：拦不住了才结束的那两种（PLAN-v72，mac 说的是「辅助功能」授权）
+        ("前台换成了以管理员身份运行的程序，键盘拦不住", "An app running as administrator came to the front, so the keyboard can’t be blocked"),
+        ("键盘鼠标的拦截断了，没能重新装上", "Keyboard and mouse blocking stopped working and couldn’t be restarted"),
+
         // 右键菜单不写键位了，这个键只在速查表里说
         ("粘贴为纯文本：网页、文稿里的格式也不转成 Markdown", "Paste as plain text: formatting from web pages and documents isn’t turned into Markdown either"),
     ];

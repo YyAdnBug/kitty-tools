@@ -217,6 +217,22 @@ public sealed record EmojiSheet(int Cell, int Columns, int Count, IReadOnlyList<
 
     public int Total => Durations.Sum();
 
+    /// <summary>从第一帧起播了 milliseconds 毫秒时露第几格（循环播；自己逐帧画的用，合成层播的用关键帧）。</summary>
+    public int IndexAt(long milliseconds)
+    {
+        var left = Total <= 0 ? 0 : Math.Max(0, milliseconds) % Total;
+        for (var index = 0; index < Count; index++)
+        {
+            left -= Durations[index];
+            if (left < 0)
+            {
+                return index;
+            }
+        }
+
+        return 0;
+    }
+
     /// <summary>manifest.txt 那一行去掉 id（tEXt 块里写的也是它）：格子边长 \t 列数 \t 帧数 \t 每帧毫秒（逗号隔开）。</summary>
     public string Encode()
         => string.Join('\t', Cell.ToString(CultureInfo.InvariantCulture), Columns.ToString(CultureInfo.InvariantCulture),

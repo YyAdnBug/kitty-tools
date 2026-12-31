@@ -699,7 +699,7 @@ public static class SettingsIndex
         // PLAN-v45（mac keepAwake.apps）：用户自己攒的名单，不登记键（「恢复默认」不该清掉它）
         Row("keepAwake.apps", null, "这些 App 开着时", "App,应用,程序,自动,开着,application,open,running");
         // PLAN-v56「自动停」（id 同 mac）
-        Row("keepAwake.stopOnLock", null, "锁屏后停", "锁屏,离开,自动停", "KeepAwakeStopOnLock");
+        Row("keepAwake.stopOnLock", null, "锁屏后停", "锁屏,离开,自动停,合盖,盒盖,合上盖子,lid closed,clamshell", "KeepAwakeStopOnLock");
         Row("keepAwake.lowBattery", null, "电量低时停", "电量,电池,节能模式,节电模式,省电,自动停", "KeepAwakeStopOnLowBattery", "KeepAwakeBatteryThreshold");
         // PLAN-v31 插件（id 同 mac SettingsIndex：bluetoothSnooze.*、smoothScroll.*）；反向、边上的滚轮、停用名单不进恢复默认（同 mac resetKeys 只管两条滑块）
         Row("bluetoothSnooze.lidOnly", null, "只在合上盖子时关", "合盖,盖子", "BluetoothSnoozeLidOnly");

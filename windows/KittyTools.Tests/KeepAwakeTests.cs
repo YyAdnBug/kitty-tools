@@ -214,6 +214,28 @@ public sealed class KeepAwakeTests
     }
 
     [TestMethod]
+    public void StopOnLockIsOffUnlessTouched()
+    {
+        // mac lockWhileSessionRuns 的三种：没存过、关、开。Windows 的设置文件每一项都写着，「动过」看 SyncStoredKeys
+        var touched = new[] { "ThemeName", KeepAwakePlan.StopOnLockField };
+        Assert.IsFalse(KeepAwakePlan.StopOnLockAfterUpgrade(true, null), "很旧的版本：没有记录，当没碰过");
+        Assert.IsFalse(KeepAwakePlan.StopOnLockAfterUpgrade(true, new[] { "ThemeName" }), "一直是原来的默认");
+        Assert.IsTrue(KeepAwakePlan.StopOnLockAfterUpgrade(true, touched), "关过又自己打开的不变");
+        Assert.IsFalse(KeepAwakePlan.StopOnLockAfterUpgrade(false, touched), "自己关掉的不变");
+    }
+
+    [TestMethod]
+    public void PluggedInOnlyLockPauses()
+    {
+        // 期望值照 mac pluggedInOnlyLockPauses：接着电源时节能模式、电量低都不停，只有锁屏会
+        static KeepAwakePause? Pause(bool locked, bool stopOnLock = true)
+            => KeepAwakePlan.Pause(locked, true, (true, 5), true, stopOnLock, true, 50, pausedForBattery: true);
+        Assert.IsNull(Pause(locked: false));
+        Assert.AreEqual<KeepAwakePause?>(new KeepAwakePause(KeepAwakePauseKind.Locked), Pause(locked: true));
+        Assert.IsNull(Pause(locked: true, stopOnLock: false));
+    }
+
+    [TestMethod]
     public void BatteryReadings()
     {
         // GetSystemPowerStatus 的三个字节：没有电池、读不出来的不认；接没接电源读不出来当成接着

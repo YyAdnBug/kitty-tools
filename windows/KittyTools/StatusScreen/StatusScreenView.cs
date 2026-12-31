@@ -3,13 +3,13 @@
 // 设置和选状态面板里的缩小预览。整屏的会话（StatusScreenHost）、每屏的窗口（StatusScreenPanel）都从这里取，尺寸按标题字号的比例：
 // 标题 = 屏高 × 0.075（夹在 44–96 DIP），表情 1.3 倍、说明 0.36 倍、小字 max(13, 0.2 倍)；图标到标题 0.3、标题到说明 0.25、到小字 0.5。
 // 永远深色（HUD 家族），只有退出提示的进度环用强调色（截图那一套不随深浅的品牌粉）。
-// 出场（PlayEntrance，状态屏和全屏提醒共用）：表情落下弹一下、标题逐字浮现（StatusEntrance 的时间表，每个字各自从下面浮上来、
+// 出场（PlayEntrance，只有状态屏做；全屏提醒 mac 就没有出场）：表情落下弹一下、标题逐字浮现（StatusEntrance 的时间表，每个字各自从下面浮上来、
 // 从放大一点收到原样、淡入，R107）、说明和小字随后淡入；小字是 TickerText（整行排一次再切开，变了的数字滚过去）。
 // 每个字还从模糊 8 变清楚（mac GlyphEmerge，PLAN-v45 块 7 复查）：每个字那一块上面盖一个背景模糊的合成层精灵（BackdropBrush + 高斯模糊，
 // 模糊量跟着这个字的时间表收到 0），播完拿掉；建不起来时退回放大 1.12 收回来（R107 的做法）。
 // 标题放不下两行时先缩、最多缩到一半再截（mac minimumScaleFactor(0.5)，FitTitle），字号在切片之前定。
 // 不遮屏（PLAN-v29 Z1，mac fe1bfc8f / f48e8317 的 clearCapsule）：顶上一枚胶囊（ClearContent）——表情 22 + 外面一圈 30 的进度环、标题、
-// 「按住 Esc 退出」；收着只剩表情。告示 / 透出那行小字按状态的「显示时间」显示不显示（Z2，mac efca5e46）。
+// 「按住 Esc 退出」；收着只剩表情，展开 / 收起跟着 snap（PLAN-v72）。告示 / 透出那行小字按状态的「显示时间」显示不显示（Z2，mac efca5e46）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -52,38 +52,40 @@ internal static class StatusScreenView
 
         public TextBlock? Detail { get; init; }
 
-        public required TickerText Footer { get; init; }
+        /// <summary>每秒在变的那行小字；关了「显示时间」、全屏提醒（自己排一行）是 null。</summary>
+        public TickerText? Footer { get; init; }
+
+        /// <summary>标题的字号（按屏高算的那个，没因为放不下缩过）：间距、落下多高都是它的倍数。</summary>
+        public required double Size { get; init; }
     }
 
+    /// <summary>要做出场的那一列先整个藏着：窗口画第一帧、显形的那几十毫秒里不露出摆好的样子（PlayEntrance 时放出来）。</summary>
+    public static void HoldEntrance(Column column) => ElementCompositionPreview.GetElementVisual(column.Root).Opacity = 0f;
+
     /// <summary>
-    /// 出场（mac Z16a）：表情落下并弹一下（pop）、标题逐字浮现（每个字各自浮上来）、说明和小字等最后一个字浮到一半时淡入。
-    /// animates：做不做逐字（mac screen.animates：状态屏的动画开着、没有减弱动态效果）；不做时标题整行入场（Motion 自己降级）。
+    /// 出场（mac Z16a，动画开着、没减弱动态效果时才做）：表情从上方 标题 × 0.9 处、0.3 倍大落到原位弹一下（pop）；标题逐字浮现；
+    /// 说明和小字等最后一个字浮到一半，一起 0.28 秒淡入。
     /// </summary>
-    public static void PlayEntrance(Column column, bool animates)
+    public static void PlayEntrance(Column column)
     {
+        ElementCompositionPreview.GetElementVisual(column.Root).Opacity = 1f;
         if (column.Emoji is { } emoji)
         {
-            Motion.Entrance(emoji, MotionCurve.Pop, rise: -24);
+            Motion.DropIn(emoji, column.Size * StatusScreenRules.EmojiDrop, StatusScreenRules.EmojiFrom);
         }
 
         var entrance = new StatusEntrance(new System.Globalization.StringInfo(column.Title.Text).LengthInTextElements);
-        var emerges = animates && !Motion.Reduced;
-        if (emerges)
-        {
-            EmergeTitle(column.TitleBox, column.Title, entrance);
-        }
-        else
-        {
-            Motion.Entrance(column.Title, MotionCurve.Glide, rise: (float)(column.Title.FontSize * StatusEntrance.RiseFactor));
-        }
-
-        var restDelay = (int)Math.Round((emerges ? entrance.RestStart : 0.18) * 1000);
+        EmergeTitle(column.TitleBox, column.Title, entrance);
+        var rest = (int)Math.Round(entrance.RestStart * 1000);
         if (column.Detail is { } detail)
         {
-            Motion.FadeIn(detail, StatusEntrance.RestSpan, restDelay);
+            Motion.FadeIn(detail, StatusEntrance.RestSpan, rest);
         }
 
-        Motion.FadeIn(column.Footer, StatusEntrance.RestSpan, restDelay + 60);
+        if (column.Footer is { } footer)
+        {
+            Motion.FadeIn(footer, StatusEntrance.RestSpan, rest);
+        }
     }
 
     /// <summary>
@@ -320,13 +322,10 @@ internal static class StatusScreenView
     }
 
     /// <summary>
-    /// 告示那一列（标题字号 title、最宽 maxWidth DIP）。animated：表情播帧（进入后的整屏告示）；footer：那行小字（null = 不要，预览里也有）。
-    /// footerScale / footerGap：小字的字号（max(13, 标题 × 它)）和离上面多远（标题 × 它）——状态屏 0.2 / 0.5，全屏提醒 0.22 / 0.4（mac ReminderScreenView）；
-    /// footerMedium：小字用 medium（全屏提醒，mac ReminderScreenView 的 .medium；状态屏是常规）。
+    /// 告示那一列（标题字号 title、最宽 maxWidth DIP）。animated：表情播帧、小字的数字滚（进入后的整屏告示）；footer：那行小字
+    /// （max(13, 标题 × 0.2)、离上面 标题 × 0.5；null = 不要：关了「显示时间」、全屏提醒自己排一行）。
     /// </summary>
-    public static Column BuildColumn(
-        StatusPreset preset, double title, double maxWidth, bool animated, string? footer, double footerScale = 0.2, double footerGap = 0.5,
-        bool footerMedium = false)
+    public static Column BuildColumn(StatusPreset preset, double title, double maxWidth, bool animated, string? footer)
     {
         var root = new StackPanel
         {
@@ -341,33 +340,32 @@ internal static class StatusScreenView
             emoji = StatusEmoji.Create(preset.Symbol, side, animated);
             if (StatusEmojiCatalog.Dim.Contains(StatusEmoji.Canonical(preset.Symbol)))
             {
-                // 颜色很深的剪影：垫一团柔和的亮光，不然黑底上看不见（mac StatusEmoji.dim）。
+                // 颜色很深的剪影：垫一团柔和的亮光，不然黑底上看不见（mac StatusEmoji.dim）。光往四周探出去、不占地方：
+                // 表情还是原来那么大，落下、甩的支点都不变
                 var glow = new Ellipse
                 {
-                    Width = side * 1.5,
-                    Height = side * 1.5,
+                    Margin = new Thickness(-side * (StatusScreenRules.GlowDiameter - 1) / 2),
+                    IsHitTestVisible = false,
                     Fill = new RadialGradientBrush
                     {
                         GradientStops =
                         {
-                            new GradientStop { Color = ColorHelper.FromArgb(110, 255, 255, 255), Offset = 0 },
-                            new GradientStop { Color = ColorHelper.FromArgb(0, 255, 255, 255), Offset = 1 },
+                            new GradientStop { Color = ColorHelper.FromArgb((byte)Math.Round(255 * StatusScreenRules.GlowAlpha), 255, 255, 255), Offset = 0 },
+                            new GradientStop
+                            {
+                                Color = ColorHelper.FromArgb(0, 255, 255, 255),
+                                Offset = StatusScreenRules.GlowRadius / (StatusScreenRules.GlowDiameter / 2),
+                            },
                         },
                     },
                 };
-                var stack = new Grid { Width = side * 1.5, Height = side * 1.5 };
+                var stack = new Grid { Width = side, Height = side };
                 stack.Children.Add(glow);
-                emoji.HorizontalAlignment = HorizontalAlignment.Center;
-                emoji.VerticalAlignment = VerticalAlignment.Center;
                 stack.Children.Add(emoji);
-                stack.Margin = new Thickness(0, -side * 0.25, 0, title * 0.3 - side * 0.25);
                 emoji = stack;
             }
-            else
-            {
-                emoji.Margin = new Thickness(0, 0, 0, title * 0.3);
-            }
 
+            emoji.Margin = new Thickness(0, 0, 0, title * 0.3);
             emoji.HorizontalAlignment = HorizontalAlignment.Center;
             root.Children.Add(emoji);
         }
@@ -411,18 +409,24 @@ internal static class StatusScreenView
 
         // 小字：做着动画的整屏里变了的数字滚过去（TickerText；已经多久往上滚，倒数往下滚），预览里直接换。
         // 说明和小字高对比度时提到主文字色（mac：增强对比度时 secondaryText → text）
-        var minor = new SolidColorBrush(StatusScreenPanel.HighContrast() ? HudText : HudSecondary);
-        var footerText = new TickerText(
-            Math.Max(13, title * footerScale), minor, animated, preset.AutoEndMinutes > 0 ? -1 : 1,
-            footerMedium ? FontWeights.Medium : (Windows.UI.Text.FontWeight?)null)
+        TickerText? footerText = null;
+        if (footer is not null)
         {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, title * footerGap, 0, 0),
-            Visibility = footer is null ? Visibility.Collapsed : Visibility.Visible,
+            footerText = new TickerText(
+                Math.Max(13, title * 0.2), new SolidColorBrush(StatusScreenPanel.HighContrast() ? HudText : HudSecondary), animated,
+                preset.AutoEndMinutes > 0 ? -1 : 1)
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, title * 0.5, 0, 0),
+                Text = footer,
+            };
+            root.Children.Add(footerText);
+        }
+
+        return new Column
+        {
+            Root = root, Title = titleText, TitleBox = titleBox, Emoji = emoji, Detail = detail, Footer = footerText, Size = title,
         };
-        footerText.Text = footer ?? string.Empty;
-        root.Children.Add(footerText);
-        return new Column { Root = root, Title = titleText, TitleBox = titleBox, Emoji = emoji, Detail = detail, Footer = footerText };
     }
 
     /// <summary>
@@ -467,13 +471,14 @@ internal static class StatusScreenView
         /// <summary>窗口的内容：HUD 底色铺满整扇窗（设了退出密码、按住满了时里面换成密码框）。</summary>
         public required Grid Root { get; init; }
 
-        /// <summary>表情 ｜ 标题 ｜ 那句，三列：被碰时晃的、入场的是它。</summary>
-        public required Grid Body { get; init; }
-
-        public required FrameworkElement Emoji { get; init; }
+        /// <summary>表情 ｜ 标题 ｜ 那句，靠左排、按展开的样子排好：收着时窗口只有表情那么宽，后面的被窗边裁掉。</summary>
+        public required StackPanel Body { get; init; }
 
         /// <summary>表情外面一圈 30 的进度环（品牌粉，没有底圈）：按住时 2 秒走满。</summary>
-        public required ProgressRing Ring { get; init; }
+        public required HoldRing Ring { get; init; }
+
+        /// <summary>标题和那句：展开时淡进来、收起时淡掉。</summary>
+        public required StackPanel Words { get; init; }
 
         public required TextBlock Title { get; init; }
 
@@ -510,7 +515,7 @@ internal static class StatusScreenView
 
     /// <summary>
     /// 不遮屏的胶囊（mac clearCapsule）：表情 22（会动；没选表情的画白色举手，mac hand.raised.fill）+ 外面一圈 30 的进度环 ｜ 标题 13 半粗（占剩下的、放不下截掉）｜
-    /// 「按住 [Esc] 退出」（次要色，高对比度时主文字色）。高 40，展开时左右各 12、收着各 5（只剩表情，40 × 40）。新建的是收着的。
+    /// 「按住 [Esc] 退出」（次要色，高对比度时主文字色）。高 40，展开时左右各 12、收着各 5（只剩表情，40 × 40）。新建的是展开的。
     /// </summary>
     public static ClearParts ClearContent(StatusPreset preset, bool animated)
     {
@@ -519,18 +524,7 @@ internal static class StatusScreenView
             : RaisedHandIcon(19);
         emoji.HorizontalAlignment = HorizontalAlignment.Center;
         emoji.VerticalAlignment = VerticalAlignment.Center;
-        var ring = new ProgressRing
-        {
-            IsIndeterminate = false,
-            Minimum = 0,
-            Maximum = 100,
-            Value = 0,
-            Width = 30,
-            Height = 30,
-            Foreground = new SolidColorBrush(Theme.BrandPink),
-            Background = new SolidColorBrush(Colors.Transparent),
-            IsHitTestVisible = false,
-        };
+        var ring = new HoldRing(30, track: null);
         var badge = new Grid { Width = 30, Height = 30, VerticalAlignment = VerticalAlignment.Center };
         badge.Children.Add(emoji);
         badge.Children.Add(ring);
@@ -544,7 +538,6 @@ internal static class StatusScreenView
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(8, 0, 0, 0),
         };
         var minor = StatusScreenPanel.HighContrast() ? HudText : HudSecondary;
         var hint = new StackPanel
@@ -552,53 +545,62 @@ internal static class StatusScreenView
             Orientation = Orientation.Horizontal,
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(8, 0, 0, 0),
         };
         hint.Children.Add(Label(T("按住"), minor));
         hint.Children.Add(KeyCap.Create("Esc"));
         hint.Children.Add(Label(L10n.Id("statusScreen.hintExit", "退出"), minor));
-        // 列间距不用 ColumnSpacing（收着时标题、那句藏起来，间距还在）：标题、那句各自左边留 8
-        var body = new Grid { Height = StatusScreenRules.HintHeight };
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(title, 1);
-        Grid.SetColumn(hint, 2);
+        var words = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(title);
+        words.Children.Add(hint);
+        var body = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Height = StatusScreenRules.HintHeight,
+            Padding = new Thickness(StatusScreenRules.ClearInset, 0, StatusScreenRules.ClearInset, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
         body.Children.Add(badge);
-        body.Children.Add(title);
-        body.Children.Add(hint);
+        body.Children.Add(words);
         var root = new Grid { Background = new SolidColorBrush(HudFill), RequestedTheme = ElementTheme.Dark };
         root.Children.Add(body);
-        var parts = new ClearParts { Root = root, Body = body, Emoji = emoji, Ring = ring, Title = title, Hint = hint };
-        ExpandClear(parts, false);
-        return parts;
+        return new ClearParts { Root = root, Body = body, Ring = ring, Words = words, Title = title, Hint = hint };
     }
 
-    /// <summary>展开（表情 + 标题 + 那句）/ 收着（只剩表情）。窗口大小由面板跟着换（StatusScreenPanel.PlaceClear）。</summary>
-    public static void ExpandClear(ClearParts parts, bool expanded)
+    /// <summary>
+    /// 展开的胶囊要多宽（DIP）：内容量出来的宽，最宽 420——标题放不下的那一截截成「…」（横着排的 StackPanel 不给里面限宽，先算出标题最多多宽）。
+    /// </summary>
+    public static double ClearWidth(ClearParts parts)
     {
-        parts.Title.Visibility = parts.Hint.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-        var side = expanded ? 12 : 5;
-        parts.Body.Padding = new Thickness(side, 0, side, 0);
+        var anything = new Windows.Foundation.Size(double.PositiveInfinity, StatusScreenRules.HintHeight);
+        parts.Hint.Measure(anything);
+        parts.Title.MaxWidth = Math.Max(
+            0, StatusScreenRules.ClearWidth - StatusScreenRules.ClearInset * 2 - 30 - 8 * 2 - Math.Ceiling(parts.Hint.DesiredSize.Width));
+        parts.Body.Measure(anything);
+        // +1 防四舍五入截字
+        return StatusScreenRules.ClearWidthDip(true, parts.Body.DesiredSize.Width + 1);
+    }
+
+    /// <summary>
+    /// 展开（表情 + 标题 + 那句）/ 收着（只剩表情）时里面怎么动（mac .animation(snap, value: expanded)）：字淡进来 / 淡掉，左边的内边距 12 ↔ 5
+    /// （整条往左挪 7）。宽度是窗口自己的，由面板跟着同一根弹簧改（StatusScreenPanel.ExpandClear）。
+    /// </summary>
+    public static void ExpandClear(ClearParts parts, bool expanded, bool animated)
+    {
+        var curve = animated ? MotionCurve.Snap : MotionCurve.Instant;
+        Motion.FadeAlong(parts.Words, expanded ? 1f : 0f, curve);
+        Motion.SlideTo(parts.Body, expanded ? 0 : StatusScreenRules.ClearTuckedInset - StatusScreenRules.ClearInset, 0, curve);
     }
 
     /// <summary>透出样式垫在那一列下面的 HUD 底板内边距：横 标题 × 0.7、纵 × 0.55（不垫的话说明和后面窗口里的字叠在一起）。</summary>
     public static Thickness PlatePadding(double title) => new(title * 0.7, title * 0.55, title * 0.7, title * 0.55);
 
     /// <summary>退出提示胶囊里的东西：进度环（20、线宽 2.5、强调色）+「按住」+ Esc 键帽 +「退出」，13 medium。</summary>
-    public static (StackPanel Content, ProgressRing Ring) HintContent()
+    public static (StackPanel Content, HoldRing Ring) HintContent()
     {
-        var ring = new ProgressRing
+        // 轨道 = HUD 的分隔线色（mac HUD.separator：white 0.14，高对比度 0.35）；环和「按住」之间多空 2（mac padding.trailing 2）
+        var ring = new HoldRing(20, ColorHelper.FromArgb(StatusScreenPanel.HighContrast() ? (byte)89 : (byte)36, 255, 255, 255))
         {
-            IsIndeterminate = false,
-            Minimum = 0,
-            Maximum = 100,
-            Value = 0,
-            Width = 20,
-            Height = 20,
-            Foreground = new SolidColorBrush(Theme.BrandPink),
-            // 轨道 = HUD 的分隔线色（mac HUD.separator：white 0.14，高对比度 0.35）；环和「按住」之间多空 2（mac padding.trailing 2）
-            Background = new SolidColorBrush(ColorHelper.FromArgb(StatusScreenPanel.HighContrast() ? (byte)89 : (byte)36, 255, 255, 255)),
             Margin = new Thickness(0, 0, 2, 0),
         };
         var content = new StackPanel
@@ -722,10 +724,9 @@ internal static class StatusScreenView
         {
             // 不遮屏：顶边正中往下 8 一枚展开的胶囊（看得出上面写什么，同 mac 预览）
             var capsule = ClearContent(preset, animated);
-            ExpandClear(capsule, true);
+            capsule.Root.Width = ClearWidth(capsule);
             capsule.Root.HorizontalAlignment = HorizontalAlignment.Center;
             capsule.Root.VerticalAlignment = VerticalAlignment.Top;
-            capsule.Root.MaxWidth = StatusScreenRules.ClearWidth;
             capsule.Root.CornerRadius = new CornerRadius(8);
             capsule.Root.Margin = new Thickness(0, StatusScreenRules.ClearGap, 0, 0);
             screen.Children.Add(capsule.Root);

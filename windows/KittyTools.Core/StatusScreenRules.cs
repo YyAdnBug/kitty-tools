@@ -351,6 +351,12 @@ public enum StatusExitReason
     Held,
     AutoEnd,
     Unlocked,
+
+    /// <summary>前台换成了以管理员身份运行的程序：低级钩子收不到发给它的键，拦不住了（mac revoked：授权中途被关掉）。</summary>
+    Elevated,
+
+    /// <summary>键盘鼠标的拦截断了、重新装不上（mac revoked 的另一半）。</summary>
+    HookLost,
     Quit,
 }
 
@@ -446,9 +452,27 @@ public static class StatusScreenRules
     /// <summary>怎么退出的一句话（进入时的播报、整屏的读屏名字）。</summary>
     public static string ExitWording(bool passcode) => passcode ? T("按住 Esc 两秒，再输入密码退出") : T("按住 Esc 两秒退出");
 
-    /// <summary>结束时提示的详情：「持续 1 小时 23 分 · 挡下 12 次触碰」；自动结束的写「到 5 分钟自动结束」；没有触碰就不写后半句。</summary>
+    /// <summary>
+    /// 定了自动结束的、按钟点到点了没有（mac isOver）：睡着时定时器不走，每秒那一下和醒来那一下都看它。
+    /// </summary>
+    public static bool IsOver(int elapsed, int autoEndMinutes) => autoEndMinutes > 0 && elapsed >= autoEndMinutes * 60;
+
+    /// <summary>拦不住了才结束的（提示用警告的样子，mac revoked）。</summary>
+    public static bool LostBlock(StatusExitReason reason) => reason is StatusExitReason.Elevated or StatusExitReason.HookLost;
+
+    /// <summary>
+    /// 结束时提示的详情：「持续 1 小时 23 分 · 挡下 12 次触碰」；自动结束的写「到 5 分钟自动结束」；没有触碰就不写后半句；
+    /// 拦不住了的只写为什么（mac summary 的 revoked）。
+    /// </summary>
     public static string Summary(StatusExitReason reason, int seconds, int touches, int autoEndMinutes)
     {
+        if (LostBlock(reason))
+        {
+            return reason == StatusExitReason.Elevated
+                ? T("前台换成了以管理员身份运行的程序，键盘拦不住")
+                : T("键盘鼠标的拦截断了，没能重新装上");
+        }
+
         var lasted = reason == StatusExitReason.AutoEnd
             ? L10n.Id("statusScreen.autoEnded", "到 {0}自动结束", Span(autoEndMinutes * 60))
             : seconds < 60
@@ -559,11 +583,67 @@ public static class StatusScreenRules
         return new Peek(edge, along);
     }
 
+    /// <summary>
+    /// 被挡下时左右晃（mac Style.swift 的 Shake，标题、密码框的圆点、不遮屏的整枚胶囊共用）：几秒时在哪（DIP），中间按直线走。
+    /// </summary>
+    public static readonly (double Seconds, double Value)[] ShakeKeys = { (0, 0), (0.07, -7), (0.15, 6), (0.23, -4), (0.31, 2), (0.40, 0) };
+
+    /// <summary>
+    /// 表情甩一下时绕底边转多少度、放大到多少（mac Flick）。源码写的是 −12° / 10° / −6° / 0 和 1.12，但每一段给的时间比弹簧自己的短得多，
+    /// 走不到就换下一个目标：这里是 2026-12-31 在 Mac 上把那几条关键帧算出来的样子（最多 −4.7°、放大 1.07），最后一点收回原样。
+    /// </summary>
+    public static readonly (double Seconds, double Value)[] FlickAngles =
+    {
+        (0, 0), (0.02, -0.32), (0.04, -1.09), (0.06, -2.10), (0.08, -3.19), (0.10, -4.29), (0.12, -4.75), (0.14, -4.30), (0.16, -3.32), (0.18, -2.07),
+        (0.20, -0.72), (0.22, 0.63), (0.24, 1.48), (0.26, 1.63), (0.28, 1.34), (0.30, 0.80), (0.34, -0.40), (0.38, -0.86), (0.42, -0.90), (0.46, -0.77),
+        (0.50, -0.60), (0.56, 0),
+    };
+
+    public static readonly (double Seconds, double Value)[] FlickScales =
+    {
+        (0, 1), (0.02, 1.003), (0.04, 1.011), (0.06, 1.021), (0.08, 1.032), (0.10, 1.043), (0.12, 1.053), (0.14, 1.063), (0.16, 1.068), (0.18, 1.068),
+        (0.20, 1.065), (0.24, 1.054), (0.28, 1.041), (0.32, 1.030), (0.36, 1.021), (0.40, 1.015), (0.44, 1.010), (0.50, 1.006), (0.56, 1),
+    };
+
+    /// <summary>一串「几秒时是多少」里 seconds 那一刻的值，两点之间按直线；出了头尾停在头尾。</summary>
+    public static double At((double Seconds, double Value)[] keys, double seconds)
+    {
+        for (var index = 1; index < keys.Length; index++)
+        {
+            var (from, to) = (keys[index - 1], keys[index]);
+            if (seconds < to.Seconds)
+            {
+                return from.Value + (to.Value - from.Value) * Math.Clamp((seconds - from.Seconds) / (to.Seconds - from.Seconds), 0, 1);
+            }
+        }
+
+        return keys[^1].Value;
+    }
+
+    /// <summary>整扇收掉时淡多久（秒，匀速）：mac 状态屏、全屏提醒收掉交给系统淡，量出来约 0.15 s。</summary>
+    public const double VanishSeconds = 0.15;
+
+    /// <summary>表情出场从多高落下（标题字号的这么多倍）、从多小放大（mac：y −title × 0.9、0.3 → 1，pop）。</summary>
+    public const double EmojiDrop = 0.9;
+
+    public const double EmojiFrom = 0.3;
+
+    /// <summary>深色剪影背后那团亮光（mac StatusEmoji.dim）：直径是表情的几倍、中心多亮、到多远淡没（离中心，表情边长的几倍）。</summary>
+    public const double GlowDiameter = 1.5;
+
+    public const double GlowAlpha = 0.3;
+    public const double GlowRadius = 0.7;
+
+    /// <summary>不遮屏的胶囊左边的内边距：展开 12、收着 5（mac）。</summary>
+    public const double ClearInset = 12;
+
+    public const double ClearTuckedInset = 5;
+
     /// <summary>告示上的动画现在做不做：设置里的总开关开着，而且系统没关动画效果。</summary>
     public static bool Animates(bool enabled, bool reduceMotion) => enabled && !reduceMotion;
 
-    /// <summary>冒不冒眼睛：动画做着才冒；熄屏要保持纯黑；透出不冒（Windows 的透出画在不透明的小窗里，眼睛没法透出后面的窗口）。</summary>
-    public static bool Peeks(string style, bool animates) => animates && style == StatusPresets.Sign;
+    /// <summary>冒不冒眼睛：动画做着才冒；熄屏要保持纯黑、不遮屏只是一枚胶囊，都不冒（mac peeks）。</summary>
+    public static bool Peeks(string style, bool animates) => animates && style is StatusPresets.Sign or StatusPresets.Dim;
 
     /// <summary>进入时要加载哪些表情的帧：这个状态自己的（选了才有、熄屏不要）和眼睛（冒眼睛时）；动画不做时一个都不加载。</summary>
     public static IReadOnlyList<string> EmojiToLoad(StatusPreset preset, bool animates)
@@ -794,6 +874,9 @@ public readonly record struct StatusEntrance(int Glyphs)
     public const double Stagger = 0.045;
     public const double StaggerLimit = 0.9;
     public const double RestSpan = 0.28;
+
+    /// <summary>透出样式的底板淡进来多久（mac boardSpan）。</summary>
+    public const double BoardSpan = 0.2;
 
     /// <summary>每个字从下面多远浮上来：字号的这么多倍（mac GlyphEmerge 的 rise = size × 0.1）。</summary>
     public const double RiseFactor = 0.1;

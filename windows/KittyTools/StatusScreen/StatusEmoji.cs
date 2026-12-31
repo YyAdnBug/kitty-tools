@@ -57,6 +57,12 @@ internal static class StatusEmoji
         return result;
     }
 
+    /// <summary>包里带着的那张帧图集在哪、怎么切格子（自己画的用：透出样式的眼睛，PeekLayer）；没有是 null。</summary>
+    public static (string Path, EmojiSheet Sheet)? SheetFile(string id)
+        => Sheets.TryGetValue(id, out var sheet)
+            ? (Path.Combine(AppContext.BaseDirectory, "Resources", "StatusEmoji", id + ".png"), sheet)
+            : null;
+
     /// <summary>
     /// 存的值整理成画的那种（「pack:编号」和自带的同一个动画 → 自带的 id）。只有「pack:」开头的才去读对照表（746 条，第一次读约几毫秒、
     /// 常驻几百 KB）：没挑过动画表情的人一直不读它。

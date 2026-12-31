@@ -25,8 +25,8 @@ internal sealed partial class Settings
 
     // 保持唤醒（插件）的「自动停」：三项都和 mac 同步、互认。
 
-    /// <summary>锁屏后停（默认开；只在「屏幕也不熄」开着时起作用）。</summary>
-    public bool KeepAwakeStopOnLock { get; set; } = true;
+    /// <summary>锁屏后停（0.8.0 起默认关，mac 27f3a799；只在「屏幕也不熄」开着时起作用）。以前默认开、没动过的升级时变成关（Version 6）。</summary>
+    public bool KeepAwakeStopOnLock { get; set; }
 
     /// <summary>没接电源、电量低于 KeepAwakeBatteryThreshold 或开着节能模式时停（默认开；没有电池的电脑不看）。</summary>
     public bool KeepAwakeStopOnLowBattery { get; set; } = true;

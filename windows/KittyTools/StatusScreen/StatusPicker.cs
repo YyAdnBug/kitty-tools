@@ -4,7 +4,7 @@
 // 格子横向间距 8、行间 12；卡片 = 缩小的真画面（StatusScreenView.Preview，200 × 125）四周留 4 给选中那一圈 + 下面 6 一行（18 高、居中）
 // 数字键帽（前 9 张）和标题（13 号，选中的主文字色、别的次要色）。
 // 选中 = 画面外一圈强调色（2，和画面之间空 2）、圈连画面一起放大到 1.04（snap 曲线，标题不跟着放大；打开面板、按住方向键连发时直接到位，R107 同 mac）；
-// 没选中的悬停时整格（圈 + 那行字）铺一层淡底。默认选中上次进入的那个。
+// 圈淡进淡出、标题换字色也跟着那条 snap（PLAN-v72）。没选中的悬停时整格（圈 + 那行字）铺一层淡底，0.10 秒淡进淡出。默认选中上次进入的那个。
 // 键盘：←→ 挨个走、到头回绕，↑↓ 换行（StatusScreenRules.PickerMoved，同 mac）、1–9 直接进入那一张、Enter 进入、Esc / Ctrl+W 收起；
 // 多到要滚时（矮屏、十几张）选中的那一行被挡住才滚（mac RevealsSelection，StatusScreenRules.PickerReveal：顶上让出、底下留内缩），
 // 换选中带动画、打开和连发时直接到位；刚呼出时先滚到选中的那一行（PickerInitialScroll）。
@@ -44,11 +44,15 @@ internal sealed class StatusPicker : Window
     private readonly HWND _hwnd;
     private readonly StackPanel _hints;
     private readonly List<Border> _cards = new();
+    private readonly List<Grid> _pictures = new();
     private readonly List<Border> _rings = new();
     private readonly List<TextBlock> _labels = new();
     private readonly List<FrameworkElement> _previews = new();
     private List<StatusPreset> _presets = new();
     private int _selection;
+
+    /// <summary>指针停在哪张上（-1 = 没有）：选中的不铺悬停底，选中挪走了、指针还停着就再铺上。</summary>
+    private int _hovered = -1;
 
     /// <summary>还没滚到的目标（带动画滚的途中又换了选中，按目标算看不看得见，同 mac viewport.destination）；滚停了清掉。</summary>
     private double? _scrollTarget;
@@ -210,6 +214,7 @@ internal sealed class StatusPicker : Window
             // 卡片里的预览放掉（下次打开按那时的列表重建）。
             _grid.Children.Clear();
             _cards.Clear();
+            _pictures.Clear();
             _rings.Clear();
             _labels.Clear();
             _previews.Clear();
@@ -229,7 +234,9 @@ internal sealed class StatusPicker : Window
         _grid.Children.Clear();
         _grid.RowDefinitions.Clear();
         _grid.ColumnDefinitions.Clear();
+        _hovered = -1;
         _cards.Clear();
+        _pictures.Clear();
         _rings.Clear();
         _labels.Clear();
         _previews.Clear();
@@ -283,15 +290,21 @@ internal sealed class StatusPicker : Window
     {
         var preview = StatusScreenView.Preview(preset, StatusScreenRules.PickerCardWidth, StatusScreenRules.PickerCardHeight);
         _previews.Add(preview);
+        // 圈一直画着、没选中时透明：选中换了跟着 snap 淡进淡出（mac overlay 的 .transition(.opacity)）
         var ring = new Border
         {
-            Padding = new Thickness(StatusScreenRules.PickerRing - 2),
             BorderThickness = new Thickness(2),
             CornerRadius = new CornerRadius(StatusScreenRules.CardRadius + StatusScreenRules.PickerRing),
-            BorderBrush = new SolidColorBrush(Colors.Transparent),
-            Child = preview,
+            BorderBrush = new SolidColorBrush(Theme.AccentColor),
+            IsHitTestVisible = false,
         };
+        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(ring).Opacity = 0f;
         _rings.Add(ring);
+        preview.Margin = new Thickness(StatusScreenRules.PickerRing);
+        var picture = new Grid();
+        picture.Children.Add(preview);
+        picture.Children.Add(ring);
+        _pictures.Add(picture);
         // 两列（键帽 ｜ 标题）的格子：短的缩到内容那么宽、居中，长的到 200 为止、标题截掉（StackPanel 横排时不给子元素限宽，截不了）
         var line = new Grid
         {
@@ -327,25 +340,43 @@ internal sealed class StatusPicker : Window
         Grid.SetColumn(label, 1);
         line.Children.Add(label);
         var stack = new StackPanel();
-        stack.Children.Add(ring);
+        stack.Children.Add(picture);
         stack.Children.Add(line);
         var card = new Border
         {
             CornerRadius = new CornerRadius(StatusScreenRules.CardRadius + StatusScreenRules.PickerRing),
             Background = new SolidColorBrush(Colors.Transparent),
+            BackgroundTransition = Motion.Reduced ? null : new BrushTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds) },
             Child = stack,
         };
         AutomationProperties.SetName(card, T("{0}，{1}", StatusPresets.DisplayTitle(preset), StatusPresets.Summary(preset)));
-        card.PointerEntered += (_, _) =>
+        card.PointerEntered += (_, _) => Hover(index);
+        card.PointerExited += (_, _) =>
         {
-            if (index != _selection)
+            if (_hovered == index)
             {
-                card.Background = Theme.Brush("SubtleFillColorSecondaryBrush", Theme.Argb(20, 128, 128, 128));
+                Hover(-1);
             }
         };
-        card.PointerExited += (_, _) => card.Background = new SolidColorBrush(Colors.Transparent);
         card.Tapped += (_, _) => EnterAt(index);
         return card;
+    }
+
+    private void Hover(int index)
+    {
+        _hovered = index;
+        PaintHover();
+    }
+
+    /// <summary>悬停的那张整格铺淡底，选中的不铺（mac：hovered == index &amp;&amp; !selected）。</summary>
+    private void PaintHover()
+    {
+        for (var index = 0; index < _cards.Count; index++)
+        {
+            _cards[index].Background = index == _hovered && index != _selection
+                ? Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 128, 128, 128))
+                : new SolidColorBrush(Colors.Transparent);
+        }
     }
 
     /// <param name="curve">选中那张放大的曲线：键盘换选中是 snap；打开面板、方向键连发是 Instant（mac motion）。</param>
@@ -356,27 +387,23 @@ internal sealed class StatusPicker : Window
             return;
         }
 
+        var previous = _selection;
         _selection = Math.Clamp(index, 0, _cards.Count - 1);
         for (var i = 0; i < _cards.Count; i++)
         {
+            // 键盘换选中时只有两张在变（打开时全摆一遍）
+            if (curve != MotionCurve.Instant && i != previous && i != _selection)
+            {
+                continue;
+            }
+
             var selected = i == _selection;
-            if (selected)
-            {
-                // 选中的不铺悬停底（mac：hovered && !selected）
-                _cards[i].Background = new SolidColorBrush(Colors.Transparent);
-            }
-
-            if (i < _rings.Count)
-            {
-                _rings[i].BorderBrush = new SolidColorBrush(selected ? Theme.AccentColor : Colors.Transparent);
-                Motion.Zoom(_rings[i], selected ? (float)StatusScreenRules.PickerSelectedScale : 1f, curve);
-            }
-
-            if (i < _labels.Count)
-            {
-                _labels[i].Foreground = selected ? Theme.PrimaryText() : Theme.SecondaryText();
-            }
+            Motion.FadeAlong(_rings[i], selected ? 1f : 0f, curve);
+            Motion.Zoom(_pictures[i], selected ? (float)StatusScreenRules.PickerSelectedScale : 1f, curve);
+            Motion.InkTo(_labels[i], selected ? Theme.PrimaryText() : Theme.SecondaryText(), curve);
         }
+
+        PaintHover();
 
         // 选中的那一行被挡住才滚（mac RevealsSelection）：键盘换选中带动画（snap 那一下），打开、连发直接到位，减弱动态效果时不动画
         var offset = _scrollTarget ?? _scroll.VerticalOffset;
@@ -402,7 +429,7 @@ internal sealed class StatusPicker : Window
         var preset = _presets[index];
         var card = CardRect(index);
         HideSelf(restoreForeground: false);
-        StatusScreenHost.Enter(preset, growFrom: card);
+        StatusScreenHost.Enter(preset, growFrom: card, previous: _previous);
     }
 
     /// <summary>
@@ -445,6 +472,12 @@ internal sealed class StatusPicker : Window
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        // 带 Ctrl / Alt 的不管（mac key(code:modifiers:)：带 ⌘⌃⌥ 的交还给系统），只留 Ctrl+W
+        if ((IsDown(VirtualKey.Control) && e.Key != VirtualKey.W) || IsDown(VirtualKey.Menu))
+        {
+            return;
+        }
+
         var count = _presets.Count;
         // 按住方向键连发时直接到位（mac Style.isKeyRepeat → instant）
         var curve = e.KeyStatus.WasKeyDown ? MotionCurve.Instant : MotionCurve.Snap;
