@@ -632,6 +632,7 @@ public static class SettingsIndex
         Row("screenshot.uploadFormat", "upload", "链接拷贝成", "链接,网址,Markdown,HTML,图片链接,上传", "ShotUploadFormat");
         Row("screenshot.jpeg", A, "存成 JPG", "JPG,JPEG,格式,文件大小,压缩", "ScreenshotSavesJpeg");
         Row("screenshot.oneX", A, "高缩放的屏按 100% 大小存", "100%,一倍,1 倍,缩小,尺寸,分辨率,文件大小,高分屏", "ScreenshotSavesOneX");
+        Row("screenshot.fileName", A, "截图文件名", "文件名,命名,改名,重命名,名字,日期,时间,应用名,规则,模板,前缀", "ScreenshotFileName");
         Row("screenshot.delay", A, "延时截图倒数", "延时,定时,倒数,计时器,等几秒", "ScreenshotDelay");
         Row("screenshot.clotheslineDelay", A, "叫出晾衣绳前停多久", "晾衣绳,悬停,停留,延迟,等多久", "ClotheslineRevealDelay");
         Row("screenshot.joinLines", A, "识字后把同一段里的换行接起来", "识字,换行,二维码,条码", "OcrJoinLines");
@@ -762,6 +763,8 @@ public static class SettingsIndex
         // 同 mac finderMenu.compressSkip：登记在页上「压缩为」下面「压缩时跳过 ›」那一行（子页里不登记，PLAN-v44 复查）
         Row("finderMenu.compressSkip", null, "压缩时跳过", "node_modules,.git,忽略,跳过,排除", "FinderCompressSkip");
         Row("finderMenu.trashAfterExtract", A, "解压后把压缩包移到回收站", "解压,回收站,删除压缩包", "FinderTrashAfterExtract");
+        // 用户会按自己的说法搜的动作：直接落到「关闭全部钉图」那一行（mac hotkeysPinsClose，PLAN-v65）
+        Row("hotkeys.pinsClose", null, "关闭全部钉图", "取消钉图,取消全部钉图,取消所有钉图,关闭钉图,关闭所有钉图,一键关闭钉图,一键取消钉图,隐藏钉图,显示钉图");
         Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
         Row("hotkeys.shotOutput", null, "截图时：出图和操作", "截图,钉图,长截图,识字");
         // 全屏游戏时停用快捷键（Windows 独有，mac「输密码时加按 ⌃」那个位置：截图时的两组和面板里的按键之间，单独一组）

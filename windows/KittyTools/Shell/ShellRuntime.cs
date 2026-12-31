@@ -2125,6 +2125,12 @@ internal sealed class ShellRuntime
             case HotKeyActions.PinClipboard:
                 _ = PinHost.PinClipboardAsync();
                 break;
+            case HotKeyActions.PinsToggle:
+                PinHost.ToggleHidden();
+                break;
+            case HotKeyActions.PinsClose:
+                PinHost.CloseAllByUser();
+                break;
             case HotKeyActions.Home:
                 HomePanel.Toggle();
                 break;

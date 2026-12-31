@@ -1876,7 +1876,7 @@ internal static partial class PinHost
     }
 
     /// <summary>原样放回：位置、大小、透明度、认出来的字、谁压着谁都在；别的钉图正藏着的话一起露出来（不然看不出放回来了）。</summary>
-    private static void Undo()
+    internal static void Undo()
     {
         var batch = _undoable;
         _undoable = new();

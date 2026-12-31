@@ -24,7 +24,7 @@ internal static class HotKeyActions
     /// <summary>录音（PLAN-v9 F2），默认不设键；录着时按是停止，待录时按是开始（同 mac audioRecord）。</summary>
     public const string Audio = "audioRecord";
 
-    /// <summary>钉住剪贴板内容（PLAN-v9 F3；PLAN-v16 S3 文字也能钉，改了名、id 不变），默认不设键（同 mac pinClipboard）。</summary>
+    /// <summary>钉住剪贴板里的图或文字（PLAN-v9 F3；PLAN-v65 照 mac 又改了名、id 不变），默认不设键（同 mac pinClipboard）。</summary>
     public const string PinClipboard = "pinClipboard";
 
     /// <summary>打开主界面（PLAN-v10 §5），默认不设键、不归哪个功能（同 mac home）；托盘菜单里不放。</summary>
@@ -82,6 +82,11 @@ internal static class HotKeyActions
 
     /// <summary>打开刘海岛（插件，PLAN-v61，同 mac island）：打开那一张、拿着键盘，再按收起；不设默认键。</summary>
     public const string Island = "island";
+
+    /// <summary>隐藏 / 显示全部钉图、关闭全部钉图（PLAN-v65，同 mac pinsToggle / pinsClose）：默认不设键——「关闭全部」会关东西，要的人自己设。</summary>
+    public const string PinsToggle = "pinsToggle";
+
+    public const string PinsClose = "pinsClose";
 }
 
 internal sealed record HotKeyDefault(
@@ -110,7 +115,7 @@ internal static class SettingsDefaults
         new(HotKeyActions.ShotHistory, "截图历史", HotKeyModifiers.None, 0),
         new(HotKeyActions.TranslateReplace, "划词翻译并替换", HotKeyModifiers.None, 0),
         new(HotKeyActions.Audio, "录音", HotKeyModifiers.None, 0),
-        new(HotKeyActions.PinClipboard, "钉住剪贴板内容", HotKeyModifiers.None, 0),
+        new(HotKeyActions.PinClipboard, "钉住剪贴板里的图或文字", HotKeyModifiers.None, 0),
         new(HotKeyActions.Home, "打开主界面", HotKeyModifiers.None, 0),
         new(HotKeyActions.StatusScreen, "状态屏", HotKeyModifiers.None, 0),
         new(HotKeyActions.ReminderNew, "新建提醒", HotKeyModifiers.None, 0),
@@ -130,7 +135,9 @@ internal static class SettingsDefaults
         new(HotKeyActions.WindowSwitcher, "切换窗口", HotKeyModifiers.Alt, 0xC0),
         new(HotKeyActions.WindowSwitcherApp, "切换当前程序的窗口", HotKeyModifiers.Control | HotKeyModifiers.Alt, 0xC0),
     }.Concat(WindowLayoutActions.All.Select(item => new HotKeyDefault(item.Action, item.Title, item.Modifiers, item.VirtualKey)))
-        .Append(new(HotKeyActions.Island, "打开刘海岛", HotKeyModifiers.None, 0)).ToArray();
+        .Append(new(HotKeyActions.Island, "打开刘海岛", HotKeyModifiers.None, 0))
+        .Append(new(HotKeyActions.PinsToggle, "隐藏 / 显示全部钉图", HotKeyModifiers.None, 0))
+        .Append(new(HotKeyActions.PinsClose, "关闭全部钉图", HotKeyModifiers.None, 0)).ToArray();
 
     public static void Apply(Settings settings)
     {

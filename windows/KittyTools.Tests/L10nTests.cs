@@ -537,6 +537,7 @@ public sealed class L10nTests
         ("KittyTools/App/KeepAwakeProbe.cs", "--keep-awake-probe"),
         ("KittyTools/App/MemoryProbe.cs", "内存探针"),
         ("KittyTools/App/MotionScreenProbe.Analysis.cs", "--motion-screen-test（各面板交互动画在屏上的逐帧自检）"),
+        ("KittyTools/App/MotionScreenProbe.Pin.cs", "--motion-screen-test（各面板交互动画在屏上的逐帧自检）"),
         ("KittyTools/App/MotionScreenProbe.Settings.cs", "--motion-screen-test（各面板交互动画在屏上的逐帧自检）"),
         ("KittyTools/App/MotionScreenProbe.Translate.cs", "--motion-screen-test（各面板交互动画在屏上的逐帧自检）"),
         ("KittyTools/App/MotionScreenProbe.cs", "--motion-screen-test（各面板交互动画在屏上的逐帧自检）"),

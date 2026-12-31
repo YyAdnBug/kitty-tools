@@ -163,6 +163,9 @@ internal static partial class Clothesline
                 Drawn.TryGetValue(pair.Item1, out var drawn) ? drawn : (ClotheslineLayerCard?)null))
             .ToList();
 
+    /// <summary>--motion-screen-test（pin 那几段）：最左边那张卡。</summary>
+    internal static ClotheslineCard? CardForProbe => Cards.Values.MinBy(card => card.AppWindow.Position.X);
+
     /// <summary>--clothesline-screen-test：出来着没有。</summary>
     internal static bool ShownForProbe => _shown;
 

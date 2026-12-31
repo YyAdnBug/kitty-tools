@@ -202,6 +202,7 @@ internal static class SettingsSyncFields
         Flag("ScreenshotShowsHint", s => s.ScreenshotShowsHint, (s, v) => s.ScreenshotShowsHint = v);
         Flag("ScreenshotFindsWebElements", s => s.ScreenshotFindsWebElements, (s, v) => s.ScreenshotFindsWebElements = v);
         Flag("PinSelectsText", s => s.PinSelectsText, (s, v) => s.PinSelectsText = v);
+        Flag("PinHidesFrame", s => s.PinHidesFrame, (s, v) => s.PinHidesFrame = v);
         Text("ScreenshotLoupe", s => s.ScreenshotLoupe, (s, v) => s.ScreenshotLoupe = v ?? "full");
         Flag("ScreenshotWindowShadow", s => s.ScreenshotWindowShadow, (s, v) => s.ScreenshotWindowShadow = v);
         Number("ScreenshotDelay", s => s.ScreenshotDelay, (s, v) => s.ScreenshotDelay = v);
@@ -211,6 +212,7 @@ internal static class SettingsSyncFields
         Number("ShotHistoryMegabytes", s => s.ShotHistoryMegabytes, (s, v) => s.ShotHistoryMegabytes = v);
         Flag("ScreenshotSavesJpeg", s => s.ScreenshotSavesJpeg, (s, v) => s.ScreenshotSavesJpeg = v);
         Flag("ScreenshotSavesOneX", s => s.ScreenshotSavesOneX, (s, v) => s.ScreenshotSavesOneX = v);
+        Text("ScreenshotFileName", s => s.ScreenshotFileName, (s, v) => s.ScreenshotFileName = v ?? string.Empty);
         Flag("ScreenshotPicksText", s => s.ScreenshotPicksText, (s, v) => s.ScreenshotPicksText = v);
         Text("ClotheslineReveal", s => s.ClotheslineReveal, (s, v) => s.ClotheslineReveal = v ?? "left");
         fields["ClotheslineRevealDelay"] = new(s => SettingValue.Of(s.ClotheslineRevealDelay),
