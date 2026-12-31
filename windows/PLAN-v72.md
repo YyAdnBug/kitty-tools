@@ -2,13 +2,12 @@
 
 2026-12-31。PLAN-v62 §2 的 calm 一块：mac 新 81（锁屏后停默认关）、旧 131 / 138 里状态屏和睡眠关蓝牙的几条，加上这四个功能的动画和交互逐处对。
 
-**状态：在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v62-calm-e231cc`（从 `claude/win-v62` 的 `ba5a83d3` 切），交接 R447–R456，手测 5020–5062。
+**状态：在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v62-calm-e231cc`（第一轮从 `claude/win-v62` 的 `ba5a83d3` 切，第二轮快进到 `2a6017b3`：十二块都并进来以后），交接 R447–R456，手测 5020–5072。第二轮改了什么见 §8。
 规格 `reference/mac-0.12.1/calm.md`（两处 mac 源码里看不出来的数是写小程序量的，见它 §2）。
 `REVIEW.md`、`HANDTEST.md`、`MAC-DIFF.md`、`STATUS.md`、`AGENTS.md`、`changelog.json`、`Directory.Build.props` 没碰，要改的写在 §3–§6。
 
-- **等 island 块的两处**：`KeepAwakeHost.SyncIsland` 用了 `CapsuleActivityKind.Awake`，`ReminderCenter.Calls.cs` 的 `PresentHeld` 用了 `CapsuleActivityKind.HeldReminder`。这两个值 island 已经加好（`claude/win-v62-island-7826e3` 的 `7a616f33`），这条分支上没有。
-  合并顺序是 calm 在前、island 在后，所以**只并了 calm 时单独编不过**，静态检查也会报这两处；island 并进来就好了，不用改。
-- 设置同步表：Shared +0、C 组 +0。**`Settings.Version` 5 → 6 是这一块用的**（锁屏后停），别的块接着排。`NativeMethods.txt` 没加；没加包；没加热键号。
+- island 块已经并进来：`CapsuleActivityKind.Awake`（保持唤醒的倒数）、`HeldReminder`（压着的提醒）都有了，没有还在等的。
+- 设置同步表：Shared +0、C 组 +0。**`Settings.Version` 5 → 6 是这一块用的**（锁屏后停）；合并以后 ocr 用了 7。`NativeMethods.txt` 没加；没加包；没加热键号。
 - 新文件：`StatusScreen/WindowFade.cs`（整扇窗口淡入淡出）、`StatusScreen/HoldRing.cs`（进度环）、`StatusScreen/PeekLayer.cs`（透出样式的眼睛）、`Shell/Motion.Calm.cs`、`App/MotionScreenProbe.Calm.cs`。
 
 ## 1. 逐条对照
@@ -21,9 +20,9 @@
 | 醒来逐个连回外设 | `cabaef73` | 没有 | **不跟**：没有对已配对设备发起连接的公开接口（MAC-DIFF 已有） | — |
 | 自动结束按钟点算、醒来补看 | `cabaef73` | 一个定时器：睡着时不走，醒来后还要等满 | **照做** | R449 |
 | 锁着屏到点：放掉防睡眠，结束留给解锁 | `cabaef73` | 锁着时照样结束，提示没人看到 | **照做** | R449 |
-| 「辅助功能」授权中途被关掉：马上退出、说原因 | `cabaef73` | 进去时看一次前台是不是管理员程序，之后不看 | **换成 Windows 的做法**：前台换成管理员程序（先抢一次，0.3 秒后还在它那儿就退出）、钩子断了装不回来 | R449 |
+| 「辅助功能」授权中途被关掉：马上退出、说原因 | `cabaef73` | 进去时看一次前台是不是管理员程序，之后不看 | **换成 Windows 的做法**：前台换成管理员程序、或者查不出它是不是（先抢一次，0.3 秒后还在它那儿就退出）、钩子断了装不回来、换了新钩子键还漏过去 | R449 |
 | 没给全授权时多一行怎么改 | `7b7b679b` | — | **不适用**：Windows 进状态屏不要授权 | — |
-| 状态屏、提醒的动画和交互 | 一直就有 | 见 §7 | **改了或补上 40 处**，做不到 2 处，近似 1 处 | R450–R455 |
+| 状态屏、提醒的动画和交互 | 一直就有 | 见 §7 | **改了或补上 41 处**，做不到 1 处，近似 1 处 | R450–R455 |
 | 手动保持唤醒挂在刘海两边倒数 | 一直就有 | 没有（MAC-DIFF 写着「没做」） | **补上** | R456 |
 | 点「恢复提醒」时间隔类从那一刻重新数 | 一直就有（E6） | 只有暂停到点才重新数；自己点恢复，暂停里过了点的当场就响 | **补上** | R455 |
 
@@ -37,37 +36,40 @@
 2. 收掉时淡 0.15 秒匀速：mac 交给系统淡，时长没有公开，这是在 Mac 上量的。
 3. 表情甩一下按 mac **画出来的**做（最多 −4.7°、放大 1.07），不按源码字面（−12°、1.12）：那几条弹簧给的时间太短、走不到。以前 Windows 照字面做，幅度大了一倍多。
 4. 换屏时没变的那几块屏一点不动；mac 是按次序把已有的面板挪过去，看起来一样。
-5. 锁屏时状态屏的窗口直接关掉（mac 收起、放掉表情的帧）：解锁就结束，不会再露出来，关掉省得留着表情的显存。
-6. 从 0.7.x 导出的设置文件每一项都写着，里面的「锁屏后停」可能是当时的默认值（开）。导进来照文件里的，分不出来；mac 的文件只带动过的。
-7. HUD 里的字（13）、选状态的面板那行标题（13）不加 1：录制条、截图栏这些 HUD 都用 mac 原来的数，那一行也只有 18 高。
+5. **查不出前台是不是管理员程序时按「是」**（用户 2026-12-31 定的原则：宁可多退一次，不许盖着屏却拦不住）。会多退的情形：用别的普通账户运行（`runas`）的程序、
+   拒绝被查询的程序（个别带反作弊的游戏）在前台时，进不去或者退出来，提示照旧写「以管理员身份运行」。
+6. 锁屏时状态屏的窗口直接关掉（mac 收起、放掉表情的帧）：解锁就结束，不会再露出来，关掉省得留着表情的显存。
+7. 从 0.7.x 导出的设置文件每一项都写着，里面的「锁屏后停」可能是当时的默认值（开）。导进来照文件里的，分不出来；mac 的文件只带动过的。
+8. HUD 里的字（13）、选状态的面板那行标题（13）不加 1：录制条、截图栏这些 HUD 都用 mac 原来的数，那一行也只有 18 高。
 
 ## 3. 交接（Windows 那边先核对、再真机看）
 
-先编过、单测全过（新加和改过的：`KeepAwakeTests` 两条、`BluetoothSnoozeTests` 一条、`StatusMotionTests` 一条、`StatusScreenTests` 两处、`EmojiPackTests` 一处、`L10nTests` 白名单一行）。
+先编过、单测全过（新加和改过的：`KeepAwakeTests` 两条、`BluetoothSnoozeTests` 一条、`StatusMotionTests` 一条、`StatusScreenTests` 三处（多了 `LeakWatch`）、`EmojiPackTests` 一处、`L10nTests` 白名单一行）。
 然后跑一次 `--motion-screen-test=<目录>`、`KITTY_MOTION_ONLY=calm`（要先跟用户说一声：屏幕被盖住约一分钟、前台被拿走；状态屏一律走 probe，真的键盘鼠标不拦），对 §7「自检」的期望。
 
 - **R447 锁屏后停默认关**：`App/Settings.Input.cs` 默认值、`App/Settings.cs` 的 Version 6、`KeepAwakePlan.StopOnLockAfterUpgrade`。
   先核对：拿一份 0.7.5 的 `settings.json` 打开，没动过的变成 false；手工把 `SyncStoredKeys` 加上 `KeepAwakeStopOnLock` 再打开，还是 true。开着同步时这一步不该往外推东西（没进 `SyncStoredKeys` 的不发）。
 - **R448 睡眠关蓝牙**：`BluetoothSnoozeHost` 的 `WillSleep` / `RestoreAsync` / `SwitchAsync`，`BluetoothSnoozeRules.SleepStep`。先核对：醒来两条消息（7、0x12）只办一次；日志 `bluetooth-snooze.switch` / `back` 的先后。
-- **R449 自动结束、拦不住了**：`StatusScreenHost` 的 `Seconds` / `Woke` / `GuardForeground` / `OnBlockLost` / `StartLockPoll`，`InputBlock.Start` 多一个 `lost`。
-  先核对：`HotKeyBlocker.ForegroundChanged` 在状态屏里照样来；抢前台那一下（`Foreground.Restore`，最多卡 0.1 秒）不影响 `Heartbeat`。锁屏后每 2 秒看一眼会话，只在看到过「锁着」以后才认解锁。
+- **R449 自动结束、拦不住了**：`StatusScreenHost` 的 `Seconds` / `Woke` / `GuardForeground` / `OnBlockLost` / `StartLockPoll`，`InputBlock.Start` 多一个 `lost`；`StatusScreenHost.MayBeElevated`、`InputBlock.Watch`、Core `LeakWatch`（§8 第 1、2 条）。
+  先核对：`HotKeyBlocker.ForegroundChanged` 在状态屏里照样来；抢前台那一下（`Foreground.Restore`，最多卡 0.1 秒）不影响 `Heartbeat`。
+  **`Watch` 靠一条系统行为**：钩子吞掉的按下不会算进 `GetAsyncKeyState`（R71 那段早就这么用）。先核对它不误报：告示开着乱按一分钟，日志里不该有 `status.block-leaked`；
+  有的话就是这条不成立，把 `Watch` 那个 `case WmTimer` 拿掉，剩每 5 秒换新钩子。锁屏后每 2 秒看一眼会话，只在看到过「锁着」以后才认解锁。
 - **R450 进入、退出**：`WindowFade`（`WS_EX_LAYERED` + `SetLayeredWindowAttributes`，同钉图的透明度）给整屏黑窗、底板、胶囊窗用；`StatusScreenPanel.Close(fades)`；`PlayEntrance` 挪到显形那一刻才开始。
   **要盯住的**：WinUI 窗口在隐身时加分层样式、透明度 0 起，显形后有没有闪白 / 闪黑；4K 屏上整屏黑窗淡 0.12 秒掉不掉帧。真有问题就把 `Present` 里的 `fades` 定成 false，别的不受影响。
+  透出的压暗、从卡片长开、底板都从底板显形那一刻一起开始（第一轮压暗早开始了一步）；日志 `status.dim-shown wait=…ms`（提醒是 `reminder.screen-shown`）就是等了多久，也就是第一轮会丢掉的那一截。
 - **R451 退出提示、密码框、进度环**：`Motion.Float` / `Sink`、`HoldRing`、透出样式里两枚胶囊各一扇小窗（`Pod`）。先核对：圆头、线宽 2.5、起点在 12 点；松开缩回去之后不剩小点；透出里提示换密码框时两枚交叉淡变。
 - **R452 不遮屏**：`ExpandClear` / `PlaceClear` / `ShakeClear` 逐帧改窗口。**先核对**：收着是不是 40 × 40（HANDTEST 3287 一直没量到结果）、展开收起时内容跟不跟得上窗口；要是看得出内容慢半拍，把 `_clearSpring.Start` 换成 `SettleClear`（只剩字的淡变）。
-- **R453 透出的眼睛、防残影、换屏**：`PeekLayer` 用 `Recording/LayeredLayer`；`SetDrift` 给底板一根 settle；`ArrangePanels` 只重摆变了的屏。先核对：眼睛的图没有黑边 / 白边，在退出提示下面；`LayeredLayer` 的接口 rec 块没改。
-- **R454 选状态的面板**：选中圈常驻、淡进淡出；`Motion.InkTo` 换字色；悬停底 `Kitty.Fill.Hover` + 0.10 秒；带 Ctrl / Alt 的键不管；滚动跟着 snap。
-- **R455 提醒**：`ReminderScreen` 重写了露面、收掉、换屏、小字、按钮那几段；`ReminderCenter.Pause(null)` 重新数；`ReminderGlow.DisplaysChanged` 呼吸不断。先核对：`WindowFade.Vanish` 走完才 `Plate.Close()`，中间 `_closing` 是 false、点不到。
-- **R456 保持唤醒的倒数、压着的提醒单独一类**：`KeepAwakeHost.SyncIsland`、`ReminderCenter.Calls.cs` 的 `PresentHeld`。先核对：island 并进来以后再编；保持唤醒开着、开会时到点一条，刘海两边先露闹钟和「1」（手测 5055、5058）。
+- **R453 透出的眼睛、防残影、换屏**：`PeekLayer` 用 `Recording/LayeredLayer`；`SetDrift` 给底板一根 settle；`ArrangePanels` 只重摆变了的屏。先核对：眼睛的图没有黑边 / 白边，在退出提示下面。`PeekLayer` 现在每次探头一个、缩完自己关；退出时跟着整扇一起淡（`WindowFade.Vanish` 的 `along`）。
+- **R454 选状态的面板**：选中圈常驻、淡进淡出；`Motion.InkTo` 换字色；悬停底 `Kitty.Fill.Hover` + 0.10 秒；带 Ctrl / Alt 的键不管；滚动跟着 snap。整扇淡入、用户关掉的整扇淡出（input 块的 `WindowReveal.WhenDrawn(fades)`、`PanelStandIn.Hide`），内容自己不再淡。
+- **R455 提醒**：`ReminderScreen` 重写了露面、收掉、换屏、小字、按钮那几段；`ReminderCenter.Pause(null)` 重新数；`ReminderGlow.DisplaysChanged` 呼吸不断。先核对：`WindowFade.Vanish` 走完才 `Plate.Close()`，中间 `_closing` 是 false、点不到。`IsShowing` 改成按内容算；压暗层挪到最后建。
+- **R456 保持唤醒的倒数、压着的提醒单独一类**：`KeepAwakeHost.SyncIsland`、`ReminderCenter.Calls.cs` 的 `PresentHeld`。先核对：保持唤醒开着、开会时到点一条，刘海两边先露闹钟和「1」（手测 5055、5058）。
 
 ### 3.9 给别的块
 
-- **island**：① `Awake`、`HeldReminder` 两类已经加好（`7a616f33`），这边两处都换过去了：保持唤醒的倒数、开会时压着的提醒。后一个要是还用 `Reminder`，会排在保持唤醒和别的程序的后面，已经到点了却看不见。
-  ② 压着的提醒右边那个「几条」用强调色（mac `tintsReading`），island 也改好了（`042dff59`）；条数变了时那一位往上滚，同 mac。这边没有要再做的。
-- **主会话（Motion.cs）**：`Motion.Shake` 没给缓动、六个拐点等分（mac 是直线、0.07 / 0.15 / 0.23 / 0.31 / 0.40），刘海岛报错、长截图还在用；这一块用的是 `Motion.Jolt`（`StatusScreenRules.ShakeKeys`），可以让 `Shake` 也走它。`Motion.Swing` 没人用了，能删。`Motion.Entrance` 状态屏标题那条退路（量不出字的位置）还在用。
-- **settings**：没有新行。「锁屏后停」那一行的说明不用改（没写默认值）。
+- 没有还没接上的。第一轮留的都有了下文：island 的两类活动、「几条」用强调色并进来了；`Motion.Shake` 主会话改成了直线、`Swing` 等没人用的删了；input 留给这一块的「选状态的面板用户关掉时整扇淡」做了。
+- `Shell/Foreground.IsProcessElevated` 没动：查不出来仍算「不是」，粘贴、划词那些要的就是这个。以后别处也要三种结果时，把 `StatusScreenHost.MayBeElevated` 挪过去。
 
-## 4. 手测（5020–5062，写法照 `HANDTEST.md`）
+## 4. 手测（5020–5072，写法照 `HANDTEST.md`）
 
 动画的几条用手机慢动作录，或者看 `--motion-screen-test` 的逐帧图。
 
@@ -141,15 +143,28 @@
 5061. 合上 1–2 秒马上打开（趁它还没关完）→ 蓝牙最后是开着的。打开后马上又合上 → 合着的时候蓝牙是关的；再打开 → 又开回来。
 5062. 接着外接显示器重复 5061 → 不会一直关着。自己在系统里关掉蓝牙，合盖再打开 → 还是关着（不是我们关的不碰）。
 
+**第二轮补的（§8）**
+
+5063. 另建一个管理员账户，用标准账户登录；进「清洁键盘」，再用那个管理员账户的密码打开一个程序（右键 › 以管理员身份运行）→ 它到前台半秒内状态屏结束，黄色提示。告示样式：它先到前台、再从托盘进状态屏 → 不进，提示「前台是以管理员身份运行的程序…」。
+5064. 前台分别是系统设置、资源管理器、Edge、商店里装的应用、一个全屏游戏时进状态屏 → 都进得去、待得住，不会一进来就退（查不出来按「是」算，核它没有错伤）。
+5065. 告示里乱按键盘、点鼠标、滚滚轮一分钟，按住字母键十秒 → 状态屏还在，日志里没有 `status.block-leaked`。进状态屏的那一刻按着 Ctrl 或 Enter 不放、过一会儿再松开 → 也没有。
+5066. 让钩子被系统摘掉：注册表 `HKCU\Control Panel\Desktop\LowLevelHooksTimeout` 设成 1、注销再登录，进告示后一直按键 → 日志出现 `status.block-leaked`，之后键照样被拦；按住 Esc 两秒多一点能退出。改完把注册表还原。（造不出来就跳过，写「没测」。）
+5067. 透出样式、全屏提醒各出一次 → 压暗和中间那块板**同时**淡进来，不是先啪一下暗、再出板。看日志 `status.dim-shown wait=` 和 `reminder.screen-shown wait=`：量一下建窗口等了多少毫秒，把数记进报告（第一轮的做法会把这么多毫秒的淡入丢掉，0.12 秒的淡入丢过半就看不见了）。两块屏再量一次。
+5068. 两块屏，鼠标在外接屏上，全屏提醒（点了才收）出来 → 拔掉外接屏 → 直接按 Enter → 提醒收掉，回车没有进底下的程序。告示里同样拔一次 → 还是全拦着，讲述人还读得到告示。
+5069. 透出样式按住 Esc 退出（眼睛这时探着头）→ 眼睛和板、压暗一起淡掉，不是先没。
+5070. 透出样式里碰一下，等 3 秒眼睛开始往回缩时马上再碰 → 旧的那双接着缩回原来那条边，新的从另一条边探出来，没有哪一双忽然跳走。
+5071. 告示刚出来、表情还在落的时候碰一下 → 表情一边落一边甩，不会忽然变大变小。
+5072. 选状态的面板：打开 → 连底带阴影整扇淡进来；按 Esc、点别处 → 整扇很快淡掉（0.1 秒），键盘马上回到原来的窗口；选一张进入 → 面板当场没，画面从卡片长开。
+
 ## 5. 更新日志建议
 
 - `fix`：保持唤醒的「锁屏后停」改成默认关：没动过这个开关的，锁屏后照样醒着 / Keep Awake: “Stop when locked” is now off by default, so locking the screen no longer ends it unless you turned it on
 - `fix`：睡眠关蓝牙：合上盖子马上又打开，蓝牙不会再一直关着或整晚开着 / Bluetooth on sleep: closing and quickly reopening the lid no longer leaves Bluetooth stuck off, or on all night
-- `fix`：状态屏定了自动结束、中途睡过去的，醒来过了点就结束；键盘拦不住时马上退出并说明原因 / Status Screen: auto-end now counts time spent asleep, and the screen closes right away with a reason if the keyboard can no longer be blocked
+- `fix`：状态屏定了自动结束、中途睡过去的，醒来过了点就结束；键盘拦不住时马上退出并说明原因，系统悄悄停掉拦截的也能马上接上 / Status Screen: auto-end now counts time spent asleep, blocking recovers at once if Windows silently drops it, and the screen closes right away with a reason if the keyboard can no longer be blocked
 - `fix`：点「恢复提醒」后，「每隔一阵」的提醒从那一刻重新数，不会马上响 / Resuming reminders restarts “every so often” reminders from that moment instead of firing immediately
 - `feat`：保持唤醒开着时，刘海两边显示还剩多久，点开能停 / Keep Awake now shows the time left beside the notch, with a Stop button
 - `ui`：状态屏的动画照 Mac 版重做：进入和退出淡入淡出，表情落下来，退出提示和进度环有出有入，不遮屏的胶囊展开收起更顺，透出样式也有眼睛探头 / Status Screen animations now match the Mac version: fades in and out, the emoji drops in, the exit hint and ring animate both ways, the small capsule opens smoothly, and the see-through style gets the peeking eyes too
-- `ui`：全屏提醒出现、收起淡入淡出，换显示器时不再闪一下 / Full-screen reminders fade in and out, and no longer flash when displays change
+- `ui`：全屏提醒出现、收起淡入淡出，换显示器时不再闪一下，拔掉显示器后按 Enter 照样能收 / Full-screen reminders fade in and out, no longer flash when displays change, and still answer to Enter after a display is unplugged
 
 ## 6. `MAC-DIFF.md` 要改的
 
@@ -160,16 +175,17 @@
 - 「只拦键盘时的漏洞：点进以管理员身份运行的窗口后键盘拦不住」→ 改成「马上结束、说原因（mac 是把键盘抢回来，Windows 抢不回来）」。
 - 「状态屏：选状态面板的滚动是 ScrollViewer 自己的缓动，不是 snap 弹簧」→ 删。
 - 「挂在刘海两边的活动……mac 还有保持唤醒」→ 去掉「保持唤醒」。
-- 「窗口外壳……窗口退场不淡出」→ 补一句「状态屏、全屏提醒除外：不透明的窗口整扇淡（PLAN-v72）；亚克力面板照旧」。
+- 「窗口外壳……窗口退场不淡出」→ 补一句「状态屏、全屏提醒是不透明的窗口，直接改整扇的透明度（PLAN-v72）；亚克力面板照一张盖上去淡（PLAN-v74）」。
 - 「睡眠关蓝牙」「计时器」两条不变。
 
 **留着（重新看过，理由还成立）**
 
 - 选透出的卡片进入时，**只有压暗从卡片长开，中间那块板在原位淡进来**：板是单独一扇由系统画边框和圆角的窗口，逐帧缩放它，里面的字要跟着重排、外框跟不上；和压暗合成一扇就得用透明的 WinUI 窗口（在用户机器上是白的）。
-- 胶囊、底板的圆角是 DWM 的 8；动画表情 160 像素 / 12 帧（用户没定）；边框的呼吸靠 30 Hz 计时器（看起来一样）；读不到专注模式；选状态面板收起不淡（亚克力）。
+- 胶囊、底板的圆角是 DWM 的 8；动画表情 160 像素 / 12 帧（用户没定）；边框的呼吸靠 30 Hz 计时器（看起来一样）；读不到专注模式。
 
 **新加**
 
+- 状态屏拦不住键盘时的判断：前台是查不出权限的程序也按「管理员程序」算，会多退一次（mac 只看授权在不在）。
 - 全屏提醒那几颗胶囊按下时底色 0.08 秒变亮（mac 当场变）：系统按钮模板里自带的过渡。
 
 ## 7. 动画和交互对照表
@@ -184,14 +200,14 @@ points/calm.txt 的 63 行都在下面，行号照它。「改在哪」写方法
 | SV:135 | 面板整扇 0 → 1，easeOut 0.12；减弱动态效果直接出现 | 显形那一下整块出现 | **改了** | `StatusScreenPanel.Present*`、`WindowFade.In` |
 | SV:150 151 | 从卡片长到整屏：变换，island | 有（底子换了弹簧之后就对了）；画面缩放和裁剪同一帧 | 一样；透出的底板不跟着长 = **做不到**（§6） | — |
 | SV:153 154 | 圆角 → 0，island 不回弹 | 有 | 一样 | — |
-| （SV `dismiss`） | 收掉：键盘当场还，画面系统淡 0.15 s 匀速；减弱时直接没 | 当场关 | **改了** | `StatusScreenHost.Exit`、`WindowFade.Vanish` |
-| SV:378 | 表情从 −标题 × 0.9、0.3 倍、透明走到原位，pop | 只从 −24 落下、0.12 s 淡入，不缩放 | **改了** | `Motion.DropIn` |
+| （SV `dismiss`） | 收掉：键盘当场还，画面连眼睛系统淡 0.15 s 匀速；减弱时直接没 | 当场关 | **改了** | `StatusScreenHost.Exit`、`WindowFade.Vanish` |
+| SV:378 | 表情从 −标题 × 0.9、0.3 倍、透明走到原位，pop；落的途中被碰，落和甩各走各的 | 只从 −24 落下、0.12 s 淡入，不缩放 | **改了** | `Motion.DropIn`（表情外面那一格） |
 | SV:415 | 标题逐字浮现，时刻匀速走 | 有（模糊 8 → 0、上移、淡入、错开都对）；但隐身那 50 ms 里就开始演，头几个字看不到 | **改了**（显形才开始） | `HoldEntrance` / `PlayEntrance` |
 | SV:390 396 | 说明、小字同时 easeOut 0.28 淡入 | 小字晚 60 ms | **改了** | `PlayEntrance` |
-| SV:347 | 透出的底板 easeOut 0.2 淡入 | 一下子出现 | **改了** | `PresentDim` |
+| SV:347 | 透出的底板 easeOut 0.2 淡入，压暗同时 0.12 | 一下子出现 | **改了** | `PresentDim` |
 | （SV `titleText`） | 动画关着：不做出场 | 状态屏同；全屏提醒却做了 | 见 RS | — |
 | SV:356 | 防残影挪位 settle；减弱时直接换 | 告示有；透出的底板直接跳 | **改了**（透出） | `StatusScreenPanel.SetDrift` |
-| （SS `arrangePanels`） | 换屏：已有的挪过去不重演，多出来的淡进来演一遍 | 全关掉重来一遍，闪一下、重演 | **改了** | `StatusScreenHost.ArrangePanels` |
+| （SS `arrangePanels`） | 换屏：已有的挪过去不重演，多出来的淡进来演一遍；摆完没有哪张拿着键盘就让鼠标所在屏的那张拿 | 全关掉重来一遍，闪一下、重演 | **改了** | `StatusScreenHost.ArrangePanels` / `TakeForeground` |
 
 ### 7.2 状态屏：碰一下、提示、密码框、眼睛
 
@@ -203,7 +219,7 @@ points/calm.txt 的 63 行都在下面，行号照它。「改在哪」写方法
 | SV:500 | 密码框同上，和提示交叉 | 同上；透出里两样共用一扇窗，换内容硬切 | **改了** | `ShowPod`（各一扇） |
 | SV:247 | 按住：环匀速 2 s 走满 | 匀速 2 s；系统的环，线细、平头、XAML 依赖动画 | **改了**（自己画，合成层上走） | `HoldRing.Run` |
 | SV:249 | 松开：snap 缩回；减弱时直接回去 | 当场归零 | **改了** | `HoldRing.Release` |
-| SV:434 437 439 | 眼睛沿法线滑出 island、缩回 retract | 告示有，0.45 s 就拆（retract 要 0.50）；透出没有眼睛 | **改了 / 补上** | `SetPeek`、`PeekLayer` |
+| SV:434 437 439 | 眼睛沿法线滑出 island、缩回 retract；缩到一半又被碰，旧的接着缩、新的另探 | 告示有，0.45 s 就拆（retract 要 0.50）；透出没有眼睛 | **改了 / 补上** | `SetPeek`、`PeekLayer` |
 | SV:442 | peek 出入的外层动画（只管换挂 / 拆） | — | 略 | — |
 | SV:49 89 / SS:578 649 | 鼠标一阵里挪过 40 浮出提示；不遮屏不算 | 有（钩子报坐标） | 一样 | — |
 | SS:545 | 指针藏到下一次挪动；不遮屏不藏 | 有 | 一样 | — |
@@ -228,7 +244,7 @@ points/calm.txt 的 63 行都在下面，行号照它。「改在哪」写方法
 | ExitHold:38 | 按下的键怎么算按住 / 取消 | 有 | 一样 |
 | IB:19 171 172 181 189 190 | 按键、修饰键、右键 / 别的键、滚轮怎么归类 | 有（虚拟键 + 扫描码；修饰键照报） | 一样 |
 | Passcode:84 | 密码框只认按下、不认连发 | 有 | 一样 |
-| SV:86 92 93 100 101 102 108 109 | 面板当 key 时自己收的按键、鼠标（拦截看不到时兜底） | 低级钩子都看得到，窗口不用兜底；看不到的只有管理员程序在前台 | **换成 Windows 的做法**：`GuardForeground` |
+| SV:86 92 93 100 101 102 108 109 | 面板当 key 时自己收到的按键、鼠标、滚轮也交给会话：拦截不在工作的那一阵，按住退出这条路不断 | 每分钟换一次新钩子，中间断了没人知道 | **补上**，换成 Windows 的做法：`InputBlock.Watch` 每 0.2 秒看有没有键漏过去，漏了当场换新钩子、把这一下交给会话；滚轮和挪动靠每 5 秒换一次。管理员程序在前台归 `GuardForeground` |
 | （SS `tick` / `woke`） | 自动结束按钟点、醒来补看 | 没有 | **改了**：`Tick` / `Woke` |
 | （SS `accessibilityChanged`） | 拦不住了马上退出、警告语气 | 没有 | **改了**：`OnBlockLost` / `GuardForeground` |
 | （SS `locked`） | 每秒那一下停掉；每 2 秒看一眼会话回来没有 | 照走；只在收不到通知时看 | **改了**：`Locked` / `StartLockPoll` |
@@ -242,7 +258,7 @@ points/calm.txt 的 63 行都在下面，行号照它。「改在哪」写方法
 | SP:344 | 悬停底 easeOut 0.10 淡进淡出；选中的不铺，选走了还停着就再铺 | 当场换；选走后不回来；用的不是同一档底色 | **改了** | `Hover` / `PaintHover` |
 | SP:376 379 381 | 方向键、Tab、1–9、小键盘、回车、Esc；带修饰键的不管 | 带 Ctrl / Alt 也认 | **改了** | `OnKeyDown` |
 | （`RevealsSelection`） | 被挡住才滚，跟着 snap | 系统的滚动缓动 | **改了** | `Select`（`FrameSpring`） |
-| （`OverlayPanel`） | 整块淡入；收起时替身淡 0.10 | 底栏没跟着淡；收起不淡 | 淡入**改了**；收起**做不到**（亚克力，§6） | `ShowSelf` |
+| （`OverlayPanel`） | 整扇淡入 0.12；用户关掉的整扇淡出 0.10，选了状态的当场没 | 底栏没跟着淡；收起不淡 | **改了** | `ShowSelf` / `HideSelf`（`WindowReveal`、`PanelStandIn`） |
 
 ### 7.6 提醒
 
@@ -251,7 +267,7 @@ points/calm.txt 的 63 行都在下面，行号照它。「改在哪」写方法
 | RG:142 | 边框 0.12 s 匀速亮起 | 有 | 一样 | — |
 | RG:148 | 1 ↔ 0.35 呼吸，单程 1.2 s easeInOut；减弱时只亮着 | 有（30 Hz 换整体透明度，曲线是余弦，和 easeInOut 差不到 2%） | 一样 | — |
 | （RG `screensChanged`） | 换屏呼吸不断 | 重新亮起、从头呼吸 | **改了** | `ReminderGlow.DisplaysChanged` |
-| RS:286 | 整扇淡入 easeOut 0.12 | 一下子出现，还演了状态屏那套出场 | **改了**（出场去掉） | `ReminderScreen.Arrange` / `Build` |
+| RS:286 | 压暗和底板整扇一起淡入 easeOut 0.12 | 一下子出现，还演了状态屏那套出场 | **改了**（出场去掉；两样同一刻开始） | `ReminderScreen.Arrange` / `Build` |
 | （RS `dismiss`） | 键盘当场还、画面淡 0.15 | 当场关 | **改了** | `Close` / `Drop` |
 | RS:137 | 按钮 1 秒后 easeOut 0.12 淡入，之前点不了 | 有；换屏时又等 1 秒；藏着时能悬停 | **改了** | `WaitToSettle` |
 | RS:269 273 277 278 | 回车 / 小键盘回车 / Esc = 知道了；别的键吞掉、⌘ 组合不漏到菜单 | 有；底板拿着前台，别的键没处去 | 一样 | — |
@@ -259,7 +275,7 @@ points/calm.txt 的 63 行都在下面，行号照它。「改在哪」写方法
 | RS:385 | 时刻每分钟换一次、不滚；只有秒数滚 | 整行一起滚 | **改了** | `Footer` |
 | （RS `HUDCapsuleButtonStyle`） | 按下当场变亮、缩到 0.96 | 缩是当场；变亮有系统模板的 0.08 s | 近似（§6） | — |
 | （`BrandButtonStyle`） | 「知道了」按下 easeOut 0.10 缩到 0.97 | 当场缩 | **改了** | `Buttons` |
-| （RS `arrangePanels`） | 换屏：还在的不动，新的补 | 全关掉重来 | **改了** | `Arrange` |
+| （RS `arrangePanels`） | 换屏：还在的不动，新的补；摆完没有哪张拿着键盘就让鼠标所在屏的那张拿 | 全关掉重来 | **改了** | `Arrange` |
 | RC:999 1000 | 多久没碰键盘鼠标 | `GetLastInputInfo` | 一样 | — |
 | （RC `presentHeld`） | 压着的提醒单独一类 `heldReminder`，比保持唤醒、别的程序挂的都先露 | 和倒数同一类 | **改了** | `ReminderCenter.PresentHeld` |
 | （RC `pause`） | 恢复时间隔类重新数；暂停着「下一个」不列 | 不重新数；推后过的还列 | **改了** | `ReminderCenter.Pause` / `NextUp` |
@@ -288,3 +304,23 @@ points/calm.txt 的 63 行都在下面，行号照它。「改在哪」写方法
 | `calm-picker-02-next` | 两张卡的圈交叉淡变，0.23 s 停稳 |
 | `calm-reminder-01-show` | 只有整体淡入；1 s 后按钮那一排淡出来；别的都不动 |
 | `calm-glow-01-show` | 0.12 s 亮起，之后 2.4 s 一个来回 |
+
+## 8. 复查（第二轮，2026-12-31）
+
+另一个会话独立查的：必修 0、该修 5、可不修 6。逐条在代码里核过，该修的 5 条都成立、都改了；可不修的改了 5 条、留 1 条。照旧没编译。
+
+| 条 | 说的是什么 | 怎么处理 |
+|---|---|---|
+| 该修 1 | 查不出前台是不是管理员程序时当成「不是」 | **改了**。`StatusScreenHost.MayBeElevated`：打不开进程、打不开令牌、读不到都按「是」；进入时不进，进去以后先抢一次前台、0.3 秒后还在就退。粘贴、划词那些照旧 |
+| 该修 2 | 钩子被系统悄悄摘掉，最长一分钟按住 Esc 没反应 | **改了，办法和建议的不一样**。没有在窗口上挂 `KeyDown`：WinUI 要有元素拿着焦点才收得到，不遮屏的胶囊又从来不拿前台。换成钩子线程每 0.2 秒看一眼系统的按键状态（钩子在的时候吞掉的键不会进去），漏了就当场换新钩子、把这一下交给会话，按住 Esc 从这时算起；5 秒之内又漏 = 压根拦不住，按「键盘拦不住」退出。另外每 5 秒换一次新钩子（原来一分钟），管滚轮和挪动。§7.4 那句「窗口不用兜底」是错的，改了 |
+| 该修 3 | 压暗、长开的计时早于底板窗口建好 | **改了**。三样都从底板显形那一刻开始；几块屏是循环里先都建好、再各自显形，不会一块等另一块建完（实际差几帧没量，手测 5067 一起看）。丢了多少没在真机上量过，日志里记了等的毫秒数（手测 5067） |
+| 该修 4 | 换屏后没有哪扇拿着前台 | **改了**。状态屏总是拿回来；全屏提醒只在原来就拿着的时候补（用户自己切走了的不抢） |
+| 该修 5 | 透出退出时眼睛先没 | **改了**。`PeekLayer.SetOpacity` 跟着 `Vanish` 走，淡完再关 |
+| 可不修 1 | 眼睛缩回去时又被碰，旧的跳没 | **改了**。每次探头一个 `PeekLayer`，缩完自己关 |
+| 可不修 2 | 表情还在落时被碰，缩放跳一下 | **改了**。落的是外面那一格，甩的是表情自己 |
+| 可不修 3 | `HidePanels()` 在 try 外面 | **改了**，挪进去了 |
+| 可不修 4 | 提醒建窗口失败留下一层压暗 | **改了**。压暗层挪到最后建，前面抛了就没有它 |
+| 可不修 5 | 全屏提醒按窗口数算露没露着 | **改了**，按内容算（同 mac） |
+| 可不修 6 | 0.7.x 导出的文件里「锁屏后停」是开的 | 没改：文件里分不出是默认值还是自己开的（§2 第 7 条），复查也同意 |
+
+顺着这几条又看了一遍 §7 里写「一样」的行：和「谁拿着前台」有关的只有 RS:269–278（回车、Esc），靠该修 4 补齐；和「几样同时开始」有关的 SV:150 151（长到整屏）告示本来就在显形时开始，透出随该修 3 改了。别的「一样」没有受影响。

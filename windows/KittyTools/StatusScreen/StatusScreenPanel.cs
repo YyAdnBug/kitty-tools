@@ -372,16 +372,17 @@ internal sealed unsafe partial class StatusScreenPanel
 
     private void PresentDim(bool key, string? footer, PixelRect? growFrom, bool fades, bool enters)
     {
-        // 从卡片长出来的：压暗层露面之前裁成卡片那一块、马上开始长、不淡（R107）；别的淡进来
+        // 从卡片长出来的：压暗层露面之前裁成卡片那一块、不淡（R107）；别的先全透明着。长开、淡入都等底板显形那一刻一起开始（mac 压暗和底板在
+        // 同一扇窗里）：建底板窗口、排那一列字占着界面线程，这会儿就开始的话开头几帧画不出来，桌面是一下子暗下去的
+        var began = System.Diagnostics.Stopwatch.GetTimestamp();
         Growth? growth = null;
         var alpha = StatusScreenView.ScrimAlpha(HighContrast());
         var scrimFades = fades && growFrom is null;
         _scrim = CreateScrim(Bounds, scrimFades ? (byte)0 : alpha, growFrom is { } card
             ? new Action<IntPtr>(hwnd => growth = new Growth(hwnd, null, card, Bounds, Scale, () => _closed))
             : null);
-        _scrimFade = new WindowFade(_scrim, alpha / 255.0, layered: true, shown: !scrimFades);
-        growth?.Start();
-        _scrimFade.In();
+        var scrimFade = new WindowFade(_scrim, alpha / 255.0, layered: true, shown: !scrimFades);
+        _scrimFade = scrimFade;
         // 底板连内边距不超过屏宽 80%（mac sign：左右各留屏宽 10% 的 padding 套在底板外面），那一列再减掉左右内边距
         var column = StatusScreenView.BuildColumn(_preset, _title, _width * 0.8 - _title * 1.4, _animates, footer);
         _column = column;
@@ -427,12 +428,16 @@ internal sealed unsafe partial class StatusScreenPanel
         _plateContent.Loaded += (_, _) => PlacePlate();
         RevealWhenDrawn(plate, plateHwnd, key, () => _closed, () =>
         {
-            // 底板 0.2 秒淡进来（mac StatusEntrance.boardSpan），里面同时开始出场
+            // 压暗 0.12 秒、底板 0.2 秒淡进来（mac StatusEntrance.boardSpan），里面同时开始出场
+            growth?.Start();
+            scrimFade.In();
             plateFade.In(StatusEntrance.BoardSpan);
             if (enters)
             {
                 StatusScreenView.PlayEntrance(column);
             }
+
+            Log.Info($"status.dim-shown wait={System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds:F0}ms grows={growth is not null}");
         });
     }
 
@@ -786,7 +791,8 @@ internal sealed unsafe partial class StatusScreenPanel
             if (peek is { } at && _eyesOut is false)
             {
                 _eyesOut = true;
-                _peeker ??= new PeekLayer(ScreenRect, Scale, _title, RaiseAll);
+                // 每次探头一扇：上一双还在往回缩时照样缩完（自己关），新的另从一边探出来（mac 也是两双各走各的）
+                _peeker = new PeekLayer(ScreenRect, Scale, _title, RaiseAll);
                 _peeker.Show(at);
             }
             else if (peek is null && _eyesOut)
@@ -863,7 +869,7 @@ internal sealed unsafe partial class StatusScreenPanel
         _closed = true;
         _clearSpring?.Stop();
         _plateSlide?.Stop();
-        _peeker?.Close();
+        var peeker = _peeker;
         _peeker = null;
         var windows = new[] { _surface, _plate, _hint?.Window, _prompt?.Window, _clearWindow }.OfType<Window>().ToList();
         var scrim = _scrim;
@@ -876,6 +882,7 @@ internal sealed unsafe partial class StatusScreenPanel
 
         void Drop()
         {
+            peeker?.Close();
             foreach (var window in windows)
             {
                 try
@@ -895,7 +902,8 @@ internal sealed unsafe partial class StatusScreenPanel
 
         if (fades && !Motion.Reduced)
         {
-            WindowFade.Vanish(shown, Drop);
+            // 透出的眼睛在自己那扇分层小窗里：跟着一起淡（mac 画在同一扇窗里）
+            WindowFade.Vanish(shown, Drop, left => peeker?.SetOpacity(left));
         }
         else
         {

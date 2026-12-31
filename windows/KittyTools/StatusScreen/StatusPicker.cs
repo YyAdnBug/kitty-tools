@@ -1,5 +1,6 @@
 // 选状态的面板（PLAN-v12 N5，照 mac StatusScreen/StatusPicker.swift）：按状态屏的全局快捷键先出它（这时键盘鼠标还没被拦）。
-// 外壳同主界面 / 剪贴板面板：亚克力、DWM 圆角阴影、置顶、不进 Alt+Tab，鼠标所在屏中央，失去激活就收起。
+// 外壳同主界面 / 剪贴板面板：亚克力、DWM 圆角阴影、置顶、不进 Alt+Tab，鼠标所在屏中央，失去激活就收起。整扇淡入；用户关掉的（Esc、Ctrl+W、
+// 点别处）整扇淡出 0.10 s，选了状态、被别的面板收起的当场没（PanelStandIn，mac dismiss / hide）。
 // 尺寸照 mac（PLAN-v38 块 7 样式对齐，数在 StatusScreenRules.Picker*）：一行最多 4 张卡片、多了折行，面板宽至少两格、四周内缩 16，
 // 格子横向间距 8、行间 12；卡片 = 缩小的真画面（StatusScreenView.Preview，200 × 125）四周留 4 给选中那一圈 + 下面 6 一行（18 高、居中）
 // 数字键帽（前 9 张）和标题（13 号，选中的主文字色、别的次要色）。
@@ -122,14 +123,14 @@ internal sealed class StatusPicker : Window
         AppWindow.Closing += (_, args) =>
         {
             args.Cancel = true;
-            HideSelf(restoreForeground: true);
+            HideSelf(restoreForeground: true, fades: true);
         };
         _hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
         Activated += (_, args) =>
         {
             if (args.WindowActivationState == WindowActivationState.Deactivated && _visible && !_hiding)
             {
-                HideSelf(restoreForeground: false);
+                HideSelf(restoreForeground: false, fades: true);
             }
         };
     }
@@ -187,8 +188,12 @@ internal sealed class StatusPicker : Window
         AppWindow.MoveAndResize(HudFrame.WithFrame(this, new RectInt32(
             display.Work.Left + (display.Work.Width - width) / 2, display.Work.Top + (display.Work.Height - height) / 2, width, height)));
         _visible = true;
-        Activate();
-        Foreground.Restore(_hwnd);
+        // 隐身着拿前台、画上之后整扇淡进来（mac 面板入场；WindowReveal）
+        WindowReveal.WhenDrawn(this, () =>
+        {
+            Activate();
+            Foreground.Restore(_hwnd);
+        }, fades: true);
         // 刚呼出：先滚到选中的那一行（看得见就在顶上），按排出来的大小算、不等量
         var selection = StatusScreenRules.DefaultIndex(_presets, SettingsService.Current.StatusScreenLastPreset);
         var initial = layout.Scrolls ? StatusScreenRules.PickerInitialScroll(selection, layout.Height) : 0;
@@ -198,12 +203,11 @@ internal sealed class StatusPicker : Window
         _scrollTarget = initial;
         Select(selection, MotionCurve.Instant);
         DispatcherQueue.TryEnqueue(() => _keys.Focus(FocusState.Programmatic));
-        // 整块一起淡进来（mac 面板入场），底栏也算
-        Motion.Appear(_keys);
         Log.Info($"status.picker-show count={_presets.Count}");
     }
 
-    private void HideSelf(bool restoreForeground)
+    /// <param name="fades">用户关掉的：整扇淡出（盖一张它此刻的样子淡掉，窗口自己当场收走）。</param>
+    private void HideSelf(bool restoreForeground, bool fades = false)
     {
         if (!_visible)
         {
@@ -215,7 +219,7 @@ internal sealed class StatusPicker : Window
         {
             _visible = false;
             _scrollSpring.Stop();
-            AppWindow.Hide();
+            PanelStandIn.Hide(this, fades);
             // 卡片里的预览放掉（下次打开按那时的列表重建）。
             _grid.Children.Clear();
             _cards.Clear();
@@ -517,10 +521,10 @@ internal sealed class StatusPicker : Window
                 EnterSelected();
                 break;
             case VirtualKey.Escape:
-                HideSelf(restoreForeground: true);
+                HideSelf(restoreForeground: true, fades: true);
                 break;
             case VirtualKey.W when IsDown(VirtualKey.Control):
-                HideSelf(restoreForeground: true);
+                HideSelf(restoreForeground: true, fades: true);
                 break;
             case >= VirtualKey.Number1 and <= VirtualKey.Number9:
                 EnterAt(e.Key - VirtualKey.Number1);

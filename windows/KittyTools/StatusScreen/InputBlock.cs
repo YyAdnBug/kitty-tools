@@ -3,7 +3,8 @@
 // 吞不掉的：Ctrl+Alt+Del（安全注意序列，正好当最后的出口）、Win+L、电源键、合盖、触屏的边缘手势、UAC 的安全桌面。
 // 全 App 只有这里吞输入；状态屏的会话（StatusScreenHost）是唯一的调用方。
 // 钩子跑在单独线程的消息循环上（同 InputHooks、EscapeKeyWatch）：回调只把事件丢给 UI 线程、马上返回，UI 线程忙也不会超时被系统摘掉。
-// 系统摘钩子不发通知：会话每分钟 Refresh 一次（先装新的再摘旧的，中间不漏）。锁屏时 Pause（登录界面要能用），解锁会话就结束了。
+// 系统摘钩子不发通知（PLAN-v72 §8）：会话每 5 秒 Refresh 一次（先装新的再摘旧的，中间不漏）；钩子线程另外每 0.2 秒看一眼系统的按键状态，
+// 有键漏过去了（Core LeakWatch）当场换新钩子，漏的那一下照样交给会话——按住 Esc 两秒这条路不断；换了还漏就退出。锁屏时 Pause（登录界面要能用），解锁会话就结束了。
 // 自检（Probe = true）：只吞带 ProbeMarker 的注入事件，真的键盘鼠标照常放行——测试和截图自检绝不能真的把人拦住（mac-overlay-panel §11）。
 // 只拦键盘（pointer = false，PLAN-v29 Z1 不遮屏，mac InputBlock(pointer:)）：不装鼠标钩子，鼠标照常用、挪动也不报。
 using System.Runtime.InteropServices;
@@ -38,6 +39,13 @@ internal static unsafe class InputBlock
     private const uint WmPause = 0x8001;
     private const uint WmResume = 0x8002;
     private const uint WmRefresh = 0x8003;
+    private const uint WmTimer = 0x0113;
+
+    /// <summary>隔多久看一眼有没有键漏过去（毫秒）。</summary>
+    private const uint WatchMs = 200;
+
+    /// <summary>换了新钩子以后这么久之内又漏：不是钩子被摘，是压根拦不住（前台是查不出来的提权程序之类），退出。</summary>
+    private const long LeakAgainMs = 5000;
 
     private static IntPtr _keyboardHook;
     private static IntPtr _mouseHook;
@@ -50,10 +58,16 @@ internal static unsafe class InputBlock
     private static long _lastMove;
     private static long _alive;
 
+    /// <summary>上次有键漏过去是什么时候（只在钩子线程上用）。</summary>
+    private static long _leakedAt;
+
     /// <summary>哪些键、鼠标键的按下是这里吞的（只在钩子线程上读写；Start 起线程之前、WmResume 时清）：只吞它们的松开。</summary>
     private static readonly bool[] KeysTaken = new bool[256];
 
     private static readonly bool[] ButtonsTaken = new bool[4];
+
+    /// <summary>有没有键漏过去（只在钩子线程上用）。</summary>
+    private static readonly LeakWatch Leaks = new();
 
     /// <summary>ButtonsTaken 各格的虚拟键（左、右、中、侧键 X1；X2 按 mouseData 换成 0x06）。</summary>
     private static readonly int[] ButtonKeys = { 0x01, 0x02, 0x04, 0x05 };
@@ -181,6 +195,10 @@ internal static unsafe class InputBlock
             return;
         }
 
+        Leaks.Reset(IsDown);
+        _leakedAt = 0;
+        // 没挂窗口的定时器：消息落在这个线程的队列里，线程一结束系统就收走
+        SetTimer(IntPtr.Zero, 0, WatchMs, IntPtr.Zero);
         while (_running && GetMessageW(out var message, IntPtr.Zero, 0, 0) > 0)
         {
             switch (message.Message)
@@ -196,32 +214,13 @@ internal static unsafe class InputBlock
                         Install();
                     }
 
+                    Leaks.Reset(IsDown);
                     break;
                 case WmRefresh:
-                    var (oldKeyboard, oldMouse) = (_keyboardHook, _mouseHook);
-                    if (oldKeyboard == IntPtr.Zero)
-                    {
-                        break;
-                    }
-
-                    Install();
-                    if (_keyboardHook != IntPtr.Zero && _keyboardHook != oldKeyboard)
-                    {
-                        UnhookWindowsHookEx(oldKeyboard);
-                    }
-
-                    if (_mouseHook != IntPtr.Zero && _mouseHook != oldMouse)
-                    {
-                        UnhookWindowsHookEx(oldMouse);
-                    }
-
-                    if (_keyboardHook == oldKeyboard || (_pointer && _mouseHook == oldMouse))
-                    {
-                        // Install 装不上时字段留着旧的
-                        Log.Warn("status.block-refresh-failed");
-                        _queue?.TryEnqueue(() => _onLost?.Invoke());
-                    }
-
+                    Renew();
+                    break;
+                case WmTimer:
+                    Watch();
                     break;
                 default:
                     TranslateMessage(ref message);
@@ -232,6 +231,82 @@ internal static unsafe class InputBlock
 
         Uninstall();
     }
+
+    /// <summary>换一份新钩子：先装新的再摘旧的。装不上就说一声拦不住了（会话马上退出）。</summary>
+    private static void Renew()
+    {
+        var (oldKeyboard, oldMouse) = (_keyboardHook, _mouseHook);
+        if (oldKeyboard == IntPtr.Zero)
+        {
+            return;
+        }
+
+        Install();
+        if (_keyboardHook != IntPtr.Zero && _keyboardHook != oldKeyboard)
+        {
+            UnhookWindowsHookEx(oldKeyboard);
+        }
+
+        if (_mouseHook != IntPtr.Zero && _mouseHook != oldMouse)
+        {
+            UnhookWindowsHookEx(oldMouse);
+        }
+
+        if (_keyboardHook == oldKeyboard || (_pointer && _mouseHook == oldMouse))
+        {
+            // Install 装不上时字段留着旧的
+            Log.Warn("status.block-refresh-failed");
+            _queue?.TryEnqueue(() => _onLost?.Invoke());
+        }
+    }
+
+    /// <summary>
+    /// 每 0.2 秒：有没有键漏过去。漏了 = 旧钩子已经被系统摘了：当场换新的，漏的那一下照样报给会话（按住 Esc 从这时算起；它的连发由新钩子吞掉、
+    /// 松开放过去——按下已经给了前台程序）。刚换过又漏就是拦不住，说一声（会话马上退出）。UI 线程卡住而放行的那阵子、自检（真的键盘照常放行）不看。
+    /// </summary>
+    private static void Watch()
+    {
+        if (_probe || !_swallowing || _keyboardHook == IntPtr.Zero || Environment.TickCount64 - Interlocked.Read(ref _alive) >= AliveLimitMs)
+        {
+            return;
+        }
+
+        var leaked = Leaks.Check(IsDown, _pointer);
+        if (leaked.Count == 0)
+        {
+            return;
+        }
+
+        var now = Environment.TickCount64;
+        var again = _leakedAt != 0 && now - _leakedAt < LeakAgainMs;
+        _leakedAt = now;
+        Log.Warn($"status.block-leaked keys={leaked.Count} again={again}");
+        if (again)
+        {
+            _queue?.TryEnqueue(() => _onLost?.Invoke());
+            return;
+        }
+
+        // 旧钩子记的「按下是这里吞的」都不作数了：留着的话会吞掉这一下的松开，系统就一直当它按着
+        Array.Clear(KeysTaken);
+        Array.Clear(ButtonsTaken);
+        Renew();
+        GetCursorPos(out var cursor);
+        foreach (var key in leaked)
+        {
+            if (key <= 0x06 && key != 0x03)
+            {
+                var kind = key == 0x01 ? StatusInputKind.LeftDown : StatusInputKind.Touch;
+                _queue?.TryEnqueue(() => Deliver(new StatusInput(kind, X: cursor.X, Y: cursor.Y)));
+                continue;
+            }
+
+            var scan = MapVirtualKeyW((uint)key, 4 /* MAPVK_VK_TO_VSC_EX */);
+            _queue?.TryEnqueue(() => DeliverKey(down: true, key, (int)(scan & 0xFF), extended: (scan & 0xFF00) != 0));
+        }
+    }
+
+    private static bool IsDown(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
 
     private static void Install()
     {
@@ -292,7 +367,7 @@ internal static unsafe class InputBlock
                     var slot = key & 0xFF;
                     // R71：进入之前就按着、按得久了系统在连发的键：系统早就当它按着（低级钩子里的异步状态还没算上这一下，
                     // 这里吞的按下也不会算进去）。连发照吞、不报给会话，但不记 KeysTaken——它的松开得放过去。
-                    if (down && !KeysTaken[slot] && (GetAsyncKeyState(key) & 0x8000) != 0)
+                    if (down && !KeysTaken[slot] && IsDown(key))
                     {
                         _queue?.TryEnqueue(() => Swallowed++);
                         return 1;
@@ -365,7 +440,7 @@ internal static unsafe class InputBlock
                         {
                             // R71 同键盘：系统已经当这个键按着（按下不是这里吞的）就不记，松开放过去。
                             var vk = button == 3 && (info->MouseData >> 16) == 2 ? 0x06 : ButtonKeys[button];
-                            if (!ButtonsTaken[button] && (GetAsyncKeyState(vk) & 0x8000) != 0)
+                            if (!ButtonsTaken[button] && IsDown(vk))
                             {
                                 _queue?.TryEnqueue(() => Swallowed++);
                                 return 1;
@@ -549,4 +624,20 @@ internal static unsafe class InputBlock
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int virtualKey);
+
+    [DllImport("user32.dll")]
+    private static extern nuint SetTimer(IntPtr hwnd, nuint id, uint milliseconds, IntPtr callback);
+
+    [DllImport("user32.dll")]
+    private static extern uint MapVirtualKeyW(uint code, uint kind);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out Point point);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point
+    {
+        public int X;
+        public int Y;
+    }
 }

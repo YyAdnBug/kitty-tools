@@ -48,7 +48,11 @@ internal static class StatusScreenView
         /// <summary>标题外面那一格：逐字浮现时每个字的那一份叠在这里（晃的时候晃它，一起晃）。</summary>
         public required Grid TitleBox { get; init; }
 
+        /// <summary>被碰时甩的是它。</summary>
         public FrameworkElement? Emoji { get; init; }
+
+        /// <summary>表情外面那一格：出场时落下来的是它——和甩分开，还没落完就被碰时两样各走各的（mac 两个修饰）。</summary>
+        public Grid? EmojiBox { get; init; }
 
         public TextBlock? Detail { get; init; }
 
@@ -69,7 +73,7 @@ internal static class StatusScreenView
     public static void PlayEntrance(Column column)
     {
         ElementCompositionPreview.GetElementVisual(column.Root).Opacity = 1f;
-        if (column.Emoji is { } emoji)
+        if (column.EmojiBox is { } emoji)
         {
             Motion.DropIn(emoji, column.Size * StatusScreenRules.EmojiDrop, StatusScreenRules.EmojiFrom);
         }
@@ -334,6 +338,7 @@ internal static class StatusScreenView
             MaxWidth = maxWidth,
         };
         FrameworkElement? emoji = null;
+        Grid? emojiBox = null;
         if (preset.Symbol.Length > 0)
         {
             var side = StatusScreenRules.EmojiSide(title);
@@ -365,9 +370,9 @@ internal static class StatusScreenView
                 emoji = stack;
             }
 
-            emoji.Margin = new Thickness(0, 0, 0, title * 0.3);
-            emoji.HorizontalAlignment = HorizontalAlignment.Center;
-            root.Children.Add(emoji);
+            emojiBox = new Grid { Margin = new Thickness(0, 0, 0, title * 0.3), HorizontalAlignment = HorizontalAlignment.Center };
+            emojiBox.Children.Add(emoji);
+            root.Children.Add(emojiBox);
         }
 
         var titleText = new TextBlock
@@ -425,7 +430,7 @@ internal static class StatusScreenView
 
         return new Column
         {
-            Root = root, Title = titleText, TitleBox = titleBox, Emoji = emoji, Detail = detail, Footer = footerText, Size = title,
+            Root = root, Title = titleText, TitleBox = titleBox, Emoji = emoji, EmojiBox = emojiBox, Detail = detail, Footer = footerText, Size = title,
         };
     }
 

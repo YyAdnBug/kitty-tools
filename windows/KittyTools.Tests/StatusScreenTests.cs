@@ -202,6 +202,33 @@ public sealed class StatusScreenTests
     }
 
     [TestMethod]
+    public void LeakWatch_ReportsOnlyKeysThatWentDownWhileBlocked()
+    {
+        // PLAN-v72 §8：钩子被系统悄悄摘掉以后，按键会进系统的按键状态——每一下只报一次。
+        var down = new HashSet<int> { 0x0D }; // 进来时正按着 Enter
+        var watch = new LeakWatch();
+        List<int> Check(bool buttons = true) => watch.Check(down.Contains, buttons);
+        watch.Reset(down.Contains);
+        Assert.AreEqual(0, Check().Count, "拦截起来之前就按着的不算漏");
+
+        down.Add(ExitHold.Escape);
+        CollectionAssert.AreEqual(new[] { ExitHold.Escape }, Check());
+        Assert.AreEqual(0, Check().Count, "还按着的不重复报");
+        down.Clear();
+        Assert.AreEqual(0, Check().Count);
+        down.Add(0x0D);
+        CollectionAssert.AreEqual(new[] { 0x0D }, Check(), "松开过再按就是漏了");
+
+        // 左 Shift 只报左边那个；自己补的那一下、只拦键盘时的鼠标键不报
+        down.UnionWith(new[] { 0x10, 0xA0, ModifierRelease.TapVirtualKey, 0x01 });
+        CollectionAssert.AreEqual(new[] { 0xA0 }, Check(buttons: false));
+        down.Remove(0x01);
+        Check();
+        down.Add(0x01);
+        CollectionAssert.AreEqual(new[] { 0x01 }, Check());
+    }
+
+    [TestMethod]
     public void ExitHold_EscHeldTwoSecondsCompletes()
     {
         var hold = new ExitHold();

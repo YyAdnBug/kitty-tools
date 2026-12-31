@@ -175,6 +175,46 @@ public sealed class HeldKeys
     public static bool IsModifier(int key) => key is 0x10 or 0x11 or 0x12 or >= 0xA0 and <= 0xA5 or 0x5B or 0x5C;
 }
 
+/// <summary>
+/// 看拦截的钩子还在不在（PLAN-v72 §8）：系统摘钩子不发通知，但钩子吞掉的按下不会算进系统的按键状态——拦着的时候有哪个键新变成「按着」，
+/// 就是漏过去的，钩子没了。拦截起来之前就按着的不算；一下只报一次（松开再按才再报）。只在一个线程上用。
+/// </summary>
+public sealed class LeakWatch
+{
+    private readonly bool[] _known = new bool[256];
+
+    /// <summary>刚装上钩子：这一刻按着的都不算漏的。isDown：系统当不当这个虚拟键按着。</summary>
+    public void Reset(Func<int, bool> isDown)
+    {
+        for (var key = 1; key < 0xFF; key++)
+        {
+            _known[key] = isDown(key);
+        }
+    }
+
+    /// <summary>上次看过之后新漏过去的键。buttons：鼠标键也拦着（只拦键盘时鼠标键本来就放行）。</summary>
+    public List<int> Check(Func<int, bool> isDown, bool buttons)
+    {
+        var leaked = new List<int>();
+        for (var key = 1; key < 0xFF; key++)
+        {
+            var down = isDown(key);
+            if (down && !_known[key] && Watches(key, buttons))
+            {
+                leaked.Add(key);
+            }
+
+            _known[key] = down;
+        }
+
+        return leaked;
+    }
+
+    /// <summary>不分左右的 Shift / Ctrl / Alt 不看（左右那两个会报）；自己抢前台时补的那一下本来就放行。</summary>
+    private static bool Watches(int key, bool buttons)
+        => key is not (0x10 or 0x11 or 0x12 or ModifierRelease.TapVirtualKey) && (buttons || key is not (0x01 or 0x02 or 0x04 or 0x05 or 0x06));
+}
+
 public enum PasscodeOutcome
 {
     /// <summary>不归输入框管：别的键、鼠标、连发、松开。</summary>
