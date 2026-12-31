@@ -1776,9 +1776,8 @@ internal static partial class Clothesline
                 Unpeg(item.Id, undoable: true);
                 break;
             case ShelfCommand.Forget:
-                // 照历史的规矩问一次：打开历史窗口在那里问（mac 拍板 D2）；删了的经 Changed 跟着取下
-                Hide(animated: false);
-                ShotHistoryWindow.ShowWindow(item.Id);
+                // 不问，提示上「撤销」放回历史（mac actions.forget）；删了的经 Changed 跟着取下，绳子照旧亮着
+                ShotHistoryWindow.Forget(new[] { item });
                 break;
         }
     }

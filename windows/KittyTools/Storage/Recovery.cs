@@ -88,7 +88,7 @@ internal static class Recovery
                 File.Copy(copy.Path, staged, overwrite: true);
             }
 
-            SetAside(directory, everything: choice == Choice.StartFresh);
+            await Task.Run(() => SetAside(directory, everything: choice == Choice.StartFresh));
             if (choice == Choice.Restore)
             {
                 File.Move(staged, databasePath, overwrite: true);
@@ -198,10 +198,9 @@ internal static class Recovery
 
     private static void Show(string title, string text) => NoticeHost.Show(title, text, NoticeTone.Error);
 
-    /// <summary>把出问题的库（连 -wal、-shm）挪进 damaged-…\；重新开始时图片和备份目录整个挪进去，用备份时图片拷一份。</summary>
+    /// <summary>把出问题的库（连 -wal、-shm）挪进 damaged-…\；重新开始时图片、截图历史的图和备份目录整个挪进去，用备份时图片和截图历史的图拷一份。</summary>
     private static void SetAside(string directory, bool everything)
     {
-        var images = Path.Combine(directory, "images");
         var backups = Path.Combine(directory, BackupPlan.FolderName);
         var names = new List<string>
         {
@@ -212,6 +211,7 @@ internal static class Recovery
         if (everything)
         {
             names.Add("images");
+            names.Add("shots");
             names.Add(BackupPlan.FolderName);
         }
 
@@ -219,9 +219,14 @@ internal static class Recovery
             .Where(name => File.Exists(Path.Combine(directory, name)) ||
                            Directory.Exists(Path.Combine(directory, name)))
             .ToList();
-        var copyImages = !everything && Directory.Exists(images) &&
-                         Directory.EnumerateFileSystemEntries(images).Any();
-        if (present.Count == 0 && !copyImages)
+        // 用备份：备份那天的记录还认原地的图，所以留着、另拷一份。截图历史也拷：备份以后截的那些换回来的库里没有记录，
+        // 留在原地的会被启动时的清理删掉（ShotHistory.RemoveOrphans，PLAN-v65）。
+        // ponytail: 截图历史最多 2 GB，整份拷；盘不够时拷到哪算哪。要省就改成硬链接（这些图都是换名字写的，从不就地改）
+        var copies = everything
+            ? new List<string>()
+            : new[] { "images", "shots" }.Where(name => Directory.Exists(Path.Combine(directory, name)) &&
+                Directory.EnumerateFileSystemEntries(Path.Combine(directory, name)).Any()).ToList();
+        if (present.Count == 0 && copies.Count == 0)
         {
             return;
         }
@@ -257,15 +262,16 @@ internal static class Recovery
             }
         }
 
-        if (copyImages)
+        foreach (var name in copies)
         {
             try
             {
-                CopyDirectory(images, Path.Combine(folder, "images"));
+                CopyDirectory(Path.Combine(directory, name), Path.Combine(folder, name));
             }
             catch (Exception ex)
             {
-                Log.Warn($"recovery.images-copy-failed {ex.GetType().Name}");
+                // 日志可记 name：images 或 shots
+                Log.Warn($"recovery.copy-failed {name} {ex.GetType().Name}");
             }
         }
 

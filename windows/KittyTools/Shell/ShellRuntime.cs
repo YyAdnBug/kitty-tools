@@ -1845,6 +1845,8 @@ internal sealed class ShellRuntime
         NoteCaptureWindow.Flush();
         NotesHost.Flush();
         Clipboard?.CommitDeletion();
+        // 截图历史里刚删的：不能撤销了，图一起删掉（PLAN-v65）
+        ShotHistory.Instance?.ForgetRemoved(quitting: true);
         if (SettingsService.Current.ClipboardClearOnQuit && Clipboard?.Store is { } quitting)
         {
             Log.Info($"clipboard.cleared-on-quit count={quitting.ClearOrdinary()}");

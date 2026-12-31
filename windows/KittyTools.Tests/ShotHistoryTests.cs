@@ -46,6 +46,27 @@ public sealed class ShotHistoryTests
         CollectionAssert.AreEqual(new[] { @"C:\t\old" }, ShotHistoryRules.StaleTemp(entries, now));
     }
 
+    // PLAN-v65（期望值照 mac orphanFilesAreRemoved）：没有记录的图清掉；有记录的、刚写的、别的名字的不动。成品图（-c）是 Windows 独有的
+    [TestMethod]
+    public void OrphansAreOnlyOldFilesWithoutARecord()
+    {
+        const string kept = "0B0E2F5C-6C0C-4C6E-8A57-0A9E0C8D1F11";
+        const string lost = "7D1C6E0A-2F3B-4B0E-9C55-5B7F2A6E3C22";
+        const string fresh = "C2A9D4E7-8E1F-4D2A-B6B3-1F0C9D8E7A33";
+        var started = new DateTime(2026, 12, 31, 12, 0, 0, DateTimeKind.Utc);
+        var old = started.AddHours(-1);
+        var files = new[]
+        {
+            (kept + ".png", old), (kept + "-t.png", old), (kept + "-c.png", old),
+            (lost + ".png", old), (lost + "-t.png", old), (lost + "-c.png", old),
+            (fresh + ".png", started.AddSeconds(1)), ("笔记.png", old), (lost + ".txt", old), (lost + "-x.png", old),
+        };
+        // 库里的编号大小写不一样也算有记录
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { kept.ToLowerInvariant() };
+        CollectionAssert.AreEqual(
+            new[] { lost + ".png", lost + "-t.png", lost + "-c.png" }, ShotHistoryRules.Orphans(files, known, started));
+    }
+
     [TestMethod]
     public void StyleExtrasRoundTripAndOldJsonStillReads()
     {
