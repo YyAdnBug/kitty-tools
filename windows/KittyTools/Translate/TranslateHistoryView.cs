@@ -21,7 +21,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Windows.System;
 
 namespace KittyTools;
@@ -751,7 +750,7 @@ internal sealed partial class TranslateHistoryView : Grid
             var before = TimeLabel(entry, !copied);
             time.Children.Add(before);
             Motion.FadeIn(label, MotionCurves.FadeInSeconds);
-            Motion.Fade(before, 0f, MotionCurves.FadeInSeconds);
+            Motion.EaseOut(before, 0f, MotionCurves.FadeInSeconds);
         }
 
         Grid.SetColumn(time, 1);
@@ -790,6 +789,7 @@ internal sealed partial class TranslateHistoryView : Grid
         AutomationProperties.SetName(row, entry.Favorite
             ? T("{0}，译文：{1}，已收藏", entry.Source, entry.Result)
             : T("{0}，译文：{1}", entry.Source, entry.Result));
+        SpeakSelected(row, entry.Id == Selected?.Id);
 
         row.PointerEntered += (_, _) => SetHover(index, true);
         row.PointerExited += (_, _) => SetHover(index, false);
@@ -853,7 +853,7 @@ internal sealed partial class TranslateHistoryView : Grid
 
         if (fade)
         {
-            Motion.Fade(hover, shown ? 1f : 0f, MotionCurves.FadeOutSeconds);
+            Motion.Hover(hover, shown);
         }
         else
         {
@@ -920,6 +920,11 @@ internal sealed partial class TranslateHistoryView : Grid
     private void MoveHighlight(MotionCurve curve)
     {
         var index = _entries.FindIndex(entry => entry.Id == Selected?.Id);
+        foreach (var (at, row) in _rows)
+        {
+            SpeakSelected(row, at == index);
+        }
+
         if (index < 0)
         {
             _highlight.Visibility = Visibility.Collapsed;
@@ -1206,7 +1211,12 @@ internal sealed partial class TranslateHistoryView : Grid
                 _palette.Move(1);
                 return true;
             case VirtualKey.Enter:
-                _palette.Activate();
+                // 一条都没搜到：响一声，菜单留着（mac handleMenuCommand）
+                if (!_palette.Activate())
+                {
+                    SystemSound.Beep();
+                }
+
                 return true;
             case VirtualKey.Right when CaretAtEnd:
                 _palette.EnterSelected();
@@ -1269,6 +1279,10 @@ internal sealed partial class TranslateHistoryView : Grid
 
     // ---- 小零件
 
+    /// <summary>读屏的「已选中」（mac .isSelected）：选中的那一行、生效的范围。</summary>
+    private static void SpeakSelected(FrameworkElement element, bool on)
+        => AutomationProperties.SetItemStatus(element, on ? T("已选中") : string.Empty);
+
     private void Announce(string text)
     {
         var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(_search)
@@ -1282,24 +1296,21 @@ internal sealed partial class TranslateHistoryView : Grid
 
     /// <summary>
     /// 范围胶囊（22 高，mac ScopeCapsule）：选中的强调色 0.16 底 + 强调色字，没选中的无底 secondary 字；plain——系统按钮模板的
-    /// 悬停 / 按下底色都不要，按下缩到 0.97（PressScale）；换选中时底色、字色 snap（0.16 s，关了动画效果直接换）。
+    /// 悬停 / 按下底色都不要，按下缩到 0.97（PressScale）；换选中时底色、字色 snap（关了动画效果直接换）。底单独一层，透明度走弹簧。
     /// </summary>
     private static Button ScopeCapsule(string title, Action select)
     {
-        var pill = new Border
+        var pill = new Grid { Height = 22 };
+        pill.Children.Add(new Border { CornerRadius = new CornerRadius(11) });
+        pill.Children.Add(new TextBlock
         {
-            Height = 22,
-            Padding = new Thickness(10, 0, 10, 0),
-            CornerRadius = new CornerRadius(11),
-            Child = new TextBlock
-            {
-                Text = title,
-                FontSize = 12,
-                FontWeight = FontWeights.Medium,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Theme.SecondaryText(),
-            },
-        };
+            Text = title,
+            FontSize = 12,
+            FontWeight = FontWeights.Medium,
+            Margin = new Thickness(10, 0, 10, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = Theme.SecondaryText(),
+        });
         var button = new Button
         {
             Content = pill,
@@ -1326,38 +1337,24 @@ internal sealed partial class TranslateHistoryView : Grid
 
     private static void StyleCapsule(Button button, bool on)
     {
-        if (button.Content is not Border { Child: TextBlock text } pill)
+        if (button.Content is not Grid { Children: [Border fill, TextBlock text] })
         {
             return;
         }
 
+        SpeakSelected(button, on);
         var accent = Theme.AccentColor;
-        var fill = on ? Theme.Argb(41, accent.R, accent.G, accent.B) : Theme.Argb(0, accent.R, accent.G, accent.B);
-        var ink = on ? Theme.AccentTextColor : (Theme.SecondaryText() as SolidColorBrush)?.Color ?? Colors.Gray;
-        var animate = button.IsLoaded && !Motion.Reduced;
-        var snap = TimeSpan.FromSeconds(MotionCurves.Of(MotionCurve.Snap)?.Duration ?? 0.16);
-        pill.BackgroundTransition = animate ? new BrushTransition { Duration = snap } : null;
-        pill.Background = new SolidColorBrush(fill);
-        if (!animate)
+        fill.Background = new SolidColorBrush(Theme.Argb(41, accent.R, accent.G, accent.B));
+        if (button.IsLoaded)
         {
-            text.Foreground = on ? new SolidColorBrush(ink) : Theme.SecondaryText();
-            return;
+            Motion.FadeAlong(fill, on ? 1f : 0f, MotionCurve.Snap);
+        }
+        else
+        {
+            ElementCompositionPreview.GetElementVisual(fill).Opacity = on ? 1f : 0f;
         }
 
-        // 字色同一条 snap 走过去：动的是这枚自己的一份画刷（主题画刷是全 App 共用的，不能动它）；走完换回主题画刷（跟着深浅色变）
-        var brush = new SolidColorBrush((text.Foreground as SolidColorBrush)?.Color ?? ink);
-        text.Foreground = brush;
-        var change = new ColorAnimation { To = ink, Duration = new Duration(snap), EnableDependentAnimation = true };
-        Storyboard.SetTarget(change, brush);
-        Storyboard.SetTargetProperty(change, "Color");
-        var storyboard = new Storyboard();
-        storyboard.Children.Add(change);
-        storyboard.Completed += (_, _) =>
-        {
-            storyboard.Stop();
-            text.Foreground = on ? new SolidColorBrush(ink) : Theme.SecondaryText();
-        };
-        storyboard.Begin();
+        Motion.InkTo(text, on ? new SolidColorBrush(Theme.AccentTextColor) : Theme.SecondaryText(), MotionCurve.Snap);
     }
 
     /// <summary>分组标题：24 高、11 semibold tertiary，缩进 10（行内边距）、贴底留 2。</summary>
