@@ -537,6 +537,7 @@ public sealed class L10nTests
         ("KittyTools/App/MotionScreenProbe.Analysis.cs", "--motion-screen-test（各面板交互动画在屏上的逐帧自检）"),
         ("KittyTools/App/MotionScreenProbe.Settings.cs", "--motion-screen-test（各面板交互动画在屏上的逐帧自检）"),
         ("KittyTools/App/MotionScreenProbe.Translate.cs", "--motion-screen-test（各面板交互动画在屏上的逐帧自检）"),
+        ("KittyTools/App/ListTopProbe.cs", "--list-top-probe（呼出时列表在不在最顶上）"),
         ("KittyTools/App/MotionScreenProbe.cs", "--motion-screen-test（各面板交互动画在屏上的逐帧自检）"),
         ("KittyTools/App/NoteEditorProbe.cs", "便签编辑器自检"),
         ("KittyTools/App/NotesUiProbe.cs", "--notes-ui-probe"),

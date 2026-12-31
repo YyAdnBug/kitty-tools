@@ -665,7 +665,7 @@ internal static partial class UiSnapshotProbe
     }
 
     /// <summary>一张渐变 + 横条的 PNG（只用来看图片行怎么裁）。</summary>
-    private static async Task<byte[]> SamplePngAsync(int width, int height)
+    internal static async Task<byte[]> SamplePngAsync(int width, int height)
     {
         var pixels = new byte[width * height * 4];
         for (var y = 0; y < height; y++)

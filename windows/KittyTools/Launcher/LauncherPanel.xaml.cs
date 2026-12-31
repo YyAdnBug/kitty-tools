@@ -468,6 +468,11 @@ public sealed partial class LauncherPanel : UserControl
 
     internal void ProbeMove(int delta) => MoveSelection(delta, repeat: false);
 
+    /// <summary>自检（ListTopProbe）：列表滚到哪了 / 像滚轮那样滚过去。</summary>
+    internal (double Offset, double Drawn, double Viewport, double Extent) ScrollState => _list.ScrollState;
+
+    internal void WheelForProbe(double offset) => _list.WheelForProbe(offset);
+
     /// <summary>Enter（没有修饰键）。</summary>
     /// <summary>自检：开 / 关 Ctrl+K 菜单（同按 Ctrl+K，PLAN-v20 L2）。</summary>
     internal void ProbeActions() => ToggleActions();
@@ -685,7 +690,8 @@ public sealed partial class LauncherPanel : UserControl
             _list.ScrollToTop();
         }
 
-        if (_selected >= 0)
+        // 从头看的那几次（呼出、打字）选中的就是第一行：已经在顶上了，不再按视口算——这时的视口还是上一次的高度，会算出「放不下」往下滚
+        if (_selected > 0 || (_selected == 0 && !resetScroll))
         {
             _list.Reveal(_selected);
         }

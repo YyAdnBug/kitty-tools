@@ -148,11 +148,19 @@ internal sealed partial class ClipShelfView : Grid
         Realize(offset: target);
     }
 
+    /// <summary>回到最左边（呼出、搜索、换标签，在 SetItems 之后调）。</summary>
     public void ScrollToStart()
     {
-        _scroll.ChangeView(0, null, null, disableAnimation: true);
+        Ui.ScrollHome.Reset(_scroll);
         Realize(offset: 0);
     }
+
+    /// <summary>自检（ListTopProbe）：滚动区自己报的位置、画出来的位置（内容相对滚动区往左走了多少）、视口宽、内容宽。</summary>
+    internal (double Offset, double Drawn, double Viewport, double Extent) ScrollState
+        => (_scroll.HorizontalOffset, -_canvas.TransformToVisual(_scroll).TransformPoint(new Point(0, 0)).X, _scroll.ViewportWidth, _scroll.ExtentWidth);
+
+    /// <summary>自检：像滚轮那样带惯性滚到 offset。</summary>
+    internal void WheelForProbe(double offset) => _scroll.ChangeView(offset, null, null, disableAnimation: false);
 
     /// <summary>某一张现在建好的卡（Ctrl+K 锚点、放大预览从哪儿长出来）；不在可见区附近时 null。</summary>
     public FrameworkElement? CardElement(int index) => _realized.TryGetValue(index, out var card) ? card : null;

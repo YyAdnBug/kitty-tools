@@ -179,7 +179,21 @@ internal sealed partial class LauncherListView : Grid
         StartTicking();
     }
 
-    public void ScrollToTop() => ScrollNow(0);
+    /// <summary>回到最顶上（呼出、打字换了一批结果，在 SetItems 之后调）。</summary>
+    public void ScrollToTop()
+    {
+        _scrollAnimation = null;
+        _pendingReveal = -1;
+        Ui.ScrollHome.Reset(_scroll);
+        Realize(offset: 0);
+    }
+
+    /// <summary>自检（ListTopProbe）：滚动区自己报的位置、画出来的位置（内容相对滚动区往上走了多少）、视口高、内容高。</summary>
+    internal (double Offset, double Drawn, double Viewport, double Extent) ScrollState
+        => (_scroll.VerticalOffset, -_canvas.TransformToVisual(_scroll).TransformPoint(new Point(0, 0)).Y, _scroll.ViewportHeight, _scroll.ExtentHeight);
+
+    /// <summary>自检：像滚轮那样带惯性滚到 offset。</summary>
+    internal void WheelForProbe(double offset) => _scroll.ChangeView(null, offset, null, disableAnimation: false);
 
     private void ScrollNow(double offset)
     {

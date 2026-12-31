@@ -181,7 +181,9 @@ public sealed class ClipListLayout
 
         if (bottom + Inset > offset + viewport)
         {
-            return bottom + Inset - viewport;
+            // 视口放不下这一行（呼出那一刻视口还是上一次收起时的矮样子）：露出行顶，不为了露底把它的头和分组标题顶出去
+            var target = Math.Min(bottom + Inset - viewport, top <= Inset ? 0 : top);
+            return target > offset ? target : null;
         }
 
         return null;

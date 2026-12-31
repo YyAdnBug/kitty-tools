@@ -541,7 +541,7 @@ internal sealed partial class TranslateWindow : Window
         }
 
         SetSourceQuietly(_coordinator.SourceText);
-        ShowCore(activate: true, Placement.Last);
+        ShowCore(activate: true, Placement.Last, fromTop: !_visible);
         ActivateWindow();
         FocusSource();
         if (!keeps)
@@ -605,7 +605,7 @@ internal sealed partial class TranslateWindow : Window
 
         _noActivate = true;
         _coordinator.Hidden = false;
-        ShowCore(activate: false, Placement.Last);
+        ShowCore(activate: false, Placement.Last, fromTop: false);
         OutsideClickHook.Install(_hwnd, OnOutsideClick);
         ResizeToContent();
     }
@@ -730,7 +730,8 @@ internal sealed partial class TranslateWindow : Window
         _ => Placement.Top,
     };
 
-    private void ShowCore(bool activate, Placement placement)
+    /// <param name="fromTop">结果区从头看：原样露回来（Reappear）、开着时再按输入翻译不算换了一篇，停在原处。增量翻译接着的是同一篇，也不动。</param>
+    private void ShowCore(bool activate, Placement placement, bool fromTop = true)
     {
         IdleReclaimer.Cancel();
         // 收起前改高度的弹簧没走完：停掉，不然露出来以后被拖回上一次的位置和高度（同 mac 3bc57bae）
@@ -760,6 +761,11 @@ internal sealed partial class TranslateWindow : Window
         }
 
         RefreshAll();
+        if (fromTop && !_coordinator.Incremental)
+        {
+            ScrollHome.Reset(_cardsScroll);
+        }
+
         Place(placement);
         if (!_visible)
         {
@@ -1758,6 +1764,9 @@ internal sealed partial class TranslateWindow : Window
 
         ResizeToContent();
     }
+
+    /// <summary>自检（ListTopProbe）：同点标题栏的历史按钮。</summary>
+    internal void ShowHistoryForProbe(bool show) => ShowHistory(show);
 
     // ---- 截图自检
 

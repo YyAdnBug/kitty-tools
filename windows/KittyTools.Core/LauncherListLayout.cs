@@ -104,7 +104,9 @@ public sealed class LauncherListLayout
 
         if (bottom + Inset > offset + viewport)
         {
-            return bottom + Inset - viewport;
+            // 视口放不下这一行（面板还没长高、短列表比视口高一点点）：露出行顶，不为了露底把它的头和分组标题顶出去
+            var target = Math.Min(bottom + Inset - viewport, Math.Max(0, top - Inset));
+            return target > offset ? target : null;
         }
 
         return null;

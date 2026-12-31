@@ -365,7 +365,13 @@ internal sealed partial class ClipListView : Grid
         }
     }
 
-    public void ScrollToTop() => ScrollTo(0);
+    /// <summary>回到最顶上（呼出、搜索、换范围，在 SetItems 之后调）。</summary>
+    public void ScrollToTop()
+    {
+        _scrollAnimation = null;
+        Ui.ScrollHome.Reset(_scroll);
+        Realize(offset: 0);
+    }
 
     public void ScrollTo(double offset)
     {
@@ -373,6 +379,13 @@ internal sealed partial class ClipListView : Grid
         _scroll.ChangeView(null, offset, null, disableAnimation: true);
         Realize(offset: offset);
     }
+
+    /// <summary>自检（ListTopProbe）：滚动区自己报的位置、画出来的位置（内容相对滚动区往上走了多少）、视口高、内容高。</summary>
+    internal (double Offset, double Drawn, double Viewport, double Extent) ScrollState
+        => (_scroll.VerticalOffset, -_canvas.TransformToVisual(_scroll).TransformPoint(new Point(0, 0)).Y, _scroll.ViewportHeight, _scroll.ExtentHeight);
+
+    /// <summary>自检：像滚轮那样带惯性滚到 offset。</summary>
+    internal void WheelForProbe(double offset) => _scroll.ChangeView(null, offset, null, disableAnimation: false);
 
     /// <summary>某一条现在建好的行（Ctrl+K 锚点、探针用）；不在可见区附近时 null。</summary>
     public FrameworkElement? RowElement(int item)

@@ -536,13 +536,16 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         _selected = _visible.Count == 0 ? -1 : Math.Max(0, index);
+        // 从头看（呼出、搜索、换范围、没在翻时新来一条）：直接回到最顶上，不按「第一条看不看得见」算——呼出这一刻的视口、
+        // 滚动位置都还是上一次收起时的，算出来要么不滚、要么往下滚（2026-12-31 用户反馈，--list-top-probe）
+        var fromTop = previous is null;
         // 开头连着的置顶条目单独一组「置顶 · N」（mac daySections(topped:)），卡片样式里隔一道竖线
         var topped = ToppedCount;
         if (_cards && _shelf is { } shelf)
         {
             _linkLens = null;
             shelf.SetItems(_visible, topped, RowContext(), CheckedOrNull(), _selected);
-            if (_selected >= 0)
+            if (_selected >= 0 && !fromTop)
             {
                 shelf.Reveal(_selected);
             }
@@ -559,7 +562,7 @@ public sealed partial class ClipboardPanel : UserControl
                 ShowsNewSnippetRow, RowContext(), CheckedOrNull(), _selected, lens, lensHeight,
                 // 增删、置顶、收藏、新复制进来的带动画；换范围、筛选、搜索（restart）换的是整张列表，直接到位（mac listMotion instant）
                 animated && _active && !restart);
-            if (_selected >= 0)
+            if (_selected >= 0 && !fromTop)
             {
                 _list.Reveal(_selected);
             }

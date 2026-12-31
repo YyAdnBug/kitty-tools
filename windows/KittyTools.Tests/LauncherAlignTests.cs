@@ -359,6 +359,10 @@ public sealed class LauncherLayoutTests
         // 第一行（带分组标题）在上面被滚出去了：回到顶
         Assert.AreEqual(0.0, layout.Reveal(0, 50, 200));
         Assert.IsNull(layout.Reveal(10, 0, 100));
+        // 视口放不下第一行和它的分组标题（面板还没长高）：不往下滚；别的行露出行顶
+        Assert.IsNull(layout.Reveal(0, 0, 71));
+        Assert.AreEqual(28 + 200.0, layout.Reveal(5, 0, 30));
+        Assert.IsNull(layout.Reveal(5, 228, 30));
     }
 }
 

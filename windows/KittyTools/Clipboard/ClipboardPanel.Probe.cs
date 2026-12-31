@@ -62,4 +62,24 @@ public sealed partial class ClipboardPanel
                 break;
         }
     }
+
+    /// <summary>自检（ListTopProbe）：这一次的样式里那张列表滚到哪了。</summary>
+    internal (double Offset, double Drawn, double Viewport, double Extent) ScrollState
+        => _cards && _shelf is { } shelf ? shelf.ScrollState : _list.ScrollState;
+
+    /// <summary>自检：像滚轮那样带惯性滚过去。</summary>
+    internal void WheelForProbe(double offset)
+    {
+        if (_cards && _shelf is { } shelf)
+        {
+            shelf.WheelForProbe(offset);
+        }
+        else
+        {
+            _list.WheelForProbe(offset);
+        }
+    }
+
+    /// <summary>自检：选中第几条、看得见几条。</summary>
+    internal (int Selected, int Count) SelectionForProbe => (_selected, _visible.Count);
 }

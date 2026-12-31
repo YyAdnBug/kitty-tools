@@ -1,6 +1,7 @@
 # windows/STATUS.md：现状
 
-最后更新：2026-12-30（0.7.5 已发布）。
+最后更新：2026-12-31（0.7.5 之后修了一处，没发布）。
+**面板呼出时列表不在最顶上修了（2026-12-31，用户报的，等下一版）**：剪贴板、启动器、翻译浮窗和历史、Ctrl + K 菜单、应用快捷键、截图历史。真滚轮、触控板没走（`HANDTEST.md` 4287–4294）。交接在 REVIEW R356。
 **0.7.5 已发布（2026-12-30）**：https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.7.5 （tag 在 `a92e3299`，不标 latest；App 内更新的清单已换成 0.7.5；**GitCode 镜像待在 Mac 上搬**）。刘海岛插件、成功提示的绿色对勾、全 App 小动画照 mac 补齐。发布记录在 REVIEW「0.7.5 发布」。
 **刘海岛做成插件（2026-12-30，PLAN-v61，进 0.7.5）**：刘海 / 胶囊两种外形、空闲时也显示、点开快捷动作，交互和动效照 mac。真鼠标、触控板、两块屏没走（`HANDTEST.md` 4248–4286）。交接在 REVIEW R353。
 **0.7.4 已发布（2026-12-30）**：https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.7.4 （tag 在 `c83d1a40`，不标 latest；**GitCode 镜像待在 Mac 上搬**）。增量翻译整篇重翻、小选区识字、快捷键被占用自动恢复、截图崩溃的防护、提示一律在屏幕顶部。发布记录在 REVIEW「0.7.4 发布」。
