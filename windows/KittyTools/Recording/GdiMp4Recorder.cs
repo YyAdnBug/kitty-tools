@@ -46,8 +46,6 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
 
     private readonly PixelBounds _region;
     private readonly int _fps;
-    private readonly string _temporary;
-    private readonly string _final;
     private readonly bool _systemAudio;
     private readonly bool _microphone;
     private readonly ManualResetEventSlim _stop = new(false);
@@ -55,21 +53,19 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
     private Thread? _thread;
     private string? _startupError;
     private string? _audioNote;
-    private bool _microphoneDenied;
+    private MicrophoneOpening _microphoneOpening;
 
     private GdiMp4Recorder(
-        PixelBounds region, int fps, string temporary, string final, bool systemAudio, bool microphone)
+        PixelBounds region, int fps, RecordingFile output, bool systemAudio, bool microphone)
     {
         _region = region;
         _fps = fps;
-        _temporary = temporary;
-        _final = final;
+        Output = output;
         _systemAudio = systemAudio;
         _microphone = microphone;
     }
 
-    /// <summary>麦克风打不开是不是因为没权限（RecordingHost 用它把开关弹回关）。</summary>
-    public bool MicrophoneDenied => _microphoneDenied;
+    public MicrophoneOpening MicrophoneOpening => _microphoneOpening;
 
     public int Frames { get; private set; }
 
@@ -86,9 +82,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
         set => _paused = value;
     }
 
-    public string TemporaryPath => _temporary;
-
-    public string OutputPath => _final;
+    public RecordingFile Output { get; }
 
     /// <summary>写进 MP4 的音频帧数（探针用）。</summary>
     public long AudioFrames { get; private set; }
@@ -115,7 +109,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
         }
         catch (Exception ex)
         {
-            error = ex.Message;
+            error = RecorderRules.Cause(ex.HResult);
             return null;
         }
 
@@ -141,22 +135,20 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
         }
         catch (Exception ex)
         {
-            error = ex.Message;
+            error = RecorderRules.Cause(ex.HResult);
             return null;
         }
 
-        var name = Path.ChangeExtension(RecorderRules.FileName(DateTime.Now), ".mp4");
-        var final = UniquePath(Path.Combine(folder, name));
-        var temporary = Path.Combine(folder, "." + Guid.NewGuid().ToString("N") + ".tmp.mp4");
         var recorder = new GdiMp4Recorder(
             new PixelBounds(target.Left, target.Top, target.Left + size.Width, target.Top + size.Height),
-            fps, temporary, final, systemAudio, microphone);
+            fps, RecordingFile.In(folder, audio: false, fragmented: false), systemAudio, microphone);
         recorder._thread = new Thread(recorder.Run) { IsBackground = true, Name = "kitty-mp4-recorder" };
         recorder._thread.Start();
         Log.Info($"mp4.start {size.Width}x{size.Height} fps={fps} at={target.Left},{target.Top} audio={systemAudio}/{microphone}");
         if (!RecordWait.Awake(10, ms => recorder._ready.Wait(ms)))
         {
             error = T("录制线程没有启动起来");
+            recorder.Output.Discard();
             recorder._stop.Set();
             recorder._thread.Join(TimeSpan.FromSeconds(3));
             recorder.Dispose();
@@ -177,15 +169,14 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
         return recorder;
     }
 
-    public bool Running => _thread?.IsAlive == true;
+    public bool Running => _thread?.IsAlive == true && !Output.Halted.IsCompleted;
+
+    public void RequestStop() => _stop.Set();
 
     public string? Stop()
     {
-        _stop.Set();
-        // 同 WgcRecorder：20 秒还没写完的当存得成，写完了却没有这个文件 = 没存成
-        var finished = _thread is not { } thread || RecordWait.Awake(20, ms => thread.Join(ms));
-        _thread = null;
-        return finished && !File.Exists(_final) ? null : _final;
+        RequestStop();
+        return Output.Wait(60);
     }
 
     public void Dispose() => _stop.Dispose();
@@ -225,10 +216,10 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
             {
                 audio = AudioCaptureSet.Open(_systemAudio, _microphone, SettingsService.Current.RecordMicrophoneDevice);
                 _audioNote = audio.Note;
-                _microphoneDenied = audio.MicrophoneDenied;
+                _microphoneOpening = audio.MicrophoneOpening;
             }
 
-            if (MFCreateSinkWriterFromURL(_temporary, IntPtr.Zero, IntPtr.Zero, out writer) < 0)
+            if (MFCreateSinkWriterFromURL(Output.Temporary, IntPtr.Zero, IntPtr.Zero, out writer) < 0)
             {
                 _startupError = T("没能建 MP4 写入器");
                 Log.Warn("mp4.sinkwriter-failed");
@@ -425,9 +416,11 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
                     sampleTime = lastVideoTime + 1;
                 }
 
-                if (WriteFrame(writer, write, stream, last, width, height, stride, frameBytes,
-                        sampleTime, _fps) < 0)
+                var written = WriteFrame(writer, write, stream, last, width, height, stride, frameBytes, sampleTime, _fps);
+                if (written < 0)
                 {
+                    Log.Warn($"mp4.write-sample 0x{written:X8}");
+                    Output.Fail(RecorderRules.WriteFailure(written));
                     break;
                 }
 
@@ -472,14 +465,19 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
         catch (Exception ex)
         {
             Log.Error("mp4.record-failed", ex);
-            if (_startupError is null && !_ready.IsSet)
+            if (_ready.IsSet)
             {
-                _startupError = ex.Message;
+                Output.Fail(RecorderRules.WriteFailure(ex.HResult));
+            }
+            else
+            {
+                _startupError ??= RecorderRules.Cause(ex.HResult);
             }
         }
         finally
         {
             _ready.Set();
+            Output.Halt();
             hdr?.Dispose();
             try
             {
@@ -496,6 +494,10 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
                 var hr = finalize(writer);
                 Release(writer);
                 Log.Info($"mp4.finalize hr=0x{hr:X8}");
+                if (hr < 0 && Frames > 0)
+                {
+                    Output.Fail(RecorderRules.WriteFailure(hr));
+                }
             }
 
             if (mfStarted)
@@ -508,19 +510,8 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
                 CoUninitialize();
             }
 
-            try
-            {
-                if (File.Exists(_temporary))
-                {
-                    File.Move(_temporary, _final, overwrite: true);
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warn($"mp4.move-failed {ex.GetType().Name}");
-            }
-
-            Log.Info($"mp4.done frames={Frames} ms={ElapsedMs} size={(File.Exists(_final) ? new FileInfo(_final).Length : 0)}");
+            Output.Settle(empty: Frames == 0 && AudioFrames == 0);
+            Log.Info($"mp4.done frames={Frames} ms={ElapsedMs} size={Output.Bytes}");
         }
     }
 
@@ -771,27 +762,6 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
     {
         var release = (delegate* unmanaged[Stdcall]<IntPtr, uint>)(*(void***)pointer)[2];
         release(pointer);
-    }
-
-    private static string UniquePath(string path)
-    {
-        if (!File.Exists(path))
-        {
-            return path;
-        }
-
-        var directory = Path.GetDirectoryName(path)!;
-        var name = Path.GetFileNameWithoutExtension(path);
-        for (var index = 2; index < 1000; index++)
-        {
-            var candidate = Path.Combine(directory, $"{name} ({index}).mp4");
-            if (!File.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return path;
     }
 
     [DllImport("mfplat.dll")]

@@ -265,8 +265,7 @@ internal sealed class ShellRuntime
         // 上次录到一半的文件（第四版闪退恢复）。
         // 上次截图 / 录屏时藏了桌面图标、没来得及显示回来（闪退、被结束）：先显示回来（PLAN-v11 F6）。
         DesktopIcons.RecoverAfterCrash();
-        _ = RecordingHost.RecoverOnStartupAsync();
-        _ = AudioHost.RecoverOnStartupAsync();
+        _ = RecordingSaves.RecoverAsync();
         VideoJobs.CleanUpOnStartup();
 
         // REVIEW R11：截图卡片拖出去的临时 PNG 启动时清空（用时生成，不在每次拖出后删）。
@@ -1840,6 +1839,9 @@ internal sealed class ShellRuntime
                 Log.Info("audio.exit-stop");
                 AudioHost.Stop();
             }
+
+            // 停下以后是录制线程自己存的：等它们存好（上一段还没存完的也在里面）
+            RecordingSaves.FinishOnExit();
         }
         catch (Exception ex)
         {

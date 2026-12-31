@@ -445,9 +445,17 @@ internal sealed partial class Settings
 
     public string? RecordDirectory { get; set; }
 
+    /// <summary>
+    /// 「进行中」的录屏、录音（PLAN-v66 第二轮，RecordingSaves）：还没真存好的那几段的临时文件，存好了才划掉，下次启动照它找回。
+    /// 这台电脑自己的，不导出、不同步。
+    /// </summary>
+    public List<string>? RecordingPending { get; set; }
+
+    public List<string>? AudioPending { get; set; }
+
+    /// <summary>0.8.0 以前各只记一个：启动时并进上面两列，不再写。</summary>
     public string? RecordingTempPath { get; set; }
 
-    /// <summary>录音中的临时分段 MP4（闪退恢复用，R28）。</summary>
     public string? AudioTempPath { get; set; }
 
     /// <summary>录制中显示点按圈（第四版第 3 批，默认关）。</summary>

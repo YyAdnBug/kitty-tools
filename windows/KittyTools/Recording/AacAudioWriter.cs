@@ -1,6 +1,6 @@
 // 录音直接写 AAC（REVIEW R28）：WASAPI 采到的 PCM 交给 Media Foundation SinkWriter，边录边编码，
-// 不再先写 1 小时 690 MB 的临时 WAV。容器先写分段 MP4，停止时用 Mp4Remux 无损重封装成 .m4a
-// （同一套思路，闪退时临时文件本身也能放）。
+// 不再先写 1 小时 690 MB 的临时 WAV。容器写的是分段 MP4；停下后转存成 .m4a 归 RecordingFile
+// （闪退时临时文件本身也能放）。写不进去的 Write 交回 false，录音线程见了就停下收尾。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Windows.Win32;
@@ -28,22 +28,15 @@ internal sealed unsafe class AacAudioWriter : IDisposable
     private const uint AacLcProfile = 0x29;
     private const int AacBitrateBytes = 20_000;
 
-    private readonly string _temporary;
     private IMFSinkWriter* _writer;
     private uint _stream;
     private long _frames;
     private bool _started;
-    private bool _finished;
-
-    private AacAudioWriter(string temporary)
-    {
-        _temporary = temporary;
-    }
 
     public static AacAudioWriter? TryCreate(string temporary, out string? error)
     {
         error = null;
-        var writer = new AacAudioWriter(temporary);
+        var writer = new AacAudioWriter();
         try
         {
             if (PInvoke.MFStartup(0x00020070, 0).Failed)
@@ -86,7 +79,7 @@ internal sealed unsafe class AacAudioWriter : IDisposable
         }
         catch (Exception ex)
         {
-            error = ex.Message;
+            error = RecorderRules.Cause(ex.HResult);
             Log.Warn($"audio.aac-create 0x{ex.HResult:X8}");
             writer.Dispose();
             return null;
@@ -138,6 +131,9 @@ internal sealed unsafe class AacAudioWriter : IDisposable
         }
     }
 
+    /// <summary>没写进去、没收好尾的错误码；没出错是 null。</summary>
+    public int? Error { get; private set; }
+
     /// <summary>写一块 PCM16；时间戳从 0 开始，暂停时直接不写，时间轴自然接上。</summary>
     public bool Write(byte[] pcm, int frames)
     {
@@ -182,6 +178,7 @@ internal sealed unsafe class AacAudioWriter : IDisposable
         catch (Exception ex)
         {
             Log.Warn($"audio.aac-write 0x{ex.HResult:X8}");
+            Error = ex.HResult;
             return false;
         }
         finally
@@ -198,44 +195,6 @@ internal sealed unsafe class AacAudioWriter : IDisposable
         }
     }
 
-    /// <summary>收尾：Finalize 分段 MP4，再无损重封装成 .m4a。</summary>
-    public bool Complete(string final)
-    {
-        if (_finished)
-        {
-            return File.Exists(final);
-        }
-
-        _finished = true;
-        try
-        {
-            if (_writer is not null)
-            {
-                _writer->Finalize();
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"audio.aac-finalize 0x{ex.HResult:X8}");
-        }
-
-        Release();
-        if (!File.Exists(_temporary))
-        {
-            return false;
-        }
-
-        if (Mp4Remux.TryRemux(_temporary, final))
-        {
-            File.Delete(_temporary);
-            return true;
-        }
-
-        // 重封装失败：分段 MP4 原样改名，媒体播放器也能放。
-        File.Move(_temporary, final, overwrite: true);
-        return true;
-    }
-
     private void Release()
     {
         if (_writer is not null)
@@ -247,20 +206,24 @@ internal sealed unsafe class AacAudioWriter : IDisposable
         PInvoke.MFShutdown();
     }
 
+    /// <summary>写完分段 MP4（Finalize）、放掉编码器；转存成 .m4a 在 RecordingFile.Settle。</summary>
     public void Dispose()
     {
-        if (_writer is not null)
+        if (_writer is null)
         {
-            try
-            {
-                _writer->Finalize();
-            }
-            catch
-            {
-                // 失败也继续放。
-            }
-
-            Release();
+            return;
         }
+
+        try
+        {
+            _writer->Finalize();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"audio.aac-finalize 0x{ex.HResult:X8}");
+            Error = ex.HResult;
+        }
+
+        Release();
     }
 }

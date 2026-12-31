@@ -1,10 +1,22 @@
 // 录屏声音的两路（R14）：系统声音回环 + 麦克风，各自一个 WasaCapture，写进同一个 AudioMixBuffer。
 // 一路打不开不影响另一路；两路都打不开就不给 MP4 加音轨，只用一句提示说明原因。
-// 麦克风没权限时把 AccessDenied 交给 RecordingHost，由它把设置里的麦克风开关弹回关。
+// 麦克风没打开分两种（MicrophoneOpening）：系统不让用的才把开关弹回关、指去系统设置；没插、被占着的只说一声。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 
 namespace KittyTools;
+
+/// <summary>要录的麦克风打开了没有（没要录的是 Opened）。</summary>
+internal enum MicrophoneOpening
+{
+    Opened,
+
+    /// <summary>没插、被别的程序独占着、驱动出错。</summary>
+    Failed,
+
+    /// <summary>系统不让用：设置 › 隐私和安全性 › 麦克风 关着。</summary>
+    Denied,
+}
 
 internal sealed class AudioCaptureSet : IDisposable
 {
@@ -27,7 +39,7 @@ internal sealed class AudioCaptureSet : IDisposable
     /// </summary>
     public int Live => _sources.Count;
 
-    public bool MicrophoneDenied { get; private set; }
+    public MicrophoneOpening MicrophoneOpening { get; private set; }
 
     public float LoopbackPeak => Peak(loopback: true);
 
@@ -55,12 +67,13 @@ internal sealed class AudioCaptureSet : IDisposable
     public static string MicrophoneFallbackText => T("这次用系统默认的输入；设置 › 录制 里能换");
 
     /// <param name="microphoneDevice">录屏选的麦克风（WASAPI 端点 Id，F12）；null = 系统默认（录音一直是 null）。</param>
-    public static AudioCaptureSet Open(bool systemSound, bool microphone, string? microphoneDevice = null)
+    /// <param name="picture">还录着画面（录屏）：一路声音都没打开也接着录，备注里说一声。</param>
+    public static AudioCaptureSet Open(bool systemSound, bool microphone, string? microphoneDevice = null, bool picture = true)
     {
         var set = new AudioCaptureSet();
         if (systemSound)
         {
-            var loopback = WasaCapture.Open(loopback: true, out var error);
+            var loopback = WasaCapture.Open(loopback: true, out var error, out _);
             if (loopback is null)
             {
                 set._notes.Add(T("系统声音没打开（{0}）", error ?? T("未知原因")));
@@ -73,10 +86,10 @@ internal sealed class AudioCaptureSet : IDisposable
 
         if (microphone)
         {
-            var mic = WasaCapture.Open(loopback: false, out var error, microphoneDevice);
+            var mic = WasaCapture.Open(loopback: false, out var error, out var denied, microphoneDevice);
             if (mic is null)
             {
-                set.MicrophoneDenied = true;
+                set.MicrophoneOpening = denied ? MicrophoneOpening.Denied : MicrophoneOpening.Failed;
                 set._notes.Add(T("麦克风没打开（{0}）", error ?? T("未知原因")));
             }
             else
@@ -89,7 +102,7 @@ internal sealed class AudioCaptureSet : IDisposable
             }
         }
 
-        if (!set.HasSource)
+        if (!set.HasSource && picture)
         {
             set._notes.Add(T("这段录屏只有画面"));
         }

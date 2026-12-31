@@ -71,8 +71,6 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
     private readonly int _fps;
     private readonly bool _systemAudio;
     private readonly bool _microphone;
-    private readonly string _temporary;
-    private readonly string _final;
     private readonly ManualResetEventSlim _stop = new(false);
     private readonly AutoResetEvent _frameReady = new(false);
     private readonly object _gate = new();
@@ -122,7 +120,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
     private uint _audioStream;
     private bool _hasAudio;
     private long _audioFrames;
-    private bool _microphoneDenied;
+    private MicrophoneOpening _microphoneOpening;
     private long _start100;
     private volatile bool _closed;
 
@@ -142,16 +140,14 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
     private bool _inputDrawn;
 
     private WgcRecorder(
-        PixelBounds region, IntPtr window, int fps, bool systemAudio, bool microphone,
-        string temporary, string final)
+        PixelBounds region, IntPtr window, int fps, bool systemAudio, bool microphone, RecordingFile output)
     {
         _region = region;
         _window = window;
         _fps = Math.Clamp(fps, RecorderRules.MinFps, RecorderRules.MaxFps);
         _systemAudio = systemAudio;
         _microphone = microphone;
-        _temporary = temporary;
-        _final = final;
+        Output = output;
     }
 
     public int Frames { get; private set; }
@@ -166,9 +162,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         set => _paused = value;
     }
 
-    public string TemporaryPath => _temporary;
-
-    public string OutputPath => _final;
+    public RecordingFile Output { get; }
 
     public string? Error => _startupError;
 
@@ -176,7 +170,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
 
     public string? LiveNote => _audio?.Note ?? _note ?? _audio?.FallbackNote;
 
-    public bool MicrophoneDenied => _microphoneDenied;
+    public MicrophoneOpening MicrophoneOpening => _microphoneOpening;
 
     /// <summary>录的是一扇窗口（不是选区 / 整屏）。</summary>
     public bool RecordsWindow => _window != IntPtr.Zero;
@@ -226,19 +220,20 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         }
         catch (Exception ex)
         {
-            error = ex.Message;
+            error = RecorderRules.Cause(ex.HResult);
             return null;
         }
 
-        var name = Path.ChangeExtension(RecorderRules.FileName(DateTime.Now), ".mp4");
-        var final = UniquePath(Path.Combine(folder, name));
-        var temporary = Path.Combine(folder, "." + Guid.NewGuid().ToString("N") + ".tmp.mp4");
-        var recorder = new WgcRecorder(region ?? default, window, fps, systemAudio, microphone, temporary, final);
+        // 自检（RecordMemoryProbe）：KITTY_RECMEM_NOREMUX=1 时不重封装，看录完留下的内存是不是这一遍的。
+        var skipRemux = Paths.IsTestProfile && Environment.GetEnvironmentVariable("KITTY_RECMEM_NOREMUX") == "1";
+        var recorder = new WgcRecorder(
+            region ?? default, window, fps, systemAudio, microphone, RecordingFile.In(folder, audio: false, fragmented: !skipRemux));
         recorder._thread = new Thread(recorder.Run) { IsBackground = true, Name = "kitty-wgc-recorder" };
         recorder._thread.Start();
         if (!RecordWait.Awake(12, ms => recorder._ready.Wait(ms)))
         {
             error = T("录制线程没有启动起来");
+            recorder.Output.Discard();
             recorder._stop.Set();
             recorder._thread.Join(TimeSpan.FromSeconds(3));
             recorder.Dispose();
@@ -259,15 +254,14 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         return recorder;
     }
 
-    public bool Running => _thread?.IsAlive == true;
+    public bool Running => _thread?.IsAlive == true && !Output.Halted.IsCompleted;
+
+    public void RequestStop() => _stop.Set();
 
     public string? Stop()
     {
-        _stop.Set();
-        // 20 秒还没写完的当存得成（重封装最长给 60 秒）；写完了却没有这个文件 = 重封装、改名都没成
-        var finished = _thread is not { } thread || RecordWait.Awake(20, ms => thread.Join(ms));
-        _thread = null;
-        return finished && !File.Exists(_final) ? null : _final;
+        RequestStop();
+        return Output.Wait(60);
     }
 
     public void Dispose()
@@ -381,7 +375,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             {
                 _audio = AudioCaptureSet.Open(_systemAudio, _microphone, SettingsService.Current.RecordMicrophoneDevice);
                 _note = _audio.Note;
-                _microphoneDenied = _audio.MicrophoneDenied;
+                _microphoneOpening = _audio.MicrophoneOpening;
             }
 
             if (!CreateSinkWriter(context, &writer, &manager, &attributes, out var writerError))
@@ -569,7 +563,6 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
 
                     if (!WriteFrame(writer, lastTexture, time, interval))
                     {
-                        _note = T("编码器停止接收画面");
                         break;
                     }
 
@@ -622,15 +615,37 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         catch (Exception ex)
         {
             Log.Error("wgc.record-failed", ex);
-            if (_startupError is null && !_ready.IsSet)
+            if (_ready.IsSet)
             {
-                _startupError = ex.Message;
+                Output.Fail(RecorderRules.WriteFailure(ex.HResult));
+            }
+            else
+            {
+                _startupError ??= RecorderRules.Cause(ex.HResult);
             }
         }
         finally
         {
             _closed = true;
             _ready.Set();
+            // 最后一帧、最后一点声音都写了：摄像头小窗、桌面图标可以动了
+            Output.Halt();
+            if (_audio is not null)
+            {
+                Log.Info(
+                    $"wgc.audio frames={_audioFrames} loop={_audio.LoopbackPackets}@{_audio.LoopbackPeak:F3} " +
+                    $"mic={_audio.MicrophonePackets}@{_audio.MicrophonePeak:F3} note={_audio.Note}");
+                try
+                {
+                    // 声音设备以前只停不放（出错那条路连停都没有，麦克风一直占着到退出）
+                    _audio.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"wgc.audio-dispose {ex.GetType().Name}");
+                }
+            }
+
             try
             {
                 session?.Dispose();
@@ -686,6 +701,10 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                 catch (Exception ex)
                 {
                     Log.Warn($"wgc.finalize-failed 0x{ex.HResult:X8}");
+                    if (Frames > 0)
+                    {
+                        Output.Fail(RecorderRules.WriteFailure(ex.HResult));
+                    }
                 }
 
                 ((IMFSinkWriter*)writer)->Release();
@@ -727,50 +746,8 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                 PInvoke.CoUninitialize();
             }
 
-            try
-            {
-                if (File.Exists(_temporary))
-                {
-                    // 先写 .remux 临时名；超时 / 失败时不会在 _final 留一个 80 字节壳。
-                    var staging = _final + ".remux.mp4";
-                    // 自检（RecordMemoryProbe）：KITTY_RECMEM_NOREMUX=1 时不重封装，看录完留下的内存是不是这一遍的。
-                    var skipRemux = Paths.IsTestProfile && Environment.GetEnvironmentVariable("KITTY_RECMEM_NOREMUX") == "1";
-                    if (!skipRemux && Mp4Remux.TryRemuxWithTimeout(_temporary, staging))
-                    {
-                        File.Move(staging, _final, overwrite: true);
-                        File.Delete(_temporary);
-                    }
-                    else
-                    {
-                        try
-                        {
-                            if (File.Exists(staging))
-                            {
-                                File.Delete(staging);
-                            }
-                        }
-                        catch
-                        {
-                            // 卡住的线程还占着就先留着。
-                        }
-
-                        // 重封装失败：分段 MP4 原样改名，至少能放（R23 的退路）。
-                        File.Move(_temporary, _final, overwrite: true);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warn($"wgc.move-failed {ex.GetType().Name}");
-            }
-
-            Log.Info($"wgc.done frames={Frames} ms={ElapsedMs} size={(File.Exists(_final) ? new FileInfo(_final).Length : 0)}");
-            if (_audio is not null)
-            {
-                Log.Info(
-                    $"wgc.audio frames={_audioFrames} loop={_audio.LoopbackPackets}@{_audio.LoopbackPeak:F3} " +
-                    $"mic={_audio.MicrophonePackets}@{_audio.MicrophonePeak:F3} note={_audio.Note}");
-            }
+            Output.Settle(empty: Frames == 0 && _audioFrames == 0);
+            Log.Info($"wgc.done frames={Frames} ms={ElapsedMs} size={Output.Bytes}");
             if (_startWall != 0)
             {
                 var process = Process.GetCurrentProcess();
@@ -952,8 +929,8 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         if (copyWidth < 2 || copyHeight < 2)
         {
             ReturnTexture(target);
+            Output.Fail(T("裁不出选区"));
             _stop.Set();
-            _note = T("裁不出选区");
             return null;
         }
 
@@ -1379,6 +1356,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             if (hr.Failed)
             {
                 Log.Warn($"wgc.surfacebuffer 0x{hr.Value:X8}");
+                Output.Fail(RecorderRules.WriteFailure(hr.Value));
                 return false;
             }
 
@@ -1390,6 +1368,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             if (hr.Failed)
             {
                 Log.Warn($"wgc.sample 0x{hr.Value:X8}");
+                Output.Fail(RecorderRules.WriteFailure(hr.Value));
                 return false;
             }
 
@@ -1403,6 +1382,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             catch (Exception ex)
             {
                 Log.Warn($"wgc.write-sample 0x{ex.HResult:X8} time={time}");
+                Output.Fail(RecorderRules.WriteFailure(ex.HResult));
                 return false;
             }
 
@@ -1411,6 +1391,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         catch (Exception ex)
         {
             Log.Warn($"wgc.write-failed 0x{ex.HResult:X8}");
+            Output.Fail(RecorderRules.WriteFailure(ex.HResult));
             return false;
         }
         finally
@@ -1474,12 +1455,12 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         (*attributes)->SetGUID(TranscodeContainerType, Fmp4Container);
 
         // 先试硬件编码；不行再去掉硬件标志（软件编码也能用 GPU 抓屏），还不行就退 GDI。
-        hr = PInvoke.MFCreateSinkWriterFromURL(_temporary, null, *attributes, (IMFSinkWriter**)writer);
+        hr = PInvoke.MFCreateSinkWriterFromURL(Output.Temporary, null, *attributes, (IMFSinkWriter**)writer);
         if (hr.Failed)
         {
             Log.Warn($"wgc.sinkwriter-hw 0x{hr.Value:X8}");
             (*attributes)->SetUINT32(EnableHardwareTransforms, 0);
-            hr = PInvoke.MFCreateSinkWriterFromURL(_temporary, null, *attributes, (IMFSinkWriter**)writer);
+            hr = PInvoke.MFCreateSinkWriterFromURL(Output.Temporary, null, *attributes, (IMFSinkWriter**)writer);
             if (hr.Failed)
             {
                 error = T("没能建 MP4 写入器（0x{0:X8}）", hr.Value);
@@ -1544,26 +1525,5 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         type->SetUINT32(InterlaceMode, 2);
         type->SetUINT32(DefaultStride, (uint)(_outputWidth * 4));
         return type;
-    }
-
-    private static string UniquePath(string path)
-    {
-        if (!File.Exists(path))
-        {
-            return path;
-        }
-
-        var directory = Path.GetDirectoryName(path)!;
-        var name = Path.GetFileNameWithoutExtension(path);
-        for (var index = 2; index < 1000; index++)
-        {
-            var candidate = Path.Combine(directory, $"{name} ({index}).mp4");
-            if (!File.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return path;
     }
 }

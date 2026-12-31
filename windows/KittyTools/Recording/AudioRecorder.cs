@@ -10,8 +10,6 @@ namespace KittyTools;
 
 internal sealed class AudioRecorder : IDisposable
 {
-    private readonly string _temporary;
-    private readonly string _final;
     private AacAudioWriter? _writer;
     private readonly bool _systemAudio;
     private readonly bool _microphone;
@@ -22,17 +20,16 @@ internal sealed class AudioRecorder : IDisposable
     private AudioCaptureSet? _audio;
     private string? _startupError;
     private string? _note;
-    private bool _microphoneDenied;
+    private MicrophoneOpening _microphoneOpening;
     private long _start100;
     private long _paused100;
     /// <summary>界面要的暂停状态；录制线程照它停 / 开设备、记暂停了多久（PLAN-v26 V1：以前暂停时设备照采、缓冲照攒，继续后会把暂停那段录进去）。</summary>
     private volatile bool _paused;
     private long _writtenFrames;
 
-    private AudioRecorder(string temporary, string final, bool systemAudio, bool microphone, string? microphoneDevice)
+    private AudioRecorder(RecordingFile output, bool systemAudio, bool microphone, string? microphoneDevice)
     {
-        _temporary = temporary;
-        _final = final;
+        Output = output;
         _systemAudio = systemAudio;
         _microphone = microphone;
         _microphoneDevice = microphoneDevice;
@@ -52,8 +49,11 @@ internal sealed class AudioRecorder : IDisposable
         return peak;
     }
 
-    /// <summary>录音线程还在跑（没人叫停却停了 = 录音意外停止，AudioHost 每秒看一次）。</summary>
-    public bool Running => _thread?.IsAlive == true;
+    /// <summary>录的那个文件：停了没有、存好了没有（PLAN-v66 第二轮）。</summary>
+    public RecordingFile Output { get; }
+
+    /// <summary>还在录（没人叫停却停了 = 录音意外停止，AudioHost 每秒看一次）。</summary>
+    public bool Running => _thread?.IsAlive == true && !Output.Halted.IsCompleted;
 
     /// <summary>还在采的几路（设备中途没了那一路就关掉）；还没开起来时当 1。</summary>
     public int SourcesLeft => _audio?.Live ?? 1;
@@ -72,15 +72,11 @@ internal sealed class AudioRecorder : IDisposable
     /// <summary>麦克风那一路开录以来最大的振幅（0–1，采集线程写、这里只读；没开麦克风是 0）。</summary>
     public float MicrophonePeak => _audio?.MicrophonePeak ?? 0;
 
-    public bool MicrophoneDenied => _microphoneDenied;
+    public MicrophoneOpening MicrophoneOpening => _microphoneOpening;
 
     public bool RecordsMicrophone => _microphone;
 
     public bool RecordsSystemAudio => _systemAudio;
-
-    public string? OutputPath => File.Exists(_final) ? _final : null;
-
-    public string TemporaryPath => _temporary;
 
     /// <param name="microphoneDevice">选的麦克风（WASAPI 端点 Id，设置 › 录制「麦克风」）；null = 系统默认。</param>
     public static AudioRecorder? Start(
@@ -94,18 +90,18 @@ internal sealed class AudioRecorder : IDisposable
         }
         catch (Exception ex)
         {
-            error = ex.Message;
+            error = RecorderRules.Cause(ex.HResult);
             return null;
         }
 
-        var final = Path.Combine(folder, RecorderRules.FileName(DateTime.Now, audio: true));
-        var temporary = Path.Combine(folder, "." + Guid.NewGuid().ToString("N") + ".tmp.mp4");
-        var recorder = new AudioRecorder(temporary, final, systemAudio, microphone, microphoneDevice);
+        var recorder = new AudioRecorder(
+            RecordingFile.In(folder, audio: true, fragmented: true), systemAudio, microphone, microphoneDevice);
         recorder._thread = new Thread(recorder.Run) { IsBackground = true, Name = "kitty-audio-recorder" };
         recorder._thread.Start();
         if (!RecordWait.Awake(8, ms => recorder._ready.Wait(ms)) || recorder._startupError is not null)
         {
             error = recorder._startupError ?? T("录音线程没有启动起来");
+            recorder.Output.Discard();
             recorder._stop.Set();
             recorder._thread.Join(TimeSpan.FromSeconds(2));
             recorder.Dispose();
@@ -116,16 +112,14 @@ internal sealed class AudioRecorder : IDisposable
         return recorder;
     }
 
+    /// <summary>叫停，不等：录音线程自己收尾，等 Output.Saved。</summary>
+    public void RequestStop() => _stop.Set();
+
+    /// <summary>叫停并等它存好（自检用，会卡住调用的线程）。</summary>
     public string? Stop()
     {
-        _stop.Set();
-        if (_thread is { } thread)
-        {
-            RecordWait.Awake(15, ms => thread.Join(ms));
-        }
-
-        _thread = null;
-        return File.Exists(_final) ? _final : null;
+        RequestStop();
+        return Output.Wait(60);
     }
 
     public void Pause() => _paused = true;
@@ -142,17 +136,17 @@ internal sealed class AudioRecorder : IDisposable
     {
         try
         {
-            _audio = AudioCaptureSet.Open(_systemAudio, _microphone, _microphoneDevice);
+            _audio = AudioCaptureSet.Open(_systemAudio, _microphone, _microphoneDevice, picture: false);
             FellBack = _audio.FallbackNote is not null;
             _note = _audio.Note;
-            _microphoneDenied = _audio.MicrophoneDenied;
+            _microphoneOpening = _audio.MicrophoneOpening;
             if (!_audio.HasSource)
             {
                 _startupError = _note ?? T("没有可用的声音来源");
                 return;
             }
 
-            _writer = AacAudioWriter.TryCreate(_temporary, out var writerError);
+            _writer = AacAudioWriter.TryCreate(Output.Temporary, out var writerError);
             if (_writer is null)
             {
                 _startupError = writerError ?? T("AAC 编码器没起来");
@@ -166,7 +160,10 @@ internal sealed class AudioRecorder : IDisposable
             var pcm = new byte[AudioRules.ChunkFrames * AudioRules.PcmBlockAlign];
             var paused = false;
             var pausedAt = 0L;
-            while (!_stop.IsSet)
+            // 写不进去了（盘拔了、满了、编码器出错）：停下来收尾，界面每秒看一次、把原因说出来，已经写进去的照存。
+            // 以前不看写没写成：计时照走、电平照跳，后面的一点都没录上
+            var broken = false;
+            while (!_stop.IsSet && !broken)
             {
                 if (_paused != paused)
                 {
@@ -198,7 +195,13 @@ internal sealed class AudioRecorder : IDisposable
                             break;
                         }
 
-                        _writer.Write(pcm, frames);
+                        if (!_writer.Write(pcm, frames))
+                        {
+                            Output.Fail(_writer.Error is { } hr ? RecorderRules.WriteFailure(hr) : T("录音意外停止"));
+                            broken = true;
+                            break;
+                        }
+
                         _writtenFrames += frames;
                         Level = Rms(pcm, frames);
                         if (Level > _meterPeak)
@@ -213,22 +216,21 @@ internal sealed class AudioRecorder : IDisposable
                 }
 
                 ElapsedMs = Math.Max(0, now / 10_000);
-                _stop.Wait(10);
+                _stop.Wait(broken ? 0 : 10);
             }
 
             _audio.Stop();
             _audio.Poll();
             var end = AudioRules.FramesAt(
                 (paused ? pausedAt : AudioRules.Now100Ns()) - _start100 - _paused100, 0);
-            while (true)
+            while (!broken)
             {
                 var frames = _audio.Bus.DrainPcm16(end, pcm, AudioRules.ChunkFrames);
-                if (frames <= 0)
+                if (frames <= 0 || !_writer.Write(pcm, frames))
                 {
                     break;
                 }
 
-                _writer.Write(pcm, frames);
                 _writtenFrames += frames;
                 if (frames < AudioRules.ChunkFrames)
                 {
@@ -239,31 +241,39 @@ internal sealed class AudioRecorder : IDisposable
         catch (Exception ex)
         {
             Log.Error("audio.record-failed", ex);
-            if (_startupError is null && !_ready.IsSet)
+            if (_ready.IsSet)
             {
-                _startupError = ex.Message;
+                Output.Fail(RecorderRules.WriteFailure(ex.HResult));
+            }
+            else
+            {
+                _startupError ??= RecorderRules.Cause(ex.HResult);
             }
         }
         finally
         {
             _ready.Set();
+            Output.Halt();
             try
             {
-                if (_writer is not null)
-                {
-                    _writer.Complete(_final);
-                    _writer.Dispose();
-                    _writer = null;
-                }
+                // 先放掉设备：存的那一会儿不占着麦克风
+                _audio?.Dispose();
             }
             catch (Exception ex)
             {
                 Log.Warn($"audio.finish {ex.GetType().Name}");
             }
 
-            _audio?.Dispose();
             _audio = null;
-            Log.Info($"audio.done ms={ElapsedMs} size={(File.Exists(_final) ? new FileInfo(_final).Length : 0)}");
+            _writer?.Dispose();
+            if (_writer?.Error is { } error && _writtenFrames > 0)
+            {
+                Output.Fail(RecorderRules.WriteFailure(error));
+            }
+
+            _writer = null;
+            Output.Settle(empty: _writtenFrames == 0);
+            Log.Info($"audio.done ms={ElapsedMs} size={Output.Bytes}");
         }
     }
 

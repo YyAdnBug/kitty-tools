@@ -14,9 +14,11 @@ namespace KittyTools;
 
 internal static class VideoJobs
 {
-    private sealed class Job(string title, Action cancel)
+    private sealed class Job(string title, string glyph, Action cancel)
     {
         public string Title { get; } = title;
+
+        public string Glyph { get; } = glyph;
 
         public Action Cancel { get; } = cancel;
 
@@ -31,19 +33,19 @@ internal static class VideoJobs
     public static bool IsBusy(string path) => Running.ContainsKey(Key(path));
 
     /// <summary>
-    /// 登记这一段、亮出进度（title 如「正在转成 GIF…」，cancel 是提示上的「取消」）；已经在做别的（或同一件）就把那一条再亮一次、
+    /// 登记这一段、亮出进度（title 如「正在转成 GIF…」，glyph 是它自己的符号、进行中一直呼吸，cancel 是提示上的「取消」）；已经在做别的（或同一件）就把那一条再亮一次、
     /// 交回 false。界面线程上调。
     /// </summary>
-    public static bool TryBegin(string path, string title, Action cancel)
+    public static bool TryBegin(string path, string title, string glyph, Action cancel)
     {
         if (Running.TryGetValue(Key(path), out var busy))
         {
-            NoticeHost.ShowProgress(busy.Title, T("这一段还没做完"), busy.Fraction, new NoticeAction(T("取消"), busy.Cancel));
+            NoticeHost.ShowProgress(busy.Title, T("这一段还没做完"), busy.Fraction, busy.Glyph, new NoticeAction(T("取消"), busy.Cancel));
             return false;
         }
 
-        Running[Key(path)] = new Job(title, cancel);
-        NoticeHost.ShowProgress(title, "0%", 0, new NoticeAction(T("取消"), cancel));
+        Running[Key(path)] = new Job(title, glyph, cancel);
+        NoticeHost.ShowProgress(title, "0%", 0, glyph, new NoticeAction(T("取消"), cancel));
         return true;
     }
 

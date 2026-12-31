@@ -322,12 +322,12 @@ internal static class HudParts
     public static void Appear(FrameworkElement content) => Motion.SettleIn(content);
 
     /// <summary>
-    /// 录音控制条出现：从底边长出来（mac grow(from: .bottom)）——晚 0.04 秒，窗口从下面 8 处升上来，里面的东西绕底边中点从 0.94 放到 1、0.12 秒淡入；
-    /// 减弱动态效果时只淡入 0.2 秒。窗口的底和边框是 DWM 画的，跟着升、不跟着缩放和淡。
+    /// 录音控制条出现：从底边长出来（mac grow(from: .bottom)）——晚 0.04 秒，窗口从下面 8 处升上来，里面的东西绕底边中点从 0.94 放到 1；
+    /// 整扇淡入 0.12 秒由露面那头做（WhenDrawn(fades: true)），减弱动态效果时只有它。窗口的底和边框是 DWM 画的，跟着升、跟着淡、不跟着缩放。
     /// </summary>
     public static void AppearFromBottom(Window window, FrameworkElement content)
     {
-        Motion.Grow(content, 0.94f, anchorX: 0.5, anchorY: 1, delayMs: RiseDelayMs, spring: Rise);
+        Motion.Grow(content, 0.94f, anchorX: 0.5, anchorY: 1, delayMs: RiseDelayMs, fades: false, spring: Rise);
         if (Motion.Reduced)
         {
             return;
