@@ -1,6 +1,6 @@
 // 延时截图（PLAN-v26 S2，照 mac 0.10.1 10875af2）：全局动作「延时截图」（delayedScreenshot，不设默认键；托盘、主界面、启动器里都有）。
 // 按下后倒数 设置 › 截图「延时截图等几秒」（5 / 10，默认 5，mac screenshotDelay）再冻结屏幕、进框选——用来截只在悬停时出现的提示、展开的菜单。
-// 倒数在屏幕顶部那条进度提示上（mac 在刘海岛，MAC-DIFF 的长期例外）：「现在截」马上截、「取消」/ Esc / 再按一次快捷键取消。
+// 倒数在屏幕顶部那条进度提示上（同 mac 刘海岛）：「现在截」马上截、「取消」/ Esc / 再按一次快捷键取消。
 // Esc 是临时挂的（Shell/EscapeKey，同录屏倒数；和录音待录条叠成一摞，PLAN-v43 R229），只挂倒数那几秒。到点先收起提示、等它退场再冻结，提示不会进截图。
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
