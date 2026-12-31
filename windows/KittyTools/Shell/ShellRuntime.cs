@@ -1849,8 +1849,8 @@ internal sealed class ShellRuntime
         // 便签：快速记一条的草稿、攒着的打字落下去（落不下去的，NoteStore 自己记着原因；关机时没法再问）。
         NoteCaptureWindow.Flush();
         NotesHost.Flush();
-        // 片段展开借着的剪贴板还没放回去就退出：现在放回
-        ClipboardFormats.ReturnBorrowed();
+        // 片段展开借着的剪贴板还没放回去就退出：现在放回，打不开就多试一会儿（过了这一次就没机会了）
+        ClipboardFormats.ReturnBorrowed(quitting: true);
         Clipboard?.CommitDeletion();
         // 截图历史里刚删的：不能撤销了，图一起删掉（PLAN-v65）
         ShotHistory.Instance?.ForgetRemoved(quitting: true);

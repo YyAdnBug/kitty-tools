@@ -2,6 +2,8 @@
 // 一次更新只开一次剪贴板：隐私标记和内容在同一次打开里读完（第二版 §2 P3）。
 // 只读要用的那几种格式：读一种格式可能让写入方现画（延迟渲染），画的时候我们占着剪贴板（issue #68）。
 // 只为复制即译、划词取字时只读文字。OpenClipboard 失败时隔 30 ms 重试，最多 5 次。
+// 借剪贴板用一下再放回（划词、片段展开；CaptureSnapshot → Lend → ReturnDue，PLAN-v68 R407、§8）：用户原来的内容借着时只有快照这一份，所以
+// 存不全就不借（给 null），放回没成就留在账上接着试，直到放成或者别人写过。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -26,23 +28,28 @@ internal sealed record ClipboardRead(
 /// 所以这次没记下来（PLAN-v29 C3：下次打开剪贴板面板时底栏说一声）。
 /// </summary>
 /// ImageTooLarge：有图、但超过大小上限读不出来（PLAN-v40 R203，计进「上次以来 N 条没记录」）。
-/// Unread：写着有文字 / 文件、要却没给（写入方还没放好）：不当成看过了，过一会儿再读（PLAN-v68，mac ClipboardWatcher 的三轮）。
+/// Unread：写着有文字 / 文件 / 图、要却没给（写入方还没放好）：不当成看过了，过一会儿再读（PLAN-v68，mac ClipboardWatcher 的三轮）。
 internal sealed record ClipboardCapture(
     bool IsPrivate, ClipboardRead? Content, bool TextTooLarge = false, bool ImageTooLarge = false, bool Unread = false);
 
 /// <summary>
 /// 借剪贴板之前存下的原样（划词取词的 Ctrl+C 兜底、片段展开）：只备份这几样常用格式，还原时再写回去。Private：原来带着「不要记录」的标记，
 /// 放回时一起放回去。Word、Excel 的链接格式（Link Source、ObjectLink……）从来不要：要了它就在文档里插书签，没动过的文档变成「已修改」
-/// （mac Paster.borrowable）。
+/// （mac Paster.borrowable）。HTML、RTF 存的是原字节（老程序的 RTF 里直接带 8 位字节，转成文字再转回去会坏）。DropEffect：文件带着的
+/// 「Preferred DropEffect」，资源管理器剪切的文件靠它粘贴时才是移动。
 /// </summary>
 internal sealed record ClipboardSnapshot(
     string? Text,
-    string? Html,
-    string? Rtf,
+    byte[]? Html,
+    byte[]? Rtf,
     byte[]? Png,
     byte[]? Dib,
     IReadOnlyList<string> Files,
-    bool Private = false);
+    byte[]? DropEffect = null,
+    bool Private = false)
+{
+    public bool IsEmpty => this is { Text: null, Html: null, Rtf: null, Png: null, Dib: null, Files.Count: 0 };
+}
 
 internal static unsafe partial class ClipboardFormats
 {
@@ -63,6 +70,18 @@ internal static unsafe partial class ClipboardFormats
     private const int MaxOpenAttempts = 5;
     private const int OpenRetryDelayMs = 30;
 
+    /// <summary>退出时放回借着的那一份：多试一会儿（约 0.9 秒），过了这一次就没机会了。</summary>
+    private const int QuitOpenAttempts = 30;
+
+    /// <summary>放回没成，隔多久再试一次。</summary>
+    private const int ReturnRetryMs = 300;
+
+    /// <summary>接手了上一次还没放回的，多久没动静就由这边放回去（借的那一位没往剪贴板写就走了）。</summary>
+    private const int TakenOverMs = 3000;
+
+    private const uint CF_METAFILEPICT = 3;
+    private const uint CF_ENHMETAFILE = 14;
+
     public static readonly uint HtmlFormat = Register("HTML Format");
     public static readonly uint RtfFormat = Register("Rich Text Format");
     public static readonly uint PngFormat = Register("PNG");
@@ -70,6 +89,7 @@ internal static unsafe partial class ClipboardFormats
     public static readonly uint ExcludeFromMonitorFormat = Register("ExcludeClipboardContentFromMonitorProcessing");
     public static readonly uint ClipboardViewerIgnoreFormat = Register("Clipboard Viewer Ignore");
     public static readonly uint CanIncludeInHistoryFormat = Register("CanIncludeInClipboardHistory");
+    private static readonly uint CanUploadFormat = Register("CanUploadToCloudClipboard");
 
     /// <summary>「复制图片」时有的程序单独放的那个网址（ClipboardSourceRules.IsImageAddress）。</summary>
     private static readonly uint UrlFormat = Register("UniformResourceLocatorW");
@@ -179,7 +199,8 @@ internal static unsafe partial class ClipboardFormats
             }
         }
 
-        return ClipboardRestore.Loses(Has(CF_UNICODETEXT), Has(CF_HDROP), names);
+        var metafileOnly = (Has(CF_ENHMETAFILE) || Has(CF_METAFILEPICT)) && !Has(CF_DIBV5) && !Has(CF_DIB) && !Has(PngFormat);
+        return ClipboardRestore.Loses(Has(CF_UNICODETEXT), Has(CF_HDROP), names, metafileOnly);
     }
 
     [LibraryImport("user32.dll", SetLastError = true)]
@@ -196,45 +217,82 @@ internal static unsafe partial class ClipboardFormats
     private static long? _borrowedAt;
     private static bool _restoredPrivate;
 
+    /// <summary>放回试了几次还没成（日志只在头一次和有结果时记）。</summary>
+    private static int _returnTries;
+
     /// <summary>
     /// 最近一次借剪贴板（CaptureSnapshot → RestoreSnapshot：划词取字、片段展开）是把借之前的序号（From）放回成了哪个序号（To）
     /// （PLAN-v40 R201，mac Paster.restored）：粘贴队列认「借了又原样放回的」还是它写的那一条，不当成用户换了。
     /// </summary>
     public static (uint From, uint To)? Restored { get; private set; }
 
-    /// <summary>正借着剪贴板（备份了、还没放回）：这期间剪贴板变了是 Kitty 自己借的。3 秒没放回就不算了（借的那一路出了错没走到放回）。</summary>
-    public static bool Borrowing => _borrowedAt is { } at && Environment.TickCount64 - at < 3000;
+    /// <summary>
+    /// 正借着剪贴板（备份了、还没放回）：这期间剪贴板变了是 Kitty 自己借的。3 秒没放回就不算了（借的那一路出了错没走到放回），
+    /// 除非里面还是我们写的那一份（放回没成、正在接着试）。
+    /// </summary>
+    public static bool Borrowing =>
+        (_borrowedAt is { } at && Environment.TickCount64 - at < TakenOverMs) || Lent.Held(PInvoke.GetClipboardSequenceNumber()) is not null;
 
     /// <summary>
-    /// 备份常用格式（划词时 Ctrl+C 会覆盖剪贴板）。借之前先看 <see cref="SnapshotLoses"/>。上一次借的还没放回、剪贴板里还是我们写的那一份时，
-    /// 拿到的是头一次存下的（mac Paster.borrow），上一次的等待作废。
+    /// 借剪贴板之前存下原样（划词时 Ctrl+C 会覆盖剪贴板）。先看 <see cref="SnapshotLoses"/>。**给 null 就是存不全，不许借**：打不开、写着有却没给
+    /// （延迟渲染的程序正忙、远程桌面）、大过上限、一样都认不得——照借的话放回时先清空再写，原来的内容就没了。
+    /// 上一次借的还没放回、剪贴板里还是我们写的那一份时，拿到的是头一次存下的（mac Paster.borrow），上一次的等待作废、账留着：
+    /// 接手的这一位要是没往剪贴板写，<see cref="TakenOverMs"/> 之后照样放回去。
     /// </summary>
     public static ClipboardSnapshot? CaptureSnapshot()
     {
-        if (Lent.Take(PInvoke.GetClipboardSequenceNumber()) is { } earlier)
+        if (Lent.TakeOver(PInvoke.GetClipboardSequenceNumber()) is { } held)
         {
             _borrowedAt = Environment.TickCount64;
-            return earlier;
+            _ = ClipboardService.ReturnAgainAsync(held.Round, TakenOverMs);
+            return held.Original;
         }
 
         if (!OpenClipboard())
         {
+            Log.Warn("clipboard.borrow-open-failed");
             return null;
         }
 
-        _borrowFrom = PInvoke.GetClipboardSequenceNumber();
-        _borrowedAt = Environment.TickCount64;
         try
         {
-            var text = Has(CF_UNICODETEXT) ? ReadText() : null;
-            var html = Has(HtmlFormat) ? ReadRich(HtmlFormat) : null;
-            var rtf = Has(RtfFormat) ? ReadRich(RtfFormat) : null;
-            var png = PngFormat != 0 && Has(PngFormat) ? ReadBlobWithin(PngFormat, MaxImageBytes) : null;
-            var dib = Has(CF_DIBV5) ? ReadBlobWithin(CF_DIBV5, MaxImageBytes)
-                : Has(CF_DIB) ? ReadBlobWithin(CF_DIB, MaxImageBytes)
-                : null;
-            var files = Has(CF_HDROP) ? ReadFiles() : new List<string>();
-            return new ClipboardSnapshot(text, html, rtf, png, dib, files, IsPrivateCore());
+            var missed = 0;
+            byte[]? Keep(uint format)
+            {
+                if (!Has(format))
+                {
+                    return null;
+                }
+
+                var bytes = ReadBlobWithin(format, MaxImageBytes, out var miss);
+                missed += miss == Miss.None ? 0 : 1;
+                return bytes;
+            }
+
+            var hasText = Has(CF_UNICODETEXT);
+            var text = hasText ? ReadText() : null;
+            missed += hasText && text is null ? 1 : 0;
+            var hasFiles = Has(CF_HDROP);
+            var files = hasFiles ? ReadFiles() : new List<string>();
+            missed += hasFiles && files.Count == 0 ? 1 : 0;
+            var snapshot = new ClipboardSnapshot(
+                text,
+                Keep(HtmlFormat),
+                Keep(RtfFormat),
+                Keep(PngFormat),
+                Keep(Has(CF_DIBV5) ? CF_DIBV5 : CF_DIB),
+                files,
+                hasFiles ? Keep(PreferredDropEffectFormat) : null,
+                IsPrivateCore());
+            if (missed > 0 || (snapshot.IsEmpty && PInvoke.CountClipboardFormats() > 0))
+            {
+                Log.Info($"clipboard.borrow-refused missed={missed} empty={snapshot.IsEmpty}");
+                return null;
+            }
+
+            _borrowFrom = PInvoke.GetClipboardSequenceNumber();
+            _borrowedAt = Environment.TickCount64;
+            return snapshot;
         }
         finally
         {
@@ -249,45 +307,83 @@ internal static unsafe partial class ClipboardFormats
         return Lent.Lend(snapshot, written);
     }
 
-    /// <summary>到点放回：这期间剪贴板被别人写过就留着别人的，又有人来借就归那一次放。</summary>
-    public static void ReturnDue(int round)
+    /// <summary>到点放回：这期间剪贴板被别人写过就留着别人的，又有人来借就归那一次放；没放成留在账上，过一会儿再试。</summary>
+    public static void ReturnDue(int round, int attempts = MaxOpenAttempts)
     {
         if (!Lent.IsCurrent(round))
         {
             return;
         }
 
-        if (Lent.Take(PInvoke.GetClipboardSequenceNumber()) is { } due)
+        var sequence = PInvoke.GetClipboardSequenceNumber();
+        if (Lent.Take(sequence) is { } due)
         {
-            PutBack(due);
+            PutBack(due, sequence, attempts);
             return;
         }
 
         // 别人写过：不再算借着；粘贴队列当时当成是我们借的、没停，现在再看一眼
+        if (_returnTries > 0)
+        {
+            Log.Info($"clipboard.return-dropped tries={_returnTries}");
+            _returnTries = 0;
+        }
+
         _borrowedAt = null;
         PasteQueueHost.ClipboardChanged();
     }
 
-    /// <summary>借着的现在就放回去（mac Paster.returnBorrowed）：退出、粘贴队列要核对剪贴板之前。没借着、别人写过了就什么都不做。</summary>
-    public static void ReturnBorrowed()
+    /// <summary>
+    /// 借着的现在就放回去（mac Paster.returnBorrowed）：退出、粘贴队列要核对剪贴板之前。没借着、别人写过了就什么都不做。
+    /// 返回 false：没放成，剪贴板里还是我们借用时写的那一份（留在账上，过一会儿自己再试）。
+    /// </summary>
+    public static bool ReturnBorrowed(bool quitting = false)
     {
-        if (Lent.Take(PInvoke.GetClipboardSequenceNumber()) is { } snapshot)
+        var sequence = PInvoke.GetClipboardSequenceNumber();
+        return Lent.Take(sequence) is not { } snapshot || PutBack(snapshot, sequence, quitting ? QuitOpenAttempts : MaxOpenAttempts);
+    }
+
+    /// <summary>
+    /// 放回去；没放成就重新记上账、<see cref="ReturnRetryMs"/> 之后再试一次，试到放成或者别人写过为止。
+    /// ponytail: 不设上限——有程序一直占着剪贴板时每 0.3 秒问一次系统，一次几微秒；那种时候谁都用不了剪贴板，多半几秒就松开。
+    /// </summary>
+    /// <param name="lent">剪贴板里我们写的那一份的序号。</param>
+    private static bool PutBack(ClipboardSnapshot snapshot, uint lent, int attempts)
+    {
+        if (Restore(snapshot, attempts))
         {
-            PutBack(snapshot);
+            ClipboardService.Instance?.MarkOwnWrite();
+            Log.Info($"clipboard.returned tries={_returnTries + 1}");
+            _returnTries = 0;
+            return true;
         }
+
+        if (_returnTries++ == 0)
+        {
+            Log.Warn("clipboard.return-failed");
+        }
+
+        // 清空了、没写全：剪贴板现在是我们写的，认现在的序号（不是我们写的不能认：那是别人刚复制的，认了它就进不了历史、还会被盖掉）
+        var now = PInvoke.GetClipboardSequenceNumber();
+        if (now != lent && PInvoke.GetClipboardOwner() == HiddenWindow.Hwnd)
+        {
+            ClipboardService.Instance?.MarkOwnWrite();
+            lent = now;
+        }
+
+        _ = ClipboardService.ReturnAgainAsync(Lent.Lend(snapshot, lent), ReturnRetryMs);
+        return false;
     }
 
-    private static void PutBack(ClipboardSnapshot snapshot)
-    {
-        var ok = RestoreSnapshot(snapshot);
-        ClipboardService.Instance?.MarkOwnWrite();
-        Log.Info($"clipboard.returned ok={ok}");
-    }
+    /// <summary>
+    /// 把备份写回去；同时打上「不要进系统剪贴板历史、不要上云」的标记，免得 Win+V 里多一份。返回 false：没写成（打不开，或者有一样没写进去），
+    /// 交给 ClipboardService.ReturnLaterAsync 接着放，别扔。
+    /// </summary>
+    public static bool RestoreSnapshot(ClipboardSnapshot snapshot) => Restore(snapshot, MaxOpenAttempts);
 
-    /// <summary>把备份写回去；同时打上「不要进系统剪贴板历史」的标记，免得 Win+V 里多一份。</summary>
-    public static bool RestoreSnapshot(ClipboardSnapshot snapshot)
+    private static bool Restore(ClipboardSnapshot snapshot, int attempts)
     {
-        if (!OpenClipboard())
+        if (!OpenClipboard(attempts))
         {
             _borrowedAt = null;
             return false;
@@ -301,51 +397,22 @@ internal static unsafe partial class ClipboardFormats
                 return false;
             }
 
-            if (snapshot.Text is { } text)
-            {
-                SetBytes(CF_UNICODETEXT, Encoding.Unicode.GetBytes(text + "\0"));
-            }
-
-            if (snapshot.Html is { } html)
-            {
-                SetBytes(HtmlFormat, Encoding.UTF8.GetBytes(html));
-            }
-
-            if (snapshot.Rtf is { } rtf)
-            {
-                SetBytes(RtfFormat, Encoding.ASCII.GetBytes(rtf));
-            }
-
-            if (snapshot.Png is { } png)
-            {
-                SetBytes(PngFormat, png);
-            }
-
-            if (snapshot.Dib is { } dib)
-            {
-                SetBytes(CF_DIBV5, dib);
-            }
-
-            if (snapshot.Files.Count > 0)
-            {
-                SetBytes(CF_HDROP, BuildDropFiles(snapshot.Files));
-            }
+            var ok = snapshot.Text is not { } text || SetBytes(CF_UNICODETEXT, Encoding.Unicode.GetBytes(text + "\0"));
+            ok &= snapshot.Html is not { } html || SetBytes(HtmlFormat, html);
+            ok &= snapshot.Rtf is not { } rtf || SetBytes(RtfFormat, rtf);
+            ok &= snapshot.Png is not { } png || SetBytes(PngFormat, png);
+            ok &= snapshot.Dib is not { } dib || SetBytes(CF_DIBV5, dib);
+            ok &= snapshot.Files.Count == 0 || SetBytes(CF_HDROP, BuildDropFiles(snapshot.Files));
+            ok &= snapshot.DropEffect is not { } effect || SetBytes(PreferredDropEffectFormat, effect);
 
             // 借之前就是空的：清空就行，不留一个只有标记的剪贴板
-            var empty = snapshot is { Text: null, Html: null, Rtf: null, Png: null, Dib: null, Files.Count: 0 };
-            if (CanIncludeInHistoryFormat != 0 && !empty)
+            if (!snapshot.IsEmpty)
             {
-                var marker = new byte[4];
-                SetBytes(CanIncludeInHistoryFormat, marker);
+                MarkQuiet(excluded: snapshot.Private);
             }
 
-            if (ExcludeFromMonitorFormat != 0 && snapshot.Private)
-            {
-                SetBytes(ExcludeFromMonitorFormat, new byte[4]);
-            }
-
-            restored = true;
-            return true;
+            restored = ok;
+            return ok;
         }
         finally
         {
@@ -358,6 +425,21 @@ internal static unsafe partial class ClipboardFormats
             }
 
             _borrowedAt = null;
+        }
+    }
+
+    /// <summary>
+    /// 剪贴板开着、刚写完时调：这一份不进系统剪贴板历史（Win+V）、不上云剪贴板；<paramref name="excluded"/> 再加「别的剪贴板工具也别记」
+    /// （mac 的 org.nspasteboard.TransientType）。
+    /// </summary>
+    internal static void MarkQuiet(bool excluded)
+    {
+        foreach (var format in new[] { CanIncludeInHistoryFormat, CanUploadFormat, excluded ? ExcludeFromMonitorFormat : 0 })
+        {
+            if (format != 0)
+            {
+                SetBytes(format, new byte[4]);
+            }
         }
     }
 
@@ -410,7 +492,7 @@ internal static unsafe partial class ClipboardFormats
 
     /// <summary>
     /// 调用方已经打开着剪贴板。tooLarge：有文字、但超过 5 MB 没读（接着照样看有没有图）；imageTooLarge：有图、但超过上限没读；
-    /// unread：写着有文字 / 文件、要却没给。图片和文件一起来、文件只是陪衬时（ClipboardSourceRules.PrefersImage）记图，
+    /// unread：写着有文字 / 文件 / 图、要却没给。图片和文件一起来、文件只是陪衬时（ClipboardSourceRules.PrefersImage）记图，
     /// 路径放在 FilePaths 里：图存不成时退回记文件。
     /// </summary>
     private static ClipboardRead? ReadCore(out bool tooLarge, out bool imageTooLarge, out bool unread)
@@ -454,9 +536,10 @@ internal static unsafe partial class ClipboardFormats
             }
         }
 
+        var (pngMiss, dibMiss) = (Miss.None, Miss.None);
         if (PngFormat != 0 && Has(PngFormat))
         {
-            var png = ReadBlobWithin(PngFormat, MaxImageBytes);
+            var png = ReadBlobWithin(PngFormat, MaxImageBytes, out pngMiss);
             if (png is { Length: > 0 })
             {
                 return new ClipboardRead(ClipKind.Image, null, files?.FilePaths, null, null, png, true);
@@ -465,14 +548,16 @@ internal static unsafe partial class ClipboardFormats
 
         if (Has(CF_DIBV5) || Has(CF_DIB))
         {
-            var dib = ReadBlobWithin(Has(CF_DIBV5) ? CF_DIBV5 : CF_DIB, MaxImageBytes);
+            var dib = ReadBlobWithin(Has(CF_DIBV5) ? CF_DIBV5 : CF_DIB, MaxImageBytes, out dibMiss);
             if (dib is { Length: > 0 })
             {
                 return new ClipboardRead(ClipKind.Image, null, files?.FilePaths, null, null, dib, false);
             }
         }
 
-        imageTooLarge = hasImage;
+        // 图太大（以后再读也一样）和写着有图却没给（还在画、远程桌面还没传过来：过一会儿再看）是两回事
+        imageTooLarge = pngMiss == Miss.TooLarge || dibMiss == Miss.TooLarge;
+        unread |= hasImage && !imageTooLarge;
         return files;
     }
 
@@ -519,11 +604,6 @@ internal static unsafe partial class ClipboardFormats
     }
 
     /// <summary>
-    /// 「钉住剪贴板内容」没有图时的文字（PLAN-v16 S3，mac PinBoard.clipboardText）：有文件就不算（资源管理器复制文件时也带着文件名）；
-    /// 标了隐私的（密码管理器：ExcludeClipboardContentFromMonitorProcessing、CanIncludeInClipboardHistory = 0）不钉，不把密码明着摆在
-    /// 屏幕上（同剪贴板历史不记它）；首尾空行去掉、缩进留着，只有空白 → null。只读。
-    /// </summary>
-    /// <summary>
     /// 剪贴板里此刻的文字（片段的 {clipboard}，同 mac 读 NSPasteboard 的字符串）；密码管理器标了不记录的不读。上一条片段刚展开、剪贴板还没放回时
     /// 是用户原来的那份，不是刚粘出去的片段。
     /// </summary>
@@ -549,6 +629,11 @@ internal static unsafe partial class ClipboardFormats
         }
     }
 
+    /// <summary>
+    /// 「钉住剪贴板内容」没有图时的文字（PLAN-v16 S3，mac PinBoard.clipboardText）：有文件就不算（资源管理器复制文件时也带着文件名）；
+    /// 标了隐私的（密码管理器：ExcludeClipboardContentFromMonitorProcessing、CanIncludeInClipboardHistory = 0）不钉，不把密码明着摆在
+    /// 屏幕上（同剪贴板历史不记它）；首尾空行去掉、缩进留着，只有空白 → null。只读。
+    /// </summary>
     public static string? ReadTextForPin()
     {
         if (!OpenClipboard())
@@ -740,19 +825,19 @@ internal static unsafe partial class ClipboardFormats
         return Path.GetFileNameWithoutExtension(exePath);
     }
 
-    public static bool OpenClipboard()
+    public static bool OpenClipboard(int attempts = MaxOpenAttempts)
     {
-        for (var attempt = 0; attempt < MaxOpenAttempts; attempt++)
+        for (var attempt = 1; !PInvoke.OpenClipboard(HiddenWindow.Hwnd); attempt++)
         {
-            if (PInvoke.OpenClipboard(HiddenWindow.Hwnd))
+            if (attempt >= attempts)
             {
-                return true;
+                return false;
             }
 
             Thread.Sleep(OpenRetryDelayMs);
         }
 
-        return false;
+        return true;
     }
 
     /// <summary>自检用（--copy-file-probe）：一次打开读出这几种格式的原字节，没有的给 null；打不开剪贴板给 null。</summary>
@@ -843,10 +928,21 @@ internal static unsafe partial class ClipboardFormats
         }
     }
 
+    /// <summary>写着有这种格式，为什么没读到。None：读到了，或者给的就是空的。</summary>
+    private enum Miss
+    {
+        None,
+        NotGiven,
+        TooLarge,
+    }
+
+    private static byte[]? ReadBlobWithin(uint format, int maximum) => ReadBlobWithin(format, maximum, out _);
+
     /// <summary>超过上限就当读不到：图片截一半写回去会坏，不能截断。</summary>
-    private static byte[]? ReadBlobWithin(uint format, int maximum)
+    private static byte[]? ReadBlobWithin(uint format, int maximum, out Miss miss)
     {
         var pointer = Lock(format, out var size, out var local);
+        miss = local == IntPtr.Zero ? Miss.NotGiven : Miss.None;
         if (pointer is null || size == 0)
         {
             return null;
@@ -857,6 +953,7 @@ internal static unsafe partial class ClipboardFormats
             if (size > (nuint)maximum)
             {
                 Log.Warn($"clipboard.read-too-large format={format} bytes={size}");
+                miss = Miss.TooLarge;
                 return null;
             }
 

@@ -15,12 +15,42 @@ public sealed class ClipboardBorrowTests
         Assert.IsNull(borrow.Held(10), "没借着");
         var first = borrow.Lend("用户的", 11);
         Assert.AreEqual("用户的", borrow.Held(11), "还没放回就又借：头一次存下的那份");
-        var second = borrow.Lend(borrow.Take(11)!, 12);
+        var second = borrow.Lend(borrow.TakeOver(11)!.Value.Original, 12);
         Assert.IsFalse(borrow.IsCurrent(first), "又借了一次：上一次的等待作废");
         Assert.IsTrue(borrow.IsCurrent(second));
         Assert.AreEqual("用户的", borrow.Take(12));
         Assert.IsNull(borrow.Take(12), "放回过了");
         Assert.IsFalse(borrow.IsCurrent(second), "放回过了，那一轮的等待也作废");
+    }
+
+    [TestMethod]
+    public void TakingOverKeepsTheDebt()
+    {
+        var borrow = new ClipboardBorrow<string>();
+        Assert.IsNull(borrow.TakeOver(10), "没借着");
+        var first = borrow.Lend("用户的", 11);
+        var next = borrow.TakeOver(11)!.Value;
+        Assert.AreEqual("用户的", next.Original);
+        Assert.IsFalse(borrow.IsCurrent(first), "上一次的等待作废");
+        Assert.IsTrue(borrow.IsCurrent(next.Round), "接手的那一位什么都没写就走了：到点照样放回");
+        Assert.AreEqual("用户的", borrow.Take(11));
+
+        borrow.Lend("用户的", 11);
+        Assert.IsNull(borrow.TakeOver(12), "别人写过了：不给，账也清掉");
+        Assert.IsNull(borrow.Take(11));
+    }
+
+    [TestMethod]
+    public void FailedReturnStaysOnTheBooks()
+    {
+        var borrow = new ClipboardBorrow<string>();
+        var first = borrow.Lend("用户的", 11);
+        var due = borrow.Take(11)!;
+        var again = borrow.Lend(due, 11);
+        Assert.IsFalse(borrow.IsCurrent(first));
+        Assert.IsTrue(borrow.IsCurrent(again), "剪贴板打不开：重新记上，过一会儿再试");
+        Assert.AreEqual("用户的", borrow.Held(11), "这期间 {clipboard} 读到的还是用户那份");
+        Assert.IsNull(borrow.Take(13), "等着再试的时候别人写过了：算了，留着别人的");
     }
 
     [TestMethod]

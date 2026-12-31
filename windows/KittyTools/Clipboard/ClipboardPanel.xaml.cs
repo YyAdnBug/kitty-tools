@@ -549,6 +549,16 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         _selected = _visible.Count == 0 ? -1 : Math.Max(0, index);
+        // 增删、置顶、撤销之后露出选中的那条：滚动和高亮走同一条曲线（mac RevealsSelection 照 selectionMotion）。选中换了一条的（删了的挪到邻近、
+        // 撤销回来选最前那条）是 snap，还是那一条（置顶、收藏挪了位置）照上一次换选中的那条曲线；换列表、新条目进来回到第一条的当场到。
+        // 库一改先由 OnStoreChanged 刷新一遍、紧跟着动作自己再刷新一遍：第二遍选中没变，照记着的曲线把打断的滚动接着走完
+        var glides = animated && _active && !restart && !toFirst;
+        if (glides && previous is not null && SelectedEntry is { } now && now.Id != current)
+        {
+            _selectionCurve = MotionCurve.Snap;
+        }
+
+        var reveal = glides ? _selectionCurve : MotionCurve.Instant;
         // 开头连着的置顶条目单独一组「置顶 · N」（mac daySections(topped:)），卡片样式里隔一道竖线
         var topped = ToppedCount;
         if (_cards && _shelf is { } shelf)
@@ -557,7 +567,7 @@ public sealed partial class ClipboardPanel : UserControl
             shelf.SetItems(_visible, topped, RowContext(), CheckedOrNull(), _selected);
             if (_selected >= 0)
             {
-                shelf.Reveal(_selected);
+                shelf.Reveal(_selected, reveal);
             }
             else
             {
@@ -574,7 +584,7 @@ public sealed partial class ClipboardPanel : UserControl
                 animated && _active && !restart);
             if (_selected >= 0)
             {
-                _list.Reveal(_selected);
+                _list.Reveal(_selected, reveal);
             }
             else
             {
@@ -593,7 +603,8 @@ public sealed partial class ClipboardPanel : UserControl
             }
             else
             {
-                ShowQuickLook(animated: false);
+                // 内容淡不淡看这一次选中怎么换的，窗口的大小总是滑过去（mac 只有按住连发时当场）
+                ShowQuickLook(animated: reveal != MotionCurve.Instant, resizes: true);
             }
         }
 
@@ -1665,10 +1676,15 @@ public sealed partial class ClipboardPanel : UserControl
             });
         Grid.SetRow(meta, 1);
         host.Children.Add(meta);
-        var preview = entry.Kind == ClipKind.Text ? ClipLens.TextTitle(entry.Text) : ClipRowView.TitleText(entry);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
-            host,
-            body > 0 ? $"{ClipLensView.TypeTitle(entry, form)} · {(preview.Length > 200 ? preview[..200] : preview)}" : ClipLensView.TypeTitle(entry, form));
+        // 读屏：「类型 · 前 200 字」，图片念识别出的字；没有正文区的只说类型（行标题已经把全文念过了，mac Lens.accessibilityValue）
+        var preview = body <= 0 ? string.Empty : entry.Kind switch
+        {
+            ClipKind.Text => ClipLens.TextTitle(entry.Text),
+            ClipKind.Image => ClipLens.TextTitle(entry.OcrText),
+            _ => ClipRowView.TitleText(entry),
+        };
+        var type = ClipLensView.TypeTitle(entry, form);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(host, preview.Length > 0 ? $"{type} · {preview}" : type);
         return (host, ClipLens.HeadOf(entry.Kind, ImageRows) + body + ClipLens.Meta + ClipLens.Bottom);
     }
 
@@ -2945,7 +2961,8 @@ public sealed partial class ClipboardPanel : UserControl
             SetSearchQuietly(string.Empty);
         }
 
-        _quickLook?.Hide();
+        // 菜单、对话框画在面板里，被大卡挡着：大卡当场收，不缩回去（mac palette / dialog 的 didSet → endQuickLook）
+        _quickLook?.Hide(animated: false);
 
         if (_cards)
         {
@@ -3694,7 +3711,7 @@ public sealed partial class ClipboardPanel : UserControl
                     chip.Background = armedFill;
                 }
 
-                chip.BackgroundTransition = new BrushTransition { Duration = TimeSpan.FromSeconds(MotionCurves.Of(MotionCurve.Snap)!.Value.Duration) };
+                chip.BackgroundTransition = new BrushTransition { Duration = MotionCurves.Of(MotionCurve.Snap)!.Value.Settle };
                 chip.Loaded += (_, _) => chip.Background = to;
             }
             else if (armed)
@@ -3765,9 +3782,10 @@ public sealed partial class ClipboardPanel : UserControl
     }
 
     /// <summary>
-    /// 打开放大卡，或换成当前选中的那条（以剪贴板面板为中心；多选着也是看选中的这一条，mac selectedItem）。animated：换条目时内容淡入（连发时不）。
+    /// 打开放大卡，或换成当前选中的那条（以剪贴板面板为中心；多选着也是看选中的这一条，mac selectedItem）。animated：换条目时内容淡入（连发时不）；
+    /// resizes：内容当场换的，窗口的大小照样滑过去。
     /// </summary>
-    private void ShowQuickLook(bool animated = true)
+    private void ShowQuickLook(bool animated = true, bool resizes = false)
     {
         if (SelectedEntry is not { } entry || XamlRoot?.ContentIslandEnvironment is not { } island)
         {
@@ -3815,13 +3833,14 @@ public sealed partial class ClipboardPanel : UserControl
                 glyph,
                 () =>
                 {
-                    _quickLook?.Hide();
+                    _quickLook?.Hide(animated: false);
                     OpenActionPalette();
                 }),
             panel,
             () => SelectedOnScreen(panel),
             abovePanel: _cards,
-            animated: animated);
+            animated: animated,
+            resizes: resizes);
     }
 
     /// <summary>选中的那一条在屏幕上的哪一块（物理像素）：放大预览从它长出来、缩回它（mac cardScreenFrame）；面板收起了、滚出可见区了是 null。</summary>
@@ -3847,7 +3866,7 @@ public sealed partial class ClipboardPanel : UserControl
     private void OnDialogOpened()
     {
         _palette.Close();
-        _quickLook?.Hide();
+        _quickLook?.Hide(animated: false);
         SetShelfScrim(true);
         SetTabsEnabled(false);
         // 对话框开着时底栏（卡片样式是顶栏）的动作点不动：点「粘贴」会收起面板、丢掉对话框里没保存的字（mac 同）
