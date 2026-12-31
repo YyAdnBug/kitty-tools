@@ -312,6 +312,17 @@ public static class HotKeyRules
             : title;
 
     /// <summary>
+    /// 标点那几颗键在这台电脑的键盘布局上印的字（App 端接 MapVirtualKeyEx；单测和没接上时按美式键盘写）：键码是位置无关的「OEM 键」，
+    /// 德语键盘上 0xBA 是 Ü 不是分号（PLAN-v73 R463，mac 按布局显示字母）。字母、数字的键码本来就跟着布局走，不用问。
+    /// </summary>
+    public static Func<uint, char>? PrintedKey { get; set; }
+
+    private static string? PrintedName(uint virtualKey)
+        => virtualKey is >= 0xBA and <= 0xC0 or >= 0xDB and <= 0xDF or 0xE2 && PrintedKey?.Invoke(virtualKey) is { } printed && printed > ' '
+            ? printed == '+' ? "＋" : char.ToUpperInvariant(printed).ToString()
+            : null;
+
+    /// <summary>
     /// 界面上写的组合：同 <see cref="Format"/>，方向键写成 ← ↑ → ↓（照 mac），小键盘、媒体键写名字（Format 里是「VK6B」这样）。
     /// 小键盘的加号写全角：键帽是按「+」拆开画的。只管显示：存、比、导出、同步都用 Format，读得回来的也只有它。
     /// </summary>
@@ -342,7 +353,19 @@ public static class HotKeyRules
             0xB1 => "Previous Track",
             0xB2 => "Stop",
             0xB3 => "Play/Pause",
-            _ => null,
+            0x0C => "Clear",
+            0x14 => "Caps Lock",
+            0x90 => "Num Lock",
+            0x91 => "Scroll Lock",
+            // 日文、韩文键盘多出来的几颗：照键帽上印的写，不翻（mac 的英数、かな 同，PLAN-v73 R463）
+            0x15 => "한/영",
+            0x19 => "한자",
+            0x1C => "変換",
+            0x1D => "無変換",
+            0xF0 => "英数",
+            0xF1 or 0xF2 => "かな",
+            0xF3 or 0xF4 => "半角/全角",
+            _ => PrintedName(virtualKey),
         };
         return name is null ? text : text[..^KeyName(virtualKey).Length] + name;
     }

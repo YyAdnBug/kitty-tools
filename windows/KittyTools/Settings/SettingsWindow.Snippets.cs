@@ -54,25 +54,23 @@ internal sealed partial class SettingsWindow
             .Select(group => group.Key)
             .ToHashSet(StringComparer.Ordinal);
         // 跟着开关出没的几行（mac $expands.revealsRows）：开关一拨原地露出 / 收起，不整页重建
-        var keyRows = new List<UIElement>();
+        var keyRows = new List<FrameworkElement>();
         TextBlock? emptyHint = null;
-        UIElement? duplicates = null;
-        void ShowKeyRows(bool on)
+        FrameworkElement? duplicates = null;
+        void ShowKeyRows(bool on, bool animate)
         {
-            foreach (var row in keyRows)
-            {
-                row.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-            }
-
+            var rows = keyRows.Select(row => (Row: row, Shown: on)).ToList();
             if (emptyHint is not null)
             {
-                emptyHint.Visibility = on && keyed.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                rows.Add((emptyHint, on && keyed.Count == 0));
             }
 
             if (duplicates is not null)
             {
-                duplicates.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                rows.Add((duplicates, on));
             }
+
+            ShowRows(animate, rows.ToArray());
         }
 
         Anchor("snippets.expand", AddToggle(T("打关键词展开片段"), T("在任何程序里打出片段的关键词，换成片段的内容"),
@@ -81,11 +79,7 @@ internal sealed partial class SettingsWindow
             {
                 settings.ClipboardSnippetExpand = isOn;
                 SettingsService.Save();
-                ShowKeyRows(isOn);
-                if (isOn)
-                {
-                    Reveal(keyRows.ToArray());
-                }
+                ShowKeyRows(isOn, animate: true);
             },
             T("关键词在面板里设：新建片段时填上，已有的片段在 Ctrl+K 里选「关键词…」。打完关键词的最后一个字就展开，前面紧挨着字母或数字时不展开；密码框里、输入法正在打拼音时不展开。只在内存里留最近打的十几个字用来比对，不存盘、不上传、不写进日志；没有片段设关键词时完全不听键盘。")));
 
@@ -152,7 +146,7 @@ internal sealed partial class SettingsWindow
             duplicates = footnote;
         }
 
-        ShowKeyRows(expands);
+        ShowKeyRows(expands, animate: false);
         AddAdvancedRow("snippets");
         AddPluginAbout(Feature.Snippets);
     }

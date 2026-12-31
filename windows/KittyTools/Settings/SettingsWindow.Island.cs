@@ -37,7 +37,7 @@ internal sealed partial class SettingsWindow
 
         _content.Children.Add(SettingsUi.Section(T("外观")));
         Anchor("island.shape", AddCard(Thumbnails.Row(T("外形"),
-            index => index == 1 ? T("离屏幕顶边一点，四角都圆") : T("贴着屏幕顶边，内容从里面往下长"), null,
+            Thumbnails.NoCaption, null,
             new[] { T("刘海"), T("胶囊") }, index => IslandThumbnail(capsule: index == 1), settings.IslandShape == IslandRules.Capsule ? 1 : 0,
             index =>
             {

@@ -149,7 +149,7 @@ internal sealed partial class SettingsWindow
                 _commandGroup = index;
                 _commandOnly = null;
                 fill();
-            }, T("只看哪一种命令"));
+            }, T("只看哪一种命令"), nextFrame: true);
         group.VerticalAlignment = VerticalAlignment.Center;
         var filters = new Grid();
         filters.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -501,7 +501,12 @@ internal sealed partial class SettingsWindow
         var problem = new TextBlock { FontSize = 11, Foreground = Theme.Caution(), TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
         var body = new StackPanel { Spacing = 4 };
         body.Children.Add(grid);
-        body.Children.Add(problem);
+        // 橙字和「改给这个」靠右排一行，间距 8（mac LauncherCommandsSection）
+        var problemLine = new Grid();
+        problemLine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        problemLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        problemLine.Children.Add(problem);
+        body.Children.Add(problemLine);
         var card = CommandLine(body);
         card.Tag = "command:" + row.Id;
         card.ContextFlyout = CommandMenu(row, own);
@@ -681,6 +686,10 @@ internal sealed partial class SettingsWindow
             var text = message ?? ShellRuntime.Instance?.HotKeys.FailureFor(action);
             problem.Text = text ?? string.Empty;
             problem.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+            if (problem.Parent is Panel line)
+            {
+                SettingsUi.SetReassign(line, _reassign is { } offer && offer.Action == action ? offer.Take : null);
+            }
         }
 
         Announce(action, message);
@@ -740,13 +749,13 @@ internal sealed partial class SettingsWindow
         var validation = HotKeyRules.Validate(key, modifiers);
         if (!validation.Ok)
         {
-            SetCommandMessage(action, validation.Reason ?? T("这个组合不能用"));
+            SetHotKeyMessage(action, validation.Reason ?? T("这个组合不能用"));
             return;
         }
 
         if (HotKeyRules.IsDoubleTap(key, modifiers))
         {
-            SetCommandMessage(action, T("命令的快捷键不能是连按两下"));
+            SetHotKeyMessage(action, T("命令的快捷键不能是连按两下"));
             return;
         }
 
@@ -755,7 +764,7 @@ internal sealed partial class SettingsWindow
         // 和全局动作（关着的功能也算）、和别的命令重复（PLAN-v23 H3，mac saveCommand）
         if (HotKeyConflicts.ForCommand(id, key, modifiers, GlobalOwners(), CommandOwners()) is { } conflict)
         {
-            SetCommandMessage(action, conflict);
+            SetHotKeyConflict(action, conflict, () => RecordCommandKey(action, key, modifiers));
             return;
         }
 
@@ -766,11 +775,22 @@ internal sealed partial class SettingsWindow
         RebuildKeepingRecorder(action);
     }
 
+    /// <summary>清掉一条命令存着的键（没设过返回 false）；存盘、重新注册由调用方做。</summary>
+    private static bool DropCommandKey(string id)
+    {
+        if (SettingsService.Current.LauncherCommandHotKeys is not { } keys || !keys.Remove(id))
+        {
+            return false;
+        }
+
+        SettingsService.Current.LauncherCommandHotKeys = keys.Count == 0 ? null : keys;
+        return true;
+    }
+
     private void ClearCommandKey(string action)
     {
-        if (SettingsService.Current.LauncherCommandHotKeys is { } keys && keys.Remove(CommandId(action)))
+        if (DropCommandKey(CommandId(action)))
         {
-            SettingsService.Current.LauncherCommandHotKeys = keys.Count == 0 ? null : keys;
             SettingsService.Save();
             ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
         }

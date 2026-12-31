@@ -118,13 +118,15 @@ public static class SettingsIndex
     /// 删掉了的选项（PLAN-v53，mac 界面做减法 D1 的 SettingsItem.retired，用户「全部按建议删」）：没改过的人页面上、搜索里都没有这一行，效果就是默认值；
     /// 改过的人照旧看得到、改得了，改回默认以后换页回来、关掉设置窗再打开才没有（App 的 SettingsWindow.RetiredRow）。设置的键、导出、同步、恢复默认都照常。
     /// 名单只有这一份：页面、侧栏搜索、启动器搜设置都看它。以后再删选项加在这里、那一行改用 RetiredRow 建，别直接删键（改过的人会被悄悄改掉）。
-    /// mac 的 26 项里 Windows 有的是这几项（别的是刘海、菜单栏收纳、快捷指令的，Windows 没有那几样）。
+    /// mac 的 30 项里 Windows 有的是这几项（别的是刘海、菜单栏收纳、快捷指令的，Windows 没有那几样）。
     /// </summary>
     public static readonly IReadOnlySet<string> Retired = new HashSet<string>(StringComparer.Ordinal)
     {
         // 刘海岛（mac islandMediaColor、islandHoverDelay）
         "island.mediaColor", "island.hoverDelay",
         "translate.historyLimit", "notes.deckPreview", "statusScreen.animations", "statusScreen.exitHint",
+        // PLAN-v73（mac 3f5dfef9，用户「默认开启、开关没有必要」）：挤压弹开、截图翻译盖回原图、识字、叫出晾衣绳前停多久
+        "general.squeeze", "translate.overlay", "screenshot.picksText", "screenshot.clotheslineDelay",
     };
 
     /// <summary>列不列这一行：删掉了的只在改过时列。changed：这一项设置和默认值不一样（App 那边读）。</summary>
@@ -582,7 +584,7 @@ public static class SettingsIndex
         Row("translate.first", null, "第一语言", "语言", "TranslateFirstLanguage");
         Row("translate.second", null, "第二语言", "语言", "TranslateSecondLanguage");
         // 整张列表在「翻译服务 ›」里（PLAN-v53，mac 2026-12-16 拍板 4）；锚点在那张列表的组标题「已添加的服务」上
-        Row("translate.services", "services", "翻译服务", "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,哔哩哔哩,Index,阿里云,阿里翻译,机器翻译,AccessKey,AI,模型,附加请求参数,请求参数,温度,temperature,max_tokens");
+        Row("translate.services", "services", "翻译服务", "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,哔哩哔哩,Index,阿里云,阿里翻译,机器翻译,AccessKey,AI,模型,附加参数,附加请求参数,请求参数,自定义参数,温度,temperature,top_p,max_tokens,reasoning_effort,enable_thinking,extra body");
         Row("translate.copyToTranslate", null, "复制即译", "复制,连按两下,Ctrl+C,两次复制", "CopyTranslate", "TranslateCopyTwice");
         Row("translate.autoCopy", null, "自动复制译文", "自动复制", "TranslateAutoCopy");
         Row("translate.panelPosition", null, "浮窗位置", "位置,鼠标,跟随鼠标,屏幕上方", "TranslateWindowPosition");
@@ -637,7 +639,7 @@ public static class SettingsIndex
         Row("screenshot.fileName", A, "截图文件名", "文件名,命名,改名,重命名,名字,日期,时间,应用名,规则,模板,前缀", "ScreenshotFileName");
         Row("screenshot.delay", A, "延时截图倒数", "延时,定时,倒数,计时器,等几秒", "ScreenshotDelay");
         Row("screenshot.clotheslineDelay", A, "叫出晾衣绳前停多久", "晾衣绳,悬停,停留,延迟,等多久", "ClotheslineRevealDelay");
-        Row("screenshot.joinLines", A, "识字后把同一段里的换行接起来", "识字,换行,二维码,条码", "OcrJoinLines");
+        Row("screenshot.joinLines", A, "识字后把同一段里的换行接起来", "识字,换行,缩进,代码,二维码,条码", "OcrJoinLines");
         Row("screenshot.pinText", A, "钉图上的字可以直接选", "钉图,选字", "PinSelectsText");
 
         // 录制（先后 = 页面上的先后；id 同 mac：record.keysShown 是「显示按键时」，Windows 独有的「显示按键」开关是 record.showKeys）
@@ -672,8 +674,8 @@ public static class SettingsIndex
         Row("notes.deckStyle", "deck", "样式", "标签,色块", "NotesDeckStyle");
         Row("notes.deckSize", "deck", "大小", "屏幕边缘,标签,药丸", "NotesDeckSize");
         Row("notes.deckSense", "deck", "感应范围", "感应,鼠标", "NotesDeckSense");
-        Row("notes.deckAlwaysFanned", "deck", "一直展开", "展开", "NotesDeckAlwaysFanned");
-        Row("notes.deckHidesPill", "deck", "不显示药丸", "药丸", "NotesDeckHidesPill");
+        // 「一直展开」「不显示药丸」两个开关合成的三选一（PLAN-v73，mac 3f5dfef9）：键还是原来两个
+        Row("notes.deckRest", "deck", "平时显示", "药丸,不显示药丸,隐藏药丸,一直展开,常驻,不缩回去,屏幕边缘", "NotesDeckAlwaysFanned", "NotesDeckHidesPill");
         Row("notes.deckPreview", "deck", "悬停预览", "预览", "NotesDeckPreview");
         Row("notes.deckOpensOnHover", "deck", "悬停即打开", "悬停", "NotesDeckOpensOnHover");
         Row("notes.deckOverFullScreen", "deck", "盖在全屏程序上", "全屏", "NotesDeckOverFullScreen");
@@ -776,7 +778,9 @@ public static class SettingsIndex
         // 用户会按自己的说法搜的动作：直接落到「关闭全部钉图」那一行（mac hotkeysPinsClose，PLAN-v65）
         Row("hotkeys.pinsClose", null, "关闭全部钉图", "取消钉图,取消全部钉图,取消所有钉图,关闭钉图,关闭所有钉图,一键关闭钉图,一键取消钉图,隐藏钉图,显示钉图");
         Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
-        Row("hotkeys.shotOutput", null, "截图时：出图和操作", "截图,钉图,长截图,识字");
+        Row("hotkeys.shotOutput", null, "截图时：出图和操作",
+            // 后半是用户找「截图翻译」「识字」那两行时会打的词：两行去掉了开关，搜它们落到这里改键（mac 0.12.1 同）
+            "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素,贴进应用,截图自动粘贴,截图翻译,截图工具栏,翻译按钮,提取文字,图上选字,盖回原图,原图翻译,覆盖,原位");
         // 自己加的（PLAN-v69，搜索词同 mac）。不登记设置键：「恢复默认」不清它们（同 mac 全部恢复默认）
         Row("hotkeys.custom", null, "自己加的", "自定义快捷键,应用快捷键,打开应用,启动应用,命令快捷键,脚本快捷键,搜索快捷键");
         // 全屏游戏时停用快捷键（Windows 独有，mac「输密码时加按 ⌃」那个位置：截图时的两组和面板里的按键之间，单独一组）

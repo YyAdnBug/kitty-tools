@@ -38,7 +38,7 @@ internal sealed partial class SettingsWindow
         var sketches = new List<Border>();
         // 换了当场变（SettingsService.Changed → Tray.Refresh），下面「左键点图标」那两张里的图标跟着换
         Anchor("general.iconStyle", AddCard(Thumbnails.Row(T("图标样式"),
-            index => index == 1 ? T("App 图标的样子，颜色不变") : T("灰色剪影，跟着任务栏深浅变色"), null,
+            Thumbnails.NoCaption, null,
             new[] { T("单色"), T("彩色") }, index => IconStyleThumbnail(color: index == 1), settings.StatusItemStyle == "color" ? 1 : 0,
             index =>
             {

@@ -15,7 +15,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace KittyTools;
 
-internal static class SettingsUi
+internal static partial class SettingsUi
 {
     /// <summary>变灰的行、关着的功能的透明度（mac Style.disabledOpacity 0.35；PLAN-v44 照 mac，原来 0.55 / 0.45）。</summary>
     public const double DisabledOpacity = 0.35;
@@ -71,6 +71,7 @@ internal static class SettingsUi
                 Foreground = problem ? Theme.Caution() : Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
+            SyncPaths(text, problem ? description : null);
         }
 
         // 没有身份图标时不建那一列：空列也会吃一份 ColumnSpacing，标题就缩进去了。
@@ -561,6 +562,7 @@ internal static class SettingsUi
                 label.Visibility = Visibility.Collapsed;
             }
 
+            SyncPaths(text, null);
             return;
         }
 
@@ -572,6 +574,12 @@ internal static class SettingsUi
                 TextWrapping = TextWrapping.Wrap,
             };
             text.Children.Add(label);
+        }
+
+        // 同一句不动：下面那排按钮重建会丢焦点
+        if (label.Text != description || label.Visibility != Visibility.Visible)
+        {
+            SyncPaths(text, problem ? description : null);
         }
 
         label.Text = description;
@@ -701,9 +709,12 @@ internal static class SettingsUi
     /// 卡片右侧的分段按钮（mac .accentSegmented()：2–3 个短选项，2026-11-17 用户「mac 上是按钮选择」）。
     /// WinUI 没有分段控件：一排 ToggleButton 放在浅底圆角槽里，选中那段是强调色填充 + 强调色上的字（macOS 26 起的样子，换强调色跟着变，PLAN-v53），
     /// 点已选中的不取消；←→ 换选项。读屏按「名字：选项」读每一个，选没选中读开关状态。
+    /// nextFrame：换一段要重建一大块界面的（快捷键页的分类、命令和别名、右键菜单的预览）用，选中的那段先画出来，16 ms 后再换内容——
+    /// 挤在同一帧的话颜色要等几十行排完才动（PLAN-v73 R464，mac Binding.nextFrame）。
     /// </summary>
-    public static FrameworkElement Segmented(string[] items, int selected, Action<int> changed, string automationName)
+    public static FrameworkElement Segmented(string[] items, int selected, Action<int> changed, string automationName, bool nextFrame = false)
     {
+        Microsoft.UI.Dispatching.DispatcherQueueTimer? swap = null;
         var buttons = new List<ToggleButton>();
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         var current = Math.Clamp(selected, 0, Math.Max(0, items.Length - 1));
@@ -718,7 +729,30 @@ internal static class SettingsUi
             if (notify && index != current)
             {
                 current = index;
-                changed(index);
+                if (nextFrame)
+                {
+                    if (swap is null)
+                    {
+                        swap = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+                        swap.Interval = TimeSpan.FromMilliseconds(16);
+                        swap.IsRepeating = false;
+                        // 连点两段只换到最后那一段；这一排已经被换下去（整页重建过）就不再换
+                        swap.Tick += (_, _) =>
+                        {
+                            if (row.IsLoaded)
+                            {
+                                changed(current);
+                            }
+                        };
+                    }
+
+                    swap.Stop();
+                    swap.Start();
+                }
+                else
+                {
+                    changed(index);
+                }
             }
 
             current = index;
@@ -815,6 +849,21 @@ internal static class SettingsUi
         {
             button.Resources[key] = ink;
         }
+    }
+
+    /// <summary>窗口退到后台时分段里选中的那一段退成中性灰，回到前台换回强调色（macOS 26 起的系统分段控件）。改的是 SegmentLook 给这颗按钮自己建的画刷；高对比度不动。</summary>
+    internal static void SegmentActive(ToggleButton button, bool active)
+    {
+        if (Theme.IsHighContrast ||
+            !button.Resources.TryGetValue("ToggleButtonBackgroundChecked", out var fill) || fill is not SolidColorBrush chosen ||
+            !button.Resources.TryGetValue("ToggleButtonForegroundChecked", out var text) || text is not SolidColorBrush onChosen)
+        {
+            return;
+        }
+
+        var dark = button.ActualTheme == ElementTheme.Dark;
+        chosen.Color = active ? Theme.AccentColor : dark ? Theme.Argb(41, 255, 255, 255) : Theme.Argb(31, 0, 0, 0);
+        onChosen.Color = active ? Theme.OnAccentColor : dark ? Microsoft.UI.Colors.White : Theme.Argb(228, 0, 0, 0);
     }
 
     /// <summary>
@@ -953,8 +1002,8 @@ internal static class SettingsUi
     {
         switch (row)
         {
-            case Button { Tag: InfoTag, Flyout: Flyout { Content: TextBlock body } } button:
-                body.Text = text;
+            case Button { Tag: InfoTag, Flyout: Flyout flyout } button:
+                flyout.Content = InfoBody(text, flyout);
                 AutomationProperties.SetHelpText(button, text);
                 break;
             case Panel panel:
@@ -971,20 +1020,13 @@ internal static class SettingsUi
     }
 
     /// <summary>
-    /// 行尾、组标题旁边的 ⓘ（PLAN-v28 X6，mac InfoButton）：Segoe 的信息符号、次要字色、没有底；点开一个浮层，里面的字能选（宽 280，内边距是系统浮层自己的），只有一句说明，
-    /// 不演什么。读屏名「「行名」的说明」，HelpText 是全文：不点开也听得到。平时藏着、位置照占，由 RevealsInfo 露出来；没挂它的地方一直露着。
+    /// 行尾、组标题旁边的 ⓘ（PLAN-v28 X6，mac InfoButton）：Segoe 的信息符号、次要字色、没有底；点开一个浮层，里面的字能选（宽 280，内边距是系统浮层自己的），只有一句说明、
+    /// 下面是说明里写到的地方（PathButtons，PLAN-v73），不演什么。读屏名「「行名」的说明」，HelpText 是全文：不点开也听得到。平时藏着、位置照占，由 RevealsInfo 露出来；没挂它的地方一直露着。
     /// </summary>
     public static Button InfoButton(string rowTitle, string text)
     {
-        var body = new TextBlock
-        {
-            Text = text,
-            TextWrapping = TextWrapping.Wrap,
-            IsTextSelectionEnabled = true,
-            Width = 280,
-            FontSize = 13,
-        };
-        var flyout = new Flyout { Content = body, Placement = FlyoutPlacementMode.Bottom };
+        var flyout = new Flyout { Placement = FlyoutPlacementMode.Bottom };
+        flyout.Content = InfoBody(text, flyout);
         var button = new Button
         {
             Tag = InfoTag,

@@ -470,8 +470,8 @@ internal sealed partial class SettingsWindow
         return row;
     }
 
-    /// <summary>能展开的一行（mac DisclosureGroup）：› + 标题，点了转成 ⌄、下面露出 content；读屏是一个能展开的按钮。</summary>
-    private StackPanel Disclosure(string title, UIElement content)
+    /// <summary>能展开的一行（mac DisclosureGroup）：› + 标题，点了转过去、下面的 content 展开 / 收起；读屏是一个能展开的按钮。</summary>
+    private static StackPanel Disclosure(string title, FrameworkElement content)
     {
         var chevron = new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 11, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
         var head = new Button
@@ -484,21 +484,14 @@ internal sealed partial class SettingsWindow
         SettingsUi.Plain(head);
         AutomationProperties.SetName(head, title);
         content.Visibility = Visibility.Collapsed;
-        if (content is FrameworkElement element)
-        {
-            element.Margin = new Thickness(0, 8, 0, 0);
-        }
+        content.Margin = new Thickness(0, 8, 0, 0);
 
         head.Click += (_, _) =>
         {
-            var open = content.Visibility != Visibility.Visible;
-            content.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            chevron.Glyph = open ? Glyphs.ChevronDown : Glyphs.ChevronRight;
+            var open = !Motion.IsUnfolded(content);
+            Motion.Fold(content, open, animate: true);
+            Motion.RotateTo(chevron, open ? 90 : 0, MotionCurve.Settle);
             AutomationProperties.SetItemStatus(head, open ? T("已展开") : string.Empty);
-            if (open)
-            {
-                Reveal(content);
-            }
         };
         return new StackPanel { Children = { head, content } };
     }

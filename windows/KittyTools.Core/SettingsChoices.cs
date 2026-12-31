@@ -33,12 +33,12 @@ public static class RetentionChoice
 }
 
 /// <summary>
-/// 截图「悬停时识别」：关 / 窗口里的元素 / 连网页里的也认（ScreenshotFindsElements、ScreenshotFindsWebElements）。
-/// 「窗口里的」关着时一律算「关」，网页那个键不管是什么都不写（留着，下次打开「连网页里的也认」时照旧）。
+/// 截图「悬停时识别」：整扇窗口 / 窗口里的元素 / 网页里的也认（ScreenshotFindsElements、ScreenshotFindsWebElements）。
+/// 「窗口里的」关着时一律算「整扇窗口」，网页那个键不管是什么都不写（留着，下次打开「网页里的也认」时照旧）。
 /// </summary>
 public static class ElementChoice
 {
-    public static string[] Titles => new[] { T("关"), T("窗口里的元素"), T("连网页里的也认") };
+    public static string[] Titles => new[] { T("整扇窗口"), T("窗口里的元素"), T("网页里的也认") };
 
     public static int Index(bool finds, bool web) => !finds ? 0 : web ? 2 : 1;
 

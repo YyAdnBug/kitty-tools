@@ -15,7 +15,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
 using Windows.UI;
@@ -133,7 +132,8 @@ internal static class ShortcutsSheet
         Grid.SetRow(sliding, 1);
         left.Children.Add(sliding);
 
-        var right = new StackPanel { Spacing = 4, Padding = new Thickness(16, 0, 0, 8) };
+        // 组和组之间 18（mac VStack spacing）
+        var right = new StackPanel { Spacing = 18, Padding = new Thickness(16, 0, 0, 14) };
         var scroll = EdgeScroll.ToRightEdge(new ScrollViewer { Content = right, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         // 高跟着窗口（mac sheetHeight：min(520, max(360, 可用高 − 16))，这里的可用高去掉页头和按钮条约 150）
         var available = root.Size.Height > 0 ? root.Size.Height - 150 : 440;
@@ -144,10 +144,17 @@ internal static class ShortcutsSheet
         Grid.SetColumn(scroll, 1);
         body.Children.Add(scroll);
 
+        // 换一类、开始搜和清空搜索从顶上看起，搜索中接着打字不回顶（mac .id(searching ? "搜索" : 那一类)）
+        string? place = null;
         void Render()
         {
             right.Children.Clear();
             var query = search.Text.Trim();
+            if (place != (place = query.Length > 0 ? string.Empty : selected))
+            {
+                scroll.ChangeView(null, 0, null, disableAnimation: true);
+            }
+
             var shown = query.Length == 0
                 ? groups.Where(group => group.Page == selected).ToList()
                 : groups.Select(group => Filter(group, query)).OfType<ShortcutGroup>().ToList();
@@ -168,8 +175,6 @@ internal static class ShortcutsSheet
             {
                 right.Children.Add(GroupView(group));
             }
-
-            scroll.ChangeView(null, 0, null, disableAnimation: true);
         }
 
         list.SelectedIndex = Array.FindIndex(pages, item => item.Page == selected);
@@ -193,13 +198,18 @@ internal static class ShortcutsSheet
 
             Render();
         };
-        // Esc 先清空搜索，再关（ContentDialog 自己的 Esc 在这之后）；↑↓ 换类（PLAN-v23 L2，mac 搜索框里 ↑↓ 换类）。
+        // Esc 先清空搜索，再关（ContentDialog 自己的 Esc 在这之后）；↑↓ 换类（PLAN-v23 L2，mac 搜索框里 ↑↓ 换类），搜索中不动；
+        // Enter 没搜时同「完成」（对话框的默认按钮），搜索中不做事（mac command）。
         search.PreviewKeyDown += (_, args) =>
         {
             if (args.Key == VirtualKey.Escape && search.Text.Length > 0)
             {
                 search.Text = string.Empty;
                 args.Handled = true;
+            }
+            else if (search.Text.Trim().Length > 0)
+            {
+                args.Handled = args.Key is VirtualKey.Up or VirtualKey.Down or VirtualKey.Enter;
             }
             else if (args.Key is VirtualKey.Up or VirtualKey.Down)
             {
@@ -228,7 +238,7 @@ internal static class ShortcutsSheet
     /// <summary>--ui-snapshots：搜不到时的空状态 + 剪贴板那一类的几组（不弹对话框）。</summary>
     internal static FrameworkElement ProbeView()
     {
-        var panel = new StackPanel { Spacing = 4, Padding = new Thickness(16, 0, 8, 8) };
+        var panel = new StackPanel { Spacing = 18, Padding = new Thickness(16, 0, 8, 8) };
         panel.Children.Add(EmptyState.Create(Glyphs.Search, T("没有匹配的快捷键"), T("换个关键词试试")));
         foreach (var group in Groups().Where(group => group.Page == "clipboard"))
         {
@@ -245,7 +255,7 @@ internal static class ShortcutsSheet
         var pages = Pages(groups);
         var list = PageList(pages);
         list.SelectedIndex = Array.FindIndex(pages, item => item.Page == page);
-        var right = new StackPanel { Spacing = 4, Padding = new Thickness(16, 0, 8, 8) };
+        var right = new StackPanel { Spacing = 18, Padding = new Thickness(16, 0, 8, 8) };
         foreach (var group in groups.Where(group => group.Page == page))
         {
             right.Children.Add(GroupView(group));
@@ -370,10 +380,11 @@ internal static class ShortcutsSheet
         return globals.Count + entries.Count == 0 ? null : group with { Globals = globals, Entries = entries };
     }
 
+    /// <summary>一组：20 的家族色块 + 组名，下面一张卡里一行一个（全局快捷键排最前），行间细线（mac GroupCard）。</summary>
     private static StackPanel GroupView(ShortcutGroup group)
     {
-        var panel = new StackPanel { Spacing = 2, Margin = new Thickness(0, 12, 0, 0) };
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 4) };
+        var panel = new StackPanel { Spacing = 8 };
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         header.Children.Add(KindTile.Create(group.Family, group.Glyph, 20));
         header.Children.Add(new TextBlock
         {
@@ -383,44 +394,75 @@ internal static class ShortcutsSheet
             VerticalAlignment = VerticalAlignment.Center,
         });
         panel.Children.Add(header);
+        var rows = new StackPanel();
+        void Add(Grid row)
+        {
+            if (rows.Children.Count > 0)
+            {
+                rows.Children.Add(new Border { Height = 1, Margin = new Thickness(12, 0, 12, 0), Background = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)) });
+            }
+
+            rows.Children.Add(row);
+        }
+
         foreach (var action in group.Globals)
         {
-            panel.Children.Add(Row(SettingsDefaults.RowTitleShown(action), GlobalPresses(action), global: true));
+            Add(Row(SettingsDefaults.RowTitleShown(action), GlobalPresses(action), global: true));
         }
 
         foreach (var entry in group.Entries)
         {
-            panel.Children.Add(Row(T(entry.Text), entry.Keys.Select(Shown).ToList(), global: false));
+            Add(Row(T(entry.Text), entry.Keys.Select(Shown).ToList(), global: false));
         }
 
+        panel.Children.Add(new Border
+        {
+            Child = rows,
+            Background = SettingsUi.BoxBackground(),
+            BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
+        });
         return panel;
     }
 
-    /// <summary>一行：左边说明（全局的后面带一个「全局」小字），右边键帽；几种按法之间用「/」隔开。</summary>
+    /// <summary>一行：左边说明（全局的后面带一枚「全局」小牌），右边键帽；几种按法之间用「/」隔开。</summary>
     private static Grid Row(string text, IReadOnlyList<string>? keys, bool global)
     {
-        var row = new Grid { ColumnSpacing = 12, Padding = new Thickness(0, 4, 0, 4) };
+        var row = new Grid { ColumnSpacing = 12, Padding = new Thickness(12, 6, 12, 6), MinHeight = 30 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        // 一个 TextBlock 里两段 Run：横排的 StackPanel 给字无限宽、长说明换不了行，会把右边的键帽挤出去。
         var label = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
             FontSize = Theme.FontSize("Kitty.FontSize.Body"),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        label.Inlines.Add(new Run { Text = text });
+        label.Text = text;
         if (global)
         {
-            label.Inlines.Add(new Run
+            // 「全局」小牌跟在名字后面，隔 6（mac：10 号半粗、二级字色、浅底圆角）；名字给「剩下的宽」，长了自己换行，不把右边的键帽挤出去
+            var line = new Grid { ColumnSpacing = 6, HorizontalAlignment = HorizontalAlignment.Left };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.Children.Add(label);
+            var badge = new Border
             {
-                Text = T("  全局"),
-                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
-                Foreground = Theme.TertiaryText(),
-            });
+                Child = new TextBlock { Text = T("全局"), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Theme.SecondaryText() },
+                Background = Theme.Brush("Kitty.Fill.Control", Theme.Argb(15, 0, 0, 0)),
+                CornerRadius = new CornerRadius(3),
+                Padding = new Thickness(5, 0, 5, 1),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            Grid.SetColumn(badge, 1);
+            line.Children.Add(badge);
+            row.Children.Add(line);
+        }
+        else
+        {
+            row.Children.Add(label);
         }
 
-        row.Children.Add(label);
         var keysPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         if (keys is null || keys.Count == 0)
         {
@@ -671,8 +713,10 @@ internal static class ShortcutsSheet
                 new("Tab", "识别元素时：这一次只认窗口；再按认元素"),
                 new("双击", "没选工具时双击选区：拷贝（录屏时是开始录）"),
                 new("右键", "清掉选区；没有选区时退出（画了标注时不清）"),
-                new(new[] { "←", "→", "↑", "↓" }, "挪选区（选中标注时挪标注）1 px，Shift 10 px"),
-                new(new[] { "Ctrl+方向键", "Alt+方向键" }, "那条边往外推 / 往里收"),
+                new("Ctrl+单击", "选几扇窗口，松开 Ctrl 一起截（空隙是透明的）"),
+                new("方向键", "移动选区 1 像素（按住 Shift 10 像素）；先点一下边或角，就只动它"),
+                new("Ctrl+方向键", "把那条边往外推（按住 Shift 10 像素）"),
+                new("Alt+方向键", "把那条边往里收（按住 Shift 10 像素）"),
                 new(Shot("lastRegion"), "跳到上次截的区域"),
                 new(Shot("pickColor"), "复制放大镜里的色值"),
                 new(Shot("hideBars"), "隐藏 / 显示工具栏（按住工具栏左头的把手能拖开，双击回原位）"),
@@ -698,10 +742,11 @@ internal static class ShortcutsSheet
             new(Shot("save"), "存储到截图文件夹"),
             new(Shot("saveAs"), "另存为…"),
             new(Shot("pin"), "钉到屏幕"),
+            new(Shot("paste"), "拷贝并贴进上次贴过的 App（第一次先选）"),
             ScrollRow("scroll", "长截图：往下滚 / 往上滚"),
             ScrollRow("autoScroll", "自动滚动长截图：往下 / 往上"),
             new(Shot("record"), "录屏（选区不变；有标注时不切）", Feature.Recording),
-            new(Shot("recognize"), "识字并拷贝"),
+            new(Shot("recognize"), "识字：在图上选，没选就拷全部"),
             new(Shot("translate"), "截图翻译"),
         }),
 
@@ -723,8 +768,10 @@ internal static class ShortcutsSheet
             new("触控板捏合", "缩放（两指上下滑不缩放）"),
             new("Alt+滚轮", "调透明度（10%–100%）"),
             new("Ctrl+=", "Ctrl+-", "放大 / 缩小一档"),
-            new("Ctrl+0", "原始大小"),
+            new("Ctrl+0", "原始大小（滚轮、捏合、拖边拖角缩放）"),
+            new("方向键", "微调位置（按住 Shift 一下 10 像素）"),
             new("Ctrl+C", "拷贝"),
+            new("A", "标注，点「完成」标到钉图上"),
             new("Ctrl+S", "存储到截图文件夹"),
             new("Ctrl+Shift+S", "另存为…"),
             new("O", "识字并拷贝"),
@@ -780,7 +827,7 @@ internal static class ShortcutsSheet
             new("Ctrl+Shift+R", "在资源管理器中显示"),
             new("Ctrl+F", "跳到搜索框"),
             new("Ctrl+1–4", "全部 / 截图 / 长截图 / 录制"),
-            new("Delete", "删掉选中的（先问一次）"),
+            new("Delete", "删掉选中的（Ctrl+Z 撤销）"),
         }),
 
         // 晾衣绳（PLAN-v35 D4，mac ShortcutsSheet 的「晾衣绳」组）：全局的「晾衣绳」不设默认键，没设时那一行写「未设置」。

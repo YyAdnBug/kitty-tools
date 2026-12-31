@@ -111,8 +111,9 @@ internal sealed partial class SettingsWindow
             SettingsService.Save();
             SettingsUi.SetInfo(copyRecognized, CopyRecognizedInfo());
         }, T("复制即译弹出的翻译不会自动复制，免得覆盖你刚复制的原文。")));
-        // 截图翻译的两行（PLAN-v41 R209，mac f0c40a27 可发现性 L1：issue #74 问过的不放「高级」）。两种结果各一张缩略图（PLAN-v53）；键照旧
-        Anchor("translate.overlay", AddCard(Thumbnails.Row(T("截图翻译"),
+        // 截图翻译的两行（PLAN-v41 R209，mac f0c40a27 可发现性 L1：issue #74 问过的不放「高级」）。两种结果各一张缩略图（PLAN-v53）；键照旧。
+        // 删掉了的选项（PLAN-v73，mac 3f5dfef9，默认盖回原图；浮条上的「在浮窗里看」照常）：改过才列
+        RetiredRow("translate.overlay", () => AddCard(Thumbnails.Row(T("截图翻译"),
             index => index == 1 ? T("译文按原来的位置盖回图上") : T("在翻译浮窗里看，能对比几个服务"),
             T("盖回原图：截图翻译和截图工具栏里的「翻译」都留在截图页里，译文按原来的位置盖回图上，可以接着标注、复制、保存。在浮窗里看：能对比几个服务、复制译文。"),
             new[] { T("在浮窗里看"), T("盖回原图") }, index => Thumbnails.TranslateOverlay(index == 1), settings.TranslateScreenshotOverlay ? 1 : 0, index =>
@@ -328,13 +329,25 @@ internal sealed partial class SettingsWindow
             VerticalAlignment = VerticalAlignment.Center,
         };
         AutomationProperties.SetName(slider, T("译文字号"));
+        // 卡片里的字跟着滑块长大、变小（mac .animation(follow, value: fontScale)）；关了动画效果时当场换
+        var follow = new FrameSpring(Preview);
+        preview.Root.Unloaded += (_, _) => follow.Stop();
         slider.ValueChanged += (_, args) =>
         {
+            var before = settings.TranslateFontScale;
             var scale = Math.Round(args.NewValue, 1);
             settings.TranslateFontScale = scale;
             SettingsService.Save();
             percent.Text = $"{scale:P0}";
-            Preview(scale);
+            if (Motion.Reduced || preview.Root.XamlRoot is null)
+            {
+                follow.Stop();
+                Preview(scale);
+            }
+            else
+            {
+                follow.Start(before, scale, Motion.Follow);
+            }
         };
         var sizeControls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         sizeControls.Children.Add(slider);

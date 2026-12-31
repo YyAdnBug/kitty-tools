@@ -139,7 +139,7 @@ internal sealed partial class SettingsWindow
         {
             _explorerTarget = targets[index];
             RefreshExplorerPreview();
-        }, T("右键的是")));
+        }, T("右键的是"), nextFrame: true));
         line.Children.Add(new TextBlock { Text = L10n.Id("finderMenu.preview.trail", "时："), VerticalAlignment = VerticalAlignment.Center });
         return line;
     }

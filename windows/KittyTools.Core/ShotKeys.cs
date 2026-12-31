@@ -163,6 +163,10 @@ public static class ShotKeys
     /// <summary>文件里读进来的能不能用：有键、不带 Win、不是固定的键。</summary>
     public static bool IsUsable(ShotKeyBinding binding) => binding.VirtualKey is > 0 and < 0x100 && !IsReserved(binding);
 
+    /// <summary>截图里别的哪个键占着它（「改给这个」清掉的就是它，mac ShotKey.owner）。</summary>
+    public static ShotKeyEntry? Owner(ShotKeyBinding binding, string id, IReadOnlyDictionary<string, string>? stored)
+        => IsReserved(binding) ? null : All.FirstOrDefault(entry => entry.Id != id && Current(entry.Id, stored) == binding);
+
     /// <summary>
     /// 给 id 录 binding 行不行：不行返回那一行下面的橙字（D4：固定的键、截图里重复、和全局快捷键一样——遮罩拿着焦点时
     /// RegisterHotKey 仍会先把键吃掉）。globals：开着的功能的全局快捷键（名字、组合）。
@@ -176,7 +180,7 @@ public static class ShotKeys
             return T("这个键在截图里另有用处（Esc、Enter、Backspace、Delete、Tab、空格、方向键、Ctrl+D、Ctrl+W、缩放），换一个");
         }
 
-        if (All.FirstOrDefault(entry => entry.Id != id && Current(entry.Id, stored) == binding) is { } other)
+        if (Owner(binding, id, stored) is { } other)
         {
             return T("和截图里的「{0}」重复", T(other.Title));
         }

@@ -162,6 +162,9 @@ internal sealed partial class SettingsWindow
     internal string RowMessageForProbe(string action)
         => _hotKeyCards.TryGetValue(action, out var card) ? SettingsUi.DescriptionOf(card) : string.Empty;
 
+    /// <summary>那一行此刻的「改给这个」（没有是 null）。</summary>
+    internal Action? ReassignForProbe(string action) => _reassign is { } offer && offer.Action == action ? offer.Take : null;
+
     /// <summary>录着时按下了这个键（同 OnRecordKeyDown 算好修饰键之后那条路；不发真的按键）。</summary>
     internal void RecordKeyForProbe(string action, uint key, KittyTools.Core.HotKeyModifiers modifiers) => RecordKey(action, key, modifiers);
 
@@ -194,6 +197,17 @@ internal sealed partial class SettingsWindow
     internal void ToggleHeaderForMotion()
     {
         if (_headerSwitch is { } toggle)
+        {
+            toggle.IsOn = !toggle.IsOn;
+        }
+    }
+
+    /// <summary>拨锚点那一行的开关（带出子行的那几个：展开、收起各录一遍）。</summary>
+    internal void ToggleRowForMotion(string anchor)
+    {
+        var controls = new List<Control>();
+        CollectControls(_anchors.GetValueOrDefault(anchor), controls);
+        if (controls.OfType<ToggleSwitch>().FirstOrDefault() is { } toggle)
         {
             toggle.IsOn = !toggle.IsOn;
         }

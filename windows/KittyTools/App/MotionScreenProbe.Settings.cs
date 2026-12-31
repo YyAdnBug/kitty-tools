@@ -1,5 +1,5 @@
 // 屏上逐帧自检（MotionScreenProbe）的设置窗、主界面、截图历史那几段。设置窗：换页（选中块先过去、下一拍整页换上，没有半透明的中间帧）、
-// 页头总开关、推进子页和返回（都瞬时）、「高级…」表单、速查表、空列表的探头猫、新装的引导；主界面：出现、键盘挪选中、收起；截图历史：打开、关掉。
+// 页头总开关、开关带出的子行、推进子页和返回（都瞬时）、「高级…」表单、速查表、空列表的探头猫、新装的引导；主界面：出现、键盘挪选中、收起；截图历史：打开、关掉。
 // 设置窗只在前台时才动（Motion 里 _active）：每段前把它拿到前台（自检自己的窗口，不发按键）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -47,6 +47,11 @@ internal static partial class MotionScreenProbe
         await Step("settings-12-back", () => settings.GoBackForProbe(), 500);
         await Step("settings-13-sheet", () => settings.OpenShortcutsSheetForProbe("clipboard"), 800);
         await Step("settings-14-sheet-close", settings.CloseDialogsForProbe, 500);
+        // 开关带出的子行：收起、再展开（高和透明度一起走，下面的行跟着让位）
+        settings.OpenSubpageForMotion("screenshot", "history");
+        await Task.Delay(300);
+        await Step("settings-17-rows-fold", () => settings.ToggleRowForMotion("screenshot.history"), 600);
+        await Step("settings-18-rows-unfold", () => settings.ToggleRowForMotion("screenshot.history"), 600);
         // 提醒列表整个空着：探头猫趴在框沿上（探头、眨眼）
         await Step("settings-15-cat", () => settings.SelectPageForMotion("reminders"), 2600);
         // 新装的引导：从顶上滑下来的表单（只看出来，不点「开始使用」，不改开机启动）

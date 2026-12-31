@@ -4,7 +4,7 @@
 // 「修饰键」——按住 Alt / Win 时各选原样、滚快、滚慢（mac 的 ⌥ / ⌃）；ⓘ 说 Shift、Ctrl 固定；
 // 「方向」——鼠标上下 / 左右反向（只反鼠标，触控板不变）；
 // 「鼠标按键 ›」——一行指到 快捷键 › 鼠标按键（.MouseButtons.cs；中键、侧键设动作不归这个插件）；
-// 「屏幕边上的滚轮」——四条边各一个下拉（关 / 亮度 / 音量；这台电脑一块能调亮度的屏都没有时没有「亮度」）；
+// 「屏幕边上的滚轮」——画一块屏幕，四条边各挨着一个下拉（关 / 亮度 / 音量；这台电脑一块能调亮度的屏都没有时没有「亮度」）；
 // 「在这些程序里停用」——同剪贴板「不记录这些应用里的复制」那张名单（exe 名）；停用 = 不平滑、反向照旧（PLAN-v45 R245，mac issue #89），
 //   按指针下面那扇窗口的程序算，两处 ⓘ 都这么写。
 // mac 的「权限」一组（辅助功能）Windows 没有：低级鼠标钩子不要授权；钩子装不上、别的改滚轮的工具开着时页底一行橙字（mac 在「权限」组的页脚）。
@@ -71,7 +71,7 @@ internal sealed partial class SettingsWindow
             });
         var speedCard = SettingsUi.Card(T("滚动距离"), T("拨一格滚多远；跟着 设置 › 蓝牙和其他设备 › 鼠标 里「一次滚动多少行」一起变"), speedRow);
         _content.Children.Add(Anchor("smoothScroll.distance", speedCard));
-        Anchor("smoothScroll.acceleration", AddToggle(T("快速拨时滚得更远"), T("有的鼠标拨快了一下发好几格，照着滚；关掉后一下只滚一格"),
+        Anchor("smoothScroll.acceleration", AddToggle(T("快速拨时滚得更远"), T("连着快拨几下会越滚越远；关掉后每一格一样远"),
             settings.SmoothScrollAccelerates, isOn =>
             {
                 settings.SmoothScrollAccelerates = isOn;
@@ -168,24 +168,29 @@ internal sealed partial class SettingsWindow
             EdgeEffect.Volume => T("音量"),
             _ => T("关"),
         }).ToArray();
-        foreach (var (edge, title) in new[] { (ScreenEdge.Left, T("左边")), (ScreenEdge.Right, T("右边")), (ScreenEdge.Top, T("上边")), (ScreenEdge.Bottom, T("下边")) })
-        {
-            var current = SmoothScrollHost.Effect(edge);
-            var side = edge;
-            var edgeCard = AddCombo(title, string.Empty, names, Math.Max(0, effects.IndexOf(current)), index =>
+        // 画一块屏幕，在那条边上选（PLAN-v73，mac EdgeMap：原来是四行下拉）
+        _content.Children.Add(SettingsUi.Row(Thumbnails.EdgeMap(effects, names,
+            edge => edge switch
             {
-                SmoothScrollHost.SetEdge(settings, side, effects[Math.Clamp(index, 0, effects.Count - 1)]);
-                SettingsService.Save();
-            });
+                ScreenEdge.Left => T("左边"),
+                ScreenEdge.Right => T("右边"),
+                ScreenEdge.Top => T("上边"),
+                _ => T("下边"),
+            },
             // 读屏提示：这条边怎么用（mac 1c5fb453 edgeHint）
-            SettingsUi.Hint(edgeCard, side switch
+            edge => edge switch
             {
                 ScreenEdge.Left => T("把鼠标指针推到屏幕左边上，往前拨滚轮调高、往后拨调低"),
                 ScreenEdge.Right => T("把鼠标指针推到屏幕右边上，往前拨滚轮调高、往后拨调低"),
                 ScreenEdge.Top => T("把鼠标指针推到屏幕上边上，往前拨滚轮调高、往后拨调低"),
                 _ => T("把鼠标指针推到屏幕下边上，往前拨滚轮调高、往后拨调低"),
-            });
-        }
+            },
+            SmoothScrollHost.Effect,
+            (edge, effect) =>
+            {
+                SmoothScrollHost.SetEdge(settings, edge, effect);
+                SettingsService.Save();
+            })));
 
         _content.Children.Add(SettingsUi.Footnote(Brightness.Supported == false
             ? T("右边常贴着窗口的滚动条；下边（任务栏）最不容易碰到。这台电脑的屏调不了亮度，所以没有「亮度」。")

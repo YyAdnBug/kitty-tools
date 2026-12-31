@@ -93,6 +93,7 @@ internal sealed partial class SettingsWindow
         var autostart = new CheckBox
         {
             Content = T("登录时自动打开，开机后快捷键就能用"),
+            FontSize = 13,
             IsChecked = SetupRecord.IsInstalled ? Autostart.IsEnabled() : firstRun || Autostart.IsEnabled(),
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 16, 0, 0),
@@ -369,6 +370,7 @@ internal sealed partial class SettingsWindow
         heading.Children.Add(new TextBlock
         {
             Text = subtitle,
+            FontSize = 13,
             Foreground = Theme.SecondaryText(),
             TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
@@ -409,10 +411,9 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private FrameworkElement OnboardingWelcome()
     {
-        var panel = new StackPanel { Spacing = 16, Padding = new Thickness(OnboardingInset, 12, OnboardingInset, 12) };
-        var icon = AppIconImage(64);
-        icon.HorizontalAlignment = HorizontalAlignment.Center;
-        panel.Children.Add(icon);
+        var panel = new StackPanel { Spacing = 8, Padding = new Thickness(OnboardingInset, 12, OnboardingInset, 12) };
+        // 点一下摇一摇、悬停时跟着指针倾斜（mac BrandIcon，同关于页）
+        panel.Children.Add(BrandIcon(AppIconImage(64), 64));
         panel.Children.Add(OnboardingHeading(
             T("欢迎使用 Kitty Tools"),
             T("这些小工具都住在托盘里，用快捷键随叫随到")));
@@ -428,7 +429,7 @@ internal sealed partial class SettingsWindow
             TextWrapping = TextWrapping.Wrap,
         });
         // mac pluginHeight 132（一行带一句话约 44）；Windows 的字大一号，多给一点
-        // 底边一段渐隐说明还能往下滚（滚动条平时不露）；内容底下多留同样高的一截，滚到底时最后一行完整露在它上面
+        // 底边一段渐隐说明还能往下滚；内容底下多留同样高的一截，滚到底时最后一行完整露在它上面
         const double fade = 16;
         var plugins = OnboardingChoices(Features.Plugins.ToArray());
         plugins.Margin = new Thickness(0, 0, 0, fade);
@@ -441,7 +442,8 @@ internal sealed partial class SettingsWindow
                 {
                     Content = plugins,
                     MaxHeight = 150,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    // 滚动条藏起来，两列和上面功能的两列对齐（mac scrollIndicators(.hidden)）
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
                     HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 },
                 new Border
@@ -462,14 +464,16 @@ internal sealed partial class SettingsWindow
                 },
             },
         });
-        panel.Children.Add(OnboardingCard(body, new Thickness(16, 12, 16, 12)));
+        var choices = OnboardingCard(body, new Thickness(14));
+        choices.Margin = new Thickness(0, 8, 0, 0);
+        panel.Children.Add(choices);
         return panel;
     }
 
     /// <summary>引导第一屏的两列勾选框（功能那一组、插件那一组各一份）：勾选框就是开关，勾了立即生效（插件就是添加）。</summary>
     private static Grid OnboardingChoices(Feature[] features)
     {
-        var grid = new Grid { ColumnSpacing = 16, RowSpacing = 12 };
+        var grid = new Grid { ColumnSpacing = 16, RowSpacing = 8 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         for (var index = 0; index < features.Length; index++)

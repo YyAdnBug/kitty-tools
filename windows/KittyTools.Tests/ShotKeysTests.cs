@@ -89,6 +89,11 @@ public sealed class ShotKeysTests
         // 截图里重复：T 是截图翻译的；自己原来的键不算重复
         Assert.AreEqual("和截图里的「截图翻译」重复", ShotKeys.Problem(Key('T'), "rectangle", null, globals));
         Assert.IsNull(ShotKeys.Problem(Key('T'), "translate", null, globals));
+        // 「改给这个」清掉的是截图里占着它的那个；和全局快捷键撞、固定的键都没有（mac ShotKey.owner）
+        Assert.AreEqual("translate", ShotKeys.Owner(Key('T'), "rectangle", null)?.Id);
+        Assert.IsNull(ShotKeys.Owner(Key('T'), "translate", null));
+        Assert.IsNull(ShotKeys.Owner(Key('X', HotKeyModifiers.Alt), "pin", null));
+        Assert.IsNull(ShotKeys.Owner(new ShotKeyBinding(0x1B, 0), "pin", null));
         // 和全局快捷键一样（截图的默认 Alt+X）
         Assert.AreEqual("和全局快捷键「截图」重复", ShotKeys.Problem(Key('X', HotKeyModifiers.Alt), "pin", null, globals));
         // 标点键也能录、写法能读回来

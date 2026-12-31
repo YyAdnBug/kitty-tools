@@ -144,9 +144,7 @@ internal sealed partial class SettingsWindow
         scheduleRows.Add(AddToggle(T("全天"), string.Empty, schedule.AllDay, isOn =>
         {
             Store(schedule with { AllDay = isOn });
-            fromCard.Visibility = toCard.Visibility = isOn ? Visibility.Collapsed : Visibility.Visible;
-            // 开关带出的子行淡入（设置焕新 A7，mac revealsRows）
-            Reveal(fromCard, toCard);
+            ShowRows(animate: false, (fromCard, !isOn), (toCard, !isOn));
         }));
         start.TimeChanged += (_, args) => Store(schedule with { Start = (int)args.NewTime.TotalMinutes % (24 * 60) });
         end.TimeChanged += (_, args) => Store(schedule with { End = (int)args.NewTime.TotalMinutes % (24 * 60) });
