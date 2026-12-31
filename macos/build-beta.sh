@@ -92,6 +92,10 @@ gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 \
 # 包先到，清单最后换：App 读到新清单时它指着的包已经在了
 gh release upload "$TAG" -R "$REPO" "$DMG" "$ZIP" --clobber
 gh release upload "$TAG" -R "$REPO" "$MANIFEST" --clobber
+# 标签挪到这一版的提交（2026-12-31）：发布页按标签指着的提交的日期排，不挪的话测试版一直停在第一次发的那天、沉到后面，
+# 附的源码包也是旧的。提交还没推上去时挪不了，不耽误发
+gh api -X PATCH "repos/$REPO/git/refs/tags/$TAG" -f sha="$COMMIT" -F force=true >/dev/null \
+  || echo "提醒：标签 $TAG 没挪到 ${COMMIT:0:8}（还没推上去？），发布页上会排在后面"
 gh release edit "$TAG" -R "$REPO" --prerelease --latest=false --notes-file "$NOTES"
 # 核一遍（GitHub 的下载地址前面有缓存，刚传完可能还是上一版：过一会儿再跑这两条）
 ONLINE=$(curl -fsSL "$REL/download/$TAG/macos-beta.json" | jq -r .build || true)
