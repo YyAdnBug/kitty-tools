@@ -2,7 +2,7 @@
 // 服务器是 FakeDav（临时文件夹真读真写）。照 mac NoteSyncServerTests 的十条：便签来回传、和同步文件夹混用（另一台直接拿
 // FakeDav 的那个文件夹当同步文件夹，六类各走一遍）、图片、永久删除、没变的不再 GET、请求数分几轮、退避、密码不对 / 断网、
 // 不往放着东西的文件夹里撒、测试连接、停止同步清镜像；再加 Windows 那几处（W1 占位、W2 账不在镜像根上、W3 只认规范写法、
-// W4 标记没了就停、W7 太大的放长期占位）。最后一个是真服务器（设了 KITTY_WEBDAV="地址|用户名|密码" 才跑，用测试账号）。
+// W4 标记没了就停、W7 太大的放长期占位）；mac 0.12.0 补的四条（MOVE 不认、分页、错误页、按台数放慢）。最后一个是真服务器（设了 KITTY_WEBDAV="地址|用户名|密码" 才跑，用测试账号）。
 // 占位靠 FileAttributes.Offline：只在 Windows 上设得上，别的系统上那几句断言跳过。
 using System.Net;
 using System.Net.Http.Headers;
@@ -235,6 +235,124 @@ public sealed class SyncServerTests
         Settle(server.Dav(), T0 + 110, a, b);
         Assert.IsTrue(File.Exists(Path.Combine(b.Images, second.FileName)));
         Assert.IsFalse(Directory.EnumerateFiles(shared).Any(path => Path.GetFileName(path).StartsWith('.')));
+    }
+
+    /// <summary>前面有反向代理的服务器核对不上 Destination，改名（MOVE）回 400 / 403 / 502：图片改成直接传、不留临时文件，排在后面的
+    /// device.json 照样传上去；一轮里只试一次改名（期望值照 mac imagesArriveWithoutMove）。</summary>
+    [TestMethod]
+    [DataRow(400)]
+    [DataRow(403)]
+    [DataRow(502)]
+    public void ImagesArriveWithoutMove(int status)
+    {
+        using var temp = new Temp();
+        var server = new FakeDav(temp.Folder("server"));
+        var a = new Node("WIN-A", temp);
+        var b = new Node("WIN-B", temp);
+        Connect(server.Dav(), a);
+        server.Intercept = (request, _) => request.Method.Method == "MOVE" ? new HttpResponseMessage((HttpStatusCode)status) : null;
+        var names = new List<string>();
+        for (var index = 0; index < 2; index++)
+        {
+            var image = new NoteImages.Image(Guid.NewGuid(), "png", null);
+            File.WriteAllBytes(Path.Combine(a.Images, image.FileName), new byte[] { 0x89, 0x50, 0x4E, 0x47, (byte)index });
+            a.Book.Create(T0 + index, "图 " + NoteImages.Token(image));
+            names.Add(image.FileName);
+        }
+
+        var round = a.Round(server, T0 + 10);
+        Assert.IsNull(round.Failure);
+        Assert.AreEqual(0, round.Uploading);
+        CollectionAssert.AreEquivalent(
+            names, Directory.EnumerateFiles(Path.Combine(server.Root, "images")).Select(path => Path.GetFileName(path)).ToList());
+        Assert.AreEqual(1, server.Requests().Count(entry => entry.StartsWith("MOVE ", StringComparison.Ordinal)));
+        Assert.IsTrue(File.Exists(Path.Combine(server.Root, "devices", "WIN-A", "device.json")));
+        Connect(server.Dav(), b);
+        Settle(server.Dav(), T0 + 20, a, b);
+        CollectionAssert.AreEquivalent(names, Directory.EnumerateFiles(b.Images).Select(path => Path.GetFileName(path)).ToList());
+    }
+
+    /// <summary>服务器分页列目录（坚果云一页 750 个）：接着取完，后面几页的便签也拿得到、不当成没了（期望值照 mac pagedListingIsReadToTheEnd）。</summary>
+    [TestMethod]
+    public void PagedListingIsReadToTheEnd()
+    {
+        using var temp = new Temp();
+        var server = new FakeDav(temp.Folder("server")) { Page = 3 };
+        var a = new Node("WIN-A", temp);
+        var b = new Node("WIN-B", temp);
+        for (var index = 0; index < 8; index++)
+        {
+            a.Book.Create(T0 + index, $"第 {index} 条");
+        }
+
+        Connect(server.Dav(), a);
+        Connect(server.Dav(), b);
+        Settle(server.Dav(), T0 + 10, a, b);
+        Assert.AreEqual(8, Alive(b));
+        Assert.IsTrue(server.Requests().Any(entry => entry.StartsWith("PROPFIND", StringComparison.Ordinal) &&
+                                                     entry.EndsWith("/notes?from=3", StringComparison.Ordinal)));
+        // 都稳了以后只有列目录：没有因为少列而重传
+        Settle(server.Dav(), T0 + 20, a, b);
+        server.ClearLog();
+        Settle(server.Dav(), T0 + 30, a, b);
+        Assert.IsTrue(server.Requests().All(entry => entry.StartsWith("PROPFIND", StringComparison.Ordinal)), string.Join("\n", server.Requests()));
+    }
+
+    /// <summary>下一页的网址：只认同一台主机，协议、端口照这一页；多编码了一层的路径也认得是同一个文件夹（期望值照 mac 同一条）。</summary>
+    [TestMethod]
+    public void NextPageStaysOnTheSameServer()
+    {
+        var page = new Uri("https://dav.example.com/a/");
+        Assert.AreEqual("/a/?from=2", WebDav.NextLink("</b?x=1>; rel=\"prev\", </a/?from=2>; rel=\"next\""));
+        Assert.IsNull(WebDav.NextLink("</a>; rel=prev"));
+        Assert.IsNull(WebDav.NextLink(null));
+        Assert.AreEqual("https://dav.example.com/a/?from=2", WebDav.NextPage("http://dav.example.com:8080/a/?from=2", page)?.AbsoluteUri);
+        Assert.IsNull(WebDav.NextPage("https://evil.example/a/?from=2", page));
+        var named = new Uri("https://dav.example.com/dav/%E5%90%8C%20a/");
+        foreach (var path in new[] { "%E5%90%8C%20a", "%25E5%2590%258C%2520a/" })
+        {
+            Assert.AreEqual(
+                "https://dav.example.com/dav/%E5%90%8C%20a/?m=1",
+                WebDav.NextPage($"https://dav.example.com/dav/{path}?m=1", named)?.AbsoluteUri);
+        }
+    }
+
+    /// <summary>服务器用 200 回了一张错误页：不当成拿好了，算「还没拿下来」，下一轮再拿（期望值照 mac garbledDownloadIsFetchedAgain）。</summary>
+    [TestMethod]
+    public void GarbledDownloadIsFetchedAgain()
+    {
+        using var temp = new Temp();
+        var server = new FakeDav(temp.Folder("server"));
+        var a = new Node("WIN-A", temp);
+        var b = new Node("WIN-B", temp);
+        a.Book.Create(T0, "正文");
+        Connect(server.Dav(), a);
+        Assert.IsNull(a.Round(server, T0 + 10).Failure);
+        Connect(server.Dav(), b);
+        server.Intercept = (request, _) => request.Method == HttpMethod.Get
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>服务暂时不可用</html>") }
+            : null;
+        var garbled = b.Round(server, T0 + 20);
+        Assert.IsTrue(garbled.Downloading > 0);
+        Assert.AreEqual(0, b.Book.All.Count());
+        server.Intercept = null;
+        Settle(server.Dav(), T0 + 30, b);
+        Assert.AreEqual("正文", b.Book.All.Single().Body);
+    }
+
+    /// <summary>几台都空闲着连同一个账号，每半小时列目录的次数不超过坚果云免费版的 600（期望值照 mac idleRoundsStayUnderTheLimit）。</summary>
+    [TestMethod]
+    public void IdleRoundsStayUnderTheLimit()
+    {
+        for (var devices = 1; devices <= 10; devices++)
+        {
+            var rounds = 1800 / SyncServer.Interval(devices).TotalSeconds;
+            Assert.IsTrue(devices * (3 + 2 * devices) * rounds < 600, $"{devices} 台");
+        }
+
+        Assert.AreEqual(TimeSpan.FromSeconds(60), SyncServer.Interval(1));
+        Assert.AreEqual(TimeSpan.FromSeconds(60), SyncServer.Interval(2));
+        Assert.AreEqual(TimeSpan.FromSeconds(108), SyncServer.Interval(3));
     }
 
     [TestMethod]

@@ -9,8 +9,8 @@
 //   「其他电脑上次有改动」按它算）。
 // - **这一轮没拿下来的**（超了每轮的请求数）：镜像里有旧的一版就留着（同步盘慢了一样，合并本来就经得起旧的），没有的放一个占位：
 //   空文件 + FileAttributes.Offline（PLAN-v19 W1：SyncDisk.IsPlaceholder 认的就是它，SyncDisk / NoteSyncDisk 当成「还没下载」）。
-//   有没拿下来的，merge 收到 incomplete = true（共用的图一张不删、这一轮不算合完）。比上限还大的（W7）放一个长期的占位、
-//   不算进「还有几个没拿下来」。
+//   有没拿下来的，merge 收到 incomplete = true（共用的图一张不删、这一轮不算合完）。拿到的大小和列出来的对不上（服务器用 200 回了
+//   一张错误页、只回了一半）也算没拿下来。比上限还大的（W7）放一个长期的占位、不算进「还有几个没拿下来」。
 // - **只写自己的**：自己子文件夹里本机改过的（改动时刻、大小和账上记的不一样，W6）PUT，账上有、镜像里没了的 DELETE；共用 images/
 //   里镜像有、账上没有的上传（先传成点开头的临时名再 MOVE 成正式的，不覆盖：同名就是同一张），账上有、镜像里没了的删（便签那部分
 //   的图片清理定的）。先后同写文件夹：便签、墓碑、图片、一类一类的，**device.json 最后**，前面的都传完了才传。传完重新列一下写过的
@@ -288,6 +288,13 @@ public static class SyncServer
         return retryAfter is { } asked && asked > wait ? asked : wait;
     }
 
+    /// <summary>
+    /// 连服务器时一轮隔多久（devices 连自己）：60 秒、三台起放慢。几台都空闲着，每台每轮也要列 3 + 2 × 台数次目录；坚果云免费版每 30 分钟
+    /// 600 次（https://help.jianguoyun.com/?p=2064），按合起来不超过 450 次算（mac 0.12.0，misc-A4）。
+    /// </summary>
+    public static TimeSpan Interval(int devices)
+        => TimeSpan.FromSeconds(Math.Max(60, devices * (3 + 2 * devices) / 450d * 1800));
+
     // ---- 拿下来 ----
 
     public static async Task<ServerPulled> PullAsync(WebDav dav, string mirror, string me, string? images, int budget)
@@ -466,7 +473,7 @@ public static class SyncServer
             var local = LocalPath(mirror, want.Path);
             if (result.Left <= 0)
             {
-                result.Waiting = wanted.Count - index;
+                result.Waiting += wanted.Count - index;
                 foreach (var rest in wanted.Skip(index))
                 {
                     var path = LocalPath(mirror, rest.Path);
@@ -485,6 +492,18 @@ public static class SyncServer
                 // 列完到拿之间被删了：下一轮再说
                 if (await dav.GetAsync(Split(want.Path)) is not { } data)
                 {
+                    continue;
+                }
+
+                // 大小对不上：存下来还记上列出来的 ETag 的话，坏的那份再也不会重拿（mac 0.12.0，notes-A2）。服务器没给大小（0）的不比
+                if (want.Item.Size != 0 && data.Length != want.Item.Size)
+                {
+                    result.Waiting++;
+                    if (!File.Exists(local))
+                    {
+                        Mark(local);
+                    }
+
                     continue;
                 }
 
@@ -507,14 +526,14 @@ public static class SyncServer
             catch (WebDavException ex)
             {
                 result.Failure = ex.Failure;
-                result.Waiting = wanted.Count - index;
+                result.Waiting += wanted.Count - index;
                 break;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // 镜像写不进去（盘满了）：当这一轮没连上一样停，说原因
                 result.Failure = new WebDavFailure(WebDavError.Disk);
-                result.Waiting = wanted.Count - index;
+                result.Waiting += wanted.Count - index;
                 break;
             }
         }
@@ -617,6 +636,8 @@ public static class SyncServer
             return true;
         }
 
+        // 服务器认不认 MOVE（UploadAsync）：这一轮里试过一次不认，后面的图直接传
+        var moves = true;
         // 排好的先后走，哪一步没钱了、出错了就停：device.json 排在最后，到得了它就是前面的都传完了
         for (var index = 0; index < steps.Count; index++)
         {
@@ -651,7 +672,7 @@ public static class SyncServer
                     case Step.Upload:
                     {
                         var sent = LocalOf(local);
-                        await UploadAsync(dav, parts, File.ReadAllBytes(local));
+                        moves = await UploadAsync(dav, parts, File.ReadAllBytes(local), me, moves);
                         ledger.Files[path] = new ServerEntry { Size = sent?.Size ?? 0, Local = sent };
                         touched.Add(Images);
                         break;
@@ -705,34 +726,53 @@ public static class SyncServer
     }
 
     /// <summary>
-    /// 传一张图：先传成点开头的临时名，再 MOVE 成正式的名字、不覆盖（已经有了：同名就是同一张，删掉临时的）。
-    /// ponytail: 服务器不支持 MOVE（405 / 501）时直接 PUT 正式的名字（传到一半断了会留下半张，别的电脑当它是好的）；传了临时名后整个
-    /// App 退了，临时文件（点开头，没人认）留在 images/ 里。
+    /// 传一张图：先传成点开头的临时名，再 MOVE 成正式的名字、不覆盖（已经有了：同名就是同一张，删掉临时的）。服务器不认这个 MOVE 时
+    /// 删掉临时的、直接 PUT 正式的名字。返回服务器认不认 MOVE（moves 是 false 时不再试）。
+    /// 不认的不只 405 / 501：前面有反向代理卸掉 https 时，后面那台按 http 核对 Destination，nginx 回 400、Apache 回 502（mac 0.12.0，
+    /// notes-A1）——原来这些都抛出去，临时文件每分钟多留一个，排在后面的设置、片段和 device.json 一直传不上。
+    /// 临时名按「这台电脑 + 这张图」定死：传完没来得及改名就断了的，下一轮盖着写，不会越攒越多。
+    /// ponytail: 直接 PUT 的传到一半断了会留下半张，别的电脑当它是好的；传了临时名后就不再同步的，临时文件（点开头，没人认）留在 images/ 里。
     /// </summary>
-    private static async Task UploadAsync(WebDav dav, string[] parts, byte[] data)
+    private static async Task<bool> UploadAsync(WebDav dav, string[] parts, byte[] data, string device, bool moves)
     {
-        var temporary = parts[..^1].Append($".kitty-{Guid.NewGuid():N}.partial").ToArray();
-        await dav.PutAsync(temporary, data);
+        if (moves)
+        {
+            var temporary = parts[..^1].Append($".kitty-{device}-{parts[^1]}.partial").ToArray();
+            await dav.PutAsync(temporary, data);
+            try
+            {
+                await dav.MoveAsync(temporary, parts);
+                return true;
+            }
+            catch (WebDavException ex) when (ex.Failure.Error == WebDavError.Exists)
+            {
+                await dav.DeleteAsync(temporary);
+                return true;
+            }
+            catch (WebDavException ex) when (ex.Failure.Error is WebDavError.Status or WebDavError.Moved or WebDavError.Forbidden
+                                                 or WebDavError.NotFound or WebDavError.Invalid)
+            {
+                try
+                {
+                    await dav.DeleteAsync(temporary);
+                }
+                catch (WebDavException)
+                {
+                    // 删不掉就留着：下次用同一个名字盖着写
+                }
+            }
+        }
+
         try
         {
-            await dav.MoveAsync(temporary, parts);
+            await dav.PutAsync(parts, data, ifAbsent: true);
         }
         catch (WebDavException ex) when (ex.Failure.Error == WebDavError.Exists)
         {
-            await dav.DeleteAsync(temporary);
+            // 同名就是同一张
         }
-        catch (WebDavException ex) when (ex.Failure is { Error: WebDavError.Status, Status: 405 or 501 })
-        {
-            await dav.DeleteAsync(temporary);
-            try
-            {
-                await dav.PutAsync(parts, data, ifAbsent: true);
-            }
-            catch (WebDavException exists) when (exists.Failure.Error == WebDavError.Exists)
-            {
-                // 同名就是同一张
-            }
-        }
+
+        return false;
     }
 
     // ---- 连接时 ----

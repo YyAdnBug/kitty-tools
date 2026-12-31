@@ -9,8 +9,8 @@
 // 这一轮就不读、不合，只把「上次同步」记成现在。
 // **连 WebDAV 服务器**（PLAN-v19，issue #18）：同步的「文件夹」是数据目录里的一份镜像（sync-server/<编号>/，SyncFolder 指着它），
 // 服务器网址、用户名在设置里（SyncServer / SyncServerUser），密码在凭据管理器（PasswordName）。一轮交给 Core 的 SyncServer.RoundAsync：
-// pull → 照上面那样合（MergeAsync，指纹没变照样跳过）→ push。一分钟一轮（ServerInterval：按次数限流的服务器，空闲一轮也要列
-// 3 + 2 × 电脑数次目录）。服务器说请求太多就退避（5、10、20、30 分钟，服务器说了等多久至少等它说的），这期间的一轮直接停在 busy；
+// pull → 照上面那样合（MergeAsync，指纹没变照样跳过）→ push。一分钟一轮，三台起放慢（SyncServer.Interval：按次数限流的服务器，
+// 空闲一轮也要列 3 + 2 × 电脑数次目录）。服务器说请求太多就退避（5、10、20、30 分钟，服务器说了等多久至少等它说的），这期间的一轮直接停在 busy；
 // 连不上照常停在那一轮、下一轮再试。**服务器不认密码（401）、不让读写（403）就不再自动重试**（PLAN-v26 I4，照 mac 0.10.1
 // f722e397：每一轮都是一两次登录失败，NAS 数够了会封这台电脑的 IP）：定时、唤醒这些自动的轮不发请求、停在原来那句，设置里
 // 「立即同步」、「更新密码…」（用户主动的一轮）照发；「更新密码…」只换凭据管理器里的密码，镜像和它的账留着。
@@ -55,9 +55,6 @@ internal sealed class SyncStatus
 internal sealed partial class Syncer
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(20);
-
-    /// <summary>连服务器时一分钟一轮（文件头）。</summary>
-    private static readonly TimeSpan ServerInterval = TimeSpan.FromSeconds(60);
 
     /// <summary>服务器的密码在凭据管理器里的名字（Credentials.Target 前面再拼 KittyTools/ 或 KittyTools.Dev/）。</summary>
     public const string PasswordName = "sync-server.password";
@@ -709,12 +706,13 @@ internal sealed partial class Syncer
 
     private void EnsureTimer()
     {
-        var interval = IsServer ? ServerInterval : Interval;
+        // 连服务器的，电脑多了就隔久一点（Peers 是别的电脑，另加自己）
+        var interval = IsServer ? SyncServer.Interval(Status.Peers.Count + 1) : Interval;
         if (_timer is not null)
         {
             if (_timer.Interval != interval)
             {
-                // 换了同步方式（文件夹 ↔ 服务器）
+                // 换了同步方式（文件夹 ↔ 服务器）、电脑多了或少了
                 _timer.Stop();
                 _timer.Interval = interval;
                 _timer.Start();
@@ -726,7 +724,14 @@ internal sealed partial class Syncer
         _timer = _dispatcher.CreateTimer();
         _timer.Interval = interval;
         _timer.IsRepeating = true;
-        _timer.Tick += (_, _) => _ = RoundAsync();
+        _timer.Tick += (_, _) =>
+        {
+            _ = RoundAsync();
+            if (_timer is not null)
+            {
+                EnsureTimer();
+            }
+        };
         _timer.Start();
     }
 
