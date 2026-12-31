@@ -39,7 +39,7 @@ public sealed class SyncAttention
     /// <summary>SyncRunner 停下时的那句话属于哪一种要你处理的（别的给 null）。那句话是按界面语言翻好的（PLAN-v37 B），跟翻好的比。</summary>
     public static string? Classify(string message)
         => message == T(SyncRunner.NewerFormat) || message == T(ClipSync.Unreadable) ? Newer
-            : message == T(SyncRunner.ForeignFolder) ? NotTheFolder
+            : message == T(SyncRunner.ForeignFolder) || message == T(SyncRunner.ReplacedFolder) || message == T(SyncRunner.ReplacedServer) ? NotTheFolder
             : null;
 
     /// <summary>

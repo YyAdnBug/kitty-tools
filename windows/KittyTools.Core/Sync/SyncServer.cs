@@ -84,6 +84,9 @@ public sealed class ServerPushed
 
     /// <summary>这一轮没传上去的（状态行「还有几个等着传上去」）。</summary>
     public int Waiting { get; set; }
+
+    /// <summary>服务器不认 MOVE，图片改成直接传了（只给日志）。</summary>
+    public bool Direct { get; set; }
 }
 
 /// <summary>一轮（pull → merge → push）的结果。</summary>
@@ -105,6 +108,9 @@ public sealed class ServerRound
     public int Downloading { get; set; }
 
     public int Uploading { get; set; }
+
+    /// <summary>服务器不认 MOVE，图片改成直接传了（只给日志）。</summary>
+    public bool Direct { get; set; }
 
     /// <summary>有没拿下来、没传上去的：下一轮不能当成「没变」跳过。</summary>
     public bool Unsettled => Downloading > 0 || Uploading > 0;
@@ -276,6 +282,7 @@ public static class SyncServer
         me = device.Id;
         var pushed = await Task.Run(() => PushAsync(dav, mirror, me, pulled.Left, pulled.Folders));
         result.Uploading = pushed.Waiting;
+        result.Direct = pushed.Direct;
         result.Failure = pushed.Failure;
         return result;
     }
@@ -673,6 +680,7 @@ public static class SyncServer
                     {
                         var sent = LocalOf(local);
                         moves = await UploadAsync(dav, parts, File.ReadAllBytes(local), me, moves);
+                        result.Direct = !moves;
                         ledger.Files[path] = new ServerEntry { Size = sent?.Size ?? 0, Local = sent };
                         touched.Add(Images);
                         break;

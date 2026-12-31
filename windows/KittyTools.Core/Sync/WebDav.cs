@@ -5,13 +5,14 @@
 //   Digest，就换成这个账号专门的那个 client（handler 的 Credentials 只登记这个网址的 Digest）重发，之后这个账号都走它。
 //   密码只在内存里（存在凭据管理器，App 的 Syncer 取），不进日志、不进出错的话。
 // - 共用的 HttpClient（WebDavTransport.CreateDefault）：不跟 Cookie、不自动跳转（3xx 当错：自动跳转会把 PUT 的内容带到别的主机，
-//   WebDAV 的跳转多半是地址少写了 /）、每台服务器最多 2 条连接、单个请求 30 秒。代理、证书照系统的（自己签的证书装进系统的
+//   WebDAV 的跳转多半是地址少写了 /）、每台服务器最多 2 条连接。**30 秒没有任何动静才断**（Idle，同 mac timeoutIntervalForRequest）：
+//   不按整个请求掐——一张图最大 20 MB，慢的网几分钟才传得完；送上去一块、收下来一块都算动静。代理、证书照系统的（自己签的证书装进系统的
 //   「受信任的根证书颁发机构」就认，同 mac 在钥匙串访问里设成信任）。
 // - 列目录会接着取分页（Link 响应头，坚果云一页 750 个），列不全就报错，不当成「没了」。
 // - 出错分几种（WebDavFailure），界面上的话在 Message、照 mac 原文；里面不带网址、主机名（系统给的异常文字可能带，不用它）。
 // - multistatus 用 XmlReader 解（不认 DTD；命名空间按 DAV: 认、不按前缀；根不是 multistatus 的不认），只认状态 200 那组 propstat
 //   里的属性；href 有的是整个网址、有的是绝对路径，解码后按路径认出「自己」那一项，名字取最后一段。
-// - 截图上传（PLAN-v51，ShotUpload.cs）也用它：自己的一套账号，client 换成不按整个请求掐时间的（CreateForUpload），能取消、能报进度。
+// - 截图上传（PLAN-v51，ShotUpload.cs）也用它：自己的一套账号和时限（CreateForUpload，不用这里的 Idle），能取消、能报进度。
 // 全是 async，不碰 UI 线程。
 using System.Globalization;
 using System.Net;
@@ -103,8 +104,11 @@ public sealed class WebDavException(WebDavFailure failure) : Exception(failure.M
 /// 发请求的那一层（PLAN-v19 D2）：一个共用的 client（每个请求自己带 Basic）；服务器要 Digest 时换成这个账号专门的那个，
 /// 账号（地址、用户名、密码任何一样）一换就扔掉重建。单测传一个包着假服务器的 client。
 /// </summary>
-public sealed class WebDavTransport(HttpMessageInvoker basic, Func<WebDavAccount, HttpMessageInvoker>? digest = null)
+public sealed class WebDavTransport(HttpMessageInvoker basic, Func<WebDavAccount, HttpMessageInvoker>? digest = null, TimeSpan? idle = null)
 {
+    /// <summary>同步用的：这么久没有任何动静就断（mac timeoutIntervalForRequest）。</summary>
+    public static readonly TimeSpan DefaultIdle = TimeSpan.FromSeconds(30);
+
     /// <summary>一个回应最大多少：认得的文件里最大的是 32 MB（SyncFile.MaxBytes），多留一点给 multistatus。</summary>
     public const int MaxResponseBytes = 48 << 20;
 
@@ -116,15 +120,18 @@ public sealed class WebDavTransport(HttpMessageInvoker basic, Func<WebDavAccount
     private HttpMessageInvoker? _digestClient;
 
     /// <summary>App 用的那个：共用的 client + Digest 的退路。</summary>
-    public static WebDavTransport CreateDefault() => new(Shared.Value, account => Client(account));
+    public static WebDavTransport CreateDefault() => new(Shared.Value, account => Client(account), DefaultIdle);
 
     /// <summary>
-    /// 上传截图用的（PLAN-v51）：规矩一样（不跟跳转、不存 Cookie），只是不按「整个请求 30 秒」掐——几十 MB 的长截图、慢的网传不完，
-    /// 时限由 ShotUpload 按「多久没动静」管；几张一起传时各占一条连接，不排队。
+    /// 上传截图用的（PLAN-v51）：规矩一样（不跟跳转、不存 Cookie），时限由 ShotUpload 自己管（多久没动静、整个最多多久），这里不管；
+    /// 几张一起传时各占一条连接，不排队。
     /// </summary>
     public static WebDavTransport CreateForUpload() => new(Patient.Value, account => Client(account, upload: true));
 
     public HttpMessageInvoker Basic => basic;
+
+    /// <summary>多久没有动静就断；null = 不管（调用方自己掐）。</summary>
+    public TimeSpan? Idle => idle;
 
     /// <summary>这个账号已经换成 Digest 了：那个 client；没有是 null。</summary>
     public HttpMessageInvoker? DigestFor(WebDavAccount account)
@@ -178,7 +185,8 @@ public sealed class WebDavTransport(HttpMessageInvoker basic, Func<WebDavAccount
 
         return new HttpClient(handler)
         {
-            Timeout = upload ? System.Threading.Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(30),
+            // 它是整个请求从头到尾的时限，读回应也算在里面：不用它，按「多久没动静」掐（WebDav.SendOnceAsync、ShotUpload）
+            Timeout = System.Threading.Timeout.InfiniteTimeSpan,
             MaxResponseContentBufferSize = MaxResponseBytes,
         };
     }
@@ -288,7 +296,7 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
         {
             var reply = await SendAsync(
                 Propfind, page,
-                () => new ByteArrayContent(PropfindBody)
+                _ => new ByteArrayContent(PropfindBody)
                 {
                     Headers = { ContentType = new MediaTypeHeaderValue("application/xml") { CharSet = "utf-8" } },
                 },
@@ -382,7 +390,11 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
     {
         var headers = ifAbsent ? new[] { ("If-None-Match", "*") } : Array.Empty<(string, string)>();
         var reply = await SendAsync(
-            HttpMethod.Put, Url(path), () => new UploadContent(data, type, sent), headers);
+            HttpMethod.Put, Url(path), alive => new UploadContent(data, type, bytes =>
+            {
+                alive();
+                sent?.Invoke(bytes);
+            }), headers);
         if (reply.Status is < 200 or >= 300)
         {
             throw new WebDavException(WebDavFailure.FromStatus(reply.Status, reply.RetryAfter));
@@ -456,7 +468,7 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
 
     /// <summary>发一个请求：401 而且服务器要 Digest 时换 Digest 的 client 重发一次；还是 401 就是用户名密码不对；3xx 当错。</summary>
     private async Task<Reply> SendAsync(
-        HttpMethod method, Uri url, Func<HttpContent>? content = null, params (string Name, string Value)[] headers)
+        HttpMethod method, Uri url, Func<Action, HttpContent>? content = null, params (string Name, string Value)[] headers)
     {
         try
         {
@@ -485,19 +497,40 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
         }
         catch (OperationCanceledException)
         {
-            // HttpClient 的超时是 TaskCanceledException；调用方取消的也到这里，它自己看 cancel
+            // 太久没动静（SendOnceAsync 的 limit）；调用方取消的也到这里，它自己看 cancel
             throw new WebDavException(NoReply());
         }
     }
 
     private async Task<Reply> SendOnceAsync(
-        HttpMessageInvoker invoker, bool basic, HttpMethod method, Uri url, Func<HttpContent>? content,
+        HttpMessageInvoker invoker, bool basic, HttpMethod method, Uri url, Func<Action, HttpContent>? content,
         (string Name, string Value)[] headers)
     {
+        // 有动静（送出去一块、收下来一块、回应的头来了）就从头数
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        void Alive()
+        {
+            if (transport.Idle is not { } idle)
+            {
+                return;
+            }
+
+            try
+            {
+                limit.CancelAfter(idle);
+            }
+            catch (ObjectDisposedException)
+            {
+                // 服务器没等收完就回了：这一趟已经走完，剩下的那几块不用再数
+            }
+        }
+
+        Alive();
         using var request = new HttpRequestMessage(method, url);
         if (content is not null)
         {
-            request.Content = content();
+            // content 的参数：送出去一块时调它
+            request.Content = content(Alive);
         }
 
         if (basic)
@@ -511,8 +544,12 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
             request.Headers.TryAddWithoutValidation(name, value);
         }
 
-        using var response = await invoker.SendAsync(request, cancel);
-        var body = await response.Content.ReadAsByteArrayAsync(cancel);
+        // 头来了就回来，正文自己一块块读（HttpClient 默认等整个正文收完，中间看不到动静）
+        using var response = invoker is HttpClient client
+            ? await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token)
+            : await invoker.SendAsync(request, limit.Token);
+        Alive();
+        var body = await ReadBodyAsync(response.Content, Alive, limit.Token);
         TimeSpan? retryAfter = null;
         if (response.Headers.RetryAfter is { } retry)
         {
@@ -528,6 +565,40 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
         // 分页的下一页（ListAsync）；几条 Link 头合成一条看
         var link = response.Headers.TryGetValues("Link", out var links) ? string.Join(", ", links) : null;
         return new Reply((int)response.StatusCode, body, retryAfter, wantsDigest, link);
+    }
+
+    /// <summary>一块块读完正文，读到一块调一次 alive；超过 MaxResponseBytes 的不收。</summary>
+    private static async Task<byte[]> ReadBodyAsync(HttpContent content, Action alive, CancellationToken cancel)
+    {
+        const int limit = WebDavTransport.MaxResponseBytes;
+        if (content.Headers.ContentLength > limit)
+        {
+            throw new HttpRequestException(HttpRequestError.ConfigurationLimitExceeded);
+        }
+
+        try
+        {
+            await using var stream = await content.ReadAsStreamAsync(cancel);
+            using var body = new MemoryStream((int)(content.Headers.ContentLength ?? 0));
+            var chunk = new byte[64 << 10];
+            for (int count; (count = await stream.ReadAsync(chunk, cancel)) > 0;)
+            {
+                alive();
+                if (body.Length + count > limit)
+                {
+                    throw new HttpRequestException(HttpRequestError.ConfigurationLimitExceeded);
+                }
+
+                body.Write(chunk, 0, count);
+            }
+
+            return body.ToArray();
+        }
+        catch (IOException ex)
+        {
+            // 收到一半断了：自己读流时是 IOException，不会替我们包成 HttpRequestException
+            throw new HttpRequestException(HttpRequestError.ResponseEnded, inner: ex);
+        }
     }
 
     /// <summary>等太久没回应。</summary>

@@ -195,7 +195,7 @@ internal static class SettingsSyncProbe
 
         public string? NotesSwitchFrom => null;
 
-        public void SetLibrary(string library) => Library = library;
+        public void SetLibrary(string? library) => Library = library;
 
         public void Rotate() => Id = Guid.NewGuid().ToString("D").ToUpperInvariant();
 

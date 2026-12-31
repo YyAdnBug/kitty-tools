@@ -4,9 +4,11 @@
 //   圆头、色条色（增强对比度时墨色）的竖线，贴着正文的左边线，连着的几行是一条，上下各收 1。代码块的字不再逐字垫底（NoteEditor.StyleLine）。
 // - 上面一层（字的前面）：任务方框自己画（mac NoteTaskBox：圆角方框，待办只描边、进行中左半边填实、紧急红底感叹号、完成色条色底对勾、
 //   取消变淡加一道横线）——RichEdit 里那个字照旧占位、照旧能点（点方框在 NoteEditor.Input），上面先垫一块纸色挡住它再画方框；
-//   选中的图一圈强调色（2 宽、贴着图往外 1.5），选中或鼠标停在图上时右下角一个 12 的把手（强调色圆角方块 + 两条白斜线），
-//   按着把手拖改宽度（图跟着手变大小、下面的字跟着挪，松手才写进正文，一步撤销；Esc 回到原来的大小；最小 40、最宽这一行的可用宽）。
-//   方框、按着 Ctrl 时的链接上光标换成手（mac setsCursor）：RichEdit 自己的光标换不了，在那儿盖一小块带光标的，点它等于点下面的字。
+//   图片四角圆角 6（RichEdit 切不了角：拿纸色盖住四个角）；选中的那张一圈强调色（2 宽、中线在图往外 1.5），选中或鼠标停在图上时右下角
+//   一个 12 的把手（强调色圆角方块 + 两条白斜线），按着把手拖改宽度（图跟着手变大小、下面的字和这几样跟着挪，松手才写进正文，一步撤销；
+//   Esc 回到原来的大小；最小 40、最宽这一行的可用宽）。
+//   方框、按着 Ctrl 时的链接上光标换成手，图片上换成箭头（mac setsCursor）：RichEdit 自己的光标换不了，在那儿盖一小块带光标的，点它等于点
+//   下面的字；图片那块只在鼠标停着时有（手指在图上照样能滚）。
 // 两层都和正文框同一格；位置按 RichEdit 给的字的框（ITextRange.GetRect，正文 ScrollViewer 内容的坐标）算，只排可见的那一段上下各多一屏；
 // 滚动时合成器拿正文 ScrollViewer 的滚动量直接挪这两层（表达式动画），不在界面线程上重排，滚停了再按新的一段排一遍。
 // 正文改了、选区变了、正文框改了大小、排完一段样式、图片换上来：排一遍（同一拍里只排一次）。
@@ -34,6 +36,10 @@ internal sealed partial class NoteEditor
     private const double CapHeightRatio = 0.7;
     private const double ImageMinWidth = 40;
 
+    /// <summary>图片四角的圆角（mac NoteImageLayout.corner）。</summary>
+    private const double ImageCorner = 6;
+    private const double HandleSide = 12;
+
     private Grid? _underHost;
     private Canvas? _under;
     private Grid? _overHost;
@@ -45,6 +51,9 @@ internal sealed partial class NoteEditor
     private int? _hoveredImage;
     private FrameworkElement? _handle;
     private ImageDrag? _imageDrag;
+
+    /// <summary>停在图上的是手指（按着划过）：不盖那块带光标的，它挡住滚动。</summary>
+    private bool _hoveredByTouch;
 
     /// <summary>按着 Ctrl 停在链接上时垫在指针下面的那一小块（光标是手，点它打开链接）。</summary>
     private CursorHost? _linkPad;
@@ -163,14 +172,29 @@ internal sealed partial class NoteEditor
 
     private void Decorate()
     {
-        if (_under is null || _over is null || _underHost is null || _overHost is null || _imageDrag is not null)
+        if (_under is null || _over is null || _underHost is null || _overHost is null)
         {
             return;
         }
 
         _under.Children.Clear();
-        _over.Children.Clear();
-        _handle = null;
+        if (_imageDrag is { } dragging)
+        {
+            // 正拖着把手：跟着手的那张和把手留着（按着它呢），别的按图现在的大小重排
+            for (var index = _over.Children.Count - 1; index >= 0; index--)
+            {
+                if (!ReferenceEquals(_over.Children[index], _handle) && !ReferenceEquals(_over.Children[index], dragging.Preview))
+                {
+                    _over.Children.RemoveAt(index);
+                }
+            }
+        }
+        else
+        {
+            _over.Children.Clear();
+            _handle = null;
+        }
+
         if (_text.Length == 0 || _box.XamlRoot is not { } root)
         {
             return;
@@ -196,6 +220,13 @@ internal sealed partial class NoteEditor
 
             DecorateLines(from, to, root.RasterizationScale, ref count);
             DecorateImages(from, to, ref count);
+            if (_imageDrag is { } drag && ImageRect(drag.Index, drag.Position) is { } live)
+            {
+                // 图上面的字折行变了、滚了：左上角跟着
+                Canvas.SetLeft(drag.Preview, live.X);
+                Canvas.SetTop(drag.Preview, live.Y);
+                PlaceHandle(drag);
+            }
         }
         catch (Exception ex)
         {
@@ -382,12 +413,12 @@ internal sealed partial class NoteEditor
         // 垫的那块左右各收 1：光标竖线在这一格的边上时不被挡住。它带着手的光标，点它、右键它、在它上面滚都等于在下面的正文上
         var pad = Pad(e =>
         {
-            if (BoxAt(position) == position)
+            if (!_composing && BoxAt(position) == position)
             {
                 FlipBox(position);
                 e.Handled = true;
             }
-        });
+        }, Microsoft.UI.Input.InputSystemCursorShape.Hand);
         pad.IsHitTestVisible = !_readOnly;
         pad.Width = Math.Max(cell.Width - 2, 1);
         pad.Height = cell.Height;
@@ -405,11 +436,12 @@ internal sealed partial class NoteEditor
         Put(_over!, view, box.Rect.X, box.Rect.Y);
     }
 
-    /// <summary>盖在正文上的一小块：光标是手，左键按下做 press，滚轮还给正文。</summary>
-    private CursorHost Pad(Action<PointerRoutedEventArgs> press)
+    /// <summary>盖在正文上的一小块：光标是 shape，左键按下做 press，滚轮还给正文。光标用一直留着的那几个（ShotCursors）：
+    /// 这几块排一遍就换一批，各建各的话鼠标正停着的那个可能被回收（issue #127）。</summary>
+    private CursorHost Pad(Action<PointerRoutedEventArgs> press, Microsoft.UI.Input.InputSystemCursorShape shape)
     {
         var pad = new CursorHost();
-        pad.Loaded += (_, _) => pad.SetCursor(Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.Hand));
+        pad.Loaded += (_, _) => pad.SetCursor(ShotCursors.System(shape));
         pad.PointerPressed += (_, e) =>
         {
             if (e.GetCurrentPoint(pad).Properties.IsLeftButtonPressed)
@@ -465,7 +497,7 @@ internal sealed partial class NoteEditor
                     _ = Windows.System.Launcher.LaunchUriAsync(url);
                     press.Handled = true;
                 }
-            });
+            }, Microsoft.UI.Input.InputSystemCursorShape.Hand);
             (_linkPad.Width, _linkPad.Height) = (24, 24);
             (_linkPad.HorizontalAlignment, _linkPad.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Top);
             _linkPad.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -501,7 +533,8 @@ internal sealed partial class NoteEditor
 
     // ---- 图片：选中的一圈、把手、拖把手改宽度 ----
 
-    /// <summary>可见那一段里的图：选中的描一圈强调色；选中或鼠标停着的、能改的（不是只读）右下角一个把手。</summary>
+    /// <summary>可见那一段里的图：四角盖成圆的；鼠标停着的盖一块箭头光标的（点它 = 选中这张图）；正好选中这一张时描一圈强调色；
+    /// 选中或鼠标停着的、能改的（不是只读）右下角一个把手。</summary>
     private void DecorateImages(int from, int to, ref int count)
     {
         if (_images.Count == 0)
@@ -510,6 +543,7 @@ internal sealed partial class NoteEditor
         }
 
         var selection = Selection;
+        var paper = new SolidColorBrush(Rgb(_paper.Tone(_dark).Paper));
         var index = _text.AsSpan(0, from).Count(ObjectChar);
         for (var position = from; position < Math.Min(to + 1, _text.Length) && count < MaxDecor; position++)
         {
@@ -519,33 +553,38 @@ internal sealed partial class NoteEditor
             }
 
             var at = index++;
-            var selected = selection.Location <= position && position < selection.End;
-            if (!selected && _hoveredImage != position)
+            // 正拖着的那张由跟着手的那一份画
+            if (_imageDrag?.Position == position || ImageRect(at, position) is not { } image)
             {
                 continue;
             }
 
-            if (ImageRect(at, position) is not { } image)
+            count++;
+            var missing = _missing.Contains(_images[at].Id);
+            Put(_over!, missing ? MissingView(image.Width, image.Height) : Corners(image.Width, image.Height, paper), image.X, image.Y);
+            // 选区正好是这一张（mac selectedImageChar）；拖着时别的图上只有圆角
+            var selected = selection.Length == 1 && selection.Location == position;
+            var hovered = _hoveredImage == position;
+            if (_imageDrag is not null || (!selected && !hovered))
             {
                 continue;
+            }
+
+            if (hovered && !_hoveredByTouch)
+            {
+                Put(_over!, ImagePad(position, image), image.X, image.Y);
             }
 
             var accent = new SolidColorBrush(Theme.AccentColor);
             if (selected)
             {
-                // 2 宽、贴着图往外 1.5
-                Put(_over!, new Border
-                {
-                    Width = image.Width + 7,
-                    Height = image.Height + 7,
-                    BorderThickness = new Thickness(2),
-                    BorderBrush = accent,
-                    CornerRadius = new CornerRadius(4),
-                    IsHitTestVisible = false,
-                }, image.X - 3.5, image.Y - 3.5);
+                var ring = Ring(accent);
+                (ring.Width, ring.Height) = (image.Width + 2 * RingReach, image.Height + 2 * RingReach);
+                Put(_over!, ring, image.X - RingReach, image.Y - RingReach);
             }
 
-            if (!_readOnly)
+            // 比把手还小的图不放把手（mac handleRect）
+            if (!_readOnly && !missing && image.Width > HandleSide + 2 && image.Height > HandleSide + 2)
             {
                 var handle = Handle(accent);
                 var imageIndex = at;
@@ -557,12 +596,105 @@ internal sealed partial class NoteEditor
                 handle.PointerCaptureLost += (_, _) => EndImageDrag(apply: false);
                 handle.PointerWheelChanged += ForwardWheel;
                 // 右下角里侧 1
-                Put(_over!, handle, image.X + image.Width - 13, image.Y + image.Height - 13);
+                Put(_over!, handle, image.X + image.Width - HandleSide - 1, image.Y + image.Height - HandleSide - 1);
                 _handle = handle;
             }
-
-            count++;
         }
+    }
+
+    /// <summary>选中那一圈画到图外面多远：2 宽，中线在图往外 1.5（mac drawImageChrome）。</summary>
+    private const double RingReach = 2.5;
+
+    /// <summary>选中那一圈：中线的圆角 = 图的圆角 + 1.5（Border 的 CornerRadius 说的就是中线）。</summary>
+    private static Border Ring(Brush accent) => new()
+    {
+        BorderThickness = new Thickness(2),
+        BorderBrush = accent,
+        CornerRadius = new CornerRadius(ImageCorner + 1.5),
+        IsHitTestVisible = false,
+    };
+
+    /// <summary>图片上那块箭头光标的（mac setsCursor）：左键选中这张图（不进拖选；组字没确认时不抢，同 mac），右键出图片的菜单。</summary>
+    private CursorHost ImagePad(int position, Rect image)
+    {
+        var pad = Pad(e =>
+        {
+            if (!_composing && position < _text.Length && _text[position] == ObjectChar)
+            {
+                Focus();
+                SetSelection(new NoteRange(position, 1));
+                e.Handled = true;
+            }
+        }, Microsoft.UI.Input.InputSystemCursorShape.Arrow);
+        (pad.Width, pad.Height) = (image.Width, image.Height);
+        pad.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        pad.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (e.GetCurrentPoint(pad).Properties.IsRightButtonPressed)
+            {
+                _menuAt = (position, position);
+            }
+        }), handledEventsToo: true);
+        pad.ContextFlyout = _box.ContextFlyout;
+        return pad;
+    }
+
+    /// <summary>文件找不到的那张：纸上的虚线圆角框 + 图标 +「图片找不到了」（mac drawPlaceholder；令牌原样留着，图到了自己换上）。</summary>
+    private Grid MissingView(double width, double height)
+    {
+        var ink = new SolidColorBrush(Ink(0.6));
+        return new Grid
+        {
+            Width = width,
+            Height = height,
+            IsHitTestVisible = false,
+            Children =
+            {
+                new Rectangle
+                {
+                    RadiusX = ImageCorner,
+                    RadiusY = ImageCorner,
+                    Stroke = new SolidColorBrush(Ink(0.35)),
+                    StrokeThickness = 1,
+                    StrokeDashArray = new DoubleCollection { 4, 3 },
+                },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 6,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children =
+                    {
+                        new FontIcon { Glyph = "\uE91B", FontSize = 15, Foreground = ink },
+                        new TextBlock { Text = T("图片找不到了"), FontSize = 11, Foreground = ink, VerticalAlignment = VerticalAlignment.Center },
+                    },
+                },
+            },
+        };
+    }
+
+    /// <summary>四个纸色的角，盖在图上就是圆角 6。每个角往外多盖 1：图的边不一定落在整像素上，不露出一条细边。</summary>
+    private static Microsoft.UI.Xaml.Shapes.Path Corners(double width, double height, Brush paper)
+    {
+        var radius = Math.Min(ImageCorner, Math.Min(width, height) / 2);
+        var geometry = new PathGeometry();
+        foreach (var (x, y, dx, dy) in new[] { (0d, 0d, 1, 1), (width, 0d, -1, 1), (width, height, -1, -1), (0d, height, 1, -1) })
+        {
+            var figure = new PathFigure { StartPoint = new Point(x - dx, y - dy), IsClosed = true };
+            figure.Segments.Add(new LineSegment { Point = new Point(x + dx * radius, y - dy) });
+            figure.Segments.Add(new LineSegment { Point = new Point(x + dx * radius, y) });
+            figure.Segments.Add(new ArcSegment
+            {
+                Point = new Point(x, y + dy * radius),
+                Size = new Size(radius, radius),
+                SweepDirection = dx * dy > 0 ? SweepDirection.Counterclockwise : SweepDirection.Clockwise,
+            });
+            figure.Segments.Add(new LineSegment { Point = new Point(x - dx, y + dy * radius) });
+            geometry.Figures.Add(figure);
+        }
+
+        return new Microsoft.UI.Xaml.Shapes.Path { Data = geometry, Fill = paper, IsHitTestVisible = false };
     }
 
     /// <summary>第 index 张图（在 position）画在上面那层的哪：宽是那一格的宽，高按显示的大小，底边在基线下面 0.2 高（插图时 ascent = 0.8 高）。</summary>
@@ -573,7 +705,9 @@ internal sealed partial class NoteEditor
             return null;
         }
 
-        var height = Images?.CachedSize(_images[index].Id) is { } size ? DisplaySize(_images[index], size).Height : rect.Height;
+        double height = _imageDrag is { } drag && drag.Index == index ? Math.Max(Math.Round(drag.Placed / drag.Ratio), 1)
+            : _missing.Contains(_images[index].Id) ? MissingHeight
+            : Images?.CachedSize(_images[index].Id) is { } size ? DisplaySize(_images[index], size).Height : rect.Height;
         var cell = ToLayer(_overHost!, rect);
         var shift = cell.Y - rect.Y;
         return new Rect(cell.X, baseline + shift - (int)(height * 0.8), cell.Width, height);
@@ -597,13 +731,13 @@ internal sealed partial class NoteEditor
 
         var handle = new CursorHost
         {
-            Width = 12,
-            Height = 12,
+            Width = HandleSide,
+            Height = HandleSide,
             CornerRadius = new CornerRadius(3),
             Background = accent,
             Children = { Slash(3), Slash(6) },
         };
-        handle.Loaded += (_, _) => handle.SetCursor(Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.SizeNorthwestSoutheast));
+        handle.Loaded += (_, _) => handle.SetCursor(ShotCursors.System(Microsoft.UI.Input.InputSystemCursorShape.SizeNorthwestSoutheast));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(handle, T("图片宽度"));
         return handle;
     }
@@ -623,17 +757,10 @@ internal sealed partial class NoteEditor
         // 选中它（mac setSelectedRange）；盖一张跟着手变大小的，外面一圈选中的描边
         SetSelection(new NoteRange(position, 1));
         Focus();
-        for (var each = _over.Children.Count - 1; each >= 0; each--)
-        {
-            // 把手留着（按着它呢），别的——方框、描边——拖着时不画：字在挪
-            if (!ReferenceEquals(_over.Children[each], handle))
-            {
-                _over.Children.RemoveAt(each);
-            }
-        }
-
         var picture = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
         _ = picture.SetSourceAsync(new MemoryStream(bytes, writable: false).AsRandomAccessStream());
+        var ring = Ring(new SolidColorBrush(Theme.AccentColor));
+        ring.Margin = new Thickness(-RingReach);
         var preview = new Grid
         {
             Width = image.Width,
@@ -641,20 +768,22 @@ internal sealed partial class NoteEditor
             IsHitTestVisible = false,
             Children =
             {
-                new Image { Source = picture, Stretch = Stretch.Fill },
                 new Border
                 {
-                    Margin = new Thickness(-3.5),
-                    BorderThickness = new Thickness(2),
-                    BorderBrush = new SolidColorBrush(Theme.AccentColor),
-                    CornerRadius = new CornerRadius(4),
+                    CornerRadius = new CornerRadius(ImageCorner),
+                    Background = new ImageBrush { ImageSource = picture, Stretch = Stretch.Fill },
                 },
+                ring,
             },
         };
         Put(_over, preview, image.X, image.Y);
-        Canvas.SetZIndex(handle, 1);
+        // 跟着手的那张盖在别的上面，把手再上面；别的几样等 Decorate 按图现在的大小重排（SetSelection、PlaceImage 都会叫它）
+        Canvas.SetZIndex(preview, 1);
+        Canvas.SetZIndex(handle, 2);
+        _handle = handle;
         _imageDrag = new ImageDrag(index, position, e.GetCurrentPoint(_overHost).Position.X, image.Width,
             image.Width / Math.Max(image.Height, 1), preview);
+        QueueDecor();
         handle.CapturePointer(e.Pointer);
         e.Handled = true;
     }
@@ -677,16 +806,22 @@ internal sealed partial class NoteEditor
         drag.Width = width;
         drag.Preview.Width = width;
         drag.Preview.Height = width / drag.Ratio;
-        if (_handle is { } handle)
-        {
-            Canvas.SetLeft(handle, Canvas.GetLeft(drag.Preview) + width - 13);
-            Canvas.SetTop(handle, Canvas.GetTop(drag.Preview) + drag.Preview.Height - 13);
-        }
+        PlaceHandle(drag);
 
         // 下面的字跟着挪：正文里那张也按新的宽放。放一次 RichEdit 要解一遍图：歇够它花的三倍、至少 50 ms 再放下一次
         if (System.Diagnostics.Stopwatch.GetElapsedTime(drag.PlacedAt).TotalMilliseconds >= Math.Max(50, drag.Cost * 3))
         {
             PlaceDragged(drag, (int)width);
+        }
+    }
+
+    /// <summary>拖着时把手贴着跟手那张的右下角。</summary>
+    private void PlaceHandle(ImageDrag drag)
+    {
+        if (_handle is { } handle)
+        {
+            Canvas.SetLeft(handle, Canvas.GetLeft(drag.Preview) + drag.Preview.Width - HandleSide - 1);
+            Canvas.SetTop(handle, Canvas.GetTop(drag.Preview) + drag.Preview.Height - HandleSide - 1);
         }
     }
 
@@ -761,9 +896,10 @@ internal sealed partial class NoteEditor
             return;
         }
 
-        if (hovered != _hoveredImage)
+        var touch = e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch;
+        if (hovered != _hoveredImage || touch != _hoveredByTouch)
         {
-            _hoveredImage = hovered;
+            (_hoveredImage, _hoveredByTouch) = (hovered, touch);
             QueueDecor();
         }
     }

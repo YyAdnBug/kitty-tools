@@ -291,7 +291,8 @@ internal static class NotesRecovery
         }
 
         Needed = null;
-        var wording = NotesBackupPlan.Wording(problem.Reason, problem.Backup?.Day, problem.Lost, exported, DateTime.Now);
+        var directory = Paths.DataDirectory;
+        var wording = NotesBackupPlan.Wording(problem.Reason, problem.Backup?.Day, problem.Lost, exported, directory, DateTime.Now);
         var answer = await PromptAsync(wording.Title, wording.Text, wording.Buttons);
         var choice = answer < wording.Choices.Length ? wording.Choices[answer] : NotesBackupPlan.Choice.Skip;
         if (choice == NotesBackupPlan.Choice.Skip || (choice == NotesBackupPlan.Choice.Restore && problem.Backup is null))
@@ -300,7 +301,6 @@ internal static class NotesRecovery
             return null;
         }
 
-        var directory = Paths.DataDirectory;
         var database = Paths.NotesDatabaseFile;
         try
         {
@@ -330,9 +330,11 @@ internal static class NotesRecovery
         {
             Log.Error("recovery.notes-still-broken", ex);
             Unavailable = T("便签的数据打不开");
-            NoticeHost.Show(T("便签还是打不开"),
-                T("便签这次用不了，下次打开 Kitty Tools 时再试。剪贴板、翻译和别的功能不受影响。已经挪开的文件没有删，在数据目录的「damaged-日期-时间」文件夹里。"),
-                NoticeTone.Error);
+            // 弹框，不用自己会收走的提示：文件挪到哪去了、为什么打不开，要看得完（mac openNotes 的 notice）
+            await PromptAsync(T("便签还是打不开"),
+                T("便签这次用不了，下次打开 Kitty Tools 时再试。剪贴板、翻译和别的功能不受影响。\n\n已经挪开的文件没有删，在数据目录（{0}）里的「damaged-日期-时间」文件夹里。\n\n原因：{1}",
+                    directory, ex.Message),
+                new[] { T("好") });
             return null;
         }
     }
@@ -461,6 +463,18 @@ internal static class NotesRecovery
         }
     }
 
+    private static void OpenDataFolder()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{Paths.DataDirectory}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("recovery.notes-open-folder-failed", ex);
+        }
+    }
+
     private static void TryDelete(string path)
     {
         try
@@ -473,7 +487,8 @@ internal static class NotesRecovery
         }
     }
 
-    /// <summary>用一个小窗口 + ContentDialog 问（同 Recovery.PromptAsync）；返回按的是第几个按钮（关掉 = 最后一个）。</summary>
+    /// <summary>用一个小窗口 + ContentDialog 问（同 Recovery.PromptAsync）；返回按的是第几个按钮（关掉 = 最后一个）。正文底下有「打开文件夹」：
+    /// 数据目录在 AppData 里，照着路径找不容易；点了弹框还在。</summary>
     private static async Task<int> PromptAsync(string title, string text, string[] buttons)
     {
         var window = new Window { Title = Paths.ProductName };
@@ -485,21 +500,30 @@ internal static class NotesRecovery
             window.Content = root;
             window.Activate();
             await loaded.Task;
+            // 弹框打开后才能用 Tab 走到：不然一开始的焦点在它上面，Enter 就不是默认那颗按钮了
+            var reveal = new HyperlinkButton { Content = T("打开文件夹"), Padding = new Thickness(0, 4, 0, 4), IsTabStop = false };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationControlType(reveal, Microsoft.UI.Xaml.Automation.Peers.AutomationControlType.Button);
+            reveal.Click += (_, _) => OpenDataFolder();
             var dialog = new ContentDialog
             {
                 RequestedTheme = Theme.ElementTheme,
                 Title = title,
                 Content = KittyTools.Ui.EdgeScroll.ToRightEdge(new ScrollViewer
                 {
-                    Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 560 },
+                    Content = new StackPanel
+                    {
+                        Spacing = 8,
+                        Children = { new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 560 }, reveal },
+                    },
                     MaxHeight = 420,
                 }),
-                PrimaryButtonText = buttons[0],
+                PrimaryButtonText = buttons.Length > 1 ? buttons[0] : string.Empty,
                 SecondaryButtonText = buttons.Length > 2 ? buttons[1] : string.Empty,
                 CloseButtonText = buttons[^1],
-                DefaultButton = ContentDialogButton.Primary,
+                DefaultButton = buttons.Length > 1 ? ContentDialogButton.Primary : ContentDialogButton.Close,
                 XamlRoot = root.XamlRoot,
             };
+            dialog.Opened += (_, _) => reveal.IsTabStop = true;
             var result = await dialog.ShowAsync();
             return result switch
             {

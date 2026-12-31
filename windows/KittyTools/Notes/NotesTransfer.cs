@@ -79,12 +79,27 @@ internal static class NotesTransfer
         catch (Exception ex)
         {
             Log.Error("notes.export-failed", ex);
-            NoticeHost.Show(T("导出没成"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("导出没成"), Why(ex), NoticeTone.Error);
         }
         finally
         {
             _busy = false;
         }
+    }
+
+    /// <summary>没成的原因，给人看的一句（PLAN-v64：给用户看的错误里不放系统原文）；异常叫什么进日志。</summary>
+    private static string Why(Exception ex)
+    {
+        Log.Warn($"notes.transfer-failed {ex.GetType().Name} 0x{ex.HResult:X8}");
+        return UpdateFailure.Classify(ex) switch
+        {
+            UpdateFailure.Kind.DiskFull => T("磁盘空间不够了"),
+            UpdateFailure.Kind.Permission => T("没有权限"),
+            // ERROR_SHARING_VIOLATION、ERROR_LOCK_VIOLATION
+            _ when (ex.HResult & 0xFFFF) is 32 or 33 => T("正被别的程序占着"),
+            _ when ex is FileNotFoundException or DirectoryNotFoundException => T("文件不在了"),
+            _ => T("原因不明"),
+        };
     }
 
     private static ExportResult Export(List<Note> notes, string? imageDirectory, string parent, DateTime day, TimeZoneInfo zone)
@@ -105,7 +120,7 @@ internal static class NotesTransfer
         }
         catch (Exception ex)
         {
-            return new ExportResult(null, 0, 0, T("没能新建导出文件夹（{0}）", ex.GetType().Name));
+            return new ExportResult(null, 0, 0, T("没能新建导出文件夹（{0}）", Why(ex)));
         }
 
         if (folder is null)
@@ -128,7 +143,7 @@ internal static class NotesTransfer
             }
             catch (Exception ex)
             {
-                return new ExportResult(folder, count, missing, T("「{0}.md」写不进去（{1}）", names[index], ex.GetType().Name));
+                return new ExportResult(folder, count, missing, T("「{0}.md」写不进去（{1}）", names[index], Why(ex)));
             }
 
             foreach (var image in images)
@@ -232,7 +247,7 @@ internal static class NotesTransfer
         catch (Exception ex)
         {
             Log.Error("notes.export-one-failed", ex);
-            NoticeHost.Show(T("导出没成"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("导出没成"), Why(ex), NoticeTone.Error);
         }
     }
 
@@ -247,7 +262,7 @@ internal static class NotesTransfer
         }
         catch (Exception ex)
         {
-            return new SingleResult(0, 0, T("「{0}」写不进去（{1}）", Path.GetFileName(path), ex.GetType().Name));
+            return new SingleResult(0, 0, T("「{0}」写不进去（{1}）", Path.GetFileName(path), Why(ex)));
         }
 
         if (imageDirectory is null)
@@ -377,7 +392,7 @@ internal static class NotesTransfer
         catch (Exception ex)
         {
             Log.Error("notes.import-failed", ex);
-            NoticeHost.Show(T("没有导入"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没有导入"), Why(ex), NoticeTone.Error);
         }
         finally
         {

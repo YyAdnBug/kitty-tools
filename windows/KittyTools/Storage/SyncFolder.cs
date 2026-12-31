@@ -191,6 +191,8 @@ internal sealed partial class Syncer
         }
 
         _password = account.Password;
+        // 换了地方同步：记着的库编号是上一个的，不清掉第一轮就会停在「同步记录被换掉」
+        _device.SetLibrary(null);
         var settings = SettingsService.Current;
         settings.SyncServer = account.Folder.AbsoluteUri;
         settings.SyncServerUser = account.User;
@@ -211,10 +213,12 @@ internal sealed partial class Syncer
         return null;
     }
 
-    /// <summary>不再连服务器（「停止同步」时调，之后调用方关掉同步、存设置）：设置里的地址、用户名和镜像路径清掉，凭据管理器里的
-    /// 密码删掉，镜像在后台删掉；服务器上的东西都留着。没连过服务器时什么都不做。</summary>
+    /// <summary>不再用现在这个地方同步（「停止同步」、换一个文件夹时调，之后调用方改同步的设置、存设置）：记着的库编号清掉（下一次认到哪个
+    /// 就是哪个，SyncRunner 第 2 步）。连着服务器的另外把设置里的地址、用户名和镜像路径清掉，凭据管理器里的密码删掉，镜像在后台删掉；
+    /// 服务器上的东西都留着。</summary>
     public void ForgetServer()
     {
+        _device.SetLibrary(null);
         var settings = SettingsService.Current;
         if (string.IsNullOrEmpty(settings.SyncServer) && string.IsNullOrEmpty(settings.SyncServerUser))
         {
@@ -325,6 +329,15 @@ internal sealed partial class Syncer
         {
             _busy = false;
             Changed?.Invoke();
+        }
+
+        // 合着的这一会儿换了文件夹：上面那个循环只管原来那个，新的马上接着合，不等下一次定时器
+        if (_again && Enabled && !_shutDown && Folder != folder)
+        {
+            _again = false;
+            var next = _againManual;
+            _againManual = false;
+            _ = RoundAsync(next);
         }
     }
 
@@ -438,7 +451,7 @@ internal sealed partial class Syncer
         }
 
         // 日志可记 Error：WebDAV 出错的种类（枚举）
-        Log.Info($"sync.server-round down={round.Downloading} up={round.Uploading} failure={round.Failure?.Error.ToString() ?? "-"}");
+        Log.Info($"sync.server-round down={round.Downloading} up={round.Uploading} failure={round.Failure?.Error.ToString() ?? "-"}{(round.Direct ? " move=refused" : string.Empty)}");
         if (round.Failure is { } failure)
         {
             Fail(failure);
@@ -456,7 +469,7 @@ internal sealed partial class Syncer
         else if (round.MarkerGone)
         {
             _problem = SyncAttention.NotTheFolder;
-            Halt("stopped", T("服务器上那个文件夹里的同步记录被换掉或删了：先停止同步，再连一个新的空文件夹（每台电脑都换过去）"));
+            Halt("stopped", T(SyncRunner.ReplacedServer));
         }
     }
 
@@ -538,7 +551,22 @@ internal sealed partial class Syncer
         var runner = new SyncRunner(_device, sources, Environment.MachineName, message => Log.Warn(message), notes);
         var started = Environment.TickCount64;
         Log.Info($"sync.round-begin manual={manual} server={IsServer}");
-        var result = await runner.RunAsync(folder, allowance, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), incomplete);
+        bool Current() => Enabled && Folder == folder;
+        var result = await runner.RunAsync(folder, allowance, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), incomplete, Current);
+        if (!Current())
+        {
+            // 合着的这一会儿关掉了、换了文件夹：这一轮的结果不是现在这个的
+            _quiet = null;
+            Status.State = "idle";
+            Status.Message = string.Empty;
+            return result;
+        }
+
+        if (IsServer && result.Message == T(SyncRunner.ReplacedFolder))
+        {
+            result.Message = T(SyncRunner.ReplacedServer);
+        }
+
         Log.Info($"sync.round state={result.State} kinds={kinds.Count} written={result.Written.Count} ms={Environment.TickCount64 - started} " +
                  $"why={L10n.SourceOf(result.Message)}");
         // 用这一轮开始前取的样子：合的这一会儿别处写了、本机改了，下一轮看到的就不一样，照样整轮跑。
@@ -748,7 +776,7 @@ internal sealed partial class Syncer
 
         public string? Library => device.Library;
 
-        public void SetLibrary(string library) => device.SetLibrary(library);
+        public void SetLibrary(string? library) => device.SetLibrary(library);
 
         public void Rotate() => device.Rotate();
 

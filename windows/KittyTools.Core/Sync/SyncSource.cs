@@ -50,7 +50,8 @@ public interface ISyncDevice
     /// <summary>上一次同步的那个文件夹的库编号。</summary>
     string? Library { get; }
 
-    void SetLibrary(string library);
+    /// <summary>记下这个文件夹的库编号；null = 不再用它（停止同步、换了文件夹），下一轮认到哪个就是哪个。</summary>
+    void SetLibrary(string? library);
 
     /// <summary>库被退回去了：换一个新编号（旧编号那个子文件夹在别人眼里就是一台不再改动的电脑）。</summary>
     void Rotate();

@@ -281,6 +281,7 @@ internal sealed class NoteImageCropLayer
         else if (_crop.Contains(point))
         {
             _drag = (null, _crop, point);
+            _view.SetCursor(Hand(closed: true));
         }
         else
         {
@@ -315,15 +316,12 @@ internal sealed class NoteImageCropLayer
         e.Handled = true;
     }
 
-    /// <summary>光标跟着指针下面是什么：边和角是对应方向的双箭头，框里是四向箭头（mac 是张开的手，Windows 没有这一种）。</summary>
-    private void ShowCursor(PointD point) => _view.SetCursor(InputSystemCursor.Create(HandleAt(point) switch
-    {
-        SelectionHandle.TopLeft or SelectionHandle.BottomRight => InputSystemCursorShape.SizeNorthwestSoutheast,
-        SelectionHandle.TopRight or SelectionHandle.BottomLeft => InputSystemCursorShape.SizeNortheastSouthwest,
-        SelectionHandle.Top or SelectionHandle.Bottom => InputSystemCursorShape.SizeNorthSouth,
-        SelectionHandle.Left or SelectionHandle.Right => InputSystemCursorShape.SizeWestEast,
-        _ => _crop.Contains(point) ? InputSystemCursorShape.SizeAll : InputSystemCursorShape.Arrow,
-    }));
+    /// <summary>光标跟着指针下面是什么：边和角是对应方向的双箭头，框里是张开的手（自己画的那两只，ShotCursors，做不成退回四向箭头）。</summary>
+    private void ShowCursor(PointD point) => _view.SetCursor(HandleAt(point) is { } handle
+        ? ShotCursors.System(SelectionOverlayWindow.EdgeCursor(handle))
+        : _crop.Contains(point) ? Hand(closed: false) : ShotCursors.System(InputSystemCursorShape.Arrow));
+
+    private InputCursor Hand(bool closed) => ShotCursors.Hand(closed, _view.XamlRoot?.RasterizationScale ?? 1);
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {

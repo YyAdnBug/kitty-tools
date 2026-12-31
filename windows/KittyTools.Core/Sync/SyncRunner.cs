@@ -1,7 +1,9 @@
 // 同步的执行层（REVIEW R26：原来在 App 的 SyncFolder.cs 里，挪进 Core 才能拿临时文件夹整轮地测）。一轮怎么走（PLAN-v5 §4.3，
 // 照 NoteSyncer.swift 去掉便签那部分）：
 // 1. 线程池上读文件夹：标记、各台的 device.json 和这几类的文件（云盘里还没下载的占位文件不读，当没有）；
-// 2. 认文件夹：不在了、标记还没下载下来、里面有别的东西 → 停；没有标记（空文件夹）就新建一个库；
+// 2. 认文件夹：不在了、标记还没下载下来、里面有别的东西 → 停；**记着的库编号和标记对不上、标记没了 → 停**（文件夹被换了、被清空了：
+//    接着写就是和别人的库合在一起、或者另起一个库把别的电脑都晾在外面，mac NoteSyncFolder.check）；第一次用这个文件夹（没记着编号）时
+//    有标记就用那个库，空的就新建一个。换文件夹、停止同步时由 Syncer 清掉记着的编号；
 // 3. 文件夹里本机那份 device.json 的 epoch 比本机记着的大：库被退回去了（从备份恢复过）→ 换编号；
 // 4. 一类一类：仓库给 null（没起来、面板里有能撤销的删除）跳过 → 线程池上合（SyncEngine.Round）→ 刹车 → 落地（仓库在同一个
 //    事务里存账本；改动是空的、账本也没变就不落）→ 自己那份和文件夹里的字节不一样才记下要写。某一类出了问题只跳过它；
@@ -9,8 +11,9 @@
 //    文件夹里的小，不会认错）。没东西要写、device.json 也没变就一个文件都不写（云盘不用每 20 秒传一遍）。
 // 刹车（照 mac NoteSyncer.merge）：别处要删掉本机的（trashing）加上本机自己一下删掉的（erasing），按删之前有几条算，超过 20 条
 // 或（至少 5 条时）超过三成，这一类停下来等确认；「继续」只放行不超过当时那么多条的删除（allowance）。
-// 别的电脑的文件读不出来（写坏了、别的类别）：只扔那一版，这一类照合（Windows 一直这样；那台的墓碑这一轮看不到，
-// 下一轮读到了照样压得住）。更新版本写的：这一类停在「请更新」。
+// 设置那两类不刹：删一项 = 改回默认，没丢东西（同 mac）。
+// 别的电脑的文件读不出来（还没下载完、写坏了、别的类别）：这一类先不合、说是哪台（mac NoteSyncer.merge）——不知道它删了什么；
+// 第一次合时更不行：设置是整个跟着文件夹的，当成没有别人就把本机的写出去、回头盖掉对面的。更新版本写的：这一类停在「请更新」。
 // 线程：调用方在 UI 线程上 await；Values / Ledger / Apply 回到调用方的线程（仓库只在 UI 线程上用），读写文件和合在线程池。
 // 便签（PLAN-v13 第 3 批，notes 不为 null 时）：一轮里多一步，先后照 Core/Notes/NoteSyncPart.cs 文件头那张清单——认清文件夹之后、
 // 别的几类合之前先认「便签库被退回去了」（要换编号就在写任何东西之前换）；别的几类合完再合便签、落下去、写自己的 notes/ 和 erased.json；
@@ -74,6 +77,12 @@ public sealed class SyncRunner(
     /// <summary>同 NewerFormat：用的地方 T(ForeignFolder)。</summary>
     public const string ForeignFolder = "这个文件夹里已经有别的东西了";
 
+    /// <summary>记着的库编号和文件夹里的标记对不上，或者标记没了（mac Problem.notTheFolder）：用的地方 T(ReplacedFolder)。</summary>
+    public const string ReplacedFolder = "同步文件夹里的同步记录被换掉或删了：先停止同步，再选一个新的空文件夹（每台电脑都换过去）";
+
+    /// <summary>同上，连服务器时说的那句（Syncer 换上）。</summary>
+    public const string ReplacedServer = "服务器上那个文件夹里的同步记录被换掉或删了：先停止同步，再连一个新的空文件夹（每台电脑都换过去）";
+
     // ponytail: 四类都没给「真正改的时刻」（剪贴板的复制时间不是改动时间，mac 也不拿它当改于），所以 changed 交空表：
     // 改于用「这一轮发现它变了」的现在（不晚于 now，SyncEngine 里取 min）。以后仓库记了每一项真正改的时刻，再从这里传进去。
     private static readonly Dictionary<string, long> NoChanged = new(StringComparer.Ordinal);
@@ -93,9 +102,9 @@ public sealed class SyncRunner(
     };
 
     /// <summary>合一轮。incomplete：文件夹里有这一轮没拿到的（连服务器时超了请求数，PLAN-v19），当成有没下载完的——共用的图一张不删、
-    /// 这一轮不算合完。</summary>
+    /// 这一轮不算合完。current：读文件夹的这一会儿同步被关掉、换了文件夹就是 false，这一轮作废、什么都不记不写。</summary>
     public async Task<SyncRoundResult> RunAsync(
-        string folder, IReadOnlyDictionary<string, int> allowance, long now, bool incomplete = false)
+        string folder, IReadOnlyDictionary<string, int> allowance, long now, bool incomplete = false, Func<bool>? current = null)
     {
         var result = new SyncRoundResult { Unsettled = incomplete };
         var disk = new SyncDisk(folder);
@@ -103,6 +112,12 @@ public sealed class SyncRunner(
         // 便签：写进文件夹的必须是落下去了的
         var notesSaved = notes?.Flush() ?? true;
         var snapshot = await Task.Run(() => Snapshot.Read(disk, kinds, notes is not null));
+        if (current?.Invoke() == false)
+        {
+            result.Unsettled = true;
+            return result;
+        }
+
         if (incomplete && snapshot.Notes is { } partial)
         {
             partial.Pending = true;
@@ -114,19 +129,25 @@ public sealed class SyncRunner(
         }
 
         var library = snapshot.Library;
+        if (library is null && snapshot.MarkerNewer)
+        {
+            // 标记是更新的格式写的：整轮不动
+            return result.Stop(T(NewerFormat));
+        }
+
+        if (library is null && snapshot.MarkerPending)
+        {
+            return result.Stop(T("同步文件夹还没下载完"));
+        }
+
+        if (device.Library is { Length: > 0 } remembered && remembered != library)
+        {
+            log?.Invoke($"sync.folder-replaced marker={(library is null ? "gone" : "other")}");
+            return result.Stop(T(ReplacedFolder));
+        }
+
         if (library is null)
         {
-            // 标记是更新的格式写的（SyncFolderRules.ParseMarker 只认格式 1，便签的读法分得出来）：整轮不动
-            if (snapshot.Notes?.Folder.Marker is { Format: > NoteSyncFolder.Format })
-            {
-                return result.Stop(T(NewerFormat));
-            }
-
-            if (snapshot.MarkerPending)
-            {
-                return result.Stop(T("同步文件夹还没下载完"));
-            }
-
             if (snapshot.Foreign)
             {
                 return result.Stop(T(ForeignFolder));
@@ -137,6 +158,12 @@ public sealed class SyncRunner(
             if (!await Task.Run(() => disk.WriteText(SyncFolderRules.MarkerFile, marker)))
             {
                 return result.Stop(T("同步文件夹写不进去"));
+            }
+
+            if (current?.Invoke() == false)
+            {
+                result.Unsettled = true;
+                return result;
             }
 
             if (snapshot.Notes is { } fresh)
@@ -157,7 +184,8 @@ public sealed class SyncRunner(
         var folderEpoch = snapshot.Epoch(device.Id);
         // 自己的 device.json 读不出来（云盘把它变回了占位）：认不清有没有被退回去，这一轮不换编号、也不重写它（同 mac 整轮停：这里别的几类照常合）
         var ownBroken = snapshot.BrokenDevices.Contains(device.Id);
-        var rolledBack = !ownBroken && device.Epoch > 0 && folderEpoch > device.Epoch;
+        // 本机记的是 0（恢复的是开同步之前的备份）也算：正常新装的，文件夹里没有自己的编号，folderEpoch 就是 0
+        var rolledBack = !ownBroken && folderEpoch > device.Epoch;
         string? notesProblem = notes is null ? null : NotesBlocked(snapshot, notesSaved);
         var oldId = device.Id;
         var notesReady = notes is not null && notesProblem is null;
@@ -287,12 +315,11 @@ public sealed class SyncRunner(
             var imagesDirectory = notes?.ImagesDirectory;
             var written = await Task.Run(() =>
             {
+                // 哪一样没写成（被占着）别的照写，只是不写 device.json：它最后写，写了就是「这一轮都在这儿了」（同 mac write）
+                var allOk = true;
                 foreach (var (kind, text) in writes)
                 {
-                    if (!disk.WriteText(SyncDisk.KindPath(me, kind), text))
-                    {
-                        return (false, (List<string>?)null, (HashSet<Guid>?)null, (List<string>?)null);
-                    }
+                    allOk &= disk.WriteText(SyncDisk.KindPath(me, kind), text);
                 }
 
                 List<string>? notesWritten = null;
@@ -302,10 +329,12 @@ public sealed class SyncRunner(
                 {
                     var (ok, done, arrived, deleted) = NoteSyncDisk.Write(disk, me, plan, imagesDirectory, zone);
                     (notesWritten, downloaded, purged) = (done, arrived, deleted);
-                    if (!ok)
-                    {
-                        return (false, notesWritten, downloaded, purged);
-                    }
+                    allOk &= ok;
+                }
+
+                if (!allOk)
+                {
+                    return (false, notesWritten, downloaded, purged);
                 }
 
                 // device.json 最后写（前面都写成了、内容变了才写；读不出来的那份不覆盖——上面没认它有没有被退回去）
@@ -319,7 +348,7 @@ public sealed class SyncRunner(
 
             if (!written.Item1)
             {
-                return result.Stop(T("同步文件夹写不进去"));
+                return result.Stop(await Task.Run(() => disk.IsUsable) ? T("同步文件夹写不进去") : T("文件夹不在了"));
             }
 
             result.Written.AddRange(writes.Keys.OrderBy(kind => kind, StringComparer.Ordinal));
@@ -387,7 +416,8 @@ public sealed class SyncRunner(
         }
 
         var deleting = outcome.Trashing + outcome.Erasing;
-        if (SyncFolderRules.ShouldBrake(deleting, outcome.Alive + outcome.Erasing) && deleting > allowance)
+        if (kind is not (SettingsSync.Kind or SettingsSync.WindowsKind) &&
+            SyncFolderRules.ShouldBrake(deleting, outcome.Alive + outcome.Erasing) && deleting > allowance)
         {
             log?.Invoke($"sync.brake {kind} deleting={deleting} allowance={allowance}");
             return new KindStep(deleting, null, null);
@@ -444,8 +474,18 @@ public sealed class SyncRunner(
         var others = new List<SyncFileData>();
         foreach (var (id, peer) in snapshot.Peers.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
-            if (id == me || !peer.Files.TryGetValue(kind, out var text) || text is null)
+            if (id == me || !peer.Files.TryGetValue(kind, out var text))
             {
+                continue;
+            }
+
+            if (text is null)
+            {
+                if (peer.Unreadable.Contains(kind))
+                {
+                    return new Merged(null, PeerUnreadable(kind, peer), string.Empty, string.Empty);
+                }
+
                 continue;
             }
 
@@ -461,13 +501,21 @@ public sealed class SyncRunner(
             }
             else
             {
-                // 只扔这一版，这一类照合。
-                log?.Invoke($"sync.peer-unreadable kind={kind}");
+                return new Merged(null, PeerUnreadable(kind, peer), string.Empty, string.Empty);
             }
         }
 
         var outcome = SyncEngine.Round(values, changed, ledger, own, others, me, now, join, joinKey);
         return new Merged(outcome, null, ToFile(kind, outcome.Own).Encode(), SyncLedgerText.Encode(outcome.Ledger));
+    }
+
+    /// <summary>别的一台的那份读不出来：这一类先不合，说是哪台（名字也读不出来时说「另一台电脑」）。</summary>
+    private string PeerUnreadable(string kind, Snapshot.Peer peer)
+    {
+        log?.Invoke($"sync.peer-unreadable kind={kind}");
+        return peer.Name is { Length: > 0 } name
+            ? T("「{0}」那份同步记录还读不出来（多半是还没下载完），读到了自己接着同步", name)
+            : T("另一台电脑那份同步记录还读不出来（多半是还没下载完），读到了自己接着同步");
     }
 
     // ---- 便签（PLAN-v13 第 3 批）----
@@ -523,7 +571,7 @@ public sealed class SyncRunner(
             {
                 NoteSyncFolder.StopKind.NewerFormat => T(NewerFormat),
                 NoteSyncFolder.StopKind.UnreadableTombstones => T("同步文件夹还没下载完"),
-                _ => T("这个文件夹不是这一组同步用的"),
+                _ => T(ReplacedFolder),
             }, null);
         }
 
@@ -680,14 +728,18 @@ public sealed class SyncRunner(
         /// <summary>便签那部分（notes 不为 null 时读）。</summary>
         public NoteSyncSnapshot? Notes { get; private init; }
 
-        /// <summary>每台的 device.json 有、却读不出来（便签那部分要看自己的）。</summary>
+        /// <summary>每台的 device.json 有、却读不出来：自己的那份这样时便签不合，别的电脑的这样时共用的图一张不删。</summary>
         public HashSet<string> BrokenDevices { get; } = new(StringComparer.Ordinal);
 
         public bool Usable { get; private init; }
 
         public string? Library { get; private init; }
 
+        /// <summary>标记有、却读不出来（还没下载完、写到一半）。</summary>
         public bool MarkerPending { get; private init; }
+
+        /// <summary>标记是更新的格式写的。</summary>
+        public bool MarkerNewer { get; private init; }
 
         public bool Foreign { get; private init; }
 
@@ -705,6 +757,9 @@ public sealed class SyncRunner(
             public long Seen { get; init; }
 
             public Dictionary<string, string?> Files { get; } = new(StringComparer.Ordinal);
+
+            /// <summary>有这个文件、却读不出来的几类（占位文件、被占着、太大）。</summary>
+            public HashSet<string> Unreadable { get; } = new(StringComparer.Ordinal);
         }
 
         public int Epoch(string device) => Peers.TryGetValue(device, out var peer) ? peer.Epoch : 0;
@@ -722,23 +777,34 @@ public sealed class SyncRunner(
             }
 
             var library = disk.Marker();
-            var ids = disk.DeviceIds();
+            // ParseMarker 只认格式 1，更新的格式按便签的读法认
+            var newer = library is null && disk.ReadText(SyncFolderRules.MarkerFile) is { } marker &&
+                        NoteSyncFolder.MarkerFrom(Encoding.UTF8.GetBytes(marker)) is { Format: > NoteSyncFolder.Format };
+            var listed = disk.ListDevices();
+            var ids = listed ?? new List<string>();
             var snapshot = new Snapshot
             {
                 Usable = true,
                 Library = library,
-                MarkerPending = library is null && disk.Exists(SyncFolderRules.MarkerFile) &&
-                                disk.ReadText(SyncFolderRules.MarkerFile) is null,
+                MarkerNewer = newer,
+                MarkerPending = library is null && !newer && disk.Exists(SyncFolderRules.MarkerFile),
                 Foreign = library is null && disk.LooksForeign(),
                 Notes = notes ? NoteSyncDisk.Read(disk, ids) : null,
             };
+            // 共用的图删不删先看「读清楚了没有」（NoteSyncSnapshot.Pending）：电脑列不出来、谁的 device.json 读不出来或刚改过，都不算清楚
+            var unclear = listed is null;
             foreach (var id in ids)
             {
                 var text = disk.ReadText(SyncDisk.DevicePath(id));
                 var parsed = text is null ? null : SyncFolderRules.ParseDevice(text);
-                if (parsed is null && disk.Exists(SyncDisk.DevicePath(id)))
+                if (disk.Exists(SyncDisk.DevicePath(id)))
                 {
-                    snapshot.BrokenDevices.Add(id);
+                    if (parsed is null)
+                    {
+                        snapshot.BrokenDevices.Add(id);
+                    }
+
+                    unclear |= parsed is null || SyncDisk.JustChanged(Path.Combine(disk.Root, SyncDisk.DevicePath(id)));
                 }
 
                 if (snapshot.Notes?.Folder.Devices.TryGetValue(id, out var noteDevice) == true)
@@ -750,10 +816,20 @@ public sealed class SyncRunner(
                 var peer = new Peer { DeviceText = text, Name = parsed?.Name, Epoch = parsed?.Epoch ?? 0, Seen = disk.LastChange(id) };
                 foreach (var kind in kinds)
                 {
-                    peer.Files[kind] = disk.ReadText(SyncDisk.KindPath(id, kind));
+                    var path = SyncDisk.KindPath(id, kind);
+                    peer.Files[kind] = disk.ReadText(path);
+                    if (peer.Files[kind] is null && disk.Exists(path))
+                    {
+                        peer.Unreadable.Add(kind);
+                    }
                 }
 
                 snapshot.Peers[id] = peer;
+            }
+
+            if (unclear && snapshot.Notes is { } part)
+            {
+                part.Pending = true;
             }
 
             return snapshot;

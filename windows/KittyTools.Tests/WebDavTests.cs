@@ -1,6 +1,6 @@
 // PLAN-v19 V1：WebDAV 客户端（Core/Sync/WebDav.cs）的纯函数和出错分类，照 mac WebDAVTests：地址拼法、文件夹里一项的网址、
 // multistatus 的几种写法（Apache、反向代理后面的整个网址、乱码、带 DTD 的）、HTTP 日期、状态码 → 出错、Retry-After 两种写法、
-// 401 带 Digest 挑战时换 Digest 的 client、断网、跳转。
+// 401 带 Digest 挑战时换 Digest 的 client、断网、跳转、「30 秒没动静」才断。
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
@@ -217,6 +217,135 @@ public sealed class WebDavTests
         var other = new WebDav(FakeDav.Account(password: "another"), transport);
         Assert.IsNotNull(other.ListAsync(Array.Empty<string>()).GetAwaiter().GetResult());
         Assert.AreEqual(2, made);
+    }
+
+    /// <summary>
+    /// 时限是「这么久没有动静」，不是整个请求从头到尾（mac timeoutIntervalForRequest；原来 HttpClient.Timeout 30 秒连正文一起算，大图永远传不完）：
+    /// 一直在收、一直在送的，总时间超过时限也不断；停住不动的到点就断，说「很久没回应」。
+    /// </summary>
+    [TestMethod]
+    public async Task TimeLimitCountsSilenceNotTheWholeRequest()
+    {
+        var idle = TimeSpan.FromSeconds(2);
+        var step = TimeSpan.FromMilliseconds(250);
+        var body = new byte[12 * (64 << 10)];
+        Random.Shared.NextBytes(body);
+        WebDav Dav(HttpMessageHandler handler, TimeSpan limit) => new(FakeDav.Account(), new WebDavTransport(new HttpClient(handler), idle: limit));
+
+        // 收、送各十二块、每块隔 0.25 秒：整个 3 秒
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var download = Dav(new Canned(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new SlowStream(body, step)) }), idle)
+            .GetAsync(new[] { "a.png" });
+        var slow = new SlowServer(step);
+        var upload = Dav(slow, idle).PutAsync(new[] { "a.png" }, body);
+        await Task.WhenAll(download, upload);
+        Assert.IsTrue(clock.Elapsed > idle, "总时间比时限长，才算验到了");
+        CollectionAssert.AreEqual(body, await download);
+        CollectionAssert.AreEqual(body, slow.Received.ToArray());
+
+        // 停住不动
+        var silent = Dav(
+            new Canned(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new SlowStream(body, TimeSpan.FromMinutes(5))) }),
+            TimeSpan.FromMilliseconds(200));
+        var stopped = await Assert.ThrowsExactlyAsync<WebDavException>(() => silent.GetAsync(new[] { "a.png" }));
+        Assert.AreEqual(WebDavError.Offline, stopped.Failure.Error);
+        Assert.AreEqual("服务器很久没回应", stopped.Failure.Reason);
+    }
+
+    /// <summary>收到一半断了：当没连上（连接中途断了），不是半截内容。</summary>
+    [TestMethod]
+    public void DroppedDownloadIsOffline()
+    {
+        var dav = new WebDav(FakeDav.Account(), new WebDavTransport(new HttpClient(
+            new Canned(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new SlowStream(new byte[1000], TimeSpan.Zero, breaks: true)) }))));
+        var failure = Assert.ThrowsExactly<WebDavException>(() => dav.GetAsync(new[] { "a.png" }).GetAwaiter().GetResult()).Failure;
+        Assert.AreEqual(WebDavError.Offline, failure.Error);
+    }
+
+    /// <summary>慢慢给的正文：一次一块（64 KB）、每块之前等一会儿；breaks：给完就断。</summary>
+    private sealed class SlowStream(byte[] data, TimeSpan delay, bool breaks = false) : Stream
+    {
+        private int _at;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => _at; set => throw new NotSupportedException(); }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_at == data.Length)
+            {
+                return breaks ? throw new IOException("断了") : 0;
+            }
+
+            await Task.Delay(delay, cancellationToken);
+            var count = Math.Min(Math.Min(buffer.Length, 64 << 10), data.Length - _at);
+            data.AsMemory(_at, count).CopyTo(buffer);
+            _at += count;
+            return count;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush()
+        {
+        }
+    }
+
+    /// <summary>慢慢收的服务器：每收一块等一会儿，收完回 201。</summary>
+    private sealed class SlowServer(TimeSpan delay) : HttpMessageHandler
+    {
+        public MemoryStream Received { get; } = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await using var sink = new SlowSink(Received, delay);
+            await request.Content!.CopyToAsync(sink, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.Created);
+        }
+    }
+
+    private sealed class SlowSink(MemoryStream target, TimeSpan delay) : Stream
+    {
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => target.Length;
+
+        public override long Position { get => target.Position; set => throw new NotSupportedException(); }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(delay, cancellationToken);
+            target.Write(buffer.Span);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush()
+        {
+        }
     }
 
     /// <summary>

@@ -322,6 +322,9 @@ internal sealed partial class NoteEditor
             return;
         }
 
+        // 选图的窗口开着时照样能点别的便签；存大图也要一会儿：插之前核对还是不是这一条（同粘贴图片）
+        var noteId = NoteId;
+        var start = (_text, Selection);
         var window = island.AppWindowId;
         var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(HiddenWindow.PickerOwner(window));
         foreach (var type in new[] { ".png", ".jpg", ".jpeg", ".gif", ".heic", ".heif", ".bmp", ".tif", ".tiff", ".webp" })
@@ -348,9 +351,9 @@ internal sealed partial class NoteEditor
         }
 
         var stored = results.Select(result => result.Stored).OfType<NoteImageStore.Stored>().ToList();
-        if (stored.Count > 0)
+        if (stored.Count > 0 && NoteId == noteId)
         {
-            InsertImages(stored);
+            InsertImages(stored, start);
         }
     }
 
@@ -432,6 +435,8 @@ internal sealed partial class NoteEditor
                 return;
             }
 
+            // 剪贴板给得慢时这一会儿可能换了一条：等完都核对一下，别贴进另一条
+            var noteId = NoteId;
             // 先后同 mac：图片文件 → 有字就粘字 → 位图（表格软件复制的单元格同时带字和位图，要的是字；「复制图片」顺带的网址不算字）
             var content = Clipboard.GetContent();
             var hasText = content.Contains(StandardDataFormats.Text) && !await IsImageWithAddressAsync(content);
@@ -441,7 +446,7 @@ internal sealed partial class NoteEditor
                 return;
             }
 
-            if (!hasText)
+            if (!hasText || NoteId != noteId)
             {
                 return;
             }
@@ -451,6 +456,11 @@ internal sealed partial class NoteEditor
             if (!plain && _markdown && content.Contains(StandardDataFormats.Html) && !InCodeBlock(NoteText.Line(_text, Selection.Location).Start))
             {
                 var html = await content.GetHtmlFormatAsync();
+                if (NoteId != noteId)
+                {
+                    return;
+                }
+
                 if (!string.IsNullOrEmpty(html) && NoteRichPaste.Markdown(NoteRichPaste.Fragment(html)) is { } markdown)
                 {
                     var at = Selection;
@@ -462,6 +472,11 @@ internal sealed partial class NoteEditor
             }
 
             var text = await content.GetTextAsync();
+            if (NoteId != noteId)
+            {
+                return;
+            }
+
             if (string.IsNullOrEmpty(text))
             {
                 if (content.Contains(StandardDataFormats.Bitmap))
@@ -557,7 +572,8 @@ internal sealed partial class NoteEditor
             return;
         }
 
-        if (BoxAt(position) is { } box)
+        // 组字没确认时不翻（mac hasMarkedText）：这一下当成点在字上，由正文框收掉组字
+        if (!_composing && BoxAt(position) is { } box)
         {
             FlipBox(box);
             e.Handled = true;
@@ -750,7 +766,7 @@ internal sealed partial class NoteEditor
         _find.SelectAll();
     }
 
-    private void HideFind()
+    public void HideFind()
     {
         if (_find is not null)
         {

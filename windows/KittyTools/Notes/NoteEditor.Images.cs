@@ -74,6 +74,12 @@ internal sealed partial class NoteEditor
             return;
         }
 
+        if (_composing)
+        {
+            WhenComposed(() => _ = LoadImagesAsync());
+            return;
+        }
+
         var noteId = NoteId;
         var wanted = _images.ToList();
         for (var index = 0; index < wanted.Count; index++)
@@ -81,9 +87,16 @@ internal sealed partial class NoteEditor
             var image = wanted[index];
             var bytes = await BytesAsync(store, image);
             var size = await store.SizeOfAsync(image);
-            if (bytes is null || size is not { } known || NoteId != noteId)
+            if (NoteId != noteId)
             {
-                continue;
+                return;
+            }
+
+            // 读图的这一会儿开始组字了：剩下的等确认了再换
+            if (_composing)
+            {
+                WhenComposed(() => _ = LoadImagesAsync());
+                return;
             }
 
             // 等的这一会儿正文可能改过：按「第几张图」重新找它现在的位置，还是同一张才换
@@ -93,9 +106,24 @@ internal sealed partial class NoteEditor
                 continue;
             }
 
-            PlaceImage(position, image, known, bytes);
+            if (bytes is not null && size is { } known)
+            {
+                _missing.Remove(image.Id);
+                PlaceImage(position, image, known, bytes);
+            }
+            else
+            {
+                // 文件不在（同步还没拿下来、被删了）、读不出来：占住「图片找不到了」那块的地方，框和字由 NoteEditor.Decor 画
+                _missing.Add(image.Id);
+                Place(position, (int)Math.Min(MissingWidth, AvailableWidth), MissingHeight, PlaceholderPng, T("图片找不到了"));
+            }
         }
     }
+
+    /// <summary>文件找不到的那几张，和它们占多大（mac NoteImageLayout 的 placeholderWidth / placeholderHeight）。</summary>
+    private readonly HashSet<Guid> _missing = new();
+    private const double MissingWidth = 200;
+    private const int MissingHeight = 44;
 
     /// <summary>第 index 个 U+FFFC 在哪（没有给 -1）。</summary>
     private int ObjectPosition(int index)
@@ -149,13 +177,18 @@ internal sealed partial class NoteEditor
     private void PlaceImage(int position, NoteImages.Image image, NoteImageRules.ImageSize size, byte[] bytes)
     {
         var (width, height) = DisplaySize(image, size);
+        Place(position, width, height, bytes, T("图片"));
+    }
+
+    private void Place(int position, int width, int height, byte[] bytes, string spoken)
+    {
         var stream = new MemoryStream(bytes, writable: false).AsRandomAccessStream();
         _applying = true;
         try
         {
             var selection = Selection;
             _box.Document.GetRange(position, position + 1).InsertImage(
-                width, height, (int)(height * 0.8), VerticalCharacterAlignment.Baseline, T("图片"), stream);
+                width, height, (int)(height * 0.8), VerticalCharacterAlignment.Baseline, spoken, stream);
             SetSelection(selection);
         }
         catch (Exception ex)
@@ -179,6 +212,7 @@ internal sealed partial class NoteEditor
         }
 
         var noteId = NoteId;
+        var start = (_text, Selection);
         var results = new List<NoteImageStore.StoreResult>();
         if (content.Contains(StandardDataFormats.StorageItems))
         {
@@ -213,7 +247,7 @@ internal sealed partial class NoteEditor
         var stored = results.Select(result => result.Stored).OfType<NoteImageStore.Stored>().ToList();
         if (stored.Count > 0 && NoteId == noteId)
         {
-            InsertImages(stored);
+            InsertImages(stored, start);
         }
 
         return true;
@@ -265,15 +299,22 @@ internal sealed partial class NoteEditor
         => Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".gif" or ".heic" or ".heif" or ".bmp"
             or ".tif" or ".tiff" or ".webp";
 
-    /// <summary>在选区那儿插几张已经存好的图（每张独占一行）：一步撤销。</summary>
-    public void InsertImages(IReadOnlyList<NoteImageStore.Stored> stored)
+    /// <summary>在选区那儿插几张已经存好的图（每张独占一行）：一步撤销。start：按下粘贴、选图那一刻的正文和选区——存图这一会儿光标可能挪了，
+    /// 正文没变就插在那儿（mac insert(images:at:)），变了插在现在的选区。</summary>
+    public void InsertImages(IReadOnlyList<NoteImageStore.Stored> stored, (string Text, NoteRange Selection) start)
     {
         if (stored.Count == 0 || _readOnly)
         {
             return;
         }
 
-        var selection = Selection;
+        if (_composing)
+        {
+            WhenComposed(() => InsertImages(stored, start));
+            return;
+        }
+
+        var selection = _text == start.Text ? start.Selection : Selection;
         var plan = NoteImages.InsertionPlan(_text, selection, stored.Count);
         // 令牌也算字节：插完超了 1 MB 就不插（同打字）
         var tokens = stored.Sum(item => System.Text.Encoding.UTF8.GetByteCount(NoteImages.Token(item.Image)) + 1);
@@ -327,7 +368,11 @@ internal sealed partial class NoteEditor
             return;
         }
 
-        if (position < _text.Length && _text[position] == ObjectChar)
+        if (_composing)
+        {
+            WhenComposed(() => _ = LoadImagesAsync());
+        }
+        else if (position < _text.Length && _text[position] == ObjectChar)
         {
             PlaceImage(position, stored.Image, stored.Size, bytes);
         }
@@ -540,20 +585,24 @@ internal sealed partial class NoteEditor
         }
 
         store.Remember(stored);
-        // 等存图的这一会儿正文可能改过、换了一条：认得出是哪张才换（没换成的新文件没人用，30 天后清掉）
-        if (CropTarget(image, picked.Index, noteId, captured) is not { } target)
-        {
-            return;
-        }
-
         var replaced = stored.Image with { Width = NoteImages.CroppedWidth(image.Width, fullWidth, rect.Width) };
-        _undo.Command(Snapshot());
-        _images[target] = replaced;
-        Publish();
-        if (await BytesAsync(store, replaced) is { } croppedBytes && target < _images.Count && _images[target] == replaced
-            && ObjectPosition(target) is var position and >= 0)
+        // 先读好：换的那一刻不再等
+        var croppedBytes = await BytesAsync(store, replaced);
+        WhenComposed(() =>
         {
-            PlaceImage(position, replaced, stored.Size, croppedBytes);
-        }
+            // 等存图、等组字确认的这一会儿正文可能改过、换了一条：认得出是哪张才换（没换成的新文件没人用，30 天后清掉）
+            if (CropTarget(image, picked.Index, noteId, captured) is not { } target)
+            {
+                return;
+            }
+
+            _undo.Command(Snapshot());
+            _images[target] = replaced;
+            Publish();
+            if (croppedBytes is not null && ObjectPosition(target) is var position and >= 0)
+            {
+                PlaceImage(position, replaced, stored.Size, croppedBytes);
+            }
+        });
     }
 }

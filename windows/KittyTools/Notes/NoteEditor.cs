@@ -90,6 +90,9 @@ internal sealed partial class NoteEditor
     private bool _readOnly;
     private bool _composing;
 
+    /// <summary>组字没确认时先欠着的几件（插图、裁好换图、图片换上来）：动字会打断组字，确认了再做（mac pendingImages / pendingCrop）。</summary>
+    private readonly List<Action> _afterComposing = new();
+
     // 组字这一回的第一下改字之前的样子（撤销只记这一份；确认后超了 1 MB 就退回它）
     private NoteUndo<NoteImages.Image>.State? _composeStart;
 
@@ -104,6 +107,9 @@ internal sealed partial class NoteEditor
     private bool _markdown = true;
     private NoteSpacing _spacing = NoteSpacing.Standard;
 
+    /// <summary>「写点什么…」的颜色：这张纸的墨 35%（mac NotePlaceholder；系统的占位灰在有颜色的纸上看不清）。换纸时只换它的颜色。</summary>
+    private readonly SolidColorBrush _placeholder = new();
+
     /// <summary>有序列表要跟着改、还没落下的编号（位置相对现在的 _text）。</summary>
     private IReadOnlyList<NoteTasks.Replacement> _numbers = Array.Empty<NoteTasks.Replacement>();
 
@@ -117,6 +123,7 @@ internal sealed partial class NoteEditor
             BorderThickness = new Thickness(0),
             Background = new SolidColorBrush(Colors.Transparent),
             Padding = new Thickness(16, 8, 16, 16),
+            PlaceholderText = T("写点什么…"),
             // Ctrl+B / I / U 这些 RichEdit 自带的格式键关掉：便签的格式是 Markdown 标记（Ctrl+B 等由我们接），存的是纯文本
             DisabledFormattingAccelerators = DisabledFormattingAccelerators.All,
             ClipboardCopyFormat = RichEditClipboardFormat.PlainText,
@@ -134,6 +141,13 @@ internal sealed partial class NoteEditor
             _box.Resources[key] = new SolidColorBrush(Colors.Transparent);
         }
 
+        _placeholder.Color = Ink(0.35);
+        foreach (var key in NoteSheetView.PlaceholderKeys)
+        {
+            _box.Resources[key] = _placeholder;
+        }
+
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_box, T("正文"));
         _box.Document.UndoLimit = 0;
         // R73：正文框自己不许拖放。RichEdit 的内部拖动是先插后删，插进去的 U+FFFC 被当成别处来的对象排队删，
         // 紧接着删原位置时图片表就错一格（往前拖丢后一张的记录，往后拖之后的字都不交）。从别的程序拖进来的图和字由外面那层接
@@ -168,11 +182,13 @@ internal sealed partial class NoteEditor
                 DispatcherQueueSafe(() => Restore(start));
                 Overflowed?.Invoke();
                 SystemSound.Beep();
+                DoAfterComposing();
                 return;
             }
 
             Settle();
             QueueRestOfStyling();
+            DoAfterComposing();
         };
         _box.PreviewKeyDown += OnPreviewKeyDown;
         _box.Paste += OnPaste;
@@ -254,6 +270,8 @@ internal sealed partial class NoteEditor
             CancelCrop();
             CancelImageDrag();
             _imageBytes.Clear();
+            _missing.Clear();
+            _afterComposing.Clear();
         }
 
         NoteId = note.Id;
@@ -281,6 +299,8 @@ internal sealed partial class NoteEditor
         _published = string.Empty;
         _undo.Clear();
         _imageBytes.Clear();
+        _missing.Clear();
+        _afterComposing.Clear();
         _composeStart = null;
         Replace(string.Empty, Array.Empty<NoteImages.Image>(), new NoteRange(0, 0));
     }
@@ -335,6 +355,7 @@ internal sealed partial class NoteEditor
 
         (_paper, _dark, _contrast, _fontSize, _markdown, _spacing) = (paper, dark, contrast, fontSize, markdown, spacing);
         _box.Foreground = new SolidColorBrush(Ink(1));
+        _placeholder.Color = Ink(0.35);
         _box.SelectionHighlightColor = new SolidColorBrush(Shade(new NoteShade(_paper.Tone(_dark).Strip, 0.35)));
         _box.FontSize = fontSize;
         foreach (var key in new[] { "TextControlForeground", "TextControlForegroundPointerOver", "TextControlForegroundFocused" })
@@ -481,6 +502,43 @@ internal sealed partial class NoteEditor
     }
 
     // ---- 改字 ----
+
+    /// <summary>现在就做；组字没确认时先欠着，确认了（这一回的字也排好了）再做。换了一条就不做了。</summary>
+    private void WhenComposed(Action step)
+    {
+        if (_composing)
+        {
+            _afterComposing.Add(step);
+        }
+        else
+        {
+            step();
+        }
+    }
+
+    private void DoAfterComposing()
+    {
+        if (_afterComposing.Count == 0)
+        {
+            return;
+        }
+
+        // 晚一拍：排在 Settle 后面
+        DispatcherQueueSafe(() =>
+        {
+            if (_composing)
+            {
+                return;
+            }
+
+            var steps = _afterComposing.ToList();
+            _afterComposing.Clear();
+            foreach (var step in steps)
+            {
+                step();
+            }
+        });
+    }
 
     private void OnTextChanging(RichEditBox sender, RichEditBoxTextChangingEventArgs args)
     {

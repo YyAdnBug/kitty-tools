@@ -149,15 +149,31 @@ public sealed class NoteDeckLayoutTests
         Assert.AreEqual(NoteDeckLayout.RevealDelay(NoteDeckLayout.RevealCap), NoteDeckLayout.RevealDelay(40));
         Assert.AreEqual(TimeSpan.FromMilliseconds(315) + pop.Settle, NoteDeckLayout.RevealLength(pop));
         // 还没开始：等剩下的、整段都在边外、透明
-        Assert.AreEqual((TimeSpan.FromMilliseconds(90), 1.0, 0.0), NoteDeckLayout.RevealAt(2, TimeSpan.Zero, pop, 0.12));
-        Assert.AreEqual(TimeSpan.FromMilliseconds(50), NoteDeckLayout.RevealAt(2, TimeSpan.FromMilliseconds(40), pop, 0.12).Wait);
+        Assert.AreEqual((TimeSpan.FromMilliseconds(90), 1.0, 0.0), NoteDeckLayout.RevealAt(2, TimeSpan.Zero, pop));
+        Assert.AreEqual(TimeSpan.FromMilliseconds(50), NoteDeckLayout.RevealAt(2, TimeSpan.FromMilliseconds(40), pop).Wait);
         // 走完了：到位、不透明
-        Assert.AreEqual((TimeSpan.Zero, 0.0, 1.0), NoteDeckLayout.RevealAt(0, TimeSpan.FromMilliseconds(500), pop, 0.12));
-        // 走到一半：已经开始、还在边外一截，淡了一半
-        var middle = NoteDeckLayout.RevealAt(1, TimeSpan.FromMilliseconds(45 + 60), pop, 0.12);
+        Assert.AreEqual((TimeSpan.Zero, 0.0, 1.0), NoteDeckLayout.RevealAt(0, TimeSpan.FromSeconds(2), pop));
+        // 走到一半：已经开始、还在边外一截，透明度和位移走同一条弹簧
+        var middle = NoteDeckLayout.RevealAt(1, TimeSpan.FromMilliseconds(45 + 60), pop);
         Assert.AreEqual(TimeSpan.Zero, middle.Wait);
         Assert.IsTrue(middle.Away is > 0 and < 1, middle.Away.ToString(CultureInfo.InvariantCulture));
-        Assert.AreEqual(0.5, middle.Opacity, 1e-9);
+        Assert.AreEqual(1 - middle.Away, middle.Opacity, 1e-9);
+    }
+
+    /// <summary>标签列那扇透明的窗只有标签和探出的那一截接鼠标：朝里还空着的那条、上下多出来的都点得到下面的程序。</summary>
+    [TestMethod]
+    public void ColumnTakesClicksOnlyAroundTheTabs()
+    {
+        var layout = Layout(3, 0, 40, 875);
+        var right = layout.ColumnClip(NoteDeckEdge.Right);
+        // 右边缘：右边贴着窗口外缘，左边只留探出的 8
+        Assert.AreEqual(layout.ColumnWidth, right.X + right.Width);
+        Assert.AreEqual(NoteDeckLayout.ColumnRoom - NoteDeckLayout.OpenReach, right.X);
+        var left = layout.ColumnClip(NoteDeckEdge.Left);
+        Assert.AreEqual(0.0, left.X);
+        Assert.AreEqual(layout.TabWidth + NoteDeckLayout.OpenReach, left.Width);
+        // 上下：装得下整列，又比窗口矮
+        Assert.IsTrue(right.Y > 0 && right.Height > layout.ColumnHeight && right.Y + right.Height < layout.ColumnHeight + 2 * NoteDeckLayout.ColumnBleed);
     }
 
     /// <summary>R108 审查：预览卡离屏幕边「标签宽 + 10」（不算标签列那扇窗朝里多出来的 8）、顶对着那张标签的顶、太靠下往上收；

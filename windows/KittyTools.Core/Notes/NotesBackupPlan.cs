@@ -51,19 +51,19 @@ public static class NotesBackupPlan
         Skip,
     }
 
-    /// <summary>打不开时的对话框（mac NotesRecovery.wording）：标题、正文、按钮和按钮对应的选择。exported：每日 JSON 备份里带着几条便签、是哪天的。</summary>
+    /// <summary>打不开时的对话框（mac NotesRecovery.wording）：标题、正文、按钮和按钮对应的选择。place：数据目录在哪；exported：每日 JSON 备份里带着几条便签、是哪天的。</summary>
     public static (string Title, string Text, string[] Buttons, Choice[] Choices) Wording(
-        string reason, DateTime? backupDay, bool lost, (DateTime Day, int Count)? exported, DateTime now)
+        string reason, DateTime? backupDay, bool lost, (DateTime Day, int Count)? exported, string place, DateTime now)
     {
         var title = T("便签打不开了");
         var fresh = T("重新开始：便签从空的开始；现在的便签数据、图片和备份一起挪开留着。");
         var skip = T("这次先不用便签：什么都不动，便签这次用不了，下次打开 Kitty Tools 时再试。");
-        var kept = T("挪开的文件不会删，在数据目录里一个「damaged-日期-时间」的文件夹里。");
+        var kept = T("挪开的文件不会删，在数据目录（{0}）里一个「damaged-日期-时间」的文件夹里。", place);
         var tail = new List<string> { kept };
         if (exported is { } saved)
         {
             tail.Add(
-                T("选了重新开始，便签的文字之后还能导回来：到 设置 › 通用 点「从备份恢复」，选 {0}那份，只勾「便签」（{1} 条；图片和「最近删除」里的不在里面）。",
+                T("选了重新开始，便签的文字之后还能导回来：到 设置 › 通用 › 备份与导出导入 点「从备份恢复」，选 {0}那份，只勾「便签」（{1} 条；图片和「最近删除」里的不在里面）。",
                     BackupPlan.Describe(saved.Day, now), saved.Count));
         }
 

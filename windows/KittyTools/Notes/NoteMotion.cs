@@ -72,9 +72,10 @@ internal static class NoteMotion
 
     /// <summary>
     /// 元素的布局位置刚挪开了 -shift：从它**现在画在**的地方（正走着的位移 + shift）沿 curve 滑回 0。连着重排几次、让位滑到一半就松手，
-    /// 都从半路接着走，不跳。不动画时直接在新位置。
+    /// 都从半路接着走，不跳。speed：一开始带着的速度（每秒多少像素；拖着的卡片松手时手的速度，mac 松手那条 glide 接上拖动的速度）。
+    /// 不动画时直接在新位置。
     /// </summary>
-    public static void SlideFrom(UIElement element, Vector2 shift, MotionCurve curve)
+    public static void SlideFrom(UIElement element, Vector2 shift, MotionCurve curve, Vector2 speed = default)
     {
         if (VisualOf(element, translation: true) is not { } visual)
         {
@@ -91,13 +92,15 @@ internal static class NoteMotion
         var compositor = visual.Compositor;
         var animation = compositor.CreateVector3KeyFrameAnimation();
         animation.SetVector3Parameter("shift", new Vector3(shift, 0));
+        animation.SetVector3Parameter("speed", new Vector3(speed, 0));
         animation.Duration = spec.Settle;
         var linear = compositor.CreateLinearEasingFunction();
         animation.InsertExpressionKeyFrame(0f, "this.StartingValue + shift", linear);
         foreach (var sample in SpringEase.Samples(spec))
         {
             var left = (1 - sample.Progress).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
-            animation.InsertExpressionKeyFrame((float)sample.At, $"(this.StartingValue + shift) * ({left})", linear);
+            var carry = sample.Carry.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+            animation.InsertExpressionKeyFrame((float)sample.At, $"(this.StartingValue + shift) * ({left}) + speed * ({carry})", linear);
         }
 
         visual.StartAnimation("Translation", animation);
@@ -357,6 +360,10 @@ internal static class NoteMotion
         storyboard.Begin();
     }
 
+    /// <summary>这一刻画在哪、多大（FrameTo 走到一半时是半路的样子）：半路换目标时从这里接着走。</summary>
+    public static RectD FrameOf(FrameworkElement element) => new(
+        Microsoft.UI.Xaml.Controls.Canvas.GetLeft(element), Microsoft.UI.Xaml.Controls.Canvas.GetTop(element), element.Width, element.Height);
+
     private static void Place(FrameworkElement element, RectD rect)
     {
         Microsoft.UI.Xaml.Controls.Canvas.SetLeft(element, rect.X);
@@ -403,8 +410,8 @@ internal static class NoteMotion
     }
 
     /// <summary>透明度沿 curve 走到 to（增删时进来 / 走掉的那几张、交叉淡变：mac 默认的淡入淡出跟着那条弹簧）；系统关了动画效果时
-    /// 换成 0.2 s 的 easeInOut（fadesWhenReduced，mac Style.Curve.reduced：全部便签窗口里的）或直接设（那叠里的）。</summary>
-    public static void FadeAlong(UIElement element, float to, MotionCurve curve, bool fadesWhenReduced = false)
+    /// 换成 0.2 s 的 easeInOut（fadesWhenReduced，mac Style.Curve.reduced：全部便签窗口里的）或直接设（那叠里的）。晚 delay 开始。</summary>
+    public static void FadeAlong(UIElement element, float to, MotionCurve curve, bool fadesWhenReduced = false, TimeSpan delay = default)
     {
         if (VisualOf(element, translation: false) is not { } visual)
         {
@@ -429,7 +436,7 @@ internal static class NoteMotion
 
         var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
         animation.SetScalarParameter("target", to);
-        Fill(visual.Compositor, animation, spec, TimeSpan.Zero);
+        Fill(visual.Compositor, animation, spec, delay);
         visual.StartAnimation("Opacity", animation);
     }
 

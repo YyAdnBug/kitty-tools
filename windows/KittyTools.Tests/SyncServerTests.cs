@@ -263,6 +263,7 @@ public sealed class SyncServerTests
         var round = a.Round(server, T0 + 10);
         Assert.IsNull(round.Failure);
         Assert.AreEqual(0, round.Uploading);
+        Assert.IsTrue(round.Direct);
         CollectionAssert.AreEquivalent(
             names, Directory.EnumerateFiles(Path.Combine(server.Root, "images")).Select(path => Path.GetFileName(path)).ToList());
         Assert.AreEqual(1, server.Requests().Count(entry => entry.StartsWith("MOVE ", StringComparison.Ordinal)));
