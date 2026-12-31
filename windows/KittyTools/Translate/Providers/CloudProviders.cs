@@ -185,12 +185,14 @@ internal static class VolcengineProvider
 
         var bytes = Encoding.UTF8.GetBytes(body.ToJsonString());
         var headers = TranslateSigning.VolcengineHeaders(accessKey, secretKey, bytes, DateTime.UtcNow);
-        using var document = await TranslateHttp.SendRawAsync(
+        // 错误写在 ResponseMetadata.Error 里（签名不对是 4xx）：先于状态码认，才分得出是密钥不对还是服务出错（PLAN-v70 R427）
+        var (status, reply) = await TranslateHttp.PostRawAsync(
             new Uri($"https://{TranslateSigning.VolcengineHost}/?{TranslateSigning.VolcengineQuery}"),
             headers, bytes, "application/json", cancellationToken);
-        var root = document.RootElement;
-        if (root.TryGetProperty("ResponseMetadata", out var metadata) &&
-            metadata.TryGetProperty("Error", out var error))
+        using var document = reply;
+        if (document?.RootElement is { ValueKind: JsonValueKind.Object } said &&
+            said.TryGetProperty("ResponseMetadata", out var metadata) && metadata.ValueKind == JsonValueKind.Object &&
+            metadata.TryGetProperty("Error", out var error) && error.ValueKind == JsonValueKind.Object)
         {
             var message = error.TryGetProperty("Message", out var value) ? value.GetString() : T("未知");
             var code = error.TryGetProperty("Code", out var codeValue) ? codeValue.GetString() ?? "" : "";
@@ -199,9 +201,10 @@ internal static class VolcengineProvider
                          code.Contains("Auth", StringComparison.Ordinal);
             throw new TranslateError(
                 T("火山翻译错误：{0}", Trim(message)),
-                config ? TranslateErrorKind.Config : TranslateErrorKind.Service);
+                config ? TranslateErrorKind.Config : TranslateErrorKind.Service, status);
         }
 
+        var root = TranslateHttp.Checked(status, document);
         var text = root.TryGetProperty("TranslationList", out var list) &&
                    list.ValueKind == JsonValueKind.Array && list.GetArrayLength() > 0 &&
                    list[0].TryGetProperty("Translation", out var translation)

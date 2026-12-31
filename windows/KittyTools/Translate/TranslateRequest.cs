@@ -10,5 +10,3 @@ namespace KittyTools;
 /// InPanel：在翻译浮窗里（附加要求只在浮窗里接上；划词替换、截图盖回要干净的译文）。
 /// </summary>
 internal sealed record TranslateRequest(string Text, Lang? From, Lang To, bool IsWord = false, bool Explains = false, bool InPanel = false);
-
-internal readonly record struct StreamDelta(string? Text, bool IsThinking = false, bool IsTruncated = false);

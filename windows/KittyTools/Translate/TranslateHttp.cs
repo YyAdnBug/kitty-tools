@@ -18,6 +18,8 @@ internal enum TranslateErrorKind
     Network,
     /// <summary>服务端出错、太频繁、额度用完、空结果、截断、中断。</summary>
     Service,
+    /// <summary>词典里没有这个词：不算出错（卡片上一行灰字、没有「重试」，PLAN-v70 R427）。</summary>
+    NotFound,
 }
 
 internal sealed class TranslateError : Exception
@@ -60,6 +62,17 @@ internal sealed class TranslateError : Exception
     /// <summary>流正常结束但服务说输出到上限了：半截照常显示，但不算完成。</summary>
     public static readonly TranslateError Truncated =
         new("只翻了前一部分：超出这个服务单次输出上限", TranslateErrorKind.Service, shared: true);
+
+    /// <summary>服务中途停下了（内容审核拦下、推理出错），已经出来一截：半截照常显示，同样不算完成（PLAN-v70 R427）。</summary>
+    public static readonly TranslateError Stopped =
+        new("服务中途停下了，后面的没出来（内容审核或服务出错）", TranslateErrorKind.Service, shared: true);
+
+    /// <summary>服务中途停下、一个字都没给。</summary>
+    public static readonly TranslateError Refused =
+        new("服务没有给译文（内容审核或服务出错）", TranslateErrorKind.Service, shared: true);
+
+    /// <summary>没翻完、半截照常显示的两种（卡片 Truncated，说明写 Message）。</summary>
+    public bool KeepsHalf => this == Truncated || this == Stopped;
 
     public static readonly TranslateError Interrupted =
         new("已中断，点重试重新翻译", TranslateErrorKind.Service, shared: true);
@@ -110,10 +123,13 @@ internal static class TranslateHttp
                 throw new TranslateError(T("服务返回的不是 JSON"), TranslateErrorKind.Service, (int)response.StatusCode);
             }
 
-            var serverMessage = (string?)null;
-            if (!response.IsSuccessStatusCode || HasServerError(document.RootElement, out serverMessage))
+            var serverMessage = AiReply.Message(document.RootElement, failed: !response.IsSuccessStatusCode);
+            if (!response.IsSuccessStatusCode || serverMessage is not null)
             {
-                throw Describe(response.StatusCode, serverMessage);
+                using (document)
+                {
+                    throw Describe(response.StatusCode, serverMessage);
+                }
             }
 
             return document;
@@ -156,28 +172,24 @@ internal static class TranslateHttp
         CancellationToken cancellationToken)
     {
         var (status, document) = await PostRawAsync(url, headers, body, contentType, cancellationToken);
-        var ok = status is >= 200 and < 300;
-        if (document is null)
+        Checked(status, document);
+        return document!;
+    }
+
+    /// <summary>PostRawAsync 拿回来的过一遍：状态码不对、不是 JSON 的照别的请求一样报。</summary>
+    public static JsonElement Checked(int status, JsonDocument? document)
+    {
+        if (status is < 200 or >= 300)
         {
-            throw ok
-                ? new TranslateError(T("服务返回的不是 JSON"), TranslateErrorKind.Service, status)
-                : Describe((HttpStatusCode)status, null);
+            throw Describe((HttpStatusCode)status, document is null ? null : AiReply.Message(document.RootElement, failed: true));
         }
 
-        if (!ok)
-        {
-            using (document)
-            {
-                throw Describe((HttpStatusCode)status, ServerMessage(document.RootElement));
-            }
-        }
-
-        return document;
+        return document?.RootElement ?? throw new TranslateError(T("服务返回的不是 JSON"), TranslateErrorKind.Service, status);
     }
 
     /// <summary>
-    /// 按原始字节发，状态码和正文原样交回来（不是 JSON 的给 null）：阿里云的错误不在 error 字段里，4xx 也要读出 Code 才知道是
-    /// 密钥错了还是限流（PLAN-v49 T1，mac 同样不走 HTTP.send）。超时、断网照别的请求一样报。
+    /// 按原始字节发，状态码和正文原样交回来（不是 JSON 的给 null）：阿里云、火山的错误不在 error 字段里，4xx 也要读出 Code 才知道是
+    /// 密钥错了还是限流（PLAN-v49 T1，PLAN-v70 R427）。超时、断网照别的请求一样报。
     /// </summary>
     public static async Task<(int Status, JsonDocument? Body)> PostRawAsync(
         Uri url,
@@ -246,18 +258,7 @@ internal static class TranslateHttp
             var text = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                string? message = null;
-                try
-                {
-                    using var document = JsonDocument.Parse(text);
-                    message = ServerMessage(document.RootElement);
-                }
-                catch (JsonException)
-                {
-                    // 不是 JSON 的错误页：只按状态码说。
-                }
-
-                throw Describe(response.StatusCode, message);
+                throw Describe(response.StatusCode, ErrorMessage(text));
             }
 
             return text;
@@ -276,14 +277,20 @@ internal static class TranslateHttp
         }
     }
 
-    /// <summary>SSE：逐行给出 data: 之后的内容（遇到 [DONE] 结束）。</summary>
+    /// <summary>
+    /// SSE：逐行给出 data: 之后的内容（遇到 [DONE] 结束）。一行 data: 都没有的，看回来的是什么（AiReply.Whole，PLAN-v70 R427）：错误照它说的报，
+    /// 整份 JSON 当一段给，网页说地址不对。
+    /// </summary>
+    /// <param name="patient">用户自己开了思考：有的服务想的时候一个字都不发，平常的 30 秒不够，按 180 秒等。</param>
     public static async IAsyncEnumerable<string> StreamAsync(
         Uri url,
         IReadOnlyDictionary<string, string> headers,
         JsonNode body,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken,
+        bool patient = false)
     {
         using var request = Build(url, headers, body);
+        var client = patient ? Local : ClientFor(url);
         HttpResponseMessage? response = null;
         Stream? stream = null;
         StreamReader? reader = null;
@@ -291,7 +298,7 @@ internal static class TranslateHttp
         {
             try
             {
-                response = await ClientFor(url).SendAsync(
+                response = await client.SendAsync(
                     request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -303,30 +310,17 @@ internal static class TranslateHttp
                 throw NetworkError(ex);
             }
 
-            if (!response.IsSuccessStatusCode)
-            {
-                var errorText = await response.Content.ReadAsStringAsync(cancellationToken);
-                string? serverMessage = null;
-                try
-                {
-                    using var document = JsonDocument.Parse(errorText);
-                    HasServerError(document.RootElement, out serverMessage);
-                }
-                catch (JsonException)
-                {
-                    // 不是 JSON 的错误体：只按状态码说。
-                }
-
-                throw Describe(response.StatusCode, serverMessage);
-            }
-
             stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             reader = new StreamReader(stream, Encoding.UTF8);
             // HttpClient.Timeout 只管到响应头（ResponseHeadersRead 之后就不管了）：服务卡住不发数据时
             // 卡片会永远停在「生成中」。每次读行都套一个空闲超时，本机 / 局域网 180 s，其余 30 s（PLAN §7.2）。
-            var idleTimeout = ReferenceEquals(ClientFor(url), Local)
+            var idleTimeout = ReferenceEquals(client, Local)
                 ? TimeSpan.FromSeconds(180)
                 : TimeSpan.FromSeconds(30);
+            var succeeded = response.IsSuccessStatusCode;
+            // 还没见过 data: 时攒着的别的行（状态码不对时整个错误说明都在这里），最多 MaxWhole 个字
+            var other = new StringBuilder();
+            var isStream = false;
             using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             while (true)
             {
@@ -352,10 +346,25 @@ internal static class TranslateHttp
 
                 if (line is null)
                 {
-                    yield break;
+                    break;
                 }
 
-                if (!Sse.TryPayload(line, out var payload) || payload.Length == 0)
+                if (!succeeded || !Sse.TryPayload(line, out var payload))
+                {
+                    if (!isStream && other.Length < MaxWhole)
+                    {
+                        other.Append(line).Append('\n');
+                    }
+                    else if (!succeeded)
+                    {
+                        break;
+                    }
+
+                    continue;
+                }
+
+                isStream = true;
+                if (payload.Length == 0)
                 {
                     continue;
                 }
@@ -366,6 +375,30 @@ internal static class TranslateHttp
                 }
 
                 yield return payload;
+            }
+
+            if (!succeeded)
+            {
+                throw Describe(response.StatusCode, ErrorMessage(other.ToString()));
+            }
+
+            if (!isStream)
+            {
+                var whole = AiReply.Whole(other.ToString());
+                if (whole.IsWebPage)
+                {
+                    throw TranslateError.Config(T("这个地址回的是网页，不是翻译结果：检查服务地址"));
+                }
+
+                if (whole.Error is { } said)
+                {
+                    throw new TranslateError(said, serverMessage: said);
+                }
+
+                if (whole.Payload is { } single)
+                {
+                    yield return single;
+                }
             }
         }
         finally
@@ -399,8 +432,22 @@ internal static class TranslateHttp
         };
     }
 
-    public static string? ServerMessage(JsonElement root)
-        => HasServerError(root, out var message) ? message : null;
+    /// <summary>不是流的回应最多看这么多字。</summary>
+    private const int MaxWhole = 1 << 20;
+
+    /// <summary>状态码不对时正文里的错误说明；不是 JSON 的只按状态码说（null）。</summary>
+    private static string? ErrorMessage(string text)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            return AiReply.Message(document.RootElement, failed: true);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     private static readonly string OpenCodeSession = Guid.NewGuid().ToString();
 
@@ -426,49 +473,6 @@ internal static class TranslateHttp
         return request;
     }
 
-    private static bool HasServerError(JsonElement root, out string? message)
-    {
-        message = null;
-        if (root.ValueKind != JsonValueKind.Object)
-        {
-            return false;
-        }
-
-        if (root.TryGetProperty("error", out var error))
-        {
-            if (error.ValueKind == JsonValueKind.Null)
-            {
-                return false;
-            }
-
-            if (error.ValueKind == JsonValueKind.Object && error.TryGetProperty("message", out var nested) &&
-                nested.ValueKind == JsonValueKind.String)
-            {
-                message = nested.GetString();
-                return true;
-            }
-
-            if (error.ValueKind == JsonValueKind.String)
-            {
-                var text = error.GetString();
-                if (!string.IsNullOrEmpty(text))
-                {
-                    message = text;
-                    return true;
-                }
-            }
-
-            if (root.TryGetProperty("message", out var top) && top.ValueKind == JsonValueKind.String)
-            {
-                message = top.GetString();
-            }
-
-            return true;
-        }
-
-        return false;
-    }
-
     private static TranslateError Describe(HttpStatusCode status, string? serverMessage)
     {
         var code = (int)status;
@@ -478,6 +482,7 @@ internal static class TranslateHttp
             401 or 403 => T("密钥无效或没有权限"),
             404 => T("服务地址或模型不存在"),
             429 => T("请求太频繁或额度已用完"),
+            456 => T("额度已用完"), // DeepL
             >= 500 => T("服务暂时不可用（{0}）", code),
             _ => T("请求失败（{0}）", code),
         };

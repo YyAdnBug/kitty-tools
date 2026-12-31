@@ -294,9 +294,7 @@ public static partial class L10nTable
 
         // ---- 翻译：浮窗、卡片、错误卡、历史、生词本
         ("前台已不是取词的程序，没有替换", "The app you selected text in isn’t in front anymore, so nothing was replaced"),
-        ("选区已经变了，没有替换", "The selection changed, so nothing was replaced"),
         ("取词的窗口已经关了，没有替换", "The window you selected text in was closed, so nothing was replaced"),
-        ("已替换原文", "Replaced the Original"),
         ("搜索翻译历史", "Search Translation History"),
         ("✓ 已复制", "✓ Copied"),
         ("{0}，译文：{1}，已收藏", "{0}, translation: {1}, favorited"),
@@ -370,16 +368,6 @@ public static partial class L10nTable
         ("盖回原图", "On the Image"),
         ("盖回原图：截图翻译和截图工具栏里的「翻译」都留在截图页里，译文按原来的位置盖回图上，可以接着标注、复制、保存。在浮窗里看：能对比几个服务、复制译文。",
             "On the image: Translate Screenshot and Translate on the screenshot toolbar stay in the screenshot editor and put the translation where the text was, so you can keep annotating, copy or save. In the panel: compare several services and copy translations."),
-        ("translate.overlayButton", "Show on Image"),
-        ("截图翻译盖回原图", "Translate Screenshots on the Image"),
-        ("把译文按原来的位置盖回刚才截的图上，钉在框选的原处", "Put the translation back on the screenshot where the text was and pin it in place"),
-        ("正在盖回原图…", "Putting the translation on the image…"),
-        ("已盖回原图", "Translation put on the image"),
-        ("钉在框选的原处", "Pinned where you selected"),
-        ("有 {0} 段放不下，没盖上", "{0|{0} segment didn’t fit and was left off|{0} segments didn’t fit and were left off}"),
-        ("没盖回去", "Couldn’t put it on the image"),
-        ("{0} 段都放不下", "{0|{0} segment didn’t fit|None of the {0} segments fit}"),
-        ("以后都这样", "Always Do This"),
         // PLAN-v41 复查 · 主会话
         // PLAN-v41 复查 · 启动器
         ("接着输入名字筛选；Enter 在资源管理器中打开", "Keep typing a name to filter; Enter opens it in File Explorer"),

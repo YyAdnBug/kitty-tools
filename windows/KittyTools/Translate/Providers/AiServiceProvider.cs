@@ -84,7 +84,7 @@ internal static class AiServiceProvider
                 // max_tokens 是 Anthropic 协议必填的：被拒也不去掉（PLAN-v41 R213）
                 await foreach (var piece in AiStreamRunner.RunAsync(
                                    url, headers, body, tiers, model,
-                                   AiStreamRunner.AnthropicDelta, cancellationToken, keepsMaxTokens: true, extra))
+                                   AiReply.Anthropic, cancellationToken, keepsMaxTokens: true, extra))
                 {
                     yield return piece;
                 }
@@ -119,7 +119,7 @@ internal static class AiServiceProvider
 
                 await foreach (var piece in AiStreamRunner.RunAsync(
                                    url, headers, body, tiers, model,
-                                   AiStreamRunner.OpenAiDelta, cancellationToken, extra: extra))
+                                   AiReply.OpenAi, cancellationToken, extra: extra))
                 {
                     yield return piece;
                 }

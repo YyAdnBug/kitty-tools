@@ -37,7 +37,7 @@ internal static class ZhipuProvider
         var headers = new Dictionary<string, string> { ["Authorization"] = $"Bearer {key}" };
         var tiers = AiEndpoint.Tiers(Endpoint, AiProtocol.OpenAi, model);
         await foreach (var piece in AiStreamRunner.RunAsync(
-                           Endpoint, headers, body, tiers, model, AiStreamRunner.OpenAiDelta, cancellationToken))
+                           Endpoint, headers, body, tiers, model, AiReply.OpenAi, cancellationToken))
         {
             yield return piece;
         }
