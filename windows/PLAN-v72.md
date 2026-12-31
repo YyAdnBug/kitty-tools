@@ -6,7 +6,8 @@
 规格 `reference/mac-0.12.1/calm.md`（两处 mac 源码里看不出来的数是写小程序量的，见它 §2）。
 `REVIEW.md`、`HANDTEST.md`、`MAC-DIFF.md`、`STATUS.md`、`AGENTS.md`、`changelog.json`、`Directory.Build.props` 没碰，要改的写在 §3–§6。
 
-- **等 island 块的一处**：`KeepAwakeHost.SyncIsland` 用了 `CapsuleActivityKind.Awake`，这个值要 island 在 `Core/CapsuleActivity.cs` 里加（已经发消息说了）。**island 没并进来之前这一处编不过**，静态检查也只剩报它。
+- **等 island 块的两处**：`KeepAwakeHost.SyncIsland` 用了 `CapsuleActivityKind.Awake`，`ReminderCenter.Calls.cs` 的 `PresentHeld` 用了 `CapsuleActivityKind.HeldReminder`。这两个值 island 已经加好（`claude/win-v62-island-7826e3` 的 `7a616f33`），这条分支上没有。
+  合并顺序是 calm 在前、island 在后，所以**只并了 calm 时单独编不过**，静态检查也会报这两处；island 并进来就好了，不用改。
 - 设置同步表：Shared +0、C 组 +0。**`Settings.Version` 5 → 6 是这一块用的**（锁屏后停），别的块接着排。`NativeMethods.txt` 没加；没加包；没加热键号。
 - 新文件：`StatusScreen/WindowFade.cs`（整扇窗口淡入淡出）、`StatusScreen/HoldRing.cs`（进度环）、`StatusScreen/PeekLayer.cs`（透出样式的眼睛）、`Shell/Motion.Calm.cs`、`App/MotionScreenProbe.Calm.cs`。
 
@@ -22,7 +23,7 @@
 | 锁着屏到点：放掉防睡眠，结束留给解锁 | `cabaef73` | 锁着时照样结束，提示没人看到 | **照做** | R449 |
 | 「辅助功能」授权中途被关掉：马上退出、说原因 | `cabaef73` | 进去时看一次前台是不是管理员程序，之后不看 | **换成 Windows 的做法**：前台换成管理员程序（先抢一次，0.3 秒后还在它那儿就退出）、钩子断了装不回来 | R449 |
 | 没给全授权时多一行怎么改 | `7b7b679b` | — | **不适用**：Windows 进状态屏不要授权 | — |
-| 状态屏、提醒的动画和交互 | 一直就有 | 见 §7 | **改了或补上 39 处**，做不到 2 处，近似 1 处 | R450–R455 |
+| 状态屏、提醒的动画和交互 | 一直就有 | 见 §7 | **改了或补上 40 处**，做不到 2 处，近似 1 处 | R450–R455 |
 | 手动保持唤醒挂在刘海两边倒数 | 一直就有 | 没有（MAC-DIFF 写着「没做」） | **补上** | R456 |
 | 点「恢复提醒」时间隔类从那一刻重新数 | 一直就有（E6） | 只有暂停到点才重新数；自己点恢复，暂停里过了点的当场就响 | **补上** | R455 |
 
@@ -57,11 +58,12 @@
 - **R453 透出的眼睛、防残影、换屏**：`PeekLayer` 用 `Recording/LayeredLayer`；`SetDrift` 给底板一根 settle；`ArrangePanels` 只重摆变了的屏。先核对：眼睛的图没有黑边 / 白边，在退出提示下面；`LayeredLayer` 的接口 rec 块没改。
 - **R454 选状态的面板**：选中圈常驻、淡进淡出；`Motion.InkTo` 换字色；悬停底 `Kitty.Fill.Hover` + 0.10 秒；带 Ctrl / Alt 的键不管；滚动跟着 snap。
 - **R455 提醒**：`ReminderScreen` 重写了露面、收掉、换屏、小字、按钮那几段；`ReminderCenter.Pause(null)` 重新数；`ReminderGlow.DisplaysChanged` 呼吸不断。先核对：`WindowFade.Vanish` 走完才 `Plate.Close()`，中间 `_closing` 是 false、点不到。
-- **R456 保持唤醒的倒数**：`KeepAwakeHost.SyncIsland`。
+- **R456 保持唤醒的倒数、压着的提醒单独一类**：`KeepAwakeHost.SyncIsland`、`ReminderCenter.Calls.cs` 的 `PresentHeld`。先核对：island 并进来以后再编；保持唤醒开着、开会时到点一条，刘海两边先露闹钟和「1」（手测 5055、5058）。
 
 ### 3.9 给别的块
 
-- **island**：① `CapsuleActivityKind` 加 `Awake`（Reminder 之后、External 之前），`VisibleActivities` 里一直为 true。② mac 开会时压着的提醒是单独一类 `heldReminder`，比 awake、external 都要紧（已经到点了）；现在用的是 `Reminder`，加了 Awake 之后会被保持唤醒的倒数盖住——请加 `HeldReminder`（External 之后、Progress 之前），再把 `ReminderCenter.Calls.cs` 的 `PresentHeld` 换过去（一个词，并的时候改也行）。③ 那个「几条」的读数 mac 用强调色（`tintsReading`），一小时以上写「4小时」。
+- **island**：① `Awake`、`HeldReminder` 两类已经加好（`7a616f33`），这边两处都换过去了：保持唤醒的倒数、开会时压着的提醒。后一个要是还用 `Reminder`，会排在保持唤醒和别的程序的后面，已经到点了却看不见。
+  ② 还差一处：压着的提醒右边那个「几条」，mac 用强调色（`tintsReading`），`NoticeActivities` 现在只有倒数最后 1 分钟换色。
 - **主会话（Motion.cs）**：`Motion.Shake` 没给缓动、六个拐点等分（mac 是直线、0.07 / 0.15 / 0.23 / 0.31 / 0.40），刘海岛报错、长截图还在用；这一块用的是 `Motion.Jolt`（`StatusScreenRules.ShakeKeys`），可以让 `Shake` 也走它。`Motion.Swing` 没人用了，能删。`Motion.Entrance` 状态屏标题那条退路（量不出字的位置）还在用。
 - **settings**：没有新行。「锁屏后停」那一行的说明不用改（没写默认值）。
 
@@ -124,7 +126,7 @@
 5052. 「边框」的提醒到点 → 四边亮起、慢慢呼吸；这时插上第二块屏 → 两块屏都亮、呼吸不从头来。点「知道了」→ 当场没。Win + L 再解锁 → 重新亮起一次。
 5053. 一条每隔 15 分钟的提醒，数到第 14 分钟时「暂停全部提醒 1 小时」，过 5 分钟点「恢复提醒」→ 不会马上响，从恢复那一刻重新数 15 分钟。暂停着的时候托盘「下一个」不列它。
 5054. 提醒设在 5 分钟内，电脑睡着跨过它、3 分钟后唤醒 → 醒来就响。跨过 10 分钟 → 「错过了提醒：…」。锁着屏跨过同样两种 → 解锁时出。
-5055. 会议软件开着麦克风时到点 → 不响，刘海两边挂闹钟和「1」；挂断约半分钟后弹一次、响一声。
+5055. 会议软件开着麦克风时到点 → 不响，刘海两边挂闹钟和「1」；挂断约半分钟后弹一次、响一声。保持唤醒开着时再来一遍 → 先露的是闹钟，不是咖啡杯。
 
 **保持唤醒**
 
@@ -259,6 +261,7 @@ points/calm.txt 的 63 行都在下面，行号照它。「改在哪」写方法
 | （`BrandButtonStyle`） | 「知道了」按下 easeOut 0.10 缩到 0.97 | 当场缩 | **改了** | `Buttons` |
 | （RS `arrangePanels`） | 换屏：还在的不动，新的补 | 全关掉重来 | **改了** | `Arrange` |
 | RC:999 1000 | 多久没碰键盘鼠标 | `GetLastInputInfo` | 一样 | — |
+| （RC `presentHeld`） | 压着的提醒单独一类 `heldReminder`，比保持唤醒、别的程序挂的都先露 | 和倒数同一类 | **改了** | `ReminderCenter.PresentHeld` |
 | （RC `pause`） | 恢复时间隔类重新数；暂停着「下一个」不列 | 不重新数；推后过的还列 | **改了** | `ReminderCenter.Pause` / `NextUp` |
 
 一句话建提醒（`ReminderPhrase` / 启动器那几行）：mac 这几天没动，识别和文案上一轮对过，行的样子和动画归 launch 块。挂在顶上的那张卡归 island 块：弹出、催促晃、换内容时的时机照旧由 `ReminderCenter` 给，没有改。
