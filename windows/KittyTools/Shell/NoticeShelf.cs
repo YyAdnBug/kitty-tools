@@ -3,7 +3,7 @@
 // 怎么认出有人拖着文件在 ShelfCatcher.cs，架子在 ShelfStore.cs，规矩在 Core IslandShelf。
 // - 暂存是胶囊的一种活动（NoticeActivities.cs，最不要紧的那一种）：架子上有东西时胶囊挂着托盘和个数，点开是那一排。mac 平时没有记号、
 //   点刘海看那一张；Windows 没有「那一张」。空着的时候从启动器「文件暂存」打开，写一句怎么用。
-// - 卡片宽 420、左右 14、上下 6。那一格高 60；放下后原地换成那一排：格子 56 × 52（图标 32、名字 10），行尾两颗 26 的圆钮。
+// - 卡片宽 420、左右 14、上下 6。那一格高 60；放下后原地换成那一排：格子 56 × 52（图标 32、名字 10），行尾三颗 26 的圆钮（共享、压缩、清空）。
 // - 正接着文件、右键菜单开着、正往外拖的时候（_shelfHeld）不按指针算进出：别处来的提示排着，放开以后先出它。
 // - 双击：第一下已经把卡片收了，第二下由 ShelfCatcher.Shield 接住，不落到下面的窗口。
 // - 核对、取图标都在后台；没核过的、没接上的只画通用图标，不去盘上取。
@@ -33,8 +33,8 @@ internal sealed partial class NoticeHost
     /// <summary>内容 392 + 左右各 14 = 卡片 420。</summary>
     private const double ShelfWidth = 392;
 
-    /// <summary>那一格亮 / 暗的过渡（mac hover 曲线，0.12 s）。</summary>
-    private const double SlotFadeSeconds = 0.12;
+    /// <summary>那一格亮 / 暗的过渡（mac Style.Curve.hover，0.1 s）。</summary>
+    private const double SlotFadeSeconds = 0.1;
 
     /// <summary>正接着文件；指针在那一格上；别按指针算进出；这张卡片是为接文件才开的。</summary>
     private bool _shelfReceiving;
@@ -72,7 +72,7 @@ internal sealed partial class NoticeHost
     internal static bool TakesShelf(int x, int y)
     {
         var suppressed = ScreenshotSession.IsActive || ScrollingCapture.Active || StatusScreenHost.Active || RecordingCountdown.Active ||
-            NoticeRules.HidesInFullScreen(SettingsService.Current.NoticeHidesInFullScreen, ForegroundBounds(), Displays.MonitorBoundsAt(x, y), pinned: false);
+            (SettingsService.Current.NoticeHidesInFullScreen && NoticeFullScreen.Covers(Displays.MonitorBoundsAt(x, y)));
         return _current is { _visible: true } host
             ? IslandShelf.Takes(suppressed, host._cardId == ShelfId, host._actions.Count > 0, host._showingPin, host._cardId is not null,
                 elsewhere: Displays.AtWindow(host._hwnd) != Displays.AtPoint(x, y))
@@ -275,10 +275,10 @@ internal sealed partial class NoticeHost
             part.Visibility = ReferenceEquals(part, shown) ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        // 原地换（放下、不接了、拿掉最后一个）：新的那一块淡入；整张刚开出来的由 ExpandActivity 淡
+        // 原地换（放下、不接了、拿掉最后一个）：新的那一块沿 settle 淡入；整张刚开出来的由 ExpandActivity 淡
         if (switched && !fresh)
         {
-            Motion.Appear(shown);
+            Motion.SettleIn(shown);
         }
 
         if (_shelfReceiving)
@@ -347,6 +347,7 @@ internal sealed partial class NoticeHost
         };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         buttons.Children.Add(ShelfButton(Glyphs.Share, T("共享全部"), () => ShareShelf(ShelfStore.Items.ToList())));
+        buttons.Children.Add(ShelfButton(Glyphs.ZipFolder, T("全部压缩成一个 ZIP"), () => CompressShelf(ShelfStore.Items.ToList())));
         buttons.Children.Add(ShelfButton(Glyphs.Close, T("清空暂存"), ClearShelf));
         _shelfNext = ShelfButton(Glyphs.ChevronDown, T("下一个活动"), () => TurnActivity(1));
         buttons.Children.Add(_shelfNext);
@@ -407,12 +408,15 @@ internal sealed partial class NoticeHost
         return button;
     }
 
-    /// <summary>那一格亮 / 暗：线、底、图标在 seconds 里换过去；亮起来时图标弹一下（关了动画效果时不弹，Motion.PopScale）。</summary>
+    /// <summary>
+    /// 那一格亮 / 暗：线、底、图标在 seconds 里换过去；亮起来、暗下去图标都弹一下（mac symbolEffect(.bounce, value: lit)）。
+    /// 刚露出来那一下（seconds 约等于 0）不弹，关了动画效果时也不弹。
+    /// </summary>
     private void LightSlot(double seconds)
     {
         Motion.Fade(_slotLit, _shelfTargeted ? 1 : 0, seconds);
         Motion.Fade(_slotGlyphLit, _shelfTargeted ? 1 : 0, seconds);
-        if (_shelfTargeted)
+        if (seconds >= SlotFadeSeconds)
         {
             Motion.PopScale(_slotIcon, 1);
         }
@@ -491,10 +495,11 @@ internal sealed partial class NoticeHost
             args.Handled = true;
             UseShelfFile(path, reveal: false);
         };
-        tile.RightTapped += (_, args) =>
+        // 右键、菜单键、读屏「显示菜单」都从这里来（mac 的几个读屏动作就是菜单里那几条）
+        tile.ContextRequested += (_, args) =>
         {
             args.Handled = true;
-            ShowShelfMenu(tile, args.GetPosition(tile));
+            ShowShelfMenu(tile, args.TryGetPosition(tile, out var at) ? at : new Windows.Foundation.Point(ShelfTile.TileWidth / 2, ShelfTile.IconSize));
         };
         tile.DragStarting += async (_, args) => await StartShelfDragAsync(tile, args);
         tile.DropCompleted += (_, args) => EndShelfDrag(tile.FilePath, args.DropResult);
@@ -591,6 +596,54 @@ internal sealed partial class NoticeHost
         }
     }
 
+    /// <summary>
+    /// 压成一个 ZIP（资源管理器右键那一套：放在第一个文件旁边、重名加「 2」、慢的带「停止」）：没接上的盘上的不算。做好的包也放进架子，
+    /// 再拖出去、共享的多半就是它。
+    /// </summary>
+    private async void CompressShelf(IReadOnlyList<string> paths)
+    {
+        if (_shelfBusy || paths.Count == 0 || Environment.TickCount64 - _contentChangedAt < ClickGraceMs)
+        {
+            return;
+        }
+
+        _shelfBusy = true;
+        try
+        {
+            var files = await ShelfStore.UsableAsync(paths);
+            if (files.Count == 0)
+            {
+                SayAway(paths[0]);
+            }
+            else
+            {
+                Log.Info($"shelf.compressing count={files.Count}");
+                LeaveShelf(new NoticeAction(string.Empty, () => _ = ExplorerArchives.CompressAsync(files, new ExplorerArchives.Choice(ArchiveFormat.Zip), Compressed)));
+            }
+        }
+        finally
+        {
+            _shelfBusy = false;
+        }
+    }
+
+    private static void Compressed(string archive)
+    {
+        if (IslandShelf.Key(archive) is { } key)
+        {
+            ShelfStore.Add(new[] { key });
+        }
+
+        Log.Info("shelf.compressed");
+        Show(T("已压缩"), T("{0} · 也放进了暂存", Path.GetFileName(archive)), NoticeTone.Success, NoticeActions.Reveal(archive), new NoticeAction(T("共享…"), () =>
+        {
+            if (_current is { } host)
+            {
+                ShareSheet.Show(WinRT.Interop.WindowNative.GetWindowHandle(host._window), new List<string> { archive });
+            }
+        }));
+    }
+
     /// <summary>用不了：还在架子上 = 它的盘没接上，收起来说一声；不在了 = 文件没了，什么都不说。</summary>
     private void SayAway(string path)
     {
@@ -654,6 +707,7 @@ internal sealed partial class NoticeHost
         Add(T("打开"), () => UseShelfFile(path, reveal: false));
         Add(T("在资源管理器中显示"), () => UseShelfFile(path, reveal: true));
         Add(T("共享…"), () => ShareShelf(new[] { path }));
+        Add(T("压缩"), () => CompressShelf(new[] { path }));
         menu.Items.Add(new MenuFlyoutSeparator());
         // 只是从架子上拿掉、文件不动：不用危险色（mac 同）
         Add(T("移除"), () =>

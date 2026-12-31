@@ -59,7 +59,8 @@ internal static partial class ExplorerArchives
         }
     }
 
-    public static async Task CompressAsync(List<string> paths, Choice choice)
+    /// <summary>done：只打一个包、打成了时交给它去说（刘海岛的暂存，PLAN-v67），不出平常那条提示。</summary>
+    public static async Task CompressAsync(List<string> paths, Choice choice, Action<string>? done = null)
     {
         var items = Present(paths);
         if (items.Count == 0)
@@ -94,7 +95,17 @@ internal static partial class ExplorerArchives
             }
 
             Log.Info($"explorer.compressed format={TarArchives.Key(choice.Format)} packs={packs.Count} made={results.Count(result => result.Archive is not null)}");
-            return () => ReportPacks(results, packs.Count);
+            return () =>
+            {
+                if (done is not null && results is [{ Archive: { } made }])
+                {
+                    done(made);
+                }
+                else
+                {
+                    ReportPacks(results, packs.Count);
+                }
+            };
         });
     }
 
