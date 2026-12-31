@@ -281,6 +281,9 @@ internal static partial class MotionScreenProbe
     /// <summary>被测的那扇窗口（底板之后提到最前面的）：没有就只提底板。</summary>
     private static IntPtr _subject;
 
+    /// <summary>底板排到任务栏后面（卡片样式的升起、下沉走着的时候排在任务栏后面：底板在任务栏前面的话整段都被它盖住）。</summary>
+    private static bool _backdropBehindTaskbar;
+
     /// <summary>
     /// 每段开始前把底板、再把被测的窗口提到置顶层的最前面（不激活）：别的程序（这台机器上是 Claude 桌面版）抢到前台、或者也置顶时会盖在底板上，
     /// 抓到的就是它的窗口。
@@ -292,8 +295,10 @@ internal static partial class MotionScreenProbe
         var topmost = (Windows.Win32.Foundation.HWND)new IntPtr(-1);
         if (_backdrop is not null)
         {
+            var taskbar = _backdropBehindTaskbar ? PanelEntrance.TaskbarAt(_work.Left + 1, _work.Top + 1) : IntPtr.Zero;
             Windows.Win32.PInvoke.SetWindowPos(
-                (Windows.Win32.Foundation.HWND)WinRT.Interop.WindowNative.GetWindowHandle(_backdrop), topmost, 0, 0, 0, 0, flags);
+                (Windows.Win32.Foundation.HWND)WinRT.Interop.WindowNative.GetWindowHandle(_backdrop),
+                taskbar != IntPtr.Zero ? (Windows.Win32.Foundation.HWND)taskbar : topmost, 0, 0, 0, 0, flags);
         }
 
         if (_subject != IntPtr.Zero)

@@ -124,7 +124,8 @@ internal sealed partial class PanelEntrance
 
     /// <summary>
     /// 这块屏上的任务栏（主显示器一条，别的屏各一条）；没有（没开「在所有显示器上显示」、换了别的外壳）是 0。有程序全屏时系统把它取消置顶、
-    /// 沉到最底下，也当没有：排到它后面的话面板会被全屏的窗口整个挡住。
+    /// 沉到最底下，也当没有：排到它后面的话面板会被全屏的窗口整个挡住。普通窗口压在它上面时一样（真机上碰到的：最大化的 Electron 窗口激活后，
+    /// 不置顶、次序却在任务栏前面）：面板跟着排到那扇窗口后面，升起那一段一帧都看不见。
     /// </summary>
     internal static IntPtr TaskbarAt(int x, int y)
     {
@@ -136,7 +137,7 @@ internal sealed partial class PanelEntrance
             {
                 if (PInvoke.MonitorFromWindow((HWND)window, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST) == monitor)
                 {
-                    return IsTopmost(window) ? window : IntPtr.Zero;
+                    return IsTopmost(window) && !IsCovered(window, x, y) ? window : IntPtr.Zero;
                 }
             }
         }
@@ -144,10 +145,34 @@ internal sealed partial class PanelEntrance
         return IntPtr.Zero;
     }
 
+    /// <summary>这块屏上有没有看得见的普通窗口（不置顶的）排在任务栏前面。只看露在这块屏上的：最大化的窗口四周多出来的那几像素不算。</summary>
+    private static bool IsCovered(IntPtr taskbar, int x, int y)
+    {
+        var screen = Displays.MonitorBoundsAt(x, y);
+        var above = GetWindow(taskbar, 3 /* GW_HWNDPREV */);
+        // 上限同 PanelStandIn.Below：数的时候别的程序换了先后，GetWindow 可能绕回来
+        for (var count = 0; above != IntPtr.Zero && count < 500; count++)
+        {
+            if (!IsTopmost(above) && PInvoke.IsWindowVisible((HWND)above) && !OpenWindows.IsCloaked(above)
+                && WindowReveal.FrameOf((HWND)above) is { IsEmpty: false } frame
+                && frame.X < screen.Right && frame.Right > screen.Left && frame.Y < screen.Bottom && frame.Bottom > screen.Top)
+            {
+                return true;
+            }
+
+            above = GetWindow(above, 3 /* GW_HWNDPREV */);
+        }
+
+        return false;
+    }
+
     internal static bool IsTopmost(IntPtr window) => (GetWindowLongPtr(window, -20 /* GWL_EXSTYLE */) & 0x8 /* WS_EX_TOPMOST */) != 0;
 
     [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     private static partial nint GetWindowLongPtr(IntPtr window, int index);
+
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr GetWindow(IntPtr window, uint command);
 
     [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial IntPtr FindWindowExW(IntPtr parent, IntPtr after, string? className, string? title);

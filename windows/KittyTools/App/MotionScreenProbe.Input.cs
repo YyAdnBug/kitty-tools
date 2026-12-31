@@ -14,11 +14,13 @@ internal static partial class MotionScreenProbe
         settings.ClipboardStyle = "list";
         HomePanel.ShowAtCursor();
         await Task.Delay(800);
+        _subject = HomePanel.HandleForProbe;
         var home = Inflate(WindowRect(HomePanel.HandleForProbe), 48, 48, 48, 48);
         await SegmentAsync("panel-01-home-dismiss", home, () => HomePanel.Hide(restoreForeground: false, fades: true), 500);
 
         OverlayHost.Show(OverlayKind.Launcher);
         await Task.Delay(800);
+        _subject = OverlayHost.HandleForProbe;
         var launcher = Inflate(WindowRect(OverlayHost.HandleForProbe), 48, 48, 48, 48);
         OverlayHost.Hide(restoreForeground: false);
         await Task.Delay(500);
@@ -35,8 +37,14 @@ internal static partial class MotionScreenProbe
         cards.Width = Math.Min(cards.Width, 1400);
         OverlayHost.Hide(restoreForeground: false);
         await Task.Delay(500);
+        _backdropBehindTaskbar = true;
+        _subject = IntPtr.Zero;
         await SegmentAsync("panel-04-rise", cards, () => OverlayHost.Show(OverlayKind.Clipboard), 900);
+        // 任务栏被普通窗口压着时底板在最前面：下沉前面板要再提到它上面
+        _subject = OverlayHost.HandleForProbe;
         await SegmentAsync("panel-05-sink", cards, () => OverlayHost.Hide(restoreForeground: false, fades: true), 600);
+        _backdropBehindTaskbar = false;
+        _subject = IntPtr.Zero;
         settings.ClipboardStyle = "list";
     }
 }
