@@ -483,7 +483,7 @@ internal sealed unsafe partial class NoticeHost
     {
         var inset = Math.Min(4, Math.Max(0, (from.Width - IslandRules.NotchWidth) / 2));
         var lift = Math.Min(3, Math.Max(0, from.Height - IslandRules.NotchHeight));
-        Morph(from with { X = from.X + inset, Width = from.Width - 2 * inset, Height = from.Height - lift }, null, dip: true);
+        Morph(@from with { X = from.X + inset, Width = from.Width - 2 * inset, Height = from.Height - lift }, null, dip: true);
         if (_dip is null)
         {
             _dip = _window.DispatcherQueue.CreateTimer();

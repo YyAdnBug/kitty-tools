@@ -1,6 +1,7 @@
 // 同步停了什么时候说（SyncAttention，照 mac 0.10.1 U1 的 NoteSyncServerTests 那几条口径）。
 using KittyTools.Core.Sync;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static KittyTools.Core.Loc;
 
 namespace KittyTools.Tests;
 

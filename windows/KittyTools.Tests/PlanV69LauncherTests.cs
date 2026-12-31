@@ -267,7 +267,7 @@ public sealed class PlanV69LauncherTests
     [TestMethod]
     public void ArchiveNames()
     {
-        Assert.AreEqual(1, TarArchives.CaseClashes(new[] { "a/Read.me", "a/README.ME", "a/", "b.txt", "__MACOSX/a/Read.me", "._b.txt" }));
+        Assert.AreEqual(1, TarArchives.CaseClashes(new[] { "a/Readme.md", "a/README.MD", "a/", "b.txt", "__MACOSX/a/Read.me", "._b.txt" }));
         Assert.AreEqual(0, TarArchives.CaseClashes(new[] { "a.txt", "a.txt", "b/a.txt" }), "同一条追加了两遍不算");
         Assert.AreEqual("が.txt", TarArchives.Recomposed("か\u3099.txt"));
         Assert.AreEqual("한글", TarArchives.Recomposed("\u1112\u1161\u11AB\u1100\u1173\u11AF"));

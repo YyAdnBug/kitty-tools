@@ -150,7 +150,7 @@ internal static partial class MemoryProbe
                 panel.Open(display.Work, display.Scale,
                     new SwitcherScene(entries, plan, SwitcherLayout.Arrange(plan, SwitcherLook.Icons, false), options, new Dictionary<string, int>(), -1, false));
                 await Task.Delay(600);
-                panel.Vanish();
+                panel.Vanish(fades: false);
                 panel.Finish();
                 panel.Close();
                 await Task.Delay(300);

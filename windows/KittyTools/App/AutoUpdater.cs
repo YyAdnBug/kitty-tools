@@ -498,14 +498,15 @@ internal static class AutoUpdater
 
             var opened = UpdateRelaunch.Read(File.ReadAllText(RelaunchRecord), DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             TryDeleteFile(RelaunchRecord);
-            var line = $"update.reopen result={opened.Result} after={opened.Seconds?.ToString() ?? "-"}s failures={opened.Failures} codes={string.Join(',', opened.Codes)}";
+            var after = opened.Seconds?.ToString() ?? "-";
+            var codes = string.Join(',', opened.Codes);
             if (opened.Result == RelaunchResult.Reopened)
             {
-                Log.Info(line);
+                Log.Info($"update.reopen result={opened.Result} after={after}s failures={opened.Failures} codes={codes}");
             }
             else
             {
-                Log.Warn(line);
+                Log.Warn($"update.reopen result={opened.Result} after={after}s failures={opened.Failures} codes={codes}");
             }
         }
         catch (Exception ex)

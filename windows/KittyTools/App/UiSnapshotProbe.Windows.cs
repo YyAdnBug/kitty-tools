@@ -66,7 +66,7 @@ internal static partial class UiSnapshotProbe
                     panel.Open(display.Work, display.Scale, scene);
                     await Task.Delay(1000);
                     await WindowShot.SaveAsync(panel.Handle, Path.Combine(directory, $"windowswitcher-{name}-{(dark ? "dark" : "light")}.png"));
-                    panel.Vanish();
+                    panel.Vanish(fades: false);
                     panel.Finish();
                     panel.Close();
                 }

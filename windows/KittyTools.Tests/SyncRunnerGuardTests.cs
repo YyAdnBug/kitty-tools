@@ -261,6 +261,8 @@ public sealed class SyncRunnerGuardTests
 
         var shared = Path.Combine(folder, NoteSyncFolder.ImagesName, orphan);
         Round();
+        // 头一轮图还不在文件夹里，账上那一条被清掉了：重新记成早就没人引用
+        ledger = NoteSyncFolder.LedgerText(new Dictionary<string, long>(StringComparer.Ordinal) { [orphan] = T0 - 40 * Day });
         Directory.CreateDirectory(Path.GetDirectoryName(shared)!);
         var other = Path.Combine(folder, SyncDisk.DevicePath("MAC-B"));
         Directory.CreateDirectory(Path.GetDirectoryName(other)!);

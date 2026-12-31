@@ -182,7 +182,17 @@ internal sealed partial class SettingsWindow
         if (!on)
         {
             var open = new Button { Content = T("去打开") };
-            open.Click += (_, _) => ShowItem(Features.IsOn(Feature.Launcher) ? "launcher.scriptsEnabled" : "general.features");
+            open.Click += (_, _) =>
+            {
+                if (Features.IsOn(Feature.Launcher))
+                {
+                    ShowItem("launcher.scriptsEnabled");
+                }
+                else
+                {
+                    ShowItem("general.features");
+                }
+            };
             _content.Children.Add(SettingsUi.Card(string.Empty, T("「脚本命令」关着，右键里不出这些脚本"), open, problem: true));
         }
 

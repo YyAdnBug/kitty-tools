@@ -28,7 +28,8 @@ public sealed class SettingsPathsTests
         Assert.AreEqual("截完图放哪", Only("挂上去（设置 › 截图「截完图放哪」）").Name);
         // 子页落到它的第一行；「›「」的写法也认
         Assert.AreEqual(SettingsIndex.In("general", "sync").First().Id, Only("看 设置 › 通用 › 同步 里").SettingId);
-        Assert.AreEqual(SettingsIndex.In("launcher", "fileScope").First().Id, Only("也能在 设置 › 启动器 ›「搜索范围」里另加").SettingId);
+        // 页上有一行和子页同名的，落在那一行（mac ownEntries 先登记行，同一条路径子页不再登记）
+        Assert.AreEqual("launcher.fileScope", Only("也能在 设置 › 启动器 ›「搜索范围」里另加").SettingId);
         // 行名对不上时退到那一页
         Assert.AreEqual("reminders", Only("跟着 设置 › 提醒 › 开会、通话时 那一档。").Page);
     }

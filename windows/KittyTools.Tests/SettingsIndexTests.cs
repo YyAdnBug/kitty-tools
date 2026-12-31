@@ -17,6 +17,8 @@ public sealed class SettingsIndexTests
         "RecordKeys", "RecordMicrophone", "AudioSource", "LauncherUseEverything", "ScreenshotCornerRadius",
         // 便签那叠放在哪块屏（mac localKeys 里的「便签放在哪块屏」）：不同步，登记它是照 mac 的 notes.deckDisplay（PLAN-v44 复查 B9）
         "NotesDeckDisplay",
+        // 刘海岛「显示在」「跳动条跟着声音跳」（PLAN-v67 R406）：只导出、不同步（同 mac）
+        "IslandDisplay", "IslandLiveBars",
     };
 
     private static readonly string[] SidebarPages =

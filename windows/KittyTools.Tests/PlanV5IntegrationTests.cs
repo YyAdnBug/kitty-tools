@@ -106,12 +106,14 @@ public sealed class SyncIntegrationTests
         Assert.AreEqual(1, a.Source<MemoryClipSource>().Rows.Count(row => row.Text == "两台都加的同一段"),
             "同一段文字只留一条");
 
-        // 写坏假 Mac 的文件：只跳过那一版，别人照合，本机不变。
+        // 写坏假 Mac 的文件：这一类这一轮不合、说是哪台（PLAN-v71 复查第 7 条，照 mac NoteSyncer.merge），本机不变；读得了再接着合。
         var macFile = Path.Combine(folder, SyncDisk.KindPath(mac.Device.Id, ClipSync.Kind));
         var macGood = File.ReadAllText(macFile);
         File.WriteAllText(macFile, "{ 这不是 JSON");
         var before = Values(a, ClipSync.Kind);
-        Assert.AreNotEqual("stopped", a.Round(folder, ref now).State);
+        var broken = a.Round(folder, ref now);
+        Assert.AreEqual("stopped", broken.State);
+        StringAssert.Contains(broken.Message, "那份同步记录还读不出来");
         AssertSameMap(before, Values(a, ClipSync.Kind), "坏文件不该改动别的电脑");
         File.WriteAllText(macFile, macGood);
 

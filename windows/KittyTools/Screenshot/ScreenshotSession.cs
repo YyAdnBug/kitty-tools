@@ -1152,7 +1152,7 @@ internal sealed partial class ScreenshotSession
             up ? ScrollDirection.Up : ScrollDirection.Down,
             autoScroll,
             (frame, output) => _ = CompleteScrollingAsync(frame, global, output),
-            Finish,
+            () => Finish(),
             note);
         return null;
     }

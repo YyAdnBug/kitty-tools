@@ -123,7 +123,7 @@ internal sealed class NoteSheetView
         {
             _overLimit = true;
             ShowFootnote();
-            NoteNotices.Announce(_footnote, NotesWindowRules.OverLimitText);
+            NoteNotices.Announce(_footnote!, NotesWindowRules.OverLimitText);
         };
         Editor.UnsavedChanged += ShowFootnote;
 

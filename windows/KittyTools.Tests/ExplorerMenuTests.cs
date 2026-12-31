@@ -230,7 +230,8 @@ public sealed class ExplorerMenuTests
     public void RegistryLayout()
     {
         const string Exe = @"C:\Program Files\Kitty Tools\KittyTools.exe";
-        ExplorerPlacement Defaults(ExplorerItem item) => ExplorerMenuRules.Placement(true, ExplorerMenuRules.DefaultTop(item));
+        // 默认关的（识别二维码、终端里用的路径、不带扩展名的名称）不算在「默认」里（同 PreviewLikeTheMac）
+        ExplorerPlacement Defaults(ExplorerItem item) => ExplorerMenuRules.Placement(ExplorerMenuRules.DefaultOn(item), ExplorerMenuRules.DefaultTop(item));
         static string? Icon(string key) => @"D:\icons\" + key + ".ico";
         var keys = ExplorerMenuRules.Layout("KittyTools", "Kitty Tools", Exe, Defaults, sevenZip: true, new[] { ".zip", ".gz" }, icon: Icon);
         var byPath = keys.ToDictionary(key => key.Path, key => key.Values);

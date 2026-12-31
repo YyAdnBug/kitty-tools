@@ -243,9 +243,6 @@ internal sealed partial class SettingsWindow
             Refresh();
         }
 
-        // 到这里才挂：SelectIcon → Refresh 用到的控件都在上面建好了（不然编译器判 CS0165）
-        icons.Picked = SelectIcon;
-
         // 照 mac 的分组（PLAN-v44 复查截图 9）：都没有组名——标题、说明、图标 ｜ 样式、两个开关、预览 ｜ 电源、自动结束 ｜ 删除
         AddDetailSection(null, titleRow, noteRow, icons.View, SettingsUi.Footnote(T("标题最多 {0} 个字，说明最多 {1} 个字。", StatusPresets.MaxTitle, StatusPresets.MaxDetail)));
         AddDetailSection(null, styles.View, blocksRow, showsTimeRow, SettingsUi.Row(previewHost));
@@ -265,6 +262,8 @@ internal sealed partial class SettingsWindow
             SaveOwn();
             BuildPage("statusScreen");
         }, enabled: canDelete, footnote: canDelete ? null : T("至少留一个状态。"));
+        // 到这里才挂：SelectIcon → Refresh 用到的都在上面建好了（不然编译器判 CS0165）
+        icons.Picked = SelectIcon;
 
         void Refresh()
         {

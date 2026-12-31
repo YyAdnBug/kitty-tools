@@ -303,7 +303,10 @@ internal static unsafe partial class NoticeAudio
 
         private Tap(IAudioClient* client, int rate, int channels)
         {
-            (_client, _channels, _bands) = (client, channels, new SoundBands(rate));
+            // 指针不能进元组
+            _client = client;
+            _channels = channels;
+            _bands = new SoundBands(rate);
         }
 
         public static Tap? Open(uint pid, int rate, int channels)
