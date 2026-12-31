@@ -65,7 +65,7 @@ enum AppCatalog {
         if !isDirectory.boolValue {
           // 访达的替身是个普通文件、名字多半不带 .app（「X 替身」）：列它指的那个 App。指的在外接盘、桌面这些读了会弹
           // 授权框的地方：只列替身自己（名字、图标是替身的），不去读里面
-          guard let target = aliasTarget(path), target.hasSuffix(".app") else { continue }
+          guard let target = try? aliasTarget(path), target.hasSuffix(".app") else { continue }
           add(target, alias: readingAsks(target) ? path : nil)
         } else if name.hasSuffix(".app") {
           add(path)
@@ -80,13 +80,14 @@ enum AppCatalog {
     return items + panes()
   }
 
-  /// 访达替身指着哪儿；不是替身（符号链接另由系统自己跟）、指的东西不在了是 nil。不弹框、不替用户连服务器 / 挂盘
-  nonisolated static func aliasTarget(_ path: String) -> String? {
+  /// 访达替身指着哪儿（替身的替身一路解到底）；不是替身（符号链接另由系统自己跟）是 nil，指的东西不在了、替身读不了就抛。
+  /// 不替用户连服务器 / 挂盘。看是不是替身不读内容；解开要读，替身在桌面这些地方时系统会问授权
+  nonisolated static func aliasTarget(_ path: String) throws -> String? {
     let url = URL(filePath: path)
     guard let kind = try? url.resourceValues(forKeys: [.isAliasFileKey, .isSymbolicLinkKey]),
       kind.isAliasFile == true, kind.isSymbolicLink != true
     else { return nil }
-    return try? URL(resolvingAliasFileAt: url, options: [.withoutUI, .withoutMounting]).path
+    return try URL(resolvingAliasFileAt: url, options: [.withoutUI, .withoutMounting]).path
   }
 
   /// 读这里面的文件系统会不会弹授权框：外接盘、网络盘，和桌面 / 文稿 / 下载 / iCloud 云盘
