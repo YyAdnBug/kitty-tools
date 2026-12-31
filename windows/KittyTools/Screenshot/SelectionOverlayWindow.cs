@@ -91,6 +91,8 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// <summary>正在拖出来的那条（还不在 _document 里，松手够大才收下）。</summary>
     private Annotation? _draft;
     private PointD _annotationStart;
+    /// <summary>荧光笔这一笔落在哪行字上（null = 没认出来，照三档的高画）。</summary>
+    private TextRow? _textRow;
     /// <summary>拖着挪的那条按下时的样子，和按下前整份标注（松手时记一步撤销，B1）。</summary>
     private Annotation? _dragOriginal;
     private IReadOnlyList<Annotation> _dragBefore = Array.Empty<Annotation>();
@@ -142,7 +144,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         _root.Children.Add(_cursorHost);
         _toolbar = BuildToolbar();
         _root.Children.Add(_toolbar);
-        _styleTray = new StyleTray(new StyleTray.Actions(Restyle, StepStyle, ShowFontMenu, Renumber, AutoRedact, BeginPicking));
+        _styleTray = new StyleTray(new StyleTray.Actions(Restyle, StepStyle, ShowFontMenu, Renumber, AutoRedact, BeginPicking, ShowStylePanel));
         Canvas.SetZIndex(_styleTray, 11);
         _root.Children.Add(_styleTray);
         Motion.FadeOnCollapse(_toolbar, BarFadeSeconds);
@@ -532,8 +534,9 @@ internal sealed partial class SelectionOverlayWindow : Window
         _canvas.Focus(FocusState.Programmatic);
     }
 
-    /// <summary>点中的最上面那条（按画的层次，规则见 Core 的 Annotation.Topmost / Contains）。</summary>
-    private Annotation? HitAnnotation(PointD point) => Annotation.Topmost(_document.Items, point, _scale);
+    /// <summary>点中的标注：选区里最上面那条，选区外只认选中的那条（规则见 Core 的 Annotation.Hit）。</summary>
+    private Annotation? HitAnnotation(PointD point)
+        => Annotation.Hit(_document.Items, point, _session.LocalTo(_screen), _document.SelectedId, _scale);
 
     /// <summary>按在选中标注的哪个手柄上（半径 7 DIP 内最近的）：按下时比选区的边优先，两者叠在一起时拖的是标注（mac）。</summary>
     private (Annotation Annotation, AnnotationHandle Handle, PointD Point)? AnnotationHandleAt(PointD point)
@@ -594,7 +597,8 @@ internal sealed partial class SelectionOverlayWindow : Window
             }
         }
 
-        _document.Replace(original.Offset(dx, dy));
+        // 至少留一截在选区里（mac kept）
+        _document.Replace(original.Offset(dx, dy).Kept(_session.LocalTo(_screen), _scale));
         _canvas.Invalidate();
     }
 
@@ -608,7 +612,8 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         var target = new PointD(_cursor.X + _dragOffset.X, _cursor.Y + _dragOffset.Y);
         _document.Replace(original.Resized(
-            _dragHandle, target, IsDown(Windows.System.VirtualKey.Shift), _scale, fromCenter: IsDown(Windows.System.VirtualKey.Menu)));
+            _dragHandle, target, IsDown(Windows.System.VirtualKey.Shift), _scale, fromCenter: IsDown(Windows.System.VirtualKey.Menu),
+            within: _session.LocalTo(_screen)));
         _canvas.Invalidate();
     }
 
@@ -620,7 +625,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
-        var copy = Duplicate(selected, 12 * _scale);
+        var copy = Duplicate(selected, 12 * _scale).Kept(_session.LocalTo(_screen), _scale);
         _document.Commit(_document.Items.Append(copy));
         _document.SelectedId = copy.Id;
         UpdateToolbarChrome();
@@ -669,7 +674,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         if (annotation.Kind is not (AnnotationKind.Arrow or AnnotationKind.Line or AnnotationKind.Highlighter))
         {
-            var bounds = ToDip(annotation.Bounds(_scale));
+            var bounds = ToDip(annotation.Outline(_session.LocalTo(_screen), _scale));
             var frame = new Windows.Foundation.Rect(
                 Math.Floor(bounds.X - 3) + 0.5, Math.Floor(bounds.Y - 3) + 0.5,
                 Math.Ceiling(bounds.Width + 6), Math.Ceiling(bounds.Height + 6));
@@ -1309,36 +1314,70 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// </summary>
     private void Restyle(Func<AnnotationStyle, AnnotationStyle> change)
     {
+        // 点托盘也是点在菜单外面：先收菜单；输着尺寸点了托盘：点别处就提交（mac restyle）
         DismissMenu();
-        AnnotationKind? owner;
-        AnnotationStyle changed;
-        if (_textEditor is null && !IsDraggingAnnotation && _document.Selected is { } selected &&
-            _document.RestyleSelected(change, annotation => AnnotationRenderer.Measured(annotation, _scale)) is { } restyled)
+        EndSizeEditing(commit: true);
+        ApplyStyle(live: false, change);
+    }
+
+    /// <summary>「更多样式」的滑杆开始拖之前的整份标注（松手时照它记一步撤销）；null = 没在拖。</summary>
+    private IReadOnlyList<Annotation>? _styleBefore;
+
+    /// <summary>
+    /// live：「更多样式」的滑杆还拖着，只改样子；松手那一下（live 是 false）才按拖之前的样子记一步撤销、记成这个工具的样式（mac applyStyle）。
+    /// </summary>
+    private void ApplyStyle(bool live, Func<AnnotationStyle, AnnotationStyle> change)
+    {
+        if (_textEditor is { } editor)
         {
-            owner = selected.Kind;
-            changed = restyled;
-        }
-        else
-        {
-            owner = _textEditor is not null ? AnnotationKind.Text : _tool;
-            changed = change(_style);
-            if (owner is null)
+            _style = change(_style);
+            editor.Apply(_style); // 打着字时改样式立刻变（T7）
+            if (!live)
             {
-                return;
+                RememberStyle(AnnotationKind.Text, _style);
             }
         }
-
-        var saved = SettingsService.Current.ScreenshotToolStyles ??= new Dictionary<string, string>();
-        AnnotationStyle.Remember(saved, owner.Value, changed);
-        SettingsService.Save();
-        if (owner == _tool || _textEditor is not null)
+        else if (!IsDraggingAnnotation && _document.Selected is { } selected)
         {
-            _style = changed;
-            _textEditor?.Apply(changed); // 打着字时改样式立刻变（T7）
+            var before = _styleBefore ?? _document.Items;
+            var restyled = AnnotationRenderer.Measured(selected with { Style = change(selected.Style) }, _scale);
+            _document.Replace(restyled);
+            _styleBefore = live ? before : null;
+            if (!live)
+            {
+                _document.RecordUndo(before);
+                var old = before.FirstOrDefault(item => item.Id == selected.Id)?.Style ?? restyled.Style;
+                RememberStyle(restyled.Kind, restyled.Style.RememberedAfter(
+                    old, AnnotationStyle.Remembered(SettingsService.Current.ScreenshotToolStyles, restyled.Kind)));
+            }
+        }
+        else if (_tool is { } tool)
+        {
+            _style = change(_style);
+            if (!live)
+            {
+                RememberStyle(tool, _style);
+            }
         }
 
         UpdateToolbarChrome();
         _canvas.Invalidate();
+        if (_menu is { } menu && menu.Label == T("更多样式") && _styleTray.MoreButton is { } more)
+        {
+            // 调出一个新颜色，托盘多一个色点，那颗钮挪了：再点它照样收得起来
+            menu.Owner = FrameOf(more);
+        }
+    }
+
+    /// <summary>记住这个工具的样式；是当前工具的话新标注也用它。</summary>
+    private void RememberStyle(AnnotationKind owner, AnnotationStyle style)
+    {
+        AnnotationStyle.Remember(SettingsService.Current.ScreenshotToolStyles ??= new Dictionary<string, string>(), owner, style);
+        SettingsService.Save();
+        if (owner == _tool)
+        {
+            _style = style;
+        }
     }
 
     /// <summary>样式托盘显示的：打着字时是这段字的，否则选中的标注的，否则新标注用的。</summary>
@@ -1501,6 +1540,15 @@ internal sealed partial class SelectionOverlayWindow : Window
         // 双击重新编辑的那条文字由输入框显示，画面上先不画它（mac syncAnnotations）
         var hidden = _textEditor?.Existing?.Id;
         IReadOnlyList<Annotation> shown = hidden is { } id ? items.Where(item => item.Id != id).ToList() : items;
+        if (shown.Count == 0 && _draft is null)
+        {
+            return;
+        }
+
+        // 只画选区里的、四角同选区的圆角：看到的就是出图的样子（mac updateAnnotationMask）
+        using var clip = Microsoft.Graphics.Canvas.Geometry.CanvasGeometry.CreateRoundedRectangle(
+            sender, ToDip(selection), SelectionRadius, SelectionRadius);
+        using var inside = ds.CreateLayer(1, clip);
         if (_draft is { Kind: AnnotationKind.Spotlight } spotlight)
         {
             AnnotationRenderer.Draw(ds, shown.Append(spotlight).ToList(), _screen, _bitmap, new PointD(0, 0), 1 / _scale, 1, selection);
@@ -1911,10 +1959,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                     {
                         // 单击放一个序号（编号 = 现有最大 + 1）并选中；按着拖就是挪它，松手一共记一步撤销
                         var before = _document.Items;
-                        var counter = new Annotation
-                        {
-                            Kind = AnnotationKind.Counter, From = point, Number = Annotation.NextCounter(before), Style = _style,
-                        };
+                        var counter = Annotation.Counter(point, _style, before, area, _scale);
                         _document.AppendLive(counter);
                         BeginMoveAnnotation(counter, point, before);
                         break;
@@ -1922,7 +1967,8 @@ internal sealed partial class SelectionOverlayWindow : Window
                     default:
                         // 拖出来的那条先放在 _draft，松手够大才收进 _document（记一步撤销）
                         _annotationStart = point;
-                        _draft = Annotation.Drawn(tool, point, point, false, _style);
+                        _draft = Annotation.Drawn(tool, point, point, false, _style, room: Annotation.Room(tool, _style, area, _scale));
+                        _textRow = tool == AnnotationKind.Highlighter ? TextRowAt(point) : null;
                         _drag = DragKind.Annotate;
                         UpdateToolbarChrome();
                         _canvas.Invalidate();
@@ -2102,7 +2148,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         if (_document.Selected is { } selected && _drag == DragKind.None && !_sizeEditing && _textEditor is null && selected.Contains(_cursor, _scale))
         {
-            StepStyle(WheelStep(e));
+            WheelStyle(WheelStep(e));
         }
     }
 
@@ -2264,11 +2310,19 @@ internal sealed partial class SelectionOverlayWindow : Window
                     _draft = draft with { Points = draft.Points.Append(point).ToArray() };
                 }
             }
-            else if (Annotation.Drawn(draft.Kind, _annotationStart, point, IsDown(Windows.System.VirtualKey.Shift),
-                         draft.Style, fromCenter: IsDown(Windows.System.VirtualKey.Menu)) is { } shaped)
+            else
             {
-                // B7：Shift = 正方形 / 正圆 / 45° 线；拖动中按下、松开都立刻重算（PollCursor 20 ms 一次）
-                _draft = shaped with { Id = draft.Id };
+                // 荧光笔落在一行字上：横着贴住这行、高度跟着字；拖离这行、按住 Alt 照旧随手画（mac 14def841）。
+                // B7：Shift = 正方形 / 正圆 / 45° 线；拖动中按下、松开都立刻重算（PollCursor 20 ms 一次）。画到选区边就停住
+                var area = _session.LocalTo(_screen);
+                var alt = IsDown(Windows.System.VirtualKey.Menu);
+                var shaped = (alt ? null : _textRow?.Mark(_annotationStart, point, _style, area, _scale)) ??
+                             Annotation.Drawn(draft.Kind, _annotationStart, point, IsDown(Windows.System.VirtualKey.Shift), _style,
+                                 fromCenter: alt, room: Annotation.Room(draft.Kind, _style, area, _scale));
+                if (shaped is not null)
+                {
+                    _draft = shaped with { Id = draft.Id };
+                }
             }
 
             _canvas.Invalidate();

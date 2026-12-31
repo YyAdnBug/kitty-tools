@@ -194,6 +194,7 @@ internal sealed class AnnotationTextBox
         _style = style;
         _box.FontSize = Math.Max(1, style.FontSize * Zoom);
         _ink.Color = AnnotationRenderer.FromArgb(style.Option == 2 ? style.InkArgb : style.PaintArgb);
+        _box.Opacity = AnnotationRenderer.TypingAlpha(style);
         Layout();
     }
 

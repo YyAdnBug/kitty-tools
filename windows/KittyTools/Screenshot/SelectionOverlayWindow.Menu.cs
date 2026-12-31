@@ -71,19 +71,21 @@ internal sealed partial class SelectionOverlayWindow
     /// </summary>
     private void PresentMenu(
         string label, IReadOnlyList<HudMenu.Entry> entries, RectD anchor, RectD? owner = null, bool byRightClick = false)
+        => PresentMenu(
+            new HudMenu(label, entries, MenuClosed) { Owner = owner ?? anchor, ByRightClick = byRightClick }, anchor);
+
+    private void PresentMenu(HudMenu menu, RectD anchor)
     {
         DismissMenu();
         _menuSelection = _session.Selection;
-        _menu = new HudMenu(label, entries, () =>
-        {
-            _menu = null;
-            MenuChanged();
-        })
-        {
-            Owner = owner ?? anchor,
-            ByRightClick = byRightClick,
-        };
+        _menu = menu;
         _menu.Show(_root, anchor, _screen.Width / _scale, _screen.Height / _scale);
+        MenuChanged();
+    }
+
+    private void MenuClosed()
+    {
+        _menu = null;
         MenuChanged();
     }
 

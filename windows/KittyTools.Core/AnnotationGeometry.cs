@@ -152,6 +152,18 @@ public readonly record struct AnnotationStyle(int Color, int Weight, int Option)
     /// <summary>「描边」文字的外描边用黑的（白字、很亮的取色）；别的用白的。</summary>
     public bool OutlinesDark => Custom is { } rgb ? Luminance(rgb) > 0.85 : Color == AnnotationPalette.White;
 
+    /// <summary>画出来的颜色的色相、饱和度、亮度，都是 0–1（「更多样式」的三条滑杆从这里起；灰色的色相是 0）。</summary>
+    public (double Hue, double Saturation, double Brightness) Hsb
+    {
+        get
+        {
+            var color = System.Drawing.Color.FromArgb(unchecked((int)PaintArgb));
+            double high = Math.Max(color.R, Math.Max(color.G, color.B));
+            double low = Math.Min(color.R, Math.Min(color.G, color.B));
+            return (color.GetHue() / 360.0, high == 0 ? 0 : (high - low) / high, high / 255);
+        }
+    }
+
     private static double Luminance(int rgb)
         => (0.299 * ((rgb >> 16) & 0xFF) + 0.587 * ((rgb >> 8) & 0xFF) + 0.114 * (rgb & 0xFF)) / 255;
 
