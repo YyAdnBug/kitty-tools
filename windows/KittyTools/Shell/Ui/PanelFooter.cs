@@ -34,6 +34,9 @@ public sealed partial class PanelFooter : Grid
     /// <summary>正在淡掉的那条提示：已经不占左半的位置，叠在换回来的状态字上面。</summary>
     private FrameworkElement? _leaving;
 
+    /// <summary>换页时正在淡掉的旧的那一排（Swap）。</summary>
+    private Grid? _swapped;
+
     public PanelFooter()
     {
         Height = 36;
@@ -176,6 +179,7 @@ public sealed partial class PanelFooter : Grid
         _noticeTimer.Stop();
         RemoveNotice();
         DropLeaving();
+        DropSwapped();
     }
 
     /// <summary>
@@ -217,6 +221,91 @@ public sealed partial class PanelFooter : Grid
     {
         Right.Children.Clear();
         _leftGroup.Children.Clear();
+    }
+
+    /// <summary>
+    /// 换页（mac 启动器 pagePhase 的 settle 交叉淡变）：眼下这一排搬到叠在上面的一份里淡掉，rebuild 摆的新一排同时淡进来。
+    /// 同一页里换选中不走这里、当场换。挂着就地提示时左半不动（提示顶掉整个左半）；_leftGroup（剪贴板多选的动词）不搬，只有启动器用它。
+    /// </summary>
+    public void Swap(Action rebuild)
+    {
+        DropSwapped();
+        var ghost = new Grid { IsHitTestVisible = false };
+        SetColumnSpan(ghost, 2);
+        var right = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = Right.Spacing,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        foreach (var button in Right.Children.ToList())
+        {
+            Right.Children.Remove(button);
+            right.Children.Add(button);
+        }
+
+        ghost.Children.Add(right);
+        var swapsLeft = !HasNotice;
+        if (swapsLeft)
+        {
+            var left = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = Left.Spacing,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            MoveChild(_leading, left);
+            if (_status.Text.Length > 0)
+            {
+                left.Children.Add(new TextBlock
+                {
+                    Text = _status.Text,
+                    FontSize = _status.FontSize,
+                    Foreground = _status.Foreground,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+            }
+
+            MoveChild(_extra, left);
+            ghost.Children.Add(left);
+        }
+
+        _swapped = ghost;
+        Children.Add(ghost);
+        rebuild();
+        Motion.Crossfade(Right, show: true, fromZero: true, animate: true);
+        if (swapsLeft)
+        {
+            Motion.Crossfade(Left, show: true, fromZero: true, animate: true);
+        }
+
+        Motion.Crossfade(ghost, show: false, fromZero: false, animate: true, () =>
+        {
+            if (ReferenceEquals(_swapped, ghost))
+            {
+                DropSwapped();
+            }
+        });
+
+        static void MoveChild(Border from, StackPanel to)
+        {
+            if (from.Child is { } child)
+            {
+                from.Child = null;
+                to.Children.Add(child);
+            }
+        }
+    }
+
+    private void DropSwapped()
+    {
+        if (_swapped is { } swapped)
+        {
+            _swapped = null;
+            Children.Remove(swapped);
+        }
     }
 
     /// <summary>

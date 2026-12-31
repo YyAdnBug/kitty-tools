@@ -26,7 +26,10 @@ public sealed partial class LauncherPanel : UserControl
     private readonly LauncherListView _list = new();
 
     /// <summary>脚本的一整页（看全文 / 全部输出）：开着时原地换掉列表（PLAN-v41 复查 MD:74）。</summary>
-    private readonly ScriptPageView _page = new() { Visibility = Visibility.Collapsed };
+    private ScriptPageView _page = new() { Visibility = Visibility.Collapsed };
+
+    /// <summary>另一张一样的：看全文按了运行时输出装进它，两张交叉淡变（mac pagePhase），换过去之后两张对调。</summary>
+    private ScriptPageView _sparePage = new() { Visibility = Visibility.Collapsed };
     private readonly LauncherHotKeyPage _hotKeyPage = new() { Visibility = Visibility.Collapsed };
 
     /// <summary>列表、脚本那一页、录快捷键那一页里现在在前面的那一块（Present 换）。</summary>
@@ -53,6 +56,9 @@ public sealed partial class LauncherPanel : UserControl
 
     /// <summary>底栏现在摆的是哪一套：没变就不重建（按 ↓ 连发时多半不变）。</summary>
     private string _footerKey = string.Empty;
+
+    /// <summary>底栏现在摆的是哪一页的（PagePhase）；刚呼出还没摆过是 null（那一次当场摆，不淡变）。</summary>
+    private int? _footerPhase;
 
     public LauncherPanel()
     {
@@ -85,7 +91,8 @@ public sealed partial class LauncherPanel : UserControl
 
         ListHost.Children.Insert(0, _list);
         ListHost.Children.Insert(1, _page);
-        ListHost.Children.Insert(2, _hotKeyPage);
+        ListHost.Children.Insert(2, _sparePage);
+        ListHost.Children.Insert(3, _hotKeyPage);
         _hotKeyPage.Changed += () =>
         {
             if (!_active)
@@ -350,6 +357,7 @@ public sealed partial class LauncherPanel : UserControl
         Wire();
         _active = true;
         _footerKey = string.Empty;
+        _footerPhase = null;
         _alternate = LauncherAlternate.None;
         Footer.HideNotice();
         SetKeyHints(false);
@@ -422,9 +430,9 @@ public sealed partial class LauncherPanel : UserControl
             }
 
             old.Visibility = Visibility.Collapsed;
-            if (old == _page)
+            if (old is ScriptPageView page)
             {
-                _page.Hide();
+                page.Hide();
             }
             else if (old == _hotKeyPage)
             {
@@ -542,7 +550,7 @@ public sealed partial class LauncherPanel : UserControl
             return;
         }
 
-        var was = _front == _page;
+        var was = _front is ScriptPageView;
         if (model.Page is not { } page)
         {
             if (was)
@@ -556,8 +564,15 @@ public sealed partial class LauncherPanel : UserControl
         }
 
         CloseMenu();
-        _page.Show(page);
+        // 看全文按了运行：输出装进另一张，两张交叉淡变；输出一行行冒出来、重跑还是同一张，当场换字
+        if (was && _page.IsReview is { } review && review != page.IsReview)
+        {
+            (_page, _sparePage) = (_sparePage, _page);
+        }
+
+        // 先露出来再换内容：收着时滚动区不排版，回不到顶上
         Present(_page, animate: true);
+        _page.Show(page);
         EmptyText.Visibility = Visibility.Collapsed;
 
         _footerKey = string.Empty;
@@ -1451,13 +1466,30 @@ public sealed partial class LauncherPanel : UserControl
     /// </summary>
     private void UpdateFooter()
     {
-        var item = SelectedItem;
-        var update = UpdateService.OfferedVersion;
         if (Model is not { } model)
         {
             return;
         }
 
+        // 换了页（列表、看全文、输出、录快捷键）和上面那一块一起交叉淡变（mac pagePhase）；同一页里换选中当场换
+        var phase = model.Page is { } page ? page.IsReview ? 1 : 2 : model.HotKeyEdit is not null ? 3 : 0;
+        var swaps = _footerPhase is { } last && last != phase;
+        _footerPhase = phase;
+        if (swaps)
+        {
+            _footerKey = string.Empty;
+            Footer.Swap(() => BuildFooter(model));
+        }
+        else
+        {
+            BuildFooter(model);
+        }
+    }
+
+    private void BuildFooter(LauncherModel model)
+    {
+        var item = SelectedItem;
+        var update = UpdateService.OfferedVersion;
         if (model.Page is { } page)
         {
             UpdatePageFooter(page);

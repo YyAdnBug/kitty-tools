@@ -156,7 +156,7 @@
 | v74 | 程序自己收的当场没 | 替换原文（`ReplaceOriginal`）、打开设置、划下一段（`TranslateHost`），截图、状态屏、便签、别的面板打开时（各自调 `TranslateHost.Hide`）都不给 `fades` | 接了 |
 | v74 | 挤压弹开动窗口本身，`PanelEntrance` 建一次留着 | 构造里建 `_entrance`，`TranslateWindow.Enter` 里 `Squeeze()`（开了「呼出面板时挤压弹开」才走） | 接了 |
 | v74 | 走着时改高写 `End` | `TranslateWindow.ResizeToContent` | 接了 |
-| v74 | 用户拖之前 `Finish()` | 拖顶栏（`OnTopBarPointerPressed`）、拖边（`_resize.Started`） | 接了 |
+| v74 | 用户拖之前 `Finish()` | 拖背景（`OnBackgroundPressed`）、拖边（`_resize.Started`） | 接了 |
 | v74 | 收走之前 `Stop()` | 下次露面前 `Stop()`（`ShowCore`）；收的时候用的是 `Finish()`：紧接着要记位置，停在半路会把窄一成的框记下来，这时窗口已经藏了，看不见 | 接了，写法不同 |
 | v74 | 不再用 `Motion.SqueezeIn` | 翻译这边没有了 | 接了 |
 | v74 | 文字链接用手形光标 | `TranslateCardView.LinkButton`（重试、换一个免费服务、打开设置）：正文里的 `Hyperlink`，自带手形；没换 `HyperlinkButton`，讲述人念的是「链接」、不是「按钮」 | 光标接了 |

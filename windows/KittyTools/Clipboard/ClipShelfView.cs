@@ -149,6 +149,7 @@ internal sealed partial class ClipShelfView : Grid
             return;
         }
 
+        Motion.StopScroll(_scroll);
         _scroll.UpdateLayout();
         if (MotionCurves.Effective(curve, Motion.Reduced) is { } spring && XamlRoot is not null)
         {
@@ -303,9 +304,8 @@ internal sealed partial class ClipShelfView : Grid
             return;
         }
 
-        // 一格 120：横着走 120 × 0.8（和系统一格滚三行差不多远）；往下拨往右
-        var target = Math.Clamp(_scroll.HorizontalOffset - point.Properties.MouseWheelDelta * 0.8, 0, _scroll.ScrollableWidth);
-        _scroll.ChangeView(target, null, null, disableAnimation: true);
+        // 一格 120：横着走 120 × 0.8（和系统一格滚三行差不多远）；往下拨往右，滑过去（连拨接着往下算），不一格一跳
+        Motion.ScrollBy(_scroll, -point.Properties.MouseWheelDelta * 0.8, horizontal: true);
         e.Handled = true;
     }
 

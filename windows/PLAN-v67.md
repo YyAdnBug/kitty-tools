@@ -292,7 +292,7 @@
 |---|---|---|---|---|
 | IslandBoard.swift:71 | 收起的菜单栏图标 | — | 没有这个功能 | — |
 | IslandBoard.swift:215 | 点最近的提示那一行 = 第一个按钮 | 一样 | 一样 | `NoticeBoard` |
-| IslandShelf.swift:254 | 那一格 ↔ 那一排：settle 淡变 | .12 秒 | 一样 | `FillShelfCard` → `Motion.SettleIn` |
+| IslandShelf.swift:254 | 那一格 ↔ 那一排：settle 淡变 | .12 秒 | 一样（第二遍复查补：旧的那块原来当场没了，现在一起淡掉） | `FillShelfCard` → `SwitchShelf` |
 | IslandShelf.swift:265、284 | 亮起来、暗下去：.1 秒换色，图标都弹；一开出来是暗的 | .12 秒、只有亮起来弹、一开出来就是亮的 | 一样 | `LightSlot`、`ReceiveShelf` |
 | IslandShelf.swift:313、319 | 格子增减：.9 缩放 + 淡，让位走 settle | 一样 | 一样 | `FillTiles` |
 | IslandShelf.swift:342 | 行尾三颗钮的悬停提示 | 两颗 | 一样（多「全部压缩成一个 ZIP」） | `BuildShelfPanel` |

@@ -56,6 +56,9 @@ internal sealed partial class NoticeHost
     private StackPanel _shelfTiles = null!;
     private Button _shelfNext = null!;
     private StackPanel _shelfEmpty = null!;
+
+    /// <summary>三块里该显示的那一块（刚换下来的还在淡，看 Visibility 不准）。</summary>
+    private FrameworkElement? _shelfShown;
     private TextBlock _shelfHint = null!;
     private readonly Dictionary<string, ShelfTile> _tiles = new(StringComparer.OrdinalIgnoreCase);
 
@@ -124,7 +127,12 @@ internal sealed partial class NoticeHost
     {
         var host = _current is { _cardId: ShelfId } open ? open : null;
         host?.ForgetShelf();
-        host?._shelfScroll.ChangeView(0, null, null, disableAnimation: true);
+        if (host is not null)
+        {
+            Motion.StopScroll(host._shelfScroll);
+            host._shelfScroll.ChangeView(0, null, null, disableAnimation: true);
+        }
+
         // 存设置会当场通知胶囊跟上（OnActivitySettingsChanged → 那一格换成那一排）
         var added = ShelfStore.Add(files);
         Log.Info($"shelf.dropped files={files.Count} added={added} total={ShelfStore.Items.Count}");
@@ -264,17 +272,8 @@ internal sealed partial class NoticeHost
         AutomationProperties.SetName(_root, _shelfOnly ? T("文件暂存") : T("刘海岛"));
         var count = ShelfStore.Items.Count;
         FrameworkElement shown = _shelfReceiving ? _shelfSlot : count > 0 ? _shelfRow : _shelfEmpty;
-        var switched = shown.Visibility == Visibility.Collapsed;
-        foreach (var part in new FrameworkElement[] { _shelfSlot, _shelfRow, _shelfEmpty })
-        {
-            part.Visibility = ReferenceEquals(part, shown) ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        // 原地换（放下、不接了、拿掉最后一个）：新的那一块沿 settle 淡入；整张刚开出来的由 ExpandActivity 淡
-        if (switched && !fresh)
-        {
-            Motion.SettleIn(shown);
-        }
+        var switched = !ReferenceEquals(_shelfShown, shown);
+        SwitchShelf(shown, fresh);
 
         if (_shelfReceiving)
         {
@@ -289,6 +288,56 @@ internal sealed partial class NoticeHost
 
         _shelfNext.Visibility = VisibleActivities().Count > 0 ? more : Visibility.Collapsed;
         FillTiles(animated: !fresh && !switched);
+    }
+
+    /// <summary>
+    /// 三块之间换（mac IslandShelfBlock 的 settle 交叉淡变）：放下、不接了、拿掉最后一个是原地换，旧的淡出、新的淡入；整张刚开出来的
+    /// （fresh）当场到位，由 ExpandActivity 淡。旧的淡着时用负的下外边距让出高度：卡片马上按新的那一块定高，不等它淡完。
+    /// </summary>
+    private void SwitchShelf(FrameworkElement shown, bool fresh)
+    {
+        var last = _shelfShown;
+        _shelfShown = shown;
+        shown.IsHitTestVisible = true;
+        shown.Margin = ShelfMargin(shown);
+        var returning = shown.Visibility == Visibility.Visible;
+        shown.Visibility = Visibility.Visible;
+        if (fresh || last is null)
+        {
+            foreach (var part in new FrameworkElement[] { _shelfSlot, _shelfRow, _shelfEmpty })
+            {
+                if (!ReferenceEquals(part, shown))
+                {
+                    part.Visibility = Visibility.Collapsed;
+                }
+            }
+
+            Motion.Unfade(shown);
+            return;
+        }
+
+        if (ReferenceEquals(last, shown))
+        {
+            return;
+        }
+
+        last.IsHitTestVisible = false;
+        var margin = ShelfMargin(last);
+        last.Margin = new Thickness(margin.Left, margin.Top, margin.Right, -(margin.Top + last.ActualHeight));
+        Motion.Crossfade(shown, show: true, fromZero: !returning, animate: true);
+        Motion.Crossfade(last, show: false, fromZero: false, animate: true, () =>
+        {
+            if (!ReferenceEquals(_shelfShown, last))
+            {
+                last.Visibility = Visibility.Collapsed;
+            }
+        });
+    }
+
+    private Thickness ShelfMargin(FrameworkElement part)
+    {
+        var inset = ReferenceEquals(part, _shelfRow) ? 6 : ReferenceEquals(part, _shelfEmpty) ? 12 : 0;
+        return new Thickness(0, inset, 0, inset);
     }
 
     private Grid BuildShelfPanel()
@@ -324,7 +373,8 @@ internal sealed partial class NoticeHost
         };
         label.Children.Add(_slotIcon);
         label.Children.Add(texts);
-        _shelfSlot = new Grid { Height = 60, Visibility = Visibility.Collapsed };
+        // 三块都贴顶：淡着的那一块让出了高度，居中的话会往下窜
+        _shelfSlot = new Grid { Height = 60, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
         _shelfSlot.Children.Add(idle);
         _shelfSlot.Children.Add(_slotLit);
         _shelfSlot.Children.Add(label);
@@ -346,7 +396,7 @@ internal sealed partial class NoticeHost
         buttons.Children.Add(ShelfButton(Glyphs.Close, T("清空暂存"), ClearShelf));
         _shelfNext = ShelfButton(Glyphs.ChevronDown, T("下一个活动"), () => TurnActivity(1));
         buttons.Children.Add(_shelfNext);
-        _shelfRow = new Grid { Margin = new Thickness(0, 6, 0, 6), Visibility = Visibility.Collapsed };
+        _shelfRow = new Grid { VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
         _shelfRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _shelfRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(buttons, 1);
@@ -358,8 +408,8 @@ internal sealed partial class NoticeHost
         {
             Orientation = Orientation.Horizontal,
             Spacing = 6,
-            Margin = new Thickness(0, 12, 0, 12),
             HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
             Visibility = Visibility.Collapsed,
         };
         _shelfEmpty.Children.Add(new FontIcon { Glyph = Glyphs.Shelf, FontSize = 12, Foreground = new SolidColorBrush(White(115)) });
@@ -523,14 +573,13 @@ internal sealed partial class NoticeHost
     /// <summary>滚轮在那一排上：放不下时横着滚（往下拨往右），返回 true；放得下是 false（照旧换下一个活动）。</summary>
     private bool ScrollShelf(int delta)
     {
-        if (_shelfPanel is null || _shelfReceiving || _shelfRow.Visibility != Visibility.Visible || _shelfScroll.ScrollableWidth < 1)
+        if (_shelfPanel is null || !ReferenceEquals(_shelfShown, _shelfRow) || _shelfScroll.ScrollableWidth < 1)
         {
             return false;
         }
 
-        // 一格 120 走 96，同剪贴板的卡片架
-        var target = Math.Clamp(_shelfScroll.HorizontalOffset - delta * 0.8, 0, _shelfScroll.ScrollableWidth);
-        _shelfScroll.ChangeView(target, null, null, disableAnimation: true);
+        // 一格 120 走 96、滑过去，同剪贴板的卡片架
+        Motion.ScrollBy(_shelfScroll, -delta * 0.8, horizontal: true);
         return true;
     }
 

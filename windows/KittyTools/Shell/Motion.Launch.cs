@@ -100,21 +100,23 @@ internal static partial class Motion
 
     /// <summary>
     /// 键盘滚一段（mac withAnimation(Style.Curve.scroll)，easeOut 0.15）：接着上一段还没走完的终点往下算（连按不会原地踏步）；
-    /// 减弱动画、已经在头尾时瞬时。
+    /// 减弱动画、已经在头尾时瞬时。horizontal：横着走（竖着拨滚轮、横着滚的那几排，一格也是这样滑过去）。
     /// </summary>
-    public static void ScrollBy(ScrollViewer scroller, double delta)
+    public static void ScrollBy(ScrollViewer scroller, double delta, bool horizontal = false)
     {
-        var from = scroller.VerticalOffset;
+        var from = horizontal ? scroller.HorizontalOffset : scroller.VerticalOffset;
         var running = Scrolls.TryGetValue(scroller, out var last) ? last : null;
-        var to = Math.Clamp((running?.To ?? from) + delta, 0, scroller.ScrollableHeight);
+        var to = Math.Clamp((running?.To ?? from) + delta, 0, horizontal ? scroller.ScrollableWidth : scroller.ScrollableHeight);
         running?.Stop();
         if (Reduced || Math.Abs(to - from) < 0.5)
         {
-            scroller.ChangeView(null, to, null, disableAnimation: true);
+            Go(to);
             return;
         }
 
         var started = Stopwatch.GetTimestamp();
+        void Go(double offset) => scroller.ChangeView(horizontal ? offset : null, horizontal ? null : offset, null, disableAnimation: true);
+
         void Stop()
         {
             CompositionTarget.Rendering -= Step;
@@ -126,7 +128,7 @@ internal static partial class Motion
             var progress = Math.Min(1, Stopwatch.GetElapsedTime(started).TotalSeconds / ScrollSeconds);
             // easeOut：同 cubic-bezier(0, 0, 0.58, 1) 差不到 2%，一条式子就够
             var eased = 1 - Math.Pow(1 - progress, 1.8);
-            scroller.ChangeView(null, from + (to - from) * eased, null, disableAnimation: true);
+            Go(from + (to - from) * eased);
             if (progress >= 1)
             {
                 Stop();
@@ -135,5 +137,14 @@ internal static partial class Motion
 
         Scrolls.AddOrUpdate(scroller, new Scrolling(to, Stop));
         CompositionTarget.Rendering += Step;
+    }
+
+    /// <summary>ScrollBy 还没走完就停在眼下：自己要定位之前调（回到头上、追选中的那张），不然剩下的那段接着把它拉走。</summary>
+    public static void StopScroll(ScrollViewer scroller)
+    {
+        if (Scrolls.TryGetValue(scroller, out var running))
+        {
+            running.Stop();
+        }
     }
 }

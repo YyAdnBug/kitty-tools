@@ -395,6 +395,19 @@ public sealed class PlanV29HomeTests
         Assert.IsTrue(rows[1].Owner.HasWindow);
     }
 
+    /// <summary>每 2 秒读回来一遍：只有内存变了算一样（只换那几个字），别的变了才整页重画。</summary>
+    [TestMethod]
+    public void SamePortRowsIgnoreMemory()
+    {
+        var before = new[] { Row(100, 3000, 8080), Row(200, 5432) };
+        PortListener With(PortListener row, Func<PortOwner, PortOwner> change) => row with { Owner = change(row.Owner) };
+        Assert.IsTrue(HomeDetail.SameRows(before, new[] { With(Row(100, 3000, 8080), owner => owner with { MemoryBytes = 2_000_000 }), Row(200, 5432) }));
+        Assert.IsFalse(HomeDetail.SameRows(before, new[] { Row(100, 3000, 8080) }), "少了一行");
+        Assert.IsFalse(HomeDetail.SameRows(before, new[] { Row(200, 5432), Row(100, 3000, 8080) }), "换了先后");
+        Assert.IsFalse(HomeDetail.SameRows(before, new[] { Row(100, 3000), Row(200, 5432) }), "少听一个端口");
+        Assert.IsFalse(HomeDetail.SameRows(before, new[] { With(before[0], owner => owner with { HasWindow = true }), before[1] }), "「结束」变「退出」");
+    }
+
     /// <summary>端口行的项目目录（PLAN-v45 复查 §8.3，mac Processes.listeners 的 directory）：家目录缩成 ~、系统目录和空的不写、去掉结尾的「\」。</summary>
     [TestMethod]
     public void PortRowsShowProjectDirectory()

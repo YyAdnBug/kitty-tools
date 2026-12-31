@@ -129,6 +129,16 @@ public static class HomeDetail
             .ToList();
     }
 
+    /// <summary>
+    /// 两次读回来画出来的行是不是一样（内存不算，它每次都在变）：一样就不用整页重画，只换内存那几个字——重画会把悬停、按到一半的点击冲掉。
+    /// </summary>
+    public static bool SameRows(IReadOnlyList<PortListener> before, IReadOnlyList<PortListener> after)
+        => before.Count == after.Count && before.Zip(after).All(pair =>
+            Bare(pair.First.Owner) == Bare(pair.Second.Owner) && pair.First.Ports.SequenceEqual(pair.Second.Ports));
+
+    /// <summary>去掉不画的（Ports 是没按父进程减过的那份，画的是 PortListener.Ports）和每次都变的。</summary>
+    private static PortOwner Bare(PortOwner owner) => owner with { MemoryBytes = 0, Ports = Array.Empty<int>() };
+
     /// <summary>按钮上的字（mac PortRow.endTitle）：有窗口的应用是退出（先发 WM_CLOSE），别的是结束。</summary>
     public static string EndTitle(bool app, bool force, bool armed)
     {

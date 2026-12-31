@@ -118,11 +118,13 @@ internal sealed partial class TranslateWindow : Window
     private int _widthDip = (int)TranslateSession.DefaultWidth;
     private (int X, int Y)? _dragStartCursor;
     private (int X, int Y)? _dragStartWindow;
+    private bool _dragging;
 
     public TranslateWindow()
     {
         Title = T("{0} 翻译", Paths.ProductName);
-        _root = new Grid { RequestedTheme = Theme.ElementTheme };
+        // 透明的底：空着的地方也接得住按下（拖着挪窗口）
+        _root = new Grid { RequestedTheme = Theme.ElementTheme, Background = new SolidColorBrush(Colors.Transparent) };
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -200,10 +202,18 @@ internal sealed partial class TranslateWindow : Window
         _topBar.Children.Add(_languages);
         _topBar.Children.Add(_copyBadge);
         _topBar.Children.Add(_tools);
-        _topBar.PointerPressed += OnTopBarPointerPressed;
-        _topBar.PointerMoved += OnTopBarPointerMoved;
-        _topBar.PointerReleased += (_, _) => EndDrag();
-        _topBar.PointerCaptureLost += (_, _) => EndDrag();
+        // 背景哪里都拖得动（mac isMovableByWindowBackground）：只收没被控件处理掉的按下，挪动、松手连处理过的也收（同 OverlayWindow）
+        _root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnBackgroundPressed), handledEventsToo: false);
+        _root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnBackgroundMoved), handledEventsToo: true);
+        _root.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => EndDrag()), handledEventsToo: true);
+        _root.PointerCaptureLost += (_, e) =>
+        {
+            // 里面的控件丢了捕获也冒泡到这里，不算
+            if (ReferenceEquals(e.OriginalSource, _root))
+            {
+                EndDrag();
+            }
+        };
 
         // ---- 原文框：输入框 + 方向说明 + 一行操作，外面一层画底和焦点环
         _source = new TextBox
@@ -2215,16 +2225,16 @@ internal sealed partial class TranslateWindow : Window
         AppWindow.MoveAndResize(new RectInt32(placed.X, placed.Y, placed.Width, placed.Height));
     }
 
-    // ---- 拖动顶栏挪窗口
+    // ---- 拖动背景挪窗口
 
-    private void OnTopBarPointerPressed(object sender, PointerRoutedEventArgs e)
+    private void OnBackgroundPressed(object sender, PointerRoutedEventArgs e)
     {
-        if (InsideButton(e.OriginalSource as DependencyObject))
+        if (!e.GetCurrentPoint(_root).Properties.IsLeftButtonPressed ||
+            IsControl(e.OriginalSource as DependencyObject, e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch))
         {
             return;
         }
 
-        _topBar.CapturePointer(e.Pointer);
         _entrance.Finish();
         PInvoke.GetCursorPos(out var cursor);
         _dragStartCursor = (cursor.X, cursor.Y);
@@ -2232,11 +2242,16 @@ internal sealed partial class TranslateWindow : Window
         _dragStartWindow = (position.X, position.Y);
     }
 
-    private static bool InsideButton(DependencyObject? element)
+    /// <summary>
+    /// 按在按钮、输入框、能选的字、滚动条、能拖出去的东西上：不拖。翻译历史的列表也不拖；卡片那一块的空白处用鼠标拖得动，手指是滚动。
+    /// </summary>
+    private bool IsControl(DependencyObject? element, bool touch)
     {
         while (element is not null)
         {
-            if (element is ButtonBase)
+            if (element is ButtonBase or TextBox or ScrollBar or Thumb or RichTextBlock { IsTextSelectionEnabled: true } or
+                    TextBlock { IsTextSelectionEnabled: true } or UIElement { CanDrag: true } ||
+                (element is ScrollViewer && (touch || !ReferenceEquals(element, _cardsScroll))))
             {
                 return true;
             }
@@ -2247,28 +2262,47 @@ internal sealed partial class TranslateWindow : Window
         return false;
     }
 
-    private void OnTopBarPointerMoved(object sender, PointerRoutedEventArgs e)
+    private void OnBackgroundMoved(object sender, PointerRoutedEventArgs e)
     {
         if (_dragStartCursor is not { } start || _dragStartWindow is not { } origin)
         {
             return;
         }
 
+        if (!e.GetCurrentPoint(_root).Properties.IsLeftButtonPressed)
+        {
+            EndDrag();
+            return;
+        }
+
         PInvoke.GetCursorPos(out var cursor);
+        if (!_dragging)
+        {
+            // 挪够 4 才算拖：点一下手抖不挪窗口
+            var threshold = 4 * Displays.AtWindow(_hwnd).Scale;
+            if (Math.Abs(cursor.X - start.X) < threshold && Math.Abs(cursor.Y - start.Y) < threshold)
+            {
+                return;
+            }
+
+            _dragging = true;
+            _root.CapturePointer(e.Pointer);
+        }
+
         AppWindow.Move(new PointInt32(origin.X + cursor.X - start.X, origin.Y + cursor.Y - start.Y));
     }
 
     private void EndDrag()
     {
-        if (_dragStartCursor is null)
-        {
-            return;
-        }
-
+        var dragged = _dragging;
         _dragStartCursor = null;
         _dragStartWindow = null;
-        _topBar.ReleasePointerCaptures();
-        SaveGeometry();
+        _dragging = false;
+        if (dragged)
+        {
+            _root.ReleasePointerCaptures();
+            SaveGeometry();
+        }
     }
 
     // ---- 小零件

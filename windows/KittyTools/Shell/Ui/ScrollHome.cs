@@ -20,6 +20,7 @@ internal static class ScrollHome
     /// <summary>内容换好以后调：直接到位，不带动画。没动过时只多排一遍。</summary>
     public static void Reset(ScrollViewer scroll)
     {
+        Motion.StopScroll(scroll);
         var moved = scroll.GetValue(MovedProperty);
         if (moved is null)
         {

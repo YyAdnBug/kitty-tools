@@ -59,6 +59,9 @@ internal sealed partial class HomePanel
     /// <summary>这一次重画之前的那几行：选中跟着动了才有，行从原来的位置滑过来（SlideRows）；没有就当场换。</summary>
     private List<PortListener>? _rowsBefore;
 
+    /// <summary>此刻画着的各行「PID · 内存」那几个字（按 PID）：行没变时每 2 秒只换它们（HomeDetail.SameRows）。</summary>
+    private readonly Dictionary<int, TextBlock> _pidLines = new();
+
     /// <summary>底栏左边的就地提示（「已复制」）和此刻画着的那一块。</summary>
     private string? _detailNotice;
     private FrameworkElement? _detailNoticeView;
@@ -178,7 +181,23 @@ internal sealed partial class HomePanel
     {
         var first = _loading;
         var resizes = first || rows.Count != _listeners.Count;
+        var (armed, stubborn) = (_ending.Armed, _ending.Stubborn.ToList());
         _ending.Apply(rows, started);
+        // 行和「结束」都没变（多半是这样）：只换内存。整页重画会把指针下的悬停底、按到一半的「结束」冲掉
+        if (!first && armed == _ending.Armed && _ending.Stubborn.SetEquals(stubborn) && HomeDetail.SameRows(_listeners, rows))
+        {
+            _listeners = rows;
+            foreach (var row in rows)
+            {
+                if (_pidLines.TryGetValue(row.Pid, out var line))
+                {
+                    line.Text = PidLine(row.Owner);
+                }
+            }
+
+            return;
+        }
+
         var (selected, before) = (_detailSelection, _listeners);
         _detailSelection = HomeDetail.Follow(selected, before.Select(row => row.Pid).ToList(), rows.Select(row => row.Pid).ToList());
         _listeners = rows;
@@ -381,6 +400,7 @@ internal sealed partial class HomePanel
     private void RenderDetail(HomeDetailKind kind)
     {
         (_armedBefore, _armedShown) = (_armedShown, _ending.Armed);
+        _pidLines.Clear();
         _content.Children.Add(DetailHeader(kind));
         var count = DetailRowCount;
         var height = Math.Max(1, Math.Min(count, HomeDetail.MaxRows)) * HomeDetail.RowHeight(kind);
@@ -584,6 +604,9 @@ internal sealed partial class HomePanel
         return false;
     }
 
+    private static string PidLine(PortOwner owner)
+        => owner.MemoryBytes > 0 ? $"PID {owner.Pid} · {LauncherText.Memory(owner.MemoryBytes)}" : $"PID {owner.Pid}";
+
     /// <summary>端口那一页的一行：名字、PID · 内存，一排端口胶囊（点了拷贝），行尾「结束」或「系统服务」。点一行选中它。</summary>
     private Grid PortRow(PortListener listener, int index)
     {
@@ -608,9 +631,9 @@ internal sealed partial class HomePanel
             MaxWidth = 300,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
-        name.Children.Add(new TextBlock
+        name.Children.Add(_pidLines[owner.Pid] = new TextBlock
         {
-            Text = owner.MemoryBytes > 0 ? $"PID {owner.Pid} · {LauncherText.Memory(owner.MemoryBytes)}" : $"PID {owner.Pid}",
+            Text = PidLine(owner),
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,

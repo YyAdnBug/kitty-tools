@@ -29,6 +29,9 @@ internal sealed partial class ScriptPageView : Grid
     private readonly DispatcherQueueTimer _clock;
     private ScriptPage? _page;
 
+    /// <summary>现在装着的是看全文（true）还是全部输出（false）；空着是 null。</summary>
+    public bool? IsReview => _page?.IsReview;
+
     public ScriptPageView()
     {
         Height = LauncherListLayout.PageHeight;
@@ -131,7 +134,8 @@ internal sealed partial class ScriptPageView : Grid
 
         if (!samePage)
         {
-            _scroller.ChangeView(null, 0, null, disableAnimation: true);
+            // 只 ChangeView(0) 会漏：先是一行「正在读取…」、正文后到，滚动区又滚回上一次停的地方（ScrollHome 文件头）
+            Ui.ScrollHome.Reset(_scroller);
         }
         else if (!page.IsReview && atBottom)
         {
