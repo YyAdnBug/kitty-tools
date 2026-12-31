@@ -89,7 +89,12 @@ public sealed class OcrProof
         {
             for (var index = 0; index < rows.Length; index++)
             {
-                _lines[index] = _lines[index] with { Text = rows[index] };
+                if (_lines[index].Text != rows[index])
+                {
+                    _lines[index] = _lines[index] with { Text = rows[index], Words = Retyped(_lines[index].Words, rows[index]) };
+                    // 表格照改过的字重认
+                    _table = null;
+                }
             }
 
             _drafts.Remove(OcrProofLayout.Lines);
@@ -98,6 +103,24 @@ public sealed class OcrProof
         {
             _drafts[Layout] = text;
         }
+    }
+
+    /// <summary>字数没变的行，各个词跟着改（表格按词拼格子，不跟着改的话换过去又变回原来的字）；字数变了的对不上，词照旧。</summary>
+    private static IReadOnlyList<OcrWord>? Retyped(IReadOnlyList<OcrWord>? words, string text)
+    {
+        var solid = string.Concat(text.Where(character => !char.IsWhiteSpace(character)));
+        if (words is null || words.Sum(word => word.Text.Length) != solid.Length)
+        {
+            return words;
+        }
+
+        var at = 0;
+        return words.Select(word =>
+        {
+            var piece = solid.Substring(at, word.Text.Length);
+            at += word.Text.Length;
+            return word with { Text = piece };
+        }).ToList();
     }
 
     public void Copied() => HasUncopiedEdits = false;

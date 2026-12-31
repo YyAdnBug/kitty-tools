@@ -389,6 +389,7 @@ internal sealed partial class SelectionOverlayWindow
     {
         var button = ToolbarButton(glyph, name, name, width: 24);
         button.Height = 24;
+        button.CornerRadius = new CornerRadius(6);  // 12 在 24 的钮上画出来是个圆（mac dd4e9b07：小图标钮用 Radius.control）
         if (button.Content is FontIcon icon)
         {
             icon.FontSize = 12;

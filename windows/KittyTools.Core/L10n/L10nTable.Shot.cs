@@ -9,8 +9,6 @@ public static partial class L10nTable
     [
         // ---- 在图上选字
         ("Ctrl+C 拷贝", "Ctrl+C to copy"),
-        ("拷贝全部文字：认出来就整段拷走，有二维码时拷它的内容。在图上选字：把认出的字标在截图上，拖动挑要的几句，Ctrl+C 或 Enter 拷贝；没选就拷全部。识字按钮右边的 ▾ 里也能切换。",
-            "Copy All Text copies all recognized text at once, or a QR code’s contents if there is one. Select Text in Image marks the recognized text on the screenshot so you can drag to select the lines you want, then press Ctrl+C or Enter to copy; if nothing is selected, all text is copied. You can also switch with the ▾ next to the Capture Text button."),
 
         // ---- 一次截几扇窗口（mac 按 ⌘）
         ("Ctrl 单击选几扇窗口", "Ctrl-click to pick several windows"),

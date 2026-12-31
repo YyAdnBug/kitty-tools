@@ -1053,13 +1053,13 @@ internal sealed class ShotHistory
     private const int TextBandRows = 2000;
 
     /// <summary>
-    /// 识一张原图（线程池上）：识不了（文件没了、解不开）返回 null，没字返回 ""；没装识字组件时 OcrService 抛 InvalidOperationException
-    /// （ReadNextText 认出来停下）。和「识字」同一条路（OcrService.RecognizeAsync：小字放大重认、词拼回一行、中日韩之间的空格去掉，复查 A7）。
+    /// 识一个图片文件（线程池上；截图历史和剪贴板的图片共用）：识不了（文件没了、解不开）返回 null，没字返回 ""；没装识字组件时 OcrService
+    /// 抛 InvalidOperationException（两边都自己认出来停下）。和「识字」同一条路（OcrService.RecognizeAsync：小字放大重认、词拼回一行、中日韩之间的空格去掉，复查 A7）。
     /// 先整个读进内存（带 FILE_SHARE_DELETE，读完就放手：打码回写原图的 File.Move 不撞，复查 B3）。宽过识字上限的按比例缩到上限；
-    /// 长截图按段解码（复查 C9，BitmapTransform.Bounds 一次只解 TextBandRows 行），段尾往上 400 行里找一行空白切（同
-    /// OcrService.RecognizeTallAsync / OcrScale.Bands 的口径，找不到硬切），攒够 MaxTextCharacters 个字就停（库里也只留这么多）。
+    /// 长截图按段解码（复查 C9，BitmapTransform.Bounds 一次只解 TextBandRows 行），段尾往上 400 行里找一行空白切（找不到
+    /// 硬切），攒够 MaxTextCharacters 个字就停（库里也只留这么多）。每一段里一个字都没有时 OcrService 自己切两半再认。
     /// </summary>
-    private static async Task<string?> RecognizeFileAsync(string path)
+    internal static async Task<string?> RecognizeFileAsync(string path)
     {
         if (ReadFile(path) is not { } bytes)
         {
@@ -1137,7 +1137,7 @@ internal sealed class ShotHistory
         return string.Join('\n', parts);
     }
 
-    /// <summary>这一行是不是一种颜色（同 OcrService.RecognizeTallAsync 的 IsBlank）。</summary>
+    /// <summary>这一行是不是一种颜色。</summary>
     private static bool IsBlankRow(byte[] bgra, int stride, int row)
     {
         var start = row * stride;

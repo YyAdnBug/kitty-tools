@@ -258,6 +258,8 @@ internal sealed partial class LongAnnotateWindow
         _root.KeyDown += OnKeyDown;
         _root.KeyUp += OnKeyUp;
         _root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnRootPressed), handledEventsToo: true);
+        _root.AddHandler(
+            UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => _releasedAt = Environment.TickCount64), handledEventsToo: true);
 
         // 暗底：打开前冻下来的整块屏（不用透明窗口：用户机器上是白的）。冻不下来就只剩 shell 的深灰
         _backdropBgra = ScreenCapture.CaptureRegion(new PixelBounds(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom));
@@ -810,6 +812,9 @@ internal sealed partial class LongAnnotateWindow
         }
     }
 
+    /// <summary>上一次在这扇窗口里松开鼠标，按钮上松的也算（TickCount64；很久以前 = 还没有）。</summary>
+    private long _releasedAt = long.MinValue / 2;
+
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (_textEditor is not null || _busy)
@@ -819,6 +824,14 @@ internal sealed partial class LongAnnotateWindow
 
         var control = SelectionOverlayWindow.IsDown(VirtualKey.Control);
         var shift = SelectionOverlayWindow.IsDown(VirtualKey.Shift);
+        if (e.Key == VirtualKey.C && control && !shift && !SelectionOverlayWindow.IsDown(VirtualKey.Menu) &&
+            SelectionOverlayWindow.IsStrayCopy(_releasedAt))
+        {
+            // 画完一笔，划词软件替用户发的 Ctrl+C：当真了就拷贝、关窗（mac isStrayCopy）
+            e.Handled = true;
+            return;
+        }
+
         var modifiers = (control ? HotKeyModifiers.Control : 0) |
                         (SelectionOverlayWindow.IsDown(VirtualKey.Menu) ? HotKeyModifiers.Alt : 0) |
                         (shift ? HotKeyModifiers.Shift : 0);
@@ -1044,9 +1057,24 @@ internal sealed partial class LongAnnotateWindow
         Motion.Fade(_bar, on ? 0.5f : 1f, MotionCurves.FadeInSeconds);
     }
 
+    /// <summary>
+    /// 一键打码还在识字：拷贝、存储、识字、「完成」先不出，响一声、读屏念出来（mac emit / finish）。PixelsAsync 里那句等着的是保险。
+    /// </summary>
+    private bool RefusedByRedaction()
+    {
+        if (_redaction is not { IsCompleted: false })
+        {
+            return false;
+        }
+
+        SystemSound.Beep();
+        Announce(T("正在打码，稍等再出图"));
+        return true;
+    }
+
     private async void Copy()
     {
-        if (_busy)
+        if (_busy || RefusedByRedaction())
         {
             return;
         }
@@ -1082,7 +1110,7 @@ internal sealed partial class LongAnnotateWindow
     /// <summary>「完成」（PLAN-v29 S8）：标注存回截图历史那一条（或那张钉图），不拷贝、不存文件、不出角落卡，关掉窗口。</summary>
     private async void FinishToHistory()
     {
-        if (_busy)
+        if (_busy || RefusedByRedaction())
         {
             return;
         }
@@ -1112,7 +1140,7 @@ internal sealed partial class LongAnnotateWindow
     /// </summary>
     private async Task RecognizeAsync()
     {
-        if (_busy)
+        if (_busy || RefusedByRedaction())
         {
             return;
         }
@@ -1122,7 +1150,7 @@ internal sealed partial class LongAnnotateWindow
         {
             var (bgra, width, height) = await PixelsAsync();
             // 图里有二维码 / 条码就拷码的内容，不再识字（REVIEW R105，同 mac 长图标注的识字）；认码不用识字组件
-            if (await OcrService.CopyBarcodesAsync(bgra, width, height))
+            if (await OcrService.SayIfSlowAsync(OcrService.CopyBarcodesAsync(bgra, width, height)))
             {
                 return;
             }
@@ -1133,7 +1161,7 @@ internal sealed partial class LongAnnotateWindow
                 return;
             }
 
-            var (text, lines) = await OcrService.RecognizeAsync(bgra, width, height, SettingsService.Current.OcrJoinLines);
+            var (text, lines) = await OcrService.SayIfSlowAsync(OcrService.RecognizeAsync(bgra, width, height, SettingsService.Current.OcrJoinLines));
             if (string.IsNullOrWhiteSpace(text))
             {
                 NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
@@ -1163,7 +1191,7 @@ internal sealed partial class LongAnnotateWindow
 
     private async void Save(bool saveAs)
     {
-        if (_busy)
+        if (_busy || RefusedByRedaction())
         {
             return;
         }
@@ -1179,6 +1207,7 @@ internal sealed partial class LongAnnotateWindow
             Close();
         }
 
+        ScreenshotOutput.SaveAsCancelled = false;
         var path = png is null
             ? null
             : !saveAs
@@ -1199,6 +1228,39 @@ internal sealed partial class LongAnnotateWindow
         {
             SetBusy(false);
         }
+        else if (png is not null && _uploads && ScreenshotOutput.SaveAsCancelled)
+        {
+            await OfferAfterCancelAsync(png);
+        }
+    }
+
+    /// <summary>
+    /// 刚拼好的长图「另存为」点了取消（mac saveAsCancelled）：窗口早收了，提示上给拷贝、接着标两条出路；从截图历史、钉图打开的图还在原处，
+    /// 不提示。接着标的是没打码的原图和全部标注，打码还能挪、能删；裁过的是裁好的那块。
+    /// </summary>
+    private async Task OfferAfterCancelAsync(byte[] png)
+    {
+        var area = Area;
+        var original = _crop is null && _png is not null
+            ? _png
+            : await ImageCodec.BgraToPngAsync(
+                area.Width, area.Height, _crop is null ? _bgra : ImageCrop.Crop(_bgra, _width, _height, area));
+        await ScreenshotSession.SaveAsCancelledAsync(
+            png, new(Task.FromResult(original), null, Marks(mosaics: true), area.Width, area.Height, _scale, default),
+            Task.FromResult(_historyId));
+    }
+
+    /// <summary>交出去的标注：挪到裁好的左上角；裁到外面去的不留——聚光灯除外，压暗的是框外面，框裁掉了也还在起作用。</summary>
+    private List<ShotAnnotationData> Marks(bool mosaics)
+    {
+        var area = Area;
+        bool Reaches(RectD box) => box.X < area.Width && box.Right > 0 && box.Y < area.Height && box.Bottom > 0;
+        return _document.Items
+            .Where(item => mosaics || item.Kind != AnnotationKind.Mosaic)
+            .Select(item => item.Offset(-area.Left, -area.Top))
+            .Where(item => _crop is null || item.Kind == AnnotationKind.Spotlight || Reaches(item.Bounds(_scale)))
+            .Select(item => ShotAnnotations.ToData(item, 0, 0))
+            .ToList();
     }
 
     /// <summary>
@@ -1223,14 +1285,7 @@ internal sealed partial class LongAnnotateWindow
         var area = Area;
         var cropped = _crop is not null;
         var burns = !IsPin(id);
-        bool Reaches(RectD box) => box.X < area.Width && box.Right > 0 && box.Y < area.Height && box.Bottom > 0;
-        // 裁到外面去的不留；聚光灯压暗的是框外面，框裁掉了也还在起作用
-        var annotations = _document.Items
-            .Where(item => !burns || item.Kind != AnnotationKind.Mosaic)
-            .Select(item => item.Offset(-area.Left, -area.Top))
-            .Where(item => !cropped || item.Kind == AnnotationKind.Spotlight || Reaches(item.Bounds(_scale)))
-            .Select(item => ShotAnnotations.ToData(item, 0, 0))
-            .ToList();
+        var annotations = Marks(mosaics: !burns);
         if (cropped || (burns && _document.Items.Any(item => item.Kind == AnnotationKind.Mosaic)))
         {
             var bgra = cropped ? ImageCrop.Crop(_bgra, _width, _height, area) : _bgra;

@@ -71,7 +71,7 @@ internal static class OcrService
         IReadOnlyList<CoreOcrLine> lines;
         if (rows.Count == 1)
         {
-            lines = await RecognizeBandAsync(engine, bgra, width, height);
+            lines = await RecognizeRowsAsync(engine, bgra, width, 0, height, 0);
         }
         else
         {
@@ -96,11 +96,12 @@ internal static class OcrService
         return ((joined ? OcrCode.CodeText(lines) : null) ?? OcrText.Text(lines, joined, separator), lines);
     }
 
-    /// <summary>长图的一段（框换成整张图的坐标）；一个字都没认出来、又不算矮的上下切两半再认，最多切 OcrBands.HalvingLimit 层。</summary>
+    /// <summary>长图的一段，或者一整张不长的图（框换成整张图的坐标）；一个字都没认出来、又不算矮的上下切两半再认，最多切 OcrBands.HalvingLimit 层。</summary>
     private static async Task<IReadOnlyList<CoreOcrLine>> RecognizeRowsAsync(OcrEngine engine, byte[] bgra, int width, int top, int height, int depth)
     {
         var stride = width * 4;
-        var slice = await Task.Run(() => bgra.AsSpan(top * stride, height * stride).ToArray());
+        var whole = top == 0 && height * stride == bgra.Length;
+        var slice = whole ? bgra : await Task.Run(() => bgra.AsSpan(top * stride, height * stride).ToArray());
         var lines = await RecognizeBandAsync(engine, slice, width, height);
         if (lines.Count == 0 && depth < OcrBands.HalvingLimit && OcrBands.Halves(top, height) is { } halves)
         {
@@ -207,6 +208,25 @@ internal static class OcrService
 
         return lines;
     }
+
+    /// <summary>
+    /// 等识字：过了 0.3 秒还没好，提示里先说「识别中…」（mac showIfSlow，常见的选区不到 0.2 秒，不闪这一下）。做完接着出结果提示的，原地换掉它；
+    /// 不出结果提示的自己收（HideSlowNotice）。取消了当场收。UI 线程上调。
+    /// </summary>
+    public static async Task<TResult> SayIfSlowAsync<TResult>(Task<TResult> work, CancellationToken cancellationToken = default)
+    {
+        if (await Task.WhenAny(work, Task.Delay(300)) == work || cancellationToken.IsCancellationRequested)
+        {
+            return await work;
+        }
+
+        NoticeHost.ShowProgress(T("识别中…"), string.Empty, double.NaN);
+        using var cancelled = cancellationToken.Register(HideSlowNotice);
+        return await work;
+    }
+
+    /// <summary>「识别中…」还露着就收起。</summary>
+    public static void HideSlowNotice() => NoticeHost.HideIfShowing(T("识别中…"));
 
     /// <summary>
     /// 识字前先认码（REVIEW R105，同 mac 识字的「二维码优先」）：图里有二维码 / 条码，就把内容（几个码一行一个）拷进剪贴板、

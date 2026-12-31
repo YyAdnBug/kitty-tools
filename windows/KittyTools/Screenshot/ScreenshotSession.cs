@@ -934,7 +934,7 @@ internal sealed partial class ScreenshotSession
     /// 刚截的（框选、长截图）「另存为」点了取消（PLAN-v63，mac saveAsCancelled）：遮罩早就收了，截图历史关着的话这张图原来一声不响就没了。
     /// 提示上给两条出路：拷贝、接着标（标注照样能改）。从钉图、截图历史另存的图还在原处，不提示。
     /// </summary>
-    private static async Task SaveAsCancelledAsync(byte[] png, Taken taken, Task<string?> recorded)
+    internal static async Task SaveAsCancelledAsync(byte[] png, Taken taken, Task<string?> recorded)
     {
         var id = await recorded;
         NoticeHost.ShowWithImage(
@@ -1230,7 +1230,7 @@ internal sealed partial class ScreenshotSession
     /// <summary>
     /// 刚出的一张图拆开的样子：没画标注的原图（后台编着；没标注时就是成品）、成品（和原图是同一张时 null）、标注、多大、在屏幕上的哪。
     /// </summary>
-    private sealed record Taken(
+    internal sealed record Taken(
         Task<byte[]?> Original, byte[]? Composed, List<ShotAnnotationData> Annotations, int Width, int Height, double Scale, PixelBounds Frame);
 
     private Taken Take(FrozenScreen screen, RectD selection, byte[] composed)
@@ -1501,11 +1501,12 @@ internal sealed partial class ScreenshotSession
             Finish();
             if (decoded is not { } image)
             {
+                NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
                 return;
             }
 
             // 框里有二维码 / 条码就拷码的内容，不再识字（REVIEW R105，同 mac）；认码不用识字组件，所以在下面的检查之前
-            if (await OcrService.CopyBarcodesAsync(image.Bgra, image.Width, image.Height))
+            if (await OcrService.SayIfSlowAsync(OcrService.CopyBarcodesAsync(image.Bgra, image.Width, image.Height)))
             {
                 return;
             }
@@ -1522,8 +1523,8 @@ internal sealed partial class ScreenshotSession
             }
 
             // PLAN-v9 V2：识字看设置（默认不接行，和 mac 一样）；截图翻译那一处（下面）也看这个设置。
-            var (text, lines) = await OcrService.RecognizeAsync(
-                image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines);
+            var (text, lines) = await OcrService.SayIfSlowAsync(OcrService.RecognizeAsync(
+                image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines));
             if (string.IsNullOrWhiteSpace(text))
             {
                 NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
@@ -1573,18 +1574,22 @@ internal sealed partial class ScreenshotSession
             var decoded = png is null ? null : await ImageCodec.PngToBgraAsync(png);
             if (decoded is not { } image)
             {
+                NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
                 Finish();
                 return;
             }
 
             // 原文的换行默认原样留着（0.1.0 用户反馈：分行的原文进了输入框变成一整段）；
             // 开了「把同一段里的换行接起来」才接，段和段之间空一行。mac 这里总是接，Windows 不学。
-            var (text, _) = await OcrService.RecognizeAsync(
-                image.Bgra, image.Width, image.Height,
-                joined: SettingsService.Current.OcrJoinLines, separator: "\n\n");
+            var (text, _) = await OcrService.SayIfSlowAsync(
+                OcrService.RecognizeAsync(
+                    image.Bgra, image.Width, image.Height,
+                    joined: SettingsService.Current.OcrJoinLines, separator: "\n\n"),
+                cancellationToken);
             // 识字这一下按 Esc 收起了截图、动了选区：不翻了，浮窗不弹
             if (_finished || cancellationToken.IsCancellationRequested)
             {
+                OcrService.HideSlowNotice();
                 EndOutput();
                 return;
             }
@@ -1596,11 +1601,10 @@ internal sealed partial class ScreenshotSession
                 return;
             }
 
-            // 浮窗上的「盖回原图」要的那块图和它在屏幕上的位置（PLAN-v41 R210，mac bbf72a35）：先算好，Finish 会放掉冻结帧
-            var shot = new TranslateOverlayShot(image.Bgra, image.Width, image.Height, GlobalRect(screen, selection), screen.Scale);
+            OcrService.HideSlowNotice();
             Finish();
             // 原文记进剪贴板历史（开了「复制识别出的原文」就当复制一次），浮窗照「浮窗位置」放（PLAN-v9-translate F6、D2）。
-            TranslateHost.ShowRecognized(text, shot);
+            TranslateHost.ShowRecognized(text);
         }
         catch (Exception ex)
         {

@@ -64,6 +64,7 @@ public static class OcrHit
             return null;
         }
 
+        ocrText = Searchable(ocrText);
         foreach (var token in tokens)
         {
             var index = ocrText.IndexOf(token, StringComparison.OrdinalIgnoreCase);
@@ -74,7 +75,7 @@ public static class OcrHit
 
             var start = Math.Max(0, index - SnippetLength / 2);
             var length = Math.Min(SnippetLength, ocrText.Length - start);
-            var snippet = ocrText.Substring(start, length).Replace('\r', ' ').Replace('\n', ' ').Trim();
+            var snippet = ocrText.Substring(start, length).Trim();
             if (start > 0)
             {
                 snippet = "…" + snippet;
@@ -91,7 +92,13 @@ public static class OcrHit
         return null;
     }
 
-    /// <summary>OCR 文本归一：换行合成空格、压缩空白（搜索用）。</summary>
+    /// <summary>
+    /// 搜索用的样子：一行、中日韩文字之间没有空格。PLAN-v64 之前存下的旧文字每两个汉字之间都有空格（系统识字一个字一个字地出），
+    /// 不重识，搜的时候去掉；新存的带换行，折行的词也能搜到。
+    /// </summary>
+    public static string Searchable(string text) => OcrText.RemoveCjkSpaces(Clean(text));
+
+    /// <summary>OCR 文本归一：换行合成空格、压缩空白。</summary>
     public static string Clean(string text)
     {
         var builder = new StringBuilder(text.Length);

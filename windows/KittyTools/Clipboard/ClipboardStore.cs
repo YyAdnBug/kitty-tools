@@ -332,7 +332,7 @@ internal sealed class ClipboardStore
         }
 
         // 空字符串 = 识别过、图里没有字（不再排队）；null = 没识别过。
-        entry.OcrText = text is null ? null : OcrHit.Clean(text);
+        entry.OcrText = text;
         entry.Folded = null;
         _database.SetOcr(id, entry.OcrText);
         Changed?.Invoke();

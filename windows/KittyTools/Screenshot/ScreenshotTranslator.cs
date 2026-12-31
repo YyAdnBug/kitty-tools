@@ -193,7 +193,11 @@ internal static class ScreenshotTranslator
         try
         {
             masked = await Task.Run(() => ScreenshotOverlay.Masked(new OverlayPixels(bgra, width, height, width * 4), covers), cancellationToken);
-            (text, lines) = await OcrService.RecognizeAsync(masked.Bytes, width, height, joined: true, separator: "\n\n");
+            (_, lines) = await OcrService.SayIfSlowAsync(
+                OcrService.RecognizeAsync(masked.Bytes, width, height, joined: false), cancellationToken);
+            // 图标被认成的单字不翻、不擦（mac droppingIcons）；原文也照去掉之后的接
+            lines = OcrText.DroppingIconLines(lines);
+            text = OcrText.Text(lines, joined: true, separator: "\n\n");
         }
         catch (Exception ex) when (ex is not OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
@@ -206,6 +210,8 @@ internal static class ScreenshotTranslator
         {
             throw new Failure(FailureKind.NoText, T("没有识别到文字"));
         }
+
+        OcrService.HideSlowNotice();
 
         // 改走浮窗的不在这里记：浮窗那条路自己会再识一遍、记一次
         if (prefersPanel?.Invoke(text) == true)

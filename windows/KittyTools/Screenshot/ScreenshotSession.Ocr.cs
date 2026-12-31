@@ -32,6 +32,7 @@ internal sealed partial class ScreenshotSession
             Finish();
             if (png is null || decoded is not { } image)
             {
+                NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
                 return;
             }
 
@@ -45,13 +46,14 @@ internal sealed partial class ScreenshotSession
                 return;
             }
 
-            var (_, lines) = await OcrService.RecognizeAsync(image.Bgra, image.Width, image.Height, joined: false);
+            var (_, lines) = await OcrService.SayIfSlowAsync(OcrService.RecognizeAsync(image.Bgra, image.Width, image.Height, joined: false));
             if (lines.Count == 0)
             {
                 NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
                 return;
             }
 
+            OcrService.HideSlowNotice();
             await TextProofWindow.ShowAsync(png, image.Width, image.Height, lines);
         }
         catch (Exception ex)
