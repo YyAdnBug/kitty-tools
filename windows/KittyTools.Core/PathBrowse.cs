@@ -1,14 +1,16 @@
 // PLAN-v26 L1：启动器的路径模式（同 mac 0.10.1 311fa831、07082ab2，换成 Windows 的写法）。输入以盘符（C:\）、~\、%变量%\、
-// \\服务器\共享\ 开头时，直接列出那个文件夹里的东西：文件夹在前、按名字排；最后一个 \ 后面没打完的那段按名字筛（开头对上的都算，
-// 名字中间对上的至少两个字）；没打「.」时不列隐藏项（隐藏 / 系统属性，或点开头）。Tab 进（补成「路径\名字\」）、Shift+Tab 回上一级。
-// 最多 50 行，多的那些最后一行「还有 N 项」（PLAN-v41 复查 L24，mac PathBrowser.limit / pick）。
+// \\服务器\共享\ 开头时，直接列出那个文件夹里的东西，顺序同资源管理器按名称排（文件夹在前、数字按大小）；最后一个 \ 后面没打完的那段按名字筛
+// （开头对上的在前、名字中间对上的在后）。Tab 进（补成「路径\名字\」）、Shift+Tab 回上一级。
+// 列整个文件夹时（PLAN-v69，mac 06eba2ab）：第一行是面包屑（Crumbs，点哪一截去哪一级），隐藏的项（点开头、隐藏属性）排在原位、淡一点，
+// 拨眼睛 / Ctrl+Shift+. 收起；系统保护的（隐藏 + 系统属性：desktop.ini、$RECYCLE.BIN，资源管理器打开「隐藏的项目」也不列）没打字时不列。
+// 最多 200 行，多的那些最后一行「还有 N 项」（mac PathBrowser.limit / pick）。
 // 这里只管字符串和排序，读文件夹在 Launcher/LauncherModel（线程池，网络路径 1 秒没回就不列）。
 namespace KittyTools.Core;
 
 public static class PathBrowse
 {
     /// <summary>一个文件夹最多列多少项（mac PathBrowser.limit）：再多的接着打名字筛，或者「还有 N 项」那一行 Enter 在资源管理器里看。</summary>
-    public const int Limit = 50;
+    public const int Limit = 200;
 
     /// <summary>「还有 N 项」那一行的目标：这个前缀 + 文件夹（Enter 在资源管理器中打开，mac pathOpenPrefix）。</summary>
     public const string OpenPrefix = "path-open:";
@@ -19,7 +21,49 @@ public static class PathBrowse
         public bool IsNetwork => Folder.StartsWith(@"\\", StringComparison.Ordinal);
     }
 
-    public readonly record struct Entry(string Name, bool IsFolder, bool IsHidden);
+    /// <summary>文件夹里的一项。IsSystem：系统保护的（隐藏 + 系统属性），资源管理器平时怎么都不列。Key：折叠好的名字（读的时候算一次）。</summary>
+    public readonly record struct Entry(string Name, bool IsFolder, bool IsHidden, bool IsSystem = false)
+    {
+        public string Key { get; } = LauncherMatch.Fold(Name);
+    }
+
+    /// <summary>面包屑的一截：名字，和点它时搜索框里换成什么（以 \ 结尾）。</summary>
+    public readonly record struct Crumb(string Name, string Query);
+
+    /// <summary>
+    /// 从盘符（网络路径是 \\服务器\共享）到这个文件夹，一级一截；用户文件夹里的写成 ~\…，和自己输的一样（mac crumbs）。
+    /// 盘符那一截写「C:」，不画成磁盘符号：Windows 不止一块盘。
+    /// </summary>
+    public static List<Crumb> Crumbs(string folder, string home)
+    {
+        var text = folder.TrimEnd('\\');
+        var network = text.StartsWith(@"\\", StringComparison.Ordinal);
+        var parts = text.TrimStart('\\').Split('\\', StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (parts.Count == 0)
+        {
+            return new List<Crumb>();
+        }
+
+        // \\服务器\共享 是一截：只有服务器名的列不出来
+        var root = network && parts.Count > 1 ? 2 : 1;
+        var path = (network ? @"\\" : string.Empty) + string.Join('\\', parts.Take(root));
+        var crumbs = new List<Crumb> { new(path, Abbreviated(path, home)) };
+        foreach (var name in parts.Skip(root))
+        {
+            path += "\\" + name;
+            crumbs.Add(new Crumb(name, Abbreviated(path, home)));
+        }
+
+        return crumbs;
+    }
+
+    /// <summary>用户文件夹和它里面的写成 ~\…，结尾都带 \。</summary>
+    private static string Abbreviated(string path, string home)
+    {
+        var full = path + "\\";
+        var root = home.TrimEnd('\\') + "\\";
+        return root.Length > 1 && full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? @"~\" + full[root.Length..] : full;
+    }
 
     /// <param name="home">用户文件夹（~ 换成它）。</param>
     /// <param name="variable">%名字% 换成什么；没有这个变量返回 null（那就不是路径）。</param>
@@ -88,43 +132,80 @@ public static class PathBrowse
                text.IndexOf('\\', 2) is var share and > 2 && text.IndexOf('\\', share + 1) > share + 1;
     }
 
-    /// <summary>
-    /// 按没打完的那段筛、排：文件夹在前、按名字（不分大小写）；开头对上的都算，名字中间对上的至少两个字；
-    /// 没打「.」开头时不列隐藏项。全部对上的（Pick 再截前 Limit 项）。
-    /// </summary>
-    public static List<Entry> Filter(IEnumerable<Entry> entries, string partial)
-    {
-        var showHidden = partial.StartsWith('.');
-        return entries
-            .Where(entry => showHidden || !entry.IsHidden)
-            .Where(entry => partial.Length == 0 ||
-                            entry.Name.StartsWith(partial, StringComparison.OrdinalIgnoreCase) ||
-                            (partial.Length >= 2 && entry.Name.Contains(partial, StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(entry => entry.IsFolder ? 0 : 1)
-            .ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
+    /// <summary>顺序同资源管理器按名称排：文件夹在前，名字里的数字按大小（第 2 在第 10 前）。</summary>
+    public static List<Entry> Sorted(IEnumerable<Entry> entries)
+        => entries.OrderBy(entry => entry.IsFolder ? 0 : 1).ThenBy(entry => entry.Name, NaturalOrder.Instance).ToList();
 
-    /// <summary>要列的前 Limit 项和一共对上了几项（mac pick）。</summary>
-    public static (List<Entry> Entries, int Total) Pick(IEnumerable<Entry> entries, string partial)
+    /// <summary>有没有该算隐藏的项（系统保护的不算）：有才出那只眼睛。</summary>
+    public static bool HasHidden(IEnumerable<Entry> entries) => entries.Any(entry => entry.IsHidden && !entry.IsSystem);
+
+    /// <summary>
+    /// 列哪些（mac pick，entries 是排好的）：没打字时照原来的顺序，showsHidden 关着就不列隐藏的；打了字先是名字开头对上的（在全部里找），
+    /// 再是名字中间对上的（至少两个字、点开头的词只比开头；不带隐藏项，在点开头的文件夹里除外）。给前 Limit 项和一共对上了几项。
+    /// </summary>
+    public static (List<Entry> Entries, int Total) Pick(IReadOnlyList<Entry> entries, string partial, string folder, bool showsHidden = true)
     {
-        var matched = Filter(entries, partial);
+        var key = LauncherMatch.Fold(partial);
+        List<Entry> matched;
+        if (key.Length == 0)
+        {
+            matched = entries.Where(entry => !entry.IsHidden || (showsHidden && !entry.IsSystem)).ToList();
+        }
+        else
+        {
+            matched = entries.Where(entry => entry.Key.StartsWith(key, StringComparison.Ordinal)).ToList();
+            if (key.Length >= 2 && key[0] != '.')
+            {
+                var inHidden = folder.Split('\\').Any(part => part.StartsWith('.'));
+                matched.AddRange(entries.Where(entry => !entry.Key.StartsWith(key, StringComparison.Ordinal) &&
+                                                        entry.Key.Contains(key, StringComparison.Ordinal) && (inHidden || !entry.IsHidden)));
+            }
+        }
+
         return (matched.Take(Limit).ToList(), matched.Count);
     }
 
-    /// <summary>副标题里写的「所在位置」：去掉结尾的 \（盘符的根 C:\ 留着）。</summary>
+    /// <summary>写给人看的路径：去掉结尾的 \（盘符的根 C:\ 留着）。</summary>
     public static string Location(string folder)
     {
         var trimmed = folder.TrimEnd('\\');
         return trimmed.Length == 2 && trimmed[1] == ':' ? trimmed + "\\" : trimmed;
     }
 
+    /// <summary>
+    /// 没打完的那段正好是这里的一个文件夹（mac folder(named:)）：输入就当是进到它里面（C:\Windows 直接列 Windows 里的）。先比大小写一样的。
+    /// </summary>
+    public static Entry? FolderNamed(string name, IReadOnlyList<Entry> entries)
+    {
+        if (name.Length == 0)
+        {
+            return null;
+        }
+
+        foreach (var comparison in new[] { StringComparison.Ordinal, StringComparison.OrdinalIgnoreCase })
+        {
+            foreach (var entry in entries)
+            {
+                if (entry.IsFolder && string.Equals(entry.Name, name, comparison))
+                {
+                    return entry;
+                }
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>名字是不是隐藏项：点开头，或者带隐藏 / 系统属性。</summary>
     public static bool IsHidden(string name, FileAttributes attributes)
         => name.StartsWith('.') || (attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0;
 
+    /// <summary>系统保护的：隐藏 + 系统两个属性都带（资源管理器「隐藏受保护的操作系统文件」认的就是它）。</summary>
+    public static bool IsProtected(FileAttributes attributes)
+        => (attributes & (FileAttributes.Hidden | FileAttributes.System)) == (FileAttributes.Hidden | FileAttributes.System);
+
     /// <summary>Tab 进：文件夹补成「写的那个文件夹 + 名字\」，文件补成「写的那个文件夹 + 名字」（保留 ~\、%变量%\ 的写法）。</summary>
-    public static string Completion(Parsed parsed, Entry entry) => parsed.Typed + entry.Name + (entry.IsFolder ? @"\" : string.Empty);
+    public static string Completion(string typed, Entry entry) => typed + entry.Name + (entry.IsFolder ? @"\" : string.Empty);
 
     /// <summary>
     /// 终端里的写法（L2「复制终端写法的路径」）：PowerShell 的单引号字符串，里面的单引号写两遍；

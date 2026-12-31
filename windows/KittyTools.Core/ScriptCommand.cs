@@ -1,6 +1,6 @@
 // 启动器的脚本命令（PLAN-v18 L1 / D7 D9，mac ScriptCommand.swift；纯函数，配单测）：一个文件就是一条命令。
 // 开头几行注释写元数据，字段和 mac 一模一样：@kitty.title（不写用文件名）、keyword、icon、iconDark、mode、description、package、
-// argument1–3、confirm、timeout、filter；也认 @raycast. 的同名字段（packageName、needsConfirmation、argument 的 JSON）。
+// argument1–3、confirm、timeout、filter、finder（列在资源管理器右键里、不进启动器，ScriptScope；PLAN-v69）；也认 @raycast. 的同名字段（packageName、needsConfirmation、argument 的 JSON）。
 // 注释可以是 #、//、--，Windows 另认 ::、REM（批处理）。**用什么跑按扩展名定（D7），不看 #!**：.ps1 → PowerShell、.cmd / .bat → cmd、
 // .py → py.exe（装了 Python 启动器才认；WindowsApps 里的 python.exe 是商店占位，一跑就弹商店）。别的像脚本的扩展名（.sh、.js…）
 // 记一条原因给设置页列。文件名带 .template. 的、点开头的不列。不承诺同一个文件 mac / Windows 两边都能跑（D9）。
@@ -128,6 +128,12 @@ public sealed record ScriptCommand
     /// <summary>列表脚本只跑一次、打的字由启动器过滤（@kitty.filter）：不收参数。</summary>
     public bool Filters { get; init; }
 
+    /// <summary>列在资源管理器右键里、不进启动器（@kitty.finder，mac issue #126）：什么时候出（ScriptScope，空的哪里都出）；null = 不是右键脚本。</summary>
+    public IReadOnlyList<string>? Finder { get; init; }
+
+    /// <summary>在哪个文件夹里跑（右键脚本跑之前填上）；null = 脚本所在的文件夹。</summary>
+    public string? Directory { get; init; }
+
     public string Folder => System.IO.Path.GetDirectoryName(Path) ?? string.Empty;
 
     public string FileName => System.IO.Path.GetFileName(Path);
@@ -212,6 +218,22 @@ public sealed record ScriptCommand
                 ? Math.Clamp(seconds, 0, 3600)
                 : null,
         };
+        // 右键脚本：参数就是选中的东西，不收打的字；右键里没有地方粘贴、也不列结果，换成复制、看全部输出（mac parse）
+        if (fields.TryGetValue("finder", out var finder))
+        {
+            script = script with
+            {
+                Finder = ScriptScope.Parse(finder),
+                Arguments = Array.Empty<ScriptArgument>(),
+                Mode = script.Mode switch
+                {
+                    ScriptMode.Paste => ScriptMode.Copy,
+                    ScriptMode.List => ScriptMode.Full,
+                    var other => other,
+                },
+            };
+        }
+
         if (script.Mode == ScriptMode.List && script.Confirmation is not null)
         {
             return (null, ScriptProblem.ConfirmInList);
@@ -488,7 +510,9 @@ public sealed record ScriptCommand
     public bool Equals(ScriptCommand? other)
         => other is not null && Path == other.Path && Title == other.Title && Keyword == other.Keyword && Mode == other.Mode &&
            Arguments.SequenceEqual(other.Arguments) && Interpreter.SequenceEqual(other.Interpreter) && Confirmation == other.Confirmation &&
-           Timeout == other.Timeout && Equals(Icon, other.Icon) && Filters == other.Filters && IsDownloaded == other.IsDownloaded;
+           Timeout == other.Timeout && Equals(Icon, other.Icon) && Filters == other.Filters && IsDownloaded == other.IsDownloaded &&
+           Directory == other.Directory && Summary == other.Summary && Package == other.Package && Equals(IconDark, other.IconDark) &&
+           (Finder is null ? other.Finder is null : other.Finder is not null && Finder.SequenceEqual(other.Finder));
 
     public override int GetHashCode() => HashCode.Combine(Path, Title);
 }
@@ -850,11 +874,9 @@ public static partial class ScriptText
     [GeneratedRegex(@"\u001B\[[0-9;:?]*[ -/]*[@-~]")]
     private static partial Regex CsiPattern();
 
-    [GeneratedRegex(@"\u001B[@-_]")]
+    /// <summary>两个字符的，和中间多带一个的（tput sgr0 的「ESC ( B」，PLAN-v69，mac cabaef73）。</summary>
+    [GeneratedRegex(@"\u001B[ -/]*[0-~]")]
     private static partial Regex EscapePattern();
-
-    [GeneratedRegex(@"[^\n\r]*\r+(?=(?:\u001B\[[0-9;:?]*[ -/]*[@-~])*[^\n\r\u001B])")]
-    private static partial Regex OverwrittenPattern();
 
     /// <summary>去掉终端颜色码（CSI、OSC）和回车：岛上、粘贴、复制、列表行都是纯文字。</summary>
     public static string Clean(string output)
@@ -880,13 +902,81 @@ public static partial class ScriptText
             return text;
         }
 
-        var unified = text.Replace("\r\n", "\n");
-        if (!unified.TrimEnd('\n').Contains('\n'))
+        // 扫一遍（mac cabaef73）：原来用正则，每个字都往后找一遍 \r，一行很长时按长度的平方涨——`curl -i` 拿一行 1 万字的网页就卡几秒
+        var unified = new StringBuilder(text.Length);
+        foreach (var ch in text)
         {
-            return unified.Replace('\r', '\n');
+            if (ch == '\n')
+            {
+                while (unified.Length > 0 && unified[^1] == '\r')
+                {
+                    unified.Length--;
+                }
+            }
+
+            unified.Append(ch);
         }
 
-        return OverwrittenPattern().Replace(unified, string.Empty).Replace("\r", string.Empty);
+        var line = unified.ToString();
+        if (!line.TrimEnd('\n').Contains('\n'))
+        {
+            return line.Replace('\r', '\n');
+        }
+
+        var result = new StringBuilder(line.Length);
+        var start = 0; // 这一行从 result 的哪里开始
+        for (var index = 0; index < line.Length; index++)
+        {
+            if (line[index] == '\r')
+            {
+                if (WritesAfter(line, index + 1))
+                {
+                    result.Length = start;
+                }
+            }
+            else
+            {
+                result.Append(line[index]);
+                if (line[index] == '\n')
+                {
+                    start = result.Length;
+                }
+            }
+        }
+
+        return result.ToString();
+    }
+
+    /// <summary>从 index 起跳过颜色码，后面还有字要写（\r 后面只跟着颜色码、或者在行尾的不算盖掉这一行）。</summary>
+    private static bool WritesAfter(string text, int index)
+    {
+        while (index + 1 < text.Length && text[index] == '\u001B' && text[index + 1] != ']')
+        {
+            index++;
+            var csi = text[index] == '[';
+            if (csi)
+            {
+                index++;
+                while (index < text.Length && text[index] is (>= '0' and <= ';') or '?')
+                {
+                    index++;
+                }
+            }
+
+            while (index < text.Length && text[index] is >= ' ' and <= '/')
+            {
+                index++;
+            }
+
+            if (index >= text.Length || text[index] < (csi ? '@' : '0') || text[index] > '~')
+            {
+                return false;
+            }
+
+            index++;
+        }
+
+        return index < text.Length && text[index] is not ('\r' or '\n' or '\u001B');
     }
 
     /// <summary>最后一行有字的（岛上一行、出错时的原因）。</summary>

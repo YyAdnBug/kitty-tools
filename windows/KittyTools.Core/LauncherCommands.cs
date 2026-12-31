@@ -449,7 +449,11 @@ public static partial class LauncherCommands
     /// 副标题是 exe 名（和标题一样时不写）；Tab 补成「关键词 名字」。
     /// </summary>
     public static List<LauncherItem> AppTargets(IEnumerable<LauncherProcess> apps, int foregroundPid, string keyword)
-        => apps
+    {
+        // 同一个程序开着几份（多开、几个配置各开一份）：一份一行，副标题写进程号分得清（PLAN-v69，mac scripts-A10）
+        var all = apps.ToList();
+        var copies = all.GroupBy(app => app.ExePath ?? app.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
+        return all
             .OrderBy(app => app.Pid != foregroundPid)
             .ThenBy(app => app.Label, StringComparer.CurrentCultureIgnoreCase)
             .Select(app =>
@@ -466,7 +470,8 @@ public static partial class LauncherCommands
                     Kind = LauncherKind.Process,
                     Target = app.Pid.ToString(),
                     Title = app.Label,
-                    Subtitle = string.Equals(app.Label, app.Name, StringComparison.OrdinalIgnoreCase) ? string.Empty : app.Name + ".exe",
+                    Subtitle = copies[app.ExePath ?? app.Name] > 1 ? $"PID {app.Pid}"
+                        : string.Equals(app.Label, app.Name, StringComparison.OrdinalIgnoreCase) ? string.Empty : app.Name + ".exe",
                     Names = names.Where(name => name.Length > 0).Distinct().ToList(),
                     Initials = new[] { LauncherMatch.Initials(app.Name), pinyin?.Initials }
                         .Where(value => !string.IsNullOrEmpty(value)).Select(value => value!).Distinct().ToList(),
@@ -476,6 +481,7 @@ public static partial class LauncherCommands
                 };
             })
             .ToList();
+    }
 
     /// <summary>结束进程上膛后的副标题（Windows 没有「先礼后兵」，kill 的 Enter 就是硬结束）。name：port 的行标题是端口号，提示里写上是谁。</summary>
     public static string KillConfirmation(string? name = null)

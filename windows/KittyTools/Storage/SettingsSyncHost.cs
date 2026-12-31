@@ -76,7 +76,8 @@ internal static class SettingsSyncState
         public override long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
         public override bool Busy
-            => RecordingHost.IsRecording || AudioHost.IsRecording || StatusScreenHost.Active || SettingsWindow.RecordingHotKey;
+            => RecordingHost.IsRecording || AudioHost.IsRecording || StatusScreenHost.Active || SettingsWindow.RecordingHotKey ||
+               CommandKeyRecorder.AnyRecording;
 
         public override SettingValue? Read(SettingKey key) => SettingsSyncFields.Read(Current, key);
 

@@ -137,8 +137,6 @@ public static partial class L10nTable
         ("没有名字对得上的", "No matching names"),
         ("读不出这个文件夹", "Couldn’t read this folder"),
         ("这个网络文件夹 1 秒内没有回应", "This network folder didn’t respond within 1 second"),
-        ("没有这个文件夹", "This folder doesn’t exist"),
-        ("没有权限读这个文件夹", "No permission to read this folder"),
         ("没能打开终端", "Couldn’t Open Terminal"),
         ("到资源管理器里粘贴", "Paste in File Explorer"),
         ("有 {0} 个没能打开", "{0|{0} item couldn’t be opened|{0} items couldn’t be opened}"),
@@ -369,7 +367,6 @@ public static partial class L10nTable
             "On the image: Translate Screenshot and Translate on the screenshot toolbar stay in the screenshot editor and put the translation where the text was, so you can keep annotating, copy or save. In the panel: compare several services and copy translations."),
         // PLAN-v41 复查 · 主会话
         // PLAN-v41 复查 · 启动器
-        ("接着输入名字筛选；Enter 在资源管理器中打开", "Keep typing a name to filter; Enter opens it in File Explorer"),
         // PLAN-v41 复查 · 翻译浮窗
         // PLAN-v41 复查 · 翻译历史与服务图标
     ];

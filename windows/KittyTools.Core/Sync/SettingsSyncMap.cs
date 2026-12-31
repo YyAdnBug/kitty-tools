@@ -172,6 +172,7 @@ public static class SettingsSyncMap
         // 启动器
         Choice("launcherPanelPosition", "LauncherPanelPosition", Positions);
         Flag("launcherShowsFrequent", "LauncherShowsFrequent");
+        Flag("launcherPathHidden", "LauncherPathHidden"); // PLAN-v69
         Flag("launcherFallbackAlways", "LauncherFallbackAlways");
         Flag("launcherRomanInput", "LauncherRomanInput");
         Flag("launcherScripts", "LauncherScripts");

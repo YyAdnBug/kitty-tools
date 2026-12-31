@@ -2,6 +2,9 @@
 // LauncherScriptFolders，这台电脑自己的路径，不导出；只读、不扫子文件夹）。自带的（D8）是 Core BuiltinTools，接在 Scripts 后面。
 // 每次呼出启动器在后台重读一遍（几个小文件的开头，几毫秒；另加的文件夹可能在网络盘上，碰它的都不在界面线程），读完换上、
 // 通知启动器按新的重搜；读的时候再要就这一遍读完再读一遍。读不成的记下原因（设置页列出来）。
+// 几个文件夹各读各的，读完一个换上一个（PLAN-v69，mac cabaef73）：断了的网络盘上那个一直不回来，别的照样更新，它那几条留着上一次的。
+// 不经过启动器就跑脚本的（快捷键、鼠标键、主界面格子、右键菜单）：刚重新打开时这里是空的，都等 RefreshAsync 读到那条再跑（ScriptWaits）。
+// 写了 @kitty.finder 的是右键脚本（FinderScripts）：列在资源管理器右键里，不进启动器、命令表、鼠标键这些。
 // 下载来的（:Zone.Identifier）先不给跑，第一次在启动器里看全文；它的网址图标、脚本文件夹外面的图片不用（能当信标）。
 // 从剪贴板新建先看全文（ScriptTextWindow.ReviewNew），存进默认文件夹；默认文件夹第一次建时放两个样板（第 8 批）。
 // ponytail: 每次呼出都整个重读，不比修改时间；脚本多到几百个、或文件夹在很慢的网络盘上时，改成按修改时间认。
@@ -16,17 +19,32 @@ internal static class ScriptLibrary
 {
     public sealed record Problem(string Path, ScriptProblem Kind);
 
+    /// <summary>一个文件夹读到的一份。</summary>
+    private sealed record Reading(
+        List<ScriptCommand> Scripts, List<Problem> Problems, Dictionary<string, (DateTime Modified, byte[] Bytes)> Images);
+
     private static readonly object Gate = new();
     private static IReadOnlyList<ScriptCommand> _scripts = Array.Empty<ScriptCommand>();
+    private static IReadOnlyList<ScriptCommand> _finder = Array.Empty<ScriptCommand>();
     private static IReadOnlyList<Problem> _problems = Array.Empty<Problem>();
-    private static bool _scanning;
-    private static bool _again;
+
+    /// <summary>要读哪几个（最近一次 Refresh 时的）；下面几样都按文件夹记，动它们要拿着 Gate。</summary>
+    private static IReadOnlyList<string> _folders = Array.Empty<string>();
+    private static readonly Dictionary<string, Reading> Readings = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, Task> Reads = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>读的时候又要读的（刚加了文件夹、导入、确认过）：这一遍读完再读一遍。</summary>
+    private static readonly HashSet<string> Again = new(StringComparer.OrdinalIgnoreCase);
     private static DispatcherQueue? _dispatcher;
 
     /// <summary>读完换上之后（在界面线程上）：启动器开着时重搜、设置页重画。</summary>
     public static event Action? Changed;
 
+    /// <summary>默认文件夹读过一遍了（另加的可能一直不回来，不等它们）。</summary>
     public static bool IsLoaded { get; private set; }
+
+    /// <summary>另加的文件夹也都读过了：有一个卡着（断开的网络盘）就一直不是，给脚本设的快捷键先都注册着。</summary>
+    public static bool IsComplete { get; private set; }
 
     public static string DefaultFolder => Path.Combine(Paths.DataDirectory, "scripts");
 
@@ -38,6 +56,18 @@ internal static class ScriptLibrary
             lock (Gate)
             {
                 return _scripts.Concat(BuiltinTools.Commands).ToList();
+            }
+        }
+    }
+
+    /// <summary>写了 @kitty.finder 的（关着的也在；开没开看 LauncherCommandKeys.Settings）。</summary>
+    public static IReadOnlyList<ScriptCommand> FinderScripts
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return _finder;
             }
         }
     }
@@ -60,7 +90,7 @@ internal static class ScriptLibrary
             .ToList();
 
     /// <summary>读完了、一个自己的脚本都没有（自带的不算）：设置里出「还没有自己的脚本」那一行。</summary>
-    public static bool HasNoOwnScripts => IsLoaded && Scripts.All(script => script.IsBundled);
+    public static bool HasNoOwnScripts => IsLoaded && FinderScripts.Count == 0 && Scripts.All(script => script.IsBundled);
 
     /// <summary>默认文件夹，没有就建；第一次建的时候放两个样板（查天气、数字数，PLAN-v18 D8「另带 1–2 个 .ps1」）。</summary>
     public static string EnsureDefaultFolder() => EnsureFolder(DefaultFolder);
@@ -137,7 +167,7 @@ internal static class ScriptLibrary
         return candidates.Any(File.Exists);
     }
 
-    /// <summary>后台重读一遍（脚本命令关着时不读）。</summary>
+    /// <summary>后台重读一遍（脚本命令关着时不读）；哪个文件夹正在读，它就不重复起、读完再读一遍。</summary>
     public static void Refresh()
     {
         _dispatcher ??= DispatcherQueue.GetForCurrentThread();
@@ -146,42 +176,161 @@ internal static class ScriptLibrary
             return;
         }
 
+        var folders = Folders;
         lock (Gate)
         {
-            if (_scanning)
+            _folders = folders;
+            foreach (var folder in folders)
             {
-                _again = true;
-                return;
+                if (!Load(folder))
+                {
+                    Again.Add(folder);
+                }
             }
+        }
+    }
 
-            _scanning = true;
+    /// <summary>
+    /// 重读（正在读的那几个就等那一遍）、等读完，最多等 limit；要的已经读到了（isReady）就不等别的文件夹。给 false = 还有没读完的
+    /// （在断开的网络盘上），那一遍接着读。.NET 的计时器不算睡着的时间：等的时候合了盖，醒来不会马上当成没反应。在界面线程上调。
+    /// </summary>
+    public static async Task<bool> RefreshAsync(TimeSpan limit, Func<bool> isReady)
+    {
+        _dispatcher ??= DispatcherQueue.GetForCurrentThread();
+        if (!SettingsService.Current.LauncherScripts)
+        {
+            return true;
         }
 
-        _ = Task.Run(() =>
+        var folders = Folders;
+        lock (Gate)
         {
-            while (true)
+            _folders = folders;
+            foreach (var folder in folders)
             {
-                var (scripts, problems) = Scan(Folders, PythonAvailable());
-                var images = ReadImages(scripts, _images);
-                bool again;
+                Load(folder);
+            }
+        }
+
+        var deadline = Task.Delay(limit);
+        while (true)
+        {
+            Task[] reads;
+            lock (Gate)
+            {
+                reads = folders.Select(folder => Reads.GetValueOrDefault(folder)).OfType<Task>().ToArray();
+            }
+
+            if (reads.Length == 0)
+            {
+                return true;
+            }
+
+            if (isReady() || deadline.IsCompleted)
+            {
+                return false;
+            }
+
+            await Task.WhenAny(reads.Append(deadline));
+        }
+    }
+
+    /// <summary>起一遍（拿着 Gate 时调）；已经在读给 false。</summary>
+    private static bool Load(string folder)
+    {
+        if (Reads.ContainsKey(folder))
+        {
+            return false;
+        }
+
+        Reads[folder] = Task.Run(() => Read(folder));
+        return true;
+    }
+
+    private static void Read(string folder)
+    {
+        while (true)
+        {
+            Reading reading;
+            try
+            {
+                var (scripts, problems) = Scan(new[] { folder }, PythonAvailable());
+                Dictionary<string, (DateTime Modified, byte[] Bytes)> known;
                 lock (Gate)
                 {
-                    _scripts = scripts;
-                    _images = images;
-                    _problems = problems;
-                    again = _again;
-                    _again = false;
-                    _scanning = again;
+                    known = _images;
                 }
 
-                IsLoaded = true;
-                _dispatcher?.TryEnqueue(() => Changed?.Invoke());
+                reading = new Reading(scripts, problems, ReadImages(scripts, known));
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"script.read-failed {ex.GetType().Name}");
+                reading = new Reading(new List<ScriptCommand>(), new List<Problem>(), new Dictionary<string, (DateTime Modified, byte[] Bytes)>());
+            }
+
+            bool changed;
+            bool again;
+            lock (Gate)
+            {
+                Readings[folder] = reading;
+                changed = Publish();
+                again = Again.Remove(folder);
                 if (!again)
                 {
-                    return;
+                    Reads.Remove(folder);
                 }
             }
-        });
+
+            if (changed)
+            {
+                _dispatcher?.TryEnqueue(() => Changed?.Invoke());
+            }
+
+            if (!again)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 把现有的几份合起来换上（拿着 Gate 时调）：默认文件夹、自己加的按顺序，同一个文件只留靠前的那条。有变化、几个文件夹第一遍都读完时给 true：
+    /// 没读过时先注册着的脚本快捷键要按真有的收一遍。
+    /// </summary>
+    private static bool Publish()
+    {
+        var scripts = new List<ScriptCommand>();
+        var finder = new List<ScriptCommand>();
+        var problems = new List<Problem>();
+        var images = new Dictionary<string, (DateTime Modified, byte[] Bytes)>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var reading in _folders.Select(folder => Readings.GetValueOrDefault(folder)).OfType<Reading>())
+        {
+            foreach (var script in reading.Scripts.Where(script => seen.Add(script.Path)))
+            {
+                (script.Finder is null ? scripts : finder).Add(script);
+            }
+
+            problems.AddRange(reading.Problems.Where(problem => seen.Add(problem.Path)));
+            foreach (var (path, image) in reading.Images)
+            {
+                images[path] = image;
+            }
+        }
+
+        var loaded = _folders.Count > 0 && Readings.ContainsKey(_folders[0]);
+        var complete = _folders.All(Readings.ContainsKey);
+        var changed = loaded != IsLoaded || complete != IsComplete ||
+                      !scripts.SequenceEqual(_scripts) || !finder.SequenceEqual(_finder) || !problems.SequenceEqual(_problems) ||
+                      images.Count != _images.Count || images.Any(pair => !_images.TryGetValue(pair.Key, out var old) || old.Modified != pair.Value.Modified);
+        _scripts = scripts;
+        _finder = finder;
+        _problems = problems;
+        _images = images;
+        IsLoaded = loaded;
+        IsComplete = complete;
+        return changed;
     }
 
     /// <summary>读几个文件夹的顶层（不进子文件夹）：一个文件一条命令，读不成的记原因。</summary>

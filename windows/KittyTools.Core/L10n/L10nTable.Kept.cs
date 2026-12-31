@@ -9,8 +9,6 @@ public static partial class L10nTable
         ("等着下一条提醒；一条都没有时什么都不跑", "Waits for the next reminder; nothing runs when there are none"),
         // mac 0.12.1（bc65341e）删掉、Windows 这会儿还在用的（PLAN-v62；各块换掉说法时顺手删）
         ("钉住剪贴板内容", "Pin Clipboard Content"),
-        ("这个文件夹", "This folder"),
-        ("{0} · 这个文件夹", "{0} · This folder"),
         ("翻译：盖回原图", "Translate: On the Image"),
         ("翻译：在浮窗里看", "Translate: In the Panel"),
         ("删掉 {0} 条？", "{0|Delete {0} item?|Delete {0} items?}"),

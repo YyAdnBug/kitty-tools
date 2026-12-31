@@ -138,6 +138,20 @@ public sealed record LauncherItem
     /// </summary>
     public bool Listed { get; init; }
 
+    /// <summary>
+    /// 路径模式第一行（正在列的那个文件夹自己）：行里画的是这几截能点的路径（PLAN-v69，mac pathRole .current + PathCrumbs）；别的行是 null。
+    /// </summary>
+    public IReadOnlyList<PathBrowse.Crumb>? Crumbs { get; init; }
+
+    /// <summary>那一行行尾的眼睛：true = 隐藏的项正列着，false = 收着；null = 这个文件夹里没有隐藏的，不画眼睛。</summary>
+    public bool? ShowsHidden { get; init; }
+
+    /// <summary>路径模式里的一项（文件夹里的东西）：行尾不写种类，文件夹是一个进去的箭头（mac pathRole .entry）。</summary>
+    public bool IsPathEntry { get; init; }
+
+    /// <summary>路径模式里隐藏着的一项：图标、名字淡一点。</summary>
+    public bool IsHiddenEntry { get; init; }
+
     /// <summary>身份：类型 + 目标（使用记录、收藏、选中项保持都按它认）。</summary>
     public string Id => Kind + "\n" + Target;
 }

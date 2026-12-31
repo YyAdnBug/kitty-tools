@@ -232,6 +232,8 @@ internal sealed class ShellRuntime
         RegisterHotKeys();
         // 脚本每读完一遍，它们的快捷键跟着来的、走的换；给脚本录过快捷键、还没读过（启动器还没打开过）时现在就在后台读
         ScriptLibrary.Changed += HotKeys.ReregisterIfCommandsChanged;
+        // 给应用设的快捷键（PLAN-v69）：应用目录扫完一遍，装上、卸掉的跟着换
+        catalog.Changed += HotKeys.ReregisterIfCommandsChanged;
         if (!ScriptLibrary.IsLoaded &&
             SettingsService.Current.LauncherCommandHotKeys?.Keys.Any(id => id.StartsWith("script:", StringComparison.Ordinal)) == true)
         {
@@ -1760,6 +1762,8 @@ internal sealed class ShellRuntime
         }
 
         Log.Info("app.exit");
+        // 还在跑的脚本一起停（PLAN-v69）
+        ScriptHost.StopAll();
         FinishSession(installUpdate);
         HotKeyBlocker.Stop();
         HotKeys.UnregisterAll();

@@ -121,6 +121,10 @@ internal static class ExplorerDialogs
         return ok && box.Password.Length > 0 ? box.Password : null;
     }
 
+    /// <summary>写了 confirm 的右键脚本（mac runFromFinder 的「运行「X」？」）：detail 是它写的那句，没写哪一句的说选中了几项；空的不出正文。</summary>
+    public static Task<bool> AskRunAsync(string title, string detail)
+        => ShowAsync(T("运行「{0}」？", title), new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap, MaxWidth = 360 }, T("运行"));
+
     /// <summary>小窗口 + ContentDialog（XamlRoot 要等内容 Loaded 以后才有）；按了主按钮给 true。</summary>
     private static async Task<bool> ShowAsync(string title, UIElement content, string primary)
     {

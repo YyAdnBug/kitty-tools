@@ -311,15 +311,20 @@ public sealed class ExplorerMenuTests
     [TestMethod]
     public void PreviewLikeTheMac()
     {
-        // 期望值照 mac FinderLinkTests 的 layout（Windows 有的那几项）：默认右键文件时第一层是拷贝路径、移动到、压缩为，收进去的是拷贝名称、复制到
-        ExplorerPlacement Defaults(ExplorerItem item) => ExplorerMenuRules.Placement(true, ExplorerMenuRules.DefaultTop(item));
+        // 期望值照 mac FinderLinkTests 的 layout（Windows 有的那几项）：默认右键文件时第一层是拷贝路径、移动到、压缩为，收进去的是选中时新建、
+        // 拷贝名称、复制到；识别二维码默认不显示
+        ExplorerPlacement Defaults(ExplorerItem item) => ExplorerMenuRules.Placement(ExplorerMenuRules.DefaultOn(item), ExplorerMenuRules.DefaultTop(item));
         var (top, group) = ExplorerMenuRules.Preview(ExplorerTarget.File, Defaults);
         CollectionAssert.AreEqual(new[] { ExplorerItem.CopyPath, ExplorerItem.Transfer, ExplorerItem.Compress }, top.ToArray());
-        CollectionAssert.AreEqual(new[] { ExplorerItem.CopyName, ExplorerItem.CopyTo }, group.ToArray());
+        CollectionAssert.AreEqual(new[] { ExplorerItem.NewBeside, ExplorerItem.CopyName, ExplorerItem.CopyTo }, group.ToArray());
         // 图片：拷贝图中文字是按类型才出的，排第一层最前；翻译图中文字、钉到屏幕收进去
         (top, group) = ExplorerMenuRules.Preview(ExplorerTarget.Image, Defaults);
         Assert.AreEqual(ExplorerItem.CopyText, top[0]);
         CollectionAssert.IsSubsetOf(new[] { ExplorerItem.TranslateText, ExplorerItem.Pin }, group.ToList());
+        Assert.IsFalse(top.Concat(group).Contains(ExplorerItem.ScanCode));
+        // 这种右键里有自己的脚本才列那一项
+        Assert.IsFalse(group.Contains(ExplorerItem.Scripts));
+        Assert.AreEqual(ExplorerItem.Scripts, ExplorerMenuRules.Preview(ExplorerTarget.Blank, Defaults, scripts: true).Group.Single());
         // 压缩包：解压排最前；空白处：新建、拷贝路径，没有收进去的
         Assert.AreEqual(ExplorerItem.Extract, ExplorerMenuRules.Preview(ExplorerTarget.Archive, Defaults).Top[0]);
         (top, group) = ExplorerMenuRules.Preview(ExplorerTarget.Blank, Defaults);

@@ -4,6 +4,8 @@
 // PLAN-v41 复查（mac RevealsSelection / highlight）：选中跟随滚动、40 / 64 两种行之间换选中时高亮的高度，都和高亮滑动同一条曲线
 // （逐帧按 Core 的 SpringEase 采样：ScrollViewer 自己的滚动动画不是这条曲线）；换一批结果时直接到位，滚轮一动就不再追。
 // 计算卡的结果换了字：旧字淡出、新字淡入（mac contentTransition(.opacity) + snap，行身份按「calculation」认）。
+// PLAN-v69（mac 0.12.1）：没有标题的分组是一条 9 高的发丝线；按着的那一行变暗 0.75（mac RowPress）；文件行能拖出去；双击要两下都点在同一项上；
+// 移到回收站的行淡掉、下面的顶上来（settle）；拨隐藏项时行尾的眼睛换图。
 using System.Diagnostics;
 using KittyTools.Core;
 using Microsoft.UI.Xaml;
@@ -27,7 +29,9 @@ internal sealed partial class LauncherListView : Grid
     private LauncherListLayout _layout = new(Array.Empty<double>(), Array.Empty<int>());
     private Func<int, LauncherRowView> _build = _ => throw new InvalidOperationException();
     private int _selected = -1;
-    private int _lastTapped = -1;
+
+    /// <summary>上一下点中的那一项：双击要两下都点在它上面（点箭头换了一批结果，第二下落在新的一行上不能把它打开）。</summary>
+    private string? _lastTapped;
 
     /// <summary>视口还没量出来时要露的那一行（量出大小后再露）；-1 = 没有。</summary>
     private int _pendingReveal = -1;
@@ -78,8 +82,13 @@ internal sealed partial class LauncherListView : Grid
     /// <summary>单击一行（选中）。</summary>
     public event Action<int>? ItemTapped;
 
-    /// <summary>双击：传的是第一下点中的那一行。</summary>
-    public event Action<int>? ItemDoubleTapped;
+    /// <summary>双击：传的是第一下点中的那一项（选中跟着滚动，第二下可能已经落在别的行上）。</summary>
+    public event Action<string>? ItemDoubleTapped;
+
+    /// <summary>按住一行拖出去、放下了（哪一行、系统的参数；放下的结果）。</summary>
+    public event Action<int, DragStartingEventArgs>? ItemDragStarting;
+
+    public event Action<Windows.ApplicationModel.DataTransfer.DataPackageOperation>? ItemDropCompleted;
 
     public event Action<int, FrameworkElement, Point>? ItemRightTapped;
 
@@ -87,8 +96,9 @@ internal sealed partial class LauncherListView : Grid
 
     /// <summary>换一批结果：重算前缀和、重建可见区的行。build 按行号建一行；groupTitles 按「排在第几行前面」给分组标题。</summary>
     public void SetItems(
-        LauncherListLayout layout, IReadOnlyDictionary<int, string> groupTitles, int selected, Func<int, LauncherRowView> build)
+        LauncherListLayout layout, IReadOnlyDictionary<int, string?> groupTitles, int selected, Func<int, LauncherRowView> build)
     {
+        var oldPath = _rows.TryGetValue(0, out var first) && first.Item.ShowsHidden is not null ? first.Item : null;
         // 计算卡那一行跨按键是同一行（mac rowID「calculation」）：记下旧的结果，新行建好后从它淡变过去
         var oldResult = _rows.Values.FirstOrDefault(row => row.Item.Kind == LauncherKind.Calculation)?.Item.Title;
         _layout = layout;
@@ -113,7 +123,7 @@ internal sealed partial class LauncherListView : Grid
                 continue;
             }
 
-            var header = Header(title);
+            var header = title is null ? Divider() : Header(title);
             Canvas.SetTop(header, Inset + layout.GroupTop(groupRow));
             Canvas.SetLeft(header, Inset);
             _headers.Add(header);
@@ -128,6 +138,76 @@ internal sealed partial class LauncherListView : Grid
             {
                 row.FadeResultFrom(oldResult);
             }
+        }
+
+        if (oldPath is not null && _rows.TryGetValue(0, out var path) && path.Item.Id == oldPath.Id)
+        {
+            path.SwapEyeFrom(oldPath);
+        }
+    }
+
+    /// <summary>有几行要拿掉（移到回收站）之前记下的：建好的行各在哪、要拿掉的是哪几项。</summary>
+    private (Dictionary<string, (double Top, LauncherRowView View)> Rows, IReadOnlySet<string> Removed)? _removing;
+
+    public void BeginRemoving(IReadOnlySet<string> removed)
+        => _removing = (_rows.Values.GroupBy(row => row.Item.Id)
+            .ToDictionary(group => group.Key, group => (_layout.Top(group.First().Index), group.First())), removed);
+
+    /// <summary>
+    /// 换上了拿掉之后的列表：拿掉的那几行在原处淡掉，下面的从原来的位置顶上来，都是 settle（mac withAnimation(settle) 里删行）。
+    /// 关了系统动画时只淡不挪。
+    /// </summary>
+    public void EndRemoving()
+    {
+        if (_removing is not { } removing)
+        {
+            return;
+        }
+
+        _removing = null;
+        var (before, removed) = removing;
+        foreach (var id in removed)
+        {
+            if (!before.TryGetValue(id, out var gone))
+            {
+                continue;
+            }
+
+            var ghost = gone.View;
+            ghost.IsHitTestVisible = false;
+            Canvas.SetTop(ghost, Inset + gone.Top);
+            _canvas.Children.Add(ghost);
+            Motion.Crossfade(ghost, show: false, fromZero: false, animate: true, () => _canvas.Children.Remove(ghost));
+        }
+
+        foreach (var (index, row) in _rows)
+        {
+            if (before.TryGetValue(row.Item.Id, out var old))
+            {
+                Motion.SlideFrom(row, 0, old.Top - _layout.Top(index), MotionCurve.Settle);
+            }
+        }
+
+        // 分组标题跟着它下面那一行挪
+        for (var index = 0; index < _headers.Count && index < _layout.GroupRows.Count; index++)
+        {
+            var below = _layout.GroupRows[index];
+            if (_rows.TryGetValue(below, out var row) && before.TryGetValue(row.Item.Id, out var old))
+            {
+                Motion.SlideFrom(_headers[index], 0, old.Top - _layout.Top(below), MotionCurve.Settle);
+            }
+        }
+    }
+
+    /// <summary>路径模式点了一截、箭头：第二下落在哪一行都不算双击。</summary>
+    public void ForgetTap() => _lastTapped = null;
+
+    /// <summary>拖起来了、面板收了：各行去掉悬停底（拖着的时候系统不发「移出」，不清的话底色会留在那一行）。</summary>
+    public void ResetHover()
+    {
+        foreach (var row in _rows.Values)
+        {
+            row.SetHovered(false);
         }
     }
 
@@ -330,13 +410,33 @@ internal sealed partial class LauncherListView : Grid
         row.Tapped += (_, args) =>
         {
             args.Handled = true;
-            _lastTapped = index;
+            _lastTapped = row.Item.Id;
             ItemTapped?.Invoke(index);
         };
         row.DoubleTapped += (_, args) =>
         {
             args.Handled = true;
-            ItemDoubleTapped?.Invoke(_lastTapped >= 0 ? _lastTapped : index);
+            if (_lastTapped is { } tapped)
+            {
+                ItemDoubleTapped?.Invoke(tapped);
+            }
+            else
+            {
+                _lastTapped = row.Item.Id;
+                ItemTapped?.Invoke(index);
+            }
+        };
+        ClipListView.DimWhilePressed(row);
+        row.DragStarting += (_, args) =>
+        {
+            row.Opacity = 1;
+            ItemDragStarting?.Invoke(index, args);
+            ResetHover();
+        };
+        row.DropCompleted += (_, args) =>
+        {
+            row.Opacity = 1;
+            ItemDropCompleted?.Invoke(args.DropResult);
         };
         row.RightTapped += (_, args) =>
         {
@@ -372,6 +472,21 @@ internal sealed partial class LauncherListView : Grid
         _highlight.Visibility = Visibility.Visible;
         Canvas.SetLeft(_highlight, Inset);
         Motion.SlideTo(_highlight, 0, Inset + _layout.Top(_selected), Motion.Reduced ? MotionCurve.Instant : curve);
+    }
+
+    /// <summary>没有标题的分组（路径模式的面包屑和里面的东西之间，mac Group(title: nil)）：9 高、中间一条发丝线，左右各缩 10。</summary>
+    private static FrameworkElement Divider()
+    {
+        var host = new Grid { Height = LauncherListLayout.DividerHeight, IsHitTestVisible = false };
+        host.Children.Add(new Border
+        {
+            Height = 1,
+            Margin = new Thickness(10, 0, 10, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
+        });
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(host, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        return host;
     }
 
     /// <summary>分组标题（mac groupHeader）：28 高，12 semibold tertiary，缩进 10 = 行内边距，贴底留 2。</summary>

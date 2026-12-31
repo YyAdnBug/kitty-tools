@@ -406,8 +406,6 @@ public static partial class L10nTable
         ("后面的没钉", "The rest weren’t pinned"),
         ("建一个空的「文本文件.txt」，在资源管理器里选中它、直接改名；重名的自动加「 (2)」。",
             "Creates an empty “Text File.txt”, selects it in File Explorer, and lets you rename it right away; if the name is taken, “ (2)” is added."),
-        ("完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径。拷好后顶部提示说一声，剪贴板历史里也有。",
-            "Full paths without quotes, one per line; on empty space it’s this folder’s path. A notice confirms the copy, and it’s also in your clipboard history."),
         ("带扩展名，几样就一行一个。", "With file extensions, one per line."),
         ("只在选中的是图片时出现；有二维码就拷它的内容。", "Shown only when images are selected; if there’s a QR code, its content is copied."),
         ("只在选中一张图时出现：认出图里的字，在翻译浮窗里出译文；认出的原文也记进剪贴板历史。",

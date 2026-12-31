@@ -59,6 +59,9 @@ internal sealed partial class LauncherModel
     /// <summary>那一页换了、长了（面板重画那一页和底栏）。</summary>
     public Action PageChanged { get; set; } = () => { };
 
+    /// <summary>最近一次给了「看输出」的那一页（mac lastOutput）：后来又有脚本要看输出，早先那条提示上的按钮就说没留着。</summary>
+    public static ScriptPage? LastOutput { get; set; }
+
     /// <summary>全部输出的脚本在跑着时启动器收起了的（跑完右下角说结果）。</summary>
     private readonly HashSet<ScriptPage> _detachedPages = new();
 
@@ -105,7 +108,8 @@ internal sealed partial class LauncherModel
             return;
         }
 
-        if (!script.HasSecret)
+        // 右键脚本不记使用（mac approveReview）
+        if (!script.HasSecret && script.Finder is null)
         {
             Record(ScriptItem(script) with { Payload = null, Subtitle = string.Empty });
         }
@@ -138,10 +142,95 @@ internal sealed partial class LauncherModel
         ScriptHost.Run(script, arguments, target);
     }
 
+    /// <summary>
+    /// 在资源管理器右键里点了一条自己的脚本（PLAN-v69，mac runFromFinder，issue #126）。blank：在空白处点的，files 是那个文件夹（脚本不收参数、
+    /// 在它里面跑）；不然选中的一个一个完整路径是参数。只认脚本文件夹里读到的、开着的那几条。还没读过的先读；下载来的先看全文；写了 confirm 的先问；
+    /// 不记使用。
+    /// </summary>
+    public async void RunFromExplorer(string path, IReadOnlyList<string> files, bool blank)
+    {
+        static ScriptCommand? Find(string path)
+            => ScriptLibrary.FinderScripts.FirstOrDefault(script => string.Equals(script.Path, path, StringComparison.OrdinalIgnoreCase) &&
+                                                                    LauncherCommandKeys.Settings.IsOn(LauncherCommandKeys.ScriptId(script)));
+
+        if (Find(path) is not { } script)
+        {
+            ScriptWaits.AfterReading("explorer:" + path, Path.GetFileNameWithoutExtension(path), () => Find(path) is not null,
+                () => RunFromExplorer(path, files, blank));
+            return;
+        }
+
+        // 粘贴模式在右键脚本里已经换成了复制：这里的前台只留给以后要用的
+        var foreground = Windows.Win32.PInvoke.GetForegroundWindow();
+        // 看是不是文件夹要碰盘：在线程池里
+        var folders = await Task.Run(() => files.Where(Directory.Exists).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        var selected = blank
+            ? new List<(string Extension, bool IsFolder)>()
+            : files.Select(file => (ScriptScope.ExtensionOf(file), folders.Contains(file))).ToList();
+        if (!ScriptScope.Matches(script.Finder ?? Array.Empty<string>(), selected))
+        {
+            NoticeHost.Show(T("「{0}」不处理选中的东西", script.Title), T("它只在写明的几种文件上用"), NoticeTone.Warning);
+            return;
+        }
+
+        script = script with { Directory = ScriptScope.Directory(files, folders.Contains) };
+        IReadOnlyList<string> arguments = blank ? Array.Empty<string>() : files;
+        if (script.IsDownloaded)
+        {
+            if (OverlayHost.VisibleLauncher is null)
+            {
+                OverlayHost.Show(OverlayKind.Launcher);
+            }
+
+            ShowReview(script, arguments);
+            return;
+        }
+
+        if (script.Confirmation is { } confirmation && !ScriptHost.IsRunning(script))
+        {
+            // 只写了 @kitty.confirm、没写哪一句的，默认那句说的是启动器里再按一次 Enter
+            var detail = confirmation != ScriptCommand.ConfirmationFor(string.Empty, script.Title) ? confirmation
+                : blank ? string.Empty
+                : T("选中的 {0} 项会交给它。", files.Count);
+            if (!await ExplorerDialogs.AskRunAsync(script.Title, detail))
+            {
+                return;
+            }
+        }
+
+        if (script.Mode == ScriptMode.Full)
+        {
+            LauncherCommandKeys.OpenAndRunFull(script, arguments);
+        }
+        else
+        {
+            ScriptHost.Run(script, arguments, foreground);
+        }
+    }
+
+    /// <summary>
+    /// 不经过启动器起的全部输出的脚本（快捷键、右键菜单；启动器已经叫出来了，mac startWithoutPanel）：别的全部输出的那一页还在跑就交给提示
+    /// （跑完说一声带「看输出」），不停掉它；它自己还在跑时 StartFull 会说「还在运行」，不动眼前那一页。
+    /// </summary>
+    public void RunFull(ScriptCommand script, IReadOnlyList<string> arguments)
+    {
+        if (Page is { IsReview: false, IsRunning: true } current && !string.Equals(current.Script.Path, script.Path, StringComparison.OrdinalIgnoreCase))
+        {
+            DetachPage();
+        }
+
+        StartFull(script, arguments);
+    }
+
     /// <summary>全部输出（mac startFull）：列表换成输出那一页，边跑边把写到现在的放上去；Ctrl+R 重跑也走这里。</summary>
     private void StartFull(ScriptCommand script, IReadOnlyList<string> arguments)
     {
-        var page = new ScriptPage { Script = script, Arguments = arguments, IsReview = false, IsRunning = true, Stop = new CancellationTokenSource() };
+        if (ScriptHost.Begin(script) is not { } stop)
+        {
+            return;
+        }
+
+        var page = new ScriptPage { Script = script, Arguments = arguments, IsReview = false, IsRunning = true, Stop = stop };
         Page = page;
         PageChanged();
         var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
@@ -175,20 +264,22 @@ internal sealed partial class LauncherModel
     private async Task RunFullAsync(ScriptPage page, Action<string> live)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var outcome = await ScriptRunner.RunAsync(page.Script, page.Arguments, page.Stop!.Token, live);
+        ScriptRunner.Outcome outcome;
+        try
+        {
+            outcome = await ScriptRunner.RunAsync(page.Script, page.Arguments, page.Stop!.Token, live);
+        }
+        finally
+        {
+            ScriptHost.End(page.Script);
+        }
+
         Log.Info($"script.run end={outcome.End} code={outcome.ExitCode} ms={watch.ElapsedMilliseconds} mode={page.Script.Mode}");
         page.IsRunning = false;
         page.Stop = null;
         page.Failure = ScriptHost.Failure(outcome, page.Script);
-        // 输出那一页是这一次的全部：没跑成时接上错误输出（mac outputPage）
         page.Raw.Clear();
-        page.Raw.Append(outcome.Output);
-        if (!outcome.Succeeded && ScriptText.Payload(outcome.Error).Length > 0)
-        {
-            var text = page.Raw.ToString().TrimEnd('\n', '\r');
-            page.Raw.Clear();
-            page.Raw.Append(text).Append(text.Length == 0 ? string.Empty : "\n\n").Append(outcome.Error);
-        }
+        page.Raw.Append(FullText(outcome));
 
         if (_detachedPages.Remove(page))
         {
@@ -197,7 +288,7 @@ internal sealed partial class LauncherModel
             {
                 NoticeHost.Show(page.Failure is null ? T("「{0}」运行完了", page.Script.Title) : T("「{0}」没成", page.Script.Title),
                     page.Failure ?? ScriptText.LastLine(outcome.Output) ?? string.Empty,
-                    page.Failure is null ? NoticeTone.Success : NoticeTone.Error);
+                    page.Failure is null ? NoticeTone.Success : NoticeTone.Error, ScriptHost.ViewOutput(outcome, page.Script, page.Arguments));
             }
 
             return;
@@ -211,6 +302,54 @@ internal sealed partial class LauncherModel
         }
     }
 
+    /// <summary>输出那一页是这一次的全部：没跑成时接上错误输出（mac outputPage）。</summary>
+    private static string FullText(ScriptRunner.Outcome outcome)
+    {
+        if (outcome.Succeeded || ScriptText.Payload(outcome.Error).Length == 0)
+        {
+            return outcome.Output;
+        }
+
+        var text = outcome.Output.TrimEnd('\n', '\r');
+        return text + (text.Length == 0 ? string.Empty : "\n\n") + outcome.Error;
+    }
+
+    /// <summary>跑完的一次做成一页（提示上的「看输出」用，mac outputPage）。</summary>
+    public static ScriptPage OutputPage(ScriptRunner.Outcome outcome, ScriptCommand script, IReadOnlyList<string> arguments)
+    {
+        var page = new ScriptPage { Script = script, Arguments = arguments, IsReview = false, Failure = ScriptHost.Failure(outcome, script) };
+        page.Raw.Append(FullText(outcome));
+        return page;
+    }
+
+    /// <summary>
+    /// 提示上的「看输出」：叫出启动器，原地显示那一次的全部输出（同全部输出那一页：Enter 粘贴、Ctrl+C 复制、Esc 回到结果）。只留着最近一次的。
+    /// 眼前有别的输出页就换掉，还在跑的停掉（同 Esc）。
+    /// </summary>
+    public static void ShowOutput(ScriptPage page)
+    {
+        if (Instance is not { } model || LastOutput != page)
+        {
+            NoticeHost.Show(T("那次的输出没留着"), T("只留最近一次的输出"), NoticeTone.Normal);
+            return;
+        }
+
+        if (!Features.IsOn(Feature.Launcher))
+        {
+            return;
+        }
+
+        model.CloseOutput();
+        if (OverlayHost.VisibleLauncher is null)
+        {
+            OverlayHost.Show(OverlayKind.Launcher);
+        }
+
+        model._armed = null;
+        model.Page = page;
+        model.PageChanged();
+    }
+
     /// <summary>输出那一页的 Ctrl+R：同样的参数再跑一次（按脚本现在的样子；还在跑的、写了 confirm 的、已经不在了的不跑）。</summary>
     public void RerunOutput()
     {
@@ -220,14 +359,16 @@ internal sealed partial class LauncherModel
             return;
         }
 
-        if (Scripts.FirstOrDefault(script => string.Equals(script.Path, page.Script.Path, StringComparison.OrdinalIgnoreCase)) is not { IsDownloaded: false } script)
+        if (Scripts.Concat(ScriptLibrary.FinderScripts.Where(script => LauncherCommandKeys.Settings.IsOn(LauncherCommandKeys.ScriptId(script))))
+                .FirstOrDefault(script => string.Equals(script.Path, page.Script.Path, StringComparison.OrdinalIgnoreCase)) is not { IsDownloaded: false } script)
         {
             NoticeHost.Show(T("「{0}」不在了", page.Script.Title), T("脚本被删掉、关掉或者换过了"), NoticeTone.Normal);
             Beep();
             return;
         }
 
-        StartFull(script, page.Arguments);
+        // 右键脚本：还在原来那个文件夹里跑
+        StartFull(script with { Directory = page.Script.Directory }, page.Arguments);
     }
 
     /// <summary>这一页能不能 Ctrl+R（底栏的「重跑」跟着它）。</summary>

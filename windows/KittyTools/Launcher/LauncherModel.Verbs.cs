@@ -1,7 +1,8 @@
 // 启动器 PLAN-v29 第 8 批加的几样（照 mac 0.10.5 18347b49 B3 C1、4322f41d C4）：
 // - 中文叫法接空格当关键词（「退出 微信」「端口 3000」「文件 报告」，Core LauncherCommandTable.Spoken）：被带参数的脚本、网页搜索的关键词、
 //   整句对得上的应用 / 内置动作 / 系统命令 / 脚本占着时让给它们（SpokenTaken，mac spokenTaken）。
-// - 正在运行的应用那一行的 Ctrl+K：退出（关窗口）、最小化（mac 的「隐藏」）、强制退出（先上膛、再按一次 Enter），同 quit / hide / forcequit
+// - 正在运行的应用那一行的 Ctrl+K：退出（关窗口）、最小化（mac 的「隐藏」）、强制退出（先上膛、再按一次 Enter），同 quit / hide / forcequit；
+//   同一个程序开着几份时不给（分不清说的是哪一份，去 quit / forcequit 里挑，那里一份一行，PLAN-v69）
 //   那一套（RunningProcesses、RunTarget）；没在运行、商店应用（窗口挂在 ApplicationFrameHost 名下，同 quit 列表不列）不出；资源管理器只能最小化。
 // - 「提醒 每天9点 吃药」那一行：Enter 推进 设置 › 提醒 里预填好、还没存的一条（点「添加」才存）。
 using KittyTools.Core;

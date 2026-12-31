@@ -84,6 +84,11 @@ internal static partial class MotionScreenProbe
                 await LauncherAsync();
             }
 
+            if (Wanted("launch-"))
+            {
+                await LaunchAsync();
+            }
+
             if (Wanted("translate"))
             {
                 await TranslateAsync();

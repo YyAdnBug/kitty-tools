@@ -31,7 +31,7 @@ public readonly record struct TerminalSpan(string Text, TerminalPen Pen);
 
 public static partial class ScriptTerminal
 {
-    [GeneratedRegex(@"\u001B(?:\[([0-9;:?]*)[ -/]*([@-~])|\][^\u0007\u001B]*(?:\u0007|\u001B\\)?|[@-_])")]
+    [GeneratedRegex(@"\u001B(?:\[([0-9;:?]*)[ -/]*([@-~])|\][^\u0007\u001B]*(?:\u0007|\u001B\\)?|[ -/]*[0-~])")]
     private static partial Regex EscapePattern();
 
     public static List<TerminalSpan> Spans(string output)
@@ -82,6 +82,8 @@ public static partial class ScriptTerminal
         {
             0 => false,
             _ when rest[0] == '[' => rest[1..].Any(ch => ch is >= '@' and <= '~'),
+            // 「ESC ( B」这种还差最后一个字的
+            _ when rest[0] is >= ' ' and <= '/' => rest.Any(ch => ch is < ' ' or > '/'),
             _ when rest[0] == ']' => rest.Contains('\u0007') || rest.Contains("\u001B\\"),
             _ => true,
         };

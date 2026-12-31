@@ -90,6 +90,8 @@ public static class SettingsIndex
         new SettingsSubpage("screenshot", "upload", "上传"),
         // PLAN-v33（mac CompressSkipPage：从「压缩和解压」推进去）
         new SettingsSubpage("finderMenu", "skip", "压缩时跳过"),
+        // PLAN-v69（mac FinderScriptsPage：从「自己的脚本」下面「管理脚本 ›」推进去）
+        new SettingsSubpage("finderMenu", "scripts", "自己的脚本"),
         // PLAN-v55（mac SettingsSubpage.dockPreviewSwitcher）
         new SettingsSubpage("windowSwitcher", "windows", "外观与窗口"),
         // PLAN-v61（mac SettingsSubpage.islandActions）
@@ -753,17 +755,22 @@ public static class SettingsIndex
         // compressSkip / trashAfterExtract；Windows 没有 folders、openWith、newFile 模板、keys）
         Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,子菜单,扩展,tar");
         Row("finderMenu.items", null, "右键菜单",
-            "第一层,子菜单,收进,不显示,拷贝路径,复制路径,拷贝名称,图中文字,识字,翻译,钉图,钉到屏幕,移动到,复制到,压缩,解压,zip,7z,新建,文本文件,自定菜单",
+            "第一层,子菜单,收进,不显示,拷贝路径,复制路径,拷贝名称,图中文字,识字,翻译,钉图,钉到屏幕,移动到,复制到,压缩,解压,zip,7z,新建,文本文件,自定菜单,识别二维码,条形码,在旁边新建",
             "FinderMenuNewFile", "FinderMenuCopyPath", "FinderMenuCopyName", "FinderMenuCopyText", "FinderMenuTranslateText", "FinderMenuPin",
             "FinderMenuTransfer", "FinderMenuCopyTo", "FinderMenuCompress", "FinderMenuExtract",
             "FinderMenuTopNewFile", "FinderMenuTopCopyPath", "FinderMenuTopCopyName", "FinderMenuTopCopyText", "FinderMenuTopTranslateText",
-            "FinderMenuTopPin", "FinderMenuTopTransfer", "FinderMenuTopCopyTo", "FinderMenuTopCompress", "FinderMenuTopExtract");
+            "FinderMenuTopPin", "FinderMenuTopTransfer", "FinderMenuTopCopyTo", "FinderMenuTopCompress", "FinderMenuTopExtract",
+            "FinderMenuScanCode", "FinderMenuNewBeside", "FinderMenuScripts", "FinderMenuTopScanCode", "FinderMenuTopNewBeside", "FinderMenuTopScripts");
         Row("finderMenu.icons", null, "菜单里显示图标", "图标,关闭图标,彩色,样式,统一,原生,系统菜单,对齐", "FinderMenuIcons");
         // 同 mac finderMenu.compressSkip：登记在页上「压缩为」下面「压缩时跳过 ›」那一行（子页里不登记，PLAN-v44 复查）
         Row("finderMenu.compressSkip", null, "压缩时跳过", "node_modules,.git,忽略,跳过,排除", "FinderCompressSkip");
+        // PLAN-v69：登记在页上「自己的脚本」下面「管理脚本 ›」那一行
+        Row("finderMenu.scripts", null, "管理脚本", "自己的脚本,自定义脚本,自定义菜单,自定义命令,python,命令,powershell,右键运行");
         Row("finderMenu.trashAfterExtract", A, "解压后把压缩包移到回收站", "解压,回收站,删除压缩包", "FinderTrashAfterExtract");
         Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
         Row("hotkeys.shotOutput", null, "截图时：出图和操作", "截图,钉图,长截图,识字");
+        // 自己加的（PLAN-v69，搜索词同 mac）。不登记设置键：「恢复默认」不清它们（同 mac 全部恢复默认）
+        Row("hotkeys.custom", null, "自己加的", "自定义快捷键,应用快捷键,打开应用,启动应用,命令快捷键,脚本快捷键,搜索快捷键");
         // 全屏游戏时停用快捷键（Windows 独有，mac「输密码时加按 ⌃」那个位置：截图时的两组和面板里的按键之间，单独一组）
         Row("hotkeys.fullscreen", null, "全屏游戏时停用快捷键", "全屏,游戏,演示,不响应,没反应", "HotKeyBlockFullscreen");
         Row("hotkeys.panels", null, "面板里的按键", "速查,恢复默认,全部恢复默认,还原快捷键");
