@@ -5,8 +5,11 @@ using System.Numerics;
 using KittyTools.Core;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 
@@ -152,4 +155,66 @@ internal sealed partial class MediaTrack : Grid
         move.Duration = TimeSpan.FromSeconds(1);
         dot.StartAnimation("Translation", move);
     }
+}
+
+/// <summary>盖在细条上的系统 Slider：讲述人停在上面念「1:13，共 3:20」（mac accessibilityValue），不念秒数。
+/// Value 一变系统就通知读屏，放着歌每秒推一格会每秒念一遍（mac updatesFrequently）：指针不在卡片上时隔一步才写一次，此刻放到哪另记在 At 里，
+/// 按键、指针进来之前先补上。</summary>
+internal sealed partial class MediaSeek : Slider
+{
+    /// <summary>此刻放到第几秒：画出来的、念的都是它。</summary>
+    public double At { get; set; }
+
+    /// <summary>正跟着放歌的位置写 Value，不是用户在调。</summary>
+    public bool Following { get; private set; }
+
+    /// <summary>每秒推一次。closely：指针在卡片上，圆钮要正好在画出来的那个位置（按住圆钮拖是从它那里算起的）。</summary>
+    public void Follow(double position, double duration, bool closely)
+    {
+        Following = true;
+        Maximum = Math.Max(duration, 1);
+        // 键盘、读屏调一下：时长的 5%、至少 5 秒（mac seekStep）
+        SmallChange = LargeChange = Math.Max(duration * 0.05, 5);
+        At = Math.Clamp(position, 0, duration);
+        if (closely || Math.Abs(At - Value) >= SmallChange)
+        {
+            Value = At;
+        }
+
+        Following = false;
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new MediaSeekPeer(this);
+
+    protected override void OnKeyDown(KeyRoutedEventArgs e)
+    {
+        CatchUp();
+        base.OnKeyDown(e);
+    }
+
+    protected override void OnPointerEntered(PointerRoutedEventArgs e)
+    {
+        CatchUp();
+        base.OnPointerEntered(e);
+    }
+
+    private void CatchUp()
+    {
+        Following = true;
+        Value = At;
+        Following = false;
+    }
+}
+
+/// <summary>念字的那一面和系统自己的播放条一样：Value 给一句话，RangeValue 照旧（读屏照样能调）。</summary>
+internal sealed partial class MediaSeekPeer(MediaSeek owner) : SliderAutomationPeer(owner), IValueProvider
+{
+    bool IValueProvider.IsReadOnly => true;
+
+    string IValueProvider.Value => T("{0}，共 {1}", MediaRules.Clock(owner.At), MediaRules.Clock(owner.Maximum));
+
+    void IValueProvider.SetValue(string value) => throw new InvalidOperationException();
+
+    protected override object GetPatternCore(PatternInterface patternInterface)
+        => patternInterface == PatternInterface.Value ? this : base.GetPatternCore(patternInterface)!;
 }
