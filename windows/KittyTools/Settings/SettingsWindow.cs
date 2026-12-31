@@ -4846,7 +4846,7 @@ internal sealed partial class SettingsWindow : Window
             _hotKeyKind = kinds[0];
         }
 
-        var segments = SettingsUi.Segmented(kinds.Select(HotKeyKinds.Title).ToArray(), kinds.IndexOf(_hotKeyKind), index => PickHotKeyKind(kinds[index]), T("分类"));
+        var segments = SettingsUi.Segmented(kinds.Select(HotKeyKinds.Title).ToArray(), kinds.IndexOf(_hotKeyKind), index => PickHotKeyKind(kinds[index]), T("分类"), nextFrame: true);
         segments.HorizontalAlignment = HorizontalAlignment.Center;
         AddHeader(segments);
 

@@ -149,7 +149,7 @@ internal sealed partial class SettingsWindow
                 _commandGroup = index;
                 _commandOnly = null;
                 fill();
-            }, T("只看哪一种命令"));
+            }, T("只看哪一种命令"), nextFrame: true);
         group.VerticalAlignment = VerticalAlignment.Center;
         var filters = new Grid();
         filters.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

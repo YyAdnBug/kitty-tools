@@ -392,6 +392,7 @@ public sealed class L10nTests
         ("KittyTools.Core/TrimRules.cs", new[] { " 修剪版" }, false, "录屏修剪版的文件名后缀：按它认修剪版、再剪不叠后缀，永远不翻（PLAN-v43，同 mac trimmedSuffix）"),
         ("KittyTools.Core/ExchangeRates.cs", Array.Empty<string>(), true, "货币的中文叫法、问法里去掉的字：解析输入用（同 mac）"),
         ("KittyTools.Core/FileSearchHints.cs", new[] { " 万项" }, false, "只在中文界面走的分支（英文没有「万」，写 {0} items）"),
+        ("KittyTools.Core/HotKeyRules.cs", new[] { "変換", "無変換", "英数", "半角/全角" }, false, "日文键盘键帽上印的字，照印的写（同 mac 的英数、かな）"),
         ("KittyTools.Core/ImportReview.cs", new[] { "Kitty Tools 自动备份", "Kitty Tools 导入前" }, false, "备份的文件名：列备份、轮换、恢复都按它认，永远不翻"),
         ("KittyTools.Core/KeepAwakePlan.cs", Array.Empty<string>(), true,
             "启动器「awake …」后面那截里的「无限期」「到 / 直到」这些说法、关键词，和中文界面的周几单字：解析输入用，中英都认（同 mac）"),

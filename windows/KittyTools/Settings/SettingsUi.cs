@@ -709,9 +709,12 @@ internal static partial class SettingsUi
     /// 卡片右侧的分段按钮（mac .accentSegmented()：2–3 个短选项，2026-11-17 用户「mac 上是按钮选择」）。
     /// WinUI 没有分段控件：一排 ToggleButton 放在浅底圆角槽里，选中那段是强调色填充 + 强调色上的字（macOS 26 起的样子，换强调色跟着变，PLAN-v53），
     /// 点已选中的不取消；←→ 换选项。读屏按「名字：选项」读每一个，选没选中读开关状态。
+    /// nextFrame：换一段要重建一大块界面的（快捷键页的分类、命令和别名、右键菜单的预览）用，选中的那段先画出来，16 ms 后再换内容——
+    /// 挤在同一帧的话颜色要等几十行排完才动（PLAN-v73 R464，mac Binding.nextFrame）。
     /// </summary>
-    public static FrameworkElement Segmented(string[] items, int selected, Action<int> changed, string automationName)
+    public static FrameworkElement Segmented(string[] items, int selected, Action<int> changed, string automationName, bool nextFrame = false)
     {
+        Microsoft.UI.Dispatching.DispatcherQueueTimer? swap = null;
         var buttons = new List<ToggleButton>();
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         var current = Math.Clamp(selected, 0, Math.Max(0, items.Length - 1));
@@ -726,7 +729,30 @@ internal static partial class SettingsUi
             if (notify && index != current)
             {
                 current = index;
-                changed(index);
+                if (nextFrame)
+                {
+                    if (swap is null)
+                    {
+                        swap = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+                        swap.Interval = TimeSpan.FromMilliseconds(16);
+                        swap.IsRepeating = false;
+                        // 连点两段只换到最后那一段；这一排已经被换下去（整页重建过）就不再换
+                        swap.Tick += (_, _) =>
+                        {
+                            if (row.IsLoaded)
+                            {
+                                changed(current);
+                            }
+                        };
+                    }
+
+                    swap.Stop();
+                    swap.Start();
+                }
+                else
+                {
+                    changed(index);
+                }
             }
 
             current = index;

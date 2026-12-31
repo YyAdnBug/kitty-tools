@@ -124,6 +124,33 @@ public sealed class HotKeyRulesTests
         Assert.AreEqual("Ctrl+C", HotKeyRules.Display('C', HotKeyModifiers.Control));
     }
 
+    /// <summary>
+    /// 键上印的字（PLAN-v73 R463，照 mac「Insert、英数、かな 显示名字」「别的布局按布局的字母显示」）：只改给人看的，存的写法不变。
+    /// </summary>
+    [TestMethod]
+    public void DisplayFollowsTheKeyboard()
+    {
+        Assert.AreEqual("Alt+Insert", HotKeyRules.Display(0x2D, HotKeyModifiers.Alt));
+        Assert.AreEqual("Alt+無変換", HotKeyRules.Display(0x1D, HotKeyModifiers.Alt));
+        Assert.AreEqual("Alt+VK1D", HotKeyRules.Format(0x1D, HotKeyModifiers.Alt));
+        Assert.AreEqual("Alt+;", HotKeyRules.Display(0xBA, HotKeyModifiers.Alt));
+        try
+        {
+            // 德语键盘：0xBA 印着 ü，0xBB 印着 +（键帽按「+」拆，写全角）
+            HotKeyRules.PrintedKey = key => key switch { 0xBA => 'ü', 0xBB => '+', _ => '\0' };
+            Assert.AreEqual("Alt+Ü", HotKeyRules.Display(0xBA, HotKeyModifiers.Alt));
+            Assert.AreEqual("Alt+＋", HotKeyRules.Display(0xBB, HotKeyModifiers.Alt));
+            // 问不出来的照原来的写
+            Assert.AreEqual("Alt+/", HotKeyRules.Display(0xBF, HotKeyModifiers.Alt));
+            Assert.AreEqual("Alt+C", HotKeyRules.Display('C', HotKeyModifiers.Alt));
+            Assert.AreEqual("Alt+;", HotKeyRules.Format(0xBA, HotKeyModifiers.Alt));
+        }
+        finally
+        {
+            HotKeyRules.PrintedKey = null;
+        }
+    }
+
     /// <summary>写出来的都读得回来；以前没名字、存成「VK24」的也照样认。</summary>
     [TestMethod]
     public void NamedKeysRoundTrip()
