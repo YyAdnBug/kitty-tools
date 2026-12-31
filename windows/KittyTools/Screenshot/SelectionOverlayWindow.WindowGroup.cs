@@ -22,6 +22,24 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>和 _windows 一一对应：整扇都在这块屏里（伸出去的不按窗口的形状出图，mac 同）。</summary>
     private readonly List<bool> _windowWhole = new();
 
+    /// <summary>这扇是透明的，不再悬停、选中它（ScreenshotSession.DropIfClearAsync）；正按着 Ctrl 点窗口时下标都记着，不动。</summary>
+    internal void DropWindow(IntPtr hwnd)
+    {
+        var index = _windowHandles.IndexOf(hwnd);
+        if (index < 0 || _group.Count > 0)
+        {
+            return;
+        }
+
+        _windows.RemoveAt(index);
+        _windowHandles.RemoveAt(index);
+        _windowOwners.RemoveAt(index);
+        _windowWhole.RemoveAt(index);
+        UpdateHover();
+        UpdateSizeCapsule();
+        _canvas.Invalidate();
+    }
+
     /// <summary>按着 Ctrl 点选上的窗口（_windows 的下标），按点的先后。</summary>
     private readonly List<int> _group = new();
 
@@ -30,7 +48,7 @@ internal sealed partial class SelectionOverlayWindow
 
     /// <summary>现在能不能按住 Ctrl 点选几扇：普通截图、还没有选区；截图翻译、长截图框完就自动往下走，不给选。</summary>
     private bool PicksGroup => _session.Mode == ScreenshotMode.Capture && !_session.HasSelection && !_session.AutoTranslate &&
-                               !_session.AutoScroll && IsDown(Windows.System.VirtualKey.Control);
+                               !_session.AutoScroll && !_session.PicksColor && IsDown(Windows.System.VirtualKey.Control);
 
     /// <summary>Ctrl 单击：点到窗口就选上 / 去掉它。返回 true = 这一下归它（选着几扇时点在桌面上也归它：响一声，不当成截整屏）。</summary>
     private bool ToggleGroup(PointD point)

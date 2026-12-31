@@ -31,9 +31,9 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     /// <summary>
     /// 框选时保持屏幕原色（设置 › 截图，PLAN-v16 S2）：每次建遮罩时读一次，开着时整屏和洞外都不压暗，悬停的窗口、放大镜的十字带只描边
-    /// （mac keepsColors）。截图、截图翻译 / 识字、录屏的框选都走这里。
+    /// （mac keepsColors）。截图、截图翻译 / 识字、录屏的框选都走这里。「取色」那个快捷键开的一律保持原色。
     /// </summary>
-    private readonly bool _keepsColors = SettingsService.Current.ScreenshotKeepsColors;
+    private readonly bool _keepsColors;
 
     private static readonly Color HandleFill = Theme.Shot.HandleFill;
 
@@ -209,8 +209,10 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
 
         // 截图翻译盖回截图（AutoTranslate）也认元素，单击就翻那一块（PLAN-v26 S7，同 mac 7736c944）
-        _elementsOn = SettingsService.Current.ScreenshotFindsElements &&
+        _elementsOn = SettingsService.Current.ScreenshotFindsElements && !session.PicksColor &&
                       session.Mode is not (ScreenshotMode.Ocr or ScreenshotMode.Translate);
+        _keepsColors = SettingsService.Current.ScreenshotKeepsColors || session.PicksColor;
+        _picking = session.PicksColor;
 
         Activated += OnActivated;
         _timer = WindowRelease.CreateTimer(this, PollCursor);
@@ -942,6 +944,11 @@ internal sealed partial class SelectionOverlayWindow : Window
             }
         }
 
+        if (_session.Mode != ScreenshotMode.Record)
+        {
+            actions.Children.Add(PastePair());
+        }
+
         // 和 mac 一样（EditorToolbar）：保存 + 旁边的 ▾（保存到文件夹 / 另存为…），最右是 ✕ 取消、✓ 复制。
         // 以前只有一个快速保存、复制是两张纸的图标，用户找不到「保存」和「完成」（0.1.0 反馈）。
         if (_session.Mode != ScreenshotMode.Record)
@@ -1405,6 +1412,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     {
         StopPickingIfAnnotationsChanged();
         RefreshModes();
+        RefreshPaste();
         // 正在图上选字：识字钮染强调色（mac update(picking:)）
         if (_paintedPicking != _pickingText)
         {
@@ -2423,6 +2431,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
+        _releasedAt = Environment.TickCount64;
         if (_drag == DragKind.None)
         {
             return;
@@ -2465,6 +2474,10 @@ internal sealed partial class SelectionOverlayWindow : Window
                 }
 
                 AnnounceSelection();
+                if (_session.HasSelection)
+                {
+                    AutoStart(); // 放最后：长截图一开始遮罩就收了
+                }
             }
 
             return;
@@ -2599,10 +2612,10 @@ internal sealed partial class SelectionOverlayWindow : Window
         {
             _session.ConfirmQuick();
         }
-        else if (wasDraw && _session.AutoTranslate && _session.Mode == ScreenshotMode.Capture)
+        else if (wasDraw)
         {
-            // 截图翻译开着「把译文直接盖回截图上」：框完自动翻，省掉再点一下工具栏（mac autoTranslates）
-            TranslateInPlace();
+            // 截图翻译开着「把译文直接盖回截图上」：框完自动翻，省掉再点一下工具栏（mac autoTranslates）；长截图的快捷键：直接开始滚
+            AutoStart();
         }
 
         e.Handled = true;
@@ -2790,16 +2803,69 @@ internal sealed partial class SelectionOverlayWindow : Window
         },
     };
 
+    /// <summary>上一次在遮罩上松开鼠标（TickCount64；很久以前 = 还没有）。</summary>
+    private long _releasedAt = long.MinValue / 2;
+
+    /// <summary>
+    /// 松开鼠标就来的 Ctrl+C（PLAN-v63，mac isStrayCopy；多久算、为什么在 Core ShotKeys.IsStrayCopy）。是不是别的程序发的问系统，
+    /// 问不出来按键盘算。
+    /// </summary>
+    private bool IsStrayCopy()
+    {
+        var injected = GetCurrentInputMessageSource(out var source) && source.Origin == 2 /* IMO_INJECTED */;
+        var stray = ShotKeys.IsStrayCopy((Environment.TickCount64 - _releasedAt) / 1000.0, injected);
+        if (stray)
+        {
+            Log.Info($"screenshot.stray-copy injected={injected}");
+        }
+
+        return stray;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct InputMessageSource
+    {
+        public int Device;
+        public int Origin;
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetCurrentInputMessageSource(out InputMessageSource source);
+
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
         var control = IsDown(Windows.System.VirtualKey.Control);
         var shift = IsDown(Windows.System.VirtualKey.Shift);
         var alt = IsDown(Windows.System.VirtualKey.Menu);
+        if (e.Key == Windows.System.VirtualKey.C && control && !shift && !alt && IsStrayCopy())
+        {
+            e.Handled = true;
+            return;
+        }
+
         // 工具栏右键「改…的快捷键」之后等新的键（PLAN-v18 S3）
         if (_rebinding is not null)
         {
             e.Handled = true;
             RebindKey(e.Key, control, alt, shift);
+            return;
+        }
+
+        if (_session.PicksColor)
+        {
+            // 「取色」快捷键开的：Esc 取消、截图里取色的键（C）取指着的那一点，别的键不做事
+            e.Handled = true;
+            var held = (control ? HotKeyModifiers.Control : 0) | (alt ? HotKeyModifiers.Alt : 0) | (shift ? HotKeyModifiers.Shift : 0);
+            if (e.Key == Windows.System.VirtualKey.Escape)
+            {
+                CancelPicking();
+            }
+            else if (ShotKeys.Matching((uint)e.Key, held, SettingsService.Current.ScreenshotKeys)?.Id == "pickColor")
+            {
+                PickColor(_cursor);
+            }
+
             return;
         }
 
@@ -2998,8 +3064,8 @@ internal sealed partial class SelectionOverlayWindow : Window
     {
         _hover = null;
         _layers = null;
-        // 有选区了、识字和截图翻译（只有拖着框）时没有悬停的窗口（mac hoverRect 的 guard）
-        if (_session.HasSelection || _session.Mode is ScreenshotMode.Ocr or ScreenshotMode.Translate)
+        // 有选区了、识字和截图翻译（只有拖着框）、只取色时没有悬停的窗口（mac hoverRect 的 guard）
+        if (_session.HasSelection || _session.PicksColor || _session.Mode is ScreenshotMode.Ocr or ScreenshotMode.Translate)
         {
             return;
         }

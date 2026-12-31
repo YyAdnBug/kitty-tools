@@ -2099,6 +2099,12 @@ internal sealed class ShellRuntime
             case HotKeyActions.DelayedScreenshot:
                 DelayedShot.Toggle();
                 break;
+            case HotKeyActions.ScrollScreenshot:
+                ScreenshotSession.Start(ScreenshotMode.Capture, autoScroll: true);
+                break;
+            case HotKeyActions.PickColor:
+                ScreenshotSession.Start(ScreenshotMode.Capture, picksColor: true);
+                break;
             case HotKeyActions.Record:
                 RecordingHost.Toggle();
                 break;
@@ -2210,7 +2216,8 @@ internal sealed class ShellRuntime
         }
 
         return TrayMenu.IsOpen && action is not (HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or
-                   HotKeyActions.ScreenshotTranslate or HotKeyActions.Ocr or HotKeyActions.Record) &&
+                   HotKeyActions.ScreenshotTranslate or HotKeyActions.Ocr or HotKeyActions.Record or HotKeyActions.ScrollScreenshot
+                   or HotKeyActions.PickColor) &&
                TrayMenu.CloseThen(() =>
                {
                    Foreground.Restore(HotKeyBlocker.FrontBefore);
@@ -2226,7 +2233,8 @@ internal sealed class ShellRuntime
     {
         var wait = action switch
         {
-            HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or HotKeyActions.Ocr or HotKeyActions.ScreenshotTranslate => 300,
+            HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or HotKeyActions.Ocr or HotKeyActions.ScreenshotTranslate
+                or HotKeyActions.ScrollScreenshot or HotKeyActions.PickColor => 300,
             HotKeyActions.Record when !RecordingHost.IsRecording => 300,
             HotKeyActions.SelectionTranslate or HotKeyActions.TranslateReplace or HotKeyActions.NoteFromSelection or HotKeyActions.PasteNext => 180,
             _ => 0,

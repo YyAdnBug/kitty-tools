@@ -780,7 +780,7 @@ internal sealed partial class SelectionOverlayWindow
         var layers = !_elementsOn ? Array.Empty<string>()
             : _session.WindowsOnly ? new[] { T("Tab 认元素") }
             : new[] { T("滚轮 换大小"), T("Tab 只认窗口") };
-        var key = SettingsService.Current.ScreenshotLastWidth >= 8
+        var key = _session.LastRegion is not null
             ? ShotKeys.Current("lastRegion", SettingsService.Current.ScreenshotKeys)?.Display ?? string.Empty
             : string.Empty;
         var last = key.Length == 0 ? Array.Empty<string>() : new[] { T("{0} 上次区域", key) };
@@ -798,6 +798,9 @@ internal sealed partial class SelectionOverlayWindow
                 parts.Add(T("单击桌面录整屏"));
                 parts.Add(T("双击直接开始"));
                 parts.AddRange(last);
+                break;
+            case ScreenshotMode.Capture when _session.PicksColor:
+                parts.Add(T("单击取色"));
                 break;
             case ScreenshotMode.Capture when _session.AutoTranslate:
                 parts.Add(T("拖动框选要翻译的文字"));
@@ -1107,7 +1110,7 @@ internal sealed partial class SelectionOverlayWindow
 
     private bool AwaitsSecondClick => _pickedAt != 0 && Environment.TickCount64 - _pickedAt < GetDoubleClickTime();
 
-    /// <summary>单击（mac mouseUp .pending）：选中指针下的那扇窗口 / 那一层，停在桌面上选整块屏；截图翻译盖回截图时选完就翻。</summary>
+    /// <summary>单击（mac mouseUp .pending）：选中指针下的那扇窗口 / 那一层，停在桌面上选整块屏。</summary>
     private void PickHovered()
     {
         ResetAnnotations();
@@ -1116,9 +1119,23 @@ internal sealed partial class SelectionOverlayWindow
         // 工具栏晚一点从选区那条边长出来（同拖完松手）
         _toolbarYielding = true;
         _session.SetWindowSelection(_screen, new RectD(picked.Left, picked.Top, picked.Width, picked.Height), HoverWindow(picked));
-        if (_session.AutoTranslate && _session.Mode == ScreenshotMode.Capture)
+    }
+
+    /// <summary>选区定下来就接着做的（mac autoStart）：截图翻译盖回截图上、「长截图」的快捷键（开始不了时说为什么，留在调整里）。</summary>
+    private void AutoStart()
+    {
+        if (_session.Mode != ScreenshotMode.Capture)
+        {
+            return;
+        }
+
+        if (_session.AutoTranslate)
         {
             TranslateInPlace();
+        }
+        else if (_session.AutoScroll)
+        {
+            StartScrolling();
         }
     }
 }

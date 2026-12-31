@@ -693,6 +693,8 @@ internal sealed partial class SelectionOverlayWindow
         _redoButton = null;
         _recognizeButton = null;
         _translateButton = null;
+        _pasteButton = null;
+        _pastePair = null;
         _modes = null;
         _paintedPicking = null;
         _toolChip = null;

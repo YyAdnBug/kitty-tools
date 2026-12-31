@@ -19,7 +19,8 @@ public static class ActionSections
         new("翻译", new[] { "selectionTranslate", "inputTranslate", "translateReplace", "screenshotTranslate" }),
         new("截图与录制", new[]
         {
-            "screenshot", "screenshotLast", "delayedScreenshot", "ocr", "record", "audioRecord", "recordPause", "pinClipboard", "shotHistory",
+            "screenshot", "screenshotLast", "delayedScreenshot", "scrollScreenshot", "ocr", "pickColor",
+            "record", "audioRecord", "recordPause", "pinClipboard", "shotHistory",
             // 晾衣绳（PLAN-v35 D4，mac 同一节最后）
             "clothesline",
         }),

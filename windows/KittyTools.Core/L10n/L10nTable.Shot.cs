@@ -16,6 +16,9 @@ public static partial class L10nTable
         ("Ctrl 单击选几扇窗口", "Ctrl-click to pick several windows"),
         ("松开 Ctrl 一起截", "Release Ctrl to capture them together"),
 
+        // ---- 贴进 App（mac 是 ⌘V）
+        ("已拷贝，按 Ctrl+V 粘贴", "Copied. Press Ctrl+V to paste"),
+
         // ---- 晾衣绳从哪里叫出来（mac 说菜单栏、刘海，Windows 说屏幕最上沿、顶部胶囊）
         ("停在屏幕顶边左半边", "Hover on the left half of the top edge"),
         ("停在屏幕顶边右半边", "Hover on the right half of the top edge"),

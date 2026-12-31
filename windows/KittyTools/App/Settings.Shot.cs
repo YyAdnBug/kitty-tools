@@ -18,6 +18,17 @@ internal sealed partial class Settings
     /// <summary>叫出晾衣绳前停多久（秒，mac clotheslineRevealDelay，跟着导出、同步）：0.3（默认）/ 0.6 / 1；用的时候夹在 0.1–3。</summary>
     public double ClotheslineRevealDelay { get; set; } = 0.3;
 
+    /// <summary>
+    /// 截完贴进过哪几个程序（PLAN-v63，mac screenshotPasteApps）：exe 名或商店应用的编号，最近的在前，最多 5 个。这台电脑自己的，不导出、不同步。
+    /// </summary>
+    public List<string>? ScreenshotPasteApps { get; set; }
+
+    /// <summary>
+    /// 录屏上次框的区域（PLAN-v63，mac recordingLastRegion）：物理像素的 x、y、宽、高；截图的另记在 ScreenshotLast*，两边不互相顶掉。
+    /// 没录过是 null（这时录屏里按「上次区域」用截图的那一块）。这台电脑自己的，不导出、不同步。
+    /// </summary>
+    public List<int>? RecordingLastRegion { get; set; }
+
     /// <summary>截图历史窗口上次的位置和大小：物理像素的 x、y、宽、高（同 mac setFrameAutosaveName；这台电脑自己的）。</summary>
     public List<int>? ShotHistoryWindowBounds { get; set; }
 }

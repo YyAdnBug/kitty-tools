@@ -109,6 +109,13 @@ internal sealed partial class SelectionOverlayWindow
         _picking = false;
         var x = Math.Clamp((int)point.X, 0, _screen.Width - 1);
         var y = Math.Clamp((int)point.Y, 0, _screen.Height - 1);
+        if (_session.PicksColor)
+        {
+            // 「取色」快捷键开的：复制色值就结束
+            _session.CopyColor(_screen.HexAt(x, y));
+            return;
+        }
+
         var index = (y * _screen.Width + x) * 4;
         var rgb = (_screen.Bgra[index + 2] << 16) | (_screen.Bgra[index + 1] << 8) | _screen.Bgra[index];
         Restyle(style => style with { Custom = rgb });
@@ -125,6 +132,12 @@ internal sealed partial class SelectionOverlayWindow
         }
 
         _picking = false;
+        if (_session.PicksColor)
+        {
+            _session.Finish();
+            return true;
+        }
+
         _canvas.Invalidate();
         return true;
     }

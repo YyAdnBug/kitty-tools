@@ -18,8 +18,8 @@ namespace KittyTools;
 
 internal sealed partial class HudMenu : Grid
 {
-    /// <summary>一行：标题、点了做什么、右边的键（空 = 没有）、左边打没打勾、标题前面 16 × 16 的图标（没有就不留地方）。</summary>
-    internal sealed record Entry(string Title, Action Run, string Key = "", bool Checked = false, ImageSource? Icon = null);
+    /// <summary>一行：标题、点了做什么、右边的键（空 = 没有）、左边打没打勾、标题前面 16 见方的图标（没有就不留地方）。</summary>
+    internal sealed record Entry(string Title, Action Run, string Key = "", bool Checked = false, Image? Icon = null);
 
     private readonly Action _dismissed;
     private readonly FrameworkElement _content;
@@ -147,16 +147,10 @@ internal sealed partial class HudMenu : Grid
         if (entry.Icon is { } icon)
         {
             title.Margin = new Thickness(22, 0, 0, 0);
-            var image = new Image
-            {
-                Source = icon,
-                Width = 16,
-                Height = 16,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            Grid.SetColumn(image, 1);
-            content.Children.Add(image);
+            icon.HorizontalAlignment = HorizontalAlignment.Left;
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(icon, 1);
+            content.Children.Add(icon);
         }
 
         if (entry.Key.Length > 0)
