@@ -90,6 +90,17 @@ public static class RecordingOverlay
     private static double Spring(MotionCurve curve, long milliseconds)
         => MotionCurves.SpringProgress(MotionCurves.Of(curve)!.Value, milliseconds / 1000.0);
 
+    /// <summary>
+    /// 收起来的那一段（圈、胶囊、画的线共用，mac InputOverlay.fadeOut）：到点之后 gone 毫秒还有多不透明，还没到点是 1，淡完了是 null。
+    /// retract；减弱动态效果 0.2 秒 easeInOut。
+    /// </summary>
+    public static double? FadeOut(long gone, bool reduced)
+        => gone < 0 ? 1
+            : reduced ? gone < ReducedMs ? 1 - EaseInOut((double)gone / ReducedMs) : null
+            : gone < RetractMs ? 1 - Spring(MotionCurve.Retract, gone) : null;
+
+    private static double EaseInOut(double t) => ScrollPreview.CubicBezier(0.42, 0, 0.58, 1, t);
+
     // ---- 圈
 
     /// <summary>
@@ -105,13 +116,10 @@ public static class RecordingOverlay
             return new RingLook(scale, 1, 0);
         }
 
-        if (reduced)
-        {
-            return gone < ReducedMs ? new RingLook(1, 1 - (double)gone / ReducedMs, 0) : null;
-        }
-
-        var fade = Spring(MotionCurve.Retract, gone);
-        return gone < RetractMs ? new RingLook(scale, 1 - fade, 1 + (RippleDiameter / RingDiameter - 1) * fade) : null;
+        // 涟漪扩出去和淡掉是同一根弹簧
+        return FadeOut(gone, reduced) is { } alpha
+            ? new RingLook(scale, alpha, reduced ? 0 : 1 + (RippleDiameter / RingDiameter - 1) * (1 - alpha))
+            : null;
     }
 
     // ---- 胶囊
@@ -124,14 +132,14 @@ public static class RecordingOverlay
         var gone = now - pressedAt - KeysIdleMs;
         if (gone >= 0)
         {
-            return reduced
-                ? gone < ReducedMs ? new KeysLook(1, 1 - (double)gone / ReducedMs) : null
-                : gone < RetractMs ? new KeysLook(1, 1 - Spring(MotionCurve.Retract, gone)) : null;
+            return FadeOut(gone, reduced) is { } alpha ? new KeysLook(1, alpha) : null;
         }
 
+        // 淡入 0.12 秒 easeOut，减弱动态效果 0.2 秒 easeInOut（mac showKey）
         var age = now - shownAt;
-        var fade = Math.Clamp(age / 1000.0 / (reduced ? MotionCurves.ReducedFadeSeconds : MotionCurves.FadeInSeconds), 0, 1);
-        return new KeysLook(reduced ? 1 : 0.9 + 0.1 * Spring(MotionCurve.Pop, age), fade);
+        return reduced
+            ? new KeysLook(1, EaseInOut((double)age / ReducedMs))
+            : new KeysLook(0.9 + 0.1 * Spring(MotionCurve.Pop, age), ScrollPreview.EaseOut(age / 1000.0 / MotionCurves.FadeInSeconds));
     }
 
     /// <summary>胶囊最宽多少（物理像素）：被录区域左右各留 16、也不超过 640；再窄也有一个圆那么宽。</summary>

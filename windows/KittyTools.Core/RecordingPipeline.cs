@@ -61,6 +61,13 @@ public static class RecordingPipeline
     public static (int Width, int Height) EvenSize(int width, int height)
         => (Math.Max(2, width & ~1), Math.Max(2, height & ~1));
 
+    /// <summary>
+    /// 抓到的一帧要不要缩放才进得了输出（PLAN-v66，mac evenSource）：只差取偶数裁掉的那一个像素就不用，左上角对左上角原样拷——
+    /// 窗口的宽高常是奇数，以前每一帧都为这一个像素重新采样，字边整片发虚。
+    /// </summary>
+    public static bool NeedsScaling(int width, int height, int outputWidth, int outputHeight)
+        => EvenSize(width, height) != (outputWidth, outputHeight);
+
     /// <summary>「标准」清晰度的长边上限（PLAN-v9 R5）。</summary>
     public const int StandardLongSide = 1920;
 

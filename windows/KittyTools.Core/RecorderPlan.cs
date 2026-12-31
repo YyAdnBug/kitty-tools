@@ -38,6 +38,17 @@ public static class RecorderRules
 
     public static bool HasRoom(long freeBytes) => freeBytes >= 1L << 30;
 
+    /// <summary>
+    /// 存录像的那块盘够不够写（PLAN-v66，mac isLowOnDisk 的两个口径）：available 是这个用户还能写多少，total 是整块盘还剩多少。
+    /// 外接盘、网络盘有的只报得出一个，报 0 的那个不作数；两个都是 0 当不知道、照录（真满了写入会出错，录制自己会停）。
+    /// 有配额的盘上 available 比 total 小，写得进多少看的是它，所以不像 mac 那样取大的。
+    /// </summary>
+    public static bool HasRoom(long available, long total)
+    {
+        var free = available > 0 ? available : total;
+        return free <= 0 || HasRoom(free);
+    }
+
     /// <summary>设置里只有 30 / 60：存着的别的值（以前的 15）读成 30。</summary>
     public static int NormalizeFps(int fps) => fps >= 60 ? 60 : 30;
 

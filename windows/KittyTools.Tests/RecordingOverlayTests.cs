@@ -48,7 +48,10 @@ public sealed class RecordingOverlayTests
     {
         var tap = new ClickRing(5, 6, 0, T0, T0 + 20);
         Assert.AreEqual(new RingLook(1, 1, 0), RecordingOverlay.RingAt(tap, T0, reduced: true), "不弹");
-        Assert.AreEqual(new RingLook(1, 0.5, 0), RecordingOverlay.RingAt(tap, T0 + 300, reduced: true), "没有涟漪，0.2 秒淡掉");
+        var fading = RecordingOverlay.RingAt(tap, T0 + 300, reduced: true)!.Value;
+        Assert.AreEqual((1.0, 0.0), (fading.Scale, fading.Ripple), "没有涟漪");
+        Assert.AreEqual(0.5, fading.Alpha, 1e-6, "0.2 秒淡掉，easeInOut 走到一半是一半");
+        Assert.IsTrue(RecordingOverlay.RingAt(tap, T0 + 250, reduced: true)!.Value.Alpha > 0.8, "起步慢");
         Assert.IsNull(RecordingOverlay.RingAt(tap, T0 + 400, reduced: true));
     }
 
@@ -110,7 +113,10 @@ public sealed class RecordingOverlayTests
         Assert.AreEqual(1, RecordingOverlay.KeysAt(T0, T0, T0 + 1599, reduced: false)!.Value.Alpha);
         Assert.IsTrue(RecordingOverlay.KeysAt(T0, T0, T0 + 1700, reduced: false)!.Value.Alpha is > 0.1 and < 0.9);
         Assert.IsNull(RecordingOverlay.KeysAt(T0, T0, T0 + 2100, reduced: false));
-        Assert.AreEqual(new KeysLook(1, 0.5), RecordingOverlay.KeysAt(T0, T0, T0 + 100, reduced: true), "减弱：只淡入");
+        Assert.IsTrue(RecordingOverlay.KeysAt(T0, T0, T0 + 60, reduced: false)!.Value.Alpha > 0.6, "淡入是 easeOut：一半时间过了六成多");
+        var reduced = RecordingOverlay.KeysAt(T0, T0, T0 + 100, reduced: true)!.Value;
+        Assert.AreEqual(1, reduced.Scale, "减弱：只淡入");
+        Assert.AreEqual(0.5, reduced.Alpha, 1e-6);
         Assert.IsNull(RecordingOverlay.KeysAt(T0, T0, T0 + 1800, reduced: true));
     }
 

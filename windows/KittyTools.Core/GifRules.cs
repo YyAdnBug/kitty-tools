@@ -14,6 +14,18 @@ public static class GifRules
 
     public const int MaxSeconds = 60;
 
+    /// <summary>录成 GIF 快到上限：最后这么多秒计时变橙、后面带上「/ 1:00」。</summary>
+    public const int ClosingSeconds = 10;
+
+    /// <summary>
+    /// 录制控制条的计时（PLAN-v66，mac RecordingHUD.applyClock）：平时「0:42」；录成 GIF 的最后 10 秒「0:52 / 1:00」、Closing 是 true
+    /// ——到 1 分钟会自己停，原来到点一声不响。
+    /// </summary>
+    public static (string Text, bool Closing) Clock(long seconds, bool gif)
+        => gif && seconds >= MaxSeconds - ClosingSeconds
+            ? ($"{CapsuleActivities.Clock(seconds)} / {CapsuleActivities.Clock(MaxSeconds)}", true)
+            : (CapsuleActivities.Clock(seconds), false);
+
     /// <summary>输出尺寸（mac VideoExport.size）：宽超过 960 才按比例缩到 960、高取偶数；不超过的原样。</summary>
     public static (int Width, int Height) TargetSize(int width, int height)
     {
