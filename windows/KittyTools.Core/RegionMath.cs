@@ -269,6 +269,13 @@ public static class RegionMath
         return (Lands(edgeX, rect.X, rect.Right), Lands(edgeY, rect.Y, rect.Bottom));
     }
 
+    /// <summary>
+    /// 拖着时要不要让触控板轻轻一下（mac feelSnap）：参考线刚出现、或者换到了另一条边。离上一下不到 0.1 秒不打——
+    /// 快速扫过一排窗口边时不连着震（mac 由系统的 NSAlignmentFeedbackFilter 挡）。
+    /// </summary>
+    public static bool FeelsSnap((double? X, double? Y) before, (double? X, double? Y) now, double secondsSinceLast)
+        => secondsSinceLast >= 0.1 && ((now.X is not null && now.X != before.X) || (now.Y is not null && now.Y != before.Y));
+
     /// <summary>平移选区，整块留在 bounds 里。</summary>
     public static RectD Moved(RectD rect, double dx, double dy, RectD bounds)
     {

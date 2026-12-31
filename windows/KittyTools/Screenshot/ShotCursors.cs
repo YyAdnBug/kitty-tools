@@ -178,13 +178,11 @@ internal static partial class ShotCursors
     /// </summary>
     private static unsafe InputCursor FromHandle(IntPtr cursor)
     {
-        const string name = "Microsoft.UI.Input.InputCursor";
-        Marshal.ThrowExceptionForHR(WindowsCreateString(name, (uint)name.Length, out var text));
-        IntPtr factory = IntPtr.Zero, result = IntPtr.Zero;
+        Marshal.ThrowExceptionForHR(WinRtFactory.TryGet(
+            "Microsoft.UI.Input.InputCursor", new Guid("ac6f5065-90c4-46ce-beb7-05e138e54117"), out var factory));
+        var result = IntPtr.Zero;
         try
         {
-            var iid = new Guid("ac6f5065-90c4-46ce-beb7-05e138e54117");
-            Marshal.ThrowExceptionForHR(RoGetActivationFactory(text, &iid, &factory));
             Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr*, int>)(*(void***)factory)[6])(factory, cursor, &result));
             return WinRT.MarshalInspectable<InputCursor>.FromAbi(result);
         }
@@ -195,12 +193,7 @@ internal static partial class ShotCursors
                 Marshal.Release(result);
             }
 
-            if (factory != IntPtr.Zero)
-            {
-                Marshal.Release(factory);
-            }
-
-            WindowsDeleteString(text);
+            Marshal.Release(factory);
         }
     }
 
@@ -213,15 +206,6 @@ internal static partial class ShotCursors
         public IntPtr Mask;
         public IntPtr Color;
     }
-
-    [LibraryImport("combase.dll", StringMarshalling = StringMarshalling.Utf16)]
-    private static partial int WindowsCreateString(string source, uint length, out IntPtr text);
-
-    [LibraryImport("combase.dll")]
-    private static partial int WindowsDeleteString(IntPtr text);
-
-    [LibraryImport("combase.dll")]
-    private static unsafe partial int RoGetActivationFactory(IntPtr className, Guid* iid, IntPtr* factory);
 
     [LibraryImport("gdi32.dll")]
     private static unsafe partial IntPtr CreateBitmap(int width, int height, uint planes, uint bitCount, void* bits);

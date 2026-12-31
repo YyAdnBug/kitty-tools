@@ -1,10 +1,11 @@
 # Kitty Tools Windows 版：第六十三版方案（PLAN-v62「shot」块：截图的框选、标注）
 
 2026-12-31。总方案 `PLAN-v62.md`；规格 `reference/mac-0.12.1/shot.md`；清单 `reference/mac-0.12.1/points/shot.txt`（139 行，全部在 §7）。
-**状态：在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v62-shot-1faff6`，交接 R357–R366，手测 4300–4356（到 4379 空着）。
+**状态：在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v62-shot-1faff6`，交接 R357–R366 和 §8，手测 4300–4363（到 4379 空着）。
+2026-12-31 补：各块合进 `claude/win-v62` 之后，用户定「触控板触感」要做，写在 §8（岛、缩略图、截图一起接），底子是合并后的 `f6bafcb1`。
 
 - 路径相对 `windows/`；没写目录的在 `KittyTools/Screenshot/`，`Core/` 指 `KittyTools.Core/`，「遮罩」= `SelectionOverlayWindow*.cs`（`.Frame.cs` 这类是它的分部）。对照的 mac 是 `41cd47d1`。
-- **设置同步表：Shared +0、C 组 +0**，没有要迁移的，没有新设置行。`ScreenshotPasteApps`（贴过哪几个程序）、`RecordingLastRegion`（录屏上次框的区域）是这台电脑自己的状态，不导出、不同步（mac 同）。
+- **设置同步表：Shared +1（`haptics`，§8）、C 组 +0**，没有要迁移的；新设置行一个：设置 › 通用 › 高级「触控板触感」。`ScreenshotPasteApps`（贴过哪几个程序）、`RecordingLastRegion`（录屏上次框的区域）是这台电脑自己的状态，不导出、不同步（mac 同）。
 - 新全局动作两个：`scrollScreenshot`「长截图」、`pickColor`「取色」，默认不设键（要 settings 补图标，§3.9）。截图时的键多一个 `paste`（V）。
 - 临时热键号没用（983–986 空着）。`NativeMethods.txt` 没加东西（P/Invoke 写在类里）。英文写在 `L10nTable.Shot.cs`，别的句子 `L10nTable.Mac.cs` 都有。
 - 新文件：`SelectionOverlayWindow.WindowGroup.cs`（一次截几扇窗口）、`.Paste.cs`（贴进 App 的钮和菜单）、`ShotPaste.cs`（切过去、按 Ctrl+V）、`StylePanel.cs`（更多样式）、`ShotCursors.cs`（手形光标）、`BarShade.cs`（栏的影子）、
@@ -33,6 +34,7 @@
 | 旧 122 透明的全屏悬浮窗不挡单击 | `cabaef73` | 单击只选得中整块屏 | **照做**，时机不同（§2 第 8 条） | R363 |
 | 旧 122 快门声不卡 | `cabaef73` | 在界面线程上放 | **照做** | R363 |
 | 遮罩盖到别家更高的窗口上面 | `cabaef73`（`coverLevel`） | 最顶层窗口、出来时排到最前 | 核过，不改：Windows 没有 mac 那种层级数字，同是最顶层时后排上来的在上面 | — |
+| 触控板触感 | `Shell/Haptics.swift` | 没有，写成「没有接口」 | **照做**（§8，用户 2026-12-31 定） | §8 |
 | 每处动画和操作 | `41cd47d1` | — | 逐处对，改掉的在 §7 | R359–R366 |
 
 **不跟**：录屏时在画面上画（rec）；截图翻译、识字、打码的改动（ocr）；快门声走提示音服务（`NSSound` 的事）；⌃ 点 = 右键（Windows 没有这个习惯，Ctrl 归一次截几扇窗口用）。
@@ -76,8 +78,7 @@
 ### 3.9 给别的块
 
 - **主会话**：
-  1. **触控板触感不是做不到**。总表和几块方案里写的「没有给程序的触感接口」过时了：Windows 11 24H2 起有 `Windows.Devices.Haptics.InputHapticsManager`（带触感的触控板 / 鼠标，「对齐」波形要 2026 年 4 月的 SDK 10.0.28000.1839），
-     文档 learn.microsoft.com/windows/apps/develop/input/haptics。工程现在的 `TargetFramework` 是 22621，没有这个投影；要做得先升 SDK，再加 设置 › 通用 › 高级「触控板触感」，岛、角落缩略图、截图吸附三块一起接。单独一块做不了，**要用户定做不做**（§7.8）。
+  1. **触控板触感做了**（§8）。`PLAN-v65.md`（第 373 行）、`PLAN-v67.md`（第 195、204、242 行）、`PLAN-v73.md`（第 284 行）里「Windows 没有接口」「mac 独有」的说法都不对了，做不到的条数各减一；要改的 MAC-DIFF 在 §6。
   2. `Motion.PopScale`（1 → 1.28 → 1，总方案记在 shot 名下）截图里没人用，只有 `Shell/NoticeShelf.cs`（island）那一处；island 换掉以后可以删。
   3. 和 pin 并的时候 `ActionSections.cs`、`HotKeyDefaults.cs`、`ShellRuntime.cs` 相邻行会冲突：两边都留。
 - **pin**：① `PLAN-v65.md` §3.9 让我传的 `app` 参数在 pin 的分支上，我这边还没有这个参数：两块并到一起后，`ScreenshotSession.StoreAsync` 里 `SavePngAsAsync` / `QuickSavePngAsync` 补上 `app: 会话的 _sourceName`；没补也对，只是多查一次。
@@ -94,7 +95,7 @@
 - **launch**：启动器里「长截图」「取色」接 `HotKeyActions.ScrollScreenshot` / `PickColor`。mac 的关键词：长截图「Scrolling Screenshot Long Full Page 滚动截图 滚动截屏 整页截图 长图」，取色「Color Picker Eyedropper Hex 取色器 吸管 拾色 颜色 色值」。
 - **island**：主界面 / 岛上的快捷动作按名字互转那张表（`Core/IslandRules.cs` 约 184 行）两个新动作要不要进，照 mac。
 
-## 4. 手测（4300–4356，写法照 `HANDTEST.md`；都**没测**）
+## 4. 手测（4300–4363，写法照 `HANDTEST.md`；都**没测**）
 
 慢放：手机 240 帧拍屏，或者录屏后逐帧看。标 ★ 的先走。
 
@@ -179,6 +180,18 @@
 4355. **长图标注**：打开一张长图标注 → 工具栏、托盘照旧能用（它还没接「更多样式」）。
 4356. **录屏框选**：录制条、摄像头小窗照旧；取消时小窗也收。
 
+### 触控板触感（§8）
+
+要 Windows 11 24H2 起、带触感的触控板（Surface 那种按下去是震出来的）或带触感的鼠标；没有的只走 4362、4363。
+
+4357. ★ **截图吸附**：框选时慢慢拖到一扇窗口的边、屏幕边 → 参考线出来的那一下，触控板轻轻一下；贴着边走不再震，换到另一条边再震一下；离开不震。拖边、拖角同样。
+4358. **扫得快**：一下子扫过好几扇窗口 → 不会嗡嗡连着震。拖着不动、只按 Shift → 不震。
+4359. **缩略图**：两指往右推角落缩略图，推过松手就走的地方 → 一下；退回来 → 又一下。指针已经离开卡片、还在推时也看一次。
+4360. ★ **刘海岛**：两指左右滑切歌 → 一下，比吸附那下实；停上去或点开卡片 → 一下；往上推过一半 → 一下，退回来又一下；进度条拖到最左、最右 → 一下，停在那头不再震。
+4361. **关掉**：设置 › 通用 › 高级关「触控板触感」→ 上面都不震；打开当场就有。
+4362. ★ **没有触感的电脑、Windows 10**：上面每一步都照常，不慢、不报错；日志最多一行 `haptics.unavailable`。
+4363. **同步**：两台电脑开着设置同步 → 关掉它，另一台（包括 Mac）跟着关。
+
 **逐帧自检的期望值**（`KITTY_MOTION_ONLY=shot`；弹簧的数按 `Core/SpringEase` 同一个公式算的）：
 
 | 段 | 看什么 |
@@ -204,6 +217,7 @@
 | feat | 荧光笔在一行字上横着划，会自动贴住这一行、和字一样高；按住 Alt 照旧随手画 | The highlighter snaps to the line of text you drag across. Hold Alt to draw freely |
 | feat | 「长截图」「取色」能各设一个快捷键，不用先打开截图 | Scrolling Screenshot and Pick Color can each have their own shortcut |
 | feat | 框选时点一下某条边或某个角，方向键就只动它，一次一个像素 | Click an edge or corner of the selection, and the arrow keys move just that part, one pixel at a time |
+| feat | 触控板触感：截图框选吸到边上、刘海岛切歌和展开时，触控板轻轻震一下。要 Windows 11 24H2 和带触感的触控板或鼠标，在 设置 › 通用 › 高级 里能关 | Touchpad haptics: a light tap when a screenshot selection snaps to an edge or the Notch switches tracks or expands. Needs Windows 11 24H2 and a touchpad or mouse with haptics. Turn it off in Settings › General › Advanced |
 | ui | 截图时指着按钮、列表、网页，先框住整颗按钮、整行、整段字，滚轮再换大小 | Pointing at a button, list, or web page now selects the whole button, row, or paragraph first. Scroll to go smaller or larger |
 | ui | 截图的动画更顺：悬停的框在窗口之间滑过去，工具栏和影子一起出入，取消时屏幕淡回来 | Smoother screenshot animations: the highlight glides between windows, toolbars move with their shadows, and canceling fades the screen back |
 | ui | 标注待在选区里，不再露出半截；放大镜会让开正在拖的选区 | Annotations stay inside the selection, and the magnifier keeps clear of the area you’re dragging |
@@ -222,12 +236,13 @@
 - 第 125 行「识别元素」里网页重读的时间改成「0.4 / 1.2 / 2.5 / 5 秒各重读一次」。
 - 第 144 行「截图时的键」：加「贴进 App（V）」，「一共 24 个（mac 21 个）」改成「25 个（mac 22 个）」。
 - 「放大镜、栏、手柄的影子是叠层近似的」留着，改成一句：「影子叠八层近似高斯模糊，角上略方」。
-- 几处「没有给程序的触感接口」（第 188、198、497 行）：改成「没做：Windows 11 24H2 起有接口，要升 SDK（PLAN-v63 §3.9）」，等用户定。
+- 「没有触感反馈」「系统没有给程序用的触控板触感接口」（第 188、198、497 行）：删掉那几句，做了（§8）。第 437 行「mac 独有的词」里去掉「触控板触感」（加了这一行，搜得到）。
 
 **加**（长期例外）：
 - **取色**：用自己的方形放大镜（系统没有给程序用的取色器，mac 是系统那个圆的）。
 - **贴进 App**：对方以管理员身份运行时只切过去、留在剪贴板里（系统不让普通程序替它按键）；名单里没有资源管理器。
 - **手形光标**是自己画的（系统没有张开 / 握着的手）。
+- **触控板触感**：要 Windows 11 24H2 起、设备自己带触感；带触感的鼠标和笔也会震（mac 只有触控板）。
 - **取消截图时淡掉**靠整扇窗口的透明度；原来的窗口已经不在了就当场收。
 - **透明的全屏悬浮窗**：遮罩出来以后才查（mac 冻结时就查）。
 
@@ -294,7 +309,7 @@
 | 540、558、563 | 边、角双向箭头；线的两端、弯曲手柄手指 | 同 | 一样 | `HandleCursor` / `EdgeCursor` |
 | 542、553 | 标注上、选区里：张开的手 | 四向箭头 | **改了** | `CursorNow` |
 | 552 | 翻好的一段上：手指 | 钩子留好了 | 归 ocr | `_blockPress` |
-| 清单外 375–397 | 吸附到窗口边时触控板轻轻一下 | 没有 | **没做**，要升 SDK（7.8） | — |
+| 清单外 375–397 | 吸附到窗口边时触控板轻轻一下 | 没有 | **做了** | 遮罩 `FeelSnap`、`Core/RegionMath.FeelsSnap`（§8） |
 
 ### 7.5 键盘、滚轮、别的文件
 
@@ -344,11 +359,38 @@
 | 录屏没录过时按「上次区域」 | 用截图的那一块 | 同 |
 | 裁剪 X、Ctrl+= / − 对所有标注、钉图 P、翻译 T、选区能跨屏 | 没有 / 只管文字 / T / 没有键 / 不能 | 留着（用户拍板过，或者 Windows 多的，MAC-DIFF 已有） |
 
-### 7.8 做不到（2 处）、近似（1 处）、没做（1 处）
+### 7.8 做不到（2 处）、近似（1 处）
 
 | 哪里 | 为什么 |
 |---|---|
 | **做不到**：取色用的不是系统取色器 | Windows 没有给程序用的取色器；用冻结帧和自己的方形放大镜 |
 | **做不到**：贴不进以管理员身份运行的程序 | 系统的规矩（UIPI）：普通程序发的按键到不了管理员窗口 |
 | **近似**：影子角上略方 | 光标一动整屏重画，每帧给放大镜、栏、手柄各起一条模糊效果链太重；叠八层半透明圆角矩形，离远看一样 |
-| **没做，要用户定**：吸附时触控板轻轻一下 | 以前写的「没有接口」不对：Windows 11 24H2 起有。要升工程的 SDK、加一个设置开关、三块一起接（§3.9 主会话第 1 条） |
+
+## 8. 触控板触感（2026-12-31 用户定「要做」）
+
+**用什么**：Windows 11 24H2（10.0.26100）起的 `Windows.Devices.Haptics.InputHapticsManager`，震的是最近把输入送到这个线程的那个设备。
+**没有升 SDK**：`Shell/Haptics.cs` 按 vtable 调，接口编号和方法先后照 Windows SDK 的 `windows.devices.haptics.h`（和 `ShotCursors` 同一种写法，取工厂那一段挪成了共用的 `Shell/WinRtFactory.cs`）。旧系统上第一次就认出来、以后不再试。微软的 PowerToys 用的是同一个接口。
+
+| mac | 什么时候 | mac 的样子 | Windows 的波形 | 改在哪 |
+|---|---|---|---|---|
+| `SelectionView+Mouse` 377–397 | 框选、拖边时参考线刚出来或换了一条边 | 系统的对齐过滤器 | Align | 遮罩 `FeelSnap` |
+| `ShotShelf` 852 | 缩略图推过松手就走的 50 点、退回来 | alignment | Align | `ScreenshotCard.Swiped` |
+| `Island` 1041 | 两指切歌 | generic | Step | `NoticeNotch.cs` `Skip` |
+| `Island` 1112 | 轮到快捷动作那一张 | alignment | Align | `RotateCard` |
+| `Island+Activity` 78 | 活动展开成卡片 | alignment | Align | `ExpandActivity` |
+| `Island+Pull` 109 | 推过一半、退回来 | alignment | Align | `Pull` |
+| `Island+Shelf` 138 | 拖着文件靠近、开出暂存那一格 | alignment | Align | `ReceiveShelf` |
+| `IslandMedia` 812 | 进度条拖到头、到尾 | levelChange | Collide | `NoticeMedia.cs`、`Core/IslandRules.HitsEnd` |
+| `IslandMedia` 764 | 音量滑杆拖到头 | levelChange | — | 岛上没有音量滑杆（PLAN-v67 §2） |
+| `LaunchpadModel` 1362、触控板手势的边缘滑动 | — | — | — | Windows 没有这两个功能 |
+
+**替用户定的**：
+1. 设置叫「触控板触感」，默认开，放在 设置 › 通用 › 高级（mac 同名、同位置）；系统或设备不支持时这一行照样在，说明里写清楚要什么。
+2. 刘海岛不再单独给一个触感开关：mac 自己也把那一行删了，归这一个。
+3. 吸附离上一下不到 0.1 秒不震：mac 由系统的过滤器挡，Windows 没有这个，不挡的话快速扫过一排窗口会连着震。
+4. 带触感的鼠标、笔也会震：接口认的是最近在用的那个设备，没有去挡。
+
+**先核对编译**：`Shell/Haptics.cs`、`Shell/WinRtFactory.cs` 的函数指针；`ShotCursors.FromHandle` 改用后者。
+**先核对真机**：① 遮罩、岛的指针输入算不算「送到这个线程」：不算的话 `TrySendHapticWaveform` 返回 false、一处都不震，改用 `TryGetForThread` 换成收输入的那个线程；
+② 缩略图在指针离开卡片以后靠鼠标钩子接着收，那一段多半不震；③ 从资源管理器拖文件过来时输入归资源管理器，「拖着文件靠近」那一处多半不震。②③ 不震就写进 MAC-DIFF，不用再试。

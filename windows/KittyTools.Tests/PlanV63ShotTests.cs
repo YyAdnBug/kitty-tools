@@ -433,6 +433,30 @@ public sealed class PlanV63ShotTests
         Assert.AreEqual(("paste", false), ShotKeys.Matching('V', HotKeyModifiers.None, null));
     }
 
+    /// <summary>触控板触感（§8）：参考线刚出现、换到另一条边才震，一直贴着、离开都不震；扫得快时不连着震。</summary>
+    [TestMethod]
+    public void SnapHaptics()
+    {
+        Assert.IsTrue(RegionMath.FeelsSnap((null, null), (100, null), 1));
+        Assert.IsTrue(RegionMath.FeelsSnap((100, null), (300, null), 1), "换到另一条边");
+        Assert.IsTrue(RegionMath.FeelsSnap((100, null), (100, 50), 1), "另一个方向也吸上了");
+        Assert.IsFalse(RegionMath.FeelsSnap((100, null), (100, null), 1), "一直贴着");
+        Assert.IsFalse(RegionMath.FeelsSnap((100, null), (null, null), 1), "离开");
+        Assert.IsFalse(RegionMath.FeelsSnap((null, null), (100, null), 0.05), "刚震过");
+    }
+
+    /// <summary>进度条拖到头 / 尾那一下（期望值照 mac hitEnd）。</summary>
+    [TestMethod]
+    public void ScrubHitsEnd()
+    {
+        Assert.IsTrue(IslandRules.HitsEnd(170, 180, 180));
+        Assert.IsTrue(IslandRules.HitsEnd(3, 0, 180));
+        Assert.IsFalse(IslandRules.HitsEnd(180, 180, 180), "已经在那一头");
+        Assert.IsFalse(IslandRules.HitsEnd(0, 0, 180));
+        Assert.IsFalse(IslandRules.HitsEnd(50, 60, 180));
+        Assert.IsFalse(IslandRules.HitsEnd(0, 0, 0), "还不知道多长");
+    }
+
     [TestMethod]
     public void StrayCopy()
     {

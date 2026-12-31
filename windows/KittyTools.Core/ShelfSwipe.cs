@@ -5,6 +5,9 @@ namespace KittyTools.Core;
 
 public static class ShelfSwipe
 {
+    /// <summary>拉过这么远，松手一定甩走（mac flingDistance）；过这道门槛、退回来触控板各轻轻一下。</summary>
+    public const double FlingDistance = 50;
+
     /// <summary>往左拉最多拉出这么远（橡皮筋，拉 100 只走 20 多）。</summary>
     public const double LeftReach = 50;
 
@@ -57,5 +60,5 @@ public static class ShelfSwipe
     }
 
     /// <summary>松手算不算甩走：拖过 50，或拖过 16 且手速到 500/秒（轻轻一碰不算）。</summary>
-    public static bool Flings(double swipe, double velocity) => swipe > 50 || (swipe > 16 && velocity >= 500);
+    public static bool Flings(double swipe, double velocity) => swipe > FlingDistance || (swipe > 16 && velocity >= 500);
 }

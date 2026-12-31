@@ -934,6 +934,12 @@ internal sealed unsafe partial class NoticeHost
             FollowHome();
         }
 
+        if (activity.Kind != CapsuleActivityKind.Shelf)
+        {
+            // 那一张自己开出来的不打，轮到它、拖着文件开出来的在 RotateCard、ReceiveShelf 里打（mac expand / openBoard）
+            Haptics.Tap();
+        }
+
         UnhideFromFullScreen();
         EndGlance();
         ReleaseKeyboard();

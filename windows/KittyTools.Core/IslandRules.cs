@@ -134,6 +134,10 @@ public static class IslandRules
     public static bool Commits(double pulled, double travel, double pointsPerSecond)
         => travel > 0 && (pulled >= travel / 2 || (pointsPerSecond >= 600 && pulled > travel * 0.08));
 
+    /// <summary>进度条拖着拖着到了头或者尾，上一下还不在那一头（mac hitEnd）：触控板一下。</summary>
+    public static bool HitsEnd(double before, double now, double duration)
+        => duration > 0 && ((now <= 0 && before > 0) || (now >= duration && before < duration));
+
     /// <summary>这一下手势算往哪个方向：竖着（开 / 收）要走够 6 点、是横向的 1.5 倍以上；横着（切歌）要走够 36 点、比竖向远。</summary>
     public static bool IsPull(double across, double down) => Math.Abs(down) >= 6 && Math.Abs(down) > Math.Abs(across) * 1.5;
 

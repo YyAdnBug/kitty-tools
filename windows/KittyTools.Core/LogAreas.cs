@@ -15,7 +15,7 @@ public static class LogAreas
     [
         (App, "app settings tray overlay home notice notice-buttons theme motion acrylic transparent-backdrop footer ticker hidden wndproc xaml l10n " +
               "crash instance autostart shortcut setup uninstall idle foreground elev escape keys screen-reader onboarding whats-new changelog demo " +
-              "peekcat dpi comet cred history shell ports clip window windows panel shadow features log screens system diagnostics paste"),
+              "peekcat dpi comet cred history shell ports clip window windows panel shadow features log screens system diagnostics paste haptics"),
         ("hotkeys", "hotkey hotkeys mouse-buttons"),
         ("storage", "backup archive recovery db"),
         ("sync", "sync settings-sync"),

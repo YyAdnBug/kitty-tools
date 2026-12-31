@@ -710,6 +710,9 @@ internal sealed unsafe partial class NoticeHost
 
     /// <summary>正跟手：从哪种形体到哪种；开（true）还是收。</summary>
     private (Form From, Form To, bool Opens)? _pull;
+
+    /// <summary>推过一半了（这时松手就算）：过去、退回来触控板各一下（mac pullArmed）。</summary>
+    private bool _pullArmed;
     private DispatcherQueueTimer? _release;
 
     /// <summary>
@@ -818,6 +821,7 @@ internal sealed unsafe partial class NoticeHost
             _pull = (from, RestForm(), false);
         }
 
+        _pullArmed = false;
         _hideTimer.Stop();
         _dip?.Stop();
         Slide(_content, 0, 0, null);
@@ -851,6 +855,12 @@ internal sealed unsafe partial class NoticeHost
 
         var travel = Math.Abs(pull.To.Height - pull.From.Height);
         var amount = travel <= 0 ? 1 : IslandRules.Pulled(pull.Opens ? _down : -_down, travel) / travel;
+        if (amount >= 0.5 != _pullArmed)
+        {
+            _pullArmed = !_pullArmed;
+            Haptics.Tap();
+        }
+
         Morph(Form.Mix(pull.From, pull.To, amount), null);
         // 内容跟着露 / 藏（mac PullFade：1 − 1.8a、缩 0.1a）
         var away = pull.Opens ? 1 - amount : amount;
@@ -943,6 +953,7 @@ internal sealed unsafe partial class NoticeHost
         }
 
         media.Send(next ? MediaCommand.Next : MediaCommand.Previous);
+        Haptics.Tap(HapticWave.Step);
         Log.Info($"island.skip next={next}");
         if (!_onScreen)
         {
@@ -1087,6 +1098,7 @@ internal sealed unsafe partial class NoticeHost
         var next = IslandRules.Turn(visible.Select(activity => activity.Slot), _cardId == ShelfId ? IslandRules.Board : _cardId, step);
         if (next == IslandRules.Board)
         {
+            Haptics.Tap();
             OpenBoard(summoned: false);
         }
         else if (visible.FirstOrDefault(activity => activity.Id == next) is { } activity)

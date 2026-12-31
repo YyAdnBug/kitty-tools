@@ -125,6 +125,8 @@ public static class SettingsSyncMap
         // 抢先体验（PLAN-v35 D5，mac e772f475 注册了默认值、跟着同步走）
         Flag("updateEarlyAccess", "UpdateEarlyAccess");
         Flag("panelSqueezeEntrance", "PanelSqueezeEntrance");
+        // 触控板触感（PLAN-v63 §8）；mac 删掉了的 islandHaptics 照旧透传
+        Flag("haptics", "Haptics");
         // 提示（PLAN-v29 G1，mac 0.10.5 a200851e：设置 › 通用「提示」，键照旧是 island… 那三个）
         Choice("islandNoticeLength", "NoticeLength", NoticeRules.Lengths);
         Flag("islandHidesInFullScreen", "NoticeHidesInFullScreen");

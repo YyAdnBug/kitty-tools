@@ -13,6 +13,10 @@ public static partial class L10nTable
         // 设置窗：通用（高级、备份与导出导入、同步、移除）
         ("没开：选一个文件夹或连一个服务器", "Off: choose a folder or connect to a server"),
         ("剪贴板、启动器和翻译浮窗都这样；系统关了动画效果时不弹。", "Applies to the Clipboard, Launcher, and translation panel; it doesn’t bounce when animation effects are off in Windows."),
+        // 触控板触感（PLAN-v63 §8）
+        ("触控板触感", "Touchpad haptics"),
+        ("截图框选时吸到窗口边、屏幕边，角落缩略图拉到能甩走，刘海岛切歌、展开，都会轻轻震一下。要 Windows 11 24H2 和带触感的触控板或鼠标，没有的话开着也不影响。",
+            "A light tap when a screenshot selection snaps to a window or screen edge, when a corner thumbnail is pulled far enough to flick away, and when the Notch switches tracks or expands. Needs Windows 11 24H2 and a touchpad or mouse with haptics; without one, leaving this on does nothing."),
         ("在资源管理器中显示数据目录", "Show the data folder in File Explorer"),
         ("数据库、图片、日志和每日备份都在这里", "Database, images, logs, and daily backups are all here"),
         ("给密钥设个密码（可以不填）", "Set a password for the keys (optional)"),

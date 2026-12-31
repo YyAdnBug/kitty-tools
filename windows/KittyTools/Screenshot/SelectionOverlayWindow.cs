@@ -1855,6 +1855,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         _anchor = point;
         _cursor = point;
         _lastDrag = point;
+        _feltGuides = default;
         // 按下鼠标前就按着的空格不算平移（不然按着空格从选区外拖，会去平移旧选区而不是框新的）
         _spaceDown = false;
 
@@ -2436,6 +2437,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
+        var dragged = point != _lastDrag;
         _lastDrag = point;
         // 尺寸胶囊锁了比例就按它；否则按着 Shift：框选是正方形，拖边、拖角保持原来的比例（mac extend / resize）
         var ratio = _session.LockedRatio ??
@@ -2449,6 +2451,23 @@ internal sealed partial class SelectionOverlayWindow : Window
             _ => RegionMath.Moved(_original, point.X - _pressed.X, point.Y - _pressed.Y, bounds),
         };
         _session.SetSelection(_screen, rect);
+        if (_drag is DragKind.Draw or DragKind.Resize)
+        {
+            FeelSnap(rect, dragged);
+        }
+    }
+
+    /// <summary>吸到边上时触控板轻轻一下（mac feelSnap）。没拖动、只是按了修饰键重算的（dragged = false）不打。</summary>
+    private void FeelSnap(RectD rect, bool dragged)
+    {
+        var guides = RegionMath.Guides(_snapEdges.X, _snapEdges.Y, rect);
+        if (dragged && RegionMath.FeelsSnap(_feltGuides, guides, (Environment.TickCount64 - _feltAt) / 1000.0))
+        {
+            _feltAt = Environment.TickCount64;
+            Haptics.Tap();
+        }
+
+        _feltGuides = guides;
     }
 
     /// <summary>离按下的地方够 3 DIP：算拖，不到是手抖。</summary>
@@ -3141,6 +3160,10 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     /// <summary>这一下拖动吸上的竖边 / 横边（物理像素；画参考线用，REVIEW G7）。</summary>
     private (double? X, double? Y) _snapEdges;
+
+    /// <summary>上一刻的参考线、上一次让触控板震是什么时候（FeelSnap）。</summary>
+    private (double? X, double? Y) _feltGuides;
+    private long _feltAt;
 
     private PointD Snap(PointD point)
     {
