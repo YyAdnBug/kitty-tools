@@ -1,0 +1,176 @@
+I Settings/AboutTab.swift:121 .help("把诊断包导出到桌面，再在 GitHub 上新建一个问题")
+I Settings/AboutTab.swift:127 .help("版本、芯片、系统、语言和开着的功能")
+I Settings/AboutTab.swift:129 .buttonStyle(.plain).foregroundStyle(Style.brandInk).pointerStyle(.link)
+I Settings/AboutTab.swift:134 .help("每个操作一行：只有发生了什么和数字，不含你的内容")
+I Settings/AboutTab.swift:136 .help("日志、环境信息和闪退摘要打成一个 zip，存到桌面")
+I Settings/AboutTab.swift:138 .buttonStyle(.plain).foregroundStyle(Style.brandInk).pointerStyle(.link)
+I Settings/AboutTab.swift:283 .buttonStyle(.plain).foregroundStyle(Style.brandInk).pointerStyle(.link)
+I Settings/AboutTab.swift:363 .help(message)
+M Settings/AboutTab.swift:372 .animation(Style.Motion.settle.animation(), value: updater.state)
+I Settings/AboutTab.swift:384 .help(notes)
+I Settings/AboutTab.swift:426 .buttonStyle(.plain).foregroundStyle(Style.brandInk).pointerStyle(.link)
+M Settings/AboutTab.swift:451 .keyframeAnimator(initialValue: 0.0, trigger: taps) { content, angle in
+M Settings/AboutTab.swift:466 withAnimation(Style.Curve.follow) {
+M Settings/AboutTab.swift:470 withAnimation(Style.Motion.settle.animation()) { tilt = .zero }
+M Settings/AboutTab.swift:520 .transition(.opacity)
+M Settings/AboutTab.swift:529 withAnimation(Style.Motion.settle.animation()) { isExpanded.toggle() }
+M Settings/AdvancedSheet.swift:73 .symbolEffectsRemoved(reduceMotion)
+I Settings/AdvancedSheet.swift:115 .keyboardShortcut(.defaultAction)
+I Settings/AdvancedSheet.swift:125 .keyboardShortcut(.cancelAction)
+I Settings/AnimatedEmojiPicker.swift:133 .onHover { inside in
+M Settings/AnimatedEmojiPicker.swift:150 withAnimation(Style.Curve.tab) { section = category.id }
+I Settings/AnimatedEmojiPicker.swift:161 .help(Text(Self.categoryTitle(category.id)))
+I Settings/AnimatedEmojiPicker.swift:214 .help(EmojiPack.name(entry.id) ?? entry.name)
+I Settings/AppAliasesPage.swift:74 .help(item.target)
+I Settings/ClipboardTab.swift:182 .help("添加 App")
+I Settings/ClipboardTab.swift:463 .help(bundleID)
+I Settings/CompressSkipPage.swift:113 .help("添加名字")
+I Settings/CompressSkipPage.swift:223 .help(name)
+I Settings/CompressSkipPage.swift:251 .onSubmit(add)
+M Settings/ExternalNoticesPage.swift:168 withAnimation(Style.Motion.settle.animation(reduced: reduceMotion)) {
+I Settings/ExternalNoticesPage.swift:357 .contextMenu {
+I Settings/FileScopePage.swift:58 .help("添加文件夹")
+I Settings/FileScopePage.swift:142 .help(Text(verbatim: path))
+I Settings/FinderMenuTab.swift:202 .help("添加文件夹")
+I Settings/FinderMenuTab.swift:242 .help("添加 App")
+I Settings/FinderMenuTab.swift:830 .help(path)
+M Settings/GeneralTab.swift:658 .contentTransition(.symbolEffect(.replace))
+M Settings/GeneralTab.swift:659 .symbolEffect(.bounce, value: granted)
+M Settings/GeneralTab.swift:694 .transition(.opacity)
+M Settings/GeneralTab.swift:704 .animation(.easeOut(duration: Style.fadeIn), value: selected)
+M Settings/GeneralTab.swift:781 .animation(Style.Motion.pop.animation(reduced: reduceMotion), value: accent.choice)
+M Settings/GeneralTab.swift:795 .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
+I Settings/GeneralTab.swift:807 .help(choice.title)
+I Settings/HotKeyBlockSection.swift:62 .help("添加 App")
+I Settings/HotkeysTab.swift:272 .pointerStyle(.link)
+M Settings/HotkeysTab.swift:359 withAnimation(Style.Curve.rowFlash) { flashed = false }
+I Settings/HotkeysTab.swift:364 .contextMenu {
+I Settings/HotkeysTab.swift:416 .pointerStyle(.link)
+I Settings/Illustration.swift:57 .onTapGesture(perform: poke)
+M Settings/Illustration.swift:97 .animation(Style.Curve.catLook, value: look)
+M Settings/Illustration.swift:98 .keyframeAnimator(initialValue: 0.0, trigger: nods) { content, angle in
+M Settings/Illustration.swift:119 .keyframeAnimator(initialValue: 0.0, trigger: twitches) { content, angle in
+M Settings/Illustration.swift:142 .animation(Style.Motion.track.animation(reduced: !animates), value: look)
+M Settings/Illustration.swift:144 .keyframeAnimator(initialValue: 1.0, trigger: blinks) { content, lid in
+M Settings/Illustration.swift:181 withAnimation(Style.Curve.catRise) { risen = true }
+M Settings/Illustration.swift:183 withAnimation(Style.Curve.catGrip) { gripped = true }
+M Settings/Illustration.swift:192 withAnimation(Style.Motion.snap.curve) { ducked = true }
+M Settings/Illustration.swift:195 withAnimation(Style.Curve.catRise) { ducked = false }
+I Settings/IslandPages.swift:115 .contextMenu {
+I Settings/IslandPages.swift:119 .accessibilityAction(named: "上移") { move(-1) }
+I Settings/IslandPages.swift:120 .accessibilityAction(named: "下移") { move(1) }
+M Settings/KeepAwakeTab.swift:40 TimelineView(.everyMinute) { context in
+I Settings/KeepAwakeTab.swift:184 .help("添加 App")
+I Settings/LauncherCommandsSection.swift:539 .onTapGesture { reveal() }
+I Settings/LauncherCommandsSection.swift:540 .help("在访达中显示")
+I Settings/LauncherCommandsSection.swift:541 .accessibilityActions { Button("在访达中显示", action: reveal) }
+I Settings/LauncherCommandsSection.swift:564 .contextMenu {
+I Settings/LauncherTab.swift:342 .accessibilityActions {
+I Settings/MouseButtonsSection.swift:80 .pointerStyle(.link)
+I Settings/MouseButtonsSection.swift:207 .pointerStyle(.link)
+I Settings/MouseButtonsSection.swift:229 monitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .keyDown]) { event in
+I Settings/MouseButtonsSection.swift:251 if type == .keyDown {
+I Settings/NewScriptSheet.swift:82 Button("取消", role: .cancel, action: cancel).keyboardShortcut(.cancelAction)
+I Settings/NewScriptSheet.swift:85 .keyboardShortcut(.defaultAction)
+M Settings/OnboardingView.swift:114 case .welcome: WelcomeScreen().transition(slide)
+M Settings/OnboardingView.swift:119 .transition(slide)
+M Settings/OnboardingView.swift:121 TryScreen(center: center, tried: tried, launchAtLogin: $launchAtLogin).transition(slide)
+M Settings/OnboardingView.swift:135 withAnimation(Style.Motion.settle.animation(reduced: reduceMotion)) { screen = next }
+I Settings/OnboardingView.swift:144 .keyboardShortcut(.defaultAction)
+I Settings/OnboardingView.swift:154 .keyboardShortcut(.cancelAction)
+M Settings/OnboardingView.swift:174 withAnimation(Style.Motion.pop.animation(reduced: reduceMotion)) { tried.formUnion(pending) }
+M Settings/OnboardingView.swift:212 private var slide: AnyTransition {
+M Settings/OnboardingView.swift:505 .transition(reduceMotion ? .opacity : .scale(scale: 0.3).combined(with: .opacity))
+I Settings/OrderedList.swift:78 .help(Text(plain: removeTitle))
+M Settings/PlaceMap.swift:195 .animation(Style.Curve.fadeIn, value: isSelected)
+I Settings/PlaceMap.swift:196 .help(isSelected && clears ? String(localized: "再点一下关掉") : corner.title)
+I Settings/PluginsPage.swift:219 .onTapGesture(perform: open)
+I Settings/RemindersTab.swift:154 .contextMenu(forSelectionType: String.self) { ids in
+I Settings/RemindersTab.swift:188 .help(isFull ? "最多 \(Reminder.maxCount) 条提醒" : "添加提醒")
+I Settings/RemindersTab.swift:249 .accessibilityAction(named: "编辑", open)
+I Settings/RemindersTab.swift:250 .accessibilityAction(named: "上移") { move(-1) }
+I Settings/RemindersTab.swift:251 .accessibilityAction(named: "下移") { move(1) }
+I Settings/ScreenshotTab.swift:146 .pointerStyle(.link)
+I Settings/ScreenshotTab.swift:250 .pointerStyle(.link)
+I Settings/ScreenshotTab.swift:818 .help((path as NSString).abbreviatingWithTildeInPath)
+I Settings/ScreenshotTab.swift:823 .pointerStyle(.link)
+I Settings/ScreenshotTab.swift:824 .help("跟随系统截屏的存储位置")
+M Settings/ScreenshotTab.swift:885 .contentTransition(.opacity)
+M Settings/ScreenshotTab.swift:886 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: joins)
+I Settings/ScriptsSection.swift:221 .dropDestination(for: URL.self) { urls, _ in
+I Settings/ScriptsSection.swift:407 Button("取消", role: .cancel, action: cancel).keyboardShortcut(.cancelAction)
+I Settings/ScriptsSection.swift:410 .keyboardShortcut(.defaultAction)
+M Settings/SettingsIndex.swift:2405 .animation(reduceMotion ? nil : Style.Curve.highlightOut, value: isOn)
+M Settings/SettingsMotion.swift:16 var revealsRows: Binding<Bool> { animation(Style.Motion.settle.animation()) }
+M Settings/SettingsPageCache.swift:61 .symbolEffectsRemoved(reduceMotion).appAccent()
+I Settings/SettingsPaths.swift:179 .help(link.isSystem ? "打开系统设置" : "")
+I Settings/SettingsTransfer.swift:664 .help((path as NSString).abbreviatingWithTildeInPath)
+I Settings/SettingsTransfer.swift:668 .pointerStyle(.link)
+I Settings/SettingsTransfer.swift:669 .help("已经存过去的文件不会删")
+I Settings/SettingsTransfer.swift:758 .keyboardShortcut(.cancelAction)
+I Settings/SettingsTransfer.swift:761 .keyboardShortcut(.defaultAction)
+I Settings/SettingsWindow.swift:714 .keyboardShortcut("[")
+M Settings/SettingsWindow.swift:911 onboarding().symbolEffectsRemoved(reduceMotion).appAccent()
+M Settings/SettingsWindow.swift:914 ShortcutsButton.sheet().symbolEffectsRemoved(reduceMotion).appAccent()
+M Settings/SettingsWindow.swift:927 .symbolEffectsRemoved(reduceMotion)
+I Settings/SettingsWindow.swift:1144 .keyboardShortcut("[")
+I Settings/SettingsWindow.swift:1145 .help("返回")
+I Settings/SettingsWindow.swift:1302 .onHover { hovering = $0 }
+M Settings/SettingsWindow.swift:1331 .animation(Style.Motion.pop.curve, value: pulsing)
+I Settings/SettingsWindow.swift:1335 .help(Text(plain: help))
+I Settings/ShortcutsSheet.swift:21 .pointerStyle(.link)
+I Settings/ShortcutsSheet.swift:93 .keyboardShortcut(.defaultAction)
+I Settings/ShortcutsSheet.swift:101 .keyboardShortcut(.cancelAction)
+M Settings/ShortcutsSheet.swift:163 .matchedGeometryEffect(id: "selection", in: highlight)
+M Settings/ShortcutsSheet.swift:181 withAnimation(Style.Motion.snap.animation(reduced: reduceMotion)) { selection = page }
+I Settings/ShortcutsSheet.swift:195 case #selector(NSResponder.cancelOperation(_:)):
+I Settings/SmoothScrollTab.swift:389 .help("添加 App")
+I Settings/SnippetExpandSection.swift:99 .help("在面板里编辑")
+I Settings/SnippetExpandSection.swift:212 .help("添加 App")
+M Settings/StatusPresetDetail.swift:251 .transition(.opacity)
+M Settings/StatusPresetDetail.swift:257 .animation(.easeOut(duration: Style.fadeIn), value: selected)
+I Settings/StatusPresetDetail.swift:260 .help(StatusEmoji.name(symbol) ?? String(localized: "不要图标"))
+M Settings/StatusPresetDetail.swift:293 .transition(.opacity)
+I Settings/StatusPresetDetail.swift:314 .help("从动画表情里挑一个（会动，第一次用到时下载）")
+M Settings/StatusPresetDetail.swift:343 .transition(.opacity)
+M Settings/StatusPresetDetail.swift:355 .animation(.easeOut(duration: Style.fadeIn), value: custom)
+I Settings/StatusPresetDetail.swift:359 .help("从系统表情里挑一个（按系统的样子画，不会动）")
+I Settings/StatusScreenTab.swift:185 .onSubmit { if problem == nil { setPasscode(passcode) } }
+I Settings/StatusScreenTab.swift:238 .contextMenu(forSelectionType: String.self) { ids in
+I Settings/StatusScreenTab.swift:274 .help(isFull ? "最多 \(StatusPreset.maxCount) 个状态" : "添加状态")
+I Settings/StatusScreenTab.swift:331 .accessibilityAction(named: "编辑", open)
+I Settings/StatusScreenTab.swift:332 .accessibilityAction(named: "上移") { move(-1) }
+I Settings/StatusScreenTab.swift:333 .accessibilityAction(named: "下移") { move(1) }
+I Settings/SyncSection.swift:252 .help("\(server.absoluteString)（\(syncer.serverUser ?? "")）")
+I Settings/SyncSection.swift:255 .help(Self.shown(folder))
+I Settings/SyncSection.swift:267 .help("这个地址没加密（http），密码和同步的内容在网上都是明文的")
+I Settings/SyncSection.swift:275 .pointerStyle(.link)
+I Settings/SyncSection.swift:276 .help(
+M Settings/ThumbnailRow.swift:90 .contentTransition(.opacity)
+M Settings/ThumbnailRow.swift:91 .animation(Style.Curve.fadeIn, value: selection)
+M Settings/ThumbnailRow.swift:133 .transition(.opacity)
+M Settings/ThumbnailRow.swift:145 .animation(Style.Curve.fadeIn, value: selected)
+M Settings/ThumbnailRow.swift:168 .transition(.opacity)
+M Settings/ThumbnailRow.swift:181 .animation(Style.Curve.fadeIn, value: selected)
+M Settings/ThumbnailRow.swift:197 .animation(Style.Curve.hover, value: configuration.isPressed)
+I Settings/TranslateServiceDetail.swift:294 .help("重新读取服务端的模型列表")
+M Settings/TranslateTab.swift:398 .contentTransition(.opacity)  // 不用 numericText：见 ClipboardPanelView 底栏的条数
+M Settings/TranslateTab.swift:413 .animation(reduceMotion ? nil : Style.Curve.follow, value: fontScale)
+I Settings/TranslateTab.swift:591 .help("添加翻译服务")
+I Settings/TranslateTab.swift:651 .contextMenu(forSelectionType: String.self) { ids in
+I Settings/TranslateTab.swift:726 .accessibilityAction(named: "设置", open)
+I Settings/TranslateTab.swift:727 .accessibilityAction(named: "上移") { move(-1) }
+I Settings/TranslateTab.swift:728 .accessibilityAction(named: "下移") { move(1) }
+I Settings/WebSearchPage.swift:137 .contextMenu(forSelectionType: String.self) { ids in
+I Settings/WebSearchPage.swift:164 .help("添加搜索或快捷链接")
+I Settings/WebSearchPage.swift:264 .help("没有本地结果时用它搜索")
+I Settings/WebSearchPage.swift:274 .accessibilityAction(named: "编辑", open)
+I Settings/WebSearchPage.swift:275 .accessibilityAction(named: "上移") { move(-1) }
+I Settings/WebSearchPage.swift:276 .accessibilityAction(named: "下移") { move(1) }
+I Settings/WindowSwitcherPage.swift:217 .help("添加 App")
+I Shell/HotKeyRecorder.swift:92 .pointerStyle(.link)
+I Shell/HotKeyRecorder.swift:93 .help("清掉原来的，把这个组合设给这一个（↩）")
+I Shell/HotKeyRecorder.swift:165 .help(isRecording ? "取消录制（Esc）" : "清除")
+I Shell/HotKeyRecorder.swift:173 .contextMenu {
+I Shell/HotKeyRecorder.swift:218 monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
+I Shell/LogWindow.swift:197 .keyboardShortcut("c")

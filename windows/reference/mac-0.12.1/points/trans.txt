@@ -1,0 +1,100 @@
+I Translate/DictionaryCardView.swift:31 .buttonStyle(.plain).foregroundStyle(Style.brandInk).pointerStyle(.link)
+M Translate/DictionaryCardView.swift:43 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: expanded)
+M Translate/DictionaryCardView.swift:65 .symbolEffect(
+I Translate/DictionaryCardView.swift:68 .help("在「词典」App 里看完整释义")
+M Translate/DictionaryCardView.swift:219 .symbolEffect(.variableColor.iterative.reversing, isActive: isSpeaking && !reduceMotion)
+I Translate/DictionaryCardView.swift:226 .help(accent == .uk ? "读英音" : "读美音")
+M Translate/HistoryView.swift:26 private(set) var selectionMotion = Style.Motion.instant
+M Translate/HistoryView.swift:140 withAnimation(Style.Motion.settle.animation()) { store.delete(entry.id) }
+M Translate/HistoryView.swift:152 withAnimation(Style.Motion.settle.animation()) { store.restore(entry) }
+M Translate/HistoryView.swift:187 withAnimation(Style.Motion.settle.animation()) {
+I Translate/HistoryView.swift:334 #selector(NSResponder.cancelOperation(_:)):
+M Translate/HistoryView.swift:436 .transition(.opacity)
+M Translate/HistoryView.swift:438 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: list.favoritesOnly)
+I Translate/HistoryView.swift:445 onHover: { list.actionSelection = $0 }, onRun: list.run
+M Translate/HistoryView.swift:451 .animation(
+M Translate/HistoryView.swift:452 Style.Motion.snap.animation(reduced: reduceMotion) ?? .easeOut(duration: Style.fadeIn),
+M Translate/HistoryView.swift:520 .animation(list.selectionMotion.animation(reduced: reduceMotion), value: selected.id)
+M Translate/HistoryView.swift:526 withAnimation(Style.Curve.hover) {
+I Translate/HistoryView.swift:555 .contextMenu { ActionContextMenu { list.actions(for: entry) } }
+M Translate/HistoryView.swift:556 .transition(rowTransition)
+I Translate/HistoryView.swift:560 .accessibilityAction(named: "重新翻译") {
+I Translate/HistoryView.swift:563 .accessibilityAction(named: "复制译文") { list.copy(entry) }
+I Translate/HistoryView.swift:564 .accessibilityAction(named: entry.favorite ? "取消收藏" : "收藏") { list.toggleFavorite(entry) }
+I Translate/HistoryView.swift:565 .accessibilityAction(named: "删除") { list.delete(entry) }
+M Translate/HistoryView.swift:569 private var rowTransition: AnyTransition {
+M Translate/HistoryView.swift:824 .contentTransition(.opacity)
+M Translate/HistoryView.swift:829 .transition(.scale.combined(with: .opacity))
+M Translate/HistoryView.swift:832 .animation(.easeOut(duration: Style.fadeIn), value: isCopied)
+M Translate/HistoryView.swift:864 .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: isOn)
+I Translate/HistoryView.swift:865 .help("范围（⇧Tab 切换）")
+M Translate/ProviderCardView.swift:125 .transition(
+M Translate/ProviderCardView.swift:142 .keyframeAnimator(initialValue: 0.0, trigger: isDone) { view, value in
+M Translate/ProviderCardView.swift:157 .keyframeAnimator(initialValue: 0.0, trigger: copyTick) { view, value in
+M Translate/ProviderCardView.swift:167 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: isCollapsed)
+M Translate/ProviderCardView.swift:199 .symbolEffect(.variableColor.iterative.reversing, isActive: isSpeaking && !reduceMotion)
+M Translate/ProviderCardView.swift:203 .contentTransition(.symbolEffect(.replace))
+I Translate/ProviderCardView.swift:204 .help(index < 9 ? "复制（⌘\(String(index + 1))）" : "复制")
+M Translate/ProviderCardView.swift:211 .symbolEffect(.rotate, value: retries)
+I Translate/ProviderCardView.swift:215 .help(isCollapsed ? "展开：以后自动翻译" : "收起：以后不自动翻译，点开再翻")
+M Translate/ProviderCardView.swift:350 .animation(Style.Curve.crossfade, value: phase)
+M Translate/ProviderCardView.swift:432 .symbolEffect(.wiggle, value: errorTicks)
+I Translate/ProviderCardView.swift:460 .buttonStyle(.plain).foregroundStyle(Style.brandInk).pointerStyle(.link)
+M Translate/ProviderCardView.swift:615 .transition(.opacity)
+M Translate/ProviderCardView.swift:617 monogramTile.transition(.opacity)
+M Translate/ProviderCardView.swift:621 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: icon != nil)
+M Translate/ProviderCardView.swift:767 .transition(.opacity.animation(Style.Curve.glowOut))
+M Translate/ProviderCardView.swift:962 let missing = animates && moving.animation(forKey: Self.animationKey) == nil
+M Translate/ProviderCardView.swift:971 let animation: CABasicAnimation
+M Translate/ProviderCardView.swift:974 animation = CABasicAnimation(keyPath: "transform.rotation.z")
+M Translate/ProviderCardView.swift:977 animation.duration = Style.Beat.comet
+M Translate/ProviderCardView.swift:980 animation = CABasicAnimation(keyPath: "transform.translation.x")
+M Translate/ProviderCardView.swift:983 animation.duration = Style.Beat.shimmer
+M Translate/ProviderCardView.swift:986 animation = CABasicAnimation(keyPath: "opacity")
+M Translate/ProviderCardView.swift:989 animation.duration = Style.Beat.caret
+I Translate/SelectionReader.swift:150 for keyDown in [true, false] {
+I Translate/SelectionReader.swift:151 let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: keyDown)
+I Translate/SourceTextView.swift:34 var onSubmit: () -> Void = {}
+I Translate/SourceTextView.swift:139 parent.onSubmit()
+I Translate/SourceTextView.swift:153 case #selector(NSResponder.cancelOperation(_:)):
+I Translate/SourceTextView.swift:157 textView.window?.cancelOperation(nil)
+I Translate/SourceTextView.swift:172 override func mouseDown(with event: NSEvent) {
+I Translate/SourceTextView.swift:174 super.mouseDown(with: event)
+I Translate/SourceTextView.swift:202 override func mouseMoved(with event: NSEvent) {
+I Translate/SourceTextView.swift:204 NSCursor.arrow.set()
+I Translate/SourceTextView.swift:206 super.mouseMoved(with: event)
+I Translate/SourceTextView.swift:212 NSCursor.arrow.set()
+I Translate/TranslateCoordinator.swift:988 case #selector(NSResponder.cancelOperation(_:)):
+M Translate/TranslatePanelView.swift:70 HistoryView(coordinator: coordinator).transition(.opacity)
+M Translate/TranslatePanelView.swift:72 results.transition(.opacity)
+M Translate/TranslatePanelView.swift:76 .animation(
+M Translate/TranslatePanelView.swift:77 Style.Motion.settle.animation(reduced: reduceMotion), value: coordinator.showsHistory
+M Translate/TranslatePanelView.swift:80 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: resultsPhase)
+M Translate/TranslatePanelView.swift:172 .transition(reduceMotion ? .opacity : .scale(scale: 0.85).combined(with: .opacity))
+M Translate/TranslatePanelView.swift:180 .contentTransition(.symbolEffect(.replace))
+I Translate/TranslatePanelView.swift:185 .help(pinned ? "已固定：点别处不收起（⌘P）" : "固定浮窗（⌘P）")
+M Translate/TranslatePanelView.swift:196 .animation(
+M Translate/TranslatePanelView.swift:197 (copyToTranslate ? Style.Motion.pop : .settle).animation(reduced: reduceMotion),
+I Translate/TranslatePanelView.swift:259 .help(label)
+M Translate/TranslatePanelView.swift:268 withAnimation(Style.Motion.glide.animation(reduced: reduceMotion)) {
+I Translate/TranslatePanelView.swift:283 .help("交换语言")
+M Translate/TranslatePanelView.swift:363 .transition(.opacity)
+M Translate/TranslatePanelView.swift:383 .symbolEffect(
+I Translate/TranslatePanelView.swift:402 .help(
+M Translate/TranslatePanelView.swift:416 .contentTransition(.symbolEffect(.replace))
+M Translate/TranslatePanelView.swift:417 .symbolEffect(.bounce, value: coordinator.isFavorite)
+I Translate/TranslatePanelView.swift:419 .help("收藏这次翻译（⌘D），在历史里可以只看收藏")
+I Translate/TranslatePanelView.swift:428 .help("用第一个翻译成功的服务的译文替换原文（便签里选中的那一段，或原 App 里选中的文字）")
+M Translate/TranslatePanelView.swift:435 .transition(
+M Translate/TranslatePanelView.swift:446 .animation(
+M Translate/TranslatePanelView.swift:447 (coordinator.needsTranslate ? Style.Motion.pop : .settle).animation(reduced: reduceMotion),
+M Translate/TranslatePanelView.swift:457 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: directionNote)
+M Translate/TranslatePanelView.swift:548 .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+M Translate/TranslatePanelView.swift:591 .animation(
+M Translate/TranslatePanelView.swift:592 Style.Motion.settle.animation(reduced: reduceMotion), value: coordinator.dictionary
+M Translate/TranslatePanelView.swift:633 .contentTransition(.opacity)  // 不用 interpolate：见 ClipboardPanelView 底栏的条数
+I Translate/TranslatePanelView.swift:671 .keyboardShortcut("y")
+I Translate/TranslatePanelView.swift:679 .keyboardShortcut(",")
+I Translate/TranslatePanelView.swift:695 .help("更多：翻译历史、导出、复制即译、设置")
+I Translate/TranslatePanelView.swift:721 .help("复制即译已开启：复制文字后自动翻译。点一下关闭")
+I Translate/TranslatePanelView.swift:745 .help("翻译改过的原文（↩）")

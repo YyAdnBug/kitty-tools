@@ -1,0 +1,69 @@
+I Screenshot/ScrollCanvas.swift:668 guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+I Screenshot/ScrollCanvas.swift:681 options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+I Screenshot/ScrollCanvas.swift:685 override func mouseMoved(with event: NSEvent) {
+I Screenshot/ScrollCanvas.swift:693 NSCursor.arrow.set()
+I Screenshot/ScrollCanvas.swift:696 override func mouseDown(with event: NSEvent) {
+I Screenshot/ScrollCanvas.swift:706 NSCursor.closedHand.set()
+I Screenshot/ScrollCanvas.swift:739 if event.clickCount == 2 {
+I Screenshot/ScrollCanvas.swift:767 (target.id == hit.id ? NSCursor.closedHand : .dragCopy).set()
+I Screenshot/ScrollCanvas.swift:791 override func mouseDragged(with event: NSEvent) {
+I Screenshot/ScrollCanvas.swift:864 (copyOf == nil ? NSCursor.closedHand : .dragCopy).set()
+I Screenshot/ScrollCanvas.swift:881 override func mouseUp(with event: NSEvent) {
+I Screenshot/ScrollCanvas.swift:927 if isSpaceDown { return NSCursor.openHand.set() }
+I Screenshot/ScrollCanvas.swift:928 if pickingColor { return NSCursor.crosshair.set() }
+I Screenshot/ScrollCanvas.swift:930 guard let edges = cropEdges(at: point) else { return NSCursor.crosshair.set() }
+I Screenshot/ScrollCanvas.swift:931 if edges.isEmpty { return NSCursor.openHand.set() }
+I Screenshot/ScrollCanvas.swift:936 ? NSCursor.crosshair : horizontal ? .resizeLeftRight : .resizeUpDown).set()
+I Screenshot/ScrollCanvas.swift:939 return (editor.field.frame.contains(point) ? NSCursor.iBeam : NSCursor.arrow).set()
+I Screenshot/ScrollCanvas.swift:942 if annotation(at: point) != nil { return NSCursor.openHand.set() }
+I Screenshot/ScrollCanvas.swift:950 (tool == .text ? NSCursor.iBeam : tool == nil ? .arrow : .crosshair).set()
+I Screenshot/ScrollCanvas.swift:954 private static func cursor(for handle: Annotation.Handle) -> NSCursor {
+I Screenshot/ScrollCanvas.swift:960 override func keyDown(with event: NSEvent) {
+I Screenshot/ScrollCanvas.swift:984 guard flags.isEmpty else { return super.keyDown(with: event) }
+I Screenshot/ScrollCanvas.swift:998 super.keyDown(with: event)
+I Screenshot/ScrollCanvas.swift:1004 default: super.keyDown(with: event)
+I Screenshot/ScrollCanvas.swift:1017 override func performKeyEquivalent(with event: NSEvent) -> Bool {
+I Screenshot/ScrollCanvas.swift:1026 return super.performKeyEquivalent(with: event)
+I Screenshot/ScrollCapture.swift:176 case .escape: escape()
+I Screenshot/ScrollCapture.swift:202 wheelMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.scrollWheel, .leftMouseDragged]) {
+I Screenshot/ScrollCapture.swift:654 scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0,
+I Screenshot/ScrollCapture.swift:658 event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+M Screenshot/ScrollCapture.swift:778 let march = CABasicAnimation(keyPath: "lineDashPhase")
+M Screenshot/ScrollCapture.swift:781 march.duration = Style.Beat.march
+M Screenshot/ScrollCapture.swift:785 let breathe = CABasicAnimation(keyPath: "shadowOpacity")
+M Screenshot/ScrollCapture.swift:788 breathe.duration = Style.Beat.slowBreathe
+I Screenshot/ScrollCapture.swift:862 case escape
+M Screenshot/ScrollCapture.swift:898 let link = displayLink(target: self, selector: #selector(stepFrame(_:)))
+M Screenshot/ScrollCapture.swift:904 private var frameLink: CADisplayLink?
+I Screenshot/ScrollCapture.swift:1164 override func scrollWheel(with event: NSEvent) {
+I Screenshot/ScrollCapture.swift:1168 else { return super.scrollWheel(with: event) }
+I Screenshot/ScrollCapture.swift:1195 override func mouseDown(with event: NSEvent) {
+I Screenshot/ScrollCapture.swift:1198 guard event.clickCount == 2, browseFrom != nil,
+I Screenshot/ScrollCapture.swift:1200 else { return super.mouseDown(with: event) }
+M Screenshot/ScrollCapture.swift:1220 let shake = CAKeyframeAnimation(keyPath: "transform.translation.x")
+M Screenshot/ScrollCapture.swift:1222 shake.duration = Style.Beat.shake
+M Screenshot/ScrollCapture.swift:1264 let slide = CABasicAnimation(keyPath: "sublayerTransform.translation.y")
+M Screenshot/ScrollCapture.swift:1267 slide.duration = Style.Beat.stripSlide
+M Screenshot/ScrollCapture.swift:1280 let flash = CABasicAnimation(keyPath: "opacity")
+M Screenshot/ScrollCapture.swift:1283 flash.duration = Style.Beat.seamFlash
+M Screenshot/ScrollCapture.swift:1287 @objc private func stepFrame(_ link: CADisplayLink) {
+M Screenshot/ScrollCapture.swift:1412 .contentTransition(.opacity)
+M Screenshot/ScrollCapture.swift:1413 .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: reading.height)
+I Screenshot/SelectionView+PickText.swift:167 func pickTextCursor(at point: CGPoint) -> NSCursor {
+I Screenshot/TextProofView.swift:40 .keyboardShortcut(.return, modifiers: .command)
+I Screenshot/TextProofView.swift:41 .help("⌘↩")
+I Screenshot/TextProofView.swift:127 override func scrollWheel(with event: NSEvent) {
+I Screenshot/TextProofView.swift:129 return super.scrollWheel(with: event)
+I Screenshot/TextProofView.swift:191 override func mouseDown(with event: NSEvent) {
+I Screenshot/TextProofWindow.swift:18 case .table: "表格"
+I Screenshot/TextProofWindow.swift:54 case .table: OCRTable.tsv(table ?? [])
+I Screenshot/TextProofWindow.swift:93 case .table: []
+I Screenshot/TextRow.swift:116 private static var last: (height: CGFloat, color: NSColor, cursor: NSCursor)?
+I Screenshot/TextRow.swift:118 static func cursor(height: CGFloat, color: NSColor) -> NSCursor {
+I Screenshot/TextRow.swift:131 let cursor = NSCursor(image: image, hotSpot: CGPoint(x: size.width / 2, y: size.height / 2))
+I Screenshot/TranslationCard.swift:179 override func rightMouseDown(with event: NSEvent) {}
+I Screenshot/TranslationCard.swift:254 override func keyDown(with event: NSEvent) {
+I Screenshot/TranslationCard.swift:255 if Self.movesSelection(event) { super.keyDown(with: event) } else { onKey(event) }
+I Screenshot/TranslationCard.swift:258 override func mouseDown(with event: NSEvent) {
+I Screenshot/TranslationCard.swift:262 super.mouseDown(with: event)
+I Screenshot/TranslationCard.swift:274 override func rightMouseDown(with event: NSEvent) {}

@@ -1,0 +1,229 @@
+I App/AppDelegate+Entry.swift:339 island.toggleBoard(byKeyboard: byKey || NSApp.currentEvent?.type == .keyDown)
+I App/AppDelegate.swift:587 editor.keyDown(with: event)
+I App/KittyToolsApp.swift:68 .keyboardShortcut(",")
+I DockPreview/DockClick.swift:158 clickCount: event.clickCount, modifiers: event.modifierFlags,
+I DockPreview/DockClick.swift:242 wasFrontmost: Bool, clickCount: Int, modifiers: NSEvent.ModifierFlags, excluded: Bool,
+I DockPreview/DockClick.swift:248 if clickCount == 2 {
+I DockPreview/DockClick.swift:255 guard clickCount == 1 else { return nil }
+I DockPreview/DockPreview.swift:353 let types: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+M DockPreview/DockPreview.swift:471 withAnimation(Style.Motion.settle.animation(reduced: reduced)) { update() }
+M DockPreview/DockPreview.swift:479 NSAnimationContext.runAnimationGroup { context in
+M DockPreview/DockPreview.swift:481 panel.animator().alphaValue = 1
+M DockPreview/DockPreview.swift:519 let rise = Style.Motion.settle.caAnimation(
+M DockPreview/DockPreview.swift:521 reduced: false, bounce: 0.12) as? CABasicAnimation
+M DockPreview/DockPreview.swift:531 panel.animateFrame(frame, with: animated ? Style.Motion.glide.curve : nil) {
+M DockPreview/DockPreview.swift:552 withAnimation(.easeOut(duration: Style.fadeIn)) { self.model.images[window.id] = image }
+M DockPreview/DockPreview.swift:570 NSAnimationContext.runAnimationGroup { context in
+M DockPreview/DockPreview.swift:573 panel.animator().alphaValue = 0
+I DockPreview/DockPreview.swift:635 let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+M DockPreview/DockPreview.swift:683 withAnimation(Style.Motion.settle.animation()) {
+M DockPreview/DockPreviewView.swift:47 .transition(.opacity)
+I DockPreview/DockPreviewView.swift:63 .pointerStyle(.link)
+I DockPreview/DockPreviewView.swift:160 let onHover: (Bool) -> Void
+I DockPreview/DockPreviewView.swift:174 minimize: @escaping () -> Void = {}, onHover: @escaping (Bool) -> Void = { _ in },
+I DockPreview/DockPreviewView.swift:193 self.onHover = onHover
+M DockPreview/DockPreviewView.swift:228 .animation(Style.Curve.hover, value: hovered)
+M DockPreview/DockPreviewView.swift:229 .animation(motion.animation(reduced: reduceMotion), value: selected)
+M DockPreview/DockPreviewView.swift:233 .animation(Style.Motion.glide.animation(reduced: reduceMotion), value: hovered)
+I DockPreview/DockPreviewView.swift:235 .onTapGesture(perform: open)
+I DockPreview/DockPreviewView.swift:241 onHover($0)
+I DockPreview/DockPreviewView.swift:249 .accessibilityAction(.default, open)
+I DockPreview/DockPreviewView.swift:250 .accessibilityActions {
+M DockPreview/DockPreviewView.swift:311 .transition(.opacity)
+I DockPreview/DockPreviewView.swift:325 .help(Text(help))
+I DockPreview/SwitcherWatcher.swift:163 keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Escape), keyDown: down)
+I DockPreview/WindowSwitcher.swift:110 model.onHover = { [unowned self] index in
+I DockPreview/WindowSwitcher.swift:601 case #selector(NSResponder.cancelOperation(_:)): endSearch()
+I DockPreview/WindowSwitcher.swift:829 matching: [.keyDown, .flagsChanged, .scrollWheel],
+I DockPreview/WindowSwitcher.swift:834 if event.type == .scrollWheel {
+M DockPreview/WindowSwitcherView.swift:27 var motion = Style.Motion.instant
+I DockPreview/WindowSwitcherView.swift:47 var onHover: (Int) -> Void = { _ in }
+I DockPreview/WindowSwitcherView.swift:90 .pointerStyle(.link)
+I DockPreview/WindowSwitcherView.swift:210 minimize: { model.onMinimize(index) }, onHover: { if $0 { model.onHover(index) } },
+I DockPreview/WindowSwitcherView.swift:221 hover: { model.onHover(index) }, actions: actions(index))
+I DockPreview/WindowSwitcherView.swift:230 hover: { model.onHover(index) }, actions: actions(index))
+M DockPreview/WindowSwitcherView.swift:265 .animation(motion.animation(reduced: reduceMotion), value: selected))
+I DockPreview/WindowSwitcherView.swift:289 .onTapGesture(perform: open)
+I DockPreview/WindowSwitcherView.swift:296 .accessibilityAction(.default, open)
+I DockPreview/WindowSwitcherView.swift:297 .accessibilityActions {
+I Shell/ActionMenu.swift:90 var onHover: ((Int) -> Void)?
+M Shell/ActionMenu.swift:107 let appear: AnyTransition =
+I Shell/ActionMenu.swift:131 if let onHover {
+I Shell/ActionMenu.swift:135 onHover(index)
+M Shell/ActionMenu.swift:154 .animation(nil, value: header != nil)
+M Shell/ActionMenu.swift:167 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: header != nil)
+M Shell/ActionMenu.swift:180 .transition(
+M Shell/ActionMenu.swift:182 insertion: appear.animation(
+M Shell/ActionMenu.swift:183 Style.Motion.snap.animation(reduced: reduceMotion) ?? .easeOut(duration: Style.fadeIn)),
+M Shell/ActionMenu.swift:184 removal: .opacity.animation(.easeIn(duration: Style.fadeOut))))
+I Shell/ActionMenu.swift:359 rect: .zero, options: [.activeAlways, .cursorUpdate, .mouseMoved, .inVisibleRect],
+I Shell/ActionMenu.swift:369 override func cursorUpdate(with event: NSEvent) { NSCursor.arrow.set() }
+I Shell/ActionMenu.swift:370 override func mouseMoved(with event: NSEvent) { NSCursor.arrow.set() }
+I Shell/ActionMenu.swift:396 return event.type == .rightMouseDown
+I Shell/ActionMenu.swift:409 override func rightMouseDown(with event: NSEvent) { popUp(event) }
+I Shell/ActionMenu.swift:412 override func mouseDown(with event: NSEvent) { popUp(event) }
+I Shell/BarNotice.swift:72 .pointerStyle(.link)
+I Shell/BarNotice.swift:73 .help(obstacle.reason)
+I Shell/BarNotice.swift:84 .pointerStyle(.link)
+I Shell/BarNotice.swift:85 .help("有新版本：下载并安装 \(release.name)，装好自动重新打开")
+M Shell/BarNotice.swift:114 .symbolEffect(.bounce, value: text)
+I Shell/BarNotice.swift:136 .pointerStyle(.link)
+I Shell/BarNotice.swift:150 .pointerStyle(.link)
+I Shell/CommandTextField.swift:126 modifiers: event.flatMap { $0.type == .keyDown ? $0.modifierFlags : nil }),
+I Shell/CommandTextField.swift:145 if selector == #selector(NSResponder.cancelOperation(_:)) {
+I Shell/CommandTextField.swift:146 control.window?.cancelOperation(nil)
+M Shell/HomeDetail.swift:268 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: hasRows)
+M Shell/HomeDetail.swift:270 .animation(
+M Shell/HomeDetail.swift:271 Style.Motion.snap.animation(reduced: reduceMotion) ?? Style.Curve.fadeIn,
+I Shell/HomeDetail.swift:287 .help("返回（Esc）")
+M Shell/HomeDetail.swift:328 .transition(.opacity)
+M Shell/HomeDetail.swift:331 .animation(
+M Shell/HomeDetail.swift:332 Style.Motion.snap.animation(reduced: reduceMotion), value: model.detailSelection)
+M Shell/HomeDetail.swift:369 .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
+I Shell/HomeDetail.swift:441 .help(Text("拷贝 \(HomeDetail.address(port))"))
+I Shell/HomeDetail.swift:455 .onTapGesture { model.detailSelection = index }
+M Shell/HomeDetail.swift:479 Capsule().fill(Style.danger).transition(.scale(scale: 0.8).combined(with: .opacity))
+M Shell/HomeDetail.swift:484 .animation(Style.Motion.pop.animation(), value: armed)
+I Shell/HomeDetail.swift:533 .onTapGesture {
+M Shell/HomePanel.swift:498 private(set) var motion = Style.Motion.instant
+M Shell/HomePanel.swift:635 .transition(.opacity)
+M Shell/HomePanel.swift:645 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.detail)
+I Shell/HomePanel.swift:695 .pointerStyle(.link)
+I Shell/HomePanel.swift:707 .pointerStyle(.link)
+I Shell/HomePanel.swift:726 .help(block.explanation)
+I Shell/HomePanel.swift:769 .help(isTroubled(extra) ? Text("同步停了：到 设置 › 通用 › 同步 里看为什么") : Text(verbatim: ""))
+M Shell/HomePanel.swift:847 .matchedGeometryEffect(id: "selection", in: namespace)
+I Shell/HomePanel.swift:857 .contextMenu {
+M Shell/HomePanel.swift:864 .animation(model.motion.animation(reduced: reduceMotion), value: model.selection)
+M Shell/HomePanel.swift:868 withAnimation(Style.Curve.hover) {
+I Shell/HomePanel.swift:873 .help(tile.key.map { "\(tile.title)  \($0)" } ?? tile.title)
+M Shell/HomePanel.swift:885 .animation(Style.Curve.hover, value: configuration.isPressed)
+I Shell/HomePanel.swift:908 override func keyDown(with event: NSEvent) {
+I Shell/HomePanel.swift:913 case nil: super.keyDown(with: event)
+I Shell/HomePanel.swift:919 case .cancel?: window?.cancelOperation(nil)
+I Shell/HomePanel.swift:926 super.keyDown(with: event)
+I Shell/HotKeyCenter.swift:1872 types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown],
+I Shell/HotKeyCenter.swift:1880 ignoringOwnKeys && type == .keyDown && abs(ago - own) < TrackpadGestures.ownKeySlack
+I Shell/HotKeyCenter.swift:2108 with: .keyDown, location: .zero, modifierFlags: [],
+I Shell/HotKeyCenter.swift:2126 with: .keyDown, location: .zero, modifierFlags: flags,
+I Shell/HoverTracker.swift:19 rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect], owner: view))
+I Shell/HoverTracker.swift:29 override func mouseEntered(with event: NSEvent) { onChange(true) }
+I Shell/HoverTracker.swift:58 rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .mouseMoved, .inVisibleRect],
+I Shell/HoverTracker.swift:74 override func mouseEntered(with event: NSEvent) { report(event.locationInWindow) }
+I Shell/HoverTracker.swift:75 override func mouseMoved(with event: NSEvent) { report(event.locationInWindow) }
+I Shell/LaunchSteal.swift:114 hidKey: Self.lastHID([.keyDown], now: lostAt), ownKey: Recent.ownKey,
+I Shell/LaunchSteal.swift:190 private static let clicks: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+I Shell/LaunchSteal.swift:231 let mask: NSEvent.EventTypeMask = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+I Shell/LaunchSteal.swift:236 if event.type == .keyDown {
+M Shell/ListReveal.swift:125 withAnimation(pending.motion.animation(reduced: reduceMotion)) {
+M Shell/ListReveal.swift:145 withAnimation(motion.animation(reduced: reduceMotion)) { position = next }
+M Shell/OverlayPanel.swift:118 private var squeezeLink: CADisplayLink?
+M Shell/OverlayPanel.swift:441 NSAnimationContext.runAnimationGroup { context in
+M Shell/OverlayPanel.swift:451 step(from: start, to: end, spring: Spring(duration: 0.42, bounce: 0.22))
+M Shell/OverlayPanel.swift:459 NSAnimationContext.runAnimationGroup { context in
+M Shell/OverlayPanel.swift:465 let (duration, bounce) = Style.Motion.glide.parameters ?? (0, 0)
+M Shell/OverlayPanel.swift:468 spring: Spring(duration: duration, bounce: bounce))
+M Shell/OverlayPanel.swift:475 guard let link = contentView?.displayLink(target: self, selector: #selector(stepSqueeze))
+M Shell/OverlayPanel.swift:482 @objc private func stepSqueeze(_ link: CADisplayLink) {
+M Shell/OverlayPanel.swift:509 NSAnimationContext.runAnimationGroup { context in
+M Shell/OverlayPanel.swift:594 NSAnimationContext.runAnimationGroup { context in
+M Shell/OverlayPanel.swift:597 standIn.animator().alphaValue = 0
+M Shell/OverlayPanel.swift:599 standIn.animator().setFrameOrigin(
+M Shell/OverlayPanel.swift:696 NSAnimationContext.runAnimationGroup { context in
+M Shell/OverlayPanel.swift:702 animateOwnFrame(target, with: grows ? Style.Curve.islandGrow : nil)
+M Shell/OverlayPanel.swift:714 NSAnimationContext.runAnimationGroup { context in
+M Shell/OverlayPanel.swift:715 context.duration = Style.reduceMotion ? Style.Beat.reduced : Style.Beat.unzoom
+M Shell/OverlayPanel.swift:739 animateOwnFrame(target, with: animates ? Style.Motion.settle.curve : nil)
+I Shell/OverlayPanel.swift:793 override func performKeyEquivalent(with event: NSEvent) -> Bool {
+I Shell/OverlayPanel.swift:794 if keyEquivalentHandler?(event) == true || super.performKeyEquivalent(with: event) {
+I Shell/OverlayPanel.swift:843 override func cancelOperation(_ sender: Any?) {
+M Shell/OverlayPanel.swift:950 let curve = height > frame.height ? Style.Curve.panelTaller : Style.Curve.panelShorter
+I Shell/OverlayPanel.swift:1117 let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+M Shell/OverlayPanel.swift:1224 .symbolEffectsRemoved(reduceMotion).appAccent()
+I Shell/OverlayPanel.swift:1306 rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+I Shell/OverlayPanel.swift:1310 override func mouseEntered(with event: NSEvent) {
+I Shell/OverlayPanel.swift:1311 (side == .bottom ? NSCursor.resizeUpDown : NSCursor.resizeLeftRight).set()
+I Shell/OverlayPanel.swift:1313 override func mouseExited(with event: NSEvent) { if start == nil { NSCursor.arrow.set() } }
+I Shell/OverlayPanel.swift:1315 override var mouseDownCanMoveWindow: Bool { false }
+I Shell/OverlayPanel.swift:1317 override func mouseDown(with event: NSEvent) {
+I Shell/OverlayPanel.swift:1326 override func mouseDragged(with event: NSEvent) {
+M Shell/OverlayPanel.swift:1338 NSAnimationContext.runAnimationGroup { context in
+M Shell/OverlayPanel.swift:1340 window.animator().setFrame(frame, display: true)
+M Shell/OverlayPanel.swift:1352 NSAnimationContext.runAnimationGroup { context in
+M Shell/OverlayPanel.swift:1354 window.animator().setFrame(frame, display: true)
+I Shell/OverlayPanel.swift:1358 override func mouseUp(with event: NSEvent) {
+I Shell/OverlayPanel.swift:1363 NSCursor.arrow.set()
+I Shell/OverlayPanel.swift:1375 override func scrollWheel(with event: NSEvent) {
+I Shell/OverlayPanel.swift:1379 else { return super.scrollWheel(with: event) }
+I Shell/OverlayPanel.swift:1380 target.scrollWheel(with: event)
+I Shell/RowPress.swift:36 DragGesture(minimumDistance: 0)
+M Shell/SearchLine.swift:19 .contentTransition(.symbolEffect(.replace))
+I Shell/StatusItem.swift:138 item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+I Shell/StatusItem.swift:257 [.leftMouseUp, .leftMouseDown, .rightMouseUp, .rightMouseDown].contains(event.type)
+I Shell/StatusItem.swift:541 case .rightMouseDown, .rightMouseUp: true
+M Shell/StatusItem.swift:580 let spring = Style.Motion.pop.caAnimation(keyPath: "transform") as? CABasicAnimation
+M Shell/StatusItem.swift:596 let breathe = CABasicAnimation(keyPath: "opacity")
+M Shell/StatusItem.swift:599 breathe.duration = Style.Beat.breathe
+I Shell/Style.swift:47 guard let event = NSApp.currentEvent, event.type == .keyDown || event.type == .keyUp else {
+I Shell/Style.swift:56 guard let event = NSApp.currentEvent, event.type == .keyDown else { return false }
+I Shell/Style.swift:62 static var clickCount: Int {
+I Shell/Style.swift:66 return event.clickCount
+I Shell/Style.swift:69 static var isDoubleClick: Bool { clickCount >= 2 }
+M Shell/Style.swift:116 if reduced { return Self.still.contains(self) ? nil : Style.Curve.reduced }
+M Shell/Style.swift:125 if self == .track { return .interactiveSpring() }
+M Shell/Style.swift:139 let basic = CABasicAnimation(keyPath: keyPath)
+M Shell/Style.swift:144 let spring = CASpringAnimation(perceptualDuration: duration, bounce: bounce)
+M Shell/Style.swift:841 .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+M Shell/Style.swift:950 .animation(fade, value: isFocused)
+M Shell/Style.swift:958 .animation(fade, value: isFocused)
+M Shell/Style.swift:1107 content.keyframeAnimator(initialValue: CGFloat(0), trigger: count) { view, x in
+M Shell/Style.swift:1175 func addSpring(_ animation: CABasicAnimation, forKey key: String, from: Any, to: Any) {
+M Shell/Style.swift:1178 if let spring = animation as? CASpringAnimation,
+M Shell/Style.swift:1179 let old = self.animation(forKey: key) as? CASpringAnimation, old.beginTime > 0,
+M Shell/Style.swift:1210 NSAnimationContext.animate(animation) {
+M Shell/Style.swift:1216 NSAnimationContext.runAnimationGroup { context in
+M Shell/Ticker.swift:176 if let slide = Style.Motion.snap.caAnimation(
+M Shell/Ticker.swift:177 keyPath: "transform.translation.y", reduced: false) as? CABasicAnimation
+M Shell/Ticker.swift:183 let fade = CABasicAnimation(keyPath: "opacity")
+M SmoothScroll/ScrollSmoothing.swift:71 var glideSeconds: Double { smooths ? 3 * tau + Motion.easeIn : 0 }
+M SmoothScroll/ScrollSmoothing.swift:460 let fastTime = min(Motion.easeIn, tau)
+M SmoothScroll/ScrollSmoothing.swift:462 let slowTime = min(Motion.softEaseIn, tau)
+M SmoothScroll/ScrollSmoothing.swift:525 private var supportsSoftMode: Bool { startDistance >= Motion.minimumSoftDistance }
+M SmoothScroll/ScrollSmoothing.swift:552 let pixels = Motion.whole(out, carry: &carry, last: remaining == 0)
+M SmoothScroll/ScrollSmoothing.swift:557 let before = Motion.lines(sent)
+M SmoothScroll/ScrollSmoothing.swift:559 return (pixels, Motion.lines(sent) - before)
+I SmoothScroll/ScrollTap.swift:181 static let swallowedTypes: [CGEventType] = [.scrollWheel]
+I SmoothScroll/ScrollTap.swift:182 static let listenedTypes: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+I SmoothScroll/ScrollTap.swift:237 case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+I SmoothScroll/ScrollTap.swift:240 case .scrollWheel:
+I SmoothScroll/ScrollTap.swift:372 let continuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
+I SmoothScroll/ScrollTap.swift:374 event.getIntegerValueField(.scrollWheelEventScrollPhase) != 0
+I SmoothScroll/ScrollTap.swift:375 || event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0
+I SmoothScroll/ScrollTap.swift:383 event, fixed: .scrollWheelEventFixedPtDeltaAxis1, whole: .scrollWheelEventDeltaAxis1),
+I SmoothScroll/ScrollTap.swift:385 event, fixed: .scrollWheelEventFixedPtDeltaAxis2, whole: .scrollWheelEventDeltaAxis2),
+I SmoothScroll/ScrollTap.swift:386 py: event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1),
+I SmoothScroll/ScrollTap.swift:387 px: event.getDoubleValueField(.scrollWheelEventPointDeltaAxis2),
+I SmoothScroll/ScrollTap.swift:494 .scrollWheelEventDeltaAxis1, .scrollWheelEventPointDeltaAxis1,
+I SmoothScroll/ScrollTap.swift:495 .scrollWheelEventFixedPtDeltaAxis1
+I SmoothScroll/ScrollTap.swift:498 .scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis2,
+I SmoothScroll/ScrollTap.swift:499 .scrollWheelEventFixedPtDeltaAxis2
+I SmoothScroll/ScrollTap.swift:590 Self.magnify(.ended)?.post(tap: .cgSessionEventTap)
+I SmoothScroll/ScrollTap.swift:622 Self.magnify(.changed, by: expm1(Double(step.dy) / Self.pinchUnit))?
+I SmoothScroll/ScrollTap.swift:655 static func magnify(_ phase: PinchPhase, by magnification: Double = 0) -> CGEvent? {
+I SmoothScroll/ScrollTap.swift:670 Self.magnify(.began)?.post(tap: .cgSessionEventTap)
+I SmoothScroll/ScrollTap.swift:672 Self.magnify(.changed, by: opening)?.post(tap: .cgSessionEventTap)
+I SmoothScroll/ScrollTap.swift:683 return CGEventSource.secondsSinceLastEventType(state, eventType: .keyDown)
+I SmoothScroll/ScrollTap.swift:698 scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+I SmoothScroll/ScrollTap.swift:701 fresh.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+I SmoothScroll/ScrollTap.swift:708 event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+I SmoothScroll/ScrollTap.swift:709 event.setIntegerValueField(.scrollWheelEventScrollCount, value: 0)
+I SmoothScroll/ScrollTap.swift:714 CGEventField.scrollWheelEventDeltaAxis1, CGEventField.scrollWheelEventPointDeltaAxis1,
+I SmoothScroll/ScrollTap.swift:715 CGEventField.scrollWheelEventFixedPtDeltaAxis1, lines.y, rawFields.vertical, dy
+I SmoothScroll/ScrollTap.swift:718 .scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis2,
+I SmoothScroll/ScrollTap.swift:719 .scrollWheelEventFixedPtDeltaAxis2, lines.x, rawFields.horizontal, dx
+I SmoothScroll/ScrollTap.swift:742 dx: Int(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)),
+I SmoothScroll/ScrollTap.swift:743 dy: Int(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)),
+M SmoothScroll/ScrollTap.swift:754 private var link: CADisplayLink?
+M SmoothScroll/ScrollTap.swift:767 let candidate = screen.displayLink(target: self, selector: #selector(frame(_:)))
+M SmoothScroll/ScrollTap.swift:775 @objc private func install(_ candidate: CADisplayLink) {
+M SmoothScroll/ScrollTap.swift:781 @objc private func frame(_ sender: CADisplayLink) {

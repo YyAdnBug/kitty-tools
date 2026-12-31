@@ -1,0 +1,57 @@
+I AppShortcuts/AppShortcuts.swift:35 .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel,
+I AppShortcuts/AppShortcuts.swift:221 .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .mouseMoved,
+I AppShortcuts/AppShortcuts.swift:225 if event.type == .mouseMoved, !Self.drifted(from: mouse, to: NSEvent.mouseLocation) {
+I AppShortcuts/AppShortcuts.swift:447 keyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] _ in
+I AppShortcuts/AppShortcutsView.swift:180 case #selector(NSResponder.cancelOperation(_:)):
+M AppShortcuts/AppShortcutsView.swift:793 HoverTracker { inside in withAnimation(Style.Curve.hover) { hovered = inside } }
+M AppShortcuts/AppShortcutsView.swift:804 .animation(Style.Curve.fadeIn, value: lit)
+I AppShortcuts/AppShortcutsView.swift:806 .onTapGesture(perform: perform)
+I AppShortcuts/AppShortcutsView.swift:809 .accessibilityAction { perform() }
+M AppShortcuts/AppShortcutsView.swift:851 HoverTracker { inside in withAnimation(Style.Curve.hover) { hovered = inside } }
+M AppShortcuts/AppShortcutsView.swift:856 .animation(Style.Curve.fadeIn, value: lit)
+I AppShortcuts/AppShortcutsView.swift:858 .onTapGesture(perform: expand)
+I AppShortcuts/AppShortcutsView.swift:862 .accessibilityAction { expand() }
+I FinderMenu/FinderKeys.swift:191 eventsOfInterest: 1 << CGEventType.keyDown.rawValue,
+I FinderMenu/FinderKeys.swift:266 for keyDown in [true, false] {
+I FinderMenu/FinderKeys.swift:269 keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: keyDown)
+I FinderMenu/FinderKeys.swift:287 guard type == .keyDown, finder != 0,
+I Launcher/LauncherModel+Execute.swift:564 return event.clickCount > 2
+I Launcher/LauncherModel+Keyboard.swift:49 case #selector(NSResponder.cancelOperation(_:)):
+I Launcher/LauncherModel+Keyboard.swift:86 case #selector(NSResponder.cancelOperation(_:)): cancelReview()
+I Launcher/LauncherModel+Keyboard.swift:100 case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.cancelOperation(_:)):
+I Launcher/LauncherModel+Keyboard.swift:118 case #selector(NSResponder.cancelOperation(_:)): closeOutput()
+I Launcher/LauncherModel+Keyboard.swift:145 case #selector(NSResponder.cancelOperation(_:)): showsActions = false
+M Launcher/LauncherModel+MultiSelect.swift:170 withAnimation(Style.Motion.settle.animation(reduced: Style.reduceMotion)) {
+M Launcher/LauncherModel+QuickLook.swift:79 withAnimation(Style.Motion.settle.animation(reduced: Style.reduceMotion)) {
+M Launcher/LauncherModel.swift:89 var selectionMotion = Style.Motion.instant
+M Launcher/LauncherPanelView.swift:79 .transition(.opacity)
+M Launcher/LauncherPanelView.swift:125 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: pagePhase)
+M Launcher/LauncherPanelView.swift:127 .animation(
+M Launcher/LauncherPanelView.swift:128 model.error == nil ? nil : Style.Motion.settle.animation(reduced: reduceMotion),
+I Launcher/LauncherPanelView.swift:311 .accessibilityAction { model.click(item) }
+I Launcher/LauncherPanelView.swift:322 .contextMenu { ActionContextMenu { model.contextActions(for: item) } }
+I Launcher/LauncherPanelView.swift:323 .accessibilityActions { accessibilityActions(for: item) }
+I Launcher/LauncherPanelView.swift:385 @ViewBuilder private func accessibilityActions(for item: LauncherItem) -> some View {
+M Launcher/LauncherPanelView.swift:412 .animation(model.selectionMotion.animation(reduced: reduceMotion), value: model.selection)
+M Launcher/LauncherPanelView.swift:413 .animation(nil, value: model.results)
+I Launcher/LauncherPanelView.swift:440 maxRows: Self.visibleRows, onHover: { model.actionSelection = $0 }, onRun: model.run
+M Launcher/LauncherPanelView.swift:446 .animation(
+M Launcher/LauncherPanelView.swift:447 Style.Motion.snap.animation(reduced: reduceMotion) ?? .easeOut(duration: Style.fadeIn),
+M Launcher/LauncherPanelView.swift:466 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.notice)
+M Launcher/LauncherPanelView.swift:590 .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
+M Launcher/LauncherPanelView.swift:609 .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
+M Launcher/LauncherPanelView.swift:618 .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
+M Launcher/LauncherPanelView.swift:704 TimelineView(.animation(minimumInterval: 1, paused: !visible)) { context in
+M Launcher/LauncherPanelView.swift:776 withAnimation(reduceMotion ? nil : Style.Curve.scroll) { position.scrollTo(y: target) }
+M Launcher/LauncherPanelView.swift:878 .contentTransition(.symbolEffect(.replace))
+M Launcher/LauncherPanelView.swift:902 .contentTransition(.opacity)
+M Launcher/LauncherPanelView.swift:905 .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: item.title)
+M Launcher/LauncherPanelView.swift:947 HoverTracker { inside in withAnimation(Style.Curve.hover) { hovered = inside } }
+M Launcher/LauncherPanelView.swift:1011 .contentTransition(.symbolEffect(.replace))
+M Launcher/LauncherPanelView.swift:1040 .animation(
+M Launcher/LauncherPanelView.swift:1042 ? Style.Curve.fadeIn : Style.Curve.fadeIn.delay(Double(max(number, 0)) * 0.015),
+M Launcher/LauncherPanelView.swift:1110 HoverTracker { inside in withAnimation(Style.Curve.hover) { hovered = inside } }
+I Launcher/LauncherPanelView.swift:1112 .help(name)
+I Launcher/ScriptCommand.swift:675 case .spaceSeparator: return .mark
+I Launcher/SystemControl.swift:116 for keyDown in [true, false] {
+I Launcher/SystemControl.swift:118 keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_Q), keyDown: keyDown)

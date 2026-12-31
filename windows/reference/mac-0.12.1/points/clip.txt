@@ -1,0 +1,172 @@
+M Clipboard/ClipBar.swift:92 .contentTransition(.opacity)
+M Clipboard/ClipBar.swift:93 .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: count)
+I Clipboard/ClipBar.swift:152 .help("粘贴到当前 App（↩）")
+I Clipboard/ClipBar.swift:159 .help(model.cardsLayout ? "全部操作（⌘K）" : "全部操作（⌘K 或 →）")
+I Clipboard/ClipBar.swift:168 .help(model.showsHistory ? "剪贴板设置（⌘,）" : "片段设置（⌘,）")
+M Clipboard/ClipBar.swift:176 .contentTransition(.symbolEffect(.replace))
+I Clipboard/ClipBar.swift:177 .help(hideOnUnfocus ? "固定面板（⌘P）" : "取消固定（⌘P）")
+I Clipboard/ClipBar.swift:199 .pointerStyle(.link)
+M Clipboard/ClipCard.swift:70 .background { HoverTracker { inside in withAnimation(Style.Curve.hover) { hovered = inside } } }
+I Clipboard/ClipCard.swift:82 .accessibilityAction { model.click(item, as: .select) }
+I Clipboard/ClipCard.swift:83 .accessibilityActions {
+I Clipboard/ClipCard.swift:93 .contextMenu { ActionContextMenu { model.actions(for: item, targets: [item]) } }
+M Clipboard/ClipCard.swift:274 .transition(.opacity)
+I Clipboard/ClipDrag.swift:19 _ items: [any NSPasteboardWriting], previews: [NSImage?], onDrop: @escaping () -> Void = {}
+I Clipboard/ClipDrag.swift:39 source.onDrop = onDrop
+I Clipboard/ClipDrag.swift:86 var onDrop: () -> Void = {}
+I Clipboard/ClipDrag.swift:91 if operation != [] { onDrop() }
+I Clipboard/ClipDrag.swift:92 onDrop = {}
+M Clipboard/ClipRowView.swift:73 .contentTransition(.symbolEffect(.replace))
+I Clipboard/ClipRowView.swift:125 .help("带格式")
+I Clipboard/ClipRowView.swift:129 .help("片段")
+M Clipboard/ClipRowView.swift:137 .symbolEffect(.bounce, value: item.favorite)
+M Clipboard/ClipRowView.swift:141 .animation(Style.Motion.pop.animation(reduced: reduceMotion), value: item.favorite)
+M Clipboard/ClipRowView.swift:151 .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
+M Clipboard/ClipRowView.swift:154 .animation(
+M Clipboard/ClipRowView.swift:156 ? Style.Curve.fadeIn
+M Clipboard/ClipRowView.swift:157 : Style.Curve.fadeIn.delay(Double(shortcutIndex ?? 0) * 0.015), value: showsShortcut
+M Clipboard/ClipRowView.swift:352 .animation(Style.Motion.pop.animation(), value: arriving)
+M Clipboard/ClipRowView.swift:384 .transition(.opacity)
+M Clipboard/ClipShelfView.swift:88 .animation(
+M Clipboard/ClipShelfView.swift:89 Style.Motion.snap.animation(reduced: reduceMotion) ?? .easeOut(duration: Style.fadeIn),
+I Clipboard/ClipShelfView.swift:133 onHover: { model.actionSelection = $0 }, onRun: model.run
+I Clipboard/ClipShelfView.swift:144 onHover: { model.actionSelection = $0 }, onRun: model.run
+I Clipboard/ClipShelfView.swift:154 onHover: { model.actionSelection = $0 }, onRun: model.run
+M Clipboard/ClipShelfView.swift:186 .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
+M Clipboard/ClipShelfView.swift:212 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: state)
+I Clipboard/ClipShelfView.swift:302 .help(Permissions.isLimitedToChosenApps ? Text(plain: Permissions.limitedHint) : Text(""))
+I Clipboard/ClipShelfView.swift:305 .pointerStyle(.link)
+M Clipboard/ClipShelfView.swift:454 withAnimation(model.selectionMotion.animation(reduced: reduceMotion)) {
+I Clipboard/ClipShelfView.swift:485 event.getIntegerValueField(.scrollWheelEventDeltaAxis1),
+I Clipboard/ClipShelfView.swift:486 event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1),
+I Clipboard/ClipShelfView.swift:487 event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
+I Clipboard/ClipShelfView.swift:489 event.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: values.0)
+I Clipboard/ClipShelfView.swift:490 event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: values.1)
+I Clipboard/ClipShelfView.swift:491 event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: values.2)
+I Clipboard/ClipShelfView.swift:492 event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: 0)
+I Clipboard/ClipShelfView.swift:493 event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: 0)
+I Clipboard/ClipShelfView.swift:494 event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: 0)
+I Clipboard/ClipShelfView.swift:506 monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+M Clipboard/ClipTabs.swift:53 .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: current)
+I Clipboard/ClipTabs.swift:77 .contextMenu {
+M Clipboard/ClipboardPanelModel.swift:255 private(set) var selectionMotion = Style.Motion.instant
+M Clipboard/ClipboardPanelModel.swift:259 @ObservationIgnored private(set) var listMotion = Style.Motion.settle
+I Clipboard/ClipboardPanelModel.swift:545 case #selector(NSResponder.cancelOperation(_:)):
+I Clipboard/ClipboardPanelModel.swift:849 modifiers: NSApp.currentEvent?.modifierFlags ?? [], clicks: Style.clickCount,
+I Clipboard/ClipboardPanelModel.swift:1417 case .deleted(let batch):
+M Clipboard/ClipboardPanelView.swift:100 .animation(
+M Clipboard/ClipboardPanelView.swift:101 model.listMotion == .instant ? nil : Style.Motion.settle.animation(reduced: reduceMotion),
+I Clipboard/ClipboardPanelView.swift:115 onHover: { model.actionSelection = $0 }, onRun: model.run
+I Clipboard/ClipboardPanelView.swift:127 onHover: { model.actionSelection = $0 }, onRun: model.run
+I Clipboard/ClipboardPanelView.swift:140 onHover: { model.actionSelection = $0 }, onRun: model.run
+M Clipboard/ClipboardPanelView.swift:149 .animation(
+M Clipboard/ClipboardPanelView.swift:150 Style.Motion.snap.animation(reduced: reduceMotion) ?? .easeOut(duration: Style.fadeIn),
+M Clipboard/ClipboardPanelView.swift:255 .transition(
+M Clipboard/ClipboardPanelView.swift:260 .animation(Style.Motion.pop.animation()),
+M Clipboard/ClipboardPanelView.swift:261 removal: reduceMotion ? .opacity : AnyTransition(TokenCollapse())))
+M Clipboard/ClipboardPanelView.swift:281 .animation(
+M Clipboard/ClipboardPanelView.swift:282 Style.Motion.settle.animation(reduced: reduceMotion), value: tokens.map(\.id)
+I Clipboard/ClipboardPanelView.swift:320 .help(Permissions.isLimitedToChosenApps ? Text(plain: Permissions.limitedHint) : Text(""))
+I Clipboard/ClipboardPanelView.swift:326 .pointerStyle(.link)
+M Clipboard/ClipboardPanelView.swift:395 .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
+M Clipboard/ClipboardPanelView.swift:406 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: state)
+M Clipboard/ClipboardPanelView.swift:518 .animation(model.listMotion.animation(reduced: reduceMotion), value: items.map(\.id))
+M Clipboard/ClipboardPanelView.swift:520 .animation(
+M Clipboard/ClipboardPanelView.swift:521 model.selectionMotion.animation(reduced: reduceMotion),
+M Clipboard/ClipboardPanelView.swift:627 .transition(.identity)
+M Clipboard/ClipboardPanelView.swift:677 .transition(rowTransition)
+M Clipboard/ClipboardPanelView.swift:683 private var rowTransition: AnyTransition {
+M Clipboard/ClipboardPanelView.swift:688 : .move(edge: .top).combined(with: .opacity).combined(with: AnyTransition(IconPop())),
+M Clipboard/ClipboardPanelView.swift:889 .transition(lensTransition)
+I Clipboard/ClipboardPanelView.swift:917 .accessibilityAction { model.click(item, as: .select) }
+I Clipboard/ClipboardPanelView.swift:918 .accessibilityActions {
+I Clipboard/ClipboardPanelView.swift:930 .contextMenu { ActionContextMenu { model.actions(for: item, targets: [item]) } }
+M Clipboard/ClipboardPanelView.swift:945 private var lensTransition: AnyTransition {
+M Clipboard/ClipboardPanelView.swift:948 insertion: .opacity.combined(with: .offset(y: 4)).animation(Style.Curve.lens),
+M Clipboard/ClipboardPanelView.swift:949 removal: .opacity.animation(.easeIn(duration: Style.fadeOut)))
+M Clipboard/ClipboardPanelView.swift:1057 .visualEffect { content, proxy in
+M Clipboard/ClipboardPanelView.swift:1146 .transition(.opacity)
+M Clipboard/ClipboardPanelView.swift:1150 .animation(Style.Curve.hover, value: id)
+M Clipboard/ClipboardPanelView.swift:1192 .animation(Style.Motion.snap.animation(), value: armed)
+I Clipboard/ClipboardPanelView.swift:1197 .accessibilityAction { open() }
+I Clipboard/ClipboardPanelView.swift:1198 .accessibilityAction(named: "移除", remove)
+I Clipboard/ClipboardStore.swift:40 case deleted([ClipItem])
+I Clipboard/ClipboardStore.swift:263 case .deleted(let batch):
+I Clipboard/ClipboardStore.swift:299 for case .deleted(let batch) in undoStack { purge(batch) }
+I Clipboard/ClipboardStore.swift:306 guard case .deleted(var batch) = entry,
+I Clipboard/ClipboardWatcher.swift:113 lastKeyDowns = Self.keyDowns
+I Clipboard/ClipboardWatcher.swift:118 private static var keyDowns: UInt32 {
+I Clipboard/ClipboardWatcher.swift:119 CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
+I Clipboard/ClipboardWatcher.swift:155 lastKeyDowns = Self.keyDowns
+I Clipboard/ClipboardWatcher.swift:234 let keyDowns = Self.keyDowns
+I Clipboard/ClipboardWatcher.swift:235 presses = Int(keyDowns &- lastKeyDowns)
+I Clipboard/ClipboardWatcher.swift:236 lastKeyDowns = keyDowns
+I Clipboard/ClipboardWatcher.swift:333 keyDowns: lastKeyDowns, at: ProcessInfo.processInfo.systemUptime)
+I Clipboard/ClipboardWatcher.swift:377 private var last: (time: TimeInterval, keyDowns: UInt32, text: String)?
+I Clipboard/ClipboardWatcher.swift:385 text: String, app: String?, changes: Int, presses: Int, keyDowns: UInt32, at time: TimeInterval
+I Clipboard/ClipboardWatcher.swift:394 keyDowns &- last.keyDowns >= 1
+I Clipboard/ClipboardWatcher.swift:399 last = (time, keyDowns, text)
+M Clipboard/Dialogs.swift:24 let drop: AnyTransition =
+M Clipboard/Dialogs.swift:31 .transition(.opacity)
+M Clipboard/Dialogs.swift:53 .transition(
+M Clipboard/Dialogs.swift:56 removal: .opacity.animation(.easeIn(duration: Style.fadeOut))))
+M Clipboard/Dialogs.swift:59 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.dialog?.id)
+I Clipboard/Dialogs.swift:193 case #selector(NSResponder.cancelOperation(_:)): onCancel()
+I Clipboard/Dialogs.swift:210 case #selector(NSResponder.cancelOperation(_:)): onCancel()
+I Clipboard/Dialogs.swift:239 .keyboardShortcut(.return, modifiers: .command)
+I Clipboard/Dialogs.swift:275 case #selector(NSResponder.cancelOperation(_:)): onCancel()
+I Clipboard/Dialogs.swift:338 case #selector(NSResponder.cancelOperation(_:)): onCancel()
+I Clipboard/Dialogs.swift:415 case #selector(NSResponder.cancelOperation(_:)): onCancel()
+I Clipboard/Dialogs.swift:471 case #selector(NSResponder.cancelOperation(_:)): onCancel()
+M Clipboard/Dialogs.swift:476 if let error { DialogError(text: error).transition(.opacity) }
+M Clipboard/Dialogs.swift:484 .animation(Style.Motion.pop.animation(), value: error)
+M Clipboard/Dialogs.swift:545 if let error { DialogError(text: error).transition(.opacity) }
+M Clipboard/Dialogs.swift:559 .animation(Style.Motion.pop.animation(reduced: reduceMotion), value: error)
+M Clipboard/Dialogs.swift:570 let motion: Animation? = isDragged ? nil : Style.Motion.snap.animation(reduced: reduceMotion)
+M Clipboard/Dialogs.swift:581 .animation(motion, value: dropIndex)
+I Clipboard/Dialogs.swift:582 .contextMenu { rowMenu(group, index: index) }
+I Clipboard/Dialogs.swift:586 .accessibilityAction(named: "改名") { startRename(group) }
+I Clipboard/Dialogs.swift:587 .accessibilityAction(named: "上移") { move(group, by: -1) }
+I Clipboard/Dialogs.swift:588 .accessibilityAction(named: "下移") { move(group, by: 1) }
+I Clipboard/Dialogs.swift:589 .accessibilityAction(named: "删除") { delete(group) }
+I Clipboard/Dialogs.swift:626 .help("删除（⌘⌫）")
+I Clipboard/Dialogs.swift:649 DragGesture(minimumDistance: 4)
+M Clipboard/Dialogs.swift:653 withAnimation(Style.Motion.track.animation(reduced: reduceMotion)) {
+M Clipboard/Dialogs.swift:660 withAnimation(Style.Motion.snap.animation(reduced: reduceMotion)) {
+I Clipboard/Dialogs.swift:698 case #selector(NSResponder.cancelOperation(_:)): onClose()
+I Clipboard/Dialogs.swift:708 case #selector(NSResponder.cancelOperation(_:)): renaming = nil
+M Clipboard/Dialogs.swift:748 let created = withAnimation(Style.Motion.settle.animation(reduced: reduceMotion)) {
+M Clipboard/Dialogs.swift:762 withAnimation(Style.Motion.snap.animation(reduced: reduceMotion)) {
+M Clipboard/Dialogs.swift:771 withAnimation(Style.Motion.settle.animation(reduced: reduceMotion)) { model.deleteGroup(group) }
+I Clipboard/LensView.swift:209 .pointerStyle(.link)
+I Clipboard/LensView.swift:210 .help(model.prettyJSON ? "显示原文（这次呼出里一直有效）" : "美化 JSON")
+M Clipboard/LensView.swift:375 .contentTransition(.symbolEffect(.replace))
+I Clipboard/LensView.swift:384 .help("复制 \(values[index])")
+I Clipboard/LensView.swift:429 .help(path)
+M Clipboard/PreviewView.swift:38 .transition(.opacity.combined(with: .offset(y: 4)))
+M Clipboard/PreviewView.swift:41 .animation(
+M Clipboard/PreviewView.swift:42 model.selectionMotion == .instant || reduceMotion ? nil : Style.Curve.fadeIn,
+M Clipboard/PreviewView.swift:75 .animation(Style.Curve.iconSwap, value: item.sourceBundleID)
+M Clipboard/PreviewView.swift:206 .symbolEffect(.bounce, value: item.favorite)
+M Clipboard/PreviewView.swift:242 .animation(Style.Curve.hover, value: configuration.isPressed)
+M Clipboard/PreviewView.swift:283 .contentTransition(.symbolEffect(.replace))
+M Clipboard/PreviewView.swift:371 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: entry?.metadata)
+M Clipboard/PreviewView.swift:372 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: entry?.isLoading)
+M Clipboard/PreviewView.swift:390 .contentTransition(.opacity)
+M Clipboard/PreviewView.swift:451 .transition(.opacity)
+M Clipboard/PreviewView.swift:454 SweepHighlight().transition(.opacity)
+M Clipboard/PreviewView.swift:478 TimelineView(.animation(paused: !visible)) { context in
+I Clipboard/PreviewView.swift:513 .help(path)
+I Clipboard/PreviewView.swift:733 override func keyDown(with event: NSEvent) {
+I Clipboard/PreviewView.swift:736 else { return super.keyDown(with: event) }
+I Shell/Paster.swift:216 for keyDown in [true, false] {
+I Shell/Paster.swift:217 let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: keyDown)
+I Shell/Paster.swift:243 for keyDown in [true, false] {
+I Shell/Paster.swift:244 let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: keyDown)
+I Shell/Paster.swift:258 for keyDown in [true, false] {
+I Shell/Paster.swift:260 keyboardEventSource: source, virtualKey: CGKeyCode(kVK_LeftArrow), keyDown: keyDown)
+I SnippetExpand/KeywordTap.swift:69 let keys = CGEventMask(1) << CGEventMask(CGEventType.keyDown.rawValue)
+I SnippetExpand/KeywordTap.swift:70 let clicks = [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].reduce(
+I SnippetExpand/KeywordTap.swift:130 for keyDown in [true, false] {
+I SnippetExpand/KeywordTap.swift:133 keyboardEventSource: source, virtualKey: CGKeyCode(kVK_Delete), keyDown: keyDown)
+I SnippetExpand/KeywordTap.swift:151 guard type == .keyDown else {

@@ -1,0 +1,156 @@
+I Screenshot/Clothesline.swift:34 var hovered: UUID? { didSet { if hovered != oldValue { onHover(hovered) } } }
+I Screenshot/Clothesline.swift:36 @ObservationIgnored var onHover: (UUID?) -> Void = { _ in }
+M Screenshot/Clothesline.swift:208 withAnimation(.easeOut(duration: Style.fadeIn)) { self.badges[id] = nil }
+M Screenshot/Clothesline.swift:297 private var link: CADisplayLink?
+I Screenshot/Clothesline.swift:308 model.onHover = { [unowned self] id in panel?.pointer(inside: id != nil) }
+M Screenshot/Clothesline.swift:379 motion.nudge(id, by: (nudgeLeft ? 1 : -1) * ClotheslineMotion.copyNudge)
+M Screenshot/Clothesline.swift:561 withAnimation(.easeIn(duration: ClotheslineLayout.leaveDuration)) { publish() }
+M Screenshot/Clothesline.swift:914 NSAnimationContext.runAnimationGroup { context in
+M Screenshot/Clothesline.swift:917 panel.animator().alphaValue = 1
+M Screenshot/Clothesline.swift:957 let tuck = CABasicAnimation(keyPath: "transform.translation.y")
+M Screenshot/Clothesline.swift:1079 let link = view.displayLink(target: self, selector: #selector(advance))
+M Screenshot/Clothesline.swift:1100 @objc private func advance(_ link: CADisplayLink) {
+I Screenshot/Clothesline.swift:1151 let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .rightMouseDown]
+I Screenshot/Clothesline.swift:1153 let moved = event.type == .mouseMoved
+I Screenshot/Clothesline.swift:1158 let moved = event.type == .mouseMoved
+M Screenshot/ClotheslineMotion.swift:100 private(set) var sinking = Spring(value: 0)
+M Screenshot/ClotheslineMotion.swift:109 x: Spring(value: target), target: target, angle: Spring(value: tilt), tilt: tilt)
+M Screenshot/ClotheslineMotion.swift:120 card.x = Spring(value: card.target)
+M Screenshot/ClotheslineMotion.swift:138 x: Spring(value: x), target: target,
+M Screenshot/ClotheslineMotion.swift:139 angle: Spring(
+M Screenshot/ClotheslineMotion.swift:145 Bump(x: x, segment: segment, depth: Spring(value: 0, velocity: Self.dip * rope * blow)))
+M Screenshot/ClotheslineMotion.swift:154 depth: Spring(value: 0, velocity: -Self.dip * rope * Self.releaseLift)))
+M Screenshot/ClotheslineMotion.swift:277 sinking = Spring(value: 0)
+M Screenshot/ClotheslineMotion.swift:280 card.x = Spring(value: card.target)
+M Screenshot/ClotheslineMotion.swift:281 card.angle = Spring(value: card.tilt)
+M Screenshot/ClotheslineView.swift:45 .transition(
+M Screenshot/ClotheslineView.swift:142 .transition(.scale(scale: 0.6).combined(with: .opacity))
+M Screenshot/ClotheslineView.swift:156 .animation(
+M Screenshot/ClotheslineView.swift:157 Style.Motion.glide.animation() ?? .easeOut(duration: Style.fadeIn), value: isHovered
+I Screenshot/ClotheslineView.swift:162 .accessibilityActions {
+I Screenshot/ClotheslineView.swift:177 onHover: { inside in
+I Screenshot/ClotheslineView.swift:195 .contextMenu {
+M Screenshot/ClotheslineView.swift:288 .transition(.scale(scale: 0.4).combined(with: .opacity))
+M Screenshot/ClotheslineView.swift:291 .animation(Style.Motion.pop.animation(reduced: Style.reduceMotion), value: badge != nil)
+I Screenshot/ClotheslineView.swift:472 let onHover: (Bool) -> Void
+I Screenshot/ClotheslineView.swift:485 view.onHover = onHover
+I Screenshot/ClotheslineView.swift:499 var onHover: (Bool) -> Void = { _ in }
+I Screenshot/ClotheslineView.swift:527 options: [.activeAlways, .mouseEnteredAndExited, .mouseMoved, .inVisibleRect],
+I Screenshot/ClotheslineView.swift:534 override func mouseEntered(with event: NSEvent) { onHover(true) }
+I Screenshot/ClotheslineView.swift:535 override func mouseExited(with event: NSEvent) { onHover(false) }
+I Screenshot/ClotheslineView.swift:536 override func mouseMoved(with event: NSEvent) { onHover(true) }
+I Screenshot/ClotheslineView.swift:541 onHover(false)
+I Screenshot/ClotheslineView.swift:544 override func mouseDown(with event: NSEvent) {
+I Screenshot/ClotheslineView.swift:545 onHover(true)
+I Screenshot/ClotheslineView.swift:549 override func mouseDragged(with event: NSEvent) {
+I Screenshot/ClotheslineView.swift:561 override func mouseUp(with event: NSEvent) {
+I Screenshot/ClotheslineView.swift:566 guard event.clickCount < 2 else { return onDoubleClick() }
+M Screenshot/FlyCard.swift:350 private var link: CADisplayLink?
+M Screenshot/FlyCard.swift:358 let link = view.displayLink(target: self, selector: #selector(tick))
+M Screenshot/FlyCard.swift:363 @objc private func tick(_ link: CADisplayLink) {
+M Screenshot/FlyCard.swift:401 .animation(Style.Curve.flyShrink) { $0.shotCard(shape, shown: flying) }
+M Screenshot/FlyCard.swift:442 .animation(Style.Curve.flyFrame) {
+M Screenshot/FlyCard.swift:445 .animation(Style.Curve.flyShrink) { $0.shotCard(shape, shown: flying) }
+M Screenshot/FlyCard.swift:450 .transition(.opacity)
+M Screenshot/FlyCard.swift:453 .animation(.easeOut(duration: Style.fadeIn), value: landed && seconds != nil)
+M Screenshot/FlyCard.swift:458 .transition(.scale(scale: 0.4).combined(with: .opacity))
+M Screenshot/FlyCard.swift:461 .animation(Style.Motion.pop.animation(reduced: false), value: landed && landing.badge != nil)
+M Screenshot/FlyCard.swift:464 .animation(Style.Curve.flyRise) { $0.offset(y: rect.midY) }
+M Screenshot/FlyCard.swift:465 .animation(Style.Curve.flySlide) { $0.offset(x: rect.midX) }
+M Screenshot/FlyCard.swift:466 .animation(Style.Curve.flyExit) { $0.offset(x: leaving ? exit : 0) }
+M Screenshot/FlyCard.swift:585 Image(systemName: "folder.fill").symbolEffect(.bounce, value: drawn)
+M Screenshot/FlyCard.swift:602 Image(systemName: "checkmark").symbolEffect(.drawOn, isActive: drawsOn && !drawn)
+M Screenshot/FlyCard.swift:604 Image(systemName: "checkmark").symbolEffect(.bounce, value: drawn)
+I Screenshot/HoverKeyPanel.swift:60 .combinedSessionState, eventType: .keyDown),
+I Screenshot/HoverKeyPanel.swift:119 guard keyable, event.type == .keyDown else { return super.sendEvent(event) }
+I Screenshot/HoverKeyPanel.swift:124 override func performKeyEquivalent(with event: NSEvent) -> Bool {
+I Screenshot/HoverKeyPanel.swift:125 guard keyable, event.type == .keyDown else { return super.performKeyEquivalent(with: event) }
+M Screenshot/PinPanel.swift:474 NSAnimationContext.runAnimationGroup { context in
+M Screenshot/PinPanel.swift:475 context.duration = Style.Beat.crossfade
+M Screenshot/PinPanel.swift:482 private var popLink: CADisplayLink?
+M Screenshot/PinPanel.swift:484 private static let popSpring = Spring(duration: 0.35, bounce: 0.25)
+M Screenshot/PinPanel.swift:495 NSAnimationContext.runAnimationGroup { context in
+M Screenshot/PinPanel.swift:497 context.duration = reduced ? Style.Beat.reduced : Style.fadeIn
+M Screenshot/PinPanel.swift:503 let link = contentView?.displayLink(target: self, selector: #selector(stepPop))
+M Screenshot/PinPanel.swift:513 @objc private func stepPop(_ link: CADisplayLink) {
+M Screenshot/PinPanel.swift:571 let shrink = CABasicAnimation(keyPath: "transform")
+M Screenshot/PinPanel.swift:578 shrink.duration = Style.Beat.pinClose
+M Screenshot/PinPanel.swift:584 NSAnimationContext.runAnimationGroup { context in
+M Screenshot/PinPanel.swift:585 context.duration = Style.Beat.pinClose
+I Screenshot/PinPanel.swift:695 rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+I Screenshot/PinPanel.swift:711 override func mouseEntered(with event: NSEvent) {
+M Screenshot/PinPanel.swift:766 NSAnimationContext.runAnimationGroup { context in
+M Screenshot/PinPanel.swift:768 view.animator().alphaValue = show ? 1 : 0
+I Screenshot/PinPanel.swift:819 override func mouseDown(with event: NSEvent) {
+I Screenshot/PinPanel.swift:820 second = event.clickCount == 2 ? event.locationInWindow : nil
+I Screenshot/PinPanel.swift:861 override func mouseMoved(with event: NSEvent) {
+I Screenshot/PinPanel.swift:872 NSCursor.frameResize(position: SelectionView.position(of: handle), directions: .all).set()
+I Screenshot/PinPanel.swift:874 NSCursor.arrow.set()
+I Screenshot/PinPanel.swift:892 override func mouseDragged(with event: NSEvent) {
+I Screenshot/PinPanel.swift:911 override func mouseUp(with event: NSEvent) {
+I Screenshot/PinPanel.swift:921 override func scrollWheel(with event: NSEvent) {
+I Screenshot/PinPanel.swift:965 override func magnify(with event: NSEvent) {
+M Screenshot/PinPanel.swift:988 frame, with: animated && !Style.reduceMotion ? Style.Motion.settle.curve : nil
+I Screenshot/PinPanel.swift:1074 override func keyDown(with event: NSEvent) {
+I Screenshot/PinPanel.swift:1080 if !nudge(event), !perform(event) { super.keyDown(with: event) }
+I Screenshot/PinPanel.swift:1111 override func performKeyEquivalent(with event: NSEvent) -> Bool {
+I Screenshot/PinPanel.swift:1113 return super.performKeyEquivalent(with: event)
+I Screenshot/PinPanel.swift:1357 guard let event = NSApp.currentEvent, event.type == .keyDown else { return false }
+I Screenshot/ShotHistoryView.swift:57 .onKeyPress(.delete) {
+M Screenshot/ShotHistoryView.swift:68 .symbolEffectsRemoved(reduceMotion)
+I Screenshot/ShotHistoryView.swift:88 Button("上一张") { model.move(by: -1) }.keyboardShortcut(.leftArrow, modifiers: [])
+I Screenshot/ShotHistoryView.swift:89 Button("下一张") { model.move(by: 1) }.keyboardShortcut(.rightArrow, modifiers: [])
+I Screenshot/ShotHistoryView.swift:91 .keyboardShortcut(.upArrow, modifiers: [])
+I Screenshot/ShotHistoryView.swift:93 .keyboardShortcut(.downArrow, modifiers: [])
+I Screenshot/ShotHistoryView.swift:94 Button("全选") { model.pickAll() }.keyboardShortcut("a")
+I Screenshot/ShotHistoryView.swift:95 Button("撤销") { model.undoDelete() }.keyboardShortcut("z")
+I Screenshot/ShotHistoryView.swift:97 .keyboardShortcut("c").disabled(!model.canCopy)
+I Screenshot/ShotHistoryView.swift:100 .keyboardShortcut("t", modifiers: []).disabled(!isImage)
+I Screenshot/ShotHistoryView.swift:104 .keyboardShortcut(.return, modifiers: []).disabled(item == nil)
+I Screenshot/ShotHistoryView.swift:106 .keyboardShortcut("s").disabled(!model.canSave)
+I Screenshot/ShotHistoryView.swift:108 .keyboardShortcut("o").disabled(!isImage)
+I Screenshot/ShotHistoryView.swift:110 .keyboardShortcut("r", modifiers: [.command, .shift])
+I Screenshot/ShotHistoryView.swift:112 Button("搜索") { searching = true }.keyboardShortcut("f")
+I Screenshot/ShotHistoryView.swift:117 .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+I Screenshot/ShotHistoryView.swift:152 .contextMenu { menu(item) }
+I Screenshot/ShotHistoryView.swift:225 .pointerStyle(.link)
+I Screenshot/ShotHistoryView.swift:273 .onDrag { model.dragProvider(for: item) }
+I Screenshot/ShotHistoryView.swift:505 DragGesture(minimumDistance: 6).updating($dragging) { _, started, _ in
+I Screenshot/ShotHistoryWindow.swift:536 keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+I Screenshot/ShotShelf.swift:485 host.onHover = { [weak self] in self?.isHovered = $0 }
+M Screenshot/ShotShelf.swift:494 NSAnimationContext.runAnimationGroup { context in
+M Screenshot/ShotShelf.swift:495 context.duration = Style.Beat.cardFadeIn
+M Screenshot/ShotShelf.swift:496 panel.animator().alphaValue = 1
+M Screenshot/ShotShelf.swift:528 NSAnimationContext.runAnimationGroup { context in
+M Screenshot/ShotShelf.swift:529 context.duration = Style.reduceMotion ? Style.Beat.reduced : Style.Beat.slideOut
+M Screenshot/ShotShelf.swift:532 panel.animator().alphaValue = 0
+M Screenshot/ShotShelf.swift:535 panel.animator().setFrameOrigin(
+I Screenshot/ShotShelf.swift:852 if (before > ShelfMover.flingDistance) != (swipe > ShelfMover.flingDistance) { Haptics.tap() }
+M Screenshot/ShotShelf.swift:873 private static let back = Spring(response: 0.35, dampingRatio: 0.75)
+M Screenshot/ShotShelf.swift:874 private static let stack = Spring(response: 0.35, dampingRatio: 0.8)
+M Screenshot/ShotShelf.swift:920 private var link: CADisplayLink?
+I Screenshot/ShotShelf.swift:1004 if case .returning = horizontal { (x, vx, horizontal) = (0, 0, .resting) }
+M Screenshot/ShotShelf.swift:1008 let link = view.displayLink(target: self, selector: #selector(step))
+M Screenshot/ShotShelf.swift:1014 @objc private func step(_ link: CADisplayLink) {
+I Screenshot/ShotShelf.swift:1020 case .returning:
+I Screenshot/ShotShelf.swift:1053 var onHover: (Bool) -> Void = { _ in }
+I Screenshot/ShotShelf.swift:1064 options: [.activeAlways, .mouseEnteredAndExited, .mouseMoved], owner: self))
+I Screenshot/ShotShelf.swift:1070 override func mouseEntered(with event: NSEvent) { setInside(true) }
+I Screenshot/ShotShelf.swift:1072 override func mouseMoved(with event: NSEvent) { if !isInside { setInside(true) } }
+I Screenshot/ShotShelf.swift:1076 onHover(inside)
+I Screenshot/ShotShelf.swift:1084 override func scrollWheel(with event: NSEvent) {
+I Screenshot/ShotShelf.swift:1089 let local = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+I Screenshot/ShotShelf.swift:1093 let global = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+M Screenshot/ShotShelf.swift:1154 .transition(.opacity)
+M Screenshot/ShotShelf.swift:1160 .transition(.opacity)
+M Screenshot/ShotShelf.swift:1169 .transition(.opacity)
+M Screenshot/ShotShelf.swift:1178 .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
+M Screenshot/ShotShelf.swift:1180 .animation(Style.Motion.pop.animation(reduced: reduceMotion), value: card.badge.folder)
+M Screenshot/ShotShelf.swift:1181 .animation(Style.Curve.fadeIn, value: card.isHovered)
+M Screenshot/ShotShelf.swift:1187 withAnimation(Style.Motion.pop.animation(reduced: reduceMotion)) { popped = true }
+I Screenshot/ShotShelf.swift:1189 .onDrag {
+I Screenshot/ShotShelf.swift:1196 .onTapGesture(count: 2) { card.open() }
+I Screenshot/ShotShelf.swift:1198 .contextMenu {
+I Screenshot/ShotShelf.swift:1211 .accessibilityActions {
+I Screenshot/ShotShelf.swift:1341 .help(title)
+I Screenshot/ShotShelf.swift:1354 .help(title)

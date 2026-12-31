@@ -1,0 +1,197 @@
+I Notes/NoteCaptureView.swift:72 case #selector(NSResponder.cancelOperation(_:)): model.cancel()
+M Notes/NoteCaptureView.swift:104 if selected { Circle().strokeBorder(Style.brand, lineWidth: 2).transition(.opacity) }
+M Notes/NoteCaptureView.swift:109 .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: selected)
+I Notes/NoteCaptureView.swift:129 focusRequest: model.bodyFocus, onCancel: model.cancel, onSubmit: { model.save() },
+M Notes/NoteCaptureView.swift:177 .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
+M Notes/NoteCaptureView.swift:198 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.notice)
+I Notes/NoteCaptureView.swift:250 .help("拿掉这张图")
+I Notes/NoteCaptureView.swift:256 .accessibilityAction(named: "拿掉这张图", remove)
+I Notes/NoteDeck.swift:235 pill.onDrag = { [weak self] in self?.onPillDrag($0) }
+I Notes/NoteDeck.swift:236 pill.onDrop = { [weak self] in self?.onPillDrop($0) }
+I Notes/NoteDeck.swift:245 panel.keyDownHandler = { [weak model] event in
+I Notes/NoteDeck.swift:488 let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+I Notes/NoteDeckLayout.swift:138 case .tabs:
+I Notes/NoteDeckOptions.swift:35 case tabs, chips
+I Notes/NoteDeckPanel.swift:79 var options: NSTrackingArea.Options = [.activeAlways, .mouseEnteredAndExited, .mouseMoved]
+I Notes/NoteDeckPanel.swift:89 override func mouseEntered(with event: NSEvent) {
+I Notes/NoteDeckPanel.swift:91 super.mouseEntered(with: event)
+I Notes/NoteDeckPanel.swift:94 override func mouseMoved(with event: NSEvent) {
+I Notes/NoteDeckPanel.swift:96 super.mouseMoved(with: event)
+I Notes/NoteDeckPill.swift:40 get { view.onDrag }
+I Notes/NoteDeckPill.swift:41 set { view.onDrag = newValue }
+I Notes/NoteDeckPill.swift:43 var onDrop: (CGPoint) -> Void {
+I Notes/NoteDeckPill.swift:44 get { view.onDrop }
+I Notes/NoteDeckPill.swift:45 set { view.onDrop = newValue }
+I Notes/NoteDeckPill.swift:116 var onDrop: (CGPoint) -> Void = { _ in }
+M Notes/NoteDeckPill.swift:220 if let pop = Style.Motion.pop.caAnimation(keyPath: "transform.scale") as? CASpringAnimation {
+M Notes/NoteDeckPill.swift:225 let swell = CAKeyframeAnimation(keyPath: "transform.scale.y")
+M Notes/NoteDeckPill.swift:232 swell.duration = Style.Beat.pillSwell
+I Notes/NoteDeckPill.swift:257 NSTrackingArea(rect: strip, options: [.activeAlways, .mouseEnteredAndExited], owner: self))
+I Notes/NoteDeckPill.swift:262 override func mouseEntered(with event: NSEvent) {
+I Notes/NoteDeckPill.swift:271 override func mouseDown(with event: NSEvent) {
+I Notes/NoteDeckPill.swift:276 override func mouseDragged(with event: NSEvent) {
+I Notes/NoteDeckPill.swift:280 override func mouseUp(with event: NSEvent) {
+I Notes/NoteDeckPill.swift:283 onDrop(NSEvent.mouseLocation)
+I Notes/NoteDeckPill.swift:286 override func rightMouseDown(with event: NSEvent) {
+I Notes/NoteDeckState.swift:37 case tab(String)
+M Notes/NoteDeckView.swift:44 .transition(
+M Notes/NoteDeckView.swift:46 .animation(Style.Motion.snap.animation(reduced: reduceMotion)))
+M Notes/NoteDeckView.swift:59 .transition(
+M Notes/NoteDeckView.swift:64 removal: .opacity.animation(.easeIn(duration: Style.fadeOut)))
+M Notes/NoteDeckView.swift:72 .animation(Style.Motion.glide.animation(reduced: reduceMotion), value: model.state.openID)
+M Notes/NoteDeckView.swift:73 .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: model.preview)
+M Notes/NoteDeckView.swift:74 .symbolEffectsRemoved(reduceMotion)
+M Notes/NoteDeckView.swift:176 .animation(
+M Notes/NoteDeckView.swift:177 isDragged ? nil : Style.Motion.glide.animation(reduced: reduceMotion),
+M Notes/NoteDeckView.swift:190 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: tabs.map(\.id))
+M Notes/NoteDeckView.swift:282 .animation(
+M Notes/NoteDeckView.swift:286 ? Style.Motion.pop.animation(reduced: false)?.delay(Double(index) * 0.045)
+M Notes/NoteDeckView.swift:372 .animation(Style.Motion.glide.animation(reduced: reduceMotion), value: isOpen)
+I Notes/NoteDeckView.swift:377 DragGesture(minimumDistance: 0, coordinateSpace: .global)
+M Notes/NoteDeckView.swift:390 .animation(Style.Motion.glide.animation(reduced: reduceMotion), value: reach)
+I Notes/NoteDeckView.swift:401 .accessibilityAction { model.tapTab(note.id) }
+I Notes/NoteDeckView.swift:403 .accessibilityActions {
+M Notes/NoteFloat.swift:358 NSAnimationContext.runAnimationGroup { context in
+M Notes/NoteFloat.swift:361 panel.animator().alphaValue = 1
+I Notes/NoteFloat.swift:394 panel.keyDownHandler = { [weak model] in model?.handleMenuKey($0) ?? false }
+M Notes/NoteFloat.swift:466 let fade: CABasicAnimation
+M Notes/NoteFloat.swift:467 var move: CABasicAnimation?
+M Notes/NoteFloat.swift:469 let spring = Style.Motion.retract.caAnimation(keyPath: "opacity", reduced: false)
+M Notes/NoteFloat.swift:470 as? CABasicAnimation,
+M Notes/NoteFloat.swift:471 let travel = Style.Motion.retract.caAnimation(keyPath: "position.x", reduced: false)
+M Notes/NoteFloat.swift:472 as? CABasicAnimation
+M Notes/NoteFloat.swift:479 fade = CABasicAnimation(keyPath: "opacity")
+I Notes/NoteFloat.swift:595 if let event = NSApp.currentEvent, [.leftMouseDown, .rightMouseDown].contains(event.type) {
+I Notes/NoteFloatPanel.swift:54 if event.type == .leftMouseDown || event.type == .rightMouseDown { orderFrontRegardless() }
+M Notes/NoteFloatPanel.swift:83 .symbolEffectsRemoved(reduceMotion)
+M Notes/NoteFly.swift:90 .animation(Style.Curve.noteFlyFade) { $0.opacity(flying ? 0 : 1) }
+M Notes/NoteFly.swift:91 .animation(Style.Curve.flyFrame) {
+M Notes/NoteFly.swift:94 .animation(Style.Curve.noteFlyFade) {
+M Notes/NoteFly.swift:97 .animation(Style.Curve.noteFlyPaper) {
+M Notes/NoteFly.swift:100 .animation(Style.Curve.noteFlyFade) {
+M Notes/NoteFly.swift:103 .animation(Style.Curve.flyRise) { $0.offset(y: rect.midY) }
+M Notes/NoteFly.swift:104 .animation(Style.Curve.flySlide) { $0.offset(x: rect.midX) }
+I Notes/NoteImageCrop.swift:246 override func mouseDown(with event: NSEvent) {
+I Notes/NoteImageCrop.swift:252 NSCursor.closedHand.set()
+I Notes/NoteImageCrop.swift:256 override func mouseDragged(with event: NSEvent) {
+I Notes/NoteImageCrop.swift:274 override func mouseUp(with event: NSEvent) {
+I Notes/NoteImageCrop.swift:293 private static func position(of handle: RegionSelector.Handle) -> NSCursor.FrameResizePosition {
+I Notes/NoteImageCrop.swift:306 override func keyDown(with event: NSEvent) {
+I Notes/NoteImageCrop.swift:315 default: super.keyDown(with: event)
+I Notes/NoteImageCrop.swift:319 override func cancelOperation(_ sender: Any?) { cancel(sender) }
+I Notes/NoteImageCrop.swift:365 override func scrollWheel(with event: NSEvent) {}
+I Notes/NotePanel.swift:21 var keyDownHandler: ((NSEvent) -> Bool)?
+I Notes/NotePanel.swift:28 override func performKeyEquivalent(with event: NSEvent) -> Bool {
+I Notes/NotePanel.swift:29 if keyEquivalentHandler?(event) == true || super.performKeyEquivalent(with: event) {
+I Notes/NotePanel.swift:41 override func cancelOperation(_ sender: Any?) { onCancel() }
+I Notes/NotePanel.swift:43 override func keyDown(with event: NSEvent) {
+I Notes/NotePanel.swift:44 if Int(event.keyCode) == kVK_Escape { return cancelOperation(nil) }
+I Notes/NotePanel.swift:45 if keyDownHandler?(event) != true { super.keyDown(with: event) }
+I Notes/NoteSheet.swift:66 DragGesture(minimumDistance: 0, coordinateSpace: .global)
+I Notes/NoteSheet.swift:87 .accessibilityAction { model.close() }
+I Notes/NoteSheet.swift:110 Color.clear.contentShape(.rect).onTapGesture { model.closeMenu() }
+M Notes/NoteSheet.swift:115 .animation(
+M Notes/NoteSheet.swift:116 Style.Motion.snap.animation(reduced: reduceMotion) ?? .easeOut(duration: Style.fadeIn),
+I Notes/NoteSheet.swift:179 maxRows: Self.menuRows(height: height), onHover: model.menuHover, onRun: model.run
+I Notes/NoteSheet.swift:193 case #selector(NSResponder.cancelOperation(_:)):
+M Notes/NoteSheet.swift:216 .contentTransition(.symbolEffect(.replace))
+M Notes/NoteSheet.swift:227 withAnimation(Style.Curve.hover) { isHovered = inside }
+I Notes/NoteSheet.swift:231 .help(Text(help ?? label))
+I Notes/NoteSheetModel.swift:40 case tab, header
+I Notes/NoteSyncServer.swift:287 case delete
+I Notes/NoteSyncServer.swift:350 case .delete:
+M Notes/NoteTaskPop.swift:73 if let pop = Style.Motion.pop.caAnimation(keyPath: "transform.scale", reduced: false)
+M Notes/NoteTaskPop.swift:74 as? CASpringAnimation
+M Notes/NoteTaskPop.swift:81 let draw = CABasicAnimation(keyPath: "strokeEnd")
+M Notes/NoteTaskPop.swift:85 draw.duration = Style.Beat.checkDraw
+I Notes/NoteTextView+Images.swift:180 widthMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+I Notes/NoteTextView.swift:1184 case #selector(cancelOperation(_:)):
+I Notes/NoteTextView.swift:1186 if let onCancel { onCancel() } else { window?.cancelOperation(nil) }
+I Notes/NoteTextView.swift:1508 override func mouseDown(with event: NSEvent) {
+I Notes/NoteTextView.swift:1523 super.mouseDown(with: event)
+I Notes/NoteTextView.swift:1531 override func mouseDragged(with event: NSEvent) {
+I Notes/NoteTextView.swift:1533 super.mouseDragged(with: event)
+I Notes/NoteTextView.swift:1536 override func mouseUp(with event: NSEvent) {
+I Notes/NoteTextView.swift:1541 super.mouseUp(with: event)
+I Notes/NoteTextView.swift:1553 options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect],
+I Notes/NoteTextView.swift:1573 override func mouseMoved(with event: NSEvent) {
+I Notes/NoteTextView.swift:1575 if !setsCursor(at: event.locationInWindow) { super.mouseMoved(with: event) }
+I Notes/NoteTextView.swift:1589 NSCursor.arrow.set()
+I Notes/NoteTextView.swift:1592 NSCursor.frameResize(position: .bottomRight, directions: [.inward, .outward]).set()
+I Notes/NoteTextView.swift:1594 NSCursor.arrow.set()
+I Notes/NoteTextView.swift:1598 NSCursor.pointingHand.set()
+I Notes/NoteTextView.swift:1628 guard window?.isKeyWindow == true, let event = NSApp.currentEvent, event.type == .keyDown,
+I Notes/NoteTextView.swift:1649 let isMouse = [.rightMouseDown, .leftMouseDown, .otherMouseDown].contains(event.type)
+I Notes/NoteTextView.swift:1895 guard event.type == .keyDown else { return nil }
+I Notes/NoteTextView.swift:1903 override func performKeyEquivalent(with event: NSEvent) -> Bool {
+I Notes/NoteTextView.swift:1913 return super.performKeyEquivalent(with: event)
+M Notes/NotesWallView.swift:60 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.notes.isEmpty)
+M Notes/NotesWallView.swift:97 withAnimation(Style.Motion.settle.animation()) {
+I Notes/NotesWallView.swift:119 .onTapGesture {
+I Notes/NotesWallView.swift:121 guard (NSApp.currentEvent?.clickCount ?? 1) < 2 else { return }
+M Notes/NotesWallView.swift:125 .transition(.opacity)
+M Notes/NotesWallView.swift:143 .transition(
+M Notes/NotesWallView.swift:147 insertion: .opacity.animation(.easeOut(duration: Style.fadeIn).delay(0.08)),
+M Notes/NotesWallView.swift:148 removal: .opacity.animation(.easeIn(duration: Style.fadeOut))))
+M Notes/NotesWallView.swift:152 .animation(
+M Notes/NotesWallView.swift:154 ? Style.Curve.reduced
+M Notes/NotesWallView.swift:155 : (model.expanded != nil ? Style.Motion.glide : Style.Motion.settle).animation(),
+M Notes/NotesWallView.swift:191 @State private var motion = Style.Motion.snap
+I Notes/NotesWallView.swift:246 .onTapGesture { focus.wrappedValue = true }
+M Notes/NotesWallView.swift:249 .animation(
+M Notes/NotesWallView.swift:250 (drag == nil ? Style.Motion.settle : Style.Motion.glide).animation(reduced: reduceMotion),
+I Notes/NotesWallView.swift:289 .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
+I Notes/NotesWallView.swift:302 .onKeyPress(keys: [.return, .space]) { _ in
+I Notes/NotesWallView.swift:310 .onExitCommand {
+M Notes/NotesWallView.swift:374 .animation(Style.Motion.swing.animation(reduced: reduceMotion)) {
+I Notes/NotesWallView.swift:389 .accessibilityAction { model.open(note.id) }
+I Notes/NotesWallView.swift:391 .accessibilityActions {
+I Notes/NotesWallView.swift:409 DragGesture(minimumDistance: 0, coordinateSpace: .named(wallSpace))
+M Notes/NotesWallView.swift:432 withAnimation(Style.Motion.track.animation(reduced: reduceMotion)) {
+M Notes/NotesWallView.swift:461 withAnimation(Style.Motion.glide.animation(reduced: reduceMotion)) { drag = nil }
+M Notes/NotesWallView.swift:496 .animation(
+M Notes/NotesWallView.swift:497 reduceMotion ? Style.Curve.reduced : Style.Motion.settle.animation(), value: isOpen)
+M Notes/NotesWallView.swift:585 withAnimation(Style.Motion.glide.animation()) { grown = true }
+M Notes/NotesWallView.swift:673 .animation(Style.Motion.glide.animation(reduced: reduceMotion), value: lifted)
+M Notes/NotesWallView.swift:674 .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: isSelected)
+I Notes/NotesWallView.swift:862 .onExitCommand { model.collapse() }
+I Notes/NotesWindow.swift:114 case deleted(String)
+I Notes/NotesWindow.swift:125 case .deleted(let id), .archived(let id): [id]
+I Notes/NotesWindow.swift:772 case .deleted(let id): ids.contains(id)
+I Notes/NotesWindow.swift:775 all.allSatisfy { if case .deleted = $0 { true } else { false } }
+I Notes/NotesWindow.swift:795 case .deleted: false
+I Notes/NotesWindow.swift:880 case .deleted(let id):
+I Notes/NotesWindow.swift:894 case .deleted(let id) where store.note(id)?.deletedAt != nil:
+I Notes/NotesWindow.swift:1380 keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+M Notes/NotesWindowView.swift:45 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.layout)
+M Notes/NotesWindowView.swift:49 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+M Notes/NotesWindowView.swift:52 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.isMarking)
+M Notes/NotesWindowView.swift:87 .symbolEffectsRemoved(reduceMotion)
+M Notes/NotesWindowView.swift:104 .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.notes.isEmpty)
+I Notes/NotesWindowView.swift:163 .onExitCommand { model.query = "" }
+M Notes/NotesWindowView.swift:182 empty.padding(20).transition(.opacity)
+I Notes/NotesWindowView.swift:214 .onExitCommand { model.clearMarks() }
+I Notes/NotesWindowView.swift:236 .pointerStyle(.link)
+I Notes/NotesWindowView.swift:294 Button("新建便签") { model.create() }.keyboardShortcut("n")
+I Notes/NotesWindowView.swift:296 Button("查找") { model.find() }.keyboardShortcut("f")
+I Notes/NotesWindowView.swift:298 Button(Model.taskTitle) { model.toggleTask() }.keyboardShortcut("t")
+I Notes/NotesWindowView.swift:301 Button("撤销") { model.undo() }.keyboardShortcut("z")
+I Notes/NotesWindowView.swift:304 .keyboardShortcut("a", modifiers: [.command, .shift])
+I Notes/NotesWindowView.swift:305 Button("固定") { model.pinTargets() }.keyboardShortcut("p")
+I Notes/NotesWindowView.swift:306 Button("换颜色") { model.cycleColorTargets() }.keyboardShortcut(".")
+I Notes/NotesWindowView.swift:307 Button(Model.settingsTitle) { model.openSettings() }.keyboardShortcut(",")
+I Notes/NotesWindowView.swift:311 .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+I Notes/NotesWindowView.swift:351 .help("便签墙（⌘1）/ 列表（⌘2）")
+I Notes/NotesWindowView.swift:368 .help("排序：手动顺序 / 最近修改")
+I Notes/NotesWindowView.swift:376 .help(Model.restoreTitle)
+I Notes/NotesWindowView.swift:383 .help("永久删除（⌘⌫）")
+I Notes/NotesWindowView.swift:387 .help("\(state.pinTitle)（⌘P）")
+I Notes/NotesWindowView.swift:390 .help("\(state.archiveTitle)（⇧⌘A）")
+I Notes/NotesWindowView.swift:393 .help(Model.taskHelp)
+I Notes/NotesWindowView.swift:399 .help("换颜色（⌘. 换下一种）")
+I Notes/NotesWindowView.swift:405 .help(state.floatTitle)
+I Notes/NotesWindowView.swift:412 .help("删除（⌘⌫），进「最近删除」")
+I Notes/NotesWindowView.swift:423 .help("新建便签（⌘N）")
+I Notes/NotesWindowView.swift:426 .help("\(Model.settingsTitle)（⌘,）")
+I Notes/NotesWindowView.swift:550 case #selector(NSResponder.cancelOperation(_:)):
+I Notes/NotesWindowView.swift:609 .keyboardShortcut(.cancelAction)

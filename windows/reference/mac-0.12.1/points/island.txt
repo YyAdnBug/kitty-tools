@@ -1,0 +1,146 @@
+M Shell/Island+Activity.swift:83 withAnimation(Self.resize) { isExpanded = true }
+M Shell/Island+Activity.swift:94 withAnimation(wanted ? Self.grow : Style.Motion.retract.animation()) {
+M Shell/Island+Activity.swift:114 withAnimation(wanted ? Self.grow : Style.Motion.retract.animation()) {
+M Shell/Island+Board.swift:24 withAnimation(Self.bloom) { isExpanded = true }
+M Shell/Island+Board.swift:76 withAnimation(Style.Motion.retract.animation()) { isExpanded = false }
+M Shell/Island+Board.swift:139 withAnimation(isOpen ? Self.resize : Self.grow) {
+M Shell/Island+Echo.swift:40 withAnimation(idle ? Self.grow : Style.Motion.retract.animation()) {
+I Shell/Island+Notch.swift:376 let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown]
+I Shell/Island+Notch.swift:396 let toggled = click(onNotch: ownsClick, repeated: event.clickCount > 1)
+M Shell/Island+Pull.swift:133 if content != nil || isBoardOpen { withAnimation(Self.resize) { pull = 0 } }
+M Shell/Island+Pull.swift:144 withAnimation(motion.animation()) { pull = 0 }
+M Shell/Island+Shelf.swift:134 withAnimation(Self.resize) { shelfReceiving = true }
+M Shell/Island+Shelf.swift:158 withAnimation(Self.resize) { shelfReceiving = false }
+M Shell/Island+Shelf.swift:250 withAnimation(Self.resize) { shelfReceiving = false }
+M Shell/Island.swift:651 Style.reduceMotion ? Style.Curve.reduced : Style.Curve.islandBloom
+M Shell/Island.swift:656 Style.reduceMotion ? Style.Curve.reduced : Style.Curve.islandGrow
+M Shell/Island.swift:789 withAnimation(Self.resize) {
+M Shell/Island.swift:850 Style.reduceMotion ? Style.Curve.reduced : Style.Curve.islandResize
+M Shell/Island.swift:879 withAnimation((content.fraction == nil) != (fraction == nil) ? Self.resize : nil) {
+M Shell/Island.swift:926 withAnimation(Self.bloom) { isExpanded = true }
+M Shell/Island.swift:948 withAnimation(Style.Motion.retract.animation()) { isExpanded = false }
+M Shell/Island.swift:1322 withAnimation(Style.Curve.islandQuick) { pinched = true }
+M Shell/Island.swift:1424 withAnimation(Style.Curve.islandQuick) {
+M Shell/Island.swift:1459 withAnimation(Style.Motion.retract.animation()) { self.pinched = false }
+M Shell/Island.swift:1467 withAnimation(Style.Motion.retract.animation()) {
+M Shell/Island.swift:1545 withAnimation(Self.grow) {
+I Shell/Island.swift:1819 if keyable, event.type == .keyDown {
+I Shell/Island.swift:1826 override func performKeyEquivalent(with event: NSEvent) -> Bool {
+I Shell/Island.swift:1827 keyable || super.performKeyEquivalent(with: event)
+I Shell/Island.swift:1872 override func scrollWheel(with event: NSEvent) {
+I Shell/Island.swift:1913 let local = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+I Shell/Island.swift:1917 let global = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+M Shell/IslandActivity.swift:278 mark(activity).frame(width: Island.wing).animation(nil) { $0.offset(x: ride) }
+M Shell/IslandActivity.swift:283 .animation(nil) { $0.offset(x: slotRide - Island.slotWidth) }
+M Shell/IslandActivity.swift:287 trailing.frame(width: Island.wing).animation(nil) { $0.offset(x: -ride) }
+I Shell/IslandActivity.swift:294 .accessibilityActions {
+M Shell/IslandActivity.swift:308 .animation(Style.Curve.playState, value: media.snapshot.isPlaying)
+M Shell/IslandActivity.swift:326 .transition(.opacity)
+M Shell/IslandActivity.swift:363 .animation(Style.Motion.snap.animation(), value: peeking)
+M Shell/IslandActivity.swift:366 TimelineView(
+M Shell/IslandActivity.swift:477 .transition(.opacity)
+M Shell/IslandActivity.swift:480 .animation(Style.Curve.reduced, value: progress == nil)
+M Shell/IslandActivity.swift:490 TimelineView(.periodic(from: .now, by: 1)) { context in
+M Shell/IslandActivity.swift:522 .animation(reduceMotion ? nil : Style.Curve.progress, value: fraction)
+M Shell/IslandBackdrop.swift:121 let grow = CABasicAnimation(keyPath: "filters.variableBlur.inputRadius")
+M Shell/IslandBackdrop.swift:124 grow.duration = Style.Beat.blurIn
+M Shell/IslandBackdrop.swift:142 let shrink = CABasicAnimation(keyPath: "filters.variableBlur.inputRadius")
+M Shell/IslandBackdrop.swift:144 shrink.duration = Style.Beat.blurOut
+I Shell/IslandBoard.swift:71 .help(Text(verbatim: icon.name))
+I Shell/IslandBoard.swift:215 .onTapGesture { if let first { perform(first) } }
+M Shell/IslandMedia.swift:61 withAnimation(Style.Curve.flipOut) { angle = 90 }
+M Shell/IslandMedia.swift:74 withAnimation(Style.Curve.flipIn) { angle = 0 }
+M Shell/IslandMedia.swift:244 .contentTransition(.symbolEffect(.replace))
+I Shell/IslandMedia.swift:295 .accessibilityAction(.escape) { island.close() }
+M Shell/IslandMedia.swift:318 TimelineView(.explicit([now] + Lyrics.changes(in: media.lyrics, of: snapshot, after: now))) {
+M Shell/IslandMedia.swift:337 .contentTransition(.opacity)
+M Shell/IslandMedia.swift:338 .animation(reduceMotion ? nil : Style.Motion.settle.curve, value: index)
+M Shell/IslandMedia.swift:363 .animation(push, value: fraction)
+M Shell/IslandMedia.swift:368 .animation(lift, value: lifted)
+M Shell/IslandMedia.swift:375 .animation(lift) { $0.scaleEffect(lifted ? 1 : 0.4).opacity(lifted ? 1 : 0) }
+M Shell/IslandMedia.swift:377 .animation(push, value: fraction)
+M Shell/IslandMedia.swift:397 .animation(Style.Motion.snap.animation(), value: level.fraction > 0)
+M Shell/IslandMedia.swift:411 .contentTransition(.symbolEffect(.replace))
+M Shell/IslandMedia.swift:412 .animation(Style.Motion.snap.animation(), value: muted)
+M Shell/IslandMedia.swift:440 .animation(reduceMotion ? nil : Style.Curve.meter, value: level.shown)
+M Shell/IslandMedia.swift:451 .keyframeAnimator(initialValue: CGFloat(0), trigger: pushes) { bar, push in
+M Shell/IslandMedia.swift:453 bar.visualEffect { bar, proxy in
+M Shell/IslandMedia.swift:468 let (duration, bounce) = Style.Motion.snap.parameters ?? (0.16, 0.15)
+M Shell/IslandMedia.swift:469 return Spring(duration: duration, bounce: bounce)
+M Shell/IslandMedia.swift:513 .animation(nil) { $0.offset(x: ride) }
+M Shell/IslandMedia.swift:525 .contentTransition(.opacity)
+M Shell/IslandMedia.swift:526 .animation(Style.Motion.snap.animation(), value: level.fraction > 0)
+M Shell/IslandMedia.swift:542 .animation(nil) { $0.offset(x: -ride) }
+M Shell/IslandMedia.swift:586 .transition(.opacity)
+M Shell/IslandMedia.swift:590 .animation(Style.Motion.snap.animation(), value: fraction == nil)
+M Shell/IslandMedia.swift:735 lift: Style.Motion.snap.animation(reduced: reduceMotion)
+I Shell/IslandMedia.swift:741 DragGesture(minimumDistance: 0)
+M Shell/IslandMedia.swift:800 TimelineView(.periodic(from: .now, by: 1)) { context in
+M Shell/IslandMedia.swift:841 let push: Animation? = dragged == nil && !reduceMotion ? Style.Curve.tick : nil
+M Shell/IslandMedia.swift:842 let lift = Style.Motion.snap.animation(reduced: reduceMotion)
+I Shell/IslandMedia.swift:870 DragGesture(minimumDistance: 0)
+M Shell/IslandMedia.swift:991 .contentTransition(.symbolEffect(.replace))
+M Shell/IslandMedia.swift:992 .animation(Style.Motion.snap.animation(), value: symbol)
+M Shell/IslandMedia.swift:1030 .contentTransition(.symbolEffect(.replace))
+M Shell/IslandMedia.swift:1032 .animation(Style.Motion.snap.animation(), value: symbol)
+M Shell/IslandMedia.swift:1096 withAnimation(.linear(duration: travel)) { atEnd.toggle() }
+M Shell/IslandMedia.swift:1143 .animation(Style.Motion.snap.animation() ?? Style.Curve.reduced, value: shown)
+M Shell/IslandQuestion.swift:80 .animation(.easeOut(duration: Style.fadeIn), value: isReady)
+M Shell/IslandShelf.swift:254 .animation(Style.Motion.settle.animation(), value: island.shelfReceiving)
+M Shell/IslandShelf.swift:265 .symbolEffect(.bounce, value: lit)
+M Shell/IslandShelf.swift:284 .animation(Style.Curve.hover, value: lit)
+M Shell/IslandShelf.swift:313 .transition(
+M Shell/IslandShelf.swift:319 .animation(Style.Motion.settle.animation(), value: items)
+I Shell/IslandShelf.swift:342 .help(Text(label))
+I Shell/IslandShelf.swift:374 .accessibilityAction { island.openShelfItem(url) }
+I Shell/IslandShelf.swift:375 .accessibilityAction(named: Text("在访达中显示")) { island.revealShelfItem(url) }
+I Shell/IslandShelf.swift:376 .accessibilityAction(named: Text("共享…")) { island.shareShelf([url]) }
+I Shell/IslandShelf.swift:377 .accessibilityAction(named: Text("压缩")) { island.compressShelf([url]) }
+I Shell/IslandShelf.swift:378 .accessibilityAction(named: Text("移除")) { island.removeFromShelf(url) }
+I Shell/IslandShelf.swift:407 override func mouseDown(with event: NSEvent) {
+I Shell/IslandShelf.swift:410 guard event.clickCount < 2 else { return }
+I Shell/IslandShelf.swift:414 override func mouseDragged(with event: NSEvent) {
+I Shell/IslandShelf.swift:426 override func mouseUp(with event: NSEvent) {
+I Shell/IslandShelf.swift:432 override func rightMouseDown(with event: NSEvent) { popUp(event) }
+M Shell/IslandView.swift:55 .animation(curve, value: reduceMotion ? .zero : shape.placed)
+M Shell/IslandView.swift:58 .mask { IslandOutline(shape: shape).animation(curve, value: shape) }
+I Shell/IslandView.swift:62 .onTapGesture { island.tapped() }
+M Shell/IslandView.swift:76 .symbolEffectsRemoved(reduceMotion)
+M Shell/IslandView.swift:177 if island.pinched { return Style.Motion.settle.curve }
+M Shell/IslandView.swift:178 if island.levelShaped { return Style.Curve.islandLevel }
+M Shell/IslandView.swift:180 if island.isSeated { return Style.Curve.islandSeat }
+M Shell/IslandView.swift:183 if island.isOpen, let settling = island.settling { return settling.animation() }
+M Shell/IslandView.swift:188 return island.isPeeking ? Style.Motion.pop.animation() : Style.Motion.retract.animation()
+M Shell/IslandView.swift:238 .animation(curve, value: shape)
+M Shell/IslandView.swift:248 .transition(appear)
+M Shell/IslandView.swift:254 .transition(appear)
+M Shell/IslandView.swift:260 .transition(appear)
+M Shell/IslandView.swift:269 .transition(appear)
+M Shell/IslandView.swift:278 card(content).measured { report($0) }.transition(.opacity)
+M Shell/IslandView.swift:280 row(content).measured { report($0) }.transition(.opacity)
+M Shell/IslandView.swift:292 .transition(appear)
+M Shell/IslandView.swift:315 .transition(melt)
+M Shell/IslandView.swift:329 .transition(melt)
+M Shell/IslandView.swift:334 .animation(Style.Motion.settle.curve, value: island.pinched)
+M Shell/IslandView.swift:336 .transition(melt)
+M Shell/IslandView.swift:352 .animation(Style.Motion.settle.curve, value: fading)
+M Shell/IslandView.swift:355 .transition(
+M Shell/IslandView.swift:360 .animation(Style.Curve.islandMelt.delay(0.08)),
+M Shell/IslandView.swift:375 private var appear: AnyTransition {
+M Shell/IslandView.swift:377 let leave = AnyTransition.modifier(
+M Shell/IslandView.swift:379 ).animation(Style.Curve.islandLeave)
+M Shell/IslandView.swift:381 let insertion: AnyTransition =
+M Shell/IslandView.swift:383 AnyTransition.modifier(active: PullFade(amount: 1), identity: PullFade(amount: 0))
+M Shell/IslandView.swift:384 .animation(settling.curve)
+M Shell/IslandView.swift:386 AnyTransition.modifier(active: Emerge(progress: 0), identity: Emerge(progress: 1))
+M Shell/IslandView.swift:387 .animation(Style.Curve.islandEmerge.delay(0.06))
+M Shell/IslandView.swift:394 private var melt: AnyTransition {
+M Shell/IslandView.swift:396 ? .opacity.animation(Style.Curve.reduced)
+M Shell/IslandView.swift:398 .animation(Style.Motion.settle.curve)
+M Shell/IslandView.swift:626 .animation(reduceMotion ? nil : Style.Curve.progress, value: fraction)
+M Shell/IslandView.swift:711 .symbolEffect(.wiggle, options: .repeat(2), value: reduceMotion ? 0 : ring)
+M Shell/IslandView.swift:722 .contentTransition(.symbolEffect(.replace.magic(fallback: .downUp.byLayer)))
+M Shell/IslandView.swift:723 .symbolEffect(.breathe.pulse, isActive: content.tone == .progress && !reduceMotion)
+M Shell/IslandView.swift:724 .symbolEffect(.bounce, value: content.tone == .success ? content.title : "")
+M Shell/IslandView.swift:753 content.keyframeAnimator(initialValue: CGFloat(1), trigger: count) { view, scale in
+M Shell/IslandView.swift:758 SpringKeyframe(1, duration: 0.26, spring: Style.Curve.islandTap)

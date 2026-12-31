@@ -1,0 +1,63 @@
+I Reminders/ReminderCenter.swift:999 .keyDown, .flagsChanged, .mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+I Reminders/ReminderCenter.swift:1000 .leftMouseDragged, .scrollWheel,
+M Reminders/ReminderGlow.swift:142 let fade = CABasicAnimation(keyPath: "opacity")
+M Reminders/ReminderGlow.swift:148 let breathe = CABasicAnimation(keyPath: "opacity")
+M Reminders/ReminderScreen.swift:137 withAnimation(.easeOut(duration: Style.fadeIn)) { self.model.isSettled = true }
+I Reminders/ReminderScreen.swift:269 override func keyDown(with event: NSEvent) {
+I Reminders/ReminderScreen.swift:273 override func cancelOperation(_ sender: Any?) { onKey() }
+I Reminders/ReminderScreen.swift:277 override func performKeyEquivalent(with event: NSEvent) -> Bool {
+I Reminders/ReminderScreen.swift:278 if event.type == .keyDown, [36, 76, 53].contains(event.keyCode) { onKey() }
+M Reminders/ReminderScreen.swift:286 NSAnimationContext.runAnimationGroup { context in
+I Reminders/ReminderScreen.swift:357 .pointerStyle(.link)
+M Reminders/ReminderScreen.swift:385 TimelineView(.everyMinute) { context in
+I StatusScreen/ExitHold.swift:38 case .keyDown(let code, let isRepeat, let hasModifiers):
+I StatusScreen/InputBlock.swift:19 case keyDown(code: Int, isRepeat: Bool, hasModifiers: Bool)
+I StatusScreen/InputBlock.swift:171 case CGEventType.keyDown.rawValue:
+I StatusScreen/InputBlock.swift:172 (true, .keyDown(code: code, isRepeat: isRepeat, hasModifiers: flags & modifierMask != 0))
+I StatusScreen/InputBlock.swift:181 ? .keyDown(code: code, isRepeat: false, hasModifiers: true) : .keyUp(code: code)
+I StatusScreen/InputBlock.swift:189 case CGEventType.rightMouseDown.rawValue, CGEventType.otherMouseDown.rawValue: (true, .touch)
+I StatusScreen/InputBlock.swift:190 case CGEventType.scrollWheel.rawValue: (true, .scroll)
+I StatusScreen/Passcode.swift:84 guard case .keyDown(let code, let isRepeat, let hasModifiers) = event, !isRepeat else {
+M StatusScreen/StatusEmoji.swift:349 let playing = layer.animation(forKey: animationKey) as? CAKeyframeAnimation
+M StatusScreen/StatusEmoji.swift:351 let animation = CAKeyframeAnimation(keyPath: "contents")
+M StatusScreen/StatusPicker.swift:150 private(set) var motion = Style.Motion.instant
+M StatusScreen/StatusPicker.swift:322 if selected { outer.strokeBorder(Style.brand, lineWidth: 2).transition(.opacity) }
+M StatusScreen/StatusPicker.swift:340 .animation(model.motion.animation(reduced: reduceMotion), value: selected)
+M StatusScreen/StatusPicker.swift:344 withAnimation(Style.Curve.hover) {
+I StatusScreen/StatusPicker.swift:376 override func keyDown(with event: NSEvent) {
+I StatusScreen/StatusPicker.swift:379 case .cancel?: window?.cancelOperation(nil)
+I StatusScreen/StatusPicker.swift:381 case nil: super.keyDown(with: event)
+I StatusScreen/StatusScreen.swift:545 NSCursor.setHiddenUntilMouseMoves(true)
+I StatusScreen/StatusScreen.swift:578 panel.onMouseMoved = { [weak self] in self?.mouseMoved() }
+I StatusScreen/StatusScreen.swift:649 private func mouseMoved() {
+I StatusScreen/StatusScreenView.swift:49 rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self))
+I StatusScreen/StatusScreenView.swift:86 case .keyDown: onKey(Self.keyDown(event))
+I StatusScreen/StatusScreenView.swift:89 case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged: onMouseMoved()
+I StatusScreen/StatusScreenView.swift:92 case .rightMouseDown, .otherMouseDown: onKey(.touch)
+I StatusScreen/StatusScreenView.swift:93 case .scrollWheel: onKey(.scroll)
+I StatusScreen/StatusScreenView.swift:100 override func performKeyEquivalent(with event: NSEvent) -> Bool {
+I StatusScreen/StatusScreenView.swift:101 if event.type == .keyDown {
+I StatusScreen/StatusScreenView.swift:102 onKey(Self.keyDown(event))
+I StatusScreen/StatusScreenView.swift:108 private static func keyDown(_ event: NSEvent) -> InputBlock.Event {
+I StatusScreen/StatusScreenView.swift:109 .keyDown(
+M StatusScreen/StatusScreenView.swift:135 NSAnimationContext.runAnimationGroup { context in
+M StatusScreen/StatusScreenView.swift:150 let zoom = Style.Motion.island.caAnimation(keyPath: "transform", reduced: false)
+M StatusScreen/StatusScreenView.swift:151 as? CABasicAnimation,
+M StatusScreen/StatusScreenView.swift:153 let round = Style.Motion.island.caAnimation(
+M StatusScreen/StatusScreenView.swift:154 keyPath: "cornerRadius", reduced: false, bounce: 0) as? CABasicAnimation
+M StatusScreen/StatusScreenView.swift:247 withAnimation(.linear(duration: ExitHold.seconds)) { progress = 1 }
+M StatusScreen/StatusScreenView.swift:249 withAnimation(Style.Motion.snap.animation(reduced: reduceMotion)) { progress = 0 }
+M StatusScreen/StatusScreenView.swift:323 .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: expanded)
+M StatusScreen/StatusScreenView.swift:347 .animation(.easeOut(duration: StatusEntrance.boardSpan), value: entered)
+M StatusScreen/StatusScreenView.swift:356 .animation(reduceMotion ? nil : Style.Motion.settle.animation(), value: screen.drift)
+M StatusScreen/StatusScreenView.swift:378 .animation(Style.Motion.pop.animation(reduced: false), value: entered)
+M StatusScreen/StatusScreenView.swift:390 .animation(restIn, value: entered)
+M StatusScreen/StatusScreenView.swift:396 .animation(restIn, value: entered)
+M StatusScreen/StatusScreenView.swift:415 .animation(.linear(duration: entrance.end), value: entered)
+M StatusScreen/StatusScreenView.swift:434 .transition(
+M StatusScreen/StatusScreenView.swift:437 .animation(Style.Motion.island.animation(reduced: false)),
+M StatusScreen/StatusScreenView.swift:439 .animation(Style.Motion.retract.animation(reduced: false))))
+M StatusScreen/StatusScreenView.swift:442 .animation(Style.Curve.peek, value: screen.peek)
+M StatusScreen/StatusScreenView.swift:468 .animation(
+M StatusScreen/StatusScreenView.swift:500 .animation(
+M StatusScreen/StatusScreenView.swift:637 content.keyframeAnimator(initialValue: Pose(), trigger: count) { view, pose in

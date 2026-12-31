@@ -1,0 +1,61 @@
+I Screenshot/InputOverlay.swift:176 let downs: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+I Screenshot/InputOverlay.swift:179 .leftMouseUp, .rightMouseUp, .otherMouseUp, .leftMouseDragged, .rightMouseDragged,
+I Screenshot/InputOverlay.swift:208 let global = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+I Screenshot/InputOverlay.swift:209 MainActor.assumeIsolated { self?.keyDown(event) }
+I Screenshot/InputOverlay.swift:211 let local = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+I Screenshot/InputOverlay.swift:213 if !Self.isSecureInput(event.window?.firstResponder) { self?.keyDown(event) }
+I Screenshot/InputOverlay.swift:220 private func keyDown(_ event: NSEvent) {
+I Screenshot/InputOverlay.swift:246 case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+I Screenshot/InputOverlay.swift:248 case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+I Screenshot/InputOverlay.swift:250 case .leftMouseUp, .rightMouseUp, .otherMouseUp:
+M Screenshot/InputOverlay.swift:273 let pop = Style.Motion.pop.caAnimation(keyPath: "transform.scale", reduced: false)
+M Screenshot/InputOverlay.swift:274 as? CABasicAnimation
+M Screenshot/InputOverlay.swift:315 if let grow = Style.Motion.retract.caAnimation(keyPath: "transform.scale", reduced: false)
+M Screenshot/InputOverlay.swift:316 as? CABasicAnimation
+M Screenshot/InputOverlay.swift:332 let fade = Style.Motion.retract.caAnimation(keyPath: "opacity", reduced: reduced)
+M Screenshot/InputOverlay.swift:333 as? CABasicAnimation
+M Screenshot/InputOverlay.swift:422 let fade = CABasicAnimation(keyPath: "opacity")
+M Screenshot/InputOverlay.swift:424 fade.duration = reduced ? Style.Beat.reduced : Style.fadeIn
+M Screenshot/InputOverlay.swift:428 let pop = Style.Motion.pop.caAnimation(keyPath: "transform.scale", reduced: false)
+M Screenshot/InputOverlay.swift:429 as? CABasicAnimation
+M Screenshot/RecordCamera.swift:252 panel.animateFrame(target, with: Style.reduceMotion ? nil : Style.Motion.settle.curve) {
+M Screenshot/RecordCamera.swift:290 panel.animateFrame(target, with: Style.reduceMotion ? nil : Style.Motion.settle.curve) {
+M Screenshot/RecordCamera.swift:331 NSAnimationContext.runAnimationGroup { context in
+M Screenshot/RecordCamera.swift:333 window.animator().alphaValue = 1
+M Screenshot/RecordCamera.swift:344 NSAnimationContext.runAnimationGroup { context in
+M Screenshot/RecordCamera.swift:345 context.duration = Style.Beat.quick
+M Screenshot/RecordCamera.swift:346 window.animator().alphaValue = 0
+I Screenshot/RecordCamera.swift:378 bubble.onDrag = { [weak self] in self?.dragged(to: $0) }
+I Screenshot/RecordCamera.swift:379 bubble.onDrop = { [weak self] in self?.dropped() }
+I Screenshot/RecordCamera.swift:380 bubble.onHover = { [weak self] in self?.hover($0) }
+I Screenshot/RecordCamera.swift:404 bar.onHover = { [weak self] in self?.hover($0) }
+I Screenshot/RecordCamera.swift:494 var onDrop: () -> Void = {}
+I Screenshot/RecordCamera.swift:495 var onHover: (Bool) -> Void = { _ in }
+I Screenshot/RecordCamera.swift:522 rect: .zero, options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited], owner: self))
+I Screenshot/RecordCamera.swift:562 override func mouseDown(with event: NSEvent) {
+I Screenshot/RecordCamera.swift:568 override func mouseDragged(with event: NSEvent) {
+I Screenshot/RecordCamera.swift:574 override func mouseUp(with event: NSEvent) {
+I Screenshot/RecordCamera.swift:577 onDrop()
+I Screenshot/RecordCamera.swift:580 override func mouseEntered(with event: NSEvent) { onHover(true) }
+I Screenshot/RecordCamera.swift:581 override func mouseExited(with event: NSEvent) { onHover(false) }
+I Screenshot/RecordCamera.swift:589 var onHover: (Bool) -> Void = { _ in }
+I Screenshot/RecordCamera.swift:611 rect: .zero, options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited], owner: self))
+I Screenshot/RecordCamera.swift:655 override func mouseEntered(with event: NSEvent) { onHover(true) }
+I Screenshot/RecordCamera.swift:656 override func mouseExited(with event: NSEvent) { onHover(false) }
+I Screenshot/RecordPen.swift:154 override func mouseDown(with event: NSEvent) {
+I Screenshot/RecordPen.swift:158 override func mouseDragged(with event: NSEvent) {
+I Screenshot/RecordPen.swift:164 override func mouseUp(with event: NSEvent) { pen?.end() }
+M Screenshot/RecordingHUD.swift:270 let fade = Style.Motion.settle.caAnimation(keyPath: "opacity") as? CABasicAnimation
+M Screenshot/RecordingHUD.swift:392 let fade = CATransition()
+M Screenshot/RecordingHUD.swift:394 fade.duration = Style.Beat.crossfade
+I Screenshot/RecordingHUD.swift:648 override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+M Screenshot/RecordingHUD.swift:661 panel.animateFrame(target, with: animates ? Style.Motion.settle.curve : nil)
+M Screenshot/RecordingHUD.swift:943 let pop = Style.Motion.pop.caAnimation(keyPath: "transform.scale", reduced: false)
+M Screenshot/RecordingHUD.swift:944 as? CABasicAnimation
+M Screenshot/RecordingHUD.swift:955 let breathe = CABasicAnimation(keyPath: "opacity")
+M Screenshot/RecordingHUD.swift:958 breathe.duration = Style.Beat.breathe  // autoreverses：一个来回 1.2 s
+M Screenshot/RecordingHUD.swift:1000 setSymbolImage(next, contentTransition: .replace)
+M Screenshot/RecordingHUD.swift:1064 private static let pop = Style.Motion.pop.parameters.map {
+M Screenshot/RecordingHUD.swift:1065 Spring(duration: $0.duration, bounce: $0.bounce)
+M Screenshot/RecordingHUD.swift:1077 number.keyframeAnimator(initialValue: 1.0, trigger: reading.countdown) { content, scale in
+M Screenshot/RecordingHUD.swift:1082 SpringKeyframe(1, spring: Self.pop ?? Spring())

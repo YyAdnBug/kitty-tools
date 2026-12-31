@@ -1,0 +1,139 @@
+I Screenshot/AnnotateOverlay.swift:395 case .keyDown:
+I Screenshot/AnnotateOverlay.swift:398 case .leftMouseDown, .rightMouseDown:
+I Screenshot/AnnotateOverlay.swift:511 if [.keyDown, .leftMouseDown, .rightMouseDown].contains(event.type), intercept(event) {
+I Screenshot/AnnotateOverlay.swift:524 override func keyDown(with event: NSEvent) {
+I Screenshot/AnnotateOverlay.swift:525 if !onKey(event) { super.keyDown(with: event) }
+I Screenshot/AnnotateOverlay.swift:528 override func performKeyEquivalent(with event: NSEvent) -> Bool {
+I Screenshot/AnnotateOverlay.swift:529 onKey(event) || super.performKeyEquivalent(with: event)
+M Screenshot/EditorToolbar.swift:51 let fade: CABasicAnimation
+M Screenshot/EditorToolbar.swift:53 guard let basic = curve.caAnimation(keyPath: "opacity", reduced: true) as? CABasicAnimation
+M Screenshot/EditorToolbar.swift:57 fade = CABasicAnimation(keyPath: "opacity")
+M Screenshot/EditorToolbar.swift:66 as? CABasicAnimation
+M Screenshot/EditorToolbar.swift:83 let fade = CABasicAnimation(keyPath: "opacity")
+M Screenshot/EditorToolbar.swift:481 let pulse = CABasicAnimation(keyPath: "opacity")
+M Screenshot/EditorToolbar.swift:484 pulse.duration = Style.Beat.pulse
+I Screenshot/EditorToolbar.swift:541 override func rightMouseDown(with event: NSEvent) {
+I Screenshot/EditorToolbar.swift:548 else { return super.rightMouseDown(with: event) }
+M Screenshot/EditorToolbar.swift:601 let fade = CABasicAnimation(keyPath: "opacity")
+M Screenshot/EditorToolbar.swift:603 let shrink = CABasicAnimation(keyPath: "transform.scale")
+M Screenshot/EditorToolbar.swift:606 animation.duration = Style.Beat.quick
+M Screenshot/EditorToolbar.swift:623 ? Style.Motion.pop.caAnimation(keyPath: "opacity", reduced: true) as? CABasicAnimation
+M Screenshot/EditorToolbar.swift:624 : nil) ?? CABasicAnimation(keyPath: "opacity")
+M Screenshot/EditorToolbar.swift:632 let pop = Style.Motion.pop.caAnimation(keyPath: "transform.scale", reduced: false)
+M Screenshot/EditorToolbar.swift:633 as? CABasicAnimation
+M Screenshot/EditorToolbar.swift:640 } else if let slide = Style.Motion.glide.caAnimation(keyPath: "position") as? CABasicAnimation {
+M Screenshot/EditorToolbar.swift:642 toolHighlight.addSpring(
+M Screenshot/EditorToolbar.swift:932 symbol.setSymbolImage(next, contentTransition: .replace)
+M Screenshot/EditorToolbar.swift:1315 guard let slide = Style.Motion.settle.caAnimation(keyPath: key) as? CABasicAnimation else {
+M Screenshot/EditorToolbar.swift:1320 owner.addSpring(slide, forKey: "settle.\(key)", from: from, to: to)
+M Screenshot/EditorToolbar.swift:1438 let pop = Style.Motion.pop.caAnimation(keyPath: "transform.scale", reduced: false)
+M Screenshot/EditorToolbar.swift:1439 as? CABasicAnimation
+M Screenshot/EditorToolbar.swift:1443 let fade = CABasicAnimation(keyPath: "opacity")
+I Screenshot/EditorToolbar.swift:1502 override func mouseDown(with event: NSEvent) {}
+I Screenshot/EditorToolbar.swift:1503 override func rightMouseDown(with event: NSEvent) {}
+I Screenshot/EditorToolbar.swift:1561 rect: .zero, options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited], owner: self))
+I Screenshot/EditorToolbar.swift:1572 override func mouseEntered(with event: NSEvent) { hovering = true }
+I Screenshot/EditorToolbar.swift:1574 override func mouseDown(with event: NSEvent) {}
+I Screenshot/EditorToolbar.swift:1576 override func mouseUp(with event: NSEvent) {
+I Screenshot/EditorToolbar.swift:1707 rect: .zero, options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited], owner: self))
+I Screenshot/EditorToolbar.swift:1722 override func mouseEntered(with event: NSEvent) { setHover(true) }
+I Screenshot/EditorToolbar.swift:1730 override func mouseDown(with event: NSEvent) {
+I Screenshot/EditorToolbar.swift:1732 super.mouseDown(with: event)  // 按钮自己的跟踪循环，松手才返回
+M Screenshot/EditorToolbar.swift:1740 let fade = CABasicAnimation(keyPath: "backgroundColor")
+M Screenshot/EditorToolbar.swift:1742 fade.duration = Style.Beat.hover
+M Screenshot/EditorToolbar.swift:1757 let animation = CABasicAnimation(keyPath: "transform")
+M Screenshot/EditorToolbar.swift:1760 animation.duration = Style.Beat.quick
+I Screenshot/RegionSelector.swift:560 NSCursor.crosshair.set()
+I Screenshot/RegionSelector.swift:578 matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+I Screenshot/RegionSelector.swift:674 NSCursor.arrow.set()
+M Screenshot/SelectionView+Drawing.swift:28 let fade = CABasicAnimation(keyPath: "opacity")
+M Screenshot/SelectionView+Drawing.swift:31 fade.duration = Style.Beat.shadeIn
+M Screenshot/SelectionView+Drawing.swift:46 ? Style.Motion.settle.caAnimation(keyPath: "opacity", reduced: true) as? CABasicAnimation
+M Screenshot/SelectionView+Drawing.swift:47 : nil) ?? CABasicAnimation(keyPath: "opacity")
+M Screenshot/SelectionView+Drawing.swift:56 let rise = Style.Motion.settle.caAnimation(keyPath: "transform.translation.y", reduced: false)
+M Screenshot/SelectionView+Drawing.swift:57 as? CABasicAnimation
+M Screenshot/SelectionView+Drawing.swift:76 let fade = CABasicAnimation(keyPath: "opacity")
+M Screenshot/SelectionView+Drawing.swift:106 if let mouse, hovered != nil || shownHover != nil || shade.animation(forKey: "morph") != nil {
+M Screenshot/SelectionView+Drawing.swift:126 if let mouse, hovered != nil || shownHover != nil || shade.animation(forKey: "morph") != nil {
+M Screenshot/SelectionView+Drawing.swift:163 if translatingBand.animation(forKey: "sweep") == nil {
+M Screenshot/SelectionView+Drawing.swift:164 let sweep = CABasicAnimation(keyPath: "transform.translation.x")
+M Screenshot/SelectionView+Drawing.swift:167 sweep.duration = Style.Beat.sweep
+M Screenshot/SelectionView+Drawing.swift:301 var morph: CABasicAnimation?
+M Screenshot/SelectionView+Drawing.swift:306 morph = Style.Motion.glide.caAnimation(keyPath: "path") as? CABasicAnimation
+M Screenshot/SelectionView+Drawing.swift:309 morph = Style.Motion.pop.caAnimation(keyPath: "path", reduced: false) as? CABasicAnimation
+M Screenshot/SelectionView+Drawing.swift:319 if shownHover == nil, shade.animation(forKey: "morph") == nil {
+M Screenshot/SelectionView+Drawing.swift:328 if frame != nil, let copy = morph.copy() as? CABasicAnimation {
+M Screenshot/SelectionView+Drawing.swift:342 let fade = CABasicAnimation(keyPath: "fillColor")
+M Screenshot/SelectionView+Drawing.swift:345 fade.duration = Style.Beat.quick
+M Screenshot/SelectionView+Drawing.swift:385 let fade = Style.Motion.pop.caAnimation(keyPath: "opacity", reduced: true)
+M Screenshot/SelectionView+Drawing.swift:386 as? CABasicAnimation
+M Screenshot/SelectionView+Drawing.swift:391 } else if let pop = Style.Motion.pop.caAnimation(keyPath: "transform.scale", reduced: false)
+M Screenshot/SelectionView+Drawing.swift:392 as? CABasicAnimation
+M Screenshot/SelectionView+Drawing.swift:407 let pop = Style.Motion.pop.caAnimation(keyPath: "transform.scale", reduced: false)
+M Screenshot/SelectionView+Drawing.swift:408 as? CABasicAnimation
+M Screenshot/SelectionView+Drawing.swift:672 let pop = Style.Motion.pop.caAnimation(
+M Screenshot/SelectionView+Drawing.swift:673 keyPath: reduced ? "opacity" : "transform.scale", reduced: reduced) as? CABasicAnimation
+M Screenshot/SelectionView+Drawing.swift:679 let slide = Style.Motion.glide.caAnimation(keyPath: "position") as? CABasicAnimation
+I Screenshot/SelectionView+Keyboard.swift:15 override func keyDown(with event: NSEvent) {
+I Screenshot/SelectionView+Keyboard.swift:30 guard adjusts else { return super.keyDown(with: event) }
+I Screenshot/SelectionView+Keyboard.swift:55 super.keyDown(with: event)
+I Screenshot/SelectionView+Keyboard.swift:133 override func performKeyEquivalent(with event: NSEvent) -> Bool {
+I Screenshot/SelectionView+Keyboard.swift:135 return super.performKeyEquivalent(with: event)
+I Screenshot/SelectionView+Keyboard.swift:174 return super.performKeyEquivalent(with: event)
+I Screenshot/SelectionView+Keyboard.swift:178 guard isAdjusting else { return super.performKeyEquivalent(with: event) }
+I Screenshot/SelectionView+Keyboard.swift:200 else { return super.performKeyEquivalent(with: event) }
+I Screenshot/SelectionView+Mouse.swift:14 rect: .zero, options: [.activeAlways, .inVisibleRect, .mouseMoved, .mouseEnteredAndExited],
+I Screenshot/SelectionView+Mouse.swift:18 override func mouseMoved(with event: NSEvent) {
+I Screenshot/SelectionView+Mouse.swift:28 if adjusts { refreshCursor() } else { NSCursor.crosshair.set() }
+I Screenshot/SelectionView+Mouse.swift:35 override func mouseDown(with event: NSEvent) {
+I Screenshot/SelectionView+Mouse.swift:58 if let armed, event.clickCount == 2, event.timestamp - armed.time < NSEvent.doubleClickInterval,
+I Screenshot/SelectionView+Mouse.swift:81 NSCursor.closedHand.set()
+I Screenshot/SelectionView+Mouse.swift:84 event.clickCount == 2
+I Screenshot/SelectionView+Mouse.swift:91 NSCursor.closedHand.set()
+I Screenshot/SelectionView+Mouse.swift:93 guard event.clickCount == 2 else {
+I Screenshot/SelectionView+Mouse.swift:110 if event.modifierFlags.contains(.control) { return rightMouseDown(with: event) }
+I Screenshot/SelectionView+Mouse.swift:120 if event.clickCount == 2 {
+I Screenshot/SelectionView+Mouse.swift:159 (target.id == hit.id ? NSCursor.closedHand : .dragCopy).set()
+I Screenshot/SelectionView+Mouse.swift:189 NSCursor.closedHand.set()
+I Screenshot/SelectionView+Mouse.swift:197 override func mouseDragged(with event: NSEvent) {
+I Screenshot/SelectionView+Mouse.swift:229 NSCursor.closedHand.set()
+I Screenshot/SelectionView+Mouse.swift:237 NSCursor.closedHand.set()
+I Screenshot/SelectionView+Mouse.swift:240 NSCursor.closedHand.set()
+I Screenshot/SelectionView+Mouse.swift:285 (copyOf == nil ? NSCursor.closedHand : .dragCopy).set()
+I Screenshot/SelectionView+Mouse.swift:305 NSCursor.crosshair.set()
+I Screenshot/SelectionView+Mouse.swift:399 override func mouseUp(with event: NSEvent) {
+I Screenshot/SelectionView+Mouse.swift:494 override func rightMouseDown(with event: NSEvent) {
+I Screenshot/SelectionView+Mouse.swift:517 guard isAdjusting, let selection, let point = mouse else { return NSCursor.crosshair.set() }
+I Screenshot/SelectionView+Mouse.swift:519 return NSCursor.iBeam.set()
+I Screenshot/SelectionView+Mouse.swift:525 return NSCursor.openHand.set()
+I Screenshot/SelectionView+Mouse.swift:529 return NSCursor.openHand.set()
+I Screenshot/SelectionView+Mouse.swift:531 if isOverControls(point) { return NSCursor.arrow.set() }
+I Screenshot/SelectionView+Mouse.swift:533 if pickingColor { return NSCursor.crosshair.set() }
+I Screenshot/SelectionView+Mouse.swift:535 return (editor.field.frame.contains(point) ? NSCursor.iBeam : NSCursor.arrow).set()
+I Screenshot/SelectionView+Mouse.swift:540 return NSCursor.frameResize(position: Self.position(of: handle), directions: .all).set()
+I Screenshot/SelectionView+Mouse.swift:542 if annotation(at: point) != nil { return NSCursor.openHand.set() }
+I Screenshot/SelectionView+Mouse.swift:550 return (tool == .text ? NSCursor.iBeam : NSCursor.crosshair).set()
+I Screenshot/SelectionView+Mouse.swift:552 if block(at: point) != nil { return NSCursor.pointingHand.set() }
+I Screenshot/SelectionView+Mouse.swift:553 (selection.contains(point) ? NSCursor.openHand : NSCursor.crosshair).set()
+I Screenshot/SelectionView+Mouse.swift:558 static func cursor(for handle: Annotation.Handle) -> NSCursor {
+I Screenshot/SelectionView+Mouse.swift:563 static func position(of handle: RegionSelector.Handle) -> NSCursor.FrameResizePosition {
+M Screenshot/SelectionView+Mouse.swift:580 let link = displayLink(target: self, selector: #selector(followPointer))
+I Screenshot/SelectionView+Output.swift:297 keyDown(with: event)
+M Screenshot/SelectionView+Output.swift:346 let fade = CATransition()
+M Screenshot/SelectionView+Output.swift:348 fade.duration = Style.Beat.crossfade
+I Screenshot/SelectionView+Output.swift:651 override func scrollWheel(with event: NSEvent) {
+I Screenshot/SelectionView+Output.swift:655 else { return super.scrollWheel(with: event) }
+I Screenshot/SelectionView+Text.swift:117 guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+M Screenshot/SelectionView+Toolbar.swift:359 let fade = CABasicAnimation(keyPath: "opacity")
+I Screenshot/SelectionView.swift:711 [.rightMouseDown, .rightMouseDragged, .rightMouseUp].contains(event.type)
+M Screenshot/SelectionView.swift:802 var follow: CADisplayLink?
+I Screenshot/SelectionView.swift:859 override func rightMouseDown(with event: NSEvent) { nextResponder?.rightMouseDown(with: event) }
+I Screenshot/ShotKeys.swift:16 guard type == .keyDown, typedKeyCode == kVK_ANSI_C,
+I Screenshot/SizeField.swift:240 override func mouseDown(with event: NSEvent) {
+I Screenshot/SizeField.swift:245 override func mouseDragged(with event: NSEvent) {
+I Screenshot/SizeField.swift:252 NSCursor.closedHand.set()
+I Screenshot/SizeField.swift:256 override func mouseUp(with event: NSEvent) {
+I Screenshot/SizeField.swift:268 case #selector(NSResponder.cancelOperation(_:)): onCancel()
+I Screenshot/StylePanel.swift:160 override func mouseDown(with event: NSEvent) { follow(event, live: true) }
+I Screenshot/StylePanel.swift:161 override func mouseDragged(with event: NSEvent) { follow(event, live: true) }
+I Screenshot/StylePanel.swift:162 override func mouseUp(with event: NSEvent) { follow(event, live: false) }
