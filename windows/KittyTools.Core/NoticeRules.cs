@@ -75,11 +75,40 @@ public static class NoticeRules
     /// <summary>
     /// 「全屏时藏起来」（mac Island.hides）：开着、前台窗口（看得见的边框，物理像素）盖满提示所在的那块屏（整块，含任务栏那条）才藏；
     /// 挂着的提醒照常出（mac issue #51：能关掉它的只有那条提示，藏起来就关不掉了）。前台是桌面、任务栏、我们自己的窗口时 foreground 给 null。
-    /// 最大化的窗口只盖到任务栏上沿，不算全屏。
+    /// 最大化的窗口只盖到任务栏上沿，不算全屏。岛自己按每块屏认（IsFullScreen）；这一条晾衣绳还在用。
     /// </summary>
     public static bool HidesInFullScreen(bool enabled, WorkArea? foreground, WorkArea screen, bool pinned)
         => enabled && !pinned && foreground is { } window &&
            window.Left <= screen.Left && window.Top <= screen.Top && window.Right >= screen.Right && window.Bottom >= screen.Bottom;
+
+    /// <summary>
+    /// 一扇普通窗口，从最上面往下数（App 的 NoticeFullScreen 给）：看得见的边框（物理像素）、有没有标题栏或能拉的边、是不是我们自己的 / 桌面 / 任务栏。
+    /// </summary>
+    public readonly record struct ScreenWindow(WorkArea Frame, bool HasFrame, bool IsShell);
+
+    /// <summary>
+    /// 这块屏是不是全屏（PLAN-v67，mac IslandFullScreen）：从上往下第一扇碰到这块屏的窗口盖满整块屏（含任务栏那条）、而且没有标题栏和能拉的边。
+    /// - 放大到底的普通窗口不算：任务栏设成自动隐藏时它也盖满整块屏，但边框还在（进了全屏的浏览器、播放器、游戏会把边框去掉）；
+    /// - 每块屏各看各的，前台在别的屏上不影响；
+    /// - 上面盖着一扇普通窗口 = 你正在用那扇，不算；
+    /// - 几扇窗口拼满（mac 的分屏全屏）：Windows 没有这一种，贴靠的窗口都带边框。
+    /// </summary>
+    public static bool IsFullScreen(IEnumerable<ScreenWindow> windows, WorkArea screen)
+    {
+        foreach (var window in windows)
+        {
+            var frame = window.Frame;
+            if (frame.Right <= screen.Left || frame.Left >= screen.Right || frame.Bottom <= screen.Top || frame.Top >= screen.Bottom)
+            {
+                continue;
+            }
+
+            return !window.IsShell && !window.HasFrame &&
+                   frame.Left <= screen.Left && frame.Top <= screen.Top && frame.Right >= screen.Right && frame.Bottom >= screen.Bottom;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// 顶部胶囊的阴影拆成一叠圈（mac islandShadow：black <paramref name="opacity"/> / 模糊 <paramref name="blur"/>）：第 k 圈比形体每边大

@@ -47,6 +47,9 @@ public static class IslandRules
     /// <summary>刘海两边各露多少（mac wing）。</summary>
     public const double Wing = 36;
 
+    /// <summary>第二件事在左边外面另占的一格多宽（mac slotWidth）：放得下 20 的封面、24 的一圈进度。</summary>
+    public const double SlotWidth = 30;
+
     /// <summary>胶囊形态空着时那一小颗。</summary>
     public const double CapsuleWidth = 120;
     public const double CapsuleHeight = 24;
@@ -138,6 +141,49 @@ public static class IslandRules
     public static bool IsPull(double across, double down) => Math.Abs(down) >= 6 && Math.Abs(down) > Math.Abs(across) * 1.5;
 
     public static bool IsSkip(double across, double down) => Math.Abs(across) >= 36 && Math.Abs(across) > Math.Abs(down);
+
+    /// <summary>
+    /// 刘海两边的东西这一刻要往里挪多少，才贴着形体的边（mac Island.ride）：形体还没长到那么宽时，每侧往中间挪「还差的那一截」；
+    /// 形体比它宽（展开成卡片、正从卡片缩回来）不挪；最多挪它自己那么宽（wing）。short：这一侧的边离该在的地方还差多少。
+    /// </summary>
+    public static double Ride(double wing, double shortBy) => Math.Clamp(shortBy, 0, wing);
+
+    /// <summary>
+    /// 指针在这个横坐标上归不归第二件（mac activity(at:in:)）：第二件在左边那一格时是那一格（鼓着再加那一圈），占着右边时是右边那一截。
+    /// left / right 是形体的两条边。
+    /// </summary>
+    public static bool OnSecond(double x, double left, double right, SecondPlace place, bool peeking)
+    {
+        var grow = peeking ? WingPeek : 0;
+        return place switch
+        {
+            SecondPlace.Slot => x < left + SlotWidth + grow,
+            SecondPlace.Right => x > right - Wing - grow,
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// 停在这个横坐标上算不算要自动展开（mac hoverExpands）：左边算；右边算，除非是正在播放（那一截是播放 / 暂停钮）；中间的刘海也算，
+    /// 除非「点刘海打开」关着（notch）。
+    /// </summary>
+    public static bool HoverExpands(double x, double left, double right, bool onMedia, double slot, bool notch)
+        => x > right - Wing - WingPeek ? !onMedia : x < left + slot + Wing + WingPeek || notch;
+
+    /// <summary>「显示在」的存法（同 mac islandDisplay 的 main / all；Windows 没有刘海屏，没有 notched 那一档）。</summary>
+    public const string MainDisplay = "main";
+    public const string AllDisplays = "all";
+    public static readonly string[] DisplayPlaces = { MainDisplay, AllDisplays };
+
+    /// <summary>
+    /// 「所有显示器」时岛这会儿归哪一块（mac pickHome）：正开着就不动，否则指针在的那块、原来的那块、第一块（主显示器）。
+    /// pointer / current 是第几块，−1 = 不在里面。一块都没有是 −1。
+    /// </summary>
+    public static int PickHome(int count, int current, int pointer, bool stays)
+        => stays && current >= 0 && current < count ? current
+            : pointer >= 0 && pointer < count ? pointer
+            : current >= 0 && current < count ? current
+            : count > 0 ? 0 : -1;
 
     /// <summary>键盘换选中的一格（到头绕回去）；没选中时往右是第一个、往左是最后一个。</summary>
     public static int Move(int selected, int step, int count)

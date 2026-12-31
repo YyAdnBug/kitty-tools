@@ -212,13 +212,13 @@ public static class NotifyAskTool
         return false;
     }
 
-    /// <summary>App 界面用的是不是英文（settings.json 里的 InterfaceLanguage；没单独选过的跟系统）：钩子问的那句跟着它。</summary>
+    /// <summary>App 界面用的是不是英文（settings.json 里的 interfaceLanguage；没单独选过的跟系统）：钩子问的那句跟着它。</summary>
     public static bool IsEnglish(ReadOnlyMemory<byte> settings, bool systemIsEnglish)
     {
         try
         {
             using var document = JsonDocument.Parse(settings);
-            return Text(document.RootElement, "InterfaceLanguage") switch
+            return Text(document.RootElement, "interfaceLanguage") switch
             {
                 "en" => true,
                 "zh-Hans" => false,

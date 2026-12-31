@@ -229,9 +229,9 @@ public sealed class NotifyAskTests
     [TestMethod]
     public void HookFollowsTheAppLanguage()
     {
-        Assert.IsTrue(NotifyAskTool.IsEnglish("{\"InterfaceLanguage\":\"en\"}"u8.ToArray(), systemIsEnglish: false));
-        Assert.IsFalse(NotifyAskTool.IsEnglish("{\"InterfaceLanguage\":\"zh-Hans\"}"u8.ToArray(), systemIsEnglish: true));
-        Assert.IsTrue(NotifyAskTool.IsEnglish("{\"InterfaceLanguage\":\"system\"}"u8.ToArray(), systemIsEnglish: true));
+        Assert.IsTrue(NotifyAskTool.IsEnglish("{\"interfaceLanguage\":\"en\"}"u8.ToArray(), systemIsEnglish: false));
+        Assert.IsFalse(NotifyAskTool.IsEnglish("{\"interfaceLanguage\":\"zh-Hans\"}"u8.ToArray(), systemIsEnglish: true));
+        Assert.IsTrue(NotifyAskTool.IsEnglish("{\"interfaceLanguage\":\"system\"}"u8.ToArray(), systemIsEnglish: true));
         Assert.IsFalse(NotifyAskTool.IsEnglish("broken"u8.ToArray(), systemIsEnglish: false));
     }
 }
