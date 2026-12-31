@@ -49,7 +49,7 @@ internal static class AutoUpdater
     /// <summary>正在覆盖安装目录；这时候要退出得等它（FinishInstalling）。</summary>
     private static Task<UpdateFlowResult>? _installing;
 
-    /// <summary>退出时装了更新的标记（里面是版本号）：下次启动看到它就清 *.old。</summary>
+    /// <summary>装了更新的标记（里面是版本号）：下次启动看到它就清 *.old。</summary>
     private const string InstalledMarker = "installed-on-quit.txt";
 
     /// <summary>
@@ -335,25 +335,121 @@ internal static class AutoUpdater
         // 装的这一两秒里点了「退出」：FinishInstalling 等它装完、留好标记了，别再拉起来
         if (!cancellationToken.IsCancellationRequested)
         {
-            Relaunch(installDir, found, installed.Installed.Count);
+            await RelaunchAsync(installDir, found, installed.Installed.Count);
         }
 
         return null;
     }
 
-    /// <summary>装好了：改「设置 › 应用」里的登记、带 --updated 拉起新版本、走正常的退出流程。</summary>
-    private static void Relaunch(string installDir, UpdateFound found, int count)
+    /// <summary>
+    /// 装好了：改「设置 › 应用」里的登记、带 --updated 拉起新版本、走正常的退出流程。起不来（刚换上的 exe 正被扫着，报 5 / 32）隔半秒
+    /// 再试，最多 20 次（PLAN-v73 R465，mac c7352cc5）；都不成就接着用，说一声退出再打开就是新版本。
+    /// </summary>
+    private static async Task RelaunchAsync(string installDir, UpdateFound found, int count)
     {
         Log.Info($"update.installed files={count} version={found.Name}");
         // R38 / PLAN-setup-inno I12：安装程序装的，把「设置 › 应用」里的登记跟上新版本（只写版本号，安装程序拿它比新旧）。
         SetupRecord.AfterUpdate(installDir, found.Version);
+        // 没拉起来、用户自己再打开的那次没有 --updated：靠它清 *.old
+        LeaveMarker(found);
         var exe = Path.Combine(installDir, "KittyTools.exe");
         // 先把互斥量和转发服务让出来，不然新进程会以为自己才是第二个实例、转发完就退出。
         SingleInstance.Release();
-        Process.Start(new ProcessStartInfo(exe, "--updated") { UseShellExecute = true });
-        // R2：走正常的退出流程（提交剪贴板删除、注销热键、删托盘图标），不要直接 Exit：
-        // 直接退会留下托盘图标，鼠标移过去才消失。
-        ExitApplication();
+        TryDeleteFile(RelaunchRecord);
+        for (var tries = 0; tries < UpdateRelaunch.Tries; tries++)
+        {
+            if (tries > 0)
+            {
+                await Task.Delay(UpdateRelaunch.Pause);
+            }
+
+            Note($"try {DateTimeOffset.UtcNow.ToUnixTimeSeconds()}", create: tries == 0);
+            try
+            {
+                Process.Start(new ProcessStartInfo(exe, "--updated") { UseShellExecute = true });
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                Note($"exit {ex.NativeErrorCode}");
+                Log.Warn($"update.reopen-retry code={ex.NativeErrorCode}");
+                continue;
+            }
+
+            Note("exit 0");
+            // R2：走正常的退出流程（提交剪贴板删除、注销热键、删托盘图标），不要直接 Exit：
+            // 直接退会留下托盘图标，鼠标移过去才消失。
+            ExitApplication();
+            return;
+        }
+
+        Log.Error("update.reopen-failed");
+        // 旧的接着跑：把单实例拿回来；拿不回来 = 用户已经自己打开了新的，这个退掉
+        if (!SingleInstance.TryStart())
+        {
+            ExitApplication();
+            return;
+        }
+
+        NoticeHost.Show(T("新版本 {0} 已装好", found.Name), T("退出后重新打开即生效"), NoticeTone.Success);
+    }
+
+    /// <summary>重新打开的每一步记在这里（Core UpdateRelaunch），新开的读完就删。</summary>
+    private static string RelaunchRecord => Path.Combine(Paths.UpdatesDirectory, "relaunch");
+
+    /// <summary>记一行；只是尽量写。新的已经读走删掉了就不再写回来。</summary>
+    private static void Note(string line, bool create = false)
+    {
+        try
+        {
+            if (create || File.Exists(RelaunchRecord))
+            {
+                File.AppendAllText(RelaunchRecord, line + "\n");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 记不下来不碍事。
+        }
+    }
+
+    /// <summary>上次是自己退出重开的：记一行开得顺不顺，记录删掉（mac Updater.reportRelaunch）。</summary>
+    private static void ReportRelaunch()
+    {
+        try
+        {
+            if (!File.Exists(RelaunchRecord))
+            {
+                return;
+            }
+
+            var opened = UpdateRelaunch.Read(File.ReadAllText(RelaunchRecord), DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            TryDeleteFile(RelaunchRecord);
+            var line = $"update.reopen result={opened.Result} after={opened.Seconds?.ToString() ?? "-"}s failures={opened.Failures} codes={string.Join(',', opened.Codes)}";
+            if (opened.Result == RelaunchResult.Reopened)
+            {
+                Log.Info(line);
+            }
+            else
+            {
+                Log.Warn(line);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"update.reopen-record-failed {ex.GetType().Name}");
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 删不掉下次再删。
+        }
     }
 
     /// <summary>
@@ -414,6 +510,12 @@ internal static class AutoUpdater
     private static void MarkInstalled(string installDir, UpdateFound found, int count)
     {
         SetupRecord.AfterUpdate(installDir, found.Version);
+        LeaveMarker(found);
+        Log.Info($"update.installed-on-quit files={count} version={found.Name}");
+    }
+
+    private static void LeaveMarker(UpdateFound found)
+    {
         try
         {
             File.WriteAllText(Path.Combine(Paths.UpdatesDirectory, InstalledMarker), found.Name);
@@ -422,8 +524,6 @@ internal static class AutoUpdater
         {
             Log.Warn($"update.marker-failed {ex.GetType().Name}");
         }
-
-        Log.Info($"update.installed-on-quit files={count} version={found.Name}");
     }
 
     /// <summary>
@@ -432,6 +532,7 @@ internal static class AutoUpdater
     /// </summary>
     public static void AfterLaunch(bool updated)
     {
+        ReportRelaunch();
         var marker = Path.Combine(Paths.UpdatesDirectory, InstalledMarker);
         var installedOnQuit = File.Exists(marker);
         if (installedOnQuit)
