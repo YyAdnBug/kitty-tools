@@ -104,6 +104,11 @@ internal sealed partial class WindowSwitcherPanel : Window
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _toolFade;
     private double _toolLevel;
 
+    /// <summary>三颗钮上一次画在第几张上；挪到另一张时，原来那三颗留在原处接着淡掉的那一层。</summary>
+    private int _toolCell = -1;
+    private SwitcherLayer? _toolGhost;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _ghostFade;
+
     /// <summary>按着的那颗钮缩到了哪（1 原大，0.97 按到底），和正在走的那一段。</summary>
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _toolPress;
     private readonly double[] _toolScale = { 1, 1, 1 };
@@ -267,9 +272,10 @@ internal sealed partial class WindowSwitcherPanel : Window
             // 淡入淡出的计时每次新建一个，留着最后那个就放不掉这扇窗
             _fade?.Stop();
             _toolFade?.Stop();
+            _ghostFade?.Stop();
             _toolPress?.Stop();
             _sizing.Stop();
-            (_fade, _toolFade, _toolPress) = (null, null, null);
+            (_fade, _toolFade, _ghostFade, _toolPress) = (null, null, null, null);
         });
     }
 
@@ -370,6 +376,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         _hovered = -1;
         _fade?.Stop();
         _toolFade?.Stop();
+        _ghostFade?.Stop();
         _toolPress?.Stop();
         _sizing.Stop();
         Array.Fill(_toolScale, 1);
@@ -390,7 +397,8 @@ internal sealed partial class WindowSwitcherPanel : Window
 
         _badges.Clear();
         _toolLayer?.Dispose();
-        _toolLayer = null;
+        _toolGhost?.Dispose();
+        (_toolLayer, _toolGhost, _toolCell) = (null, null, -1);
     }
 
     public void Finish()
@@ -471,6 +479,9 @@ internal sealed partial class WindowSwitcherPanel : Window
         Place(width, scene.Arrangement.Height);
         if (_revealed)
         {
+            // 格子换了位置：原处正在淡掉的那三颗下面已经不是那一张了
+            _ghostFade?.Stop();
+            _toolGhost?.Hide();
             if (_hovered >= 0)
             {
                 // 鼠标没动，格子从它下面挪走了：钮跟到现在停着的那张上，接着点还能接着关
@@ -1028,12 +1039,13 @@ internal sealed partial class WindowSwitcherPanel : Window
         var box = _pictures[_hovered].Box;
         _toolButtons[2].Visibility = shown && box.Width >= FullScreenMinWidth ? Visibility.Visible : Visibility.Collapsed;
         Put(_tools, box.X + Inset, box.Y + Inset);
+        _toolCell = _hovered;
         _tools.Visibility = Visibility.Visible;
         PaintTools();
         FadeTools(true);
     }
 
-    /// <summary>三颗钮淡入、淡出（mac transition(.opacity)，走的是卡片那条 glide）；露着的时候挪到另一张上不重来，减弱动态效果时当场到位。</summary>
+    /// <summary>三颗钮淡入、淡出（mac transition(.opacity)，走的是卡片那条 glide）；减弱动态效果时当场到位。</summary>
     private void FadeTools(bool show)
     {
         _toolFade?.Stop();
@@ -1045,10 +1057,32 @@ internal sealed partial class WindowSwitcherPanel : Window
             return;
         }
 
+        _toolFade = Glide(from, to, SetToolLevel);
+    }
+
+    /// <summary>鼠标挪到了另一张上：原来那三颗在原处接着淡掉，新的一组从头淡进来（mac 每张卡片自己有一组，各淡各的）。</summary>
+    private void LeaveTools()
+    {
+        if (_toolLayer is not { } layer || _toolLevel <= 0 || Motion.Reduced)
+        {
+            return;
+        }
+
+        _toolFade?.Stop();
+        _ghostFade?.Stop();
+        (_toolGhost, _toolLayer) = (layer, _toolGhost);
+        _toolLayer?.Hide();
+        var from = _toolLevel;
+        _toolLevel = 0;
+        _ghostFade = Glide(from, 0, level => SetLevel(layer, level));
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer Glide(double from, double to, Action<double> set)
+    {
         var glide = MotionCurves.Of(MotionCurve.Glide)!.Value;
-        _toolFade = Steps(
+        return Steps(
             glide.SettleSeconds,
-            share => SetToolLevel(Math.Clamp(SpringEase.Lerp(from, to, glide, share * glide.SettleSeconds), 0, 1)));
+            share => set(share >= 1 ? to : Math.Clamp(SpringEase.Lerp(from, to, glide, share * glide.SettleSeconds), 0, 1)));
     }
 
     /// <summary>按下的那颗缩到 0.97、松开回来（mac PressScale：easeOut 0.1 秒；减弱动态效果时不缩）。</summary>
@@ -1077,13 +1111,18 @@ internal sealed partial class WindowSwitcherPanel : Window
     private void SetToolLevel(double level)
     {
         _toolLevel = level;
+        SetLevel(_toolLayer, level);
+    }
+
+    private static void SetLevel(SwitcherLayer? layer, double level)
+    {
         if (level > 0)
         {
-            _toolLayer?.Fade(Alpha(level));
+            layer?.Fade(Alpha(level));
         }
         else
         {
-            _toolLayer?.Hide();
+            layer?.Hide();
         }
     }
 
@@ -1256,6 +1295,11 @@ internal sealed partial class WindowSwitcherPanel : Window
         }
 
         _hovered = index;
+        if (index >= 0 && index != _toolCell)
+        {
+            LeaveTools();
+        }
+
         ShowTools();
         if (index >= 0)
         {
