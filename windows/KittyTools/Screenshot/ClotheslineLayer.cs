@@ -4,7 +4,7 @@
 // ① 绳子（mac ClotheslineView.rope：1.5 宽墨色圆头线 + 底下一道 +1 宽、往下偏 2.5、black 0.16 的影 + 上沿 0.5 宽 white 0.35 的高光）；
 // ② 静止的卡片那一块挖空（卡片是下面那扇不透明的小窗，绳子从它后面穿过去）；
 // ③ 正在摆 / 正在取下的卡：小窗转不了，把它的快照（ClotheslineCard.CaptureFaceAsync）连投影一起转着画在这里
-//    （下面那扇小窗按转过的形状裁小、整个被快照盖住，点它照样点在小窗上）；
+//    （下面那扇小窗按转过的形状裁小、整个被快照盖住，点它照样点在小窗上）；挂上来那一下的结果角标也画在它上面、照样弹出来（Badge）；
 // ④ 每张卡的弹簧夹（mac PegArt 照画：夹腿左亮右暗的渐变、细边、竖高光，金属弹簧圈和弹簧臂，往右下投一点影），盖在卡片上面。
 // 只在动着的时候逐帧重画（Clothesline 的 OnFrame），静下来画一次就不动。
 // 不设「不进录屏」（这台机器上设了它的分层窗口连屏幕上都不显示，见 ReminderGlow）：拍屏之前藏起来（ScreenCapture 调 HideForCapture），
@@ -20,6 +20,7 @@ using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Brushes;
 using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Canvas.Geometry;
+using Microsoft.Graphics.Canvas.Text;
 using Microsoft.UI.Xaml;
 using Windows.Graphics.DirectX;
 using Windows.UI;
@@ -29,10 +30,16 @@ using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace KittyTools;
 
-/// <summary>分层窗口这一帧要画的一张卡（DIP，原点 = 工作区左上；Rect 是没转之前的框）。</summary>
+/// <summary>
+/// 分层窗口这一帧要画的一张卡（DIP，原点 = 工作区左上；Rect 是没转之前的框）：Lift 是悬停抬起来多少（0–1），
+/// Badge 是摆着的时候右上角的结果角标。
+/// </summary>
 internal readonly record struct ClotheslineLayerCard(
     RectD Rect, double PivotX, double PivotY, double PegX, double PegY, double Angle, Color Peg,
-    CanvasBitmap? Face, double Opacity);
+    CanvasBitmap? Face, double Opacity, double Lift = 0, ClotheslineLayerBadge? Badge = null);
+
+/// <summary>摆着的卡上那枚结果角标这一帧的样子（图由 ClotheslineLayer.Badge 画好、卡片拿着）。</summary>
+internal readonly record struct ClotheslineLayerBadge(CanvasBitmap Image, double Scale, double Opacity);
 
 internal static unsafe partial class ClotheslineLayer
 {
@@ -95,6 +102,14 @@ internal static unsafe partial class ClotheslineLayer
                 ds.Transform = toPixels;
                 DrawRopes(ds, ropes);
 
+                // 悬停抬起来的那张：影子加深（在绳子上面、它自己那一块接着挖空）
+                foreach (var card in cards.Where(item => item.Lift > 0.01))
+                {
+                    ds.Transform = Matrix3x2.CreateRotation((float)card.Angle, new Vector2((float)card.PivotX, (float)card.PivotY)) * toPixels;
+                    DrawLift(ds, card);
+                }
+
+                ds.Transform = toPixels;
                 // 静止的卡片那一块挖空：绳子从卡片后面穿过去（卡片是下面那扇小窗）
                 ds.Blend = CanvasBlend.Copy;
                 foreach (var card in cards.Where(item => item.Face is null))
@@ -118,6 +133,10 @@ internal static unsafe partial class ClotheslineLayer
                     ds.DrawImage(
                         peg, new Windows.Foundation.Rect(card.PegX - 7, card.PegY - 20, bounds.Width, bounds.Height), bounds,
                         (float)card.Opacity);
+                    if (card.Badge is { } badge)
+                    {
+                        DrawBadge(ds, card.Rect, badge);
+                    }
                 }
             }
 
@@ -275,6 +294,110 @@ internal static unsafe partial class ClotheslineLayer
         }
 
         ds.DrawRoundedRectangle(rect, CardCorner, CardCorner, Color.FromArgb((byte)Math.Round(90 * opacity), 0, 0, 0), 0.5f);
+    }
+
+    /// <summary>悬停抬起来多出来的那层影（mac：black 0.28 × 0.5、模糊 22、向下 9，跟着抬起来的多少变浓）。</summary>
+    private static void DrawLift(CanvasDrawingSession ds, ClotheslineLayerCard card)
+    {
+        using var mask = new CanvasCommandList(ds);
+        using (var inner = mask.CreateDrawingSession())
+        {
+            inner.FillRoundedRectangle(Rect(card.Rect), CardCorner, CardCorner, Color.FromArgb(255, 0, 0, 0));
+        }
+
+        using var shadow = new ShadowEffect
+        {
+            Source = mask,
+            BlurAmount = 11,
+            ShadowColor = Color.FromArgb(Alpha(0.14 * Math.Clamp(card.Lift, 0, 1)), 0, 0, 0),
+        };
+        ds.DrawImage(shadow, 0, 9);
+    }
+
+    /// <summary>结果角标离卡片右上角多远（和卡片自己画的那枚对得上，ClotheslineCard.AddResult）。</summary>
+    public const double BadgeInset = 6;
+
+    /// <summary>角标那张图四边多留的一圈（投影画在里面）。</summary>
+    private const double BadgeRoom = 6;
+
+    /// <summary>画角标：以它自己的正中为轴放大缩小（mac .scale(scale: 0.4)），再跟着卡片一起转。</summary>
+    private static void DrawBadge(CanvasDrawingSession ds, RectD card, ClotheslineLayerBadge badge)
+    {
+        var bounds = badge.Image.Bounds;
+        var rect = new Windows.Foundation.Rect(
+            card.Right - BadgeInset + BadgeRoom - bounds.Width, card.Y + BadgeInset - BadgeRoom, bounds.Width, bounds.Height);
+        var center = new Vector2((float)(rect.X + rect.Width / 2), (float)(rect.Y + rect.Height / 2));
+        var before = ds.Transform;
+        ds.Transform = Matrix3x2.CreateScale((float)badge.Scale, center) * before;
+        ds.DrawImage(badge.Image, rect, bounds, (float)badge.Opacity);
+        ds.Transform = before;
+    }
+
+    /// <summary>
+    /// 结果角标的样子（同 ClotheslineCard.AddResult 那一枚：高 22、强调色底、拷贝的是 ✓、存过的是文件夹 + 文件夹名、投影 black 0.25 半径 3 往下 1），
+    /// 画成那块屏缩放的位图，四边多留 BadgeRoom。画不成交回 null（那次就没有角标）。
+    /// </summary>
+    public static CanvasBitmap? Badge(bool saved, string folder, double maxText, double scale)
+    {
+        try
+        {
+            var device = CanvasDevice.GetSharedDevice();
+            // 同 MenuBitmaps：Win11 是 Segoe Fluent Icons，Win10 是 Segoe MDL2 Assets
+            using var icon = new CanvasTextFormat
+            {
+                FontFamily = Environment.OSVersion.Version.Build >= 22000 ? "Segoe Fluent Icons" : "Segoe MDL2 Assets",
+                FontSize = 11,
+                FontWeight = saved ? Microsoft.UI.Text.FontWeights.Normal : Microsoft.UI.Text.FontWeights.Bold,
+                HorizontalAlignment = CanvasHorizontalAlignment.Center,
+                VerticalAlignment = CanvasVerticalAlignment.Center,
+                WordWrapping = CanvasWordWrapping.NoWrap,
+            };
+            using var font = new CanvasTextFormat
+            {
+                FontFamily = WindowsVersions.FontFor("Segoe UI Variable Text"),
+                FontSize = 12,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                VerticalAlignment = CanvasVerticalAlignment.Center,
+                WordWrapping = CanvasWordWrapping.NoWrap,
+                TrimmingGranularity = CanvasTextTrimmingGranularity.Character,
+                TrimmingSign = CanvasTrimmingSign.Ellipsis,
+            };
+            using var text = new CanvasTextLayout(device, folder, font, (float)maxText, 22);
+            var textWidth = folder.Length == 0 ? 0 : Math.Min(maxText, Math.Ceiling(text.LayoutBounds.Width));
+            // 左右各 8、图标 11、和文件夹名隔 4；拷贝的就是一个 22 的圆
+            var width = saved ? Math.Max(22, 8 + 11 + (textWidth > 0 ? 4 + textWidth : 0) + 8) : 22;
+            var body = new Windows.Foundation.Rect(BadgeRoom, BadgeRoom, width, 22);
+            var image = new CanvasRenderTarget(
+                device, (float)(width + BadgeRoom * 2), (float)(22 + BadgeRoom * 2), (float)(96 * Math.Max(1, scale)));
+            using var ds = image.CreateDrawingSession();
+            ds.Clear(Color.FromArgb(0, 0, 0, 0));
+            using (var mask = new CanvasCommandList(ds))
+            {
+                using (var inner = mask.CreateDrawingSession())
+                {
+                    inner.FillRoundedRectangle(body, 11, 11, Color.FromArgb(255, 0, 0, 0));
+                }
+
+                using var shadow = new ShadowEffect { Source = mask, BlurAmount = 1.5f, ShadowColor = Color.FromArgb(Alpha(0.25), 0, 0, 0) };
+                ds.DrawImage(shadow, 0, 1);
+            }
+
+            ds.FillRoundedRectangle(body, 11, 11, Theme.Shot.Accent);
+            ds.TextAntialiasing = CanvasTextAntialiasing.Grayscale;
+            var slot = saved ? new Windows.Foundation.Rect(BadgeRoom + 8, BadgeRoom, 11, 22) : body;
+            ds.DrawText(saved ? Glyphs.Folder : Glyphs.Check, slot, Theme.Shot.OnAccent, icon);
+            if (textWidth > 0)
+            {
+                ds.DrawTextLayout(text, (float)(BadgeRoom + 8 + 11 + 4), (float)BadgeRoom, Theme.Shot.OnAccent);
+            }
+
+            return image;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"clothesline.badge-failed {ex.GetType().Name}");
+            return null;
+        }
     }
 
     /// <summary>

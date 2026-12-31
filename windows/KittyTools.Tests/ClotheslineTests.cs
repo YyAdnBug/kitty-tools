@@ -321,6 +321,48 @@ public sealed class ClotheslineTests
         Assert.AreEqual(ClotheslineLayout.PreviewMinHeight, small.Height);
     }
 
+    /// <summary>悬停抬起：以夹子夹着的那一点为轴放大 3%，夹子和顶边不动（mac scaleEffect，锚点 (0.5 + clip, 0)）。</summary>
+    [TestMethod]
+    public void HoverLiftsAroundThePeg()
+    {
+        const string id = "0B6A2C3E-8E3B-4C1D-9B4A-2F6D3C5E7A11";
+        var rest = new RectD(100, 40, 120, 92);
+        Assert.AreEqual(rest, ClotheslineLayout.Lifted(rest, id, 0));
+        var lifted = ClotheslineLayout.Lifted(rest, id, 1);
+        Assert.AreEqual(120 * 1.03, lifted.Width, 1e-9);
+        Assert.AreEqual(92 * 1.03, lifted.Height, 1e-9);
+        Assert.AreEqual(rest.Y, lifted.Y);
+        Assert.AreEqual(ClotheslineLayout.PinX(id, rest), ClotheslineLayout.PinX(id, lifted), 1e-9);
+    }
+
+    /// <summary>收起从那一刻的高度缓入滑走，不先跳到底（mac tuck：0.2 s easeIn，easeIn 走一半时间才走三成路）。</summary>
+    [TestMethod]
+    public void TucksAwayFromWhereItIs()
+    {
+        Assert.AreEqual(30, ClotheslineLayout.TuckHeight(30, 330, 0), 1e-6);
+        Assert.AreEqual(124.607, ClotheslineLayout.TuckHeight(30, 330, 0.5), 0.01);
+        Assert.AreEqual(330, ClotheslineLayout.TuckHeight(30, 330, 1), 1e-6);
+    }
+
+    /// <summary>结果角标：从 0.4 弹到 1（pop，冲过一点）、停 1.3 秒、缩回去淡掉，收完了没有。</summary>
+    [TestMethod]
+    public void BadgePopsStaysThenShrinks()
+    {
+        var start = ClotheslineBadge.Pose(0)!.Value;
+        Assert.AreEqual(0.4, start.Scale, 1e-9);
+        Assert.AreEqual(0, start.Opacity, 1e-9);
+        var early = ClotheslineBadge.Pose(0.1)!.Value;
+        Assert.AreEqual(0.8127, early.Scale, 0.001);
+        Assert.AreEqual(0.6879, early.Opacity, 0.001);
+        var full = ClotheslineBadge.Pose(1)!.Value;
+        Assert.AreEqual(1, full.Scale, 1e-9);
+        Assert.AreEqual(1, full.Opacity, 1e-9);
+        var leaving = ClotheslineBadge.Pose(ClotheslineBadge.HoldSeconds + 0.1)!.Value;
+        Assert.AreEqual(0.4 + 0.6 * (1 - 0.6879), leaving.Scale, 0.001);
+        Assert.AreEqual(1 - 0.6879, leaving.Opacity, 0.001);
+        Assert.IsNull(ClotheslineBadge.Pose(ClotheslineBadge.HoldSeconds + 0.5));
+    }
+
     // ---- 挪位置的弹簧（ClotheslineMotion）
 
     private static int Run(ClotheslineMotion motion, Action? each = null)

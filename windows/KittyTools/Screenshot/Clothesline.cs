@@ -326,7 +326,7 @@ internal static partial class Clothesline
             MonitorLayout.Pixels(rest.Width, scale), MonitorLayout.Pixels(rest.Height, scale), Math.Round(offset * scale));
     }
 
-    /// <summary>历史记好了（飞着的那张）：卡片窗口建好、藏着、挂上结果角标（拍进快照、跟着摆）、先拍快照；已经落到了就交接。</summary>
+    /// <summary>历史记好了（飞着的那张）：卡片窗口建好、藏着、记下结果角标（落到以后弹）、先拍快照；已经落到了就交接。</summary>
     private static void Recorded(string id)
     {
         if (!Tossing.TryGetValue(id, out var toss))
@@ -562,7 +562,7 @@ internal static partial class Clothesline
         Present(display, arriving: id);
         if (result is not null && Cards.TryGetValue(id, out var card))
         {
-            // 挂上来那一下要摆：角标直接出来、一起拍进摆的快照里（跟着卡片一起摆，mac 同），摆完再算 1.3 秒
+            // 挂上来那一下要摆：角标由分层窗口画在摆着的卡上、照样从 0.4 弹出来（mac 同），摆完了还没到 1.3 秒就换回卡片自己画
             card.ShowResult(result.Length > 0 ? result : null, hold: _shown && !_layerOff && !Motion.Reduced);
         }
     }
@@ -758,7 +758,7 @@ internal static partial class Clothesline
         if (falls && !Motion.Reduced && card.AppWindow.IsVisible)
         {
             // 往下坠、淡掉：快照在分层窗口里坠（正在摆的接着用它那张、转着的角度不变；没在摆的现拍一张），拍不成挪小窗
-            var leaver = new Leaver { Card = card, Last = last ?? default, Asked = Now, Top = card.AppWindow.Position.Y };
+            var leaver = new Leaver { Card = card, Last = (last ?? default) with { Badge = null, Lift = 0 }, Asked = Now, Top = card.AppWindow.Position.Y };
             Leaving.Add(leaver);
             if (_layerOff || last is null)
             {
@@ -1075,7 +1075,11 @@ internal static partial class Clothesline
         var now = Now;
         var dt = now - _lastFrame;
         _lastFrame = now;
-        Springs.Advance(dt);
+        // 收起的那 0.2 秒弹簧停在那一刻（mac hide 当场停表，整块滑走）
+        if (_hidingSince is null)
+        {
+            Springs.Advance(dt);
+        }
 
         // 取下的那几张往下坠 LeaveDrop、淡掉（mac leaveDrop / leaveDuration）：拍好快照的画在分层窗口里坠、淡；
         // 拍不成（录屏开着、显卡不给）的照旧挪小窗，只坠不淡（窗口淡不了）
@@ -1107,7 +1111,7 @@ internal static partial class Clothesline
             }
             else if (leaver.Face is null)
             {
-                leaver.Card.MoveTo(leaver.Card.AppWindow.Position.X, leaver.Top + (int)Math.Round(ClotheslineLayout.LeaveDrop * t * t * Scale));
+                leaver.Card.MoveTo(leaver.Card.AppWindow.Position.X, leaver.Top + (int)Math.Round(ClotheslineLayout.LeaveDrop * ShelfCardRules.EaseIn(t) * Scale));
             }
         }
 
@@ -1122,7 +1126,7 @@ internal static partial class Clothesline
             else
             {
                 hiding = true;
-                Apply(lift: _liftHeight * t * t);
+                Apply(lift: ClotheslineLayout.TuckHeight(Springs.Lifted, _liftHeight, t) - Springs.Lifted);
             }
         }
 
@@ -1170,9 +1174,11 @@ internal static partial class Clothesline
             var pin = x + rect.Width / 2 + ClotheslineLayout.Clip(id) * rect.Width;
             var rope = RopeY(pin, place.Side, lift);
             var y = rope + ClotheslineLayout.Hang(id);
-            var windowX = left + (int)Math.Round(x * scale);
-            var windowY = top + (int)Math.Round(y * scale);
-            card.MoveTo(windowX, windowY);
+            // 悬停抬起：以夹子为轴放大一点（mac hoverLift）
+            var frame = ClotheslineLayout.Lifted(new RectD(x, y, rect.Width, rect.Height), id, card.LiftAmount);
+            var windowX = left + (int)Math.Round(frame.X * scale);
+            var windowY = top + (int)Math.Round(frame.Y * scale);
+            card.Place(windowX, windowY, MonitorLayout.Pixels(frame.Width, scale), MonitorLayout.Pixels(frame.Height, scale));
             // 还在飞的那张：窗口跟着挪、藏着，绳子那一层不画它、不挖空（飞行卡片在画）
             if (Incoming.ContainsKey(id))
             {
@@ -1187,9 +1193,9 @@ internal static partial class Clothesline
             }
 
             var angle = face is null ? 0 : Springs.Angle(id);
-            var frame = new RectD(x, y, rect.Width, rect.Height);
             var drawnCard = new ClotheslineLayerCard(
-                frame, pin, rope, pin, y - ClotheslineLayout.HangDrop, angle, PegColor(id), face, 1);
+                frame, pin, rope, pin, y - ClotheslineLayout.HangDrop, angle, PegColor(id), face, 1, card.LiftAmount,
+                face is null ? null : card.HeldBadge(Now, scale));
             drawn.Add(drawnCard);
             Drawn[id] = drawnCard;
             card.Clip(
@@ -1207,7 +1213,9 @@ internal static partial class Clothesline
             else if (leaver.Face is { } face && leaver.Since is { } since)
             {
                 var t = Math.Clamp((Now - since) / ClotheslineLayout.LeaveSeconds, 0, 1);
-                var drop = ClotheslineLayout.LeaveDrop * t * t;
+                // 往下坠和淡掉是同一条缓入（mac withAnimation(.easeIn(leaveDuration))）
+                var gone = ShelfCardRules.EaseIn(t);
+                var drop = ClotheslineLayout.LeaveDrop * gone;
                 var last = leaver.Last;
                 drawn.Add(last with
                 {
@@ -1215,7 +1223,7 @@ internal static partial class Clothesline
                     PivotY = last.PivotY + drop,
                     PegY = last.PegY + drop,
                     Face = face,
-                    Opacity = 1 - t,
+                    Opacity = 1 - gone,
                 });
             }
         }
@@ -1354,7 +1362,9 @@ internal static partial class Clothesline
 
         if (face is null)
         {
+            // 这次不转了：等着跟快照一起摆的结果角标改在卡片上弹
             FaceFailed.Add(card);
+            card.ReleaseResult();
         }
         else
         {
@@ -1382,7 +1392,7 @@ internal static partial class Clothesline
     }
 
     /// <summary>
-    /// 摆完了：快照扔掉（下次摆再拍——这期间卡上的东西可能变了），小窗不裁；挂上来时一起拍进快照里的结果角标从这时起算 1.3 秒。
+    /// 摆完了：快照扔掉（下次摆再拍——这期间卡上的东西可能变了），小窗不裁；画在分层窗口里的结果角标交回卡片自己画（ReleaseResult）。
     /// </summary>
     private static void DropFace(ClotheslineCard card)
     {
@@ -1566,7 +1576,8 @@ internal static partial class Clothesline
 
         if (Suppressed(_monitor))
         {
-            Hide();
+            // 别的功能要占屏幕了：当场让开（mac check 的 hide(animated: false)）
+            Hide(animated: false);
             return;
         }
 
@@ -1588,7 +1599,7 @@ internal static partial class Clothesline
         }
 
         // 指针在这一排上、或者在大图上，都算还在（mac：指针在大图上也算还在绳子上）
-        var inside = ClotheslineLayout.KeepsOpen(cursor.X, cursor.Y, _monitor, _cardsBottom) || ClotheslinePreview.Contains(cursor.X, cursor.Y);
+        var inside = ClotheslineLayout.KeepsOpen(cursor.X, cursor.Y, _monitor, _cardsBottom) || ClotheslinePreview.Contains(cursor.X, cursor.Y, slack: 4);
         // 取下一张、开着大图时留着的键：指针离开这一排和大图才撤
         if (_keysHeld && !inside && _hovered is null)
         {
@@ -1932,9 +1943,24 @@ internal static partial class Clothesline
     /// <summary>Esc：大图开着时先收大图，不然收起绳子（mac 同）。</summary>
     private static void OnEscape()
     {
-        if (!ClotheslinePreview.Close())
+        if (!ClotheslinePreview.Close(animated: true))
         {
             Hide();
+        }
+    }
+
+    /// <summary>一张卡这会儿在屏幕上的框（物理像素；大图从它长出来、缩回它，mac cardFrame）；收着、没有这张时是 null。</summary>
+    internal static RectD? FrameOf(string id)
+        => _shown && Cards.TryGetValue(id, out var card) && card.AppWindow.IsVisible
+            ? new RectD(card.AppWindow.Position.X, card.AppWindow.Position.Y, card.AppWindow.Size.Width, card.AppWindow.Size.Height)
+            : null;
+
+    /// <summary>有一张在抬起 / 放下（ClotheslineCard 的弹簧走了一帧）：没在逐帧走的时候照新的大小摆一遍。</summary>
+    internal static void CardLifted()
+    {
+        if (_shown && !_ticking)
+        {
+            Apply();
         }
     }
 
@@ -1967,11 +1993,14 @@ internal static partial class Clothesline
                 Perform(ShelfCommand.Save, card.Item, card);
                 break;
             case PreviewKeyId:
-                if (!ClotheslinePreview.Close() && Target() is { } shown)
+                if (!ClotheslinePreview.Close(animated: true) && Target() is { } shown)
                 {
                     if (ClotheslinePreview.CanShow(shown.Item))
                     {
-                        ClotheslinePreview.Show(shown.Item, _display, _cardsBottom);
+                        // 摆在绳子那一整排下面：挂着的卡会压住大图的上沿（mac panelFrame.minY）
+                        ClotheslinePreview.Show(
+                            shown.Item, _display,
+                            _display.Work.Top + MonitorLayout.Pixels(ClotheslineLayout.PanelHeight(_widthDip), Scale));
                         _keysHeld = true;
                         UpdateUndoKey();
                     }

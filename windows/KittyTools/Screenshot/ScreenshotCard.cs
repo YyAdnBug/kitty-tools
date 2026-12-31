@@ -1110,7 +1110,7 @@ internal sealed partial class ScreenshotCard : Window
                 row.Children.Add(new TextBlock
                 {
                     Text = folder,
-                    FontSize = 11,
+                    FontSize = 12,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     Foreground = on,
                     MaxWidth = room,
