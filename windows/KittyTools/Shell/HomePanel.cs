@@ -332,7 +332,7 @@ internal sealed partial class HomePanel : Window
         }
         else
         {
-            AppWindow.MoveAndResize(frame);
+            WindowStage.Place(this, frame);
         }
     }
 

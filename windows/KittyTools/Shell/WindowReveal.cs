@@ -133,6 +133,13 @@ internal static class WindowReveal
     }
 
     /// <summary>藏起来 / 露出来，不动它的前台和大小（窗口切换器收起时先藏、把前台交出去再隐藏）。</summary>
+    /// <summary>隐身着（WhenDrawn 还没显形、别的虚拟桌面上的）。</summary>
+    internal static unsafe bool IsCloaked(IntPtr hwnd)
+    {
+        uint cloaked = 0;
+        return PInvoke.DwmGetWindowAttribute(new HWND(hwnd), DWMWINDOWATTRIBUTE.DWMWA_CLOAKED, &cloaked, sizeof(uint)).Succeeded && cloaked != 0;
+    }
+
     internal static unsafe void SetCloaked(HWND hwnd, bool cloaked)
     {
         var value = cloaked ? 1 : 0;

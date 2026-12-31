@@ -516,12 +516,15 @@ internal sealed class NoteCaptureWindow : Window
             return;
         }
 
-        AppWindow.MoveAndResize(target);
-        // 挪到缩放不同的屏上，第一次会碰上 WM_DPICHANGED，大小被按两块屏的缩放比改掉：再摆一次（同 NoticeHost.Place，R324）
-        if (AppWindow.Size.Width != rect.Width || AppWindow.Size.Height != rect.Height)
+        WindowStage.Place(this, target, frame =>
         {
-            AppWindow.MoveAndResize(target);
-        }
+            AppWindow.MoveAndResize(frame);
+            // 挪到缩放不同的屏上，第一次会碰上 WM_DPICHANGED，大小被按两块屏的缩放比改掉：再摆一次（同 NoticeHost.Place，R324）
+            if (AppWindow.Size.Width != frame.Width || AppWindow.Size.Height != frame.Height)
+            {
+                AppWindow.MoveAndResize(frame);
+            }
+        });
     }
 
     /// <summary>

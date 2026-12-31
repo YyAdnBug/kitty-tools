@@ -2095,17 +2095,26 @@ internal sealed partial class TranslateWindow : Window
         // 只插高度；位置每帧读眼下的（PLAN-v41 复查 B2，同 OverlayWindow.ApplyHeight）：弹簧走着时拖顶栏挪了窗口不被拽回开始那一刻的位置，
         // 长出工作区底边就整块往上挪
         var height = (int)Math.Round(pixels);
-        _resizing = true;
         try
         {
             var position = AppWindow.Position;
             var rect = MonitorLayout.Clamp(new PixelRect(position.X, position.Y, _heightTo.Width, height), _heightWork);
-            AppWindow.MoveAndResize(new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
+            WindowStage.Place(this, new RectInt32(rect.X, rect.Y, rect.Width, rect.Height), MoveSelf);
         }
         catch (Exception ex)
         {
             _heightSpring?.Stop();
             Log.Warn($"translate.resize-step-failed {ex.GetType().Name}");
+        }
+    }
+
+    /// <summary>自己改大小（不是用户拖的，OnWindowChanged 里分得出来）。</summary>
+    private void MoveSelf(RectInt32 frame)
+    {
+        _resizing = true;
+        try
+        {
+            AppWindow.MoveAndResize(frame);
         }
         finally
         {
@@ -2149,7 +2158,8 @@ internal sealed partial class TranslateWindow : Window
             }
 
             // 弹簧还在走时按它的终点比（眼下的帧是半路上的；按眼下的比，往高里刚起步又要回原来的高度会被跳过，停在高的那头，同 mac 17c8252b）
-            var current = _heightSpring?.IsRunning == true ? (_heightTo.Width, _heightTo.Height) : (AppWindow.Size.Width, AppWindow.Size.Height);
+            var placed = WindowStage.FrameOf(this);
+            var current = _heightSpring?.IsRunning == true ? (_heightTo.Width, _heightTo.Height) : (placed.Width, placed.Height);
             if (Math.Abs(current.Item2 - heightPx) < 2 && Math.Abs(current.Item1 - widthPx) < 2)
             {
                 return;
@@ -2159,7 +2169,7 @@ internal sealed partial class TranslateWindow : Window
             var position = AppWindow.Position;
             var rect = MonitorLayout.Clamp(new PixelRect(position.X, position.Y, widthPx, heightPx), display.Work);
             var target = new RectInt32(rect.X, rect.Y, rect.Width, rect.Height);
-            var from = new RectInt32(position.X, position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+            var from = placed;
             // 高度变了 8 以上、宽没变、没在出字、没隐身着（看不见）、没关动画：走弹簧（PLAN-v41，mac 0.18 / 0.14）；别的直接到位
             if (!Motion.Reduced && !Streaming && !_revealing && Math.Abs(from.Width - target.Width) < 2 &&
                 Math.Abs(from.Height - target.Height) >= MonitorLayout.Pixels(8, display.Scale))
@@ -2174,16 +2184,11 @@ internal sealed partial class TranslateWindow : Window
             }
 
             _heightSpring?.Stop();
-            _resizing = true;
-            AppWindow.MoveAndResize(target);
+            WindowStage.Place(this, target, MoveSelf);
         }
         catch (Exception ex)
         {
             Log.Warn($"translate.resize-failed {ex.GetType().Name}");
-        }
-        finally
-        {
-            _resizing = false;
         }
     }
 

@@ -31,11 +31,11 @@ internal sealed partial class PanelEntrance
             if (!_spring!.IsRunning)
             {
                 Stop();
-                _window.AppWindow.MoveAndResize(End);
+                WindowStage.Place(_window, End);
                 return;
             }
 
-            _window.AppWindow.MoveAndResize(new RectInt32(
+            WindowStage.Place(_window, new RectInt32(
                 At(_from.X, End.X, share), At(_from.Y, End.Y, share), At(_from.Width, End.Width, share), At(_from.Height, End.Height, share)));
         });
     }
