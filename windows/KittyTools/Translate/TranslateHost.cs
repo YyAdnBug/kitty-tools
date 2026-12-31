@@ -21,6 +21,9 @@ internal static class TranslateHost
 
     public static bool IsVisible => _window?.IsVisible == true;
 
+    /// <summary>键盘在浮窗里（mac isKeyWindow）；固定着、点到别的程序里去了的不算。</summary>
+    public static bool HasKeyboard => _window is { IsVisible: true, HasKeyboard: true };
+
     /// <summary>浮窗上的「增量翻译」亮着（PLAN-v60 §1）。</summary>
     public static bool IsIncremental => _window?.IsIncremental == true;
 
@@ -101,7 +104,7 @@ internal static class TranslateHost
 
     public static void ShowInput(bool missedSelection = false)
     {
-        OverlayHost.Hide(restoreForeground: false);
+        OverlayHost.HideUnlessPinned();
         _window ??= new TranslateWindow();
         _window.ShowInput(missedSelection);
     }
@@ -121,8 +124,18 @@ internal static class TranslateHost
         _selectionBusy = true;
         try
         {
-            OverlayHost.Hide(restoreForeground: false);
-            _window?.Hide(restoreForeground: false);
+            // 自家浮层拿着键盘的先收起（不然读到的是自己）；键盘在别的程序里的不动：固定着的浮窗原地换成新的译文，不先没了再出来
+            // （mac yieldKeyForSelection 只收是 key 的那块）
+            if (OverlayHost.HasKeyboard)
+            {
+                OverlayHost.Hide(restoreForeground: false);
+            }
+
+            if (HasKeyboard)
+            {
+                _window?.Hide(restoreForeground: false);
+            }
+
             // 取词时的前台：替换原文要粘回它，粘之前核对进程还是不是它（PLAN-v9-translate B7）。
             // 前台是便签、正文里选了字（PLAN-v13 第 8 批，同 mac「便签里划词」）：直接读选区，不发 Ctrl+C；替换照常粘回那扇便签窗口。
             var source = Foreground.Get();
@@ -166,7 +179,7 @@ internal static class TranslateHost
 
     public static void ShowText(string text, bool fromCopy = false)
     {
-        OverlayHost.Hide(restoreForeground: false);
+        OverlayHost.HideUnlessPinned();
         _window ??= new TranslateWindow();
         _window.ShowText(text, fromCopy);
     }
@@ -192,6 +205,15 @@ internal static class TranslateHost
     /// <param name="ends">用户特意关的（见 TranslateWindow.Hide）；别的面板打开、开始截图这些让它让路的不算。</param>
     /// <param name="fades">原地淡出：只给「用户关掉」（自检用；程序自己收的当场没）。</param>
     public static void Hide(bool restoreForeground = false, bool ends = false, bool fades = false) => _window?.Hide(restoreForeground, ends, fades);
+
+    /// <summary>剪贴板面板、启动器要出来：没固定的收起，固定着的留在原处（mac：没固定的丢了键盘自己收，固定着的不收）。</summary>
+    public static void HideUnlessPinned()
+    {
+        if (!SettingsService.Current.TranslatePinned)
+        {
+            Hide(restoreForeground: false);
+        }
+    }
 
     /// <summary>长截图开始：固定着、压在选区上的浮窗先藏起来，拍完放回（CoveringWindows）；正在翻译的照常翻完。</summary>
     public static void StepAside(PixelBounds rect)
@@ -378,7 +400,12 @@ internal static class TranslateHost
         var reappear = false;
         if (editor is null)
         {
-            OverlayHost.Hide(restoreForeground: true);
+            // 固定着、键盘在别的程序里的剪贴板面板不动（mac yieldKeyForSelection 只收是 key 的）
+            if (OverlayHost.HasKeyboard)
+            {
+                OverlayHost.Hide(restoreForeground: true);
+            }
+
             if (_window is { IsVisible: true } window && Foreground.IsOurs(Foreground.Get()))
             {
                 reappear = SettingsService.Current.TranslatePinned;
@@ -419,7 +446,8 @@ internal static class TranslateHost
                 return;
             }
 
-            NoticeHost.Show(T("翻译中…"), T("再按一次快捷键取消"), NoticeTone.Normal,
+            // 进行中的提示：一直挂到出结果（最多 60 秒），慢的服务几秒就收走的话看着像没在翻（mac tone: .progress）
+            NoticeHost.ShowProgress(T("翻译中…"), T("再按一次快捷键取消"), double.NaN, Glyphs.Translate,
                 new NoticeAction(T("取消"), () =>
                 {
                     if (_replace == cts)

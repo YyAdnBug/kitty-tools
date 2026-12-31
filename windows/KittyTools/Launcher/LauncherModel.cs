@@ -1707,7 +1707,7 @@ internal sealed partial class LauncherModel
         => LauncherStale.IsStale(_filesQuery, _filesListed, UserMovedSelection, Results.Count > 0 && Results[0].Id == item.Id);
 
     /// <summary>列表脚本的这一行还在等结果（看得见的是上一次的、或者「正在运行…」；Core ScriptText.IsListPending）。</summary>
-    public bool IsPending(LauncherItem item) => ScriptText.IsListPending(item.Target, _listPending, _listResult?.Key);
+    public bool IsPending(LauncherItem item) => ScriptText.IsListPending(item.Target, _listPending?.Split(ListKeySeparator)[0], _listResult?.Path);
 
     /// <summary>应用目录，起了别名的把别名加进能搜的名字（PLAN-v27 B5，同 mac：打别名的开头、拼音也能搜到；输完整的别名照旧排第一）。</summary>
     private static IEnumerable<LauncherItem> AppsWithAliases(AppCatalog catalog)
@@ -2398,11 +2398,19 @@ internal sealed partial class LauncherModel
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static partial bool MessageBeep(uint type);
 
-    /// <summary>Alt+Enter / Shift+Enter 搜的字：文件搜索去掉关键词、fy 是要翻译的那段；cb、带对象模式没有，路径模式里是一条路径、也没有。</summary>
+    /// <summary>
+    /// Alt+Enter / Shift+Enter 搜的字：文件搜索去掉关键词、fy 是要翻译的那段；cb、带对象模式没有，路径模式里是一条路径、也没有。
+    /// 正打着脚本的密码参数也没有（mac holdsSecret）：不把整句连密码送去网页搜，按住 Shift / Alt 的副标题、Ctrl+K 菜单也不写出来。
+    /// </summary>
     private string SearchText
     {
         get
         {
+            if (_holdsSecret)
+            {
+                return string.Empty;
+            }
+
             if (Features.IsOn(Feature.Translate) && LauncherCommands.TranslateQuery(Query) is { } text)
             {
                 return text;
@@ -2953,7 +2961,7 @@ internal sealed partial class LauncherModel
             foreach (var browser in LauncherOpeners.OtherBrowsers())
             {
                 actions.Add(new PaletteItem(T("用「{0}」打开", browser.Name), Glyphs.Globe, 1, () => OpenWithBrowser(item, browser),
-                    first ? "Ctrl+Enter" : null));
+                    first ? "Ctrl+Enter" : null, IconExe: browser.ExePath));
                 first = false;
             }
         }
@@ -3113,6 +3121,7 @@ internal sealed partial class LauncherModel
     {
         LauncherCommandKeys.SetOn(id, false);
         Search(Query);
+        ResultsChanged(null);
         NoticeHost.Show(T("已关掉「{0}」", title), T("设置 › 启动器「命令和别名」里能再打开"), NoticeTone.Success,
             new NoticeAction(T("撤销"), () =>
             {
@@ -3121,6 +3130,7 @@ internal sealed partial class LauncherModel
                 if (_shown)
                 {
                     Search(Query);
+                    ResultsChanged(null);
                 }
             }));
     }
@@ -3131,9 +3141,15 @@ internal sealed partial class LauncherModel
     /// 列表脚本上一次跑出来的：哪条脚本、哪组参数（列表打字时跑的那组；filter 的只按脚本），一行行结果，第几次呼出里跑的（Show）。
     /// 只用来在新的一遍跑完之前先列着（ScriptText.ListRunFor）：普通列表每搜一次都重跑，自己过滤的每次呼出跑一次。
     /// </summary>
-    private (string Key, IReadOnlyList<ScriptLine> Lines, string? Failure, int Show)? _listResult;
+    private (string Path, string Key, IReadOnlyList<ScriptLine> Lines, string? Failure, int Show)? _listResult;
     private CancellationTokenSource? _listRun;
     private string? _listPending;
+
+    /// <summary>「哪条脚本 + 哪组参数」那串里的分隔（路径里不会有）。</summary>
+    private const char ListKeySeparator = '\u001F';
+
+    /// <summary>列表脚本每跑一次最多几秒。</summary>
+    private const int ListLimit = 10;
 
     /// <summary>呼出过几次（PrepareForShow 加一）：自己过滤的列表脚本认「这次呼出里跑过没有」。</summary>
     private int _showCount;
@@ -3207,13 +3223,24 @@ internal sealed partial class LauncherModel
             return (rows, false);
         }
 
-        // 列表：filter 的一次呼出只跑一次（不带参数）、按打的字过滤；别的每搜一次跑一遍，跑完之前先列着这组参数上一次的
-        var key = script.Filters ? script.Path : script.Path + "\u001F" + string.Join("\u001F", invocation.Arguments);
+        // 列表：filter 的一次呼出只跑一次（不带参数）、按打的字过滤；别的每搜一次跑一遍，跑完之前先列着这条脚本上一次的，
+        // 多打一个字换了参数也一样（mac kept）：不然每打一个字列表塌成「正在运行…」一行再长回来
+        var key = script.Filters ? script.Path : script.Path + ListKeySeparator + string.Join(ListKeySeparator, invocation.Arguments);
         var cached = _listResult?.Key == key ? _listResult : null;
         var run = ScriptText.ListRunFor(cached is not null, script.Filters, cached?.Show == _showCount, _listArriving);
         if (run == ListRun.Rerun)
         {
             StartList(script, invocation.Arguments, key);
+        }
+
+        if (cached is null)
+        {
+            StartList(script, invocation.Arguments, key);
+            // 只接着列眼前就列着的（mac 从 results 里挑）：删光了重打的、上一次呼出留下的不拿出来
+            cached = _listResult is { } last && last.Failure is null && last.Lines.Count > 0 && last.Path == script.Path &&
+                     Results.Any(item => item.Target.StartsWith("scriptline:", StringComparison.Ordinal) && item.Target != "scriptline:-1")
+                ? last
+                : null;
         }
 
         if (cached is { } result)
@@ -3256,12 +3283,6 @@ internal sealed partial class LauncherModel
             return (rows, false);
         }
 
-        if (invocation.IsMissing)
-        {
-            return (new List<LauncherItem> { ScriptItem(script, invocation.Arguments) }, false);
-        }
-
-        StartList(script, invocation.Arguments, key);
         return (new List<LauncherItem> { ListNote(script, T("正在运行…")) }, false);
     }
 
@@ -3302,6 +3323,8 @@ internal sealed partial class LauncherModel
         _listPending = key;
         var query = Query;
         var show = _showCount;
+        // 列表每跑一次最多等 10 秒（mac listTimeout）：打字时一直在重跑，慢的不能挂着；没跑完说的秒数也是这次真用的
+        script = script with { Timeout = script.Limit == 0 ? ListLimit : Math.Min(script.Limit, ListLimit) };
         var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _ = Task.Run(async () =>
         {
@@ -3324,7 +3347,7 @@ internal sealed partial class LauncherModel
                     }
 
                     _listPending = null;
-                    _listResult = (key, lines, failure, show);
+                    _listResult = (script.Path, key, lines, failure, show);
                     if (_shown && Query == query)
                     {
                         // 结果到之前按了 Enter：执行这次的第一条
@@ -3445,8 +3468,7 @@ internal sealed partial class LauncherModel
         SettingsService.Current.LauncherHiddenApps = hidden;
         SettingsService.Save();
         AppCatalog.Instance?.Remove(item.Target);
-        Results = Results.Where(row => row.Id != item.Id).ToList();
-        ResultsChanged(null);
+        RemoveRows(new HashSet<string> { item.Id });
         NoticeHost.Show(T("已从启动器里隐藏「{0}」", item.Title), T("设置 › 启动器 › 应用 里能恢复"), NoticeTone.Success);
     }
 

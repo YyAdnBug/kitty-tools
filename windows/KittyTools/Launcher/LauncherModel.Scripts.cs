@@ -175,6 +175,14 @@ internal sealed partial class LauncherModel
     {
         if (script.Mode == ScriptMode.Full)
         {
+            // 启动器留着：打着密码的搜索框先清空，不清就一直看得见（mac record 的 query = ""）。先换模型的、再换框里的，
+            // 两边一样就不算打了字，不会把马上要开的输出页关掉（LauncherPanel.OnSearchTextChanged）
+            if (script.HasSecret)
+            {
+                Search(string.Empty);
+                ReplaceQuery(string.Empty);
+            }
+
             StartFull(script, arguments);
             return;
         }

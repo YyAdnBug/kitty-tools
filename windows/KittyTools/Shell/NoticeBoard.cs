@@ -24,8 +24,12 @@ internal sealed unsafe partial class NoticeHost
 {
     private const string ProgressId = "progress";
 
-    /// <summary>最近的提示：标题、说明、语气、什么时候、「打开」类的按钮（撤销这类过后就不对了，不留）。只在内存里。</summary>
-    private sealed record Told(string Title, string Detail, NoticeTone Tone, long At, NoticeAction? Open);
+    /// <summary>
+    /// 最近的提示：标题、说明、语气、什么时候、「打开」类的按钮（撤销这类过后就不对了，不留），和它当时前面画的是什么
+    /// （来源的图标、小图、换过的符号，都没有是语气的符号）。只在内存里。
+    /// </summary>
+    private sealed record Told(
+        string Title, string Detail, NoticeTone Tone, long At, NoticeAction? Open, NoticeSource? Source, ImageSource? Image, string? Glyph);
 
     private static readonly List<Told> History = new();
 
@@ -285,7 +289,7 @@ internal sealed unsafe partial class NoticeHost
         }
     }
 
-    /// <summary>一条提示（高 34）：语气的圆底 + 标题和说明 + 多久以前 + 「打开」类的按钮；有按钮时点整行等于点它。</summary>
+    /// <summary>一条提示（高 34）：前导（和它出来时一样，mac IslandLeading(content:)）+ 标题和说明 + 多久以前 + 「打开」类的按钮；有按钮时点整行等于点它。</summary>
     private Grid HistoryRow(Told told)
     {
         var row = new Grid { Height = 34, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
@@ -294,21 +298,7 @@ internal sealed unsafe partial class NoticeHost
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         }
 
-        var (glyph, glyphSize) = ToneSymbol(told.Tone);
-        row.Children.Add(new Border
-        {
-            Width = PlateSize,
-            Height = PlateSize,
-            CornerRadius = new CornerRadius(PlateSize / 2),
-            Background = new SolidColorBrush(ToneColor(told.Tone)),
-            Margin = new Thickness(1, 0, 11, 0),
-            Child = new FontIcon
-            {
-                Glyph = glyph,
-                FontSize = glyphSize,
-                Foreground = new SolidColorBrush(told.Tone == NoticeTone.Normal ? Theme.OnAccentColor : Microsoft.UI.Colors.White),
-            },
-        });
+        row.Children.Add(HistoryLeading(told));
         var texts = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
         texts.Children.Add(new TextBlock
         {
@@ -363,11 +353,48 @@ internal sealed unsafe partial class NoticeHost
         return row;
     }
 
-    /// <summary>记进最近的提示（进行中的、同一条又出一次的不记）。</summary>
-    internal static void Remember(string title, string detail, NoticeTone tone, IReadOnlyList<NoticeAction> actions)
+    private static FrameworkElement HistoryLeading(Told told)
+    {
+        if (told.Source is not null || told.Image is not null)
+        {
+            var (box, image, badge, badgeIcon) = NoticeFace.MakeSourceBox(gap: 10);
+            if (told.Source is { } source)
+            {
+                PaintSourceLeading(box, image, badge, badgeIcon, source, told.Tone);
+            }
+            else
+            {
+                PaintThumbnailLeading(box, image, badge, told.Image!);
+            }
+
+            return box;
+        }
+
+        var (glyph, glyphSize) = told.Glyph is { } own ? (own, PlateGlyphSize) : ToneSymbol(told.Tone);
+        return new Border
+        {
+            Width = PlateSize,
+            Height = PlateSize,
+            CornerRadius = new CornerRadius(PlateSize / 2),
+            Background = new SolidColorBrush(ToneColor(told.Tone)),
+            Margin = new Thickness(1, 0, 11, 0),
+            Child = new FontIcon
+            {
+                Glyph = glyph,
+                FontSize = glyphSize,
+                Foreground = new SolidColorBrush(told.Tone == NoticeTone.Normal ? Theme.OnAccentColor : Microsoft.UI.Colors.White),
+            },
+        };
+    }
+
+    /// <summary>记进最近的提示（进行中的、同一条又出一次的不记）；source、image、glyph 是它前面画的（同 ShowCore）。</summary>
+    internal static void Remember(
+        string title, string detail, NoticeTone tone, IReadOnlyList<NoticeAction> actions,
+        NoticeSource? source = null, ImageSource? image = null, string? glyph = null)
     {
         History.RemoveAll(told => told.Title == title && told.Detail == detail);
-        History.Insert(0, new Told(title, detail, tone, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), actions.FirstOrDefault(action => action.Opens)));
+        History.Insert(0, new Told(title, detail, tone, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            actions.FirstOrDefault(action => action.Opens), source, image, glyph));
         if (History.Count > IslandRules.HistoryLimit)
         {
             History.RemoveAt(History.Count - 1);

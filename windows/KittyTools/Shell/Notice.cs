@@ -956,10 +956,7 @@ internal sealed unsafe partial class NoticeHost
         {
             // 结果来了：缩着的那件让开，它再走一格时自己回来（mac endProgress）。先记进最近的提示，再看排不排（排着的可能到最后也没露过面）
             _ = Activities.RemoveAll(item => item.Id == ProgressId);
-            if (!outside)
-            {
-                Remember(title, detail, tone, actions);
-            }
+            Remember(title, detail, tone, actions, source, image, glyph);
         }
 
         // H13：鼠标、键盘正在上面、那一张开着时来的新提示先排着（只留最新一条），离开、收起时原样换上；进行中那条的进度和结果原地换。
@@ -1830,22 +1827,27 @@ internal sealed unsafe partial class NoticeHost
     {
         _plate.Visibility = Visibility.Collapsed;
         _sourceBox.Visibility = Visibility.Visible;
-        // 上一条是带小图的（SetThumbnailLeading 改过这一格的大小和描边）：换回 22 的方格
-        _sourceBox.Width = 22;
-        _sourceImage.Width = 22;
-        _sourceImage.Height = 22;
-        _sourceImage.BorderThickness = new Thickness(0);
-        PaintSource(_sourceImage, source);
+        PaintSourceLeading(_sourceBox, _sourceImage, _badge, _badgeIcon, source, tone);
+    }
 
-        _badge.Visibility = tone == NoticeTone.Normal ? Visibility.Collapsed : Visibility.Visible;
+    private static void PaintSourceLeading(Grid box, Border image, Border badge, FontIcon badgeIcon, NoticeSource source, NoticeTone tone)
+    {
+        // 上一条是带小图的（PaintThumbnailLeading 改过这一格的大小和描边）：换回 22 的方格
+        box.Width = 22;
+        image.Width = 22;
+        image.Height = 22;
+        image.BorderThickness = new Thickness(0);
+        PaintSource(image, source);
+
+        badge.Visibility = tone == NoticeTone.Normal ? Visibility.Collapsed : Visibility.Visible;
         if (tone != NoticeTone.Normal)
         {
             // 小圆的底是语气色、一圈卡片的底色把它和图标隔开（mac 黑圈）；上面白「!」，取得到 InfoBar 那组圆底符号就用它（和圆一样大）
             var (symbol, size) = ToneSymbol(tone);
-            _badge.Background = new SolidColorBrush(ToneColor(tone));
-            _badge.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Black);
-            _badgeIcon.Glyph = symbol;
-            _badgeIcon.FontSize = size == PlateSize ? BadgeSize - 3 : 7;
+            badge.Background = new SolidColorBrush(ToneColor(tone));
+            badge.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Black);
+            badgeIcon.Glyph = symbol;
+            badgeIcon.FontSize = size == PlateSize ? BadgeSize - 3 : 7;
         }
     }
 
@@ -1915,16 +1917,21 @@ internal sealed unsafe partial class NoticeHost
     {
         _plate.Visibility = Visibility.Collapsed;
         _sourceBox.Visibility = Visibility.Visible;
-        _sourceBox.Width = 26;
-        _sourceImage.Width = 26;
-        _sourceImage.Height = 18;
-        _sourceImage.CornerRadius = new CornerRadius(4);
-        _sourceImage.BorderThickness = new Thickness(0.5);
-        _sourceImage.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(64, 255, 255, 255));
-        _sourceImage.Child = null;
+        PaintThumbnailLeading(_sourceBox, _sourceImage, _badge, image);
+    }
+
+    private static void PaintThumbnailLeading(Grid box, Border image, Border badge, ImageSource picture)
+    {
+        box.Width = 26;
+        image.Width = 26;
+        image.Height = 18;
+        image.CornerRadius = new CornerRadius(4);
+        image.BorderThickness = new Thickness(0.5);
+        image.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(64, 255, 255, 255));
+        image.Child = null;
         // 长图、竖图只露开头那一截（mac FlyCard.visiblePart）
-        _sourceImage.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top };
-        _badge.Visibility = Visibility.Collapsed;
+        image.Background = new ImageBrush { ImageSource = picture, Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top };
+        badge.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>
@@ -2337,7 +2344,7 @@ internal sealed unsafe partial class NoticeHost
 
         if (!same)
         {
-            Remember(title, detail, NoticeTone.Normal, actions);
+            Remember(title, detail, NoticeTone.Normal, actions, glyph: AlarmGlyph);
         }
 
         host.ShowPin();

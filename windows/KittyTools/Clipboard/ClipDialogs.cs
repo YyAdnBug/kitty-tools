@@ -39,6 +39,14 @@ internal sealed partial class ClipDialogHost : Grid
     /// <summary>管理收藏夹开着时的那张列表。</summary>
     private ClipGroupList? _groupList;
 
+    private Func<bool>? _undoGroup;
+
+    /// <summary>
+    /// 管理收藏夹开着时的 Ctrl+Z：撤销删掉的收藏夹（mac：能撤就撤，不看输入框里有没有字、焦点在不在里面），在输入框自己撤打的字之前接走，
+    /// 所以由面板最先问；正在改名时归改名的框。返回 false = 没有可撤的，照常交给输入框。
+    /// </summary>
+    public bool TryUndoGroup() => IsOpen && _undoGroup?.Invoke() == true;
+
     /// <summary>压暗层上能点的那一块（列表样式）。</summary>
     private readonly Button _scrim;
 
@@ -176,6 +184,7 @@ internal sealed partial class ClipDialogHost : Grid
         _saveButton = null;
         _confirmClear = null;
         _groupList = null;
+        _undoGroup = null;
     }
 
     /// <summary>备注：单行，Enter 保存、Esc 取消、空着保存 = 清除。</summary>
@@ -442,15 +451,6 @@ internal sealed partial class ClipDialogHost : Grid
         var input = Input(T("新建收藏夹"), string.Empty);
         var error = ErrorLine();
         var list = new ClipGroupList(model, text => SetError(error, text), () => Focus(input), animatesHeight: !_cards);
-        // Ctrl+Z 撤销删掉的收藏夹（mac：能撤就撤，不看输入框里有没有字）：在输入框自己撤打的字之前接走；正在改名的框是另一个，不归这里
-        input.PreviewKeyDown += (_, args) =>
-        {
-            if (args.Key == VirtualKey.Z && IsDown(VirtualKey.Control) && !IsDown(VirtualKey.Shift) && model.CanUndo())
-            {
-                args.Handled = true;
-                list.Undo();
-            }
-        };
         input.KeyDown += (_, args) =>
         {
             switch (args.Key)
@@ -491,6 +491,16 @@ internal sealed partial class ClipDialogHost : Grid
         done.Click += (_, _) => Close();
         Present(Title(T("管理收藏夹")), new[] { list, WithNameLimit(input, InputBox.Wrap(input)), error }, new[] { done }, beside: hints);
         _groupList = list;
+        _undoGroup = () =>
+        {
+            if (list.IsRenaming || !model.CanUndo())
+            {
+                return false;
+            }
+
+            list.Undo();
+            return true;
+        };
         Focus(input);
     }
 

@@ -334,6 +334,16 @@ internal static class ClipLensView
         }
 
         ClipboardService.Instance?.MarkOwnWrite();
+        // 同一时刻只有一个对勾（mac copied 只记一格）：1.2 秒里点了别的，上一个当场换回来
+        if (_copied is { } last)
+        {
+            last.Timer.Stop();
+            if (last.Icon != icon)
+            {
+                RestoreCopy(last.Icon);
+            }
+        }
+
         Motion.SwapGlyph(icon, Glyphs.Check);
         icon.Foreground = new SolidColorBrush(Theme.Value(0x34C759, 0x30D158));
         ScreenReader.AnnounceSettled(source, () => T("已复制 {0}", value));
@@ -342,10 +352,20 @@ internal static class ClipLensView
         timer.IsRepeating = false;
         timer.Tick += (_, _) =>
         {
-            Motion.SwapGlyph(icon, Glyphs.Copy);
-            icon.Foreground = Theme.SecondaryText();
+            _copied = null;
+            RestoreCopy(icon);
         };
         timer.Start();
+        _copied = (icon, timer);
+    }
+
+    /// <summary>正显示着对勾的那一格和换回来的计时；没有是 null。</summary>
+    private static (FontIcon Icon, Microsoft.UI.Dispatching.DispatcherQueueTimer Timer)? _copied;
+
+    private static void RestoreCopy(FontIcon icon)
+    {
+        Motion.SwapGlyph(icon, Glyphs.Copy);
+        icon.Foreground = Theme.SecondaryText();
     }
 
     public static Color ToColor(Rgba color) => Windows.UI.Color.FromArgb(

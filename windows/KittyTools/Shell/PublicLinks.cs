@@ -706,7 +706,7 @@ internal static partial class PublicLinks
         var seconds = notice.Duration ?? NoticeRules.Seconds(false, error: tone == NoticeTone.Error, warning: tone == NoticeTone.Warning,
             hasDetail: notice.Body is not null, hasActions: actions.Any(action => action.Opens), length: SettingsService.Current.NoticeLength);
         Log.Info($"links.show {sender.LogName} {notice.Level}");
-        void Remember() => NoticeHost.Remember(notice.Title, notice.Body ?? string.Empty, tone, actions);
+        void Remember() => NoticeHost.Remember(notice.Title, notice.Body ?? string.Empty, tone, actions, source);
         // 全屏程序正占着：同系统通知，不弹，只记进最近的提示。它正带按钮问着你（PublicLinks.Ask）时又来的多半就是催这一问的
         // （Claude Code 等几秒会发「需要你确认」），排到你点完再出就是一句过时的话，也只记
         if (quiet || IsAskingFor(sender.Key))

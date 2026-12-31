@@ -1772,13 +1772,23 @@ public sealed partial class ClipboardPanel : UserControl
         _dialogKey = _dialogs.IsOpen && !_dialogs.IsConfirmingClear;
         _wasEmpty = SearchBox.Text.Length == 0;
         _wasAtEnd = SearchBox.SelectionLength == 0 && SearchBox.SelectionStart == SearchBox.Text.Length;
-        if (!_active || _composing || e.Key == (VirtualKey)0xE5 || _dialogs.IsOpen)
+        if (!_active || _composing || e.Key == (VirtualKey)0xE5)
         {
             return;
         }
 
         var control = IsDown(VirtualKey.Control);
         var shift = IsDown(VirtualKey.Shift);
+        if (_dialogs.IsOpen)
+        {
+            if (e.Key == VirtualKey.Z && control && !shift && _dialogs.TryUndoGroup())
+            {
+                e.Handled = true;
+            }
+
+            return;
+        }
+
         var eaten = false;
         if (e.Key == VirtualKey.Z && control && !shift && Store?.CanUndo == true && (!_palette.IsOpen || _wasEmpty))
         {

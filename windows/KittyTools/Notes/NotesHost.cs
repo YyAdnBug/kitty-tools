@@ -147,7 +147,12 @@ internal static partial class NotesHost
         _readingSelection = true;
         try
         {
-            OverlayHost.Hide(restoreForeground: true);
+            // 固定着、键盘在别的程序里的剪贴板面板不动（mac yieldKeyForSelection 只收是 key 的）
+            if (OverlayHost.HasKeyboard)
+            {
+                OverlayHost.Hide(restoreForeground: true);
+            }
+
             if (TranslateHost.IsVisible && Foreground.IsOurs(Foreground.Get()))
             {
                 TranslateHost.Hide(restoreForeground: true);

@@ -118,6 +118,9 @@ internal sealed partial class ClipGroupList : Grid
 
     public void DeleteSelected() => Delete(_selected);
 
+    /// <summary>正在某一行里改名。</summary>
+    public bool IsRenaming => _renaming is not null;
+
     public void Undo()
     {
         _model.Undo();

@@ -276,5 +276,6 @@ internal static partial class PublicLinks
 
     /// <summary>记进最近的提示：它问的那句，和你点了哪个（null = 没有选择）。</summary>
     private static void Remember(Question question, int? button)
-        => NoticeHost.Remember(question.Ask.Title, button is { } index ? T("点了「{0}」", question.Ask.Buttons[index]) : T("没有选择"), NoticeTone.Normal, Array.Empty<NoticeAction>());
+        => NoticeHost.Remember(question.Ask.Title, button is { } index ? T("点了「{0}」", question.Ask.Buttons[index]) : T("没有选择"),
+            NoticeTone.Normal, Array.Empty<NoticeAction>(), new NoticeSource(question.Sender.Name, question.Sender.Path));
 }

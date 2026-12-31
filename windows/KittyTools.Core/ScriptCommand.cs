@@ -574,7 +574,7 @@ public static partial class ScriptText
 
     /// <summary>
     /// 列表脚本的这一行是不是还在等结果（mac isPending）：看得见的是上一次的、或者「正在运行…」（scriptline:-1），新的一遍正在跑。
-    /// pending：正在跑的是哪一条 + 哪组参数；shown：眼前这几行是哪一份的。别的脚本在跑不挡这一条的行。
+    /// pending：正在跑的是哪一条脚本；shown：眼前这几行是哪一条的（多打了一个字、换了参数在重跑的也算，mac 按脚本认）。别的脚本在跑不挡这一条的行。
     /// Enter 记下来等结果，Ctrl+Enter、Ctrl+C、Ctrl+1–9 只响一声：不对着旧的那一行动手。
     /// </summary>
     public static bool IsListPending(string target, string? pending, string? shown)

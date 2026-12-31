@@ -450,6 +450,9 @@ internal sealed partial class TranslateWindow : Window
 
     public bool IsVisible => _visible;
 
+    /// <summary>键盘在浮窗里（mac isKeyWindow）；还隐身着等第一帧的也算（马上就归它），不抢键盘露出来的不算。</summary>
+    public bool HasKeyboard => (_revealing && !_noActivate) || PInvoke.GetForegroundWindow() == _hwnd;
+
     public bool IsIncremental => _coordinator.Incremental;
 
     /// <summary>自检用（TranslateAppendProbe）；正常入口不碰。</summary>
@@ -551,7 +554,8 @@ internal sealed partial class TranslateWindow : Window
         }
 
         SetSourceQuietly(_coordinator.SourceText);
-        ShowCore(activate: true, Placement.Last, fromTop: !_visible);
+        // 划词没取到字时照「浮窗位置」放（mac presentTranslate），自己按出来的在上次的位置
+        ShowCore(activate: true, missedSelection ? ConfiguredPlacement : Placement.Last, fromTop: !_visible);
         ActivateWindow();
         FocusSource();
         if (!keeps)
@@ -634,9 +638,13 @@ internal sealed partial class TranslateWindow : Window
         }
     }
 
+    /// <summary>
+    /// 「输入翻译」的快捷键：键盘在浮窗里才是收起；固定着、键盘在别的程序里时这一下是把键盘拿回来、原文全选（mac showInputTranslate），
+    /// 不然固定着的浮窗要按两次才能接着打字。
+    /// </summary>
     public void ToggleInput()
     {
-        if (_visible && !_noActivate)
+        if (_visible && !_noActivate && HasKeyboard)
         {
             Hide(restoreForeground: true, ends: true, fades: true);
             return;
@@ -779,9 +787,14 @@ internal sealed partial class TranslateWindow : Window
             ScrollHome.Reset(_cardsScroll);
         }
 
-        Place(placement);
-        if (!_visible)
+        if (_visible)
         {
+            // 已经开着就不挪（mac present：anchor / atTop 只管新出现的），只跟着新内容改高
+            ResizeToContent();
+        }
+        else
+        {
+            Place(placement);
             _visible = true;
             // 内容刚刷新过，直接露面的第一帧偶尔是窗口的底色（浅色一块白、深色一块黑，--overlay-screen-test 量到）：
             // 隐身着露面、画上之后再显形，整扇淡入从显形开始（WindowReveal）。刚淡出的替身还在时直接盖住它，不再淡一遍（mac present）

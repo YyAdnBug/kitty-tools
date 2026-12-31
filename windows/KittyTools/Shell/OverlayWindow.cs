@@ -131,6 +131,9 @@ internal sealed unsafe class OverlayWindow : Window
 
     public HWND PasteTarget => _previousForeground;
 
+    /// <summary>固定着（只有剪贴板面板能固定）。</summary>
+    public bool IsPinned => _pinned;
+
     /// <summary>给启动器带一个查询（调试 / 从剪贴板等入口打开用）。</summary>
     public void SetLauncherQueryInner(string query) => _launcher?.SetQuery(query);
 
@@ -242,6 +245,11 @@ internal sealed unsafe class OverlayWindow : Window
         if (before != default && (!Foreground.IsOurs(before) || NoteEditing.Focused() is not null))
         {
             _previousForeground = before;
+        }
+        else if (TranslateHost.HasKeyboard && HotKeyBlocker.LastAppWindow is var app && RunningProcesses.IsOnScreen(app))
+        {
+            // 键盘在固定着的翻译浮窗里（它留在原处）：粘贴落回它前面那个程序（mac 的浮窗不换前台）
+            _previousForeground = new HWND(app);
         }
         else
         {
@@ -834,6 +842,9 @@ internal static class OverlayHost
 
     public static HWND PasteTarget => _window?.PasteTarget ?? default;
 
+    /// <summary>键盘在剪贴板面板、启动器里（mac isKeyWindow）。</summary>
+    public static bool HasKeyboard => _window is { IsVisible: true, HasKeyboard: true };
+
     /// <summary>剪贴板面板能不能出（PLAN-v29 C1）：剪贴板、片段有一个开着就行（剪贴板关着时面板里只剩片段）。</summary>
     private static bool Allowed(OverlayKind kind)
         => kind != OverlayKind.Clipboard || Features.IsOn(Feature.Clipboard) || Features.IsOn(Feature.Snippets);
@@ -862,7 +873,7 @@ internal static class OverlayHost
                 return;
             }
 
-            TranslateHost.Hide(restoreForeground: false);
+            TranslateHost.HideUnlessPinned();
             _window.ShowOverlay(kind);
             return;
         }
@@ -877,7 +888,7 @@ internal static class OverlayHost
             return;
         }
 
-        TranslateHost.Hide(restoreForeground: false);
+        TranslateHost.HideUnlessPinned();
         // 快速记一条（PLAN-v13）和剪贴板面板、启动器同位置，三块只开一个。
         NoteCaptureWindow.HideIfOpen();
         _window ??= new OverlayWindow();
@@ -886,6 +897,15 @@ internal static class OverlayHost
 
     /// <summary>收起；fades 见 OverlayWindow.HideOverlay（默认当场没：多半是别的界面要出来、要粘贴）。</summary>
     public static void Hide(bool restoreForeground, bool fades = false) => _window?.HideOverlay(restoreForeground, fades);
+
+    /// <summary>翻译浮窗要出来：固定着的剪贴板面板留在原处，别的让开（mac：键盘给了浮窗，没固定的自己收）。</summary>
+    public static void HideUnlessPinned()
+    {
+        if (_window is { IsPinned: false } window)
+        {
+            window.HideOverlay(restoreForeground: false);
+        }
+    }
 
     public static void AuditAccessibility() => _window?.AuditAccessibility();
 

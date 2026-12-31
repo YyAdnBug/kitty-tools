@@ -92,38 +92,8 @@ internal sealed class NoticeFace
             Margin = new Thickness(1, 0, 1 + gap, 0),
         };
 
-        // 外来提示的前导（mac IslandLeading .source）：22 的格子里是发送方程序的图标（命令行是圆角块上的命令提示符），
-        // 成功 / 警告 / 出错在右下角挂一个语气色的小圆（往外挪 3、一圈卡片底色隔开；信息不挂）。读屏不念（mac accessibilityHidden）
-        SourceImage = new Border { Width = 22, Height = 22 };
-        BadgeIcon = new FontIcon
-        {
-            Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        Badge = new Border
-        {
-            Width = NoticeHost.BadgeSize,
-            Height = NoticeHost.BadgeSize,
-            CornerRadius = new CornerRadius(NoticeHost.BadgeSize / 2),
-            BorderThickness = new Thickness(1.5),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            RenderTransform = new TranslateTransform { X = 3, Y = 3 },
-            Child = BadgeIcon,
-            Visibility = Visibility.Collapsed,
-        };
-        SourceBox = new Grid
-        {
-            Width = 22,
-            Height = 22,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, gap, 0),
-            Visibility = Visibility.Collapsed,
-        };
-        SourceBox.Children.Add(SourceImage);
-        SourceBox.Children.Add(Badge);
-        AutomationProperties.SetAccessibilityView(SourceBox, AccessibilityView.Raw);
+        (SourceBox, SourceImage, Badge, BadgeIcon) = MakeSourceBox(gap);
+        SourceBox.Visibility = Visibility.Collapsed;
 
         Title = new TextBlock
         {
@@ -257,6 +227,45 @@ internal sealed class NoticeFace
     {
         _fill.Fill = new SolidColorBrush(Theme.AccentColor);
         Motion.IslandFill(_fill, Math.Clamp(fraction, 0, 1), animate ? 0.2 : 0);
+    }
+
+    /// <summary>
+    /// 外来提示的前导（mac IslandLeading .source）：22 的格子里是发送方程序的图标（命令行是圆角块上的命令提示符），
+    /// 成功 / 警告 / 出错在右下角挂一个语气色的小圆（往外挪 3、一圈卡片底色隔开；信息不挂）。读屏不念（mac accessibilityHidden）。
+    /// 提示那一行和「最近的提示」里的每一行都用它，画什么由 NoticeHost.PaintSourceLeading / PaintThumbnailLeading 填。
+    /// </summary>
+    internal static (Grid Box, Border Image, Border Badge, FontIcon BadgeIcon) MakeSourceBox(double gap)
+    {
+        var image = new Border { Width = 22, Height = 22 };
+        var badgeIcon = new FontIcon
+        {
+            Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var badge = new Border
+        {
+            Width = NoticeHost.BadgeSize,
+            Height = NoticeHost.BadgeSize,
+            CornerRadius = new CornerRadius(NoticeHost.BadgeSize / 2),
+            BorderThickness = new Thickness(1.5),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            RenderTransform = new TranslateTransform { X = 3, Y = 3 },
+            Child = badgeIcon,
+            Visibility = Visibility.Collapsed,
+        };
+        var box = new Grid
+        {
+            Width = 22,
+            Height = 22,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, gap, 0),
+        };
+        box.Children.Add(image);
+        box.Children.Add(badge);
+        AutomationProperties.SetAccessibilityView(box, AccessibilityView.Raw);
+        return (box, image, badge, badgeIcon);
     }
 
     /// <summary>「不再接收」：一行小字（medium、white 0.75），透明底，悬停、按下也不换底，按下缩一点、淡一点；键盘够不着。</summary>
