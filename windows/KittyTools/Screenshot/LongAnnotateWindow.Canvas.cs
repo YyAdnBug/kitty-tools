@@ -890,8 +890,8 @@ internal sealed partial class LongAnnotateWindow
     }
 
     /// <summary>
-    /// 整张图切成几条一条条识字（Redaction.Slices：每条 4000 行、叠 200 行，各认自己管的那一段），手机号、邮箱、银行卡号、身份证号各加一块打码，
-    /// 一起记一步撤销。识着的时候照样能标，拖着标注就等松手再落。
+    /// 整张图认一遍（长的由 OcrService 切段），手机号、邮箱、银行卡号、身份证号、密钥各加一块打码（折行的密钥、私钥块要看整张图的行，
+    /// 所以接好了再找，PLAN-v64），一起记一步撤销。识着的时候照样能标，拖着标注就等松手再落。
     /// </summary>
     private async Task RedactAsync()
     {
@@ -901,15 +901,8 @@ internal sealed partial class LongAnnotateWindow
         string reason;
         try
         {
-            var slices = Redaction.Slices(_height, 4000, 200);
-            var found = new List<RectD>();
-            foreach (var (top, rows, ownTop, ownBottom) in slices)
-            {
-                var slice = new byte[_width * rows * 4];
-                Buffer.BlockCopy(_bgra, top * _width * 4, slice, 0, slice.Length);
-                var (_, lines) = await OcrService.RecognizeAsync(slice, _width, rows, joined: false);
-                found.AddRange(Redaction.Boxes(lines).Select(box => box.Offset(0, top)).Where(box => box.MidY >= ownTop && box.MidY < ownBottom));
-            }
+            var (_, lines) = await OcrService.RecognizeAsync(_bgra, _width, _height, joined: false);
+            var found = Redaction.Boxes(lines);
 
             // 正拖着标注就等松手再落：中途改了列表，松手记的那一步撤销会把打码一起撤掉
             while (_drag != Drag.None)
@@ -924,7 +917,7 @@ internal sealed partial class LongAnnotateWindow
 
             var existing = _document.Items.Where(item => item.Kind == AnnotationKind.Mosaic).Select(item => item.Rect);
             var areas = Redaction.Areas(found, new RectD(0, 0, _width, _height), existing, 3 * _scale, 2 * _scale);
-            Log.Info($"screenshot.long-auto-redact count={areas.Count} slices={slices.Count}");
+            Log.Info($"screenshot.long-auto-redact count={areas.Count} lines={lines.Count}");
             if (areas.Count > 0)
             {
                 _document.Commit(_document.Items.Concat(

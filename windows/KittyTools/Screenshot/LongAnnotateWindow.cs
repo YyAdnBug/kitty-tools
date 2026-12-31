@@ -1047,7 +1047,7 @@ internal sealed partial class LongAnnotateWindow
 
     /// <summary>
     /// 识字并拷贝（REVIEW G5）：认现在这张（裁过的认裁过的，打过码的认不出来，同 mac），文字放进剪贴板、窗口留着接着标。
-    /// 比引擎上限高的分段认（OcrService.RecognizeTallAsync）。
+    /// 长的切段分开认、像代码的一行一行原样（OcrService.RecognizeAsync，PLAN-v64）。
     /// </summary>
     private async Task RecognizeAsync()
     {
@@ -1072,7 +1072,7 @@ internal sealed partial class LongAnnotateWindow
                 return;
             }
 
-            var text = await OcrService.RecognizeTallAsync(bgra, width, height, SettingsService.Current.OcrJoinLines);
+            var (text, _) = await OcrService.RecognizeAsync(bgra, width, height, SettingsService.Current.OcrJoinLines);
             if (string.IsNullOrWhiteSpace(text))
             {
                 NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
@@ -1368,7 +1368,7 @@ internal sealed partial class LongAnnotateWindow
 
         // 日志可记 Text：自检时自己那条提示的字（打了几处码）
         Log.Info($"long-annotate.probe auto-redact added={masks.Count} samples={samples.Length} covered={hits} " +
-                 $"slices={Redaction.Slices(_height, 4000, 200).Count}");
+                 $"slices={OcrBands.Rows(_width, _height).Count}");
         var redacted = await ComposeAsync();
         if (redacted is not null)
         {

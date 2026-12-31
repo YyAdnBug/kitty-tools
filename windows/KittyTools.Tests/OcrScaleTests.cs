@@ -8,15 +8,6 @@ namespace KittyTools.Tests;
 public sealed class OcrScaleTests
 {
     [TestMethod]
-    public void Bands_CutOnBlankRowsAndCoverEverything()
-    {
-        // REVIEW G5：长图分段识字。空白行在 95、190：切在空白行之后；找不到空白（search 以内）就硬切在 100
-        CollectionAssert.AreEqual(new[] { (0, 96), (96, 95), (191, 59) }, OcrScale.Bands(250, 100, 20, row => row is 95 or 190));
-        CollectionAssert.AreEqual(new[] { (0, 100), (100, 100), (200, 50) }, OcrScale.Bands(250, 100, 20, _ => false));
-        CollectionAssert.AreEqual(new[] { (0, 80) }, OcrScale.Bands(80, 100, 20, _ => true));
-    }
-
-    [TestMethod]
     public void PadsWithTheMostCommonEdgeColor()
     {
         // 3 × 2，左上角一个别的颜色：四周补成多数的那种，原图原样在中间（REVIEW R350）
