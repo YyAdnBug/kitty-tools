@@ -91,7 +91,6 @@ public static partial class L10nTable
         ("点开能提前结束、推后 5 分钟", "Click to end early or push back 5 minutes"),
         ("只算一次性的提醒。十分钟以上只写分钟，最后十分钟按秒走。",
             "Only one-time reminders count. It shows minutes until the last ten minutes, then counts seconds."),
-        ("点开能暂停、切歌、拖进度", "Click to pause, skip, or scrub"),
         ("封面的颜色跟着每首歌变，封面太灰时用强调色。", "Artwork color changes with each song, and uses the accent color when the artwork is too gray."),
 
         // SettingsSummary：行尾的状态（日期按界面语言的 Culture）

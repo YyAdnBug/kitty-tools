@@ -546,18 +546,39 @@ internal sealed partial class SettingsWindow
         ReviewAndSave(found.Text, ScriptTemplates.SuggestedName(found.Text, found.Language), found.Language);
     }
 
-    /// <summary>新来的一段脚本（从剪贴板新建、拖进来导入）：先给看一眼全文、说存成什么、接下来怎么用，点了才存。</summary>
+    /// <summary>新来的一段脚本（从剪贴板新建、拖进来导入）：先给看一眼全文、说存成什么、接下来怎么用，点了才存。不是脚本的不给存（存了哪儿都不列）。</summary>
     private void ReviewAndSave(string text, string name, ScriptLanguage language)
     {
-        var summary = ScriptCommand.Parse(text, Path.Combine(ScriptLibrary.DefaultFolder, name), ScriptLibrary.PythonAvailable()) switch
+        var parsed = ScriptCommand.Parse(text, Path.Combine(ScriptLibrary.DefaultFolder, name), ScriptLibrary.PythonAvailable());
+        if (parsed is null && !IsScriptTemplate(name))
         {
+            NoticeHost.Show(T("「{0}」不是脚本，不能导入", name), ScriptCommand.ProblemText(ScriptProblem.Unsupported), NoticeTone.Warning);
+            return;
+        }
+
+        var summary = parsed switch
+        {
+            { Script: { Finder: not null } } => T("存成「{0}」，在资源管理器里右键就有它", name),
             { Script: { Keyword: { } keyword } } => T("存成「{0}」，在启动器里输 {1} 试试", name, keyword),
             { Script: { } script } => T("存成「{0}」，在启动器里按名字「{1}」找它", name, script.Title),
             { Problem: { } problem } => T("存成「{0}」，现在还跑不了：{1}", name, ScriptCommand.ProblemText(problem)),
-            _ => T("存成「{0}」", name),
+            _ => T("存成「{0}」。名字里带 .template.：这是要先填值的模板，不会列在启动器里；填好、把名字里的 .template. 去掉才会列出来", name),
         };
         ScriptTextWindow.ReviewNew(name, text, summary, () => SaveScript(text, name, language, edit: false));
     }
+
+    /// <summary>文件名带 .template. 的：要先填值，不列出来（ScriptCommand.Parse 是 null）。</summary>
+    private static bool IsScriptTemplate(string name) => name.Contains(".template.", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>存好之后提示里那一句：接下来怎么用（mac ScriptCandidate.nextStep）。</summary>
+    private static string ScriptNextStep(string text, string path) => ScriptCommand.Parse(text, path, ScriptLibrary.PythonAvailable()) switch
+    {
+        { Script: { Finder: not null } } => T("在资源管理器里右键就有它"),
+        { Script: { Keyword: { } keyword } } => T("在启动器里输 {0} 试试", keyword),
+        { Problem: { } problem } => T("现在还跑不了：{0}；改好就能用", ScriptCommand.ProblemText(problem)),
+        null => T("填好里面要填的值、把名字里的 .template. 去掉，才会列在启动器里"),
+        _ => T("在启动器里按名字找它"),
+    };
 
     private void NewScriptExample()
     {
@@ -579,9 +600,7 @@ internal sealed partial class SettingsWindow
             ScriptLibrary.Edit(path);
         }
 
-        var keyword = text.Split('\n').Take(40).Select(ScriptCommand.Field).OfType<(string Prefix, string Key, string Value)>()
-            .FirstOrDefault(field => field.Key == "keyword").Value;
-        NoticeHost.Show(T("已存成「{0}」", Path.GetFileName(path)), next ?? (keyword is { Length: > 0 } ? T("在启动器里输 {0} 试试", keyword) : T("在启动器里按名字找它")),
+        NoticeHost.Show(T("已存成「{0}」", Path.GetFileName(path)), next ?? ScriptNextStep(text, path),
             NoticeTone.Success, new NoticeAction(T("在资源管理器中显示"), () => LauncherOpeners.Reveal(path), Opens: true));
         if (_currentPage == "launcher")
         {

@@ -3705,13 +3705,13 @@ internal sealed partial class SettingsWindow : Window
         {
             var bookmarksOn = Browsers.BookmarkIds(settings).Contains(browser.Id);
             var (bookmarkText, bookmarkProblem) = bookmarksOn
-                ? StatusText(BrowserIndex.Status(browser.Id, history: false), false, T("书签文件里一条书签都没有"), T("没找到书签文件"))
+                ? StatusText(BrowserIndex.Status(browser.Id, history: false), false, T("书签文件里一条书签都没有"), T("没找到书签文件：先在 {0} 里存一个书签", browser.Name))
                 : (string.Empty, false);
             SettingsUi.SetDescription(bookmarkCard, bookmarkText, bookmarkProblem);
             historyCard.Visibility = bookmarksOn ? Visibility.Visible : Visibility.Collapsed;
             var historyOn = (settings.LauncherHistoryBrowsers ?? new List<string>()).Contains(browser.Id);
             var (historyText, historyProblem) = historyOn
-                ? StatusText(BrowserIndex.Status(browser.Id, history: true), true, T("浏览历史里还没有常去的网页"), T("没找到浏览历史文件"))
+                ? StatusText(BrowserIndex.Status(browser.Id, history: true), true, T("浏览历史里还没有常去的网页"), T("没找到浏览历史文件：先打开一次 {0}", browser.Name))
                 : (T("去过两次以上或手输过的网页，排在书签后面"), false);
             SettingsUi.SetDescription(historyCard, historyText, historyProblem);
         }
@@ -4580,7 +4580,7 @@ internal sealed partial class SettingsWindow : Window
                     joinPreview.Measure(new Windows.Foundation.Size(joinPreview.ActualWidth, double.PositiveInfinity));
                     Motion.HeightFrom(joinPreview, before, joinPreview.DesiredSize.Height, MotionCurve.Settle);
                 }
-            }, T("段和段之间保留换行：中文、日文的行直接接上，其它文字之间加空格。识字和截图翻译都看这个；只在本机用 Windows 的识字组件。框选里有二维码或条码时复制它的内容。")));
+            }, T("段和段之间保留换行：中文、日文的行直接接上，其它文字之间加空格；代码和终端里的字不接，换行和缩进照原样。识字和截图翻译都看这个；只在本机用 Windows 的识字组件。框选里有二维码或条码时复制它的内容。")));
         _content.Children.Add(SettingsUi.Row(joinPreview));
         Anchor("screenshot.pinText", AddToggle(T("钉图上的字可以直接选"), string.Empty,
             settings.PinSelectsText, value =>

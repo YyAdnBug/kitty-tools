@@ -424,7 +424,7 @@ public sealed class L10nTests
             }, false,
             "给大模型的讲解提示词和照着写的示例（issue #35，同 mac）"),
         ("KittyTools.Core/SettingsArchive.cs", new[] { "时间的写法不对" }, false, "读文件时的解析异常：接住了，界面上是整句的「读不出来」"),
-        ("KittyTools.Core/SettingsIndex.cs", Array.Empty<string>(), true,
+        ("KittyTools.Core/SettingsIndex.cs", new[] { "打开程序的快捷键", "给程序设快捷键" }, true,
             "每一行的搜索词（逗号隔开）：只进搜索，表里有英文的另外认英文（L10n.SearchForms）；行名有没有英文由 SettingsRowTitlesHaveEnglish 管"),
         ("KittyTools.Core/SetupRules.cs", new[] { "测试名只能是" }, false, "参数异常：开发时的错"),
         ("KittyTools.Core/SnippetRules.cs", new[] { "第{0}季度", "公元", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日" }, false,

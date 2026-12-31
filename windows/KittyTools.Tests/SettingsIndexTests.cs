@@ -61,7 +61,7 @@ public sealed class SettingsIndexTests
                  {
                      ("general", "permissions"), ("general", "sync"), ("general", "backup"), ("screenshot", "capture"), ("screenshot", "history"),
                      ("translate", "services"), ("translate", "lookup"), ("translate", "history"), ("notes", "deck"),
-                     ("launcher", "fileScope"), ("screenshot", "upload"), ("windowSwitcher", "windows"),
+                     ("launcher", "fileScope"), ("screenshot", "upload"), ("windowSwitcher", "windows"), ("island", "media"),
                  })
         {
             Assert.IsTrue(SettingsIndex.In(page, sub).Any(), $"{page}.{sub}");

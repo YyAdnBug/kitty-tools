@@ -30,7 +30,7 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 刘海岛 › 活动 ›「正在播放」的两行子行；返回的那个在「正在播放」拨了以后调：关着时两行变灰、橙字收起。跳动条听了又一直没声音时多一行橙字
+    /// 刘海岛 › 正在播放 总开关下面的两行；返回的那个在总开关拨了以后调：关着时两行变灰、橙字收起。跳动条听了又一直没声音时多一行橙字
     /// （mac IslandMediaPage，正在播放、跳动条都开着才有）。between：两行中间插什么（删掉了的「颜色」那一行，mac 排在歌词前面）。
     /// </summary>
     private Action<bool> AddIslandMediaRows(Action between)
@@ -48,7 +48,6 @@ internal sealed partial class SettingsWindow
         };
         var deaf = new TextBlock { Foreground = Theme.Caution(), TextWrapping = TextWrapping.Wrap };
         var silent = AddCard(SettingsUi.Row(deaf));
-        SettingsUi.MarkChild(silent);
         void Hearing(bool animate)
         {
             deaf.Text = NoticeAudio.Unsupported ? T("这台电脑的 Windows 版本听不了单个程序的声音，条摆着不动") : T("没听到声音。换首歌再看");
@@ -78,7 +77,6 @@ internal sealed partial class SettingsWindow
             }))));
         foreach (var row in rows)
         {
-            SettingsUi.MarkChild(row);
             SetCardEnabled(row, settings.CapsuleNowPlaying);
         }
 

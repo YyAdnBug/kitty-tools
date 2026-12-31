@@ -44,8 +44,8 @@ public static partial class L10nTable
             "With the pointer against an edge of the screen, each wheel notch changes brightness or volume by one step; rolling forward turns it up. With several screens, only the outer edges count; where two screens meet, the wheel scrolls as usual. Only notched mouse wheels: with Ctrl, Alt, Shift, or Win held, or in the apps excluded below, the wheel scrolls as usual. Volume shows the system volume flyout; brightness changes the screen under the pointer (a laptop’s own screen, or an external display with DDC/CI turned on in its menu) and shows the percentage in a notice."),
         ("指针在列表里的程序上时不平滑，上面的反向照旧。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动不平滑，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时照系统原样（也不反向）：系统不让普通程序碰它们的输入。",
             "While the pointer is over an app in this list, scrolling isn’t smoothed, but the reversing above still applies. Common virtual machines, remote desktop and remote control apps, full-screen games, and presentations aren’t smoothed automatically; add other games and apps that manage the wheel themselves. When an app running as administrator is in front, the wheel works the way the system does (no reversing either): Windows doesn’t let ordinary apps touch its input."),
-        ("普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调，按住 Alt 或 Win 能滚快、滚慢",
-            "An ordinary mouse wheel glides like a touchpad; adjust how long it glides and how far each notch goes, and hold Alt or Win to scroll faster or slower"),
+        ("普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调，按住 Alt 或 Win 能滚快、滚慢，按住 Ctrl 能平滑缩放",
+            "An ordinary mouse wheel glides like a touchpad; adjust how long it glides and how far each notch goes, hold Alt or Win to scroll faster or slower, and hold Ctrl to zoom smoothly"),
         ("在游戏、虚拟机、远程桌面这类自己管滚轮的程序里自动不平滑（反向照旧），也能自己加",
             "Automatically stops smoothing in apps that handle the wheel themselves, like games, virtual machines, and Remote Desktop (reversing still applies), and you can add your own"),
         // 英文搜索词：mac 那一串说的是 Option / Control

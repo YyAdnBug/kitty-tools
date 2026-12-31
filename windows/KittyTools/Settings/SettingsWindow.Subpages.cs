@@ -141,10 +141,12 @@ internal sealed partial class SettingsWindow
         ("windowSwitcher", "windows") => Glyphs.WindowStack,
         // 刘海岛的快捷动作（mac square.grid.2x2.fill）：Segoe 的 GridView
         ("island", "actions") => "\uF0E2",
+        // 正在播放（mac music.note）：Segoe 的 MusicNote
+        ("island", "media") => "\uEC4F",
         _ => Pages.FirstOrDefault(entry => entry.Tag == page).Glyph ?? FeatureIcons.General,
     });
 
-    /// <summary>页内的子页用这一页的颜色；通用的子页各管一摊，照系统设置里同类的那一行挑（mac SettingsSubpage.color）。</summary>
+    /// <summary>页内的子页用这一页的颜色；通用、刘海岛的子页各管一摊，照系统设置里同类的那一行挑（mac SettingsSubpage.color）。</summary>
     private static string SubpageFamily(string page, string sub) => (page, sub) switch
     {
         ("general", "permissions") => "clipboard",
@@ -152,6 +154,8 @@ internal sealed partial class SettingsWindow
         ("general", "backup") => "translate",
         ("general", "home") => "search",
         ("general", "external") => "command",
+        ("island", "actions") => "hotkeys",
+        ("island", "media") => "capture",
         _ => FamilyForPage(page),
     };
 
