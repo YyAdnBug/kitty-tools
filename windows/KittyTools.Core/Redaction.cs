@@ -1,11 +1,15 @@
-// 一键打码（PLAN-v18 S17，照 mac Screenshot/Redaction.swift，ee303f55）：打码托盘上的「自动」。在识出来的每一行里找手机号、邮箱、
-// 银行卡号、身份证号，各加一块普通打码标注（能挪、能删、能撤销）。这里是找哪几段、换成哪几块的纯函数，配单测；识字在
+// 一键打码（PLAN-v18 S17，照 mac Screenshot/Redaction.swift，ee303f55；密钥是 PLAN-v64，mac 41cd47d1）：打码托盘上的「自动」。在识出来的
+// 每一行里找手机号、邮箱、银行卡号、身份证号、密钥，各加一块普通打码标注（能挪、能删、能撤销）。这里是找哪几段、换成哪几块的纯函数，配单测；识字在
 // App 的 OcrService，什么时候跑、结果落进标注列表归截图遮罩。
 // 只认格式明确的几类，宁可漏也不乱打：卡号 15–19 位、按卡组织号段开头、过 Luhn；身份证号的地区码、出生日期、校验位都对得上——
 // 单靠 Luhn / 校验位，时间戳、订单号、雪花 ID 一成上下会碰巧过（mac 评审随机实测）。认出来的几段互相重叠时合成一段（隐私功能，
 // 宁可多盖，不能丢掉一段把号码露出半截）。
+// 密钥：固定开头的（sk-、ghp_、AKIA、AIza、JWT…）、Bearer 后面的、「API Key:」这类标签后面的；还有要看上下几行的三种（Matches）——
+// 折到下一行的后半截、标签和值被识字分成左右两块的、私钥块的正文。规矩另写一份、不用剪贴板过滤（ClipboardFilter）那份：识字会把 0 认成 O、
+// l 认成 1、少认一个字，按密钥的准确长度比会漏；那边认错了是丢掉一条剪贴板历史，得严，这边只是多盖一块。
 // Windows 和 mac 不一样的一处：Windows 的识字给的是一个个词的框（中日文一个字一个词），没有「这几个字在哪」，所以一行的字按词拼起来
-// （词之间一个空格），认出来的那一段盖住和它沾边的所有词的框；没有词框的行整行盖。
+// （词之间一个空格；挨得很近的是引擎拆开的一个词，不加——不然长密钥断成几截就认不出了），认出来的那一段盖住和它沾边的所有词的框；
+// 没有词框的行整行盖。
 using System.Text.RegularExpressions;
 
 namespace KittyTools.Core;
@@ -29,11 +33,189 @@ public static partial class Redaction
     [GeneratedRegex(@"(?:[0-9]{15,19}|[0-9]{4}(?:[ \-][0-9]{4}){2,3}(?:[ \-][0-9]{1,4})?)(?![0-9])")]
     private static partial Regex CardNumber();
 
+    // —— 找密钥的几条
+
+    /// <summary>密钥里的字：识字会夹进带变音的拉丁字母和西里尔字母（ø、у），也算；汉字不算。</summary>
+    private const string Letters = @"A-Za-z0-9_\-.\u00C0-\u024F\u0370-\u052F";
+
+    /// <summary>说明是密钥的标签：API Key、access_token、AWS_SECRET_ACCESS_KEY…（「API Ke」是识字吃掉了最后一个字）。</summary>
+    private const string Label =
+        @"(?i:(?:api|access|secret|private|client|auth|app|signing|encryption)[ _\-]?(?:access[ _\-]?)?(?:key?|token|secret)|token|secret)";
+
+    private const string Value = "[" + Letters + "+/=~]{16,}";
+
+    /// <summary>固定开头的密钥：OpenAI / Anthropic、Stripe、GitHub、Slack、GitLab、npm、Hugging Face、Google、JWT，AWS 的 Access Key ID。</summary>
+    [GeneratedRegex(
+        "(?:sk-|[sr]k_(?:live|test)_|gh[a-z]_|github_pat_|xox[a-z]-|glpat-|npm_|hf_|AIza|eyJ)[" + Letters + "]{16,}|A[KS]IA[A-Z0-9]{12,}")]
+    private static partial Regex KnownSecret();
+
+    /// <summary>标签（后面有冒号、等号，或者隔着空格）和 Bearer 后面的那一串（第 1 组）。</summary>
+    [GeneratedRegex(
+        "(?:" + Label + @"[""'”’]?(?:\s*[:=：]\s*[""'“‘]?|\s+)|(?i:bearer)\s+)(" + Value + ")", RegexOptions.CultureInvariant)]
+    private static partial Regex LabeledSecret();
+
+    /// <summary>整行只有标签（行首可以有别的字）。</summary>
+    [GeneratedRegex(Label + @"[""'”’]?\s*[:=：]?\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex SecretLabel();
+
+    /// <summary>整行只有一串值。</summary>
+    [GeneratedRegex(@"^[""'“‘]?" + Value + @"[""'”’]?,?$")]
+    private static partial Regex SecretValue();
+
+    /// <summary>行首的一整串（第 1 组），后面是行尾、空格或引号。</summary>
+    [GeneratedRegex(@"^\s*([" + Letters + @"+/~]{6,}={0,2})(?=$|[\s""'”’,])")]
+    private static partial Regex SecretTail();
+
+    [GeneratedRegex(@"BEGIN (?:[A-Z]+ ){0,2}PRIVATE KEY[\s\-\u2010-\u2015]*")]
+    private static partial Regex PrivateKeyHeader();
+
+    /// <summary>识字认出的一行：文字 + 行框（像素、左上原点）。</summary>
+    public readonly record struct Row(string Text, RectD Box);
+
+    /// <summary>整块图里每一行要打码的那几段（和 rows 一一对应）：一行里就认得出的（Ranges），加上要看上下几行才认得出的密钥。</summary>
+    public static List<List<(int Start, int Length)>> Matches(IReadOnlyList<Row> rows, int? thisYear = null)
+    {
+        var found = rows.Select(row => Ranges(row.Text, thisYear).Select(range => (range.Start, End: range.Start + range.Length)).ToList()).ToList();
+        for (var index = 0; index < rows.Count; index++)
+        {
+            var text = rows[index].Text;
+            // 私钥块：从 BEGIN 那行往下，一行行都是密文就盖，到 END 或别的字为止。横线识字常吃掉几根，不数它
+            if (PrivateKeyHeader().Match(text) is { Success: true } begin)
+            {
+                if (begin.Index + begin.Length < text.Length)
+                {
+                    found[index].Add((begin.Index + begin.Length, text.Length)); // .env 里整块写成一行的
+                }
+
+                for (var next = RowBelow(index, rows); next >= 0 && IsKeyBody(rows[next].Text); next = RowBelow(next, rows))
+                {
+                    found[next].Add((0, rows[next].Text.Length));
+                }
+
+                continue;
+            }
+
+            // 折行：密钥一直写到行尾，下一行又不比这行宽，接着的那一截也盖
+            if (Secrets(text) is { Count: > 0 } secrets && secrets[^1].End == text.Length)
+            {
+                var current = index;
+                while (RowBelow(current, rows) is >= 0 and var next &&
+                       rows[next].Box.Right <= rows[current].Box.Right + rows[current].Box.Height &&
+                       WrappedSecret(rows[next].Text) is { } rest)
+                {
+                    found[next].Add(rest);
+                    if (rest.End != rows[next].Text.Length)
+                    {
+                        break;
+                    }
+
+                    current = next;
+                }
+            }
+
+            // 设置页、表格：标签和值隔得远，识字分成左右两块
+            if (SecretLabel().IsMatch(text) && RowBeside(index, rows) is >= 0 and var value &&
+                SecretValue().IsMatch(rows[value].Text) && HasLetterAndDigit(rows[value].Text))
+            {
+                found[value].Add((0, rows[value].Text.Length));
+            }
+        }
+
+        return found.Select(Merged).Select(ranges => ranges.Select(range => (range.Start, range.End - range.Start)).ToList()).ToList();
+    }
+
+    /// <summary>一行里的密钥（按出现顺序）：固定开头的、Bearer 和标签后面的。都要有数字，免得盖掉连字符英文。</summary>
+    private static List<(int Start, int End)> Secrets(string text)
+    {
+        var found = new List<(int Start, int End)>();
+        foreach (Match match in KnownSecret().Matches(text))
+        {
+            if (StartsClean(text, match.Index, letters: true) && match.Value.Any(char.IsNumber))
+            {
+                found.Add((match.Index, match.Index + match.Length));
+            }
+        }
+
+        foreach (Match match in LabeledSecret().Matches(text))
+        {
+            var value = match.Groups[1];
+            if (HasLetterAndDigit(value.Value))
+            {
+                found.Add((value.Index, value.Index + value.Length));
+            }
+        }
+
+        return Merged(found);
+    }
+
+    /// <summary>
+    /// 折到下一行的那一截：行首一整串（后面是行尾、空格或引号），字母数字都有、或者大写跟在小写后面（最后剩的几个字常常没有数字）。
+    /// 「PORT=8080」「README.md」「Copied」都不像。
+    /// </summary>
+    private static (int Start, int End)? WrappedSecret(string text)
+    {
+        if (SecretTail().Match(text) is not { Success: true } match)
+        {
+            return null;
+        }
+
+        var tail = match.Groups[1];
+        var camel = tail.Value.Zip(tail.Value.Skip(1)).Any(pair => char.IsLower(pair.First) && char.IsUpper(pair.Second));
+        return camel || HasLetterAndDigit(tail.Value) ? (tail.Index, tail.Index + tail.Length) : null;
+    }
+
+    /// <summary>私钥块的正文：去掉空格、引号、「\n」以后 8 个字以上，全是字母、数字、+ / =。</summary>
+    private static bool IsKeyBody(string text)
+    {
+        var body = text.Where(character => !char.IsWhiteSpace(character) && !"\"'\\,".Contains(character)).ToList();
+        return body.Count >= 8 &&
+               body.All(character => character < 0x530 && (char.IsLetter(character) || char.IsAsciiDigit(character) || "+/=".Contains(character)));
+    }
+
+    private static bool HasLetterAndDigit(string text) => text.Any(char.IsLetter) && text.Any(char.IsNumber);
+
+    /// <summary>正下面那一行：左右有重叠，上下最多隔一行高；没有 -1。</summary>
+    private static int RowBelow(int index, IReadOnlyList<Row> rows)
+    {
+        var box = rows[index].Box;
+        return Enumerable.Range(0, rows.Count).Where(other => rows[other].Box is var below &&
+                below.MidY > box.Bottom && below.Y - box.Bottom <= box.Height && below.X < box.Right && below.Right > box.X)
+            .OrderBy(other => rows[other].Box.MidY).DefaultIfEmpty(-1).First();
+    }
+
+    /// <summary>同一行右边最近的那一块；没有 -1。</summary>
+    private static int RowBeside(int index, IReadOnlyList<Row> rows)
+    {
+        var box = rows[index].Box;
+        return Enumerable.Range(0, rows.Count).Where(other => rows[other].Box is var beside &&
+                beside.X >= box.Right && Math.Abs(beside.MidY - box.MidY) <= 0.5 * box.Height)
+            .OrderBy(other => rows[other].Box.X).DefaultIfEmpty(-1).First();
+    }
+
+    /// <summary>按出现顺序，重叠的合成一段。</summary>
+    private static List<(int Start, int End)> Merged(List<(int Start, int End)> found)
+    {
+        var merged = new List<(int Start, int End)>();
+        foreach (var range in found.OrderBy(range => range.Start))
+        {
+            if (merged.Count > 0 && merged[^1].End > range.Start)
+            {
+                merged[^1] = (merged[^1].Start, Math.Max(merged[^1].End, range.End));
+            }
+            else
+            {
+                merged.Add(range);
+            }
+        }
+
+        return merged;
+    }
+
     /// <summary>一行字里要打码的那几段（起点、长度；按出现顺序，重叠的合成一段）。thisYear：身份证号的出生年最多到哪年（单测注入）。</summary>
     public static List<(int Start, int Length)> Ranges(string text, int? thisYear = null)
     {
         var year = thisYear ?? DateTime.UtcNow.Year;
-        var found = new List<(int Start, int End)>();
+        var found = Secrets(text);
         foreach (Match match in Email().Matches(text))
         {
             if (!IsAssetName(match.Value))
@@ -66,20 +248,7 @@ public static partial class Redaction
             }
         }
 
-        var merged = new List<(int Start, int End)>();
-        foreach (var range in found.OrderBy(range => range.Start))
-        {
-            if (merged.Count > 0 && merged[^1].End > range.Start)
-            {
-                merged[^1] = (merged[^1].Start, Math.Max(merged[^1].End, range.End));
-            }
-            else
-            {
-                merged.Add(range);
-            }
-        }
-
-        return merged.Select(range => (range.Start, range.End - range.Start)).ToList();
+        return Merged(found).Select(range => (range.Start, range.End - range.Start)).ToList();
     }
 
     /// <summary>
@@ -172,96 +341,65 @@ public static partial class Redaction
     }
 
     /// <summary>
-    /// 识字结果里要盖的那几块（和识字同一个坐标系）：每一行按词拼成一串（词之间一个空格，同 Windows 识字给的写法），认出来的每一段盖住和它
-    /// 沾边的所有词的框（并起来）；没有词框的行有一段就整行盖。
+    /// 识字结果里要盖的那几块（和识字同一个坐标系）：每一行按词拼成一串，整张图的行一起找（Matches），认出来的每一段盖住和它沾边的所有词的框
+    /// （并起来）；没有词框的行有一段就整行盖。
     /// </summary>
     public static List<RectD> Boxes(IReadOnlyList<OcrLine> lines, int? thisYear = null)
     {
+        var assembled = lines.Select(Assemble).ToList();
+        var matches = Matches(lines.Select((line, index) => new Row(assembled[index].Text, line.Box)).ToList(), thisYear);
         var boxes = new List<RectD>();
-        foreach (var line in lines)
+        for (var row = 0; row < lines.Count; row++)
         {
-            if (line.Words is not { Count: > 0 } words)
+            foreach (var (start, length) in matches[row])
             {
-                if (Ranges(line.Text, thisYear).Count > 0)
+                var covered = (lines[row].Words ?? Array.Empty<OcrWord>())
+                    .Where((_, index) => assembled[row].Spans[index].Start < start + length && assembled[row].Spans[index].End > start)
+                    .Select(word => word.Box).ToList();
+                if (covered.Count == 0)
                 {
-                    boxes.Add(line.Box);
+                    boxes.Add(lines[row].Box);
+                    break;
                 }
 
-                continue;
-            }
-
-            var spans = new List<(int Start, int End)>();
-            var builder = new System.Text.StringBuilder();
-            foreach (var word in words)
-            {
-                if (builder.Length > 0)
-                {
-                    builder.Append(' ');
-                }
-
-                spans.Add((builder.Length, builder.Length + word.Text.Length));
-                builder.Append(word.Text);
-            }
-
-            foreach (var (start, length) in Ranges(builder.ToString(), thisYear))
-            {
-                RectD? union = null;
-                for (var index = 0; index < words.Count; index++)
-                {
-                    if (spans[index].Start < start + length && spans[index].End > start)
-                    {
-                        var box = words[index].Box;
-                        union = union is { } soFar ? RectD.FromLtrb(
-                            Math.Min(soFar.X, box.X), Math.Min(soFar.Y, box.Y), Math.Max(soFar.Right, box.Right), Math.Max(soFar.Bottom, box.Bottom)) : box;
-                    }
-                }
-
-                if (union is { } covered)
-                {
-                    boxes.Add(covered);
-                }
+                boxes.Add(RectD.FromLtrb(
+                    covered.Min(box => box.X), covered.Min(box => box.Y), covered.Max(box => box.Right), covered.Max(box => box.Bottom)));
             }
         }
 
         return boxes;
     }
 
-    /// <summary>
-    /// 长图（PLAN-v20 A1：长图标注里的「自动」）比识字能吃的最大边长还高时，切成几条一条条识字：每条最多 slice 行、相邻两条叠 overlap 行
-    /// （一行字压在切口上时下一条里它是完整的）。每条只认它「管」的那一段（Own：叠着的那截两条各管一半）——找到的框中心落在哪条管的
-    /// 那一段里就算哪条的，同一个号码不会在两条里各盖一块。图不高时就一条、管全部。
-    /// </summary>
-    public static List<(int Top, int Rows, int OwnTop, int OwnBottom)> Slices(int height, int slice, int overlap)
+    /// <summary>一行的词拼成一串，和每个词在里面的位置：词之间一个空格，两边都是西文、空不到字高 0.2 的不加（同 OcrText.JoinWords 的门槛，这里标点也算）。</summary>
+    private static (string Text, List<(int Start, int End)> Spans) Assemble(OcrLine line)
     {
-        var result = new List<(int, int, int, int)>();
-        if (height <= 0)
+        var spans = new List<(int Start, int End)>();
+        if (line.Words is not { Count: > 0 } words)
         {
-            return result;
+            return (line.Text, spans);
         }
 
-        slice = Math.Max(slice, 1);
-        overlap = Math.Clamp(overlap, 0, slice / 2);
-        if (height <= slice)
+        var builder = new System.Text.StringBuilder();
+        for (var index = 0; index < words.Count; index++)
         {
-            result.Add((0, height, 0, height));
-            return result;
-        }
-
-        var top = 0;
-        while (true)
-        {
-            var rows = Math.Min(slice, height - top);
-            var last = top + rows >= height;
-            var ownTop = top == 0 ? 0 : top + overlap / 2;
-            var ownBottom = last ? height : top + rows - (overlap - overlap / 2);
-            result.Add((top, rows, ownTop, ownBottom));
-            if (last)
+            var word = words[index];
+            if (builder.Length > 0)
             {
-                return result;
+                var previous = words[index - 1];
+                var height = Math.Max(previous.Box.Height, word.Box.Height);
+                var tight = height > 0 && word.Box.X - previous.Box.Right < 0.2 * height && word.Text.Length > 0 &&
+                            char.IsAscii(builder[^1]) && char.IsAscii(word.Text[0]);
+                if (!tight)
+                {
+                    builder.Append(' ');
+                }
             }
 
-            top += slice - overlap;
+            spans.Add((builder.Length, builder.Length + word.Text.Length));
+            builder.Append(word.Text);
         }
+
+        return (builder.ToString(), spans);
     }
 
     /// <summary>

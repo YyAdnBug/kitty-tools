@@ -1,4 +1,4 @@
-// 一键打码（PLAN-v18 S17）的单测，样本照 mac RedactionTests（ee303f55）：一行字里认哪几段（手机号、邮箱、过 Luhn 的卡号、
+// 一键打码（PLAN-v18 S17；密钥 PLAN-v64）的单测，样本和期望值照 mac RedactionTests（ee303f55、41cd47d1）：一行字里认哪几段（手机号、邮箱、过 Luhn 的卡号、
 // 过校验位的身份证号）、不认哪些（订单号、半截号码、紧挨着别的数字）；Windows 的词框怎么并成打码框、框怎么换成打码区域。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -70,6 +70,80 @@ public sealed class RedactionTests
         Assert.IsFalse(Redaction.IsIDNumber("1101051949123100", 2026));
     }
 
+    // —— 密钥（期望值照 mac findsSecrets / leavesOtherWordsAlone / findsSecretsAcrossRows；样本都是随手编的假密钥）
+
+    [TestMethod]
+    [DataRow("OPENAI_API_KEY=sk-proj-YhEU2tmwDmtauGoUADeT", "sk-proj-YhEU2tmwDmtauGoUADeT")]
+    [DataRow("用 sk-ant-api03-oGSAD9MATwjCeyøqWLCvq。", "sk-ant-api03-oGSAD9MATwjCeyøqWLCvq")]
+    [DataRow("ghp_3nfqQPzL13Zo0hCFtV1KDSz", "ghp_3nfqQPzL13Zo0hCFtV1KDSz")]
+    [DataRow("id AKIA2M63B3BFCY7S6IL ok", "AKIA2M63B3BFCY7S6IL")] // 少认了一个字
+    [DataRow("xoxb-422743015355-MYkDQh0JBfjr", "xoxb-422743015355-MYkDQh0JBfjr")]
+    [DataRow("Authorization: Bearer 61XXDR08vYtFOYtiN3y1gpuc", "61XXDR08vYtFOYtiN3y1gpuc")]
+    [DataRow("AWS_SECRET_ACCESS_KEY=at6BpvB1KID0u7Xzcns/wAQQ1KR4ZTcDz13Zv501", "at6BpvB1KID0u7Xzcns/wAQQ1KR4ZTcDz13Zv501")]
+    [DataRow("\"client_secret\": \"9PFvoXCjBYZ70HMiIDRMZXjP\",", "9PFvoXCjBYZ70HMiIDRMZXjP")]
+    [DataRow("ZHIPU_API_KEY=12360bf3447329fdfd84fa2a.8DNE2Vnu23Ff", "12360bf3447329fdfd84fa2a.8DNE2Vnu23Ff")]
+    public void FindsSecrets(string text, string secret) => CollectionAssert.AreEqual(new[] { secret }, Found(text));
+
+    [TestMethod]
+    public void LeavesOtherWordsAlone()
+    {
+        foreach (var text in new[]
+                 {
+                     "PORT=8080", "LOG_LEVEL=debug", "sk-organizer-product-description-long", "task-2024-roadmap-planning-document-v2",
+                     "Bearer authentication-is-required-here", "max_tokens: 1024", "API key 2026-12-30",
+                     "commit 8ee7b0b2f4a8ddf6e1f227d343ffba99", "Your access token expires in 30 days", "api_key: YOUR_API_KEY_GOES_HERE",
+                 })
+        {
+            Assert.AreEqual(0, Found(text).Count, text);
+        }
+    }
+
+    /// <summary>一行一行的样本：左边界、第几行；行高 20、行距 30、一个字宽 10（同 mac 的样本）。每行找到的几段用「|」连，行之间换行。</summary>
+    private static string Rows(params (string Text, double X, int Line)[] rows)
+    {
+        var found = Redaction.Matches(rows.Select(row => new Redaction.Row(row.Text, new RectD(row.X, row.Line * 30, row.Text.Length * 10, 20))).ToList(), 2026);
+        return string.Join("\n", found.Select((ranges, index) => string.Join("|", ranges.Select(range => rows[index].Text.Substring(range.Start, range.Length)))));
+    }
+
+    [TestMethod]
+    public void FindsSecretsAcrossRows()
+    {
+        // 折行的后半截
+        Assert.AreEqual(
+            "\nsk-proj-NmauD1P8KB5HA8pbC117U1\nfQ34iexbImMFqWFn3NqnKH4ceHqTJDxVThkCzLngq3wW3\nGdGWoFkV\n\n",
+            Rows(
+                ("$ cat .env", 0, 0), ("OPENAI_API_KEY=sk-proj-NmauD1P8KB5HA8pbC117U1", 0, 1),
+                ("fQ34iexbImMFqWFn3NqnKH4ceHqTJDxVThkCzLngq3wW3", 0, 2), ("GdGWoFkV", 0, 3), ("PORT=8080", 0, 4), ("README.md package.json", 0, 5)));
+        // 下一行比这行宽：不是折下来的
+        Assert.AreEqual(
+            "ghp_3nfqQPzL13Zo0hCFtV1KDSz\n",
+            Rows(("ghp_3nfqQPzL13Zo0hCFtV1KDSz", 0, 0), ("v0.12.1-beta 已经发布，下面这些是这一版改过的地方", 0, 1)));
+        // 私钥块
+        Assert.AreEqual(
+            "\n11W74T2yNyLzEBB3hHEJF00C+xMS4AwpxRsMoM80у+Ue1\nCF1Lg+wvkj51bZcOJWFt=\n\n",
+            Rows(
+                ("-----BEGIN RSA PRIVATE KEY--", 0, 0), ("11W74T2yNyLzEBB3hHEJF00C+xMS4AwpxRsMoM80у+Ue1", 0, 1),
+                ("CF1Lg+wvkj51bZcOJWFt=", 0, 2), ("-----END RSA PRIVATE KEY----", 0, 3), ("done", 0, 4)));
+        // 标签和值分成左右两块
+        Assert.AreEqual(
+            "\n\nc61d5b815173a47615da2cc9e60c636b\n",
+            Rows(("API Ke", 0, 0), ("Model", 0, 1), ("c61d5b815173a47615da2cc9e60c636b", 200, 0), ("gpt-5-2026-preview-build", 200, 1)));
+    }
+
+    [TestMethod]
+    public void SplitSecretsAreCoveredWhole()
+    {
+        // Windows 识字把一串密钥拆成挨得很近的几个词（标点处最常见）：照样认成一串，几个词的框并成一块；前面的标签不盖
+        static OcrWord Word(string text, double x) => new(text, new RectD(x, 10, text.Length * 8, 16));
+        var line = new OcrLine("key: sk- proj-NmauD7P8KB5 HA8pbW", new RectD(0, 10, 300, 16), new[]
+        {
+            Word("key:", 0), Word("sk-", 40), Word("proj-NmauD7P8KB5", 65), Word("HA8pbW", 194),
+        });
+        var boxes = Redaction.Boxes(new[] { line }, 2026);
+        Assert.AreEqual(1, boxes.Count);
+        Assert.AreEqual(RectD.FromLtrb(40, 10, 242, 26), boxes[0]);
+    }
+
     [TestMethod]
     public void WordsCoveredByARangeBecomeOneBox()
     {
@@ -104,30 +178,6 @@ public sealed class RedactionTests
         Assert.AreEqual(500, areas[1].Right);
         Assert.AreEqual(300, areas[1].Bottom);
         Assert.AreEqual(0, Redaction.Areas(boxes, area, areas, 3, 2).Count);
-    }
-
-    [TestMethod]
-    public void TallImagesAreSlicedWithOwnedBands()
-    {
-        // PLAN-v20 A1：长图一条条识字，相邻两条叠一截，各管一半、首尾相接不漏不重。
-        CollectionAssert.AreEqual(new[] { (0, 900, 0, 900) }, Redaction.Slices(900, 4000, 200));
-        var slices = Redaction.Slices(10_000, 4000, 200);
-        CollectionAssert.AreEqual(new[] { (0, 4000, 0, 3900), (3800, 4000, 3900, 7700), (7600, 2400, 7700, 10_000) }, slices);
-        foreach (var height in new[] { 4001, 7801, 30_000 })
-        {
-            var all = Redaction.Slices(height, 4000, 200);
-            Assert.AreEqual(0, all[0].OwnTop);
-            Assert.AreEqual(height, all[^1].OwnBottom);
-            for (var index = 1; index < all.Count; index++)
-            {
-                Assert.AreEqual(all[index - 1].OwnBottom, all[index].OwnTop, "管的那一段首尾相接");
-                Assert.IsTrue(all[index].Top < all[index - 1].Top + all[index - 1].Rows, "相邻两条叠着");
-            }
-
-            Assert.IsTrue(all.All(slice => slice.Rows <= 4000 && slice.Top + slice.Rows <= height));
-        }
-
-        Assert.AreEqual(0, Redaction.Slices(0, 4000, 200).Count);
     }
 
     [TestMethod]

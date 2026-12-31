@@ -336,7 +336,7 @@ public static class ScrollStitcher
             found = null;
         }
 
-        return found ?? Signature(a, b, attempts) ?? HalfPixel(a, b, attempts);
+        return found ?? Signature(a, b, attempts, heading) ?? HalfPixel(a, b, attempts);
     }
 
     /// <summary>两帧之间变了的第一行、最后一行（整行哈希）；没有变的是 (-1, -1)。</summary>
@@ -797,8 +797,11 @@ public static class ScrollStitcher
         };
     }
 
-    /// <summary>行签名粗筛 + 逐像素核对（mac signatureMatch）：前面几步都对不上时才走。</summary>
-    private static Match? Signature(ScrollFrame a, ScrollFrame b, List<ScrollAttempt>? attempts)
+    /// <summary>
+    /// 行签名粗筛 + 逐像素核对（mac signatureMatch）：前面几步都对不上时才走。heading：自动滚动正往哪边滚（0 = 手动，不管方向）——
+    /// 位移和它相反的不接（日志照记）：签名认的是「像」，列表里两行一样的内容会让它认反。
+    /// </summary>
+    private static Match? Signature(ScrollFrame a, ScrollFrame b, List<ScrollAttempt>? attempts, int heading)
     {
         if (ScrollOverlap.MatchDisplacement(a, b) is not { } result)
         {
@@ -806,7 +809,7 @@ public static class ScrollStitcher
         }
 
         attempts?.Add(new ScrollAttempt("sig", result.Dy, 0, 0, 0));
-        return result.Dy == 0 ? null : new Match(result.Dy, result.OverlapStart, result.OverlapEnd, result.First, result.Last);
+        return result.Dy == 0 || heading != 0 && Math.Sign(result.Dy) != heading ? null : new Match(result.Dy, result.OverlapStart, result.OverlapEnd, result.First, result.Last);
     }
 
     /// <summary>
