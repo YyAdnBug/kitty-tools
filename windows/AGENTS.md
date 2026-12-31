@@ -108,7 +108,7 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
     你们负责编译、单测、逐帧自检和真机，照 `REVIEW.md` 顶上「PLAN-v62」的顺序（R357–R478，手测 4295–5374）。做成 0.8.0，核完就停、**不发布**。
     **2026-12-31 在 Windows 上编过、单测全过、逐帧和逐块核过**，同日用户说发布，已发 0.8.0；结果和没测的在 `REVIEW.md`「0.8.0 发布」「Windows 上的核验结果」。
 46. `PLAN-v75.md`（图标和 mac 统一成一套，2027-01-01 用户「macOS 的 icon 跟 Windows 的 icon 都没有对齐……可能是两套 icon」）：自己画的图标字体换掉 Segoe，色块颜色、App 图标一起对齐。
-    **审查方在 Mac 上写的，没编译、没在 Windows 上看过**，2027-01-01 用户「直接提交到 Windows 分支，让 Windows 发一个新包」，已在 `windows` 上，做成 **0.8.1**：你们先编译、单测、在屏上看过再发；交接 `REVIEW.md` R479，手测 5393–5404。
+    审查方在 Mac 上写的，2027-01-01 用户「直接提交到 Windows 分支，让 Windows 发一个新包」；同日在 Windows 上编过、单测全过、逐张看过（图标小了一圈的几处按 mac 点数 × 1.29 补齐），已发 **0.8.1**。结果和没测的在 `REVIEW.md`「0.8.1 发布」，交接 `REVIEW.md` R479，手测 5393–5404。
 
 `PLAN.md` 是第一版的规格，后面几版没提到的地方照它。
 
@@ -207,6 +207,7 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
 - **布局**：剪贴板是单列透镜，启动器是单行，翻译浮窗分三层，还有搜索线、「动词 + 键帽」的底栏、两段式截图工具栏。
 - **图标**（PLAN-v75）：每个图标和 mac 那处是同一个意思、同一个样子。全部从 `Shell/Glyphs.cs` 取（每个常量写着对应的 mac 符号），字在随包的 `Resources/KittyIcons.ttf`（App.xaml 的 `SymbolThemeFontFamily`）；不走 XAML 字体的用 `Shell/IconShape.cs` 或 `MenuBitmaps` 照 `Shell/IconPaths.cs` 画。色块里的功能图标照旧是两边共用的 `Shell/FeatureIcons.cs`。
   **不要直接写 Segoe 的码点，也不要在代码里另画**：字体里没有的先在 Mac 上加（`icons/ui/<名字>.svg` + `codepoints.txt` 一行，跑 `swift -O icons/build-icons.swift ui`），单测 `IconFontTests` 会查。SF 符号只许用在 Apple 平台，新图标自己画，不描它的轮廓。
+  **字号写 mac 的点数 × 1.29**（这套字四周留边，直接写点数会小两成；PLAN-v75 §1），截图和录制的深色栏用 `SelectionOverlayWindow.BarGlyphSize`。
 - **刻度**：间距、各种文字用多大的字、颜色的值、强调色 8 色，以及强调色只用在哪些地方。
 - **动效**：七条曲线和它们的用法；回弹（bounce）不超过 0.25；系统关了动画效果时只留淡入淡出。
 - **文案**：功能名、设置项的名字和分组、提示语、更新日志的写法。同一个动作，全 App 用同一个名字、同一个图标。
