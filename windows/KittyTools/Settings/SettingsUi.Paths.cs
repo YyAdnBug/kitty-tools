@@ -101,6 +101,53 @@ internal static partial class SettingsUi
             text.Children.Add(paths);
         }
     }
+
+    /// <summary>橙字下面（命令那一行是后面）的「改给这个」（PLAN-v73 R462，mac HotKeyNoteText）；null = 收掉。</summary>
+    public static void SetReassign(Border card, Action? take)
+    {
+        if (card.Child is Grid row && row.Children.OfType<StackPanel>().FirstOrDefault(panel => panel.Name == CardTextName) is { } text)
+        {
+            SetReassign(text, take);
+        }
+    }
+
+    public static void SetReassign(Panel text, Action? take)
+    {
+        if (text.Children.OfType<HyperlinkButton>().FirstOrDefault(button => button.Name == ReassignName) is { } old)
+        {
+            text.Children.Remove(old);
+        }
+
+        if (take is null)
+        {
+            return;
+        }
+
+        var button = new HyperlinkButton
+        {
+            Name = ReassignName,
+            Content = T("改给这个"),
+            FontSize = 12,
+            Padding = new Thickness(0),
+            MinHeight = 0,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            // 不拿焦点：录制框一失焦就不录了，这颗也跟着收掉（同录制框里的 ⓧ）；键盘按 Enter
+            IsTabStop = false,
+            AllowFocusOnInteraction = false,
+        };
+        ToolTipService.SetToolTip(button, T("清掉原来的，把这个组合设给这一个（Enter）"));
+        button.Click += (_, _) => take();
+        if (text is Grid)
+        {
+            Grid.SetColumn(button, 1);
+            button.Margin = new Thickness(8, 0, 0, 0);
+        }
+
+        text.Children.Add(button);
+    }
+
+    private const string ReassignName = "Reassign";
 }
 
 /// <summary>横着排得下就一行（间距 6），排不下整个竖着排（间距 4）——mac 的 ViewThatFits。</summary>

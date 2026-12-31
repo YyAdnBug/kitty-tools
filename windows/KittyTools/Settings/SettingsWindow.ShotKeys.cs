@@ -226,7 +226,14 @@ internal sealed partial class SettingsWindow
         var binding = new ShotKeyBinding(key, modifiers);
         if (ShotKeys.Problem(binding, id, SettingsService.Current.ScreenshotKeys, GlobalBindings()) is { } problem)
         {
-            SetHotKeyMessage(action, problem);
+            // 截图里别的键占着：能「改给这个」；和全局快捷键撞的、固定的键只说（mac 同）
+            SetHotKeyMessage(action, problem, ShotKeys.Owner(binding, id, SettingsService.Current.ScreenshotKeys) is not { } owner ? null : () =>
+            {
+                SettingsService.Current.ScreenshotKeys = ShotKeys.Set(SettingsService.Current.ScreenshotKeys, owner.Id, null);
+                SettingsService.Save();
+                Log.Info("settings.hotkey-reassign from=shot");
+                RecordShotKey(action, key, modifiers);
+            });
             return;
         }
 

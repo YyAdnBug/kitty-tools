@@ -737,8 +737,6 @@ public static partial class L10nTable
         ("Ctrl+Shift+Esc 是系统快捷键", "Ctrl+Shift+Esc is a system shortcut"),
         ("很多软件里单按 Alt 会先激活菜单栏，连按两下会开了又关", "In many apps, pressing Alt alone activates the menu bar, so a double press opens and closes it"),
         ("中文输入法里单按 Shift 切中英文，连按两下会切过去再切回来", "In Chinese input methods, pressing Shift alone switches languages, so a double press switches there and back"),
-        ("和全局快捷键「{0}」重复（{1}已关闭）", "Same as the global shortcut “{0}” ({1} is off)"),
-        ("和命令「{0}」重复", "Same as the command “{0}”"),
         ("挪开的文件不会删，在数据目录里一个「damaged-日期-时间」的文件夹里。设置和钥匙串里的密钥不受影响。",
             "Moved files aren’t deleted; they’re in a “damaged-date-time” folder in the data folder. Settings and keys in Credential Manager aren’t affected."),
 
@@ -995,5 +993,7 @@ public static partial class L10nTable
         ("单击截下；滚轮换一层大小，Tab 只认整扇窗口。截图翻译、识字不认。选「网页里的也认」时，浏览器、用网页做界面的程序要被问一次才交出网页里的元素，第一次停到这种窗口上时多问一两次，那个程序会一直开着辅助功能的那一档到它退出。",
             "Click to capture; scroll to step a level larger or smaller, and Tab detects whole windows only. Not used by Translate Screenshot or Capture Text. With “Also in Web Pages”, browsers and apps built from web pages must be asked before they hand over elements, so the first hover over such a window asks once or twice more, and that app keeps its accessibility support on until it quits."),
         ("没找到浏览历史文件", "No browsing history file found"),
+        // 撞键「改给这个」（R462）
+        ("清掉原来的，把这个组合设给这一个（Enter）", "Remove it there and use it here (Enter)"),
     ];
 }

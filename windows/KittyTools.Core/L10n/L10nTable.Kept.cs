@@ -21,6 +21,5 @@ public static partial class L10nTable
         ("译文按原来的位置盖回图上", "Placed over the original text"),
         ("在翻译浮窗里看，能对比几个服务", "In the translation panel, to compare services"),
         ("没找到书签文件", "No bookmarks file found"),
-        ("和启动器命令「{0}」重复", "Already used by the Launcher command “{0}”"),
     ];
 }

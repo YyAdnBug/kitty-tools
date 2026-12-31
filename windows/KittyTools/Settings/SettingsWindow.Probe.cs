@@ -162,6 +162,9 @@ internal sealed partial class SettingsWindow
     internal string RowMessageForProbe(string action)
         => _hotKeyCards.TryGetValue(action, out var card) ? SettingsUi.DescriptionOf(card) : string.Empty;
 
+    /// <summary>那一行此刻的「改给这个」（没有是 null）。</summary>
+    internal Action? ReassignForProbe(string action) => _reassign is { } offer && offer.Action == action ? offer.Take : null;
+
     /// <summary>录着时按下了这个键（同 OnRecordKeyDown 算好修饰键之后那条路；不发真的按键）。</summary>
     internal void RecordKeyForProbe(string action, uint key, KittyTools.Core.HotKeyModifiers modifiers) => RecordKey(action, key, modifiers);
 

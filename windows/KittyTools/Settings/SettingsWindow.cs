@@ -5201,6 +5201,7 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>录完 / 清除 / 恢复默认后重建正看着的这一页（快捷键、启动器、窗口切换器）：焦点回到那一行的录制框（PLAN-v23 H9，mac 焦点留在录制框上）。</summary>
     private void RebuildKeepingRecorder(string action)
     {
+        _reassign = null;
         var focused = _hotKeyBoxes.TryGetValue(action, out var old) && old.FocusState != FocusState.Unfocused;
         BuildPage(_currentPage);
         if (_hotKeyBoxes.TryGetValue(action, out var box))
@@ -5241,9 +5242,21 @@ internal sealed partial class SettingsWindow : Window
         SetHotKeyMessage(action, message);
     }
 
-    /// <summary>那一行下面的橙字：录制时的提示、这个组合不能用；null = 回到注册失败的原因（没有就收起）。</summary>
-    private void SetHotKeyMessage(string action, string? message)
+    /// <summary>
+    /// 那一行下面的橙字：录制时的提示、这个组合不能用；null = 回到注册失败的原因（没有就收起）。
+    /// reassign：撞了键时「改给这个」要做的事（PLAN-v73 R462，mac HotKeyNote.reassign）——橙字下面一颗，录着时按 Enter 也是它。
+    /// </summary>
+    private void SetHotKeyMessage(string action, string? message, Action? reassign = null)
     {
+        if (reassign is not null)
+        {
+            _reassign = (action, reassign);
+        }
+        else if (_reassign?.Action == action)
+        {
+            _reassign = null;
+        }
+
         // 命令那一行的橙字另写在行下面（PLAN-v18 L3，.LauncherCommands.cs）
         if (IsCommand(action))
         {
@@ -5260,8 +5273,36 @@ internal sealed partial class SettingsWindow : Window
             ? null
             : ShellRuntime.Instance?.HotKeys.FailureFor(action));
         SettingsUi.SetDescription(card, text ?? string.Empty, problem: true);
+        SettingsUi.SetReassign(card, reassign);
         Announce(action, message);
     }
+
+    /// <summary>正写着「改给这个」的那一行和它要做的事。</summary>
+    private (string Action, Action Take)? _reassign;
+
+    /// <summary>撞了键：说和谁重复；能换的带上「改给这个」——清掉对方的，再照刚才那样做一遍（还和第三个撞着就接着说下一个）。</summary>
+    private void SetHotKeyConflict(string action, HotKeyConflict conflict, Action again)
+        => SetHotKeyMessage(action, conflict.Text, conflict.CanReassign ? () =>
+        {
+            if (conflict.Action is { } other)
+            {
+                SettingsDefaults.SetBinding(SettingsService.Current, other, new HotKeyBinding(0, HotKeyModifiers.None));
+            }
+            else if (conflict.Command is { } id)
+            {
+                DropCommandKey(id);
+            }
+
+            SettingsService.Save();
+            Log.Info($"settings.hotkey-reassign from={(conflict.Command is null ? "global" : "command")}");
+            // 没在录（右键「恢复默认」撞的）：热键现在就注册着，先放掉对方那个
+            if (_recordingAction is null)
+            {
+                ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
+            }
+
+            again();
+        } : null);
 
     /// <summary>录制被拒的橙字读屏看不到：主动播报一次（PLAN-v23 H10，mac AccessibilityNotification.Announcement）。</summary>
     private void Announce(string action, string? message)
@@ -5289,6 +5330,17 @@ internal sealed partial class SettingsWindow : Window
         if (e.Key == VirtualKey.Escape && !(IsMouse(action) && HeldModifiers().Length > 0))
         {
             StopRecording(action, null);
+            return;
+        }
+
+        // 写着「改给这个」时单按 Enter = 点它；按住不放连发过来的不算（mac guard !event.isARepeat）
+        if (e.Key == VirtualKey.Enter && _reassign is { } offer && offer.Action == action && HeldModifiers().Length == 0)
+        {
+            if (!e.KeyStatus.WasKeyDown)
+            {
+                offer.Take();
+            }
+
             return;
         }
 
@@ -5356,10 +5408,15 @@ internal sealed partial class SettingsWindow : Window
             return;
         }
 
-        // 和别的动作（关着的功能也算）、和启动器命令重复：不收，接着录（PLAN-v23 H3，mac HotKeyRecorder.save）
+        SaveGlobalKey(action, key, modifiers);
+    }
+
+    /// <summary>录下一个全局动作的键（连按两下是（键，无修饰））：和别的动作（关着的功能也算）、和启动器命令重复就不收，接着录（PLAN-v23 H3，mac HotKeyRecorder.save）。</summary>
+    private void SaveGlobalKey(string action, uint key, HotKeyModifiers modifiers)
+    {
         if (HotKeyConflicts.ForGlobal(action, key, modifiers, GlobalOwners(), CommandOwners()) is { } conflict)
         {
-            SetHotKeyMessage(action, conflict);
+            SetHotKeyConflict(action, conflict, () => SaveGlobalKey(action, key, modifiers));
             return;
         }
 
@@ -5430,18 +5487,7 @@ internal sealed partial class SettingsWindow : Window
             return;
         }
 
-        var key = ModifierTaps.VirtualKey(tap.Key);
-        // 别的动作已经是这个连按：不收（同一个键只认第一个；关着的功能也算，PLAN-v23 H3）
-        if (HotKeyConflicts.ForGlobal(action, key, HotKeyModifiers.None, GlobalOwners(), CommandOwners()) is { } conflict)
-        {
-            SetHotKeyMessage(action, conflict);
-            return;
-        }
-
-        SettingsDefaults.SetBinding(SettingsService.Current, action, new HotKeyBinding(key, HotKeyModifiers.None));
-        SettingsService.Save();
-        _recordingAction = null;
-        RebuildKeepingRecorder(action);
+        SaveGlobalKey(action, ModifierTaps.VirtualKey(tap.Key), HotKeyModifiers.None);
     }
 
     private void ClearHotKey(string action)
@@ -5488,7 +5534,7 @@ internal sealed partial class SettingsWindow : Window
         if (SettingsDefaults.Find(action) is { } definition &&
             HotKeyConflicts.ForGlobal(action, definition.VirtualKey, definition.Modifiers, GlobalOwners(), CommandOwners()) is { } conflict)
         {
-            SetHotKeyMessage(action, conflict);
+            SetHotKeyConflict(action, conflict, () => RestoreHotKey(action));
             return;
         }
 

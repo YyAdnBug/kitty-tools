@@ -340,7 +340,7 @@ internal static class SettingsProbe
             settings.LauncherCommandHotKeys = new Dictionary<string, string> { [kill] = "Ctrl+Alt+J" };
             window.RecordKeyForProbe(launcher, 'J', HotKeyModifiers.Control | HotKeyModifiers.Alt);
             await Task.Delay(150);
-            check(window.RowMessageForProbe(launcher).StartsWith("和启动器命令「", StringComparison.Ordinal),
+            check(window.RowMessageForProbe(launcher).StartsWith("和启动器里的「", StringComparison.Ordinal),
                 $"H3 和启动器命令撞：「{window.RowMessageForProbe(launcher)}」");
             settings.LauncherCommandHotKeys = commands;
         }
@@ -369,6 +369,25 @@ internal static class SettingsProbe
         window.RestoreHotKeyForProbe(launcher);
         await Task.Delay(300);
         check(SettingsDefaults.BindingFor(settings, launcher) == original, "右键「恢复默认」换回默认键");
+
+        // R462：和「截图历史」撞，点「改给这个」：它的清掉、存成启动器的；完了两边放回去
+        var history = new HotKeyBinding(0x7A, HotKeyModifiers.Control | HotKeyModifiers.Alt | HotKeyModifiers.Shift);
+        Invoke(window.RecorderForProbe(launcher));
+        await Task.Delay(200);
+        window.RecordKeyForProbe(launcher, history.VirtualKey, history.Modifiers);
+        await Task.Delay(150);
+        var take = window.ReassignForProbe(launcher);
+        check(take is not null, $"R462 撞了键有「改给这个」：「{window.RowMessageForProbe(launcher)}」");
+        take?.Invoke();
+        await Task.Delay(400);
+        check(SettingsDefaults.BindingFor(settings, launcher) == history && window.RecordingForProbe is null &&
+              SettingsDefaults.BindingFor(settings, HotKeyActions.ShotHistory).VirtualKey == 0,
+            "R462 点了「改给这个」：启动器拿到这个组合、截图历史清掉、停录");
+        window.RestoreHotKeyForProbe(launcher);
+        SettingsDefaults.SetBinding(settings, HotKeyActions.ShotHistory, history);
+        SettingsService.Save();
+        shell.HotKeys.RegisterAll(settings);
+        await Task.Delay(300);
 
         // H8：Delete 清除；H5 没键时的占位
         Invoke(window.RecorderForProbe(launcher));
