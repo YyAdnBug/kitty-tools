@@ -22,4 +22,9 @@ internal sealed partial class Settings
 
     /// <summary>右键里自己的脚本（mac finderMenuScripts）。</summary>
     public bool FinderMenuScripts { get; set; } = true;
+
+    // mac 按住 ⌥ 右键换出来的两项，Windows 做成单独的两项（默认不显示）；mac 没有这两个键，只在 Windows 之间同步
+    public bool FinderMenuCopyShellPath { get; set; }
+
+    public bool FinderMenuCopyStem { get; set; }
 }

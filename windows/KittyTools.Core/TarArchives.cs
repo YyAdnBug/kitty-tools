@@ -566,6 +566,74 @@ public static class TarArchives
         return name.Length == 0 ? "ISO" : name;
     }
 
+    /// <summary>
+    /// RAR 的主头标着「分卷」吗（mac isRARVolume；head 是包开头的几十个字节）：分卷的不交给 tar——RAR5 读到第一卷末尾它当成包结束了，没被切开的
+    /// 那几样解出来、照样退出 0，像是解完了。RAR4：7 字节的签名后是主头（类型 0x73），标志第 0 位；RAR5：8 字节的签名后是 CRC32、头大小、
+    /// 头类型（1 = 主头）、头标志（第 0 位：后面跟附加区大小），再是归档标志，第 0 位，都是变长整数。
+    /// </summary>
+    public static bool IsRarVolume(ReadOnlySpan<byte> head)
+    {
+        ReadOnlySpan<byte> four = [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00];
+        ReadOnlySpan<byte> five = [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00];
+        if (head.StartsWith(four))
+        {
+            return head.Length > 10 && head[9] == 0x73 && (head[10] & 1) != 0;
+        }
+
+        if (!head.StartsWith(five))
+        {
+            return false;
+        }
+
+        var index = 12;
+        if (Number(head, ref index) is null || Number(head, ref index) != 1 || Number(head, ref index) is not { } flags ||
+            ((flags & 1) != 0 && Number(head, ref index) is null))
+        {
+            return false;
+        }
+
+        return ((Number(head, ref index) ?? 0) & 1) != 0;
+
+        static ulong? Number(ReadOnlySpan<byte> bytes, ref int index)
+        {
+            ulong value = 0;
+            for (var shift = 0; index < bytes.Length && shift < 64; shift += 7)
+            {
+                var one = bytes[index++];
+                value |= (ulong)(one & 0x7F) << shift;
+                if ((one & 0x80) == 0)
+                {
+                    return value;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 带密码的一直问到对、或者用户取消（mac extract 的重问，没有次数上限）：unpack 拿着密码（头一回是 null）做一遍，asks 说这一遍是不是卡在密码上，
+    /// ask 问用户要（true = 刚才那个不对），给 null 是取消。取消时 Done 是 false、Result 是最后那一遍的。
+    /// </summary>
+    public static async Task<(bool Done, T Result)> UntilPasswordAsync<T>(Func<string?, Task<T>> unpack, Func<T, bool> asks, Func<bool, Task<string?>> ask)
+    {
+        string? password = null;
+        while (true)
+        {
+            var result = await unpack(password);
+            if (!asks(result))
+            {
+                return (true, result);
+            }
+
+            password = await ask(password is not null);
+            if (password is null)
+            {
+                return (false, result);
+            }
+        }
+    }
+
     // MARK: 出错
 
     /// <summary>tar 说要密码、或者密码不对（libarchive：「Passphrase required for this entry」「Incorrect passphrase」）：问用户要。</summary>

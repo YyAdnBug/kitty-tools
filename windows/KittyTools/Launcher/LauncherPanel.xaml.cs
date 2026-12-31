@@ -1937,7 +1937,12 @@ public sealed partial class LauncherPanel : UserControl
                 e.Handled = true;
                 // 从看得见的第一行数起（L6，同 mac 0.10.1：滚下去之后 Ctrl+1 是屏幕上第一行）
                 var number = _list.FirstVisible + (int)e.Key - (int)VirtualKey.Number1;
-                if (number < model.Results.Count)
+                if (number < model.Results.Count && model.IsPending(model.Results[number]))
+                {
+                    // 列表脚本正在重跑：等到的结果里这一格不一定还是它，不执行（mac handleCommand）
+                    SystemSound.Beep();
+                }
+                else if (number < model.Results.Count)
                 {
                     model.KeyRepeat = repeat;
                     model.Execute(model.Results[number]);

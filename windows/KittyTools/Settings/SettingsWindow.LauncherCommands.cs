@@ -589,7 +589,7 @@ internal sealed partial class SettingsWindow
 
     /// <summary>
     /// 一行的图标（mac CommandRow.icon / ScriptIconView）：脚本头部 icon 写的图片（线程池里读）或表情，别的是 20 的色块；
-    /// 图片读不出来时名字下面一行橙字原因（mac iconProblem，B2）。网址图标和启动器同一份缓存（ScriptIcons），下不下来的照旧是色块、不写原因。
+    /// 图片读不出来、网址图标下不下来时名字下面一行橙字原因（mac iconProblem，B2）。网址图标和启动器同一份缓存（ScriptIcons）。
     /// </summary>
     private static FrameworkElement CommandIcon(LauncherBuiltIn row, ScriptCommand? script, TextBlock problem)
     {
@@ -609,7 +609,13 @@ internal sealed partial class SettingsWindow
 
         if (icon is ScriptIcon.Remote remote)
         {
-            Draw(ScriptIcons.Remote(remote.Url, () => Draw(ScriptIcons.Remote(remote.Url, () => { }))));
+            Remote();
+
+            void Remote()
+            {
+                Draw(ScriptIcons.Remote(remote.Url, Remote));
+                Explain(ScriptIcons.Failure(remote.Url));
+            }
         }
 
         var images = new[] { script.Icon, script.IconDark }.OfType<ScriptIcon.Image>().Select(image => image.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -636,6 +642,11 @@ internal sealed partial class SettingsWindow
             // 脚本文件夹可能在网络盘上：读文件在线程池里（同 ScriptLibrary）
             var (bytes, failure) = await Task.Run(() => ReadScriptImages(shown, images));
             Draw(bytes);
+            Explain(failure);
+        }
+
+        void Explain(string? failure)
+        {
             if (failure is not null)
             {
                 problem.Text = failure;
@@ -665,6 +676,10 @@ internal sealed partial class SettingsWindow
                 else if (string.Equals(path, shown, StringComparison.OrdinalIgnoreCase))
                 {
                     bytes = File.ReadAllBytes(path);
+                    if (!ScriptIconCache.IsImage(bytes))
+                    {
+                        (bytes, failure) = (null, failure ?? T("图标不是图片"));
+                    }
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

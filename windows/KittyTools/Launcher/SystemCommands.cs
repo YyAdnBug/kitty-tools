@@ -5,8 +5,10 @@
 // 不做「全部退出」「推出全部磁盘」（PLAN-v9 L5 已定）。目标 id 沿用旧的六个（使用记录按它累计），新加的用 mac 的关键词。
 // 搜索中英都认（PLAN-v37 C，mac SystemCommands.items）：标题按界面语言，中文原文、口语叫法（连拼音、首字母）、关键词、英文名都进搜索名。
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 using Windows.Win32;
 
 namespace KittyTools;
@@ -121,10 +123,8 @@ internal static partial class SystemCommands
                     Process.Start(new ProcessStartInfo("explorer.exe", "shell:RecycleBinFolder") { UseShellExecute = true });
                     return true;
                 case EmptyRecycleBin:
-                    // SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND：确认已经在启动器里做过（上膛）。
-                    var result = EmptyRecycleBinNative(IntPtr.Zero, null, 0x1 | 0x2 | 0x4);
-                    // 回收站本来就是空的会返回 E_UNEXPECTED，不算失败。
-                    return result == 0 || result == unchecked((int)0x8000FFFF);
+                    _ = EmptyRecycleBinAsync();
+                    return true;
                 case SignOut:
                     return RunShutdown("/l");
                 case Restart:
@@ -149,10 +149,51 @@ internal static partial class SystemCommands
         }
         catch (Exception ex)
         {
-            error = ex.Message;
+            Log.Error("launcher.command-failed", ex);
+            error = ErrorText.For(ex);
             return false;
         }
     }
+
+    /// <summary>
+    /// 清空回收站（mac emptyTrash）：先数一下，空的只说一声；清（几千个要好几秒）在线程池里，做完说清了几个。确认已经在启动器里做过（上膛）。
+    /// 数不出来的照样清，清完不写几个。
+    /// </summary>
+    private static async Task EmptyRecycleBinAsync()
+    {
+        var (count, result) = await Task.Run(() =>
+        {
+            var info = new RecycleBinInfo { Size = (uint)Unsafe.SizeOf<RecycleBinInfo>() };
+            var known = SHQueryRecycleBin(null, ref info) == 0;
+            // SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND；本来就是空的会返回 E_UNEXPECTED
+            return known && info.Items == 0 ? (0, unchecked((int)0x8000FFFF)) : (info.Items, EmptyRecycleBinNative(IntPtr.Zero, null, 0x1 | 0x2 | 0x4));
+        });
+        Log.Info($"launcher.empty-recycle items={count} code=0x{result:X8}");
+        if (result == unchecked((int)0x8000FFFF))
+        {
+            NoticeHost.Show(T("回收站是空的"), string.Empty, NoticeTone.Normal);
+        }
+        else if (Marshal.GetExceptionForHR(result) is { } problem)
+        {
+            NoticeHost.Show(T("没能清空回收站"), ErrorText.For(problem), NoticeTone.Error);
+        }
+        else
+        {
+            NoticeHost.Show(T("已清空回收站"), count > 0 ? T("{0} 个项目", count) : string.Empty, NoticeTone.Success);
+        }
+    }
+
+    /// <summary>SHQUERYRBINFO（x64 / ARM64 按 8 对齐）。</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RecycleBinInfo
+    {
+        public uint Size;
+        public long Bytes;
+        public long Items;
+    }
+
+    [LibraryImport("shell32.dll", EntryPoint = "SHQueryRecycleBinW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int SHQueryRecycleBin(string? root, ref RecycleBinInfo info);
 
     /// <summary>屏幕保护程序：照「设置 › 个性化 › 锁屏界面 › 屏幕保护程序」里选的那个跑；没选时说一声。</summary>
     private static bool StartScreenSaver(out string error)

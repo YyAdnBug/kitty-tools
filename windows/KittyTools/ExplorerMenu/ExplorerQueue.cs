@@ -54,7 +54,7 @@ internal static class ExplorerQueue
         catch (Exception ex)
         {
             Log.Error("explorer.job-failed", ex);
-            report = () => NoticeHost.Show(T("没做成"), ex.GetType().Name, NoticeTone.Error);
+            report = () => NoticeHost.Show(T("没做成"), Core.ErrorText.For(ex), NoticeTone.Error);
         }
         finally
         {

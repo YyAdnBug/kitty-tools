@@ -764,12 +764,13 @@ public static class SettingsIndex
         // compressSkip / trashAfterExtract；Windows 没有 folders、openWith、newFile 模板、keys）
         Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,子菜单,扩展,tar");
         Row("finderMenu.items", null, "右键菜单",
-            "第一层,子菜单,收进,不显示,拷贝路径,复制路径,拷贝名称,图中文字,识字,翻译,钉图,钉到屏幕,移动到,复制到,压缩,解压,zip,7z,新建,文本文件,自定菜单,识别二维码,条形码,在旁边新建",
+            "第一层,子菜单,收进,不显示,拷贝路径,复制路径,拷贝名称,图中文字,识字,翻译,钉图,钉到屏幕,移动到,复制到,压缩,解压,zip,7z,新建,文本文件,自定菜单,识别二维码,条形码,在旁边新建,终端写法,引号,不带扩展名,去掉扩展名",
             "FinderMenuNewFile", "FinderMenuCopyPath", "FinderMenuCopyName", "FinderMenuCopyText", "FinderMenuTranslateText", "FinderMenuPin",
             "FinderMenuTransfer", "FinderMenuCopyTo", "FinderMenuCompress", "FinderMenuExtract",
             "FinderMenuTopNewFile", "FinderMenuTopCopyPath", "FinderMenuTopCopyName", "FinderMenuTopCopyText", "FinderMenuTopTranslateText",
             "FinderMenuTopPin", "FinderMenuTopTransfer", "FinderMenuTopCopyTo", "FinderMenuTopCompress", "FinderMenuTopExtract",
-            "FinderMenuScanCode", "FinderMenuNewBeside", "FinderMenuScripts", "FinderMenuTopScanCode", "FinderMenuTopNewBeside", "FinderMenuTopScripts");
+            "FinderMenuScanCode", "FinderMenuNewBeside", "FinderMenuScripts", "FinderMenuTopScanCode", "FinderMenuTopNewBeside", "FinderMenuTopScripts",
+            "FinderMenuCopyShellPath", "FinderMenuCopyStem", "FinderMenuTopCopyShellPath", "FinderMenuTopCopyStem");
         Row("finderMenu.icons", null, "菜单里显示图标", "图标,关闭图标,彩色,样式,统一,原生,系统菜单,对齐", "FinderMenuIcons");
         // 同 mac finderMenu.compressSkip：登记在页上「压缩为」下面「压缩时跳过 ›」那一行（子页里不登记，PLAN-v44 复查）
         Row("finderMenu.compressSkip", null, "压缩时跳过", "node_modules,.git,忽略,跳过,排除", "FinderCompressSkip");

@@ -391,25 +391,29 @@ internal static class ScriptLibrary
         return (scripts, problems);
     }
 
-    /// <summary>开头最多 8 KB：带 BOM 的按 BOM，合法的 UTF-8 按 UTF-8，不然按系统的 ANSI 代码页（GBK）。</summary>
+    /// <summary>开头最多 8 KB。</summary>
     private static string ReadHead(string path)
     {
         using var stream = File.OpenRead(path);
         var buffer = new byte[ScriptCommand.HeaderBytes];
-        var read = stream.Read(buffer, 0, buffer.Length);
-        var span = buffer.AsSpan(0, read);
-        if (span.StartsWith(new byte[] { 0xFF, 0xFE }))
+        return Decode(buffer.AsSpan(0, stream.Read(buffer, 0, buffer.Length)));
+    }
+
+    /// <summary>脚本文件的字节 → 字：带 BOM 的按 BOM，合法的 UTF-8 按 UTF-8，不然按系统的 ANSI 代码页（GBK）；认不出的字节是「\uFFFD」。</summary>
+    public static string Decode(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith(new byte[] { 0xFF, 0xFE }))
         {
-            return Encoding.Unicode.GetString(span[2..]);
+            return Encoding.Unicode.GetString(bytes[2..]);
         }
 
-        if (ScriptLaunch.LooksUtf8(span) || !span.ToArray().Any(value => value >= 0x80))
+        if (ScriptLaunch.LooksUtf8(bytes) || !bytes.ContainsAnyInRange((byte)0x80, (byte)0xFF))
         {
-            var text = Encoding.UTF8.GetString(span);
-            return text.TrimStart('﻿');
+            return Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
         }
 
-        return Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.ANSICodePage).GetString(span);
+        return Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.ANSICodePage, EncoderFallback.ReplacementFallback,
+            new DecoderReplacementFallback("\uFFFD")).GetString(bytes);
     }
 
     /// <summary>这条脚本此刻用的图标：深色下有 iconDark 用它（PLAN-v20 L1）。</summary>

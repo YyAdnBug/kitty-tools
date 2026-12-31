@@ -1,5 +1,6 @@
 // 启动器里脚本的一整页（PLAN-v41 复查 MD:74，照 mac LauncherModel+Scripts：review / output）：列表原地换成高 320 的一页，不再另开窗口。
-// - 看全文：从网上下载的脚本第一次跑之前，Enter「运行」（刚显示出来那 1 秒的 Enter 不算，看不见的字放不过）、Esc「返回」。
+// - 看全文：从网上下载的脚本第一次跑之前，Enter「运行」（刚显示出来那 1 秒的 Enter 不算）、Esc「返回」。全文在线程池里读（文件夹可能在网络盘上），
+//   没显示全的（超过 256 KB）、藏着看不见的字的、有认不出的字节的、读不出来的都不能在这里运行；看的时候文件又改了，重新给看一遍。
 // - 全部输出（mode full）：启动器留着、边跑边显示；跑完 Enter 粘贴、Ctrl+C 复制、Ctrl+R 重跑、Esc 返回；还在跑时 Esc 停。
 //   跑着时启动器收起了：接着跑，右下角挂「正在运行」带「停止」，跑完说结果（mac detach + deliver）。
 // 页的样子在 ScriptPageView，底栏和按键在 LauncherPanel。
@@ -20,14 +21,17 @@ internal sealed class ScriptPage
     /// <summary>true = 看全文那一页；false = 全部输出那一页。</summary>
     public required bool IsReview { get; init; }
 
-    /// <summary>看全文：显示出来的全文（看不见的字标成 ⟦U+…⟧）；读不出来是 null。</summary>
-    public string? Text { get; init; }
+    /// <summary>看全文：显示出来的全文（看不见的字标成 ⟦U+…⟧）；还没读到、读不出来是 null。</summary>
+    public string? Text { get; set; }
 
     /// <summary>看全文：有看不见的字，不能运行。</summary>
-    public bool Blocked { get; init; }
+    public bool Blocked { get; set; }
 
-    /// <summary>看全文：读不出来的原因（mac reading.problem）。</summary>
-    public string? Problem { get; init; }
+    /// <summary>看全文：读不出来、没显示全的原因，不能运行（mac reading.problem）。</summary>
+    public string? Problem { get; set; }
+
+    /// <summary>看全文：读的那一刻文件的修改时间；按「运行」时对不上就是又改过了。</summary>
+    public DateTime Modified { get; set; }
 
     /// <summary>显示出来的时刻（TickCount64）：看全文的 1 秒、输出页的「已 N 秒」都按它。</summary>
     public long ShownAt { get; set; } = Environment.TickCount64;
@@ -42,8 +46,8 @@ internal sealed class ScriptPage
 
     public CancellationTokenSource? Stop { get; set; }
 
-    /// <summary>看全文：看够 1 秒、读到了、没有看不见的字（mac isRunnable && isSettled）。</summary>
-    public bool IsRunnable => IsReview && Text is not null && !Blocked && Environment.TickCount64 - ShownAt >= LauncherModel.ReviewDwellMs;
+    /// <summary>看全文：看够 1 秒、读全了、没有看不见的字（mac isRunnable && isSettled）。</summary>
+    public bool IsRunnable => IsReview && Text is not null && !Blocked && Problem is null && Environment.TickCount64 - ShownAt >= LauncherModel.ReviewDwellMs;
 
     /// <summary>输出：粘贴、复制的那一份（去掉颜色码、结尾的换行）。</summary>
     public string Payload => ScriptText.Payload(Raw.ToString());
@@ -66,27 +70,58 @@ internal sealed partial class LauncherModel
     /// <summary>全部输出的脚本在跑着时启动器收起了的（跑完右下角说结果）。</summary>
     private readonly HashSet<ScriptPage> _detachedPages = new();
 
-    /// <summary>从网上下载的脚本：列表换成它的全文（mac showReview）。</summary>
+    /// <summary>看全文最多显示这么多（mac ScriptRunner.reviewLimit）。</summary>
+    private const int ReviewLimit = 256 * 1024;
+
+    /// <summary>从网上下载的脚本：列表换成它的全文（mac showReview）；先出「正在读取…」，读到了换上、从这时起算那 1 秒。</summary>
     private void ShowReview(ScriptCommand script, IReadOnlyList<string> arguments)
     {
-        string? text = null;
-        string? problem = null;
+        _armed = null;
+        var page = new ScriptPage { Script = script, Arguments = arguments, IsReview = true };
+        Page = page;
+        PageChanged();
+        Announce(T("这个脚本是从网上下载的，先看一眼再运行。按回车运行，按 Esc 返回"));
+        _ = ReadReviewAsync(page);
+    }
+
+    private async Task ReadReviewAsync(ScriptPage page)
+    {
+        var (text, problem, modified) = await Task.Run(() => ReadForReview(page.Script.Path));
+        if (text is not null)
+        {
+            (page.Text, page.Blocked) = ScriptText.Revealed(text);
+        }
+
+        page.Problem = problem;
+        page.Modified = modified;
+        page.ShownAt = Environment.TickCount64;
+        Log.Info($"script.review blocked={page.Blocked} problem={problem is not null}");
+        if (Page == page)
+        {
+            PageChanged();
+        }
+    }
+
+    /// <summary>读全文（线程池里）：只读显示得了的那么多；看到的和真会跑的不是同一份字时给原因（mac ScriptReading.problem）。</summary>
+    private static (string? Text, string? Problem, DateTime Modified) ReadForReview(string path)
+    {
         try
         {
-            text = File.ReadAllText(script.Path);
+            var modified = File.GetLastWriteTimeUtc(path);
+            using var stream = File.OpenRead(path);
+            var bytes = new byte[ReviewLimit + 1];
+            var read = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
+            var shown = bytes.AsSpan(0, Math.Min(read, ReviewLimit));
+            var text = ScriptLibrary.Decode(shown);
+            return (text, read > ReviewLimit ? T("这个文件超过 {0} KB，下面只显示了开头。", ReviewLimit / 1024)
+                : !ScriptLaunch.LooksUtf8(shown) && text.Contains('\uFFFD') ? T("这个文件里有认不出的字节，显示出来的和真正会跑的可能不一样。")
+                : null, modified);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            problem = T("没能打开「{0}」", script.Title);
             Log.Warn($"script.review-read {ex.GetType().Name}");
+            return (null, ErrorText.For(ex), default);
         }
-
-        var (shown, blocked) = text is null ? ((string?)null, false) : ScriptText.Revealed(text);
-        _armed = null;
-        Page = new ScriptPage { Script = script, Arguments = arguments, IsReview = true, Text = shown, Blocked = blocked, Problem = problem };
-        PageChanged();
-        Announce(T("这个脚本是从网上下载的，先看一眼再运行。按回车运行，按 Esc 返回"));
-        Log.Info($"script.review blocked={blocked}");
     }
 
     /// <summary>看过了（Enter / 「运行」）：去掉下载标记，照常跑（mac approveReview）。</summary>
@@ -95,6 +130,13 @@ internal sealed partial class LauncherModel
         if (Page is not { IsReview: true } page || !page.IsRunnable)
         {
             Beep();
+            return;
+        }
+
+        // 看的时候文件又改了：再给看一遍，跑的只能是看过的那份字
+        if (File.GetLastWriteTimeUtc(page.Script.Path) != page.Modified)
+        {
+            ShowReview(page.Script, page.Arguments);
             return;
         }
 

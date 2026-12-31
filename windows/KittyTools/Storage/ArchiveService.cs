@@ -705,7 +705,7 @@ internal static class ArchiveService
             writer.WriteNumber("appShortcutsDelay", HoldKeys.Delay(settings.AppShortcutsDelay));
             writer.WriteString("appShortcutsWinHoldKey", HoldKeys.Key(HoldKeys.Parse(settings.AppShortcutsHoldKey)));
             // PLAN-v33 资源管理器右键：键名和取值同 mac（finderMenu<名字>、finderCompressSkip、finderTrashAfterExtract；mac 注册了默认值，会导出）
-            foreach (var item in Enum.GetValues<ExplorerItem>())
+            foreach (var item in Enum.GetValues<ExplorerItem>().Where(ExplorerMenuRules.InMac))
             {
                 writer.WriteBoolean(ExplorerMenuRules.MacKey(item), ExplorerMenuHost.IsOn(settings, item));
                 // PLAN-v45：放不放第一层（mac finderMenuTop<名字>）

@@ -266,6 +266,12 @@ internal static partial class LauncherOpeners
     /// </summary>
     public static bool CanRecycle(string path) => Core.RecycleRecord.CanRecycle(path, KeptFolders.Value, SystemTrees.Value);
 
+    /// <summary>
+    /// 资源管理器右键「移动到 ▸」给不给移（mac FileMoves.protection）：只拦盘根、系统的几棵树和用户文件夹、桌面这些本身，它们里面的不拦
+    /// （没权限的系统自己会拒绝）。
+    /// </summary>
+    public static bool CanMove(string path) => Core.RecycleRecord.CanRecycle(path, KeptFolders.Value.Concat(SystemTrees.Value), Array.Empty<string>());
+
     private static readonly Lazy<string[]> KeptFolders = new(() =>
     {
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

@@ -168,7 +168,7 @@ internal static class ScriptRunner
         catch (Exception ex)
         {
             Log.Warn($"script.start-failed {ex.GetType().Name}");
-            return new Outcome(End.FailedToStart, Reason: script.Interpreter[0] == "py.exe" ? T("没找到 Python（py.exe）") : T("起不来：{0}", ex.Message));
+            return new Outcome(End.FailedToStart, Reason: script.Interpreter[0] == "py.exe" ? T("没找到 Python（py.exe）") : T("起不来：{0}", ErrorText.For(ex)));
         }
 
         lock (Live)

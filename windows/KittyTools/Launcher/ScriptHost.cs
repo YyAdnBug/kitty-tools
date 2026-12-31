@@ -86,7 +86,7 @@ internal static class ScriptHost
     public static string? Failure(ScriptRunner.Outcome outcome, ScriptCommand script) => outcome.End switch
     {
         ScriptRunner.End.Stopped => L10n.Id("script.stopped", "已停止"),
-        ScriptRunner.End.TimedOut => T("超过 {0} 秒没跑完，停掉了", script.Limit),
+        ScriptRunner.End.TimedOut => T("跑了 {0} 秒还没完；脚本里写 @kitty.timeout 能改", script.Limit),
         ScriptRunner.End.FailedToStart => outcome.Reason ?? L10n.Id("script.failedToStart", "起不来"),
         ScriptRunner.End.TooMuchOutput => T("输出太多，停掉了"),
         _ when outcome.ExitCode != 0 => ScriptText.LastLine(outcome.Error) ?? ScriptText.LastLine(outcome.Output) ?? T("退出码 {0}", outcome.ExitCode),

@@ -300,6 +300,9 @@ internal static class SettingsSyncFields
         Flag("FinderMenuScanCode", s => s.FinderMenuScanCode, (s, v) => s.FinderMenuScanCode = v);
         Flag("FinderMenuNewBeside", s => s.FinderMenuNewBeside, (s, v) => s.FinderMenuNewBeside = v);
         Flag("FinderMenuScripts", s => s.FinderMenuScripts, (s, v) => s.FinderMenuScripts = v);
+        // 只有 Windows 有的两项（PLAN-v69 §3.11，C 组）
+        Flag("FinderMenuCopyShellPath", s => s.FinderMenuCopyShellPath, (s, v) => s.FinderMenuCopyShellPath = v);
+        Flag("FinderMenuCopyStem", s => s.FinderMenuCopyStem, (s, v) => s.FinderMenuCopyStem = v);
         Flag("LauncherPathHidden", s => s.LauncherPathHidden, (s, v) => s.LauncherPathHidden = v);
         foreach (var item in Enum.GetValues<ExplorerItem>())
         {

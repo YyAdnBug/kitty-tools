@@ -1706,6 +1706,9 @@ internal sealed partial class LauncherModel
     private bool IsStaleFile(LauncherItem item)
         => LauncherStale.IsStale(_filesQuery, _filesListed, UserMovedSelection, Results.Count > 0 && Results[0].Id == item.Id);
 
+    /// <summary>列表脚本的这一行还在等结果（看得见的是上一次的、或者「正在运行…」；Core ScriptText.IsListPending）。</summary>
+    public bool IsPending(LauncherItem item) => ScriptText.IsListPending(item.Target, _listPending, _listResult?.Key);
+
     /// <summary>应用目录，起了别名的把别名加进能搜的名字（PLAN-v27 B5，同 mac：打别名的开头、拼音也能搜到；输完整的别名照旧排第一）。</summary>
     private static IEnumerable<LauncherItem> AppsWithAliases(AppCatalog catalog)
         => SettingsService.Current.LauncherAppAliases is { Count: > 0 } aliases
@@ -1920,7 +1923,7 @@ internal sealed partial class LauncherModel
         }
 
         // 文件还没查到、列表脚本还在跑：先记下这一下，到了执行第一条（mac runsWhenListed）
-        if (IsStaleFile(item) || (_listPending is not null && item.Target.StartsWith("scriptline:", StringComparison.Ordinal)))
+        if (IsStaleFile(item) || IsPending(item))
         {
             _runsWhenListed = true;
             return;
@@ -2190,8 +2193,8 @@ internal sealed partial class LauncherModel
     /// quit / hide / port 里有窗口的程序强制退出（上膛）。没有这个动作时响一声。</summary>
     public void CommandReturn(LauncherItem item)
     {
-        // 还没读到的文件夹、上一个词的文件：不对着它做（mac 只响一声）
-        if (_pathPending || IsStaleFile(item))
+        // 还没读到的文件夹、上一个词的文件、正在重跑的列表脚本上一次的行：不对着它做（mac 只响一声）
+        if (_pathPending || IsStaleFile(item) || IsPending(item))
         {
             Beep();
             return;
@@ -2567,6 +2570,13 @@ internal sealed partial class LauncherModel
     /// <summary>复制路径 / 网址 / 结果（Ctrl+Enter 的计算也走这里）；网址另有 Markdown 链接、标题。面板收起，轻提示说复制了什么。</summary>
     public void Copy(LauncherItem item, CopyFormat format = CopyFormat.Value, CalcCopy? calculation = null)
     {
+        // 列表脚本正在重跑：看得见的是上一次的结果，不拷它（mac copy）
+        if (IsPending(item))
+        {
+            Beep();
+            return;
+        }
+
         RanOn(item);
         if (item.Kind == LauncherKind.Calculation && item.Payload is null && calculation is null)
         {
@@ -3148,33 +3158,47 @@ internal sealed partial class LauncherModel
             if (argument.OptionFor(typed) is null || invocation.Arguments.Count <= invocation.Typing)
             {
                 var folded = LauncherMatch.Fold(typed);
-                var before = string.Join(" ", invocation.Arguments.Take(invocation.Typing).Select(ScriptText.Quoted));
-                var prefix = invocation.Keyword + " " + (before.Length > 0 ? before + " " : string.Empty);
-                foreach (var option in argument.Choices.Where(option => folded.Length == 0 ||
-                                                                      LauncherMatch.Fold(option.Title).Contains(folded, StringComparison.Ordinal)))
+                rows.AddRange(Filtered(folded, argument.Choices.Select(option =>
                 {
-                    rows.Add(new LauncherItem
+                    var (names, initials) = SearchTerms(folded, option.Title);
+                    return new LauncherItem
                     {
+                        Names = names,
+                        Initials = initials,
                         Kind = LauncherKind.Prompt,
                         Target = "script-option:" + option.Value,
                         Title = option.Title,
                         Subtitle = argument.Placeholder,
-                        Completion = prefix + ScriptText.Quoted(option.Title) + " ",
-                    });
-                }
-
+                        Completion = ScriptText.OptionCompletion(invocation, option.Title),
+                    };
+                })));
                 if (rows.Count > 0)
                 {
+                    rows.Add(ScriptItem(script, invocation.Arguments) with { Subtitle = T("从下面选一个「{0}」", argument.Placeholder) });
                     return (rows, false);
                 }
             }
+        }
+
+        // 没填够、下拉参数填的不是选项：说清还要什么、能选哪几个，列表脚本也不拿它去跑（mac invocationRows / startList）
+        var wants = invocation.IsMissing
+            ? T("输入「{0} 空格 {1}」", invocation.Keyword,
+                string.Join(" ", script.Arguments.Take(script.RequiredCount).Skip(invocation.Arguments.Count).Select(argument => argument.Placeholder)))
+            : script.InvalidChoice(invocation.Arguments) is { } bad
+                ? T("「{0}」不是「{1}」能选的：{2}", invocation.Arguments[bad], script.Arguments[bad].Placeholder,
+                    string.Join(" / ", script.Arguments[bad].Choices.Select(option => option.Title)))
+                : null;
+        if (wants is not null)
+        {
+            rows.Add(ScriptItem(script, invocation.Arguments) with { Subtitle = wants });
+            return (rows, false);
         }
 
         // 从网上下载、还没看过的列表脚本也不跑（mac invocationRows / startList 同一个条件）：看过全文去掉标记、脚本库重读完才跑
         if (script.Mode != ScriptMode.List || script.IsDownloaded)
         {
             var row = ScriptItem(script, invocation.Arguments);
-            if (script.IsDownloaded && !invocation.IsMissing && script.InvalidChoice(invocation.Arguments) is null)
+            if (script.IsDownloaded)
             {
                 row = row with { Subtitle = T("从网上下载的脚本，↩ 先看一眼") };
             }
@@ -3206,16 +3230,12 @@ internal sealed partial class LauncherModel
                 return (rows, false);
             }
 
-            // 自己过滤的：标题、说明、拼音、首字母都认（同搜应用），对得上的按匹配分排、同分照脚本给的顺序（mac filtered）
+            // 自己过滤的：标题、说明、拼音、首字母都认（Filtered）
             var filter = script.Filters ? LauncherMatch.Fold(string.Join(" ", invocation.Arguments)) : string.Empty;
-            var scored = new List<(LauncherItem Item, double Score)>(result.Lines.Count);
-            for (var index = 0; index < result.Lines.Count; index++)
+            rows.AddRange(Filtered(filter, result.Lines.Select((line, index) =>
             {
-                var line = result.Lines[index];
-                var (names, initials) = filter.Length > 0
-                    ? LauncherMatch.SearchTerms(line.Title, null, null, new[] { line.Title, line.Subtitle })
-                    : (new List<string>(), new List<string>());
-                var item = new LauncherItem
+                var (names, initials) = SearchTerms(filter, line.Title, line.Subtitle);
+                return new LauncherItem
                 {
                     Names = names,
                     Initials = initials,
@@ -3230,14 +3250,7 @@ internal sealed partial class LauncherModel
                     Payload = line.Value,
                     Completion = line.Autocomplete is { } complete ? invocation.Keyword + " " + complete : null,
                 };
-                var score = filter.Length > 0 ? LauncherMatch.Score(filter, item) : 1;
-                if (score > 0)
-                {
-                    scored.Add((item, score));
-                }
-            }
-
-            rows.AddRange(scored.OrderByDescending(entry => entry.Score).Select(entry => entry.Item));
+            })));
 
             // 自己过滤的按打的字一行都没剩：同样不出行（mac filtered 是空的就是空的）
             return (rows, false);
@@ -3251,6 +3264,19 @@ internal sealed partial class LauncherModel
         StartList(script, invocation.Arguments, key);
         return (new List<LauncherItem> { ListNote(script, T("正在运行…")) }, false);
     }
+
+    /// <summary>按打的字过滤用的叫法（标题、说明、拼音、首字母，同搜应用）；没打字时不去算。</summary>
+    private static (List<string> Names, List<string> Initials) SearchTerms(string filter, string title, string? subtitle = null)
+        => filter.Length > 0
+            ? LauncherMatch.SearchTerms(title, null, null, subtitle is null ? new[] { title } : new[] { title, subtitle })
+            : (new List<string>(), new List<string>());
+
+    /// <summary>对得上 filter 的（没打字是全部），按匹配分排、同分照原来的顺序（mac filtered）：自己过滤的列表脚本、下拉参数的选项。</summary>
+    private static IEnumerable<LauncherItem> Filtered(string filter, IEnumerable<LauncherItem> items)
+        => filter.Length == 0
+            ? items
+            : items.Select(item => (Item: item, Score: LauncherMatch.Score(filter, item))).Where(entry => entry.Score > 0)
+                .OrderByDescending(entry => entry.Score).Select(entry => entry.Item);
 
     private LauncherItem ListNote(ScriptCommand script, string text) => new()
     {
@@ -3288,9 +3314,7 @@ internal sealed partial class LauncherModel
                     return;
                 }
 
-                var failure = outcome.Succeeded
-                    ? null
-                    : outcome.Reason ?? ScriptText.LastLine(outcome.Error) ?? ScriptText.LastLine(outcome.Output) ?? T("退出码 {0}", outcome.ExitCode);
+                var failure = ScriptHost.Failure(outcome, script);
                 var lines = ScriptText.Lines(outcome.Output, script.Folder);
                 dispatcher?.TryEnqueue(() =>
                 {

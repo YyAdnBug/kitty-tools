@@ -5,14 +5,16 @@
 
 **状态：在 Mac 上写的，一行没编译、没跑单测、没上机（这台 Mac 没有 .NET）。** 分支 `claude/win-v62-launch-cc5fac`（从 `claude/win-v62` 的 `ba5a83d3` 切），交接 R417–R426，手测 4780–4859。
 第二轮（同日，接在 `babefbde` 后面）：另一份独立复查的 20 条改了 18 条，第 14 条在 settings 那边改，第 17 条不改（§8），接上别的块留的话（§3.10），再加 mac 当天中午的 `0eed7e1c`（列文件夹时地址行固定、⌘↑ 和 ⌫ 回上一级）。
+第三轮（同日，接在 `6ad474e1` 后面）：主会话的查漏清单（gap-2、gap-4、gap-5、gap-6 归 launch 的，和动画清单 19 处），逐条结果在 §3.11；共用的「出错说人话」`ErrorText.For` 也在那里。
 规格 `reference/mac-0.12.1/launch.md`（先写的规格后写的代码），样子以 `41cd47d1` 为准，路径模式以 `0eed7e1c` 为准。`REVIEW.md`、`HANDTEST.md`、`MAC-DIFF.md`、`STATUS.md`、`AGENTS.md`、`changelog.json`、`Directory.Build.props` 没碰，要改的写在 §3–§6。
 
 - 对照的 mac：路径 `06eba2ab` `0eed7e1c`；拖出去 `11555c43`；就地设快捷键 `4a16eba2`；书签 `36e492d1`；脚本 `9507f7b9` `cabaef73`；右键脚本、选中时新建 `ac4e9f05`；识别二维码 `69df0553`；替身 `d6194883` `e2560c6a`；收尾 `265e4fae`。
 - 设置同步表：**Shared +7，C 组 +0**（168 → 175）：`launcherPathHidden`（默认 true）、`finderMenuScanCode`（默认 false）、`finderMenuNewBeside`、`finderMenuScripts`（默认 true）和这三项的 `finderMenuTop…`。`Settings.Version` 没动、没有迁移。
+  第三轮另加四个只在 Windows 之间同步的（WindowsOnly 29 → 33）：`finderMenuCopyShellPath`、`finderMenuCopyStem`（默认都不显示）和它们的 `finderMenuTop…`。
   就地设的快捷键存在原来的 `LauncherCommandHotKeys`（C 组，Windows 之间同步），编号多三种前缀：`app:` `web:` `action:`。旧版本读到不认识的编号不注册、原样留着。
 - `NativeMethods.txt` 没加东西、没用热键号、没加任何包。
-- 新文件：Core `ScriptScope.cs` `LauncherHotKeys.cs`；`Launcher/` 的 `LauncherModel.HotKeys.cs` `CommandKeyRecorder.cs` `LauncherHotKeyPage.cs` `LauncherPathViews.cs` `LauncherDrag.cs` `ScriptWaits.cs`；
-  `Shell/Motion.Launch.cs`、`App/MotionScreenProbe.Launch.cs`、`Settings/SettingsWindow.NewLaunch.cs`；单测 `PlanV69LauncherTests.cs`。
+- 新文件：Core `ScriptScope.cs` `LauncherHotKeys.cs` `ErrorText.cs`；`Launcher/` 的 `LauncherModel.HotKeys.cs` `CommandKeyRecorder.cs` `LauncherHotKeyPage.cs` `LauncherPathViews.cs` `LauncherDrag.cs` `ScriptWaits.cs`；
+  `Shell/Motion.Launch.cs`、`App/MotionScreenProbe.Launch.cs`、`Settings/SettingsWindow.NewLaunch.cs`；单测 `PlanV69LauncherTests.cs` `ErrorTextTests.cs`。
 
 ## 1. 逐条对照
 
@@ -156,7 +158,7 @@
 | settings | `@kitty.finder` 写进「怎么写脚本」；新建脚本能选右键用 | 接了（`8cb562c4`） |
 | settings | 快捷键页「长截图」「取色」、钉图两项的图标；速查表截图组补这几项；速查表启动器一节补「回到上一级」「显示 / 不显示隐藏的项目」 | 接了（`8cb562c4`） |
 | pin | 钉图两项成了全局动作以后接上 | 成了，我这边接上了 |
-| input | 底栏提示换上换下的曲线，种类、「已选 N 个」一起淡 | 接了一半：提示退掉时左边一起淡回来，提示出来那一下原来的字当场没 |
+| input | 底栏提示换上换下的曲线，种类、「已选 N 个」一起淡 | 接了（它后来改成一出一进同一下：旧的叠在原处淡掉，新的同时淡进来；`BarNotice.Arrive` / `Leave`）。模糊做不到 |
 | input | 路径模式多出来的那条线算进拖下边的行数 | 接了：`HeightRange` / `RowsFor` 多一个参数、面板多一个 `DividerCount`。我后来把那条线改成固定行（多 13，不是 9），**签名照它的写**，`OverlayWindow.cs` 不用改；`LauncherListLayout.cs`、`LauncherPanel.xaml.cs` 并的时候会撞（试并过），冲突里都取我这边的；**`LauncherPanel.xaml.cs` 冲突下面还留着它那个 `DividerCount`（数 `Title is null` 的），要一起删掉**，不然重名 |
 | 主会话 | 别的界面的悬停底用 `Motion.Hover`、数字键帽用 `Motion.KeyHint` | 没接（只有启动器和 App 快捷键面板在用） |
 
@@ -174,7 +176,50 @@
 | v74 | 底栏「更新到 x」手形光标 | 改了（`HyperlinkButton`，读屏照旧说按钮） |
 | v74 | 右键弹出菜单那一项的动作编号 `explorerPopup` | 没有这一项：网盘里弹菜单不做（§1「不跟」），主界面、托盘照它写的「没登记就不出」 |
 
-## 4. 手测（4780–4859）
+### 3.11 查漏那一批（第三轮）
+
+清单在会话共享的笔记夹 `v62-audit/`。每条先照着代码走通再改；行号是那份清单的。
+
+**共用：`ErrorText.For(Exception)`（`KittyTools.Core/ErrorText.cs`）**，给用户看的那半句原因，不露类型名、系统原文、路径：
+
+```csharp
+Log.Error("export.failed", ex);                                                   // 类型和错误码照旧进日志
+NoticeHost.Show(T("没能导出"), ErrorText.For(ex), NoticeTone.Error);              // 界面上只有人话
+```
+
+- 按错误码认（占用、没权限、磁盘满、只读、找不到、网络断了、路径太长、云盘没下载、剪贴板被占着），没有码的按类型，套着几层的往里找；认不出的说「没查出原因，可以过一会儿再试」。
+- 返回的句子结尾没有句号、跟界面语言，可以直接当小字，也可以拼进「起不来：{0}」。
+- **自己写给用户看的 Message 不要过它**（`TranslateError`、`SyncException` 这类），会把具体原因盖成笼统的那句。
+- 启动器、右键这两块都换完了；**别的块还有的归主会话合并后统一换**（名单在 `gap-5.md` 第 6 条）。写 `namespace KittyTools;` 又没 `using KittyTools.Core;` 的文件里要写 `Core.ErrorText`。
+
+| 清单 | 是什么 | 结果 |
+|---|---|---|
+| gap-6 第 1 条 | 解压时密码连着输错三次，最后说「已解压」 | 改了：一直问到对或者取消，取消说「没有解压」；问密码时不占着那条队。循环在 Core `TarArchives.UntilPasswordAsync`，有单测 |
+| 第 9 条 | 清空回收站 | 改了：先数一下，空的说「回收站是空的」；在线程池里清，做完说清了几个，没成说原因 |
+| 第 10 条 | 看全文按 UTF-8 读，GBK 的 `.bat` 是乱码、照样能点运行；还在界面线程上读 | 改了：和读脚本头用同一套认法（BOM、UTF-8、系统代码页，`ScriptLibrary.Decode`）；先出「正在读取…」，线程池里读完换上，1 秒从看得见起算；读不出来写原因；超过 256 KB、有认不出的字节的不给在这里运行（同 mac）；看的时候文件又改了，重新给看一遍 |
+| 第 11 条 | 列表脚本超时、输出太多时写「退出码 0」 | 改了：和别的模式共用 `ScriptHost.Failure`（超时、停了、输出太多都说得清） |
+| 第 12、22 条 | 下拉参数 | 改了：选项认拼音、按匹配分排，下面留着脚本那一行「从下面选一个「城市」」；没填够说「输入「tq 空格 城市」」；填了没有的选项说能选哪几个；这两种列表脚本都不跑 |
+| （顺着找到的） | 只有一个参数时，选带空格的选项会连引号一起交给脚本，对不上选项 | 改了：同 mac，只有一个参数的不括引号，有单测 |
+| 第 13 条 | 复制脚本写法说明 | 改了：说清 AI 给的脚本放哪，带「打开设置」 |
+| 第 14 条 | 压缩到写不了的位置，只有一句话、没有出路 | 改了：动手前先试每个目标文件夹，写不了的说一声，能「放到下载」或者「选择位置…」整批重做 |
+| 第 15 条 | 撤销移动时，原件没删掉的那几样撤不掉 | 改了：原件还在、一样不少的，把拷过去的移到回收站就算放回；原件只剩一部分的两边都不动。整个撤销是一个活、一条提示，能停 |
+| 第 17 条 | 移动、复制做完那一句 | 改了：标题写到了哪个文件夹；有没成的写几项、头一样为什么 |
+| 第 18 条 | 整块盘、系统文件夹、桌面这些能被移走 | 改了：不给移动、可以复制（和「移到回收站」同一道拦，`LauncherOpeners.CanMove`） |
+| 第 19 条 | 分卷 RAR 说成「可能坏了，或者加了密码」 | 改了：看文件头认出来，直接说这里解不开 |
+| 第 20 条 | 压缩、解压停了或有没成的，不说做好的那几样原件去哪了 | 改了：接一句移到了回收站 |
+| 第 21 条、gap-5 第 6 条 | 界面上露出「IOException」、系统原文 | 写了 `ErrorText.For`（上面） |
+| 第 23 条 | 脚本超时那一句 | 改了：带上 `@kitty.timeout` 怎么改 |
+| 第 24 条 | 脚本的网址图标取不到不说原因 | 改了：下不下来、不是图片、太大，写在设置里那一行下面；本地图标不是图片的也说 |
+| gap-5 第 4 条 | 「拷贝图中文字」和「识别二维码」各写一套 | 合成一个：排队、带进度、能停；没能读的、超过一次最多几张的都写在结果里 |
+| gap-4 第 7 条 | 列表脚本还在重跑时 Ctrl+Enter、Ctrl+C、Ctrl+1–9 用上旧结果 | 改了：只响一声；Enter 照旧记下来等结果。判断在 Core `ScriptText.IsListPending`，有单测 |
+| gap-4 第 8 条 | 钉图三项 | 第二轮就做了（改名、两项全局动作），又核了一遍 |
+| gap-4 第 19 条 | 「拷贝路径（终端写法）」「拷贝名称（不带扩展名）」没有 | 加了：静态的右键菜单看不了 Alt，做成单独两项，默认不显示，在设置里打开 |
+| gap-2 | 启动器搜「长截图」「取色」；别的程序的对话框里也出「新建文本文件」 | 前一条第二轮就做了。后一条藏不掉（静态动词认不出在哪右键），改成在对话框里只建、说一声，不再弹资源管理器盖住对话框 |
+| 动画清单 19 处 | `LauncherPanelView.swift` | **没有真漏的动画**：18 处 §7.1 早有（表里写的是「同 `:412`」，按文件名加行号搜不到）；`:440` 是操作，行为本来就一样，只是漏写进表，补在 §7.2 |
+
+**不改的**：没有。**不在这里改的**：设置里「浏览器书签、历史」没找到时那句（`SettingsWindow.cs`）和 `SettingsWindow.Scripts.cs` 里复制写法说明那一句，文件归 settings。
+
+## 4. 手测（4780–4859，第三轮的接着编 4859a–4859n：号段用完了，后面是 trans 的）
 
 前面写了「慢放」的：录屏后逐帧看，或者跑 R422 的自检。
 
@@ -277,6 +322,22 @@
 4858. **跨盘「移动到」**：文件夹里用 `mklink /J` 放一个联接点，移到另一块盘 →「1 项没拷全，原件还在原处」，原来的文件夹还在；点「撤销」→ 拷过去那份进回收站。没有链接的文件夹 → 照常移走，东西一样不少。
 4859. 启动器搜「长截图」「取色」「滚动截图」「吸管」→ 都有，Enter 直接进；有钉图时「隐藏全部钉图」能 Ctrl+K 设快捷键。Ctrl+K 菜单里打一个搜不到的词按 Enter → 响一声。
 
+**第三轮加的**
+4859a. 带密码的 7z / zip 解压，故意输错五次 → 每次都说密码不对、再问；输对 → 解出来；取消 →「没有解压」，盘上没有多出文件夹。
+4859b. 分卷 RAR 的 `.part1.rar` 解压 → 直接说这里解不开，不问密码。
+4859c. 在只读的 U 盘、`C:\Windows` 里选文件压缩 →「没有压缩」，点「放到下载」→ 压到下载文件夹；点「选择位置…」→ 选哪放哪。
+4859d. 压缩、解压几样，做到一半点「停止」→ 说停了，做好的那几样原件在回收站。
+4859e. 移动三个文件到 E 盘 → 标题写「已移到「E 盘的名字」」；点「撤销」→ 一条提示，三个都回原处。其中一个先用别的程序占着 → 说几项没成、为什么。右键 `D:\` 选移动 → 说整块盘不能移动。
+4859f. 选 12 张截图「拷贝图中文字」→ 过 1 秒出「正在识别图里的文字…」带「3/12」，点「停止」→ 剪贴板没变。夹一张坏图 → 说有 1 张没能读，别的照拷。
+4859g. 记事本 › 打开，在对话框空白处右键「新建文本文件」→ 文件建好、说一声，**没有弹出资源管理器窗口**；在资源管理器里右键的照旧选中、进改名。
+4859h. 设置 › 资源管理器右键 打开「拷贝路径（终端写法）」「拷贝名称（不带扩展名）」→ 右键里有；选两个带空格的文件，粘进 PowerShell 和命令提示符都是两个参数；`报告 v2.0 最终版` 这种名字一个字不少。
+4859i. 启动器里清空回收站：里面有几千个文件时界面不卡，做完写清了几个；再来一次 →「回收站是空的」。
+4859j. 列表脚本里加 `Start-Sleep 2`：第二次打字后马上按 Ctrl+C、Ctrl+Enter、Ctrl+1 → 各响一声，什么都没做；按 Enter → 等结果到了执行第一条。
+4859k. 下载来的脚本在断开的网络盘上 → 先出「正在读取…」，界面不卡，读不到写原因、「运行」点不动。看着全文时用编辑器改掉它再按 Enter → 重新给看新的。300 KB 的脚本 → 说只显示了开头、不能运行。
+4859l. 下拉参数的脚本：打拼音首字母能筛到选项；只有一个参数、选「New York」→ 直接能跑，搜索框里没有引号；打一个没有的 → 小字列出能选哪几个。
+4859m. 脚本的 `icon` 写一个 404 的网址、一个网页的网址 → 设置 › 启动器 › 脚本命令 那一行下面分别说下载不下来、不是图片。
+4859n. 英文界面把上面出错的几种各看一眼：没有中文、没有「IOException」这类字。
+
 ## 5. 更新日志建议
 
 | type | 中文 | 英文 |
@@ -295,6 +356,11 @@
 | fix | 小数点用逗号的地区，启动器里能算 1,5*2 | The Launcher now handles 1,5*2 in regions that use a decimal comma |
 | fix | 浏览器书签读不到时说清楚原因，好了以后下次打开启动器就有 | When browser bookmarks can’t be read, Settings says why, and they come back the next time you open the Launcher |
 | fix | 解压 Mac 上打的压缩包，日文、韩文文件名不再散开；包里有重名的会说一声 | Japanese and Korean file names from archives made on a Mac are no longer split apart, and you’re told when files in an archive share a name |
+| fix | 解压带密码的压缩包，密码输错几次后不再误报「已解压」：一直问到对或者取消；分卷的 RAR 直接说明解不开 | Extracting a password-protected archive no longer reports success after several wrong passwords. It keeps asking until the password is right or you cancel, and multi-volume RARs are reported as unsupported right away |
+| fix | 右键压缩时那个位置写不了，可以放到下载或者另选；移动、复制没成的会说为什么 | If you can’t compress in a folder because it’s read-only, you can save to Downloads or pick another place, and moves or copies that fail now say why |
+| fix | 启动器里脚本还在重跑时，按 Ctrl+C、Ctrl+Enter、Ctrl+1–9 不再用上一次的结果 | While a Launcher script is running again, Ctrl+C, Ctrl+Enter, and Ctrl+1–9 no longer act on its previous results |
+| feat | 右键能拷贝终端写法的路径、不带扩展名的名称（默认不显示，在设置里打开）；拷贝图中文字能看到进度、能停 | Copy paths ready for a terminal and names without extensions from the context menu (off by default), and see progress or stop while copying text from images |
+| ui | 启动器清空回收站后说清了几个；脚本的下拉参数认拼音，填错了会列出能选的 | Emptying the Recycle Bin from the Launcher tells you how many items were removed, and script options show the valid choices if you type something else |
 | ui | 启动器、App 快捷键面板的动画逐处对齐：换页交叉淡变、删掉一行时下面的顶上来、悬停和键帽进出一样快 | Launcher and App Shortcuts animations polished: pages cross-fade, rows slide up when one is removed, and hover and key hints fade evenly |
 
 ## 6. MAC-DIFF 要加 / 要删
@@ -309,6 +375,8 @@
 - 就地设的快捷键和 mac 不互通：应用的编号不一样；没有快捷指令那一种。
 - 右键脚本：静态动词，名字、什么时候出写在注册表里，改了脚本要等重读（几秒）；路径里有 `%` 的脚本不列；选几样时最多 100 样。
 - 批处理脚本不在网络路径里跑（cmd 不认 `\\` 开头的当前目录）；一次交给脚本的文件受命令行长度限制，超了说明白、不跑。
+- 「拷贝路径（终端写法）」「拷贝名称（不带扩展名）」：mac 是右键时按住 ⌥ 换出来，这里是单独两项、默认不显示（静态的右键菜单看不了修饰键）；终端写法用双引号，PowerShell 里名字带 `$` 的还会被展开。
+- 别的程序的「打开」「另存为」对话框里右键也有「新建文本文件」（静态菜单认不出在哪右键）：只建、说一声，不去选中它。
 - 解压出来的名字合成一个字的写法（mac 保持包里的写法）；重名只数 zip、只说一声，不另存一份「 2」。
 - 面板退场「当场收」那条：启动器、App 快捷键面板现在整扇淡出了（input、launch 两块接的），从长期例外里删掉。
 - 启动器拖出去：起拖的距离、放下的样子由系统定（mac 拖开 6 pt）；几个时的个数是自己画在卡上的。
@@ -326,7 +394,7 @@
 | 同 `:125` | 列表 ↔ 看全文 / 输出 / 录快捷键：两边同时交叉淡变，settle；输出变长不动 | 走的那一块当场没，来的淡入 | 改了 | `Present` |
 | 同 `:412` `:413`、`Launcher/LauncherModel.swift:89` | 选中高亮滑过去：键盘 snap、点选 glide、连发和换结果瞬时；高度同一条曲线 | 同 | 一样 | — |
 | 同 `:446` `:447` | ⌘K 菜单从右下角 0.92 → 1 + 淡入 snap，减弱时淡入 0.12；收 0.10 淡出 | 同（`Clipboard/ClipPalette.cs:185`） | 一样 | — |
-| 同 `:466` `:590` `:609` `:618` | 底栏的提示、「已选 N 个」、种类互换：模糊替换 + settle，减弱时淡变 | 提示淡入 0.12 / 淡出 0.10，别的当场换 | 做不到（模糊）；提示退掉时左边一起淡回来（input 接的），出来那一下原来的字还是当场没 | §3.9 input |
+| 同 `:466` `:590` `:609` `:618` | 底栏的提示、「已选 N 个」、种类互换：模糊替换 + settle，减弱时淡变 | 提示淡入 0.12 / 淡出 0.10，别的当场换 | 做不到（模糊）；一出一进叠着淡，input 接的 | §3.9 input |
 | 同 `:704` | 「正在运行… 已 N 秒」一秒一换、看不见时停 | 计时器一秒一次，收起时停 | 一样 | — |
 | 同 `:776` | 脚本页 ↑↓ / PageUp / PageDown：easeOut 0.15，减弱时瞬时 | 系统自己的滚动动画（曲线、时长都不同） | 改了 | `Motion.ScrollBy` |
 | 同 `:878` | 勾选圆换图 symbolEffect(.replace) | 0.6 → 1 弹出（`Motion.SwapGlyph`） | 一样（近似） | — |
@@ -374,6 +442,7 @@
 | `Launcher/LauncherModel+Search.swift:96` | 正在用列表脚本时，后台读完别的不重搜 | 会重搜：先按下的 Enter 丢了、脚本多跑一遍 | 改了 | `LauncherModel.UsesListScript` |
 | `Shell/BarNotice.swift:72` | 「更新到 x」手形光标 | 箭头 | 改了 | `UpdateLink` |
 | `Launcher/LauncherPanelView.swift:322` | 右键：和 ⌘K 同一份、对着被点的行、不改选中 | 会改选中 | 改了 | `OnItemRightTapped` |
+| 同 `:440` | ⌘K 菜单：鼠标动过才跟着选（停着不动不抢），点一下就执行 | 同（`ClipPalette.PointAt`） | 一样 | — |
 | 同 `:323` `:385` | 读屏的自定动作 | 没有 | 做不到：UI Automation 没有自定动作 | §6 |
 | 同 `:1112` | 小块的悬停提示 | 没有 | 新加 | `LauncherPathButton` |
 | `Launcher/ScriptCommand.swift:675`、`SystemControl.swift:116` `:118` | 字符分类、锁屏的按键 | — | 略 | — |
