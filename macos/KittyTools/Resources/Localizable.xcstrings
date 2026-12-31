@@ -46714,6 +46714,16 @@
         }
       }
     },
+    "有的没能打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some items couldn’t be opened"
+          }
+        }
+      }
+    },
     "有道翻译" : {
       "localizations" : {
         "en" : {
@@ -51625,6 +51635,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t force quit “%@”"
+          }
+        }
+      }
+    },
+    "没能打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t open"
           }
         }
       }

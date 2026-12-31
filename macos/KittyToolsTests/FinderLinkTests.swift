@@ -2,6 +2,7 @@
 // 还锁着扩展里抄的几个键名（KittyToolsFinder/FinderMenu 读 App 的偏好，名字对不上菜单就一直不出来）；「拷贝图中文字」读图时转正。
 // 偏好用临时域，不碰 Dev 版的。
 
+import AppKit
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -394,7 +395,7 @@ import UniformTypeIdentifiers
     // 几个混着：一个对一个，顺序不变
     let picked = ["链接", "替身的替身", "夹子替身", "原件/夹子", "挪走的"].map(at)
     let mixed = await FinderLink.originals(picked)
-    #expect(mixed.found == 3 && mixed.lost == 0)
+    #expect(mixed.found == 3 && mixed.lost.isEmpty)
     #expect(
       FinderLink.pathText(mixed.files)
         == ["链接", "原件/a b.txt", "原件/夹子", "原件/夹子", "原件/夹子/新名.txt"].map { at($0).path }
@@ -402,17 +403,64 @@ import UniformTypeIdentifiers
     #expect(title(mixed) == "已拷贝路径，替身换成了原身的")
     // 原身没了：给替身自己的，不当成没授权
     let gone = await FinderLink.originals([at("断的")])
-    #expect(gone == .init(files: [at("断的")], lost: 1))
+    #expect(gone == .init(files: [at("断的")], lost: [at("断的")]))
     #expect(title(gone, shell: true) == "已拷贝替身自己的路径")
     // 替身读不了（没给文件夹授权也是这样报）
     let denied = await FinderLink.originals([at("读不了的"), at("替身")])
     #expect(denied.files == [at("读不了的"), at("原件/a b.txt")])
-    #expect(denied.denied && denied.lost == 1 && denied.found == 1)
+    #expect(denied.denied && denied.lost == [at("读不了的")] && denied.found == 1)
     #expect(title(denied) == "已拷贝路径，有的是替身自己的")
     // 没有替身：和原来一样
     let plain = await FinderLink.originals([at("链接"), at("原件/没有这个.txt")])
     #expect(plain == .init(files: [at("链接"), at("原件/没有这个.txt")]))
     #expect(title(plain) == "已拷贝路径" && title(plain, shell: true) == "已拷贝终端写法的路径")
+  }
+
+  /// 「在“X”中打开」碰到替身、符号链接（issue #129）：按指着的那个看。脚本不会因为隔了一层就交给终端去跑，
+  /// 编辑器打开的是原来的文件夹、文件，不是替身所在的那个。只问系统登记，什么都不打开
+  @Test func opensWhatAliasesPointTo() async throws {
+    let manager = FileManager.default
+    let made = manager.temporaryDirectory.appending(path: "kitty-open-\(UUID().uuidString)")
+    try manager.createDirectory(
+      at: made.appending(path: "原件/夹子"), withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: made) }
+    let root = made.resolvingSymlinksInPath()
+    func at(_ name: String) -> URL { root.appending(path: name, directoryHint: .notDirectory) }
+    try Data("x".utf8).write(to: at("原件/a.txt"))
+    try Data("#!/bin/sh\n".utf8).write(to: at("原件/跑.command"))
+    try manager.setAttributes(
+      [.posixPermissions: 0o755], ofItemAtPath: at("原件/跑.command").path)
+    for name in ["a.txt", "跑.command", "夹子"] {
+      let target = at("原件/" + name)
+      let data = try target.bookmarkData(
+        options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
+      try URL.writeBookmarkData(data, to: at("替身 " + name))
+      try manager.createSymbolicLink(at: at("链接 " + name), withDestinationURL: target)
+      try manager.createSymbolicLink(
+        at: at("替身的链接 " + name), withDestinationURL: at("替身 " + name))
+    }
+    let workspace = NSWorkspace.shared
+    let terminal = try #require(
+      workspace.urlForApplication(withBundleIdentifier: "com.apple.Terminal"))
+    let editor = try #require(
+      workspace.urlForApplication(withBundleIdentifier: "com.apple.TextEdit"))
+    func given(_ name: String, to app: URL) async -> [String] {
+      let result = await FinderLink.originals([FinderLink.followingLink(at(name))])
+      #expect(result.lost.isEmpty)
+      return FinderLink.targets(result.files, app: app).map {
+        $0.resolvingSymlinksInPath().path.replacing(root.path + "/", with: "")
+      }
+    }
+    for kind in ["替身 ", "链接 ", "替身的链接 "] {
+      #expect(await given(kind + "跑.command", to: terminal) == ["原件"])
+      #expect(await given(kind + "a.txt", to: terminal) == ["原件"])
+      #expect(await given(kind + "夹子", to: terminal) == ["原件/夹子"])
+      #expect(await given(kind + "跑.command", to: editor) == ["原件/跑.command"])
+      #expect(await given(kind + "a.txt", to: editor) == ["原件/a.txt"])
+      #expect(await given(kind + "夹子", to: editor) == ["原件/夹子"])
+    }
+    // 不是链接的照原样，不去解它上面几层
+    #expect(FinderLink.followingLink(at("原件/a.txt")) == at("原件/a.txt"))
   }
 
   /// 文件夹原样给；App 认得的文件原样给，认不得的给所在文件夹，同一个文件夹只给一次
@@ -461,6 +509,7 @@ import UniformTypeIdentifiers
     #expect(FinderLink.runs(UTType(filenameExtension: "sh")))
     #expect(FinderLink.runs(UTType(filenameExtension: "terminal")))
     #expect(FinderLink.runs(.unixExecutable))
+    #expect(FinderLink.runs(.aliasFile) && FinderLink.runs(.symbolicLink))
     #expect(!FinderLink.runs(.plainText) && !FinderLink.runs(.png) && !FinderLink.runs(nil))
   }
 

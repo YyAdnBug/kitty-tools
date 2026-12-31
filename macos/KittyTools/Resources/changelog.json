@@ -98,7 +98,7 @@
       { "type": "fix", "scope": "翻译", "text": "截图翻译盖回原图时，打码盖住的字不再拿去识别和翻译，也不会记进剪贴板历史", "textEn": "Text you’ve redacted is no longer recognized, sent for translation or saved to clipboard history when you translate a screenshot in place" },
       { "type": "fix", "scope": "翻译", "text": "截图翻译盖回原图时，有几段没翻成不再整张都没有译文：翻好的留着，没翻成的留原文，并告诉你有几段", "textEn": "If some parts of a screenshot can’t be translated, the rest now stay translated; those parts keep their original text and you’re told how many there are" },
       { "type": "fix", "scope": "剪贴板", "text": "⌘Z 恢复的条目被搜索或筛选挡住时，会说恢复了几条，不再像没撤成", "textEn": "When items restored with ⌘Z are hidden by a search or filter, the panel now tells you how many came back" },
-      { "type": "fix", "scope": "访达右键", "text": "「拷贝路径」碰到替身时，拷的是原身的路径，不再是替身自己的；找不到原身时会说一声", "textEn": "Copy Path on an alias now copies the path of the original instead of the alias itself, and tells you if the original can’t be found" }
+      { "type": "fix", "scope": "访达右键", "text": "替身上「拷贝路径」拷的是原身的路径，「在“X”中打开」打开的也是原身，不再是替身自己或它所在的文件夹；找不到原身时会说一声", "textEn": "On an alias, Copy Path now copies the path of the original and Open in App opens the original, instead of the alias itself or the folder it’s in. You’re told if the original can’t be found" }
     ]
   },
   {
