@@ -169,6 +169,7 @@ internal static unsafe partial class RecordingFrame
                         Place(moved);
                         // 没拖过的摄像头小窗也跟着：不然挪了窗口它就留在原处、录不进去了
                         RecordCamera.WindowMoved();
+                        RecordPen.WindowMoved();
                     }
                 };
                 _follow.Start();
@@ -401,7 +402,8 @@ internal static unsafe partial class RecordingFrame
         {
             var opacity = RecordingFrameRules.Glow(
                 _paused, breathes: _scrolling && !_marching && !Motion.Reduced, (Environment.TickCount64 - _movedAt) / 1000.0);
-            var (region, scale, color) = (_region, _scale, _to);
+            // 光的颜色和线一起过渡（mac applyColor 两样同一个 0.2 秒）
+            var (region, scale, color) = (_region, _scale, Tint(Environment.TickCount64));
             var reach = MonitorLayout.Pixels(RecordingFrameRules.GlowReach, scale);
             PixelRect[] bands =
             {

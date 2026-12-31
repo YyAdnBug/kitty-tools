@@ -94,6 +94,9 @@ internal static unsafe partial class CameraBubble
     /// <summary>正在缓动：叫它停下（true = 直接落到终点、收尾，false = 停在半路，别的动作接手）。</summary>
     private static Action<bool>? _endGlide;
 
+    /// <summary>正在走的那三根弹簧（左上角、边长）和从哪一刻走起。</summary>
+    private static (SpringRun X, SpringRun Y, SpringRun Side, long Started)? _glide;
+
     /// <summary>在拖（每挪一下一次）、松手了、指针进出、显示器变了。都在 UI 线程上。</summary>
     public static Action? Dragged { get; set; }
 
@@ -187,9 +190,11 @@ internal static unsafe partial class CameraBubble
 
     /// <summary>
     /// 换大小、松手夹回屏里：从现在的框 settle 过去（mac Style.Motion.settle），到了调 done；减弱动态效果时直接到。
+    /// 还在走的时候又换了一档：从眼下的框、带着眼下的速度接着走（mac 窗口帧的弹簧）。
     /// </summary>
     public static void Glide(PixelRect target, double scale, Action done)
     {
+        var before = _glide;
         _endGlide?.Invoke(false);
         if (Motion.Reduced || !_visible || target == _frame)
         {
@@ -201,26 +206,28 @@ internal static unsafe partial class CameraBubble
         var from = _frame;
         var spec = MotionCurves.Of(MotionCurve.Settle)!.Value;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var ran = before is { } last ? System.Diagnostics.Stopwatch.GetElapsedTime(last.Started).TotalSeconds : 0;
+        SpringRun Run(SpringRun? going, int at, int to) => going?.Turn(spec, to, ran) ?? new SpringRun(spec, at, to);
+        var (x, y, side) = (Run(before?.X, from.X, target.X), Run(before?.Y, from.Y, target.Y), Run(before?.Side, from.Width, target.Width));
+        _glide = (x, y, side, started);
         void OnRendering(object? sender, object args)
         {
             var seconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds;
-            // settle 是不回弹的弹簧，三倍周期时离终点不到千分之一
-            if (seconds >= spec.Duration * 3)
+            if (seconds >= spec.SettleSeconds)
             {
                 _endGlide?.Invoke(true);
                 return;
             }
 
-            var t = MotionCurves.SpringProgress(spec, seconds);
-            int Lerp(int a, int b) => a + (int)Math.Round((b - a) * t);
-            var width = Lerp(from.Width, target.Width);
-            Put(new PixelRect(Lerp(from.X, target.X), Lerp(from.Y, target.Y), width, width), scale);
+            int At(SpringRun run) => (int)Math.Round(run.At(seconds).Value);
+            Put(new PixelRect(At(x), At(y), At(side), At(side)), scale);
         }
 
         CompositionTarget.Rendering += OnRendering;
         _endGlide = finish =>
         {
             _endGlide = null;
+            _glide = null;
             CompositionTarget.Rendering -= OnRendering;
             if (finish)
             {

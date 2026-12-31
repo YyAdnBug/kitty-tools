@@ -132,9 +132,8 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
         try
         {
             Directory.CreateDirectory(folder);
-            DriveInfo drive = new(Path.GetPathRoot(folder) ?? "C:\\");
-            var bytesPerSecond = (long)size.Width * size.Height * 4 * fps;
-            if (drive.AvailableFreeSpace < bytesPerSecond * 10)
+            // 同录着时看的那一个（DiskRoom）：网络盘、挂在文件夹里的盘也认得；以前按没压缩的画面估 10 秒，剩几个 GB 也说不够
+            if (DiskRoom.IsLow(folder))
             {
                 error = T("磁盘剩余空间不够");
                 return null;
@@ -155,7 +154,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
         recorder._thread = new Thread(recorder.Run) { IsBackground = true, Name = "kitty-mp4-recorder" };
         recorder._thread.Start();
         Log.Info($"mp4.start {size.Width}x{size.Height} fps={fps} at={target.Left},{target.Top} audio={systemAudio}/{microphone}");
-        if (!recorder._ready.Wait(TimeSpan.FromSeconds(10)))
+        if (!RecordWait.Awake(10, ms => recorder._ready.Wait(ms)))
         {
             error = T("录制线程没有启动起来");
             recorder._stop.Set();
@@ -184,7 +183,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
     {
         _stop.Set();
         // 同 WgcRecorder：20 秒还没写完的当存得成，写完了却没有这个文件 = 没存成
-        var finished = _thread?.Join(TimeSpan.FromSeconds(20)) ?? true;
+        var finished = _thread is not { } thread || RecordWait.Awake(20, ms => thread.Join(ms));
         _thread = null;
         return finished && !File.Exists(_final) ? null : _final;
     }

@@ -1,6 +1,7 @@
 // 录制 HUD 和录音控制条共用的小件（PLAN-v43 R230，照 mac RecordingHUD 整体对齐）：HUD 皮肤里 32 × 32 的图标钮（悬停底圆角 12、
 // 和栏同心）、28 的强调色实心圆钮（■ 停止 / ● 开始，同录制条的 ● 和截图工具栏的 ✓）、分隔线、8 的红点（录制中呼吸：透明度 1 ↔ 0.45，
-// 1.2 s 一个来回；暂停时换成暂停记号）、数字跳一下的 pop（0.85 → 1）。颜色同截图 HUD（Theme.Shot）。
+// 1.2 s 一个来回；暂停时换成暂停记号）、⏸ / ▶ 钮、数字跳一下的 pop（0.85 → 1）、窗口出现的那一下。颜色同截图 HUD（Theme.Shot）。
+// 每一处怎么动的准数在 reference/mac-0.12.1/rec.md §7（PLAN-v66）；栏变宽变窄在 HudWidth。
 using System.Numerics;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
@@ -84,21 +85,81 @@ internal static class HudParts
         button.Resources["ButtonBorderBrushPointerOver"] = clear;
         button.Resources["ButtonBorderBrushPressed"] = clear;
         Motion.PressScale(button, 0.90f, MotionCurves.FadeInSeconds);
+        // 悬停底 0.10 秒淡进淡出（mac BarButton.setHover）：系统按钮的模板写死 0.083 秒，模板套上后改
+        button.Loaded += (_, _) =>
+        {
+            if (VisualTreeHelper.GetChildrenCount(button) > 0 && VisualTreeHelper.GetChild(button, 0) is ContentPresenter presenter)
+            {
+                presenter.BackgroundTransition = new BrushTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds) };
+            }
+        };
     }
 
-    /// <summary>换图标钮的图形和颜色（⏸ ↔ ▶、✕ 上膛变危险色）；图形换了的弹出来（mac .replace 过渡）。</summary>
+    /// <summary>换图标钮的图形和颜色（来源开关、✕ 上膛变危险色、正用的画笔染强调色）；图形换了的弹出来（mac .replace 过渡），颜色当场换。</summary>
     public static void SetIcon(Button button, string glyph, Color color)
     {
         if (button.Content is FontIcon icon)
         {
-            if (icon.Glyph != glyph)
+            Motion.SwapGlyph(icon, glyph);
+            if (icon.Foreground is not SolidColorBrush brush || !brush.Color.Equals(color))
             {
-                // ▶ 的重心偏左，换成它时整个往右挪 1（mac opticalOffset）；图标是居中的，只加左边距的话只挪一半
-                icon.Margin = glyph == Glyphs.Play ? new Thickness(1, 0, -1, 0) : new Thickness(0);
-                Motion.SwapGlyph(icon, glyph);
+                icon.Foreground = new SolidColorBrush(color);
             }
+        }
+    }
 
-            icon.Foreground = new SolidColorBrush(color);
+    /// <summary>
+    /// 两样东西叠在同一处换着露（⏸ ↔ ▶、红点 ↔ 暂停记号）：交叉淡变 0.18 秒（mac crossfade 的 CATransition，不是 .replace）。
+    /// 收起来的那样当场不占地方，淡是系统的隐式动画替它画的。
+    /// </summary>
+    private static void Trade(FrameworkElement shown, FrameworkElement hidden, bool animated)
+    {
+        hidden.Visibility = Visibility.Collapsed;
+        shown.Visibility = Visibility.Visible;
+        if (animated)
+        {
+            Motion.FadeIn(shown, MotionCurves.CrossfadeSeconds);
+        }
+        else
+        {
+            Motion.Unfade(shown);
+        }
+    }
+
+    /// <summary>暂停钮：录着是 ⏸，暂停着是 ▶（录屏、录音两条控制条共用）。</summary>
+    public sealed class PauseButton
+    {
+        private readonly FontIcon _pause = new() { Glyph = Glyphs.Pause, FontSize = 16, Foreground = new SolidColorBrush(Text) };
+
+        // ▶ 的重心偏左，整个往右挪 1（mac opticalOffset）；图标是居中的，只加左边距的话只挪一半
+        private readonly FontIcon _play = new()
+        {
+            Glyph = Glyphs.Play, FontSize = 16, Foreground = new SolidColorBrush(Text), Margin = new Thickness(1, 0, -1, 0),
+            Visibility = Visibility.Collapsed,
+        };
+
+        private bool _paused;
+
+        public PauseButton(Action click)
+        {
+            View = Icon(string.Empty, string.Empty, string.Empty);
+            View.Content = new Grid { Children = { _pause, _play } };
+            View.Click += (_, _) => click();
+            Motion.FadeOnCollapse(_pause, MotionCurves.CrossfadeSeconds);
+            Motion.FadeOnCollapse(_play, MotionCurves.CrossfadeSeconds);
+        }
+
+        public Button View { get; }
+
+        /// <summary>title：「暂停录屏 / 继续录屏」这一类，提示和读屏名字。</summary>
+        public void Show(bool paused, string title)
+        {
+            Describe(View, title, title);
+            if (paused != _paused)
+            {
+                _paused = paused;
+                Trade(paused ? _play : _pause, paused ? _pause : _play, animated: true);
+            }
         }
     }
 
@@ -157,6 +218,9 @@ internal static class HudParts
     /// </summary>
     public sealed class Dot
     {
+        /// <summary>弹完再开始呼吸（pop 停稳约 0.5 秒，mac breathe(after: pop.duration)）。</summary>
+        private static readonly double PopSeconds = MotionCurves.Of(MotionCurve.Pop)!.Value.SettleSeconds;
+
         private readonly Ellipse _dot = new()
         {
             Width = 8,
@@ -174,9 +238,15 @@ internal static class HudParts
             Visibility = Visibility.Collapsed,
         };
 
+        /// <summary>红点外面一层：换的时候淡的是它，红点自己的透明度归呼吸管。</summary>
+        private readonly Grid _red;
+
         public Dot()
         {
-            View = new Grid { Width = 10, VerticalAlignment = VerticalAlignment.Center, Children = { _dot, _paused } };
+            _red = new Grid { Children = { _dot } };
+            View = new Grid { Width = 10, VerticalAlignment = VerticalAlignment.Center, Children = { _red, _paused } };
+            Motion.FadeOnCollapse(_red, MotionCurves.CrossfadeSeconds);
+            Motion.FadeOnCollapse(_paused, MotionCurves.CrossfadeSeconds);
             AutomationProperties.SetAccessibilityView(View, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         }
 
@@ -185,7 +255,9 @@ internal static class HudParts
         /// <summary>上一次摆成的样子（null = 还没摆过）：状态没变不重开呼吸（录音条每 125 ms 刷一次）。</summary>
         private bool? _shownPaused;
 
-        /// <summary>录着（红点呼吸）还是暂停着（暂停记号、不动）；换的时候整格淡入（mac 换符号淡变；红点自己的透明度归呼吸管）。</summary>
+        /// <summary>
+        /// 录着还是暂停着（暂停记号、不动）：换的时候交叉淡变。红点出来、继续录时都从 0.3 弹到 1，弹完开始呼吸（mac Dot.start）。
+        /// </summary>
         public void Show(bool paused)
         {
             if (_shownPaused == paused)
@@ -193,23 +265,22 @@ internal static class HudParts
                 return;
             }
 
-            var first = _shownPaused is null;
+            Trade(paused ? _paused : _red, paused ? _red : _paused, animated: _shownPaused is not null);
             _shownPaused = paused;
-            _dot.Visibility = paused ? Visibility.Collapsed : Visibility.Visible;
-            _paused.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
-            if (!first)
+            if (!paused)
             {
-                Motion.FadeIn(View, MotionCurves.CrossfadeSeconds);
+                Pop(_dot, 0.3f);
             }
 
-            Breathe(_dot, !paused);
+            Breathe(_dot, !paused, PopSeconds);
         }
     }
 
     /// <summary>
-    /// 呼吸（mac 红点的 ambient）：透明度 1 ↔ 0.45、1.2 s 一个来回，一直走到停；系统关了动画效果时不动。只在合成器里跑。
+    /// 呼吸（mac 红点的 ambient）：透明度 1 ↔ 0.45、1.2 s 一个来回（两头慢、中间快），晚 delay 秒开始，一直走到停；
+    /// 系统关了动画效果时不动。只在合成器里跑。
     /// </summary>
-    public static void Breathe(FrameworkElement element, bool on)
+    public static void Breathe(FrameworkElement element, bool on, double delay = 0)
         => WhenLoaded(element, () =>
         {
             var visual = ElementCompositionPreview.GetElementVisual(element);
@@ -221,10 +292,12 @@ internal static class HudParts
             }
 
             var breathe = visual.Compositor.CreateScalarKeyFrameAnimation();
+            var ease = visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(0.42f, 0f), new Vector2(0.58f, 1f));
             breathe.InsertKeyFrame(0f, 1f);
-            breathe.InsertKeyFrame(0.5f, 0.45f);
-            breathe.InsertKeyFrame(1f, 1f);
+            breathe.InsertKeyFrame(0.5f, 0.45f, ease);
+            breathe.InsertKeyFrame(1f, 1f, ease);
             breathe.Duration = TimeSpan.FromSeconds(1.2);
+            breathe.DelayTime = TimeSpan.FromSeconds(delay);
             breathe.IterationBehavior = AnimationIterationBehavior.Forever;
             visual.StartAnimation("Opacity", breathe);
         });
@@ -238,48 +311,60 @@ internal static class HudParts
     public static void Hide(FrameworkElement content)
         => ElementCompositionPreview.GetElementVisual(content).Opacity = 0f;
 
+    /// <summary>录音控制条长出来的那根弹簧（mac PopView.grow：pop 的时长、回弹 0.18）和晚多少毫秒。</summary>
+    private static readonly SpringSpec Rise = new(0.32, 0.18);
+
+    private const int RiseDelayMs = 40;
+
+    private const double RiseDip = 8;
+
+    /// <summary>录屏控制条出现：接在录制条原来的位置，只淡入、不长出来（mac present 的 settle 淡入）。</summary>
+    public static void Appear(FrameworkElement content) => Motion.SettleIn(content);
+
     /// <summary>
-    /// 窗口出现：从下面 <paramref name="rise"/> DIP 处升上来、内容淡入（mac 录音条「从底边长出来」rise −8；录制条接在录制条的位置只淡入，rise 0）。
-    /// 不透明的 DWM 窗口整窗淡不了（透明窗口在用户机器上是白的），淡的是里面的内容；减弱动态效果时只淡入。
+    /// 录音控制条出现：从底边长出来（mac grow(from: .bottom)）——晚 0.04 秒，窗口从下面 8 处升上来，里面的东西绕底边中点从 0.94 放到 1、0.12 秒淡入；
+    /// 减弱动态效果时只淡入 0.2 秒。窗口的底和边框是 DWM 画的，跟着升、不跟着缩放和淡。
     /// </summary>
-    public static void Appear(Window window, FrameworkElement content, double rise)
+    public static void AppearFromBottom(Window window, FrameworkElement content)
     {
-        Motion.FadeIn(content, 0.18);
-        if (rise <= 0 || Motion.Reduced)
+        Motion.Grow(content, 0.94f, anchorX: 0.5, anchorY: 1, delayMs: RiseDelayMs, spring: Rise);
+        if (Motion.Reduced)
         {
             return;
         }
 
+        // 只管上下：同时变着宽的话左右归 HudWidth
         var appWindow = window.AppWindow;
-        var scale = HudFrame.DisplayOf(window).Scale;
-        var target = appWindow.Position;
-        var offset = (int)Math.Round(rise * scale);
-        appWindow.Move(new Windows.Graphics.PointInt32(target.X, target.Y + offset));
-        var started = Environment.TickCount64;
-        var timer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()!.CreateTimer();
-        timer.Interval = TimeSpan.FromMilliseconds(15);
-        timer.IsRepeating = true;
-        timer.Tick += (sender, _) =>
+        var target = appWindow.Position.Y;
+        var offset = RiseDip * HudFrame.DisplayOf(window).Scale;
+        var y = target + (int)Math.Round(offset);
+        appWindow.Move(new Windows.Graphics.PointInt32(appWindow.Position.X, y));
+        FrameSpring? spring = null;
+        spring = new FrameSpring(below =>
         {
-            // ease-out（同 pop 的前半段，0.25 s 落定）；中途被拖、被收起就停
-            var t = Math.Min(1, (Environment.TickCount64 - started) / 250.0);
-            var eased = 1 - Math.Pow(1 - t, 3);
             try
             {
-                appWindow.Move(new Windows.Graphics.PointInt32(target.X, target.Y + (int)Math.Round(offset * (1 - eased))));
+                if (Math.Abs(appWindow.Position.Y - y) > 2)
+                {
+                    // 这一小会儿里被拖走了：留在手里那儿
+                    spring?.Stop();
+                    return;
+                }
+
+                y = target + (int)Math.Round(below);
+                appWindow.Move(new Windows.Graphics.PointInt32(appWindow.Position.X, y));
             }
             catch
             {
-                sender.Stop();
-                return;
+                // 刚出来就收了
+                spring?.Stop();
             }
-
-            if (t >= 1)
-            {
-                sender.Stop();
-            }
-        };
-        timer.Start();
+        });
+        var wait = window.DispatcherQueue.CreateTimer();
+        wait.Interval = TimeSpan.FromMilliseconds(RiseDelayMs);
+        wait.IsRepeating = false;
+        wait.Tick += (_, _) => spring?.Start(offset, 0, Rise);
+        wait.Start();
     }
 
     /// <summary>读屏念一句（开始、暂停、断了一路声音……；读屏没开时系统不念）。</summary>

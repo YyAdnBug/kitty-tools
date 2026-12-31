@@ -1,7 +1,7 @@
 // 录屏压缩（PLAN-v6 第 3 批）：MediaTranscoder 把 MP4 重编一遍，码率降到原来的 45%（目标 < 60%）；
 // 分辨率 / 帧率 / 音轨不变，输出「原名 压缩版.mp4」。进度写在 CompressionService.Progress，托盘那一项显示「压缩中 43%」。
 // 提示的话照 mac VideoJob.compress（PLAN-v43）：「正在压缩…」+ 百分比，好了「已压缩 · 121.8 MB → 29.3 MB」，取消了进度收起、不另说；
-// 同一段正在转 GIF / 修剪时说「这一段还没做完」（VideoJobs）。
+// 同一段正忙时再点只把那条进度再亮一次；几段能同时压（VideoJobs，PLAN-v66 同 mac：以前全 App 一次一段）。重名接着编号，不盖掉以前压的。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Windows.Media.MediaProperties;
@@ -12,12 +12,13 @@ namespace KittyTools;
 
 internal static class CompressionService
 {
-    /// <summary>正在压的那一轮（从露出「正在压缩…」起就有：读文件、准备那几秒也停得了）。</summary>
-    private static CancellationTokenSource? _running;
+    /// <summary>正在压的几段，各自的取消（从露出「正在压缩…」起就有：读文件、准备那几秒也停得了）。</summary>
+    private static readonly Dictionary<string, CancellationTokenSource> Jobs = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>最近报的那一段做到几分之几（自检看）。</summary>
     public static double Progress { get; private set; }
 
-    public static bool IsRunning => _running is not null;
+    public static bool IsRunning => Jobs.Count > 0;
 
     public static async Task<string?> CompressLastAsync()
     {
@@ -34,33 +35,23 @@ internal static class CompressionService
     /// <summary>showCard：同 GifService.ConvertAsync（从截图历史窗口压缩的只进历史）。</summary>
     public static async Task<string?> CompressAsync(string source, bool showCard = true)
     {
-        if (IsRunning)
-        {
-            NoticeHost.Show(T("正在压缩…"), T("等这一轮做完"), NoticeTone.Warning);
-            return null;
-        }
-
         var original = new FileInfo(source).Length;
-        var final = CompressionRules.OutputPath(source);
         // 写到一半的在 %TEMP%\kitty-video\（录屏文件夹里看不见，中途退出的下次启动清掉，VideoJobs）
         var temporary = VideoJobs.Temporary("compress", ".mp4");
-        // 同一段正在转 GIF / 修剪：「这一段还没做完」（登记在最后一个可能抛的地方之后，finally 里一定 End）
-        if (!VideoJobs.TryBegin(source))
+        // 登记在最后一个可能抛的地方之后，finally 里一定 End
+        var stop = new CancellationTokenSource();
+        if (!VideoJobs.TryBegin(source, T("正在压缩…"), stop.Cancel))
         {
             return null;
         }
 
         Progress = 0;
-        using var stop = new CancellationTokenSource();
-        _running = stop;
+        Jobs[source] = stop;
         try
         {
-            // 报得出百分比：轻提示带细进度条（PLAN-v7 §3.4）。进度回调在后台线程，切回 UI 线程再改；
-            // 压缩结束（_running 清空）之后才到的回调不再改，免得盖掉结果提示。
+            // 进度回调在后台线程，切回 UI 线程再报；压缩结束（Jobs 里没有了）之后才到的回调不再报，免得盖掉结果提示。
             var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             var shownPercent = 0;
-            var cancel = new NoticeAction(T("取消"), Cancel);
-            NoticeHost.ShowProgress(T("正在压缩…"), "0%", 0, cancel);
             var file = await StorageFile.GetFileFromPathAsync(source);
             stop.Token.ThrowIfCancellationRequested();
             var profile = await MediaEncodingProfile.CreateFromFileAsync(file);
@@ -109,9 +100,9 @@ internal static class CompressionService
                     shownPercent = percent;
                     queue?.TryEnqueue(() =>
                     {
-                        if (_running is not null)
+                        if (Jobs.ContainsKey(source))
                         {
-                            NoticeHost.UpdateProgress(T("正在压缩…"), $"{percent}%", percent / 100.0);
+                            VideoJobs.Report(source, $"{percent}%", percent / 100.0);
                         }
                     });
                 }
@@ -121,19 +112,16 @@ internal static class CompressionService
                 await action;
             }
 
-            _running = null;
+            Jobs.Remove(source);
             if (!File.Exists(temporary))
             {
                 NoticeHost.Show(T("没能压缩"), T("转码没有写出文件"), NoticeTone.Error);
                 return null;
             }
 
-            if (File.Exists(final))
-            {
-                File.Delete(final);
-            }
-
-            File.Move(temporary, final, overwrite: true);
+            // 名字到最后才挑（这期间别处存了同名的就接着编号），不覆盖
+            var final = CompressionRules.OutputPath(source);
+            File.Move(temporary, final);
             var size = new FileInfo(final).Length;
             var percent = original == 0 ? 0 : size * 100 / original;
             Log.Info($"video.compressed from={original} to={size} percent={percent}");
@@ -166,22 +154,29 @@ internal static class CompressionService
         }
         finally
         {
-            _running = null;
+            Jobs.Remove(source);
+            // stop 不 Dispose：进度提示上的「取消」晚点一下也不会碰到释放掉的对象（同 GifService）
             Progress = 0;
             VideoJobs.End(source);
             TryDelete(temporary);
         }
     }
 
+    /// <summary>只取消这一段（角落卡被关掉时取消它自己起的那一次）。</summary>
+    public static void Cancel(string source)
+    {
+        if (Jobs.TryGetValue(source, out var job))
+        {
+            job.Cancel();
+        }
+    }
+
+    /// <summary>取消正在压的全部。</summary>
     public static void Cancel()
     {
-        try
+        foreach (var job in Jobs.Values.ToList())
         {
-            _running?.Cancel();
-        }
-        catch
-        {
-            // 已经结束了。
+            job.Cancel();
         }
     }
 

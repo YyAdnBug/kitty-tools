@@ -124,8 +124,9 @@ internal static class RecordingHost
             _pausedAt = Environment.TickCount64;
             recorder.Paused = true;
             SetThreadExecutionState(EsContinuous);
-            // 点按圈、按键胶囊暂停时收起（同 mac）
+            // 点按圈、按键胶囊暂停时收起，也不画了（同 mac）
             RecordingEffects.Clear();
+            RecordPen.Stop();
             Log.Info("record.paused");
         }
 
@@ -334,6 +335,7 @@ internal static class RecordingHost
         SetThreadExecutionState(EsContinuous | EsSystemRequired | EsDisplayRequired);
         RecordingFrame.Show(region, window);
         RecordCamera.Recording(region, window);
+        RecordPen.Open(region, window);
         RecordingHud.Show(region);
         if (SettingsService.Current.RecordClicks || SettingsService.Current.RecordKeys)
         {
@@ -365,14 +367,15 @@ internal static class RecordingHost
 
     /// <summary>
     /// 点在自己的窗口上画不画圈（mac InputOverlay.showsClick(onOwnWindow:)）：录不进画面的（录制控制条、角落卡、小窗的悬停控件）和摄像头小窗上
-    /// 不画——画面里那个位置没有它们，凭空多一个圈，点 ■ 时还会留在最后一帧里。别的程序的窗口、自己录得进去的窗口照画。
+    /// 不画——画面里那个位置没有它们，凭空多一个圈，点 ■ 时还会留在最后一帧里；正在画面上画的那几下也不画（RecordPen）。别的程序的窗口、
+    /// 自己录得进去的窗口照画。
     /// </summary>
     private static unsafe bool ShowsClick(int x, int y)
     {
         var handle = (IntPtr)PInvoke.GetAncestor(
             PInvoke.WindowFromPoint(new System.Drawing.Point(x, y)), Windows.Win32.UI.WindowsAndMessaging.GET_ANCESTOR_FLAGS.GA_ROOT).Value;
         return handle == IntPtr.Zero || !ElementFinder.IsOwn(handle) ||
-               (handle != CameraBubble.Handle && GetWindowDisplayAffinity(handle, out var affinity) && affinity == 0);
+               (handle != CameraBubble.Handle && !RecordPen.Owns(handle) && GetWindowDisplayAffinity(handle, out var affinity) && affinity == 0);
     }
 
     private static bool ShowsKeys => SettingsService.Current.RecordKeys && _recorder is { Paused: false };
@@ -496,26 +499,19 @@ internal static class RecordingHost
                 return;
             }
 
-            if (++ticks % 5 == 0 && !IsPaused && !HasRoomFor(recorder.TemporaryPath))
+            if (++ticks % 5 == 0 && !IsPaused)
             {
-                StopFor(T("磁盘剩余不到 1 GB，已自动停止"));
+                _ = CheckDiskAsync(recorder);
             }
         };
         _watch.Start();
     }
 
-    internal static bool HasRoomFor(string path)
+    private static async Task CheckDiskAsync(IVideoRecorder recorder)
     {
-        try
+        if (await DiskRoom.IsLowAsync(recorder.TemporaryPath) && ReferenceEquals(_recorder, recorder))
         {
-            var root = Path.GetPathRoot(Path.GetFullPath(path));
-            return string.IsNullOrEmpty(root) || RecorderRules.HasRoom(new DriveInfo(root).AvailableFreeSpace);
-        }
-        catch (Exception ex)
-        {
-            // 读不到剩余空间（网络盘之类）就不拦。
-            Log.Warn($"record.disk-check {ex.GetType().Name}");
-            return true;
+            StopFor(T("磁盘剩余不到 1 GB，已自动停止"));
         }
     }
 
@@ -539,6 +535,7 @@ internal static class RecordingHost
         _recorder = null;
         StopWatching();
         RecordingHud.Hide();
+        RecordPen.Close();
         RecordingFrame.Hide();
         RecordCamera.HideControls();
         InputHooks.Stop();
@@ -664,6 +661,7 @@ internal static class RecordingHost
         _recorder = null;
         StopWatching();
         RecordingHud.Hide();
+        RecordPen.Close();
         RecordingFrame.Hide();
         RecordCamera.HideControls();
         InputHooks.Stop();

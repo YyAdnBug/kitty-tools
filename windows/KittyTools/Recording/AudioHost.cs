@@ -5,6 +5,7 @@
 // 麦克风用不了（隐私设置里关着、没插麦克风）时退回系统声音，来源改成「系统声音」，提示带「打开设置」（同 mac）。
 // 麦克风用 设置 › 录制「麦克风」选的那个（PLAN-v43 R226，mac 第七轮体检 N8），没连着开录时说一声；控制条计时下面写这一次用的是哪个。
 // 待录时挂一个临时 Esc = 关掉控制条（PLAN-v43 R229，mac 第五轮体检 A3：控制条不拿键盘，只用键盘的人原来关不掉它）；
+// 按了开始、设备还没开起来那一小会儿（蓝牙耳机的麦克风要一两秒）：控制条的开关和 ● 变淡点不动，✕ 还能点 = 不录了（PLAN-v66，mac setStarting）。
 // 前台换了（去别处干活了、开了截图遮罩）就放开，免得别的程序一直收不到 Esc；回到打开它时的那个前台再挂上（截完图 Esc 照样关它，mac 第七轮体检 28）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -21,7 +22,13 @@ internal static class AudioHost
     private static int? _escape;
     private static Windows.Win32.Foundation.HWND _escapeFront;
 
-    public static bool IsRecording => _recorder is not null;
+    public static bool IsRecording => _recorder is not null || _starting;
+
+    /// <summary>按了开始、设备还在开（开设备不在 UI 线程上等）。这时叫停 = 不录了。</summary>
+    private static bool _starting;
+
+    /// <summary>第几次开始：开着的时候叫停了的，开好了也不要。</summary>
+    private static int _attempt;
 
     /// <summary>“待录”：控制条出来了，但还没开始采（R28 的「按快捷键后立即开始录音」关掉时）。</summary>
     public static bool IsArmed { get; private set; }
@@ -170,32 +177,74 @@ internal static class AudioHost
 
         IsArmed = false;
         DropEscape();
-        AudioHud.MarkStarted();
+        AudioHud.SetStarting();
         Start();
     }
 
-    public static void Start()
+    public static async void Start()
     {
-        if (_recorder is not null)
+        if (IsRecording)
         {
             return;
         }
 
+        var attempt = ++_attempt;
+        _starting = true;
+        try
+        {
+            await StartAsync(attempt);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("audio.start-failed", ex);
+            if (attempt == _attempt)
+            {
+                _starting = false;
+                AudioHud.Hide();
+                NoticeHost.Show(T("没能开始录音"), T("未知原因"), NoticeTone.Error);
+                Changed?.Invoke();
+            }
+        }
+    }
+
+    /// <summary>开录音机要等采集线程把设备打开（平常零点几秒，最多 8 秒）：在线程池上等。</summary>
+    private static Task<(AudioRecorder? Recorder, string? Error, string? Note)> OpenAsync(string folder, bool system, bool microphone, string? device)
+        => Task.Run(() =>
+        {
+            var recorder = AudioRecorder.Start(folder, system, microphone, device, out var error, out var note);
+            return (recorder, error, note);
+        });
+
+    private static async Task StartAsync(int attempt)
+    {
         // 提醒的长提示音别录进去（PLAN-v16 E2）
         ReminderSound.Stop();
         var settings = SettingsService.Current;
         var (systemAudio, microphone) = RecorderRules.AudioSource(settings.AudioSource);
         var device = microphone ? settings.RecordMicrophoneDevice : null;
-        var recorder = AudioRecorder.Start(RecordingHost.Folder, systemAudio, microphone, device, out var error, out var note);
+        var folder = RecordingHost.Folder;
+        var (recorder, error, note) = await OpenAsync(folder, systemAudio, microphone, device);
         // 只选了麦克风、麦克风开不了：退回系统声音再试一次（选了「两者」时系统声音那一路照录，下面一样改来源）。
         var fellBack = false;
-        if (recorder is null && microphone && !systemAudio)
+        if (recorder is null && microphone && !systemAudio && attempt == _attempt)
         {
             Log.Info("audio.microphone-unavailable fallback=system");
-            recorder = AudioRecorder.Start(RecordingHost.Folder, systemAudio: true, microphone: false, null, out error, out note);
+            (recorder, error, note) = await OpenAsync(folder, system: true, microphone: false, null);
             fellBack = recorder is not null;
         }
 
+        if (attempt != _attempt)
+        {
+            // 开着的时候点了 ✕、锁屏、退出：这一路不要了，录下的那一点删掉
+            if (recorder is { } unwanted)
+            {
+                await Task.Run(() => Discard(unwanted));
+            }
+
+            return;
+        }
+
+        _starting = false;
         if (recorder is null)
         {
             Log.Error($"audio.start-failed {L10n.SourceOf(error)}");
@@ -219,15 +268,16 @@ internal static class AudioHost
         var missing = note is null && recorder.FellBack;
 
         _recorder = recorder;
+        // 计时先归零再让控制条换样子：它换的那一下就要读计时
+        _startedAt = Environment.TickCount64;
+        _pausedAt = 0;
+        _pausedTotal = 0;
         Levels = new AudioLevels();
         SettingsService.Current.AudioTempPath = recorder.TemporaryPath;
         SettingsService.Save();
         IsArmed = false;
         DropEscape();
         AudioHud.MarkStarted();
-        _startedAt = Environment.TickCount64;
-        _pausedAt = 0;
-        _pausedTotal = 0;
         Log.Info($"audio.begin source={settings.AudioSource} mic={recorder.RecordsMicrophone && !recorder.MicrophoneDenied} fell-back={fellBack || recorder.FellBack}");
         WatchDisk(recorder);
         AudioHud.Show();
@@ -343,13 +393,42 @@ internal static class AudioHost
                 return;
             }
 
-            if (++ticks % 5 == 0 && !recorder.IsPaused && !RecordingHost.HasRoomFor(recorder.TemporaryPath))
+            if (++ticks % 5 == 0 && !recorder.IsPaused)
             {
-                Log.Info("audio.interrupted disk");
-                StopCore(T("磁盘剩余不到 1 GB，已自动停止"));
+                _ = CheckDiskAsync(recorder);
             }
         };
         _diskTimer.Start();
+    }
+
+    private static async Task CheckDiskAsync(AudioRecorder recorder)
+    {
+        if (await DiskRoom.IsLowAsync(recorder.TemporaryPath) && ReferenceEquals(_recorder, recorder))
+        {
+            Log.Info("audio.interrupted disk");
+            StopCore(T("磁盘剩余不到 1 GB，已自动停止"));
+        }
+    }
+
+    /// <summary>停掉、写到一半的和存好的都删掉（放弃、开到一半不要了）。</summary>
+    private static void Discard(AudioRecorder recorder)
+    {
+        var path = recorder.Stop();
+        recorder.Dispose();
+        foreach (var file in new[] { path, recorder.TemporaryPath })
+        {
+            try
+            {
+                if (file is not null && File.Exists(file))
+                {
+                    File.Delete(file);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"audio.abandon-delete {ex.GetType().Name}");
+            }
+        }
     }
 
     /// <summary>放弃这段录音（控制条上的 ✕ 点两下，R9）：停止、删掉文件。</summary>
@@ -366,27 +445,11 @@ internal static class AudioHost
         IsArmed = false;
         DropEscape();
         AudioHud.Hide();
-        var path = recorder.Stop();
-        recorder.Dispose();
+        Discard(recorder);
         IdleReclaimer.Schedule();
         SettingsService.Current.AudioTempPath = null;
         SettingsService.Save();
         Changed?.Invoke();
-        foreach (var file in new[] { path, recorder.TemporaryPath })
-        {
-            try
-            {
-                if (file is not null && File.Exists(file))
-                {
-                    File.Delete(file);
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warn($"audio.abandon-delete {ex.GetType().Name}");
-            }
-        }
-
         Log.Info("audio.abandoned");
         NoticeHost.Show(T("已放弃录音"), T("没有保存"), NoticeTone.Normal);
     }
@@ -395,9 +458,16 @@ internal static class AudioHost
     {
         if (_recorder is not { } recorder)
         {
-            // 待录时控制条上的「停止」= 关掉控制条（以前点了没反应，只能再按一次托盘 / 快捷键）。
-            if (IsArmed)
+            // 待录时控制条上的「停止」= 关掉控制条（以前点了没反应，只能再按一次托盘 / 快捷键）；设备还在开时同样，开好了也不要。
+            if (IsArmed || _starting)
             {
+                if (_starting)
+                {
+                    _attempt++;
+                    _starting = false;
+                    Log.Info("audio.start-cancelled");
+                }
+
                 IsArmed = false;
                 DropEscape();
                 AudioHud.Hide();

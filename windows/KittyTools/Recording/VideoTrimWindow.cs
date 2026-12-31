@@ -2,10 +2,10 @@
 // 「修剪…」打开。普通窗口（同截图历史窗口，任务栏有按钮），标题「修剪「文件名」」（不带扩展名）；深色，上面是播放器（MediaPlayerElement，按画面比例
 // 缩进 800 × 500、不放大，能拉大，画面最小 520 × 260，TrimRules.PreviewSize），下面是修剪条：[▶] [胶片条：两头黄色的把手、中间是留下的一段、
 // 外面压暗，白色的播放头] [开头 – 结尾] [取消] [修剪]。拖两头选首尾（画面跟着跳到那一帧），在条上点 / 拖是挪播放头；▶ 只在留下的那一段里放，
-// 放到结尾停回开头；空格放 / 停，Enter 修剪，Esc 取消。两头都没动、剩下的不到一帧时「修剪」是灰的（TrimRules.Kept，不导出一份一样的）。
+// 放到结尾停回开头；空格放 / 停，← → 一帧一帧挪播放头，Enter 修剪，Esc 取消。放着的时候播放头跟着屏幕刷新走（PLAN-v66；以前每 50 毫秒跳一下）。两头都没动、剩下的不到一帧时「修剪」是灰的（TrimRules.Kept，不导出一份一样的）。
 // 修剪交给 TrimService（原文件旁边另存「… 修剪版」）。同一个文件再点只把开着的那扇拿到前面；开之前先读：文件不在了「文件已经不在了」，
 // 打不开、没画面、时长 0「这段录屏打不开」，正在转 GIF / 压缩 / 修剪的那一段「这一段还没做完」，都不开窗口。
-// 和 mac 不一样：修剪条是自己画的（Windows 没有系统的修剪控件），颜色照 mac 系统修剪条的黄；mac 修剪条的键盘细节（方向键挪把手）没做。
+// 和 mac 不一样：修剪条是自己画的（Windows 没有系统的修剪控件），颜色照 mac 系统修剪条的黄。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI;
@@ -68,6 +68,12 @@ internal sealed class VideoTrimWindow : Window
     private double _start;
     private double _end;
     private Drag _drag;
+
+    /// <summary>正放着：播放头挂在屏幕刷新上。</summary>
+    private bool _rolling;
+
+    /// <summary>← → 一次挪多少（30 帧的录屏一帧；60 帧的是两帧）。</summary>
+    private const double FrameSeconds = 1.0 / 30;
 
     private enum Drag
     {
@@ -209,6 +215,7 @@ internal sealed class VideoTrimWindow : Window
         WindowRelease.OnClosed(this, () =>
         {
             Opened.Remove(_source);
+            Roll(false);
             // 播放器先和画面分开再关：连着关的话两边互相拿着，窗口和播放器用的显存都放不掉
             view.SetMediaPlayer(null);
             _player.Source = null;
@@ -372,7 +379,7 @@ internal sealed class VideoTrimWindow : Window
         _shadeLeft.Width = Math.Max(0, left - HandleWidth);
         Canvas.SetLeft(_shadeRight, right + HandleWidth);
         _shadeRight.Width = Math.Max(0, width - right - HandleWidth);
-        Canvas.SetLeft(_playhead, X(_player.PlaybackSession.Position.TotalSeconds) - 1);
+        PlacePlayhead();
         Canvas.SetTop(_playhead, -3);
     }
 
@@ -455,16 +462,48 @@ internal sealed class VideoTrimWindow : Window
             playing = false;
         }
 
+        Roll(playing);
         if (_play.Content is FontIcon icon)
         {
             var glyph = playing ? Glyphs.Pause : Glyphs.Play;
             if (icon.Glyph != glyph)
             {
-                icon.Glyph = glyph;
+                Motion.SwapGlyph(icon, glyph);
                 HudParts.Describe(_play, playing ? T("暂停") : T("播放"), playing ? T("暂停") : T("播放"));
             }
         }
 
+        Arrange();
+    }
+
+    /// <summary>放着的时候每一帧挪播放头，停下就不挂着。</summary>
+    private void Roll(bool on)
+    {
+        if (on == _rolling)
+        {
+            return;
+        }
+
+        _rolling = on;
+        if (on)
+        {
+            CompositionTarget.Rendering += OnRendering;
+        }
+        else
+        {
+            CompositionTarget.Rendering -= OnRendering;
+        }
+    }
+
+    private void OnRendering(object? sender, object e) => PlacePlayhead();
+
+    private void PlacePlayhead() => Canvas.SetLeft(_playhead, X(_player.PlaybackSession.Position.TotalSeconds) - 1);
+
+    /// <summary>← →：停下来，播放头往前 / 往后挪一帧，不出留下的那一段。</summary>
+    private void Step(int frames)
+    {
+        _player.Pause();
+        Seek(Math.Clamp(_player.PlaybackSession.Position.TotalSeconds + frames * FrameSeconds, _start, _end));
         Arrange();
     }
 
@@ -495,6 +534,10 @@ internal sealed class VideoTrimWindow : Window
             case VirtualKey.Space:
                 e.Handled = true;
                 TogglePlay();
+                break;
+            case VirtualKey.Left or VirtualKey.Right:
+                e.Handled = true;
+                Step(e.Key == VirtualKey.Left ? -1 : 1);
                 break;
         }
     }

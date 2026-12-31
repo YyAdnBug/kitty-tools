@@ -605,7 +605,7 @@ internal static class RecordCamera
                 PInvoke.GetCursorPos(out var cursor);
                 if (!RecordCameraRules.Hits(CameraBubble.Frame, cursor.X, cursor.Y) && _controls?.Contains(cursor.X, cursor.Y) != true)
                 {
-                    HideControls();
+                    _controls?.Hide(animated: true);
                 }
             };
         }

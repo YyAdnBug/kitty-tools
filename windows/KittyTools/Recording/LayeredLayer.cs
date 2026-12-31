@@ -1,4 +1,4 @@
-// 一扇点穿的分层小窗口（PLAN-v52 复查）：录屏时盖在屏上的点按圈、按键胶囊（InputOverlay），选区边框的发光（RecordingFrame）各用几扇。
+// 一扇点穿的分层小窗口（PLAN-v52 复查）：录屏时盖在屏上的点按圈、按键胶囊（InputOverlay）、画的线（RecordPen），选区边框的发光（RecordingFrame）各用几扇。
 // Win2D 画好，UpdateLayeredWindow 逐像素透明地交给系统（同 CameraBubble、ReminderGlow）；点穿、不激活、不进任务栏和 Alt+Tab、一直在最前面。
 // 录屏录得到它（所见即所得，同 mac）：不设「不进截图录屏」（这台机器上分层窗口设了它连屏幕上都不显示）。截图拍屏的那一下由 CaptureCover
 // 叫露着的这些全变透明，拍完放回来；截图的窗口列表跳过它们（Owns）。都在 UI 线程上用。
@@ -41,7 +41,10 @@ internal sealed unsafe partial class LayeredLayer
     private int _height;
 
     /// <summary>是不是这里的窗口（截图的窗口列表跳过：它们不在冻结帧里，悬停也选不到）。</summary>
-    public static bool Owns(IntPtr hwnd) => All.Exists(layer => layer._hwnd == hwnd);
+    public static bool Owns(IntPtr hwnd) => RecordPen.Owns(hwnd) || All.Exists(layer => layer._hwnd == hwnd);
+
+    /// <summary>露出来时排在哪扇窗口后面（0 = 最前面）：录屏画的线垫在画布后面，不会压到控制条上。</summary>
+    public IntPtr Behind { get; init; }
 
     /// <summary>有没有露着的碰到 area（截图只在拍得到它们时才要让开）。</summary>
     public static bool Meets(PixelRect area) => All.Exists(layer => layer._visible && RecordCameraRules.Overlaps(layer._frame, area));
@@ -132,7 +135,9 @@ internal sealed unsafe partial class LayeredLayer
         }
 
         _visible = true;
-        SetWindowPos(_hwnd, -1 /* HWND_TOPMOST */, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040 /* NOSIZE NOMOVE NOACTIVATE SHOWWINDOW */);
+        SetWindowPos(
+            _hwnd, Behind != IntPtr.Zero ? Behind : -1 /* HWND_TOPMOST */, 0, 0, 0, 0,
+            0x0001 | 0x0002 | 0x0010 | 0x0040 /* NOSIZE NOMOVE NOACTIVATE SHOWWINDOW */);
         return true;
     }
 

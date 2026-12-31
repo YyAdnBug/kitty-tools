@@ -7,6 +7,7 @@
 // - 每一路用 GetNativeMediaType 取原生压缩类型，AddStream / SetInputMediaType 都传同一个类型；
 // - 时间戳按每一路的第一帧归零；
 // - 重封装失败就返回 false，调用方把分段文件原样改名（至少能放）。
+using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Windows.Win32;
 using Windows.Win32.Media.MediaFoundation;
@@ -35,7 +36,8 @@ internal static unsafe class Mp4Remux
         {
             seconds ??= (int)Math.Min(60, 5 + new FileInfo(source).Length / (100L * 1024 * 1024));
             var task = Task.Run(() => TryRemux(source, destination));
-            if (!task.Wait(TimeSpan.FromSeconds(seconds.Value)))
+            // 按醒着的时间算：转存的这几秒里电脑睡了，醒来不当超时（RecordWait）
+            if (!RecordWait.Awake(seconds.Value, ms => task.Wait(ms)))
             {
                 Log.Warn($"record.remux-timeout {seconds}s");
                 return false;

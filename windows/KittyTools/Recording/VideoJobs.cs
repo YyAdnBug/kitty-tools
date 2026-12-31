@@ -1,5 +1,6 @@
 // 一段视频同一时间只做一件事（PLAN-v43 R225，mac VideoJob「同一段同时只做一件」）：转 GIF、压缩、修剪按文件登记，
-// 同一段正在做时再点说「这一段还没做完」；不同的段各做各的（转 GIF、修剪不再全 App 一次一段，同 mac）。
+// 同一段正在做时再点，把正在做的那条进度再亮一次、写「这一段还没做完」、照样带「取消」（PLAN-v66，mac VideoJob.start；以前另出一条警告）；
+// 不同的段各做各的（同 mac，压缩也是）。进度提示都从这里出：做到几分之几记在这儿，再亮的时候进度条不从头来。
 // 写到一半的文件都放在 %TEMP%\kitty-video\ 里（不进录屏文件夹、资源管理器里看不见），做完再挪到正式的名字；
 // 中途退出留下的启动时删掉（CleanUpOnStartup，同 mac Prefs.compressingFiles 记账删；正写着的跳过）。
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -13,26 +14,50 @@ namespace KittyTools;
 
 internal static class VideoJobs
 {
-    private static readonly HashSet<string> Busy = new(StringComparer.OrdinalIgnoreCase);
+    private sealed class Job(string title, Action cancel)
+    {
+        public string Title { get; } = title;
+
+        public Action Cancel { get; } = cancel;
+
+        public double Fraction { get; set; }
+    }
+
+    private static readonly Dictionary<string, Job> Running = new(StringComparer.OrdinalIgnoreCase);
 
     private static string Folder => Path.Combine(Path.GetTempPath(), "kitty-video");
 
     /// <summary>这一段正在转 GIF / 压缩 / 修剪。</summary>
-    public static bool IsBusy(string path) => Busy.Contains(Key(path));
+    public static bool IsBusy(string path) => Running.ContainsKey(Key(path));
 
-    /// <summary>登记这一段；已经在做别的（或同一件）就说「这一段还没做完」、交回 false。界面线程上调。</summary>
-    public static bool TryBegin(string path)
+    /// <summary>
+    /// 登记这一段、亮出进度（title 如「正在转成 GIF…」，cancel 是提示上的「取消」）；已经在做别的（或同一件）就把那一条再亮一次、
+    /// 交回 false。界面线程上调。
+    /// </summary>
+    public static bool TryBegin(string path, string title, Action cancel)
     {
-        if (Busy.Add(Key(path)))
+        if (Running.TryGetValue(Key(path), out var busy))
         {
-            return true;
+            NoticeHost.ShowProgress(busy.Title, T("这一段还没做完"), busy.Fraction, new NoticeAction(T("取消"), busy.Cancel));
+            return false;
         }
 
-        NoticeHost.Show(T("这一段还没做完"), Path.GetFileName(path), NoticeTone.Warning);
-        return false;
+        Running[Key(path)] = new Job(title, cancel);
+        NoticeHost.ShowProgress(title, "0%", 0, new NoticeAction(T("取消"), cancel));
+        return true;
     }
 
-    public static void End(string path) => Busy.Remove(Key(path));
+    /// <summary>走了一格（detail 如「只转前 60 秒 · 43%」，fraction 0–1）。界面线程上调；已经做完、取消了的不改。</summary>
+    public static void Report(string path, string detail, double fraction)
+    {
+        if (Running.TryGetValue(Key(path), out var job))
+        {
+            job.Fraction = fraction;
+            NoticeHost.UpdateProgress(job.Title, detail, fraction);
+        }
+    }
+
+    public static void End(string path) => Running.Remove(Key(path));
 
     /// <summary>写到一半用的临时文件（kind 是 gif / trim / compress，extension 带点）。</summary>
     public static string Temporary(string kind, string extension)

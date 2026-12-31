@@ -1,6 +1,6 @@
 // 往要编码的那一帧上补画（PLAN-v6 第 1 批，PLAN-v52）：Win2D 的 CanvasRenderTarget 包住 SinkWriter 要编码的那张 D3D11 纹理，直接在上面画。
 // 只有抓到的画面里没有它们时才用：录单个窗口（抓到的只有那扇窗口）、录屏幕时截图让开的那几帧。摄像头小窗（DrawCamera）、
-// 点按圈和按键胶囊（DrawInput，画法同屏上那一份 InputMarks）。
+// 点按圈和按键胶囊（DrawInput，画法同屏上那一份 InputMarks）、在画面上画的线（DrawPen，画法在 RecordPen）。
 using System.Numerics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -50,6 +50,22 @@ internal sealed class WgcEffects : IDisposable
         catch (Exception ex)
         {
             Log.Warn($"wgc.effects-draw 0x{ex.HResult:X8}");
+        }
+    }
+
+    /// <summary>在画面上画的线画上去（PLAN-v66）：region、toVideo 同 DrawInput。</summary>
+    public unsafe void DrawPen(
+        ID3D11Texture2D* texture, IReadOnlyList<(PenMark Mark, double Alpha)> marks, PixelRect region, Matrix3x2 toVideo)
+    {
+        try
+        {
+            using var session = TargetOf(texture).CreateDrawingSession();
+            session.Transform = toVideo;
+            RecordPen.DrawAll(session, marks, region);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"wgc.pen-draw 0x{ex.HResult:X8}");
         }
     }
 

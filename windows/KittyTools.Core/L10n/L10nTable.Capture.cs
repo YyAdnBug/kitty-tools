@@ -190,7 +190,6 @@ public static partial class L10nTable
         ("正在压缩录屏", "Compressing screen recording"),
         ("没有可压缩的录屏", "No screen recording to compress"),
         ("目标不超过原文件的 60% · {0}%", "Target: 60% of the original or less · {0}%"),
-        ("等这一轮做完", "Wait for the current one to finish"),
         ("转码失败，详情看日志", "Transcoding failed; see the log for details"),
         ("转码没有写出文件", "Transcoding didn’t write a file"),
         ("这台机器不支持重新编码这个文件", "This PC can’t re-encode this file"),
