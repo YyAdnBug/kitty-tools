@@ -1458,7 +1458,7 @@ internal sealed partial class ScreenshotSession
         catch (Exception ex)
         {
             Log.Error("screenshot.translate-failed", ex);
-            NoticeHost.Show(T("截图翻译失败"), ex.Message, NoticeTone.Error);
+            NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
             Finish();
         }
     }

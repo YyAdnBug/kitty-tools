@@ -228,7 +228,7 @@ internal sealed partial class StyleTray : Grid
         {
             // 一个动作，放最后
             var track = Track(Key(Label(T("自动")), T("自动打码"), _ => _actions.Redact()));
-            ToolTipService.SetToolTip(track, T("找出手机号、邮箱、银行卡号、身份证号，自动打码"));
+            ToolTipService.SetToolTip(track, T("找出手机号、邮箱、银行卡号、身份证号和密钥，自动打码"));
             _row.Children.Add(SelectionOverlayWindow.Separator());
             _row.Children.Add(track);
         }

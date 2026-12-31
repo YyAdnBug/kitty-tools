@@ -127,7 +127,6 @@ public static partial class L10nTable
         ("长截图没拼成", "Couldn’t stitch the scrolling capture"),
         ("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别", "Settings › Time & language › Language & region › Chinese (Simplified) › Language options › Optical character recognition"),
         ("换个区域再试", "Try a different area"),
-        ("截图翻译失败", "Translate Screenshot failed"),
         ("没能保存", "Couldn’t save"),
         ("截图文件夹创建不了", "Couldn’t create the screenshot folder"),
         ("图片转不成{0}", "Couldn’t convert the image to {0}"),
