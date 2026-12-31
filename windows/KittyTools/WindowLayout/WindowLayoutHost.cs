@@ -8,6 +8,10 @@
 // - 两块屏缩放不同：窗口过去之后程序会按新的缩放自己改一遍大小，看不见的边也变了，所以过屏一律摆两遍（Apply）。
 // - 以管理员身份运行的窗口，我们没提权时系统不让挪：说一声（mac 没授权时说话，别的摆不了只响一声，一样）。
 // - 没有响应的程序：SetWindowPos 要等对方处理完，所以不在界面线程上做；一次做一扇，前一次还没做完最多等一秒。
+// - 换到别的屏（PLAN-v74，mac 04818b54）：程序有时过一会儿才按新屏把自己改完，过 25 毫秒再核一次大小（Recheck），然后把窗口拿到最前——从托盘、
+//   启动器摆的那扇不一定是前台的，落在那块屏别的窗口后面像是不见了。大小没变就只挪位置。
+// - 「还原」要回去的地方现在够不着（那块屏拔掉了、屏的摆法换了）就大小照旧、在这块屏里居中；没还原成的账留着，能再按一次。
+// - 任务视图、Alt+Tab 开着时不摆：看不见摆的是哪扇（mac 的调度中心）。
 // - 大小不许改的窗口（没有拉大小的边框）只挪不改（同 PowerToys FancyZones）；有最小尺寸的摆不进去，照贴着的边对齐（Settled）。
 // 摆哪扇：前台那扇；前台是我们的浮层、任务栏、桌面（从托盘、启动器点的）时是最后一个外部程序的。我们自己的普通窗口（设置、全部便签）照样能摆。
 // 快捷键让路（YieldReason，同 mac 让给旁白）：修饰键恰好是 Ctrl+Alt 的，放大镜开着时让给它、键盘布局上用 AltGr 打得出字的让给打字；
@@ -55,6 +59,9 @@ internal static partial class WindowLayoutHost
 
         /// <summary>只有一块屏，没有「另一块」。</summary>
         OneScreen,
+
+        /// <summary>任务视图、Alt+Tab 开着。</summary>
+        TaskView,
 
         /// <summary>程序没有响应，或者前一次还没做完。</summary>
         Busy,
@@ -150,7 +157,12 @@ internal static partial class WindowLayoutHost
         {
             var window = Target();
             var outcome = Outcome.NoWindow;
-            if (window != IntPtr.Zero)
+            var crossed = false;
+            if (InTaskView())
+            {
+                outcome = Outcome.TaskView;
+            }
+            else if (window != IntPtr.Zero)
             {
                 var desk = Desk.Now();
                 outcome = Outcome.Busy;
@@ -158,13 +170,18 @@ internal static partial class WindowLayoutHost
                 {
                     try
                     {
-                        outcome = await Task.Run(() => Place(action, window, desk));
+                        (outcome, crossed) = await Task.Run(() => (Place(action, window, desk, out var moved), moved));
                     }
                     finally
                     {
                         Gate.Release();
                     }
                 }
+            }
+
+            if (crossed && outcome == Outcome.Placed)
+            {
+                Foreground.Restore((Windows.Win32.Foundation.HWND)window);
             }
 
             Report(action, outcome);
@@ -213,15 +230,24 @@ internal static partial class WindowLayoutHost
            !(OwnerOf(window) == (uint)Environment.ProcessId && ((long)GetWindowLongPtrW(window, GwlExStyle) & WsExToolWindow) != 0) &&
            !(DwmGetWindowAttribute(window, DwmwaCloaked, out int cloaked, sizeof(int)) == 0 && cloaked != 0);
 
+    /// <summary>前台是任务视图 / Alt+Tab 的那一层（Windows 11 / 10 两个类名）。</summary>
+    private static unsafe bool InTaskView()
+    {
+        var name = stackalloc char[40];
+        var length = GetClassNameW((IntPtr)Foreground.Get().Value, name, 40);
+        return new string(name, 0, length) is "XamlExplorerHostIslandWindow" or "MultitaskingViewFrame";
+    }
+
     private static uint OwnerOf(IntPtr window)
     {
         GetWindowThreadProcessId(window, out var pid);
         return pid;
     }
 
-    /// <summary>在线程池里做、拿着 Gate：读窗口、算、摆、记账。</summary>
-    private static Outcome Place(string action, IntPtr window, Desk desk)
+    /// <summary>在线程池里做、拿着 Gate：读窗口、算、摆、记账。crossed：摆到别的屏上去了。</summary>
+    private static Outcome Place(string action, IntPtr window, Desk desk, out bool crossed)
     {
+        crossed = false;
         if (!IsWindow(window) || !IsWindowVisible(window) || IsIconic(window))
         {
             return Outcome.NoWindow;
@@ -257,26 +283,21 @@ internal static partial class WindowLayoutHost
         }
 
         var sizable = (style & WsThickFrame) != 0;
+        WindowFrame wanted;
         if (action == WindowLayoutActions.Restore)
         {
-            if (Restores.Restore(window) is not { } before)
+            if (Restores.Saved(window) is not { } before)
             {
                 return Outcome.NotPlaced;
             }
 
-            // 摆之前待的那块屏拔掉了：在现在这块屏上照原来的大小居中（最大化着的就最大化）
-            if (WindowPlacement.ScreenOf(before.Rect, desk.Frames) is null)
-            {
-                before = before.Maximized
-                    ? before with { Rect = screen.Visible }
-                    : new WindowFrame(WindowPlacement.Centered(before.Rect, screen.Visible));
-            }
-
-            return Apply(window, sizable, current, before, desk);
+            // 原来的地方够不着了（那块屏拔掉了）：在现在这块屏上照原来的大小居中；最大化着的就在这块屏上最大化，取消最大化后的框也收进来
+            var back = WindowPlacement.Restored(before.Rect, desk.Frames, screen.Visible);
+            wanted = before.Restored is not { } normal ? new WindowFrame(back)
+                : back == before.Rect ? before
+                : new WindowFrame(screen.Visible, WindowPlacement.Restored(normal, desk.Frames, screen.Visible));
         }
-
-        WindowFrame wanted;
-        if (action is WindowLayoutActions.PreviousDisplay or WindowLayoutActions.NextDisplay)
+        else if (action is WindowLayoutActions.PreviousDisplay or WindowLayoutActions.NextDisplay)
         {
             if (WindowPlacement.Neighbor(at, desk.Frames, next: action == WindowLayoutActions.NextDisplay) is not { } other)
             {
@@ -301,20 +322,69 @@ internal static partial class WindowLayoutHost
         }
 
         // 最大化着按「居中」算出来还是整块工作区：不为它取消最大化
+        var restoring = action == WindowLayoutActions.Restore;
         if (wanted == current || (current.Maximized && wanted.Rect == current.Rect))
         {
+            if (restoring)
+            {
+                Restores.Forget(window);
+            }
+
             return Outcome.Unchanged;
         }
 
         var origin = Restores.Before(window, current);
-        var outcome = Apply(window, sizable, current, wanted, desk);
-        if (outcome == Outcome.Placed)
+        crossed = desk.IndexOf(wanted.Rect) != at;
+        // 换到别的屏时大小限制不一样，差一点也重写
+        var resize = crossed || current.Maximized || Restores.NeedsResize(window, current, wanted.Rect);
+        var outcome = Apply(window, sizable && resize, current, wanted, desk);
+        if (outcome != Outcome.Placed)
+        {
+            return outcome;
+        }
+
+        if (crossed && !wanted.Maximized)
+        {
+            Recheck(window, sizable, wanted.Rect, desk);
+        }
+
+        if (restoring)
+        {
+            Restores.Forget(window);
+        }
+        else
         {
             // 读不回来的记要的那个：不当成手动挪过
-            Restores.Record(window, owner, origin, Read(window, desk)?.Frame ?? wanted);
+            Restores.Record(window, owner, origin, Read(window, desk)?.Frame ?? wanted, wanted.Rect);
         }
 
         return outcome;
+    }
+
+    /// <summary>
+    /// 换屏后过一会儿再核一次大小（mac recheck，25 毫秒）：没对上时先只写大小，写得进去才整个重摆；写不进去的是最小尺寸、固定大小，
+    /// 已经对齐好了，别再挪出去又挪回来。
+    /// </summary>
+    private static void Recheck(IntPtr window, bool sizable, RectD wanted, Desk desk)
+    {
+        Thread.Sleep(25);
+        if (!sizable || Read(window, desk) is not { } now || WindowPlacement.SizeMatches(now.Frame.Rect, wanted))
+        {
+            return;
+        }
+
+        // 左上角先不动（y 往上，上沿 = Y + 高）
+        var rect = now.Frame.Rect;
+        if (!Move(window, new RectD(rect.X, rect.Y + rect.Height - wanted.Height, wanted.Width, wanted.Height), resize: true, desk))
+        {
+            return;
+        }
+
+        PInvoke.DwmFlush();
+        if (Read(window, desk) is { } tried && (tried.Frame.Rect.Width != rect.Width || tried.Frame.Rect.Height != rect.Height))
+        {
+            Apply(window, sizable, tried.Frame, new WindowFrame(wanted), desk);
+        }
     }
 
     /// <summary>换到另一块屏上的框：先按两块屏的缩放换成那边的像素（看着一样大），再按比例放。</summary>
@@ -596,6 +666,9 @@ internal static partial class WindowLayoutHost
         public int MaxY;
         public Rect Normal;
     }
+
+    [LibraryImport("user32.dll")]
+    private static unsafe partial int GetClassNameW(IntPtr window, char* name, int capacity);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
