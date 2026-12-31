@@ -28,6 +28,9 @@ internal sealed partial class SelectionOverlayWindow
     private int _cardLeftovers;
     /// <summary>卡片的位置和大小（DIP）：进了可视树以后 DesiredSize 要等下一轮排版，尺寸胶囊让位时用这份。</summary>
     private RectD _cardFrame;
+
+    /// <summary>卡片的影子：跟着一起长出来（数同下面的 GrowFrom），收起时一起拿掉。</summary>
+    private readonly BarShade _cardShade = new(0.94, 8, BarPop, 0);
     /// <summary>「拷贝译文」拷的：全部段的译文（段间空一行），单独看一段时只是那一段。</summary>
     private string _cardTranslation = string.Empty;
     private Button? _cardToggle;
@@ -213,7 +216,9 @@ internal sealed partial class SelectionOverlayWindow
         if (old is null)
         {
             // 从选区横向正中那一点长出来（同工具栏）
-            GrowFrom(card, 0.94f, Math.Clamp((dip.X + dip.Width / 2 - x) / width, 0, 1), growsDown, away: 8, BarDelayMs);
+            var root = Math.Clamp((dip.X + dip.Width / 2 - x) / width, 0, 1);
+            GrowFrom(card, 0.94f, root, growsDown, away: 8, BarDelayMs);
+            _cardShade.Grow(root, growsDown, BarDelayMs);
         }
 
         UpdateSizeCapsule();

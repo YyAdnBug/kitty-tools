@@ -50,12 +50,12 @@ public sealed class OverlayPageTests
         var rect = new RectD(10, 20, 30, 40);
         Annotation Make(AnnotationKind kind, int option)
             => new() { Kind = kind, Rect = rect, Style = AnnotationStyle.Default with { Option = option } };
-        Assert.AreEqual(rect, OverlayPage.Cover(Make(AnnotationKind.Mosaic, 0)));
-        Assert.AreEqual(rect, OverlayPage.Cover(Make(AnnotationKind.Rectangle, 2)));
-        Assert.AreEqual(rect, OverlayPage.Cover(Make(AnnotationKind.Ellipse, 2)));
-        Assert.IsNull(OverlayPage.Cover(Make(AnnotationKind.Rectangle, 1)));
-        Assert.IsNull(OverlayPage.Cover(Make(AnnotationKind.Ellipse, 0)));
-        Assert.IsNull(OverlayPage.Cover(Make(AnnotationKind.Spotlight, 2)));
+        Assert.AreEqual(rect, Make(AnnotationKind.Mosaic, 0).Cover);
+        Assert.AreEqual(rect, Make(AnnotationKind.Rectangle, 2).Cover);
+        Assert.AreEqual(rect, Make(AnnotationKind.Ellipse, 2).Cover);
+        Assert.IsNull(Make(AnnotationKind.Rectangle, 1).Cover);
+        Assert.IsNull(Make(AnnotationKind.Ellipse, 0).Cover);
+        Assert.IsNull(Make(AnnotationKind.Spotlight, 2).Cover);
     }
 
     /// <summary>上下都放不下的长菜单（语言「更多…」）夹在屏里，盖住一点锚点（mac HUDMenu.present）。</summary>

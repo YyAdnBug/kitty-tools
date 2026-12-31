@@ -264,7 +264,7 @@ internal sealed partial class SelectionOverlayWindow
         CrossfadeFrom(before, _translatedRect);
     }
 
-    private static List<RectD> CoversOf(IEnumerable<Annotation> items) => items.Select(OverlayPage.Cover).OfType<RectD>().ToList();
+    private static List<RectD> CoversOf(IEnumerable<Annotation> items) => items.Select(item => item.Cover).OfType<RectD>().ToList();
 
     /// <summary>正在翻的时候盖住字的标注变了（盖上、挪开、撤销）：停掉这次、撤下贴了一半的，松手后按新的重认重翻。</summary>
     private void CoversChanged()

@@ -246,7 +246,7 @@ internal sealed partial class LongAnnotateWindow
             UpdateTray();
         };
         Canvas.SetZIndex(_bar, 10);
-        _tray = new StyleTray(new StyleTray.Actions(Restyle, StepStyle, ShowFontMenu, Renumber, AutoRedact, BeginPicking));
+        _tray = new StyleTray(new StyleTray.Actions(Restyle, StepStyle, ShowFontMenu, Renumber, AutoRedact, BeginPicking, ShowStylePanel));
         Motion.FadeOnCollapse(_tray, 0.10);
         Canvas.SetZIndex(_tray, 11);
 
@@ -486,6 +486,9 @@ internal sealed partial class LongAnnotateWindow
             Snap(_box.MidX - width / 2), Snap(_box.MidY - height / 2), Snap(_box.MidX + width / 2), Snap(_box.MidY + height / 2));
     }
 
+    /// <summary>样式托盘的影子：跟着托盘一起长出来、淡出去（数同截图遮罩的 GrowTray）。</summary>
+    private readonly BarShade _trayShade = new(0.9, 6, new SpringSpec(0.32, 0.18), 0.10);
+
     /// <summary>暗底：冻下来的那一帧铺满，压 0.68 黑（增强对比度 0.82，mac HUD.scrim）；图外两道描边，栏、托盘、菜单各垫一块影子。</summary>
     private void OnBackdropDraw(CanvasControl sender, CanvasDrawEventArgs args)
     {
@@ -518,14 +521,23 @@ internal sealed partial class LongAnnotateWindow
             }
         }
 
-        if (_tray.Visibility == Visibility.Visible)
+        var tray = _tray.Visibility == Visibility.Visible;
+        if (tray)
         {
-            Shade(_trayFrame, 10);
+            _trayShade.Rects.Clear();
+            _trayShade.Rects.Add(_trayFrame);
         }
 
+        var moving = _trayShade.Draw(ds, tray, 10);
         if (_menu is { } menu)
         {
-            Shade(menu.Frame, 10);
+            moving = Math.Max(moving, menu.Shade.Draw(ds, shown: true, 10));
+        }
+
+        if (moving > 0)
+        {
+            // 影子还在长、在淡：下一帧接着画
+            _root.DispatcherQueue.TryEnqueue(() => _backdrop?.Invalidate());
         }
 
         void Shade(RectD rect, double radius) => SelectionOverlayWindow.DrawSoftShadow(ds, rect, radius, 9, 6, 0.35);
@@ -628,7 +640,9 @@ internal sealed partial class LongAnnotateWindow
         _backdrop?.Invalidate();
         if (!wasShown)
         {
-            SelectionOverlayWindow.GrowFrom(_tray, 0.9f, Math.Clamp((center - x) / size.Width, 0, 1), below: y > top, away: 6, delayMs: 0);
+            var root = Math.Clamp((center - x) / size.Width, 0, 1);
+            SelectionOverlayWindow.GrowFrom(_tray, 0.9f, root, below: y > top, away: 6, delayMs: 0);
+            _trayShade.Grow(root, below: y > top);
         }
         else if (rebuilt)
         {
@@ -668,6 +682,32 @@ internal sealed partial class LongAnnotateWindow
             new(T("另存为…"), () => Save(saveAs: true), SelectionOverlayWindow.KeyOf("saveAs")),
         },
         SelectionOverlayWindow.FrameOf(_root, _savePair), SelectionOverlayWindow.FrameOf(_root, _saveCaret));
+
+    /// <summary>「更多样式」：任意颜色、不透明度、粗细（StylePanel）；再点一下收起（同截图遮罩）。</summary>
+    private void ShowStylePanel(FrameworkElement button)
+    {
+        var label = T("更多样式");
+        var again = _menu?.Label == label;
+        _menu?.Dismiss();
+        if (again || StyleOwner is not { } owner)
+        {
+            return;
+        }
+
+        var at = SelectionOverlayWindow.FrameOf(_root, button);
+        var panel = new StylePanel(owner, ShownStyle, ApplyStyle);
+        _menu = new HudMenu(label, panel, 0, () =>
+        {
+            _menu = null;
+            panel.Finish(); // 滑杆还拖着就被收掉了：当松手，照样记一步撤销
+            _backdrop?.Invalidate();
+        })
+        {
+            Owner = at,
+        };
+        _menu.Show(_root, at, _screenWidth, _screenHeight);
+        _backdrop?.Invalidate();
+    }
 
     /// <summary>点了托盘上的字号数字：常用的几档。</summary>
     private void ShowFontMenu(FrameworkElement number)

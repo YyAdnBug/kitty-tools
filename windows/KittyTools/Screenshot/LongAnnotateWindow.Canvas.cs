@@ -79,7 +79,10 @@ internal sealed partial class LongAnnotateWindow
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _edgeTimer;
     private (double X, double Y) _edgeSpeed;
-    private InputSystemCursorShape? _cursorShape;
+    private InputCursor? _cursorShown;
+
+    /// <summary>荧光笔这一笔落在哪行字上（null = 没认出来，照三档的高画）。</summary>
+    private TextRow? _textRow;
 
     // ---- 裁剪：框只是记着，不动原图；随时能再拉开，出图时才裁
 
@@ -99,8 +102,11 @@ internal sealed partial class LongAnnotateWindow
     /// <summary>标注待在哪一块里（mac area）：收下的裁剪框，没裁、正调着框时是整张图。</summary>
     private RectD Kept => _cropping || _crop is null ? new RectD(0, 0, _width, _height) : new RectD(Area.Left, Area.Top, Area.Width, Area.Height);
 
-    /// <summary>点中的标注；框外的不画，也点不中。</summary>
-    private Annotation? HitAt(PointD point) => Kept.Contains(point) ? Annotation.Topmost(_document.Items, point, _scale) : null;
+    /// <summary>点中的标注：框里最上面那条，框外只认选中的那条画着选中框的地方（同截图遮罩）。</summary>
+    private Annotation? HitAt(PointD point) => Annotation.Hit(_document.Items, point, Kept, _document.SelectedId, _scale);
+
+    /// <summary>荧光笔：point 落在哪行字上（mac TextRow.at）。</summary>
+    private TextRow? TextRowAt(PointD point) => TextRow.At(point, _bgra, _width, _height, _scale);
 
     private PointD ToImage(Windows.Foundation.Point point) => new(point.X / _unit, point.Y / _unit);
 
@@ -189,7 +195,7 @@ internal sealed partial class LongAnnotateWindow
         var accent = Theme.Shot.Accent;
         if (annotation.Kind is not (AnnotationKind.Arrow or AnnotationKind.Line or AnnotationKind.Highlighter))
         {
-            var bounds = annotation.Bounds(_scale);
+            var bounds = annotation.Outline(Kept, _scale);
             ds.DrawRectangle(
                 new Windows.Foundation.Rect(
                     Math.Floor(bounds.X * _unit - 3) + 0.5, Math.Floor(bounds.Y * _unit - 3) + 0.5,
@@ -377,15 +383,13 @@ internal sealed partial class LongAnnotateWindow
                 break;
             case AnnotationKind.Counter:
                 // 单击放一个序号（现有最大 + 1），接着就能拖，松手一共记一步撤销
-                var counter = new Annotation
-                {
-                    Kind = AnnotationKind.Counter, From = point, Number = Annotation.NextCounter(_document.Items), Style = _style,
-                };
+                var counter = Annotation.Counter(point, _style, _document.Items, Kept, _scale);
                 _document.AppendLive(counter);
                 Grab(counter);
                 break;
             case { } tool:
-                _draft = Annotation.Drawn(tool, point, point, false, _style);
+                _draft = Annotation.Drawn(tool, point, point, false, _style, room: Annotation.Room(tool, _style, Kept, _scale));
+                _textRow = tool == AnnotationKind.Highlighter ? TextRowAt(point) : null;
                 _drag = _draft is null ? Drag.None : Drag.Draw;
                 break;
         }
@@ -452,7 +456,12 @@ internal sealed partial class LongAnnotateWindow
 
                 break;
             case Drag.Draw when _draft is { } draft:
-                if (Annotation.Drawn(draft.Kind, _start, point, shift, draft.Style, fromCenter: alt) is { } next)
+                // 荧光笔落在一行字上：横着贴住这行、高度跟着字；拖离这行、按住 Alt 照旧随手画。画到框边、图边就停住
+                var next = (alt ? null : _textRow?.Mark(_start, point, _style, Kept, _scale)) ??
+                           Annotation.Drawn(
+                               draft.Kind, _start, point, shift, _style, fromCenter: alt,
+                               room: Annotation.Room(draft.Kind, _style, Kept, _scale));
+                if (next is not null)
                 {
                     _draft = next with { Id = draft.Id };
                 }
@@ -466,11 +475,13 @@ internal sealed partial class LongAnnotateWindow
                     (dx, dy) = Math.Abs(dx) > Math.Abs(dy) ? (dx, 0.0) : (0.0, dy);
                 }
 
-                _document.Replace(grabbed.Offset(dx, dy));
+                // 至少留一截在框里（mac kept）
+                _document.Replace(grabbed.Offset(dx, dy).Kept(Kept, _scale));
                 break;
             case Drag.Resize when _grabbed is { } grabbed:
                 _document.Replace(grabbed.Resized(
-                    _handle, new PointD(point.X + _grabOffset.X, point.Y + _grabOffset.Y), shift, _scale, fromCenter: alt));
+                    _handle, new PointD(point.X + _grabOffset.X, point.Y + _grabOffset.Y), shift, _scale, fromCenter: alt,
+                    within: Kept));
                 break;
         }
 
@@ -565,20 +576,31 @@ internal sealed partial class LongAnnotateWindow
     /// <summary>光标跟上：顺序同按下的优先级。</summary>
     private void UpdateCursor()
     {
-        var shape = CursorShape();
-        if (shape != _cursorShape)
+        var cursor = CursorNow();
+        if (!ReferenceEquals(cursor, _cursorShown))
         {
-            _cursorShape = shape;
-            _page.SetCursor(InputSystemCursor.Create(shape));
+            _cursorShown = cursor;
+            _page.SetCursor(cursor);
         }
     }
 
-    private InputSystemCursorShape CursorShape()
+    private InputCursor CursorNow()
     {
         var point = ToImage(_lastViewPoint);
-        if (_spaceDown || _drag is Drag.Pan or Drag.Move)
+        switch (_drag)
         {
-            return InputSystemCursorShape.SizeAll;
+            // 按着就是握着的手，不等拖开；按住 Alt 拖副本是带加号的箭头
+            case Drag.Pan:
+                return ShotCursors.Hand(closed: true, _display);
+            case Drag.Move:
+                return _copyOf is null ? ShotCursors.Hand(closed: true, _display) : ShotCursors.Copy(_display);
+            case Drag.Draw when _draft?.Kind == AnnotationKind.Highlighter:
+                return BarCursor(_textRow);
+        }
+
+        if (_spaceDown)
+        {
+            return ShotCursors.Hand(closed: false, _display);
         }
 
         if (_cropping)
@@ -587,34 +609,40 @@ internal sealed partial class LongAnnotateWindow
             var crop = _crop ?? new RectD(0, 0, _width, _height);
             if ((dragging ? _cropHandle : RegionMath.HandleAt(point, crop, 8 / _unit)) is { } edge)
             {
-                return SelectionOverlayWindow.EdgeCursor(edge);
+                return ShotCursors.System(SelectionOverlayWindow.EdgeCursor(edge));
             }
 
-            return (dragging ? !_cropFresh : crop.Contains(point)) ? InputSystemCursorShape.SizeAll : InputSystemCursorShape.Cross;
+            return (dragging ? !_cropFresh : crop.Contains(point))
+                ? ShotCursors.Hand(closed: false, _display) : ShotCursors.System(InputSystemCursorShape.Cross);
         }
 
         if (_picking || _drag == Drag.Draw)
         {
-            return InputSystemCursorShape.Cross;
+            return ShotCursors.System(InputSystemCursorShape.Cross);
         }
 
         if (_textEditor is not null)
         {
-            return InputSystemCursorShape.Arrow;
+            return ShotCursors.System(InputSystemCursorShape.Arrow);
         }
 
         if ((_drag == Drag.Resize ? _handle : HandleAt(point)?.Handle) is { } grip)
         {
-            return SelectionOverlayWindow.HandleCursor(grip);
+            return ShotCursors.System(SelectionOverlayWindow.HandleCursor(grip));
         }
 
-        return HitAt(point) is not null ? InputSystemCursorShape.SizeAll : _tool switch
+        return HitAt(point) is not null ? ShotCursors.Hand(closed: false, _display) : _tool switch
         {
-            null => InputSystemCursorShape.Arrow,
-            AnnotationKind.Text => InputSystemCursorShape.IBeam,
-            _ => InputSystemCursorShape.Cross,
+            null => ShotCursors.System(InputSystemCursorShape.Arrow),
+            AnnotationKind.Text => ShotCursors.System(InputSystemCursorShape.IBeam),
+            AnnotationKind.Highlighter => BarCursor(TextRowAt(point)),
+            _ => ShotCursors.System(InputSystemCursorShape.Cross),
         };
     }
+
+    /// <summary>荧光笔落笔前光标就是这一笔在屏幕上的高：在一行字上时跟着字，跟着缩放。</summary>
+    private InputCursor BarCursor(TextRow? row)
+        => ShotCursors.Bar((row?.Height ?? _style.HighlighterHeight) * _scale * _unit, _style.PaintArgb, _display);
 
     // ---- 拖到边上自动滚
 
@@ -792,31 +820,72 @@ internal sealed partial class LongAnnotateWindow
     private void Restyle(Func<AnnotationStyle, AnnotationStyle> change)
     {
         _menu?.Dismiss();
-        if (_drag != Drag.None || StyleOwner is not { } owner)
+        ApplyStyle(live: false, change);
+    }
+
+    /// <summary>「更多样式」的滑杆开始拖之前的整份标注（松手时照它记一步撤销）；null = 没在拖。</summary>
+    private IReadOnlyList<Annotation>? _styleBefore;
+
+    /// <summary>
+    /// live：「更多样式」的滑杆还拖着，只改样子；松手那一下（live 是 false）才按拖之前的样子记一步撤销、记成这个工具的样式
+    /// （同截图遮罩的 ApplyStyle）。
+    /// </summary>
+    private void ApplyStyle(bool live, Func<AnnotationStyle, AnnotationStyle> change)
+    {
+        if (_drag != Drag.None)
         {
             return;
         }
 
-        AnnotationStyle changed;
         if (_textEditor is { } editor)
         {
-            changed = change(editor.Style);
-            editor.Apply(changed);
+            var typed = change(editor.Style);
+            editor.Apply(typed);
+            if (!live)
+            {
+                RememberStyle(AnnotationKind.Text, typed);
+            }
         }
-        else
+        else if (_document.Selected is { } selected)
         {
-            changed = _document.RestyleSelected(change, annotation => AnnotationRenderer.Measured(annotation, _scale)) ?? change(_style);
+            var before = _styleBefore ?? _document.Items;
+            var restyled = AnnotationRenderer.Measured(selected with { Style = change(selected.Style) }, _scale);
+            _document.Replace(restyled);
+            _styleBefore = live ? before : null;
+            if (!live)
+            {
+                _document.RecordUndo(before);
+                var old = before.FirstOrDefault(item => item.Id == selected.Id)?.Style ?? restyled.Style;
+                RememberStyle(restyled.Kind, restyled.Style.RememberedAfter(
+                    old, AnnotationStyle.Remembered(SettingsService.Current.ScreenshotToolStyles, restyled.Kind)));
+            }
         }
-
-        var saved = SettingsService.Current.ScreenshotToolStyles ??= new Dictionary<string, string>();
-        AnnotationStyle.Remember(saved, owner, changed);
-        SettingsService.Save();
-        if (owner == _tool)
+        else if (_tool is { } tool)
         {
-            _style = changed;
+            _style = change(_style);
+            if (!live)
+            {
+                RememberStyle(tool, _style);
+            }
         }
 
         Changed();
+        if (_menu is { } menu && menu.Label == T("更多样式") && _tray.MoreButton is { } more)
+        {
+            // 调出一个新颜色，托盘多一个色点，那颗钮挪了：再点它照样收得起来
+            menu.Owner = SelectionOverlayWindow.FrameOf(_root, more);
+        }
+    }
+
+    /// <summary>记住这个工具的样式；是当前工具的话新标注也用它。</summary>
+    private void RememberStyle(AnnotationKind owner, AnnotationStyle style)
+    {
+        AnnotationStyle.Remember(SettingsService.Current.ScreenshotToolStyles ??= new Dictionary<string, string>(), owner, style);
+        SettingsService.Save();
+        if (owner == _tool)
+        {
+            _style = style;
+        }
     }
 
     /// <summary>A− / A+（打字时还有 Ctrl+= / Ctrl+-）：字号换一档。</summary>
@@ -884,7 +953,7 @@ internal sealed partial class LongAnnotateWindow
             return;
         }
 
-        var copy = Duplicate(selected, 12 * _scale);
+        var copy = Duplicate(selected, 12 * _scale).Kept(Kept, _scale);
         _document.Commit(_document.Items.Append(copy));
         _document.SelectedId = copy.Id;
         Changed();
@@ -906,7 +975,7 @@ internal sealed partial class LongAnnotateWindow
         }
 
         var step = (SelectionOverlayWindow.IsDown(VirtualKey.Shift) ? 10 : 1) * _scale;
-        _document.Commit(_document.Items.Select(item => item.Id == selected.Id ? item.Offset(dx * step, dy * step) : item));
+        _document.Commit(_document.Items.Select(item => item.Id == selected.Id ? item.Offset(dx * step, dy * step).Kept(Kept, _scale) : item));
         Changed();
     }
 
