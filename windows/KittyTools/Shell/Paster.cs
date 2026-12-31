@@ -16,13 +16,23 @@ namespace KittyTools;
 internal static unsafe class Paster
 {
     public static bool PasteText(HWND target, string text)
-        => Paste(target, () => ClipboardWriter.WriteText(text), ClipboardService.Instance);
+        => Paste(target, () => ClipboardWriter.WriteText(text), ClipboardService.Instance, keepsPinned: true);
 
-    /// <summary>收起面板 → 还前台 → 写剪贴板（由 write 负责）→ 等修饰键 → 发 Ctrl+V。</summary>
-    public static bool Paste(HWND target, Func<bool> write, ClipboardService? clipboard)
+    /// <summary>
+    /// 收起面板 → 还前台 → 写剪贴板（由 write 负责）→ 等修饰键 → 发 Ctrl+V。
+    /// keepsPinned：不是从剪贴板面板里粘的（替换原文、脚本、启动器），固定着的剪贴板面板留在原处（mac 只收自己那块）。
+    /// </summary>
+    public static bool Paste(HWND target, Func<bool> write, ClipboardService? clipboard, bool keepsPinned = false)
     {
         var started = Stopwatch.GetTimestamp();
-        OverlayHost.Hide(restoreForeground: false);
+        if (keepsPinned)
+        {
+            OverlayHost.HideUnlessPinned();
+        }
+        else
+        {
+            OverlayHost.Hide(restoreForeground: false);
+        }
 
         var targetPid = Foreground.PidOf(target);
         var targetElevated = Foreground.IsProcessElevated(targetPid);

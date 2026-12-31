@@ -1220,7 +1220,9 @@ internal sealed class ShellRuntime
 
     public void ShowSettings(bool welcome, string? page = null, string? service = null)
     {
+        // 固定着的也收（mac hidePanels：打开设置、打开全部便签）
         OverlayHost.Hide(restoreForeground: false);
+        TranslateHost.Hide(restoreForeground: false);
         if (_settingsWindow is null || _settingsWindow.IsClosed)
         {
             var window = new SettingsWindow();

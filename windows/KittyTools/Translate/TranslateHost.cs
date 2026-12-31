@@ -338,7 +338,7 @@ internal static class TranslateHost
             return CopyInstead(text, T("选中的文字已经变了，没有替换"), NoticeTone.Warning);
         }
 
-        if (!Paster.Paste(target.Window, () => CopyResult(text), ClipboardService.Instance))
+        if (!Paster.Paste(target.Window, () => CopyResult(text), ClipboardService.Instance, keepsPinned: true))
         {
             return false;
         }
