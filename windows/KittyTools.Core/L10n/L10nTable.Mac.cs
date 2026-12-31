@@ -1,5 +1,5 @@
 // 生成的，别手改：python3 windows/tools/l10n-mac.py（PLAN-v37 A）。
-// 从 mac 导入的英文：41cd47d1（41cd47d1）的 macos/KittyTools/Resources/Localizable.xcstrings，6196 条。
+// 从 mac 导入的英文：e1117d8a（e1117d8a）的 macos/KittyTools/Resources/Localizable.xcstrings，6200 条。
 // 键是 mac 的中文原文（或显式键的 id），%@ %lld 换成了 {0} {1}；复数写成 {k|一个时|别的}（L10n.Pick）。
 // Windows 自己的说法写在同目录的 L10nTable.<区>.cs 里，同一个键那边的赢（L10n.Build 后加的盖前面的）。
 namespace KittyTools.Core;
@@ -1559,6 +1559,8 @@ public static partial class L10nTable
         ("列出隐藏的项目（⇧⌘.）", "Show hidden items (⇧⌘.)"),
         ("列哪些窗口", "Which Windows to Show"),
         ("列在访达右键里", "List in Finder Menu"),
+        ("列文件夹时：回到上一级（⌫ 要在路径末尾的 / 后面按）", "When browsing a folder: go up a level (press ⌫ right after the / at the end of the path)"),
+        ("列文件夹时：显示 / 不显示隐藏的项目", "When browsing a folder: show or hide hidden items"),
         ("列表", "List"),
         ("列表循环", "Repeat All"),
         ("列表脚本才写：打完「关键词 空格」时跑一次，之后打的字由启动器按标题、说明过滤（认拼音、首字母），脚本收不到参数", "List scripts only: runs once when you’ve typed “keyword and a space”, then the Launcher filters by title and note as you type (pinyin and initials too); the script gets no arguments"),
@@ -5176,6 +5178,7 @@ public static partial class L10nTable
         ("编辑选中的脚本（自带的先复制一份到我的脚本）", "Edit the selected script (a bundled one is copied to My Scripts first)"),
         ("缩小", "Zoom Out"),
         ("缩小字号", "Decrease font size"),
+        ("缩放", "Zoom"),
         ("缩略图", "Thumbnails"),
         ("缩略图下面写窗口标题", "Show Window Titles Under Thumbnails"),
         ("缩略图可能对不上窗口", "thumbnails may not match their windows"),
@@ -5651,6 +5654,7 @@ public static partial class L10nTable
         ("运行完了", "Finished"),
         ("近", "Short"),
         ("返回", "Back"),
+        ("返回「{0}」（⌘↑）", "Back to “{0}” (⌘↑)"),
         ("返回上一级：{0}", "Back to {0}"),
         ("返回收起的图标", "Back to Hidden Icons"),
         ("返回（Esc）", "Back (Esc)"),
