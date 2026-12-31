@@ -252,7 +252,7 @@ internal sealed class HotKeyManager
     /// </summary>
     public void RetryOccupied()
     {
-        if (_occupied.Count == 0 || (Paths.IsTestProfile && Environment.GetEnvironmentVariable("KITTY_HOTKEY_RETRY") != "1"))
+        if (_occupied.Count == 0 || !RetriesOccupied)
         {
             return;
         }
@@ -282,6 +282,8 @@ internal sealed class HotKeyManager
             Recovered?.Invoke();
         }
     }
+
+    private static bool RetriesOccupied => !Paths.IsTestProfile || Environment.GetEnvironmentVariable("KITTY_HOTKEY_RETRY") == "1";
 
     private static HOT_KEY_MODIFIERS NativeModifiers(HotKeyBinding binding)
     {
@@ -480,6 +482,35 @@ internal sealed class HotKeyManager
     }
 
     public string? FailureFor(string action) => _failures.GetValueOrDefault(action);
+
+    /// <summary>
+    /// 启动时说一次（ShellRuntime，mac AppDelegate+Lifecycle）：有快捷键没注册上，按了没反应又不知道为什么。只数全局动作（启动器命令的
+    /// 不算，同 mac）；窗口布局让给放大镜、AltGr 的不算，那是有意让的。先把被占的再试一遍：刚更新完重启、别的程序刚放开的不误报。
+    /// 测试档默认不说：和正式版一起开着时默认键全被它占着，自检截图会被这条盖住；要看设 KITTY_HOTKEY_RETRY=1。
+    /// </summary>
+    public void WarnFailures()
+    {
+        if (!RetriesOccupied)
+        {
+            return;
+        }
+
+        RetryOccupied();
+        var failed = SettingsDefaults.DefaultHotKeys.Select(definition => definition.Action)
+            .Where(action => _failures.ContainsKey(action) &&
+                             !(WindowLayoutActions.Contains(action) &&
+                               WindowLayoutHost.YieldReason(SettingsDefaults.EffectiveBinding(SettingsService.Current, action)) is not null))
+            .ToList();
+        if (failed.Count == 0)
+        {
+            return;
+        }
+
+        Log.Info($"hotkeys.warned count={failed.Count}");
+        NoticeHost.Show(
+            failed.Count == 1 ? T("「{0}」快捷键没注册上", SettingsDefaults.RowTitleShown(failed[0])) : T("有 {0} 个快捷键没注册上", failed.Count),
+            T("到 设置 › 快捷键 里看原因、换一个组合"), NoticeTone.Warning, NoticeActions.AppSettings("hotkeys"));
+    }
 
     /// <summary>
     /// 这个动作现在的组合（「Ctrl+Alt+K」）；没设是标记 "未设置"——调用方拿它比（== "未设置"），**显示时再 T("未设置")**

@@ -1177,7 +1177,12 @@ internal sealed class ShellRuntime
         // 自动更新换上新版本后带 --updated 启动、或者上次退出时装了后台下好的更新：清理 *.old 并提示一次
         // （第二版 §5、PLAN-v11 F7）；顺手删掉上次下好没装的。
         var updated = Environment.GetCommandLineArgs().Contains("--updated", StringComparer.OrdinalIgnoreCase);
-        DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => AutoUpdater.AfterLaunch(updated));
+        DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() =>
+        {
+            AutoUpdater.AfterLaunch(updated);
+            // 放在「已更新到」之后：顶部只有一条，警告不能被它盖掉（同 mac）
+            HotKeys.WarnFailures();
+        });
 
         // 自检档（Dev / 探针档）的新档只在 --smoke（查 R69）或 KITTY_ONBOARDING=1 时弹引导：内存探针量的是「只有托盘」，
         // 截图自检的设置页不能被引导盖住（R69 修好之前这几样一直是在没有引导的新档上量、拍的）。正常的档照弹。
@@ -1604,7 +1609,13 @@ internal sealed class ShellRuntime
 
         // 睡眠关蓝牙、平滑滚动（插件，PLAN-v31）：添加了才跑，移除了停（没变不动）
         BluetoothSnoozeHost.Apply();
+        var addsScroll = Features.IsOn(Feature.SmoothScroll) && SmoothScrollHost.Status == SmoothScrollHost.HookStatus.Off;
         SmoothScrollHost.Apply();
+        if (addsScroll)
+        {
+            SmoothScrollHost.WarnOtherTools();
+        }
+
         // 鼠标按键（PLAN-v56）：设的动作所在的功能关了就不接那一颗
         MouseButtonsHost.Apply();
         // App 快捷键（插件，PLAN-v32）

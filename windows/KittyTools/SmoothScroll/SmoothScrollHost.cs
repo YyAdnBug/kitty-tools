@@ -66,6 +66,19 @@ internal static partial class SmoothScrollHost
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// 刚添加（ShellRuntime.ApplyFeatures；启动时不走）：别的改滚轮的工具开着就说一声，两层平滑会叠在一起、两层反向会反回去。
+    /// 第一次打开的欢迎引导里勾上的不说（mac 同）。
+    /// </summary>
+    public static void WarnOtherTools()
+    {
+        if (SettingsService.Current.OnboardingScreen is null && RunningOtherTools(ScrollSmoothing.OtherTools).FirstOrDefault() is { } other)
+        {
+            Log.Info("smooth-scroll.other-tool");
+            NoticeHost.Show(T("「{0}」也在处理鼠标滚轮", other), T("两边一起开会平滑两次、反向两次：留一边就好"), NoticeTone.Warning);
+        }
+    }
+
     private static void Stop()
     {
         ScrollHook.Stop();
