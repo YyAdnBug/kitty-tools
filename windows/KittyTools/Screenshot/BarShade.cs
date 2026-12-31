@@ -63,7 +63,8 @@ internal sealed class BarShade(double from, double away, SpringSpec spring, doub
         {
             if (_leftAt == 0)
             {
-                _leftAt = Stopwatch.GetTimestamp();
+                // 早算一帧：画布上的影子比栏晚一帧上屏，不早算的话最后一帧栏没了、影子还在
+                _leftAt = Stopwatch.GetTimestamp() - Stopwatch.Frequency / 60;
             }
 
             var gone = leaves <= 0 ? 1 : Stopwatch.GetElapsedTime(_leftAt).TotalSeconds / leaves;

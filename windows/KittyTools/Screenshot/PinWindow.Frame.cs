@@ -10,6 +10,7 @@
 // 窗口，逐帧改大小就是逐帧摆窗口。
 // 和 mac 不一样的：圆角是 DWM 给的 8（mac 10，或者截图圆角 × 放大倍数）。
 using System.Diagnostics;
+using System.Numerics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Input;
@@ -323,8 +324,9 @@ internal sealed partial class PinWindow
             {
                 var scale = 1 + (CloseScale - 1) * progress;
                 Land(PinFrame.Scaled(whole, scale));
-                // 图跟着窗口缩，圆钮是定死的 22：一起缩（mac 缩的是整层）
-                _hover.RenderTransform = new ScaleTransform { ScaleX = scale, ScaleY = scale, CenterX = _hover.ActualWidth };
+                // 图跟着窗口缩，圆钮是定死的 22：一起缩（mac 缩的是整层）。圆钮用着 OpacityTransition，设 RenderTransform 会当场抛，只能用 Scale
+                _hover.CenterPoint = new Vector3((float)_hover.ActualWidth, 0, 0);
+                _hover.Scale = new Vector3((float)scale, (float)scale, 1);
             }, Done);
     }
 
@@ -344,7 +346,7 @@ internal sealed partial class PinWindow
         }
 
         _root.IsHitTestVisible = true;
-        _hover.RenderTransform = null;
+        _hover.Scale = Vector3.One;
         Left();
         HidesFrame = SettingsService.Current.PinHidesFrame;
         ShowAgain(fades: true);

@@ -247,7 +247,10 @@ internal static partial class PlatformProbe
         const string popup = "Microsoft.UI.Content.PopupWindowSiteBridge";
         var button = new Button { Content = "菜单" };
         var choice = new ComboBox { ItemsSource = new[] { "一", "二", "三", "四", "五" }, SelectedIndex = 0 };
-        var root = new StackPanel { Children = { button, choice } };
+        // 截图里打字的框：右键、选中几个字都不出系统的菜单（R477，手测 5285、5286）
+        var bare = new TextBox { Text = "几个字", ContextFlyout = null, SelectionFlyout = null };
+        var plain = new TextBox { Text = "几个字" };
+        var root = new StackPanel { Children = { button, choice, bare, plain } };
         var window = new Window { Title = "Kitty Tools 弹出窗口自检", Content = root };
         var work = Displays.AtCursor().Work;
         window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.Right - 260, work.Bottom - 160, 240, 140));
@@ -255,6 +258,8 @@ internal static partial class PlatformProbe
         try
         {
             await Task.Delay(500);
+            check(bare.ContextFlyout is null && bare.SelectionFlyout is null,
+                $"输入框本地设成 null 盖得过样式里的菜单（没设的那个：{plain.ContextFlyout?.GetType().Name ?? "无"} / {plain.SelectionFlyout?.GetType().Name ?? "无"}）");
             var menu = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "第一项" }, new MenuFlyoutItem { Text = "第二项" } } };
             menu.ShowAt(button);
             await LookAsync("右键菜单");

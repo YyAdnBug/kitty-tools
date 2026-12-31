@@ -21,7 +21,7 @@ internal static partial class MotionScreenProbe
         PointD Middle(SnapWindow window)
             => new((window.Bounds.Left + window.Bounds.Right) / 2.0 - bounds.Left, (window.Bounds.Top + window.Bounds.Bottom) / 2.0 - bounds.Top);
         var desktop = new PointD(left + Px(340) - bounds.Left, top - Px(40) - bounds.Top);
-        var area = new RectInt32(left - Px(60), top - Px(70), Px(800), Px(420));
+        var area = new RectInt32(left - Px(700), top - Px(70), Px(1440), Px(420)); // 工具栏右边对着选区右边，往左伸得远
 
         var ground = _backdrop;
         _subject = IntPtr.Zero;

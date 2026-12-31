@@ -4,6 +4,7 @@
 // 真的撤掉。系统状态是全机的：别的程序（视频、下载）同时要着时「撤掉」那几步会看到它们的位，报告里照写。结果写 report.md，跑完就退。
 // 自动停（PLAN-v56）：前面几步先关掉它（没插电、锁着屏的机器上不然开不了），最后用 KITTY_FAKE_BATTERY 装成没接电源的笔记本，看电量低时
 // 手动那一段停掉、新开的不开、定时先停着，回到阈值 + 2 接着来。锁屏那一半真机按 Win+L 看。
+// 最后一段：录音没存完时进、出状态屏，录音要的那份不被撤掉（不真录、不真进状态屏）。
 using System.Runtime.InteropServices;
 using System.Text;
 using KittyTools.Core;
@@ -29,6 +30,17 @@ internal static partial class KeepAwakeProbe
         var path = argument.Contains('=') ? argument[(argument.IndexOf('=') + 1)..] : string.Empty;
         return string.IsNullOrWhiteSpace(path) ? Path.Combine(Path.GetTempPath(), "kitty-keep-awake-probe") : Path.GetFullPath(path);
     }
+
+    /// <summary>界面线程自己要着的那几位（全机状态里混着别的程序的）：设一次会交回之前那份，再照原样设回去。</summary>
+    private static uint Mine()
+    {
+        var mine = SetThreadExecutionState(0x80000000);
+        RecordingSaves.KeepAwake();
+        return mine;
+    }
+
+    [LibraryImport("kernel32.dll")]
+    private static partial uint SetThreadExecutionState(uint flags);
 
     public static async Task RunAsync(string directory)
     {
@@ -139,6 +151,20 @@ internal static partial class KeepAwakeProbe
             Features.Set(Feature.KeepAwake, false);
             await Task.Delay(400);
             Check(!KeepAwakeHost.IsRunning && (State() & 3) == (before & 3), "开着无限期时移除插件：停掉、撤掉");
+
+            // 录制和状态屏在同一个线程上各要各的（R477）：后退出的那个不能把先前那个的撤掉
+            var file = RecordingFile.In(directory, audio: true, fragmented: false);
+            var saving = RecordingSaves.WaitAsync(file, screen: false);
+            await Task.Delay(200);
+            Check((Mine() & 3) == 1, $"录音没存完：只要系统不睡（0x{Mine():x}）");
+            StatusScreenHost.SetPowerForProbe(StatusPresets.DisplayOn);
+            Check((Mine() & 3) == 3, $"再进「屏幕常亮」的状态屏：两样都要（0x{Mine():x}）");
+            StatusScreenHost.SetPowerForProbe(string.Empty);
+            Check((Mine() & 3) == 1, $"退出状态屏：录音那份还在（0x{Mine():x}）");
+            file.Discard();
+            file.Settle(empty: true);
+            await saving;
+            Check((Mine() & 3) == 0, $"录音存完：撤掉（0x{Mine():x}）");
         }
         catch (Exception ex)
         {

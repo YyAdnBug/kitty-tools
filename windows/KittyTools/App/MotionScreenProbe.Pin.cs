@@ -53,6 +53,8 @@ internal static partial class MotionScreenProbe
         var settings = SettingsService.Current;
         var (placement, keeps, ground) = (settings.ShotPlacement, settings.ShotHistory, _backdrop);
         (settings.ShotPlacement, settings.ShotHistory) = ("clothesline", true);
+        // 卡片小窗、大图不进录屏：放行，不然停稳以后（不在绳子那一层里画了）录不到
+        Environment.SetEnvironmentVariable("KITTY_HUD_CAPTURE", "1");
         try
         {
             _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, display.Scale, ShotKind.Shot, frame: frame);
@@ -74,13 +76,20 @@ internal static partial class MotionScreenProbe
             }
 
             await SegmentAsync("pin-12-hover", strip, () => card.SetHover(true), 500);
+            await AgainAsync();
+            card.SetHover(true);
+            await Task.Delay(500);
             await SegmentAsync("pin-13-unhover", strip, () => card.SetHover(false), 400);
             await AgainAsync();
-            await SegmentAsync("pin-14-badge", strip, () => card.ShowResult(null), 1900);
+            await SegmentAsync("pin-14-badge", strip, () => card.ShowResult(null, hold: true), 1900);
             await AgainAsync();
             var whole = new RectInt32(_work.Left, _work.Top, _work.Width, _work.Height);
             await SegmentAsync("pin-15-preview-in", whole,
                 () => ClotheslinePreview.Show(card.Item, display, _work.Top + (int)Math.Round(180 * display.Scale)), 900);
+            ClotheslinePreview.Close();
+            await AgainAsync();
+            ClotheslinePreview.Show(card.Item, display, _work.Top + (int)Math.Round(180 * display.Scale));
+            await Task.Delay(700);
             await SegmentAsync("pin-16-preview-out", whole, () => ClotheslinePreview.Close(animated: true), 500);
             await AgainAsync();
             await SegmentAsync("pin-17-line-out", strip, () => Clothesline.Hide(), 500);
@@ -89,6 +98,7 @@ internal static partial class MotionScreenProbe
         {
             _backdrop = ground;
             Clothesline.Stop();
+            Environment.SetEnvironmentVariable("KITTY_HUD_CAPTURE", null);
             (settings.ShotPlacement, settings.ShotHistory) = (placement, keeps);
         }
 

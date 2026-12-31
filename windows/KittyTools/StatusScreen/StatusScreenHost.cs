@@ -1068,6 +1068,9 @@ internal static partial class StatusScreenHost
         RecordingSaves.KeepAwake();
     }
 
+    /// <summary>自检：不进状态屏，只当它要了 / 放了这一档（KeepAwakeProbe）。</summary>
+    internal static void SetPowerForProbe(string power) => SetPower(power);
+
     /// <summary>状态屏这会儿要的那几位。SetThreadExecutionState 一个线程只有一份、后设的盖掉先设的，录制也在界面线程上设：合在 RecordingSaves.KeepAwake 一处设。</summary>
     internal static uint PowerFlags { get; private set; }
 
