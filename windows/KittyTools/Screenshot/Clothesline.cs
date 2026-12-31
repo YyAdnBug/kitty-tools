@@ -1804,7 +1804,7 @@ internal static partial class Clothesline
             return;
         }
 
-        if (await ScreenshotOutput.QuickSavePngAsync(png, scale: item.Scale) is { } path)
+        if (await ScreenshotOutput.QuickSavePngAsync(png, scale: item.Scale, app: item.Source) is { } path)
         {
             ShotHistory.Instance?.MarkSaved(item.Id, path);
         }

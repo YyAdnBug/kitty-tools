@@ -1501,8 +1501,8 @@ internal sealed partial class ShotHistoryWindow : Window
         }
 
         var path = saveAs
-            ? await ScreenshotOutput.SavePngAsAsync(AppWindow, png, item.Scale)
-            : await ScreenshotOutput.QuickSavePngAsync(png, scale: item.Scale);
+            ? await ScreenshotOutput.SavePngAsAsync(AppWindow, png, item.Scale, item.Source)
+            : await ScreenshotOutput.QuickSavePngAsync(png, scale: item.Scale, app: item.Source);
         if (path is not null)
         {
             _history.MarkSaved(item.Id, path);
@@ -1856,10 +1856,9 @@ internal sealed partial class ShotHistoryWindow : Window
             var folder = Path.Combine(ScreenshotOutput.TempFolder, "history", item.Id,
                 File.GetLastWriteTimeUtc(source).Ticks.ToString("x", CultureInfo.InvariantCulture), format.Folder);
             Directory.CreateDirectory(folder);
-            var created = LocalTime(item.CreatedAt).ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture);
             var name = item.SavedPath is { Length: > 0 } saved
                 ? Path.GetFileNameWithoutExtension(saved)
-                : $"{ShotHistoryRules.Title(item.Kind)} {created}";
+                : ScreenshotOutput.FileStem(LocalTime(item.CreatedAt), item.Source);
             var path = Path.Combine(folder, name + format.Extension);
             if (!File.Exists(path))
             {
@@ -1959,7 +1958,7 @@ internal sealed partial class ShotHistoryWindow : Window
         foreach (var item in items.Where(item => !ShotHistoryRules.IsRecording(item.Kind)))
         {
             if (await ReadAsync(item) is not { } png ||
-                await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: item.Scale) is not { } path)
+                await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: item.Scale, app: item.Source) is not { } path)
             {
                 continue;
             }

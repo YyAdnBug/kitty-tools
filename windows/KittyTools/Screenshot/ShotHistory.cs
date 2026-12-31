@@ -160,6 +160,11 @@ internal sealed class ShotHistory
     /// <summary>这份 PNG 是（或将是）历史里的哪一条：记好了的，或者正在记的；历史关着、没交给历史时是 null。</summary>
     public static string? ReservedIdFor(byte[] png) => IdFor(png) ?? (Reserved.TryGetValue(png, out var id) ? id : null);
 
+    /// <summary>这份 PNG 截的时候在用哪个程序（按引用，图被回收了跟着没）。</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], string> Sources = new();
+
+    public static string? SourceFor(byte[] png) => Sources.TryGetValue(png, out var source) ? source : null;
+
     private static void Remember(string id, byte[]? png)
     {
         if (png is not null)
@@ -191,6 +196,16 @@ internal sealed class ShotHistory
         PixelBounds? frame = null,
         string? source = null)
     {
+        // 文件名里的「App」要它（ScreenshotOutput.AppFor）：不记历史也留着，跟着图走
+        if (source is not null)
+        {
+            Sources.AddOrUpdate(originalPng, source);
+            if (composedPng is not null)
+            {
+                Sources.AddOrUpdate(composedPng, source);
+            }
+        }
+
         if (Instance is not { } history || !IsOn)
         {
             return null;
