@@ -357,6 +357,27 @@
           "textEn": "Text recognition no longer garbles Chinese on PCs that also have the English recognition component, and tells you when the Chinese one is missing"
         },
         {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "长截图滚着的时候，剪贴板、启动器等快捷键照常能用",
+          "textEn": "Shortcuts such as Clipboard and Launcher keep working during a scrolling capture"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "从截图里钉图、识字、翻译以后，「上次区域」也会记住那一块",
+          "textEn": "The previous area now also updates when you pin, recognize, or translate part of a screenshot"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图历史、修剪录屏的窗口最小化着，再打开也能叫出来",
+          "textEn": "Screenshot History and Trim windows come back when you open them while minimized"
+        },
+        {
           "type": "feat",
           "scope": "录制",
           "scopeEn": "Recording",
@@ -532,6 +553,13 @@
           "textEn": "Progress no longer jumps back when you pause, and players that put lyrics in the title no longer pop up on every line"
         },
         {
+          "type": "fix",
+          "scope": "正在播放",
+          "scopeEn": "Now Playing",
+          "text": "播放卡片带歌词时，底边不再被裁掉",
+          "textEn": "The Now Playing card is no longer cut off at the bottom when lyrics are shown"
+        },
+        {
           "type": "feat",
           "scope": "文件暂存",
           "scopeEn": "File Shelf",
@@ -600,6 +628,13 @@
           "scopeEn": "Clipboard",
           "text": "用讲述人走剪贴板列表时，会念出收藏夹、带格式、片段、已收藏这些标记，展开的图片会念识别出的字",
           "textEn": "Narrator now reads an item’s collection and its Formatted, Snippet, and Favorited markers in the clipboard list, and the recognized text of an expanded image"
+        },
+        {
+          "type": "ui",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "剪贴板的卡片样式里拨滚轮，卡片是滑过去的，不再一格一跳",
+          "textEn": "In the clipboard card view, the mouse wheel now glides through cards instead of jumping"
         },
         {
           "type": "fix",
@@ -854,6 +889,13 @@
           "textEn": "Translate and Replace Selection keeps showing Translating… until the result arrives, so slow connections no longer look stuck"
         },
         {
+          "type": "ui",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "翻译浮窗按住哪块空白都能挪，不只是顶栏",
+          "textEn": "Drag the translation window by any empty area, not just its top bar"
+        },
+        {
           "type": "feat",
           "scope": "便签",
           "scopeEn": "Notes",
@@ -973,6 +1015,27 @@
           "textEn": "Closing a note returns the keyboard to the app you’re using now, not the one you opened it from, and a minimized All Notes window can be opened from the tray"
         },
         {
+          "type": "ui",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "快速记一条的面板按住空白处就能挪，标题框里也能贴图片",
+          "textEn": "Drag the Quick Note panel by any empty area, and paste images from its title box too"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "全部便签窗口关了再开还在原来的地方；点工具栏的按钮后，方向键、Delete 照样能用",
+          "textEn": "The All Notes window reopens where you left it, and the arrow keys and Delete keep working after you click a toolbar button"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "点方框、链接旁边的空白不会再误勾、误打开；拖着选字时，字不再在鼠标底下挪",
+          "textEn": "Clicking the blank space beside a checkbox or link no longer toggles or opens it, and text no longer shifts under the pointer while you select"
+        },
+        {
           "type": "feat",
           "scope": "同步",
           "scopeEn": "Sync",
@@ -1020,6 +1083,13 @@
           "scopeEn": "Reminders",
           "text": "点「恢复提醒」后，「每隔一阵」的提醒从那一刻重新数，不会马上响",
           "textEn": "Resuming reminders restarts “every so often” reminders from that moment instead of firing immediately"
+        },
+        {
+          "type": "fix",
+          "scope": "提醒",
+          "scopeEn": "Reminders",
+          "text": "剪贴板或启动器开着时按「新建提醒」，也会填好「提醒」等你接着写",
+          "textEn": "New Reminder now fills in the launcher even when the clipboard or launcher is already open"
         },
         {
           "type": "ui",

@@ -76,6 +76,17 @@
   - 便签：没焦点时选区照样画（`SelectionHighlightColorWhenNotFocused`）；搜索命中在 `NoteBook.FirstMatch` 换算（新单测）；拷贝走 `NoteClipboard`——给别的程序的是纯文字 + 带 `\pict` 的 RTF（`NoteRichCopy`，新单测），贴回便签按剪贴板序号认、用存的形式；收起时键盘还给 `HotKeyBlocker.FrontBefore`。**核对**：RTF 里的 PNG 在 Word、写字板里真的显示（手测 5302）；`GotFocus` 里换回选区不打断点进来的光标（手测 5299）。
 - 删了没人用的：`Motion.SqueezeIn`、`NoticeHost.ForegroundBounds`、`NoticeRules.HidesInFullScreen`、`HudFrame.FitWidth`。
 - 手测 4295–4299、5260–5316。
+- **推上去以后又从头对的第二遍**（`2e9f3495`、`a730c3a1`、`25647d52`、`492f612b`；手测 5321–5374）。先看这几处：
+  - `Motion.StopScroll` 是一处，`ScrollBy` 加了横向（`Shell/Motion.Launch.cs`、`Motion.Settings.cs`），一个 ScrollViewer 同时只有一段。
+  - 便签正文 `NoteEditor.SyncMarkers`：左键按着时先不排、每 30 毫秒再看一次。**核对**：`GetAsyncKeyState` 看的是物理左键，左右键对调的鼠标上看的是不是同一颗（不是就用 `GetSystemMetrics(SM_SWAPBUTTON)` 换）。
+  - 方框、链接按字的框判（`IsOver`，`CharRect` 和 `TextPoint` 同一套坐标，`ImageAt` 本来就这么比）。**核对**：125% / 150% 缩放、滚过一段以后都点得准（5325、5326）；`CharRect` 量不出来时当成点在上面。
+  - `NotesWindow._left`：关窗时的视图、选中、搜索词，只记在这次运行里。
+  - 边缘那叠：点自家的**普通**窗口也收，浮层和 `#32770` 对话框不收（`RunningProcesses.IsPanel` / `IsDialog`）。**核对**：WinUI 的下拉框、菜单浮层是不是也带 TOOLWINDOW / TOPMOST（5330）；不是的话会误收。
+  - 快速记一条、翻译浮窗的背景拖动照 `OverlayWindow` 那一套（`IsControl` 三处共用）。
+  - 长截图：`ScreenshotSession.IsSelecting`（遮罩还开着）和 `IsActive`（会话还在）分开了，只有 `HotKeys.RegisterAll` 看前一个。**核对**：滚着时剪贴板面板盖在选区上会被拍进去，和 mac 一样，不用管。
+  - `VideoTrimWindow` 先藏、300 毫秒后真关（同截图历史窗口）；没关干净时 `Opened` 里不留它。
+  - 播放卡片高 210、`WriteImageAsync` 返回 `bool?`（null = 期间又拷了别的，没盖）、`BrowserData.MissesFile`、`PublicLinks.SquirrelFolder`。
+  - 新单测 `SamePortRowsIgnoreMemory`。
 
 ### 替用户定的（各方案 §2 有全的，用户可能会问的是这几条）
 
@@ -88,7 +99,7 @@
 - 没插麦克风时录音改录系统声音，选的来源不动。
 - 只拦键盘的状态屏，前台换成管理员程序时直接结束（拦不住了）。
 
-**还等用户定的两件**（mac 有，都没做）：播放卡片上的输出音量滑杆；「正在用放歌的程序时不显示」的开关。
+**还等用户定的三件**（都没做）：播放卡片上的输出音量滑杆、「正在用放歌的程序时不显示」的开关（mac 有）；装在 `%APPDATA%` 下的程序发来的提示给不给「打开」按钮（现在不给）。
 
 ### 没做、做不到的
 
