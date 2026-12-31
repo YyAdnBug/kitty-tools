@@ -320,7 +320,7 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>卡片上的「看原文」：图上换回原文 / 再换回译文，不重新请求；出图按当时看到的那张。</summary>
-    private void ToggleOriginal()
+    internal void ToggleOriginal()
     {
         if (_translatedPatch is not { } translated || _untranslated.OriginalFor(_session.Selection) is not { } original)
         {

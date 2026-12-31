@@ -76,7 +76,6 @@ internal static class ScreenshotTranslator
     /// 选区（BGRA，宽 × 高）→ 贴了译文的同尺寸 BGRA 和放不下的段。pixelsPerPoint：冻结帧每 DIP 几个像素（字号下限 10 pt 按它换成像素）。
     /// progress(翻完几批, 共几批) 在调用线程上回调，只在批数多过同时请求数（要翻好几轮）时调。
     /// </summary>
-    /// <param name="records">原文记不记进剪贴板历史（recognized 给了的话本来就不再记）。</param>
     /// <param name="prefersPanel">认出来的原文要不要改走浮窗（人点的翻译才传；选区停下后自动重翻的不传，不然截图页自己没了）。</param>
     /// <param name="covered">打码盖住的地方（图里的像素、左下原点）：不认、不发出去、不记进历史，译文也不往里排。</param>
     /// <param name="target">译成什么语言，null = 自动。</param>
@@ -85,7 +84,7 @@ internal static class ScreenshotTranslator
     /// <param name="show">贴一遍翻好的那几段（调用线程上，贴完才翻回来）。</param>
     public static async Task<Outcome> TranslateAsync(
         byte[] bgra, int width, int height, double pixelsPerPoint, Action<int, int> progress, CancellationToken cancellationToken,
-        bool records = true, Func<string, bool>? prefersPanel = null, IReadOnlyList<OverlayRect>? covered = null, Lang? target = null,
+        Func<string, bool>? prefersPanel = null, IReadOnlyList<OverlayRect>? covered = null, Lang? target = null,
         Recognized? recognized = null, Action<Recognized>? onRecognized = null, Func<byte[], Task>? show = null)
     {
         var started = Stopwatch.GetTimestamp();
@@ -94,7 +93,7 @@ internal static class ScreenshotTranslator
         var reused = recognized is not null;
         if (recognized is null)
         {
-            recognized = await RecognizeAsync(bgra, width, height, covers, records, prefersPanel, cancellationToken);
+            recognized = await RecognizeAsync(bgra, width, height, covers, prefersPanel, cancellationToken);
             if (recognized is null)
             {
                 return new Outcome(null, Array.Empty<(string, string)>(), string.Empty, PrefersPanel: true);
@@ -179,8 +178,7 @@ internal static class ScreenshotTranslator
 
     /// <summary>盖回原图的前一半：涂掉打码盖住的地方、识字、记历史、分段。只认出一个词、该去浮窗看的交回 null。</summary>
     private static async Task<Recognized?> RecognizeAsync(
-        byte[] bgra, int width, int height, IReadOnlyList<OverlayRect> covers, bool records, Func<string, bool>? prefersPanel,
-        CancellationToken cancellationToken)
+        byte[] bgra, int width, int height, IReadOnlyList<OverlayRect> covers, Func<string, bool>? prefersPanel, CancellationToken cancellationToken)
     {
         if (!OcrService.HasEngine)
         {
@@ -216,15 +214,12 @@ internal static class ScreenshotTranslator
         }
 
         // 原文记进剪贴板历史；开着「截图翻译时复制识别出的原文」就当复制一次
-        if (records)
+        if (SettingsService.Current.TranslateCopyRecognized && ClipboardWriter.WriteText(text))
         {
-            if (SettingsService.Current.TranslateCopyRecognized && ClipboardWriter.WriteText(text))
-            {
-                ClipboardService.Instance?.MarkOwnWrite();
-            }
-
-            ClipboardService.Instance?.Store.RecordOwnText(text);
+            ClipboardService.Instance?.MarkOwnWrite();
         }
+
+        ClipboardService.Instance?.Store.RecordOwnText(text);
 
         // 先按闭合容器和字色分段（标签、按钮不并进正文），每段顺手量好；只读选区的像素，扫一遍图放后台
         var segments = await Task.Run(() => ScreenshotOverlay.Prepare(lines, masked), cancellationToken);

@@ -217,7 +217,9 @@ internal sealed partial class LongAnnotateWindow
         if (fromHistory && historyId is not null)
         {
             actions.Children.Add(Clicked(
-                SelectionOverlayWindow.ToolbarButton(Glyphs.SaveToHistory, T("完成：标注存回截图历史，不出图"), T("完成")), FinishToHistory));
+                SelectionOverlayWindow.ToolbarButton(
+                    Glyphs.SaveToHistory, IsPin(historyId) ? T("完成：标到钉图上，不出图") : T("完成：标注存回截图历史，不出图"), T("完成")),
+                FinishToHistory));
         }
 
         actions.Children.Add(Clicked(SelectionOverlayWindow.ToolbarButton(Glyphs.Close, T("取消（Esc）"), T("取消")), Dismiss));
@@ -1034,7 +1036,10 @@ internal sealed partial class LongAnnotateWindow
         }
     }
 
-    /// <summary>「完成」（PLAN-v29 S8）：标注存回截图历史那一条，不拷贝、不存文件、不出角落卡，关掉窗口。</summary>
+    /// <summary>标的是一张钉图（PLAN-v65，按 A 打开的）：编号带着钉图的头，回写到钉图上、不进历史。</summary>
+    private static bool IsPin(string? id) => id?.StartsWith(PinHost.EditPrefix, StringComparison.Ordinal) == true;
+
+    /// <summary>「完成」（PLAN-v29 S8）：标注存回截图历史那一条（或那张钉图），不拷贝、不存文件、不出角落卡，关掉窗口。</summary>
     private async void FinishToHistory()
     {
         if (_busy)
@@ -1048,7 +1053,12 @@ internal sealed partial class LongAnnotateWindow
         {
             WriteBack(png, null);
             Close();
-            NoticeHost.Show(T("已存回截图历史"), string.Empty, NoticeTone.Success);
+            if (!IsPin(_historyId))
+            {
+                // 钉图换好以后自己播报「已标到钉图上」
+                NoticeHost.Show(T("已存回截图历史"), string.Empty, NoticeTone.Success);
+            }
+
             return;
         }
 
@@ -1154,7 +1164,7 @@ internal sealed partial class LongAnnotateWindow
     /// <summary>
     /// 回写截图历史的那一条：标注和成品换新的。打过码、裁过的原图也换掉：打过码的那几块烧进去、标注里不带马赛克
     /// （第四轮体检 E6），裁过的宽高跟着改、标注挪到新的左上角。两个调用的地方回写完都关窗口，所以没裁时直接打在 _bgra 上，
-    /// 不另拷一份几百 MB 的长图。
+    /// 不另拷一份几百 MB 的长图。标的是钉图时打码不烧进去、跟别的标注一起交回：钉图只在内存里，再按 A 还能挪、能删（mac 同）。
     /// </summary>
     private void WriteBack(byte[] png, string? savedPath)
     {
@@ -1172,18 +1182,23 @@ internal sealed partial class LongAnnotateWindow
 
         var area = Area;
         var cropped = _crop is not null;
+        var burns = !IsPin(id);
         bool Reaches(RectD box) => box.X < area.Width && box.Right > 0 && box.Y < area.Height && box.Bottom > 0;
         // 裁到外面去的不留；聚光灯压暗的是框外面，框裁掉了也还在起作用
         var annotations = _document.Items
-            .Where(item => item.Kind != AnnotationKind.Mosaic)
+            .Where(item => !burns || item.Kind != AnnotationKind.Mosaic)
             .Select(item => item.Offset(-area.Left, -area.Top))
             .Where(item => !cropped || item.Kind == AnnotationKind.Spotlight || Reaches(item.Bounds(_scale)))
             .Select(item => ShotAnnotations.ToData(item, 0, 0))
             .ToList();
-        if (cropped || _document.Items.Any(item => item.Kind == AnnotationKind.Mosaic))
+        if (cropped || (burns && _document.Items.Any(item => item.Kind == AnnotationKind.Mosaic)))
         {
             var bgra = cropped ? ImageCrop.Crop(_bgra, _width, _height, area) : _bgra;
-            AnnotationRenderer.BurnMosaics(_document.Items, _source, _scale, bgra, area.Width, area.Height, area.Left, area.Top);
+            if (burns)
+            {
+                AnnotationRenderer.BurnMosaics(_document.Items, _source, _scale, bgra, area.Width, area.Height, area.Left, area.Top);
+            }
+
             (int, int)? size = cropped ? (area.Width, area.Height) : null;
             // 还没编完就交过去：窗口一关就去拖这一条的，要等到打过码的这张
             history.UpdateAnnotations(id, annotations, png, ImageCodec.BgraToPngAsync(area.Width, area.Height, bgra), size);

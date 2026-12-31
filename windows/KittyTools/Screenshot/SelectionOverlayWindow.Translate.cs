@@ -683,4 +683,29 @@ internal sealed partial class SelectionOverlayWindow
         };
         ds.FillRectangle(new Windows.Foundation.Rect(left, rect.Y, band, rect.Height), brush);
     }
+
+    /// <summary>逐帧自检：只摆出扫光，不真的翻。</summary>
+    internal void ShowProbeSweep(bool on)
+    {
+        if (!on)
+        {
+            StopTranslating();
+            return;
+        }
+
+        _translating = true;
+        _translateStarted = Environment.TickCount64;
+        CompositionTarget.Rendering += OnTranslateFrame;
+        _canvas.Invalidate();
+    }
+
+    /// <summary>逐帧自检：选区贴上一块浅灰的「译文」（走真的那条路，换的那一下交叉淡变）。</summary>
+    internal void ShowProbeCover()
+    {
+        var rect = ScreenshotOutput.SelectionPixels(_screen, _session.Selection);
+        var original = _screen.Crop(rect);
+        var patch = new byte[original.Length];
+        Array.Fill(patch, (byte)0xE0);
+        Cover(patch, _session.Selection, rect, original);
+    }
 }
