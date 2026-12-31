@@ -432,6 +432,7 @@ public sealed class L10nTests
         ("KittyTools.Core/SpeechText.cs", new[] { "(美|英)", "英" }, false, "朗读认词典词条里的「美 / 英」音标标记"),
         ("KittyTools.Core/StartMenuFilter.cs", Array.Empty<string>(), true, "认开始菜单里卸载、官网、帮助这类快捷方式的词：只用来筛掉，不显示"),
         ("KittyTools.Core/StreamingText.cs", new[] { "<原文>", "</原文>" }, false, "给大模型的提示词里的标签"),
+        ("KittyTools.Core/Sync/SyncAttention.cs", new[] { "接着同步", "点「" }, false, "拿中文原文（L10n.SourceOf）认那句话写没写怎么办，不显示"),
         ("KittyTools.Core/UpdateFlow.cs",
             new[] { "安装目录不存在", "这个版本没有附 .sha256", "下载的更新包校验对不上", "更新包里没有 KittyTools.exe", "更新包的版本对不上（期望", "覆盖安装失败" }, false,
             "只进日志的失败原因（界面上 AutoUpdater 另有整句）"),

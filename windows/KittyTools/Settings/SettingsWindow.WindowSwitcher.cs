@@ -86,7 +86,7 @@ internal sealed partial class SettingsWindow
                 SettingsService.Save();
                 ShowMerges();
             }, out _)));
-        merges = Anchor("windowSwitcher.merges", AddToggle(T("同一个程序合成一格"), T("按 ↓ 在它的窗口里挑"), settings.SwitcherMerges,
+        merges = Anchor("windowSwitcher.merges", AddToggle(T("同一个程序合成一格"), T("按 ` 或 ↓ 在它的窗口里挑"), settings.SwitcherMerges,
             isOn =>
             {
                 settings.SwitcherMerges = isOn;

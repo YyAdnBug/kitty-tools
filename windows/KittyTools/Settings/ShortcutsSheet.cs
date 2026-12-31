@@ -23,10 +23,13 @@ namespace KittyTools;
 
 /// <summary>
 /// 一行：几种按法（每种是「Ctrl+C」这样用 + 连起来的一个组合）和它做什么。Needs：指向别的功能的那一行（剪贴板的 Ctrl+T 翻译、启动器的 cb / fy），
-/// 那个功能关着时不列（mac Entry.needs）。
+/// 那个功能关着时不列（mac Entry.needs）。Name：说明里 {0} 那一格填的名字，已经按界面语言（系统命令一条一行，名字从 SystemCommands 来）。
 /// </summary>
-internal sealed record ShortcutEntry(IReadOnlyList<string> Keys, string Text, Feature? Needs = null)
+internal sealed record ShortcutEntry(IReadOnlyList<string> Keys, string Text, Feature? Needs = null, string? Name = null)
 {
+    /// <summary>显示的那句（界面语言）。</summary>
+    public string Shown => Name is null ? T(Text) : Text.Length == 0 ? Name : T(Text, Name);
+
     public ShortcutEntry(string key, string text, Feature? needs = null)
         : this(new[] { key }, text, needs)
     {
@@ -40,11 +43,11 @@ internal sealed record ShortcutEntry(IReadOnlyList<string> Keys, string Text, Fe
 
 /// <summary>
 /// 一组：属于哪一页、组名、家族色、符号、这一组的全局快捷动作、面板里的按键。Owners：归哪几个功能，有一个开着就列（mac Group.features）；
-/// null = 看那一页的功能（通用不归哪个功能、一直列）。
+/// null = 看那一页的功能（通用不归哪个功能、一直列）。Always：不管开没开都列（mac Group.always：刘海岛那组有一行说的是全 App 的提示）。
 /// </summary>
 internal sealed record ShortcutGroup(
     string Page, string Title, string Family, string Glyph, IReadOnlyList<string> Globals, IReadOnlyList<ShortcutEntry> Entries,
-    IReadOnlyList<Feature>? Owners = null);
+    IReadOnlyList<Feature>? Owners = null, bool Always = false);
 
 internal static class ShortcutsSheet
 {
@@ -376,7 +379,7 @@ internal static class ShortcutsSheet
         }
 
         var globals = group.Globals.Where(action => Hits(L10n.SearchText(GlobalTitle(action)) + " " + string.Join(' ', GlobalPresses(action)))).ToList();
-        var entries = group.Entries.Where(entry => Hits(L10n.SearchText(entry.Text) + " " + string.Join(' ', entry.Keys))).ToList();
+        var entries = group.Entries.Where(entry => Hits(L10n.SearchText(entry.Text) + " " + entry.Name + " " + string.Join(' ', entry.Keys))).ToList();
         return globals.Count + entries.Count == 0 ? null : group with { Globals = globals, Entries = entries };
     }
 
@@ -412,7 +415,7 @@ internal static class ShortcutsSheet
 
         foreach (var entry in group.Entries)
         {
-            Add(Row(T(entry.Text), entry.Keys.Select(Shown).ToList(), global: false));
+            Add(Row(entry.Shown, entry.Keys.Select(Shown).ToList(), global: false));
         }
 
         panel.Children.Add(new Border
@@ -561,7 +564,7 @@ internal static class ShortcutsSheet
     {
         var clipboard = Features.IsOn(Feature.Clipboard);
         return AllGroups()
-            .Where(group => group.Owners is { } owners ? owners.Any(Features.IsOn) : Features.ForPage(group.Page) is not { } owner || Features.IsOn(owner))
+            .Where(group => group.Always || (group.Owners is { } owners ? owners.Any(Features.IsOn) : Features.ForPage(group.Page) is not { } owner || Features.IsOn(owner)))
             .Select(group => group.Page == "clipboard" && !clipboard ? SnippetsOnly(group) : group)
             .Select(group => group with
             {
@@ -639,30 +642,41 @@ internal static class ShortcutsSheet
             new("Ctrl", "按住一会儿，前 9 行右边换成 Ctrl+1–9 的键帽；按住 Ctrl / Alt / Shift 时选中行写着松手前按 Enter 会做什么"),
             new("↑↓", "移动选中（到头从另一头接着）"),
             new("Ctrl+,", "打开 设置 › 启动器"),
-            new("Esc", "先关菜单、撤掉等确认的那一下，再清空搜索，最后收起"),
+            new("Esc", "先关菜单、撤掉等确认的那一下，再清空搜索，最后收起；脚本的全文 / 输出那一页回到结果（还在跑就停掉）"),
+            // 脚本的全文、全部输出是面板里的一页（LauncherPanel.HandlePageKey）
+            new("Enter", "脚本全文那一页：看过了，运行；输出那一页：粘贴全部输出（Ctrl+C 复制）"),
+            new("↑↓", "脚本全文 / 输出那一页：滚动正文（PageUp / PageDown 一屏）"),
+            new("Ctrl+R", "脚本输出那一页：用同样的参数再跑一次"),
             new("Ctrl+W", "收起"),
-            // Launcher/ScriptTextWindow.cs：看全文 / 全部输出是一扇单独的窗口（MAC-DIFF）
-            new("Ctrl+R", "脚本的全部输出那扇窗口里：用同样的参数再跑一次"),
         }),
 
-        // Core/LauncherCommands.cs、WebSearch.cs，Launcher/SystemCommands.cs。
+        // Core/LauncherCommands.cs、WebSearch.cs。
         new("launcher", "启动器 · 输入", "launcher", Glyphs.CommandPrompt, Array.Empty<string>(), new ShortcutEntry[]
         {
             new("空格", "开头打一个空格：搜文件"),
             new("open", "find", "搜文件并打开 / 在资源管理器中显示（后面不打字列最近打开的）"),
-            new(new[] { "quit", "hide", "forcequit" }, "列出正在运行的应用：退出（关窗口）/ 最小化 / 强制退出"),
-            new("kill", "列出后台进程：Enter 结束（再按一次确认）；「kill :3000」按端口找"),
-            new("port", "列出在监听的端口：Enter 结束占着它的进程（有窗口的程序是退出）"),
             new("cb", "在剪贴板历史里搜", Feature.Clipboard),
             new("sn", "在片段里搜", Feature.Snippets),
             new("fy", "翻译输入的文字", Feature.Translate),
-            new("ip", "本机的局域网 / 内网地址和外网地址（外网要联网查）：Enter 粘贴，Ctrl+Enter 只复制"),
-            new("currency", "汇率换算；也可以直接输「100 美元 转 日元」（要联网取汇率）"),
             // PLAN-v41 R208（mac 第七轮体检 N3）：计算那一行也算时区和日期（Core TimeQuery）；例子都要真能认出来（TimeQueryTests）
             new("Enter", "时区和日期：直接输「东京时间」「伦敦 3pm 是北京几点」「今天 + 30 天」「12月25日 星期几」，Enter 粘贴结果"),
             new(new[] { "g", "bing", "bd", "gh" }, "关键词 + 空格 + 要搜的字：网页搜索（设置 › 启动器 里能加能改）"),
-            new(new[] { "lock", "sleep", "emptytrash" }, "系统命令（锁定、睡眠、关闭显示器、屏保、回收站、注销、重启、关机、音量）：中文、英文、拼音都能搜"),
         }),
+
+        // Launcher/SystemCommands.cs（一条一行，不能撤销的写明要再按一次）、LauncherModel.RunTarget。在启动器里打关键词，中文名、拼音也行。
+        new("launcher", "系统命令", "launcher", Glyphs.Shutdown, Array.Empty<string>(), SystemCommands.Items()
+            .Select(item => new ShortcutEntry(new[] { item.Subtitle },
+                SystemCommands.Confirmation(item.Target) is null ? string.Empty : "{0}（再按一次 Enter 确认）", Name: item.Title))
+            .Concat(new ShortcutEntry[]
+            {
+                new("quit", "列出正在运行的应用：Enter 退出（关窗口），Ctrl+Enter 强制退出（再按一次确认）"),
+                new("hide", "列出正在运行的应用：Enter 最小化，Ctrl+Enter 强制退出（再按一次确认）"),
+                new("forcequit", "列出正在运行的应用：Enter 强制退出（再按一次确认）"),
+                new("kill", "列出后台进程：Enter 结束（再按一次确认）；「kill :3000」按端口找"),
+                new("port", "列出在监听的端口：Enter 结束占着它的进程（有窗口的程序是退出）"),
+                new("ip", "本机的局域网 / 内网地址和外网地址（外网要联网查）：Enter 粘贴，Ctrl+Enter 只复制"),
+                new("currency", "汇率换算；也可以直接输「100 美元 转 日元」（要联网取汇率）"),
+            }).ToList()),
 
         // Translate/TranslateWindow.cs 的 OnRootPreviewKeyDown / OnSourceKeyDown（PLAN-v9-translate K1–K6，照 mac 速查表的「翻译」）。
         new("translate", "翻译", "translate", FeatureIcons.Translate,
@@ -788,11 +802,13 @@ internal static class ShortcutsSheet
         {
             new("Enter", "双击选区", "框好以后开始（有倒数时倒数完开始）"),
             new("Esc", "框选和倒数的时候取消"),
-            new("录屏的快捷键", "录着时再按一次：停止并保存"),
+            // 键帽是现在设的组合（没设就空着，上面那行写着「未设置」）
+            new(GlobalPresses(HotKeyActions.Record), "录着时再按一次：停止并保存（托盘菜单里的「停止录屏」、录屏控制条的 ■ 同样）"),
         }),
         new("record", "录音", "capture", FeatureIcons.RecordAudio, new[] { HotKeyActions.Audio }, new ShortcutEntry[]
         {
-            new("录音的快捷键", "录着时再按一次：停止并保存（设置里关了「立即开始」时第一下是待录）"),
+            new(GlobalPresses(HotKeyActions.Audio), "控制条开着、还没开始时开始录音（点控制条的 ● 同样）"),
+            new(GlobalPresses(HotKeyActions.Audio), "录着时再按一次：停止并保存（托盘菜单里的「停止录音」、录音控制条的 ■ 同样）"),
         }),
 
         // 标注窗口（长截图按「标注」、截图历史改标注，mac 的「标注」组）：Screenshot/LongAnnotateWindow.cs。
@@ -846,7 +862,9 @@ internal static class ShortcutsSheet
             new("双击", "改标注（录制的是打开）"),
             new("拖出去", "发一份到别的程序或文件夹（那一张还挂着）"),
             new("Ctrl+C", "Ctrl+S", "指针停在一张上时：拷贝 / 存储它"),
-            new("Esc", "指针停在一张上时：收起"),
+            new("空格", "指针停在一张上时：看大图，再按一次收回"),
+            new("Backspace", "Delete", "指针停在一张上时：取下它（Ctrl+Z 挂回来）"),
+            new("Esc", "指针停在一张上时：收起（大图开着时先收大图）"),
             new("✕", "取下（右键菜单里还有存储、钉图、全部存储、从历史里删掉）"),
         }),
 
@@ -881,6 +899,7 @@ internal static class ShortcutsSheet
             new("Ctrl+Shift+X", "Ctrl+E", "正文里：删除线（同上）、代码（只在没选字时插一对；代码块里不加）"),
             new("Ctrl+V", "选中一段字时粘贴一个网址：粘成链接，字不变；剪贴板里是图片时插一张（也可以把图片文件拖进来）"),
             new("Ctrl+Alt+Shift+V", "粘贴为纯文本：网页、文稿里的格式也不转成 Markdown"),
+            new("菜单键", "Shift+F10", "正文里：弹出右键菜单"),
             new(Array.Empty<string>(), "正文里右键：任务状态（五种）、文字颜色、格式、插入图片…；点在方框上只弹五种状态，点在图片上是宽度、裁切、拷贝"),
             new("Ctrl+,", "打开 设置 › 便签"),
             new("Alt", "按住它拖边上的药丸：换边、换高度"),
@@ -962,7 +981,7 @@ internal static class ShortcutsSheet
             new("F", "切过去并最大化，已经最大化的还原"),
             new("1–9", "直接切到第几张"),
             new("/", "打字搜索窗口和程序（中文可以打拼音），Enter 切过去，Esc 清掉搜索"),
-            new("↓", "图标样式里同一个程序合成一格时：在它的窗口里挑"),
+            new("`", "↓", "图标样式里同一个程序合成一格时：在它的窗口里挑"),
             new(Array.Empty<string>(), "滚轮上下翻排；悬停缩略图时角上能关闭、最小化、最大化，中键点一下也能关掉"),
             new("Esc", "不切了，收起"),
         }),
@@ -974,15 +993,16 @@ internal static class ShortcutsSheet
             new(Array.Empty<string>(), "启动器里打「左半」「最大化」「居中」也能摆"),
         }),
 
-        // Shell/NoticeNotch.cs、NoticeBoard.cs（插件，PLAN-v61，mac ShortcutsSheet 的刘海岛那一组）
+        // Shell/NoticeNotch.cs、NoticeBoard.cs（插件，PLAN-v61，mac ShortcutsSheet 的刘海岛那一组）；一直列：没添加插件时只剩说提示的那一行（Shell/Notice.cs）
         new("island", "刘海岛", "island", FeatureIcons.Island, new[] { HotKeyActions.Island }, new ShortcutEntry[]
         {
-            new(Array.Empty<string>(), "点刘海或在刘海上两指往下滑：打开——刘海两边挂着东西时是它的卡片，再往下滑一次轮到下一个，最后是快捷动作"),
-            new(Array.Empty<string>(), "两指往上推：收起；正在放歌时左右滑切歌"),
-            new(Array.Empty<string>(), "把文件拖到刘海上暂存"),
-            new("←→", "Enter", "用快捷键打开时：选快捷动作、执行"),
-            new("Esc", "收起"),
-        }),
+            new(Array.Empty<string>(), "点刘海或在刘海上两指往下滑：打开——刘海两边挂着东西时是它的卡片，再往下滑一次轮到下一个，最后是快捷动作", Feature.Island),
+            new(Array.Empty<string>(), "两指往上推：收起；正在放歌时左右滑切歌", Feature.Island),
+            new(Array.Empty<string>(), "把文件拖到刘海上暂存", Feature.Island),
+            new("←→", "Enter", "用快捷键打开时：选快捷动作、执行", Feature.Island),
+            new("Esc", "收起", Feature.Island),
+            new(Array.Empty<string>(), "鼠标挪到弹出的提示上：停住、展开看全文和按钮；在岛上双指往上滑收起"),
+        }, Always: true),
 
         // Shell/HomePanel.cs（PLAN-v10 §5）：托盘左键打开；全局的「打开主界面」不设默认键。
         new("general", "主界面", "general", FeatureIcons.Home, new[] { HotKeyActions.Home }, new ShortcutEntry[]
@@ -997,6 +1017,7 @@ internal static class ShortcutsSheet
         // Settings/SettingsWindow.cs 的 OnRecordKeyDown（只在录快捷键时）。
         new("general", "设置窗", "general", FeatureIcons.General, Array.Empty<string>(), new ShortcutEntry[]
         {
+            new("Alt+←", "从详情页、推进去的那一页返回（键盘的后退键、鼠标侧键同样）"),
             new("Esc", "录快捷键时取消；按下带 Ctrl / Alt / Shift / Win 的组合就存成新的"),
         }),
     };

@@ -68,7 +68,6 @@ public static partial class L10nTable
         ("一排大图标，标题写在最下面", "A row of large icons, with the title at the bottom"),
         ("一行一扇，标题看得最全", "One window per row, with the most room for titles"),
         ("同一个程序合成一格", "One Cell per App"),
-        ("按 ↓ 在它的窗口里挑", "Press ↓ to pick among its windows"),
         ("系统设置里设成主显示器的那块", "The one set as the main display in Windows Settings"),
         ("按 Enter 或点一张才切过去", "Press Enter or click a window to switch"),
         ("按程序分组", "Grouped by App"),
