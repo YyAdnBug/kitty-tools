@@ -700,6 +700,7 @@ private final class PinView: NSView {
   private func circle(_ button: NSButton) -> HUDBar {
     button.symbolConfiguration = .init(pointSize: 10, weight: .bold)
     button.contentTintColor = Style.HUD.text
+    button.layer?.cornerRadius = 11 - HUDBar.materialInset  // 悬停底和圆钮同心
     let bar = HUDBar(radius: 11, height: 22)
     bar.stack.edgeInsets = NSEdgeInsets()
     bar.install([button])

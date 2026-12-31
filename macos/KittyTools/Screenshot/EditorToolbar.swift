@@ -111,10 +111,11 @@ class HUDBar: PopView {
   private let radius: CGFloat
   private let height: CGFloat
 
-  /// blending：遮罩里的栏模糊窗口里的冻结帧（withinWindow）；自己一个窗口的（录制 HUD）模糊背后的桌面（behindWindow）
+  /// blending：遮罩里的栏模糊窗口里的冻结帧（withinWindow）；自己一个窗口的（录制 HUD）模糊背后的桌面（behindWindow）。
+  /// fill：26 起玻璃里垫的底，工具栏、样式托盘、录制条传浅一档的 Style.HUD.barFill
   init(
     radius: CGFloat, height: CGFloat,
-    blending: NSVisualEffectView.BlendingMode = .withinWindow
+    blending: NSVisualEffectView.BlendingMode = .withinWindow, fill: NSColor = Style.HUD.fill
   ) {
     self.radius = radius
     self.height = height
@@ -123,7 +124,7 @@ class HUDBar: PopView {
       // 截图遮罩当 key：圆角外的黑边见 NSGlassEffectView.clipped
       effect = NSView()  // Style.HUD.glass 会给它图层：当前工具的底块是加在它图层上的子图层
       effect.autoresizingMask = [.width, .height]  // 玻璃按 Auto Layout 撑满它，掩码和那组约束一致
-      material = Style.HUD.glass(cornerRadius: radius, content: effect)
+      material = Style.HUD.glass(cornerRadius: radius, content: effect, fill: fill)
     } else {
       let effect = NSVisualEffectView()
       effect.material = .hudWindow
@@ -257,8 +258,10 @@ final class EditorToolbar: PopView {
   var onClick: (Item) -> Void = { _ in }
   /// 在有快捷键的按钮上右键（2026-11-06 用户：截图时改快捷键更友好）：截图遮罩弹「改快捷键…」。没接的（标注遮罩）照旧往上交
   var onRightClick: ((Item) -> Void)?
-  private let tools = HUDBar(radius: Style.Radius.panel, height: 40)
-  private let outputs = HUDBar(radius: Style.Radius.panel, height: 40)
+  private let tools = HUDBar(
+    radius: Style.Radius.panel, height: 40, fill: Style.HUD.barFill)
+  private let outputs = HUDBar(
+    radius: Style.Radius.panel, height: 40, fill: Style.HUD.barFill)
   private var buttons: [(item: Item, button: BarButton)] = []
   /// 最左头的把手（issue #65，只在截图框选里：栏能拖）
   private var grip: BarGrip?
@@ -336,13 +339,6 @@ final class EditorToolbar: PopView {
     }
     tools.install([grip].compactMap { $0 } + makeButtons(left))
     outputs.install(makeButtons(right))
-    // 本体和它的 ▾ 挨着（同一颗钮的两半）
-    for (body, caret) in [
-      (Item.output(.save), Item.saveMenu), (.output(.recognize), .recognizeMenu),
-      (.output(.translate), .translateMenu), (.paste, .pasteMenu),
-    ] where button(for: caret) != nil {
-      if let body = button(for: body) { outputs.stack.setCustomSpacing(0, after: body) }
-    }
     if let cancel = button(for: .cancel) { outputs.stack.setCustomSpacing(4, after: cancel) }
     outputs.stack.edgeInsets.right = 6
     outputs.fit()
@@ -409,6 +405,10 @@ final class EditorToolbar: PopView {
         case .saveMenu, .recognizeMenu, .translateMenu, .pasteMenu:
           button.contentTintColor = Style.HUD.secondaryText
           button.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
+          // ▾ 排在它的本体后面：两半拼成一颗
+          if let body = buttons.last?.button { views[views.count - 1] = body.join(button) }
+          buttons.append((item, button))
+          continue
         default:
           break
         }
@@ -471,7 +471,10 @@ final class EditorToolbar: PopView {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     waitingFill.frame = button.convert(button.bounds, to: bar.effect)
-    waitingFill.cornerRadius = buttonLayer.cornerRadius
+    // 拼成一颗的两半自己没有圆角（容器裁）；▾ 只有 14 宽，圆角不超过半宽
+    waitingFill.cornerRadius = min(
+      max(buttonLayer.cornerRadius, Style.Shot.toolRadius),
+      min(button.bounds.width, button.bounds.height) / 2)
     waitingFill.cornerCurve = .continuous
     waitingFill.backgroundColor = Style.Shot.accent.cgColor
     waitingFill.opacity = Style.reduceMotion ? 0.4 : 0.55
@@ -701,7 +704,7 @@ final class RecordBar: HUDBar {
 
   init(defaults: UserDefaults) {
     self.defaults = defaults
-    super.init(radius: Style.Radius.panel, height: 40)
+    super.init(radius: Style.Radius.panel, height: 40, fill: Style.HUD.barFill)
     let toggles = Item.toggles.map { item in
       let button = ToggleButton()
       button.target = self
@@ -1017,7 +1020,7 @@ final class StyleBar: HUDBar {
   static let height: CGFloat = 34
 
   init() {
-    super.init(radius: Style.Radius.card, height: Self.height)
+    super.init(radius: Style.Radius.card, height: Self.height, fill: Style.HUD.barFill)
     stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
     // 先给个尺寸：零宽的材质和 stack 的最小宽度约束冲突（第一次 move 前就会排一次版）
     frame.size = CGSize(width: 100, height: Self.height)
@@ -1277,7 +1280,7 @@ final class StyleBar: HUDBar {
       string: button.title,
       attributes: [
         .font: NSFont.systemFont(ofSize: 12, weight: .medium),
-        .foregroundColor: on ? Style.HUD.text : Style.HUD.secondaryText,
+        .foregroundColor: on ? Style.HUD.text : Style.HUD.barSecondaryText,
       ])
     button.layer?.backgroundColor = on ? Style.HUD.selectedFill.cgColor : nil
   }
@@ -1639,6 +1642,8 @@ extension NSView {
     button.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
       .applying(.preferringHierarchical())
     button.contentTintColor = Style.HUD.text
+    // 小图标钮（译文卡片的 24）用小圆角：12 在 24 的钮上画出来是个圆，和别处的小图标钮不一样
+    if size.height < 28 { button.layer?.cornerRadius = Style.Radius.control }
     button.widthAnchor.constraint(equalToConstant: size.width).isActive = true
     button.heightAnchor.constraint(equalToConstant: size.height).isActive = true
     return button
@@ -1693,6 +1698,8 @@ class BarButton: NSButton {
     }
   }
   private var hovering = false
+  /// 拆成两半的钮的另一半（本体 ↔ 它的 ▾，join）
+  private weak var partner: BarButton?
 
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -1716,6 +1723,23 @@ class BarButton: NSButton {
     }
   }
 
+  /// 和自己的 ▾ 拼成一颗钮，返回装着两半的容器（放进栏里的是它）：悬停底是一整块，圆角由容器裁，指着的那半亮、另一半
+  /// 淡一档，按下一起缩。各画各的话 ▾ 只有 14 宽，12 的圆角比半宽还大，画出来是两头尖的橄榄形（2026-12-31 用户截图）；
+  /// 只圆 ▾ 的右边两个角也不行：图层画一个角最多用半宽，右上、右下各缺一小块（屏上实测）
+  func join(_ caret: BarButton) -> NSView {
+    partner = caret
+    caret.partner = self
+    let pair = NSStackView(views: [self, caret])
+    pair.spacing = 0
+    pair.distribution = .fill
+    pair.wantsLayer = true
+    pair.layer?.cornerRadius = Style.Shot.toolRadius
+    pair.layer?.cornerCurve = .continuous
+    pair.layer?.masksToBounds = true
+    for half in [self, caret] { half.layer?.cornerRadius = 0 }
+    return pair
+  }
+
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   /// 符号图自带的对齐内缩会把按钮的 frame 撑得比 32 × 32 大（悬停底、粉色底块跟着歪）：frame 就是布局尺寸，图照样居中
   override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
@@ -1735,19 +1759,35 @@ class BarButton: NSButton {
 
   private func setHover(_ on: Bool) {
     let on = on && showsHover && isEnabled
-    guard on != hovering, let layer else { return }
+    guard on != hovering else { return }
     hovering = on
+    showHover()
+    partner?.showHover()
+  }
+
+  private func showHover() {
+    guard let layer else { return }
+    let full = Style.HUD.hoverFill
+    let fill: NSColor =
+      if hovering {
+        full
+      } else if partner?.hovering == true {
+        full.withAlphaComponent(full.alphaComponent / 2)
+      } else {
+        .clear
+      }
     let fade = CABasicAnimation(keyPath: "backgroundColor")
     fade.fromValue = layer.presentation()?.backgroundColor ?? layer.backgroundColor
     fade.duration = Style.Beat.hover
-    layer.backgroundColor = (on ? Style.HUD.hoverFill : .clear).cgColor
+    layer.backgroundColor = fill.cgColor
     layer.add(fade, forKey: "hover")
   }
 
-  /// 围绕中心缩放：只加动画不改模型值（按钮的几何归 AppKit 管）
+  /// 围绕中心缩放（拼成一颗的缩整个容器）：只加动画不改模型值（按钮的几何归 AppKit 管）
   private func press(_ down: Bool) {
-    guard let layer, !Style.reduceMotion else { return }
-    let center = CGPoint(x: bounds.midX, y: bounds.midY)
+    let whole = partner == nil ? self : superview ?? self
+    guard let layer = whole.layer, !Style.reduceMotion else { return }
+    let center = CGPoint(x: whole.bounds.midX, y: whole.bounds.midY)
     var target = CATransform3DIdentity
     if down {
       target = CATransform3DMakeTranslation(-center.x, -center.y, 0)

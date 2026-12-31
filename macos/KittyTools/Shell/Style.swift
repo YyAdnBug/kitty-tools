@@ -615,6 +615,12 @@ enum Style {
   enum HUD {
     /// 纯图层控件的底色
     static var fill: NSColor { NSColor(white: 0.11, alpha: reduceTransparency ? 0.97 : 0.82) }
+    /// macOS 26 起截图那几条窄栏（工具栏两段、样式托盘、尺寸胶囊、录制条）玻璃里垫的底：比 fill 浅一档，看得出是玻璃
+    /// （2026-12-31）。它们挨着、或者在同一个位置互换，要一样浓。栏上几乎都是主文字色的图标，压得住：屏上实抓「透明」压纯白
+    /// 页面 0.82 → 0.70，主文字 8.6 → 6.2:1；字多的（菜单、译文卡片、长截图面板、字幕）次要文字本来就只有 4.5，照旧用 fill
+    static var barFill: NSColor {
+      reduceTransparency || increaseContrast ? fill : NSColor(white: 0.11, alpha: 0.70)
+    }
     /// fill 的不透明版：当「图」用的底（录音的波形 poster、录屏没取到最后一帧的占位）。它们下面没有模糊，半透明会透出
     /// 卡片下面桌面的字（截图卡、视频卡都是不透明的图）
     static let solidFill = NSColor(white: 0.11, alpha: 1)
@@ -629,6 +635,11 @@ enum Style {
     static let text = NSColor.white.withAlphaComponent(0.95)
     static let secondaryText = NSColor.white.withAlphaComponent(0.60)
     static let tertiaryText = NSColor.white.withAlphaComponent(0.40)
+    /// 窄栏上的次要文字（样式托盘没选中的分段）：26 起底浅了一档（barFill），字提到 0.80，对比度和原来的持平；15 照旧
+    static var barSecondaryText: NSColor {
+      if #available(macOS 26, *) { return .white.withAlphaComponent(0.80) }
+      return secondaryText
+    }
     /// 整屏压暗（状态屏的「透出」样式：后面的窗口还看得见；增强对比度时压得更深）
     static var scrim: NSColor { .black.withAlphaComponent(increaseContrast ? 0.82 : 0.68) }
     /// 悬停底（按钮后面 control 圆角的浅色块）white 0.10（增强对比度 0.20）
@@ -658,13 +669,15 @@ enum Style {
     }
 
     /// HUD 的深色玻璃（截图工具栏和它的托盘 / 菜单 / 录制条、尺寸胶囊、钉图的圆钮、长截图面板，都走这里）：clipped + darkAqua，
-    /// content 当 contentView 并垫一层 fill。HUD 的字和图标写死是白的，深色外观的玻璃却不保证自己是暗的：
+    /// content 当 contentView 并垫一层 fill（截图那几条窄栏传 barFill）。HUD 的字和图标写死是白的，深色外观的玻璃却不保证自己是暗的：
     /// 系统设置 › 外观 › 液态玻璃选「透明」（系统默认）时，压在亮底上的玻璃几乎全透，白字白图标看不见（2026-11-09 用户反馈
     /// 截图工具栏「几乎透明」：开了「框选时保持屏幕原色」、或者栏落进选区里时，栏下面就是没压暗的亮页面）。屏上实录对比度
     /// 1.8 → 垫了之后 8.7 以上（build/research/toolbar-transparent-2026-11-09/）；玻璃的 tintColor 染深色反而更浅，不用。
     /// 开发机选的是「着色」，那样玻璃自己发灰，所以一直没看出来
     @available(macOS 26, *)
-    static func glass(cornerRadius: CGFloat, content: NSView) -> NSGlassEffectView {
+    static func glass(
+      cornerRadius: CGFloat, content: NSView, fill: NSColor = Style.HUD.fill
+    ) -> NSGlassEffectView {
       let glass = NSGlassEffectView.clipped(cornerRadius: cornerRadius)
       glass.appearance = NSAppearance(named: .darkAqua)
       content.wantsLayer = true

@@ -52,9 +52,10 @@ extension SelectionView {
     styleBar.onFontMenu = { [unowned self] button in toggleFontMenu(from: button) }
     styleBar.onNumber = { [unowned self] delta in renumberSelected(by: delta) }
     styleBar.onAutoRedact = { [unowned self] in autoRedact() }
-    // ponytail: macOS 26 上工具栏（两段已在同一个玻璃容器里）、样式托盘、HUD 菜单、尺寸胶囊是各自独立的玻璃兄弟视图，
-    // 违反「相邻的玻璃放进同一个 NSGlassEffectContainerView」（玻璃互相取样不到，托盘离工具栏只有 6 pt，颜色会不一致）。
-    // 升级路径：SelectionView 里建一个铺满的容器，四者都挂进它的 contentView（改挂载层级和 z 序，要 26 实机验证）
+    // ponytail: macOS 26 上工具栏（两段已在同一个玻璃容器里）、样式托盘、HUD 菜单、尺寸胶囊是各自独立的玻璃兄弟视图，没照
+    // 「相邻的玻璃放进同一个 NSGlassEffectContainerView」做：屏上量过，工具栏、托盘、尺寸胶囊的底色最多差 0.01，看不出来
+    // （2026-12-31，PLAN §10「玻璃调透两处」）。看出几条颜色不一样、或者工具栏掉帧再做：SelectionView 里建一个铺满的容器，
+    // 四者都挂进它的 contentView（改挂载层级和 z 序；菜单盖到托盘上时会不会融成一块要实机看）
     for bar in [toolbar, styleBar] as [NSView] {
       bar.isHidden = true
       addSubview(bar)

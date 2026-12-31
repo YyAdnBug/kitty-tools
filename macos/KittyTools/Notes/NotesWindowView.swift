@@ -612,11 +612,30 @@ private struct NotesBatchBar: View {
     .font(.system(size: 13))
     .padding(.horizontal, 16)
     .frame(height: 40)
-    .background {
-      Capsule().fill(.regularMaterial).floatingShadow()
-    }
-    .overlay(Capsule().hairlineBorder())
+    .modifier(NotesBatchSurface())
     .accessibilityElement(children: .contain)
     .accessibilityLabel("已选 \(count) 条便签")
+  }
+}
+
+/// 多选那一条的底：浮在便签上的控件，macOS 26 起是液态玻璃（2026-12-31），垫和面板同一种底——玻璃「透明」时下面便签的字
+/// 会和按钮糊在一起（Style.panelUnderlay）。描边玻璃自带，投影没有（屏上实测），另垫一层、条身下面挖空：不挖的话
+/// 阴影透过玻璃，条里发灰。15 是毛玻璃 + 发丝线 + 投影
+private struct NotesBatchSurface: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(macOS 26, *) {
+      content
+        .background(Color(nsColor: Style.panelUnderlay), in: .capsule)
+        .glassEffect(.regular, in: .capsule)
+        .background {
+          Capsule().floatingShadow()
+            .overlay { Capsule().blendMode(.destinationOut) }
+            .compositingGroup()
+        }
+    } else {
+      content
+        .background { Capsule().fill(.regularMaterial).floatingShadow() }
+        .overlay(Capsule().hairlineBorder())
+    }
   }
 }
