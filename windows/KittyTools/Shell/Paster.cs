@@ -88,7 +88,7 @@ internal static unsafe class Paster
     public static void SendLeft(int count) => Keyboard.SendLeft(count);
 }
 
-internal static unsafe class Keyboard
+internal static unsafe partial class Keyboard
 {
     /// <summary>我们发的键带的 dwExtraInfo（'KTKB'）：Win+V 的钩子认出是自己发的、放过（App 快捷键真要发 Win+V 时不被截成剪贴板）。</summary>
     public const nuint OwnMarker = 0x4B544B42;
@@ -227,7 +227,7 @@ internal static unsafe class Keyboard
 
     /// <summary>
     /// App 快捷键自带的表里的一行（PLAN-v32 之后，0.6.0 真机反馈）：先等修饰键松开（同 Ctrl+V：按着 Ctrl 点的那一行，Ctrl 还按着），
-    /// 再把组合一段段按一遍（修饰键按下、主键按下抬起、修饰键倒着抬起）。方向键、Home / End / PageUp / PageDown / Insert / Delete 带扩展键标记。
+    /// 再把组合一段段按一遍（修饰键按下、主键按下抬起、修饰键倒着抬起）。
     /// </summary>
     public static bool SendChords(IReadOnlyList<(HotKeyModifiers Modifiers, uint Key)> chords)
     {
@@ -248,9 +248,8 @@ internal static unsafe class Keyboard
                 }
             }
 
-            var extended = key is >= 0x21 and <= 0x28 or 0x2D or 0x2E ? KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY : 0;
-            inputs[count++] = KeyInput((VIRTUAL_KEY)key, extended);
-            inputs[count++] = KeyInput((VIRTUAL_KEY)key, extended | KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+            inputs[count++] = KeyInput((VIRTUAL_KEY)key, 0);
+            inputs[count++] = KeyInput((VIRTUAL_KEY)key, KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
             for (var index = heldCount - 1; index >= 0; index--)
             {
                 inputs[count++] = KeyInput((VIRTUAL_KEY)held[index], KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
@@ -307,9 +306,8 @@ internal static unsafe class Keyboard
             }
         }
 
-        var extended = IsExtended(chord.Key) ? KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY : 0;
-        inputs[count++] = KeyInput((VIRTUAL_KEY)chord.Key, extended);
-        inputs[count++] = KeyInput((VIRTUAL_KEY)chord.Key, extended | KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+        inputs[count++] = KeyInput((VIRTUAL_KEY)chord.Key, 0);
+        inputs[count++] = KeyInput((VIRTUAL_KEY)chord.Key, KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
         for (var index = ChordModifiers.Length - 1; index >= 0; index--)
         {
             if ((chord.Modifiers & ChordModifiers[index].Flag) != 0)
@@ -336,8 +334,8 @@ internal static unsafe class Keyboard
         => KeyInput((VIRTUAL_KEY)modifier.Key,
             (modifier.Extended ? KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY : 0) | (up ? KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP : 0));
 
-    /// <summary>要带扩展键标记的主键：方向键、Home / End / PageUp / PageDown、PrtScn、Insert / Delete，和音量、播放这些媒体键（0xA6–0xB7）。</summary>
-    private static bool IsExtended(uint key) => key is >= 0x21 and <= 0x28 or >= 0x2C and <= 0x2E or >= 0xA6 and <= 0xB7;
+    /// <summary>要带扩展键标记的键：方向键、Home / End / PageUp / PageDown、PrtScn、Insert / Delete、Win，和音量、播放这些媒体键（0xA6–0xB7）。</summary>
+    private static bool IsExtended(uint key) => key is >= 0x21 and <= 0x28 or >= 0x2C and <= 0x2E or 0x5B or 0x5C or >= 0xA6 and <= 0xB7;
 
     private static bool SendCtrlCombo(VIRTUAL_KEY key)
     {
@@ -353,6 +351,19 @@ internal static unsafe class Keyboard
 
     public static bool IsDown(int vk) => (PInvoke.GetAsyncKeyState(vk) & 0x8000) != 0;
 
+    /// <summary>
+    /// 这个虚拟键在前台程序的键盘布局里是哪颗键（扫描码）；没有对应的键（vkE8）是 0。普通程序认虚拟键；远程桌面、虚拟机把扫描码原样送过去，
+    /// 以前填 0，那边只收到后一半，粘贴变成打出一个 v（PLAN-v68，mac Paster 的「左 ⌘」设备位、按布局找 v 是同一件事）。
+    /// </summary>
+    private static ushort ScanOf(VIRTUAL_KEY key)
+        => (ushort)(MapVirtualKeyExW((uint)key, 0, GetKeyboardLayout(PInvoke.GetWindowThreadProcessId(PInvoke.GetForegroundWindow(), null))) & 0xFF);
+
+    [LibraryImport("user32.dll")]
+    private static partial uint MapVirtualKeyExW(uint code, uint mapType, IntPtr layout);
+
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr GetKeyboardLayout(uint thread);
+
     private static INPUT KeyInput(VIRTUAL_KEY key, KEYBD_EVENT_FLAGS flags) => new()
     {
         type = INPUT_TYPE.INPUT_KEYBOARD,
@@ -361,8 +372,9 @@ internal static unsafe class Keyboard
             ki = new KEYBDINPUT
             {
                 wVk = key,
-                wScan = 0,
-                dwFlags = flags,
+                wScan = key == 0 ? (ushort)0 : ScanOf(key),
+                // 有了扫描码，方向键这些得带扩展标记：不带的话远程那边是数字小键盘的 4、2
+                dwFlags = flags | (IsExtended((uint)key) ? KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY : 0),
                 dwExtraInfo = OwnMarker,
             },
         },

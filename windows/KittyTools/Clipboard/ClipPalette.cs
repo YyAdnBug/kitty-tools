@@ -2,7 +2,7 @@
 // 画在面板自己里面（不是系统菜单：焦点一直留在搜索框，搜索框这时用来过滤条目）。宽 260、内缩 5、材质底 + 发丝线（PLAN-v39 照 mac 对齐）；
 // 行 28：[勾选列 12] 图标 12（主文字色；来源程序是它 16 的图标）+ 名字 14 ⋯ 说明 12 tertiary + 键位 12 medium secondary 的纯字 / ›；勾着的是品牌粉 ✓，
 // 危险项的图标和名字用危险色，节和节之间一条发丝线；有子列表的行尾一个 ›，进去后顶上一行「‹ 标题」。
-// ↑↓ 选、Enter 执行（子列表行是进去）、→ 进子列表、过滤词为空时 ← 回上一级；鼠标悬停选中、点击执行。
+// ↑↓ 选、Enter 执行（子列表行是进去）、→ 进子列表、过滤词为空时 ← 回上一级；鼠标真的动了、指到哪行选哪行，点击执行。
 using System.Numerics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
@@ -60,6 +61,12 @@ internal sealed partial class ClipPalette : Grid
     private List<PaletteItem> _shown = new();
     /// <summary>当前这一级每一项的行（下标同 _shown）：悬停 / ↑↓ 只换底色，不重建，免得按下和松开落在两个不同的元素上。</summary>
     private readonly List<Grid> _rowViews = new();
+
+    /// <summary>每一项从滚动区里多高开始（打头的分节线算在里面）：键盘选到它时连线一起露出来（mac 把线和行包成一个视图）。</summary>
+    private readonly List<double> _rowTops = new();
+
+    /// <summary>鼠标上一次在窗口里的位置：没动过的不算指过去（菜单刚好盖到鼠标上、行从鼠标底下滚过去）。</summary>
+    private Windows.Foundation.Point? _pointerAt;
     private string _filter = string.Empty;
     private int _selected;
 
@@ -79,6 +86,8 @@ internal sealed partial class ClipPalette : Grid
             Content = _rows,
             MaxHeight = MaxListHeight,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            // 进出子列表那一会儿外框比它高：贴着上面，不居中
+            VerticalAlignment = VerticalAlignment.Top,
             IsTabStop = false,
         };
         // 子列表顶上的「‹ 标题」在滚动区外面（mac headerRow），滚动时不会被滚走
@@ -167,6 +176,7 @@ internal sealed partial class ClipPalette : Grid
         _parentItems = _parent?.SubmenuItems() ?? Array.Empty<PaletteItem>();
         _filter = string.Empty;
         _selected = 0;
+        _pointerAt = null;
         Background = Surface();
         _open = true;
         _hideTimer?.Stop();
@@ -350,38 +360,53 @@ internal sealed partial class ClipPalette : Grid
             return false;
         }
 
+        var from = ActualHeight;
         _parent = null;
         _filter = string.Empty;
         FilterReset?.Invoke();
+        // 「‹ 标题」原地淡出去，下面的行当场换（mac 的滚动区不跟进出子列表那条弹簧）
+        var title = new StackPanel { Padding = _header.Padding, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Top };
+        foreach (var part in _header.Children.ToList())
+        {
+            _header.Children.Remove(part);
+            title.Children.Add(part);
+        }
+
+        SpokenGroup.Silence(title);
+        SetRowSpan(title, 2);
+        Children.Add(title);
+        Motion.FadeTo(title, 0f, MotionCurve.Settle, () => Children.Remove(title));
         Render();
         _selected = Math.Max(0, _shown.IndexOf(parent));
-        Render();
         // 进去的那一行可能在下面：滚到看得见（mac）
         UpdateLayout();
         ApplySelection(bringIntoView: true);
-        FadeLevel();
+        Resize(from);
         return true;
     }
 
-    /// <summary>进出子列表：换上来的这一级淡进来（mac 交叉淡变）；打字过滤不带。</summary>
-    private void FadeLevel()
-    {
-        Motion.FadeIn(_rows, MotionCurves.FadeInSeconds);
-        Motion.FadeIn(_header, MotionCurves.FadeInSeconds);
-    }
+    /// <summary>进出子列表：外框的高沿 settle 从原来的走到这一级的（mac ActionMenu .animation(settle, value: header != nil)）；打字过滤当场换。</summary>
+    private void Resize(double from)
+        => Motion.HeightFrom(
+            this, from,
+            _scroll.MaxHeight + (InSubmenu ? RowHeight + PaletteLayout.LineHeight : 0) + Padding.Top + Padding.Bottom + BorderThickness.Top + BorderThickness.Bottom,
+            MotionCurve.Settle);
 
     /// <summary>进出子列表时过滤词清空（搜索框跟着清）。</summary>
     public event Action? FilterReset;
 
     private void Enter(PaletteItem item)
     {
+        var from = ActualHeight;
         _parent = item;
         _parentItems = item.SubmenuItems();
         _filter = string.Empty;
         _selected = 0;
         FilterReset?.Invoke();
         Render();
-        FadeLevel();
+        _scroll.ChangeView(null, 0, null, disableAnimation: true);
+        Motion.FadeUp(_header, MotionCurve.Settle);
+        Resize(from);
     }
 
     private void Render()
@@ -400,6 +425,7 @@ internal sealed partial class ClipPalette : Grid
 
         _rows.Children.Clear();
         _rowViews.Clear();
+        _rowTops.Clear();
         _header.Children.Clear();
         if (_parent is { } parent)
         {
@@ -420,25 +446,23 @@ internal sealed partial class ClipPalette : Grid
         var checkable = Kind == "filter" || Kind == "groups" || _parent?.Title == T("移到收藏夹") || level.Any(item => item.Checked);
 
         var lastSection = int.MinValue;
+        var top = 0.0;
         for (var index = 0; index < _shown.Count; index++)
         {
             var item = _shown[index];
+            _rowTops.Add(top);
+            top += RowHeight;
             if (lastSection != int.MinValue && item.Section != lastSection)
             {
                 _rows.Children.Add(Separator());
+                top += PaletteLayout.LineHeight;
             }
 
             lastSection = item.Section;
             var row = Row(item, index == _selected, checkable, XamlRoot?.RasterizationScale ?? 1);
             var at = index;
-            row.PointerEntered += (_, _) =>
-            {
-                if (_selected != at)
-                {
-                    _selected = at;
-                    ApplySelection(bringIntoView: false);
-                }
-            };
+            row.PointerEntered += (_, args) => PointAt(at, args);
+            row.PointerMoved += (_, args) => PointAt(at, args);
             row.Tapped += (_, args) =>
             {
                 args.Handled = true;
@@ -543,6 +567,19 @@ internal sealed partial class ClipPalette : Grid
         return grid;
     }
 
+    /// <summary>鼠标到了第 at 行：真的动过才跟着选（mac HoverTracker：鼠标不动时不报）；不跟着滚，不然行从鼠标底下跑掉、一路滚到底。</summary>
+    private void PointAt(int at, PointerRoutedEventArgs args)
+    {
+        var point = args.GetCurrentPoint(null).Position;
+        var moved = _pointerAt is { } last && last != point;
+        _pointerAt = point;
+        if (moved && _selected != at)
+        {
+            _selected = at;
+            ApplySelection(bringIntoView: false);
+        }
+    }
+
     /// <summary>选中的那行换成 Fill.Selected，其余透明（读屏状态跟着换）。</summary>
     private void ApplySelection(bool bringIntoView)
     {
@@ -555,11 +592,24 @@ internal sealed partial class ClipPalette : Grid
             AutomationProperties.SetItemStatus(_rowViews[index], selected ? T("已选中") : string.Empty);
         }
 
-        if (bringIntoView && _selected >= 0 && _selected < _rowViews.Count)
+        if (bringIntoView && _selected >= 0 && _selected < _rowTops.Count)
         {
-            _rowViews[_selected].StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            // 打头的分节线和它一起露出来；不等排版（外框的高可能正在动画里变）
+            var top = _rowTops[_selected];
+            var bottom = _selected + 1 < _rowTops.Count ? _rowTops[_selected + 1] : top + _rowViews[_selected].Height + (IsSectionHead(_selected) ? PaletteLayout.LineHeight : 0);
+            var viewport = _scroll.MaxHeight;
+            if (top < _scroll.VerticalOffset)
+            {
+                _scroll.ChangeView(null, top, null, disableAnimation: true);
+            }
+            else if (bottom > _scroll.VerticalOffset + viewport)
+            {
+                _scroll.ChangeView(null, bottom - viewport, null, disableAnimation: true);
+            }
         }
     }
+
+    private bool IsSectionHead(int index) => index > 0 && _shown[index - 1].Section != _shown[index].Section;
 
     private static Grid Row(PaletteItem item, bool selected, bool checkable, double scale)
     {

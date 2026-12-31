@@ -804,7 +804,35 @@ internal sealed partial class ClipLinkLens : Grid
     /// </summary>
     public void SetLoading(bool loading)
     {
-        _shimmer.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
+        if (loading == _loading)
+        {
+            return;
+        }
+
+        // 扫光那层自己也是 settle 淡进、淡出（mac .animation(settle, value: isLoading) + .transition(.opacity)）；淡完了才停、才收
+        _loading = loading;
+        if (!loading)
+        {
+            Motion.FadeTo(_shimmer, 0f, MotionCurve.Settle, () =>
+            {
+                if (!_loading)
+                {
+                    Sweep(false);
+                    _shimmer.Visibility = Visibility.Collapsed;
+                }
+            });
+            return;
+        }
+
+        _shimmer.Visibility = Visibility.Visible;
+        Motion.FadeUp(_shimmer, MotionCurve.Settle);
+        Sweep(true);
+    }
+
+    private bool _loading;
+
+    private void Sweep(bool runs)
+    {
         if (Motion.Reduced)
         {
             return;
@@ -813,7 +841,7 @@ internal sealed partial class ClipLinkLens : Grid
         // 没打开过 Translation 就停它会抛异常：先打开
         Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(_shimmer, true);
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(_shimmer);
-        if (!loading)
+        if (!runs)
         {
             visual.StopAnimation("Translation.X");
             return;
@@ -843,9 +871,14 @@ internal sealed partial class ClipLinkLens : Grid
     {
         SetLoading(false);
         var preview = cached.Preview;
-        if (!string.IsNullOrWhiteSpace(preview.Title))
+        if (!string.IsNullOrWhiteSpace(preview.Title) && preview.Title != _title.Text)
         {
             _title.Text = preview.Title;
+            if (animate)
+            {
+                // 标题换字 settle 淡过去（mac contentTransition(.opacity)）
+                Motion.SettleIn(_title);
+            }
         }
 
         _site.Text = string.IsNullOrWhiteSpace(preview.Site) || preview.Site == Uri.Host ? Uri.Host : $"{preview.Site} · {Uri.Host}";
@@ -857,6 +890,11 @@ internal sealed partial class ClipLinkLens : Grid
                 _siteIcon.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill };
                 _heroIcon.Child = null;
                 _heroIcon.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill };
+                if (animate)
+                {
+                    Motion.SettleIn(_siteIcon);
+                    Motion.SettleIn(_heroIcon);
+                }
             });
             _ = TintAsync(iconBytes);
         }

@@ -122,7 +122,8 @@ internal static class PasteQueueHost
             return;
         }
 
-        // 用户这期间自己复制了别的：不粘、不换，停
+        // 用户这期间自己复制了别的：不粘、不换，停。片段展开借着的先放回来
+        ClipboardFormats.ReturnBorrowed();
         var sequence = PInvoke.GetClipboardSequenceNumber();
         queue.Adopt(ClipboardFormats.Restored, sequence);
         if (sequence != queue.Written)
@@ -202,7 +203,8 @@ internal static class PasteQueueHost
     /// <summary>粘出去了一次（认出的 Ctrl+V，或「粘贴下一条」刚发了 Ctrl+V）：等目标程序读完剪贴板再换下一条。</summary>
     private static void Pasted()
     {
-        if (_queue is not { } queue || !queue.Paste())
+        // 片段展开刚借走剪贴板、还没放回：这一下粘的是片段，不算队列的
+        if (_queue is not { } queue || ClipboardFormats.Borrowing || !queue.Paste())
         {
             return;
         }
@@ -224,6 +226,7 @@ internal static class PasteQueueHost
             return;
         }
 
+        ClipboardFormats.ReturnBorrowed();
         var sequence = PInvoke.GetClipboardSequenceNumber();
         queue.Adopt(ClipboardFormats.Restored, sequence);
         switch (queue.Settle(sequence))

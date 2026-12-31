@@ -40,7 +40,7 @@ public sealed partial class ClipboardPanel
         _cards = cards;
         _palette.Close();
         _dialogs.Close();
-        _quickLook?.Hide();
+        _quickLook?.Hide(animated: false);
         if (cards)
         {
             EnterCards();
@@ -242,8 +242,8 @@ public sealed partial class ClipboardPanel
         return at;
     }
 
-    /// <summary>多选勾选变了：两种样子里建好的那几行 / 几张跟着换。</summary>
-    private void SetViewChecked(IReadOnlySet<long>? checkedIds)
+    /// <summary>多选勾选变了：两种样子里建好的那几行 / 几张跟着换。curve 同接下来的 Select（列表里高亮、勾选圈一起动；卡片当场换，同 mac）。</summary>
+    private void SetViewChecked(IReadOnlySet<long>? checkedIds, MotionCurve curve = MotionCurve.Instant)
     {
         if (_cards)
         {
@@ -251,20 +251,35 @@ public sealed partial class ClipboardPanel
         }
         else
         {
-            _list.SetChecked(checkedIds);
+            _list.SetChecked(checkedIds, curve);
         }
 
         CloseGroupsIfUnchecked();
     }
 
-    /// <summary>开着对话框时压暗下面那排卡（列表样式是对话框那一层自己压暗）。</summary>
+    /// <summary>开着对话框时压暗下面那排卡（列表样式是对话框那一层自己压暗）；进出都是 settle（mac DialogOverlay）。</summary>
     private void SetShelfScrim(bool shows)
     {
-        if (_shelfScrim is { } scrim)
+        if (_shelfScrim is not { } scrim || (shows && !_cards) || shows == (scrim.Visibility == Visibility.Visible && scrim.IsHitTestVisible))
         {
-            scrim.Visibility = shows && _cards ? Visibility.Visible : Visibility.Collapsed;
-            Motion.FadeIn(scrim, MotionCurves.FadeInSeconds);
+            return;
         }
+
+        scrim.IsHitTestVisible = shows;
+        if (shows)
+        {
+            scrim.Visibility = Visibility.Visible;
+            Motion.FadeUp(scrim, MotionCurve.Settle);
+            return;
+        }
+
+        Motion.FadeTo(scrim, 0f, MotionCurve.Settle, () =>
+        {
+            if (!scrim.IsHitTestVisible)
+            {
+                scrim.Visibility = Visibility.Collapsed;
+            }
+        });
     }
 
     // ---- 顶栏中间那一组（标签自己在 ClipboardPanel.Tabs.cs，和列表样式共用）

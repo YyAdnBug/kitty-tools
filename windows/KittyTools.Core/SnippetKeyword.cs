@@ -23,6 +23,14 @@ public static class SnippetKeyword
 
     private static bool Typeable(char c) => c is >= '!' and <= '~';
 
+    /// <summary>
+    /// 开着输入法时会不会只上屏一半（mac SnippetExpander.mayCommitEarly）：里头有字母、最后一个又不是字母（cap/）——输入法把前面的字母攒着，
+    /// 打到符号才一起上屏，按下的键数和屏幕上的字对不上，照键数退格会多删。这种要先看屏幕上真是这几个字。
+    /// 全是符号、数字的输入法不攒；以字母结尾的打完还在组字，根本不展开。
+    /// </summary>
+    public static bool MayCommitEarly(string keyword)
+        => keyword.Length > 0 && keyword.Any(char.IsLetter) && !char.IsLetter(keyword[^1]);
+
     public enum ProblemKind
     {
         TooShort,

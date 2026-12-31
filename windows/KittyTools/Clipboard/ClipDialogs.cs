@@ -27,7 +27,9 @@ internal sealed partial class ClipDialogHost : Grid
     private readonly FloatingShadow _shadow = new();
     private readonly StackPanel _card;
     private bool _open;
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _hideTimer;
+
+    /// <summary>列表样式压暗整个列表区的那一层（黑 0.2）；卡片样式的在面板那边，压着下面那排卡。</summary>
+    private readonly Border _dim = new() { Background = Dim(), IsHitTestVisible = false };
 
     /// <summary>保存：返回 false = 留着对话框（比如名字不能用，原因已经显示出来）。</summary>
     private Func<bool>? _save;
@@ -37,13 +39,12 @@ internal sealed partial class ClipDialogHost : Grid
     /// <summary>管理收藏夹开着时的那张列表。</summary>
     private ClipGroupList? _groupList;
 
-    /// <summary>列表样式压暗整个列表区的那层上能点的一块（卡片样式的在面板那边，压着下面那排卡）。</summary>
+    /// <summary>压暗层上能点的那一块（列表样式）。</summary>
     private readonly Button _scrim;
 
     public ClipDialogHost()
     {
         Visibility = Visibility.Collapsed;
-        Background = Dim();
         // 一行一行隔 10；收起着的那一行（报错、关键词的提醒）不占地方，所以是 StackPanel 不是 Grid
         _card = new StackPanel
         {
@@ -57,6 +58,7 @@ internal sealed partial class ClipDialogHost : Grid
         _float.Children.Add(_shadow);
         _float.Children.Add(_card);
         _scrim = Scrim();
+        Children.Add(_dim);
         Children.Add(_scrim);
         Children.Add(_float);
         // 卡的内容变高变矮（名字报错那一行出来、多一行关键词）：告诉面板重量一次（卡片样式的面板照它往上长，mac onCardHeight 一直量）
@@ -72,7 +74,7 @@ internal sealed partial class ClipDialogHost : Grid
         AddHandler(KeyDownEvent, new KeyEventHandler(OnKeyDown), handledEventsToo: false);
     }
 
-    /// <summary>开着（关的时候先算关了、再淡出 0.10 s 才真的收起，mac removal opacity fadeOut）。</summary>
+    /// <summary>开着（关的时候先算关了：卡 0.10 s 淡出、压暗的那层 settle 淡出，淡完才真的收起，mac DialogOverlay）。</summary>
     public bool IsOpen => _open;
 
     /// <summary>开着的卡自己的高变了（PLAN-v39）。</summary>
@@ -112,8 +114,7 @@ internal sealed partial class ClipDialogHost : Grid
         // 卡宽同列表面板里的卡（720 − 左右各 6 = 708，mac-whisker clipboard.md「对话框宽同列表面板（708）」）
         _card.Width = cards ? PanelMetrics.DefaultPanelWidth - 12 : double.NaN;
         _card.HorizontalAlignment = cards ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-        Background = cards ? null : Dim();
-        _scrim.Visibility = cards ? Visibility.Collapsed : Visibility.Visible;
+        _dim.Visibility = _scrim.Visibility = cards ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>开着的卡自然多高（连四周的 6）：卡片样式的面板往上长这么多。</summary>
@@ -150,22 +151,11 @@ internal sealed partial class ClipDialogHost : Grid
         }
         else
         {
-            Motion.Fade(this, 0f, MotionCurves.FadeOutSeconds);
-            _hideTimer ??= CreateHideTimer();
-            _hideTimer.Stop();
-            _hideTimer.Start();
+            Motion.Fade(_float, 0f, MotionCurves.FadeOutSeconds);
+            Motion.FadeTo(_dim, 0f, MotionCurve.Settle, Collapse);
         }
 
         Closed?.Invoke();
-    }
-
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer CreateHideTimer()
-    {
-        var timer = DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds);
-        timer.IsRepeating = false;
-        timer.Tick += (_, _) => Collapse();
-        return timer;
     }
 
     private void Collapse()
@@ -542,7 +532,6 @@ internal sealed partial class ClipDialogHost : Grid
     private void Present(FrameworkElement title, IReadOnlyList<FrameworkElement> rows, IReadOnlyList<Button> buttons, FrameworkElement? beside = null)
     {
         Reset();
-        _hideTimer?.Stop();
         _card.Children.Clear();
         _card.Children.Add(title);
         foreach (var row in rows)
@@ -581,8 +570,9 @@ internal sealed partial class ClipDialogHost : Grid
         IsHitTestVisible = true;
         Visibility = Visibility.Visible;
         _shadow.Follow(_card);
-        // 压暗和卡一起淡入；卡另从搜索线下沿落 8，卡片样式贴着顶栏往上长、从下面升 8（mac DialogOverlay offset(y: above == nil ? -8 : 8)，settle）
-        Motion.Appear(this);
+        // 压暗和卡都沿 settle 淡入；卡另从搜索线下沿落 8，卡片样式贴着顶栏往上长、从下面升 8（mac DialogOverlay offset(y: above == nil ? -8 : 8)，settle）
+        Motion.FadeUp(_dim, MotionCurve.Settle);
+        Motion.FadeUp(_float, MotionCurve.Settle);
         Motion.SlideFrom(_float, 0, _cards ? 8 : -8, MotionCurve.Settle);
     }
 
@@ -596,7 +586,7 @@ internal sealed partial class ClipDialogHost : Grid
         }
     }
 
-    private void Save()
+    internal void Save()
     {
         if (_canSave?.Invoke() == false || _save is not { } save)
         {
@@ -699,27 +689,64 @@ internal sealed partial class ClipDialogHost : Grid
     {
         var line = Caption(string.Empty, ErrorInk());
         line.Visibility = Visibility.Collapsed;
+        // 和上一行之间的 10 算在它自己的高里：长出来、收回去时一起动，不先跳 10
+        line.Margin = new Thickness(0, -ErrorGap, 0, 0);
+        line.Padding = new Thickness(0, ErrorGap, 0, 0);
         return line;
     }
 
-    /// <summary>输入框下面的报错：冒出来时那一行长到一行高、淡入，卡跟着长高（mac pop）；null = 收起来。</summary>
+    /// <summary>卡里行和行之间（_card.Spacing）。</summary>
+    private const double ErrorGap = 10;
+
+    /// <summary>输入框下面的报错：冒出来时那一行长到一行高、淡入，卡跟着长高；null = 淡出、收回去（mac .animation(pop, value: error)）。</summary>
     private void SetError(TextBlock line, string? text)
     {
-        var appears = text is not null && line.Visibility == Visibility.Collapsed;
-        line.Text = text ?? string.Empty;
-        line.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
-        if (!appears)
+        // Tag = 正露着（淡出的那一会儿已经不算）
+        var shown = line.Tag is true;
+        line.Tag = text is not null;
+        if (text is not null)
+        {
+            line.Text = text;
+            line.Visibility = Visibility.Visible;
+            if (shown)
+            {
+                return;
+            }
+
+            Motion.FadeUp(line, MotionCurve.Pop);
+            // 卡片样式的面板跟着卡变高，逐帧改窗口大小会抖：那边一步到位
+            if (!_cards)
+            {
+                line.Height = double.NaN;
+                line.Measure(new Windows.Foundation.Size(PanelMetrics.DefaultPanelWidth, double.PositiveInfinity));
+                Motion.HeightFrom(line, 0, line.DesiredSize.Height + ErrorGap, MotionCurve.Pop);
+            }
+
+            return;
+        }
+
+        if (!shown)
         {
             return;
         }
 
-        Motion.FadeIn(line, MotionCurves.FadeInSeconds);
-        // 卡片样式的面板跟着卡变高，逐帧改窗口大小会抖：那边一步到位
-        if (!_cards)
+        void Collapse()
         {
-            line.Measure(new Windows.Foundation.Size(PanelMetrics.DefaultPanelWidth, double.PositiveInfinity));
-            Motion.HeightFrom(line, 0, line.DesiredSize.Height, MotionCurve.Pop);
+            if (line.Tag is false)
+            {
+                line.Visibility = Visibility.Collapsed;
+                line.Height = double.NaN;
+            }
         }
+
+        if (_cards)
+        {
+            Collapse();
+            return;
+        }
+
+        Motion.HeightFrom(line, line.ActualHeight, 0, MotionCurve.Pop, keep: true);
+        Motion.FadeTo(line, 0f, MotionCurve.Pop, Collapse);
     }
 
     /// <summary>提示那一行里几样东西之间（mac HStack spacing 12）。</summary>

@@ -187,6 +187,13 @@ public sealed class ClipListLayout
         return null;
     }
 
+    /// <summary>可见区里 y（离列表可见区的顶）那一点在滚到 offset 时是哪一条；分组标题、「新建片段」、空白处是 -1（mac ListLayout.rowID(atY:)，悬停按它算）。</summary>
+    public int ItemAt(double y, double offset)
+    {
+        var at = y + offset - Inset;
+        return at < 0 || at >= TotalHeight ? -1 : Entries[UpperBound(at) - 1].Item;
+    }
+
     /// <summary>第一个顶 &gt; value 的项。</summary>
     private int UpperBound(double value)
     {

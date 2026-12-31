@@ -194,6 +194,7 @@ internal static partial class MotionScreenProbe
             await SegmentAsync($"{prefix}-17-all", around, () => panel.MotionStep("all"), 700);
         }
 
+        await ClipboardMoreAsync(panel, prefix, around);
         await SegmentAsync($"{prefix}-18-close", left, () => OverlayHost.Hide(restoreForeground: false), 400);
         await Task.Delay(300);
     }

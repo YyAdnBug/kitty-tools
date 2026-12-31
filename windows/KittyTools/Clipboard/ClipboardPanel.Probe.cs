@@ -8,7 +8,8 @@ public sealed partial class ClipboardPanel
     /// <summary>
     /// 一步：down / up（键盘挪一格，卡片样式里是 → / ←）、repeat（按住连发的一格）、extend（Shift 扩展多选）、uncheck（取消多选）、
     /// top（置顶 / 取消置顶）、menu（开 Ctrl+K）、submenu（进「转换 ›」）、back（回第一级）、close-menu、delete、undo、
-    /// favorites / all（换范围）。
+    /// favorites / all（换范围）、look（开 / 关放大预览）、new-group（开新建收藏夹）、bad-name（空着名字按「创建」：报错那一行）、
+    /// close-dialog。
     /// </summary>
     internal void MotionStep(string step)
     {
@@ -59,6 +60,18 @@ public sealed partial class ClipboardPanel
                 break;
             case "all":
                 SetScope(_mode.Home);
+                break;
+            case "look":
+                ToggleQuickLook();
+                break;
+            case "new-group":
+                ShowNewGroupFor(SelectedEntries);
+                break;
+            case "bad-name":
+                _dialogs.Save();
+                break;
+            case "close-dialog":
+                _dialogs.Close();
                 break;
         }
     }

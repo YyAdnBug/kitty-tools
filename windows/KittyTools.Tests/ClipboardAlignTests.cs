@@ -194,6 +194,28 @@ public sealed class ClipboardAlignTests
         Assert.IsTrue(Search.MatchesTitle("删除", "  "));
     }
 
+    /// <summary>鼠标底下是哪一条：期望值照 mac ListLayout.rowID(atY:)（顶不超过 y 的最后一项，标题和两头外面没有）。</summary>
+    [TestMethod]
+    public void HoverFindsTheRowUnderThePointer()
+    {
+        // 标题 0–24，三行 24–64、64–262（透镜）、262–302，标题 302–326，两行 326–366、366–406
+        var layout = new ClipListLayout(new long[] { 2, 2, 2, 1, 1 }, lensItem: 1, lensHeight: 198);
+        int At(double y, double offset = 0) => layout.ItemAt(y + ClipListLayout.Inset, offset);
+        Assert.AreEqual(-1, At(10));
+        Assert.AreEqual(0, At(24));
+        Assert.AreEqual(0, At(63));
+        Assert.AreEqual(1, At(64));
+        Assert.AreEqual(1, At(261));
+        Assert.AreEqual(2, At(262));
+        Assert.AreEqual(-1, At(310));
+        Assert.AreEqual(4, At(405));
+        Assert.AreEqual(-1, At(406));
+        Assert.AreEqual(-1, At(-1));
+        // 滚了 300：同一个地方底下换成别的
+        Assert.AreEqual(3, At(30, offset: 300));
+        Assert.AreEqual(-1, new ClipListLayout(new long[] { 5 }, -1, 0, newSnippetRow: true).ItemAt(ClipListLayout.Inset + 5, 0));
+    }
+
     [TestMethod]
     public void LayoutIsAPrefixSum()
     {
