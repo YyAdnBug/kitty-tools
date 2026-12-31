@@ -19,7 +19,8 @@
 #      它指的包在 GitCode 上都能下才换上（先删旧的再传：同名附件再传会被拒）。GitCode 没有 releases/latest/download/<文件>
 #      （那个地址返回网页），所以 mac 也要一个固定标签 macos-update（GitHub 上一个轻量标签、不建 release，镜像带过去）。
 #      windows-update.json 另外用 sign-manifest.swift 签名、传 windows-update.json.sig（W1：Windows 包没有代码签名，Windows 版只认
-#      签名对得上写死公钥的 GitCode 清单）；钥匙串里还没有签名钥匙时只传清单、提示一句。
+#      签名对得上写死公钥的 GitCode 清单）；钥匙串里还没有签名钥匙时只传清单、提示一句。重跑时把那边的签名下下来核一遍，对不上就
+#      重签重传（2026-12-31：清单换成 0.8.0 了、签名还是 0.7.0 的，原来只看签名在不在，重跑一直说「没变」）。
 # 令牌（D1）：你自己在 GitCode 个人设置 › 访问令牌 里建（只勾仓库读写、设到期时间），自己存进钥匙串（会提示粘贴，不进 shell 历史）：
 #     security add-generic-password -a "$USER" -s kitty-tools-gitcode -w
 #   脚本只从钥匙串读（读不到再看环境变量 GITCODE_TOKEN），经 curl -K - 从标准输入交给 curl：不进命令行参数、网址和输出；
@@ -148,6 +149,22 @@ verify_size() {
   return 1
 }
 
+# GitCode 上那份签名对不对得上本地这份清单（公钥是 refresh_channel 从钥匙串取出来的那把）；没有、不是签名、对不上都算不对
+signature_ok() {
+  curl -fsSL --retry 2 "$GC_WEB/releases/download/$1/$2.sig" 2>/dev/null | base64 --decode >"$TMP/gc-sig.der" 2>/dev/null &&
+    openssl dgst -sha256 -verify "$TMP/sign-pub.pem" -signature "$TMP/gc-sig.der" "$TMP/$2" >/dev/null 2>&1
+}
+
+# 传完核签名，最多等 10 秒（同 verify_size）：每份签名的大小都一样，光比大小看不出换没换上
+verify_signature() {
+  local i
+  for i in 1 2 3 4 5; do
+    signature_ok "$1" "$2" && return
+    sleep 2
+  done
+  return 1
+}
+
 publish_tag() {
   local tag=$1 info status existing name size line
   info=$(gh release view "$tag" -R "$GH_REPO" --json name,body,assets) || { fail "GitHub 上没有 release $tag" && return; }
@@ -199,29 +216,34 @@ refresh_channel() {
     return
   }
   # Windows 的要带签名（W1：Windows 包没有代码签名，Windows 版只认签名对得上的 GitCode 清单）：钥匙串里有钥匙才签
-  local signed="" same=""
+  local signed="" same="" key
   if [[ "$file" == windows-update.json ]]; then
-    if swift "$SIGN" public-key >/dev/null 2>&1; then
+    if key=$(swift "$SIGN" public-key 2>/dev/null); then
       signed=1
+      printf -- '-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----\n' "$(fold -w 64 <<<"$key")" >"$TMP/sign-pub.pem"
     else
       echo "  ! 钥匙串里没有清单签名钥匙（swift macos/sign-manifest.swift new-key）：这份不带签名，Windows 版不会用它"
     fi
   fi
   if curl -fsSL "$GC_WEB/releases/download/$tag/$file" -o "$TMP/gc-$file" 2>/dev/null && cmp -s "$TMP/$file" "$TMP/gc-$file"; then
     same=1
-    # 签名每次签出来都不一样（ECDSA），只看在不在
-    if [[ -z "$signed" ]] || curl -fsSL -o /dev/null "$GC_WEB/releases/download/$tag/$file.sig" 2>/dev/null; then
+    # 签名每次签出来都不一样（ECDSA），不能拿新签的去比，用公钥核
+    if [[ -z "$signed" ]] || signature_ok "$tag" "$file"; then
       echo "  · 没变"
       return
     fi
+    echo "  ! 清单没变，签名没有或对不上，重签"
   fi
   ensure_release "$tag" "$title" "App 内更新读的清单，别删" pre || { fail "$tag：建 / 改 release 没成" && return; }
-  replace_asset "$tag" "$file" "$TMP/$file" "$same" || return
+  # 没成的已经记下了（fail）。写 return 0：带着错误码返回会让 set -e 把整个脚本停掉，后面的清单和核对都不做了
+  replace_asset "$tag" "$file" "$TMP/$file" "$same" || return 0
   [[ -z "$same" ]] && echo "  ✓ 换成 $(jq -r .version "$TMP/$file")"
   if [[ -n "$signed" ]]; then
     if [[ "$DRY" == 1 ]]; then echo "  （试跑）签名、传 $file.sig" && return; fi
     swift "$SIGN" sign "$TMP/$file" || { fail "$tag/$file：签不了名" && return; }
-    replace_asset "$tag" "$file.sig" "$TMP/$file.sig" "" && echo "  ✓ 签名"
+    replace_asset "$tag" "$file.sig" "$TMP/$file.sig" "" || return 0
+    verify_signature "$tag" "$file" || { fail "$tag/$file.sig：传上去了，下下来核不过，过几分钟重跑" && return; }
+    echo "  ✓ 签名"
   fi
 }
 
