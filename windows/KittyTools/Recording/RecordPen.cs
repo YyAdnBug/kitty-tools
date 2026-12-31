@@ -548,6 +548,13 @@ internal static unsafe partial class RecordPen
         if (_board == IntPtr.Zero || !SetLayeredWindowAttributes(_board, 0, 1, 0x2 /* LWA_ALPHA */))
         {
             Log.Warn($"record.pen-create-failed {Marshal.GetLastWin32Error()}");
+            if (_board != IntPtr.Zero)
+            {
+                // 别留着：没调成几乎透明的话下次露出来是一整块灰
+                DestroyWindow(_board);
+                _board = IntPtr.Zero;
+            }
+
             return false;
         }
 

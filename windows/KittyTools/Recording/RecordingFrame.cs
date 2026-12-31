@@ -402,7 +402,8 @@ internal static unsafe partial class RecordingFrame
         {
             var opacity = RecordingFrameRules.Glow(
                 _paused, breathes: _scrolling && !_marching && !Motion.Reduced, (Environment.TickCount64 - _movedAt) / 1000.0);
-            var (region, scale, color) = (_region, _scale, _to);
+            // 光的颜色和线一起过渡（mac applyColor 两样同一个 0.2 秒）
+            var (region, scale, color) = (_region, _scale, Tint(Environment.TickCount64));
             var reach = MonitorLayout.Pixels(RecordingFrameRules.GlowReach, scale);
             PixelRect[] bands =
             {
