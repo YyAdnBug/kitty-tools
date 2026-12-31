@@ -104,6 +104,9 @@ internal sealed partial class TranslateWindow : Window
     private bool _noActivate;
     private bool _resizing;
     private readonly PanelResize _resize;
+
+    /// <summary>「呼出面板时挤压弹开」：动的是窗口本身（PLAN-v74，同剪贴板面板）。</summary>
+    private readonly PanelEntrance _entrance;
     private bool _quietSource;
     private bool _composing;
     private bool _historyVisible;
@@ -393,7 +396,7 @@ internal sealed partial class TranslateWindow : Window
         AppWindow.Closing += (_, args) =>
         {
             args.Cancel = true;
-            Hide(restoreForeground: true, ends: true);
+            Hide(restoreForeground: true, ends: true, fades: true);
         };
 
         _hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -406,6 +409,8 @@ internal sealed partial class TranslateWindow : Window
             var visible = display.Work.Height / display.Scale;
             return new PanelSizeLimits(MinWidthDip, double.MaxValue, TranslateSession.MinHeight, visible - 24);
         });
+        _entrance = new PanelEntrance(this);
+        _resize.Started += () => _entrance.Finish();
         _resize.Ended += (_, heightChanged) =>
         {
             if (heightChanged)
@@ -623,7 +628,7 @@ internal sealed partial class TranslateWindow : Window
     {
         if (!SettingsService.Current.TranslatePinned)
         {
-            Hide(restoreForeground: false);
+            Hide(restoreForeground: false, fades: true);
         }
     }
 
@@ -631,7 +636,7 @@ internal sealed partial class TranslateWindow : Window
     {
         if (_visible && !_noActivate)
         {
-            Hide(restoreForeground: true, ends: true);
+            Hide(restoreForeground: true, ends: true, fades: true);
             return;
         }
 
@@ -642,7 +647,8 @@ internal sealed partial class TranslateWindow : Window
     /// 用户特意关的（Esc、Ctrl+W、Alt+F4、再按一次输入翻译的快捷键）：增量翻译到此为止、按钮灭掉。点到别处收起、划下一段之前先让开、
     /// 别的面板打开都不算——接着划就接着接，翻着的也不停。
     /// </param>
-    public void Hide(bool restoreForeground, bool ends = false)
+    /// <param name="fades">用户关掉的（上面那几样，和点别处）：原地淡出 0.10 s（PanelStandIn，mac dismiss）；程序自己收的（粘贴、打开设置、划下一段）当场没（mac hide）。</param>
+    public void Hide(bool restoreForeground, bool ends = false, bool fades = false)
     {
         // 收着时也能结束（翻译这个功能关掉了）
         if (ends && _coordinator.Incremental)
@@ -671,25 +677,25 @@ internal sealed partial class TranslateWindow : Window
             _launchSteal = null;
             OutsideClickHook.Uninstall();
             Speech.Stop();
+            // 先收窗口再让内容复位（替身照的是屏幕上此刻的样子；下面 Cancel 会把卡片标成「已中断」）；还隐身着等第一帧的没有样子可照
+            fades &= !_revealing;
+            PanelStandIn.Hide(this, fades);
+            _dismissedAt = fades ? Environment.TickCount64 : 0;
+            _heightSpring?.Stop();
+            // 弹到一半就收了：摆到停稳的地方再记位置
+            _entrance.Finish();
+            SaveGeometry();
             if (_historyVisible)
             {
                 ShowHistory(false);
             }
 
-            _heightSpring?.Stop();
-            SaveGeometry();
             _coordinator.Hidden = true;
             if (!_coordinator.Incremental)
             {
                 _coordinator.Cancel();
             }
 
-            // 收起前整块先透明（PLAN-v41 复查 C2，mac a9426e4b）：上面 Cancel 把卡片标成「已中断」，不透明的话 DWM 留着的最后一帧就是红字，
-            // 再打开时先露出它；ShowCore 里的入场从 0 淡回来
-            var root = ElementCompositionPreview.GetElementVisual(_root);
-            root.StopAnimation("Opacity");
-            root.Opacity = 0;
-            AppWindow.Hide();
             IdleReclaimer.Schedule();
             Log.Info($"translate.hide restore={restoreForeground}");
             if (restoreForeground && _previousForeground != default && !_noActivate)
@@ -741,6 +747,7 @@ internal sealed partial class TranslateWindow : Window
         IdleReclaimer.Cancel();
         // 收起前改高度的弹簧没走完：停掉，不然露出来以后被拖回上一次的位置和高度（同 mac 3bc57bae）
         _heightSpring?.Stop();
+        _entrance.Stop();
         _root.RequestedTheme = Theme.ElementTheme;
         var before = Foreground.Get();
         _previousForeground = before != default && !Foreground.IsOurs(before) ? before : default;
@@ -771,8 +778,9 @@ internal sealed partial class TranslateWindow : Window
         {
             _visible = true;
             // 内容刚刷新过，直接露面的第一帧偶尔是窗口的底色（浅色一块白、深色一块黑，--overlay-screen-test 量到）：
-            // 隐身着露面、画上之后再显形，入场从显形开始（WindowReveal）
-            ElementCompositionPreview.GetElementVisual(_root).Opacity = 0;
+            // 隐身着露面、画上之后再显形，整扇淡入从显形开始（WindowReveal）。刚淡出的替身还在时直接盖住它，不再淡一遍（mac present）
+            var appears = Environment.TickCount64 - _dismissedAt > 150;
+            _revealing = true;
             WindowReveal.WhenDrawn(this, () =>
             {
                 if (activate)
@@ -784,39 +792,47 @@ internal sealed partial class TranslateWindow : Window
                     ApplyNoActivateStyle();
                     PInvoke.ShowWindow(_hwnd, (SHOW_WINDOW_CMD)4);
                 }
-            }, Enter);
-        }
-        else
-        {
-            Enter();
+            }, () =>
+            {
+                _revealing = false;
+                if (_visible && appears)
+                {
+                    Enter();
+                }
+            }, fades: appears);
         }
 
         Log.Info($"translate.show activate={activate}");
     }
 
     /// <summary>
-    /// 入场：透明度 0→1 + 内容从上方 6 落下，settle 带 0.12 的回弹（同剪贴板、启动器，mac OverlayPanel.animateIn；2026-12-15 前是 glide 0.26 / 0.10）；
-    /// 减弱动画时只淡入；开了「呼出面板时挤压弹开」时挤压弹开。收起时整块置了透明（Hide），
-    /// 入场自己从 0 淡回 1；这里先放回 1 兜底（入场出错时不至于一直看不见）——和入场在同一拍里，露出来的第一帧还是收起时的透明
+    /// 入场：整扇原地淡入由 WindowReveal 管；开了「呼出面板时挤压弹开」时窗口另外挤压弹开（同 OverlayWindow.Enter）。
+    /// 已经露着的再呼出不重播（mac present：只有新出现才有入场）。
     /// </summary>
     private void Enter()
     {
-        if (!_visible)
+        if (!SettingsService.Current.PanelSqueezeEntrance)
         {
             return;
         }
 
-        ElementCompositionPreview.GetElementVisual(_root).Opacity = 1;
-        if (SettingsService.Current.PanelSqueezeEntrance)
+        // 摆到起点的那一下不是用户拖窄了
+        _resizing = true;
+        try
         {
-            Motion.SqueezeIn(_root);
+            _entrance.Squeeze();
         }
-        else
+        finally
         {
-            // 原地淡入（同 OverlayWindow.Enter）
-            Motion.Appear(_root);
+            _resizing = false;
         }
     }
+
+    /// <summary>正隐身着等第一帧（WindowReveal 还没显形）。</summary>
+    private bool _revealing;
+
+    /// <summary>最近一次淡出着收起是什么时候；当场收的是 0。</summary>
+    private long _dismissedAt;
 
     /// <summary>
     /// 慢程序启动时抢走前台的那一下（PLAN-v41 复查 C3，同 OverlayWindow.Reclaim）：前台先还给呼出前的程序（慢程序开在它后面，
@@ -880,7 +896,7 @@ internal sealed partial class TranslateWindow : Window
                     return;
                 }
 
-                Hide(restoreForeground: false);
+                Hide(restoreForeground: false, fades: true);
             });
             return;
         }
@@ -894,7 +910,7 @@ internal sealed partial class TranslateWindow : Window
     /// <summary>拖边改宽：记住；比 420 窄就弹回 420（B16）。</summary>
     private void OnWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        if (!args.DidSizeChange || _resizing || sender.Size.Width <= 0)
+        if (!args.DidSizeChange || _resizing || _entrance.IsRunning || sender.Size.Width <= 0)
         {
             return;
         }
@@ -945,7 +961,7 @@ internal sealed partial class TranslateWindow : Window
         switch (e.Key)
         {
             case VirtualKey.Escape:
-                Hide(restoreForeground: true, ends: true);
+                Hide(restoreForeground: true, ends: true, fades: true);
                 break;
             case VirtualKey.H when control:
                 ShowHistory(!_historyVisible);
@@ -976,7 +992,7 @@ internal sealed partial class TranslateWindow : Window
                 TogglePin();
                 break;
             case VirtualKey.W when control:
-                Hide(restoreForeground: true, ends: true);
+                Hide(restoreForeground: true, ends: true, fades: true);
                 break;
             case OemPlus or VirtualKey.Add when control: // Ctrl+= / 小键盘 +
                 SetFontScale(SettingsService.Current.TranslateFontScale + 0.1);
@@ -1265,13 +1281,12 @@ internal sealed partial class TranslateWindow : Window
                 icon.StartAnimation("RotationAngleInDegrees", Motion.CurveTo(icon.Compositor, _swaps * 180f, glide));
             }
 
-            // 新的源胶囊是原来右边那个、新的目标胶囊是原来左边那个：各从原来的位置滑过来。
+            // 新的源胶囊是原来右边那个、新的目标胶囊是原来左边那个：各从原来的位置滑过来；连按时原来那个还在半路上，从半路接着走。
             _languages.UpdateLayout();
             var newTargetX = _targetPill.TransformToVisual(_languages).TransformPoint(default).X;
-            Motion.SlideTo(_sourcePill, oldTargetX, 0, MotionCurve.Instant);
-            Motion.SlideTo(_sourcePill, 0, 0, MotionCurve.Glide);
-            Motion.SlideTo(_targetPill, -newTargetX, 0, MotionCurve.Instant);
-            Motion.SlideTo(_targetPill, 0, 0, MotionCurve.Glide);
+            var (source, target) = (Motion.ShiftOf(_sourcePill).X, Motion.ShiftOf(_targetPill).X);
+            Motion.SlideOn(_sourcePill, oldTargetX + target, 0, MotionCurve.Glide);
+            Motion.SlideOn(_targetPill, source - newTargetX, 0, MotionCurve.Glide);
         }
 
         Retranslate();
@@ -1374,7 +1389,7 @@ internal sealed partial class TranslateWindow : Window
         _sourceIcons.Margin = new Thickness(0, 0, room, 0);
         if (_sourceIcons.XamlRoot is not null)
         {
-            Motion.SlideFrom(_sourceIcons, moved, 0, shown ? MotionCurve.Pop : MotionCurve.Settle);
+            Motion.SlideOn(_sourceIcons, moved + Motion.ShiftOf(_sourceIcons).X, 0, shown ? MotionCurve.Pop : MotionCurve.Settle);
         }
     }
 
@@ -1395,10 +1410,17 @@ internal sealed partial class TranslateWindow : Window
         if (note is not null)
         {
             _note.Text = note;
+            if (had)
+            {
+                // 这一行还在、只是换了说法：只换字（mac 同）
+                return;
+            }
+
+            var hidden = _note.Visibility == Visibility.Collapsed;
             _note.Margin = new Thickness(12, 0, 12, 0);
             _note.Visibility = Visibility.Visible;
-            Motion.Crossfade(_note, show: true, fromZero: true, animate: _visible);
-            if (!had && _visible)
+            Motion.Crossfade(_note, show: true, fromZero: hidden, animate: _visible);
+            if (_visible)
             {
                 _note.UpdateLayout();
                 SlideBelowNote(-(_note.ActualHeight + NoteSpacing));
@@ -1425,8 +1447,9 @@ internal sealed partial class TranslateWindow : Window
 
     private void SlideBelowNote(double from)
     {
-        Motion.SlideFrom(_sourceActions, 0, from, MotionCurve.Settle);
-        Motion.SlideFrom(_results, 0, from, MotionCurve.Settle);
+        // 上一次还没滑完（改一下语言又改回来）：从眼下的位置接着走
+        Motion.SlideOn(_sourceActions, 0, from + Motion.ShiftOf(_sourceActions).Y, MotionCurve.Settle);
+        Motion.SlideOn(_results, 0, from + Motion.ShiftOf(_results).Y, MotionCurve.Settle);
     }
 
     /// <summary>只在出乎所选时写一行：固定目标正好是原文语言而改译了另一端；固定源和检测结果对不上（照所选发出，只提示）。</summary>
@@ -1607,7 +1630,7 @@ internal sealed partial class TranslateWindow : Window
             else if (element.Visibility == Visibility.Visible)
             {
                 element.IsHitTestVisible = false;
-                Motion.Crossfade(element, show: false, fromZero: false, animate: animate && name == previous, () =>
+                Motion.Crossfade(element, show: false, fromZero: false, animate: animate, () =>
                 {
                     if (_pane != name)
                     {
@@ -2073,6 +2096,15 @@ internal sealed partial class TranslateWindow : Window
                 (_wantedHeight, _repaired) = (heightPx, false);
             }
 
+            if (_entrance.IsRunning)
+            {
+                // 正挤压着弹开：改它的终点，不另起一段（mac setContentHeight 的 running.end）
+                var end = _entrance.End;
+                var place = MonitorLayout.Clamp(new PixelRect(end.X, end.Y, widthPx, heightPx), display.Work);
+                _entrance.End = new RectInt32(place.X, place.Y, place.Width, place.Height);
+                return;
+            }
+
             // 弹簧还在走时按它的终点比（眼下的帧是半路上的；按眼下的比，往高里刚起步又要回原来的高度会被跳过，停在高的那头，同 mac 17c8252b）
             var current = _heightSpring?.IsRunning == true ? (_heightTo.Width, _heightTo.Height) : (AppWindow.Size.Width, AppWindow.Size.Height);
             if (Math.Abs(current.Item2 - heightPx) < 2 && Math.Abs(current.Item1 - widthPx) < 2)
@@ -2085,8 +2117,8 @@ internal sealed partial class TranslateWindow : Window
             var rect = MonitorLayout.Clamp(new PixelRect(position.X, position.Y, widthPx, heightPx), display.Work);
             var target = new RectInt32(rect.X, rect.Y, rect.Width, rect.Height);
             var from = new RectInt32(position.X, position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
-            // 高度变了 8 以上、宽没变、没在出字、没关动画：走弹簧（PLAN-v41，mac 0.18 / 0.14）；别的直接到位
-            if (!Motion.Reduced && !Streaming && Math.Abs(from.Width - target.Width) < 2 &&
+            // 高度变了 8 以上、宽没变、没在出字、没隐身着（看不见）、没关动画：走弹簧（PLAN-v41，mac 0.18 / 0.14）；别的直接到位
+            if (!Motion.Reduced && !Streaming && !_revealing && Math.Abs(from.Width - target.Width) < 2 &&
                 Math.Abs(from.Height - target.Height) >= MonitorLayout.Pixels(8, display.Scale))
             {
                 // 正在走的那段：从眼下的帧接着走到新的终点
@@ -2160,6 +2192,7 @@ internal sealed partial class TranslateWindow : Window
         }
 
         _topBar.CapturePointer(e.Pointer);
+        _entrance.Finish();
         PInvoke.GetCursorPos(out var cursor);
         _dragStartCursor = (cursor.X, cursor.Y);
         var position = AppWindow.Position;

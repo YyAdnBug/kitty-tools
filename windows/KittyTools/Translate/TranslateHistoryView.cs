@@ -413,6 +413,16 @@ internal sealed partial class TranslateHistoryView : Grid
             }
         }
 
+        // 上一次删 / 撤销还没滑完的（连着按删除）：新的一行接着旧的那一行眼下的位置走
+        var sliding = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var piece in _rows.Values.Concat(_headers))
+        {
+            if (piece.Tag is string key && Motion.ShiftOf(piece).Y is var rest && Math.Abs(rest) > 0.5)
+            {
+                sliding[key] = rest;
+            }
+        }
+
         _entries = entries;
         if (!keepSelection || _entries.All(entry => entry.Id != _selectedId))
         {
@@ -468,9 +478,9 @@ internal sealed partial class TranslateHistoryView : Grid
             {
                 Motion.SettleIn(header);
             }
-            else if (Math.Abs(was - top) > 0.5)
+            else if (was - top + sliding.GetValueOrDefault(title) is var moved && Math.Abs(moved) > 0.5)
             {
-                Motion.SlideFrom(header, 0, was - top, MotionCurve.Settle);
+                Motion.SlideOn(header, 0, moved, MotionCurve.Settle);
             }
         }
 
@@ -484,12 +494,12 @@ internal sealed partial class TranslateHistoryView : Grid
                 if (!oldTops.TryGetValue(_entries[index].Id, out var was))
                 {
                     // 新出现的（撤销删除插回的）：从上面一行高的地方滑下来、淡入（mac .move(edge: .top) + .opacity）
-                    Motion.SlideFrom(row, 0, -HistoryListLayout.RowHeight, MotionCurve.Settle);
+                    Motion.SlideOn(row, 0, -HistoryListLayout.RowHeight, MotionCurve.Settle);
                     Motion.SettleIn(row);
                 }
-                else if (Math.Abs(was - top) > 0.5)
+                else if (was - top + sliding.GetValueOrDefault(_entries[index].Id) is var moved && Math.Abs(moved) > 0.5)
                 {
-                    Motion.SlideFrom(row, 0, was - top, MotionCurve.Settle);
+                    Motion.SlideOn(row, 0, moved, MotionCurve.Settle);
                 }
             }
         }

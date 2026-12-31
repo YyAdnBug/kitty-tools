@@ -42,9 +42,6 @@ public static class SelectionRead
     /// <summary>没选中时拷整行的编辑器另放的空格式，有它就是整行：Visual Studio；用 Scintilla 做的编辑器（Notepad++ 这些）两个都放。</summary>
     public static readonly string[] LineCopyFormats = { "VisualStudioEditorOperationsLineCutCopyClipboardTag", "MSDEVLineSelect" };
 
-    /// <summary>发了 Ctrl+C 最多等剪贴板动多久（毫秒）：UIA 读成功了、只是报的「没选中」信不过（网页、自绘的编辑器）的少等一半。</summary>
-    public static int CopyWait(string? selected) => selected is null ? 500 : 250;
-
     /// <summary>报空信得过的 UIA 框架（CurrentFrameworkId）。</summary>
     private static readonly HashSet<string> TrustedFrameworks = new(StringComparer.OrdinalIgnoreCase)
     {

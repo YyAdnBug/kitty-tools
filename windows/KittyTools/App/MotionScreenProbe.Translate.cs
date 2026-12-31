@@ -59,7 +59,7 @@ internal static partial class MotionScreenProbe
             await SegmentAsync("translate-05-swap", area, () => window.MotionStep("swap"), 4200);
             await SegmentAsync("translate-06-history", area, () => window.MotionStep("history"), 700);
             await SegmentAsync("translate-07-history-off", area, () => window.MotionStep("history-off"), 700);
-            await SegmentAsync("translate-08-close", area, () => TranslateHost.Hide(), 400);
+            await SegmentAsync("translate-08-close", area, () => TranslateHost.Hide(fades: true), 400);
         }
         finally
         {

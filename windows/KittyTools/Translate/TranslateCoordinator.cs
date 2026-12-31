@@ -19,12 +19,6 @@ using Windows.Win32.Foundation;
 
 namespace KittyTools;
 
-/// <summary>
-/// 截图翻译交给浮窗的那块图（PLAN-v41 R210；浮窗 0.12.1 起不用它了，PLAN-v70 R431，等截图那边不传了就删）：选区连标注合成的 BGRA
-/// （和冻结帧 1:1）、它在屏幕上的位置（物理像素）、那块屏每 DIP 几个像素。
-/// </summary>
-internal sealed record TranslateOverlayShot(byte[] Bgra, int Width, int Height, PixelBounds Bounds, double Scale);
-
 internal sealed class TranslateCard
 {
     public required TranslateServiceConfig Service { get; init; }
@@ -318,11 +312,13 @@ internal sealed class TranslateCoordinator
             return step;
         }
 
-        // 上一次的译文先摆着。原文框空着（前面的不相干了）、换过语言、前面出的不是译文（查词、讲解、词典）时不摆
-        var earlier = _cards
-            .Where(card => SourceText.Trim().Length > 0 && !LanguageChanged && !IsWordLookup && !card.Explained &&
-                           !TranslateKinds.IsDictionary(card.Service.Kind))
-            .ToDictionary(card => card.Service.Id, card => card.Text);
+        // 原文框空着：这是第一段，和平常翻一段一样（卡片从开头看、读屏从开头念）。接上来的，上一次的译文先摆着；
+        // 换过语言、前面出的不是译文（查词、讲解、词典）时不摆
+        var earlier = SourceText.Trim().Length == 0
+            ? null
+            : _cards
+                .Where(card => !LanguageChanged && !IsWordLookup && !card.Explained && !TranslateKinds.IsDictionary(card.Service.Kind))
+                .ToDictionary(card => card.Service.Id, card => card.Text);
         SourceText = TranslateAppend.Source(SourceText, text);
         // 替换只管得了一段原文：接过以后不给
         Replace = null;
@@ -589,7 +585,10 @@ internal sealed class TranslateCoordinator
         var services = ReplaceServices();
         if (services.Count == 0)
         {
-            throw TranslateError.Config(T("没有启用的翻译服务"));
+            // 只启用了词典（有道词典）：它们只查单词，替换不了一段话
+            throw TranslateError.Config(TranslateServiceStore.Instance?.Enabled.Any(service => TranslateKinds.IsRunnable(service.Kind)) == true
+                ? T("启用的服务只能查单词，翻译句子要再启用一个翻译服务")
+                : T("没有启用的翻译服务"));
         }
 
         var request = PlanFor(text, wordMode: false).Request;

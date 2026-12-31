@@ -155,8 +155,6 @@ public sealed class PlanV70TranslateTests
         Assert.AreEqual(SelectionReadKind.Web, SelectionRead.Outcome(document, "Gecko", "hello world"));
         Assert.AreEqual(SelectionReadKind.Text, SelectionRead.Outcome(document, "Chrome", "First paragraph.\nSecond one."));
         Assert.AreEqual(SelectionReadKind.Text, SelectionRead.Outcome(SelectionRead.EditControlType, "Gecko", "hello world"));
-        Assert.AreEqual(250, SelectionRead.CopyWait(string.Empty));
-        Assert.AreEqual(500, SelectionRead.CopyWait(null));
     }
 
     // 编辑器没选中时拷的是整行（mac isNotSelection）
