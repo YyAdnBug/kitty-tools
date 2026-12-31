@@ -100,7 +100,8 @@ internal sealed unsafe partial class NoticeHost
 
     private const double MediaCardWidth = 360;
 
-    private const double MediaCardHeight = 190;
+    /// <summary>带歌词时最高：12 + 52 + 12 + 36 + 12 + 进度 18 + 12 + 36 + 14（mac 跟着内容走）。</summary>
+    private const double MediaCardHeight = 210;
 
     /// <summary>卡片上滚轮换下一个：两次之间至少隔这么久（一下滚好几格不一口气跳过好几个；mac turnGuard 0.8 s，滚轮一格一格来，短一点）。</summary>
     private const long TurnGuardMs = 800;

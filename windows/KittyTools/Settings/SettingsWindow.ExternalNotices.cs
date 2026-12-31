@@ -42,7 +42,7 @@ internal sealed partial class SettingsWindow
                 settings.ExternalNotices = isOn;
                 SettingsService.Save();
                 BuildPage("general");
-            }, T("每个程序第一次发来时先问你；浏览器打开的不接收。只在开着时登记 kittytools:// 网址，关掉就删掉。")));
+            }, T("每个程序第一次发来时先问你；浏览器打开的不接收；开着全屏程序、演示时只记下、不弹出。只在开着时登记 kittytools:// 网址，关掉就删掉。")));
         Anchor("general.externalSound", AddExternalSound());
 
         _content.Children.Add(SettingsUi.Section(L10n.Id("external.sources", "来源")));

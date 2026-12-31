@@ -738,7 +738,7 @@ internal static partial class PublicLinks
         {
             var handler = Handler(url.Scheme);
             if (NotifyLink.Opens(url, handler, sender.Path, OwnSchemes, Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-                    InstallFolders, SystemClaims(url.Scheme)))
+                    SquirrelFolder(handler) is { } own ? InstallFolders.Append(own).ToArray() : InstallFolders, SystemClaims(url.Scheme)))
             {
                 if (url.Scheme is "https" or "http")
                 {
@@ -767,15 +767,28 @@ internal static partial class PublicLinks
         return actions.ToArray();
     }
 
-    /// <summary>装程序的地方：Program Files（两个）、%LOCALAPPDATA%\Programs，和各家装在 %LOCALAPPDATA% 下自己文件夹里的（Slack、Discord 这类 Squirrel 装的）。</summary>
+    /// <summary>装程序的地方：Program Files（两个）、%LOCALAPPDATA%\Programs、商店的别名；各家装在 %LOCALAPPDATA% 下自己文件夹里的看 SquirrelFolder。</summary>
     private static IReadOnlyList<string> InstallFolders { get; } = new[]
     {
         Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps"),
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Discord"),
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "slack"),
     }.Where(folder => folder.Length > 0).ToArray();
+
+    /// <summary>Slack、Discord、GitHub Desktop 这类 Squirrel 装的：%LOCALAPPDATA% 下自己的文件夹、里面放着它的 Update.exe；临时目录不算。</summary>
+    private static string? SquirrelFolder(string? handler)
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (handler is null || local.Length == 0 || !handler.StartsWith(local + "\\", StringComparison.OrdinalIgnoreCase) ||
+            handler[(local.Length + 1)..].Split('\\') is not [{ Length: > 0 } name, _, ..] || name is "." or ".." ||
+            name.Equals("Temp", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var folder = Path.Combine(local, name);
+        return File.Exists(Path.Combine(folder, "Update.exe")) ? folder : null;
+    }
 
     /// <summary>系统自带的程序也认领这个协议（本机那一份登记指到 Windows 目录里）：命令行发来的不开（mac「系统自带 App 认领的不给」）。</summary>
     private static bool SystemClaims(string scheme)

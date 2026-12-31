@@ -122,6 +122,8 @@ internal sealed partial class HomePanel : Window
         KeepAwakeHost.Changed += OnRecordingChanged;
         // 粘贴队列开始 / 停了：剪贴板那一节末尾「停止粘贴队列」那一格跟着出现 / 收起（PLAN-v40 C7）
         PasteQueueHost.Changed += OnRecordingChanged;
+        // 脚本文件夹读完了：放在上面的脚本格子补上 / 去掉（mac scriptLibrary.onChange → refreshHome）
+        ScriptLibrary.Changed += OnRecordingChanged;
         AutomationProperties.SetName(_keys, T("主界面"));
         Content = _keys;
         SystemBackdrop = new AcrylicBackdrop();

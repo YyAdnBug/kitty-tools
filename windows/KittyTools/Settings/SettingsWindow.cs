@@ -444,6 +444,16 @@ internal sealed partial class SettingsWindow : Window
         if (_active)
         {
             RecheckRadio();
+            // 刚在别处改过脚本、开过一次浏览器：回来就跟上（mac LauncherTab.recheck）
+            if (_everShown && _currentPage == "launcher")
+            {
+                _ = RefreshBrowsersAsync(SettingsService.Current);
+            }
+
+            if (_everShown && (_currentPage == "launcher" || (_currentPage == "finderMenu" && _subpage == ExplorerScriptsSub)))
+            {
+                ScriptLibrary.Refresh();
+            }
         }
     }
 

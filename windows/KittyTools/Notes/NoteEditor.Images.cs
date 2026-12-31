@@ -285,8 +285,21 @@ internal sealed partial class NoteEditor
             var position = Position(TextPoint(args.GetPosition(_box)));
             Focus();
             SetSelection(new NoteRange(position, 0));
-            if (!await PasteImagesAsync(args.DataView) && args.DataView.Contains(StandardDataFormats.Text)
-                && await args.DataView.GetTextAsync() is { Length: > 0 } text && NoteId == noteId)
+            // 先后同粘贴（PasteAsync，mac readImageSelection）：图片文件 → 有字当字 → 位图。表格、文稿里拖一段带渲染图的字，要的是字
+            var data = args.DataView;
+            var hasText = data.Contains(StandardDataFormats.Text) && !await IsImageWithAddressAsync(data);
+            if (NoteId != noteId)
+            {
+                return;
+            }
+
+            if ((data.Contains(StandardDataFormats.StorageItems) || (!hasText && data.Contains(StandardDataFormats.Bitmap)))
+                && await PasteImagesAsync(data))
+            {
+                return;
+            }
+
+            if (data.Contains(StandardDataFormats.Text) && await data.GetTextAsync() is { Length: > 0 } text && NoteId == noteId)
             {
                 InsertText(text);
             }

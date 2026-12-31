@@ -1179,7 +1179,7 @@
           "type": "ui",
           "scope": "通用",
           "scopeEn": "General",
-          "text": "做比较久的事时任务栏上的图标会一明一暗，做完弹一下",
+          "text": "做比较久的事时托盘图标会一明一暗，做完弹一下",
           "textEn": "The tray icon now pulses during longer tasks and gives a little pop when they finish"
         },
         {

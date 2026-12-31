@@ -74,7 +74,7 @@ internal sealed partial class SettingsWindow
         between();
 
         rows.Add(Anchor("island.lyrics", AddCard(Thumbnails.Row(T("歌词"), _ => T("歌名、艺人、专辑和时长会发给 lrclib.net 查词"),
-            T("只查音乐 App 里放的歌，浏览器里放的不查。没有逐句时间的、查不到的歌不显示。选「在刘海下面」时一直垂着，指针碰到就收起让开。"),
+            T("只查音乐 App 里放的歌，浏览器里放的不查。没有逐句时间的、查不到的歌不显示。选「在刘海下面」时一直垂着，指针碰到就收起让开；外形是「胶囊」时只在卡片里显示。"),
             new[] { T("不显示"), T("在卡片里"), T("在刘海下面") }, index => LyricsThumbnail(IslandLyrics.Places[index]),
             Math.Max(Array.IndexOf(IslandLyrics.Places, settings.IslandLyrics), 0),
             index =>

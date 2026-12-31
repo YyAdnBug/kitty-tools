@@ -129,6 +129,9 @@ internal static class BrowserIndex
     {
         /// <summary>有哪个文件在、却没读成：下次呼出就再读一遍。</summary>
         public bool HasFailure { get; init; }
+
+        /// <summary>开着的某一家没有书签 / 历史文件。</summary>
+        public bool MissesFile => Status.Values.Any(status => status.State == BrowserReadState.NoFile);
     }
 
     private static volatile Snapshot _current = new(
@@ -190,6 +193,12 @@ internal static class BrowserIndex
                 var signature = Signature(installed, bookmarks, history);
                 if (signature == _signature)
                 {
+                    // 有一家的文件还不在（刚装、还没开过）：下次呼出再看一眼，只看在不在、改没改，不重读
+                    if (_current.MissesFile)
+                    {
+                        _checkedAt = 0;
+                    }
+
                     return false;
                 }
 
@@ -197,7 +206,7 @@ internal static class BrowserIndex
                 _current = Read(installed, bookmarks, history);
                 // 没读成的不记签名、也不等 10 分钟：下次呼出就再读
                 _signature = _current.HasFailure ? string.Empty : signature;
-                if (_current.HasFailure)
+                if (_current.HasFailure || _current.MissesFile)
                 {
                     _checkedAt = 0;
                 }

@@ -63,10 +63,14 @@ internal static partial class ShelfStore
     public static void Remove(string path)
         => Set(_items.Where(item => !string.Equals(item, path, StringComparison.OrdinalIgnoreCase)).ToList());
 
+    /// <summary>清空前各个在哪块盘上：撤销时一起放回去（同一个盘符换了一支 U 盘时认得出）。</summary>
+    private static List<KeyValuePair<string, uint>> _clearedVolumes = new();
+
     /// <summary>清空；返回清掉的（撤销用）。</summary>
     public static List<string> Clear()
     {
         var cleared = _items;
+        _clearedVolumes = Volumes.ToList();
         Set(new());
         return cleared;
     }
@@ -74,6 +78,11 @@ internal static partial class ShelfStore
     /// <summary>撤销清空：清掉的放回去，清空之后新放进来的照旧排在前面。</summary>
     public static void Restore(List<string> cleared)
     {
+        foreach (var (path, volume) in _clearedVolumes)
+        {
+            Volumes.TryAdd(path, volume);
+        }
+
         Set(IslandShelf.Adding(_items, cleared));
         Refresh();
     }

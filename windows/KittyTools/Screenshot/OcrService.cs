@@ -3,7 +3,7 @@
 // 引擎按「设置里的第一 / 第二语言」挑（Core OcrLanguages）：用户语言的识字引擎里只有英文时，中文是识别不出来的，
 // 要按没装组件处理，而不是随便拿一个引擎硬认（第二版 §2 P3）。剪贴板图片的后台识字（OcrQueue）也从这里挑。
 // 长图切成 1280 行一段分开认、同时最多 3 段，接起来时去掉切断的和重了的（Core 的 OcrBands，PLAN-v64，mac 2026-12-30）：图越大引擎看得越粗，小字先没了。
-// 「接行」时认出来的像代码、终端输出就一行一行原样，换行、缩进、空行照图上的位置补回来（Core 的 OcrCode）。
+// 认出来的像代码、终端输出就一行一行原样（开没开「接行」都是），换行、缩进、空行照图上的位置补回来（Core 的 OcrCode）。
 // 识字的几个入口（框选识字、截图工具栏、钉图、截图历史、长图标注）先过 CopyBarcodesAsync：有二维码 / 条码就拷码的内容（REVIEW R105）。
 using KittyTools.Core;
 using KittyTools.Core.Barcodes;
@@ -125,7 +125,7 @@ internal static class OcrService
             Log.Info($"ocr.bands count={rows.Count} lines={lines.Count}");
         }
 
-        return ((joined ? OcrCode.CodeText(lines) : null) ?? OcrText.Text(lines, joined, separator), lines);
+        return (OcrCode.CodeText(lines) ?? OcrText.Text(lines, joined, separator), lines);
     }
 
     /// <summary>长图的一段，或者一整张不长的图（框换成整张图的坐标）；一个字都没认出来、又不算矮的上下切两半再认，最多切 OcrBands.HalvingLimit 层。</summary>

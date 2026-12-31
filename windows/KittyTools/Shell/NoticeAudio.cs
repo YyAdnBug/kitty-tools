@@ -233,7 +233,9 @@ internal static unsafe partial class NoticeAudio
                 if (tracks.Count == 0)
                 {
                     Log.Warn($"island.bars-failed processes={roots.Count}");
-                    queue.TryEnqueue(() => Failed(this, unsupported: roots.Count > 0));
+                    // 微软写的是 20348 起才有：更早的系统上开不了多半就是没有；新的系统上是那一刻没开成（音频服务在重启、程序刚退），换首歌再试
+                    var old = roots.Count > 0 && Environment.OSVersion.Version.Build < 20348;
+                    queue.TryEnqueue(() => Failed(this, unsupported: old && !_heard));
                     return;
                 }
 

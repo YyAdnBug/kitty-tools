@@ -134,7 +134,7 @@ internal static class HomeTiles
             return new List<HomeTile>();
         }
 
-        // 放了自己的脚本、脚本还没读过（启动器还没打开过）：在后台读，读完下次打开主界面就有（同 mac）
+        // 放了自己的脚本、脚本还没读过（启动器还没打开过）：在后台读，读完主界面自己补上（HomePanel 听着 Changed，同 mac）
         if (!ScriptLibrary.IsLoaded && ids.Any(id => id.StartsWith("script:", StringComparison.Ordinal)))
         {
             ScriptLibrary.Refresh();

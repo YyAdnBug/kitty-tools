@@ -83,11 +83,8 @@ internal sealed partial class SettingsWindow
     private void BuildLauncherScripts()
     {
         ListenScripts();
-        if (!ScriptLibrary.IsLoaded)
-        {
-            // 还没呼出过启动器：读一遍（读完 Changed 重画这一页）
-            ScriptLibrary.Refresh();
-        }
+        // 进这一页、回到设置窗（OnWindowActivated）都读一遍，有变化时 Changed 重画这一页
+        ScriptLibrary.Refresh();
 
         var settings = SettingsService.Current;
         var on = settings.LauncherScripts;

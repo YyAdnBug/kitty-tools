@@ -521,18 +521,26 @@ internal static partial class ExplorerMenuHost
     private static bool _askDrivesAgain;
 
     /// <summary>
-    /// 切到资源管理器：再问一遍盘（在里面改了 U 盘的名字、换了盘符，系统不通知我们），右键时菜单里已经是新名字。最多 5 秒一次，插件移除着、
-    /// 没有列着外接盘时不问。
+    /// 换了前台（切到资源管理器）：再问一遍盘（在里面改了 U 盘的名字、换了盘符，系统不通知我们；没有列着外接盘时不问），再读一遍脚本文件夹
+    /// （刚改的、刚加的脚本下一次右键就有，mac 访达到前台时同样）。都在后台，最多 5 秒一次，插件移除着时不做。
     /// </summary>
     private static void OnForegroundChanged()
     {
-        if (!Probed || _drives.Count == 0 || !Features.IsOn(Feature.FinderMenu) || Environment.TickCount64 - _drivesAskedAt < 5000)
+        if (!Probed || !Features.IsOn(Feature.FinderMenu) || Environment.TickCount64 - _drivesAskedAt < 5000)
         {
             return;
         }
 
         _drivesAskedAt = Environment.TickCount64;
-        _ = RefreshDrivesAsync();
+        if (_drives.Count > 0)
+        {
+            _ = RefreshDrivesAsync();
+        }
+
+        if (ScriptsOn)
+        {
+            ScriptLibrary.Refresh();
+        }
     }
 
     private static async Task RefreshDrivesAsync()
