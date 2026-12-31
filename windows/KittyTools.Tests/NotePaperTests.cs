@@ -125,6 +125,22 @@ public sealed class NotePaperTests
     // ---- 推导 ----
 
     /// <summary>8 张预设：浅纸进去出来一模一样，也认得出自己是哪一种；预设本身也过同一组门槛。</summary>
+    /// <summary>选中的字是白的（系统输入框一律这样画）：底要深到看得清，又要和纸分得开；预设和随便挑的纸色都一样。</summary>
+    [TestMethod]
+    public void SelectedTextIsReadable()
+    {
+        var papers = NotePaper.All.Concat(Enumerable.Range(0, 36).Select(step => NotePaper.Derived(PaperMath.Gamut(0.9, 0.1, step * 10))));
+        foreach (var paper in papers)
+        {
+            foreach (var dark in new[] { false, true })
+            {
+                var fill = paper.Selection(dark);
+                Assert.IsTrue(NotePaper.Contrast(0xFFFFFF, fill) >= 4.5, $"{paper.Name} dark={dark} {fill:X6}");
+                Assert.IsTrue(NotePaper.Contrast(paper.Tone(dark).Paper, fill) >= 1.3, $"{paper.Name} dark={dark} {fill:X6}");
+            }
+        }
+    }
+
     [TestMethod]
     public void PresetsDeriveToThemselves()
     {

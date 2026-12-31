@@ -58,7 +58,7 @@ internal static class NotesUiProbe
             await Task.Delay(800);
             if (Environment.GetEnvironmentVariable("KITTY_NOTES_UI_PROBE") == "cover")
             {
-                await CoverAsync(store, report);
+                await CoverAsync(store, directory, report);
                 return;
             }
 
@@ -234,7 +234,7 @@ internal static class NotesUiProbe
     /// 换回来又露出来；当成有程序全屏盖着，叫「屏幕边缘的便签」→ 那一列出得来、拿得到键盘，再叫一次收回。
     /// 不真的铺一扇满屏窗口（用户可能正用着电脑）：盖没盖着直接置上，后面走的是同一条路。
     /// </summary>
-    private static async Task CoverAsync(NoteStore store, StringBuilder report)
+    private static async Task CoverAsync(NoteStore store, string directory, StringBuilder report)
     {
         static unsafe IntPtr Front() => (IntPtr)Windows.Win32.PInvoke.GetForegroundWindow().Value;
 
@@ -272,6 +272,48 @@ internal static class NotesUiProbe
         report.Append($"- 换到全部便签窗口 {front}，浮着的那张露着标记 {floating.Sheet.Editor.ShownLinesForProbe} 行（期望 0）\n");
         front = await BringAsync(floating);
         report.Append($"- 换回来 {front}，露着标记 {floating.Sheet.Editor.ShownLinesForProbe} 行（期望 1）\n");
+        // 5310：最小化着、最大化后再最小化的，从托盘打开都要回到原来的样子
+        if (other.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+        {
+            var was = (other.AppWindow.Position, other.AppWindow.Size);
+            presenter.Minimize();
+            await Task.Delay(500);
+            NotesWindow.ShowWindow();
+            await Task.Delay(700);
+            report.Append($"- 最小化后再打开：{presenter.State}（期望 Restored），位置大小没变 {(other.AppWindow.Position, other.AppWindow.Size) == was}\n");
+            presenter.Maximize();
+            await Task.Delay(500);
+            presenter.Minimize();
+            await Task.Delay(500);
+            NotesWindow.ShowWindow();
+            await Task.Delay(700);
+            report.Append($"- 最大化、最小化后再打开：{presenter.State}（期望 Maximized）\n");
+            presenter.Restore();
+            await Task.Delay(400);
+        }
+
+        // 5299：前面有图、有颜色的字，搜后面的一个词，标的正好是那个词；键盘进了正文，标着的字不留着（不会一打字就被换掉）
+        var token = store.Book.Active.Select(item => NoteImages.First(item.Body)).FirstOrDefault(found => found is not null);
+        var target = store.Create((token is { } image ? NoteImages.Token(image) + "\n" : string.Empty) + "前面 [红色的词]{red} 中间\n后面有 [要找的目标词]{blue} 在这里", "搜得到的");
+        if (other.ProbeWall)
+        {
+            other.ProbeToggleLayout();
+            await Task.Delay(600);
+        }
+
+        other.ProbeScope(NotesScope.All, "目标词");
+        await Task.Delay(300);
+        other.ProbeSelect(target.Id);
+        await Task.Delay(1500);
+        report.Append($"- 搜「目标词」点开（前面有图 {token is not null}）：标着「{other.ProbeEditor.SelectedTextForProbe}」（期望 目标词）\n");
+        await BringAsync(other);
+        other.ProbeSelectSearch();
+        await Task.Delay(300);
+        await Shoot(other, directory, "notes-search-hit", report);
+        await BringAsync(other);
+        other.ProbeEditor.Focus();
+        await Task.Delay(500);
+        report.Append($"- 键盘进了正文：选着「{other.ProbeEditor.SelectedTextForProbe}」（期望空）\n");
         if (NoteDeck.ProbeBay is not { } bay)
         {
             report.Append("- 屏幕边缘那叠没建\n");

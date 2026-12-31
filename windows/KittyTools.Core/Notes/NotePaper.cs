@@ -132,6 +132,32 @@ public sealed record NotePaper(string Name, NoteTone Light, NoteTone Dark)
     /// <summary>打开的便签带着的那张标签的底：纸上叠 16% 的色条色（不透明）。</summary>
     public int TabFill(bool dark) => Mix(Tone(dark).Strip, Tone(dark).Paper, TabTint);
 
+    /// <summary>正文里选中的字的底色。mac 是强调色 0.28、字色不变；Windows 的输入框选中的字一律画成白的，
+    /// 所以从淡淡一层色条起，一路往色条、再往墨色加深，到白字看得清（4.5 : 1）为止。</summary>
+    public int Selection(bool dark)
+    {
+        var (paper, strip, ink) = Tone(dark);
+        for (var step = 7; step <= 20; step++)
+        {
+            if (Mix(strip, paper, step / 20.0) is var fill && Contrast(0xFFFFFF, fill) >= 4.5)
+            {
+                return fill;
+            }
+        }
+
+        // 深色那套的墨是浅的，往黑里加
+        var deep = dark ? 0 : ink;
+        for (var step = 1; step < 20; step++)
+        {
+            if (Mix(deep, strip, step / 20.0) is var fill && Contrast(0xFFFFFF, fill) >= 4.5)
+            {
+                return fill;
+            }
+        }
+
+        return deep;
+    }
+
     /// <summary>待办、进行中的方框描边：墨的 72%，增强对比度时是墨。</summary>
     public NoteShade TaskStroke(bool dark, bool contrast) => new(Tone(dark).Ink, contrast ? 1 : TaskStrokeOpacity);
 

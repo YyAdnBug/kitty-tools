@@ -493,6 +493,13 @@
           "type": "fix",
           "scope": "录制",
           "scopeEn": "Recording",
+          "text": "修剪录屏时按住两头的把手，开头和结尾不再先跳一下",
+          "textEn": "Grabbing a trim handle no longer makes the start or end jump"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
           "text": "同一段录屏多压缩几次，不再盖掉以前压的；几段能同时压缩",
           "textEn": "Compressing the same recording again no longer overwrites earlier results, and several recordings can be compressed at once"
         },
@@ -644,6 +651,13 @@
           "textEn": "Narrator now reads an item’s collection and its Formatted, Snippet, and Favorited markers in the clipboard list, and the recognized text of an expanded image"
         },
         {
+          "type": "fix",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "剪贴板里有带透明度的颜色时，整列的字不再变淡",
+          "textEn": "Text in the list no longer fades when a semi-transparent color is on screen"
+        },
+        {
           "type": "ui",
           "scope": "剪贴板",
           "scopeEn": "Clipboard",
@@ -770,6 +784,13 @@
           "textEn": "List scripts keep showing the last results while you type instead of collapsing to Running… on every key"
         },
         {
+          "type": "fix",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "启动器一边打字一边出结果时，指针底下那一行不再一闪一闪",
+          "textEn": "The row under the pointer no longer flickers as results come in"
+        },
+        {
           "type": "feat",
           "scope": "资源管理器右键",
           "scopeEn": "Explorer Menu",
@@ -824,6 +845,13 @@
           "scopeEn": "Explorer Menu",
           "text": "右键压缩时那个位置写不了，可以放到下载或者另选；移动、复制没成的会说为什么",
           "textEn": "If you can’t compress in a folder because it’s read-only, you can save to Downloads or pick another place, and moves or copies that fail now say why"
+        },
+        {
+          "type": "ui",
+          "scope": "资源管理器右键",
+          "scopeEn": "Explorer Menu",
+          "text": "压缩选项、输密码的窗口大小正好，不再是一大片空白里放一个小框",
+          "textEn": "Compression and password windows now fit their content instead of floating in a large empty window"
         },
         {
           "type": "ui",
@@ -1004,8 +1032,8 @@
           "type": "fix",
           "scope": "便签",
           "scopeEn": "Notes",
-          "text": "便签数据打不开、或者是更新版本写的时候说清楚：文件在哪、为什么，能一键打开文件夹",
-          "textEn": "When note data can’t be opened or was written by a newer version, Kitty Tools now says why and where the files are, with a button to open the folder"
+          "text": "便签数据打不开时说清楚为什么、文件在哪，能一键打开文件夹；是更新版本写的也会说明",
+          "textEn": "When note data can’t be opened, Kitty Tools says why and where the file is, with a button to open the folder; it also tells you when the data was written by a newer version"
         },
         {
           "type": "fix",
@@ -1048,6 +1076,34 @@
           "scopeEn": "Notes",
           "text": "点方框、链接旁边的空白不会再误勾、误打开；拖着选字时，字不再在鼠标底下挪",
           "textEn": "Clicking the blank space beside a checkbox or link no longer toggles or opens it, and text no longer shifts under the pointer while you select"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "在浮动便签的头部按右键，便签不再粘在鼠标上跟着走",
+          "textEn": "Right-clicking the header of a floating note no longer makes it stick to the pointer"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "有程序全屏时，按「屏幕边缘的便签」的快捷键第一下就出来",
+          "textEn": "The screen-edge notes shortcut now works on the first press while an app is full screen"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "搜便签时，自动选中的第一条也标出搜到的词",
+          "textEn": "Search matches are now highlighted in the first result too, which is selected automatically"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "正文里选中的字在浅色纸上也看得清",
+          "textEn": "Selected text is now readable on light note colors"
         },
         {
           "type": "feat",
@@ -1118,6 +1174,20 @@
           "scopeEn": "Status Screen",
           "text": "状态屏定了自动结束、中途睡过去的，醒来过了点就结束；键盘拦不住时马上退出并说明原因，系统悄悄停掉拦截的也能马上接上",
           "textEn": "Auto-end now counts time spent asleep, blocking recovers at once if Windows silently drops it, and the screen closes right away with a reason if the keyboard can no longer be blocked"
+        },
+        {
+          "type": "fix",
+          "scope": "状态屏",
+          "scopeEn": "Status Screen",
+          "text": "透出样式和全屏提醒不再每秒黑着闪一下",
+          "textEn": "The see-through style and full-screen reminders no longer flash black every second"
+        },
+        {
+          "type": "fix",
+          "scope": "状态屏",
+          "scopeEn": "Status Screen",
+          "text": "选动画表情时直接跳到最后一类，不再卡住几秒",
+          "textEn": "Jumping to the last category of animated emoji no longer freezes for a few seconds"
         },
         {
           "type": "feat",
@@ -1293,6 +1363,13 @@
           "scopeEn": "General",
           "text": "剪贴板、启动器、翻译浮窗等面板每次打开都从最顶上看起",
           "textEn": "Clipboard, launcher, translation, and other panels always open at the top of the list"
+        },
+        {
+          "type": "fix",
+          "scope": "通用",
+          "scopeEn": "General",
+          "text": "面板变高、变宽时，边上不再闪一条白",
+          "textEn": "Panels no longer show a white strip along the edge as they grow"
         },
         {
           "type": "fix",

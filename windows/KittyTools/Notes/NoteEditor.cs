@@ -88,6 +88,9 @@ internal sealed partial class NoteEditor
 
     /// <summary>自检（NotesUiProbe）：现在露着 Markdown 标记的有几行。</summary>
     internal int ShownLinesForProbe => _shownLines.Count;
+
+    /// <summary>自检：输入框里现在选着的字（搜索命中标在哪）。</summary>
+    internal string SelectedTextForProbe => _box.Document.Selection.Text;
     private int _styledUntil;
     private int _applyingDepth;
     private bool _readOnly;
@@ -382,7 +385,7 @@ internal sealed partial class NoteEditor
         (_paper, _dark, _contrast, _fontSize, _markdown, _spacing) = (paper, dark, contrast, fontSize, markdown, spacing);
         _box.Foreground = new SolidColorBrush(Ink(1));
         _placeholder.Color = Ink(0.35);
-        _box.SelectionHighlightColor = new SolidColorBrush(Shade(new NoteShade(_paper.Tone(_dark).Strip, 0.35)));
+        _box.SelectionHighlightColor = new SolidColorBrush(Rgb(_paper.Selection(_dark)));
         // 焦点不在正文里时系统默认不画选区：查找条里找到的、从搜索结果打开标出来的都看不见
         _box.SelectionHighlightColorWhenNotFocused = _box.SelectionHighlightColor;
         _box.FontSize = fontSize;

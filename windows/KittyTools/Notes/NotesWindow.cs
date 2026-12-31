@@ -1197,6 +1197,7 @@ internal sealed class NotesWindow : Window
         _populateTimer?.Stop();
         var notes = Notes;
         var ids = notes.Select(note => note.Id).ToList();
+        var moved = false;
         if (reconcile && NotesWindowRules.SelectionKeeping(_selection, ids) is var kept && kept != _selection)
         {
             if (_selection is { } left)
@@ -1205,7 +1206,7 @@ internal sealed class NotesWindow : Window
                 store.Left(left);
             }
 
-            _selection = kept;
+            (_selection, moved) = (kept, true);
         }
 
         _marked.IntersectWith(ids);
@@ -1248,6 +1249,11 @@ internal sealed class NotesWindow : Window
         {
             FillRows(notes, store);
             _sheet.Show(SelectedNote?.Id);
+            if (moved)
+            {
+                // 打着搜索词自动换到了头一条：同样标出命中（mac selectionChanged；再点它时已经选着，不会再来一次）
+                RevealSearchHit(_sheet);
+            }
         }
 
         ShowDetail();
@@ -1685,6 +1691,18 @@ internal sealed class NotesWindow : Window
 
     internal bool ProbeWall => _wallMode;
 
+    /// <summary>自检：列表视图右边那张正文。</summary>
+    internal NoteEditor ProbeEditor => _sheet.Editor;
+
+    /// <summary>自检：同在列表里点这一条（搜着词时会标出命中）。</summary>
+    internal void ProbeSelect(string id) => Select(id);
+
+    internal void ProbeSelectSearch()
+    {
+        _search.Focus(FocusState.Programmatic);
+        _search.SelectAll();
+    }
+
     /// <summary>自检：键盘在不在墙上。</summary>
     internal bool ProbeWallFocused => ReferenceEquals(Focused, _wallScroll);
 
@@ -1829,6 +1847,13 @@ internal sealed class NotesWindow : Window
         {
             NoteStore.Instance?.Left(id);
             _selection = next;
+            Populate();
+            if (!_wallMode)
+            {
+                RevealSearchHit(_sheet);
+            }
+
+            return;
         }
 
         Populate();
