@@ -258,8 +258,13 @@ internal sealed partial class LongAnnotateWindow
         _root.KeyDown += OnKeyDown;
         _root.KeyUp += OnKeyUp;
         _root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnRootPressed), handledEventsToo: true);
-        _root.AddHandler(
-            UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => _releasedAt = Environment.TickCount64), handledEventsToo: true);
+        _root.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (e.GetCurrentPoint(_root).Properties.PointerUpdateKind == Microsoft.UI.Input.PointerUpdateKind.LeftButtonReleased)
+            {
+                _releasedAt = Environment.TickCount64;
+            }
+        }), handledEventsToo: true);
 
         // 暗底：打开前冻下来的整块屏（不用透明窗口：用户机器上是白的）。冻不下来就只剩 shell 的深灰
         _backdropBgra = ScreenCapture.CaptureRegion(new PixelBounds(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom));
@@ -612,7 +617,7 @@ internal sealed partial class LongAnnotateWindow
         _chipTool = _tool;
         if (_tool is not { } tool)
         {
-            Motion.ShrinkOut(_toolChip, 0.6f, () => { }, 0.5, Motion.KeyCap);
+            SelectionOverlayWindow.ShrinkChip(_toolChip);
             return;
         }
 
@@ -831,7 +836,7 @@ internal sealed partial class LongAnnotateWindow
         }
     }
 
-    /// <summary>上一次在这扇窗口里松开鼠标，按钮上松的也算（TickCount64；很久以前 = 还没有）。</summary>
+    /// <summary>上一次在这扇窗口里松开左键，按钮上松的也算（TickCount64；很久以前 = 还没有）。</summary>
     private long _releasedAt = long.MinValue / 2;
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
@@ -1134,7 +1139,7 @@ internal sealed partial class LongAnnotateWindow
     }
 
     /// <summary>标的是一张钉图（PLAN-v65，按 A 打开的）：编号带着钉图的头，回写到钉图上、不进历史。</summary>
-    private static bool IsPin(string? id) => id?.StartsWith(PinHost.EditPrefix, StringComparison.Ordinal) == true;
+    internal static bool IsPin(string? id) => id?.StartsWith(PinHost.EditPrefix, StringComparison.Ordinal) == true;
 
     /// <summary>「完成」（PLAN-v29 S8）：标注存回截图历史那一条（或那张钉图），不拷贝、不存文件、不出角落卡，关掉窗口。</summary>
     private async void FinishToHistory()
@@ -1257,14 +1262,14 @@ internal sealed partial class LongAnnotateWindow
             SetBusy(false);
             SayIfNotEncoded(png);
         }
-        else if (png is not null && _uploads && ScreenshotOutput.SaveAsCancelled)
+        else if (png is not null && (_uploads || IsPin(_historyId)) && ScreenshotOutput.SaveAsCancelled)
         {
             await OfferAfterCancelAsync(png);
         }
     }
 
     /// <summary>
-    /// 刚拼好的长图「另存为」点了取消（mac saveAsCancelled）：窗口早收了，提示上给拷贝、接着标两条出路；从截图历史、钉图打开的图还在原处，
+    /// 刚拼好的长图、钉图上标的「另存为」点了取消（mac saveAsCancelled）：窗口早收了，提示上给拷贝、接着标两条出路；从截图历史打开的
     /// 不提示。接着标的是没打码的原图和全部标注，打码还能挪、能删；裁过的是裁好的那块。
     /// </summary>
     private async Task OfferAfterCancelAsync(byte[] png)

@@ -931,20 +931,23 @@ internal sealed partial class ScreenshotSession
     }
 
     /// <summary>
-    /// 刚截的（框选、长截图）「另存为」点了取消（PLAN-v63，mac saveAsCancelled）：遮罩早就收了，截图历史关着的话这张图原来一声不响就没了。
-    /// 提示上给两条出路：拷贝、接着标（标注照样能改）。从钉图、截图历史另存的图还在原处，不提示。
+    /// 刚截的（框选、长截图）、钉图上标的「另存为」点了取消（PLAN-v63，mac saveAsCancelled）：遮罩早就收了，截图历史关着的话这张图原来
+    /// 一声不响就没了。提示上给两条出路：拷贝、接着标（标注照样能改）。钉图、截图历史自己的「另存为」不提示，图还在原处。
     /// </summary>
     internal static async Task SaveAsCancelledAsync(byte[] png, Taken taken, Task<string?> recorded)
     {
         var id = await recorded;
+        // 钉图上标的：标好的已经换到钉图上；和标注窗口里一样不自动上传，接着标完还是回到那张钉图
+        var pinned = LongAnnotateWindow.IsPin(id);
         NoticeHost.ShowWithImage(
-            T("没有另存"), id is not null ? T("这张图在截图历史里") : T("没记进截图历史，不拷贝就没了"), NoticeTone.Normal,
+            T("没有另存"),
+            pinned ? T("已标到钉图上") : id is not null ? T("这张图在截图历史里") : T("没记进截图历史，不拷贝就没了"), NoticeTone.Normal,
             ScreenshotOutput.NoticeImage(png),
             new NoticeAction(T("拷贝"), () => _ = CopyAsync()), new NoticeAction(T("继续标注"), () => _ = AnnotateAsync()));
 
         async Task CopyAsync()
         {
-            if (await ScreenshotOutput.CopyPngAsync(png, taken.Width, taken.Height, scale: taken.Scale))
+            if (await ScreenshotOutput.CopyPngAsync(png, taken.Width, taken.Height, scale: taken.Scale) && !pinned)
             {
                 ShotUploader.Auto(png, taken.Scale);
             }
@@ -956,9 +959,9 @@ internal sealed partial class ScreenshotSession
                 LongAnnotateWindow.Open(
                     image.Bgra, image.Width, image.Height, taken.Scale,
                     taken.Annotations.Select(data => ShotAnnotations.FromData(data, 0, 0, taken.Scale)).OfType<Annotation>().ToList(),
-                    id, original) == false)
+                    id, original, fromHistory: pinned) == false)
             {
-                await KeepRefusedAsync(png, taken.Scale, inHistory: id is not null);
+                await KeepRefusedAsync(png, taken.Scale, inHistory: id is not null && !pinned);
             }
         }
     }
