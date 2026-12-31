@@ -415,6 +415,9 @@ internal static partial class SettingsUi
         _ => null,
     };
 
+    /// <summary>分组框里一行的内容（底是框的，收起、展开时只淡内容）；不是一行的就是它自己。</summary>
+    public static FrameworkElement RowContent(FrameworkElement element) => RowCard(element)?.Child as FrameworkElement ?? element;
+
     /// <summary>推进行外面那个按钮原来的边距（GroupCards 挪它，不挪里面那张卡）。</summary>
     private static readonly ConditionalWeakTable<FrameworkElement, StrongBox<Thickness>> OuterMargins = new();
 
@@ -670,7 +673,7 @@ internal static partial class SettingsUi
     /// <summary>左右并排的小开关（用于卡片右侧）。</summary>
     public static ToggleSwitch Toggle(bool value, Action<bool> changed, string automationName)
     {
-        var toggle = new ToggleSwitch
+        var toggle = Motion.StartSettled(new ToggleSwitch
         {
             IsOn = value,
             OnContent = string.Empty,
@@ -680,7 +683,7 @@ internal static partial class SettingsUi
             // 往右抵掉它，开关的右沿和下拉框、按钮的右沿对齐（PLAN-v44 复查 B9，Windows 上核对）
             Margin = new Thickness(0, 0, -12, 0),
             VerticalAlignment = VerticalAlignment.Center,
-        };
+        });
         toggle.Toggled += (_, _) => changed(toggle.IsOn);
         AutomationProperties.SetName(toggle, automationName);
         return toggle;

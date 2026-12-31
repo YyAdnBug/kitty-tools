@@ -519,7 +519,7 @@ internal sealed unsafe class OverlayWindow : Window
         }
         else
         {
-            AppWindow.MoveAndResize(frame);
+            WindowStage.Place(this, frame);
         }
     }
 

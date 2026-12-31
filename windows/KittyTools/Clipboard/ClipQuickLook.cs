@@ -54,9 +54,6 @@ internal sealed partial class ClipQuickLook : Window
     /// <summary>窗口此刻的左、上、宽、高（物理像素）：四根弹簧各走一样，最后一根走完这一步才挪窗口。</summary>
     private readonly double[] _frame = new double[4];
     private readonly FrameSpring[] _springs;
-
-    /// <summary>当场换大小还要等几帧（MoveTo）；0 是没在等。</summary>
-    private int _waiting;
     private RectInt32 _target;
 
     /// <summary>选中的那一条现在在屏幕上的哪儿（面板给的）：收起时缩回去。</summary>
@@ -295,8 +292,6 @@ internal sealed partial class ClipQuickLook : Window
             spring.Stop();
         }
 
-        StopWaiting();
-
         if (!animated)
         {
             Collapse();
@@ -393,42 +388,17 @@ internal sealed partial class ClipQuickLook : Window
             }
         }
 
-        StopWaiting();
         if (spring is null)
         {
-            // 开着时当场换大小（按住方向键连着走）：变大的那截里面还没画上，先换窗口会白一块，等它画上再换（WindowStage）
-            _waiting = AppWindow.IsVisible ? WindowStage.Hold(this, target.Width, target.Height) : 0;
-            if (_waiting > 0)
-            {
-                CompositionTarget.Rendering += OnWaiting;
-            }
-            else
-            {
-                ApplyFrame();
-            }
-        }
-    }
-
-    private void OnWaiting(object? sender, object e)
-    {
-        if (--_waiting <= 0)
-        {
-            StopWaiting();
             ApplyFrame();
         }
-    }
-
-    private void StopWaiting()
-    {
-        _waiting = 0;
-        CompositionTarget.Rendering -= OnWaiting;
     }
 
     /// <summary>四条边各取整（宽高单独取整的话，走动时右边、下边会一抖一抖）。</summary>
     private void ApplyFrame()
     {
         var (left, top) = ((int)Math.Round(_frame[0]), (int)Math.Round(_frame[1]));
-        AppWindow.MoveAndResize(new RectInt32(
+        WindowStage.Place(this, new RectInt32(
             left, top, Math.Max(1, (int)Math.Round(_frame[0] + _frame[2]) - left), Math.Max(1, (int)Math.Round(_frame[1] + _frame[3]) - top)));
     }
 

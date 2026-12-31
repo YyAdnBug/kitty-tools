@@ -54,7 +54,7 @@ internal sealed partial class SettingsWindow
         foreach (var (row, shown) in changed)
         {
             // 收完了才 Collapsed，那时框再连一遍
-            Motion.Fold(row, shown, moves, moves && !shown ? JoinRows : null);
+            Motion.Fold(row, shown, moves, moves && !shown ? JoinRows : null, SettingsUi.RowContent(row));
         }
 
         JoinRows();

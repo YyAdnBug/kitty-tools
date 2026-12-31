@@ -342,7 +342,8 @@ internal static class ShortcutsSheet
     /// <summary>左栏的分类列表：家族色块 + 名字，Tag 是页名。</summary>
     private static ListView PageList((string Page, string Title, string Glyph)[] pages)
     {
-        var list = new ListView { SelectionMode = ListViewSelectionMode.Single };
+        // 打开就在那儿：不要列表自带的「一行行从下面淡进来」（mac 没有）
+        var list = new ListView { SelectionMode = ListViewSelectionMode.Single, ItemContainerTransitions = new() };
         // 选中的是一块中性灰，换类时滑过去（mac matchedGeometryEffect，snap）：系统那一格的选中底、左边的竖条都不画，自己在行后面垫一块
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         foreach (var key in new[] { "ListViewItemBackgroundSelected", "ListViewItemBackgroundSelectedPointerOver", "ListViewItemBackgroundSelectedPressed" })

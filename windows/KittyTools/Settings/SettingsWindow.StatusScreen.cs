@@ -218,9 +218,9 @@ internal sealed partial class SettingsWindow
         }
 
         // PLAN-v29 Z1 Z2（mac StatusPresetDetail）：「鼠标和触控板也拦」只在不遮屏时出现，「显示时间」只在告示、透出时出现
-        var blocksPointer = new ToggleSwitch { IsOn = draft.BlocksPointer };
+        var blocksPointer = Motion.StartSettled(new ToggleSwitch { IsOn = draft.BlocksPointer });
         var blocksRow = DetailRow(T("鼠标和触控板也拦"), blocksPointer, info: T("键盘一直拦着。关掉时鼠标照常能点，用它按住顶上的胶囊两秒就退出。"));
-        var showsTime = new ToggleSwitch { IsOn = draft.ShowsTime };
+        var showsTime = Motion.StartSettled(new ToggleSwitch { IsOn = draft.ShowsTime });
         var showsTimeRow = DetailRow(T("显示时间"), showsTime, T("几点开始、过了多久；定了自动结束的是还剩多久"), T("不想让人看出离开了多久，就关掉。"));
         var powers = DetailThumbnails(T("电源"), index => PowerNote(StatusPresets.Powers[index]), StatusPresets.Powers.Select(StatusPresets.PowerTitle).ToArray(),
             index => Thumbnails.StatusPower(StatusPresets.Powers[index]), Array.IndexOf(StatusPresets.Powers, draft.Power));

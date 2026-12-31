@@ -2,14 +2,18 @@
 // 子窗口（DesktopChildSiteBridge）和它里面的画面却要晚一两帧才跟上——浅色的面板右边、下边露一条白，搜出结果长高那一下是整整一块白，
 // 录制控制条、状态屏的胶囊是一条黑，右对齐的按钮还跟着左右抖一下。
 // 办法：动之前先把那扇子窗口撑到够大（Hold，父窗口会裁掉多出来的），内容、亚克力都先画好在那儿，窗口只管一点点露出来；停了自己放开。
-// - 面板（亚克力）：内容按窗口此刻的大小排（pin），撑出来的那截只有亚克力；底栏晚一帧贴到底，看不出来。
+// - 面板（亚克力）：改大小都走 Place。内容当场按新的大小排好，窗口晚一帧再跟过去，那时里面已经画上了——连着打字、按住方向键这种不带动画的
+//   当场换大小也一样，长高时底下不空一块、变矮时底栏不被切掉一帧。
 // - 控制条、胶囊（自己铺底色）：内容就在撑大的那一块里排，贴右边的（right）子窗口的右边线始终对着窗口的右边线，窗口往左长时里面一个像素不动。
 // - 撑出来的那截自己也要一两帧才画上：面板先等这几帧再开始长（Hold 交回要等几帧，给 FrameSpring.Start）；控制条、胶囊露面前就撑好，一直撑着
 //   （Keep，它们没有菜单）。面板只在动的时候撑：一直撑着的话 XamlRoot 比窗口大，菜单、对话框会摆到看不见的地方去。
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+using Windows.Graphics;
 
 namespace KittyTools;
 
@@ -40,6 +44,13 @@ internal sealed unsafe partial class WindowStage
     private int _width;
     private int _height;
 
+    /// <summary>内容已经照着排了、窗口还没过去的那个框（Place）：连着里面的宽高。</summary>
+    private (RectInt32 Frame, int Width, int Height, Action<RectInt32> Move)? _next;
+
+    /// <summary>窗口还要等几帧才过去；放进来的时刻。</summary>
+    private int _wait;
+    private long _placed;
+
     private WindowStage(Window window, IntPtr bridge, bool pin, bool right)
         => (_window, _bridge, _pin, _right) = (window, bridge, pin, right);
 
@@ -58,6 +69,79 @@ internal sealed unsafe partial class WindowStage
             stage._keep = stage._width = Math.Max(stage._keep, (int)Math.Ceiling(width));
             stage.Fit();
         }
+    }
+
+    /// <summary>
+    /// 窗口摆成 frame（外框，物理像素）：内容当场按那么大排，窗口等它画上了再过去——平常晚一帧，变大到没画过的地方要等 PaintFrames 帧。
+    /// 逐帧走的弹簧每帧调一次，窗口就一直跟在内容后面一帧。没露面（藏着、隐身着）的、只挪地方不改大小的当场摆。
+    /// move：真去摆的那一下（要另记一笔的窗口自己给），不给就是 AppWindow.MoveAndResize。
+    /// </summary>
+    public static void Place(Window window, RectInt32 frame, Action<RectInt32>? move = null)
+    {
+        move ??= window.AppWindow.MoveAndResize;
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        if (Of(window, pin: true, right: false) is not { _pin: true } stage)
+        {
+            move(frame);
+            return;
+        }
+
+        var (size, client) = (window.AppWindow.Size, window.AppWindow.ClientSize);
+        if (!window.AppWindow.IsVisible || WindowReveal.IsCloaked(hwnd) ||
+            (stage._next is null && size.Width == frame.Width && size.Height == frame.Height))
+        {
+            stage.Forget();
+            move(frame);
+            return;
+        }
+
+        // 上一帧放进来的那个该走了（弹簧每帧来一次）。同一帧里连着放两个的只算后一个
+        if (stage._next is { } last && stage._wait <= 1 && Stopwatch.GetElapsedTime(stage._placed).TotalMilliseconds > 3)
+        {
+            stage._next = null;
+            last.Move(last.Frame);
+            (size, client) = (window.AppWindow.Size, window.AppWindow.ClientSize);
+        }
+
+        var (width, height) = (frame.Width - size.Width + client.Width, frame.Height - size.Height + client.Height);
+        var waiting = stage._next is not null;
+        stage._wait = stage.Hold(width, height) ? PaintFrames : waiting ? stage._wait : 1;
+        stage._next = (frame, width, height, move);
+        stage._placed = Stopwatch.GetTimestamp();
+        stage.Pin(width, height);
+        CompositionTarget.Rendering -= stage.OnRendering;
+        CompositionTarget.Rendering += stage.OnRendering;
+    }
+
+    /// <summary>窗口的外框；正等着过去的按要去的那个算。</summary>
+    public static RectInt32 FrameOf(Window window)
+    {
+        var bridge = FindWindowExW(WinRT.Interop.WindowNative.GetWindowHandle(window), IntPtr.Zero, "Microsoft.UI.Content.DesktopChildSiteBridge", null);
+        var (position, size) = (window.AppWindow.Position, window.AppWindow.Size);
+        return Stages.TryGetValue(bridge, out var stage) && stage._next is { } next
+            ? next.Frame
+            : new RectInt32(position.X, position.Y, size.Width, size.Height);
+    }
+
+    private void OnRendering(object? sender, object e)
+    {
+        if (_wait-- > 0 && _next is not null && Stages.ContainsKey(_bridge))
+        {
+            return;
+        }
+
+        var next = _next;
+        Forget();
+        if (next is { } due && Stages.ContainsKey(_bridge))
+        {
+            due.Move(due.Frame);
+        }
+    }
+
+    private void Forget()
+    {
+        _next = null;
+        CompositionTarget.Rendering -= OnRendering;
     }
 
     private static WindowStage? Of(Window window, bool pin, bool right)
@@ -138,7 +222,18 @@ internal sealed unsafe partial class WindowStage
             position->Flags &= ~NoMove;
         }
 
-        if (_pin && _window.Content is FrameworkElement { XamlRoot.RasterizationScale: > 0 and var scale } root)
+        if (_pin)
+        {
+            // 内容走在窗口前面时照它的
+            var (inner, tall) = _next is { } next ? (next.Width, next.Height) : (width, height);
+            Pin(inner, tall);
+        }
+    }
+
+    /// <summary>内容排成 width × height（物理像素），贴着左上角。</summary>
+    private void Pin(int width, int height)
+    {
+        if (_window.Content is FrameworkElement { XamlRoot.RasterizationScale: > 0 and var scale } root)
         {
             (root.HorizontalAlignment, root.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Top);
             (root.Width, root.Height) = (width / scale, height / scale);

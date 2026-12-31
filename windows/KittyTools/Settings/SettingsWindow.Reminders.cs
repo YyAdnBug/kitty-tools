@@ -344,7 +344,7 @@ internal sealed partial class SettingsWindow
         }
 
         // 每隔一阵的「全天」（mac）：开着 = 0:00–24:00，关上回到 9:00–18:00
-        var allDay = new ToggleSwitch { IsOn = ReminderRepeats.IsAllDay(schedule) };
+        var allDay = Motion.StartSettled(new ToggleSwitch { IsOn = ReminderRepeats.IsAllDay(schedule) });
         var kindRow = DetailRow(T("重复"), kind);
         var monthDayRow = DetailRow(T("每月几号"), monthDay);
         var everyRow = DetailRow(T("每隔"), every);
@@ -383,7 +383,7 @@ internal sealed partial class SettingsWindow
 
         var alertNote = (TextBlock)SettingsUi.Footnote(string.Empty);
         // 要紧的穿过开会（PLAN-v45，mac「专注模式时也照常提醒」，同一个字段 DuringFocus）：「提醒方式」一节最后一行，名字 + 副标题 + 开关
-        var duringCalls = new ToggleSwitch { IsOn = draft.DuringFocus };
+        var duringCalls = Motion.StartSettled(new ToggleSwitch { IsOn = draft.DuringFocus });
         var duringCallsRow = DetailRow(T("开会、通话时也照常提醒"), duringCalls, T("别的程序正在用麦克风时，这一条照样按上面的方式提醒"),
             info: T("给要紧的提醒用。关着时这一条跟着 设置 › 提醒 › 开会、通话时 那一档。"));
         var fullSeconds = new ComboBox

@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -21,6 +22,9 @@ internal static partial class Motion
         public bool Open;
         public double At;
         public Action? Done;
+
+        /// <summary>淡的是哪一块：平常是它自己；分组框里的一行只淡里面的东西，底不淡（不然露出框后面的灰）。</summary>
+        public required FrameworkElement Fades;
     }
 
     private static readonly ConditionalWeakTable<FrameworkElement, Folding> Folds = new();
@@ -35,14 +39,17 @@ internal static partial class Motion
     /// <summary>
     /// 一块内容展开 / 收起（mac withAnimation(settle) 下插入、拿掉一块：$x.revealsRows、更新日志的一版、DisclosureGroup）：高在 0 和自己的高
     /// 之间走、同时淡入淡出，下面的东西跟着让开；收完才 Collapsed，然后调 done。它的外边距和父级的行距一起收放，头尾不跳那几个像素。
+    /// fades：只淡里面的这一块（分组框里的一行，底留着）。
     /// animate 是 false、还没排过版时直接到位；关了动画效果时高当场换、只淡（收起淡完才没，mac settle 减弱时两头都是 0.2 s 的淡）。已经是那个样子的不动。
     /// </summary>
-    public static void Fold(FrameworkElement element, bool open, bool animate, Action? done = null)
+    public static void Fold(FrameworkElement element, bool open, bool animate, Action? done = null, FrameworkElement? fades = null)
     {
         if (IsUnfolded(element) == open)
         {
             return;
         }
+
+        fades ??= element;
 
         var parent = VisualTreeHelper.GetParent(element) as FrameworkElement;
         var spring = MotionCurves.Effective(MotionCurve.Settle, Reduced);
@@ -50,7 +57,7 @@ internal static partial class Motion
         {
             running.Open = open;
             running.Done = done;
-            FoldFade(element, open);
+            FoldFade(running, open);
             running.Spring.Start(running.At, open ? 1 : 0, spring ?? MotionCurves.Of(MotionCurve.Settle)!.Value);
             return;
         }
@@ -68,7 +75,7 @@ internal static partial class Motion
             {
                 var mark = new object();
                 Fading.AddOrUpdate(element, mark);
-                Crossfade(element, show: false, fromZero: false, animate: true, done: () =>
+                Crossfade(fades, show: false, fromZero: false, animate: true, done: () =>
                 {
                     if (!Fading.TryGetValue(element, out var latest) || !ReferenceEquals(latest, mark))
                     {
@@ -77,7 +84,7 @@ internal static partial class Motion
 
                     Fading.Remove(element);
                     element.Visibility = Visibility.Collapsed;
-                    Unfade(element);
+                    Unfade(fades);
                     done?.Invoke();
                 });
                 return;
@@ -89,7 +96,7 @@ internal static partial class Motion
             }
             else if (animate)
             {
-                SettleIn(element);
+                SettleIn(fades);
             }
 
             done?.Invoke();
@@ -97,7 +104,7 @@ internal static partial class Motion
         }
 
         // 露出来时别的行会重新连框、改这一块的外边距（Visibility 的回调）：这时才记
-        var (margin, least, fixedHeight) = (element.Margin, element.MinHeight, element.Height);
+        var (margin, least, fixedHeight, align) = (element.Margin, element.MinHeight, element.Height, element.VerticalAlignment);
         double full;
         if (open)
         {
@@ -123,49 +130,146 @@ internal static partial class Motion
                     element.Margin = new Thickness(margin.Left, margin.Top - rest * (1 - at), margin.Right, margin.Bottom);
                 }
 
+                PullNext(element);
                 return;
             }
 
             Folds.Remove(element);
             element.Height = fixedHeight;
             element.MinHeight = least;
+            element.VerticalAlignment = align;
             if (rest != 0)
             {
                 element.Margin = margin;
             }
 
+            if (Pulled.TryGetValue(element, out var pulled))
+            {
+                Pulled.Remove(element);
+                element.Margin = pulled.Value.Own;
+            }
+
             if (!fold.Open)
             {
                 element.Visibility = Visibility.Collapsed;
-                Unfade(element);
+                Unfade(fold.Fades);
             }
 
             fold.Done?.Invoke();
+            PullNext(element);
         }
 
-        fold = new Folding { Spring = new FrameSpring(Apply), Open = open, At = open ? 0 : 1, Done = done };
+        fold = new Folding { Spring = new FrameSpring(Apply), Open = open, At = open ? 0 : 1, Done = done, Fades = fades };
         Folds.AddOrUpdate(element, fold);
         element.MinHeight = 0;
+        // 定了高的一块在比它高的格子里默认居中：收得比负的行距还矮时会浮在当中，上下各露一丝灰
+        element.VerticalAlignment = VerticalAlignment.Top;
         if (open)
         {
             element.Height = 0;
             element.Margin = new Thickness(margin.Left, margin.Top - rest, margin.Right, margin.Bottom);
+            PullNext(element);
         }
 
-        FoldFade(element, open);
+        FoldFade(fold, open);
         fold.Spring.Start(fold.At, open ? 1 : 0, settle);
     }
 
-    /// <summary>展开 / 收起时的淡：展开从透明起，半路反过来从眼下的透明度接着。</summary>
-    private static void FoldFade(FrameworkElement element, bool open)
+    /// <summary>被前面正在收的行往上拉着的那一块：原来的外边距、眼下给它写的（别处改过就按新的算）。</summary>
+    private static readonly ConditionalWeakTable<FrameworkElement, StrongBox<(Thickness Own, Thickness Set)>> Pulled = new();
+
+    /// <summary>
+    /// 连进框里的行上边距是负的行距：高收到比行距还小时，StackPanel 里它占的地方不会变成负的，每一行都剩一截空，最后那一下才跳没
+    /// （真机逐帧量到的：两行剩 16）。差的这一截让紧跟着的那一块多往上挪，挨个传下去，到第一块没在动的为止。
+    /// </summary>
+    private static void PullNext(FrameworkElement element)
     {
-        if (open && Folds.TryGetValue(element, out var fold) && fold.At <= 0)
+        if (VisualTreeHelper.GetParent(element) is not StackPanel panel)
         {
-            SettleIn(element);
+            return;
+        }
+
+        var lack = 0d;
+        var passed = false;
+        foreach (var child in panel.Children)
+        {
+            passed |= ReferenceEquals(child, element);
+            if (child is not FrameworkElement one || one.Visibility == Visibility.Collapsed)
+            {
+                continue;
+            }
+
+            // 外边距在界面那头是单精度的，读回来和写进去的差一点点
+            var own = Pulled.TryGetValue(one, out var pulled) && Math.Abs(pulled.Value.Set.Top - one.Margin.Top) < 0.01 ? pulled.Value.Own : one.Margin;
+            if (lack > 0)
+            {
+                var set = new Thickness(own.Left, own.Top - lack, own.Right, own.Bottom);
+                Pulled.AddOrUpdate(one, new StrongBox<(Thickness, Thickness)>((own, set)));
+                one.Margin = set;
+            }
+            else if (pulled is not null)
+            {
+                Pulled.Remove(one);
+                one.Margin = own;
+            }
+
+            var folding = Folds.TryGetValue(one, out _);
+            if (passed && !folding)
+            {
+                return;
+            }
+
+            lack = folding ? Math.Max(0, -(one.Height + own.Top - lack + own.Bottom)) : 0;
+        }
+    }
+
+    /// <summary>
+    /// 刚摆出来就是停稳的样子：WinUI 的开关第一次套模板时，「开」那一态也照放 0.1 秒左右的动画——换页、重建之后整页的开关先灰一下再变成强调色
+    /// （mac 换页是整页当场换好）。头一次排好版时把每组状态的动画跳到底，之后拨它照常动。
+    /// </summary>
+    public static T StartSettled<T>(T control) where T : Control
+    {
+        control.Loaded += OnFirstLoaded;
+        return control;
+    }
+
+    private static void OnFirstLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Control control)
+        {
+            return;
+        }
+
+        control.Loaded -= OnFirstLoaded;
+        if (VisualTreeHelper.GetChildrenCount(control) == 0 || VisualTreeHelper.GetChild(control, 0) is not FrameworkElement root)
+        {
+            return;
+        }
+
+        foreach (var group in VisualStateManager.GetVisualStateGroups(root))
+        {
+            try
+            {
+                group.CurrentState?.Storyboard?.SkipToFill();
+            }
+            catch (Exception ex)
+            {
+                // 那一组没在放：没什么可跳的
+                Log.Warn($"motion.settle-failed {ex.GetType().Name}");
+            }
+        }
+    }
+
+    /// <summary>展开 / 收起时的淡：展开从透明起，半路反过来从眼下的透明度接着。</summary>
+    private static void FoldFade(Folding fold, bool open)
+    {
+        if (open && fold.At <= 0)
+        {
+            SettleIn(fold.Fades);
         }
         else
         {
-            Crossfade(element, open, fromZero: false, animate: true);
+            Crossfade(fold.Fades, open, fromZero: false, animate: true);
         }
     }
 
