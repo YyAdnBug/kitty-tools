@@ -4,7 +4,7 @@
 //   · 重新开始；
 //   · 退出。
 // 前两种都先把出问题的库（连 -wal、-shm）挪进 damaged-日期-时间\（一律不删），用备份时再把当时的图片拷一份进去；
-// 重新开始时图片目录和备份目录整个挪进去（旧的一整套都留着），再把里面设置与数据的自动备份拷一份回原处。
+// 重新开始时图片目录和备份目录整个挪进去（旧的一整套都留着）。
 // 只问一次：恢复 / 重新开始之后再开还失败就抛出去，不循环。
 // REVIEW R64 B：启动时不当场问（以前在 UI 线程上同步等 ContentDialog：等不到，XamlRoot 也还是空的，
 // 异常被当成「退出」，App 一声不响就退了）。OpenWithRecovery 只判断、记下 Needed；界面起来以后
@@ -298,6 +298,21 @@ internal static class Recovery
         }
     }
 
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
+            // 删不掉也没关系（恢复时会被覆盖）。
+        }
+    }
+
     /// <summary>
     /// 重新开始时 backups\ 整个挪走了：里面设置与数据的自动备份（JSON，每天的和导入前的）拷一份回原处，设置里「从备份恢复」直接选得到
     /// （mac bringBackSettingsBackups）。一份拷不成不连累别的；挪开的那份还在。
@@ -315,21 +330,6 @@ internal static class Recovery
             {
                 Log.Warn($"recovery.settings-backup-not-back {ex.GetType().Name}");
             }
-        }
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        catch
-        {
-            // 删不掉也没关系（恢复时会被覆盖）。
         }
     }
 }

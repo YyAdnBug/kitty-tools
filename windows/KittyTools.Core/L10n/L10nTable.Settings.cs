@@ -489,8 +489,6 @@ public static partial class L10nTable
         ("本机的局域网 / 内网地址和外网地址（外网要联网查）：Enter 粘贴，Ctrl+Enter 只复制",
             "This PC’s local network and public addresses (the public one is looked up online): Enter pastes, Ctrl+Enter copies only"),
         ("关键词 + 空格 + 要搜的字：网页搜索（设置 › 启动器 里能加能改）", "Keyword + space + search text: web search (add and edit in Settings › Launcher)"),
-        ("系统命令（锁定、睡眠、关闭显示器、屏保、回收站、注销、重启、关机、音量）：中文、英文、拼音都能搜",
-            "System commands (lock, sleep, turn off display, screen saver, Recycle Bin, sign out, restart, shut down, volume): searchable in English, Chinese, or pinyin"),
         ("打开 / 关闭操作菜单：这条的全部操作、导出、清空历史（→ 要在搜索词末尾按；在「导出」上按 → 或 Enter 进去）",
             "Open / close the actions menu: all actions for this item, export, clear history (press → at the end of the search text; press → or Enter on Export to go in)"),
         ("删除（Ctrl+Z 撤销）", "Delete (Ctrl+Z to undo)"),

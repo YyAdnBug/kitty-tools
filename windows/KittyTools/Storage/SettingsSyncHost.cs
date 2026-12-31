@@ -4,6 +4,7 @@
 // 存过的键、透传、改的时刻都跟着 settings.json 一起存（D6）。落了同步来的设置之后照常 Save：ShellRuntime 看着 Changed
 // 自己跟上（热键重注册、外观和强调色、功能起停、停用名单、自动检查更新，同导入），剪贴板历史当场按新的保留天数、图片上限清一遍；清掉了几条、
 // 两个快捷键撞了同一个组合都用轻提示说一声（Tell）。
+using KittyTools.Core;
 using KittyTools.Core.Sync;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
