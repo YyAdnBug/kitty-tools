@@ -396,19 +396,23 @@ internal sealed partial class SettingsWindow : Window
     /// </summary>
     private readonly List<Action> _releases = new();
 
-    private void OnWindowActivated(object sender, Microsoft.UI.Xaml.WindowActivatedEventArgs args)
+    /// <summary>选中的分段：窗口在前台是强调色、退到后台是中性灰（mac）。进出前台时换；窗口在后台时重建了页（同步改了设置）也走一遍。</summary>
+    private void MarkSegments()
     {
-        _active = args.WindowActivationState != WindowActivationState.Deactivated;
-        // 侧栏选中块：在前台是强调色、在后台退成中性浅灰（mac controlActiveState）
-        UpdateNavSelection();
-        // ponytail: 只在进出前台时换；窗口在后台时整页重建（同步改了设置）新建的那几颗还是强调色，再点回来又退一次后台才变灰。要管就在 BuildPage 末尾也走一遍
         var controls = new List<Control>();
         CollectControls(Content, controls);
         foreach (var segment in controls.OfType<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>())
         {
             SettingsUi.SegmentActive(segment, _active);
         }
+    }
 
+    private void OnWindowActivated(object sender, Microsoft.UI.Xaml.WindowActivatedEventArgs args)
+    {
+        _active = args.WindowActivationState != WindowActivationState.Deactivated;
+        // 侧栏选中块：在前台是强调色、在后台退成中性浅灰（mac controlActiveState）
+        UpdateNavSelection();
+        MarkSegments();
         if (!_active)
         {
             PeekingCat.RestAll();
@@ -1323,12 +1327,16 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>授权行最右边那个标记：已授权绿色实心勾，没授权橙色「!」（mac PermissionStatus checkmark.circle.fill / exclamationmark.circle.fill）。</summary>
-    /// <remarks>kind：这扇窗开着时从没授权变成授权（去系统设置里打开了回来），新的勾弹一下（mac symbolEffect(.bounce, value: granted)）。</remarks>
+    /// <remarks>
+    /// kind：这扇窗开着时从没授权变成授权（去系统设置里打开了回来），「!」换成勾、换上的弹一下（mac contentTransition(.symbolEffect(.replace)) +
+    /// symbolEffect(.bounce, value: granted)）。页面是重建的：先摆原来那个符号，排进页面那一刻再换。
+    /// </remarks>
     private FontIcon PermissionMark(string kind, bool granted)
     {
+        static string Glyph(bool allowed) => allowed ? Glyphs.CheckCircle : "\uE783";
         var mark = new FontIcon
         {
-            Glyph = granted ? Glyphs.CheckCircle : "\uE783",
+            Glyph = Glyph(granted),
             FontSize = 16,
             Foreground = granted ? Theme.Success() : Theme.Caution(),
             VerticalAlignment = VerticalAlignment.Center,
@@ -1336,7 +1344,8 @@ internal sealed partial class SettingsWindow : Window
         AutomationProperties.SetName(mark, granted ? T("已授权") : T("未授权"));
         if (_permissionsShown.TryGetValue(kind, out var before) && before != granted)
         {
-            Motion.Cheer(mark, 0);
+            mark.Glyph = Glyph(before);
+            mark.Loaded += (_, _) => Motion.SwapCheer(mark, Glyph(granted));
         }
 
         _permissionsShown[kind] = granted;
@@ -5319,6 +5328,7 @@ internal sealed partial class SettingsWindow : Window
             }
 
             SettingsService.Save();
+            RedrawBinding(conflict.Action ?? CommandPrefix + conflict.Command);
             Log.Info($"settings.hotkey-reassign from={(conflict.Command is null ? "global" : "command")}");
             // 没在录（右键「恢复默认」撞的）：热键现在就注册着，先放掉对方那个
             if (_recordingAction is null)
@@ -5328,6 +5338,18 @@ internal sealed partial class SettingsWindow : Window
 
             again();
         } : null);
+
+    /// <summary>
+    /// 「改给这个」清掉了对方的键：对方那一格就在这一页上的话当场重画（mac 每个录制框都听 center.generation）。接着又和第三个撞上时这一页不重建，
+    /// 不画的话那一行一直写着已经没有了的键。
+    /// </summary>
+    private void RedrawBinding(string action)
+    {
+        if (_hotKeyBoxes.TryGetValue(action, out var box))
+        {
+            ShowBinding(box, action);
+        }
+    }
 
     /// <summary>录制被拒的橙字读屏看不到：主动播报一次（PLAN-v23 H10，mac AccessibilityNotification.Announcement）。</summary>
     private void Announce(string action, string? message)
@@ -5358,23 +5380,25 @@ internal sealed partial class SettingsWindow : Window
             return;
         }
 
-        // 写着「改给这个」时单按 Enter = 点它；按住不放连发过来的不算（mac guard !event.isARepeat）
-        if (e.Key == VirtualKey.Enter && _reassign is { } offer && offer.Action == action && HeldModifiers().Length == 0)
+        var key = (uint)e.Key;
+        // 按住不放的自动连发不算新按的一下（mac guard !event.isARepeat）：会撞的组合按住时，橙字反复重写、读屏反复念。修饰键照收（只换框里的键帽）
+        if (e.KeyStatus.WasKeyDown && !HotKeyRules.IsModifierKey(key))
         {
-            if (!e.KeyStatus.WasKeyDown)
-            {
-                offer.Take();
-            }
-
             return;
         }
 
-        var key = (uint)e.Key;
         var modifiers = HotKeyModifiers.None;
         if (IsDown(VirtualKey.Control)) modifiers |= HotKeyModifiers.Control;
         if (IsDown(VirtualKey.Menu)) modifiers |= HotKeyModifiers.Alt;
         if (IsDown(VirtualKey.Shift)) modifiers |= HotKeyModifiers.Shift;
         if (IsDown(VirtualKey.LeftWindows) || IsDown(VirtualKey.RightWindows)) modifiers |= HotKeyModifiers.Win;
+        // 写着「改给这个」时单按 Enter = 点它
+        if (e.Key == VirtualKey.Enter && modifiers == HotKeyModifiers.None && _reassign is { } offer && offer.Action == action)
+        {
+            offer.Take();
+            return;
+        }
+
         RecordKey(action, key, modifiers);
     }
 
@@ -5404,8 +5428,7 @@ internal sealed partial class SettingsWindow : Window
                 FeedRecordTaps(action);
             }
 
-            // 按住的修饰键在框里实时显示成键帽（PLAN-v23 H4，mac held）；不另写橙字
-            SetHotKeyMessage(action, null);
+            // 按住的修饰键在框里实时显示成键帽（PLAN-v23 H4，mac held）；上一次的橙字和「改给这个」留着，到下一次真按键才换（mac flagsChanged 不动 message）
             ShowHeld(action);
             return;
         }
@@ -5822,7 +5845,7 @@ internal sealed partial class SettingsWindow : Window
     /// </summary>
     private FrameworkElement UpdateRow()
     {
-        _updateRowState = (AutoUpdater.IsBusy, UpdateService.State, UpdateService.AvailableVersion, UpdateService.OfferedVersion, AutoUpdater.Installed);
+        _updateRowState = (AutoUpdater.IsBusy, UpdateService.State, UpdateService.AvailableVersion, UpdateService.OfferedVersion, AutoUpdater.IsReopening ? null : AutoUpdater.Installed);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         TextBlock Text(string text, Brush? brush = null) => new()
         {
@@ -5858,6 +5881,12 @@ internal sealed partial class SettingsWindow : Window
             row.Children.Add(_updateProgressText);
             row.Children.Add(_updateCancel);
             StartUpdateTicker();
+        }
+        else if (AutoUpdater.IsReopening)
+        {
+            // 点了「现在重新打开」：最多试 10 秒，这期间不能再点
+            row.Children.Add(new ProgressRing { Width = 16, Height = 16, IsActive = true, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(Text(T("正在重新打开…")));
         }
         else if (AutoUpdater.Installed is { } installed)
         {
@@ -6184,6 +6213,12 @@ internal sealed partial class SettingsWindow : Window
                     VerticalAlignment = VerticalAlignment.Center,
                     Visibility = expanded ? Visibility.Collapsed : Visibility.Visible,
                 };
+                if (expanded)
+                {
+                    // 一开始展开着的那一版：先压成透明，第一次收起时它才是淡进来的
+                    Motion.Crossfade(oneLine, show: false, fromZero: false, animate: false);
+                }
+
                 Grid.SetColumn(oneLine, 2);
                 head.Children.Add(oneLine);
                 var when = new TextBlock

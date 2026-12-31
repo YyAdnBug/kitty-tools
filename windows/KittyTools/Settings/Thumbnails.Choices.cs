@@ -205,7 +205,7 @@ internal static partial class Thumbnails
     public static FrameworkElement ClipboardImageRows(bool shows)
     {
         var desk = Desk();
-        Place(desk, ShadowBlock(46, 34, 2.5), 13, 5);
+        Place(desk, ShadowBlock(46, 36, 2.5), 13, 5);
         var top = 8.0;
         Row(26);
         if (shows)

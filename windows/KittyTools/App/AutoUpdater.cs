@@ -103,6 +103,13 @@ internal static class AutoUpdater
     public static async Task StartAsync(bool fromPage = false)
     {
         await StoppedAsync();
+        // 点的是早先那条提示上的「更新」：那一版已经装好了，只差重新打开
+        if (Installed is not null)
+        {
+            ShowInstalled();
+            return;
+        }
+
         if (IsBusy)
         {
             _fromPage = fromPage;
@@ -355,24 +362,69 @@ internal static class AutoUpdater
         await ReopenAsync(Path.Combine(installDir, "KittyTools.exe"), found.Name);
     }
 
-    /// <summary>装好了、没能自己重开的那一版（mac .installed）：关于页写「已装好」和「现在重新打开」。</summary>
+    /// <summary>
+    /// 装好了、没能自己重开的那一版（mac .installed）：关于页写「已装好」和「现在重新打开」；别处不再提「更新到 x」、不再查（OfferedVersion、
+    /// CheckAsync）——再装一遍会撞上还在跑的自己（KittyTools.exe.old），报没装成。
+    /// </summary>
     public static string? Installed => _installed?.Name;
 
     private static (string Exe, string Name)? _installed;
 
-    /// <summary>关于页的「现在重新打开」：再走一遍重开。</summary>
-    public static void Reopen()
+    /// <summary>点了「现在重新打开」，正在试（最多 20 次、每次隔半秒）：关于页写「正在重新打开…」，挡住连点。</summary>
+    public static bool IsReopening { get; private set; }
+
+    /// <summary>关于页的「现在重新打开」：再走一遍重开。试的时候 Installed 还在，别处不会又变回「有新版本」。</summary>
+    public static async void Reopen()
+    {
+        if (_installed is not { } installed || IsReopening)
+        {
+            return;
+        }
+
+        // 关于页点的：又取消了的话页上写着，不另弹
+        _fromPage = true;
+        IsReopening = true;
+        UpdateService.NotifyChanged();
+        try
+        {
+            await ReopenAsync(installed.Exe, installed.Name);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("update.reopen-failed", ex);
+        }
+
+        // 走到这里 = 没退成（退出的话进程已经在收尾，画不画都一样）
+        IsReopening = false;
+        UpdateService.NotifyChanged();
+    }
+
+    /// <summary>「新版本 x 已装好」：没能自己重开、退出被取消、装好以后又点「检查更新」「更新」都说这一句（mac showInstalled）。</summary>
+    public static void ShowInstalled()
     {
         if (_installed is { } installed)
         {
-            _installed = null;
-            UpdateService.NotifyChanged();
-            _ = ReopenAsync(installed.Exe, installed.Name);
+            NoticeHost.Show(T("新版本 {0} 已装好", installed.Name), T("退出后重新打开即生效"), NoticeTone.Success);
         }
     }
 
     private static async Task ReopenAsync(string exe, string name)
     {
+        // 便签有改动落不下去、选了「取消」：不退、也不起新的（mac quitCancelled）。要在让出单实例、拉起新进程之前问——
+        // 起了再问，取消以后就是新旧两个一起跑、同时写一份数据
+        if (!NotesHost.ConfirmQuit())
+        {
+            Log.Warn("update.reopen-cancelled");
+            _installed = (exe, name);
+            UpdateService.NotifyChanged();
+            if (!_fromPage)
+            {
+                ShowInstalled();
+            }
+
+            return;
+        }
+
         // 先把互斥量和转发服务让出来，不然新进程会以为自己才是第二个实例、转发完就退出。
         SingleInstance.Release();
         TryDeleteFile(RelaunchRecord);
@@ -412,7 +464,7 @@ internal static class AutoUpdater
 
         _installed = (exe, name);
         UpdateService.NotifyChanged();
-        NoticeHost.Show(T("新版本 {0} 已装好", name), T("退出后重新打开即生效"), NoticeTone.Success);
+        ShowInstalled();
     }
 
     /// <summary>重新打开的每一步记在这里（Core UpdateRelaunch），新开的读完就删。</summary>
@@ -623,7 +675,8 @@ internal static class AutoUpdater
     {
         if (ShellRuntime.Instance is { } runtime)
         {
-            runtime.Exit();
+            // 便签在拉起新进程之前问过了（ReopenAsync）：这时候再问、再取消就晚了
+            runtime.Exit(confirmed: true);
         }
         else
         {

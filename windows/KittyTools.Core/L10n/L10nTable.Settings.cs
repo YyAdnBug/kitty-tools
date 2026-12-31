@@ -996,6 +996,8 @@ public static partial class L10nTable
         ("换回系统截图、录屏的文件夹", "Go back to the system screenshot and recording folders"),
         // 撞键「改给这个」（R462）
         ("清掉原来的，把这个组合设给这一个（Enter）", "Remove it there and use it here (Enter)"),
+        // 关于页：装好了、点了「现在重新打开」正在试
+        ("正在重新打开…", "Reopening…"),
         // 速查表（PLAN-v73 R466）
         ("选几扇窗口，松开 Ctrl 一起截（空隙是透明的）", "Pick several windows; release Ctrl to capture them together (gaps are transparent)"),
         ("移动选区 1 像素（按住 Shift 10 像素）；先点一下边或角，就只动它", "Move the selection 1 pixel (10 with Shift); click an edge or corner first to move only that"),

@@ -314,14 +314,9 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        var fade = new DoubleAnimation
-        {
-            From = from,
-            To = to,
-            Duration = new Duration(TimeSpan.FromSeconds(0.3)),
-            EnableDependentAnimation = true,
-            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
-        };
+        var fade = new DoubleAnimationUsingKeyFrames { EnableDependentAnimation = true };
+        fade.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = from });
+        fade.KeyFrames.Add(new SplineDoubleKeyFrame { KeyTime = TimeSpan.FromSeconds(0.3), Value = to, KeySpline = Motion.OutSpline() });
         Storyboard.SetTarget(fade, ring);
         Storyboard.SetTargetProperty(fade, "Opacity");
         var storyboard = new Storyboard();

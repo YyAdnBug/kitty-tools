@@ -231,6 +231,7 @@ internal sealed partial class SettingsWindow
             {
                 SettingsService.Current.ScreenshotKeys = ShotKeys.Set(SettingsService.Current.ScreenshotKeys, owner.Id, null);
                 SettingsService.Save();
+                RedrawBinding(ShotPrefix + owner.Id);
                 Log.Info("settings.hotkey-reassign from=shot");
                 RecordShotKey(action, key, modifiers);
             });

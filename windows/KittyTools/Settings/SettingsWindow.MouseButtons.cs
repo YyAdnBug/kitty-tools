@@ -29,7 +29,7 @@ internal sealed partial class SettingsWindow
     private static readonly MouseButton PlainMiddle = new(MouseButton.Middle);
 
     /// <summary>「添加别的键…」那一行里换来换去的几样。</summary>
-    private sealed record MouseAddParts(Button Add, TextBlock Prompt, Button Cancel, TextBlock Message);
+    private sealed record MouseAddParts(Control Add, TextBlock Prompt, Control Cancel, TextBlock Message);
 
     private readonly Dictionary<MouseButton, (Border Row, DropDownButton Picker)> _mouseRows = new();
     private MouseAddParts? _mouseAdd;
@@ -397,8 +397,9 @@ internal sealed partial class SettingsWindow
     private Border MouseAddRow()
     {
         var ink = new SolidColorBrush(Theme.AccentTextColor);
-        // 强调色的文字按钮，没有底（mac Button(systemImage: "plus") + .plain）
-        var add = new Button
+        // 强调色的文字按钮，没有底（mac Button(systemImage: "plus") + .plain + .pointerStyle(.link)）：HyperlinkButton 自带手形
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var add = new HyperlinkButton
         {
             Content = new StackPanel
             {
@@ -414,7 +415,8 @@ internal sealed partial class SettingsWindow
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        SettingsUi.Plain(add);
+        add.Resources["HyperlinkButtonBackgroundPointerOver"] = clear;
+        add.Resources["HyperlinkButtonBackgroundPressed"] = clear;
         AutomationProperties.SetName(add, T("添加别的键…"));
         var prompt = new TextBlock
         {

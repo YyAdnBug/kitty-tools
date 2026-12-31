@@ -88,13 +88,9 @@ internal static partial class EmojiChoice
                 ring.Color = Color.FromArgb(0, accent.R, accent.G, accent.B);
             }
 
-            var fade = new ColorAnimation
-            {
-                To = target,
-                Duration = new Duration(TimeSpan.FromSeconds(MotionCurves.FadeInSeconds)),
-                EnableDependentAnimation = true,
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
-            };
+            var fade = new ColorAnimationUsingKeyFrames { EnableDependentAnimation = true };
+            fade.KeyFrames.Add(new DiscreteColorKeyFrame { KeyTime = TimeSpan.Zero, Value = ring.Color });
+            fade.KeyFrames.Add(new SplineColorKeyFrame { KeyTime = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds), Value = target, KeySpline = Motion.OutSpline() });
             Storyboard.SetTarget(fade, ring);
             Storyboard.SetTargetProperty(fade, "Color");
             var storyboard = new Storyboard();

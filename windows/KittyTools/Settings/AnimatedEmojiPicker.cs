@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace KittyTools;
@@ -26,6 +27,9 @@ internal static class AnimatedEmojiPicker
     private const double Cell = 48;
     private const double Spacing = 4;
     private const int Batch = 72;
+
+    /// <summary>mac Style.Curve.tab：easeOut 0.2 秒。</summary>
+    private const double TabSeconds = 0.2;
 
     /// <summary>露出来的那一块（约 340 高）放得下几个、再多一行：跳到一段时它后面至少补这么多，不然停不到那一段的顶上。</summary>
     private const int Screenful = 8 * Columns;
@@ -128,6 +132,8 @@ internal static class AnimatedEmojiPicker
         var filled = shown.Select(_ => 0).ToList();
         // 点了底下哪一段（-1 = 没点、或者已经自己滚开了）
         var wanted = -1;
+        // 正滚去点了的那一段
+        var jumping = false;
         var dispatcher = DispatcherQueue.GetForCurrentThread();
 
         // 补到第 upTo 段为止（含）；batch 给了就只补这么多个
@@ -182,7 +188,7 @@ internal static class AnimatedEmojiPicker
                     Width = 30,
                     Height = 30,
                     CornerRadius = new CornerRadius(15),
-                    BackgroundTransition = Motion.Reduced ? null : new BrushTransition { Duration = TimeSpan.FromSeconds(0.2) },
+                    BackgroundTransition = Motion.Reduced ? null : new BrushTransition { Duration = TimeSpan.FromSeconds(TabSeconds) },
                     Child = new TextBlock
                     {
                         Text = CategoryGlyphs.GetValueOrDefault(id, "•"),
@@ -232,15 +238,39 @@ internal static class AnimatedEmojiPicker
 
             FillSections(last, int.MaxValue);
             wanted = index;
-            grids[index].UpdateLayout();
+            scroll.UpdateLayout();
             var top = grids[index].TransformToVisual(content).TransformPoint(default).Y;
-            scroll.ChangeView(null, top, null, !animated);
+            if (animated)
+            {
+                // mac withAnimation(Style.Curve.tab)：滚和底下那颗亮起来都是 0.2 秒；途中只有要去的那一段亮着，不一段段亮过去
+                Motion.StopScroll(scroll);
+                jumping = true;
+                Motion.ScrollTo(scroll, top, TabSeconds, done: () => jumping = false);
+            }
+            else
+            {
+                scroll.ChangeView(null, top, null, disableAnimation: true);
+            }
+
             Highlight(index);
         }
 
+        // 滚到一半自己拨滚轮、拖滚动条、用手指滚：停在眼下，跟着手走
+        void TakeOver()
+        {
+            if (jumping)
+            {
+                wanted = -1;
+                Motion.StopScroll(scroll);
+            }
+        }
+
+        scroll.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, _) => TakeOver()), handledEventsToo: true);
+        scroll.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => TakeOver()), handledEventsToo: true);
+        scroll.DirectManipulationStarted += (_, _) => TakeOver();
         scroll.ViewChanged += (_, args) =>
         {
-            if (results.Visibility == Visibility.Visible)
+            if (results.Visibility == Visibility.Visible || jumping)
             {
                 return;
             }
@@ -282,6 +312,7 @@ internal static class AnimatedEmojiPicker
             results.Visibility = searching ? Visibility.Visible : Visibility.Collapsed;
             bar.Opacity = searching ? 0.4 : 1;
             bar.IsHitTestVisible = !searching;
+            Motion.StopScroll(scroll);
             scroll.ChangeView(null, 0, null, true);
             if (!searching)
             {
