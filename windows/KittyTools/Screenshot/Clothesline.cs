@@ -962,7 +962,16 @@ internal static partial class Clothesline
                 card.Conceal();
             }
 
-            card.Show();
+            if (comingOut && Motion.Reduced)
+            {
+                // 关了动画效果：不掉、不晃，整张连阴影淡进来 0.12 s（mac D1）
+                WindowReveal.WhenDrawn(card, card.Show, fades: true);
+            }
+            else
+            {
+                card.Show();
+            }
+
             card.PlaceAgain();
         }
 
@@ -1046,7 +1055,7 @@ internal static partial class Clothesline
     /// </summary>
     private static bool Suppressed(WorkArea monitor)
         => ScreenshotSession.IsActive || ScrollingCapture.Active || StatusScreenHost.Active || LongAnnotateWindow.IsOpen ||
-           NoticeRules.HidesInFullScreen(true, NoticeHost.ForegroundBounds(), monitor, pinned: false);
+           NoticeFullScreen.Covers(monitor);
 
     // ---- 逐帧（弹簧、坠下、收起；全静下来就停，Whisker §8）
 

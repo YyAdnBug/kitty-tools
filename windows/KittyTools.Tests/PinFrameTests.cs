@@ -56,6 +56,22 @@ public sealed class PinFrameTests
     }
 
     [TestMethod]
+    public void ZoomSliderIsLogarithmicAndStaysInRange()
+    {
+        var range = PinFrame.ZoomRange(400, 300);
+        Assert.AreEqual((0.1, 5.0), range);
+        // 正中间是两头的几何平均：√(0.1 × 5) ≈ 0.71；两头到头，出不了范围
+        Assert.AreEqual(0.71, PinFrame.ZoomAt((Math.Log(0.1) + Math.Log(5)) / 2, range), 1e-9);
+        Assert.AreEqual(0.1, PinFrame.ZoomAt(Math.Log(0.1), range), 1e-9);
+        Assert.AreEqual(5, PinFrame.ZoomAt(Math.Log(5) + 1, range), 1e-9);
+        Assert.AreEqual(1, PinFrame.ZoomAt(0, range), 1e-9);
+        // 宽高都不小于 24；本来就比 24 小的不能再缩
+        Assert.AreEqual(0.24, PinFrame.ZoomRange(100, 200).Low, 1e-9);
+        Assert.AreEqual(0.48, PinFrame.ZoomRange(400, 50).Low, 1e-9);
+        Assert.AreEqual(1, PinFrame.ZoomRange(20, 300).Low, 1e-9);
+    }
+
+    [TestMethod]
     public void ZoomingDoesNotDrift()
     {
         // 期望值照 mac ScreenshotBatch7Tests.pinZoomDoesNotDrift：以中心放大 6 档再缩小 6 档，位置和大小都差不过 1

@@ -383,6 +383,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
         // 先于网格看到按键（方向键、Enter、Delete 在这里认，不让卡片 / 滚动区拿去）。
         _root.PreviewKeyDown += OnPreviewKeyDown;
+        Activated += OnActivated;
         _history.Changed += OnHistoryChanged;
         _history.ThumbnailChanged += OnThumbnailChanged;
         _history.TextRead += OnTextRead;
@@ -400,6 +401,7 @@ internal sealed partial class ShotHistoryWindow : Window
         };
         WindowRelease.OnClosed(this, () =>
         {
+            Activated -= OnActivated;
             _history.Changed -= OnHistoryChanged;
             _history.ThumbnailChanged -= OnThumbnailChanged;
             _history.TextRead -= OnTextRead;
@@ -518,6 +520,20 @@ internal sealed partial class ShotHistoryWindow : Window
             },
             T("筛选"));
         Rebuild(resetPaging: true);
+    }
+
+    /// <summary>退到后台时分段里选中的那一段变灰，回来换回强调色（同设置窗，mac 系统分段控件）。</summary>
+    private void OnActivated(object sender, Microsoft.UI.Xaml.WindowActivatedEventArgs args)
+    {
+        if (_filterHost.Child is not Border { Child: StackPanel segments })
+        {
+            return;
+        }
+
+        foreach (var segment in segments.Children.OfType<ToggleButton>())
+        {
+            SettingsUi.SegmentActive(segment, args.WindowActivationState != WindowActivationState.Deactivated);
+        }
     }
 
     /// <summary>截图功能关掉时收起（mac applyFeatures）。</summary>
@@ -1633,7 +1649,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
         try
         {
-            var (text, _) = await OcrService.RecognizeAsync(
+            var (text, lines) = await OcrService.RecognizeAsync(
                 image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines);
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -1647,13 +1663,12 @@ internal sealed partial class ShotHistoryWindow : Window
                 ClipboardService.Instance?.Store.RecordOwnText(text);
             }
 
-            var preview = text.Replace('\n', ' ').Trim();
-            NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Success);
+            TextProofWindow.NotifyCopied(text, Task.FromResult<byte[]?>(png), image.Width, image.Height, lines);
         }
         catch (Exception ex)
         {
             Log.Error("shots.ocr-failed", ex);
-            NoticeHost.Show(T("识字失败"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
         }
     }
 
@@ -1698,7 +1713,7 @@ internal sealed partial class ShotHistoryWindow : Window
         }
 
         history.Remove(items.Select(item => item.Id).ToList(), undoable: true);
-        NoticeHost.Show(T("已删除 {0} 条", items.Count), string.Empty, NoticeTone.Normal, new NoticeAction(T("撤销"), () =>
+        NoticeHost.ShowWith(T("已删除 {0} 条", items.Count), string.Empty, NoticeTone.Normal, Glyphs.Delete, null, new NoticeAction(T("撤销"), () =>
         {
             if (_current is { } window)
             {
@@ -1745,9 +1760,10 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         var control = IsDown(Windows.System.VirtualKey.Control);
         var shift = IsDown(Windows.System.VirtualKey.Shift);
-        // 在搜索框里打字、焦点在按钮 / 筛选上时，方向键、Enter、Delete、Ctrl+C / A 让给它们。
-        var busy = e.OriginalSource is TextBox or ButtonBase;
+        // 在搜索框里打字时，方向键、Enter、Delete、Ctrl+C / A / Z 都让给它；焦点在按钮、筛选上时只让出按得动它们的那几个（方向键、Enter、空格）。
         var key = e.Key;
+        var busy = e.OriginalSource is TextBox || (e.OriginalSource is ButtonBase &&
+            (Direction(key) is not null || key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Space));
         if (control && key is >= Windows.System.VirtualKey.Number1 and <= Windows.System.VirtualKey.Number4)
         {
             PickFilter(key - Windows.System.VirtualKey.Number1);
