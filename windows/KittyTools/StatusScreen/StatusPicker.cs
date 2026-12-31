@@ -48,6 +48,7 @@ internal sealed class StatusPicker : Window
     private readonly List<Border> _cards = new();
     private readonly List<Grid> _pictures = new();
     private readonly List<Border> _rings = new();
+    private readonly List<Border> _hovers = new();
     private readonly List<TextBlock> _labels = new();
     private readonly List<FrameworkElement> _previews = new();
     private List<StatusPreset> _presets = new();
@@ -225,6 +226,7 @@ internal sealed class StatusPicker : Window
             _cards.Clear();
             _pictures.Clear();
             _rings.Clear();
+            _hovers.Clear();
             _labels.Clear();
             _previews.Clear();
             if (restoreForeground && _previous != default)
@@ -247,6 +249,7 @@ internal sealed class StatusPicker : Window
         _cards.Clear();
         _pictures.Clear();
         _rings.Clear();
+        _hovers.Clear();
         _labels.Clear();
         _previews.Clear();
         const int perRow = StatusScreenRules.PickerColumns;
@@ -351,13 +354,20 @@ internal sealed class StatusPicker : Window
         var stack = new StackPanel();
         stack.Children.Add(picture);
         stack.Children.Add(line);
-        var card = new Border
+        // 悬停底一直铺着、平时透明，动的是透明度（不用画刷过渡：那是匀速的，关了系统动画时还得跳）
+        var hover = new Border
         {
             CornerRadius = new CornerRadius(StatusScreenRules.CardRadius + StatusScreenRules.PickerRing),
-            Background = new SolidColorBrush(Colors.Transparent),
-            BackgroundTransition = Motion.Reduced ? null : new BrushTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds) },
-            Child = stack,
+            Background = Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 128, 128, 128)),
+            IsHitTestVisible = false,
         };
+        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(hover).Opacity = 0f;
+        _hovers.Add(hover);
+        var layers = new Grid();
+        layers.Children.Add(hover);
+        layers.Children.Add(stack);
+        // 透明的底：整格都算指针停在上面、都能点
+        var card = new Border { Background = new SolidColorBrush(Colors.Transparent), Child = layers };
         AutomationProperties.SetName(card, T("{0}，{1}", StatusPresets.DisplayTitle(preset), StatusPresets.Summary(preset)));
         card.PointerEntered += (_, _) => Hover(index);
         card.PointerExited += (_, _) =>
@@ -371,20 +381,20 @@ internal sealed class StatusPicker : Window
         return card;
     }
 
+    /// <summary>
+    /// 指针停到第 index 张上（-1 = 走了）：整格的淡底 easeOut 0.10 淡进淡出，关了系统动画也照样淡（mac withAnimation(Curve.hover)）；
+    /// 选中的不铺（mac：hovered == index &amp;&amp; !selected）。
+    /// </summary>
     private void Hover(int index)
     {
+        var previous = _hovered;
         _hovered = index;
-        PaintHover();
-    }
-
-    /// <summary>悬停的那张整格铺淡底，选中的不铺（mac：hovered == index &amp;&amp; !selected）。</summary>
-    private void PaintHover()
-    {
-        for (var index = 0; index < _cards.Count; index++)
+        for (var i = 0; i < _hovers.Count; i++)
         {
-            _cards[index].Background = index == _hovered && index != _selection
-                ? Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 128, 128, 128))
-                : new SolidColorBrush(Colors.Transparent);
+            if (i == previous || i == index)
+            {
+                Motion.Hover(_hovers[i], i == index && i != _selection);
+            }
         }
     }
 
@@ -410,9 +420,9 @@ internal sealed class StatusPicker : Window
             Motion.FadeAlong(_rings[i], selected ? 1f : 0f, curve);
             Motion.Zoom(_pictures[i], selected ? (float)StatusScreenRules.PickerSelectedScale : 1f, curve);
             Motion.InkTo(_labels[i], selected ? Theme.PrimaryText() : Theme.SecondaryText(), curve);
+            // 指针底下的这张被选中 / 选走：淡底跟着同一条走（mac .animation(motion, value: selected) 也管着它）
+            Motion.FadeAlong(_hovers[i], i == _hovered && !selected ? 1f : 0f, curve);
         }
-
-        PaintHover();
 
         // 选中的那一行被挡住才滚（mac RevealsSelection）：键盘换选中跟着同一条 snap，打开、连发直接到位，减弱动态效果时不动画
         var offset = _scrollTarget ?? _scroll.VerticalOffset;
