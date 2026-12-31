@@ -94,4 +94,85 @@ public sealed class PinFrameTests
             Assert.IsTrue(Math.Abs(landed.Width - width) <= 1, $"{landed}");
         }
     }
+
+    /// <summary>期望值照 mac ScreenshotBatch7Tests.pinResizeHandles（mac 的 y 朝上，这里上下对调）。</summary>
+    [TestMethod]
+    public void EdgesAndCornersResize()
+    {
+        var rect = new RectD(0, 0, 300, 200);
+        SelectionHandle? Handle(double x, double y) => PinFrame.ResizeHandle(new PointD(x, y), rect);
+        Assert.AreEqual(SelectionHandle.Left, Handle(3, 100));
+        Assert.AreEqual(SelectionHandle.Right, Handle(297, 100));
+        Assert.AreEqual(SelectionHandle.Top, Handle(150, 3));
+        Assert.AreEqual(SelectionHandle.Bottom, Handle(150, 197));
+        Assert.AreEqual(SelectionHandle.TopLeft, Handle(10, 10));
+        Assert.AreEqual(SelectionHandle.TopRight, Handle(290, 10));
+        Assert.AreEqual(SelectionHandle.BottomLeft, Handle(10, 190));
+        Assert.AreEqual(SelectionHandle.BottomRight, Handle(290, 190));
+        // 离角远了是边；再往里是挪
+        Assert.AreEqual(SelectionHandle.Left, Handle(3, 20));
+        Assert.IsNull(Handle(9, 100));
+        Assert.IsNull(Handle(150, 100));
+        Assert.IsNull(Handle(15, 15));
+        // 很小的钉图中间一半还能挪
+        var tiny = new RectD(0, 0, 24, 24);
+        Assert.IsNull(PinFrame.ResizeHandle(new PointD(12, 12), tiny));
+        Assert.IsNull(PinFrame.ResizeHandle(new PointD(7, 17), tiny));
+        Assert.AreEqual(SelectionHandle.TopLeft, PinFrame.ResizeHandle(new PointD(5, 5), tiny));
+        Assert.AreEqual(SelectionHandle.Right, PinFrame.ResizeHandle(new PointD(23, 12), tiny));
+        // 150% 的屏上同一处（像素乘 1.5）
+        Assert.AreEqual(SelectionHandle.TopLeft, PinFrame.ResizeHandle(new PointD(15, 15), new RectD(0, 0, 450, 300), 1.5));
+    }
+
+    /// <summary>期望值照 mac ScreenshotBatch7Tests.pinResizeKeepsTheOppositeSide（上下对调）。</summary>
+    [TestMethod]
+    public void ResizingKeepsTheOppositeSide()
+    {
+        var rect = new RectD(100, 100, 300, 200);
+        Assert.AreEqual((1.5, 100.0, 200.0), PinFrame.Resize(SelectionHandle.Right, rect, new PointD(550, 999)));
+        Assert.AreEqual((0.5, 250.0, 300.0), PinFrame.Resize(SelectionHandle.Top, rect, new PointD(0, 200)));
+        Assert.AreEqual((2.0, 100.0, 100.0), PinFrame.Resize(SelectionHandle.BottomRight, rect, new PointD(700, 500)));
+        Assert.AreEqual((1.0, 400.0, 300.0), PinFrame.Resize(SelectionHandle.TopLeft, rect, new PointD(100, 100)));
+        var (factor, _, _) = PinFrame.Resize(SelectionHandle.BottomRight, rect, new PointD(0, 0));
+        Assert.IsTrue(factor is > 0 and < 0.01, $"{factor}");
+    }
+
+    /// <summary>期望值照 mac ScreenshotBatch7Tests.pinFrameFollowsPointerWhileDragging。</summary>
+    [TestMethod]
+    public void FrameFollowsThePointerWhileDragging()
+    {
+        var stale = new RectD(100, 100, 300, 200);
+        var mouse = new PointD(400, 260);
+        Assert.AreEqual(new RectD(250, 170, 300, 200), PinFrame.Dragged(stale, new PointD(150, 90), mouse));
+        Assert.AreEqual(stale, PinFrame.Dragged(stale, null, mouse));
+    }
+
+    [TestMethod]
+    public void ArrowsNeverLoseThePin()
+    {
+        var screens = new[] { (new RectD(0, 0, 1920, 1080), 1.0), (new RectD(1920, 0, 2880, 1800), 1.5) };
+        bool May(double fromX, double toX) => PinFrame.MayNudge(new RectD(fromX, 100, 200, 100), new RectD(toX, 100, 200, 100), screens);
+        Assert.IsTrue(May(100, 99));
+        // 左边只剩 12 点看得见：再往左就整个出去了，不动；往回照常
+        Assert.IsTrue(May(-186, -187));
+        Assert.IsFalse(May(-187, -188));
+        Assert.IsTrue(May(-187, -186));
+        // 跨到右边那块屏接着走；那块屏的 12 点是 18 个像素
+        Assert.IsTrue(May(1900, 1910));
+        Assert.IsFalse(May(4781, 4782));
+        // 已经整个在外面的（屏拔了）往哪挪都行
+        Assert.IsTrue(May(-900, -901));
+        Assert.IsTrue(May(-900, -899));
+    }
+
+    [TestMethod]
+    public void ScalingKeepsTheCenter()
+    {
+        Assert.AreEqual(new RectD(98, 99, 204, 102), PinFrame.Scaled(new RectD(100, 100, 200, 100), 1.02));
+        var from = new RectD(0, 0, 100, 50);
+        var to = new RectD(10, 20, 200, 100);
+        Assert.AreEqual(from, PinFrame.Lerp(from, to, 0));
+        Assert.AreEqual(to, PinFrame.Lerp(from, to, 1));
+        Assert.AreEqual(new RectD(5, 10, 150, 75), PinFrame.Lerp(from, to, 0.5));
+    }
 }

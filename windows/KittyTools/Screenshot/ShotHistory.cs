@@ -374,7 +374,8 @@ internal sealed class ShotHistory
         string id, IReadOnlyList<ShotAnnotationData> annotations, byte[] composedPng, Task<byte[]?>? maskedOriginal = null,
         (int Width, int Height)? croppedSize = null)
     {
-        if (Find(id) is null)
+        // 标的是一张钉图（A、右键「标注…」）：换到钉图上，不进历史
+        if (PinHost.TakesEdit(id, annotations, composedPng, maskedOriginal, croppedSize is not null) || Find(id) is null)
         {
             return;
         }
