@@ -235,7 +235,7 @@ internal sealed partial class LongAnnotateWindow
         var check = new FontIcon
         {
             Glyph = Glyphs.Check,
-            FontSize = 13,
+            FontSize = 16.8,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             Foreground = new SolidColorBrush(SelectionOverlayWindow.OnShotAccent),
         };

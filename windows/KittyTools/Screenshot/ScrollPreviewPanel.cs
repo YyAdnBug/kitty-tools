@@ -153,7 +153,7 @@ internal sealed partial class ScrollPreviewPanel
         var done = SelectionOverlayWindow.AccentCircleButton(
             new FontIcon
             {
-                Glyph = Glyphs.Check, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                Glyph = Glyphs.Check, FontSize = 16.8, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                 Foreground = new SolidColorBrush(SelectionOverlayWindow.OnShotAccent),
             },
             T("拷贝（Enter）"), T("拷贝"));

@@ -970,7 +970,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 // ✓ 13 号粗、onAccent（黄、橙、绿强调色上是黑的，mac）
                 new FontIcon
                 {
-                    Glyph = Glyphs.Check, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Glyph = Glyphs.Check, FontSize = 16.8, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                     Foreground = new SolidColorBrush(OnShotAccent),
                 },
                 T("拷贝（Enter）"), T("拷贝"));
@@ -1195,6 +1195,9 @@ internal sealed partial class SelectionOverlayWindow : Window
         _ => Glyphs.ToolSpotlight,
     };
 
+    /// <summary>深色栏上图标的字号：mac 15 点的符号 × 1.29（图标字体四周留边，字号要比点数大；PLAN-v75 §1）。</summary>
+    internal const double BarGlyphSize = 19.4;
+
     internal static Button ToolbarButton(string label, string tooltip, string automationName, double width = 32)
     {
         var glyph = label.Length >= 1 && label[0] >= '\uE000' && label[0] <= '\uF8FF';
@@ -1204,7 +1207,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 ? new FontIcon
                 {
                     Glyph = label,
-                    FontSize = 16,
+                    FontSize = BarGlyphSize,
                     Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
                 }
                 : label.Length == 0
@@ -2774,7 +2777,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         UIElement Icon(bool on, string onGlyph, string offGlyph) => new FontIcon
         {
             Glyph = on ? onGlyph : offGlyph,
-            FontSize = 16,
+            FontSize = BarGlyphSize,
             Foreground = new SolidColorBrush(on ? Accent : Theme.Shot.HudLabel),
         };
 

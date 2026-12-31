@@ -162,10 +162,10 @@ internal sealed unsafe partial class NoticeHost
 
     private const double IslandMinWidth = 120;
 
-    /// <summary>前导那个圆底的直径（mac 22 的框里约 18.5 的圆）、圆底上普通符号的字号（mac 12 × 12 的框）。</summary>
+    /// <summary>前导那个圆底的直径（mac 22 的框里约 18.5 的圆）、圆底上普通符号的字号（mac 12 × 12 的框，图标字体要 × 1.29 才一样大）。</summary>
     internal const double PlateSize = 20;
 
-    internal const double PlateGlyphSize = 11;
+    internal const double PlateGlyphSize = 15.5;
 
     /// <summary>底和字（mac：black 0.92 + white 0.12 发丝线；标题 white 0.95、详情 white 0.55）。</summary>
     private static readonly Windows.UI.Color IslandFill = Windows.UI.Color.FromArgb(235, 0, 0, 0);

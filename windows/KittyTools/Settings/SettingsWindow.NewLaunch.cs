@@ -149,7 +149,8 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private void AddExplorerScriptsRow()
     {
-        var row = Anchor("finderMenu.scripts", AddSubpageRow(T("管理脚本"), ExplorerScriptsSummary(), () => OpenSubpage("finderMenu", ExplorerScriptsSub)));
+        var row = Anchor("finderMenu.scripts", AddSubpageRow(T("管理脚本"), ExplorerScriptsSummary(), () => OpenSubpage("finderMenu", ExplorerScriptsSub),
+            look: SubpageLook("finderMenu", ExplorerScriptsSub))); // 行名和子页名不一样，按名字找不到它的图标
         if (row.Content is Border card)
         {
             SettingsUi.MarkChild(card);

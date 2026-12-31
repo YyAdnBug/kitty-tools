@@ -355,8 +355,8 @@ internal static unsafe partial class ClotheslineLayer
             };
             using var text = new CanvasTextLayout(device, folder, font, (float)maxText, 22);
             var textWidth = folder.Length == 0 ? 0 : Math.Min(maxText, Math.Ceiling(text.LayoutBounds.Width));
-            // 左右各 8、图标 11、和文件夹名隔 4；拷贝的就是一个 22 的圆
-            var width = saved ? Math.Max(22, 8 + 11 + (textWidth > 0 ? 4 + textWidth : 0) + 8) : 22;
+            // 左右各 8、图标 14.2（同卡片上那块）、和文件夹名隔 4；拷贝的就是一个 22 的圆
+            var width = saved ? Math.Max(22, 8 + 14.2 + (textWidth > 0 ? 4 + textWidth : 0) + 8) : 22;
             var body = new Windows.Foundation.Rect(BadgeRoom, BadgeRoom, width, 22);
             var image = new CanvasRenderTarget(
                 device, (float)(width + BadgeRoom * 2), (float)(22 + BadgeRoom * 2), (float)(96 * Math.Max(1, scale)));
@@ -377,10 +377,10 @@ internal static unsafe partial class ClotheslineLayer
             ds.TextAntialiasing = CanvasTextAntialiasing.Grayscale;
             IconShape.Draw(
                 ds, saved ? Glyphs.OpenFolder : Glyphs.Check,
-                new Vector2((float)(BadgeRoom + (saved ? 8 + 5.5 : 11)), (float)(BadgeRoom + 11)), 11, Theme.Shot.OnAccent);
+                new Vector2((float)(BadgeRoom + (saved ? 8 + 7.1 : 11)), (float)(BadgeRoom + 11)), 14.2f, Theme.Shot.OnAccent);
             if (textWidth > 0)
             {
-                ds.DrawTextLayout(text, (float)(BadgeRoom + 8 + 11 + 4), (float)BadgeRoom, Theme.Shot.OnAccent);
+                ds.DrawTextLayout(text, (float)(BadgeRoom + 8 + 14.2 + 4), (float)BadgeRoom, Theme.Shot.OnAccent);
             }
 
             return image;

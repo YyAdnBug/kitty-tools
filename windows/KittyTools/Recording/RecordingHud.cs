@@ -658,7 +658,7 @@ internal sealed partial class RecordingHud
 
     private static FontIcon SourceIcon() => new()
     {
-        FontSize = 13,
+        FontSize = 16.8,
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center,
     };

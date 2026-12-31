@@ -75,7 +75,7 @@ internal sealed partial class SelectionOverlayWindow
     internal static FrameworkElement CameraMark(bool on) => new FontIcon
     {
         Glyph = on ? Glyphs.VideoFilled : Glyphs.VideoOff,
-        FontSize = 16,
+        FontSize = BarGlyphSize,
         Foreground = new SolidColorBrush(on ? Accent : Theme.Shot.HudLabel),
     };
 }

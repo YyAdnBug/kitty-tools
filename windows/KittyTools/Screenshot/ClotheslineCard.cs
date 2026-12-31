@@ -519,7 +519,7 @@ internal sealed partial class ClotheslineCard : Window
         var saved = _resultPath is { Length: > 0 };
         UIElement content = new FontIcon
         {
-            Glyph = Glyphs.Check, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = on,
+            Glyph = Glyphs.Check, FontSize = 14.2, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = on,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         };
         if (saved)
@@ -529,7 +529,7 @@ internal sealed partial class ClotheslineCard : Window
                 Orientation = Orientation.Horizontal, Spacing = 4,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             };
-            row.Children.Add(new FontIcon { Glyph = Glyphs.OpenFolder, FontSize = 11, Foreground = on });
+            row.Children.Add(new FontIcon { Glyph = Glyphs.OpenFolder, FontSize = 14.2, Foreground = on });
             if (ResultFolder() is { Length: > 0 } folder)
             {
                 row.Children.Add(new TextBlock
@@ -722,7 +722,7 @@ internal sealed partial class ClotheslineCard : Window
         var size = ClotheslineLayout.CloseSide - 1;
         var button = new Button
         {
-            Content = new FontIcon { Glyph = glyph, FontSize = 10 },
+            Content = new FontIcon { Glyph = glyph, FontSize = 12.9 },
             Width = size,
             Height = size,
             MinWidth = 0,

@@ -399,7 +399,7 @@ internal sealed partial class PinWindow : Window
             return shell;
         }
 
-        FontIcon Symbol(string glyph) => new() { Glyph = glyph, FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
+        FontIcon Symbol(string glyph) => new() { Glyph = glyph, FontSize = 12.9, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
         _zoomButton = Action(Symbol(Glyphs.ZoomIn), T("缩放"), ShowZoomSlider);
         Action(Symbol(Glyphs.Contrast), T("透明度"), (button, look) => ShowOpacitySlider(button, look));
         Action(Symbol(Glyphs.Close), T("关闭"), (_, _) => FadeOut());

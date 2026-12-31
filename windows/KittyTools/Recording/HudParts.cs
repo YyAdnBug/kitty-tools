@@ -42,12 +42,12 @@ internal static class HudParts
     /// <summary>不透明的 HUD 深色（mac HUD.solidFill，white 0.11）：录音的波形图、摄像头小窗的底。</summary>
     public static readonly Color Solid = Color.FromArgb(255, 28, 28, 28);
 
-    /// <summary>图标钮：32 × 32、16 号图标、白色；不抢焦点（HUD 本来就不激活）。</summary>
+    /// <summary>图标钮：32 × 32、图标和截图工具栏一样大、白色；不抢焦点（HUD 本来就不激活）。</summary>
     public static Button Icon(string glyph, string tooltip, string name)
     {
         var button = new Button
         {
-            Content = new FontIcon { Glyph = glyph, FontSize = 16, Foreground = new SolidColorBrush(Text) },
+            Content = new FontIcon { Glyph = glyph, FontSize = SelectionOverlayWindow.BarGlyphSize, Foreground = new SolidColorBrush(Text) },
             Width = 32,
             Height = 32,
             MinWidth = 0,
@@ -147,12 +147,12 @@ internal static class HudParts
     /// <summary>暂停钮：录着是 ⏸，暂停着是 ▶（录屏、录音两条控制条共用）。</summary>
     public sealed class PauseButton
     {
-        private readonly FontIcon _pause = new() { Glyph = Glyphs.Pause, FontSize = 16, Foreground = new SolidColorBrush(Text) };
+        private readonly FontIcon _pause = new() { Glyph = Glyphs.Pause, FontSize = SelectionOverlayWindow.BarGlyphSize, Foreground = new SolidColorBrush(Text) };
 
         // ▶ 的重心偏左，整个往右挪 1（mac opticalOffset）；图标是居中的，只加左边距的话只挪一半
         private readonly FontIcon _play = new()
         {
-            Glyph = Glyphs.Play, FontSize = 16, Foreground = new SolidColorBrush(Text), Margin = new Thickness(1, 0, -1, 0),
+            Glyph = Glyphs.Play, FontSize = SelectionOverlayWindow.BarGlyphSize, Foreground = new SolidColorBrush(Text), Margin = new Thickness(1, 0, -1, 0),
             Visibility = Visibility.Collapsed,
         };
 
@@ -251,7 +251,7 @@ internal static class HudParts
         private readonly FontIcon _paused = new()
         {
             Glyph = Glyphs.Pause,
-            FontSize = 10,
+            FontSize = 11.6,
             Foreground = new SolidColorBrush(Secondary),
             Visibility = Visibility.Collapsed,
         };

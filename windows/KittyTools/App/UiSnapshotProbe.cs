@@ -777,9 +777,10 @@ internal static partial class UiSnapshotProbe
         var grid = new VariableSizedWrapGrid
         {
             Orientation = Orientation.Horizontal,
-            ItemWidth = 60,
-            ItemHeight = 46,
-            MaximumRowsOrColumns = 12,
+            // 243 个字，18 列 × 14 行，正好放进 720 × 600
+            ItemWidth = 40,
+            ItemHeight = 42,
+            MaximumRowsOrColumns = 18,
             Margin = new Thickness(0, 8, 0, 0),
         };
         for (var code = 0xE000; code < 0xF8FF; code++)

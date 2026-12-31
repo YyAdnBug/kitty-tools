@@ -191,7 +191,7 @@ internal sealed partial class SettingsWindow
         tile.Child = Raw(new FontIcon
         {
             Glyph = glyph,
-            FontSize = size * 0.5,
+            FontSize = size * 9.5 * 1.29 / 16, // 同 ExplorerIcons：mac 9.5 点的符号放 16 点的方块
             Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255)),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,

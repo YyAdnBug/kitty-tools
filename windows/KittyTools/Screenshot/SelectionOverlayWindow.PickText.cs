@@ -133,7 +133,7 @@ internal sealed partial class SelectionOverlayWindow
         caret.Width = 14;
         if (caret.Content is FontIcon chevron)
         {
-            chevron.FontSize = 9;
+            chevron.FontSize = 11.6;
             chevron.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             chevron.Foreground = new SolidColorBrush(Theme.Shot.HudSecondaryLabel);
         }

@@ -305,10 +305,10 @@ internal sealed partial class StyleTray : Grid
         return (Plain(fill, name, hovers: false), fill, title);
     }
 
-    /// <summary>色点后面的符号钮：吸管、更多样式（26 × 26、圆角 4、图标 12）。</summary>
+    /// <summary>色点后面的符号钮：吸管、更多样式（26 × 26、圆角 4、图标 mac 12 点）。</summary>
     private static Button IconKey(string glyph, string name, string tip)
     {
-        var button = Plain(new FontIcon { Glyph = glyph, FontSize = 12, Foreground = new SolidColorBrush(Theme.Shot.HudLabel) }, name);
+        var button = Plain(new FontIcon { Glyph = glyph, FontSize = 15.5, Foreground = new SolidColorBrush(Theme.Shot.HudLabel) }, name);
         button.Width = 26;
         button.Height = 26;
         ToolTipService.SetToolTip(button, tip);

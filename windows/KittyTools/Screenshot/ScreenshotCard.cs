@@ -917,7 +917,7 @@ internal sealed partial class ScreenshotCard : Window
                 BorderThickness = thin,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                Child = new FontIcon { Glyph = Glyphs.Play, FontSize = compact ? 9 : 12, Foreground = text },
+                Child = new FontIcon { Glyph = Glyphs.Play, FontSize = compact ? 11.6 : 15.5, Foreground = text },
             });
         }
 
@@ -1006,7 +1006,7 @@ internal sealed partial class ScreenshotCard : Window
     /// <summary>HUD 胶囊：深色底 + white 0.14 内描边，外面套一圈 0.5 黑描边（复查 C10），高 26、12 号字、图标和字间距 6。</summary>
     private static Border HudButton(string glyph, string label, bool withText, Action action)
     {
-        var icon = new FontIcon { Glyph = glyph, FontSize = 12 };
+        var icon = new FontIcon { Glyph = glyph, FontSize = 15.5 };
         object content = icon;
         if (withText)
         {
@@ -1043,7 +1043,7 @@ internal sealed partial class ScreenshotCard : Window
     {
         var button = new Button
         {
-            Content = new FontIcon { Glyph = glyph, FontSize = 10 },
+            Content = new FontIcon { Glyph = glyph, FontSize = 12.9 },
             Width = RoundButtonDip,
             Height = RoundButtonDip,
             MinWidth = 0,
@@ -1133,13 +1133,13 @@ internal sealed partial class ScreenshotCard : Window
 
         var on = new SolidColorBrush(Theme.Shot.OnAccent);
         var where = _savedPath ?? _file;
-        // 卡片窄了名字跟着收：左右各留 6，胶囊两头各 8，文件夹和间隔 15；连几个字都放不下就只剩文件夹
-        var room = Math.Min(120, _cardWidth - 43);
+        // 卡片窄了名字跟着收：左右各留 6，胶囊两头各 8，文件夹和间隔 18；连几个字都放不下就只剩文件夹
+        var room = Math.Min(120, _cardWidth - 46);
         UIElement content;
         if (where is { } saved)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            row.Children.Add(new FontIcon { Glyph = Glyphs.OpenFolder, FontSize = 11, Foreground = on });
+            row.Children.Add(new FontIcon { Glyph = Glyphs.OpenFolder, FontSize = 14.2, Foreground = on });
             var directory = Path.GetDirectoryName(saved);
             // ponytail: SHGetFileInfo 在界面线程上同步调，存到的是本机的快速保存文件夹；放到卡住的网络盘上时这一下会等，要挪就挪到 SaveAsync 里先取好
             var folder = string.IsNullOrEmpty(directory) ? string.Empty : ShellIcons.DisplayName(directory);
@@ -1161,7 +1161,7 @@ internal sealed partial class ScreenshotCard : Window
         }
         else
         {
-            content = new FontIcon { Glyph = Glyphs.Check, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = on };
+            content = new FontIcon { Glyph = Glyphs.Check, FontSize = 14.2, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = on };
         }
 
         if (content is FrameworkElement element)

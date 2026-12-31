@@ -722,7 +722,7 @@ internal sealed partial class ClipRowView : Grid
 
         // 种类图标：来源图标、网站图标都没有时露出来的那一块
         var glyph = KindGlyph(entry, form);
-        tile.Child = new FontIcon { Glyph = glyph, FontSize = 12, Foreground = Theme.PrimaryText() };
+        tile.Child = new FontIcon { Glyph = glyph, FontSize = 14.2, Foreground = Theme.PrimaryText() };
 
         // 链接取过预览、网站有图标：有来源图标时当角标，没有时就是图标本身（mac favicon；设置里关了链接预览时不用）
         void WithFavicon(Action<ImageSource> show)
@@ -767,7 +767,7 @@ internal sealed partial class ClipRowView : Grid
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(0, 0, -2, -2),
                 Visibility = Visibility.Collapsed,
-                Child = new FontIcon { Glyph = glyph, FontSize = 7, Foreground = Theme.PrimaryText() },
+                Child = new FontIcon { Glyph = glyph, FontSize = 7.7, Foreground = Theme.PrimaryText() },
             };
             var mark = badge;
             WithFavicon(image => mark.Child = new Microsoft.UI.Xaml.Controls.Image { Source = image, Stretch = Stretch.Uniform, Margin = new Thickness(1) });
