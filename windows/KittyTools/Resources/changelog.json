@@ -1316,6 +1316,13 @@
           "textEn": "Kitty Tools sometimes didn’t reopen after installing an update, and no longer offers the version you just installed"
         },
         {
+          "type": "fix",
+          "scope": "更新",
+          "scopeEn": "Updates",
+          "text": "更新完不再留下旧版本的文件，安装目录能少占几十 MB",
+          "textEn": "Updates no longer leave old files behind, freeing up tens of megabytes"
+        },
+        {
           "type": "feat",
           "scope": "通用",
           "scopeEn": "General",

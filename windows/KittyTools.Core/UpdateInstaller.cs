@@ -148,12 +148,17 @@ public static class UpdateInstaller
             }
             catch
             {
-                // 还被占着（比如旧 exe 还没退干净）：下次启动再删。
+                // 还被占着（旧程序还没退干净）：调用方看 HasOldFiles，过一会儿再来。
             }
         }
 
         return removed;
     }
+
+    /// <summary>还有没删掉的 `*.old`。</summary>
+    public static bool HasOldFiles(string installDir)
+        => Directory.Exists(installDir) &&
+           Directory.EnumerateFiles(installDir, "*" + OldSuffix, SearchOption.AllDirectories).Any();
 
     /// <summary>
     /// 解压出来的目录里真正的 exe 在哪：发布物是一个「Kitty Tools」文件夹，

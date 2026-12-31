@@ -602,6 +602,47 @@ internal static class AutoUpdater
     }
 
     /// <summary>
+    /// 自己重开的那次旧程序多半还没退干净，它占着的二十来个文件（几十 MB）当时删不掉：隔 10 秒再删一次，最多 6 次；
+    /// 还有就把标记留着，下次启动接着清。
+    /// </summary>
+    private static async void RemoveRest(string installDir, string marker)
+    {
+        try
+        {
+            File.WriteAllText(marker, UpdateService.CurrentVersion());
+            for (var tries = 1; tries <= 6; tries++)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(10));
+                if (IsBusy)
+                {
+                    // 又在装下一版了：那些 *.old 是它回滚要用的，别动
+                    break;
+                }
+
+                if (await Task.Run(() =>
+                    {
+                        UpdateInstaller.RemoveOldFiles(installDir);
+                        return UpdateInstaller.HasOldFiles(installDir);
+                    }))
+                {
+                    continue;
+                }
+
+                File.Delete(marker);
+                SetupRecord.RefreshSize(installDir);
+                Log.Info($"update.old-files-removed tries={tries}");
+                return;
+            }
+
+            Log.Warn("update.old-files-left");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"update.old-files-failed {ex.GetType().Name}");
+        }
+    }
+
+    /// <summary>
     /// 每次启动：带 --updated 启动、或者上次退出时装了更新（标记文件在）→ 清 *.old；版本号和上次打开时不一样（App 内更新、安装包都算，
     /// 同号的测试版不算）→ 说一次「已更新到 x」；顺手删掉上次下好却没装的 updates\ready-*（版本可能已经过时，下次检查再下）。
     /// </summary>
@@ -627,6 +668,10 @@ internal static class AutoUpdater
             var removed = UpdateInstaller.RemoveOldFiles(installDir);
             SetupRecord.RefreshSize(installDir);
             Log.Info($"update.relaunched version={UpdateService.CurrentVersion()} removed-old={removed}");
+            if (UpdateInstaller.HasOldFiles(installDir))
+            {
+                RemoveRest(installDir, marker);
+            }
         }
 
         if (WhatsNewHost.Upgraded)

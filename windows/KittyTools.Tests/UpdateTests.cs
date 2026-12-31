@@ -156,6 +156,23 @@ public sealed class UpdateInstallerTests
         Assert.IsFalse(File.Exists(oldDll + UpdateInstaller.OldSuffix));
     }
 
+    /// <summary>旧程序还没退干净、占着的那几个删不掉：说得出还有，放开以后再来一次就干净了。</summary>
+    [TestMethod]
+    public void BusyOldFilesAreLeftForTheNextTry()
+    {
+        var install = Path.Combine(_root, "install");
+        Install("KittyTools.exe.old", "old");
+        Install("Resources/KittyTools.Core.dll.old", "old");
+        using (new FileStream(Path.Combine(install, "KittyTools.exe.old"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.AreEqual(1, UpdateInstaller.RemoveOldFiles(install));
+            Assert.IsTrue(UpdateInstaller.HasOldFiles(install));
+        }
+
+        Assert.AreEqual(1, UpdateInstaller.RemoveOldFiles(install));
+        Assert.IsFalse(UpdateInstaller.HasOldFiles(install));
+    }
+
     [TestMethod]
     public void RemoveOldFilesCleansUp()
     {
