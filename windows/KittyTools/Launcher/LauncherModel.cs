@@ -3498,7 +3498,7 @@ internal sealed partial class LauncherModel
 
     /// <summary>
     /// 移到回收站（能放回，不二次确认）：轻提示说一声、带「撤销」（PLAN-v30 §2，mac 第五轮体检 U5①：从回收站挪回原处，原处有同名的不覆盖），
-    /// 结果行原地删掉。找不到删除记录（这块盘没有回收站之类）时不给撤销，照旧说「在回收站里能还原」。
+    /// 结果行原地删掉。找不到删除记录时不给撤销，照旧说「在回收站里能还原」。
     /// </summary>
     private void MoveToRecycleBin(LauncherItem item)
     {

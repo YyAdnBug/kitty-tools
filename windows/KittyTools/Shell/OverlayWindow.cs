@@ -391,7 +391,7 @@ internal sealed unsafe class OverlayWindow : Window
             // 先收窗口再让内容复位（替身照的是屏幕上此刻的样子）；还隐身着等第一帧的没有样子可照
             PanelStandIn.Hide(this, fades && !_revealing, sinks: Cards);
             _entrance.Stop();
-            _clipboard?.OnHidden();
+            _clipboard?.OnHidden(keepsDraft: _kind != OverlayKind.Clipboard);
             _launcher?.OnHidden();
             // 所有面板都收起两分钟后回收可以重建的缓存（第二版 §4.2）。
             IdleReclaimer.Schedule();

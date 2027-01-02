@@ -388,6 +388,7 @@ public sealed partial class ClipboardPanel : UserControl
         // 清空的确认卡没有输入框，焦点照旧在搜索框
         if (_dialogs.IsOpen && !_dialogs.IsConfirmingClear)
         {
+            _dialogs.TakeFocus();
             return;
         }
 
@@ -399,7 +400,8 @@ public sealed partial class ClipboardPanel : UserControl
         }
     }
 
-    public void OnHidden()
+    /// <param name="keepsDraft">收起的是启动器（同一扇窗，剪贴板先被它换下去了）：写着没存的字的那张卡留着，再呼出剪贴板时还在（mac 两扇窗，各留各的）。</param>
+    public void OnHidden(bool keepsDraft = false)
     {
         ScreenReader.Cancel();
         Current = null;
@@ -418,7 +420,11 @@ public sealed partial class ClipboardPanel : UserControl
         _list.Untrack();
         _linkLens = null;
         _palette.Close();
-        _dialogs.Close();
+        if (!keepsDraft || !HasDraft)
+        {
+            _dialogs.Close();
+        }
+
         _quickLook?.Hide(animated: false);
         _savedQuery = null;
         _groupFilterId = null;

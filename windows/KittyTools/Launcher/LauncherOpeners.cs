@@ -233,9 +233,18 @@ internal static partial class LauncherOpeners
         }
     }
 
-    /// <summary>移到回收站（能放回，同 mac 不二次确认）；成功返回 null，否则原因。</summary>
+    /// <summary>
+    /// 移到回收站（能放回，同 mac 不二次确认）；成功返回 null，否则原因。U 盘、网络文件夹没有回收站，那个接口会一声不出地直接删掉：先看，
+    /// 没有就不删（PLAN-v76）。
+    /// ponytail: 固定的盘上把回收站设成「不移到回收站」、或者东西大得放不下时，系统照样直接删
+    /// </summary>
     public static string? Recycle(string path)
     {
+        if (!HasBin(path))
+        {
+            return T("这块盘没有回收站");
+        }
+
         try
         {
             if (Directory.Exists(path))
@@ -257,6 +266,19 @@ internal static partial class LauncherOpeners
         {
             Log.Warn($"launcher.recycle-failed {ex.GetType().Name}");
             return ex is UnauthorizedAccessException ? L10n.Id("launcher.noPermission", "没有权限") : T("它可能正被别的程序打开着");
+        }
+    }
+
+    private static bool HasBin(string path)
+    {
+        try
+        {
+            return Path.GetPathRoot(path) is { Length: > 0 } root && new DriveInfo(root).DriveType is DriveType.Fixed or DriveType.Ram;
+        }
+        catch (ArgumentException)
+        {
+            // \\服务器\共享：不是盘符
+            return false;
         }
     }
 
@@ -302,7 +324,7 @@ internal static partial class LauncherOpeners
 
     /// <summary>
     /// 移到回收站，再在回收站的删除记录里找回它（PLAN-v30 §2：提示上的「撤销」用，照 mac 第五轮体检 U5①）。
-    /// recycled 是 null = 删成了但找不到记录（这块盘没有回收站、东西太大被直接删了、记录读不出来），这时不给「撤销」。
+    /// recycled 是 null = 删成了但找不到记录（东西太大被直接删了、记录读不出来），这时不给「撤销」。
     /// </summary>
     public static string? Recycle(string path, out RecycledItem? recycled)
     {

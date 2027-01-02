@@ -194,7 +194,7 @@ internal static class WindowSwitcherHost
             // 先拿键盘再列窗口（见文件头）
             _opener = opener;
             _scope = scope;
-            SwitcherHook.Capture(Owned());
+            SwitcherHook.Capture(Owned(), _revealed);
         }
 
         _options = SettingsService.Current.SwitcherChoices().Scoped(scope);
@@ -271,7 +271,7 @@ internal static class WindowSwitcherHost
         if (_captured != HotKeyModifiers.None || !_revealed)
         {
             // 没有要按着的键、手已经松开了：收到面板露出来为止（OnRevealed）。合没合成一格这时才知道，归谁的键重算一遍
-            SwitcherHook.Capture(Owned());
+            SwitcherHook.Capture(Owned(), _revealed);
         }
 
         if (_captured != HotKeyModifiers.None)
@@ -348,6 +348,7 @@ internal static class WindowSwitcherHost
         SettleKeyboard();
         if (_open)
         {
+            SwitcherHook.Confirm();
             UpdatePreview();
         }
     }

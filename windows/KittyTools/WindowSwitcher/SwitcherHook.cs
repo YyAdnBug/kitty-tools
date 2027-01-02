@@ -4,7 +4,8 @@
 //   插件添加着、前台不在停用名单里、不是全屏游戏、没在截图 / 录快捷键时才算开；开关一拨、一有这些情形当场就还给系统。
 // - 面板开着、打开它的修饰键还按着（Capture）：这时候 Alt+Tab、Alt+Esc、Alt+空格 都会先被系统拿走，键也得赶在别的程序之前收到。
 //   从按下快捷键那一刻就算（还在列窗口、面板没露出来）：紧接着按的键不能落到前台程序里。自己的快捷键由宿主一进门就 Capture；
-//   Alt+Tab 那条在回调里吞下 Tab 的同时就收着，宿主没开成会放开。
+//   Alt+Tab 那条在回调里吞下 Tab 的同时就收着，宿主没开成会放开。面板露出来以前最多收 2 秒（Grace）：界面线程卡住、哪条路漏了放开，
+//   也不能把整台电脑的键盘扣着。
 // 都不要了隔一秒才摘：Esc、W 这些键我们吞了按下，抬起还没到；马上摘的话抬起会落到刚切过去的程序上（网页常常认 Esc 的抬起）。
 // 这一秒里回调只把吞过的那几下的抬起吞掉，别的一律放过；一秒内又打开面板也不用重装。
 // 钩子跑在单独线程的消息循环上，回调只判断、往界面线程投一句；进程一没（退出、崩了）系统当场把它摘掉。
@@ -43,6 +44,11 @@ internal static unsafe class SwitcherHook
     private static volatile bool _replace;
     private static volatile bool _capturing;
 
+    /// <summary>面板还没露出来时，收着的键盘最晚到这一刻为止（Environment.TickCount64）；露出来了是 long.MaxValue。</summary>
+    private static long _until;
+
+    private const long Grace = 2000;
+
     /// <summary>面板开着时照旧归它们的快捷键（本 App 别的功能的）；换上去以后不改，钩子线程放心读。</summary>
     private static volatile HashSet<HotKeyChord> _owned = new();
 
@@ -64,13 +70,17 @@ internal static unsafe class SwitcherHook
         }
     }
 
-    /// <summary>面板开着、打开它的修饰键还按着：键都先到这里（界面线程）。</summary>
-    public static void Capture(HashSet<HotKeyChord> owned)
+    /// <summary>面板开着、打开它的修饰键还按着：键都先到这里（界面线程）。shown：面板已经露出来了；没有的最多收 Grace 这么久。</summary>
+    public static void Capture(HashSet<HotKeyChord> owned, bool shown)
     {
         _owned = owned;
+        Volatile.Write(ref _until, shown ? long.MaxValue : Environment.TickCount64 + Grace);
         _capturing = true;
         Sync();
     }
+
+    /// <summary>面板露出来了：还按着的话一直收到松开。</summary>
+    public static void Confirm() => Volatile.Write(ref _until, long.MaxValue);
 
     public static void Release()
     {
@@ -227,8 +237,9 @@ internal static unsafe class SwitcherHook
                 }
 
                 var pressed = Pressed();
+                var capturing = _capturing && Environment.TickCount64 < Volatile.Read(ref _until);
                 var verdict = _gate.Feed(
-                    key, down, (nuint)info->ExtraInfo == Keyboard.OwnMarker, pressed, _replace, _capturing, static chord => _owned.Contains(chord));
+                    key, down, (nuint)info->ExtraInfo == Keyboard.OwnMarker, pressed, _replace, capturing, static chord => _owned.Contains(chord));
                 if (verdict.Signal != SwitcherKeySignal.None)
                 {
                     if (verdict.Signal == SwitcherKeySignal.Open && !verdict.Repeat)
@@ -242,6 +253,7 @@ internal static unsafe class SwitcherHook
                     var opens = verdict.Signal == SwitcherKeySignal.Open;
                     if (opens)
                     {
+                        Volatile.Write(ref _until, signal.At + Grace);
                         _capturing = true;
                     }
 

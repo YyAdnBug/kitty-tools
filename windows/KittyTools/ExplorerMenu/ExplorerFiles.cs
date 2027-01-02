@@ -178,7 +178,7 @@ internal static partial class ExplorerFiles
             {
                 failures.Add((ExplorerMenuRules.FolderName(item.From), T("原处只剩一部分，两边都没动")));
             }
-            else if (Recycle(item.To, out _) is { } error)
+            else if (LauncherOpeners.Recycle(item.To, out _) is { } error)
             {
                 failures.Add((ExplorerMenuRules.FolderName(item.From), error));
             }
@@ -210,7 +210,7 @@ internal static partial class ExplorerFiles
                         continue;
                     }
 
-                    if (Recycle(copies[index], out _) is { } error)
+                    if (LauncherOpeners.Recycle(copies[index], out _) is { } error)
                     {
                         failures.Add((ExplorerMenuRules.FolderName(copies[index]), error));
                     }
@@ -240,30 +240,6 @@ internal static partial class ExplorerFiles
                 }
             };
         });
-
-    /// <summary>
-    /// 移到回收站（右键这边都走它）；没成给原因。那块盘没有回收站（U 盘、网络上的文件夹）时不动、照实说：系统的「移到回收站」在那里是直接永久删掉，
-    /// 一声不出，提示却写着「移到了回收站」（PLAN-v76）。
-    /// ponytail: 固定的盘上把回收站设成「不移到回收站」、或者东西大得放不下时，系统照样直接删；这里移的都有另一份在（复制出来的、核对过的包、解好了的包）。
-    /// </summary>
-    internal static string? Recycle(string path, out RecycledItem? recycled)
-    {
-        recycled = null;
-        return HasBin(path) ? LauncherOpeners.Recycle(path, out recycled) : T("这块盘没有回收站");
-    }
-
-    private static bool HasBin(string path)
-    {
-        try
-        {
-            return Path.GetPathRoot(path) is { Length: > 0 } root && new DriveInfo(root).DriveType is DriveType.Fixed or DriveType.Ram;
-        }
-        catch (ArgumentException)
-        {
-            // \\服务器\共享：不是盘符
-            return false;
-        }
-    }
 
     // MARK: 在线程池里做
 

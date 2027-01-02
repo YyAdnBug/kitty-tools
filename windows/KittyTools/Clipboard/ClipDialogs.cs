@@ -87,6 +87,19 @@ internal sealed partial class ClipDialogHost : Grid
         };
         SizeChanged += (_, _) => _shadow.Follow(_card);
         AddHandler(KeyDownEvent, new KeyEventHandler(OnKeyDown), handledEventsToo: false);
+        GotFocus += (_, e) => _focused = e.OriginalSource as Control;
+    }
+
+    /// <summary>卡里最后拿着焦点的那个。</summary>
+    private Control? _focused;
+
+    /// <summary>面板收起过又呼出、卡还开着（写着没存的字）：焦点回到刚才那个框；正在卡里的不动。</summary>
+    public void TakeFocus()
+    {
+        if (_focused is { FocusState: FocusState.Unfocused } control)
+        {
+            Focus(control);
+        }
     }
 
     /// <summary>开着（关的时候先算关了：卡 0.10 s 淡出、压暗的那层 settle 淡出，淡完才真的收起，mac DialogOverlay）。</summary>
@@ -203,6 +216,7 @@ internal sealed partial class ClipDialogHost : Grid
         _groupList = null;
         _undoGroup = null;
         _hasDraft = null;
+        _focused = null;
     }
 
     /// <summary>OpenForm 之后叫：这几个框里的字和现在比，变了就是有没存的字。</summary>

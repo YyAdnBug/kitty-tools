@@ -273,7 +273,7 @@ internal static partial class ExplorerArchives
                     }
 
                     ExplorerQueue.Step(progress, index, items.Count);
-                    if (ExplorerFiles.Recycle(items[index], out var record) is { } reason)
+                    if (LauncherOpeners.Recycle(items[index], out var record) is { } reason)
                     {
                         left++;
                         problem ??= reason;
@@ -744,7 +744,7 @@ internal static partial class ExplorerArchives
             // 有被盖掉的：原包里才有全的，不移走
             if (trash && clashes == 0)
             {
-                archiveKept = ExplorerFiles.Recycle(archive, out recycled) is not null;
+                archiveKept = LauncherOpeners.Recycle(archive, out recycled) is not null;
             }
 
             return new Unpacked(result, null, false, false, false, recycled, archiveKept, clashes);
