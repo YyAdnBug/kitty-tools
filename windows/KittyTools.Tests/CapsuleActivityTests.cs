@@ -284,6 +284,17 @@ public sealed class CapsuleActivityTests
         Assert.AreEqual((double?)322, NoticeRules.RowRoom(350, null, Array.Empty<double>(), fraction: true).Title);
     }
 
+    /// <summary>缩到两边的进行中展开成卡片：百分比只写一遍，搬了多少、后面排着几批留着（PLAN-v76 R540）。</summary>
+    [TestMethod]
+    public void TuckedProgressKeepsWhatThePercentDoesNotSay()
+    {
+        Assert.AreEqual("1.2 GB / 2.9 GB · 后面还排着 2 批", CapsuleActivities.ProgressDetail("42% · 1.2 GB / 2.9 GB · 后面还排着 2 批", 0.42));
+        Assert.AreEqual("img.example.com", CapsuleActivities.ProgressDetail("img.example.com · 42%", 0.42));
+        Assert.AreEqual(string.Empty, CapsuleActivities.ProgressDetail("42%", 0.42));
+        Assert.AreEqual("37/2000", CapsuleActivities.ProgressDetail("37/2000", 0.0185));
+        Assert.AreEqual("准备中", CapsuleActivities.ProgressDetail("准备中", double.NaN));
+    }
+
     /// <summary>
     /// 顶部胶囊的阴影（mac islandShadow black 0.45 / 模糊 14）拆成 14 圈：叠起来贴着形体那一段约 0.21（高斯照在边上一半出头），
     /// 往外一圈比一圈淡，最外面那段几乎看不见（硬边看不出来）；每圈都是 0–1 之间的透明度。

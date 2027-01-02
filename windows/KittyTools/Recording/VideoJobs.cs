@@ -45,6 +45,8 @@ internal static class VideoJobs
         }
 
         Running[Key(path)] = new Job(title, glyph, cancel);
+        // 占着：来了别的提示不把它收掉，那一条走了自己回来（R540）
+        NoticeHost.Hold(title);
         NoticeHost.ShowProgress(title, "0%", 0, glyph, new NoticeAction(T("取消"), cancel));
         return true;
     }
@@ -59,7 +61,14 @@ internal static class VideoJobs
         }
     }
 
-    public static void End(string path) => Running.Remove(Key(path));
+    /// <summary>做完、没做成、取消了都要调（结果提示出来之后紧接着调也行，NoticeHost.Release）；还有别的段在做同一种活时，那条进行中照旧占着。</summary>
+    public static void End(string path)
+    {
+        if (Running.Remove(Key(path), out var job) && !Running.Values.Any(other => other.Title == job.Title))
+        {
+            NoticeHost.Release(job.Title);
+        }
+    }
 
     /// <summary>写到一半用的临时文件（kind 是 gif / trim / compress，extension 带点）。</summary>
     public static string Temporary(string kind, string extension)

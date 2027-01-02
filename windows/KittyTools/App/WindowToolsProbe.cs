@@ -203,10 +203,10 @@ internal static partial class WindowToolsProbe
         // 快按一下（没有按着的修饰键）：不弹面板，直接回上一扇
         settings.SwitcherRelease = "focus";
         var chord = new HotKeyChord(0xC0, HotKeyModifiers.Alt);
-        WindowSwitcherHost.Trigger(appOnly: true, chord, Environment.TickCount64);
+        WindowSwitcherHost.Trigger(SwitcherScope.FrontApp, chord, Environment.TickCount64);
         await Task.Delay(400);
         check(!WindowSwitcherHost.IsOpen && (IntPtr)Foreground.Get() == sized, "快按一下：直接到上一扇、不弹面板");
-        WindowSwitcherHost.Trigger(appOnly: true, chord, Environment.TickCount64);
+        WindowSwitcherHost.Trigger(SwitcherScope.FrontApp, chord, Environment.TickCount64);
         await Task.Delay(400);
         check((IntPtr)Foreground.Get() == plain, "再快按一下：回来");
 
@@ -218,7 +218,7 @@ internal static partial class WindowToolsProbe
             settings.SwitcherLook = look;
             OpenWindows.Focus(plain);
             await Task.Delay(200);
-            WindowSwitcherHost.Trigger(appOnly: true, chord, Environment.TickCount64);
+            WindowSwitcherHost.Trigger(SwitcherScope.FrontApp, chord, Environment.TickCount64);
             await Task.Delay(900);
             check(WindowSwitcherHost.IsOpen, $"{look}：保持开着");
             var area = Visible(WindowSwitcherHost.HandleForProbe);

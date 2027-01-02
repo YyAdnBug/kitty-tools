@@ -8,6 +8,13 @@ public static class NoticeRules
     /// <summary>进行中（报得出百分比的）那条的兜底：一直挂着，不跟「提示停多久」变。</summary>
     public const double ProgressSeconds = 60;
 
+    /// <summary>
+    /// 来了另一条：先排着、等手上这条离开再换上吗（mac Island.show 的 busy，R540）。board：那一张开着；engaged：指针或者键盘正在手上这条上；
+    /// progress：手上这条是进行中的——来的多半是它的结果，原地换；heldByOther：可它占着自己的位置（Hold）、来的是别的事，照样排着。
+    /// </summary>
+    public static bool Waits(bool board, bool engaged, bool progress, bool heldByOther)
+        => board || (engaged && (!progress || heldByOther));
+
     /// <summary>「提示停多久」三档（mac Island.DwellLength 的 rawValue，存进设置、同步的就是它）。</summary>
     public static readonly string[] Lengths = { "short", "standard", "long" };
 

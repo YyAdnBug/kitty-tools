@@ -39,6 +39,8 @@ internal static class ExplorerQueue
 
             if (NoticeHost.IsFreeFor(title))
             {
+                // 占着：来了别的提示不把它收掉，「停止」还回得来（R540）
+                NoticeHost.Hold(title);
                 NoticeHost.ShowProgress(title, last.Detail, last.Fraction, cancel);
             }
 
@@ -60,6 +62,7 @@ internal static class ExplorerQueue
         {
             done = true;
             ticker.Stop();
+            NoticeHost.Release(title);
             Line.Release();
         }
 

@@ -22,7 +22,8 @@ namespace KittyTools;
 
 internal sealed unsafe partial class NoticeHost
 {
-    private const string ProgressId = "progress";
+    /// <summary>进行中的那件缩到刘海两边时的编号：一个标题一件（mac Island.progressID）。</summary>
+    private static string ProgressId(string title) => "progress:" + title;
 
     /// <summary>
     /// 最近的提示：标题、说明、语气、什么时候、「打开」类的按钮（撤销这类过后就不对了，不留），和它当时前面画的是什么
@@ -635,12 +636,123 @@ internal sealed unsafe partial class NoticeHost
 
     private sealed record Running(string Title, string Detail, double Fraction, string? Glyph, NoticeAction[] Actions);
 
-    /// <summary>正进行的那一件；缩着时它在 Activities 里（ProgressId）。</summary>
+    /// <summary>露着的（或者刚露过的）那一件进行中；缩着时它在 Activities 里（ProgressId）。</summary>
     private static Running? _running;
+
+    /// <summary>占着自己那条进行中的长活（Hold），按标题。</summary>
+    private static readonly HashSet<string> Held = new(StringComparer.Ordinal);
+
+    /// <summary>占着的那件被别的提示盖住、又没有刘海两边可以缩（刘海岛没添加）：先放这儿，那一条收起时换回来（mac parked）。</summary>
+    private Running? _parked;
     private DispatcherQueueTimer? _tuck;
     private DispatcherQueueTimer? _stale;
 
-    private static bool IsTucked => Activities.Any(item => item.Id == ProgressId);
+    private static bool IsTucked => Activities.Any(item => item.Kind == CapsuleActivityKind.Progress);
+
+    /// <summary>
+    /// 带「停止」「取消」的长活（移动文件、转 GIF、压缩、上传）占着它那条进行中（R540，mac Island.hold）：来了别的提示不算它的结果——缩到刘海
+    /// 两边，没有两边可缩的先放一边、那一条收起时换回来，按钮跟着（以前谁来都把它收掉，「停止」跟着没了）。title 和 ShowProgress 给的同一个，
+    /// 在它之前调。做完、没做成、取消了都要 Release。没占着的照旧：别的提示一来就没了。只在 UI 线程调。
+    /// ponytail: 按标题认：同时传两张截图时，先做完的那张把两张都放开（退回原来的样子）；要分开就给 Hold 配编号
+    /// </summary>
+    public static void Hold(string title) => Held.Add(title);
+
+    /// <summary>
+    /// 这件长活不占了：缩着的、放在一边的都收掉，不留一条停着不动的。先放开再出结果，或者结果刚出来（同一下里）就放开，都行——指针停在它上面
+    /// 时结果先排上了队（那时它还占着），这里当场换上。它还露着、又没有结果可说的，用 HideIfShowing（它自己也放开）。
+    /// </summary>
+    public static void Release(string title)
+    {
+        Unhold(title);
+        EndProgress(title);
+        if (_current is { _visible: true, _progress: true, _pending: { } waiting } host && host._title.Text == title)
+        {
+            host._pending = null;
+            _ = waiting.Show();
+        }
+    }
+
+    /// <summary>
+    /// 缩在刘海两边的那件展开几秒再缩回去（mac Island.expand，FileMoves.enqueue 用）：同一条队里又排上一批时，让人看见它的说明里多了
+    /// 「后面还排着 N 批」。岛上正有别的、全屏着藏起来了、它没缩着都不动。只在 UI 线程调。
+    /// </summary>
+    public static void ExpandProgress(string title)
+    {
+        if (_current is { _visible: false } host && FindVisible(ProgressId(title)) is { } tucked && !host.HidesForFullScreen(pinned: false))
+        {
+            host.ExpandActivity(tucked, summoned: true);
+        }
+    }
+
+    private static void Unhold(string title)
+    {
+        _ = Held.Remove(title);
+        if (_current is { } host && host._parked?.Title == title)
+        {
+            host._parked = null;
+        }
+    }
+
+    /// <summary>占着的进行中从岛上挪开（mac park）：已经在两边的不用挪；没占着的不管（它再走一格时自己回来，AdvanceAway）。</summary>
+    private void Park(Running running)
+    {
+        if (!Held.Contains(running.Title) || HasActivity(ProgressId(running.Title)))
+        {
+            return;
+        }
+
+        Log.Info($"notice.progress-aside tucked={IslandOn}");
+        if (IslandOn)
+        {
+            Upsert(ProgressActivity(running));
+            RestartStale();
+        }
+        else
+        {
+            _parked = running;
+        }
+    }
+
+    /// <summary>放在一边的那件换回来；没有、或者全屏着没出来是 false。</summary>
+    private bool Unpark()
+    {
+        if (_parked is not { } aside || HidesForFullScreen(pinned: false))
+        {
+            return false;
+        }
+
+        _parked = null;
+        return ShowCore(aside.Title, aside.Detail, NoticeTone.Normal, aside.Fraction, aside.Actions, glyph: aside.Glyph, queued: true);
+    }
+
+    /// <summary>不在岛上露着的那件走了一格（mac Island.progress）：缩着的、排着的、放在一边的各改各的；都不是、刚被别的提示顶掉的回到刘海两边。</summary>
+    private static void AdvanceAway(string title, string detail, double fraction)
+    {
+        if (AdvanceTucked(title, detail, fraction))
+        {
+            return;
+        }
+
+        if (_current?._pending is { Progress: { } queued } waiting && queued.Title == title)
+        {
+            waiting.Progress = queued with { Detail = detail, Fraction = fraction };
+        }
+        else if (_current is { _parked: { } aside } host && aside.Title == title)
+        {
+            host._parked = aside with { Detail = detail, Fraction = fraction };
+            if (!host._visible)
+            {
+                // 盖住它的那条收起时正全屏、没换回来：现在能出就出
+                _ = host.Unpark();
+            }
+        }
+        else if (_running is { } replaced && replaced.Title == title && IslandOn)
+        {
+            _running = replaced with { Detail = detail, Fraction = fraction };
+            SetActivity(ProgressActivity(_running));
+            _current?.RestartStale();
+        }
+    }
 
     /// <summary>进行中的提示露着：3 秒没做完就缩（没停在上面、键盘没拿着）。</summary>
     private void ArmTuck(bool on)
@@ -681,20 +793,30 @@ internal sealed unsafe partial class NoticeHost
     }
 
     private static CapsuleActivity ProgressActivity(Running running)
-        => new(ProgressId, CapsuleActivityKind.Progress, running.Title, running.Glyph ?? Glyphs.Clock)
+        => new(ProgressId(running.Title), CapsuleActivityKind.Progress, running.Title, running.Glyph ?? Glyphs.Clock)
         {
-            Detail = double.IsNaN(running.Fraction) ? running.Detail : string.Empty,
+            Detail = CapsuleActivities.ProgressDetail(running.Detail, running.Fraction),
             Reading = double.IsNaN(running.Fraction) ? default : CapsuleReading.Of(running.Fraction),
             Fraction = running.Fraction,
             Actions = running.Actions,
         };
 
-    /// <summary>缩着的那一件走了一格；60 秒没有新进度就当它没了。</summary>
-    private static void AdvanceTucked(string detail, double fraction)
+    /// <summary>缩着的那一件走了一格；60 秒没有新进度就当它没了。没缩着是 false。</summary>
+    private static bool AdvanceTucked(string title, string detail, double fraction)
     {
-        _running = _running! with { Detail = detail, Fraction = fraction };
-        SetActivity(ProgressActivity(_running));
+        if (Activities.Find(item => item.Id == ProgressId(title)) is not { } tucked)
+        {
+            return false;
+        }
+
+        SetActivity(tucked with
+        {
+            Detail = CapsuleActivities.ProgressDetail(detail, fraction),
+            Reading = double.IsNaN(fraction) ? default : CapsuleReading.Of(fraction),
+            Fraction = fraction,
+        });
         _current?.RestartStale();
+        return true;
     }
 
     private void RestartStale()
@@ -711,10 +833,25 @@ internal sealed unsafe partial class NoticeHost
         _stale.Start();
     }
 
+    /// <summary>这一件做完了、不做了：缩着的收掉，晚到的那一格进度也不会再把它叫回来。</summary>
+    private static void EndProgress(string title)
+    {
+        if (_running?.Title == title)
+        {
+            _running = null;
+        }
+
+        EndActivity(ProgressId(title));
+    }
+
+    /// <summary>60 秒没有新进度：缩着的都当没了（mac endProgress(all: true)）。</summary>
     private static void ForgetProgress()
     {
         _running = null;
-        EndActivity(ProgressId);
+        if (Activities.RemoveAll(item => item.Kind == CapsuleActivityKind.Progress) > 0)
+        {
+            RefreshActivities();
+        }
     }
 
     /// <summary>--notice-screen-test、--ui-snapshots 用：不动真的键盘，照按键那样走一下。</summary>

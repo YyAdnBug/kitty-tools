@@ -5099,7 +5099,7 @@ internal sealed partial class SettingsWindow : Window
             (T("提醒"), new List<string> { HotKeyActions.ReminderNew }),
             (T("状态屏"), new List<string> { HotKeyActions.StatusScreen }),
             // 窗口切换器、窗口布局（插件，PLAN-v55）：添加了才出
-            (T("窗口切换器"), new List<string> { HotKeyActions.WindowSwitcher, HotKeyActions.WindowSwitcherApp }),
+            (T("窗口切换器"), new List<string> { HotKeyActions.WindowSwitcher, HotKeyActions.WindowSwitcherApp, HotKeyActions.WindowSwitcherScreen }),
             // 保持唤醒（插件，PLAN-v20 K1）：添加了才出（Features.IsOnFor）
             (T("保持唤醒"), new List<string> { HotKeyActions.KeepAwake }),
             // App 快捷键（插件，PLAN-v32）：添加了才出
@@ -6646,9 +6646,10 @@ internal sealed partial class SettingsWindow : Window
             HotKeyActions.NoteFromSelection => Glyphs.NoteFromSelection,
             // 共用的那套功能图标里没有队列（mac 同：list.number）
             HotKeyActions.PasteNext => Glyphs.Queue,
-            // 窗口切换器用程序坞预览那个图标（mac 的「切换窗口」就是它），只看当前程序的是一叠窗口；窗口布局每个动作自己画（PLAN-v55）
+            // 窗口切换器用程序坞预览那个图标（mac 的「切换窗口」就是它），只看当前程序的是一叠窗口、只看这块屏幕的是显示器；窗口布局每个动作自己画（PLAN-v55）
             HotKeyActions.WindowSwitcher => FeatureIcons.DockPreview,
             HotKeyActions.WindowSwitcherApp => Glyphs.WindowStack,
+            HotKeyActions.WindowSwitcherScreen => Glyphs.Monitor,
             HotKeyActions.Island => FeatureIcons.Island,
             _ when WindowLayoutActions.Contains(action) => WindowLayoutGlyphs.For(action),
             _ => FeatureIcons.Screenshot,

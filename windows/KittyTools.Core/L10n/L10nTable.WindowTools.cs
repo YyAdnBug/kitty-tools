@@ -76,7 +76,7 @@ public static partial class L10nTable
         ("不列这些程序", "Exclude These Apps"),
         ("没有不列的程序", "No excluded apps"),
         // 设置搜索另外认的英文词（别的行用 mac 那几条，SettingsIndex.SearchIds）
-        ("search.windowSwitcher.hotKeys", "Window Switcher,Switch Windows,All Windows,Task Switcher,Alt Tab,Thumbnails"),
+        ("search.windowSwitcher.hotKeys", "Window Switcher,Switch Windows,All Windows,Task Switcher,Alt Tab,Thumbnails,This Display,This Screen"),
         ("search.windowSwitcher.altTab", "Alt Tab,Alt+Tab,Replace,Switcher,Take Over,Task Switcher"),
         ("search.windowSwitcher.spaces", "Desktops,Virtual Desktops,Task View"),
         ("search.windowSwitcher.tucked", "Minimized,Hidden"),

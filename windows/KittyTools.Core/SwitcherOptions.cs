@@ -43,6 +43,16 @@ public enum SwitcherTucked
     Hide,
 }
 
+/// <summary>
+/// 列哪些：全部 / 只列当前程序的 / 只列面板出在的那块屏幕上的（三个快捷键各一种，不是存着的设置；mac WindowSwitcher.Scope）。
+/// </summary>
+public enum SwitcherScope
+{
+    All,
+    FrontApp,
+    Screen,
+}
+
 /// <summary>排法：最近用过 / 按程序分组（同一个程序的挨着，程序之间按最近用过）。</summary>
 public enum SwitcherOrder
 {
@@ -75,6 +85,10 @@ public sealed record SwitcherOptions
 
     /// <summary>列不列别的屏幕上的（面板出在的那块之外）。</summary>
     public bool OtherScreens { get; init; } = true;
+
+    /// <summary>这一次按这个范围列要用的设置：只列这块屏幕上的，别的桌面、别的屏幕上的都不列，不管设置里开没开（mac trigger 里的 .screen）。</summary>
+    public SwitcherOptions Scoped(SwitcherScope scope)
+        => scope == SwitcherScope.Screen ? this with { OtherDesktops = false, OtherScreens = false } : this;
 
     /// <summary>存的字：枚举名的小写（和 mac 的 rawValue 一样）。</summary>
     public static string Key<T>(T value)

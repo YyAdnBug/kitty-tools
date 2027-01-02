@@ -28,7 +28,7 @@ public static class ActionSections
         new("提醒", new[] { "reminderNew" }),
         new("状态屏", new[] { "statusScreen" }),
         // 窗口切换器（插件，PLAN-v55；mac「切换窗口」归程序坞预览，同一个位置）：托盘、启动器、主界面都不列（按住修饰键连按的东西，点开没有可松的键）
-        new("窗口切换器", new[] { "windowSwitcher", "windowSwitcherApp" }),
+        new("窗口切换器", new[] { "windowSwitcher", "windowSwitcherApp", "windowSwitcherScreen" }),
         new("保持唤醒", new[] { "keepAwake" }),
         // App 快捷键（插件，PLAN-v32，同 mac：排在保持唤醒后面、主界面前面）
         new("App 快捷键", new[] { "appShortcuts" }),

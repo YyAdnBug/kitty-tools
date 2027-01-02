@@ -202,4 +202,16 @@ public sealed class IslandV67Tests
 
         Assert.AreEqual(ShelfPresence.Away, IslandShelf.Check(file, 7, _ => 8u));
     }
+
+    /// <summary>来了另一条先排着，还是当场换（PLAN-v76 R540，mac Island.show 的 busy）：手在进行中的那条上时结果照样原地换，占着位置的除外。</summary>
+    [TestMethod]
+    public void NoticesWaitForTheHandButNotForProgress()
+    {
+        Assert.IsFalse(NoticeRules.Waits(board: false, engaged: false, progress: false, heldByOther: false));
+        Assert.IsTrue(NoticeRules.Waits(board: true, engaged: false, progress: false, heldByOther: false), "那一张开着");
+        Assert.IsTrue(NoticeRules.Waits(board: false, engaged: true, progress: false, heldByOther: false), "手在上面");
+        Assert.IsFalse(NoticeRules.Waits(board: false, engaged: true, progress: true, heldByOther: false), "进行中换成它的结果");
+        Assert.IsTrue(NoticeRules.Waits(board: false, engaged: true, progress: true, heldByOther: true), "占着位置、来的是别的事");
+        Assert.IsFalse(NoticeRules.Waits(board: false, engaged: false, progress: true, heldByOther: true), "手没在上面：让开，它缩到两边");
+    }
 }

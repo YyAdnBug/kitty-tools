@@ -933,6 +933,12 @@ internal sealed unsafe partial class NoticeHost
             return;
         }
 
+        if (_visible && _progress && _running is { } showing)
+        {
+            // 占着的那件长活露着时开了别的卡片：先挪开（mac expand 的 park）
+            Park(showing);
+        }
+
         if (summoned)
         {
             FollowHome();

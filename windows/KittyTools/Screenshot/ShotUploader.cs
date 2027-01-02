@@ -2,8 +2,8 @@
 // 拼出传到哪（设置 + 凭据管理器）、出进度提示、按存出去的格式编一份、交给 Core ShotUpload 传、把链接拷进剪贴板。
 // - 没配好：手动点的打开 设置 › 截图 › 上传，自动的只出一条提示，不替人开窗口。
 // - 传完时剪贴板从开始到现在没被动过才写链接；动过（又截了一张、在别处拷了字）就不冲掉它，提示上给「拷贝链接」。
-// - 几张一起传各传各的，提示上是最后开始的那张的进度和取消（ponytail: 前面那几张没有按钮能取消了，同 mac）。进度只改还露着的那一条：
-//   别的提示出来了、点 × 关掉了都不再冒出来，传完的结果照常出。
+// - 几张一起传各传各的，提示上是最后开始的那张的进度和取消（ponytail: 前面那几张没有按钮能取消了，同 mac）。点 × 关掉了不再冒出来，
+//   传完的结果照常出；中途来了别的提示：缩到刘海两边，没有两边可缩的等那一条走了再回来（NoticeHost.Hold，R540）。
 // - 日志只写字节数、出错的种类和状态码，不写地址、名字。
 using KittyTools.Core;
 using KittyTools.Core.Sync;
@@ -69,6 +69,8 @@ internal static class ShotUploader
         var cancel = new CancellationTokenSource();
         var stop = new NoticeAction(T("取消"), cancel.Cancel);
         _owner = cancel;
+        // 占着：来了别的提示不把它收掉，那一条走了自己回来（R540）
+        NoticeHost.Hold(T("正在上传…"));
         NoticeHost.ShowProgress(T("正在上传…"), target.Host, double.NaN, Glyphs.Up, stop);
 
         void Report(int percent) => queue.TryEnqueue(() =>
@@ -107,7 +109,7 @@ internal static class ShotUploader
         }
         catch (Exception) when (cancel.IsCancellationRequested)
         {
-            // 点了「取消」：提示点的时候就收了，不另说
+            // 点了「取消」：不另说。提示上点的当场就收了，刘海那张卡片上点的、缩在两边的由下面收
         }
         catch (Exception ex)
         {
@@ -115,6 +117,14 @@ internal static class ShotUploader
             Log.Warn($"upload.failed {failure.Logged} {ex.GetType().Name}");
             NoticeHost.Show(T("上传失败"), failure.Message, NoticeTone.Error,
                 failure.NeedsSettings ? SettingsAction() : new NoticeAction(T("重试"), () => _ = RunAsync(png, scale)));
+        }
+        finally
+        {
+            // 后来又传了一张：那条进行中归它，这里不动
+            if (_owner == cancel)
+            {
+                NoticeHost.Release(T("正在上传…"));
+            }
         }
     }
 

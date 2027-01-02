@@ -248,7 +248,7 @@ internal static class Features
             or HotKeyActions.NoteFromSelection => Feature.Notes,
         HotKeyActions.KeepAwake => Feature.KeepAwake,
         HotKeyActions.AppShortcuts => Feature.AppShortcuts,
-        HotKeyActions.WindowSwitcher or HotKeyActions.WindowSwitcherApp => Feature.WindowSwitcher,
+        HotKeyActions.WindowSwitcher or HotKeyActions.WindowSwitcherApp or HotKeyActions.WindowSwitcherScreen => Feature.WindowSwitcher,
         HotKeyActions.Island => Feature.Island,
         _ when Core.WindowLayoutActions.Contains(action) => Feature.WindowLayout,
         _ => Feature.Screenshot,

@@ -111,6 +111,30 @@ public sealed class WindowSwitcherTests
         Assert.IsTrue(Keeps(Window(1, 10, frame: new(3000, 100, 600, 400)), near), "不在任何一块屏上的照列");
     }
 
+    /// <summary>「只列这块屏幕上的」这一次把别的桌面、别的屏幕都关掉，别的设置不动；另外两种范围照设置。</summary>
+    [TestMethod]
+    public void ScreenScopeOverridesTheFilters()
+    {
+        var options = new SwitcherOptions { Tucked = SwitcherTucked.Show, Look = SwitcherLook.Icons };
+        Assert.AreEqual(options, options.Scoped(SwitcherScope.All));
+        Assert.AreEqual(options, options.Scoped(SwitcherScope.FrontApp));
+        Assert.AreEqual(options with { OtherDesktops = false, OtherScreens = false }, options.Scoped(SwitcherScope.Screen));
+    }
+
+    /// <summary>切过去以后前面还有没有别的进程的窗口压着它（期望值照 mac DockPreviewTests）。</summary>
+    [TestMethod]
+    public void CoveredMeansAnotherProcessOnTop()
+    {
+        static (nint Id, uint Process, RectD Frame) At(int id, uint process, double x = 0) => (id, process, new RectD(x, 0, 800, 600));
+
+        Assert.IsTrue(SwitcherRules.IsCovered(1, new[] { At(2, 9, x: 700), At(1, 7) }));
+        Assert.IsFalse(SwitcherRules.IsCovered(1, new[] { At(1, 7), At(2, 9) }), "在它后面");
+        Assert.IsFalse(SwitcherRules.IsCovered(1, new[] { At(3, 7), At(1, 7) }), "自己的对话框");
+        Assert.IsFalse(SwitcherRules.IsCovered(1, new[] { At(2, 9, x: 900), At(1, 7) }), "挨不着");
+        Assert.IsFalse(SwitcherRules.IsCovered(1, new[] { At(2, 9, x: 800), At(1, 7) }), "并排贴着边");
+        Assert.IsFalse(SwitcherRules.IsCovered(1, new[] { At(2, 9) }), "不在屏上");
+    }
+
     [TestMethod]
     public void InitialSelectionIsThePreviousWindow()
     {
@@ -238,6 +262,34 @@ public sealed class WindowSwitcherTests
         var none = SwitcherLayout.IconPlan(0, SwitcherSize.Small, 1300, 700);
         Assert.AreEqual(
             none.Panel.Height + SwitcherLayout.EmptyHeight, SwitcherLayout.Arrange(none, SwitcherLook.Icons, searching: true).Height);
+    }
+
+    /// <summary>三种样式排不下时都记着少列了几扇，给「还有 N 扇」留一行；排得下时不留（mac plansCountWhatDoesNotFit）。</summary>
+    [TestMethod]
+    public void PlansCountWhatDoesNotFit()
+    {
+        var icons = SwitcherLayout.IconPlan(900, SwitcherSize.Small, 600, 300);
+        Assert.IsTrue(icons.Hidden > 0);
+        Assert.AreEqual(900 - icons.Thumbs.Count, icons.Hidden);
+        Assert.IsTrue(icons.Panel.Height <= 300);
+        var titles = SwitcherLayout.TitlePlan(100, SwitcherSize.Large, 600, 300);
+        Assert.IsTrue(titles.Hidden > 0);
+        Assert.AreEqual(100 - titles.Thumbs.Count, titles.Hidden);
+        Assert.IsTrue(titles.Panel.Height <= 300);
+        var few = SwitcherLayout.TitlePlan(3, SwitcherSize.Medium, 1300, 700);
+        Assert.AreEqual(0, few.Hidden);
+        Assert.AreEqual(few.Content.Height + 20, few.Panel.Height);
+
+        // 缩略图：缩到 60 高（卡片 102 × 92），一排 11 张，320 高放得下两排
+        var thumbs = SwitcherLayout.Plan(Boxes(60), SwitcherSize.Auto, 1200, 320);
+        Assert.AreEqual(22, thumbs.Thumbs.Count);
+        Assert.AreEqual(38, thumbs.Hidden);
+        Assert.AreEqual((92 * 2) + 4 + SwitcherLayout.Header + 20 + SwitcherLayout.NoteHeight, thumbs.Panel.Height);
+        // 三排正好排满不留这一行；多出一扇就要留，第三排让给它
+        var full = SwitcherLayout.Plan(Boxes(33), SwitcherSize.Auto, 1200, 330);
+        Assert.AreEqual((33, 0, 330.0), (full.Thumbs.Count, full.Hidden, full.Panel.Height));
+        var over = SwitcherLayout.Plan(Boxes(34), SwitcherSize.Auto, 1200, 330);
+        Assert.AreEqual((22, 12), (over.Thumbs.Count, over.Hidden));
     }
 
     [TestMethod]

@@ -2,7 +2,7 @@
 // - 只记文件在哪（Settings.IslandShelfItems，只在这台电脑），不拷文件。日志只写个数。
 // - 在不在放后台核（没了的拿掉、盘没接上的画淡）：一块盘一组，2 秒没回来当没接上，上一次还没回来就不再起一次——
 //   卡住的网络盘不能卡住界面，也不能每核一次多挂一个线程。mac 是主线程逐个看、写了 ponytail，这里不照抄。
-// - 只在启动、叫出那一排、放进来、点一个、拖完之后核，没有定时器。
+// - 只在启动、叫出那一排、放进来、点一个、拖完之后，和插上 / 拔掉盘时核（ShellRuntime 收 WM_DEVICECHANGE），没有定时器。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 

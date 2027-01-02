@@ -730,7 +730,7 @@ public static class SettingsIndex
         Row("appShortcuts.key", null, "按哪个键", "Ctrl,Alt,Shift,Win", "AppShortcutsHoldKey");
         Row("appShortcuts.delay", null, "按住多久", "多久", "AppShortcutsDelay");
         // 窗口切换器（插件，PLAN-v55，mac dockPreview.switcher*；行名里的 App 写成程序）
-        Row("windowSwitcher.hotKeys", null, "切换窗口", "窗口切换,切换窗口,所有窗口,任务切换,Alt Tab,缩略图");
+        Row("windowSwitcher.hotKeys", null, "切换窗口", "窗口切换,切换窗口,所有窗口,任务切换,Alt Tab,缩略图,这块屏幕,只列这块屏");
         Row("windowSwitcher.altTab", null, "换掉系统的 Alt+Tab", "Alt Tab,Alt+Tab,替换,切换器,接管,任务切换", "SwitcherReplacesAltTab");
         Row("windowSwitcher.look", "windows", "样式", "样式,缩略图,程序图标,标题,列表", "SwitcherLook");
         Row("windowSwitcher.merges", "windows", "同一个程序合成一格", "合并,分组,一个程序", "SwitcherMerges");
