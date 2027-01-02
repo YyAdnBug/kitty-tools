@@ -16,7 +16,7 @@
 // - 自动停（PLAN-v56，mac 71ee1c3a、57a57ac7；判断是纯函数 KeepAwakePlan.Pause）：锁屏（KeepAwakeStopOnLock，2026-12-31 起默认关、只在「屏幕也不熄」那一档算）、
 //   没接电源时开着节能模式或电量低于阈值（KeepAwakeStopOnLowBattery、KeepAwakeBatteryThreshold，有 2 个百分点的回差；没有电池的电脑
 //   不算）时停着（Paused）：手动那一段直接停掉（不会自己回来），定时和程序那两样先不保持唤醒、原因没了接着来。停的那一刻提示为什么；
-//   锁着屏时提示看不见，等解锁再说。新开一段时正赶上就不开、说为什么。
+//   锁着屏时提示看不见，等解锁再说，原因没了就带「接着保持唤醒」（接着原来那一段，PLAN-v76 R521）。新开一段时正赶上就不开、说为什么。
 //   锁没锁：锁屏 / 解锁的通知（WM_WTSSESSION_CHANGE）直接给，别的时候每次重算都现读一次（SessionLock，通知漏了也不卡住）。
 //   电源：接上 / 拔掉、电量变 1%、节能模式开关系统都会说（RegisterPowerSettingNotification + PBT_APMPOWERSTATUSCHANGE），
 //   来了就现读 GetSystemPowerStatus；都是有变化才来，不轮询。测试档里 KITTY_FAKE_BATTERY=<百分比> 当成没接电源的笔记本（台式机上核对用）。
@@ -76,8 +76,11 @@ internal static partial class KeepAwakeHost
     /// <summary>上一次读到的锁没锁（读不出来时照旧用它）。</summary>
     private static bool _locked;
 
-    /// <summary>手动那一段是因为锁屏停的：锁着时提示看不见，解锁时再说。</summary>
-    private static bool _stoppedByLock;
+    /// <summary>
+    /// 锁着屏时自动停掉的手动那一段（本来到什么时候、因为什么停）：锁着时提示看不见，解锁时再说（mac stoppedWhileLocked，PLAN-v76 R521）——
+    /// 因为锁屏停的，和锁着时电量低 / 开了节能模式停的都算。
+    /// </summary>
+    private static (DateTime End, KeepAwakePause By)? _stoppedWhileLocked;
 
     /// <summary>听着的电源通知（Stop 时退掉）。</summary>
     private static readonly List<IntPtr> PowerNotifications = new();
@@ -174,7 +177,7 @@ internal static partial class KeepAwakeHost
         ByApp = null;
         _byAppExe = null;
         Paused = null;
-        _stoppedByLock = false;
+        _stoppedWhileLocked = null;
         _wake?.Stop();
         _appsTimer?.Stop();
         Unwatch();
@@ -300,7 +303,7 @@ internal static partial class KeepAwakeHost
         _locked = SessionLock.IsLocked() ?? _locked;
         if (CurrentPause() is { } pause)
         {
-            Say(T("没有开始保持唤醒"), T("{0} · 在保持唤醒设置里能改", pause.Reason));
+            Say(T("没有开始保持唤醒"), T("{0} · 在保持唤醒设置里能改", pause.Reason), NoticeTone.Warning);
             Log.Info($"keep-awake.begin-refused reason={pause.Kind}");
             return;
         }
@@ -308,12 +311,42 @@ internal static partial class KeepAwakeHost
         _sessionEnd = until ?? DateTime.MaxValue;
         Evaluate(announcing: false);
         var screen = SettingsService.Current.KeepAwakeDisplay ? T("屏幕也不熄") : T("屏幕照常熄");
-        Say(T("保持唤醒 · {0}", label), until is null ? T("直到你停止 · {0}", screen) : screen);
+        var detail = until is null ? T("直到你停止 · {0}", screen) : screen;
+        // 定时的时段里开成无限期（多半是按快捷键想停）：说清楚时段结束时不再自动停（mac 2027-01-01）
+        var now = DateTime.UtcNow;
+        if (until is null && InSchedule && Schedule.NextChange(now, Zone) is { } change)
+        {
+            detail = T("改成一直保持了，不再到 {0} 自动停", KeepAwakePlan.Moment(change, now, Zone));
+        }
+
+        Say(T("保持唤醒 · {0}", label), detail);
         Log.Info($"keep-awake.begin indefinite={until is null} minutes={(until is { } end ? (end - DateTime.UtcNow).TotalMinutes : 0):F0}");
     }
 
     /// <summary>提示前面是杯子（mac 同），不是通用的「i」。</summary>
-    private static void Say(string title, string detail) => NoticeHost.ShowWith(title, detail, NoticeTone.Normal, Glyphs.CafeFilled, null);
+    private static void Say(string title, string detail, NoticeTone tone = NoticeTone.Normal, params NoticeAction[] actions)
+        => NoticeHost.ShowWith(title, detail, tone, Glyphs.CafeFilled, null, actions);
+
+    /// <summary>自动停掉了手动那一段：原因还在就说怎么才能再开，没了就带「接着保持唤醒」，接着原来那一段（过了点的不给）。</summary>
+    private static void SayStopped((DateTime End, KeepAwakePause By) session, DateTime now)
+    {
+        var (title, detail, resumes) = KeepAwakePlan.Stopped(session.By, Paused, session.End, now);
+        var actions = resumes ? new[] { new NoticeAction(T("接着保持唤醒"), () => Resume(session.End)) } : Array.Empty<NoticeAction>();
+        Say(title, detail, NoticeTone.Warning, actions);
+    }
+
+    /// <summary>接着原来那一段：到原来那个时刻；原来是无限期的照旧无限期。</summary>
+    private static void Resume(DateTime end)
+    {
+        if (end == DateTime.MaxValue)
+        {
+            Begin(null, T("无限期"));
+        }
+        else
+        {
+            Begin(end, Core.L10n.Id("keepAwake.until", "到 {0}", KeepAwakePlan.Moment(end, DateTime.UtcNow, Zone)));
+        }
+    }
 
     /// <summary>停掉手动的那一段（定时的时段里照样保持唤醒，说清楚）。</summary>
     public static void End()
@@ -386,22 +419,29 @@ internal static partial class KeepAwakeHost
         var wasActive = IsActive; // Paused 还是上一次的
         var newlyPaused = pause is not null && pause != Paused;
         Paused = pause;
-        if (_stoppedByLock && !_locked)
+        if (_stoppedWhileLocked is { } earlier && !_locked)
         {
-            _stoppedByLock = false;
-            Say(T("锁屏时停了保持唤醒"), T("要接着保持唤醒就再开一次"));
+            _stoppedWhileLocked = null;
+            SayStopped(earlier, now);
         }
 
         if (newlyPaused && pause is { } reason)
         {
-            var hadSession = _sessionEnd is not null;
+            (DateTime End, KeepAwakePause By)? stopped = _sessionEnd is { } sessionEnd ? (sessionEnd, reason) : null;
             _sessionEnd = null;
-            Log.Info($"keep-awake.auto-stop reason={reason.Kind} session={hadSession}");
-            if (reason.Kind == KeepAwakePauseKind.Locked)
+            Log.Info($"keep-awake.auto-stop reason={reason.Kind} session={stopped is not null}");
+            if (stopped is { } session)
             {
-                _stoppedByLock |= hadSession;
+                if (_locked)
+                {
+                    _stoppedWhileLocked = session;
+                }
+                else
+                {
+                    SayStopped(session, now);
+                }
             }
-            else if (announcing && (wasActive || expired))
+            else if (reason.Kind != KeepAwakePauseKind.Locked && announcing && (wasActive || expired))
             {
                 Say(T("已停止保持唤醒"), reason.Reason);
             }

@@ -10,7 +10,8 @@
 // - 最近删除里只读（令牌换成「[图片]」），工具栏是「放回」「永久删除…」，「清空最近删除…」在列表 / 墙下面那一行。
 // - 右键菜单（PLAN-v54，不带图标、不写键位）：固定、归档、导出、颜色 ›、浮在屏幕上｜删除（最近删除里是放回｜永久删除、清空）；点在勾着的
 //   几条之一上是整批那一份。删除 / 归档后提示里能撤销。
-// - 按键：Ctrl+N 新建、Ctrl+F 搜索（焦点在正文里时是便签内查找）、Delete（列表拿着焦点时）删除、Esc 收回编辑卡。
+// - 按键：Ctrl+N 新建、Ctrl+F 搜索（焦点在正文里时是便签内查找）、Delete（列表拿着焦点时）删除、Esc 收回编辑卡。搜索框里 ↓ 进列表 / 墙、
+//   Enter 打开第一条结果、Esc 清掉搜索（OnSearchKeyDown，PLAN-v76 R524）。
 // - 多选（PLAN-v26 N3，同 mac X6）：列表用系统多选（Ctrl / Shift 点），墙上 Ctrl / Shift 点卡片，Ctrl+A 全选；勾了两条以上时工具栏不变、
 //   删除 / 归档 / 固定 / 换色对着勾上的，窗口底部浮一条整批的（mac NotesBatchBar），列表右栏写「已选 N 条便签」；一次 Ctrl+Z / 提示上的「撤销」整批放回。只算还看得见的。
 // 落盘：打字走仓库（停手再落）；换一条、收回编辑卡、窗口失去激活、关窗口时 Flush。
@@ -250,16 +251,19 @@ internal sealed class NotesWindow : Window
         _search.TextChanged += (_, _) =>
         {
             clearSearch.Visibility = _search.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_searched && !Searching)
+            {
+                // 清掉了搜索：选中的没变、列表却从几条变回全部——当作还没滚到过它，下面重排完滚过去（mac clearedSearches）
+                _rowRevealed = default;
+                _wallRevealed = null;
+            }
+
+            _searched = Searching;
             Populate(reconcile: true);
         };
-        _search.KeyDown += (_, e) =>
-        {
-            if (e.Key == VirtualKey.Escape && _search.Text.Length > 0)
-            {
-                _search.Text = string.Empty;
-                e.Handled = true;
-            }
-        };
+        _search.TextCompositionStarted += (_, _) => _searchComposing = true;
+        _search.TextCompositionEnded += (_, _) => _searchComposing = false;
+        _search.PreviewKeyDown += OnSearchKeyDown;
         // 搜索框：高 28、输入框的底、12 的放大镜 tertiary（同翻译历史的搜索框，mac InputBox）
         _searchField = new Grid
         {
@@ -793,6 +797,12 @@ internal sealed class NotesWindow : Window
             return;
         }
 
+        // 正在打的那一条：左栏那一行当场跟着变（mac NoteRow 现问仓库，PLAN-v76 R524）；排到哪、分段的数、工具栏还是攒着
+        if (!_wallMode && SelectedNote is { } typed && _rowViews.ContainsKey(typed.Id) && NoteStore.Instance is { } store)
+        {
+            RowOf(typed, store.Book.SummaryOf(typed), Theme.EffectiveTheme == ElementTheme.Dark);
+        }
+
         if (_populateTimer is null)
         {
             _populateTimer = WindowRelease.CreateTimer(this, () => Populate());
@@ -1090,7 +1100,7 @@ internal sealed class NotesWindow : Window
     private void ShowEmpty()
     {
         _empty.Children.Clear();
-        if (Core.Search.Tokens(_search.Text).Length > 0)
+        if (Searching)
         {
             var none = EmptyState.Create(Glyphs.Search, T("没有匹配的便签"), string.Empty);
             var clear = new HyperlinkButton { Content = T("清除搜索"), HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(4, 2, 4, 2) };
@@ -1181,7 +1191,16 @@ internal sealed class NotesWindow : Window
     /// <summary>「全部」按最近修改排着（N4）：这时不能拖动排序。归档、最近删除照旧。</summary>
     private bool SortedByModified => _scope == NotesScope.All && SettingsService.Current.NotesWindowSort == "modified";
 
-    private bool CanReorder => _scope == NotesScope.All && !SortedByModified && Core.Search.Tokens(_search.Text).Length == 0 && !_wallMode;
+    /// <summary>搜着（只有空白不算）。</summary>
+    private bool Searching => Core.Search.Tokens(_search.Text).Length > 0;
+
+    /// <summary>上次搜索词变的时候搜着没有：看出「清掉了搜索」。</summary>
+    private bool _searched;
+
+    /// <summary>搜索框里输入法正组着字。</summary>
+    private bool _searchComposing;
+
+    private bool CanReorder => _scope == NotesScope.All && !SortedByModified && !Searching && !_wallMode;
 
     /// <summary>
     /// 列表 / 墙按现在的视图和搜索词重排，只换变了的。reconcile：换了视图、搜索词、排序（mac reconcile）——选中的不在里面了就选第一条、
@@ -2569,7 +2588,7 @@ internal sealed class NotesWindow : Window
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _swingRelax;
 
     /// <summary>能拖动排序：「全部」里、没在搜索（墙；列表另有 CanReorder）。</summary>
-    private bool CanReorderWall => _scope == NotesScope.All && !SortedByModified && Core.Search.Tokens(_search.Text).Length == 0;
+    private bool CanReorderWall => _scope == NotesScope.All && !SortedByModified && !Searching;
 
     private double WallViewport => _wallScroll.ViewportHeight > 0 ? _wallScroll.ViewportHeight : 600;
 
@@ -3139,6 +3158,8 @@ internal sealed class NotesWindow : Window
                 if (Down(VirtualKey.Control) || Down(VirtualKey.Shift))
                 {
                     MarkWallCard(id, range: Down(VirtualKey.Shift));
+                    // 勾上了墙就拿焦点：还留在搜索框里的话，接着按 Delete 删的是搜索词（PLAN-v76 R524，同 mac）
+                    FocusWall();
                     return;
                 }
 
@@ -3309,6 +3330,12 @@ internal sealed class NotesWindow : Window
 
         ShowMarks();
         RevealWall(repeat ? MotionCurve.Instant : MotionCurve.Snap);
+        SayWallSelection();
+    }
+
+    /// <summary>读屏念墙上选中的那张（焦点在整面墙上，不在卡片上）。</summary>
+    private void SayWallSelection()
+    {
         if (_selection is { } said && _wallViews.TryGetValue(said, out var view))
         {
             NoteNotices.Announce(_wallScroll, Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(view.Card) + SelectionAnnouncement.Comma + view.Footer.Text);
@@ -3901,6 +3928,109 @@ internal sealed class NotesWindow : Window
 
         _search.Focus(FocusState.Keyboard);
         _search.SelectAll();
+    }
+
+    /// <summary>
+    /// 搜索框里的键（mac searchField，PLAN-v76 R524）：↓ 键盘交给列表 / 墙、选中第一条结果；Enter 打开它；Esc 清掉搜索词（没有词时照旧交给窗口）。
+    /// 输入法组着字时这几个键归它（挑候选、上屏、取消）：0xE5 = VK_PROCESSKEY。
+    /// </summary>
+    private void OnSearchKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (_searchComposing || e.Key == (VirtualKey)0xE5 || Down(VirtualKey.Control) || Down(VirtualKey.Menu) || Down(VirtualKey.Shift))
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case VirtualKey.Down:
+                EnterResults();
+                break;
+            case VirtualKey.Enter:
+                OpenFirstResult();
+                break;
+            case VirtualKey.Escape when _search.Text.Length > 0:
+                _search.Text = string.Empty;
+                break;
+            default:
+                return;
+        }
+
+        e.Handled = true;
+    }
+
+    private string? FirstResult => NotesWindowRules.FirstResult(Searching, _selection, Notes.Select(note => note.Id).ToList());
+
+    /// <summary>搜索框里按 ↓（mac enterResults）：清掉勾选、选中第一条结果，键盘给列表 / 墙。没有结果不做事。</summary>
+    private void EnterResults()
+    {
+        if (FirstResult is not { } id)
+        {
+            return;
+        }
+
+        PickResult(id);
+        if (!_wallMode)
+        {
+            FocusRow(id);
+            return;
+        }
+
+        FocusWall();
+        RevealWall(MotionCurve.Snap);
+        SayWallSelection();
+    }
+
+    /// <summary>搜索框里按 Enter（mac openFirstResult）：打开第一条结果（墙上放大成编辑卡）、光标进正文。列表里的最近删除只读，同 ↓。</summary>
+    private void OpenFirstResult()
+    {
+        if (!_wallMode && _scope == NotesScope.Trash)
+        {
+            EnterResults();
+            return;
+        }
+
+        if (FirstResult is not { } id)
+        {
+            return;
+        }
+
+        PickResult(id);
+        if (_wallMode)
+        {
+            ExpandCard(id, focus: true);
+            return;
+        }
+
+        RevealRow();
+        _sheet.FocusBody();
+    }
+
+    /// <summary>选中这一条、不再多选；墙上它在可见区外、还没建的先建出来。</summary>
+    private void PickResult(string id)
+    {
+        _marked.Clear();
+        Select(id);
+        if (_wallMode && !_wallViews.ContainsKey(id))
+        {
+            ArrangeWall();
+        }
+
+        ShowMarks();
+    }
+
+    /// <summary>键盘给列表里的这一行：接着按方向键从它走。</summary>
+    private void FocusRow(string id)
+    {
+        if (!_rowViews.TryGetValue(id, out var row))
+        {
+            return;
+        }
+
+        _rows.ScrollIntoView(row.Host);
+        // 在可见区外的那一行还没有系统那一层：排一次才有
+        _rows.UpdateLayout();
+        ((_rows.ContainerFromItem(row.Host) as Control) ?? _rows).Focus(FocusState.Keyboard);
     }
 
     /// <summary>

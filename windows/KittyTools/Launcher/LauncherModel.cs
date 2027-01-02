@@ -551,7 +551,7 @@ internal sealed partial class LauncherModel
         if (remindersOn && !remindBlocked && ReminderPhrase.Query(query) is { } rest)
         {
             EmptyText = ReminderLauncher.EmptyText;
-            return ReminderLauncher.Items(rest, ReminderCenter.List, DateTime.UtcNow, TimeZoneInfo.Local);
+            return ReminderLauncher.Items(rest, ReminderCenter.List, DateTime.UtcNow, TimeZoneInfo.Local, ReminderCenter.PausedUntil);
         }
 
         // 「awake 2小时」「保持唤醒 到18点」（插件，PLAN-v20 K1）：只列保持唤醒那几行；只打关键词的是内置动作那一行（LauncherActions）

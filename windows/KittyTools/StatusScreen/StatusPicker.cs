@@ -531,7 +531,8 @@ internal sealed class StatusPicker : Window
             case VirtualKey.Down:
                 Select(StatusScreenRules.PickerMoved(_selection, 0, 1, count), curve);
                 break;
-            case VirtualKey.Enter:
+            // 空格同 Enter（PLAN-v76 R523，和主界面一致；这块面板没有输入框）
+            case VirtualKey.Enter or VirtualKey.Space:
                 EnterSelected();
                 break;
             case VirtualKey.Escape:

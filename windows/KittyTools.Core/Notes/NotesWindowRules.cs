@@ -80,6 +80,10 @@ public static class NotesWindowRules
     public static string? SelectionKeeping(string? id, IReadOnlyList<string> ids)
         => id is not null && ids.Contains(id) ? id : ids.Count > 0 ? ids[0] : null;
 
+    /// <summary>从搜索框里出来（↓、Enter）落在哪条：搜着时是第一条结果，没在搜就是选中的那条（mac firstResult，PLAN-v76 R524）。</summary>
+    public static string? FirstResult(bool searching, string? selection, IReadOnlyList<string> ids)
+        => searching ? ids.FirstOrDefault() : selection ?? ids.FirstOrDefault();
+
     /// <summary>几条从列表里拿走之后选中谁：最后一条拿走的下面第一条留下的，没有就上面最近的一条留下的；本来就不在列表里给 null
     /// （mac selection(afterRemoving:) / selection(afterRemovingAll:)）。</summary>
     public static string? SelectionAfterRemovingAll(IReadOnlyCollection<string> removed, IReadOnlyList<string> ids)

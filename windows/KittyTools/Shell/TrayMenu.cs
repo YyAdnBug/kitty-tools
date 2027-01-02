@@ -610,11 +610,7 @@ internal static partial class TrayMenu
             var resumeTitle = until.ToLocalTime().Date == DateTime.Today
                 ? T("恢复提醒（暂停到 {0:H:mm}）", until.ToLocalTime())
                 : T("恢复提醒（暂停到明天 {0:H:mm}）", until.ToLocalTime());
-            children.Add(Sym(new Item(resumeTitle, null, () =>
-            {
-                ReminderCenter.Pause(null);
-                NoticeHost.Show(T("提醒恢复了"), string.Empty, NoticeTone.Success);
-            }), Glyphs.PlayCircle, "reminders"));
+            children.Add(Sym(new Item(resumeTitle, null, ReminderCenter.Resume), Glyphs.PlayCircle, "reminders"));
         }
         else
         {
@@ -628,10 +624,7 @@ internal static partial class TrayMenu
                 children.Add(Sym(new Item(title, null, () =>
                 {
                     ReminderCenter.Pause(pauseUntil);
-                    // 到明天的说「明天」（PLAN-v40 R204，同 mac：「提醒暂停到明天 8:00」）
-                    var local = pauseUntil.ToLocalTime();
-                    NoticeHost.Show(local.Date == DateTime.Today ? T("提醒暂停到 {0:H:mm}", local) : T("提醒暂停到明天 {0:H:mm}", local),
-                        T("这期间到点的，之后合成一条告诉你"), NoticeTone.Normal);
+                    NoticeHost.Show(ReminderCenter.PauseTitle(pauseUntil), T("这期间到点的，之后合成一条告诉你"), NoticeTone.Normal);
                 }), Glyphs.PauseCircle, "reminders"));
             }
         }

@@ -242,7 +242,8 @@ internal static partial class ReminderCenter
 
     /// <summary>
     /// 加一条并说一句（mac AppDelegate.addReminder，REVIEW R100）：满 50 条说「提醒已经满了」、不加；加上了说「提醒建好了」带「编辑」，
-    /// 点了打开设置里那一条。启动器一句话建、托盘「N 分钟后提醒我」都走它。
+    /// 点了打开设置里那一条。启动器一句话建、托盘「N 分钟后提醒我」都走它。提醒全暂停着、这一条在暂停结束之前（PLAN-v76 R520）：
+    /// 到点不会响，说清到什么时候、能当场「恢复提醒」。
     /// </summary>
     public static bool AddAndAnnounce(Reminder reminder)
     {
@@ -254,9 +255,31 @@ internal static partial class ReminderCenter
 
         Add(reminder);
         var id = reminder.Id;
+        var edit = new NoticeAction(T("编辑"), () => ShellRuntime.Instance?.OpenReminder(id));
+        if (PausedUntil is { } until && ReminderCheck.WaitsForPause(reminder.Schedule, until))
+        {
+            NoticeHost.ShowWith(PauseTitle(until), T("「{0}」建好了，要到那之后才响", Reminders.DisplayTitle(reminder)), NoticeTone.Warning,
+                Glyphs.AlarmFilled, null, new NoticeAction(T("恢复提醒"), Resume), edit);
+            return true;
+        }
+
         NoticeHost.Show(T("提醒建好了"), Reminders.ScheduleSummary(reminder.Schedule, DateTime.UtcNow, TimeZoneInfo.Local) + " · " + Reminders.DisplayTitle(reminder),
-            NoticeTone.Success, new NoticeAction(T("编辑"), () => ShellRuntime.Instance?.OpenReminder(id)));
+            NoticeTone.Success, edit);
         return true;
+    }
+
+    /// <summary>「提醒暂停到 15:30」「提醒暂停到明天 8:00」（PLAN-v40 R204）：暂停的那一下、暂停着时又建了一条到不了点的。</summary>
+    public static string PauseTitle(DateTime untilUtc)
+    {
+        var local = untilUtc.ToLocalTime();
+        return local.Date == DateTime.Today ? T("提醒暂停到 {0:H:mm}", local) : T("提醒暂停到明天 {0:H:mm}", local);
+    }
+
+    /// <summary>恢复提醒：托盘「恢复提醒」、建好提醒时提示上的按钮。</summary>
+    public static void Resume()
+    {
+        Pause(null);
+        NoticeHost.Show(T("提醒恢复了"), string.Empty, NoticeTone.Success);
     }
 
     /// <summary>
@@ -375,6 +398,7 @@ internal static partial class ReminderCenter
     /// <summary>
     /// 醒来（PBT_APMRESUMESUSPEND / 自动唤醒）：离开满 5 分钟的间隔提醒算休息过了，再看一遍；锁没锁不碰——设了醒来要登录的，睡前就锁了，
     /// 醒来时锁屏界面还在，清掉的话提示音在锁屏上响、全屏倒数到 0 没人看见就把一次性的删了：等解锁那一下（WTS 8）再算。
+    /// 只有现读一次、确实已经不锁了的（解锁的通知漏了）才当解锁办：不然一直当成锁着，一条都不响（mac clearStaleLock，PLAN-v76 R520）。
     /// </summary>
     public static void Resumed() => BackIfUnlocked();
 
@@ -382,6 +406,12 @@ internal static partial class ReminderCenter
     {
         if (!_running)
         {
+            return;
+        }
+
+        if (_locked && SessionLock.IsLocked() == false)
+        {
+            Unlocked();
             return;
         }
 
@@ -704,7 +734,9 @@ internal static partial class ReminderCenter
         if (target == Reminder.Status)
         {
             var preset = loud.First(reminder => reminder.Alert == Reminder.Status).StatusID;
-            if (StatusScreenHost.Enter(preset, quiet: true, fallbackToFirst: true) is not { } failure)
+            // 状态屏上写着这一批到点的是什么（PLAN-v76 R523）：一次性的进去就从列表里拿掉了，光看状态自己的标题不知道提醒的是什么
+            var title = ReminderAlerts.Notice(newly, Array.Empty<Reminder>())?.Title;
+            if (StatusScreenHost.Enter(preset, quiet: true, fallbackToFirst: true, reminder: title) is not { } failure)
             {
                 return true;
             }

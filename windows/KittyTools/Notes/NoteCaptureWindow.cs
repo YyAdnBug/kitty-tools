@@ -1141,11 +1141,14 @@ internal sealed class NoteCaptureWindow : Window
                         new FontIcon { Glyph = Glyphs.Close, FontSize = 7, Foreground = new SolidColorBrush(Colors.White) },
                     },
                 },
-                Width = 20,
-                Height = 20,
+                // 能点的 24 见方，符号 14、离角 3（mac，PLAN-v76 R525）
+                Width = 24,
+                Height = 24,
                 MinWidth = 0,
                 MinHeight = 0,
-                Padding = new Thickness(0),
+                Padding = new Thickness(0, 3, 3, 0),
+                HorizontalContentAlignment = HorizontalAlignment.Right,
+                VerticalContentAlignment = VerticalAlignment.Top,
                 Background = new SolidColorBrush(Colors.Transparent),
                 BorderThickness = new Thickness(0),
                 HorizontalAlignment = HorizontalAlignment.Right,
@@ -1154,6 +1157,7 @@ internal sealed class NoteCaptureWindow : Window
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, T("拿掉这张图"));
             ToolTipService.SetToolTip(remove, T("拿掉这张图"));
+            Motion.PressScale(remove, whole: () => (FrameworkElement)remove.Content);
             remove.Click += (_, _) =>
             {
                 _images.Remove(token);

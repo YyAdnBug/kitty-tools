@@ -36,6 +36,9 @@ internal static partial class StatusScreenHost
     private static readonly Random Random = new();
 
     private static StatusPreset? _preset;
+
+    /// <summary>提醒到点进来的：到点的是什么（写在状态屏上，退出后提示里再说一遍，PLAN-v76 R523）；自己进的是 null。</summary>
+    private static string? _reminder;
     private static DateTime _startedAt;
     private static DateTime _startedUtc;
     private static int _elapsed;
@@ -115,11 +118,11 @@ internal static partial class StatusScreenHost
     // ---- 进入
 
     /// <summary>按 id 进入（托盘、主界面、启动器的状态项；提醒的「进入状态屏」找不到时用排在最前面的那个）。返回进不去的原因。</summary>
-    public static string? Enter(string id, bool quiet = false, bool fallbackToFirst = false)
+    public static string? Enter(string id, bool quiet = false, bool fallbackToFirst = false, string? reminder = null)
     {
         var presets = Presets;
         var preset = presets.FirstOrDefault(item => item.Id == id) ?? (fallbackToFirst ? presets.FirstOrDefault() : null);
-        return preset is null ? T("找不到这个状态") : Enter(preset, quiet: quiet);
+        return preset is null ? T("找不到这个状态") : Enter(preset, quiet: quiet, reminder: reminder);
     }
 
     /// <summary>
@@ -128,9 +131,10 @@ internal static partial class StatusScreenHost
     /// 返回进不去的原因（null = 进去了 / 本来就在里面）；quiet：不响、不出提示（提醒「进入状态屏」进不去时退成全屏、把原因写在全屏上）。
     /// growFrom：从选状态的面板进来时那张卡片在屏幕上的位置（物理像素）——它所在那块屏的画面从它长到整屏（R107，mac Z14a），其余照常；
     /// 减弱动态效果时不长。previous：进来之前的前台窗口（选状态的面板自己占着前台，它记着原来的那个）；不给就是现在的前台。
+    /// reminder：提醒到点进来的，到点的是什么（标题）。
     /// </summary>
     public static string? Enter(
-        StatusPreset preset, bool probe = false, bool quiet = false, PixelRect? growFrom = null, HWND previous = default)
+        StatusPreset preset, bool probe = false, bool quiet = false, PixelRect? growFrom = null, HWND previous = default, string? reminder = null)
     {
         // 自带的状态没改过的按界面语言显示（PLAN-v37 E：存的照旧是中文），id 和别的字段不变
         preset = StatusPresets.Displayed(preset);
@@ -206,6 +210,7 @@ internal static partial class StatusScreenHost
 
         _probe = probe;
         _preset = preset;
+        _reminder = string.IsNullOrEmpty(reminder) ? null : reminder;
         _passcode = passcode;
         _asking = false;
         _showsHint = false;
@@ -288,7 +293,10 @@ internal static partial class StatusScreenHost
             RevealHint();
         }
 
-        Panels.FirstOrDefault()?.Announce(T("状态屏：{0}。{1}", preset.Title, StatusScreenRules.ExitWording(passcode is not null)));
+        var howToExit = StatusScreenRules.ExitWording(passcode is not null);
+        Panels.FirstOrDefault()?.Announce(_reminder is { } due
+            ? T("提醒：{0}。状态屏：{1}。{2}", due, preset.Title, howToExit)
+            : T("状态屏：{0}。{1}", preset.Title, howToExit));
         if (!probe)
         {
             // 真进来了才记：选状态的面板下次默认选中它。
@@ -397,7 +405,7 @@ internal static partial class StatusScreenHost
                     continue;
                 }
 
-                var panel = new StatusScreenPanel(bounds, scale, preset, _animates, _passcode is not null) { OnPointer = OnInput };
+                var panel = new StatusScreenPanel(bounds, scale, preset, _animates, _passcode is not null, _reminder) { OnPointer = OnInput };
                 Panels.Add(panel);
                 var again = index < before;
                 // 鼠标在新摆的这块上：它自己露面时会拿前台
@@ -1040,8 +1048,10 @@ internal static partial class StatusScreenHost
             return;
         }
 
+        // 提醒叫进来的：再说一遍提醒的是什么（熄屏上什么都不写；进去时人不在跟前）。拦不住了退出的照旧说状态屏结束了
         NoticeHost.ShowWith(
-            T("状态屏已结束"), StatusScreenRules.Summary(reason, seconds, _touches, preset.AutoEndMinutes),
+            _reminder is { } earlier && !StatusScreenRules.LostBlock(reason) ? T("刚才的提醒：{0}", earlier) : T("状态屏已结束"),
+            StatusScreenRules.Summary(reason, seconds, _touches, preset.AutoEndMinutes),
             StatusScreenRules.LostBlock(reason) ? NoticeTone.Warning : NoticeTone.Normal, Glyphs.Monitor, null);
         Exited?.Invoke();
     }
