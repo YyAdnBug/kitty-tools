@@ -110,14 +110,31 @@ internal static class ExplorerDialogs
         return choice;
     }
 
-    /// <summary>解压的密码；取消、空着给 null。</summary>
-    public static async Task<string?> AskPasswordAsync(string name, bool wrong)
+    /// <summary>解压的密码（一个密码挨个试这几个包，mac askPassword）；几个、或者重问时把名字列出来，最多五个。取消、空着给 null。</summary>
+    public static async Task<string?> AskPasswordAsync(IReadOnlyList<string> names, bool wrong)
     {
         var box = new PasswordBox { PlaceholderText = T("密码"), MinWidth = 260 };
         var panel = new StackPanel { Spacing = 10 };
-        panel.Children.Add(new TextBlock { Text = T("输入解压的密码。") });
+        if (names.Count > 1 || wrong)
+        {
+            var lines = names.Take(5).ToList();
+            if (names.Count > 5)
+            {
+                lines.Add(T("……一共 {0} 项", names.Count));
+            }
+
+            panel.Children.Add(new TextBlock { Text = string.Join('\n', lines), TextWrapping = TextWrapping.Wrap, MaxWidth = 360 });
+        }
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = names.Count == 1 ? T("输入解压的密码。") : T("输入一个密码，会拿它挨个试，打不开的再问。"),
+            TextWrapping = TextWrapping.Wrap,
+            MaxWidth = 360,
+        });
         panel.Children.Add(box);
-        var ok = await ShowAsync(wrong ? T("密码不对，再输一次") : T("「{0}」有密码", name), panel, T("解压"), box);
+        var title = wrong ? T("密码不对，再输一次") : names.Count == 1 ? T("「{0}」有密码", names[0]) : T("{0} 个压缩包有密码", names.Count);
+        var ok = await ShowAsync(title, panel, T("解压"), box);
         return ok && box.Password.Length > 0 ? box.Password : null;
     }
 

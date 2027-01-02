@@ -554,34 +554,68 @@ public sealed class ExplorerMenuTests
     }
 
     [TestMethod]
-    public async Task PasswordsAreAskedUntilRight()
+    public void StoppedTransfersTellWhatIsLeft()
     {
-        // 查漏 gap-6 第 1 条：原来错三次就当成解好了
-        var tries = new List<string?>();
-        var wrongs = new List<bool>();
-        async Task<(bool Done, bool Result)> Run(Func<int, string?> typed)
-        {
-            tries.Clear();
-            wrongs.Clear();
-            return await TarArchives.UntilPasswordAsync(
-                password =>
-                {
-                    tries.Add(password);
-                    return Task.FromResult(password == "对");
-                },
-                ok => !ok,
-                wrong =>
-                {
-                    wrongs.Add(wrong);
-                    return Task.FromResult(typed(wrongs.Count));
-                });
-        }
+        // PLAN-v76（mac FileMovesTests.stoppedMoveTellsWhatIsLeft）：停在半截写移了几项、几项没动
+        Assert.AreEqual(("停下了：移了 1 项，2 项没动", "到「归档」"), ExplorerMenuRules.TransferReport(true, "归档", new[] { "a" }, 0, 0, left: 2));
+        Assert.AreEqual(("停下了：复制了 2 项，1 项没动", "到「归档」 · c（没有权限）"),
+            ExplorerMenuRules.TransferReport(false, "归档", new[] { "a", "b" }, 0, 1, "c（没有权限）", left: 1), "没成的照样说");
+        Assert.AreEqual(("已停止移动", string.Empty), ExplorerMenuRules.TransferReport(true, "归档", Array.Empty<string>(), 0, 0, left: 3), "一样都还没动");
+        // 点了两次：第二批轮到时前一批已经搬走了
+        Assert.AreEqual(("没有移动", "选中的已经不在原来的地方了，可能前一批刚移走"),
+            ExplorerMenuRules.TransferReport(true, "归档", Array.Empty<string>(), 0, 3, "x", gone: true));
 
-        Assert.AreEqual((true, true), await Run(count => count < 6 ? "错" : "对"), "错五次照样接着问");
-        Assert.AreEqual(7, tries.Count);
-        Assert.IsNull(tries[0]);
-        CollectionAssert.AreEqual(new[] { false, true, true, true, true, true }, wrongs, "头一回不说「不对」");
-        Assert.AreEqual((false, false), await Run(count => count < 4 ? "错" : null), "取消了不算解好");
+        // 没成的写出是哪几样，最多三个；一共只选了一样的只写原因
+        var failures = new[] { ("a", "甲"), ("b", "乙"), ("c", "丙"), ("d", "丁") };
+        Assert.AreEqual("a（甲），b（乙），c（丙）", ExplorerMenuRules.Problems(failures, 9));
+        Assert.AreEqual("甲", ExplorerMenuRules.Problems(failures[..1], 1));
+        Assert.IsNull(ExplorerMenuRules.Problems(failures[..0], 2));
+
+        Assert.AreEqual("42%", ExplorerMenuRules.QueueLine("42%", 0));
+        Assert.AreEqual("42% · 后面还排着 2 批", ExplorerMenuRules.QueueLine("42%", 2));
+    }
+
+    [TestMethod]
+    public void UnpackSummaryNamesFailures()
+    {
+        // PLAN-v76，期望值照 mac ArchivesTests.summaryNamesFailures
+        var a = new UnpackResult("a.zip", null);
+        var bad = new UnpackResult("坏.zip", "压缩包不完整");
+        var locked = new UnpackResult("锁.zip", "没有输入密码");
+        Assert.AreEqual(("解了 2 个，1 个没成", "坏.zip（压缩包不完整）", UnpackTone.Warning), TarArchives.UnpackSummary(new[] { a, bad, a }));
+        Assert.AreEqual(("没有解压这 2 个压缩包", "坏.zip（压缩包不完整），锁.zip（没有输入密码）", UnpackTone.Error), TarArchives.UnpackSummary(new[] { bad, locked }));
+        Assert.AreEqual(("已解压", "2 个压缩包", UnpackTone.Success), TarArchives.UnpackSummary(new[] { a, a }));
+        Assert.AreEqual(("已解压", "2 个压缩包 · 压缩包移到了回收站", UnpackTone.Success), TarArchives.UnpackSummary(new[] { a, a }, trashed: true));
+        Assert.AreEqual(("已解压", "2 个压缩包 · 压缩包没能移到回收站", UnpackTone.Warning), TarArchives.UnpackSummary(new[] { a, a }, trashed: true, trashFailed: true));
+        Assert.AreEqual(("已解压", "2 个压缩包 · 有 1 个文件在这块盘上和别的重名，只留下了一个", UnpackTone.Warning),
+            TarArchives.UnpackSummary(new[] { a, a with { Lost = 1 } }, trashed: true));
+    }
+
+    [TestMethod]
+    public void PasswordNoticeCountsTheRest()
+    {
+        var done = new UnpackResult("a.zip", null);
+        var bad = new UnpackResult("坏.zip", "压缩包不完整");
+        Assert.AreEqual(("「锁.zip」有密码", "点「输入密码」再解压"), TarArchives.PasswordNotice(new[] { "锁.zip" }, false, Array.Empty<UnpackResult>()));
+        Assert.AreEqual(("2 个压缩包有密码", "别的 1 个解好了，点「输入密码」再解剩下的"), TarArchives.PasswordNotice(new[] { "锁.zip", "二.zip" }, false, new[] { done }));
+        Assert.AreEqual(("密码不对", "解了 1 个，1 个没成；点「输入密码」再解剩下的"), TarArchives.PasswordNotice(new[] { "锁.zip" }, true, new[] { done, bad }));
+    }
+
+    [TestMethod]
+    public void KeptKeysIncludeEveryLevelAbove()
+    {
+        // PLAN-v76：先写要的、再删多出来的。留下来的连同上面每一层，不分大小写；0.6.0 之前的写法、这次没有的项不在里面
+        var kept = ExplorerMenuRules.Kept(new[] { new MenuKey(@"*\shell\KittyTools_z\shell\a\command", new Dictionary<string, string>()) });
+        CollectionAssert.AreEquivalent(
+            new[] { "*", @"*\shell", @"*\shell\KittyTools_z", @"*\shell\KittyTools_z\shell", @"*\shell\KittyTools_z\shell\a", @"*\shell\KittyTools_z\shell\a\command" },
+            kept.ToArray());
+        Assert.IsTrue(kept.Contains(@"*\SHELL\kittytools_Z"));
+        Assert.IsFalse(kept.Contains(@"*\shell\KittyTools"));
+
+        Assert.AreEqual(@"C:\Program Files\Kitty Tools\KittyTools.exe",
+            ExplorerMenuRules.CommandExe(ExplorerMenuRules.Command(@"C:\Program Files\Kitty Tools\KittyTools.exe", "copyPath", "%1")));
+        Assert.IsNull(ExplorerMenuRules.CommandExe("notepad.exe"));
+        Assert.IsNull(ExplorerMenuRules.CommandExe(string.Empty));
     }
 
     [TestMethod]

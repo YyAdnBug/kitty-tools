@@ -23,7 +23,8 @@ internal static class Diagnostics
             var screens = ShellLog.Screens();
             var state = ShellLog.Facts();
             var settings = ShellLog.ChangedSettings();
-            var zip = await Task.Run(() => Write(info, screens, state, settings));
+            var menu = ExplorerMenuHost.DiagnosticsState();
+            var zip = await Task.Run(() => Write(info, screens, state, settings, menu));
             exported = true;
             Log.Info($"app.diagnostics kb={new FileInfo(zip).Length >> 10} feedback={ShellLog.YesNo(then is not null)}");
             NoticeActions.RevealInExplorer(zip);
@@ -39,14 +40,15 @@ internal static class Diagnostics
     }
 
     /// <summary>桌面写不进去（重定向到断开的网络盘、被「受控文件夹访问」挡着）就放临时文件夹，照样选中。</summary>
-    private static string Write(string info, IReadOnlyList<string> screens, IReadOnlyList<string> state, IReadOnlyList<string> settings)
+    private static string Write(
+        string info, IReadOnlyList<string> screens, IReadOnlyList<string> state, IReadOnlyList<string> settings, IReadOnlyList<string> menu)
     {
         var now = DateTime.Now;
         var name = DiagnosticsPackage.BaseName(now);
         var more = state
             .Append($"windows-search={SearchIndexStatus.Get().Service}")
             .ToList();
-        var environment = DiagnosticsPackage.Environment(info, screens, more, settings);
+        var environment = DiagnosticsPackage.Environment(info, screens, more, settings, menu.Concat(ExplorerMenuHost.Registered()).ToList());
         var crashes = DiagnosticsPackage.Crashes(Recorded(now), FromWindows());
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         if (desktop.Length > 0)

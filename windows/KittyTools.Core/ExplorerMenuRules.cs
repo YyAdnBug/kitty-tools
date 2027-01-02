@@ -76,6 +76,9 @@ public enum ExplorerTarget
 /// <summary>一个注册表键：相对 HKCU\Software\Classes 的路径，和要写的值（"" 是默认值）。</summary>
 public sealed record MenuKey(string Path, IReadOnlyDictionary<string, string> Values);
 
+/// <summary>注册表里查到的一项菜单（诊断包用）：在哪一处、是不是这个程序写的、它和它下面的各条命令行。</summary>
+public sealed record MenuEntry(ExplorerMenuRules.Context Place, bool Ours, IReadOnlyList<string> Commands);
+
 /// <summary>
 /// 「移动到 ▸」「复制到 ▸」里的一项（同 mac FinderMenu.transferTargets 的一个）：菜单里的名字、送到的文件夹（完整路径，盘根带「\」）、
 /// 图标的键（Layout 交给调用方换成注册表里的 Icon 值）。
@@ -523,6 +526,28 @@ public static class ExplorerMenuRules
         => string.Equals(subKey, verb, StringComparison.OrdinalIgnoreCase) || subKey.StartsWith(verb + "_", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// 我们自己的键底下该留的（不分大小写）：要写的每一个，和它们上面的每一层。写完再把别的删掉——先整个删了再写的话，写不成右键里就整组没了（PLAN-v76）。
+    /// </summary>
+    public static HashSet<string> Kept(IEnumerable<MenuKey> keys)
+    {
+        var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in keys)
+        {
+            var path = key.Path;
+            while (path.Length > 0 && kept.Add(path))
+            {
+                path = path[..Math.Max(0, path.LastIndexOf('\\'))];
+            }
+        }
+
+        return kept;
+    }
+
+    /// <summary>Command 写的命令行里是哪个 exe（开头那对引号里的）；不是这个写法给 null。</summary>
+    public static string? CommandExe(string command)
+        => command.StartsWith('"') && command.IndexOf('"', 1) is > 1 and var end ? command[1..end] : null;
+
+    /// <summary>
     /// 一项的命令行：exe 套引号，路径套引号（"%1" / "%V"，learn.microsoft.com 写明要引号）；移动到 / 复制到列出来的那几个后面再跟送到的文件夹，
     /// 盘根结尾的「\」写成两个（"E:\\" 解出来是 E:\，一个的话「\"」会被当成引号）。在空白处跑自己的脚本时反过来，脚本在前、"%V" 放最后：
     /// 盘根的 %V 是「D:\」，结尾的「\"」当成了引号、会把后面的参数并进来；放最后就只多一个引号，CleanPath 会收拾。
@@ -918,13 +943,39 @@ public static class ExplorerMenuRules
         return !move || !string.Equals(parent, destination, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>正在做的那一条的小字：做到哪了，后面还排着几批（mac FileMoves.Batch.line，PLAN-v76）。</summary>
+    public static string QueueLine(string detail, int waiting) => waiting > 0 ? detail + " · " + T("后面还排着 {0} 批", waiting) : detail;
+
     /// <summary>
-    /// 做完那一句（同 mac FileMoves.report）：标题写搬到了哪个文件夹（place）；有没成的写几项没成，小字是头一样的原因（problem，null = 说不出）。
-    /// 小字一样是名字、几样是「N 项」，本来就在那里的写几项。
+    /// 没成的是哪几样、为什么：「报告.docx（它正被别的程序占着），……」，最多列 3 个（几样没成写在标题里）；一共只选了一样的只写原因。没有没成的给 null。
+    /// </summary>
+    public static string? Problems(IReadOnlyList<(string Name, string Reason)> failures, int total)
+        => failures.Count == 0 ? null
+            : total == 1 ? failures[0].Reason
+            : string.Join(T("，"), failures.Take(3).Select(item => T("{0}（{1}）", item.Name, item.Reason)));
+
+    /// <summary>
+    /// 做完那一句（同 mac FileMoves.report）：标题写搬到了哪个文件夹（place）；有没成的写几项没成，小字是哪几样、为什么（problem = Problems，null = 说不出）。
+    /// 小字一样是名字、几样是「N 项」，本来就在那里的写几项。left：停在半截时还有几项没动（null = 不是停的）；
+    /// gone：轮到时选中的一样都不在了（点了两次「移动到」：前一批已经搬走了）。
     /// </summary>
     public static (string Title, string Detail) TransferReport(
-        bool move, string place, IReadOnlyList<string> done, int skipped, int failed, string? problem = null)
+        bool move, string place, IReadOnlyList<string> done, int skipped, int failed, string? problem = null, int? left = null, bool gone = false)
     {
+        if (left is { } rest)
+        {
+            // 停在半截：说清楚搬了几样、几样没动（mac 2027-01-01）
+            return done.Count == 0
+                ? (move ? T("已停止移动") : T("已停止复制"), problem ?? string.Empty)
+                : (move ? T("停下了：移了 {0} 项，{1} 项没动", done.Count, rest) : T("停下了：复制了 {0} 项，{1} 项没动", done.Count, rest),
+                    T("到「{0}」", place) + (problem is null ? string.Empty : " · " + problem));
+        }
+
+        if (gone)
+        {
+            return (move ? T("没有移动") : T("没有复制"), T("选中的已经不在原来的地方了，可能前一批刚移走"));
+        }
+
         // 移动、复制各写整句（英文语序不一样，PLAN-v37 E）
         if (done.Count == 0)
         {

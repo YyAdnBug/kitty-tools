@@ -34,6 +34,17 @@ public enum ArchiveLevel
     Small,
 }
 
+/// <summary>一个包解下来怎样：叫什么、没成的原因（null = 成了）、只差大小写只留下一个的有几个。</summary>
+public sealed record UnpackResult(string Name, string? Failure, int Lost = 0);
+
+/// <summary>几个包一起解完那一句的语气（App 换成 NoticeTone）。</summary>
+public enum UnpackTone
+{
+    Success,
+    Warning,
+    Error,
+}
+
 /// <summary>这台电脑的 tar 带了哪些压缩库（tar --version 那一行）。</summary>
 public sealed record TarCaps(int Major, int Minor, bool Lzma, bool Bz2, bool Zstd)
 {
@@ -611,27 +622,45 @@ public static class TarArchives
         }
     }
 
-    /// <summary>
-    /// 带密码的一直问到对、或者用户取消（mac extract 的重问，没有次数上限）：unpack 拿着密码（头一回是 null）做一遍，asks 说这一遍是不是卡在密码上，
-    /// ask 问用户要（true = 刚才那个不对），给 null 是取消。取消时 Done 是 false、Result 是最后那一遍的。
-    /// </summary>
-    public static async Task<(bool Done, T Result)> UntilPasswordAsync<T>(Func<string?, Task<T>> unpack, Func<T, bool> asks, Func<bool, Task<string?>> ask)
-    {
-        string? password = null;
-        while (true)
-        {
-            var result = await unpack(password);
-            if (!asks(result))
-            {
-                return (true, result);
-            }
+    // MARK: 几个包一起解（PLAN-v76，mac Archives.Extraction）
 
-            password = await ask(password is not null);
-            if (password is null)
-            {
-                return (false, result);
-            }
+    /// <summary>
+    /// 刚给的密码打不开、还没给密码的那几个，提示上怎么说（mac Archives.unlock）：locked 是它们的名字，wrong：刚给的密码一个都没打开，
+    /// results：同一批里已经有了结果的。
+    /// </summary>
+    public static (string Title, string Detail) PasswordNotice(IReadOnlyList<string> locked, bool wrong, IReadOnlyList<UnpackResult> results)
+    {
+        var title = wrong ? L10n.Id("finder.wrongPassword", "密码不对")
+            : locked.Count == 1 ? T("「{0}」有密码", locked[0])
+            : T("{0} 个压缩包有密码", locked.Count);
+        var failed = results.Count(result => result.Failure is not null);
+        var done = results.Count - failed;
+        return (title, results.Count == 0 ? T("点「输入密码」再解压")
+            : failed == 0 ? T("别的 {0} 个解好了，点「输入密码」再解剩下的", done)
+            : T("解了 {0} 个，{1} 个没成；点「输入密码」再解剩下的", done, failed));
+    }
+
+    /// <summary>
+    /// 几个包一起解完说什么（mac Archives.summary）：有没成的写出是哪个、为什么（最多列 3 个）；都成了说几个，有要交代的跟在后面。
+    /// trashed：原包移到了回收站，trashFailed：设置里开着、有没移成的。
+    /// </summary>
+    public static (string Title, string Detail, UnpackTone Tone) UnpackSummary(IReadOnlyList<UnpackResult> results, bool trashed = false, bool trashFailed = false)
+    {
+        var failures = results.Where(result => result.Failure is not null).Select(result => (result.Name, result.Failure!)).ToList();
+        var done = results.Count - failures.Count;
+        if (failures.Count > 0)
+        {
+            return (done == 0 ? T("没有解压这 {0} 个压缩包", failures.Count) : T("解了 {0} 个，{1} 个没成", done, failures.Count),
+                ExplorerMenuRules.Problems(failures, results.Count) ?? string.Empty, done == 0 ? UnpackTone.Error : UnpackTone.Warning);
         }
+
+        var lost = results.Sum(result => result.Lost);
+        var note = lost > 0 ? T("有 {0} 个文件在这块盘上和别的重名，只留下了一个", lost)
+            : trashFailed ? T("压缩包没能移到回收站")
+            : trashed ? T("压缩包移到了回收站")
+            : null;
+        return (T("已解压"), T("{0} 个压缩包", done) + (note is null ? string.Empty : " · " + note),
+            lost > 0 || trashFailed ? UnpackTone.Warning : UnpackTone.Success);
     }
 
     // MARK: 出错

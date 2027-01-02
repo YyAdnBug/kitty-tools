@@ -1,6 +1,8 @@
 // 插件「资源管理器右键」（PLAN-v33，照 mac 访达右键：KittyToolsFinder/FinderMenu.swift 画菜单、FinderMenu/FinderLink.swift 收动作，1407f417 起）。
 // - Apply：添加了就把菜单写进 HKCU\Software\Classes（ExplorerMenuRules.Layout；先问一次系统 tar 能做什么），移除了删干净（只写 HKCU、不要管理员）；
-//   设置改了（哪几项出现）、exe 换了地方（便携版挪了文件夹）就重写，没变不碰注册表。写完 SHChangeNotify 让资源管理器重读。
+//   设置改了（哪几项出现）、exe 换了地方（便携版挪了文件夹）就重写，没变不碰注册表。真的改了才 SHChangeNotify 让资源管理器重读。
+//   写法（PLAN-v76）：要的先在原处改好，多出来的最后才删，一个键不成不连累别的，没写全过几秒再来——原来先整个删掉再写，写不成右键里就整组没了。
+//   键名只有 Paths.RunValueName 一套：安装版和便携版写的是同一处，后打开的那个换上自己的路径，不会出两份；挪了位置、重装以后打开一次就对。
 //   菜单项的名字跟界面语言（ExplorerMenuRules.Layout 里 T，PLAN-v37 E，同 mac 访达右键跟语言）：换了语言要重新打开，重新打开后第一次 Apply
 //   _written 是 null，照样整个重写一遍，注册表里就是新语言的字。
 // - 每一项三选一（PLAN-v45，mac 2026-12-09「访达右键下一版」）：Placement 读两个开关（显示不显示、放不放第一层），翻译关着时「翻译图中文字」、
@@ -51,8 +53,15 @@ internal static partial class ExplorerMenuHost
     private static bool _probing;
     private static bool _hooked;
 
-    /// <summary>注册表里现在是哪一版（Layout 拼成的一串；空 = 删干净了；null = 这次启动还没碰过）。</summary>
+    /// <summary>注册表里现在是哪一版（Layout 拼成的一串；空 = 删干净了；null = 这次启动还没碰过，或者上一次没写全、没删干净）。</summary>
     private static string? _written;
+
+    /// <summary>上一次写 / 删怎么样（诊断包用，只有个数）。</summary>
+    private static string _lastWrite = "not yet";
+
+    /// <summary>没写全、没删干净过几秒再来（最多连着三次；成了清零，之后设置一改照样再试）。</summary>
+    private static DispatcherQueueTimer? _retry;
+    private static int _retries;
 
     /// <summary>插着的 U 盘、外接盘（「移动到 ▸」「复制到 ▸」里列的；ListDrives 问出来的，换上在 UI 线程）。</summary>
     private static IReadOnlyList<TransferTarget> _drives = Array.Empty<TransferTarget>();
@@ -82,8 +91,7 @@ internal static partial class ExplorerMenuHost
             // 这次启动第一次看（_written 是 null）也删一遍：上次没来得及删的（闪退、被结束）不留着
             if (_written != string.Empty)
             {
-                Remove();
-                _written = string.Empty;
+                Settle(Remove() ? string.Empty : null);
             }
 
             return;
@@ -341,69 +349,221 @@ internal static partial class ExplorerMenuHost
             return;
         }
 
+        var changed = false;
+        var failed = 0;
         try
         {
-            DeleteKeys();
             using var classes = Registry.CurrentUser.CreateSubKey(Classes, writable: true);
             foreach (var key in keys)
             {
-                using var sub = classes.CreateSubKey(key.Path, writable: true);
-                foreach (var (name, value) in key.Values)
+                try
                 {
-                    sub.SetValue(name, value, RegistryValueKind.String);
+                    changed |= WriteKey(classes, key);
+                }
+                catch (Exception ex)
+                {
+                    failed++;
+                    Log.Warn($"explorer.menu-write-failed {ex.GetType().Name}");
                 }
             }
-
-            _written = signature;
-            Log.Info($"explorer.menu-written keys={keys.Count}");
         }
         catch (Exception ex)
         {
-            Log.Warn($"explorer.menu-write-failed {ex.GetType().Name}");
+            failed++;
+            Log.Warn($"explorer.menu-open-failed {ex.GetType().Name}");
         }
 
-        Notify();
+        var swept = Sweep(ExplorerMenuRules.Kept(keys));
+        changed |= swept.Changed;
+        failed += swept.Failed;
+        _lastWrite = $"{keys.Count} keys, {failed} failed";
+        Log.Info($"explorer.menu-written keys={keys.Count} failed={failed} changed={changed}");
+        if (changed)
+        {
+            Notify();
+        }
+
+        Settle(failed == 0 ? signature : null);
+    }
+
+    /// <summary>记下注册表里现在是哪一版；null = 没写全、没删干净：过 3 秒再来一遍，连着三次还不成就等下一次设置改了、重新打开。</summary>
+    private static void Settle(string? signature)
+    {
+        _written = signature;
+        if (signature is not null)
+        {
+            _retries = 0;
+            return;
+        }
+
+        if (_retries >= 3)
+        {
+            return;
+        }
+
+        _retries++;
+        if (_retry is null)
+        {
+            _retry = DispatcherQueue.GetForCurrentThread().CreateTimer();
+            _retry.Interval = TimeSpan.FromSeconds(3);
+            _retry.IsRepeating = false;
+            _retry.Tick += (_, _) => Apply();
+        }
+
+        _retry.Start();
+    }
+
+    /// <summary>一个键照 key 写好：值一样的不写，多出来的值去掉；返回动没动。</summary>
+    private static bool WriteKey(RegistryKey classes, MenuKey key)
+    {
+        using var sub = classes.CreateSubKey(key.Path, writable: true);
+        var changed = false;
+        foreach (var name in sub.GetValueNames().Where(name => !key.Values.Keys.Contains(name, StringComparer.OrdinalIgnoreCase)))
+        {
+            sub.DeleteValue(name, throwOnMissingValue: false);
+            changed = true;
+        }
+
+        foreach (var (name, value) in key.Values)
+        {
+            if (sub.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string old || old != value)
+            {
+                sub.SetValue(name, value, RegistryValueKind.String);
+                changed = true;
+            }
+        }
+
+        return changed;
     }
 
     /// <summary>删掉三处的菜单（插件移除、卸载时；UninstallCleanup 在 WinUI 之前调，这里不碰设置和界面）。</summary>
     public static bool Remove()
     {
-        var ok = DeleteKeys();
-        Notify();
-        return ok;
+        var (changed, failed) = Sweep(new HashSet<string>());
+        _lastWrite = $"removed, {failed} failed";
+        if (changed)
+        {
+            Notify();
+        }
+
+        return failed == 0;
     }
 
-    private static bool DeleteKeys()
+    /// <summary>
+    /// 三处 shell 下我们写的（第一层的一项一个动词、「Kitty Tools ▸」，还有 0.6.0 之前全收在一个「verb」下面的那种，ExplorerMenuRules.IsOurs）里，
+    /// 不在 kept 里的删掉；一个删不掉的记着、接着删别的。别的软件的不碰。
+    /// </summary>
+    private static (bool Changed, int Failed) Sweep(HashSet<string> kept)
+    {
+        var changed = false;
+        var failed = 0;
+        foreach (var context in Enum.GetValues<ExplorerMenuRules.Context>())
+        {
+            var path = ExplorerMenuRules.ShellKey(context);
+            try
+            {
+                using var shell = Registry.CurrentUser.OpenSubKey(Classes + "\\" + path, writable: true);
+                if (shell is not null)
+                {
+                    Sweep(shell, path, kept, top: true, ref changed, ref failed);
+                }
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                Log.Warn($"explorer.menu-remove-failed {ex.GetType().Name}");
+            }
+        }
+
+        return (changed, failed);
+    }
+
+    private static void Sweep(RegistryKey parent, string path, HashSet<string> kept, bool top, ref bool changed, ref int failed)
+    {
+        foreach (var name in parent.GetSubKeyNames().Where(name => !top || ExplorerMenuRules.IsOurs(name, Paths.RunValueName)))
+        {
+            var full = path + "\\" + name;
+            try
+            {
+                if (!kept.Contains(full))
+                {
+                    parent.DeleteSubKeyTree(name, throwOnMissingSubKey: false);
+                    changed = true;
+                    continue;
+                }
+
+                using var sub = parent.OpenSubKey(name, writable: true);
+                if (sub is not null)
+                {
+                    Sweep(sub, full, kept, top: false, ref changed, ref failed);
+                }
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                Log.Warn($"explorer.menu-remove-failed {ex.GetType().Name}");
+            }
+        }
+    }
+
+    // MARK: 诊断包（PLAN-v76，mac finderExtensionLines）
+
+    /// <summary>「Explorer menu」一节里 App 自己知道的（UI 线程上调）：添加没添加、系统 tar、上一次写得怎么样。</summary>
+    public static IReadOnlyList<string> DiagnosticsState() => new[]
+    {
+        $"added: {(Features.IsOn(Feature.FinderMenu) ? "yes" : "no")}",
+        $"tar: {(!Probed ? "not checked" : TarMissing ? "missing" : $"{Caps.Major}.{Caps.Minor}")}",
+        "last write: " + _lastWrite,
+    };
+
+    /// <summary>注册表里实际登记着的（线程池里调）；读不了写 unknown 和错误的种类。只有数字，不带路径（Core DiagnosticsPackage.ExplorerMenu）。</summary>
+    public static IReadOnlyList<string> Registered()
     {
         try
         {
-            using var classes = Registry.CurrentUser.OpenSubKey(Classes, writable: true);
-            if (classes is null)
-            {
-                return true;
-            }
-
-            // 三处 shell 下我们写的：第一层的一项一个动词、「Kitty Tools ▸」，还有 0.6.0 之前全收在一个「verb」下面的那种（ExplorerMenuRules.IsOurs）
+            var found = new List<MenuEntry>();
             foreach (var context in Enum.GetValues<ExplorerMenuRules.Context>())
             {
-                using var shell = classes.OpenSubKey(ExplorerMenuRules.ShellKey(context), writable: true);
+                using var shell = Registry.CurrentUser.OpenSubKey(Classes + "\\" + ExplorerMenuRules.ShellKey(context));
                 if (shell is null)
                 {
                     continue;
                 }
 
-                foreach (var name in shell.GetSubKeyNames().Where(name => ExplorerMenuRules.IsOurs(name, Paths.RunValueName)))
+                // Dev 版、自检写的也是 KittyTools 开头：算「别的名字的」
+                foreach (var name in shell.GetSubKeyNames().Where(name => name.StartsWith("KittyTools", StringComparison.OrdinalIgnoreCase)))
                 {
-                    shell.DeleteSubKeyTree(name, throwOnMissingSubKey: false);
+                    var commands = new List<string>();
+                    Commands(shell, name, commands);
+                    found.Add(new MenuEntry(context, ExplorerMenuRules.IsOurs(name, Paths.RunValueName), commands));
                 }
             }
 
-            return true;
+            return DiagnosticsPackage.ExplorerMenu(found, Paths.ExecutablePath, File.Exists);
         }
         catch (Exception ex)
         {
-            Log.Warn($"explorer.menu-remove-failed {ex.GetType().Name}");
-            return false;
+            return new[] { $"registered: unknown ({ex.GetType().Name})" };
+        }
+    }
+
+    /// <summary>这个键和它下面所有 command 键里的命令行。</summary>
+    private static void Commands(RegistryKey parent, string name, List<string> commands)
+    {
+        using var key = parent.OpenSubKey(name);
+        if (key is null)
+        {
+            return;
+        }
+
+        if (string.Equals(name, "command", StringComparison.OrdinalIgnoreCase) && key.GetValue(null) is string command)
+        {
+            commands.Add(command);
+        }
+
+        foreach (var child in key.GetSubKeyNames())
+        {
+            Commands(key, child, commands);
         }
     }
 
@@ -752,8 +912,7 @@ internal static partial class ExplorerMenuHost
                 Copy(names, T("已拷贝名称"), paths.Count == 1 ? names : T("{0} 个名称", paths.Count));
                 break;
             case ExplorerMenuRules.CopyStem:
-                var stems = ExplorerMenuRules.StemText(paths, Directory.Exists, IsKnownExtension);
-                Copy(stems, T("已拷贝名称"), paths.Count == 1 ? stems : T("{0} 个名称", paths.Count));
+                _ = CopyStemsAsync(paths);
                 break;
             case ExplorerMenuRules.NewText:
                 NewTextFile(paths[0]);
@@ -888,6 +1047,13 @@ internal static partial class ExplorerMenuHost
             lost > 0 ? NoticeTone.Warning : NoticeTone.Success);
     }
 
+    /// <summary>「拷贝名称（不带扩展名）」：是不是文件夹要看盘，在线程池里（几千样、网络盘上不卡）。</summary>
+    private static async Task CopyStemsAsync(List<string> paths)
+    {
+        var stems = await Task.Run(() => ExplorerMenuRules.StemText(paths, Directory.Exists, IsKnownExtension));
+        Copy(stems, T("已拷贝名称"), paths.Count == 1 ? stems : T("{0} 个名称", paths.Count));
+    }
+
     /// <summary>系统认得的扩展名（注册表里登记过「.docx」）：不带扩展名时只去掉这种。</summary>
     private static bool IsKnownExtension(string extension)
     {
@@ -925,7 +1091,7 @@ internal static partial class ExplorerMenuHost
     /// </summary>
     private static async Task CopyFromImagesAsync(List<string> paths, bool onlyCodes)
     {
-        var images = paths.Where(IsImage).ToList();
+        var images = await Task.Run(() => paths.Where(IsImage).ToList());
         if (images.Count == 0)
         {
             NoticeHost.Show(T("选中的不是图片"), T("右键 PNG、JPG 这类图片再试"), NoticeTone.Warning);
@@ -1207,7 +1373,7 @@ internal static partial class ExplorerMenuHost
             return;
         }
 
-        var images = paths.Where(IsImage).ToList();
+        var images = await Task.Run(() => paths.Where(IsImage).ToList());
         var picked = images.Take(ExplorerMenuRules.MaxPins).ToList();
         var capped = images.Count > picked.Count;
         var missed = 0;

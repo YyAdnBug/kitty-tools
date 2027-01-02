@@ -78,6 +78,29 @@ public sealed class DiagnosticsPackageTests
                 new[] { "ThemeMode = dark" }));
 
     [TestMethod]
+    public void ExplorerMenuSaysHowManyAndNeverWhere()
+    {
+        const string here = @"C:\Users\someone\Kitty Tools\KittyTools.exe";
+        static string Line(string exe) => ExplorerMenuRules.Command(exe, "copyPath", "%1");
+        var lines = DiagnosticsPackage.ExplorerMenu(new[]
+        {
+            new MenuEntry(ExplorerMenuRules.Context.Files, true, new[] { Line(here), Line(@"D:\旧的\KittyTools.exe") }),
+            new MenuEntry(ExplorerMenuRules.Context.Files, true, new[] { Line(@"E:\便携版\KittyTools.exe") }),
+            new MenuEntry(ExplorerMenuRules.Context.Folders, false, new[] { Line(here) }),
+        }, here, path => !path.StartsWith("D:", StringComparison.Ordinal));
+        CollectionAssert.AreEqual(new[]
+        {
+            "files: 2 entries, 3 commands", "folders: 0 entries, 0 commands", "background: 0 entries, 0 commands",
+            "commands point to: this app 1, missing 1, another copy 1", "entries under other Kitty Tools names: 1",
+        }, lines.ToArray());
+        Assert.IsFalse(lines.Any(line => line.Contains('\\') || line.Contains("someone", StringComparison.Ordinal)), "包是要贴到公开的问题里的");
+
+        var text = DiagnosticsPackage.Environment("i", new[] { "s" }, new[] { "admin=no" }, new[] { "ThemeMode = dark" }, lines);
+        StringAssert.Contains(text, "State:\nadmin=no\n\nExplorer menu:\nfiles: 2 entries");
+        StringAssert.Contains(text, "names: 1\n\nChanged settings (1):\n");
+    }
+
+    [TestMethod]
     public void ZipHoldsLogsAndTwoTextsInOneFolder()
     {
         var logs = Directory.CreateDirectory(Path.Combine(_folder, "logs")).FullName;

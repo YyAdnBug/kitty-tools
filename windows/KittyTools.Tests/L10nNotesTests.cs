@@ -138,6 +138,8 @@ public sealed class L10nNotesTests
         English();
         Assert.AreEqual(("Moved to “Docs”", "“a.txt”"), ExplorerMenuRules.TransferReport(true, "Docs", new[] { @"D:\a.txt" }, 0, 0));
         Assert.AreEqual("2 copied, 1 failed", ExplorerMenuRules.TransferReport(false, "Docs", new[] { "a", "b" }, 0, 1).Title);
+        Assert.AreEqual(("Stopped: 1 moved, 2 left in place", "To “Docs” · a.txt (No permission)"),
+            ExplorerMenuRules.TransferReport(true, "Docs", new[] { "a" }, 0, 1, ExplorerMenuRules.Problems(new[] { ("a.txt", "No permission") }, 3), left: 2));
         Assert.AreEqual("3 paths", ExplorerMenuRules.CopiedDetail(new[] { "a", "b", "c" }, "路径"));
         Assert.AreEqual("Text File.txt", ExplorerMenuRules.NewTextName);
     }

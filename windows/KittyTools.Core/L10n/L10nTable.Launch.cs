@@ -91,5 +91,7 @@ public static partial class L10nTable
         ("做好的那几样原件移到了回收站", "originals of the finished ones went to the Recycle Bin"),
         ("密码里有系统 tar 认不了的字，这里解不开", "The password has characters the system’s tar can’t handle, so it can’t be extracted here"),
         ("原处只剩一部分，两边都没动", "Only part of it is still in the original place, so nothing was changed"),
+        ("这块盘没有回收站", "This drive has no Recycle Bin"),
+        ("停了，还有 {0} 样原件没动", "{0|Stopped; {0} original left in place|Stopped; {0} originals left in place}"),
     ];
 }
