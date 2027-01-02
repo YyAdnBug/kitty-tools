@@ -2,7 +2,7 @@
 // 换屏时按比例换算；几块屏排先后、窗口算在哪块屏上；设不进去的大小怎么对齐；「还原窗口」的记账。配单测 WindowPlacementTests（期望值照 mac）。
 // 坐标照 mac 用 **y 往上** 的（原点在主屏左下），公式和单测期望值原样照搬；Windows 的屏幕坐标是 y 往下的，进来、出去各过一次 Flipped
 // （同一个式子来回都对，primaryHeight = 主屏的高）。单位是物理像素；两块屏缩放不同时，换屏之前先 Rescaled（mac 按点算，点在哪块屏上都一样大）。
-// 算法改写自 Rectangle（github.com/rxhanson/Rectangle，MIT，许可全文随包 Resources/rectangle-LICENSE.txt）的 WindowCalculation：
+// 算法改写自 Rectangle（github.com/rxhanson/Rectangle，MIT，许可全文随包 Resources/open-source-licenses.txt）的 WindowCalculation：
 // 半屏和四分之一（比例固定一半）、三分之一和三分之二（竖着的屏换成上中下）、居中（比屏大的那一边铺满）、几乎最大化（固定 90%）、
 // 换屏（贴着屏幕边的照旧贴着，没贴的按中心点的比例，四边都贴 = 到那边也铺满）、屏幕排先后（按上下分排、每排从左到右）、
 // 设不进去的大小（照贴着的边对齐）。没搬：它的偏好、重复按切换尺寸 / 换屏、间隙。

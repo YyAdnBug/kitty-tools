@@ -83,10 +83,10 @@ internal sealed partial class SettingsWindow
         {
             Content = T("全部恢复默认"),
             FontSize = 12,
-            Padding = new Thickness(0),
             Margin = new Thickness(0, 0, 12, 4),
             VerticalAlignment = VerticalAlignment.Top,
         };
+        SettingsUi.PressText(button);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, T("快捷键全部恢复默认"));
         button.Click += (_, _) => ResetAllHotKeys();
         Grid.SetColumn(button, 1);

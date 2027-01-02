@@ -143,18 +143,14 @@ internal static partial class SettingsUi
                     return;
                 }
 
-                for (var node = e.OriginalSource as DependencyObject;
-                     node is not null && !ReferenceEquals(node, card);
-                     node = VisualTreeHelper.GetParent(node))
+                if (OnControl(e.OriginalSource as DependencyObject, card))
                 {
-                    if (node is Control)
-                    {
-                        return;
-                    }
+                    return;
                 }
 
                 onClick();
             };
+            PressList(card);
             Clicks.AddOrUpdate(card, onClick);
         }
 
@@ -193,7 +189,7 @@ internal static partial class SettingsUi
         {
             foreach (var child in grid.Children)
             {
-                if (child is not Border { Name: SeparatorName or FlashName })
+                if (child is not Border { Name: SeparatorName or FlashName or PressName })
                 {
                     child.Opacity = opacity;
                 }
@@ -1142,8 +1138,9 @@ internal static partial class SettingsUi
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(0),
         };
-        // 按钮自己指上去、按下去时铺的底和描边都去掉：mac 的推进行就是一行（按下去时字淡一下，是按钮自己的）
+        // 按钮自己指上去、按下去时铺的底和描边都去掉：mac 的推进行就是一行，按下时整行的底深一下（SettingsUi.Press.cs）
         Plain(button);
+        PressRow(button, (Grid)card.Child);
         AutomationProperties.SetName(button, tag is null ? title : T("{0}（{1}）", title, tag));
         if (!string.IsNullOrEmpty(value))
         {

@@ -286,6 +286,19 @@ internal sealed partial class SettingsWindow : Window
                 args.Handled = true;
                 _search.Text = string.Empty;
             }
+            else if (args.Key == VirtualKey.Enter && _sidebarQuery.Length > 0)
+            {
+                // Enter 打开最上面那一条（mac onSubmit，2027-01-01，原来按了没反应）：有对上的设置项就落到那一行，只对上页名的去那一页
+                args.Handled = true;
+                if (SearchResults(_sidebarQuery).FirstOrDefault() is { } item)
+                {
+                    OpenItem(item.Id);
+                }
+                else if (ListedPages(_sidebarQuery).FirstOrDefault() is { } page)
+                {
+                    SelectPage(page);
+                }
+            }
         };
 
         _shell = BuildShell();
@@ -470,13 +483,13 @@ internal sealed partial class SettingsWindow : Window
 
         _releases.Clear();
         // 计时器是系统的对象，Tick 里抓着这扇窗口，窗口又拿着它：停了还不够，要放手（下面同理）
-        foreach (var timer in new[] { _pickTimer, _laterTimer, _parkTimer, _detailTimer, _ringTimer, _updateTicker })
+        foreach (var timer in new[] { _pickTimer, _laterTimer, _parkTimer, _detailTimer, _ringTimer, _updateTicker, _messageTimer })
         {
             timer?.Stop();
         }
 
         (_pickTimer, _laterTimer, _parkTimer) = (null, null, null);
-        (_detailTimer, _ringTimer, _updateTicker) = (null, null, null);
+        (_detailTimer, _ringTimer, _updateTicker, _messageTimer) = (null, null, null, null);
         // 挂在窗口自己的 Activated、Closed 上的必须摘掉：Window 是原生对象，处理函数抓着这扇窗口就成了 .NET 认不出的环，
         // 关掉的窗口一扇都放不掉（2026-12-25 用空窗口逐项试出来的；开关 8 轮少占约 20 MB，量法看 KITTY_MEMORY_PROBE_CYCLES）
         Activated -= OnWindowActivated;
@@ -509,6 +522,24 @@ internal sealed partial class SettingsWindow : Window
         DropParked();
         RecheckRetired();
         StopPreviews();
+        if (_recordingAction is { } recording)
+        {
+            StopRecording(recording, null);
+        }
+
+        // 停在刚新建、什么都没填的那一条上就关窗：也不留（再打开是列表）
+        FlushDetail();
+        var open = _detail;
+        _detail = null;
+        if (LeaveDetail())
+        {
+            _stale = true;
+        }
+        else
+        {
+            _detail = open;
+        }
+
         if (_boundsChanged || _pick.ShouldRemember(SettingsService.Current.SettingsLastPage))
         {
             _boundsChanged = false;
@@ -555,12 +586,19 @@ internal sealed partial class SettingsWindow : Window
     {
         Motion.Refresh();
         _firstRun = welcome;
+        var explicitPage = page is not null;
         page ??= welcome ? "general" : _currentPage;
         // 开着对话框（编辑一条、确认框、速查表）、引导时不换页：换页会把底下那页连同对话框里没存的输入一起拆掉（同 mac show(page:) 看 attachedSheet）
         if (_onboardingOpen || (_content.XamlRoot is { } openRoot && VisualTreeHelper.GetOpenPopupsForXamlRoot(openRoot).Count > 0))
         {
             page = _currentPage;
             service = null;
+        }
+        else if (explicitPage && service is null && (_subpage is not null || RouteDepth() > 0))
+        {
+            // 指明了一页就是那一页的最上层（mac 2027-01-01：托盘「管理提醒…」原来会落在上次开着的那条提醒的详情里）；没指明的停在原来的地方
+            PopToRoot();
+            _stale = true;
         }
 
         // R34：同一页反复开关不重建 XAML 树（每次重建约 +5 MB）；换页或第一次才建。
@@ -773,7 +811,6 @@ internal sealed partial class SettingsWindow : Window
                 break;
             case "about":
                 BuildAbout();
-                BuildIdeaCredits();
                 break;
             default:
                 BuildGeneral();
@@ -867,7 +904,13 @@ internal sealed partial class SettingsWindow : Window
             return;
         }
 
-        if (e.GetCurrentPoint(_shell).Properties.IsXButton1Pressed && GoBack())
+        var pressed = e.GetCurrentPoint(_shell).Properties;
+        if (pressed.IsLeftButtonPressed)
+        {
+            StopRecordingAt(e.OriginalSource as DependencyObject);
+        }
+
+        if (pressed.IsXButton1Pressed && GoBack())
         {
             e.Handled = true;
         }
@@ -2095,7 +2138,8 @@ internal sealed partial class SettingsWindow : Window
             });
             ToolTipService.SetToolTip(name, folder);
             controls.Children.Add(name);
-            var stop = new HyperlinkButton { Content = T("不再另存") };
+            var stop = new HyperlinkButton { Content = T("不再另存"), VerticalAlignment = VerticalAlignment.Center };
+            SettingsUi.PressText(stop);
             ToolTipService.SetToolTip(stop, T("已经存过去的文件不会删"));
             stop.Click += (_, _) =>
             {
@@ -2246,7 +2290,8 @@ internal sealed partial class SettingsWindow : Window
                 controls.Children.Add(plain);
             }
 
-            var stop = new HyperlinkButton { Content = server is null ? T("停止同步") : T("停止同步…") };
+            var stop = new HyperlinkButton { Content = server is null ? T("停止同步") : T("停止同步…"), VerticalAlignment = VerticalAlignment.Center };
+            SettingsUi.PressText(stop);
             ToolTipService.SetToolTip(
                 stop, server is null ? T("文件夹里的东西留着，这台电脑上的也不动") : T("服务器上的东西留着，这台电脑上的也不动；凭据管理器里的密码和这台电脑上的副本会删掉"));
             stop.Click += async (_, _) =>
@@ -4186,7 +4231,8 @@ internal sealed partial class SettingsWindow : Window
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
         });
-        var openHistory = new HyperlinkButton { Content = T("去打开"), Padding = new Thickness(2, 0, 2, 0), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        var openHistory = new HyperlinkButton { Content = T("去打开"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        SettingsUi.PressText(openHistory);
         openHistory.Click += (_, _) => OpenSubpage("screenshot", "history");
         Grid.SetColumn(openHistory, 1);
         historyOffLine.Children.Add(openHistory);
@@ -4266,12 +4312,11 @@ internal sealed partial class SettingsWindow : Window
 
         // ---- 按键：速查表和改键是同一件事，一行两个入口（mac 拍板 3）；截图时的键在快捷键页改（REVIEW R97）
         _content.Children.Add(new Border { Height = 8 });
-        var shotKeys = new HyperlinkButton { Content = T("截图里的快捷键…"), Padding = new Thickness(4, 2, 4, 2) };
-        shotKeys.Click += (_, _) =>
-        {
-            ShowHotKeyKind(HotKeyKind.Capture);
-            BuildPage("hotkeys");
-        };
+        // 两个入口之间 12（Beside 是 8）
+        var shotKeys = new HyperlinkButton { Content = T("截图里的快捷键…"), Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+        SettingsUi.PressText(shotKeys);
+        // 落到「截图时：标注工具」那一组（mac 2027-01-01：原来只换到快捷键页的最顶上，还得自己往下找）
+        shotKeys.Click += (_, _) => OpenItem("hotkeys.shotTools");
         Anchor("screenshot.keys", Anchor("screenshot.editKeys", AddShortcutsRow("screenshot", T("框选、标注、长截图和录屏的按键"),
             T("拖动框选，数字键换标注工具，Enter 拷贝"), before: shotKeys)));
         AddAdvancedRow("screenshot");
@@ -4792,7 +4837,8 @@ internal sealed partial class SettingsWindow : Window
         controls.Children.Add(FolderLabel(title, folder));
         if (!string.IsNullOrWhiteSpace(SettingsService.Current.ScreenshotSaveFolder))
         {
-            var reset = new HyperlinkButton { Content = T("恢复默认") };
+            var reset = new HyperlinkButton { Content = T("恢复默认"), VerticalAlignment = VerticalAlignment.Center };
+            SettingsUi.PressText(reset);
             ToolTipService.SetToolTip(reset, T("换回系统截图、录屏的文件夹"));
             reset.Click += (_, _) =>
             {
@@ -5194,31 +5240,7 @@ internal sealed partial class SettingsWindow : Window
             HorizontalContentAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _hotKeyBoxes[action] = box;
-        // 录着时再点一下 = 不录了（mac HotKeyRecorder.toggle）。空格 / Enter 也会触发 Click，那是在录的键：只认按下时就录着的那一下鼠标
-        var stops = false;
-        box.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => stops = _recordingAction == action), handledEventsToo: true);
-        box.Click += (_, _) =>
-        {
-            if (_recordingAction != action)
-            {
-                BeginRecording(action);
-            }
-            else if (stops)
-            {
-                StopRecording(action, null);
-            }
-
-            stops = false;
-        };
-        // 点到别处 = 不录了（mac 录制框失去焦点时同样取消）。
-        box.LostFocus += (_, _) =>
-        {
-            if (_recordingAction == action)
-            {
-                StopRecording(action, null);
-            }
-        };
+        WireRecorder(box, action);
         var flyout = new MenuFlyout();
         foreach (var item in menu)
         {
@@ -5242,6 +5264,60 @@ internal sealed partial class SettingsWindow : Window
         };
         AddClearButton(box, clear, action);
         return new Grid { VerticalAlignment = VerticalAlignment.Center, Children = { box, clear } };
+    }
+
+    /// <summary>录制框的点按（快捷键页、鼠标按键、启动器的命令表共用）：点一下开始录、录着再点一下不录了；焦点去了别处也不录了。</summary>
+    private void WireRecorder(Button box, string action)
+    {
+        _hotKeyBoxes[action] = box;
+        // 录着时再点一下 = 不录了（mac HotKeyRecorder.toggle）。空格 / Enter 也会触发 Click，那是在录的键：只认按下时就录着的那一下鼠标
+        var stops = false;
+        box.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => stops = _recordingAction == action), handledEventsToo: true);
+        box.Click += (_, _) =>
+        {
+            if (_recordingAction != action)
+            {
+                BeginRecording(action);
+            }
+            else if (stops)
+            {
+                StopRecording(action, null);
+            }
+
+            stops = false;
+        };
+        // 焦点去了别处 = 不录了（mac 录制框失去焦点时同样取消）；点在拿不到焦点的地方（行、空白）见 StopRecordingAt
+        box.LostFocus += (_, _) =>
+        {
+            if (_recordingAction == action)
+            {
+                StopRecording(action, null);
+            }
+        };
+    }
+
+    /// <summary>
+    /// 录着时左键点了别处就不录了、原来的键还在（mac HotKeyRecorder，2027-01-01）：点在说明文字、空白、别的行上焦点不一定离开录制框，
+    /// 原来接着录，接下来打的字全被当成快捷键吞掉。录制框自己、它的 ⓧ 和「改给这个」由它们自己管。
+    /// </summary>
+    private void StopRecordingAt(DependencyObject? source)
+    {
+        if (_recordingAction is not { } action)
+        {
+            return;
+        }
+
+        var box = _hotKeyBoxes.GetValueOrDefault(action);
+        var clear = _hotKeyClears.GetValueOrDefault(action);
+        for (var node = source; node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (ReferenceEquals(node, box) || ReferenceEquals(node, clear) || node is HyperlinkButton { Name: SettingsUi.ReassignName })
+            {
+                return;
+            }
+        }
+
+        StopRecording(action, null);
     }
 
     /// <summary>录制框里显示的：录着时「按下快捷键」（强调色边），平时是键帽 / 未设置。</summary>
@@ -5376,7 +5452,61 @@ internal sealed partial class SettingsWindow : Window
             ShowBinding(box, action);
         }
 
+        if (message is null && SettingsUi.IsMouseDown())
+        {
+            ClearMessageAfterClick(action);
+            return;
+        }
+
         SetHotKeyMessage(action, message);
+    }
+
+    /// <summary>等着收起橙字的那一行（ClearMessageAfterClick）。</summary>
+    private string? _messageAction;
+
+    private bool _messageReleased;
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _messageTimer;
+
+    /// <summary>
+    /// 点别处停录时，橙字等这一下点完再收（mac HotKeyRecorder.afterClick，也是 80 毫秒一看）：按下那一刻就收的话，下面的行往上跳，
+    /// 松手时指针已经不在按着的按钮上，这一下就白点了。看到松开后再等一拍，让那颗按钮先收到抬起。
+    /// </summary>
+    private void ClearMessageAfterClick(string action)
+    {
+        if (_messageAction is { } waiting && waiting != action)
+        {
+            SetHotKeyMessage(waiting, null);
+        }
+
+        _messageAction = action;
+        _messageReleased = false;
+        if (_messageTimer is null)
+        {
+            _messageTimer = DispatcherQueue.CreateTimer();
+            _messageTimer.Interval = TimeSpan.FromMilliseconds(80);
+            _messageTimer.Tick += (timer, _) =>
+            {
+                if (SettingsUi.IsMouseDown())
+                {
+                    return;
+                }
+
+                if (!_messageReleased)
+                {
+                    _messageReleased = true;
+                    return;
+                }
+
+                timer.Stop();
+                if (_messageAction is { } done)
+                {
+                    SetHotKeyMessage(done, null);
+                }
+            };
+        }
+
+        _messageTimer.Start();
     }
 
     /// <summary>
@@ -5385,6 +5515,12 @@ internal sealed partial class SettingsWindow : Window
     /// </summary>
     private void SetHotKeyMessage(string action, string? message, Action? reassign = null)
     {
+        if (_messageAction == action)
+        {
+            _messageAction = null;
+            _messageTimer?.Stop();
+        }
+
         if (reassign is not null)
         {
             _reassign = (action, reassign);
@@ -5831,7 +5967,7 @@ internal sealed partial class SettingsWindow : Window
             }
         };
         links.Children.Add(copyEnvironment);
-        PlainLinks(links);
+        PressLinks(links);
         hero.Children.Add(links);
         hero.Children.Add(LogLinks());
 
@@ -5846,65 +5982,7 @@ internal sealed partial class SettingsWindow : Window
         wash.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0, cream.R, cream.G, cream.B), Offset = 1 });
         _content.Children.Add(new Border { CornerRadius = new CornerRadius(8), Background = wash, Child = hero });
         _content.Children.Add(ChangelogBlock(version));
-
-        // 素材出处（mac emojiCredit）：MIT 许可要求随包带着许可全文，点「许可」用记事本打开随包那份。
-        var credit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 12, 0, 0) };
-        credit.Children.Add(new TextBlock
-        {
-            Text = T("状态屏的动画表情来自 Microsoft Fluent Emoji（MIT 许可）"),
-            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-            Foreground = Theme.TertiaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        var license = new HyperlinkButton { Content = T("许可全文"), Padding = new Thickness(4, 0, 4, 0) };
-        license.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "StatusEmoji", "LICENSE.txt"));
-        credit.Children.Add(license);
-        _content.Children.Add(credit);
-
-        // 便签参考了 Noty（MIT，同 mac AboutTab.noteCredit，REVIEW R95）：同一个写法，点「许可」用记事本打开随包那份
-        var noteCredit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        noteCredit.Children.Add(new TextBlock
-        {
-            Text = T("便签的交互参考了 Noty（MIT 许可）"),
-            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-            Foreground = Theme.TertiaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        var noteLicense = new HyperlinkButton { Content = T("许可全文"), Padding = new Thickness(4, 0, 4, 0) };
-        AutomationProperties.SetName(noteLicense, T("便签参考的 Noty 的许可全文"));
-        noteLicense.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "notes-LICENSE.txt"));
-        noteCredit.Children.Add(noteLicense);
-        _content.Children.Add(noteCredit);
-
-        // 窗口布局的公式改写自 Rectangle（MIT，PLAN-v55，同 mac AboutTab）：同一个写法
-        var layoutCredit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        layoutCredit.Children.Add(new TextBlock
-        {
-            Text = T("窗口布局的位置算法改写自 Rectangle（MIT 许可）"),
-            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-            Foreground = Theme.TertiaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        var layoutLicense = new HyperlinkButton { Content = T("许可全文"), Padding = new Thickness(4, 0, 4, 0) };
-        AutomationProperties.SetName(layoutLicense, T("窗口布局改写自的 Rectangle 的许可全文"));
-        layoutLicense.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "rectangle-LICENSE.txt"));
-        layoutCredit.Children.Add(layoutLicense);
-        _content.Children.Add(layoutCredit);
-
-        // 识字的模型和跑它的库（PLAN-v59）：Apache-2.0、MIT 都要求随包带许可，同一个写法
-        var ocrCredit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        ocrCredit.Children.Add(new TextBlock
-        {
-            Text = T("识字用 PP-OCRv6 模型（Apache-2.0 许可）和 ONNX Runtime（MIT 许可）"),
-            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-            Foreground = Theme.SecondaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        var ocrLicense = new HyperlinkButton { Content = T("许可全文"), Padding = new Thickness(4, 0, 4, 0) };
-        AutomationProperties.SetName(ocrLicense, T("识字用的 PP-OCRv6 和 ONNX Runtime 的许可全文"));
-        ocrLicense.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "Ocr", "LICENSE.txt"));
-        ocrCredit.Children.Add(ocrLicense);
-        _content.Children.Add(ocrCredit);
+        _content.Children.Add(LicensesLink());
     }
 
     /// <summary>
@@ -5962,7 +6040,8 @@ internal sealed partial class SettingsWindow : Window
         };
         HyperlinkButton Link(string text, Action click)
         {
-            var link = new HyperlinkButton { Content = text, Padding = new Thickness(2, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center };
+            var link = new HyperlinkButton { Content = text, VerticalAlignment = VerticalAlignment.Center };
+            SettingsUi.PressText(link);
             link.Click += (_, _) => click();
             return link;
         }
@@ -6356,25 +6435,51 @@ internal sealed partial class SettingsWindow : Window
                     Content = head,
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                    Padding = new Thickness(0),
+                    // 能点的比标题四周大 6，正好是按下那层底
+                    Margin = new Thickness(-6),
+                    Padding = new Thickness(6),
                     BorderThickness = new Thickness(0),
+                    CornerRadius = new CornerRadius(0),
                     Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                 };
+                SettingsUi.Plain(toggle);
+                SettingsUi.PressRow(toggle, head);
                 AutomationProperties.SetName(toggle, ChangelogRules.AccessibleName(version, date, current, expanded));
                 body.Children.Add(toggle);
 
                 // 展开的部分：摘要 + 逐条改动；折叠的那几版点开才排
                 // 展开时和下一版离 22、折叠时 12：多的 10 在它身上，跟着一起收放
                 var details = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 0, 10), Visibility = expanded ? Visibility.Visible : Visibility.Collapsed };
-                var built = false;
-                void Build()
+                // 先排 10 条改动，「显示全部 N 条」再一批批补（mac ReleaseView，2027-01-01）：一版近两百条，一次全排关于页一打开就卡在这上面
+                var changes = entry.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array
+                    ? items.EnumerateArray().Where(item => Field(item, "type") is "feat" or "fix" or "perf" or "ui" && Field(item, "text").Length > 0).ToList()
+                    : new List<JsonElement>();
+                HyperlinkButton? all = null;
+                Microsoft.UI.Dispatching.DispatcherQueueTimer? filling = null;
+                var shown = 0;
+                void AddChanges()
                 {
-                    if (built)
+                    foreach (var item in changes.Skip(shown).Take(ChangelogBatch))
                     {
-                        return;
+                        // 「显示全部」一直在最后
+                        details.Children.Insert(all is null ? details.Children.Count : details.Children.Count - 1, ChangeRow(item));
                     }
 
-                    built = true;
+                    shown = Math.Min(changes.Count, shown + ChangelogBatch);
+                    if (shown == changes.Count && all is not null)
+                    {
+                        details.Children.Remove(all);
+                        all = null;
+                    }
+                }
+
+                // 收起过的再打开也从前几条开始
+                void Build()
+                {
+                    filling?.Stop();
+                    details.Children.Clear();
+                    all = null;
+                    shown = 0;
                     if (summary.Length > 0)
                     {
                         details.Children.Add(new TextBlock
@@ -6386,40 +6491,34 @@ internal sealed partial class SettingsWindow : Window
                         });
                     }
 
-                    if (entry.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
+                    AddChanges();
+                    if (shown == changes.Count)
                     {
-                        foreach (var item in items.EnumerateArray())
-                        {
-                            var type = item.TryGetProperty("type", out var t) ? t.GetString() : null;
-                            var text = Core.L10n.IsEnglish && item.TryGetProperty("textEn", out var itemEnglish) && itemEnglish.GetString() is { Length: > 0 } translated
-                                ? translated
-                                : item.TryGetProperty("text", out var itemText) ? itemText.GetString() : null;
-                            if (type is not ("feat" or "fix" or "perf" or "ui") || string.IsNullOrEmpty(text))
-                            {
-                                continue;
-                            }
-
-                            var change = new Grid { ColumnSpacing = 8 };
-                            change.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                            change.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                            var tag = SettingsUi.TypeTag(type);
-                            tag.Margin = new Thickness(0, 2, 0, 0);
-                            change.Children.Add(tag);
-                            var changeText = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-                            // 「范围　一句话」（mac ChangeRow）；0.6.0 及以前的条目没有范围
-                            var scope = Core.L10n.IsEnglish && Field(item, "scopeEn") is { Length: > 0 } scopeEnglish ? scopeEnglish : Field(item, "scope");
-                            if (scope.Length > 0)
-                            {
-                                changeText.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = scope, FontWeight = Microsoft.UI.Text.FontWeights.Medium });
-                                changeText.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "\u3000" });
-                            }
-
-                            changeText.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = text });
-                            Grid.SetColumn(changeText, 1);
-                            change.Children.Add(changeText);
-                            details.Children.Add(change);
-                        }
+                        return;
                     }
+
+                    all = new HyperlinkButton { Content = T("显示全部 {0} 条", changes.Count), HorizontalAlignment = HorizontalAlignment.Left };
+                    SettingsUi.PressText(all);
+                    all.Click += (_, _) =>
+                    {
+                        if (filling is null)
+                        {
+                            filling = details.DispatcherQueue.CreateTimer();
+                            filling.Interval = TimeSpan.FromMilliseconds(PickDelayMs);
+                            filling.Tick += (timer, _) =>
+                            {
+                                AddChanges();
+                                // 补完了；换到别的页了也停（收起时在点的那一下就停）
+                                if (shown == changes.Count || !details.IsLoaded)
+                                {
+                                    timer.Stop();
+                                }
+                            };
+                        }
+
+                        filling.Start();
+                    };
+                    details.Children.Add(all);
                 }
 
                 if (expanded)
@@ -6431,6 +6530,7 @@ internal sealed partial class SettingsWindow : Window
                 toggle.Click += (_, _) =>
                 {
                     expanded = !expanded;
+                    filling?.Stop();
                     if (expanded)
                     {
                         Build();
@@ -6457,6 +6557,35 @@ internal sealed partial class SettingsWindow : Window
             Log.Error("changelog.read-failed", ex);
             return new TextBlock { Text = T("更新日志读不出来。"), Foreground = Theme.SecondaryText() };
         }
+    }
+
+    /// <summary>更新日志一版先排几条、一批补几条（mac ReleaseView.firstChanges）。</summary>
+    private const int ChangelogBatch = 10;
+
+    /// <summary>更新日志的一条改动（mac ChangeRow）：种类的小标签，右边「范围　一句话」。英文界面用 textEn / scopeEn，没有就中文。</summary>
+    private static Grid ChangeRow(JsonElement item)
+    {
+        string Field(string name)
+            => item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
+        string Shown(string name) => Core.L10n.IsEnglish && Field(name + "En") is { Length: > 0 } english ? english : Field(name);
+        var change = new Grid { ColumnSpacing = 8 };
+        change.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        change.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var tag = SettingsUi.TypeTag(Field("type"));
+        tag.Margin = new Thickness(0, 2, 0, 0);
+        change.Children.Add(tag);
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        // 0.6.0 及以前的条目没有范围
+        if (Shown("scope") is { Length: > 0 } scope)
+        {
+            text.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = scope, FontWeight = Microsoft.UI.Text.FontWeights.Medium });
+            text.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "\u3000" });
+        }
+
+        text.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = Shown("text") });
+        Grid.SetColumn(text, 1);
+        change.Children.Add(text);
+        return change;
     }
 
     public void AuditAccessibility(string page = "settings") => AccessibilityAudit.Run(_content, "settings-" + page);
@@ -6789,8 +6918,9 @@ internal sealed partial class SettingsWindow : Window
     private Border AddShortcutsRow(string? page, string title, string subtitle, string? info = null, UIElement? before = null)
     {
         // 链接的样子（mac ShortcutsButton：强调色的字、没底没框）；before：排在它左边的另一个入口
-        var button = new HyperlinkButton { Content = T("查看全部快捷键…"), Padding = new Thickness(4, 2, 4, 2) };
+        var button = new HyperlinkButton { Content = T("查看全部快捷键…"), VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(button, T("{0}：查看全部快捷键", title));
+        SettingsUi.PressText(button);
         button.Click += (_, _) => _ = ShortcutsSheet.ShowAsync(_content.XamlRoot, page);
         var card = SettingsUi.Card(title, subtitle, before is null ? button : SettingsUi.Beside(before, button), info: info);
         _content.Children.Add(card);

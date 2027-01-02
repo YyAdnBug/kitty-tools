@@ -634,7 +634,7 @@ public static class SettingsIndex
         Row("screenshot.historyOpen", "history", "打开截图历史…", "截图历史,窗口,打开");
         Row("screenshot.historyClear", "history", "现在清空…", "清空,删除,截图历史,清空历史,一键清空");
         // PLAN-v51（mac dbb19d76）：前两行是这台电脑自己的状态，不登记键（不跟着恢复默认、导出、同步）
-        Row("screenshot.uploadService", "upload", "传到哪", "上传,图床,链接,S3,R2,OSS,COS,七牛,MinIO,WebDAV,存储桶,Access Key");
+        Row("screenshot.uploadService", "upload", "传到哪", "上传,图床,链接,S3,R2,OSS,COS,七牛,MinIO,WebDAV,存储桶,Access Key,录屏上传,视频链接");
         Row("screenshot.uploadAuto", "upload", "截完自动上传", "自动上传,上传,图床,链接");
         Row("screenshot.uploadFormat", "upload", "链接拷贝成", "链接,网址,Markdown,HTML,图片链接,上传", "ShotUploadFormat");
         Row("screenshot.jpeg", A, "存成 JPG", "JPG,JPEG,格式,文件大小,压缩", "ScreenshotSavesJpeg");
@@ -781,7 +781,7 @@ public static class SettingsIndex
         Row("finderMenu.trashAfterExtract", A, "解压后把压缩包移到回收站", "解压,回收站,删除压缩包", "FinderTrashAfterExtract");
         // 用户会按自己的说法搜的动作：直接落到「关闭全部钉图」那一行（mac hotkeysPinsClose，PLAN-v65）
         Row("hotkeys.pinsClose", null, "关闭全部钉图", "取消钉图,取消全部钉图,取消所有钉图,关闭钉图,关闭所有钉图,一键关闭钉图,一键取消钉图,隐藏钉图,显示钉图");
-        Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
+        Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注,放大镜标注,局部放大,聚光灯,打码");
         Row("hotkeys.shotOutput", null, "截图时：出图和操作",
             // 后半是用户找「截图翻译」「识字」那两行时会打的词：两行去掉了开关，搜它们落到这里改键（mac 0.12.1 同）
             "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素,贴进应用,截图自动粘贴,截图翻译,截图工具栏,翻译按钮,提取文字,图上选字,盖回原图,原图翻译,覆盖,原位");

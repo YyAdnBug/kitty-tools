@@ -233,6 +233,11 @@ public static class WebSearch
     /// <summary>预置的（「+」里能加回来，删除不用确认）。</summary>
     public static bool IsPreset(string id) => Presets.Any(preset => preset.Id == id);
 
+    /// <summary>「自定义搜索或快捷链接…」刚新建、什么都没填的（mac SearchEngineDetail.isBlank）：离开它的详情页时不留。开关不算填了东西。</summary>
+    public static bool IsBlank(SearchEngine engine)
+        => !IsPreset(engine.Id) && engine.Keyword.Trim().Length == 0 && engine.Name.Trim().Length == 0 &&
+           engine.UrlTemplate.Trim() is "" or "https://";
+
     /// <summary>
     /// 一条有什么问题（mac SearchEngineDetail.problem，设置里橙字写出来）：没名称、网址不完整、关键词留给别的指令、
     /// 关键词和前面的重复（用的是靠前的那个）、没关键词又不兜底（用不上）；没问题是 null。

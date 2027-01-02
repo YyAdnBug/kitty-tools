@@ -148,11 +148,20 @@ internal sealed partial class SettingsWindow
 
         foreach (var folder in added)
         {
-            var exists = Directory.Exists(folder);
             var target = folder;
-            _content.Children.Add(SettingsUi.Card(Path.GetFileName(folder.TrimEnd('\\')) is { Length: > 0 } name ? name : folder,
-                exists ? folder : T("{0}（找不到）", folder), Action(T("移除"), () => StoreFolders(added.Where(item => !string.Equals(item, target, StringComparison.OrdinalIgnoreCase)).ToList())),
-                problem: !exists));
+            var card = SettingsUi.Card(Path.GetFileName(folder.TrimEnd('\\')) is { Length: > 0 } name ? name : folder,
+                folder, Action(T("移除"), () => StoreFolders(added.Where(item => !string.Equals(item, target, StringComparison.OrdinalIgnoreCase)).ToList())));
+            _content.Children.Add(card);
+            // 在不在放到后台看：几台电脑共用的文件夹可能在断开了的网络盘上，在界面线程上问一次要卡十几秒
+            _ = CheckAsync(target, card);
+        }
+
+        static async Task CheckAsync(string folder, Border card)
+        {
+            if (!await Task.Run(() => Directory.Exists(folder)))
+            {
+                SettingsUi.SetDescription(card, T("{0}（找不到）", folder), problem: true);
+            }
         }
 
         var addFolder = Action(T("添加文件夹…"), () => { });

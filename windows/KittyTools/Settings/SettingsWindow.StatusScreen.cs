@@ -65,6 +65,7 @@ internal sealed partial class SettingsWindow
             // 新建 = 先加进列表、再推进它的详情（同 mac）
             var draft = StatusPresets.New();
             _detail = ("statusScreen", draft.Id);
+            _freshStatus = draft.Id;
             Persist(StatusPresets.Adding(draft, presets));
         };
         var restore = new MenuFlyoutItem { Text = T("恢复自带的状态"), IsEnabled = StatusPresets.MissingBuiltIns(presets).Count > 0 };

@@ -18,7 +18,6 @@ public static partial class L10nTable
         ("启动器里打「左半」「最大化」，托盘菜单和鼠标按键里也能摆", "Type “left half” or “maximize” in the Launcher; the tray menu and mouse buttons work too"),
         ("摆的是前台程序当前的窗口，避开任务栏；「还原窗口」回到第一次摆之前的样子",
             "Moves the current window of the app in front, keeping clear of the taskbar; Restore Window puts it back the way it was before the first move"),
-        ("窗口布局改写自的 Rectangle 的许可全文", "Full license of Rectangle, which Window Layout is adapted from"),
         ("摆不了这扇窗口", "Can’t move this window"),
         ("它是以管理员身份运行的，Kitty Tools 挪不动它", "It’s running as administrator, so Kitty Tools can’t move it"),
         ("放大镜开着，这个键让给它（它的导航也是 Ctrl+Alt）；关掉放大镜就回来",
