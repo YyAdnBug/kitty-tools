@@ -587,6 +587,11 @@ public sealed class ReminderTests
         Assert.AreEqual("10分钟 喝水", items[0].Payload);
         Assert.IsNull(ReminderLauncher.IdOf(items[0].Target));
 
+        // 提醒全暂停着（PLAN-v76，同 mac ReminderTests.launcherRows）：暂停结束之前的那条说一声到点不会响，之后的照旧
+        var until = Now.AddHours(1);
+        StringAssert.EndsWith(ReminderLauncher.Items("10分钟 喝水", Array.Empty<Reminder>(), Now, Zone, until)[0].Subtitle, "提醒暂停着，恢复后才响");
+        Assert.IsFalse(ReminderLauncher.Items("2小时 喝水", Array.Empty<Reminder>(), Now, Zone, until)[0].Subtitle.Contains("暂停"));
+
         // 只写了「提醒 」：列出全部已有的，没有建一条也没有提示。
         items = ReminderLauncher.Items(string.Empty, list, Now, Zone);
         CollectionAssert.AreEqual(new[] { "reminder:water", "reminder:eyes", "reminder:walk" }, items.Select(item => item.Target).ToList());

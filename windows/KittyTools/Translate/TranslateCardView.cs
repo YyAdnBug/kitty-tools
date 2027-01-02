@@ -57,6 +57,7 @@ internal sealed partial class TranslateCardView
     private readonly Button _copyButton;
     private readonly FontIcon _copyIcon;
     private readonly Button _retryButton;
+    private readonly FontIcon _retryIcon;
     private readonly Button _collapseButton;
     private readonly FontIcon _chevron;
     private readonly Grid _bodyFrame;
@@ -196,7 +197,8 @@ internal sealed partial class TranslateCardView
         _speakButton = IconAction(_speakIcon, T("朗读"), () => Speech.Toggle(SpeechOf(_last), _language?.Code()));
         _copyIcon = new FontIcon { Glyph = Glyphs.Copy, FontSize = 13 };
         _copyButton = IconAction(_copyIcon, T("复制"), _copy);
-        _retryButton = IconAction(new FontIcon { Glyph = Glyphs.Refresh, FontSize = 13 }, T("重新翻译"), _retry);
+        _retryIcon = new FontIcon { Glyph = Glyphs.Refresh, FontSize = 13 };
+        _retryButton = IconAction(_retryIcon, T("重新翻译"), _retry);
         AutomationProperties.SetName(_retryButton, T("用{0}重新翻译", DisplayName(service.Name)));
         _retryButton.Click += (_, _) => SpinRetry();
         // 一个朝下的箭头，展开着转 180°（mac chevron.down + rotationEffect，settle）
@@ -207,7 +209,6 @@ internal sealed partial class TranslateCardView
         {
             Orientation = Orientation.Horizontal,
             Spacing = 4,
-            Opacity = 0.45,
             Margin = new Thickness(0, 0, -2, 0),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -525,7 +526,7 @@ internal sealed partial class TranslateCardView
     }
 
     /// <summary>点一下「重新翻译」「重试」图标转一圈（mac symbolEffect(.rotate)）；连着点就从眼下的角度接着转。</summary>
-    private void SpinRetry() => Motion.RotateTo((FontIcon)_retryButton.Content, 360f * ++_turns, MotionCurve.Settle, new SpringSpec(0.6, 0));
+    private void SpinRetry() => Motion.RotateTo(_retryIcon, 360f * ++_turns, MotionCurve.Settle, new SpringSpec(0.6, 0));
 
     private int _turns;
 
@@ -699,13 +700,26 @@ internal sealed partial class TranslateCardView
                 Foreground = speaking ? new SolidColorBrush(Theme.AccentTextColor) : Theme.SecondaryText(),
             };
             SpeakerWave.Set(icon, speaking);
-            var button = IconAction(icon,
-                accent == Accent.Uk ? T("英音朗读 {0}", word) : T("美音朗读 {0}", word), () => Speech.ToggleWord(word, accent));
-            button.Width = 18;
-            button.Height = 16;
-            button.Opacity = speaking ? 1 : 0.7;
-            button.VerticalAlignment = VerticalAlignment.Center;
-
+            var button = new Button
+            {
+                Content = icon,
+                Width = 18,
+                Height = 16,
+                Padding = new Thickness(0),
+                MinWidth = 0,
+                MinHeight = 0,
+                Background = new SolidColorBrush(Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                IsTabStop = false,
+                Opacity = speaking ? 1 : 0.7,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            // 悬停、按下不冒灰底（mac PronounceButton 是 .borderless）
+            TranslateWindow.Plain(button, null);
+            button.Click += (_, _) => Speech.ToggleWord(word, accent);
+            var name = accent == Accent.Uk ? T("英音朗读 {0}", word) : T("美音朗读 {0}", word);
+            ToolTipService.SetToolTip(button, name);
+            AutomationProperties.SetName(button, name);
             group.Children.Add(button);
             _phonetics.Children.Add(group);
         }
@@ -772,22 +786,19 @@ internal sealed partial class TranslateCardView
     private string SpeechOf(TranslateCard? card)
         => card is null ? string.Empty : SpeechText.ForCard(card.Text, _wordStyle, card.Explained);
 
+    /// <summary>
+    /// 标题行右上角的一个图标钮（mac CardActions，PLAN-v76）：20 × 18 的格子，指上去、按下去垫一块底，连同四周一圈（左右各 2、上下各 3）都能点。
+    /// 淡到 0.45 的是图标，不是整颗：那块底才看得见。
+    /// </summary>
     private static Button IconAction(UIElement content, string name, Action run)
     {
-        var button = new Button
-        {
-            Content = content,
-            Width = 20,
-            Height = 18,
-            Padding = new Thickness(0),
-            MinWidth = 0,
-            MinHeight = 0,
-            Background = new SolidColorBrush(Colors.Transparent),
-            BorderThickness = new Thickness(0),
-            IsTabStop = false,
-        };
-        // 悬停、按下不冒灰底（mac .borderless）
-        TranslateWindow.Plain(button, null);
+        // 图标外面套一层再变淡：图标自己在合成器上转、弹，XAML 的透明度别写在同一个元素上
+        var slot = new Grid { Width = 20, Height = 18, Opacity = 0.45 };
+        slot.Children.Add(content);
+        var button = new Button { Content = slot, IsTabStop = false };
+        BarButton.Dress(button, height: 24, reach: 2);
+        // 标题行定高 18：上下多出来的 3 用负外边距收回去，不然会被裁掉
+        button.Margin = new Thickness(-2, -3, -2, -3);
         button.Click += (_, _) => run();
         ToolTipService.SetToolTip(button, name);
         AutomationProperties.SetName(button, name);

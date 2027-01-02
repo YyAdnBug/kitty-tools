@@ -11,7 +11,6 @@ public static partial class L10nTable
         ("译文按原来的位置盖回图上", "Placed over the original text"),
         ("在翻译浮窗里看，能对比几个服务", "In the translation panel, to compare services"),
         // mac 18e6ef90（0.12.1 之后那几批）删掉、Windows 这会儿还在用的（PLAN-v76；各块换掉说法时顺手删）
-        ("已撤销，{0} 条不会被清理", "{0|Undone. {0} item won’t be cleaned up|Undone. {0} items won’t be cleaned up}"),
         ("放弃录音（不保存）", "Discard recording (not saved)"),
         ("再点一次放弃，不会保存", "Click again to discard without saving"),
         ("放弃录制（不保存）", "Discard recording (not saved)"),

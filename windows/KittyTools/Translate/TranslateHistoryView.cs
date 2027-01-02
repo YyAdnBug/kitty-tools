@@ -262,7 +262,7 @@ internal sealed partial class TranslateHistoryView : Grid
                 }
                 else
                 {
-                    SystemSound.Beep();
+                    SystemSound.Beep(e);
                 }
 
                 return true;
@@ -284,19 +284,28 @@ internal sealed partial class TranslateHistoryView : Grid
 
                 return true;
             case VirtualKey.K when control:
-                OpenPalette();
+                // 没有选中的记录时不打开，响一声（mac toggleActions）
+                if (Selected is null)
+                {
+                    SystemSound.Beep(e);
+                }
+                else
+                {
+                    OpenPalette();
+                }
+
                 return true;
             case VirtualKey.C when control && shift:
-                Do(entry => Copy(entry, source: true));
+                Do(e, entry => Copy(entry, source: true));
                 return true;
             case VirtualKey.C when control && _search.SelectionLength == 0:
-                Do(entry => Copy(entry, source: false));
+                Do(e, entry => Copy(entry, source: false));
                 return true;
             case VirtualKey.D when control:
-                Do(ToggleFavorite);
+                Do(e, ToggleFavorite);
                 return true;
             case VirtualKey.Delete when control:
-                Do(Delete);
+                Do(e, Delete);
                 return true;
             case VirtualKey.Z when control && TranslationHistory.Instance?.CanUndo == true:
                 UndoDelete();
@@ -308,7 +317,7 @@ internal sealed partial class TranslateHistoryView : Grid
 
     private bool CaretAtEnd => _search.SelectionLength == 0 && _search.SelectionStart == _search.Text.Length;
 
-    private void Do(Action<TranslationEntry> action)
+    private void Do(KeyRoutedEventArgs e, Action<TranslationEntry> action)
     {
         if (Selected is { } entry)
         {
@@ -316,7 +325,7 @@ internal sealed partial class TranslateHistoryView : Grid
         }
         else
         {
-            SystemSound.Beep();
+            SystemSound.Beep(e);
         }
     }
 
@@ -909,7 +918,7 @@ internal sealed partial class TranslateHistoryView : Grid
         Reveal(curve);
     }
 
-    /// <summary>↑↓：首尾循环；还有下一页时 ↓ 走过最后一条先取下一页再往下走；按住连发时高亮不做动画（mac isKeyRepeat → instant）。</summary>
+    /// <summary>↑↓：单按首尾循环、按住连发到头就停（ListStep）；还有下一页时 ↓ 走过最后一条先取下一页再往下走；连发时高亮不做动画（mac isKeyRepeat → instant）。</summary>
     private void Move(int offset, bool repeat = false)
     {
         if (_entries.Count == 0)
@@ -923,7 +932,12 @@ internal sealed partial class TranslateHistoryView : Grid
             LoadMore();
         }
 
-        var next = (current + offset + _entries.Count) % _entries.Count;
+        var next = ListStep.Next(current, offset, _entries.Count, repeat);
+        if (repeat && next == current)
+        {
+            return;
+        }
+
         Select(_entries[next].Id, repeat ? MotionCurve.Instant : MotionCurve.Snap);
         // 焦点一直在搜索框：说出选中的原文和译文开头（PLAN-v30 §3，mac A1）
         var entry = _entries[next];
@@ -1017,6 +1031,28 @@ internal sealed partial class TranslateHistoryView : Grid
             : _favoritesOnly
                 ? EmptyState.Create(Glyphs.Star, T("还没有收藏"), T("翻译完按 Ctrl+D 收藏，收藏就是生词本"))
                 : EmptyState.Create(Glyphs.Clock, T("还没有翻译历史"), T("翻译过的原文和译文会记在这里"));
+        if (_search.Text.Length > 0 && !_palette.IsOpen)
+        {
+            // 「清除搜索和筛选」（同剪贴板的空状态）：搜索词和「只看收藏」一起清；清字那一下 TextChanged 照新的范围重查
+            var clear = new HyperlinkButton
+            {
+                Content = T("清除搜索和筛选"),
+                Padding = new Thickness(0),
+                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+                Foreground = new SolidColorBrush(Theme.AccentTextColor),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                IsTabStop = false,
+            };
+            clear.Click += (_, _) =>
+            {
+                _favoritesOnly = false;
+                UpdateScope();
+                _search.Text = string.Empty;
+                FocusSearch();
+            };
+            empty.Children.Add(clear);
+        }
+
         // 四周留白同浮窗的结果区（mac emptyStateInset；EmptyState 自己留的是 24）
         empty.Padding = new Thickness(20);
         _empty = empty;
@@ -1230,7 +1266,7 @@ internal sealed partial class TranslateHistoryView : Grid
                 // 一条都没搜到：响一声，菜单留着（mac handleMenuCommand）
                 if (!_palette.Activate())
                 {
-                    SystemSound.Beep();
+                    SystemSound.Beep(e);
                 }
 
                 return true;

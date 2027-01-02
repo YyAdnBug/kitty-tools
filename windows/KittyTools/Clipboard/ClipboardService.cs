@@ -20,6 +20,9 @@ internal sealed class ClipboardService
     /// <summary>写入方一直忙、剪贴板一直在变：最多等这么久，过了这一次不读（读一个卡住的程序的延迟格式会把界面一起卡住）。</summary>
     private const int MaxSettleMs = 5000;
 
+    /// <summary>一轮读超过这么久记一行日志（mac 同是 50 ms，PLAN-v76 R519）：内容是问来源程序现要的，它忙时界面线程陪着等，查「偶尔卡一下」用。</summary>
+    private const int SlowReadMs = 50;
+
     private Database? _database;
     private long _ownSequence;
 
@@ -28,6 +31,9 @@ internal sealed class ClipboardService
     private bool _selectionPaused;
     private bool _settling;
     private HWND _foregroundAtCopy;
+
+    /// <summary>这一轮读的时候来源是哪个程序（读得慢的那行日志用）。</summary>
+    private string? _readExe;
 
     public static ClipboardService? Instance { get; private set; }
 
@@ -233,7 +239,22 @@ internal sealed class ClipboardService
             return true;
         }
 
-        var looked = Look(translates, lastTry);
+        var timer = new StepTimer();
+        _readExe = null;
+        bool looked;
+        try
+        {
+            looked = Look(translates, lastTry, timer);
+        }
+        finally
+        {
+            if (timer.Total is var total and > SlowReadMs)
+            {
+                var (step, ms) = timer.Slowest;
+                Log.Warn($"clipboard.slow-read ms={total} step={step} step-ms={ms} kinds={PInvoke.CountClipboardFormats()} from={Log.Exe(_readExe)}");
+            }
+        }
+
         if (looked)
         {
             // 延迟渲染的内容要的时候才算写进去，那一下序号也会加：按读完、还没关剪贴板那一刻的算
@@ -243,7 +264,7 @@ internal sealed class ClipboardService
         return looked;
     }
 
-    private bool Look(bool translates, bool lastTry)
+    private bool Look(bool translates, bool lastTry, StepTimer timer)
     {
         var records = !Suspended;
 
@@ -259,6 +280,8 @@ internal sealed class ClipboardService
 
         // 来源和排除的应用排在打开剪贴板之前：排除的应用复制的东西一个格式都不读，不让它现画图（issue #68）。
         var (exe, name, pid) = ClipboardFormats.Source(_foregroundAtCopy);
+        _readExe = exe;
+        timer.Mark("source");
         if (IsExcluded(exe))
         {
             Log.Info($"clipboard.skip-excluded from={Log.Exe(exe)}");
@@ -266,7 +289,7 @@ internal sealed class ClipboardService
         }
 
         // 一次更新只开一次剪贴板：隐私标记和内容一起读（第二版 §2 P3）。只为复制即译时只读文字。
-        var capture = ClipboardFormats.Capture(textOnly: !records);
+        var capture = ClipboardFormats.Capture(textOnly: !records, timer);
         if (capture is null || capture.Unread)
         {
             if (lastTry)
@@ -334,11 +357,13 @@ internal sealed class ClipboardService
                         SourceName = name,
                         CopiedAt = now,
                     }, read.Html, read.Rtf);
+                    timer.Mark("record");
                 }
 
                 if (!ownWindow && translates)
                 {
                     TextCopied?.Invoke(text);
+                    timer.Mark("translate");
                 }
 
                 break;

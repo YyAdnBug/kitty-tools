@@ -757,10 +757,9 @@ internal sealed partial class HomePanel : Window
         {
             Content = T("管理…"),
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
-            Padding = new Thickness(0),
-            VerticalAlignment = VerticalAlignment.Center,
             IsTabStop = false,
         };
+        BarButton.Dress(manage, HomeLayout.NoteHeight, reach: 4);
         AutomationProperties.SetName(manage, T("管理功能"));
         AutomationProperties.SetHelpText(manage, T("打开 设置 › 通用 › 功能，打开或关掉功能"));
         manage.Click += (_, _) =>
@@ -774,14 +773,14 @@ internal sealed partial class HomePanel : Window
 
     /// <summary>
     /// 底栏（mac 同启动器的底栏：高 36、左右 16、两个动作间距 12）：左边有新版本时「更新到 x」，右边「设置 Ctrl+,」「退出 Ctrl+Q」（mac ⌘, ⌘Q）。
-    /// 动作按钮自带左右 4 的内边距（同 PanelFooter.AddVerb）：按钮之间排 4、右边留 12，看上去字和字隔 12、键帽离右边 16，同 mac。
+    /// 按钮同 PanelFooter.AddVerb（Ui/BarButton）：指上去、按下去有底，整条那么高都能点；字和字隔 12、键帽离右边 16，同 mac。
     /// </summary>
     private Grid Bar()
     {
         var bar = new Grid
         {
             Height = HomeLayout.BarHeight,
-            Padding = new Thickness(16, 0, 12, 0),
+            Padding = new Thickness(16, 0, 16, 0),
             BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 128, 128, 128)),
             BorderThickness = new Thickness(0, 1, 0, 0),
         };
@@ -801,10 +800,9 @@ internal sealed partial class HomePanel : Window
             var update = new HyperlinkButton
             {
                 Content = content,
-                Padding = new Thickness(0),
-                VerticalAlignment = VerticalAlignment.Center,
                 IsTabStop = false,
             };
+            BarButton.Dress(update, BarButtonHeight);
             AutomationProperties.SetName(update, obstacle is null ? T("更新到 {0}", available) : T("到发布页下载 {0}", available));
             ToolTipService.SetToolTip(update, obstacle ?? T("有新版本：下载并安装 {0}，装好自动重新打开", available));
             update.Click += (_, _) =>
@@ -822,13 +820,13 @@ internal sealed partial class HomePanel : Window
             bar.Children.Add(update);
         }
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         // 同步停了、该让人知道了（PLAN-v26 I4，同 mac 0.10.1 U1）：「设置」挂一个小橙点，好了自己收；不然设置里有新的（只在那里才有入口的）
         // 挂强调色小圆点（mac barButton 的 isNew）
         var attention = Syncer.Instance?.Status.NeedsAttention == true;
         FollowSync(attention);
         var spoken = attention ? T("{0}，{1}", T("设置"), T("同步停了")) : T("设置");
-        var settings = BarButton(T("设置"), "Ctrl+,", _settingsIsNew ? T("{0}，{1}", spoken, Core.WhatsNew.Spoken) : spoken,
+        var settings = BarAction(T("设置"), "Ctrl+,", _settingsIsNew ? T("{0}，{1}", spoken, Core.WhatsNew.Spoken) : spoken,
             () => ShellRuntime.Instance?.ShowSettings(welcome: false),
             attention ? AttentionDot() : _settingsIsNew ? NewMark.Dot() : null);
         if (attention)
@@ -837,7 +835,7 @@ internal sealed partial class HomePanel : Window
         }
 
         actions.Children.Add(settings);
-        actions.Children.Add(BarButton(T("退出"), "Ctrl+Q", T("退出 Kitty Tools"), Quit));
+        actions.Children.Add(BarAction(T("退出"), "Ctrl+Q", T("退出 Kitty Tools"), Quit));
         Grid.SetColumn(actions, 1);
         bar.Children.Add(actions);
         return bar;
@@ -874,7 +872,10 @@ internal sealed partial class HomePanel : Window
         VerticalAlignment = VerticalAlignment.Center,
     };
 
-    private Button BarButton(string title, string? key, string automationName, Action run, FrameworkElement? dot = null)
+    /// <summary>底栏上按钮能点的高：底栏顶上那条发丝线占 1。</summary>
+    private const double BarButtonHeight = HomeLayout.BarHeight - 1;
+
+    private Button BarAction(string title, string? key, string automationName, Action run, FrameworkElement? dot = null)
     {
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         if (dot is not null)
@@ -886,6 +887,7 @@ internal sealed partial class HomePanel : Window
         {
             Text = title,
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            Foreground = Theme.PrimaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
         if (key is not null)
@@ -895,17 +897,8 @@ internal sealed partial class HomePanel : Window
             content.Children.Add(cap);
         }
 
-        var button = new Button
-        {
-            Padding = new Thickness(4, 2, 4, 2),
-            MinHeight = 0,
-            CornerRadius = new CornerRadius(4),
-            BorderThickness = new Thickness(0),
-            AllowFocusOnInteraction = false,
-            IsTabStop = false,
-        };
-        Flatten(button);
-        button.Content = content;
+        var button = new Button { Content = content, AllowFocusOnInteraction = false, IsTabStop = false };
+        BarButton.Dress(button, BarButtonHeight);
         AutomationProperties.SetName(button, automationName);
         button.Click += (_, _) =>
         {

@@ -771,7 +771,9 @@ public static class ReminderLauncher
             }
             : Array.Empty<LauncherItem>();
 
-    public static List<LauncherItem> Items(string rest, IReadOnlyList<Reminder> list, DateTime nowUtc, TimeZoneInfo zone)
+    /// <param name="pausedUntilUtc">提醒全暂停着时到几点（没暂停是 null）：到点时还暂停着的那条，副标题里说一声到点不会响。</param>
+    public static List<LauncherItem> Items(
+        string rest, IReadOnlyList<Reminder> list, DateTime nowUtc, TimeZoneInfo zone, DateTime? pausedUntilUtc = null)
     {
         var create = new List<LauncherItem>();
         var hint = new List<LauncherItem>();
@@ -782,6 +784,11 @@ public static class ReminderLauncher
             {
                 var when = Reminders.ScheduleSummary(
                     new ReminderSchedule { Kind = ReminderSchedule.Once, Date = ReminderTime.FromUtc(value.At) }, nowUtc, zone);
+                if (pausedUntilUtc is { } until && value.At < until)
+                {
+                    when = T("{0} · 提醒暂停着，恢复后才响", when);
+                }
+
                 create.Add(new LauncherItem
                 {
                     Kind = LauncherKind.Action, Target = NewTarget, Title = T("提醒我：{0}", value.Title), Subtitle = when, Payload = rest, Note = T("提醒"),

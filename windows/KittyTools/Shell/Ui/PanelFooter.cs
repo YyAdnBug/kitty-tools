@@ -22,6 +22,9 @@ public sealed partial class PanelFooter : Grid
     private const double NoticeSeconds = 1.6;
     private const double ActionNoticeSeconds = 5;
 
+    /// <summary>底栏各组之间的间距（mac HStack(spacing: 12)）。</summary>
+    private const double BarSpacing = 12;
+
     private readonly Border _hairline;
     private readonly Border _leading;
 
@@ -68,8 +71,8 @@ public sealed partial class PanelFooter : Grid
         Right = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            // 动词按钮自带左右 4 的内边距：字和字之间看上去是 12（mac：两个按钮间距 12、不画竖线）。
-            Spacing = 4,
+            // 字和字之间 12（mac HStack(spacing: 12)）：按钮能点的那一块左右各多出去 6，用负外边距收着、不占间距（BarButton）
+            Spacing = BarSpacing,
             VerticalAlignment = VerticalAlignment.Center,
         };
         SetColumn(Right, 1);
@@ -122,7 +125,11 @@ public sealed partial class PanelFooter : Grid
     }
 
     private void ShowStatus()
-        => _status.Visibility = HasNotice || _status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    {
+        _status.Visibility = HasNotice || _status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        // 状态字和后面那一样（「更新到 x」、多选的动词）隔 12（mac HStack(spacing: 12)），前面几样按 Left.Spacing；没有状态字时贴着左边线
+        _extra.Margin = _leftGroup.Margin = new Thickness(_status.Text.Length == 0 ? 0 : BarSpacing - Left.Spacing, 0, 0, 0);
+    }
 
     /// <summary>状态字前面的东西（启动器的 16 种类色块）；null 就不占位置。</summary>
     public void SetLeading(UIElement? element)
@@ -196,10 +203,10 @@ public sealed partial class PanelFooter : Grid
     }
 
     /// <summary>
-    /// 左边那一组（剪贴板多选的动词、按住修饰键的替代动作和提示字，PLAN-v39 照 mac ClipBarStatus）：自己一排、间距 4（加按钮两边各 4 = 字和字之间 12，
-    /// 同 mac，不看 Left 的间距）；第一次用时接在状态字后面，有就地提示时整组藏起来（mac 提示顶掉整个左半）。
+    /// 左边那一组（剪贴板多选的动词、按住修饰键的替代动作和提示字，PLAN-v39 照 mac ClipBarStatus）：自己一排、字和字之间 12（同 mac，不看 Left 的间距）；
+    /// 第一次用时接在状态字后面，有就地提示时整组藏起来（mac 提示顶掉整个左半）。
     /// </summary>
-    private readonly StackPanel _leftGroup = new() { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _leftGroup = new() { Orientation = Orientation.Horizontal, Spacing = BarSpacing, VerticalAlignment = VerticalAlignment.Center };
 
     /// <summary>往左边那一组放一样只提示、不能点的东西（「·」「Ctrl+1–9」键帽「直接粘贴」）；ClearActions 一起清。</summary>
     public void AddLeft(UIElement element)
@@ -294,7 +301,7 @@ public sealed partial class PanelFooter : Grid
             if (from.Child is { } child)
             {
                 from.Child = null;
-                to.Children.Add(child);
+                to.Children.Add(new Border { Margin = from.Margin, Child = child });
             }
         }
     }
@@ -310,6 +317,7 @@ public sealed partial class PanelFooter : Grid
 
     /// <summary>
     /// 「动词 + 键帽」（mac ClipBar.hint）：动词是普通的主文字色（mac .primary，不加粗、不上色），primary 的键帽是强调色实心（粘贴 ↩）；
+    /// 指上去、按下去有底，能点的是整条 36 高、左右各多 6 的一块（BarButton，PLAN-v76）；
     /// danger 的字用危险色（多选的「删除」），primary 又 danger 时键帽也换成危险色实心（启动器上膛的「确认… ↩」）。
     /// left：放在左边状态字后面（mac 多选动词在左半）；leadingKey：键帽在前（按住修饰键时的替代动作「Shift+Enter 粘贴为纯文本」）。
     /// </summary>
@@ -362,11 +370,8 @@ public sealed partial class PanelFooter : Grid
         var button = new Button
         {
             Content = content,
-            Padding = new Thickness(4, 2, 4, 2),
-            Background = new SolidColorBrush(Colors.Transparent),
-            BorderThickness = new Thickness(0),
-            VerticalAlignment = VerticalAlignment.Center,
         };
+        BarButton.Dress(button);
         // 读屏念「粘贴 Enter」，不念箭头符号。
         var spoken = key == "↩" ? "Enter" : key;
         AutomationProperties.SetName(button, string.IsNullOrEmpty(spoken) ? verb : $"{verb} {spoken}");
@@ -374,7 +379,7 @@ public sealed partial class PanelFooter : Grid
         return button;
     }
 
-    /// <summary>只有图标的按钮（齿轮、图钉）：读屏名字和悬停提示都要给。</summary>
+    /// <summary>只有图标的按钮（齿轮、图钉）：读屏名字和悬停提示都要给。图标在 BarButton.Label 里。</summary>
     public Button AddIconButton(string glyph, string name, string tooltip, Action action)
     {
         var button = new Button
@@ -385,13 +390,8 @@ public sealed partial class PanelFooter : Grid
                 FontSize = 14,
                 Foreground = Theme.SecondaryText(),
             },
-            Width = 28,
-            Height = 28,
-            Padding = new Thickness(0),
-            Background = new SolidColorBrush(Colors.Transparent),
-            BorderThickness = new Thickness(0),
-            VerticalAlignment = VerticalAlignment.Center,
         };
+        BarButton.Dress(button);
         AutomationProperties.SetName(button, name);
         ToolTipService.SetToolTip(button, tooltip);
         button.Click += (_, _) => action();
@@ -406,7 +406,6 @@ public sealed partial class PanelFooter : Grid
         {
             Width = 1,
             Height = 16,
-            Margin = new Thickness(4, 0, 4, 0),
             Background = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
             VerticalAlignment = VerticalAlignment.Center,
         });
