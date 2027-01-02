@@ -2,6 +2,7 @@
 // 的 plan（程序坞在下面那一支）和 WindowSwitcher.swift 的 plan / grid / iconPlan / titlePlan 逐行搬。单位是 DIP，和 mac 的点一一对应。
 // - 缩略图：高 H、宽按窗口比例夹在 80…260（跟着 H 等比缩）；自动从 200 起、一排放不下一点点缩到 90 再换行，小中大就用 100 / 140 / 200；
 //   几档都一样：排满这块屏还放不下就接着缩，最矮 60，再放不下的不列（也选不到）。
+// - 有没列出来的（三种样式都是）：最底下留一行写「还有 N 扇没列出来」，N 在 SwitcherPlan.Hidden（0.9.0，mac HiddenNote）。
 // - 图标：一格 = 图标 + 四周 8；自动从 96 起、一排放不下缩到 48 再换行；排满屏接着缩到 32。
 // - 标题：一行 = 小图标 + 标题，一列排满另起一列。
 // 和 mac 不一样的两个数：标题那一行 16 高（mac 15）、图标样式底下那一行 24（mac 19）——Windows 的 12 / 14 号字要这么高才不切。
@@ -18,11 +19,11 @@ public readonly record struct SwitcherLine(int Start, int End)
 }
 
 /// <summary>
-/// 排好的样子。Thumbs：列出来的每一格（缩略图样式是缩略图的框，别的是整格）；排满这块屏还放不下时比窗口少，多的不列。
-/// Content 是格子那一块，Panel 是整个面板。
+/// 排好的样子。Thumbs：列出来的每一格（缩略图样式是缩略图的框，别的是整格）；排满这块屏还放不下时比窗口少，多的不列，
+/// Hidden 是少列了几扇。Content 是格子那一块，Panel 是整个面板（Hidden 不是 0 时连最底下 NoteHeight 那一行）。
 /// </summary>
 public sealed record SwitcherPlan(
-    IReadOnlyList<SwitcherBox> Thumbs, IReadOnlyList<SwitcherLine> Lines, SwitcherBox Content, SwitcherBox Panel);
+    IReadOnlyList<SwitcherBox> Thumbs, IReadOnlyList<SwitcherLine> Lines, SwitcherBox Content, SwitcherBox Panel, int Hidden = 0);
 
 /// <summary>摆出来：面板多大、每一格（连四周）在面板里的哪（原点 = 面板左上）。</summary>
 public sealed record SwitcherArrangement(double Width, double Height, IReadOnlyList<RectD> Cells);
@@ -62,6 +63,9 @@ public static class SwitcherLayout
     public const double IconFooter = TitleGap + 20;
 
     public const double IconFloor = 32;
+
+    /// <summary>排不下时最底下「还有 N 扇没列出来」那一行（mac noteHeight）。</summary>
+    public const double NoteHeight = 20;
 
     /// <summary>搜着时面板至少这么宽；一个都没对上时那一行多高。</summary>
     public const double SearchMinWidth = 360;
@@ -155,9 +159,14 @@ public static class SwitcherLayout
         return plan;
     }
 
-    private static SwitcherPlan Rows(IReadOnlyList<SwitcherBox> windows, double along, double across, double height, double minimum)
+    /// <summary>notes：给最底下「还有 N 扇」留一行。先不留着排，有没列出来的再留出来排一遍。</summary>
+    // ponytail: 正好只差这一行高时会少列一排（同 mac）
+    private static SwitcherPlan Rows(
+        IReadOnlyList<SwitcherBox> windows, double along, double across, double tallest, double minimum, bool notes = false)
     {
         const double chrome = Padding * 2;
+        var note = notes ? NoteHeight : 0;
+        var height = tallest;
         var thumbs = windows.Select(window => Thumb(window, height)).ToList();
         // 一排：缩略图一点点缩，放得下为止（到下限就不缩了）
         while (height > minimum && Length(thumbs, 0, thumbs.Count) + chrome > along)
@@ -186,9 +195,15 @@ public static class SwitcherLayout
 
         // 往下排满了：后面几排不列
         var card = Card(new(0, height)).Height;
-        while (lines.Count > 1 && Span(lines.Count, card) + chrome + Header > across)
+        while (lines.Count > 1 && Span(lines.Count, card) + chrome + Header + note > across)
         {
             lines.RemoveAt(lines.Count - 1);
+        }
+
+        var hidden = thumbs.Count - (lines.Count == 0 ? 0 : lines[^1].End);
+        if (hidden > 0 && !notes)
+        {
+            return Rows(windows, along, across, tallest, minimum, notes: true);
         }
 
         var content = lines.Count == 0
@@ -196,7 +211,7 @@ public static class SwitcherLayout
             : new SwitcherBox(lines.Max(line => Length(thumbs, line.Start, line.End)), Span(lines.Count, card));
         return new(
             thumbs.Take(lines.Count == 0 ? 0 : lines[^1].End).ToList(), lines, content,
-            new(content.Width + chrome, content.Height + Header + chrome));
+            new(content.Width + chrome, content.Height + Header + chrome + note), hidden);
     }
 
     /// <summary>[start, end) 这几张卡片排一排多长。</summary>
@@ -239,7 +254,14 @@ public static class SwitcherLayout
             : new SwitcherBox(Span(longest, cell.Width), Span(lines.Count, cell.Height));
         return new(
             Enumerable.Repeat(cell, shown).ToList(), lines, content,
-            new(content.Width + chrome.Width, content.Height + chrome.Height));
+            new(content.Width + chrome.Width, content.Height + chrome.Height), count - shown);
+    }
+
+    /// <summary>排不下时给最底下「还有 N 扇」留一行，再排一遍（缩略图那种 Rows 自己做）。plan 收的是那一行多高。</summary>
+    private static SwitcherPlan NotingHidden(Func<double, SwitcherPlan> plan)
+    {
+        var first = plan(0);
+        return first.Hidden == 0 ? first : plan(NoteHeight);
     }
 
     /// <summary>图标样式。</summary>
@@ -248,7 +270,8 @@ public static class SwitcherLayout
         SwitcherPlan At(double side)
         {
             var cell = side + (IconPadding * 2);
-            return Grid(count, new(cell, cell), along, across, new(Padding * 2, (Padding * 2) + Header + IconFooter), vertical: false);
+            return NotingHidden(note => Grid(
+                count, new(cell, cell), along, across, new(Padding * 2, (Padding * 2) + Header + IconFooter + note), vertical: false));
         }
 
         var side = size.IconSide();
@@ -274,8 +297,8 @@ public static class SwitcherLayout
     /// <summary>标题列表：行高 = 图标 + 10，宽不超过能用的。</summary>
     public static SwitcherPlan TitlePlan(int count, SwitcherSize size, double along, double across)
     {
-        var chrome = new SwitcherBox(Padding * 2, Padding * 2);
-        return Grid(count, new(Math.Min(size.RowWidth(), along - chrome.Width), size.TitleIcon() + 10), along, across, chrome, vertical: true);
+        var cell = new SwitcherBox(Math.Min(size.RowWidth(), along - (Padding * 2)), size.TitleIcon() + 10);
+        return NotingHidden(note => Grid(count, cell, along, across, new(Padding * 2, (Padding * 2) + note), vertical: true));
     }
 
     /// <summary>按样式排。</summary>

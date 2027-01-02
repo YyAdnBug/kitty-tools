@@ -6,7 +6,7 @@
 // - 最大化的窗口：框就算那块屏的工作区，另记取消最大化后的框；摆之前先取消最大化。「最大化」用系统的最大化（标题栏那颗钮跟着变、拖标题栏能拖下来），
 //   没有最大化钮的窗口才是铺满工作区。
 // - 两块屏缩放不同：窗口过去之后程序会按新的缩放自己改一遍大小，看不见的边也变了，所以过屏一律摆两遍（Apply）。
-// - 以管理员身份运行的窗口，我们没提权时系统不让挪：说一声（mac 没授权时说话，别的摆不了只响一声，一样）。
+// - 以管理员身份运行的窗口，我们没提权时系统不让挪：说一声。全屏的、没摆过就还原、只有一块屏也说原因（Report，同 mac），别的摆不了只响一声。
 // - 没有响应的程序：SetWindowPos 要等对方处理完，所以不在界面线程上做；一次做一扇，前一次还没做完最多等一秒。
 // - 换到别的屏（PLAN-v74，mac 04818b54）：程序有时过一会儿才按新屏把自己改完，过 25 毫秒再核一次大小（Recheck），然后把窗口拿到最前——从托盘、
 //   启动器摆的那扇不一定是前台的，落在那块屏别的窗口后面像是不见了。大小没变就只挪位置。
@@ -203,11 +203,30 @@ internal static partial class WindowLayoutHost
             case Outcome.Elevated:
                 NoticeHost.Show(T("摆不了这扇窗口"), T("它是以管理员身份运行的，Kitty Tools 挪不动它"), NoticeTone.Warning);
                 break;
+            case Outcome.FullScreen:
+                if (SettingsService.Current.NoticeHidesInFullScreen)
+                {
+                    // 它正全屏着，「全屏时藏起来」开着时这一条多半出不来：照旧响一声，别什么都没有
+                    SystemSound.Beep();
+                }
+
+                Refuse(T("全屏的窗口摆不了"), T("退出全屏再按一次"));
+                break;
+            case Outcome.NotPlaced:
+                Refuse(T("没有可还原的位置"), T("用窗口布局摆过、还没还原的窗口才能还原"));
+                break;
+            case Outcome.OneScreen:
+                Refuse(T("移不到别的屏幕"), T("现在只有一块屏幕"));
+                break;
             default:
                 SystemSound.Beep();
                 break;
         }
     }
+
+    /// <summary>光响一声猜不出为什么的（PLAN-v76 R546，mac WindowLayout.refuse）：岛上写原因，不响。</summary>
+    private static void Refuse(string title, string detail)
+        => NoticeHost.ShowWith(title, detail, NoticeTone.Warning, WindowLayoutGlyphs.Plugin, null);
 
     /// <summary>
     /// 摆哪扇：前台那扇；前台是任务栏、桌面、我们自己的浮层（启动器、托盘菜单）或者没有时，最后一个外部程序的那扇，再没有就 z 序里最上面那扇。

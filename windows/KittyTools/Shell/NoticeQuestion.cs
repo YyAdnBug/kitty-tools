@@ -101,6 +101,11 @@ internal sealed unsafe partial class NoticeHost
             return;
         }
 
+        if (_visible && _progress && _running is { } showing)
+        {
+            Park(showing);
+        }
+
         UnhideFromFullScreen();
         EndGlance();
         ReleaseKeyboard();

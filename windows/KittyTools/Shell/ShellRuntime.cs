@@ -2010,6 +2010,11 @@ internal sealed class ShellRuntime
                 Motion.Refresh();
             }
         }
+        else if (msg == 0x0219 /* WM_DEVICECHANGE */ && (uint)wParam.Value is 0x8000 or 0x8004 && ShelfStore.Items.Count > 0)
+        {
+            // 插上 / 拔掉 U 盘、外接盘（DBT_DEVICEARRIVAL / DBT_DEVICEREMOVECOMPLETE）：暂存里在那块盘上的文件变淡、亮起来（PLAN-v76 R541）
+            ShelfStore.Refresh();
+        }
         else if (msg == WmTimeChange)
         {
             // 改了系统时间、时区：提醒把记在「将来」的时刻收回来再看一遍；保持唤醒重算到点和时段。
@@ -2209,11 +2214,17 @@ internal sealed class ShellRuntime
                 // 记下选中的字（PLAN-v29 N1）：取字同划词翻译，记成一条便签
                 NotesHost.NoteFromSelection();
                 break;
-            case HotKeyActions.WindowSwitcher or HotKeyActions.WindowSwitcherApp:
+            case HotKeyActions.WindowSwitcher or HotKeyActions.WindowSwitcherApp or HotKeyActions.WindowSwitcherScreen:
                 // 窗口切换器（插件，PLAN-v55）：按快捷键打开的，松开它的修饰键就切过去；从别处点的（鼠标按键）没有要松开的键，一直开着
                 var opener = HotKeys.CurrentPress is null ? default : SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
                 WindowSwitcherHost.Trigger(
-                    action == HotKeyActions.WindowSwitcherApp, new HotKeyChord(opener.VirtualKey, opener.Modifiers),
+                    action switch
+                    {
+                        HotKeyActions.WindowSwitcherApp => SwitcherScope.FrontApp,
+                        HotKeyActions.WindowSwitcherScreen => SwitcherScope.Screen,
+                        _ => SwitcherScope.All,
+                    },
+                    new HotKeyChord(opener.VirtualKey, opener.Modifiers),
                     HotKeys.CurrentPress?.PressedMs ?? Environment.TickCount64);
                 break;
             case var layout when WindowLayoutActions.Contains(layout):

@@ -375,7 +375,15 @@ internal sealed unsafe partial class NoticeHost
     /// 鼠标、键盘在上面时，或者那一张开着时来的那一条（H13，只留最新一条）：离开、收起、点了按钮时原样换上（停多久、外来的、来源、按钮的排法、
     /// 前导的小图都带着）。Token：哪一次问的（ShowAsk），没有就是 null。
     /// </summary>
-    private (Func<bool> Show, object? Token, string Title, Action? Gone)? _pending;
+    private Waiting? _pending;
+
+    /// <summary>排着的一条。Progress：进行中的那种，排着的时候照样往前走（UpdateProgress），占着的被顶掉时要挪开（Park）；别的是 null。</summary>
+    private sealed record Waiting(object? Token, string Title, Action? Gone)
+    {
+        public Func<bool> Show { get; set; } = static () => false;
+
+        public Running? Progress { get; set; }
+    }
 
     /// <summary>露着的这一条不再露着时叫一次（ShowWith）。</summary>
     private Action? _gone;
@@ -680,6 +688,7 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>正露着的还是标题为 title 的那一条就收起（取消更新、跳过这个版本之后，mac island.dismiss(ifShowing:)）；别的不动。</summary>
     public static void HideIfShowing(string title)
     {
+        Unhold(title);
         if (_current is { _visible: true, _showingPin: false, _cardId: null } host && host._title.Text == title)
         {
             // 它自己的按钮叫收的：Run 看编号变了就不再收第二次，不然退场动画会被截断
@@ -693,10 +702,7 @@ internal sealed unsafe partial class NoticeHost
             queued.Gone?.Invoke();
         }
 
-        if (_running?.Title == title)
-        {
-            ForgetProgress();
-        }
+        EndProgress(title);
     }
 
     /// <summary>--notice-screen-test 用：每段之后记一下状态（露着、胶囊、卡片、隐身、窗口在不在、舞台和卡片在哪）。</summary>
@@ -713,7 +719,8 @@ internal sealed unsafe partial class NoticeHost
     /// </summary>
     internal static (string Title, bool Tucked, bool Covered) ShowingForProbe(IntPtr ground)
     {
-        var (title, tucked) = _current is { _visible: true } shown ? (shown._title.Text, false) : IsTucked ? (_running?.Title ?? string.Empty, true) : (string.Empty, false);
+        var (title, tucked) = _current is { _visible: true } shown ? (shown._title.Text, false)
+            : Activities.FindLast(item => item.Kind == CapsuleActivityKind.Progress) is { } last ? (last.Title, true) : (string.Empty, false);
         if (title.Length == 0 || _current is not { _onScreen: true } host || host.HitOnCard() == "notice")
         {
             return (title, tucked, false);
@@ -920,18 +927,13 @@ internal sealed unsafe partial class NoticeHost
 
     /// <summary>
     /// 进度走了一格（mac Island.progress）：还露着同一个标题、还在进行中才改说明、进度条和宽度，60 s 兜底重新计时；
-    /// 别的情形（被别的提示换掉了、被 × 关掉了、还在排着）什么都不做。不重建按钮、不淡入、不播报、不露面。第一下用 ShowProgress。只在 UI 线程调。
+    /// 缩着的、排着的、放在一边的各改各的（AdvanceAway），被 × 关掉了的什么都不做。不重建按钮、不淡入、不播报。第一下用 ShowProgress。只在 UI 线程调。
     /// </summary>
     public static void UpdateProgress(string title, string detail, double fraction)
     {
         if (_current is not { _visible: true, _progress: true } host || host._title.Text != title)
         {
-            // 已经缩到刘海两边了（被别的提示顶掉过的也回来）：改那里的
-            if (_running?.Title == title && IslandOn)
-            {
-                AdvanceTucked(detail, fraction);
-            }
-
+            AdvanceAway(title, detail, fraction);
             return;
         }
 
@@ -960,10 +962,9 @@ internal sealed unsafe partial class NoticeHost
         bool queued = false, Action? gone = null)
     {
         var quiet = fraction is not null && _progress && _visible && _title.Text == title;
-        if (fraction is { } step && !quiet && IsTucked && _running?.Title == title)
+        if (fraction is { } step && !quiet && AdvanceTucked(title, detail, step))
         {
             // 同一件缩在刘海两边：接着走，不重新弹
-            AdvanceTucked(detail, step);
             return true;
         }
 
@@ -971,17 +972,31 @@ internal sealed unsafe partial class NoticeHost
         var isPin = _pin is { } held && held.Title == title && held.Detail == detail;
         if (fraction is null && !queued && !isPin)
         {
-            // 结果来了：缩着的那件让开，它再走一格时自己回来（mac endProgress）。先记进最近的提示，再看排不排（排着的可能到最后也没露过面）
-            _ = Activities.RemoveAll(item => item.Id == ProgressId);
+            // 结果来了：缩着的那件让开，它再走一格时自己回来（mac endProgress）；占着的（Hold）留着，来的是别的事。
+            // 先记进最近的提示，再看排不排（排着的可能到最后也没露过面）
+            _ = Activities.RemoveAll(item => item.Kind == CapsuleActivityKind.Progress && !Held.Contains(item.Title));
             Remember(title, detail, tone, actions, source, image, glyph);
         }
 
-        // H13：鼠标、键盘正在上面、那一张开着时来的新提示先排着（只留最新一条），离开、收起时原样换上；进行中那条的进度和结果原地换。
-        // 按钮自己弹的结果当场换（mac perform 先收起再跑）
-        if (!queued && !isPin && !_performing && ((_visible && _cardId == ShelfId) || ((_hovered || _keyboard) && !_progress)))
+        // H13：鼠标、键盘正在上面、那一张开着时来的新提示先排着（只留最新一条），离开、收起时原样换上；进行中那条的进度和结果原地换，
+        // 占着的（Hold）又不例外：来的不是它的结果。按钮自己弹的结果当场换（mac perform 先收起再跑）
+        if (!queued && !isPin && !_performing && NoticeRules.Waits(
+                board: _visible && _cardId == ShelfId, engaged: _hovered || _keyboard, progress: _progress,
+                heldByOther: _progress && _running is { } working && working.Title != title && Held.Contains(working.Title)))
         {
+            if (_pending is { Progress: { } displaced } && displaced.Title != title)
+            {
+                Park(displaced);
+            }
+
             _pending?.Gone?.Invoke();
-            _pending = (() => ShowCore(title, detail, tone, fraction, actions, seconds, outside, source, mute, buttonsOut, image, glyph, token, queued: true, gone: gone), token, title, gone);
+            var waiting = new Waiting(token, title, gone)
+            {
+                Progress = fraction is { } queuedAt ? new Running(title, detail, queuedAt, glyph, actions) : null,
+            };
+            waiting.Show = () => ShowCore(title, waiting.Progress?.Detail ?? detail, tone, waiting.Progress?.Fraction ?? fraction, actions,
+                seconds, outside, source, mute, buttonsOut, image, glyph, token, queued: true, gone: gone);
+            _pending = waiting;
             return true;
         }
 
@@ -1009,6 +1024,17 @@ internal sealed unsafe partial class NoticeHost
             {
                 Log.Info($"notice.show {what}");
             }
+        }
+
+        if (_visible && _progress && _running is { } showing && showing.Title != title)
+        {
+            // 露着的是占着的那件长活、来的是别的：先挪开，做完之前还回得来
+            Park(showing);
+        }
+
+        if (_parked?.Title == title)
+        {
+            _parked = null;
         }
 
         if (fraction is { } started)
@@ -1535,6 +1561,12 @@ internal sealed unsafe partial class NoticeHost
         {
             Run(new NoticeAction(T("知道了"), pin.Dismiss));
             return;
+        }
+
+        if (_progress)
+        {
+            // 自己关掉的进行中：下一格进度不再把它叫回刘海两边（mac 同；活照做，结果照出）
+            _running = null;
         }
 
         Hide();
@@ -2171,7 +2203,7 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>
-    /// 收起：有排着的直接换上它，有挂着的（提醒、提问）换回它，还有活动就合回两边，都没有才真退场（mac dismiss）。退场：缩回 0.6、淡掉，
+    /// 收起：有排着的直接换上它，有挂着的（提醒、提问）换回它，让过位的长活（Park）换回来，还有活动就合回两边，都没有才真退场（mac dismiss）。退场：缩回 0.6、淡掉，
     /// 走完再藏窗口；系统关了动画效果时只淡出（ExitSeconds）。
     /// animated = false 马上藏（HideNow）。状态当场清掉：收起动画中途来了新提示，从眼下的样子接着来（Resume）。
     /// </summary>
@@ -2186,6 +2218,8 @@ internal sealed unsafe partial class NoticeHost
         WatchOutside(false);
         ReleaseKeyboard();
         ForgetShelf();
+        // 收掉的这一条不再算正进行着的：换上来的（排着的、挂着的）别又把它挪到一边（mac dismiss 走 apply、不走 swap）
+        _progress = false;
         var queued = _pending;
         _pending = null;
         if (animated)
@@ -2199,6 +2233,12 @@ internal sealed unsafe partial class NoticeHost
             if (_visible && _onScreen && !_showingPin && (_pin is not null || _pinnedQuestion is not null))
             {
                 ShowPinned(closing: true);
+                return;
+            }
+
+            // 让过位的长活换回来（有挂着的提醒时它先等着，mac）
+            if (_pin is null && _pinnedQuestion is null && Unpark())
+            {
                 return;
             }
 

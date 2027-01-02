@@ -34,6 +34,8 @@ internal static unsafe partial class OpenWindows
 
     private const long WsMinimizeBox = 0x00020000;
     private const long WsMaximizeBox = 0x00010000;
+    private const long WsExTopmost = 0x00000008;
+    private const long WsExTransparent = 0x00000020;
     private const long WsExToolWindow = 0x00000080;
     private const long WsExAppWindow = 0x00040000;
     private const long WsExNoActivate = 0x08000000;
@@ -41,6 +43,13 @@ internal static unsafe partial class OpenWindows
 
     /// <summary>边比这还短的（DIP）当看不见。mac 不到 100 的都不列，那是滤系统报上来的碎窗口；Windows 上有的播放器迷你条就这么矮，照系统列。</summary>
     private const double SmallestSide = 16;
+
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoActivate = 0x0010;
+
+    /// <summary>不等对方处理完（它可能卡着）。</summary>
+    private const uint SwpAsync = 0x4000;
 
     private const uint WmClose = 0x0010;
     private const int SwMaximize = 3;
@@ -451,7 +460,8 @@ internal static unsafe partial class OpenWindows
     public static bool Exists(IntPtr window) => IsWindow(window);
 
     /// <summary>
-    /// 切过去：最小化着的先还原，在别的桌面上的系统会跟着换过去（没换的跟一会儿，见 Follow）。窗口已经关了是 false。以管理员身份运行的
+    /// 切过去：最小化着的先还原，在别的桌面上的系统会跟着换过去（没换的跟一会儿，见 Follow）；这个桌面上的过一会儿再看一眼压没压着
+    /// （见 RaiseLater）。窗口已经关了是 false。以管理员身份运行的
     /// 窗口我们还原不了，换系统自己切窗口的那个接口；普通办法没能把它拿到最前时也用它再来一次。
     /// </summary>
     public static bool Focus(IntPtr window)
@@ -485,11 +495,64 @@ internal static unsafe partial class OpenWindows
         {
             Follow(window);
         }
+        else if (reached)
+        {
+            RaiseLater(window);
+        }
 
         return reached;
     }
 
     private static Microsoft.UI.Dispatching.DispatcherQueueTimer? _following;
+
+    /// <summary>
+    /// 切到前台了、键盘也在它身上，却还被别的程序的窗口压着（对面程序自己又往上抬了一次）：0.15 秒后看一眼，压着就再抬一次
+    /// （PLAN-v76 R543，mac WindowFollow.raiseIfCovered）。用户这时已经去了别处、又切了另一扇就不动。
+    /// </summary>
+    private static void RaiseLater(IntPtr window)
+    {
+        var timer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(150);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            if (RootOf((IntPtr)Foreground.Get().Value) != RootOf(window) || !SwitcherRules.IsCovered(window, InFront()))
+            {
+                return;
+            }
+
+            // 它就是前台那扇，只是叠放的先后不对：只换先后；以管理员身份运行的窗口系统不让我们动，用系统自己切窗口的那个接口
+            if (!SetWindowPos(window, IntPtr.Zero /* HWND_TOP */, 0, 0, 0, 0, SwpNoSize | SwpNoMove | SwpNoActivate | SwpAsync))
+            {
+                SwitchToThisWindow(window, 1);
+            }
+
+            Log.Warn("windows.raise-again");
+        };
+        _following = timer;
+        timer.Start();
+    }
+
+    /// <summary>此刻屏上的普通窗口，从最前到最后（置顶的、工具窗、点得穿的、看不见的不算：它们本来就在上面，或者挡不住什么）。</summary>
+    private static List<(nint Id, uint Process, RectD Frame)> InFront()
+    {
+        var found = new List<IntPtr>();
+        _found = found;
+        EnumWindows((IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)&Collect, IntPtr.Zero);
+        _found = null;
+        var result = new List<(nint Id, uint Process, RectD Frame)>();
+        foreach (var window in found)
+        {
+            const long skipped = WsExTopmost | WsExTransparent | WsExToolWindow | WsExNoActivate;
+            if (((long)GetWindowLongPtrW(window, GwlExStyle) & skipped) == 0 && !IsIconic(window) && !IsCloaked(window) && !IsClear(window))
+            {
+                GetWindowThreadProcessId(window, out var process);
+                result.Add((window, process, FrameOf(window)));
+            }
+        }
+
+        return result;
+    }
 
     /// <summary>
     /// 刚切到别的桌面上的一扇：每 0.1 秒看它露出来没有（照 mac WindowFollow）。0.6 秒还没露出来再切一次，1.5 秒还没有响一声；
@@ -689,6 +752,10 @@ internal static unsafe partial class OpenWindows
 
     [LibraryImport("user32.dll")]
     private static partial void SwitchToThisWindow(IntPtr window, int altTab);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 
     [LibraryImport("user32.dll")]
     private static partial IntPtr HungWindowFromGhostWindow(IntPtr ghost);

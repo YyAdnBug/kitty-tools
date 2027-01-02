@@ -3,6 +3,8 @@
 // - 「换掉系统的 Alt+Tab」开着：Alt+Tab 归系统，RegisterHotKey 注册不上，只能在系统之前吞掉。起停由 HotKeyManager 管（同 Win+V）：
 //   插件添加着、前台不在停用名单里、不是全屏游戏、没在截图 / 录快捷键时才算开；开关一拨、一有这些情形当场就还给系统。
 // - 面板开着、打开它的修饰键还按着（Capture）：这时候 Alt+Tab、Alt+Esc、Alt+空格 都会先被系统拿走，键也得赶在别的程序之前收到。
+//   从按下快捷键那一刻就算（还在列窗口、面板没露出来）：紧接着按的键不能落到前台程序里。自己的快捷键由宿主一进门就 Capture；
+//   Alt+Tab 那条在回调里吞下 Tab 的同时就收着，宿主没开成会放开。
 // 都不要了隔一秒才摘：Esc、W 这些键我们吞了按下，抬起还没到；马上摘的话抬起会落到刚切过去的程序上（网页常常认 Esc 的抬起）。
 // 这一秒里回调只把吞过的那几下的抬起吞掉，别的一律放过；一秒内又打开面板也不用重装。
 // 钩子跑在单独线程的消息循环上，回调只判断、往界面线程投一句；进程一没（退出、崩了）系统当场把它摘掉。
@@ -236,12 +238,18 @@ internal static unsafe class SwitcherHook
                     }
 
                     var signal = new SwitcherKeyEvent(verdict.Signal, key, pressed, verdict.Repeat, Environment.TickCount64);
-                    _queue?.TryEnqueue(() =>
+                    // 只在打开的那一下写：别的时候界面线程可能正好在放开，写回去就把键盘扣住了
+                    var opens = verdict.Signal == SwitcherKeySignal.Open;
+                    if (opens)
                     {
-                        // 快速按两次 Alt+Tab 不算「连按两下 Alt」
-                        ModifierTapListener.Interrupt();
-                        Signaled?.Invoke(signal);
-                    });
+                        _capturing = true;
+                    }
+
+                    if (_queue?.TryEnqueue(() => Deliver(signal)) != true && opens)
+                    {
+                        // 没人收了（正在退出）
+                        _capturing = false;
+                    }
                 }
 
                 if (verdict.Swallow)
@@ -256,6 +264,21 @@ internal static unsafe class SwitcherHook
         }
 
         return CallNextHookEx(_hook, code, wParam, lParam);
+    }
+
+    /// <summary>界面线程上交给宿主；插件刚移除、宿主不收了的，把回调里先收着的键盘还回去。</summary>
+    private static void Deliver(SwitcherKeyEvent signal)
+    {
+        // 快速按两次 Alt+Tab 不算「连按两下 Alt」
+        ModifierTapListener.Interrupt();
+        if (Signaled is { } handler)
+        {
+            handler(signal);
+        }
+        else
+        {
+            Release();
+        }
     }
 
     /// <summary>此刻按着哪些修饰键（左右都算）。</summary>

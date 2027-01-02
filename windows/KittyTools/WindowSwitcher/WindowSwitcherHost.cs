@@ -1,7 +1,10 @@
 // 窗口切换器（插件，PLAN-v55；照 mac DockPreview/WindowSwitcher.swift，f50c5fbe）的流程：按快捷键列出窗口、按住挑、松开切过去，
 // 面板开着时关、最小化、退出、搜索。列哪些、切过去在 Shell/OpenWindows.cs，先后、按键、排法是 Core 的 Switcher*（纯的，单测），
 // 画在 WindowSwitcherPanel，按住时的键盘在 SwitcherHook。都在界面线程上。
-// 三种打开的来路：自己的两个快捷键（RegisterHotKey）、「换掉系统的 Alt+Tab」（钩子吞掉的那一下）、别处点的（没有要按着的键，一直开着）。
+// 三种打开的来路：自己的三个快捷键（RegisterHotKey；全部、当前程序的、这块屏幕上的，SwitcherScope）、「换掉系统的 Alt+Tab」（钩子吞掉
+// 的那一下）、别处点的（没有要按着的键，一直开着）。
+// 键盘从按下那一刻就归我们（R542）：列窗口、面板出来都要时间，这期间紧接着按的 Q、W、字母不能落到前台程序里。做法是先让钩子收着
+// （SwitcherHook.Capture），打开以后按着修饰键的接着由它收，手已经松开的收到面板露出来、拿到前台为止；哪条路没开成都由 Trigger 放开。
 // 一次打开里的几样状态：
 // - _captured：还按着、这期间键都从钩子来的修饰键（Alt+Tab、Alt+Esc 这些系统会抢先拿走）；松开就还给系统。
 // - _holding：松开就切过去的修饰键。「松开后保持开着」、开始打字搜索以后是空的——_captured 照旧留到手松开为止。
@@ -37,7 +40,7 @@ internal static class WindowSwitcherHost
     private static bool _shown;
 
     private static bool _revealed;
-    private static bool _appOnly;
+    private static SwitcherScope _scope;
     private static HotKeyChord _opener;
     private static HotKeyModifiers _captured;
     private static HotKeyModifiers _holding;
@@ -119,10 +122,34 @@ internal static class WindowSwitcherHost
     // ---- 打开、挑、切
 
     /// <summary>
-    /// 打开，已经开着就往后挑一张。appOnly：只列当前程序的窗口；opener：按的是哪个组合（从别处点的给 default，一直开着）；
+    /// 打开，已经开着就往后挑一张。scope：列哪些；opener：按的是哪个组合（从别处点的给 default，一直开着）；
     /// pressedMs：按下的时刻（Environment.TickCount64）。
     /// </summary>
-    public static void Trigger(bool appOnly, HotKeyChord opener, long pressedMs)
+    public static void Trigger(SwitcherScope scope, HotKeyChord opener, long pressedMs)
+    {
+        try
+        {
+            Begin(scope, opener, pressedMs);
+        }
+        finally
+        {
+            SettleKeyboard();
+        }
+    }
+
+    /// <summary>
+    /// 先收着的键盘还不还：没开成（一扇都没有、正在截图、手早松开了、出错）当场还，不然全系统的键都落进空里；面板已经占着前台、
+    /// 又没按着修饰键的也还——键自己会到面板上，搜索框也要靠它打字。
+    /// </summary>
+    private static void SettleKeyboard()
+    {
+        if (!_open || (_revealed && _captured == HotKeyModifiers.None))
+        {
+            SwitcherHook.Release();
+        }
+    }
+
+    private static void Begin(SwitcherScope scope, HotKeyChord opener, long pressedMs)
     {
         // 列窗口时排着的那几下（按住连按两下马上松开）：上一下已经切过去了，这一下不再开
         if (!_on || (!_open && pressedMs < _lastCommit))
@@ -136,14 +163,14 @@ internal static class WindowSwitcherHost
         if (again)
         {
             var delta = back ? -1 : 1;
-            if (appOnly == _appOnly)
+            if (scope == _scope)
             {
                 Step(delta);
                 return;
             }
 
             // 合成一格时按「只列当前程序」的那个键：在选中那个程序的窗口里挑，不换范围
-            if (appOnly && Merged)
+            if (scope == SwitcherScope.FrontApp && Merged)
             {
                 Cycle(delta);
                 return;
@@ -162,7 +189,15 @@ internal static class WindowSwitcherHost
         }
 
         var started = Environment.TickCount64;
-        _options = SettingsService.Current.SwitcherChoices();
+        if (!again)
+        {
+            // 先拿键盘再列窗口（见文件头）
+            _opener = opener;
+            _scope = scope;
+            SwitcherHook.Capture(Owned());
+        }
+
+        _options = SettingsService.Current.SwitcherChoices().Scoped(scope);
         var windows = OpenWindows.List(SettingsService.Current.SwitcherExcludedApps);
         if (!again)
         {
@@ -180,7 +215,8 @@ internal static class WindowSwitcherHost
         var screen = Rect(Displays.MonitorBoundsAt((display.Work.Left + display.Work.Right) / 2, (display.Work.Top + display.Work.Bottom) / 2));
         var screens = Displays.All().Select(item => Rect(item.Bounds)).ToList();
         var recency = OpenWindows.Ordered(
-            windows.Where(window => (!appOnly || window.App == current?.App) && SwitcherRules.Keeps(window, _options, screen, screens)).ToList(),
+            windows.Where(window => (scope != SwitcherScope.FrontApp || window.App == current?.App) &&
+                                    SwitcherRules.Keeps(window, _options, screen, screens)).ToList(),
             tuckedLast: _options.Tucked == SwitcherTucked.Last);
         if (recency.Count == 0)
         {
@@ -199,7 +235,7 @@ internal static class WindowSwitcherHost
         var entries = _options.Order == SwitcherOrder.App ? SwitcherRules.Grouped(recency) : recency;
         var selected = SwitcherRules.IndexOf(entries, previous.Id);
         var members = new Dictionary<string, List<SwitcherEntry>>();
-        if (_options.Look == SwitcherLook.Icons && _options.Merges && !appOnly)
+        if (_options.Look == SwitcherLook.Icons && _options.Merges && scope != SwitcherScope.FrontApp)
         {
             // 一个程序一格：按一下马上松开切到上一个程序，不是现在这个程序的另一扇。只列当前程序时不合成（合成了只剩一格）
             (entries, members) = SwitcherRules.Merged(entries);
@@ -213,7 +249,7 @@ internal static class WindowSwitcherHost
         }
 
         _open = true;
-        _appOnly = appOnly;
+        _scope = scope;
         _opener = opener;
         _display = display;
         _entries = entries;
@@ -232,9 +268,14 @@ internal static class WindowSwitcherHost
             return;
         }
 
+        if (_captured != HotKeyModifiers.None || !_revealed)
+        {
+            // 没有要按着的键、手已经松开了：收到面板露出来为止（OnRevealed）。合没合成一格这时才知道，归谁的键重算一遍
+            SwitcherHook.Capture(Owned());
+        }
+
         if (_captured != HotKeyModifiers.None)
         {
-            SwitcherHook.Capture(Owned());
             Watch();
         }
 
@@ -304,6 +345,7 @@ internal static class WindowSwitcherHost
         // 钩子没装上、前台是管理员窗口时听不到松开的那一下：露出来之后（前台已经是我们，读得到了）再看一眼
         _blind = false;
         CheckHeld();
+        SettleKeyboard();
         if (_open)
         {
             UpdatePreview();
@@ -407,12 +449,14 @@ internal static class WindowSwitcherHost
                 {
                     ShellRuntime.Instance?.HotKeys.Apply(HotKeyBlockRule.All);
                 }
-                else if (!TrayMenu.IsOpen || !TrayMenu.CloseThen(() => Trigger(appOnly: false, AltTab, e.At)))
+                else if (!TrayMenu.IsOpen || !TrayMenu.CloseThen(() => Trigger(SwitcherScope.All, AltTab, e.At)))
                 {
                     WhatsNewHost.Touch(HotKeyActions.WindowSwitcher);
-                    Trigger(appOnly: false, AltTab, e.At);
+                    Trigger(SwitcherScope.All, AltTab, e.At);
                 }
 
+                // 钩子吞下这一下时就先收着键盘了（SwitcherHook）：等菜单收完再开的先还回去，到时候再拿
+                SettleKeyboard();
                 break;
             case SwitcherKeySignal.Key:
                 HandleKey(e.Key, e.Pressed, e.Repeat);
@@ -449,15 +493,17 @@ internal static class WindowSwitcherHost
     {
         _captured = HotKeyModifiers.None;
         _watch?.Stop();
-        SwitcherHook.Release();
         if (_open && _holding != HotKeyModifiers.None)
         {
             Commit();
         }
+
+        // 面板留着、还没露出来的：前台还是原来的程序，接着收到它露出来（OnRevealed）
+        SettleKeyboard();
     }
 
     /// <summary>
-    /// 按着修饰键期间照旧归本 App 别的快捷键的组合：另一种范围的那个，和面板不认的那些（按了面板先收起，再做它的事）。
+    /// 按着修饰键期间照旧归本 App 别的快捷键的组合：另外两种范围的，和面板不认的那些（按了面板先收起，再做它的事）。
     /// 面板认的键（W、数字、空格……）和别的快捷键撞上时归面板。
     /// </summary>
     private static HashSet<HotKeyChord> Owned()
@@ -465,7 +511,14 @@ internal static class WindowSwitcherHost
         bool Free(HotKeyChord chord)
             => SwitcherRules.CommandFor(chord.VirtualKey, chord.Modifiers, _opener, Merged) == SwitcherCommand.None;
 
-        var other = _appOnly ? HotKeyActions.WindowSwitcher : HotKeyActions.WindowSwitcherApp;
+        bool Switches(string action) => action switch
+        {
+            HotKeyActions.WindowSwitcher => _scope != SwitcherScope.All,
+            HotKeyActions.WindowSwitcherApp => _scope != SwitcherScope.FrontApp,
+            HotKeyActions.WindowSwitcherScreen => _scope != SwitcherScope.Screen,
+            _ => false,
+        };
+
         var owned = LauncherCommandKeys.Bindings()
             .Select(command => new HotKeyChord(command.Binding.VirtualKey, command.Binding.Modifiers)).Where(Free).ToHashSet();
         foreach (var action in SettingsDefaults.DefaultHotKeys.Select(hotkey => hotkey.Action))
@@ -477,7 +530,7 @@ internal static class WindowSwitcherHost
 
             var binding = SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
             var chord = new HotKeyChord(binding.VirtualKey, binding.Modifiers);
-            if (action == other || Free(chord))
+            if (Switches(action) || Free(chord))
             {
                 owned.Add(chord);
             }

@@ -85,6 +85,9 @@ internal sealed partial class WindowSwitcherPanel : Window
     private readonly TextBox _search;
     private readonly TextBlock _empty;
     private readonly TextBlock _footer;
+
+    /// <summary>排不下时最底下「还有 N 扇没列出来」（mac HiddenNote）。</summary>
+    private readonly TextBlock _note;
     private readonly StackPanel _tools;
     private readonly Button[] _toolButtons;
     private readonly IntPtr _handle;
@@ -203,6 +206,8 @@ internal sealed partial class WindowSwitcherPanel : Window
         _footer.TextAlignment = TextAlignment.Center;
         // 选中那扇的标题每格自己有名字，底下这一行读屏不再读一遍（同 mac）
         AutomationProperties.SetAccessibilityView(_footer, AccessibilityView.Raw);
+        _note = Line(12);
+        _note.TextAlignment = TextAlignment.Center;
 
         _toolButtons = new[]
         {
@@ -221,7 +226,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         {
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), HorizontalAlignment = HorizontalAlignment.Center,
         };
-        foreach (var part in new FrameworkElement[] { _board, _header, _searchBox, _empty, _footer, _tools })
+        foreach (var part in new FrameworkElement[] { _board, _header, _searchBox, _empty, _footer, _note, _tools })
         {
             _canvas.Children.Add(part);
         }
@@ -355,7 +360,7 @@ internal sealed partial class WindowSwitcherPanel : Window
     private void ApplyBrushes()
     {
         _headerName.Foreground = Theme.PrimaryText();
-        _searchIcon.Foreground = _empty.Foreground = _footer.Foreground = Theme.SecondaryText();
+        _searchIcon.Foreground = _empty.Foreground = _footer.Foreground = _note.Foreground = Theme.SecondaryText();
         _searchBox.Background = ControlFill();
     }
 
@@ -474,6 +479,13 @@ internal sealed partial class WindowSwitcherPanel : Window
         _footer.Visibility = look == SwitcherLook.Icons ? Visibility.Visible : Visibility.Collapsed;
         _footer.Width = inner;
         Put(_footer, SwitcherLayout.Padding, scene.Arrangement.Height - SwitcherLayout.Padding - LineHeight);
+        // 缩略图、标题列表在最底下；图标样式在写选中那扇标题的那一行上面（同 mac）
+        _note.Visibility = scene.Plan.Hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _note.Text = T("还有 {0} 扇没列出来", scene.Plan.Hidden);
+        _note.Width = inner;
+        var noteTop = scene.Arrangement.Height - SwitcherLayout.Padding - SwitcherLayout.NoteHeight -
+                      (look == SwitcherLook.Icons ? SwitcherLayout.IconFooter : 0);
+        Put(_note, SwitcherLayout.Padding, noteTop + ((SwitcherLayout.NoteHeight - SwitcherLayout.TitleHeight) / 2));
         Describe();
 
         Place(width, scene.Arrangement.Height);

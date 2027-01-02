@@ -85,6 +85,9 @@ internal static class HotKeyActions
 
     public const string WindowSwitcherApp = "windowSwitcherApp";
 
+    /// <summary>只列这块屏幕上的窗口（PLAN-v76 R544，同 mac windowSwitcherScreen）：不设默认键。</summary>
+    public const string WindowSwitcherScreen = "windowSwitcherScreen";
+
     /// <summary>打开刘海岛（插件，PLAN-v61，同 mac island）：打开那一张、拿着键盘，再按收起；不设默认键。</summary>
     public const string Island = "island";
 
@@ -144,7 +147,8 @@ internal static class SettingsDefaults
     }.Concat(WindowLayoutActions.All.Select(item => new HotKeyDefault(item.Action, item.Title, item.Modifiers, item.VirtualKey)))
         .Append(new(HotKeyActions.Island, "打开刘海岛", HotKeyModifiers.None, 0))
         .Append(new(HotKeyActions.PinsToggle, "隐藏 / 显示全部钉图", HotKeyModifiers.None, 0))
-        .Append(new(HotKeyActions.PinsClose, "关闭全部钉图", HotKeyModifiers.None, 0)).ToArray();
+        .Append(new(HotKeyActions.PinsClose, "关闭全部钉图", HotKeyModifiers.None, 0))
+        .Append(new(HotKeyActions.WindowSwitcherScreen, "切换这块屏幕上的窗口", HotKeyModifiers.None, 0)).ToArray();
 
     public static void Apply(Settings settings)
     {

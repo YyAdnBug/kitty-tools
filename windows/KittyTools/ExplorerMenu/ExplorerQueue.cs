@@ -53,6 +53,8 @@ internal static class ExplorerQueue
                 return false;
             }
 
+            // 占着：来了别的提示不把它收掉，「停止」还回得来（R540）
+            NoticeHost.Hold(title);
             NoticeHost.ShowProgress(title, Core.ExplorerMenuRules.QueueLine(last.Detail, _waiting), last.Fraction, cancel);
             return true;
         }
@@ -67,7 +69,12 @@ internal static class ExplorerQueue
                 return;
             }
 
-            _refresh = () => Present();
+            // 缩在刘海两边时又排上一批：展开几秒，看得见「后面还排着 N 批」（mac Island.expand）
+            _refresh = () =>
+            {
+                Present();
+                NoticeHost.ExpandProgress(title);
+            };
             ticker.Interval = TimeSpan.FromSeconds(Present() ? 50 : 2);
             ticker.Start();
         };
@@ -87,6 +94,7 @@ internal static class ExplorerQueue
             done = true;
             _refresh = null;
             ticker.Stop();
+            NoticeHost.Release(title);
             Line.Release();
         }
 

@@ -144,6 +144,29 @@ public static class SwitcherRules
         return Holds(screen) || !screens.Any(Holds);
     }
 
+    /// <summary>
+    /// 这扇前面有没有别的进程的窗口压着它（windows 从最前到最后，只含普通窗口；它不在里面就是没有）。自己的对话框压着不算。
+    /// mac DockWindows.isCovered。
+    /// </summary>
+    public static bool IsCovered(nint id, IEnumerable<(nint Id, uint Process, RectD Frame)> windows)
+    {
+        var above = new List<(nint Id, uint Process, RectD Frame)>();
+        foreach (var window in windows)
+        {
+            if (window.Id == id)
+            {
+                // 挨着边不算压着（同 CGRect.intersects）
+                return above.Any(other => other.Process != window.Process &&
+                                          other.Frame.X < window.Frame.Right && window.Frame.X < other.Frame.Right &&
+                                          other.Frame.Y < window.Frame.Bottom && window.Frame.Y < other.Frame.Bottom);
+            }
+
+            above.Add(window);
+        }
+
+        return false;
+    }
+
     /// <summary>同一个程序合成一格（图标样式）：每个程序留排在最前的那张当这一格，Members 是它所有的（顺序不变）。</summary>
     public static (List<SwitcherEntry> Cells, Dictionary<string, List<SwitcherEntry>> Members) Merged(IReadOnlyList<SwitcherEntry> entries)
     {

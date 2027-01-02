@@ -105,6 +105,15 @@ public static class CapsuleActivities
     };
 
     /// <summary>
+    /// 进行中的那件缩到两边以后，展开成卡片时下面的小字：百分比标题旁边已经写着，说明里那一段「42%」去掉，别的留着
+    /// （「42% · 1.2 GB / 2.9 GB」→「1.2 GB / 2.9 GB」）；说不出做到哪了的整句留着。
+    /// </summary>
+    public static string ProgressDetail(string detail, double fraction)
+        => double.IsNaN(fraction)
+            ? detail
+            : string.Join(" · ", detail.Split(" · ").Where(part => !(part.Length > 1 && part[^1] == '%' && part[..^1].All(char.IsAsciiDigit))));
+
+    /// <summary>
     /// 胶囊两边那一截上的字（mac wingReading）：倒数一小时以上写「4小时」（往下取整），10 分钟以上只写分钟「42分」（往上取整，每分钟才换一次），
     /// 最后 10 分钟走秒；正计时、百分比同 Reading。英文「4h」「42m」（mac 显式键 island.wingHours / wingMinutes）。
     /// </summary>

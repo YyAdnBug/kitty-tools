@@ -971,7 +971,10 @@ internal static class ShortcutsSheet
         }),
 
         // WindowSwitcher/（插件，PLAN-v55，mac ShortcutsSheet 的「切换窗口」那一组）：面板里的键在 Core SwitcherRules.CommandFor。
-        new("windowSwitcher", "窗口切换器", "windowSwitcher", FeatureIcons.DockPreview, new[] { HotKeyActions.WindowSwitcher, HotKeyActions.WindowSwitcherApp }, new ShortcutEntry[]
+        new("windowSwitcher", "窗口切换器", "windowSwitcher", FeatureIcons.DockPreview, new[]
+        {
+            HotKeyActions.WindowSwitcher, HotKeyActions.WindowSwitcherApp, HotKeyActions.WindowSwitcherScreen,
+        }, new ShortcutEntry[]
         {
             new(Array.Empty<string>(), "按住修饰键连按往后挑，加按 Shift 往前；松开就切到选中的那扇（按一下马上松开 = 切回上一扇；设置里能改成松开后保持开着）"),
             new("←→", "↑↓", "挪选中；鼠标停在一张上也选中它，点一下切过去"),
