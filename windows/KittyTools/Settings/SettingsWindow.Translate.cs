@@ -664,10 +664,22 @@ internal sealed partial class SettingsWindow
 
         RefreshStatus();
 
+        // 改了设置或密钥，上一次的测试结果就收掉（mac 2027-01-01：原来一直写着，说的是改之前的）；那一行在下面建
+        Action? dropOldResult = null;
         void Save()
         {
             store.Save();
             RefreshStatus();
+            dropOldResult?.Invoke();
+        }
+
+        // 单独一组框里的一行（mac Section { DangerButton }）。内置的也能在这里删（mac 2027-01-01，原来只有列表里能删）：规矩同列表，
+        // 自建的先确认、内置的直接删（「+」里能加回来，密钥留着）
+        void AddDelete()
+        {
+            var delete = new Button { Content = service.Kind == TranslateKinds.Ai ? T("删除…") : T("删除"), Foreground = Theme.Critical() };
+            delete.Click += (_, _) => _ = RemoveServiceAsync(store, service);
+            _content.Children.Add(SettingsUi.Row(delete));
         }
 
         // ---- 启用 + 各服务自己的选项
@@ -841,6 +853,7 @@ internal sealed partial class SettingsWindow
             _content.Children.Add(SettingsUi.Footnote(service.Kind == TranslateKinds.Apple
                 ? T("系统翻译用的是 Mac 自带的翻译，这台电脑上用不了；留着是为了同步和导出时原样带回 Mac。")
                 : T("这一版不认识这个服务（可能来自更新版本或 Mac），更新后可用；留着是为了同步和导出时原样带回去。")));
+            AddDelete();
             return;
         }
 
@@ -916,6 +929,7 @@ internal sealed partial class SettingsWindow
                 var value = box.Password.Trim();
                 store.SetSecret(service, value.Length == 0 ? null : value, field);
                 RefreshStatus();
+                dropOldResult?.Invoke();
                 autoFetch?.Restart();
                 syncRefresh?.Invoke();
             };
@@ -955,8 +969,17 @@ internal sealed partial class SettingsWindow
             IsTextSelectionEnabled = true,
             VerticalAlignment = VerticalAlignment.Center,
         };
+
+        // 结果说的是哪一份配置：只有「启用」不算（测试成功会自己打开它）。带着密钥，只在内存里比，不进日志
+        string Configuration() => string.Join('\n', new[]
+        {
+            service.Name, service.Model, service.BaseUrl, service.Protocol, service.Region, service.UsesDeepLX?.ToString(),
+            service.ExplainsSentences?.ToString(), service.ExtraPrompt, service.ExtraBody,
+        }.Concat(secretFields.Select(field => store.Secret(service, field))));
+        string? shownFor = null;
         void ShowResult(bool? ok, string text)
         {
+            shownFor = ok is null ? null : Configuration();
             resultIcon.Visibility = ok is null ? Visibility.Collapsed : Visibility.Visible;
             resultIcon.Glyph = ok == true ? Glyphs.Check : Glyphs.Error;
             resultIcon.Foreground = ok == true
@@ -965,20 +988,32 @@ internal sealed partial class SettingsWindow
             resultText.Text = text;
         }
 
+        dropOldResult = () =>
+        {
+            if (shownFor is not null && shownFor != Configuration())
+            {
+                ShowResult(null, string.Empty);
+            }
+        };
         test.Click += async (_, _) =>
         {
             test.IsEnabled = false;
             busy.IsActive = true;
             busy.Visibility = Visibility.Visible;
             ShowResult(null, string.Empty);
+            var asked = Configuration();
             var (ok, text) = await TestServiceAsync(service);
-            ShowResult(ok, text);
-            // 新加的服务配好了就能用：测试成功时把启用打开。
-            if (ok && !service.Enabled)
+            // 测的时候又改了：这个结果说的是改之前的，不写、也不打开启用
+            if (asked == Configuration())
             {
-                service.Enabled = true;
-                enabled.IsOn = true;
-                Save();
+                ShowResult(ok, text);
+                // 新加的服务配好了就能用：测试成功时把启用打开。
+                if (ok && !service.Enabled)
+                {
+                    service.Enabled = true;
+                    enabled.IsOn = true;
+                    Save();
+                }
             }
 
             busy.IsActive = false;
@@ -995,13 +1030,7 @@ internal sealed partial class SettingsWindow
             ? T("查一次 hello。")
             : T("用「Hello, world」做一次英译中。")));
 
-        if (service.Kind == TranslateKinds.Ai)
-        {
-            // 单独一组框里的一行（mac Section { DangerButton }）
-            var delete = new Button { Content = T("删除…"), Foreground = Theme.Critical() };
-            delete.Click += (_, _) => _ = RemoveServiceAsync(store, service);
-            _content.Children.Add(SettingsUi.Row(delete));
-        }
+        AddDelete();
 
         // ---- 模型列表：地址（Anthropic 可空）和 Key（本机 / 局域网不要）齐了就后台取一次，停手 0.6 s 再取；取不到不报错，点 ↻ 才报
         if (service.Kind == TranslateKinds.Ai && modelBox is not null && refresh is not null && fetching is not null)

@@ -128,8 +128,6 @@ internal static partial class SettingsUi
             Name = ReassignName,
             Content = T("改给这个"),
             FontSize = 12,
-            Padding = new Thickness(0),
-            MinHeight = 0,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
             // 不拿焦点：录制框一失焦就不录了，这颗也跟着收掉（同录制框里的 ⓧ）；键盘按 Enter
@@ -144,10 +142,11 @@ internal static partial class SettingsUi
             button.Margin = new Thickness(8, 0, 0, 0);
         }
 
+        PressText(button);
         text.Children.Add(button);
     }
 
-    private const string ReassignName = "Reassign";
+    public const string ReassignName = "Reassign";
 }
 
 /// <summary>横着排得下就一行（间距 6），排不下整个竖着排（间距 4）——mac 的 ViewThatFits。</summary>

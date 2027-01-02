@@ -317,21 +317,7 @@ internal sealed partial class SettingsWindow
             HorizontalContentAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _hotKeyBoxes[action] = box;
-        box.Click += (_, _) =>
-        {
-            if (_recordingAction != action)
-            {
-                BeginRecording(action);
-            }
-        };
-        box.LostFocus += (_, _) =>
-        {
-            if (_recordingAction == action)
-            {
-                StopRecording(action, null);
-            }
-        };
+        WireRecorder(box, action);
         var clearItem = new MenuFlyoutItem { Text = T("清除"), IsEnabled = MouseButtonsHost.Bindings[button] is { Key: > 0 } };
         clearItem.Click += (_, _) => ClearHotKey(action);
         box.ContextFlyout = new MenuFlyout { Items = { clearItem } };
@@ -397,8 +383,7 @@ internal sealed partial class SettingsWindow
     private Border MouseAddRow()
     {
         var ink = new SolidColorBrush(Theme.AccentTextColor);
-        // 强调色的文字按钮，没有底（mac Button(systemImage: "plus") + .plain + .pointerStyle(.link)）：HyperlinkButton 自带手形
-        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        // 强调色的文字按钮，没有底，按下时字底下深一块（mac Button(systemImage: "plus") + .settingsText + .pointerStyle(.link)）：HyperlinkButton 自带手形
         var add = new HyperlinkButton
         {
             Content = new StackPanel
@@ -411,12 +396,10 @@ internal sealed partial class SettingsWindow
                     new TextBlock { Text = T("添加别的键…"), Foreground = ink },
                 },
             },
-            Padding = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        add.Resources["HyperlinkButtonBackgroundPointerOver"] = clear;
-        add.Resources["HyperlinkButtonBackgroundPressed"] = clear;
+        SettingsUi.PressText(add);
         AutomationProperties.SetName(add, T("添加别的键…"));
         var prompt = new TextBlock
         {

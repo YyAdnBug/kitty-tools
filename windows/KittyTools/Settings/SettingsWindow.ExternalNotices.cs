@@ -144,8 +144,10 @@ internal sealed partial class SettingsWindow
             Margin = new Thickness(-12, -10, -12, -10),
             Padding = new Thickness(12, 10, 12, 10),
             BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(0),
         };
         SettingsUi.Plain(head);
+        SettingsUi.PressRow(head, label);
         AutomationProperties.SetName(head, T("更多例子"));
         _content.Children.Add(SettingsUi.Row(head));
 
@@ -178,20 +180,22 @@ internal sealed partial class SettingsWindow
     /// <summary>左边是字、行尾「拷贝」：也记进剪贴板历史（mac Paster.write(record:)）。of：哪一段，几颗「拷贝」读屏分得开。</summary>
     private static Grid WithCopy(StackPanel text, string code, string? of = null)
     {
-        var copy = new Button { Content = T("拷贝"), VerticalAlignment = VerticalAlignment.Center };
+        var copy = SettingsUi.CopyButton(() =>
+        {
+            if (!ClipboardWriter.WriteText(code))
+            {
+                return false;
+            }
+
+            ClipboardService.Instance?.MarkOwnWrite();
+            ClipboardService.Instance?.Store.RecordOwnText(code);
+            return true;
+        });
         if (of is not null)
         {
             AutomationProperties.SetHelpText(copy, of);
         }
 
-        copy.Click += (_, _) =>
-        {
-            if (ClipboardWriter.WriteText(code))
-            {
-                ClipboardService.Instance?.MarkOwnWrite();
-                ClipboardService.Instance?.Store.RecordOwnText(code);
-            }
-        };
         var row = new Grid { ColumnSpacing = 12 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

@@ -1,5 +1,5 @@
 // 状态屏的动画表情（PLAN-v12 N5，照 mac StatusScreen/StatusEmoji.swift）：28 个可选 + 被碰时冒出来的眼睛，素材是 Microsoft Fluent Emoji
-// Animated（MIT，许可在 Resources\StatusEmoji\LICENSE.txt），在 Mac 上用 tools/status-emoji.swift 转成帧图集 + 静止画面 + manifest.txt。
+// Animated（MIT，许可在 Resources\open-source-licenses.txt），在 Mac 上用 tools/status-emoji.swift 转成帧图集 + 静止画面 + manifest.txt。
 // R107 起另有两种图标值：「pack:编号」（动画表情包里的，EmojiPack 按需下载、缓存；还没下好时画它的系统样子）和系统表情（那个字，永远
 // Segoe UI Emoji 画、不动）。「pack:编号」正好是自带的同一个动画时按自带的画（EmojiPackCatalog.Canonical）。
 // 怎么播（同 mac 的思路：不逐帧在 UI 线程上换图）：图集交给合成层的表面画刷，铺成「列数 × 行数」那么大的精灵，外面套一个只露一格的

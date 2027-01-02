@@ -212,8 +212,6 @@ public static partial class L10nTable
         ("钉图和识字", "Pinning and Text Capture"),
         ("Ctrl+C 拷贝、Ctrl+A 全选，右键翻译、搜索、查词；空白处照旧拖着挪，按住 Alt 在哪都能挪。",
             "Ctrl+C copies, Ctrl+A selects all, and right-click translates, searches, or looks up; drag blank areas to move as before, or hold Alt to move from anywhere."),
-        ("识字用 PP-OCRv6 模型（Apache-2.0 许可）和 ONNX Runtime（MIT 许可）", "Text recognition uses PP-OCRv6 (Apache 2.0) and ONNX Runtime (MIT)"),
-        ("识字用的 PP-OCRv6 和 ONNX Runtime 的许可全文", "License for PP-OCRv6 and ONNX Runtime, used for text recognition"),
         ("段和段之间保留换行：中文、日文的行直接接上，其它文字之间加空格；代码和终端里的字不接，换行和缩进照原样。识字和截图翻译都看这个。识字在本机进行，不联网；韩文、俄文等少数语言要用 Windows 的识字组件。框选里有二维码或条码时复制它的内容。",
             "Line breaks between paragraphs are kept: Chinese and Japanese lines join directly, and other text gets a space. Code and terminal text isn’t joined and keeps its line breaks and indentation. Applies to Capture Text and Translate Screenshot. Recognition runs on this PC, offline; a few languages such as Korean and Russian use the Windows OCR component. If the selection has a QR code or barcode, its content is copied."),
         ("和截图的「快速保存到」分开", "Separate from the screenshot “Quick save to”"),

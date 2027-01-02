@@ -51,7 +51,7 @@ internal sealed partial class SettingsWindow
 
         // ---- 应用别名（PLAN-v27 B6，照 mac AppAliasesPage）：列出装着的应用，每行一个别名框；上面的框按名字或别名筛。
         // 以前是一个搜索框，打了字才在下拉里出几个、点 + 没反应（「应用别名不列出装的应用」）。
-        // 行多（几百个）：先出页面，行在空闲时 40 个一批往下补；筛选只换显隐，不重建。
+        // 行多（几百个）：先出第一屏 12 行，剩下的空闲时 8 个一批往下补（数同 mac 2027-01-01，原来 40 行一批，一批要卡一下）；筛选只换显隐，不重建。
         // 行首 20 的应用图标用扫描时取好的那张（IconData，没有就不画，同 mac）。ponytail: 不虚拟化；上千个应用嫌慢再换 ItemsRepeater。
         _content.Children.Add(SettingsUi.Section(T("应用别名")));
         var aliases = new Dictionary<string, string>(settings.LauncherAppAliases ?? new Dictionary<string, string>());
@@ -185,7 +185,7 @@ internal sealed partial class SettingsWindow
             .Concat(installed.Select(app => ((LauncherItem?)app, app.AliasKey!)))
             .ToList();
         var next = 0;
-        // 第一批 40 行建好、全部补完各用了多久（R115 第 5 步：几百个应用时第一屏超过 300 ms 就把每批改小）
+        // 第一批建好、全部补完各用了多久（R115 第 5 步）
         var built = System.Diagnostics.Stopwatch.StartNew();
         void More()
         {
@@ -195,7 +195,8 @@ internal sealed partial class SettingsWindow
                 return;
             }
 
-            for (var count = 0; count < 40 && next < pending.Count; count++, next++)
+            var first = next == 0;
+            for (var count = 0; count < (first ? 12 : 8) && next < pending.Count; count++, next++)
             {
                 var (app, key) = pending[next];
                 var row = Row(app, key);
@@ -203,7 +204,7 @@ internal sealed partial class SettingsWindow
                 list.Children.Add(row);
             }
 
-            if (next <= 40 || next == pending.Count)
+            if (first || next == pending.Count)
             {
                 Log.Info($"settings.apps-rows {(next == pending.Count ? "all" : "first")}={built.ElapsedMilliseconds}ms rows={next}/{pending.Count}");
             }
@@ -276,24 +277,21 @@ internal sealed partial class SettingsWindow
 
         foreach (var path in folders.ToList())
         {
-            var exists = Directory.Exists(path) || File.Exists(path);
             var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(8, 4, 4, 4) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var pathText = new TextBlock { Text = path, TextTrimming = TextTrimming.CharacterEllipsis };
-            if (!exists)
-            {
-                pathText.Foreground = Theme.SecondaryText();
-            }
-
             names.Children.Add(pathText);
-            names.Children.Add(new TextBlock
+            // 先按名字猜着写，在不在放到后台看：加的可能在断开了的网络盘上，在界面线程上问一次要卡十几秒
+            var kind = new TextBlock
             {
-                Text = exists ? (File.Exists(path) ? T("单个程序") : T("文件夹（往下两层）")) : T("找不到"),
+                Text = Path.GetExtension(path).ToLowerInvariant() is ".exe" or ".lnk" ? T("单个程序") : T("文件夹（往下两层）"),
                 FontSize = 11,
                 Foreground = Theme.SecondaryText(),
-            });
+            };
+            names.Children.Add(kind);
+            _ = CheckAsync(path, pathText, kind);
             row.Children.Add(names);
             var remove = new Button { Content = T("移除"), Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center };
             var target = path;
@@ -301,6 +299,17 @@ internal sealed partial class SettingsWindow
             Grid.SetColumn(remove, 1);
             row.Children.Add(remove);
             folderList.Children.Add(row);
+        }
+
+        static async Task CheckAsync(string path, TextBlock pathText, TextBlock kind)
+        {
+            var (folder, file) = await Task.Run(() => (Directory.Exists(path), File.Exists(path)));
+            if (!folder && !file)
+            {
+                pathText.Foreground = Theme.SecondaryText();
+            }
+
+            kind.Text = file ? T("单个程序") : folder ? T("文件夹（往下两层）") : T("找不到");
         }
 
         _content.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(6), Background = Theme.CardBackground(), Child = folderList });

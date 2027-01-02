@@ -100,12 +100,12 @@ internal sealed partial class SettingsWindow
 
     private DispatcherQueueTimer? _pickTimer;
 
-    /// <summary>点了侧栏的一页（↑↓ 也是；同 mac SettingsNavigation.pick）：选中块当场挪过去，右边的页下一拍再建。正在录快捷键时不动。</summary>
+    /// <summary>点了侧栏的一页（↑↓ 也是；同 mac SettingsNavigation.pick）：选中块当场挪过去，右边的页下一拍再建。正在录快捷键就先不录了（mac 2027-01-01，原来点了不换页）。</summary>
     private void SelectPage(string tag)
     {
-        if (_recordingAction is not null && tag != _currentPage)
+        if (_recordingAction is { } recording)
         {
-            return;
+            StopRecording(recording, null);
         }
 
         if (_pick.Pick(tag))
@@ -138,11 +138,17 @@ internal sealed partial class SettingsWindow
             return;
         }
 
+        PopToRoot();
+        BuildPage(tag);
+    }
+
+    /// <summary>推进着的子页、详情都收起（接着 BuildPage 就是那一页的最上层）。</summary>
+    private void PopToRoot()
+    {
         _serviceDetail = null;
         _subpage = null;
         FlushDetail();
         _detail = null;
-        BuildPage(tag);
     }
 
     // ---- 建一页
@@ -174,7 +180,10 @@ internal sealed partial class SettingsWindow
             _subpage = null;
         }
 
+        LeaveDetail();
         var arriving = page != _builtPage;
+        // 从插件自己的页回插件页：滚回原来的地方（ScrollTarget），要一次建全
+        var fromPlugin = page == "plugins" && arriving && _builtPage is { } plugin && SettingsSidebar.PluginPages.Contains(plugin);
         ParkedPage? parked = null;
         if (arriving)
         {
@@ -214,14 +223,14 @@ internal sealed partial class SettingsWindow
             }
 
             // 换到这一页、推进一个子页时才分批；返回要滚回原来的地方、同一处重建要停在手底下，都一次建全
-            _batches = (arriving || RouteDepth() > _builtDepth) && !whole && !sheet && !BuildsAtOnce && _active && AppWindow.IsVisible && !ScreenReader.IsOn;
+            _batches = (arriving || RouteDepth() > _builtDepth) && !fromPlugin && !whole && !sheet && !BuildsAtOnce && _active && AppWindow.IsVisible && !ScreenReader.IsOn;
             BuildBody(page);
             _batches = false;
             AddResetRow();
             ApplyGate();
             SettingsUi.GroupCards(_content, _content.Spacing);
             // 建的时候详情页那一条可能已经没了（退回了列表），所以建完再看推进了几层
-            if (ScrollTarget(arriving, was, RouteDepth()) is { } y)
+            if (ScrollTarget(arriving, fromPlugin, was, RouteDepth()) is { } y)
             {
                 if (y > 0)
                 {
@@ -254,6 +263,7 @@ internal sealed partial class SettingsWindow
         UpdateBack();
         _builtPage = _currentPage;
         _builtDepth = RouteDepth();
+        _shownDetail = _detail;
         RememberPage(arriving);
         // 新功能标记：换到这一页时算一遍（看着的这页原来标着的留着，换页才没）
         _whatsNewShown = WhatsNew.Shown(_currentPage, WhatsNewHost.Current(), _whatsNewShown);
@@ -285,16 +295,25 @@ internal sealed partial class SettingsWindow
         _spokenPreview = null;
     }
 
+    /// <summary>离开插件页那一刻它滚到哪。</summary>
+    private double _pluginsAt;
+
     /// <summary>
     /// 建好之后滚到哪：换页、推进到顶上（推进前那一层滚到了 was，记下来），返回滚回那一层原来的地方，同一层重建不动（null）。
-    /// _leftAt 的第 n 项是推进第 n + 1 层之前滚到的地方。
+    /// _leftAt 的第 n 项是推进第 n + 1 层之前滚到的地方。插件自己的页在侧栏里算「插件」的下一层、这里却是另一页：
+    /// 离开插件页时另记一份，从那些页回来滚回去（mac keepScroll，2027-01-01，原来回到最顶上）。
     /// </summary>
-    private double? ScrollTarget(bool arriving, double was, int depth)
+    private double? ScrollTarget(bool arriving, bool fromPlugin, double was, int depth)
     {
         if (arriving)
         {
+            if (_builtPage == "plugins")
+            {
+                _pluginsAt = _leftAt.Count > 0 ? _leftAt[0] : was;
+            }
+
             _leftAt.Clear();
-            return 0;
+            return fromPlugin && depth == 0 ? _pluginsAt : 0;
         }
 
         if (depth == _builtDepth)
@@ -397,7 +416,7 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private ParkedPage? LeavePage(string next)
     {
-        // 录着快捷键切不走（SelectPage 拦着）；别处直接换页的，录的先停掉
+        // 录着快捷键时换页：录的先停掉
         if (_recordingAction is { } recording)
         {
             StopRecording(recording, null);

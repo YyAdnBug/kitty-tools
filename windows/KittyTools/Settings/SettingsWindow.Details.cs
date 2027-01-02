@@ -19,6 +19,12 @@ internal sealed partial class SettingsWindow
     /// <summary>开着的详情页：哪一页（launcher-web / statusScreen / reminders）、哪一条。</summary>
     private (string Page, string Id)? _detail;
 
+    /// <summary>右边此刻摆着的是哪一条的详情（BuildPage 建完记下）：和 _detail 不一样了 = 离开了它。</summary>
+    private (string Page, string Id)? _shownDetail;
+
+    /// <summary>「+」›「新状态」刚加的那一个（编号）。</summary>
+    private string? _freshStatus;
+
     private DispatcherQueueTimer? _detailTimer;
 
     /// <summary>页头那一行状态（自检读）。</summary>
@@ -59,6 +65,45 @@ internal sealed partial class SettingsWindow
         FlushDetail();
         _detail = null;
         BuildDetailPage(detail.Page);
+    }
+
+    /// <summary>
+    /// 离开了一条的详情（返回、换页、关窗，改动已经写掉）：「+」新建的网页搜索 / 快捷链接什么都没填、新状态一样都没改，就从列表里去掉
+    /// （mac 2027-01-01；原来留一条「未命名」）。返回 true = 去掉了一条。
+    /// </summary>
+    private bool LeaveDetail()
+    {
+        if (_shownDetail is not { } left || left == _detail)
+        {
+            return false;
+        }
+
+        _shownDetail = null;
+        var settings = SettingsService.Current;
+        if (left.Page == "launcher-web" && settings.LauncherSearchEngines is { } engines &&
+            engines.FirstOrDefault(item => item.Id == left.Id) is { } engine && WebSearch.IsBlank(engine))
+        {
+            settings.LauncherSearchEngines = engines.Where(item => item.Id != left.Id).ToList();
+        }
+        else if (left.Page == "statusScreen" && left.Id == _freshStatus)
+        {
+            _freshStatus = null;
+            var presets = StatusScreenHost.Presets;
+            if (presets.FirstOrDefault(item => item.Id == left.Id) is not { } preset || !preset.SameAs(StatusPresets.New(left.Id)))
+            {
+                return false;
+            }
+
+            settings.StatusScreenPresets = StatusPresets.Sanitized(StatusPresets.Removing(left.Id, presets));
+        }
+        else
+        {
+            return false;
+        }
+
+        SaveOwn();
+        Log.Info($"settings.drop-blank page={left.Page}");
+        return true;
     }
 
     /// <summary>改了：停手 300 ms 再存（打字时不每个字写一次设置）。</summary>

@@ -1,4 +1,4 @@
-// 设置 › 关于 里 PLAN-v58 加的几块（照 mac AboutTab.swift）：链接第二排「查看日志」「导出诊断包…」（日志方案 C1）、最底下只借思路的两条出处。
+// 设置 › 关于 里 PLAN-v58 加的几块（照 mac AboutTab.swift）：链接第二排「查看日志」「导出诊断包…」（日志方案 C1）、最底下的「开源许可」（PLAN-v76）。
 // 页的主体在 SettingsWindow.cs 的 BuildAbout。
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -19,55 +19,35 @@ internal sealed partial class SettingsWindow
         ToolTipService.SetToolTip(export, T("日志、环境信息和闪退摘要打成一个 zip，存到桌面"));
         export.Click += (_, _) => _ = Diagnostics.ExportAsync();
         links.Children.Add(export);
-        PlainLinks(links);
+        PressLinks(links);
         return links;
     }
 
-    /// <summary>两排链接照 mac 的 .plain 按钮：没有内边距，字和字之间就是那 16。</summary>
-    private static void PlainLinks(StackPanel links)
+    /// <summary>两排链接（mac .settingsText）：看着没有内边距，字和字之间就是那 16；按下时字底下深一块。</summary>
+    private static void PressLinks(StackPanel links)
     {
         foreach (var link in links.Children.OfType<HyperlinkButton>())
         {
-            link.Padding = new Thickness(0);
+            SettingsUi.PressText(link);
         }
     }
 
     /// <summary>
-    /// 出处的最后两条（mac keepAwakeCredit、scrollCredit）：只借了思路、没抄代码，不用随包带许可全文，所以没有「许可全文」那个链接。
-    /// 单独一个函数、在 BuildAbout 之后调：前面几条（带许可的）还会加，这两条一直在它们后面，顺序同 mac。
-    /// 顺手把所有出处收成一组：行距 4，「许可全文」和旁边的字一样大（mac credits）。
+    /// 页底的「开源许可」（mac AboutTab.licenses，2027-01-01：原来一行一条出处）：打开随包的 Resources\open-source-licenses.txt——用到的开源代码、
+    /// 素材和组件，连同许可原文。加了新的就往那个文件里加一段（许可原文一个字不少），只借思路、没抄代码的不列。
     /// </summary>
-    private void BuildIdeaCredits()
+    private static HyperlinkButton LicensesLink()
     {
-        foreach (var text in new[]
-                 {
-                     T("保持唤醒的自动停参考了 KeepingYouAwake（MIT 许可，只借思路）"),
-                     T("平滑滚动的部分做法参考了 Mos（CC BY-NC 4.0，只借思路）"),
-                 })
+        var link = new HyperlinkButton
         {
-            _content.Children.Add(new TextBlock
-            {
-                Text = text,
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-                Foreground = Theme.TertiaryText(),
-            });
-        }
-
-        // 前两块是品牌页头和更新日志，后面的都是出处
-        var credits = new StackPanel { Spacing = 4 };
-        while (_content.Children.Count > 2)
-        {
-            var credit = _content.Children[2];
-            _content.Children.RemoveAt(2);
-            credits.Children.Add(credit);
-        }
-
-        foreach (var license in credits.Children.OfType<StackPanel>().SelectMany(row => row.Children.OfType<HyperlinkButton>()))
-        {
-            license.FontSize = Theme.FontSize("Kitty.FontSize.Label");
-        }
-
-        _content.Children.Add(credits);
+            Content = T("开源许可"),
+            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            // 左边和更新日志对齐
+            Margin = new Thickness(16, 4, 16, 0),
+        };
+        SettingsUi.PressText(link);
+        link.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "open-source-licenses.txt"));
+        return link;
     }
 }

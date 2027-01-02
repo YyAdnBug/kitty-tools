@@ -153,13 +153,15 @@ internal sealed partial class SettingsWindow
             var name = Features.Title(off);
             subtitle = plugin ? T("「{0}」插件没添加", name) : T("「{0}」功能关着", name);
             // 功能叫「打开」，插件叫「添加」（同插件页的说法）；读屏带上是哪一个
-            var open = new HyperlinkButton { Content = plugin ? T("添加…") : T("打开…"), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+            var open = new HyperlinkButton { Content = plugin ? T("添加…") : T("打开…"), VerticalAlignment = VerticalAlignment.Center };
+            SettingsUi.PressText(open);
             AutomationProperties.SetName(open, plugin ? T("添加「{0}」插件", name) : T("打开「{0}」功能", name));
             open.Click += (_, _) =>
             {
                 if (plugin)
                 {
-                    BuildPage("plugins");
+                    // 直接到它的介绍页（mac MenuBarPage，2027-01-01：原来停在插件列表，还得自己找）
+                    OpenDetail("plugins", Features.Key(off));
                 }
                 else
                 {

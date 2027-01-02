@@ -86,8 +86,9 @@ internal sealed partial class SettingsWindow
         FlushDetail();
         _detail = null;
         _commandOnly = null;
-        SetSubpage(page, sub);
+        // 先开窗再推子页：ShowPage 指明了页就回到它的最上层
         ShowPage(welcome: false, page);
+        SetSubpage(page, sub);
         BuildPage(page);
         _scroll.UpdateLayout();
         _scroll.ChangeView(null, 0, null, disableAnimation: true);
@@ -467,22 +468,8 @@ internal sealed partial class SettingsWindow
             HorizontalContentAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _hotKeyBoxes[action] = key;
+        WireRecorder(key, action);
         ShowBinding(key, action);
-        key.Click += (_, _) =>
-        {
-            if (_recordingAction != action)
-            {
-                BeginRecording(action);
-            }
-        };
-        key.LostFocus += (_, _) =>
-        {
-            if (_recordingAction == action)
-            {
-                StopRecording(action, null);
-            }
-        };
         var clear = new MenuFlyoutItem { Text = T("清除快捷键"), IsEnabled = CommandHotKey(row.Id) is not null };
         clear.Click += (_, _) => ClearHotKey(action);
         key.ContextFlyout = new MenuFlyout { Items = { clear } };

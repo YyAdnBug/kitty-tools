@@ -121,7 +121,7 @@ internal sealed class LogWindow : Window
         middle.Children.Add(_empty);
 
         _count = new TextBlock { FontSize = 13, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
-        _copy = SmallButton(T("拷贝"), CopySelection);
+        _copy = Small(SettingsUi.CopyButton(CopySelection));
         _copy.IsEnabled = false;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         buttons.Children.Add(_copy);
@@ -231,15 +231,16 @@ internal sealed class LogWindow : Window
 
     private static Button SmallButton(string title, Action run)
     {
-        var button = new Button
-        {
-            Content = title,
-            FontSize = 13,
-            Padding = new Thickness(8, 1, 8, 2),
-            MinHeight = 0,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
+        var button = Small(new Button { Content = title, VerticalAlignment = VerticalAlignment.Center });
         button.Click += (_, _) => run();
+        return button;
+    }
+
+    private static Button Small(Button button)
+    {
+        button.FontSize = 13;
+        button.Padding = new Thickness(8, 1, 8, 2);
+        button.MinHeight = 0;
         return button;
     }
 
@@ -504,8 +505,8 @@ internal sealed class LogWindow : Window
         }
     }
 
-    /// <summary>选中的几行原样（按时间先后）拷进剪贴板，记进剪贴板历史（mac Paster.write(record: true)）。</summary>
-    private void CopySelection()
+    /// <summary>选中的几行原样（按时间先后）拷进剪贴板，记进剪贴板历史（mac Paster.write(record: true)）；拷成了返回 true（「拷贝」换成「已拷贝」）。</summary>
+    private bool CopySelection()
     {
         // 按第几行取，不按字取：同一毫秒同一句的两行只选一行时只拷一行
         var picked = _list.SelectedRanges.OrderBy(range => range.FirstIndex)
@@ -513,18 +514,19 @@ internal sealed class LogWindow : Window
             .ToList();
         if (picked.Count == 0)
         {
-            return;
+            return false;
         }
 
         var text = string.Join('\n', picked);
         if (!ClipboardWriter.WriteText(text))
         {
             NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
-            return;
+            return false;
         }
 
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
+        return true;
     }
 
     /// <summary>选中这一天的文件；它不在了就打开日志文件夹。</summary>

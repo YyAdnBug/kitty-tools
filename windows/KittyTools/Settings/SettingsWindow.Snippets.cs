@@ -119,6 +119,7 @@ internal sealed partial class SettingsWindow
                 CornerRadius = new CornerRadius(0),
             };
             SettingsUi.Plain(button);
+            SettingsUi.PressRow(button, (Grid)card.Child);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, T("{0}，{1}", item.Keyword!, name));
             ToolTipService.SetToolTip(button, T("在面板里编辑"));
             button.Click += (_, _) => EditSnippetInPanel(id);

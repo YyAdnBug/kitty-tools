@@ -234,6 +234,20 @@ public sealed class LauncherWebSearchTests
         Assert.AreEqual("没有关键词也不兜底，用不上",
             WebSearch.Problem(new SearchEngine { Id = "a", Name = "a", UrlTemplate = "https://a.com/?q={query}" }, engines));
     }
+
+    // mac SettingsListTests.blankSearchEngine：刚新建、什么都没填的离开时不留；开关不算，填了一样就留着
+    [TestMethod]
+    public void BlankSearchEngine()
+    {
+        static SearchEngine Fresh(string name = "", string keyword = "", string url = "https://", bool fallback = false)
+            => new() { Id = "custom-1a2b3c4d", Name = name, Keyword = keyword, UrlTemplate = url, Fallback = fallback };
+        Assert.IsTrue(WebSearch.IsBlank(Fresh()));
+        Assert.IsTrue(WebSearch.IsBlank(Fresh(name: "  ", url: "", fallback: true)));
+        Assert.IsFalse(WebSearch.IsBlank(Fresh(name: "文档")));
+        Assert.IsFalse(WebSearch.IsBlank(Fresh(keyword: "d")));
+        Assert.IsFalse(WebSearch.IsBlank(Fresh(url: "https://a.com")));
+        Assert.IsFalse(WebSearch.Presets.Any(WebSearch.IsBlank));
+    }
 }
 
 [TestClass]

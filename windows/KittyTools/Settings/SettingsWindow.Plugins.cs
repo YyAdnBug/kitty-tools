@@ -53,19 +53,19 @@ internal sealed partial class SettingsWindow
             }
         }
 
-        // 页底两行（mac PluginsPage）：功能的开关在哪、自己写小命令的脚本命令（换到启动器页，mac D2）；页脚在它们下面
+        // 页底两行（mac PluginsPage）：功能的开关在哪、自己写小命令的脚本命令（直接到启动器的脚本命令那一页，mac 2027-01-01）；页脚在它们下面
         _content.Children.Add(new Border { Height = 8 });
         _content.Children.Add(SettingsUi.PushRow(T("功能"), T("剪贴板、启动器、翻译、截图、录制的开关"), null, false, () => OpenFeaturesPage(true),
             leading: PushTile("general", Glyphs.GridFilled)));
-        _content.Children.Add(SettingsUi.PushRow(T("脚本命令"), T("想自己写个小命令，在启动器里跑"), null, false, () => OpenLauncherSubpage(null),
+        _content.Children.Add(SettingsUi.PushRow(T("脚本命令"), T("想自己写个小命令，在启动器里跑"), null, false, () => OpenLauncherSubpage("scripts"),
             leading: PushTile("launcher", Glyphs.TerminalFilled)));
         _content.Children.Add(SettingsUi.Footnote(
             T("新装时插件都没添加。添加了才出现在托盘、主界面、快捷键和启动器里，设置在这一页点进去；移除了设置和数据都留着，再添加就回来。")));
     }
 
     /// <summary>
-    /// 插件页的一行（mac PluginRow）：色块、名字（新 / 要授权）、一句话是一颗按钮（键盘、读屏都能用）；没添加时旁边一颗品牌粉「添加」（兄弟控件，
-    /// 不并进那颗按钮）；最后一个 ›（点它同点这一行）。行在分组框里（SettingsUi.Row），Tag 是 plugin:键（移除后描它）。
+    /// 插件页的一行（mac PluginRow）：整行是一颗按钮（色块、名字（新 / 要授权）、一句话；键盘、读屏都能用，按下整行的底深一下），没添加时右边
+    /// 盖着一颗品牌粉「添加」（兄弟控件，不并进那颗按钮），最后一个 ›。行在分组框里（SettingsUi.Row），Tag 是 plugin:键（移除后描它）。
     /// </summary>
     private Border PluginRow(Feature plugin, bool added)
     {
@@ -131,9 +131,10 @@ internal sealed partial class SettingsWindow
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
-        // 同推进行：指上去不铺底，按下去字淡一下（按钮自己的）
+        // 同推进行：指上去不铺底，按下整行的底深一下
         SettingsUi.Plain(open);
         // 读屏把这颗按钮里的字都念出来（同 mac）：名字，说明，要授权，新功能
         var spoken = T("{0}，{1}", title, Features.Blurb(plugin));
@@ -145,22 +146,26 @@ internal sealed partial class SettingsWindow
         var row = new Grid { ColumnSpacing = 10 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumnSpan(open, 2);
         row.Children.Add(open);
+        SettingsUi.PressRow(open, row);
+        // 「添加」和 › 盖在按钮上面：按钮的右内边距让出它们那么宽，字不会钻到下面去
+        var trailing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        trailing.SizeChanged += (_, e) => open.Padding = new Thickness(0, 0, e.NewSize.Width + 10, 0);
         if (!added)
         {
             var add = new Button { Content = T("添加"), Style = Theme.Style("AccentButtonStyle"), VerticalAlignment = VerticalAlignment.Center };
             Motion.PressScale(add);
             AutomationProperties.SetName(add, T("添加「{0}」", title));
             add.Click += (_, _) => AddPlugin(plugin);
-            Grid.SetColumn(add, 1);
-            row.Children.Add(add);
+            trailing.Children.Add(add);
         }
 
         var chevron = SettingsUi.Chevron();
-        chevron.Tapped += (_, _) => Open();
-        Grid.SetColumn(chevron, 2);
-        row.Children.Add(chevron);
+        chevron.IsHitTestVisible = false;
+        trailing.Children.Add(chevron);
+        Grid.SetColumn(trailing, 1);
+        row.Children.Add(trailing);
         var card = SettingsUi.Row(row);
         card.Tag = "plugin:" + key;
         return card;

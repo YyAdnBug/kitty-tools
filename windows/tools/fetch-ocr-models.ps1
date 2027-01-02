@@ -2,7 +2,7 @@
 # 按固定版本号从 PaddlePaddle 官方仓库下、核 SHA-256。已经有、哈希对得上的跳过。
 #   powershell -NoProfile -ExecutionPolicy Bypass -File windows/tools/fetch-ocr-models.ps1
 # build-release.ps1 打包前会自己跑一遍；开发时没拉也能编、能跑（识字走系统的），Release 发布缺模型会失败（KittyTools.csproj）。
-# 换模型：地址里的版本号、SHA-256、字表（ppocrv6_small_dict.txt，从模型自带的 inference.yml 抽）、LICENSE.txt 一起换，再跑一遍 --ocr-probe。
+# 换模型：地址里的版本号、SHA-256、字表（ppocrv6_small_dict.txt，从模型自带的 inference.yml 抽）、Resources/open-source-licenses.txt 里那一段一起换，再跑一遍 --ocr-probe。
 [CmdletBinding()]
 param(
     # 放到哪（默认就是工程里那个目录）
