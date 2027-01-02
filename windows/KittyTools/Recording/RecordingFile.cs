@@ -2,7 +2,8 @@
 // 录着写的是同一个文件夹里点开头的临时文件；停下以后由录制线程自己收尾（Settle）：分段 MP4 无损转存成普通 MP4，再改成正式的名字；
 // 转不成就把分段的原样改名（能放）；连改名都不成，临时文件留在原地、「进行中」还记着它，下次启动接着存。
 // 界面不在这儿等：Halted 是画面声音都停了（收摄像头小窗、显示回桌面图标），Saved 是真的存好了——存好之前不说「已保存」、不划「进行中」。
-// 放弃的（Discard）不转存，直接删。
+// 放弃的（Discard）不转存：改成正式的名字移到回收站（PLAN-v76，照 mac RecordingFiles.discard），提示上的「放回」再照停下时那样收一遍尾
+// （Restore）；开到一半不要了的、移不进回收站的直接删。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 
@@ -15,6 +16,7 @@ internal sealed class RecordingFile
     private readonly TaskCompletionSource _halted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<string?> _saved = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile bool _discarded;
+    private volatile bool _recycles;
 
     private RecordingFile(string temporary, string final, bool fragmented)
     {
@@ -46,8 +48,16 @@ internal sealed class RecordingFile
 
     public void Fail(string reason) => Failure ??= reason;
 
-    /// <summary>不要了：收尾时不转存、直接删；正转着的停下来。</summary>
-    public void Discard() => _discarded = true;
+    /// <summary>放弃以后在回收站里的那一项（能放回）；没录下东西、移不进去、这块盘没有回收站是 null。Saved 之后读。</summary>
+    public RecycledItem? Recycled { get; private set; }
+
+    /// <summary>不要了：收尾时不转存，正转着的停下来。</summary>
+    /// <param name="recycle">用户点的放弃：移到回收站；不然（开到一半不要了）直接删。</param>
+    public void Discard(bool recycle = false)
+    {
+        _recycles = recycle;
+        _discarded = true;
+    }
 
     public void Halt() => _halted.TrySetResult();
 
@@ -63,9 +73,13 @@ internal sealed class RecordingFile
                 path = Land(Temporary, _final, _fragmented, () => _discarded);
             }
 
-            if (empty || _discarded)
+            if (empty)
             {
-                Delete(path ?? Temporary);
+                Delete(Temporary);
+            }
+            else if (_discarded)
+            {
+                Scrap(path ?? Temporary);
                 path = null;
             }
 
@@ -80,6 +94,57 @@ internal sealed class RecordingFile
         {
             _saved.TrySetResult(path);
         }
+    }
+
+    /// <summary>
+    /// 扔掉放弃的那一段。用户点的放弃：先改成正式的名字（回收站里认得出；分段 MP4 双击就能放，用户自己从回收站还原的也是好的）再移进去，
+    /// 移不进去才直接删。不在界面线程上调。
+    /// </summary>
+    public void Scrap(string path)
+    {
+        var info = new FileInfo(path);
+        if (!_recycles || !info.Exists || info.Length == 0)
+        {
+            Delete(path);
+            return;
+        }
+
+        var named = RecordFiles.IsTemporary(path) ? Rename(path, _final) ?? path : path;
+        if (LauncherOpeners.Recycle(named, out var recycled) is null)
+        {
+            Recycled = recycled;
+            return;
+        }
+
+        Log.Warn("record.recycle-failed");
+        Delete(named);
+    }
+
+    /// <summary>放弃过的同一段，重新等它存好（放回时用）。</summary>
+    public RecordingFile Again() => new(Temporary, _final, _fragmented);
+
+    /// <summary>
+    /// 放回（mac RecordingFiles.putBack）：从回收站挪回原处、改回录着时的名字（转存到一半退出了，下次启动照样接着存），再照停下时那样收尾，
+    /// 等 Saved。交回给用户看的原因 = 没放回来（回收站清空过、原处有了同名的），这时什么都没动。在线程池上调。
+    /// </summary>
+    public string? Restore(RecycledItem item)
+    {
+        if (LauncherOpeners.PutBack(item) is { } problem)
+        {
+            _saved.TrySetResult(null);
+            return problem;
+        }
+
+        if (!string.Equals(item.Original, Temporary, StringComparison.OrdinalIgnoreCase) && Rename(item.Original, Temporary) is null)
+        {
+            // 改不回去（被别的程序占着）：它就在原处、能放，当作存好了
+            Bytes = new FileInfo(item.Original).Length;
+            _saved.TrySetResult(item.Original);
+            return null;
+        }
+
+        Settle(empty: false);
+        return null;
     }
 
     /// <summary>同步等它存好（自检、退出时）：等不到也是 null，临时文件和「进行中」都还在。</summary>

@@ -796,7 +796,13 @@ internal sealed partial class ClotheslineCard : Window
 
             foreach (var command in group)
             {
-                // 转成 GIF、压缩、修剪都不置灰（同 mac：同一段正忙时点了说「这一段还没做完」，PLAN-v43）
+                // 转成 GIF、压缩、修剪都不置灰（同 mac：同一段正忙时点了说「这一段还没做完」，PLAN-v43）；转成 GIF 是三档的子菜单（PLAN-v76）
+                if (command == ShelfCommand.Gif)
+                {
+                    menu.Items.Add(GifService.Menu(() => Clothesline.Perform(command, Item, this)));
+                    continue;
+                }
+
                 var entry = new MenuFlyoutItem { Text = ClotheslineLayout.Title(command, shots) };
                 // 危险项（从历史里删掉）用危险色，同截图历史的右键菜单
                 if (command == ShelfCommand.Forget)

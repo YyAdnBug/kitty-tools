@@ -454,40 +454,64 @@ internal static class AudioHost
         }
     }
 
-    /// <summary>不要了（放弃、开到一半不要了）：叫停、删掉文件，界面不等。</summary>
-    private static async Task DropAsync(AudioRecorder recorder)
+    /// <summary>不要了：叫停，开到一半不要了的删掉文件，用户点的放弃（recycle）移到回收站。界面不等。</summary>
+    private static async Task DropAsync(AudioRecorder recorder, bool recycle = false)
     {
-        recorder.Output.Discard();
+        recorder.Output.Discard(recycle);
         var saved = RecordingSaves.WaitAsync(recorder.Output, screen: false);
         recorder.RequestStop();
         if (await saved is { } path)
         {
             // 不要的那一刻刚好已经存完了（录音线程自己先停的）
-            await Task.Run(() => RecordingFile.Delete(path));
+            await Task.Run(() => recorder.Output.Scrap(path));
         }
 
         recorder.Dispose();
         IdleReclaimer.Schedule();
     }
 
-    /// <summary>放弃这段录音（控制条上的 ✕ 点两下，R9）：停止、删掉文件。</summary>
-    public static void Abandon()
+    /// <summary>「两者」时麦克风中途断过（停之前读）：只剩系统声音。</summary>
+    private static bool LostMicrophone(AudioRecorder recorder)
+        => recorder.RecordsMicrophone && recorder.RecordsSystemAudio &&
+           recorder.LiveNote?.Contains(T("麦克风断开了"), StringComparison.Ordinal) == true;
+
+    /// <summary>
+    /// 放弃这段录音（控制条上的 ✕ 点两下，R9）：停止、移到回收站，移好了再出提示，上面能放回（PLAN-v76，同录屏 RecordingHost.Abandon）。
+    /// 时长、波形、从哪儿飞都是放弃那一刻的。
+    /// </summary>
+    public static async void Abandon()
     {
         if (_recorder is not { } recorder)
         {
             return;
         }
 
+        var (clock, lostMicrophone, envelope, hud) = (Elapsed, LostMicrophone(recorder), Levels.Envelope.ToArray(), FlightStart());
         _recorder = null;
         _diskTimer?.Stop();
         _diskTimer = null;
         IsArmed = false;
         DropEscape();
         AudioHud.Hide();
-        _ = DropAsync(recorder);
+        var dropped = DropAsync(recorder, recycle: true);
         Changed?.Invoke();
-        Log.Info("audio.abandoned");
-        NoticeHost.Show(T("已放弃录音"), T("没有保存"), NoticeTone.Normal);
+        await dropped;
+        var output = recorder.Output;
+        Log.Info($"audio.abandoned recycled={output.Recycled is not null}");
+        RecordingSaves.ShowDiscarded(output, screen: false, () => PutBack(output, clock, lostMicrophone, envelope, hud));
+    }
+
+    private static async void PutBack(RecordingFile dropped, string clock, bool lostMicrophone, float[] envelope, PixelBounds? hud)
+    {
+        if (await RecordingSaves.PutBackAsync(dropped, screen: false) is not { } path)
+        {
+            return;
+        }
+
+        LastPath = path;
+        Changed?.Invoke();
+        var (title, detail, warning) = RecorderRules.ResultText(false, Path.GetFileName(path), null, lostMicrophone, clock);
+        await LandAsync(path, envelope, hud, title, detail, warning);
     }
 
     private static async void StopCore(string? reason)
@@ -516,8 +540,7 @@ internal static class AudioHost
         // 时长、「两者」时麦克风中途断没断，停之前读（mac 结果岛：文件名 · 时长；断过补「后半段没有麦克风声音」）
         var clock = Elapsed;
         var envelope = Levels.Envelope.ToArray();
-        var lostMicrophone = recorder.RecordsMicrophone && recorder.RecordsSystemAudio &&
-                             recorder.LiveNote?.Contains(T("麦克风断开了"), StringComparison.Ordinal) == true;
+        var lostMicrophone = LostMicrophone(recorder);
         _recorder = null;
         _diskTimer?.Stop();
         _diskTimer = null;

@@ -7,6 +7,19 @@ namespace KittyTools.Core;
 
 public readonly record struct RecordSize(int Width, int Height);
 
+/// <summary>控制条上的 ✕ 点了一下算什么（RecorderRules.PressDiscard）。</summary>
+public enum DiscardPress
+{
+    /// <summary>上膛：变红，说再点一次才放弃。</summary>
+    Arm,
+
+    /// <summary>双击的第二下：不算，还上着膛。</summary>
+    Ignore,
+
+    /// <summary>放弃。</summary>
+    Discard,
+}
+
 public static class RecorderRules
 {
     /// <summary>录屏帧率默认 30（PLAN-v9 V3，同 mac；以前是 15 / 30、默认 15）。</summary>
@@ -35,6 +48,18 @@ public static class RecorderRules
         var root = Path.GetPathRoot(full) ?? folder;
         return Path.Combine(root, "." + Guid.NewGuid().ToString("N") + ".kitty.tmp.mp4");
     }
+
+    /// <summary>✕ 点第一下以后红着多久（毫秒）：这段时间里再点才放弃，过了恢复。</summary>
+    public const int DiscardWindowMs = 2000;
+
+    /// <summary>
+    /// 放弃录制要点两下（mac RecordingHUD.Discard.press）：第一下上膛；双击间隔（系统设的，最多 1 秒）里的第二下不算——
+    /// 手快双击一下 ✕ 不会把这一段放弃了；过了双击间隔、还红着时再点才放弃。armedAt：什么时候上的膛，没上膛是 null。
+    /// </summary>
+    public static DiscardPress PressDiscard(long? armedAt, long now, uint doubleClickMs)
+        => armedAt is not { } armed || now - armed > DiscardWindowMs ? DiscardPress.Arm
+            : now - armed < Math.Min(1000, doubleClickMs) ? DiscardPress.Ignore
+            : DiscardPress.Discard;
 
     public static bool HasRoom(long freeBytes) => freeBytes >= 1L << 30;
 

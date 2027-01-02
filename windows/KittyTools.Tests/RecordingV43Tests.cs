@@ -231,4 +231,17 @@ public sealed class RecordingV43Tests
         // 标识不重复用
         Assert.IsTrue(stack.Push(() => { }) > audio);
     }
+
+    /// <summary>✕ 点两下才放弃（PLAN-v76，照 mac RecordingHUDTests.discardNeedsTwoClicks）：双击的第二下不算、还上着膛；过了 2 秒重新上膛。</summary>
+    [TestMethod]
+    public void DiscardIgnoresTheSecondHalfOfADoubleClick()
+    {
+        Assert.AreEqual(DiscardPress.Arm, RecorderRules.PressDiscard(null, 0, 500));
+        Assert.AreEqual(DiscardPress.Discard, RecorderRules.PressDiscard(0, 1900, 500));
+        Assert.AreEqual(DiscardPress.Arm, RecorderRules.PressDiscard(0, 2100, 500), "过了时间：重新上膛");
+        Assert.AreEqual(DiscardPress.Ignore, RecorderRules.PressDiscard(5000, 5200, 500));
+        Assert.AreEqual(DiscardPress.Discard, RecorderRules.PressDiscard(5000, 5500, 500));
+        // 系统的双击间隔能调到 5 秒：最多认 1 秒，不然永远放弃不了
+        Assert.AreEqual(DiscardPress.Discard, RecorderRules.PressDiscard(5000, 6000, 5000));
+    }
 }

@@ -17,7 +17,6 @@ public static partial class L10nTable
         ("{0:yyyy/M/d}", "{0:M/d/yyyy}"),
         ("{0:M 月 d 日}", "{0:MMM d}"),
         ("{0:yyyy 年 M 月 d 日}", "{0:MMM d, yyyy}"),
-        ("转成 GIF（10 fps，长边 800）", "Convert to GIF (10 fps, 800 px Long Side)"),
         ("压缩（不超过 60%）", "Compress (to 60% or Less)"),
         ("全部存储（{0} 张）", "{0|Save All ({0} Image)|Save All ({0} Images)}"),
         ("JPG 图片", "JPG Image"),
@@ -188,7 +187,6 @@ public static partial class L10nTable
         ("视频编码器不接受这个画面格式", "The video encoder doesn’t accept this frame format"),
         ("音轨写到一半失败了", "Writing the audio track failed partway"),
         ("音轨没建起来", "The audio track couldn’t be created"),
-        ("10 fps，长边 800 · {0}%", "10 fps, 800 px long side · {0}%"),
         ("GIF 好了", "GIF ready"),
         ("已取消转 GIF", "GIF conversion canceled"),
         ("正在转 GIF", "Converting to GIF"),
@@ -272,6 +270,10 @@ public static partial class L10nTable
         ("在 设置 › 隐私和安全性 › 相机 里打开「允许桌面应用访问你的相机」", "Turn on “Let desktop apps access your camera” in Settings › Privacy & security › Camera"),
         ("录下的还在，下次打开 Kitty Tools 时再存一次", "What you recorded is still there. Kitty Tools tries to save it again the next time it opens."),
         ("这段录音不带系统声音", "This audio recording won’t include system audio"),
+        // 放弃的移到回收站（PLAN-v76；mac 写的是「废纸篓」）
+        ("放弃录音（移到回收站）", "Discard recording (move to Recycle Bin)"),
+        ("放弃录制（移到回收站）", "Discard recording (move to Recycle Bin)"),
+        ("再点一次放弃，会移到回收站", "Click again to discard it and move it to the Recycle Bin"),
         // 截图文件名那一行的样例里假装正在用的程序（PLAN-v65；mac 写的是「备忘录」）
         ("记事本", "Notepad"),
     ];

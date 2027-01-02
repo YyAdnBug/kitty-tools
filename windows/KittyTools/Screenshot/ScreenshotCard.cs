@@ -15,7 +15,7 @@
 // 不抢前台（复查 B1）：露出不激活；窗口被关掉（Alt+F4 之类）时逐帧那条路跟着停。
 // 录屏、录音、GIF 录完也出一张（R1，同一叠；PLAN-v43 R231 照 mac 视频卡 / 录音卡 / GIF 卡对齐）：录屏是封面、GIF 是它自己、录音是波形图
 // （画不出来时是麦克风图标 + 文件名）；常显左下角的时长胶囊（GIF 卡写「GIF」）、录屏中间一个播放记号，悬停时让出来；悬停中间「拷贝」（录屏另有
-// 「转成 GIF」）、左上关闭、左下在资源管理器中显示、右下「修剪…」「压缩」两颗（录屏；压缩出来的那段没有压缩）；右键「拷贝 / 共享… / 转成 GIF / 压缩 / 打开 / 修剪… /
+// 「转成 GIF」）、左上关闭、左下在资源管理器中显示、右下「修剪…」「压缩」两颗（录屏；压缩出来的那段没有压缩）；右键「拷贝 / 共享… / 上传并拷贝链接 / 转成 GIF ▸ / 压缩 / 打开 / 修剪… /
 // 在资源管理器中显示 / 在历史里看 ｜ 移到回收站 ｜ 关闭」（同 mac 的顺序）；拖出去的是那个文件。
 // 设 WDA_EXCLUDEFROMCAPTURE（R12）：录屏时不录进去（截图自检用 KITTY_HUD_CAPTURE=1 放开，同录制条）。
 // 右键「共享…」（PLAN-v29 S4，mac 10921d2b）：截图在「存储」后、录制卡在「拷贝」后，给的一律是文件（ShareSheet）；
@@ -1507,7 +1507,7 @@ internal sealed partial class ScreenshotCard : Window
     /// 右键菜单和读屏动作的同一份（S9 R1，照 mac ShelfCard.menu，PLAN-v42 对过顺序和名字）：一节一组，节间分隔线。
     /// 截图「拷贝 / 存储 / 共享… / 上传并拷贝链接 / 改标注 / 钉图 /（存过才有）在资源管理器中显示 / 在历史里看 ｜ 关闭」（截图功能关着时没有
     /// 上传、改标注、钉图；上传没配好也在，点了打开设置，PLAN-v51）；
-    /// 录制「拷贝 / 共享… /（录屏）转成 GIF、压缩（压过的不再压）/ 打开 / 在资源管理器中显示 / 在历史里看 ｜ 移到回收站 ｜ 关闭」。
+    /// 录制「拷贝 / 共享… / 上传并拷贝链接（截图功能关着时没有）/（录屏）转成 GIF ▸、压缩（压过的不再压）/ 打开 / 在资源管理器中显示 / 在历史里看 ｜ 移到回收站 ｜ 关闭」。
     /// </summary>
     private List<List<(string Title, bool Enabled, Action Run, bool Danger)>> Commands()
     {
@@ -1542,9 +1542,14 @@ internal sealed partial class ScreenshotCard : Window
         }
         else
         {
-            // 同 mac 视频卡的顺序（PLAN-v43）：拷贝 / 共享… / 转成 GIF / 压缩 / 打开 / 修剪… / 在资源管理器中显示 / 在历史里看 ｜ 移到回收站 ｜ 关闭
+            // 同 mac 视频卡的顺序（PLAN-v43、v76）：拷贝 / 共享… / 上传并拷贝链接 / 转成 GIF / 压缩 / 打开 / 修剪… / 在资源管理器中显示 / 在历史里看 ｜ 移到回收站 ｜ 关闭
             main.Add((T("拷贝"), true, CopyFile, false));
             main.Add((T("共享…"), true, () => _ = ShareAsync(), false));
+            if (Features.IsOn(Feature.Screenshot))
+            {
+                main.Add((T("上传并拷贝链接"), true, () => UploadFile(file), false));
+            }
+
             if (_kind == ShotKind.Video)
             {
                 // 名字同 mac「转成 GIF」「压缩」；不置灰（同一段正忙时点了说「这一段还没做完」，VideoJobs）；压缩出来的那段不再压（PLAN-v42）
@@ -1573,6 +1578,14 @@ internal sealed partial class ScreenshotCard : Window
 
         sections.Add(new() { (T("关闭"), true, () => Dismiss(), false) });
         return sections;
+    }
+
+    private void UploadFile(string file)
+    {
+        if (Exists(file))
+        {
+            _ = ShotUploader.RunFileAsync(file, _png is null ? null : ScreenshotOutput.NoticeImage(_png));
+        }
     }
 
     private static void Trim(string file)
@@ -1626,6 +1639,13 @@ internal sealed partial class ScreenshotCard : Window
 
             foreach (var command in section)
             {
+                if (command.Title == T("转成 GIF"))
+                {
+                    // 菜单里是三档的子菜单；读屏那一排、悬停的胶囊直接按上次那档转（PLAN-v76，同 mac）
+                    menu.Items.Add(GifService.Menu(command.Run));
+                    continue;
+                }
+
                 var item = new MenuFlyoutItem { Text = command.Title, IsEnabled = command.Enabled };
                 var run = command.Run;
                 item.Click += (_, _) => run();

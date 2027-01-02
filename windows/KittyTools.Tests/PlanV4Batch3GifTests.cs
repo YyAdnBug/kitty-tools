@@ -1,4 +1,4 @@
-// 转 GIF 的单测：GIF 结构（头 / 循环扩展 / 两帧 / 尾）、缩放规则、抽帧步长。
+// 转 GIF 的单测：GIF 结构（头 / 循环扩展 / 两帧 / 尾）、缩放和帧数（三档）。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -110,10 +110,25 @@ public sealed class GifRulesTests
         // 不到一帧也给一帧；什么都没有就没有
         Assert.AreEqual(1, GifRules.FrameCount(0.03));
         Assert.AreEqual(0, GifRules.FrameCount(0));
-        Assert.AreEqual(1, GifRules.SampleStep(15));
-        Assert.AreEqual(2, GifRules.SampleStep(30));
-        Assert.AreEqual(4, GifRules.SampleStep(60));
-        Assert.AreEqual(1, GifRules.SampleStep(0));
+    }
+
+    /// <summary>三档（PLAN-v76，mac VideoExportTests.sizesDriveFramesAndWidth）：中就是原来的 960 / 15 fps；帧数、尺寸跟着档走，比这一档窄的原样。</summary>
+    [TestMethod]
+    public void SizesDriveFramesAndWidth()
+    {
+        var sizes = new[] { GifSize.Small, GifSize.Medium, GifSize.Large };
+        CollectionAssert.AreEqual(
+            new[] { (640, 360), (960, 540), (1440, 810) }, sizes.Select(size => GifRules.TargetSize(2560, 1440, size)).ToArray());
+        Assert.AreEqual((800, 601), GifRules.TargetSize(800, 601, GifSize.Large));
+        CollectionAssert.AreEqual(new[] { 20, 30, 40 }, sizes.Select(size => GifRules.FrameCount(2, size)).ToArray());
+        CollectionAssert.AreEqual(new[] { 600, 900, 1200 }, sizes.Select(size => GifRules.FrameCount(95, size)).ToArray());
+        CollectionAssert.AreEqual(new[] { 10, 7, 5 }, sizes.Select(size => GifRules.FrameDelay(size)).ToArray());
+        // 没存过、存了不认识的都是中；存了就用存的
+        Assert.AreEqual(GifSize.Medium, GifRules.Size(null));
+        Assert.AreEqual(GifSize.Medium, GifRules.Size("huge"));
+        CollectionAssert.AreEqual(sizes, sizes.Select(size => GifRules.Size(GifRules.Key(size))).ToArray());
+        Assert.AreEqual("小（最宽 640）", GifRules.MenuTitle(GifSize.Small));
+        Assert.AreEqual("大（最宽 1440）", GifRules.MenuTitle(GifSize.Large));
     }
 
     [TestMethod]

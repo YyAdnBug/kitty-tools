@@ -1,6 +1,7 @@
 // 截图上传（PLAN-v51）：前 13 个照 mac ShotUploadTests（名字和期望值一样）——SigV4 对着 AWS 文档公开的测试向量核对规范请求、stringToSign、
 // 签名；对象名、链接的拼法（路径风格 / 虚拟主机 / 公开访问地址、WebDAV）、三种拷贝格式、S3 的出错、配置读出来的「传到哪」。
-// 后 3 个是 Windows 加的：两条路拿假服务器真走一遍（发了什么、进度、跳转不跟、取消、测试连接）。不发真请求，不碰凭据管理器和用户设置。
+// 后 3 个是 Windows 加的：两条路拿假服务器真走一遍（发了什么、进度、跳转不跟、取消、测试连接）；录制的文件从磁盘传照 mac uploadsFilesFromDisk。
+// 不发真请求，不碰凭据管理器和用户设置。
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -24,6 +25,9 @@ public sealed class ShotUploadTests
 
         public string Authorization { get; private set; } = string.Empty;
 
+        /// <summary>签名用的正文哈希。</summary>
+        public string Hash { get; private set; } = string.Empty;
+
         public WebDavTransport Transport() => new(new HttpClient(this, disposeHandler: false));
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -34,6 +38,11 @@ public sealed class ShotUploadTests
             if (request.Headers.NonValidated.TryGetValues("Authorization", out var authorization))
             {
                 Authorization = authorization.ToString();
+            }
+
+            if (request.Headers.NonValidated.TryGetValues("x-amz-content-sha256", out var hash))
+            {
+                Hash = hash.ToString();
             }
 
             if (request.Content is { } content)
@@ -313,6 +322,14 @@ public sealed class ShotUploadTests
         Assert.AreEqual(link, ShotUpload.LinkText("别的", link), "认不出来当网址");
         Assert.AreEqual("image/png", ShotUpload.ContentType("png"));
         Assert.AreEqual("image/jpeg", ShotUpload.ContentType("jpg"));
+        // 录制的（PLAN-v76）：GIF 还是图；录屏、录音给链接和播放器
+        Assert.AreEqual("![](https://img.example.com/a.gif)", ShotUpload.LinkText("markdown", "https://img.example.com/a.gif"));
+        const string video = "https://img.example.com/a.mp4";
+        Assert.AreEqual(video, ShotUpload.LinkText("url", video));
+        Assert.AreEqual("[a.mp4](https://img.example.com/a.mp4)", ShotUpload.LinkText("markdown", video));
+        Assert.AreEqual("<video src=\"https://img.example.com/a.mp4\" controls></video>", ShotUpload.LinkText("html", video));
+        Assert.AreEqual(
+            "<audio src=\"https://img.example.com/a.m4a\" controls></audio>", ShotUpload.LinkText("html", "https://img.example.com/a.m4a"));
     }
 
     /// <summary>S3 出错时 XML 里的 Code → 一句话；改设置才好的给「打开设置」，连不上、服务器忙给「重试」。</summary>
@@ -336,6 +353,9 @@ public sealed class ShotUploadTests
         Assert.IsFalse(new ShotUploadFailure(ShotUploadError.Network, Dav: new WebDavFailure(WebDavError.Offline)).NeedsSettings);
         Assert.IsTrue(Dav(WebDavError.Unauthorized).NeedsSettings);
         Assert.IsFalse(Dav(WebDavError.Busy).NeedsSettings);
+        var unreadable = new ShotUploadFailure(ShotUploadError.Unreadable);
+        Assert.AreEqual("读不到这个文件", unreadable.Message);
+        Assert.IsFalse(unreadable.NeedsSettings, "给「重试」");
     }
 
     /// <summary>设置里的配置 → 传到哪；凭据管理器里没有密钥时拼不出目标（注入的取密钥函数，不碰真的凭据管理器）。</summary>
@@ -456,6 +476,62 @@ public sealed class ShotUploadTests
                 () => ShotUpload.TestAsync(target with { Secret = "nope" }, server.Transport(), CancellationToken.None));
             Assert.AreEqual(WebDavError.Unauthorized, wrong.Failure.Dav?.Error);
             Assert.IsTrue(wrong.Failure.NeedsSettings);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>录制的文件从磁盘传（PLAN-v76）：服务器收到的字节一个不差，S3 签名里的哈希是文件内容的；文件没了说读不到、一个请求都不发。</summary>
+    [TestMethod]
+    public async Task UploadsFilesFromDisk()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "kitty-upload-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var bytes = new byte[3_000_000];
+            for (var index = 0; index < bytes.Length; index++)
+            {
+                bytes[index] = unchecked((byte)(index * 31));
+            }
+
+            var file = Path.Combine(root, "录屏 a.mp4");
+            await File.WriteAllBytesAsync(file, bytes);
+
+            var dav = new FakeDav(Path.Combine(root, "dav"));
+            var target = new ShotUploadTarget(null, new ShotUploadDav { Address = "https://dav.test/dav/", User = FakeDav.User }, FakeDav.Password);
+            Directory.CreateDirectory(Path.Combine(root, "dav"));
+            using (var source = UploadSource.Open(file))
+            {
+                var link = await ShotUpload.UploadAsync(
+                    source, new[] { "2026", "a.mp4" }, "video/mp4", target, dav.Transport(), null, CancellationToken.None);
+                Assert.AreEqual("https://dav.test/dav/2026/a.mp4", link);
+            }
+
+            CollectionAssert.AreEqual(bytes, await File.ReadAllBytesAsync(Path.Combine(root, "dav", "2026", "a.mp4")));
+
+            var s3 = new FakeS3(_ => new HttpResponseMessage(HttpStatusCode.OK));
+            var percents = new List<int>();
+            using (var source = UploadSource.Open(file))
+            {
+                Assert.IsTrue(source.IsFile);
+                Assert.AreEqual(3_000_000, source.Length);
+                await ShotUpload.UploadAsync(source, new[] { "a.mp4" }, "video/mp4", Bucket(), s3.Transport(), percents.Add, CancellationToken.None);
+            }
+
+            CollectionAssert.AreEqual(new[] { "PUT https://pics.s3.example.com/a.mp4" }, s3.Log);
+            CollectionAssert.AreEqual(bytes, s3.Body);
+            Assert.AreEqual("video/mp4", s3.Type);
+            Assert.AreEqual(TranslateSigning.Sha256Hex(bytes), s3.Hash);
+            Assert.AreEqual(100, percents[^1]);
+            CollectionAssert.AreEqual(percents.Distinct().Order().ToList(), percents, "只往上走，同一个百分比不报两遍");
+
+            File.Delete(file);
+            var gone = Assert.ThrowsExactly<ShotUploadException>(() => UploadSource.Open(file));
+            Assert.AreEqual(ShotUploadError.Unreadable, gone.Failure.Error);
+            Assert.AreEqual(1, s3.Log.Count);
         }
         finally
         {

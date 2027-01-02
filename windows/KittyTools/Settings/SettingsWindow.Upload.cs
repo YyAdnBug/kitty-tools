@@ -93,8 +93,8 @@ internal sealed partial class SettingsWindow
                 {
                     SettingsUi.SetDescription(formatCard, Sample());
                 }
-            }, T("网址可以直接打开；Markdown 和 HTML 贴进文档、网页就是一张图。")));
-        _content.Children.Add(SettingsUi.Footnote(T("截图原样传上去、不加密，拿到链接的人都看得到。")));
+            }, T("网址可以直接打开；Markdown 和 HTML 贴进文档、网页就是一张图，录屏是一个链接或播放器。")));
+        _content.Children.Add(SettingsUi.Footnote(T("原样传上去、不加密，拿到链接的人都看得到。录屏、录音和 GIF 不自动传，右键选「上传并拷贝链接」；录屏嫌大先压缩一份再传。")));
     }
 
     /// <summary>root 里正写着 text 的那一行字；没有是 null。</summary>

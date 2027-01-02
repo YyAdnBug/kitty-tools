@@ -69,6 +69,49 @@ internal static partial class RecordingSaves
         }
     }
 
+    /// <summary>
+    /// 放回放弃的那一段（提示上的「放回」，录屏录音共用，mac putBack）：重新记进「进行中」，挪出回收站，照停下时那样收尾、等它存好。
+    /// 交回存好的文件；没放回来、没存成是 null（提示已经出了）。
+    /// </summary>
+    public static async Task<string?> PutBackAsync(RecordingFile dropped, bool screen, bool toGif = false)
+    {
+        if (dropped.Recycled is not { } item)
+        {
+            return null;
+        }
+
+        var file = dropped.Again();
+        Begin(file, screen);
+        var saving = WaitAsync(file, screen, toGif);
+        var problem = await Task.Run(() => file.Restore(item));
+        var path = await saving;
+        Log.Info($"record.put-back screen={screen} back={problem is null} ok={path is not null} bytes={file.Bytes}");
+        if (problem is not null)
+        {
+            Forget(file.Temporary, screen);
+            NoticeHost.Show(screen ? T("没能放回录屏") : T("没能放回录音"), problem, NoticeTone.Warning);
+        }
+        else if (path is null)
+        {
+            RecordingHost.NotSaved(screen, file.Temporary, null);
+        }
+
+        return path;
+    }
+
+    /// <summary>「已放弃录屏 / 录音」（mac discardIsland）：移进回收站的带「放回」；什么都没录下、移不进去直接删了的说没有保存。</summary>
+    public static void ShowDiscarded(RecordingFile file, bool screen, Action putBack)
+    {
+        var title = screen ? T("已放弃录屏") : T("已放弃录音");
+        if (file.Recycled is null)
+        {
+            NoticeHost.Show(title, T("没有保存"), NoticeTone.Normal);
+            return;
+        }
+
+        NoticeHost.Show(title, T("已移到回收站"), NoticeTone.Normal, new NoticeAction(T("放回"), putBack));
+    }
+
     /// <summary>存好了（或者放弃了、删掉了）才划掉；没存成的留着，临时文件还在，下次启动再存一次。</summary>
     private static void Settled(Take take, string? path)
     {

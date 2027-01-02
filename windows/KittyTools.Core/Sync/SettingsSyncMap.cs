@@ -262,6 +262,8 @@ public static class SettingsSyncMap
         Flag("screenRecordSystemAudio", "RecordSystemSound");
         // PLAN-v43 R224（mac 0.11.0 834b2e99，issue #73）：录制条上的「GIF」开关，mac 注册了默认值、跟着同步
         Flag("screenRecordGIF", "RecordGif");
+        // PLAN-v76（mac 40e82989）：转成 GIF 做多大，设置和右键共用
+        Choice("screenRecordGIFSize", "RecordGifSize", "small", "medium", "large");
         // PLAN-v52（mac 0.12.0 128effc9）：摄像头小窗的大小（开不开是 screenRecordCamera，留在本机）
         Choice("screenRecordCameraSize", "RecordCameraSize", "small", "medium", "large");
         Flag("screenRecordShowsClicks", "RecordClicks");

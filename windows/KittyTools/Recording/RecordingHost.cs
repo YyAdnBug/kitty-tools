@@ -570,12 +570,16 @@ internal static class RecordingHost
         _desktopIcons = null;
     }
 
+    /// <summary>录着麦克风、中途断过（还在录时读）。</summary>
+    private static bool LostMicrophone
+        => WithMicrophone && _recorder?.LiveNote?.Contains(T("麦克风断开了"), StringComparison.Ordinal) == true;
+
     /// <param name="gifLimit">录成 GIF 录满了 1 分钟（mac Reason.gifLimit）：照样转 GIF，提示里先说一句。</param>
     private static async void StopCore(string? reason, bool gifLimit)
     {
         // 时长、麦克风中途断没断，停之前读（mac 结果岛：文件名 · 时长；断过补「后半段没有麦克风声音」）
         var clock = Elapsed;
-        var lostMicrophone = WithMicrophone && _recorder?.LiveNote?.Contains(T("麦克风断开了"), StringComparison.Ordinal) == true;
+        var lostMicrophone = LostMicrophone;
         if (TakeDown() is not { } recorder)
         {
             return;
@@ -691,20 +695,44 @@ internal static class RecordingHost
             left == RecordLeftover.Settle ? [NoticeActions.Reveal(temporary)] : []);
     }
 
-    /// <summary>放弃这段录屏：停止、删掉文件（不先存一遍再删，也不等它删完，PLAN-v66 第二轮，复查 5）。</summary>
-    public static void Abandon()
+    /// <summary>
+    /// 放弃这段录屏（PLAN-v76，mac discard）：停止、移到回收站（不先转存一遍，PLAN-v66 第二轮，复查 5），移好了再出提示，上面能放回。
+    /// 放回 = 照正常停下那样存好、出卡片，录成 GIF 的接着转；时长、麦克风断没断、录的哪一块都是放弃那一刻的。
+    /// </summary>
+    public static async void Abandon()
     {
+        var (clock, lostMicrophone, region, toGif) = (Elapsed, LostMicrophone, _region, AsGif);
         if (TakeDown() is not { } recorder)
         {
             return;
         }
 
-        recorder.Output.Discard();
-        _ = DropAsync(recorder);
+        var output = recorder.Output;
+        output.Discard(recycle: true);
+        var dropped = DropAsync(recorder);
         Changed?.Invoke();
-        Log.Info("record.abandoned");
-        NoticeHost.Show(T("已放弃录屏"), T("没有保存"), NoticeTone.Normal);
+        await dropped;
+        Log.Info($"record.abandoned recycled={output.Recycled is not null}");
+        RecordingSaves.ShowDiscarded(output, screen: true, () => PutBack(output, toGif, clock, lostMicrophone, region));
         RecordingAccess.OpenPendingPage();
+    }
+
+    private static async void PutBack(RecordingFile dropped, bool toGif, string clock, bool lostMicrophone, PixelBounds region)
+    {
+        if (await RecordingSaves.PutBackAsync(dropped, screen: true, toGif) is not { } path)
+        {
+            return;
+        }
+
+        LastPath = path;
+        Changed?.Invoke();
+        if (toGif)
+        {
+            await FinishAsGifAsync(path, limitReached: false, clock, region);
+            return;
+        }
+
+        Saved(path, null, lostMicrophone, clock, region);
     }
 
     private static async Task DropAsync(IVideoRecorder recorder)
@@ -714,7 +742,7 @@ internal static class RecordingHost
         if (await saved is { } path)
         {
             // 放弃的那一刻刚好已经存完了（录制线程自己先停的）
-            await Task.Run(() => RecordingFile.Delete(path));
+            await Task.Run(() => recorder.Output.Scrap(path));
         }
 
         recorder.Dispose();

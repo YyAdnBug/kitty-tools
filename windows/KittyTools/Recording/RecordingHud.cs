@@ -6,7 +6,7 @@
 // 录制态：[● 0:12][声音图标 / GIF] ｜ [画笔][箭头][矩形][摄像头][⏸] ｜ [✕][■]：红点 8 呼吸（暂停时换成暂停记号）；计时 13 号半粗等宽数字，每秒变了的那几位往上滚
 //   （TickerText，暂停时变灰停住；录成 GIF 的最后 10 秒变橙、写「0:52 / 1:00」）；平时只有画笔一颗，画着的时候三颗都在、正用的那颗强调色（PLAN-v66，RecordPen）；
 //   两个只读的声音图标（录 = 强调色，不录 = 灰的带斜杠，中途断了 = 橙色带斜杠）、录成 GIF 时换成只读的
-//   「GIF」小标（PLAN-v43 R224）；摄像头 = 录制条那颗同样的图，录制中途开 / 关小窗（PLAN-v52，RecordCamera.ToggleAsync）；⏸ / ▶ 暂停继续；✕ 放弃点两下（第一下变危险色，2 s 不点恢复）；■ 停止 = 28 的强调色实心圆。
+//   「GIF」小标（PLAN-v43 R224）；摄像头 = 录制条那颗同样的图，录制中途开 / 关小窗（PLAN-v52，RecordCamera.ToggleAsync）；⏸ / ▶ 暂停继续；✕ 放弃点两下（第一下变危险色，2 s 不点恢复，双击不算两下；移到回收站，提示上能放回）；■ 停止 = 28 的强调色实心圆。
 //   没有文字按钮、没有橙字备注（mac 没有）：断了的那一路图标变橙、读屏念一句；选的麦克风没连着开录时出一条提示。
 // 宽度跟着内容走（同 mac）：第一次按那一态的宽摆位置，之后换态、计时多一位、画笔展开时右边线不动、走弹簧（HudWidth）。
 // 延时截图的倒数也是这一条的倒数态（mac ShotCountdown，DelayedShot.cs）：自己另开一条（_shot），录着屏时也能按；在鼠标那块屏的底部正中，
@@ -113,8 +113,8 @@ internal sealed partial class RecordingHud
     /// <summary>摄像头那颗上一次画的是开还是关（换了才换图、淡入）。</summary>
     private bool? _cameraOn;
     private DispatcherQueueTimer? _tick;
-    /// <summary>✕ 点过一下、还红着；2 秒没再点由 _disarm 恢复。</summary>
-    private bool _armed;
+    /// <summary>✕ 什么时候点的第一下（还红着）；2 秒没再点由 _disarm 恢复成 null。</summary>
+    private long? _armedAt;
     private DispatcherQueueTimer? _disarm;
     private string? _lastNote;
     /// <summary>不倒数时 HUD 一出来 ■ 就落在刚点过的 ● 上：这一刻之前不认 ■（mac ignoresStop；快捷键、托盘照常停）。</summary>
@@ -232,7 +232,7 @@ internal sealed partial class RecordingHud
         RecordPen.Changed += RefreshPens;
         _pause = new HudParts.PauseButton(RecordingHost.TogglePause);
         _pause.Show(paused: false, T("暂停录屏"));
-        _abandon = HudParts.Icon(Glyphs.Close, T("放弃录制（不保存）"), T("放弃录制"));
+        _abandon = HudParts.Icon(Glyphs.Close, T("放弃录制（移到回收站）"), T("放弃录制"));
         _abandon.Click += (_, _) => Abandon();
         var stopKey = HotKeyManager.FormatFor(HotKeyActions.Record);
         var stop = HudParts.Stop(
@@ -749,30 +749,34 @@ internal sealed partial class RecordingHud
         }
     }
 
-    /// <summary>✕ 放弃：第一下上膛（图标变危险色、提示「再点一次放弃，不会保存」），2 秒里（就是红着的时候）再点才放弃，过了恢复。</summary>
+    /// <summary>✕ 放弃：第一下上膛（图标变危险色、提示「再点一次放弃，会移到回收站」），2 秒里（就是红着的时候）再点才放弃，双击的第二下不算，过了恢复。</summary>
     private void Abandon()
     {
-        if (_armed)
+        var now = Environment.TickCount64;
+        switch (RecorderRules.PressDiscard(_armedAt, now, GetDoubleClickTime()))
         {
-            RecordingHost.Abandon();
-            return;
+            case DiscardPress.Discard:
+                RecordingHost.Abandon();
+                return;
+            case DiscardPress.Ignore:
+                return;
         }
 
-        _armed = true;
+        _armedAt = now;
         _disarm ??= WindowRelease.CreateTimer(_window, Disarm);
-        _disarm.Interval = TimeSpan.FromSeconds(2);
+        _disarm.Interval = TimeSpan.FromMilliseconds(RecorderRules.DiscardWindowMs);
         _disarm.IsRepeating = false;
         _disarm.Start();
         HudParts.SetIcon(_abandon, Glyphs.Close, HudParts.Danger);
-        HudParts.Describe(_abandon, T("再点一次放弃，不会保存"), T("再点一次放弃"));
-        HudParts.Announce(_root, T("再点一次放弃，不会保存"));
+        HudParts.Describe(_abandon, T("再点一次放弃，会移到回收站"), T("再点一次放弃"));
+        HudParts.Announce(_root, T("再点一次放弃，会移到回收站"));
     }
 
     private void Disarm()
     {
-        _armed = false;
+        _armedAt = null;
         HudParts.SetIcon(_abandon, Glyphs.Close, HudParts.Text);
-        HudParts.Describe(_abandon, T("放弃录制（不保存）"), T("放弃录制"));
+        HudParts.Describe(_abandon, T("放弃录制（移到回收站）"), T("放弃录制"));
     }
 
     /// <summary>整条的读数（mac RecordingHUD 的 accessibilityValue）：「已录 12 秒」，暂停时「已暂停，已录 12 秒」（写成「0:12」会念成时刻）。</summary>
