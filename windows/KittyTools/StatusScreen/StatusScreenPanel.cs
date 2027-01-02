@@ -46,6 +46,9 @@ internal sealed unsafe partial class StatusScreenPanel
     private readonly StatusPreset _preset;
     private readonly bool _animates;
     private readonly bool _hasPasscode;
+
+    /// <summary>「提醒：交周报」：提醒到点进来的才有（PLAN-v76 R523）；熄屏上不写，只读屏说。</summary>
+    private readonly string? _reminder;
     private readonly double _width;
     private readonly double _height;
     private readonly double _title;
@@ -112,9 +115,10 @@ internal sealed unsafe partial class StatusScreenPanel
         public bool Drawn { get; set; }
     }
 
-    public StatusScreenPanel(PixelBounds bounds, double scale, StatusPreset preset, bool animates, bool hasPasscode)
+    public StatusScreenPanel(PixelBounds bounds, double scale, StatusPreset preset, bool animates, bool hasPasscode, string? reminder = null)
     {
         _hasPasscode = hasPasscode;
+        _reminder = string.IsNullOrEmpty(reminder) ? null : T("提醒：{0}", reminder);
         Bounds = bounds;
         Scale = scale <= 0 ? 1 : scale;
         _preset = preset;
@@ -180,7 +184,7 @@ internal sealed unsafe partial class StatusScreenPanel
     private void PresentClear(bool fades)
     {
         _work = Displays.AtPoint(Bounds.Left + 1, Bounds.Top + 1).Work;
-        var parts = StatusScreenView.ClearContent(_preset, _animates);
+        var parts = StatusScreenView.ClearContent(_preset, _animates, _reminder);
         _clear = parts;
         _ring = parts.Ring;
         AutomationProperties.SetName(parts.Root, AccessibleName());
@@ -371,7 +375,7 @@ internal sealed unsafe partial class StatusScreenPanel
         };
         if (_preset.Style == StatusPresets.Sign)
         {
-            var column = StatusScreenView.BuildColumn(_preset, _title, _width * 0.8, _animates, footer);
+            var column = StatusScreenView.BuildColumn(_preset, _title, _width * 0.8, _animates, footer, _reminder);
             _column = column;
             _surfaceRoot.Children.Add(column.Root);
             if (enters)
@@ -421,7 +425,7 @@ internal sealed unsafe partial class StatusScreenPanel
         var scrimFade = new WindowFade(_scrim, alpha / 255.0, layered: true, shown: !scrimFades);
         _scrimFade = scrimFade;
         // 底板连内边距不超过屏宽 80%（mac sign：左右各留屏宽 10% 的 padding 套在底板外面），那一列再减掉左右内边距
-        var column = StatusScreenView.BuildColumn(_preset, _title, _width * 0.8 - _title * 1.4, _animates, footer);
+        var column = StatusScreenView.BuildColumn(_preset, _title, _width * 0.8 - _title * 1.4, _animates, footer, _reminder);
         _column = column;
         // Windows 核验：窗口按量出来的大小摆好后，那一列在窗口里排得比量的窄，右边露出一条没画的白边（--status-screen-probe 的图）：
         // 底板铺满整扇窗、那一列在里面居中，宽窄差一点也都是 HUD 的底色
@@ -497,10 +501,10 @@ internal sealed unsafe partial class StatusScreenPanel
         _plate.AppWindow.MoveAndResize(HudFrame.WithFrame(_plate, new RectInt32(x, y, width, height)));
     }
 
-    /// <summary>读屏读的整屏名字：「状态屏，标题，说明，按住 Esc 两秒退出」。</summary>
+    /// <summary>读屏读的整屏名字：「状态屏，标题，说明，按住 Esc 两秒退出」；提醒到点进来的先说是什么提醒。</summary>
     private string AccessibleName()
         => string.Join(L10n.Id("list.separator", "，"),
-            new[] { T("状态屏"), _preset.Title, _preset.Detail, StatusScreenRules.ExitWording(_hasPasscode) }.Where(part => !string.IsNullOrEmpty(part)));
+            new[] { T("状态屏"), _reminder, _preset.Title, _preset.Detail, StatusScreenRules.ExitWording(_hasPasscode) }.Where(part => !string.IsNullOrEmpty(part)));
 
     /// <summary>进入时读一遍（mac Island.announce）。</summary>
     public void Announce(string text)

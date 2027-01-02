@@ -131,8 +131,9 @@ internal sealed class NoteSheetView
         var margin = host.Chrome ? 14 : 20;
         _strip = new Border { Height = 3, CornerRadius = new CornerRadius(8, 8, 0, 0) };
         _dot = HeaderButton(string.Empty, NotesWindowRules.ColorTitle, ShowColors);
-        // 圆点那一格就是 12 宽（mac NoteDot 12 × 24）：它的左边和正文的字同一条线
-        _dot.Width = 12;
+        // 圆点占的地方是 12 宽，它的左边和正文的字同一条线；能点的宽 20，两边多出来的 4 用负的外边距收回去（mac，PLAN-v76 R525）
+        _dot.Width = 20;
+        _dot.Margin = new Thickness(-4, 0, -4, 0);
         _title = new TextBox
         {
             PlaceholderText = T("标题"),
@@ -466,10 +467,10 @@ internal sealed class NoteSheetView
             button.Foreground = ink;
         }
 
-        // 图标钮停着垫墨 10% 的底（mac NoteIconButton），按着 16%；字一直是墨色
+        // 头部的钮停着垫墨 10% 的底（mac PaperButtonStyle），按着 18%；字一直是墨色
         _inkBrush.Color = Rgb(tone.Ink);
         _hoverFill.Color = Color.FromArgb(26, (byte)(tone.Ink >> 16), (byte)(tone.Ink >> 8), (byte)tone.Ink);
-        _pressFill.Color = Color.FromArgb(41, (byte)(tone.Ink >> 16), (byte)(tone.Ink >> 8), (byte)tone.Ink);
+        _pressFill.Color = Color.FromArgb(46, (byte)(tone.Ink >> 16), (byte)(tone.Ink >> 8), (byte)tone.Ink);
 
         _dot.Content = new Ellipse
         {

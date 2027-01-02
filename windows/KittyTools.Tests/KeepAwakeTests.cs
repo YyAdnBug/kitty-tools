@@ -92,6 +92,9 @@ public sealed class KeepAwakeTests
         Assert.AreEqual(new KeepAwakeParsed.Until(now.AddMinutes(90), "1 小时 30 分钟"), KeepAwakePlan.Parse("90m", now, Zone));
         Assert.AreEqual(new KeepAwakeParsed.Until(At(16, 18), "到 18:00"), KeepAwakePlan.Parse("到18点", now, Zone));
         Assert.AreEqual(new KeepAwakeParsed.Until(At(16, 18, 30), "到 18:30"), KeepAwakePlan.Parse("until 18:30", now, Zone));
+        // 汉字数字跟着提醒的解析认（mac 2027-01-01）
+        Assert.AreEqual(new KeepAwakeParsed.Until(now.AddMinutes(150), "2 小时 30 分钟"), KeepAwakePlan.Parse("两个半小时", now, Zone));
+        Assert.AreEqual(new KeepAwakeParsed.Until(At(16, 18), "到 18:00"), KeepAwakePlan.Parse("到十八点", now, Zone));
         Assert.IsInstanceOfType<KeepAwakeParsed.Invalid>(KeepAwakePlan.Parse("喝水", now, Zone));
         Assert.IsInstanceOfType<KeepAwakeParsed.Invalid>(KeepAwakePlan.Parse("2小时 下载", now, Zone));
     }
@@ -114,6 +117,23 @@ public sealed class KeepAwakeTests
         // 中文关键词后面不打空格也认；只打关键词本身不算
         Assert.AreEqual("2小时", KeepAwakePlan.Query("保持唤醒2小时"));
         Assert.IsNull(KeepAwakePlan.Query("保持唤醒"));
+    }
+
+    [TestMethod]
+    public void StoppedOffersToResume()
+    {
+        // 自动停掉手动那一段要说的（mac stoppedByLockOffersToResume）：原因没了、原来那一段还没过点的带「接着保持唤醒」
+        var now = At(16, 10);
+        var locked = new KeepAwakePause(KeepAwakePauseKind.Locked);
+        var low = new KeepAwakePause(KeepAwakePauseKind.Battery, 20);
+        Assert.AreEqual(("锁屏时停了保持唤醒", "要接着保持唤醒就再开一次", true), KeepAwakePlan.Stopped(locked, null, now.AddHours(2), now));
+        Assert.AreEqual(("锁屏时停了保持唤醒", "要接着保持唤醒就再开一次", true), KeepAwakePlan.Stopped(locked, null, DateTime.MaxValue, now));
+        Assert.IsFalse(KeepAwakePlan.Stopped(locked, null, now, now).Resumes, "锁着时就过了点");
+        // 锁着屏时电量低停的，解锁时已经接上电源了
+        Assert.AreEqual(("已停止保持唤醒", "电量低于 20%", true), KeepAwakePlan.Stopped(low, null, now.AddHours(2), now));
+        // 原因还在：按了也开不起来，说怎么才能再开
+        Assert.AreEqual(("已停止保持唤醒", "电量低于 20% · 接上电源后可以再开", false), KeepAwakePlan.Stopped(low, low, now.AddHours(2), now));
+        Assert.AreEqual(("锁屏时停了保持唤醒", "电量低于 20% · 接上电源后可以再开", false), KeepAwakePlan.Stopped(locked, low, now.AddHours(2), now));
     }
 
     [TestMethod]

@@ -367,6 +367,73 @@ public sealed class ReminderTests
     }
 
     /// <summary>mac phraseEnglish（f6a3f7e8，0.10.0 多语言第 8 批：英文的「多久之后」、remind me … to …；1df3d20b：夹在单词里的 an hour 不算）。</summary>
+    /// <summary>
+    /// 汉字写的钟点、时长、几月几日（PLAN-v76 R520，照 mac phraseChineseNumerals：「明天下午五点」原来认成 15:00、「十一小时后」认成 1 小时）：
+    /// 和阿拉伯数字一样认，标题里的字不改写，「买一点水果」「三点水」「十分重要」不是时间。
+    /// </summary>
+    [TestMethod]
+    public void Phrase_ChineseNumerals()
+    {
+        var now = At(2, 10); // 周一 10:00
+        (DateTime At, string Title)? Parse(string text) => ReminderPhrase.Parse(text, now, Zone);
+        void Expect(DateTime date, string title, string text) => Assert.AreEqual(((DateTime, string)?)(date, title), Parse(text), text);
+        void After(int minutes, string title, string text) => Expect(now.AddMinutes(minutes), title, text);
+        void When(DateTime date, string text) => Assert.AreEqual((DateTime?)date, Parse(text)?.At, text);
+
+        Expect(At(3, 17), "开会", "明天下午五点 开会");
+        Expect(At(2, 21), "看球", "今晚九点 看球");
+        When(At(3, 10), "明天十点");
+        Expect(At(3, 8, 30), "出门", "明天早上八点半 出门");
+        Expect(At(11, 14), "复诊", "下周三下午两点 复诊");
+        Expect(At(2, 15), "开会", "三点 开会");
+        Expect(At(2, 15), "开会", "三点开会");
+        Expect(At(2, 15, 30), "开会", "开会三点半");
+        Expect(At(25, 8, 30, month: 12), "买礼物", "十二月二十五日八点半 买礼物");
+        When(At(25, 9, month: 12), "12月二十五号");
+        // 几分：一刻、三刻、二十五分、不写「分」的、零五；几点钟、几点整
+        Expect(At(2, 15, 15), "接孩子", "三点一刻 接孩子");
+        When(At(2, 15, 45), "3点三刻");
+        Expect(At(2, 21, 35), "看直播", "二十一点三十五分 看直播");
+        Expect(At(2, 20, 25), "出门", "八点二十五 出门");
+        When(At(2, 20, 5), "八点零五 出门");
+        Expect(At(2, 22), "开会", "十点钟 开会");
+        Expect(At(2, 22), "开会", "10点钟开会");
+        Expect(At(2, 15), "开会", "下午三点整 开会");
+        Expect(At(3, 0, 30), "抢票", "零点三十 抢票");
+        // 多久之后
+        After(150, "开会", "两个半小时后 开会");
+        After(660, "吃药", "十一小时后 吃药");
+        After(120, ReminderPhrase.DefaultTitle, "两小时后");
+        After(10, "关火", "十分钟后 关火");
+        After(10, "开会", "十分后 开会");
+        After(45, "出门", "三刻钟后 出门");
+        After(140, "出门", "两小时二十分 出门");
+        After(90, "开会", "一点五小时后 开会");
+        After(150, "开会", "两小时半后 开会");
+        // 标题里的字原样；几号会议室、几个人不当成几分
+        Expect(At(3, 3), "买三个苹果", "明天三点 买三个苹果");
+        Expect(At(3, 9), "一起吃饭", "明天一起吃饭");
+        After(20, "站一会儿", "二十分钟后站一会儿");
+        Expect(At(3, 9), "十二号会议室", "明天九点十二号会议室");
+        Expect(At(2, 15), "二十个人开会", "三点二十个人开会");
+        Expect(At(3, 9), "买一点水果", "买一点水果 明天九点");
+        Expect(At(2, 22), "早一点睡", "早一点睡 今晚十点");
+        Expect(At(2, 14), "👨‍👩‍👧 十分重要的会", "👨‍👩‍👧两点 十分重要的会");
+        // 星期几的一二三不受影响；和钟点连着写的，头一个字是星期几
+        Expect(At(4, 3), "开会", "周三三点 开会");
+        Expect(At(3, 10, 30), "开会", "周二十点半 开会");
+        Assert.AreEqual("点名", Parse("周一点名")?.Title);
+        // 不是时间的、说得含糊的：认不出，不乱认
+        foreach (var text in new[]
+                 {
+                     "一起吃饭", "一会儿", "等一下", "三点水", "一点点", "买一点水果", "晚一点出门", "提三点意见", "十分重要的会", "一分耕耘", "第三小时",
+                     "两三个小时后", "几十分钟后", "一百二十分钟后", "三四点", "二十五点", "二月三十日",
+                 })
+        {
+            Assert.IsNull(Parse(text), text);
+        }
+    }
+
     [TestMethod]
     public void Phrase_English()
     {
@@ -485,6 +552,20 @@ public sealed class ReminderTests
         Expect(Every(60), "每小时 活动");
         Assert.AreEqual(20, Draft("每隔25分钟")!.Value.Schedule.Every, "取详情页有的最近一档");
         Assert.AreEqual("喝水", Draft("每隔40分钟 喝水")!.Value.Title);
+        // 汉字数字（PLAN-v76 R520）：钟点、每隔多久、每月几号；和星期几连着写的
+        Expect(Weekly(ReminderSchedule.AllDays, 8), "每天八点 吃药", "吃药");
+        Expect(Weekly(ReminderSchedule.AllDays, 22, 20), "每晚十点二十 背单词", "背单词");
+        Expect(Weekly(new[] { 4 }, 14), "每周三下午两点 例会", "例会");
+        Expect(Weekly(new[] { 4 }, 3), "每周三三点 例会", "例会");
+        Expect(Weekly(new[] { 2, 4, 6 }, 3), "每周一、三、五三点 健身", "健身");
+        Expect(Weekly(new[] { 2, 4, 6 }, 9), "每周一三五 买三个苹果", "买三个苹果");
+        Expect(Every(120), "每隔两小时 喝水", "喝水");
+        Expect(Every(45), "每四十五分钟 站一会儿", "站一会儿");
+        Expect(Every(90), "每隔一个半小时 活动");
+        Expect(Monthly(25), "每月二十五号九点 还信用卡", "还信用卡");
+        // 「每三天」照「每3天」：是重复、认不出是哪种，不当成一次性的八点
+        Assert.IsTrue(ReminderPhrase.IsRepeating("每三天八点 浇花"));
+        Assert.IsNull(Draft("每三天八点 浇花"));
         // 英文
         Expect(Weekly(ReminderSchedule.AllDays, 9), "every day at 9am to take pills", "take pills");
         Expect(Weekly(ReminderSchedule.AllDays, 9), "daily standup");
@@ -586,6 +667,10 @@ public sealed class ReminderTests
         Assert.AreEqual("提醒我：喝水", items[0].Title);
         Assert.AreEqual("10分钟 喝水", items[0].Payload);
         Assert.IsNull(ReminderLauncher.IdOf(items[0].Target));
+        // 提醒全暂停着（PLAN-v76 R520）：暂停结束之前的那条说一声到点不会响，之后的照旧
+        var until = Now.AddHours(1);
+        StringAssert.EndsWith(ReminderLauncher.Items("10分钟 喝水", list, Now, Zone, until)[0].Subtitle, "提醒暂停着，恢复后才响");
+        Assert.IsFalse(ReminderLauncher.Items("2小时 喝水", list, Now, Zone, until)[0].Subtitle.Contains("暂停"));
 
         // 只写了「提醒 」：列出全部已有的，没有建一条也没有提示。
         items = ReminderLauncher.Items(string.Empty, list, Now, Zone);

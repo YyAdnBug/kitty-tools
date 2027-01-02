@@ -376,6 +376,19 @@ public static class KeepAwakePlan
         return rest == 0 ? T("还剩 {0} 小时", hours) : T("还剩 {0} 小时 {1} 分", hours, rest);
     }
 
+    /// <summary>
+    /// 自动停掉了手动那一段要说的（mac sayStopped，PLAN-v76 R521）。by：那时因为什么停；paused：此刻还为什么停着（null = 原因没了）；
+    /// end：那一段本来到什么时候（UTC，DateTime.MaxValue = 无限期）。Resumes：给不给「接着保持唤醒」——原因还在、或者原来那一段已经过了点的不给。
+    /// </summary>
+    public static (string Title, string Detail, bool Resumes) Stopped(KeepAwakePause by, KeepAwakePause? paused, DateTime end, DateTime nowUtc)
+    {
+        var locked = by.Kind == KeepAwakePauseKind.Locked;
+        var title = locked ? T("锁屏时停了保持唤醒") : T("已停止保持唤醒");
+        return paused is { } still
+            ? (title, T("{0} · 接上电源后可以再开", still.Reason), false)
+            : (title, locked ? T("要接着保持唤醒就再开一次") : by.Reason, end > nowUtc);
+    }
+
     public static string Clock(int minutes) => Reminders.Clock(minutes);
 
     /// <summary>

@@ -333,6 +333,12 @@ public static class ReminderCheck
         public List<string> Rested { get; } = new();
     }
 
+    /// <summary>
+    /// 提醒全暂停着、这一条一次的到点早于暂停结束（mac 2027-01-01，PLAN-v76 R520）：到点不会响，要到那之后才响。pausedUntilUtc null = 没暂停。
+    /// </summary>
+    public static bool WaitsForPause(ReminderSchedule schedule, DateTime? pausedUntilUtc)
+        => pausedUntilUtc is { } until && schedule.Kind == ReminderSchedule.Once && ReminderTime.ToUtc(schedule.Date) < until;
+
     /// <summary>没设时段的「暂停到明天」到几点（一天里的第几分钟）。</summary>
     public const int Morning = 8 * 60;
 

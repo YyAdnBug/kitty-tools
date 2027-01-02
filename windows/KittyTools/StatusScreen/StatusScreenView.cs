@@ -8,6 +8,7 @@
 // 每个字还从模糊 8 变清楚（mac GlyphEmerge，PLAN-v45 块 7 复查）：每个字那一块上面盖一个背景模糊的合成层精灵（BackdropBrush + 高斯模糊，
 // 模糊量跟着这个字的时间表收到 0），播完拿掉；建不起来时退回放大 1.12 收回来（R107 的做法）。
 // 标题放不下两行时先缩、最多缩到一半再截（mac minimumScaleFactor(0.5)，FitTitle），字号在切片之前定。
+// 提醒到点进来的（PLAN-v76 R523）：标题下面多一行「提醒：交周报」，不遮屏的胶囊上写它代替状态的标题；熄屏什么都不写。
 // 不遮屏（PLAN-v29 Z1，mac fe1bfc8f / f48e8317 的 clearCapsule）：顶上一枚胶囊（ClearContent）——表情 22 + 外面一圈 30 的进度环、标题、
 // 「按住 Esc 退出」；收着只剩表情，展开 / 收起跟着 snap（PLAN-v72）。告示 / 透出那行小字按状态的「显示时间」显示不显示（Z2，mac efca5e46）。
 using KittyTools.Core;
@@ -54,6 +55,9 @@ internal static class StatusScreenView
         /// <summary>表情外面那一格：出场时落下来的是它——和甩分开，还没落完就被碰时两样各走各的（mac 两个修饰）。</summary>
         public Grid? EmojiBox { get; init; }
 
+        /// <summary>「提醒：交周报」：提醒到点进来的才有，标题下面、说明上面（PLAN-v76 R523）。</summary>
+        public TextBlock? Reminder { get; init; }
+
         public TextBlock? Detail { get; init; }
 
         /// <summary>每秒在变的那行小字；关了「显示时间」、全屏提醒（自己排一行）是 null。</summary>
@@ -81,9 +85,9 @@ internal static class StatusScreenView
         var entrance = new StatusEntrance(new System.Globalization.StringInfo(column.Title.Text).LengthInTextElements);
         EmergeTitle(column.TitleBox, column.Title, entrance);
         var rest = (int)Math.Round(entrance.RestStart * 1000);
-        if (column.Detail is { } detail)
+        foreach (var line in new[] { column.Reminder, column.Detail }.OfType<TextBlock>())
         {
-            Motion.FadeIn(detail, StatusEntrance.RestSpan, rest);
+            Motion.FadeIn(line, StatusEntrance.RestSpan, rest);
         }
 
         if (column.Footer is { } footer)
@@ -327,9 +331,10 @@ internal static class StatusScreenView
 
     /// <summary>
     /// 告示那一列（标题字号 title、最宽 maxWidth DIP）。animated：表情播帧、小字的数字滚（进入后的整屏告示）；footer：那行小字
-    /// （max(13, 标题 × 0.2)、离上面 标题 × 0.5；null = 不要：关了「显示时间」、全屏提醒自己排一行）。
+    /// （max(13, 标题 × 0.2)、离上面 标题 × 0.5；null = 不要：关了「显示时间」、全屏提醒自己排一行）；reminder：提醒到点进来的那一行
+    /// 「提醒：交周报」（字号同说明、半粗、主文字色，比说明醒目一档）。
     /// </summary>
-    public static Column BuildColumn(StatusPreset preset, double title, double maxWidth, bool animated, string? footer)
+    public static Column BuildColumn(StatusPreset preset, double title, double maxWidth, bool animated, string? footer, string? reminder = null)
     {
         var root = new StackPanel
         {
@@ -394,6 +399,25 @@ internal static class StatusScreenView
         titleBox.Children.Add(titleText);
         root.Children.Add(titleBox);
 
+        TextBlock? reminderText = null;
+        if (reminder is not null)
+        {
+            reminderText = new TextBlock
+            {
+                Text = reminder,
+                FontSize = title * 0.36,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(HudText),
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = 2,
+                TextAlignment = TextAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, title * 0.25, 0, 0),
+            };
+            root.Children.Add(reminderText);
+        }
+
         TextBlock? detail = null;
         if (!string.IsNullOrEmpty(preset.Detail))
         {
@@ -430,7 +454,8 @@ internal static class StatusScreenView
 
         return new Column
         {
-            Root = root, Title = titleText, TitleBox = titleBox, Emoji = emoji, EmojiBox = emojiBox, Detail = detail, Footer = footerText, Size = title,
+            Root = root, Title = titleText, TitleBox = titleBox, Emoji = emoji, EmojiBox = emojiBox, Reminder = reminderText, Detail = detail,
+            Footer = footerText, Size = title,
         };
     }
 
@@ -504,8 +529,9 @@ internal static class StatusScreenView
     /// <summary>
     /// 不遮屏的胶囊（mac clearCapsule）：表情 22（会动；没选表情的画白色举手，mac hand.raised.fill）+ 外面一圈 30 的进度环 ｜ 标题 13 半粗（占剩下的、放不下截掉）｜
     /// 「按住 [Esc] 退出」（次要色，高对比度时主文字色）。高 40，展开时左右各 12、收着各 5（只剩表情，40 × 40）。新建的是展开的。
+    /// reminder：提醒到点进来的，标题那里写「提醒：交周报」。
     /// </summary>
-    public static ClearParts ClearContent(StatusPreset preset, bool animated)
+    public static ClearParts ClearContent(StatusPreset preset, bool animated, string? reminder = null)
     {
         FrameworkElement emoji = preset.Symbol.Length > 0
             ? StatusEmoji.Create(preset.Symbol, 22, animated)
@@ -518,7 +544,7 @@ internal static class StatusScreenView
         badge.Children.Add(ring);
         var title = new TextBlock
         {
-            Text = preset.Title,
+            Text = reminder ?? preset.Title,
             FontSize = 13,
             FontWeight = FontWeights.SemiBold,
             Foreground = new SolidColorBrush(HudText),

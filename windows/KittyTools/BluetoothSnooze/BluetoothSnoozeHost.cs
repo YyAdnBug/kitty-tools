@@ -8,7 +8,8 @@
 // - 「醒来时重新打开蓝牙」（默认开）：只打开我们关掉的——关之前在设置里记一笔（BluetoothSnoozeHeld，先记再关），醒来（PBT_APMRESUMEAUTOMATIC /
 //   PBT_APMRESUMESUSPEND）、插件启动（睡着时退出 / 重启过）、插件移除时看这一笔；用户本来就关着的不碰。关机不管。
 //   这一笔看到蓝牙真开起来了才清（PLAN-v72，mac cabaef73）：合上马上又打开、又合上时，读到的「关着」「开着」都可能是还没做完的那一下，
-//   清早了就没人再管它——一直关着，或者整晚开着。每半秒看一次，5 秒没开再试一次，再 5 秒还没开，顶部轻提示说一声（mac 刘海岛）。
+//   清早了就没人再管它——一直关着，或者整晚开着。每半秒看一次，5 秒没开再试一次，再 5 秒还没开，顶部轻提示说一声（mac 刘海岛），
+//   带「再试一次」；锁着屏时提示看不见，等解锁了再说（PLAN-v76 R522）。
 // - 开关蓝牙用 Windows.Devices.Radios（Radio.RequestAccessAsync / GetRadiosAsync / SetStateAsync，同 设置 › 蓝牙 的开关）。
 //   没有包身份的桌面程序也能用（PowerShell 里常见的那段开关蓝牙的脚本就是这么调的）；要的是 设置 › 隐私和安全性 › 无线电
 //   「允许应用控制设备无线电」开着，关着时 RequestAccessAsync 给 DeniedByUser，这个插件什么都不做，设置页「去打开」。
@@ -238,40 +239,22 @@ internal static partial class BluetoothSnoozeHost
 
             for (var attempt = 0; attempt < 2; attempt++)
             {
-                if (attempt == 1)
+                // 有的蓝牙模块醒来重新接上，换了一个无线电：第二次按现在的来
+                var opened = await TurnOnAsync(refresh: attempt == 1, generation);
+                if (generation != _generation)
                 {
-                    // 有的蓝牙模块醒来重新接上，换了一个无线电：第二次按现在的来
-                    await PrepareAsync();
-                    if (generation != _generation)
-                    {
-                        return;
-                    }
-
-                    radio = _radio ?? radio;
+                    return;
                 }
 
-                _switching = SwitchAsync(radio, RadioState.On);
-                for (var tick = 0; tick < 10; tick++)
+                if (opened)
                 {
-                    await Task.Delay(500);
-                    if (generation != _generation)
-                    {
-                        return;
-                    }
-
-                    if (radio.State == RadioState.On)
-                    {
-                        Settle();
-                        Log.Info($"bluetooth-snooze.back attempt={attempt} ticks={tick + 1}");
-                        return;
-                    }
+                    Settle();
+                    Log.Info($"bluetooth-snooze.back attempt={attempt}");
+                    return;
                 }
             }
 
-            Settle();
-            Log.Warn("bluetooth-snooze.not-back");
-            NoticeHost.Show(T("蓝牙没能重新打开"), T("在 设置 › 蓝牙和设备 里打开"), NoticeTone.Warning,
-                NoticeActions.SystemSettings("ms-settings:bluetooth"));
+            await FailedAsync(generation);
         }
         finally
         {
@@ -280,6 +263,90 @@ internal static partial class BluetoothSnoozeHost
                 _restoring = false;
             }
         }
+    }
+
+    /// <summary>
+    /// 打开一次，每半秒看一次开没开，最多 5 秒；开了是 true（中途又睡下去、插件移除了当场回来，调用方自己看 generation）。
+    /// refresh：先重新找一遍无线电。
+    /// </summary>
+    private static async Task<bool> TurnOnAsync(bool refresh, int generation)
+    {
+        if (refresh)
+        {
+            await PrepareAsync();
+        }
+
+        if (generation != _generation || _radio is not { } radio)
+        {
+            return false;
+        }
+
+        _switching = SwitchAsync(radio, RadioState.On);
+        for (var tick = 0; tick < 10; tick++)
+        {
+            await Task.Delay(500);
+            if (generation != _generation)
+            {
+                return false;
+            }
+
+            if (radio.State == RadioState.On)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 醒来两次都没打开（mac failed，PLAN-v76 R522）：说一声，带「再试一次」。锁着屏时提示看不见，等解锁了再说——每 2 秒现读一次
+    /// （同状态屏：解锁的通知可能漏）。等着的时候那一笔（Held）留着：又睡下去时 generation 变了、这里不再接着，下次醒来重新试。
+    /// </summary>
+    private static async Task FailedAsync(int generation)
+    {
+        Log.Warn("bluetooth-snooze.not-back");
+        while (SessionLock.IsLocked() == true)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            if (generation != _generation)
+            {
+                return;
+            }
+        }
+
+        // 说过了就交给用户：留着这一笔的话，用户后来自己关着蓝牙、睡一觉又被打开
+        Settle();
+        if (_radio?.State == RadioState.On)
+        {
+            Log.Info("bluetooth-snooze.back while-locked");
+            return;
+        }
+
+        NoticeHost.Show(T("蓝牙没能重新打开"), T("在 设置 › 蓝牙和设备 里打开"), NoticeTone.Warning,
+            new NoticeAction(T("再试一次"), () => _ = RetryAsync()), NoticeActions.SystemSettings("ms-settings:bluetooth"));
+    }
+
+    /// <summary>提示上的「再试一次」：再开一次，等 5 秒，开没开起来都说（mac retry）。</summary>
+    private static async Task RetryAsync()
+    {
+        var generation = ++_generation;
+        Log.Info("bluetooth-snooze.retry");
+        var opened = await TurnOnAsync(refresh: true, generation);
+        if (generation != _generation)
+        {
+            return;
+        }
+
+        if (!opened)
+        {
+            await FailedAsync(generation);
+            return;
+        }
+
+        SettingsService.Current.BluetoothSnoozeOnAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
+        SettingsService.Save();
+        NoticeHost.Show(T("蓝牙打开了"), string.Empty, NoticeTone.Success);
     }
 
     /// <summary>我们关掉的那一笔了结了。</summary>

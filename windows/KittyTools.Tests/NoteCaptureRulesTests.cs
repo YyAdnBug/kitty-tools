@@ -73,6 +73,11 @@ public sealed class NoteCaptureRulesTests
         Assert.AreEqual("A", NotesWindowRules.SelectionKeeping("Z", ids));
         Assert.AreEqual("C", NotesWindowRules.SelectionKeeping("C", ids));
         Assert.IsNull(NotesWindowRules.SelectionKeeping("A", Array.Empty<string>()));
+        // 从搜索框里出来（mac leavingTheSearchField）：没在搜是选中的那条，搜着是第一条结果（选中的还在结果里也一样），没有结果不做事
+        Assert.AreEqual("B", NotesWindowRules.FirstResult(false, "B", ids));
+        Assert.AreEqual("A", NotesWindowRules.FirstResult(false, null, ids));
+        Assert.AreEqual("A", NotesWindowRules.FirstResult(true, "C", new[] { "A", "C" }));
+        Assert.IsNull(NotesWindowRules.FirstResult(true, "C", Array.Empty<string>()));
     }
 
     [TestMethod]
