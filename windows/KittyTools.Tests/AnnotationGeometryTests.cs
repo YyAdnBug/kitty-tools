@@ -20,10 +20,10 @@ public sealed class AnnotationGeometryTests
     public void ToolMetadata()
     {
         CollectionAssert.AreEqual(
-            new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" },
+            new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "M" },
             AnnotationKinds.All.Select(AnnotationKinds.Key).ToArray());
         Assert.AreEqual(AnnotationKind.Rectangle, AnnotationKinds.All[0]);
-        Assert.AreEqual(AnnotationKind.Spotlight, AnnotationKinds.All[^1]);
+        Assert.AreEqual(AnnotationKind.Magnifier, AnnotationKinds.All[^1]);
         CollectionAssert.AreEqual(
             new[] { AnnotationKind.Mosaic, AnnotationKind.Spotlight },
             AnnotationKinds.All.Where(kind => !AnnotationKinds.HasColor(kind)).ToArray());
@@ -570,6 +570,7 @@ public sealed class AnnotationGeometryTests
             new() { Kind = AnnotationKind.Text, Rect = new RectD(120, 130, 80, 24), Text = "你好", Style = new(7, 2, 2) },
             new() { Kind = AnnotationKind.Counter, From = new PointD(150, 160), Number = 4, Style = new(5, 0, 0) },
             Box(AnnotationKind.Spotlight, new RectD(100, 100, 50, 50)),
+            new() { Kind = AnnotationKind.Magnifier, From = new PointD(105, 106), Rect = new RectD(140, 140, 30, 30), Style = new(4, 2, 1) },
         };
         var data = annotations.Select(annotation => ShotHistoryRules.ToData(annotation, 100, 100)).ToList();
         Assert.AreEqual(new PointD(5, 5), data[1].Points[0]); // 坐标挪到原图里

@@ -47,7 +47,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     private Border _toolbar;
     private readonly StyleTray _styleTray;
     private readonly List<(AnnotationKind? Tool, Button Button)> _toolButtons = new();
-    /// <summary>跨屏时不能用的钮（PLAN-v30 §4，X2：裁剪、撤销、重做、长截图、录屏、开着盖回截图时的翻译；十种工具另在 _toolButtons），和它们原来的悬停提示。</summary>
+    /// <summary>跨屏时不能用的钮（PLAN-v30 §4，X2：裁剪、撤销、重做、长截图、录屏、开着盖回截图时的翻译；十一种工具另在 _toolButtons），和它们原来的悬停提示。</summary>
     private readonly List<Button> _singleScreenButtons = new();
     private readonly Dictionary<Button, object?> _spanTips = new();
     private bool _spanChrome;
@@ -57,7 +57,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     private readonly List<IntPtr> _windowHandles = new();
 
     /// <summary>
-    /// 悬停识别元素（PLAN-v20 E1，mac ElementFinder）：开着（设置、不是截图翻译 / 识字；这次框选按了 Tab 只认窗口记在会话上）、指针下面的
+    /// 悬停识别元素（PLAN-v20 E1，mac ElementFinder）：能认（不是取色、识字；这会儿认不认看会话上的 WindowsOnly，Tab 换）、指针下面的
     /// 各层、停在第几层（0 = 最小；先停在整颗控件、整行、整段字上，ElementLayers.Home）、是不是滚轮换过（换过的那层还包着指针就留着）。
     /// </summary>
     private bool _elementsOn;
@@ -210,8 +210,8 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
 
         // 截图翻译盖回截图（AutoTranslate）也认元素，单击就翻那一块（PLAN-v26 S7，同 mac 7736c944）
-        _elementsOn = SettingsService.Current.ScreenshotFindsElements && !session.PicksColor &&
-                      session.Mode is not (ScreenshotMode.Ocr or ScreenshotMode.Translate);
+        // 设置「悬停时识别」选着「整扇窗口」的也能认，只是一开始只认窗口（ScreenshotSession.WindowsOnly），按 Tab 这一次就认
+        _elementsOn = !session.PicksColor && session.Mode is not (ScreenshotMode.Ocr or ScreenshotMode.Translate);
         _keepsColors = SettingsService.Current.ScreenshotKeepsColors || session.PicksColor;
         _picking = session.PicksColor;
 
@@ -304,7 +304,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
 
     /// <summary>
-    /// --ui-snapshots（PLAN-v9 第 5b 批）：在选区里摆十种标注（弯箭头、实心椭圆、两个序号、聚光灯压暗、荧光笔、模糊马赛克），
+    /// --ui-snapshots（PLAN-v9 第 5b 批）：在选区里摆十一种标注（弯箭头、实心椭圆、两个序号、聚光灯压暗、荧光笔、模糊马赛克、放大马赛克边上那块的镜片），
     /// 选中 selected 那一种、托盘跟着它，顶部提示一句「有标注时右键不清空」。option：选中的那条换成第几档样式。只在合成的冻结帧上用。
     /// </summary>
     internal void ShowProbeAnnotations(AnnotationKind selected, int? option = null)
@@ -339,6 +339,12 @@ internal sealed partial class SelectionOverlayWindow : Window
             new Annotation { Kind = AnnotationKind.Counter, From = At(0.3, 0.15), Number = 1, Style = new(AnnotationPalette.Red, 1, 0) },
             // PLAN-v18 S19：拖角改过大小的序号（直径 44）
             new Annotation { Kind = AnnotationKind.Counter, From = At(0.92, 0.18), Number = 12, Style = new AnnotationStyle(AnnotationPalette.Yellow, 2, 0) { Diameter = 44 } },
+            // PLAN-v76-shot：镜片压着马赛克的左边，放大的那一块一半打了码（镜片里也得是码）
+            new Annotation
+            {
+                Kind = AnnotationKind.Magnifier, From = At(0.72, 0.6), Rect = new(At(0.84, 0.7).X, At(0.84, 0.7).Y, area.Height * 0.28, area.Height * 0.28),
+                Style = AnnotationStyle.DefaultFor(AnnotationKind.Magnifier),
+            },
         };
         if (option is { } picked)
         {
@@ -599,7 +605,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
 
         // 至少留一截在选区里（mac kept）
-        _document.Replace(original.Offset(dx, dy).Kept(_session.LocalTo(_screen), _scale));
+        _document.Replace(original.Moved(dx, dy).Kept(_session.LocalTo(_screen), _scale));
         _canvas.Invalidate();
     }
 
@@ -640,7 +646,10 @@ internal sealed partial class SelectionOverlayWindow : Window
         return copy.Kind == AnnotationKind.Counter ? copy with { Number = Annotation.NextCounter(_document.Items) } : copy;
     }
 
-    /// <summary>方向键：选中了标注就挪标注（每下记一步撤销），点过边 / 角就只动它，否则挪整个选区；1、Shift 10（E10，mac nudge）。</summary>
+    /// <summary>
+    /// 方向键：选中了标注就挪标注（接着挪的几下合成一步撤销，AnnotationDocument.Nudge），点过边 / 角就只动它，否则挪整个选区；
+    /// 1、Shift 10（E10，mac nudge）。
+    /// </summary>
     private void Nudge(double dx, double dy)
     {
         if (IsDraggingAnnotation || _drag != DragKind.None || _session.SelectionScreen != _screen || !_session.HasSelection)
@@ -651,10 +660,9 @@ internal sealed partial class SelectionOverlayWindow : Window
         // 挪标注按 DIP，动选区按冻结帧的像素（和尺寸胶囊上的数一个单位，mac bd77cdb8）
         double step = IsDown(Windows.System.VirtualKey.Shift) ? 10 : 1;
         var selection = _session.Selection;
-        if (_session.Mode == ScreenshotMode.Capture && _document.Selected is { } selected)
+        if (_session.Mode == ScreenshotMode.Capture && _document.Selected is { } mark)
         {
-            var moved = selected.Offset(dx * step * _scale, dy * step * _scale).Kept(selection, _scale);
-            _document.Commit(_document.Items.Select(item => item.Id == selected.Id ? moved : item));
+            _document.Nudge(mark.Moved(dx * step * _scale, dy * step * _scale).Kept(selection, _scale), Environment.TickCount64);
             UpdateToolbarChrome();
             _canvas.Invalidate();
             return;
@@ -881,7 +889,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         toolLayer.Children.Add(tools);
 
         var extras = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-        // 裁剪（PLAN-v11 F11，mac X17）：十种工具之外单独一个，开着时在选区里拖框裁小。
+        // 裁剪（PLAN-v11 F11，mac X17）：十一种工具之外单独一个，开着时在选区里拖框裁小。
         _cropButton = ShotButton(Glyphs.Crop, T("裁剪"), T("裁剪"), "crop");
         _cropButton.Click += Act(ToggleCrop);
         _singleScreenButtons.Add(_cropButton);
@@ -1192,7 +1200,8 @@ internal sealed partial class SelectionOverlayWindow : Window
         AnnotationKind.Text => Glyphs.ToolText,
         AnnotationKind.Counter => Glyphs.ToolCounter,
         AnnotationKind.Mosaic => Glyphs.ToolMosaic,
-        _ => Glyphs.ToolSpotlight,
+        AnnotationKind.Spotlight => Glyphs.ToolSpotlight,
+        _ => Glyphs.ZoomIn,
     };
 
     /// <summary>深色栏上图标的字号：mac 15 点的符号 × 1.29（图标字体四周留边，字号要比点数大；PLAN-v75 §1）。</summary>
@@ -1562,7 +1571,8 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// <summary>
     /// 画好的标注缓存成一张透明位图（PLAN-v9-annotate §3 末尾）：阴影、聚光灯、马赛克每帧重算太贵，光标一动就整屏重画。
     /// 标注列表（不可变，换了就是新的数组）、选区、画布大小都没变就直接贴；拖着的那条（_draft）画在上面。
-    /// 拖着的是聚光灯时整份连它一起现画：洞要和别的聚光灯合成一层压暗，分开画会压暗两遍。
+    /// 拖着的是聚光灯时整份连它一起现画：洞要和别的聚光灯合成一层压暗，分开画会压暗两遍。拖着局部放大、或者图上有镜片又正在画打码和不透明的块时
+    /// 也是：镜片里要看得到盖着的（不然刚打的码在镜片里还是明文，PLAN-v76-shot）。
     /// </summary>
     private void DrawAnnotations(CanvasControl sender, CanvasDrawingSession ds, RectD selection, float width, float height)
     {
@@ -1579,9 +1589,10 @@ internal sealed partial class SelectionOverlayWindow : Window
         using var clip = Microsoft.Graphics.Canvas.Geometry.CanvasGeometry.CreateRoundedRectangle(
             sender, ToDip(selection), SelectionRadius, SelectionRadius);
         using var inside = ds.CreateLayer(1, clip);
-        if (_draft is { Kind: AnnotationKind.Spotlight } spotlight)
+        if (_draft is { } live && (live.Kind is AnnotationKind.Spotlight or AnnotationKind.Magnifier ||
+                                   (live.Cover is not null && shown.Any(item => item.Kind == AnnotationKind.Magnifier))))
         {
-            AnnotationRenderer.Draw(ds, shown.Append(spotlight).ToList(), _screen, _bitmap, new PointD(0, 0), 1 / _scale, 1, selection);
+            AnnotationRenderer.Draw(ds, shown.Append(live).ToList(), _screen, _bitmap, new PointD(0, 0), 1 / _scale, 1, selection);
             return;
         }
 
@@ -1800,15 +1811,12 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
 
         _activeHandle = null; // 点过的那条边：又点在它上面的话，松手时再认
-        if (_menu is not null)
+        if (_menu is not null && !(buttons.IsRightButtonPressed && _pickingText))
         {
-            // 开着菜单点了外面：只收菜单（mac mouseDown）；右键收了接着往下走
+            // 开着菜单点了外面：左键、右键都只收菜单，选区留着（mac mouseDown / rightMouseDown）；选字时的右键由 OnRightClick 看（换成选字的菜单）
             DismissMenu();
-            if (!e.GetCurrentPoint(_canvas).Properties.IsRightButtonPressed)
-            {
-                e.Handled = true;
-                return;
-            }
+            e.Handled = true;
+            return;
         }
 
         // 打着字点了输入框外面：这一下只把字收下，不做别的（mac mouseDown；以前会接着开一个新输入框或开始画）
@@ -2042,7 +2050,8 @@ internal sealed partial class SelectionOverlayWindow : Window
                 default:
                     // 拖出来的那条先放在 _draft，松手够大才收进 _document（记一步撤销）
                     _annotationStart = point;
-                    _draft = Annotation.Drawn(tool, point, point, false, _style, room: Annotation.Room(tool, _style, area, _scale));
+                    _draft = Annotation.Drawn(
+                        tool, point, point, false, _style, room: Annotation.Room(tool, _style, area, _scale), unit: _scale);
                     _textRow = tool == AnnotationKind.Highlighter ? TextRowAt(point) : null;
                     _drag = DragKind.Annotate;
                     UpdateToolbarChrome();
@@ -2097,13 +2106,13 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
 
     /// <summary>
-    /// 右键：截图翻译 / 识字、还没有选区时退出；有选区时回到待选重新框，但画了标注（含正在输入的字，不管在哪块屏）
-    /// 就不清，只提示（B3，mac rightMouseDown）。
+    /// 右键：开着 HUD 菜单（不管在哪块屏）的只收菜单；截图翻译 / 识字、还没有选区时退出；有选区时回到待选重新框，但画了标注
+    /// （含正在输入的字，不管在哪块屏）就不清，只提示（B3，mac rightMouseDown）。
     /// </summary>
     private void OnRightClick()
     {
         // 选字时选区里的右键出「拷贝 / 全选 / 退出选字」，不回到待选
-        if (ShowPickedTextMenu(_cursor))
+        if (ShowPickedTextMenu(_cursor) || _session.ClosesMenu())
         {
             return;
         }
@@ -2428,7 +2437,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 var alt = IsDown(Windows.System.VirtualKey.Menu);
                 var shaped = (alt ? null : _textRow?.Mark(_annotationStart, point, _style, area, _scale)) ??
                              Annotation.Drawn(draft.Kind, _annotationStart, point, IsDown(Windows.System.VirtualKey.Shift), _style,
-                                 fromCenter: alt, room: Annotation.Room(draft.Kind, _style, area, _scale));
+                                 fromCenter: alt, room: Annotation.Room(draft.Kind, _style, area, _scale), unit: _scale);
                 if (shaped is not null)
                 {
                     _draft = shaped with { Id = draft.Id };
@@ -2942,7 +2951,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
-        // 截图时的键（PLAN-v18 S3，设置 › 快捷键「截图时」能改）：十种工具、出图、长截图、录屏、裁剪、撤销重做、上次区域、取色
+        // 截图时的键（PLAN-v18 S3，设置 › 快捷键「截图时」能改）：十一种工具、出图、长截图、录屏、裁剪、撤销重做、上次区域、取色
         var modifiers = (control ? HotKeyModifiers.Control : 0) | (alt ? HotKeyModifiers.Alt : 0) | (shift ? HotKeyModifiers.Shift : 0);
         if (!ShotKeys.IsReserved(new ShotKeyBinding((uint)e.Key, modifiers)) &&
             ShotKeys.Matching((uint)e.Key, modifiers, SettingsService.Current.ScreenshotKeys) is { } shot)
@@ -3213,7 +3222,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             : selection;
 
     /// <summary>
-    /// 选区跨没跨屏变了（选区那块屏的工具栏）：跨屏时十种工具、裁剪、长截图、录屏（开着盖回截图时还有翻译）变淡，悬停说为什么（X2）；
+    /// 选区跨没跨屏变了（选区那块屏的工具栏）：跨屏时十一种工具、裁剪、长截图、录屏（开着盖回截图时还有翻译）变淡，悬停说为什么（X2）；
     /// 钮照样能点，点了 / 按了键由 RefusedBySpan、会话挡下（灰掉的钮在 WinUI 上不出悬停提示）。
     /// </summary>
     private void UpdateSpanChrome()

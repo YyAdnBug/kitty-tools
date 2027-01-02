@@ -667,9 +667,28 @@ internal sealed class ShotHistory
         }
     }
 
-    /// <summary>这一条存过 / 录下来的那个文件还在不在。</summary>
-    public static bool FileExists(ShotItem item)
-        => (item.FilePath ?? item.SavedPath) is { Length: > 0 } path && File.Exists(path);
+    /// <summary>这一条存过 / 录下来的那个文件还在不在（mac 2027-01-01：保存的文件夹是用户选的，可能在断了的网络盘上，不在界面线程上看）。</summary>
+    public static Task<bool> FileExistsAsync(ShotItem item)
+        => (item.FilePath ?? item.SavedPath) is { Length: > 0 } path ? IsThereAsync(path) : Task.FromResult(false);
+
+    /// <summary>
+    /// 在线程池上看一眼文件在不在。别的盘上的一个一个来：盘卡住时问一句要等几十秒，连着点几下也只占住一个线程，系统盘上的不跟着等。
+    /// ponytail: 别的盘共用一条队，一块卡住时另一块上的也等着；真有人碰到再按盘分（mac 同）。
+    /// </summary>
+    public static Task<bool> IsThereAsync(string path)
+        => IsAway(path) ? _lastLook = LookAsync(_lastLook, path) : Task.Run(() => File.Exists(path));
+
+    private static Task<bool> _lastLook = Task.FromResult(true);
+
+    private static async Task<bool> LookAsync(Task<bool> previous, string path)
+    {
+        await previous;
+        return await Task.Run(() => File.Exists(path));
+    }
+
+    /// <summary>不在临时文件夹那块盘上（外接盘、网络盘、另一个分区）：看路径就知道，不碰盘。</summary>
+    public static bool IsAway(string path)
+        => !string.Equals(Path.GetPathRoot(path), Path.GetPathRoot(ScreenshotOutput.TempFolder), StringComparison.OrdinalIgnoreCase);
 
     // ---- 删
 

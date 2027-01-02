@@ -254,12 +254,18 @@ internal static partial class ScreenshotOutput
             var folder = SaveFolder;
             if (_saveFolderName.Folder != folder)
             {
-                var last = Path.GetFileName(folder.TrimEnd('\\', '/'));
-                _saveFolderName = (folder, OnNetwork(folder) ? last.Length > 0 ? last : folder : ShellIcons.DisplayName(folder));
+                _saveFolderName = (folder, FolderName(folder));
             }
 
             return _saveFolderName.Name;
         }
+    }
+
+    /// <summary>文件夹在资源管理器里的名字；网络盘上的不去问，写路径最后一段。截图历史「已存到「X」」也用它。</summary>
+    public static string FolderName(string folder)
+    {
+        var last = Path.GetFileName(folder.TrimEnd('\\', '/'));
+        return OnNetwork(folder) ? last.Length > 0 ? last : folder : ShellIcons.DisplayName(folder);
     }
 
     /// <summary>快速存储叫「存储到「桌面」」（mac saveTitle：写「存储到…」像会弹框，其实直接存）。工具栏、菜单、钉图、截图历史都用它。</summary>

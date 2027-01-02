@@ -542,7 +542,7 @@ internal static class ShortcutsSheet
             ? new ShortcutEntry(key.Display, "Shift+" + key.Display, text)
             : new ShortcutEntry("未设置", text);
 
-    /// <summary>十种工具：都是默认的 1–0 时照旧两行，改过就逐个列。</summary>
+    /// <summary>十一种工具：都是默认的 1–0、M 时照旧两行加局部放大一行（它怎么拖和别的不一样，单说一句），改过就逐个列。</summary>
     private static IEnumerable<ShortcutEntry> ShotToolRows()
     {
         var stored = SettingsService.Current.ScreenshotKeys;
@@ -552,6 +552,7 @@ internal static class ShortcutsSheet
             {
                 new(new[] { "1", "2", "3", "4", "5" }, "矩形 · 椭圆 · 箭头 · 直线 · 画笔"),
                 new(new[] { "6", "7", "8", "9", "0" }, "荧光笔 · 文字 · 序号 · 打码 · 聚光灯（再按一次收起工具）"),
+                new(Shot("magnifier"), "局部放大：按住要放大的地方，拖到哪镜片放哪；单击就在原处放大"),
             };
         }
 
@@ -731,7 +732,7 @@ internal static class ShortcutsSheet
                 new("单击", "选中鼠标下面的整个窗口（开着识别元素时是指针下那一块）"),
                 // 框选时识别元素（PLAN-v20 E1）：REVIEW R97 补进速查表
                 new("滚轮", "识别元素时：往上大一层、往下小一层"),
-                new("Tab", "识别元素时：这一次只认窗口；再按认元素"),
+                new("Tab", "悬停时在「认元素 / 只认窗口」之间切"),
                 new("双击", "没选工具时双击选区：拷贝（录屏时是开始录）"),
                 new("右键", "清掉选区；没有选区时退出（画了标注时不清）"),
                 new("Ctrl+单击", "选几扇窗口，松开 Ctrl 一起截（空隙是透明的）"),
@@ -817,8 +818,8 @@ internal static class ShortcutsSheet
         {
             // 键照截图时的键走（窗口按改过的键认，REVIEW R97：原来写死）
             ShotKeys.ToolsAreDefault(SettingsService.Current.ScreenshotKeys)
-                ? new ShortcutEntry("1–0", "十种标注工具（再按一次收起）")
-                : new ShortcutEntry(Shot("rectangle"), Shot("spotlight"), "十种标注工具，各自的键见「截图 · 标注」（再按一次收起）"),
+                ? new ShortcutEntry("1–0", "M", "标注工具（再按一次收起）")
+                : new ShortcutEntry(Shot("rectangle"), Shot("magnifier"), "标注工具，各自的键见「截图 · 标注」（再按一次收起）"),
             new("Delete", "删除选中的标注"),
             new("Ctrl+D", "复制选中的标注"),
             new("方向键", "移动选中的标注"),

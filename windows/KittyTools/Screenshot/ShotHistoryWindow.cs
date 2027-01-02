@@ -132,7 +132,10 @@ internal sealed partial class ShotHistoryWindow : Window
     private readonly List<ShotItem> _listed = new();
     private readonly List<int> _groupSizes = new();
 
-    /// <summary>选中的几张（照 mac：picked + 锚点；正好一张时右边是它的详情）。</summary>
+    /// <summary>
+    /// 选中的几张（照 mac：picked + 锚点；正好一张时右边是它的详情）。换了筛选、搜索被挡着的也还在里面、只是不算（PickedItems 只认列出来的），
+    /// 换回来照旧选着。
+    /// </summary>
     private readonly HashSet<string> _picked = new();
 
     /// <summary>每张卡的选中描边和卡本身（换选中时不用整个重排）。</summary>
@@ -731,7 +734,7 @@ internal sealed partial class ShotHistoryWindow : Window
             _empty.Children.Add(EmptyStateNow());
             _empty.Visibility = Visibility.Visible;
             PinHeader();
-            Apply(Array.Empty<string>(), null, null);
+            Reselect();
             return;
         }
 
@@ -791,18 +794,18 @@ internal sealed partial class ShotHistoryWindow : Window
             ScrollHome.Reset(_scroll);
         }
 
-        // 删掉的、筛掉的不留在选中里；一张都不剩就是没选中（右边那一栏收起，mac 不替人选）。
-        var listed = _listed.Select(item => item.Id).ToHashSet();
-        var kept = _picked.Where(listed.Contains).ToList();
-        if (kept.Count == 0)
-        {
-            Apply(Array.Empty<string>(), null, null);
-        }
-        else
-        {
-            Apply(kept, _anchor is { } anchor && listed.Contains(anchor) ? anchor : kept[0],
-                _cursor is { } cursor && listed.Contains(cursor) ? cursor : kept[0]);
-        }
+        Reselect();
+    }
+
+    /// <summary>
+    /// 重排之后：删掉的不留在选中里；被筛选、搜索挡着的留着，只是右边不摆它、拷贝和 Delete 也不碰它（一张都没列出来时右边那一栏收起，
+    /// mac chosen），换回来照旧选着。
+    /// </summary>
+    private void Reselect()
+    {
+        string? Kept(string? id) => id is not null && _history.Find(id) is not null ? id : null;
+        var kept = _picked.Where(id => Kept(id) is not null).ToList();
+        Apply(kept, Kept(_anchor) ?? kept.FirstOrDefault(), Kept(_cursor) ?? kept.FirstOrDefault());
     }
 
     /// <summary>这一块马上要拆掉重画：拿着焦点的在它里面就先挪到网格的滚动区上，不然焦点落到标题栏的筛选上，方向键、Delete 就不灵了。</summary>
@@ -1076,15 +1079,14 @@ internal sealed partial class ShotHistoryWindow : Window
 
     /// <summary>
     /// 第二行（mac ShotHistoryModel.details，复查 A8 H12）：已存到「文件夹」· N 条标注 · 钉过；都没有就是空的（整行收起）。
-    /// 文件夹写资源管理器里的名字（「桌面」不是「Desktop」）。
-    /// ponytail: 名字每次换选中现问一次（SHGetFileInfo），文件夹在卡住的网络盘上会顿；要更好就存的那一刻把名字一起记进历史（mac 同一个 ponytail）。
+    /// 文件夹写资源管理器里的名字（「桌面」不是「Desktop」；网络盘上的写路径最后一段，不去问）。
     /// </summary>
     private static string Details(ShotItem item)
     {
         var parts = new List<string>();
         if (item.SavedPath is { Length: > 0 } saved && Path.GetDirectoryName(saved) is { Length: > 0 } folder)
         {
-            parts.Add(T("已存到「{0}」", ShellIcons.DisplayName(folder)));
+            parts.Add(T("已存到「{0}」", ScreenshotOutput.FolderName(folder)));
         }
 
         if (item.Annotations.Count > 0)
@@ -1123,7 +1125,8 @@ internal sealed partial class ShotHistoryWindow : Window
         _picked.UnionWith(next);
         _anchor = anchor;
         _cursor = cursor;
-        _detailPane.Visibility = next.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var items = PickedItems();
+        _detailPane.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (moved && _cards.TryGetValue(cursor!, out var target))
         {
             if (target.ActualHeight <= 0)
@@ -1149,7 +1152,6 @@ internal sealed partial class ShotHistoryWindow : Window
             }
         }
 
-        var items = PickedItems();
         if (items.Count > 1)
         {
             SelectMany(items);
@@ -1160,11 +1162,15 @@ internal sealed partial class ShotHistoryWindow : Window
         }
     }
 
-    /// <summary>选中的几张，按列出来的顺序。</summary>
+    /// <summary>选中的几张，按列出来的顺序；被筛选、搜索挡着的不算（mac chosen）。右边那一栏、拷贝、存储、Delete 都看它。</summary>
     private List<ShotItem> PickedItems() => _listed.Where(item => _picked.Contains(item.Id)).ToList();
 
+    /// <summary>对着 item 做一件事时管哪几张：它是选着的好几张之一就是那几张，别的时候是 null（只管它自己）。</summary>
+    private List<ShotItem>? ManyWith(ShotItem item)
+        => _picked.Contains(item.Id) && PickedItems() is { Count: > 1 } many ? many : null;
+
     /// <summary>正好选着一张时是它。</summary>
-    private ShotItem? OnlyPicked() => _picked.Count == 1 ? _listed.FirstOrDefault(item => _picked.Contains(item.Id)) : null;
+    private ShotItem? OnlyPicked() => PickedItems() is [var only] ? only : null;
 
     /// <summary>右边：大预览、两行信息、这一条能做的操作。</summary>
     private void Select(ShotItem? item)
@@ -1232,12 +1238,28 @@ internal sealed partial class ShotHistoryWindow : Window
         _infoTime.Visibility = Visibility.Collapsed;
         // 小结比单条的第二行大一档（mac 12 / 11）
         _infoState.FontSize = Theme.FontSize("Kitty.FontSize.Subtitle");
-        _infoState.Text = ShotHistoryRules.Summary(items.Select(item => (item.Kind, SizeOf(item))).ToList());
+        _infoState.Text = ShotHistoryRules.Summary(
+            items.Select(item => (item.Kind, ShotHistoryRules.IsRecording(item.Kind) ? 0 : item.Bytes)).ToList());
         _infoState.Visibility = Visibility.Visible;
+        if (items.Any(item => ShotHistoryRules.IsRecording(item.Kind)))
+        {
+            _ = AddRecordingSizesAsync(items);
+        }
+
         // 右边那列不带条数（同单条的叫法；条数只在右键菜单里写，复查 A8 H23）
         foreach (var action in ManyActions(items, menu: false))
         {
             _actions.Children.Add(ActionButton(action));
+        }
+    }
+
+    /// <summary>小结里加上录制那几条多大：要去看文件，可能在断了的网络盘上，不在界面线程上看；看完还选着同样这几张才写。</summary>
+    private async Task AddRecordingSizesAsync(List<ShotItem> items)
+    {
+        var sizes = await Task.Run(() => items.Select(item => (item.Kind, SizeOf(item))).ToList());
+        if (PickedItems().SequenceEqual(items))
+        {
+            _infoState.Text = ShotHistoryRules.Summary(sizes);
         }
     }
 
@@ -1304,7 +1326,7 @@ internal sealed partial class ShotHistoryWindow : Window
         var menu = new MenuFlyout();
         Fill(menu, Actions(item));
         menu.Opening += (_, _) =>
-            Fill(menu, _picked.Count > 1 && _picked.Contains(item.Id) ? ManyActions(PickedItems(), menu: true) : Actions(item));
+            Fill(menu, ManyWith(item) is { } many ? ManyActions(many, menu: true) : Actions(item));
         return menu;
     }
 
@@ -1452,27 +1474,24 @@ internal sealed partial class ShotHistoryWindow : Window
     /// 历史里的录屏转 GIF / 压缩（同角落卡、托盘那两项；进度和结果在轻提示里）。onLine：从晾衣绳上点的，做好的那份也挂上绳子；
     /// 历史窗口里点的只进历史（mac fc2d046f）。
     /// </summary>
-    internal static void ConvertRecording(ShotItem item, bool gif, bool onLine = false)
-    {
-        if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
-        {
-            NoticeHost.ShowWith(T("文件已经不在了"), string.Empty, NoticeTone.Warning, Glyphs.MissingFolder, null);
-            return;
-        }
-
-        _ = gif ? GifService.ConvertAsync(file, showCard: onLine) : CompressionService.CompressAsync(file, showCard: onLine);
-    }
+    internal static void ConvertRecording(ShotItem item, bool gif, bool onLine = false) => _ = WithFileAsync(item, file =>
+        _ = gif ? GifService.ConvertAsync(file, showCard: onLine) : CompressionService.CompressAsync(file, showCard: onLine));
 
     /// <summary>历史里的录屏「修剪…」（同角落卡、晾衣绳）：开修剪窗口，选好了另存「… 修剪版」。onLine 同 ConvertRecording。</summary>
     internal static void TrimRecording(ShotItem item, bool onLine = false)
+        => _ = WithFileAsync(item, file => _ = VideoTrimWindow.ShowAsync(file, showCard: onLine));
+
+    /// <summary>存着的那个文件（录制的、存过的）还在就拿它做 run，不在了说一声。看在不在不占界面线程（ShotHistory.FileExistsAsync）。</summary>
+    private static async Task WithFileAsync(ShotItem item, Action<string> run)
     {
-        if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
+        if (await ShotHistory.FileExistsAsync(item) && (item.FilePath ?? item.SavedPath) is { } path)
+        {
+            run(path);
+        }
+        else
         {
             NoticeHost.ShowWith(T("文件已经不在了"), string.Empty, NoticeTone.Warning, Glyphs.MissingFolder, null);
-            return;
         }
-
-        _ = VideoTrimWindow.ShowAsync(file, showCard: onLine);
     }
 
     /// <summary>双击：截图的改标注（开标注窗口，改完回写这一条）；录制的用默认程序打开。</summary>
@@ -1484,24 +1503,21 @@ internal sealed partial class ShotHistoryWindow : Window
             return;
         }
 
-        if (!ShotHistory.FileExists(item))
+        _ = WithFileAsync(item, path =>
         {
-            NoticeHost.ShowWith(T("文件已经不在了"), string.Empty, NoticeTone.Warning, Glyphs.MissingFolder, null);
-            return;
-        }
-
-        try
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.FilePath!)
+            try
             {
-                UseShellExecute = true,
-            });
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"shots.open-failed {ex.GetType().Name}");
-            NoticeHost.Show(T("打不开这个文件"), ErrorText.For(ex), NoticeTone.Error);
-        }
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path)
+                {
+                    UseShellExecute = true,
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"shots.open-failed {ex.GetType().Name}");
+                NoticeHost.Show(T("打不开这个文件"), ErrorText.For(ex), NoticeTone.Error);
+            }
+        });
     }
 
     /// <summary>
@@ -1571,14 +1587,8 @@ internal sealed partial class ShotHistoryWindow : Window
         await ShotUploader.RunAsync(png, item.Scale);
     }
 
-    internal static void CopyFile(ShotItem item)
+    internal static void CopyFile(ShotItem item) => _ = WithFileAsync(item, path =>
     {
-        if (!ShotHistory.FileExists(item) || item.FilePath is not { } path)
-        {
-            NoticeHost.ShowWith(T("文件已经不在了"), string.Empty, NoticeTone.Warning, Glyphs.MissingFolder, null);
-            return;
-        }
-
         // 不标成自己写的：和在资源管理器里拷贝文件一样进剪贴板历史（mac recordFiles）
         if (ClipboardWriter.WriteFiles(new[] { path }))
         {
@@ -1589,7 +1599,7 @@ internal sealed partial class ShotHistoryWindow : Window
         {
             NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
         }
-    }
+    });
 
     private async Task SaveAsync(ShotItem item, bool saveAs)
     {
@@ -1714,31 +1724,28 @@ internal sealed partial class ShotHistoryWindow : Window
 
     internal static void Reveal(ShotItem item)
     {
-        if ((item.FilePath ?? item.SavedPath) is not { Length: > 0 } path)
+        if (!HasFile(item))
         {
             NoticeHost.Show(T("这张还没存成文件，先存储一下"), string.Empty, NoticeTone.Normal);
             return;
         }
 
-        if (!File.Exists(path))
+        _ = WithFileAsync(item, path =>
         {
-            NoticeHost.ShowWith(T("文件已经不在了"), string.Empty, NoticeTone.Warning, Glyphs.MissingFolder, null);
-            return;
-        }
-
-        try
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            try
             {
-                FileName = "explorer.exe",
-                Arguments = "/select,\"" + path + "\"",
-                UseShellExecute = true,
-            });
-        }
-        catch
-        {
-            // 打不开资源管理器就算了。
-        }
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = "/select,\"" + path + "\"",
+                    UseShellExecute = true,
+                });
+            }
+            catch
+            {
+                // 打不开资源管理器就算了。
+            }
+        });
     }
 
     /// <summary>
@@ -1779,7 +1786,7 @@ internal sealed partial class ShotHistoryWindow : Window
         var visible = Filtered().Select((item, index) => (item.Id, Index: index)).Where(entry => ids.Contains(entry.Id)).ToList();
         if (visible.Count == 0)
         {
-            Apply(Array.Empty<string>(), null, null);
+            Apply(ids, null, null);
             NoticeHost.Show(T("已恢复 {0} 条，被搜索或筛选挡住了", ids.Count), string.Empty, NoticeTone.Normal);
             return;
         }
@@ -1874,9 +1881,9 @@ internal sealed partial class ShotHistoryWindow : Window
         {
             Edit(item);
         }
-        else if (!control && key is Windows.System.VirtualKey.Delete or Windows.System.VirtualKey.Back && _picked.Count > 0)
+        else if (!control && key is Windows.System.VirtualKey.Delete or Windows.System.VirtualKey.Back && PickedItems() is { Count: > 0 } doomed)
         {
-            Forget(PickedItems());
+            Forget(doomed);
         }
         else if (!control && Direction(key) is { } step)
         {
@@ -1981,7 +1988,7 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if (ShotHistoryRules.IsRecording(item.Kind))
         {
-            return ShotHistory.FileExists(item) ? item.FilePath : null;
+            return await ShotHistory.FileExistsAsync(item) ? item.FilePath : null;
         }
 
         if (ShotHistory.Instance is { } history)
@@ -2042,7 +2049,7 @@ internal sealed partial class ShotHistoryWindow : Window
         var deferral = args.GetDeferral();
         try
         {
-            var items = _picked.Count > 1 && _picked.Contains(item.Id) ? PickedItems() : new List<ShotItem> { item };
+            var items = ManyWith(item) ?? new List<ShotItem> { item };
             var files = new List<IStorageItem>();
             var dragged = new List<ShotItem>();
             foreach (var each in items)
@@ -2136,8 +2143,10 @@ internal sealed partial class ShotHistoryWindow : Window
             NoticeActions.Reveal(first), NoticeActions.Open(first));
     }
 
-    /// <summary>在资源管理器里选中这几个文件（同一个文件夹的一次选中；没存成文件的跳过）。</summary>
-    private static void RevealMany(List<ShotItem> items)
+    /// <summary>在资源管理器里选中这几个文件（同一个文件夹的一次选中；没存成文件的、不在了的跳过）。</summary>
+    private static void RevealMany(List<ShotItem> items) => _ = RevealManyAsync(items);
+
+    private static async Task RevealManyAsync(List<ShotItem> items)
     {
         if (items.Count == 1)
         {
@@ -2145,7 +2154,15 @@ internal sealed partial class ShotHistoryWindow : Window
             return;
         }
 
-        var paths = items.Select(item => item.FilePath ?? item.SavedPath).OfType<string>().Where(File.Exists).ToList();
+        var paths = new List<string>();
+        foreach (var path in items.Select(item => item.FilePath ?? item.SavedPath).OfType<string>())
+        {
+            if (await ShotHistory.IsThereAsync(path))
+            {
+                paths.Add(path);
+            }
+        }
+
         if (paths.Count == 0)
         {
             NoticeHost.Show(T("这几条都还没存成文件，先存储一下"), string.Empty, NoticeTone.Normal);

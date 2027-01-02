@@ -52,10 +52,10 @@ internal static partial class ClotheslinePreview
     public static bool IsShowing => _showing is not null;
 
     /// <summary>有没有能看的：截图、长截图看成品，GIF 看它自己，录屏、录音放文件本身。</summary>
-    public static bool CanShow(ShotItem item) => item.Kind switch
+    public static Task<bool> CanShowAsync(ShotItem item) => item.Kind switch
     {
-        ShotKind.Gif or ShotKind.Video or ShotKind.Audio => item.FilePath is { Length: > 0 } path && File.Exists(path),
-        _ => File.Exists(ShotHistory.ComposedPath(item.Id)) || File.Exists(ShotHistory.ImagePath(item.Id)),
+        ShotKind.Gif or ShotKind.Video or ShotKind.Audio => ShotHistory.FileExistsAsync(item),
+        _ => Task.FromResult(File.Exists(ShotHistory.ComposedPath(item.Id)) || File.Exists(ShotHistory.ImagePath(item.Id))),
     };
 
     /// <summary>

@@ -14,7 +14,7 @@ public sealed class ShotKeysTests
     public void DefaultsAreTheOldFixedKeys()
     {
         CollectionAssert.AreEqual(
-            new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" }, ShotKeys.Tools.Select(entry => entry.Default.Display).ToArray());
+            new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "M" }, ShotKeys.Tools.Select(entry => entry.Default.Display).ToArray());
         CollectionAssert.AreEqual(AnnotationKinds.All, ShotKeys.Tools.Select(entry => entry.Tool!.Value).ToArray());
         var others = ShotKeys.Others.ToDictionary(entry => entry.Id, entry => entry.Default.Display);
         Assert.AreEqual("Ctrl+C", others["copy"]);

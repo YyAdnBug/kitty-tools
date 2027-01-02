@@ -122,7 +122,7 @@ internal sealed partial class SelectionOverlayWindow
         RightTapsThrough(toolbar);
     }
 
-    /// <summary>栏上没人接的右键和在图上按一样（mac 顺着响应链落到遮罩）。输着尺寸时不管：接着输。</summary>
+    /// <summary>栏上没人接的右键和在图上按一样（mac 顺着响应链落到遮罩）：按下时刚收了菜单的就到此为止。输着尺寸时不管：接着输。</summary>
     private void RightTapsThrough(UIElement bar) => bar.RightTapped += (_, e) =>
     {
         if (e.Handled || _sizeEditing)
@@ -131,6 +131,11 @@ internal sealed partial class SelectionOverlayWindow
         }
 
         e.Handled = true;
+        if (_rightClosedMenu)
+        {
+            return;
+        }
+
         ReadCursor();
         OnRightClick();
     };

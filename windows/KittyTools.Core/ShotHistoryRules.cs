@@ -296,70 +296,86 @@ public static class ShotHistoryRules
 
             foreach (var item in document.RootElement.EnumerateArray())
             {
-                if (item.ValueKind != JsonValueKind.Object ||
-                    !item.TryGetProperty("tool", out var tool) || tool.GetString() is not { Length: > 0 } toolName ||
-                    !item.TryGetProperty("rect", out var rect) || rect.ValueKind != JsonValueKind.Array ||
-                    rect.GetArrayLength() != 4)
+                // 一条一条读：哪条读不出来只丢那一条（mac ShotHistory.decode 同日改的），以后加的字段写法变了也不连累别的
+                try
                 {
-                    continue;
-                }
-
-                var points = new List<PointD>();
-                if (item.TryGetProperty("points", out var list) && list.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var point in list.EnumerateArray())
+                    if (DecodeAnnotation(item) is { } annotation)
                     {
-                        if (point.ValueKind == JsonValueKind.Array && point.GetArrayLength() == 2)
-                        {
-                            points.Add(new PointD(point[0].GetDouble(), point[1].GetDouble()));
-                        }
+                        result.Add(annotation);
                     }
                 }
-
-                var text = item.TryGetProperty("text", out var textValue) ? textValue.GetString() ?? string.Empty : string.Empty;
-                var argb = 0xFFFF2D55u;
-                if (item.TryGetProperty("color", out var color) && color.GetString() is { Length: 9 } hex && hex[0] == '#' &&
-                    uint.TryParse(hex.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var parsed))
+                catch (Exception ex) when (ex is InvalidOperationException or FormatException)
                 {
-                    argb = parsed;
+                    // 字段类型不对
                 }
-
-                var width = item.TryGetProperty("width", out var widthValue) && widthValue.TryGetDouble(out var w) ? w : 3;
-                var bend = VectorD.Zero;
-                if (item.TryGetProperty("bend", out var bendValue) && bendValue.ValueKind == JsonValueKind.Array &&
-                    bendValue.GetArrayLength() == 2)
-                {
-                    bend = new VectorD(bendValue[0].GetDouble(), bendValue[1].GetDouble());
-                }
-
-                result.Add(new ShotAnnotationData(
-                    toolName,
-                    new RectD(rect[0].GetDouble(), rect[1].GetDouble(), rect[2].GetDouble(), rect[3].GetDouble()),
-                    points,
-                    text,
-                    argb,
-                    width,
-                    Integer(item, "palette", -1),
-                    Integer(item, "weight", -1),
-                    Integer(item, "option", 0),
-                    Integer(item, "number", 0),
-                    bend,
-                    item.TryGetProperty("textSize", out var sizeValue) && sizeValue.TryGetDouble(out var size) && size is >= 6 and <= 200 ? size : null,
-                    item.TryGetProperty("diameter", out var diameterValue) && diameterValue.TryGetDouble(out var diameter)
-                        ? Math.Clamp(diameter, AnnotationStyle.MinDiameter, AnnotationStyle.MaxDiameter) : null,
-                    item.TryGetProperty("custom", out var customValue) && customValue.TryGetInt32(out var custom) && custom is >= 0 and <= 0xFFFFFF
-                        ? custom : null,
-                    item.TryGetProperty("thickness", out var thickValue) && thickValue.TryGetDouble(out var thick) ? Math.Clamp(thick, 1, 60) : null,
-                    item.TryGetProperty("opacity", out var opacityValue) && opacityValue.TryGetDouble(out var opacity) ? Math.Clamp(opacity, 0.1, 1) : null,
-                    Integer(item, "dash", 0)));
             }
         }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+        catch (JsonException)
         {
-            result.Clear();
+            // 整段都不是 JSON
         }
 
         return result;
+    }
+
+    private static ShotAnnotationData? DecodeAnnotation(JsonElement item)
+    {
+        if (item.ValueKind != JsonValueKind.Object ||
+            !item.TryGetProperty("tool", out var tool) || tool.GetString() is not { Length: > 0 } toolName ||
+            !item.TryGetProperty("rect", out var rect) || rect.ValueKind != JsonValueKind.Array ||
+            rect.GetArrayLength() != 4)
+        {
+            return null;
+        }
+
+        var points = new List<PointD>();
+        if (item.TryGetProperty("points", out var list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var point in list.EnumerateArray())
+            {
+                if (point.ValueKind == JsonValueKind.Array && point.GetArrayLength() == 2)
+                {
+                    points.Add(new PointD(point[0].GetDouble(), point[1].GetDouble()));
+                }
+            }
+        }
+
+        var text = item.TryGetProperty("text", out var textValue) ? textValue.GetString() ?? string.Empty : string.Empty;
+        var argb = 0xFFFF2D55u;
+        if (item.TryGetProperty("color", out var color) && color.GetString() is { Length: 9 } hex && hex[0] == '#' &&
+            uint.TryParse(hex.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var parsed))
+        {
+            argb = parsed;
+        }
+
+        var width = item.TryGetProperty("width", out var widthValue) && widthValue.TryGetDouble(out var w) ? w : 3;
+        var bend = VectorD.Zero;
+        if (item.TryGetProperty("bend", out var bendValue) && bendValue.ValueKind == JsonValueKind.Array &&
+            bendValue.GetArrayLength() == 2)
+        {
+            bend = new VectorD(bendValue[0].GetDouble(), bendValue[1].GetDouble());
+        }
+
+        return new ShotAnnotationData(
+            toolName,
+            new RectD(rect[0].GetDouble(), rect[1].GetDouble(), rect[2].GetDouble(), rect[3].GetDouble()),
+            points,
+            text,
+            argb,
+            width,
+            Integer(item, "palette", -1),
+            Integer(item, "weight", -1),
+            Integer(item, "option", 0),
+            Integer(item, "number", 0),
+            bend,
+            item.TryGetProperty("textSize", out var sizeValue) && sizeValue.TryGetDouble(out var size) && size is >= 6 and <= 200 ? size : null,
+            item.TryGetProperty("diameter", out var diameterValue) && diameterValue.TryGetDouble(out var diameter)
+                ? Math.Clamp(diameter, AnnotationStyle.MinDiameter, AnnotationStyle.MaxDiameter) : null,
+            item.TryGetProperty("custom", out var customValue) && customValue.TryGetInt32(out var custom) && custom is >= 0 and <= 0xFFFFFF
+                ? custom : null,
+            item.TryGetProperty("thickness", out var thickValue) && thickValue.TryGetDouble(out var thick) ? Math.Clamp(thick, 1, 60) : null,
+            item.TryGetProperty("opacity", out var opacityValue) && opacityValue.TryGetDouble(out var opacity) ? Math.Clamp(opacity, 0.1, 1) : null,
+            Integer(item, "dash", 0));
     }
 
     private static int Integer(JsonElement item, string name, int fallback)
@@ -367,7 +383,8 @@ public static class ShotHistoryRules
 
     /// <summary>
     /// 标注 → 存盘的样子（坐标挪到原图里：减掉选区左上角 dx、dy）。字段怎么放：矩形类 rect；箭头 / 直线 / 荧光笔
-    /// points = [起点, 终点] + bend；画笔 points；文字 rect = 左上角 + 文字框大小；序号 rect 的 x、y = 圆心 + number。
+    /// points = [起点, 终点] + bend；画笔 points；文字 rect = 左上角 + 文字框大小；序号 rect 的 x、y = 圆心 + number；
+    /// 局部放大 rect = 镜片、points = [放大哪里]（旧版本不认识 magnifier，只丢这一条）。
     /// </summary>
     public static ShotAnnotationData ToData(Annotation annotation, double dx, double dy)
     {
@@ -387,6 +404,9 @@ public static class ShotHistoryRules
             case AnnotationKind.Counter:
                 var center = Moved(annotation.From);
                 rect = new RectD(center.X, center.Y, 0, 0);
+                break;
+            case AnnotationKind.Magnifier:
+                points = new[] { Moved(annotation.From) };
                 break;
         }
 
@@ -441,6 +461,10 @@ public static class ShotHistoryRules
                 };
             case AnnotationKind.Pen:
                 return data.Points.Count == 0 ? null : annotation with { Points = data.Points.Select(Moved).ToArray() };
+            case AnnotationKind.Magnifier:
+                return data.Points.Count == 0 || data.Rect.Width < 1 || data.Rect.Height < 1
+                    ? null
+                    : annotation with { Rect = data.Rect.Offset(dx, dy), From = Moved(data.Points[0]) };
             case AnnotationKind.Counter:
                 return annotation with
                 {

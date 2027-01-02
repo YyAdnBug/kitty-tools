@@ -781,7 +781,7 @@ public static class SettingsIndex
         Row("finderMenu.trashAfterExtract", A, "解压后把压缩包移到回收站", "解压,回收站,删除压缩包", "FinderTrashAfterExtract");
         // 用户会按自己的说法搜的动作：直接落到「关闭全部钉图」那一行（mac hotkeysPinsClose，PLAN-v65）
         Row("hotkeys.pinsClose", null, "关闭全部钉图", "取消钉图,取消全部钉图,取消所有钉图,关闭钉图,关闭所有钉图,一键关闭钉图,一键取消钉图,隐藏钉图,显示钉图");
-        Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
+        Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注,放大镜标注,局部放大,聚光灯,打码");
         Row("hotkeys.shotOutput", null, "截图时：出图和操作",
             // 后半是用户找「截图翻译」「识字」那两行时会打的词：两行去掉了开关，搜它们落到这里改键（mac 0.12.1 同）
             "截图,钉图,长截图,识字,微调选区,像素微调,方向键,1像素,贴进应用,截图自动粘贴,截图翻译,截图工具栏,翻译按钮,提取文字,图上选字,盖回原图,原图翻译,覆盖,原位");

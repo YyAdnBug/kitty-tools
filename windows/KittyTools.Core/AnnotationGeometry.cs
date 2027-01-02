@@ -1,5 +1,5 @@
 // 截图标注的模型和几何（纯函数，配单测 AnnotationGeometryTests；照 mac Annotation.swift，PLAN-v9-annotate §1–§5）：
-// 10 种工具的元数据、样式（调色板下标 / 粗细档 / 选项）、拖出来的形状和 Shift 约束、外框、点中、手柄、改大小、
+// 11 种工具的元数据、样式（调色板下标 / 粗细档 / 选项）、拖出来的形状和 Shift 约束、外框、点中、手柄、改大小、
 // 箭头 / 直线的弯曲、挪动、复制、序号编号、画的层次。画法（Win2D）在 App 的 Screenshot/Annotation.cs。
 // 坐标是遮罩里这块屏的物理像素、原点左上（mac 是点、原点左下：手柄的上下、复制的偏移方向跟着翻过来）；
 // 线宽、字号、容差这些尺寸按 DIP 定（同 mac 的点），用的时候乘 unit（每 DIP 几像素，就是这块屏的缩放）。
@@ -10,7 +10,7 @@ public readonly record struct VectorD(double X, double Y)
     public static readonly VectorD Zero = new(0, 0);
 }
 
-/// <summary>顺序就是工具栏顺序和数字键（1–9、0）。名字小写后进了截图历史的 JSON，以后别改。</summary>
+/// <summary>顺序就是工具栏顺序和数字键（1–9、0，第十一个是 M）。名字小写后进了截图历史的 JSON，以后别改。</summary>
 public enum AnnotationKind
 {
     Rectangle,
@@ -23,6 +23,7 @@ public enum AnnotationKind
     Counter,
     Mosaic,
     Spotlight,
+    Magnifier,
 }
 
 /// <summary>选中标注的调整手柄：矩形类四角，线类两端，箭头、直线还有弧线中点（Bend，拖它弯曲）。</summary>
@@ -236,6 +237,9 @@ public readonly record struct AnnotationStyle(int Color, int Weight, int Option)
     /// <summary>聚光灯外面压暗的程度。</summary>
     public double SpotlightDim => Index switch { 0 => 0.35, 1 => 0.5, _ => 0.65 };
 
+    /// <summary>局部放大放大几倍（PLAN-v76-shot）：镜片的边粗细不跟着三档走。</summary>
+    public double Zoom => Index switch { 0 => 1.5, 1 => 2, _ => 3 };
+
     /// <summary>旧数据只存了线宽（2 / 3 / 5 / 8 那四档）：换成最近的档。</summary>
     public static int WeightFromWidth(double width) => width < 2.5 ? 0 : width <= 5 ? 1 : 2;
 
@@ -322,12 +326,14 @@ public static class AnnotationKinds
         AnnotationKind.Text => "文字",
         AnnotationKind.Counter => "序号",
         AnnotationKind.Mosaic => "打码", // PLAN-v18 S16：马赛克和模糊合成一个工具（存盘名 mosaic、option 的值不变）
-        _ => "聚光灯",
+        AnnotationKind.Spotlight => "聚光灯",
+        _ => "局部放大", // 「放大镜」在界面上是框选时取色的那块
     };
 
-    /// <summary>数字键：第 10 个是 0。</summary>
-    public static string Key(AnnotationKind kind)
-        => (((int)kind + 1) % 10).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>数字键：第 10 个是 0；数字用完了，局部放大是 M。</summary>
+    public static string Key(AnnotationKind kind) => kind == AnnotationKind.Magnifier
+        ? "M"
+        : (((int)kind + 1) % 10).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>存盘的名字（截图历史 JSON 的 tool）。</summary>
     public static string StorageName(AnnotationKind kind) => kind.ToString().ToLowerInvariant();
@@ -362,6 +368,7 @@ public static class AnnotationKinds
         AnnotationKind.Mosaic => new[] { "像素", "模糊", "涂黑" },
         AnnotationKind.Arrow => new[] { "单头", "双头" }, // PLAN-v18 S18（mac 43b0248e）
         AnnotationKind.Spotlight => new[] { "矩形", "椭圆" }, // PLAN-v63（mac 14def841）：亮着的那块是圆角矩形还是椭圆
+        AnnotationKind.Magnifier => new[] { "圆形", "方形" },
         _ => Array.Empty<string>(),
     };
 
@@ -393,6 +400,7 @@ public static class AnnotationKinds
         AnnotationKind.Text => new[] { "小", "中", "大" },
         AnnotationKind.Spotlight => new[] { "浅", "中", "深" },
         AnnotationKind.Mosaic => new[] { "弱", "中", "强" },
+        AnnotationKind.Magnifier => new[] { "1.5×", "2×", "3×" },
         _ => new[] { "细", "中", "粗" },
     };
 }
@@ -400,7 +408,7 @@ public static class AnnotationKinds
 /// <summary>
 /// 一条标注（不可变：改一下就是一条新的、Id 不变，撤销栈存的是列表的浅拷贝）。哪几个字段有用看 Kind：
 /// 矩形 / 椭圆 / 马赛克 / 聚光灯用 Rect；箭头 / 直线用 From、To、Bend，荧光笔用 From、To；画笔用 Points；
-/// 文字用 Rect（左上角 + App 量出来的文字框大小）和 Text；序号用 From（圆心）和 Number。
+/// 文字用 Rect（左上角 + App 量出来的文字框大小）和 Text；序号用 From（圆心）和 Number；局部放大用 Rect（镜片）和 From（放大哪里的中心）。
 /// </summary>
 public sealed record Annotation
 {
@@ -475,6 +483,7 @@ public sealed record Annotation
         {
             AnnotationKind.Rectangle or AnnotationKind.Ellipse or AnnotationKind.Arrow or AnnotationKind.Line => style.LineWidth / 2,
             AnnotationKind.Counter => style.CounterDiameter / 2 + 1, // 白描边一半在圆外
+            AnnotationKind.Magnifier => LensBorder / 2,
             _ => 0,
         };
         return area.Width <= inset * 2 || area.Height <= inset * 2 ? area : Inflate(area, -inset);
@@ -509,7 +518,7 @@ public sealed record Annotation
 
         var dx = Shift(box.X, box.Right, area.X, area.Right);
         var dy = Shift(box.Y, box.Bottom, area.Y, area.Bottom);
-        return dx == 0 && dy == 0 ? this : Offset(dx, dy);
+        return dx == 0 && dy == 0 ? this : Moved(dx, dy);
     }
 
     /// <summary>
@@ -562,9 +571,52 @@ public sealed record Annotation
         _ => null,
     };
 
+    // MARK: 局部放大（PLAN-v76-shot，mac 截图和录制补四样）
+
+    /// <summary>刚画出来的镜片多大；镜片的边、原来那一块的边（DIP）：不跟着三档走，三档是放大几倍。</summary>
+    public const double LensSide = 140;
+
+    public const double LensBorder = 3;
+
+    public const double SourceBorder = 2;
+
+    /// <summary>「方形」的镜片带一点圆角：短边的十分之一；「圆形」的是 null。</summary>
+    public double? LensRadius(RectD rect) => Style.Option == 1 ? Math.Min(rect.Width, rect.Height) * 0.1 : null;
+
+    /// <summary>镜片里放大的是哪一块：镜片大小 ÷ 倍数，中心在 From。</summary>
+    private RectD Magnified => new(
+        From.X - Rect.Width / Style.Zoom / 2, From.Y - Rect.Height / Style.Zoom / 2, Rect.Width / Style.Zoom, Rect.Height / Style.Zoom);
+
+    /// <summary>
+    /// 画的时候放大哪一块：贴着 area（出图的那一块：选区）的边点的往里挪到放得满——框外的像素不进镜片（历史里存的原图只有框里的，
+    /// 接着改标注时画出来要一样）。ponytail: 画完又把选区缩到不含放大的那一块时，镜片里换成离它最近的框里的一块（同 mac）。
+    /// </summary>
+    public RectD MagnifiedIn(RectD area) => RegionMath.Moved(Magnified, 0, 0, area);
+
+    /// <summary>原来那一块要不要描一圈、连一条线到镜片：放大的地方在 area 里，也没被镜片整个盖着。</summary>
+    public bool ShowsSource(RectD area) => area.Contains(From) && !Covers(Rect, MagnifiedIn(area));
+
+    private static bool Covers(RectD outer, RectD inner)
+        => inner.X >= outer.X && inner.Y >= outer.Y && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom;
+
+    /// <summary>点在镜片形状里：圆形按椭圆，方形按圆角矩形。</summary>
+    private bool LensContains(RectD rect, PointD point)
+    {
+        if (!rect.Contains(point))
+        {
+            return false;
+        }
+
+        // 圆角矩形：夹到圆角圆心围成的框里，离那一点不超过圆角；椭圆是圆角 = 半宽、半高
+        var (rx, ry) = LensRadius(rect) is { } radius ? (radius, radius) : (rect.Width / 2, rect.Height / 2);
+        var dx = point.X - Math.Clamp(point.X, rect.X + rx, Math.Max(rect.X + rx, rect.Right - rx));
+        var dy = point.Y - Math.Clamp(point.Y, rect.Y + ry, Math.Max(rect.Y + ry, rect.Bottom - ry));
+        return Square(dx / Math.Max(rx, 0.01)) + Square(dy / Math.Max(ry, 0.01)) <= 1;
+    }
+
     // MARK: 几何
 
-    /// <summary>画出来占的范围（含线宽、箭头，不含阴影），用来画选中框、点中文字和马赛克。</summary>
+    /// <summary>画出来占的范围（含线宽、箭头，不含阴影），用来画选中框、点中文字和马赛克。局部放大只算镜片（裁剪后留不留也看它）。</summary>
     public RectD Bounds(double unit)
     {
         var width = Style.LineWidth * unit;
@@ -597,12 +649,14 @@ public sealed record Annotation
                 var radius = (Style.CounterDiameter / 2 + 1) * unit; // 白描边一半在圆外
                 return new RectD(From.X - radius, From.Y - radius, radius * 2, radius * 2);
             }
+            case AnnotationKind.Magnifier:
+                return Inflate(Rect, LensBorder / 2 * unit);
             default:
                 return Rect;
         }
     }
 
-    /// <summary>连阴影一起占的范围（马赛克、荧光笔、聚光灯没有阴影）。</summary>
+    /// <summary>连阴影一起占的范围（马赛克、荧光笔、聚光灯没有阴影；局部放大的不含原来那一块的圈和连线——这边整层重画，没人按它算脏区）。</summary>
     public RectD DrawBounds(double unit)
         => Kind is AnnotationKind.Mosaic or AnnotationKind.Highlighter or AnnotationKind.Spotlight
             ? Bounds(unit)
@@ -680,6 +734,8 @@ public sealed record Annotation
             }
             case AnnotationKind.Counter:
                 return Distance(point, From) <= (Style.CounterDiameter / 2 + tolerance) * unit;
+            case AnnotationKind.Magnifier:
+                return LensContains(Inflate(Bounds(unit), slack), point);
             default:
                 return Inflate(Bounds(unit), slack).Contains(point);
         }
@@ -697,6 +753,11 @@ public sealed record Annotation
         _ => true,
     };
 
+    /// <summary>用户拖着挪、方向键挪、复制往旁边偏：局部放大只挪镜片、放大的还是那一块；别的就是整个平移。</summary>
+    public Annotation Moved(double dx, double dy)
+        => Kind == AnnotationKind.Magnifier ? this with { Rect = Rect.Offset(dx, dy) } : Offset(dx, dy);
+
+    /// <summary>坐标整个平移（裁剪、换到出图的坐标里）。</summary>
     public Annotation Offset(double dx, double dy) => this with
     {
         Rect = Rect.Offset(dx, dy),
@@ -706,7 +767,7 @@ public sealed record Annotation
     };
 
     /// <summary>复制一份（新 Id）。Ctrl+D 往右下偏 12 DIP，Alt 拖动传 0。序号的编号不变，要不要换由调用方决定。</summary>
-    public Annotation Duplicated(double dx, double dy) => Offset(dx, dy) with { Id = Guid.NewGuid() };
+    public Annotation Duplicated(double dx, double dy) => Moved(dx, dy) with { Id = Guid.NewGuid() };
 
     /// <summary>边短于这么多（DIP）不给那条边的中点手柄（mac edgeHandleMinimum）。</summary>
     public const double EdgeHandleMinimum = 24;
@@ -715,10 +776,11 @@ public sealed record Annotation
     /// 选中时的调整手柄：矩形类四角 + 四条边的中点（边短于 EdgeHandleMinimum 的不给那条边的，PLAN-v18 S14 / mac 29655638），
     /// 线类两端；箭头、直线还有弧线中点（直的在弦中点），弦短于 32 DIP 的不给；荧光笔不弯；文字、序号、画笔只能拖动（空）。
     /// zoom：长图标注里图缩着看的倍数，边按屏幕上的长短算（PLAN-v50，mac handles(zoom:)）。
+    /// 局部放大：镜片同矩形；放大的那一块没被镜片盖着时，它的中心也有一个（Start，拖它换个地方放大）。
     /// </summary>
     public IReadOnlyList<(AnnotationHandle Handle, PointD Point)> Handles(double unit, double zoom = 1)
     {
-        if (IsBox)
+        if (IsBox || Kind == AnnotationKind.Magnifier)
         {
             var minimum = EdgeHandleMinimum * unit / Math.Max(zoom, 0.01);
             var list = new List<(AnnotationHandle, PointD)>
@@ -738,6 +800,11 @@ public sealed record Annotation
             {
                 list.Add((AnnotationHandle.Left, new PointD(Rect.X, Rect.MidY)));
                 list.Add((AnnotationHandle.Right, new PointD(Rect.Right, Rect.MidY)));
+            }
+
+            if (Kind == AnnotationKind.Magnifier && !Covers(Rect, Magnified))
+            {
+                list.Add((AnnotationHandle.Start, From));
             }
 
             return list;
@@ -794,7 +861,12 @@ public sealed record Annotation
         }
 
         var target = Limited(point, limit);
-        if (IsBox)
+        if (Kind == AnnotationKind.Magnifier && handle == AnnotationHandle.Start)
+        {
+            return this with { From = target };
+        }
+
+        if (IsBox || Kind == AnnotationKind.Magnifier)
         {
             SelectionHandle? box = handle switch
             {
@@ -814,7 +886,9 @@ public sealed record Annotation
             }
 
             var corner = grip is SelectionHandle.TopLeft or SelectionHandle.TopRight or SelectionHandle.BottomLeft or SelectionHandle.BottomRight;
-            double? ratio = constrained && corner && Rect.Height > 0 ? Rect.Width / Rect.Height : null;
+            // 局部放大：正圆、正方的镜片拖角一直是正的，别的 Shift 才保持比例；倍数不变，放大的那一块跟着镜片变大变小
+            var keeps = constrained || (Kind == AnnotationKind.Magnifier && Math.Abs(Rect.Width - Rect.Height) < 0.01);
+            double? ratio = keeps && corner && Rect.Height > 0 ? Rect.Width / Rect.Height : null;
             return this with { Rect = RegionMath.Resized(Rect, grip, target, limit, ratio, fromCenter) };
         }
 
@@ -854,10 +928,11 @@ public sealed record Annotation
     /// 拖动画出的标注（文字、序号是单击放置，返回 null；画笔先给起止两点，由调用方累点）。
     /// constrained（按住 Shift）：矩形类变正方形 / 正圆，线类吸附到 45° 的倍数；fromCenter（按住 Alt，PLAN-v18 S14）：矩形类以起点为中心。
     /// room（见 Room；不给就不管）：画到边上就停住，Shift 时整个等比缩；画笔照手走，只裁画面。
+    /// 局部放大：start 是要放大的地方，拖到哪镜片放哪（整个在 room 里；小选区里镜片跟着小），单击就在原处。unit 只有它用。
     /// </summary>
     public static Annotation? Drawn(
         AnnotationKind kind, PointD start, PointD end, bool constrained, AnnotationStyle style, bool fromCenter = false,
-        RectD? room = null)
+        RectD? room = null, double unit = 1)
     {
         var annotation = new Annotation { Kind = kind, Style = style };
         var limit = room ?? Unbounded;
@@ -878,8 +953,15 @@ public sealed record Annotation
                     To = constrained ? Shortened(anchor, Snapped(anchor, end), limit) : Limited(end, limit),
                 },
             AnnotationKind.Pen => annotation with { Points = new[] { start, end } },
+            AnnotationKind.Magnifier => annotation with { From = anchor, Rect = DrawnLens(constrained ? Snapped(anchor, end) : end, limit, unit) },
             _ => null,
         };
+    }
+
+    private static RectD DrawnLens(PointD center, RectD room, double unit)
+    {
+        var side = Math.Min(LensSide * unit, Math.Min(room.Width, room.Height) * 0.6);
+        return RegionMath.Moved(new RectD(center.X - side / 2, center.Y - side / 2, side, side), 0, 0, room);
     }
 
     /// <summary>下一个序号：现有最大的 + 1。</summary>

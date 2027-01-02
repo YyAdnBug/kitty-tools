@@ -157,8 +157,8 @@ internal sealed partial class LongAnnotateWindow
             ds.DrawImage(band, destination);
             using var inside = ds.CreateLayer(1, new Windows.Foundation.Rect(
                 (kept.X - origin.X) * unit, (kept.Y - origin.Y) * unit, kept.Width * unit, kept.Height * unit));
-            AnnotationRenderer.Draw(
-                ds, items, _source, band, origin, unit, strokeScale, new RectD(0, 0, _width, _height), new PointD(0, bandTop));
+            // 聚光灯只压暗、局部放大只放大 kept 里的（收下裁剪以后框外的像素不进镜片，存回历史的原图里没有它们）
+            AnnotationRenderer.Draw(ds, items, _source, band, origin, unit, strokeScale, kept, new PointD(0, bandTop));
         }
     }
 
@@ -388,7 +388,8 @@ internal sealed partial class LongAnnotateWindow
                 Grab(counter);
                 break;
             case { } tool:
-                _draft = Annotation.Drawn(tool, point, point, false, _style, room: Annotation.Room(tool, _style, Kept, _scale));
+                _draft = Annotation.Drawn(
+                    tool, point, point, false, _style, room: Annotation.Room(tool, _style, Kept, _scale), unit: _scale);
                 _textRow = tool == AnnotationKind.Highlighter ? TextRowAt(point) : null;
                 _drag = _draft is null ? Drag.None : Drag.Draw;
                 break;
@@ -460,7 +461,7 @@ internal sealed partial class LongAnnotateWindow
                 var next = (alt ? null : _textRow?.Mark(_start, point, _style, Kept, _scale)) ??
                            Annotation.Drawn(
                                draft.Kind, _start, point, shift, _style, fromCenter: alt,
-                               room: Annotation.Room(draft.Kind, _style, Kept, _scale));
+                               room: Annotation.Room(draft.Kind, _style, Kept, _scale), unit: _scale);
                 if (next is not null)
                 {
                     _draft = next with { Id = draft.Id };
@@ -476,7 +477,7 @@ internal sealed partial class LongAnnotateWindow
                 }
 
                 // 至少留一截在框里（mac kept）
-                _document.Replace(grabbed.Offset(dx, dy).Kept(Kept, _scale));
+                _document.Replace(grabbed.Moved(dx, dy).Kept(Kept, _scale));
                 break;
             case Drag.Resize when _grabbed is { } grabbed:
                 _document.Replace(grabbed.Resized(
@@ -717,7 +718,7 @@ internal sealed partial class LongAnnotateWindow
         _crop ??= new RectD(0, 0, _width, _height);
         _cropping = true;
         Changed();
-        Announce(T("裁剪：拖边框或手柄调整，Enter 完成，Esc 取消"));
+        ShowHint(T("裁剪：拖边框或手柄调整，Enter 完成，Esc 取消"));
     }
 
     /// <summary>收起裁剪框：apply 收下（拉满整张等于没裁），否则退回开始拉之前的。没在裁就什么都不做。</summary>
@@ -921,7 +922,7 @@ internal sealed partial class LongAnnotateWindow
         CommitText();
         _picking = true;
         UpdateCursor();
-        Announce(T("单击取色，Esc 取消"));
+        ShowHint(T("单击取色，Esc 取消"));
     }
 
     /// <summary>取图上 point 的颜色给样式（取的是原图，不含标注）。</summary>
@@ -966,7 +967,7 @@ internal sealed partial class LongAnnotateWindow
         return copy.Kind == AnnotationKind.Counter ? copy with { Number = Annotation.NextCounter(_document.Items) } : copy;
     }
 
-    /// <summary>方向键：选中的挪 1 DIP，按住 Shift 挪 10（每下记一步撤销）。</summary>
+    /// <summary>方向键：选中的挪 1 DIP，按住 Shift 挪 10（接着挪的几下合成一步撤销，AnnotationDocument.Nudge）。</summary>
     private void Nudge(int dx, int dy)
     {
         if (_drag != Drag.None || _document.Selected is not { } selected)
@@ -975,7 +976,7 @@ internal sealed partial class LongAnnotateWindow
         }
 
         var step = (SelectionOverlayWindow.IsDown(VirtualKey.Shift) ? 10 : 1) * _scale;
-        _document.Commit(_document.Items.Select(item => item.Id == selected.Id ? item.Offset(dx * step, dy * step).Kept(Kept, _scale) : item));
+        _document.Nudge(selected.Moved(dx * step, dy * step).Kept(Kept, _scale), Environment.TickCount64);
         Changed();
     }
 
@@ -1040,6 +1041,6 @@ internal sealed partial class LongAnnotateWindow
         }
 
         SystemSound.Beep();
-        Announce(reason);
+        ShowHint(reason);
     }
 }

@@ -3,6 +3,7 @@
 // 坐标一律是遮罩窗口里的物理像素（相对这块屏）：target = (p − origin) × unit；线宽、字号这些按 DIP 乘 strokeScale。
 // 屏幕上 unit = 1 / 缩放、strokeScale = 1（画布按 DIP）；导出 unit = 1、strokeScale = 缩放（位图按像素）。
 // 顺序固定：荧光笔垫底（正片叠底要叠在冻结帧上）→ 马赛克 → 聚光灯（合成一层）→ 其余按列表顺序 → 序号永远最上。
+// 局部放大（PLAN-v76-shot）的镜片里是放大的冻结帧，打码和不透明的块照样盖着；别的标注不进镜片（见 DrawMagnifier）。
 // 除马赛克、聚光灯、荧光笔外都带 black 0.28 的阴影（白色标注在白底上也看得见）。
 // 文字（PLAN-v9-annotate §6）：Segoe UI Variable Text Semibold（中文由系统回退到微软雅黑，D2），三档 14 / 20 / 28；
 // 无底 = 字带阴影，描边 = 带阴影的外描边 + 不带阴影的字，底色 = 带阴影的圆角色块 + 压在上面的字。输入框也照这套（DrawTextBacking）。
@@ -13,6 +14,7 @@ using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.UI;
+using Windows.Graphics.DirectX;
 using Windows.UI;
 
 namespace KittyTools;
@@ -69,7 +71,7 @@ internal static class AnnotationRenderer
 
     /// <summary>
     /// 画一组标注。frozen 是这块屏的冻结帧（荧光笔正片叠底要垫它），selection 是选区（像素）：聚光灯只压暗选区里面
-    /// （屏幕上选区外已经有遮罩的暗色；导出的位图本来就只有选区那么大）。
+    /// （屏幕上选区外已经有遮罩的暗色；导出的位图本来就只有选区那么大），局部放大只放大它里面的。
     /// frozenAt：frozen 左上角在像素坐标里的位置（长图标注一条条画，frozen 是那一条；PLAN-v9 S12），平常是 (0, 0)。
     /// </summary>
     public static void Draw(
@@ -99,7 +101,14 @@ internal static class AnnotationRenderer
         {
             foreach (var annotation in annotations.Where(annotation => annotation.Layer == layer))
             {
-                DrawInk(ds, annotation, map);
+                if (annotation.Kind == AnnotationKind.Magnifier)
+                {
+                    DrawMagnifier(ds, annotation, annotations, screen, frozen, map, selection, frozenAt);
+                }
+                else
+                {
+                    DrawInk(ds, annotation, map);
+                }
             }
         }
     }
@@ -246,6 +255,113 @@ internal static class AnnotationRenderer
             ds.DrawCircle(center, radius, Colors.White, map.Size(1.5));
             DrawNumber(ds, annotation, center, radius * 2);
         }
+    }
+
+    /// <summary>
+    /// 局部放大（mac drawMagnifier）：原来那一块描一圈、连一条线到镜片，镜片里是放大的冻结帧，all 里盖住底下的（打码、不透明的块）照样画进镜片。
+    /// area 是出图的那一块：框外的像素不进镜片（Annotation.MagnifiedIn）。
+    /// ponytail: 别的标注（箭头、文字、荧光笔……）不进镜片，照旧画在图上（同 mac）。
+    /// </summary>
+    private static void DrawMagnifier(
+        CanvasDrawingSession ds, Annotation annotation, IReadOnlyList<Annotation> all, FrozenScreen screen, CanvasBitmap? frozen,
+        Mapping map, RectD area, PointD frozenAt)
+    {
+        var lens = annotation.Rect;
+        if (lens.Width < 1 || lens.Height < 1)
+        {
+            return;
+        }
+
+        var region = annotation.MagnifiedIn(area);
+        var color = FromArgb(annotation.Style.PaintArgb);
+        var alpha = annotation.Style.AlphaFor(annotation.Kind);
+        using var faded = alpha < 1 ? ds.CreateLayer((float)alpha) : null;
+        if (annotation.ShowsSource(area))
+        {
+            var (spotCenter, lensCenter) = (map.Point(new PointD(region.MidX, region.MidY)), map.Point(new PointD(lens.MidX, lens.MidY)));
+            var width = map.Size(Annotation.SourceBorder);
+            using var spot = LensGeometry(ds, annotation, region, map);
+            // 连线不画进原来那一块里（镜片那头画镜片时盖住）
+            var reach = map.Size(Annotation.ShadowReach) + width;
+            var corner = Vector2.Min(spotCenter, lensCenter) - new Vector2(reach);
+            var size = Vector2.Abs(spotCenter - lensCenter) + new Vector2(reach * 2);
+            using var around = CanvasGeometry.CreateRectangle(ds, corner.X, corner.Y, size.X, size.Y);
+            using var outside = around.CombineWith(spot, Matrix3x2.Identity, CanvasGeometryCombine.Exclude);
+            using (ds.CreateLayer(1, outside))
+            {
+                WithShadow(ds, map, inner => inner.DrawLine(spotCenter, lensCenter, color, width));
+            }
+
+            WithShadow(ds, map, inner => inner.DrawGeometry(spot, color, width));
+        }
+
+        using var glass = LensGeometry(ds, annotation, lens, map);
+        var border = map.Size(Annotation.LensBorder);
+        WithShadow(ds, map, inner => inner.DrawGeometry(glass, color, border), withBody: false);
+        using (ds.CreateLayer(1, glass))
+        {
+            ds.FillGeometry(glass, Color.FromArgb(255, 128, 128, 128)); // 镜片大得框里放不满时露出来的底
+            // region 的中心落在镜片的中心，放大 Zoom 倍（打码的格子跟着一起放大：每 DIP 几像素没变）
+            var zoom = annotation.Style.Zoom;
+            var origin = new PointD(
+                region.MidX - (lens.MidX - map.Origin.X) / zoom, region.MidY - (lens.MidY - map.Origin.Y) / zoom);
+            var inside = new Mapping(origin, map.Unit * zoom, map.StrokeScale * zoom);
+            bool Meets(RectD box) => box.X < region.Right && box.Right > region.X && box.Y < region.Bottom && box.Bottom > region.Y;
+            var covers = all.Where(item => item.Cover is not null && Meets(item.DrawBounds(map.PixelsPerDip))).ToList();
+            using (ds.CreateLayer(1, inside.Rect(area)))
+            {
+                DrawFrozen(ds, region, screen, frozen, frozenAt, inside);
+                Draw(ds, covers, screen, frozen, inside.Origin, inside.Unit, inside.StrokeScale, area, frozenAt);
+            }
+        }
+
+        ds.DrawGeometry(glass, color, border);
+    }
+
+    /// <summary>
+    /// 冻结帧的 region 这一块，放大着画。frozen 里有就用它；没有的（长图标注一条条画，放大处可能在别的条上）从整图的字节里裁一块。
+    /// ponytail: 长图上跨条的镜片每画一次裁一次、传一次显卡，镜片拉到几千像素见方时一次几十 MB；真卡了再把这块位图存着。
+    /// </summary>
+    private static void DrawFrozen(
+        CanvasDrawingSession ds, RectD region, FrozenScreen screen, CanvasBitmap? frozen, PointD frozenAt, Mapping map)
+    {
+        var left = (int)Math.Clamp(Math.Floor(region.X), 0, screen.Width);
+        var top = (int)Math.Clamp(Math.Floor(region.Y), 0, screen.Height);
+        var right = (int)Math.Clamp(Math.Ceiling(region.Right), 0, screen.Width);
+        var bottom = (int)Math.Clamp(Math.Ceiling(region.Bottom), 0, screen.Height);
+        if (right <= left || bottom <= top)
+        {
+            return;
+        }
+
+        var target = map.Rect(new RectD(left, top, right - left, bottom - top));
+        if (frozen is not null && left >= frozenAt.X && top >= frozenAt.Y &&
+            right <= frozenAt.X + frozen.SizeInPixels.Width && bottom <= frozenAt.Y + frozen.SizeInPixels.Height)
+        {
+            ds.DrawImage(
+                frozen, target, new Windows.Foundation.Rect(left - frozenAt.X, top - frozenAt.Y, right - left, bottom - top),
+                1, CanvasImageInterpolation.HighQualityCubic);
+            return;
+        }
+
+        using var cut = CanvasBitmap.CreateFromBytes(
+            ds, screen.Crop(new PixelBounds(left, top, right, bottom)), right - left, bottom - top,
+            DirectXPixelFormat.B8G8R8A8UIntNormalized, 96, CanvasAlphaMode.Ignore);
+        ds.DrawImage(cut, target, new Windows.Foundation.Rect(0, 0, right - left, bottom - top), 1, CanvasImageInterpolation.HighQualityCubic);
+    }
+
+    /// <summary>镜片、原来那一块的形状：「圆形」是椭圆，「方形」带一点圆角。</summary>
+    private static CanvasGeometry LensGeometry(ICanvasResourceCreator creator, Annotation annotation, RectD area, Mapping map)
+    {
+        var rect = map.Rect(area);
+        if (annotation.LensRadius(area) is { } corner)
+        {
+            var radius = (float)(corner * map.Unit);
+            return CanvasGeometry.CreateRoundedRectangle(creator, rect, radius, radius);
+        }
+
+        return CanvasGeometry.CreateEllipse(
+            creator, (float)(rect.X + rect.Width / 2), (float)(rect.Y + rect.Height / 2), (float)rect.Width / 2, (float)rect.Height / 2);
     }
 
     /// <summary>先把 body 画进一张命令列表，垫一层 ShadowEffect，再把本体叠上去（withBody = false 只画阴影）。</summary>
@@ -581,8 +697,8 @@ internal static class AnnotationRenderer
             }
         }
 
-        using var area = CanvasGeometry.CreateRectangle(ds, map.Rect(selection));
-        using var dim = area.CombineWith(holes!, Matrix3x2.Identity, CanvasGeometryCombine.Exclude);
+        using var whole = CanvasGeometry.CreateRectangle(ds, map.Rect(selection));
+        using var dim = whole.CombineWith(holes!, Matrix3x2.Identity, CanvasGeometryCombine.Exclude);
         holes!.Dispose();
         var alpha = (byte)Math.Round(spotlights[^1].Style.SpotlightDim * 255);
         ds.FillGeometry(dim, Color.FromArgb(alpha, 0, 0, 0));

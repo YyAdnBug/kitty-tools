@@ -1,6 +1,7 @@
 // 截图遮罩里的 HUD 菜单什么时候开、什么时候收（PLAN-v50，mac SelectionView+Toolbar.swift 的 present / closesMenu；画法在 HudMenu.cs）。
 // - 同时只开一个：再按一下开它的那颗钮就收起（按组名认），按别的 ▾ 直接换成新的。
-// - 点菜单外面：按在图上只收菜单，这一下不做别的；按在钮上，先收菜单、那颗钮照常。右键也先收。
+// - 点菜单外面：按在图上、栏上空白处只收菜单，这一下不做别的，右键也一样（在别的屏上按右键也先收它，选区留着）；按在钮上，先收菜单、
+//   那颗钮照常。
 // - 键盘：Esc 只收菜单；别的键先收菜单再照常做（mac 是各个动作里收）。修饰键自己不算。
 // - 选区一变、工具栏让位 / 藏起 / 换成录制条，也收。
 // - 菜单不抢焦点：打着字时选字号，输入框照旧拿着键盘。
@@ -17,6 +18,9 @@ internal sealed partial class SelectionOverlayWindow
 
     /// <summary>开菜单那一刻的选区：变了就收（PositionToolbar）。</summary>
     private RectD _menuSelection;
+
+    /// <summary>这一下右键按下时收了菜单：松手时的 RightTapped 就不再回到待选（RightTapsThrough）。</summary>
+    private bool _rightClosedMenu;
 
     /// <summary>根上看着：画布、文字输入框、尺寸输入框、工具栏上的按键和按下都先经过这里（构造函数里调一次）。</summary>
     private void WatchMenu()
@@ -36,6 +40,7 @@ internal sealed partial class SelectionOverlayWindow
         {
             // 等着新的键、刚说完改成了什么时点一下鼠标：不改了，提示收起，这一下照常（mac mouseDown 先 stopRebind）
             StopRebind();
+            _rightClosedMenu = false;
             // 按在图上的由 OnPointerPressed 收（它要把这一下吃掉；选字的右键菜单也是在那里刚开的）
             if (_menu is not { } menu || Within(e.OriginalSource, _cursorHost))
             {
@@ -48,6 +53,7 @@ internal sealed partial class SelectionOverlayWindow
             if (!menu.Frame.Contains(at) && !again)
             {
                 DismissMenu();
+                _rightClosedMenu = point.Properties.IsRightButtonPressed;
             }
         }), handledEventsToo: true);
         // 松左键的时刻（IsStrayCopy）：按钮会把松手标成处理过的，所以挂在根上、处理过的也要
@@ -98,6 +104,18 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     private void DismissMenu() => _menu?.Dismiss();
+
+    /// <summary>开着菜单就收起，交回收没收。</summary>
+    internal bool ClosesMenu()
+    {
+        if (_menu is null)
+        {
+            return false;
+        }
+
+        DismissMenu();
+        return true;
+    }
 
     /// <summary>尺寸胶囊让开菜单，画布上换一遍它的影子和指着的手柄。</summary>
     private void MenuChanged()

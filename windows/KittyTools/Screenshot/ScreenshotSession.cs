@@ -712,11 +712,17 @@ internal sealed partial class ScreenshotSession
     /// <summary>哪块屏正按着鼠标拖（拖框、拖边、画标注、还没拖开的按下）：这时键盘不换屏。</summary>
     public bool IsDragging => _overlays.Any(overlay => overlay.IsDragging);
 
+    /// <summary>哪块屏上开着 HUD 菜单就收起它，交回收没收（右键这一下只收菜单，mac rightMouseDown）。</summary>
+    public bool ClosesMenu() => _overlays.Any(overlay => overlay.ClosesMenu());
+
     /// <summary>哪块屏正在拖一个新框：选区还没定下来，几块屏上都不画手柄。</summary>
     public bool IsDrawing => _overlays.Any(overlay => overlay.IsFraming);
 
-    /// <summary>Tab：只认窗口、不认窗口里的元素（mac session.windowOnly：这次框选里几块屏一起换，下次截图又回来）。</summary>
-    public bool WindowsOnly { get; private set; }
+    /// <summary>
+    /// 只认窗口、不认窗口里的元素（mac session.windowOnly，几块屏一起换）：设置「悬停时识别」选着「整扇窗口」的一开始就是，按 Tab 换，
+    /// 只管这一次框选、不写设置。
+    /// </summary>
+    public bool WindowsOnly { get; private set; } = !SettingsService.Current.ScreenshotFindsElements;
 
     public void ToggleWindowsOnly()
     {
