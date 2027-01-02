@@ -1,5 +1,7 @@
-// 录屏转 GIF（PLAN-v6 第 3 批；PLAN-v43 R224 照 mac VideoExport）：MediaComposition 从 MP4 每 1/15 s 抽一帧（宽不超过 960、高取偶数，
+// 录屏转 GIF（PLAN-v6 第 3 批；PLAN-v43 R224 照 mac VideoExport）：MediaComposition 从 MP4 按帧率一张张抽（宽不超过这一档、高取偶数，
 // 最多前 60 秒，GifRules），每帧八叉树量化成 ≤ 256 色 + 局部调色板，交给 GifWriter 流式写出循环 GIF。
+// 小 / 中 / 大三档（PLAN-v76）：设置 › 录制「GIF 大小」，右键「转成 GIF ▸」选一档就记住；转的是开始那一刻记着的。量化和写帧在线程池上
+// （大的一帧一百多万个像素，留在界面上会一顿一顿的）。
 // 一段同时只做一件、不同的段各转各的（VideoJobs，同 mac）；写到 %TEMP%\kitty-video\ 里，转好挪成「<原名>.gif」（重名加序号，不覆盖）。
 // 进度写在 GifService.Progress（最近报的那一段）；托盘那一项显示「转 GIF 43%」；进度提示上能取消（只取消这一段）。
 // 录制条开着「GIF」时停下后也走这里（mac 0.11.0 issue #73）：note 是先说的一句（录满 1 分钟自动停了）；转不成 / 取消交回 null，
@@ -9,6 +11,7 @@
 using System.Runtime.InteropServices.WindowsRuntime;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
+using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics.Imaging;
 using Windows.Media.Editing;
 using Windows.Storage;
@@ -22,6 +25,30 @@ internal static class GifService
     private static readonly Dictionary<string, CancellationTokenSource> Jobs = new(StringComparer.OrdinalIgnoreCase);
 
     public static double Progress { get; private set; }
+
+    /// <summary>现在记着的是哪一档（设置 RecordGifSize）。</summary>
+    public static GifSize Size => GifRules.Size(SettingsService.Current.RecordGifSize);
+
+    /// <summary>
+    /// 右键「转成 GIF ▸」（卡片、晾衣绳、截图历史共用，mac ShelfCard.gifMenu）：三档，打勾的是上次那档；选一档就记住、按它转。
+    /// </summary>
+    public static MenuFlyoutSubItem Menu(Action convert)
+    {
+        var menu = new MenuFlyoutSubItem { Text = T("转成 GIF") };
+        foreach (var size in Enum.GetValues<GifSize>())
+        {
+            var item = new ToggleMenuFlyoutItem { Text = GifRules.MenuTitle(size), IsChecked = size == Size };
+            item.Click += (_, _) =>
+            {
+                SettingsService.Current.RecordGifSize = GifRules.Key(size);
+                SettingsService.Save();
+                convert();
+            };
+            menu.Items.Add(item);
+        }
+
+        return menu;
+    }
 
     public static bool IsRunning => Jobs.Count > 0;
 
@@ -75,20 +102,22 @@ internal static class GifService
                 longNote = T("只转前 60 秒");
             }
 
-            var target = GifRules.TargetSize((int)properties.Width, (int)properties.Height);
-            var frames = GifRules.FrameCount(clip.OriginalDuration.TotalSeconds);
+            // 读一次记着：转到一半换了档不管
+            var size = Size;
+            var target = GifRules.TargetSize((int)properties.Width, (int)properties.Height, size);
+            var frames = GifRules.FrameCount(clip.OriginalDuration.TotalSeconds, size);
             if (frames == 0)
             {
                 throw new InvalidDataException(T("视频里没有画面"));
             }
 
             using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.Read))
-            using (var writer = new GifWriter(stream, target.Width, target.Height, GifRules.FrameDelay))
+            using (var writer = new GifWriter(stream, target.Width, target.Height, GifRules.FrameDelay(size)))
             {
                 for (var index = 0; index < frames; index++)
                 {
                     cancel.Token.ThrowIfCancellationRequested();
-                    var secondsAt = index / (double)GifRules.TargetFps;
+                    var secondsAt = index / (double)GifRules.Fps(size);
                     using var image = await composition.GetThumbnailAsync(
                         TimeSpan.FromSeconds(secondsAt), target.Width, target.Height,
                         VideoFramePrecision.NearestFrame);
@@ -100,8 +129,11 @@ internal static class GifService
                         throw new InvalidDataException(T("没能写入 GIF 文件"));
                     }
 
-                    var (indices, palette) = OctreeQuantizer.Quantize(bgra, target.Width, target.Height);
-                    writer.AddFrameWithPalette(indices, palette);
+                    await Task.Run(() =>
+                    {
+                        var (indices, palette) = OctreeQuantizer.Quantize(bgra, target.Width, target.Height);
+                        writer.AddFrameWithPalette(indices, palette);
+                    });
                     Progress = (double)(index + 1) / frames;
                     var percent = (int)(Progress * 100);
                     if (percent != shownPercent && !cancel.IsCancellationRequested)
@@ -123,8 +155,8 @@ internal static class GifService
             // 存成「<原名>.gif」，重名加序号（同 mac savedURL），不覆盖别人的文件
             var final = GifRules.OutputPath(source);
             await Task.Run(() => File.Move(temporary, final));
-            var size = new FileInfo(final).Length;
-            Log.Info($"video.gif size={size}");
+            var bytes = new FileInfo(final).Length;
+            Log.Info($"video.gif size={GifRules.Key(size)} bytes={bytes}");
             _ = ShotHistory.RecordFileAsync(final, ShotKind.Gif);
             if (showCard)
             {
@@ -132,7 +164,7 @@ internal static class GifService
             }
 
             // 结果带第一帧的小图（mac 结果岛的前导小图）
-            NoticeHost.ShowWithImage(T("已存成 GIF"), longNote is null ? Sizes.Text(size) : $"{longNote} · {Sizes.Text(size)}", NoticeTone.Success,
+            NoticeHost.ShowWithImage(T("已存成 GIF"), longNote is null ? Sizes.Text(bytes) : $"{longNote} · {Sizes.Text(bytes)}", NoticeTone.Success,
                 await VideoJobs.PosterAsync(final, gif: true), NoticeActions.Reveal(final), NoticeActions.Open(final));
             return final;
         }

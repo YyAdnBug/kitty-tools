@@ -1,5 +1,6 @@
 // 设置 › 录制「录哪个麦克风」的设备列表（PLAN-v11 F12）：WinRT 的 DeviceInformation 列出启用着的录音设备，
 // Id 换成 WASAPI 的端点 Id（Core/AudioEndpoints），录屏、录音时 WasaCapture 按它打开。列不出来时只有「跟随系统」。
+// 都在线程池上列、上次的记着（PLAN-v76）：驱动答得慢、蓝牙刚连上时要等一会儿。
 // NameInUseAsync：这一次用的是哪一个的名字（录音控制条计时下面那一行，PLAN-v43 R226，mac 第七轮体检 N8）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -9,7 +10,18 @@ namespace KittyTools;
 
 internal static class AudioDevices
 {
+    /// <summary>上次列出来的（这次运行还没列过是 null）：设置页打开先画它，不从空的开始（PLAN-v76，mac RecordTab）。</summary>
+    public static IReadOnlyList<(string Id, string Name)>? Known { get; private set; }
+
+    /// <summary>在线程池上列：驱动答得慢时界面不跟着等。</summary>
     public static async Task<IReadOnlyList<(string Id, string Name)>> MicrophonesAsync()
+    {
+        var devices = await Task.Run(() => ListAsync());
+        Known = devices;
+        return devices;
+    }
+
+    private static async Task<IReadOnlyList<(string Id, string Name)>> ListAsync()
     {
         var result = new List<(string Id, string Name)>();
         try
@@ -39,7 +51,9 @@ internal static class AudioDevices
     /// 「Hands-Free」「Bluetooth」「蓝牙」「免提」（PLAN-v43 C8，mac 提示「蓝牙耳机麦克风会变成通话音质」）。
     /// ponytail: 名字那条是兜底的猜法，读得到枚举器名就不用它。
     /// </summary>
-    public static async Task<(string Name, bool Bluetooth)?> InUseAsync(string? chosen)
+    public static Task<(string Name, bool Bluetooth)?> InUseAsync(string? chosen) => Task.Run(() => FindInUseAsync(chosen));
+
+    private static async Task<(string Name, bool Bluetooth)?> FindInUseAsync(string? chosen)
     {
         var devices = new List<(string Id, string Name, bool Bluetooth)>();
         try

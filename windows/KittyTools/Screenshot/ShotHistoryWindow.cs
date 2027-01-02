@@ -1312,8 +1312,15 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         menu.Items.Clear();
         // 图标和键位只写在窗口右边那一列（mac 的右键菜单两样都没有）
-        foreach (var (_, title, _, action, enabled, danger) in actions)
+        foreach (var (glyph, title, _, action, enabled, danger) in actions)
         {
+            if (glyph == Glyphs.Gif)
+            {
+                // 右键里是三档的子菜单，右边那一列直接按上次那档转（PLAN-v76，同 mac）
+                menu.Items.Add(GifService.Menu(action));
+                continue;
+            }
+
             var entry = new MenuFlyoutItem { Text = title, IsEnabled = enabled };
             if (danger)
             {
@@ -1332,7 +1339,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
     /// <summary>
     /// 一条能做的操作（右边那一列和右键菜单是同一份），后面写着它的键。顺序、叫法照 mac（复查 A8 H16 / H17）：录制的是打开、拷贝、共享…、
-    /// 转成 GIF、压缩（压缩出来的那段没有）、修剪…、在资源管理器中显示、删除；没存成文件的「在资源管理器中显示」灰着（mac hasFile）；删除就叫「删除」（不问，放得回来）。
+    /// 上传并拷贝链接（截图功能关着时没有）、转成 GIF、压缩（压缩出来的那段没有）、修剪…、在资源管理器中显示、删除；没存成文件的「在资源管理器中显示」灰着（mac hasFile）；删除就叫「删除」（不问，放得回来）。
     /// </summary>
     private List<(string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger)> Actions(ShotItem item)
     {
@@ -1346,6 +1353,11 @@ internal sealed partial class ShotHistoryWindow : Window
                 (Glyphs.Copy, T("拷贝"), "Ctrl+C", () => CopyFile(item), true, false),
                 (Glyphs.Share, T("共享…"), null, () => _ = ShareAsync(item), true, false),
             };
+            if (Features.IsOn(Feature.Screenshot))
+            {
+                recording.Add((Glyphs.Upload, T("上传并拷贝链接"), null, () => _ = UploadAsync(item), true, false));
+            }
+
             // 录屏的转 GIF / 压缩（第四轮体检 U1）：以前只在角落卡上（卡滑走就找不到）和托盘里「最近录的那一段」。
             if (item.Kind == ShotKind.Video)
             {
@@ -1560,9 +1572,21 @@ internal sealed partial class ShotHistoryWindow : Window
             preview: ScreenshotOutput.NoticeImage(ShotHistory.ThumbnailPath(item.Id)));
     }
 
-    /// <summary>上传并拷贝链接（PLAN-v51，截图历史、晾衣绳）：传的是成品（没画标注时就是原图）。</summary>
+    /// <summary>上传并拷贝链接（PLAN-v51，截图历史、晾衣绳）：传的是成品（没画标注时就是原图）；录制的传那个文件（PLAN-v76）。</summary>
     internal static async Task UploadAsync(ShotItem item)
     {
+        if (ShotHistoryRules.IsRecording(item.Kind))
+        {
+            if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
+            {
+                NoticeHost.ShowWith(T("文件已经不在了"), string.Empty, NoticeTone.Warning, Glyphs.MissingFolder, null);
+                return;
+            }
+
+            await ShotUploader.RunFileAsync(file, ScreenshotOutput.NoticeImage(ShotHistory.ThumbnailPath(item.Id)));
+            return;
+        }
+
         if (await OutputAsync(item) is not { } png)
         {
             return;

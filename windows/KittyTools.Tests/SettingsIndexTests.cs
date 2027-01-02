@@ -290,6 +290,15 @@ public sealed class SettingsIndexTests
         Assert.AreEqual("通用 › 托盘", SettingsIndex.Location(SettingsIndex.Find("general.homeTiles")!));
     }
 
+    /// <summary>录制那两件（PLAN-v76，mac usersWordsFindTheRow）：嫌 GIF 糊、太大，想要录屏的链接。</summary>
+    [TestMethod]
+    public void UsersWordsFindTheRecordingRows()
+    {
+        Assert.AreEqual("record.gifSize", SettingsIndex.Matching("动图", SidebarPages)[0].Id);
+        Assert.IsTrue(SettingsIndex.Matching("文件太大", SidebarPages).Any(item => item.Id == "record.gifSize"));
+        Assert.IsTrue(SettingsIndex.Matching("录屏上传", SidebarPages).Any(item => item.Id == "screenshot.uploadService"));
+    }
+
     [TestMethod]
     public void SubpageAndAdvancedNamesFindTheirFirstRow()
     {

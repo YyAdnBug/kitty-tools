@@ -7,7 +7,9 @@
 // - 对象名 = 前缀 / 年 / 月 / 日 / 时分秒-6 位随机.扩展名（本地时间；同一秒里撞上的概率约二十亿分之一）。
 // - 跳转一律不跟（签过名的头不交给别的主机，client 是 AllowAutoRedirect = false）：3xx 认成「存储桶不在这个接入地址上」。
 // - 日志只写种类和状态码（ShotUploadFailure.Logged），不写地址、系统给的原因；密钥只在内存里。
-// ponytail: 一次 PUT 传完，不分片、不后台续传，退出就断了（截图几百 KB 到几十 MB，S3 单次上限 5 GB）。要传录屏这种大文件时再上分片上传。
+// - 录屏、录音、GIF（PLAN-v76，mac ShotUpload.Body.file）：从磁盘边读边传（UploadSource），时限放宽；链接的 Markdown / HTML 写法按扩展名换
+//   （视频、录音不是图）。只手动传，不跟着「截完自动上传」。
+// ponytail: 一次 PUT 传完，不分片、不后台续传，退出、断网就要从头传（S3 单次上限 5 GB，超了服务器回 EntityTooLarge）。真有人传几个 GB 再上分片上传。
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
@@ -153,6 +155,9 @@ public enum ShotUploadError
     Rejected,
 
     WebDav,
+
+    /// <summary>录制的文件读不到（被移走了、盘拔了）。</summary>
+    Unreadable,
 }
 
 public sealed record ShotUploadFailure(ShotUploadError Error, int Status = 0, string? Code = null, WebDavFailure? Dav = null)
@@ -168,6 +173,7 @@ public sealed record ShotUploadFailure(ShotUploadError Error, int Status = 0, st
     {
         ShotUploadError.NotConfigured => T("上传的设置不全"),
         ShotUploadError.Rejected => Refused,
+        ShotUploadError.Unreadable => T("读不到这个文件"),
         _ => (Dav ?? new WebDavFailure(WebDavError.Offline)).Message,
     };
 
@@ -225,6 +231,11 @@ public static partial class ShotUpload
     private const int IdleMilliseconds = 30_000;
 
     private const int LongestMilliseconds = 300_000;
+
+    /// <summary>传录制的文件：几百 MB 传得久，传完服务器收拾也慢一些——2 分钟没动静才算超时，整个最多一天（同 mac fileSession）。</summary>
+    private const int FileIdleMilliseconds = 120_000;
+
+    private const int FileLongestMilliseconds = 24 * 3600 * 1000;
 
     /// <summary>传到哪（设置那一行的副标题）：S3「存储桶 · 主机」，WebDAV「主机/文件夹」；没填全是 null。不看凭据管理器：缺了密钥上传时再说。</summary>
     public static string? Destination(string? service, ShotUploadS3? s3, ShotUploadDav? dav)
@@ -331,18 +342,32 @@ public static partial class ShotUpload
     public static string? Link(ShotUploadDav config, IReadOnlyList<string> key)
         => BaseUrl(config.PublicUrl) is { } root ? root + "/" + Encoded(key) : config.FolderUrl is { } folder ? folder.AbsoluteUri + Encoded(key) : null;
 
-    /// <summary>「链接拷贝成」（设置 shotUploadFormat：url / markdown / html，同 mac；认不出来当网址）。</summary>
-    public static string LinkText(string? format, string link) => format switch
+    /// <summary>
+    /// 「链接拷贝成」（设置 shotUploadFormat：url / markdown / html，同 mac；认不出来当网址）。截图、GIF 是图；录屏、录音没有图的写法：
+    /// Markdown 给一个链接，HTML 给播放器（按扩展名认）。
+    /// </summary>
+    public static string LinkText(string? format, string link)
     {
-        "markdown" => $"![]({link})",
-        "html" => $"<img src=\"{link}\">",
-        _ => link,
-    };
+        var name = link[(link.LastIndexOf('/') + 1)..];
+        var kind = ContentType(name[(name.LastIndexOf('.') + 1)..]).Split('/')[0];
+        var plays = kind is "video" or "audio";
+        return format switch
+        {
+            "markdown" => plays ? $"[{name}]({link})" : $"![]({link})",
+            "html" => plays ? $"<{kind} src=\"{link}\" controls></{kind}>" : $"<img src=\"{link}\">",
+            _ => link,
+        };
+    }
 
+    /// <summary>扩展名（小写、不带点）→ 内容类型。</summary>
     public static string ContentType(string extension) => extension switch
     {
         "png" => "image/png",
         "jpg" => "image/jpeg",
+        "gif" => "image/gif",
+        "mp4" => "video/mp4",
+        "mov" => "video/quicktime",
+        "m4a" => "audio/mp4",
         _ => "text/plain; charset=utf-8",
     };
 
@@ -357,12 +382,17 @@ public static partial class ShotUpload
 
     // ---- 网络 ----
 
+    public static Task<string> UploadAsync(
+        byte[] data, IReadOnlyList<string> key, string type, ShotUploadTarget target, WebDavTransport transport,
+        Action<int>? percent, CancellationToken cancel)
+        => UploadAsync(UploadSource.Of(data), key, type, target, transport, percent, cancel);
+
     /// <summary>
-    /// 传一个文件，交回拷进剪贴板的链接。percent：传了百分之几，变了才报（在发请求的线程上调）。没成抛 ShotUploadException，用户取消抛
-    /// OperationCanceledException。算哈希、签名都在调用的线程上：调用方放到主线程外。
+    /// 传一份截图或一个文件，交回拷进剪贴板的链接。percent：传了百分之几，变了才报（在发请求的线程上调）。没成抛 ShotUploadException，用户取消抛
+    /// OperationCanceledException。算哈希、签名都在调用的线程上：调用方放到主线程外。source 归调用方关。
     /// </summary>
     public static async Task<string> UploadAsync(
-        byte[] data, IReadOnlyList<string> key, string type, ShotUploadTarget target, WebDavTransport transport,
+        UploadSource source, IReadOnlyList<string> key, string type, ShotUploadTarget target, WebDavTransport transport,
         Action<int>? percent, CancellationToken cancel)
     {
         var link = target.S3 is { } config ? Link(config, key) : target.Dav is { } dav ? Link(dav, key) : null;
@@ -374,14 +404,25 @@ public static partial class ShotUpload
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         var started = Environment.TickCount64;
         var last = -1;
+        var (idle, longest) = source.IsFile ? (FileIdleMilliseconds, FileLongestMilliseconds) : (IdleMilliseconds, LongestMilliseconds);
 
-        // 有动静就从头数「多久没动静」；整个最多 5 分钟
-        void Alive() => limit.CancelAfter((int)Math.Clamp(LongestMilliseconds - (Environment.TickCount64 - started), 0, IdleMilliseconds));
+        // 有动静就从头数「多久没动静」；整个最多 longest
+        void Alive()
+        {
+            try
+            {
+                limit.CancelAfter((int)Math.Clamp(longest - (Environment.TickCount64 - started), 0, idle));
+            }
+            catch (ObjectDisposedException)
+            {
+                // 服务器没等收完就回了：这一趟已经走完，剩下的那几块不用再数（同 WebDav.SendOnceAsync）
+            }
+        }
 
         void Sent(long bytes)
         {
             Alive();
-            var now = (int)(bytes * 100 / Math.Max(1, data.Length));
+            var now = (int)(bytes * 100 / Math.Max(1, source.Length));
             if (now != last)
             {
                 last = now;
@@ -394,7 +435,7 @@ public static partial class ShotUpload
         {
             if (target.S3 is { } s3)
             {
-                await SendAsync(transport.Basic, HttpMethod.Put, s3, target.Secret, key, data, type, Sent, limit.Token);
+                await SendAsync(transport.Basic, HttpMethod.Put, s3, target.Secret, key, source, type, Alive, Sent, limit.Token);
                 return link;
             }
 
@@ -402,7 +443,7 @@ public static partial class ShotUpload
             var server = new WebDav(new WebDavAccount(folder, target.Dav.UserName, target.Secret), transport, limit.Token);
             await server.MakeFoldersAsync();
             Alive();
-            await server.PutAsync(new[] { key[key.Count - 1] }, data, type: type, sent: Sent);
+            await server.PutAsync(new[] { key[key.Count - 1] }, source, type: type, sent: Sent);
             return link;
         }
         catch (WebDavException ex)
@@ -432,7 +473,8 @@ public static partial class ShotUpload
         {
             if (target.S3 is { } s3)
             {
-                await SendAsync(transport.Basic, HttpMethod.Delete, s3, target.Secret, key, Array.Empty<byte>(), null, null, limit.Token);
+                await SendAsync(
+                    transport.Basic, HttpMethod.Delete, s3, target.Secret, key, UploadSource.Of(Array.Empty<byte>()), null, null, null, limit.Token);
             }
             else if (target.Dav is { FolderUrl: { } folder } dav)
             {
@@ -445,12 +487,16 @@ public static partial class ShotUpload
         }
     }
 
-    /// <summary>发一个签好名的 S3 请求；2xx 以外的抛 Rejected。type 是 null 的不带正文（DELETE）。</summary>
+    /// <summary>
+    /// 发一个签好名的 S3 请求；2xx 以外的抛 Rejected。type 是 null 的不带正文（DELETE）。先把整个正文读一遍算哈希（签名里要），读不到就一个请求都不发；
+    /// alive：算哈希时读了一块就调。
+    /// </summary>
     private static async Task SendAsync(
         HttpMessageInvoker client, HttpMethod method, ShotUploadS3 config, string secret, IReadOnlyList<string> key,
-        byte[] body, string? type, Action<long>? sent, CancellationToken cancel)
+        UploadSource body, string? type, Action? alive, Action<long>? sent, CancellationToken cancel)
     {
         var url = RequestUrl(config, key) ?? throw new ShotUploadException(new ShotUploadFailure(ShotUploadError.NotConfigured));
+        var hash = await body.Sha256HexAsync(alive, cancel);
         using var request = new HttpRequestMessage(method, url);
         if (type is not null)
         {
@@ -460,7 +506,7 @@ public static partial class ShotUpload
         }
 
         var signed = SigV4.Headers(
-            method.Method, url, type, TranslateSigning.Sha256Hex(body), config.KeyId, secret, config.RegionName, DateTimeOffset.UtcNow);
+            method.Method, url, type, hash, config.KeyId, secret, config.RegionName, DateTimeOffset.UtcNow);
         foreach (var (name, value) in signed)
         {
             // 内容类型在正文上
@@ -482,14 +528,12 @@ public static partial class ShotUpload
 /// <summary>要传的正文：一块一块写出去，写一块报一次发了多少字节。</summary>
 internal sealed class UploadContent : HttpContent
 {
-    private const int Chunk = 64 << 10;
-
-    private readonly byte[] _data;
+    private readonly UploadSource _source;
     private readonly Action<long>? _sent;
 
-    public UploadContent(byte[] data, string type, Action<long>? sent)
+    public UploadContent(UploadSource source, string type, Action<long>? sent)
     {
-        _data = data;
+        _source = source;
         _sent = sent;
         // 不过一遍解析：签名签的是这几个字，发出去的要一字不差
         Headers.TryAddWithoutValidation("Content-Type", type);
@@ -498,19 +542,17 @@ internal sealed class UploadContent : HttpContent
     protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
         => SerializeToStreamAsync(stream, context, CancellationToken.None);
 
-    protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken)
-    {
-        for (var offset = 0; offset < _data.Length; offset += Chunk)
-        {
-            var count = Math.Min(Chunk, _data.Length - offset);
-            await stream.WriteAsync(_data.AsMemory(offset, count), cancellationToken);
-            _sent?.Invoke(offset + count);
-        }
-    }
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken)
+        => _source.ReadAsync(
+            async (block, done) =>
+            {
+                await stream.WriteAsync(block, cancellationToken);
+                _sent?.Invoke(done);
+            }, cancellationToken);
 
     protected override bool TryComputeLength(out long length)
     {
-        length = _data.Length;
+        length = _source.Length;
         return true;
     }
 }

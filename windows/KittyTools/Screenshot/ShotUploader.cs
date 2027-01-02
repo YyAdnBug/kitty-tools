@@ -1,10 +1,11 @@
-// 截图「上传并拷贝链接」（PLAN-v51，照 mac ShotUpload.run / deliver）：入口（角落缩略图、晾衣绳、截图历史、钉图的右键，和截完自动上传）都到这里——
-// 拼出传到哪（设置 + 凭据管理器）、出进度提示、按存出去的格式编一份、交给 Core ShotUpload 传、把链接拷进剪贴板。
+// 截图、录屏、录音、GIF「上传并拷贝链接」（PLAN-v51，照 mac ShotUpload.run / deliver；录制的 PLAN-v76）：入口（角落缩略图、晾衣绳、截图历史、
+// 钉图的右键，和截完自动上传）都到这里——拼出传到哪（设置 + 凭据管理器）、出进度提示、截图按存出去的格式编一份（录制的就是那个文件，
+// 从磁盘边读边传）、交给 Core ShotUpload 传、把链接拷进剪贴板。录制的只手动传，不跟着「截完自动上传」。
 // - 没配好：手动点的打开 设置 › 截图 › 上传，自动的只出一条提示，不替人开窗口。
 // - 传完时剪贴板从开始到现在没被动过才写链接；动过（又截了一张、在别处拷了字）就不冲掉它，提示上给「拷贝链接」。
 // - 几张一起传各传各的，提示上是最后开始的那张的进度和取消（ponytail: 前面那几张没有按钮能取消了，同 mac）。进度只改还露着的那一条：
 //   别的提示出来了、点 × 关掉了都不再冒出来，传完的结果照常出。
-// - 日志只写字节数、出错的种类和状态码，不写地址、名字。
+// - 日志只写扩展名、字节数、出错的种类和状态码，不写地址、名字。
 using KittyTools.Core;
 using KittyTools.Core.Sync;
 using KittyTools.Infrastructure;
@@ -36,7 +37,31 @@ internal static class ShotUploader
     }
 
     /// <summary>传一张截图、把链接拷进剪贴板。png 是编好的成品，scale 是截的那块屏的缩放（按 100% 存时要）。UI 线程上调。</summary>
-    public static async Task RunAsync(byte[] png, double scale, bool automatic = false)
+    public static Task RunAsync(byte[] png, double scale, bool automatic = false)
+    {
+        // 格式按开始这一刻的
+        var format = ScreenshotOutput.Format;
+        return DeliverAsync(
+            format.Extension.TrimStart('.'),
+            () => PreviewAsync(png),
+            async () => await ScreenshotOutput.ExportAsync(png, scale, format) is { } data ? UploadSource.Of(data) : null,
+            () => _ = RunAsync(png, scale),
+            automatic);
+    }
+
+    /// <summary>传一个录制的文件（录屏、录音、GIF），把链接拷进剪贴板（PLAN-v76，mac ShotUpload.run(file:)）。image 是提示左边的小图。UI 线程上调。</summary>
+    public static Task RunFileAsync(string file, ImageSource? image)
+        => DeliverAsync(
+            Path.GetExtension(file).TrimStart('.').ToLowerInvariant(),
+            () => Task.FromResult(image),
+            () => Task.Run<UploadSource?>(() => UploadSource.Open(file)),
+            () => _ = RunFileAsync(file, image),
+            automatic: false);
+
+    /// <param name="extension">传上去叫什么后缀（小写、不带点），内容类型和链接的写法也看它。</param>
+    /// <param name="open">要传的正文；null = 没能编出来。</param>
+    private static async Task DeliverAsync(
+        string extension, Func<Task<ImageSource?>> loadPreview, Func<Task<UploadSource?>> open, Action retry, bool automatic)
     {
         if (!Features.IsOn(Feature.Screenshot))
         {
@@ -59,11 +84,10 @@ internal static class ShotUploader
             return;
         }
 
-        // 都按开始这一刻的：格式、链接的样子、剪贴板
-        var format = ScreenshotOutput.Format;
+        // 都按开始这一刻的：链接的样子、剪贴板
         var linkFormat = settings.ShotUploadFormat;
         var clipboard = ClipboardWriter.ContentSequence;
-        var preview = PreviewAsync(png);
+        var preview = loadPreview();
         var queue = DispatcherQueue.GetForCurrentThread();
         // 不 Dispose：提示上的「取消」晚点一下也不会碰到释放掉的对象（同 GifService）
         var cancel = new CancellationTokenSource();
@@ -81,19 +105,19 @@ internal static class ShotUploader
 
         try
         {
-            if (await ScreenshotOutput.ExportAsync(png, scale, format) is not { } data)
+            using var source = await open();
+            if (source is null)
             {
                 NoticeHost.Show(T("上传失败"), T("没能编码这张截图"), NoticeTone.Error);
                 return;
             }
 
             cancel.Token.ThrowIfCancellationRequested();
-            var extension = format.Extension.TrimStart('.');
             var key = ShotUpload.ObjectKey(target.Prefix, DateTime.Now, extension);
             // 哈希、签名、发都在线程池上
             var link = await Task.Run(() => ShotUpload.UploadAsync(
-                data, key, ShotUpload.ContentType(extension), target, WebDavTransport.CreateForUpload(), Report, cancel.Token));
-            Log.Info($"upload.done bytes={data.Length}");
+                source, key, ShotUpload.ContentType(extension), target, WebDavTransport.CreateForUpload(), Report, cancel.Token));
+            Log.Info($"upload.done ext={extension} bytes={source.Length}");
             var image = await preview;
             var text = ShotUpload.LinkText(linkFormat, link);
             if (ClipboardWriter.ContentSequence == clipboard)
@@ -112,9 +136,9 @@ internal static class ShotUploader
         catch (Exception ex)
         {
             var failure = (ex as ShotUploadException)?.Failure ?? new ShotUploadFailure(ShotUploadError.Network);
-            Log.Warn($"upload.failed {failure.Logged} {ex.GetType().Name}");
+            Log.Warn($"upload.failed ext={extension} {failure.Logged} {ex.GetType().Name}");
             NoticeHost.Show(T("上传失败"), failure.Message, NoticeTone.Error,
-                failure.NeedsSettings ? SettingsAction() : new NoticeAction(T("重试"), () => _ = RunAsync(png, scale)));
+                failure.NeedsSettings ? SettingsAction() : new NoticeAction(T("重试"), retry));
         }
     }
 

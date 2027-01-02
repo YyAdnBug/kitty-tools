@@ -410,7 +410,7 @@ public static class ClotheslineLayout
 
     /// <summary>
     /// 右键菜单（mac ClotheslineModel.menu，一组一节、节间分隔线）：截图「改标注 / 拷贝 / 存储 / 共享… / 上传并拷贝链接 / 钉图 /（存过的）在资源管理器中显示 /
-    /// 在历史里看 ｜（挂着两张以上截图时）全部存储 ｜ 固定或取消固定 / 取下 ｜ 从历史里删掉」；录制的没有图，只有「拷贝 / 共享… /（录屏）转成 GIF、
+    /// 在历史里看 ｜（挂着两张以上截图时）全部存储 ｜ 固定或取消固定 / 取下 ｜ 从历史里删掉」；录制的没有图，只有「拷贝 / 共享… / 上传并拷贝链接 /（录屏）转成 GIF、
     /// 压缩（压缩出来的那段不再压）/ 打开 /（录屏）修剪… / 在资源管理器中显示 / 在历史里看」（mac 的转文字 Windows 没有；修剪 PLAN-v43 起有，位置同 mac）。
     /// 截图这个功能关着时绳子整个没了，这里仍按开关给上传、钉图（同 mac）。
     /// </summary>
@@ -421,6 +421,11 @@ public static class ClotheslineLayout
         if (ShotHistoryRules.IsRecording(kind))
         {
             var first = new List<ShelfCommand> { ShelfCommand.Copy, ShelfCommand.Share };
+            if (screenshotOn)
+            {
+                first.Add(ShelfCommand.Upload);
+            }
+
             if (kind == ShotKind.Video)
             {
                 first.Add(ShelfCommand.Gif);

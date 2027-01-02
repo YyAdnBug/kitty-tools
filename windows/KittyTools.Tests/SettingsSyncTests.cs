@@ -63,6 +63,7 @@ public sealed class SettingsSyncTests
         "finderMenuExtract", "finderTrashAfterExtract",
         // mac 0.11.0 834b2e99 录制条的「GIF」开关（PLAN-v43）
         "screenRecordGIF",
+        "screenRecordGIFSize", // mac 40e82989（PLAN-v76）
         // mac 0.11.0 访达右键下一版（9aa606bc、10d837a8、5647cab4；PLAN-v45）：复制到、两项图片的、每一项放不放第一层、菜单图标
         "finderMenuCopyTo", "finderMenuTranslateText", "finderMenuPin",
         "finderMenuTopNewFile", "finderMenuTopCopyPath", "finderMenuTopCopyName", "finderMenuTopCopyText", "finderMenuTopTransfer",

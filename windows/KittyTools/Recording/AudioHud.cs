@@ -5,7 +5,7 @@
 // 录着：[● 0:42][没听到声音][电平] ｜ [⏸] ｜ [✕][■]：红点 8 呼吸、计时 13 号半粗逐位滚（TickerText），计时下面一行 11 号次要色写这一次用的
 //   麦克风（mac 第七轮体检 N8，最宽 160、只录系统声音时没有）；电平是最近 3 s 的 24 根竖条（每根 2 宽、间隔 2，96 × 20，−50 dB 2 高、0 dB 20 高，
 //   最新一根白、往左渐淡，过了 −1 dB 的橙色）；开头 5 s 一直没声音（录了麦克风时）出橙字「没听到声音」、有声音就收起；断了一路时那里写哪一路断了。
-//   ⏸ / ▶ 暂停继续（暂停时红点换暂停记号、计时变灰、电平冻住变淡）；✕ 放弃点两下（第一下变危险色）；■ 停止。
+//   ⏸ / ▶ 暂停继续（暂停时红点换暂停记号、计时变灰、电平冻住变淡）；✕ 放弃点两下（第一下变危险色，双击不算两下；移到回收站，提示上能放回）；■ 停止。
 //   从待录开始的头一小段（系统的双击间隔）不认 ■：免得双击 ● 刚开始录就停了（mac ignoresStop）。
 // 位置：离底 24（同 mac）。
 // 按了开始、设备还没开起来时（SetStarting，mac setStarting）：两个开关和 ● 变淡点不动，✕ 还能点 = 不录了；开起来了才换成录着的样子。
@@ -74,8 +74,8 @@ internal sealed partial class AudioHud
 
     /// <summary>开录以来听到过声音没有（「没听到声音」）。</summary>
     private bool _heard;
-    private bool _armed;
-    private long _armedAt;
+    /// <summary>✕ 什么时候点的第一下（还红着）；过了 2 秒恢复成 null。</summary>
+    private long? _armedAt;
     /// <summary>从待录切成录着的那一刻（不认 ■ 的那一小段从这里算；直接开始的是 0，不挡）。</summary>
     private long _startedFromReady;
 
@@ -213,7 +213,7 @@ internal sealed partial class AudioHud
             UpdatePause();
             HudParts.Announce(_root!, AudioHost.IsPaused ? T("已暂停") : T("已继续"));
         });
-        _discard = HudParts.Icon(Glyphs.Close, T("放弃录音（不保存）"), T("放弃录音"));
+        _discard = HudParts.Icon(Glyphs.Close, T("放弃录音（移到回收站）"), T("放弃录音"));
         _discard.Click += (_, _) => Discard();
         var stopKey = HotKeyManager.FormatFor(HotKeyActions.Audio);
         var stop = HudParts.Stop(stopKey == "未设置" ? T("停止并保存") : T("停止并保存（{0}）", stopKey), T("停止并保存"));
@@ -455,9 +455,9 @@ internal sealed partial class AudioHud
             }
         }
 
-        if (_armed && Environment.TickCount64 - _armedAt > 2000)
+        if (_armedAt is { } armed && Environment.TickCount64 - armed > RecorderRules.DiscardWindowMs)
         {
-            _armed = false;
+            _armedAt = null;
         }
 
         UpdatePause();
@@ -521,9 +521,9 @@ internal sealed partial class AudioHud
             Motion.Fade(_timer, paused ? (float)HudParts.PausedOpacity : 1f, MotionCurves.CrossfadeSeconds);
         }
 
-        HudParts.SetIcon(_discard, Glyphs.Close, _armed ? HudParts.Danger : HudParts.Text);
-        HudParts.Describe(_discard, _armed ? T("再点一次放弃，不会保存") : T("放弃录音（不保存）"),
-            _armed ? T("再点一次放弃") : T("放弃录音"));
+        HudParts.SetIcon(_discard, Glyphs.Close, _armedAt is not null ? HudParts.Danger : HudParts.Text);
+        HudParts.Describe(_discard, _armedAt is not null ? T("再点一次放弃，会移到回收站") : T("放弃录音（移到回收站）"),
+            _armedAt is not null ? T("再点一次放弃") : T("放弃录音"));
         HudParts.Describe(_close, AudioHost.HoldsEscape ? T("关闭（Esc）") : T("关闭"), T("关闭"));
         var spoken = ShelfCardRules.Spoken((int)(AudioHost.ElapsedMs / 1000));
         AutomationProperties.SetHelpText(_root, _pending ? T("还没开始录") : paused ? T("已暂停，已录 {0}", spoken) : T("已录 {0}", spoken));
@@ -586,19 +586,21 @@ internal sealed partial class AudioHud
         HudParts.Announce(_root, T("系统声音：{0}，麦克风：{1}", systemOn ? T("开") : T("关"), microphoneOn ? T("开") : T("关")));
     }
 
-    /// <summary>✕ 放弃：录着时点两下（2 s 内）才放弃，第一下变危险色「再点一次放弃，不会保存」（同录屏的控制条）。</summary>
+    /// <summary>✕ 放弃：录着时点两下（2 s 内，双击不算两下）才放弃，第一下变危险色「再点一次放弃，会移到回收站」（同录屏的控制条）。</summary>
     private void Discard()
     {
         var now = Environment.TickCount64;
-        if (_armed && now - _armedAt <= 2000)
+        switch (RecorderRules.PressDiscard(_armedAt, now, GetDoubleClickTime()))
         {
-            AudioHost.Abandon();
-            return;
+            case DiscardPress.Discard:
+                AudioHost.Abandon();
+                return;
+            case DiscardPress.Ignore:
+                return;
         }
 
-        _armed = true;
         _armedAt = now;
-        HudParts.Announce(_root, T("再点一次放弃，不会保存"));
+        HudParts.Announce(_root, T("再点一次放弃，会移到回收站"));
         UpdatePause();
     }
 }

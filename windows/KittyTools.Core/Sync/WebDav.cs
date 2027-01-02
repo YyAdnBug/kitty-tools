@@ -392,8 +392,13 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
     }
 
     /// <summary>写一个文件；ifAbsent：已经有了就不写（抛 Exists）；sent：发了多少字节（在发请求的线程上调）。</summary>
-    public async Task PutAsync(
+    public Task PutAsync(
         IReadOnlyList<string> path, byte[] data, bool ifAbsent = false, string type = "application/octet-stream", Action<long>? sent = null)
+        => PutAsync(path, UploadSource.Of(data), ifAbsent, type, sent);
+
+    /// <summary>同上，正文是一份 UploadSource（录制的文件边读边传，PLAN-v76）。</summary>
+    public async Task PutAsync(
+        IReadOnlyList<string> path, UploadSource data, bool ifAbsent = false, string type = "application/octet-stream", Action<long>? sent = null)
     {
         var headers = ifAbsent ? new[] { ("If-None-Match", "*") } : Array.Empty<(string, string)>();
         var reply = await SendAsync(

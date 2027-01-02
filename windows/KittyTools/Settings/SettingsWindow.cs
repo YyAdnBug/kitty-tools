@@ -4056,21 +4056,16 @@ internal sealed partial class SettingsWindow : Window
 
     /// <summary>
     /// 用哪个麦克风（PLAN-v11 F12，mac X18；PLAN-v43 R226 起录屏、录音共用，mac 第七轮体检 N8；PLAN-v44 同 mac 44d44fe1 摆在录屏、录音两节下面、「保存到」后面）：
-    /// 先只有「跟随系统」（和选过、现在没连着的那个），设备列出来再补上；选了存 WASAPI 的端点 Id。
+    /// 先画上次列出来的（AudioDevices.Known），在线程池上再列一遍、不一样才换（PLAN-v76，mac RecordTab）；还没列过时选过的那个写「正在读取…」，
+    /// 列过了、没连着的写「没接着」。选了存 WASAPI 的端点 Id。
     /// </summary>
     private void AddMicrophoneDeviceRow()
     {
-        var saved = SettingsService.Current.RecordMicrophoneDevice;
-        var ids = new List<string?> { null };
-        var names = new List<string> { T("跟随系统输入") };
-        if (!string.IsNullOrEmpty(saved))
-        {
-            ids.Add(saved);
-            names.Add(T("选过的麦克风（没接着）"));
-        }
-
-        var combo = SettingsUi.Combo(names.ToArray(), ids.Count - 1, _ => { }, T("录屏和录音用的麦克风"));
-        var filling = true;
+        var ids = new List<string?>();
+        var names = new List<string>();
+        var selected = Arrange(AudioDevices.Known);
+        var combo = SettingsUi.Combo(names.ToArray(), selected, _ => { }, T("录屏和录音用的麦克风"));
+        var filling = false;
         combo.SelectionChanged += (_, _) =>
         {
             if (filling || combo.SelectedIndex < 0 || combo.SelectedIndex >= ids.Count)
@@ -4093,44 +4088,56 @@ internal sealed partial class SettingsWindow : Window
         refill.IsRepeating = false;
         void Refill(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args) => _ = FillAsync();
         refill.Tick += Refill;
-        var watcher = AudioDevices.Watch(() => queue.TryEnqueue(() =>
+        var watching = Task.Run(() => AudioDevices.Watch(() => queue.TryEnqueue(() =>
         {
             refill.Stop();
             refill.Start();
-        }));
+        })));
         _pageStops.Add(() =>
         {
             refill.Stop();
             refill.Tick -= Refill;
-            AudioDevices.StopWatching(watcher);
+            _ = watching.ContinueWith(task => AudioDevices.StopWatching(task.Result), TaskScheduler.Default);
         });
 
-        async Task FillAsync()
+        // 有哪几项（换掉 ids、names），交回选着的是第几项；devices 是 null = 还没列过
+        int Arrange(IReadOnlyList<(string Id, string Name)>? devices)
         {
-            filling = true;
-            saved = SettingsService.Current.RecordMicrophoneDevice;
-            var devices = await AudioDevices.MicrophonesAsync();
-            ids.RemoveRange(1, ids.Count - 1);
-            names.RemoveRange(1, names.Count - 1);
-            foreach (var (id, name) in devices)
+            var saved = SettingsService.Current.RecordMicrophoneDevice;
+            ids = new() { null };
+            names = new() { T("跟随系统输入") };
+            foreach (var (id, name) in devices ?? Array.Empty<(string Id, string Name)>())
             {
                 ids.Add(id);
                 names.Add(name);
             }
 
-            if (!string.IsNullOrEmpty(saved) && !AudioEndpoints.IsPresent(saved, devices.Select(device => device.Id)))
+            if (!string.IsNullOrEmpty(saved) && (devices is null || !AudioEndpoints.IsPresent(saved, devices.Select(device => device.Id))))
             {
                 ids.Add(saved);
-                names.Add(T("选过的麦克风（没接着）"));
+                names.Add(devices is null ? T("正在读取…") : T("选过的麦克风（没接着）"));
             }
 
-            combo.Items.Clear();
-            foreach (var name in names)
+            return Math.Max(0, ids.FindIndex(id => string.Equals(id, saved, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        async Task FillAsync()
+        {
+            var devices = await AudioDevices.MicrophonesAsync();
+            var shown = names;
+            var index = Arrange(devices);
+            filling = true;
+            // 一样的不重排：列表正展开着也不会被收掉
+            if (!names.SequenceEqual(shown))
             {
-                combo.Items.Add(name);
+                combo.Items.Clear();
+                foreach (var name in names)
+                {
+                    combo.Items.Add(name);
+                }
             }
 
-            combo.SelectedIndex = Math.Max(0, ids.FindIndex(id => string.Equals(id, saved, StringComparison.OrdinalIgnoreCase)));
+            combo.SelectedIndex = index;
             filling = false;
         }
     }
@@ -4652,6 +4659,19 @@ internal sealed partial class SettingsWindow : Window
                     SettingsUi.SetDescription(sharpness, SharpnessNote(index == 1));
                 }
             }, T("标准清晰度把画面长边缩到 1920，大屏、高分屏上文件小一半多。录好的也可以在角落的卡上点「压缩」另存一份小的。")));
+        // 录成 GIF 和右键「转成 GIF」共用（PLAN-v76，mac RecordTab record.gifSize）：左边那句随选项换
+        Border? gifSize = null;
+        gifSize = Anchor("record.gifSize", AddSegmented(T("GIF 大小"), GifRules.Caption(GifService.Size),
+            Enum.GetValues<GifSize>().Select(size => GifRules.Title(size)).ToArray(), (int)GifService.Size,
+            index =>
+            {
+                SettingsService.Current.RecordGifSize = GifRules.Key((GifSize)index);
+                SettingsService.Save();
+                if (gifSize is not null)
+                {
+                    SettingsUi.SetDescription(gifSize, GifRules.Caption((GifSize)index));
+                }
+            }, T("录成 GIF 和「转成 GIF」都用它。右键录屏的缩略图选「转成 GIF」，也能换一档再转一份。GIF 最长 1 分钟。")));
         var countdowns = new[] { 0, 3, 5 };
         Anchor("record.countdown", AddCombo(T("开始前倒数"), string.Empty, new[] { T("不倒数"), T("3 秒"), T("5 秒") },
             Math.Max(0, Array.IndexOf(countdowns, SettingsService.Current.RecordCountdown)),
