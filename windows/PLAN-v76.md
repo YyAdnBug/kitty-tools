@@ -5,6 +5,7 @@
 **状态：审查方在 Mac 上写，一行不编译、不跑单测、不上机**。分七块（§2），每块一条分支、一份自己的 `PLAN-v76-<块>.md`，主会话并到 `claude/win-v76`，最后收 `REVIEW.md`、`HANDTEST.md`、`MAC-DIFF.md`、`STATUS.md`、`AGENTS.md`、`changelog.json`。版本 **0.9.0**。
 
 - **mac 的参照**：`18e6ef90`（分支 `claude/polish-fixes` 并了 `beta`）。上一轮对齐到 `e1117d8a`。同一件事先加后改的，以 `18e6ef90` 现在的样子为准。
+  2027-01-03 又看过之后的一个提交 `2ddaa260`（便签打字、设置推进少重算）：只动 SwiftUI 怎么重算，样子和行为没变，Windows 不用跟。
   看改了什么：`git diff e1117d8a 18e6ef90 -- macos/KittyTools/<路径>`；提交正文：`git log --no-merges e1117d8a..18e6ef90 -- macos/KittyTools/<目录>`；
   为什么这么做：`git show 18e6ef90:macos/PLAN.md` 里「截图和录制补四样」「程序坞预览对标补十一条」「交互与卡顿修整」三节，`18e6ef90:macos/HANDTEST.md` 末尾同名三节，`18e6ef90:.claude/skills/mac-whisker/` 各界面文件的改动。
 - **对照的 Windows**：`origin/windows` `fae06f43`（0.8.1 已发布）+ 底子（§4）。路径相对 `windows/`。

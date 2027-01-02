@@ -55,7 +55,7 @@
 
 ### 1.5 归这一块、没有可跟的
 
-- `DockPreview/` 其余（`DockPreview.swift` `DockPreviewView.swift` `DockWatcher.swift`：卡片全屏钮和右键菜单、全部最小化 / 关闭、缩略图大小、停着看整扇、拖着文件停上来、⌘1–9、双开的 App、睡醒重挂），`Settings/DockPreviewTab` `DockPreviewWindowsPage`：Windows 没有程序坞预览，**不适用**。
+- `DockPreview/` 其余（`DockPreview.swift` `DockPreviewView.swift` `DockWatcher.swift`：卡片全屏钮和右键菜单、全部最小化 / 关闭、缩略图大小、停着看整扇、⌘1–9、双开的 App、睡醒重挂），`Settings/DockPreviewTab` `DockPreviewWindowsPage`：Windows 没有程序坞预览，**不适用**。拖着文件停在卡片上切过去（`SpringOpen`，`DockPreviewView.swift` 441）它的窗口切换器也有：**照做**（R551，复查补的；图标样式没有，同 mac）。
 - `HotKeyCenter.swift` 其余、`Shell/Plugin.swift` 259（程序坞预览的后台说明）、`AppDelegate+Lifecycle` 355 和 `+Startup` 101–143（访达扩展自己重新登记）：**不适用**。`+Startup` 73–98（报错日志的提示等带按钮的那条走了再出）：Windows 原来就每秒看一次、最多等 30 秒（`App/CrashLog.cs:95`），**已有**。
 - `AppDelegate.swift` 288、326、396、413（保持唤醒、蓝牙、提醒进状态屏、剪贴板有没存的字）和 `AppDelegate+Entry` 409（提醒全暂停时新建）：归 calm、panels；958 起截图历史看文件在不在：归 shot。
 
@@ -106,7 +106,7 @@
 - **settings**：mac 录快捷键时点别处就停（`HotKeyRecorder.swift` 222–254）；`HotKeyNote` 的「改给这个」、`LogWindow` 的「已拷贝」。
 - **panels**：`Style.listStep`、`BarButtonStyle`、`ActionMenu` 静止的鼠标、`OverlayPanel` 不激活也出悬停提示。切换器里 Tab 连发照旧绕圈（mac 同）。
 
-## 4. 手测（5755–5802）
+## 4. 手测（5755–5807）
 
 **长活的进度**（刘海岛添加着，默认刘海外形；转一段 1 分钟以上的录屏成 GIF、或往另一块盘移一个几 GB 的文件夹当长活）
 5755. ★ 进度露着时在别处截一张图（会出「已拷贝」） → 提示换成截图那条，进度缩到刘海一边、还在走；截图那条收了，刘海边上那圈进度还在，点开有「取消」/「停止」，点了真的停。
@@ -171,6 +171,13 @@
 5801. 一次传三张截图 → 进度是最后那张的；三条链接都拷得到。
 5802. 右键移动两批大文件（第二批排着）→ 第一批缩在刘海边上时展开几秒，小字有「后面还排着 1 批」（explorer 并进来以后才有）。
 
+**复查补的**
+5803. ★ 移除刘海岛插件，右键移动一个几 GB 的文件夹，同时转一段录屏成 GIF → 先做完的那件出结果，收起以后另一件的进度自己回来，按钮还在、点了真的停。
+5804. ★ 同时压缩两段录屏（一长一短）→ 短的做完、出了结果以后，剩下那条进度上点「取消」，停的是长的那段（插件添加着、移除了各来一遍）。
+5805. 「全屏时藏起来」开着，转 GIF 时放一个全屏视频，等它做完再退出全屏 → 屏幕上没有一条停着不动的进度。
+5806. 鼠标停在上传的进度上时，右键移动开始报进度（排着），这时用快捷键打开刘海那一张再收起 → 两件的进度都还在刘海两边。
+5807. ★ 从资源管理器拖着一个文件不放，按 Alt+\` 打开切换器，挪到一张卡片上 → 当场选中，停 0.6 秒切过去，接着能把文件放进那扇窗口；直接放在卡片上 → 也切过去，文件不动。标题列表一样；图标样式不切（同 mac）。
+
 ## 5. 更新日志
 
 ```json
@@ -180,6 +187,7 @@
   ["窗口切换器", "fix", "按下快捷键就接管键盘：面板出来之前紧接着按的 W、Q 和字母不再落到原来的程序里，把它关掉或者多打出字", "The switcher takes over the keyboard the moment you press its shortcut, so W, Q, or letters typed right after no longer land in the app you were in"],
   ["窗口切换器", "feat", "新快捷键「切换这块屏幕上的窗口」，只列面板所在那块屏幕上的，在 设置 › 窗口切换器 里设", "New shortcut to switch only among windows on the current display. Set it in Settings › Window Switcher"],
   ["窗口切换器", "ui", "窗口多得排不下时，底下写明还有几扇没列出来；切过去以后还被别的窗口压着，会再抬一次", "When there are too many windows to fit, the switcher tells you how many aren’t shown. If a window is still covered after you switch to it, it’s raised again"],
+  ["窗口切换器", "feat", "拖着文件停在一张卡片上，就切到那扇窗口，接着放进去", "Hold a dragged file over a window in the switcher to switch to it, then drop it in"],
   ["窗口布局", "ui", "摆不了窗口时说明原因：它正全屏、还没有可还原的位置、只有一块屏幕", "When a window can’t be arranged, you’re told why: it’s full screen, there’s no earlier position to restore, or there’s only one display"]
 ]
 ```
