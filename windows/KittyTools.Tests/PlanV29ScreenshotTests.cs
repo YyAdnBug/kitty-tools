@@ -83,8 +83,9 @@ public sealed class PlanV29ScreenshotTests
     [TestMethod]
     public void HideBarsKeyIsLastAndDefaultsToH()
     {
-        Assert.AreEqual("hideBars", ShotKeys.All[^1].Id);
-        Assert.AreEqual("H", ShotKeys.All[^1].Default.Display);
+        // 后来加的局部放大（M，PLAN-v76-shot）又排在它后面
+        Assert.AreEqual("hideBars", ShotKeys.All[^2].Id);
+        Assert.AreEqual("H", ShotKeys.All[^2].Default.Display);
         Assert.AreEqual(("hideBars", false), ShotKeys.Matching('H', HotKeyModifiers.None, null));
         // 以前把别的键改成 H 的：H 照旧归它（按表的顺序先认前面的），藏工具栏要另设；设置页里再录 H 会说重复
         var stored = new Dictionary<string, string> { ["pin"] = "H" };

@@ -500,7 +500,6 @@ public static partial class L10nTable
         ("按住出十字准线", "Hold to show crosshairs"),
         ("选中鼠标下面的整个窗口（开着识别元素时是指针下那一块）", "Select the whole window under the pointer (or the element under it when element detection is on)"),
         ("识别元素时：往上大一层、往下小一层", "With element detection: up for a larger level, down for a smaller one"),
-        ("识别元素时：这一次只认窗口；再按认元素", "With element detection: detect windows only this time; press again for elements"),
         ("没选工具时双击选区：拷贝（录屏时是开始录）", "Double-click the selection with no tool chosen: copy (when recording, start recording)"),
         ("右键", "Right-Click"),
         ("清掉选区；没有选区时退出（画了标注时不清）", "Clear the selection; with no selection, exit (not cleared once you’ve annotated)"),
@@ -999,8 +998,8 @@ public static partial class L10nTable
             "Copy All Text copies all recognized text at once, or a QR code’s contents if there is one. Select Text in Image marks the recognized text on the screenshot so you can drag to select the lines you want, then press Ctrl+C or Enter to copy; if nothing is selected, all text is copied."),
         ("指针在屏幕最上沿的那一段上停住一会儿，绳子就从屏幕顶上滑下来。右半边有最大化窗口的关闭按钮，容易误触。在最上沿按过鼠标、菜单开着时不出来，刘海岛占着的那一块归胶囊。也能在快捷键页设一个快捷键，或者从主界面叫出来。",
             "Rest the pointer on that part of the very top of the screen and the line slides down. The right half has a maximized window’s Close button, so it triggers more easily. It won’t come down after you press the mouse button along the top edge or while a menu is open, and the part under the Notch belongs to the Notch. You can also set a shortcut on the Shortcuts page or bring it down from Home."),
-        ("单击截下；滚轮换一层大小，Tab 只认整扇窗口。截图翻译、识字不认。选「网页里的也认」时，浏览器、用网页做界面的程序要被问一次才交出网页里的元素，第一次停到这种窗口上时多问一两次，那个程序会一直开着辅助功能的那一档到它退出。",
-            "Click to capture; scroll to step a level larger or smaller, and Tab detects whole windows only. Not used by Translate Screenshot or Capture Text. With “Also in Web Pages”, browsers and apps built from web pages must be asked before they hand over elements, so the first hover over such a window asks once or twice more, and that app keeps its accessibility support on until it quits."),
+        ("单击截下；滚轮换一层大小。框选时按 Tab 能临时换：选「整扇窗口」的这一次认元素，选另外两样的这一次只认窗口。截图翻译、识字不认。选「网页里的也认」时，浏览器、用网页做界面的程序要被问一次才交出网页里的元素，第一次停到这种窗口上时多问一两次，那个程序会一直开着辅助功能的那一档到它退出。",
+            "Click to capture; scroll to step a level larger or smaller. While selecting, press Tab to switch for that capture only: “Whole Window” detects elements, and the other two detect windows only. Not used by Translate Screenshot or Capture Text. With “Also in Web Pages”, browsers and apps built from web pages must be asked before they hand over elements, so the first hover over such a window asks once or twice more, and that app keeps its accessibility support on until it quits."),
         ("换回系统截图、录屏的文件夹", "Go back to the system screenshot and recording folders"),
         // 撞键「改给这个」（R462）
         ("清掉原来的，把这个组合设给这一个（Enter）", "Remove it there and use it here (Enter)"),

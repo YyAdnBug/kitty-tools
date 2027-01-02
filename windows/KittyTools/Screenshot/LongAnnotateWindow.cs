@@ -6,7 +6,8 @@
 // （Annotation / AnnotationRenderer / AnnotationDocument），坐标是图的像素，所以缩放不影响画好的标注。
 // 键：截图时的那一份（工具、拷贝、存储、另存为、识字、撤销、重做、裁剪，设置里改过的照改过的认）；Ctrl+0 适合宽度、Ctrl+1 实际大小、
 // Ctrl+= / Ctrl+- 和 Ctrl+滚轮缩放（画面中间那一点不动）、按住空格拖动平移、Ctrl+D 复制一份、方向键挪选中的（Shift 10 倍）、Delete 删、Enter 拷贝；
-// Esc 一层层退：吸管 → 工具 → 选中 → 关，改过的要 2 秒内再按一次（提示音 + 读屏）。期间点了图、改了东西、按了别的键都要重新按两下。
+// Esc 一层层退：吸管 → 选中 → 工具 → 关（同截图遮罩），改过的要 2 秒内再按一次（提示音 + 顶上一句 + 读屏）。期间点了图、改了东西、按了别的键
+// 都要重新按两下。
 // 裁剪只是记着一个框：随时能再拉开、Esc 退回，出图和回写历史时才裁（mac X17）。
 // 出图时一键打码还在识字就先不出（号码不跟着图出去）；拷贝、存储按设置存成 JPG / 按 100% 存，缩放用截图时那块屏的（PLAN-v29 S5）；
 // 拷贝、存储、「完成」先关窗再编图（mac emit），没出成的提示上给「拷贝」「继续标注」；回写截图历史的那一条：原图不动，标注和成品换新的；
@@ -107,6 +108,10 @@ internal sealed partial class LongAnnotateWindow
     private double? _zoom;
     private long _escapeArmedAt;
 
+    /// <summary>顶上的一句提示（ShowHint）和收起它的计时器。</summary>
+    private readonly Border _hint;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _hintTimer;
+
     /// <summary>正在识字、钉图上标好的正在换：键盘鼠标都不接。</summary>
     private bool _busy;
 
@@ -179,7 +184,7 @@ internal sealed partial class LongAnnotateWindow
         _scroller.Loaded += (_, _) => _scroller.Focus(FocusState.Programmatic);
         AutomationProperties.SetHelpText(_scroller, T("数字键 1 到 0 选标注工具，Delete 删除选中的，Ctrl+Z 撤销，Enter 拷贝"));
 
-        // 左段：十个工具（下面一块滑动的强调色底）｜ 撤销、重做
+        // 左段：十一个工具（下面一块滑动的强调色底）｜ 撤销、重做
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         foreach (var kind in AnnotationKinds.All)
         {
@@ -258,11 +263,18 @@ internal sealed partial class LongAnnotateWindow
         _tray = new StyleTray(new StyleTray.Actions(Restyle, StepStyle, ShowFontMenu, Renumber, AutoRedact, BeginPicking, ShowStylePanel));
         Motion.FadeOnCollapse(_tray, 0.10);
         Canvas.SetZIndex(_tray, 11);
+        // 提示盖在图、栏、菜单上面，不接鼠标；读屏另由 Announce 念
+        _hint = HintBorder(SelectionChrome.HintWidthLimit(_screenWidth, display.Work.Width / _display));
+        Motion.FadeOnCollapse(_hint, MotionCurves.FadeOutSeconds);
+        _hintTimer = WindowRelease.CreateTimer(_window, () => _hint.Visibility = Visibility.Collapsed);
+        _hintTimer.Interval = TimeSpan.FromMilliseconds(EscapeAgainMs);
+        _hintTimer.IsRepeating = false;
 
         _root = new Canvas { RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Colors.Transparent) };
         _root.Children.Add(_scroller);
         _root.Children.Add(_bar);
         _root.Children.Add(_tray);
+        _root.Children.Add(_hint);
         _root.PreviewKeyDown += OnPreviewKeyDown;
         _root.KeyDown += OnKeyDown;
         _root.KeyUp += OnKeyUp;
@@ -965,7 +977,7 @@ internal sealed partial class LongAnnotateWindow
         e.Handled = true;
     }
 
-    /// <summary>Esc 一层层退：吸管、工具、选中，再是关。</summary>
+    /// <summary>Esc 一层层退：吸管、选中、工具，再是关（同截图遮罩的 EscapeStack）。</summary>
     private void Escape()
     {
         if (_picking)
@@ -973,14 +985,14 @@ internal sealed partial class LongAnnotateWindow
             _picking = false;
             UpdateCursor();
         }
-        else if (_tool is not null)
-        {
-            SelectTool(null);
-        }
         else if (_document.SelectedId is not null)
         {
             _document.SelectedId = null;
             Changed();
+        }
+        else if (_tool is not null)
+        {
+            SelectTool(null);
         }
         else
         {
@@ -989,7 +1001,7 @@ internal sealed partial class LongAnnotateWindow
     }
 
     /// <summary>
-    /// 关（Esc 退到底、✕）：没改过一下就关；改过的第一下只响一声、读屏说「再按一次」，2 秒内再来一下才放弃（mac dismiss）；
+    /// 关（Esc 退到底、✕）：没改过一下就关；改过的第一下只响一声、顶上写「再按一次」，2 秒内再来一下才放弃（mac dismiss）；
     /// 期间有了变化（Changed、点了图、按了别的键）就要重新来两下（PLAN-v29 S7）。
     /// </summary>
     private void Dismiss()
@@ -1003,10 +1015,59 @@ internal sealed partial class LongAnnotateWindow
 
         _escapeArmedAt = now;
         SystemSound.Beep();
-        Announce(T("再按一次 Esc 放弃这些改动"));
+        ShowHint(T("再按一次 Esc 放弃这些改动"));
     }
 
     private void Announce(string text) => SelectionOverlayWindow.Announce(_scroller, text);
+
+    /// <summary>
+    /// 顶上写一句 + 念给读屏（mac notice，位置、样子同截图遮罩的顶部提示）：离屏顶 64、横向居中，从下面 8 浮上来，2 秒后淡出
+    /// （=「再按一次」等多久）。原来只响一声、念给读屏，看着屏幕的人不知道要再按一次。
+    /// </summary>
+    private void ShowHint(string text)
+    {
+        ((TextBlock)((Border)_hint.Child).Child).Text = text;
+        _hint.Visibility = Visibility.Visible;
+        _hint.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        Canvas.SetLeft(_hint, Math.Round((_screenWidth - _hint.DesiredSize.Width) / 2));
+        Canvas.SetTop(_hint, 64);
+        Motion.Entrance(_hint, MotionCurve.Settle, rise: 8);
+        _hintTimer.Stop();
+        _hintTimer.Start();
+        Announce(text);
+    }
+
+    /// <summary>提示的胶囊：和栏同一套深色材质、两圈描边，左右 14、上下 7；最宽 limit，再长就折行。</summary>
+    private static Border HintBorder(double limit)
+    {
+        var hint = new Border
+        {
+            CornerRadius = new CornerRadius(16),
+            BorderBrush = new SolidColorBrush(Theme.Shot.HudOutline),
+            BorderThickness = new Thickness(0.5),
+            MaxWidth = limit,
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+            Child = new Border
+            {
+                CornerRadius = new CornerRadius(15.5),
+                Padding = new Thickness(13, 6, 13, 6),
+                Background = SelectionOverlayWindow.HudMaterial(),
+                BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
+                BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
+                Child = new TextBlock
+                {
+                    FontSize = 13,
+                    Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
+                    TextAlignment = TextAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap,
+                },
+            },
+        };
+        AutomationProperties.SetAccessibilityView(hint, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        Canvas.SetZIndex(hint, 40);
+        return hint;
+    }
 
     /// <summary>撤销 / 重做：打着的字先收下；没有可撤的响一声。</summary>
     private void Step(bool redo)
@@ -1093,7 +1154,7 @@ internal sealed partial class LongAnnotateWindow
     }
 
     /// <summary>
-    /// 一键打码还在识字：拷贝、存储、识字、「完成」先不出，响一声、读屏念出来（mac emit / finish）。PixelsAsync 里那句等着的是保险。
+    /// 一键打码还在识字：拷贝、存储、识字、「完成」先不出，响一声、顶上写一句（mac emit / finish）。PixelsAsync 里那句等着的是保险。
     /// 出过了（窗口已经关了，连点两下的第二下）、正在识字的也不出。
     /// </summary>
     private bool RefusesOutput()
@@ -1109,7 +1170,7 @@ internal sealed partial class LongAnnotateWindow
         }
 
         SystemSound.Beep();
-        Announce(T("正在打码，稍等再出图"));
+        ShowHint(T("正在打码，稍等再出图"));
         return true;
     }
 
@@ -1347,7 +1408,10 @@ internal sealed partial class LongAnnotateWindow
             png, new(Task.FromResult(original), null, Marks(mosaics: true), area.Width, area.Height, _scale, default), _recorded);
     }
 
-    /// <summary>交出去的标注：挪到裁好的左上角；裁到外面去的不留——聚光灯除外，压暗的是框外面，框裁掉了也还在起作用。</summary>
+    /// <summary>
+    /// 交出去的标注：挪到裁好的左上角；裁到外面去的不留——聚光灯除外，压暗的是框外面，框裁掉了也还在起作用；局部放大的镜片裁掉了、
+    /// 放大的那一块还在时，圈也还画着，同样留下。
+    /// </summary>
     private List<ShotAnnotationData> Marks(bool mosaics)
     {
         var area = Area;
@@ -1355,7 +1419,7 @@ internal sealed partial class LongAnnotateWindow
         return _document.Items
             .Where(item => mosaics || item.Kind != AnnotationKind.Mosaic)
             .Select(item => item.Offset(-area.Left, -area.Top))
-            .Where(item => _crop is null || item.Kind == AnnotationKind.Spotlight || Reaches(item.Bounds(_scale)))
+            .Where(item => _crop is null || item.Kind is AnnotationKind.Spotlight or AnnotationKind.Magnifier || Reaches(item.Bounds(_scale)))
             .Select(item => ShotAnnotations.ToData(item, 0, 0))
             .ToList();
     }
@@ -1432,6 +1496,9 @@ internal sealed partial class LongAnnotateWindow
                 AnnotationStyle.DefaultFor(AnnotationKind.Highlighter)),
             Annotation.Drawn(AnnotationKind.Mosaic, new PointD(100, seam - 100), new PointD(500, seam + 100), false,
                 AnnotationStyle.DefaultFor(AnnotationKind.Mosaic)),
+            // PLAN-v76-shot：放大的那一块跨着接缝、一半打了码（镜片里得接得上、打过码的还是码）
+            Annotation.Drawn(AnnotationKind.Magnifier, new PointD(480, seam), new PointD(800, seam + 320), false,
+                AnnotationStyle.DefaultFor(AnnotationKind.Magnifier)),
             AnnotationRenderer.Measured(
                 new Annotation
                 {

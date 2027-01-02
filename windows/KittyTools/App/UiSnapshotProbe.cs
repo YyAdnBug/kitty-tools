@@ -453,7 +453,7 @@ internal static partial class UiSnapshotProbe
                     await Task.Delay(200);
                 }
 
-                // PLAN-v9 第 5b 批：十种标注、选中弯箭头（托盘 8 色 + 三档）、再选中实心椭圆（托盘多一段空心 / 实心）
+                // PLAN-v9 第 5b 批：十一种标注、选中弯箭头（托盘 8 色 + 三档）、再选中实心椭圆（托盘多一段空心 / 实心）
                 overlay.ShowProbeAnnotations(KittyTools.Core.AnnotationKind.Arrow);
                 await Task.Delay(500);
                 await WindowShot.SaveAsync(
@@ -464,12 +464,14 @@ internal static partial class UiSnapshotProbe
                 await WindowShot.SaveAsync(
                     overlay.Handle, Path.Combine(directory, "shot-annotations-tray.png"),
                     crop with { Left = Math.Max(0, crop.Left - (int)(120 * overlay.Screen.Scale)) });
-                // PLAN-v18 第 1 批：选中文字（托盘 A− 字号 A+）、选中序号（四个角的手柄、托盘「− n +」）、选中打码（托盘模糊在前、「自动」）
+                // PLAN-v18 第 1 批：选中文字（托盘 A− 字号 A+）、选中序号（四个角的手柄、托盘「− n +」）、选中打码（托盘模糊在前、「自动」）；
+                // PLAN-v76-shot：选中局部放大（放大处那一圈和连线、镜片四角和放大处的手柄、托盘 1.5× / 2× / 3× 和圆形 / 方形）
                 foreach (var (kind, name) in new[]
                          {
                              (KittyTools.Core.AnnotationKind.Text, "shot-tray-text"),
                              (KittyTools.Core.AnnotationKind.Counter, "shot-tray-counter"),
                              (KittyTools.Core.AnnotationKind.Mosaic, "shot-tray-mosaic"),
+                             (KittyTools.Core.AnnotationKind.Magnifier, "shot-tray-magnifier"),
                          })
                 {
                     overlay.ShowProbeAnnotations(kind);

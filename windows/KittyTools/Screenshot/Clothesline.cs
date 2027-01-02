@@ -2029,6 +2029,29 @@ internal static partial class Clothesline
         return Cards.Values.FirstOrDefault(card => card.AppWindow.IsVisible && card.Contains(cursor.X, cursor.Y));
     }
 
+    /// <summary>空格：看大图。录制的先看文件还在不在（可能在断了的网络盘上，不在界面线程上看），等的时候绳子收了、这张取下了就算了。</summary>
+    private static async Task PreviewAsync(ClotheslineCard card)
+    {
+        if (await ClotheslinePreview.CanShowAsync(card.Item))
+        {
+            if (!_shown || !Cards.ContainsValue(card))
+            {
+                return;
+            }
+
+            // 摆在绳子那一整排下面：挂着的卡会压住大图的上沿（mac panelFrame.minY）
+            ClotheslinePreview.Show(
+                card.Item, _display, _display.Work.Top + MonitorLayout.Pixels(ClotheslineLayout.PanelHeight(_widthDip), Scale));
+            _keysHeld = true;
+            UpdateUndoKey();
+        }
+        else if (card.Item.Kind != ShotKind.Audio)
+        {
+            // 文件不在了（mac 同：响一声）；录音本来就没有能看的，不响
+            Beep();
+        }
+    }
+
     /// <summary>ShellRuntime 的 WM_HOTKEY：是晾衣绳临时挂的那几个键就交给它，返回 true。</summary>
     public static bool HandleKey(int id)
     {
@@ -2048,20 +2071,7 @@ internal static partial class Clothesline
             case PreviewKeyId:
                 if (!ClotheslinePreview.Close(animated: true) && Target() is { } shown)
                 {
-                    if (ClotheslinePreview.CanShow(shown.Item))
-                    {
-                        // 摆在绳子那一整排下面：挂着的卡会压住大图的上沿（mac panelFrame.minY）
-                        ClotheslinePreview.Show(
-                            shown.Item, _display,
-                            _display.Work.Top + MonitorLayout.Pixels(ClotheslineLayout.PanelHeight(_widthDip), Scale));
-                        _keysHeld = true;
-                        UpdateUndoKey();
-                    }
-                    else if (shown.Item.Kind != ShotKind.Audio)
-                    {
-                        // 文件不在了（mac 同：响一声）；录音本来就没有能看的，不响
-                        Beep();
-                    }
+                    _ = PreviewAsync(shown);
                 }
 
                 break;

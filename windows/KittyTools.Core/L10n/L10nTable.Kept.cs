@@ -18,7 +18,5 @@ public static partial class L10nTable
         ("许可全文", "Full License"),
         ("便签的交互参考了 Noty（MIT 许可）", "Notes interactions are based on Noty (MIT License)"),
         ("窗口布局的位置算法改写自 Rectangle（MIT 许可）", "Window Layout’s placement math is adapted from Rectangle (MIT License)"),
-        ("十种标注工具（再按一次收起）", "The ten annotation tools (press again to put away)"),
-        ("十种标注工具，各自的键见「截图 · 标注」（再按一次收起）", "The ten annotation tools; see “Screenshot · Annotate” for each key (press again to put away)"),
     ];
 }

@@ -12,6 +12,9 @@ public sealed class AnnotationDocument
     /// <summary>滚轮上一档改完的样子和时刻（毫秒）：接着滚的并进同一步撤销。</summary>
     private (Annotation[] Items, long At)? _wheel;
 
+    /// <summary>方向键上一下挪完的样子、挪的哪条和时刻（毫秒）：接着挪的并进同一步撤销。</summary>
+    private (Annotation[] Items, Guid Id, long At)? _nudge;
+
     public IReadOnlyList<Annotation> Items => _items;
 
     public Guid? SelectedId { get; set; }
@@ -134,6 +137,31 @@ public sealed class AnnotationDocument
 
     public int UndoDepth => _undo.Count;
 
+    /// <summary>
+    /// 方向键挪了一下（mac Annotation.NudgeRun）：连着挪同一条算一步撤销——换了一条、隔了 1 秒、中间动过别的才另起一步。moved 是挪完的那条，
+    /// now 是毫秒。挪不动了（贴着边）返回 false。
+    /// </summary>
+    public bool Nudge(Annotation moved, long now)
+    {
+        if (Find(moved.Id) is not { } before || before == moved)
+        {
+            return false;
+        }
+
+        if (_nudge is { } last && last.Id == moved.Id && now - last.At < 1000 && _undo.Count > 0 && last.Items.SequenceEqual(_items))
+        {
+            Replace(moved);
+            _redo.Clear();
+        }
+        else
+        {
+            Commit(_items.Select(annotation => annotation.Id == moved.Id ? moved : annotation));
+        }
+
+        _nudge = (_items, moved.Id, now);
+        return true;
+    }
+
     /// <summary>整份换掉（截图历史里接着改），撤销栈清空。</summary>
     public void Load(IEnumerable<Annotation> annotations)
     {
@@ -141,6 +169,7 @@ public sealed class AnnotationDocument
         _undo.Clear();
         _redo.Clear();
         _wheel = null;
+        _nudge = null;
         SelectedId = null;
     }
 

@@ -1,4 +1,4 @@
-// 截图时的快捷键（PLAN-v18 S3 / D4，mac ShotKeys.swift c2db05e8 5b4fdd22 1818d4cb 29c2d080）：工具栏上看得到的都能改——十种标注工具、
+// 截图时的快捷键（PLAN-v18 S3 / D4，mac ShotKeys.swift c2db05e8 5b4fdd22 1818d4cb 29c2d080）：工具栏上看得到的都能改——十一种标注工具、
 // 复制、保存、另存为、钉图、识字、截图翻译、长截图（自动滚）、录屏、裁剪、撤销、重做，加上同样是单字母的「上次区域」「取色」，
 // 和藏起 / 叫回工具栏的 H（PLAN-v29 S2，mac c507bb96 ShotKey.hideBars；只在截图框选里，加在表的最后）、拷贝并贴进 App 的 V
 // （PLAN-v63，mac 9a833139 ShotKey.paste；只在截图框选里）。
@@ -22,10 +22,13 @@ public static class ShotKeys
 
     private static ShotKeyBinding Key(char key, HotKeyModifiers modifiers = HotKeyModifiers.None) => new(key, modifiers);
 
-    /// <summary>设置页的两组：十种标注工具（1–0），出图和别的（原来写死的那一套）。</summary>
+    /// <summary>
+    /// 设置页的两组：十一种标注工具（1–0、M），出图和别的（原来写死的那一套）。顺序也是撞了键时谁先：局部放大加得晚，排在最后——
+    /// 早就把别的动作改到 M 上的人，M 还是他设的那个（同 mac）。
+    /// </summary>
     public static readonly ShotKeyEntry[] All = AnnotationKinds.All
-        .Select(kind => new ShotKeyEntry(
-            AnnotationKinds.StorageName(kind), AnnotationKinds.Title(kind), kind, Key(AnnotationKinds.Key(kind)[0])))
+        .Where(kind => kind != AnnotationKind.Magnifier)
+        .Select(Tool)
         .Concat(new ShotKeyEntry[]
         {
             new("copy", "拷贝", null, Key('C', HotKeyModifiers.Control)),
@@ -44,8 +47,12 @@ public static class ShotKeys
             new("pickColor", "复制放大镜里的色值", null, Key('C')),
             new("paste", "拷贝并贴进 App", null, Key('V')),
             new("hideBars", "隐藏 / 显示工具栏", null, Key('H')),
+            Tool(AnnotationKind.Magnifier),
         })
         .ToArray();
+
+    private static ShotKeyEntry Tool(AnnotationKind kind)
+        => new(AnnotationKinds.StorageName(kind), AnnotationKinds.Title(kind), kind, Key(AnnotationKinds.Key(kind)[0]));
 
     /// <summary>
     /// 划词软件替用户发的 Ctrl+C（PLAN-v63，mac c09f9b80 isStrayCopy）：有的软件看到鼠标拖了一下就发一次 Ctrl+C 去取选中的字，截图时框完一松手、
@@ -130,7 +137,7 @@ public static class ShotKeys
         return null;
     }
 
-    /// <summary>十种工具都是默认的 1–0（速查表那一行照旧写「1–0」，改过就逐个列）。</summary>
+    /// <summary>十一种工具都是默认的 1–0、M（速查表那一行照旧写「1–0」，改过就逐个列）。</summary>
     public static bool ToolsAreDefault(IReadOnlyDictionary<string, string>? stored)
         => Tools.All(entry => Current(entry.Id, stored) == entry.Default);
 

@@ -4273,12 +4273,9 @@ internal sealed partial class SettingsWindow : Window
 
         // ---- 按键：速查表和改键是同一件事，一行两个入口（mac 拍板 3）；截图时的键在快捷键页改（REVIEW R97）
         _content.Children.Add(new Border { Height = 8 });
+        // 落到快捷键页「截图时：标注工具」那一组（原来只换到那一类的最顶上，mac 2027-01-01）
         var shotKeys = new HyperlinkButton { Content = T("截图里的快捷键…"), Padding = new Thickness(4, 2, 4, 2) };
-        shotKeys.Click += (_, _) =>
-        {
-            ShowHotKeyKind(HotKeyKind.Capture);
-            BuildPage("hotkeys");
-        };
+        shotKeys.Click += (_, _) => OpenItem("hotkeys.shotTools");
         Anchor("screenshot.keys", Anchor("screenshot.editKeys", AddShortcutsRow("screenshot", T("框选、标注、长截图和录屏的按键"),
             T("拖动框选，数字键换标注工具，Enter 拷贝"), before: shotKeys)));
         AddAdvancedRow("screenshot");
@@ -4319,7 +4316,7 @@ internal sealed partial class SettingsWindow : Window
             })));
         // 悬停时识别（PLAN-v28 X7：窗口里的元素、也认网页里的元素两个开关合成三选一，键不变、只写变了的那个；PLAN-v73 起是缩略图）
         Anchor("screenshot.elements", AddCard(Thumbnails.Row(T("悬停时识别"), Thumbnails.NoCaption,
-            T("单击截下；滚轮换一层大小，Tab 只认整扇窗口。截图翻译、识字不认。选「网页里的也认」时，浏览器、用网页做界面的程序要被问一次才交出网页里的元素，第一次停到这种窗口上时多问一两次，那个程序会一直开着辅助功能的那一档到它退出。"),
+            T("单击截下；滚轮换一层大小。框选时按 Tab 能临时换：选「整扇窗口」的这一次认元素，选另外两样的这一次只认窗口。截图翻译、识字不认。选「网页里的也认」时，浏览器、用网页做界面的程序要被问一次才交出网页里的元素，第一次停到这种窗口上时多问一两次，那个程序会一直开着辅助功能的那一档到它退出。"),
             ElementChoice.Titles, Thumbnails.ElementDetection,
             ElementChoice.Index(settings.ScreenshotFindsElements, settings.ScreenshotFindsWebElements),
             index =>
