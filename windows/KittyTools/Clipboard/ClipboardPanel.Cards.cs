@@ -338,24 +338,24 @@ public sealed partial class ClipboardPanel
             return;
         }
 
-        FrameworkElement? anchor = kind == "groups" ? _groupsVerb : SearchLineControl;
+        FrameworkElement? anchor = kind == "groups" ? (_groupsVerb is { } button ? Ui.BarButton.Label(button) : null) : SearchLineControl;
         var x = anchor is null ? 12 : anchor.TransformToVisual(ListHost).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
         _palette.HorizontalAlignment = HorizontalAlignment.Left;
-        _palette.Margin = new Thickness(Math.Max(12, x - (kind == "groups" ? 8 : 0)), -6, 0, 0);
+        _palette.Margin = new Thickness(Math.Max(12, x - (kind == "groups" ? 12 : 0)), -6, 0, 0);
     }
 
     /// <summary>
-    /// Ctrl+K 菜单的右缘对着「操作 Ctrl+K」键帽的右缘（mac：⌘K 右缘对着键帽）：按钮右边减它自己的右内边距 4，换算成离 ListHost 右边多远。
+    /// Ctrl+K 菜单的右缘对着「操作 Ctrl+K」键帽的右缘（mac：⌘K 右缘对着键帽）：量按钮里那排字和键帽（按钮自己左右各多出去一截），换算成离 ListHost 右边多远。
     /// 量不到（还没排版）时按 86（mac 的常数）。列表样式同样用它。
     /// </summary>
     private double ActionsRightInset()
     {
-        if (_actionsVerb is not { ActualWidth: > 0 } verb || ListHost.ActualWidth <= 0)
+        if (_actionsVerb is not { } button || Ui.BarButton.Label(button) is not { ActualWidth: > 0 } verb || ListHost.ActualWidth <= 0)
         {
             return 86;
         }
 
         var left = verb.TransformToVisual(ListHost).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
-        return Math.Max(0, ListHost.ActualWidth - (left + verb.ActualWidth - 4));
+        return Math.Max(0, ListHost.ActualWidth - (left + verb.ActualWidth));
     }
 }

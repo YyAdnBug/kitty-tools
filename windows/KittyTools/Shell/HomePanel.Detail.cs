@@ -556,19 +556,17 @@ internal sealed partial class HomePanel
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         var back = new Button
         {
-            Content = new FontIcon { Glyph = Glyphs.ChevronLeft, FontSize = 12, Foreground = Theme.SecondaryText() },
-            // mac 22 × 22 的「‹」
-            Width = 22,
-            Height = 22,
-            Padding = new Thickness(0),
-            MinWidth = 0,
-            MinHeight = 0,
-            CornerRadius = new CornerRadius(4),
-            BorderThickness = new Thickness(0),
+            // mac 22 × 22 的「‹」，两边各多 2、整条那么高都能点（底下那条发丝线占 1）
+            Content = new Border
+            {
+                Width = 22,
+                Height = 22,
+                Child = new FontIcon { Glyph = Glyphs.ChevronLeft, FontSize = 12, Foreground = Theme.SecondaryText() },
+            },
             AllowFocusOnInteraction = false,
             IsTabStop = false,
         };
-        Flatten(back);
+        BarButton.Dress(back, HomeDetail.HeaderHeight - 1, reach: 2);
         back.Click += (_, _) => CloseDetail();
         ToolTipService.SetToolTip(back, T("返回（Esc）"));
         AutomationProperties.SetName(back, T("返回"));
@@ -839,7 +837,7 @@ internal sealed partial class HomePanel
         var bar = new Grid
         {
             Height = HomeLayout.BarHeight,
-            Padding = new Thickness(16, 0, 12, 0),
+            Padding = new Thickness(16, 0, 16, 0),
             BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 128, 128, 128)),
             BorderThickness = new Thickness(0, 1, 0, 0),
         };
@@ -851,7 +849,7 @@ internal sealed partial class HomePanel
             bar.Children.Add(_detailNoticeView);
         }
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         if (_detailSelection is { } index && index < DetailRowCount)
         {
             actions.Children.Add(DetailBarButton(T("拷贝"), "Enter", CopySelected));
@@ -877,28 +875,15 @@ internal sealed partial class HomePanel
         {
             Text = title,
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            Foreground = danger ? Theme.Brush("Kitty.Danger", Theme.Argb(255, 196, 43, 28)) : Theme.PrimaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        if (danger)
-        {
-            text.Foreground = Theme.Brush("Kitty.Danger", Theme.Argb(255, 196, 43, 28));
-        }
-
         content.Children.Add(text);
         var cap = KeyCap.Create(key, danger: filled);
         AutomationProperties.SetAccessibilityView(cap, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         content.Children.Add(cap);
-        var button = new Button
-        {
-            Padding = new Thickness(4, 2, 4, 2),
-            MinHeight = 0,
-            CornerRadius = new CornerRadius(4),
-            BorderThickness = new Thickness(0),
-            AllowFocusOnInteraction = false,
-            IsTabStop = false,
-        };
-        Flatten(button);
-        button.Content = content;
+        var button = new Button { Content = content, AllowFocusOnInteraction = false, IsTabStop = false };
+        BarButton.Dress(button, BarButtonHeight);
         AutomationProperties.SetName(button, title);
         button.Click += (_, _) => run();
         return button;

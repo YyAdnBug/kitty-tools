@@ -378,6 +378,9 @@ public sealed partial class ClipboardPanel : UserControl
         FocusSearch();
     }
 
+    /// <summary>对话框里写了还没存的字：点面板外面时面板不收（OverlayWindow.Stays，PLAN-v76 R515）。</summary>
+    public bool HasDraft => _dialogs.HasDraft;
+
     /// <summary>窗口激活后再抢一次焦点：刚 Activate 时 Focus 可能落不下去。</summary>
     public void FocusSearch()
     {
@@ -739,13 +742,20 @@ public sealed partial class ClipboardPanel : UserControl
         }
         else if (click == ClipClick.Range)
         {
-            var anchor = _anchorId ?? SelectedEntry?.Id;
-            var from = _visible.FindIndex(item => item.Id == anchor);
+            // 起点：还没在多选时是现在停着的那条（点的、方向键到的）；在多选时是上次勾的那条，它被筛掉了也从停着的那条起
+            // （mac 2027-01-01：原来一直从上一次点的那条起，点完按几下 ↓ 再 Shift 点，选中的是从旧的那条起的一段）
+            var from = _checked.Count == 0 ? -1 : _visible.FindIndex(item => item.Id == _anchorId);
+            if (from < 0)
+            {
+                from = _selected;
+            }
+
             if (from < 0)
             {
                 return;
             }
 
+            _anchorId = _visible[from].Id;
             _checked.Clear();
             for (var at = Math.Min(from, index); at <= Math.Max(from, index); at++)
             {
@@ -856,13 +866,12 @@ public sealed partial class ClipboardPanel : UserControl
             {
                 Footer.AddVerb(T("仅复制"), "Ctrl+Enter", primary: false, CopySelected, left: true, leadingKey: true);
                 // 只提示、不能点的（mac：「·」tertiary、键帽、「直接粘贴」secondary），在左边那一组里，提示出来时一起藏。
-                // 那一组自己间距 4、按钮右边另有 4：「·」左右各 12、键帽和字 6（mac）
+                // 那一组间距 12：键帽和字之间是 6（mac）
                 var dot = FooterHint("·", tertiary: true);
-                dot.Margin = new Thickness(4, 0, 8, 0);
                 Footer.AddLeft(dot);
                 Footer.AddLeft(Ui.KeyCap.Create("Ctrl+1–9"));
                 var direct = FooterHint(T("直接粘贴"));
-                direct.Margin = new Thickness(2, 0, 0, 0);
+                direct.Margin = new Thickness(-6, 0, 0, 0);
                 Footer.AddLeft(direct);
             }
 
@@ -925,11 +934,8 @@ public sealed partial class ClipboardPanel : UserControl
         var button = new HyperlinkButton
         {
             Content = content,
-            Padding = new Thickness(4, 2, 4, 2),
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            BorderThickness = new Thickness(0),
-            VerticalAlignment = VerticalAlignment.Center,
         };
+        Ui.BarButton.Dress(button);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, title);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationControlType(
             button, Microsoft.UI.Xaml.Automation.Peers.AutomationControlType.Button);
@@ -968,12 +974,12 @@ public sealed partial class ClipboardPanel : UserControl
         // 底栏整个重画，图钉是新的：刚换了样子的那一下弹出来（同 Motion.SwapGlyph）
         if (_pinShown is { } was && was != _pinned)
         {
-            Motion.Grow((FrameworkElement)pin.Content, 0.6f);
+            Motion.Grow(Ui.BarButton.Label(pin)!, 0.6f);
         }
 
         _pinShown = _pinned;
         // 固定着时图钉是强调色的字色、读屏念「已选中」（mac ClipBarControls：pin.fill + brandInk + isSelected）
-        if (_pinned && pin.Content is FontIcon icon)
+        if (_pinned && Ui.BarButton.Label(pin) is FontIcon icon)
         {
             icon.Foreground = new SolidColorBrush(Theme.AccentTextColor);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(pin, T("已选中"));
@@ -1946,8 +1952,14 @@ public sealed partial class ClipboardPanel : UserControl
 
                 break;
             case VirtualKey.Enter when control:
-                // Ctrl+Enter 仅复制（mac ⌘↩）。
+                // Ctrl+Enter 仅复制（mac ⌘↩）。列表空着：要有条目才能做的键都响一声（PLAN-v76 R512，下面 Ctrl+C、Delete 同）。
                 e.Handled = true;
+                if (_visible.Count == 0)
+                {
+                    SystemSound.Beep(e);
+                    break;
+                }
+
                 CopySelected();
                 break;
             case VirtualKey.Enter:
@@ -1997,7 +2009,7 @@ public sealed partial class ClipboardPanel : UserControl
                 }
                 else
                 {
-                    Beep();
+                    SystemSound.Beep(e);
                 }
 
                 break;
@@ -2007,6 +2019,10 @@ public sealed partial class ClipboardPanel : UserControl
                 {
                     ShowEditContent(editable);
                 }
+                else
+                {
+                    SystemSound.Beep(e);
+                }
 
                 break;
             case VirtualKey.P when control:
@@ -2015,6 +2031,12 @@ public sealed partial class ClipboardPanel : UserControl
                 break;
             case VirtualKey.K when control:
                 e.Handled = true;
+                if (_visible.Count == 0)
+                {
+                    SystemSound.Beep(e);
+                    break;
+                }
+
                 OpenActionPalette();
                 break;
             case (VirtualKey)188 when control:
@@ -2024,6 +2046,12 @@ public sealed partial class ClipboardPanel : UserControl
                 break;
             case VirtualKey.Delete when _wasAtEnd:
                 e.Handled = true;
+                if (_visible.Count == 0)
+                {
+                    SystemSound.Beep(e);
+                    break;
+                }
+
                 DeleteSelected();
                 break;
             case VirtualKey.C when control && shift:
@@ -2031,13 +2059,17 @@ public sealed partial class ClipboardPanel : UserControl
                 e.Handled = true;
                 if (!CopyPaths(SelectedEntries))
                 {
-                    Beep();
+                    SystemSound.Beep(e);
                 }
 
                 break;
             case VirtualKey.Y when control:
                 e.Handled = true;
-                ToggleQuickLook();
+                if (!e.KeyStatus.WasKeyDown)
+                {
+                    ToggleQuickLook();
+                }
+
                 break;
             case VirtualKey.Space when !control && !shift && (_wasEmpty || _quickLook?.SelectedText is not null):
                 // PLAN-v26 C3（mac 58a336b4）：搜索框空着时空格开关放大预览（有字时空格照常打进搜索框）；没有选中的也吞掉、响一声，
@@ -2061,18 +2093,24 @@ public sealed partial class ClipboardPanel : UserControl
                 }
 
                 e.Handled = true;
+                if (_visible.Count == 0)
+                {
+                    SystemSound.Beep(e);
+                    break;
+                }
+
                 CopySelected();
                 break;
             case VirtualKey.D when control:
                 e.Handled = true;
-                // 收藏是剪贴板的：只剩片段时提示音（PLAN-v29 C1）
-                if (_mode.ShowsHistory)
+                // 收藏是剪贴板的：只剩片段时提示音（PLAN-v29 C1）；列表空着同样
+                if (_mode.ShowsHistory && _visible.Count > 0)
                 {
                     FavoriteSelected();
                 }
                 else
                 {
-                    Beep();
+                    SystemSound.Beep(e);
                 }
 
                 break;
@@ -2084,7 +2122,7 @@ public sealed partial class ClipboardPanel : UserControl
                 }
                 else
                 {
-                    Beep();
+                    SystemSound.Beep(e);
                 }
 
                 break;
@@ -2093,7 +2131,7 @@ public sealed partial class ClipboardPanel : UserControl
                 e.Handled = true;
                 if (!OpenTarget(SingleTarget))
                 {
-                    Beep();
+                    SystemSound.Beep(e);
                 }
 
                 break;
@@ -2106,7 +2144,7 @@ public sealed partial class ClipboardPanel : UserControl
                 }
                 else
                 {
-                    Beep();
+                    SystemSound.Beep(e);
                 }
 
                 break;
@@ -2121,6 +2159,10 @@ public sealed partial class ClipboardPanel : UserControl
                     SetViewChecked(null);
                     Select(number, MotionCurve.Instant);
                     PasteDefault();
+                }
+                else
+                {
+                    SystemSound.Beep(e);
                 }
 
                 break;
@@ -2165,7 +2207,7 @@ public sealed partial class ClipboardPanel : UserControl
                 e.Handled = true;
                 if (!_palette.Activate())
                 {
-                    Beep();
+                    SystemSound.Beep(e);
                 }
 
                 return true;
@@ -2294,7 +2336,7 @@ public sealed partial class ClipboardPanel : UserControl
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
     /// <summary>
-    /// ↑↓ 移动（到头绕回，mac）/ Shift+↑↓ 从锚点整段选（到头停住）；按住连发时不动画。
+    /// ↑↓ 移动（单按到头绕回，按住连发到头就停，ListStep）/ Shift+↑↓ 从锚点整段选（到头停住）；按住连发时不动画。
     /// </summary>
     private void MoveSelection(int delta, bool extending, bool repeat, bool wraps = true)
     {
@@ -2303,16 +2345,16 @@ public sealed partial class ClipboardPanel : UserControl
             return;
         }
 
-        _browsing = true;
         var current = Math.Max(0, _selected);
-        var count = _visible.Count;
-        // wraps：到头绕回另一头（列表）；卡片样式不绕（一排几千张，← 一下跳到最后一张不对），到头不动、勾着的也不清
-        var next = extending || !wraps ? Math.Clamp(current + delta, 0, count - 1) : (current + delta + count) % count;
-        if (next == current && !extending && !wraps)
+        // wraps：到头绕回另一头（列表）；卡片样式不绕（一排几千张，← 一下跳到最后一张不对）。停在头上：不动，勾着的也不清
+        var stops = extending || !wraps || repeat;
+        var next = ListStep.Next(current, delta, _visible.Count, stops);
+        if (next == current && !extending && stops)
         {
             return;
         }
 
+        _browsing = true;
         var curve = repeat ? MotionCurve.Instant : MotionCurve.Snap;
         if (extending)
         {
@@ -2781,8 +2823,8 @@ public sealed partial class ClipboardPanel : UserControl
         _browsing = true;
         switch (store.Undo())
         {
-            case { Kind: ClipUndoKind.Deleted, Entries: { Count: > 0 } restored }:
-                // 删掉的回来后选中这批里最靠前的（库一改 OnStoreChanged 已经刷新过，_visible 是新的）
+            case { Kind: ClipUndoKind.Deleted or ClipUndoKind.Unretained, Entries: { Count: > 0 } restored }:
+                // 删掉的、取消收藏 / 移出片段的回来后选中这批里最靠前的（库一改 OnStoreChanged 已经刷新过，_visible 是新的）
                 var back = restored.Select(entry => entry.Id).ToHashSet();
                 if (_visible.Find(entry => back.Contains(entry.Id)) is { } first)
                 {
@@ -2800,10 +2842,6 @@ public sealed partial class ClipboardPanel : UserControl
                 Refresh();
                 ScreenReader.AnnounceSettled(this, () => T("已恢复收藏夹「{0}」", group.GroupName));
                 break;
-            case { Kind: ClipUndoKind.Unretained } unretained:
-                Refresh();
-                ScreenReader.AnnounceSettled(this, () => T("已撤销，{0} 条不会被清理", unretained.Entries.Count));
-                break;
         }
     }
 
@@ -2817,7 +2855,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         // 批量：只要有一条不是收藏就全部收藏；全是收藏就全部取消（同时移出收藏夹，片段和备注不动）。
-        ShowExpiredNotice(store.ToggleFavorite(entries.Select(entry => entry.Id).ToList()));
+        ChangeRetained(() => store.ToggleFavorite(entries.Select(entry => entry.Id).ToList()), T("已取消收藏"));
     }
 
     /// <summary>
@@ -2839,13 +2877,26 @@ public sealed partial class ClipboardPanel : UserControl
     }
 
     /// <summary>
-    /// 取消收藏 / 移出片段后已经超过保留天数的：说一声「超过 N 天，稍后会被清理 · 撤销」（mac warnExpiring）。没有这样的就什么都不说——列表自己变给人看了。
+    /// 收藏 / 取消收藏、存为 / 移出片段（PLAN-v76 R514，mac toggleFavorite / removeFromSnippets）：已经超过保留天数的说一声
+    /// 「超过 N 天，稍后会被清理 · 撤销」；停在「收藏」、收藏夹、片段里、这几条当场从列表里没了的说 gone，也带「撤销」；
+    /// 别处只是星标灭了，再按一次就回来，不提示——Ctrl+Z 一样撤得回（收藏夹、置顶一起回来）。change 返回超期的条数。
     /// </summary>
-    private void ShowExpiredNotice(int expired)
+    private void ChangeRetained(Func<int> change, string gone)
     {
+        var before = _visible.Select(entry => entry.Id).ToList();
+        // 库一改 OnStoreChanged 当场刷新：_visible 是新的，没了的那条的选中已经挪到邻近
+        var expired = change();
+        NoteActivity();
+        var left = _visible.Select(entry => entry.Id).ToHashSet();
+        var vanished = !before.All(left.Contains);
+        _browsing |= vanished;
         if (expired > 0)
         {
             ShowUndo(T("超过 {0} 天，稍后会被清理", SettingsService.Current.ClipboardRetentionDays));
+        }
+        else if (vanished)
+        {
+            ShowUndo(gone);
         }
     }
 
@@ -2853,7 +2904,7 @@ public sealed partial class ClipboardPanel : UserControl
     {
         if (Store is { } store)
         {
-            ShowExpiredNotice(store.ToggleSnippet(entry.Id));
+            ChangeRetained(() => store.ToggleSnippet(entry.Id), T("已移出片段"));
         }
     }
 
@@ -2992,12 +3043,12 @@ public sealed partial class ClipboardPanel : UserControl
             _palette.VerticalAlignment = top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
             // Ctrl+K 的右缘对着「操作 Ctrl+K」的键帽（mac），筛选面板锚在搜索线左下
             _palette.Margin = top ? new Thickness(12, 4, 0, 0) : new Thickness(0, 0, ActionsRightInset(), 4);
-            if (kind == "groups" && _groupsVerb is { } verb)
+            if (kind == "groups" && _groupsVerb is { } button && Ui.BarButton.Label(button) is { } verb)
             {
                 // 多选「收藏夹…」：锚在那个按钮上方、左缘对齐（mac 体检 C3）
                 var x = verb.TransformToVisual(ListHost).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
                 _palette.HorizontalAlignment = HorizontalAlignment.Left;
-                _palette.Margin = new Thickness(Math.Max(12, x - 8), 0, 0, 4);
+                _palette.Margin = new Thickness(Math.Max(12, x - 12), 0, 0, 4);
             }
         }
 
@@ -3503,7 +3554,7 @@ public sealed partial class ClipboardPanel : UserControl
     {
         if (Store is { } store)
         {
-            ShowExpiredNotice(store.SetSnippet(snippets.Select(entry => entry.Id).ToList(), false));
+            ChangeRetained(() => store.SetSnippet(snippets.Select(entry => entry.Id).ToList(), false), T("已移出片段"));
         }
     }
 
@@ -3630,12 +3681,6 @@ public sealed partial class ClipboardPanel : UserControl
             CloseRequested?.Invoke(false);
         }
     }
-
-    private static void Beep() => MessageBeep(0xFFFFFFFF);
-
-    [System.Runtime.InteropServices.LibraryImport("user32.dll")]
-    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    private static partial bool MessageBeep(uint type);
 
     // ---- 标签（范围、类型或形态、来源、收藏夹）
 
@@ -3791,7 +3836,7 @@ public sealed partial class ClipboardPanel : UserControl
 
         if (SelectedEntry is null)
         {
-            Beep();
+            SystemSound.Beep();
             return;
         }
 
@@ -3832,7 +3877,7 @@ public sealed partial class ClipboardPanel : UserControl
             {
                 if (Store is { } store)
                 {
-                    ShowExpiredNotice(store.ToggleFavorite(item.Id));
+                    ChangeRetained(() => store.ToggleFavorite(item.Id), T("已取消收藏"));
                 }
             }, entry.Favorite ? T("取消收藏") : T("收藏"), entry.Favorite ? Glyphs.FavoriteFilled : Glyphs.Star),
         };

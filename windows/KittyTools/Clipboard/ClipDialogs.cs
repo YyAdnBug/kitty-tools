@@ -3,6 +3,7 @@
 // 宽 708、圆角 card、和动作菜单同一档的毛玻璃 + 阴影，只压暗列表区；关掉时淡出。标题 13 semibold、提示 11，键位提示和底栏一个写法
 // （动词 + 键帽，只提示不能点），保存是主按钮（不能保存时置灰）。
 // 键盘：Esc / Ctrl+W 关掉、Ctrl+Enter 保存（单行的 Enter 也保存）；关掉后焦点回到搜索框。
+// 写了还没存的字时（HasDraft，PLAN-v76 R515）点压暗层不关、点面板外面面板不收，Esc / 取消照旧放弃。
 // 清空普通历史的确认卡（PLAN-v29 C2）没有输入框：焦点留在搜索框，Enter / Esc / Ctrl+W 由面板接（IsConfirmingClear）。
 using KittyTools.Core;
 using KittyTools.Ui;
@@ -40,6 +41,12 @@ internal sealed partial class ClipDialogHost : Grid
     private ClipGroupList? _groupList;
 
     private Func<bool>? _undoGroup;
+
+    /// <summary>开着的这张卡里的字和刚打开时不一样（备注、编辑内容、新建片段、关键词、填空；新建 / 管理收藏夹、清空确认不算，mac tracksDraft）。</summary>
+    private Func<bool>? _hasDraft;
+
+    /// <summary>有没存的字：写到一半去别处点一下，字不该丢（mac model.hasDraft）。</summary>
+    public bool HasDraft => IsOpen && _hasDraft?.Invoke() == true;
 
     /// <summary>
     /// 管理收藏夹开着时的 Ctrl+Z：撤销删掉的收藏夹（mac：能撤就撤，不看输入框里有没有字、焦点在不在里面），在输入框自己撤打的字之前接走，
@@ -103,7 +110,17 @@ internal sealed partial class ClipDialogHost : Grid
         };
         SettingsUi.Plain(button);
         AutomationProperties.SetName(button, T("关闭对话框"));
-        button.Click += (_, _) => Close();
+        button.Click += (_, _) =>
+        {
+            if (HasDraft)
+            {
+                SystemSound.Beep();
+            }
+            else
+            {
+                Close();
+            }
+        };
         return button;
     }
 
@@ -185,6 +202,14 @@ internal sealed partial class ClipDialogHost : Grid
         _confirmClear = null;
         _groupList = null;
         _undoGroup = null;
+        _hasDraft = null;
+    }
+
+    /// <summary>OpenForm 之后叫：这几个框里的字和现在比，变了就是有没存的字。</summary>
+    private void TrackDraft(params TextBox[] boxes)
+    {
+        var initial = boxes.Select(box => box.Text).ToArray();
+        _hasDraft = () => boxes.Where((box, index) => ClipEdit.IsChanged(box.Text, initial[index])).Any();
     }
 
     /// <summary>备注：单行，Enter 保存、Esc 取消、空着保存 = 清除。</summary>
@@ -196,6 +221,7 @@ internal sealed partial class ClipDialogHost : Grid
             save(string.IsNullOrWhiteSpace(box.Text) ? null : box.Text.Trim());
             return true;
         }, singleLine: box);
+        TrackDraft(box);
         Focus(box);
     }
 
@@ -211,6 +237,7 @@ internal sealed partial class ClipDialogHost : Grid
             save(ClipEdit.Text(body.Text, initial));
             return true;
         }, () => ClipEdit.CanSave(body.Text, initial));
+        TrackDraft(body);
         Focus(body);
         body.SelectionStart = body.Text.Length;
     }
@@ -301,6 +328,8 @@ internal sealed partial class ClipDialogHost : Grid
             }
         };
         OpenForm(header, new FrameworkElement[] { InputBox.Wrap(box), hints }, Advance, singleLine: box, verb: Verb());
+        // 填空从空的开始：哪一格填了字都算
+        _hasDraft = () => box.Text.Length > 0 || values.Values.Any(value => value.Length > 0);
         Show();
         Focus(box);
     }
@@ -320,6 +349,7 @@ internal sealed partial class ClipDialogHost : Grid
             save(SnippetKeyword.Normalized(box.Text));
             return true;
         }, () => check().Problem is null, singleLine: box);
+        TrackDraft(box);
         Focus(box);
     }
 
@@ -360,6 +390,7 @@ internal sealed partial class ClipDialogHost : Grid
             save(name.Text, asksKeyword ? SnippetKeyword.Normalized(keyword.Text) : null, ClipEdit.Text(body.Text, string.Empty));
             return true;
         }, () => ClipEdit.CanSave(body.Text, string.Empty) && (!asksKeyword || check().Problem is null));
+        TrackDraft(name, keyword, body);
         Focus(name);
     }
 

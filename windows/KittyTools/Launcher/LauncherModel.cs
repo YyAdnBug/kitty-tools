@@ -1372,7 +1372,8 @@ internal sealed partial class LauncherModel
     public void OpenInTerminal(LauncherItem item)
     {
         RanOn(item);
-        var folder = Directory.Exists(item.Target) ? item.Target : Path.GetDirectoryName(item.Target);
+        // 不在界面线程上问盘（断了的网络盘要等好几秒，PLAN-v76 R518）：列的时候就知道是不是文件夹，收藏、常用的看 PathFacts
+        var folder = item.IsFolder || PathFacts.IsFolder(item.Target) ? item.Target : Path.GetDirectoryName(item.Target);
         if (folder is null)
         {
             Beep();
@@ -2515,7 +2516,7 @@ internal sealed partial class LauncherModel
     }
 
     /// <summary>
-    /// Ctrl+C 复制什么（中文原文：显示时 T，提示「已复制路径」按它挑，CopiedTitle）；内置动作、提示、cb / fy、进程、设置页没有（Ctrl+C 交给输入框）。
+    /// Ctrl+C 复制什么（中文原文：显示时 T，提示「已复制路径」按它挑，CopiedTitle）；内置动作、提示、cb / fy、进程、设置页没有（按 Ctrl+C 响一声）。
     /// </summary>
     public string? CopyTitle(LauncherItem item) => item.Kind switch
     {

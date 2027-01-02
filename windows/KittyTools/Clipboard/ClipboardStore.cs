@@ -198,7 +198,7 @@ internal sealed class ClipboardStore
 
     /// <summary>
     /// 存为 / 移出片段（片段和收藏各管各的，同 mac：收藏、收藏夹、备注都不动）。
-    /// 返回移出后已经超过保留天数、压进撤销栈的条数（见 <see cref="ChangeRetention"/>）。
+    /// 返回移出后已经超过保留天数的条数（见 <see cref="ChangeRetention"/>）。
     /// </summary>
     public int ToggleSnippet(long id)
     {
@@ -253,8 +253,9 @@ internal sealed class ClipboardStore
     }
 
     /// <summary>
-    /// 改收藏 / 片段这类决定保留的字段（照 mac changeRetention）：改完不再留下、又已超过保留天数的条目，
-    /// 把改动前的样子压进撤销栈——面板收起前不清理、Ctrl+Z 能改回来。返回这样的条数（底栏据此提示「超过 N 天…」）。
+    /// 改收藏 / 片段这类决定保留的字段（照 mac changeRetention）：取消了收藏、移出了片段的条目把改动前的样子压进撤销栈
+    /// （误按 Ctrl+D，收藏夹里的归属、置顶一起找得回来，PLAN-v76 R514）——面板收起前不清理、Ctrl+Z 能改回来。
+    /// 返回其中改完不再留下、又已超过保留天数的条数（底栏据此提示「超过 N 天…」）。只有剪贴板面板调它，所以总能撤。
     /// </summary>
     private int ChangeRetention(IReadOnlyCollection<long> ids, Action<ClipEntry> change)
     {
@@ -276,17 +277,15 @@ internal sealed class ClipboardStore
 
         var limits = CurrentLimits();
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var expired = before
-            .Where(old => Retention.IsRetained(old.Favorite, old.Snippet, old.GroupId) && !IsRetained(old.Entry) &&
-                          Retention.IsExpired(old.Entry.CopiedAt, limits, now))
-            .ToList();
-        if (expired.Count > 0)
+        var taken = before.Where(old => (old.Favorite && !old.Entry.Favorite) || (old.Snippet && !old.Entry.Snippet)).ToList();
+        if (taken.Count > 0)
         {
-            _undo.Add(new UndoBatch { Unretained = expired });
+            _undo.Add(new UndoBatch { Unretained = taken });
         }
 
         Changed?.Invoke();
-        return expired.Count;
+        // 原来留着的一定是收藏或片段（收藏夹里的都是收藏），所以超期的都在 taken 里
+        return taken.Count(old => !IsRetained(old.Entry) && Retention.IsExpired(old.Entry.CopiedAt, limits, now));
     }
 
     public void SetNote(long id, string? note)
@@ -840,7 +839,7 @@ internal sealed class ClipboardStore
 
     /// <summary>
     /// 全部已收藏 → 全部取消（同时移出收藏夹，片段和备注不动），否则全部收藏（同 mac toggleFavorite）。
-    /// 返回取消后已超期、压进撤销栈的条数。
+    /// 返回取消后已超期的条数。
     /// </summary>
     public int ToggleFavorite(IReadOnlyCollection<long> ids)
     {
@@ -1000,12 +999,14 @@ internal sealed class ClipboardStore
 
                 entry.Favorite = old.Favorite;
                 entry.Snippet = old.Snippet;
-                entry.GroupId = old.GroupId;
+                // 这期间收藏夹被删掉了（没撤销、同步删的）就留在默认收藏，别指着一个没有的（mac 同）
+                var home = Groups.Any(item => item.Id == old.GroupId) ? old.GroupId : null;
+                entry.GroupId = home;
                 _database.SetFavorite(entry.Id, old.Favorite);
                 _database.SetSnippet(entry.Id, old.Snippet);
-                if (old.GroupId is not null)
+                if (home is not null)
                 {
-                    _database.SetGroup(entry.Id, old.GroupId);
+                    _database.SetGroup(entry.Id, home);
                 }
 
                 // 撤销改回去时连置顶一起回来（PLAN-v39，同 mac）；改回的是「不是收藏」就不能留着置顶（库里 SetFavorite(false) 已经清了）
@@ -1071,7 +1072,7 @@ internal sealed class ClipboardStore
         SettingsService.Current.ClipboardRetentionDays,
         (long)SettingsService.Current.ClipboardImageBudgetMB * 1_048_576);
 
-    /// <summary>按保留天数 / 图片额度清理普通条目；还能撤销的（刚取消收藏、已超期的）这一轮不清。返回删了几条。</summary>
+    /// <summary>按保留天数 / 图片额度清理普通条目；还能撤销的（刚取消收藏、移出片段的）这一轮不清。返回删了几条。</summary>
     public int EnforceLimits()
     {
         var ids = Doomed(CurrentLimits()).Select(item => item.Id).ToList();
@@ -1207,7 +1208,7 @@ internal sealed class ClipboardStore
     }
 }
 
-/// <summary>撤销栈里的一批（照 mac 的 undoStack）：删掉的条目、删掉的收藏夹、取消留下后已超期的条目，三样只有一样。</summary>
+/// <summary>撤销栈里的一批（照 mac 的 undoStack）：删掉的条目、删掉的收藏夹、取消了收藏 / 移出了片段的条目，三样只有一样。</summary>
 internal sealed class UndoBatch
 {
     public List<ClipEntry>? Deleted { get; init; }

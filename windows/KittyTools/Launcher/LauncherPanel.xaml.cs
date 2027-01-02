@@ -1177,6 +1177,7 @@ public sealed partial class LauncherPanel : UserControl
         }
     }
 
+    /// <summary>↑↓：单按到头绕回去，按住连发到头就停（ListStep）；停在头上的那几下连多选、上膛都不动（mac move）。</summary>
     private void MoveSelection(int delta, bool repeat)
     {
         if (Model is not { } model || model.Results.Count == 0)
@@ -1184,9 +1185,14 @@ public sealed partial class LauncherPanel : UserControl
             return;
         }
 
+        var index = ListStep.Next(Math.Max(0, _selected), delta, model.Results.Count, repeat);
+        if (repeat && index == _selected)
+        {
+            return;
+        }
+
+        ClearMarks();
         model.UserMovedSelection = true;
-        var count = model.Results.Count;
-        var index = ((_selected < 0 ? 0 : _selected) + delta + count) % count;
         // 连发不动画（mac：键盘单按 snap、连发 instant）。
         Select(index, repeat ? MotionCurve.Instant : MotionCurve.Snap);
         // 焦点一直在搜索框，行上的选中读屏看不到：说出选中了什么（PLAN-v30 §3，mac A1：标题，种类）
@@ -1436,21 +1442,9 @@ public sealed partial class LauncherPanel : UserControl
             VerticalAlignment = VerticalAlignment.Center,
         });
         var accent = new SolidColorBrush(Theme.AccentTextColor);
-        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        var button = new HyperlinkButton
-        {
-            Content = content,
-            Padding = new Thickness(0),
-            MinHeight = 0,
-            MinWidth = 0,
-            Background = clear,
-            BorderThickness = new Thickness(0),
-            Foreground = accent,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        // 悬停、按下不冒灰底、不换字色（mac plain 按钮）
-        button.Resources["HyperlinkButtonBackgroundPointerOver"] = clear;
-        button.Resources["HyperlinkButtonBackgroundPressed"] = clear;
+        var button = new HyperlinkButton { Content = content, Foreground = accent };
+        BarButton.Dress(button);
+        // 悬停、按下不换字色
         button.Resources["HyperlinkButtonForegroundPointerOver"] = accent;
         button.Resources["HyperlinkButtonForegroundPressed"] = accent;
         button.Click += (_, _) =>
@@ -1565,7 +1559,7 @@ public sealed partial class LauncherPanel : UserControl
         });
         Footer.Status = KindName(item);
         var enter = Footer.AddVerb(primary.Title, "↩", primary: !inert, ExecuteSelected, primary.Danger);
-        if (inert && enter.Content is StackPanel { Children.Count: > 0 } content && content.Children[0] is TextBlock verb)
+        if (inert && BarButton.Label(enter) is StackPanel { Children.Count: > 0 } content && content.Children[0] is TextBlock verb)
         {
             // 参数没填够：Enter 只响一声，字也是次要色（mac inert）
             verb.Foreground = Theme.SecondaryText();
@@ -1657,8 +1651,8 @@ public sealed partial class LauncherPanel : UserControl
     }
 
     /// <summary>
-    /// 状态字后面那一格：多选时的「取消 Esc」、有新版本时的「更新到 x」；和状态字隔 12（mac 底栏 HStack(spacing: 12)，
-    /// 左边一排的间距是 10，再补 2；没有选中项时前面没有字，贴着左边线）。两样都没有是 null。
+    /// 状态字后面那一格：多选时的「取消 Esc」、有新版本时的「更新到 x」，隔 12（mac 底栏 HStack(spacing: 12)；和状态字的间距由 PanelFooter 补）。
+    /// 两样都没有是 null。
     /// </summary>
     private FrameworkElement? Extra(Button? cancel, string? update)
     {
@@ -1667,13 +1661,7 @@ public sealed partial class LauncherPanel : UserControl
             return null;
         }
 
-        // 「取消」按钮自带左右 4 的内边距（同右边的动词）：外边距 −2、间距 8，看上去都是 12
-        var panel = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            Margin = new Thickness(cancel is not null ? -2 : SelectedItem is null ? 0 : 2, 0, 0, 0),
-        };
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         if (cancel is not null)
         {
             panel.Children.Add(cancel);
@@ -1823,19 +1811,23 @@ public sealed partial class LauncherPanel : UserControl
                     _markAnchor = anchor;
                     if (_marked.Count == 0)
                     {
-                        SystemSound.Beep();
+                        SystemSound.Beep(e);
                     }
 
                     break;
                 }
 
-                ClearMarks();
                 MoveSelection(delta, repeat);
                 break;
             case VirtualKey.Enter:
                 e.Handled = true;
                 if (item is null && !alt && !shift)
                 {
+                    if (control)
+                    {
+                        SystemSound.Beep(e);
+                    }
+
                     break;
                 }
 
@@ -1887,10 +1879,18 @@ public sealed partial class LauncherPanel : UserControl
                 }
 
                 break;
-            // Ctrl+T：文件、文件夹在终端中打开（L2）
-            case VirtualKey.T when control && !shift && item is not null && LauncherModel.IsFileRow(item):
+            // Ctrl+T：文件、文件夹在终端中打开（L2）；别的行没有这个动作，响一声（下面 Ctrl+E / C / D、Ctrl+数字同理，PLAN-v76 R512）
+            case VirtualKey.T when control && !shift:
                 e.Handled = true;
-                model.OpenInTerminal(item);
+                if (item is not null && LauncherModel.IsFileRow(item))
+                {
+                    model.OpenInTerminal(item);
+                }
+                else
+                {
+                    SystemSound.Beep(e);
+                }
+
                 break;
             // 菜单开着时 → 交给过滤框（HandlePaletteKey 没接它）；不然光标在末尾按 → 会把刚开的菜单又关掉。
             case VirtualKey.Right when item is not null && CaretAtEnd && !_palette.IsOpen:
@@ -1899,7 +1899,15 @@ public sealed partial class LauncherPanel : UserControl
                 break;
             case VirtualKey.K when control:
                 e.Handled = true;
-                ToggleActions();
+                if (item is null)
+                {
+                    SystemSound.Beep(e);
+                }
+                else
+                {
+                    ToggleActions();
+                }
+
                 break;
             // Ctrl+Shift+.（mac ⇧⌘.）：路径模式里收起 / 列出隐藏的项；没有那只眼睛时响一声
             case (VirtualKey)190 when control && shift && !alt:
@@ -1907,9 +1915,23 @@ public sealed partial class LauncherPanel : UserControl
                 TogglePathHidden();
                 break;
             // Ctrl+E（mac ⌘E）：编辑选中的脚本（REVIEW R92）
-            case VirtualKey.E when control && !shift && item is { Kind: LauncherKind.Script }:
+            case VirtualKey.E when control && !shift:
+                // 右 Alt（AltGr）+ E 在有的键盘布局上是打 €：交还输入框
+                if (alt && IsDown(VirtualKey.RightMenu))
+                {
+                    break;
+                }
+
                 e.Handled = true;
-                model.EditScript(item);
+                if (item is { Kind: LauncherKind.Script })
+                {
+                    model.EditScript(item);
+                }
+                else
+                {
+                    SystemSound.Beep(e);
+                }
+
                 break;
             // 浮层都认 Ctrl+W 收起（OverlayWindow 文件头、剪贴板面板同一处；REVIEW R41）。
             case VirtualKey.W when control:
@@ -1917,7 +1939,14 @@ public sealed partial class LauncherPanel : UserControl
                 CloseRequested?.Invoke();
                 break;
             // 勾着时对着勾的，不看搜索框里选没选字（回到原来的搜索时框里的字是全选着的，mac where !checked.isEmpty）
-            case VirtualKey.C when control && item is not null && (_marked.Count > 0 || SearchBox.SelectionLength == 0):
+            case VirtualKey.C when control && (_marked.Count > 0 || SearchBox.SelectionLength == 0):
+                if (item is null)
+                {
+                    e.Handled = true;
+                    SystemSound.Beep(e);
+                    break;
+                }
+
                 // 文件、文件夹（L2、L3）：Ctrl+Shift+C 拷贝文件、Ctrl+Alt+C 复制终端写法的路径；多选时 Ctrl+C 一行一个路径
                 var files = _marked.Count > 0 ? MarkedItems : new List<LauncherItem> { item };
                 if (alt && !shift && LauncherModel.IsFileRow(item))
@@ -1930,12 +1959,18 @@ public sealed partial class LauncherPanel : UserControl
                     e.Handled = true;
                     model.CopyFiles(files);
                 }
-                else if (shift)
+                else if (shift && LauncherText.IsWebLink(item))
                 {
-                    if (LauncherText.IsWebLink(item))
+                    e.Handled = true;
+                    model.Copy(item, LauncherModel.CopyFormat.Markdown);
+                }
+                else if (alt || shift)
+                {
+                    // 这一行没有这个动作。右 Alt（AltGr）+ C 在有的键盘布局上是打字：交还输入框
+                    if (!IsDown(VirtualKey.RightMenu))
                     {
                         e.Handled = true;
-                        model.Copy(item, LauncherModel.CopyFormat.Markdown);
+                        SystemSound.Beep(e);
                     }
                 }
                 else if (_marked.Count > 0)
@@ -1943,10 +1978,17 @@ public sealed partial class LauncherPanel : UserControl
                     e.Handled = true;
                     model.CopyPaths(files);
                 }
-                else if (model.CopyTitle(item) is not null)
+                else
                 {
                     e.Handled = true;
-                    model.Copy(item);
+                    if (model.CopyTitle(item) is not null)
+                    {
+                        model.Copy(item);
+                    }
+                    else
+                    {
+                        SystemSound.Beep(e);
+                    }
                 }
 
                 break;
@@ -1956,6 +1998,10 @@ public sealed partial class LauncherPanel : UserControl
                 {
                     model.ToggleFavorite(item);
                 }
+                else
+                {
+                    SystemSound.Beep(e);
+                }
 
                 break;
             case VirtualKey.Delete when control && model.IsShowingHome:
@@ -1964,6 +2010,10 @@ public sealed partial class LauncherPanel : UserControl
                 if (item is not null)
                 {
                     model.Forget(item);
+                }
+                else
+                {
+                    SystemSound.Beep(e);
                 }
 
                 break;
@@ -1981,12 +2031,12 @@ public sealed partial class LauncherPanel : UserControl
                 e.Handled = true;
                 // 从看得见的第一行数起（L6，同 mac 0.10.1：滚下去之后 Ctrl+1 是屏幕上第一行）
                 var number = _list.FirstVisible + (int)e.Key - (int)VirtualKey.Number1;
-                if (number < model.Results.Count && model.IsPending(model.Results[number]))
+                if (number >= model.Results.Count || model.IsPending(model.Results[number]))
                 {
-                    // 列表脚本正在重跑：等到的结果里这一格不一定还是它，不执行（mac handleCommand）
-                    SystemSound.Beep();
+                    // 没有那么多行；或者列表脚本正在重跑：等到的结果里这一格不一定还是它，不执行（mac handleCommandKey）
+                    SystemSound.Beep(e);
                 }
-                else if (number < model.Results.Count)
+                else
                 {
                     model.KeyRepeat = repeat;
                     model.Execute(model.Results[number]);
@@ -2230,7 +2280,7 @@ public sealed partial class LauncherPanel : UserControl
                 else
                 {
                     // 一条都没搜到（mac runSelectedAction）
-                    SystemSound.Beep();
+                    SystemSound.Beep(e);
                 }
 
                 return true;

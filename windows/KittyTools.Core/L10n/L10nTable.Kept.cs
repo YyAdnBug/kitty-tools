@@ -11,7 +11,6 @@ public static partial class L10nTable
         ("译文按原来的位置盖回图上", "Placed over the original text"),
         ("在翻译浮窗里看，能对比几个服务", "In the translation panel, to compare services"),
         // mac 18e6ef90（0.12.1 之后那几批）删掉、Windows 这会儿还在用的（PLAN-v76；各块换掉说法时顺手删）
-        ("已撤销，{0} 条不会被清理", "{0|Undone. {0} item won’t be cleaned up|Undone. {0} items won’t be cleaned up}"),
         ("保持唤醒的自动停参考了 KeepingYouAwake（MIT 许可，只借思路）", "Keep Awake’s auto stop is inspired by KeepingYouAwake (MIT License, ideas only)"),
         ("平滑滚动的部分做法参考了 Mos（CC BY-NC 4.0，只借思路）", "Parts of Smooth Scrolling are inspired by Mos (CC BY-NC 4.0, ideas only)"),
         ("状态屏的动画表情来自 Microsoft Fluent Emoji（MIT 许可）", "Animated emoji on the Status Screen come from Microsoft Fluent Emoji (MIT License)"),

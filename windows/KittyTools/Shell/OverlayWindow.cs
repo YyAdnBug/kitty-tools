@@ -134,6 +134,9 @@ internal sealed unsafe class OverlayWindow : Window
     /// <summary>固定着（只有剪贴板面板能固定）。</summary>
     public bool IsPinned => _pinned;
 
+    /// <summary>点别处不收：固定着，或者剪贴板的对话框里有没存的字（PLAN-v76 R515，mac isPinned || hasDraft；原来写到一半去别处点一下，字就丢了）。</summary>
+    public bool Stays => _pinned || (_kind == OverlayKind.Clipboard && _clipboard?.HasDraft == true);
+
     /// <summary>给启动器带一个查询（调试 / 从剪贴板等入口打开用）。</summary>
     public void SetLauncherQueryInner(string query) => _launcher?.SetQuery(query);
 
@@ -156,7 +159,7 @@ internal sealed unsafe class OverlayWindow : Window
     /// <summary>固定时用户可能点进别的程序再回来：隔一会儿记一下「最近一个不是本 App 的前台窗口」，粘贴就粘进它；没固定着就停。</summary>
     private void FollowForeground()
     {
-        if (!_pinned)
+        if (!Stays)
         {
             _foregroundTimer?.Stop();
             return;
@@ -205,7 +208,7 @@ internal sealed unsafe class OverlayWindow : Window
 
     private void TrackExternalForeground()
     {
-        if (!_visible || !_pinned)
+        if (!_visible || !Stays)
         {
             _foregroundTimer?.Stop();
             return;
@@ -640,6 +643,13 @@ internal sealed unsafe class OverlayWindow : Window
                     return;
                 }
 
+                // 对话框里有没存的字：留着，写完接着粘进最近点过的那个程序（同固定着）
+                if (Stays)
+                {
+                    FollowForeground();
+                    return;
+                }
+
                 // 被截图、录屏的框选盖住的当场收：冻结的画面里它还在，淡一下会看见它没了又出来
                 HideOverlay(restoreForeground: false, fades: !ScreenshotSession.IsActive);
             });
@@ -902,7 +912,7 @@ internal static class OverlayHost
     /// <summary>翻译浮窗要出来：固定着的剪贴板面板留在原处，别的让开（mac：键盘给了浮窗，没固定的自己收）。</summary>
     public static void HideUnlessPinned()
     {
-        if (_window is { IsPinned: false } window)
+        if (_window is { Stays: false } window)
         {
             window.HideOverlay(restoreForeground: false);
         }

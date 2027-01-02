@@ -283,12 +283,30 @@ internal static class Speech
         Changed?.Invoke();
     });
 
+    /// <summary>系统里装着的声音（PLAN-v76 panels R517，mac 声线按语言记着）：列一遍要问系统，每次朗读、原文框每打一个字都用得上，记下来。</summary>
+    private static volatile IReadOnlyList<VoiceInformation>? _voices;
+
+    private static IReadOnlyList<VoiceInformation> Voices() => _voices ??= SpeechSynthesizer.AllVoices.ToList();
+
+    /// <summary>在后台重列一遍：Windows 没有「装了 / 删了语音」的通知，翻译浮窗每次呼出时看一眼，新装的语音包不用重开 App。</summary>
+    public static void RefreshVoices() => _ = Task.Run(() =>
+    {
+        try
+        {
+            _voices = SpeechSynthesizer.AllVoices.ToList();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"speech.voices-failed {ex.GetType().Name}");
+        }
+    });
+
     /// <summary>按语言代码挑声音：同一语言里优先 Natural / Neural，其次第一个。</summary>
     public static VoiceInformation? VoiceFor(string? languageCode)
     {
         try
         {
-            var voices = SpeechSynthesizer.AllVoices.ToList();
+            var voices = Voices();
             if (voices.Count == 0)
             {
                 return null;
@@ -296,7 +314,7 @@ internal static class Speech
 
             var baseCode = Base(languageCode);
             var candidates = baseCode is null
-                ? voices
+                ? voices.ToList()
                 : voices.Where(voice => Base(voice.Language) == baseCode).ToList();
             if (candidates.Count == 0)
             {
@@ -314,7 +332,6 @@ internal static class Speech
     /// <summary>
     /// 系统里有这种语言的声音吗（PLAN-v26 T1：30 种语言里很多 Windows 默认没装语音包）：没有时喇叭灰掉、提示一句，
     /// 不再拿别的语言的声音去念。代码是 null（不知道哪种）、读不出声音列表时当作有。
-    /// ponytail: 装了哪些语言第一次问时记下（原文框每打一个字都会问），装了新的语音包要重开 App 才认。
     /// </summary>
     public static bool HasVoice(string? languageCode)
     {
@@ -323,22 +340,15 @@ internal static class Speech
             return true;
         }
 
-        if (_voiceLanguages is null)
+        try
         {
-            try
-            {
-                _voiceLanguages = SpeechSynthesizer.AllVoices.Select(voice => Base(voice.Language)).OfType<string>().ToHashSet();
-            }
-            catch
-            {
-                return true;
-            }
+            return Voices().Any(voice => Base(voice.Language) == baseCode);
         }
-
-        return _voiceLanguages.Contains(baseCode);
+        catch
+        {
+            return true;
+        }
     }
-
-    private static HashSet<string>? _voiceLanguages;
 
     /// <summary>没装那种语言的语音时喇叭上的提示。</summary>
     public static string NoVoiceHint(Lang? lang)
@@ -351,7 +361,7 @@ internal static class Speech
     {
         try
         {
-            var voices = SpeechSynthesizer.AllVoices.ToList();
+            var voices = Voices();
             foreach (var code in languageCode == "en-GB" ? new[] { "en-GB", "en-US" } : new[] { languageCode ?? "en-US" })
             {
                 var matches = voices.Where(voice => string.Equals(voice.Language, code, StringComparison.OrdinalIgnoreCase)).ToList();

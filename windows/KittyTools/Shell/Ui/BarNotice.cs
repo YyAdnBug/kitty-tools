@@ -105,11 +105,8 @@ internal static class BarNotice
             var button = new HyperlinkButton
             {
                 Content = content,
-                Padding = new Thickness(2, 0, 2, 0),
-                Background = new SolidColorBrush(Colors.Transparent),
-                BorderThickness = new Thickness(0),
-                VerticalAlignment = VerticalAlignment.Center,
             };
+            BarButton.Dress(button);
             AutomationProperties.SetName(button, actionText);
             AutomationProperties.SetAutomationControlType(button, Microsoft.UI.Xaml.Automation.Peers.AutomationControlType.Button);
             button.Click += (_, _) => action();

@@ -119,7 +119,8 @@ internal static unsafe partial class ClipboardFormats
     /// 一次更新只开一次剪贴板：先看隐私标记，不是隐私的就把内容读出来；<paramref name="textOnly"/> 时只读文字（复制即译用不着图和格式）。
     /// 打开失败返回 null（调用方当这次更新没发生）。
     /// </summary>
-    public static ClipboardCapture? Capture(bool textOnly)
+    /// <param name="timer">各步用了多久记在这里（打开、文件、文字、格式、图片）；不给就不记。</param>
+    public static ClipboardCapture? Capture(bool textOnly, StepTimer? timer = null)
     {
         if (!OpenClipboard())
         {
@@ -127,6 +128,7 @@ internal static unsafe partial class ClipboardFormats
             return null;
         }
 
+        timer?.Mark("open");
         try
         {
             if (IsPrivateCore())
@@ -136,10 +138,12 @@ internal static unsafe partial class ClipboardFormats
 
             if (textOnly)
             {
-                return new ClipboardCapture(false, ReadTextOnly());
+                var only = ReadTextOnly();
+                timer?.Mark("text");
+                return new ClipboardCapture(false, only);
             }
 
-            var content = ReadCore(out var tooLarge, out var imageTooLarge, out var unread);
+            var content = ReadCore(timer, out var tooLarge, out var imageTooLarge, out var unread);
             return new ClipboardCapture(
                 false, content, TextTooLarge: tooLarge && content is null, ImageTooLarge: imageTooLarge && content is null, Unread: unread && content is null);
         }
@@ -495,7 +499,7 @@ internal static unsafe partial class ClipboardFormats
     /// unread：写着有文字 / 文件 / 图、要却没给。图片和文件一起来、文件只是陪衬时（ClipboardSourceRules.PrefersImage）记图，
     /// 路径放在 FilePaths 里：图存不成时退回记文件。
     /// </summary>
-    private static ClipboardRead? ReadCore(out bool tooLarge, out bool imageTooLarge, out bool unread)
+    private static ClipboardRead? ReadCore(StepTimer? timer, out bool tooLarge, out bool imageTooLarge, out bool unread)
     {
         tooLarge = false;
         imageTooLarge = false;
@@ -505,6 +509,7 @@ internal static unsafe partial class ClipboardFormats
         if (Has(CF_HDROP))
         {
             var paths = ReadFiles();
+            timer?.Mark("files");
             unread = paths.Count == 0;
             if (paths.Count > 0)
             {
@@ -526,12 +531,14 @@ internal static unsafe partial class ClipboardFormats
                 text = null;
             }
 
+            timer?.Mark("text");
             tooLarge = !string.IsNullOrWhiteSpace(text) && Encoding.UTF8.GetByteCount(text) > MaxTextBytes;
             if (!string.IsNullOrEmpty(text) && !string.IsNullOrWhiteSpace(text) && !tooLarge)
             {
                 // PLAN §6.1：HTML 和 RTF 两样都存（以前有 HTML 就不读 RTF）。
                 var html = ReadRich(HtmlFormat);
                 var rtf = ReadRich(RtfFormat);
+                timer?.Mark("format");
                 return new ClipboardRead(ClipKind.Text, text, null, html, rtf, null, false);
             }
         }
@@ -540,6 +547,7 @@ internal static unsafe partial class ClipboardFormats
         if (PngFormat != 0 && Has(PngFormat))
         {
             var png = ReadBlobWithin(PngFormat, MaxImageBytes, out pngMiss);
+            timer?.Mark("image");
             if (png is { Length: > 0 })
             {
                 return new ClipboardRead(ClipKind.Image, null, files?.FilePaths, null, null, png, true);
@@ -549,6 +557,7 @@ internal static unsafe partial class ClipboardFormats
         if (Has(CF_DIBV5) || Has(CF_DIB))
         {
             var dib = ReadBlobWithin(Has(CF_DIBV5) ? CF_DIBV5 : CF_DIB, MaxImageBytes, out dibMiss);
+            timer?.Mark("image");
             if (dib is { Length: > 0 })
             {
                 return new ClipboardRead(ClipKind.Image, null, files?.FilePaths, null, null, dib, false);

@@ -13,7 +13,11 @@ public static class ClipEdit
 
     /// <summary>能不能保存：去掉空白不是空的，而且和原文不一样（换行的写法不算）。</summary>
     public static bool CanSave(string typed, string initial)
-        => !string.IsNullOrWhiteSpace(typed) && !string.Equals(Unified(typed), Unified(initial), StringComparison.Ordinal);
+        => !string.IsNullOrWhiteSpace(typed) && IsChanged(typed, initial);
+
+    /// <summary>和打开时的字不一样（换行的写法不算）：对话框里有没有没存的字也看它（PLAN-v76 R515）。</summary>
+    public static bool IsChanged(string typed, string initial)
+        => !string.Equals(Unified(typed), Unified(initial), StringComparison.Ordinal);
 
     private static string Unified(string text)
         => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');

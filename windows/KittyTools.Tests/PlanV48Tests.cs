@@ -106,6 +106,9 @@ public sealed class PlanV48Tests
         Assert.IsFalse(ClipEdit.CanSave(" \r ", string.Empty), "空白的不能存");
         Assert.IsTrue(ClipEdit.CanSave("一\r三", "一\r\n二"));
         Assert.IsTrue(ClipEdit.CanSave("一", string.Empty));
+        // 有没有没存的字（PLAN-v76）：清空了也算改了，只是换行的写法不一样不算
+        Assert.IsTrue(ClipEdit.IsChanged(string.Empty, "一"));
+        Assert.IsFalse(ClipEdit.IsChanged("一\r二", "一\r\n二"));
     }
 
     /// <summary>「管理收藏夹」拖着换位置：走过半行就算下一格，夹在头尾之间；经过的那几行往反方向让一格。</summary>

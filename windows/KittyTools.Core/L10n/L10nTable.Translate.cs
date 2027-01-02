@@ -18,6 +18,8 @@ public static partial class L10nTable
         ("接上就超过 32 KB 上限了；先清空，再从头接", "The text would go over the 32 KB limit. Clear it, then start again"),
         ("没取到选中的文字", "Couldn’t get the selected text"),
         ("前面接好的都还在", "The text you already added is still here"),
+        // ---- 翻译浮窗：清空（PLAN-v76 R516；mac 那句写的是 ⌘Z）
+        ("清空（Ctrl+Z 找回原文）", "Clear (Ctrl+Z brings the text back)"),
         // ---- 设置 › 翻译 › AI 服务：附加请求参数
         ("附加请求参数", "Extra Request Parameters"),
         ("一个 JSON 对象，逐项加进请求里；和程序自己带的参数同名时用你写的",

@@ -178,7 +178,8 @@ internal sealed partial class TranslateWindow : Window
         AutomationProperties.SetName(_copyBadge, T("复制即译已开启，点一下关闭"));
 
         _pinIcon = new FontIcon { Glyph = Glyphs.Pin, FontSize = 13 };
-        _pin = IconButton(_pinIcon, T("固定浮窗"));
+        // 指上去、按下去有底（mac BarButtonStyle(height: 24, reach: 0)），24 见方；「⋯」是菜单，照旧不垫
+        _pin = BarIcon(_pinIcon, T("固定浮窗"), slot: 24, reach: 0);
         _pin.Click += (_, _) => TogglePin();
         // 「⋯」的字形贴着点击框的右边（PLAN-v41 复查 T29，mac MoreMenu：frame(alignment: .trailing) + padding(.trailing, -1.5)）：顶栏最右的东西
         // 贴外缘（离窗口 12），和左边贴着外缘的语言胶囊对称；-1.5 让掉字形右边的留白
@@ -272,7 +273,7 @@ internal sealed partial class TranslateWindow : Window
         };
 
         _speakIcon = new FontIcon { Glyph = Glyphs.VolumeOutline, FontSize = 13 };
-        _speakSource = IconButton(_speakIcon, T("朗读原文"));
+        _speakSource = BarIcon(_speakIcon, T("朗读原文"));
         // 原文是一个英文词时放真人发音（设置里的口音，PLAN-v14 V7），别的用系统声音
         _speakSource.Click += (_, _) =>
         {
@@ -285,23 +286,19 @@ internal sealed partial class TranslateWindow : Window
             Speech.Toggle(
                 _coordinator.SourceText, _coordinator.SourceLanguage?.Code() ?? SettingsService.Current.TranslateSource);
         };
-        _copySource = IconButton(new FontIcon { Glyph = Glyphs.Copy, FontSize = 13 }, T("复制原文"));
+        _copySource = BarIcon(new FontIcon { Glyph = Glyphs.Copy, FontSize = 13 }, T("复制原文"));
         _copySource.Click += (_, _) => CopySource();
         // 记成便签（PLAN-v29 N1，mac 原文那一排）：把原文记成一条新便签；跟着便签的开关（RefreshSourceArea）
-        _noteSource = IconButton(new FontIcon { Glyph = Glyphs.NoteFromSelection, FontSize = 13 }, T("记成便签"));
+        _noteSource = BarIcon(new FontIcon { Glyph = Glyphs.NoteFromSelection, FontSize = 13 }, T("记成便签"));
         _noteSource.Click += (_, _) => NotesHost.RecordAsNote(_coordinator.SourceText);
-        _clearSource = IconButton(new FontIcon { Glyph = Glyphs.ClearInput, FontSize = 13 }, T("清空"));
-        _clearSource.Click += (_, _) =>
-        {
-            _coordinator.BeginInput();
-            SetSourceQuietly(string.Empty);
-            FocusSource();
-        };
+        _clearSource = BarIcon(new FontIcon { Glyph = Glyphs.ClearInput, FontSize = 13 }, T("清空"));
+        ToolTipService.SetToolTip(_clearSource, T("清空（Ctrl+Z 找回原文）"));
+        _clearSource.Click += (_, _) => ClearSource();
         _appendIcon = new FontIcon { Glyph = Glyphs.AddTo, FontSize = 13 };
-        _append = IconButton(_appendIcon, T("增量翻译"));
+        _append = BarIcon(_appendIcon, T("增量翻译"));
         _append.Click += (_, _) => SetIncremental(!_coordinator.Incremental);
         _starIcon = new FontIcon { Glyph = Glyphs.Star, FontSize = 13 };
-        _star = IconButton(_starIcon, T("收藏这次翻译（Ctrl+D），在历史里可以只看收藏"));
+        _star = BarIcon(_starIcon, T("收藏这次翻译（Ctrl+D），在历史里可以只看收藏"));
         _star.Click += (_, _) => _coordinator.ToggleFavorite();
         _replace = TextActionButton(Glyphs.ReplaceBack, T("替换原文"));
         _replace.Click += (_, _) => ReplaceOriginal();
@@ -311,25 +308,25 @@ internal sealed partial class TranslateWindow : Window
         Motion.PressScale(_translateCapsule);
         _translateCapsule.Click += (_, _) => _coordinator.Start();
 
-        // 原文那一排（PLAN-v41 样式对齐，mac 一排 spacing 12、左 10 右 12、无边框图标）：Windows 的图标钮是 24 宽、字形 13 居中，
-        // 所以图标之间 4（字形之间约 12），左边 6（朗读的字形左缘落在 12，和原文同一条线），右边 6（星标的字形右缘落在 12）
-        var leftActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        // 原文那一排（PLAN-v41 样式对齐，mac 一排 spacing 12、左 10 右 12、BarButtonStyle(height: 24)）：图标放在 16 宽的格子里、字形 13 居中，
+        // 格子之间 12（按钮左右各多出去 6，正好挨着），左边 10（朗读的字形左缘落在 12，和原文同一条线），右边 10（星标的字形右缘落在 12）
+        var leftActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         leftActions.Children.Add(_speakSource);
         leftActions.Children.Add(_copySource);
         leftActions.Children.Add(_noteSource);
         leftActions.Children.Add(_clearSource);
         leftActions.Children.Add(_append);
         // 图标一排、「翻译 ↩」单独叠在右边：它弹出来、缩回去时图标同时滑开、滑回来（ShowTranslateCapsule）
-        _sourceIcons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
+        _sourceIcons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Right };
         _sourceIcons.Children.Add(_star);
         _sourceIcons.Children.Add(_replace);
         _translateCapsule.HorizontalAlignment = HorizontalAlignment.Right;
         var rightActions = new Grid();
         rightActions.Children.Add(_sourceIcons);
         rightActions.Children.Add(_translateCapsule);
-        // 实心胶囊按形状对角：离原文框右边 8（比图标那条线往外 4，mac padding(.trailing, -4)）
-        _translateCapsule.Margin = new Thickness(0, 0, -4, 0);
-        _sourceActions = new Grid { Height = 24, Margin = new Thickness(6, 0, 6, 0) };
+        // 实心胶囊按形状对角：离原文框右边 8（mac 比图标那条线往外 4）
+        _translateCapsule.Margin = new Thickness(0, 0, -2, 0);
+        _sourceActions = new Grid { Height = 24, Margin = new Thickness(10, 0, 10, 0) };
         _sourceActions.Children.Add(leftActions);
         _sourceActions.Children.Add(rightActions);
 
@@ -789,6 +786,7 @@ internal sealed partial class TranslateWindow : Window
         // 收着时可能在设置里「恢复默认大小」过：宽照设置里的
         if (!_visible)
         {
+            Speech.RefreshVoices();
             _widthDip = Math.Max(MinWidthDip, (int)Math.Round(SettingsService.Current.TranslateWindowWidth));
         }
 
@@ -1000,6 +998,13 @@ internal sealed partial class TranslateWindow : Window
         var handled = true;
         switch (e.Key)
         {
+            // 历史盖着卡片：对着卡片的键（Ctrl+1–9 复制、Ctrl+R 重新翻译、Ctrl+D 收藏）只响一声，不动看不见的卡（mac 2027-01-01）。
+            // 历史自己的 Ctrl+D 上面已经处理了，落到这里的是焦点在原文框里
+            case VirtualKey.R or VirtualKey.D or (>= VirtualKey.Number1 and <= VirtualKey.Number9) when control && _historyVisible:
+                SystemSound.Beep(e);
+                break;
+            case VirtualKey.Z when control && !shift && _source.FocusState != FocusState.Unfocused && RestoreClearedSource():
+                break;
             case VirtualKey.Escape:
                 Hide(restoreForeground: true, ends: true, fades: true);
                 break;
@@ -1012,7 +1017,7 @@ internal sealed partial class TranslateWindow : Window
             case VirtualKey.R when control:
                 if (_coordinator.SourceText.Trim().Length == 0)
                 {
-                    SystemSound.Beep();
+                    SystemSound.Beep(e);
                 }
                 else
                 {
@@ -1024,7 +1029,7 @@ internal sealed partial class TranslateWindow : Window
             case VirtualKey.D when control:
                 if (!_coordinator.ToggleFavorite())
                 {
-                    SystemSound.Beep();
+                    SystemSound.Beep(e);
                 }
 
                 break;
@@ -1047,7 +1052,7 @@ internal sealed partial class TranslateWindow : Window
                 var index = (int)e.Key - (int)VirtualKey.Number1;
                 if (index >= _coordinator.Cards.Count || !_coordinator.CopyCard(_coordinator.Cards[index].Service.Id))
                 {
-                    SystemSound.Beep();
+                    SystemSound.Beep(e);
                 }
 
                 break;
@@ -1352,10 +1357,50 @@ internal sealed partial class TranslateWindow : Window
     private void SetSourceQuietly(string text)
     {
         SourceRing(false);
+        // 清空的那一下记着原来的字，Ctrl+Z 找得回来；换成别的原文就不留了（mac undoesClear：换正文清掉撤销栈）
+        if (text.Length > 0)
+        {
+            _clearedSource = null;
+        }
+        else if (_source.Text.Length > 0)
+        {
+            _clearedSource = _source.Text;
+        }
+
         _quietSource = true;
         _source.Text = text;
+        // 换上来的字不是用户打的：输入框自己的撤销栈从这里重新记（mac 同：旧的那几步对着的是换掉的字）
+        _source.ClearUndoRedoHistory();
         _source.SelectionStart = text.Length;
         _quietSource = false;
+    }
+
+    /// <summary>上一次「清空」掉的原文（RestoreClearedSource）；换了原文、找回来以后是 null。</summary>
+    private string? _clearedSource;
+
+    private void ClearSource()
+    {
+        _coordinator.BeginInput();
+        SetSourceQuietly(string.Empty);
+        FocusSource();
+    }
+
+    /// <summary>
+    /// Ctrl+Z：把清空掉的原文放回框里（同自己打回来的字，之后按 Enter 翻）。清空后又打了字的，输入框先一步步撤销自己的，撤空了才轮到它。
+    /// WinUI 的输入框从代码里换字不进它自己的撤销栈，所以另记着。ponytail：只记最近一次清空的。
+    /// </summary>
+    private bool RestoreClearedSource()
+    {
+        if (_clearedSource is not { } text || _source.Text.Length > 0 || _source.CanUndo)
+        {
+            return false;
+        }
+
+        _clearedSource = null;
+        _source.Text = text;
+        _source.SelectionStart = text.Length;
+        SourceRing(true);
+        return true;
     }
 
     /// <summary>输入框模板里的滚动区。</summary>
@@ -1415,9 +1460,9 @@ internal sealed partial class TranslateWindow : Window
         var room = 0.0;
         if (shown)
         {
-            // 和图标之间空 6；它右边的 -4 已经算在 DesiredSize 里
+            // 和图标的字形之间空 12（格子里字形两边还有一点）；它右边的 -2 已经算在 DesiredSize 里
             _translateCapsule.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-            room = _translateCapsule.DesiredSize.Width + 6;
+            room = _translateCapsule.DesiredSize.Width + 10;
         }
 
         var moved = room - _sourceIcons.Margin.Right;
@@ -2408,6 +2453,20 @@ internal sealed partial class TranslateWindow : Window
         AutomationProperties.SetItemStatus(pill, title);
     }
 
+    /// <summary>
+    /// 垫底的图标钮（mac BarButtonStyle，PLAN-v76）：图标在 slot 宽的格子里居中，左右各多 reach 也能点，高 24；灰着时不另外变淡（图标自己上了色）。
+    /// </summary>
+    private static Button BarIcon(FontIcon icon, string name, double slot = 16, double reach = 6)
+    {
+        icon.Foreground ??= Theme.SecondaryText();
+        icon.HorizontalAlignment = HorizontalAlignment.Center;
+        var button = new Button { Content = new Border { Width = slot, Child = icon } };
+        BarButton.Dress(button, 24, reach, dims: false);
+        ToolTipService.SetToolTip(button, name);
+        AutomationProperties.SetName(button, name);
+        return button;
+    }
+
     private static Button IconButton(FontIcon icon, string name)
     {
         icon.Foreground ??= Theme.SecondaryText();
@@ -2438,19 +2497,9 @@ internal sealed partial class TranslateWindow : Window
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         content.Children.Add(new FontIcon { Glyph = glyph, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
         content.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center });
-        var button = new Button
-        {
-            Content = content,
-            Height = 24,
-            MinHeight = 0,
-            MinWidth = 0,
-            Padding = new Thickness(0),
-            Background = new SolidColorBrush(Colors.Transparent),
-            BorderThickness = new Thickness(0),
-            Foreground = Theme.SecondaryText(),
-            Visibility = Visibility.Collapsed,
-        };
+        var button = new Button { Content = content, Foreground = Theme.SecondaryText(), Visibility = Visibility.Collapsed };
         Plain(button, Theme.SecondaryText());
+        BarButton.Dress(button, height: 24, dims: false);
         AutomationProperties.SetName(button, title);
         return button;
     }
