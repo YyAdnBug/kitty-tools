@@ -23,6 +23,8 @@ internal static class VideoJobs
         public Action Cancel { get; } = cancel;
 
         public double Fraction { get; set; }
+
+        public string Detail { get; set; } = "0%";
     }
 
     private static readonly Dictionary<string, Job> Running = new(StringComparer.OrdinalIgnoreCase);
@@ -56,15 +58,31 @@ internal static class VideoJobs
     {
         if (Running.TryGetValue(Key(path), out var job))
         {
-            job.Fraction = fraction;
+            (job.Detail, job.Fraction) = (detail, fraction);
             NoticeHost.UpdateProgress(job.Title, detail, fraction);
         }
     }
 
-    /// <summary>做完、没做成、取消了都要调（结果提示出来之后紧接着调也行，NoticeHost.Release）；还有别的段在做同一种活时，那条进行中照旧占着。</summary>
-    public static void End(string path)
+    /// <summary>
+    /// 做完、没做成、取消了都要调，**在出结果提示之前**（NoticeHost.Release；先出结果的话它还占着，会把放在一边的另一件顶掉）；调第二次什么都不做。
+    /// 还有别的段在做同一种活时，那条进行中留给它、「取消」换成它的。cancelled：取消了的，提示收起、不另说（同 mac）。
+    /// </summary>
+    public static void End(string path, bool cancelled = false)
     {
-        if (Running.Remove(Key(path), out var job) && !Running.Values.Any(other => other.Title == job.Title))
+        if (!Running.Remove(Key(path), out var job))
+        {
+            return;
+        }
+
+        if (Running.Values.LastOrDefault(other => other.Title == job.Title) is { } rest)
+        {
+            NoticeHost.ShowProgress(rest.Title, rest.Detail, rest.Fraction, rest.Glyph, new NoticeAction(T("取消"), rest.Cancel));
+        }
+        else if (cancelled)
+        {
+            NoticeHost.HideIfShowing(job.Title);
+        }
+        else
         {
             NoticeHost.Release(job.Title);
         }

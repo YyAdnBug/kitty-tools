@@ -67,6 +67,20 @@ internal static class RecordingHost
         }
     }
 
+    /// <summary>控制条上「放弃」那颗钮的说明：存的那块盘没有回收站（U 盘、网络文件夹）时放弃就是直接删，事先说对。</summary>
+    public static string DiscardTip(bool audio, bool armed)
+    {
+        var recycles = LauncherOpeners.HasBin(Folder);
+        if (armed)
+        {
+            return recycles ? T("再点一次放弃，会移到回收站") : T("再点一次放弃，不会保存");
+        }
+
+        return audio
+            ? recycles ? T("放弃录音（移到回收站）") : T("放弃录音（不保存）")
+            : recycles ? T("放弃录制（移到回收站）") : T("放弃录制（不保存）");
+    }
+
     /// <summary>两边都没选过时录屏、录音的位置：「视频」里的「Screen Recordings」。</summary>
     public static string DefaultFolder
     {

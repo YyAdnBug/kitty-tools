@@ -83,6 +83,7 @@ internal static class CompressionService
             stop.Token.ThrowIfCancellationRequested();
             if (!prepared.CanTranscode)
             {
+                VideoJobs.End(source);
                 NoticeHost.Show(T("没能压缩"), T("这台机器不支持重新编码这个文件"), NoticeTone.Error);
                 return null;
             }
@@ -115,6 +116,7 @@ internal static class CompressionService
             Jobs.Remove(source);
             if (!File.Exists(temporary))
             {
+                VideoJobs.End(source);
                 NoticeHost.Show(T("没能压缩"), T("转码没有写出文件"), NoticeTone.Error);
                 return null;
             }
@@ -133,23 +135,26 @@ internal static class CompressionService
             }
 
             // 结果带压缩版的封面小图（mac 结果岛的前导小图）
+            var poster = await VideoJobs.PosterAsync(final, gif: false);
+            VideoJobs.End(source);
             NoticeHost.ShowWithImage(
                 T("已压缩"),
                 $"{Sizes.Text(original)} → {Sizes.Text(size)}",
                 CompressionRules.IsSmallEnough(original, size) ? NoticeTone.Success : NoticeTone.Warning,
-                await VideoJobs.PosterAsync(final, gif: false),
+                poster,
                 NoticeActions.Reveal(final), NoticeActions.Open(final));
             return final;
         }
         catch (Exception) when (stop.IsCancellationRequested)
         {
             // 取消了：进度提示收起，不另说（同 mac）
-            NoticeHost.HideIfShowing(T("正在压缩…"));
+            VideoJobs.End(source, cancelled: true);
             return null;
         }
         catch (Exception ex)
         {
             Log.Error("video.compress-failed", ex);
+            VideoJobs.End(source);
             NoticeHost.Show(T("没能压缩"), T("转码失败，详情看日志"), NoticeTone.Error);
             return null;
         }

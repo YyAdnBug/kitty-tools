@@ -53,6 +53,9 @@ internal sealed partial class SelectionOverlayWindow
     private Border? _toolChip;
     private AnnotationKind? _chipTool;
 
+    /// <summary>截图工具栏一颗钮多宽：32，屏幕窄得放不下整条时 28（BuildToolbar）。</summary>
+    private double _barButton = 32;
+
     /// <summary>拖动框选途中按着空格：整块平移（按下鼠标前就按着的不算）；上一次拖到哪（平移按增量走）。</summary>
     private bool _spaceDown;
     private PointD _lastDrag;
@@ -632,7 +635,7 @@ internal sealed partial class SelectionOverlayWindow
 
     /// <summary>
     /// 当前工具的底块（U3，mac moveHighlight）：在工具间 glide 滑过去；从无到有在那个工具上从 0.6 弹出来，收起时缩回 0.6、淡出。
-    /// 工具按钮 32 宽、间距 2。
+    /// 工具按钮宽 _barButton、间距 2。
     /// </summary>
     private void UpdateToolChip()
     {
@@ -649,7 +652,7 @@ internal sealed partial class SelectionOverlayWindow
             return;
         }
 
-        var x = Array.IndexOf(AnnotationKinds.All, tool) * 34.0;
+        var x = Array.IndexOf(AnnotationKinds.All, tool) * (_barButton + 2);
         if (previous is null)
         {
             _toolChip.Visibility = Visibility.Visible;

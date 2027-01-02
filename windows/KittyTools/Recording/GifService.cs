@@ -164,19 +164,22 @@ internal static class GifService
             }
 
             // 结果带第一帧的小图（mac 结果岛的前导小图）
+            var poster = await VideoJobs.PosterAsync(final, gif: true);
+            VideoJobs.End(source);
             NoticeHost.ShowWithImage(T("已存成 GIF"), longNote is null ? Sizes.Text(bytes) : $"{longNote} · {Sizes.Text(bytes)}", NoticeTone.Success,
-                await VideoJobs.PosterAsync(final, gif: true), NoticeActions.Reveal(final), NoticeActions.Open(final));
+                poster, NoticeActions.Reveal(final), NoticeActions.Open(final));
             return final;
         }
         catch (Exception) when (cancel.IsCancellationRequested)
         {
             // 取消了：进度提示收起，不另说（同 mac）
-            NoticeHost.HideIfShowing(T("正在转成 GIF…"));
+            VideoJobs.End(source, cancelled: true);
             return null;
         }
         catch (Exception ex)
         {
             Log.Error("video.gif-failed", ex);
+            VideoJobs.End(source);
             NoticeHost.Show(T("没能转成 GIF"), ex is InvalidDataException ? ex.Message : T("解码 / 编码失败，详情看日志"), NoticeTone.Error);
             return null;
         }

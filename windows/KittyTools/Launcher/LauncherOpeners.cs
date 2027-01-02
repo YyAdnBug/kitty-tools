@@ -269,7 +269,8 @@ internal static partial class LauncherOpeners
         }
     }
 
-    private static bool HasBin(string path)
+    /// <summary>这个路径所在的盘有没有回收站：看盘的种类，不碰盘。</summary>
+    internal static bool HasBin(string path)
     {
         try
         {

@@ -543,6 +543,8 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
         {
             // content 的参数：送出去一块时调它
             request.Content = content(Alive);
+            // 传录制的文件：服务器点头了再发正文。不然它嫌太大（413）回完就断，只会看见「连接断了」；要 Digest 的也不先白传一遍（同 ShotUpload 的 S3）
+            request.Headers.ExpectContinue = request.Content is UploadContent { IsFile: true } ? true : null;
         }
 
         if (basic)

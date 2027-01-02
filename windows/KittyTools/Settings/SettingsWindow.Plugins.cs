@@ -134,6 +134,10 @@ internal sealed partial class SettingsWindow
             CornerRadius = new CornerRadius(0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
+        // 铺满整张卡（卡的内边距是左右 12、上下 10，用负外边距占回来）：不然贴着边点没反应、相邻两行之间有一条死区
+        open.Margin = new Thickness(-12, -10, -12, -10);
+        open.Padding = new Thickness(12, 10, 12, 10);
+        open.FocusVisualMargin = new Thickness(6, 4, 6, 4);
         // 同推进行：指上去不铺底，按下整行的底深一下
         SettingsUi.Plain(open);
         // 读屏把这颗按钮里的字都念出来（同 mac）：名字，说明，要授权，新功能
@@ -151,7 +155,7 @@ internal sealed partial class SettingsWindow
         SettingsUi.PressRow(open, row);
         // 「添加」和 › 盖在按钮上面：按钮的右内边距让出它们那么宽，字不会钻到下面去
         var trailing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-        trailing.SizeChanged += (_, e) => open.Padding = new Thickness(0, 0, e.NewSize.Width + 10, 0);
+        trailing.SizeChanged += (_, e) => open.Padding = new Thickness(12, 10, 12 + e.NewSize.Width + 10, 10);
         if (!added)
         {
             var add = new Button { Content = T("添加"), Style = Theme.Style("AccentButtonStyle"), VerticalAlignment = VerticalAlignment.Center };

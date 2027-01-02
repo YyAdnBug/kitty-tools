@@ -274,6 +274,9 @@ public static partial class L10nTable
         ("放弃录音（移到回收站）", "Discard recording (move to Recycle Bin)"),
         ("放弃录制（移到回收站）", "Discard recording (move to Recycle Bin)"),
         ("再点一次放弃，会移到回收站", "Click again to discard it and move it to the Recycle Bin"),
+        ("放弃录音（不保存）", "Discard recording (won’t be saved)"),
+        ("放弃录制（不保存）", "Discard recording (won’t be saved)"),
+        ("再点一次放弃，不会保存", "Click again to discard it. It won’t be saved"),
         // 截图文件名那一行的样例里假装正在用的程序（PLAN-v65；mac 写的是「备忘录」）
         ("记事本", "Notepad"),
     ];

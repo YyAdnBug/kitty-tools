@@ -1759,6 +1759,13 @@ public sealed partial class LauncherPanel : UserControl
             return;
         }
 
+        // 右 Alt（AltGr）打字时系统替它按着 Ctrl：有的键盘布局上 AltGr + 数字、D、T 打的是 @ # þ 这类字，交还输入框（E、C 在下面各自那几条里放过）
+        if (control && IsDown(VirtualKey.RightMenu) &&
+            e.Key is VirtualKey.T or VirtualKey.D or (>= VirtualKey.Number1 and <= VirtualKey.Number9))
+        {
+            return;
+        }
+
         var item = SelectedItem;
         switch (e.Key)
         {

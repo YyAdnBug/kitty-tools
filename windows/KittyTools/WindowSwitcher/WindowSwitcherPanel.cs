@@ -128,6 +128,10 @@ internal sealed partial class WindowSwitcherPanel : Window
     private int _selected = -1;
     private int _hovered = -1;
     private int _wheel;
+
+    /// <summary>拖着东西停在第几张上（−1 没有），和停够了切过去的那个计时。</summary>
+    private int _dragged = -1;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _spring;
     private int _generation;
     private nint _announced;
     private System.Drawing.Point _mouse;
@@ -238,6 +242,15 @@ internal sealed partial class WindowSwitcherPanel : Window
         {
             _hovered = -1;
             ShowTools();
+        };
+        _canvas.AllowDrop = true;
+        _canvas.DragOver += OnDragOver;
+        _canvas.DragLeave += (_, _) => EndDrag();
+        _canvas.Drop += (_, e) =>
+        {
+            // 直接放在卡片上也只是切过去，东西不动
+            e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.None;
+            SpringOpen();
         };
 
         _keys = new UserControl { Content = _canvas, IsTabStop = true, UseSystemFocusVisuals = false, RequestedTheme = Theme.ElementTheme };
@@ -379,6 +392,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         _revealed = false;
         _level = 0;
         _hovered = -1;
+        EndDrag();
         _fade?.Stop();
         _toolFade?.Stop();
         _ghostFade?.Stop();
@@ -437,6 +451,8 @@ internal sealed partial class WindowSwitcherPanel : Window
         var width = scene.Arrangement.Width;
         var inner = width - (SwitcherLayout.Padding * 2);
         KeepThumbnails(scene);
+        // 换了一批，拖着停的那一格可能已经是别的窗口了：挪一下再重新算
+        EndDrag();
 
         _board.Children.Clear();
         _highlights.Clear();
@@ -1328,6 +1344,66 @@ internal sealed partial class WindowSwitcherPanel : Window
         {
             CloseAsked?.Invoke(index);
         }
+    }
+
+    /// <summary>
+    /// 拖着东西停在卡片上 0.6 秒：切过去，接着拖进那扇窗口（mac DockPreviewView 的 SpringOpen，R551）。拖着时系统不报悬停，选中在这里跟着换；
+    /// 图标样式没有（同 mac 的 IconCell）。同悬停：鼠标真的挪过才算。
+    /// </summary>
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        // 收得下才有「放下」那一下；报「复制」最稳，来源不会因此删原件
+        e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+        e.DragUIOverride.IsCaptionVisible = false;
+        e.DragUIOverride.IsGlyphVisible = false;
+        e.Handled = true;
+        PInvoke.GetCursorPos(out var now);
+        if (now == _mouse)
+        {
+            return;
+        }
+
+        _mouse = now;
+        var at = e.GetPosition(_canvas);
+        var index = _scene?.Options.Look == SwitcherLook.Icons ? -1 : CellAt(at.X, at.Y);
+        if (index == _dragged)
+        {
+            return;
+        }
+
+        EndDrag();
+        if (index < 0)
+        {
+            return;
+        }
+
+        _dragged = index;
+        Hovered?.Invoke(index);
+        if (_spring is null)
+        {
+            _spring = DispatcherQueue.CreateTimer();
+            _spring.IsRepeating = false;
+            _spring.Interval = TimeSpan.FromMilliseconds(600);
+            _spring.Tick += (_, _) => SpringOpen();
+        }
+
+        _spring.Start();
+    }
+
+    private void SpringOpen()
+    {
+        var index = _dragged;
+        EndDrag();
+        if (_open && index >= 0)
+        {
+            Opened?.Invoke(index);
+        }
+    }
+
+    private void EndDrag()
+    {
+        _dragged = -1;
+        _spring?.Stop();
     }
 
     private void OnWheel(object sender, PointerRoutedEventArgs e)

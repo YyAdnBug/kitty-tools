@@ -105,11 +105,22 @@ internal static class ShotUploader
             }
         });
 
+        // 出结果之前先放开（NoticeHost.Release）；后来又传了一张的，那条进行中归它，这里不动
+        void Done()
+        {
+            if (_owner == cancel)
+            {
+                _owner = null;
+                NoticeHost.Release(T("正在上传…"));
+            }
+        }
+
         try
         {
             using var source = await open();
             if (source is null)
             {
+                Done();
                 NoticeHost.Show(T("上传失败"), T("没能编码这张截图"), NoticeTone.Error);
                 return;
             }
@@ -122,6 +133,7 @@ internal static class ShotUploader
             Log.Info($"upload.done ext={extension} bytes={source.Length}");
             var image = await preview;
             var text = ShotUpload.LinkText(linkFormat, link);
+            Done();
             if (ClipboardWriter.ContentSequence == clipboard)
             {
                 Copy(text, link, image);
@@ -139,16 +151,13 @@ internal static class ShotUploader
         {
             var failure = (ex as ShotUploadException)?.Failure ?? new ShotUploadFailure(ShotUploadError.Network);
             Log.Warn($"upload.failed ext={extension} {failure.Logged} {ex.GetType().Name}");
+            Done();
             NoticeHost.Show(T("上传失败"), failure.Message, NoticeTone.Error,
                 failure.NeedsSettings ? SettingsAction() : new NoticeAction(T("重试"), retry));
         }
         finally
         {
-            // 后来又传了一张：那条进行中归它，这里不动
-            if (_owner == cancel)
-            {
-                NoticeHost.Release(T("正在上传…"));
-            }
+            Done();
         }
     }
 

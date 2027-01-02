@@ -288,18 +288,40 @@ internal static class Speech
 
     private static IReadOnlyList<VoiceInformation> Voices() => _voices ??= SpeechSynthesizer.AllVoices.ToList();
 
-    /// <summary>在后台重列一遍：Windows 没有「装了 / 删了语音」的通知，翻译浮窗每次呼出时看一眼，新装的语音包不用重开 App。</summary>
-    public static void RefreshVoices() => _ = Task.Run(() =>
+    /// <summary>声音表换过几次：喇叭灰不灰跟着它（TranslateCardView 的 _actionsKey）。只在界面线程上改。</summary>
+    public static int VoicesVersion { get; private set; }
+
+    /// <summary>
+    /// 在后台重列一遍：Windows 没有「装了 / 删了语音」的通知，翻译浮窗每次呼出时看一眼，新装的语音包不用重开 App；变了就说一声，灰着的喇叭当场亮。
+    /// 在界面线程上调。
+    /// </summary>
+    public static void RefreshVoices()
     {
-        try
+        _dispatcher ??= Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        _ = Task.Run(() =>
         {
-            _voices = SpeechSynthesizer.AllVoices.ToList();
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"speech.voices-failed {ex.GetType().Name}");
-        }
-    });
+            try
+            {
+                var old = _voices;
+                var fresh = SpeechSynthesizer.AllVoices.ToList();
+                _voices = fresh;
+                if (old is null || old.Select(voice => voice.Id).SequenceEqual(fresh.Select(voice => voice.Id)))
+                {
+                    return;
+                }
+
+                _dispatcher?.TryEnqueue(() =>
+                {
+                    VoicesVersion++;
+                    Changed?.Invoke();
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"speech.voices-failed {ex.GetType().Name}");
+            }
+        });
+    }
 
     /// <summary>按语言代码挑声音：同一语言里优先 Natural / Neural，其次第一个。</summary>
     public static VoiceInformation? VoiceFor(string? languageCode)

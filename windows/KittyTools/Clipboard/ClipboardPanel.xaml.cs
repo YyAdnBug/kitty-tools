@@ -1633,7 +1633,8 @@ public sealed partial class ClipboardPanel : UserControl
         if (refresh)
         {
             Refresh(restart: true);
-            SearchBox.Focus(FocusState.Programmatic);
+            // 对话框开着（打着字按了「片段」快捷键）时焦点留在它里面
+            FocusSearch();
         }
     }
 
@@ -2256,6 +2257,12 @@ public sealed partial class ClipboardPanel : UserControl
                 // 过滤框里没字可删：就是菜单上写的「删除 Del」（mac ⌘⌫）；有字时归过滤框
                 e.Handled = true;
                 _palette.Close();
+                if (_visible.Count == 0)
+                {
+                    SystemSound.Beep(e);
+                    return true;
+                }
+
                 DeleteSelected();
                 return true;
         }

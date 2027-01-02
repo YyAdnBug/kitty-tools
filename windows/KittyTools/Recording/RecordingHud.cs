@@ -232,7 +232,7 @@ internal sealed partial class RecordingHud
         RecordPen.Changed += RefreshPens;
         _pause = new HudParts.PauseButton(RecordingHost.TogglePause);
         _pause.Show(paused: false, T("暂停录屏"));
-        _abandon = HudParts.Icon(Glyphs.Close, T("放弃录制（移到回收站）"), T("放弃录制"));
+        _abandon = HudParts.Icon(Glyphs.Close, RecordingHost.DiscardTip(audio: false, armed: false), T("放弃录制"));
         _abandon.Click += (_, _) => Abandon();
         var stopKey = HotKeyManager.FormatFor(HotKeyActions.Record);
         var stop = HudParts.Stop(
@@ -768,15 +768,15 @@ internal sealed partial class RecordingHud
         _disarm.IsRepeating = false;
         _disarm.Start();
         HudParts.SetIcon(_abandon, Glyphs.Close, HudParts.Danger);
-        HudParts.Describe(_abandon, T("再点一次放弃，会移到回收站"), T("再点一次放弃"));
-        HudParts.Announce(_root, T("再点一次放弃，会移到回收站"));
+        HudParts.Describe(_abandon, RecordingHost.DiscardTip(audio: false, armed: true), T("再点一次放弃"));
+        HudParts.Announce(_root, RecordingHost.DiscardTip(audio: false, armed: true));
     }
 
     private void Disarm()
     {
         _armedAt = null;
         HudParts.SetIcon(_abandon, Glyphs.Close, HudParts.Text);
-        HudParts.Describe(_abandon, T("放弃录制（移到回收站）"), T("放弃录制"));
+        HudParts.Describe(_abandon, RecordingHost.DiscardTip(audio: false, armed: false), T("放弃录制"));
     }
 
     /// <summary>整条的读数（mac RecordingHUD 的 accessibilityValue）：「已录 12 秒」，暂停时「已暂停，已录 12 秒」（写成「0:12」会念成时刻）。</summary>

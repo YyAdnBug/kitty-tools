@@ -109,6 +109,12 @@ internal sealed unsafe partial class NoticeHost
         if (SettingsService.Current.IslandShowsHistory)
         {
             // 排着的那条已经在这张的列表里了，不用再弹；不列时留到这张收起再出（mac openBoard）
+            // 占着的长活不在列表里：挪到刘海两边，不丢（mac openBoard）
+            if (_pending is { Progress: { } queued })
+            {
+                Park(queued);
+            }
+
             _pending?.Gone?.Invoke();
             _pending = null;
         }
@@ -658,17 +664,27 @@ internal sealed unsafe partial class NoticeHost
     public static void Hold(string title) => Held.Add(title);
 
     /// <summary>
-    /// 这件长活不占了：缩着的、放在一边的都收掉，不留一条停着不动的。先放开再出结果，或者结果刚出来（同一下里）就放开，都行——指针停在它上面
-    /// 时结果先排上了队（那时它还占着），这里当场换上。它还露着、又没有结果可说的，用 HideIfShowing（它自己也放开）。
+    /// 这件长活不占了：缩着的、放在一边的都收掉，不留一条停着不动的。**先放开再出结果**（mac release）：先出结果的话它还占着，会去占「放一边」
+    /// 那一格，把另一件长活顶掉。指针停在它上面、又排着别的提示时，那一条当场换上。全屏藏起来了的当场收掉（结果也不会出）。
+    /// 它还露着、又没有结果可说的，用 HideIfShowing（它自己也放开）。
     /// </summary>
     public static void Release(string title)
     {
         Unhold(title);
         EndProgress(title);
-        if (_current is { _visible: true, _progress: true, _pending: { } waiting } host && host._title.Text == title)
+        if (_current is not { _visible: true, _progress: true } host || host._title.Text != title)
+        {
+            return;
+        }
+
+        if (host._pending is { } waiting)
         {
             host._pending = null;
             _ = waiting.Show();
+        }
+        else if (host.HidesForFullScreen(pinned: false))
+        {
+            host.Hide();
         }
     }
 
@@ -801,8 +817,8 @@ internal sealed unsafe partial class NoticeHost
             Actions = running.Actions,
         };
 
-    /// <summary>缩着的那一件走了一格；60 秒没有新进度就当它没了。没缩着是 false。</summary>
-    private static bool AdvanceTucked(string title, string detail, double fraction)
+    /// <summary>缩着的那一件走了一格；60 秒没有新进度就当它没了。没缩着是 false。actions：同名的又开始了一件，按钮换成它的。</summary>
+    private static bool AdvanceTucked(string title, string detail, double fraction, NoticeAction[]? actions = null)
     {
         if (Activities.Find(item => item.Id == ProgressId(title)) is not { } tucked)
         {
@@ -814,6 +830,7 @@ internal sealed unsafe partial class NoticeHost
             Detail = CapsuleActivities.ProgressDetail(detail, fraction),
             Reading = double.IsNaN(fraction) ? default : CapsuleReading.Of(fraction),
             Fraction = fraction,
+            Actions = actions ?? tucked.Actions,
         });
         _current?.RestartStale();
         return true;
@@ -842,6 +859,11 @@ internal sealed unsafe partial class NoticeHost
         }
 
         EndActivity(ProgressId(title));
+        if (!IsTucked)
+        {
+            // 没有缩着的了：它那 60 秒别再走，不然会误伤下一件（ForgetProgress）
+            _current?._stale?.Stop();
+        }
     }
 
     /// <summary>60 秒没有新进度：缩着的都当没了（mac endProgress(all: true)）。</summary>

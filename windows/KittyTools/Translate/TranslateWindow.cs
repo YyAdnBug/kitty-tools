@@ -766,6 +766,7 @@ internal sealed partial class TranslateWindow : Window
         // 正挤压着弹开时又来一次：摆到终点，不停在半路（已经开着的下面不再摆位置）
         _entrance.Finish();
         _root.RequestedTheme = Theme.ElementTheme;
+        RepaintForTheme();
         var before = Foreground.Get();
         _previousForeground = before != default && !Foreground.IsOurs(before) ? before : default;
         // 拿键盘的呼出才记（复制即译不激活）；开着时再按快捷键也算一次呼出
@@ -1625,6 +1626,54 @@ internal sealed partial class TranslateWindow : Window
         UpdateHeader();
         RefreshResults();
         ResizeToContent();
+    }
+
+    /// <summary>上一次露面时的深浅色：这扇窗一直留着不重建，不跟着主题走的那些颜色是建的时候取的。</summary>
+    private ElementTheme _paintedTheme = Theme.EffectiveTheme;
+
+    /// <summary>
+    /// 换过深浅色以后第一次露面：固定的那几样重新上色，结果卡丢掉、接着由 RefreshAll 照新的颜色建（图钉、星标、增量翻译的颜色也在那里取）。
+    /// </summary>
+    private void RepaintForTheme()
+    {
+        if (_paintedTheme == Theme.EffectiveTheme)
+        {
+            return;
+        }
+
+        _paintedTheme = Theme.EffectiveTheme;
+        foreach (var button in new[] { _speakSource, _copySource, _noteSource, _clearSource })
+        {
+            if (BarButton.Label(button) is Border { Child: FontIcon icon })
+            {
+                icon.Foreground = Theme.SecondaryText();
+            }
+        }
+
+        if (_tools.Children.OfType<Button>().LastOrDefault()?.Content is FontIcon more)
+        {
+            more.Foreground = Theme.SecondaryText();
+        }
+
+        _replace.Foreground = _note.Foreground = Theme.SecondaryText();
+        Plain(_replace, _replace.Foreground);
+        foreach (var button in new[] { _sourcePill, _targetPill, _swap })
+        {
+            button.Background = Theme.Brush("Kitty.Fill.Control", Theme.Argb(15, 0, 0, 0));
+            Plain(button, Theme.PrimaryText());
+        }
+
+        _sourcePill.Tag = _targetPill.Tag = null;
+        _sourceBox.Background = Theme.Brush("Kitty.Input", Theme.Argb(11, 0, 0, 0));
+        foreach (var key in new[] { "TextControlPlaceholderForeground", "TextControlPlaceholderForegroundPointerOver", "TextControlPlaceholderForegroundFocused" })
+        {
+            _source.Resources[key] = Theme.TertiaryText();
+        }
+
+        SpeakerWave.Reset();
+        _cardViews.Clear();
+        _cardsPanel.Children.Clear();
+        _emptyKey = string.Empty;
     }
 
     private void RefreshAll()

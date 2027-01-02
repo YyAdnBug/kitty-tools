@@ -213,7 +213,7 @@ internal sealed partial class AudioHud
             UpdatePause();
             HudParts.Announce(_root!, AudioHost.IsPaused ? T("已暂停") : T("已继续"));
         });
-        _discard = HudParts.Icon(Glyphs.Close, T("放弃录音（移到回收站）"), T("放弃录音"));
+        _discard = HudParts.Icon(Glyphs.Close, RecordingHost.DiscardTip(audio: true, armed: false), T("放弃录音"));
         _discard.Click += (_, _) => Discard();
         var stopKey = HotKeyManager.FormatFor(HotKeyActions.Audio);
         var stop = HudParts.Stop(stopKey == "未设置" ? T("停止并保存") : T("停止并保存（{0}）", stopKey), T("停止并保存"));
@@ -522,7 +522,7 @@ internal sealed partial class AudioHud
         }
 
         HudParts.SetIcon(_discard, Glyphs.Close, _armedAt is not null ? HudParts.Danger : HudParts.Text);
-        HudParts.Describe(_discard, _armedAt is not null ? T("再点一次放弃，会移到回收站") : T("放弃录音（移到回收站）"),
+        HudParts.Describe(_discard, RecordingHost.DiscardTip(audio: true, armed: _armedAt is not null),
             _armedAt is not null ? T("再点一次放弃") : T("放弃录音"));
         HudParts.Describe(_close, AudioHost.HoldsEscape ? T("关闭（Esc）") : T("关闭"), T("关闭"));
         var spoken = ShelfCardRules.Spoken((int)(AudioHost.ElapsedMs / 1000));
@@ -600,7 +600,7 @@ internal sealed partial class AudioHud
         }
 
         _armedAt = now;
-        HudParts.Announce(_root, T("再点一次放弃，会移到回收站"));
+        HudParts.Announce(_root, RecordingHost.DiscardTip(audio: true, armed: true));
         UpdatePause();
     }
 }

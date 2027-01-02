@@ -733,7 +733,7 @@ internal sealed partial class TranslateCardView
     /// <summary>
     /// 右上角一组图标。流式出字时每来一段都会 Update 一次（两张卡各 25 次 / 秒），每次都重建四个按钮的话
     /// 一秒要建几百个 Button（实测出字时工作集涨 100 多 MB、CPU 跟着涨），按下和松开之间按钮还可能被换掉。
-    /// 所以只在显示的东西变了（有没有字、在不在朗读、刚复制、第几张、收没收起）时才重建；朗读读的是点下去那一刻的正文。
+    /// 所以只在显示的东西变了（有没有字、在不在朗读、刚复制、第几张、收没收起、装了新声音）时才重建；朗读读的是点下去那一刻的正文。
     /// </summary>
     private void BuildActions(TranslateCard card, int index, bool copied)
     {
@@ -741,7 +741,7 @@ internal sealed partial class TranslateCardView
         var hasText = card.Text.Length > 0;
         // 拿要读的那段比「在不在读这张」；没在朗读就不用算（出字时每来一段都到这里，去记号不便宜，mac 同）
         var speaking = hasText && Speech.Speaking is { } spoken && spoken == SpeechOf(card);
-        var key = $"{hasText}|{speaking}|{copied}|{index}|{_collapsed}|{_wordStyle}";
+        var key = $"{hasText}|{speaking}|{copied}|{index}|{_collapsed}|{_wordStyle}|{Speech.VoicesVersion}";
         if (key == _actionsKey)
         {
             return;

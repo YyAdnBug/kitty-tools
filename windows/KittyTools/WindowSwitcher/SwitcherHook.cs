@@ -256,6 +256,11 @@ internal static unsafe class SwitcherHook
                         Volatile.Write(ref _until, signal.At + Grace);
                         _capturing = true;
                     }
+                    else if (verdict.Signal == SwitcherKeySignal.Released && (pressed & ~SwitcherKeyGate.ModifierOf(key)) == HotKeyModifiers.None)
+                    {
+                        // 修饰键全松开了：界面线程卡住、迟迟不来放开时，最多再收 Grace 这么久，不一直把键盘吞着
+                        Volatile.Write(ref _until, Math.Min(Volatile.Read(ref _until), signal.At + Grace));
+                    }
 
                     if (_queue?.TryEnqueue(() => Deliver(signal)) != true && opens)
                     {

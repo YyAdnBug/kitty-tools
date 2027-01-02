@@ -503,7 +503,14 @@ internal sealed partial class SelectionOverlayWindow : Window
         // 指针在打着的字上滚滚轮也换字号（mac wheelRestyle）
         _textEditor = new AnnotationTextBox(
             _root, existing is null ? point : new PointD(existing.Rect.X, existing.Rect.Y), existing, _style, _scale, 1 / _scale,
-            new AnnotationTextBox.Actions(CommitText, StepStyle, _canvas.Invalidate, e => StepStyle(WheelStep(e)), RightClickWhileTyping));
+            new AnnotationTextBox.Actions(CommitText, StepStyle, _canvas.Invalidate, e => StepStyle(WheelStep(e)), () =>
+            {
+                // 开着菜单在输入框上按右键：按下时已经收了菜单，松手这一下不再往下走（mac rightMouseDown 收了菜单就返回）
+                if (!_rightClosedMenu)
+                {
+                    RightClickWhileTyping();
+                }
+            }));
         _textEditor.Open(existing is not null && selectAll);
         UpdateToolbarChrome();
         _canvas.Invalidate();
@@ -860,6 +867,9 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// </summary>
     private Border BuildToolbar()
     {
+        // ponytail: 全部的钮连两头的空约 915 宽。屏幕更窄时（竖屏 125%、1280 宽 150%）钮收成 28、共约 827，不然最右的 ✓ 在屏幕外面；
+        // 再窄的（1280 宽 175%）还是放不下，要再收就藏掉几颗
+        _barButton = _session.Mode != ScreenshotMode.Record && _screen.Width / Math.Max(1, _screen.Scale) < 915 ? 28 : 32;
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         foreach (var kind in AnnotationKinds.All)
         {
@@ -874,7 +884,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         // 当前工具的底块（mac 32 × 32、圆角 12、截图强调色，PLAN-v42）
         _toolChip = new Border
         {
-            Width = 32,
+            Width = _barButton,
             Height = 32,
             CornerRadius = new CornerRadius(12),
             Background = new SolidColorBrush(Accent),
@@ -969,7 +979,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             actions.Children.Add(Separator());
         }
 
-        var close = ToolbarButton(Glyphs.Close, T("取消（Esc）"), T("取消"));
+        var close = ToolbarButton(Glyphs.Close, T("取消（Esc）"), T("取消"), _barButton);
         close.Click += Act(FinishOrArm);
         actions.Children.Add(close);
         if (_session.Mode != ScreenshotMode.Record)

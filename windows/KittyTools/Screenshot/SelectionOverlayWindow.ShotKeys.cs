@@ -27,9 +27,9 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>工具栏旁边的小胶囊（等新的键、改成了什么）：什么时候出来、什么时候收，都是 Stopwatch 的刻度。</summary>
     private (HintPill Pill, long ShownAt, long Until)? _rebindTip;
 
-    private Button ShotButton(string glyph, string tip, string automationName, string shotId, double width = 32)
+    private Button ShotButton(string glyph, string tip, string automationName, string shotId)
     {
-        var button = ToolbarButton(glyph, ShotTip(tip, shotId), automationName, width);
+        var button = ToolbarButton(glyph, ShotTip(tip, shotId), automationName, _barButton);
         AttachRebind(button, shotId, tip);
         return button;
     }

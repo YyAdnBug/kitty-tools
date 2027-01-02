@@ -962,7 +962,7 @@ internal sealed unsafe partial class NoticeHost
         bool queued = false, Action? gone = null)
     {
         var quiet = fraction is not null && _progress && _visible && _title.Text == title;
-        if (fraction is { } step && !quiet && AdvanceTucked(title, detail, step))
+        if (fraction is { } step && !quiet && AdvanceTucked(title, detail, step, actions))
         {
             // 同一件缩在刘海两边：接着走，不重新弹
             return true;
@@ -1039,7 +1039,7 @@ internal sealed unsafe partial class NoticeHost
 
         if (fraction is { } started)
         {
-            _running = quiet && _running is { } same ? same with { Detail = detail, Fraction = started } : new Running(title, detail, started, glyph, actions);
+            _running = quiet && _running is { } same ? same with { Detail = detail, Fraction = started, Glyph = glyph, Actions = actions } : new Running(title, detail, started, glyph, actions);
         }
 
         if (!quiet)

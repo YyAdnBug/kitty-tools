@@ -537,7 +537,8 @@ internal sealed partial class SettingsWindow : Window
         }
         else
         {
-            _detail = open;
+            // 再打开还停在这一条：离开它的时候照样要看是不是空的（LeaveDetail）
+            _detail = _shownDetail = open;
         }
 
         if (_boundsChanged || _pick.ShouldRemember(SettingsService.Current.SettingsLastPage))

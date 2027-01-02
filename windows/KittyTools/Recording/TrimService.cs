@@ -106,6 +106,7 @@ internal static class TrimService
             if (failure != TranscodeFailureReason.None || !File.Exists(temporary))
             {
                 Log.Warn($"video.trim-failed reason={failure}");
+                VideoJobs.End(source);
                 NoticeHost.Show(T("没能修剪"), T("这段录屏修剪不了"), NoticeTone.Error);
                 return null;
             }
@@ -122,11 +123,13 @@ internal static class TrimService
             }
 
             // 结果带修剪版的封面小图（mac 结果岛的前导小图）
+            var poster = await VideoJobs.PosterAsync(final, gif: false);
+            VideoJobs.End(source);
             NoticeHost.ShowWithImage(
                 T("已修剪"),
                 TrimRules.LengthChange((long)Math.Round(length.TotalSeconds), kept),
                 NoticeTone.Success,
-                await VideoJobs.PosterAsync(final, gif: false),
+                poster,
                 NoticeActions.Reveal(final), NoticeActions.Open(final));
             return final;
         }
@@ -134,12 +137,13 @@ internal static class TrimService
         {
             // 取消了：进度提示收起，不另说（同 mac）
             Log.Info("video.trim-cancelled");
-            NoticeHost.HideIfShowing(T("正在修剪…"));
+            VideoJobs.End(source, cancelled: true);
             return null;
         }
         catch (Exception ex)
         {
             Log.Error("video.trim-failed", ex);
+            VideoJobs.End(source);
             NoticeHost.Show(T("没能修剪"), T("这段录屏修剪不了"), NoticeTone.Error);
             return null;
         }

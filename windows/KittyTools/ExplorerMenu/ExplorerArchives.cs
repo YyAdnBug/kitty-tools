@@ -469,7 +469,16 @@ internal static partial class ExplorerArchives
             return;
         }
 
-        _ = RunAsync(new Extraction(paths, into, SettingsService.Current.FinderTrashAfterExtract), paths, null);
+        // 选了几样时菜单只看右键的那一样：一起选中的别的文件不算（mac Archives.start 的 filter(isArchive)）。只看名字，不碰盘
+        var suffixes = TarArchives.ReadableSuffixes(Caps);
+        var archives = paths.Where(path => TarArchives.Suffix(Path.GetFileName(path), suffixes) is not null).ToList();
+        if (archives.Count == 0)
+        {
+            NoticeHost.Show(T("没有解压"), T("压缩包不在了，或者不是这台电脑能解的格式"), NoticeTone.Warning);
+            return;
+        }
+
+        _ = RunAsync(new Extraction(archives, into, SettingsService.Current.FinderTrashAfterExtract), archives, null);
     }
 
     /// <summary>

@@ -104,6 +104,8 @@ internal static class BarButton
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false,
         };
+        // 翻译浮窗一直留着不重建：换了深浅色要重新取，不然白的底垫在浅色上看不见
+        fill.ActualThemeChanged += (_, _) => fill.Background = Theme.Brush(key, Theme.Argb(fallbackAlpha, 0, 0, 0));
         ElementCompositionPreview.GetElementVisual(fill).Opacity = 0f;
         return fill;
     }
